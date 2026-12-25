@@ -1,7 +1,7 @@
 // Decisions for cause-readable effects. Presentation only: no sim writes.
 // Geometry that must be seen is drawn by causeMarks.js from these records.
 
-const num = (v) => (Number.isFinite(v) ? v : 0);
+import { finite } from '../../core/math.js';
 
 /**
  * Plume the plasma stream should draw. Leaves the published drive record alone.
@@ -23,15 +23,15 @@ function heldThrottleArc(actuators) {
 export function plumeAchievedPicture(driveInfo, actuators) {
   const src = driveInfo || {};
   const out = {
-    drive: num(src.drive),
-    throttle: num(src.throttle),
-    speed: num(src.speed),
-    speedDrive: num(src.speedDrive),
-    boost: num(src.boost),
-    cruise: num(src.cruise),
-    reverse: num(src.reverse),
+    drive: finite(src.drive),
+    throttle: finite(src.throttle),
+    speed: finite(src.speed),
+    speedDrive: finite(src.speedDrive),
+    boost: finite(src.boost),
+    cruise: finite(src.cruise),
+    reverse: finite(src.reverse),
     retroOnly: !!src.retroOnly,
-    brake: num(src.brake),
+    brake: finite(src.brake),
     dashFired: !!src.dashFired,
     paceStretch: Number.isFinite(src.paceStretch) ? src.paceStretch : 1,
     // God-rank player trail scale (fh2-feel-swarm-curve-25), authored as 1 for every
@@ -40,7 +40,7 @@ export function plumeAchievedPicture(driveInfo, actuators) {
     picture: 'jet',
   };
   if (!actuators) return out;
-  const main = Math.max(0, num(actuators.main));
+  const main = Math.max(0, finite(actuators.main));
   if (out.retroOnly || (out.reverse > 0.05 && main <= 0.02)) {
     if (heldThrottleArc(actuators)) {
       out.picture = 'work';
@@ -97,9 +97,9 @@ export function createScarBook(capacity = 24) {
 
 /** Store the striking weapon's identity color on a scar slot (null when unnamed). */
 function scarWeaponColor(slot, weapon) {
-  const wr = weapon ? num(weapon[0]) : NaN;
-  const wg = weapon ? num(weapon[1]) : NaN;
-  const wb = weapon ? num(weapon[2]) : NaN;
+  const wr = weapon ? finite(weapon[0]) : NaN;
+  const wg = weapon ? finite(weapon[1]) : NaN;
+  const wb = weapon ? finite(weapon[2]) : NaN;
   if (Number.isFinite(wr) && Number.isFinite(wg) && Number.isFinite(wb)) {
     slot.wr = Math.min(1, Math.max(0, wr));
     slot.wg = Math.min(1, Math.max(0, wg));
@@ -114,18 +114,18 @@ function scarWeaponColor(slot, weapon) {
 
 export function noteHullScar(book, hit) {
   if (!book || hit == null || hit.hullId == null) return null;
-  const lx = num(hit.lx);
-  const lz = num(hit.lz);
-  const len = Math.hypot(num(hit.tx), num(hit.tz)) || 1;
-  const ux = num(hit.tx) / len;
-  const uz = num(hit.tz) / len;
+  const lx = finite(hit.lx);
+  const lz = finite(hit.lz);
+  const len = Math.hypot(finite(hit.tx), finite(hit.tz)) || 1;
+  const ux = finite(hit.tx) / len;
+  const uz = finite(hit.tz) / len;
   for (let i = 0; i < book.slots.length; i++) {
     const slot = book.slots[i];
     if (slot.hullId !== hit.hullId || slot.hullGeneration !== (hit.hullGeneration ?? null)) continue;
     if (Math.hypot(slot.lx - lx, slot.lz - lz) <= 1.2) {
-      slot.severity = Math.max(slot.severity, num(hit.severity));
+      slot.severity = Math.max(slot.severity, finite(hit.severity));
       // A fresh strike on an existing wound re-heats it and re-names the weapon that made it.
-      slot.born = num(hit.now);
+      slot.born = finite(hit.now);
       scarWeaponColor(slot, hit.weapon);
       return slot;
     }
@@ -147,8 +147,8 @@ export function noteHullScar(book, hit) {
   slot.lz = lz;
   slot.ux = ux;
   slot.uz = uz;
-  slot.severity = num(hit.severity) || 0.2;
-  slot.born = num(hit.now);
+  slot.severity = finite(hit.severity) || 0.2;
+  slot.born = finite(hit.now);
   slot.serial = book.serial++;
   scarWeaponColor(slot, hit.weapon);
   return slot;
@@ -169,7 +169,7 @@ export function scarDrawColor(slot, now, out) {
   out[1] = BURN_SCAR_RGB[1];
   out[2] = BURN_SCAR_RGB[2];
   if (!slot || slot.wr == null) return out;
-  const age = Math.max(0, num(now) - num(slot.born));
+  const age = Math.max(0, finite(now) - finite(slot.born));
   const heat = 1 - Math.min(1, age / SCAR_WEAPON_COOL_S);
   if (heat <= 0) return out;
   const glow = heat * heat * (3 - 2 * heat);
@@ -180,30 +180,30 @@ export function scarDrawColor(slot, now, out) {
 }
 
 export function scarHalfLength(slot, now) {
-  const age = Math.max(0, num(now) - num(slot && slot.born));
+  const age = Math.max(0, finite(now) - finite(slot && slot.born));
   const grow = Math.min(1, age / 0.4);
-  const base = 0.35 + Math.min(1, num(slot && slot.severity)) * 1.4;
+  const base = 0.35 + Math.min(1, finite(slot && slot.severity)) * 1.4;
   return base * (0.2 + 0.8 * grow);
 }
 
 export function hullLocalHit(hull, x, z, tx, tz) {
-  const rot = num(hull && hull.rot);
+  const rot = finite(hull && hull.rot);
   const c = Math.cos(rot);
   const s = Math.sin(rot);
-  const dx = num(x) - num(hull && hull.pos && hull.pos.x);
-  const dz = num(z) - num(hull && hull.pos && hull.pos.z);
+  const dx = finite(x) - finite(hull && hull.pos && hull.pos.x);
+  const dz = finite(z) - finite(hull && hull.pos && hull.pos.z);
   return {
     lx: c * dx + s * dz,
     lz: -s * dx + c * dz,
-    tx: c * num(tx) + s * num(tz),
-    tz: -s * num(tx) + c * num(tz),
+    tx: c * finite(tx) + s * finite(tz),
+    tz: -s * finite(tx) + c * finite(tz),
   };
 }
 
 export function scarWorldEnds(slot, hull, now) {
   if (!slot || !hull || hull.alive === false || !hull.pos) return null;
   if (slot.hullGeneration != null && slot.hullGeneration !== hull.occupantGeneration) return null;
-  const rot = num(hull.rot);
+  const rot = finite(hull.rot);
   const c = Math.cos(rot);
   const s = Math.sin(rot);
   const half = scarHalfLength(slot, now);
@@ -239,11 +239,11 @@ export function noteKillHandoff(book, kill, now) {
     victimId: kill.id,
     x: pos.x,
     z: pos.z,
-    vx: num(vel.x),
-    vz: num(vel.z),
-    nx: num(normal.x),
-    nz: num(normal.z) || 1,
-    at: num(now),
+    vx: finite(vel.x),
+    vz: finite(vel.z),
+    nx: finite(normal.x),
+    nz: finite(normal.z) || 1,
+    at: finite(now),
     wreckId: null,
     bound: false,
   };
@@ -254,10 +254,10 @@ export function noteKillHandoff(book, kill, now) {
 
 export function offerWreckHandoff(book, entity, now) {
   if (!book || !entity || entity.type !== 'wreck' || !entity.pos) return null;
-  if (book.active && book.active.wreckId === entity.id && num(now) < book.active.until) return null;
+  if (book.active && book.active.wreckId === entity.id && finite(now) < book.active.until) return null;
   let best = null;
   let bestD = 48;
-  const t = num(now);
+  const t = finite(now);
   for (let i = 0; i < book.pending.length; i++) {
     const pending = book.pending[i];
     if (pending.bound) continue;
@@ -288,7 +288,7 @@ export function bindKillStreak(book, entities, now, wreckScan) {
   if (!book || !book.pending || !book.pending.length || !entities || typeof entities.get !== 'function') {
     return null;
   }
-  const t = num(now);
+  const t = finite(now);
   let waiting = false;
   for (let i = 0; i < book.pending.length; i++) {
     const pending = book.pending[i];
@@ -325,7 +325,7 @@ export function bindKillStreak(book, entities, now, wreckScan) {
 export function wreckStreakOn(book, entities, now, out) {
   const active = book && book.active;
   if (!active || active.wreckId == null || !entities || typeof entities.get !== 'function') return null;
-  if (num(now) > num(active.until)) return null;
+  if (finite(now) > finite(active.until)) return null;
   const wreck = entities.get(active.wreckId);
   if (!wreck || wreck.id !== active.wreckId || wreck.type !== 'wreck' || wreck.alive === false || !wreck.pos) {
     return null;
@@ -384,9 +384,9 @@ function resetSpectacleWindow(book, now) {
 }
 
 export function spectacleFor(book, kind, now, x, z, reduced) {
-  const px = num(x);
-  const pz = num(z);
-  const t = num(now);
+  const px = finite(x);
+  const pz = finite(z);
+  const t = finite(now);
   let dup = false;
   if (!book.events) book.events = [];
 
@@ -499,16 +499,32 @@ export function duplicateBombDropsFlash(gate) {
   return !!(gate && gate.drawSprites === false && gate.shape === true);
 }
 
+// The presenter retires natural expirations by id. Impacts can precede their
+// first draw sample, so keep a bounded index of stops awaiting retirement.
+class ProjectileBodies extends Map {
+  stoppedIds = new Set();
+
+  delete(id) {
+    this.stoppedIds.delete(id);
+    return super.delete(id);
+  }
+
+  clear() {
+    this.stoppedIds.clear();
+    super.clear();
+  }
+}
+
 export function createProjectileBodies() {
-  return new Map();
+  return new ProjectileBodies();
 }
 
 export function stepProjectileBody(book, entity, dt) {
   if (!book || !entity || entity.id == null || !entity.pos) {
     return { stopped: true, reset: false, span: 0 };
   }
-  const x = num(entity.pos.x);
-  const z = num(entity.pos.z);
+  const x = finite(entity.pos.x);
+  const z = finite(entity.pos.z);
   let rec = book.get(entity.id);
   if (!rec) {
     rec = { x, z, stopped: false, reset: false, span: 0 };
@@ -517,14 +533,12 @@ export function stepProjectileBody(book, entity, dt) {
     return rec;
   }
   if (rec.stopped || entity.alive === false) {
-    rec.stopped = true;
-    rec.span = 0;
-    forgetDeadShots(book);
+    if (!rec.stopped) stopProjectileBody(book, entity.id);
     return rec;
   }
   const jump = Math.hypot(x - rec.x, z - rec.z);
-  const frame = Math.max(0.016, num(dt) || 0.016);
-  const speed = Math.hypot(num(entity.vel && entity.vel.x), num(entity.vel && entity.vel.z));
+  const frame = Math.max(0.016, finite(dt) || 0.016);
+  const speed = Math.hypot(finite(entity.vel && entity.vel.x), finite(entity.vel && entity.vel.z));
   const expected = speed * frame * 4 + 8;
   if (jump > Math.max(48, expected)) {
     rec.reset = true;
@@ -535,16 +549,14 @@ export function stepProjectileBody(book, entity, dt) {
   }
   rec.x = x;
   rec.z = z;
-  forgetDeadShots(book);
   return rec;
 }
 
 /** Over the cap, drop stopped shots only. A live trail is not a free slot. */
 function forgetDeadShots(book) {
-  if (!book || book.size <= 256) return;
-  for (const [id, row] of book) {
-    if (row && row.stopped) book.delete(id);
-  }
+  if (book.size <= 256 || !book.stoppedIds?.size) return;
+  for (const id of book.stoppedIds) book.delete(id);
+  book.stoppedIds.clear();
 }
 
 export function stopProjectileBody(book, id) {
@@ -553,6 +565,7 @@ export function stopProjectileBody(book, id) {
   rec.stopped = true;
   rec.span = 0;
   book.set(id, rec);
+  (book.stoppedIds ??= new Set()).add(id);
   forgetDeadShots(book);
 }
 
@@ -564,8 +577,8 @@ export function fieldDodgeEdge(field) {
   if (Number.isFinite(expire) && Number.isFinite(now) && now >= expire) {
     return { alive: false, drawDisc: false, radius, shape: 'expired' };
   }
-  const dx = num(field && field.dirX) || 1;
-  const dz = num(field && field.dirZ);
+  const dx = finite(field && field.dirX) || 1;
+  const dz = finite(field && field.dirZ);
   const len = Math.hypot(dx, dz) || 1;
   return {
     alive: true,
@@ -603,7 +616,7 @@ export function bombPhasePicture(data, now, reduced) {
     vanish: false,
     colorOnly: false,
     reduced: !!reduced,
-    now: num(now),
+    now: finite(now),
   };
 }
 
@@ -620,10 +633,10 @@ export function attachedHazardPose(sample, prev, teleport = 80) {
 }
 
 export function releaseCuePicture(ux, uz, vx, vz, reduced) {
-  const chord = Math.hypot(num(ux), num(uz)) || 1;
+  const chord = Math.hypot(finite(ux), finite(uz)) || 1;
   return {
-    tangent: { x: num(ux) / chord, z: num(uz) / chord },
-    ballistic: { x: num(vx), z: num(vz) },
+    tangent: { x: finite(ux) / chord, z: finite(uz) / chord },
+    ballistic: { x: finite(vx), z: finite(vz) },
     ghostRope: false,
     aimDiamond: false,
     vanish: false,

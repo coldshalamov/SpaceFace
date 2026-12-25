@@ -14,7 +14,7 @@ const BONE = '236 230 216';
 // so the chooser's two-line head wins without editing that file
 const WX = 'html:root:root:root body #screens#screens > .sx-berth.orr-station .sx-sw';
 
-const CSS = `
+const buildStyles = () => `
 /* the Record ledger (the Record verb swaps it in for the band's detail): ten static readings on
    the band rows' hairline, at the condensed register the readouts ladder already uses — the
    kit's 34px interactive row token and its pointer cursor do not apply to a static reading */
@@ -226,5 +226,5 @@ ${W} .sx-goal.is-reach .sx-goal__meter > i { background:var(--dp-ice, #8fcbff); 
 `;
 
 export function injectOrreryStationShipworks(doc) {
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

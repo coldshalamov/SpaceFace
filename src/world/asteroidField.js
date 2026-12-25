@@ -1,16 +1,20 @@
-import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc } from './fieldGridDisc.js';
+import { finite } from '../core/math.js';
+import { recordNativeFieldLife, recordFieldPromotion } from './fieldRockIdentity.js';
+export { fieldRockPresentationLife, nativeFieldRockLife, promotedFieldRockSourceLife, isPromotedFieldRock } from './fieldRockIdentity.js';
+import {
+  CELL_KEY_OFFSET, CELL_KEY_STRIDE, ASTEROID_FIELD_CELL,
+  queryGridDisc, queryGridDiscSteps,
+} from './fieldGridDisc.js';
 import { entityListPosition } from '../core/entityQuery.js';
 // Compact asteroid field. Dormant rocks are not GameState combat entities.
 // Promote into entityList for mine / ram / tether, NPC mining picks, and a
 // projectile that actually reaches the rock — including one that has left the frame.
 
 import { runIds } from '../core/runIdentity.js';
-import { allocateEntityId, clearEntityRuntime } from '../core/entity.js';
+import { allocateEntityId } from '../core/entity.js';
 import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
-import { OPTIC_STRUCTURES } from '../data/opticStructures.js';
-import { OPTIC_LATTICE_SPACING } from '../combat/opticField.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { authoredPrefetchRadius, tableTravelSpeed } from '../render/tabletopPolicy.js';
 import { markFieldRockAtRest } from '../systems/spawnClearance.js';
@@ -19,145 +23,26 @@ import { indexedTypeScan, entityIndexLaneVersion } from './livingWorldViews.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 import { advanceResourceBody } from './worldCatchup.js';
 import { racingAsteroidSpec } from './racingCorridor.js';
-import { markAuxRowDirty, markAuxRowRemoved } from './auxRowJournal.js';
+import { markAuxRowDirty } from './auxRowJournal.js';
+import {
+  ensureAsteroidField, getAsteroidFieldRock, insertFieldRecord, removeFieldRecord, dropFieldRecords,
+  isOpticRockData, opticColliderRadius, noteFieldRockMotion, physicalBodyCollisionRadius as masslineObstacleRadius,
+} from './asteroidFieldRows.js';
 
-export const ASTEROID_FIELD_SCHEMA = 'spaceface.asteroidField.v1';
+export {
+  ASTEROID_FIELD_SCHEMA, applyAsteroidFieldPresentationDelta, asteroidFieldCollisionRadiusBound,
+  ensureAsteroidField, getAsteroidFieldRock, refreshAsteroidFieldRow, physicalBodyCollisionRadius,
+} from './asteroidFieldRows.js';
 // A projectile sweep may mint this many dormant bodies before deferring
 // the remaining intersections to the next covering sweep.
 export const PROJECTILE_FIELD_PROMOTION_LIMIT = 8;
-const nativeFieldLives = new WeakMap();
-const promotedFieldRocks = new WeakMap();
-const fieldCollisionBounds = new WeakMap();
-
-export function isPromotedFieldRock(entity) {
-  return promotedFieldRocks.has(entity);
-}
-
-export function promotedFieldRockSourceLife(entity) {
-  return promotedFieldRocks.get(entity) ?? 0;
-}
-
-export function nativeFieldRockLife(row) {
-  return nativeFieldLives.get(row) ?? 0;
-}
-
-export function fieldRockPresentationLife(row) {
-  return nativeFieldLives.get(row) ?? row?.fieldRockLife ?? 0;
-}
-export const ASTEROID_FIELD_CELL = 220;
-const CANONICAL_OPTIC_STRUCTURES = new Set(OPTIC_STRUCTURES.map(spec => spec.id));
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
-
-export function ensureAsteroidField(state) {
-  if (!state || typeof state !== 'object') return null;
-  const world = state.world || (state.world = {});
-  let field = world.asteroidField;
-  if (field && field.schema === ASTEROID_FIELD_SCHEMA && Array.isArray(field.rocks)) {
-    if (!(field.byId instanceof Map)) field.byId = new Map(field.rocks.map((row) => [row.id, row]));
-    if (!(field.dirtyPoseIds instanceof Set)) field.dirtyPoseIds = new Set();
-    if (!(field.grid instanceof Map)) rebuildGrid(field);
-    return field;
-  }
-  field = {
-    schema: ASTEROID_FIELD_SCHEMA,
-    version: 0,
-    rocks: [],
-    byId: new Map(),
-    dirtyPoseIds: new Set(),
-    grid: new Map(),
-    // Ledger-collect walk markers (presentationSources sizes the rock query disc
-    // from these): high-water dormant-row |vel| and the lowest lastExactT among
-    // rows that ever carried drift, so a shelved rock's stored↔ballistic pos gap
-    // stays covered by the walk disc. Conservative both ways — never decrease.
-    maxRockSpeed: 0,
-    minDriftRockLastExactT: null,
-  };
-  fieldCollisionBounds.set(field, 0);
-  world.asteroidField = field;
-  return field;
-}
-
-// High-water drift markers for the ledger walk disc. Called wherever a field row
-// gains or refreshes vel (insert, ballistic catch-up). A row that slows keeps the
-// older, larger marker — that only ever widens the query disc, so it stays a safe
-// superset of the rows the collect verdict can admit.
-function noteFieldRockMotion(field, rec) {
-  if (!field || !rec) return;
-  const vx = finite(rec.vel && rec.vel.x);
-  const vz = finite(rec.vel && rec.vel.z);
-  const speed = (vx !== 0 || vz !== 0) ? Math.hypot(vx, vz) : 0;
-  if (!(speed > 0)) return;
-  if (!(Number.isFinite(field.maxRockSpeed) && field.maxRockSpeed >= speed)) {
-    field.maxRockSpeed = speed;
-  }
-  if (!Number.isFinite(field.minDriftRockLastExactT)
-    || rec.lastExactT < field.minDriftRockLastExactT) {
-    field.minDriftRockLastExactT = rec.lastExactT;
-  }
-}
+export { ASTEROID_FIELD_CELL };
 
 export function shouldKeepLiveAsteroid(options = {}) {
   if (options.activityBinding && options.activityBinding.id) return true;
   if (options.collisionAnchorBinding && options.collisionAnchorBinding.id) return true;
   if (options.authoredGeologyPlaceId) return true;
   return false;
-}
-
-function cellKey(x, z) {
-  return (Math.floor(x / ASTEROID_FIELD_CELL) + CELL_KEY_OFFSET) * CELL_KEY_STRIDE
-    + (Math.floor(z / ASTEROID_FIELD_CELL) + CELL_KEY_OFFSET);
-}
-
-function gridAdd(field, rec) {
-  noteFieldCollisionRadius(field, rec);
-  const key = cellKey(finite(rec.pos && rec.pos.x), finite(rec.pos && rec.pos.z));
-  rec._cell = key;
-  let bucket = field.grid.get(key);
-  if (!bucket) {
-    bucket = [];
-    field.grid.set(key, bucket);
-  }
-  bucket.push(rec);
-}
-
-function gridRemove(field, rec) {
-  const key = rec && rec._cell;
-  // Numeric keys: cell (-CELL_KEY_OFFSET, -CELL_KEY_OFFSET) encodes to 0, which is falsy —
-  // test for absence, not truthiness.
-  if (key == null || !field.grid) return;
-  const bucket = field.grid.get(key);
-  if (!bucket) return;
-  const idx = bucket.indexOf(rec);
-  if (idx >= 0) bucket.splice(idx, 1);
-  if (bucket.length === 0) field.grid.delete(key);
-}
-
-function rebuildGrid(field) {
-  field.grid = new Map();
-  fieldCollisionBounds.set(field, 0);
-  for (let i = 0; i < field.rocks.length; i++) gridAdd(field, field.rocks[i]);
-}
-
-/** Conservative private bound; a prebuilt restored grid initializes its cache only once. */
-export function asteroidFieldCollisionRadiusBound(state) {
-  const field = state?.world?.asteroidField;
-  return field ? fieldCollisionRadiusBound(field) : 0;
-}
-
-function fieldCollisionRadiusBound(field) {
-  if (!fieldCollisionBounds.has(field)) {
-    let max = 0;
-    for (const rec of field.rocks || []) max = Math.max(max, masslineObstacleRadius(rec));
-    fieldCollisionBounds.set(field, max);
-  }
-  return fieldCollisionBounds.get(field);
-}
-
-function noteFieldCollisionRadius(field, rec) {
-  fieldCollisionBounds.set(field, Math.max(fieldCollisionRadiusBound(field), masslineObstacleRadius(rec)));
 }
 
 function allocatePresentationId(state, occupied, reserved = 0) {
@@ -211,147 +96,16 @@ export function insertAsteroidFieldRock(state, spec = {}) {
     data: spec.data && typeof spec.data === 'object' ? spec.data : {},
   };
   const life = state.rebuildingRockLife == null ? runIds(state).rock++ : state.rebuildingRockLife++;
-  nativeFieldLives.set(rec, life);
-  field.rocks.push(rec);
-  field.byId.set(id, rec);
-  gridAdd(field, rec);
-  field.dirtyPoseIds.add(id);
-  noteFieldRockMotion(field, rec);
-  field.version++;
-  markAuxRowDirty(field, id);
+  recordNativeFieldLife(rec, life);
+  insertFieldRecord(field, rec);
   return rec;
 }
 
-/**
- * A dormant row changed shape or state in place (rock regrowth: a spent core forms, or its slot
- * restocks). Re-file it in the grid and publish it to the presentation journal like an insert.
- */
-export function refreshAsteroidFieldRow(state, rec) {
-  const field = state && state.world && state.world.asteroidField;
-  if (!field || !rec || field.byId.get(rec.id) !== rec) return false;
-  gridRemove(field, rec);
-  gridAdd(field, rec);
-  field.dirtyPoseIds.add(rec.id);
-  noteFieldRockMotion(field, rec);
-  field.version++;
-  markAuxRowDirty(field, rec.id);
-  return true;
-}
-
-export function getAsteroidFieldRock(state, id) {
-  const field = state && state.world && state.world.asteroidField;
-  if (!field || !field.byId) return null;
-  return field.byId.get(id) || null;
-}
-
-// The presentation realm owns this projection only. The worker still owns
-// IDs, collisions, promotion, persistence and all field mutations.
-export function applyAsteroidFieldPresentationDelta(state, upserts = [], removals = []) {
-  let field = state.world?.asteroidField;
-  for (const update of upserts) {
-    if (!Number.isSafeInteger(update?.id)) continue;
-    let row = field?.byId.get(update.id);
-    if (update.kind !== 'rock' || update.alive === false || update.liveEntityId != null) {
-      if (row) removeFieldRecord(field, row);
-      continue;
-    }
-    if (!row) {
-      field = field || ensureAsteroidField(state);
-      row = {
-        id: update.id, type: 'asteroid', fieldResident: true, alive: true,
-        liveEntityId: null, pos: {}, vel: {}, data: {},
-      };
-      field.byId.set(row.id, row);
-      field.rocks.push(row);
-    }
-    const x = finite(update.x), z = finite(update.z);
-    const nextCell = cellKey(x, z);
-    const changedCell = row._cell !== nextCell;
-    if (changedCell) gridRemove(field, row);
-    row.fieldRockLife = Number.isSafeInteger(update.fieldRockLife) && update.fieldRockLife > 0
-      ? update.fieldRockLife : 0;
-    row.pos.x = x;
-    row.pos.z = z;
-    row.vel.x = finite(update.vx);
-    row.vel.z = finite(update.vz);
-    row.rot = finite(update.rot);
-    row.angVel = finite(update.angVel);
-    row.radius = finite(update.radius, 8);
-    row.lastExactT = update.lastExactT;
-    row.homeSectorId = update.sectorId;
-    row.data = update.rockAppearance || {};
-    row._noMesh = update.noMesh === true;
-    if (changedCell) gridAdd(field, row);
-    else noteFieldCollisionRadius(field, row);
-    noteFieldRockMotion(field, row);
-    field.dirtyPoseIds.add(row.id);
-    field.version++;
-  }
-  for (const id of removals) {
-    const row = field?.byId?.get(id);
-    if (row) removeFieldRecord(field, row);
-  }
-}
-
-// Chunked twin: yields per grid column (cell path) or per `batchRows` scanned
-// keys (oversize-disc path) so a corridor-wide refill can ride a slice clock.
-// `out` accumulates across suspensions; the caller commits its memo key only
-// on completion. Row order (therefore `out` contents) is identical to the
-// sync drain.
+// Streaming yields per column, or per batch of sparse cells for a wide disc.
 export function* queryAsteroidFieldSteps(state, pos, radius, out = [], batchRows = 1024) {
-  out.length = 0;
-  const field = state && state.world && state.world.asteroidField;
-  if (!field || !pos || !Number.isFinite(radius) || !(radius > 0)) return out;
-  const grid = field.grid;
-  if (!grid || grid.size === 0) return out;
-  const x = finite(pos.x);
-  const z = finite(pos.z);
-  const r = radius;
-  const minC = Math.floor((x - r) / ASTEROID_FIELD_CELL);
-  const maxC = Math.floor((x + r) / ASTEROID_FIELD_CELL);
-  const minR = Math.floor((z - r) / ASTEROID_FIELD_CELL);
-  const maxR = Math.floor((z + r) / ASTEROID_FIELD_CELL);
-  const inspectBucket = (bucket) => {
-    if (!bucket) return;
-    for (let i = 0; i < bucket.length; i++) {
-      const rec = bucket[i];
-      if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
-      const dx = rec.pos.x - x;
-      const dz = rec.pos.z - z;
-      const reach = r + finite(rec.radius);
-      // reach >= r always (rec.radius >= 0.5), so a second d2 <= r*r branch is dead.
-      if (dx * dx + dz * dz <= reach * reach) out.push(rec);
-    }
-  };
-  const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
-  const batch = Number.isFinite(batchRows) ? Math.max(1, batchRows | 0) : Infinity;
-  if (!Number.isSafeInteger(minC) || !Number.isSafeInteger(maxC)
-      || !Number.isSafeInteger(minR) || !Number.isSafeInteger(maxR)
-      || !Number.isFinite(cellSpan) || cellSpan > grid.size) {
-    const keys = [];
-    let scanned = 0;
-    for (const key of grid.keys()) {
-      const cx = Math.floor(key / CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
-      const cz = (key % CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
-      if (cx >= minC && cx <= maxC && cz >= minR && cz <= maxR) keys.push(key);
-      if (++scanned % batch === 0) yield;
-    }
-    keys.sort((a, b) => a - b);
-    for (let i = 0; i < keys.length; i++) {
-      inspectBucket(grid.get(keys[i]));
-      if ((i + 1) % batch === 0) yield;
-    }
-    return out;
-  }
-  for (let cx = minC; cx <= maxC; cx++) {
-    // Numeric key, same encoding as cellKey(): (cx + OFFSET) * STRIDE + (cz + OFFSET).
-    const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
-    for (let cz = minR; cz <= maxR; cz++) {
-      inspectBucket(grid.get(rowBase + cz));
-    }
-    yield;
-  }
-  return out;
+  if (!pos) { out.length = 0; return out; }
+  return yield* queryGridDiscSteps(state?.world?.asteroidField?.grid, ASTEROID_FIELD_CELL,
+    finite(pos.x), finite(pos.z), radius, out, collectBucketInRadius, batchRows);
 }
 
 // Nearest-first whole-field twin: emits every live unpromoted record exactly
@@ -419,9 +173,9 @@ export function queryAsteroidField(state, pos, radius, out = []) {
   return queryAsteroidFieldCorridor(state, pos.x, pos.z, radius, out);
 }
 
-export function queryAsteroidFieldCorridor(state, x, z, r, out = [], cellCache = null) {
+export function queryAsteroidFieldCorridor(state, x, z, r, out = []) {
   return queryGridDisc(state?.world?.asteroidField?.grid, ASTEROID_FIELD_CELL,
-    finite(x), finite(z), r, out, collectBucketInRadius, cellCache);
+    finite(x), finite(z), r, out, collectBucketInRadius);
 }
 
 function collectBucketInRadius(bucket, x, z, r, out) {
@@ -449,23 +203,6 @@ const MASSLINE_SEGMENT_EPS = 1e-9;
 // disc that only touches one of them is not an obstruction — the rock sits inside the target's own
 // skin, not between the two bodies.
 const MASSLINE_T_EPS = 1e-9;
-
-/** The collision disc a massline has to clear for this rock. A live body carries the radius the
- * physics authority minted it with; a dormant record has not been promoted yet, so use the same
- * ordinary/optic collider rules promotion will apply. */
-function masslineObstacleRadius(rock) {
-  const body = rock && rock.physicsBody;
-  const bodyRadius = body && typeof body === 'object' ? finite(body.radius, NaN) : NaN;
-  if (Number.isFinite(bodyRadius) && bodyRadius > 0) return bodyRadius;
-  const visual = Math.max(0.5, finite(rock && rock.radius, 8));
-  if (!rock || rock.fieldResident !== true) return visual;
-  const data = rock.data && typeof rock.data === 'object' ? rock.data : {};
-  return isOpticRockData(data)
-    ? opticColliderRadius(data, visual)
-    : asteroidColliderRadius(data.typeId, visual);
-}
-
-export { masslineObstacleRadius as physicalBodyCollisionRadius };
 
 /** Current XZ of an obstacle without modifying it. Dormant rows drift ballistically between
  * exact catch-ups, so their stored pos can be stale; the live XZ is stored pos + vel × elapsed
@@ -723,19 +460,6 @@ export function isMasslineObstructed({
   return hit !== null;
 }
 
-function removeFieldRecord(field, rec) {
-  if (!field || !rec) return false;
-  const idx = field.rocks.indexOf(rec);
-  if (idx >= 0) field.rocks.splice(idx, 1);
-  field.byId.delete(rec.id);
-  gridRemove(field, rec);
-  field.version++;
-  rec.alive = false;
-  markAuxRowRemoved(field, rec.id);
-  clearEntityRuntime(rec);
-  return true;
-}
-
 /**
  * Drop dormant rows for stable identities an authoritative save envelope is about to respawn.
  * Restore does not promote these rocks through the ordinary approach seam, so without consuming
@@ -743,31 +467,18 @@ function removeFieldRecord(field, rec) {
  * stable identity. Returns the number of rows consumed.
  */
 export function dropAsteroidFieldStableKeys(state, stableKeys) {
-  const field = state && state.world && state.world.asteroidField;
-  if (!field || !Array.isArray(field.rocks) || !stableKeys || !stableKeys.size) return 0;
-  let dropped = 0;
-  for (let i = field.rocks.length - 1; i >= 0; i--) {
-    const rec = field.rocks[i];
-    if (!rec || rec.type !== 'asteroid') continue;
+  if (!stableKeys?.size) return 0;
+  return dropFieldRecords(state?.world?.asteroidField, rec => {
+    if (rec.type !== 'asteroid') return false;
     const key = stableEntityKeyOf(rec);
-    if (!key || !stableKeys.has(key)) continue;
-    if (removeFieldRecord(field, rec)) dropped += 1;
-  }
-  return dropped;
+    return key && stableKeys.has(key);
+  });
 }
 
 export function dropAsteroidFieldSector(state, sectorId) {
-  const field = state && state.world && state.world.asteroidField;
-  if (!field || !sectorId) return 0;
-  let dropped = 0;
-  for (let i = field.rocks.length - 1; i >= 0; i--) {
-    const rec = field.rocks[i];
-    const home = rec && (rec.homeSectorId || (rec.data && rec.data.homeSectorId));
-    if (home !== sectorId) continue;
-    removeFieldRecord(field, rec);
-    dropped++;
-  }
-  return dropped;
+  if (!sectorId) return 0;
+  return dropFieldRecords(state?.world?.asteroidField,
+    rec => (rec.homeSectorId || rec.data?.homeSectorId) === sectorId);
 }
 
 function catchUpFieldRock(field, rec, simTime) {
@@ -842,28 +553,6 @@ function resolveAdmitOverlap(state, pos, colliderR, reason) {
   return null;
 }
 
-function isOpticRockData(data) {
-  // Lattice cells carry opticStructureId. Ordinary ore also stamps opticMaterial
-  // ('metal' / 'diamond') as a surface tag — that must not shelve a field rock.
-  return !!(data && typeof data.opticStructureId === 'string' && data.opticStructureId);
-}
-
-function opticColliderRadius(data, radius) {
-  const visualRadius = Math.max(0.5, finite(radius, 8));
-  if (data.opticMaterial !== 'stone') return visualRadius;
-  let pitch = data.opticLatticeSpacing;
-  // Old world caches predate pitch metadata. Only the canonical compiler's known rows
-  // inherit its spacing; an unrecognized/custom structure must supply its own pitch.
-  if (!(Number.isFinite(pitch) && pitch > 0)) {
-    const canonical = CANONICAL_OPTIC_STRUCTURES.has(data.opticStructureId)
-      || /^scatter:.+:[0-9]+$/.test(data.opticStructureId);
-    if (!canonical) return visualRadius;
-    pitch = OPTIC_LATTICE_SPACING;
-  }
-  // The visual stone seam laps, but its dynamic native bodies must not interpenetrate at rest.
-  return Math.min(visualRadius, pitch / 2);
-}
-
 export function promoteAsteroidFieldRock(state, id, helpers, reason = 'promote') {
   if (!state || id == null) return null;
   const live = state.entities && typeof state.entities.get === 'function'
@@ -922,7 +611,7 @@ export function promoteAsteroidFieldRock(state, id, helpers, reason = 'promote')
   // dormant record drifted. A promote on approach is near-tier and honest awake physics;
   // the ram path's own contact is the touch that wakes it.
   markFieldRockAtRest(ent, { simTime });
-  promotedFieldRocks.set(ent, nativeFieldRockLife(rec));
+  recordFieldPromotion(ent, rec);
   if (rec.homeSectorId) {
     ent.homeSectorId = rec.homeSectorId;
     if (ent.data) ent.data.homeSectorId = rec.homeSectorId;

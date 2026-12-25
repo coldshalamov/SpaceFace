@@ -21,36 +21,14 @@ import {
   tetherGameplay,
 } from '../src/systems/tetherGameplay.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { DT, stubCombatPhysics } from './helpers/masslinePhysics.mjs';
 
 const SEED = 30000;
-const DT = 1 / 60;
 // The blade crosses at governed cruise: both the swinger (mass 20) and the tug (role fighter)
 // resolve to drive_reaction_s, so the swing follows the catalogue rather than pinning a literal
 // that goes stale whenever the speed regime retunes. The B11 bar is relative to victim cruise.
 const SWING_SPEED = getPropulsionProfile('drive_reaction_s').combatSpeed;
 const TOW_SPEED = 40;
-
-function stubCombatPhysics() {
-  const joints = new Map();
-  return {
-    createAttachment(input) {
-      const handle = {
-        id: input.attachmentId,
-        attachmentId: input.attachmentId,
-        ownerId: input.ownerId,
-        targetId: input.targetId,
-      };
-      joints.set(input.attachmentId, handle);
-      return handle;
-    },
-    cutAttachment(input) {
-      joints.delete(input.attachmentId);
-      return true;
-    },
-    setAttachmentReel() { return true; },
-    getAttachmentTelemetry() { return null; },
-  };
-}
 
 function spawn(id, type, pos, extra = {}) {
   return {

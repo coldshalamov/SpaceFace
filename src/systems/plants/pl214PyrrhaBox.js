@@ -46,10 +46,7 @@ export const PYRRHA_BOX_TUNING = Object.freeze({
   memoryCap: 12,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 const PAD_SALT = hash32('plantsPl214pad', PYRRHA_BOX_TUNING.sectorId);
 
@@ -82,27 +79,17 @@ export const pl214PyrrhaBox = {
   modes: ['flight'],
   name: 'plantsPl214',
 
+  ...encounter.localVisit(PYRRHA_BOX_TUNING, (plant) => plant._clear()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._rowId = null;
     this._postId = null;
     this._emptyHoldS = 0;
     this._lastSpeechAt = -Infinity;
     this._reads = new Map();       // boxId -> lastReadAt (bounded)
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === PYRRHA_BOX_TUNING.sectorId) this._clear();
-    });
-    on('save:loaded', () => this._clear());
-    on('game:newGame', () => this._clear());
+    encounter.bindLocalVisit(this);
   },
 
   destroy: encounter.destroyAndClear,
@@ -175,20 +162,14 @@ export const pl214PyrrhaBox = {
     return pos;
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== PYRRHA_BOX_TUNING.sectorId) { this._clear(); return; }
-
+  _visit(s, dt) {
     const bench = this._ensureBench(s);
     const now = this._now(s);
     const t = PYRRHA_BOX_TUNING;
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!bench || !player || player.alive === false || !player.pos) return;
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     // What is in her lift radius: real boxes only (never the player, never the bench post).
     let box = null;

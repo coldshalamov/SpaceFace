@@ -6,9 +6,10 @@ import {
   economyStockTargetForRole,
   priceMult,
 } from '../../systems/economy.js';
-import { sectorSignalFor, effectiveDangerTierFor } from '../../systems/sectorSim.js';
-import { getDerivedStats, shipworksStationAccess } from '../../systems/ships.js';
-import { SHIPS } from '../../data/ships.js';
+import { sectorSignalFor, effectiveDangerTierFor } from '../../systems/sectorForecast.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
+import { shipworksStationAccess } from '../../systems/shipworksAccess.js';
+import { SHIP_BY_ID as SHIP_DEF_BY_ID } from '../../data/ships.js';
 import { stationInfoFor } from '../../systems/missionShared.js';
 import { rankTradeRoutes } from '../chart/chartWorldModel.js';
 
@@ -336,7 +337,6 @@ export function buildTradeLanesModel(state, limit = 5, options = {}) {
   });
 }
 
-const SHIP_DEF_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
 function parkedHoldUnits(owned) {
   const items = owned && owned.cargo && owned.cargo.items;

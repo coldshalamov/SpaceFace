@@ -36,6 +36,16 @@ function resolveConditionals(source) {
   return { text: lines.join('\n'), defines };
 }
 
+// Count after Three adds its own inputs and resolves instance vs batch layouts.
+export function vertexSlots(source) {
+  const { text } = resolveConditionals(source);
+  let slots = 0;
+  for (const [, type] of text.matchAll(/\b(?:attribute|in)\s+(?:(?:highp|mediump|lowp)\s+)?(\w+)\s+\w+\s*;/g)) {
+    slots += Number(/^mat([234])/.exec(type)?.[1] ?? 1);
+  }
+  return slots;
+}
+
 export function readSamplers(source) {
   const { text, defines } = resolveConditionals(source);
   const samplers = [];

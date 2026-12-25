@@ -1,21 +1,21 @@
 // NOCTURNE logical sources. This is presentation state, never serialized game state.
 // Admission may allocate; tick and direct source updates reuse their records/vectors.
 import * as THREE from 'three';
+import { finiteOr } from '../../core/math.js';
 
 export const NOCTURNE_PRIORITY = Object.freeze({ decoration: 0, secondary: 1, fixture: 2, event: 3, critical: 4 });
 export const NOCTURNE_SOURCE_TYPES = Object.freeze(['point', 'spot', 'directional', 'area']);
 
-const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
-const unit = (n, fallback = 1) => Math.max(0, Math.min(1, finite(n, fallback)));
+const unit = (n, fallback = 1) => Math.max(0, Math.min(1, finiteOr(n, fallback)));
 function vector(out, input) {
   if (!input) return;
-  out.set(finite(input.x ?? input[0], 0), finite(input.y ?? input[1], 0), finite(input.z ?? input[2], 0));
+  out.set(finiteOr(input.x ?? input[0], 0), finiteOr(input.y ?? input[1], 0), finiteOr(input.z ?? input[2], 0));
 }
 
 /** A finite catalogue can describe hundreds of sources without constructing a THREE.Light. */
 export class NocturneRegistry {
   constructor({ capacity = 1024 } = {}) {
-    this.capacity = Math.max(1, Math.floor(finite(capacity, 1024)));
+    this.capacity = Math.max(1, Math.floor(finiteOr(capacity, 1024)));
     this.sources = [];
     this.byId = new Map();
     this.version = 0;
@@ -74,21 +74,21 @@ export class NocturneRegistry {
     if (patch.color != null) source.color.set(patch.color);
     if (patch.colorHex != null) source.color.setHex(patch.colorHex);
     for (const key of ['intensity', 'range', 'decay', 'importance', 'angle', 'penumbra']) {
-      if (patch[key] != null) source[key] = Math.max(0, finite(patch[key], source[key]));
+      if (patch[key] != null) source[key] = Math.max(0, finiteOr(patch[key], source[key]));
     }
-    if (patch.priority != null) source.priority = Math.max(0, Math.min(4, finite(patch.priority, 2)));
+    if (patch.priority != null) source.priority = Math.max(0, Math.min(4, finiteOr(patch.priority, 2)));
     if (patch.power != null) source.power = unit(patch.power);
     if (patch.damage != null) source.damage = unit(patch.damage, 0);
     for (const key of ['enabled', 'critical', 'stationary', 'shadow', 'requiresOcclusion']) {
       if (patch[key] != null) source[key] = !!patch[key];
     }
-    if (patch.ttl != null) source.ttl = patch.ttl === Infinity ? Infinity : Math.max(0, finite(patch.ttl, 0));
-    if (patch.age != null) source.age = Math.max(0, finite(patch.age, 0));
+    if (patch.ttl != null) source.ttl = patch.ttl === Infinity ? Infinity : Math.max(0, finiteOr(patch.ttl, 0));
+    if (patch.age != null) source.age = Math.max(0, finiteOr(patch.age, 0));
     if (patch.envelope) {
-      source.attack = Math.max(0, finite(patch.envelope.attack, 0));
+      source.attack = Math.max(0, finiteOr(patch.envelope.attack, 0));
       source.hold = patch.envelope.hold === Infinity || patch.envelope.hold == null
-        ? Infinity : Math.max(0, finite(patch.envelope.hold, 0));
-      source.envelopeDecay = Math.max(0, finite(patch.envelope.decay, 0));
+        ? Infinity : Math.max(0, finiteOr(patch.envelope.hold, 0));
+      source.envelopeDecay = Math.max(0, finiteOr(patch.envelope.decay, 0));
     }
     if ('owner' in patch) source.owner = patch.owner || null;
     if ('socket' in patch) source.socket = patch.socket || null;
@@ -123,7 +123,7 @@ export class NocturneRegistry {
 
   /** The caller updates render-root matrices once; this reads sockets without scene traversal. */
   tick(dt) {
-    const step = Math.max(0, finite(dt, 0));
+    const step = Math.max(0, finiteOr(dt, 0));
     for (let i = this.sources.length - 1; i >= 0; i--) {
       const source = this.sources[i];
       if (source.enabled !== source._lastEnabled) {

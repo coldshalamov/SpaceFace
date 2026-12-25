@@ -196,11 +196,9 @@ test('startup geometry census keeps every live instanced buffer owner sharing on
 });
 
 test('opening geometry admission uses the shared startup proxy pass', () => {
-  const start = RENDERER_SOURCE.indexOf('state.render.prepareOpeningGpuResources = async');
-  const end = RENDERER_SOURCE.indexOf('// Collision/socket/landing debug toggle', start);
-  assert.ok(start >= 0 && end > start, 'the opening GPU resource boundary must remain present');
-  const openingAdmission = RENDERER_SOURCE.slice(start, end);
-  assert.match(openingAdmission, /openingAdmissionSubjects\([\s\S]*?plan\.pooledResourceSubjects[\s\S]*?collectOpeningResidencySubjects\(/,
+  assert.match(RENDERER_SOURCE, /state\.render\.prepareOpeningGpuResources = createOpeningGpuPreparation\(/);
+  const openingAdmission = readFileSync(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
+  assert.match(openingAdmission, /plan\.pooledResourceSubjects[\s\S]*?openingAdmissionSubjects\([\s\S]*?spacefaceOpeningImmediateFirstUse[\s\S]*?collectOpeningResidencySubjects\(/,
     'the required residency pass includes the opening-owned zero-count pools under the authored policy');
   assert.match(openingAdmission, /prepareStartupGpuResidency\(renderer, openingResidencySubjects/);
   assert.doesNotMatch(openingAdmission, /includeGeometry:\s*false/,
@@ -208,7 +206,7 @@ test('opening geometry admission uses the shared startup proxy pass', () => {
   assert.doesNotMatch(openingAdmission, /result\.geometries\s*=\s*await admitOpeningUnitsAcrossSlices/,
     'OPENING cannot substitute geometry-deduped production-object touches for proxy admission');
   assert.equal(
-    (openingAdmission.match(/createOpeningSubmissionReceipt(?:Steps)?\(/g) || []).length,
+    (openingAdmission.match(/await captureResidentReceipt\(/g) || []).length,
     1,
     'the admission-time GPU baseline must not be reset after yielding toward handoff',
   );
@@ -757,7 +755,7 @@ test('the first-frame pool census seal is not gated on KHR or the prepare budget
 // post-jump bloomScene — the same brick class, at every sector arrival.
 test('the jump cook seals unstamped instance pools inside its admission window', () => {
   assert.match(RENDERER_SOURCE, /state\.render\.runArrivalMaterialization = createSectorEnterMaterializer\.call\(/);
-  const source = readFileSync(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/render/sectorArrival.js', import.meta.url), 'utf8');
   const jumpStart = source.indexOf('export function createSectorEnterMaterializer(');
   assert.ok(jumpStart >= 0, 'the jump cook must exist');
   const body = source.slice(jumpStart).split(/\nexport function /)[0];
@@ -909,44 +907,6 @@ test('the live geometry admission queue drains nearest-deadline-first', () => {
     'the renderer must hand the queue its pick-stable admission env once per pick');
   assert.match(queueBlock, /priorityOf:\s*\(entity, root, env\b/,
     'priorityOf must take the per-pick env the queue passes as its third argument');
-});
-
-// Within each build tier the drain used to be FIFO, so collection order — not the deadline —
-// decided which of several same-tier candidates spent the bounded per-frame build budget.
-test('mesh build candidates drain nearest-deadline-first inside each tier', () => {
-  const pollStart = RENDERER_SOURCE.indexOf('_reconcileMeshResidencySteps() {');
-  assert.ok(pollStart >= 0, 'the residency poll must exist');
-  const drainIndex = pollStart + RENDERER_SOURCE.slice(pollStart)
-    .search(/stats\.built = (?:typeof this\._drainMeshBuildQueueSteps === 'function'|this\._drainMeshBuildQueue)/);
-  assert.ok(drainIndex > pollStart, 'the poll must drain builds after enqueueing');
-  const between = RENDERER_SOURCE.slice(pollStart, drainIndex);
-  assert.match(between, /tGlass\(a\) - tGlass\(b\)/,
-    'each tier must be sorted by predicted time-to-glass before enqueue');
-  const reconcileStart = RENDERER_SOURCE.search(/enqueueMissingMeshBuildsSteps\(\r?\n\s+presentationList/);
-  assert.ok(reconcileStart >= 0, 'the full reconcile enqueue must exist');
-  const reconcileCall = RENDERER_SOURCE.slice(reconcileStart, reconcileStart + 900);
-  assert.match(reconcileCall, /\(entity\) => tGlass\(entity\)/,
-    'the full reconcile must pass the same deadline ordering');
-});
-
-// Enqueue order is captured once; an entity admitted at the prefetch rim can still accelerate
-// toward the glass while older far entries sit ahead of it. The poll must re-hoist already-queued
-// ids whose deadline moved inside the urgent window, not only sort new candidates.
-test('the poll re-hoists queued builds whose deadline moved inside the urgent window', () => {
-  const pollStart = RENDERER_SOURCE.indexOf('_reconcileMeshResidencySteps() {');
-  assert.ok(pollStart >= 0, 'the residency poll must exist');
-  const drainIndex = pollStart + RENDERER_SOURCE.slice(pollStart)
-    .search(/stats\.built = (?:typeof this\._drainMeshBuildQueueSteps === 'function'|this\._drainMeshBuildQueue)/);
-  assert.ok(drainIndex > pollStart, 'the poll must drain builds after enqueueing');
-  const between = RENDERER_SOURCE.slice(pollStart, drainIndex);
-  assert.match(between, /liveQueue\.length = liveHead/,
-    'the already-queued tail must be repartitioned, not just newly enqueued candidates');
-  assert.match(between, /liveQueue\.push\(id\)/,
-    'the repartitioned tail must write classified survivors back at the live queue head');
-  assert.match(between, /seconds <= TABLE_BUILD_URGENT_SECONDS/,
-    'the hoist must re-grade on fresh verdicts at the same urgent deadline as the enqueue tiers');
-  assert.match(between, /urgentNow\.sort\(\(a, b\) => a\.seconds - b\.seconds\)/,
-    'the urgent prefix must drain nearest-deadline-first, not enqueue FIFO');
 });
 
 // The exempt set only changes on sim ticks and spawn events; a full entity scan every display

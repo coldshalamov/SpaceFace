@@ -57,7 +57,9 @@ test('incident readout exposes truthful ETA, aggressor, dispatch strength and re
     status:'distress', dispatchAt:23.5, responderIds:[],
   };
   const distress = authorityIncidentReadout(base, s, 20);
-  assert.equal(distress.statusText, 'ETA 3.5 S');
+  // bc60494e27: the readout speaks whole seconds (ceil); the raw eta stays exact.
+  assert.equal(distress.statusText, 'ETA 4 S');
+  assert.equal(distress.eta, 3.5);
   assert.equal(distress.target, 'CUTLASS-7');
   assert.match(distress.detail, /Hostile fire/i);
 

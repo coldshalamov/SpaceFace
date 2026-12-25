@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
-import { SECTORS } from '../src/data/sectors.js';
 import { starterJobForShip, starterRamHail } from '../src/data/starterJobs.js';
 import { buildKillPresentationReceipt } from '../src/systems/combat.js';
 import {
@@ -18,16 +17,7 @@ import { missions } from '../src/systems/missions.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 import { missionCommandBrief, objectiveText } from '../src/ui/screens/missionLog.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
-
-const SEED = 4242;
-
-function helios() {
-  for (const sector of SECTORS) {
-    const station = (sector.stations || []).find((row) => row.id === 'station_helios');
-    if (station) return { ...station, sectorId: sector.id };
-  }
-  return null;
-}
+import { SEED, helios } from './helpers/adventureMarks.mjs';
 
 function boot(starter) {
   const sim = createSimulation({ seed: SEED, systems: [missions], updateOrder: [] });

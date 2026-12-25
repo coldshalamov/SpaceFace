@@ -239,14 +239,14 @@ test('concussion cannon: weapons no longer writes a post-hit helm override', () 
   assert.deepEqual(enemy.vel, { x: 25, z: -4 }, 'weapons never rewrites impulse-authored velocity');
 });
 
-test('vector mine: deploy spends cap/heat and drops an armable mine behind the ship', () => {
+test('vector mine: deploy spends cap, adds no player heat and drops an armable mine behind the ship', () => {
   const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, cap: 100, data: {} };
   const { host, state, emitted } = makeWeaponsHost([player]);
   const w = { defId: VECTOR_MINE.id, slotIndex: 0, _cooldown: 0, _heat: 0 };
   const capAfter = host._serviceDeployWeapon(player, w, VECTOR_MINE, true, 100, state, 0);
 
   assert.ok(capAfter < 100, 'deploy spends capacitor');
-  assert.ok(w._heat > 0, 'deploy adds heat');
+  assert.equal(w._heat, 0, 'player deployables bypass heat (Wave B, 5fb64eb12f2)');
   assert.ok(w._cooldown > 0, 'deploy sets a cooldown');
   const mine = state.entityList.find((e) => e.type === 'vectormine');
   assert.ok(mine, 'a vectormine entity is deployed');

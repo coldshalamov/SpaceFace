@@ -221,7 +221,7 @@ test('a blind reviewer names the tether-cutter from silhouette and behaviour onl
   });
   assert.equal(named, TETHER_CUTTER_THREAT_FROM_VISIBLE_READ);
   assert.match(named, /corsair-blade sweep/i);
-  assert.match(named, /taut Massline/i);
+  assert.match(named, /cuts your taut line/i);
 
   const catalog = masslineSpecialistVisibleRead();
   assert.ok(catalog);

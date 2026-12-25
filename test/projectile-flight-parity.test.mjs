@@ -81,7 +81,7 @@ test('an adopted ordered span flies bullets and ordnance and cleans only unbound
   const ctx = { steps: 1, substeps: 6, h: H, ox: 0, oz: 0, store,
     consumeCommand: () => null, consumeContinuation: () => null, massOf: () => 1 };
   flyProjectiles(null, ctx);
-  assert.equal(store.columnBound[bullet._slot], true);
+  assert.equal(store.columnBound[bullet._slot], 1);
   assert.ok(bullet.pos.x > 0);
   assert.ok(missile.pos.x > 30);
   assert.ok(missile._slot !== undefined && !store.columnBound[missile._slot]);

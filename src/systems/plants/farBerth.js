@@ -22,6 +22,7 @@
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
@@ -56,11 +57,8 @@ export const FAR_BERTH_CHALK_LABEL = 'FAR PIER. CHALKED.';
  * station, not the player, not a gate/wormhole prop, not disabled).
  */
 export function isFarBerthQueueHull(entity, rec = null, state = null, stations = []) {
-  if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) return false;
-  if (state && entity.id === state.playerId) return false;
+  if (!reactionHull(entity, state) || entity.data?.surrendered) return false;
   const data = entity.data || {};
-  if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-  if (data.disabled || data.derelict || data.surrendered) return false;
   if (data.ai && (data.ai.pirate === true || data.ai.hostile === true)) return false;
   if (!Array.isArray(stations)) return false;
   for (const station of stations) {
@@ -257,11 +255,10 @@ export const farBerthOps = {
       return owned === true;
     }
 
-    if (!isFarBerthQueueHull(e, rec, state, stations)) return false;
     if (!player || player.alive === false) return false;
 
     const cut = predictQueueCut(player, e, stations);
-    if (!cut) return false;
+    if (!cut || !isFarBerthQueueHull(e, rec, state, stations)) return false;
 
     const hullRow = farBerthRowFor(this._farBerthHulls, e.id, now);
     if (!hullRow) return false;

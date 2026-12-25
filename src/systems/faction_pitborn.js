@@ -15,12 +15,12 @@ import {
 } from '../data/factions/pitborn.js';
 import { styleCauseFromKill } from './survivalStyle.js';
 import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
+import { numberOr } from '../core/math.js';
 
 const FACTION_ID = 'faction_pitborn';
 const EDIBLE = new Set(PITBORN_BALLAST_ACCRETE.edibleTypes);
 const MATCH = PITBORN_BALLAST_MATCH;
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const tonnes = (v) => `${Math.round(num(v))} t`;
+const tonnes = (v) => `${Math.round(numberOr(v))} t`;
 
 export function ensurePitbornState(state) {
   if (!state.pitborn || typeof state.pitborn !== 'object' || !state.pitborn.crowd) {
@@ -218,10 +218,10 @@ export const pitbornCull = {
       if (prey === ball || prey.alive === false || !EDIBLE.has(prey.type) || !prey.pos) continue;
       // Job freight and named story bodies are not scrap.
       if (prey.flags?.persistent || prey.data?.missionId != null || prey.data?.persistenceOwner) continue;
-      const reach = ball.radius + 6 + num(prey.radius);
+      const reach = ball.radius + 6 + numberOr(prey.radius);
       const dx = prey.pos.x - ball.pos.x, dz = prey.pos.z - ball.pos.z;
       if (dx * dx + dz * dz > reach * reach) continue;
-      ball.mass += Math.max(0, num(prey.mass));
+      ball.mass += Math.max(0, numberOr(prey.mass));
       ball.radius = PITBORN_BALLAST_BALL.radius
         + (ball.mass - PITBORN_BALLAST_BALL.mass) * PITBORN_BALLAST_ACCRETE.radiusPerMass;
       syncDerivedPhysicsMass(ball, ball.mass, undefined, ball.radius);

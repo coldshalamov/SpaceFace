@@ -8,6 +8,7 @@
 // documented fallback: previewArenaModule returns { ok:false } for them and
 // simulateAuthoredRecipe still plans the wave, estimating against a null install.
 
+import { finite } from '../core/math.js';
 import { TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { restartedCyclePhase } from './foundryMachineCycle.js';
 import '../combat/attackSpec.js';
@@ -68,15 +69,16 @@ export const ARENA_MODULE_BY_ID = Object.freeze(Object.fromEntries(
   ARENA_MODULE_LIBRARY.map((mod) => [mod.id, mod]),
 ));
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 function vec(value, fallbackX = 0, fallbackZ = 0) {
   return {
     x: finite(value && value.x, fallbackX),
     z: finite(value && value.z, fallbackZ),
   };
+}
+
+// Read-only input to the field kernel. Most bodies already have finite vectors.
+function bodyVector(value) {
+  return Number.isFinite(value?.x) && Number.isFinite(value.z) ? value : vec(value);
 }
 
 function add(a, b) {
@@ -370,46 +372,60 @@ export function crusherPhase(crusher, elapsedS, clock) {
   return { phase: 'calm', strength: 0, remainingS: period - t };
 }
 
-export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT, phaseClock) {
-  const clock = crusherPhase(crusher, elapsedS, phaseClock);
-  const pos = vec(body && body.pos);
-  const vel = vec(body && (body.vel || { x: body.vx, z: body.vz }));
+// The room prepares this once per machine per tick. A standalone prediction still
+// takes the same path and returns the full verdict, including misses.
+export function prepareCrusher(crusher, elapsedS, clock = crusherPhase(crusher, elapsedS)) {
   const radial = crusher?.fieldKind === 'well';
   const center = radial || clock.strength > 0 ? vec(crusher && crusher.pos) : null;
   const radius = center ? Math.max(8, finite(crusher && crusher.radius, 72)) : 0;
-  const admitted = !radial || (pos.x - center.x) ** 2 + (pos.z - center.z) ** 2 <= radius ** 2;
+  const fields = clock.strength > 0 ? [normalizeField({
+    id: crusher.id ? String(crusher.id) : 'crusher',
+    kind: radial ? 'well' : crusher.fieldKind === 'sheet' ? 'sheet' : 'cone',
+    center,
+    dir: vec(crusher.dir, 1, 0),
+    radius,
+    strength: clock.strength,
+    falloff: Math.max(0.2, finite(crusher.falloff, 1.08)),
+    halfAngleRad: Math.max(0.05, finite(crusher.halfAngleRad, 0.42)),
+    edgeSoftRad: Math.max(0, finite(crusher.edgeSoftRad, 0.1)),
+    halfWidth: Math.max(8, finite(crusher.halfWidth, 32)),
+  })] : null;
+  return { crusher, clock, elapsedS, radial, center, radiusSq: radius ** 2, fields,
+    anvil: vec(crusher && crusher.anvil), reach: Math.max(4, finite(crusher && crusher.anvilRadius, 22)) };
+}
+
+export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT, phaseClock) {
+  const clock = crusherPhase(crusher, elapsedS, phaseClock);
+  return stepCrusherFrame(prepareCrusher(crusher, elapsedS, clock), body, dt);
+}
+
+export function stepCrusherFrame(frame, body, dt, native = false) {
+  const { crusher, clock, elapsedS, radial, center, fields, anvil } = frame;
+  const pos = bodyVector(body?.pos);
+  const { x, z } = pos;
+  const admitted = !radial || (x - center.x) ** 2 + (z - center.z) ** 2 <= frame.radiusSq;
+  // Native bodies integrate their own motion. Outside the well there's neither
+  // impulse nor crush. The room still runs throat dwell and damage separately.
+  if (native && (!admitted || clock.phase !== 'surge')) return null;
+  const vel = bodyVector(body?.vel || { x: body?.vx, z: body?.vz });
   let ax = 0;
   let az = 0;
-  if (clock.strength > 0 && admitted) {
-    const field = normalizeField({
-      id: crusher && crusher.id ? String(crusher.id) : 'crusher',
-      kind: radial ? 'well' : crusher?.fieldKind === 'sheet' ? 'sheet' : 'cone',
-      center,
-      dir: vec(crusher && crusher.dir, 1, 0),
-      radius,
-      strength: clock.strength,
-      falloff: Math.max(0.2, finite(crusher && crusher.falloff, 1.08)),
-      halfAngleRad: Math.max(0.05, finite(crusher && crusher.halfAngleRad, 0.42)),
-      edgeSoftRad: Math.max(0, finite(crusher && crusher.edgeSoftRad, 0.1)),
-      halfWidth: Math.max(8, finite(crusher && crusher.halfWidth, 32)),
-    });
-    const acc = sampleFieldAcceleration(pos, vel, [field], elapsedS, lightProfile(finite(body && body.mass, ARENA_TOY_LIGHT_MASS)));
+  if (fields && admitted) {
+    const acc = sampleFieldAcceleration(pos, vel, fields, elapsedS,
+      lightProfile(finite(body && body.mass, ARENA_TOY_LIGHT_MASS)));
     ax = acc.ax;
     az = acc.az;
   }
   const step = Math.max(0, finite(dt, ARENA_TOY_DT));
   const vx = vel.x + ax * step;
   const vz = vel.z + az * step;
-  const next = { x: pos.x + vx * step, z: pos.z + vz * step };
-  const anvil = vec(crusher && crusher.anvil);
+  const next = { x: x + vx * step, z: z + vz * step };
   const ram = crusher?.ram === true;
-  const stampPos = ram ? pos : next;
-  const dist = Math.hypot(stampPos.x - anvil.x, stampPos.z - anvil.z);
+  const dist = Math.hypot((ram ? x : next.x) - anvil.x, (ram ? z : next.z) - anvil.z);
   // The radial throat consumes a hull already moving at crumple speed inside
   // its radius. Its queued pull cannot stand in for a native velocity sample.
-  const speed = ram ? finite(crusher.ramSpeedWuS) : radial ? hypotOf(vel) : Math.hypot(vx, vz);
-  const reach = Math.max(4, finite(crusher && crusher.anvilRadius, 22))
-    + (ram ? 0 : Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS)));
+  const speed = ram ? finite(crusher.ramSpeedWuS) : radial ? Math.hypot(vel.x, vel.z) : Math.hypot(vx, vz);
+  const reach = frame.reach + (ram ? 0 : Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS)));
   const inJaw = (!ram && radial) || dist <= reach;
   const crushed = clock.phase === 'surge' && admitted && inJaw && speed >= TERRAIN_CRUMPLE_LAW.threshold;
   const verdict = { pos: next, vel: { x: vx, z: vz }, phase: clock.phase, speed, crushed, dist };
@@ -504,9 +520,11 @@ export function shutterPose(shutter, elapsedS) {
  * servo (force = mass * (gainPos * positionError + gainVel * velocityError)) — the room writes
  * this through writePhysicsControl; it never writes the body's motion itself.
  */
-export function shutterCommand(shutter, elapsedS, body) {
-  const clock = shutterPhase(shutter, elapsedS);
-  const pose = shutterPose(shutter, elapsedS);
+export function shutterCommand(shutter, elapsedS, body, clock = shutterPhase(shutter, elapsedS)) {
+  // The servo needs the centre only. Reuse the jam check's clock and
+  // direction without constructing a pair of unused visual endpoints.
+  const dir = norm(shutter && shutter.dir);
+  const targetPos = add(shutter && shutter.pos, scale(dir, shutterOffset(shutter, clock)));
   const mass = Math.max(1, finite(body && body.mass, SHUTTER_MASS));
   const pos = vec(body && body.pos);
   const vel = vec(body && (body.vel || { x: body.vx, z: body.vz }));
@@ -516,14 +534,13 @@ export function shutterCommand(shutter, elapsedS, body) {
   const rate = clock.phase === 'surge' && cycle.surgeS > 0
     ? distance / cycle.surgeS
     : (clock.phase === 'calm' && cycle.calmS > 0 ? -distance / cycle.calmS : 0);
-  const dir = norm(shutter && shutter.dir);
-  const gx = SHUTTER_SERVO.gainPos * (pose.pos.x - pos.x) + SHUTTER_SERVO.gainVel * (dir.x * rate - vel.x);
-  const gz = SHUTTER_SERVO.gainPos * (pose.pos.z - pos.z) + SHUTTER_SERVO.gainVel * (dir.z * rate - vel.z);
+  const gx = SHUTTER_SERVO.gainPos * (targetPos.x - pos.x) + SHUTTER_SERVO.gainVel * (dir.x * rate - vel.x);
+  const gz = SHUTTER_SERVO.gainPos * (targetPos.z - pos.z) + SHUTTER_SERVO.gainVel * (dir.z * rate - vel.z);
   return {
     mode: `shutter_${clock.phase}`,
     phase: clock.phase,
     force: { x: mass * gx, z: mass * gz },
-    targetPos: pose.pos,
+    targetPos,
     targetVel: { x: dir.x * rate, z: dir.z * rate },
   };
 }
@@ -548,9 +565,9 @@ export function shutterJammed(telemetry, context = {}) {
   return false;
 }
 
-export function currentCarry(current, body) {
-  if (!current || current.kind !== 'current') return { ax: 0, az: 0 };
-  const field = normalizeField({
+export function currentFields(current) {
+  if (current?.kind !== 'current') return null;
+  return [normalizeField({
     id: current.id ? String(current.id) : 'current',
     kind: 'cone',
     center: vec(current.center || current.pos),
@@ -560,11 +577,15 @@ export function currentCarry(current, body) {
     falloff: Math.max(0.2, finite(current.falloff, 1.15)),
     halfAngleRad: Math.max(0.05, finite(current.halfAngleRad, 0.32)),
     edgeSoftRad: Math.max(0, finite(current.edgeSoftRad, 0.12)),
-  });
+  })];
+}
+
+export function currentCarry(current, body, fields = currentFields(current)) {
+  if (!fields) return { ax: 0, az: 0 };
   return sampleFieldAcceleration(
-    vec(body && body.pos),
-    vec(body && (body.vel || { x: body.vx, z: body.vz })),
-    [field],
+    bodyVector(body?.pos),
+    bodyVector(body?.vel || { x: body?.vx, z: body?.vz }),
+    fields,
     0,
     lightProfile(finite(body && body.mass, ARENA_TOY_LIGHT_MASS)),
   );

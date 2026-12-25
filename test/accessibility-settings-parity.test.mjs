@@ -82,7 +82,7 @@ assert.match(settingsSource, /'Solid caption backing'/);
 
 const inputSource = readFileSync(new URL('../src/ui/input.js', import.meta.url), 'utf8');
 assert.match(inputSource, /classList\.add\('sf-gamepad-focus'\)/);
-assert.match(inputSource, /document\.addEventListener\('pointerdown', clearGamepadFocus, true\)/);
+assert.match(inputSource, /if \(type === 'pointerdown'\) clearGamepadFocus\(ev\);/);
 assert.match(inputSource, /active\.getAttribute\('role'\) === 'tab'/);
 
 // The existing profile owner snapshots the full accessibility subtree. Prove the new preferences
@@ -92,7 +92,7 @@ const { createBus } = await import('../src/core/eventBus.js');
 const { save } = await import('../src/save/saveSystem.js');
 const persistedState = createGameState(607);
 const bus = createBus();
-save.init({ state: persistedState, bus, helpers: {}, registry: { get: () => null } });
+save.init({ state: persistedState, bus, helpers: { playerProfile: localStorage }, registry: { get: () => null } });
 Object.assign(persistedState.settings.accessibility, {
   motionPreference: 'reduce', motionAsked: true, captions: false, captionSize: 'large', captionBackground: false,
 });

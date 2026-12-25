@@ -15,7 +15,7 @@ import {
 } from './bolusCanal.js';
 import { bolusCoughOffset, bolusIrisShutter } from '../data/bolusPlay.js';
 import { bolusSilhouette } from './bolusSilhouettes.js';
-import { noteShadowCensusLightMutation } from './residencyManager.js';
+import { noteShadowCensusLightMutation } from './shadowAdmission.js';
 import { createSceneLight } from './nocturne/bridge.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { worldTime } from './worldFrame.js';

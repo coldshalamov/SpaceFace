@@ -6,11 +6,9 @@
 // lone rocks are drawn by the caller as chips. With `density`, every disc also lays a faint wash,
 // so where rocks crowd the region reads denser and a mined-out stretch reads thin.
 
-const TAU = Math.PI * 2;
+import { clamp } from '../../core/math.js';
 
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
+const TAU = Math.PI * 2;
 
 /** A rock the room layer may draw: a field record or a live asteroid entity, never a ship. */
 export function isRockRecord(rock) {

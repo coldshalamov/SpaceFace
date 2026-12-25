@@ -15,10 +15,9 @@
 // swarmJuice); the VFX owner notes it here (`noteRankUpFlash`); this pass paints it.
 import { createHitFlashBook, STRIKE_COLORS } from './vfx/bodyHitRead.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
-import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY as HULL_FLASH_INTENSITY,
-  createAppearance, isInstanceFlashable, setSurfaceFlash, hasSurfaceRow } from './instanceLayer/instanceAppearance.js';
+import { isInstanceFlashable, setSurfaceFlash, hasSurfaceRow } from './instanceLayer/instanceAppearance.js';
 import { SEAM_HURT, SEAM_WOUND_UP, packSeam } from './hullSeam.js';
-import { setRockHitFlash } from './forceLanguage/plowRim.js';
+import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY as HULL_FLASH_INTENSITY, setRockHitFlash } from './forceLanguage/plowRim.js';
 
 /** One book for the renderer's lifetime; vfx.js feeds it, the renderer pass reads it. */
 export const hullHitFlashBook = createHitFlashBook(64);
@@ -77,7 +76,9 @@ export function rankUpFlareState(entityId, now, reducedFlash = false, generation
 function recordFor(group) {
   let rec = records.get(group);
   if (!rec) {
-    rec = { paints: new Map(), active: OFF, heat: null, appearance: createAppearance(),
+    rec = { paints: new Map(), active: OFF, heat: null, appearance: {
+      r: 1, g: 1, b: 1, glow: 0, flash: 0, dissolve: 0, spot: null, seam: null, seamBits: 0, seamX: 0, seamZ: 0,
+    },
       generation: group.userData?.presentationOccupantGeneration };
     records.set(group, rec);
   } else if (rec.generation !== group.userData?.presentationOccupantGeneration) {

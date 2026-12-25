@@ -134,6 +134,23 @@ test('a declared key equal to the custom key still changes the opening manifest'
   assert.equal(openingProgramSubjectKey(material), bare);
 });
 
+test('one producer read supplies the texture manifest and the exact compiler patch', () => {
+  const subject = mesh('producer');
+  let patches = 0, maps = 0;
+  let texture = new THREE.Texture();
+  subject.material.customProgramCacheKey = () => { patches++; return 'paint'; };
+  Object.defineProperty(subject.material, 'map', {
+    enumerable: true, get() { maps++; return texture; },
+  });
+  const first = openingCompileIssueKey(subject);
+  assert.ok(first);
+  assert.deepEqual([patches, maps], [1, 1]);
+  assert.equal(openingCompileIssueKey(subject), first);
+  assert.deepEqual([patches, maps], [2, 2]);
+  texture = new THREE.Texture();
+  assert.notEqual(openingCompileIssueKey(subject), first);
+});
+
 test('edits to the live define table invalidate the compile issue without a material version bump', () => {
   const subject = mesh('defines');
   const defines = subject.material.defines = { MASK: 1 };

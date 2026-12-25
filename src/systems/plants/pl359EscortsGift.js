@@ -53,18 +53,11 @@ export function createPl359EscortsGift() {
     name: 'plantsPl359',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._owned = new Map();     // id -> kind
       this._convoy = null;         // { leaderId, trailerId, gateId, gatePos, startAt, dangerSeen, walked, total }
       this._grudgeUntil = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:enter', (p = {}) => this._onSectorEnter(p));
       on('sector:exit', () => this._reset());
       on('save:loaded', () => this._reset());

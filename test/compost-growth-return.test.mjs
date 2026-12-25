@@ -58,7 +58,7 @@ for(const missing of ['beam','space','face','mode'])test(`partial cargo remains 
  if(missing==='beam'){delete h.player.data.miningBeam;h.state.player.miningBeam=null;}if(missing==='space')h.state.player.cargo.slotCount=1;
  if(missing==='face')face.data.oreHP=0;if(missing==='mode')h.state.ui.beamMode='repair';
  const read=route(h);assert.match(read.label,/east outside-mouth approach/);assert.match(read.reason,/jettison 1u \(0.6t feed\).*0.6t would still be needed/);
- assert.match(read.reason,/Line attached until intake; releasing near a station can sell/);assert.doesNotMatch(read.reason,/Mine ordinary iron/);
+ assert.match(read.reason,/Rope attached until intake; releasing near a station can sell/);assert.doesNotMatch(read.reason,/Mine ordinary iron/);
  }finally{h.close();}
 });
 test('a sufficient free commodity wins over the first catalog partial lot',()=>{

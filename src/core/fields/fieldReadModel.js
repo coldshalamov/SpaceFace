@@ -1,3 +1,4 @@
+import { finite, positive } from '../math.js';
 import { isPlayerSaucer } from '../../data/saucer.js';
 import { FIELD_DEFS, fieldVolumeOf } from '../../data/fields.js';
 import { sampleFieldAcceleration, wellUsesVelocityTerm } from './fieldKernel.js';
@@ -7,7 +8,7 @@ import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { maxFittedModuleMod } from '../fittedModules.js';
 import { pilotPowerReachScale } from '../../systems/powerVerbs.js';
-import { swarmFieldRadiusScale } from '../../systems/playerModifiers.js';
+import { swarmFieldRadiusScale } from '../../systems/runModifierReads.js';
 import { pilotHas } from '../../data/pilotTree.js';
 import { powerPressPoint } from '../../data/powerVerbBindings.js';
 
@@ -15,9 +16,6 @@ export const FIELD_EMITTER_TYPE = 'fieldEmitter';
 // The well's velocity-dependent convergence applies to craft; loose bodies and
 // projectiles retain their authored positional pull.
 export const FIELD_VELOCITY_TERM_TYPES = Object.freeze(new Set(['ship', 'drone']));
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
-function positive(value, fallback) { return Number.isFinite(value) && value > 0 ? value : fallback; }
-
 export const FIELD_WINDUP_S = 0.4;
 export const FIELD_DISSIPATE_S = 0.6;
 export const FIELD_PHASE_WINDING = 'winding';
@@ -235,7 +233,13 @@ function commodityMaterialCategory(id) {
   return null;
 }
 
-function readMaterialCategory(entity) {
+export function fieldBodyOwnerId(entity) {
+  const data = entity?.data;
+  return data?.cargoIdentity?.ownerId ?? data?.playerJettisonOrigin?.ownerId
+    ?? data?.ownerId ?? entity?.ownerId ?? null;
+}
+
+export function readMaterialCategory(entity) {
   if (!entity) return null;
   if (typeof entity.materialCategory === 'string' && entity.materialCategory) return entity.materialCategory;
   const data = entity.data;
@@ -255,9 +259,7 @@ export function fieldBodyMembershipProfile(entity, profile) {
   profile.team = entity && entity.team;
   profile.id = entity && entity.id;
   profile.occupantGeneration = entity && entity.occupantGeneration;
-  const data = entity?.data;
-  profile.ownerId = data?.cargoIdentity?.ownerId ?? data?.playerJettisonOrigin?.ownerId
-    ?? data?.ownerId ?? entity?.ownerId ?? null;
+  profile.ownerId = fieldBodyOwnerId(entity);
   // Kinematic proxies drop out in the kernel; heavy dynamic hulls still couple by mass.
   profile.dynamic = entity ? isDynamicPhysicsBodyEntity(entity) : true;
   profile.kinematic = profile.dynamic === false;
@@ -335,15 +337,19 @@ export function fieldEntityIsPrimed(registry, state, entity) {
   if (entity.type !== 'ship' && entity.type !== 'drone') return false;
   if (state && entity.id === state.playerId) return false;
   const charges = registry && registry.get && registry.get('impulseCharges');
-  if (charges && typeof charges.isPrimed === 'function' && charges.isPrimed(entity, state)) {
-    return true;
+  return fieldChargePrimed(charges, state, entity);
+}
+
+// The force pass supplies its charge lane and captured length once per step.
+// A standalone predictor takes a fresh view after the live system checks.
+export function fieldChargePrimed(charges, state, entity, list, count) {
+  if (typeof charges?.isPrimed === 'function' && charges.isPrimed(entity, state)) return true;
+  if (typeof charges?._armedChargeOn === 'function' && charges._armedChargeOn(state, entity.id)) return true;
+  if (!list) {
+    list = indexedTypeScan(state, 'charges');
+    count = list.length;
   }
-  if (charges && typeof charges._armedChargeOn === 'function') {
-    if (charges._armedChargeOn(state, entity.id)) return true;
-  }
-  const list = indexedTypeScan(state, 'charges');
-  if (!list.length) return false;
-  for (let i = 0; i < list.length; i++) {
+  for (let i = 0; i < count; i++) {
     const charge = list[i];
     if (!charge || charge.alive === false || charge.type !== 'charge') continue;
     const data = charge.data;

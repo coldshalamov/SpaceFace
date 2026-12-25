@@ -22,8 +22,11 @@ test('VERB-12 a survival wreck in this round is a legal Massline target', () => 
 });
 
 test('VERB-13 the flight jettison key dumps the selected lot', () => {
-  const input = readFileSync(new URL('../src/systems/input.js', import.meta.url), 'utf8');
-  assert.match(input, /jettisonLot:\s*\['Period'\]/);
+  // VERB-13: jettisonLot lives on the context wheel rather than a direct Period key (6ca15c10e3, 315b0f5919).
+  const labels = readFileSync(new URL('../src/data/inputBindingLabels.js', import.meta.url), 'utf8');
+  assert.match(labels, /jettisonLot:\s*\[\]/);
+  const wheel = readFileSync(new URL('../src/ui/contextWheel.js', import.meta.url), 'utf8');
+  assert.match(wheel, /action:\s*'jettisonLot',\s*label:\s*'Jettison'/);
   const dumped = [];
   const state = {
     input: { actions: { jettisonLot: true } },

@@ -28,6 +28,7 @@ import { SECTORS } from '../data/sectors.js';
 import { zonesForSector as liveZonesForSector } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { MISSION_TUNING } from '../data/missions.js';
+import { finiteXZ } from './math.js';
 
 export const ATLAS_SCHEMA = 'atlas_v1';
 
@@ -71,10 +72,6 @@ function round2(value) {
   return Number.isFinite(value) ? Math.round(value * 100) / 100 : 0;
 }
 
-function hasXZ(p) {
-  return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-}
-
 function distanceWU(a, b) {
   const dx = a.x - b.x;
   const dz = a.z - b.z;
@@ -89,7 +86,7 @@ function distanceWU(a, b) {
  * lookups, route legs, map markers — would treat that lie as a surveyed fact.
  */
 function resolveGlobal(anchor, sectorId) {
-  if (!hasXZ(anchor)) return { globalPos: null, hasPosition: false };
+  if (!finiteXZ(anchor)) return { globalPos: null, hasPosition: false };
   const g = sectorLocalToGlobalForSector(anchor, sectorId);
   return { globalPos: Object.freeze({ x: g.x, z: g.z }), hasPosition: true };
 }
@@ -431,7 +428,7 @@ export function buildAtlasIndex(sources = null) {
      * @param {{kind?:string, sectorId?:string}} [filter]
      */
     nearestNode(globalPos, filter = null) {
-      if (!hasXZ(globalPos)) return null;
+      if (!finiteXZ(globalPos)) return null;
       const kind = filter && filter.kind;
       const sectorId = filter && filter.sectorId;
       let best = null;

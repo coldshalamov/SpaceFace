@@ -5,6 +5,7 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_TRENCH_FIXED = 'jobs13:coldSide:fixed';
 
@@ -21,10 +22,6 @@ export const J13_TRENCH_TUNING = Object.freeze({
   heldPayCr: 1150,
   pinnedPayCr: 1500,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 function speed(e) {
   return Math.hypot(e.vel ? e.vel.x || 0 : 0, e.vel ? e.vel.z || 0 : 0);
@@ -75,7 +72,7 @@ export const jobColdSideFurnace = {
 
     if (!this._spawned) {
       if (state.world.vestaTrenchFixed === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const patch = this.helpers.spawnEntity({
@@ -105,7 +102,7 @@ export const jobColdSideFurnace = {
       if (!this._haulerWavedOff) {
         hauler.pos.x += hauler.vel.x * dt;
         hauler.pos.z += hauler.vel.z * dt;
-        if (dist(player.pos, hauler.pos) <= T.haulerBumpWu && speed(player) >= T.haulerBumpMinSpeedWuS) {
+        if (distXZDefaulted(player.pos, hauler.pos) <= T.haulerBumpWu && speed(player) >= T.haulerBumpMinSpeedWuS) {
           this._haulerWavedOff = true;
           hauler.vel.x = -hauler.vel.x * 1.4;
           hauler.vel.z = -hauler.vel.z * 1.4;
@@ -151,7 +148,7 @@ export const jobColdSideFurnace = {
     }
 
     // Flush contact accumulates the hold; drifting off bleeds it back.
-    if (dist(patch.pos, crack) <= T.flushRadiusWu) {
+    if (distXZDefaulted(patch.pos, crack) <= T.flushRadiusWu) {
       this._holdS += dt;
     } else {
       this._holdS = Math.max(0, this._holdS - dt * 0.5);

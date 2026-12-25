@@ -14,7 +14,11 @@ test('discovered circuit is a real local and system chart destination', () => {
   const player = { id: 1, type: 'ship', alive: true, pos: { x: anchor.x, z: anchor.z }, vel: { x: 0, z: 0 }, data: {} };
   state.playerId = 1; state.entities.set(1, player); state.entityList = [player];
   state.world.counterweightCircuit = { discovered: false };
-  assert.equal(buildLocalModel(state).circuitSites.length, 0);
+  // Undiscovered but standing in the venue sector: daae238f2c charts an
+  // approach-registrar marker for pilots who reach Pallas, not yet the named circuit.
+  const approaching = buildLocalModel(state).circuitSites;
+  assert.equal(approaching.length, 1);
+  assert.equal(approaching[0].name, 'Counterweight Circuit — approach registrar');
   state.world.counterweightCircuit.discovered = true;
   const local = buildLocalModel(state), system = buildSystemModel(state, 'sector_pallas_drift');
   const site = local.circuitSites[0], point = system.points.find(p => p.id === site.id);

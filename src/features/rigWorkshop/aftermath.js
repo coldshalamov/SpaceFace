@@ -1,5 +1,5 @@
 import { RIG_JOB_DEFS, rigJobAvailability } from './jobs.js';
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
+import { distXZOrInfinity } from '../../core/math.js';
 /** Completed work remains a place and a conversation, not another payable contract. */
 export function workshopAftermath(state, w, id) {
   const job = w.jobs?.[id], def = RIG_JOB_DEFS.find(d => d.id === id);
@@ -9,13 +9,13 @@ export function workshopAftermath(state, w, id) {
     && receiver.data?.rigWorkshopOwner === w.ownerId && receiver.data?.rigWorkshopJob === id
     && receiver.data?.rigWorkshopRole === 'receiver';
   const nearby = receiverLive && state.world?.currentSectorId === job.sectorId
-    && distance(state.entities.get(state.playerId)?.pos, receiver.pos) <= 170;
+    && distXZOrInfinity(state.entities.get(state.playerId)?.pos, receiver.pos) <= 170;
   const originals = job.cargo.filter(c => c.paid && job.delivered.includes(c.id)).flatMap(c => {
     const e = state.entities.get(c.id), tag = e?.data?.rigWorkshopCargo;
     return e?.alive !== false && e?.hull > 0 && tag?.token === c.token && tag.jobId === id
       && tag.ownerId === w.ownerId && tag.delivered === true && e.ownerId === job.receiverId
       && e.data?.rigWorkshopOwner === w.ownerId && receiverLive
-      && distance(e.pos, receiver.pos) <= 170
+      && distXZOrInfinity(e.pos, receiver.pos) <= 170
       ? [{ id: e.id, generation: e.occupantGeneration, token: c.token,
           name: e.data.name || 'Delivered original', integrity: Math.round(e.hull / e.hullMax * 100) }] : [];
   });

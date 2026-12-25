@@ -27,6 +27,8 @@
 // This file invents no pool, no clock and no randomness; every number is pure in the
 // receipt.
 
+import { clamp01 } from '../../core/math.js';
+
 /** The strike law's own throw floor (mines.MINE_STRIKE_MIN_SPEED). */
 export const MINE_STRIKE_FLOOR_WU = 25;
 /** Strike speed where the scrape read reaches full strength. */
@@ -42,10 +44,6 @@ const CUSTODY_RGB = Object.freeze({
 });
 const FENCE_FALLBACK_RGB = Object.freeze([1.0, 0.88, 0.54]); // the snap's own amber (0xffe08a)
 const CLAIM_RGB = Object.freeze([0.5, 0.83, 1.0]);           // the claim/armed cyan
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 function css(rgb) {
   const c = (v) => Math.round(clamp01(Number(v) || 0) * 255);

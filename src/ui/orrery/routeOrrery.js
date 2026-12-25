@@ -18,13 +18,14 @@ import { injectOrrery } from './tokens.js';
 import { reducedMotion, createSpring } from './motion.js';
 import { pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { round2 } from '../../core/math.js';
 
 
 const STYLE_ID = 'orr-route-orrery-style';
 const BONE = '236 230 216';
 const CAPTION_HEIGHT = 36;
 
-const CSS = `
+const buildStyles = () => `
 .orr-route { position:relative; width:100%; height:100%; min-height:200px; isolation:isolate; --orr-route-caption-height:${CAPTION_HEIGHT}px; }
 /* a pool of shade under the instrument, no edge: its rest light survives a lit set behind it */
 .orr-route::before { content:""; position:absolute; z-index:-1; left:50%; top:50%; width:118%; height:118%; transform:translate(-50%, -50%); pointer-events:none;
@@ -121,7 +122,6 @@ export function jumpRoute(from, to) {
   return path.reverse();
 }
 
-const f = (n) => Math.round(n * 100) / 100;
 const bearingOf = (from, to) => {
   const dx = (to.position?.x || 0) - (from.position?.x || 0);
   const dy = (to.position?.y || 0) - (from.position?.y || 0);
@@ -174,7 +174,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-route', 'is-off');
   if (captionMode === 'tether') host.classList.add('is-tether');
 
@@ -293,12 +293,12 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     }
     // The scale hangs off the outermost band with its feet ON the band's edge, eight majors to the
     // turn over the fine ticks. A scale that floats clear of its ring reads as specks on the glass.
-    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${f(cx)}px ${f(cy)}px; --orr-drift-s:640s` });
+    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${round2(cx)}px ${round2(cy)}px; --orr-drift-s:640s` });
     const scaleR = R + bandHalf;
     const majorLen = 10;
     drift.appendChild(svg('path', { d: ticksD(cx, cy, scaleR, 72, { len: 4, major: 0, inward: false }), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .3)' }));
     drift.appendChild(svg('path', {
-      d: Array.from({ length: 8 }, (_, i) => { const [x0, y0] = polar(cx, cy, scaleR, i * 45); const [x1, y1] = polar(cx, cy, scaleR + majorLen, i * 45); return `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`; }).join(' '),
+      d: Array.from({ length: 8 }, (_, i) => { const [x0, y0] = polar(cx, cy, scaleR, i * 45); const [x1, y1] = polar(cx, cy, scaleR + majorLen, i * 45); return `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`; }).join(' '),
       class: 'orr-tick orr-tick--major', style: 'stroke:rgb(236 230 216 / .58)',
     }));
     ringsG.appendChild(drift);
@@ -309,12 +309,12 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     let beamD = '';
     let endPoint = null;
     if (dest && !local) {
-      beamD = routePts.map((p, i) => `${i ? 'L' : 'M'} ${f(p.x)} ${f(p.y)}`).join(' ');
+      beamD = routePts.map((p, i) => `${i ? 'L' : 'M'} ${round2(p.x)} ${round2(p.y)}`).join(' ');
       endPoint = routePts[routePts.length - 1];
     } else if (dest && local) {
       // the berth is in this sector: a short beam to a bead just off the centre
       const [bx, by] = polar(cx, cy, ringR(1) * 0.42, 52);
-      beamD = `M ${f(cx)} ${f(cy)} L ${f(bx)} ${f(by)}`;
+      beamD = `M ${round2(cx)} ${round2(cy)} L ${round2(bx)} ${round2(by)}`;
       endPoint = { x: bx, y: by, deg: 52 };
     }
     const beamSegs = [];
@@ -412,7 +412,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       }
       return null;
     }
-    const leaderD = (ld) => `M ${f(ld.x1)} ${f(ld.y1)} L ${f(ld.x2)} ${f(ld.y2)}`;
+    const leaderD = (ld) => `M ${round2(ld.x1)} ${round2(ld.y1)} L ${round2(ld.x2)} ${round2(ld.y2)}`;
     // A berth leader starts at the marker's rim, never inside the crosshair or amber bead.
     function berthLeader(spot, rim, delay) {
       const ld = spot?.leader;
@@ -428,7 +428,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       let y = spot.top;
       lines.forEach((ln) => {
         const size = labelSize(ln.text, !!ln.small);
-        const t = svg('text', { x: f(spot.ax), y: f(y + size.h - 1.5), 'text-anchor': spot.anchor, class: `orr-route__name ${ln.cls || ''}`.trim() });
+        const t = svg('text', { x: round2(spot.ax), y: round2(y + size.h - 1.5), 'text-anchor': spot.anchor, class: `orr-route__name ${ln.cls || ''}`.trim() });
         t.textContent = ln.text;
         g.appendChild(t);
         y += size.h + 1;
@@ -480,15 +480,15 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
         const k = id < n ? `${id}|${n}` : `${n}|${id}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        laneParts.push(`M ${f(p.x)} ${f(p.y)} L ${f(q.x)} ${f(q.y)}`);
+        laneParts.push(`M ${round2(p.x)} ${round2(p.y)} L ${round2(q.x)} ${round2(q.y)}`);
       }
     }
     // the dial's rule breaks for its numerals: rings and lanes are cut 4px round every placed name
     const cutId = `orr-route-cut-${++pathSeq}`;
     const mask = svg('mask', { id: cutId, maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H });
     mask.appendChild(svg('rect', { x: 0, y: 0, width: W, height: H, fill: '#fff' }));
-    for (const nb of nameBoxes) mask.appendChild(svg('rect', { x: f(nb.l - 4), y: f(nb.t - 4), width: f(nb.r - nb.l + 8), height: f(nb.b - nb.t + 8), fill: '#000' }));
-    if (endPoint) mask.appendChild(svg('circle', { cx: f(endPoint.x), cy: f(endPoint.y), r: 10, fill: '#000' }));
+    for (const nb of nameBoxes) mask.appendChild(svg('rect', { x: round2(nb.l - 4), y: round2(nb.t - 4), width: round2(nb.r - nb.l + 8), height: round2(nb.b - nb.t + 8), fill: '#000' }));
+    if (endPoint) mask.appendChild(svg('circle', { cx: round2(endPoint.x), cy: round2(endPoint.y), r: 10, fill: '#000' }));
     const defs = svg('defs', {}); defs.appendChild(mask); layer.insertBefore(defs, layer.firstChild);
     ringsG.setAttribute('mask', `url(#${cutId})`);
     if (laneParts.length) layer.appendChild(fade(svg('path', { d: laneParts.join(' '), class: 'orr-core orr-route__lane', 'stroke-width': 1.4, 'stroke-dasharray': '5 5', mask: `url(#${cutId})` }), 60));
@@ -525,8 +525,8 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
         const c = Math.cos(ang); const s = Math.sin(ang);
         layer.appendChild(fade(svg('path', {
           d: last
-            ? `M ${f(p.x + c * 13)} ${f(p.y + s * 13)} L ${f(p.x + c * t)} ${f(p.y + s * t)} M ${f(p.x - c * 13)} ${f(p.y - s * 13)} L ${f(p.x - c * t)} ${f(p.y - s * t)}`
-            : `M ${f(p.x + c * t)} ${f(p.y + s * t)} L ${f(p.x - c * t)} ${f(p.y - s * t)}`,
+            ? `M ${round2(p.x + c * 13)} ${round2(p.y + s * 13)} L ${round2(p.x + c * t)} ${round2(p.y + s * t)} M ${round2(p.x - c * 13)} ${round2(p.y - s * 13)} L ${round2(p.x - c * t)} ${round2(p.y - s * t)}`
+            : `M ${round2(p.x + c * t)} ${round2(p.y + s * t)} L ${round2(p.x - c * t)} ${round2(p.y - s * t)}`,
           class: 'orr-core orr-route__hop', 'stroke-width': 2,
         }), 300 + i * 60));
       }
@@ -551,10 +551,10 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     for (const [id, p] of others) {
       const spot = drawn.get(id);
       if (!spot) continue;
-      if (p.onRoute) layer.appendChild(fade(svg('circle', { cx: f(p.x), cy: f(p.y), r: 5, class: 'orr-route__node' }), 200 + li * 40));
+      if (p.onRoute) layer.appendChild(fade(svg('circle', { cx: round2(p.x), cy: round2(p.y), r: 5, class: 'orr-route__node' }), 200 + li * 40));
       else {
-        layer.appendChild(fade(svg('circle', { cx: f(p.x), cy: f(p.y), r: 7.5, class: 'orr-route__dot-bloom' }), 200 + li * 40));
-        layer.appendChild(fade(svg('circle', { cx: f(p.x), cy: f(p.y), r: 3.5, class: 'orr-route__dot' }), 200 + li * 40));
+        layer.appendChild(fade(svg('circle', { cx: round2(p.x), cy: round2(p.y), r: 7.5, class: 'orr-route__dot-bloom' }), 200 + li * 40));
+        layer.appendChild(fade(svg('circle', { cx: round2(p.x), cy: round2(p.y), r: 3.5, class: 'orr-route__dot' }), 200 + li * 40));
       }
       if (spot.leader) layer.appendChild(fade(svg('path', { d: leaderD(spot.leader), class: 'orr-core orr-route__leader', 'stroke-width': 1.4, 'stroke-dasharray': '2.5 3' }), 240 + li * 40));
       layer.appendChild(fade(textLines(spot, [{ text: String(SECTOR_BY_ID.get(id).name || id).toUpperCase(), cls: p.onRoute ? 'orr-route__name--live' : 'orr-route__name--faint', small: !p.onRoute }]), 260 + li * 40));
@@ -563,8 +563,8 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     // here: a crosshair node at the centre, the berth's name beside it
     const here = svg('g', { class: 'orr-route__here' });
     here.append(
-      svg('circle', { cx: f(cx), cy: f(cy), r: 8, class: 'orr-route__node orr-route__node--here' }),
-      svg('circle', { cx: f(cx), cy: f(cy), r: 3, class: 'orr-route__here-core' }),
+      svg('circle', { cx: round2(cx), cy: round2(cy), r: 8, class: 'orr-route__node orr-route__node--here' }),
+      svg('circle', { cx: round2(cx), cy: round2(cy), r: 3, class: 'orr-route__here-core' }),
       svg('path', { d: ticksD(cx, cy, 13, 4, { len: 4, inward: true }), class: 'orr-core orr-route__crosshair', 'stroke-width': 1.5 }),
     );
     berthLeader(hereSpot, 15, 80);
@@ -574,9 +574,9 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
     if (endPoint) {
       const hg = svg('g', { class: 'orr-route__hand' });
       hg.append(
-        svg('circle', { cx: f(endPoint.x), cy: f(endPoint.y), r: 13, class: 'orr-route__hand-glow' }),
-        svg('circle', { cx: f(endPoint.x), cy: f(endPoint.y), r: local ? 6 : 7, class: 'orr-core orr-route__hand-ring', 'stroke-width': 2, fill: 'none' }),
-        svg('circle', { cx: f(endPoint.x), cy: f(endPoint.y), r: 3.8, class: 'orr-route__hand-bead' }),
+        svg('circle', { cx: round2(endPoint.x), cy: round2(endPoint.y), r: 13, class: 'orr-route__hand-glow' }),
+        svg('circle', { cx: round2(endPoint.x), cy: round2(endPoint.y), r: local ? 6 : 7, class: 'orr-core orr-route__hand-ring', 'stroke-width': 2, fill: 'none' }),
+        svg('circle', { cx: round2(endPoint.x), cy: round2(endPoint.y), r: 3.8, class: 'orr-route__hand-bead' }),
       );
       beamG.appendChild(fade(hg, 520));
       berthLeader(destSpot, local ? 8 : 9, 540);
@@ -618,7 +618,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
       sg.append(armBloom, arm);
       layer.appendChild(sg);
       beamG.style.opacity = '0';
-      const paint = (deg) => { const [x, y] = polar(cx, cy, armR, deg); const d = `M ${f(cx)} ${f(cy)} L ${f(x)} ${f(y)}`; arm.setAttribute('d', d); armBloom.setAttribute('d', d); };
+      const paint = (deg) => { const [x, y] = polar(cx, cy, armR, deg); const d = `M ${round2(cx)} ${round2(cy)} L ${round2(x)} ${round2(y)}`; arm.setAttribute('d', d); armBloom.setAttribute('d', d); };
       paint(fromDeg);
       if (swingSpring) swingSpring.stop();
       const spring = createSpring({ value: fromDeg, preset: 'swing', precision: 0.02, onUpdate: (v) => {

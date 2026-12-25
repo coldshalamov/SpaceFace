@@ -25,9 +25,10 @@ import { bossPackagesFor, SWARM_BOSS_ROTATION, SWARM_ROSTER, SWARM_RULESET } fro
 import { WEAPONS } from '../data/weapons.js';
 import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
-import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/shipSpec.js';
 import { isWeaponDrawKey } from '../data/vfxProfiles.js';
-import { promotedFieldRockSourceLife } from '../world/asteroidField.js';
+import { promotedFieldRockSourceLife } from '../world/fieldRockIdentity.js';
+import { finite } from '../core/math.js';
 
 export const REPRESENTATIVE_COMBAT_SCOPE = 2;
 const FIRST_ACTOR_KEY = 1_000_000_000;
@@ -68,7 +69,6 @@ const bossDressingCodes = new Map(bossDressings.slice(1).map(({ kind }, index) =
 const recipes = [];
 const rockRecipes = new Map();
 const swarmHostileRecipes = new Map();
-const CHARACTER_FIELDS = ['silhouette', 'scale', 'hue', 'tier', 'abilityId', 'tellId'];
 const APPEARANCE_FIELDS = ['version', 'hullColor', 'accentColor', 'finish', 'wear', 'decalId', 'variantId'];
 const WEAPON_FIELDS = ['id', 'defId', 'slotIndex', 'facing', 'size'];
 const PLATE_SHAPE_FIELDS = ['referenceRadius', 'halfWidth', 'halfDepth', 'halfHeight'];
@@ -350,14 +350,8 @@ export function representativeCombatRecipeForEntity(entity) {
     const hostile = data.runCohort === 'survival' ? swarmHostileRecipes.get(data.lootTableId) : undefined;
     if (hostile && !data.trafficRole && !data.hullDefId && !data.visualRadius && !data.spawnFallbackFor
         && (!data.bossDressing || bossDressingCode(data.bossDressing))) {
-      if (entity.radius === hostile.radius && data.visualTier === hostile.data.visualTier
-        && fieldsMatch(data.swarmCharacter, hostile.data.swarmCharacter, CHARACTER_FIELDS)
-        && shipMatches(entity, hostile)) return hostile;
-      // A Swarm roster id is itself the visual archetype. Runtime combat noise (cooldowns,
-      // affix bookkeeping, a stamped doctrine) must never make an otherwise canonical roster
-      // hull fall out of the representative packet and force a cold direct build. Prefer the
-      // exact fit above when every loadout field agrees, but keep the roster exemplar as the
-      // stock identity for ordinary wave bodies and their champions.
+      // The roster ID selects the stock hull even when combat changes its loadout.
+      // Player ships above still require an exact fitting match.
       return hostile;
     }
     return adventureTraffic.forEntity(entity);
@@ -390,7 +384,6 @@ const rowsFor = (state) => state.entityIndex?.ready
   : [state.entityList];
 const representativeType = (type) => type === 'ship' || type === 'asteroid' || type === 'container'
   || type === 'payload' || type === 'station' || type === 'fx';
-const finite = (value) => Number.isFinite(value) ? value : 0;
 const bit = (condition, flag) => condition === true ? flag : 0;
 const PROXY_BOSS = Object.freeze({ kind: 'proxy' });
 const COMMANDER_BOSS = Object.freeze({ kind: 'commander' });
@@ -714,6 +707,8 @@ function updateAppearance(e, recipe, rows, at, R) {
 
 function angleDelta(from, to) {
   const delta = to - from;
+  // Most adjacent samples already take the short arc. Preserve wrap direction at the seam.
+  if (delta >= -Math.PI && delta <= Math.PI) return delta;
   return Math.atan2(Math.sin(delta), Math.cos(delta));
 }
 
@@ -729,8 +724,10 @@ export function createRepresentativeCombatActorView() {
   let sequence = 0;
   let coverageTick = 0;
   let sampledTime = NaN;
+  let rosterRevision = 0;
 
   function clear() {
+    rosterRevision++;
     entities.length = 0;
     poseEntities.length = 0;
     byId.clear();
@@ -849,6 +846,7 @@ export function createRepresentativeCombatActorView() {
       poseEntities.push(actor);
     }
     if (changed || count !== entities.length) {
+      rosterRevision++;
       entities.length = count;
       for (const old of byId.values()) {
         if (entities[old.rosterSlot] !== old && nextHandbacks.get(old.id) !== old) {
@@ -905,6 +903,7 @@ export function createRepresentativeCombatActorView() {
       const row = removals.get(id);
       return row && (generation == null || row.generation === generation) ? row : null;
     },
+    get rosterRevision() { return rosterRevision; },
     get handbackPoses() { return handbacks; },
     get epoch() { return epoch; },
     get coverageTick() { return coverageTick; },

@@ -8,9 +8,9 @@ import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { WORLD_ONE_OFFS } from '../data/worldOneOffs.js';
 import { stableRecordId } from '../world/worldRecords.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { finiteXZ } from '../core/math.js';
 
 const mouthDefinition = VX_FREE_DRIVE_STRUCTURES.find(row => row.id === VX_FREE_DRIVE_ENTRY_GUIDANCE.mouthId);
-const finitePos = pos => Number.isFinite(pos?.x) && Number.isFinite(pos?.z);
 const loadDefinition = WORLD_ONE_OFFS.find(row => row.id === 'oneoff_cracker_loose_ore_tub');
 const loadIdentityKey = `worldOneOff:${loadDefinition.id}`;
 
@@ -21,7 +21,7 @@ export function isCrackerRunWorkLoad(state, entity) {
   const data = entity?.data;
   if (state?.world?.currentSectorId !== VX_FREE_DRIVE_SECTOR_ID
       || !Number.isFinite(state.meta?.seed) || !entity || entity.alive === false
-      || entity.type !== 'wreck' || !finitePos(entity.pos)
+      || entity.type !== 'wreck' || !finiteXZ(entity.pos)
       || (state.entities?.get(entity.id) !== entity
           // The HUD reads the drawn-pose overlay, whose prototype is the live entity.
           && state.entities?.get(entity.id) !== Object.getPrototypeOf(entity))
@@ -55,15 +55,15 @@ export function crackerRunEntryGuidance(state, waypoint) {
       || state.ui?.docked || waypoint !== state.nav?.waypoint || waypoint?.kind !== 'local'
       || (waypoint.sectorId && waypoint.sectorId !== VX_FREE_DRIVE_SECTOR_ID)
       || waypoint.targetEntityId != null || waypoint.presentationEntityId != null || waypoint.stable
-      || waypoint.missionId != null || !finitePos(waypoint.pos)) return null;
+      || waypoint.missionId != null || !finiteXZ(waypoint.pos)) return null;
   const player = state.entities?.get(state.playerId);
-  if (!player || player.alive === false || player.flags?.docked || !finitePos(player.pos)) return null;
+  if (!player || player.alive === false || player.flags?.docked || !finiteXZ(player.pos)) return null;
   // Old saves retain a coordinate fix without a POI id. Resolve that exact fix
   // against the canonical named POI; a display label or nearby arbitrary mark
   // is never enough to turn ordinary navigation into venue guidance.
   const poi = state.world.sectors?.[VX_FREE_DRIVE_SECTOR_ID]?.pois
     ?.find(row => row.id === VX_FREE_DRIVE_POI.id && row.runtimeOwner === VX_FREE_DRIVE_POI.runtimeOwner);
-  if (!poi || !finitePos(poi.pos)) return null;
+  if (!poi || !finiteXZ(poi.pos)) return null;
   const fix = sectorLocalToGlobalForSector(poi.pos, VX_FREE_DRIVE_SECTOR_ID);
   if (Math.abs(waypoint.pos.x - fix.x) > 1e-6 || Math.abs(waypoint.pos.z - fix.z) > 1e-6
       || Math.hypot(player.pos.x - fix.x, player.pos.z - fix.z) > VX_FREE_DRIVE_ENTRY_GUIDANCE.nearPoiRadius) return null;
@@ -71,7 +71,7 @@ export function crackerRunEntryGuidance(state, waypoint) {
   let mouth = null;
   const accept = body => {
     const data = body?.data;
-    if (body?.alive === false || body?._noMesh === true || body?.type !== 'fx' || !finitePos(body?.pos)
+    if (body?.alive === false || body?._noMesh === true || body?.type !== 'fx' || !finiteXZ(body?.pos)
         || data?.vxFreeDrivePoiId !== poi.id || data.vxFreeDriveId !== mouthDefinition.id
         || data.worldDressing !== true || data.worldOneOff !== true
         || data.placeId !== mouthDefinition.placeId || data.name !== mouthDefinition.name

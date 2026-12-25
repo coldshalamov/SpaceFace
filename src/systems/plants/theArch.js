@@ -73,11 +73,7 @@ export const theArchPlant = {
   name: 'plants167',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._portId = null;
     this._starId = null;
@@ -87,10 +83,7 @@ export const theArchPlant = {
     this._armed = true;
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('sector:exit', () => this._cleanup());
     // game:newGame: the old session's mouths are already gone, so _cleanup's removals
     // no-op and they respawn fresh; _lastCross is an absolute stamp _cleanup never

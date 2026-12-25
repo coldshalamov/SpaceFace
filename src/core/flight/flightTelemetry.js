@@ -6,6 +6,7 @@
 // HUD, AI, replay probes and automated balance tests.
 
 import { COAST_HELM_YAW_MULT, resolveTravelCeiling, TRAVEL_DRIVE_STATES } from './propulsionKernel.js';
+import { clampNumber, finite, positive } from '../math.js';
 
 const EPS = 1e-9;
 const INF = Number.POSITIVE_INFINITY;
@@ -19,11 +20,12 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
   const lateralSpeed = b.vel.x * axes.rx + b.vel.z * axes.rz;
   const velocityHeading = speed > EPS ? Math.atan2(b.vel.z, b.vel.x) : b.rot;
   const driftAngle = speed > EPS ? wrapAngle(velocityHeading - b.rot) : 0;
-  const braking = estimateBrakingSolution(b, p);
+  const braking = brakingForMotion(b, p, speed, axes, velocityHeading);
   // A locked burn pushes along its own line, so its nozzles are read there, not on the nose:
   // full main thrust with the hull turned around is still main thrust, never retro.
   const thrustHeading = control && control.telemetry && control.telemetry.thrustHeading;
   const drive = Number.isFinite(thrustHeading) ? localAxes(thrustHeading) : axes;
+  const acceleration = vec(control?.telemetry?.acceleration);
   const result = {
     speed,
     forwardSpeed,
@@ -33,15 +35,11 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
     velocityUnit: speed > EPS ? { x: b.vel.x / speed, z: b.vel.z / speed } : { x: axes.fx, z: axes.fz },
     noseUnit: { x: axes.fx, z: axes.fz },
     rightUnit: { x: axes.rx, z: axes.rz },
-    acceleration: control && control.telemetry && control.telemetry.acceleration
-      ? vec(control.telemetry.acceleration)
-      : { x: 0, z: 0 },
-    actuators: computeActuatorDemand(
-      control,
-      drive,
-      { forward: b.vel.x * drive.fx + b.vel.z * drive.fz, lateral: b.vel.x * drive.rx + b.vel.z * drive.rz },
-      control && control.authority,
-    ),
+    acceleration,
+    actuators: computeActuatorDemand(control, drive, acceleration,
+      drive === axes ? forwardSpeed : b.vel.x * drive.fx + b.vel.z * drive.fz,
+      drive === axes ? lateralSpeed : b.vel.x * drive.rx + b.vel.z * drive.rz,
+      control?.authority),
     braking,
     projectedStop: braking.projectedStop,
     precisionEnvelopeRatio: ratio(speed, positive(p.precisionSpeed, INF)),
@@ -55,7 +53,7 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
   // frozen telemetry hash is unchanged.
   result.travel = resolveTravelReadout(control, p);
 
-  if (target) result.target = computeRelativeTargetTelemetry(b, target, horizonS, p);
+  if (target) result.target = relativeTargetTelemetry(b, target, horizonS, braking);
   return result;
 }
 
@@ -80,7 +78,7 @@ function resolveTravelReadout(control, profile) {
     ceiling,
     // Fraction of the ceiling the ramp has currently unlocked. The tape draws the earned span with
     // this; it is NOT speed/ceiling, which is a different question the tape answers separately.
-    capRatio: ceiling > EPS ? clamp(cap / ceiling, 0, 1) : 0,
+    capRatio: ceiling > EPS ? clampNumber(cap / ceiling, 0, 1) : 0,
     active: published !== 'off',
   };
 }
@@ -136,8 +134,6 @@ export const SWEPT_HULL_DEFAULTS = Object.freeze({
  *    same denominator the braking HUD uses) to the current surface gap. When no contact is
  *    predicted there is nothing to stop before, so it is true by construction, not flattery.
  */
-const _sweepRelativePosition = { x: 0, z: 0 };
-const _sweepRelativeVelocity = { x: 0, z: 0 };
 export function computeSweptHullAdvisory(body, profile = {}, contacts = [], options = {}) {
   const b = normalizeBody(body);
   const horizonS = Math.max(0, finite(options.horizonS, SWEPT_HULL_DEFAULTS.horizonS));
@@ -147,15 +143,15 @@ export function computeSweptHullAdvisory(body, profile = {}, contacts = [], opti
   const axes = localAxes(b.rot);
   const forwardSpeed = b.vel.x * axes.fx + b.vel.z * axes.fz;
   const lateralSpeed = b.vel.x * axes.rx + b.vel.z * axes.rz;
-  const braking = estimateBrakingSolution(b, profile);
-  const stopDistance = Math.min(braking.directDistance, braking.flipBurnDistance);
+  const heading = speed > EPS ? Math.atan2(b.vel.z, b.vel.x) : b.rot;
+  const stopDistance = brakingForMotion(b, profile, speed, axes, heading, true);
   const advisory = {
     active: false,
     sliding: Math.abs(lateralSpeed) >= slideMinLateralWU,
     speed,
     forwardSpeed,
     lateralSpeed,
-    driftAngle: speed > EPS ? wrapAngle(Math.atan2(b.vel.z, b.vel.x) - b.rot) : 0,
+    driftAngle: speed > EPS ? wrapAngle(heading - b.rot) : 0,
     contactId: null,
     contactType: null,
     contactRadius: 0,
@@ -170,7 +166,8 @@ export function computeSweptHullAdvisory(body, profile = {}, contacts = [], opti
   if (!(speed > EPS) || !Array.isArray(contacts) || contacts.length === 0 || horizonS <= 0) {
     return advisory;
   }
-  let best = null;
+  let best = null, bestX = 0, bestZ = 0, bestRadius = 0;
+  let firstHit = null, nearestGap = INF, nearestTime = 0;
   for (const contact of contacts) {
     if (!contact || contact === body || contact.alive === false || !contact.pos) continue;
     const radius = positive(contact.radius, 0);
@@ -182,48 +179,41 @@ export function computeSweptHullAdvisory(body, profile = {}, contacts = [], opti
     const relVelX = finite(contact.vel && contact.vel.x) - b.vel.x;
     const relVelZ = finite(contact.vel && contact.vel.z) - b.vel.z;
     const sumR = b.radius + radius;
-    _sweepRelativePosition.x = relX; _sweepRelativePosition.z = relZ;
-    _sweepRelativeVelocity.x = relVelX; _sweepRelativeVelocity.z = relVelZ;
-    const hitRaw = solveCircleContact(_sweepRelativePosition, _sweepRelativeVelocity, sumR);
-    const hit = Number.isFinite(hitRaw) && hitRaw <= horizonS ? hitRaw : null;
     const relSpeed2 = relVelX * relVelX + relVelZ * relVelZ;
-    const tClosest = clamp(
-      relSpeed2 > EPS ? -(relX * relVelX + relZ * relVelZ) / relSpeed2 : 0,
-      0,
-      horizonS,
-    );
-    const closestGap = Math.hypot(relX + relVelX * tClosest, relZ + relVelZ * tClosest) - sumR;
-    if (hit == null && closestGap > grazeGapWU) continue;
-    const candidate = {
-      contact,
-      radius,
-      hit,
-      closestGap,
-      tClosest,
-      contactDistance: Math.max(0, Math.hypot(relX, relZ) - sumR),
-    };
-    if (!best
-      || (hit != null && (best.hit == null || hit < best.hit))
-      || (hit == null && best.hit == null && closestGap < best.closestGap)) {
-      best = candidate;
-    }
+    const dot = relX * relVelX + relZ * relVelZ;
+    const entry = solveCircleContact(relSpeed2, dot, relX, relZ, sumR);
+    const hit = Number.isFinite(entry) && entry <= horizonS ? entry : null;
+    // Any direct hit beats a graze. Keep the first equal-time contact.
+    if (firstHit != null && (hit == null || hit >= firstHit)) continue;
+    const tClosest = clampNumber(relSpeed2 > EPS ? -dot / relSpeed2 : 0, 0, horizonS);
+    const dx = relX + relVelX * tClosest, dz = relZ + relVelZ * tClosest;
+    if (hit == null && (Math.abs(dx) - sumR > grazeGapWU || Math.abs(dz) - sumR > grazeGapWU)) continue;
+    const gap = Math.hypot(dx, dz) - sumR;
+    if (hit == null && (gap > grazeGapWU || (best && !(gap < nearestGap)))) continue;
+    best = contact;
+    bestX = relX;
+    bestZ = relZ;
+    bestRadius = radius;
+    firstHit = hit;
+    nearestGap = gap;
+    nearestTime = tClosest;
   }
   if (!best) return advisory;
-  const t = best.hit != null ? best.hit : best.tClosest;
+  const t = firstHit ?? nearestTime;
   advisory.active = true;
-  advisory.contactId = best.contact.id != null ? best.contact.id : null;
-  advisory.contactType = typeof best.contact.type === 'string' ? best.contact.type : null;
-  advisory.contactRadius = best.radius;
-  advisory.timeToContactS = best.hit;
-  advisory.contactDistance = best.contactDistance;
-  advisory.closestGapWU = Math.max(0, best.closestGap);
-  advisory.closestTimeS = best.tClosest;
+  advisory.contactId = best.id ?? null;
+  advisory.contactType = typeof best.type === 'string' ? best.type : null;
+  advisory.contactRadius = bestRadius;
+  advisory.timeToContactS = firstHit;
+  advisory.contactDistance = Math.max(0, Math.hypot(bestX, bestZ) - (b.radius + bestRadius));
+  advisory.closestGapWU = Math.max(0, nearestGap);
+  advisory.closestTimeS = nearestTime;
   advisory.contactPoint = {
-    x: finite(best.contact.pos.x) + finite(best.contact.vel && best.contact.vel.x) * t,
-    z: finite(best.contact.pos.z) + finite(best.contact.vel && best.contact.vel.z) * t,
+    x: finite(best.pos.x) + finite(best.vel && best.vel.x) * t,
+    z: finite(best.pos.z) + finite(best.vel && best.vel.z) * t,
   };
-  advisory.canStopBeforeContact = best.hit == null
-    || (Number.isFinite(advisory.stopDistanceWU) && advisory.stopDistanceWU < best.contactDistance);
+  advisory.canStopBeforeContact = firstHit == null
+    || (Number.isFinite(advisory.stopDistanceWU) && advisory.stopDistanceWU < advisory.contactDistance);
   return advisory;
 }
 
@@ -236,8 +226,12 @@ export function computeSweptHullAdvisory(body, profile = {}, contacts = [], opti
  */
 export function estimateBrakingSolution(body, profile = {}) {
   const b = normalizeBody(body);
-  const speed = Math.hypot(b.vel.x, b.vel.z);
+  return brakingForMotion(b, profile, Math.hypot(b.vel.x, b.vel.z));
+}
+
+function brakingForMotion(b, profile, speed, axes, heading, distanceOnly = false) {
   if (speed <= EPS) {
+    if (distanceOnly) return 0;
     return {
       speed: 0,
       directAccel: 0,
@@ -252,13 +246,6 @@ export function estimateBrakingSolution(body, profile = {}) {
     };
   }
 
-  const axes = localAxes(b.rot);
-  const stopDir = { x: -b.vel.x / speed, z: -b.vel.z / speed };
-  const stopLocal = {
-    forward: stopDir.x * axes.fx + stopDir.z * axes.fz,
-    lateral: stopDir.x * axes.rx + stopDir.z * axes.rz,
-  };
-
   const family = String(profile.family || 'reaction');
   let directAccel;
   let flipBurnAccel;
@@ -266,25 +253,26 @@ export function estimateBrakingSolution(body, profile = {}) {
   if (family === 'gravimetric') {
     directAccel = positive(profile.maxBrakeAccel, positive(profile.maxAccel, 80));
     flipBurnAccel = directAccel;
-  } else if (family === 'pulse_plate') {
-    directAccel = directionalEnvelopeAccel(stopLocal, {
-      forward: positive(profile.rcsForwardAccel, 10),
-      reverse: positive(profile.rcsReverseAccel, 8),
-      strafe: positive(profile.rcsStrafeAccel, 6),
-    });
-    const maxCharge = positive(profile.maxChargeS, 2);
-    const maxDv = positive(profile.maxImpulseDv, 200);
-    flipBurnAccel = maxDv / Math.max(maxCharge + positive(profile.pulseCooldownS, 0.3), 0.1);
   } else {
-    directAccel = directionalEnvelopeAccel(stopLocal, {
-      forward: positive(profile.mainAccel, 40),
-      reverse: positive(profile.reverseAccel, positive(profile.mainAccel, 40) * 0.55),
-      strafe: positive(profile.strafeAccel, positive(profile.mainAccel, 40) * 0.45),
-    });
-    flipBurnAccel = positive(profile.mainAccel, 40);
+    // The hull sweep only needs a distance. Keep intermediate directions local.
+    axes ??= localAxes(b.rot);
+    const x = -b.vel.x / speed, z = -b.vel.z / speed;
+    const f = x * axes.fx + z * axes.fz;
+    const l = x * axes.rx + z * axes.rz;
+    if (family === 'pulse_plate') {
+      directAccel = directionalEnvelopeAccel(f, l, positive(profile.rcsForwardAccel, 10),
+        positive(profile.rcsReverseAccel, 8), positive(profile.rcsStrafeAccel, 6));
+      const maxCharge = positive(profile.maxChargeS, 2);
+      const maxDv = positive(profile.maxImpulseDv, 200);
+      flipBurnAccel = maxDv / Math.max(maxCharge + positive(profile.pulseCooldownS, 0.3), 0.1);
+    } else {
+      flipBurnAccel = positive(profile.mainAccel, 40);
+      directAccel = directionalEnvelopeAccel(f, l, flipBurnAccel,
+        positive(profile.reverseAccel, flipBurnAccel * 0.55), positive(profile.strafeAccel, flipBurnAccel * 0.45));
+    }
   }
 
-  const desiredFlipHeading = Math.atan2(b.vel.z, b.vel.x) + Math.PI;
+  const desiredFlipHeading = (heading ?? Math.atan2(b.vel.z, b.vel.x)) + Math.PI;
   const turnAngle = Math.abs(wrapAngle(desiredFlipHeading - b.rot));
   // Flip-and-burn turns happen while coasting, so use coast-helm yaw authority.
   const turnTime = estimateTurnTime(
@@ -293,57 +281,47 @@ export function estimateBrakingSolution(body, profile = {}) {
     positive(profile.maxYawRate, 2.5) * COAST_HELM_YAW_MULT,
     positive(profile.yawAccel, 8) * COAST_HELM_YAW_MULT
   );
-  const directTime = directAccel > EPS ? speed / directAccel : INF;
   const directDistance = directAccel > EPS ? speed * speed / (2 * directAccel) : INF;
-  const flipBurnTime = flipBurnAccel > EPS ? turnTime + speed / flipBurnAccel : INF;
   // During the turn the ship roughly coasts. This deliberately errs long rather than
   // selling the pilot a fantasy stop marker.
   const flipBurnDistance = flipBurnAccel > EPS
     ? speed * turnTime + speed * speed / (2 * flipBurnAccel)
     : INF;
-  const bestMode = directDistance <= flipBurnDistance ? 'direct-counterthrust' : 'flip-and-burn';
   const bestDistance = Math.min(directDistance, flipBurnDistance);
-  const unit = { x: b.vel.x / speed, z: b.vel.z / speed };
-
+  if (distanceOnly) return bestDistance;
   return {
     speed,
     directAccel,
-    directTimeS: directTime,
+    directTimeS: directAccel > EPS ? speed / directAccel : INF,
     directDistance,
     flipTurnTimeS: turnTime,
     flipBurnAccel,
-    flipBurnTimeS: flipBurnTime,
+    flipBurnTimeS: flipBurnAccel > EPS ? turnTime + speed / flipBurnAccel : INF,
     flipBurnDistance,
-    bestMode,
+    bestMode: directDistance <= flipBurnDistance ? 'direct-counterthrust' : 'flip-and-burn',
     projectedStop: {
-      x: b.pos.x + unit.x * bestDistance,
-      z: b.pos.z + unit.z * bestDistance,
+      x: b.pos.x + (b.vel.x / speed) * bestDistance,
+      z: b.pos.z + (b.vel.z / speed) * bestDistance,
     },
   };
 }
 
 export function computeRelativeTargetTelemetry(body, target, horizonS = 12, profile = {}) {
   const b = normalizeBody(body);
+  return relativeTargetTelemetry(b, target, horizonS, brakingForMotion(b, profile, Math.hypot(b.vel.x, b.vel.z)));
+}
+
+function relativeTargetTelemetry(b, target, horizonS, safeStop) {
   const t = normalizeTarget(target);
   const relPos = { x: t.pos.x - b.pos.x, z: t.pos.z - b.pos.z };
   const relVel = { x: t.vel.x - b.vel.x, z: t.vel.z - b.vel.z };
   const distance = Math.hypot(relPos.x, relPos.z);
   const relSpeed2 = relVel.x * relVel.x + relVel.z * relVel.z;
-  const closestTimeRaw = relSpeed2 > EPS
-    ? -(relPos.x * relVel.x + relPos.z * relVel.z) / relSpeed2
-    : 0;
-  const closestTimeS = clamp(closestTimeRaw, 0, Math.max(0, horizonS));
-  const closestVector = {
-    x: relPos.x + relVel.x * closestTimeS,
-    z: relPos.z + relVel.z * closestTimeS,
-  };
-  const closestDistance = Math.hypot(closestVector.x, closestVector.z);
-  const radialSpeed = distance > EPS
-    ? (relPos.x * relVel.x + relPos.z * relVel.z) / distance
-    : 0;
-  const closingSpeed = -radialSpeed;
-  const timeToContact = solveCircleContact(relPos, relVel, positive(target.radius, 0) + positive(body.radius, 0));
-  const safeStop = estimateBrakingSolution(b, profile);
+  const dot = relPos.x * relVel.x + relPos.z * relVel.z;
+  const closestTimeS = clampNumber(relSpeed2 > EPS ? -dot / relSpeed2 : 0, 0, Math.max(0, horizonS));
+  const closestDistance = Math.hypot(relPos.x + relVel.x * closestTimeS, relPos.z + relVel.z * closestTimeS);
+  const closingSpeed = -(distance > EPS ? dot / distance : 0);
+  const timeToContact = solveCircleContact(relSpeed2, dot, relPos.x, relPos.z, t.radius + b.radius);
 
   return {
     id: target.id ?? null,
@@ -357,7 +335,7 @@ export function computeRelativeTargetTelemetry(body, target, horizonS = 12, prof
     collisionTimeS: timeToContact,
     collisionRisk: Number.isFinite(timeToContact) && timeToContact <= horizonS,
     canStopBeforeClosestApproach: Number.isFinite(safeStop.directDistance)
-      ? safeStop.directDistance < Math.max(0, distance - positive(target.radius, 0) - positive(body.radius, 0))
+      ? safeStop.directDistance < Math.max(0, distance - t.radius - b.radius)
       : false,
   };
 }
@@ -415,9 +393,8 @@ function restoreCatalogRequest(value, authority, positiveKey, negativeKey) {
   return value / scale;
 }
 
-function computeActuatorDemand(control, axes, localVelocity, authority) {
+function computeActuatorDemand(control, axes, world, forwardSpeed, lateralSpeed, authority) {
   const t = control && control.telemetry && typeof control.telemetry === 'object' ? control.telemetry : null;
-  const world = t ? vec(t.acceleration) : { x: 0, z: 0 };
   const forward = world.x * axes.fx + world.z * axes.fz;
   const lateral = world.x * axes.rx + world.z * axes.rz;
   const yaw = finite(t && t.angularAcceleration);
@@ -436,12 +413,11 @@ function computeActuatorDemand(control, axes, localVelocity, authority) {
   // pulse-plate (auto flip-burn) publish enough to answer it, so it stays false elsewhere
   // rather than being faked. Neither reads an input key: both are physics outputs, which is the
   // whole point of moving this off the renderer's guesswork.
-  const braking = forward * finite(localVelocity && localVelocity.forward)
-    + lateral * finite(localVelocity && localVelocity.lateral) < -EPS;
+  const braking = forward * finite(forwardSpeed) + lateral * finite(lateralSpeed) < -EPS;
   const pilotBrake = reason === 'pilot-brake' || publishedDriveState === 'flip-burn';
   const governorEngaged = !!(governor && governor.engaged);
   const overspeed = !!(governor && governor.overspeed);
-  const boostFraction = clamp(finite(t && t.boostFraction), 0, 1);
+  const boostFraction = clampNumber(finite(t && t.boostFraction), 0, 1);
   const manualForward = restoreCatalogRequest(finite(manual && manual.forward), authority, 'forward', 'reverse');
   const manualLateral = restoreCatalogRequest(finite(manual && manual.lateral), authority, 'strafe', 'strafe');
   const requested = Math.hypot(manualForward, manualLateral);
@@ -505,15 +481,10 @@ function computeActuatorDemand(control, axes, localVelocity, authority) {
   };
 }
 
-function directionalEnvelopeAccel(localDirection, limits) {
-  let max = INF;
-  const f = finite(localDirection.forward);
-  const l = finite(localDirection.lateral);
-  if (Math.abs(f) > EPS) {
-    const available = f >= 0 ? positive(limits.forward, 0) : positive(limits.reverse, 0);
-    max = Math.min(max, available / Math.abs(f));
-  }
-  if (Math.abs(l) > EPS) max = Math.min(max, positive(limits.strafe, 0) / Math.abs(l));
+function directionalEnvelopeAccel(forward, lateral, main, reverse, strafe) {
+  const f = finite(forward), l = finite(lateral);
+  let max = Math.abs(f) > EPS ? (f >= 0 ? main : reverse) / Math.abs(f) : INF;
+  if (Math.abs(l) > EPS) max = Math.min(max, strafe / Math.abs(l));
   return Number.isFinite(max) ? Math.max(0, max) : 0;
 }
 
@@ -526,10 +497,9 @@ function estimateTurnTime(angle, initialRate, maxRate, maxAccel) {
   return accelTime * 2 + remaining / maxRate;
 }
 
-function solveCircleContact(relPos, relVel, radius) {
-  const a = relVel.x * relVel.x + relVel.z * relVel.z;
-  const b = 2 * (relPos.x * relVel.x + relPos.z * relVel.z);
-  const c = relPos.x * relPos.x + relPos.z * relPos.z - radius * radius;
+function solveCircleContact(a, dot, x, z, radius) {
+  const b = 2 * dot;
+  const c = x * x + z * z - radius * radius;
   if (c <= 0) return 0;
   if (a <= EPS) return INF;
   const d = b * b - 4 * a * c;
@@ -561,6 +531,3 @@ function vec(v) { return { x: finite(v && v.x), z: finite(v && v.z) }; }
 function localAxes(rot) { const c = Math.cos(rot), s = Math.sin(rot); return { fx: c, fz: s, rx: -s, rz: c }; }
 function ratio(value, limit) { return Number.isFinite(limit) && limit > 0 ? value / limit : 0; }
 function wrapAngle(v) { let x = finite(v) % (Math.PI * 2); if (x <= -Math.PI) x += Math.PI * 2; if (x > Math.PI) x -= Math.PI * 2; return x; }
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

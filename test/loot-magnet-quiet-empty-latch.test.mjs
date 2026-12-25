@@ -62,13 +62,13 @@ function makeHarness() {
 
 test('loot-magnet quiet-latches on empty pickups+payloads buckets', () => {
   const { system, state } = makeHarness();
-  assert.equal(system._lootMagnetRelevant(), false);
+  assert.equal(system._updateLootMagnet(1 / 60), 0);
   assert.equal(system._lootMagnetQuietEmpty, true, 'empty buckets must latch');
   assert.equal(system._lootMagnetQuietIndexVersion, entityIndexLaneVersion(state, LANES));
 
   // Latched ticks skip player + dual scan.
   for (let i = 0; i < 40; i++) {
-    assert.equal(system._lootMagnetRelevant(), false);
+    assert.equal(system._updateLootMagnet(1 / 60), 0);
   }
   assert.equal(system._lootMagnetQuietEmpty, true);
   assert.equal(system._lootMagnetQuietIndexVersion, entityIndexLaneVersion(state, LANES));
@@ -76,7 +76,7 @@ test('loot-magnet quiet-latches on empty pickups+payloads buckets', () => {
 
 test('lane-version dirty-wake resumes then re-latches when empty', () => {
   const { system, state, player } = makeHarness();
-  assert.equal(system._lootMagnetRelevant(), false);
+  assert.equal(system._updateLootMagnet(1 / 60), 0);
   assert.equal(system._lootMagnetQuietEmpty, true);
 
   // Dirty wake: membership bump + homing pickup inside table.
@@ -93,19 +93,26 @@ test('lane-version dirty-wake resumes then re-latches when empty', () => {
   state.entityIndex.pickups = [pickup];
   state.entityList = [player, pickup];
 
-  assert.equal(system._lootMagnetRelevant(), true, 'must wake and see homing pickup');
+  assert.equal(system._updateLootMagnet(1 / 60), 1, 'must wake and see homing pickup');
   assert.equal(system._lootMagnetQuietEmpty, false);
+
+  // Speed can wake and sleep the same pickup without a membership revision.
+  pickup.vel.x = 0;
+  assert.equal(system._updateLootMagnet(1 / 60), 0);
+  assert.equal(system._lootMagnetLive, 0);
+  pickup.vel.x = -40;
+  assert.equal(system._updateLootMagnet(1 / 60), 1);
 
   // Drain buckets → re-latch.
   state.entityIndex.version = 3;
   state.entityIndex.laneVersions.pickups = 3;
   state.entityIndex.pickups = [];
   state.entityList = [player];
-  assert.equal(system._lootMagnetRelevant(), false);
+  assert.equal(system._updateLootMagnet(1 / 60), 0);
   assert.equal(system._lootMagnetQuietEmpty, true);
   assert.equal(system._lootMagnetQuietIndexVersion, entityIndexLaneVersion(state, LANES));
 
-  for (let i = 0; i < 10; i++) assert.equal(system._lootMagnetRelevant(), false);
+  for (let i = 0; i < 10; i++) assert.equal(system._updateLootMagnet(1 / 60), 0);
   assert.equal(system._lootMagnetQuietEmpty, true);
 });
 
@@ -113,13 +120,13 @@ test('no entityIndex version refuses latch (entityList fallback stays live)', ()
   const { system, state } = makeHarness();
   delete state.entityIndex;
   state.entityList = [state.entities.get(PLAYER_ID)];
-  assert.equal(system._lootMagnetRelevant(), false);
+  assert.equal(system._updateLootMagnet(1 / 60), 0);
   assert.equal(system._lootMagnetQuietEmpty, false, 'must refuse latch without version');
 });
 
 test('boundary resets clear loot-magnet quiet latch', () => {
   const { system, bus } = makeHarness();
-  assert.equal(system._lootMagnetRelevant(), false);
+  assert.equal(system._updateLootMagnet(1 / 60), 0);
   assert.equal(system._lootMagnetQuietEmpty, true);
   bus.emit('sector:enter', {});
   assert.equal(system._lootMagnetQuietEmpty, false);

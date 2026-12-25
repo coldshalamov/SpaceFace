@@ -23,6 +23,7 @@ import { collectPresentedBodyLeaves } from '../src/render/worldObjectPicking.js'
 import { applyProjectedDetailLod } from '../src/render/hlod.js';
 import {
   CREDIT_CHIP_PART_NAMES,
+  composeGhostMatrix,
   creditChipPartLeaves,
 } from '../src/render/creditChipBatch.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
@@ -208,6 +209,35 @@ test('chip handoff preserves HLOD, picking and the original visibility fields ac
   assert.equal(data.poolLeafVisible, true);
 });
 
+test('a held collection sweep retains all four part poses until the chip or origin moves', t => {
+  const scene = new THREE.Scene();
+  const pool = createCrowdDraw(scene);
+  t.after(() => { pool.dispose(); invalidateVisualFactoryCaches(); });
+  const chip = buildChip(createVisualFactory(), scene, 90, 12, 8);
+  const ghosts = [{ x: 36, y: 3, z: 81, rx: 0.4, ry: 0.1, scale: 1.3 }];
+  const origin = { x: 5, z: 9 };
+  assert.equal(pool.sync([chip.root], ghosts, origin).instances, 8);
+  const meshes = batchMeshes(pool);
+  const parts = meshes.map(mesh => matrixAt(mesh, 1));
+  const versions = meshes.map(mesh => mesh.instanceMatrix.version);
+  pool.sync([chip.root], ghosts, origin);
+  assert.deepEqual(meshes.map(mesh => mesh.instanceMatrix.version), versions);
+  origin.x += 10;
+  pool.sync([chip.root], ghosts, origin);
+  for (const [i, mesh] of meshes.entries()) {
+    const shifted = matrixAt(mesh, 1);
+    assert.ok(Math.abs(parts[i].elements[12] - shifted.elements[12] - 10) < 1e-5);
+    assert.ok(mesh.instanceMatrix.version > versions[i]);
+  }
+  ghosts[0].ry += 0.1;
+  pool.sync([], ghosts, origin);
+  for (const [i, mesh] of meshes.entries()) {
+    assert.equal(mesh.count, 1);
+    const expected = new THREE.Matrix4().multiplyMatrices(composeGhostMatrix(ghosts[0], origin), pool.buckets[i].localMatrix);
+    assert.deepEqual(matrixAt(mesh, 0).elements, expected.elements.map(Math.fround));
+  }
+});
+
 test('the batch grows past its initial capacity and keeps every chip', () => {
   const scene = new THREE.Scene();
   const factory = createVisualFactory();
@@ -261,7 +291,7 @@ test('repeated pickups share their authored parts and preserve individual pulse,
   const stats = pool.sync(roots);
   assert.equal(stats.chips, 0);
   assert.equal(stats.instances, 22, 'two sets of seven cell parts, two charge parts, scrap and lens cartridges');
-  assert.equal(stats.drawCalls, 13, 'two crown bars share one geometry and one draw with both cells');
+  assert.equal(stats.drawCalls, 11, 'six repair draws, two charge, one scrap, and two for cartridge shell and lens');
   const part = (name) => admitted.find(mesh => mesh.name.includes(name));
   const crown = part('SwarmRepairCrossBar');
   assert.equal(crown.count, 4);

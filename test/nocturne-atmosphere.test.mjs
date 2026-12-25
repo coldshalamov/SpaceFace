@@ -83,6 +83,38 @@ test('resized atmosphere uses target pixels and leaves the parent view intact at
   depth.dispose();
 });
 
+test('march and composite cover the projected media and neighbouring filter taps', t => {
+  const { pass, camera, depth, medium, renderer } = setup({ quality: 'integrated' });
+  t.after(() => { pass.dispose(); depth.dispose(); });
+  medium.radii.set(6, 4, 8);
+  const other = { ...medium, center: new THREE.Vector3(28, -5, -13) };
+  pass.setMedia([medium, other]);
+  const u = createAtmosphereCompositeUniforms();
+  for (const view of [camera, new THREE.OrthographicCamera(-80, 80, 45, -45, 0.1, 500)]) {
+    view.position.copy(camera.position);
+    view.lookAt(0, 0, 0);
+    view.updateMatrixWorld();
+    pass.render(depth, view);
+    pass.bindComposite(u, depth, view);
+    const bounds = u.uNocturneBounds.value;
+    const march = renderer.draws.at(-1).material.uniforms.uNocturneBounds.value;
+    assert.equal(bounds.equals(march), true);
+    assert.ok(bounds.x > 0 && bounds.z < 1 && bounds.y > 0 && bounds.w < 1);
+    for (const volume of [medium, other]) {
+      for (const dx of [-6, 6]) for (const dy of [-4, 4]) for (const dz of [-8, 8]) {
+        const corner = new THREE.Vector3(dx, dy, dz).add(volume.center).project(view);
+        const x = corner.x * 0.5 + 0.5, y = corner.y * 0.5 + 0.5;
+        assert.ok(bounds.x <= x - u.uNocturneTexel.value.x && bounds.z >= x + u.uNocturneTexel.value.x);
+        assert.ok(bounds.y <= y - u.uNocturneTexel.value.y && bounds.w >= y + u.uNocturneTexel.value.y);
+      }
+    }
+  }
+  medium.center.copy(camera.position);
+  pass.render(depth, camera);
+  pass.bindComposite(u, depth, camera);
+  assert.deepEqual(u.uNocturneBounds.value.toArray(), [0, 0, 1, 1]);
+});
+
 test('Beer-Lambert attenuation composes over adjacent segments and vacuum is exactly clear', () => {
   assert.equal(beerLambertTransmittance(0, 1e9), 1);
   assert.equal(beerLambertTransmittance(0.3, 0), 1);
@@ -160,7 +192,17 @@ test('steady scenes reuse bounded targets/materials; changed sources and camera 
   assert.equal(h.pass.getDiagnostics().historyReason, 'camera-cut-or-projection');
   for (let i = 0; i < 60; i++) h.pass.render(h.depth, h.camera);
   assert.deepEqual(h.pass.contextLossResources(), resources);
-  assert.equal(new Set(h.renderer.draws.map((d) => d.target)).size, 2);
+  const targets = new Set(h.renderer.draws.map((d) => d.target));
+  assert.equal(targets.size, 2);
+  for (const target of targets) {
+    const [scatter, depth] = target.textures;
+    assert.equal(scatter.format, THREE.RGBAFormat);
+    assert.equal(depth.format, THREE.RGFormat);
+    assert.equal(depth.type, THREE.HalfFloatType);
+    assert.equal(depth.minFilter, THREE.NearestFilter);
+    assert.equal(depth.magFilter, THREE.NearestFilter);
+  }
+  assert.equal(h.pass.getDiagnostics().estimatedTargetBytes, 2 * 160 * 90 * 12);
   assert.equal(new Set(h.renderer.draws.map((d) => d.material)).size, 1);
   assert.equal(h.pass.getDiagnostics().width, 160);
   assert.equal(h.pass.getDiagnostics().height, 90);

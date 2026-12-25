@@ -7,7 +7,7 @@ import { injectOrrery } from './tokens.js';
 const STYLE_ID = 'sf-orrery-context-wheel';
 const W = 'html body .sf-cwheel';
 
-const CSS = `
+const buildStyles = () => `
 /* ── the wheel: one machined dial — smoked-glass arc keys in a ring, a lamp per key set into
    the bezel, a glass hub that names the aimed slice. Same vocabulary as the wingman dial so
    the two hold-to-pick surfaces read as one instrument family. */
@@ -79,5 +79,5 @@ html.sf-reduce-motion ${W} .sf-cwheel__wedge { transition:none; }
 export function injectContextWheelLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

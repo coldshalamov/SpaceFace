@@ -2,6 +2,7 @@
 // lane with the civilians. Static says exactly what everyone is thinking. Clear them and the
 // lane pays.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL45_SPILL_EVENT = 'plants:pl45:pitDoorOpen';
@@ -21,19 +22,12 @@ export const pl45LooseWasps = {
   name: 'plants45',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._waspIds = [];
     this._cleared = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
   },
 
   update(dt, state) {
@@ -98,8 +92,7 @@ export const pl45LooseWasps = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

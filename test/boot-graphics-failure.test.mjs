@@ -2,38 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRuntimeFailurePresenter, describeBootFailure } from '../src/ui/runtimeFailurePresenter.js';
 import { fakeDom, findAll, textLines } from './helpers/fake-dom.mjs';
-
-function enhanceNode(node, focused) {
-  node.hasAttribute = (name) => Object.prototype.hasOwnProperty.call(node.attributes, name);
-  node.removeAttribute = (name) => { delete node.attributes[name]; };
-  node.removeChild = (child) => {
-    const index = node.children.indexOf(child);
-    if (index >= 0) node.children.splice(index, 1);
-    child.parentNode = null;
-    return child;
-  };
-  node.contains = (other) => {
-    for (let cur = other; cur; cur = cur.parentNode) {
-      if (cur === node) return true;
-    }
-    return false;
-  };
-  const matches = (n, selector) => {
-    if (selector.startsWith('.')) return n.className.split(/\s+/).includes(selector.slice(1));
-    return n.tagName === selector;
-  };
-  const visit = (n, selector, out) => {
-    for (const child of n.children || []) {
-      if (matches(child, selector)) out.push(child);
-      visit(child, selector, out);
-    }
-    return out;
-  };
-  node.querySelectorAll = (selector) => visit(node, selector, []);
-  node.querySelector = (selector) => visit(node, selector, [])[0] || null;
-  node.focus = () => { focused.push(node); };
-  return node;
-}
+import { enhanceNode, withDocument } from './helpers/bootDocument.mjs';
 
 function createBootFixture() {
   const doc = fakeDom();
@@ -70,17 +39,6 @@ function createBootFixture() {
   doc.head.appendChild(overlay);
   return { doc, host, overlay, lockup, hud, screens, focused };
 }
-
-function withDocument(doc, fn) {
-  const previous = globalThis.document;
-  globalThis.document = doc;
-  try {
-    return fn();
-  } finally {
-    globalThis.document = previous;
-  }
-}
-
 
 test('the observed WebGL context-creation failure names graphics and offers a next step', () => {
   for (const message of [

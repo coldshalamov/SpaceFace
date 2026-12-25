@@ -73,7 +73,7 @@ function createFixture(fake, gl, shell = null, windowTarget = null) {
     if (passes) {
       perf.beginRenderFrame(tick);
       perf.readFrameIdentity(origin);
-      timers.openGpuFrame(origin);
+      timers.openGpuFrame(origin, tick === 190 ? 'station' : tick <= 37 ? 'swarm' : 'adventure');
       for (let i = 0; i < passes.length; i++) {
         fake.setElapsedMs(i + 1 + tick % 5);
         if (timers.begin(passes[i], origin)) timers.end();
@@ -118,6 +118,10 @@ test('300 timed frames write exact delayed splits, legacy pass groups and missin
   assert.equal(hidden.reason, 'visibilitychange');
   assert.equal(hidden.frames, 300);
   assert.equal(hidden.gpu.vendorTier, 'integrated');
+  // Results return three frames later, after the picture has already changed.
+  assert.equal(hidden.gpu.byMode.swarm.total.samples, 37);
+  assert.deepEqual(hidden.gpu.byMode.station.total, { samples: 1, p50: 15, p95: 15, p99: 15 });
+  assert.ok(hidden.gpu.byMode.adventure.world.samples > 100);
   assert.deepEqual(hidden.worst.map((row) => row.tick), [37, 100, 190, 200, 300]);
   assert.deepEqual(hidden.worst.map(split), [
     [8, 4, 13, 8, 9, 21, 63],

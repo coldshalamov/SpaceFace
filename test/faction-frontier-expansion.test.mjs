@@ -82,6 +82,24 @@ const moduleFor = (sim, kind, x, z) => {
   });
 };
 
+test('a delivery made during the first snap joins the same frame in arrival order', () => {
+  const { sim, bus } = boot();
+  const site = frame(sim);
+  const [a, b, c] = FRONTIER_MODULES;
+  const first = moduleFor(sim, a.id, 50, 0);
+  const next = moduleFor(sim, b.id, 60, 0);
+  const snapped = [];
+  let late;
+  bus.on('frontier:moduleSnapped', ({ frameId, moduleId }) => {
+    if (frameId !== site.id) return;
+    snapped.push(moduleId);
+    if (moduleId === first.id) late = moduleFor(sim, c.id, 70, 0);
+  });
+  sim.registry.get('frontierHomesteads').update(1 / 60, sim.state);
+  assert.deepEqual(snapped, [first.id, next.id, late?.id]);
+  assert.equal(site.data.slots[c.id], late.id);
+});
+
 /** Raise a stead on the real path: six modules snap, welders finish. */
 function raiseStead(sim, x = 0, z = 0) {
   const f = frame(sim, x, z);

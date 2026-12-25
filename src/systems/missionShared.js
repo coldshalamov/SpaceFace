@@ -1,3 +1,9 @@
+import { campaign47aRouteKind, isStoryBranchIntroOffer, bountyTargetLost } from './missionRouteRead.js';
+export {
+  bountyTargetLost, BRANCH_INTRO_BY_FACTION, isStoryBranchIntroOffer,
+  storyBranchIntroForOffer, campaign47aEmbodiedEvidence, campaign47aRegisterResolved,
+  campaign47aRouteKind,
+} from './missionRouteRead.js';
 import { isReportInRestitution } from '../missions/restitutionReadout.js';
 import { rackBowlNavLine, rackBowlOf } from '../missions/rackBowl.js';
 import { entityIndexObject, entityIndexLane } from '../core/entityIndexRead.js';
@@ -7,17 +13,17 @@ import { entityIndexObject, entityIndexLane } from '../core/entityIndexRead.js';
 // to the declarations this module was split from; missions.js re-exports the whole surface.
 
 import {
-  MISSION_TYPES, STORY_BEATS, AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS_TYPE, PHYSICAL_MISSION_TYPES,
-  CONTRACT_DESK_SERVICES, hasContractsDesk, AUTHORED_SET_PIECE_SOURCE, MEGA_HEIST_SOURCE,
-  CAPITAL_BOSS_SOURCE, authoredSetPieceById, megaHeistById, missionMinRepForRisk,
-  STORY_BRANCH_INTROS, STORY_BRANCH_INTRO_MIN_REP, STORY_BRANCH_INTRO_TAG, SET_PIECE_MISSIONS,
+  MISSION_TYPES, STORY_BEATS, AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS_TYPE,
+  PHYSICAL_MISSION_TYPES, CONTRACT_DESK_SERVICES, hasContractsDesk, AUTHORED_SET_PIECE_SOURCE,
+  MEGA_HEIST_SOURCE, CAPITAL_BOSS_SOURCE, authoredSetPieceById, megaHeistById,
+  missionMinRepForRisk, STORY_BRANCH_INTROS, STORY_BRANCH_INTRO_MIN_REP, SET_PIECE_MISSIONS,
 } from '../data/missions.js';
 import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
 import { stationMinRepFor } from '../data/dockDeny.js';
 import { hash32 } from '../core/rng.js';
 import { FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES, PASSENGER_WHY_LINES } from '../data/barks.js';
 import { starterRamSentence } from '../data/starterJobs.js';
-import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
+import { SUBSYSTEM_BY_ID } from '../data/combatDefs.js';
 import { Masks } from '../core/entity.js';
 import {
   TICK_CONDITION_IDS, serializableMissionCondition, missionConditionById, TWIST_MUTATIONS,
@@ -30,24 +36,24 @@ import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { zonesForSector } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { FACTION_BY_ID } from '../data/factions.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { FRONTIER_MODULES } from '../data/factions/free.js';
 import { isShortageGateRepair } from '../data/economyContractTemplates.js';
 import { SET_PIECE_MISSION_SOURCE } from './setPieceMissionOffers.js';
 import { LANDMARK_QUEST_SOURCE } from '../data/landmarkMissions.js';
 import { SET_PIECE_FOLLOW_ON_SOURCE } from '../data/sandboxSetPieceFollowOns.js';
-import { releasableContractUnits, sellableCargoQuantity } from './cargo.js';
+import { CONTRACT_47A_B0_TAG, CONTRACT_47A_B1_TAG, isMutationRecovery } from '../missions/contractSettlement.js';
+export * from '../missions/contractSettlement.js';
 import { isSpineBreakOperation, SPINE_BREAK_CONFIG } from '../missions/spineBreakWorksite.js';
 import { workingBattlefieldObjective } from './workingBattlefieldRuntime.js';
 import { worksObjectiveLine } from '../data/worksContractWords.js';
 import { pluralWord } from '../core/numberFormat.js';
 
-
 // ── Static lookups (built once from pure data) ───────────────────────────────────────────────
 export const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 // Offer-mix arrays are ordered to match MISSION_TYPES; remember that order for weighted picks.
 export const TYPE_ORDER = MISSION_TYPES.map((t) => t.type);
-export const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
+export { SHIP_BY_ID };
 
 // station id → mission-board identity resolved from the SECTORS graph. Physical `type` remains
 // the economy/render contract; optional missionProfile/boardAnchorType only shape posted work.
@@ -173,7 +179,7 @@ export const CAPITAL_SUBSYSTEM_ORDER = Object.freeze([
   'subsystem_weapon',
   'subsystem_tether_spool',
 ]);
-export const CAPITAL_SUBSYSTEM_BY_ID = new Map(SUBSYSTEM_DEFS.map((def) => [def.id, def]));
+export { SUBSYSTEM_BY_ID as CAPITAL_SUBSYSTEM_BY_ID };
 export const THROWN_MASS_SUBSYSTEM_DAMAGE = 40;
 
 export function authoredDefinitionOf(mission) {
@@ -357,7 +363,7 @@ export function completedEndgamePull(state, pullId) {
 }
 
 export function capitalSubsystemWorldPos(entity, subsystemId) {
-  const def = CAPITAL_SUBSYSTEM_BY_ID.get(subsystemId);
+  const def = SUBSYSTEM_BY_ID.get(subsystemId);
   const center = def && def.volume && Array.isArray(def.volume.center) ? def.volume.center : [0, 0];
   const radius = Math.max(1, Number(entity && entity.radius) || 20);
   const lx = (Number(center[0]) || 0) * radius;
@@ -576,12 +582,6 @@ export function mutationWreckRouting(m, currentSectorId) {
   };
 }
 
-/** INF-066: salvage-family mutation tags — the only missions with a recovery leg. */
-export function isMutationRecovery(m) {
-  const tag = m && m.mutationTag;
-  return tag === 'salvage' || tag === 'recovery' || tag === 'cooked';
-}
-
 export function mutationRecoveryTarget(params) {
   const qty = Number(params?.qty);
   return Number.isFinite(qty) ? Math.max(1, Math.floor(qty)) : 1;
@@ -706,24 +706,6 @@ export function convoyWreckPocket(m, opts = {}) {
 }
 
 /**
- * INF-067: is an ordinary bounty contract void because its mark is gone? True when the killed
- * entity is a tagged target, the objective is still unmet, and every tagged target is dead or
- * gone (the just-killed id counts as gone unconditionally — the event IS its death). Authored
- * (storyTag) bounties own their own failure branches and never void here. Pure over the
- * instance plus a liveness predicate, so tests pin it without the system.
- */
-export function bountyTargetLost(m, killedId, isGone) {
-  if (!m || m.status !== 'active' || m.type !== 'bounty_hunt') return false;
-  if (m.storyTag) return false;
-  const ids = Array.isArray(m.targetEntityIds) ? m.targetEntityIds : [];
-  if (!ids.includes(killedId)) return false;
-  const target = Math.max(1, m.objectiveTarget || 1);
-  if ((m.objectiveProgress || 0) >= target) return false;
-  const gone = typeof isGone === 'function' ? isGone : () => true;
-  return ids.every((id) => id === killedId || gone(id));
-}
-
-/**
  * FB-068: is this kill-lane contract's objective dead under someone else's guns? Shared predicate
  * behind the non-player entity:killed lane. Bounty marks are named persons — dead is dead, so the
  * INF-067 check decides (multi-target nests can still be hunted after a rival takes one).
@@ -742,55 +724,6 @@ export function externalTargetLoss(m, killedId, isGone) {
   return false;
 }
 
-/**
- * INF-066: partial-recovery settlement math. A successor that docks short of its full qty
- * settles once for what is actually aboard: proportional pay on the successor's own (already
- * halved) stake. Returns null when nothing is aboard — the caller keeps the legacy
- * "not carrying" path. Pure; the caller consumes via the cargo single-writer.
- */
-export function mutationPartialSettlement(have, need, rewardCr) {
-  const needQty = Math.max(1, Math.floor(Number(need) || 1));
-  const haveQty = Math.max(0, Math.floor(Number(have) || 0));
-  const deliverQty = Math.min(haveQty, needQty);
-  if (deliverQty <= 0) return null;
-  const partial = deliverQty < needQty;
-  return {
-    deliverQty,
-    partial,
-    payCr: Math.max(0, Math.round((Number(rewardCr) || 0) * deliverQty / needQty)),
-  };
-}
-
-/**
- * NXB-028: a damaged/short freight delivery settles on the contract's recorded terms — the
- * accepted reward divided by the contracted units — never a live market price. Only units that
- * are actually deliverable count: loose cargo is limited by `sellableCargoQuantity` (sealed
- * siblings are not spendable), a sealed manifest by `releasableContractUnits` (only this
- * contract's own reservation). Returns null when nothing aboard can settle, so the caller keeps
- * the ordinary "not carrying" path.
- */
-export function partialDeliverySettlement(m, state) {
-  if (!m || m.status !== 'active' || m.type !== 'cargo_delivery' || !m.params || !m.params.cmdtyId) return null;
-  if (m.storyTag === CONTRACT_47A_B0_TAG || m.storyTag === CONTRACT_47A_B1_TAG
-    || m.storyTag === 'campaign47a:b1:alloy_run') return null;
-  const tracked = m.preloadedCargo === true;
-  const need = tracked
-    ? Math.max(0, Math.floor(Number(m.params.sealedRemaining != null ? m.params.sealedRemaining : m.params.qty) || 0))
-    : Math.max(1, Math.floor(Number(m.params.qty) || 1));
-  if (need <= 0) return null;
-  const have = tracked
-    ? Math.max(0, Math.floor(Number(releasableContractUnits(state, m)) || 0))
-    : Math.max(0, Math.floor(Number(sellableCargoQuantity(state, m.params.cmdtyId)) || 0));
-  const deliverQty = Math.min(have, need);
-  if (deliverQty <= 0 || deliverQty >= need) return null;
-  return {
-    needQty: need,
-    deliverQty,
-    shortfallUnits: need - deliverQty,
-    payCr: Math.max(0, Math.round((Number(m.reward_cr) || 0) * deliverQty / need)),
-    tracked,
-  };
-}
 export const LONG_READ_RUMOR_EVENT = Object.freeze({
   news: 'news:headline',
   comms_intercept: 'comms:popup',
@@ -809,9 +742,7 @@ export const SET_PIECE_RECOVERY_OBJECTIVES = new Set(['long_read_salvage', 'choi
 export const SET_PIECE_DISPOSITION_OBJECTIVES = new Set(['long_read_fence', 'choir_what_remains']);
 // Radius of the third-visit site return: standing inside the recovered site is the job.
 export const CHOIR_RETURN_RADIUS_WU = 500;
-export const CONTRACT_47A_B0_TAG = 'campaign47a:b0:recovery';
 export const CONTRACT_47A_SAMPLE_ID = 'cmdty_47a_assay_sample';
-export const CONTRACT_47A_B1_TAG = 'campaign47a:b1:honest_work';
 export const CONTRACT_47A_B2_TAG = 'campaign47a:b2:elroy';
 export const CONTRACT_47A_B3_TAG = 'campaign47a:b3:bigger_boat';
 
@@ -862,7 +793,7 @@ export const SIZE_TIER = { S: 0, M: 1, L: 2 };
 
 // Story branch → faction mapping (B4/B5 spec).
 export const BRANCH_FACTION = Object.fromEntries(STORY_BRANCH_INTROS.map((intro) => [intro.branch, intro.factionId]));
-export const BRANCH_INTRO_BY_FACTION = new Map(STORY_BRANCH_INTROS.map((intro) => [intro.factionId, intro]));
+
 export const BRANCH_INTRO_BY_BRANCH = new Map(STORY_BRANCH_INTROS.map((intro) => [intro.branch, intro]));
 export const HOME_FACTION = 'faction_scn'; // resolves STORY_BEATS B0 reward.rep.faction === 'home'
 
@@ -890,23 +821,6 @@ export function signedRep(value) {
 export function factionShortName(factionId) {
   const fac = factionId ? FACTION_BY_ID.get(factionId) : null;
   return (fac && (fac.short || fac.name)) || 'this faction';
-}
-
-export function isStoryBranchIntroOffer(offer, state) {
-  const intro = storyBranchIntroForOffer(offer);
-  return !!(
-    intro &&
-    state && state.story && state.story.beatIndex === 4 &&
-    (offer.storyTag === STORY_BRANCH_INTRO_TAG || offer.storyTag === 4)
-  );
-}
-
-export function storyBranchIntroForOffer(offer) {
-  if (!offer || !offer.factionId) return null;
-  const intro = BRANCH_INTRO_BY_FACTION.get(offer.factionId);
-  if (!intro) return null;
-  if (offer.storyBranch && offer.storyBranch !== intro.branch) return null;
-  return intro;
 }
 
 export function missionOfferMinRep(offer, state = null) {
@@ -1139,62 +1053,6 @@ export function b6DeploymentPayload(payload) {
   const definitionId = payload.defId || payload.claimSpecId;
   if (typeof definitionId !== 'string' || !definitionId.trim()) return null;
   return payload;
-}
-
-// ── 47-A route classification (PQ-032.02) ────────────────────────────────────────
-// The old bounty B2 stamped elroy_outcome; the live `rescue_under_fire` pod pull does
-// not. A missing outcome is therefore NOT proof of a legacy save — classify only on
-// positive marks each route actually writes:
-//   'legacy' — explicit elroy_outcome_legacy, or no evidence of the embodied route at
-//              all (pre-embodiment Continue saves). Keeps the old net-worth/rep endgame.
-//   'pinned' — an outcome token exists (old-route resolve or a hand-set save) without the
-//              legacy stamp: leftover stakes still pin B4's door and B6's program.
-//   'live'   — no outcome, but durable authored-route evidence (embodied_route flag or
-//              sidecar beat 1–3 step records — both written only by the real contracts).
-export function campaign47aEmbodiedEvidence(state) {
-  const story = state && state.story;
-  const flags = (story && story.flags) || {};
-  if (flags.embodied_route                       // stamped when authored B1–B3 complete
-    || flags.pick_a_side_pending                 // live B4 door accepted, work pending
-    || flags.empire_seed_pending_id != null      // live B6 drone awaiting its program
-    || flags.empire_seed_asset_id != null        // live B6 seed bound
-    || flags.empire_seed_complete                // live B6 settled
-    || flags.deep_reach_asset_lost               // live B7 seed recovery in flight
-    || flags.deep_reach_operation_complete       // live B7 operation already done
-    || flags.deep_reach_variant) {
-    return true;
-  }
-  // The sidecar's per-beat step log is save-durable. B1–B3 steps only land through the
-  // authored campaign47a contracts; a legacy bounty B2 stamps elroy_outcome_legacy before
-  // it records, so the flag check in campaign47aRouteKind still wins for those saves.
-  const steps = story && story.campaign47a && story.campaign47a.stepProgress;
-  if (steps && typeof steps === 'object') {
-    for (const key of ['1', '2', '3']) {
-      const bucket = steps[key];
-      if (bucket && Array.isArray(bucket.completed) && bucket.completed.length) return true;
-    }
-  }
-  return false;
-}
-
-/** The Book 2 register contract (`campaign47a:b2:elroy`) is the one live writer of
- * `elroy_outcome` that is not a legacy stamp. It records its `elroy` step in the sidecar
- * BEFORE it stamps the token, and a legacy bounty B2 stamps `elroy_outcome_legacy` instead —
- * so a token plus a beat-2 `elroy` step record is positive proof the token came from the
- * embodied register, not from a pinned old save. */
-export function campaign47aRegisterResolved(state) {
-  const steps = state && state.story && state.story.campaign47a && state.story.campaign47a.stepProgress;
-  const bucket = steps && typeof steps === 'object' ? steps['2'] : null;
-  return !!(bucket && Array.isArray(bucket.completed) && bucket.completed.includes('elroy'));
-}
-
-export function campaign47aRouteKind(state) {
-  const flags = (state && state.story && state.story.flags) || {};
-  if (flags.elroy_outcome_legacy) return 'legacy';
-  // The live register stamps the token too; it must not pin Pick a Side to one door —
-  // Beat 4 names all three and the player chooses (see campaign47aRegisterResolved).
-  if (flags.elroy_outcome) return campaign47aRegisterResolved(state) ? 'live' : 'pinned';
-  return campaign47aEmbodiedEvidence(state) ? 'live' : 'legacy';
 }
 
 /** The old-vocabulary token ('custody'|'force') the program/operation tables read.

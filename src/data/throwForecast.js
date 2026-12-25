@@ -20,12 +20,12 @@ import { knotThrowDirection } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from './collectorKnot.js';
 import { LAGRANGE_RIDE_SPEED, lagrangeCoreField, lagrangeStarAimed, startLagrangeRide, stepLagrangeRide } from '../systems/lagrangeCrucible.js';
 import { SIM_DT } from '../core/clock.js';
+import { numberOr } from '../core/math.js';
 
 export const FORECAST_NOTE = 'Forecast — moving bodies and fields change it';
 const CORRIDOR_PAD_WU = 90;       // how far off the line a body is still swept
 const COLLIDER_TYPES = new Set(['ship', 'drone', 'asteroid', 'prop', 'wreck', 'station', 'structure', 'payload', 'gate']);
 
-const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const simNow = (state) => (Number.isFinite(state && state.simTime) ? state.simTime : ((state && state.tick) || 0) / 60);
 
 const _buf = createTrajectoryBuffer();
@@ -48,9 +48,9 @@ const _ride = { x: 0, z: 0 };
  */
 export function simulateRelease(ball, carrier, dir, plan, coil, out = { x: 0, z: 0, vx: 0, vz: 0 }) {
   const dt = 1 / 60;
-  const mass = Math.max(1e-9, finite(ball.mass, 1));
+  const mass = Math.max(1e-9, numberOr(ball.mass, 1));
   let px = ball.x, pz = ball.z, vx = ball.vx, vz = ball.vz;
-  const cvx = carrier ? finite(carrier.vx) : 0, cvz = carrier ? finite(carrier.vz) : 0;
+  const cvx = carrier ? numberOr(carrier.vx) : 0, cvz = carrier ? numberOr(carrier.vz) : 0;
   const ticks = coil ? Math.max(0, coil.ticks | 0) : 0;
   for (let i = 0; i < ticks; i++) {
     const tx = carrier.x + cvx * i * dt + dir.x * coil.reach;
@@ -85,7 +85,7 @@ function liveFields(state) {
  */
 export function forecastThrow(state, ball, start, exit, opts = {}) {
   if (!state || !ball || !start || !exit) return null;
-  const radius = Math.max(1, finite(ball.physicsBody && ball.physicsBody.radius, finite(ball.radius, 8)));
+  const radius = Math.max(1, numberOr(ball.physicsBody && ball.physicsBody.radius, numberOr(ball.radius, 8)));
   const speed = Math.hypot(exit.x, exit.z);
   if (!(speed > 1e-3)) return null;
   const horizonS = TRAJECTORY_BUDGET.horizonS;
@@ -113,11 +113,11 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
     const rx = e.pos.x - start.x, rz = e.pos.z - start.z;
     const along = e.id === opts.goalId ? 0 : turns ? Math.hypot(rx, rz) : rx * ux + rz * uz;
     const across = Math.abs(rx * uz - rz * ux);
-    const er = Math.max(1, finite(e.physicsBody && e.physicsBody.radius, finite(e.radius, 8)));
+    const er = Math.max(1, numberOr(e.physicsBody && e.physicsBody.radius, numberOr(e.radius, 8)));
     if (along < -er - radius || along > reach + er + radius) continue;
     if (!turns && across > radius + er + CORRIDOR_PAD_WU) continue;
     _cands.push({
-      id: e.id, x: e.pos.x, z: e.pos.z, vx: finite(e.vel && e.vel.x), vz: finite(e.vel && e.vel.z),
+      id: e.id, x: e.pos.x, z: e.pos.z, vx: numberOr(e.vel && e.vel.x), vz: numberOr(e.vel && e.vel.z),
       radius: er, along, type: e.type, anchored: e.type === 'station' || e.type === 'gate',
     });
   }
@@ -197,17 +197,17 @@ export function planGyreThrow(state, player) {
   if (!g || g.phase !== 'holding' || g.coreId == null) return null;
   const core = state.entities && state.entities.get(g.coreId);
   if (!core || core.alive === false || !core.pos) return null;
-  const mass = finite(g.clumpMass, finite(core.physicsBody && core.physicsBody.mass, 1));
-  const radius = finite(g.clumpRadius, finite(core.physicsBody && core.physicsBody.radius, 8));
-  const rot = finite(player.rot);
+  const mass = numberOr(g.clumpMass, numberOr(core.physicsBody && core.physicsBody.mass, 1));
+  const radius = numberOr(g.clumpRadius, numberOr(core.physicsBody && core.physicsBody.radius, 8));
+  const rot = numberOr(player.rot);
   const dir = { x: Math.cos(rot), z: Math.sin(rot) };
   const plan = launchPlan(mass, D);
-  const carrier = { x: finite(player.pos.x), z: finite(player.pos.z), vx: finite(player.vel && player.vel.x), vz: finite(player.vel && player.vel.z) };
+  const carrier = { x: numberOr(player.pos.x), z: numberOr(player.pos.z), vx: numberOr(player.vel && player.vel.x), vz: numberOr(player.vel && player.vel.z) };
   // The coil pulls the ball onto the frozen aim axis; the burst then fires — both run from the ball's
   // REAL position and velocity, with the same spring and burst plan as execution.
   const pullWu = Math.max(D.launchWindupPullWu, radius * 0.4);
   const landed = simulateRelease(
-    { x: core.pos.x, z: core.pos.z, vx: finite(core.vel && core.vel.x), vz: finite(core.vel && core.vel.z), mass },
+    { x: core.pos.x, z: core.pos.z, vx: numberOr(core.vel && core.vel.x), vz: numberOr(core.vel && core.vel.z), mass },
     carrier, dir, plan,
     { ticks: plan.windupTicks, reach: D.mawDist - pullWu, k: D.launchWindupSpringK, damping: D.launchWindupDamping, maxAccel: D.launchWindupMaxAccel || D.holdMaxAccel },
   );
@@ -230,10 +230,10 @@ export function planGyreThrow(state, player) {
  */
 export function planKnotThrow(state, knot, dir, tuning) {
   if (!knot || !knot.pos || !dir) return null;
-  const mass = finite(knot.physicsBody && knot.physicsBody.mass, 1);
+  const mass = numberOr(knot.physicsBody && knot.physicsBody.mass, 1);
   const plan = launchPlan(mass, tuning);
   const landed = simulateRelease(
-    { x: knot.pos.x, z: knot.pos.z, vx: finite(knot.vel && knot.vel.x), vz: finite(knot.vel && knot.vel.z), mass },
+    { x: knot.pos.x, z: knot.pos.z, vx: numberOr(knot.vel && knot.vel.x), vz: numberOr(knot.vel && knot.vel.z), mass },
     null, dir, plan, null,
   );
   const forecast = forecastThrow(state, knot, { x: landed.x, z: landed.z }, { x: landed.vx, z: landed.vz }, {});

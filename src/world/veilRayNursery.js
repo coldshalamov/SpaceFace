@@ -2,12 +2,12 @@ import { ensureAlienEcologyState } from '../data/alienEcologyState.js';
 import { recordContaminationKnowledge } from '../data/alienEcology.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { nurseryShelterQualified } from './veilRayHabitat.js';
+import { distXZ } from '../core/math.js';
 
 export const VEIL_NURSERY_ID = 'veil_ray_nursery';
 const WATCH_SECONDS = 12;
 const DISTURBED_SECONDS = 8;
 const RECOVER_SECONDS = 18;
-const range = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Sector-local substrate position; the ecology writer owns relocation in the same save bag.
 export function nurserySiteCenter(state, site) {
@@ -47,10 +47,10 @@ function nurseryFeedback(world, site, n, latch, text) {
       || Math.min(ensureAlienEcologyState(state).revelation + bonus, 3) < site.requiresRevelation
       || !world.bus?.emit) return false;
   const center = world._toGlobal(nurserySiteCenter(state, site), site.sectorId);
-  if (!(range(center, player.pos) <= 600)
+  if (!(distXZ(center, player.pos) <= 600)
       || !state.entityList.some(e => e.alive !== false && e.hull > 0
         && e.data?.ecology?.siteId === site.siteId && !e.data.ecology.aggregate
-        && range(e.pos, player.pos) <= 600)) return false;
+        && distXZ(e.pos, player.pos) <= 600)) return false;
   // Bus subscribers may synchronously pulse again or Save/Continue. Publish the
   // episode latch first, and never write through this record after emitting.
   n[latch] = true;
@@ -71,7 +71,7 @@ export function nurseryDisturbance(world, site, kind, origin) {
   if (state?.world?.currentSectorId !== site.sectorId || !origin
       || !Number.isFinite(origin.x) || !Number.isFinite(origin.z)) return false;
   const center = world._toGlobal(nurserySiteCenter(state, site), site.sectorId);
-  if (range(center, origin) > (kind === 'scan' ? 600 : 450)) return false;
+  if (distXZ(center, origin) > (kind === 'scan' ? 600 : 450)) return false;
   const n = veilNurseryMemory(state);
   if (!n) return false;
   // Recovery is still the same episode: repeated pulses, burns and Continue must
@@ -93,9 +93,9 @@ export function handleVeilNurseryEvent(world, site, type, payload) {
   const player = state?.entities?.get(state.playerId);
   if (!player?.alive || !payload) return;
   if (type === 'scan:pulse' && payload.source === 'player-scanner'
-      && payload.scannerId === player.id && payload.pos && range(payload.pos, player.pos) < 2) {
+      && payload.scannerId === player.id && payload.pos && distXZ(payload.pos, player.pos) < 2) {
     const center = world._toGlobal(nurserySiteCenter(state, site), site.sectorId);
-    if (range(center, payload.pos) <= Math.max(0, Number(payload.radius) || 0) + 60) {
+    if (distXZ(center, payload.pos) <= Math.max(0, Number(payload.radius) || 0) + 60) {
       nurseryDisturbance(world, site, 'scan', payload.pos);
     }
   } else if (type === 'combat:fire' && payload.ownerId === player.id) {
@@ -112,7 +112,7 @@ export function tickVeilNursery(world, site, rec, fauna, player, dt) {
   const state = world.state, n = veilNurseryMemory(state);
   if (!n) return;
   const center = world._toGlobal(nurserySiteCenter(state, site), site.sectorId);
-  const near = !!player?.alive && range(center, player.pos) < 450;
+  const near = !!player?.alive && distXZ(center, player.pos) < 450;
   // Read the default physics owner's consumed native force, not an input request.
   const native = world.registry?.get('physics')?._sg02;
   const body = native?.records?.get(player?.id);
@@ -148,7 +148,7 @@ export function tickVeilNursery(world, site, rec, fauna, player, dt) {
   const adults = fauna.filter(e => e.alive !== false && e.hull > 0 && e.data?.ecology?.siteId === site.siteId
     && !e.data.ecology.aggregate);
   const speed = player?.vel ? Math.hypot(player.vel.x, player.vel.z) : Infinity;
-  const watching = near && range(center, player.pos) >= 95 && speed <= 12 && !burning
+  const watching = near && distXZ(center, player.pos) >= 95 && speed <= 12 && !burning
     && n.mode === 'QUIET' && nurseryShelterQualified(adults, center, n);
   n.watchSeconds = watching ? Math.min(WATCH_SECONDS, n.watchSeconds + dt) : 0;
   if (n.watchSeconds >= WATCH_SECONDS && !n.surveyed) {

@@ -26,6 +26,7 @@
 // here; the fence desk pays the buyer. Any other berth leaves the pod on the cable.
 // Spawn gated out of curated scenarios (salvor pattern).
 
+import { copyJsonTree as clone } from '../core/jsonTree.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { hash32 } from '../core/rng.js';
@@ -34,6 +35,8 @@ import { clearEntityRuntime, occupantGenerationOf } from '../core/entity.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
 import { wreckMissionById } from '../data/wreckMissions.js';
+import { MISSION_ID, OXYGEN_DECAY_WINDOW_S, MIN_REWARD_MULTIPLIER, secondsLeft, rewardMultiplier, survivorRescueQuote } from './survivorRescueQuote.js';
+export { survivorRescueQuote };
 import { stationBerthAdmits } from '../data/frontierRumors.js';
 import { hasContractsDesk } from '../data/missions.js';
 import { protectedStationAt } from '../ai/engagementAuthority.js';
@@ -46,11 +49,8 @@ import { fenceForStation } from '../data/fences.js';
 import { localizeText } from '../localization/sourceText.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 
-const MISSION_ID = 'wm_survivor_pod';
 const CONCORD_FACTION_ID = 'faction_scn';
 const OXYGEN_WINDOW_S = 210;
-const OXYGEN_DECAY_WINDOW_S = 240;
-const MIN_REWARD_MULTIPLIER = 0.45;
 const RESCUE_DISTANCE_WU = 600;
 const STRIP_POOL = Object.freeze({
   cmdty_salvage_electronics: 2,
@@ -141,10 +141,6 @@ function freshState() {
   };
 }
 
-function clone(obj) {
-  return obj == null ? obj : JSON.parse(JSON.stringify(obj));
-}
-
 function entityForPoint(state, point) {
   if (!state || !point || point.entityId == null || !state.entities) return null;
   const entity = typeof state.entities.get === 'function'
@@ -209,47 +205,10 @@ function rescueStationForSector(sectorId, state) {
     || null;
 }
 
-function secondsLeft(state, rec) {
-  return Math.max(0, Math.ceil((rec.oxygenDueAt || 0) - (state.simTime || 0)));
-}
-
-function rewardMultiplier(state, rec) {
-  const overdue = Math.max(0, (state.simTime || 0) - (rec.oxygenDueAt || 0));
-  if (overdue <= 0) return 1;
-  const span = Math.max(1, rec.oxygenDecayWindow_s || OXYGEN_DECAY_WINDOW_S);
-  const min = Math.max(0, Math.min(1, rec.minRewardMultiplier || MIN_REWARD_MULTIPLIER));
-  return Math.max(min, 1 - (overdue / span) * (1 - min));
-}
-
 function countdownLabel(state, rec) {
   const left = secondsLeft(state, rec);
   if (left <= 0) return 'oxygen depleted - survivor stable, payout decaying';
   return `oxygen ${left}s`;
-}
-
-/**
- * The live rescue price for one promoted pod — the ONE formula behind both the board stamp
- * (_stampOffer) and the commit-time re-read (_chooseRescue's survivorPod:rescueSelected
- * payload). `reward_cr` is max(round(base × floor), round(base × multiplier at state.simTime)).
- * Pure read: null when there is no live promoted record (missing, stripped, no template).
- * `decaying` = air spent and not yet at the floor; `atFloor` = multiplier already at the floor.
- */
-export function survivorRescueQuote(state, salvagePointId) {
-  const own = state && state.survivorPod;
-  const rec = own && own.promotedByPoint && own.promotedByPoint[salvagePointId];
-  if (!rec || rec.stripped) return null;
-  const template = wreckMissionById(MISSION_ID);
-  if (!template) return null;
-  const base = template.reward_cr || 0;
-  const min = Math.max(0, Math.min(1, rec.minRewardMultiplier || MIN_REWARD_MULTIPLIER));
-  const multiplier = rewardMultiplier(state, rec);
-  const atFloor = multiplier <= min;
-  return {
-    reward_cr: Math.max(Math.round(base * min), Math.round(base * multiplier)),
-    base_cr: base,
-    decaying: secondsLeft(state, rec) <= 0 && !atFloor,
-    atFloor,
-  };
 }
 
 function publicMeta(state, rec) {

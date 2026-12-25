@@ -49,10 +49,7 @@ export const STALL_TUNING = Object.freeze({
   memoryCap: 10,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Deterministic item for a night: always somebody's lost thing. */
 export function itemForDay(dayIndex, things = LOST_THINGS) {
@@ -76,33 +73,20 @@ export const pl215SomebodysStall = {
   modes: ['flight'],
   name: 'plantsPl215',
 
+  ...encounter.localVisit(STALL_TUNING, (plant) => plant._withdraw()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._crateId = null;
     this._stockedDay = -1;
     this._lastShortAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === STALL_TUNING.sectorId) this._withdraw();
-    });
-    on('save:loaded', () => this._withdraw());
-    on('game:newGame', () => this._withdraw());
+    encounter.bindLocalVisit(this);
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._withdraw();
     this.state = null;
     this.bus = null;
@@ -185,20 +169,14 @@ export const pl215SomebodysStall = {
     }
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== STALL_TUNING.sectorId) { this._withdraw(); return; }
-
+  _visit(s, dt) {
     const now = this._now(s);
     const t = STALL_TUNING;
     const pos = this._ensurePost(s, now);
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     const day = Math.floor(now / t.dayS);
     const crate = this._entity(s, this._crateId);

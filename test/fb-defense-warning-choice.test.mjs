@@ -8,6 +8,7 @@ import {
 } from '../src/systems/claims.js';
 import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
+import { claimLogBus as busHarness } from './helpers/eventBuses.mjs';
 
 // FB-132 — a claim defense warning is a flight decision with three doors (go / ignore /
 // delegate), not only a headline. The adapter owns no outcome: it normalizes the warning into
@@ -17,23 +18,6 @@ import { setPromptDeck } from '../src/ui/promptDeck.js';
 
 const FRONTIER = 'sector_io_reach';
 const SEED = 4242; // packet-pinned seed
-
-function busHarness() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    log,
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-    },
-    off() {},
-    emit(name, payload) {
-      log.push({ name, payload });
-      for (const fn of (handlers.get(name) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function fakeDeck() {
   const deck = { offers: [], resolved: [] };

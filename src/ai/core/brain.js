@@ -27,7 +27,8 @@
 //
 // Planning only: motion leaves as normalized thruster requests through the maneuver port.
 
-import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit, TraceLayer, assertAIPorts, stableId } from '../contracts.js';
+import { finite, clamp, positive } from '../../core/math.js';
+import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit, TraceLayer, assertAIPorts, stableId, resultFreezer } from '../contracts.js';
 import { createCsrGrid } from '../../core/csrGrid.js';
 import { queryStepObstacles, stepSpatialCellSize } from '../../core/spatialQuery.js';
 import { SIM_DT } from '../../core/clock.js';
@@ -54,7 +55,7 @@ import { cloakRuntimeFor } from '../../systems/cloak.js';
 import { authorizeAIEngagement, isHostileForAI, ordinarySwarmFighter, pilotGrip, playerGripsFighter } from '../engagementAuthority.js';
 import { adventurePilotEngaged } from '../adventureSenses.js';
 import { SIM_TIER } from '../../world/activityClassification.js';
-import { overrideDirectiveForWingOrder, authoritativeAssignmentTargetId, effectiveActivityForAI, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
+import { overrideDirectiveForWingOrder, authoritativeAssignmentTargetId, hasFleeOrder, normalizeRoe, RulesOfEngagement } from '../doctrine.js';
 import { shovePanicLive } from '../shovePanic.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
 import { driveCounterplay, isCounterplayActor, isCounterplayOwned } from '../counterplay/live.js';
@@ -155,9 +156,6 @@ const DODGE_COOLDOWN_TICKS = { light: 240, medium: 120 };
 const PLANT_BRAKE = 3;
 const EMPTY = Object.freeze([]);
 
-function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-
 /** Is this live hull one the core brain should own? Pure; the caller supplies the state. */
 export function isCorePackCandidate(entity, state) {
   const d = entity?.data;
@@ -241,6 +239,8 @@ export class FighterCast {
     this.squadShips = [];
     this.pack = [];
     this.formationShips = [];
+    this.temporaryOrders = [];
+    this.membership = 0;
     this.counterplay = [];
     this.visible = [];
     this.order = [];
@@ -250,7 +250,7 @@ export class FighterCast {
 
   reset() {
     this.rows = new WeakMap();
-    this.order.length = 0;
+    this.order.length = this.temporaryOrders.length = 0;
     this.excluded.clear();
     this.formationShips.length = 0;
     this.hasCohorts = false;
@@ -295,6 +295,7 @@ export class FighterCast {
     if (this.crew === undefined && jobs?.crewResponse) this.crew = jobs.crewResponse();
     const crew = this.crew;
     let changed = this.order.length !== ships.length;
+    this.temporaryOrders.length = 0;
     for (let i = 0; i < ships.length; i++) {
       const e = ships[i], d = e.data, ai = d?.ai;
       let row = this.order[i];
@@ -331,17 +332,21 @@ export class FighterCast {
         && (row.phase === PACK_PHASE.WINDUP || row.phase === PACK_PHASE.STRIKE);
       const sector = (row.pursuit !== null && pursuitLive(state, e, d, ai, pilot, row.pursuit))
         || committedDart;
-      if (!row.dirty && row.type === e.type
+      const retained = !row.dirty && row.type === e.type
         && row.alive === e.alive && row.jobId === d?.jobId && row.leased === leased
         && row.controller === d?.counterplayControllerId && row.counter === ai?.counterplayDoctrineId
         && row.controlled === controlled && row.sector === sector
         && row.revision === ai?.rosterRevision && row.runCohort === d?.runCohort
         && (!row.swarm || sameSwarmOrder(row, d, ai))
-        && (row.owner === 'pack' || sameSquadRole(row, ai))) continue;
-
-      if (this.bind(row, kind, sector, controlled, leased, grip, transfer)) changed = true;
+        && (row.owner === 'pack' || sameSquadRole(row, ai));
+      if (!retained && this.bind(row, kind, sector, controlled, leased, grip, transfer)) changed = true;
+      // Restore temporary orders in ship order after admission. Direct writes
+      // and loaded orders are visible even while the roster stays unchanged.
+      if (ai && row.owner !== 'counterplay' && (ai.shovePanic || ai.shovePanicBase
+          || ai.ventPress || Object.hasOwn(ai, 'ventPressBase'))) this.temporaryOrders.push(e);
     }
     if (!changed) return this.counterplay.length ? this.visible : ships;
+    this.membership++;
     this.order.length = ships.length;
     this.excluded.clear();
     this.squadShips.length = this.pack.length = this.counterplay.length = this.visible.length = 0;
@@ -405,7 +410,7 @@ export class FighterCast {
     const owner = e.alive === false ? 'dead' : held ? 'grip'
       : leased ? 'job' : controlled ? 'counterplay' : role ? 'pack'
       : !cohort && passive ? (d.jobId ? 'job' : 'traffic') : 'squad';
-    const formation = inFormation(ai, cohort);
+    const formation = owner === 'squad' && inFormation(ai, cohort);
     const changed = row.owner !== owner || row.formation !== formation || row.cohort !== cohort;
     const first = row.owner == null;
     // Revoke orders before changing the same row the motor reads. A hunt
@@ -419,9 +424,9 @@ export class FighterCast {
       if (this.allowPack && !role && ai?.coreOwned) {
         delete ai.coreOwned;
         if (first) transfer?.(e);
-        holdFire(e);
+        clearPackFire(e);
       }
-      if (held || leased) holdFire(e);
+      if (held || leased) clearPackFire(e);
       // A catch cancels the sortie. On release the motor joins the next
       // sensor group. Ordinary job handoffs retain the scheduled turn.
       if (held) row.releasedRole = null;
@@ -460,10 +465,10 @@ function inFormation(ai, cohort) {
 function sameSquadRole(row, ai) {
   const cohort = !!(ai?.cohortRecipe || ai?.fodderRecipe);
   return row.cohort === cohort && row.passive === !!(ai?.passive && !ai.allowPassiveManeuver)
-    && row.formation === inFormation(ai, cohort);
+    && (row.owner !== 'squad' || row.formation === inFormation(ai, cohort));
 }
 
-function holdFire(e) {
+function clearPackFire(e) {
   const data = e.data;
   let intent = data && data.intent;
   if (!intent || (!intent.fire && intent.fireGroup == null)) return;
@@ -473,20 +478,15 @@ function holdFire(e) {
 
 // The pilot keeps its clocks across a handoff, never its previous target,
 // committed line or last motor command. A new life starts with a bare row.
-/** A shortlisted solid a pack ship may shove aside: loose, small and no part of the level. */
-function brushable(rec, k) {
-  const { type, data } = rec.hzBodies[k];
-  return rec.hz[k * 3 + 2] <= LOOSE_RADIUS_WU && (type === 'asteroid' || type === 'prop')
-    && !data?.foundryHallBox && !data?.levelSolidBox;
-}
-
 function takeHelm(row, tick, seed) {
   const { id, entity, arch } = row;
   const returning = row.releasedRole === arch;
   const recovering = returning && !arch.useDoctrine && row.phase === PACK_PHASE.RECOVER;
+  const hash = hashUnit(seed, id, 'pack');
+  const period = 2 + Math.floor(hash * 2);
   Object.assign(row, {
     releasedRole: null,
-    hash: hashUnit(seed, id, 'pack'),
+    hash, period, decideOffset: Math.floor(hash * period), fireOffset: Math.floor(hash * FIRE_RECHECK_TICKS),
     side: hashUnit(seed, id, 'side') < 0.5 ? -1 : 1,
     phase: recovering ? PACK_PHASE.RECOVER : PACK_PHASE.APPROACH,
     phaseTick: recovering ? row.phaseTick : tick,
@@ -503,10 +503,9 @@ function takeHelm(row, tick, seed) {
     lastRot: finite(entity.rot), lastRotTick: tick, lastTick: undefined,
     smoothedForward: 0, smoothedRight: 0, smoothedTorqueYaw: 0,
     dirX: Math.cos(finite(entity.rot)), dirZ: Math.sin(finite(entity.rot)),
-    lastThinkTick: -1,
+    lastThinkTick: -1, decideNow: false,
     req: null,
     reqKind: ManeuverKind.INTERCEPT,
-    neighborVersion: -1,
     // hazard cache: x, z, r per slot
     hz: row.hz ?? new Float32Array(HAZARD_SLOTS * 3), hzCount: 0, hzTick: -1000,
     hzBodies: row.hzBodies ?? new Array(HAZARD_SLOTS),
@@ -544,14 +543,16 @@ export class AICoreBrain {
     this._grow(64);
     this.shipGrid = createCsrGrid({ capacity: 64 });
     this.shipGridVersion = 0;
+    this.neighborWindows = [];
     this.flightKeys = new Map();
     this.flightCount = 0;
-    this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
+    this.flightSum = new Float64Array(64 * 5); // centre x, z, flow direction x, z, n
     this.dodgers = [];
     this.hazardScratch = [];
     this.hazardGaps = new Float64Array(HAZARD_SLOTS);
+    this.surfaceLimits = new Float64Array(HAZARD_SLOTS * 3);
     this.hazardDueRecs = [];
-    this.hazardDecideScratch = [];
+    this.pilotMotion = { x: 0, z: 0, vx: 0, vz: 0 };
     this.hazardGroups = new ObserverGroups();
     this.hazardShapes = [];
     this.hazardCenterScratch = { x: 0, z: 0 };
@@ -776,7 +777,7 @@ export class AICoreBrain {
       phaseStart = nowNs();
     }
 
-    const freeze = this.freezeResults ? Object.freeze : identity;
+    const freeze = resultFreezer(this.freezeResults);
     if (this.lastDirectorResult == null || this._ownerDue(tick, this.lastDirectorTick, 1)) {
       const reports = this.pilotReports;
       reports.length = 0;
@@ -1147,12 +1148,32 @@ export class AICoreBrain {
   admitFighters(state, ctx, ships, tick, cast) {
     const player = state.entities && state.entities.get(state.playerId);
     const playerLive = !!(player && player.alive !== false && player.pos);
+    // FighterCast reissues the ordered view only on a membership or
+    // ownership change. Keep its stable id order for decisions until then.
+    if (this.cast !== cast || cast.membership == null || this.boundMembership !== cast.membership
+        || this.records.size !== cast.pack.length || this.units.length !== cast.pack.length) {
+      this.cast = cast;
+      this._bindFighters(state, ctx, tick, cast);
+      this.boundMembership = cast.membership;
+    }
+    const units = this.units;
+    this.doctrineRows.length = 0;
+    this.flightHeads.length = 0;
+    if (units.length) this._snapshot(ships, cast.pack, playerLive ? player : null, state, tick);
+    if (this.screens.size) this._updateScreens(ctx, playerLive ? player : null, tick, cast.gripped);
+    if (!units.length) {
+      this.dodgers.length = 0;
+      this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = this.lastStats.sensorRows = 0;
+      this.lastStats.decides = this.lastStats.steers = 0;
+      return 0;
+    }
+    this.ctx = ctx;
+    if (this.maxDodgeRadius >= 0) this._projectBodies(state);
+  }
+
+  _bindFighters(state, ctx, tick, cast) {
     const units = this.units;
     units.length = 0;
-    // The grid keeps all physical neighbours, even a hull on the pilot's Line.
-    this.cast = cast;
-    const doctrineRows = this.doctrineRows;
-    doctrineRows.length = 0;
     let sorted = true;
     for (const row of cast.pack) {
       const e = row.entity, arch = row.arch;
@@ -1182,25 +1203,13 @@ export class AICoreBrain {
         row.doctrine = e.data.ai.combatDoctrineId;
       }
       rec.seen = tick;
-      if (arch.useDoctrine && !(arch.capital && capitalBossOrder(state, e.id)?.scoreOwnsAttacks)) doctrineRows.push(rec);
       if (units.length && units[units.length - 1].id > rec.id) sorted = false;
       units.push(rec);
     }
     if (this.records.size !== units.length) {
       for (const [id, rec] of this.records) if (rec.seen !== tick) this._release(id, rec, state);
     }
-    this.flightHeads.length = 0;
-    if (units.length) this._snapshot(ships, units, playerLive ? player : null);
-    if (this.screens.size) this._updateScreens(ctx, playerLive ? player : null, tick, cast.gripped);
-    if (!units.length) {
-      this.dodgers.length = 0;
-      this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = this.lastStats.sensorRows = 0;
-      this.lastStats.decides = this.lastStats.steers = 0;
-      return 0;
-    }
-    this.ctx = ctx;
     if (!sorted) units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    if (this.maxDodgeRadius >= 0) this._projectBodies(state);
   }
 
   observePilots(turn, tick, squadIds) {
@@ -1223,15 +1232,22 @@ export class AICoreBrain {
     return frames;
   }
 
+  // Only the numbers are shared: a cloaked pilot still has a separate
+  // remembered fix per observer. Catch-up steering takes a new reading.
+  _samplePilot(player) {
+    const motion = this.pilotMotion;
+    motion.x = player.pos.x;
+    motion.z = player.pos.z;
+    motion.vx = player.vel ? player.vel.x : 0;
+    motion.vz = player.vel ? player.vel.z : 0;
+  }
+
   planFighters(state, ctx, tick) {
     const units = this.units;
     const player = state.entities?.get(state.playerId);
     const playerLive = !!(player && player.alive !== false && player.pos);
     this.trackObservers = !!state.aiAwareness || cloakRuntimeFor(state, player)?.active === true;
-    const px = playerLive ? player.pos.x : 0;
-    const pz = playerLive ? player.pos.z : 0;
-    const pvx = playerLive && player.vel ? player.vel.x : 0;
-    const pvz = playerLive && player.vel ? player.vel.z : 0;
+    if (playerLive) this._samplePilot(player);
     let thinks = 0;
     let hazardQueries = 0;
     this.planBudget = ENEMY_MIND_TUNING.maxThinksPerUpdate;
@@ -1240,8 +1256,6 @@ export class AICoreBrain {
     // each pilot still picks its own hazard slots from the shared candidates.
     const due = this.hazardDueRecs;
     due.length = 0;
-    const decides = this.hazardDecideScratch;
-    decides.length = units.length;
     for (let i = 0; i < units.length; i++) {
       const rec = units[i];
       const e = rec.entity;
@@ -1249,18 +1263,20 @@ export class AICoreBrain {
       // runs every step regardless. A hit, a lit fuse, an expiring tell, a lost target or a
       // threat on the Rope decides at once (decideUrgentNow), so warnings and shot timing
       // keep their exact tick while the standing cadence costs a third of the old near rate.
-      const hashPeriod = 2 + Math.floor(rec.hash * 2);
-      const hashOffset = Math.floor(rec.hash * hashPeriod);
       let decide = rec.arch.useDoctrine ? !!rec.frame
-        : ((tick + hashOffset) % hashPeriod) === 0 || rec.req == null || rec.decideHull === undefined;
-      const urgentHit = Number.isFinite(e.hull) && Number.isFinite(rec.decideHull) && e.hull < rec.decideHull;
+        : ((tick + rec.decideOffset) % rec.period) === 0 || rec.req == null || rec.decideHull === undefined;
+      const hull = e.hull;
+      const urgentHit = Number.isFinite(hull) && Number.isFinite(rec.decideHull) && hull < rec.decideHull;
       if (!decide && (urgentHit || decideUrgentNow(rec, state, ctx, tick))) decide = true;
       rec.planNow = urgentHit;
-      if (decide) rec.decideHull = Number.isFinite(e.hull) ? e.hull : (rec.decideHull ?? 0);
-      decides[i] = decide;
-      // A wave often enters on one tick. Sense immediately, then spread its
-      // solid shortlist refresh across stable admission slots. Steering never waits.
-      if ((decide || rec.arch.useDoctrine) && (rec.hzTick < 0 || tick >= rec.nextHazard)) {
+      rec.decideNow = decide;
+      if (decide) {
+        thinks++;
+        rec.decideHull = Number.isFinite(hull) ? hull : (rec.decideHull ?? 0);
+      }
+      // Every motor steers each tick. Waiting for the unrelated attack clock
+      // here would delay a slot and bunch later refreshes onto the same tick.
+      if (rec.hzTick < 0 || tick >= rec.nextHazard) {
         if (rec.hzTick >= 0) rec.nextHazard = tick + HAZARD_REFRESH_TICKS;
         due.push(rec);
       }
@@ -1272,9 +1288,7 @@ export class AICoreBrain {
     }
     for (let i = 0; i < units.length; i++) {
       const rec = units[i];
-      const decide = decides[i];
-      if (decide) thinks++;
-      this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, decide);
+      this._think(state, ctx, rec, tick, playerLive ? player : null, rec.decideNow);
       if (rec.arch.useDoctrine) rec.frame = null;
     }
     this.lastStats.units = units.length;
@@ -1325,11 +1339,11 @@ export class AICoreBrain {
     rec.incoming.length = 0;
     if (ai && rec.entity.alive !== false && rec.entity.occupantGeneration === rec.generation) {
       delete ai.coreOwned;
-      this._holdFire(rec.entity);
+      clearPackFire(rec.entity);
     }
   }
 
-  _snapshot(ships, units, player) {
+  _snapshot(ships, units, player, state, tick) {
     const n = ships.length;
     if (n > this.cap) this._grow(n);
     let rebuild = this.shipGrid.count !== n;
@@ -1342,25 +1356,33 @@ export class AICoreBrain {
     // Accumulate flight sums alongside the grid before sorting decisions by id.
     for (let i = 0; i < n; i++) {
       const e = ships[i];
-      const ok = e && e.alive !== false && e.pos;
-      this.px[i] = ok ? e.pos.x : 1e9; this.pz[i] = ok ? e.pos.z : 1e9;
+      const pos = e && e.alive !== false && e.pos;
+      const vel = pos && e.vel;
+      const x = pos ? pos.x : 1e9, z = pos ? pos.z : 1e9;
+      this.px[i] = x; this.pz[i] = z;
       // CSR orders numeric rows, not identities. A same-cell swap or a new
       // occupant keeps that exact order. Test the rounded columns it sorts.
       if (!rebuild && !this.shipGrid.containsRow(i, this.px[i], this.pz[i])) rebuild = true;
-      this.vx[i] = ok && e.vel ? e.vel.x : 0; this.vz[i] = ok && e.vel ? e.vel.z : 0;
-      this.rad[i] = ok ? finite(e.radius, 12) : 0;
+      this.vx[i] = vel ? vel.x : 0; this.vz[i] = vel ? vel.z : 0;
+      const radius = finite(e?.radius, 12);
+      this.rad[i] = pos ? radius : 0;
       this.mate[i] = e?.data?.ai?.coreOwned === true ? 1 : 0;
       if (e === player) this.playerRow = i;
       this.dodgers[i] = null;
       if (row === units.length || units[row].slotIndex !== i) continue;
       const rec = units[row++];
+      rec.seen = tick;
       const arch = rec.arch;
+      // Sensor slots follow ship order, including score changes between decisions.
+      if (arch.useDoctrine && !(arch.capital && capitalBossOrder(state, e.id)?.scoreOwnsAttacks)) {
+        this.doctrineRows.push(rec);
+      }
       if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) {
         this.dodgers[i] = rec;
         rec.incoming.length = 0;
         // Include the actual coordinate rounding error of the Float32 grid.
-        const pad = Math.max(Math.abs(this.px[i] - e.pos.x), Math.abs(this.pz[i] - e.pos.z));
-        this.maxDodgeRadius = Math.max(this.maxDodgeRadius, finite(e.radius, 12) + pad);
+        const pad = Math.max(Math.abs(this.px[i] - x), Math.abs(this.pz[i] - z));
+        this.maxDodgeRadius = Math.max(this.maxDodgeRadius, radius + pad);
       }
       const ai = e.data.ai;
       const raider = rec.arch.attack === 'flyby';
@@ -1417,7 +1439,13 @@ export class AICoreBrain {
     const s = this.flightSum;
     for (let f = 0; f < count; f++) {
       const k = s[f * 5 + 4] || 1;
-      s[f * 5] /= k; s[f * 5 + 1] /= k; s[f * 5 + 2] /= k; s[f * 5 + 3] /= k;
+      const i = f * 5;
+      s[i] /= k; s[i + 1] /= k;
+      // Every pilot in the wing uses the same direction, also on catch-up steps.
+      const vx = s[i + 2] / k, vz = s[i + 3] / k;
+      const speed = Math.sqrt(vx * vx + vz * vz);
+      s[i + 2] = speed > 15 ? vx / speed : 0;
+      s[i + 3] = speed > 15 ? vz / speed : 0;
     }
   }
 
@@ -1426,14 +1454,19 @@ export class AICoreBrain {
   _projectBodies(state) {
     const scratch = this.neighborScratch;
     const rows = entityIndexLane(state, 'physicsBodies') || EMPTY;
-    for (const b of rows) {
-      if (!b || b.alive === false || !b.pos || !b.vel || b.collides === false) continue;
-      if (b.type === 'projectile' || b.type === 'pickup' || b.type === 'fieldEmitter') continue;
-      const s2 = b.vel.x * b.vel.x + b.vel.z * b.vel.z;
-      if (s2 < BODY_SPEED_MIN * BODY_SPEED_MIN) continue;
-      if (b.type === 'ship' && !isTumbling(state, b)) continue;
+    for (let row = 0; row < rows.length; row++) {
+      const b = rows[row], type = b?.type;
+      // Ordinary rounds are never dodgeable loads. Avoid reading their
+      // packed velocity through the entity facade on every combat tick.
+      if (!b || type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
+      const v = b.vel;
+      if (!v) continue;
+      const vx = v.x, vz = v.z;
+      if (vx * vx + vz * vz < BODY_SPEED_MIN * BODY_SPEED_MIN
+          || b.alive === false || b.collides === false || !b.pos
+          || (type === 'ship' && !isTumbling(state, b))) continue;
       const x = b.pos.x, z = b.pos.z;
-      const dx = b.vel.x * DODGE_LOOKAHEAD, dz = b.vel.z * DODGE_LOOKAHEAD;
+      const dx = vx * DODGE_LOOKAHEAD, dz = vz * DODGE_LOOKAHEAD;
       const reach = this.maxDodgeRadius + finite(b.radius, 12) + DODGE_CLEARANCE;
       const n = this.shipGrid.queryBounds(
         x + Math.min(0, dx) - reach, z + Math.min(0, dz) - reach,
@@ -1559,70 +1592,7 @@ export class AICoreBrain {
     rec.hzCount = count;
   }
 
-  // The decide half of a pack pilot's tick: role-script phase transitions, lane locks and
-  // strike exits. Runs only on this pilot's decide tick (planFighters owns the cadence and
-  // the urgent triggers); _think's steer half reads the decided phase every step.
-  _decidePackPhase(d) {
-    const { state, ctx, rec, tick, player, arch, pairs, held, round, waiting, peel, holdFire, cover,
-      panicked, fleeing, searching, inComb, dist, toPx, toPz, laneX, laneZ, radius,
-      zealot, formation, dart, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, px, pz, pvx, pvz, ex, ez } = d;
-    const age = tick - rec.phaseTick;
-    switch (rec.phase) {
-      case PACK_PHASE.APPROACH: {
-        const armed = arch.attack !== 'tow' && !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
-          && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
-        // Retry is deferred ONLY when an authorization attempt was actually made and denied:
-        // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
-        // every think, so a wasp denied once inside its no-fire response window never attacks.
-        if (armed && tick >= rec.authRetryAt && this._authorized(state, rec, player, tick)) {
-          // The first spark is the pilot's cue to sidestep. The lane itself is fixed later,
-          // at the fuse transition, on the last visible lead (see WINDUP below).
-          if (zealot && !formation) this._deployScreen(rec, player);
-          this._beginWindup(ctx, rec, tick, player);
-        } else if (armed && tick >= rec.authRetryAt) {
-          rec.authRetryAt = tick + AUTH_RETRY_TICKS;
-        }
-        break;
-      }
-      case PACK_PHASE.WINDUP: {
-        const tell = packTellTicks(arch);
-        if (age >= tell) {
-          // The fuse transition fixes the lane on the last visible lead: the live fix while
-          // seen, this row's own last seen pose when cloaked (dartPx above), so a Dart
-          // commits blind instead of tracking through cloak.
-          if (dart) lockRunBearing(rec, ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, 0, 0);
-          else lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, laneX, laneZ);
-          rec.closest = dist;
-          this._setPhase(ctx, rec, PACK_PHASE.STRIKE, tick, player);
-        }
-        break;
-      }
-      case PACK_PHASE.STRIKE: {
-        rec.closest = Math.min(rec.closest, dist);
-        const passed = rec.closest < 140 && dist > rec.closest + 45;
-        const done = arch.attack === 'gun_hold'
-          ? age >= arch.strikeMaxTicks || (pairs ? pairReach(toPx, toPz, pairs.dive) > 1.4 : dist > arch.ingressWU * 1.4)
-          : (age >= arch.strikeMinTicks && passed) || age >= arch.strikeMaxTicks;
-        if (done) {
-          this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
-          if (rec.pass && rec.closest > radius + finite(player.radius, 12)) {
-            rec.pass.exitSide = rec.strikeX * toPz - rec.strikeZ * toPx > 0 ? -1 : 1;
-          }
-        }
-        break;
-      }
-      case PACK_PHASE.RECOVER: {
-        if (age >= arch.recoverTicks && !panicked && !fleeing) {
-          rec.cooldownUntil = tick + Math.floor(arch.cooldownTicks * (0.7 + rec.hash * 0.6));
-          this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
-        }
-        break;
-      }
-      default: break;
-    }
-  }
-
-  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, decide = true) {
+  _think(state, ctx, rec, tick, player, decide, checkedHelm = null) {
     const e = rec.entity;
     const arch = rec.arch;
     const ai = e.data.ai;
@@ -1636,22 +1606,23 @@ export class AICoreBrain {
     // A tumbling hull has lost its helm: no drive, no torque, no gun.
     const dart = arch.attack === 'ram_fuse';
     const redirected = dart && (e.data.detonatorLineRelease || ctx.isLineDart?.(e));
-    if (redirected || isTumbling(state, e)) {
+    // An ordinary AI helm already checked tumble and capital authority.
+    // Scores and transferred controllers can return before the tumble gate.
+    const helm = redirected ? null : checkedHelm || this.cast.resolveHelm(e, state, 'pack');
+    if (redirected || helm.phase === 'tumbling' || (helm.helm !== 'ai' && isTumbling(state, e))) {
       if (rec.pass) { rec.pass.slot = -1; rec.pass.exitSide = 0; }
       if (arch.useDoctrine) {
         cancelDoctrineRow(rec, ctx, state, tick);
         rec.phase = PACK_PHASE.RECOVER;
       } else this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
-      this._holdFire(e);
+      clearPackFire(e);
       holdControlRequest(rec, e.id, tick, rot,
         redirected ? 'dart_redirected' : 'pack_tumbling');
       rec.lastTick = tick;
       return;
     }
-    // Resolve the live pilot control before computing any motor for this row.
-    const helm = this.cast.resolveHelm(e, state, 'pack');
     if (!helm.ok) {
-      this._holdFire(e);
+      clearPackFire(e);
       if (helm.reason === 'drive_unavailable') {
         if (arch.useDoctrine) cancelDoctrineRow(rec, ctx, state, tick);
         holdControlRequest(rec, e.id, tick, rot, helm.reason);
@@ -1661,18 +1632,18 @@ export class AICoreBrain {
     }
     if (!player) {
       if (arch.useDoctrine) cancelDoctrineRow(rec, ctx, state, tick);
-      this._holdFire(e);
+      clearPackFire(e);
       writeControlRequest(rec, e.id, tick, ManeuverKind.HOLD, rot, 'pack_no_target').brake = true;
       return;
     }
 
-    const score = arch.capital && capitalBossOrder(state, rec.id);
+    const score = arch.capital && helm.order;
     if (score?.scoreOwnsAttacks) {
       // The combat score already owns its tell, target, shot and recovery.
       // Drive the actual yaw motor even when the order supplies only a heading.
       if (rec.fire.combatDoctrine) cancelDoctrineRow(rec, ctx, state, tick);
-      this._holdFire(e);
-      this._motor(rec, tick, e, rot, evx, evz, 0, 0,
+      clearPackFire(e);
+      writeCoreMotor(rec, tick, e, rot, evx, evz, 0, 0,
         Number.isFinite(score.heading) ? score.heading : rot, false, e.maxSpeed || arch.speed);
       rec.req = ctx.shapeCapitalMotion(rec.req, state, e);
       return;
@@ -1684,7 +1655,7 @@ export class AICoreBrain {
     // shared position and drift are already authoritative.
     const fix = this.trackObservers ? playerFixFor(state, e, this._fix || (this._fix = {})) : null;
     const searching = !!fix && !fix.seen;
-    if (fix) { px = fix.x; pz = fix.z; pvx = fix.vx; pvz = fix.vz; }
+    const { x: px, z: pz, vx: pvx, vz: pvz } = fix || this.pilotMotion;
     // A Dart commits on ITS last visible lead. The shared fix can be unseeded when a cloak
     // engages before any fix was taken (then it falls back to the live pose), so the row
     // keeps its own last seen pose and flies blind on that — never on the cloaked hull.
@@ -1706,13 +1677,15 @@ export class AICoreBrain {
     }
     const toPx = px - ex; const toPz = pz - ez;
     const dist = Math.sqrt(toPx * toPx + toPz * toPz) || 1;
+    // A close pass can fit entirely between two staggered attack decisions.
+    // Keep the minimum at motor cadence, including the extra catch-up step.
+    if (rec.phase === PACK_PHASE.STRIKE && !arch.useDoctrine && dist < rec.closest) rec.closest = dist;
     const panicked = shovePanicLive(ai, now);
     // Critic fix 11: rows read their own activity and rules of engagement. A flee order
     // (authored or morale-forced) breaks strikes and steers the row off the player; HOLD_FIRE
     // closes the gun even mid-strike. (The attack_run authoritative-target half lands with the
     // doctrine kinds in stage 1b — stage-1 rows only ever fight the player.)
-    const activity = effectiveActivityForAI(ai);
-    const orderedExit = activity?.kind === 'flee';
+    const orderedExit = hasFleeOrder(ai);
     const holdFire = normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE;
     const age = tick - rec.phaseTick;
     const cruise = arch.capital && Number.isFinite(e.maxSpeed) ? e.maxSpeed : arch.speed;
@@ -1757,7 +1730,6 @@ export class AICoreBrain {
     // Swarm rows keep their distances as side/vertical pairs; `reach` 1 is on the pair's line.
     const { pairs } = arch;
     const stand = pairs ? waitPairFor(state.run?.wave) : null;
-    const huntRangeWU = pairs ? pairRadius(toPx / dist, toPz / dist, stand) : Math.max(80, finite(arch.ringWU, 210));
     // Pursuit may close distance during recovery but never rewind the attack
     // clock. A Wasp can already signal at 330 WU while pursuit holds to 290.
     // A closed level's hold (the Foundry gatehouse, until its door stands open): ctx.levelHold is
@@ -1770,7 +1742,9 @@ export class AICoreBrain {
       else if (rec.farTick < 0) rec.farTick = tick;
       if (!held && rec.farTick >= 0 && tick - rec.farTick >= wait) hunting = true;
     }
-    const huntingApproach = hunting && !held && !fleeing && dist > huntRangeWU + (arch.huntPadWU ?? HUNT_APPROACH_PAD_WU)
+    const huntingApproach = hunting && !held && !fleeing
+      && dist > (pairs ? pairRadius(toPx / dist, toPz / dist, stand) : Math.max(80, finite(arch.ringWU, 210)))
+        + (arch.huntPadWU ?? HUNT_APPROACH_PAD_WU)
       && (arch.useDoctrine || (rec.phase !== PACK_PHASE.WINDUP && rec.phase !== PACK_PHASE.STRIKE));
     const huntSpeed = !pairs || arch.useDoctrine ? cruise * HUNT_SPEED_MULT
       : clamp(cruise * HUNT_SPEED_MULT + (dist - SPRINT_FROM_WU) * SPRINT_PER_WU, cruise * HUNT_SPEED_MULT, cruise * SPRINT_SPEED_MULT);
@@ -1820,10 +1794,10 @@ export class AICoreBrain {
       if (held || fleeing || searching || panicked || holdFire || lost || (!decide && pressedOnPost(rec)) || (holdsPost && cover)
         || (raider && cover && rec.phase !== PACK_PHASE.STRIKE)) {
         cancelDoctrineRow(rec, ctx, state, tick);
-        this._holdFire(e);
+        clearPackFire(e);
         rec.phase = fleeing || panicked ? PACK_PHASE.RECOVER : PACK_PHASE.APPROACH;
       } else if (lanes && lanes.busy >= lanes.limit) {
-        this._holdFire(e);
+        clearPackFire(e);
       } else if (decide) {
         const d = stepDoctrineRow(rec, ctx, state, tick);
         if (lanes && d?.windup) lanes.busy++;
@@ -1851,18 +1825,71 @@ export class AICoreBrain {
     const waiting = formation?.second === rec && formation.wait;
     // The pilot has parked between machines (ctx.levelLine is null elsewhere): go round for a line
     // before diving, never at him through a wall.
+    let diveReach;
     const round = !!pairs && !dart && rec.phase === PACK_PHASE.APPROACH && !held && !fleeing && !searching
       && tick >= rec.cooldownUntil && typeof ctx.levelLine === 'function'
-      && ctx.levelLine(e, player, pairReach(toPx, toPz, pairs.dive) <= 1, this.linePoint);
+      && ctx.levelLine(e, player, (diveReach = pairReach(toPx, toPz, pairs.dive)) <= 1, this.linePoint);
     if (decide && arch.tool && !held) ctx.workTool?.(e, state, tick);
-    if (decide && !arch.useDoctrine) this._decidePackPhase({
-      state, ctx, rec, tick, player, arch, pairs, held, round, waiting, peel, holdFire, cover,
-      panicked, fleeing, searching, inComb, dist, toPx, toPz, laneX, laneZ, radius,
-      zealot, formation, dart, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, px, pz, pvx, pvz, ex, ez,
-    });
+    // The phase decision uses the pilot's current pose and live lane. Read
+    // phaseTick again since a flee order above can already have reset it.
+    if (decide && !arch.useDoctrine) {
+      const age = tick - rec.phaseTick;
+      switch (rec.phase) {
+        case PACK_PHASE.APPROACH: {
+          const armed = arch.attack !== 'tow' && !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
+            && (pairs ? (diveReach ?? pairReach(toPx, toPz, pairs.dive)) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
+          // Retry is deferred ONLY when an authorization attempt was actually made and denied:
+          // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
+          // every think, so a wasp denied once inside its no-fire response window never attacks.
+          if (armed && tick >= rec.authRetryAt && this._authorized(state, rec, player, tick)) {
+            // The first spark is the pilot's cue to sidestep. The lane itself is fixed later,
+            // at the fuse transition, on the last visible lead (see WINDUP below).
+            if (zealot && !formation) this._deployScreen(rec, player);
+            this._beginWindup(ctx, rec, tick, player);
+          } else if (armed && tick >= rec.authRetryAt) {
+            rec.authRetryAt = tick + AUTH_RETRY_TICKS;
+          }
+          break;
+        }
+        case PACK_PHASE.WINDUP: {
+          const tell = packTellTicks(arch);
+          if (age >= tell) {
+            // The fuse transition fixes the lane on the last visible lead: the live fix while
+            // seen, this row's own last seen pose when cloaked (dartPx above), so a Dart
+            // commits blind instead of tracking through cloak.
+            if (dart) lockRunBearing(rec, ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, 0, 0);
+            else lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, laneX, laneZ);
+            rec.closest = dist;
+            this._setPhase(ctx, rec, PACK_PHASE.STRIKE, tick, player);
+          }
+          break;
+        }
+        case PACK_PHASE.STRIKE: {
+          const passed = rec.closest < 140 && dist > rec.closest + 45;
+          const done = arch.attack === 'gun_hold'
+            ? age >= arch.strikeMaxTicks || (pairs ? pairReach(toPx, toPz, pairs.dive) > 1.4 : dist > arch.ingressWU * 1.4)
+            : (age >= arch.strikeMinTicks && passed) || age >= arch.strikeMaxTicks;
+          if (done) {
+            this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
+            if (rec.pass && rec.closest > radius + finite(player.radius, 12)) {
+              rec.pass.exitSide = rec.strikeX * toPz - rec.strikeZ * toPx > 0 ? -1 : 1;
+            }
+          }
+          break;
+        }
+        case PACK_PHASE.RECOVER: {
+          if (age >= arch.recoverTicks && !panicked && !fleeing) {
+            rec.cooldownUntil = tick + Math.floor(arch.cooldownTicks * (0.7 + rec.hash * 0.6));
+            this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
+          }
+          break;
+        }
+        default: break;
+      }
+    }
 
     if (dart && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
-      this._holdFire(e);
+      clearPackFire(e);
       rec.brakeForSurface = false;
       if (rec.phase === PACK_PHASE.WINDUP) {
         // Still lit, still closing on the live intercept (the frozen fix while cloaked).
@@ -1872,7 +1899,7 @@ export class AICoreBrain {
         const gx = ip.x - ex; const gz = ip.z - ez;
         const gl = Math.sqrt(gx * gx + gz * gz) || 1;
         const pace = cruise * (arch.windupSpeedMult ?? 0.55);
-        this._motor(rec, tick, e, rot, evx, evz, gx / gl * pace, gz / gl * pace,
+        writeCoreMotor(rec, tick, e, rot, evx, evz, gx / gl * pace, gz / gl * pace,
           Math.atan2(gz, gx), false, cruise);
       } else {
         // Engine only. Neither local avoidance nor the motor may cancel a sideways hit.
@@ -1886,8 +1913,9 @@ export class AICoreBrain {
 
     // ---- steer (every step): interest, danger, motor ------------------------------------------
     const interest = this.interest; const danger = this.danger;
-    clearMap(interest); clearMap(danger);
+    clearMap(danger);
     const w = arch.interest;
+    let weight = w.goal, width = w.side;
     let speed = cruise;
     let faceX = 0; let faceZ = 0; let aim = false;
     const f = rec.flight;
@@ -1912,26 +1940,23 @@ export class AICoreBrain {
         ? pdGlassPosition(e, rec.ward, px, pz, stand, doctrine?.phase === 'shield_dart' ? 0.45 : 0.85, this.screenPoint)
         : pdScreenPosition(rec.ward, player, arch.ringWU, this.screenPoint);
     }
-    if (screen) {
-      const gx = screen.x - ex, gz = screen.z - ez;
+    if (screen || wingPass) {
+      // A screen travels with its ward. A passing wing returns to its
+      // original seat so a kill leaves a real gap in the volley.
+      const seat = screen || wingPass;
+      const gx = seat.x - ex, gz = seat.z - ez;
       const distance = Math.hypot(gx, gz);
       goalX = gx / (distance || 1); goalZ = gz / (distance || 1);
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.1);
-      speed = Math.min(cruise, distance * 1.6);
-      aim = true;
-    } else if (wingPass) {
-      // Fly back to the original seat. A kill leaves a real gap in the volley.
-      const gx = wingPass.x - ex, gz = wingPass.z - ez;
-      const distance = Math.hypot(gx, gz);
-      goalX = gx / (distance || 1); goalZ = gz / (distance || 1);
-      writeInterest(interest, goalX, goalZ, 1.6 * w.goal, 0.05);
-      speed = Math.min(cruise, distance * 2);
+      weight = (screen ? 1.4 : 1.6) * w.goal;
+      width = screen ? 0.1 : 0.05;
+      speed = Math.min(cruise, distance * (screen ? 1.6 : 2));
+      aim = !!screen;
     } else if (crossing) {
       // Fly down the same line that was announced. The existing doctrine
       // can wave off an early dodge. A late one leaves the flank exposed.
       faceX = goalX = Math.cos(crossing.bearing);
       faceZ = goalZ = Math.sin(crossing.bearing);
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      weight = 1.4 * w.goal; width = 0.05;
       speed = rec.phase === PACK_PHASE.STRIKE ? strikeSpeed : cruise * (arch.windupSpeedMult ?? 0.95);
     } else if (doctrine?.flightPoint && (rec.phase === PACK_PHASE.STRIKE || rec.phase === PACK_PHASE.RECOVER)) {
       // The moving wall cannot pivot to follow a late dodge. Its existing
@@ -1939,18 +1964,18 @@ export class AICoreBrain {
       const gx = doctrine.flightPoint.x - ex, gz = doctrine.flightPoint.z - ez;
       const length = Math.hypot(gx, gz) || 1;
       goalX = gx / length; goalZ = gz / length;
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      weight = 1.4 * w.goal; width = 0.05;
       speed = rec.phase === PACK_PHASE.STRIKE ? strikeSpeed : cruise;
       aim = rec.phase === PACK_PHASE.STRIKE;
     } else if (holdsPost && doctrine?.phase === 'retreat') {
       // A close press breaks the charge. Leave the post nose-first until the doctrine
       // re-arms, even if the rest of this flight is still holding its line.
       goalX = -toPx / dist; goalZ = -toPz / dist;
-      writeInterest(interest, goalX, goalZ, 1.5 * w.goal, 0.1);
+      weight = 1.5 * w.goal; width = 0.1;
     } else if (holdsPost && doctrine?.aimCommit) {
       goalX = Math.cos(doctrine.aimCommit.bearing);
       goalZ = Math.sin(doctrine.aimCommit.bearing);
-      writeInterest(interest, goalX, goalZ, w.goal, 0.1);
+      width = 0.1;
     } else if (cover && rec.phase === PACK_PHASE.APPROACH) {
       // Split around real cover. The flank stays stable while the pilot
       // hides, and vanishes as soon as that cover is thrown aside.
@@ -1959,13 +1984,11 @@ export class AICoreBrain {
       const gz = cover.pos.z - ez + rec.side * toPx / dist * reach;
       const length = Math.hypot(gx, gz) || 1;
       goalX = gx / length; goalZ = gz / length;
-      writeInterest(interest, goalX, goalZ, 1.5 * w.goal, 0.08);
+      weight = 1.5 * w.goal; width = 0.08;
     } else if (huntingApproach) {
       // Straight at the pilot (the closed level's route check below still owns partitions).
-      const gx = px - ex; const gz = pz - ez;
-      const gl = Math.sqrt(gx * gx + gz * gz) || 1;
-      goalX = gx / gl; goalZ = gz / gl;
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      goalX = toPx / dist; goalZ = toPz / dist;
+      weight = 1.4 * w.goal; width = 0.05;
       speed = huntSpeed;
     } else if (searching) {
       // A visible search, never a freeze: close on the last known position, then spread around
@@ -1977,7 +2000,7 @@ export class AICoreBrain {
       const sx = px + Math.cos(ang) * ring - ex; const sz = pz + Math.sin(ang) * ring - ez;
       const sl = Math.sqrt(sx * sx + sz * sz) || 1;
       goalX = sx / sl; goalZ = sz / sl;
-      writeInterest(interest, goalX, goalZ, w.goal, 0.3);
+      width = 0.3;
       speed = cruise * (sl > 160 ? 0.85 : 0.6);
     } else if (inComb && rec.phase === PACK_PHASE.APPROACH && !panicked) {
       const rank = Math.floor(pass.slot / arch.combWidth);
@@ -1986,7 +2009,6 @@ export class AICoreBrain {
       const gx = predX - pass.axisX * range + laneX - ex, gz = predZ - pass.axisZ * range + laneZ - ez;
       const length = Math.hypot(gx, gz) || 1;
       goalX = gx / length; goalZ = gz / length;
-      writeInterest(interest, goalX, goalZ, w.goal, w.side);
       speed = cruise * clamp(length / 90, 0.15, 1);
       aim = true;
     } else if (hasFlight && (!arch.useDoctrine || raider) && rec.phase === PACK_PHASE.APPROACH && !panicked && !fleeing
@@ -1996,7 +2018,6 @@ export class AICoreBrain {
       const gx = order.goal.x - ex, gz = order.goal.z - ez;
       const length = Math.hypot(gx, gz) || 1;
       goalX = gx / length; goalZ = gz / length;
-      writeInterest(interest, goalX, goalZ, w.goal, w.side);
       aim = order.faceTarget;
     } else if ((holdsPost || arch.attack === 'wake_pass' || arch.attack === 'screen') && !panicked && !fleeing) {
       // Slide across the firing band. Closing or opening the range takes priority over
@@ -2008,20 +2029,19 @@ export class AICoreBrain {
       const length = Math.hypot(radial, tangent) * dist;
       goalX = (toPx * radial - toPz * tangent) / length;
       goalZ = (toPz * radial + toPx * tangent) / length;
-      writeInterest(interest, goalX, goalZ, w.goal, w.side);
       aim = arch.attack !== 'wake_pass';
       // A hull that must plant (the Anchor) eases onto its post.
       if (holdsPost && !arch.strikeSpeedMult) speed *= clamp(Math.abs(dist - post) / 60, 0.15, 1);
     } else if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'gun_hold') {
       goalX = rec.strikeX; goalZ = rec.strikeZ;
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      weight = 1.4 * w.goal; width = 0.05;
       speed = strikeSpeed;
       aim = arch.attack === 'gun_pass';
     } else if (rec.phase === PACK_PHASE.WINDUP) {
       const ip = intercept(ex, ez, px, pz, pvx, pvz, strikeSpeed);
       const gx = ip.x + laneX - ex; const gz = ip.z + laneZ - ez; const gl = Math.sqrt(gx * gx + gz * gz) || 1;
       goalX = gx / gl; goalZ = gz / gl;
-      writeInterest(interest, goalX, goalZ, w.goal, 0.2);
+      width = 0.2;
       speed = cruise * (arch.windupSpeedMult ?? (arch.attack === 'gun_hold' ? 0.4 : 0.95));
       aim = true;
     } else if (rec.phase === PACK_PHASE.RECOVER) {
@@ -2040,16 +2060,17 @@ export class AICoreBrain {
         const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU * 1.15, hasFlight ? f : -1, stand);
         goalX = s.x; goalZ = s.z;
       }
-      writeInterest(interest, goalX, goalZ, w.goal, 0.25);
+      width = 0.25;
     } else {
       // APPROACH / gun_hold STRIKE: a ring slot around the predicted player (or a seat inside the
       // flight for anchorToFlight kinds).
       let gx; let gz;
       if (arch.anchorToFlight === 'centroid' && this.flightCount > 0) {
-        const c = this._nearestFlightCentre(rec, ex, ez);
-        if (c) {
+        const base = this._nearestFlightCentre(ex, ez);
+        if (base >= 0) {
           // Sit inside the river, on its player-facing half, never closer than the ring.
-          const cx = c.x + (px - c.x) * 0.15; const cz = c.z + (pz - c.z) * 0.15;
+          const cx = fs[base] + (px - fs[base]) * 0.15;
+          const cz = fs[base + 1] + (pz - fs[base + 1]) * 0.15;
           gx = cx - ex; gz = cz - ez;
           const cd = Math.hypot(cx - px, cz - pz);
           if (cd < 0.8 * (pairs ? pairRadius((cx - px) / (cd || 1), (cz - pz) / (cd || 1), stand) : arch.ringWU)) { gx = ex - px; gz = ez - pz; }
@@ -2061,7 +2082,6 @@ export class AICoreBrain {
       }
       const gl = Math.sqrt(gx * gx + gz * gz);
       if (gl > 1e-3) { goalX = gx / gl; goalZ = gz / gl; }
-      writeInterest(interest, goalX, goalZ, w.goal, w.side);
       // Arrival: settle onto the slot rather than overshooting it, matching the player's drift.
       if (gl < 90) speed = Math.max(cruise * 0.35, cruise * (gl / 90));
       if (rec.phase === PACK_PHASE.STRIKE) aim = true; // gun_hold fires from its seat
@@ -2072,9 +2092,8 @@ export class AICoreBrain {
       const ip = intercept(ex, ez, px, pz, pvx, pvz, huntSpeed);
       if (!ctx.levelRoute?.(ex, ez, ip.x, ip.z, this.routePoint, e, searching)) {
         const gx = ip.x - ex, gz = ip.z - ez, gl = Math.sqrt(gx * gx + gz * gz) || 1;
-        clearMap(interest);
         goalX = gx / gl; goalZ = gz / gl;
-        writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+        weight = 1.4 * w.goal; width = 0.05;
       }
     }
     // A closed level (the Foundry): when the straight line to the player runs into a partition,
@@ -2085,10 +2104,10 @@ export class AICoreBrain {
       // Hold the gate point, nose on the pilot: visible, menacing, close enough to read.
       const hx = this.holdPoint.x - ex; const hz = this.holdPoint.z - ez;
       const hl = Math.sqrt(hx * hx + hz * hz);
-      clearMap(interest);
+      weight = 0;
       if (hl > 1e-3) {
         goalX = hx / hl; goalZ = hz / hl;
-        writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
+        weight = 1.4 * w.goal; width = 0.2;
       }
       holdGap = hl;
       speed = cruise * clamp(hl / 90, 0.05, 0.9);
@@ -2099,9 +2118,8 @@ export class AICoreBrain {
       && ctx.levelRoute(ex, ez, screen ? screen.x : px, screen ? screen.z : pz, this.routePoint, e, searching)) {
       const rx = this.routePoint.x - ex; const rz = this.routePoint.z - ez;
       const rl = Math.sqrt(rx * rx + rz * rz) || 1;
-      clearMap(interest);
       goalX = rx / rl; goalZ = rz / rl;
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
+      weight = 1.4 * w.goal; width = 0.2;
       speed = huntingApproach ? huntSpeed : cruise;
       aim = false;
       routed = true;
@@ -2109,63 +2127,30 @@ export class AICoreBrain {
     if (!routed && round && !screen && rec.phase === PACK_PHASE.APPROACH) {
       const lx = this.linePoint.x - ex; const lz = this.linePoint.z - ez;
       const ll = Math.sqrt(lx * lx + lz * lz) || 1;
-      clearMap(interest);
       goalX = lx / ll; goalZ = lz / ll;
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
+      weight = 1.4 * w.goal; width = 0.2;
       const rush = huntingApproach && !arch.useDoctrine;
       speed = rush ? huntSpeed : cruise * clamp(ll / 60, 0.35, 1);
       holdGap = rush ? Math.min(ll, RETURN_LOOK_WU) : ll;
       aim = true;
       routed = true;
     }
+    // A hold, line or opening can supersede the pursuit goal. Project only
+    // the final bearing and initialise the whole compass in that same pass.
+    writeInterest(interest, goalX, goalZ, weight, width, true);
     // Flight flow and cohesion as interest terms: the river's shape. A hunt approach is a
     // direct line and must not be bent by the flight's old orbit.
     if (!routed && !screen && !wingPass && !huntingApproach && hasFlight && rec.phase !== PACK_PHASE.STRIKE && !inComb && !pass?.exitSide) {
       const fvx = fs[f * 5 + 2]; const fvz = fs[f * 5 + 3];
-      const fl = Math.sqrt(fvx * fvx + fvz * fvz);
-      if (fl > 15) addInterest(interest, fvx / fl, fvz / fl, w.flow * 0.6);
+      if (fvx || fvz) addInterest(interest, fvx, fvz, w.flow * 0.6);
       const cx = fs[f * 5] - ex; const cz = fs[f * 5 + 1] - ez;
       const cl = Math.sqrt(cx * cx + cz * cz);
       const spread = arch.separationWU * 2.2;
       if (cl > spread) addInterest(interest, cx / cl, cz / cl, w.cohesion * 0.5 * Math.min(1, (cl - spread) / 200));
     }
 
-    // ---- danger -----------------------------------------------------------------------------
-    const dh = arch.danger.hazard;
-    // A hull settling on a hold point looks no further than the point, and lies closer to a crate or a
-    // rock than one at speed.
-    const reach = Math.max(1, Math.min(holdGap, Math.max(speed, Math.sqrt(evx * evx + evz * evz)) * 1.2));
-    const berth = holdGap < Infinity ? HOLD_CLEARANCE : HAZARD_CLEARANCE;
-    // One observer at a time. Reuse the gap workspace after the shortlist is final.
-    const surface = this.hazardGaps;
-    let ttc = Infinity;
-    for (let k = 0; k < rec.hzCount; k++) {
-      // Keep the bounded shortlist, not a stale solid. The gate may have
-      // opened, a press may have moved or a rock may have bounced this step.
-      if (rec.hzTick !== tick) {
-        const body = rec.hzBodies[k];
-        if (!body || body.alive === false || !body.pos || body.collides === false) {
-          rec.hzBodies[k] = null;
-          continue;
-        }
-        const box = body.data && (body.data.foundryHallBox || body.data.levelSolidBox);
-        rec.hz[k * 3] = box ? clamp(ex, body.pos.x - box.hx, body.pos.x + box.hx) : body.pos.x;
-        rec.hz[k * 3 + 1] = box ? clamp(ez, body.pos.z - box.hz, body.pos.z + box.hz) : body.pos.z;
-      }
-      const ox = rec.hz[k * 3] - ex, oz = rec.hz[k * 3 + 1] - ez;
-      const skin = rec.hz[k * 3 + 2] + radius;
-      const d2 = ox * ox + oz * oz;
-      const watch = SURFACE_WATCH_WU + skin;
-      surface[k] = d2 > watch * watch ? 0 : Math.sqrt(d2) || 1;
-      const velocity = arch.useDoctrine && rec.hzBodies[k].vel;
-      // A Swarm ship threads the crates, rocks and wrecks on the floor; it does not stand off them like a wall.
-      const type = pairs && rec.hz[k * 3 + 2] <= LOOSE_RADIUS_WU && rec.hzBodies[k].type;
-      const loose = type === 'wreck' || type === 'prop' || type === 'asteroid';
-      if (type === 'wreck') surface[k] = 0;
-      const t = writeSweptCircleDanger(danger, ox, oz, d2, skin + (!loose ? berth : !arch.useDoctrine && brushable(rec, k) ? -LOOSE_BRUSH_WU : HOLD_CLEARANCE), reach,
-        evx - (velocity?.x || 0), evz - (velocity?.z || 0), dh);
-      if (t < ttc) ttc = t;
-    }
+    const governorTop = huntingApproach ? huntSpeed : cruise;
+    const ttc = this._steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, governorTop);
     this._avoidShips(rec, ex, ez, evx, evz, radius, danger);
     // Thrown bodies (only kinds that dodge; fodder is ammunition and never sidesteps).
     if (!(crossing && rec.phase === PACK_PHASE.STRIKE)
@@ -2207,25 +2192,12 @@ export class AICoreBrain {
     // what the hull can still shed before the surface (v² = 2·a·gap), and never more than the
     // gentle-touch speed at contact. A light hull that meets a wall faster than ~30 WU/s
     // crumples (impulseKernel TERRAIN_CRUMPLE_LAW), so competent pilots never arrive faster.
-    let brakeForSurface = false;
-    const governorTop = huntingApproach ? huntSpeed : cruise;
-    for (let k = 0; k < rec.hzCount; k++) {
-      const nd = surface[k];
-      if (!nd || !rec.hzBodies[k]) continue;
-      const nx = (rec.hz[k * 3] - ex) / nd, nz = (rec.hz[k * 3 + 1] - ez) / nd;
-      const gap = nd - rec.hz[k * 3 + 2] - radius;
-      const loose = pairs && !arch.useDoctrine && brushable(rec, k);
-      const allowed = Math.min(governorTop, (loose ? LOOSE_TOUCH_SPEED : SURFACE_TOUCH_SPEED)
-        + Math.sqrt(2 * SURFACE_DECEL * Math.max(0, gap - (loose ? 0 : SURFACE_MARGIN_WU))));
+    const surface = this.surfaceLimits;
+    for (let i = 0; i < this.surfaceLength; i += 3) {
+      const nx = surface[i], nz = surface[i + 1], allowed = surface[i + 2];
       const want = vdx * nx + vdz * nz;
       if (want > allowed) { vdx -= (want - allowed) * nx; vdz -= (want - allowed) * nz; }
-      // A heavy can brace for a ricochet on approach. During the actual
-      // charge it cannot react to a newly returned rock before the impact.
-      const v = arch.useDoctrine && rec.phase !== PACK_PHASE.STRIKE && rec.hzBodies[k].vel;
-      const incoming = v ? Math.min(0, v.x * nx + v.z * nz) : 0;
-      if (evx * nx + evz * nz - incoming > allowed + 10) brakeForSurface = true;
     }
-    rec.brakeForSurface = brakeForSurface;
 
     // ---- facing: predictive aim while armed, flight direction otherwise ---------------------
     if (wingPass) {
@@ -2242,7 +2214,7 @@ export class AICoreBrain {
       faceX = vdx; faceZ = vdz;
       if (faceX * faceX + faceZ * faceZ < 100) { faceX = toPx; faceZ = toPz; }
     }
-    this._motor(rec, tick, e, rot, evx, evz, vdx, vdz, Math.atan2(faceZ, faceX),
+    writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, Math.atan2(faceZ, faceX),
       rec.phase === PACK_PHASE.STRIKE || tick < rec.dodgeUntil,
       huntingApproach ? huntSpeed : cruise,
       huntingApproach && !wingPass);
@@ -2259,9 +2231,9 @@ export class AICoreBrain {
         && (!pairs || pairReach(toPx, toPz, pairs.fire) <= 1)) {
       const due = tick === rec.phaseTick || rec.fireCheckedTick < 0
         || tick - rec.fireCheckedTick >= FIRE_RECHECK_TICKS
-        || ((tick + Math.floor(rec.hash * FIRE_RECHECK_TICKS)) % FIRE_RECHECK_TICKS) === 0;
+        || ((tick + rec.fireOffset) % FIRE_RECHECK_TICKS) === 0;
       if (!due) {
-        if (player.alive === false) this._holdFire(e);
+        if (player.alive === false) clearPackFire(e);
         return;
       }
       rec.fireCheckedTick = tick;
@@ -2275,7 +2247,7 @@ export class AICoreBrain {
       cd.phaseStartedTick = rec.phaseTick; cd.targetId = player.id; cd.fireWindow = true;
       applyAIFiringIntent(fire, state);
     } else {
-      this._holdFire(e);
+      clearPackFire(e);
     }
   }
 
@@ -2294,17 +2266,15 @@ export class AICoreBrain {
       if (e.data?.ai?.coreOwned !== true) continue;
       const helm = this.cast.resolveHelm(e, state, 'pack');
       if (!helm.ok && helm.phase !== 'tumbling') {
-        this._holdFire(e);
+        clearPackFire(e);
         continue;
       }
       if (rec.lastSteerTick !== state.tick) {
-        this._think(state, ctx, rec, state.tick, playerLive ? player : null,
-          playerLive ? player.pos.x : 0, playerLive ? player.pos.z : 0,
-          playerLive && player.vel ? player.vel.x : 0, playerLive && player.vel ? player.vel.z : 0,
-          false);
+        if (playerLive) this._samplePilot(player);
+        this._think(state, ctx, rec, state.tick, playerLive ? player : null, false, helm);
       }
       if (!rec.req) continue;
-      submit(e, rec.req, rec);
+      submit(e, rec.req, rec, this.cast);
       written++;
     }
     return written;
@@ -2422,44 +2392,97 @@ export class AICoreBrain {
     announcePackPhase(ctx.bus, rec, tick, player, doctrineId, name, phase === PACK_PHASE.STRIKE);
   }
 
-  _holdFire(e) { holdFire(e); }
-
   /** A slot on a ring around the predicted player: the unit's own bearing, spread by flight. */
   _ringSlot(rec, cx, cz, ex, ez, ring, flight, stand = null) {
-    let bx = ex - cx; let bz = ez - cz;
-    const bl = Math.sqrt(bx * bx + bz * bz) || 1;
-    bx /= bl; bz /= bl;
-    // Spread a flight's members across an arc around their shared bearing so they arrive as a
-    // front rather than a single file.
-    let ang = Math.atan2(bz, bx);
+    let ang;
     if (flight >= 0) {
       const fs = this.flightSum;
       const fb = Math.atan2(fs[flight * 5 + 1] - cz, fs[flight * 5] - cx);
-      const spread = (rec.hash - 0.5) * 1.1;
-      ang = fb + spread;
+      ang = fb + (rec.hash - 0.5) * 1.1;
+    } else {
+      const bx = ex - cx, bz = ez - cz;
+      const length = Math.sqrt(bx * bx + bz * bz) || 1;
+      ang = Math.atan2(bz / length, bx / length);
     }
     // A Swarm ring is as wide and as tall as the glass, not round.
-    if (stand) ring = ring / rec.arch.ringWU * pairRadius(Math.cos(ang), Math.sin(ang), stand);
-    const tx = cx + Math.cos(ang) * ring; const tz = cz + Math.sin(ang) * ring;
+    const ux = Math.cos(ang), uz = Math.sin(ang);
+    if (stand) ring = ring / rec.arch.ringWU * pairRadius(ux, uz, stand);
+    const tx = cx + ux * ring; const tz = cz + uz * ring;
     const out = this._slot || (this._slot = { x: 0, z: 0 });
     out.x = tx - ex; out.z = tz - ez;
     return out;
   }
 
-  _nearestFlightCentre(rec, ex, ez) {
+  _nearestFlightCentre(ex, ez) {
     const fs = this.flightSum;
     let best = -1; let bestD = 700 * 700;
     for (let f = 0; f < this.flightCount; f++) {
-      if (f === rec.flight && fs[f * 5 + 4] <= 1) continue;
       if (fs[f * 5 + 4] < 3) continue;
       const dx = fs[f * 5] - ex; const dz = fs[f * 5 + 1] - ez;
       const d = dx * dx + dz * dz;
       if (d < bestD) { bestD = d; best = f; }
     }
-    if (best < 0) return null;
-    const out = this._centre || (this._centre = { x: 0, z: 0 });
-    out.x = fs[best * 5]; out.z = fs[best * 5 + 1];
-    return out;
+    return best * 5;
+  }
+
+  // Gather the normal, approach limit and brake decision while the live
+  // obstacle is in hand. A later change of direction needs only the packed
+  // limits, applied in shortlist order so successive projections still match.
+  _steerHazards(rec, tick, ex, ez, evx, evz, radius, speed, holdGap, top) {
+    if (!rec.hzCount) {
+      this.surfaceLength = 0;
+      rec.brakeForSurface = false;
+      return Infinity;
+    }
+    const { hz, hzBodies, arch } = rec;
+    const useVelocity = arch.useDoctrine;
+    const brace = useVelocity && rec.phase !== PACK_PHASE.STRIKE;
+    const reach = Math.max(1, Math.min(holdGap, Math.max(speed, Math.sqrt(evx * evx + evz * evz)) * 1.2));
+    const berth = holdGap < Infinity ? HOLD_CLEARANCE : HAZARD_CLEARANCE;
+    const surface = this.surfaceLimits;
+    let length = 0, brake = false, ttc = Infinity;
+    for (let k = 0; k < rec.hzCount; k++) {
+      const body = hzBodies[k];
+      const i = k * 3;
+      if (rec.hzTick !== tick) {
+        // A gate may have opened or a rock moved between shortlist refreshes.
+        if (!body || body.alive === false || !body.pos || body.collides === false) {
+          hzBodies[k] = null;
+          continue;
+        }
+        const pos = body.pos, data = body.data;
+        const box = data && (data.foundryHallBox || data.levelSolidBox);
+        hz[i] = box ? clamp(ex, pos.x - box.hx, pos.x + box.hx) : pos.x;
+        hz[i + 1] = box ? clamp(ez, pos.z - box.hz, pos.z + box.hz) : pos.z;
+      }
+      const ox = hz[i] - ex, oz = hz[i + 1] - ez, r = hz[i + 2];
+      const skin = r + radius;
+      const d2 = ox * ox + oz * oz;
+      const type = arch.pairs && r <= LOOSE_RADIUS_WU && body.type;
+      const loose = type === 'prop' || type === 'asteroid';
+      const brush = loose && !useVelocity && !body.data?.foundryHallBox && !body.data?.levelSolidBox;
+      const extra = brush ? -LOOSE_BRUSH_WU : loose || type === 'wreck' ? HOLD_CLEARANCE : berth;
+      const velocity = useVelocity && body.vel;
+      const vx = velocity ? velocity.x : 0, vz = velocity ? velocity.z : 0;
+      const t = writeSweptCircleDanger(this.danger, ox, oz, d2, skin + extra, reach,
+        evx - (vx || 0), evz - (vz || 0), arch.danger.hazard);
+      if (t < ttc) ttc = t;
+      const watch = SURFACE_WATCH_WU + skin;
+      if (type === 'wreck' || d2 > watch * watch) continue;
+      const nd = Math.sqrt(d2) || 1;
+      const nx = ox / nd, nz = oz / nd;
+      const gap = nd - r - radius;
+      const allowed = Math.min(top, (brush ? LOOSE_TOUCH_SPEED : SURFACE_TOUCH_SPEED)
+        + Math.sqrt(2 * SURFACE_DECEL * Math.max(0, gap - (brush ? 0 : SURFACE_MARGIN_WU))));
+      surface[length++] = nx;
+      surface[length++] = nz;
+      surface[length++] = allowed;
+      const incoming = brace && velocity ? Math.min(0, vx * nx + vz * nz) : 0;
+      if (evx * nx + evz * nz - incoming > allowed + 10) brake = true;
+    }
+    this.surfaceLength = length;
+    rec.brakeForSurface = brake;
+    return ttc;
   }
 
   // One narrow phase over the packed pose columns. The old radius query
@@ -2472,14 +2495,19 @@ export class AICoreBrain {
     const cell = this.shipGrid.cellSize;
     const left = Math.floor(x0 / cell), right = Math.floor(x1 / cell);
     const top = Math.floor(z0 / cell), bottom = Math.floor(z1 / cell);
-    if (rec.neighborVersion !== this.shipGridVersion || rec.left !== left || rec.right !== right
-        || rec.top !== top || rec.bottom !== bottom) {
-      if (!rec.neighbors || rec.neighbors.length < this.shipGrid.count) rec.neighbors = new Int32Array(this.cap);
-      rec.neighborCount = this.shipGrid.queryBounds(x0, z0, x1, z1, rec.neighbors);
-      rec.neighborVersion = this.shipGridVersion;
-      rec.left = left; rec.right = right; rec.top = top; rec.bottom = bottom;
+    // A formation shares ordered CSR rows when the entire search window
+    // matches. Bound the cache independently of pilot count. Collisions
+    // merely refill a slot, never change which neighbors it contains.
+    const slot = (left * 11 + top * 27 + (right - left) * 19 + (bottom - top) * 7) & 63;
+    const view = this.neighborWindows[slot] ??= {};
+    if (view.version !== this.shipGridVersion || view.left !== left || view.right !== right
+        || view.top !== top || view.bottom !== bottom) {
+      if (!view.rows || view.rows.length < this.shipGrid.count) view.rows = new Int32Array(this.cap);
+      view.count = this.shipGrid.queryBounds(x0, z0, x1, z1, view.rows);
+      view.version = this.shipGridVersion;
+      view.left = left; view.right = right; view.top = top; view.bottom = bottom;
     }
-    const scratch = rec.neighbors, n = rec.neighborCount;
+    const scratch = view.rows, n = view.count;
     for (let i = 0; i < n; i++) {
       const j = scratch[i];
       if (j === rec.slotIndex) continue;
@@ -2558,11 +2586,7 @@ export class AICoreBrain {
     writeInterest(interest, rec.dodgeX, rec.dodgeZ, 2.2, 0);
   }
 
-  _motor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise, boost = false) {
-    writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise, boost);
-  }
 }
-
 
 /** Where to aim a run at speed `s` to meet a target moving at (vx, vz). Falls back to lead 1 s. */
 export function intercept(ex, ez, tx, tz, vx, vz, s) {
@@ -2622,7 +2646,7 @@ function steeringRadius(b) {
 function normalizeRoster(value, freezeResults = true) {
   if (!Array.isArray(value)) throw new TypeError('ports.roster.listSquads() must return an array');
   if (value[NORMALIZED_ROSTER_FLAG] === true) return value;
-  const freeze = freezeResults ? Object.freeze : identity;
+  const freeze = resultFreezer(freezeResults);
   const squads = value.map((squad, squadIndex) => {
     if (!squad || squad.id == null) throw new TypeError(`squad ${squadIndex} requires id`);
     if (!Array.isArray(squad.members) || squad.members.length === 0) throw new TypeError(`squad ${squad.id} requires members`);
@@ -2642,7 +2666,7 @@ function normalizeRoster(value, freezeResults = true) {
         playerId: normalized.playerId,
         playerTeam: normalized.playerTeam,
         authorityOrigin: normalized.authorityOrigin || null,
-        authorityRadius: finitePositive(normalized.authorityRadius, TABLE_AI_AUTHORITY_WU),
+        authorityRadius: positive(normalized.authorityRadius, TABLE_AI_AUTHORITY_WU),
         activity: normalized.activity || null,
       });
     });
@@ -2651,21 +2675,13 @@ function normalizeRoster(value, freezeResults = true) {
       doctrine: squad.doctrine || 'balanced',
       faction: squad.faction || 'unknown',
       formation: squad.formation || 'wedge',
-      formationSpacing: finitePositive(squad.formationSpacing, 72),
-      formationBound: finitePositive(squad.formationBound, 170),
+      formationSpacing: positive(squad.formationSpacing, 72),
+      formationBound: positive(squad.formationBound, 170),
       factionBehavior: normalizeFactionBehaviorProfile(squad.factionBehavior),
       members: freeze(members),
     });
   });
   return sortRosterRows(squads);
-}
-
-function finitePositive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function identity(value) {
-  return value;
 }
 
 function sortRosterRows(rows, decisions = false, keys = null) {
@@ -2755,7 +2771,7 @@ function memberRefreshDue(gate, member, tick, activeMembers, player, farOrigin, 
   options.playerId = member.playerId ?? player?.id;
   options.playerTeam = member.playerTeam ?? player?.team;
   options.origin = member.authorityOrigin || player?.pos || null;
-  options.authorityRadius = finitePositive(member.authorityRadius, TABLE_AI_AUTHORITY_WU);
+  options.authorityRadius = positive(member.authorityRadius, TABLE_AI_AUTHORITY_WU);
   return shouldOwnerThink(tick, owner, options);
 }
 

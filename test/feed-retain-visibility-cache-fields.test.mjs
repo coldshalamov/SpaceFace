@@ -26,101 +26,54 @@ function addEntity(world, id, options) {
   return value;
 }
 
-test('fast sweep over 500 entities allocates no visibility-cache entries after warmup', () => {
+test('panning across the same 500 bodies reuses ID order, then grows without losing admissions', () => {
   const world = createPresentationWorld({ capacity: 512, cellSize: 512 });
-  for (let id = 1; id <= 500; id++) addEntity(world, id, { x: id * 10 });
+  for (let id = 500; id >= 1; id--) addEntity(world, id, { x: id * 10 });
   const queries = createPresentationQueries(world);
-  const origin = { x: 0, z: 0 };
-
-  // Warmup query at a wide view covering every entity.
-  const warm = queries.query({
-    bounds: { x: 2500, z: 0, halfX: 10000, halfZ: 10000 }, origin, playerId: null,
-  });
+  const sweep = x => queries.query({ bounds: { x, z: 0, halfX: 10000, halfZ: 10000 } });
+  const warm = sweep(2500);
   assert.equal(warm.visibleCount, 500);
-  const warmCache = world.visCache;
-  const warmEntries = new Map();
-  for (let id = 1; id <= 500; id++) {
-    const slot = world.getSlotForEntityId(id);
-    warmEntries.set(id, world.visCache[slot]);
-    assert.ok(warmEntries.get(id), `entry allocated for entity ${id} at warmup`);
-  }
-
-  // High-speed sweep: the moving bounds change the cache key on every query,
-  // so every entity misses on every frame — the old code minted 500 fresh
-  // entry objects per query here.
-  let lastBoundsX = 0;
+  const candidates = warm.candidateSlots;
+  const columns = world.entryMotionX;
+  const ids = Array.from({ length: 500 }, (_, i) => i + 1);
+  const idOf = slot => world.entityIds[slot];
+  assert.deepEqual(warm.visibleSlots.map(idOf), ids);
+  let sorts = 0;
+  candidates.sort = function(compare) { sorts++; return Array.prototype.sort.call(this, compare); };
   for (let frame = 1; frame <= 10; frame++) {
-    lastBoundsX = 2500 + frame * 137;
-    const result = queries.query({
-      bounds: { x: lastBoundsX, z: 0, halfX: 10000, halfZ: 10000 }, origin, playerId: null,
-    });
-    assert.equal(result.visibleCount, 500);
+    const result = sweep(2500 + frame * 137);
+    assert.equal(result.candidateSlots, candidates);
+    assert.deepEqual(result.visibleSlots.map(idOf), ids);
+    assert.equal(result.newlyVisibleCount, 0);
   }
-
-  assert.equal(world.visCache, warmCache);
-  assert.equal(world.visCache.length, warmCache.length);
-  for (let id = 1; id <= 500; id++) {
-    const slot = world.getSlotForEntityId(id);
-    const entry = world.visCache[slot];
-    assert.equal(entry, warmEntries.get(id), `entity ${id} entry retained across sweep`);
-    assert.equal(entry.entityId, id);
-    assert.equal(entry.generation, world.slotGenerations[slot]);
-    assert.equal(entry.boundsX, lastBoundsX);
-    assert.equal(entry.result, true);
-  }
-
-  // Capacity growth allocates entries for the new slots only; the retained
-  // 500 keep their identity.
-  for (let id = 501; id <= 600; id++) addEntity(world, id, { x: id * 10 });
-  const grown = queries.query({
-    bounds: { x: 3137, z: 0, halfX: 10000, halfZ: 10000 }, origin, playerId: null,
-  });
+  assert.equal(sorts, 0);
+  assert.equal(world.entryMotionX, columns);
+  for (let id = 600; id > 500; id--) addEntity(world, id, { x: id * 10 });
+  const grown = sweep(3137);
   assert.equal(grown.visibleCount, 600);
-  for (let id = 1; id <= 500; id++) {
-    assert.equal(world.visCache[world.getSlotForEntityId(id)], warmEntries.get(id));
-  }
-  for (let id = 501; id <= 600; id++) {
-    const entry = world.visCache[world.getSlotForEntityId(id)];
-    assert.ok(entry);
-    assert.equal(entry.entityId, id);
-  }
+  assert.equal(grown.newlyVisibleCount, 100);
+  assert.deepEqual(grown.visibleSlots.map(idOf), Array.from({ length: 600 }, (_, i) => i + 1));
 });
 
-test('slot reuse clears the retained entry and overwrites every field for the new occupant', () => {
+test('slot reuse invalidates ID order and withheld visibility, even with the same candidate count', () => {
   const world = createPresentationWorld({ capacity: 16, cellSize: 512 });
   addEntity(world, 7, { x: 0 });
+  addEntity(world, 9, { x: 0 });
   const queries = createPresentationQueries(world);
-  const options = {
-    bounds: { x: 0, z: 0, halfX: 40, halfZ: 40 },
-    origin: { x: 0, z: 0 },
-    playerId: null,
-  };
+  const query = () => queries.query({ bounds: { x: 0, z: 0, halfX: 40, halfZ: 40 } });
+  const idOf = slot => world.entityIds[slot];
   const slot = world.getSlotForEntityId(7);
-  const first = queries.query(options);
-  assert.deepEqual(first.visibleSlots.map((s) => world.entityIds[s]), [7]);
-
-  const entry = world.visCache[slot];
-  assert.equal(entry.entityId, 7);
-  assert.equal(entry.x, 0);
-  assert.equal(entry.result, true);
-  const generationBefore = world.slotGenerations[slot];
-
-  assert.equal(world.retire(7), true);
-  assert.equal(world.visCache[slot], entry);
-  assert.ok(Number.isNaN(entry.entityId));
-  assert.ok(Number.isNaN(entry.generation));
-
-  // Same entity id, new life, outside the cull but inside the same coarse
-  // spatial cell, so the ordinary candidate walk still reaches it.
+  assert.deepEqual(query().visibleSlots.map(idOf), [7, 9]);
+  const generation = world.slotGenerations[slot];
+  world.retire(7);
   addEntity(world, 7, { x: 80 });
   assert.equal(world.getSlotForEntityId(7), slot);
-  assert.notEqual(world.slotGenerations[slot], generationBefore);
-
-  const second = queries.query(options);
-  assert.deepEqual(second.visibleSlots.map((s) => world.entityIds[s]), []);
-  assert.equal(world.visCache[slot], entry);
-  assert.equal(entry.entityId, 7);
-  assert.equal(entry.generation, world.slotGenerations[slot]);
-  assert.equal(entry.x, 80);
-  assert.equal(entry.result, false);
+  assert.notEqual(world.slotGenerations[slot], generation);
+  assert.deepEqual(query().visibleSlots.map(idOf), [9], 'new life does not inherit the old edge pad');
+  world.retire(7);
+  addEntity(world, 12, { x: 0 });
+  const result = query();
+  assert.deepEqual(result.visibleSlots.map(idOf), [9, 12]);
+  assert.deepEqual(result.newlyVisibleSlots, [slot]);
+  assert.deepEqual(result.hiddenSlots, []);
 });

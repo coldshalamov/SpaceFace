@@ -107,8 +107,13 @@ test('pause, reduction and origin rebase preserve ownership without touching sim
   const owner=new StatusMatterVfx(new THREE.Scene(),{toLocal:(x,z,out)=>{calls++;out.x=x-origin;out.z=z;}});
   touch(owner,state,'burn');at(state,1.16);const before=JSON.stringify(state.combat);owner.update(state);
   const initial=pieces(owner),age=owner.particles.system.particles[0].age;
+  const stream=owner.particles.flowStream,version=stream.version;
   owner.update(state);assert.deepEqual(pieces(owner),initial);assert.equal(owner.particles.system.particles[0].age,age);
+  assert.equal(stream.version,version,'a paused burn keeps the current particle stream');
   origin=100;owner.reproject(-100,0);owner.update(state);assert.ok(Math.abs(pieces(owner)[0][0]-initial[0][0]+100)<1e-5);
+  assert.equal(stream.version,version+1,'a paused rebase repacks the moved particles once');
+  at(state,1.18);owner.update(state);
+  assert.equal(stream.version,version+2,'moving the burn particles commits a single picture');
   state.settings.accessibility={reducedMotion:true,flashReduce:true};owner.update(state);
   assert.equal(owner.particles.live,0);assert.equal(owner.batch.material.uniforms.uMotion.value,0);
   assert.equal(owner.batch.material.uniforms.uFlash.value,.56);assert.equal(JSON.stringify(state.combat),before);

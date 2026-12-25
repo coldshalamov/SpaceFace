@@ -6,26 +6,15 @@ import { tallyKegRecordId } from '../world/tethysTallyResidency.js';
 export { tallyKegRecordId } from '../world/tethysTallyResidency.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
-import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
-const dist = (a,b) => a && b && [a.x,a.z,b.x,b.z].every(Number.isFinite) ? Math.hypot(a.x-b.x,a.z-b.z) : Infinity;
+import { nativeJobPose } from './jobBodyPose.js';
+const validPoint = p => Number.isFinite(p?.x) && Number.isFinite(p.z);
+const dist = (a,b) => validPoint(a) && validPoint(b) ? Math.hypot(a.x-b.x,a.z-b.z) : Infinity;
 export function isTallyPassageJob(job) { return job?.payload?.priorityCourierService?.tallyPassage === C.id; }
 function pose(owner,e) {
-  if(!e || e.alive === false || owner.state.entities?.get(e.id)!==e || !e.pos || !e.vel
-    || ![e.pos.x,e.pos.z,e.vel.x,e.vel.z].every(Number.isFinite)) return null;
+  if(!e || e.alive === false || owner.state.entities?.get(e.id)!==e || !validPoint(e.pos) || !validPoint(e.vel)) return null;
   if(owner.state.settings?.gameplay?.physicsBackend==='custom')return {pos:e.pos,vel:e.vel};
   if(owner.state.settings?.gameplay?.physicsBackend!=='rapier-dynamic')return null;
-  const p=(owner.registry||owner._registry)?.get('physics'), n=p?._sg02, r=n?.records?.get(e.id), b=r?.body;
-  if(p?._nativeRestorePending || p?._nativeRestoreDeferred || !physicsBodyNativeReady(e)
-    || r?.entity!==e || !b || !Number.isInteger(n._simTick) || owner.state.tick-n._simTick<0
-    || owner.state.tick-n._simTick>2 || r._postStepReadTick!==n.tick)return null;
-  try {
-    if(!b.isEnabled() || n.world.getRigidBody(b.handle)!==b || !r.colliders?.length
-      || b.numColliders()!==r.colliders.length || r.colliders.some((c,i)=>!c.isEnabled()
-      || b.collider(i)!==c || n.world.getCollider(c.handle)!==c || c.parent()!==b))return null;
-    const t=b.translation(),v=b.linvel(),a=b.angvel(),q=b.rotation(),o=n._frameOrigin||{x:0,z:0};
-    if(![t.x,t.y,t.z,v.x,v.y,v.z,a.x,a.y,a.z,q.x,q.y,q.z,q.w].every(Number.isFinite))return null;
-    return {pos:{x:t.x+o.x,z:t.z+o.z},vel:{x:v.x,z:v.z}};
-  }catch{return null;}
+  return nativeJobPose(owner.state, owner.registry || owner._registry, e);
 }
 function pointSegment(p,a,b){const dx=b.x-a.x,dz=b.z-a.z,l=dx*dx+dz*dz;
  const t=l?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/l)):0;

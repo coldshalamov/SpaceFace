@@ -2,6 +2,7 @@
 // Field rocks, dressing rows, and far-actor rows keep reserved ids and may draw, but they are not
 // GameState.entityList members until promote (mine / ram / tether / decode-runway traffic).
 
+import { finite } from '../core/math.js';
 import { clearEntityRuntime } from '../core/entity.js';
 import { ASTEROID_FIELD_CELL, getAsteroidFieldRock, queryAsteroidField, queryAsteroidFieldSteps } from './asteroidField.js';
 import { getDressingRow } from './dressingTable.js';
@@ -19,14 +20,20 @@ import {
   TABLE_DECODE_RUNWAY_SECONDS,
   TABLE_PROMOTE_HORIZON_SECONDS,
 } from '../render/tabletopPolicy.js';
-import { projectileSkipsVisualFactoryMesh } from '../data/vfxProfiles.js';
+import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from './journalEntities.js';
+export {
+  entityIsJournaled, entityIsPresented,
+  collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked,
+} from './journalEntities.js';
 import { itineraryPositionInto } from './worldCatchup.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 
 const _farPromoteScratch = [];
 const _farPromoteIds = [];
-const _meshRockScratch = [];
-const _meshFarScratch = [];
+// Publish complete arrays by reference. Suspended collectors retain their
+// original membership while a later refill publishes another disc.
+const EMPTY_DISC = Object.freeze([]);
+let rockRows = EMPTY_DISC, farRows = EMPTY_DISC;
 // Two memoized ledger walks, one per side: far actors ride the authored decode
 // runway (multi-thousand-WU disc) while field rocks build procedurally inside
 // the collect horizon. Sharing the far disc for both paid tens of thousands of
@@ -96,96 +103,6 @@ export function resolveWorldPresentationEntity(state, id) {
   return live && live.alive !== false ? live : null;
 }
 
-// Single source for journal writer-side eligibility — every lane that produces journal
-// records (main runner, whole-sim worker) must share this predicate or a mesh-less lane
-// journals a spawn the collect set can never republish (the once-per-tick rebuild storm
-// class). Mirrors pushAlive's mesh test; `alive` is per-record data, not eligibility.
-function isTargetableWorldSiteSensor(e) {
-  const data = e?.data;
-  return e?.type === 'wreck' && e._noMesh === true && data?.role === 'world_site_component'
-    && data.worldSiteTargetable === true && data.worldSiteProxy?.bodyType === 'sensor'
-    && typeof data.worldSiteId === 'string' && typeof data.worldSiteComponentId === 'string';
-}
-
-export function entityIsJournaled(e) {
-  return !!(e && (e._noMesh !== true || isTargetableWorldSiteSensor(e))
-    && !(e.type === 'projectile' && projectileSkipsVisualFactoryMesh(e)));
-}
-
-// Industrial-disaster site bodies are `_noMesh` natives: the ordinary journal never ships them, their own
-// feature packet (`industrialDisasters:poses`, workerAdapter) carries the pose and the view draws them.
-function isIndustrialDisasterBody(e) {
-  return e?._noMesh === true && e.data?.industrialDisasterSiteId != null;
-}
-
-/** The ONE answer to "does the main thread draw this body": the ordinary journal ships it, or the
- * industrial-disaster packet does. The Line (tetherGameplay) takes only bodies this accepts, so F never
- * latches a body the pilot cannot see (a Foundry hall wall, a setpiece collider). */
-export function entityIsPresented(e) {
-  return entityIsJournaled(e) || isIndustrialDisasterBody(e);
-}
-
-function pushAlive(out, row) {
-  if (!row || row.alive === false || !entityIsJournaled(row)) return;
-  out.push(row);
-}
-
-// Chunked twin: yields per row so the sector cook can drive the journal walk across
-// its slice clock. Row order (therefore `out` contents) is identical to the sync drain.
-export function* collectJournalPresentationEntitiesChunked(state, out = []) {
-  out.length = 0;
-  // Snapshot the walked arrays at mint: a suspended walk resumes after providers
-  // splice/swap-pop these same arrays, and a live-index cursor silently skips the
-  // row moved under it (or drops it from the committed set entirely). Dead refs
-  // still filter through pushAlive's alive check at push time.
-  const list = state && state.entityList ? state.entityList.slice() : null;
-  if (list) {
-    for (let i = 0; i < list.length; i++) { pushAlive(out, list[i]); yield; }
-  }
-  const dressing = state && state.world && state.world.dressing;
-  const rows = dressing && Array.isArray(dressing.rows) ? dressing.rows.slice() : null;
-  if (rows) {
-    for (let i = 0; i < rows.length; i++) { pushAlive(out, rows[i]); yield; }
-  }
-  // Rows appended while the walk was suspended do not only sit past the snapshot
-  // tail: a destroy's swap-pop plus a later spawn leaves the live list no longer
-  // than the snapshot while the newcomer hides inside it. Sweep every disturbed
-  // position (identity mismatch or beyond the snapshot span) in both walked
-  // arrays; the Set dedupe keeps each committed row exactly-once.
-  const liveList = state && state.entityList;
-  if (liveList && list) {
-    const seen = new Set(list);
-    let scanned = 0;
-    for (let i = 0; i < liveList.length; i++) {
-      const row = liveList[i];
-      if ((i >= list.length || list[i] !== row) && !seen.has(row)) {
-        seen.add(row);
-        pushAlive(out, row);
-        yield;
-      } else if ((scanned += 1) % 64 === 0) yield;
-    }
-  }
-  const liveRows = dressing && Array.isArray(dressing.rows) ? dressing.rows : null;
-  if (liveRows && rows) {
-    const seen = new Set(rows);
-    let scanned = 0;
-    for (let i = 0; i < liveRows.length; i++) {
-      const row = liveRows[i];
-      if ((i >= rows.length || rows[i] !== row) && !seen.has(row)) {
-        seen.add(row);
-        pushAlive(out, row);
-        yield;
-      } else if ((scanned += 1) % 64 === 0) yield;
-    }
-  }
-  return out;
-}
-export function collectJournalPresentationEntities(state, out = []) {
-  const it = collectJournalPresentationEntitiesChunked(state, out);
-  while (!it.next().done) { /* inline drain — identical order */ }
-  return out;
-}
-
 /** Same prefetch horizon `isEntityRenderRelevant` uses for ledger rows. */
 export function presentationCollectRadius(state) {
   const speed = tableTravelSpeed(state);
@@ -209,10 +126,6 @@ export function presentationGlassCorner(state) {
   const tilt = Number.isFinite(camera.tilt) ? camera.tilt : 60;
   const aspect = Number.isFinite(camera.aspect) && camera.aspect > 0 ? camera.aspect : 16 / 9;
   return glassCornerWu(prefetchZoom, fov, aspect, tilt);
-}
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
 }
 
 /**
@@ -353,8 +266,6 @@ function rememberMeshFarKey(state, walkX, walkZ, radius, collectRadius, farVersi
   }
 }
 
-const _meshWalkOrigin = { x: 0, z: 0 };
-
 const _ledgerCollectOrigin = { x: 0, z: 0 };
 
 // Shared walk plan for the sync + chunked ledger collects and the stepped refill:
@@ -365,7 +276,7 @@ const _ledgerCollectOrigin = { x: 0, z: 0 };
 // key flips — the per-row verdicts below filter against the live origin, so a stale
 // disc under-collects (a subset) but never mis-collects; the next non-tolerating
 // call refills.
-function _nearbyLedgerWalkPlan(state, opts = null, farOnly = false) {
+function _nearbyLedgerWalkPlan(state, opts = null) {
   const player = state && state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId)
     : null;
@@ -438,11 +349,6 @@ function _nearbyLedgerWalkPlan(state, opts = null, farOnly = false) {
         + walkRadius <= (_meshFarKey.collectRadius || _meshFarKey.radius || 0);
   const ridesFar = hasLiveFarDisc
     && (toleration === true || (toleration === 'covered' && farCovered));
-  const farPlan = {
-    player, origin, playerX, playerZ, simTime, radius, walkX, walkZ, walkRadius,
-    collectOverlap, toleration, far, hasLiveFarDisc, farCovered, ridesFar, farVersionNow,
-  };
-  if (farOnly) return farPlan;
   // Field rocks build procedurally on the collect horizon — they never ride the
   // authored decode runway — so their walk disc needs only the collect radius
   // plus the closing/staleness margin, not the far scan disc. Never larger than
@@ -464,332 +370,100 @@ function _nearbyLedgerWalkPlan(state, opts = null, farOnly = false) {
         + rockWalkRadius <= (_meshRockKey.collectRadius || _meshRockKey.radius || 0);
   const ridesRock = hasLiveRockDisc
     && (toleration === true || (toleration === 'covered' && rockCovered));
-  return Object.assign(farPlan, {
-    field,
-    hasLiveRockDisc,
-    rockWalkRadius,
-    rockBucket,
-    rockCovered,
-    ridesRock,
-    fieldVersionNow,
-  });
-}
-
-// Executes the plan's two refill verdicts synchronously and returns the collect's
-// pinned context. Shared by the sync and chunked drains (the stepped twin below
-// walks the same verdicts behind a slice clock).
-function _nearbyLedgerRowsContext(state, opts = null, farOnly = false) {
-  const plan = _nearbyLedgerWalkPlan(state, opts, farOnly);
-  if (!plan) return null;
-  const {
-    player,
-    origin,
-    playerX,
-    playerZ,
-    simTime,
-    radius,
-    walkX,
-    walkZ,
-    walkRadius,
-    collectOverlap,
-    toleration,
-    hasLiveFarDisc,
-    hasLiveRockDisc,
-    ridesFar,
-    rockWalkRadius,
-    rockBucket,
-    ridesRock,
-    farVersionNow,
-    fieldVersionNow,
-  } = plan;
-  if (!meshFarKeyMatches(state, walkX, walkZ, walkRadius) && !ridesFar) {
-    if (toleration === true && !hasLiveFarDisc) {
-      // A loose-tolerance remint with no live disc means the far object was
-      // swapped (or never minted): a refill here pays the unbounded grid query
-      // inside the beat remainder, and the stale scratch describes a dead set.
-      // Serve an empty row set for this beat — the next clean-start mint
-      // refills under the strict 'covered' gate on a fresh clock.
-      _meshFarScratch.length = 0;
-    } else {
-      _meshWalkOrigin.x = walkX;
-      _meshWalkOrigin.z = walkZ;
-      queryFarActors(state, _meshWalkOrigin, walkRadius + collectOverlap, _meshFarScratch);
-      rememberMeshFarKey(state, walkX, walkZ, walkRadius, walkRadius + collectOverlap, farVersionNow);
-    }
-  }
-  if (!farOnly && !meshRockKeyMatches(state, walkX, walkZ, rockWalkRadius, rockBucket) && !ridesRock) {
-    if (toleration === true && !hasLiveRockDisc) {
-      _meshRockScratch.length = 0;
-    } else {
-      _meshWalkOrigin.x = walkX;
-      _meshWalkOrigin.z = walkZ;
-      queryAsteroidField(state, _meshWalkOrigin, rockWalkRadius + collectOverlap, _meshRockScratch);
-      rememberMeshRockKey(state, walkX, walkZ, rockWalkRadius, rockBucket, rockWalkRadius + collectOverlap, fieldVersionNow);
-    }
-  }
-  const pvx = finite(player.vel && player.vel.x);
-  const pvz = finite(player.vel && player.vel.z);
-  // Snapshot every scalar the row loops read: a chunked drain resumes across yields,
-  // and a frame beat's own collect could rewrite the module scratches (`_ledgerCollectOrigin`,
-  // `_ledgerPredictedScratch` stays per-call) mid-walk — the context pins the verdict inputs.
+  // Pin both table identities, the exact camera position and the row sets
+  // before any yield. Null means the caller owes a refill, [] is a valid hit.
   return {
-    originX: origin.x,
-    originZ: origin.z,
-    playerX,
-    playerZ,
-    pvx,
-    pvz,
-    simTime,
-    glassR: presentationGlassCorner(state),
-    radius2: radius * radius,
-    live: state.entities,
+    x: walkX, z: walkZ, walkRadius, rockWalkRadius, rockBucket, collectOverlap,
+    field, far, fieldVersionNow, farVersionNow,
+    rocks: ridesRock || meshRockKeyMatches(state, walkX, walkZ, rockWalkRadius, rockBucket)
+      ? rockRows : toleration === true && !hasLiveRockDisc ? EMPTY_DISC : null,
+    fars: ridesFar || meshFarKeyMatches(state, walkX, walkZ, walkRadius)
+      ? farRows : toleration === true && !hasLiveFarDisc ? EMPTY_DISC : null,
+    originX: origin.x, originZ: origin.z, playerX, playerZ, simTime, radius2: radius * radius,
+    pvx: finite(player.vel?.x), pvz: finite(player.vel?.z),
+    glassR: presentationGlassCorner(state), live: state.entities,
   };
 }
 
-// Stepped twin of _nearbyLedgerRowsContext: the refill verdicts yield* the
-// stepped grid queries instead of paying the unbounded corridor walk inside
-// one step — a memo key that went stale mid-warm (a membership version bump
-// inside the warm's own suspended walk) would otherwise re-run the whole disc
-// query inside the first next() of a presented-frame collect. Each leg stages
-// privately and publishes + stamps in the same step, so a suspended refill
-// never leaves a half-filled disc observable through the shared scratches.
-function* _nearbyLedgerRowsContextSteps(state, opts = null) {
-  const plan = _nearbyLedgerWalkPlan(state, opts);
-  if (!plan) return null;
-  const {
-    player,
-    origin,
-    playerX,
-    playerZ,
-    simTime,
-    radius,
-    walkX,
-    walkZ,
-    walkRadius,
-    collectOverlap,
-    toleration,
-    hasLiveFarDisc,
-    hasLiveRockDisc,
-    ridesFar,
-    rockWalkRadius,
-    rockBucket,
-    ridesRock,
-    farVersionNow,
-    fieldVersionNow,
-  } = plan;
-  if (!meshFarKeyMatches(state, walkX, walkZ, walkRadius) && !ridesFar) {
-    if (toleration === true && !hasLiveFarDisc) {
-      _meshFarScratch.length = 0;
-    } else {
-      _meshWalkOrigin.x = walkX;
-      _meshWalkOrigin.z = walkZ;
-      const staged = [];
-      yield* queryFarActorsSteps(state, _meshWalkOrigin, walkRadius + collectOverlap, staged);
-      _meshFarScratch.length = 0;
-      for (const rec of staged) _meshFarScratch.push(rec);
-      rememberMeshFarKey(state, walkX, walkZ, walkRadius, walkRadius + collectOverlap, farVersionNow);
+// The synchronous path only creates an iterator on a miss. A stepped refill
+// stages into a fresh array, then publishes the array and its original version
+// together. A sector swap during a yield must never stamp the replacement.
+function* refillDiscs(state, ctx, stepped, batchRows) {
+  if (!ctx.fars) {
+    const radius = ctx.walkRadius + ctx.collectOverlap;
+    ctx.fars = stepped ? yield* queryFarActorsSteps(state, ctx, radius, [], batchRows)
+      : queryFarActors(state, ctx, radius);
+    if (state.world?.farActors === ctx.far) {
+      farRows = ctx.fars;
+      rememberMeshFarKey(state, ctx.x, ctx.z, ctx.walkRadius, radius, ctx.farVersionNow);
     }
   }
-  if (!meshRockKeyMatches(state, walkX, walkZ, rockWalkRadius, rockBucket) && !ridesRock) {
-    if (toleration === true && !hasLiveRockDisc) {
-      _meshRockScratch.length = 0;
-    } else {
-      _meshWalkOrigin.x = walkX;
-      _meshWalkOrigin.z = walkZ;
-      const staged = [];
-      yield* queryAsteroidFieldSteps(state, _meshWalkOrigin, rockWalkRadius + collectOverlap, staged);
-      _meshRockScratch.length = 0;
-      for (const rec of staged) _meshRockScratch.push(rec);
-      rememberMeshRockKey(state, walkX, walkZ, rockWalkRadius, rockBucket, rockWalkRadius + collectOverlap, fieldVersionNow);
+  if (!ctx.rocks) {
+    const radius = ctx.rockWalkRadius + ctx.collectOverlap;
+    ctx.rocks = stepped ? yield* queryAsteroidFieldSteps(state, ctx, radius, [], batchRows)
+      : queryAsteroidField(state, ctx, radius);
+    if (state.world?.asteroidField === ctx.field) {
+      rockRows = ctx.rocks;
+      rememberMeshRockKey(state, ctx.x, ctx.z, ctx.rockWalkRadius, ctx.rockBucket, radius, ctx.fieldVersionNow);
     }
   }
-  const pvx = finite(player.vel && player.vel.x);
-  const pvz = finite(player.vel && player.vel.z);
-  return {
-    originX: origin.x,
-    originZ: origin.z,
-    playerX,
-    playerZ,
-    pvx,
-    pvz,
-    simTime,
-    glassR: presentationGlassCorner(state),
-    radius2: radius * radius,
-    live: state.entities,
-  };
 }
 
-// One field-rock row's collect verdict — shared by the sync and chunked drains.
-function _appendLedgerRockRow(rec, ctx, out) {
-  if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) return;
-  // Shelf-time pos + "static row" relative velocity was wrong for drifting rocks: the record
-  // carries vel/lastExactT (asteroidField) but the test measured from the frozen pos and
-  // ignored the rock's own motion, so a rock already closing fast read as stationary and
-  // admitted late. Same ballistic extrapolation the far-actor branch uses; vel=0 rocks
-  // reduce to the old math exactly.
-  const eff = ledgerPredictedPos(rec, ctx.simTime, _ledgerPredictedScratch);
-  const relX = eff.x - ctx.originX;
-  const relZ = eff.z - ctx.originZ;
-  const relPx = eff.x - ctx.playerX;
-  const relPz = eff.z - ctx.playerZ;
-  if (relX * relX + relZ * relZ <= ctx.radius2
-    || relPx * relPx + relPz * relPz <= ctx.radius2) {
-    out.push(rec);
-    return;
-  }
-  const relVx = finite(rec.vel && rec.vel.x) - ctx.pvx;
-  const relVz = finite(rec.vel && rec.vel.z) - ctx.pvz;
-  const tEnter = Math.min(
-    timeToEnterRadiusSeconds(
-      relX, relZ, relVx, relVz,
-      ctx.glassR + finite(rec.radius),
-      TABLE_COLLECT_HORIZON_SECONDS,
-    ),
-    timeToEnterRadiusSeconds(
-      relPx, relPz, relVx, relVz,
-      ctx.glassR + finite(rec.radius),
-      TABLE_COLLECT_HORIZON_SECONDS,
-    ),
-  );
-  if (tEnter <= TABLE_COLLECT_HORIZON_SECONDS) out.push(rec);
+function _nearbyLedgerRowsContext(state, opts) {
+  const ctx = _nearbyLedgerWalkPlan(state, opts);
+  if (ctx && (!ctx.fars || !ctx.rocks)) refillDiscs(state, ctx, false).next();
+  return ctx;
 }
 
-// One far-actor row's collect verdict — shared by the sync and chunked drains.
-function _appendLedgerFarRow(rec, ctx, out) {
+function* _nearbyLedgerRowsContextSteps(state, opts, batchRows) {
+  const ctx = _nearbyLedgerWalkPlan(state, opts);
+  if (ctx && (!ctx.fars || !ctx.rocks)) yield* refillDiscs(state, ctx, true, batchRows);
+  return ctx;
+}
+
+function appendLedgerRow(rec, ctx, out, rock) {
   if (!rec || rec.alive === false) return;
-  if (ctx.live && typeof ctx.live.has === 'function' && ctx.live.has(rec.id)) return;
+  if (rock ? rec.liveEntityId != null || !rec.pos : ctx.live?.has?.(rec.id)) return;
   const eff = ledgerPredictedPos(rec, ctx.simTime, _ledgerPredictedScratch);
-  const relX = eff.x - ctx.originX;
-  const relZ = eff.z - ctx.originZ;
-  const relPx = eff.x - ctx.playerX;
-  const relPz = eff.z - ctx.playerZ;
-  if (relX * relX + relZ * relZ <= ctx.radius2
-    || relPx * relPx + relPz * relPz <= ctx.radius2) {
+  const x = eff.x - ctx.originX, z = eff.z - ctx.originZ;
+  const px = eff.x - ctx.playerX, pz = eff.z - ctx.playerZ;
+  if (x * x + z * z <= ctx.radius2 || px * px + pz * pz <= ctx.radius2) {
     out.push(rec);
     return;
   }
-  const relVx = finite(rec.vel && rec.vel.x) - ctx.pvx;
-  const relVz = finite(rec.vel && rec.vel.z) - ctx.pvz;
-  // Ship-like rows ride the decode runway: their authored GLB decode is the long
-  // pole, so the collect must surface them early enough for the prefetch kick to
-  // finish before contact. Boundary builds still gate on the tighter promote
-  // horizon inside isEntityRenderRelevant. The player leg mirrors the static disc:
-  // an inbound hull closing on the player during a focus lag would otherwise read
-  // as receding from the stale corner and stay off the runway.
-  const tEnter = Math.min(
-    timeToEnterRadiusSeconds(
-      relX, relZ, relVx, relVz,
-      ctx.glassR + finite(rec.radius, 8),
-      TABLE_DECODE_RUNWAY_SECONDS,
-    ),
-    timeToEnterRadiusSeconds(
-      relPx, relPz, relVx, relVz,
-      ctx.glassR + finite(rec.radius, 8),
-      TABLE_DECODE_RUNWAY_SECONDS,
-    ),
-  );
-  if (tEnter <= TABLE_DECODE_RUNWAY_SECONDS) out.push(rec);
+  const vx = finite(rec.vel?.x) - ctx.pvx, vz = finite(rec.vel?.z) - ctx.pvz;
+  const radius = ctx.glassR + finite(rec.radius, rock ? 0 : 8);
+  const horizon = rock ? TABLE_COLLECT_HORIZON_SECONDS : TABLE_DECODE_RUNWAY_SECONDS;
+  if (timeToEnterRadiusSeconds(x, z, vx, vz, radius, horizon) <= horizon
+      || ((x !== px || z !== pz) && timeToEnterRadiusSeconds(px, pz, vx, vz, radius, horizon) <= horizon)) {
+    out.push(rec);
+  }
 }
 
 function appendNearbyLedgerRows(state, out) {
   const ctx = _nearbyLedgerRowsContext(state);
   if (!ctx) return;
-  for (let i = 0; i < _meshRockScratch.length; i++) _appendLedgerRockRow(_meshRockScratch[i], ctx, out);
-  for (let i = 0; i < _meshFarScratch.length; i++) _appendLedgerFarRow(_meshFarScratch[i], ctx, out);
+  for (let i = 0; i < ctx.rocks.length; i++) appendLedgerRow(ctx.rocks[i], ctx, out, true);
+  for (let i = 0; i < ctx.fars.length; i++) appendLedgerRow(ctx.fars[i], ctx, out, false);
 }
 
-// Driver-side warm step for the chunked collect: the memo-miss refill inside
-// _nearbyLedgerRowsContext (queryAsteroidField + queryFarActors over the union
-// walk disc, which spans the whole post-jump corridor) is the collect's largest
-// unbounded single step, and inside the generator it runs in the FIRST next()
-// before any yield — slicing can't bound inside a step. Drivers call this as
-// their own step before minting the chunked iterator so the refill lands
-// between slice boundaries; the generator's ctx call then serves from the memo.
 export function warmNearbyLedgerRows(state, opts = null) {
   _nearbyLedgerRowsContext(state, opts);
 }
 
-// Stepped twin: the memo-miss refills ride the same slice clock as the collect
-// that consumes the scratches — a corridor-wide grid walk no longer lands
-// inside one presented frame on a cell flip or version bump. Each leg walks a
-// private staging array and publishes it into the shared scratch inside the
-// same step that stamps the memo key, so readers (who snapshot or iterate the
-// scratches) always see either the last committed disc or the new complete one
-// — never a partial fill, and never rows torn by a second interleaved drive
-// (a cook warm, another sweep warm, or a ctx mint's sync refill can all run
-// while this generator is parked). The stamp carries the plan-minted table
-// version, so a membership bump mid-walk leaves the key honestly stale and the
-// strict 'covered' gate re-fetches. Verdicts (`tolerateMiss`, rides, radii,
-// buckets) are the plan's — identical to the sync warm.
 export function* warmNearbyLedgerRowsSteps(state, opts = null, batchRows = 1024) {
-  const plan = _nearbyLedgerWalkPlan(state, opts);
-  if (!plan) return;
-  const {
-    walkX,
-    walkZ,
-    walkRadius,
-    collectOverlap,
-    toleration,
-    hasLiveFarDisc,
-    hasLiveRockDisc,
-    ridesFar,
-    rockWalkRadius,
-    rockBucket,
-    ridesRock,
-    farVersionNow,
-    fieldVersionNow,
-  } = plan;
-  if (!meshFarKeyMatches(state, walkX, walkZ, walkRadius) && !ridesFar) {
-    if (toleration === true && !hasLiveFarDisc) {
-      _meshFarScratch.length = 0;
-    } else {
-      _meshWalkOrigin.x = walkX;
-      _meshWalkOrigin.z = walkZ;
-      const staged = [];
-      yield* queryFarActorsSteps(
-        state, _meshWalkOrigin, walkRadius + collectOverlap, staged, batchRows);
-      _meshFarScratch.length = 0;
-      for (const row of staged) _meshFarScratch.push(row);
-      rememberMeshFarKey(state, walkX, walkZ, walkRadius, walkRadius + collectOverlap, farVersionNow);
-    }
-  }
-  if (!meshRockKeyMatches(state, walkX, walkZ, rockWalkRadius, rockBucket) && !ridesRock) {
-    if (toleration === true && !hasLiveRockDisc) {
-      _meshRockScratch.length = 0;
-    } else {
-      _meshWalkOrigin.x = walkX;
-      _meshWalkOrigin.z = walkZ;
-      const staged = [];
-      yield* queryAsteroidFieldSteps(
-        state, _meshWalkOrigin, rockWalkRadius + collectOverlap, staged, batchRows);
-      _meshRockScratch.length = 0;
-      for (const row of staged) _meshRockScratch.push(row);
-      rememberMeshRockKey(state, walkX, walkZ, rockWalkRadius, rockBucket, rockWalkRadius + collectOverlap, fieldVersionNow);
-    }
-  }
+  yield* _nearbyLedgerRowsContextSteps(state, opts, batchRows);
 }
 
-// Chunked twin: yields per row so the sector cook can drive the ledger walks across its
-// slice clock. Row order (therefore `out` contents) is identical to the sync drain.
-// The module scratches are shared by every collect: a reconcile drain's own collect
-// refills them while this generator is suspended mid-walk, so the row refs are
-// snapshotted at creation — the walk answers the set it was created against.
-function* _appendLedgerRowsWithCtx(ctx, rocks, fars, out) {
+function* _appendLedgerRowsWithCtx(ctx, out) {
   if (!ctx) return;
-  for (let i = 0; i < rocks.length; i++) {
-    _appendLedgerRockRow(rocks[i], ctx, out);
-    yield;
-  }
-  for (let i = 0; i < fars.length; i++) {
-    _appendLedgerFarRow(fars[i], ctx, out);
-    yield;
-  }
+  for (const row of ctx.rocks) { appendLedgerRow(row, ctx, out, true); yield; }
+  for (const row of ctx.fars) { appendLedgerRow(row, ctx, out, false); yield; }
 }
 
 export function* appendNearbyLedgerRowsChunked(state, out) {
   const ctx = yield* _nearbyLedgerRowsContextSteps(state);
-  if (!ctx) return;
-  yield* _appendLedgerRowsWithCtx(ctx, _meshRockScratch.slice(), _meshFarScratch.slice(), out);
+  yield* _appendLedgerRowsWithCtx(ctx, out);
 }
 
 export function collectMeshPresentationEntities(state, out = []) {
@@ -806,10 +480,8 @@ export function* collectMeshPresentationEntitiesChunked(state, out = [], opts = 
   // otherwise land the memo-miss refill — the unbounded grid query the warm
   // exists to hoist — inside a next() step.
   const ctx = yield* _nearbyLedgerRowsContextSteps(state, opts);
-  const rocks = ctx ? _meshRockScratch.slice() : null;
-  const fars = ctx ? _meshFarScratch.slice() : null;
   yield* collectJournalPresentationEntitiesChunked(state, out);
-  yield* _appendLedgerRowsWithCtx(ctx, rocks, fars, out);
+  yield* _appendLedgerRowsWithCtx(ctx, out);
 }
 
 /**

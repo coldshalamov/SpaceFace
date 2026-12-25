@@ -38,10 +38,7 @@ export const IVES_MINUTE_TUNING = Object.freeze({
   memoryCap: 4,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Deterministic minute window on the watch day. */
 export function isIvesMinute(simTime, tuning = IVES_MINUTE_TUNING) {
@@ -60,34 +57,21 @@ export const pl236IvesMinute = {
   modes: ['flight'],
   name: 'plantsPl236',
 
+  ...encounter.localVisit(IVES_MINUTE_TUNING, (plant) => plant._despawn()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._ivesId = null;
     this._minuteNight = -1;
     this._standHoldS = 0;
     this._stoodTonight = false;
     this._wasPresentTonight = false;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === IVES_MINUTE_TUNING.sectorId) this._despawn();
-    });
-    on('save:loaded', () => this._despawn());
-    on('game:newGame', () => this._despawn());
+    encounter.bindLocalVisit(this);
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._despawn();
     this.state = null;
     this.bus = null;
@@ -133,11 +117,7 @@ export const pl236IvesMinute = {
     if (ent && ent.id != null) this._ivesId = ent.id;
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== IVES_MINUTE_TUNING.sectorId) { this._despawn(); return; }
-
+  _visit(s, dt) {
     const now = this._now(s);
     const t = IVES_MINUTE_TUNING;
     const inMinute = isIvesMinute(now, t);
@@ -165,9 +145,7 @@ export const pl236IvesMinute = {
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!ives?.pos || !player || player.alive === false || !player.pos) return;
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     this._wasPresentTonight = true;
 

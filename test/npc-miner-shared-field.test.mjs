@@ -3,26 +3,7 @@ import assert from 'node:assert/strict';
 
 import { fieldDepletion } from '../src/systems/fieldDepletion.js';
 import { traffic } from '../src/systems/traffic.js';
-
-function eventBus() {
-  const listeners = new Map();
-  const log = [];
-  return {
-    log,
-    on(event, handler) {
-      const handlers = listeners.get(event) || [];
-      handlers.push(handler);
-      listeners.set(event, handlers);
-    },
-    off(event, handler) {
-      listeners.set(event, (listeners.get(event) || []).filter((candidate) => candidate !== handler));
-    },
-    emit(event, payload) {
-      log.push({ event, payload });
-      for (const handler of listeners.get(event) || []) handler(payload);
-    },
-  };
-}
+import { freightLogBus as eventBus } from './helpers/eventBuses.mjs';
 
 function fixture() {
   const refinery = {

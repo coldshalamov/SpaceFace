@@ -26,7 +26,7 @@ function setup() {
   const pos = sectorLocalToGlobalForSector(anchor.pos, SECTOR);
   const station = sim.spawn({ type: 'station', pos, vel: { x: 0, z: 0 }, radius: 90, collides: true, physicsBody: { dynamic: false, mass: 1e8, shape: 'ball', radius: 90 }, data: { stationId: 'station_tethys', dockRadius: 90, archetypeGlb: anchor.archetypeGlb, collisionProxy: 'helios_trade_hub' } });
   const helpers = { ...sim.helpers, spawnBudget: makeBudgetApi(state) };
-  const owner = createLatchTenderOwner({ state, helpers }, { promoted: () => true, memory: () => ({ destroyed: false }) });
+  const owner = createLatchTenderOwner({ state, helpers }, { promoted: () => true, destroyed: () => false });
   const body = { dynamic: false, mass: 10, shape: 'ball', radius: 2 };
   const filler = (x, z, extra = {}) => sim.spawn({ type: 'prop', name: 'filler', pos: { x, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, rot: 0, angVel: 0, radius: 2, mass: 10, hull: 10, hullMax: 10, collides: true, physicsBody: { ...body }, ...extra });
   const foreignLatch = (x, z) => sim.spawn({ type: 'prop', name: 'foreign', pos: { x, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, rot: 0, angVel: 0, radius: 2, mass: 10, hull: 10, hullMax: 10, collides: true, physicsBody: { ...body }, data: { role: 'latch_nine', placeId: 'place_latch_nine', identityKey: LATCH_ACTOR_KEY } });

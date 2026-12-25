@@ -42,7 +42,7 @@ import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { wreckFieldEcology } from './aftermathWrecks.js';
 
 export const OCCUPATION_SWITCH_SCHEMA = 'spaceface.occupationSwitch.v1';

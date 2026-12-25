@@ -253,7 +253,7 @@ test('production pull uses the retained frame after attacker disappearance and a
     'the slot anchors to the presented hull, not a pre-localized ghost position');
   assert.deepEqual(state.combat, combatBefore, 'presentation cannot update stored combat truth');
   assert.deepEqual({ pos: target.pos, vel: target.vel }, targetBefore, 'presentation cannot write motion');
-  assert.equal(system._momentumSinkInputScratch.targetPosition, null,
+  assert.ok(system._momentumSinks.rows.every(row => !row.entity && !row.status),
     'the retained scratch cannot keep a removed world entity alive between pulls');
 
   const attacker = makeShip(status.attackerId, { vel: { x: 900, z: -900 } });
@@ -413,15 +413,10 @@ test('post-integration emission survives a clamped hitch and status clear drains
     assert.equal(sinkSlots(system).length, 0, `${event}: boundary clears attached matter too`);
     step(0.1);
   }
-  const planScratch = system._momentumSinkPlanScratch;
-  const inputScratch = system._momentumSinkInputScratch;
-  const candidateScratch = system._momentumSinkCandidates;
+  const targetsBeforePull = system._momentumSinks;
+  const storage = new Set(targetsBeforePull.rows);
   assert.ok(sinkSlotFor(system, target),
     'a restored stored frame resumes through the normal post-Continue pull');
-  assert.strictEqual(system._momentumSinkPlanScratch, planScratch);
-  assert.strictEqual(system._momentumSinkInputScratch, inputScratch);
-  assert.strictEqual(system._momentumSinkCandidates, candidateScratch,
-    'cadence pulls reuse their retained plan, input, and top-six storage');
 
   system._onKilled = () => {};
   system._onDestroyed = () => {};
@@ -434,13 +429,14 @@ test('post-integration emission survives a clamped hitch and status clear drains
   assert.ok(sinkSlotFor(system, target),
     'repeated unrelated combat removals cannot starve the live current-target cadence');
 
-  system._momentumSinkCandidates[0] = target;
-  system._momentumSinkCandidateStatuses[0] = runtime.statuses[MOMENTUM_SINK_STATUS_ID];
-  system._momentumSinkCandidatePriorities[0] = 0.98;
-  system._momentumSinkCandidateCount = 1;
+  assert.ok(system._momentumSinks === targetsBeforePull && targetsBeforePull.rows.every(row => storage.has(row)),
+    'cadence pulls reuse the same target and projection storage');
+  assert.equal(system._momentumSinks.collect(system.state), 1);
+  assert.ok(system._momentumSinks.rows[0].entity === target);
   const cadenceBeforeRemoval = system._cadenceMomentumSink;
   bus.emit('entity:killed', { id: target.id, type: 'ship' });
-  assert.equal(system._momentumSinkCandidateCount, 0, 'exact target removal drops a retained reference');
+  assert.equal(system._momentumSinks.count, 0, 'exact target removal drops a retained reference');
+  assert.ok(system._momentumSinks.rows.every(row => !row.entity && !row.status));
   assert.equal(system._cadenceMomentumSink, cadenceBeforeRemoval,
     'exact removal cannot postpone other active Momentum Sink candidates');
 });

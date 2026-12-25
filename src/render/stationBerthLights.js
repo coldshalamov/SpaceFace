@@ -15,10 +15,10 @@
 //                        player first; the pool's own sustained-resident cap and the
 //                        farthest-first eviction below keep combat cues fed.
 //
-// Pure decision (selection, envelope, splat buffers) plus a thin census adapter over
-// station view roots, in the stationNightLights.js habit: a 1 s traverse finds the
-// fixture nodes, per-frame reads are plain getWorldPosition calls on the ≤4 selected.
+// The census owns fixture references and placement. Unversioned roots are
+// rescanned once a second, authored hulls when their exterior changes.
 // Yard hulls with a docking plate but no modelled fixtures get a pair of work masts.
+import { finite } from '../core/math.js';
 import * as THREE from 'three';
 
 import { hash32, mulberry32 } from '../core/rng.js';
@@ -221,31 +221,40 @@ function fixtureNodeScore(name) {
   return score;
 }
 
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
+function fixtureRanking() {
+  return { rows: [], distances: [], numbers: [] };
 }
 
-/**
- * Pure selection: nearest fixtures to (cx, cz) within range, at most `maxLive`.
- * `fixtures` rows are { key, stationId, berth, x, z } in frame-local XZ. Returns a new
- * array nearest-first; ties keep input order (stable enough at fixture counts ≤ 16).
- */
-export function selectBerthFixtures(fixtures, cx, cz, maxLive = BERTH_FLOOD_MAX_LIVE) {
-  const out = [];
-  if (!Array.isArray(fixtures) || !Number.isFinite(cx) || !Number.isFinite(cz)) return out;
+/** Keep only the nearest lamps. Ties favour berth number then census order. */
+export function selectBerthFixtures(fixtures, cx, cz, maxLive = BERTH_FLOOD_MAX_LIVE, ranking = fixtureRanking()) {
+  const { rows, distances, numbers } = ranking;
+  rows.length = 0;
+  if (!Array.isArray(fixtures) || !Number.isFinite(cx) || !Number.isFinite(cz)) return rows;
   const cap = Math.max(0, Math.trunc(finite(maxLive, BERTH_FLOOD_MAX_LIVE)));
   const range2 = BERTH_FLOOD_RANGE_WU * BERTH_FLOOD_RANGE_WU;
-  const scored = [];
   for (let i = 0; i < fixtures.length; i++) {
     const f = fixtures[i];
     if (!f || !Number.isFinite(f.x) || !Number.isFinite(f.z)) continue;
     const dx = f.x - cx, dz = f.z - cz;
     const d2 = dx * dx + dz * dz;
-    if (d2 <= range2) scored.push({ f, d2, i, order: finite(f.berth, i + 1) });
+    if (d2 > range2) continue;
+    const number = finite(f.berth, i + 1);
+    let j = rows.length;
+    while (j && (d2 < distances[j - 1] || (d2 === distances[j - 1] && number < numbers[j - 1]))) {
+      if (j < cap) {
+        rows[j] = rows[j - 1];
+        distances[j] = distances[j - 1];
+        numbers[j] = numbers[j - 1];
+      }
+      j--;
+    }
+    if (j < cap) {
+      rows[j] = f;
+      distances[j] = d2;
+      numbers[j] = number;
+    }
   }
-  scored.sort((a, b) => (a.d2 - b.d2) || (a.order - b.order) || (a.i - b.i));
-  for (let i = 0; i < scored.length && i < cap; i++) out.push(scored[i].f);
-  return out;
+  return rows;
 }
 
 /** Ramp in over 0.4 s and out over 0.25 s, with Helios's numbered lamps staggered at arrival. */
@@ -363,7 +372,11 @@ export function writeBerthSplatGeometry(out, lit, opts = {}) {
 export class StationBerthLightLayer {
   constructor() {
     this.slots = new Map(); // station entity -> { root, fixtures, nextScan }
-    this._seen = new Set();
+    this._epoch = 0;
+    this._lit = [];
+    this._fixtures = [];
+    this._ranking = fixtureRanking();
+    this._dirty = false;
     this._world = new THREE.Vector3();
     this._visitSlot = null;
     this._visit = (node) => this._collect(this._visitSlot, node);
@@ -428,6 +441,7 @@ export class StationBerthLightLayer {
   }
 
   _drop(slot) {
+    if (slot.byBerth.size || slot.masts.length) this._dirty = true;
     if (slot.masts.length) releaseYardLoader(slot.root);
     for (const mast of slot.masts) mast.group.removeFromParent();
     slot.masts.length = 0;
@@ -438,8 +452,7 @@ export class StationBerthLightLayer {
   /** Refresh fixture node references at census cadence; drops stations that left the sector. */
   census(stations, now, player) {
     const t = finite(now);
-    const seen = this._seen;
-    seen.clear();
+    const epoch = ++this._epoch;
     if (Array.isArray(stations)) {
       for (let i = 0; i < stations.length; i++) {
         const entity = stations[i];
@@ -447,7 +460,6 @@ export class StationBerthLightLayer {
         const root = entity.view?.root;
         if (!root?.traverse) continue;
         const stationId = entity.data?.stationId ?? entity.id;
-        seen.add(entity);
         let slot = this.slots.get(entity);
         if (slot && (slot.root !== root || slot.stationId !== stationId)) {
           this._drop(slot);
@@ -460,7 +472,7 @@ export class StationBerthLightLayer {
             apron: null, apronMounted: false, masts: [] };
           this.slots.set(entity, slot);
         }
-        slot.stationId = stationId;
+        slot.seen = epoch;
         slot.entity = entity;
         // A committed station publishes a new parts array when the exterior is
         // grafted. Rebind immediately on replacement, even on a paused clock.
@@ -474,10 +486,12 @@ export class StationBerthLightLayer {
           if (changed && slot.apronMounted) this._drop(slot);
           slot.assetState = assetState;
           slot.parts = parts;
+          if (slot.byBerth.size) this._dirty = true;
           slot.byBerth.clear();
           this._visitSlot = slot;
           root.traverse(this._visit);
           this._visitSlot = null;
+          if (slot.byBerth.size) this._dirty = true;
           slot.nextScan = t + BERTH_FLOOD_CENSUS_S;
         }
         // The approach can cross the light range between census ticks. Prepare
@@ -489,6 +503,7 @@ export class StationBerthLightLayer {
             slot.apronMounted = true;
             const apron = findWorkingApron(entity, root);
             if (apron) {
+              this._dirty = true;
               slot.apron = { ...apron, stationId, ownerClass: slot.ownerClass };
               if (!slot.byBerth.size) this._mountWorkMasts(slot);
               slot.apron.lamps = slot.masts.map(({ mount }) => (
@@ -499,17 +514,45 @@ export class StationBerthLightLayer {
         }
       }
     }
-    for (const entity of this.slots.keys()) {
-      if (seen.has(entity)) continue;
-      this._drop(this.slots.get(entity));
-      this.slots.delete(entity);
+    // Preserve station insertion order for distance ties. A station with
+    // neither an apron nor a lens needs no placement or matrix work.
+    let count = 0;
+    for (const slot of this.slots.values()) {
+      if (slot.seen !== epoch) {
+        this._drop(slot);
+        this.slots.delete(slot.entity);
+      } else if (slot.apron || slot.byBerth.size || slot.masts.length) this._lit[count++] = slot;
     }
+    this._lit.length = count;
+  }
+
+  // The mounting points are fixed to the station between census changes.
+  // Compare the actual root matrix so an origin shift takes effect at once.
+  currentFixtures() {
+    for (const slot of this._lit) {
+      const root = slot.root;
+      root.updateWorldMatrix?.(true, false);
+      if (!root.matrixWorld) this._dirty = true;
+      else if (!slot.fixturePose?.equals(root.matrixWorld)) {
+        (slot.fixturePose ??= new THREE.Matrix4()).copy(root.matrixWorld);
+        this._dirty = true;
+      }
+    }
+    if (this._dirty) {
+      this.readFixtures(this._fixtures);
+      this._dirty = false;
+    }
+    return this._fixtures;
+  }
+
+  nearestFixtures(x, z) {
+    return selectBerthFixtures(this._fixtures, x, z, BERTH_FLOOD_MAX_LIVE, this._ranking);
   }
 
   nearestApron(player) {
     let nearest = null;
     let distance2 = BERTH_FLOOD_RANGE_WU ** 2;
-    for (const slot of this.slots.values()) {
+    for (const slot of this._lit) {
       const apron = slot.apron;
       if (!apron) continue;
       const dx = apron.x - player.x, dz = apron.z - player.z;
@@ -524,7 +567,7 @@ export class StationBerthLightLayer {
   /** Live fixture reads in frame-local space: [{ key, stationId, berth, x, y, z }]. */
   readFixtures(out = []) {
     out.length = 0;
-    for (const slot of this.slots.values()) {
+    for (const slot of this._lit) {
       // The docking lip is a navigation point in open space. Only a mast fitted to
       // a measured deck can add a surface wash. The modelled lights still illuminate
       // passing hulls and the station through the ordinary light pool.
@@ -553,7 +596,7 @@ export class StationBerthLightLayer {
   }
 
   clear() {
-    this._seen.clear();
+    this._lit.length = this._fixtures.length = this._ranking.rows.length = 0;
     for (const slot of this.slots.values()) this._drop(slot);
     this.slots.clear();
   }

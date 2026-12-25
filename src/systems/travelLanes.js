@@ -59,6 +59,7 @@
 // Determinism: no `Math.random`, no `Date.now`. Traffic position is a closed-form function of
 // `state.simTime`, so it is reproducible from the clock alone and holds no integrated state.
 
+import { finite } from '../core/math.js';
 import { resolveTravelCeiling } from '../core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -100,10 +101,6 @@ const TRAFFIC_SPAWN_RANGE_WU = 4200;
 const LANE_AMBUSH_ARM_RADIUS_WU = 2400;
 /** Re-arm cadence: decode leases expire on the residency sweep, so a long approach re-arms. */
 const LANE_AMBUSH_REARM_S = 20;
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
 
 // ─── PQ-028.00 first slice: one authored Ceres sling ring (geometry only) ─────────────────────────
 //

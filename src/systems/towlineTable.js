@@ -1,18 +1,18 @@
 import { TOWLINE_TABLE as C, TOWLINE_MEMBERS, towlineActorId, towlineCleanupId, towlineReceiptId,
   freshTowlineTable, normalizeTowlineTable, validTowlineReceipt } from '../data/towlineTable.js';
-import { makeShipEntitySpec } from './ships.js';
+import { makeShipEntitySpec } from './shipSpec.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
-import { resolveDockRange } from '../core/dockRange.js';
+import { resolveSlowReceiver } from '../core/dockRange.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor, proxyOuterRadiusWu, hullEnvelopeWu, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { towlineCrewBody, towlineCrewRadius, towlineCrewVisualRadius, towlineCleanupBody, towlineCleanupRadius } from '../data/towlineTableBodies.js';
+import { distXZOrInfinity } from '../core/math.js';
 
 const owners=new WeakMap();
 const sourceTerminal=new Set(['cleared','destroyed','lost']);
 const benefitTerminal=new Set(['spent','void']);
-const distance=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.z-b.z):Infinity;
 const pose=e=>({x:e.pos.x,z:e.pos.z,vx:e.vel.x,vz:e.vel.z,rot:e.rot||0,spin:e.angVel||0});
 const key=(id,kind)=>`${id}:${kind}`;
 const clone=v=>structuredClone(v);
@@ -66,14 +66,13 @@ _line(a,b){if(!a?.alive||!b?.alive)return null;const attachments=getCombatKernel
     ||!this.helpers.combatPhysics?.getAttachmentTelemetry?.({attachmentId:line.id,physicsHandle:line.physicsHandle})))return null;
   return line;
 },
-_receiver(e){if(!e?.alive||Math.hypot(e.vel.x,e.vel.z)>C.receiverSpeed)return null;
-  const r=resolveDockRange({...this.state,playerId:e.id});return r.stationId===C.stationId?r.station:null;},
+_receiver(e){return resolveSlowReceiver(this.state,e,C);},
 _berth(station,id,kind){const manifest=resolveCollisionProxyManifest(station),outer=manifest?proxyOuterRadiusWu(manifest,station):station.radius;
   const index=TOWLINE_MEMBERS.findIndex(m=>m.id===id),d=outer+(kind==='cleanup'?330:430),
     base=(station.rot||0)+(manifest?effectiveCorridorBearingDeg(manifest,station)*Math.PI/180:0)+Math.PI/2+index*.34;
   for(const offset of [0,.12,-.12,.24,-.24]){const angle=base+offset,pos={x:station.pos.x+Math.cos(angle)*d,z:station.pos.z+Math.sin(angle)*d};
     if(this.state.entityList.some(e=>e.alive&&e.collides!==false&&['ship','station','asteroid','wreck','payload'].includes(e.type)
-      &&distance(e.pos,pos)<hullEnvelopeWu(e)+28))continue;return pos;}
+      &&distXZOrInfinity(e.pos,pos)<hullEnvelopeWu(e)+28))continue;return pos;}
   return null;
 },
 _spawn(id,kind){const m=this._member(id),r=this._row.members[id],s=r.source;
@@ -122,7 +121,7 @@ _cleanup(id){const r=this._row.members[id],s=r.source,crew=this._find(id),body=t
 take(id,revision){const r=this._row.members[id],crew=this._find(id),body=this._find(id,'cleanup'),player=this._player();
   if(this._busy||this._restoring||revision!==this._row.revision||!r||!crew||!body||r.betrayed
     ||!['waiting','crew'].includes(r.source.status)||r.source.startedAt!=null&&this.state.simTime>=r.source.startedAt+C.cleanupDeadlineS
-    ||distance(player?.pos,body.pos)>C.offerRange)return {ok:false,reason:'cleanup_changed_or_out_of_range'};
+    ||distXZOrInfinity(player?.pos,body.pos)>C.offerRange)return {ok:false,reason:'cleanup_changed_or_out_of_range'};
   if(getCombatKernel(this.ctx).attachments.listForEntity(body.id).some(a=>a.state==='active'&&a.ownerId!==crew.id&&a.ownerId!==player.id))return {ok:false,reason:'another_line_has_custody'};
   this._busy=true;try{r.source.status='player';if(r.source.startedAt==null)r.source.startedAt=this.state.simTime;
     this._row.revision++;this._cancel(id);this._assign(crew,id);
@@ -131,7 +130,7 @@ take(id,revision){const r=this._row.members[id],crew=this._find(id),body=this._f
   }finally{this._busy=false;}
 },
 releaseCleanup(id,revision){const r=this._row.members[id],body=this._find(id,'cleanup'),player=this._player();
-  if(this._busy||this._restoring||revision!==this._row.revision||r?.source.status!=='player'||!body||distance(player?.pos,body.pos)>C.offerRange)return {ok:false,reason:'cleanup_changed'};
+  if(this._busy||this._restoring||revision!==this._row.revision||r?.source.status!=='player'||!body||distXZOrInfinity(player?.pos,body.pos)>C.offerRange)return {ok:false,reason:'cleanup_changed'};
   this._busy=true;try{const line=this._line(player,body);if(line){const out=getCombatKernel(this.ctx).attachments.cut(line.id,player.id,'towline_return_job');if(!out?.ok)return {ok:false,reason:'line_cut_refused'};}
     if(r.source.status!=='player')return {ok:false,reason:'original_lost'};
     r.source.status='waiting';this._row.revision++;this._say(id,'The original stays on this job. Its first deadline is unchanged.');return {ok:true};
@@ -141,7 +140,7 @@ _deliveryGate(id,by='player'){const r=this._row.members[id],body=this._find(id,'
   if(!r||!body||!owner||sourceTerminal.has(r.source.status)||r.source.startedAt!=null&&this.state.simTime>=r.source.startedAt+C.cleanupDeadlineS)return null;
   const receiver=this._receiver(body);if(!receiver||this._receiver(owner)!==receiver&&by==='player')return null;
   const line=this._line(owner,body);if(!line)return null;
-  const witness=this._find(id),witnessed=!!witness&&!r.betrayed&&distance(witness.pos,body.pos)<=C.witnessRange;
+  const witness=this._find(id),witnessed=!!witness&&!r.betrayed&&distXZOrInfinity(witness.pos,body.pos)<=C.witnessRange;
   if(by==='player'&&r.source.status!=='player')return null;
   if(by==='crew'&&r.source.status!=='crew')return null;
   return {r,body,owner,receiver,line,witnessed};
@@ -176,7 +175,7 @@ _targetGate(id,target){const r=this._row.members[id],m=this._member(id),crew=thi
   if(!target?.alive||!['payload','wreck'].includes(target.type)||!(target.mass>0)||target.mass>m.towMass
     ||!target.data?.worldRecordId||target.physicsBody===false)return 'finite_load_exceeds_this_crew';
   if(b.target&&!this._targetMatches(target,b.target))return 'receipt_already_bound_to_another_original';
-  if(distance(player.pos,target.pos)>C.offerRange||distance(crew.pos,target.pos)>C.assistRange)return 'load_out_of_local_reach';
+  if(distXZOrInfinity(player.pos,target.pos)>C.offerRange||distXZOrInfinity(crew.pos,target.pos)>C.assistRange)return 'load_out_of_local_reach';
   const d=target.data,f=target.flags||{};
   if(d.towlineBody||d.worldSiteId||d.worldObjectId||f.missionPinned||d.missionId||d.missionTag||d.contractId||d.freightCustody||d.freightCustodyPod
     ||d.persistenceOwner||d.cargoManifest?.protected||d.cargoManifest?.reservedBy||d.salvorClaimedBy!=null||d.npcTowedByJobId!=null)return 'another_owner_or_claim_has_custody';
@@ -253,7 +252,7 @@ _shelve(){this._capture();for(const m of TOWLINE_MEMBERS){const b=this._row.memb
     this.helpers.removeEntity(e.id);if(kind==='crew')this.helpers.spawnBudget?.releaseEntity(e.id,e);}}},
 _availableMember(target){return TOWLINE_MEMBERS.find(m=>!this._targetGate(m.id,target))?.id;},
 offer(id,targetId){const m=this._member(id),r=this._row.members[id],player=this._player(),crew=this._find(id),body=this._find(id,'cleanup');if(!m||!r||!player)return false;
-  if(distance(player.pos,crew?.pos)>C.offerRange&&distance(player.pos,body?.pos)>C.offerRange)return false;
+  if(distXZOrInfinity(player.pos,crew?.pos)>C.offerRange&&distXZOrInfinity(player.pos,body?.pos)>C.offerRange)return false;
   const target=r.benefit?.target?this._targetFor(id):this.state.entities.get(targetId??this.state.player.targetId),canAssist=!this._targetGate(id,target);
   const b=r.benefit,source=r.source,canTake=!!crew&&!r.betrayed&&!!body&&['waiting','crew'].includes(source.status);
   const text=r.status==='lost'?`${m.name}'s berth is empty. Their death and unfinished original are retained.`
@@ -285,7 +284,7 @@ update(_dt,state){if(this._restoring)return;
     }
     crew.towlineMotionFrame=encodeTowlineMotionFrame(crew.id,towlineCrewPresentation(state,crew));
   }
-  if(state.simTime>=this._nextOffer){this._nextOffer=state.simTime+90;const p=this._player(),near=TOWLINE_MEMBERS.find(m=>distance(p?.pos,this._find(m.id)?.pos)<160);
+  if(state.simTime>=this._nextOffer){this._nextOffer=state.simTime+90;const p=this._player(),near=TOWLINE_MEMBERS.find(m=>distXZOrInfinity(p?.pos,this._find(m.id)?.pos)<160);
     if(near)this.offer(near.id);}
 },
 serialize(){this._capture();return clone(normalizeTowlineTable(this._row));},
@@ -319,8 +318,8 @@ export function towlineCrewPresentation(state,entity){
   const dx=(target?.vel?.x||0)-entity.vel.x,dz=(target?.vel?.z||0)-entity.vel.z;
   return {memberId:id,phase:r.status==='lost'?'lost':readyLine?'tow':entry?.towAssist?'approach':r.source.status==='player'?'witness':'berth',tick:state.tick,
     ownerLife:entity.occupantGeneration,simTime:state.simTime,sourceRevision:owner._row.revision,nativeBodyReady,
-    nativeJointReady:!!readyLine,attachmentId:readyLine?.id||null,lineLength:readyLine?distance(entity.pos,target.pos):null,
-    relativeTowSpeed:readyLine?Math.hypot(dx,dz):0,relativeLineSpeed:readyLine?((target.pos.x-entity.pos.x)*dx+(target.pos.z-entity.pos.z)*dz)/Math.max(1,distance(entity.pos,target.pos)):0,
+    nativeJointReady:!!readyLine,attachmentId:readyLine?.id||null,lineLength:readyLine?distXZOrInfinity(entity.pos,target.pos):null,
+    relativeTowSpeed:readyLine?Math.hypot(dx,dz):0,relativeLineSpeed:readyLine?((target.pos.x-entity.pos.x)*dx+(target.pos.z-entity.pos.z)*dz)/Math.max(1,distXZOrInfinity(entity.pos,target.pos)):0,
     lineEndpoints,sourceReceipt:receipt?{id:receipt.id,sourceId:receipt.sourceId,memberId:id,stationId:receipt.stationId,by:receipt.by,at:receipt.at}:null,
     receiptId:receipt?.id||null,benefitStatus:r.benefit?.status||null};
 }

@@ -5,23 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { salvageActions } from '../src/systems/salvageActions.js';
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-    },
-    off(name, fn) {
-      const list = handlers.get(name) || [];
-      handlers.set(name, list.filter((f) => f !== fn));
-    },
-    emit(name, p) {
-      for (const fn of handlers.get(name) || []) fn(p);
-    },
-  };
-}
+import { cookerBus as makeBus } from './helpers/eventBuses.mjs';
 
 function rig() {
   const state = {

@@ -35,7 +35,7 @@ async function fixture(t, step = true) {
     if (performanceDescriptor) Object.defineProperty(globalThis, 'performance', performanceDescriptor);
     else delete globalThis.performance;
   });
-  onMessage({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  onMessage({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, renderTable: false } });
   await lane.readyPromise;
   if (step) lane.runner.stepOnce();
   const firstFlight = posts.at(-1);

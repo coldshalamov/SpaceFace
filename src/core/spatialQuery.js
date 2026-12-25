@@ -1,19 +1,24 @@
+import { STEP_QUERIES, NO_BODIES, addSupplement, currentGrid } from './spatialStep.js';
+export { recordStepSpatialSpawn } from './spatialStep.js';
 import { entityIndexLane, entityIndexMarked, entityIndexReady } from './entityIndexRead.js';
-import { entityListPosition } from './entityQuery.js';
+import { entityIndexFresh, entityListPosition } from './entityQuery.js';
 import { isPlainBoundBullet, projectileStoreFor } from './projectileFlight.js';
 import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
-import { dressingStaticLayerFor } from '../world/solidDressing.js';
+import { dressingStaticLayerFor } from '../world/dressingTable.js';
 
-const STEP_QUERIES = new WeakMap();
-const NO_BODIES = Object.freeze([]);
 // Each changed slot joins the existing per-query exception list until the
 // next counting sort. Bound that extra work even in a dense projectile wave.
 const MAX_RELOCATED_ROWS = 8;
+// Sensor padding, strike reach and wing grouping use a 160-unit sector.
+// Physical bins can be finer without shrinking those gameplay distances.
+const SPATIAL_SECTOR = 160;
+const SWARM_BIN = SPATIAL_SECTOR / 2;
 
 // Select a domain before ordering the results. Decorations participate in solid
 // sweeps only, never in entity queries (including field and mine membership).
-const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8;
+const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8, PICKUP = 512;
 const ENTITIES = CRAFT | MASS | OTHER;
+const OPEN_RADIUS = 1024, EXCLUDE_PROJECTILES = 2048;
 const SOLID = 16, FOOTPRINT = 32, COLLIDABLE = 64, EXCLUDE_BOLTS = 128, COLLISION_RADIUS = 256;
 export const STEP_MASK = Object.freeze({
   ENTITIES, CRAFT, MASS, FOOTPRINT,
@@ -26,13 +31,14 @@ function createLayer() {
     grid: createCsrGrid(), rows: [], exceptions: [], relocated: [], exceptional: new Uint8Array(0),
     x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0),
     originX: 0, originZ: 0, maxRadius: 0, maxBodyRadius: 0, displacement: 0,
-    count: 0, rebuild: false, gridBuilds: 0,
+    count: 0, rebuild: false, gridBuilds: 0, skinsPending: false, numericLane: false,
   };
 }
 
 function resetBounds(layer) {
   layer.exceptions.length = 0;
   layer.maxRadius = layer.maxBodyRadius = layer.displacement = 0;
+  layer.skinsPending = layer.numericLane;
 }
 
 function hasFinitePose(pos) {
@@ -54,8 +60,9 @@ function outerRadius(body, radius) {
 // binning and the appropriate radius. A teleport or a giant station must not
 // turn every local gather into a sector walk, so visit those rows separately.
 function boundRow(layer, row, body, displacement) {
-  const radius = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 0;
-  const outer = outerRadius(body, radius);
+  const authored = body.radius;
+  const radius = Number.isFinite(authored) && authored > 0 ? authored : 0;
+  const outer = layer.skinsPending ? radius : outerRadius(body, radius);
   const size = layer.grid.cellSize;
   if (displacement > size || outer > size ||
       Math.abs(layer.x[row]) > CSR_COORD_LIMIT || Math.abs(layer.z[row]) > CSR_COORD_LIMIT) {
@@ -69,6 +76,24 @@ function boundRow(layer, row, body, displacement) {
   if (radius > layer.maxRadius && isSweepCollider(body)) layer.maxRadius = radius;
 }
 
+// Ordinary motion, weapons and sensors need only the authored radius. Fit
+// physical skins once on demand for powers and effects, after any refit.
+// Only reconciled numeric lanes defer this work. Mixed-id ties preserve the
+// original exception order, and resident cover is fitted once at publication.
+function fitPhysicalSkins(layer) {
+  const { rows, exceptional, exceptions, grid } = layer;
+  for (let i = 0; i < rows.length; i++) {
+    if (exceptional[i]) continue;
+    const radius = rows[i].physicsBody?.radius;
+    if (!Number.isFinite(radius) || radius <= layer.maxBodyRadius) continue;
+    if (radius > grid.cellSize) {
+      exceptional[i] = 1;
+      exceptions.push(i);
+    } else layer.maxBodyRadius = radius;
+  }
+  layer.skinsPending = false;
+}
+
 function includeRelocatedRows(layer) {
   for (let i = 0; i < layer.relocated.length; i++) {
     const row = layer.relocated[i];
@@ -78,7 +103,8 @@ function includeRelocatedRows(layer) {
   }
 }
 
-function beginBins(layer, origin, moving) {
+function beginBins(layer, origin, moving, size = SPATIAL_SECTOR) {
+  if (layer.grid.cellSize !== size) layer.grid = createCsrGrid({ cellSize: size });
   // Cover is already revision-gated. Moving slots can keep their cell across
   // ticks even if the body occupying a slot changed. Refit live poses, radii
   // and membership in the same walk, without a second roster comparison.
@@ -92,7 +118,7 @@ function beginBins(layer, origin, moving) {
 
 function binBody(layer, body, px, pz) {
   const row = layer.count++;
-  if (row === layer.hits.length) {
+  if (row === layer.x.length) {
     const capacity = Math.max(row * 2, 128);
     const x = new Float64Array(capacity), z = new Float64Array(capacity);
     const exceptional = new Uint8Array(capacity);
@@ -102,7 +128,7 @@ function binBody(layer, body, px, pz) {
     layer.x = x;
     layer.z = z;
     layer.exceptional = exceptional;
-    layer.hits = new Int32Array(capacity);
+    layer.hits = new Int32Array(capacity * 2); // [begin, end) per nonempty strip
     layer.rebuild = true;
   }
   layer.rows[row] = body;
@@ -141,12 +167,6 @@ function binLayer(layer, source, origin, exclude) {
   if (shots) finishBins(shots);
 }
 
-function addSupplement(query, body) {
-  const shot = body.type === 'projectile';
-  const previous = shot ? query.spawned : query.shots.spawned;
-  if (previous.size) previous.delete(body);
-  (shot ? query.shots : query).spawned.add(body);
-}
 
 // Core publishes spatialStaticVersion on repair removal, reclassification
 // and geometry refresh. The dressing owner folds its own physical generation
@@ -162,6 +182,7 @@ function refreshCover(query, state, midStep) {
   if (cover.roster === roster && cover.sector === sector) return;
   cover.roster = roster;
   cover.sector = sector;
+  query.obstacleCover.length = 0;
   query.counts.coverRebuilds++;
   cover.members.clear();
   for (let i = 0; i < statics.length; i++) cover.members.add(statics[i]);
@@ -195,12 +216,14 @@ function buildGrid(state, snapshotMovers) {
     query.cover = createLayer();
     query.cover.members = new Set();
     query.spawned = new Set();
-    query.byOffset = [];
+    query.byOffset = { slots: [], words: new Int32Array(0) };
     query.request = {};
     // Pending perf counters; core flushes them into state.perfRuntime once per step.
     query.counts = { builds: 0, rebuilds: 0, coverRebuilds: 0, refits: 0, queries: 0, candidates: 0 };
     query.byListPosition = (a, b) => entityListPosition(query.source, a) - entityListPosition(query.source, b);
-    query.byLayer = (a, b) => query.cover.members.has(a) - query.cover.members.has(b) || compareBodies(a, b);
+    query.obstacleCover = [];
+    // Only the reconciled, disjoint mover/shot/passive lanes take this path.
+    // A foreign or incomplete roster goes through binLayer's cover check.
     query.admitPose = (body, x, z) => {
       if (Number.isFinite(x) && Number.isFinite(z)) {
         binBody(body.type === 'projectile' ? query.shots : query, body, x, z);
@@ -214,7 +237,11 @@ function buildGrid(state, snapshotMovers) {
   query.source = state.entityList || NO_BODIES;
   query.spawned.clear();
   query.shots.spawned.clear();
+  query.mayOverlap = false;
   refreshCover(query, state, false);
+  // Moving bins exclude fixed cover at build time. Recheck membership only
+  // if cover is replaced between the build and a query in this same tick.
+  query.binnedCover = query.cover.roster;
   const index = state.entityIndex;
   const origin = state.world?.frameOrigin;
   // Core's mover, bound shot, passive and cover lanes partition a reconciled list. Queries sort by unique numeric id,
@@ -224,8 +251,13 @@ function buildGrid(state, snapshotMovers) {
       && index._sourceList === query.source && index._sourceLength === query.source.length
       && index.movables.length + index.spatialPassive.length + query.cover.members.size
         + projectileStoreFor(state).boundCount === query.source.length) {
-    beginBins(query, origin, true);
-    beginBins(query.shots, origin, true);
+    query.numericLane = query.shots.numericLane = true;
+    // Short sweeps dominate packed Swarm fights. Quarter the area of each
+    // visited cell there. Only disjoint numeric lanes allow a different
+    // traversal order. Mixed-key ties retain the source grid above.
+    const size = state.run?.ruleset === 'swarm' ? SWARM_BIN : SPATIAL_SECTOR;
+    beginBins(query, origin, true, size);
+    beginBins(query.shots, origin, true, size);
     snapshotMovers(state, query.admitPose);
     for (const body of index.spatialPassive) {
       if (body?.pos && body.alive !== false) query.admitPose(body, body.pos.x, body.pos.z);
@@ -233,23 +265,20 @@ function buildGrid(state, snapshotMovers) {
     finishBins(query);
     finishBins(query.shots);
   } else {
+    query.numericLane = query.shots.numericLane = false;
     binLayer(query, query.source, origin, query.cover.members);
     if (snapshotMovers) snapshotMovers(state);
   }
   return query;
 }
 
-function currentGrid(state) {
-  const query = STEP_QUERIES.get(state);
-  return query && query.tick === state.tick && query.source === (state.entityList || NO_BODIES) ? query : null;
-}
 
 export function hasStepSpatialQuery(state) {
   return currentGrid(state)?.published === true;
 }
 
-export function stepSpatialCellSize(state) {
-  return (currentGrid(state) ?? stepSpatialQuery(state)).grid.cellSize;
+export function stepSpatialCellSize() {
+  return SPATIAL_SECTOR;
 }
 
 function stepSpatialQuery(state) {
@@ -301,10 +330,6 @@ export function queryRestoredSleepGrid(index, x, z, radius, out) {
   }
 }
 
-export function recordStepSpatialSpawn(state, body) {
-  const query = currentGrid(state);
-  if (query) addSupplement(query, body);
-}
 
 // Moves this step's grid work into the perf runtime (Combat Lab, perf reports). Counting is a
 // few integer adds per query; the flush happens once per step beside the lifetime sweep.
@@ -340,12 +365,13 @@ function refitBounds(query, stepS) {
   resetBounds(query);
   const { rows, x, z, originX, originZ } = query;
   for (let row = 0; row < rows.length; row++) {
-    const body = rows[row];
-    if (body.alive === false || !body.pos) continue;
-    const dx = body.pos.x - originX - x[row], dz = body.pos.z - originZ - z[row];
+    const body = rows[row], pos = body.pos;
+    if (body.alive === false || !pos) continue;
+    const dx = pos.x - originX - x[row], dz = pos.z - originZ - z[row];
     let displacement = Math.max(Math.abs(dx), Math.abs(dz));
-    if (stepS && body.vel && body.type !== 'projectile') {
-      displacement += stepS * Math.max(Math.abs(body.vel.x || 0), Math.abs(body.vel.z || 0));
+    const vel = stepS && body.vel;
+    if (vel && body.type !== 'projectile') {
+      displacement += stepS * Math.max(Math.abs(vel.x || 0), Math.abs(vel.z || 0));
     }
     boundRow(query, row, body, displacement);
   }
@@ -356,85 +382,145 @@ function compareBodies(a, b) {
   return compareStableIds(a.id, b.id);
 }
 
-// A whole wing can see most of a wave. Scatter contiguous ids into reusable
-// slots instead of comparison sorting hundreds of contacts every fixed step.
-// Sparse sector ids, mixed keys and duplicates keep the stable general order.
-function orderBodies(out, slots) {
-  if (out.length < 48) return out.sort(compareBodies);
-  let lo = Infinity, hi = -Infinity;
-  for (let i = 0; i < out.length; i++) {
+// Numeric ids dominate flight. A sparse span still only needs one occupancy
+// word per 32 ids. Non-numeric ids and duplicates retain the stable general sort.
+function orderBodies(out, scratch) {
+  const n = out.length;
+  let lo = Infinity, hi = -Infinity, sorted = true;
+  for (let i = 0; i < n; i++) {
     const id = out[i].id;
     if (!Number.isSafeInteger(id)) return out.sort(compareBodies);
     if (id < lo) lo = id;
-    if (id > hi) hi = id;
-    if (hi - lo > out.length * 4) return out.sort(compareBodies);
+    if (id < hi) sorted = false;
+    else hi = id;
+  }
+  if (sorted) return out;
+  if (n <= 20) {
+    for (let i = 1; i < n; i++) {
+      const body = out[i];
+      let j = i;
+      while (j && out[j - 1].id > body.id) { out[j] = out[j - 1]; j--; }
+      out[j] = body;
+    }
+    return out;
   }
   const span = hi - lo + 1;
-  for (let i = 0; i < out.length; i++) {
+  if (span > n * 128 || span > 65536) return out.sort(compareBodies);
+  const wordCount = (span + 31) >>> 5;
+  if (scratch.words.length < wordCount) {
+    const capacity = Math.max(wordCount, scratch.words.length * 2, 8);
+    scratch.words = new Int32Array(capacity);
+    scratch.slots = new Array(capacity * 32).fill(null);
+  }
+  const { slots, words } = scratch;
+  for (let i = 0; i < n; i++) {
     const slot = out[i].id - lo;
     if (slots[slot]) {
       slots.fill(null, 0, span);
+      words.fill(0, 0, wordCount);
       return out.sort(compareBodies);
     }
     slots[slot] = out[i];
+    words[slot >>> 5] |= 1 << slot;
   }
-  for (let i = 0, j = 0; i < span; i++) {
-    if (slots[i]) out[j++] = slots[i];
-    slots[i] = null;
+  for (let w = 0, j = 0; w < wordCount; w++) {
+    let bits = words[w];
+    if (!bits) continue;
+    words[w] = 0;
+    do {
+      const slot = w * 32 + 31 - Math.clz32(bits & -bits);
+      out[j++] = slots[slot];
+      slots[slot] = null;
+      bits &= bits - 1;
+    } while (bits);
   }
   return out;
 }
 
-function appendCandidate(body, dressing, request, out) {
+// Order a narrowed query without re-gathering the rejected candidates.
+export function orderStepBodies(state, out) {
+  if (out.length > 1) orderBodies(out, (currentGrid(state) ?? stepSpatialQuery(state)).byOffset);
+  return out;
+}
+
+function appendCandidate(body, dressing, request, out, count) {
   const { mask, x, z, radius, stepS } = request;
-  if (body.alive === false || !body.pos || ((mask & SOLID) && !isSweepCollider(body))) return;
-  if ((mask & COLLIDABLE) && (!body.alive || !body.collides)) return;
-  const type = body.type;
-  if ((mask & EXCLUDE_BOLTS) && type === 'projectile' && isPlainBoundBullet(body)) return;
-  const group = dressing ? DRESSING : type === 'ship' || type === 'drone' ? CRAFT
-    : type === 'asteroid' || type === 'wreck' ? MASS : OTHER;
-  if (!(mask & group)) return;
+  const pos = body.pos;
+  if (body.alive === false || !pos || ((mask & SOLID) && !isSweepCollider(body))) return count;
+  if ((mask & COLLIDABLE) && (!body.alive || !body.collides)) return count;
+  if (dressing) {
+    if (!(mask & DRESSING)) return count;
+  } else if ((mask & ENTITIES) !== ENTITIES) {
+    const type = body.type;
+    const group = type === 'ship' || type === 'drone' ? CRAFT
+      : type === 'asteroid' || type === 'wreck' ? MASS : type === 'pickup' ? PICKUP | OTHER : OTHER;
+    if (!(mask & group)) return count;
+  }
   const reach = radius + (mask & COLLISION_RADIUS ? outerRadius(body, body.radius || 0)
     : (mask & (SOLID | FOOTPRINT)) ? body.radius || 0 : 0);
   if (request.box) {
-    const travelX = stepS && body.vel ? Math.abs(body.vel.x || 0) * stepS : 0;
-    const travelZ = stepS && body.vel ? Math.abs(body.vel.z || 0) * stepS : 0;
-    if (body.pos.x < request.left - reach - travelX || body.pos.x > request.right + reach + travelX ||
-        body.pos.z < request.top - reach - travelZ || body.pos.z > request.bottom + reach + travelZ) return;
+    const vel = stepS && body.vel;
+    const travelX = vel ? Math.abs(vel.x || 0) * stepS : 0;
+    const px = pos.x;
+    if (px < request.left - reach - travelX || px > request.right + reach + travelX) return count;
+    const travelZ = vel ? Math.abs(vel.z || 0) * stepS : 0;
+    const pz = pos.z;
+    if (pz < request.top - reach - travelZ || pz > request.bottom + reach + travelZ) return count;
   } else {
-    const dx = body.pos.x - x, dz = body.pos.z - z;
-    if (!(dx * dx + dz * dz <= reach * reach)) return;
+    const dx = pos.x - x, dz = pos.z - z;
+    const d2 = dx * dx + dz * dz;
+    if (mask & OPEN_RADIUS ? !(d2 < reach * reach) : !(d2 <= reach * reach)) return count;
   }
-  out.push(body);
+  if ((mask & (EXCLUDE_BOLTS | EXCLUDE_PROJECTILES)) && body.type === 'projectile'
+      && ((mask & EXCLUDE_PROJECTILES) || isPlainBoundBullet(body))) return count;
+  out[count++] = body;
+  return count;
 }
 
-function gatherLayer(query, layer, request, out) {
-  if (!layer.rows.length) return;
-  const { grid, rows, hits, exceptions, exceptional, originX, originZ } = layer;
+function gatherLayer(query, layer, request, out, outCount) {
   const { mask, radius, left, right, top, bottom } = request;
+  const cover = query.cover;
+  // Resident dressing is a suffix of cover. Entity-only queries can skip
+  // whole dressing-only sectors, including their oversized exception rows.
+  const limit = layer === cover && !(mask & DRESSING) ? cover.entityCount : layer.rows.length;
+  if (!limit) return outCount;
+  const { grid, rows, hits, exceptions, exceptional, originX, originZ } = layer;
+  if ((mask & COLLISION_RADIUS) && layer.skinsPending) fitPhysicalSkins(layer);
   const pad = radius + layer.displacement +
     (mask & SOLID ? layer.maxRadius : mask & FOOTPRINT ? layer.maxBodyRadius : 0);
-  const count = grid.queryBounds(left - originX - pad, top - originZ - pad,
-    right - originX + pad, bottom - originZ + pad, hits);
-  const cover = query.cover;
-  for (let i = 0; i < count + exceptions.length; i++) {
-    const row = i < count ? hits[i] : exceptions[i - count];
-    if (i < count && (row >= rows.length || exceptional[row])) continue;
-    const body = rows[row];
-    if (layer !== cover && (cover.members.has(body)
-      || (body.type === 'projectile' ? query.shots : query).spawned.has(body))) continue;
-    appendCandidate(body, layer === cover && row >= cover.entityCount, request, out);
+  const count = grid.queryRanges(left - originX - pad, top - originZ - pad,
+    right - originX + pad, bottom - originZ + pad, hits, true);
+  const checkCover = layer !== cover && cover.roster !== query.binnedCover;
+  const checkSpawns = layer !== cover && query.mayOverlap;
+  // Read the matching runs directly, then visit displaced and oversized
+  // rows exactly once at the end. No per-neighbour copying into scratch.
+  const sorted = grid.sortedRows;
+  for (let i = 0; i <= count; i += 2) {
+    const regular = i < count;
+    const source = regular ? sorted : exceptions;
+    const end = regular ? hits[i + 1] : exceptions.length;
+    for (let k = regular ? hits[i] : 0; k < end; k++) {
+      const row = source[k];
+      if (row >= limit || (regular && exceptional[row])) continue;
+      const body = rows[row];
+      if (checkCover && cover.members.has(body)) continue;
+      if (checkSpawns && (body.type === 'projectile' ? query.shots : query).spawned.has(body)) continue;
+      outCount = appendCandidate(body, layer === cover && row >= cover.entityCount, request, out, outCount);
+    }
   }
+  return outCount;
 }
 
 // A point queries a disc. A segment queries its padded box, leaving the exact
 // time of contact to the proxy or mine owner. Select the order after gathering
 // so a steering query doesn't have to sort its neighbours twice.
-function collectStepCandidates(state, pos, radius, out, mask, end, stepS) {
-  out.length = 0;
-  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return;
+function collectStepCandidates(state, pos, radius, out, mask, end, stepS, splitCover = false) {
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) {
+    out.length = 0;
+    return;
+  }
   const query = stepSpatialQuery(state);
-  gatherCandidates(query, pos, radius, out, mask, end, stepS);
+  gatherCandidates(query, pos, radius, out, mask, end, stepS, splitCover ? query.obstacleCover : out, false);
   return query;
 }
 
@@ -443,49 +529,100 @@ export function queryStepCandidates(state, pos, radius, out, mask, end = null, s
   return out.length > 1 ? orderBodies(out, query.byOffset) : out;
 }
 
-// Cohorts order their own steering records by string id. Only live physical
-// neighbours enter that sort, including coasting hulls but excluding ordinary bolts.
-export function gatherStepNeighbors(state, pos, radius, out) {
-  collectStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE | EXCLUDE_BOLTS);
+// Nearby shots share a conservative box only between hit/promotion callbacks.
+// Keep its raw grid order. Filter each segment with its own exact radius before
+// ordering, including mixed-id ties and the oversized cover exceptions.
+export function queryStepVolley(state, start, end, radius, out, group) {
+  const left = Math.min(start.x, end.x), right = Math.max(start.x, end.x);
+  const top = Math.min(start.z, end.z), bottom = Math.max(start.z, end.z);
+  const { lo, hi, rows } = group;
+  if (!(radius >= 0 && radius <= group.radius && left >= lo.x && right <= hi.x && top >= lo.z && bottom <= hi.z)) {
+    // Fraction of a physical bin, independent of projectile speed and range.
+    const extra = SWARM_BIN / 4;
+    lo.x = left - extra; lo.z = top - extra;
+    hi.x = right + extra; hi.z = bottom + extra;
+    group.radius = collectStepCandidates(state, lo, radius, rows, STEP_MASK.COLLIDERS, hi) ? radius : -1;
+  }
+  let count = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const body = rows[i], pos = body.pos;
+    const reach = radius + (body.radius || 0);
+    const x = pos.x;
+    if (x < left - reach || x > right + reach) continue;
+    const z = pos.z;
+    if (z < top - reach || z > bottom + reach) continue;
+    out[count++] = body;
+  }
+  out.length = count;
+  return orderStepBodies(state, out);
+}
+
+// Keep physical neighbours unordered until the caller has narrowed its
+// domain. Cohorts query centres, surface witnesses include body footprints.
+export function gatherStepNeighbors(state, pos, radius, out, footprint = false) {
+  collectStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE | EXCLUDE_BOLTS | (footprint ? FOOTPRINT : 0));
+  return out;
+}
+
+// Pickup contention follows the collector/pod lane, not spatial id order.
+// Skip the shot layer and leave ranking to the owner after its live checks.
+export function gatherPickupPartners(state, source, byCollector, out) {
+  collectStepCandidates(state, source.pos, source.radius || 0, out, (byCollector ? PICKUP : CRAFT) | FOOTPRINT);
   return out;
 }
 
 // Hulls have their own reciprocal steering grid. Keep moving obstacles (including
 // new arrivals) ahead of fixed cover on equal gaps, then break ties by stable id.
 export function queryStepObstacles(state, pos, radius, out) {
-  const query = collectStepCandidates(state, pos, radius, out, (MASS | OTHER) | SOLID | FOOTPRINT);
-  return out.length > 1 ? out.sort(query.byLayer) : out;
+  const query = collectStepCandidates(state, pos, radius, out, (MASS | OTHER) | SOLID | FOOTPRINT, null, 0, true);
+  if (!query) return out;
+  // The grid already separates fixed and moving obstacles. Preserve that
+  // split instead of asking the cover Set twice on every sort comparison.
+  const fixed = query.obstacleCover;
+  if (out.length > 1) orderBodies(out, query.byOffset);
+  if (fixed.length > 1) orderBodies(fixed, query.byOffset);
+  let n = out.length;
+  for (let i = 0; i < fixed.length; i++) out[n++] = fixed[i];
+  return out;
 }
 
-function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) {
-  const before = out.length;
-  gatherInto(query, pos, radius, out, mask, end, stepS);
-  query.counts.queries++;
-  query.counts.candidates += out.length - before;
-}
-
-function gatherInto(query, pos, radius, out, mask, end, stepS) {
+function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0, coverOut = out, append = true) {
+  const split = coverOut !== out;
+  const before = append ? out.length : 0;
+  const coverBefore = split && append ? coverOut.length : 0;
+  let outCount = before;
+  let coverCount = coverBefore;
   const request = query.request;
   request.mask = mask;
   request.radius = radius;
   request.stepS = stepS;
   request.box = !!end || !!(mask & FOOTPRINT);
-  request.x = pos.x;
-  request.z = pos.z;
-  request.left = end ? Math.min(pos.x, end.x) : pos.x;
-  request.right = end ? Math.max(pos.x, end.x) : pos.x;
-  request.top = end ? Math.min(pos.z, end.z) : pos.z;
-  request.bottom = end ? Math.max(pos.z, end.z) : pos.z;
-  gatherLayer(query, query, request, out);
-  const includeShots = (mask & OTHER) && !(mask & SOLID);
-  if (includeShots) gatherLayer(query, query.shots, request, out);
-  if (mask & (MASS | OTHER | DRESSING)) gatherLayer(query, query.cover, request, out);
-  for (const body of query.spawned) {
-    if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
+  const { x, z } = pos;
+  request.x = x;
+  request.z = z;
+  request.left = end ? Math.min(x, end.x) : x;
+  request.right = end ? Math.max(x, end.x) : x;
+  request.top = end ? Math.min(z, end.z) : z;
+  request.bottom = end ? Math.max(z, end.z) : z;
+  const includeShots = (mask & OTHER) && !(mask & (SOLID | EXCLUDE_PROJECTILES));
+  outCount = gatherLayer(query, query, request, out, outCount);
+  if (includeShots) outCount = gatherLayer(query, query.shots, request, out, outCount);
+  // Pickups, like craft, always live in the movable lane.
+  if (mask & (MASS | OTHER | DRESSING)) {
+    if (split) coverCount = gatherLayer(query, query.cover, request, coverOut, coverCount);
+    else outCount = gatherLayer(query, query.cover, request, out, outCount);
   }
-  if (includeShots) for (const body of query.shots.spawned) {
-    if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
+  const checkCover = query.mayOverlap || query.cover.roster !== query.binnedCover;
+  if (query.spawned.size) for (const body of query.spawned) {
+    if (!checkCover || !query.cover.members.has(body)) outCount = appendCandidate(body, false, request, out, outCount);
   }
+  if (includeShots && query.shots.spawned.size) for (const body of query.shots.spawned) {
+    if (!checkCover || !query.cover.members.has(body)) outCount = appendCandidate(body, false, request, out, outCount);
+  }
+  out.length = outCount;
+  if (split) coverOut.length = coverCount;
+  query.counts.queries++;
+  query.counts.candidates += (outCount - before) + (split ? coverCount - coverBefore : 0);
 }
 
 // Nearby is a broad phase. Keep a body's authored footprint even when its
@@ -510,12 +647,61 @@ export function queryCollidableCenters(state, pos, radius, out = []) {
   if (hasStepSpatialQuery(state)) {
     return queryStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE);
   }
-  out.length = 0;
-  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) return out;
-  const request = { mask: ENTITIES | COLLIDABLE, x: pos.x, z: pos.z, radius };
-  for (const body of entityIndexLane(state, 'collidables') || state.entityList || NO_BODIES) {
-    if (body) appendCandidate(body, false, request, out);
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) {
+    out.length = 0;
+    return out;
   }
+  const request = { mask: ENTITIES | COLLIDABLE, x: pos.x, z: pos.z, radius };
+  let count = 0;
+  for (const body of entityIndexLane(state, 'collidables') || state.entityList || NO_BODIES) {
+    if (body) count = appendCandidate(body, false, request, out, count);
+  }
+  out.length = count;
+  return out;
+}
+
+// Planet bands can span most of a sector. The two typed lanes avoid gathering
+// and sorting every collidable rock, prop and projectile inside that radius.
+// A cold or mixed-id grid retains the original source order and stable ties.
+export function queryCraftAndPayloadCenters(state, pos, radius, out = []) {
+  const grid = currentGrid(state);
+  const index = state.entityIndex;
+  if (!grid?.published || grid.mayOverlap || !index?._numericSpatialIds || !entityIndexFresh(state)
+      || index._indexedIds.size !== state.entityList.length
+      || !Array.isArray(index.shipLike) || !Array.isArray(index.payloads)) {
+    queryCollidableCenters(state, pos, radius, out);
+    let count = 0;
+    for (const body of out) {
+      if (body.type === 'ship' || body.type === 'drone' || body.type === 'payload') out[count++] = body;
+    }
+    out.length = count;
+    return out;
+  }
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) {
+    out.length = 0;
+    return out;
+  }
+  const request = { mask: ENTITIES | COLLIDABLE, x: pos.x, z: pos.z, radius };
+  let count = 0;
+  for (const body of index.shipLike) count = appendCandidate(body, false, request, out, count);
+  for (const body of index.payloads) count = appendCandidate(body, false, request, out, count);
+  out.length = count;
+  grid.counts.queries++;
+  grid.counts.candidates += count;
+  return count > 1 ? orderBodies(out, grid.byOffset) : out;
+}
+
+// Callers with a narrower contact set can order only the surviving rows.
+export function gatherStepRadius(state, pos, radius, out, open = false) {
+  collectStepCandidates(state, pos, radius, out, open ? ENTITIES | OPEN_RADIUS : ENTITIES);
+  return out;
+}
+
+// Attack sensors need craft and authored targets on arbitrary body types.
+// Skip the whole shot grid, including arrivals since publication. The mask
+// also rejects shots in an irregular fixed-cover or fallback roster.
+export function gatherStepNonProjectiles(state, pos, radius, out) {
+  collectStepCandidates(state, pos, radius, out, ENTITIES | EXCLUDE_PROJECTILES);
   return out;
 }
 
@@ -557,40 +743,14 @@ function liveEntityForId(state, id) {
   return entity && entity.alive ? entity : null;
 }
 
-function candidateMatches(
-  entity,
-  entityType,
-  team,
-  eligible = null,
-  eligibleForRequest = null,
-  request = null,
-  state = null,
-) {
-  return !!(entity && entity.pos
-    && (entityType == null || entity.type === entityType)
-    && (team == null || entity.team === team)
-    && (!eligible || eligible(entity))
-    && (!eligibleForRequest || eligibleForRequest(entity, request, state)));
+function candidateMatches(entity, entityType, team) {
+  return entity?.pos && (entityType == null || entity.type === entityType)
+    && (team == null || entity.team === team);
 }
 
-function considerNearest(state, request, id, entityType, team, eligible, eligibleForRequest, diagnostics = null) {
-  if (id == null || id === request.sourceEntityId || request.seenIds.has(id)) return;
-  request.seenIds.add(id);
-  if (diagnostics) diagnostics.queryCandidates++;
-
-  const entity = liveEntityForId(state, id);
-  if (entity && !entity.collides && diagnostics) diagnostics.exceptionalCandidates++;
-  if (!candidateMatches(entity, entityType, team, eligible, eligibleForRequest, request, state)) return;
-  const dx = entity.pos.x - request.x;
-  const dz = entity.pos.z - request.z;
-  const distanceSq = dx * dx + dz * dz;
-  if (distanceSq < request.bestDistanceSq || (
-    request.resultId != null && distanceSq === request.bestDistanceSq
-      && compareStableIds(id, request.resultId) < 0
-  )) {
-    request.bestDistanceSq = distanceSq;
-    request.resultId = id;
-  }
+function eligibleCandidate(entity, eligible, eligibleForRequest, request, state) {
+  return (!eligible || eligible(entity))
+    && (!eligibleForRequest || eligibleForRequest(entity, request, state));
 }
 
 /**
@@ -613,7 +773,8 @@ export function findNearestEntityIdFullScan(state, request, options = {}) {
   for (let index = 0; index < source.length; index++) {
     const sourceEntity = source[index];
     const entity = liveEntityForId(state, sourceEntity && sourceEntity.id);
-    if (!candidateMatches(entity, entityType, team, eligible, eligibleForRequest, request, state)
+    if (!candidateMatches(entity, entityType, team)
+      || !eligibleCandidate(entity, eligible, eligibleForRequest, request, state)
       || entity.id === request.sourceEntityId) continue;
     const dx = entity.pos.x - x;
     const dz = entity.pos.z - z;
@@ -630,11 +791,12 @@ export function findNearestEntityIdFullScan(state, request, options = {}) {
 }
 
 /**
- * Resolve a batch of nearest-entity requests against the current step grid. Request objects,
- * candidate arrays, and dedupe sets grow to a high-water mark and are then reused. Candidate object
- * references are cleared before execute() returns; callers retain only scalar request/result IDs.
+ * Resolve a batch against the current step grid. Requests are pooled. Their candidate array
+ * and dedupe set are shared scratch, released before execute() returns. Only scalar request
+ * and result IDs survive the batch.
  * `eligible` is a shared candidate gate; optional `eligibleForRequest(candidate, request, state)`
- * handles observer-specific filtering before nearest/tie selection. Do not retain the pooled request.
+ * handles observer-specific filtering before accepting a winner. Both must be pure predicates.
+ * Out-of-range and already outranked candidates may skip them. Do not retain the pooled request.
  */
 export function createNearestEntityQueryService(initialState, options = {}) {
   let state = initialState;
@@ -647,6 +809,7 @@ export function createNearestEntityQueryService(initialState, options = {}) {
   const rejectShadowMismatch = options.rejectShadowMismatch !== false;
   const requests = [];
   const requestPool = [];
+  const candidates = [], seenIds = new Set();
   const mask = entityType === 'ship' || entityType === 'drone' ? CRAFT : ENTITIES;
   // An external, non-stepping owner can publish a birth before updating its fallback lane.
   const fallbackSpawns = new Set();
@@ -676,10 +839,11 @@ export function createNearestEntityQueryService(initialState, options = {}) {
   }
 
   function begin() {
+    // A predicate may have thrown before execute released the scratch.
+    if (candidates.length) candidates.length = 0;
+    if (seenIds.size) seenIds.clear();
     for (let index = 0; index < requests.length; index++) {
       const request = requests[index];
-      request.out.length = 0;
-      request.seenIds.clear();
       request.requestId = null;
       request.sourceEntityId = null;
       request.resultId = null;
@@ -702,8 +866,8 @@ export function createNearestEntityQueryService(initialState, options = {}) {
         z: 0,
         r: 0,
         radiusSq: 0,
-        out: [],
-        seenIds: new Set(),
+        out: candidates,
+        seenIds,
         resultId: null,
         bestDistanceSq: 0,
       };
@@ -720,8 +884,6 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     entry.z = Number.isFinite(nextZ) ? nextZ : 0;
     entry.r = Number.isFinite(nextX) && Number.isFinite(nextZ) ? nextRadius : 0;
     entry.radiusSq = entry.r * entry.r;
-    entry.out.length = 0;
-    entry.seenIds.clear();
     entry.resultId = null;
     entry.bestDistanceSq = entry.radiusSq;
     requests.push(entry);
@@ -756,6 +918,90 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     return state && Array.isArray(state.entityList) ? state.entityList : [];
   }
 
+  function consider(entry, id, entity, distanceSq) {
+    if (id === entry.sourceEntityId) return;
+    diagnostics.queryCandidates++;
+    if (entity && !entity.collides) diagnostics.exceptionalCandidates++;
+    if (!candidateMatches(entity, entityType, team)) return;
+    if (distanceSq === undefined) {
+      const dx = entity.pos.x - entry.x, dz = entity.pos.z - entry.z;
+      distanceSq = dx * dx + dz * dz;
+    }
+    if (distanceSq < entry.bestDistanceSq || (
+      entry.resultId != null && distanceSq === entry.bestDistanceSq
+        && compareStableIds(id, entry.resultId) < 0
+    )) {
+      // Only a potential winner needs the observer's full hostility decision.
+      if (!eligibleCandidate(entity, eligible, eligibleForRequest, entry, state)) return;
+      entry.bestDistanceSq = distanceSq;
+      entry.resultId = id;
+    }
+  }
+
+  // The unindexed source and its late arrivals are common to the whole batch.
+  function considerFallback(id) {
+    if (id == null || seenIds.has(id)) return;
+    seenIds.add(id);
+    const entity = liveEntityForId(state, id);
+    for (const entry of requests) consider(entry, id, entity);
+  }
+
+  // Several haulers often ask about the same small fleet. One walk over the
+  // numeric moving lane resolves each craft once, then tests each pilot's
+  // own radius. Preserve the spatial route for sparse, mixed or changing rosters.
+  function scanFleet(grid) {
+    // These cutovers only select the cheaper traversal. Neither path limits results.
+    if (mask !== CRAFT || requests.length < 3 || !grid.numericLane || grid.spawned.size
+      || grid.cover.roster !== grid.binnedCover || grid.rows.length > requests.length * 32
+      || !(state.entityIndex?.shipLike?.length <= 64)) return false;
+    for (let i = 0; i < grid.rows.length; i++) {
+      const body = grid.rows[i];
+      if ((body.type !== 'ship' && body.type !== 'drone') || body.alive === false || !body.pos) continue;
+      const id = body.id;
+      // A raw teleport before synchronization may still be in a distant
+      // bucket. Use the original cell search until that pose is refitted.
+      if (!Number.isFinite(id) || seenIds.has(id) || liveEntityForId(state, id) !== body
+        || (!grid.exceptional[i] && (Math.abs(body.pos.x - grid.originX - grid.x[i]) > grid.displacement
+          || Math.abs(body.pos.z - grid.originZ - grid.z[i]) > grid.displacement))) {
+        candidates.length = 0;
+        seenIds.clear();
+        return false;
+      }
+      seenIds.add(id);
+      candidates.push(body);
+    }
+    seenIds.clear();
+    for (const entry of requests) {
+      if (!entry.r) continue;
+      grid.counts.queries++;
+      for (const entity of candidates) {
+        const dx = entity.pos.x - entry.x, dz = entity.pos.z - entry.z;
+        const distanceSq = dx * dx + dz * dz;
+        if (!(distanceSq <= entry.radiusSq)) continue;
+        grid.counts.candidates++;
+        consider(entry, entity.id, entity, distanceSq);
+      }
+    }
+    return true;
+  }
+
+  function scanCells(grid) {
+    for (const entry of requests) {
+      if (!entry.r) continue;
+      seenIds.clear();
+      gatherCandidates(grid, entry, entry.r, candidates, mask, null, 0, candidates, false);
+      // Numeric ties have a total order. With mixed keys, 7 and '7' compare
+      // equal, so replay the oracle's list order across cells and layers.
+      if (candidates.length > 1 && candidates.some(hasNonNumericId)) candidates.sort(grid.byListPosition);
+      for (const candidate of candidates) {
+        const id = candidate.id;
+        if (id == null || id === entry.sourceEntityId || seenIds.has(id)) continue;
+        seenIds.add(id);
+        consider(entry, id, liveEntityForId(state, id));
+      }
+    }
+  }
+
   function execute() {
     const requestCount = requests.length;
     diagnostics.lastBatchRequests = requestCount;
@@ -772,39 +1018,16 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     if (grid?.published) {
       diagnostics.spatialBatches++;
       refreshCover(grid, state, true);
-      for (const entry of requests) {
-        if (!entry.r) continue;
-        const candidates = entry.out;
-        gatherCandidates(grid, entry, entry.r, candidates, mask);
-        // Numeric ties have a total order. With mixed keys, 7 and '7' compare
-        // equal, so replay the oracle's list order across cells and layers.
-        if (candidates.length > 1 && candidates.some(hasNonNumericId)) candidates.sort(grid.byListPosition);
-        for (const candidate of candidates) {
-          considerNearest(
-            state, entry, candidate.id, entityType, team, eligible, eligibleForRequest, diagnostics,
-          );
-        }
-      }
+      if (!scanFleet(grid)) scanCells(grid);
     } else {
       diagnostics.fallbackBatches++;
-      const source = fallbackSource();
-      for (let candidateIndex = 0; candidateIndex < source.length; candidateIndex++) {
-        const candidate = source[candidateIndex];
-        const id = candidate && candidate.id;
-        for (let requestIndex = 0; requestIndex < requestCount; requestIndex++) {
-          considerNearest(
-            state, requests[requestIndex], id, entityType, team, eligible, eligibleForRequest, diagnostics,
-          );
-        }
-      }
-      for (const id of fallbackSpawns) {
-        for (const entry of requests) {
-          considerNearest(state, entry, id, entityType, team, eligible, eligibleForRequest, diagnostics);
-        }
-      }
+      for (const candidate of fallbackSource()) considerFallback(candidate?.id);
+      for (const id of fallbackSpawns) considerFallback(id);
       diagnostics.spawnSupplements += fallbackSpawns.size;
     }
     fallbackSpawns.clear();
+    candidates.length = 0;
+    seenIds.clear();
 
     let mismatch = null;
     for (let requestIndex = 0; requestIndex < requestCount; requestIndex++) {
@@ -820,8 +1043,6 @@ export function createNearestEntityQueryService(initialState, options = {}) {
           }
         }
       }
-      entry.out.length = 0;
-      entry.seenIds.clear();
     }
 
     diagnostics.lastBatchCandidates = diagnostics.queryCandidates - candidatesBefore;

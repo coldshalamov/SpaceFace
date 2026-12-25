@@ -5,10 +5,8 @@
 
 import { GRAVEDIGGER } from '../data/gravedigger.js';
 import { mopEligible } from './mopRules.js';
+import { finiteXZ } from '../core/math.js';
 
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
 function speedOf(e) {
   return finiteXZ(e?.vel) ? Math.hypot(e.vel.x, e.vel.z) : 0;
 }

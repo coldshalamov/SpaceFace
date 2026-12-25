@@ -19,6 +19,7 @@
 // within towGraceS of it). The spawn delay is sector-relative, never absolute simTime.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
@@ -54,12 +55,7 @@ export const ORPHAN_TUNING = Object.freeze({
  * Eligibility: an ambient civilian hull that will file around the orphan (not the player).
  */
 export function isOrphanFiler(entity, rec = null, state = null) {
-  if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) return false;
-  if (state && entity.id === state.playerId) return false;
-  const data = entity.data || {};
-  if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-  if (data.disabled || data.derelict || data.orphanWreck) return false;
-  return true;
+  return reactionHull(entity, state) && !entity.data?.orphanWreck;
 }
 
 /**

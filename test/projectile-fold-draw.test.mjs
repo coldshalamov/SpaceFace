@@ -1,5 +1,5 @@
 // A folded bolt row (fh2-feel-swarm-curve-13) must reach the player's picture fatter. This goes
-// through the live draw-frame route: writer -> packet -> committed view (createTrack/apply) ->
+// through the live draw-frame route: writer -> render table -> committed view (createTrack/apply) ->
 // presenter, and reads the width the presenter hands the bolt layer. No entity.data set by hand
 // on the presented entity.
 import assert from 'node:assert/strict';
@@ -7,11 +7,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { WeaponVfxPresenter } from '../src/render/weapons/index.js';
-import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
-import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
-import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
-import { feedCombatTable } from './helpers/combatTableFeed.mjs';
+import { acceptCombatSlot, createCombatTable } from './helpers/combatTableFeed.mjs';
 
 test('a folded bolt row draws fatter through the real draw-frame route; an unfolded row draws at 1x', () => {
   const bolt = (id, z, foldCount) => ({
@@ -22,24 +19,12 @@ test('a folded bolt row draws fatter through the real draw-frame route; an unfol
   const plain = bolt(24, 8, 0);
   const folded = bolt(25, -8, 3);
   const source = { tick: 10, entityIndex: { ready: true, projectiles: [plain, folded] } };
-  const writer = createCombatDrawPacketWriter(null, { capacity: 4 });
-  const fill = createProjectileDrawWriter();
+  const table = createCombatTable();
   const view = createCommittedCombatFrameView();
-  const reader = view.createReader(() => 2, () => 0);
   const commit = (tick) => {
     source.tick = tick;
     for (const p of [plain, folded]) p.pos.x = (tick - 10);
-    assert.ok(writer.write({
-      schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1,
-      scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2, lifecycleGeneration: 0,
-      adventureSceneRevision: 0, coverageTick: tick, gameplayCommit: tick, physicsCommit: tick,
-      simTime: tick / 60, timeOrigin: 10000, monotonicMs: tick * 1000 / 60,
-      resolvedInputSequence: tick, outcomeSequence: tick, playerId: 2,
-    }, columns => fill(source, columns)));
-    assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
-    const accepted = reader.read();
-    assert.equal(view.applyAccepted(accepted, 2), true);
-    feedCombatTable(view, accepted);
+    assert.equal(acceptCombatSlot(view, table.publish(source, { admissionGeneration: 2 }), 2), true);
   };
   for (let tick = 10; tick <= 19; tick++) commit(tick);
   folded.data.goldThread = true;

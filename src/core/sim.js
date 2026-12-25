@@ -16,7 +16,7 @@ import { createGameState } from './gameState.js';
 import { core as coreDefinition } from './coreSystem.js';
 import { releaseProjectileStore } from './projectileFlight.js';
 import { partitionUpdateSystems } from './catchupPolicy.js';
-import { createAuthoritativeStepper } from './authoritativeSimStep.js';
+import { compileSimUpdate, createAuthoritativeStepper } from './authoritativeSimStep.js';
 import { getSystemEventModeScope } from '../sim/schedule.js';
 
 // One home for the fixed step: src/core/clock.js owns the constant (I3).
@@ -118,7 +118,7 @@ export function createSimulation(options = {}) {
     throw new Error('Worker runtime manifest must publish input from the first fixed-tick update slot');
   }
   const hiddenKeepaliveNames = worker ? null : new Set(updates.map(system => system.name));
-  const updatePartitions = partitionUpdateSystems(worker ? updates.slice(1) : updates, { state, bus });
+  const updatePartitions = partitionUpdateSystems(worker ? updates.slice(1) : updates, { state, bus, compile: compileSimUpdate });
   const stepper = createAuthoritativeStepper({
     state,
     input,

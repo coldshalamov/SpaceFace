@@ -45,6 +45,7 @@
 // normalized main demand so the plume can be driven by physics instead of by an input key, but
 // it never emits a jet for it — RCS is a smaller, colder vocabulary than the main plume.
 
+import { finite, positive } from '../core/math.js';
 import { COAST_HELM_YAW_MULT } from '../core/flight/propulsionKernel.js';
 
 /** Ship-local axes for a heading. `f` is the nose, `r` is starboard. Matches localAxes(). */
@@ -263,5 +264,3 @@ export function mainDriveDemand(actuators, scale, out = null) {
 }
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, finite(v))); }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

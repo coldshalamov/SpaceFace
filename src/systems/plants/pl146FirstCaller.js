@@ -73,11 +73,7 @@ export function createPl146FirstCaller() {
   return {
     name: 'plantsPl146',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._claim = null;          // { bodyId, x, z, at }
       this._nextCallAt = null;
       this._visits = 0;
@@ -86,10 +82,7 @@ export function createPl146FirstCaller() {
       this._plantsPl373Floodlit = false; // PL-373's floodlight: the first caller stops coming
       this._lampId = null;
       this._visitor = null;        // { id, until, lastAngle, angle }
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('plants:pl252:missed', () => {
@@ -109,10 +102,7 @@ export function createPl146FirstCaller() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._removeOwned();
       this._claim = null;
       this._nextCallAt = null;

@@ -39,6 +39,7 @@
 // breach intents. Economy/factions/cargo authority remains untouched.
 // Budget: spawn:none · voice: one 'comms' line on breach · draw:none.
 
+import { copyJsonTree as deepCopyJson } from '../core/jsonTree.js';
 import {
   CONTRACT_CLAUSES,
   OBSERVED_CLAUSE_EVENTS,
@@ -226,10 +227,6 @@ const CLAUSE_GAMBIT_CLAUSE_ID = 'cargo_intact';
 // Only the two types whose shipped completion path already handles a sealed manifest and whose
 // breach predicate can actually fire (how-cargo-dies types are out of scope for this slice).
 const CLAUSE_GAMBIT_TYPES = new Set(['cargo_delivery', 'smuggling_run']);
-
-function deepCopyJson(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
 
 function fmtCr(value) {
   return Math.max(0, Math.round(Number(value) || 0)).toLocaleString('en-US');

@@ -6,28 +6,12 @@ import assert from 'node:assert/strict';
 
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { generateDrillField, tileIndex } from '../src/systems/drill.js';
-import { classifySiteSpecialization, SITE_BALANCE } from '../src/data/sites.js';
+import { classifySiteSpecialization } from '../src/data/sites.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { buildFieldArchitectViewModel } from '../src/ui/fieldBuild/fieldBuildMode.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 const GAS = () => ({ type: 'gas', hp: 1, maxHp: 1, ore: null, hazard: true, tierReq: 1, hardness: 0.5 });
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
-}
 
 function makeHarness() {
   const bus = makeBus();

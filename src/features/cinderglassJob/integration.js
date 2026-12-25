@@ -34,11 +34,10 @@ export function mountCinderglassJobContracts(ctx, host) {
   const detailNode = text => { const e = node('p', text, 'k-sentence');
     setLocalizedTextTemplate(e, cinderglassJobDetailCopy(text)); return e; };
   function send(action, captured, extra = {}) {
-    const p = { action, token: captured.token, operationId: captured.operationId,
-      offerEpoch: captured.epoch, revision: captured.revision, ...extra, result: null };
-    ctx.bus.emit('cinderglassJob:action', p);
+    // The simulation answers with a new view or a refusal event, never on this request.
+    ctx.bus.emit('cinderglassJob:action', { action, token: captured.token, operationId: captured.operationId,
+      offerEpoch: captured.epoch, revision: captured.revision, ...extra });
     signature = ''; frame(ctx.state);
-    return p.result?.ok !== false;
   }
   function button(label, action, captured, extra) {
     const b = node('button', label, 'k-key'); b.type = 'button';

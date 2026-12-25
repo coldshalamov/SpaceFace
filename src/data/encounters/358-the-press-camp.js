@@ -12,6 +12,7 @@ import { setEntityDoctrine } from '../../ai/doctrine.js';
 import { occupantGenerationOf } from '../../core/entity.js';
 import { ensurePhysicsBodySpec } from '../../core/physicsAuthority.js';
 import { attachmentBindsOccupant } from '../../combat/attachments.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 358;
 export const trigger = deepFreeze({
@@ -41,14 +42,6 @@ const GUARD_PATROL_RADIUS = 130;
 const RAID_DEADLINE_S = 130;
 const EXTRACTION_RANGE_WU = 360;
 const CAMP_BRIEF = `LANE WATCH: a press camp holds a captive Mule and the take on its hardstand. Break the garrison, burn the base, or tow the Mule ${EXTRACTION_RANGE_WU} m off the camp and cut the Rope so it can run.`;
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 // Live encounters are transient across Continue. References protect their original cast;
 // the existing director owns save cleanup, receipts, and all durable consequences.
@@ -331,7 +324,7 @@ export const runtime = Object.freeze({
     if (!baseDead && (!base || !guardsKnown)) {
       if (proof) proof.settling = true;
       else campWitnesses.set(live, { settling: true });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'contact_lost', { speak: true });
     }
 
@@ -346,7 +339,7 @@ export const runtime = Object.freeze({
         text: 'The camp is down. Whatever the press-gang was building out here just became salvage.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'base_destroyed', { speak: true });
     }
 
@@ -360,7 +353,7 @@ export const runtime = Object.freeze({
         text: 'Garrison\u2019s gone but the camp still stands \u2014 it only burns if somebody burns it.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'garrison_broken', { speak: true });
     }
 
@@ -371,7 +364,7 @@ export const runtime = Object.freeze({
         d.rep('faction_free', 2, 'press_camp_captive_extracted');
         d.emit('comms:log', { from: 'LANE WATCH', kind: 'encounter',
           text: 'The Mule is clear. Camp and garrison still stand; you pulled a crew out, not a bounty.' });
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'captive_extracted', { speak: true });
       }
       proof.settling = false;
@@ -385,7 +378,7 @@ export const runtime = Object.freeze({
 
     if (now >= live.deadlineAt) {
       proof.settling = true;
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'raid_over', { speak: false });
     }
   },

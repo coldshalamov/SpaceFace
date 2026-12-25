@@ -1,6 +1,5 @@
-// One trail system: the legacy CPU-integrated streak pool is deleted from
-// vfx.js; every streak spawn (projectile wisps, projectile-trail plans and
-// engine-trail streaks) goes to the GPU-aged lean streak family exactly once.
+// One trail system: every streak spawn (projectile wisps, projectile-trail plans
+// and engine-trail streaks) goes to the GPU-aged streak family exactly once.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -28,17 +27,10 @@ function makeOwner() {
   return { system, state, scene };
 }
 
-test('vfx init builds no legacy CPU trail pool next to the GPU trails', () => {
-  const { system, scene } = makeOwner();
+test('vfx init builds the GPU trail pool at its streak budget', () => {
+  const { system } = makeOwner();
   try {
-    assert.equal(system._trailStreakPool, undefined, 'legacy CPU streak pool must not be initialised');
-    assert.equal(system._ts, undefined, 'legacy CPU streak slots must not be allocated');
-    assert.equal(system._liveTrailStreakCount || 0, 0, 'no CPU streaks are live');
-    const legacyMeshes = [];
-    scene.traverse((obj) => {
-      if (obj.name === 'SF_TrailStreakInstances') legacyMeshes.push(obj);
-    });
-    assert.deepEqual(legacyMeshes, [], 'the scene must not carry the legacy instanced streak mesh');
+    assert.equal(system._liveTrailStreakCount, 0, 'no streaks are live at init');
     assert.ok(system._leanEffects, 'the GPU-aged lean pool is the one trail system');
     assert.equal(system._leanEffects.families.streak.activeCapacity, POOL_CAPS.particles.families.streak);
   } finally {

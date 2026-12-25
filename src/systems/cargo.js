@@ -1,3 +1,12 @@
+import {
+  unitsPerSlotFor, ensureSlots, ensureBaySlots, defOf, volumePerUnit, SALVAGE_BAY,
+  salvageBayCap, commodityName, salvageBaySlotCount, FOOTPRINTS, PERSISTENT_FOOTPRINT,
+} from './cargoHold.js';
+export {
+  cargoUnitVolume, unitsPerSlotFor, ensureSlots, cargoOverCapacity, cargoFreeSlotCount,
+  slotFitFor, slotsNeededForHold, bagSections, SALVAGE_BAY, salvageBayCap,
+  salvageBaySlotCount, salvageBayReading, salvageScrapValue,
+} from './cargoHold.js';
 import { runIds } from '../core/runIdentity.js';
 import { receiveCinderglassPod } from '../features/cinderglassJob/ownerSeams.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
@@ -7,8 +16,7 @@ import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 // SLOTS are the only hard admission cap; usedVolume/usedMass stay computed readouts for handling,
 // customs and HUD. All cargo mutation funnels through addCargo/removeCargo so the items mirror and
 // the usedVolume/usedMass caches never desync. The salvage bay joins the same shape.
-import { COMMODITIES, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
-import { PERSISTENT_CARGO } from '../data/narrative.js';
+
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import {
   finiteWholePickupAmount,
@@ -17,7 +25,8 @@ import {
 import { spawnJettisonedCargoPod, volatileThrowSpeedScale } from './lootShards.js';
 import { KESSLER_SCALE } from '../data/kessler.js';
 import { kesslerPadPosition } from './kesslerScaleWorksite.js';
-import { getDerivedStats, shipworksStationAccess } from './ships.js';
+import { getDerivedStats } from './shipSpec.js';
+import { shipworksStationAccess } from './shipworksAccess.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeSource, tallyThreeFingerprint } from '../data/tallyThree.js';
 import { salvageBaySaleAllowsIllicit } from '../economy/stationMarketProfile.js';
 import { isBlackFlagAdventure } from '../shipjack/model.js';
@@ -48,7 +57,6 @@ export {
   isPersistentCargo, isUnsellableCargo, releasableContractUnits,
   reservedCargoQty, reservedCargoQuantity, sellableCargoQty, sellableCargoQuantity,
 } from './cargoReservations.js';
-
 
 /** Explicit SF20-03 receiver intent. Source and payment owners commit before Massline retires. */
 export function deliverTallyThreeCrate(state,quote,registry) {
@@ -163,7 +171,7 @@ function breakwaterFreightContext(owner, request) {
   if (manifest?.manifestId !== manifestId || manifest.lotId !== manifestId
     || manifest.destinationId !== destinationId || manifest.custody?.holderId !== request.worldRecordId
     || manifest.acceptedReceiptId || !Array.isArray(manifest.lines) || manifest.lines.length !== 1
-    || !line || !Object.hasOwn(VOL, line.commodityId) || !Number.isSafeInteger(line.qty)
+    || !line || !FOOTPRINTS.has(line.commodityId) || !Number.isSafeInteger(line.qty)
     || line.qty < 1 || line.qty > 100000 || manifest.totalQty !== line.qty) return null;
   const rows = (state.traffic?.freighters || []).filter(r => r?.id === entity.id || r?.worldRecordId === request.worldRecordId);
   if (rows.length > 1 || rows[0] && (rows[0].id !== entity.id
@@ -217,17 +225,6 @@ function writableFreightFields(object, fields) {
   });
 }
 
-// commodityId -> { volPerU, massPerU } lookup, built once from the static registry.
-const VOL = Object.create(null);
-const MASS = Object.create(null);
-const LEGALITY = Object.create(null);
-const STACK = Object.create(null);
-for (const c of COMMODITIES) { VOL[c.id] = c.volPerU; MASS[c.id] = c.massPerU; LEGALITY[c.id] = c.legality; STACK[c.id] = c.stack; }
-// Receipt copy needs the player-facing name (the mechanic voice uses the same registry).
-function commodityName(commodityId) {
-  return COMMODITY_NAME_BY_ID.get(commodityId) || String(commodityId || '');
-}
-const PERSISTENT_FOOTPRINT = new Map(PERSISTENT_CARGO.map((c) => [c.id, { vol: 0, mass: c.mass, persistent: true, stack: 1 }]));
 const JETTISON_POD_RADIUS = 3;
 const JETTISON_EJECT_SPEED = 60;
 const JETTISON_CLEARANCE = 4;
@@ -253,42 +250,6 @@ function writeDockSpill(state, commodityId, count) {
   cargo.dockSpill = { commodityId, count: qty };
 }
 
-function volumePerUnit(def) {
-  return def.persistent ? 0 : (def.vol > 0 ? def.vol : 1);
-}
-
-/** Per-unit hold footprint for a commodity — the same resolution and volume law addCargo's
-    acceptance math uses. Exported for quote paths that must predict what the hold takes. */
-export function cargoUnitVolume(state, commodityId) {
-  const def = defOf(state, commodityId);
-  return def ? volumePerUnit(def) : 1;
-}
-
-// ---- CARGO-BUILD-1: the slot bag --------------------------------------------------------------
-// `cargo.slots` is a dense list of stacks [{commodityId, qty}] and `cargo.slotCount` the bag's
-// bound, derived from the hull cargoCap (slotCountForCargoCap). Entries beyond slotCount are the
-// over-cap tail: they stay aboard, block all adds, and drain first on removal. `cargo.items`
-// remains the commodity→total mirror every read site consumes; only this module writes either.
-
-/** Units of `commodityId` one slot holds (20 ordinary / 10 bulky / 1 never-stack). */
-export function unitsPerSlotFor(state, commodityId) {
-  const def = defOf(state, commodityId);
-  return def ? unitsPerSlotForDef(def) : 20;
-}
-
-/** Lazy slot adoption: legacy holds ({items} only) pack once into slots; nothing is dropped,
- *  so an over-cap legacy load becomes the over-cap tail rather than being deleted. */
-export function ensureSlots(state, cargo) {
-  if (!cargo) return null;
-  if (!Number.isFinite(cargo.slotCount) || cargo.slotCount <= 0) {
-    cargo.slotCount = slotCountForCargoCap(cargo.capVolume);
-  }
-  if (!Array.isArray(cargo.slots)) {
-    cargo.slots = packItemsIntoSlots(cargo.items || {}, (id) => unitsPerSlotFor(state, id));
-  }
-  return cargo;
-}
-
 /** Rebuild the derived items mirror from the slot list. */
 export function syncItemsFromSlots(cargo) {
   const items = {};
@@ -301,78 +262,6 @@ export function syncItemsFromSlots(cargo) {
   }
   cargo.items = items;
   return items;
-}
-
-/** True while the bag carries more stacks than it has slots (migration, module loss). */
-export function cargoOverCapacity(cargo) {
-  return !!(cargo && Array.isArray(cargo.slots)
-    && cargo.slots.length > (Number(cargo.slotCount) || 0));
-}
-
-/** Empty in-bag slots on a hold record — stacks beyond the bound sit in the over-cap tail. */
-export function cargoFreeSlotCount(cargo) {
-  if (!cargo || !Array.isArray(cargo.slots) || !(cargo.slotCount > 0)) return 0;
-  return Math.max(0, Math.floor(cargo.slotCount) - Math.min(cargo.slots.length, Math.floor(cargo.slotCount)));
-}
-
-/** The ONE admission helper (packet Part A): how many more units of `commodityId` the hold
- *  accepts right now — partial in-bag stacks first, then empty slots. Over-cap → 0. Persistent
- *  story items can never be refused, so they report Infinity and land as the over-cap tail. */
-export function slotFitFor(state, commodityId) {
-  const cargo = state && state.player && state.player.cargo;
-  const def = defOf(state, commodityId);
-  if (!cargo || !def) return 0;
-  if (def.persistent) return Infinity;
-  // A route preview may inspect a legacy hold before the first transaction.
-  // Pack only that case on a copy. Ordinary slot reads stay allocation-free.
-  const slots = Array.isArray(cargo.slots) && Number.isFinite(cargo.slotCount) && cargo.slotCount > 0
-    ? cargo : ensureSlots(state, { ...cargo });
-  return slotUnitsFit(slots.slots, slots.slotCount, commodityId, unitsPerSlotForDef(def));
-}
-
-/** Minimum slots the current contents need once consolidated — the refit/berth "does the
- *  cargo fit the smaller hold" gate, counted the way the bag actually packs. */
-export function slotsNeededForHold(state, cargoLike) {
-  const cargo = cargoLike || (state && state.player && state.player.cargo);
-  if (!cargo || !Array.isArray(cargo.slots)) return 0;
-  const totals = new Map();
-  for (const s of cargo.slots) {
-    if (s && s.qty > 0) totals.set(s.commodityId, (totals.get(s.commodityId) || 0) + s.qty);
-  }
-  let need = 0;
-  for (const [id, qty] of totals) need += Math.ceil(qty / unitsPerSlotFor(state, id));
-  return need;
-}
-
-/** Read-side bag description so one screen can show cargo, unfitted gear and salvage alike. */
-export function bagSections(state) {
-  const p = state && state.player;
-  const cargo = ensureSlots(state, p && p.cargo);
-  const gear = Array.isArray(p && p.moduleInventory) ? p.moduleInventory : [];
-  const bay = ensureBaySlots(state, p);
-  return {
-    cargo: {
-      slots: cargo ? cargo.slots : [],
-      slotCount: cargo ? cargo.slotCount : 0,
-      freeSlots: cargoFreeSlotCount(cargo),
-      overCapacity: cargoOverCapacity(cargo),
-    },
-    gear: { slots: gear.map((m) => ({ kind: 'module', defId: m && m.defId, instanceId: m && m.instanceId })), slotCount: null },
-    salvage: bay ? { slots: bay.slots, slotCount: bay.slotCount, freeSlots: cargoFreeSlotCount(bay) } : null,
-  };
-}
-
-// Resolve per-unit footprint, preferring a runtime content registry if one was loaded.
-function defOf(state, id) {
-  const reg = state && state.content && state.content.commodities;
-  if (reg) {
-    const c = Array.isArray(reg) ? reg.find((x) => x.id === id) : reg[id];
-    if (c) return { vol: c.volPerU, mass: c.massPerU, legality: c.legality, basePrice: c.basePrice, stack: c.stack };
-  }
-  const staticDef = id in VOL ? { vol: VOL[id], mass: MASS[id], legality: LEGALITY[id], basePrice: BASE_PRICE[id], stack: STACK[id] } : null;
-  if (staticDef) return staticDef;
-  if (PERSISTENT_FOOTPRINT.has(id)) return PERSISTENT_FOOTPRINT.get(id);
-  return null;
 }
 
 /** A stopped pilot can set their own freight down on the existing open Scale 4 deck.
@@ -678,62 +567,6 @@ export function addCargo(state, commodityId, qty, lotSource = null) {
   return accepted;
 }
 
-// ---- Salvage bay (hull-burst overhaul slice D, design doc section 7.5; flag combat.salvageBay) ----------------------
-// The player's own KILL loot lands in a separate store instead of the trade hold: the hold keeps its trade and
-// mining role, and the pilot never weighs loot against pack space. The bay auto-fills, is written only here, and
-// its contents are cashed in when the player docks (the scrap rate) through the economy owner. When the bay is full a
-// pickup is refused as usual and mining converts the remainder to credits (arcade overflow).
-// state.player.salvageBay = { items:{[cmdtyId]:qty}, usedVolume }, created lazily (absent until the first pickup, so a
-// player who never fights, and the frozen 47-A profile, carry no new field).
-export const SALVAGE_BAY = Object.freeze({
-  capMult: 5,       // bay volume = this x the ordinary hold...
-  capFloor: 600,    // ...but never less than this, so a small hull still has a usable bay
-  saleRate: 0.6,    // share of a commodity's reference price the dock pays (the doc's 60% scrap placeholder)
-});
-const BASE_PRICE = Object.create(null);
-for (const c of COMMODITIES) BASE_PRICE[c.id] = Number.isFinite(c.basePrice) ? c.basePrice : 0;
-
-export function salvageBayCap(state) {
-  const hold = Number(state && state.player && state.player.cargo && state.player.cargo.capVolume) || 0;
-  return Math.max(SALVAGE_BAY.capFloor, hold * SALVAGE_BAY.capMult);
-}
-
-/** The bay joins the same slot shape as the hold (CARGO-BUILD-1): its bound derives from the
- *  bay's volume cap through the one slot law, so a small hull keeps a usable bay. */
-export function salvageBaySlotCount(state) {
-  return slotCountForCargoCap(salvageBayCap(state));
-}
-
-function ensureBaySlots(state, player) {
-  if (!player || !player.salvageBay || typeof player.salvageBay !== 'object') return null;
-  const bay = player.salvageBay;
-  bay.slotCount = salvageBaySlotCount(state);
-  if (!Array.isArray(bay.slots)) {
-    bay.slots = packItemsIntoSlots(bay.items || {}, (id) => unitsPerSlotFor(state, id));
-  }
-  return bay;
-}
-
-/** What the UI shows: { used, cap, units, summary? } or null when the bay has never held anything. Pure. */
-export function salvageBayReading(state) {
-  const bay = state && state.player && state.player.salvageBay;
-  if (!bay) return null;
-  let units = 0;
-  for (const id in bay.items) units += Number(bay.items[id]) || 0;
-  const reading = { used: Math.round(Number(bay.usedVolume) || 0), cap: Math.round(salvageBayCap(state)), units };
-  // Read only. Same id sort as cash-in, so the tip does not follow insertion order.
-  if (units > 0 && bay.items) {
-    const parts = [];
-    for (const id of Object.keys(bay.items).sort()) {
-      const qty = Number(bay.items[id]);
-      if (!Number.isFinite(qty) || qty <= 0) continue;
-      parts.push(`${commodityName(id)}: ${qty}`);
-    }
-    if (parts.length) reading.summary = parts.join(', ');
-  }
-  return reading;
-}
-
 function ensureBay(state) {
   const player = state.player;
   if (!player.salvageBay || typeof player.salvageBay !== 'object') {
@@ -762,17 +595,6 @@ export function addSalvage(state, commodityId, qty) {
     if (bus) bus.emit('salvage:changed', { used: Math.round(bay.usedVolume), cap: Math.round(salvageBayCap(state)) });
   }
   return accepted;
-}
-
-/** Quote legal scrap using the same active commodity registry and rounding as dock cash-in. */
-export function salvageScrapValue(state, commodityId, qty) {
-  const def = defOf(state, commodityId);
-  const units = finiteWholePickupAmount(qty);
-  const price = Number(def?.basePrice);
-  if (!def || (def.legality && def.legality !== 'legal') || units <= 0
-      || !Number.isFinite(price) || price <= 0) return 0;
-  const value = Math.floor(units * price * SALVAGE_BAY.saleRate);
-  return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
 
 /** Empty the bay and say what it was worth at the scrap rate. Returns { units, credits, lots } or null when empty. */
@@ -1672,7 +1494,10 @@ export const cargo = {
     // compatibility flags may belong to another concurrently hosted simulation.
     const sale = cashInSalvage(this.state, { includeIllicit: salvageBaySaleAllowsIllicit(this.state, payload.stationId) });
     const remaining = Object.entries(this.state.player.salvageBay?.items || {});
-    const restricted = remaining.reduce((sum, [id, qty]) => sum + (defOf(this.state, id)?.legality && defOf(this.state, id).legality !== 'legal' ? Math.max(0, Number(qty) || 0) : 0), 0);
+    const restricted = remaining.reduce((sum, [id, qty]) => {
+      const legality = defOf(this.state, id)?.legality;
+      return legality && legality !== 'legal' ? sum + Math.max(0, Number(qty) || 0) : sum;
+    }, 0);
     const retained = remaining.reduce((sum, [, qty]) => sum + Math.max(0, Number(qty) || 0), 0);
     if (restricted && this.bus?.emit) this.bus.emit('toast', {
       text: restrictedSalvageLine(restricted),
@@ -1764,7 +1589,7 @@ export const cargo = {
     const manifest = target.data.cargoManifest;
     const lines = manifest?.lines;
     if (!Array.isArray(lines) || lines.length === 0 || lines.length > 16
-      || !lines.every((line) => VOL[line?.commodityId] != null && Number.isSafeInteger(line.qty) && line.qty > 0 && line.qty <= 100000)) {
+      || !lines.every((line) => FOOTPRINTS.get(line?.commodityId)?.vol != null && Number.isSafeInteger(line.qty) && line.qty > 0 && line.qty <= 100000)) {
       return refuse('No verified freight is aboard this vessel');
     }
     const traffic = this.registry?.get?.('traffic');
@@ -1858,7 +1683,7 @@ export const cargo = {
       || typeof r.worldRecordId !== 'string' || !r.worldRecordId.startsWith('breakwater:' + BREAKWATER_SITE + ':')
       || r.manifestId !== `breakwater:${kind}:${r.worldRecordId}` || r.lotId !== r.manifestId
       || !Number.isSafeInteger(r.generation) || r.generation < 1 || !Number.isSafeInteger(r.receiverGeneration)
-      || r.receiverGeneration < 1 || !Object.hasOwn(VOL, r.commodityId) || !Number.isSafeInteger(r.qty)
+      || r.receiverGeneration < 1 || !FOOTPRINTS.has(r.commodityId) || !Number.isSafeInteger(r.qty)
       || r.qty < 1 || r.qty > 100000 || entry.result.qty !== r.qty) return null;
     return { ...r };
   },

@@ -30,6 +30,7 @@ import { bouncerInRing, bouncerStrikeDecision, bouncerEjectImpulse, bouncerCanEj
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { finiteXZ } from '../core/math.js';
 
 // ── The ladder's numbers ────────────────────────────────────────────────────────
 // These live in the adapter, not the data file: BOUNCER is the stable authored surface
@@ -76,10 +77,6 @@ const DOOR_LINES = Object.freeze({
 });
 
 // ── Pure helpers (no state, no bus, no Math.random) ─────────────────────────────
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
 
 /** A stored offender row, or null when the slot holds hostile/corrupt data — a
  *  restored mirror can carry any JSON shape, and writes onto a primitive throw. */
@@ -166,7 +163,7 @@ export function bouncerMuscleSpec(recordKey, slot = 0) {
 /** Where a markless muscle hull holds: a perimeter berth on the ring, golden-angle
  *  spread by patrol slot so the paid hands never stack on one seat. */
 export function bouncerMusclePatrolPost(slot) {
-  const a = ((Number(slot) || 0) * 2.39996322972865332) % (Math.PI * 2);
+  const a = ((Number(slot) || 0) * 2.3999632297286535) % (Math.PI * 2);
   const r = BOUNCER.ringRadius * 0.92;
   return { x: BOUNCER.center.x + Math.cos(a) * r, z: BOUNCER.center.z + Math.sin(a) * r };
 }

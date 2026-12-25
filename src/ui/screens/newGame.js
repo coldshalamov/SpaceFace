@@ -5,17 +5,16 @@
 // Hitch / ship_kestrel) + difficulty emit game:new. The save system owns newGame() and the
 // switch to flight.
 import { leftoverNewRunLine } from '../../core/newGamePlus.js';
-import { MODULES } from '../../data/modules.js';
+import { FITTING_BY_ID } from '../../data/fittings.js';
 import {
   DEFAULT_STARTER_ID,
   NEW_GAME,
   NEW_GAME_STARTERS,
   starterById,
 } from '../../data/newGameDefaults.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { describeHullRole } from '../../data/shipRoleLattice.js';
-import { WEAPONS } from '../../data/weapons.js';
-import { fittingsFromDefaultModules } from '../../systems/ships.js';
+import { fittingsFromDefaultModules } from '../../systems/shipSpec.js';
 import { taughtLatchKey } from '../../onboarding/verbSpeech.js';
 import { starterAirCard } from '../starterAirCard.js';
 import { bindShipSheet, ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
@@ -45,9 +44,6 @@ import { readPageProfileItem, writePageProfileItem } from '../../save/store/save
 /** The New Game screen's one line: the game's own hook. */
 export const NEW_GAME_PITCH = "I went to prison for moving things I shouldn't. They gave me a ship that can move anything.";
 const DEFAULT_STARTER = starterById(DEFAULT_STARTER_ID) || NEW_GAME_STARTERS[0];
-const SHIP_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
-const FITTABLE_BY_ID = new Map();
-for (const item of [...WEAPONS, ...MODULES]) FITTABLE_BY_ID.set(item.id, item);
 const DIFFICULTIES = [
   ['casual', 'Casual', 'Much softer combat. Learn the ropes.'],
   ['standard', 'Standard', 'The balance the game is tuned for.'],
@@ -264,7 +260,7 @@ function starterLoadoutRows(starter) {
     utility: 'Utility',
   };
   return ((starter && starter.fittedModules) || [])
-    .map((id) => FITTABLE_BY_ID.get(id))
+    .map((id) => FITTING_BY_ID.get(id))
     .filter(Boolean)
     .map((def) => [labels[def.slotType] || def.slotType, def.name, def.size || '', def.id]);
 }

@@ -6,15 +6,8 @@
 // whole canvas, the same upscaler bloom uses for the world. Below the 4x CAS limit or at native
 // resolution the caller draws straight into the canvas.
 import * as THREE from 'three';
-import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms } from './cas.js';
-
-const QUAD_VERT = /* glsl */`
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
+import { createCasMaterial, casSupportsScaling, drawCas } from './cas.js';
+import { FullscreenPass } from './post/fullscreenPass.js';
 
 const _buffer = new THREE.Vector2();
 const _size = new THREE.Vector2();
@@ -23,21 +16,8 @@ const _origin = new THREE.Vector2(0, 0);
 const upscalers = new WeakMap();
 
 function createUpscaler() {
-  const material = new THREE.ShaderMaterial({
-    uniforms: createCasUniforms(),
-    vertexShader: QUAD_VERT,
-    fragmentShader: CAS_FRAG,
-    glslVersion: THREE.GLSL3,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-  quad.frustumCulled = false;
-  const scene = new THREE.Scene();
-  scene.add(quad);
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  return { material, quad, scene, camera, frame: null };
+  const material = createCasMaterial();
+  return { material, pass: new FullscreenPass(material), frame: null };
 }
 
 /** The stage's content size inside the buffer, or null when it should draw straight into the canvas. */
@@ -68,17 +48,14 @@ export function drawStageUpscaled(renderer, scene, camera, rect) {
   const previousViewport = _viewport.clone();
   const ratio = renderer.getPixelRatio() || 1;
   renderer.setRenderTarget(null);
-  renderer.setViewport(0, 0, rect.width / ratio, rect.height / ratio);
-  renderer.render(scene, camera);
-  renderer.copyFramebufferToTexture(up.frame, _origin);
-  renderer.setViewport(0, 0, _size.x, _size.y);
-  renderer.getDrawingBufferSize(_buffer);
-  up.material.uniforms.tSrc.value = up.frame;
-  applyCasSetup(up.material.uniforms, CAS_SHARPNESS, rect.width, rect.height, _buffer.x, _buffer.y);
-  const previousAutoClear = renderer.autoClear;
-  renderer.autoClear = false;
-  try { renderer.render(up.scene, up.camera); }
-  finally { renderer.autoClear = previousAutoClear; }
-  up.material.uniforms.tSrc.value = null;
-  renderer.setViewport(previousViewport);
+  try {
+    renderer.setViewport(0, 0, rect.width / ratio, rect.height / ratio);
+    renderer.render(scene, camera);
+    renderer.copyFramebufferToTexture(up.frame, _origin);
+    renderer.setViewport(0, 0, _size.x, _size.y);
+    renderer.getDrawingBufferSize(_buffer);
+    return drawCas(renderer, up.pass, up.material, up.frame, rect.width, rect.height, _buffer.x, _buffer.y, null);
+  } finally {
+    renderer.setViewport(previousViewport);
+  }
 }

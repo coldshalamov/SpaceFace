@@ -1,6 +1,6 @@
 import { ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { BORROWED_SUN, BORROWED_SUN_BERTHS, BORROWED_SUN_PHASES } from '../data/borrowedSun.js';
-import { TETHYS_BLACK_MARKET_RUN } from '../data/frontierRumors.js';
+import { TETHYS_BLACK_MARKET_RUN } from '../data/tethysBlackMarket.js';
 import { isModelTruthCensusLoaded, modelTruthProxyManifest } from '../data/modelTruth.js';
 import { SECTORS } from '../data/sectors.js';
 import { SECTOR_GLOBAL_ORIGINS, sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';

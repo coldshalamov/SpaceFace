@@ -1,3 +1,6 @@
+import * as lifecycle from '../plantLifecycle.js';
+import { eventOnly } from '../plantSupport.js';
+
 // PL-15 Box seat — the Foundry rim has a high window with the best view in the house.
 // Put a thrown enemy through it and Kiln bills you for the glass.
 // Invariants: deterministic (state.simTime); event-driven; session state on `this`.
@@ -45,19 +48,15 @@ export const pl15BoxSeat = {
     this._hits = 0;
     this._perVictim = new Map();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('run:ended', () => { this._hits = 0; this._perVictim.clear(); });
   },
 
-  update() { /* event-driven */ },
+  update: eventOnly,
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this._perVictim = new Map();
     this.state = null;
     this.bus = null;

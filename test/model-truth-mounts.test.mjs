@@ -135,6 +135,7 @@ test('the radius stand-in and the old mount tables are gone', () => {
     'src/ui/station/screens/shipworks.js',
     'src/ui/shipPreviewMount.js',
     'src/render/partsLibrary.js',
+    'src/render/shipMounts.js',
     'src/render/visualFactory.js',
   ];
   for (const file of readers) {

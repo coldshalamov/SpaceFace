@@ -207,6 +207,33 @@ test('the census binds floodlamp lenses per berth and reports frame-local reads'
   assert.deepEqual(layer.readFixtures([]), []);
 });
 
+test('berth placements ignore plain roots and follow rebases and authored replacements', () => {
+  const layer = new StationBerthLightLayer();
+  const plain = new THREE.Group(), root = new THREE.Group();
+  const lamp = new THREE.Mesh();
+  lamp.name = 'LOD0_Light_Berth_1_Beacon_Amber_floodlamp';
+  lamp.position.set(1, 2, 3);
+  root.add(lamp);
+  const stations = [plain, root].map((group, id) => {
+    group.userData.authoredParts = [];
+    group.userData.authoredAssetState = 'authored';
+    return { id, type: 'station', view: { root: group } };
+  });
+  plain.updateWorldMatrix = () => assert.fail('no berth placement work on a bare hull');
+  layer.census(stations, 0);
+  const first = layer.currentFixtures()[0];
+  assert.equal(first.x, 1);
+  layer.census(stations, .01);
+  assert.ok(layer.currentFixtures()[0] === first);
+  root.position.x = 80;
+  assert.equal(layer.currentFixtures()[0].x, 81);
+  root.remove(lamp);
+  root.userData.authoredParts = [];
+  layer.census(stations, .01);
+  assert.equal(layer.currentFixtures().length, 0);
+  layer.dispose();
+});
+
 test('the deck splat pool gives every lit fixture a complete mask and uniform tint', () => {
   const out = createBerthSplatGeometry();
   writeBerthSplatGeometry(out, [
@@ -444,7 +471,9 @@ test('retained mast pools ride the shifted station root through gain changes and
   const { mesh } = host._berthSplat;
   const { position, color } = mesh.geometry.attributes;
   const bytes = position.array.slice(), version = position.version, start = mesh.position.clone();
-  const tint = color.array.slice();
+  const tint = color.array.slice(), tintVersion = color.version;
+  host._syncStationBerthLights(1.1, 1);
+  assert.equal(color.version, tintVersion, 'unchanged lamp levels leave the GPU tint alone');
   assert.equal(mesh.geometry.drawRange.count, 2 * BERTH_SPLAT_INDICES_PER_QUAD);
   world.frameOrigin = { x: 512, z: -256 };
   world.frameOriginSeq = 1;

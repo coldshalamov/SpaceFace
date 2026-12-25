@@ -4,23 +4,7 @@ import { scanner } from '../src/systems/scanner.js';
 import { contactHailAvailability, createContactHailOffer, createContactHailResponse, livingWorkStatusText } from '../src/data/contactHail.js';
 import * as readout from '../src/world/charonSupplyReadout.js';
 import { createContactHailPrompt } from '../src/ui/contactHailPrompt.js';
-function entity(id, overrides = {}) {
-  const base = {
-    id,
-    type: 'ship',
-    alive: true,
-    team: 2,
-    pos: { x: 120, z: 0 },
-    vel: { x: 0, z: 0 },
-    data: {},
-  };
-  return {
-    ...base,
-    ...overrides,
-    pos: { ...base.pos, ...(overrides.pos || {}) },
-    data: { ...base.data, ...(overrides.data || {}) },
-  };
-}
+import { entity } from './helpers/hailContact.mjs';
 
 function baseState(target) {
   const player = entity('player', { team: 1, pos: { x: 0, z: 0 }, data: {} });

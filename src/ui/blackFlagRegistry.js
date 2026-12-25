@@ -1,6 +1,6 @@
 // The fleet rail's registry lens. It uses existing Shipworks typography/ladder and
 // never owns a transaction, fitting, cargo hold, title or quote calculation.
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../data/ships.js';
 import { SECTORS, SECTOR_NAME_BY_ID } from '../data/sectors.js';
 import { BLACK_FLAG_TERMS } from '../data/blackFlag.js';
 import { quoteYardOperation } from '../shipjack/yardOperations.js';
@@ -13,7 +13,6 @@ import { svg } from './orrery/svg.js';
 import { dressLampKey } from './orrery/lampKey.js';
 import { injectBlackFlagRegistryLayout } from './orrery/blackFlagRegistryLayouts.js';
 
-const HULLS = new Map(SHIPS.map(row => [row.id, row]));
 const STATIONS = new Map(SECTORS.flatMap(row => (row.stations || []).map(station => [station.id, station.name])));
 const SERVICE_LABELS = Object.freeze({ sell: 'Offer intact hull', return: 'Return to registered owner',
   register: 'File salvage title', settle_title: 'Compensate claimant / buy title', extract: 'Extract this part', repair_module: 'Restore this part',

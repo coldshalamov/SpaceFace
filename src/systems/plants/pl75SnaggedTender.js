@@ -1,6 +1,7 @@
 // PL-75 The snagged tender — a Charon pruning tender caught in the growth it was pruning.
 // Pull gently and both come through. Yank and you free it the ugly way.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL75_GENTLE_EVENT = 'plants:pl75:freedGently';
@@ -26,20 +27,13 @@ export const pl75SnaggedTender = {
   name: 'plants75',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._tenderId = null;
     this._resolved = false;
     this._hardYank = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('tether:releaseRated', (p) => {
       if (!p || this._tenderId == null) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;
@@ -123,8 +117,7 @@ export const pl75SnaggedTender = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

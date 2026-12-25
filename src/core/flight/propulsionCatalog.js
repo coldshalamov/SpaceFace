@@ -1,10 +1,8 @@
 // SpaceFace Flight V3 — propulsion catalog and profile resolution.
 //
-// This file is additive. It does not replace src/data/ships.js. The integration
-// agent should add `driveId` (or a full `propulsion` block) to ship/module data,
-// then let this resolver supply backward-compatible defaults while saves migrate.
-//
 // Coordinate convention: gameplay lies on XZ, +Y is up, +X is ship-forward at yaw 0.
+
+import { positive } from '../math.js';
 
 export const PROPULSION_SCHEMA_VERSION = 1;
 
@@ -40,17 +38,18 @@ export const PLAYER_YAW_AUTHORITY = 2;
 
 /**
  * External profile scalers — a run-modifier seam. Core cannot reach gameplay
- * ledgers, so a system-side owner (src/systems/playerModifiers.js) registers a
+ * ledgers, so a system-side owner (src/systems/playerDriveModifiers.js) registers a
  * pure `(profile, entity, state) -> profile` hook; resolvers apply every scaler
  * to the resolved profile AFTER merge and translation feel, before cruise
  * derivation. A scaler that returns the input profile allocates nothing.
  */
 const PROPULSION_SCALERS = [];
+const NPC_SCALERS = [];
 
-export function registerPropulsionScaler(scaler) {
-  if (typeof scaler === 'function' && !PROPULSION_SCALERS.includes(scaler)) {
-    PROPULSION_SCALERS.push(scaler);
-  }
+export function registerPropulsionScaler(scaler, { playerOnly = false } = {}) {
+  if (typeof scaler !== 'function' || PROPULSION_SCALERS.includes(scaler)) return;
+  PROPULSION_SCALERS.push(scaler);
+  if (!playerOnly) NPC_SCALERS.push(scaler);
 }
 
 const TRANSLATION_ACCEL_KEYS = Object.freeze([
@@ -416,6 +415,8 @@ const ROLE_DEFAULTS = Object.freeze({
   cruiser: 'drive_torch_l',
 });
 
+const ROLE_PROFILES = Object.entries(ROLE_DEFAULTS).map(([needle, id]) => [needle, PROPULSION_PROFILES[id]]);
+
 /** Resolve an entity's authored propulsion profile without mutating it. */
 export function resolvePropulsionProfile(entity, state = null) {
   const derived = entity && entity.data && entity.data.derived;
@@ -461,42 +462,27 @@ export function resolvePropulsionProfile(entity, state = null) {
     }
   }
 
-  const driveId =
-    (entity && entity.driveId) ||
-    (derived && derived.driveId) ||
-    (entity && entity.data && entity.data.driveId) ||
-    null;
-
-  if (!profile && driveId && PROPULSION_PROFILES[driveId]) {
-    profile = PROPULSION_PROFILES[driveId];
+  const isPilot = !!(state && entity && entity.id === state.playerId);
+  if (!profile) {
+    const driveId = entity?.driveId || derived?.driveId || entity?.data?.driveId;
+    if (driveId) profile = PROPULSION_PROFILES[driveId];
   }
-
-  // A setting hook is useful for a controlled migration / flight laboratory, but
-  // it must never silently rewrite NPCs or saves in production.
-  const labOverride = state && state.settings && state.settings.gameplay && state.settings.gameplay.flightLabDrive;
-  if ((!profile || completeDerivedProfile)
-      && labOverride
-      && PROPULSION_PROFILES[labOverride]
-      && entity
-      && entity.id === state.playerId) {
-    profile = PROPULSION_PROFILES[labOverride];
+  if (isPilot && (!profile || completeDerivedProfile)) {
+    const override = state.settings?.gameplay?.flightLabDrive;
+    if (override && PROPULSION_PROFILES[override]) profile = PROPULSION_PROFILES[override];
   }
-
   if (!profile) profile = inferProfile(entity);
+  if (isPilot || entity?.isPlayer === true) profile = withPlayerTranslationFeel(profile);
 
-  if (isPlayerCraft(entity, state)) {
-    profile = withPlayerTranslationFeel(profile);
-  }
-
-  if (PROPULSION_SCALERS.length) {
-    for (const scaler of PROPULSION_SCALERS) {
-      const scaled = scaler(profile, entity, state);
-      if (scaled && scaled !== profile) profile = scaled;
-    }
+  // Select on live pilot identity. Transferring the helm changes the next read.
+  const scalers = isPilot ? PROPULSION_SCALERS : NPC_SCALERS;
+  for (let i = 0; i < scalers.length; i++) {
+    const scale = scalers[i];
+    profile = scale(profile, entity, state) || profile;
   }
 
   // Cruise engagement multipliers (spec2/02 §1): player only.
-  if (state && entity && entity.id === state.playerId) {
+  if (isPilot) {
     const c = state.player && state.player.cruise;
     if (c && c.phase === 'cruising') return cachedDerivedProfile(CRUISE_PROFILE_CACHE, profile, cruisingProfile);
   }
@@ -585,16 +571,21 @@ function hydrateDerivedRuntimeProfile(profile) {
   return hydrated;
 }
 
+// Only the role match is static. Unknown roles still select by live mass.
+const ROLE_MATCHES = new Map();
 function inferProfile(entity) {
-  const role = String(
-    (entity && entity.flightClass) ||
-    (entity && entity.data && (entity.data.role || entity.data.flightClass)) ||
-    ''
-  ).toLowerCase();
-  for (const [needle, id] of Object.entries(ROLE_DEFAULTS)) {
-    if (role.includes(needle)) return PROPULSION_PROFILES[id];
+  const role = entity?.flightClass || entity?.data?.role || entity?.data?.flightClass;
+  if (role) {
+    const key = String(role);
+    let match = ROLE_MATCHES.get(key);
+    if (match === undefined) {
+      const text = key.toLowerCase();
+      match = ROLE_PROFILES.find(([needle]) => text.includes(needle))?.[1] ?? null;
+      if (ROLE_MATCHES.size < 128) ROLE_MATCHES.set(key, match);
+    }
+    if (match) return match;
   }
-  const mass = finitePositive(entity && entity.mass, 18);
+  const mass = positive(entity && entity.mass, 18);
   if (mass < 24) return PROPULSION_PROFILES.drive_reaction_s;
   if (mass > 85) return PROPULSION_PROFILES.drive_reaction_l;
   return PROPULSION_PROFILES.drive_reaction_m;
@@ -605,12 +596,6 @@ function freezeProfile(profile) {
   if (normalized.assist) Object.freeze(normalized.assist);
   if (normalized.resources) Object.freeze(normalized.resources);
   return Object.freeze(normalized);
-}
-
-function isPlayerCraft(entity, state) {
-  if (!entity) return false;
-  if (entity.isPlayer === true) return true;
-  return !!(state && entity.id === state.playerId);
 }
 
 function withPlayerTranslationFeel(profile) {
@@ -652,6 +637,3 @@ export function applyTranslationResponsiveness(profile, scale = PLAYER_TRANSLATI
   return next;
 }
 
-function finitePositive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}

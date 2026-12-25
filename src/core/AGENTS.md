@@ -15,8 +15,8 @@ and shared low-level contracts. See `docs/systems/architecture-guard.md`, `docs/
   fixed-step advancement or lane clock commands, owns lifecycle/visibility/focus/restore handling and
   frame-cap decisions, and feeds the witness, hitch, and frame-truth recorders.
   `src/core/simLaneMain.js` bridges inputs and completed state to the worker in
-  `src/core/wholeSimBrowserWorker.js`. Shared and transfer transports use the same
-  simulation. The synchronous loop for Node fixtures lives in `scripts/test-kit/headlessLoop.mjs`.
+  `src/core/wholeSimBrowserWorker.js`. Poses and combat pictures cross in the shared render table
+  (`src/core/renderTable.js`), events in the shared event ring. The synchronous loop for Node fixtures lives in `scripts/test-kit/headlessLoop.mjs`.
 - Pacing checks use `test/frame-clock-traces.test.mjs`. The live flight recorder is
   `window.__SF_WITNESS__` (`src/core/runtimeWitness.js`).
 - Sim uses `state.rng` and `state.simTime`, never ambient randomness or wall time.
@@ -33,3 +33,4 @@ and shared low-level contracts. See `docs/systems/architecture-guard.md`, `docs/
 - `src/core/periodicClock.js` bounds due work per invocation without discarding valid accumulated time. Imported impossible clocks are repaired separately from runtime-corruption rejection; carried backlog is never replaced with a blanket elapsed-time clamp. Focused tests: `test/numeric-update-liveness.test.mjs` and `test/calendar-elapsed-time.test.mjs`.
 
 - Contact numerical recovery checks solver-only changes against pre-solve counterpart motion and repairs position as well as velocity; queued impulses and legitimate momentum remain in the trusted prediction. Focused tests: `test/sg02-contact-sanity-recovery.test.mjs` and `test/sg02-player-contact-give.test.mjs`.
+- Shared math and small helpers have one home each (`src/core/math.js` and the list in `scripts/check-helper-copies.mjs`). Import them; `npm run lint` fails on a copy.

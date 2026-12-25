@@ -119,7 +119,7 @@ export function createLineage(options = {}) {
   const rootAttackId = options.rootAttackId != null ? options.rootAttackId : lineageId;
   const generation = Number.isInteger(options.generation) ? options.generation : 0;
   const inheritKind = options.inheritKind || null;
-  const allowedActions = options.allowedActions || allowedActionsFromSpec(spec, inheritKind);
+  const allowedActions = options.allowedActions ? options.allowedActions.slice() : allowedActionsFromSpec(spec, inheritKind);
   const remaining = options.remaining ? { ...options.remaining } : remainingFromSpec(spec);
   const visited = options.visitedTargets || new Map();
   const tick = Number.isInteger(options.createdTick) ? options.createdTick : 0;
@@ -133,7 +133,7 @@ export function createLineage(options = {}) {
     sourceWeaponSlot: Number.isInteger(options.sourceWeaponSlot) ? options.sourceWeaponSlot : 0,
     generation,
     remaining,
-    allowedActions: allowedActions.slice(),
+    allowedActions,
     hitCooldownTicks: budget.constraints.sameTargetCooldownTicks,
     createdTick: tick,
     budget,

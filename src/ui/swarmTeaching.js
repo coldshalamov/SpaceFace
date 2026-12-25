@@ -80,12 +80,12 @@ import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js';
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
-import { selectNext } from '../combat/targetSelect.js';
+import { nearestSelectableHostile } from '../combat/targetSelect.js';
 import { telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
-import { POWER_SLOT, liveTeachVerb, readRailModel } from './powerRail.js';
-import { flightWarningByState } from './hudAvoidRects.js';
+import { POWER_SLOT, liveTeachVerb, railPowerReady } from './powerRail.js';
+import { afterLayout, cancelHudSize, flightWarningByState, requestHudSize } from './hudAvoidRects.js';
 import { teachLaneRect } from './threatHalo.js';
 import { claimVoice, releaseVoice, voiceFloorIsDanger } from './calloutVoice.js';
 import { CHANNEL_PRIORITY } from './voiceArbiter.js';
@@ -253,22 +253,10 @@ function enemyIdOf(e) {
   return e && e.data && typeof e.data.lootTableId === 'string' ? e.data.lootTableId : '';
 }
 
-/** One pass over the floor: hostile hulls by kind, loose debris, the crate. Read only on the lesson beat. */
-function readFloor(state) {
-  const player = state?.playerId != null ? state.entities?.get?.(state.playerId) : null;
-  const hostiles = [];
-  const rocks = [];
-  let crate = null;
-  const entities = state && state.entities;
-  if (!player || !player.pos || !entities || typeof entities.values !== 'function') return { player: null, hostiles, rocks, crate };
-  for (const e of entities.values()) {
-    if (!e || e.alive === false || !e.pos) continue;
-    if (rockIsSwarmDebris(e)) { rocks.push(e); continue; }
-    if (e.data?.propRole === 'spill_crate') { crate ??= e; continue; }
-    if ((e.type === 'ship' || e.type === 'drone') && e.id !== state.playerId && enemyIdOf(e)
-      && !(player.team != null && e.team != null && e.team === player.team)) hostiles.push(e);
-  }
-  return { player, hostiles, rocks, crate };
+function hostileKind(e, player, playerId) {
+  if (!e?.pos || e.alive === false || e.id === playerId || (e.type !== 'ship' && e.type !== 'drone')
+    || e.data?.propRole === 'spill_crate' || (player.team != null && player.team === e.team)) return '';
+  return enemyIdOf(e);
 }
 
 function dist2(a, b) {
@@ -286,14 +274,17 @@ function inReachWhenRead(e, player, reach) {
   return d - Math.max(0, closing) * LESSON_READ_S <= reach;
 }
 
-function nearest(list, from) {
+function nearest(list, from, accept, min = 1) {
+  let count = 0;
   let best = null;
   let bestD = Infinity;
   for (const e of list) {
+    if (!accept(e)) continue;
+    count++;
     const d = dist2(e, from);
     if (d < bestD) { bestD = d; best = e; }
   }
-  return best;
+  return count >= min ? best : null;
 }
 
 /**
@@ -314,13 +305,18 @@ function ropedId(state) {
 
 /** The biggest group of `list` around one member, by `inside(member, other)`. Ids, or [] below `min`. */
 function bestGroup(list, min, inside) {
-  let best = [];
+  if (list.length < min) return [];
+  // Keep the first maximum on ties. Only materialize the winning group.
+  let best = null, max = min - 1;
   for (const a of list) {
-    const group = [];
-    for (const b of list) if (inside(a, b)) group.push(b.id);
-    if (group.length > best.length) best = group;
+    let count = 0;
+    for (const b of list) if (inside(a, b)) count++;
+    if (count > max) { max = count; best = a; }
+    if (max === list.length) break;
   }
-  return best.length >= min ? best : [];
+  const ids = [];
+  if (best) for (const b of list) if (inside(best, b)) ids.push(b.id);
+  return ids;
 }
 
 /**
@@ -336,33 +332,43 @@ export function swarmLessonSubject(state, lesson, coreId = null) {
     const id = core && core.alive !== false ? coreId : displayedPlayerLine(state)?.targetId;
     return id != null ? [id] : [];
   }
-  const { player, hostiles, rocks, crate } = readFloor(state);
-  if (!player) return null;
-  const kind = (id) => hostiles.filter((e) => enemyIdOf(e) === id);
-  const one = (e) => (e ? [e.id] : []);
-  // Never ask for a press that cannot reach: it does nothing, and the tool is cooling when the moment comes.
-  const within = (id, reach) => one(nearest(kind(id).filter((e) => inReachWhenRead(e, player, reach)), player));
+  const player = state?.playerId != null ? state.entities?.get?.(state.playerId) : null;
+  if (!player?.pos || typeof state.entities.values !== 'function') return null;
+  const one = e => e ? [e.id] : [];
+  const kind = e => hostileKind(e, player, state.playerId);
+  const near = (id, reach) => nearest(state.entities.values(), player,
+    e => kind(e) === id && (reach === undefined || inReachWhenRead(e, player, reach)));
   switch (lesson.subject) {
-    case 'waspPack':
-      return bestGroup(kind('wasp_swarmer'), 3,
-        (a, b) => Math.abs(a.pos.x - b.pos.x) <= BOX_HALF_WU && Math.abs(a.pos.z - b.pos.z) <= BOX_HALF_WU);
-    case 'spillCrate': return one(crate);
     case 'ropeRock': {
-      // The Line's own acquisition receipt: what a press would hook right now.
-      const sel = state.masslineAcquisition && state.masslineAcquisition.selected;
-      const target = sel && sel.status === 'ready' && sel.targetId != null ? state.entities.get(sel.targetId) : null;
-      return target && target.alive !== false && target.pos ? [target.id] : [];
+      // The acquisition receipt already names the winner. No floor scan.
+      const sel = state.masslineAcquisition?.selected;
+      const target = sel?.status === 'ready' && sel.targetId != null ? state.entities.get(sel.targetId) : null;
+      return target?.pos && target.alive !== false ? [target.id] : [];
     }
-    case 'dart': return within('detonator_dart', playerFieldRadius('repulsor', player, state));
-    case 'bruiser': return one(nearest(kind('bruiser_brawler'), player));
-    case 'lancer': return within('lancer_sniper', massSeedStakeReach(player, state));
-    case 'hooker': return one(nearest(kind('tether_control_raider'), player) || nearest(kind('bruiser_brawler'), player));
+    case 'spillCrate':
+      for (const e of state.entities.values()) {
+        if (e?.pos && e.alive !== false && e.data?.propRole === 'spill_crate' && !rockIsSwarmDebris(e)) return [e.id];
+      }
+      return [];
+    case 'dart': return one(near('detonator_dart', playerFieldRadius('repulsor', player, state)));
+    case 'bruiser': return one(near('bruiser_brawler'));
+    case 'lancer': return one(near('lancer_sniper', massSeedStakeReach(player, state)));
+    case 'hooker': return one(near('tether_control_raider') || near('bruiser_brawler'));
     case 'pack':
-      return bestGroup(hostiles, 3, (a, b) => dist2(a, b) <= PACK_RADIUS_WU * PACK_RADIUS_WU);
-    case 'rocks': {
-      const close = rocks.filter((e) => dist2(e, player) <= PLOW_REACH_WU * PLOW_REACH_WU);
-      return close.length >= 2 ? one(nearest(close, player)) : [];
+    case 'waspPack': {
+      const wasps = lesson.subject === 'waspPack';
+      const pack = [];
+      for (const e of state.entities.values()) {
+        const id = kind(e);
+        if (id && (!wasps || id === 'wasp_swarmer')) pack.push(e);
+      }
+      return bestGroup(pack, 3, wasps
+        ? (a, b) => Math.abs(a.pos.x - b.pos.x) <= BOX_HALF_WU && Math.abs(a.pos.z - b.pos.z) <= BOX_HALF_WU
+        : (a, b) => dist2(a, b) <= PACK_RADIUS_WU * PACK_RADIUS_WU);
     }
+    case 'rocks':
+      return one(nearest(state.entities.values(), player, e => e?.pos && e.alive !== false
+        && rockIsSwarmDebris(e) && dist2(e, player) <= PLOW_REACH_WU * PLOW_REACH_WU, 2));
     default: return [];
   }
 }
@@ -377,12 +383,7 @@ function lessonStageHolds(state, stage) {
 /** A power lesson waits while its power is cooling, unfitted or locked: never ask for a dead key. */
 function lessonPowerReady(state, lesson) {
   const slot = LESSON_POWER_SLOT[lesson.action];
-  if (!slot) return true;
-  let model = null;
-  try { model = readRailModel(state, Number(state?.simTime) || 0); } catch { model = null; }
-  const row = model && model[slot];
-  if (!row) return true;
-  return row.unowned !== true && (row.state === 'ready' || row.state === 'armed');
+  return !slot || railPowerReady(state, slot);
 }
 
 function wallNow() {
@@ -737,10 +738,15 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
    * during a 180 ms hand-over, the host's box is the honest union of the card leaving and the
    * card arriving (the exit drop measures again once the old card is gone).
    */
+  let detached = false;
   function measureLane() {
     const live = visibleRecord();
     if (!live) { clearTeachLaneRect(); return; }
     liveTeachVerb.mechanic = clean(live.card.mechanic);
+    if (!afterLayout(doc, readLane)) readLane();
+  }
+  function readLane() {
+    if (detached || !visibleRecord()) return;
     const host = doc.getElementById(SWARM_TEACHING_LANE_ID);
     if (!host || typeof host.getBoundingClientRect !== 'function') { clearTeachLaneRect(); return; }
     let box = null;
@@ -810,7 +816,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const host = laneEl();
     rec.el = cardElement(doc, rec.card);
     host.appendChild(rec.el);
-    measureLane(); // before the slide-in starts; the host box is not transformed by it anyway
+    measureLane();
     if (rec.settleCancel) { const cancel = rec.settleCancel; rec.settleCancel = null; cancel(); }
     try {
       if (!reducedMotion()) {
@@ -1067,7 +1073,16 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     }
     el.setAttribute('aria-label', line);
     el.dataset.lesson = rl.lesson.id;
-    // One measure per change of words, never per frame.
+    // Resolve once per change of words. The observer runs before paint.
+    if (requestHudSize(el, (w, h) => {
+      if (detached || !rl.visible || rl.line !== line) return;
+      pinBox = { w, h };
+      const pt = subjectPoint(rl.subjectIds);
+      if (pt) placeLesson(pt, rl);
+    })) {
+      pinBox = null;
+      return;
+    }
     let box = null;
     try { box = el.getBoundingClientRect(); } catch { box = null; }
     pinBox = { w: Number(box?.width) || 0, h: Number(box?.height) || 0 };
@@ -1121,6 +1136,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
    * the point itself.
    */
   function placeLesson(pt, rl) {
+    if (!pinBox) return;
     const el = pinEl(false);
     if (!el) return;
     const vw = Number(doc.defaultView?.innerWidth) || 1280;
@@ -1176,7 +1192,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   function hideLesson(rl) {
     releaseVoice('teach:' + rl.lesson.id);
     const el = pinEl(false);
-    if (el) el.hidden = true;
+    if (el) { cancelHudSize(el); el.hidden = true; }
     pinAt = { x: NaN, y: NaN, side: '' };
     countRead(rl);
     rl.visible = false;
@@ -1238,7 +1254,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   function hostileAt({ x, z }) {
     let best = null;
     let bestD = Infinity;
-    for (const e of readFloor(state).hostiles) {
+    const player = state?.playerId != null ? state.entities?.get?.(state.playerId) : null;
+    if (!player?.pos || typeof state.entities.values !== 'function') return null;
+    for (const e of state.entities.values()) {
+      if (!hostileKind(e, player, state.playerId)) continue;
       const d = Math.hypot(e.pos.x - x, e.pos.z - z) - (Number(e.radius) || 0);
       if (d < bestD) { bestD = d; best = e; }
     }
@@ -1267,7 +1286,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
         const player = state.entities.get(state.playerId);
         if (ropedId(state) != null || telekinesisStage(state) !== 'enemies' || !player?.pos || player.alive === false) return null;
         if (rl.visible && isLooseWreck(state.entities.get(rl.subjectIds[0])) && subjectPoint(rl.subjectIds)) return rl.subjectIds;
-        const near = nearest([...state.entities.values()].filter((e) => isLooseWreck(e) && project(e.pos.x, e.pos.z)), player);
+        const near = nearest(state.entities.values(), player, e => isLooseWreck(e) && project(e.pos.x, e.pos.z));
         return near ? [near.id] : [];
       }
       case 'bouncedOff': {
@@ -1477,9 +1496,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (!e || e.code !== 'Tab' || e.shiftKey || e.repeat) return;
       const alreadyLocked = !!(state?.player?.targetId != null && state.player.targetKind !== 'object');
       const playerEntity = state?.playerId != null ? state?.entities?.get?.(state.playerId) : null;
-      const predicted = !alreadyLocked && playerEntity?.pos
-        ? selectNext(state, 'hostile', null, state.player?.selectCycle)?.id != null : false;
-      if (!alreadyLocked && !predicted) return;
+      if (!alreadyLocked && nearestSelectableHostile(state, playerEntity)?.id == null) return;
       retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
       lessonDone('lock');
     };
@@ -1717,6 +1734,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     lesson: swarmRoundLessonState,
     laneEl,
     destroy() {
+      detached = true;
+      cancelHudSize(doc.getElementById(LESSON_PIN_ID));
       const id = visibleTeachingCardId() || shownLesson()?.lesson.id;
       if (id) releaseVoice('teach:' + id);
       for (const off of unsubs) if (typeof off === 'function') off();

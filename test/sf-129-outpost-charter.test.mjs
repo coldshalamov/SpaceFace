@@ -21,33 +21,17 @@ import test from 'node:test';
 
 import { claims as claimsBase } from '../src/systems/claims.js';
 import { automation } from '../src/systems/automation.js';
-import { OUTPOSTS, BUILDABLE_OUTPOSTS, TRADERS } from '../src/data/automation.js';
+import { BUILDABLE_OUTPOSTS, TRADERS } from '../src/data/automation.js';
 import { BODY_MODULES } from '../src/data/claimableBodies.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { classifyTechNode } from '../src/data/techVerbLadder.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const FRONTIER = 'sector_io_reach';
 const NODE = 'tech_outpost_charter';
 const PREREQ = 'tech_autonomous_fleets';
 
 // ── harness (same shape as claim-specializations.test.mjs) ───────────────────────────────────
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeState({ sectorId = FRONTIER, credits = 500000, researched = [] } = {}) {
   return {

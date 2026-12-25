@@ -314,7 +314,8 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     present(state);
     assert.equal(d.bossName.textContent, "Dreadnought 'Iron Maw'");
     assert.equal(d.bossInst.hidden, false);
-    assert.equal(d.bossInst.textContent, 'SOUNDING SHOT · Cross the bow.');
+    // The boss bar shows the move word once; the instruction rides the live region (307b3efede).
+    assert.equal(d.bossInst.textContent, 'SOUNDING SHOT');
 
     // A round banner is an EVENT LINE below the header, never a replacement for it
     // (Swarm stranger pass, owner demo 2026-11-23: the header always keeps round + hostiles left).

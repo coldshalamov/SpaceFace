@@ -1,10 +1,11 @@
 // The existing job owner yields its finite cut to actual player extraction on
 // the same face. Mining remains the sole owner of ore, pickups and attribution.
+import { finiteXZ } from '../core/math.js';
+
 const SECTOR = 'sector_helios_prime';
 const GAP_S = .75;
 const holds = new WeakMap();
 const heard = new WeakMap();
-const finite = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 const life = e => Number.isSafeInteger(e?.occupantGeneration) && e.occupantGeneration > 0;
 
 function available(s, entry, worker, rock) {
@@ -13,15 +14,15 @@ function available(s, entry, worker, rock) {
     && !s.save?.restoring && !s.physicsVenue?.active
     && (!s.run?.kind || ['adventure', 'campaign'].includes(s.run.kind))
     && s.world?.currentSectorId === SECTOR && Number.isFinite(s.simTime)
-    && p?.alive && p !== worker && life(p) && finite(p.pos)
+    && p?.alive && p !== worker && life(p) && finiteXZ(p.pos)
     && worker?.alive && worker.type === 'ship' && worker.team === 2 && life(worker)
-    && finite(worker.pos) && s.entities.get(worker.id) === worker
+    && finiteXZ(worker.pos) && s.entities.get(worker.id) === worker
     && ['helios_seam_miner', 'helios_starter_cutter'].includes(worker.data?.activityActorSlotId)
     && worker.data.worldRecordId === entry?.worldRecordId && entry.entityId === worker.id
     && s.npcJobs?.byId?.[worker.data.jobId] === entry && job?.id === worker.data.jobId
     && job.kind === 'miner' && job.phase === 'work' && job.materialized && !job.corrupt
     && !entry.control && !entry.towAssist && !entry.heliosShiftStopped
-    && rock?.alive && rock.type === 'asteroid' && life(rock) && finite(rock.pos)
+    && rock?.alive && rock.type === 'asteroid' && life(rock) && finiteXZ(rock.pos)
     && s.entities.get(rock.id) === rock && rock.data?.oreHP > 0
     && worker.data.minerShiftRockId === rock.id
     && Math.hypot(worker.pos.x - rock.pos.x, worker.pos.z - rock.pos.z)

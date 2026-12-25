@@ -1,18 +1,15 @@
 // Ships-owned physical helm handoff. Neither body nor native physics handle is replaced.
 // Custody/title eligibility belongs to shipjack; this seam protects body and inventory truth.
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../data/ships.js';
 import { writePhysicsControl } from '../core/physicsAuthority.js';
 import { isAssignedFleetBody, isBlackFlagAdventure, SHIPJACK_HANDOFF_RANGE_WU } from '../shipjack/model.js';
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
+import { FITTING_BY_ID } from '../data/fittings.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { normalizeNonStarterShipAppearance, normalizeShipAppearance } from '../core/shipAppearance.js';
 import { occupantGenerationOf } from '../core/entity.js';
 
 const TRANSFER_CAP = 1024; // Terminal keys never evict: saturation fails closed, never replays.
 const SAFE_ID = /^[A-Za-z0-9_:.\-]{1,128}$/;
-const HULLS = new Map(SHIPS.map(def => [def.id, def]));
-const COMPONENTS = new Map([...MODULES, ...WEAPONS].map(def => [def.id, def]));
-const WEAPON_IDS = new Set(WEAPONS.map(def => def.id));
 
 function planAdmission(owner, to, vesselId) {
   const p = owner.state.player;
@@ -58,11 +55,11 @@ function planAdmission(owner, to, vesselId) {
       } else if (!provenance.titleAtCapture && (provenance.sourceVesselId || provenance.vesselId) === vesselId) {
         instance.provenance = { ...provenance, titleAtCapture: title || 'disputed' };
       }
-      const component = COMPONENTS.get(defId);
+      const component = FITTING_BY_ID.get(defId);
       const key = component?.slotType === 'engine' ? 'subsystem_drive'
         : component?.slotType === 'sensor' ? 'subsystem_sensor'
           : component?.slotType === 'reactor' ? 'subsystem_power'
-            : (component?.slotType === 'weapon' || WEAPON_IDS.has(defId)) ? 'subsystem_weapon' : null;
+            : (component?.slotType === 'weapon' || WEAPON_BY_ID.has(defId)) ? 'subsystem_weapon' : null;
       const sub = key && subs[key];
       if (sub && Number.isFinite(sub.health) && sub.maxHealth > 0) {
         const existing = owned.fittedInstances[slot].condition;

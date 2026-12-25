@@ -25,7 +25,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
-import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL_349_TOWED_EVENT = 'plants:pl349:towed';
 export const PL_349_BUSY_EVENT = 'plants:pl349:busy';
@@ -55,10 +55,7 @@ export const MERCY_TUG_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: is it dusk at `now` (the tug stands by the launch mouth during dusk)? */
 export function isDusk(now, tuning = MERCY_TUG_TUNING) {
@@ -90,11 +87,7 @@ export const pl349MercyTug = {
   name: 'plantsPl349',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._tugId = null;
     this._tugDuskKey = -1;
@@ -105,41 +98,21 @@ export const pl349MercyTug = {
     this._elsewhereUntil = new Map();// hullKey -> simTime (bounded)
     this._toldElsewhereAt = new Map();
     this._shipScratch = [];
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._tows.clear();
     this._towing.clear();
     this._fakes.clear();
     this._lastFakeAt.clear();
     this._elsewhereUntil.clear();
     this._toldElsewhereAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._tows.clear();
-    this._towing.clear();
-    this._fakes.clear();
-    this._lastFakeAt.clear();
-    this._elsewhereUntil.clear();
-    this._toldElsewhereAt.clear();
+    this._clearLedger();
     this._drop();
   },
 
@@ -153,10 +126,6 @@ export const pl349MercyTug = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, MERCY_TUG_TUNING.stationId, true);
-  },
 
   _ensureTug(s, now, pos, banned) {
     const spawn = this.helpers?.spawnEntity;
@@ -197,17 +166,8 @@ export const pl349MercyTug = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== MERCY_TUG_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    const step = this._acc;
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(MERCY_TUG_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const now = this._now(s);
     const t = MERCY_TUG_TUNING;
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;

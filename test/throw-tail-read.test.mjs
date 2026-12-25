@@ -5,8 +5,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createThrownBodyTails, stepThrownBodyTails, THROWN_TAIL_CAP, wasThrown } from '../src/render/thrownBodyTails.js';
 import { blowStrength, wallBankPlan } from '../src/render/vfx/crushRead.js';
-import { onMachineCrushed, onWallBank } from '../src/audio/handlers/world.js';
-import { AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
+import { audio, AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
 import { vfx } from '../src/render/vfx.js';
 import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import { collisionConsequences, stampThrownCarry } from '../src/systems/collisionConsequences.js';
@@ -130,9 +129,9 @@ test('the size of a bank follows the energy of the blow, and it rings the plate'
   assert.ok(wallBankPlan(400, 350, true).glare < heavy.glare);
   const played = [];
   const host = { play: (id, opts) => played.push([id, opts]) };
-  onWallBank(host, { pos: { x: 1, z: 2 }, mass: 400, speed: 350 });
-  onWallBank(host, { pos: { x: 1, z: 2 }, mass: 16, speed: 150 });
-  assert.equal(onMachineCrushed(host, { toyId: 'foundry_press_1', bounceSpeed: 90 }), null, 'one voice for one hit');
+  audio._onWallBank.call(host, { pos: { x: 1, z: 2 }, mass: 400, speed: 350 });
+  audio._onWallBank.call(host, { pos: { x: 1, z: 2 }, mass: 16, speed: 150 });
+  assert.equal(audio._onMachineCrushed.call(host, { toyId: 'foundry_press_1', bounceSpeed: 90 }), null, 'one voice for one hit');
   assert.ok(AUDIO_RECIPE_BY_ID[played[0][0]]);
   assert.ok(played[0][1].gain > played[1][1].gain && played[0][1].rate < played[1][1].rate);
 });
@@ -158,7 +157,7 @@ test('every sound handler the audio system calls by name is there to call', asyn
     tables[name] = (await import(new URL(`../src/audio/${file}`, import.meta.url)))[name];
   }
   assert.ok(Object.keys(tables).length >= 6);
-  const missing = [...code.matchAll(/\b(\w+Handlers)\.(\w+)\(/g)]
-    .filter(([, table, name]) => tables[table] && typeof tables[table][name] !== 'function').map(([call]) => call);
-  assert.deepEqual(missing, []);
+  for (const table of Object.values(tables)) {
+    for (const [name, method] of Object.entries(table)) assert.equal(audio[name], method, name);
+  }
 });

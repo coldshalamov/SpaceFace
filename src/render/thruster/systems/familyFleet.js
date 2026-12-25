@@ -298,13 +298,14 @@ export class FamilyProductionFleet {
     this._frameAllocs = 0;
     this._evicted.clear();
     this._nextDeparted = 0;
+    this._familySocketDemand.fill(0);
     this.activeShipCount = 0;
     this.saturated = 0;
     // Mark unclaimed for this frame; keep entityId + driveState for identity-stable reacquire.
     // Snapshot priorEntityId once so hadEntity stays true for historical owners even if a
     // departed slot is later overwritten by an admitted newcomer in the same frame.
     // Keep _playerRcsFamily across frames so family switches can reset the previous RCS pool.
-    for (let i = 0; i < this.ships.length; i++) {
+    for (let i = 0; i < this._nextFree; i++) {
       const s = this.ships[i];
       s.priorEntityId = s.entityId;
       s.alive = false;
@@ -447,6 +448,8 @@ export class FamilyProductionFleet {
   setShipSockets(ship, sockets, count) {
     if (!ship) return;
     const n = Math.min(this.socketsPerShip, Math.max(0, count | 0), sockets ? sockets.length : 0);
+    // Repeated writes replace the demand for this hull, just as they replace its poses.
+    this._familySocketDemand[ship.familyIndex] += n - ship.socketCount;
     ship.socketCount = n;
     for (let i = 0; i < n; i++) {
       const src = sockets[i];
@@ -514,27 +517,18 @@ export class FamilyProductionFleet {
     let familiesActive = 0;
     let aliveCount = 0;
 
-    // Size each family's instance capacity to this frame's demand BEFORE any write.
-    // Without this, growing the ship table alone would hand ship eleven a slot and then
-    // silently drop its sockets on the plume pool's capacity break — the same invisible
-    // failure in a different place.
-    this._familySocketDemand.fill(0);
-    for (let i = 0; i < this.ships.length; i++) {
-      const ship = this.ships[i];
-      if (!ship.alive) continue;
-      const fi = ship.familyIndex;
-      if (fi < 0 || fi >= this._familySocketDemand.length) continue;
-      this._familySocketDemand[fi] += ship.socketCount;
-    }
+    // Grow before writing any instances, so a crowded family never drops the last ships.
+    let playerProfile = null;
     for (let fi = 0; fi < this.families.length; fi++) {
       const demand = this._familySocketDemand[fi];
       if (demand > 0) this._ensureFamilySockets(this.families[fi], demand);
     }
 
-    // Scan full table — alive slots are not packed by candidate order.
-    for (let i = 0; i < this.ships.length; i++) {
+    // Historical slots can have holes. Nothing at or after _nextFree has been claimed.
+    for (let i = 0; i < this._nextFree; i++) {
       const ship = this.ships[i];
       if (!ship.alive) continue;
+      if (ship.isPlayer && playerProfile === null) playerProfile = ship.profileId;
       aliveCount += 1;
       // The wobble screw turns with the hull: advance the phase by the ship's own spin
       // (PQ-139.04) — before the socket skip, so a re-drawn hidden ship's phase never stalls.
@@ -599,13 +593,6 @@ export class FamilyProductionFleet {
     this._diag.idleShips = idleShips;
     this._diag.shipCapacity = this.shipCapacity;
     this._diag.capacityGrowths = this._capacityGrowths;
-    let playerProfile = null;
-    for (let i = 0; i < this.ships.length; i++) {
-      if (this.ships[i].alive && this.ships[i].isPlayer) {
-        playerProfile = this.ships[i].profileId;
-        break;
-      }
-    }
     this._diag.playerProfileId = playerProfile;
     return this._diag;
   }

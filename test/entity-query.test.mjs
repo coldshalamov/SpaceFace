@@ -41,6 +41,9 @@ function checkAll(state, label) {
     queryTagged(state, 'queryTest:marked', got, order);
     walkEntityQuery(state, markedTag, want, order);
     assert.deepEqual(ids(got), ids(want), `${label}: queryTagged(marked) ${order}`);
+    queryTagged(state, 'queryTest:marked', got, order, 'shipLike');
+    walkEntityQuery(state, e => markedTag(e) || e.type === 'ship' || e.type === 'drone', want, order);
+    assert.deepEqual(ids(got), ids(want), `${label}: tagged and shipLike ${order}`);
     queryTagged(state, 'queryTest:heavyShip', got, order);
     walkEntityQuery(state, typeTag, want, order);
     assert.deepEqual(ids(got), ids(want), `${label}: queryTagged(heavyShip) ${order}`);
@@ -619,4 +622,21 @@ test('map-order gather sorts only inverted packed keys: ordered skips the sort, 
   } finally {
     sim.dispose();
   }
+});
+
+test('late tags above 32 are independent on spawn, marker changes and removal', t => {
+  const sim = createSimulation({ systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const first = sim.spawn({ type: 'ship', data: { badge: 1 } });
+  const tags = Array.from({ length: 34 }, (_, i) =>
+    registerEntityTag('queryTest:badge' + i, e => e.data?.badge === i));
+  for (const tag of tags) queryTagged(state, tag);
+  const second = sim.spawn({ type: 'ship', data: { badge: 33 } });
+  assert.deepEqual(queryTagged(state, tags[33]).map(e => e.id), [second.id]);
+  first.data.badge = 33;
+  syncEntityTags(state, first);
+  assert.equal(queryTagged(state, tags[1]).length, 0);
+  sim.helpers.removeEntity(second.id, { immediate: true });
+  assert.deepEqual([...state.entityIndex.byTag.get(tags[33])].map(e => e.id), [first.id]);
 });

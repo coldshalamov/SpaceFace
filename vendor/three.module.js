@@ -14,12 +14,21 @@
  *  it was bound with, so a define round trip keeps src/render/programTable.js effect stamps.
  *
  * Scene graph and matrices
+ *  - WebGLGeometries tracks the last upload frame at registration. WebGLBindingStates
+ *    passes the current index binding through to indexed and multi-draw submission.
+ *  - three.core.js shortens affine Matrix4 products and winding tests for world and view transforms.
+ *    Object3D.updateWorldMatrix reuses unchanged native locals via sfQueryLocalClean.
+ *    Object3D.add/remove wake previously composed subtrees when their parent changes.
  *  - Object3D.castShadow accessor, _shadowCasterRegistry, eachShadowCaster, exported
  *    spacefaceShadowCastersIn: shadow maps walk a caster registry, not the scene (Pole E).
  *    userData.sfShadowCastSubset narrows it: src/render/shadowDepthAdmission.js.
  *  - updateMatrixWorld frozen-subtree skip and transform-signature memo (PERF-59, PERF-138);
  *    Object3D._sfPresentedMatrixPass and spacefaceUnfreezeStaticAncestors wrapping add/attach.
  *    Callers: src/render/staticChildMatrices.js and the userData.sfMatrixFrozen owners.
+ *  - Known illustrated draws reuse numeric pass uniforms on the linked program.
+ *    Their paired hooks use SfFlightMaterial, keeping live per-object values.
+ *  - Mesh draws reuse the active material record, compare geometry variants once
+ *    and reuse the last environment rotation across the lit surface family.
  * Program readiness
  *  - exported spacefaceSelectedProgramDeferred: setProgram defers an unlinked program while
  *    renderer.__sfUnreadyDrawGuardDepth > 0, through renderer.__sfDeferSelectedProgram.
@@ -41,6 +50,11 @@
  *  - canFilterExactTargetDrawables, renderExactTargetDrawables, projectObject
  *    exactTargetDrawables/pruneBranches, __sfExactTargetTouch: src/render/openingGpuAdmission.js.
  * Projection and quad pass
+ *  - projectMesh shares the world-space sphere centre with the depth key.
+ *  - sfMatrixUpload keeps one float32 upload cache per linked matrix uniform.
+ *  - sfStockDraw: adjacent opaque draws can reuse material state during settled
+ *    flight. Private hooks and guarded draws break the run. VAOs, poses and
+ *    illustrated rim and frost values stay per draw.
  *  - Static group projection reuses leaf rows from staticChildMatrices.js and repairs
  *    changed bindings while the native walk checks layers, visibility and descendants.
  *  - renderQuadPass (W140 F-A): fullscreen post quad without the render() prelude.
@@ -56,6 +70,9 @@
  *    Zero-byte allocations report their renderer to src/render/packageCpuDetach.js.
  *    invalidateGeometryUpload also drops an empty buffer and its geometry's VAOs on refill.
  *  - getEmptyShadowTexture: a shadow sampler with no map yet binds a comparison depth texture.
+ *  - WebGLShadowMap uses an unwritten R8 attachment for built-in 2D PCF depth draws.
+ *    Built-in depth and distance shaders only bind surface maps for cutouts.
+ *    Both WebGLLights and Nocturne sample the full-size comparison depth texture.
  *  - _sfTransmissionTargets / sfReleaseIdleTransmissionTargets, renderer.sfTransmissionTargetStats:
  *    a per-camera transmission target unused for 10 s releases its GPU storage at the end of an
  *    outermost render and is set up again by the next transmissive draw. No caller needed.
@@ -75,7 +92,7 @@
  * addons/utils/WorkerPool.js
  *  - trimIdleWorkers(): src/render/assetLoader.js trimIdleKtx2Workers (window GPU park).
  */
-import { Matrix3, Object3D, Vector2, Color, Vector3, mergeUniforms, CubeUVReflectionMapping, Mesh, BoxGeometry, ShaderMaterial, BackSide, cloneUniforms, Matrix4, InstancedMesh, ColorManagement, SRGBTransfer, PlaneGeometry, FrontSide, getUnlitUniformColorSpace, IntType, warn, HalfFloatType, UnsignedByteType, FloatType, RGBAFormat, Plane, CubeReflectionMapping, CubeRefractionMapping, BufferGeometry, OrthographicCamera, PerspectiveCamera, NoToneMapping, MeshBasicMaterial, error, NoBlending, WebGLRenderTarget, BufferAttribute, LinearSRGBColorSpace, LinearFilter, CubeTexture, LinearMipmapLinearFilter, CubeCamera, EquirectangularReflectionMapping, EquirectangularRefractionMapping, warnOnce, Uint32BufferAttribute, Uint16BufferAttribute, DataArrayTexture, Vector4, DepthTexture, Float32BufferAttribute, RawShaderMaterial, CustomToneMapping, NeutralToneMapping, AgXToneMapping, ACESFilmicToneMapping, CineonToneMapping, ReinhardToneMapping, LinearToneMapping, Data3DTexture, GreaterEqualCompare, LessEqualCompare, Texture, GLSL3, VSMShadowMap, PCFShadowMap, AddOperation, MixOperation, MultiplyOperation, LinearTransfer, UniformsUtils, DoubleSide, NormalBlending, TangentSpaceNormalMap, ObjectSpaceNormalMap, Layers, Material, RGFormat, RG11_EAC_Format, RED_GREEN_RGTC2_Format, MeshDepthMaterial, MeshDistanceMaterial, PCFSoftShadowMap, DepthFormat, NearestFilter, CubeDepthTexture, UnsignedIntType, Frustum, LessEqualDepth, ReverseSubtractEquation, SubtractEquation, AddEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, ZeroFactor, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessDepth, AlwaysDepth, NeverDepth, CullFaceNone, CullFaceBack, CullFaceFront, CustomBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, ReversedDepthFuncs, MinEquation, MaxEquation, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, LinearMipmapNearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NotEqualCompare, GreaterCompare, EqualCompare, LessCompare, AlwaysCompare, NeverCompare, NoColorSpace, DepthStencilFormat, getByteLength, UnsignedInt248Type, UnsignedShortType, createElementNS, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt5999Type, UnsignedInt101111Type, ByteType, ShortType, AlphaFormat, RGBFormat, RedFormat, RedIntegerFormat, RGIntegerFormat, RGBAIntegerFormat, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, SIGNED_RED_GREEN_RGTC2_Format, ExternalTexture, EventDispatcher, ArrayCamera, WebXRController, RAD2DEG, DataTexture, createCanvasElement, SRGBColorSpace, REVISION, log, WebGLCoordinateSystem, probeAsync } from './three.core.js';
+import { Matrix3, Object3D, BatchedMesh, Vector2, Color, Vector3, mergeUniforms, CubeUVReflectionMapping, Mesh, BoxGeometry, ShaderMaterial, BackSide, cloneUniforms, Matrix4, InstancedMesh, ColorManagement, SRGBTransfer, PlaneGeometry, FrontSide, getUnlitUniformColorSpace, IntType, warn, HalfFloatType, UnsignedByteType, FloatType, RGBAFormat, Plane, CubeReflectionMapping, CubeRefractionMapping, BufferGeometry, OrthographicCamera, PerspectiveCamera, NoToneMapping, MeshBasicMaterial, error, NoBlending, WebGLRenderTarget, BufferAttribute, LinearSRGBColorSpace, LinearFilter, CubeTexture, LinearMipmapLinearFilter, CubeCamera, EquirectangularReflectionMapping, EquirectangularRefractionMapping, warnOnce, Uint32BufferAttribute, Uint16BufferAttribute, DataArrayTexture, Vector4, DepthTexture, Float32BufferAttribute, RawShaderMaterial, CustomToneMapping, NeutralToneMapping, AgXToneMapping, ACESFilmicToneMapping, CineonToneMapping, ReinhardToneMapping, LinearToneMapping, Data3DTexture, GreaterEqualCompare, LessEqualCompare, Texture, GLSL3, VSMShadowMap, PCFShadowMap, AddOperation, MixOperation, MultiplyOperation, LinearTransfer, UniformsUtils, DoubleSide, NormalBlending, TangentSpaceNormalMap, ObjectSpaceNormalMap, Layers, Material, RGFormat, RG11_EAC_Format, RED_GREEN_RGTC2_Format, MeshDepthMaterial, MeshDistanceMaterial, PCFSoftShadowMap, DepthFormat, NearestFilter, CubeDepthTexture, UnsignedIntType, Frustum, LessEqualDepth, ReverseSubtractEquation, SubtractEquation, AddEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcAlphaFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcAlphaFactor, SrcColorFactor, OneFactor, ZeroFactor, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessDepth, AlwaysDepth, NeverDepth, CullFaceNone, CullFaceBack, CullFaceFront, CustomBlending, MultiplyBlending, SubtractiveBlending, AdditiveBlending, ReversedDepthFuncs, MinEquation, MaxEquation, MirroredRepeatWrapping, ClampToEdgeWrapping, RepeatWrapping, LinearMipmapNearestFilter, NearestMipmapLinearFilter, NearestMipmapNearestFilter, NotEqualCompare, GreaterCompare, EqualCompare, LessCompare, AlwaysCompare, NeverCompare, NoColorSpace, DepthStencilFormat, getByteLength, UnsignedInt248Type, UnsignedShortType, createElementNS, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt5999Type, UnsignedInt101111Type, ByteType, ShortType, AlphaFormat, RGBFormat, RedFormat, RedIntegerFormat, RGIntegerFormat, RGBAIntegerFormat, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, SIGNED_RED_GREEN_RGTC2_Format, ExternalTexture, EventDispatcher, ArrayCamera, WebXRController, RAD2DEG, DataTexture, createCanvasElement, SRGBColorSpace, REVISION, log, WebGLCoordinateSystem, probeAsync } from './three.core.js';
 export { AdditiveAnimationBlendMode, AlwaysStencilFunc, AmbientLight, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BasicShadowMap, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxHelper, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, Compatibility, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CylinderGeometry, Cylindrical, DataTextureLoader, DataUtils, DecrementStencilOp, DecrementWrapStencilOp, DefaultLoadingManager, DetachedBindMode, DirectionalLight, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicDrawUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, EqualStencilFunc, Euler, ExtrudeGeometry, FileLoader, Float16BufferAttribute, Fog, FogExp2, FramebufferTexture, FrustumArray, GLBufferAttribute, GLSL1, GreaterEqualStencilFunc, GreaterStencilFunc, GridHelper, Group, HTMLTexture, HemisphereLight, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, IncrementStencilOp, IncrementWrapStencilOp, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, InvertStencilOp, KeepStencilOp, KeyframeTrack, LOD, LatheGeometry, LessEqualStencilFunc, LessStencilFunc, Light, LightProbe, Line, Line3, LineBasicMaterial, LineCurve, LineCurve3, LineDashedMaterial, LineLoop, LineSegments, LinearInterpolant, LinearMipMapLinearFilter, LinearMipMapNearestFilter, Loader, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, Material, MaterialBlending, MaterialLoader, MathUtils, Matrix2, MeshLambertMaterial, MeshMatcapMaterial, MeshNormalMaterial, MeshPhongMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshToonMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NeverStencilFunc, NoNormalPacking, NormalAnimationBlendMode, NormalGAPacking, NormalRGPacking, NotEqualStencilFunc, NumberKeyframeTrack, Object3D, ObjectLoader, OctahedronGeometry, Path, PlaneHelper, PointLight, PointLightHelper, Points, PointsMaterial, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, Quaternion, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGBIntegerFormat, RGDepthPacking, Ray, Raycaster, RectAreaLight, RenderTarget, RenderTarget3D, ReplaceStencilOp, RingGeometry, Scene, ShadowMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Sphere, SphereGeometry, Spherical, SphericalHarmonics3, SplineCurve, SpotLight, SpotLightHelper, Sprite, SpriteMaterial, StaticCopyUsage, StaticDrawUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TetrahedronGeometry, TextureLoader, TextureUtils, Timer, TimestampQuery, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, UVMapping, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGPUCoordinateSystem, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, ZeroStencilOp, getConsoleFunction, setConsoleFunction } from './three.core.js';
 
 // SpaceFace (Pole E): WebGLShadowMap.renderObject re-walks the whole scene graph on every
@@ -208,31 +225,33 @@ export { spacefaceSelectedProgramDeferred };
 // is dead work AND the flag it mints is what force-descends static subtrees. Skip the
 // compose on an unchanged signature: the node pays ~13 compares instead of
 // compose+multiply, and its subtree evaluates its own flags instead of being forced.
-// The signature lives in userData so Object3D.copy() deep-copies it into clones — a clone
-// inherits a sig matching its own copied transform and skips correctly; a writer that
-// mutates this.matrix.elements directly was already stomped by the unconditional compose
-// upstream, and setting matrixWorldNeedsUpdate still re-runs compose on the next pass.
+// Cache on the node: userData has a different shape per asset, is serialized
+// and can be replaced independently of the transform. A copy recomposes once.
 function sfTransformSignatureClean( object ) {
 
-	const sig = object.userData.sfTransformSig;
+	const sig = object.sfTransformSig;
 	if ( !sig ) return false;
 	const p = object.position, q = object.quaternion, s = object.scale, v = object.pivot;
 	return sig[ 0 ] === p.x && sig[ 1 ] === p.y && sig[ 2 ] === p.z
 		&& sig[ 3 ] === q.x && sig[ 4 ] === q.y && sig[ 5 ] === q.z && sig[ 6 ] === q.w
 		&& sig[ 7 ] === s.x && sig[ 8 ] === s.y && sig[ 9 ] === s.z
-		&& sig[ 10 ] === ( v ? v.x : 0 ) && sig[ 11 ] === ( v ? v.y : 0 ) && sig[ 12 ] === ( v ? v.z : 0 );
+		&& ( v ? sig[ 10 ] === v.x && sig[ 11 ] === v.y && sig[ 12 ] === v.z : sig.length === 10 );
 
 }
 
 function sfTransformSignatureStore( object ) {
 
 	const p = object.position, q = object.quaternion, s = object.scale, v = object.pivot;
-	let sig = object.userData.sfTransformSig;
-	if ( !sig ) sig = object.userData.sfTransformSig = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ];
+	let sig = object.sfTransformSig;
+	if ( ! sig ) sig = object.sfTransformSig = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ];
 	sig[ 0 ] = p.x; sig[ 1 ] = p.y; sig[ 2 ] = p.z;
 	sig[ 3 ] = q.x; sig[ 4 ] = q.y; sig[ 5 ] = q.z; sig[ 6 ] = q.w;
 	sig[ 7 ] = s.x; sig[ 8 ] = s.y; sig[ 9 ] = s.z;
-	sig[ 10 ] = v ? v.x : 0; sig[ 11 ] = v ? v.y : 0; sig[ 12 ] = v ? v.z : 0;
+	if ( v ) {
+
+		sig[ 10 ] = v.x; sig[ 11 ] = v.y; sig[ 12 ] = v.z;
+
+	} else if ( sig.length !== 10 ) sig.length = 10;
 
 }
 
@@ -284,6 +303,16 @@ Object3D.prototype.updateWorldMatrix = function ( parents, children ) {
 		if ( this.userData.sfStaticWorld ) this.matrixWorldAutoUpdate = false;
 
 	}
+
+};
+
+// updateWorldMatrix is also used as a read by sockets, lighting, cameras and
+// instance proxies. Keep custom animation callbacks and explicit dirt intact.
+// Only the scene pass consumes dirt and stores the next clean signature.
+Object3D.prototype.sfQueryLocalClean = function () {
+
+	return this.updateMatrix === Object3D.prototype.updateMatrix &&
+		! this.matrixWorldNeedsUpdate && sfTransformSignatureClean( this );
 
 };
 
@@ -710,30 +739,32 @@ function WebGLAttributes( gl, info, renderer ) {
 
 		if ( attribute.isInterleavedBufferAttribute ) attribute = attribute.data;
 
+		// SpaceFace: return the same resolved binding that the VAO and indexed
+		// draw need, including the first upload and external buffer changes.
+		let data = buffers.get( attribute );
+
 		if ( attribute.isGLBufferAttribute ) {
 
-			const cached = buffers.get( attribute );
+			if ( ! data || data.version < attribute.version ) {
 
-			if ( ! cached || cached.version < attribute.version ) {
-
-				buffers.set( attribute, {
+				data = {
 					buffer: attribute.buffer,
 					type: attribute.type,
 					bytesPerElement: attribute.elementSize,
 					version: attribute.version
-				} );
+				};
+				buffers.set( attribute, data );
 
 			}
 
-			return;
+			return data;
 
 		}
 
-		const data = buffers.get( attribute );
-
 		if ( data === undefined ) {
 
-			buffers.set( attribute, createBuffer( attribute, bufferType ) );
+			data = createBuffer( attribute, bufferType );
+			buffers.set( attribute, data );
 
 		} else if ( data.version < attribute.version ) {
 
@@ -762,6 +793,8 @@ function WebGLAttributes( gl, info, renderer ) {
 			data.version = attribute.version;
 
 		}
+
+		return data;
 
 	}
 
@@ -956,7 +989,7 @@ var roughnessmap_fragment = "float roughnessFactor = roughness;\n#ifdef USE_ROUG
 
 var roughnessmap_pars_fragment = "#ifdef USE_ROUGHNESSMAP\n\tuniform sampler2D roughnessMap;\n#endif";
 
-var shadowmap_pars_fragment = "#if NUM_SPOT_LIGHT_COORDS > 0\n\tvarying vec4 vSpotLightCoord[ NUM_SPOT_LIGHT_COORDS ];\n#endif\n#if NUM_SPOT_LIGHT_MAPS > 0\n\tuniform sampler2D spotLightMap[ NUM_SPOT_LIGHT_MAPS ];\n#endif\n#ifdef USE_SHADOWMAP\n\t#if NUM_DIR_LIGHT_SHADOWS > 0\n\t\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\t\tuniform sampler2DShadow directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];\n\t\t#else\n\t\t\tuniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];\n\t\t#endif\n\t\tvarying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\n\t\tstruct DirectionalLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t};\n\t\tuniform DirectionalLightShadow directionalLightShadows[ NUM_DIR_LIGHT_SHADOWS ];\n\t#endif\n\t#if NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\t\tuniform sampler2DShadow spotShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];\n\t\t#else\n\t\t\tuniform sampler2D spotShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];\n\t\t#endif\n\t\tstruct SpotLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t};\n\t\tuniform SpotLightShadow spotLightShadows[ NUM_SPOT_LIGHT_SHADOWS ];\n\t#endif\n\t#if NUM_POINT_LIGHT_SHADOWS > 0\n\t\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\t\tuniform samplerCubeShadow pointShadowMap[ NUM_POINT_LIGHT_SHADOWS ];\n\t\t#elif defined( SHADOWMAP_TYPE_BASIC )\n\t\t\tuniform samplerCube pointShadowMap[ NUM_POINT_LIGHT_SHADOWS ];\n\t\t#endif\n\t\tvarying vec4 vPointShadowCoord[ NUM_POINT_LIGHT_SHADOWS ];\n\t\tstruct PointLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t\tfloat shadowCameraNear;\n\t\t\tfloat shadowCameraFar;\n\t\t};\n\t\tuniform PointLightShadow pointLightShadows[ NUM_POINT_LIGHT_SHADOWS ];\n\t#endif\n\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\tfloat interleavedGradientNoise( vec2 position ) {\n\t\t\treturn fract( 52.9829189 * fract( dot( position, vec2( 0.06711056, 0.00583715 ) ) ) );\n\t\t}\n\t\tvec2 vogelDiskSample( int sampleIndex, int samplesCount, float phi ) {\n\t\t\tconst float goldenAngle = 2.399963229728653;\n\t\t\tfloat r = sqrt( ( float( sampleIndex ) + 0.5 ) / float( samplesCount ) );\n\t\t\tfloat theta = float( sampleIndex ) * goldenAngle + phi;\n\t\t\treturn vec2( cos( theta ), sin( theta ) ) * r;\n\t\t}\n\t#endif\n\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\tfloat getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {\n\t\t\tif ( shadowIntensity <= 0.0 ) return 1.0;\n\t\t\tfloat shadow = 1.0;\n\t\t\tshadowCoord.xyz /= shadowCoord.w;\n\t\t\tshadowCoord.z += shadowBias;\n\t\t\tbool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;\n\t\t\tbool frustumTest = inFrustum && shadowCoord.z <= 1.0;\n\t\t\tif ( frustumTest ) {\n\t\t\t\tvec2 texelSize = vec2( 1.0 ) / shadowMapSize;\n\t\t\t\tfloat radius = shadowRadius * texelSize.x;\n\t\t\t\tfloat phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;\n\t\t\t\tshadow = (\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 5, phi ) * radius, shadowCoord.z ) ) +\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 1, 5, phi ) * radius, shadowCoord.z ) ) +\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 2, 5, phi ) * radius, shadowCoord.z ) ) +\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 3, 5, phi ) * radius, shadowCoord.z ) ) +\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 4, 5, phi ) * radius, shadowCoord.z ) )\n\t\t\t\t) * 0.2;\n\t\t\t}\n\t\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t\t}\n\t#elif defined( SHADOWMAP_TYPE_VSM )\n\t\tfloat getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {\n\t\t\tif ( shadowIntensity <= 0.0 ) return 1.0;\n\t\t\tfloat shadow = 1.0;\n\t\t\tshadowCoord.xyz /= shadowCoord.w;\n\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\tshadowCoord.z -= shadowBias;\n\t\t\t#else\n\t\t\t\tshadowCoord.z += shadowBias;\n\t\t\t#endif\n\t\t\tbool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;\n\t\t\tbool frustumTest = inFrustum && shadowCoord.z <= 1.0;\n\t\t\tif ( frustumTest ) {\n\t\t\t\tvec2 distribution = texture2D( shadowMap, shadowCoord.xy ).rg;\n\t\t\t\tfloat mean = distribution.x;\n\t\t\t\tfloat variance = distribution.y * distribution.y;\n\t\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\t\tfloat hard_shadow = step( mean, shadowCoord.z );\n\t\t\t\t#else\n\t\t\t\t\tfloat hard_shadow = step( shadowCoord.z, mean );\n\t\t\t\t#endif\n\t\t\t\t\n\t\t\t\tif ( hard_shadow == 1.0 ) {\n\t\t\t\t\tshadow = 1.0;\n\t\t\t\t} else {\n\t\t\t\t\tvariance = max( variance, 0.0000001 );\n\t\t\t\t\tfloat d = shadowCoord.z - mean;\n\t\t\t\t\tfloat p_max = variance / ( variance + d * d );\n\t\t\t\t\tp_max = clamp( ( p_max - 0.3 ) / 0.65, 0.0, 1.0 );\n\t\t\t\t\tshadow = max( hard_shadow, p_max );\n\t\t\t\t}\n\t\t\t}\n\t\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t\t}\n\t#else\n\t\tfloat getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {\n\t\t\tfloat shadow = 1.0;\n\t\t\tshadowCoord.xyz /= shadowCoord.w;\n\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\tshadowCoord.z -= shadowBias;\n\t\t\t#else\n\t\t\t\tshadowCoord.z += shadowBias;\n\t\t\t#endif\n\t\t\tbool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;\n\t\t\tbool frustumTest = inFrustum && shadowCoord.z <= 1.0;\n\t\t\tif ( frustumTest ) {\n\t\t\t\tfloat depth = texture2D( shadowMap, shadowCoord.xy ).r;\n\t\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\t\tshadow = step( depth, shadowCoord.z );\n\t\t\t\t#else\n\t\t\t\t\tshadow = step( shadowCoord.z, depth );\n\t\t\t\t#endif\n\t\t\t}\n\t\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t\t}\n\t#endif\n\t#if NUM_POINT_LIGHT_SHADOWS > 0\n\t#if defined( SHADOWMAP_TYPE_PCF )\n\tfloat getPointShadow( samplerCubeShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord, float shadowCameraNear, float shadowCameraFar ) {\n\t\tif ( shadowIntensity <= 0.0 ) return 1.0;\n\t\tfloat shadow = 1.0;\n\t\tvec3 lightToPosition = shadowCoord.xyz;\n\t\tvec3 bd3D = normalize( lightToPosition );\n\t\tvec3 absVec = abs( lightToPosition );\n\t\tfloat viewSpaceZ = max( max( absVec.x, absVec.y ), absVec.z );\n\t\tif ( viewSpaceZ - shadowCameraFar <= 0.0 && viewSpaceZ - shadowCameraNear >= 0.0 ) {\n\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\tfloat dp = ( shadowCameraNear * ( shadowCameraFar - viewSpaceZ ) ) / ( viewSpaceZ * ( shadowCameraFar - shadowCameraNear ) );\n\t\t\t\tdp -= shadowBias;\n\t\t\t#else\n\t\t\t\tfloat dp = ( shadowCameraFar * ( viewSpaceZ - shadowCameraNear ) ) / ( viewSpaceZ * ( shadowCameraFar - shadowCameraNear ) );\n\t\t\t\tdp += shadowBias;\n\t\t\t#endif\n\t\t\tfloat texelSize = shadowRadius / shadowMapSize.x;\n\t\t\tvec3 absDir = abs( bd3D );\n\t\t\tvec3 tangent = absDir.x > absDir.z ? vec3( 0.0, 1.0, 0.0 ) : vec3( 1.0, 0.0, 0.0 );\n\t\t\ttangent = normalize( cross( bd3D, tangent ) );\n\t\t\tvec3 bitangent = cross( bd3D, tangent );\n\t\t\tfloat phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;\n\t\t\tvec2 sample0 = vogelDiskSample( 0, 5, phi );\n\t\t\tvec2 sample1 = vogelDiskSample( 1, 5, phi );\n\t\t\tvec2 sample2 = vogelDiskSample( 2, 5, phi );\n\t\t\tvec2 sample3 = vogelDiskSample( 3, 5, phi );\n\t\t\tvec2 sample4 = vogelDiskSample( 4, 5, phi );\n\t\t\tshadow = (\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample0.x + bitangent * sample0.y ) * texelSize, dp ) ) +\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample1.x + bitangent * sample1.y ) * texelSize, dp ) ) +\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample2.x + bitangent * sample2.y ) * texelSize, dp ) ) +\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample3.x + bitangent * sample3.y ) * texelSize, dp ) ) +\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample4.x + bitangent * sample4.y ) * texelSize, dp ) )\n\t\t\t) * 0.2;\n\t\t}\n\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t}\n\t#elif defined( SHADOWMAP_TYPE_BASIC )\n\tfloat getPointShadow( samplerCube shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord, float shadowCameraNear, float shadowCameraFar ) {\n\t\tif ( shadowIntensity <= 0.0 ) return 1.0;\n\t\tfloat shadow = 1.0;\n\t\tvec3 lightToPosition = shadowCoord.xyz;\n\t\tvec3 absVec = abs( lightToPosition );\n\t\tfloat viewSpaceZ = max( max( absVec.x, absVec.y ), absVec.z );\n\t\tif ( viewSpaceZ - shadowCameraFar <= 0.0 && viewSpaceZ - shadowCameraNear >= 0.0 ) {\n\t\t\tfloat dp = ( shadowCameraFar * ( viewSpaceZ - shadowCameraNear ) ) / ( viewSpaceZ * ( shadowCameraFar - shadowCameraNear ) );\n\t\t\tdp += shadowBias;\n\t\t\tvec3 bd3D = normalize( lightToPosition );\n\t\t\tfloat depth = textureCube( shadowMap, bd3D ).r;\n\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\tdepth = 1.0 - depth;\n\t\t\t#endif\n\t\t\tshadow = step( dp, depth );\n\t\t}\n\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t}\n\t#endif\n\t#endif\n#endif";
+var shadowmap_pars_fragment = "#if NUM_SPOT_LIGHT_COORDS > 0\n\tvarying vec4 vSpotLightCoord[ NUM_SPOT_LIGHT_COORDS ];\n#endif\n#if NUM_SPOT_LIGHT_MAPS > 0\n\tuniform sampler2D spotLightMap[ NUM_SPOT_LIGHT_MAPS ];\n#endif\n#ifdef USE_SHADOWMAP\n\t#if NUM_DIR_LIGHT_SHADOWS > 0\n\t\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\t\tuniform sampler2DShadow directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];\n\t\t#else\n\t\t\tuniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];\n\t\t#endif\n\t\tvarying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\n\t\tstruct DirectionalLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t};\n\t\tuniform DirectionalLightShadow directionalLightShadows[ NUM_DIR_LIGHT_SHADOWS ];\n\t#endif\n\t#if NUM_SPOT_LIGHT_SHADOWS > 0\n\t\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\t\tuniform sampler2DShadow spotShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];\n\t\t#else\n\t\t\tuniform sampler2D spotShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];\n\t\t#endif\n\t\tstruct SpotLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t};\n\t\tuniform SpotLightShadow spotLightShadows[ NUM_SPOT_LIGHT_SHADOWS ];\n\t#endif\n\t#if NUM_POINT_LIGHT_SHADOWS > 0\n\t\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\t\tuniform samplerCubeShadow pointShadowMap[ NUM_POINT_LIGHT_SHADOWS ];\n\t\t#elif defined( SHADOWMAP_TYPE_BASIC )\n\t\t\tuniform samplerCube pointShadowMap[ NUM_POINT_LIGHT_SHADOWS ];\n\t\t#endif\n\t\tvarying vec4 vPointShadowCoord[ NUM_POINT_LIGHT_SHADOWS ];\n\t\tstruct PointLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t\tfloat shadowCameraNear;\n\t\t\tfloat shadowCameraFar;\n\t\t};\n\t\tuniform PointLightShadow pointLightShadows[ NUM_POINT_LIGHT_SHADOWS ];\n\t#endif\n\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\tfloat interleavedGradientNoise( vec2 position ) {\n\t\t\treturn fract( 52.9829189 * fract( dot( position, vec2( 0.06711056, 0.00583715 ) ) ) );\n\t\t}\n\t\t// SpaceFace: sqrt((i+.5)/5) at i times the golden angle. Rotate all five taps together.\n\t\tconst vec2 sfVogelDisk[5] = vec2[5](\n\t\t\tvec2( 0.3162277660, 0.0000000000 ),\n\t\t\tvec2( -0.4038735677, 0.3699812715 ),\n\t\t\tvec2( 0.0618193228, -0.7043992982 ),\n\t\t\tvec2( 0.5090564736, 0.6639740256 ),\n\t\t\tvec2( -0.9341812369, -0.1652435071 )\n\t\t);\n\t\tmat2 sfShadowRotation() {\n\t\t\tfloat phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;\n\t\t\tfloat c = cos( phi ), s = sin( phi );\n\t\t\treturn mat2( c, s, -s, c );\n\t\t}\n\t#endif\n\t#if defined( SHADOWMAP_TYPE_PCF )\n\t\tfloat getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {\n\t\t\tif ( shadowIntensity <= 0.0 ) return 1.0;\n\t\t\tfloat shadow = 1.0;\n\t\t\tshadowCoord.xyz /= shadowCoord.w;\n\t\t\tshadowCoord.z += shadowBias;\n\t\t\tbool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;\n\t\t\tbool frustumTest = inFrustum && shadowCoord.z <= 1.0;\n\t\t\tif ( frustumTest ) {\n\t\t\t\tvec2 texelSize = vec2( 1.0 ) / shadowMapSize;\n\t\t\t\tfloat radius = shadowRadius * texelSize.x;\n\t\t\t\tmat2 sfTurn = sfShadowRotation();\n\t\t\t\tshadow = (\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + ( sfTurn * sfVogelDisk[0] ) * radius, shadowCoord.z ) ) +\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + ( sfTurn * sfVogelDisk[1] ) * radius, shadowCoord.z ) ) +\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + ( sfTurn * sfVogelDisk[2] ) * radius, shadowCoord.z ) ) +\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + ( sfTurn * sfVogelDisk[3] ) * radius, shadowCoord.z ) ) +\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + ( sfTurn * sfVogelDisk[4] ) * radius, shadowCoord.z ) )\n\t\t\t\t) * 0.2;\n\t\t\t}\n\t\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t\t}\n\t#elif defined( SHADOWMAP_TYPE_VSM )\n\t\tfloat getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {\n\t\t\tif ( shadowIntensity <= 0.0 ) return 1.0;\n\t\t\tfloat shadow = 1.0;\n\t\t\tshadowCoord.xyz /= shadowCoord.w;\n\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\tshadowCoord.z -= shadowBias;\n\t\t\t#else\n\t\t\t\tshadowCoord.z += shadowBias;\n\t\t\t#endif\n\t\t\tbool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;\n\t\t\tbool frustumTest = inFrustum && shadowCoord.z <= 1.0;\n\t\t\tif ( frustumTest ) {\n\t\t\t\tvec2 distribution = texture2D( shadowMap, shadowCoord.xy ).rg;\n\t\t\t\tfloat mean = distribution.x;\n\t\t\t\tfloat variance = distribution.y * distribution.y;\n\t\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\t\tfloat hard_shadow = step( mean, shadowCoord.z );\n\t\t\t\t#else\n\t\t\t\t\tfloat hard_shadow = step( shadowCoord.z, mean );\n\t\t\t\t#endif\n\t\t\t\t\n\t\t\t\tif ( hard_shadow == 1.0 ) {\n\t\t\t\t\tshadow = 1.0;\n\t\t\t\t} else {\n\t\t\t\t\tvariance = max( variance, 0.0000001 );\n\t\t\t\t\tfloat d = shadowCoord.z - mean;\n\t\t\t\t\tfloat p_max = variance / ( variance + d * d );\n\t\t\t\t\tp_max = clamp( ( p_max - 0.3 ) / 0.65, 0.0, 1.0 );\n\t\t\t\t\tshadow = max( hard_shadow, p_max );\n\t\t\t\t}\n\t\t\t}\n\t\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t\t}\n\t#else\n\t\tfloat getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {\n\t\t\tfloat shadow = 1.0;\n\t\t\tshadowCoord.xyz /= shadowCoord.w;\n\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\tshadowCoord.z -= shadowBias;\n\t\t\t#else\n\t\t\t\tshadowCoord.z += shadowBias;\n\t\t\t#endif\n\t\t\tbool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;\n\t\t\tbool frustumTest = inFrustum && shadowCoord.z <= 1.0;\n\t\t\tif ( frustumTest ) {\n\t\t\t\tfloat depth = texture2D( shadowMap, shadowCoord.xy ).r;\n\t\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\t\tshadow = step( depth, shadowCoord.z );\n\t\t\t\t#else\n\t\t\t\t\tshadow = step( shadowCoord.z, depth );\n\t\t\t\t#endif\n\t\t\t}\n\t\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t\t}\n\t#endif\n\t#if NUM_POINT_LIGHT_SHADOWS > 0\n\t#if defined( SHADOWMAP_TYPE_PCF )\n\tfloat getPointShadow( samplerCubeShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord, float shadowCameraNear, float shadowCameraFar ) {\n\t\tif ( shadowIntensity <= 0.0 ) return 1.0;\n\t\tfloat shadow = 1.0;\n\t\tvec3 lightToPosition = shadowCoord.xyz;\n\t\tvec3 bd3D = normalize( lightToPosition );\n\t\tvec3 absVec = abs( lightToPosition );\n\t\tfloat viewSpaceZ = max( max( absVec.x, absVec.y ), absVec.z );\n\t\tif ( viewSpaceZ - shadowCameraFar <= 0.0 && viewSpaceZ - shadowCameraNear >= 0.0 ) {\n\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\tfloat dp = ( shadowCameraNear * ( shadowCameraFar - viewSpaceZ ) ) / ( viewSpaceZ * ( shadowCameraFar - shadowCameraNear ) );\n\t\t\t\tdp -= shadowBias;\n\t\t\t#else\n\t\t\t\tfloat dp = ( shadowCameraFar * ( viewSpaceZ - shadowCameraNear ) ) / ( viewSpaceZ * ( shadowCameraFar - shadowCameraNear ) );\n\t\t\t\tdp += shadowBias;\n\t\t\t#endif\n\t\t\tfloat texelSize = shadowRadius / shadowMapSize.x;\n\t\t\tvec3 absDir = abs( bd3D );\n\t\t\tvec3 tangent = absDir.x > absDir.z ? vec3( 0.0, 1.0, 0.0 ) : vec3( 1.0, 0.0, 0.0 );\n\t\t\ttangent = normalize( cross( bd3D, tangent ) );\n\t\t\tvec3 bitangent = cross( bd3D, tangent );\n\t\t\tmat2 sfTurn = sfShadowRotation();\n\t\t\tvec2 sample0 = ( sfTurn * sfVogelDisk[0] );\n\t\t\tvec2 sample1 = ( sfTurn * sfVogelDisk[1] );\n\t\t\tvec2 sample2 = ( sfTurn * sfVogelDisk[2] );\n\t\t\tvec2 sample3 = ( sfTurn * sfVogelDisk[3] );\n\t\t\tvec2 sample4 = ( sfTurn * sfVogelDisk[4] );\n\t\t\tshadow = (\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample0.x + bitangent * sample0.y ) * texelSize, dp ) ) +\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample1.x + bitangent * sample1.y ) * texelSize, dp ) ) +\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample2.x + bitangent * sample2.y ) * texelSize, dp ) ) +\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample3.x + bitangent * sample3.y ) * texelSize, dp ) ) +\n\t\t\t\ttexture( shadowMap, vec4( bd3D + ( tangent * sample4.x + bitangent * sample4.y ) * texelSize, dp ) )\n\t\t\t) * 0.2;\n\t\t}\n\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t}\n\t#elif defined( SHADOWMAP_TYPE_BASIC )\n\tfloat getPointShadow( samplerCube shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord, float shadowCameraNear, float shadowCameraFar ) {\n\t\tif ( shadowIntensity <= 0.0 ) return 1.0;\n\t\tfloat shadow = 1.0;\n\t\tvec3 lightToPosition = shadowCoord.xyz;\n\t\tvec3 absVec = abs( lightToPosition );\n\t\tfloat viewSpaceZ = max( max( absVec.x, absVec.y ), absVec.z );\n\t\tif ( viewSpaceZ - shadowCameraFar <= 0.0 && viewSpaceZ - shadowCameraNear >= 0.0 ) {\n\t\t\tfloat dp = ( shadowCameraFar * ( viewSpaceZ - shadowCameraNear ) ) / ( viewSpaceZ * ( shadowCameraFar - shadowCameraNear ) );\n\t\t\tdp += shadowBias;\n\t\t\tvec3 bd3D = normalize( lightToPosition );\n\t\t\tfloat depth = textureCube( shadowMap, bd3D ).r;\n\t\t\t#ifdef USE_REVERSED_DEPTH_BUFFER\n\t\t\t\tdepth = 1.0 - depth;\n\t\t\t#endif\n\t\t\tshadow = step( dp, depth );\n\t\t}\n\t\treturn mix( 1.0, shadow, shadowIntensity );\n\t}\n\t#endif\n\t#endif\n#endif";
 
 var shadowmap_pars_vertex = "#if NUM_SPOT_LIGHT_COORDS > 0\n\tuniform mat4 spotLightMatrix[ NUM_SPOT_LIGHT_COORDS ];\n\tvarying vec4 vSpotLightCoord[ NUM_SPOT_LIGHT_COORDS ];\n#endif\n#ifdef USE_SHADOWMAP\n\t#if NUM_DIR_LIGHT_SHADOWS > 0\n\t\tuniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];\n\t\tvarying vec4 vDirectionalShadowCoord[ NUM_DIR_LIGHT_SHADOWS ];\n\t\tstruct DirectionalLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t};\n\t\tuniform DirectionalLightShadow directionalLightShadows[ NUM_DIR_LIGHT_SHADOWS ];\n\t#endif\n\t#if NUM_SPOT_LIGHT_SHADOWS > 0\n\t\tstruct SpotLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t};\n\t\tuniform SpotLightShadow spotLightShadows[ NUM_SPOT_LIGHT_SHADOWS ];\n\t#endif\n\t#if NUM_POINT_LIGHT_SHADOWS > 0\n\t\tuniform mat4 pointShadowMatrix[ NUM_POINT_LIGHT_SHADOWS ];\n\t\tvarying vec4 vPointShadowCoord[ NUM_POINT_LIGHT_SHADOWS ];\n\t\tstruct PointLightShadow {\n\t\t\tfloat shadowIntensity;\n\t\t\tfloat shadowBias;\n\t\t\tfloat shadowNormalBias;\n\t\t\tfloat shadowRadius;\n\t\t\tvec2 shadowMapSize;\n\t\t\tfloat shadowCameraNear;\n\t\t\tfloat shadowCameraFar;\n\t\t};\n\t\tuniform PointLightShadow pointLightShadows[ NUM_POINT_LIGHT_SHADOWS ];\n\t#endif\n#endif";
 
@@ -2096,28 +2129,26 @@ function WebGLBindingStates( gl, attributes ) {
 
 		}
 
-		const updateBuffers = needsUpdate( object, geometry, program, index );
+		const updateBuffers = forceUpdate || needsUpdate( object, geometry, program, index );
 		if ( updateBuffers ) saveCache( object, geometry, program, index );
 
-		if ( index !== null ) {
+		const binding = index !== null ? attributes.update( index, gl.ELEMENT_ARRAY_BUFFER ) : null;
 
-			attributes.update( index, gl.ELEMENT_ARRAY_BUFFER );
-
-		}
-
-		if ( updateBuffers || forceUpdate ) {
+		if ( updateBuffers ) {
 
 			forceUpdate = false;
-
 			setupVertexAttributes( object, material, program, geometry );
 
-			if ( index !== null ) {
+		}
 
-				gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, attributes.get( index ).buffer );
+		// The attribute can keep its identity while its backing GL buffer changes.
+		if ( binding && ( updateBuffers || currentState.indexBuffer !== binding.buffer ) ) {
 
-			}
+			gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, binding.buffer );
 
 		}
+		currentState.indexBuffer = binding?.buffer;
+		return binding;
 
 	}
 
@@ -4710,31 +4741,41 @@ function WebGLGeometries( gl, attributes, info, bindingStates, disposeListeners 
 
 	}
 
-	function get( object, geometry ) {
+	// SpaceFace: one renderer-local entry both owns the disposal subscription
+	// and records the upload frame. Private admission uploads leave no frame
+	// receipt, so a refill before the next real draw is never suppressed.
+	function update( geometry, frame = - 1 ) {
 
-		if ( geometries[ geometry.id ] === true ) return geometry;
+		const id = geometry.id;
+		const prior = geometries[ id ];
+		if ( prior === frame && frame !== - 1 ) return;
+		if ( prior === undefined ) {
 
-		geometry.addEventListener( 'dispose', onGeometryDispose );
+			geometry.addEventListener( 'dispose', onGeometryDispose );
+			info.memory.geometries ++;
+			geometries[ id ] = - 1;
 
-		geometries[ geometry.id ] = true;
+		}
 
-		info.memory.geometries ++;
+		// An interleaved vertex page backs several consecutive attributes.
+		// Update that buffer once. Index ownership stays with the VAO.
+		const inputs = geometry.attributes;
+		let previous = null;
+		for ( const name in inputs ) {
 
-		return geometry;
+			const input = inputs[ name ];
+			const owner = input.isInterleavedBufferAttribute ? input.data : input;
+			if ( owner !== previous ) attributes.update( owner, gl.ARRAY_BUFFER );
+			previous = owner;
+
+		}
+		if ( geometries[ id ] !== undefined ) geometries[ id ] = frame;
 
 	}
 
-	function update( geometry ) {
+	function invalidate( geometry ) {
 
-		const geometryAttributes = geometry.attributes;
-
-		// Updating index buffer in VAO now. See WebGLBindingStates.
-
-		for ( const name in geometryAttributes ) {
-
-			attributes.update( geometryAttributes[ name ], gl.ARRAY_BUFFER );
-
-		}
+		if ( geometries[ geometry.id ] !== undefined ) geometries[ geometry.id ] = - 1;
 
 	}
 
@@ -4835,7 +4876,7 @@ function WebGLGeometries( gl, attributes, info, bindingStates, disposeListeners 
 
 	return {
 
-		get: get,
+		invalidate: invalidate,
 		update: update,
 
 		getWireframeAttribute: getWireframeAttribute
@@ -5189,10 +5230,8 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		for ( const geometry of buffers ) {
 
-			geometries.get( null, geometry );
 			geometries.update( geometry );
 			if ( geometry.index ) attributes.update( geometry.index, gl.ELEMENT_ARRAY_BUFFER );
-			updateMap.delete( geometry );
 
 		}
 
@@ -5213,17 +5252,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 		const frame = info.render.frame;
 
 		const geometry = object.geometry;
-		const buffergeometry = geometries.get( object, geometry );
-
-		// Update once per frame
-
-		if ( updateMap.get( buffergeometry ) !== frame ) {
-
-			geometries.update( buffergeometry );
-
-			updateMap.set( buffergeometry, frame );
-
-		}
+		geometries.update( geometry, frame );
 
 		if ( object.isInstancedMesh ) updateInstances( object, frame );
 
@@ -5241,7 +5270,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		}
 
-		return buffergeometry;
+		return geometry;
 
 	}
 
@@ -5271,7 +5300,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 		initBuffers: initBuffers,
 		invalidateGeometry( geometry, emptyRecord ) {
 
-			updateMap.delete( geometry );
+			geometries.invalidate( geometry );
 			if ( emptyRecord ) {
 
 				if ( attributes.get( emptyRecord )?.size === 0 ) attributes.remove( emptyRecord );
@@ -5617,12 +5646,6 @@ const emptyCubeTexture = /*@__PURE__*/ new CubeTexture();
 const arrayCacheF32 = [];
 const arrayCacheI32 = [];
 
-// Float32Array caches used for uploading Matrix uniforms
-
-const mat4array = new Float32Array( 16 );
-const mat3array = new Float32Array( 9 );
-const mat2array = new Float32Array( 4 );
-
 // Flattening for arrays of vectors and matrices
 
 function flatten( array, nBlocks, blockSize ) {
@@ -5826,84 +5849,48 @@ function setValueV4f( gl, v ) {
 
 // Single matrix (from flat array or THREE.MatrixN)
 
-function setValueM2( gl, v ) {
+// SpaceFace: compare in WebGL's own precision, then write the changed
+// suffix straight into the upload buffer. A shared scratch array requires
+// a second copy per draw and double-only changes cannot affect a shader.
+function sfMatrixUpload( uniform, value ) {
 
-	const cache = this.cache;
-	const elements = v.elements;
+	const values = value.elements ?? value;
+	const n = values.length;
+	let data = uniform.cache;
+	let i = 0;
+	if ( data.length === n ) {
 
-	if ( elements === undefined ) {
-
-		if ( arraysEqual( cache, v ) ) return;
-
-		gl.uniformMatrix2fv( this.addr, false, v );
-
-		copyArray( cache, v );
+		while ( i < n && data[ i ] === Math.fround( values[ i ] ) ) i ++;
+		if ( i === n ) return null;
 
 	} else {
 
-		if ( arraysEqual( cache, elements ) ) return;
-
-		mat2array.set( elements );
-
-		gl.uniformMatrix2fv( this.addr, false, mat2array );
-
-		copyArray( cache, elements );
+		data = uniform.cache = new Float32Array( n );
 
 	}
+	for ( ; i < n; i ++ ) data[ i ] = values[ i ];
+	return data;
+
+}
+
+function setValueM2( gl, v ) {
+
+	const data = sfMatrixUpload( this, v );
+	if ( data ) gl.uniformMatrix2fv( this.addr, false, data );
 
 }
 
 function setValueM3( gl, v ) {
 
-	const cache = this.cache;
-	const elements = v.elements;
-
-	if ( elements === undefined ) {
-
-		if ( arraysEqual( cache, v ) ) return;
-
-		gl.uniformMatrix3fv( this.addr, false, v );
-
-		copyArray( cache, v );
-
-	} else {
-
-		if ( arraysEqual( cache, elements ) ) return;
-
-		mat3array.set( elements );
-
-		gl.uniformMatrix3fv( this.addr, false, mat3array );
-
-		copyArray( cache, elements );
-
-	}
+	const data = sfMatrixUpload( this, v );
+	if ( data ) gl.uniformMatrix3fv( this.addr, false, data );
 
 }
 
 function setValueM4( gl, v ) {
 
-	const cache = this.cache;
-	const elements = v.elements;
-
-	if ( elements === undefined ) {
-
-		if ( arraysEqual( cache, v ) ) return;
-
-		gl.uniformMatrix4fv( this.addr, false, v );
-
-		copyArray( cache, v );
-
-	} else {
-
-		if ( arraysEqual( cache, elements ) ) return;
-
-		mat4array.set( elements );
-
-		gl.uniformMatrix4fv( this.addr, false, mat4array );
-
-		copyArray( cache, elements );
-
-	}
+	const data = sfMatrixUpload( this, v );
+	if ( data ) gl.uniformMatrix4fv( this.addr, false, data );
 
 }
 
@@ -6295,6 +6282,17 @@ function setValueM3Array( gl, v ) {
 function setValueM4Array( gl, v ) {
 
 	const data = flatten( v, this.size, 16 );
+
+	// SpaceFace: a light rig is common to many materials. Compare the actual
+	// float values on this linked program: shadow cameras move in place and
+	// flatten() reuses its scratch array across lights, programs and passes.
+	if ( this.id === 'spotLightMatrix' || this.id === 'directionalShadowMatrix' || this.id === 'pointShadowMatrix' ) {
+
+		if ( arraysEqual( this.cache, data ) ) return;
+		this.cache.length = data.length;
+		copyArray( this.cache, data );
+
+	}
 
 	gl.uniformMatrix4fv( this.addr, false, data );
 
@@ -8201,7 +8199,7 @@ function isPackedRGFormat( format ) {
 
 }
 
-function WebGLPrograms( renderer, environments, extensions, capabilities, bindingStates, clipping, idleProgramLimit ) {
+function WebGLPrograms( renderer, extensions, capabilities, bindingStates, clipping, idleProgramLimit ) {
 
 	const _programLayers = new Layers();
 	const _customShaders = new WebGLShaderCache();
@@ -8209,6 +8207,9 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 	const programs = [];
 	const programsMap = new Map();
 	const idlePrograms = new Map();
+	// SpaceFace: pin each admitted source once instead of manufacturing and
+	// binding up to 512 duplicate materials, meshes and attribute layouts.
+	const authoredPrograms = new Set();
 	// MEMORY-2: accidental cache-key splits must not compile duplicate byte-identical GLSL.
 	// Aliases remember which canonical cache key a split key resolved to even while the canonical
 	// program is idle-cached; shaderSourcePrograms is the final-GLSL canonical index.
@@ -8248,14 +8249,10 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	}
 
-	function getParameters( material, lights, shadows, scene, object, lightProbeGrids ) {
+	function getParameters( material, lights, shadows, scene, object, lightProbeGrids, envMap ) {
 
 		const fog = scene.fog;
 		const geometry = object.geometry;
-		const environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
-
-		const usePMREM = material.isMeshStandardMaterial || ( material.isMeshLambertMaterial && ! material.envMap ) || ( material.isMeshPhongMaterial && ! material.envMap );
-		const envMap = environments.get( material.envMap || environment, usePMREM );
 		const envMapCubeUVHeight = ( !! envMap ) && ( envMap.mapping === CubeUVReflectionMapping ) ? envMap.image.height : null;
 
 		const shaderID = shaderIDs[ material.type ];
@@ -8844,6 +8841,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		const abandoned = cache.abandonedPrograms ??= new WeakSet();
 		if ( abandoned.has( program ) ) return false;
 		abandoned.add( program );
+		authoredPrograms.delete( program );
 		const index = programs.indexOf( program );
 		const idle = idlePrograms.get( program.cacheKey ) === program;
 		const source = shaderSourcePrograms.get( program.shaderSourceKey ) === program;
@@ -8928,6 +8926,16 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	}
 
+	function retainAuthoredProgram( program ) {
+
+		// Declared recipes already hold a context-lifetime reference.
+		if ( authoredPrograms.size >= 512 || authoredPrograms.has( program ) ||
+			program.cacheKey.startsWith( 'flight:declared:' ) ) return;
+		authoredPrograms.add( program );
+		++ program.usedTimes;
+
+	}
+
 	function releaseProgram( program ) {
 
 		if ( cache.abandonedPrograms?.has( program ) ) return;
@@ -8974,6 +8982,8 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	function dispose() {
 
+		for ( const program of authoredPrograms ) releaseProgram( program );
+		authoredPrograms.clear();
 		for ( const program of idlePrograms.values() ) destroyProgram( program );
 		idlePrograms.clear();
 		programsMap.clear();
@@ -8996,6 +9006,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		getUniforms: getUniforms,
 		acquireProgram: acquireProgram,
 		releaseProgram: releaseProgram,
+		retainAuthoredProgram: retainAuthoredProgram,
 		abandonDeadProgram: abandonDeadProgram,
 		abandonedPrograms: null,
 		releaseShaderCache: releaseShaderCache,
@@ -10038,7 +10049,7 @@ const _projScreenMatrix = /*@__PURE__*/ new Matrix4();
 const _lightPositionWorld = /*@__PURE__*/ new Vector3();
 const _lookTarget = /*@__PURE__*/ new Vector3();
 
-function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
+function WebGLShadowMap( renderer, objects, capabilities, disposeListeners, canReuseFlightDraw ) {
 
 	disposeListeners.materials.add( onMaterialDispose );
 
@@ -10258,7 +10269,11 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 					} else {
 
-						shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y );
+						// SpaceFace: keep a color-renderable attachment for Three's framebuffer
+						// setup. Only the native depth texture feeds a 2D PCF sampler.
+						const depthOnly = this.type === PCFShadowMap;
+						shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y, depthOnly ? { format: RedFormat } : undefined );
+						shadow.map.__sfDepthOnly = depthOnly;
 						shadow.map.depthTexture = new DepthTexture( _shadowMapSize.x, _shadowMapSize.y, UnsignedIntType );
 
 					}
@@ -10303,7 +10318,8 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 					if ( face === 0 ) {
 
 						renderer.setRenderTarget( shadow.map );
-						renderer.clear();
+						if ( shadow.map.__sfDepthOnly === true ) renderer.clearDepth();
+						else renderer.clear();
 
 					}
 
@@ -10361,7 +10377,15 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 				// receiveShadow-only objects the registry does not track.
 				if ( this.type !== VSMShadowMap ) {
 
-					renderShadowCasters( scene, camera, shadow.camera, light, this.type, exactTargetDrawables );
+					try {
+
+						renderShadowCasters( scene, camera, shadow.camera, light, this.type, exactTargetDrawables );
+
+					} finally {
+
+						if ( shadow.map.__sfDepthOnly === true ) _state.buffers.color.setMask( true );
+
+					}
 
 				} else {
 
@@ -10482,6 +10506,10 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 			}
 
+			// Set on the selected built-in variant on every use, including after a
+			// shadow type change. Custom depth and distance materials own their masks.
+			result.colorWrite = light.shadow.map.__sfDepthOnly !== true;
+
 		}
 
 		result.visible = material.visible;
@@ -10497,9 +10525,12 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 		}
 
-		result.alphaMap = material.alphaMap;
 		result.alphaTest = ( material.alphaToCoverage === true ) ? 0.5 : material.alphaTest; // approximate alphaToCoverage by using a fixed alphaTest value
-		result.map = material.map;
+		// SpaceFace: stock depth and distance outputs ignore diffuse color. A
+		// custom shader can still read either texture even with no alpha test.
+		const samplesAlpha = customMaterial !== undefined || result.alphaTest > 0 || result.alphaHash === true;
+		result.alphaMap = samplesAlpha ? material.alphaMap : null;
+		result.map = samplesAlpha ? material.map : null;
 
 		result.clipShadows = material.clipShadows;
 		result.clippingPlanes = material.clippingPlanes;
@@ -10541,21 +10572,23 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 	// SpaceFace (Pole E): flat path over the maintained registry — each entry re-proves the
 	// same per-object gates renderObject runs; ancestor visibility and scene membership come
-	// from eachShadowCaster instead of recursion. getDepthMaterial is untouched, so depth /
-	// distance material variants (skinning, morphs, clip shadows, alpha) are identical.
+	// from eachShadowCaster instead of recursion. Both paths use the same depth variants.
 	function renderShadowCasters( scene, camera, shadowCamera, light, type, exactTargetDrawables ) {
 
 		if ( scene.visible === false ) return;
 
+		// SpaceFace: ordinary opaque solids share one depth material, even
+		// when each hull wears a different paint. Scope reuse to this light.
+		const run = ! exactTargetDrawables && ! light.isPointLight && canReuseFlightDraw( scene ) ? {} : null;
 		eachShadowCaster( scene, ( object ) => {
 
-			renderShadowCaster( object, camera, shadowCamera, light, type );
+			renderShadowCaster( object, camera, shadowCamera, light, type, run );
 
 		}, exactTargetDrawables );
 
 	}
 
-	function renderShadowCaster( object, camera, shadowCamera, light, type ) {
+	function renderShadowCaster( object, camera, shadowCamera, light, type, run ) {
 
 		const visible = object.layers.test( camera.layers );
 
@@ -10571,41 +10604,46 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 				if ( Array.isArray( material ) ) {
 
 					const groups = geometry.groups;
+					for ( let i = 0, n = groups.length; i < n; i ++ ) {
 
-					for ( let k = 0, kl = groups.length; k < kl; k ++ ) {
-
-						const group = groups[ k ];
-						const groupMaterial = material[ group.materialIndex ];
-
-						if ( groupMaterial && groupMaterial.visible ) {
-
-							const depthMaterial = getDepthMaterial( object, groupMaterial, light, type );
-
-							object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, group );
-
-							renderer.renderBufferDirect( shadowCamera, null, geometry, depthMaterial, object, group );
-
-							object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, group );
-
-						}
+						const group = groups[ i ];
+						const part = material[ group.materialIndex ];
+						if ( part && part.visible ) drawShadowPart( object, camera, shadowCamera, light, type, geometry, part, group, run );
 
 					}
 
 				} else if ( material.visible ) {
 
-					const depthMaterial = getDepthMaterial( object, material, light, type );
-
-					object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, null );
-
-					renderer.renderBufferDirect( shadowCamera, null, geometry, depthMaterial, object, null );
-
-					object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, null );
+					drawShadowPart( object, camera, shadowCamera, light, type, geometry, material, null, run );
 
 				}
 
 			}
 
 		}
+
+	}
+
+	function drawShadowPart( object, camera, shadowCamera, light, type, geometry, material, group, run ) {
+
+		const depth = getDepthMaterial( object, material, light, type );
+		const shared = run && depth === _depthMaterial && ! depth.alphaTest && ! depth.displacementMap && ! depth.wireframe &&
+			object.onBeforeShadow === stockBeforeShadow && object.onAfterShadow === stockAfterShadow &&
+			sfRigidGeometry( object, geometry );
+		if ( run && ( ! shared || run.side !== depth.side ) ) run.material = null;
+
+		object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depth, group );
+		if ( shared ) {
+
+			run.side = depth.side;
+			renderer.renderBufferDirect( shadowCamera, null, geometry, depth, object, group, undefined, run );
+
+		} else {
+
+			renderer.renderBufferDirect( shadowCamera, null, geometry, depth, object, group );
+
+		}
+		object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depth, group );
 
 	}
 
@@ -10638,11 +10676,22 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 }
 
 // Capture the standard hooks before optional game instrumentation installs wrappers.
+const stockBeforeShadow = Object3D.prototype.onBeforeShadow;
+const stockAfterShadow = Object3D.prototype.onAfterShadow;
 const stockObjectBeforeRender = Object3D.prototype.onBeforeRender;
+const stockBatchBeforeRender = BatchedMesh.prototype.onBeforeRender;
 const stockObjectAfterRender = Object3D.prototype.onAfterRender;
 const stockMaterialBeforeRender = Material.prototype.onBeforeRender;
 const stockMaterialBeforeCompile = Material.prototype.onBeforeCompile;
 const stockMaterialProgramCacheKey = Material.prototype.customProgramCacheKey;
+
+function sfRigidGeometry( object, geometry ) {
+
+	return object.isMesh && ! object.isBatchedMesh && ! object.isSkinnedMesh && ! object.morphTexture &&
+		! geometry.morphAttributes.position && ! geometry.morphAttributes.normal && ! geometry.morphAttributes.color &&
+		! ( geometry.index && Object.hasOwn( geometry.index, 'onUploadCallback' ) );
+
+}
 
 function WebGLState( gl, extensions ) {
 
@@ -10995,6 +11044,20 @@ function WebGLState( gl, extensions ) {
 
 	let enabledCapabilities = {};
 	let parameters = {};
+
+	// SpaceFace: own the unpack layout from context setup, including restores.
+	// Save/restore on the first partial texture upload must not query the driver.
+	function resetUnpackLayout() {
+
+		pixelStorei( gl.UNPACK_ROW_LENGTH, 0 );
+		pixelStorei( gl.UNPACK_IMAGE_HEIGHT, 0 );
+		pixelStorei( gl.UNPACK_SKIP_PIXELS, 0 );
+		pixelStorei( gl.UNPACK_SKIP_ROWS, 0 );
+		pixelStorei( gl.UNPACK_SKIP_IMAGES, 0 );
+
+	}
+
+	resetUnpackLayout();
 
 	let currentBoundFramebuffers = {};
 	let currentDrawbuffers = new WeakMap();
@@ -11920,16 +11983,12 @@ function WebGLState( gl, extensions ) {
 		gl.pixelStorei( gl.PACK_ROW_LENGTH, 0 );
 		gl.pixelStorei( gl.PACK_SKIP_PIXELS, 0 );
 		gl.pixelStorei( gl.PACK_SKIP_ROWS, 0 );
-		gl.pixelStorei( gl.UNPACK_ROW_LENGTH, 0 );
-		gl.pixelStorei( gl.UNPACK_IMAGE_HEIGHT, 0 );
-		gl.pixelStorei( gl.UNPACK_SKIP_PIXELS, 0 );
-		gl.pixelStorei( gl.UNPACK_SKIP_ROWS, 0 );
-		gl.pixelStorei( gl.UNPACK_SKIP_IMAGES, 0 );
 
 		// reset internals
 
 		enabledCapabilities = {};
 		parameters = {};
+		resetUnpackLayout();
 
 		currentTextureSlot = null;
 		currentBoundTextures = {};
@@ -12822,112 +12881,110 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	}
 
-	function getRow( index, rowLength, componentStride ) {
-
-		return Math.floor( Math.floor( index / componentStride ) / rowLength );
-
-	}
-
+	// SpaceFace: combine neighbouring palette/pose rows into rectangles.
+	// WebGL 2's typed-array srcOffset is in elements, not bytes. Float RGBA
+	// rows are naturally aligned. Keep unpack skips for other storage types.
 	function updateTexture( texture, image, glFormat, glType ) {
 
-		const componentStride = 4; // only RGBA supported
+		const ranges = texture.updateRanges;
 
-		const updateRanges = texture.updateRanges;
-
-		if ( updateRanges.length === 0 ) {
+		if ( ranges.length === 0 ) {
 
 			state.texSubImage2D( _gl.TEXTURE_2D, 0, 0, 0, image.width, image.height, glFormat, glType, image.data );
+			return;
+
+		}
+
+		const stride = 4; // Three only supports RGBA ranges
+		const row = image.width * stride;
+		let count = 1;
+
+		// Merge overlapping intervals on each scanline in place. The game's
+		// writers already publish sorted disjoint ranges.
+		for ( let i = 1; i < ranges.length; i ++ ) {
+
+			if ( ranges[ i ].start < ranges[ i - 1 ].start ) {
+
+				ranges.sort( ( a, b ) => a.start - b.start );
+				break;
+
+			}
+
+		}
+
+		for ( let i = 1; i < ranges.length; i ++ ) {
+
+			const previous = ranges[ count - 1 ];
+			const range = ranges[ i ];
+			const end = range.start + range.count;
+
+			if ( range.start <= previous.start + previous.count + 1 &&
+				Math.floor( previous.start / row ) === Math.floor( ( end - 1 ) / row ) ) {
+
+				previous.count = Math.max( previous.count, end - previous.start );
+
+			} else {
+
+				ranges[ count ++ ] = range;
+
+			}
+
+		}
+
+		const rowLength = state.getParameter( _gl.UNPACK_ROW_LENGTH );
+		const skipPixels = state.getParameter( _gl.UNPACK_SKIP_PIXELS );
+		const skipRows = state.getParameter( _gl.UNPACK_SKIP_ROWS );
+		const direct = glFormat === _gl.RGBA && glType === _gl.FLOAT && ! texture.flipY;
+		if ( direct ) {
+
+			state.pixelStorei( _gl.UNPACK_ROW_LENGTH, 0 );
+			state.pixelStorei( _gl.UNPACK_SKIP_PIXELS, 0 );
+			state.pixelStorei( _gl.UNPACK_SKIP_ROWS, 0 );
 
 		} else {
 
-			// Before applying update ranges, we merge any adjacent / overlapping
-			// ranges to reduce load on `gl.texSubImage2D`. Empirically, this has led
-			// to performance improvements for applications which make heavy use of
-			// update ranges. Likely due to GPU command overhead.
-			//
-			// Note that to reduce garbage collection between frames, we merge the
-			// update ranges in-place. This is safe because this method will clear the
-			// update ranges once updated.
-
-			updateRanges.sort( ( a, b ) => a.start - b.start );
-
-			// To merge the update ranges in-place, we work from left to right in the
-			// existing updateRanges array, merging ranges. This may result in a final
-			// array which is smaller than the original. This index tracks the last
-			// index representing a merged range, any data after this index can be
-			// trimmed once the merge algorithm is completed.
-			let mergeIndex = 0;
-
-			for ( let i = 1; i < updateRanges.length; i ++ ) {
-
-				const previousRange = updateRanges[ mergeIndex ];
-				const range = updateRanges[ i ];
-
-				// Only merge if in the same row and overlapping/adjacent
-				const previousEnd = previousRange.start + previousRange.count;
-				const currentRow = getRow( range.start, image.width, componentStride );
-				const previousRow = getRow( previousRange.start, image.width, componentStride );
-
-				// We add one here to merge adjacent ranges. This is safe because ranges
-				// operate over positive integers.
-				if (
-					range.start <= previousEnd + 1 &&
-					currentRow === previousRow &&
-					getRow( range.start + range.count - 1, image.width, componentStride ) === currentRow // ensure range doesn't spill
-				) {
-
-					previousRange.count = Math.max(
-						previousRange.count,
-						range.start + range.count - previousRange.start
-					);
-
-				} else {
-
-					++ mergeIndex;
-					updateRanges[ mergeIndex ] = range;
-
-				}
-
-
-			}
-
-			// Trim the array to only contain the merged ranges.
-			updateRanges.length = mergeIndex + 1;
-
-			const currentUnpackRowLen = state.getParameter( _gl.UNPACK_ROW_LENGTH );
-			const currentUnpackSkipPixels = state.getParameter( _gl.UNPACK_SKIP_PIXELS );
-			const currentUnpackSkipRows = state.getParameter( _gl.UNPACK_SKIP_ROWS );
-
 			state.pixelStorei( _gl.UNPACK_ROW_LENGTH, image.width );
 
-			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
+		}
 
-				const range = updateRanges[ i ];
+		for ( let i = 0; i < count; i ++ ) {
 
-				const pixelStart = Math.floor( range.start / componentStride );
-				const pixelCount = Math.ceil( range.count / componentStride );
+			const range = ranges[ i ];
+			const pixel = Math.floor( range.start / stride );
+			const x = pixel % image.width;
+			const y = Math.floor( pixel / image.width );
+			const width = Math.ceil( range.count / stride );
 
-				const x = pixelStart % image.width;
-				const y = Math.floor( pixelStart / image.width );
+			if ( direct ) {
 
-				// Assumes update ranges refer to contiguous memory
-				const width = pixelCount;
-				const height = 1;
+				let height = 1;
+				if ( width === image.width ) {
+
+					while ( i + 1 < count && ranges[ i + 1 ].start === range.start + height * row &&
+						ranges[ i + 1 ].count === row ) {
+
+						i ++;
+						height ++;
+
+					}
+
+				}
+				state.texSubImage2D( _gl.TEXTURE_2D, 0, x, y, width, height, glFormat, glType, image.data, pixel * stride );
+
+			} else {
 
 				state.pixelStorei( _gl.UNPACK_SKIP_PIXELS, x );
 				state.pixelStorei( _gl.UNPACK_SKIP_ROWS, y );
-
-				state.texSubImage2D( _gl.TEXTURE_2D, 0, x, y, width, height, glFormat, glType, image.data );
+				state.texSubImage2D( _gl.TEXTURE_2D, 0, x, y, width, 1, glFormat, glType, image.data );
 
 			}
 
-			texture.clearUpdateRanges();
-
-			state.pixelStorei( _gl.UNPACK_ROW_LENGTH, currentUnpackRowLen );
-			state.pixelStorei( _gl.UNPACK_SKIP_PIXELS, currentUnpackSkipPixels );
-			state.pixelStorei( _gl.UNPACK_SKIP_ROWS, currentUnpackSkipRows );
-
 		}
+
+		texture.clearUpdateRanges();
+		state.pixelStorei( _gl.UNPACK_ROW_LENGTH, rowLength );
+		state.pixelStorei( _gl.UNPACK_SKIP_PIXELS, skipPixels );
+		state.pixelStorei( _gl.UNPACK_SKIP_ROWS, skipRows );
 
 	}
 
@@ -15997,7 +16054,7 @@ const _m = /*@__PURE__*/ new Matrix3();
 
 _m.set( -1, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 );
 
-function WebGLMaterials( renderer, properties ) {
+function WebGLMaterials( renderer ) {
 
 	const textureUpdateMatrix = Texture.prototype.updateMatrix;
 	const identityUV = new Matrix3();
@@ -16039,45 +16096,29 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshMaterialUniforms( uniforms, material, pixelRatio, height, transmissionRenderTarget, flight ) {
+	// SpaceFace: the caller already owns this renderer's live material record.
+	function refreshMaterialUniforms( properties, material, pixelRatio, height, transmissionRenderTarget, flight ) {
+
+		const uniforms = properties.uniforms;
 
 		if ( material.isNodeMaterial ) {
 
 			material.uniformsNeedUpdate = false;
 
-		} else if ( material.isMeshBasicMaterial ) {
+		} else if ( material.isMeshBasicMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) {
 
-			refreshUniformsCommon( uniforms, material, flight );
-
-		} else if ( material.isMeshLambertMaterial ) {
-
-			refreshUniformsCommon( uniforms, material, flight );
-
-			if ( material.envMap ) {
-
-				uniforms.envMapIntensity.value = material.envMapIntensity;
-
-			}
+			refreshUniformsCommon( uniforms, material, properties, flight );
+			if ( material.isMeshPhongMaterial ) refreshUniformsPhong( uniforms, material );
+			if ( ! material.isMeshBasicMaterial && material.envMap ) uniforms.envMapIntensity.value = material.envMapIntensity;
 
 		} else if ( material.isMeshToonMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, properties );
 			refreshUniformsToon( uniforms, material );
-
-		} else if ( material.isMeshPhongMaterial ) {
-
-			refreshUniformsCommon( uniforms, material, flight );
-			refreshUniformsPhong( uniforms, material );
-
-			if ( material.envMap ) {
-
-				uniforms.envMapIntensity.value = material.envMapIntensity;
-
-			}
 
 		} else if ( material.isMeshStandardMaterial ) {
 
-			refreshUniformsCommon( uniforms, material, flight );
+			refreshUniformsCommon( uniforms, material, properties, flight );
 			refreshUniformsStandard( uniforms, material, flight );
 
 			if ( material.isMeshPhysicalMaterial ) {
@@ -16088,21 +16129,13 @@ function WebGLMaterials( renderer, properties ) {
 
 		} else if ( material.isMeshMatcapMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, properties );
 			refreshUniformsMatcap( uniforms, material );
 
-		} else if ( material.isMeshDepthMaterial ) {
+		} else if ( material.isMeshDepthMaterial || material.isMeshDistanceMaterial || material.isMeshNormalMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
-
-		} else if ( material.isMeshDistanceMaterial ) {
-
-			refreshUniformsCommon( uniforms, material );
-			refreshUniformsDistance( uniforms, material );
-
-		} else if ( material.isMeshNormalMaterial ) {
-
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, properties );
+			if ( material.isMeshDistanceMaterial ) refreshUniformsDistance( uniforms, properties.light );
 
 		} else if ( material.isLineBasicMaterial ) {
 
@@ -16135,7 +16168,12 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshUniformsCommon( uniforms, material, flight ) {
+	// Most lit draws share one environment. Compare the live Euler angles and
+	// order as well as cube handedness, so in-place edits cannot leave stale UVs.
+	const rotation = new Matrix3();
+	let lastX, lastY, lastZ, lastOrder, lastFlip;
+
+	function refreshUniformsCommon( uniforms, material, materialProperties, flight ) {
 
 		// SfFlightMaterial already took these values directly from the material.
 		if ( ! flight ) {
@@ -16228,24 +16266,24 @@ function WebGLMaterials( renderer, properties ) {
 
 		}
 
-		const materialProperties = properties.get( material );
-
 		const envMap = materialProperties.envMap;
-		const envMapRotation = materialProperties.envMapRotation;
-
 		if ( envMap ) {
 
 			uniforms.envMap.value = envMap;
+			const euler = materialProperties.envMapRotation;
+			const flip = envMap.isCubeTexture === true && envMap.isRenderTargetTexture === false;
+			if ( lastX !== euler.x || lastY !== euler.y || lastZ !== euler.z || lastOrder !== euler.order || lastFlip !== flip ) {
 
-			// note: since the matrix is orthonormal, we can use the more-efficient transpose() in lieu of invert()
-			uniforms.envMapRotation.value.setFromMatrix4( _m1.makeRotationFromEuler( envMapRotation ) ).transpose();
-
-
-			if ( envMap.isCubeTexture && envMap.isRenderTargetTexture === false ) {
-
-				uniforms.envMapRotation.value.premultiply( _m );
+				rotation.setFromMatrix4( _m1.makeRotationFromEuler( euler ) ).transpose();
+				if ( flip ) rotation.premultiply( _m );
+				lastX = euler.x;
+				lastY = euler.y;
+				lastZ = euler.z;
+				lastOrder = euler.order;
+				lastFlip = flip;
 
 			}
+			uniforms.envMapRotation.value.copy( rotation );
 
 			uniforms.reflectivity.value = material.reflectivity;
 			// A shared physical shader also serves Standard, which has no
@@ -16591,9 +16629,7 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshUniformsDistance( uniforms, material ) {
-
-		const light = properties.get( material ).light;
+	function refreshUniformsDistance( uniforms, light ) {
 
 		uniforms.referencePosition.value.setFromMatrixPosition( light.matrixWorld );
 		uniforms.nearDistance.value = light.shadow.camera.near;
@@ -16872,7 +16908,20 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 			if ( updateList[ uniformsGroup.id ] !== uniformsGroup.sfPackedVersion ) {
 
 				gl.bindBuffer( gl.UNIFORM_BUFFER, buffer );
-				gl.bufferSubData( gl.UNIFORM_BUFFER, 0, uniformsGroup.sfPackedData );
+				// SpaceFace DriveHistory publishes a newest-first, wrapping ring.
+				// A new context or a missed version needs a complete snapshot.
+				const { sfPackedData: data, sfPackedStart: start, sfPackedCount: count, sfPackedLimit: limit } = uniformsGroup;
+				if ( count > 0 && updateList[ uniformsGroup.id ] === uniformsGroup.sfPackedVersion - 1 ) {
+
+					const first = Math.min( count, limit - start );
+					gl.bufferSubData( gl.UNIFORM_BUFFER, start * data.BYTES_PER_ELEMENT, data, start, first );
+					if ( first < count ) gl.bufferSubData( gl.UNIFORM_BUFFER, 0, data, 0, count - first );
+
+				} else {
+
+					gl.bufferSubData( gl.UNIFORM_BUFFER, 0, data );
+
+				}
 				updateList[ uniformsGroup.id ] = uniformsGroup.sfPackedVersion;
 
 			}
@@ -17778,12 +17827,12 @@ class WebGLRenderer {
 			const morphtargets = new WebGLMorphtargets( gl, capabilities, textures );
 			const clipping = new WebGLClipping( properties );
 			const idleProgramLimit = Math.max( 0, Math.min( 64, Math.floor( parameters.idleProgramLimit ) || 0 ) );
-			const programCache = new WebGLPrograms( _this, environments, extensions, capabilities, bindingStates, clipping, idleProgramLimit );
-			const materials = new WebGLMaterials( _this, properties );
+			const programCache = new WebGLPrograms( _this, extensions, capabilities, bindingStates, clipping, idleProgramLimit );
+			const materials = new WebGLMaterials( _this );
 			const renderLists = new WebGLRenderLists();
 			const renderStates = new WebGLRenderStates( extensions );
 			const background = new WebGLBackground( _this, environments, state, objects, _alpha, premultipliedAlpha );
-			const shadowMap = new WebGLShadowMap( _this, objects, capabilities, disposeListeners );
+			const shadowMap = new WebGLShadowMap( _this, objects, capabilities, disposeListeners, canReuseFlightDraw );
 			const uniformsGroups = new WebGLUniformsGroups( gl, info, capabilities, state );
 
 			const bufferRenderer = new WebGLBufferRenderer( gl, extensions, info );
@@ -18571,20 +18620,51 @@ class WebGLRenderer {
 		let _sfRenderSerial = 0;
 
 		// Foundry Tap admission can require an already-prepared program before drawing.
-		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group, admitProgram ) {
+		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group, admitProgram, run ) {
+
+			// SpaceFace: the crowd just culled every row for this camera. Preserve
+			// program admission / staging and all before/after callbacks.
+			if ( object.isBatchedMesh && object._sfBatchBounds && object._multiDrawCount === 0 &&
+				_this.__sfRawFlightScene && ( scene === null || scene === _this.__sfRawFlightScene ) &&
+				! _this.__sfExactTargetTouch && ! admitProgram ) return;
 
 			if ( scene === null ) scene = _emptyScene;
 			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinant() < 0 );
-			const program = setProgram( camera, scene, geometry, material, object, admitProgram );
+			const version = material.version;
+			const variant = object.isInstancedMesh ? ( object.instanceColor === null ? 1 : 2 ) : 0;
+			const reuse = run && run.material === material && run.version === version && run.variant === variant &&
+				run.receiveShadow === object.receiveShadow && run.serial === _sfRenderSerial &&
+				run.colorSize === geometry.attributes.color?.itemSize && run.tangent === !! geometry.attributes.tangent;
+			const program = reuse ? run.program : setProgram( camera, scene, geometry, material, object, admitProgram );
 			if ( program === null ) {
 
+				if ( run ) run.material = null;
 				currentRenderList?.refused?.add( object );
 				return false;
 
 			}
 
 			if ( currentRenderList?.refused?.size ) currentRenderList.refused.delete( object );
-			state.setMaterial( material, frontFaceCW );
+			if ( reuse ) uploadObjectUniforms( program.getUniforms(), object, geometry, material, run.uniforms );
+			if ( ! reuse || run.frontFaceCW !== frontFaceCW ) state.setMaterial( material, frontFaceCW );
+			if ( run ) {
+
+				run.frontFaceCW = frontFaceCW;
+				if ( ! reuse ) {
+
+					run.material = material;
+					run.version = version;
+					run.variant = variant;
+					run.receiveShadow = object.receiveShadow;
+					run.colorSize = geometry.attributes.color?.itemSize;
+					run.tangent = !! geometry.attributes.tangent;
+					run.program = program;
+					run.uniforms = material.onBeforeRender.sfObjectUniforms ? properties.get( material ).uniforms : undefined;
+					run.serial = _sfRenderSerial;
+
+				}
+
+			}
 
 			let index = geometry.index;
 			let rangeFactor = 1;
@@ -18632,14 +18712,10 @@ class WebGLRenderer {
 
 			//
 
-			bindingStates.setup( object, material, program, geometry, index );
-
-			let attribute;
+			const attribute = bindingStates.setup( object, material, program, geometry, index );
 			let renderer = bufferRenderer;
 
 			if ( index !== null ) {
-
-				attribute = attributes.get( index );
 
 				renderer = indexedBufferRenderer;
 				renderer.setIndex( attribute );
@@ -18700,7 +18776,7 @@ class WebGLRenderer {
 					const starts = object._multiDrawStarts;
 					const counts = object._multiDrawCounts;
 					const drawCount = object._multiDrawCount;
-					const bytesPerElement = index ? attributes.get( index ).bytesPerElement : 1;
+					const bytesPerElement = attribute ? attribute.bytesPerElement : 1;
 					const uniforms = properties.get( material ).currentProgram.getUniforms();
 					for ( let i = 0; i < drawCount; i ++ ) {
 
@@ -18735,6 +18811,7 @@ class WebGLRenderer {
 		};
 
 		this.renderBufferDirect.spacefaceSelectsPresentedProgram = true;
+		const sfNativeDraw = this.renderBufferDirect;
 
 		this.sfAbandonDeadProgram = function ( program, retireLink = false ) {
 
@@ -18763,6 +18840,11 @@ class WebGLRenderer {
 		function prepareVariant( material, scene, object, programs ) {
 
 			const program = getProgram( material, scene, object );
+			if ( program && material.sfRetainFlightProgram === true && _this.spacefaceProgramFactory ) {
+
+				programCache.retainAuthoredProgram( program );
+
+			}
 			if ( programs && program ) programs.add( program );
 
 		}
@@ -18904,6 +18986,8 @@ class WebGLRenderer {
 		// SpaceFace needs every selected variant, including cached back faces and
 		// mixed instance layouts sharing a material. A material has only one currentProgram.
 		this.compile.collectsPrograms = true;
+		// SpaceFace can budget a streamed traversal from each visit's selection.
+		this.compile.selectsDuringTraversal = true;
 
 		// compileAsync
 
@@ -19546,36 +19630,38 @@ class WebGLRenderer {
 
 		}
 
-		function projectObjectSortZ( center, matrixWorld ) {
-
-			const x = center.x, y = center.y, z = center.z, w = center.w !== undefined ? center.w : 1;
-			const matrix = matrixWorld.elements;
-			return projectSortZ( _projScreenMatrix.elements,
-				matrix[ 0 ] * x + matrix[ 4 ] * y + matrix[ 8 ] * z + matrix[ 12 ] * w,
-				matrix[ 1 ] * x + matrix[ 5 ] * y + matrix[ 9 ] * z + matrix[ 13 ] * w,
-				matrix[ 2 ] * x + matrix[ 6 ] * y + matrix[ 10 ] * z + matrix[ 14 ] * w,
-				matrix[ 3 ] * x + matrix[ 7 ] * y + matrix[ 11 ] * z + matrix[ 15 ] * w );
-
-		}
+		// SpaceFace: culling and depth ordering use the same transformed
+		// centre. Keep the undivided coordinates for clip-space ordering.
+		const _sfProjectedSphere = { center: new Vector3(), radius: 0 };
 
 		function projectMesh( object, groupOrder, sortObjects, admittedMaterial, covered ) {
 
 			// Empty instance pools can still own children. Only skip their draw.
 			if ( object.isInstancedMesh === true && ! ( object.count > 0 ) ) return;
-			if ( ! covered && object.frustumCulled && ! _frustum.intersectsObject( object ) ) return;
+			const cull = ! covered && object.frustumCulled;
+			if ( cull || sortObjects ) {
+
+				const source = object.boundingSphere !== undefined ? object : object.geometry;
+				if ( source.boundingSphere === null ) source.computeBoundingSphere();
+				const sphere = source.boundingSphere;
+				const { x, y, z } = sphere.center;
+				const m = object.matrixWorld.elements;
+				const wx = m[ 0 ] * x + m[ 4 ] * y + m[ 8 ] * z + m[ 12 ];
+				const wy = m[ 1 ] * x + m[ 5 ] * y + m[ 9 ] * z + m[ 13 ];
+				const wz = m[ 2 ] * x + m[ 6 ] * y + m[ 10 ] * z + m[ 14 ];
+				const w = m[ 3 ] * x + m[ 7 ] * y + m[ 11 ] * z + m[ 15 ];
+				if ( cull ) {
+
+					_sfProjectedSphere.center.set( wx, wy, wz ).multiplyScalar( 1 / w );
+					_sfProjectedSphere.radius = sphere.radius * object.matrixWorld.getMaxScaleOnAxis();
+					if ( ! _frustum.intersectsSphere( _sfProjectedSphere ) ) return;
+
+				}
+				if ( sortObjects ) _projectedZ = projectSortZ( _projScreenMatrix.elements, wx, wy, wz, w );
+
+			}
 			const geometry = objects.update( object );
 			const material = object.material;
-			if ( sortObjects ) {
-				let center;
-				if ( object.boundingSphere !== undefined ) {
-					if ( object.boundingSphere === null ) object.computeBoundingSphere();
-					center = object.boundingSphere.center;
-				} else {
-					if ( geometry.boundingSphere === null ) geometry.computeBoundingSphere();
-					center = geometry.boundingSphere.center;
-				}
-				_projectedZ = projectObjectSortZ( center, object.matrixWorld );
-			}
 			if ( material === admittedMaterial || ! Array.isArray( material ) ) {
 				if ( material.visible ) currentRenderList.push( object, geometry, material, groupOrder, _projectedZ, null );
 			} else {
@@ -20021,9 +20107,33 @@ class WebGLRenderer {
 
 		}
 
+		// SpaceFace: the settled flight list is sorted by material. Illustrated
+		// paints attest the exact hook that only changes named object uniforms.
+		// Private hooks, object textures and local lighting break the run.
+		function canReuseFlightDraw( scene ) {
+
+			return _this.__sfRawFlightScene === scene && _this.renderBufferDirect === sfNativeDraw &&
+				! _this.__sfUnreadyDrawGuardDepth && ! _this.__sfExactTargetTouch && ! _clippingEnabled &&
+				currentRenderState && ! currentRenderState.state.lightProbeGridArray.length;
+
+		}
+
+		function sfStockDraw( object, material, geometry ) {
+
+			return sfRigidGeometry( object, geometry ) &&
+				! material.transparent && ! material.transmission && ! material.wireframe && ! material.uniformsGroups &&
+				( material.isMeshBasicMaterial || material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) &&
+				object.onBeforeRender === stockObjectBeforeRender && object.onAfterRender === stockObjectAfterRender &&
+				( material.onBeforeCompile.sfFlightBeforeRender === material.onBeforeRender ||
+					( material.onBeforeCompile === stockMaterialBeforeCompile && material.onBeforeRender === stockMaterialBeforeRender &&
+						material.customProgramCacheKey === stockMaterialProgramCacheKey ) );
+
+		}
+
 		function renderObjects( renderList, scene, camera ) {
 
 			const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
+			const run = ! overrideMaterial && renderList === currentRenderList.opaque && canReuseFlightDraw( scene ) ? {} : null;
 
 			for ( let i = 0, l = renderList.length; i < l; i ++ ) {
 
@@ -20040,7 +20150,11 @@ class WebGLRenderer {
 
 				if ( object.layers.test( camera.layers ) ) {
 
-					renderObject( object, scene, camera, geometry, material, group );
+					const stock = run && ( run.material === material || renderList[ i + 1 ]?.material === material ) &&
+						_this.renderBufferDirect === sfNativeDraw && ! _this.__sfUnreadyDrawGuardDepth &&
+						! _this.__sfExactTargetTouch && sfStockDraw( object, material, geometry );
+					if ( run && ! stock ) run.material = null;
+					renderObject( object, scene, camera, geometry, material, group, stock ? run : null );
 
 				}
 
@@ -20048,7 +20162,7 @@ class WebGLRenderer {
 
 		}
 
-		function renderObject( object, scene, camera, geometry, material, group ) {
+		function renderObject( object, scene, camera, geometry, material, group, run ) {
 
 			object.onBeforeRender( _this, scene, camera, geometry, material, group );
 
@@ -20068,6 +20182,10 @@ class WebGLRenderer {
 				_this.renderBufferDirect( camera, scene, geometry, material, object, group );
 
 				material.side = DoubleSide;
+
+			} else if ( run ) {
+
+				sfNativeDraw( camera, scene, geometry, material, object, group, undefined, run );
 
 			} else {
 
@@ -20124,7 +20242,23 @@ class WebGLRenderer {
 
 		}
 
-		function getProgram( material, scene, object, materialProperties = properties.get( material ), admitProgram ) {
+		// Resolve the environment once per draw, including when a new variant
+		// needs both a shader key and the corresponding sampler binding.
+		function surfaceEnvironment( material, scene ) {
+
+			return ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial )
+				? scene.environment : null;
+
+		}
+
+		function surfaceMap( material, environment ) {
+
+			const usePMREM = material.isMeshStandardMaterial || ( ! material.envMap && ( material.isMeshLambertMaterial || material.isMeshPhongMaterial ) );
+			return environments.get( material.envMap || environment, usePMREM );
+
+		}
+
+		function getProgram( material, scene, object, materialProperties = properties.get( material ), admitProgram, environment, envMap ) {
 
 			if ( scene.isScene !== true ) scene = _emptyScene; // scene could be a Mesh, Line, Points, ...
 
@@ -20133,7 +20267,14 @@ class WebGLRenderer {
 
 			const lightsStateVersion = lights.state.version;
 
-			const parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray );
+			if ( envMap === undefined ) {
+
+				// Explicit compile has no preceding draw selection.
+				environment = surfaceEnvironment( material, scene );
+				envMap = surfaceMap( material, environment );
+
+			}
+			const parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray, envMap );
 			_this.spacefaceProgramFactory?.select( parameters );
 			const programCacheKey = programCache.getProgramCacheKey( parameters );
 
@@ -20155,11 +20296,9 @@ class WebGLRenderer {
 
 			// always update environment and fog - changing these trigger an getProgram call, but it's possible that the program doesn't change
 
-			materialProperties.environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
+			materialProperties.environment = environment;
 			materialProperties.fog = scene.fog;
-
-			const usePMREM = material.isMeshStandardMaterial || ( material.isMeshLambertMaterial && ! material.envMap ) || ( material.isMeshPhongMaterial && ! material.envMap );
-			materialProperties.envMap = environments.get( material.envMap || materialProperties.environment, usePMREM );
+			materialProperties.envMap = envMap;
 			materialProperties.envMapRotation = ( materialProperties.environment !== null && material.envMap === null ) ? scene.environmentRotation : material.envMapRotation;
 
 			if ( programs === undefined ) {
@@ -20199,7 +20338,7 @@ class WebGLRenderer {
 
 				if ( materialProperties.currentProgram === program && materialProperties.lightsStateVersion === lightsStateVersion ) {
 
-					updateCommonMaterialProperties( material, parameters );
+					updateCommonMaterialProperties( materialProperties, parameters );
 
 					return program;
 
@@ -20238,7 +20377,7 @@ class WebGLRenderer {
 
 			}
 
-			updateCommonMaterialProperties( material, parameters );
+			updateCommonMaterialProperties( materialProperties, parameters );
 
 			// store the light setup it was created for
 
@@ -20284,22 +20423,54 @@ class WebGLRenderer {
 
 		}
 
-		function getUniformList( materialProperties ) {
+		// SpaceFace: flight programs already source most of the rig from a
+		// block. Compile the remaining numeric light flags from the linked
+		// uniforms once, instead of walking every light type on every surface.
+		const lightFlags = new Set( [
+			'ambientLightColor', 'directionalLights', 'pointLights', 'spotLights',
+			'lightProbe', 'directionalLightShadows', 'pointLightShadows',
+			'spotLightShadows', 'rectAreaLights', 'hemisphereLights'
+		] );
+
+		function getUniformList( materialProperties, refreshLights, pass ) {
 
 			if ( materialProperties.uniformsList === null ) {
 
 				const progUniforms = materialProperties.currentProgram.getUniforms();
-				materialProperties.uniformsList = WebGLUniforms.seqWithValue( progUniforms.seq, materialProperties.uniforms );
+				const values = materialProperties.uniforms;
+				const all = materialProperties.uniformsList = WebGLUniforms.seqWithValue( progUniforms.seq, values );
+				// Only reuse a whole pass when every linked shared uniform still
+				// belongs to its pass owner. A private override restores the full list.
+				materialProperties.sfLocalList = pass && progUniforms.seq.every( u =>
+					! Object.hasOwn( pass, u.id ) || values[ u.id ] === pass[ u.id ] )
+					? all.filter( u => ! Object.hasOwn( pass, u.id ) ) : null;
+				if ( materialProperties.needsLights ) {
+
+					materialProperties.lightFlags = materialProperties.uniformsList.filter( u => lightFlags.has( u.id ) );
+
+				}
 
 			}
 
-			return materialProperties.uniformsList;
+			if ( materialProperties.needsLights && refreshLights !== undefined ) {
+
+				const flags = materialProperties.lightFlags;
+				for ( let i = 0; i < flags.length; i ++ ) {
+
+					materialProperties.uniforms[ flags[ i ].id ].needsUpdate = refreshLights;
+
+				}
+
+			}
+
+			const program = materialProperties.currentProgram;
+			const reuse = pass && materialProperties.sfLocalList && program.sfPassSerial === _sfRenderSerial;
+			program.sfPassSerial = pass && materialProperties.sfLocalList ? _sfRenderSerial : undefined;
+			return reuse ? materialProperties.sfLocalList : materialProperties.uniformsList;
 
 		}
 
-		function updateCommonMaterialProperties( material, parameters ) {
-
-			const materialProperties = properties.get( material );
+		function updateCommonMaterialProperties( materialProperties, parameters ) {
 
 			materialProperties.outputColorSpace = parameters.outputColorSpace;
 			materialProperties.batching = parameters.batching;
@@ -20372,18 +20543,57 @@ class WebGLRenderer {
 
 		}
 
-		function uploadObjectMatrices( uniforms, object, geometry, material ) {
+		function uploadObjectUniforms( uniforms, object, geometry, material, values ) {
+
+			// A full material refresh has already sent the named values. Both
+			// ordinary repeats and settled runs still need them on every draw.
+			const names = values && material.onBeforeRender.sfObjectUniforms;
+			if ( names ) {
+
+				for ( let i = 0; i < names.length; i ++ ) {
+
+					const own = values[ names[ i ] ];
+					if ( own !== undefined ) uniforms.setValue( _gl, names[ i ], own.value );
+
+				}
+
+			}
 
 			uniforms.setValue( _gl, 'modelViewMatrix', object.modelViewMatrix );
 			uniforms.setValue( _gl, 'normalMatrix', object.normalMatrix );
 			uniforms.setValue( _gl, 'modelMatrix', object.matrixWorld );
+			const flags = uniforms.map.sfVertexFeatureFlags;
+			if ( flags === undefined ) return;
 			const colorAttribute = geometry && geometry.attributes && geometry.attributes.color;
-			uniforms.setValue( _gl, 'sfVertexFeatureFlags', _sfVertexFeatureFlags.set(
+			flags.setValue( _gl, _sfVertexFeatureFlags.set(
 				object.isInstancedMesh === true ? 1 : 0,
 				object.isInstancedMesh === true && object.instanceColor !== null ? 1 : 0,
 				material.vertexColors === true && colorAttribute !== undefined ? 1 : 0,
 				material.vertexColors === true && colorAttribute !== undefined && colorAttribute.itemSize === 4 ? 1 : 0,
 			) );
+
+		}
+
+		// SpaceFace: canonical programs switch colour and instancing with live
+		// uniform flags. Other programs still select the exact linked layout.
+		function vertexInputsChanged( bound, material, object, geometry ) {
+
+			const instanced = object.isInstancedMesh === true;
+			const batched = object.isBatchedMesh === true;
+			if ( bound.currentProgram?.spacefaceCanonicalVertexFeatures !== true && (
+				bound.instancing !== instanced ||
+				bound.instancingColor !== ( instanced && object.instanceColor !== null ) ||
+				bound.vertexAlphas !== ( material.vertexColors === true && geometry.attributes.color?.itemSize === 4 )
+			) ) return true;
+
+			const morph = geometry.morphAttributes;
+			return bound.batching !== batched ||
+				( batched && bound.batchingColor !== ( object._colorsTexture !== null ) ) ||
+				( instanced && bound.instancingMorph !== ( object.morphTexture !== null ) ) ||
+				bound.skinning !== ( object.isSkinnedMesh === true ) ||
+				bound.vertexTangents !== ( !! geometry.attributes.tangent && ( !! material.normalMap || material.anisotropy > 0 ) ) ||
+				bound.morphTargets !== !! morph.position || bound.morphNormals !== !! morph.normal || bound.morphColors !== !! morph.color ||
+				bound.morphTargetsCount !== ( ( morph.position || morph.normal || morph.color )?.length ?? 0 );
 
 		}
 
@@ -20394,30 +20604,11 @@ class WebGLRenderer {
 			textures.resetTextureUnits();
 
 			const fog = scene.fog;
-			const environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
+			const environment = surfaceEnvironment( material, scene );
 			const colorSpace = ( _currentRenderTarget === null ) ? _this.outputColorSpace : ( _currentRenderTarget.isXRRenderTarget === true ? _currentRenderTarget.texture.colorSpace : ColorManagement.workingColorSpace );
-			const usePMREM = material.isMeshStandardMaterial || ( material.isMeshLambertMaterial && ! material.envMap ) || ( material.isMeshPhongMaterial && ! material.envMap );
-			const envMap = environments.get( material.envMap || environment, usePMREM );
-			const vertexAlphas = material.vertexColors === true && !! geometry.attributes.color && geometry.attributes.color.itemSize === 4;
-			const vertexTangents = !! geometry.attributes.tangent && ( !! material.normalMap || material.anisotropy > 0 );
-			const morphTargets = !! geometry.morphAttributes.position;
-			const morphNormals = !! geometry.morphAttributes.normal;
-			const morphColors = !! geometry.morphAttributes.color;
-
-			let toneMapping = NoToneMapping;
-
-			if ( material.toneMapped ) {
-
-				if ( _currentRenderTarget === null || _currentRenderTarget.isXRRenderTarget === true ) {
-
-					toneMapping = _this.toneMapping;
-
-				}
-
-			}
-
-			const morphAttribute = geometry.morphAttributes.position || geometry.morphAttributes.normal || geometry.morphAttributes.color;
-			const morphTargetsCount = ( morphAttribute !== undefined ) ? morphAttribute.length : 0;
+			const envMap = surfaceMap( material, environment );
+			const toneMapping = material.toneMapped && ( _currentRenderTarget === null || _currentRenderTarget.isXRRenderTarget === true )
+				? _this.toneMapping : NoToneMapping;
 
 			const materialProperties = properties.get( material );
 			const lights = currentRenderState.state.lights;
@@ -20441,133 +20632,32 @@ class WebGLRenderer {
 
 			//
 
-			let needsProgramChange = false;
+			let needsProgramChange = material.version !== materialProperties.__version ||
+				programCache.abandonedPrograms?.has( materialProperties.currentProgram ) === true;
 
-			if ( material.version === materialProperties.__version &&
-				! programCache.abandonedPrograms?.has( materialProperties.currentProgram ) ) {
+			if ( needsProgramChange ) {
 
-				if ( materialProperties.needsLights && ( materialProperties.lightsStateVersion !== lights.state.version ) ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.outputColorSpace !== colorSpace ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isBatchedMesh && materialProperties.batching === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( ! object.isBatchedMesh && materialProperties.batching === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isBatchedMesh && materialProperties.batchingColor === true && object._colorsTexture === null ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isBatchedMesh && materialProperties.batchingColor === false && object._colorsTexture !== null ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && object.isInstancedMesh && materialProperties.instancing === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && ! object.isInstancedMesh && materialProperties.instancing === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && object.isInstancedMesh && object.instanceColor !== null && materialProperties.instancingColor === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && object.isInstancedMesh && object.instanceColor === null && materialProperties.instancingColor === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && ! object.isInstancedMesh && materialProperties.instancingColor === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && materialProperties.vertexAlphas !== vertexAlphas ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isSkinnedMesh && materialProperties.skinning === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( ! object.isSkinnedMesh && materialProperties.skinning === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isInstancedMesh && materialProperties.instancingMorph === true && object.morphTexture === null ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isInstancedMesh && materialProperties.instancingMorph === false && object.morphTexture !== null ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.envMap !== envMap ) {
-
-					needsProgramChange = true;
-
-				} else if ( material.fog === true && materialProperties.fog !== fog ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.numClippingPlanes !== undefined &&
-					( materialProperties.numClippingPlanes !== clipping.numPlanes ||
-					materialProperties.numIntersection !== clipping.numIntersection ) ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.vertexTangents !== vertexTangents ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.morphTargets !== morphTargets ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.morphNormals !== morphNormals ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.morphColors !== morphColors ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.toneMapping !== toneMapping ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.morphTargetsCount !== morphTargetsCount ) {
-
-					needsProgramChange = true;
-
-				} else if ( !! materialProperties.lightProbeGrid !== ( currentRenderState.state.lightProbeGridArray.length > 0 ) ) {
-
-					needsProgramChange = true;
-
-				}
+				if ( ! admitProgram ) materialProperties.__version = material.version;
 
 			} else {
 
-				needsProgramChange = true;
-				if ( ! admitProgram ) materialProperties.__version = material.version;
+				needsProgramChange = ( materialProperties.needsLights && materialProperties.lightsStateVersion !== lights.state.version ) ||
+					materialProperties.outputColorSpace !== colorSpace || materialProperties.toneMapping !== toneMapping ||
+					materialProperties.envMap !== envMap || ( material.fog === true && materialProperties.fog !== fog ) ||
+					( materialProperties.numClippingPlanes !== undefined && (
+						materialProperties.numClippingPlanes !== clipping.numPlanes ||
+						materialProperties.numIntersection !== clipping.numIntersection
+					) ) ||
+					!! materialProperties.lightProbeGrid !== ( currentRenderState.state.lightProbeGridArray.length > 0 ) ||
+					vertexInputsChanged( materialProperties, material, object, geometry );
 
 			}
-
-			//
 
 			let program = materialProperties.currentProgram;
 
 			if ( needsProgramChange === true ) {
 
-				program = getProgram( material, scene, object, materialProperties, admitProgram );
+				program = getProgram( material, scene, object, materialProperties, admitProgram, environment, envMap );
 				if ( program === null ) return null;
 
 				// notify the node builder that the program has changed so uniforms and update nodes can
@@ -20713,29 +20803,34 @@ class WebGLRenderer {
 
 			if ( object.isBatchedMesh ) {
 
-				// Per-frame small rigid transforms already live in a packed mat4
-				// array. Let the linked shader's uniform capacity choose the carrier.
-				// Large cohorts still use the full-size matrix texture.
+				// SpaceFace: stage against full capacity, then size the inline
+				// arrays to this view's live prefix. A sparse high ID still needs
+				// its actual matrix slot, even if just one part made the cut.
 				const poses = object._matricesTexture, ids = object._indirectTexture;
-				const inline = poses?.image?.data?.length <= ( p_uniforms.map.sfBatchPose?.size || 0 ) * 16
-					&& ids?.image?.data?.length <= ( p_uniforms.map.sfBatchIds?.size || 0 );
+				const pose = p_uniforms.map.sfBatchPose, id = p_uniforms.map.sfBatchIds;
+				const trim = _this.__sfRawFlightScene && ! _this.__sfExactTargetTouch && ! admitProgram && object._sfPoseEnd > 0;
+				const poseCount = trim ? object._sfPoseEnd : poses?.image?.data?.length / 16;
+				const idCount = trim ? object._multiDrawCount : ids?.image?.data?.length;
+				const inline = !! pose && !! id && poseCount <= pose.size && idCount <= id.size;
 				p_uniforms.setValue( _gl, 'sfBatchInline', inline );
 				if ( inline ) {
 
-					// Keep the last binding on the actual linked program. No object
-					// references are pinned across a disposal or context restore.
-					if ( p_uniforms.sfPoseId !== poses.id || p_uniforms.sfPoseVersion !== poses.version ) {
+					// WebGL2 accepts a source offset and length without allocating
+					// subarray views. Visibility can grow without a texture edit.
+					if ( pose.sfId !== poses.id || pose.sfVersion !== poses.version || pose.sfCount < poseCount ) {
 
-						p_uniforms.setValue( _gl, 'sfBatchPose', poses.image.data );
-						p_uniforms.sfPoseId = poses.id;
-						p_uniforms.sfPoseVersion = poses.version;
+						_gl.uniformMatrix4fv( pose.addr, false, poses.image.data, 0, poseCount * 16 );
+						pose.sfId = poses.id;
+						pose.sfVersion = poses.version;
+						pose.sfCount = poseCount;
 
 					}
-					if ( p_uniforms.sfIdsId !== ids.id || p_uniforms.sfIdsVersion !== ids.version ) {
+					if ( id.sfId !== ids.id || id.sfVersion !== ids.version || id.sfCount < idCount ) {
 
-						p_uniforms.setValue( _gl, 'sfBatchIds', ids.image.data );
-						p_uniforms.sfIdsId = ids.id;
-						p_uniforms.sfIdsVersion = ids.version;
+						_gl.uniform1uiv( id.addr, ids.image.data, 0, idCount );
+						id.sfId = ids.id;
+						id.sfVersion = ids.version;
+						id.sfCount = idCount;
 
 					}
 
@@ -20768,7 +20863,7 @@ class WebGLRenderer {
 
 			}
 
-			if ( ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) && material.envMap === null && scene.environment !== null ) {
+			if ( material.envMap === null && environment !== null ) {
 
 				m_uniforms.envMapIntensity.value = scene.environmentIntensity;
 
@@ -20791,21 +20886,6 @@ class WebGLRenderer {
 
 				if ( program.sfFrameIndex === undefined ) p_uniforms.setValue( _gl, 'toneMappingExposure', _this.toneMappingExposure );
 
-				if ( materialProperties.needsLights ) {
-
-					// the current material requires lighting info
-
-					// note: all lighting uniforms are always set correctly
-					// they simply reference the renderer's state for their
-					// values
-					//
-					// use the current material's .needsUpdate flags to set
-					// the GL state when required
-
-					markUniformsLightsNeedsUpdate( m_uniforms, refreshLights, program );
-
-				}
-
 				// refresh uniforms common to several materials
 
 				if ( program.sfFrameIndex === undefined && fog && material.fog === true ) {
@@ -20816,11 +20896,14 @@ class WebGLRenderer {
 
 				// A custom hook can alias the stock uniform objects into its own
 				// values, even if the linked surface uses the same block layout.
-				const flight = program.sfMaterialIndex !== undefined &&
-					object.onBeforeRender === stockObjectBeforeRender && object.onAfterRender === stockObjectAfterRender &&
+				const nativeDraw = ( object.onBeforeRender === stockObjectBeforeRender ||
+					( object.isBatchedMesh && object.onBeforeRender === stockBatchBeforeRender ) ) &&
+					object.onAfterRender === stockObjectAfterRender;
+				const illustrated = nativeDraw && material.onBeforeCompile.sfFlightBeforeRender === material.onBeforeRender;
+				const flight = program.sfMaterialIndex !== undefined && ( illustrated || ( nativeDraw &&
 					material.onBeforeCompile === stockMaterialBeforeCompile && material.onBeforeRender === stockMaterialBeforeRender &&
-					material.customProgramCacheKey === stockMaterialProgramCacheKey;
-				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ], flight );
+					material.customProgramCacheKey === stockMaterialProgramCacheKey ) );
+				materials.refreshMaterialUniforms( materialProperties, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ], flight );
 
 				// light probe volume
 
@@ -20835,7 +20918,8 @@ class WebGLRenderer {
 
 				}
 
-				WebGLUniforms.upload( _gl, getUniformList( materialProperties ), m_uniforms, textures );
+				const pass = illustrated && material.onBeforeCompile.sfPassUniforms;
+				WebGLUniforms.upload( _gl, getUniformList( materialProperties, refreshLights, pass ), m_uniforms, textures );
 
 			}
 
@@ -20846,29 +20930,13 @@ class WebGLRenderer {
 
 			}
 
-			// SpaceFace: a draw hook may write values that belong to the object, not the material.
-			// Consecutive draws of one material upload nothing above, so the named ones go here.
-			const objectUniforms = material.onBeforeRender.sfObjectUniforms;
-			if ( objectUniforms !== undefined && refreshMaterial === false ) {
-
-				for ( let i = 0; i < objectUniforms.length; i ++ ) {
-
-					const own = m_uniforms[ objectUniforms[ i ] ];
-					if ( own !== undefined ) p_uniforms.setValue( _gl, objectUniforms[ i ], own.value );
-
-				}
-
-			}
-
 			if ( material.isSpriteMaterial ) {
 
 				p_uniforms.setValue( _gl, 'center', object.center );
 
 			}
 
-			// common matrices
-
-			uploadObjectMatrices( p_uniforms, object, geometry, material );
+			uploadObjectUniforms( p_uniforms, object, geometry, material, refreshMaterial ? undefined : m_uniforms );
 
 			// UBOs
 
@@ -20888,28 +20956,6 @@ class WebGLRenderer {
 			}
 
 			return program;
-
-		}
-
-		// If uniforms are marked as clean, they don't need to be loaded to the GPU.
-
-		function markUniformsLightsNeedsUpdate( uniforms, value, program ) {
-
-			if ( program.sfLightLayout === undefined ) {
-
-				uniforms.ambientLightColor.needsUpdate = value;
-				uniforms.directionalLights.needsUpdate = value;
-				uniforms.pointLights.needsUpdate = value;
-				uniforms.spotLights.needsUpdate = value;
-
-			}
-
-			uniforms.lightProbe.needsUpdate = value;
-			uniforms.directionalLightShadows.needsUpdate = value;
-			uniforms.pointLightShadows.needsUpdate = value;
-			uniforms.spotLightShadows.needsUpdate = value;
-			uniforms.rectAreaLights.needsUpdate = value;
-			uniforms.hemisphereLights.needsUpdate = value;
 
 		}
 

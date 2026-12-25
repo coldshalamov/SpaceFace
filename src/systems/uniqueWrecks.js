@@ -3,6 +3,7 @@
 // It does not write credits, cargo, ship inventory, lossLedger, world discovery, or T4c aftermath
 // state. Rewards route through cargo's pickup:collected seam and ships.grantModule().
 
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { FLAVOR_SOURCE_BY_REF } from '../data/flavor/index.generated.js';
 import { ENCOUNTERS, ENCOUNTER_MODULES } from '../data/encounters/index.generated.js';
 import { NAMED_CAPTAINS } from '../data/encounters.js';
@@ -10,12 +11,12 @@ import { planUniqueWreckEncounter as planUniqueWreckEncounterPure } from '../dat
 import { salvagePoolForWreck } from '../data/salvageLegality.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { hash32, mulberry32 } from '../core/rng.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { normalizeRunShareWreck, runShareWreckId } from '../core/runShareCode.js';
 import { blackBoxRecording } from '../sim/blackBoxTape.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import {
   complicationEncounterId,
   deterministicTimer,
@@ -47,7 +48,7 @@ import {
   PLAYER_WRECK_ENCOUNTER_ID,
 } from './aftermathWrecks.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
-import { unitsPerSlotFor } from './cargo.js';
+import { unitsPerSlotFor } from './cargoHold.js';
 import { fillSlots } from '../data/cargoSlots.js';
 import { createChoirReliefBerth, normalizeChoirRelief } from './choirReliefBerth.js';
 import { createMemorialThief, normalizeMemorialThief } from './memorialThief.js';
@@ -59,6 +60,7 @@ import { createScavengerOccupationSwitch, normalizeOccupationSwitch } from './sc
 // SF-141: warm-site freight rides the same physical pod contract as every other spilled lot —
 // persistent, colliding, salvage-scoopable, and theft-priced by law through its owner stamp.
 import { spawnJettisonedCargoPod } from './lootShards.js';
+import { numberOr } from '../core/math.js';
 
 const SELF_REGISTERED_ENCOUNTER_IDS = new Set(ENCOUNTER_MODULES
   .filter((module) => module && module.runtime)
@@ -174,19 +176,11 @@ export const SECTOR_RUMOR_SURFACES = Object.freeze({
   },
 });
 
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(Number(value)) ? Number(value) : fallback;
-}
-
 function copyPoint(value, fallback) {
   const base = fallback || { x: 0, z: 0 };
   return {
-    x: finite(value && value.x, base.x),
-    z: finite(value && value.z, base.z),
+    x: numberOr(value && value.x, base.x),
+    z: numberOr(value && value.z, base.z),
   };
 }
 
@@ -292,24 +286,24 @@ export function normalizeUniqueWreckState(value, metaSeed) {
       phase,
       sourceRef: typeof record.sourceRef === 'string' ? record.sourceRef : def.bearingSourceRef,
       channelId: typeof record.channelId === 'string' ? record.channelId : null,
-      heardAtS: Math.max(0, finite(record.heardAtS, 0)),
+      heardAtS: Math.max(0, numberOr(record.heardAtS, 0)),
       coordSpace: 'global_v1',
       bearingCenter: copyPoint(record.bearingCenter, placement.bearingCenterGlobal),
-      radius: Math.max(1, finite(record.radius, placement.radius)),
+      radius: Math.max(1, numberOr(record.radius, placement.radius)),
       exactPos: copyPoint(record.exactPos, placement.exactGlobal),
       fixedPos: phase === 'rumored' ? null : copyPoint(record.fixedPos, placement.exactGlobal),
-      fixedAtS: phase === 'rumored' ? null : Math.max(0, finite(record.fixedAtS, 0)),
-      reactorDueAt: record.reactorDueAt == null ? null : Math.max(0, finite(record.reactorDueAt, 0)),
+      fixedAtS: phase === 'rumored' ? null : Math.max(0, numberOr(record.fixedAtS, 0)),
+      reactorDueAt: record.reactorDueAt == null ? null : Math.max(0, numberOr(record.reactorDueAt, 0)),
       decisionReadyAtS: phase === 'decision' || phase === 'salvaged'
-        ? Math.max(0, finite(record.decisionReadyAtS, record.fixedAtS))
+        ? Math.max(0, numberOr(record.decisionReadyAtS, record.fixedAtS))
         : null,
       choiceId: phase === 'salvaged' && typeof record.choiceId === 'string' ? record.choiceId : null,
       outcome: phase === 'salvaged' && typeof record.outcome === 'string' ? record.outcome : null,
-      resolvedAtS: phase === 'salvaged' ? Math.max(0, finite(record.resolvedAtS, record.salvagedAtS)) : null,
+      resolvedAtS: phase === 'salvaged' ? Math.max(0, numberOr(record.resolvedAtS, record.salvagedAtS)) : null,
       rewardReceipt: phase === 'salvaged' && record.rewardReceipt && typeof record.rewardReceipt === 'object'
         ? clonePlain(record.rewardReceipt)
         : null,
-      salvagedAtS: phase === 'salvaged' ? Math.max(0, finite(record.salvagedAtS, 0)) : null,
+      salvagedAtS: phase === 'salvaged' ? Math.max(0, numberOr(record.salvagedAtS, 0)) : null,
       huskStripped: phase === 'salvaged' && record.huskStripped === true,
     };
   }
@@ -322,7 +316,7 @@ export function normalizeUniqueWreckState(value, metaSeed) {
     if (!grant || typeof grant !== 'object') continue;
     out.grants[dropId] = {
       wreckId: uniqueWreckById(grant.wreckId) ? grant.wreckId : null,
-      grantedAtS: Math.max(0, finite(grant.grantedAtS, 0)),
+      grantedAtS: Math.max(0, numberOr(grant.grantedAtS, 0)),
     };
   }
   const storyRewardIds = new Set(ALL_WRECK_DEFS.flatMap((def) => rewardDescriptors(def)
@@ -336,7 +330,7 @@ export function normalizeUniqueWreckState(value, metaSeed) {
       wreckId: uniqueWreckById(reward.wreckId) ? reward.wreckId : null,
       kind: String(reward.kind || 'story_data'),
       flagKey: typeof reward.flagKey === 'string' ? reward.flagKey : null,
-      grantedAtS: Math.max(0, finite(reward.grantedAtS, 0)),
+      grantedAtS: Math.max(0, numberOr(reward.grantedAtS, 0)),
       ...(typeof reward.unlockFlag === 'string' ? { unlockFlag: reward.unlockFlag } : {}),
       ...(Array.isArray(reward.choices)
         ? { choices: reward.choices.filter((c) => typeof c === 'string') } : {}),
@@ -356,9 +350,9 @@ export function normalizeUniqueWreckState(value, metaSeed) {
       kind: String(rec.kind || 'complication'),
       trigger: rec.trigger == null ? null : String(rec.trigger),
       status: String(rec.status || 'scheduled'),
-      scheduledAt: Math.max(0, finite(rec.scheduledAt, 0)),
-      dueAt: rec.dueAt == null ? null : Math.max(0, finite(rec.dueAt, 0)),
-      triggeredAt: rec.triggeredAt == null ? null : Math.max(0, finite(rec.triggeredAt, 0)),
+      scheduledAt: Math.max(0, numberOr(rec.scheduledAt, 0)),
+      dueAt: rec.dueAt == null ? null : Math.max(0, numberOr(rec.dueAt, 0)),
+      triggeredAt: rec.triggeredAt == null ? null : Math.max(0, numberOr(rec.triggeredAt, 0)),
       encounterId: rec.encounterId == null ? null : String(rec.encounterId),
       sectorId: typeof rec.sectorId === 'string' ? rec.sectorId : recDef.sectorId,
       anchor: rec.anchor && typeof rec.anchor === 'object' ? copyPoint(rec.anchor) : null,
@@ -373,12 +367,12 @@ export function normalizeUniqueWreckState(value, metaSeed) {
     const risk = pingRisks[def.id];
     if (!risk || typeof risk !== 'object') continue;
     out.pingRisks[def.id] = {
-      count: Math.max(0, Math.floor(finite(risk.count, 0))),
-      cooldownUntil: Math.max(0, finite(risk.cooldownUntil, 0)),
-      triggerCount: Math.max(0, Math.floor(finite(risk.triggerCount, 0))),
+      count: Math.max(0, Math.floor(numberOr(risk.count, 0))),
+      cooldownUntil: Math.max(0, numberOr(risk.cooldownUntil, 0)),
+      triggerCount: Math.max(0, Math.floor(numberOr(risk.triggerCount, 0))),
       lastTriggeredAt: risk.lastTriggeredAt == null
         ? null
-        : Math.max(0, finite(risk.lastTriggeredAt, 0)),
+        : Math.max(0, numberOr(risk.lastTriggeredAt, 0)),
     };
   }
   const offers = input.offers && typeof input.offers === 'object' ? input.offers : {};
@@ -392,14 +386,14 @@ export function normalizeUniqueWreckState(value, metaSeed) {
     const rec = warm[def.id];
     if (!rec || typeof rec !== 'object' || !def.warm) continue;
     out.warm[def.id] = {
-      podsSpawnedAtS: rec.podsSpawnedAtS == null ? null : Math.max(0, finite(rec.podsSpawnedAtS, 0)),
+      podsSpawnedAtS: rec.podsSpawnedAtS == null ? null : Math.max(0, numberOr(rec.podsSpawnedAtS, 0)),
     };
   }
   const receipts = Array.isArray(input.receipts) ? input.receipts : [];
   out.receipts = receipts.slice(-UNIQUE_WRECK_RECEIPT_LIMIT).map((receipt) => ({
     type: String(receipt && receipt.type || 'receipt'),
     wreckId: uniqueWreckById(receipt && receipt.wreckId) ? receipt.wreckId : null,
-    t: Math.max(0, finite(receipt && receipt.t, 0)),
+    t: Math.max(0, numberOr(receipt && receipt.t, 0)),
   }));
   const playerWreck = normalizePlayerWreckRecord(input.playerWreck);
   if (playerWreck) out.playerWreck = playerWreck;
@@ -424,7 +418,7 @@ function normalizePlayerWreckRecord(input) {
     pos,
     victimLabel: typeof input.victimLabel === 'string' ? input.victimLabel : 'Your Hull',
     encounterId,
-    citedAt: Math.max(0, finite(input.citedAt, 0)),
+    citedAt: Math.max(0, numberOr(input.citedAt, 0)),
   };
 }
 
@@ -439,8 +433,8 @@ function normalizeStoryDisposition(rewardId, value) {
   return {
     choiceId: value.choiceId,
     stationId: typeof value.stationId === 'string' ? value.stationId : null,
-    resolvedAtS: Math.max(0, finite(value.resolvedAtS, 0)),
-    credits: Math.max(0, Math.floor(finite(value.credits, 0))),
+    resolvedAtS: Math.max(0, numberOr(value.resolvedAtS, 0)),
+    credits: Math.max(0, Math.floor(numberOr(value.credits, 0))),
     repDeltas: Array.isArray(value.repDeltas)
       ? value.repDeltas
         .filter((rep) => rep && typeof rep.factionId === 'string' && Number.isFinite(Number(rep.delta)))
@@ -472,7 +466,7 @@ function sourceText(sourceRef) {
 }
 
 function distance(a, b) {
-  return Math.hypot(finite(a && a.x) - finite(b && b.x), finite(a && a.z) - finite(b && b.z));
+  return Math.hypot(numberOr(a && a.x) - numberOr(b && b.x), numberOr(a && a.z) - numberOr(b && b.z));
 }
 
 function hasModule(state, defId) {
@@ -645,7 +639,7 @@ export const uniqueWrecks = {
 
   _receipt(type, wreckId) {
     const own = this._ensureState();
-    own.receipts.push({ type, wreckId, t: Math.max(0, finite(deferredEnterNow(this.state), 0)) });
+    own.receipts.push({ type, wreckId, t: Math.max(0, numberOr(deferredEnterNow(this.state), 0)) });
     if (own.receipts.length > UNIQUE_WRECK_RECEIPT_LIMIT) {
       own.receipts.splice(0, own.receipts.length - UNIQUE_WRECK_RECEIPT_LIMIT);
     }
@@ -721,7 +715,7 @@ export const uniqueWrecks = {
       pos: payload.pos,
       victimLabel: payload.victimLabel,
       encounterId: payload.encounterId || PLAYER_WRECK_ENCOUNTER_ID,
-      citedAt: Math.max(0, finite(this.state.simTime, 0)),
+      citedAt: Math.max(0, numberOr(this.state.simTime, 0)),
     });
     if (!record) return null;
     own.playerWreck = record;
@@ -740,7 +734,7 @@ export const uniqueWrecks = {
       pos: copyPoint(citation.pos),
       kind: 'player_wreck',
       trigger: 'player_wreck_cited',
-      requestedAt: Math.max(0, finite(this.state.simTime, 0)),
+      requestedAt: Math.max(0, numberOr(this.state.simTime, 0)),
     };
     this.bus.emit('uniqueWreck:encounterRequested', payload);
     return payload;
@@ -844,7 +838,7 @@ export const uniqueWrecks = {
       phase: 'rumored',
       sourceRef,
       channelId: payload.recordedChannelId || payload.channelId || source.channelId,
-      heardAtS: Math.max(0, finite(deferredEnterNow(this.state), 0)),
+      heardAtS: Math.max(0, numberOr(deferredEnterNow(this.state), 0)),
       coordSpace: 'global_v1',
       bearingCenter: { ...placement.bearingCenterGlobal },
       radius: placement.radius,
@@ -971,7 +965,7 @@ export const uniqueWrecks = {
   // is inert until a call site passes that trigger through here.
   _scheduleSeededTimers(def, trigger) {
     const own = this._ensureState();
-    const now = Math.max(0, finite(deferredEnterNow(this.state), 0));
+    const now = Math.max(0, numberOr(deferredEnterNow(this.state), 0));
     for (const timer of Array.isArray(def && def.seededTimers) ? def.seededTimers : []) {
       if (timer.trigger && timer.trigger !== trigger) continue;
       const key = `${def.id}:timer:${timer.id}`;
@@ -1007,7 +1001,7 @@ export const uniqueWrecks = {
 
   _pumpComplications() {
     const own = this._ensureState();
-    const now = Math.max(0, finite(deferredEnterNow(this.state), 0));
+    const now = Math.max(0, numberOr(deferredEnterNow(this.state), 0));
     for (const record of Object.values(own.complications)) {
       if (!record || record.status !== 'scheduled' || record.dueAt == null || record.dueAt > now) continue;
       record.status = 'triggered';
@@ -1155,7 +1149,7 @@ export const uniqueWrecks = {
     if (existing && !(options.allowCompletedRepeat === true && existing.status === 'completed')) {
       return existing;
     }
-    const now = Math.max(0, finite(deferredEnterNow(this.state), 0));
+    const now = Math.max(0, numberOr(deferredEnterNow(this.state), 0));
     const sectorId = typeof options.sectorId === 'string'
       ? options.sectorId
       : typeof bearing.sectorId === 'string' ? bearing.sectorId : def.sectorId;
@@ -1232,7 +1226,7 @@ export const uniqueWrecks = {
       uniqueWreckId: def.id,
       uniqueWreckEncounterId: complication.encounterId,
     };
-    director._fire(dir, this.state, item, shape, Math.max(0, finite(deferredEnterNow(this.state), 0)));
+    director._fire(dir, this.state, item, shape, Math.max(0, numberOr(deferredEnterNow(this.state), 0)));
     if (!dir.live[encounterId]) return false;
     complication.status = 'active';
     this.bus.emit('uniqueWreck:encounterActivated', {
@@ -1307,7 +1301,7 @@ export const uniqueWrecks = {
       triggerCount: 0,
       lastTriggeredAt: null,
     });
-    const now = Math.max(0, finite(this.state.simTime, 0));
+    const now = Math.max(0, numberOr(this.state.simTime, 0));
     if (now < risk.cooldownUntil) return risk.count;
 
     risk.count += 1;
@@ -1321,7 +1315,7 @@ export const uniqueWrecks = {
 
     // The encounter's authored cooldown is sim-clocked and persisted with the count. Record it
     // before synchronous dispatch so another scan listener cannot request the same answer twice.
-    const cooldownS = Math.max(0, finite(ENCOUNTERS[encounterId] && ENCOUNTERS[encounterId].cooldownS, 1200));
+    const cooldownS = Math.max(0, numberOr(ENCOUNTERS[encounterId] && ENCOUNTERS[encounterId].cooldownS, 1200));
     risk.count = 0;
     risk.cooldownUntil = now + cooldownS;
     risk.triggerCount += 1;
@@ -1373,7 +1367,7 @@ export const uniqueWrecks = {
             trigger: trigger || 'unique_drop_claimed',
             status: 'active',
             factionId: complication.factionId || def.factionId,
-            triggeredAt: Math.max(0, finite(this.state.simTime, 0)),
+            triggeredAt: Math.max(0, numberOr(this.state.simTime, 0)),
           };
           this._receipt('claim_complication', def.id);
           this.bus.emit('uniqueWreck:complicationTriggered', {
@@ -1407,7 +1401,7 @@ export const uniqueWrecks = {
       const id = runShareWreckId(wreck);
       if (this._findLive(id)) continue;
       // A hull id that left the catalog still gets a physical, scannable husk rather than a throw.
-      const ship = SHIPS.find((def) => def.id === wreck.hullId) || { name: 'hull', radius: 10, mass: 100 };
+      const ship = SHIP_BY_ID.get(wreck.hullId) || { name: 'hull', radius: 10, mass: 100 };
       const fittings = [];
       for (const entry of wreck.loadout) fittings[entry.slotIndex] = entry.defId;
       const entity = this.helpers.spawnEntity({
@@ -1545,8 +1539,8 @@ export const uniqueWrecks = {
     let spawned = 0;
     for (const pod of authored) {
       const pos = {
-        x: wreckEntity.pos.x + finite(pod && pod.offset && pod.offset.x, 0),
-        z: wreckEntity.pos.z + finite(pod && pod.offset && pod.offset.z, 0),
+        x: wreckEntity.pos.x + numberOr(pod && pod.offset && pod.offset.x, 0),
+        z: wreckEntity.pos.z + numberOr(pod && pod.offset && pod.offset.z, 0),
       };
       const entity = spawnJettisonedCargoPod(this.state, {
         commodityId: pod.commodityId,
@@ -1578,7 +1572,7 @@ export const uniqueWrecks = {
     }
     // The stamp is durable even when the spawn budget refused a pod: the spill is a site fact,
     // not a per-visit respawn. A pod that never appeared is the same dead pod in every save.
-    site.podsSpawnedAtS = Math.max(0, finite(this.state.simTime, 0));
+    site.podsSpawnedAtS = Math.max(0, numberOr(this.state.simTime, 0));
     return site;
   },
 
@@ -1593,7 +1587,7 @@ export const uniqueWrecks = {
       kind: 'unique',
       wreckId: def.id,
       pos,
-      bornAt: Math.max(0, finite(record.heardAtS, 0)),
+      bornAt: Math.max(0, numberOr(record.heardAtS, 0)),
     };
     this.bus.emit('wreckField:source', payload);
     return payload;
@@ -1654,8 +1648,8 @@ export const uniqueWrecks = {
     // returns and the claim would never open. A hull with no running fuse past its due time comes
     // back disarmed and salvageable (and stays so on every re-bind); a hull whose fuse is already
     // ticking in this session keeps it.
-    const fuseNow = finite(deferredEnterNow(this.state), finite(this.state && this.state.simTime, 0));
-    const fuseElapsed = record.reactorDueAt != null && finite(record.reactorDueAt, 0) <= fuseNow;
+    const fuseNow = numberOr(deferredEnterNow(this.state), numberOr(this.state && this.state.simTime, 0));
+    const fuseElapsed = record.reactorDueAt != null && numberOr(record.reactorDueAt, 0) <= fuseNow;
     const fuseRunning = !!(data.unstableReactor && typeof data.unstableReactor === 'object'
       && !data.unstableReactor.burst);
     const arm = !!(def.reactor && record.phase === 'fixed') && !(fuseElapsed && !fuseRunning);
@@ -1670,10 +1664,9 @@ export const uniqueWrecks = {
       data.authoredSalvagePool = { ...pool };
       data.salvagePool = salvagePoolForWreck(entity, data.authoredSalvagePool);
       data.authoredScanLabel = data.scanLabel;
-      data.scanLabel = data.scanLabel;
       if (arm) {
         data.unstableReactor = {
-          dueAt: finite(deferredEnterNow(this.state)) + def.reactor.timerS,
+          dueAt: numberOr(deferredEnterNow(this.state)) + def.reactor.timerS,
           damage: def.reactor.damage,
           vented: false,
           burst: false,
@@ -1718,7 +1711,7 @@ export const uniqueWrecks = {
       }
       record.phase = 'fixed';
       record.fixedPos = { ...record.exactPos };
-      record.fixedAtS = Math.max(0, finite(this.state.simTime, 0));
+      record.fixedAtS = Math.max(0, numberOr(this.state.simTime, 0));
       if (def.reactor) record.reactorDueAt = record.fixedAtS + def.reactor.timerS;
       const entity = this._materialize(def.id);
       if (entity && entity.data) {
@@ -1787,7 +1780,7 @@ export const uniqueWrecks = {
     if (!def || !record || record.phase !== 'fixed') return null;
 
     record.phase = 'decision';
-    record.decisionReadyAtS = Math.max(0, finite(this.state.simTime, 0));
+    record.decisionReadyAtS = Math.max(0, numberOr(this.state.simTime, 0));
     record.choiceId = null;
     record.outcome = null;
     record.resolvedAtS = null;
@@ -1868,7 +1861,7 @@ export const uniqueWrecks = {
     const shadow = Array.isArray(hold.slots) ? hold.slots.map((s) => ({ ...s })) : [];
     let short = 0;
     for (const [commodityId, amount] of Object.entries(cargo || {})) {
-      const units = Math.max(0, finite(amount, 0));
+      const units = Math.max(0, numberOr(amount, 0));
       if (units <= 0) continue;
       short += units - fillSlots(shadow, hold.slotCount, commodityId, units,
         unitsPerSlotFor(this.state, commodityId));
@@ -1910,7 +1903,7 @@ export const uniqueWrecks = {
 
     // Close the durable decision before emitting authority intents. Event dispatch is synchronous;
     // this ordering makes duplicate/re-entrant choice events unable to settle twice.
-    const resolvedAtS = Math.max(0, finite(this.state.simTime, 0));
+    const resolvedAtS = Math.max(0, numberOr(this.state.simTime, 0));
     record.phase = 'salvaged';
     record.choiceId = choice.id;
     record.outcome = choice.outcome;
@@ -1924,7 +1917,7 @@ export const uniqueWrecks = {
     const cargoGranted = {};
     if (choice.bonusCargo) {
       for (const [commodityId, amount] of Object.entries(choiceCargo)) {
-        const before = finite(this.state.player && this.state.player.cargo
+        const before = numberOr(this.state.player && this.state.player.cargo
           && this.state.player.cargo.items && this.state.player.cargo.items[commodityId], 0);
         this.bus.emit('pickup:collected', {
           collectorId: this.state.playerId,
@@ -1935,7 +1928,7 @@ export const uniqueWrecks = {
           wreckId: def.id,
           pos: { ...recoveryPos },
         });
-        const after = finite(this.state.player && this.state.player.cargo
+        const after = numberOr(this.state.player && this.state.player.cargo
           && this.state.player.cargo.items && this.state.player.cargo.items[commodityId], before);
         if (after > before) cargoGranted[commodityId] = after - before;
       }
@@ -2042,9 +2035,9 @@ export const uniqueWrecks = {
       uniqueDropIds: [...uniqueDropIds],
       storyRewardIds: [...storyRewardIds],
       cargo: clonePlain(cargoGranted),
-      credits: Math.max(0, finite(choice.credits, 0)),
+      credits: Math.max(0, numberOr(choice.credits, 0)),
       factionId: def.factionId,
-      repDelta: finite(choice.repDelta, 0),
+      repDelta: numberOr(choice.repDelta, 0),
       resolvedAtS,
     };
 
@@ -2131,11 +2124,11 @@ export const uniqueWrecks = {
     if (!at || (dockedAt && dockedAt !== at) || !storyBuyerAtStation(rewardId, choiceId, at)) return null;
 
     const repDeltas = storyBuyerRepDeltas(row, at);
-    const credits = Math.max(0, Math.floor(finite(row.credits, 0)));
+    const credits = Math.max(0, Math.floor(numberOr(row.credits, 0)));
     record.disposition = {
       choiceId,
       stationId: at,
-      resolvedAtS: Math.max(0, finite(this.state && this.state.simTime, 0)),
+      resolvedAtS: Math.max(0, numberOr(this.state && this.state.simTime, 0)),
       credits,
       repDeltas: repDeltas.map((rep) => ({ ...rep })),
     };

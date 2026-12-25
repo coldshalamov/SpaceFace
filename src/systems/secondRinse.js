@@ -1,7 +1,7 @@
 // Hasp keeps one skiff in a wash pocket off the Helios–Ceres chord.
 // Sim only. The sheet is a rectangle, not an entity, and it is never cargo.
 
-import { makeShipEntitySpec } from './ships.js';
+import { makeShipEntitySpec } from './shipSpec.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import {

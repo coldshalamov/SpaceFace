@@ -103,3 +103,36 @@ test('all shared-geometry families retain their scales and turn continuously acr
     }
   } finally {pres.dispose();}
 });
+
+test('stationary brood and held markers keep their GPU rows, and unsubmitted changes survive a skipped draw', () => {
+  const pres = createBroodPresentation(new THREE.Scene(), 400);
+  const view = {
+    cap: 2, aliveCount: 2, alive: [1, 1], px: [1, 2], pz: [0, 0],
+    heading: [0, 0], family: [0, 1], phase: [0, 1], seedPhase: [0, 0],
+    teleX: [0, 5], teleZ: [0, 10], timer: [0, 0.2],
+  };
+  const update = () => pres.update(view, 1 / 60, { simTime: 1, reducedMotion: true });
+  try {
+    update();
+    const matrix = pres.mesh.instanceMatrix;
+    const color = pres.mesh.instanceColor;
+    const jaws = pres.rings.instanceMatrix;
+    assert.equal(pres.rings.count, 1);
+    for (const attr of [matrix, color, jaws]) attr.onUploadCallback();
+    const versions = [matrix.version, color.version, jaws.version];
+    update();
+    assert.deepEqual([matrix.version, color.version, jaws.version], versions);
+    view.px[1]++;
+    update();
+    assert.deepEqual(matrix.updateRanges, [{ start: 16, count: 16 }]);
+    view.px[0]++;
+    update();
+    assert.deepEqual(matrix.updateRanges, [{ start: 0, count: 32 }]);
+    assert.equal(color.version, versions[1]);
+    assert.equal(jaws.version, versions[2]);
+    matrix.onUploadCallback();
+    assert.equal(matrix.updateRanges.length, 0);
+  } finally {
+    pres.dispose();
+  }
+});

@@ -29,6 +29,7 @@
 // document the owner is inert and every builder stays pure and testable.
 
 import { claimCalloutVoice } from './calloutVoice.js';
+import { afterLayout, cachedHudRect, writeHudPlacement } from './hudAvoidRects.js';
 import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { styleMultiplier } from '../systems/stuntCombo.js';
 import { bombPrimeLine, statusPayoffLine } from '../data/statusPayoffs.js';
@@ -319,7 +320,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       : 'hidden';
     if (key === lastFlightTextGeometryKey) return;
     lastFlightTextGeometryKey = key;
-    if (flightTextGeometryChangeListener) flightTextGeometryChangeListener();
+    if (flightTextGeometryChangeListener) flightTextGeometryChangeListener(root, visible ? rect : null);
   }
   const lines = mk(doc, 'div', 'sf-stuntcall__lines');
   lines.setAttribute('aria-hidden', 'true');
@@ -622,13 +623,13 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     pruneLines(Number.isFinite(Number(now)) ? Number(now) : wallNow());
     const hasLines = lineNodes.size > 0;
     const wasHidden = root.hidden;
-    root.hidden = !hasLines && !readout;
+    if (wasHidden !== (!hasLines && !readout)) root.hidden = !hasLines && !readout;
     if (root.hidden) {
       if (!wasHidden) notifyFlightTextGeometryIfChanged();
       return false;
     }
-    if (wasHidden) seatClearOfRatchet();
     renderMeter(readout);
+    if (wasHidden) scheduleSeatClearOfRatchet(true);
     return true;
   }
 
@@ -640,9 +641,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
   let lastSeatAt = -Infinity;
   let lastSeatNodes = null;
   let seatObstacleNodes = null;
-  let seatFramePending = false;
-  let seatFrameHandle = null;
-  let seatFrameCancel = null;
+  let forceSeat = false;
 
   // The eleven avoidance targets are HUD/touch singletons. Resolve them once and re-resolve only a
   // node that detached (touch layout swap, recovery remount); a live match is the same element the
@@ -660,7 +659,10 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     return seatObstacleNodes;
   }
 
-  function seatClearOfRatchet(force = false) {
+  function seatClearOfRatchet() {
+    const force = forceSeat;
+    forceSeat = false;
+    if (destroyed || root.hidden) return;
     const view = doc.defaultView;
     if (!view || typeof doc.querySelector !== 'function' || typeof root.getBoundingClientRect !== 'function') return;
     const obstacles = [
@@ -698,7 +700,9 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     for (let i = 0; i < obstacles.length; i++) {
       const node = nodes[i];
       if (!node || typeof node.getBoundingClientRect !== 'function') continue;
-      const rect = node.getBoundingClientRect();
+      // A resize can move a plate without changing its size. Its cached
+      // position may still describe the previous viewport until this pass ends.
+      const rect = (!force && cachedHudRect(doc, node)) || node.getBoundingClientRect();
       const rectWidth = Number(rect.width ?? (rect.right - rect.left));
       const rectHeight = Number(rect.height ?? (rect.bottom - rect.top));
       if (!(rectWidth > 0) || !(rectHeight > 0)
@@ -734,50 +738,35 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       }
     }
 
-    if (selectedTop == null) {
-      if (root.style.bottom) root.style.bottom = '';
-      if (root.style.opacity !== '0') root.style.opacity = '0';
-      const postSeatRect = root.getBoundingClientRect();
-      notifyFlightTextGeometryIfChanged(postSeatRect);
-      return;
-    }
-
-    if (root.style.opacity === '0') root.style.opacity = '';
     let nextBottom = '';
-    if (hasOverlappingObstacle && Math.abs(selectedTop - authoredTop) >= 1) {
+    let top = authoredTop;
+    if (selectedTop !== null && hasOverlappingObstacle && Math.abs(selectedTop - authoredTop) >= 1) {
       const bottom = Math.round(viewportHeight - selectedTop - ownHeight);
       nextBottom = selectedTop < authoredTop
         ? `max(32vh, ${bottom}px)`
         : `min(32vh, ${bottom}px)`;
+      top = viewportHeight - bottom - ownHeight;
     }
-    if (root.style.bottom !== nextBottom) root.style.bottom = nextBottom;
-    // Publish the actual post-placement box so HUD readers never chase the stale pre-seat rect.
-    const postSeatRect = root.getBoundingClientRect();
-    notifyFlightTextGeometryIfChanged(postSeatRect);
+    // Fixed at 32vh unless a blocker shifts the bottom edge. Width and height
+    // do not change, so the rounded CSS position gives the final rectangle.
+    writeHudPlacement(doc, () => {
+      if (destroyed || root.hidden) return;
+      if (root.style.bottom !== nextBottom) root.style.bottom = nextBottom;
+      const opacity = selectedTop === null ? '0' : '';
+      if (root.style.opacity !== opacity) root.style.opacity = opacity;
+      notifyFlightTextGeometryIfChanged(selectedTop === null ? null : {
+        left: ownRect.left, right: ownRect.right, top, bottom: top + ownHeight,
+        width: ownWidth, height: ownHeight,
+      });
+    });
   }
 
-  // Worker replies can deliver several presentation events in one burst. Keep their text and
-  // live-region receipts synchronous, but coalesce the shared HUD layout read to one pre-paint
-  // callback so each event does not independently query and measure the same obstacles.
+  // The frame scheduler coalesces by callback identity. A resize in a burst
+  // must still bypass the throttle even when a receipt queued the initial ask.
   function scheduleSeatClearOfRatchet(force = false) {
-    if (destroyed || seatFramePending) return;
-    const view = doc.defaultView;
-    const raf = (view && view.requestAnimationFrame) || globalThis.requestAnimationFrame;
-    if (typeof raf !== 'function') {
-      seatClearOfRatchet(force);
-      return;
-    }
-    seatFramePending = true;
-    seatFrameCancel = (view && view.cancelAnimationFrame)
-      ? view.cancelAnimationFrame.bind(view)
-      : (typeof globalThis.cancelAnimationFrame === 'function'
-        ? globalThis.cancelAnimationFrame.bind(globalThis) : null);
-    seatFrameHandle = raf.call(view || globalThis, () => {
-      seatFramePending = false;
-      seatFrameHandle = null;
-      seatFrameCancel = null;
-      if (!destroyed && !root.hidden) seatClearOfRatchet(force);
-    });
+    if (destroyed) return;
+    forceSeat ||= force;
+    if (!afterLayout(doc, seatClearOfRatchet)) seatClearOfRatchet();
   }
 
   const layoutResizeView = doc.defaultView;
@@ -1018,12 +1007,6 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
         notifyFlightTextGeometryIfChanged();
       }
       flightTextGeometryChangeListener = null;
-      if (seatFramePending && seatFrameCancel && seatFrameHandle != null) {
-        try { seatFrameCancel(seatFrameHandle); } catch (_) { /* frame already retired */ }
-      }
-      seatFramePending = false;
-      seatFrameHandle = null;
-      seatFrameCancel = null;
       if (frameOff) { frameOff(); frameOff = null; }
       for (const off of unsubs) {
         if (typeof off === 'function') off();

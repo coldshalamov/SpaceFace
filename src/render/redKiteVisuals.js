@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RED_KITE, RED_KITE_GATES } from '../data/redKite.js';
-import { redKitePresentation } from '../systems/redKite.js';
+import { redKitePresentation } from '../systems/convoyMotionRead.js';
 
 export const RED_KITE_FILE = 'wholeships/red_kite.glb';
 export const RED_KITE_MOTION_NODES = Object.freeze([

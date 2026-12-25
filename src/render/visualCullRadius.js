@@ -48,7 +48,7 @@ function watch(node) {
 const POSE_NUMBERS = 10;
 
 function partsMoved(state) {
-  const { nodes, sealed, poses } = state;
+  const { nodes, sealed, poses, partStart } = state;
   let moved = false;
   for (let i = 0, at = 0; i < nodes.length; i++, at += POSE_NUMBERS) {
     const node = nodes[i], s = node.scale;
@@ -67,6 +67,8 @@ function partsMoved(state) {
       return true;
     }
     writePose(node, poses, at);
+    // A parent moving leaves every child's parent-space box intact.
+    for (let j = partStart[i]; j < partStart[i + 1]; j++) fitPart(state, j);
   }
   return moved;
 }
@@ -77,13 +79,7 @@ function writePose({ scale: s, position: p, quaternion: q }, poses, at) {
   poses[at + 6] = q._x; poses[at + 7] = q._y; poses[at + 8] = q._z; poses[at + 9] = q._w;
 }
 
-function localMatrix(node) {
-  return node.matrixAutoUpdate
-    ? new THREE.Matrix4().compose(node.position, node.quaternion, node.scale)
-    : node.matrix.clone();
-}
-
-const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4(), _part = new THREE.Matrix4();
+const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4();
 const _box = new THREE.Box3(), _sphere = new THREE.Sphere();
 const _point = new THREE.Vector3();
 
@@ -91,9 +87,9 @@ const localStep = node => node.matrixAutoUpdate
   ? _step.compose(node.position, node.quaternion, node.scale) : node.matrix;
 
 // Every ship that sways asks for this each frame, so it writes a shared matrix. Read it before the next call.
-function fittedMatrix(root, node) {
+function fittedMatrix(root, node, stop = root) {
   _fitted.identity();
-  for (; node && node !== root; node = node.parent) _fitted.premultiply(localStep(node));
+  for (; node && node !== stop; node = node.parent) _fitted.premultiply(localStep(node));
   return _fitted.premultiply(_step.makeScale(root.scale.x, root.scale.y, root.scale.z));
 }
 
@@ -105,8 +101,12 @@ function envelopePad(root, box, specs) {
       if (!node?.isObject3D) continue;
       const matrix = fittedMatrix(root, node);
       const p = _point.setFromMatrixPosition(matrix);
-      const far = axis => Math.max(Math.abs(box.min[axis] - p[axis]), Math.abs(box.max[axis] - p[axis]));
-      reach = Math.max(reach, Math.hypot(far('x'), far('y'), far('z')));
+      const { min, max } = box;
+      reach = Math.max(reach, Math.hypot(
+        Math.max(Math.abs(min.x - p.x), Math.abs(max.x - p.x)),
+        Math.max(Math.abs(min.y - p.y), Math.abs(max.y - p.y)),
+        Math.max(Math.abs(min.z - p.z), Math.abs(max.z - p.z)),
+      ));
       scale = Math.max(scale, matrix.getMaxScaleOnAxis());
     }
     pad += reach * (entry.chordFactor || 0) + scale * (entry.tMax || 0);
@@ -115,14 +115,12 @@ function envelopePad(root, box, specs) {
 }
 
 function collectEnvelope(root, tier, procedural, incoming = null) {
-  const box = new THREE.Box3();
-  const scratch = new THREE.Box3();
   collectCount++;
-  const parts = [];
+  const parts = [], partStart = [0];
   const specs = new Set();
   const live = [], nodes = [], sealed = [];
   let found = false, missing = false;
-  function visit(node, matrix, covered, level) {
+  function visit(node, covered, level) {
     nodes.push(node);
     sealed.push(covered);
     const data = node.userData;
@@ -142,10 +140,8 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
       if (!bounds) missing = true;
       else if (!covered) {
         found = true;
-        scratch.setFromCenterAndSize(new THREE.Vector3().fromArray(bounds.center),
-          new THREE.Vector3().fromArray(bounds.size));
-        parts.push({ node, box: scratch.clone() });
-        box.union(scratch.applyMatrix4(matrix));
+        const [x, y, z] = bounds.center, [w, h, d] = bounds.size;
+        parts.push({ node, x, y, z, hx: w / 2, hy: h / 2, hz: d / 2 });
         covered = !modifiedPackages.has(node) && !data.mirroredPackage;
       }
     }
@@ -153,74 +149,92 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
       const source = node.isInstancedMesh ? node : node.geometry;
       if (!source.boundingBox) source.computeBoundingBox?.();
       if (source.boundingBox && !source.boundingBox.isEmpty()) {
-        parts.push({ node, box: source.boundingBox.clone() });
-        box.union(scratch.copy(source.boundingBox).applyMatrix4(matrix));
+        parts.push(makePart(node, source.boundingBox));
       }
     }
-    for (const child of node.children) {
-      // A sealed package already encloses its leaves. Only discover
-      // subscriptions and motion owners below it, without multiplying a
-      // second copy of the entire hierarchy's matrices.
-      visit(child, covered ? matrix : localMatrix(child).premultiply(matrix), covered, level);
-    }
+    partStart.push(parts.length);
+    for (const child of node.children) visit(child, covered, level);
   }
-  const base = new THREE.Matrix4().makeScale(root.scale.x, root.scale.y, root.scale.z);
-  if (incoming) visit(incoming, base.multiply(localMatrix(incoming)), false, tier);
-  else visit(root, base, false, tier);
+  visit(incoming || root, false, tier);
   if (missing || (!procedural && !found)) return null;
   // A procedural body may temporarily have no leaves between removal and
   // replacement. Keep its root subscribed even if a consult lands in the gap.
-  if (box.isEmpty() && !live.length && !procedural) return null;
+  if (!parts.length && !live.length && !procedural) return null;
   for (const node of nodes) watch(node);
   const poses = new Float64Array(nodes.length * POSE_NUMBERS);
   for (let i = 0; i < nodes.length; i++) writePose(nodes[i], poses, i * POSE_NUMBERS);
-  const state = { root, parts, specs, nodes, sealed, poses, live, procedural, tier, dirty: false };
-  updateEnvelope(state, box);
+  const axes = new Float64Array(parts.length * 12);
+  const state = { root, parts, partStart, axes, specs, nodes, sealed, poses, live, procedural, tier, dirty: false };
+  // The incoming model may still belong to a preview scene. Stop at its
+  // current parent so preview transforms never enter the destination fit.
+  refitEnvelope(state, true, incoming ? incoming.parent : root);
   return state;
 }
 
 function updateEnvelope(state, box) {
-  const center = box.getCenter(_point).toArray();
-  const size = box.getSize(_point).toArray();
+  const { center, size } = state.bounds ||= { center: [], size: [] };
+  box.getCenter(_point).toArray(center);
+  box.getSize(_point).toArray(size);
   state.radius = Math.hypot(center[0], center[2]) + Math.hypot(size[0], size[2]) / 2;
-  state.bounds = { center, size };
   state.pad = state.specs.size && !box.isEmpty() ? envelopePad(state.root, box, state.specs) : 0;
 }
 
-// Grow _box by a part's box in this pose: its middle moves, its half sizes add along each axis.
-function addPart(box, m) {
-  if (box.isEmpty()) return;
+// The box in the part's parent space, kept as a centre and three half-axes.
+// Folding the part's own pose into these once lets a swaying hull refit all
+// its siblings without recomposing or multiplying a matrix for each one.
+function makePart(node, box) {
   const { min, max } = box;
-  const x = (min.x + max.x) / 2, y = (min.y + max.y) / 2, z = (min.z + max.z) / 2;
-  const a = max.x - x, b = max.y - y, c = max.z - z;
-  const lo = _box.min, hi = _box.max;
-  let at = m[0] * x + m[4] * y + m[8] * z + m[12], half = Math.abs(m[0]) * a + Math.abs(m[4]) * b + Math.abs(m[8]) * c;
-  if (at - half < lo.x) lo.x = at - half;
-  if (at + half > hi.x) hi.x = at + half;
-  at = m[1] * x + m[5] * y + m[9] * z + m[13]; half = Math.abs(m[1]) * a + Math.abs(m[5]) * b + Math.abs(m[9]) * c;
-  if (at - half < lo.y) lo.y = at - half;
-  if (at + half > hi.y) hi.y = at + half;
-  at = m[2] * x + m[6] * y + m[10] * z + m[14]; half = Math.abs(m[2]) * a + Math.abs(m[6]) * b + Math.abs(m[10]) * c;
-  if (at - half < lo.z) lo.z = at - half;
-  if (at + half > hi.z) hi.z = at + half;
+  return {
+    node,
+    x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2,
+    hx: (max.x - min.x) / 2, hy: (max.y - min.y) / 2, hz: (max.z - min.z) / 2,
+  };
 }
 
-function recomputeCheap(state) {
-  const { root } = state;
-  _box.makeEmpty();
-  // A hull's parts sit side by side under one swaying group: walk up from that group once.
-  let parent, fitted;
-  for (const { node, box } of state.parts) {
-    if (node === root) _part.copy(fittedMatrix(root, node));
-    else {
-      if (node.parent !== parent) fitted = fittedMatrix(root, parent = node.parent);
-      _part.multiplyMatrices(fitted, localStep(node));
-    }
-    addPart(box, _part.elements);
+function fitPart({ root, parts, axes }, index) {
+  const { node, x, y, z, hx, hy, hz } = parts[index];
+  const m = node === root ? _step.identity().elements : localStep(node).elements;
+  const k = index * 12;
+  axes[k] = m[0] * hx; axes[k + 1] = m[1] * hx; axes[k + 2] = m[2] * hx;
+  axes[k + 3] = m[4] * hy; axes[k + 4] = m[5] * hy; axes[k + 5] = m[6] * hy;
+  axes[k + 6] = m[8] * hz; axes[k + 7] = m[9] * hz; axes[k + 8] = m[10] * hz;
+  axes[k + 9] = m[0] * x + m[4] * y + m[8] * z + m[12];
+  axes[k + 10] = m[1] * x + m[5] * y + m[9] * z + m[13];
+  axes[k + 11] = m[2] * x + m[6] * y + m[10] * z + m[14];
+}
+
+function halfExtent(a, k, x, y, z) {
+  return Math.abs(a[k] * x + a[k + 1] * y + a[k + 2] * z)
+       + Math.abs(a[k + 3] * x + a[k + 4] * y + a[k + 5] * z)
+       + Math.abs(a[k + 6] * x + a[k + 7] * y + a[k + 8] * z);
+}
+
+function refitEnvelope(state, first = false, stop = state.root) {
+  const { root, parts, axes: a } = state;
+  const { min, max } = _box.makeEmpty();
+  let parent = null, m = null;
+  for (let i = 0, k = 0; i < parts.length; i++, k += 12) {
+    const part = parts[i];
+    const owner = part.node === root ? root : part.node.parent;
+    if (owner !== parent || !m) m = fittedMatrix(root, parent = owner, stop).elements;
+    // A matrix-authored leaf can move independently of its TRS fields.
+    if (first || (!part.node.matrixAutoUpdate && part.node !== root)) fitPart(state, i);
+    const x = a[k + 9], y = a[k + 10], z = a[k + 11];
+    const cx = m[0] * x + m[4] * y + m[8] * z + m[12], hx = halfExtent(a, k, m[0], m[4], m[8]);
+    const cy = m[1] * x + m[5] * y + m[9] * z + m[13], hy = halfExtent(a, k, m[1], m[5], m[9]);
+    const cz = m[2] * x + m[6] * y + m[10] * z + m[14], hz = halfExtent(a, k, m[2], m[6], m[10]);
+    if (cx - hx < min.x) min.x = cx - hx;
+    if (cx + hx > max.x) max.x = cx + hx;
+    if (cy - hy < min.y) min.y = cy - hy;
+    if (cy + hy > max.y) max.y = cy + hy;
+    if (cz - hz < min.z) min.z = cz - hz;
+    if (cz + hz > max.z) max.z = cz + hz;
   }
   updateEnvelope(state, _box);
-  root.userData.visualBounds = state.bounds;
-  state.mark.motionPad = state.pad;
+  if (!first) {
+    root.userData.visualBounds = state.bounds;
+    state.mark.motionPad = state.pad;
+  }
 }
 
 function liveRadius(root, state) {
@@ -279,14 +293,13 @@ function currentEnvelope(root) {
   if (state.dirty || root.userData.wholeShipLodActiveLevel !== state.familyLevel
       || root.userData.convertedBounds !== state.mark) {
     installVisualBounds(root, state.procedural, tier);
-  } else if (moved) recomputeCheap(state);
+  } else if (moved) refitEnvelope(state);
   return installed.get(root);
 }
 
 const _drawnCullBox = new THREE.Box3();
 const _motionPadBox = new THREE.Box3();
 const _motionPadOrigin = new THREE.Vector3();
-const _motionPadCorner = new THREE.Vector3();
 
 /**
  * Farthest authored-motion excursion beyond the rest-pose envelope. The pad spec rides on
@@ -304,15 +317,14 @@ function _measureMotionPad(data, spec) {
       _motionPadBox.setFromObject(node);
       if (_motionPadBox.isEmpty()) continue;
       node.getWorldPosition(_motionPadOrigin);
-      for (let cx = 0; cx < 2; cx++) for (let cy = 0; cy < 2; cy++) for (let cz = 0; cz < 2; cz++) {
-        _motionPadCorner.set(
-          cx ? _motionPadBox.max.x : _motionPadBox.min.x,
-          cy ? _motionPadBox.max.y : _motionPadBox.min.y,
-          cz ? _motionPadBox.max.z : _motionPadBox.min.z,
-        );
-        const r = _motionPadCorner.distanceTo(_motionPadOrigin);
-        if (r > reach) reach = r;
-      }
+      // A box's farthest corner takes the farther endpoint on each
+      // independent axis. Match Vector3.distanceTo's squared sum.
+      const { min, max } = _motionPadBox;
+      const x = farEdge(min.x, max.x, _motionPadOrigin.x);
+      const y = farEdge(min.y, max.y, _motionPadOrigin.y);
+      const z = farEdge(min.z, max.z, _motionPadOrigin.z);
+      const r = Math.sqrt(x * x + y * y + z * z);
+      if (r > reach) reach = r;
     }
     pad += reach * (Number(entry.chordFactor) || 0) + (Number(entry.tMax) || 0);
   }
@@ -408,6 +420,8 @@ const _drainNow = () => (typeof performance !== 'undefined' && typeof performanc
 // Bound the burst inside ~1 ms (always ≥1 row so the queue can't starve) and
 // hand the caller's paced ledger the measured spend.
 export function resetDrawnCullPassBudget(debitSpend) {
+  _passRemeasureCount = 0;
+  if (!_drawnCullForceRemeasure.length) return;
   let spent = 0;
   let rows = 0;
   // The unconditional one-row floor shares the storm-frame pathology the
@@ -416,10 +430,7 @@ export function resetDrawnCullPassBudget(debitSpend) {
   // over-draw direction) and the drain resumes next pass, so the starvation
   // bound stretches by a pass rather than stacking a walk on a spent frame.
   const forcedRun = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
-  if (forcedRun && forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS) {
-    _passRemeasureCount = 0;
-    return;
-  }
+  if (forcedRun && forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS) return;
   const drainStart = _drainNow();
   const deadline = drainStart + 1;
   while (_drawnCullForceRemeasure.length && spent < DRAWN_CULL_REMEASURE_PER_PASS
@@ -437,55 +448,17 @@ export function resetDrawnCullPassBudget(debitSpend) {
       if (data) { data.drawnCullForceQueued = false; data.motionPadForceQueued = false; }
       continue;
     }
-    data.drawnCullForceQueued = false;
     data.motionPadForceQueued = false;
     if (wantsPad) {
-      // Queued motion-pad first-consult: same unmetered subtree walk, drained
-      // under the same budget — commits the real pad, no radius memo update.
-      const padSpec = data.authoredMotionPadSpec;
-      _measureMotionPad(data, Array.isArray(padSpec) ? padSpec : []);
-      spent += 1;
-      continue;
+      // Each request has its own FIFO entry. A pending radius still
+      // owns its entry when this mesh also needs its motion measured.
+      const spec = data.authoredMotionPadSpec;
+      _measureMotionPad(data, Array.isArray(spec) ? spec : []);
+    } else {
+      const cached = data.drawnCullRadius;
+      if (cached?.radius != null && !sameShape(cached, data, mesh)) rememberRadius(data, cached);
+      measureDrawnRadius(mesh, data);
     }
-    _drawnCullBox.setFromObject(mesh);
-    let radius = 0;
-    if (!_drawnCullBox.isEmpty()) {
-      const b = _drawnCullBox;
-      const px = mesh.position ? mesh.position.x : 0;
-      const pz = mesh.position ? mesh.position.z : 0;
-      radius = Math.max(
-        Math.hypot(b.min.x - px, b.min.z - pz),
-        Math.hypot(b.min.x - px, b.max.z - pz),
-        Math.hypot(b.max.x - px, b.min.z - pz),
-        Math.hypot(b.max.x - px, b.max.z - pz),
-      );
-    }
-    const rec = data.drawnCullRadius || (data.drawnCullRadius = {});
-    // A key move while the row sat queued (composition flip mid-storm): the
-    // consult path stashes the outgoing key to the LRU before rewriting, but
-    // only on a consult — a drain firing first would overwrite the stored key
-    // and lose the remembered envelope. Same stash grammar as the consult.
-    const nextAssetState = data.authoredAssetState || '';
-    const nextCompositionId = data.authoredCompositionId || '';
-    const nextLodLevel = data.wholeShipLodActiveLevel || '';
-    const nextChildCount = mesh.children ? mesh.children.length : 0;
-    if (rec.radius != null
-        && (rec.assetState !== nextAssetState || rec.compositionId !== nextCompositionId
-          || rec.lodLevel !== nextLodLevel || rec.childCount !== nextChildCount)) {
-      const lru = data.drawnCullRadiusLru || (data.drawnCullRadiusLru = new Map());
-      const outKey = rec.assetState + '|' + rec.compositionId + '|'
-        + rec.lodLevel + '|' + rec.childCount;
-      lru.delete(outKey);
-      lru.set(outKey, rec.radius);
-      while (lru.size > DRAWN_CULL_LRU_SIZE) lru.delete(lru.keys().next().value);
-    }
-    rec.assetState = nextAssetState;
-    rec.compositionId = data.authoredCompositionId || '';
-    rec.lodLevel = data.wholeShipLodActiveLevel || '';
-    rec.childCount = mesh.children ? mesh.children.length : 0;
-    rec.calls = 0;
-    rec.radius = radius;
-    data.drawnCullDefers = 0;
     spent += 1;
   }
   _passRemeasureCount = spent;
@@ -494,88 +467,86 @@ export function resetDrawnCullPassBudget(debitSpend) {
   if (drainedMs > 0 && forcedRun && typeof debitSpend !== 'function') noteForcedFrameSpend(drainedMs);
 }
 
+function farEdge(min, max, center) {
+  return Math.max(Math.abs(min - center), Math.abs(max - center));
+}
+
+function sameShape(rec, data, mesh) {
+  return rec.assetState === (data.authoredAssetState || '')
+    && rec.compositionId === (data.authoredCompositionId || '')
+    && rec.lodLevel === (data.wholeShipLodActiveLevel || '')
+    && rec.childCount === (mesh.children?.length || 0);
+}
+
+function rememberRadius(data, rec) {
+  const lru = data.drawnCullRadiusLru ||= new Map();
+  const key = rec.assetState + '|' + rec.compositionId + '|' + rec.lodLevel + '|' + rec.childCount;
+  lru.delete(key);
+  lru.set(key, rec.radius);
+  while (lru.size > DRAWN_CULL_LRU_SIZE) lru.delete(lru.keys().next().value);
+}
+
+function stampDrawnRadius(mesh, data, radius, calls) {
+  const rec = data.drawnCullRadius ||= {};
+  rec.assetState = data.authoredAssetState || '';
+  rec.compositionId = data.authoredCompositionId || '';
+  rec.lodLevel = data.wholeShipLodActiveLevel || '';
+  rec.childCount = mesh.children?.length || 0;
+  rec.calls = calls;
+  rec.radius = radius;
+  data.drawnCullDefers = 0;
+  data.drawnCullForceQueued = false;
+  return radius;
+}
+
+// Both the paced mount and live misses measure the farthest XZ corner
+// relative to the entity root, including an off-centre authored hull.
+function measureDrawnRadius(mesh, data) {
+  const box = _drawnCullBox.setFromObject(mesh);
+  const p = mesh.position;
+  const radius = box.isEmpty() ? 0 : Math.hypot(
+    farEdge(box.min.x, box.max.x, p ? p.x : 0),
+    farEdge(box.min.z, box.max.z, p ? p.z : 0),
+  );
+  return stampDrawnRadius(mesh, data, radius, 0);
+}
+
 function drawnCullRadiusForMesh(mesh) {
-  const data = mesh && mesh.userData;
-  if (!data || mesh.isObject3D !== true || !_drawnCullBox) return 0;
-  const assetState = data.authoredAssetState || '';
-  const compositionId = data.authoredCompositionId || '';
-  const lodLevel = data.wholeShipLodActiveLevel || '';
-  const childCount = mesh.children ? mesh.children.length : 0;
+  const data = mesh?.userData;
+  if (!data || mesh.isObject3D !== true) return 0;
   const cached = data.drawnCullRadius;
-  if (cached && cached.assetState === assetState && cached.compositionId === compositionId
-    && cached.lodLevel === lodLevel && cached.childCount === childCount
-    && ++cached.calls < DRAWN_CULL_REMEASURE_CALLS + ((mesh.id | 0) & 63)) {
-    return cached.radius;
-  }
-  // Key moved (or cadence expired): before paying the Box3 walk, serve a
-  // radius this exact key already measured. Only meaningful when the memo
-  // holds a different key — a cadence expiry must re-measure regardless.
-  const keyMoved = !(cached && cached.assetState === assetState
-    && cached.compositionId === compositionId && cached.lodLevel === lodLevel
-    && cached.childCount === childCount);
-  if (keyMoved) {
-    const lru = data.drawnCullRadiusLru || (data.drawnCullRadiusLru = new Map());
-    const lruKey = assetState + '|' + compositionId + '|' + lodLevel + '|' + childCount;
-    // Stash the outgoing key BEFORE consulting: the hit path returns early, so
-    // a stash placed after the consult leaves the flipped-away key uncached —
-    // the dominant A->B->A oscillation then re-measures every B-leg. keyMoved
-    // guarantees the outgoing key differs from the incoming one.
-    if (cached && cached.radius != null) {
-      const outKey = cached.assetState + '|' + cached.compositionId + '|' + cached.lodLevel + '|' + cached.childCount;
-      lru.delete(outKey);
-      lru.set(outKey, cached.radius);
-      while (lru.size > DRAWN_CULL_LRU_SIZE) lru.delete(lru.keys().next().value);
-    }
-    const hit = lru.get(lruKey);
-    if (hit != null) {
-      const rec = cached || (data.drawnCullRadius = {});
-      rec.assetState = assetState;
-      rec.compositionId = compositionId;
-      rec.lodLevel = lodLevel;
-      rec.childCount = childCount;
-      // A restored radius is already stale — halve the cadence window so the
-      // next re-measure bounds its drift instead of granting a fresh cycle.
-      rec.calls = DRAWN_CULL_REMEASURE_CALLS >> 1;
-      rec.radius = hit;
-      data.drawnCullDefers = 0;
-      data.drawnCullForceQueued = false;
-      // Refresh recency — the Map iterates in insertion order.
-      lru.delete(lruKey);
-      lru.set(lruKey, hit);
-      return hit;
-    }
-  }
-  // A key-moved miss past the pass budget used to pay the Box3 walk anyway —
-  // a one-way fleet LOD descent mints a fresh key per hull and stacks N fat
-  // walks inside the busiest pass. Serve the largest radius this mesh has
-  // ever measured instead (max-ever is the only legal direction: a demoted
-  // hull over-draws transiently, a promoted hull can never under-cull) and
-  // retry the real measure next pass — the memo keeps the outgoing key so the
-  // miss re-enters the same path. A never-measured row has nothing honest to
-  // serve: it still pays the walk.
-  if (keyMoved && _passRemeasureCount >= DRAWN_CULL_REMEASURE_PER_PASS) {
-    // Largest radius the LRU window still knows — max-over-LRU decays a
-    // lod0-era envelope once a descent's keys age out, where the max-ever
-    // field would hold it through a whole sustained key-move storm.
-    let known = (cached && cached.radius) || 0;
+  const retained = cached && sameShape(cached, data, mesh);
+  if (retained) {
+    if (++cached.calls < DRAWN_CULL_REMEASURE_CALLS + ((mesh.id | 0) & 63)) return cached.radius;
+  } else {
+    // Save the outgoing key before looking for the incoming one. In an
+    // A/B/A oscillation both measured shapes then survive the handoff.
+    if (cached?.radius != null) rememberRadius(data, cached);
     const lru = data.drawnCullRadiusLru;
-    if (lru) for (const value of lru.values()) { if (value > known) known = value; }
-    // Same over-serve bias as the cadence branch — a never-measured-larger
-    // composition must not under-cull for the deferred pass.
-    // Stale-serve is conservative only against measured history: a fresh key
-    // whose true envelope is LARGER than every remembered one under-culls on
-    // the stale envelope — a pop-out, the illegal direction. Bound the streak
-    // so a sustained over-budget window can't serve a wrong envelope forever.
-    // The cap jitters by mesh id so streaks minted in one burst exhaust across
-    // different passes — a synchronized cliff would re-stack every forced walk
-    // into a single presented pass.
-    const defers = (data.drawnCullDefers = (data.drawnCullDefers || 0) + 1);
-    if (known > 0 && defers <= (2 + (mesh.id & 3))) return known * DRAWN_CULL_STALE_SERVE_BIAS;
-    // Past the cap: queue the forced walk on the per-pass FIFO and keep serving
-    // the stale envelope while it waits — the jittered cap used to hand every
-    // exhausted cohort straight to setFromObject, re-stacking ~N/4 unbudgeted
-    // walks inside each jitter group's pass. A never-measured row has nothing
-    // honest to serve: it still pays the walk inline.
+    if (lru?.size) {
+      const key = (data.authoredAssetState || '') + '|' + (data.authoredCompositionId || '')
+        + '|' + (data.wholeShipLodActiveLevel || '') + '|' + (mesh.children?.length || 0);
+      const hit = lru.get(key);
+      if (hit != null) {
+        lru.delete(key);
+        lru.set(key, hit);
+        return stampDrawnRadius(mesh, data, hit, DRAWN_CULL_REMEASURE_CALLS >> 1);
+      }
+    }
+  }
+
+  if (_passRemeasureCount >= DRAWN_CULL_REMEASURE_PER_PASS) {
+    // A cadence expiry can use the current shape. During a refit defer
+    // against the largest known envelope until the queued measure lands.
+    let known = cached?.radius || 0;
+    if (!retained && data.drawnCullRadiusLru) {
+      for (const value of data.drawnCullRadiusLru.values()) if (value > known) known = value;
+    }
+    const defers = data.drawnCullDefers = (data.drawnCullDefers || 0) + 1;
+    if (defers <= 2 + (mesh.id & 3)) {
+      if (retained) cached.calls -= 8;
+      if (retained || known > 0) return known * DRAWN_CULL_STALE_SERVE_BIAS;
+    }
     if (known > 0) {
       if (data.drawnCullForceQueued !== true) {
         data.drawnCullForceQueued = true;
@@ -584,50 +555,10 @@ function drawnCullRadiusForMesh(mesh) {
       return known * DRAWN_CULL_STALE_SERVE_BIAS;
     }
   }
-  // Cadence-expiry re-measures defer past the pass budget (a key-moved row
-  // still pays — its incoming key owns no stale radius to serve).
-  if (!keyMoved && cached && _passRemeasureCount >= DRAWN_CULL_REMEASURE_PER_PASS) {
-    const defers = (data.drawnCullDefers = (data.drawnCullDefers || 0) + 1);
-    if (defers <= (2 + (mesh.id & 3))) {
-      cached.calls -= 8;
-      return cached.radius * DRAWN_CULL_STALE_SERVE_BIAS;
-    }
-    // Same jittered streak cap — past it the row still owns an honest stale
-    // envelope, so queue the re-measure and keep serving (a zero/never-measured
-    // radius can't over-serve: it walks).
-    if (cached.radius > 0) {
-      if (data.drawnCullForceQueued !== true) {
-        data.drawnCullForceQueued = true;
-        _drawnCullForceRemeasure.push(mesh);
-      }
-      return cached.radius * DRAWN_CULL_STALE_SERVE_BIAS;
-    }
-  }
-  _passRemeasureCount += 1;
-  _drawnCullBox.setFromObject(mesh);
-  let radius = 0;
-  if (!_drawnCullBox.isEmpty()) {
-    const b = _drawnCullBox;
-    const px = mesh.position ? mesh.position.x : 0;
-    const pz = mesh.position ? mesh.position.z : 0;
-    // Farthest XZ corner from the root's own position — the body may sit off-centre.
-    radius = Math.max(
-      Math.hypot(b.min.x - px, b.min.z - pz),
-      Math.hypot(b.min.x - px, b.max.z - pz),
-      Math.hypot(b.max.x - px, b.min.z - pz),
-      Math.hypot(b.max.x - px, b.max.z - pz),
-    );
-  }
-  const rec = cached || (data.drawnCullRadius = {});
-  rec.assetState = assetState;
-  rec.compositionId = compositionId;
-  rec.lodLevel = lodLevel;
-  rec.childCount = childCount;
-  rec.calls = 0;
-  rec.radius = radius;
-  data.drawnCullDefers = 0;
-  data.drawnCullForceQueued = false;
-  return radius;
+
+  // A new body with no measured envelope must always get its first fit.
+  _passRemeasureCount++;
+  return measureDrawnRadius(mesh, data);
 }
 
 /**
@@ -647,28 +578,7 @@ export function primeDrawnCullStamps(mesh) {
   motionTravelPadFor(mesh);
   const hull = data.hull;
   if ((hull && hull.userData && hull.userData.visualBounds) || data.visualBounds) return;
-  _drawnCullBox.setFromObject(mesh);
-  let radius = 0;
-  if (!_drawnCullBox.isEmpty()) {
-    const b = _drawnCullBox;
-    const px = mesh.position ? mesh.position.x : 0;
-    const pz = mesh.position ? mesh.position.z : 0;
-    radius = Math.max(
-      Math.hypot(b.min.x - px, b.min.z - pz),
-      Math.hypot(b.min.x - px, b.max.z - pz),
-      Math.hypot(b.max.x - px, b.min.z - pz),
-      Math.hypot(b.max.x - px, b.max.z - pz),
-    );
-  }
-  const rec = data.drawnCullRadius || (data.drawnCullRadius = {});
-  rec.assetState = data.authoredAssetState || '';
-  rec.compositionId = data.authoredCompositionId || '';
-  rec.lodLevel = data.wholeShipLodActiveLevel || '';
-  rec.childCount = mesh.children ? mesh.children.length : 0;
-  rec.calls = 0;
-  rec.radius = radius;
-  data.drawnCullDefers = 0;
-  data.drawnCullForceQueued = false;
+  measureDrawnRadius(mesh, data);
 }
 
 /** Use authored XZ bounds for view culling without changing gameplay/collision radius. */

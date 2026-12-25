@@ -131,6 +131,7 @@ import { saveProjection, prepareSaveSections, bindSectionRestore } from './regis
 import { registerBaseSaveSections, validSalvage, salvageCloneRoutePresent } from './sectionTable.js';
 import { afterContinueShipbreakingYard } from '../features/shipbreakingYard/save.js';
 import { wallNowMs as nowMs } from '../core/wallNow.js';
+import { positive } from '../core/math.js';
 
 const LS_PREFIX = STORAGE_KEYS.savePrefix;
 const AUTOSAVE_SLOT = 'auto';
@@ -929,7 +930,7 @@ export const save = {
     return {
       schemaVersion: 1,
       markers: Array.isArray(bag.markers)
-        ? clonePlain(bag.markers.filter((row) => row && row.id)).slice(-48)
+        ? clonePlain(bag.markers.filter((row) => row && row.id).slice(-48))
         : [],
       starved: pickMap(bag.starved) || {},
       sectorSnap: pickMap(bag.sectorSnap),
@@ -1093,17 +1094,12 @@ export const save = {
   // the few finite physical bodies called out inline. Positions as {x,z}, no mesh.
   _serializeEntities(links) {
     const state = this.state;
-    const out = [];
+    let player = null;
+    const persistent = [];
     const ceresWorkfleetRefs = new Map();
     const stuntBodies = pendingStuntBodyIds(state);
     const ceresHostileOwners = ceresWorkfleetHostileAttachmentOwners(state);
     for(const id of pendingProjectileBodyIds(state))stuntBodies.add(id);
-    // A rock part-pinched by the Mill carries its consecutive pinch seconds on
-    // data.millPinchS; keep the body (like a stunt body) or Continue restarts
-    // the grind from zero and the ore is never paid.
-    for(const e of state.entityList) {
-      if (e && e.alive !== false && e.type === 'asteroid' && e.data && Number(e.data.millPinchS) > 0) stuntBodies.add(e.id);
-    }
     const keepHeight = state.depthBoxes?.length > 0;
     for (const live of state.entityList) {
       const e = links?.carriers.get(live.id) || live;
@@ -1132,10 +1128,14 @@ export const save = {
       const capitalPlate = isDetachedCapitalPlate(e);
       // Even an untouched belt rock must return with its planted charge. The
       // ordinary persistent row supplies the saved-id bridge on load.
-      const deltaActor = !isPlayer && (e.id === links?.drillAsteroidId || adventureDeltaEntityPersistent(state, e));
+      // A half-crushed rock must resume its accumulated time in the Mill.
+      const deltaActor = !isPlayer && (e.id === links?.drillAsteroidId
+        || (e.type === 'asteroid' && Number(e.data?.millPinchS) > 0)
+        || adventureDeltaEntityPersistent(state, e));
       if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
-      const row = { ...plainEntity(e, isPlayer, keepHeight), occupantGeneration: e.occupantGeneration ?? null };
+      const row = plainEntity(e, isPlayer, keepHeight);
+      row.occupantGeneration = e.occupantGeneration ?? null;
       const own = haulOwnBody(state, live);
       if (own) {
         const { despawnAt, ...body } = own;
@@ -1144,15 +1144,16 @@ export const save = {
       }
       const stableEntityKey = stableEntityKeyOf(e);
       if (stableEntityKey) row.stableEntityKey = stableEntityKey;
-      out.push(row);
+      if (isPlayer) player ??= row;
+      else persistent.push(row);
     }
     for (const entry of this._ceresEntityReferenceRestore?.pending?.values() || []) {
       const key = ceresWorkfleetRefKey(entry.ref);
       if (!ceresWorkfleetRefs.has(key)) ceresWorkfleetRefs.set(key, { saveId: entry.alias, ref: clonePlain(entry.ref) });
     }
     return {
-      player: out.find((x) => x._isPlayer) || null,
-      persistent: out.filter((x) => !x._isPlayer),
+      player,
+      persistent,
       ceresWorkfleetRefs: [...ceresWorkfleetRefs.values()],
       simTime: state.simTime,
       tick: state.tick,
@@ -1168,14 +1169,8 @@ export const save = {
   _callSerialize(name, ...args) {
     const sys = this.registry && this.registry.get && this.registry.get(name);
     if (sys && typeof sys.serialize === 'function') {
-      try {
-        const snapshot = sys.serialize(...args);
-        // Opt-in serializers prove that every returned branch is newly allocated or explicitly
-        // copied from live state. Preserve the defensive clone for every unmarked subsystem.
-        return sys.saveSnapshotOwned === true ? snapshot : clonePlain(snapshot);
-      } catch (err) {
-        throw err;
-      }
+      const snapshot = sys.serialize(...args);
+      return sys.saveSnapshotOwned === true ? snapshot : clonePlain(snapshot);
     }
     return null;
   },
@@ -5568,7 +5563,7 @@ export function normalizePlayerEntitySave(saved, player) {
     pos: normalizedPos(saved.pos),
     rot: Number.isFinite(saved.rot) ? saved.rot : 0,
   });
-  const out = mergePlain(base, saved);
+  const out = overlayShip(clonePlain(base), saved, true);
   out.type = 'ship';
   out.alive = true;
   out.pos = normalizedPos(saved.pos);
@@ -5576,9 +5571,9 @@ export function normalizePlayerEntitySave(saved, player) {
   out.rot = Number.isFinite(saved.rot) ? saved.rot : base.rot;
   out.team = Number.isFinite(saved.team) ? saved.team : base.team;
   out.factionId = saved.factionId || base.factionId;
-  out.radius = positiveNumber(saved.radius, base.radius);
-  out.mass = positiveNumber(saved.mass, base.mass);
-  out.data = normalizePlayerEntityData(saved.data, base.data, defId, fittings);
+  out.radius = positive(saved.radius, base.radius);
+  out.mass = positive(saved.mass, base.mass);
+  normalizePlayerEntityData(out.data, base.data, defId, fittings);
   // A coherent save keeps its death-moment wreck (hull 0 stays 0). A garbage entity
   // (no defId/weapons, zero maxima) is not a wreck — it is repaired into the starter
   // ship, so its junk vitals must not override the restored base spec.
@@ -5587,8 +5582,7 @@ export function normalizePlayerEntitySave(saved, player) {
   return out;
 }
 
-function normalizePlayerEntityData(savedData, baseData, defId, fittings) {
-  const data = mergePlain(baseData || {}, savedData || {});
+function normalizePlayerEntityData(data, baseData, defId, fittings) {
   data.defId = data.defId || defId;
   if (!data.derived || typeof data.derived !== 'object' || !Number.isFinite(data.derived.hullMax) || data.derived.hullMax <= 0) {
     data.derived = clonePlain(baseData.derived);
@@ -5600,13 +5594,12 @@ function normalizePlayerEntityData(savedData, baseData, defId, fittings) {
   if (!Array.isArray(data.fittings) || !data.fittings.length) data.fittings = clonePlain(baseData.fittings || fittings || []);
   if (!data.combat || typeof data.combat !== 'object') data.combat = { targetId: null, lockTarget: null, lockProgress: 0 };
   data.intent = null;
-  return data;
 }
 
 function normalizeVitals(out, base, repairGarbage = false) {
-  out.hullMax = positiveNumber(out.hullMax, base.hullMax);
+  out.hullMax = positive(out.hullMax, base.hullMax);
   out.shieldMax = nonNegativeNumber(out.shieldMax, base.shieldMax);
-  out.capMax = positiveNumber(out.capMax, base.capMax);
+  out.capMax = positive(out.capMax, base.capMax);
   out.armorMax = nonNegativeNumber(out.armorMax, base.armorMax);
   out.armorFlat = nonNegativeNumber(out.armorFlat, base.armorFlat);
   // repairGarbage: the saved entity was incoherent (no defId/weapons, zero maxima), so its
@@ -5615,10 +5608,10 @@ function normalizeVitals(out, base, repairGarbage = false) {
   out.shield = boundedVital(repairGarbage ? NaN : out.shield, out.shieldMax, base.shield, true);
   out.cap = boundedVital(repairGarbage ? NaN : out.cap, out.capMax, base.cap, true);
   out.armorHp = boundedVital(repairGarbage ? NaN : out.armorHp, out.armorMax, base.armorHp, true);
-  out.thrust = positiveNumber(out.thrust, base.thrust);
-  out.turnRate = positiveNumber(out.turnRate, base.turnRate);
-  out.maxSpeed = positiveNumber(out.maxSpeed, base.maxSpeed);
-  out.drag = positiveNumber(out.drag, base.drag);
+  out.thrust = positive(out.thrust, base.thrust);
+  out.turnRate = positive(out.turnRate, base.turnRate);
+  out.maxSpeed = positive(out.maxSpeed, base.maxSpeed);
+  out.drag = positive(out.drag, base.drag);
   if (!out.boost || typeof out.boost !== 'object' || Array.isArray(out.boost)) out.boost = clonePlain(base.boost || {});
   else {
     // The ship definition owns the meter size. Rebase an older save's charge by its fill
@@ -5671,10 +5664,6 @@ function normalizedPos(pos) {
   };
 }
 
-function positiveNumber(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
 function nonNegativeNumber(value, fallback = 0) {
   return Number.isFinite(value) && value >= 0 ? value : fallback;
 }
@@ -5719,7 +5708,9 @@ function plainEntity(e, isPlayer, keepHeight = false) {
   for (const k in e) {
     if (shouldSkipEntitySaveKey(k)) continue;
     const v = e[k];
-    if (k === 'flags') {
+    if ((k === 'pos' || k === 'vel') && v) {
+      out[k] = { x: v.x, z: v.z };
+    } else if (k === 'flags') {
       const flags = sanitizeEntityFlagsForSave(cinderglassJobFlagsForSave(e), isPlayer);
       if (Object.keys(flags).length) out.flags = flags;
     } else if (k === 'boost') {
@@ -5737,8 +5728,8 @@ function plainEntity(e, isPlayer, keepHeight = false) {
   }
   // Height is a depth-box property (state.depthBoxes): everywhere else, including the Foundry
   // floor whose bodies restore their own height natively, rows stay the compact XZ pair.
-  if (e.pos) out.pos = { x: e.pos.x, z: e.pos.z };
-  if (e.vel) out.vel = { x: e.vel.x, z: e.vel.z };
+  if (!out.pos && e.pos) out.pos = { x: e.pos.x, z: e.pos.z };
+  if (!out.vel && e.vel) out.vel = { x: e.vel.x, z: e.vel.z };
   const y = keepHeight ? finiteY(e.pos) : 0, vy = keepHeight ? finiteY(e.vel) : 0;
   if (y || vy) {
     if (out.pos) out.pos.y = y;
@@ -5987,41 +5978,33 @@ function rawSalvageRefusal(env) {
 }
 
 function clonePlain(v) {
-  if (v == null) return v;
-  const t = typeof v;
-  if (t === 'number') return Number.isFinite(v) ? v : 0;
-  if (t === 'string' || t === 'boolean') return v;
-  if (t === 'function') return undefined;
+  if (v == null || typeof v === 'string' || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (typeof v !== 'object') return undefined;
   if (Array.isArray(v)) return v.map(clonePlain);
-  if (t === 'object') {
-    if (v.isVector3 || v.isObject3D || v.isMesh) {
-      // a stray Vector3 → {x,z}; any other THREE object is dropped.
-      if (v.isVector3) return { x: v.x, z: v.z };
-      return undefined;
-    }
-    if (v instanceof Map || v instanceof Set) return undefined;
-    const out = {};
-    for (const k in v) {
-      if (isUnsafePlainKey(k)) continue;
-      const cv = clonePlain(v[k]);
-      if (cv !== undefined) out[k] = cv;
-    }
-    return out;
+  if (v.isVector3) return { x: v.x, z: v.z };
+  if (v.isObject3D || v.isMesh || v instanceof Map || v instanceof Set) return undefined;
+  const out = {};
+  for (const k in v) {
+    if (isUnsafePlainKey(k)) continue;
+    const child = clonePlain(v[k]);
+    if (child !== undefined) out[k] = child;
   }
-  return undefined;
+  return out;
 }
 
-function mergePlain(base, patch) {
-  const out = clonePlain(base || {});
+// The ship spec is already detached. Apply each saved field once. The data
+// bag always overlays the hull defaults, even for a malformed legacy value.
+function overlayShip(out, patch, root = false) {
   if (!patch || typeof patch !== 'object') return out;
   for (const k in patch) {
     if (isUnsafePlainKey(k)) continue;
-    const pv = patch[k];
-    if (pv && typeof pv === 'object' && !Array.isArray(pv)) {
-      out[k] = mergePlain(out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]) ? out[k] : {}, pv);
-    } else {
-      out[k] = clonePlain(pv);
-    }
+    const value = patch[k];
+    if (root && k === 'data') overlayShip(out.data, value);
+    else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const prior = Object.hasOwn(out, k) && out[k];
+      out[k] = overlayShip(prior && typeof prior === 'object' && !Array.isArray(prior) ? prior : {}, value);
+    } else out[k] = clonePlain(value);
   }
   return out;
 }

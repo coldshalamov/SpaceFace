@@ -1,0 +1,156 @@
+// Narrow by literal first, then resolve actual imports. The game never boots.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { init, parse } from 'es-module-lexer';
+import { scanEvents, systemLocations } from '../build-code-index.mjs';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+function matches(terms, paths, word = false) {
+  try {
+    return execFileSync('git', ['grep', '--threads=2', '--untracked', word ? '-IlzFw' : '-IlzF', ...terms.flatMap(t => ['-e', t]), '--', ...paths],
+      { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean);
+  } catch (error) {
+    if (error.status === 1) return [];
+    throw error;
+  }
+}
+
+// A binding name can cross several barrels. Keep its usage sites separate from
+// imports of unrelated exports in the same (sometimes very large) module.
+async function symbolSites(name) {
+  const defined = [], forwarded = [], references = [], tests = [];
+  const word = new RegExp('\\b' + name + '\\b');
+  const local = new RegExp('^\\s*(?:export\\s+)?(?:async\\s+)?(?:function\\b\\s*\\*?\\s*|(?:const|let|var|class)\\s+)' + name + '\\b');
+  await init;
+  for (const file of matches([name], ['src/*.js', 'test/*.test.mjs', 'test/*.spec.mjs'], true)) {
+    const source = readFileSync(join(root, file), 'utf8');
+    if (isTest(file)) { tests.push(file); continue; }
+    const sites = new Set();
+    try {
+      for (const entry of parse(source)[1]) if (entry.name === name) {
+        const line = source.slice(0, entry.start).split('\n').length;
+        (entry.type === 'reexport' ? forwarded : defined).push(file + ':' + line);
+        sites.add(line);
+      }
+    } catch { /* still locate literals in a file being edited */ }
+    const lines = source.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (sites.has(i + 1) || !word.test(line) || /^\s*(?:\/\/|\/\*|\*)/.test(line)) continue;
+      (local.test(line) ? defined : references).push(file + ':' + (i + 1));
+    }
+  }
+  if (defined.length || forwarded.length) return { symbol: name, defined, forwarded, references, tests };
+}
+
+export async function locate(query) {
+  const name = posix.normalize(query.trim().replaceAll('\\', '/'));
+  if (/^[\w-]+:[\w-]+$/.test(name)) {
+    const result = { event: name, emits: [], listens: [], otherReferences: [] };
+    for (const file of matches([name], ['src/*.js'])) {
+      const source = readFileSync(join(root, file), 'utf8');
+      const { emits, subs } = scanEvents(source);
+      const sites = new Set([...emits, ...subs].filter(s => s.event === name).map(s => s.line));
+      source.split('\n').forEach((line, i) => {
+        if (!sites.has(i + 1) && line.includes(name)) result.otherReferences.push(file + ':' + (i + 1));
+      });
+      for (const site of emits) if (site.event === name) result.emits.push(file + ':' + site.line);
+      for (const site of subs) if (site.event === name) result.listens.push(file + ':' + site.line);
+    }
+    return result;
+  }
+
+  const file = sourceFor(name);
+  if (!sourceOrFixture(file) || !existsSync(join(root, file))) {
+    if (/^[A-Za-z_]\w*$/.test(name)) {
+      const sites = await symbolSites(name);
+      if (sites) return sites;
+    }
+    return { query, suggestions: systemLocations.filter(d => d.file.toLowerCase().includes(name.toLowerCase()))
+      .slice(0, 12).map(d => d.id) };
+  }
+  const systems = systemLocations.filter(d => d.file === file).map(({ id, binding, lane, order, update }) => ({
+    id, entry: binding.exportName, lane, step: order || undefined, clock: update?.clock, modes: update?.modes,
+  }));
+  const { callers, tests, unparsed, viaFixture } = (await incoming([file], true)).get(file);
+  return { file, systems, callers, tests, ...(viaFixture && { viaFixture }), ...(unparsed.length ? { unparsed } : {}) };
+}
+
+const sourceFor = name => systemLocations.find(d => [d.id, d.registryName, ...d.aliases].includes(name))?.file || name;
+const sourceOrFixture = path => /^src\/.+\.js$|^test\/helpers\/.+\.m?js$/.test(path);
+const isTest = path => /^test\/.+\.(?:test|spec)\.mjs$/.test(path);
+
+// Prefer direct imports. For an owner covered only through a shared fixture,
+// look up that fixture's tests in one additional batch. Never walk the game graph.
+async function incoming(files, includeCallers = false, followFixtures = true) {
+  const results = new Map(files.map(file => [file, { callers: [], tests: [], unparsed: [] }]));
+  if (!results.size) return results;
+  const paths = ['test/*.test.mjs', 'test/*.spec.mjs'];
+  if (includeCallers) paths.push('src/*.js');
+  if (followFixtures) paths.push('test/helpers/*.js', 'test/helpers/*.mjs');
+  await init;
+  const names = new Set(files.map(file => posix.basename(file)));
+  for (const path of matches([...names], paths)) {
+    const source = readFileSync(join(root, path), 'utf8');
+    let imports;
+    try { [imports] = parse(source); } catch {
+      for (const [file, result] of results) if (source.includes(posix.basename(file))) result.unparsed.push(path);
+      continue;
+    }
+    const seen = new Set([path]);
+    for (const { specifier, start } of imports) {
+      if (!specifier || !/^[./]/.test(specifier)) continue;
+      const ref = specifier.split(/[?#]/, 1)[0];
+      const file = ref.startsWith('/') ? ref.slice(1) : posix.join(posix.dirname(path), ref);
+      const result = results.get(file);
+      if (!result || seen.has(file)) continue;
+      seen.add(file);
+      if (isTest(path)) result.tests.push(path);
+      else {
+        if (path.startsWith('test/helpers/')) (result.fixtures ??= []).push(path);
+        if (includeCallers) result.callers.push(path + ':' + source.slice(0, start).split('\n').length);
+      }
+    }
+  }
+  const missing = [...results.values()].filter(row => !row.tests.length && row.fixtures);
+  if (missing.length) {
+    const helpers = await incoming([...new Set(missing.flatMap(row => row.fixtures))], false, false);
+    for (const row of missing) {
+      row.tests = [...new Set(row.fixtures.flatMap(file => helpers.get(file).tests))];
+      row.viaFixture = true;
+    }
+  }
+  return results;
+}
+
+/** Same isolated runner as --own. Explicit test paths always win over discovery. */
+export async function focusedTestArgs(args) {
+  const files = new Set(), tests = new Set();
+  const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const arg of args) {
+    const file = sourceFor(posix.normalize(arg.replaceAll('\\', '/')));
+    if (!/^(src|scripts|test)\/[^,]+$/.test(file) || !existsSync(join(root, file))) {
+      throw new Error('No source or test for ' + arg + '. Try npm run sf -- where ' + arg);
+    }
+    files.add(file);
+    if (isTest(file)) tests.add(file);
+  }
+  const infer = tests.size ? [] : [...files].filter(sourceOrFixture);
+  for (const [file, { tests: direct }] of await incoming(infer)) {
+    const stem = normalize(posix.parse(file).name).replace(/v\d+$/, '');
+    const score = p => {
+      const name = normalize(posix.basename(p).replace(/\.(test|spec)\.mjs$/, ''));
+      return name === stem ? 0 : name.startsWith(stem) ? 1 : name.includes(stem) ? 2 : 3;
+    };
+    direct.sort((a, b) => score(a) - score(b) || a.length - b.length);
+    if (!direct.length) throw new Error('No focused test imports ' + file + '. Supply a test path.');
+    const sample = direct.filter(test => score(test) === score(direct[0])).slice(0, 3);
+    for (const test of sample) tests.add(test);
+    if (direct.length > sample.length) console.log(file + ': sampling ' + sample.length + ' of ' + direct.length + ' tests. See sf where ' + file + ' --all for the rest.');
+  }
+  if (!tests.size) throw new Error('Usage: npm test -- <system | src/path.js | test/name.test.mjs> [...paths]');
+  for (const test of tests) files.add(test);
+  return ['--own=' + [...files].join(','), '--', 'node', '--import=./scripts/test-kit/register.mjs', '--test', '--test-concurrency=1', ...tests];
+}

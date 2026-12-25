@@ -58,10 +58,7 @@ export function createPl152TheTally() {
       this._wreckIds = new Set();
       this._bodyPos = new Map();     // bodyId -> {x,z}, bounded
       this._lastTallyAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on('claim:raided', (p = {}) => this._onLostRaid(p));
       on('claim:defenseResolved', (p = {}) => {

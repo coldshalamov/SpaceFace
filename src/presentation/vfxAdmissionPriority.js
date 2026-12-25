@@ -1,6 +1,8 @@
 // Presentation-only admission priority. This module never writes simulation state and deliberately
 // derives causality only from explicit receipts or exact source/player identity.
 
+import { finiteXZ } from '../core/math.js';
+
 export const DEFAULT_VFX_ADMISSION_PRIORITY = 0.5;
 
 const SEVERITY_BY_NAME = Object.freeze({
@@ -90,17 +92,13 @@ function positionEvidenceFrom(cue) {
   return NO_POSITION;
 }
 
-function validPosition(value) {
-  return !!value && Number.isFinite(value.x) && Number.isFinite(value.z);
-}
-
 function livePlayerPosition(state) {
   if (!state) return null;
   const entity = state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId)
     : null;
   const position = entity && entity.pos || state.player && state.player.pos;
-  return validPosition(position) ? position : null;
+  return finiteXZ(position) ? position : null;
 }
 
 function proximityFrom(cue, state) {
@@ -114,7 +112,7 @@ function proximityFrom(cue, state) {
 
   const position = positionEvidenceFrom(cue);
   if (position === NO_POSITION) return 0.5;
-  if (!validPosition(position)) return 0.5;
+  if (!finiteXZ(position)) return 0.5;
   const playerPosition = livePlayerPosition(state);
   if (!playerPosition) return 0.5;
   const derivedDistance = Math.hypot(position.x - playerPosition.x, position.z - playerPosition.z);

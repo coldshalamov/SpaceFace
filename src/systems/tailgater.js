@@ -11,6 +11,8 @@
 // Deterministic: uses state.simTime only. No wall time or ambient randomness.
 // Preserves single intent writer: mixed into traffic.js as tailgaterOps.
 
+import { numberOr as finite } from '../core/math.js';
+import { reactionRole, isShipDisabled } from './trafficReactionRole.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { requestTrafficReaction, releaseTrafficReaction } from './trafficReactionLease.js';
 
@@ -34,17 +36,32 @@ export const TAILGATER_TUNING = Object.freeze({
   memoryCap: 64,              // bounded memory entries
 });
 
-export const LOADED_HAULER_ROLES = Object.freeze([
-  'hauler',
-  'ore_carrier',
-  'tanker',
-  'freighter',
-  'arclight',
-]);
+export { LOADED_HAULER_ROLES } from './trafficReactionRole.js';
 
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
+function endTailgate(host, e, row, now, reason, distance) {
+  row.tailgating = false;
+  row.cooldownUntil = now + TAILGATER_TUNING.cooldownS;
+  if (e.data?.civilianReaction === 'tailgating') delete e.data.civilianReaction;
+  releaseTrafficReaction(host, e);
+  if (reason && typeof host.bus?.emit === 'function') {
+    const event = { entityId: e.id, reason };
+    if (reason === 'outrun') event.dist = Math.round(distance * 10) / 10;
+    event.t = now;
+    host.bus.emit(TAILGATER_END_EVENT, event);
+  }
+  return false;
+}
+
+function horn(bus, e) {
+  bus.emit('audio:cue', {
+    id: 'sfx_hauler_blast_lean', position: { x: e.pos.x, z: e.pos.z }, gain: 0.95, rate: 1,
+  });
+}
+
+function chase(host, e, dx, dz, duration) {
+  return requestTrafficReaction(host, e, {
+    moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: false,
+  }, duration);
 }
 
 /**
@@ -67,16 +84,6 @@ export function isHaulerLoaded(entity, rec = null) {
   return Number(data.cargoUnits) > 0 || Number(data.cargoAmount) > 0;
 }
 
-function isEntityDisabled(entity) {
-  if (!entity || entity.alive === false) return true;
-  const data = entity.data || {};
-  if (data.disabled || data.derelict || data.engineDead || data.deadInWater || data.surrendered) return true;
-  if (entity.flags && (entity.flags.disabled || entity.flags.derelict)) return true;
-  if (data.hp != null && data.maxHp && data.hp <= data.maxHp * 0.25) return true;
-  if (entity.hull != null && entity.hullMax && entity.hull <= entity.hullMax * 0.25) return true;
-  return false;
-}
-
 /**
  * Returns true if the entity is a valid civilian loaded hauler eligible to tailgate.
  */
@@ -88,22 +95,7 @@ export function isLoadedHauler(entity, rec = null, state = null) {
   if (data.tethered || (entity.flags && entity.flags.tethered) || data.npcTowedByJobId != null) return false;
   if (data.ai && (data.ai.pirate === true || data.ai.lawful === true)) return false;
   if (data.runCohort === 'survival') return false;
-  if (isEntityDisabled(entity)) return false;
-  if (!isHaulerLoaded(entity, rec)) return false;
-
-  const role = String(
-    (rec && rec.role)
-    || data.trafficRole
-    || data.jobKind
-    || data.role
-    || (data.ai && (data.ai.role || data.ai.archetype))
-    || ''
-  ).toLowerCase();
-
-  for (const haulerRole of LOADED_HAULER_ROLES) {
-    if (role.includes(haulerRole)) return true;
-  }
-  return false;
+  return reactionRole(data, rec, true).tailgater && !isShipDisabled(entity) && isHaulerLoaded(entity, rec);
 }
 
 /**
@@ -226,78 +218,17 @@ export const tailgaterOps = {
     if (!row) return false;
     row.lastAt = now;
 
-    // 1. If currently tailgating:
     if (row.tailgating) {
-      // Check timeout:
-      if (now >= row.expiresAt) {
-        row.tailgating = false;
-        row.cooldownUntil = now + TAILGATER_TUNING.cooldownS;
-        if (e.data && e.data.civilianReaction === 'tailgating') delete e.data.civilianReaction;
-        releaseTrafficReaction(this, e);
-        if (this.bus && typeof this.bus.emit === 'function') {
-          this.bus.emit(TAILGATER_END_EVENT, {
-            entityId: e.id,
-            reason: 'timeout',
-            t: now,
-          });
-        }
-        return false;
-      }
-
-      // Check if player is gone or outrun:
-      if (!player || player.alive === false || !player.pos) {
-        row.tailgating = false;
-        row.cooldownUntil = now + TAILGATER_TUNING.cooldownS;
-        if (e.data && e.data.civilianReaction === 'tailgating') delete e.data.civilianReaction;
-        releaseTrafficReaction(this, e);
-        return false;
-      }
-
-      const dx = player.pos.x - e.pos.x;
-      const dz = player.pos.z - e.pos.z;
+      if (now >= row.expiresAt) return endTailgate(this, e, row, now, 'timeout');
+      if (!player || player.alive === false || !player.pos) return endTailgate(this, e, row, now);
+      const dx = player.pos.x - e.pos.x, dz = player.pos.z - e.pos.z;
       const dist = Math.hypot(dx, dz);
-
-      // Player outran the hauler:
-      if (dist > TAILGATER_TUNING.outrunDistanceWu) {
-        row.tailgating = false;
-        row.cooldownUntil = now + TAILGATER_TUNING.cooldownS;
-        if (e.data && e.data.civilianReaction === 'tailgating') delete e.data.civilianReaction;
-        releaseTrafficReaction(this, e);
-        if (this.bus && typeof this.bus.emit === 'function') {
-          this.bus.emit(TAILGATER_END_EVENT, {
-            entityId: e.id,
-            reason: 'outrun',
-            dist: Math.round(dist * 10) / 10,
-            t: now,
-          });
-        }
-        return false;
-      }
-
-      // Steer directly toward player and drive forward:
-      const aim = Math.atan2(dz, dx);
-      const owned = requestTrafficReaction(this, e, {
-        moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-      }, row.expiresAt - now);
-      if (!owned) {
-        // The job owner will not lease this hull: the chase ends, the job keeps its intent.
-        row.tailgating = false;
-        row.cooldownUntil = now + TAILGATER_TUNING.cooldownS;
-        if (e.data && e.data.civilianReaction === 'tailgating') delete e.data.civilianReaction;
-        releaseTrafficReaction(this, e);
-        return false;
-      }
-
-      // Sound horn continuously / periodically throughout the 20 seconds:
+      if (dist > TAILGATER_TUNING.outrunDistanceWu) return endTailgate(this, e, row, now, 'outrun', dist);
+      if (!chase(this, e, dx, dz, row.expiresAt - now)) return endTailgate(this, e, row, now);
       if (now - row.lastHornAt >= TAILGATER_TUNING.hornIntervalS) {
         row.lastHornAt = now;
         if (this.bus && typeof this.bus.emit === 'function') {
-          this.bus.emit('audio:cue', {
-            id: 'sfx_hauler_blast_lean',
-            position: { x: e.pos.x, z: e.pos.z },
-            gain: 0.95,
-            rate: 1,
-          });
+          horn(this.bus, e);
           this.bus.emit(TAILGATER_HORN_EVENT, {
             entityId: e.id,
             durationRemaining: Math.round((row.expiresAt - now) * 10) / 10,
@@ -308,23 +239,11 @@ export const tailgaterOps = {
       return true;
     }
 
-    // 2. Not currently tailgating: check trigger:
-    if (!player || player.alive === false || !player.pos) return false;
-    if (now < row.cooldownUntil) return false;
-
+    if (!player || player.alive === false || !player.pos || now < row.cooldownUntil) return false;
     const cutOff = predictPlayerCutOff(player, e, TAILGATER_TUNING);
     if (!cutOff) return false;
 
-    const dx = player.pos.x - e.pos.x;
-    const dz = player.pos.z - e.pos.z;
-    const aim = Math.atan2(dz, dx);
-    const owned = requestTrafficReaction(this, e, {
-      moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-    }, TAILGATER_TUNING.durationS);
-    // A job hull whose owner will not lease does not chase.
-    if (!owned) return false;
-
-    // Trigger engaged!
+    if (!chase(this, e, player.pos.x - e.pos.x, player.pos.z - e.pos.z, TAILGATER_TUNING.durationS)) return false;
     row.tailgating = true;
     row.startedAt = now;
     row.expiresAt = now + TAILGATER_TUNING.durationS;
@@ -332,12 +251,7 @@ export const tailgaterOps = {
     if (e.data) e.data.civilianReaction = 'tailgating';
 
     if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('audio:cue', {
-        id: 'sfx_hauler_blast_lean',
-        position: { x: e.pos.x, z: e.pos.z },
-        gain: 0.95,
-        rate: 1,
-      });
+      horn(this.bus, e);
       this.bus.emit(TAILGATER_START_EVENT, {
         entityId: e.id,
         role: (rec && rec.role) || e.data?.trafficRole || 'hauler',

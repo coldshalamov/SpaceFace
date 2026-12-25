@@ -1,8 +1,9 @@
+import { finite, positive } from '../core/math.js';
 import {
   FIELD_EMITTER_TYPE as EMITTER_TYPE, FIELD_PHASE_ACTIVE, FIELD_PHASE_DISSIPATING,
   fieldLifecyclePhase,
   collectorFitted, pilotFieldDurationMult, playerFieldSpec, isForceableFieldBody, pullMarkTargetEligible,
-  fieldBodyMembershipProfile, fieldBodyProfile, fieldVelocityTermApplies, fieldEntityIsPrimed, gooStatus,
+  fieldBodyProfile, fieldVelocityTermApplies, fieldEntityIsPrimed, gooStatus,
   EMPTY_SNAPSHOT,
 } from '../core/fields/fieldReadModel.js';
 import { oneFeelPhaseTable, oneFeelCooldownS, oneFeelPhaseAt } from '../data/swarmFeelProfile.js';
@@ -36,7 +37,7 @@ export {
 
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, fieldVolumeOf } from '../data/fields.js';
 import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
-import { createFieldStepAccelerator, queryFieldBodies } from '../core/fields/fieldStepAccelerator.js';
+import { createFieldStepAccelerator, fieldEnergisesBody, fieldEvidenceFor, queryFieldBodies } from '../core/fields/fieldStepAccelerator.js';
 import {
   classifyClusterReceipt,
   mergeClusterSecondaries,
@@ -67,7 +68,7 @@ import { applyThermalFields, normalizeThermalRecipe, thermalPointCooled } from '
 import { createCollectorKnots } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from '../data/collectorKnot.js';
 import { isSwarmSpecialistRun, swarmSpecialistKind, SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
-import { swarmFieldCooldownScale } from './playerModifiers.js';
+import { swarmFieldCooldownScale } from './runModifierReads.js';
 import {
   powerContact, powerOutcome, broodPowerPass,
   PILOT_ECHO_DELAY_S,
@@ -100,20 +101,6 @@ const NPC_FIELD_PLAN_PERIOD_TICKS = 4;
 // trigger, or damage it; the mines owner keeps that law). Displaced mines keep their owner,
 // arm clock and trigger eligibility because those ride the entity's own data.
 const FIELD_LOOSE_TYPES = new Set(['asteroid', 'pickup', 'wreck', 'payload', 'mine', 'cargo_pod', 'debris']);
-
-function fieldEnergisesBody(field, targetEntity = null, playerId = null) {
-  if (!field) return false;
-  // SWARM-TRUTH-1: only player-owned fields energise ships (or rocks/loose bodies).
-  // Enemy anchor snares and ambient environmental room fields never energise ships
-  // or loose cover into autonomous lethal collision cascades.
-  if (field.ownerId != null) {
-    return playerId != null && field.ownerId === playerId;
-  }
-  if (targetEntity && (targetEntity.type === 'ship' || targetEntity.type === 'drone')) {
-    return false;
-  }
-  return field.tag !== 'environmental' && field.tag !== 'external';
-}
 
 // THE WORLD ANSWERS C5 — a PLAYER well that drags a loaded route hauler off the line it was
 // flying is a fact the world reads (traffic bunches the escorts, the destination's trade dips).
@@ -181,8 +168,6 @@ function anyNpcFieldRoleInterest(state) {
   return false;
 }
 
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
-
 /**
  * Read-only: the station a traffic hull is bound for. Traffic's freighter record carries the
  * station ENTITY id; the receipt names the stable `data.stationId`. Receipt-time only (rare).
@@ -199,7 +184,6 @@ function haulerDestinationStationId(state, hull) {
   }
   return null;
 }
-function positive(value, fallback) { return Number.isFinite(value) && value > 0 ? value : fallback; }
 function nowOf(state) { return Number.isFinite(state.simTime) ? state.simTime : state.tick / 60; }
 
 // INF-042 lifecycle: a deployed Well or Repulsor builds, sustains, and dissipates. The kernel
@@ -403,7 +387,6 @@ export const fields = {
     this._combatKernel = getCombatKernel(ctx);
     // Reused scratch — zero per-tick allocation in the force loop.
     this._queryOut = [];
-    this._looseListsScratch = [null, null, null];
     this._impulseScratch = { x: 0, y: 0, z: 0 };
     // Stunt-evidence reuse: one record per field object (kernel retains field records and mutates
     // them in place, so the WeakMap drops rows with expired fields). queuePhysicsImpulse copies
@@ -414,7 +397,6 @@ export const fields = {
     this._evidenceAmbiguous = { kind: 'field', tick: 0, provenance: null };
     this._fieldStepAccelerator = createFieldStepAccelerator();
     this._affected = this._fieldStepAccelerator.affectedView;
-    this._acceptedFieldAccel = new WeakMap();
     this._fieldForcePass = 0;
     this._massStateFields = new Map();
     this._massStateStrengths = new Map();
@@ -426,6 +408,7 @@ export const fields = {
     // recycled id cannot inherit its predecessor's was/left history.
     this._familyPrevMines = new Map();
     this._familyShell = null;
+    this._familyReadInput = null;
     this._familySlice = createFamilySlice();
     this._familyDiag = createFamilyDiag();
     this._accel = { ax: 0, az: 0 };
@@ -455,7 +438,6 @@ export const fields = {
       chainStarted: false,
       entityOf: null,
     };
-    this._membershipProfile = {};
     this._inertOccupancy = new Set();
     this._inertTouched = new Set();
     this._coneCenter = { x: 0, z: 0 };
@@ -2055,7 +2037,6 @@ export const fields = {
     if (this._pilotEcho) this._pilotEcho.length = 0;
     if (this._comboTouches) this._comboTouches.clear();
     if (this._comboQueue) this._comboQueue.length = 0;
-    this._acceptedFieldAccel = new WeakMap();
     if (this._fieldStepAccelerator) this._fieldStepAccelerator.reset();
     this._fieldForcePass++;
     this._seedLockFieldId = null;
@@ -2172,11 +2153,7 @@ export const fields = {
   // Feedback from the latest accepted force pass, current or previous tick. This does not
   // predict the later field tick's membership or repeat its promotion/capacity admission.
   readAcceptedFieldAcceleration(entity, out = null) {
-    const state = this.state;
-    if (state?.mode !== 'flight'
-      || !entity || entity.alive === false || state.entities?.get(entity.id) !== entity
-      || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) return null;
-    const sample = this._acceptedSampleIfCurrent(entity);
+    const sample = this._acceptedSampleIfCurrent(entity, true);
     if (!sample) return null;
     const result = out || {};
     result.ax = sample.ax; result.az = sample.az; result.tick = sample.tick;
@@ -2189,11 +2166,7 @@ export const fields = {
   // still live). Read-only; null when no current accepted sample exists. Consumers decide
   // what an owner's force MEANS — fields only vouches for whose force it was.
   readAcceptedFieldOwnerIds(entity) {
-    const state = this.state;
-    if (state?.mode !== 'flight'
-      || !entity || entity.alive === false || state.entities?.get(entity.id) !== entity
-      || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) return null;
-    const sample = this._acceptedSampleIfCurrent(entity);
+    const sample = this._acceptedSampleIfCurrent(entity, true);
     if (!sample) return null;
     const owners = [];
     for (let i = 0; i < sample.fields.length; i++) {
@@ -2204,9 +2177,12 @@ export const fields = {
   },
 
   // The accepted-force sample for this body, if it is still current. Shared validity half of
-  // the two public reads above; the entity-side guards stay with each caller.
-  _acceptedSampleIfCurrent(entity) {
+  // the two public reads above. Internal cast reporting already has an admitted body.
+  _acceptedSampleIfCurrent(entity, publicRead = false) {
     const state = this.state;
+    if (publicRead && (state?.mode !== 'flight'
+      || !entity || entity.alive === false || state.entities?.get(entity.id) !== entity
+      || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked))) return null;
     const slot = this._fieldStepAccelerator && this._fieldStepAccelerator.peekSlot(entity);
     const sample = slot && slot.feedback;
     const age = state.tick - sample?.tick;
@@ -2522,36 +2498,6 @@ export const fields = {
     }
   },
 
-  // Same computation as stuntEvidence.fieldEvidenceInput — first containing field wins,
-  // a second match collapses to provenance:null — but returns retained per-field records
-  // instead of a fresh evidence object per affected body. See init for the lifetime argument.
-  // Fast path for _applyForces: `mf` already contains only fields that passed
-  // radius > 0 && center && fieldContainsPoint && fieldAffectsBody for this entity.
-  _fieldEvidenceFromMembership(mf, state) {
-    if (!mf || mf.length === 0) return null;
-    if (mf.length > 1) {
-      const ambiguous = this._evidenceAmbiguous;
-      ambiguous.tick = state.tick;
-      return ambiguous;
-    }
-    const match = mf[0];
-    let row = this._evidenceRows.get(match);
-    if (!row) {
-      row = {
-        kind: 'field',
-        tick: 0,
-        provenance: { actorId: null, tag: `field_${match.kind}`, field: { id: null, ownerId: null, kind: null, x: 0, z: 0, radius: 0 } },
-      };
-      this._evidenceRows.set(match, row);
-    }
-    const p = row.provenance, pf = p.field;
-    row.tick = state.tick;
-    p.actorId = match.ownerId;
-    pf.id = match.id; pf.ownerId = match.ownerId; pf.kind = match.kind;
-    pf.x = match.center.x; pf.z = match.center.z; pf.radius = match.radius;
-    return row;
-  },
-
   // POWERS-PHYSICS-1 v2 — a Shove is a front, not a zone. The Bernoulli falloff is right for a
   // sustained medium, but inside a 0.35 s punch it leaves the outer band of the ring almost
   // nothing to deliver: an 11 t hull at 150 of 170 WU left at 16 WU/s, and at 169 at 0.17. The
@@ -2590,7 +2536,7 @@ export const fields = {
       const ux = dx / r, uz = dz / r;
       const delivered = deliverPhysicalImpulseDetailed(
         state, entity, { x: ux * dv * mass, y: 0, z: uz * dv * mass },
-        this._fieldEvidenceFromMembership([field], state),
+        fieldEvidenceFor(this._evidenceRows, field, state.tick),
         { scaleEnvironment: false, continuous: false, dt },
       );
       if (!delivered.accepted || !(delivered.deltaV > 0)) continue;
@@ -2622,17 +2568,18 @@ export const fields = {
   // otherwise the pilot sees a sliding target still firing back through the cone.
   // Accumulate only delivered motion, over a short window; one 60 Hz tick is too
   // small to satisfy the existing impulse-to-tumble law on its own.
-  _applyFieldTumble(entity, fieldsList, profile, accel, dt, state) {
+  _applyFieldTumble(entity, fieldsList, accel, dt, state) {
     if (entity.id === state.playerId || isAnchoredPhysicalBody(entity)) return;
     // Only active combat/player fields (ownerId != null or non-environmental) break ship helms
     // via sustained hitstun; passive ambient room fields still gently roll loose rubble.
     const loose = FIELD_LOOSE_TYPES.has(entity.type);
+    if (!loose && entity.type !== 'ship' && entity.type !== 'drone') return;
     const playerId = state.playerId;
     let field = null;
     for (let i = 0; i < fieldsList.length; i++) {
       const f = fieldsList[i];
       if (!f || (f.kind !== FIELD_KINDS.CONE && f.kind !== FIELD_KINDS.REPULSOR)) continue;
-      if (!loose && !fieldEnergisesBody(f, entity, playerId)) continue;
+      if (!loose && !fieldEnergisesBody(f, true, playerId)) continue;
       field = f;
       break;
     }
@@ -2640,14 +2587,13 @@ export const fields = {
     const magnitude = Math.hypot(accel.ax, accel.az);
     if (!(magnitude > 0)) return;
     const side = signedHitSide(entity, { x: accel.ax, z: accel.az }, { pos: field.center }, entity.id);
-    if (FIELD_LOOSE_TYPES.has(entity.type)) {
+    if (loose) {
       const spec = resolvePhysicsBodySpec(entity);
       const targetSpin = side * Math.min(1.8, magnitude / 110);
       const change = (targetSpin - finite(entity.angVel)) * Math.min(1, dt * 3);
       queuePhysicsTorqueImpulse(entity, { x: 0, y: spec.inertiaY * change, z: 0 }, { tick: state.tick, kind: 'field_tumble' });
       return;
     }
-    if (entity.type !== 'ship' && entity.type !== 'drone') return;
     let rec = this._shoveAccum.get(entity);
     if (!rec || rec.fieldId !== field.id || state.tick - rec.tick > 1) {
       rec = { fieldId: field.id, dx: 0, dz: 0, seconds: 0, tick: state.tick };
@@ -3148,19 +3094,34 @@ export const fields = {
     const shell = this._familyShell || (this._familyShell = createFamilyShell());
     const list = this._kernel && typeof this._kernel.list === 'function' ? this._kernel.list() : EMPTY_SNAPSHOT;
     const step = Number.isFinite(dt) ? dt : (Number.isFinite(this._familyDt) ? this._familyDt : 1 / 60);
-    readFieldFamily({
-      state,
-      fields: list,
-      now: nowOf(state),
-      dt: step,
-      pinWatch: this._pinWatch,
-      massFields: this._massStateFields,
-      prevPins: this._familyPrevPins,
-      prevMines: this._familyPrevMines,
-      familySlice: this._familySlice || (this._familySlice = createFamilySlice()),
-      diag: this._familyDiag || (this._familyDiag = createFamilyDiag()),
-      isPrimed: (entity) => this._isPrimedLight(entity, state),
-    }, shell);
+    let input = Object.hasOwn(this, '_familyReadInput') ? this._familyReadInput : null;
+    if (!input) {
+      const owner = this;
+      input = this._familyReadInput = {
+        state: null,
+        fields: EMPTY_SNAPSHOT,
+        now: 0,
+        dt: 1 / 60,
+        pinWatch: null,
+        massFields: null,
+        prevPins: null,
+        prevMines: null,
+        familySlice: null,
+        diag: null,
+        isPrimed: (entity) => owner._isPrimedLight(entity, input.state),
+      };
+    }
+    input.state = state;
+    input.fields = list;
+    input.now = nowOf(state);
+    input.dt = step;
+    input.pinWatch = this._pinWatch;
+    input.massFields = this._massStateFields;
+    input.prevPins = this._familyPrevPins;
+    input.prevMines = this._familyPrevMines;
+    input.familySlice = this._familySlice || (this._familySlice = createFamilySlice());
+    input.diag = this._familyDiag || (this._familyDiag = createFamilyDiag());
+    readFieldFamily(input, shell);
     rt.familyRead = shell;
   },
 
@@ -3271,7 +3232,10 @@ export const FAMILY_BOLTS_PER_TICK = 256;
 export const FAMILY_MINES_PER_TICK = 64;
 
 function createFamilySlice() {
-  return { boltCursor: 0, boltPass: 0, lastBoltSweep: 0, mineCursor: 0, boltRows: new Map(), mineRows: new Map() };
+  return {
+    boltCursor: 0, boltPass: 0, lastBoltSweep: 0, mineCursor: 0,
+    boltRows: new Map(), mineRows: new Map(), samplePoint: { x: 0, z: 0 },
+  };
 }
 
 function createFamilyDiag() {
@@ -3286,6 +3250,7 @@ function resetFamilySlice(slice) {
   slice.mineCursor = 0;
   if (slice.boltRows && typeof slice.boltRows.clear === 'function') slice.boltRows.clear();
   if (slice.mineRows && typeof slice.mineRows.clear === 'function') slice.mineRows.clear();
+  if (slice.samplePoint) { slice.samplePoint.x = 0; slice.samplePoint.z = 0; }
 }
 
 function resetFamilyDiag(diag) {
@@ -3311,6 +3276,28 @@ function bucketSource(state, key, type) {
   const ready = !!(entityIndexMarked(index) && index.ready === true && Array.isArray(index[key]));
   if (ready) return { source: index[key], ready: true };
   return { source: (state && state.entityList) || null, ready: false, type };
+}
+
+function makeEmptyRow() {
+  return {};
+}
+
+function makeContributorRow() {
+  return { id: null, kind: null, ax: 0, az: 0 };
+}
+
+function prevHasMine(prevMines, id) {
+  return !!(prevMines && typeof prevMines.has === 'function' && prevMines.has(id));
+}
+
+function prevAddMine(prevMines, prevIsMap, id, generation) {
+  if (!prevMines) return;
+  if (prevIsMap) prevMines.set(id, generation);
+  else if (typeof prevMines.add === 'function') prevMines.add(id);
+}
+
+function prevDeleteMine(prevMines, id) {
+  if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(id);
 }
 
 function takeRow(pool, index, make) {
@@ -3546,7 +3533,7 @@ function writeSample(row, fields, x, z, now) {
     const field = fields[i];
     if (!field || !fieldContainsPoint(field, x, z)) continue;
     fieldRawAcceleration(field, x, z, _famRaw, null);
-    const contrib = takeRow(contributors, n, () => ({ id: null, kind: null, ax: 0, az: 0 }));
+    const contrib = takeRow(contributors, n, makeContributorRow);
     contrib.id = field.id;
     contrib.kind = field.kind;
     contrib.ax = _famRaw.ax;
@@ -3661,7 +3648,7 @@ export function readFieldFamily(input, shell) {
     const status = gooStatus(state, tracked);
     _famFrame.x = bomb.vel && Number.isFinite(bomb.vel.x) ? bomb.vel.x : 0;
     _famFrame.z = bomb.vel && Number.isFinite(bomb.vel.z) ? bomb.vel.z : 0;
-    const cloud = takeRow(out.edge.clouds, i, () => ({}));
+    const cloud = takeRow(out.edge.clouds, i, makeEmptyRow);
     cloud.id = bomb.id;
     cloud.ownerId = data.ownerId != null ? data.ownerId : null;
     cloud.x = bomb.pos.x;
@@ -3713,7 +3700,7 @@ export function readFieldFamily(input, shell) {
   for (let i = 0; i < _held.length && pinCount < FIELD_FAMILY_READ.maxPins; i++) {
     const entity = _held[i];
     const field = massFields.get(entity);
-    const row = takeRow(out.pin.rows, pinCount, () => ({}));
+    const row = takeRow(out.pin.rows, pinCount, makeEmptyRow);
     writeHeldPin(row, entity, field, state);
     _heldSet.add(entity);
     _heldSet.add(String(entity.id));
@@ -3729,7 +3716,7 @@ export function readFieldFamily(input, shell) {
       const entity = sortedWatch[i];
       if (!entity || _heldSet.has(entity) || _heldSet.has(String(entity.id))) continue;
       const field = containingPinField(fields, entity);
-      const row = takeRow(out.pin.rows, pinCount, () => ({}));
+      const row = takeRow(out.pin.rows, pinCount, makeEmptyRow);
       writeRefusedPin(row, entity, field, state, isPrimed);
       if (row.reason === 'unaffected') continue;
       pinCount++;
@@ -3746,7 +3733,7 @@ export function readFieldFamily(input, shell) {
   for (let i = 0; i < _releasedIds.length && pinCount < FIELD_FAMILY_READ.maxPins; i++) {
     const id = _releasedIds[i];
     const entity = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
-    const row = takeRow(out.pin.rows, pinCount, () => ({}));
+    const row = takeRow(out.pin.rows, pinCount, makeEmptyRow);
     blankPin(row);
     row.id = id;
     row.phase = 'released';
@@ -3771,20 +3758,22 @@ export function readFieldFamily(input, shell) {
 
   _tools.length = 0;
   for (let i = 0; i < fields.length; i++) pushTool(fields[i]);
-  const samplePoint = { x: 0, z: 0 };
+  const samplePoint = slice.samplePoint || (slice.samplePoint = { x: 0, z: 0 });
+  samplePoint.x = 0;
+  samplePoint.z = 0;
   let sampleCount = 0;
   if (_tools.length) {
     if (bestOverlap(samplePoint) && sampleCount < FIELD_FAMILY_READ.maxSamples) {
-      writeSample(takeRow(out.bend.samples, sampleCount, () => ({})), fields, samplePoint.x, samplePoint.z, now);
+      writeSample(takeRow(out.bend.samples, sampleCount, makeEmptyRow), fields, samplePoint.x, samplePoint.z, now);
       sampleCount++;
     }
     outsideSample(samplePoint);
     if (!pointInsideAny(fields, samplePoint.x, samplePoint.z) && sampleCount < FIELD_FAMILY_READ.maxSamples) {
-      writeSample(takeRow(out.bend.samples, sampleCount, () => ({})), fields, samplePoint.x, samplePoint.z, now);
+      writeSample(takeRow(out.bend.samples, sampleCount, makeEmptyRow), fields, samplePoint.x, samplePoint.z, now);
       sampleCount++;
     }
     if (player && pointInsideAny(_tools, player.pos.x, player.pos.z) && sampleCount < FIELD_FAMILY_READ.maxSamples) {
-      writeSample(takeRow(out.bend.samples, sampleCount, () => ({})), fields, player.pos.x, player.pos.z, now);
+      writeSample(takeRow(out.bend.samples, sampleCount, makeEmptyRow), fields, player.pos.x, player.pos.z, now);
       sampleCount++;
     }
     if (sampleCount < FIELD_FAMILY_READ.maxSamples) {
@@ -3798,7 +3787,7 @@ export function readFieldFamily(input, shell) {
         if (Math.hypot(prev.x - ix, prev.z - iz) < 2) duplicate = true;
       }
       if (!duplicate) {
-        writeSample(takeRow(out.bend.samples, sampleCount, () => ({})), fields, ix, iz, now);
+        writeSample(takeRow(out.bend.samples, sampleCount, makeEmptyRow), fields, ix, iz, now);
         sampleCount++;
       }
     }
@@ -3923,7 +3912,7 @@ export function readFieldFamily(input, shell) {
       slice.boltRows.delete(id);
       continue;
     }
-    Object.assign(takeRow(out.bend.projectiles, shotCount, () => ({})), entry.row);
+    Object.assign(takeRow(out.bend.projectiles, shotCount, makeEmptyRow), entry.row);
     shotCount++;
   }
   out.bend.projectiles.length = shotCount;
@@ -3940,15 +3929,6 @@ export function readFieldFamily(input, shell) {
   const prevIsMap = !!(prevMines && typeof prevMines.get === 'function'
     && typeof prevMines.set === 'function' && typeof prevMines.has === 'function'
     && typeof prevMines.delete === 'function');
-  const prevHasMine = (id) => !!(prevMines && typeof prevMines.has === 'function' && prevMines.has(id));
-  const prevAddMine = (id, generation) => {
-    if (!prevMines) return;
-    if (prevIsMap) prevMines.set(id, generation);
-    else if (typeof prevMines.add === 'function') prevMines.add(id);
-  };
-  const prevDeleteMine = (id) => {
-    if (prevMines && typeof prevMines.delete === 'function') prevMines.delete(id);
-  };
   const mBucket = bucketSource(state, 'mines', 'mine');
   const mSource = mBucket.source;
   const mLen = mSource ? mSource.length : 0;
@@ -3967,7 +3947,7 @@ export function readFieldFamily(input, shell) {
       minesScanned++;
       if (!mine.pos) {
         slice.mineRows.delete(mine.id);
-        prevDeleteMine(mine.id);
+        prevDeleteMine(prevMines, mine.id);
         continue;
       }
       let inside = null;
@@ -3994,7 +3974,7 @@ export function readFieldFamily(input, shell) {
       // slice aging: prevMines carries the generation even after the
       // mineRows entry ages out, and a match here keeps it.
       let entry = slice.mineRows.get(mine.id);
-      let was = prevHasMine(mine.id);
+      let was = prevHasMine(prevMines, mine.id);
       if (was || entry) {
         const generation = occupantGenerationOf(mine);
         const storedGeneration = prevIsMap ? prevMines.get(mine.id) : undefined;
@@ -4006,13 +3986,13 @@ export function readFieldFamily(input, shell) {
             slice.mineRows.delete(mine.id);
             entry = null;
           }
-          prevDeleteMine(mine.id);
+          prevDeleteMine(prevMines, mine.id);
           was = false;
         }
       }
       if (!inside && !was) {
         slice.mineRows.delete(mine.id);
-        prevDeleteMine(mine.id);
+        prevDeleteMine(prevMines, mine.id);
         continue;
       }
       const profile = fieldBodyProfile(mine, state, _famProfile);
@@ -4057,8 +4037,8 @@ export function readFieldFamily(input, shell) {
       row.az = _famAccel.az;
       // Only visited ids retire from prevMines; unvisited mines keep their
       // was history for a later left/breakout row, with its generation.
-      if (inside) prevAddMine(mine.id, entry.generation);
-      else prevDeleteMine(mine.id);
+      if (inside) prevAddMine(prevMines, prevIsMap, mine.id, entry.generation);
+      else prevDeleteMine(prevMines, mine.id);
     }
     slice.mineCursor = cursor;
   }
@@ -4067,7 +4047,7 @@ export function readFieldFamily(input, shell) {
   for (const [id, entry] of slice.mineRows) {
     if (!entry.entity || entry.entity.alive === false) {
       slice.mineRows.delete(id);
-      prevDeleteMine(id);
+      prevDeleteMine(prevMines, id);
       continue;
     }
     // GP05: expire known replacements before publishing — authoritative
@@ -4078,14 +4058,14 @@ export function readFieldFamily(input, shell) {
     const occupant = entitiesMap ? entitiesMap.get(id) : null;
     if (entry.entity.id !== id || (occupant && occupant !== entry.entity)) {
       slice.mineRows.delete(id);
-      prevDeleteMine(id);
+      prevDeleteMine(prevMines, id);
       continue;
     }
     if (entry.generation != null) {
       const generation = occupantGenerationOf(entry.entity);
       if (generation != null && generation !== entry.generation) {
         slice.mineRows.delete(id);
-        prevDeleteMine(id);
+        prevDeleteMine(prevMines, id);
         continue;
       }
     }
@@ -4094,7 +4074,7 @@ export function readFieldFamily(input, shell) {
       continue;
     }
     if (mineCount < FIELD_FAMILY_READ.maxMines) {
-      Object.assign(takeRow(out.breakout.mines, mineCount, () => ({})), entry.row);
+      Object.assign(takeRow(out.breakout.mines, mineCount, makeEmptyRow), entry.row);
       mineCount++;
     }
   }

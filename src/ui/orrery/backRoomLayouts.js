@@ -23,7 +23,7 @@ const CRD = room('locker-row');
 const FIT = room('refit-bay');
 const TREE = `:is(${PIL}, ${LAB})`;
 
-const CSS = `
+const buildStyles = () => `
 @media not all and (min-width:1100px) and (min-height:640px) { ${A} > .sf-place { display:none !important; } }
 @layer base {
   ${MIS} .orr-extent--foot { display:none !important; }
@@ -263,4 +263,4 @@ ${WIDE} {
 @keyframes sf-room-word { from { translate:-46px 0; opacity:0; } to { translate:0 0; } }
 `;
 
-export function injectBackRoomLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-back-room-style', fitUnits(CSS) + roomScale(`:is(${[SET, REC, ACH, CDX, MIS, PIL, LAB, CRD].join(', ')})`)); }
+export function injectBackRoomLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-back-room-style', () => fitUnits(buildStyles()) + roomScale(`:is(${[SET, REC, ACH, CDX, MIS, PIL, LAB, CRD].join(', ')})`)); }

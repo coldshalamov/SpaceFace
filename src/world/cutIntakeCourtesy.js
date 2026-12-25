@@ -9,14 +9,14 @@ import { COMMODITIES } from '../data/commodities.js';
 import { hullEnvelopeWu, resolveCollisionProxyManifest, proxyOuterRadiusWu,
   resolveCorridorAxisWorld } from '../data/collisionProxyManifests.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { isPlainObject } from '../core/jsonTree.js';
+import { finiteXZ } from '../core/math.js';
 
 const SECTOR = 'sector_hyperion_cut', CUT = 'station_hyperion_cut';
 const NYX = 'station_nyx_march', HESPER = 'fence_hesper_quill', MEDICINE = 'cmdty_medical';
 export const CUT_INTAKE_COURTESY_S = 30;
 const CLEARANCE = 48, APPROACH_WU = 900, MAX_ROWS = 32;
 const ores = new Set(COMMODITIES.filter(c => c.category === 'raw ore' && c.consumedBy.includes('refinery')).map(c => c.id));
-const point = p => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const object = o => !!o && typeof o === 'object' && !Array.isArray(o);
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const stamp = n => Number.isFinite(n) && n >= 0;
 
@@ -54,11 +54,11 @@ function missionForIntake(state, now) {
 
 function carriesOre(entity) {
   const manifest = entity.data?.cargoManifest;
-  if (!object(manifest) || !positive(manifest.totalQty) || !Array.isArray(manifest.lines)
+  if (!isPlainObject(manifest) || !positive(manifest.totalQty) || !Array.isArray(manifest.lines)
     || !manifest.lines.length || manifest.lines.length > MAX_ROWS) return false;
   let total = 0, ore = 0;
   for (const line of manifest.lines) {
-    if (!object(line) || !positive(line.qty) || typeof line.commodityId !== 'string') return false;
+    if (!isPlainObject(line) || !positive(line.qty) || typeof line.commodityId !== 'string') return false;
     total += line.qty;
     if (ores.has(line.commodityId)) ore += line.qty;
   }
@@ -66,11 +66,11 @@ function carriesOre(entity) {
 }
 
 function validToken(token, now) {
-  return object(token) && typeof token.missionId === 'string' && token.missionId.length > 0 && token.missionId.length <= 128
+  return isPlainObject(token) && typeof token.missionId === 'string' && token.missionId.length > 0 && token.missionId.length <= 128
     && stamp(token.acceptedAt_s) && stamp(token.startedAt_s) && token.startedAt_s <= now
     && token.acceptedAt_s <= token.startedAt_s
     && token.until_s === token.startedAt_s + CUT_INTAKE_COURTESY_S
-    && point(token.offset) && Math.hypot(token.offset.x, token.offset.z) <= 5000;
+    && finiteXZ(token.offset) && Math.hypot(token.offset.x, token.offset.z) <= 5000;
 }
 
 // Only the compact ship lane is consulted. Saturated or stale indices receive normal
@@ -84,7 +84,7 @@ function clearAdmission(index, entity, station, mission, offset, envelope) {
   for (const other of ships) {
     if (!other || other === entity || other.alive === false) continue;
     if (other.data?.ai?.cutIntakeCourtesy?.missionId === mission.id) return false;
-    if (!point(other.pos)) return false;
+    if (!finiteXZ(other.pos)) return false;
     const clearance = envelope + hullEnvelopeWu(other) + CLEARANCE;
     if (!Number.isFinite(clearance)) return false;
     const u = lengthSq ? Math.max(0, Math.min(1,
@@ -102,14 +102,14 @@ export function applyCutIntakeCourtesy(runtime, entry, entity, now) {
     || state.ui?.docked || !stamp(now) || entry.control || entry.threatId != null
     || !job || job.corrupt || job.interrupted || job.kind !== 'hauler' || job.phase !== 'transit'
     || entry.sectorId !== SECTOR || !entity || entity.alive === false || entity.type !== 'ship'
-    || !point(entity.pos) || !data || data.trafficRole !== 'hauler' || data.ceresCausalDisabled
+    || !finiteXZ(entity.pos) || !data || data.trafficRole !== 'hauler' || data.ceresCausalDisabled
     || (data.activityActorSlotId != null && data.activityActorSlotId !== 'hyperion_yard_hauler')
     || data.towAttachmentId != null || entry.towAttachmentId != null || job.payload?.role === 'tug'
     || data.jobId !== job.id || data.worldRecordId !== entry.worldRecordId
     || typeof entry.worldRecordId !== 'string' || !entry.worldRecordId
     || state.entities?.get(entity.id) !== entity || entry.entityId !== entity.id
     || state.npcJobs?.byId?.[job.id] !== entry || !carriesOre(entity)
-    || !object(data.ai) || isPlayerWanted(state)) return false;
+    || !isPlainObject(data.ai) || isPlayerWanted(state)) return false;
   const route = job.route;
   if (!Array.isArray(route) || route.length < 2 || route.length > MAX_ROWS) return false;
   const targetId = transitTargetId(job);
@@ -121,10 +121,10 @@ export function applyCutIntakeCourtesy(runtime, entry, entity, now) {
   const station = index.byStationId.get(CUT);
   const player = state.entities.get(state.playerId);
   if (!station || station.alive === false || station.type !== 'station' || station.data?.stationId !== CUT
-    || state.entities.get(station.id) !== station || !point(station.pos)
-    || !player || player.alive === false || player.type !== 'ship' || !point(player.pos)) return false;
+    || state.entities.get(station.id) !== station || !finiteXZ(station.pos)
+    || !player || player.alive === false || player.type !== 'ship' || !finiteXZ(player.pos)) return false;
   const stock = state.economy?.markets?.[CUT]?.[MEDICINE];
-  if (!object(stock) || !Number.isFinite(stock.stock) || stock.stock < 0
+  if (!isPlainObject(stock) || !Number.isFinite(stock.stock) || stock.stock < 0
     || !Number.isFinite(stock.baseEq) || stock.baseEq <= 0 || stock.stock >= stock.baseEq) return false;
   const workerDistance = Math.hypot(entity.pos.x - station.pos.x, entity.pos.z - station.pos.z);
   if (workerDistance > APPROACH_WU || Math.hypot(player.pos.x - station.pos.x, player.pos.z - station.pos.z) > APPROACH_WU) return false;

@@ -19,7 +19,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const argv = process.argv.slice(2);
+let argv = process.argv.slice(2);
+if (argv[0] === '--focused') {
+  const { focusedTestArgs } = await import('../lib/locate.mjs');
+  try {
+    argv = await focusedTestArgs(argv.slice(1));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
+}
 const sep = argv.indexOf('--');
 if (sep < 0 || sep === argv.length - 1) {
   console.error('usage: node scripts/test-kit/own-tree.mjs [--base=<commit>] --own=<path>[,<path>...] -- <command> [args...]');
@@ -103,7 +112,7 @@ if (wanted.length) {
 writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
 console.log(`own-tree: serving ${served.length} files at ${requested} (${base.slice(0, 11)}), own: ${own.join(', ') || '(none)'}`);
 
-const importFlag = '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href;
+const importFlag = served.length ? '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href : '';
 const env = {
   ...process.env,
   SPACEFACE_HEAVY_SLOT: '1',

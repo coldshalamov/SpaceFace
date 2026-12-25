@@ -5,6 +5,7 @@
 // identities feed simulation consumers (traffic, resources, law, encounter selection, POI affinity)
 // without creating another world authority.
 
+import { clamp } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import { dangerIndex, SECTORS } from './sectors.js';
 import { zonesForSector } from './sectorZones.js';
@@ -89,10 +90,6 @@ const ZONE_POCKET_HAZARD = Object.freeze({
   nebula_fog: 'nebula',
   radiation_field: 'radiation',
 });
-
-function clamp(value, lo, hi) {
-  return value < lo ? lo : value > hi ? hi : value;
-}
 
 function frozenRecord(input) {
   return Object.freeze(Object.fromEntries(Object.entries(input || {}).map(([key, value]) => [key, Number(value) || 0])));

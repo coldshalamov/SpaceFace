@@ -1,13 +1,14 @@
 // Pure, deterministic circuit geometry. Neither Three.js nor world-state writers belong here.
-const finitePoint = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
+import { finiteXZ } from '../core/math.js';
+
 export const circuitLaps = (p) => Math.max(1, Math.min(100, Math.round(Number(p?.laps) || 1)));
 
 /** Normal into a checkpoint. Gate zero is the grid; closed courses explicitly repeat it at end. */
 export function gateApproach(gates, index, out = {}) {
-  if (!Array.isArray(gates) || gates.length < 2 || !finitePoint(gates[index])) return null;
+  if (!Array.isArray(gates) || gates.length < 2 || !finiteXZ(gates[index])) return null;
   const b = gates[index];
   const a = index > 0 ? gates[index - 1] : gates[1];
-  if (!finitePoint(a)) return null;
+  if (!finiteXZ(a)) return null;
   const sign = index > 0 ? 1 : -1;
   const dx = (b.x - a.x) * sign;
   const dz = (b.z - a.z) * sign;
@@ -22,7 +23,7 @@ export function gateApproach(gates, index, out = {}) {
 
 /** Swept plane intersection, not the frame endpoint. Returns the time fraction, or null. */
 export function planeCrossFraction({ prev, pos, vel, from, gate, radius }) {
-  if (![prev, pos, from, gate].every(finitePoint) || !(Number.isFinite(radius) && radius > 0)) return null;
+  if (![prev, pos, from, gate].every(finiteXZ) || !(Number.isFinite(radius) && radius > 0)) return null;
   const dx = gate.x - from.x, dz = gate.z - from.z;
   const length = Math.hypot(dx, dz);
   if (!(length > 1e-6)) return null;
@@ -30,7 +31,7 @@ export function planeCrossFraction({ prev, pos, vel, from, gate, radius }) {
   const before = (prev.x - gate.x) * nx + (prev.z - gate.z) * nz;
   const after = (pos.x - gate.x) * nx + (pos.z - gate.z) * nz;
   if (!(before < 0 && after >= 0 && after > before)) return null;
-  if (vel && (!finitePoint(vel) || vel.x * nx + vel.z * nz <= 0)) return null;
+  if (vel && (!finiteXZ(vel) || vel.x * nx + vel.z * nz <= 0)) return null;
   const t = -before / (after - before);
   const x = prev.x + (pos.x - prev.x) * t - gate.x;
   const z = prev.z + (pos.z - prev.z) * t - gate.z;
@@ -38,7 +39,7 @@ export function planeCrossFraction({ prev, pos, vel, from, gate, radius }) {
 }
 
 export function segmentProjection(pos, a, b, out = {}) {
-  if (![pos, a, b].every(finitePoint)) return null;
+  if (![pos, a, b].every(finiteXZ)) return null;
   const dx = b.x - a.x, dz = b.z - a.z;
   const length = Math.hypot(dx, dz);
   const t = length > 1e-6
@@ -137,7 +138,7 @@ export function circuitPacePoint(gates, distance, out = {}) {
 export function advanceCircuit(params, sample) {
   const { prev, pos, vel, gates, previousTime, now } = sample;
   const events = [];
-  if (!Array.isArray(gates) || gates.length < 2 || !finitePoint(prev) || !finitePoint(pos)
+  if (!Array.isArray(gates) || gates.length < 2 || !finiteXZ(prev) || !finiteXZ(pos)
       || !Number.isFinite(params.raceStartSimS) || !Number.isFinite(now)
       || !Number.isFinite(previousTime) || now < previousTime) return events;
   let lastFraction = -1;

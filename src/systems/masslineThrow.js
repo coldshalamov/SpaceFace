@@ -18,6 +18,7 @@
 // Listens to the player's own cut (`tether:cut`, emitted by tetherGameplay._cutActive before the
 // tether mirror clears, so strain, load and phase still describe the line that let go). Writes only
 // its own state.massline2.throw subtree (outside the sim-snapshot whitelist and the save schema).
+import { finite } from '../core/math.js';
 import { MASSIVE_ANCHOR_MIN_MASS } from '../combat/masslineTargetScoring.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
@@ -78,17 +79,17 @@ export function isThrowableRock(entity) {
 export const masslineThrow = {
   id: 'masslineThrow',
   name: 'masslineThrow',
+  updateActive: false,
 
   init(ctx) {
     this.destroy(); // Reinitialisation must not duplicate bus listeners.
     this.state = ctx.state;
     this.bus = ctx.bus;
-    this._pendingValidations = [];
-    this._unsubs = [];
+
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('tether:cut', (p) => this._onPlayerCut(p || {})));
       for (const name of ['save:loaded', 'game:new', 'game:started', 'sector:exit', 'sector:enter']) {
-        this._unsubs.push(this.bus.on(name, () => { this._pendingValidations = []; }));
+        this._unsubs.push(this.bus.on(name, () => this._resetValidations()));
       }
     }
   },
@@ -96,7 +97,12 @@ export const masslineThrow = {
   destroy() {
     for (const off of this._unsubs || []) { if (typeof off === 'function') off(); }
     this._unsubs = [];
+    this._resetValidations();
+  },
+
+  _resetValidations() {
     this._pendingValidations = [];
+    this.updateActive = false;
   },
 
   update(dt, state) {
@@ -190,6 +196,7 @@ export const masslineThrow = {
   },
 
   _queueValidation(state, releaseId, kind, entity) {
+    this.updateActive = true;
     this._pendingValidations.push({
       releaseId, kind, entityId: entity.id, source: 'massline', releaseTick: state.tick,
       // The occupant this entry was queued for. An id alone can name a reused slot by settle
@@ -237,6 +244,7 @@ export const masslineThrow = {
       this.bus.emit('massline:releaseValidated', receipt);
     }
     pending.length = kept;
+    this.updateActive = this._pendingValidations.length > 0;
   },
 };
 
@@ -246,5 +254,4 @@ function ensureThrowSubtree(state) {
   return root.throw;
 }
 
-function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }
 function clamp01(v) { return Math.max(0, Math.min(1, finite(v))); }

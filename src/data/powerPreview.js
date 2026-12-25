@@ -24,7 +24,7 @@ import {
 } from '../core/fields/fieldKernel.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { hasBlockingPanels, interceptSegment, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
-import { plowPlan, plowLaunchVelocity } from '../systems/plow.js';
+import { plowPlan, plowLaunchVelocity } from '../systems/plowPlan.js';
 import { queryPhysicalBodies, resolvePhysicalImpulse } from '../combat/physicalEffects.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { bombRadialDirection, bombSurfaceFalloff, integrateBombDrift } from '../combat/bombDynamics.js';
@@ -34,9 +34,9 @@ import {
   isForceableFieldBody, pilotFieldDurationMult, playerFieldSpec, pullMarkTargetEligible,
 } from '../core/fields/fieldReadModel.js';
 import { massSeedLaunchPlan, massSeedPick } from '../systems/massSeed.js';
-import { swarmFieldRadiusScale } from '../systems/playerModifiers.js';
+import { swarmFieldRadiusScale } from '../systems/runModifierReads.js';
 import { chargeThrowPlan } from './impulseChargeReadModel.js';
-import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombs.js';
+import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombRules.js';
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import {
   chargeCombo, chargeLoad, chargeHostEligible, pilotPowerReachScale, previewPowerDepthScale, visiblePowerTargets,
@@ -63,6 +63,7 @@ import {
   TELEKINESIS_MIN_EDGE_WU, salvoImpulse, telekinesisBoxCatches, telekinesisBoxQuery,
   telekinesisEligible, telekinesisImpulse,
 } from './telekinesis.js';
+import { numberOr } from '../core/math.js';
 
 /** Per-power preview tint (05 §7.2 — the same colour the rail and Cluster use). */
 export const POWER_PREVIEW_TINT = Object.freeze({ ...POWER_TINTS, gyre: 'white' });
@@ -88,7 +89,6 @@ const THROW_HORIZON_S = 3;        // a sticky charge still flying after 3 s draw
 const BLAST_LOOKAHEAD_WU = 160;   // bodies this far outside a later blast may drift into it
 const CHARGE_RADIUS = 1.2;
 
-const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const simNow = (state) => (Number.isFinite(state && state.simTime) ? state.simTime : ((state && state.tick) || 0) / 60);
 /**
  * The aimed power being previewed right now, or null. input.js publishes the newest live grip through
@@ -151,7 +151,7 @@ function bodiesNear(state, center, radius, contains = null) {
     const dormant = !(state.entities && typeof state.entities.get === 'function' && state.entities.get(e.id) === e);
     if (dormant && e.fieldResident === true && Number.isFinite(e.lastExactT) && now > e.lastExactT) {
       const dt = now - e.lastExactT;
-      view.pos = { x: e.pos.x + finite(e.vel && e.vel.x) * dt, z: e.pos.z + finite(e.vel && e.vel.z) * dt };
+      view.pos = { x: e.pos.x + numberOr(e.vel && e.vel.x) * dt, z: e.pos.z + numberOr(e.vel && e.vel.z) * dt };
     }
     ORIGINAL.set(view, e);
     out[i] = view;
@@ -188,12 +188,12 @@ const _inside = [];
 function fieldPath(e, profile, own, live, { now, baseStrength, expireS, drift = null, phases = null }) {
   const gated = fieldVelocityTermApplies(e, profile);
   let px = e.pos.x, pz = e.pos.z;
-  let vx = finite(e.vel && e.vel.x), vz = finite(e.vel && e.vel.z);
+  let vx = numberOr(e.vel && e.vel.x), vz = numberOr(e.vel && e.vel.z);
   const cx0 = own.center.x, cz0 = own.center.z;
   const path = [px, pz];
   const steps = Math.round(FIELD_HORIZON_S / STEP_S);
-  const baseDamping = finite(own.damping);
-  const baseFalloff = finite(own.falloff, 1.5);
+  const baseDamping = numberOr(own.damping);
+  const baseFalloff = numberOr(own.falloff, 1.5);
   const couple = couplingScale(profile);
   let frontLanded = false;
   for (let i = 0; i < steps; i++) {
@@ -251,7 +251,7 @@ function kickArrow(x, z, dvx, dvz) {
 function moveRow(e, path, extra = null) {
   const n = path.length;
   const row = {
-    id: e.id, targetGeneration: e.occupantGeneration ?? null, x: e.pos.x, z: e.pos.z, radius: finite(e.radius, 10) || 10,
+    id: e.id, targetGeneration: e.occupantGeneration ?? null, x: e.pos.x, z: e.pos.z, radius: numberOr(e.radius, 10) || 10,
     path, toX: path[n - 2], toZ: path[n - 1], shrug: false, marked: false,
   };
   return extra ? Object.assign(row, extra) : row;
@@ -278,8 +278,8 @@ function fieldMoves(state, player, spec, opts) {
   const own = normalizeField({ ...spec, id: `preview:${spec.kind}` });
   const now = simNow(state);
   const phases = own.kind === 'well' && collectorFitted(state) ? null : oneFeelPhaseTable(own.kind, pilotFieldDurationMult(own.kind, player, state));
-  const durationS = phases ? phases.punchS + phases.fadeS : finite(spec.durationS, Infinity);
-  const envelope = own.kind === 'sheet' ? Math.hypot(own.radius, finite(own.halfWidth)) : own.radius;
+  const durationS = phases ? phases.punchS + phases.fadeS : numberOr(spec.durationS, Infinity);
+  const envelope = own.kind === 'sheet' ? Math.hypot(own.radius, numberOr(own.halfWidth)) : own.radius;
   const bodies = bodiesNear(state, own.center, envelope, (e) => fieldContainsPoint(own, e.pos.x, e.pos.z));
   const moves = [];
   const held = state.fields?.plow?.held;
@@ -325,8 +325,8 @@ function blastKicks(state, player, { x, z, radius, impulse, falloff, t = 0, excl
   for (const e of bodies) {
     if (!e || e.id === excludeId || e.type === 'bomb') continue;
     if (!blastShoveEligible(e)) continue;
-    const bx = e.pos.x + finite(e.vel && e.vel.x) * t;
-    const bz = e.pos.z + finite(e.vel && e.vel.z) * t;
+    const bx = e.pos.x + numberOr(e.vel && e.vel.x) * t;
+    const bz = e.pos.z + numberOr(e.vel && e.vel.z) * t;
     const dx = bx - x, dz = bz - z;
     if (panels && interceptSegment(state, PYLON_CONTACT.BLAST, player.id, x, z, bx, bz, 0,
       { exemptId: e.id, ignoreStartInside: true })) continue;
@@ -376,7 +376,7 @@ function planPull(state, player, rail, opts) {
 function planShove(state, player, rail, opts) {
   // R17: Shove is the ship-centered repulsor pulse only; armed ordnance detonates on Bomb (4).
   const now = simNow(state);
-  const repCooling = finite(state.fields && state.fields.cooldowns && state.fields.cooldowns.repulsor) > now;
+  const repCooling = numberOr(state.fields && state.fields.cooldowns && state.fields.cooldowns.repulsor) > now;
   const center = { x: player.pos.x, z: player.pos.z };
   const spec = playerFieldSpec('repulsor', player, state);
   if (repCooling) {
@@ -424,10 +424,10 @@ function planBombDetonate(state, player) {
     // A capsule at/past its fuze detonates on its own this tick whether or not the key is pressed
     // — the live tick retires it before a press could ever see it, so it is never detonate-preview
     // ordnance. Counting it let a long-expired shell hijack the plan radius (swarm-forge-taps r6).
-    if (!(now < finite(d.detonateAt, Infinity))) continue;
+    if (!(now < numberOr(d.detonateAt, Infinity))) continue;
     const def = resolvedBombDef(d);
-    const t = Math.max(0, Math.min(finite(d.detonateAt, now + BOMB_DRIFT.warningS), now + BOMB_DRIFT.warningS) - now);
-    integrateBombDrift(drift, b.pos.x, b.pos.z, finite(b.vel && b.vel.x), finite(b.vel && b.vel.z), t, BOMB_DRIFT.dragPerS);
+    const t = Math.max(0, Math.min(numberOr(d.detonateAt, now + BOMB_DRIFT.warningS), now + BOMB_DRIFT.warningS) - now);
+    integrateBombDrift(drift, b.pos.x, b.pos.z, numberOr(b.vel && b.vel.x), numberOr(b.vel && b.vel.z), t, BOMB_DRIFT.dragPerS);
     if (!firstCenter) { firstCenter = { x: drift.x, z: drift.z }; firstRadius = def.radius; }
     if (def.field && def.field.kind === 'singularity') { areas.push(ring('field', drift.x, drift.z, def.radius)); continue; }
     areas.push(ring('blast', drift.x, drift.z, def.radius));
@@ -493,14 +493,14 @@ function planPin(state, player, rail) {
 
 function planChargeThrow(state, player) {
   const hull = player;
-  const throwCd = Math.max(0, finite(hull.data && hull.data.impulseCharges && hull.data.impulseCharges.throwCdT));
+  const throwCd = Math.max(0, numberOr(hull.data && hull.data.impulseCharges && hull.data.impulseCharges.throwCdT));
   const blocked = playerImpulseCharges(state) <= 0 ? 'No impulse charges in cargo'
     : throwCd > 0 ? `Arming — ${Math.ceil(throwCd)}s` : null;
   const plan = chargeThrowPlan(state, player);
   // A01-05 Wide Bore: the thrown plate stamps this scale at the throw; draw the resolved reach.
   const def = { ...plan.def, radius: plan.def.radius * swarmFieldRadiusScale(state) * pilotPowerReachScale(state) };
   if (plan.trap) {
-    const areas = [ring('trap', plan.pos.x, plan.pos.z, finite(def.triggerRadius, def.radius)), ring('armed', plan.pos.x, plan.pos.z, def.radius)];
+    const areas = [ring('trap', plan.pos.x, plan.pos.z, numberOr(def.triggerRadius, def.radius)), ring('armed', plan.pos.x, plan.pos.z, def.radius)];
     return { center: plan.pos, radius: def.radius, areas, moves: [], blocked, note: 'Repulsion trap — it fires when a hull comes close' };
   }
   // The plate flies straight (no drag) until it touches a hull, a rock or the live tow.
@@ -526,14 +526,14 @@ function planChargeThrow(state, player) {
     let bestD = Infinity;
     for (const h of hosts) {
       if (!chargeHostEligible(state, h, player.id, t)) continue;
-      const hx = h.pos.x + finite(h.vel && h.vel.x) * t, hz = h.pos.z + finite(h.vel && h.vel.z) * t;
+      const hx = h.pos.x + numberOr(h.vel && h.vel.x) * t, hz = h.pos.z + numberOr(h.vel && h.vel.z) * t;
       const dist = Math.hypot(sx - hx, sz - hz);
-      if (dist <= finite(h.radius, 6) + CHARGE_RADIUS + def.stickRadius && dist < bestD) { bestD = dist; stuck = h; }
+      if (dist <= numberOr(h.radius, 6) + CHARGE_RADIUS + def.stickRadius && dist < bestD) { bestD = dist; stuck = h; }
     }
     if (i % PATH_EVERY === 0 || stuck) route.push(sx, sz);
   }
   const areas = [{ kind: 'route', role: 'route', points: route }, ring('armed', sx, sz, def.radius)];
-  const host = stuck ? { id: stuck.id, targetGeneration: stuck.occupantGeneration ?? null, x: stuck.pos.x, z: stuck.pos.z, radius: finite(stuck.radius, 10) || 10 } : null;
+  const host = stuck ? { id: stuck.id, targetGeneration: stuck.occupantGeneration ?? null, x: stuck.pos.x, z: stuck.pos.z, radius: numberOr(stuck.radius, 10) || 10 } : null;
   return { center: { x: sx, z: sz }, radius: def.radius, areas, moves: [], host, blocked, note: 'Sticks — press Bomb again to detonate' };
 }
 
@@ -551,7 +551,7 @@ function planDriftBomb(state, player, rail) {
   // Drift until the fuze or the first craft the proximity fuze takes after arming, then the
   // warning beat (bombs._tickBombs / _findTriggerVictim).
   const craft = [];
-  const fuze = finite(def.fuzeS, 6);
+  const fuze = numberOr(def.fuzeS, 6);
   for (const e of indexedShipLikeScan(state)) {
     if (!e || !e.pos || !proximityTriggerEligible(e, { team: player.team }, player.id)) continue;
     craft.push(e);
@@ -566,8 +566,8 @@ function planDriftBomb(state, player, rail) {
     if (i % PATH_EVERY === 0) route.push(m.x, m.z);
     if (triggerAt == null && t >= BOMB_DRIFT.armS) {
       for (const e of craft) {
-        const ex = e.pos.x + finite(e.vel && e.vel.x) * t, ez = e.pos.z + finite(e.vel && e.vel.z) * t;
-        if (Math.hypot(ex - m.x, ez - m.z) <= def.triggerRadius + Math.max(0, finite(e.radius))) { triggerAt = t; trigger = e; break; }
+        const ex = e.pos.x + numberOr(e.vel && e.vel.x) * t, ez = e.pos.z + numberOr(e.vel && e.vel.z) * t;
+        if (Math.hypot(ex - m.x, ez - m.z) <= def.triggerRadius + Math.max(0, numberOr(e.radius))) { triggerAt = t; trigger = e; break; }
       }
     }
     const detAt = triggerAt != null ? triggerAt + BOMB_DRIFT.warningS : fuze;
@@ -591,10 +591,10 @@ function planDriftBomb(state, player, rail) {
         const ecology = body?.data?.ecology;
         if (!body?.alive || !body.pos || ecology?.siteId !== 'closed_refinery' || ecology.speciesId !== 'casket_worm'
             || !ordnanceClassVerdict(body).damage) continue;
-        const x = body.pos.x + finite(body.vel?.x) * tDet;
-        const z = body.pos.z + finite(body.vel?.z) * tDet;
+        const x = body.pos.x + numberOr(body.vel?.x) * tDet;
+        const z = body.pos.z + numberOr(body.vel?.z) * tDet;
         if (bombSurfaceFalloff(Math.hypot(x - m.x, z - m.z), body.radius, def.radius) > 0) {
-          areas.push(ring('casket-risk', x, z, Math.max(4, finite(body.radius)) + 2));
+          areas.push(ring('casket-risk', x, z, Math.max(4, numberOr(body.radius)) + 2));
         }
       }
       const waypoint = state.nav?.waypoint;
@@ -608,7 +608,7 @@ function planDriftBomb(state, player, rail) {
         // not a stationary prediction, and future pilot proximity can change the drive.
         const reach = faunaSelfTravelBound(faunaSpeciesById(ecology.speciesId), tDet);
         const distance = Math.hypot(mite.pos.x - m.x, mite.pos.z - m.z);
-        const edge = def.radius + Math.max(0, finite(mite.radius));
+        const edge = def.radius + Math.max(0, numberOr(mite.radius));
         if (distance < edge && distance + reach >= edge) {
           areas.push({ ...ring('mite-motion', mite.pos.x, mite.pos.z, mite.radius + 7), reach });
         }
@@ -659,7 +659,7 @@ function planRig(state, player, rail, opts) {
     moves.push(moveRow(e, path, { effect: row.push ? 'impulse' : 'capture' }));
   }
   spec.filters.types = ['ship'];
-  const drift = { x: finite(player.vel?.x), z: finite(player.vel?.z) };
+  const drift = { x: numberOr(player.vel?.x), z: numberOr(player.vel?.z) };
   const ships = fieldMoves(state, player, spec, { ...opts, selected, live: liveFields(state), drift });
   for (const move of ships.moves) if (!captures.has(move.id)) moves.push(move);
   return { ...plan('field'), target: ships.target };
@@ -743,12 +743,12 @@ function ropeBall(state) {
  */
 function swungSpeed(body, pilot) {
   return Math.min(Math.hypot(body.vel.x, body.vel.z),
-    Math.hypot(body.vel.x - finite(pilot.vel?.x), body.vel.z - finite(pilot.vel?.z)));
+    Math.hypot(body.vel.x - numberOr(pilot.vel?.x), body.vel.z - numberOr(pilot.vel?.z)));
 }
 
 /** The pilot's own speed once he has let go: a loaded Rope throws him on his way. */
 function speedAfterLetGo(state, pilot, ball, out) {
-  out.x = finite(pilot.vel?.x); out.z = finite(pilot.vel?.z);
+  out.x = numberOr(pilot.vel?.x); out.z = numberOr(pilot.vel?.z);
   const phase = state.player.tether?.phase;
   if (phase !== 'loaded' && phase !== 'overload') return;
   const speed = Math.hypot(out.x, out.z), mult = pilot.data?.derived?.signature?.launchMult;
@@ -762,7 +762,7 @@ function speedAfterLetGo(state, pilot, ball, out) {
  */
 function pilotShare(pilot, x, z, hx, hz, radius, dx, dz) {
   if ((x - _from.x) * (hx - dx) + (z - _from.z) * (hz - dz) >= 0) return Infinity; // they are coming apart
-  _hull.x = x; _hull.z = z; _hull.r = finite(pilot.radius, 8);
+  _hull.x = x; _hull.z = z; _hull.r = numberOr(pilot.radius, 8);
   return primitiveEntry(_hull, _from, radius, dx - hx, dz - hz);
 }
 
@@ -789,7 +789,7 @@ function mindHeading(state, tk, out) {
   if (!Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return false;
   // The drag so far; before one, the throw a tap here makes: away from the ship.
   let x = 0, z = 0;
-  if (tk.vectorFrom) { x = aim.x - finite(tk.vectorFrom.x); z = aim.z - finite(tk.vectorFrom.z); }
+  if (tk.vectorFrom) { x = aim.x - numberOr(tk.vectorFrom.x); z = aim.z - numberOr(tk.vectorFrom.z); }
   let length = Math.hypot(x, z);
   if (length < TELEKINESIS_MIN_EDGE_WU) { x = aim.x - player.pos.x; z = aim.z - player.pos.z; length = Math.hypot(x, z); }
   if (!(length > 0)) return false;
@@ -808,7 +808,7 @@ function gatherWalls(state, start, reach, radius) {
   for (let i = 0; i < solids.length; i++) {
     const e = solids[i];
     if (!e || e.type !== 'station' || e.alive === false || e.collides === false || !e.pos) continue;
-    const near = reach + finite(e.radius, 8);
+    const near = reach + numberOr(e.radius, 8);
     if (Math.abs(e.pos.x - start.x) > near || Math.abs(e.pos.z - start.z) > near) continue;
     const data = e.data || {};
     const box = data.roomDynamic === false ? data.foundryHallBox || data.levelSolidBox : null;
@@ -816,7 +816,7 @@ function gatherWalls(state, start, reach, radius) {
       const slab = _slabs[slabs] || (_slabs[slabs] = { kind: 'obb', x: 0, z: 0, rot: 0, hx: 0, hz: 0 });
       slabs++;
       slab.x = e.pos.x; slab.z = e.pos.z;
-      slab.rot = data.foundryPlate ? finite(e.rot) : 0; // the other two are footprints along the world's axes
+      slab.rot = data.foundryPlate ? numberOr(e.rot) : 0; // the other two are footprints along the world's axes
       slab.hx = data.foundryPlate ? data.foundryPlate.halfWidth : box.hx;
       slab.hz = data.foundryPlate ? data.foundryPlate.halfDepth : box.hz;
       _walls.push(slab);
@@ -844,7 +844,7 @@ function skipWhatLiesLow(state, half) {
   for (let i = 0; i < bodies.length; i++) {
     const e = bodies[i];
     if (!e || !e.pos || !FLOOR_LAW_LOOSE_TYPES.has(e.type)) continue;
-    const clear = Math.abs(finite(e.pos.y) - law.hoverY) - half;
+    const clear = Math.abs(numberOr(e.pos.y) - law.hoverY) - half;
     if (!(clear > 0)) continue;
     _size.radius = e.radius;
     // No box is taller than its radius, so only the few in between are measured.
@@ -915,7 +915,7 @@ function markSteer(state, player, speed) {
   const rule = player.data?.derived?.signature?.mark, mark = rule && state.player.hullMark;
   const goal = mark ? state.entities.get(mark.targetId) : null;
   if (!goal || goal.alive === false || (goal.occupantGeneration ?? null) !== mark.targetGeneration || speed < rule.minSpeed) return null;
-  const { x: gx, z: gz } = goal.pos, gvx = finite(goal.vel?.x), gvz = finite(goal.vel?.z), dt = TRAJECTORY_BUDGET.stepS;
+  const { x: gx, z: gz } = goal.pos, gvx = numberOr(goal.vel?.x), gvz = numberOr(goal.vel?.z), dt = TRAJECTORY_BUDGET.stepS;
   return { goalId: goal.id, steer(x, z, vx, vz, t, out) {
     if (t >= rule.steerS) return out;
     steerToward(rule, x, z, vx, vz, gx + gvx * t, gz + gvz * t, gvx, gvz, dt, _aim);
@@ -957,7 +957,7 @@ function throwPlan(state, player, ball, radius, dir, strength, aboard, rope) {
     points[points.length - 1] += uz * on;
     const body = state.entities.get(hit.id);
     const ship = body && body.alive !== false && (body.type === 'ship' || body.type === 'drone')
-      && isHostileToPlayer(body, finite(player.team), state);
+      && isHostileToPlayer(body, numberOr(player.team), state);
     if (ship && (!rope || (strength != null && body.data?.boss == null && haulBreaks({
       closing: ((_exit.x - hitBody.vx) * x + (_exit.z - hitBody.vz) * z) / apart,
       coreSpeed: speed, targetMass: body.mass, strength,
@@ -1011,28 +1011,28 @@ export function planHeldThrow(state) {
     if (!ball) return null;
     const push = caught.size > 1 || ball.type === 'mine' ? salvoImpulse : telekinesisImpulse;
     push(tk.level, tk.boxes, ball, _aim, _exit, hasRelic(state, 'relic_counterweight'));
-    _exit.x = finite(ball.vel?.x) + _exit.x / ball.mass;
-    _exit.z = finite(ball.vel?.z) + _exit.z / ball.mass;
-    _away.x = finite(player.vel?.x); _away.z = finite(player.vel?.z);
-    return throwPlan(state, player, ball, Math.max(1, finite(ball.radius, 8)), _aim, null, 0, false);
+    _exit.x = numberOr(ball.vel?.x) + _exit.x / ball.mass;
+    _exit.z = numberOr(ball.vel?.z) + _exit.z / ball.mass;
+    _away.x = numberOr(player.vel?.x); _away.z = numberOr(player.vel?.z);
+    return throwPlan(state, player, ball, Math.max(1, numberOr(ball.radius, 8)), _aim, null, 0, false);
   }
   const ball = ropeBall(state);
   if (!ball || !(swungSpeed(ball, player) > HAUL.breakSpeed)) return null;
   speedAfterLetGo(state, player, ball, _away);
-  _exit.x = finite(ball.vel.x); _exit.z = finite(ball.vel.z);
+  _exit.x = numberOr(ball.vel.x); _exit.z = numberOr(ball.vel.z);
   const speed = Math.hypot(_exit.x, _exit.z);
   const hold = state.lineProgression?.presentationHold;
   const mine = hold && hold.targetId === ball.id
     && (hold.occupantGeneration == null || ball.occupantGeneration == null || hold.occupantGeneration === ball.occupantGeneration);
   const strength = mine && Number.isFinite(hold.strength) ? hold.strength : null;
-  const radius = Math.max(1, mine && hold.lumpRadius > 0 ? hold.lumpRadius : finite(ball.radius, 8));
+  const radius = Math.max(1, mine && hold.lumpRadius > 0 ? hold.lumpRadius : numberOr(ball.radius, 8));
   // A haul goes through loose wreckage of its own making; any other throw is stopped by it.
   if (strength != null) {
     const wrecks = indexedTypeScan(state, 'wrecks');
     for (let i = 0; i < wrecks.length; i++) if (wrecks[i]?.type === 'wreck') _skipIds.add(wrecks[i].id);
   }
   _heading.x = _exit.x / speed; _heading.z = _exit.z / speed;
-  return throwPlan(state, player, ball, radius, _heading, strength, mine ? finite(hold.aboard) : 0, true);
+  return throwPlan(state, player, ball, radius, _heading, strength, mine ? numberOr(hold.aboard) : 0, true);
 }
 
 /**

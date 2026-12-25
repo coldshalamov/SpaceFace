@@ -5,6 +5,7 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_PLATE_STAMPED = 'jobs13:vestaPlate:stamped';
 
@@ -21,10 +22,6 @@ export const J13_PLATE_TUNING = Object.freeze({
   sprayActiveFrac: 0.5,
   payCr: 1400,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export function coolantSprayActive(simTime) {
   const T = J13_PLATE_TUNING;
@@ -59,7 +56,7 @@ export const jobPlateWithYourName = {
 
     if (!this._spawned) {
       if (state.world.vestaPlateStamped === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const plate = this.helpers.spawnEntity({
@@ -78,7 +75,7 @@ export const jobPlateWithYourName = {
     if (!plate.data) plate.data = {};
     if (!Number.isFinite(plate.data.workingHeat)) plate.data.workingHeat = 1.0;
 
-    if (!this._hailed && dist(player.pos, plate.pos) <= 300) {
+    if (!this._hailed && distXZDefaulted(player.pos, plate.pos) <= 300) {
       this._hailed = true;
       if (this.bus) {
         this.bus.emit('jobs13:vestaPlate:hailed', { t: now });
@@ -107,7 +104,7 @@ export const jobPlateWithYourName = {
     plate.pos.z += plate.vel.z * dt;
 
     // The coolant fall: catch the spray and the steam takes the plate.
-    if (dist(plate.pos, T.coolantFall) <= T.quenchRadiusWu && coolantSprayActive(now)) {
+    if (distXZDefaulted(plate.pos, T.coolantFall) <= T.quenchRadiusWu && coolantSprayActive(now)) {
       this._done = true;
       if (this.bus) {
         this.bus.emit('jobs13:vestaPlate:quenched', { t: now });
@@ -128,7 +125,7 @@ export const jobPlateWithYourName = {
     }
 
     // Delivered hot.
-    if (dist(plate.pos, T.berth) <= T.berthRadiusWu) {
+    if (distXZDefaulted(plate.pos, T.berth) <= T.berthRadiusWu) {
       this._done = true;
       state.world.vestaPlateStamped = true;
       if (this.bus) {

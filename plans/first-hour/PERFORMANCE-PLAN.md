@@ -18,6 +18,46 @@ One row for each integrated batch, newest first. See the [director's order](../.
 
 The source rows ran on a machine busy with builders and with different preparation. They show the range and do not show a speedup. The pass line and the loading targets are under [Target](#target).
 
+## Measure flight first
+
+Run `npm run flight -- HEAD` for local edits or substitute the starting commit. One game lock covers
+both builds, with the source order randomized. Each plays the Swarm and Adventure openings under fire
+for 20 seconds apiece on the same hardware GPU and fixed 720 Balanced settings.
+
+Check world seconds per real second and picture age alongside the combined draw rate. A lower p95 gap
+helps even on a capped display. The frame table identifies the largest page cost and the reply table
+samples worker turns. The page can drain several turns per frame. Earlier builds may lack worker samples.
+These are submitted pictures in the openings. Use the round 6 route below for sustained combat.
+
+On Windows, exit 75 means this machine needs room. The flight pair needs 11.5 GiB available including
+the reserve, plus Windows commit and disk space. Let one agent run it when the host is ready.
+`SF_LOCK_ROOM_WAIT_S=0` skips waiting for memory and keeps the safety limits.
+
+## Reading the fight benchmark
+
+Run `npm run fight` for ordinary Swarm 12. Add `-- --scene=adventure` for the Adventure fight
+or `-- --crowd=30` for sustained Swarm pressure. The command runs 300 warmup steps and measures 520.
+Use `-- --profile` to see which systems and operations account for the time.
+
+To isolate a hitch, choose one probe. Use `--gc` to correlate pauses with ticks,
+`--alloc-profile` for V8 allocation sites, `--alloc-by-system` for approximate heap deltas,
+or `--walks` for direct entity list traversals. For a save spike, run
+`npm run fight -- --scene=adventure --warm=900 --steps=900 --save-profile --gc`.
+The save rows time the synchronous capture and name the expensive sections. Zero captures
+means the measured window missed the save. Remove the probes for the speed comparison.
+
+For a before/after comparison append `--source-baseline=<commit>`. The runner captures changed JavaScript under
+`src/` once, handles additions, moves and deletions, and randomizes the first side then alternates for three pairs with two seconds between runs.
+Use `--rounds=1 --cooldown-ms=0` for a quick comparison. It reports a throughput
+ratio only when final state and population agree. Add `--source-modules=src/core/physics.js,src/core/csrGrid.js`
+to isolate an edit. Named modules must exist and load on both sides. Both versions share the current runner,
+assets, native binaries, fixtures and unchanged files. Keep those fixed for the run. Use a separate process per
+test file when checking native physics or AI, since some of those suites install global providers.
+
+- `meanMs`, `p95`, `p99` and `over16` cover worker commands, including reply packing. Compare the final hash and fight census before drawing timing conclusions.
+- `wallS` and `measuredSimS` cover the same interval. `simTime` includes setup and warmup. The pressure run calls the wave materializer between steps to replace losses. Its time is in `crowd.topUpMs` and `wallS`. Ordinary wave arrivals still count against their step.
+- These measurements exclude drawing and input-to-display latency. A faster refill can dominate the crowded benchmark while leaving frame times nearly unchanged.
+
 ## December 19 integration check
 
 Source 143991ae7b, hardware Chromium, Intel 7D45 D3D11, 1280×720, one session. Both doors accepted thrust, produced moving frames and paused. Swarm retired to title. No console warnings or errors. Canvas comparisons suppress the HUD. These are source observations, not retail FPS or physical-phone acceptance.

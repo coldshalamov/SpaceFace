@@ -9,8 +9,8 @@
 // phosphor for a reading, the Hand's amber only on the one chosen thing, red only for a threat.
 import { arcD, ticksD, polar } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
+import { round2 } from '../../core/math.js';
 
-const q = (n) => Math.round(n * 100) / 100;
 const clamp01 = (n) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -48,7 +48,7 @@ function arcText(cx, cy, r, text, { lower = false, size = 9, cls = 'orr-arc-engr
   const id = uid('orr-arc-tp');
   const [lx, ly] = polar(cx, cy, r, 270);
   const [rx, ry] = polar(cx, cy, r, 90);
-  const d = `M ${q(lx)} ${q(ly)} A ${r} ${r} 0 0 ${lower ? 0 : 1} ${q(rx)} ${q(ry)}`;
+  const d = `M ${round2(lx)} ${round2(ly)} A ${r} ${r} 0 0 ${lower ? 0 : 1} ${round2(rx)} ${round2(ry)}`;
   return `<path id="${id}" d="${d}" fill="none" stroke="none"/>`
     + `<text class="${cls}" font-size="${size}" text-anchor="middle"><textPath href="#${id}" startOffset="50%">${esc(text)}</textPath></text>`;
 }
@@ -113,7 +113,7 @@ export function archivePlateSvg({ entries = [], current = -1, starts = [], top =
       const a = s * span;
       const [x0, y0] = polar(C, C, ENTRY_R - 12, a);
       const [x1, y1] = polar(C, C, ENTRY_R + 14, a);
-      majors.push(`M ${q(x0)} ${q(y0)} L ${q(x1)} ${q(y1)}`);
+      majors.push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
     }
     if (majors.length) parts.push(`<path class="orr-arc-start" d="${majors.join(' ')}"/>`);
     if (current >= 0 && current < n) {
@@ -180,7 +180,7 @@ export function missionDialSvg({ progress = 0, time = null, urgent = false } = {
   if (p > 0.004) {
     const d = p >= 0.999 ? inner : arcD(C, C, 88, 0, 360 * p);
     const [hx, hy] = polar(C, C, 88, 360 * p);
-    parts.push(`<path class="orr-mdial__prog-bloom" d="${d}" pathLength="1"/><path class="orr-mdial__prog" d="${d}" pathLength="1"/><circle class="orr-mdial__bead" cx="${q(hx)}" cy="${q(hy)}" r="3"/>`);
+    parts.push(`<path class="orr-mdial__prog-bloom" d="${d}" pathLength="1"/><path class="orr-mdial__prog" d="${d}" pathLength="1"/><circle class="orr-mdial__bead" cx="${round2(hx)}" cy="${round2(hy)}" r="3"/>`);
   }
   return `<svg class="orr-svg orr-mdial__svg" viewBox="0 0 240 240" aria-hidden="true" focusable="false">${parts.join('')}</svg>`;
 }
@@ -198,7 +198,7 @@ export function missionDialGhostSvg({ progress = 0 } = {}) {
   if (p > 0.004) {
     const d = p >= 0.999 ? ring : arcD(C, C, R, 0, 360 * p);
     const [hx, hy] = polar(C, C, R, 360 * p);
-    parts.push(`<path class="orr-mdial__ghost-prog" d="${d}"/><circle class="orr-mdial__ghost-bead" cx="${q(hx)}" cy="${q(hy)}" r="2.6"/>`);
+    parts.push(`<path class="orr-mdial__ghost-prog" d="${d}"/><circle class="orr-mdial__ghost-bead" cx="${round2(hx)}" cy="${round2(hy)}" r="2.6"/>`);
   }
   return `<svg class="orr-svg orr-mdial__ghost-svg" viewBox="0 0 240 240" aria-hidden="true" focusable="false">${parts.join('')}</svg>`;
 }
@@ -235,11 +235,11 @@ export function archiveHoverSvg(i, n) {
   const x2 = x1 + dir * 12;
   const y2 = y1 + dy;
   const x3 = x2 + dir * 22;
-  const path = `M ${q(x0)} ${q(y0)} L ${q(x1)} ${q(y1)} L ${q(x2)} ${q(y2)} L ${q(x3)} ${q(y2)}`;
+  const path = `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)} L ${round2(x2)} ${round2(y2)} L ${round2(x3)} ${round2(y2)}`;
   const svg = `<svg class="orr-svg cx-hover" viewBox="0 0 400 400" aria-hidden="true" focusable="false">`
     + `<path class="cx-hover__bloom" d="${arc}"/><path class="cx-hover__arc" d="${arc}"/>`
     + `<path class="cx-hover__leader-bloom" d="${path}"/><path class="cx-hover__leader" d="${path}"/>`
-    + `<circle class="cx-hover__pip" cx="${q(x3)}" cy="${q(y2)}" r="2.6"/></svg>`;
+    + `<circle class="cx-hover__pip" cx="${round2(x3)}" cy="${round2(y2)}" r="2.6"/></svg>`;
   return { svg, x: x3 / 400, y: y2 / 400, side: toLeft ? 'left' : 'right' };
 }
 
@@ -251,15 +251,15 @@ export function archiveHoverSvg(i, n) {
 export function archiveWedgeSvg({ w, h, x0, y0, x1, top, bottom }) {
   const W = Math.max(1, Math.round(w));
   const H = Math.max(1, Math.round(h));
-  const fan = `M ${q(x0)} ${q(y0)} L ${q(x1)} ${q(top)} L ${q(x1)} ${q(bottom)} Z`;
-  const edges = `M ${q(x0)} ${q(y0)} L ${q(x1)} ${q(top)} M ${q(x0)} ${q(y0)} L ${q(x1)} ${q(bottom)}`;
+  const fan = `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(top)} L ${round2(x1)} ${round2(bottom)} Z`;
+  const edges = `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(top)} M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(bottom)}`;
   // the fill is light graded from the graduation (brightest) out to the rail; the edges are light with a bloom
   const g = uid('cx-wedge-g');
   return `<svg class="cx-wedge__svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true" focusable="false">`
-    + `<defs><linearGradient id="${g}" gradientUnits="userSpaceOnUse" x1="${q(x0)}" y1="0" x2="${q(x1)}" y2="0">`
+    + `<defs><linearGradient id="${g}" gradientUnits="userSpaceOnUse" x1="${round2(x0)}" y1="0" x2="${round2(x1)}" y2="0">`
     + `<stop offset="0" stop-color="rgb(236,230,216)" stop-opacity=".2"/><stop offset="1" stop-color="rgb(236,230,216)" stop-opacity=".06"/></linearGradient></defs>`
     + `<path class="cx-wedge__fan" fill="url(#${g})" d="${fan}"/><path class="cx-wedge__bloom" d="${edges}"/><path class="cx-wedge__edge" d="${edges}"/>`
-    + `<circle class="cx-wedge__pip" cx="${q(x0)}" cy="${q(y0)}" r="3.4"/></svg>`;
+    + `<circle class="cx-wedge__pip" cx="${round2(x0)}" cy="${round2(y0)}" r="3.4"/></svg>`;
 }
 
 /**
@@ -274,7 +274,7 @@ export function createLadderHand(host, { className = 'orr-arc-hand', nodeY = nul
   hand.className = className;
   hand.setAttribute('aria-hidden', 'true');
   let shownOnce = false;
-  const paint = (y) => { if (hand.style) hand.style.transform = `translate3d(0, ${q(y)}px, 0)`; };
+  const paint = (y) => { if (hand.style) hand.style.transform = `translate3d(0, ${round2(y)}px, 0)`; };
   const spring = createSpring({ value: 0, preset: 'swing', onUpdate: paint });
   // Rects are the screen's pixels; the hand moves in the host's own (a zoomed screen scales them).
   const yOf = (row) => {

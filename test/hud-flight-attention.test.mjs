@@ -16,6 +16,7 @@ import {
   formatRosterCount,
   hudJobFromState,
   markFirstUseHint,
+  masslineInstrumentLoad,
   masslineInstrumentReadout,
   masslineInstrumentVisible,
   OPENING_INSTRUCTION_WINDOW_S,
@@ -1058,11 +1059,14 @@ test('roster stays reachable and collapses to a count at rest', () => {
 test('Massline instrument is analog while latched and absent when cut', () => {
   assert.equal(masslineInstrumentVisible(null), false);
   assert.equal(masslineInstrumentVisible({ active: false }), false);
-  const live = masslineInstrumentReadout({ active: true, load: 0.7, restLength: 48, phase: 'loaded' });
+  const tether = { active: true, load: 0.7, restLength: 48, phase: 'loaded' };
+  const live = masslineInstrumentReadout(tether);
   assert.ok(live);
   assert.equal(live.releaseOpen, true);
   assert.equal(live.length, 48);
-  assert.match(HUD_SRC, /masslineInstrumentReadout/);
+  assert.equal(masslineInstrumentLoad(tether), live.load);
+  assert.equal(masslineInstrumentLoad({ active: true, strain: 1.2 }), 1);
+  assert.match(HUD_SRC, /Math\.max\(masslineInstrumentLoad\(tether\), envelope\)/);
   assert.doesNotMatch(HUD_SRC, /paintTetherControlChips\(/);
 });
 

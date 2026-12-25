@@ -8,10 +8,13 @@ import {
   distance2,
   hashUnit,
   saturate,
+  compareIdKeys,
+  resultFreezer,
   stableId,
   wrapAngle,
 } from './contracts.js';
-import { normalizeCombatDoctrineId } from './combatDoctrine.js';
+import { commandContacts } from './perception.js';
+import { normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from './factionBehavior.js';
 import { TWIST_CLAUSES, WING_COMPOSITION_GRAMMAR } from '../data/combatDefs.js';
 import { squadCallsign } from '../data/factionDoctrines.js';
@@ -35,7 +38,7 @@ export class SquadCommander {
     this.seed = seed >>> 0;
     this.trace = trace;
     this.config = Object.freeze({ ...DEFAULTS, ...config });
-    this.freeze = config.freezeResults === false ? identity : Object.freeze;
+    this.freeze = resultFreezer(config.freezeResults);
     this.squads = new Map();
     // Survives unregisterSquad. A roster rebuild drops the squad object and
     // would otherwise accept the next body that reuses the leader id.
@@ -101,11 +104,9 @@ export class SquadCommander {
         bestObjective: null, bestTether: null,
       },
       tacticCandidatesScratch: [],
-      capabilityScratch: new Set(),
+      rosterScratch: null,
       targetAssignmentsScratch: new Map(),
-      targetLoadScratch: new Map(),
       hostileTargetsScratch: [],
-      assignmentMembersScratch: [],
       // The occupant token accepted for members[0]. A later frame with the same id and a
       // different token is a recycled body, not a new order to follow it.
       // Restored from acceptedLeaderGeneration so a roster rebuild does not clear it.
@@ -140,22 +141,18 @@ export class SquadCommander {
   update(squadId, tick, perceptionsByMember, director = null) {
     const squad = this.squads.get(squadId);
     if (!squad) throw new Error(`unknown squad: ${squadId}`);
+    // Continue rebinds member identities and roles after registerSquad.
+    // Derive the fixed seat order and offsets from the final binding.
+    const roster = squad.rosterScratch ??= prepareSeats(squad);
     const perceptions = squad.perceptionsScratch;
     perceptions.length = 0;
     for (const member of squad.members) {
       const perception = perceptionsByMember.get(member.id);
       if (perception && perception.self) perceptions.push(perception);
     }
-    const contacts = mergeContacts(perceptions, this.freeze, squad.contactMergeScratch,
-      squad.contactsScratch, Boolean(this.trace), squad.contactSummaryScratch);
+    mergeContacts(squad, perceptions, this.freeze, Boolean(this.trace));
     const summary = squad.contactSummaryScratch;
-    const focus = selectFocusTarget(
-      perceptions,
-      contacts,
-      squad.focusTargetId,
-      tick - squad.focusSinceTick,
-      this.config,
-    );
+    const focus = selectFocusTarget(squad, perceptions, tick, this.config);
     const nextFocusId = focus ? focus.id : null;
     if (nextFocusId !== squad.focusTargetId) {
       squad.focusTargetId = nextFocusId;
@@ -164,29 +161,23 @@ export class SquadCommander {
 
     const candidates = this._tacticCandidates(squad, tick, perceptions, director);
     applyTwistWeights(squad, candidates);
-    // Only the winner and the current-tactic lookup consume this order live; a traced
-    // commander still receives the full sorted candidates the trace publishes.
-    let selected;
-    if (this.trace) {
-      candidates.sort(compareTacticCandidates);
-      selected = candidates[0];
-    } else {
-      selected = candidates[0];
-      for (let i = 1; i < candidates.length; i++) {
-        if (compareTacticCandidates(candidates[i], selected) < 0) selected = candidates[i];
-      }
+    // Traces publish a complete ranking. Live orders only need two entries.
+    if (this.trace) candidates.sort(compareTacticCandidates);
+    let selected = candidates[0], current = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = candidates[i];
+      if (candidate.id === squad.currentTactic) current = candidate;
+      if (!this.trace && i && compareTacticCandidates(candidate, selected) < 0) selected = candidate;
     }
-    const current = candidates.find((candidate) => candidate.id === squad.currentTactic);
     const dwell = tick - squad.tacticSinceTick;
-    const urgentRetreat = (director && director.command && director.command.type === 'order_retreat')
-      || profileRetreatRequired(squad, perceptions);
+    const urgentRetreat = summary.urgentRetreat;
     if (!urgentRetreat && current && dwell < this.config.minTacticTicks && selected.id !== current.id) selected = current;
     else if (!urgentRetreat && current && selected.id !== current.id && selected.utility < current.utility + this.config.switchMargin) selected = current;
     if (selected.id !== squad.currentTactic) {
       squad.currentTactic = selected.id;
       squad.tacticSinceTick = tick;
     }
-    const targetAssignments = allocateCombatTargets(squad, selected.id, contacts, focus, this.config.targetSwitchMargin);
+    const targetAssignments = allocateCombatTargets(squad, selected.id, focus, this.config.targetSwitchMargin);
 
     const leader = chooseLeaderPerception(squad, perceptions);
     this._rememberLeaderGeneration(squad.id, squad.members[0].id, squad.leaderOccupantGeneration);
@@ -195,6 +186,9 @@ export class SquadCommander {
         ? leader.self.rot
         : slewAngle(squad.formationHeading, leader.self.rot, this.config.formationTurnPerTick);
     }
+    const base = leader?.self?.pos || { x: 0, z: 0 };
+    const heading = Number.isFinite(squad.formationHeading) ? squad.formationHeading : (leader?.self?.rot ?? 0);
+    const c = Math.cos(heading), s = Math.sin(heading);
     const bestObjective = summary.bestObjective;
     const bestTether = summary.bestTether;
     const hostilesPresent = summary.hostileShips > 0;
@@ -212,9 +206,11 @@ export class SquadCommander {
       }
       const breakFormation = (squad.breakUntil.get(member.id) || -1) >= tick;
       if (!breakFormation) squad.breakReason.delete(member.id);
-      let formationSlot = formationSlotFor(squad, leader, index, squad.members.length);
-      const allocationActive = targetAssignments !== null && targetAssignments.has(member.id);
-      const assignedTarget = allocationActive ? targetAssignments.get(member.id) : null;
+      const local = roster.offsets[index];
+      let formationSlot = index === 0 ? { x: base.x, z: base.z }
+        : { x: base.x + c * local.z - s * local.x, z: base.z + s * local.z + c * local.x };
+      const allocationActive = targetAssignments !== null;
+      const assignedTarget = targetAssignments?.get(member.id) ?? null;
       let objective = objectiveFor(selected.id, role, focus, bestObjective, bestTether, perception,
         assignedTarget, allocationActive, hostilesPresent, freeze);
       if (withdrawal && member.id === withdrawal.wardId) {
@@ -294,22 +290,25 @@ export class SquadCommander {
   }
 
   _tacticCandidates(squad, tick, perceptions, director) {
-    const capabilities = capabilitySet(squad, perceptions, squad.capabilityScratch);
+    const roster = squad.rosterScratch;
+    let capabilities = roster.capabilities;
+    let profileRetreat = false, immune = false;
     const { hostileShips, objectives, firstObjectiveValue, exposedTether } = squad.contactSummaryScratch;
     let memberTetheredOverloads = false;
     let lowHullTotal = 0;
     let disabledTotal = 0;
     const hostilesPresent = hostileShips > 0;
     for (const perception of perceptions) {
-      lowHullTotal += 1 - perception.self.hullFraction;
-      disabledTotal += perception.self.disabled ? 1 : 0;
-      // Held-member detection lives on each member's own perception frame: the merged squad
-      // tether record keeps whichever endpoint fields arrived with the highest-confidence copy,
-      // so a member held by a line can be invisible to the merged contact (its targetId then
-      // points at another endpoint). Only a line an overload dash can actually snap justifies
-      // diverting a member mid-fight; a tether whose break policy ignores ship thrust (the
-      // standard player Massline) never resolves the objective while the wing is fighting, so
-      // the member must stay on ordinary combat orders instead.
+      const self = perception.self;
+      lowHullTotal += 1 - self.hullFraction;
+      disabledTotal += self.disabled ? 1 : 0;
+      capabilities |= tacticCapabilities(self.capabilities);
+      if (self.moraleImmune) immune = true;
+      else if (!immune && !profileRetreat) {
+        const behavior = normalizeFactionBehaviorProfile(self.factionBehavior) || squad.factionBehavior;
+        if (behavior && self.hullFraction <= behavior.retreatHullFraction) profileRetreat = true;
+      }
+      // A wing's best merged sighting can describe a different endpoint. Use the member's own frame.
       if (!memberTetheredOverloads && memberShouldOverload(perception, hostilesPresent)) {
         memberTetheredOverloads = true;
       }
@@ -318,19 +317,35 @@ export class SquadCommander {
     const lowHull = lowHullTotal / denom;
     const disabled = disabledTotal / denom;
     const outnumbered = saturate((hostileShips - perceptions.length) / denom);
-    const jitter = (id) => hashUnit(this.seed, squad.id, id, Math.floor(tick / 600)) * 0.08;
-    const candidates = squad.tacticCandidatesScratch || (squad.tacticCandidatesScratch = []);
-    candidates.length = 0;
-    const push = (id, utility, reason) => candidates.push({ id, utility: saturate(utility + jitter(id)), reason });
+    if (immune) profileRetreat = false;
+    const urgent = profileRetreat || director?.command?.type === 'order_retreat';
+    squad.contactSummaryScratch.urgentRetreat = urgent;
+    // The deterministic perturbation is constant throughout this ten-second
+    // window. Trace readers retain their own candidates, never live scratch.
+    const bucket = Math.floor(tick / 600);
+    if (roster.bucket !== bucket || roster.seed !== this.seed) {
+      roster.bucket = bucket;
+      roster.seed = this.seed;
+      roster.jitter = Object.create(null);
+    }
+    const candidates = squad.tacticCandidatesScratch;
+    let count = 0;
+    const push = (id, utility, reason) => {
+      const jitter = roster.jitter[id] ??= hashUnit(this.seed, squad.id, id, bucket) * 0.08;
+      const row = this.trace ? {} : (candidates[count] ?? {});
+      row.id = id;
+      row.utility = saturate(utility + jitter);
+      row.reason = reason;
+      candidates[count++] = row;
+    };
 
     const profile = squad.factionBehavior;
     const pursuit = profile ? profile.pursuitCommitment : 0.5;
-    const profileRetreat = profileRetreatRequired(squad, perceptions);
     push('hold_formation', (hostileShips ? 0.18 : 0.56) + (1 - pursuit) * 0.08, 'maintain cohesion while contact picture is weak');
     push('swarm_pincer', hostileShips ? 0.48 + (squad.doctrine === 'scavenger' ? 0.22 : 0) + pursuit * 0.16 : 0, 'split attack vectors around a perceived focus target');
-    push('standoff_focus', hostileShips && capabilities.has('ranged') ? 0.5 + (squad.doctrine === 'official' ? 0.2 : 0) + (1 - pursuit) * 0.16 : 0, 'concentrate ranged actions while preserving formation');
-    push('screen_tug_steal', objectives && (capabilities.has('tug') || capabilities.has('steal')) ? 0.62 + firstObjectiveValue * 0.2 : 0, 'screen a specialist while contesting the objective');
-    push('contain_and_disable', !profileRetreat && hostileShips && capabilities.has('disable')
+    push('standoff_focus', hostileShips && (capabilities & RANGED) ? 0.5 + (squad.doctrine === 'official' ? 0.2 : 0) + (1 - pursuit) * 0.16 : 0, 'concentrate ranged actions while preserving formation');
+    push('screen_tug_steal', objectives && (capabilities & SALVAGE) ? 0.62 + firstObjectiveValue * 0.2 : 0, 'screen a specialist while contesting the objective');
+    push('contain_and_disable', !profileRetreat && hostileShips && (capabilities & DISABLE)
       ? 0.55 + (squad.doctrine === 'official' ? 0.14 : 0)
         + (profile && profile.disableThenRun ? 0.24 : 0)
         + (profile ? profile.disableChance * 0.2 : 0)
@@ -338,14 +353,15 @@ export class SquadCommander {
       : 0, profile && profile.destroyTarget === false
       ? 'sampled nonlethal doctrine prioritizes disabling mobility'
       : 'disable mobility before capture or egress');
-    push('cut_and_scatter', exposedTether && capabilities.has('counter_tether_cut') ? 0.92 : 0, 'exposed hostile tether can be severed');
-    push('overload_and_break', memberTetheredOverloads && capabilities.has('counter_tether_overload') ? 0.96 : 0, 'tethered member has energy and overload capability');
+    push('cut_and_scatter', exposedTether && (capabilities & CUT) ? 0.92 : 0, 'exposed hostile tether can be severed');
+    push('overload_and_break', memberTetheredOverloads && (capabilities & OVERLOAD) ? 0.96 : 0, 'tethered member has energy and overload capability');
     // Survival cohorts still dodge, flank and break webs. Attrition cannot order them to
     // leave the arena indefinitely and strand a finite round with unreachable survivors.
-    if (!perceptions.some(perception => perception.self.moraleImmune)) push('fighting_retreat', (director && director.command && director.command.type === 'order_retreat') || profileRetreat
+    if (!immune) push('fighting_retreat', urgent
       ? 1
       : lowHull * 0.62 + disabled * 0.5 + outnumbered * 0.35,
     profileRetreat ? 'sampled hull retreat threshold' : 'explicit director retreat or observed wing attrition');
+    candidates.length = count;
     return candidates;
   }
 
@@ -355,7 +371,7 @@ export class SquadCommander {
       return squad ? freezeSquad(squad) : null;
     }
     const out = {};
-    for (const id of [...this.squads.keys()].sort(idSort)) out[String(id)] = freezeSquad(this.squads.get(id));
+    for (const id of [...this.squads.keys()].sort(compareIdKeys)) out[String(id)] = freezeSquad(this.squads.get(id));
     return Object.freeze(out);
   }
 }
@@ -369,16 +385,6 @@ function normalizeMember(member, index) {
     combatDoctrineId: normalizeCombatDoctrineId(member.combatDoctrineId),
     factionBehavior: normalizeFactionBehaviorProfile(member.factionBehavior),
   });
-}
-
-function profileRetreatRequired(squad, perceptions) {
-  if (perceptions.some(perception => perception.self.moraleImmune)) return false;
-  for (const perception of perceptions) {
-    const profile = normalizeFactionBehaviorProfile(perception.self && perception.self.factionBehavior)
-      || squad.factionBehavior;
-    if (profile && perception.self.hullFraction <= profile.retreatHullFraction) return true;
-  }
-  return false;
 }
 
 function assignRoles(members) {
@@ -463,12 +469,16 @@ function applyTwistWeights(squad, candidates) {
   }
 }
 
-function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary) {
+function mergeContacts(squad, perceptions, freeze, traceContacts) {
+  const merged = squad.contactMergeScratch, out = squad.contactsScratch;
+  const summary = squad.contactSummaryScratch, targets = squad.hostileTargetsScratch;
+  merged.clear();
+  targets.length = 0;
   // Only IDs and sighting verdicts escape into orders. Each slot holds
   // the winning fix by reference while this command is being computed.
   let count = 0;
   for (const perception of perceptions) {
-    for (const contact of perception.contacts) {
+    for (const contact of traceContacts ? perception.contacts : commandContacts(perception)) {
       const kind = contact.kind;
       if (kind === ContactKind.HAZARD || (!traceContacts && kind !== ContactKind.SHIP
         && kind !== ContactKind.OBJECTIVE && kind !== ContactKind.TETHER)) continue;
@@ -497,6 +507,8 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
     }
   }
   out.length = count;
+  // Reuse the merge table as the live target index for focus and assignments.
+  merged.clear();
   // A frozen merge used to sort `out` by kind|stableId solely to fix the first-objective
   // and best-tether ties below; downstream focus selection is order-independent and target
   // allocation re-sorts its targets, so reproduce those two picks directly instead.
@@ -512,7 +524,14 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
     const record = out[i];
     record.confidence = saturate(record.confidenceTotal / Math.max(1, record.confidenceSamples));
     const fix = record.best;
-    if (record.kind === ContactKind.SHIP && record.hostileVotes > 0) summary.hostileShips++;
+    if (record.kind === ContactKind.SHIP && record.hostileVotes > 0) {
+      summary.hostileShips++;
+      // A dissenting report can affect pressure without authorizing a target.
+      if (fix.alive !== false && record.hostileVotes > record.friendlyVotes) {
+        targets.push(record);
+        merged.set(record.id, record);
+      }
+    }
     if (record.hostileVotes > 0) summary.hostileContacts++;
     if (record.kind === ContactKind.OBJECTIVE) {
       if (sortedOrder) {
@@ -550,8 +569,6 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
     }
   }
   if (sortedOrder && summary.objectives > 0) summary.firstObjectiveValue = firstObjectiveCandidateValue;
-  merged.clear();
-  return out;
 }
 
 function scoreFocusContact(perceptions, contact) {
@@ -560,30 +577,21 @@ function scoreFocusContact(perceptions, contact) {
   return contact.confidence * 0.25 + contact.best.threat * 0.4 + distanceScore / Math.max(1, perceptions.length) * 0.25 + (contact.best.tethered ? 0.1 : 0);
 }
 
-function selectFocusTarget(perceptions, contacts, currentFocusId = null, focusDwell = Infinity, config = DEFAULTS) {
-  let best = null;
-  let bestScore = -Infinity;
-  let currentContact = null;
-  let currentScore = -Infinity;
-  for (const contact of contacts) {
-    if (contact.kind !== ContactKind.SHIP || contact.best.alive === false || contact.hostileVotes <= contact.friendlyVotes) continue;
-    const score = scoreFocusContact(perceptions, contact);
-    if (currentFocusId != null && contact.id === currentFocusId) {
-      currentContact = contact;
-      currentScore = score;
-    }
-    if (score > bestScore || (score === bestScore && stableId(contact.id) < stableId(best && best.id))) {
+function selectFocusTarget(squad, perceptions, tick, config) {
+  const id = squad.focusTargetId;
+  const current = id != null && squad.contactMergeScratch.get(id);
+  const currentScore = current ? scoreFocusContact(perceptions, current) : -Infinity;
+  const locked = tick - squad.focusSinceTick < (config.minFocusTicks ?? 90);
+  if (locked && Number.isFinite(currentScore)) return current;
+  let best = null, bestScore = -Infinity;
+  for (const target of squad.hostileTargetsScratch) {
+    const score = target === current ? currentScore : scoreFocusContact(perceptions, target);
+    if (score > bestScore || (score === bestScore && stableId(target.id) < stableId(best && best.id))) {
       bestScore = score;
-      best = contact;
+      best = target;
     }
   }
-  if (currentContact && best) {
-    const minFocusTicks = config?.minFocusTicks ?? 90;
-    const targetSwitchMargin = config?.targetSwitchMargin ?? 0.08;
-    if (focusDwell < minFocusTicks || (best.id !== currentContact.id && bestScore < currentScore + targetSwitchMargin)) {
-      return currentContact;
-    }
-  }
+  if (current && best && (locked || (best !== current && bestScore < currentScore + (config.targetSwitchMargin ?? 0.08)))) return current;
   return best;
 }
 
@@ -626,11 +634,22 @@ function chooseLeaderPerception(squad, perceptions) {
   return matched || other || null;
 }
 
-function formationSlotFor(squad, leaderPerception, index, count) {
-  const leader = leaderPerception && leaderPerception.self;
-  const base = leader ? leader.pos : { x: 0, z: 0 };
-  const rot = Number.isFinite(squad.formationHeading) ? squad.formationHeading : (leader ? leader.rot : 0);
-  if (index === 0) return { x: base.x, z: base.z };
+function prepareSeats(squad) {
+  const { members, roles } = squad;
+  // Preserve the normal role/id order within each disable priority group.
+  const gunners = members.filter(m => assignmentRoleRank(roles.get(m.id)) < 3);
+  gunners.sort((a, b) => assignmentRoleRank(roles.get(a.id)) - assignmentRoleRank(roles.get(b.id))
+    || compareIdKeys(a.id, b.id));
+  const disablersFirst = gunners.slice().sort((a, b) =>
+    Number(b.capabilities.includes('disable')) - Number(a.capabilities.includes('disable')));
+  let capabilities = 0;
+  for (const member of members) capabilities |= tacticCapabilities(member.capabilities);
+  const offsets = members.map((_, i) => localSlot(squad, i, members.length));
+  return { gunners, disablersFirst, capabilities, offsets };
+}
+
+function localSlot(squad, index, count) {
+  if (!index) return null;
   const spacing = squad.formationSpacing;
   let localX = 0, localZ = 0;
   if (squad.formation === 'line') {
@@ -646,8 +665,7 @@ function formationSlotFor(squad, leaderPerception, index, count) {
     localX = side * rank * spacing * 0.72;
     localZ = -rank * spacing;
   }
-  const c = Math.cos(rot), s = Math.sin(rot);
-  return { x: base.x + c * localZ - s * localX, z: base.z + s * localZ + c * localX };
+  return { x: localX, z: localZ };
 }
 
 function objectiveFor(tactic, role, focus, objective, tether, perception, assignedTarget = null,
@@ -688,16 +706,13 @@ function objectiveFor(tactic, role, focus, objective, tether, perception, assign
   return freezeObjective(ObjectiveKind.FOCUS, focus && focus.id, tactic, freeze, targetObservedBySquad(focus));
 }
 
-function allocateCombatTargets(squad, tactic, contacts, focus, targetSwitchMargin = 0.08) {
-  if (!['swarm_pincer', 'standoff_focus', 'contain_and_disable'].includes(tactic)) return null;
-  // mergeContacts has emptied its map and produced one ship per identity.
+function allocateCombatTargets(squad, tactic, focus, targetSwitchMargin = 0.08) {
+  if (tactic !== 'swarm_pincer' && tactic !== 'standoff_focus' && tactic !== 'contain_and_disable') return null;
   const byId = squad.contactMergeScratch;
   const targets = squad.hostileTargetsScratch;
-  targets.length = 0;
-  for (const contact of contacts) {
-    if (contact.kind !== ContactKind.SHIP || contact.best.alive === false || contact.hostileVotes <= contact.friendlyVotes) continue;
-    targets.push(contact);
-    byId.set(contact.id, contact);
+  for (const contact of targets) {
+    contact.remaining = attackerCapacity(contact);
+    contact.priority = finiteTargetPriority(contact);
   }
   const focusTheSoft = Boolean(squad.composition && squad.composition.twist === 'focus_the_soft');
   targets.sort((a, b) => {
@@ -711,66 +726,37 @@ function allocateCombatTargets(squad, tactic, contacts, focus, targetSwitchMargi
       const softDelta = softnessRank(a) - softnessRank(b);
       if (softDelta !== 0) return softDelta;
     }
-    const scoreA = finiteTargetPriority(a);
-    const scoreB = finiteTargetPriority(b);
-    return scoreB - scoreA || stableId(a.id).localeCompare(stableId(b.id));
+    return b.priority - a.priority || compareIdKeys(a.id, b.id);
   });
 
   const assignments = squad.targetAssignmentsScratch;
-  const loads = squad.targetLoadScratch;
   assignments.clear();
-  loads.clear();
-  const members = squad.assignmentMembersScratch;
-  members.length = 0;
-  for (const member of squad.members) {
-    assignments.set(member.id, null);
-    const role = squad.roles.get(member.id);
-    if (role === SquadRole.LEADER || role === SquadRole.STRIKER || role === SquadRole.SUPPORT) members.push(member);
-  }
-  members.sort((a, b) => {
-    // A contain-and-disable squad must put at least one authored disable verb in the fire lane.
-    // Otherwise the generic leader/striker ordering can consume a light target's two attacker
-    // slots before its disable-capable support member is considered, leaving a nominally
-    // non-lethal squad to fire only ordinary weapons forever.
-    if (tactic === 'contain_and_disable') {
-      const disableRank = Number(!a.capabilities.includes('disable'))
-        - Number(!b.capabilities.includes('disable'));
-      if (disableRank !== 0) return disableRank;
-    }
-    return assignmentRoleRank(squad.roles.get(a.id)) - assignmentRoleRank(squad.roles.get(b.id))
-      || stableId(a.id).localeCompare(stableId(b.id));
-  });
-
+  const roster = squad.rosterScratch;
+  const members = tactic === 'contain_and_disable' ? roster.disablersFirst : roster.gunners;
   const lastAssigned = squad.lastAssignedTargets;
   const priorityMargin = (targetSwitchMargin ?? 0.08) * 4;
   // Loads only increase, so the first non-full target never moves backwards.
   let cursor = 0;
   for (const member of members) {
-    while (cursor < targets.length
-      && (loads.get(targets[cursor].id) || 0) >= attackerCapacity(targets[cursor])) cursor++;
+    while (cursor < targets.length && targets[cursor].remaining === 0) cursor++;
     const topAvailable = cursor < targets.length ? targets[cursor] : null;
     let assigned = topAvailable;
-    const prevId = lastAssigned ? lastAssigned.get(member.id) : null;
+    const prevId = lastAssigned.get(member.id);
     if (prevId != null && topAvailable && topAvailable.id !== prevId) {
       const prev = byId.get(prevId);
       if (
         prev
-        && (loads.get(prev.id) || 0) < attackerCapacity(prev)
+        && prev.remaining > 0
         && (!focusTheSoft || softnessRank(prev) === softnessRank(topAvailable))
-        && finiteTargetPriority(topAvailable) <= finiteTargetPriority(prev) + priorityMargin
+        && topAvailable.priority <= prev.priority + priorityMargin
       ) {
         assigned = prev;
       }
     }
-    if (assigned) {
-      loads.set(assigned.id, (loads.get(assigned.id) || 0) + 1);
-    }
+    if (assigned) assigned.remaining--;
     assignments.set(member.id, assigned);
-    if (lastAssigned) {
-      lastAssigned.set(member.id, assigned ? assigned.id : null);
-    }
+    lastAssigned.set(member.id, assigned ? assigned.id : null);
   }
-  byId.clear();
   return assignments;
 }
 
@@ -798,53 +784,24 @@ function assignmentRoleRank(role) {
   return 3;
 }
 
-// Whether the member is the held endpoint of a line rather than its owner. A member anchoring a
-// tether of its own is the holder, not the held — it keeps working its own capture plan instead
-// of being diverted into an escape that was never aimed at it. The member's own contact frame
-// always includes its endpoint lines, so a tethered flag without a visible own-target line keeps
-// the benefit of the doubt (the same convention memberLineOverloadable uses).
-function memberHeldByForeignLine(perception) {
-  const self = perception && perception.self;
-  const selfId = self && self.id;
-  if (selfId == null || !self.tethered) return false;
-  const contacts = perception.contacts;
-  if (!Array.isArray(contacts)) return true;
-  let sawOwnLine = false;
-  for (const contact of contacts) {
-    if (!contact || contact.kind !== ContactKind.TETHER) continue;
-    if (contact.targetId !== selfId && contact.ownerId !== selfId) continue;
-    sawOwnLine = true;
-    if (contact.targetId === selfId) return true;
-  }
-  return !sawOwnLine;
-}
-
-// Whether a held member should divert into the canonical overload-dash escape. A line that can
-// actually snap under ship thrust always justifies it. A line whose break policy ignores thrust
-// — the standard player Massline — still justifies it while the wing is not in a firefight: an
-// idle held member works the rope loose as the authored counterplay beat, but a fighting member
-// keeps its combat orders so tethering a hostile cannot permanently disarm it.
+// A holder keeps its capture plan. A held ship tries to break a line
+// during combat only if thrust can snap it. A merged tether flag without
+// a visible endpoint still gives the member the benefit of the doubt.
 function memberShouldOverload(perception, hostilesPresent) {
-  if (!memberHeldByForeignLine(perception)) return false;
-  if (memberLineOverloadable(perception)) return true;
-  return !hostilesPresent;
-}
-
-// Whether the line holding this member can realistically be snapped by an overload dash. The
-// member's own tether contacts always include its endpoint lines, so an absent contact means the
-// tethered flag arrived through merged squad data and counterplay keeps the benefit of the doubt.
-function memberLineOverloadable(perception) {
-  const selfId = perception && perception.self && perception.self.id;
-  const contacts = perception && perception.contacts;
-  if (selfId == null || !Array.isArray(contacts)) return true;
-  let sawOwnLine = false;
+  const self = perception?.self;
+  if (self?.id == null || !self.tethered) return false;
+  const contacts = commandContacts(perception);
+  if (!Array.isArray(contacts)) return true;
+  let held = false, attached = false, canBreak = !hostilesPresent;
   for (const contact of contacts) {
-    if (!contact || contact.kind !== ContactKind.TETHER) continue;
-    if (contact.targetId !== selfId && contact.ownerId !== selfId) continue;
-    sawOwnLine = true;
-    if (Array.isArray(contact.tags) && contact.tags.includes('overloadable')) return true;
+    if (contact?.kind !== ContactKind.TETHER) continue;
+    if (contact.targetId !== self.id && contact.ownerId !== self.id) continue;
+    attached = true;
+    if (contact.targetId === self.id) held = true;
+    if (Array.isArray(contact.tags) && contact.tags.includes('overloadable')) canBreak = true;
+    if (held && canBreak) return true;
   }
-  return !sawOwnLine;
+  return !attached;
 }
 
 function freezeObjective(kind, targetId, reason, freeze = Object.freeze, targetObserved, extra) {
@@ -898,7 +855,7 @@ function stepSquadWithdrawal(squad, tick, perceptions, focus, leaderPerception) 
   const sameWard = previous && previous.wardId === wardId;
   const escaped = sameWard && wardEscaped(ward, previous, focus);
   const coverGone = sameWard && previous.coverId != null && !covererHealthy(perceptions, previous.coverId, wardId);
-  const blocked = sameWard && corridorBlocked(perceptions, previous.corridor, focus);
+  const blocked = sameWard && corridorBlocked(perceptions, previous.corridor);
   const stalled = sameWard && tick - (previous.stillSince || previous.sinceTick) >= WITHDRAWAL_STALL_TICKS;
   const expired = sameWard && tick - previous.sinceTick > WITHDRAWAL_COMMIT_TICKS;
   const leaderMoved = sameWard && previous.anchorLeaderGeneration != null && leaderRejected
@@ -984,13 +941,12 @@ function covererHealthy(perceptions, coverId, wardId) {
   return false;
 }
 
-function corridorBlocked(perceptions, corridor, focus) {
+function corridorBlocked(perceptions, corridor) {
   if (!corridor) return true;
   for (const perception of perceptions) {
-    for (const contact of perception.contacts || []) {
+    for (const contact of commandContacts(perception) || []) {
       if (!contact || contact.alive === false || !contact.pos) continue;
       if (contact.kind !== ContactKind.SHIP || contact.hostile !== true) continue;
-      if (focus && contact.id === focus.id && pointDistance(contact.pos, corridor) <= WITHDRAWAL_BLOCK) return true;
       if (pointDistance(contact.pos, corridor) <= WITHDRAWAL_BLOCK) return true;
     }
   }
@@ -1110,12 +1066,17 @@ function detectExplicitBreak(memberId, perception, director, tactic, role) {
   return null;
 }
 
-function capabilitySet(squad, perceptions, scratch = null) {
-  const out = scratch || new Set();
-  out.clear();
-  for (const member of squad.members) for (const capability of member.capabilities) out.add(capability);
-  for (const perception of perceptions) for (const capability of perception.self.capabilities) out.add(capability);
-  return out;
+const RANGED = 1, SALVAGE = 2, DISABLE = 4, CUT = 8, OVERLOAD = 16;
+function tacticCapabilities(names) {
+  let bits = 0;
+  for (const name of names) {
+    if (name === 'ranged') bits |= RANGED;
+    else if (name === 'tug' || name === 'steal') bits |= SALVAGE;
+    else if (name === 'disable') bits |= DISABLE;
+    else if (name === 'counter_tether_cut') bits |= CUT;
+    else if (name === 'counter_tether_overload') bits |= OVERLOAD;
+  }
+  return bits;
 }
 
 /** Hail, bark, or receipt in the squad's own callsign. Flavor only — no orders. */
@@ -1148,12 +1109,4 @@ function freezeSquad(squad) {
 function slewAngle(current, target, maxStep) {
   const delta = wrapAngle(target - current);
   return wrapAngle(current + clamp(delta, -maxStep, maxStep));
-}
-
-function idSort(a, b) {
-  return stableId(a).localeCompare(stableId(b));
-}
-
-function identity(value) {
-  return value;
 }

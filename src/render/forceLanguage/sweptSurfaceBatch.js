@@ -457,14 +457,13 @@ export class SweptSurfaceBatch {
     // matter and weapon discharges keep their own authored descriptors unchanged.
     this._compilesFieldPicture=fieldVolume&&name==='SF_FieldForceLanguage';
     this._fieldBodyOrdinal=0;
-    this._fieldRewrite=new Float32Array(SURFACE_FLOATS);
-    this.geometry=stripGeometry(fieldVolume?FIELD_SURFACE_ACROSS:SURFACE_ACROSS);this.attributes=[];this.dirty=new Uint8Array(NAMES.length);
-    // Identical-submission latch: _gen advances only when a written component
-    // actually changes, so end() can skip the coordinator commit entirely for
-    // a held surface (preserving unconsumed pending spans and the dormant
-    // replay latch) while count-only retirements and slot reuse still commit.
-    this._gen=0;this._committedCount=-1;this._committedGen=-1;this._committedMaterialVersion=-1;
-    this._unpublishedEnd=new Uint32Array(NAMES.length);
+    this._scratch = new Float32Array(SURFACE_FLOATS);
+    this.geometry = stripGeometry(fieldVolume ? FIELD_SURFACE_ACROSS : SURFACE_ACROSS);
+    this.attributes = [];
+    this._dirtyStart = new Uint32Array(NAMES.length);
+    this._dirtyEnd = new Uint32Array(NAMES.length);
+    this._dirty = false;
+    this._committedMaterialVersion = -1;
     for(const name of NAMES){
       const attr=new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(THREE.DynamicDrawUsage);
       this.geometry.setAttribute(name,attr);this.attributes.push(attr);
@@ -480,15 +479,13 @@ export class SweptSurfaceBatch {
     this.mesh=new THREE.InstancedMesh(this.geometry,this.material,capacity);
     this.mesh.name=name;this.mesh.frustumCulled=false;this.mesh.count=0;this.mesh.visible=false;
     this.mesh.renderOrder=16;
-    const identity=new THREE.Matrix4();for(let i=0;i<capacity;i++)this.mesh.setMatrixAt(i,identity);
-    this.mesh.instanceMatrix.needsUpdate=true;
     if(scene)scene.add(this.mesh);
     this.owner=registerDynamicBufferOwner(scene,{id:name,mesh:this.mesh,attributes:NAMES.map((name,i)=>({name,attribute:this.attributes[i]}))});
   }
   begin(time=0,reducedMotion=false,reducedFlash=false){
     if(this.disposed)return false;
     assertDynamicBufferOwnerWritable(this.owner);
-    this.count=0;this.dropped=0;this.dirty.fill(0);this._fieldBodyOrdinal=0;
+    this.count=0;this.dropped=0;this._fieldBodyOrdinal=0;
     const u=this.material.uniforms;
     u.uTime.value=Number.isFinite(time)?time:0;u.uMotion.value=reducedMotion?0:1;u.uFlash.value=reducedFlash?0.56:1;
     return true;
@@ -497,53 +494,63 @@ export class SweptSurfaceBatch {
   add(values){
     if(this.disposed)return false;
     if(this.count>=this.capacity){this.dropped++;return false;}
-    let source=values;
-    if(this._compilesFieldPicture){
-      source=rewriteFieldDescriptor(values,this._fieldBodyOrdinal,this._fieldRewrite);
-      if(advancesFieldBodyOrdinal(source))this._fieldBodyOrdinal++;
-    }
-    const item=this.count++,off=item*4;
-    let anyChanged=false;
-    for(let b=0;b<NAMES.length;b++){
-      const arr=this.attributes[b].array;let changed=false;
-      for(let c=0;c<4;c++){
-        const index=b*4+c;
-        const value=Math.fround(index<source.length ? source[index] : LEGACY_DEFAULTS[index-24]);
-        if(arr[off+c]!==value){arr[off+c]=value;changed=true;}
+    let source = values;
+    if (this._compilesFieldPicture) {
+      source = rewriteFieldDescriptor(values, this._fieldBodyOrdinal, this._scratch);
+      if (advancesFieldBodyOrdinal(source)) this._fieldBodyOrdinal++;
+    } else if (!(values instanceof Float32Array) || values.length < SURFACE_FLOATS) {
+      // Production composers already supply 36 floats. Round only legacy or external inputs.
+      source = this._scratch;
+      for (let i = 0; i < SURFACE_FLOATS; i++) {
+        source[i] = i < values.length ? values[i] : LEGACY_DEFAULTS[i - 24];
       }
-      if(changed){anyChanged=true;this.dirty[b]=1;if(this.owner)markDynamicBufferItems(this.owner,b,item);}
     }
-    if(anyChanged)this._gen++;
-    return true;
-  }
-  end(){
-    if(this.disposed)return;
-    const materialVersion=this.material.version;
-    const identical=this.count===this._committedCount&&this._gen===this._committedGen
-      &&materialVersion===this._committedMaterialVersion;
-    if(!identical){
-      // The coordinator clips undrawn writes on shrink. Remember only the
-      // high-water mark so regrowth restores those slots without per-item sets.
-      if(this.owner&&this.count!==this._committedCount){
-        const prior=Math.max(0,this._committedCount);
-        for(let b=0;b<NAMES.length;b++){
-          const binding=this.owner.bindings[b];
-          if(this.count<prior){
-            const end=Math.ceil(binding.pending.end/binding.itemSize);
-            if(end>this.count)this._unpublishedEnd[b]=Math.max(end,this._unpublishedEnd[b]);
-          }else{
-            const end=this._unpublishedEnd[b];
-            const span=Math.min(end,this.count)-prior;
-            if(span>0)markDynamicBufferItems(this.owner,b,prior,span);
-            if(end<=this.count)this._unpublishedEnd[b]=0;
-          }
+    const item = this.count++, off = item * 4;
+    const starts = this._dirtyStart, ends = this._dirtyEnd;
+    for (let b = 0; b < NAMES.length; b++) {
+      const array = this.attributes[b].array;
+      let changed = false;
+      for (let c = 0; c < 4; c++) {
+        const value = source[b * 4 + c];
+        if (array[off + c] !== value) {
+          array[off + c] = value;
+          changed = true;
         }
       }
-      if(this.owner)commitDynamicBufferOwner(this.owner,this.count);
-      else {this.mesh.count=this.count;for(let b=0;b<NAMES.length;b++)if(this.dirty[b])this.attributes[b].needsUpdate=true;}
-      this._committedCount=this.count;this._committedGen=this._gen;this._committedMaterialVersion=materialVersion;
+      if (!changed) continue;
+      // Submission is in slot order. Pay coordinator validation and range
+      // merging once per contiguous run, retaining gaps between changes.
+      const end = ends[b];
+      if (!end || end !== item) {
+        if (end && this.owner) markDynamicBufferItems(this.owner, b, starts[b], end - starts[b]);
+        starts[b] = item;
+      }
+      ends[b] = item + 1;
+      this._dirty = true;
     }
-    this.mesh.visible=this.count>0;
+    return true;
+  }
+  end() {
+    if (this.disposed) return;
+    this.mesh.visible = this.count > 0;
+    const version = this.material.version;
+    if (!this._dirty && this.mesh.count === this.count && version === this._committedMaterialVersion) return;
+    if (this._dirty) {
+      for (let b = 0; b < NAMES.length; b++) {
+        const end = this._dirtyEnd[b];
+        if (!end) continue;
+        const start = this._dirtyStart[b];
+        if (this.owner) markDynamicBufferItems(this.owner, b, start, end - start);
+        else this.attributes[b].needsUpdate = true;
+        this._dirtyEnd[b] = 0;
+      }
+      this._dirty = false;
+    }
+    // The coordinator retains unconsumed tail ranges while the draw count
+    // shrinks and exposes them again on regrowth, even for identical values.
+    if (this.owner) commitDynamicBufferOwner(this.owner, this.count);
+    else this.mesh.count = this.count;
+    this._committedMaterialVersion = version;
   }
   reproject(dx,dz){
     if(this.disposed||!this.mesh.count||(!dx&&!dz))return;
@@ -551,10 +558,9 @@ export class SweptSurfaceBatch {
     const attr=this.attributes[0],array=attr.array;
     const pivot=this.attributes[8],pa=pivot.array;
     for(let i=0;i<this.mesh.count;i++){array[i*4]+=dx;array[i*4+2]+=dz;pa[i*4]+=dx;pa[i*4+1]+=dz;}
-    this._gen++;
     if(this.owner){markDynamicBufferItems(this.owner,0,0,this.mesh.count);markDynamicBufferItems(this.owner,8,0,this.mesh.count);commitDynamicBufferOwner(this.owner,this.mesh.count);}
     else {attr.needsUpdate=true;pivot.needsUpdate=true;}
-    this._committedCount=this.mesh.count;this._committedGen=this._gen;this._committedMaterialVersion=this.material.version;
+    this._committedMaterialVersion = this.material.version;
   }
   dispose({disposeGpu=true}={}){
     if(this.disposed)return;this.disposed=true;

@@ -1,0 +1,91 @@
+# Every test file, on every push to master.
+#
+# check.yml runs a chosen list of commands. Nothing ran the rest, and hundreds of tests went red
+# without anyone seeing it. The whole suite is too heavy for the development laptop, so it runs
+# here, split across machines. The "report" job lists every failing file in the run summary:
+#   gh run view <id> --json jobs      which shards failed
+#   gh run download <id>              the failures-*.jsonl files (one JSON line per failing test)
+name: all-tests
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+# A run that has started always finishes: with cancel-on-push, a busy day never completes one.
+# Pushes made meanwhile collapse into a single queued run of the newest commit.
+concurrency:
+  group: all-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser some tests drive
+        run: npx playwright install --with-deps chromium
+
+      - name: Run shard ${{ matrix.shard }} of 14
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: >-
+          node --test --test-shard=${{ matrix.shard }}/14 --test-concurrency=2
+          --test-timeout=180000 --test-force-exit
+          --test-reporter=./scripts/ci/failures-reporter.mjs --test-reporter-destination=failures-${{ matrix.shard }}.jsonl
+          --test-reporter=dot --test-reporter-destination=stdout
+          "test/**/*.test.mjs"
+
+      - name: Keep the failure list
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failures-${{ matrix.shard }}
+          path: failures-${{ matrix.shard }}.jsonl
+          if-no-files-found: ignore
+
+  report:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: failures-*
+          merge-multiple: true
+      - name: List every failing file
+        run: |
+          touch failures-0.jsonl
+          cat failures-*.jsonl > all.jsonl
+          {
+            echo "### $(wc -l < all.jsonl) failing tests in $(jq -r .file all.jsonl | sort -u | wc -l) files"
+            jq -r .file all.jsonl | sort | uniq -c | sort -rn | awk '{print "- " $2 " (" $1 ")"}'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          test ! -s all.jsonl
+      - name: Keep the combined list
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failures-all
+          path: all.jsonl

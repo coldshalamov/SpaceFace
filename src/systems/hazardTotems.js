@@ -29,6 +29,7 @@
 // destroy). Spawning happens on 'survivalArena:installed' — inside round planning, behind the
 // loading veil — so the body is built before the first frame of the round.
 
+import { finite } from '../core/math.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { selectChainTarget } from '../combat/attackChain.js';
@@ -79,10 +80,6 @@ export const HAZARD_DOSE_EVENT = 'hazard:doseTick';
 /** The state key the one shield query reads towable bubbles from (src/combat/pylonShieldQuery.js). */
 export const SHIELD_BELL_MIRROR_KEY = 'shieldBells';
 const activePlace = (state) => activeFoundryHall(state) || activeSwarmSpaceLevel(state);
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime) ? state.simTime : (Number(state && state.tick) || 0) / 60;
@@ -338,7 +335,6 @@ export const MAX_LIVE_COMBOS = 2;
  */
 export function selectComboStarts(recs, { existing = new Set(), cap = MAX_LIVE_COMBOS, isLive, isHeld } = {}) {
   const starts = [];
-  const seen = new Set(existing);
   const live = typeof isLive === 'function' ? isLive : () => true;
   const held = typeof isHeld === 'function' ? isHeld : () => false;
   const list = Array.isArray(recs) ? recs : [];
@@ -351,9 +347,8 @@ export function selectComboStarts(recs, { existing = new Set(), cap = MAX_LIVE_C
       const row = comboForPair(a.kind.id, b.kind.id);
       if (!row || !live(b) || !totemsOverlap(a.entity, b.entity, row.joinR)) continue;
       const key = [String(a.entity.id), String(b.entity.id)].sort().join(':');
-      if (seen.has(key)) continue;
+      if (existing.has(key) || starts.some(start => start.key === key)) continue;
       if (!held(a) && !held(b)) continue;
-      seen.add(key);
       starts.push({ a, b, row, key });
     }
   }
@@ -468,7 +463,7 @@ export function createHazardTotemDirector(ctx) {
     spawnFor(site);
   }
 
-  function heldByPilot(coilId) {
+  function heldByPilot(coilId, any = false) {
     const byId = state.combat && state.combat.attachments ? state.combat.attachments.byId : null;
     if (!byId || typeof byId !== 'object') return false;
     const playerId = state.playerId;
@@ -476,6 +471,7 @@ export function createHazardTotemDirector(ctx) {
       if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
       const a = byId[id];
       if (!a || a.state !== 'active') continue;
+      if (any && (a.targetId === playerId || a.ownerId === playerId || a.controllerId === playerId)) return true;
       if (a.targetId !== coilId && a.ownerId !== coilId) continue;
       const holder = a.targetId === coilId ? a.ownerId : a.targetId;
       if (holder === playerId || a.controllerId === playerId) return true;
@@ -496,11 +492,15 @@ export function createHazardTotemDirector(ctx) {
       if (!liveCoil(combo.a) || !liveCoil(combo.b)
         || !totemsOverlap(combo.a.entity, combo.b.entity, combo.row.joinR)) combos.delete(key);
     }
-    for (const start of selectComboStarts(coils, {
-      existing: new Set(combos.keys()), isLive: liveCoil,
-      isHeld: (rec) => heldByPilot(rec.entity.id),
-    })) {
-      combos.set(start.key, { a: start.a, b: start.b, row: start.row, nextAt: now });
+    // A coil discharge may have changed the lines since the charge pass.
+    // Only an active pilot line can start a pair. Existing pairs run hands-free.
+    if (coils.length >= 2 && combos.size < MAX_LIVE_COMBOS && heldByPilot(null, true)) {
+      for (const start of selectComboStarts(coils, {
+        existing: combos, isLive: liveCoil,
+        isHeld: (rec) => heldByPilot(rec.entity.id),
+      })) {
+        combos.set(start.key, { a: start.a, b: start.b, row: start.row, nextAt: now });
+      }
     }
     for (const combo of combos.values()) {
       if (now < combo.nextAt) continue;

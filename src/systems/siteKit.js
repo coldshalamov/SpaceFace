@@ -1,6 +1,6 @@
 // A machine that comes with a claim is a crate lying beside the rock: the pilot ropes it and sets it down there.
 import { SITE_MACHINE_BY_ID } from '../data/sites.js';
-import { DRILL_CONST } from './drill.js';
+import { DRILL_CONST } from './drillReadModel.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 
 const CRATE_RADIUS = 12, CRATE_MASS = 24;

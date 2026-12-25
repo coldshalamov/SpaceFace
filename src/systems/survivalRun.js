@@ -4,7 +4,7 @@
 // Strict no-op without a live, valid survival run (absent / malformed / non-survival / inactive).
 // Never infers a phase from entity counts. Never writes campaign credits, entities, or fittings.
 
-import { liveSurvivalRun } from '../core/runState.js';
+import { liveSurvivalRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import {
   SURVIVAL_ARC_LENGTH,
   SURVIVAL_TEMPLATE_BLOCK,
@@ -103,9 +103,7 @@ export function isBlockRuleset(ruleset) {
   return ruleset === BLOCK_RULESET;
 }
 
-// Wave-resolution receipt. CRU-012/013 will emit this; until they exist, tests and later
-// owners drive it explicitly. Never derive this from state.entityList.
-export const WAVE_CLEARED_SEAM = 'run:waveCleared';
+export { WAVE_CLEARED_SEAM };
 
 const REASON_READY = 'ready';
 const REASON_INTRO_DONE = 'intro_done';

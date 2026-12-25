@@ -88,6 +88,25 @@ test('atomic worker rebuild finishes clear and apply before publishing its compl
   assertCompleteSnapshot(world, state);
 });
 
+test('a paced load and a newer flight range share one exact acknowledgement cursor', () => {
+  const { state, world, rows } = fixture();
+  const journal = createPresentationJournal(2048);
+  world.clear();
+  for (const row of rows) journal.recordSpawn(1, row);
+  const publisher = createPresentationPublisher(world, state, { journal });
+  const first = withExpiredSlice(() => publisher.consume());
+  const start = publisher.getLastAppliedSequence();
+  assert.ok(start > 0 && start < COUNT);
+  assert.equal(first.applied, start);
+  journal.discardThrough(start);
+  journal.recordTransform(2, rows[0]);
+  const rest = withExpiredSlice(() => publisher.consume(null, ATOMIC));
+  assert.equal(rest.valid, true);
+  assert.equal(rest.applied, COUNT - start + 1);
+  assert.equal(publisher.getLastAppliedSequence(), COUNT + 1);
+  assertCompleteSnapshot(world, state);
+});
+
 test('atomic main-lane visit applies every transform before returning', () => {
   const { state, world, rows } = fixture();
   const journal = createPresentationJournal(2048);

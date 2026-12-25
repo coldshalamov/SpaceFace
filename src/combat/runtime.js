@@ -1,3 +1,4 @@
+import { clamp } from '../core/math.js';
 import { hydrateOrchardWorkDamage } from './orchardWorkDamage.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { recomputeCombatantModifiers } from './subsystems.js';
@@ -274,8 +275,4 @@ function indexById(items, label) {
 
 function finiteNonNegative(value) {
   return Number.isFinite(value) && value >= 0;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : value > max ? max : value;
 }

@@ -15,6 +15,7 @@
 //   const report = auditSpaceLevel({ levelPlan, planInstall, floorPlan, createStage });
 //   assert.equal(report.ok, true, report.issues.join('\n'));
 
+import { finite } from '../core/math.js';
 import { validateArenaModule } from './contentFactory.js';
 import { spaceFieldPullAt, spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 
@@ -27,10 +28,6 @@ const FIELD_MAX_ACTIVE = 6;
 const ARENA_TOY_MAX = 12;
 const MAX_NOCTURNE_LIGHTS = 4;
 const MAX_LOOSE_DEBRIS = 14;
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function solidBox(toy) {
   const box = toy && toy.levelBox;

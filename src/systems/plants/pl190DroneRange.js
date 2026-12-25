@@ -41,10 +41,7 @@ export const DRONE_RANGE_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 const RANGE_SALT = hash32('plantsPl190', DRONE_RANGE_TUNING.sectorId);
 
@@ -68,34 +65,22 @@ export const pl190DroneRange = {
   modes: ['flight'],
   name: 'plantsPl190',
 
+  ...encounter.localVisit(DRONE_RANGE_TUNING, (plant) => plant._resetDrill()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._droneId = null;
     this._droneSpawnedAt = -Infinity;
     this._nextDrillAt = -Infinity;
     this._slows = 0;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('entity:killed', (p = {}) => this._onKilled(p));
-    on('sector:exit', (pp = {}) => {
-      if (!pp.sectorId || pp.sectorId === DRONE_RANGE_TUNING.sectorId) this._resetDrill();
-    });
-    on('save:loaded', () => this._resetDrill());
-    on('game:newGame', () => this._resetDrill());
+    encounter.bindLocalVisit(this);
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._resetDrill();
     this.state = null;
     this.bus = null;
@@ -144,11 +129,7 @@ export const pl190DroneRange = {
     }
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== DRONE_RANGE_TUNING.sectorId) { this._resetDrill(); return; }
-
+  _visit(s, dt) {
     const now = this._now(s);
     const t = DRONE_RANGE_TUNING;
 
@@ -170,9 +151,7 @@ export const pl190DroneRange = {
 
     if (!offHours || !watching) return;
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     if (!this._droneId && (this._nextDrillAt < 0 || now >= this._nextDrillAt)) {
       this._nextDrillAt = now + this._currentInterval();

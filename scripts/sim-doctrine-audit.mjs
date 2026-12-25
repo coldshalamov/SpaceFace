@@ -23,73 +23,82 @@ const TOLERANCE = Object.freeze({
   retreat: 0.04,
 });
 
-const kitIds = FACTION_KITS.map((kit) => kit.id);
-assert.equal(kitIds.length, EXPECTED_FACTION_COUNT,
-  `doctrine audit canon changed: expected ${EXPECTED_FACTION_COUNT}, found ${kitIds.length}`);
-assert.deepEqual(Object.keys(FACTION_DOCTRINES).sort(), [...kitIds].sort(),
-  'every and only registered FACTION_KITS must own a doctrine profile');
+// The CLI and regression replay exercise the same writer. Importing the
+// audit does not sample, print or touch the filesystem.
+export function writeDoctrineAudit({ print = false } = {}) {
+  const kitIds = FACTION_KITS.map((kit) => kit.id);
+  assert.equal(kitIds.length, EXPECTED_FACTION_COUNT,
+    `doctrine audit canon changed: expected ${EXPECTED_FACTION_COUNT}, found ${kitIds.length}`);
+  assert.deepEqual(Object.keys(FACTION_DOCTRINES).sort(), [...kitIds].sort(),
+    'every and only registered FACTION_KITS must own a doctrine profile');
 
-const summaries = FACTION_KITS.map((kit) => summarize(kit));
-const matrix = summaries.map((left) => summaries.map((right) => (
-  left.factionId === right.factionId ? 0 : chebyshevDistance(axisDistances(left, right))
-)));
-const collisions = [];
-let closestPair = null;
-for (let leftIndex = 0; leftIndex < summaries.length; leftIndex++) {
-  for (let rightIndex = leftIndex + 1; rightIndex < summaries.length; rightIndex++) {
-    const axes = axisDistances(summaries[leftIndex], summaries[rightIndex]);
-    const normalizedDistance = chebyshevDistance(axes);
-    const pair = {
-      left: summaries[leftIndex].factionId,
-      right: summaries[rightIndex].factionId,
-      normalizedDistance,
-      axes,
-    };
-    if (!closestPair || pair.normalizedDistance < closestPair.normalizedDistance) closestPair = pair;
-    if (Object.entries(TOLERANCE).every(([axis, tolerance]) => axes[axis] <= tolerance)) {
-      collisions.push(pair);
+  const summaries = FACTION_KITS.map((kit) => summarize(kit));
+  const matrix = summaries.map(() => Array(summaries.length).fill(0));
+  const collisions = [];
+  let closestPair = null;
+  for (let leftIndex = 0; leftIndex < summaries.length; leftIndex++) {
+    for (let rightIndex = leftIndex + 1; rightIndex < summaries.length; rightIndex++) {
+      const axes = axisDistances(summaries[leftIndex], summaries[rightIndex]);
+      const normalizedDistance = chebyshevDistance(axes);
+      matrix[leftIndex][rightIndex] = matrix[rightIndex][leftIndex] = normalizedDistance;
+      const pair = {
+        left: summaries[leftIndex].factionId,
+        right: summaries[rightIndex].factionId,
+        normalizedDistance,
+        axes,
+      };
+      if (!closestPair || pair.normalizedDistance < closestPair.normalizedDistance) closestPair = pair;
+      if (Object.entries(TOLERANCE).every(([axis, tolerance]) => axes[axis] <= tolerance)) {
+        collisions.push(pair);
+      }
     }
   }
+  const pairCount = summaries.length * (summaries.length - 1) / 2;
+  const report = {
+    schema: 'spaceface.depth-program-d1.doctrine-matrix.v1',
+    seed: SEED,
+    sampleCount: SAMPLE_COUNT,
+    perAxisTolerances: TOLERANCE,
+    summaries,
+    matrix: matrix.map((distances, index) => ({
+      factionId: summaries[index].factionId,
+      distances: distances.map((value) => rounded(value)),
+    })),
+    pairCount,
+    closestPair: {
+      ...closestPair,
+      normalizedDistance: rounded(closestPair.normalizedDistance),
+      axes: Object.fromEntries(Object.entries(closestPair.axes).map(([axis, value]) => [axis, rounded(value)])),
+    },
+    collisions,
+  };
+  mkdirSync(dirname(EVIDENCE_PATH), { recursive: true });
+  writeFileSync(EVIDENCE_PATH, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  if (print) {
+    console.log(`Doctrine distinctness audit: ${summaries.length} factions x ${SAMPLE_COUNT} deterministic samples`);
+    console.table(summaries.map((row) => ({
+      faction: row.short,
+      pursuit: fixed(row.pursuit, 3),
+      preferredRange: fixed(row.preferredRange, 1),
+      formation: formationLabel(row.formations),
+      retreat: fixed(row.retreat, 3),
+      squadFormation: row.consumer.squadFormation,
+      squadRetreat: row.consumer.squadRetreat,
+      combatRange: fixed(row.consumer.combatRange, 1),
+    })));
+    printDistanceMatrix(summaries, matrix);
+  }
+  assert.deepEqual(collisions, [], `doctrine pairs within all axis tolerances: ${JSON.stringify(collisions)}`);
+  if (print) {
+    console.log(`Doctrine distinctness OK: ${pairCount} pairs exceed tolerance on at least one axis.`);
+    console.log(`Durable evidence: ${EVIDENCE_PATH}`);
+  }
 }
-const pairCount = summaries.length * (summaries.length - 1) / 2;
-const report = {
-  schema: 'spaceface.depth-program-d1.doctrine-matrix.v1',
-  seed: SEED,
-  sampleCount: SAMPLE_COUNT,
-  perAxisTolerances: TOLERANCE,
-  summaries,
-  matrix: matrix.map((distances, index) => ({
-    factionId: summaries[index].factionId,
-    distances: distances.map((value) => rounded(value)),
-  })),
-  pairCount,
-  closestPair: {
-    ...closestPair,
-    normalizedDistance: rounded(closestPair.normalizedDistance),
-    axes: Object.fromEntries(Object.entries(closestPair.axes).map(([axis, value]) => [axis, rounded(value)])),
-  },
-  collisions,
-};
-mkdirSync(dirname(EVIDENCE_PATH), { recursive: true });
-writeFileSync(EVIDENCE_PATH, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 
-console.log(`Doctrine distinctness audit: ${summaries.length} factions x ${SAMPLE_COUNT} deterministic samples`);
-console.table(summaries.map((row) => ({
-  faction: row.short,
-  pursuit: fixed(row.pursuit, 3),
-  preferredRange: fixed(row.preferredRange, 1),
-  formation: formationLabel(row.formations),
-  retreat: fixed(row.retreat, 3),
-  squadFormation: row.consumer.squadFormation,
-  squadRetreat: row.consumer.squadRetreat,
-  combatRange: fixed(row.consumer.combatRange, 1),
-})));
-printDistanceMatrix(summaries, matrix);
-assert.deepEqual(collisions, [], `doctrine pairs within all axis tolerances: ${JSON.stringify(collisions)}`);
-console.log(`Doctrine distinctness OK: ${pairCount} pairs exceed tolerance on at least one axis.`);
-console.log(`Durable evidence: ${EVIDENCE_PATH}`);
+const invokedDirectly = import.meta.main ?? (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url));
+if (invokedDirectly) writeDoctrineAudit({ print: true });
 
-function summarize(kit) {
+export function summarize(kit) {
   const first = sampleFactionBehavior(kit.id, SEED, SAMPLE_COUNT);
   const replay = sampleFactionBehavior(kit.id, SEED, SAMPLE_COUNT);
   assert.equal(first.length, SAMPLE_COUNT, `${kit.id} must define a complete sampled doctrine`);
@@ -113,8 +122,7 @@ function summarize(kit) {
   });
 }
 
-function exerciseProductionConsumers(factionId, profile) {
-  const entityId = 10;
+export function exerciseProductionConsumers(factionId, profile, entityId = 10) {
   const squadId = `doctrine_audit_${factionId}`;
   const commander = new SquadCommander({ seed: SEED });
   commander.registerSquad({
@@ -173,7 +181,7 @@ function exerciseProductionConsumers(factionId, profile) {
   });
 }
 
-function axisDistances(left, right) {
+export function axisDistances(left, right) {
   return Object.freeze({
     pursuit: Math.abs(left.pursuit - right.pursuit),
     preferredRange: Math.abs(left.preferredRange - right.preferredRange) / RANGE_SCALE,

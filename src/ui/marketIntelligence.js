@@ -18,6 +18,7 @@
 // save / registry / package / goldens. Budget: spawn:none · voice:none · draw:none.
 
 import { summarizeDemandDrivers } from './demandDriverSummary.js';
+import { isPlainObject } from '../core/jsonTree.js';
 
 /** Fresh band upper bound (seconds) — matches chart memory tint + SPEC2/05. */
 export const AGE_BAND_FRESH_S = 600;
@@ -371,10 +372,6 @@ export function marketIntelligence(state, commodityId) {
 }
 
 // ── internals ────────────────────────────────────────────────────────────────────────────────
-
-function isPlainObject(v) {
-  return !!v && typeof v === 'object' && !Array.isArray(v);
-}
 
 function finiteNonNeg(v) {
   const n = Number(v);

@@ -1,4 +1,4 @@
-import { DirectorPhase, TraceLayer, clamp, finiteInt, saturate } from './contracts.js';
+import { DirectorPhase, TraceLayer, clamp, finiteInt, saturate, resultFreezer } from './contracts.js';
 
 let publishedSessionRhythmPhase = null;
 let publishedEscalationSeeds = [];
@@ -48,7 +48,7 @@ const DEFAULT_CONFIG = Object.freeze({
 export class EncounterDirector {
   constructor({ config = {}, trace = null, encounterPort = null } = {}) {
     this.config = validateConfig({ ...DEFAULT_CONFIG, ...config });
-    this.freeze = config.freezeResults === false ? identity : Object.freeze;
+    this.freeze = resultFreezer(config.freezeResults);
     this.trace = trace;
     this.encounterPort = encounterPort;
     this.state = {
@@ -297,8 +297,4 @@ function normalizeEnvelope(value, config, freeze = Object.freeze) {
   const max = clamp(rawMax, min, config.maxPressure);
   if (min >= max) return freeze({ min: config.minPressure, max: config.maxPressure });
   return freeze({ min, max });
-}
-
-function identity(value) {
-  return value;
 }

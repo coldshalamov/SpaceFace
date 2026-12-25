@@ -139,7 +139,6 @@ test('seed 4242: a score toast fading does not take the arrow off the ring', () 
     survivalHud._chain = 4;
     survivalHud._pushEarn('+1 YEAR');
     survivalHud.update(1 / 60, state);
-    // FX-20: the one Swarm run plate is framed by uiRoot from this composed view each frame.
     assert.match(survivalHud.swarmRunView(state).roundUnit, /Hold/);
     state.simTime = 10;
     survivalHud._earnUntil = -1;
@@ -147,9 +146,9 @@ test('seed 4242: a score toast fading does not take the arrow off the ring', () 
     assert.equal(survivalHud._objectiveKind, 'hold');
     assert.equal(survivalHud._plan, plan);
     assert.equal(survivalHud._chain, 4);
-    const view = survivalHud.swarmRunView(state);
-    assert.match(view.roundUnit, /Hold/);
-    assert.match(view.roundUnit, /↑/);
+    const plate = survivalHud.swarmRunView(state);
+    assert.match(plate.roundUnit, /Hold/);
+    assert.match(plate.roundUnit, /↑/);
   } finally {
     survivalHud.destroy();
     globalThis.document = previous;
@@ -235,10 +234,9 @@ test('seed 4242: the commander\'s name is on the glass', () => {
   try {
     survivalHud.init({ state, bus, helpers: {} });
     survivalHud.update(1 / 60, state);
-    // FX-20: the boss name rides the one Swarm run plate, composed by swarmRunView.
-    const view = survivalHud.swarmRunView(state);
-    assert.equal(view.bossVisible, true);
-    assert.equal(view.bossName, CIRCUIT_COMMANDER_NAME);
+    const plate = survivalHud.swarmRunView(state);
+    assert.equal(plate.bossVisible, true);
+    assert.equal(plate.bossName, CIRCUIT_COMMANDER_NAME);
   } finally {
     survivalHud.destroy();
     globalThis.document = previous;

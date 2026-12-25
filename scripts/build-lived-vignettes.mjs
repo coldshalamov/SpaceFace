@@ -1,30 +1,18 @@
 #!/usr/bin/env node
-// Writes externalOnly lived-vignette encounter modules (orders 372+).
+// Writes one shared encounter catalog. Ambient scenes are authored modules.
+// Edit ambient stories in src/data/ambientScenes.js and the lived catalog here. Shared timing, branch ids and settlements live in
+// src/data/livedVignette.js and expand only when a scene is first used.
 // A plain run is a dry run: it reports drift and writes nothing. Pass --write to
 // regenerate, then run scripts/build-encounter-index.mjs.
-import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateEncounterShape } from '../src/data/encounters/shape.js';
 
+import { ambientRows } from '../src/data/ambientScenes.js';
+
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DIR = join(ROOT, 'src/data/encounters');
-
-// Dry runs capture every emission instead of writing it, so the driver can report
-// drift without touching a file. The sliced-emitter tests never set this flag and
-// keep capturing through their writeFileSync stub.
-let captureWrites = false;
-const capturedWrites = new Map();
-function writeOut(path, text) {
-  if (captureWrites) { capturedWrites.set(path, text); return; }
-  writeFileSync(path, text);
-}
-const ZONE_TYPES = [
-  'civilian_core', 'trade_lane', 'patrol_corridor', 'border_checkpoint',
-  'refinery_approach', 'mining_belt', 'colony', 'derelict_field',
-  'outlaw_zone', 'radiation_field', 'nebula_fog', 'ambush_lane',
-  'anomaly_deep', 'planetary_mass',
-];
 
 const MOTION = {
   hold_and_talk: 'hold',
@@ -72,14 +60,6 @@ const ARCH = {
   pd_screen_escort: 'pd_screen_escort',
   field_anchor_controller: 'field_anchor_controller',
 };
-
-// The default encounter record repeats spec.choices verbatim; share the one array instead of
-// writing the same choice copy twice (same strings, same order, no player-visible change).
-function bodyText(body, spec, noShare = false) {
-  if (noShare || JSON.stringify(body.choices) !== JSON.stringify(spec.choices)) return JSON.stringify(body, null, 2);
-  const mark = '__SPEC_CHOICES__';
-  return JSON.stringify({ ...body, choices: mark }, null, 2).replace(`"choices": "${mark}"`, 'choices: spec.choices');
-}
 
 function scene(order, file, id, grammar, verb, cast, title, voice, factionId, hail, choices, receipts, color, prop) {
   const [situation, place, twist, actor] = grammar.split('|');
@@ -511,166 +491,6 @@ const HAND = [
     ['The hail wants a ship that docked yesterday.', 'Accepting their hull is how manifests rot.'], null),
 ];
 
-// The third choice on wrong_berth was truncated in C() — fix by using full C above.
-// Rebuild 390 properly below if length mismatches. Checked: C() needs 3 pairs.
-// I passed only 2 to the last scene's C() by mistake. Fixing in a post step if needed.
-
-function ambient(id, grammar, sectors, motion, authority, runner, voice, cast, hail, color, choices, receipts, prop = null) {
-  const [situation, place, twist, actor] = grammar.split('|');
-  return {
-    id, situation, place, twist, actor, sectors, motion, authority, runner, voice, cast,
-    hail, color, choices, receipts, prop,
-  };
-}
-
-const AMBIENT = [
-  ambient('fare_dodger_chase', 'patrol|trade_lane|named|faction_scn', ['sector_helios_prime'], 'chase', 'faction_scn', 'faction_free', 'WARD',
-    [['mule_trader', 'faction_free', 'UNLICENSED SKIFF'], ['patrol_lawman', 'faction_scn', 'SCN PATROL']],
-    'WARD: The Answering Buoy clocks one skiff skipping the harbour fee.',
-    'It cuts the freight spine with the fee still unpaid.',
-    [['Read the fee', 'I will back the patrol and settle the harbour fee.'], ['Wave it through', 'Let the skiff pass; the harbour can wait one run.'], ['Stay clear', 'I am staying clear; finish the crossing without me.']],
-    ['Fee recorded. The skiff keeps its engine and its route.', 'The skiff cleared the spine before the buoy could answer.', 'You stayed out. The patrol kept counting hulls.']),
-  ambient('claim_jump_run', 'claim|mining_belt|follow_on|faction_reach', ['sector_ceres_belt', 'sector_hyperion_cut', 'sector_rhea_cinder', 'sector_nereid_shoal'], 'chase', 'faction_dmc', 'faction_reach', 'FOREMAN',
-    [['reaver_pirate', 'faction_reach', 'CLAIM JUMPER'], ['patrol_lawman', 'faction_dmc', 'DMC SEAM PATROL'], ['patrol_lawman', 'faction_dmc', 'DMC SEAM PATROL']],
-    'FOREMAN: That ore left the Quarry Cathedral without a receipt.',
-    'The seam is still loading while the claim mark runs.',
-    [['Hold the claim', 'I will help the watch recover the stolen ore.'], ['Cover the jumper', 'I will keep the claim crew looking at the wrong seam.'], ['Leave the seam', 'I am leaving the belt to the crews already there.']],
-    ['The watch logged the load. The seam remains open.', 'The jumper kept the ore and lost the clean bearing.', 'You left the claim crew to count the empty cradle.']),
-  ambient('manifest_stop_and_search', 'patrol|border_checkpoint|player_echo|faction_scn', ['sector_tethys_junction', 'sector_dione_lane'], 'hold', 'faction_scn', 'faction_mts', 'CLERK',
-    [['mule_trader', 'faction_mts', 'HAULER'], ['customs_cutter', 'faction_scn', 'CUSTOMS CUTTER']],
-    'CLERK: Opened pod sits at the weigh; read the seal back.',
-    'The pod lid is open. The manifest still calls it sealed.',
-    [['Back the search', 'I will help customs match the pod to its manifest.'], ['Back the hauler', 'I will keep the cutter from turning a mismatch into seizure.'], ['Stay outside', 'I am not joining a count that has already started.']],
-    ['Customs marked the pod opened. The hauler kept its berth.', 'The hauler left with the seal still in its own hand.', 'You watched the weigh slip change desks.'], 'OPENED POD'),
-  ambient('press_gang_tow', 'escort|outlaw_zone|depth|faction_reach', ['sector_sker_haven', 'sector_kepler_scar'], 'tow', 'faction_free', 'faction_reach', 'SLIP',
-    [['reaver_pirate', 'faction_reach', 'PRESS GANG TUG'], ['mule_trader', 'faction_free', 'PRESSED HAULER']],
-    'SLIP: The Concealed Harbour can see this tow. Call it a transfer.',
-    'The aft clamps are closed. Nobody aboard signed the release.',
-    [['Cut the tow', 'I will help the hauler break free of that line.'], ['Look away', 'I will leave the Reach crew to finish its business.'], ['Keep your distance', 'I will keep clear of both hulls and their paperwork.']],
-    ['The tow line went slack. The hauler kept its people.', 'The pirate kept the line and took the quiet approach.', 'You left the harbour to name the transfer.']),
-  ambient('paperless_dash', 'trade|nebula_fog|literalized|faction_scn', ['sector_nyx_march', 'sector_eris_margin', 'sector_proteus_well', 'sector_eunomia_gulf'], 'chase', 'faction_scn', 'faction_quiet', 'CLERK',
-    [['quiet_ghost', 'faction_quiet', 'PAPERLESS FREIGHT'], ['customs_cutter', 'faction_scn', 'CUSTOMS CUTTER']],
-    'CLERK: Freight has no papers. The fog is not a stamp.',
-    'The cutter reads the empty manifest into an empty channel.',
-    [['Back the cutter', 'I will help customs take the unlisted freight.'], ['Clear a path', 'I will give the paperless hull one clean line into fog.'], ['Stay unlisted', 'I am not adding my name to somebody else’s manifest.']],
-    ['The cutter got a bearing. The cargo stayed covered.', 'The ghost went into the fog with its hold shut.', 'You kept your name off the manifest.']),
-  ambient('yard_tow', 'yard|refinery_approach|k1|faction_dmc', ['sector_ceres_belt', 'sector_vesta_forge', 'sector_charon_expanse', 'sector_hyperion_cut'], 'tow', 'faction_dmc', 'faction_free', 'FOREMAN',
-    [['mule_trader', 'faction_dmc', 'TUG'], ['mule_trader', 'faction_dmc', 'DEAD HAULER']],
-    'FOREMAN: Long Berth has a dead hull. One tow line is enough.',
-    'The dead hauler is still carrying somebody else’s claim tag.',
-    [['Clear the tow', 'I will get the dead hull into the yard intact.'], ['Claim salvage first', 'I will mark the salvage before that tow reaches the yard.'], ['Leave the tag', 'I will leave the claim crews to settle the hull.']],
-    ['The tug reached the yard with its claim tag visible.', 'The salvage mark went on before the yard gate.', 'You left the hull between the tug and the yard.']),
-  ambient('fresh_wreck_vultures', 'wreck|derelict_field|unique_wreck|faction_reach', ['sector_pallas_drift', 'sector_ashfall_reach', 'sector_kepler_scar', 'sector_io_reach'], 'vulture', 'faction_free', 'faction_reach', 'SLIP',
-    [['reaver_pirate', 'faction_reach', 'VULTURE 1'], ['reaver_pirate', 'faction_reach', 'VULTURE 2'], ['reaver_pirate', 'faction_reach', 'VULTURE 3']],
-    'SLIP: Fresh wreck. Reach cutters are already measuring the gaps.',
-    'The beacon is still warm. The vultures have stopped pretending.',
-    [['Protect the claim', 'I will hold the wreck clear until its owner answers.'], ['Back the cutters', 'I will leave the wreck to the Reach salvage crews.'], ['Keep clear', 'I will not enter a field where the claim is still warm.']],
-    ['The owner kept the first claim on the beacon.', 'Reach marked three cuts and called the wreck open.', 'You stayed outside the wreck field.'], 'FRESH WRECK'),
-  ambient('funeral_column', 'escort|civilian_core|admirers|faction_choir', ['sector_helios_prime', 'sector_veil_nebula', 'sector_phoebe_echo', 'sector_triton_wake'], 'column', 'faction_choir', 'none', 'CANTOR',
-    [['choir_zealot', 'faction_choir', 'PILGRIM 1'], ['choir_zealot', 'faction_choir', 'PILGRIM 2'], ['choir_zealot', 'faction_choir', 'PILGRIM 3']],
-    'CANTOR: The Candle Fleet held one dark place for this column.',
-    'Three hulls keep the same distance from the empty fourth berth.',
-    [['Hold the lane', 'I will keep the crossing clear until the column passes.'], ['Cross the column', 'I will cross their line before the dark berth closes.'], ['Wait outside', 'I will wait beyond the route and let them pass.']],
-    ['The column crossed without changing its order.', 'The hymn broke once. The column kept its bearing.', 'You waited beyond the empty berth.']),
-  ambient('fog_edge_wait', 'hunt|radiation_field|depth|faction_mts', ['sector_pallas_drift', 'sector_io_reach'], 'chase', 'faction_mts', 'faction_quiet', 'DESK',
-    [['quiet_ghost', 'faction_quiet', 'PAPERLESS FREIGHT'], ['customs_cutter', 'faction_mts', 'MTS CUSTOMS CUTTER']],
-    'DESK: Cutter holds the fog edge. One unlisted freight hull should arrive.',
-    'The engines idle where the scan line loses its name.',
-    [['Back the cutter', 'I will help customs hold the fog edge for inspection.'], ['Warn the runner', 'I will give the freight hull time to turn away.'], ['Stay quiet', 'I will keep this channel empty and my bearing clear.']],
-    ['The cutter kept the edge and logged the empty approach.', 'The ghost turned before the scan line closed.', 'You left the fog to keep its own count.']),
-  ambient('lane_racers', 'convoy|trade_lane|admirers|faction_mts', ['sector_dione_lane', 'sector_tethys_junction'], 'chase', 'faction_mts', 'faction_free', 'DESK',
-    [['mule_trader', 'faction_free', 'RACER 1'], ['mule_trader', 'faction_free', 'RACER 2'], ['patrol_lawman', 'faction_mts', 'MTS PATROL']],
-    'DESK: Two haulers have made the weigh a starting line.',
-    'The patrol follows at a speed no freight invoice can explain.',
-    [['Clear the lane', 'I will ask the racers to leave room for freight.'], ['Pick a hull', 'I will back the lead hauler through the next marker.'], ['Stay off course', 'I will keep my hull out of their race.']],
-    ['The haulers opened one lane for the waiting freight.', 'One mule crossed first. The patrol kept the time.', 'You left the racers to their own marker.']),
-  ambient('mail_through_crossfire', 'trade|ambush_lane|named|faction_free', ['sector_io_reach'], 'column', 'faction_free', 'faction_reach', 'MOSS',
-    [['mule_trader', 'faction_free', 'COURIER 1'], ['mule_trader', 'faction_free', 'COURIER 2']],
-    'MOSS: The Reach mail still runs; keep the packet on the marked bearing.',
-    'The dock flag changed. The courier pouch did not.',
-    [['Escort the mail', 'I will hold a clear lane for the couriers.'], ['Back the Reach', 'I will let the Reach keep the next bearing.'], ['Stay out', 'I will leave the packet to its own route.']],
-    ['Both couriers carried the packet past the held dock.', 'The Reach took the lane. The mail kept moving.', 'You left the courier line unchanged.']),
-  ambient('pilgrim_lamp_walk', 'wake|colony|follow_on|faction_choir', ['sector_veil_nebula', 'sector_sedna_dark', 'sector_phoebe_echo'], 'column', 'faction_choir', 'none', 'CANTOR',
-    [['choir_zealot', 'faction_choir', 'PILGRIM 1'], ['choir_zealot', 'faction_choir', 'PILGRIM 2'], ['choir_zealot', 'faction_choir', 'PILGRIM 3']],
-    'CANTOR: We walk the lamp line where the Veil loses its edges.',
-    'Each hull leaves one measured length for the next.',
-    [['Keep their passage', 'I will hold the lane while the lamp procession passes.'], ['Cross the line', 'I will cross their bearing before the last lamp fades.'], ['Wait beyond', 'I will wait beyond the procession and its lamps.']],
-    ['The last lamp crossed without losing the first.', 'The line opened once, then closed behind your hull.', 'You waited beyond the measured wake.']),
-  ambient('refuel_hookup', 'convoy|patrol_corridor|literalized|faction_mts', ['sector_pallas_drift', 'sector_nereid_shoal', 'sector_dione_lane'], 'face', 'faction_mts', 'faction_free', 'DESK',
-    [['mule_trader', 'faction_mts', 'MTS TENDER'], ['mule_trader', 'faction_mts', 'FREE HAULER']],
-    'DESK: Two hulls are coupled; the lamp-holder still has no shift.',
-    'Fuel is moving through the line one quiet measure at a time.',
-    [['Take the lamp', 'I will hold the work lamp while they finish refueling.'], ['Back the hauler', 'I will lend the free crew a clear line out.'], ['Leave them coupled', 'I will leave the fuel line to its own hands.']],
-    ['The lamp stayed steady until the coupler went dry.', 'The free hauler left with its fuel line capped.', 'You left the two hulls facing each other.']),
-  ambient('rescue_drill', 'distress|civilian_core|logic|faction_scn', ['sector_helios_prime'], 'tow', 'faction_scn', 'faction_free', 'WARD',
-    [['patrol_lawman', 'faction_scn', 'SCN PATROL'], ['mule_trader', 'faction_scn', 'DRILL CAPSULE']],
-    'WARD: Drill capsule under tow. The beacon is not a call for help.',
-    'The capsule has a painted hatch and an empty rescue ledger.',
-    [['Run the drill', 'I will help the patrol keep the capsule on its line.'], ['Free the tow', 'I will give the capsule a clear path out of the drill.'], ['Keep clear', 'I will leave the exercise to the crews in uniform.']],
-    ['The capsule stayed on course. The drill ledger is still blank.', 'The capsule cleared the tow line without a rescue call.', 'You left the drill to finish without another witness.'], 'DRILL CAPSULE'),
-  ambient('archive_record_tail', 'archive|anomaly_deep|depth|faction_archive', ['sector_orcus_shadow'], 'chase', 'faction_archive', 'faction_quiet', 'ARCHIVIST',
-    [['quiet_ghost', 'faction_quiet', 'RECORD RUNNER'], ['choir_zealot', 'faction_archive', 'ARCHIVE WARDEN']],
-    'ARCHIVIST: A stolen record is running. Its last byte names Orcus.',
-    'The record skips the same second each time it turns.',
-    [['Scan the runner’s bearing', 'I will pulse the runner for a bearing, not take the file.'], ['Decline the scan and withdraw', 'I will leave this file unread and withdraw from both hulls.'], ['Leave the file', 'I will not take custody of a moving record.']],
-    ['Your scanner obtained the runner’s bearing. The file remains aboard, still incomplete.', 'You withdrew without scanning the runner. The file and pursuit remain unresolved.', 'You left the record running into the dark.']),
-  ambient('fissure_haul_out', 'salvage|anomaly_deep|k1|faction_free', ['sector_haumea_rift'], 'tow', 'faction_free', 'none', 'MOSS',
-    [['mule_trader', 'faction_free', 'FISSURE TUG'], ['mule_trader', 'faction_free', 'DEAD HAULER']],
-    'MOSS: Fissure haul is moving. Keep the second hull clear of the seam.',
-    'The tow line has one clean pull left before the fissure shifts.',
-    [['Guard the line', 'I will keep the haul clear until both hulls are out.'], ['Mark the salvage', 'I will mark the load before it clears the fissure.'], ['Stay above', 'I will keep outside the seam and let them work.']],
-    ['Both hulls cleared the fissure with the line still attached.', 'The salvage mark stayed on the load through the pull.', 'You kept above the seam until the tow passed.']),
-  // ── Row 540 thin-sector appends ── one 04 set piece per thin sector on the default route.
-  ambient('scorched_convoy', 'convoy|ambush_lane|depth|faction_dmc', ['sector_rhea_cinder'], 'column', 'faction_dmc', 'faction_reach', 'DISPATCH',
-    [['mule_trader', 'faction_dmc', 'SCORCHED HAULER'], ['mule_trader', 'faction_dmc', 'SCORCHED HAULER'], ['reaver_pirate', 'faction_reach', 'LANE RAIDER']],
-    'DISPATCH: Hot lot crossing the thin lane; the cinder crews count every lamp.',
-    'The ore is still warm. The ambush line already knows the schedule.',
-    [['Ride the rear lamp', 'I will ride the rear lamp until the lot clears the thin lane.'], ['Back the raiders', 'I will let the lane take its percentage and hold the escort\'s attention.'], ['Let the lane eat', 'I am not buying a share of a hot convoy.']],
-    ['The lot reached the yard still glowing. Dispatch logged your lamp.', 'The raiders came away lighter than they planned; the convoy kept its order.', 'You left the lane to take its percentage.'], 'SCORCHED ORE SLED'),
-  ambient('no_weapons_brawl', 'ambush|outlaw_zone|literalized|faction_pitborn', ['sector_kepler_scar'], 'ring', 'faction_pitborn', 'faction_reach', 'CALLER',
-    [['bruiser_brawler', 'faction_pitborn', 'RING BRAWLER'], ['bruiser_brawler', 'faction_pitborn', 'RING BRAWLER'], ['reaver_pirate', 'faction_reach', 'YARD WATCH']],
-    'CALLER: No guns in the ring — rocks are legal. Place your count before the throw.',
-    'Two hulls are circling a crate mid-air; the yard watch pretends not to count.',
-    [['Back the underhull', 'I will put my count on the smaller brawler.'], ['Back the yard', 'I will back the watch and call the ring closed.'], ['Watch the throw', 'I am staying outside the ring until the crate lands.']],
-    ['The underhull took the count. The crate never touched a hull.', 'The watch cleared the ring; the brawlers kept their rocks.', 'You watched. The crate is still turning.'], 'THROWN CRATE'),
-  ambient('wake_draft', 'wake|anomaly_deep|named|faction_vael', ['sector_triton_wake'], 'creep', 'faction_vael', 'faction_archive', 'SURVEYOR',
-    [['customs_cutter', 'faction_vael', 'WAKE WARDEN'], ['mule_trader', 'faction_archive', 'ARCHIVE READER']],
-    'SURVEYOR: The wake still reads as a wake. Ride the line slow — the readings like slow.',
-    'Something huge passed here once; the instrument needle has not finished agreeing.',
-    [['Ride the draft', 'I will ride the wake line at the warden\'s pace.'], ['Hold the lab\'s bearing', 'I will keep a fix on the field lab while the survey passes.'], ['Leave the trail', 'I am not riding a wake that is still departing.']],
-    ['The survey logged one clean pass; the wake kept its reading.', 'The lab\'s bearing held. The warden logged your patience.', 'You left the wake to whoever passed first.'], 'WAKE BUOY'),
-  ambient('compost_run', 'salvage|derelict_field|named|faction_understory', ['sector_eunomia_gulf'], 'tow', 'faction_understory', 'faction_vael', 'STEWARD',
-    [['mule_trader', 'faction_understory', 'COMPOST HAULER'], ['customs_cutter', 'faction_vael', 'BOARD HULL']],
-    'STEWARD: Compost sled runs before the licence clock lapses. The board hull is watching.',
-    'Wreck-grown gardens do not wait on paperwork. The stamp does not wait on gardens.',
-    [['Escort the sled', 'I will keep the compost sled moving until the stamp clears.'], ['Slow the board', 'I will give the board hull a form to read while the sled runs.'], ['Stay off the row', 'I am not standing between a sled and its licence clock.']],
-    ['The sled reached the garden row inside the licence window.', 'The board hull read the form twice. The sled made its row.', 'You left the clock to the board and the sled to the row.'], 'COMPOST SLED'),
-  ambient('sweep_window', 'patrol|ambush_lane|literalized|faction_quiet', ['sector_eris_margin'], 'weave', 'faction_quiet', 'faction_scn', 'LOOKOUT',
-    [['quiet_ghost', 'faction_quiet', 'MARGIN RUNNER'], ['customs_cutter', 'faction_scn', 'SWEEP CUTTER']],
-    'LOOKOUT: The weir sweeps this lane on a count. Cross on the gap, not on the bell.',
-    'A runner holds at the fence post, reading the sweep like a timetable.',
-    [['Call the gap', 'I will count the sweep with the runner and call the crossing gap.'], ['Flag the runner', 'I will give the cutter one more hull to read.'], ['Keep your count', 'I am not sharing my count with either side of the weir.']],
-    ['The runner crossed on your count. The sweep read an empty lane.', 'The cutter got one more bearing. The margin kept its count.', 'You kept your count. The weir kept its schedule.'], 'FENCE POST'),
-  ambient('dead_drop_lift', 'trade|ambush_lane|depth|faction_quiet', ['sector_nyx_march'], 'hold', 'faction_quiet', 'faction_scn', 'NINEOLA',
-    [['quiet_ghost', 'faction_quiet', 'DROP RUNNER'], ['customs_cutter', 'faction_scn', 'CUSTOMS CUTTER']],
-    'NINEOLA: The drop is sealed. One lift, one look away, and the march forgets it happened.',
-    'A runner hangs on the drop while the cutter\'s sweep comes around.',
-    [['Cover the lift', 'I will hold a line between the runner and the sweep.'], ['Nudge the cutter', 'I will give the cutter the runner\'s bearing.'], ['Fly past it', 'I saw nothing; the drop keeps its own silence.']],
-    ['The lift went clean. The march forgot on schedule.', 'The cutter read the runner off the drop. The crate stayed sealed.', 'You flew past. The march kept its own ledger.'], 'SEALED CRATE'),
-  ambient('flock_pass', 'wreck|anomaly_deep|logic|faction_verge_layers', ['sector_orcus_shadow'], 'column', 'faction_archive', 'faction_vael', 'ARCHIVIST',
-    [['mule_trader', 'faction_archive', 'FLOCK READER'], ['customs_cutter', 'faction_vael', 'SHADOW WARDEN']],
-    'ARCHIVIST: The flock is passing. Whatever herded it still counts the strays.',
-    'A ring of dead hulls turns around nothing; the count comes out even anyway.',
-    [['Log the strays', 'I will help the archive count the strays back into the flock.'], ['Hold the corridor', 'I will hold the warden\'s corridor clear while the flock passes.'], ['Keep the dim', 'I am not scanning a flock that counts itself.']],
-    ['The archive has a count. The strays rejoined on the next pass.', 'The corridor held. The warden logged your patience.', 'You kept the dim. The flock kept its number.'], 'DEBRIS FLOCK'),
-  ambient('struck_bell', 'anomaly|mining_belt|admirers|faction_choir', ['sector_phoebe_echo'], 'orbit', 'faction_choir', 'faction_vael', 'CANTOR',
-    [['choir_zealot', 'faction_choir', 'BELL KEEPER'], ['choir_zealot', 'faction_choir', 'BELL KEEPER'], ['customs_cutter', 'faction_vael', 'VAEL OBSERVER']],
-    'CANTOR: The garden answers one struck stone at a time. Throw low, and in order.',
-    'The crystal spires ring when anything moves; the keepers are tuning for a song nobody finished.',
-    [['Strike the low bell', 'I will throw at the low spire on the keeper\'s count.'], ['Hold the observer\'s fix', 'I will hold the observer\'s bearing while the bells answer.'], ['Leave the song', 'I am not the hand this song is waiting for.']],
-    ['The low bell answered in order. The keepers marked your count.', 'The observer\'s trace held. The song stayed unfinished, but written.', 'You left the garden to the keepers and the ringing.'], 'SINGING CRYSTAL'),
-];
-
 function assertScenes(list) {
   const ids = new Set();
   const keys = new Set();
@@ -797,15 +617,6 @@ function moreScenes(startOrder, usedKeys) {
   }
   return out;
 }
-
-// RC-16 — the pre-offer beat used to run 25–35 s of silent motion before the choice
-// appeared. Cap the total timed orbit before 'offer' at ten seconds: a short move,
-// one-beat pauses between color lines, and the work beat takes whatever is left.
-const PRE_OFFER_BUDGET_S = 10;
-const MOVE_S = 2;
-const COLOR_PAUSE_S = 1;
-// RC-14 — a toll is a debit: "Pay the count" charges the count instead of granting it.
-const TOLL_CR = 36;
 
 // SEED-PC-08 — one generated choice opens only when the hull has the named hardware.
 // The interpreter hides it; this stamp is what a regen writes onto that scene.
@@ -1109,7 +920,7 @@ function curatedReceipts(row, recipe) {
   };
 }
 
-function curatedPhases(row, recipe) {
+function physicalStory(row, recipe) {
   const motion = MOTION[row.verb];
   const isToll = recipe.kind === 'toll';
   const copy = RC459_COPY[recipe.kind];
@@ -1120,97 +931,26 @@ function curatedPhases(row, recipe) {
   // Once-ever scenes never repeat a transmitted line: every spoken string carries the
   // scene's own place so two curated vignettes can never read the same words.
   const tail = ` — ${row.title}.`;
-  const phases = [
-    { id: 'spawn', verb: 'spawn', next: recipe.prop ? 'prop' : 'hail' },
-  ];
-  if (recipe.prop) {
-    const off = RC459_PROP_OFFSETS[recipe.kind] || PROP_TOW_OFFSET;
-    phases.push({
-      id: 'prop', verb: 'prop',
-      scanLabel: row.prop || (row.title || 'canister').split(' ')[0],
-      dx: off.dx, dz: off.dz, radius: 9, mass: 48, next: 'hail',
-    });
-  } else if (row.prop) {
-    // Baseline phase ID retained as a dormant noop (compatibility): the old module ran a
-    // real prop phase here; the curated recipe does not need it, but the ID survives.
-    phases.push({ id: 'prop', verb: 'noop' });
-  }
-  phases.push({ id: 'hail', verb: 'say', line: curatedHail(row) + tail, channel: 'info', primary: true, next: 'move' });
-  phases.push({ id: 'move', verb: 'motion', seconds: MOVE_S, motion, next: 'a0' });
-  row.color.forEach((line, index) => {
-    const sayId = `a${index}`;
-    const pauseId = `p${index}`;
-    const next = index === row.color.length - 1 ? 'work' : `a${index + 1}`;
-    // The stock color lines were filler; the phase IDs stay as dormant no-ops and the
-    // pauses keep the authored pre-offer budget. Only factual copy transmits now.
-    phases.push({ id: sayId, verb: 'noop', next: pauseId });
-    phases.push({ id: pauseId, verb: 'motion', seconds: COLOR_PAUSE_S, motion, next });
-  });
-  phases.push({
-    id: 'work',
-    verb: 'motion',
-    seconds: Math.max(2, PRE_OFFER_BUDGET_S - MOVE_S - COLOR_PAUSE_S * row.color.length),
-    motion,
-    next: 'work_line',
-  });
-  phases.push({
-    id: 'work_line',
-    verb: 'say',
-    line: fill(copy.instruction) + tail,
-    channel: 'info',
-    next: 'offer',
-  });
-  const onChoice = isToll
-    ? { a: 'charge_a', b: 'await_b', c: 'await_c' }
-    : { a: 'await_a', b: 'charge_b', c: 'await_c' };
-  phases.push({ id: 'offer', verb: 'offer', windowS: 56, motion, onChoice });
-
-  const aSteps = isToll ? RC459_STEPS.toll_pass : RC459_STEPS[recipe.kind];
-  const bSteps = isToll
-    ? RC459_STEPS.toll_weight
-    : [{ kind: 'meet', of: 'hull_0', dist: 60, maxSpeed: 5, holdS: 2 }];
-  if (isToll) {
-    phases.push({ id: 'charge_a', verb: 'charge', amount: 36, reason: row.id, next: 'await_a' });
-  } else {
-    phases.push({ id: 'charge_b', verb: 'charge', amount: chargeB, reason: `${row.id}:sponsor`, next: 'await_b' });
-  }
-  for (const [choiceId, stepsList, nextPhase] of [
-    ['a', aSteps, 'grant_a'],
-    ['b', bSteps, 'rep_b'],
-    ['c', [{ kind: 'depart', dist: 180, far: 1000 }], 'done_c'],
-  ]) {
-    phases.push({
-      id: `await_${choiceId}`,
-      verb: 'await',
-      timeoutS: 120,
-      // A lapsed branch speaks what the ledger actually holds: the paid toll and the
-      // funded relief both keep their debit and say so; unpaid asks owe nothing.
-      timeoutLine: isToll && choiceId === 'a'
-        ? `${row.voice}: Count paid, no pass. The lane reopens when the hull crosses — or the count stands and we log the stop at ${placeLabel}.`
-        : !isToll && choiceId === 'b'
-          ? `${row.voice}: The ${chargeB} cr stays spent — the relief still runs on your credit at ${placeLabel}; the close-in just never came — ${row.title}.`
-          : `${row.voice}: Time ran out on the ${String(row.prop || 'work').toLowerCase()} ask — ${row.title}. Nothing owed either way — the lane forgets it.`,
-      // Relief meets a stopped player under five WU/s for two continuous seconds.
-      // Brake at the captured berth for that handoff; the escort and departure
-      // branches still retain their authored procession.
-      keepMotion: recipe.keepMotion === true && (isToll || choiceId !== 'b'),
-      steps: stepsList,
-      next: nextPhase,
-    });
-  }
-  phases.push({ id: 'grant_a', verb: 'grant', amount: isToll ? 0 : grantA, reason: row.id, next: 'rep_a' });
-  phases.push({ id: 'rep_a', verb: 'rep', factionId: row.factionId, delta: 2, reason: row.id, next: 'done_a' });
-  phases.push({ id: 'rep_b', verb: 'rep', factionId: row.factionId, delta: isToll ? 1 : 3, reason: `${row.id}:sponsor`, next: 'done_b' });
-  // Legacy phase IDs stay (dormant no-ops) so compiled references and phase-ID sets survive;
-  // the receipts ride d.resolve alone — say_* must not repeat them.
-  for (const choiceId of ['a', 'b', 'c']) {
-    phases.push({ id: `say_${choiceId}`, verb: 'noop' });
-    phases.push({ id: `done_${choiceId}`, verb: 'resolve', outcome: choiceId });
-  }
-  phases.push({ id: 'cost_a', verb: 'noop' });
-  phases.push({ id: 'rep_c', verb: 'noop' });
-  phases.push({ id: 'grant_b', verb: 'noop' });
-  return phases;
+  const off = RC459_PROP_OFFSETS[recipe.kind] || PROP_TOW_OFFSET;
+  const prop = recipe.prop ? {
+    id: 'prop', verb: 'prop', scanLabel: row.prop || (row.title || 'canister').split(' ')[0],
+    dx: off.dx, dz: off.dz, radius: 9, mass: 48, next: 'hail',
+  } : row.prop ? { id: 'prop', verb: 'noop' } : undefined;
+  const unpaid = `${row.voice}: Time ran out on the ${String(row.prop || 'work').toLowerCase()} ask — ${row.title}. Nothing owed either way — the lane forgets it.`;
+  return {
+    motion, prop, hail: curatedHail(row) + tail, silentBeats: row.color.length,
+    work: fill(copy.instruction) + tail,
+    physical: {
+      isToll, grantA, chargeB, keepMotion: recipe.keepMotion === true,
+      aSteps: isToll ? RC459_STEPS.toll_pass : RC459_STEPS[recipe.kind],
+      bSteps: isToll ? RC459_STEPS.toll_weight : [{ kind: 'meet', of: 'hull_0', dist: 60, maxSpeed: 5, holdS: 2 }],
+      timeout: {
+        a: isToll ? `${row.voice}: Count paid, no pass. The lane reopens when the hull crosses — or the count stands and we log the stop at ${placeLabel}.` : unpaid,
+        b: isToll ? unpaid : `${row.voice}: The ${chargeB} cr stays spent — the relief still runs on your credit at ${placeLabel}; the close-in just never came — ${row.title}.`,
+        c: unpaid,
+      },
+    },
+  };
 }
 
 function stampHardwareChoice(row) {
@@ -1223,7 +963,7 @@ function stampHardwareChoice(row) {
 
 // Authored interstitials added on the live scene route. Keep their phase IDs and
 // position between a2 and p2 when regenerating the surrounding baseline modules.
-const AUTHORED_COLOR_INTERSTITIALS = {
+export const AUTHORED_COLOR_INTERSTITIALS = {
   391: 'The hull ahead is paying in clipped coin and a long apology.',
   433: 'Someone on the civilian band is already praying for the caller by count, not by name.',
   448: 'A second pin on the board has been marked sold three times this hour.',
@@ -1235,64 +975,15 @@ const AUTHORED_COLOR_INTERSTITIALS = {
   566: 'DISPATCH counts the hulks aloud, and skips the same one every time.',
 };
 
-function phasesFor(row) {
-  const recipe = RC459_RECIPES[row.order];
-  if (recipe) return curatedPhases(row, recipe);
-  const motion = MOTION[row.verb];
-  const phases = [
-    { id: 'spawn', verb: 'spawn', next: row.prop ? 'prop' : 'hail' },
-  ];
-  if (row.prop) {
-    phases.push({
-      id: 'prop', verb: 'prop', scanLabel: row.prop, dx: 54, dz: -28, radius: 9, mass: 48, next: 'hail',
-    });
-  }
-  phases.push({ id: 'hail', verb: 'say', line: row.hail, channel: 'info', primary: true, next: 'move' });
-  phases.push({ id: 'move', verb: 'motion', seconds: MOVE_S, motion, next: 'a0' });
-  row.color.forEach((line, index) => {
-    const sayId = `a${index}`;
-    const pauseId = `p${index}`;
-    const next = index === row.color.length - 1 ? 'work' : `a${index + 1}`;
-    const interstitial = index === 2 ? AUTHORED_COLOR_INTERSTITIALS[row.order] : null;
-    phases.push({ id: sayId, verb: 'say', line, channel: 'info', next: interstitial ? 'a2x' : pauseId });
-    if (interstitial) {
-      phases.push({ id: 'a2x', verb: 'say', line: interstitial, channel: 'info', next: pauseId });
-    }
-    phases.push({ id: pauseId, verb: 'motion', seconds: COLOR_PAUSE_S, motion, next });
-  });
-  phases.push({
-    id: 'work',
-    verb: 'motion',
-    seconds: Math.max(2, PRE_OFFER_BUDGET_S - MOVE_S - COLOR_PAUSE_S * row.color.length),
-    motion,
-    next: 'work_line',
-  });
-  phases.push({
-    id: 'work_line',
-    verb: 'say',
-    line: VOICE_PASS[row.order]?.work || `${row.voice}: ${pickVariant(row.id, WORK_LINE_VARIANTS)}`,
-    channel: 'info',
-    next: 'offer',
-  });
-  const onChoice = {};
-  for (const choice of row.choices) onChoice[choice.id] = `say_${choice.id}`;
-  phases.push({ id: 'offer', verb: 'offer', windowS: 56, motion, onChoice });
-  for (const choice of row.choices) {
-    const isTollPay = row.situation === 'toll' && choice.id === 'a';
-    const grant = choice.id === 'a' && !isTollPay ? 36 : 0;
-    const rep = choice.id === 'c' ? -1 : 2;
-    const next = isTollPay ? `cost_${choice.id}` : grant ? `grant_${choice.id}` : `rep_${choice.id}`;
-    // The voice pass edited the spoken say_* lines only; the body receipts keep the
-    // templated text the shipped modules carry.
-    phases.push({ id: `say_${choice.id}`, verb: 'say', line: VOICE_PASS[row.order]?.receipts?.[choice.id] ?? row.receipts[choice.id], channel: 'info', next });
-    if (isTollPay) phases.push({ id: `cost_${choice.id}`, verb: 'cost', amount: TOLL_CR, reason: row.id, next: `grant_${choice.id}` });
-    // The grant phase stays (the interpreter skips amount ≤ 0) — a paid toll just no
-    // longer pays the player; the debit already happened on the cost phase.
-    if (grant || isTollPay) phases.push({ id: `grant_${choice.id}`, verb: 'grant', amount: grant, reason: row.id, next: `rep_${choice.id}` });
-    phases.push({ id: `rep_${choice.id}`, verb: 'rep', factionId: row.factionId, delta: rep, reason: row.id, next: `done_${choice.id}` });
-    phases.push({ id: `done_${choice.id}`, verb: 'resolve', outcome: choice.id });
-  }
-  return phases;
+function storyFor(row) {
+  const voice = VOICE_PASS[row.order];
+  return {
+    motion: MOTION[row.verb], toll: row.situation === 'toll',
+    prop: row.prop ? { id: 'prop', verb: 'prop', scanLabel: row.prop, dx: 54, dz: -28, radius: 9, mass: 48, next: 'hail' } : undefined,
+    hail: row.hail, lines: row.color, interstitial: AUTHORED_COLOR_INTERSTITIALS[row.order],
+    work: voice?.work || `${row.voice}: ${pickVariant(row.id, WORK_LINE_VARIANTS)}`,
+    spoken: { ...row.receipts, ...voice?.receipts },
+  };
 }
 
 // DUST P1d voice pass: eight generated scenes were hand-edited after generation (their
@@ -1483,396 +1174,41 @@ function rowText(row) {
   }
   const recipe = RC459_RECIPES[row.order] || null;
   const choices = recipe ? curatedChoiceRows(row, recipe) : row.choices;
-  const cast = [];
-  const arch = ARCH[row.actor];
-  const offsets = [[0, 0], [-150, 90], [160, 70]];
-  const castCount = recipe && Number(recipe.cast) ? Math.max(row.cast, recipe.cast) : row.cast;
-  for (let i = 0; i < castCount; i++) {
-    const off = offsets[i % offsets.length];
-    cast.push({
-      role: `hull_${i}`,
-      archetype: arch,
-      factionId: row.factionId,
-      dx: i < offsets.length ? off[0] : -80 - 140 * (i - offsets.length + 1),
-      dz: i < offsets.length ? off[1] : -110,
-      scanLabel: `${row.voice} ${i + 1}`,
-    });
-  }
-  const spec = {
-    id: row.id,
-    title: row.title,
-    factionId: row.factionId,
-    start: 'spawn',
-    cast,
-    choices,
-    timeoutChoice: choices[choices.length - 1].id,
-    phases: phasesFor(row),
+  const story = recipe ? physicalStory(row, recipe) : storyFor(row);
+  const primaryLine = recipe ? curatedHail(row) : (voicePass?.primaryLine ?? row.hail);
+  const receipts = recipe
+    ? Object.fromEntries(Object.entries(curatedReceipts(row, recipe)).map(([k, line]) => [k, line + ' — ' + row.title + '.']))
+    : row.receipts;
+  const data = {
+    order: row.order, id: row.id, title: row.title, factionId: row.factionId,
+    voice: row.voice, archetype: ARCH[row.actor], count: Math.max(row.cast, Number(recipe?.cast) || 0),
+    choices, story,
+    shape: { situation: row.situation, place: row.place, twist: row.twist, actor: row.actor },
+    stranger: STRANGERS[row.id],
+    physical: recipe ? { recipeId: recipe.kind, hasProp: recipe.prop === true } : undefined,
+    primaryLine: primaryLine === story.hail ? undefined : primaryLine,
+    receipts: JSON.stringify(receipts) === JSON.stringify(story.spoken) ? undefined : receipts,
   };
-  const trigger = {
-    id: row.id,
-    tier: 'ambient',
-    deck: 'civilian',
-    weight: 1,
-    zoneTypes: [row.place],
-    script: 'selfRegistered',
-    fallbackScript: 'whisper',
-    pressureCost: 6,
-    cooldownS: 900,
-    proximity: true,
-    rare: true,
-    gates: { externalOnly: true },
-  };
-  const body = {
-    shape: {
-      situation: row.situation,
-      place: row.place,
-      twist: row.twist,
-      actor: row.actor,
-    },
-    livedVignette: true,
-    ...(STRANGERS[row.id] ? { stranger: STRANGERS[row.id] } : {}),
-    motive: 'lane_courtesy',
-    engagementTrigger: 'hailed',
-    title: row.title,
-    primaryLine: recipe ? curatedHail(row) : (voicePass?.primaryLine ?? row.hail),
-    factionId: row.factionId,
-    choices,
-    timeoutChoice: spec.timeoutChoice,
-    receipts: recipe
-      // Once-ever scenes must each speak their own closing line — the recipe receipt
-      // already names the scene's noun/place/price; the title tail keeps it unique.
-      ? Object.fromEntries(Object.entries(curatedReceipts(row, recipe)).map(([k, line]) => [
-        k, `${line} — ${row.title}.`,
-      ]))
-      : row.receipts,
-  };
-  // Curated modules mark themselves for live rotation and carry the physical recipe the
-  // director prefers in the first hour. spec is exported so the focused test can inspect
-  // the actual compiled inputs; compatibility modules keep spec private.
-  if (recipe) {
-    body.livedRotation = true;
-    body.livedPhysical = { recipeId: recipe.kind, hasProp: recipe.prop === true };
-  }
-  const specLine = recipe ? `export const spec = ` : `const spec = `;
-  const voiceNote = voicePass
-    ? `// DUST P1d voice pass: ${voicePass.card} card (src/data/communityPersonality.js). Text only.\n` : '';
-  const voiceImport = voicePass?.importName
-    ? `import { ${voicePass.importName} } from '../communityPersonality.js';\n` : '';
-  const text = `// ${row.title} — lived vignette. External-only: the day planner must not roll this.\n`
-    + voiceNote
-    + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
-    + `import { lazyVignette } from '../../systems/vignetteInterpreter.js';\n`
-    + voiceImport + `\n`
-    + `${specLine}${JSON.stringify(spec, null, 2)};\n\n`
-    + `export const encounterOrder = ${row.order};\n`
-    + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
-    + `export const runtime = lazyVignette(spec);\n`
-    + `export default defineEncounter(trigger, ${bodyText(body, spec)});\n`;
+  const fields = Object.entries(data).filter(([, value]) => value !== undefined);
+  const text = '  {\n' + fields.map(([key, value]) =>
+    '    ' + key + ': ' + JSON.stringify(value) + ',').join('\n') + '\n  },';
   return voicePass?.expr
-    ? text.replace(`"line": "__VOICE_PASS_EXPR_${row.order}__"`, `"line": ${voicePass.expr}`)
+    ? text.replace(`"__VOICE_PASS_EXPR_${row.order}__"`, () => voicePass.expr)
     : text;
 }
 
-function emit(row) {
-  writeOut(join(DIR, row.file), rowText(row));
-}
-
-// RC-14 — ambient choice 'a' is not always paid work. fare_dodger_chase settles the
-// harbour fee out of your hold (a real debit through the cost verb); the customs
-// inspections are volunteered assists — nobody tips the witness.
-const LEVIED_SCENES = new Set(['fare_dodger_chase']);
-const UNPAID_ASSIST_SCENES = new Set(['manifest_stop_and_search', 'fog_edge_wait']);
-
-function archiveRecordRuntimeText() {
-  return `
-// Only this scene observes evidence. Shared choreography and consequence writers stay unchanged.
-const archiveBase = compileVignette(spec);
-const archiveSessions = new WeakMap();
-const archiveFinitePos = e => e && e.alive === true && Number.isFinite(e.pos?.x) && Number.isFinite(e.pos?.z);
-const archiveDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-function archiveValid(d, live, state, session) {
-  return session && state.world?.currentSectorId === session.sector
-    && d.player() === session.player
-    && [session.player, session.runner, session.warden].every(e =>
-      archiveFinitePos(e) && state.entities.get(e.id) === e);
-}
-function archiveAbort(d, live, reason, line) {
-  archiveSessions.delete(live);
-  if (line) d.say(live, 'info', line, null, { literal: true });
-  d.abort(live, reason);
-}
-function archiveSettle(d, live, state, session) {
-  session.settling = true;
-  try { archiveBase.choose(d, live, state, session.choice); }
-  finally { archiveSessions.delete(live); }
-}
-export const runtime = Object.freeze({
-  fire(d, live, state) {
-    archiveBase.fire(d, live, state);
-    if (live.phase === 'done') return;
-    const role = name => state.entities.get(live.ids.find(id => live.roles[id] === name));
-    const scanner = d.registry?.get?.('scanner');
-    archiveSessions.set(live, {
-      player: d.player(), runner: role('runner'), warden: role('ship_1'),
-      sector: state.world?.currentSectorId,
-      lastSeq: Number.isSafeInteger(scanner?._pulseSeq) ? scanner._pulseSeq : 0,
-      choice: null,
-    });
-  },
-  choose(d, live, state, choice) {
-    const session = archiveSessions.get(live);
-    if (!session || session.choice || live.phase !== 'offer' || d.now() >= live.deadlineAt) return;
-    if (!archiveValid(d, live, state, session)) return archiveAbort(d, live, 'record_subject_gone');
-    if (choice === 'c') {
-      session.choice = choice;
-      return archiveSettle(d, live, state, session);
-    }
-    if (choice !== 'a' && choice !== 'b') return;
-    if (choice === 'b' && session.readBeforeChoice) return archiveAbort(d, live, 'record_already_read',
-      'Your earlier pulse already read this runner. An unread withdrawal is no longer yours to offer.');
-    session.choice = choice;
-    session.chosenAt = d.now();
-    session.start = { x: session.player.pos.x, z: session.player.pos.z };
-    session.anchor = { x: live.anchor.x, z: live.anchor.z };
-    live.deadlineAt = d.now() + 90;
-    live.phase = choice === 'a' ? 'await_bearing' : 'await_discretion';
-    d.say(live, 'info', choice === 'a'
-      ? 'ARCHIVIST: Use your scanner pulse on RECORD RUNNER. A bearing is enough; the file stays aboard.'
-      : 'Keep your scanner off RECORD RUNNER. Withdraw 600 from this scene, 400 clear of both hulls, and at least 400 from where you answered. Their pursuit is not yours to settle.',
-    null, { literal: true });
-  },
-  tick(d, live, state, now) {
-    if (live.phase === 'done') return;
-    const session = archiveSessions.get(live);
-    if (session?.settling) return;
-    if (!archiveValid(d, live, state, session)) return archiveAbort(d, live, 'record_subject_gone');
-    if (!session.choice) return archiveBase.tick(d, live, state, now);
-    if (!Number.isFinite(now) || now < session.chosenAt || now >= live.deadlineAt) {
-      return archiveAbort(d, live, 'record_evidence_timeout', 'No fresh bearing or witnessed withdrawal. The file remains unresolved.');
-    }
-    applyMotion(d, live, 'chase', now);
-    if (session.choice === 'b'
-      && archiveDistance(session.player.pos, session.start) >= 400
-      && archiveDistance(session.player.pos, session.anchor) >= 600
-      && archiveDistance(session.player.pos, session.runner.pos) >= 400
-      && archiveDistance(session.player.pos, session.warden.pos) >= 400) {
-      archiveSettle(d, live, state, session);
-    }
-  },
-  event(d, live, state, name, payload) {
-    const session = archiveSessions.get(live);
-    if (!session || session.settling || live.phase === 'done' || name !== 'scanPulse') return;
-    if (!archiveValid(d, live, state, session)) return archiveAbort(d, live, 'record_subject_gone');
-    const scanner = d.registry?.get?.('scanner');
-    const now = d.now();
-    // The scanner owner stamps this synchronous event. Reject foreign owners, stale/replayed
-    // sequences, wrong origins and invalid ranges rather than inventing a fallback pulse.
-    if (!payload || payload.source !== 'player-scanner' || payload.scannerId !== session.player.id
-      || !scanner || scanner.state !== state || scanner._pulseSeq !== payload.seq
-      || !Number.isSafeInteger(payload.seq) || payload.seq <= session.lastSeq
-      || !Number.isFinite(payload.simTime) || payload.simTime !== now
-      || !Number.isFinite(payload.pos?.x) || !Number.isFinite(payload.pos?.z)
-      || archiveDistance(payload.pos, session.player.pos) > 1e-6
-      || !Number.isFinite(payload.radius) || payload.radius <= 0) return;
-    session.lastSeq = payload.seq;
-    if (!session.choice) {
-      if (archiveDistance(payload.pos, session.runner.pos) <= payload.radius) session.readBeforeChoice = true;
-      return;
-    }
-    if (now < session.chosenAt) return;
-    if (now >= live.deadlineAt) return archiveAbort(d, live, 'record_evidence_timeout');
-    if (archiveDistance(payload.pos, session.runner.pos) > payload.radius) return;
-    if (session.choice === 'b') return archiveAbort(d, live, 'record_discretion_broken',
-      'Your pulse read the runner. No discretion was witnessed; the file remains aboard.');
-    archiveSettle(d, live, state, session);
-  },
-});
-`;
-}
-
-function emitAmbient(row) {
-  const title = row.id.split('_').map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
-  const encounterId = `scene_${row.id}`;
-  const offsets = [[0, 0], [-150, 90], [160, 70]];
-  const cast = row.cast.map(([archetype, factionId, scanLabel], i) => {
-    if (!scanLabel) throw new Error(`ambient ${row.id} cast ${i} is missing a role label`);
-    return {
-      role: i === 0 ? 'runner' : `ship_${i}`,
-      archetype,
-      factionId,
-      dx: offsets[i][0],
-      dz: offsets[i][1],
-      scanLabel,
-    };
-  });
-  const phases = [
-    { id: 'spawn', verb: 'spawn', next: row.prop ? 'prop' : 'hail' },
-  ];
-  if (row.prop) phases.push({ id: 'prop', verb: 'prop', scanLabel: row.prop, dx: 54, dz: -28, radius: 9, mass: 48, next: 'hail' });
-  phases.push(
-    { id: 'hail', verb: 'say', line: row.hail, channel: 'info', primary: true, next: 'run' },
-    { id: 'run', verb: 'motion', motion: row.motion, seconds: 6, next: 'a0' },
-    { id: 'a0', verb: 'say', line: row.color, channel: 'info', next: 'offer' },
-    { id: 'offer', verb: 'offer', motion: row.motion, windowS: 22, onChoice: { a: 'say_a', b: 'say_b', c: 'say_c' } },
-  );
-  const choiceIds = ['a', 'b', 'c'];
-  const choices = choiceIds.map((id, i) => ({
-    id, label: row.choices[i][0], playerLine: row.choices[i][1],
-  }));
-  for (const id of choiceIds) {
-    const levied = id === 'a' && LEVIED_SCENES.has(row.id);
-    const next = levied ? 'cost_a' : id === 'a' ? 'grant_a' : id === 'b' && row.runner !== 'none' ? 'rep_b_runner' : 'rep_b_authority';
-    phases.push({ id: `say_${id}`, verb: 'say', line: row.receipts[choiceIds.indexOf(id)], channel: 'info', next: id === 'c' ? 'resolve_c' : next });
-    if (id === 'a') {
-      if (levied) {
-        phases.push({ id: 'cost_a', verb: 'cost', amount: 30, reason: encounterId, next: 'grant_a' });
-      }
-      const amount = levied || UNPAID_ASSIST_SCENES.has(row.id) ? 0 : 30;
-      phases.push({ id: 'grant_a', verb: 'grant', amount, reason: encounterId, next: 'rep_a' });
-      phases.push({ id: 'rep_a', verb: 'rep', factionId: row.authority, delta: 2, reason: encounterId, next: 'resolve_a' });
-    } else if (id === 'b' && row.runner !== 'none') {
-      phases.push({ id: 'rep_b_runner', verb: 'rep', factionId: row.runner, delta: 1, reason: encounterId, next: 'rep_b_authority' });
-      phases.push({ id: 'rep_b_authority', verb: 'rep', factionId: row.authority, delta: -1, reason: encounterId, next: 'resolve_b' });
-    } else if (id === 'b') {
-      phases.push({ id: 'rep_b_authority', verb: 'rep', factionId: row.authority, delta: -1, reason: encounterId, next: 'resolve_b' });
-    }
-    if (id !== 'c') phases.push({ id: `resolve_${id}`, verb: 'resolve', outcome: id });
-    else phases.push({ id: 'resolve_c', verb: 'resolve', outcome: 'c' });
-  }
-  const spec = {
-    id: encounterId, title, factionId: row.authority, start: 'spawn', cast, choices,
-    timeoutChoice: 'c', phases,
-  };
-  const trigger = {
-    id: encounterId,
-    tier: 'ambient',
-    deck: 'civilian',
-    weight: 1,
-    zoneTypes: ZONE_TYPES,
-    script: 'selfRegistered',
-    fallbackScript: 'whisper',
-    pressureCost: 6,
-    cooldownS: 1200,
-    proximity: true,
-    rare: true,
-    gates: { externalOnly: true },
-  };
-  const body = {
-    shape: { situation: row.situation, place: row.place, twist: row.twist, actor: row.actor },
-    livedVignette: true,
-    // Row 459: ambient scenes are retired from the unsolicited rotation — `livedRotation`
-    // marks only the thirty physically gated curated encounters. Ambient scenes stay
-    // generated and playable through authored requests (harness/external triggers).
-    ambientScene: true,
-    sectorIds: row.sectors,
-    noCombat: true,
-    motive: 'lane_courtesy',
-    engagementTrigger: 'hailed',
-    title,
-    primaryLine: row.hail,
-    factionId: row.authority,
-    choices,
-    timeoutChoice: 'c',
-    receipts: { a: row.receipts[0], b: row.receipts[1], c: row.receipts[2] },
-  };
-  // Pilgrim-only escort: existing cast/settlement, earned by trailing the last lamp.
-  // Save/exit abandons unfinished work through the existing transient director owner.
-  // It carries no livedRotation mark (row 459): the unsolicited pool is the curated set.
-  if (row.id === 'pilgrim_lamp_walk') {
-    cast.forEach((member, index) => { member.dx = -90 * index; member.dz = 0; });
-    // Offer at rest; even late acceptance retains the finite column leg.
-    Object.assign(phases.find((phase) => phase.id === 'run'), { verb: 'noop' });
-    const offer = phases.find((phase) => phase.id === 'offer');
-    offer.motion = null;
-    offer.onChoice.a = 'escort_instruction';
-    const hail = 'CANTOR: Three lamps are ready. Will you follow the last through the dark?';
-    phases.find((phase) => phase.id === 'hail').line = hail;
-    body.primaryLine = hail;
-    phases.find((phase) => phase.id === 'a0').line = 'The lamp line waits for your answer.';
-    choices[1].label = 'Dismiss the cantor (-1 Choir standing)';
-    choices[1].playerLine = 'Your procession is not worth my time.';
-    choices[2].label = 'Decline the escort';
-    choices[2].playerLine = 'Not this passage. Keep your lamps together.';
-    const refusal = 'The cantor heard your dismissal and closed the channel.';
-    const decline = 'You declined the escort. The lamp line remains the crew\'s work.';
-    phases.find((phase) => phase.id === 'say_b').line = body.receipts.b = refusal;
-    phases.find((phase) => phase.id === 'say_c').line = body.receipts.c = decline;
-    choices[0].label = 'Escort the last lamp';
-    choices[0].playerLine = 'I will follow the last pilgrim and match its drift.';
-    const receipt = "You matched the last pilgrim's wake. The Choir acknowledges your escort.";
-    phases.find((phase) => phase.id === 'say_a').line = receipt;
-    body.receipts.a = receipt;
-    phases.push(
-      { id: 'escort_instruction', verb: 'say', channel: 'info',
-        line: 'CANTOR: Stay 60–180 m behind PILGRIM 3 and match its drift. Hold the wake for eight seconds once we\'re underway; wait for my acknowledgment.',
-        next: 'escort_launch' },
-      { id: 'escort_launch', verb: 'motion', motion: 'column', seconds: 1,
-        next: 'escort_last_lamp' },
-      { id: 'escort_last_lamp', verb: 'await', keepMotion: true, timeoutS: 120,
-        timeoutLine: 'CANTOR: The escort ended unfinished. No courtesy is owed.',
-        steps: [{ kind: 'trail', of: 'ship_2', min: 60, max: 180,
-          maxRelSpeed: 8, holdS: 8, leaderProgress: 100 }],
-        next: 'say_a' },
-    );
-  }
-  // The two scenes that wrap the compiled runtime (pilgrim lamp walk, archive record tail) compile
-  // eagerly; every other scene compiles on first fire.
-  const eagerRuntime = row.id === 'pilgrim_lamp_walk' || row.id === 'archive_record_tail';
-  const text = `// ${title} — lived vignette. External-only: ambient world scene.\n`
-    + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
-    + `import { ${eagerRuntime ? 'compileVignette' : 'lazyVignette'}${row.id === 'archive_record_tail' ? ', applyMotion' : ''} } from '../../systems/vignetteInterpreter.js';\n\n`
-    + `export const spec = ${JSON.stringify(spec, null, 2)};\n\n`
-    + `export const encounterOrder = ${row.order};\n`
-    + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
-    + (row.id === 'archive_record_tail' ? archiveRecordRuntimeText() : `export const runtime = ${eagerRuntime ? 'compileVignette' : 'lazyVignette'}(spec);\n`)
-    // The two eager-runtime scenes shipped with the choices written out in the body;
-    // keep that spelling byte-for-byte instead of the shared-choices shorthand.
-    + `export default defineEncounter(trigger, ${bodyText(body, spec, eagerRuntime)});\n`;
-  // Struck Bell alone uses real practice bodies and observed release/contact settlement.
-  if (row.id === 'struck_bell') {
-    const offsets = [[-20, 150], [130, 160], [-140, -160]];
-    spec.cast.forEach((member, i) => { [member.dx, member.dz] = offsets[i]; });
-    spec.choices = [{"id": "a", "label": "Strike the practice bell", "playerLine": "I will release the marked stone toward your practice bell."}, {"id": "b", "label": "Hold Vael bearing · Choir disapproves", "playerLine": "I will hold a quiet bearing for eight measured readings."}, {"id": "c", "label": "Leave the lesson", "playerLine": "I will leave your practice set alone."}];
-    spec.phases = [];
-    body.choices = spec.choices;
-    body.primaryLine = "CANTOR: Our practice bell is not the Shrine’s song. Throw your stone, or log a bearing for Vael; the keepers will resent that record.";
-    body.receipts = {"a": "Your released stone struck the practice bell. The keepers heard the real impact; the Shrine’s song remains its own work.", "b": "You held the observer’s quiet bearing for eight measured readings. No song fragment was claimed.", "c": "You left Cantor’s practice lesson untouched."};
-    const bellText = `// ${title} — lived vignette. External-only: ambient world scene.\n`
-      + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
-      + `import { createStruckBellRuntime } from '../../systems/struckBellRuntime.js';\n\n`
-      + `export const spec = ${JSON.stringify(spec, null, 2)};\n\n`
-      + `export const encounterOrder = ${row.order};\n`
-      + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
-      + `export const runtime = createStruckBellRuntime(spec);\n`
-      + `export default defineEncounter(trigger, ${JSON.stringify(body, null, 2)});\n`;
-    writeOut(join(DIR, row.file), bellText);
-    return;
-  }
-  // Sweep Window alone uses the canonical machinery clock and arrival-earned settlement.
-  // Keep this separate from other scenes' emitter/runtime specializations.
-  if (row.id === 'sweep_window') {
-    const receipt = 'The runner reached the far marker on your count. Crossing filed.';
-    phases.find((phase) => phase.id === 'say_a').line = receipt;
-    body.receipts.a = receipt;
-    const sweepText = `// ${title} — lived vignette. External-only: ambient world scene.\n`
-      + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
-      + `import { createSweepWindowRuntime } from '../../systems/sweepWindowRuntime.js';\n\n`
-      + `export const spec = ${JSON.stringify(spec, null, 2)};\n\n`
-      + `export const encounterOrder = ${row.order};\n`
-      + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
-      + `export const runtime = createSweepWindowRuntime(spec);\n`
-      + `export default defineEncounter(trigger, ${JSON.stringify(body, null, 2)});\n\n`;
-    writeOut(join(DIR, row.file), sweepText);
-    return;
-  }
-  // Pilgrim-only initial placement follows the scheduler's actual bearing.
-  if (row.id === 'pilgrim_lamp_walk') {
-    const alignedRuntime = "const compiledRuntime = compileVignette(spec);\nexport const runtime = Object.freeze({\n  ...compiledRuntime,\n  fire(d, live, state) {\n    const axis = live.data && live.data.sceneAxis;\n    const length = axis && Math.hypot(axis.ux, axis.uz);\n    const ux = length > 0 && Number.isFinite(length) ? axis.ux / length : 1;\n    const uz = length > 0 && Number.isFinite(length) ? axis.uz / length : 0;\n    // Only initial spawn coordinates rotate. Native navigation owns every later pose.\n    const aligned = { ...spec, cast: spec.cast.map((member) => ({\n      ...member, dx: member.dx * ux - member.dz * uz,\n      dz: member.dx * uz + member.dz * ux,\n    })) };\n    compileVignette(aligned).fire(d, live, state);\n  },\n});";
-    writeOut(join(DIR, row.file),
-      text.replace('export const runtime = compileVignette(spec);', alignedRuntime));
-    return;
-  }
-  writeOut(join(DIR, row.file), text);
+function renderCatalog(rows) {
+  const voices = [...new Set(Object.values(VOICE_PASS).map(v => v.importName).filter(Boolean))];
+  return [
+    '// Generated by scripts/build-lived-vignettes.mjs. Edit the stories there.',
+    "import { livedEncounter } from '../livedVignette.js';",
+    "import { " + voices.join(', ') + " } from '../communityPersonality.js';",
+    '',
+    'export default Object.freeze([',
+    ...rows.map(rowText),
+    '].map(livedEncounter));',
+    '',
+  ].join('\n');
 }
 
 const existingIds = new Set();
@@ -1887,7 +1223,7 @@ for (const name of readdirSync(DIR)) {
 
 assertScenes(HAND);
 const used = new Set(HAND.map((row) => `${row.situation}|${row.place}|${row.twist}|${row.actor}`));
-for (const row of AMBIENT) {
+for (const row of ambientRows) {
   const key = `${row.situation}|${row.place}|${row.twist}|${row.actor}`;
   validateEncounterShape({ situation: row.situation, place: row.place, twist: row.twist, actor: row.actor }, row.id);
   if (used.has(key)) throw new Error(`dup grammar ${key}`);
@@ -1902,111 +1238,27 @@ for (const row of all) {
 }
 const names = all.map((row) => row.file);
 if (new Set(names).size !== names.length) throw new Error('duplicate vignette filename');
-// The ambient block is pinned at 902 + its authored sequence. It used to start past the
-// highest occupied order on disk, so hand-authored files added later (the 926–931
-// interludes) renumbered all 24 ambient scenes on every plain run and broke importers
-// that name these slots. A foreign file inside the pinned range is an error, not a cue
-// to renumber.
-const AMBIENT_FIRST_ORDER = 902;
-const ambientRows = AMBIENT.map((row, i) => ({
-  ...row,
-  order: AMBIENT_FIRST_ORDER + i,
-  file: `${String(AMBIENT_FIRST_ORDER + i).padStart(3, '0')}-scene-${row.id.replace(/_/g, '-')}.js`,
-  encounterId: `scene_${row.id}`,
-}));
-for (const name of readdirSync(DIR)) {
-  if (!/^\d{3,4}-/.test(name)) continue;
-  const order = Number(name.slice(0, name.indexOf('-')));
-  if (order < AMBIENT_FIRST_ORDER || order >= AMBIENT_FIRST_ORDER + ambientRows.length) continue;
-  if (ambientRows.some((row) => row.file === name)) continue;
-  const header = readFileSync(join(DIR, name), 'utf8').split('\n', 1)[0];
-  if (/^\/\/ .* — lived vignette\. External-only:/.test(header)) continue;
-  throw new Error(`ambient slot ${order} is occupied by non-generated ${name}`);
-}
 for (const row of ambientRows) {
   if (existingIds.has(row.encounterId)) throw new Error(`id collides with shipped encounter ${row.encounterId}`);
 }
-const keep = new Set([...names, ...ambientRows.map((row) => row.file)]);
-const baseName = (path) => path.split(/[\\/]/).pop();
-function reportDrift(label, changed, created, stale) {
-  for (const name of [...changed].sort()) console.log(`${label}: would change ${name}`);
-  for (const name of [...created].sort()) console.log(`${label}: would create ${name}`);
-  for (const name of [...stale].sort()) console.log(`${label}: would remove stale ${name}`);
-  console.log(`${label}: ${changed.length} would change, ${created.length} new, ${stale.length} stale removed; nothing written. Pass --write to regenerate, then run scripts/build-encounter-index.mjs.`);
-  process.exit(changed.length || created.length || stale.length ? 1 : 0);
+for (const key of Object.keys(RC459_RECIPES)) {
+  if (!all.some(r => r.order === Number(key))) throw new Error('Missing physical recipe order ' + key);
 }
-// Writing needs an explicit --write: a plain run only reports drift (and exits 1 when
-// the shipped modules do not match what this generator would emit).
-const writeFlag = process.argv.includes('--write');
-// --row=459 regenerates ONLY the thirty curated modules: no ambient pass, no stale-file
-// sweep, no roster or index writes. Write-if-changed so the pathspec stays tight.
-const row459 = process.argv.includes('--row=459') || process.argv.some((a) => a === '--row' && process.argv[process.argv.indexOf(a) + 1] === '459');
-if (row459) {
-  const changed = [], created = [];
-  const curatedRows = all.filter((row) => RC459_RECIPES[row.order]);
-  if (curatedRows.length !== Object.keys(RC459_RECIPES).length) {
-    const missing = Object.keys(RC459_RECIPES).filter((o) => !curatedRows.some((r) => r.order === Number(o)));
-    throw new Error(`--row=459: generated scene list does not cover orders ${missing.join(',')}`);
-  }
-  for (const row of curatedRows) {
-    const path = join(DIR, row.file);
-    const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
-    const text = rowText(row);
-    if (before !== text) {
-      (before === null ? created : changed).push(row.file);
-      if (writeFlag) writeOut(path, text);
-    }
-  }
-  // Row 459 also retires the two ambient scenes from the rotation tag: rewrite their
-  // modules at their existing slots (never the full run — that would renumber them past
-  // the occupied 4-digit orders and break every importer).
-  for (const id of ['pilgrim_lamp_walk', 'archive_record_tail']) {
-    const row = AMBIENT.find((entry) => entry.id === id);
-    if (!row) throw new Error(`--row=459: ambient row ${id} missing`);
-    const dashed = id.replace(/_/g, '-');
-    const name = readdirSync(DIR).find((entry) => new RegExp(`^\\d{3,4}-scene-${dashed}\\.js$`).test(entry));
-    if (!name) throw new Error(`--row=459: ambient module for ${id} not found on disk`);
-    const order = Number(name.slice(0, name.indexOf('-')));
+
+export function renderLivedVignettes() {
+  return new Map([['lived.generated.js', renderCatalog(structuredClone(all))]]);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const write = process.argv.includes('--write');
+  let drift = 0;
+  for (const [name, text] of renderLivedVignettes()) {
     const path = join(DIR, name);
-    const before = readFileSync(path, 'utf8');
-    captureWrites = !writeFlag;
-    try { emitAmbient({ ...row, order, file: name, encounterId: `scene_${id}` }); }
-    finally { captureWrites = false; }
-    const after = writeFlag ? readFileSync(path, 'utf8') : capturedWrites.get(path);
-    capturedWrites.delete(path);
-    if (after !== before) changed.push(name);
+    if (existsSync(path) && readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === text) continue;
+    drift++;
+    if (write) writeFileSync(path, text);
+    else console.log('Would update ' + path);
   }
-  if (!writeFlag) reportDrift('--row=459 dry run', changed, created, []);
-  console.log(`--row=459: regenerated ${changed.length + created.length} modules`);
-  process.exit(0);
+  console.log(`${all.length} lived vignettes, ${ambientRows.length} ambient scenes, ${drift} ${write ? 'written' : 'pending'}`);
+  if (!write && drift) process.exitCode = 1;
 }
-// The sweep covers 4-digit orders too: a generated scene parked at e.g. 1300- to free
-// a 3-digit slot keeps its generated header, and leaving it would ship a duplicate
-// encounter id next to the regenerated copy.
-const stale = [];
-for (const name of readdirSync(DIR)) {
-  if (!/^\d{3,4}-/.test(name)) continue;
-  const order = Number(name.slice(0, name.indexOf('-')));
-  if (order >= 372 && !keep.has(name)) {
-    const path = join(DIR, name);
-    const header = readFileSync(path, 'utf8').split('\n', 1)[0];
-    if (/^\/\/ .* — lived vignette\. External-only:/.test(header)) stale.push(name);
-  }
-}
-captureWrites = true;
-try {
-  for (const row of all) emit(row);
-  for (const row of ambientRows) emitAmbient(row);
-} finally { captureWrites = false; }
-const planned = new Map(capturedWrites);
-capturedWrites.clear();
-const changed = [], created = [];
-for (const [path, text] of planned) {
-  const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
-  if (before === null) created.push(baseName(path));
-  else if (before !== text) changed.push(baseName(path));
-}
-if (!writeFlag) reportDrift('dry run', changed, created, stale);
-for (const name of stale) unlinkSync(join(DIR, name));
-for (const [path, text] of planned) writeOut(path, text);
-console.log(`wrote ${all.length} lived vignettes (${HAND.length} authored, ${extra.length} extended) and ${ambientRows.length} ambient scenes`);

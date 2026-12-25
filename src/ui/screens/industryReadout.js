@@ -2,6 +2,8 @@
 // this projection. It reads numbers the sim already stored. It does not hire,
 // recall, or retask anything.
 
+import { numberOr } from '../../core/math.js';
+
 const DAY_MIN = 1440;
 const RAW_ID = /^[a-z0-9]+(?:[_-][a-z0-9]+)+$/;
 
@@ -28,11 +30,6 @@ const STATUS_WORD = Object.freeze({
   demand_saturation: 'Depot is full of this ore',
   over_capacity: 'Lane over capacity',
 });
-
-function finite(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
 
 function wordsFromId(id) {
   return String(id || '')
@@ -68,11 +65,11 @@ export function limitWord(asset) {
 
 function ratePerMinOf(asset) {
   if (!asset) return 0;
-  if (asset.ratePerMin != null && finite(asset.ratePerMin) > 0) return finite(asset.ratePerMin);
+  if (asset.ratePerMin != null && numberOr(asset.ratePerMin) > 0) return numberOr(asset.ratePerMin);
   const op = asset.operation;
-  if (op && op.netThroughputPerMin != null) return Math.max(0, finite(op.netThroughputPerMin));
-  if (asset.exportRatePerMin != null) return Math.max(0, finite(asset.exportRatePerMin));
-  return Math.max(0, finite(asset.ratePerMin));
+  if (op && op.netThroughputPerMin != null) return Math.max(0, numberOr(op.netThroughputPerMin));
+  if (asset.exportRatePerMin != null) return Math.max(0, numberOr(asset.exportRatePerMin));
+  return Math.max(0, numberOr(asset.ratePerMin));
 }
 
 function unitOf(kind) {
@@ -148,7 +145,7 @@ export function industryReadoutFromState(state, siteViews = []) {
 export function traderCycleLine(payload) {
   const receipt = payload && payload.receipt && typeof payload.receipt === 'object' ? payload.receipt : null;
   if (!receipt) return 'A trader finished a run.';
-  const credited = Math.round(finite(receipt.credited));
+  const credited = Math.round(numberOr(receipt.credited));
   if (receipt.result === 'paid' && credited > 0) return `Trader run paid ${credited} cr.`;
   return 'A trader finished a run with no payout.';
 }

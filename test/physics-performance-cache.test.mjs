@@ -14,7 +14,8 @@ import {
   writePhysicsTelemetry,
 } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { BODY_ANGVEL } from '../src/core/rapierBodyIO.js';
+import { BODY_ANGVEL, BODY_LINVEL } from '../src/core/rapierBodyIO.js';
+import { bindStuntEvidence, registerStuntImpulseObserver, unbindStuntEvidence } from '../src/combat/stuntEvidence.js';
 import { createSimulation } from '../src/core/sim.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
@@ -255,11 +256,12 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
       reads++;
       return nativeAngvel(...args);
     };
-    let commandReads = 0, solverReads = 0;
+    let commandReads = 0, solverReads = 0, rowReads = 0;
     const io = owner._batchIO;
     owner._batchIO = {
       ...io,
       readRow(world, handles, row, data, mask) {
+        if (handles[row] === rec.body.handle) rowReads++;
         if (handles[row] === rec.body.handle && (mask & BODY_ANGVEL)) {
           if (data === owner._bodyTable.pred) commandReads++;
           else solverReads++;
@@ -285,7 +287,46 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
     assert.equal(reads, 0);
     assert.equal(commandReads, 8);
     assert.equal(solverReads, 8);
+    assert.equal(rowReads, 16, 'one input and one output row per ordinary steering tick');
   } finally {
+    owner.dispose();
+  }
+});
+
+test('impulse prediction reuses native evidence until a live observer can intervene', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  const actor = ship(1);
+  const state = { entities: new Map([[actor.id, actor]]), playerId: 2, tick: 1 };
+  bindStuntEvidence(state);
+  try {
+    owner.syncFromEntities([actor]);
+    owner.step(DT);
+    const rec = owner.records.get(actor.id), io = owner._batchIO;
+    let predictionReads = 0;
+    owner._batchIO = { ...io, readRow(world, handles, row, data, mask) {
+      if (data === owner._bodyTable.pred && (mask & BODY_LINVEL)) predictionReads++;
+      io.readRow(world, handles, row, data, mask);
+    } };
+    registerStuntImpulseObserver(state, () => assert.fail('a ship is not a projectile'), 'projectile');
+    const push = () => queuePhysicsImpulse(actor, { x: 24, z: 0 }, { tick: state.tick });
+    const initial = rec.body.linvel().x;
+    push();
+    push();
+    owner.step(DT);
+    assert.ok(rec.expected.vx > initial);
+    assert.equal(predictionReads, 0);
+
+    state.tick++;
+    const stop = registerStuntImpulseObserver(state, () => {
+      stop();
+      rec.body.setLinvel({ x: 29, y: 0, z: 0 }, true);
+    });
+    push();
+    owner.step(DT);
+    assert.equal(predictionReads, 1);
+    assert.equal(rec.expected.vx, 29);
+  } finally {
+    unbindStuntEvidence(state);
     owner.dispose();
   }
 });
@@ -298,11 +339,14 @@ test('zero yaw commands skip the native torque write without changing sleep or t
     const body = owner.records.get(actor.id).body;
     body.sleep();
     assert.equal(body.isSleeping(), true);
-    const nativeAddTorque = body.addTorque.bind(body);
+    const io = owner._batchIO;
     const yawWrites = [];
-    body.addTorque = (torque, wake) => {
-      yawWrites.push(torque.y);
-      return nativeAddTorque(torque, wake);
+    owner._batchIO = {
+      ...io,
+      addYawTorque(world, handle, y) {
+        yawWrites.push(y);
+        io.addYawTorque(world, handle, y);
+      },
     };
 
     const step = (tick, thrust, yaw) => {
@@ -414,6 +458,11 @@ test('pre-step angular cache preserves control and torque snapshots', async () =
     const actors = [ship(1), ship(1)];
     optimized.syncFromEntities([actors[0]]);
     fallback.syncFromEntities([actors[1]]);
+    fallback._batchIO = {
+      ...fallback._batchIO,
+      addPlaneForce(world, handle, x, z) { world.getRigidBody(handle).addForce({ x, y: 0, z }, true); },
+      addYawTorque(world, handle, y) { world.getRigidBody(handle).addTorque({ x: 0, y, z: 0 }, true); },
+    };
     const capture = fallback._captureExpectedKinematics.bind(fallback);
     fallback._captureExpectedKinematics = rec => {
       // Force the old native-read path for the reference owner while leaving all solver and
@@ -431,6 +480,9 @@ test('pre-step angular cache preserves control and torque snapshots', async () =
       };
       writePhysicsControl(actors[0], control);
       writePhysicsControl(actors[1], control);
+      if (tick % 5 === 1) {
+        for (const actor of actors) queuePhysicsImpulse(actor, { x: 1.25, z: -0.5 });
+      }
       if (tick % 4 === 0) {
         queuePhysicsTorqueImpulse(actors[0], { y: 20 });
         queuePhysicsTorqueImpulse(actors[1], { y: 20 });

@@ -7,6 +7,7 @@
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { shouldSuppressStochasticEmbodimentIntent } from '../sim/sector/embodiment.js';
 import { RECORD_KIND, stableRecordId } from './worldRecords.js';
+import { finiteOr } from '../core/math.js';
 
 export const WORLD_EMBODIMENT_SCHEMA_ID = 'spaceface.worldEmbodimentCache.v1';
 export const SECTOR_EMBODIMENT_SCHEMA_ID = 'spaceface.sectorEmbodimentIntent.v1';
@@ -48,7 +49,7 @@ export function normalizeEmbodimentCache(raw) {
     const intents = normalizeIntentList(rec.intents, sectorId);
     out.bySector[sectorId] = {
       epochKey: rec.epochKey,
-      epochDays: finiteNumber(rec.epochDays, 0),
+      epochDays: finiteOr(rec.epochDays, 0),
       digest: Number.isFinite(rec.digest) ? (rec.digest >>> 0) : 0,
       intents,
     };
@@ -105,7 +106,7 @@ export function consumeEmbodimentPayload(cache, payload) {
     }
     target.bySector[sectorId] = {
       epochKey: payload.epochKey,
-      epochDays: finiteNumber(payload.epochDays, 0),
+      epochDays: finiteOr(payload.epochDays, 0),
       digest: Number.isFinite(payload.digest) ? (payload.digest >>> 0) : 0,
       intents,
     };
@@ -215,7 +216,7 @@ function normalizeIntent(raw, sectorId) {
     sectorId,
     kind: raw.kind,
     epochKey: raw.epochKey,
-    epochDays: finiteNumber(raw.epochDays, 0),
+    epochDays: finiteOr(raw.epochDays, 0),
     source: 'sector_field',
     proposedRecordId: typeof raw.proposedRecordId === 'string' ? raw.proposedRecordId : null,
     proposedRecordKind: typeof raw.proposedRecordKind === 'string' ? raw.proposedRecordKind : null,
@@ -241,10 +242,6 @@ function compareIntent(a, b) {
 function clonePlain(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   try { return JSON.parse(JSON.stringify(value)); } catch (_) { return {}; }
-}
-
-function finiteNumber(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function deterministicRecipePosition(recordId, sectorId) {

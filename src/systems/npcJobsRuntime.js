@@ -1,3 +1,4 @@
+import { finite, clampNumber } from '../core/math.js';
 import { submitRouteIntent } from './aiPorts.js';
 import { cinderglassJobTrafficTarget, cinderglassJobTrafficDt } from '../features/cinderglassJob/physical.js';
 import { pallasShiftOwnsMovement } from '../data/pallasWorkShift.js';
@@ -31,7 +32,7 @@ import { localizeText } from '../localization/sourceText.js';
 // PQ-014 / SF-15 / W06 integration ("natural NPC miner/hauler/patrol jobs").
 //
 // WHAT THIS IS: the SINGLE WRITER of state.npcJobs. It never edits the kernel (src/systems/npcJobs.js
-// stays untouched); it only CALLS the kernel's pure functions — createJob / advance / isTruncated /
+// stays untouched); it only CALLS the kernel's pure functions — createJob / advanceJobClock /
 // interrupt / resume / virtualize / materialize / describeMaterialization / serializeJob / restoreJob
 // — and owns the bag of live + virtual jobs and their link to real entities.
 //
@@ -66,14 +67,13 @@ import { localizeText } from '../localization/sourceText.js';
 import {
   createJob,
   convoyPhaseIntent,
-  advance,
-  isTruncated,
+  advanceJobClock,
   interrupt,
   resume,
   virtualize,
   materialize,
   transitTargetId,
-  routePosition,
+  routePositionInto,
   serializeJob,
   restoreJob,
   summarizeJob,
@@ -83,10 +83,10 @@ import {
 } from './npcJobs.js';
 import { hash32 } from '../core/rng.js';
 import { captainDetourRoute } from './captainMemory.js';
-import { armLaneErrands, applyLaneErrandIntent } from './laneErrands.js';
+import { armLaneErrands, applyLaneErrandIntent, occupationalRole } from './laneErrands.js';
 import { tickLivedVignettes } from './livedWorldDirector.js';
-import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
-import { takeNearWorkSlice, NEAR_WORK_TOKEN_BUDGET } from '../core/activityScheduler.js';
+import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
+import { advanceNearWorkCursor, NEAR_WORK_TOKEN_BUDGET } from '../core/activityScheduler.js';
 import { createNearestEntityQueryService } from '../core/spatialQuery.js';
 import { normalizeRoe, RulesOfEngagement } from '../ai/doctrine.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -108,10 +108,10 @@ import {
   berthServiceTier,
 } from '../data/heistFacilities.js';
 import { berthWorkerRecordId } from './heistFacilities.js';
-import { entityIndexLaneVersion, findLivingWorldActor, forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor, indexedWorldRecordEntity, isLivingWorldActor, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
+import { entityIndexLaneVersion, findLivingWorldActor, forEachFieldRock, indexedShipLikeScan, forEachLivingWorldActor, indexedWorldRecordEntity, isLivingWorldActor, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { getAsteroidFieldRock, promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { resourceBodyIdentityKey } from '../world/resourceBodyRecords.js';
-import { requestActivityReclassify } from '../world/activityRuntime.js';
+import { requestActivityReclassify } from '../world/activityAdmission.js';
 import {
   PRIORITY_COURIER_JOB_SCHEMA,
   PRIORITY_COURIER_SERVICE,
@@ -209,6 +209,7 @@ const NPC_BERTH_OCCUPY_RADIUS_WU = 320;
 const NPC_BERTH_HOLD_OFFSET_WU = 130;
 const NPC_BERTH_HOLD_STACK_WU = 55;
 const NPC_BERTH_HOLD_TIMEOUT_S = 60;
+const JOB_LEDGERS = ['siteCouriers', 'lots', 'surveyMarks'];
 const NPC_BERTH_OCCUPY_PHASES = new Set([
   NPC_JOB_PHASE.COMMISSION, NPC_JOB_PHASE.DEPART, NPC_JOB_PHASE.APPROACH,
   NPC_JOB_PHASE.WORK, NPC_JOB_PHASE.LOAD, NPC_JOB_PHASE.UNLOAD, NPC_JOB_PHASE.HOLD,
@@ -405,11 +406,11 @@ const SALVOR_LINE = {
 };
 const SWEEPER_LINE = {
   headId: 'elastic_whip', phases: NPC_SWEEPER_LINE_PHASES, clearOffPhase: true,
-  findTarget: (owner, entry, entity) => owner._findSweeperWhipTarget(entry, entity),
+  findTarget: TUG_LINE.findTarget,
 };
 const PATROL_LINE = {
   headId: 'elastic_whip', phases: NPC_PATROL_LINE_PHASES, clearOffPhase: true,
-  findTarget: (owner, entry, entity) => owner._findPatrolNetTarget(entry, entity),
+  findTarget: (owner, entry, entity) => owner._findNearestOccupationalTarget(entry, entity, isPatrolNetTarget),
 };
 const NPC_CERES_SCAVENGER_ADOPT_LIMIT = 1;
 
@@ -444,6 +445,27 @@ const CERES_ESCORT_TURN_ONLY_RAD = 0.4;
 const CERES_ESCORT_VELOCITY_EPSILON = 0.001;
 const CERES_ESCORT_RELATIVE_OVERSPEED_WU_S = 2;
 
+// Travel throttle is a speed command. Leave slow routes above the drive's
+// dead zone. Escorts also cap it to keep their formation corrections gentle.
+function authoredPropulsionOf(entity) {
+  return entity.data?.derived?.propulsion || entity.propulsion || entity.flightModel?.propulsion;
+}
+
+function governorSpeed(profile, fallback = 1) {
+  return Math.max(1, finite(profile && profile.combatSpeed, fallback));
+}
+
+function throttleFloor(profile, cap) {
+  return Math.min(cap, Math.max(0, finite(profile && profile.assist && profile.assist.deadInput, 0.025)) + 0.001);
+}
+
+function routeThrottle(profile, speed, governed = governorSpeed(profile)) {
+  return clampNumber(Math.max(speed / governed, throttleFloor(profile, 1)), 0, 1);
+}
+
+// Only scalar deltas escape before profile resolution or a helm callback.
+const plannedPosition = { x: 0, z: 0 };
+
 function isPriorityCourierTransitJob(job, entity) {
   const marker = job && job.payload && job.payload.priorityCourierService;
   const itinerary = entity && entity.data && entity.data.itinerary;
@@ -456,13 +478,9 @@ function isPriorityCourierTransitJob(job, entity) {
     && itinerary.legSeq === marker.legSeq;
 }
 
-function ceresActivitySlot(slotId) {
-  for (const pocket of CERES_ACTIVITY_POCKETS) {
-    for (const slot of pocket.actorSlots) {
-      if (slot && slot.id === slotId) return slot;
-    }
-  }
-  return null;
+function ceresSeed(state) {
+  const seed = state?.meta?.seed;
+  return (Number.isFinite(seed) ? seed : 1) >>> 0 || 1;
 }
 
 function ceresActivityActorDescriptor(slotId) {
@@ -485,6 +503,7 @@ function ceresActivityActorDescriptor(slotId) {
 // `durable` + `factionPresence.yardTender` marker pair. Neither family borrows the other's flags:
 // stamping traffic's cast markers onto a factionPresence hull would hand it to traffic's release,
 // capture and law-responder scans as well, which is a second owner, not a target relationship.
+const EMPTY_CERES_STOPS = Object.freeze([]);
 const CERES_TARGET_OWNERSHIP = Object.freeze({
   TRAFFIC_CAST: 'traffic_cast',
   FACTION_PRESENCE: 'faction_presence',
@@ -592,16 +611,8 @@ const CERES_REAL_TARGET_SPECS = Object.freeze([
   }),
 ]);
 
-const CERES_ESCORT_SLOT = ceresActivitySlot(CERES_ESCORT_SLOT_ID);
-const CERES_ESCORT_WARD_SLOT = ceresActivitySlot(CERES_ESCORT_WARD_SLOT_ID);
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function clamp(value, low, high) {
-  return Math.max(low, Math.min(high, value));
-}
+const CERES_ESCORT_SLOT = ceresActivityActorDescriptor(CERES_ESCORT_SLOT_ID)?.slot ?? null;
+const CERES_ESCORT_WARD_SLOT = ceresActivityActorDescriptor(CERES_ESCORT_WARD_SLOT_ID)?.slot ?? null;
 
 function cleanFieldId(value) {
   if (value == null || value === '') return null;
@@ -705,14 +716,16 @@ function finiteSalvageQuantity(pool) {
   return Math.floor(total);
 }
 
-function occupationalRole(entity, entry) {
-  const data = entity && entity.data;
-  const payload = entry && entry.job && entry.job.payload;
-  if (data && typeof data.trafficRole === 'string' && data.trafficRole) return data.trafficRole;
-  if (data && typeof data.role === 'string' && data.role) return data.role;
-  if (payload && typeof payload.role === 'string' && payload.role) return payload.role;
-  if (payload && typeof payload.freightRole === 'string' && payload.freightRole) return payload.freightRole;
-  return '';
+// _jobIdList replaces its Object.keys snapshot on membership changes.
+// Sensor order is lexical, while steering stays in the original insertion order.
+const threatOrders = new WeakMap();
+function orderedThreatIds(ids) {
+  let order = threatOrders.get(ids);
+  if (!order) {
+    order = ids.slice().sort();
+    threatOrders.set(ids, order);
+  }
+  return order;
 }
 
 /** World-voice label for a job kind — shared by the crew-response toasts. */
@@ -743,17 +756,6 @@ function routeHoldPlaceName(waypoint) {
 function isTugJob(entry, entity) {
   return !!entry && !!entry.job && entry.job.kind === NPC_JOB_KIND.HAULER
     && occupationalRole(entity, entry) === 'tug';
-}
-
-function isSalvorJob(entry, entity) {
-  return !!entry && !!entry.job && (
-    entry.job.kind === NPC_JOB_KIND.SALVOR || occupationalRole(entity, entry) === 'salvor'
-  );
-}
-
-function isSweeperJob(entry, entity) {
-  return !!entry && !!entry.job && entry.job.kind === NPC_JOB_KIND.MINER
-    && occupationalRole(entity, entry) === 'sweeper';
 }
 
 function isHeliosCuttingMiner(entity) {
@@ -821,10 +823,6 @@ function starterRockMineable(rock) {
   // A face knocked loose and tumbling away is no longer a seam; a cutter chasing it leaves the claim.
   if (rock.vel && Math.hypot(rock.vel.x || 0, rock.vel.z || 0) > HELIOS_STARTER_ROCK_MAX_DRIFT) return false;
   return true;
-}
-
-function isPatrolJob(entry) {
-  return !!entry && !!entry.job && entry.job.kind === NPC_JOB_KIND.PATROL;
 }
 
 function allowsMasslineBody(entity) {
@@ -996,49 +994,33 @@ function isOwnedCargoBody(target) {
     || d.lotId || d.lotSource || d.custody || d.reservedBy);
 }
 
-function isTowableCargoTarget(target, ownerRecordId = null) {
+function isTowableCargoTarget(target, ownerRecordId = null, tractor = false) {
   if (!target || target.alive === false || (target.type !== 'payload' && target.type !== 'wreck')) return false;
-  if (!allowsMasslineBody(target)) return false;
   const data = target.data;
-  if (!data || data.npcTowedByJobId != null) return false;
-  if (isOwnedCargoBody(target)) return false;
+  if (!data || data.npcTowedByJobId != null || !allowsMasslineBody(target)) return false;
   if (data.salvorClaimedBy != null && data.salvorClaimedBy !== ownerRecordId) return false;
-  // Authored site structure and pinned scenery are never freight. The nearest-body fallback scan
-  // below runs inside a 390 WU pocket that on Ceres holds nineteen `world_site_*` proxies at mass
-  // 1e9; binding one would draw a line to an immovable object and misreport an authored place as
-  // loose salvage. traffic.js applies the same two gates from its side.
-  if (data.worldSiteId != null || data.worldObjectId != null) return false;
-  if (Number(target.mass) >= NPC_TOW_PINNED_BODY_MASS) return false;
-  // Existing industrial payloads and salvage wrecks carry a finite salvagePool. A producer may
-  // additionally mark a finite cargo manifest as towable, but the marker alone is never enough.
+  const mass = Number(target.mass);
+  if (mass >= NPC_TOW_PINNED_BODY_MASS) return false;
+  // Only a salvor's tractor can work a genuinely dynamic site body. A tug or
+  // sweeper must leave even movable site hardware alone.
+  if ((data.worldSiteId != null || data.worldObjectId != null)
+    && !(tractor && mass > 0 && target.physicsBody?.dynamic === true)) return false;
+  if (!data.salvagePool && !(data.towable === true && data.cargoManifest)) return false;
+  if (isOwnedCargoBody(target)) return false;
   return finiteSalvageQuantity(data.salvagePool) > 0
     || (data.towable === true && finiteManifestQuantity(data.cargoManifest) > 0);
 }
 
-function isDynamicSalvageBody(target) {
-  if (!target || target.alive === false) return false;
-  if (target.type !== 'payload' && target.type !== 'wreck') return false;
-  const data = target.data || {};
-  const salvage = finiteSalvageQuantity(data.salvagePool) > 0
-    || (data.towable === true && finiteManifestQuantity(data.cargoManifest) > 0);
-  if (!salvage) return false;
-  if (!(Number(target.mass) > 0) || Number(target.mass) >= NPC_TOW_PINNED_BODY_MASS) return false;
-  if (data.role === 'world_site_payload' || data.worldSiteTargetable === true) {
-    const body = target.physicsBody;
-    return !!(body && body.dynamic === true);
-  }
-  const body = target.physicsBody;
-  return !!(body && body.dynamic === true);
+function isSalvorTractorTarget(target, ownerRecordId) {
+  return isTowableCargoTarget(target, ownerRecordId, true);
 }
 
-function isSalvorTractorTarget(target, ownerRecordId = null) {
-  if (isTowableCargoTarget(target, ownerRecordId)) return true;
-  if (isOwnedCargoBody(target)) return false;
-  if (!isDynamicSalvageBody(target)) return false;
-  const data = target.data;
-  if (!data || data.npcTowedByJobId != null) return false;
-  if (data.salvorClaimedBy != null && data.salvorClaimedBy !== ownerRecordId) return false;
-  return true;
+function bookedTowId(entity, job, tractor = false) {
+  const marked = entity.data?.towTargetId, payload = job?.payload;
+  if (marked != null && marked !== '') return marked;
+  if (tractor && payload?.targetId != null && payload.targetId !== '') return payload.targetId;
+  const tow = payload?.towTargetId;
+  return tow != null && tow !== '' ? tow : null;
 }
 
 const THREAT_QUERY_DIAGNOSTIC_FIELDS = Object.freeze([
@@ -1086,8 +1068,7 @@ export const npcJobsRuntime = {
         // Wanted-player proximity remains on the existing explicit merge path below, which
         // preserves its established distance/tie behavior independently of ordinary AI threats.
         if (candidate.id === state?.playerId) return false;
-        const observer = request && state.entities && state.entities.get(request.sourceEntityId);
-        return this._isJobThreat(candidate, observer);
+        return this._isJobThreat(candidate, request.observer ?? state.entities?.get(request.sourceEntityId));
       },
     });
   },
@@ -1107,7 +1088,7 @@ export const npcJobsRuntime = {
     this._sharedCutCleanup = installHeliosSharedCut(this);
     this._ensureState();
     this._resetCeresEscortAuthority();
-    this._resetCeresRealTargetAuthority();
+    this._ceresRealTargetAuthority = null;
     this._pendingMinerFieldRetargets = new Map();
     this._heaveToLease = null;
     this._fieldRetargetScanAccum = 0;
@@ -1211,22 +1192,16 @@ export const npcJobsRuntime = {
         }
       });
       // A job whose hull is destroyed (never demoted) ends with the entity (ruling 5).
-      this.bus.on('entity:killed', (p) => {
+      const onGone = (p) => {
         const payload = p || {};
         this._threatQueries.recordDestroy(payload);
         this._threatQueryDirty = true;
         this._ceresSweepDirty = true;
         this._onCeresRealTargetGone(payload);
         this._onEntityGone(payload);
-      });
-      this.bus.on('entity:destroyed', (p) => {
-        const payload = p || {};
-        this._threatQueries.recordDestroy(payload);
-        this._threatQueryDirty = true;
-        this._ceresSweepDirty = true;
-        this._onCeresRealTargetGone(payload);
-        this._onEntityGone(payload);
-      });
+      };
+      this.bus.on('entity:killed', onGone);
+      this.bus.on('entity:destroyed', onGone);
       this.bus.on('fieldDepletion:changed', (p) => this._onFieldDepletionChanged(p || {}));
       // INF-U6: the clean player is invisible to the proximity threat query by design
       // (_isJobThreat only fears the wanted), so shot workers kept drilling while the
@@ -1304,31 +1279,24 @@ export const npcJobsRuntime = {
     if (!state.npcJobs || typeof state.npcJobs !== 'object') {
       state.npcJobs = { byId: {}, siteCouriers: {}, revision: 0 };
     }
-    if (!Number.isInteger(state.npcJobs.revision)) state.npcJobs.revision = 0;
-    if (!state.npcJobs.byId || typeof state.npcJobs.byId !== 'object') {
-      state.npcJobs.byId = {};
+    const jobs = state.npcJobs;
+    if (!Number.isInteger(jobs.revision)) jobs.revision = 0;
+    if (!jobs.byId || typeof jobs.byId !== 'object') {
+      jobs.byId = {};
       this._invalidateJobIds();
     }
-    if (!state.npcJobs.siteCouriers || typeof state.npcJobs.siteCouriers !== 'object'
-      || Array.isArray(state.npcJobs.siteCouriers)) {
-      state.npcJobs.siteCouriers = {};
+    for (const key of JOB_LEDGERS) {
+      const ledger = jobs[key];
+      if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger)) jobs[key] = {};
     }
-    // INF-071: the handoff ledger. One lot slot per sector: a miner's UNLOAD posts the lot,
-    // a hauler's LOAD claims it (same cargo identity on both intents). A claimed lot leaves
-    // the slot — it is aboard the hull and dies with it. Standing stock persists (and saves).
-    if (!state.npcJobs.lots || typeof state.npcJobs.lots !== 'object'
-      || Array.isArray(state.npcJobs.lots)) {
-      state.npcJobs.lots = {};
-    }
-    // SF-078: the survey ledger. A bounded FIFO list per sector of what surveyors measured —
-    // durable knowledge, so it persists like the lot ledger.
-    if (!state.npcJobs.surveyMarks || typeof state.npcJobs.surveyMarks !== 'object'
-      || Array.isArray(state.npcJobs.surveyMarks)) {
-      state.npcJobs.surveyMarks = {};
-    }
-    return state.npcJobs;
+    return jobs;
   },
-  _byId() { return this._ensureState().byId; },
+  // A job lookup must see an in-place replacement immediately. Ledger validation
+  // belongs to the tick boundary and ledger writers, outside the per-hull loop.
+  _byId() {
+    const byId = this.state.npcJobs?.byId;
+    return byId && typeof byId === 'object' ? byId : this._ensureState().byId;
+  },
   _lots() { return this._ensureState().lots; },
   _surveyMarks() { return this._ensureState().surveyMarks; },
   _invalidateJobIds() {
@@ -1637,8 +1605,7 @@ export const npcJobsRuntime = {
   // relationship are still the exact live objects admitted by assign/relink. Any duplicate durable
   // identity makes the slot ambiguous for the rest of that residency.
   _resetCeresEscortAuthority() {
-    const rawSeed = this.state && this.state.meta && this.state.meta.seed;
-    const seed = (Number.isFinite(rawSeed) ? rawSeed : 1) >>> 0 || 1;
+    const seed = ceresSeed(this.state);
     const makeSlot = (slot, kind) => {
       const worldRecordId = slot
         ? stableRecordId(seed, CERES_ACTIVITY_SECTOR_ID, RECORD_KIND.CONVOY, slot.worldRecordSlotId)
@@ -1665,8 +1632,7 @@ export const npcJobsRuntime = {
   },
 
   _ensureCeresEscortAuthority() {
-    const rawSeed = this.state && this.state.meta && this.state.meta.seed;
-    const seed = (Number.isFinite(rawSeed) ? rawSeed : 1) >>> 0 || 1;
+    const seed = ceresSeed(this.state);
     const authority = this._ceresEscortAuthority;
     return authority && authority.seed === seed ? authority : this._resetCeresEscortAuthority();
   },
@@ -1679,83 +1645,42 @@ export const npcJobsRuntime = {
   },
 
   // ── transient exact-Ceres real-target authority ─────────────────────────────────────────────
-  // Five fixed relationships are admitted. Each retains exact object identities only; nothing in
-  // this cache is serialized. Entity scans happen only while binding/rebinding at lifecycle seams,
-  // never in the steady `_drive` tick.
-  _resetCeresRealTargetAuthority() {
-    const rawSeed = this.state && this.state.meta && this.state.meta.seed;
-    const seed = (Number.isFinite(rawSeed) ? rawSeed : 1) >>> 0 || 1;
-    this._ceresRealTargetAuthority = {
-      seed,
-      bindings: CERES_REAL_TARGET_SPECS.map((spec) => {
-        const candidate = ceresActivityActorDescriptor(spec.actorSlotId);
-        const descriptor = candidate
-          && candidate.slot.worldRecordSlotId === spec.worldRecordSlotId
-          && candidate.slot.jobKind === spec.jobKind
-          && candidate.slot.route && candidate.slot.route.id === spec.routeId
-          ? candidate
-          : null;
-        const worldRecordId = descriptor
-          ? stableRecordId(seed, CERES_ACTIVITY_SECTOR_ID, spec.recordKind,
-              descriptor.slot.worldRecordSlotId)
-          : null;
-        return {
-          spec,
-          descriptor,
-          worldRecordId,
-          jobId: worldRecordId ? `job:${worldRecordId}` : null,
-          entryRef: null,
-          jobRef: null,
-          routeRef: null,
-          routeWaypointRefs: null,
-          canonicalRoutePositions: null,
-          canonicalSpeed: null,
-          waypointRef: null,
-          actorRef: null,
-          actorDataRef: null,
-          actorGeneration: null,
-          terminalEntryRef: null,
-          terminalJobRef: null,
-          terminalActorRef: null,
-          terminalActorDataRef: null,
-          targetRef: null,
-          targetDataRef: null,
-          targetMatches: 0,
-          ambiguous: false,
-          actorAmbiguous: false,
-          actorAmbiguousRefs: null,
-          targetAmbiguous: false,
-          targetAmbiguousRefs: null,
-        };
-      }),
-    };
-    return this._ceresRealTargetAuthority;
-  },
-
+  // Group the six authored stops by their four workers once per residency.
+  // A worker owns a shared route, but each stop can lose its own target.
   _ensureCeresRealTargetAuthority() {
-    const rawSeed = this.state && this.state.meta && this.state.meta.seed;
-    const seed = (Number.isFinite(rawSeed) ? rawSeed : 1) >>> 0 || 1;
-    const authority = this._ceresRealTargetAuthority;
-    return authority && authority.seed === seed
-      ? authority
-      : this._resetCeresRealTargetAuthority();
+    const seed = ceresSeed(this.state);
+    const prior = this._ceresRealTargetAuthority;
+    if (prior?.seed === seed) return prior;
+    const authority = { seed, bindings: [], byJob: new Map(), byActor: new Map(), active: false };
+    for (const spec of CERES_REAL_TARGET_SPECS) {
+      const candidate = ceresActivityActorDescriptor(spec.actorSlotId);
+      const slot = candidate?.slot;
+      const descriptor = slot && slot.worldRecordSlotId === spec.worldRecordSlotId
+        && slot.jobKind === spec.jobKind && slot.route?.id === spec.routeId ? candidate : null;
+      const worldRecordId = descriptor
+        ? stableRecordId(seed, CERES_ACTIVITY_SECTOR_ID, spec.recordKind, slot.worldRecordSlotId) : null;
+      const jobId = worldRecordId ? 'job:' + worldRecordId : null;
+      const binding = { spec, descriptor, worldRecordId, jobId };
+      this._clearCeresRealTargetBinding(binding, true);
+      authority.bindings.push(binding);
+      let stops = authority.byJob.get(jobId);
+      if (!stops) {
+        stops = [];
+        authority.byJob.set(jobId, stops);
+        authority.byActor.set(worldRecordId, binding);
+      }
+      stops.push(binding);
+      if (spec.actorSlotId === 'ceres_refinery_tender') authority.tender = binding;
+    }
+    return this._ceresRealTargetAuthority = authority;
   },
 
   _ceresRealTargetActorBinding(worldRecordId) {
-    const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.worldRecordId === worldRecordId) return binding;
-    }
-    return null;
+    return this._ensureCeresRealTargetAuthority().byActor.get(worldRecordId) ?? null;
   },
 
   _ceresRealTargetJobBinding(jobId) {
-    if (!jobId) return null;
-    const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId === jobId) return binding;
-    }
-    return null;
+    return jobId ? this._ensureCeresRealTargetAuthority().byJob.get(jobId)?.[0] ?? null : null;
   },
 
   _hasUniqueCeresRealTargetActor(entity, worldRecordId) {
@@ -1785,6 +1710,7 @@ export const npcJobsRuntime = {
 
   _markCeresRealTargetActorAmbiguous(worldRecordId, candidates = null) {
     const authority = this._ensureCeresRealTargetAuthority();
+    authority.active = true;
     const contenderRefs = candidates || this._collectCeresRealTargetActorCandidates(worldRecordId);
     for (const binding of authority.bindings) {
       if (binding.worldRecordId === worldRecordId) {
@@ -1853,7 +1779,7 @@ export const npcJobsRuntime = {
     return false;
   },
 
-  _isCanonicalCeresRealTargetRoute(binding, route, speed) {
+  _isCanonicalCeresRealTargetRoute(binding, route, speed, retain = false) {
     const descriptor = binding && binding.descriptor;
     const slot = descriptor && descriptor.slot;
     const pocket = descriptor && descriptor.pocket;
@@ -1866,11 +1792,8 @@ export const npcJobsRuntime = {
       || !Number.isFinite(slot.route.durationS) || slot.route.durationS <= 0
       || !Array.isArray(marks) || marks.length !== 2
       || !Array.isArray(route) || route.length !== marks.length) return false;
-    let x0 = 0;
-    let z0 = 0;
-    let x1 = 0;
-    let z1 = 0;
-    let ownsTuple = false;
+    let waypointRef = null;
+    const positions = retain ? [] : null;
     for (let index = 0; index < marks.length; index++) {
       const mark = marks[index];
       const waypoint = route[index];
@@ -1882,19 +1805,20 @@ export const npcJobsRuntime = {
         z: pocket.activityAnchor.localPos.z + mark.offset.z,
       }, CERES_ACTIVITY_SECTOR_ID);
       if (waypoint.pos.x !== expected.x || waypoint.pos.z !== expected.z) return false;
-      if (index === 0) {
-        x0 = expected.x;
-        z0 = expected.z;
-      } else {
-        x1 = expected.x;
-        z1 = expected.z;
-      }
-      if (waypoint.id === binding.spec.waypointId
-        && waypoint.targetRef === binding.spec.targetRef) ownsTuple = true;
+      if (retain) positions.push(expected);
+      if (waypoint.id === binding.spec.waypointId && waypoint.targetRef === binding.spec.targetRef) waypointRef = waypoint;
     }
-    const canonicalSpeed = Math.hypot(x1 - x0, z1 - z0) / slot.route.durationS;
-    return ownsTuple && Number.isFinite(canonicalSpeed) && canonicalSpeed > 0
-      && speed === canonicalSpeed;
+    const from = route[0].pos, to = route[1].pos;
+    const canonicalSpeed = Math.hypot(to.x - from.x, to.z - from.z) / slot.route.durationS;
+    if (!waypointRef || !Number.isFinite(canonicalSpeed) || canonicalSpeed <= 0 || speed !== canonicalSpeed) return false;
+    if (retain) {
+      binding.routeRef = route;
+      binding.routeWaypointRefs = [route[0], route[1]];
+      binding.canonicalRoutePositions = positions;
+      binding.canonicalSpeed = canonicalSpeed;
+      binding.waypointRef = waypointRef;
+    }
+    return true;
   },
 
   _isCanonicalCeresRealTargetSpec(binding, spec) {
@@ -1921,12 +1845,16 @@ export const npcJobsRuntime = {
       && this._isExactCeresRealTargetActor(binding, entity, requireMaterialized);
   },
 
-  _hasExactCeresRealTargetRetainedActor(binding, entry, entity) {
+  _sameCeresRealTargetActor(binding, entry, entity) {
     return !!binding && !!entry && !!entry.job && !!entity && !!entity.data
       && binding.entryRef === entry
       && binding.jobRef === entry.job
       && binding.actorRef === entity
-      && binding.actorDataRef === entity.data
+      && binding.actorDataRef === entity.data;
+  },
+
+  _hasExactCeresRealTargetRetainedActor(binding, entry, entity) {
+    return this._sameCeresRealTargetActor(binding, entry, entity)
       && this._hasExactCeresRealTargetEntryIdentity(binding, entry, entity, true);
   },
 
@@ -1974,8 +1902,7 @@ export const npcJobsRuntime = {
   _hasRetainedCeresRealTargetMaterializedActor(jobId, entry, entity) {
     if (!jobId || !entry || !entity) return false;
     const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== jobId) continue;
+    for (const binding of authority.byJob.get(jobId) || EMPTY_CERES_STOPS) {
       if (this._hasExactCeresRealTargetTerminalIdentity(binding, entry, entity)
         || this._hasExactCeresRealTargetRetainedActor(binding, entry, entity)) return true;
     }
@@ -2001,58 +1928,6 @@ export const npcJobsRuntime = {
     return this._isCanonicalCeresRealTargetRoute(binding, entry.job.route, entry.job.speed);
   },
 
-  _hasCanonicalCeresRealTargetRoute(binding, entry, entity) {
-    const descriptor = binding && binding.descriptor;
-    const slot = descriptor && descriptor.slot;
-    const pocket = descriptor && descriptor.pocket;
-    const job = entry && entry.job;
-    const marks = slot && slot.route && slot.route.marks;
-    const route = job && job.route;
-    if (!binding || !entry || !entity || !slot || !pocket || !job
-      || !this._isCanonicalCeresRealTargetEntry(binding, entry, entity, true)
-      || !slot.route || !Number.isFinite(slot.route.durationS) || slot.route.durationS <= 0
-      || !Array.isArray(marks) || marks.length !== 2
-      || !Array.isArray(route) || route.length !== marks.length
-      || !Number.isInteger(job.routeIndex) || job.routeIndex < 0 || job.routeIndex >= route.length
-      ) return false;
-    let waypointRef = null;
-    const routeWaypointRefs = [];
-    const canonicalRoutePositions = [];
-    for (let index = 0; index < marks.length; index++) {
-      const mark = marks[index];
-      const waypoint = route[index];
-      if (!mark || !waypoint || waypoint.id !== mark.id || waypoint.label !== mark.id
-        || waypoint.targetRef !== mark.targetRef || !waypoint.pos
-        || !Number.isFinite(waypoint.pos.x) || !Number.isFinite(waypoint.pos.z)) return false;
-      const expected = sectorLocalToGlobalForSector({
-        x: pocket.activityAnchor.localPos.x + mark.offset.x,
-        z: pocket.activityAnchor.localPos.z + mark.offset.z,
-      }, CERES_ACTIVITY_SECTOR_ID);
-      if (waypoint.pos.x !== expected.x || waypoint.pos.z !== expected.z) return false;
-      routeWaypointRefs.push(waypoint);
-      canonicalRoutePositions.push(expected);
-      if (waypoint.id === binding.spec.waypointId
-        && waypoint.targetRef === binding.spec.targetRef) waypointRef = waypoint;
-    }
-    const canonicalSpeed = Math.hypot(
-      canonicalRoutePositions[1].x - canonicalRoutePositions[0].x,
-      canonicalRoutePositions[1].z - canonicalRoutePositions[0].z,
-    ) / slot.route.durationS;
-    if (!waypointRef || !Number.isFinite(canonicalSpeed) || canonicalSpeed <= 0
-      || job.speed !== canonicalSpeed) return false;
-    binding.entryRef = entry;
-    binding.jobRef = job;
-    binding.routeRef = route;
-    binding.routeWaypointRefs = routeWaypointRefs;
-    binding.canonicalRoutePositions = canonicalRoutePositions;
-    binding.canonicalSpeed = canonicalSpeed;
-    binding.waypointRef = waypointRef;
-    binding.actorRef = entity;
-    binding.actorDataRef = entity.data;
-    binding.actorGeneration = entity.occupantGeneration;
-    return true;
-  },
-
   _isCeresRealTargetCandidate(binding, entity) {
     if (!binding || !entity || entity.alive === false || entity.type !== binding.spec.entityType
       || !entity.data || !entity.pos
@@ -2065,21 +1940,23 @@ export const npcJobsRuntime = {
 
   _refreshCeresRealTargetsForEntry(entry, entity) {
     const authority = this._ensureCeresRealTargetAuthority();
+    const byId = this._byId();
     let actorBinding = null;
-    for (const binding of authority.bindings) {
-      if (this._byId()[binding.jobId] === entry) {
+    for (const binding of authority.byActor.values()) {
+      if (byId[binding.jobId] === entry) {
         actorBinding = binding;
         break;
       }
     }
     if (!actorBinding) return false;
+    authority.active = true;
     const uniqueActor = this._hasUniqueCeresRealTargetActor(entity, actorBinding.worldRecordId);
     const actorContenderRefs = !uniqueActor
       ? this._collectCeresRealTargetActorCandidates(actorBinding.worldRecordId)
       : null;
     let ownsBinding = false;
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== actorBinding.jobId) continue;
+    const stops = authority.byJob.get(actorBinding.jobId);
+    for (const binding of stops) {
       const retainTerminalAuthority = this._hasExactCeresRealTargetTerminalIdentity(
         binding,
         binding.terminalEntryRef,
@@ -2100,17 +1977,25 @@ export const npcJobsRuntime = {
         binding.terminalJobRef = entry.job;
         binding.terminalActorRef = entity;
         binding.terminalActorDataRef = entity.data;
+        const job = entry.job;
+        if (!Number.isInteger(job.routeIndex) || job.routeIndex < 0 || job.routeIndex >= 2
+            || !this._isCanonicalCeresRealTargetRoute(binding, job.route, job.speed, true)) continue;
+        binding.entryRef = entry;
+        binding.jobRef = job;
+        binding.actorRef = entity;
+        binding.actorDataRef = entity.data;
+        binding.actorGeneration = entity.occupantGeneration;
+        ownsBinding = true;
       } else {
         binding.terminalEntryRef = null;
         binding.terminalJobRef = null;
         binding.terminalActorRef = null;
         binding.terminalActorDataRef = null;
       }
-      if (this._hasCanonicalCeresRealTargetRoute(binding, entry, entity)) ownsBinding = true;
     }
     if (!ownsBinding || this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return false;
     forEachCeresRealTargetBody(this.state, (candidate) => {
-      for (const binding of authority.bindings) {
+      for (const binding of stops) {
         if (binding.entryRef !== entry || !this._isCeresRealTargetCandidate(binding, candidate)) continue;
         binding.targetMatches++;
         if (binding.targetMatches === 1) {
@@ -2134,8 +2019,7 @@ export const npcJobsRuntime = {
   _clearCeresRealTargetTerminalAuthorityForJob(jobId) {
     if (!jobId) return;
     const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== jobId) continue;
+    for (const binding of authority.byJob.get(jobId) || EMPTY_CERES_STOPS) {
       binding.terminalEntryRef = null;
       binding.terminalJobRef = null;
       binding.terminalActorRef = null;
@@ -2149,8 +2033,6 @@ export const npcJobsRuntime = {
       && binding.terminalJobRef === entry.job
       && binding.terminalActorRef === entity
       && binding.terminalActorDataRef === entity.data
-      && this._byId()[binding.jobId] === entry
-      && entry.job.id === binding.jobId
       && this._hasExactCeresRealTargetEntryIdentity(binding, entry, entity, true);
   },
 
@@ -2199,8 +2081,7 @@ export const npcJobsRuntime = {
   _clearCeresRealTargetsForJob(jobId, clearTerminalAuthority = false) {
     if (!jobId) return;
     const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== jobId) continue;
+    for (const binding of authority.byJob.get(jobId) || EMPTY_CERES_STOPS) {
       this._clearCeresRealTargetBinding(binding, clearTerminalAuthority);
     }
   },
@@ -2220,8 +2101,7 @@ export const npcJobsRuntime = {
   _hasRetainedCeresRealTargetReleaseActor(jobId, entry, entity) {
     if (!jobId || !entry || !entry.job || !entity || !entity.data) return false;
     const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== jobId) continue;
+    for (const binding of authority.byJob.get(jobId) || EMPTY_CERES_STOPS) {
       if (this._hasExactCeresRealTargetTerminalIdentity(binding, entry, entity)) return true;
     }
     return false;
@@ -2257,6 +2137,9 @@ export const npcJobsRuntime = {
     const id = payload && (payload.id != null ? payload.id : payload.entityId);
     const explicitEntity = payload && payload.entity;
     const mappedEntity = id != null && this.state.entities ? this.state.entities.get(id) : null;
+    // Until a worker binds or an ambiguity is observed there are no retained
+    // identities to revoke. Ordinary projectile deaths never activate Ceres.
+    if (!this._ceresRealTargetAuthority?.active && !explicitEntity && (!mappedEntity || mappedEntity.alive !== false)) return;
     const authority = this._ensureCeresRealTargetAuthority();
     if (id != null) {
       // Core recycles the numeric id before flushing its destruction event. An earlier listener may
@@ -2424,19 +2307,28 @@ export const npcJobsRuntime = {
     if (this._goneIndex?.byId === byId && this._goneIndexDirty !== true) return this._goneIndex;
     const byEntity = new Map();
     const byTowTarget = new Map();
-    const assists = [];
+    // Job kinds are fixed at commission. Reuse the ordered ids, but always
+    // read current leases, hulls and route fields from the live bag.
+    const nearIds = [], assists = [], salvors = [], miners = [], tenders = [], prey = [];
     for (const jobId of this._jobIdList(byId)) {
       const entry = byId[jobId];
       if (!entry) continue;
       if (entry.entityId != null && !byEntity.has(entry.entityId)) byEntity.set(entry.entityId, { jobId, entry });
+      // Include just-shelved errands so lane cleanup still consumes them.
+      if (entry.entityId != null || entry.errand) nearIds.push(jobId);
       if (entry.towAssist) assists.push(jobId);
+      const kind = entry.job?.kind;
+      if (kind === NPC_JOB_KIND.SALVOR) salvors.push(jobId);
+      if (kind === NPC_JOB_KIND.TENDER) tenders.push(jobId);
+      if (kind === NPC_JOB_KIND.MINER || kind === NPC_JOB_KIND.HAULER) prey.push(jobId);
+      if (entry.kind === NPC_JOB_KIND.MINER) miners.push(jobId);
       if (entry.towTargetId != null) {
         let bucket = byTowTarget.get(entry.towTargetId);
         if (!bucket) { bucket = []; byTowTarget.set(entry.towTargetId, bucket); }
         bucket.push({ jobId, entry });
       }
     }
-    this._goneIndex = { byId, byEntity, byTowTarget, assists };
+    this._goneIndex = { byId, byEntity, byTowTarget, nearIds, assists, salvors, miners, tenders, prey };
     this._goneIndexDirty = false;
     return this._goneIndex;
   },
@@ -2445,7 +2337,7 @@ export const npcJobsRuntime = {
     if (entityId == null) return null;
     let index = this._ensureGoneIndex();
     let rec = index.byEntity.get(entityId);
-    if (rec && this._byId()[rec.jobId] !== rec.entry) {
+    if (rec && index.byId[rec.jobId] !== rec.entry) {
       // A byId slot was swapped without a link site (wrapper replacement, ad-hoc restore) —
       // other rows can be just as stale; rebuild rather than trust a healed slot.
       this._goneIndexDirty = true;
@@ -2469,7 +2361,7 @@ export const npcJobsRuntime = {
     this._fieldRetargetScanAccum = 0;
     this._shortRunNewsAt = {};
     this._resetCeresEscortAuthority();
-    this._resetCeresRealTargetAuthority();
+    this._ceresRealTargetAuthority = null;
     this._threatQueries?.reset();
     this._lastThreatQueryTick = null;
     this._threatQueryDirty = true;
@@ -2492,12 +2384,8 @@ export const npcJobsRuntime = {
    */
   noteSiteCourier(spec) {
     if (!spec || typeof spec.worldRecordId !== 'string' || !spec.worldRecordId) return null;
-    if (!this.state.npcJobs) this.state.npcJobs = { byId: {}, siteCouriers: {}, revision: 0 };
-    if (!this.state.npcJobs.siteCouriers || typeof this.state.npcJobs.siteCouriers !== 'object'
-      || Array.isArray(this.state.npcJobs.siteCouriers)) {
-      this.state.npcJobs.siteCouriers = {};
-    }
-    const prior = this.state.npcJobs.siteCouriers[spec.worldRecordId];
+    const couriers = this._ensureState().siteCouriers;
+    const prior = couriers[spec.worldRecordId];
     if (prior) return prior;
     const rec = {
       worldRecordId: spec.worldRecordId,
@@ -2509,7 +2397,7 @@ export const npcJobsRuntime = {
       launchT: Number(spec.launchT) || 0,
       arriveT: Number(spec.arriveT) || 0,
     };
-    this.state.npcJobs.siteCouriers[spec.worldRecordId] = rec;
+    couriers[spec.worldRecordId] = rec;
     return rec;
   },
 
@@ -2819,92 +2707,74 @@ export const npcJobsRuntime = {
       : null;
   },
 
-  _findTugTowTarget(entry, entity) {
-    const data = entity && entity.data;
-    const ownerRecordId = data && typeof data.worldRecordId === 'string' ? data.worldRecordId : null;
-    const payload = entry && entry.job && entry.job.payload;
-    const explicitId = data && data.towTargetId != null && data.towTargetId !== ''
-      ? data.towTargetId
-      : payload && payload.towTargetId != null && payload.towTargetId !== ''
-        ? payload.towTargetId
-        : null;
-    const entities = this.state && this.state.entities;
-    if (explicitId != null) {
-      const explicit = entities && typeof entities.get === 'function' ? entities.get(explicitId) : null;
-      if (!explicit || !isTowableCargoTarget(explicit, ownerRecordId)
-        || !explicit.pos || !entity.pos
-        || Math.hypot(explicit.pos.x - entity.pos.x, explicit.pos.z - entity.pos.z) > NPC_TOW_MAX_RANGE_WU) {
-        return null;
-      }
-      const targetSector = explicit.data && explicit.data.sectorId;
-      if (targetSector && entry.sectorId && targetSector !== entry.sectorId) return null;
-      return explicit;
-    }
+  _findTugTowTarget(entry, entity, tractor = false) {
+    const accept = tractor ? isSalvorTractorTarget : isTowableCargoTarget;
+    const id = bookedTowId(entity, entry.job, tractor);
+    if (id == null) return this._findNearestOccupationalTarget(entry, entity, accept);
 
-    if (!entity || !entity.pos) return null;
-    let best = null;
-    let bestDistance = Infinity;
-    let bestId = '';
-    const maxDistanceSq = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
-    forEachJobInteractable(this.state, (candidate) => {
-      if (candidate === entity
-        || !candidate.pos || !entities || entities.get(candidate.id) !== candidate
-        || !isTowableCargoTarget(candidate, ownerRecordId)) return;
-      const targetSector = candidate.data && candidate.data.sectorId;
-      if (targetSector && entry.sectorId && targetSector !== entry.sectorId) return;
-      const dx = candidate.pos.x - entity.pos.x;
-      const dz = candidate.pos.z - entity.pos.z;
-      const distanceSq = dx * dx + dz * dz;
-      if (!Number.isFinite(distanceSq) || distanceSq > maxDistanceSq) return;
-      const candidateId = String(candidate.id);
-      if (distanceSq < bestDistance
-        || (distanceSq === bestDistance && candidateId < bestId)) {
-        best = candidate;
-        bestDistance = distanceSq;
-        bestId = candidateId;
-      }
-    });
-    return best;
+    // Keep even a distant booking. A recycled allocator slot must not redirect
+    // a cutter to an unrelated wreck, or start a nearest-cargo search.
+    const target = this.state.entities?.get?.(id);
+    if (!target) return null;
+    if (tractor) {
+      const booked = entry._salvorBookedTarget;
+      if (booked?.id === id && booked.entity !== target) return null;
+      if (booked?.id !== id) entry._salvorBookedTarget = { id, entity: target };
+    }
+    const sector = target.data?.sectorId;
+    if (sector && entry.sectorId && sector !== entry.sectorId) return null;
+    if (!target.pos || !entity.pos) return null;
+    const distance = Math.hypot(target.pos.x - entity.pos.x, target.pos.z - entity.pos.z);
+    if (tractor ? !(distance <= NPC_TOW_MAX_RANGE_WU) : distance > NPC_TOW_MAX_RANGE_WU) return null;
+    const owner = entity.data?.worldRecordId;
+    return accept(target, typeof owner === 'string' ? owner : null) ? target : null;
   },
 
   _findNearestOccupationalTarget(entry, entity, accept) {
-    const data = entity && entity.data;
-    const ownerRecordId = data && typeof data.worldRecordId === 'string' ? data.worldRecordId : null;
-    const entities = this.state && this.state.entities;
-    if (!entity || !entity.pos || typeof accept !== 'function') return null;
+    const { entities, entityIndex, entityList } = this.state;
+    if (!entities || !entity?.pos || typeof accept !== 'function') return null;
+    const owner = entity.data?.worldRecordId;
+    const ownerId = typeof owner === 'string' ? owner : null;
+    const { x, z } = entity.pos;
+    const sectorId = entry?.sectorId;
+    const patrol = accept === isPatrolNetTarget;
     let best = null;
-    let bestDistance = Infinity;
-    let bestId = '';
-    const maxDistanceSq = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
-    forEachJobInteractable(this.state, (candidate) => {
-      if (candidate === entity
-        || !candidate.pos || !entities || entities.get(candidate.id) !== candidate
-        || !accept(candidate, ownerRecordId)) return;
-      const targetSector = candidate.data && candidate.data.sectorId;
-      if (targetSector && entry && entry.sectorId && targetSector !== entry.sectorId) return;
-      const dx = candidate.pos.x - entity.pos.x;
-      const dz = candidate.pos.z - entity.pos.z;
-      const distanceSq = dx * dx + dz * dz;
-      if (!Number.isFinite(distanceSq) || distanceSq > maxDistanceSq) return;
-      const candidateId = String(candidate.id);
-      if (distanceSq < bestDistance
-        || (distanceSq === bestDistance && candidateId < bestId)) {
+    let bestDistance = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
+    // Keep the encounter order and inclusive range. Only reachable contenders
+    // need map identity, custody, manifest or hostility checks.
+    const visit = (lane) => {
+      if (!lane) return;
+      for (let i = 0; i < lane.length; i++) {
+        const candidate = lane[i];
+        if (!candidate?.pos || candidate === entity || candidate.alive === false) continue;
+        if (patrol ? candidate.type !== 'ship' : candidate.type !== 'payload' && candidate.type !== 'wreck') continue;
+        const dx = candidate.pos.x - x, dz = candidate.pos.z - z;
+        const d2 = dx * dx + dz * dz;
+        if (!(d2 <= bestDistance) || (best && d2 === bestDistance && String(candidate.id) >= String(best.id))) continue;
+        const sector = candidate.data?.sectorId;
+        if (sector && sectorId && sector !== sectorId) continue;
+        if (entities.get(candidate.id) !== candidate) continue;
+        if (patrol ? !isPatrolNetTarget(candidate, entity, this.state.playerId) : !accept(candidate, ownerId)) continue;
         best = candidate;
-        bestDistance = distanceSq;
-        bestId = candidateId;
+        bestDistance = d2;
       }
-    });
+    };
+    if (patrol) visit(indexedShipLikeScan(this.state));
+    else if (!entityIndexReady(this.state)) visit(entityList);
+    else {
+      visit(entityIndex.wrecks);
+      visit(entityIndex.payloads);
+    }
     return best;
   },
 
   _countScavengerJobs(sectorId = null) {
-    const byId = this._byId();
+    // Kind is fixed at commission. Sector and role can change while the job is live.
+    const { byId, salvors } = this._ensureGoneIndex();
     let count = 0;
-    for (const jobId of Object.keys(byId)) {
-      const entry = byId[jobId];
-      if (!entry || !entry.job || entry.job.kind !== NPC_JOB_KIND.SALVOR) continue;
-      if (sectorId != null && entry.sectorId !== sectorId) continue;
-      if (entry.job.payload && entry.job.payload.role === 'scavenger') count += 1;
+    for (const id of salvors) {
+      const entry = byId[id];
+      if ((sectorId == null || entry?.sectorId === sectorId) && entry?.job?.payload?.role === 'scavenger') count++;
     }
     return count;
   },
@@ -2923,27 +2793,27 @@ export const npcJobsRuntime = {
   _adoptScavengerTractors() {
     const sectorId = this.state && this.state.world && this.state.world.currentSectorId;
     if (!sectorId) return 0;
-    if (this._countScavengerJobs(sectorId) >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) return 0;
+    let adopted = this._countScavengerJobs(sectorId);
+    if (adopted >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) return 0;
+    const probe = { sectorId };
     const seed = (this.state.meta && this.state.meta.seed) || 1;
     const recordPrefix = sectorId === CERES_ACTIVITY_SECTOR_ID
       ? 'ceres:occupation:scavenger'
       : `${sectorId}:occupation:scavenger`;
-    let adopted = this._countScavengerJobs(sectorId);
-    forEachLivingWorldActor(this.state, (entity) => {
-      if (adopted >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) return;
-      if (entity.type !== 'ship' || !entity.pos) return;
+    for (const entity of indexedShipLikeScan(this.state)) {
+      if (adopted >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) break;
+      if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) continue;
       const data = entity.data || (entity.data = {});
-      if (data.ceresActivityCast === true || data.activityActorSlotId) return;
-      if ((data.trafficRole || data.role) !== 'scavenger') return;
-      if (data.jobId) return;
+      if (data.ceresActivityCast === true || data.activityActorSlotId) continue;
+      if ((data.trafficRole || data.role) !== 'scavenger') continue;
+      if (data.jobId) continue;
       // A straggler owned by another sector is not this sector's labor (D207): adopting it
       // stamped its sectorId — and its tow target's — with the wrong sector, corrupting both
       // the census and the residency teardown. Homeless hulls (legacy saves) still adopt.
-      if (data.homeSectorId && data.homeSectorId !== sectorId) return;
-      const probe = { job: { payload: {} }, sectorId };
+      if (data.homeSectorId && data.homeSectorId !== sectorId) continue;
       const target = this._findNearestOccupationalTarget(probe, entity, isTowableCargoTarget);
-      if (!target || !target.pos) return;
-      if (target.data && target.data.sectorId != null && target.data.sectorId !== sectorId) return;
+      if (!target || !target.pos) continue;
+      if (target.data && target.data.sectorId != null && target.data.sectorId !== sectorId) continue;
       if (!data.worldRecordId) {
         data.worldRecordId = stableRecordId(
           seed,
@@ -2969,7 +2839,7 @@ export const npcJobsRuntime = {
       const stations = traffic?._sectorStations?.() || [];
       const home = traffic?._salvorHomeForTarget?.(stations, sectorId, target);
       const jobSpec = traffic?._buildSalvorJobSpec?.(home, target, sectorId, { deferTargetKey: true });
-      if (!jobSpec) return;
+      if (!jobSpec) continue;
       // Ecology workers are adopted beside their live wreck, not spawned at the yard. Keep the
       // kernel's initial transit origin at this real spawn pose; traffic migrates that origin to
       // the canonical yard only after the exact finite extraction is aboard.
@@ -2993,12 +2863,12 @@ export const npcJobsRuntime = {
         // assign refused — the latched target was never attached, so unpin it here or its
         // latch leaks a permanent 'tethered' persistence anchor.
         unpinOccupationalLatch(target);
-        return;
+        continue;
       }
       data.jobKind = 'salvor';
       data.towTargetId = target.id;
       adopted += 1;
-    });
+    }
     return adopted;
   },
 
@@ -3007,8 +2877,8 @@ export const npcJobsRuntime = {
     const entities = this.state && this.state.entities;
     let best = null;
     let bestDistance = Infinity;
-    const byId = this._byId();
-    for (const jobId in byId) {
+    const { byId, prey } = this._ensureGoneIndex();
+    for (const jobId of prey) {
       const entry = byId[jobId];
       if (!entry || !entry.job || entry.entityId == null) continue;
       const kind = entry.job.kind;
@@ -3040,36 +2910,27 @@ export const npcJobsRuntime = {
     if (!this.state || this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return 0;
     const entities = this.state.entities;
     let stamped = 0;
-    forEachLivingWorldActor(this.state, (entity) => {
-      if (!entity || entity.type !== 'ship' || !entity.pos || !isPirateActor(entity)) return;
+    for (const entity of indexedShipLikeScan(this.state)) {
+      if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos || !isPirateActor(entity)) continue;
       const data = entity.data || (entity.data = {});
-      const existingId = data.npcInterceptTargetId;
-      const existing = existingId != null && entities && typeof entities.get === 'function'
-        ? entities.get(existingId)
-        : null;
-      if (existing && existing.alive !== false && existing !== entity && existing.pos) {
-        stamped += 1;
-        return;
+      // Retain an existing live cue before considering the combat lock or querying prey.
+      let target = data.npcInterceptTargetId != null ? entities?.get?.(data.npcInterceptTargetId) : null;
+      if (!target || target.alive === false || target === entity || !target.pos) {
+        const combatId = data.combat?.targetId;
+        target = combatId != null ? entities?.get?.(combatId) : null;
+        if (!target || target.alive === false || target === entity || !target.pos) {
+          target = this._findNearestPiratePrey(entity);
+        }
+        if (!target) continue;
+        data.npcInterceptTargetId = target.id;
       }
-      const combatId = data.combat && data.combat.targetId;
-      const combat = combatId != null && entities && typeof entities.get === 'function'
-        ? entities.get(combatId)
-        : null;
-      if (combat && combat.alive !== false && combat !== entity && combat.pos) {
-        data.npcInterceptTargetId = combat.id;
-        stamped += 1;
-        return;
-      }
-      const prey = this._findNearestPiratePrey(entity);
-      if (!prey) return;
-      data.npcInterceptTargetId = prey.id;
       stamped += 1;
-    });
+    }
     return stamped;
   },
 
   _findSalvorTractorTarget(entry, entity) {
-    const bookedSource = this.helpers.traffic?.salvorSourceTarget?.(entry, entity);
+    const bookedSource = this.helpers?.traffic?.salvorSourceTarget?.(entry, entity);
     if (bookedSource !== undefined) {
       // The physical cutter and its tractor share traffic's durable source resolution.
       // Continue or a recycled allocator slot cannot make the line grab another body.
@@ -3077,79 +2938,18 @@ export const npcJobsRuntime = {
         && Math.hypot(bookedSource.pos.x - entity.pos.x, bookedSource.pos.z - entity.pos.z) <= NPC_TOW_MAX_RANGE_WU
         ? bookedSource : null;
     }
-    const data = entity && entity.data;
-    const ownerRecordId = data && typeof data.worldRecordId === 'string' ? data.worldRecordId : null;
-    const payload = entry && entry.job && entry.job.payload;
-    const explicitId = data && data.towTargetId != null && data.towTargetId !== ''
-      ? data.towTargetId
-      : payload && payload.targetId != null && payload.targetId !== ''
-        ? payload.targetId
-        : payload && payload.towTargetId != null && payload.towTargetId !== ''
-          ? payload.towTargetId
-          : null;
-    const entities = this.state && this.state.entities;
-    if (explicitId != null) {
-      const explicit = entities && typeof entities.get === 'function' ? entities.get(explicitId) : null;
-      const booked = entry._salvorBookedTarget;
-      if (booked && booked.id === explicitId && explicit && booked.entity !== explicit) return null;
-      if (explicit && (!booked || booked.id !== explicitId)) {
-        // Remember the actual booked body even while it is outside tractor reach.
-        // A recycled numeric id cannot turn the existing job into unrelated salvage.
-        entry._salvorBookedTarget = { id: explicitId, entity: explicit };
-      }
-      if (explicit && isSalvorTractorTarget(explicit, ownerRecordId)
-        && explicit.pos && entity.pos
-        && Math.hypot(explicit.pos.x - entity.pos.x, explicit.pos.z - entity.pos.z) <= NPC_TOW_MAX_RANGE_WU) {
-        const targetSector = explicit.data && explicit.data.sectorId;
-        if (!(targetSector && entry.sectorId && targetSector !== entry.sectorId)) return explicit;
-      }
-      // A booked workpiece is the job, even while displaced beyond tractor reach.
-      // General salvage discovery applies only to a cutter that has no booked object.
-      return null;
-    }
-    return this._findNearestOccupationalTarget(entry, entity, isSalvorTractorTarget);
-  },
-
-  _findSweeperWhipTarget(entry, entity) {
-    // Scrap sweepers yank loose debris, not the belt's authored rock. Asteroids often have no
-    // tether socket, and a line to a 1e6-mass face is scenery, not the whip verb.
-    return this._findTugTowTarget(entry, entity);
-  },
-
-  _findPatrolNetTarget(entry, entity) {
-    const entities = this.state && this.state.entities;
-    if (!entity || !entity.pos) return null;
-    const playerId = this.state.playerId;
-    let best = null;
-    let bestDistance = Infinity;
-    let bestId = '';
-    const maxDistanceSq = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
-    forEachLivingWorldActor(this.state, (candidate) => {
-      if (!isPatrolNetTarget(candidate, entity, playerId)
-        || !candidate.pos
-        || !entities || entities.get(candidate.id) !== candidate) return;
-      const targetSector = candidate.data && candidate.data.sectorId;
-      if (targetSector && entry.sectorId && targetSector !== entry.sectorId) return;
-      const dx = candidate.pos.x - entity.pos.x;
-      const dz = candidate.pos.z - entity.pos.z;
-      const distanceSq = dx * dx + dz * dz;
-      if (!Number.isFinite(distanceSq) || distanceSq > maxDistanceSq) return;
-      const candidateId = String(candidate.id);
-      if (distanceSq < bestDistance
-        || (distanceSq === bestDistance && candidateId < bestId)) {
-        best = candidate;
-        bestDistance = distanceSq;
-        bestId = candidateId;
-      }
-    });
-    return best;
+    return this._findTugTowTarget(entry, entity, true);
   },
 
   _occupationalLinePlan(entry, entity) {
-    if (isTugJob(entry, entity)) return TUG_LINE;
-    if (isSalvorJob(entry, entity)) return SALVOR_LINE;
-    if (isSweeperJob(entry, entity)) return SWEEPER_LINE;
-    if (isPatrolJob(entry)) return PATROL_LINE;
+    const job = entry?.job;
+    if (!job) return null;
+    if (job.kind === NPC_JOB_KIND.SALVOR) return SALVOR_LINE;
+    const role = occupationalRole(entity, entry);
+    if (role === 'tug' && job.kind === NPC_JOB_KIND.HAULER) return TUG_LINE;
+    if (role === 'salvor') return SALVOR_LINE;
+    if (role === 'sweeper' && job.kind === NPC_JOB_KIND.MINER) return SWEEPER_LINE;
+    if (job.kind === NPC_JOB_KIND.PATROL) return PATROL_LINE;
     return null;
   },
 
@@ -3206,6 +3006,30 @@ export const npcJobsRuntime = {
     return !!attachment || attachmentId != null;
   },
 
+  // The attachment remains authoritative. Mirror it to both bodies for
+  // observers after creation, restore and every live refresh.
+  _stampTow(entry, entity, target, id) {
+    const jobId = `job:${entry.worldRecordId}`;
+    if (entity.data) {
+      entity.data.npcTowAttachmentId = id;
+      entity.data.npcTowJobId = jobId;
+    }
+    if (target?.data) {
+      target.data.npcTowAttachmentId = id;
+      target.data.npcTowedByJobId = jobId;
+    }
+    return true;
+  },
+
+  _bindTow(entry, entity, target, line, targetId) {
+    entry.towAttachmentId = line.id;
+    entry.towTargetId = targetId;
+    entry.towOwnerRef = entity;
+    entry.towTargetRef = target;
+    this._goneIndexDirty = true;
+    return this._stampTow(entry, entity, target, line.id);
+  },
+
   _tryAttachOccupationalLine(entry, entity, simT = finite(this.state && this.state.simTime, 0)) {
     const plan = this._occupationalLinePlan(entry, entity);
     if (!plan) return false;
@@ -3222,7 +3046,7 @@ export const npcJobsRuntime = {
     }
     const attachments = this._combatAttachments();
     if (!attachments) return false;
-    const salvorSource = this.helpers.traffic?.salvorSourceTarget?.(entry, entity);
+    const salvorSource = this.helpers?.traffic?.salvorSourceTarget?.(entry, entity);
     if (salvorSource !== undefined && entry.towAttachmentId != null
       && (!salvorSource || entry.towTargetRef !== salvorSource)) {
       this._clearTugAttachment(entry, 'npc_salvor_source_changed');
@@ -3232,25 +3056,10 @@ export const npcJobsRuntime = {
       const existing = attachments.get(entry.towAttachmentId);
       if (existing && existing.state === 'active' && existing.ownerId === entity.id
         && existing.controlMode === NPC_LINE_CONTROL_MODE) {
-        // Re-stamp the owner markers rather than returning bare. They are observer-facing joins, and
-        // they do NOT survive on their own: `deserialize` deletes them by design, and a hull that
-        // rematerializes arrives with a fresh `data`. Measured 2026-09-06 on the Ceres reference
-        // pocket — a five-minute capture found the load carrying `npcTowedByJobId` for 33 samples
-        // while the tug towing it reported no attachment at all, because this path never wrote the
-        // marker back. The live attachment stays the authority; this only keeps the join honest.
         stampNpcMasslineHead(entity, plan.headId);
-        if (entity.data) {
-          entity.data.npcTowAttachmentId = existing.id;
-          entity.data.npcTowJobId = `job:${entry.worldRecordId}`;
-        }
-        const towed = entry.towTargetRef
-          || (entry.towTargetId != null && this.state.entities
-            && this.state.entities.get(entry.towTargetId));
-        if (towed && towed.data) {
-          towed.data.npcTowAttachmentId = existing.id;
-          towed.data.npcTowedByJobId = `job:${entry.worldRecordId}`;
-        }
-        return true;
+        const target = entry.towTargetRef
+          || (entry.towTargetId != null && this.state.entities?.get(entry.towTargetId));
+        return this._stampTow(entry, entity, target, existing.id);
       }
       this._clearTugAttachment(entry, 'npc_tow_stale');
     }
@@ -3267,20 +3076,8 @@ export const npcJobsRuntime = {
           && candidate.controlMode === NPC_LINE_CONTROL_MODE);
       if (restored) {
         stampNpcMasslineHead(entity, plan.headId);
-        entry.towAttachmentId = restored.id;
-        entry.towTargetId = restored.targetId;
-        this._goneIndexDirty = true;
-        entry.towOwnerRef = entity;
-        entry.towTargetRef = this.state.entities && this.state.entities.get(restored.targetId) || null;
-        if (entity.data) {
-          entity.data.npcTowAttachmentId = restored.id;
-          entity.data.npcTowJobId = `job:${entry.worldRecordId}`;
-        }
-        if (entry.towTargetRef && entry.towTargetRef.data) {
-          entry.towTargetRef.data.npcTowAttachmentId = restored.id;
-          entry.towTargetRef.data.npcTowedByJobId = `job:${entry.worldRecordId}`;
-        }
-        return true;
+        const target = this.state.entities?.get(restored.targetId) || null;
+        return this._bindTow(entry, entity, target, restored, restored.targetId);
       }
     }
 
@@ -3307,20 +3104,8 @@ export const npcJobsRuntime = {
       unpinOccupationalLatch(target);
       return false;
     }
-    const attachment = created.attachment;
-    entry.towAttachmentId = attachment.id;
-    entry.towTargetId = target.id;
-    this._goneIndexDirty = true;
-    entry.towOwnerRef = entity;
-    entry.towTargetRef = target;
-    if (data) {
-      data.npcTowAttachmentId = attachment.id;
-      data.npcTowJobId = `job:${entry.worldRecordId}`;
-    }
-    target.data = target.data || {};
-    target.data.npcTowAttachmentId = attachment.id;
-    target.data.npcTowedByJobId = `job:${entry.worldRecordId}`;
-    return true;
+    target.data ||= {};
+    return this._bindTow(entry, entity, target, created.attachment, target.id);
   },
 
   // Numeric entity ids recycle: a dead actor's slot can be reoccupied by an unrelated entity
@@ -3803,7 +3588,7 @@ export const npcJobsRuntime = {
         return;
       }
       if (dist > TOW_ASSIST_APPROACH_WU) {
-        this._writeIntent(hull, 0, clamp(dist / 220, 0.2, CERES_ESCORT_MAX_THROTTLE), dist > 1200, aim, false);
+        this._writeIntent(hull, 0, clampNumber(dist / 220, 0.2, CERES_ESCORT_MAX_THROTTLE), dist > 1200, aim, false);
         return;
       }
       this._writeIntent(hull, 0, 0, false, aim, true);
@@ -3855,7 +3640,7 @@ export const npcJobsRuntime = {
     if (entry.orchardAssist && targetDist < 600
       && Math.hypot(hull.vel?.x || 0,hull.vel?.z || 0) > 35) {
       this._writeIntent(hull,0,0,false,aim,true);
-    } else this._writeIntent(hull, 0, clamp(dist / 260, 0.15, CERES_ESCORT_MAX_THROTTLE), false, aim, false);
+    } else this._writeIntent(hull, 0, clampNumber(dist / 260, 0.15, CERES_ESCORT_MAX_THROTTLE), false, aim, false);
   },
 
   _attachTowAssist(entry, hull, target) {
@@ -4052,7 +3837,7 @@ export const npcJobsRuntime = {
   _onFieldDepletionChanged(payload) {
     const fieldId = cleanFieldId(payload && payload.fieldId);
     if (!fieldId) return;
-    const depletion = clamp(finite(payload && payload.depleted, 0), 0, 1);
+    const depletion = clampNumber(finite(payload && payload.depleted, 0), 0, 1);
     this._applyMinerFieldCadence(fieldId, depletion);
     if (depletion < NPC_MINER_SEAM_EXHAUSTED_DEPLETION) return;
     if (!this._pendingMinerFieldRetargets) this._pendingMinerFieldRetargets = new Map();
@@ -4084,8 +3869,8 @@ export const npcJobsRuntime = {
   },
 
   _discoverExhaustedMinerFields() {
-    const byId = this._byId();
-    for (const jobId of this._jobIdList(byId)) {
+    const { byId, miners } = this._ensureGoneIndex();
+    for (const jobId of miners) {
       const entry = byId[jobId];
       if (!entry || entry.kind !== NPC_JOB_KIND.MINER || !entry.job || entry.job.corrupt) continue;
       const field = this._fieldWaypointForMinerJob(entry.job);
@@ -4188,7 +3973,7 @@ export const npcJobsRuntime = {
   },
 
   _applyMinerFieldCadence(fieldId, depletion) {
-    const d = clamp(finite(depletion, 0), 0, 1);
+    const d = clampNumber(finite(depletion, 0), 0, 1);
     const cadenceT = d <= NPC_MINER_CADENCE_DEPLETION_START
       ? 0
       : (d - NPC_MINER_CADENCE_DEPLETION_START)
@@ -4197,8 +3982,8 @@ export const npcJobsRuntime = {
       ? NPC_MINER_BASE_WORK_S
       : Math.round((NPC_MINER_BASE_WORK_S + (NPC_MINER_THIN_WORK_S - NPC_MINER_BASE_WORK_S)
         * Math.min(1, cadenceT)) * 1000) / 1000;
-    const byId = this._byId();
-    for (const jobId of this._jobIdList(byId)) {
+    const { byId, miners } = this._ensureGoneIndex();
+    for (const jobId of miners) {
       const entry = byId[jobId];
       if (!entry || entry.kind !== NPC_JOB_KIND.MINER || !entry.job || entry.job.corrupt) continue;
       const field = this._fieldWaypointForMinerJob(entry.job);
@@ -4245,7 +4030,7 @@ export const npcJobsRuntime = {
     const rec = id && this.state.fieldDepletion && this.state.fieldDepletion.fields
       ? this.state.fieldDepletion.fields[id]
       : null;
-    return clamp(finite(rec && rec.depletion, 0), 0, 1);
+    return clampNumber(finite(rec && rec.depletion, 0), 0, 1);
   },
 
   _selectFreshMinerFieldTarget({ oldFieldId, oldAsteroidId, anchor, jobId, sectorId = null }) {
@@ -4379,9 +4164,9 @@ export const npcJobsRuntime = {
       this._heliosStarterRockId = null;
     }
     const candidates = [];
-    forEachLivingWorldActor(this.state, (entity) => {
+    for (const entity of indexedShipLikeScan(this.state)) {
       if (isHeliosCuttingMiner(entity)) candidates.push(entity);
-    });
+    }
     if (!candidates.length) return;
     // A traffic-staged cutter keeps the shift; the claim miner takes it only when no cutter rolled.
     const authored = (entity) => (entity.data.activityActorSlotId === HELIOS_SEAM_MINER_SLOT_ID ? 1 : 0);
@@ -4486,13 +4271,13 @@ export const npcJobsRuntime = {
   },
 
   _heliosStationPos() {
-    let pos = null;
-    forEachLivingWorldActor(this.state, (entity) => {
-      if (pos || !entity || entity.type !== 'station' || !entity.pos) return;
-      const id = entity.data && (entity.data.stationId || entity.data.id);
-      if (id === 'station_helios') pos = { x: entity.pos.x, z: entity.pos.z };
-    });
-    return pos;
+    for (const entity of entityIndexLane(this.state, 'stations') || this.state.entityList || []) {
+      if (entity?.type !== 'station' || entity.alive === false || !entity.pos) continue;
+      if ((entity.data?.stationId || entity.data?.id) === 'station_helios') {
+        return { x: entity.pos.x, z: entity.pos.z };
+      }
+    }
+    return null;
   },
 
   _pickHeliosStarterRock(anchor) {
@@ -4652,7 +4437,7 @@ export const npcJobsRuntime = {
       this._reconcileStaleJobRecordPins();
     }
     this._ensureHeliosStarterMiner();
-    const byId = this._byId();
+    const byId = this._ensureState().byId;
     const ids = this._jobIdList(byId);
     const step = Math.max(0, finite(dt, 0));
     const simT = finite(this.state.simTime, 0);
@@ -4696,31 +4481,38 @@ export const npcJobsRuntime = {
     if (shouldQueryThreats) {
       // Civilian flight remains a 60 Hz writer. Only its coarse threat sensor is sampled at 15 Hz,
       // on the deterministic fixed-step clock; entity churn bypasses the cadence above.
-      const threatIds = currentSector === CERES_ACTIVITY_SECTOR_ID || ids.length <= NEAR_WORK_TOKEN_BUDGET
-        ? ids
-        : takeNearWorkSlice(this.state, 'npcJobs', ids, (id) => id);
-      for (let index = 0; index < threatIds.length; index++) {
-        const jobId = threatIds[index];
+      const rotating = currentSector !== CERES_ACTIVITY_SECTOR_ID && ids.length > NEAR_WORK_TOKEN_BUDGET;
+      const threatIds = rotating ? orderedThreatIds(ids) : ids;
+      const count = rotating ? NEAR_WORK_TOKEN_BUDGET : ids.length;
+      const start = rotating ? advanceNearWorkCursor(this.state, 'npcJobs', ids.length, count) : 0;
+      for (let index = 0; index < count; index++) {
+        const jobId = threatIds[(start + index) % threatIds.length];
         const entry = byId[jobId];
         if (!entry || !entry.job || entry.entityId == null) continue;
         const entity = this.state.entities && this.state.entities.get(entry.entityId);
         if (!entity || !entity.alive || !entity.pos) continue;
         if (entry.control || entry.job.corrupt || entry.job.phase === NPC_JOB_PHASE.COMPLETE) continue;
-        threatQueries.request(
+        const request = threatQueries.request(
           jobId,
           entity.id,
           entity.pos.x,
           entity.pos.z,
           entry.job.phase === NPC_JOB_PHASE.FLEE ? RESUME_RADIUS : FLEE_RADIUS,
         );
+        // No callbacks between submission and the synchronous query. Resolve
+        // the observer once, not again for every neighboring ship.
+        request.observer = entity;
       }
       threatRequests = threatQueries.execute();
       // A budgeted slice is in rotating stable-id order. Deliver those results
       // by job id while preserving insertion order for all flight writers.
-      if (threatIds !== ids) {
+      if (rotating) {
         rotated = this._rotatedThreats || (this._rotatedThreats = new Map());
         rotated.clear();
-        for (const request of threatRequests) rotated.set(request.requestId, request);
+      }
+      for (const request of threatRequests) {
+        request.observer = null;
+        if (rotated) rotated.set(request.requestId, request);
       }
       this._lastThreatQueryTick = Number.isFinite(tick) ? tick : null;
       this._threatQueryDirty = false;
@@ -4782,7 +4574,7 @@ export const npcJobsRuntime = {
       // Threat → flee interrupt / clear → resume (kernel-owned; we only drive the hull). The
       // civilian flee reflex writes job phase, so it must not fight the controller either.
       if (!claimedBeforeAdvance && threatRequest && threatRequest.sourceEntityId === entity.id) {
-        this._reconcileThreatResult(entry, this._threatResultWithWantedPlayer(threatRequest));
+        this._reconcileThreatResult(entry, this._threatResultWithWantedPlayer(threatRequest), entity, jobId);
       }
 
       // Materialized advance: one tick of dt. lastAdvanceSimT tracks global time for re-entry math.
@@ -4891,7 +4683,7 @@ export const npcJobsRuntime = {
       if (step > 0 && !(prospecting && (claimedBeforeAdvance || entry.towAssist))
         && !sweeperTarget && !approachingSeam && !holdingForArrival && !waitingForPhysicalArrival && !entry.berthHold && !braced && !cuttingCourtesy && !sharedCut && !pendingHeliosFace
         && entry.job.phase !== NPC_JOB_PHASE.COMPLETE) {
-        advance(entry.job, cinderglassTarget ? cinderglassJobTrafficDt(entry.job, cinderglassTarget, step)
+        advanceJobClock(entry.job, cinderglassTarget ? cinderglassJobTrafficDt(entry.job, cinderglassTarget, step)
           : tallyAdvanceDt(entry.job, tallyTarget, salvorTarget ? Math.min(step, 0.1) : step), this._sink);
       }
 
@@ -4930,7 +4722,8 @@ export const npcJobsRuntime = {
       else if (!claimed) this._drive(entry, entity);
       // The finite paired passage owns the same movement channel as seam work. Do not let
       // an ambient errand overwrite its authenticated hold/formation after _drive.
-      if (!claimed && !isTallyPassageJob(entry.job) && !(pallasTarget && pallasShiftOwnsMovement(this.state, entry, entity))
+      if (!claimed && (entry.errand || entry.nearMissSwerve)
+        && !isTallyPassageJob(entry.job) && !(pallasTarget && pallasShiftOwnsMovement(this.state, entry, entity))
         && !cinderglassTarget && !entry.job.payload?.salvageIntakeWait && !isScrapSweeperJob(entry, entity) && !prospecting
         && !pallasSeamRole(this.state, entity) && !(entry.nearMissSwerve && this._nearMissSwerving(entry, simT))) {
         applyLaneErrandIntent(this, entry, entity, simT);
@@ -4965,10 +4758,13 @@ export const npcJobsRuntime = {
   // deliberately yield this guard to their own controllers (including crew rescue).
   _ceresTenderOwnsFlight(entity) {
     if (!entity || this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return false;
-    const binding = this._ensureCeresRealTargetAuthority().bindings.find(candidate => candidate.actorRef === entity)
-      || this._ceresRealTargetActorBinding(entity.data?.worldRecordId);
-    if (!binding || binding.spec.actorSlotId !== 'ceres_refinery_tender'
-      || binding.actorAmbiguous) return false;
+    const authority = this._ensureCeresRealTargetAuthority();
+    const binding = authority.tender;
+    if (!binding || binding.actorAmbiguous) return false;
+    if (binding.actorRef !== entity && binding.worldRecordId !== entity.data?.worldRecordId) return false;
+    // A different retained actor has precedence over a copied tender stamp.
+    const retained = authority.bindings.find(row => row.actorRef === entity);
+    if (retained && retained !== binding) return false;
     const entry = this._byId()[binding.jobId];
     // An unrelated impostor cannot revoke the genuine actor's retained authority.
     if (entity !== binding.actorRef && !(entry && entity.id === entry.entityId
@@ -5011,9 +4807,10 @@ export const npcJobsRuntime = {
   _currentCeresRealTargetBinding(entry, entity) {
     if (this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return null;
     const authority = this._ensureCeresRealTargetAuthority();
+    const byId = this._byId();
     let observedJobId = null;
     for (const binding of authority.bindings) {
-      if (this._byId()[binding.jobId] === entry
+      if (byId[binding.jobId] === entry
         || binding.entryRef === entry || binding.terminalEntryRef === entry
         || binding.actorRef === entity || binding.terminalActorRef === entity) {
         observedJobId = binding.jobId;
@@ -5029,8 +4826,8 @@ export const npcJobsRuntime = {
     // entry, job, or data replacement consumes both movement and terminal authority.
     if (!observedJobId) return null;
     let retainedMovement = false;
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== observedJobId) continue;
+    const stops = authority.byJob.get(observedJobId);
+    for (const binding of stops) {
       const hasTerminalAuthority = !!(binding.terminalEntryRef || binding.terminalJobRef
         || binding.terminalActorRef || binding.terminalActorDataRef);
       if (hasTerminalAuthority
@@ -5040,8 +4837,9 @@ export const npcJobsRuntime = {
       }
       if (!this._hasCeresRealTargetMovementAuthority(binding)) continue;
       retainedMovement = true;
-      if (!hasTerminalAuthority
-        || !this._hasExactCeresRealTargetRetainedActor(binding, entry, entity)) {
+      // The terminal check above already proved live ownership. Movement
+      // must still hold the same exact references.
+      if (!hasTerminalAuthority || !this._sameCeresRealTargetActor(binding, entry, entity)) {
         this._clearCeresRealTargetsForJob(observedJobId, true);
         return null;
       }
@@ -5055,8 +4853,8 @@ export const npcJobsRuntime = {
     const job = entry && entry.job;
     const waypoint = this._ceresRealTargetWaypoint(job);
     if (!waypoint) return null;
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== observedJobId || binding.entryRef !== entry
+    for (const binding of stops) {
+      if (binding.entryRef !== entry
         || binding.jobRef !== job || binding.actorRef !== entity
         || binding.actorDataRef !== entity.data || binding.routeRef !== job.route
         || job.phase === NPC_JOB_PHASE.COMPLETE || binding.waypointRef !== waypoint
@@ -5119,9 +4917,7 @@ export const npcJobsRuntime = {
     }
     const aim = Math.atan2(directionZ, directionX);
 
-    const derivedPropulsion = entity.data && entity.data.derived && entity.data.derived.propulsion;
-    const authoredPropulsion = derivedPropulsion || entity.propulsion
-      || (entity.flightModel && entity.flightModel.propulsion);
+    const authoredPropulsion = authoredPropulsionOf(entity);
     const velocity = entity.vel;
     const closingSpeed = velocity && Number.isFinite(velocity.x) && Number.isFinite(velocity.z)
       ? Math.max(0, velocity.x * directionX + velocity.z * directionZ)
@@ -5139,23 +4935,18 @@ export const npcJobsRuntime = {
       return true;
     }
 
-    const governedSpeed = Math.max(1,
-      finite(authoredPropulsion && authoredPropulsion.combatSpeed, entity.maxSpeed || 1));
-    const deadInput = Math.max(0, finite(
-      authoredPropulsion && authoredPropulsion.assist && authoredPropulsion.assist.deadInput,
-      0.025,
-    ));
-    const minimumThrottle = clamp(deadInput + 0.001, 0, CERES_ESCORT_MAX_THROTTLE);
+    const governedSpeed = governorSpeed(authoredPropulsion, entity.maxSpeed || 1);
+    const minimumThrottle = throttleFloor(authoredPropulsion, CERES_ESCORT_MAX_THROTTLE);
     if (Math.abs(shortestAngleDelta(aim, entity.rot)) > CERES_ESCORT_TURN_ONLY_RAD) {
       this._writeIntent(entity, 0, 0, false, aim, true);
       return true;
     }
-    const plannedThrottle = clamp(
+    const plannedThrottle = clampNumber(
       Math.max(finite(entry.job.speed, 0) / governedSpeed, minimumThrottle),
       0,
       CERES_ESCORT_MAX_THROTTLE,
     );
-    const closingThrottle = clamp(error / 120, minimumThrottle, CERES_ESCORT_MAX_THROTTLE);
+    const closingThrottle = clampNumber(error / 120, minimumThrottle, CERES_ESCORT_MAX_THROTTLE);
     this._writeIntent(entity, 0, Math.max(plannedThrottle, closingThrottle), false, aim, false);
     return true;
   },
@@ -5272,18 +5063,11 @@ export const npcJobsRuntime = {
     // Traffic publishes the exact Wasp's derived propulsion scalars. Read them directly here:
     // resolvePropulsionProfile legitimately merges partial authored profiles with fresh objects,
     // which is useful off the hot path but would violate this controller's zero-allocation tick.
-    const derivedPropulsion = entity.data && entity.data.derived && entity.data.derived.propulsion;
-    const authoredPropulsion = derivedPropulsion || entity.propulsion
-      || (entity.flightModel && entity.flightModel.propulsion);
-    const governedSpeed = Math.max(1,
-      finite(authoredPropulsion && authoredPropulsion.combatSpeed, entity.maxSpeed || 1));
-    const deadInput = Math.max(0, finite(
-      authoredPropulsion && authoredPropulsion.assist && authoredPropulsion.assist.deadInput,
-      0.025,
-    ));
-    const minimumThrottle = clamp(deadInput + 0.001, 0, CERES_ESCORT_MAX_THROTTLE);
+    const authoredPropulsion = authoredPropulsionOf(entity);
+    const governedSpeed = governorSpeed(authoredPropulsion, entity.maxSpeed || 1);
+    const minimumThrottle = throttleFloor(authoredPropulsion, CERES_ESCORT_MAX_THROTTLE);
     const wardThrottle = wardSpeed > CERES_ESCORT_VELOCITY_EPSILON
-      ? clamp(Math.max(wardSpeed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
+      ? clampNumber(Math.max(wardSpeed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
       : 0;
     const escortVelocity = entity.vel;
     const escortForwardSpeed = escortVelocity
@@ -5306,9 +5090,9 @@ export const npcJobsRuntime = {
     }
 
     const plannedThrottle = Math.max(0, finite(entry.job.speed, 0)) > 0
-      ? clamp(Math.max(entry.job.speed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
+      ? clampNumber(Math.max(entry.job.speed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
       : 0;
-    const catchupThrottle = clamp(
+    const catchupThrottle = clampNumber(
       (distance - CERES_ESCORT_DEADBAND_WU) / CERES_ESCORT_CATCHUP_WU,
       minimumThrottle,
       CERES_ESCORT_MAX_THROTTLE,
@@ -5402,8 +5186,8 @@ export const npcJobsRuntime = {
       const vz = dz / Math.max(1, distance) * closing - (vel?.z || 0);
       const c = Math.cos(entity.rot || 0), s = Math.sin(entity.rot || 0);
       const forward = vx * c + vz * s, side = -vx * s + vz * c;
-      this._writeIntent(entity, clamp(side / Math.max(1, profile.strafeAccel), -1, 1),
-        clamp(forward / Math.max(1, forward < 0 ? profile.reverseAccel : profile.mainAccel), -1, 1),
+      this._writeIntent(entity, clampNumber(side / Math.max(1, profile.strafeAccel), -1, 1),
+        clampNumber(forward / Math.max(1, forward < 0 ? profile.reverseAccel : profile.mainAccel), -1, 1),
         false, distance > stopRadius ? aim : entity.rot || 0, false);
       return;
     }
@@ -5420,8 +5204,8 @@ export const npcJobsRuntime = {
       const vz = (target.vel?.z || 0) + dz / Math.max(1, distance) * speed - (vel?.z || 0);
       const c = Math.cos(entity.rot || 0), s = Math.sin(entity.rot || 0);
       const forward = vx * c + vz * s, side = -vx * s + vz * c;
-      this._writeIntent(entity, clamp(side / Math.max(1, profile.rcsStrafeAccel), -1, 1),
-        clamp(forward / Math.max(1, forward < 0 ? profile.rcsReverseAccel : profile.rcsForwardAccel), -1, 1),
+      this._writeIntent(entity, clampNumber(side / Math.max(1, profile.rcsStrafeAccel), -1, 1),
+        clampNumber(forward / Math.max(1, forward < 0 ? profile.rcsReverseAccel : profile.rcsForwardAccel), -1, 1),
         false, aim, false);
       return;
     }
@@ -5467,7 +5251,7 @@ export const npcJobsRuntime = {
       : (forward < 0 ? profile.reverseAccel : profile.mainAccel);
     const input = (error, acceleration) => {
       if (Math.abs(error) < 0.12) return 0;
-      const raw = clamp(error / Math.max(1, acceleration || 0), -1, 1);
+      const raw = clampNumber(error / Math.max(1, acceleration || 0), -1, 1);
       return Math.sign(raw) * Math.max(Math.abs(raw), (profile.assist?.deadInput || 0.025) + 0.01);
     };
     this._writeIntent(entity, input(side, lateral), input(forward, axial), false, aim, false);
@@ -5558,7 +5342,7 @@ export const npcJobsRuntime = {
         // A flee interrupt can arrive with the nose pointing straight at the threat. Burning
         // at full boost through that turn launched workers into the danger they had noticed.
         // Turn first, then build the escape burn; brake only momentum still carrying us inward.
-        const turnBlend = clamp((alignment - 0.5) / 0.47, 0, 1);
+        const turnBlend = clampNumber((alignment - 0.5) / 0.47, 0, 1);
         const throttle = turnBlend * turnBlend * (3 - 2 * turnBlend);
         const inward = ((entity.vel?.x || 0) * dx + (entity.vel?.z || 0) * dz)
           / Math.max(1, Math.hypot(dx, dz)) < -3;
@@ -5626,11 +5410,7 @@ export const npcJobsRuntime = {
     // the authored route's yard leg. Once the coupler is on, the ordinary controller below flies
     // the route and the attachment law carries the load.
     if (isTugJob(entry, entity) && entry.towAttachmentId == null) {
-      const data = entity.data;
-      const bookedId = (data && data.towTargetId != null && data.towTargetId !== '')
-        ? data.towTargetId
-        : (job.payload && job.payload.towTargetId != null && job.payload.towTargetId !== ''
-          ? job.payload.towTargetId : null);
+      const bookedId = bookedTowId(entity, job);
       const body = bookedId != null && this.state.entities
         ? this.state.entities.get(bookedId)
         : null;
@@ -5646,10 +5426,9 @@ export const npcJobsRuntime = {
           return;
         }
         const profile = resolvePropulsionProfile(entity, this.state);
-        const governedSpeed = Math.max(1, finite(profile && profile.combatSpeed, 1));
-        const deadInput = Math.max(0, finite(profile && profile.assist && profile.assist.deadInput, 0.025));
+        const governedSpeed = governorSpeed(profile);
         const approachSpeed = Math.min(governedSpeed, NPC_TOW_APPROACH_SPEED_WU);
-        const throttle = clamp(Math.max(approachSpeed / governedSpeed, deadInput + 0.001), 0, 1);
+        const throttle = routeThrottle(profile, approachSpeed, governedSpeed);
         const brake = dist <= NPC_TOW_APPROACH_HOLD_WU + approachSpeed * 2;
         this._writeIntent(entity, 0, brake ? 0 : throttle, false, aim, brake);
         return;
@@ -5670,15 +5449,13 @@ export const npcJobsRuntime = {
           return;
         }
         const hProfile = resolvePropulsionProfile(entity, this.state);
-        const governed = Math.max(1, finite(hProfile && hProfile.combatSpeed, 1));
-        const deadInput = Math.max(0, finite(hProfile && hProfile.assist && hProfile.assist.deadInput, 0.025));
         const hSpeed = Math.min(job.speed || 35, 24);
-        const throttle = clamp(Math.max(hSpeed / governed, deadInput + 0.001), 0, 1);
+        const throttle = routeThrottle(hProfile, hSpeed);
         const brake = dh <= hSpeed * ROUTE_BRAKE_WINDOW_S;
         this._writeIntent(entity, 0, brake ? 0 : throttle, false, aimH, brake);
         return;
       }
-      const planned = routePosition(job);
+      const planned = routePositionInto(job, plannedPosition);
       const target = this._targetWaypointPos(job);
       if (planned && target) {
         const dx = target.x - planned.x;
@@ -5698,7 +5475,7 @@ export const npcJobsRuntime = {
           // job.speed / trimAccel, coast, rotate without thrust, then apply the symmetric
           // counter-trim. This bounds peak physical speed without consulting or mutating the live
           // pose/velocity, and leaves the kernel as the only route progress/clock owner.
-          const progress = clamp(finite(job.progress, 0), 0, 1);
+          const progress = clampNumber(finite(job.progress, 0), 0, 1);
           const totalDistance = progress < 1 - 1e-9
             ? remaining / Math.max(1e-9, 1 - progress)
             : remaining;
@@ -5723,14 +5500,7 @@ export const npcJobsRuntime = {
           return;
         }
 
-        const governedSpeed = Math.max(1, finite(profile && profile.combatSpeed, 1));
-        const deadInput = Math.max(0, finite(profile && profile.assist && profile.assist.deadInput, 0.025));
-        // Assisted Flight V3 treats forward throttle as a speed command. Keep the command just above
-        // its authored dead zone for unusually slow routes; otherwise job.speed maps directly to the
-        // drive's combat-speed envelope. No physical pose/velocity participates in route authority.
-        const throttle = speed > 0
-          ? clamp(Math.max(speed / governedSpeed, deadInput + 0.001), 0, 1)
-          : 0;
+        const throttle = speed > 0 ? routeThrottle(profile, speed) : 0;
         const brake = speed > 0 && remaining <= speed * ROUTE_BRAKE_WINDOW_S;
         const prioritySprint = phase === NPC_JOB_PHASE.TRANSIT
           && isPriorityCourierTransitJob(job, entity);
@@ -5749,8 +5519,7 @@ export const npcJobsRuntime = {
   },
 
   /** The world position of the waypoint the current transit/return leg is heading toward, or null. */
-  _targetWaypointPos(job) {
-    const id = transitTargetId(job);
+  _targetWaypointPos(job, id = transitTargetId(job)) {
     if (id != null) for (const wp of job.route) if (wp?.id === id) return wp.pos;
     return null;
   },
@@ -5779,10 +5548,10 @@ export const npcJobsRuntime = {
       entry.berthWaitSince = null;
       return;
     }
-    const wp = Array.isArray(job.route) ? job.route.find((w) => w && w.id === targetId) : null;
-    if (!wp || !wp.pos) { entry.berthWaitSince = null; return; }
-    const dx = wp.pos.x - entity.pos.x;
-    const dz = wp.pos.z - entity.pos.z;
+    const berth = this._targetWaypointPos(job, targetId);
+    if (!berth) { entry.berthWaitSince = null; return; }
+    const dx = berth.x - entity.pos.x;
+    const dz = berth.z - entity.pos.z;
     if (dx * dx + dz * dz > NPC_BERTH_QUEUE_ZONE_WU * NPC_BERTH_QUEUE_ZONE_WU) {
       // Outside the apron: fly the leg, the corridor is still open.
       entry.berthWaitSince = null;
@@ -5797,8 +5566,8 @@ export const npcJobsRuntime = {
     // Only our own rank matters. Count the hulls ahead in the same
     // (wait time, job id) order, retaining the physical occupier's priority.
     let occupied = false, rank = 0;
-    const byId = this._byId();
-    for (const otherId of this._jobIdList(byId)) {
+    const { byId, nearIds } = this._ensureGoneIndex();
+    for (const otherId of nearIds) {
       if (otherId === job.id) continue;
       const other = byId[otherId];
       if (!other || !other.job || other.job.corrupt || other.entityId == null) continue;
@@ -5832,8 +5601,8 @@ export const npcJobsRuntime = {
     }
     // Queue point: stand off the berth on the waiter's own side, one lateral step per place
     // in line — visible separation, no collision body, no corridor block.
-    const bx = wp.pos.x;
-    const bz = wp.pos.z;
+    const bx = berth.x;
+    const bz = berth.z;
     let nx = entity.pos.x - bx;
     let nz = entity.pos.z - bz;
     const len = Math.hypot(nx, nz) || 1;
@@ -5976,10 +5745,10 @@ export const npcJobsRuntime = {
       if (hull && hull.pos) {
         const radiusSq = RESUME_RADIUS * RESUME_RADIUS;
         for (const candidate of this._threatCandidates()) {
-          if (!this._isJobThreat(candidate, hull) || !candidate.pos || candidate.id === hull.id) continue;
+          if (!candidate.pos || candidate.id === hull.id) continue;
           const dx = candidate.pos.x - hull.pos.x;
           const dz = candidate.pos.z - hull.pos.z;
-          if (dx * dx + dz * dz <= radiusSq) {
+          if (dx * dx + dz * dz <= radiusSq && this._isJobThreat(candidate, hull)) {
             entry.threatId = candidate.id;
             return false;
           }
@@ -6258,23 +6027,31 @@ export const npcJobsRuntime = {
     const player = playerId != null && this.state.entities
       ? this.state.entities.get(playerId)
       : null;
-    if (!player || !player.pos) return null;
+    return this._nearestTender(player, false);
+  },
+
+  _nearestCrewTender(casualty) {
+    return this._nearestTender(casualty, true);
+  },
+
+  _nearestTender(client, crew) {
+    if (!client?.pos) return null;
+    const range = crew ? CREW_RESPONSE_RANGE_WU : YARD_DISPATCH_RANGE_WU;
     const currentSector = this.state.world && this.state.world.currentSectorId;
     const byId = this._byId();
     let best = null;
     let bestD2 = Infinity;
     let bestId = '';
-    for (const jobId of Object.keys(byId)) {
+    for (const jobId of crew ? this._ensureGoneIndex().tenders : Object.keys(byId)) {
       const entry = byId[jobId];
-      if (!entry || !entry.job || entry.job.kind !== NPC_JOB_KIND.TENDER) continue;
-      if (entry.control || entry.job.corrupt || entry.job.phase === NPC_JOB_PHASE.COMPLETE) continue;
-      if (entry.sectorId !== currentSector || entry.entityId == null) continue;
+      if (entry?.job?.kind !== NPC_JOB_KIND.TENDER || entry.control || entry.job.corrupt
+        || entry.job.phase === NPC_JOB_PHASE.COMPLETE || entry.sectorId !== currentSector || entry.entityId == null) continue;
+      if (crew && (entry.transient === true || entry.entityId === client.id)) continue;
       const hull = this.state.entities.get(entry.entityId);
-      if (!hull || hull.alive === false || !hull.pos) continue;
-      const dx = hull.pos.x - player.pos.x;
-      const dz = hull.pos.z - player.pos.z;
+      if (!hull || hull.alive === false || !hull.pos || (crew && this._crewDriveState(hull.id) === true)) continue;
+      const dx = hull.pos.x - client.pos.x, dz = hull.pos.z - client.pos.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > YARD_DISPATCH_RANGE_WU * YARD_DISPATCH_RANGE_WU) continue;
+      if (d2 > range * range) continue;
       if (d2 < bestD2 || (d2 === bestD2 && String(jobId) < bestId)) {
         best = { jobId, entry, hull };
         bestD2 = d2;
@@ -6632,11 +6409,10 @@ export const npcJobsRuntime = {
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || e.alive === false || e.type !== 'ship' || e.team !== 1) continue;
-      if (!eligibleActiveHostile(e)) continue;
       if (!e.pos) continue;
       const dx = e.pos.x - pos.x;
       const dz = e.pos.z - pos.z;
-      if (dx * dx + dz * dz <= YARD_DISPATCH_HOT_WU * YARD_DISPATCH_HOT_WU) { list.length = 0; return true; }
+      if (dx * dx + dz * dz <= YARD_DISPATCH_HOT_WU * YARD_DISPATCH_HOT_WU && eligibleActiveHostile(e)) { list.length = 0; return true; }
     }
     list.length = 0;
     return false;
@@ -6704,20 +6480,18 @@ export const npcJobsRuntime = {
     const now = finite(this.state.simTime, 0);
     if (now < this._crewScanNextT) return;
     this._crewScanNextT = now + CREW_RESPONSE_SCAN_S;
-    const byId = this._byId();
-    for (const jobId of this._jobIdList(byId)) {
+    const { byId, nearIds } = this._ensureGoneIndex();
+    for (const jobId of nearIds) {
       const entry = byId[jobId];
       if (!entry || entry.entityId == null || entry.sectorId !== this.state.world?.currentSectorId
         || entry.control || entry.job?.corrupt || entry.job?.phase === NPC_JOB_PHASE.COMPLETE
         || this._crewDriveState(entry.entityId) !== true) continue;
-      const casualty = this.state.entities?.get(entry.entityId);
-      if (!casualty || !this._nearestCrewTender(casualty)) continue;
-      this._onCrewDriveDown({ targetId: entry.entityId, subsystemId: YARD_DISPATCH_DRIVE_ID });
+      this._onCrewDriveDown({ targetId: entry.entityId, subsystemId: YARD_DISPATCH_DRIVE_ID }, true);
       if (this._crewResponse) return;
     }
   },
 
-  _onCrewDriveDown(p) {
+  _onCrewDriveDown(p, polling = false) {
     if (this.state == null || this._crewResponse) return;
     if (p.targetId == null || p.targetId === this.state.playerId) return;
     const now = finite(this.state.simTime, 0);
@@ -6746,11 +6520,16 @@ export const npcJobsRuntime = {
         && serviceIncident.state !== 'failed'
         && serviceIncident.minerWorldRecordId === casualtyWorldId) return;
     }
-    const casualtyJobId = this._jobIdForEntity(p.targetId);
-    if (casualtyJobId == null) return;
-    const casualtyEntry = this._byId()[casualtyJobId];
+    const link = this._jobLinkForEntity(p.targetId);
+    if (!link) return;
+    const { jobId: casualtyJobId, entry: casualtyEntry } = link;
     if (!casualtyEntry || !casualtyEntry.job || casualtyEntry.job.corrupt || casualtyEntry.control) return;
     if (casualtyEntry.job.phase === NPC_JOB_PHASE.COMPLETE) return;
+
+    // Polling cannot manufacture a distress call without a responder. A live
+    // drive-down event still interrupts the crew and reports unanswered calls.
+    const found = this._nearestCrewTender(casualty);
+    if (polling && !found) return;
 
     // The casualty's own distress: flee the attacker (the kernel's sticky threat state).
     // interruptJob is idempotent — a hull the player was already shooting is already fleeing.
@@ -6766,7 +6545,6 @@ export const npcJobsRuntime = {
     };
     this.interruptJob(casualtyJobId, threat);
 
-    const found = this._nearestCrewTender(casualty);
     if (!found) {
       // Nobody on the clock within reach: the honest answer is the old one — the hull sits.
       // Still on the record, so the difference between "answered" and "unanswered" is data.
@@ -6802,37 +6580,6 @@ export const npcJobsRuntime = {
       jobId: found.jobId, casualtyJobId, casualtyEntityId: p.targetId, attackerId,
       pos: { x: casualty.pos.x, z: casualty.pos.z },
     });
-  },
-
-  /** Nearest working tender for a crew casualty: the player call-out's search, anchored on
-   *  the casualty instead of the player and refusing to answer with the casualty itself. */
-  _nearestCrewTender(casualty) {
-    if (!casualty || !casualty.pos) return null;
-    const currentSector = this.state.world && this.state.world.currentSectorId;
-    const byId = this._byId();
-    let best = null;
-    let bestD2 = Infinity;
-    let bestId = '';
-    for (const jobId of this._jobIdList(byId)) {
-      const entry = byId[jobId];
-      if (!entry || !entry.job || entry.job.kind !== NPC_JOB_KIND.TENDER) continue;
-      if (entry.control || entry.job.corrupt || entry.job.phase === NPC_JOB_PHASE.COMPLETE) continue;
-      if (entry.sectorId !== currentSector || entry.entityId == null) continue;
-      if (entry.transient === true) continue;
-      if (entry.entityId === casualty.id) continue;
-      const hull = this.state.entities.get(entry.entityId);
-      if (!hull || hull.alive === false || !hull.pos || this._crewDriveState(hull.id) === true) continue;
-      const dx = hull.pos.x - casualty.pos.x;
-      const dz = hull.pos.z - casualty.pos.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 > CREW_RESPONSE_RANGE_WU * CREW_RESPONSE_RANGE_WU) continue;
-      if (d2 < bestD2 || (d2 === bestD2 && String(jobId) < bestId)) {
-        best = { jobId, entry, hull };
-        bestD2 = d2;
-        bestId = String(jobId);
-      }
-    }
-    return best;
   },
 
   _stepCrewResponse(dt) {
@@ -6928,12 +6675,12 @@ export const npcJobsRuntime = {
       if (!station.pos) continue;
       const sx = tender.pos.x - station.pos.x, sz = tender.pos.z - station.pos.z;
       const radius = hullEnvelopeWu(station) + tenderRadius + 18;
-      const along = clamp(-(sx * dx + sz * dz) / Math.max(1, dist * dist), 0, 1);
+      const along = clampNumber(-(sx * dx + sz * dz) / Math.max(1, dist * dist), 0, 1);
       if (Math.hypot(sx + dx * along, sz + dz * along) >= radius) continue;
       const radial = Math.hypot(sx, sz), ux = sx / Math.max(1, radial), uz = sz / Math.max(1, radial);
       const cross = sx * (casualty.pos.z - station.pos.z) - sz * (casualty.pos.x - station.pos.x);
       const side = cross >= 0 ? 1 : -1;
-      const outward = clamp((radius + 12 - radial) * 0.8, 0, 35);
+      const outward = clampNumber((radius + 12 - radial) * 0.8, 0, 35);
       const tangent = radial < radius - 5 ? 0 : 25;
       desiredX = ux * outward - uz * side * tangent;
       desiredZ = uz * outward + ux * side * tangent;
@@ -6948,8 +6695,8 @@ export const npcJobsRuntime = {
     const main = pulse ? profile.rcsForwardAccel : profile.mainAccel;
     const reverse = pulse ? profile.rcsReverseAccel : profile.reverseAccel;
     const strafe = pulse ? profile.rcsStrafeAccel : profile.strafeAccel;
-    this._writeIntent(tender, clamp(side / Math.max(1, strafe), -1, 1),
-      clamp(forward / Math.max(1, forward < 0 ? reverse : main), -1, 1),
+    this._writeIntent(tender, clampNumber(side / Math.max(1, strafe), -1, 1),
+      clampNumber(forward / Math.max(1, forward < 0 ? reverse : main), -1, 1),
       false, Math.atan2(dz, dx), false);
     const relativeSpeed = Math.hypot((tender.vel?.x || 0) - (casualty.vel?.x || 0),
       (tender.vel?.z || 0) - (casualty.vel?.z || 0));
@@ -7047,17 +6794,13 @@ export const npcJobsRuntime = {
     } catch { /* advisory only */ }
   },
 
-  _reconcileThreatResult(entry, resultId) {
+  _reconcileThreatResult(entry, resultId, observer, jobId) {
     const job = entry.job;
     if (!job || job.corrupt || job.phase === NPC_JOB_PHASE.COMPLETE) return;
     const nearest = resultId != null && this.state.entities
       ? this.state.entities.get(resultId)
       : null;
-    const observer = entry.entityId != null && this.state.entities
-      ? this.state.entities.get(entry.entityId) : null;
-    const liveHostile = this._isJobThreat(nearest, observer)
-      ? nearest
-      : null;
+    const liveHostile = nearest && this._isJobThreat(nearest, observer) ? nearest : null;
     const now = finite(this.state && this.state.simTime, 0);
     const violenceActive = Number.isFinite(entry.violenceUntilSimT) && now < entry.violenceUntilSimT;
     if (job.phase === NPC_JOB_PHASE.FLEE) {
@@ -7077,9 +6820,7 @@ export const npcJobsRuntime = {
       entry.routeHold = null;
       resume(job);
       // INF-073: the threat is gone and the worker returns — acknowledge the rescue once.
-      for (const [jobId, candidate] of Object.entries(this._byId())) {
-        if (candidate === entry) { this._noteResumed(entry, jobId, 'threat_clear'); break; }
-      }
+      this._noteResumed(entry, jobId, 'threat_clear');
       entry.threatId = null;
       this._clearViolenceStamp(entry);
       return;
@@ -7093,45 +6834,33 @@ export const npcJobsRuntime = {
   _isJobThreat(entity, observer = null) {
     if (!entity || entity.alive === false || entity.type !== 'ship') return false;
     if (entity.id === this.state?.playerId) return isPlayerWanted(this.state);
-    if (!observer) return entity.team === 1 && eligibleActiveHostile(entity);
-    if (isHostileForAI(this.state, observer, entity)) return true;
-    // Neutral team-2 civilians still evade active team-1 threats even though the AI
-    // engagement oracle correctly forbids them from engaging one another.
-    return !!(observer && observer.team === 2 && entity.team === 1 && eligibleActiveHostile(entity));
+    // Neutral workers evade active team-1 threats even without permission to fire.
+    // Resolve that independent rule before consulting the engagement oracle.
+    if ((!observer || observer.team === 2) && entity.team === 1 && eligibleActiveHostile(entity)) return true;
+    return !!observer && isHostileForAI(this.state, observer, entity);
   },
 
-  /**
-   * Live ship candidates for the threat scans, rebuilt at most once per tick per
-   * index version. `_isJobThreat` only ever returns true for ships, so walking
-   * the full `entities.values()` (rocks, wrecks, payloads) per call multiplied
-   * the resume/threat checks by an order of magnitude for nothing.
-   */
+  // Keep list-order ties. A deleted/recycled map slot can still appear in
+  // the broadphase lane, so only retain exact live occupants.
   _threatCandidates() {
-    const state = this.state;
-    const index = state && state.entityIndex;
-    const entities = state && state.entities;
-    const indexVersion = index && Number.isFinite(index.version) ? index.version : null;
-    const tick = Number.isSafeInteger(state && state.tick) ? state.tick : null;
-    const cache = this._threatCandidateCache;
-    if (cache && cache.tick === tick && cache.indexVersion === indexVersion) return cache.list;
-    const indexed = entityIndexReady(state)
-      && (Array.isArray(index.ships) || Array.isArray(index.shipLike));
-    const order = Array.isArray(state.entityList) ? 'list' : 'map';
-    const source = queryLane(state, 'ships', this._threatShipScratch || (this._threatShipScratch = []), order);
-    const list = [];
-    for (let i = 0; i < source.length; i++) {
-      const entity = source[i];
+    const state = this.state, index = state.entityIndex, entities = state.entities;
+    const version = entityIndexReady(state) && Number.isFinite(index.version) ? index.version : null;
+    const cache = this._threatCandidateCache || (this._threatCandidateCache = { list: [] });
+    if (version != null && cache.index === index && cache.version === version
+      && cache.entities === entities && cache.tick === state.tick) return cache.list;
+    const list = queryLane(state, 'ships', cache.list, Array.isArray(state.entityList) ? 'list' : 'map');
+    let count = 0;
+    for (let i = 0; i < list.length; i++) {
+      const entity = list[i];
       if (!entity || entity.alive === false || entity.type !== 'ship') continue;
-      // The index lanes track entityList, which a raw `entities.delete()` does not prune:
-      // the removed ship can linger here with `alive` still true where the old map scan
-      // could not see it. Membership must come from the map, not the lane row.
       if (entities && typeof entities.get === 'function' && entities.get(entity.id) !== entity) continue;
-      list.push(entity);
+      list[count++] = entity;
     }
-    source.length = 0;
-    // Without an index version there is no cheap membership signal — keep the
-    // legacy fresh-scan semantics rather than hide a mid-tick spawn or map delete.
-    if (indexed && indexVersion != null) this._threatCandidateCache = { tick, indexVersion, list };
+    list.length = count;
+    cache.index = index;
+    cache.version = version;
+    cache.entities = entities;
+    cache.tick = state.tick;
     return list;
   },
 
@@ -7152,56 +6881,35 @@ export const npcJobsRuntime = {
     const hull = entry.entityId != null && this.state.entities
       ? this.state.entities.get(entry.entityId)
       : null;
-    const docked = this._stopContestedBy(wp.pos, hull);
-    if (docked) return docked;
-    // The dock is clear but the lane to it may not be: a hostile sitting on the leg this
-    // hull must transit is the same ambush with a longer fuse. Resuming anyway is sailing
-    // straight into the corridor the pirates already hold — the prior stop is the fallback.
-    if (hull && hull.pos) return this._legContestedBy(hull.pos, wp.pos, hull);
-    return null;
+    return this._stopContestedBy(wp.pos, hull, hull?.pos);
   },
 
-  /**
-   * The nearest live job threat lying within the route-guard band of the leg a hull would
-   * resume along, or null when the corridor is clear. Guard-ring semantics match the dock
-   * check: a pirate within the ring of the transit line IS the trap, wherever on it it sits.
-   */
-  _legContestedBy(from, to, observer = null) {
-    if (!from || !to || !this.state.entities) return null;
-    const lx = to.x - from.x;
-    const lz = to.z - from.z;
+  // Rank both hazards in one pass. A hostile at the stop always wins
+  // over one along the incoming leg. An exact tie keeps the last hull
+  // in list order, as in the original two inclusive distance scans.
+  _stopContestedBy(stop, observer = null, from = null) {
+    if (!stop || !this.state.entities) return null;
+    const lx = from ? stop.x - from.x : 0, lz = from ? stop.z - from.z : 0;
     const len2 = lx * lx + lz * lz;
-    let best = null;
-    let bestD2 = ROUTE_GUARD_WU * ROUTE_GUARD_WU;
+    let docked = null, enRoute = null;
+    let dockD2 = ROUTE_GUARD_WU * ROUTE_GUARD_WU, legD2 = dockD2;
     for (const entity of this._threatCandidates()) {
-      if (!this._isJobThreat(entity, observer) || !entity.pos) continue;
+      const pos = entity.pos;
+      if (!pos) continue;
+      const dx = pos.x - stop.x, dz = pos.z - stop.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 <= dockD2) {
+        if (this._isJobThreat(entity, observer)) { dockD2 = d2; docked = entity; }
+        continue;
+      }
+      if (docked || !from) continue;
       const t = len2 > 1e-9
-        ? Math.max(0, Math.min(1,
-            ((entity.pos.x - from.x) * lx + (entity.pos.z - from.z) * lz) / len2))
-        : 0;
-      const px = from.x + lx * t;
-      const pz = from.z + lz * t;
-      const dx = entity.pos.x - px;
-      const dz = entity.pos.z - pz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 <= bestD2) { bestD2 = d2; best = entity; }
+        ? clampNumber(((pos.x - from.x) * lx + (pos.z - from.z) * lz) / len2, 0, 1) : 0;
+      const rx = pos.x - (from.x + lx * t), rz = pos.z - (from.z + lz * t);
+      const along = rx * rx + rz * rz;
+      if (along <= legD2 && this._isJobThreat(entity, observer)) { legD2 = along; enRoute = entity; }
     }
-    return best;
-  },
-
-  /** The nearest live job threat within the route-guard ring of a stop, or null when clear. */
-  _stopContestedBy(pos, observer = null) {
-    if (!pos || !this.state.entities) return null;
-    let best = null;
-    let bestD2 = ROUTE_GUARD_WU * ROUTE_GUARD_WU;
-    for (const entity of this._threatCandidates()) {
-      if (!this._isJobThreat(entity, observer) || !entity.pos) continue;
-      const dx = entity.pos.x - pos.x;
-      const dz = entity.pos.z - pos.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 <= bestD2) { bestD2 = d2; best = entity; }
-    }
-    return best;
+    return docked || enRoute;
   },
 
   /**
@@ -7336,7 +7044,7 @@ export const npcJobsRuntime = {
     }
     if (sectorId === CERES_ACTIVITY_SECTOR_ID) {
       this._resetCeresEscortAuthority();
-      this._resetCeresRealTargetAuthority();
+      this._ceresRealTargetAuthority = null;
     }
   },
 
@@ -7397,11 +7105,11 @@ export const npcJobsRuntime = {
     if (elapsed > 0 && entry.job.payload?.role !== 'sweeper' && !entry.job.payload?.prospectorField
         && !isTallyPassageJob(entry.job) && !entry.job.payload?.salvageIntakeWait && !entry.job.payload?.requirePhysicalArrival
         && entry.job.phase !== NPC_JOB_PHASE.COMPLETE) {
-      let out = advance(entry.job, elapsed);
-      let guard = 0;
-      while (out.length && isTruncated(out[out.length - 1]) && guard++ < 100000) {
-        const t = out[out.length - 1];
-        out = advance(entry.job, finite(t.remainingDt, 0));
+      let remaining = elapsed;
+      while (remaining > 0) {
+        const next = advanceJobClock(entry.job, remaining);
+        if (next >= remaining) break; // impossible to make progress on a corrupt job
+        remaining = next;
       }
     }
     entry.lastAdvanceSimT = simT;
@@ -7550,7 +7258,8 @@ export const npcJobsRuntime = {
   lanternWardRepair(target) { return repairLanternWardLamp(this, target); },
 
   serialize() {
-    const byId = this._byId();
+    const jobs = this._ensureState();
+    const byId = jobs.byId;
     const out = { byId: {} };
     const ninthMouth = serializeCeresNinthMouth(this);
     if (ninthMouth) out.ceresNinthMouth = ninthMouth;
@@ -7593,21 +7302,9 @@ export const npcJobsRuntime = {
         };
       }
     }
-    const couriers = this.state.npcJobs && this.state.npcJobs.siteCouriers;
-    if (couriers && typeof couriers === 'object' && !Array.isArray(couriers) && Object.keys(couriers).length) {
-      out.siteCouriers = JSON.parse(JSON.stringify(couriers));
-    }
-    // INF-071: standing handoff stock persists across Continue — material sitting at the
-    // pocket does not vanish on load. Validated on the way back in (see deserialize).
-    const lots = this.state.npcJobs && this.state.npcJobs.lots;
-    if (lots && typeof lots === 'object' && !Array.isArray(lots) && Object.keys(lots).length) {
-      out.lots = JSON.parse(JSON.stringify(lots));
-    }
-    // SF-078: survey marks are durable knowledge — a Continue restores what the sweep
-    // already measured; the same freshness window decides whether it still steers work.
-    const marks = this.state.npcJobs && this.state.npcJobs.surveyMarks;
-    if (marks && typeof marks === 'object' && !Array.isArray(marks) && Object.keys(marks).length) {
-      out.surveyMarks = JSON.parse(JSON.stringify(marks));
+    for (const key of JOB_LEDGERS) {
+      const ledger = jobs[key];
+      if (Object.keys(ledger).length) out[key] = JSON.parse(JSON.stringify(ledger));
     }
     return out;
   },
@@ -7636,7 +7333,7 @@ export const npcJobsRuntime = {
     // below is authoritative; clear every live marker owned by this runtime before replacing it,
     // then save:loaded will re-link only jobs that actually exist in the incoming envelope.
     this._resetCeresEscortAuthority();
-    this._resetCeresRealTargetAuthority();
+    this._ceresRealTargetAuthority = null;
     // Session-transient, same law as aftermathWrecks.lastAmbientNewsAt: a rewind to an earlier
     // save must not inherit a future timestamp that would suppress freight_short news for hours.
     this._shortRunNewsAt = {};
@@ -7743,7 +7440,7 @@ export const npcJobsRuntime = {
             fieldId: row.fieldId,
             asteroidId: row.asteroidId != null ? row.asteroidId : null,
             pos: { x: Number(row.pos.x), z: Number(row.pos.z) },
-            depletion: clamp(finite(Number(row.depletion), 0), 0, 1),
+            depletion: clampNumber(finite(Number(row.depletion), 0), 0, 1),
             measuredAt: Number(row.measuredAt),
             jobId: typeof row.jobId === 'string' ? row.jobId : null,
           });
@@ -7760,4 +7457,3 @@ export const npcJobsRuntime = {
 };
 
 export default npcJobsRuntime;
-

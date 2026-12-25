@@ -158,7 +158,9 @@ test('a sold-out buy keeps the sell quote\'s reputation, and a sell can name a w
     const owner = sim.registry.get('economy');
     owner.ensureMarket('station_helios');
     const entry = state.economy.markets.station_helios.cmdty_food;
-    entry.stock = 1;
+    // Sold out on the shelf model (6fddfd284f): shelf units are eq plus dent
+    // residue, not entry.stock — a one-unit shelf clamps every buy to no_stock.
+    entry.eq = 1; entry.equilibrium = 1; entry.dents = [];
     const buyQ = owner.quote('station_helios', 'cmdty_food', 'buy', 1);
     const sellQ = owner.quote('station_helios', 'cmdty_food', 'sell', 1);
     assert.equal(buyQ.ok, false);
@@ -180,7 +182,7 @@ test('a sold-out buy keeps the sell quote\'s reputation, and a sell can name a w
     state.factions[FACTION] = { rep: -300, tier: 'Hostile', aggro: false };
     state.story = state.story || {};
     state.story.flags = { ...(state.story.flags || {}), surcharges_cleared: true };
-    entry.stock = 1;
+    entry.eq = 1; entry.equilibrium = 1; entry.dents = [];
     const lockedBuy = owner.quote('station_helios', 'cmdty_food', 'buy', 1);
     const waivedSell = owner.quote('station_helios', 'cmdty_food', 'sell', 1);
     assert.equal(lockedBuy.reason, 'no_stock');

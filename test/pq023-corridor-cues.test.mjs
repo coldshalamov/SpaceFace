@@ -513,9 +513,15 @@ function captureImpactGrammar(weaponId) {
   // particles, and this host never initializes the renderer-owned pool.
   calls.particles = [];
   host._spawnParticle = (...args) => calls.particles.push(args);
+  // Production hit payloads carry the transported point and velocities (FX-37, 9c29b716a2);
+  // readWeaponContact refuses a point-less payload before any grammar spawns.
   host._onProjectileHit({
     weaponId,
     targetId: 17,
+    pos: { x: 10, z: 20 },
+    damage: 10,
+    projectileVelocity: { x: 100, z: 0 },
+    targetVelocity: { x: 0, z: 0 },
     approach: { x: 1, z: 0 },
     normal: { x: -1, z: 0 },
   });
@@ -538,6 +544,10 @@ test('(a) flak executes an outward volume burst instead of the autocannon fallba
     'a proximity burst needs a compact visible core at the ordinary camera');
   assert.ok(flak.streaks.length >= 6,
     `flak needs an outward fragment volume, got ${flak.streaks.length} streaks`);
+  assert.ok(flak.streaks.length > autocannon.streaks.length * 4,
+    'flak fragment volume must dwarf the autocannon incidence fan');
+  // Fails on purpose: the spark pool move (5c681c9450) dropped flak's all-round spark burst, so it
+  // now throws the same narrow fan as the autocannon.
   assert.ok(flak.cones[0][3] >= Math.PI * 1.9,
     `flak particle spread must cover a volume, got ${flak.cones[0][3]}`);
   assert.ok(flak.cones[0][3] > autocannon.cones[0][3] * 4,
@@ -558,6 +568,12 @@ function captureExplosionPhase(classId, phase, settings = { video: {}, accessibi
   // Destruction light beats spawn pooled cosmetic particles; the pool is renderer-owned state this
   // bare capture host never initializes, so the spawn seam is captured rather than the pool touched.
   host._spawnParticle = (...args) => calls.particles.push(args);
+  // Fragments eject through the lean-effects fragment seam since the rupture rewrite
+  // (40557ab114 / FX-41 ae4a84d220); capture it instead of the pooled particle seam.
+  calls.hotEdges = [];
+  host._leanEffects = { fragments: { spawnHotEdges: (x, z, entry, count, flash) => calls.hotEdges.push([x, z, count, flash]) } };
+  host._toLocalXZ = (x, z, out) => { out = out || {}; out.x = x; out.z = z; return out; };
+  host._spawnLocalXZ = { x: 0, z: 0 };
   host._emitExplosionPhase(phase, {
     classId,
     x: 0,
@@ -566,6 +582,9 @@ function captureExplosionPhase(classId, phase, settings = { video: {}, accessibi
     dirX: 1,
     dirZ: 0,
     serial: 7,
+    // Production destruction entries carry the destroyed body's source type; without it
+    // paintsBody() routes the phase only to the rupture subsystem.
+    sourceType: 'ship',
   });
   return calls;
 }
@@ -575,18 +594,22 @@ test('(b) small destruction opens with a compact readable breakup, not an ordina
   const ordinary = captureExplosionPhase('ordinary', 'ignition');
   const SPR_FLASH = 0;
   const SPR_RING = 1;
+  const SPR_COMBUSTION = 4;
 
   assert.equal(small.sprites.some((args) => args[0] === SPR_RING), false,
     'small destruction must not borrow the ordinary expanding-ring grammar');
   assert.equal(ordinary.sprites.some((args) => args[0] === SPR_RING), false,
     'ordinary destruction draws no expanding ring either (no rings around things, owner 2026-11-23)');
-  assert.ok(ordinary.sprites.some((args) => args[0] === SPR_FLASH && args[9] === '#fff0c0' && args[12] >= 2),
-    'ordinary destruction keeps its hot release as a heat shear stretched along the blast axis');
+  // Painted-body grammar (40557ab114): a hot ignition flash, then a sustained combustion body.
+  assert.ok(ordinary.sprites.some((args) => args[0] === SPR_FLASH && args[9] === '#fff1cc' && args[6] >= 2),
+    'ordinary destruction keeps its hot release as a painted ignition flash');
+  assert.ok(ordinary.sprites.some((args) => args[0] === SPR_COMBUSTION),
+    'ordinary destruction sustains a combustion body after the flash');
   const hotCore = small.sprites.find((args) => args[0] === SPR_FLASH);
   assert.ok(hotCore, 'small destruction needs a compact hot core');
   assert.ok(hotCore[6] >= 6 * 0.25,
     `small hot-core release must remain readable relative to its radius, got ${hotCore[6]}`);
-  assert.ok(small.streaks.length >= 2,
+  assert.ok(small.hotEdges.length >= 1 && small.hotEdges[0][2] >= 2,
     'small destruction needs an asymmetric fragment break at ignition');
 });
 
@@ -594,25 +617,28 @@ test('(b) reviewed normal-mode small destruction sustains a judgeable hot footpr
   const radius = 6;
   const small = captureExplosionPhase('small', 'ignition');
   const SPR_FLASH = 0;
+  const SPR_COMBUSTION = 4;
   const hotCore = small.sprites.find((args) => args[0] === SPR_FLASH);
+  const combustion = small.sprites.find((args) => args[0] === SPR_COMBUSTION);
 
-  assert.ok(hotCore[4] >= 0.13,
-    `the hot core must survive ordinary-camera frame pacing, got ${hotCore[4]}s`);
-  assert.ok(hotCore[6] >= radius * 0.38,
-    `the hot footprint must reach at least 38% of the destroyed body's radius, got ${hotCore[6]}`);
-  assert.ok(small.streaks.length >= 3,
-    `the breakup needs a three-point asymmetric envelope, got ${small.streaks.length} fragments`);
-  assert.ok(Math.max(...small.streaks.map((args) => args[5])) >= radius * 0.5,
-    'at least one fragment must leave a half-radius silhouette before cleanup');
+  // The sustained hot footprint is the combustion body (40557ab114 painted-body grammar);
+  // the ignition flash itself is a 0.1 s punch.
+  assert.ok(combustion && combustion[4] >= 0.13,
+    `the hot footprint must survive ordinary-camera frame pacing, got ${combustion && combustion[4]}s`);
+  assert.ok(combustion[6] >= radius * 0.38,
+    `the hot footprint must reach at least 38% of the destroyed body's radius, got ${combustion[6]}`);
+  assert.ok(hotCore && hotCore[6] >= radius * 0.25,
+    `the ignition flash must stay readable relative to the body's radius, got ${hotCore && hotCore[6]}`);
+  assert.ok(small.hotEdges.length >= 1 && small.hotEdges[0][2] >= 3,
+    `the breakup needs a three-point asymmetric envelope, got ${small.hotEdges[0] && small.hotEdges[0][2]} fragments`);
 
   const reduced = captureExplosionPhase('small', 'ignition', {
     video: { motionReduce: true, flashReduce: true },
     accessibility: {},
   });
-  assert.ok(reduced.streaks.length >= 2,
+  assert.ok(reduced.hotEdges.length >= 1 && reduced.hotEdges[0][2] >= 2,
     'the accepted reduced fallback must retain its noncolor fragment pair');
-  assert.ok(small.streaks.length > reduced.streaks.length,
-    'the extra full-motion envelope must not inflate the reduced fallback');
-  assert.ok(small.sprites.length > reduced.sprites.length,
-    'the offset full-motion lobe must remain pruned from the reduced fallback');
+  const reducedFlash = reduced.sprites.find((args) => args[0] === SPR_FLASH);
+  assert.ok(reducedFlash && hotCore && reducedFlash[7] < hotCore[7],
+    'flashReduce must prune the ignition flash opacity in the reduced fallback');
 });

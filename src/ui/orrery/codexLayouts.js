@@ -44,7 +44,7 @@ const CX_PHONE = 'html:root[data-sf-mobile="1"] body #screens > .k-screen.of-cod
 const FADE_MASK = `linear-gradient(180deg, #000 calc(100% - var(--cx-fade, 44px)), transparent) border-box,
     linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0) border-box`;
 
-const CSS = `
+const buildStyles = () => `
 /* 1 — the reading gets its measure back where the viewport is a real desktop (1080p and up):
        the plate keeps the hero (540px), the stage reserves a tighter gap beside it. */
 @media (min-width:1500px) and (min-height:900px) {
@@ -234,5 +234,5 @@ ${CXF} .cx-reader__turn-key:focus-visible { outline:2px solid #f2b950 !important
 
 /** Inject the Codex's own composition layer once (after the archive sheet). */
 export function injectCodexLayouts(doc = globalThis.document) {
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

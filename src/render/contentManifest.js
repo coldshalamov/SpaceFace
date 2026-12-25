@@ -51,9 +51,9 @@ import {
   EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, POSTCARD_LANDMARK_PLACE_FILE_BY_ID, everydaySpaceKitPoolForSector,
 } from '../data/everydaySpaceKitDressing.js';
 import { HEIST_LAUNCH_VARIANTS, PQ019_HEIST_SECTOR_ID } from '../data/heistFacilities.js';
-import { SHIPS } from '../data/ships.js';
-import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficPresentationReads.js';
-import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
+import { TRAFFIC_ROLES } from '../data/trafficRoles.js';
+import { CERES_ACTIVITY_SECTOR_ID, CERES_SLOTS } from '../data/openingTrafficSlots.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID, wreckAftermathPoolForSector } from '../data/wreckAftermathDressing.js';
 import { LAST_SHIFT } from '../data/lastShift.js';
 import { STRANGE_KINDS, STRANGE_SPOTS } from '../data/strangeCargo.js';
@@ -94,7 +94,7 @@ const ADVENTURE_OPENING_ENEMIES = Object.freeze(['reaver_pirate', 'patrol_lawman
 const ADVENTURE_LAWFUL_ENEMIES = Object.freeze(['patrol_lawman', 'reaver_pirate']);
 const ADVENTURE_PIRATE_ENEMIES = Object.freeze(['reaver_pirate', 'wasp_swarmer', 'corsair_raider']);
 const ADVENTURE_FRONTIER_ENEMIES = Object.freeze(['corsair_raider', 'reaver_pirate', 'wasp_swarmer']);
-// Every hull the traffic roles can field (trafficPresentationReads.js): a hull missing here
+// Every hull the traffic roles can field (trafficRoles.js): a hull missing here
 // compiles in flight the first time a surveyor or ore carrier drifts onto the glass.
 const ADVENTURE_TRAFFIC_SHIPS = Object.freeze([
   'ship_mule', 'ship_kestrel', 'ship_pelican', 'ship_wasp', 'ship_drifter', 'ship_hornet', 'ship_hawser',
@@ -189,7 +189,6 @@ export const swarmPackLevelId = (bossId) => `swarm:pack:${bossId}`;
 export const sectorLevelId = (sectorId) => `sector:${sectorId}`;
 export const adventurePackLevelId = (shapeId) => `adventure:pack:${shapeId}`;
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 /** The hulls a sector's ambient traffic always shows (the cast preload's default traffic set). */
 const DEFAULT_TRAFFIC_SHIP_DEF_IDS = Object.freeze([
   'ship_wasp', 'ship_kestrel', 'ship_mule', 'ship_pelican', 'ship_drifter', 'ship_hornet', 'ship_hawser',
@@ -568,7 +567,8 @@ registerManifestSource('adventure.strangeCargo', () => STRANGE_SPOTS.map((spot) 
 // Ceres' authored activity pockets field their own work hulls (CERES_ACTIVITY_CAST).
 registerManifestSource('adventure.activity', () => {
   const level = sectorLevelId(CERES_ACTIVITY_SECTOR_ID);
-  return CERES_ACTIVITY_CAST.map(({ slot }) => {
+  // The refinery tender is a dedicated site, outside ambient traffic.
+  return Object.values(CERES_SLOTS).filter(slot => slot !== CERES_SLOTS.refineryTender).map(slot => {
     const def = TRAFFIC_ROLES[slot.presentationRole];
     return makeRow({
       family: 'traffic-role', id: `activity:${slot.id}`, tier: 'sector', level,
@@ -1193,4 +1193,38 @@ export function levelStackFor({ mode, sectorId = null, arenaId = null, bossIds =
     }
   }
   return Object.freeze(stack);
+}
+
+// Offscreen HDR and direct screen programs have independent warmup evidence.
+export function leanFlightAdmission(entity, {
+  lean = false, ledger = manifestProofLedger(), pass = MANIFEST_PASS_OFFSCREEN, context,
+} = {}) {
+  if (lean !== true) return { owed: true, reason: 'legacy' };
+  const ids = manifestEntryIdsForBody(entity);
+  if (ids.length === 0) return { owed: true, reason: 'no-family' };
+  // The most specific named entry decides (an enemy's own hull, never a traffic hull that happens
+  // to share its ship id: the silhouette makes a different program family).
+  let named = null;
+  for (const id of ids) {
+    if (ledger.names(id)) { named = id; break; }
+  }
+  if (named !== null && ledger.isProven(named, context === undefined ? { pass } : { pass, context })) {
+    return { owed: false, reason: 'proven', entryId: named };
+  }
+  if (named === null) {
+    // Not in THIS run's manifest. The same coverage noteUnmanifestedFamily uses decides whether it
+    // is a true gap (no manifest anywhere names it) or a family another mode names that this run
+    // never proved.
+    if (!manifestCoversBody(entity)) {
+      if (manifestStrict()) {
+        throw new Error(`[contentManifest] body family "${ids[0]}" is not in the content manifest (strict)`);
+      }
+      ledger.noteMiss(ids[0], 'unmanifested');
+      return { owed: true, reason: 'unmanifested', entryId: ids[0] };
+    }
+    ledger.noteMiss(ids[0], 'unproven');
+    return { owed: true, reason: 'unproven', entryId: ids[0] };
+  }
+  ledger.noteMiss(named, 'unproven');
+  return { owed: true, reason: 'unproven', entryId: named };
 }

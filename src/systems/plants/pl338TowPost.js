@@ -22,7 +22,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
-import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_338_LENT_EVENT = 'plants:pl338:lent';
 export const PL_338_RATIONED_EVENT = 'plants:pl338:rationed';
@@ -46,10 +45,7 @@ export const TOW_POST_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the week key a simTime falls in (the post's ration calendar). */
 export function weekKeyFor(now, tuning = TOW_POST_TUNING) {
@@ -67,45 +63,24 @@ export const pl338TowPost = {
   name: 'plantsPl338',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._lends = new Map();        // hullKey -> { week, towUntil } (bounded)
     this._rationedUntil = new Map();// hullKey -> simTime (bounded)
     this._toldRationAt = new Map();
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._lends.clear();
     this._rationedUntil.clear();
     this._toldRationAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._lends.clear();
-    this._rationedUntil.clear();
-    this._toldRationAt.clear();
+    this._clearLedger();
     this._drop();
   },
 
@@ -118,10 +93,6 @@ export const pl338TowPost = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, TOW_POST_TUNING.stationId, true);
-  },
 
   _ensurePost(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
@@ -159,17 +130,8 @@ export const pl338TowPost = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== TOW_POST_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    const step = this._acc;
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(TOW_POST_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const pos = this._ensurePost(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;

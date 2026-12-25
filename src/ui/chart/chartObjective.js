@@ -28,16 +28,12 @@ import { sectorGlobalOrigin } from '../../data/sectorCoordinates.js';
 import { SECTORS } from '../../data/sectors.js';
 import { MAP_PRESET_SPAN_WU, MAP_SPAN_MAX_WU } from './chartInput.js';
 import { chartBandRank } from './chartLod.js';
-
-function num(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
+import { numberOr, finiteXZ } from '../../core/math.js';
 
 function pointXZ(p) {
   if (!p) return null;
-  const x = num(p.x, NaN);
-  const z = num(p.z != null ? p.z : p.y, NaN);
+  const x = numberOr(p.x, NaN);
+  const z = numberOr(p.z != null ? p.z : p.y, NaN);
   return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
 }
 
@@ -280,9 +276,9 @@ export function chartOpenFit(input = {}) {
   const ship = pointXZ(src.ship);
   if (!ship) return null;
   const objective = pointXZ(src.objective);
-  const localSpan = Math.max(1, num(src.localSpanWU, CHART_OPEN_LOCAL_SPAN_WU) || CHART_OPEN_LOCAL_SPAN_WU);
-  const minSpan = Math.max(1, num(src.minSpanWU, localSpan) || localSpan);
-  const maxSpanRaw = num(src.maxSpanWU, MAP_SPAN_MAX_WU);
+  const localSpan = Math.max(1, numberOr(src.localSpanWU, CHART_OPEN_LOCAL_SPAN_WU) || CHART_OPEN_LOCAL_SPAN_WU);
+  const minSpan = Math.max(1, numberOr(src.minSpanWU, localSpan) || localSpan);
+  const maxSpanRaw = numberOr(src.maxSpanWU, MAP_SPAN_MAX_WU);
   const maxSpan = Math.max(minSpan, Number.isFinite(maxSpanRaw) && maxSpanRaw > 0 ? maxSpanRaw : MAP_SPAN_MAX_WU);
   const clampSpan = (span) => Math.max(minSpan, Math.min(maxSpan, span));
   if (!objective) {
@@ -294,7 +290,7 @@ export function chartOpenFit(input = {}) {
       points: Object.freeze([Object.freeze({ ...ship })]),
     });
   }
-  const pad = Math.max(1, num(src.pad, 1.35) || 1.35);
+  const pad = Math.max(1, numberOr(src.pad, 1.35) || 1.35);
   const distance = Math.hypot(objective.x - ship.x, objective.z - ship.z);
   const spanWU = clampSpan(Math.max(localSpan, distance * pad));
   return Object.freeze({
@@ -348,12 +344,8 @@ function finite(value, fallback = 0) {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
-function hasXZ(p) {
-  return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-}
-
 function distanceWU(a, b) {
-  if (!hasXZ(a) || !hasXZ(b)) return null;
+  if (!finiteXZ(a) || !finiteXZ(b)) return null;
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
@@ -520,7 +512,7 @@ export function resolveRouteRibbon(input = {}) {
   const route = src.route && typeof src.route === 'object' ? src.route : null;
   const exec = executorForPlottedRoute(src.executor, route);
   const names = src.sectorNames || null;
-  const playerGlobal = hasXZ(src.playerGlobal) ? { x: src.playerGlobal.x, z: src.playerGlobal.z } : null;
+  const playerGlobal = finiteXZ(src.playerGlobal) ? { x: src.playerGlobal.x, z: src.playerGlobal.z } : null;
   const speed = finite(src.playerSpeedWUs, 0);
 
   const planLegs = route && Array.isArray(route.legs) ? route.legs : [];
@@ -615,7 +607,7 @@ export function resolveRouteRibbon(input = {}) {
       // `resolved:false` means the atlas found no flyable endpoint for this leg. Surfacing it lets
       // the ribbon warn BEFORE the follower turns it into an interruption.
       resolved: exec ? exec.resolved !== false : true,
-      target: exec && hasXZ(exec.target) ? Object.freeze({ x: exec.target.x, z: exec.target.z }) : null,
+      target: exec && finiteXZ(exec.target) ? Object.freeze({ x: exec.target.x, z: exec.target.z }) : null,
     }));
   }
 
@@ -630,7 +622,7 @@ export function resolveRouteRibbon(input = {}) {
   let nextWaypoint = null;
   if (activeLeg) {
     const target = activeLeg.target
-      || (hasXZ(exec && exec.legTarget) ? { x: exec.legTarget.x, z: exec.legTarget.z } : null);
+      || (finiteXZ(exec && exec.legTarget) ? { x: exec.legTarget.x, z: exec.legTarget.z } : null);
     if (target) {
       const d = distanceWU(playerGlobal, target);
       nextWaypoint = Object.freeze({
@@ -792,9 +784,9 @@ function chartLayerMark(layerId, markKind, fields) {
     markKind,
     kind: fields.kind,
     featureId: fields.featureId,
-    x: num(fields.x),
-    z: num(fields.z),
-    radius: Math.max(0, num(fields.radius)),
+    x: numberOr(fields.x),
+    z: numberOr(fields.z),
+    radius: Math.max(0, numberOr(fields.radius)),
     name,
     label: fields.label != null ? String(fields.label) : name,
     showLabel: !!fields.showLabel,
@@ -805,12 +797,12 @@ function chartLayerMark(layerId, markKind, fields) {
     role: fields.role || null,
     ghost: !!fields.ghost,
     remembered: !!fields.remembered,
-    confidence: fields.confidence != null ? num(fields.confidence, 1) : null,
-    count: fields.count != null ? num(fields.count) : 0,
+    confidence: fields.confidence != null ? numberOr(fields.confidence, 1) : null,
+    count: fields.count != null ? numberOr(fields.count) : 0,
     hazardType: fields.hazardType || null,
-    vx: num(fields.vx),
-    vz: num(fields.vz),
-    rot: num(fields.rot),
+    vx: numberOr(fields.vx),
+    vz: numberOr(fields.vz),
+    rot: numberOr(fields.rot),
     fromSectorId: fields.fromSectorId || null,
     toSectorId: fields.toSectorId || null,
     targetSectorId: fields.targetSectorId || null,
@@ -839,7 +831,7 @@ function sectorFeaturesOf(model, opts) {
       name: record.name || record.id,
       x: origin.x,
       z: origin.z,
-      radius: num(record.worldRadius, 4096) || 4096,
+      radius: numberOr(record.worldRadius, 4096) || 4096,
       sectorId: record.id,
       factionId: record.owner || record.factionId || null,
     };

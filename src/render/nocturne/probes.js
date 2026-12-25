@@ -5,6 +5,7 @@
 import { Color, Matrix4, Vector3 } from 'three';
 import { NOCTURNE_CONTENT_LIMITS } from '../../data/nocturneLighting.js';
 import { cloneMaterialPreservingUserData } from '../userDataClone.js';
+import { finiteOr } from '../../core/math.js';
 
 export const NOCTURNE_PROBE_CAPACITY = NOCTURNE_CONTENT_LIMITS.maxProbes;
 const DEFAULT_OPTIONS = Object.freeze({});
@@ -83,8 +84,6 @@ export function installNocturneProbeShader(shader) {
   return true;
 }
 
-function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
-
 function writeVec3(target, offset, x, y, z) {
   target[offset] = x;
   target[offset + 1] = y;
@@ -123,9 +122,9 @@ export class NocturneProbes {
     this._color.fromArray(ambient, offset).set(profile.ambient ?? 0).toArray(ambient, offset);
     const params = u.sfNocturneProbeParams.value;
     const paramOffset = i * 4;
-    params[paramOffset] = Math.max(0, finite(profile.intensity, 0)) * power;
-    params[paramOffset + 1] = Math.max(0, finite(profile.specular, 0)) * power;
-    params[paramOffset + 2] = Math.max(1, Math.min(64, finite(profile.sharpness, 12)));
+    params[paramOffset] = Math.max(0, finiteOr(profile.intensity, 0)) * power;
+    params[paramOffset + 1] = Math.max(0, finiteOr(profile.specular, 0)) * power;
+    params[paramOffset + 2] = Math.max(1, Math.min(64, finiteOr(profile.sharpness, 12)));
     params[paramOffset + 3] = 1;
     return true;
   }
@@ -151,7 +150,7 @@ export class NocturneProbes {
         clone.onBeforeCompile = material.onBeforeCompile;
         clone.customProgramCacheKey = material.customProgramCacheKey;
         clone.envMap = texture;
-        clone.envMapIntensity = Math.max(0, finite(intensity, 1));
+        clone.envMapIntensity = Math.max(0, finiteOr(intensity, 1));
         return clone;
       };
       const replacement = Array.isArray(original) ? original.map(map) : map(original);
@@ -187,7 +186,7 @@ export function sampleNocturneDiffuseProbe(position, normal, center, radii, prof
   const dz = (position.z - center.z) / Math.max(1, radii.z);
   const r = Math.hypot(dx, dy, dz);
   const t = Math.max(0, Math.min(1, (r - 0.35) / 0.65));
-  const weight = (1 - t * t * (3 - 2 * t)) * Math.max(0, finite(profile.intensity, 0));
+  const weight = (1 - t * t * (3 - 2 * t)) * Math.max(0, finiteOr(profile.intensity, 0));
   const dir = profile.direction || [0, 1, 0];
   const length = Math.hypot(dir[0], dir[1], dir[2]) || 1;
   const cosine = Math.max(0, 0.5 + 0.5 * (normal.x * dir[0] + normal.y * dir[1] + normal.z * dir[2]) / length);

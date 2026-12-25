@@ -23,6 +23,7 @@
 //     state.simTime only. No rng draws, no wall time. Transient by design — nothing to save;
 //     the stance re-derives from persisted state (defeatStreak survives) plus fresh samples.
 
+import { clamp01 } from '../core/math.js';
 import { PACING_INCOMING_FLOOR, PACING_OUTGOING_CAP } from '../data/difficulty.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { THRESHOLD as WANTED_HEAT } from './heat.js';
@@ -64,8 +65,6 @@ const PIN_FLEE_HOLD_S = 300;       // flee order hold before the NPC may re-enga
 const RECOVERY_INCOMING = 0.60;    // recovery target — above the 0.55 hard floor in difficulty.js
 const RECOVERY_OUTGOING = 1.10;    // a losing fighter still gets a punch-out lane
 const SURGE_OUTGOING = 1.15;       // cruising lift — below the 1.25 hard cap
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 function playerEntity(state) {
   return state && state.entities && typeof state.entities.get === 'function'

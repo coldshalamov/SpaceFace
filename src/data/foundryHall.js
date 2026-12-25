@@ -18,11 +18,10 @@
 import { deepFreeze } from './encounters/catalog.js';
 import { foundryPlateProxy, foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_PRESS_TIMING } from './foundryMachineCycle.js';
-import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
+import { FOUNDRY_ARENA_ID, FOUNDRY_FLOOR_TOP_Y } from './swarmArenaLayout.js';
 import { SWARM_FLOOR_PLANS } from './swarmFloor.js';
 
-/** Top of the factory floor (world y). The play plane is y = 0; ships hover this far above it. */
-export const FOUNDRY_FLOOR_TOP_Y = -24;
+export { FOUNDRY_FLOOR_TOP_Y };
 /** Interior half extents (WU): five times the first closed hall (1040 x 800). */
 export const FOUNDRY_HALL_HALF_X = 2600;
 export const FOUNDRY_HALL_HALF_Z = 2000;

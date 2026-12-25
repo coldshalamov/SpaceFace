@@ -217,7 +217,11 @@ test('a nearby NPC kill and its physical rupture leave the player camera steady'
     const entry = visual._explosions.entries.find(row => row.active);
     assert.ok(entry, 'the NPC kill still schedules the local explosion');
     visual._emitExplosionPhase('rupture', entry);
-    assert.ok(sprites.length > 0 && rupture.activeCount > 0, 'local fire and fracture still render');
+    // FX-41 (ae4a84d220): a kinetic hull kill is inert — fracture chunks only,
+    // no painted fire body (combustible entries paint at ignition instead).
+    assert.equal(entry.combustible, false, 'kinetic hull kill carries no combustible body');
+    assert.ok(rupture.activeCount > 0, 'local fracture still renders');
+    assert.equal(sprites.length, 0, 'inert hull kill paints no fire sprites');
     assert.equal(published.length, 0, 'kill and rupture presentation both stay off the player shake bus');
     assert.equal(admission.energy(), 0, 'ambient events cannot use the player’s shake budget');
     assert.equal(receive({ amount: 0.4 }), 0.4, 'the player-hit envelope still arrives in full');

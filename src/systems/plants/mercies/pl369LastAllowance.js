@@ -99,31 +99,21 @@ export function createPl369LastAllowance() {
   return {
     name: 'plantsPl369',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._depotId = null;
       this._lastAskAt = -Infinity;
       this._monthStartAt = null;
       this._wordlessAsks = 0;
       this._lastCellAt = -Infinity;
       this._regularScratch = [];
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._despawnDepot());
       on('save:loaded', () => this._despawnDepot());
       on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnDepot();
       this._lastAskAt = -Infinity;
       this._monthStartAt = null;

@@ -1157,3 +1157,4 @@ function attachAirSentences(list) {
 }
 
 export const MODULES = attachAirSentences(mergeUserModules(SHIPPED_MODULES));
+export const MODULE_BY_ID = new Map(MODULES.map(module => [module.id, module]));

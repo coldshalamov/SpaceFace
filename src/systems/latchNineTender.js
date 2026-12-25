@@ -19,11 +19,10 @@ export function latchServicePlacement(station){
  const x=station.pos.x+Math.cos(yaw)*reach,z=station.pos.z+Math.sin(yaw)*reach;
  return {pos:{x,y:0,z},box:{minX:x-8,maxX:x+8,minZ:z-8,maxZ:z+8},stationBound:bound};
 }
-export function createLatchTenderOwner(ctx,{promoted,memory}){
+export function createLatchTenderOwner(ctx,{promoted,destroyed}){
  const state=ctx.state,helpers=ctx.helpers||{},owner={state,entity:null,life:null,body:null,departing:false,
   sync(){
-   const memo=memory();
-   if(this.departing||!promoted()||memo.destroyed||state.world?.currentSectorId!==SECTOR||state.run?.kind==='survival'){this.clear();return null;}
+   if(this.departing||!promoted()||destroyed()||state.world?.currentSectorId!==SECTOR||state.run?.kind==='survival'){this.clear();return null;}
    let e=this.entity;
    if(e&&(state.entities?.get(e.id)!==e||e.occupantGeneration!==this.life)){this.clear();e=null;}
    const list=state.entityList||[],lane=state.entityIndex?.stations;

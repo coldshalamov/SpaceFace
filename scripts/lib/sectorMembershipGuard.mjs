@@ -4,7 +4,7 @@
 // (homeSectorId || data.homeSectorId || data.sectorId, or null = global). Spawn literals
 // index for free at append — but a POST-APPEND write to those fields silently strands the
 // entity in its old bucket: sector-scoped rosters/caches then answer stale membership.
-// Post-append restamps must funnel through syncEntitySectorMembership (src/core/coreSystem.js)
+// Post-append restamps must funnel through syncEntitySectorMembership (src/core/entityIndex.js)
 // immediately after the write.
 //
 // The guard scans simulation-owner dirs for entity-shaped receivers writing homeSectorId

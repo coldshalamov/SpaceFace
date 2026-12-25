@@ -653,6 +653,7 @@ function mergeUserWeapons(base) {
 }
 
 export const WEAPONS = mergeUserWeapons(SHIPPED_WEAPONS);
+export const WEAPON_BY_ID = new Map(WEAPONS.map(weapon => [weapon.id, weapon]));
 
 // A fitted mount carries its id and tracking mode, but not all field data.
 // Classify the catalog once so fitting, HUD lead and live fire agree.

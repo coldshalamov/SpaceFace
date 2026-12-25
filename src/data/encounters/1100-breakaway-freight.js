@@ -12,6 +12,8 @@
 // nobody catches keeps drifting until it hits something or leaves the approach.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { isAlive } from '../../core/entityIndexRead.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 1100;
 export const trigger = deepFreeze({
@@ -53,14 +55,12 @@ const INTACT_PAY = 340;
 const SPLIT_PAY = 150;
 const TUG_FACTION = 'faction_mts';
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -71,7 +71,7 @@ function corridorBlocked(blockers, from, to) {
   const steps = 8;
   for (let i = 0; i <= steps; i++) {
     const p = { x: from.x + (to.x - from.x) * (i / steps), z: from.z + (to.z - from.z) * (i / steps) };
-    for (const r of blockers) if (dist(r.pos, p) < (r.radius || 0) + CLEAR_WU) n++;
+    for (const r of blockers) if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) n++;
   }
   return n;
 }
@@ -104,8 +104,6 @@ function findLayout(state, center, rng) {
 function entityById(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-
-function alive(e) { return !!e && e.alive !== false; }
 
 function relSpeed(a, b) {
   const av = a.vel || { x: 0, z: 0 };
@@ -182,23 +180,23 @@ export const runtime = Object.freeze({
     const b = live.data && live.data.breakaway;
     if (!b || live.phase === 'done' || b.settled) return;
     const player = d.player();
-    if (!alive(player)) return this._settle(d, live, b, 'lost', null);
+    if (!isAlive(player)) return this._settle(d, live, b, 'lost', null);
     const segment = entityById(state, b.segmentId);
-    if (!alive(segment)) return this._settle(d, live, b, 'destroyed', null);
+    if (!isAlive(segment)) return this._settle(d, live, b, 'destroyed', null);
     const tug = entityById(state, b.tugId);
 
-    if (dist(segment.pos, b.sparPos) <= b.sparRadius + SEGMENT_RADIUS + SPAR_CONTACT_PAD_WU) {
+    if (distXZ(segment.pos, b.sparPos) <= b.sparRadius + SEGMENT_RADIUS + SPAR_CONTACT_PAD_WU) {
       return this._settle(d, live, b, 'crushed', segment);
     }
-    if (alive(tug) && dist(segment.pos, tug.pos) <= BAY_WU) {
+    if (isAlive(tug) && distXZ(segment.pos, tug.pos) <= BAY_WU) {
       const speed = relSpeed(segment, tug);
       b.entrySpeed = Math.round(speed * 10) / 10;
       if (speed <= SOFT_SPEED) return this._settle(d, live, b, 'intact', segment);
       if (speed <= NET_SPEED) return this._settle(d, live, b, 'split', segment);
       return this._settle(d, live, b, 'burst', segment);
     }
-    if (alive(tug) && dist(segment.pos, tug.pos) >= LOST_RANGE_WU) return this._settle(d, live, b, 'drifted', segment);
-    if (!alive(tug)) return this._settle(d, live, b, 'lost', segment);
+    if (isAlive(tug) && distXZ(segment.pos, tug.pos) >= LOST_RANGE_WU) return this._settle(d, live, b, 'drifted', segment);
+    if (!isAlive(tug)) return this._settle(d, live, b, 'lost', segment);
     if (now >= live.deadlineAt) return this._settle(d, live, b, 'lapsed', segment);
   },
 
@@ -244,7 +242,7 @@ export const runtime = Object.freeze({
       }
     }
     b.outcome = outcome;
-    if (alive(tug)) d.despawnAll(live, 30, 'tug');
+    if (isAlive(tug)) d.despawnAll(live, 30, 'tug');
     return d.resolve(live, outcome, { speak: true });
   },
 });

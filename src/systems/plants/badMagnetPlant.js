@@ -62,27 +62,19 @@ export const badMagnetPlant = {
   name: 'plants137',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._handledDrops = new Map(); // drop id -> true (bounded)
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('swarm:dropCollected', (p) => this._onDropCollected(p));
     on('run:ended', () => this._reset());
     on('save:loaded', () => this._reset());
   },
 
-  update() { /* event-driven; no polling needed */ },
+  update: encounter.eventOnly,
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     if (this._handledDrops) this._handledDrops.clear();
   },
 

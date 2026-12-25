@@ -42,6 +42,10 @@
 // ensureVaelState normalizes in place and save:loaded re-runs it — a restore
 // grants nothing for free.
 
+import {
+  ledgerNumber as num, intOr, str, isObj, markPaid, trimClosed,
+  dropMalformed, playerHandled, hasKeys, capRows, grantCredits, repFor, logFrom, chargeCredits,
+} from './factionLedger.js';
 import VAEL_FACTION, {
   VAEL_LIEN,
   VAEL_PAGE_NINE,
@@ -55,23 +59,17 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { counted } from '../core/numberFormat.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
 import {
-  entityIndexFresh, entityListPosition, queryLane, queryTagged, queryTypes,
+  entityIndexFresh, queryTagged, queryTypes,
   registerEntityTag, syncEntityTags,
 } from '../core/entityQuery.js';
 import { LINE_HEAD_TAG } from './lineHeads.js';
-
+import { distSqXZ } from '../core/math.js';
 
 const FACTION_ID = 'faction_vael';
 const TAU = Math.PI * 2;
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
-const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
 
 const VAEL_HOME = new Set(Array.isArray(VAEL_FACTION.homeSectors) ? VAEL_FACTION.homeSectors : []);
-const PAID_STAMPS_CAP = 96;
 
 // ── The paper tiers — the player's contract standing with the desk ─────────────
 // Clauses honored are the resume; the tier scales every payout the book makes.
@@ -189,21 +187,14 @@ const LEDGER_BARKS = Object.freeze({
   serveClamped: 'LIEN SERVED. The subject reads itself now.',
 });
 
-const dropMalformed = (rows, valid) => (rows.some((r) => !valid(r)) ? rows.filter(valid) : rows);
 const VALID_INVOICE = (r) => isObj(r) && typeof r.id === 'string';
 const VALID_WRIT = (r) => isObj(r) && typeof r.id === 'string' && typeof r.invoiceId === 'string';
 const VALID_PATROL = (r) => isObj(r) && typeof r.id === 'string' && r.entityId != null;
 const VALID_CLAUSE = (r) => isObj(r) && typeof r.id === 'string' && typeof r.kind === 'string';
 const VALID_DEBTOR = (r) => isObj(r) && typeof r.id === 'string' && r.entityId != null;
 const VALID_LOG = (r) => isObj(r) && typeof r.id === 'string';
-const _capArr = (arr, max) => { while (arr.length > max) arr.shift(); return arr; };
 /** O(1) emptiness of a ledger array / keyed map (a non-collection counts as empty). */
 const _rows = (a) => Array.isArray(a) && a.length > 0;
-function _keyed(o) {
-  if (!isObj(o)) return false;
-  for (const _k in o) return true;
-  return false;
-}
 
 /** Keep at most `max` keys in a stamped record — evict the lowest `at` values. */
 function _capKeyed(obj, max) {
@@ -355,7 +346,7 @@ export function ensureVaelState(state) {
       .includes(r.state) ? r.state : 'open';
   }
   v.log = Array.isArray(v.log) ? dropMalformed(v.log, VALID_LOG) : [];
-  _capArr(v.log, VAEL_LEDGER.logCap);
+  capRows(v.log, VAEL_LEDGER.logCap);
 
   if (!isObj(v.visits)) v.visits = {};
   for (const k of Object.keys(v.visits)) {
@@ -410,6 +401,7 @@ const anchorRows = [];
 const transferRows = [];
 const headRows = [];
 const sweepRows = [];
+const censusRows = [];
 const TRANSFER_TYPES = Object.freeze(['ship', 'machine']);
 
 /** Live lien-anchor entities clamped to a host. */
@@ -548,49 +540,25 @@ export const vaelLiens = {
     return p && p.alive !== false ? p : null;
   },
 
-  _log(state, text, speaker = 'Vael desk') {
-    if (typeof text !== 'string' || !text) return;
-    this.bus.emit('comms:log', { text, speaker });
-  },
+  _log: logFrom('Vael desk'),
 
   /** One bounded row of the faction's journal — the ledger keeps it all. */
   _fileLog(state, kind, detail = null) {
     const v = ensureVaelState(state);
     const row = { id: `L${v.seq++}`, kind, at: num(state.simTime), detail };
     v.log.push(row);
-    _capArr(v.log, VAEL_LEDGER.logCap);
+    capRows(v.log, VAEL_LEDGER.logCap);
     this.bus.emit('vael:ledgerFiled', { rowId: row.id, kind, detail, tick: state.tick });
     return row;
   },
 
   /** Once-only stamp for money/rep side-effects keyed by a content id. */
-  _paidOnce(v, key) {
-    if (!isObj(v.paid)) v.paid = {};
-    if (v.paid[key] != null) return false;
-    v.paid[key] = num(this.state && this.state.simTime);
-    const keys = Object.keys(v.paid);
-    // Insertion order is the eviction order — the stamp bag stays bounded.
-    for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete v.paid[keys[i]];
-    return true;
-  },
+  _paidOnce: markPaid,
 
-  _grant(state, amount, reason) {
-    const n = Math.round(num(amount));
-    if (!Number.isSafeInteger(n) || n <= 0) return;
-    this.bus.emit('economy:grantCredits', { amount: n, reason });
-  },
+  _grant: grantCredits,
+  _charge: chargeCredits,
 
-  _charge(state, amount, reason) {
-    const n = Math.round(num(amount));
-    if (!Number.isSafeInteger(n) || n <= 0) return;
-    this.bus.emit('economy:chargeCredits', { amount: n, reason });
-  },
-
-  _rep(state, delta, reason) {
-    const d = num(delta);
-    if (!Number.isFinite(d) || d === 0) return;
-    this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
-  },
+  _rep: repFor(FACTION_ID),
 
   _credits(state) { return num(state.player && state.player.credits); },
 
@@ -600,16 +568,7 @@ export const vaelLiens = {
   _tierMult(v) { return vaelTierFor(v.book.clauses).payMult; },
 
   /** The pilot handled it: threw it, or holds it on the Line. */
-  _playerHandled(state, e) {
-    const d = e && e.data;
-    if (d && (d.lastThrowerId === state.playerId
-        || d.thrownBy === state.playerId || d.thrownBy === 'player')) return true;
-    const pTether = state.player && state.player.tether;
-    if (pTether && pTether.active !== false && pTether.targetId === e.id) return true;
-    const pEnt = state.entities.get(state.playerId);
-    if (pEnt && pEnt.tether && pEnt.tether.active !== false && pEnt.tether.targetId === e.id) return true;
-    return false;
-  },
+  _playerHandled: playerHandled,
 
   /**
    * One entity pass per tick: every live body the ledger cares about, bucketed.
@@ -623,33 +582,8 @@ export const vaelLiens = {
     };
     const player = this._player(state);
     s.player = player;
-    // The tag lane carries every ledger-flagged hull; the shipLike lane adds the
-    // plain authored Vael ships/drones the tag predicate cannot see (the faction
-    // but no ledger flag). Both lanes answer in entityList order, so a position
-    // merge reproduces the old full walk's buckets exactly — same objects, same
-    // order, dead bodies excluded either way. A stale index makes each query
-    // fall back to its own filtered walk, still list-ordered.
-    const tagged = queryTagged(state, VAEL_TAG, []);
-    const ships = queryLane(state, 'shipLike', []);
-    const list = state.entityList;
-    let ti = 0, si = 0;
-    let tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
-    let sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
-    while (ti < tagged.length || si < ships.length) {
-      let e;
-      if (tp < sp) {
-        e = tagged[ti++];
-        tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
-      } else if (sp < tp) {
-        e = ships[si++];
-        sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
-      } else {
-        // Same list slot in both lanes: one entity, emitted once.
-        e = tagged[ti++];
-        si++;
-        tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
-        sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
-      }
+    // A disguise can change a ship's allegiance without re-tagging it.
+    for (const e of queryTagged(state, VAEL_TAG, censusRows, 'list', 'shipLike')) {
       const d = e.data;
       // A Vael signature that is not a ledger prop: authored hulls, stations —
       // and lien anchors, which are Vael metal whether the desk filed them or not.
@@ -709,7 +643,7 @@ export const vaelLiens = {
       const e = rows[i];
       if (!e || e.alive === false || e.data?.overrideTender !== true) continue;
       seen.add(String(e.id));
-      const near = dist2(e.pos, player.pos) <= range2;
+      const near = distSqXZ(e.pos, player.pos) <= range2;
       let tg = v.telegraphs[e.id];
       // A wind-up belongs to one occupant: a recycled id wearing a dead
       // tender's latch would fire with no wind-up. Generation proves it.
@@ -838,7 +772,7 @@ export const vaelLiens = {
         if (body.type !== 'ship' && body.type !== 'machine') continue;
         if (VAEL_LIEN.transferToHostilesOnly && body.team === 0) continue;
         const rr = e.radius + (Number(body.radius) || 0) + 4;
-        if (dist2(e.pos, body.pos) > rr * rr) continue;
+        if (distSqXZ(e.pos, body.pos) > rr * rr) continue;
         this._transferLien(state, e, lien, body);
         // The debt just moved onto `body`: it now rides there, so the phantom-mass
         // sweep below must not strip the tonnes the transfer just booked.
@@ -1288,7 +1222,7 @@ export const vaelLiens = {
 
       const marked = num(player.data && player.data.vaelMarkedUntil, -1) > state.simTime;
       const serveR = VAEL_LEDGER.writServeR * (marked ? VAEL_LEDGER.writMarkedMult : 1);
-      const d2 = dist2(tender.pos, player.pos);
+      const d2 = distSqXZ(tender.pos, player.pos);
       const clamped = lienAnchorFor(state, player.id) != null;
       let tg = v.writTelegraphs[tender.id];
       // The wind-up belongs to this writ — a stale row (a recycled tender id, a
@@ -1405,7 +1339,7 @@ export const vaelLiens = {
         continue;
       }
       if (!player) continue;
-      const d2p = dist2(e.pos, player.pos);
+      const d2p = distSqXZ(e.pos, player.pos);
       // Orbit the post — a slow instrument circuit, never aggressive.
       const w = row.phase + num(state.simTime) * 0.06;
       this._steer(state, e,
@@ -1454,13 +1388,13 @@ export const vaelLiens = {
     // pilot's hull aloud — mass, open paper, the number on the book. Suppressed during the
     // non-Vael opening settling window when the pilot has no open Vael bills or liens.
     const hasOpenVaelBusiness = v.invoices.some((r) => r.state === 'open')
-      || _keyed(v.liens);
+      || hasKeys(v.liens);
     if (player && visit.readAt == null && (!openingQuiet || hasOpenVaelBusiness)) {
       // Authored signatures first, then patrols — the old concat order, fused
       // into the consumer so no merged copy allocates per tick.
       readSearch: for (let pass = 0; pass < 2; pass++) {
         for (const e of (pass === 0 ? scan.authored : scan.patrols)) {
-          if (dist2(e.pos, player.pos) > VAEL_LEDGER.readingR * VAEL_LEDGER.readingR) continue;
+          if (distSqXZ(e.pos, player.pos) > VAEL_LEDGER.readingR * VAEL_LEDGER.readingR) continue;
           visit.readAt = num(state.simTime);
           let openCount = 0, total = 0;
           for (const r of v.invoices) {
@@ -1483,7 +1417,7 @@ export const vaelLiens = {
         for (const e of (pass === 0 ? scan.authored : scan.patrols)) {
           const key = `${e.id}:${occupantGenerationOf(e) ?? 0}`;
           if (v.hullScriptSeen[key] != null) continue;
-          if (dist2(e.pos, player.pos) > VAEL_LEDGER.hullScriptR * VAEL_LEDGER.hullScriptR) continue;
+          if (distSqXZ(e.pos, player.pos) > VAEL_LEDGER.hullScriptR * VAEL_LEDGER.hullScriptR) continue;
           v.hullScriptSeen[key] = num(state.simTime);
           this.bus.emit('vael:hullScriptRead', {
             entityId: e.id, name: e.data?.name || null, tick: state.tick,
@@ -1522,7 +1456,7 @@ export const vaelLiens = {
         && (v.giftPod.gen == null || occupantGenerationOf(pod) === v.giftPod.gen);
       if (!samePod) {
         v.giftPod = { entityId: null, gen: null, sectorId: null };
-      } else if (dist2(pod.pos, player.pos) <= VAEL_LEDGER.giftPickupR * VAEL_LEDGER.giftPickupR) {
+      } else if (distSqXZ(pod.pos, player.pos) <= VAEL_LEDGER.giftPickupR * VAEL_LEDGER.giftPickupR) {
         v.giftPod = { entityId: null, gen: null, sectorId: null };
         this.helpers.removeEntity(pod.id, { reason: 'vael_rider_opened' });
         this._grant(state, VAEL_LEDGER.giftCr, 'vael_rider_gift');
@@ -1617,7 +1551,7 @@ export const vaelLiens = {
       // Proximity is a signature.
       if (clause.state === 'open') {
         const target = this._clauseSubject(state, clause);
-        if (target && dist2(player.pos, target.pos) <= VAEL_LEDGER.signR * VAEL_LEDGER.signR) {
+        if (target && distSqXZ(player.pos, target.pos) <= VAEL_LEDGER.signR * VAEL_LEDGER.signR) {
           this._signClause(state, clause);
         }
         continue;
@@ -1829,10 +1763,10 @@ export const vaelLiens = {
     }
     // Delivered: the crate inside the rider ring, or at any live Vael signature.
     let delivered = false;
-    if (clause.deliver && dist2(crate.pos, clause.deliver) <= VAEL_LEDGER.deliverR ** 2) delivered = true;
+    if (clause.deliver && distSqXZ(crate.pos, clause.deliver) <= VAEL_LEDGER.deliverR ** 2) delivered = true;
     if (!delivered) {
       for (const e of scan.authored) {
-        if (dist2(crate.pos, e.pos) <= VAEL_LEDGER.deliverR ** 2) { delivered = true; break; }
+        if (distSqXZ(crate.pos, e.pos) <= VAEL_LEDGER.deliverR ** 2) { delivered = true; break; }
       }
     }
     if (!delivered) return;
@@ -1846,7 +1780,7 @@ export const vaelLiens = {
     const player = scan.player;
     // The defaulter runs once signed — slow, instrument-heavy flight.
     if (clause.state === 'signed' && player) {
-      const d2p = dist2(defaulter.pos, player.pos);
+      const d2p = distSqXZ(defaulter.pos, player.pos);
       if (d2p <= VAEL_LEDGER.defaulterFleeR * VAEL_LEDGER.defaulterFleeR) {
         const d = Math.sqrt(d2p) || 1;
         this._steer(state, defaulter,
@@ -1879,7 +1813,7 @@ export const vaelLiens = {
       // The subject's own clamp rides with it — paper, not a pursuer. The named
       // -debtor loop and the witness count already refuse to count lien metal.
       if (e.data?.lienAnchor === true) continue;
-      const d = dist2(debtor.pos, e.pos);
+      const d = distSqXZ(debtor.pos, e.pos);
       if (d < best) { best = d; threat = e; }
     }
     if (threat && best <= VAEL_LEDGER.defaulterFleeR * VAEL_LEDGER.defaulterFleeR) {
@@ -1955,7 +1889,7 @@ export const vaelLiens = {
       if (player) {
         let threat = null, best = Infinity;
         for (const t of scan.writTenders.concat(scan.patrols)) {
-          const d = dist2(e.pos, t.pos);
+          const d = distSqXZ(e.pos, t.pos);
           if (d < best) { best = d; threat = t; }
         }
         if (threat && best <= VAEL_LEDGER.debtorFleeR * VAEL_LEDGER.debtorFleeR) {
@@ -2021,7 +1955,7 @@ export const vaelLiens = {
         for (const e of state.entityList) {
           if (!e || e.alive === false || e.factionId !== FACTION_ID) continue;
           if (e.data && e.data.lienAnchor === true) continue;
-          if (dist2(e.pos, pos) <= VAEL_LEDGER.debtorWitnessR * VAEL_LEDGER.debtorWitnessR) {
+          if (distSqXZ(e.pos, pos) <= VAEL_LEDGER.debtorWitnessR * VAEL_LEDGER.debtorWitnessR) {
             witnessed = true; break;
           }
         }
@@ -2083,14 +2017,7 @@ export const vaelLiens = {
 
   /** Drop the oldest closed rows past the keep count — bounded ledger discipline. */
   _gcClosed(rows, keepClosed) {
-    let closed = 0;
-    for (const r of rows) if (r && !CLAUSE_OPEN.has(r.state) && r.state !== 'open') closed++;
-    let excess = closed - keepClosed;
-    if (excess <= 0) return;
-    for (let i = 0; i < rows.length && excess > 0; i++) {
-      const r = rows[i];
-      if (r && !CLAUSE_OPEN.has(r.state) && r.state !== 'open') { rows.splice(i, 1); i--; excess--; }
-    }
+    trimClosed(rows, keepClosed, r => r && !CLAUSE_OPEN.has(r.state) && r.state !== 'open');
   },
 
   // ── The kill wire: one ear reads every death the ledger cares about ────────────
@@ -2214,7 +2141,7 @@ export const vaelLiens = {
       || _rows(v.debtors)) return true;
     const b = v.book;
     if (b.clauses || b.stains || b.settledCr) return true;
-    if (_keyed(v.liens) || _keyed(v.telegraphs) || _keyed(v.writTelegraphs) || _keyed(v.visits)) return true;
+    if (hasKeys(v.liens) || hasKeys(v.telegraphs) || hasKeys(v.writTelegraphs) || hasKeys(v.visits)) return true;
     const index = entityIndexFresh(state) && state.entityIndex;
     const marked = index && index.byTag.get(VAEL_TAG);
     if (!marked || !index.shipLike) return state.entityList.some(owesWork);

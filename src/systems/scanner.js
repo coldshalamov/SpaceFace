@@ -8,7 +8,6 @@ import { LANTERN_WARD_REPAIR_ACTION, isLanternWardNessa } from '../data/lanternW
 // Ghost reveal uses entity-keyed deterministic streams (hash32), not ambient Math.random.
 import { SHARD_SPHERE_SONG } from '../data/landmarkMissions.js';
 import { asteroidScanGlyph } from '../data/mining.js';
-import { ionStormBlackout } from '../data/environmentalMachinery.js';
 import { mothlightScannerReading } from '../data/mothlight.js';
 import { borrowedVoiceScannerReading } from './borrowedVoice.js';
 
@@ -24,7 +23,7 @@ import { maxFittedModuleMod, sumFittedModuleMod } from '../core/fittedModules.js
 import { hash32 } from '../core/rng.js';
 import { takeNearWorkSlice } from '../core/activityScheduler.js';
 import { isPlayerWanted } from './heat.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isHostileToPlayer, isWreckLike, playerSensorBlock } from './scannerReadModel.js';
 export { isHostileToPlayer };
 export { contactMass, contactThreatTier, SCANNER_CONTACT_RANGE } from './scannerReadModel.js';
 import { weakPointForEntity } from '../data/weakPoints.js';
@@ -90,6 +89,7 @@ import {
 } from '../ui/sim/stableSelection.js';
 import { counted } from '../core/numberFormat.js';
 import { queryLane } from '../core/entityQuery.js';
+import { distXZDefaulted } from '../core/math.js';
 
 const _nonCollidingWreckScratch = [];
 const _nearestStationScratch = [];
@@ -493,18 +493,6 @@ export function hailAvailabilityThroughSensors(state, availability) {
   return { ...base, enabled: false, reason: 'sensors_blind', kind: null, label: 'HAIL' };
 }
 
-export function playerSensorBlock(state, player) {
-  if (ionStormBlackout(state, player)) return 'jammed';
-  const book = state && state.combat && state.combat.entities;
-  if (!book || !player || player.id == null) return null;
-  const runtime = book[String(player.id)];
-  if (!runtime) return null;
-  const sensor = runtime.subsystems && runtime.subsystems.subsystem_sensor;
-  if (sensor && sensor.effectiveDisabled === true) return 'out';
-  if (runtime.capabilities && runtime.capabilities.sensor === false) return 'jammed';
-  return null;
-}
-
 const PULSE_COOLDOWN_S = 8;
 const NEAR_SCAN_RADIUS = 1200;
 const HIDDEN_POI_RADIUS = 2000;
@@ -754,7 +742,7 @@ export function recordAnomalyBearing(previous, origin, targetPos, options = {}, 
   const target = pos2(targetPos);
   const nextBearingDeg = bearingDeg(from, target);
   const last = samples[samples.length - 1] || null;
-  const baselineWu = last ? dist(from, last.origin) : Infinity;
+  const baselineWu = last ? distXZDefaulted(from, last.origin) : Infinity;
   const angleDeltaDeg = last ? bearingDeltaDeg(nextBearingDeg, last.bearingDeg) : Infinity;
 
   let accepted = true;
@@ -799,20 +787,6 @@ export function recordAnomalyBearing(previous, origin, targetPos, options = {}, 
   };
 }
 
-function dist(posA, posB) {
-  return Math.hypot((posA.x || 0) - (posB.x || 0), (posA.z || 0) - (posB.z || 0));
-}
-
-function isWreckLike(entity) {
-  const data = entity && entity.data || {};
-  return entity && (
-    entity.type === 'wreck' ||
-    data.poiType === 'wreck' ||
-    data.kind === 'wreck' ||
-    data.kind === 'derelict' ||
-    data.salvage === true
-  );
-}
 
 // Weak-point callout resolved on a wreck scan. Deterministic from the entity id so a re-scan (or a
 // second look at the same derelict this session) names the same subsystem — no per-frame flicker.
@@ -1091,7 +1065,7 @@ function collectSignalCandidates(state, sectorId, origin, nearby = [], profile =
   const byId = new Map();
   const add = (candidate) => {
     if (!candidate || !candidate.id || !candidate.pos || !candidate.kind) return;
-    const distance = dist(origin, candidate.pos);
+    const distance = distXZDefaulted(origin, candidate.pos);
     const range = Math.max(1, Number(candidate.range) || NEAR_SCAN_RADIUS);
     if (distance > range) return;
     const row = { ...candidate, distance, range, pos: pos2(candidate.pos) };
@@ -1208,7 +1182,7 @@ function collectSignalCandidates(state, sectorId, origin, nearby = [], profile =
     if (!site?.anchored || site.sectorId !== sectorId || !site.machines?.length) continue;
     const rock = state.entities?.get(site.asteroidId);
     const pos = rock?.alive ? rock.pos : site.anchor;
-    if (!pos || dist(origin, pos) > profile.nearRadius) continue;
+    if (!pos || distXZDefaulted(origin, pos) > profile.nearRadius) continue;
     const reading = siteProjectionSource.project(state, siteId);
     if (!reading) continue;
     add({
@@ -1714,7 +1688,7 @@ export const scanner = {
 
     for (const entity of candidates) {
       if (!entity || !entity.alive || entity.id === player.id || !entity.pos) continue;
-      const distance = dist(origin, entity.pos);
+      const distance = distXZDefaulted(origin, entity.pos);
       if (distance > profile.nearRadius) continue;
       const data = entity.data || (entity.data = {});
       if (entity.type === 'asteroid') {
@@ -1781,7 +1755,7 @@ export const scanner = {
     for (const entity of candidates) {
       if (!entity || !entity.alive || entity.id === player.id || !entity.pos) continue;
       if (entity.type !== 'ship' && entity.type !== 'drone') continue;
-      if (dist(origin, entity.pos) > profile.nearRadius) continue;
+      if (distXZDefaulted(origin, entity.pos) > profile.nearRadius) continue;
       if (!isHostileToPlayer(entity, playerTeam, state)) continue;
       const wp = weakPointForEntity(entity);
       if (wp) this.bus.emit('scan:weakPoint', {
@@ -1821,7 +1795,7 @@ export const scanner = {
       if (!vestaOreCacheSignalAvailable(state, poi.poiId || poi.id)
         || !pallasHiddenCacheSignalAvailable(state, poi.poiId || poi.id)) continue;
       const pos = entity && entity.pos || poi.pos;
-      if (!pos || dist(origin, pos) > scanRadius) continue;
+      if (!pos || distXZDefaulted(origin, pos) > scanRadius) continue;
       upsertUnknownPing(state, sectorId, {
         id: poi.poiId || `poi_${poi.id}`,
         pos,
@@ -2795,7 +2769,7 @@ export const scanner = {
     const pos = target && target.pos || record.pos;
     if (!pos) return;
     record.pos = pos2(pos);
-    const distance = dist(player.pos, pos);
+    const distance = distXZDefaulted(player.pos, pos);
     record.distance = Math.round(distance);
     if (distance > SIGNAL_INVESTIGATE_RADIUS) return;
     this._finishSignalRecord(record);
@@ -2934,74 +2908,4 @@ function cloneContactHailPayload(payload) {
   };
 }
 
-// One-word contact state for the strip. Derelicts read DERELICT; player-aligned ships WINGMAN/ALLY;
-// opposing ships resolve to HOSTILE / PATROL / HAULER / COURIER / MINER via trafficRole + AI signals,
-// with a plain team fallback so a contact never renders blank (respects the "one word" contract).
-// Intent is the operational role (who they are / what they're doing), not a prose wall.
-export function contactStateWord(e, playerTeam, state) {
-  const data = (e && e.data) || {};
-  if (data.poiType === 'cache' || data.kind === 'cache') return 'CACHE';
-  if (isWreckLike(e)) return 'DERELICT';
-  if (e && e.data && e.data.echoOfPlayer === true) return 'ECHO';
-  // The Unclosed is not traffic. A quiet body is not a trader, and a classified
-  // one is the fold, not a generic hostile. Scars, plates, and corners keep their own word.
-  if (data.foldAberrant) {
-    const role = data.foldAberrant.role;
-    if (role === 'scar') return 'SCAR';
-    if (role === 'plate') return 'PLATE';
-    if (role === 'corner') return 'CORNER';
-    const classified = !!(data.combat && state && state.playerId != null
-      && data.combat.targetId === state.playerId);
-    return classified ? 'FOLD' : 'QUIET';
-  }
-  const playerId = state && state.playerId;
-  if (e.team === 0 && e.id !== playerId) return (e.data && e.data.isWingman) ? 'WINGMAN' : 'ALLY';
-  const ai = data.ai;
-  const combat = data.combat;
-  const targetsPlayer = !!(combat && playerId != null && combat.targetId === playerId);
-  const attacking = !!(ai && (ai.fsm === 'attack' || ai.fsm === 'pursue' || ai.fsm === 'strafe'));
-  if ((attacking || targetsPlayer) && isHostileToPlayer(e, playerTeam, state)) return 'HOSTILE';
-
-  // Traffic / encounter role is the primary readability channel (faction lives on the faction chip).
-  const trafficRole = String(data.trafficRole || data.role || (ai && ai.encounterRole) || '').toLowerCase();
-  if (trafficRole === 'patrol' || trafficRole === 'escort') return trafficRole === 'escort' ? 'ESCORT' : 'PATROL';
-  if (trafficRole === 'miner' || trafficRole === 'mining' || trafficRole === 'mining_barge') return 'MINER';
-  if (trafficRole === 'courier') return 'COURIER';
-  if (trafficRole === 'hauler' || trafficRole === 'freighter') return 'HAULER';
-  if (trafficRole === 'smuggler') return 'SMUGGLER';
-  if (trafficRole === 'rescue') return 'RESCUE';
-  if (trafficRole === 'surveyor') return 'SURVEY';
-  if (trafficRole === 'salvor') return 'SALVOR';
-  if (trafficRole === 'tender') return 'TENDER';
-  if (trafficRole === 'ore_carrier') return 'BARGE';
-  if (trafficRole === 'express') return 'LINER';
-  if (trafficRole === 'pirate' || trafficRole === 'raider') {
-    return isHostileToPlayer(e, playerTeam, state) ? 'HOSTILE' : 'RAIDER';
-  }
-
-  // Wreck-field scavengers ride passive AI with deliberately NO trafficRole (traffic's adoption
-  // path would hijack the hull), so the passive fallthrough below used to label a looter
-  // beelining to your kill site as TRADER. The ecology role stamp is their identity.
-  if (data.wreckEcologyRole === 'scavenger') return 'SCAVENGER';
-
-  if (ai) {
-    if (ai.lawful) return 'PATROL';
-    const ctx = String(ai.spawnContext || ai.context || '');
-    if (ctx === 'patrol') return 'PATROL';
-    if (ctx === 'convoy_civilian') return 'HAULER';
-    if (ai.passive) return 'TRADER';
-    const arch = String(ai.archetype || '');
-    if (arch.includes('min')) return 'MINER';
-    if (arch.includes('trad')) return 'TRADER';
-  }
-  if (isHostileToPlayer(e, playerTeam, state)) return 'HOSTILE';
-  return 'NEUTRAL';
-}
-
-// Has a derelict/wreck been scan-resolved (manifest known)? Unscanned wrecks show only a ghost
-// outline in the strip; a scan pulse fills in the manifest + weak point.
-export function wreckScanned(e) {
-  return !!(e && e.data && e.data.scanned);
-}
-
-export { isWreckLike };
+export { contactStateWord, playerSensorBlock, isWreckLike, wreckScanned } from './scannerReadModel.js';

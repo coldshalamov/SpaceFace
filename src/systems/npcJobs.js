@@ -42,6 +42,7 @@
 // materialize, and routePosition then fail safe (no-op / null) so a bad save can never move an NPC
 // to an unrelated origin or spawn a convoy from nowhere.
 
+import { finite, finiteXZ } from '../core/math.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
 
 export const NPC_JOB_SCHEMA = 'npc_jobs_v1';
@@ -149,13 +150,14 @@ const BOUNDARY_EPS = 1e-9;
 const PHASE_GRAPHS = {
   miner: {
     start: NPC_JOB_PHASE.COMMISSION,
+    cycle: NPC_JOB_PHASE.UNLOAD,
     next: {
       [NPC_JOB_PHASE.COMMISSION]: NPC_JOB_PHASE.TRANSIT,
       [NPC_JOB_PHASE.TRANSIT]: NPC_JOB_PHASE.APPROACH,
       [NPC_JOB_PHASE.APPROACH]: NPC_JOB_PHASE.WORK,
       [NPC_JOB_PHASE.WORK]: NPC_JOB_PHASE.RETURN,
       [NPC_JOB_PHASE.RETURN]: NPC_JOB_PHASE.APPROACH,
-      // APPROACH after RETURN goes to UNLOAD only when we have arrived home (see _transitionMiner).
+      // APPROACH after RETURN goes to UNLOAD only when we have arrived home (see successorPhase).
       [NPC_JOB_PHASE.UNLOAD]: NPC_JOB_PHASE.TRANSIT,
     },
   },
@@ -172,6 +174,7 @@ const PHASE_GRAPHS = {
   },
   patrol: {
     start: NPC_JOB_PHASE.COMMISSION,
+    cycle: NPC_JOB_PHASE.HOLD, circuit: true,
     next: {
       [NPC_JOB_PHASE.COMMISSION]: NPC_JOB_PHASE.TRANSIT,
       [NPC_JOB_PHASE.TRANSIT]: NPC_JOB_PHASE.APPROACH,
@@ -197,6 +200,7 @@ const PHASE_GRAPHS = {
   //              material, which is why there is no ejecta and no unload to model.
   surveyor: {
     start: NPC_JOB_PHASE.COMMISSION,
+    cycle: NPC_JOB_PHASE.WORK, circuit: true,
     next: {
       [NPC_JOB_PHASE.COMMISSION]: NPC_JOB_PHASE.TRANSIT,
       [NPC_JOB_PHASE.TRANSIT]: NPC_JOB_PHASE.APPROACH,
@@ -206,6 +210,7 @@ const PHASE_GRAPHS = {
   },
   salvor: {
     start: NPC_JOB_PHASE.COMMISSION,
+    cycle: NPC_JOB_PHASE.UNLOAD,
     next: {
       [NPC_JOB_PHASE.COMMISSION]: NPC_JOB_PHASE.TRANSIT,
       [NPC_JOB_PHASE.TRANSIT]: NPC_JOB_PHASE.APPROACH,
@@ -218,11 +223,13 @@ const PHASE_GRAPHS = {
   },
   tender: {
     start: NPC_JOB_PHASE.COMMISSION,
+    cycle: NPC_JOB_PHASE.APPROACH,
     next: {
       [NPC_JOB_PHASE.COMMISSION]: NPC_JOB_PHASE.DEPART,
       [NPC_JOB_PHASE.DEPART]: NPC_JOB_PHASE.TRANSIT,
       [NPC_JOB_PHASE.TRANSIT]: NPC_JOB_PHASE.APPROACH,
-      // APPROACH forks — client (idx 1) welds, home berth (idx 0) re-departs for the next call-out.
+      // Client (idx 1) welds instead of re-departing.
+      [NPC_JOB_PHASE.APPROACH]: NPC_JOB_PHASE.DEPART,
       [NPC_JOB_PHASE.WORK]: NPC_JOB_PHASE.RETURN,
       [NPC_JOB_PHASE.RETURN]: NPC_JOB_PHASE.APPROACH,
     },
@@ -248,10 +255,6 @@ const LEGAL_PHASES_BY_KIND = Object.fromEntries(
 );
 
 // ─── Small pure helpers ───────────────────────────────────────────────────────────────────────────
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 /** Finite AND non-negative — used for simTime, which must never go backwards even from a bad save. */
 function nonNegFinite(value, fallback = 0) {
@@ -341,10 +344,6 @@ function sanitizePayload(input, healed = null) {
   return cloneJSON(input);
 }
 
-function isPlainPos(p) {
-  return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-}
-
 // Optional route target references are durable symbolic identities, never live entity ids. Keep the
 // grammar deliberately small: a lower-case namespace plus one or more symbolic segments. Numeric
 // entity ids, coordinates, whitespace, placeholders, and coercible objects therefore fail closed at
@@ -367,7 +366,7 @@ function normalizeRoute(input) {
   for (let i = 0; i < input.length; i++) {
     const w = input[i];
     const pos = w && typeof w === 'object' ? w.pos : null;
-    if (!isPlainPos(pos)) return null;
+    if (!finiteXZ(pos)) return null;
     const id = typeof w.id === 'string' && w.id.length ? w.id : `wp${i}`;
     const waypoint = {
       id,
@@ -574,14 +573,6 @@ export function restoreJob(input) {
 // ─── Route geometry (shared by all kinds) ─────────────────────────────────────────────────────────
 
 /**
- * The index this job is currently sitting at (just arrived, or about to leave). Always a valid index
- * into job.route. For miner this toggles 0/1 (home/field); hauler advances forward; patrol wraps.
- */
-function originIndex(job) {
-  return job.routeIndex;
-}
-
-/**
  * The index the current transit/return leg is heading toward. Kind-specific:
  *   miner   — the OTHER endpoint of its two-way hop (0↔1).
  *   hauler  — routeIndex + 1, clamped (the destination is the final waypoint).
@@ -623,12 +614,12 @@ export function convoyPhaseIntent(job, startT, from) {
 export function transitTargetId(job) {
   if (!job || job.corrupt || !Array.isArray(job.route) || job.route.length < 2
       || (job.phase !== NPC_JOB_PHASE.TRANSIT && job.phase !== NPC_JOB_PHASE.RETURN)
-      || !waypoint(job, originIndex(job))) return null;
+      || !waypoint(job, job.routeIndex)) return null;
   return waypoint(job, targetIndex(job))?.id ?? null;
 }
 
 function headingToward(job, from, to) {
-  if (!isPlainPos(from) || !isPlainPos(to)) return finite(job.heading, 0);
+  if (!finiteXZ(from) || !finiteXZ(to)) return finite(job.heading, 0);
   return Math.atan2(to.z - from.z, to.x - from.x);
 }
 
@@ -640,19 +631,25 @@ function headingToward(job, from, to) {
  * appears exactly where it would have been had it been stepped live — never teleported, never reset.
  */
 export function routePosition(job) {
+  return routePositionInto(job, {});
+}
+
+export function routePositionInto(job, out) {
   if (!job || job.corrupt || !Array.isArray(job.route) || job.route.length < 2) return null;
-  const phase = job.phase;
-  if (phase === NPC_JOB_PHASE.TRANSIT || phase === NPC_JOB_PHASE.RETURN) {
-    const o = waypoint(job, originIndex(job));
-    const t = waypoint(job, targetIndex(job));
-    if (!o || !t) return o ? { x: o.pos.x, z: o.pos.z } : null;
-    const p = clamp01(job.progress);
-    return { x: o.pos.x + (t.pos.x - o.pos.x) * p, z: o.pos.z + (t.pos.z - o.pos.z) * p };
-  }
-  // stationary phases (commission/depart/approach/work/load/unload/hold/flee/complete) sit at the
-  // current waypoint. approach is a short final-close at the target, modeled as sitting at target.
   const here = waypoint(job, job.routeIndex);
-  return here ? { x: here.pos.x, z: here.pos.z } : null;
+  if (!here) return null;
+  const moving = job.phase === NPC_JOB_PHASE.TRANSIT || job.phase === NPC_JOB_PHASE.RETURN;
+  const target = moving && waypoint(job, targetIndex(job));
+  const pos = here.pos;
+  if (target) {
+    const p = clamp01(job.progress);
+    out.x = pos.x + (target.pos.x - pos.x) * p;
+    out.z = pos.z + (target.pos.z - pos.z) * p;
+  } else {
+    out.x = pos.x;
+    out.z = pos.z;
+  }
+  return out;
 }
 
 // ─── Phase durations & progress ───────────────────────────────────────────────────────────────────
@@ -676,7 +673,7 @@ function phaseDuration(job) {
       return job.dwellS;
     case NPC_JOB_PHASE.TRANSIT:
     case NPC_JOB_PHASE.RETURN: {
-      const o = waypoint(job, originIndex(job));
+      const o = waypoint(job, job.routeIndex);
       const t = waypoint(job, targetIndex(job));
       if (!o || !t) return job.approachS; // safety: degenerate leg → short finite duration
       const d = dist2D(o.pos, t.pos);
@@ -699,16 +696,17 @@ function phaseDuration(job) {
  * the returned intent list safe for the caller to mutate freely.
  */
 function emit(job, intents, sink, kind, payload) {
+  if (!intents && !sink) { job.sequence++; return; }
   const intent = { event: `npcjobs:${kind}`, jobId: job.id, kind: job.kind, seq: ++job.sequence, simTime: job.simTime };
   if (payload) {
     // Shallow-copy the top level (cheap) then deep-clone any nested payload/object fields that could
     // alias job state. Scalars (strings, numbers, booleans, null) and the top-level spread are safe.
     for (const key of Object.keys(payload)) {
       const v = payload[key];
-      intent[key] = (v && typeof v === 'object') ? cloneJSON(v) : v;
+      intent[key] = key === 'payload' || (v && typeof v === 'object') ? cloneJSON(v) : v;
     }
   }
-  intents.push(intent);
+  if (intents) intents.push(intent);
   if (typeof sink === 'function') {
     try {
       sink(intent);
@@ -727,31 +725,8 @@ function emit(job, intents, sink, kind, payload) {
 // structural rules are inlined below so the whole machine is readable in one place. This is what
 // makes miner / hauler / patrol genuinely different graphs rather than three labels on one loop.
 
-/**
- * Advance routeIndex for a transit/return completion, per kind. Returns the new routeIndex. This is
- * the only place routeIndex moves forward; every other phase leaves it alone.
- *   miner   — toggles 0↔1 (home↔field). The just-finished leg's target becomes the new origin.
- *   hauler  — steps +1 along the linear chain (clamped at the final waypoint).
- *   patrol  — wraps modulo N.
- */
-function advanceRouteIndex(job, finishedPhase) {
-  const n = job.route.length;
-  if (finishedPhase === NPC_JOB_PHASE.TRANSIT || finishedPhase === NPC_JOB_PHASE.RETURN) {
-    if (job.kind === NPC_JOB_KIND.MINER
-      || job.kind === NPC_JOB_KIND.SALVOR
-      || job.kind === NPC_JOB_KIND.TENDER) {
-      return job.routeIndex === 0 ? 1 : 0;
-    }
-    if (job.kind === NPC_JOB_KIND.PATROL || job.kind === NPC_JOB_KIND.SURVEYOR) {
-      return (job.routeIndex + 1) % n;
-    }
-    // hauler: linear
-    return job.routeIndex < n - 1 ? job.routeIndex + 1 : job.routeIndex;
-  }
-  return job.routeIndex;
-}
-
 function emitCompletionFor(job, intents, sink, finishedPhase) {
+  if (!intents && !sink) return emit(job, intents, sink, finishedPhase);
   const pos = routePosition(job);
   switch (finishedPhase) {
     case NPC_JOB_PHASE.COMMISSION:
@@ -761,7 +736,7 @@ function emitCompletionFor(job, intents, sink, finishedPhase) {
       emit(job, intents, sink, 'depart', { phase: finishedPhase, from: waypoint(job, job.routeIndex)?.id || null, pos });
       break;
     case NPC_JOB_PHASE.TRANSIT:
-      emit(job, intents, sink, 'transit', { phase: finishedPhase, from: waypoint(job, originIndex(job))?.id || null, to: waypoint(job, targetIndex(job))?.id || null, pos, heading: job.heading });
+      emit(job, intents, sink, 'transit', { phase: finishedPhase, from: waypoint(job, job.routeIndex)?.id || null, to: waypoint(job, targetIndex(job))?.id || null, pos, heading: job.heading });
       break;
     case NPC_JOB_PHASE.APPROACH:
       emit(job, intents, sink, 'approach', { phase: finishedPhase, target: waypoint(job, job.routeIndex)?.id || null, pos });
@@ -777,7 +752,7 @@ function emitCompletionFor(job, intents, sink, finishedPhase) {
       });
       break;
     case NPC_JOB_PHASE.LOAD:
-      emit(job, intents, sink, 'load', { phase: finishedPhase, completed: true, origin: waypoint(job, job.routeIndex)?.id || null, payload: cloneJSON(job.payload), pos });
+      emit(job, intents, sink, 'load', { phase: finishedPhase, completed: true, origin: waypoint(job, job.routeIndex)?.id || null, payload: job.payload, pos });
       break;
     case NPC_JOB_PHASE.UNLOAD:
       emit(job, intents, sink, 'unload', {
@@ -785,7 +760,7 @@ function emitCompletionFor(job, intents, sink, finishedPhase) {
         completed: true,
         waypointId: waypoint(job, job.routeIndex)?.id || null,
         destination: waypoint(job, job.routeIndex)?.id || null,
-        payload: cloneJSON(job.payload),
+        payload: job.payload,
         pos,
       });
       break;
@@ -793,7 +768,7 @@ function emitCompletionFor(job, intents, sink, finishedPhase) {
       // RETURN completes on ARRIVAL at the destination (home for a miner). The `to` field must name
       // the destination actually reached (targetIndex), and `from` the origin the leg left. Using
       // routeIndex here would name the origin (field) and lie about where the job arrived.
-      const from = waypoint(job, originIndex(job));
+      const from = waypoint(job, job.routeIndex);
       const to = waypoint(job, targetIndex(job));
       emit(job, intents, sink, 'return', { phase: finishedPhase, from: from?.id || null, to: to?.id || null, pos });
       break;
@@ -812,236 +787,98 @@ function emitCompletionFor(job, intents, sink, finishedPhase) {
   }
 }
 
-/**
- * Resolve the successor phase for a just-finished phase, applying the kind's structural rules. This
- * is where the three graphs genuinely diverge:
- *
- *   miner (cyclic two-place):
- *     commission→transit, transit→approach, approach→work|unload (WORK at field idx 1, UNLOAD at
- *     home idx 0), work→return, return→approach, unload→transit (loop++). Never terminates.
- *
- *   hauler (linear, terminal):
- *     commission→load, load→depart, depart→transit, transit→approach when the final waypoint is
- *     reached else transit→transit (advance routeIndex), approach→unload, unload→complete. Terminates.
- *
- *   patrol (cyclic N-place):
- *     commission→transit, transit→approach, approach→hold, hold→transit (wrap routeIndex, loop++ on
- *     wrap to 0). Never terminates.
- *
- * Mutates job.routeIndex / job.loopCount as needed and returns the new phase. Emits the loop `cycle`
- * marker exactly when a circuit completes (miner unload→transit, patrol wrap-to-0). The per-phase
- * completion intent is emitted by the caller (transition) BEFORE this runs.
- */
-function successorPhase(job, finishedPhase, intents, sink) {
-  const k = job.kind;
-  const graph = PHASE_GRAPHS[k];
-
-  // Transit/return first move the origin forward to the leg's target, then route to the successor.
-  if (finishedPhase === NPC_JOB_PHASE.TRANSIT || finishedPhase === NPC_JOB_PHASE.RETURN) {
-    job.routeIndex = advanceRouteIndex(job, finishedPhase);
+// A completed leg arrives at the same waypoint routePosition() was approaching.
+// Only forks and cycle markers live here. Ordinary edges come from PHASE_GRAPHS.
+function successorPhase(job, finished, intents, sink) {
+  const kind = job.kind;
+  const graph = PHASE_GRAPHS[kind];
+  if (finished === NPC_JOB_PHASE.TRANSIT || finished === NPC_JOB_PHASE.RETURN) {
+    job.routeIndex = targetIndex(job) ?? job.routeIndex;
+    if (kind === NPC_JOB_KIND.HAULER && finished === NPC_JOB_PHASE.TRANSIT
+        && job.routeIndex < job.route.length - 1) return NPC_JOB_PHASE.TRANSIT;
   }
 
-  // Kind-specific divergences (these are the structural differences, not labels):
-  if (k === NPC_JOB_KIND.MINER) {
-    if (finishedPhase === NPC_JOB_PHASE.APPROACH) {
-      // Arrived at the field (idx 1) → mine; arrived home (idx 0) → unload.
+  if (finished === NPC_JOB_PHASE.APPROACH) {
+    if (kind === NPC_JOB_KIND.MINER || kind === NPC_JOB_KIND.SALVOR) {
       return job.routeIndex === 1 ? NPC_JOB_PHASE.WORK : NPC_JOB_PHASE.UNLOAD;
     }
-    if (finishedPhase === NPC_JOB_PHASE.UNLOAD) {
-      job.loopCount += 1;
-      emit(job, intents, sink, 'cycle', { loopCount: job.loopCount, at: waypoint(job, 0)?.id || null });
-      return NPC_JOB_PHASE.TRANSIT;
-    }
+    if (kind === NPC_JOB_KIND.TENDER && job.routeIndex === 1) return NPC_JOB_PHASE.WORK;
   }
-  if (k === NPC_JOB_KIND.HAULER) {
-    if (finishedPhase === NPC_JOB_PHASE.TRANSIT) {
-      // If we just arrived at the final waypoint, approach for unload; otherwise keep transiting.
-      return job.routeIndex >= job.route.length - 1 ? NPC_JOB_PHASE.APPROACH : NPC_JOB_PHASE.TRANSIT;
-    }
-    if (finishedPhase === NPC_JOB_PHASE.UNLOAD) {
-      return NPC_JOB_PHASE.COMPLETE;
-    }
+
+  // Barges finish on unload, tenders on reaching home, circuits after the last stop at 0.
+  if (finished === graph.cycle && (!graph.circuit || job.routeIndex === 0)) {
+    job.loopCount += 1;
+    emit(job, intents, sink, 'cycle', { loopCount: job.loopCount, at: waypoint(job, 0)?.id || null });
   }
-  if (k === NPC_JOB_KIND.SURVEYOR) {
-    if (finishedPhase === NPC_JOB_PHASE.WORK) {
-      // A circuit closes when the next mark is the first one again — a survey sweep is only a sweep
-      // once it has come back round, and that is what the crew logs.
-      if (job.routeIndex === 0) {
-        job.loopCount += 1;
-        emit(job, intents, sink, 'cycle', { loopCount: job.loopCount, at: waypoint(job, 0)?.id || null });
-      }
-      return NPC_JOB_PHASE.TRANSIT;
-    }
-  }
-  if (k === NPC_JOB_KIND.SALVOR) {
-    if (finishedPhase === NPC_JOB_PHASE.APPROACH) {
-      // Arrived at the wreck (idx 1) → cut; arrived home (idx 0) → put the pieces on the scales.
-      return job.routeIndex === 1 ? NPC_JOB_PHASE.WORK : NPC_JOB_PHASE.UNLOAD;
-    }
-    if (finishedPhase === NPC_JOB_PHASE.UNLOAD) {
-      job.loopCount += 1;
-      emit(job, intents, sink, 'cycle', { loopCount: job.loopCount, at: waypoint(job, 0)?.id || null });
-      return NPC_JOB_PHASE.TRANSIT;
-    }
-  }
-  if (k === NPC_JOB_KIND.TENDER) {
-    if (finishedPhase === NPC_JOB_PHASE.APPROACH) {
-      // At the client (idx 1) → open the hull and weld. Back at the berth (idx 0) → the call-out is
-      // over, so re-DEPART for the next one. That second DEPART is why a tender's cycle is visibly
-      // different from a barge's: it undocks properly every single time.
-      if (job.routeIndex === 1) return NPC_JOB_PHASE.WORK;
-      job.loopCount += 1;
-      emit(job, intents, sink, 'cycle', { loopCount: job.loopCount, at: waypoint(job, 0)?.id || null });
-      return NPC_JOB_PHASE.DEPART;
-    }
-  }
-  if (k === NPC_JOB_KIND.PATROL) {
-    if (finishedPhase === NPC_JOB_PHASE.HOLD) {
-      // wrap the circuit; count a loop when we return to waypoint 0
-      if (job.routeIndex === 0) {
-        job.loopCount += 1;
-        emit(job, intents, sink, 'cycle', { loopCount: job.loopCount, at: waypoint(job, 0)?.id || null });
-      }
-      return NPC_JOB_PHASE.TRANSIT;
-    }
-  }
-  // default: the static successor from the kind's graph
-  return graph.next[finishedPhase] || NPC_JOB_PHASE.COMMISSION;
+  return graph.next[finished] || NPC_JOB_PHASE.COMMISSION;
 }
 
 // ─── The canonical advance engine ─────────────────────────────────────────────────────────────────
 
 /**
- * Advance a job by dt seconds. THIS IS THE WHOLE MACHINE. It is called for both materialized
- * (on-screen, fixed-step) and virtualized (offscreen, aggregated) jobs — there is no second path.
- *
- * Algorithm: while dt remains and the phase is auto-leavable, compute the seconds left in the
- * current phase from (1 - progress) * phaseDuration. If dt is less than that, advance progress
- * linearly and consume all dt. Otherwise burn the residual, set progress to exactly 1, emit the
- * phase-completion intent ONCE, transition to the successor phase (resetting progress to 0), and
- * continue with the leftover dt.
- *
- * Decomposability: progress is affine in dt within a phase; transitions are deterministic boundary
- * events with one emitted intent each; and simTime NEVER advances past the last transition that was
- * actually processed. Therefore for any a,b >= 0:
- *     advance(j,a); advance(j,b)  ≡  advance(j, a+b)
- * in final state and in the concatenation of the two returned intent lists, PROVIDED neither call
- * is truncated (see TRUNCATION below). When both stay under the cap, the proof is: the boundary
- * times and successor selections depend only on (phase, progress, routeIndex), which the two paths
- * visit in the same order, and simTime is set to the last crossing in both.
- *
- * TRUNCATION (the safety valve, honestly reported): a pathologically large dt can carry more
- * transitions than MAX_TRANSITIONS_PER_ADVANCE. Rather than silently advance the clock past the
- * unprocessed transitions (which would break decomposability and lie about how far the job got),
- * advance() stops at the cap: simTime is set to the LAST crossing actually processed, the unprocessed
- * remainder is left, and a `truncated` intent {requestedDt, processedDt, remainingDt} is emitted so
- * the caller can observe and resume with advance(job, remainingDt). Real gameplay never truncates;
- * the cap exists only to bound corrupt input. See `isTruncated(intent)`.
- *
- * @param {object} job   a record from createJob/normalizeJob
- * @param {number} dt    seconds to advance (>= 0); dt === 0 is a strict no-op
- * @param {(intent)=>void} [sink]  optional caller sink (e.g. a future bus bridge); never required
- * @returns {object[]} the intents emitted by this call, in order, each stamped with a unique seq.
- *                     The final intent may be a `truncated` marker if the transition cap was reached.
+ * Advance by dt seconds, returning ordered intents and optionally delivering each to a sink.
+ * Steps compose across phase boundaries. A truncated final event reports the unconsumed
+ * time if the transition cap binds or the next phase has no valid duration.
  */
 export function advance(job, dt, sink) {
-  if (!job || job.corrupt) return [];
-  if (!Number.isFinite(dt) || dt < 0) return [];
-  if (dt === 0) return []; // strict no-op; preserves decomposability at the boundary
-
-  const base = nonNegFinite(job.simTime, 0);
-
-  // FLEE and COMPLETE do not transition, but time still passes. simTime advances by the FULL dt here
-  // because there are no transitions to discard — this is the one case where advancing past the last
-  // (nonexistent) transition is honest, and it is what makes terminal-job decomposability hold.
-  if (job.phase === NPC_JOB_PHASE.FLEE || job.phase === NPC_JOB_PHASE.COMPLETE) {
-    job.simTime = base + dt;
-    return [];
-  }
-
   const intents = [];
+  stepJob(job, dt, sink, intents);
+  return intents;
+}
+
+/**
+ * Runtime form of advance(). Live jobs deliver to the bus without retaining a second list.
+ * With no sink, offscreen jobs advance sequence numbers without building replay events.
+ * Returns seconds still due if the transition cap bound, zero when finished or stuck.
+ */
+export function advanceJobClock(job, dt, sink) {
+  return stepJob(job, dt, sink, null);
+}
+
+function stepJob(job, dt, sink, intents) {
+  if (!job || job.corrupt || !Number.isFinite(dt) || dt <= 0) return 0;
+  const base = nonNegFinite(job.simTime, 0);
   let remaining = dt;
   let transitions = 0;
-  // simTime is set to each crossing as we process it. After the loop, simTime holds the last crossing
-  // we actually reached — NEVER base+dt unless we processed the whole interval OR landed in a terminal
-  // phase (where the remaining time passes harmlessly). This is the invariant that makes truncation
-  // honest and decomposability exact.
   let lastCrossing = base;
-  // Why the loop ended — distinguished so the post-loop logic can tell a legitimate terminal stop
-  // (NOT truncation; remaining time passes) from a safety-valve stop (IS truncation; simTime freezes).
-  let reachedTerminal = false;
-  let degenerate = false; // a phase with non-finite/<=0 duration: the job is stuck, report it
+  let degenerate = false;
 
   while (remaining > 0 && transitions < MAX_TRANSITIONS_PER_ADVANCE) {
     const phase = job.phase;
-    if (phase === NPC_JOB_PHASE.FLEE || phase === NPC_JOB_PHASE.COMPLETE) { reachedTerminal = true; break; }
-
+    if (phase === NPC_JOB_PHASE.FLEE || phase === NPC_JOB_PHASE.COMPLETE) break;
     const dur = phaseDuration(job);
-    if (!Number.isFinite(dur) || dur <= 0) { degenerate = true; break; } // never divide by zero/NaN
+    if (!Number.isFinite(dur) || dur <= 0) { degenerate = true; break; }
 
+    // Include boundaries within rounding noise of a whole fixed step.
     const leftInPhase = Math.max((1 - job.progress) * dur, 0);
-
-    // Treat `remaining` within float-noise of `leftInPhase` as reaching the boundary exactly. Without
-    // this, a dt that should land on the boundary (e.g. the last 1/60 step of a phase whose duration
-    // is a multiple of 1/60) takes the partial path due to ~1e-16 float error, never firing the
-    // completion intent.
-    const boundaryTol = BOUNDARY_EPS * Math.max(1, dur);
-    if (remaining < leftInPhase - boundaryTol) {
-      // Partial advance within the current phase. Progress is linear in dt; consume all remaining.
+    if (remaining < leftInPhase - BOUNDARY_EPS * Math.max(1, dur)) {
       job.progress = clamp01(job.progress + remaining / dur);
-      lastCrossing = base + dt; // full dt consumed within the phase
-      remaining = 0;
-      break;
+      job.simTime = base + dt;
+      return 0;
     }
 
-    // Reach the boundary: pin progress to 1, consume exactly leftInPhase of time, then transition.
     job.progress = 1;
     remaining = Math.max(0, remaining - leftInPhase);
-    const crossingTime = base + (dt - remaining);
-    lastCrossing = crossingTime;
-    const savedSimTime = job.simTime;
-    job.simTime = crossingTime;
+    lastCrossing = base + (dt - remaining);
+    job.simTime = lastCrossing;
     transition(job, intents, sink, phase);
-    job.simTime = savedSimTime;
     transitions += 1;
-    // If the transition landed us in FLEE/COMPLETE, the next loop iteration's guard will catch it;
-    // but we also set reachedTerminal here so the post-loop knows remaining-time-passes applies.
-    if (job.phase === NPC_JOB_PHASE.FLEE || job.phase === NPC_JOB_PHASE.COMPLETE) reachedTerminal = true;
   }
 
-  if (reachedTerminal) {
-    // A legitimate terminal stop (job completed or fled mid-interval): time passes for the rest of
-    // dt with no further transitions. This is honest (there is nothing to discard) and is what makes
-    // terminal-job decomposability hold (live-stepping a completed hauler agrees with one aggregated
-    // step that reaches completion partway through). NOT a truncation.
-    job.simTime = base + dt;
-    if (!Number.isFinite(job.progress)) job.progress = 0;
-    return intents;
-  }
+  // Time keeps passing after a legitimate terminal stop, even on the final allowed transition.
+  const terminal = job.phase === NPC_JOB_PHASE.FLEE || job.phase === NPC_JOB_PHASE.COMPLETE;
+  job.simTime = terminal ? base + dt : lastCrossing;
+  if ((!terminal || transitions) && !Number.isFinite(job.progress)) job.progress = 0;
+  const capped = !terminal && transitions >= MAX_TRANSITIONS_PER_ADVANCE && remaining > BOUNDARY_EPS;
+  if (!capped && !degenerate) return 0;
 
-  // Non-terminal stop. simTime is the last crossing we genuinely reached. If we processed the whole
-  // interval (remaining === 0), lastCrossing === base + dt. If we hit the cap or a degenerate phase,
-  // simTime freezes at the last crossing so the caller sees exactly how far the job got.
-  job.simTime = lastCrossing;
-  if (!Number.isFinite(job.progress)) job.progress = 0;
-
-  // HONEST TRUNCATION SIGNAL. Only the safety-valve stops emit `truncated`: the transition cap bound
-  // (a pathologically large dt) or a degenerate phase (the job is stuck). simTime already reflects
-  // the last real crossing, so the caller can resume deterministically with advance(job, remaining).
-  // A normal full-interval stop (remaining === 0) emits nothing.
-  const capped = transitions >= MAX_TRANSITIONS_PER_ADVANCE && remaining > BOUNDARY_EPS;
-  if (capped || degenerate) {
-    const processedDt = Math.max(0, lastCrossing - base);
-    emit(job, intents, sink, 'truncated', {
-      reason: degenerate ? 'degenerate_phase' : 'transition_cap',
-      requestedDt: dt,
-      processedDt,
-      remainingDt: Math.max(0, dt - processedDt),
-      atTransitionCap: capped,
-    });
-  }
-
-  return intents;
+  const processedDt = Math.max(0, lastCrossing - base);
+  const remainingDt = Math.max(0, dt - processedDt);
+  emit(job, intents, sink, 'truncated', {
+    reason: degenerate ? 'degenerate_phase' : 'transition_cap',
+    requestedDt: dt, processedDt, remainingDt, atTransitionCap: capped,
+  });
+  return capped ? remainingDt : 0;
 }
 
 /** True if this intent is the truncation safety-valve marker emitted by advance(). */
@@ -1065,7 +902,7 @@ function transition(job, intents, sink, finishedPhase) {
 
   // 3. On entering a transit/return phase, face the new target so materialization is truthful.
   if (next === NPC_JOB_PHASE.TRANSIT || next === NPC_JOB_PHASE.RETURN) {
-    const o = waypoint(job, originIndex(job));
+    const o = waypoint(job, job.routeIndex);
     const t = waypoint(job, targetIndex(job));
     if (o && t) job.heading = headingToward(job, o.pos, t.pos);
   }
@@ -1076,7 +913,7 @@ function transition(job, intents, sink, finishedPhase) {
   }
   // Hauler terminal: announce completion with the payload descriptor (cargo owner applies it).
   if (next === NPC_JOB_PHASE.COMPLETE) {
-    emit(job, intents, sink, 'complete', { payload: cloneJSON(job.payload) });
+    emit(job, intents, sink, 'complete', { payload: job.payload });
   }
 
   // 5. Every phase starts at progress 0.

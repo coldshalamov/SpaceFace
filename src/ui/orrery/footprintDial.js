@@ -37,6 +37,7 @@ import { injectOrrery } from './tokens.js';
 import { rollTo } from './text.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { heatLevelFor, heatClearSecondsForLevel, heatRadiusForLevel, heatZoneInCurrentSector, wantedTierInfo, THRESHOLD } from '../../systems/heat.js';
+import { clampNumber, numberOr, round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-footprint-dial-style';
 const BONE = '236 230 216';
@@ -61,10 +62,7 @@ export const CLOCK_FULL = (() => { let s = 0; for (let l = 1; l <= LEVELS; l += 
 /** The first trace (or scrub) of a session retires the at-rest hint. */
 let hintRetired = false;
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const clamp01 = (v) => clamp(Number.isFinite(v) ? v : 0, 0, 1);
-const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
-const f = (n) => Math.round(n * 100) / 100;
+const clamp01 = (v) => clampNumber(Number.isFinite(v) ? v : 0, 0, 1);
 
 export function heatAngle(value) {
   return HEAT_FROM + HEAT_SWEEP * clamp01(value);
@@ -85,19 +83,19 @@ function levelValue(level) {
  */
 export function heatReading(state) {
   const player = (state && state.player) || {};
-  const heat = clamp01(num(player.heat));
+  const heat = clamp01(numberOr(player.heat));
   const level = heatLevelFor(heat);
   const tier = wantedTierInfo(heat);
   const zone = heatZoneInCurrentSector(state) || {};
-  const radius = num(zone.radius) || heatRadiusForLevel(level);
-  const clearAfter = num(zone.clearAfterS) || heatClearSecondsForLevel(level);
-  const outsideS = Math.max(0, num(zone.outsideS));
+  const radius = numberOr(zone.radius) || heatRadiusForLevel(level);
+  const clearAfter = numberOr(zone.clearAfterS) || heatClearSecondsForLevel(level);
+  const outsideS = Math.max(0, numberOr(zone.outsideS));
   const entity = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
   const docked = !!((player.flags && player.flags.docked) || (entity && entity.flags && entity.flags.docked));
   let outside = false;
   if (zone.active && entity && entity.pos && zone.center) {
-    const dx = num(entity.pos.x) - num(zone.center.x);
-    const dz = num(entity.pos.z) - num(zone.center.z);
+    const dx = numberOr(entity.pos.x) - numberOr(zone.center.x);
+    const dz = numberOr(entity.pos.z) - numberOr(zone.center.z);
     outside = dx * dx + dz * dz > radius * radius;
   }
   let held = null;
@@ -133,7 +131,7 @@ export function escapeSegments(rd) {
     level: rd.level,
     from: running ? rd.head : rd.heat,
     to: rd.dropTo,
-    dur: Math.max(0, num(rd.clearAfter) - (running ? num(rd.outsideS) : 0)),
+    dur: Math.max(0, numberOr(rd.clearAfter) - (running ? numberOr(rd.outsideS) : 0)),
   });
   for (let l = rd.level - 1; l >= 1; l -= 1) {
     segs.push({ level: l, from: levelValue(l), to: l <= 1 ? 0 : levelValue(l - 1), dur: heatClearSecondsForLevel(l) });
@@ -150,12 +148,12 @@ export function escapeTotal(rd) {
 export function heatAfter(rd, t) {
   const segs = escapeSegments(rd);
   const total = segs.reduce((sum, s) => sum + s.dur, 0);
-  let left = Math.max(0, num(t));
+  let left = Math.max(0, numberOr(t));
   for (let i = 0; i < segs.length; i += 1) {
     const s = segs[i];
     if (left < s.dur) {
       const p = s.dur > 0 ? left / s.dur : 1;
-      return { head: s.from - p * (s.from - s.to), heat: i === 0 ? rd.heat : levelValue(s.level), level: s.level, remaining: total - Math.max(0, num(t)) };
+      return { head: s.from - p * (s.from - s.to), heat: i === 0 ? rd.heat : levelValue(s.level), level: s.level, remaining: total - Math.max(0, numberOr(t)) };
     }
     left -= s.dur;
   }
@@ -165,7 +163,7 @@ export function heatAfter(rd, t) {
 /** The seconds outside it takes the drawn head to reach `value` (its inverse; 0 above the head). */
 export function timeToValue(rd, value) {
   const segs = escapeSegments(rd);
-  const v = clamp01(num(value));
+  const v = clamp01(numberOr(value));
   let acc = 0;
   for (const s of segs) {
     if (v >= s.to - 1e-9) {
@@ -178,7 +176,7 @@ export function timeToValue(rd, value) {
   return acc;
 }
 
-const CSS = `
+const buildStyles = () => `
 .fp-dial { position:relative; width:100%; height:100%; min-width:0; min-height:0; isolation:isolate; touch-action:none; user-select:none; -webkit-user-select:none; }
 .fp-dial.is-dragging { cursor:grabbing; }
 .fp-dial__pool { position:absolute; border-radius:50%; pointer-events:none; z-index:-1;
@@ -342,23 +340,23 @@ html.sf-reduce-motion .fp-sector.is-settles .fp-sector__edge { animation:none; }
 /** Geometry for a dial in a w x h box: every ring's radius and width in CSS px. */
 export function dialGeometry(w, h) {
   const S = Math.max(0, Math.min(w, h));
-  const M = clamp(S * 0.062, 36, 52);
+  const M = clampNumber(S * 0.062, 36, 52);
   const R = Math.max(40, S / 2 - M);
-  const B = clamp(R * 0.064, 17, 26);
-  const gap = clamp(R * 0.05, 12, 20);
-  const SB = clamp(R * 0.074, 19, 30);
+  const B = clampNumber(R * 0.064, 17, 26);
+  const gap = clampNumber(R * 0.05, 12, 20);
+  const SB = clampNumber(R * 0.074, 19, 30);
   const rB = R - B / 2;
   const rShoe = R - B - gap / 2;
   const rS = R - B - gap - SB / 2;
-  const tok = Math.round(clamp(R * 0.116, 32, 56));
-  const rTok = rS - SB / 2 - tok / 2 - clamp(R * 0.03, 7, 14);
-  const clockW = clamp(R * 0.03, 9, 14);
+  const tok = Math.round(clampNumber(R * 0.116, 32, 56));
+  const rTok = rS - SB / 2 - tok / 2 - clampNumber(R * 0.03, 7, 14);
+  const clockW = clampNumber(R * 0.03, 9, 14);
   // On a short dial (R under ~157: a 390-500 px tall window) the 96px hub floor ran the escape clock through the source
   // band and the hub's lines across the band's names. There the hub shrinks to sit inside the band, and whenever it
   // shrinks the dial is `small`: the hub keeps the heat and its tier, and the lines the title already says step aside
   // (see CSS). The full hub's lines need the whole 96px floor: a capped 80-95px hub kept them and ran the clears and
   // bounty lines across the clock ring (1024x468-499).
-  const hubFloor = clamp(R * 0.5, 96, 260);
+  const hubFloor = clampNumber(R * 0.5, 96, 260);
   const hubR = Math.min(hubFloor, Math.max(48, rS - SB / 2 - clockW - 4));
   const small = hubR < hubFloor;
   // The crest pads sit between the escape clock (its band and ticks) and the source band. On a dial under ~510px
@@ -368,7 +366,7 @@ export function dialGeometry(w, h) {
   const tokens = rTok - tok * 0.59 - 2 >= hubR + clockW + 9;
   const arm0 = hubR + 4;
   const arm1 = tokens ? rTok - tok * 0.62 - 3 : rS - SB / 2 - 3;
-  const ts = clamp(R / 380, 1, 1.35);
+  const ts = clampNumber(R / 380, 1, 1.35);
   return { S, M, cx: w / 2, cy: h / 2, R, B, gap, SB, rB, rShoe, rS, tok, rTok, tokens, hubR, clockW, arm0, arm1, ts, small };
 }
 
@@ -395,10 +393,10 @@ export function sectorLayout(sources) {
   const openList = list.filter((s) => s.open);
   const sliver = settledCount ? Math.min(SLIVER, (openList.length ? 150 : 220) / settledCount) : 0;
   const openSpan = openList.length ? 360 - sliver * settledCount : 0;
-  const openTotal = openList.reduce((sum, s) => sum + Math.max(0.0001, num(s.weight, 1)), 0) || 1;
+  const openTotal = openList.reduce((sum, s) => sum + Math.max(0.0001, numberOr(s.weight, 1)), 0) || 1;
   let a = 0;
   const sectors = list.map((s) => {
-    const span = s.open ? (openSpan * Math.max(0.0001, num(s.weight, 1))) / openTotal : sliver;
+    const span = s.open ? (openSpan * Math.max(0.0001, numberOr(s.weight, 1))) / openTotal : sliver;
     const out = { id: s.id, open: !!s.open, from: a, to: a + span, mid: a + span / 2, span };
     a += span;
     return out;
@@ -422,7 +420,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
   const doc = host && host.ownerDocument;
   if (!doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('fp-dial');
   host.classList.toggle('is-hint-retired', hintRetired);
 
@@ -502,37 +500,37 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     if (!(w > 40) || !(h > 40)) { geo = null; return; }
     geo = dialGeometry(w, h);
     const g = geo;
-    layer.setAttribute('viewBox', `0 0 ${f(w)} ${f(h)}`);
+    layer.setAttribute('viewBox', `0 0 ${round2(w)} ${round2(h)}`);
     layer.textContent = '';
     const poolR = g.R + g.M * 0.95;
-    Object.assign(pool.style, { left: `${f(g.cx - poolR)}px`, top: `${f(g.cy - poolR)}px`, width: `${f(poolR * 2)}px`, height: `${f(poolR * 2)}px` });
-    hub.style.left = `${f(g.cx)}px`;
-    hub.style.top = `${f(g.cy)}px`;
-    host.style.setProperty('--fp-hub-n', `${Math.round(g.small ? clamp(g.hubR * 0.8, 40, 58) : clamp(g.R * 0.38, 58, 156))}px`);
+    Object.assign(pool.style, { left: `${round2(g.cx - poolR)}px`, top: `${round2(g.cy - poolR)}px`, width: `${round2(poolR * 2)}px`, height: `${round2(poolR * 2)}px` });
+    hub.style.left = `${round2(g.cx)}px`;
+    hub.style.top = `${round2(g.cy)}px`;
+    host.style.setProperty('--fp-hub-n', `${Math.round(g.small ? clampNumber(g.hubR * 0.8, 40, 58) : clampNumber(g.R * 0.38, 58, 156))}px`);
     host.style.setProperty('--fp-hub-w', `${Math.round(g.hubR * (g.small ? 1.76 : 1.56))}px`);
     // a small dial's settled slivers stand ~.28 rS apart, so their keys narrow to that pitch (never under 24px)
-    host.style.setProperty('--fp-key', `${Math.round(g.small ? clamp(g.rS * 0.27, 24, g.SB + 18) : g.SB + 18)}px`);
+    host.style.setProperty('--fp-key', `${Math.round(g.small ? clampNumber(g.rS * 0.27, 24, g.SB + 18) : g.SB + 18)}px`);
     host.style.setProperty('--fp-tok', `${g.tok}px`);
     // the dial's words grow with it past the 1920 size (never below the 12 px floor)
-    host.style.setProperty('--fp-ts', String(f(g.ts)));
+    host.style.setProperty('--fp-ts', String(round2(g.ts)));
     host.classList.toggle('is-small', g.small);
 
     // ---- the bezel ----
     const bz = svg('g', { class: 'fp-dial__bezel' });
-    bz.appendChild(svg('path', { d: arcD(g.cx, g.cy, g.rB, HEAT_FROM, HEAT_FROM + HEAT_SWEEP), class: 'fp-bezel', 'stroke-width': f(g.B), pathLength: 1 }));
+    bz.appendChild(svg('path', { d: arcD(g.cx, g.cy, g.rB, HEAT_FROM, HEAT_FROM + HEAT_SWEEP), class: 'fp-bezel', 'stroke-width': round2(g.B), pathLength: 1 }));
     // the lit segments (one per scale division) and their bloom, painted from the reading
     const segBloom = svg('g', {});
     const segs = svg('g', {});
     const segEls = [];
     for (let i = 0; i < DIVS; i += 1) {
-      const bloom = svg('path', { class: 'fp-seg-bloom', 'stroke-width': f(g.B + 12), d: 'M 0 0' });
-      const seg = svg('path', { class: 'fp-seg', 'stroke-width': f(g.B), d: 'M 0 0' });
+      const bloom = svg('path', { class: 'fp-seg-bloom', 'stroke-width': round2(g.B + 12), d: 'M 0 0' });
+      const seg = svg('path', { class: 'fp-seg', 'stroke-width': round2(g.B), d: 'M 0 0' });
       segBloom.appendChild(bloom);
       segs.appendChild(seg);
       segEls.push({ seg, bloom });
     }
     // the part already cooled: ONE continuous arc of ice from the needle to the heat
-    const cool = svg('path', { class: 'fp-cool', 'stroke-width': f(g.B), d: 'M 0 0' });
+    const cool = svg('path', { class: 'fp-cool', 'stroke-width': round2(g.B), d: 'M 0 0' });
     bz.append(segBloom, segs, cool);
     bz.appendChild(svg('path', { d: arcD(g.cx, g.cy, g.R - 0.75, HEAT_FROM, HEAT_FROM + HEAT_SWEEP), class: 'fp-bezel-rim', pathLength: 1 }));
     bz.appendChild(svg('path', { d: arcD(g.cx, g.cy, g.R - g.B + 0.5, HEAT_FROM, HEAT_FROM + HEAT_SWEEP), class: 'fp-bezel-inner' }));
@@ -548,7 +546,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       const r0 = isStop ? g.R - g.B : g.R - g.B * 0.42;
       const [x0, y0] = polar(g.cx, g.cy, r0, a);
       const [x1, y1] = polar(g.cx, g.cy, g.R, a);
-      (isStop ? majors : cuts).push(`M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+      (isStop ? majors : cuts).push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
     }
     bz.appendChild(svg('path', { d: cuts.join(' '), class: 'fp-cut' }));
     bz.appendChild(svg('path', { d: majors.join(' '), class: 'fp-cut fp-cut--major' }));
@@ -557,7 +555,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       const a = heatAngle(l / LEVELS);
       const [x0, y0] = polar(g.cx, g.cy, g.R + 2, a);
       const [x1, y1] = polar(g.cx, g.cy, g.R + 9, a);
-      stops.push(`M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+      stops.push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
     }
     bz.appendChild(svg('path', { d: stops.join(' '), class: 'fp-stop' }));
     // the tier words ride inside the band, between their stops
@@ -586,7 +584,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     const wanted = svg('g', { class: 'fp-wanted' });
     const [wx0, wy0] = polar(g.cx, g.cy, g.R - g.B, aw);
     const [wx1, wy1] = polar(g.cx, g.cy, g.R + 11, aw);
-    wanted.appendChild(svg('path', { d: `M ${f(wx0)} ${f(wy0)} L ${f(wx1)} ${f(wy1)}`, class: 'fp-cut fp-cut--wanted' }));
+    wanted.appendChild(svg('path', { d: `M ${round2(wx0)} ${round2(wy0)} L ${round2(wx1)} ${round2(wy1)}`, class: 'fp-cut fp-cut--wanted' }));
     wanted.appendChild(circularText(g.cx, g.cy, rEng, 'Wanted', { startDeg: aw + 90, anchor: 'middle', upright: true, size: 12 }));
     bz.appendChild(wanted);
     layer.appendChild(bz);
@@ -595,9 +593,9 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     // ---- the escape clock on the hub's rim: a band with body, the seconds left lit, a cut at each drop ----
     const rim = svg('g', { class: 'fp-dial__hubrim' });
     const rc = g.hubR + g.clockW / 2;
-    rim.appendChild(svg('circle', { class: 'fp-clock-band', cx: f(g.cx), cy: f(g.cy), r: f(rc), 'stroke-width': f(g.clockW) }));
-    const clockBloom = svg('path', { class: 'fp-clock-bloom', 'stroke-width': f(g.clockW + 10), d: 'M 0 0' });
-    const clock = svg('path', { class: 'fp-clock', 'stroke-width': f(g.clockW), d: 'M 0 0' });
+    rim.appendChild(svg('circle', { class: 'fp-clock-band', cx: round2(g.cx), cy: round2(g.cy), r: round2(rc), 'stroke-width': round2(g.clockW) }));
+    const clockBloom = svg('path', { class: 'fp-clock-bloom', 'stroke-width': round2(g.clockW + 10), d: 'M 0 0' });
+    const clock = svg('path', { class: 'fp-clock', 'stroke-width': round2(g.clockW), d: 'M 0 0' });
     rim.append(clockBloom, clock);
     const clockCuts = [];
     let acc = 0;
@@ -605,7 +603,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       const a = (360 * acc) / CLOCK_FULL;
       const [x0, y0] = polar(g.cx, g.cy, g.hubR - 1, a);
       const [x1, y1] = polar(g.cx, g.cy, g.hubR + g.clockW + 1, a);
-      clockCuts.push(`M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+      clockCuts.push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
       acc += heatClearSecondsForLevel(l);
     }
     rim.appendChild(svg('path', { class: 'fp-clock-cut', d: clockCuts.join(' ') }));
@@ -615,7 +613,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       const len = i % 10 === 0 ? 7 : 3.5;
       const [x0, y0] = polar(g.cx, g.cy, g.hubR + g.clockW + 2, a);
       const [x1, y1] = polar(g.cx, g.cy, g.hubR + g.clockW + 2 + len, a);
-      ticks.push(`M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+      ticks.push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
     }
     rim.appendChild(svg('path', { class: 'fp-hubrim-ticks', d: ticks.join(' ') }));
     // the at-rest hint, retired by the first trace or scrub of the session
@@ -629,7 +627,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
 
     // ---- the source ring ----
     const sg = svg('g', { class: 'fp-dial__sources' });
-    sg.appendChild(svg('circle', { class: 'fp-srcring', cx: f(g.cx), cy: f(g.cy), r: f(g.rS), 'stroke-width': f(g.SB) }));
+    sg.appendChild(svg('circle', { class: 'fp-srcring', cx: round2(g.cx), cy: round2(g.cy), r: round2(g.rS), 'stroke-width': round2(g.SB) }));
     layer.appendChild(sg);
     bezel.sourcesG = sg;
 
@@ -643,19 +641,19 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     const shoeBloom = svg('path', { class: 'fp-hand__shoebloom', d: 'M 0 0' });
     const shoe = svg('path', { class: 'fp-hand__shoe', d: 'M 0 0' });
     const arm = svg('g', {});
-    const armD = `M ${f(g.cx)} ${f(g.cy - g.arm0)} L ${f(g.cx)} ${f(g.cy - g.arm1)}`;
+    const armD = `M ${round2(g.cx)} ${round2(g.cy - g.arm0)} L ${round2(g.cx)} ${round2(g.cy - g.arm1)}`;
     arm.appendChild(svg('path', { class: 'fp-hand__armbloom', d: armD }));
     arm.appendChild(svg('path', { class: 'fp-hand__arm', d: armD }));
-    arm.appendChild(svg('circle', { class: 'fp-hand__beadbloom', cx: f(g.cx), cy: f(g.cy - g.arm0), r: 8 }));
-    arm.appendChild(svg('circle', { class: 'fp-hand__bead', cx: f(g.cx), cy: f(g.cy - g.arm0), r: 4.5 }));
-    if (g.tokens) arm.appendChild(svg('circle', { class: 'fp-hand__ring', cx: f(g.cx), cy: f(g.cy - g.rTok), r: f(g.tok * 0.5 * 1.18 + 4) }));
+    arm.appendChild(svg('circle', { class: 'fp-hand__beadbloom', cx: round2(g.cx), cy: round2(g.cy - g.arm0), r: 8 }));
+    arm.appendChild(svg('circle', { class: 'fp-hand__bead', cx: round2(g.cx), cy: round2(g.cy - g.arm0), r: 4.5 }));
+    if (g.tokens) arm.appendChild(svg('circle', { class: 'fp-hand__ring', cx: round2(g.cx), cy: round2(g.cy - g.rTok), r: round2(g.tok * 0.5 * 1.18 + 4) }));
     // the grip: two ticks across the shoe, where a thumb would take the Hand
     const grip = [];
     for (const d of [-1.3, 1.3]) {
       const a = d * (180 / Math.PI) * (7 / g.rShoe) / 1.3;
       const [x0, y0] = polar(g.cx, g.cy, g.rShoe - 6, a);
       const [x1, y1] = polar(g.cx, g.cy, g.rShoe + 6, a);
-      grip.push(`M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+      grip.push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
     }
     arm.appendChild(svg('path', { class: 'fp-hand__grip', d: grip.join(' ') }));
     hg.append(shoeBloom, shoe, arm);
@@ -691,8 +689,8 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       const a1 = sec.to - gapDeg / 2;
       const sgEl = svg('g', { class: `fp-sector${src.open ? ' is-open' : ''}`, 'data-src': sec.id });
       const d = arcOf(g.rS, a0, a1);
-      sgEl.appendChild(svg('path', { class: 'fp-sector__bloom', d, 'stroke-width': f(g.SB + 14) }));
-      sgEl.appendChild(svg('path', { class: 'fp-sector__band', d, 'stroke-width': f(g.SB) }));
+      sgEl.appendChild(svg('path', { class: 'fp-sector__bloom', d, 'stroke-width': round2(g.SB + 14) }));
+      sgEl.appendChild(svg('path', { class: 'fp-sector__band', d, 'stroke-width': round2(g.SB) }));
       sgEl.appendChild(svg('path', { class: 'fp-sector__edge', d: arcOf(g.rS + g.SB / 2 - 1, a0, a1) }));
       // the source's word rides inside its band: the longest of its words that the band can hold
       const arcLen = (g.rS * Math.PI * Math.max(0, a1 - a0)) / 180;
@@ -706,7 +704,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       const cg = svg('g', { class: 'fp-clear' });
       const a0 = clearArc.from + (sectors.length ? gapDeg / 2 : 0);
       const a1 = clearArc.to - (sectors.length ? gapDeg / 2 : 0);
-      cg.appendChild(svg('path', { class: 'fp-clear__band', d: arcOf(g.rS, a0, a1), 'stroke-width': f(g.SB) }));
+      cg.appendChild(svg('path', { class: 'fp-clear__band', d: arcOf(g.rS, a0, a1), 'stroke-width': round2(g.SB) }));
       cg.appendChild(svg('path', { class: 'fp-clear__edge', d: arcOf(g.rS + g.SB / 2 - 1, a0, a1) }));
       // the clear arc's line, or its short word where a small dial's arc can't hold the line (never half a word);
       // on a small dial prefer the short word first so a near-full clear arc doesn't wrap a long sentence through the hub
@@ -746,8 +744,8 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       old.delete(sec.id);
       pad.className = `fp-token${src.open ? ' is-open' : ''}`;
       const [x, y] = polar(g.cx, g.cy, g.rTok, sec.mid);
-      pad.style.left = `${f(x)}px`;
-      pad.style.top = `${f(y)}px`;
+      pad.style.left = `${round2(x)}px`;
+      pad.style.top = `${round2(y)}px`;
       if (pad.parentNode !== tokensHost) tokensHost.appendChild(pad);
       tokenEls.set(sec.id, pad);
     }
@@ -772,8 +770,8 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       key.setAttribute('aria-label', `Source ${index + 1} of ${sources.length}: ${src.name || src.label || src.id}${src.open ? ', open' : ', settled'}`);
       key.tabIndex = src.id === tracedId ? 0 : -1;
       const [x, y] = polar(g.cx, g.cy, g.rS, sec.mid);
-      key.style.left = `${f(x)}px`;
-      key.style.top = `${f(y)}px`;
+      key.style.left = `${round2(x)}px`;
+      key.style.top = `${round2(y)}px`;
       key.addEventListener('focus', () => {
         setHover(src.id, true);
         if (src.id !== tracedId && typeof onTrace === 'function') { retireHint(); onTrace(src.id, { focus: true }); }
@@ -824,7 +822,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
       const sec = sectorOf(id);
       if (traced && sec && sectors.length > 1) {
         const a = (sec.mid - 90) * Math.PI / 180;
-        el.style.transform = `translate(${f(Math.cos(a) * lift)}px, ${f(Math.sin(a) * lift)}px)`;
+        el.style.transform = `translate(${round2(Math.cos(a) * lift)}px, ${round2(Math.sin(a) * lift)}px)`;
       } else {
         el.style.transform = '';
       }
@@ -844,7 +842,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     hand.g.style.display = empty ? 'none' : '';
     if (empty) return;
     const a = dragging ? dragAngle : angle.value;
-    hand.arm.setAttribute('transform', `rotate(${f(a)} ${f(g.cx)} ${f(g.cy)})`);
+    hand.arm.setAttribute('transform', `rotate(${round2(a)} ${round2(g.cx)} ${round2(g.cy)})`);
     const half = Math.max(3, Math.min(178, span.value / 2 - 1.2));
     const d = arcD(g.cx, g.cy, g.rShoe, a - half, a + half);
     hand.shoe.setAttribute('d', d);
@@ -862,24 +860,24 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     const delta = turn(from, GATE_DEG);
     const [gx, gy] = polar(g.cx, g.cy, r, GATE_DEG);
     const exitX = g.cx + g.R + g.M * 0.35;
-    const spineX = Math.max(exitX + 16, num(link.x, exitX + 40));
+    const spineX = Math.max(exitX + 16, numberOr(link.x, exitX + 40));
     // the gutter between the dial and the column: the link climbs there, clear of the column's words
-    const gutterX = clamp(num(link.gutter, spineX - 30), exitX + 4, spineX - 12);
-    const y0 = num(link.y0, gy);
-    const y1 = Math.max(y0, num(link.y1, gy));
-    const yJoin = clamp(gy, y0, y1);
-    let d = Math.abs(delta) > 0.5 ? arcD(g.cx, g.cy, r, from, from + delta) : `M ${f(gx)} ${f(gy)}`;
+    const gutterX = clampNumber(numberOr(link.gutter, spineX - 30), exitX + 4, spineX - 12);
+    const y0 = numberOr(link.y0, gy);
+    const y1 = Math.max(y0, numberOr(link.y1, gy));
+    const yJoin = clampNumber(gy, y0, y1);
+    let d = Math.abs(delta) > 0.5 ? arcD(g.cx, g.cy, r, from, from + delta) : `M ${round2(gx)} ${round2(gy)}`;
     if (Math.abs(yJoin - gy) > 1) {
       const dir = yJoin > gy ? 1 : -1;
       const elbow = Math.min(12, Math.abs(yJoin - gy) / 2);
-      d += ` L ${f(gutterX - elbow)} ${f(gy)} L ${f(gutterX)} ${f(gy + elbow * dir)} L ${f(gutterX)} ${f(yJoin - elbow * dir)} L ${f(gutterX + elbow)} ${f(yJoin)} L ${f(spineX)} ${f(yJoin)}`;
+      d += ` L ${round2(gutterX - elbow)} ${round2(gy)} L ${round2(gutterX)} ${round2(gy + elbow * dir)} L ${round2(gutterX)} ${round2(yJoin - elbow * dir)} L ${round2(gutterX + elbow)} ${round2(yJoin)} L ${round2(spineX)} ${round2(yJoin)}`;
     } else {
-      d += ` L ${f(spineX)} ${f(gy)}`;
+      d += ` L ${round2(spineX)} ${round2(gy)}`;
     }
     linkG.appendChild(svg('path', { class: 'fp-link__bloom', d }));
     linkG.appendChild(svg('path', { class: 'fp-link__core', d }));
     linkG.appendChild(svg('path', { class: 'fp-link__pulse', d, pathLength: 1 }));
-    linkG.appendChild(svg('circle', { class: 'fp-link__node', cx: f(spineX), cy: f(yJoin), r: 4 }));
+    linkG.appendChild(svg('circle', { class: 'fp-link__node', cx: round2(spineX), cy: round2(yJoin), r: 4 }));
   }
 
   /** What the bezel, the clock and the hub show: now, or the heat `scrubT` seconds ahead. */
@@ -912,7 +910,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
         alpha = 0.52 + 0.46 * t * t;
       }
       seg.setAttribute('d', d);
-      seg.style.strokeOpacity = f(alpha);
+      seg.style.strokeOpacity = round2(alpha);
       bloom.setAttribute('d', alpha > 0.7 ? d : 'M 0 0');
     }
     // the part already cooled, from the needle up to the heat on record: one arc
@@ -920,7 +918,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     const aHead = heatAngle(v.head);
     const [nx0, ny0] = polar(g.cx, g.cy, g.R - g.B - 5, aHead);
     const [nx1, ny1] = polar(g.cx, g.cy, g.R + 5, aHead);
-    const nd = cold ? 'M 0 0' : `M ${f(nx0)} ${f(ny0)} L ${f(nx1)} ${f(ny1)}`;
+    const nd = cold ? 'M 0 0' : `M ${round2(nx0)} ${round2(ny0)} L ${round2(nx1)} ${round2(ny1)}`;
     bezel.needle.setAttribute('d', nd);
     bezel.needleBloom.setAttribute('d', nd);
     for (const t of bezel.tiers) {
@@ -938,8 +936,8 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     needleKey.hidden = !canScrub;
     if (canScrub) {
       const [kx, ky] = polar(g.cx, g.cy, g.rB, aHead);
-      needleKey.style.left = `${f(kx)}px`;
-      needleKey.style.top = `${f(ky)}px`;
+      needleKey.style.left = `${round2(kx)}px`;
+      needleKey.style.top = `${round2(ky)}px`;
       needleKey.setAttribute('aria-label', `Escape clock: ${Math.ceil(escapeTotal(rd))} s to clean outside the search zone. Left or down waits longer; right or up comes back.`);
     }
     // the numeral rolls when the heat steps (or to the heat ahead while scrubbing); the clock rolls with the countdown
@@ -1010,12 +1008,12 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
     const a = sec.mid;
     const [x0, y0] = polar(g.cx, g.cy, g.rS + g.SB / 2 + 2, a);
     const [x1, y1] = polar(g.cx, g.cy, g.R + g.M * 0.8, a);
-    const d = `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`;
+    const d = `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`;
     bearingG.appendChild(svg('path', { class: 'fp-bearing__bloom', d }));
     bearingG.appendChild(svg('path', { class: 'fp-bearing__core', d }));
-    bearingG.appendChild(svg('circle', { class: 'fp-bearing__pip', cx: f(x1), cy: f(y1), r: 4 }));
+    bearingG.appendChild(svg('circle', { class: 'fp-bearing__pip', cx: round2(x1), cy: round2(y1), r: 4 }));
     const right = Math.sin(a * Math.PI / 180) >= 0;
-    const t = svg('text', { x: f(x1 + (right ? 10 : -10)), y: f(y1 + 4), 'text-anchor': right ? 'start' : 'end' });
+    const t = svg('text', { x: round2(x1 + (right ? 10 : -10)), y: round2(y1 + 4), 'text-anchor': right ? 'start' : 'end' });
     t.textContent = String(preview.bearing).toUpperCase();
     bearingG.appendChild(t);
   }
@@ -1023,7 +1021,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
   /** Scrub to `t` seconds ahead (null: back to now). */
   function setScrub(t) {
     const total = reading ? escapeTotal(reading) : 0;
-    const next = t == null || !(total > 0) ? null : clamp(t, 0, total);
+    const next = t == null || !(total > 0) ? null : clampNumber(t, 0, total);
     if (next === scrubT) return;
     scrubT = next;
     host.classList.toggle('is-scrubbing', scrubT != null);

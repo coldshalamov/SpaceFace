@@ -13,7 +13,7 @@ const CHEVRON = 'url("data:image/svg+xml,'
   )
   + '")';
 
-const CSS = `
+const buildStyles = () => `
 /* Search has one field, a scrolling result list and a fixed legend. */
 .sf-find .sf-find__pane {
   display: flex; flex-direction: column; box-sizing: border-box; width: min(620px, calc(100% - 24px));
@@ -194,6 +194,6 @@ html.sf-reduce-motion .sf-entity-link--row::after { transition: none; }
 /** Idempotent injection — called by the popup modules when they are created (uiRoot mount and
  *  the bench harness both go through createGlobalFind / createEntityLinks). */
 export function ensurePopupsLayout(doc = globalThis.document) {
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   injectMenuSlip(doc);
 }

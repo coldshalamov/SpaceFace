@@ -12,17 +12,7 @@ import { ensureCombatant } from '../src/combat/runtime.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
+import { makeFields } from './helpers/cryoFields.mjs';
 
 function boot() {
   const state = createGameState(7);

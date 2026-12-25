@@ -1,3 +1,4 @@
+import { finite, clampNumber } from '../core/math.js';
 import { isLagrangeSlingshot } from './lagrangeCrucible.js';
 // PQ-009 / SF-09: contact momentum -> combat and control consequences.
 //
@@ -6,6 +7,8 @@ import { isLagrangeSlingshot } from './lagrangeCrucible.js';
 // save state directly: control crosses physicsAuthority, damage crosses the combat kernel, and
 // transient episode/control state stays outside the entity graph.
 import { onSlamImpact } from '../combat/lineHeadBehaviors.js';
+import { entityListPosition } from '../core/entityQuery.js';
+import { gatherStepRadius, hasStepSpatialQuery } from '../core/spatialQuery.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { currentChainWreckWitness, HAUL_BALL_TAG, HAUL_THROW_TAG, isThrownMassTag } from '../combat/killCausality.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -44,7 +47,7 @@ import {
 import { appendCombatTrace } from '../combat/trace.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../data/telekinesis.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
@@ -149,7 +152,7 @@ const TEAROFF_SECOND_PIECE_COUNT = 14;
 // OVH-01c1 — the canonical Thump kick for juggernaut_shoulder_check: the medium concussion
 // cannon's authored impulsePerHit (read live so a data retune follows it).
 const PILOT_THUMP_KICK_MOMENTUM = (() => {
-  const def = WEAPONS.find((w) => w && w.id === 'wpn_concussion_cannon_m');
+  const def = WEAPON_BY_ID.get('wpn_concussion_cannon_m');
   return Number.isFinite(def && def.impulsePerHit) ? def.impulsePerHit : 920;
 })();
 
@@ -209,6 +212,34 @@ function igniteCarriedHit(state, kernel, target, flame) {
   kernel.statuses.schedule(target, runtime, {
     id: 'status_burning', stacks: 1, durationTicks: (3 + 2 * (flame - 1)) * 60,
   }, { attackerId: state.playerId, actionId: null, sustainedBurn: true });
+}
+
+function slamLineHead(state, thrown, speed, bus) {
+  try {
+    onSlamImpact(state, thrown, speed, bus, {
+      damageInRadius(center, radius) {
+        // The solver publishes its new poses before impacts. Keep shield-only,
+        // non-colliding targets and the roster order in the public hit list.
+        const list = state.entityList || [];
+        const hits = [];
+        const indexed = hasStepSpatialQuery(state);
+        const bodies = indexed ? gatherStepRadius(state, center, radius + 1e-6, hits) : list;
+        let n = 0;
+        for (const e of bodies) {
+          if (!e || e.alive === false || e.id === thrown.id || !(e.shield > 0)) continue;
+          if (Math.hypot(e.pos.x - center.x, e.pos.z - center.z) <= radius) hits[n++] = e;
+        }
+        hits.length = n;
+        if (indexed && n > 1) hits.sort((a, b) => entityListPosition(list, a) - entityListPosition(list, b));
+        for (let i = 0; i < n; i++) {
+          const e = hits[i];
+          e.shield = Math.max(0, e.shield - 30);
+          hits[i] = e.id;
+        }
+        return hits;
+      },
+    });
+  } catch (_) { /* a line-head consequence never blocks the contact pipeline */ }
 }
 
 export const collisionConsequences = {
@@ -321,23 +352,10 @@ export const collisionConsequences = {
 
     // OVH-07 Line heads: a breaker/bell-thrown body slamming at speed splits or rings. The stamps
     // are written at throw time by the tether owner; this hook only reads them.
-    const slamSpeed = closingSpeedFromImpact(payload);
-    for (const thrown of [a, b]) {
-      if (thrown && thrown.data && thrown.data.thrownByLineHead) {
-        try {
-          onSlamImpact(state, thrown, slamSpeed, this.bus, {
-            damageInRadius: (center, radius, effect) => {
-              const hits = [];
-              for (const e of state.entityList || []) {
-                if (!e || e.alive === false || e.id === thrown.id) continue;
-                if (Math.hypot(e.pos.x - center.x, e.pos.z - center.z) > radius) continue;
-                if (e.shield > 0) { e.shield = Math.max(0, e.shield - 30); hits.push(e.id); }
-              }
-              return hits;
-            },
-          });
-        } catch (_) { /* a line-head consequence never blocks the contact pipeline */ }
-      }
+    if (a.data?.thrownByLineHead || b.data?.thrownByLineHead) {
+      const speed = closingSpeedFromImpact(payload);
+      if (a.data?.thrownByLineHead) slamLineHead(state, a, speed, this.bus);
+      if (b.data?.thrownByLineHead) slamLineHead(state, b, speed, this.bus);
     }
 
     // A player-propelled hull carries the cause of the whole contact. Share the freshest causal
@@ -1846,10 +1864,6 @@ const _hitSidePos = { pos: null };
 const _slamArg = { closingSpeed: 0, tick: 0, contact: null, striker: null, thrown: false };
 const _traceArg = {};
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 // A ship or drone the pilot is fighting. Read after a kill too, so it never asks for a live one.
 function isHostileShip(state, entity) {
   if (!entity || (entity.type !== 'ship' && entity.type !== 'drone') || entity.id === state.playerId) return false;
@@ -2288,7 +2302,7 @@ export function playerRamPlateImpact(entity, playerId, tick, provenance, state) 
       };
     }
   }
-  const damageMultiplier = clamp(finite(derived?.ramDamageDealtMult), 0, 4);
+  const damageMultiplier = clampNumber(finite(derived?.ramDamageDealtMult), 0, 4);
   if (!(damageMultiplier > 0)) return null;
   return {
     damageMultiplier,
@@ -2378,6 +2392,3 @@ function nonNegativeFinite(value) {
   return Math.max(0, finite(value));
 }
 
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}

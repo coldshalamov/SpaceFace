@@ -58,21 +58,14 @@ export function createPl245TheBellsHush() {
   return {
     name: 'plantsPl245',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._bellId = null;
       this._shiftSeen = -1;
       this._hushUntil = null;
       this._ringShift = null;
       this._loud = false;
       this._answered = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('combat:fire', (p = {}) => this._onFire(p));
       on('sector:exit', () => this._resetVisit());
       on('save:loaded', () => this._resetVisit());

@@ -35,10 +35,7 @@ export const ROWANS_TAP_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 const TAP_SALT = hash32('plantsPl239tap', ROWANS_TAP_TUNING.sectorId);
 
@@ -56,26 +53,16 @@ export const pl239RowansTap = {
   modes: ['flight'],
   name: 'plantsPl239',
 
+  ...encounter.localVisit(ROWANS_TAP_TUNING, (plant) => plant._despawnAll()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._riftLampId = null;
     this._lastPulseIndex = -1;
     this._react = null;          // { pulseIndex, speed, rot, endAt, resolved }
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === ROWANS_TAP_TUNING.sectorId) this._despawnAll();
-    });
-    on('save:loaded', () => this._despawnAll());
-    on('game:newGame', () => this._despawnAll());
+    encounter.bindLocalVisit(this);
   },
 
   destroy: encounter.destroyAndDespawn,
@@ -121,11 +108,7 @@ export const pl239RowansTap = {
     return (ent && ent.id != null) ? ent : null;
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== ROWANS_TAP_TUNING.sectorId) { this._despawnAll(); return; }
-
+  _visit(s, dt) {
     const now = this._now(s);
     const t = ROWANS_TAP_TUNING;
     const station = this._station(s);
@@ -156,9 +139,7 @@ export const pl239RowansTap = {
       if (lamp) this._riftLampId = lamp.id;
     }
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     const pulse = Math.floor(now / t.tapIntervalS);
     if (pulse > 0 && pulse !== this._lastPulseIndex) {

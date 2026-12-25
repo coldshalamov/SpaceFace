@@ -169,6 +169,24 @@ test('presented socket table builds once per update and exposes socket poses', (
   }
 });
 
+test('only the control roles in use read sockets, once per presented frame', () => {
+  const o = makeHarness();
+  try {
+    const reads = [];
+    o.system._queryBodySockets = (entity, role) => { reads.push(role); return []; };
+    const row = o.system._buildPresentedSockets(0).rowFor(o.player.id);
+    const port = row.controlPose('rcs-bow-port');
+    assert.equal(port.present, false);
+    assert.ok(row.controlPose('rcs-bow-port') === port);
+    assert.deepEqual(reads, ['rcs-bow-port']);
+    row.controlPose('retro-starboard');
+    assert.deepEqual(reads, ['rcs-bow-port', 'retro-starboard']);
+    o.system._buildPresentedSockets(0);
+    row.controlPose('rcs-bow-port');
+    assert.equal(reads.length, 3, 'a new picture invalidates the earlier role');
+  } finally { o.system.destroy(); }
+});
+
 test('a spawned ship resolves its engine profile once and refreshes on life/loadout change', () => {
   const o = makeHarness();
   try {
@@ -188,9 +206,18 @@ test('a spawned ship resolves its engine profile once and refreshes on life/load
     o.index.radarContacts.push(npc);
     o.index.version++;
     o.index.classifiableVersion++;
+    o.player._flightFrame.acceleration = { x: 4, z: 0 };
+    npc._flightFrame.acceleration = { x: -7, z: 3 };
     advance(o, 1);
+    const sockets = o.system._presentedSockets;
+    assert.equal(sockets.rowFor(o.player.id).drive.actuators.main, 4,
+      'the NPC projection must not overwrite the player forces');
+    assert.equal(sockets.rowFor(npc.id).drive.actuators.reverse, 7);
+    assert.equal(sockets.rowFor(npc.id).drive.actuators.lateral, 3);
+    delete npc._flightFrame.acceleration;
     assert.equal(profileCalls, 2, 'new ship resolves at spawn');
     advance(o, 5);
+    assert.equal(sockets.rowFor(npc.id).drive.actuators, null, 'absent forces clear on the next frame');
     assert.equal(profileCalls, 2, 'no per-frame profile resolution after spawn');
 
     npc.occupantGeneration = 7;
@@ -249,8 +276,11 @@ test('plume, trails and seeker tell read the frame tables, not their own ship/pr
     assert.equal(table.rows.length, 1);
     assert.ok(driveReads <= table.rows.length + 1,
       `drive resolved in the table once per ship (plus any direct fallback), got ${driveReads}`);
-    assert.equal(wakeSocketReads, table.rows.length,
-      'wake socket read once per ship in the table, never re-read by ribbons/trails');
+    // Socket extraction is lazy. Whether or not a wake was needed for
+    // this frame, two consumers must share the one pose.
+    const wake = table.rows[0].wake;
+    assert.equal(table.rows[0].wake, wake);
+    assert.equal(wakeSocketReads, 1, 'one socket read across both wake consumers');
 
     const presenter = o.system._weaponPresenter;
     const sample = presenter.projectileSample;

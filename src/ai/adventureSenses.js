@@ -10,6 +10,7 @@
 // state object, so saves never see them. Swarm and 47-A/scripted enemies are exempt: the
 // arena owns its own aggression and scripted actors keep their authored behavior.
 
+import { entityIndexFresh, entityListPosition, queryLane, queryVersion } from '../core/entityQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { recentlyDamagedBy } from '../combat/trace.js';
 
@@ -40,11 +41,7 @@ function bagFor(state, store = recordsByState) {
   const sectorId = state?.world?.currentSectorId ?? null;
   let bag = store.get(state);
   if (!bag || bag.sectorId !== sectorId) {
-    // senseEpoch advances on every sense transition (the only writer of sim records):
-    // a shared engaged-wingman subset keyed on it can never serve a stale member.
-    // engagedCache is that subset, valid only while its snapshot key (index identity,
-    // membership version, candidate list, epoch) is unchanged — see engagedWingmanSubset.
-    bag = { sectorId, recs: new WeakMap(), senseEpoch: 0, engagedCache: null };
+    bag = { sectorId, recs: new WeakMap(), engagedCache: null };
     store.set(state, bag);
   }
   return bag;
@@ -70,72 +67,48 @@ export function resetAdventureSenses(state) {
  * mission, boss, bounty or champion actor — those keep their authored behavior.
  */
 export function isAdventureSensesActive(state, entity) {
-  if (!state || !entity || entity.id == null) return false;
-  if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return false;
-  if (entity.type !== 'ship' && entity.type !== 'drone') return false;
-  if (entity.id === state.playerId) return false;
-  const d = entity.data || {};
-  if (d.missionTag || d.storyTag || d.scenarioRole || d.encounterId || d.boss || d.bountyTarget || d.ambientRaidId) return false;
-  return true;
+  return !!state && !arenaActive(state.run) && ordinaryObserver(state, entity);
 }
 
-function cloakFactor(state, entity, target) {
+function arenaActive(run) {
+  return run?.kind === 'survival' && run.phase && run.phase !== 'inactive';
+}
+
+function ordinaryObserver(state, entity) {
+  if (entity?.id == null || entity.id === state.playerId || (entity.type !== 'ship' && entity.type !== 'drone')) return false;
+  const d = entity.data;
+  return !d || !(d.missionTag || d.storyTag || d.scenarioRole || d.encounterId || d.boss || d.bountyTarget || d.ambientRaidId);
+}
+
+function cloakFactor(state, target) {
   try {
-    if (target && target.data && target.data.cloakActive === true) return 0.5;
-    if (state && state.massline2 && state.massline2.cloak && state.massline2.cloak.active === true) return 0.5;
+    if (target?.data?.cloakActive === true || state?.massline2?.cloak?.active === true) return 0.5;
   } catch (_) { /* presentation probe only */ }
   return 1;
 }
 
-function wingmanCandidates(state) {
-  const list = state.entityList;
-  const index = state.entityIndex;
-  // Core stamps the source when it reconciles; older ready indexes can lack the stamp.
-  const indexed = entityIndexMarked(index) && index.ready === true && Array.isArray(index.shipLike)
-    && (index._sourceList == null || (index._sourceList === list && index._sourceLength === list?.length));
-  return indexed ? index.shipLike : list;
-}
-
-/**
- * The already-engaged wingman subset for this state, shared across repeated single-observer
- * checks (engagement authority calls evaluateAdventureSense per fire decision) while the
- * input snapshot is unchanged. heardEngagedWingman re-runs its full per-observer predicates
- * (self, team, type, pos, alive, record, earshot distance) on every member of the subset, so
- * observer moves, deaths and record changes between calls are still seen exactly; the subset
- * only saves re-scanning the whole candidate list to rediscover who is engaged.
- *
- * Sharing is gated on the indexed world, where the entity index is an identity-stable
- * membership snapshot: same index object, same finite membership version, same shipLike
- * array and same source list/length (the latch wingmanCandidates already trusts). The sim
- * sense epoch additionally invalidates on any transition, so a wingman engaging between two
- * checks at the same simTime still alerts the next observer. The cold entityList has no
- * membership version — a same-length swap would be invisible — so cold worlds keep the
- * per-call full scan, byte-for-byte the old behavior. Returns null when not indexed.
- */
-function engagedWingmanSubset(state, bag) {
+// Tick and fire decisions share only membership. The ship lane survives projectile
+// churn. Hearing still checks team, life, current occupant and position on each call.
+// A cold tick needs its own initial snapshot for ordered alert propagation.
+function engagedWingmen(state, bag, batch = false) {
   const list = state.entityList;
   const index = state.entityIndex;
   const indexed = entityIndexMarked(index) && index.ready === true && Array.isArray(index.shipLike)
-    && Number.isFinite(index.version)
     && (index._sourceList == null || (index._sourceList === list && index._sourceLength === list?.length));
-  if (!indexed) return null;
+  const candidates = indexed ? index.shipLike : list;
+  const lane = indexed && index.laneVersions ? queryVersion(state, 'shipLike') : -1;
+  const version = lane >= 0 ? lane : indexed ? index.version : null;
+  const cacheable = Number.isFinite(version);
+  if (!cacheable && !batch) return candidates;
   const cache = bag.engagedCache;
-  if (cache && cache.index === index && cache.candidates === index.shipLike
-    && cache.list === list && cache.listLength === list?.length
-    && cache.version === index.version && cache.epoch === bag.senseEpoch) {
-    return cache.subset;
-  }
+  if (cacheable && cache && cache.index === index && cache.candidates === candidates
+    && cache.list === list && cache.version === version && cache.lane === lane
+    && (lane >= 0 || cache.length === list?.length)) return cache.subset;
   const subset = [];
-  for (const other of index.shipLike) {
-    if (!other || other.id == null || !other.pos || other.alive === false) continue;
-    if (other.type !== 'ship' && other.type !== 'drone') continue;
-    if (currentRecord(bag.recs, other)?.sense !== SENSE_STATE.ENGAGED) continue;
-    subset.push(other);
+  for (const other of candidates || []) {
+    if (other && currentRecord(bag.recs, other)?.sense === SENSE_STATE.ENGAGED) subset.push(other);
   }
-  bag.engagedCache = {
-    index, candidates: index.shipLike, list, listLength: list?.length,
-    version: index.version, epoch: bag.senseEpoch, subset,
-  };
+  bag.engagedCache = cacheable ? { index, candidates, list, version, lane, length: list?.length, subset } : null;
   return subset;
 }
 
@@ -147,8 +120,11 @@ function heardEngagedWingman(entity, recs, x, z, candidates) {
     if (!other || other === entity || other.id == null) continue;
     if (team != null && other.team !== team) continue;
     if (other.type !== 'ship' && other.type !== 'drone') continue;
-    if (!other.pos || other.alive === false || currentRecord(recs, other)?.sense !== SENSE_STATE.ENGAGED) continue;
-    if (Math.hypot(other.pos.x - x, other.pos.z - z) > EARSHOT_CALL_WU) continue;
+    const pos = other.pos;
+    if (!pos || other.alive === false) continue;
+    const dx = pos.x - x, dz = pos.z - z;
+    if (Math.abs(dx) > EARSHOT_CALL_WU || Math.abs(dz) > EARSHOT_CALL_WU) continue;
+    if (currentRecord(recs, other)?.sense !== SENSE_STATE.ENGAGED || Math.hypot(dx, dz) > EARSHOT_CALL_WU) continue;
     return true;
   }
   return false;
@@ -161,19 +137,21 @@ function heardEngagedWingman(entity, recs, x, z, candidates) {
 export function evaluateAdventureSense(state, entity, target, opts = {}) {
   const nowS = Number.isFinite(opts.nowS) ? opts.nowS
     : (Number.isFinite(state && state.simTime) ? state.simTime : 0);
-  return advanceSense(state, entity, target, bagFor(state), nowS, opts.recentlyDamaged, opts);
+  const stealth = Number.isFinite(opts.stealthFactor) ? opts.stealthFactor : cloakFactor(state, target);
+  return advanceSense(state, entity, bagFor(state), nowS, target?.pos, stealth, opts);
 }
 
-function advanceSense(state, entity, target, bag, nowS, damaged, opts, callers) {
+function advanceSense(state, entity, bag, nowS, targetPos, stealth, opts, callers, rec = currentRecord(bag.recs, entity)) {
   const recs = bag.recs;
-  let rec = currentRecord(recs, entity);
+  const pos = entity.pos;
+  const ai = entity.data?.ai;
   if (!rec) {
-    const home = entity.data && entity.data.ai && entity.data.ai.homePos;
+    const home = ai?.homePos;
     rec = {
       id: entity.id, generation: entity.occupantGeneration,
       sense: SENSE_STATE.UNAWARE,
-      postX: home && Number.isFinite(home.x) ? home.x : (entity.pos ? entity.pos.x : 0),
-      postZ: home && Number.isFinite(home.z) ? home.z : (entity.pos ? entity.pos.z : 0),
+      postX: home && Number.isFinite(home.x) ? home.x : (pos ? pos.x : 0),
+      postZ: home && Number.isFinite(home.z) ? home.z : (pos ? pos.z : 0),
       suspiciousSinceS: null,
       lastSeenS: -Infinity,
       suspiciousProgress: 0,
@@ -185,21 +163,18 @@ function advanceSense(state, entity, target, bag, nowS, damaged, opts, callers) 
 
   const prevSense = rec.sense;
 
-  const tx = target && target.pos ? target.pos.x : 0;
-  const tz = target && target.pos ? target.pos.z : 0;
-  const ex = entity.pos ? entity.pos.x : 0;
-  const ez = entity.pos ? entity.pos.z : 0;
-  const dist = Math.hypot(tx - ex, tz - ez);
-  const distFromPost = Math.hypot(ex - rec.postX, ez - rec.postZ);
-
-  let perception = Math.max(150, Number(entity.data && entity.data.ai && entity.data.ai.perceptionRange || entity.sensorRange) || DEFAULT_ADVENTURE_PERCEPTION_WU);
-  const stealth = Number.isFinite(opts?.stealthFactor) ? opts.stealthFactor : cloakFactor(state, entity, target);
+  const ex = pos ? pos.x : 0, ez = pos ? pos.z : 0;
+  const dist = Math.hypot((targetPos ? targetPos.x : 0) - ex, (targetPos ? targetPos.z : 0) - ez);
+  let perception = Math.max(150, Number(ai?.perceptionRange || entity.sensorRange) || DEFAULT_ADVENTURE_PERCEPTION_WU);
   if (stealth < 1) perception *= Math.max(0.5, stealth);
 
-  // A wingman's call matters only when sight, damage, or an existing alert has not made contact.
-  if (damaged || opts?.allyAlerted === true || dist <= perception
-    || heardEngagedWingman(entity, recs, ex, ez,
-      callers ?? engagedWingmanSubset(state, bag) ?? wingmanCandidates(state))) {
+  const contact = dist <= perception || opts?.recentlyDamaged || opts?.allyAlerted === true
+    || (callers && recentlyDamagedBy(state, entity.id, state.playerId))
+    || heardEngagedWingman(entity, recs, ex, ez, callers ?? engagedWingmen(state, bag));
+  // Only a lost contact needs the leash test. Public readouts still include the full distance.
+  const distFromPost = opts || (!contact && (prevSense === SENSE_STATE.ENGAGED || prevSense === SENSE_STATE.RETURNING))
+    ? Math.hypot(ex - rec.postX, ez - rec.postZ) : 0;
+  if (contact) {
     rec.sense = SENSE_STATE.ENGAGED;
     rec.lastSeenS = nowS;
     rec.suspiciousSinceS = null;
@@ -238,9 +213,7 @@ function advanceSense(state, entity, target, bag, nowS, damaged, opts, callers) 
   if (rec.sense !== prevSense) {
     rec.lastTransitionS = nowS;
     rec.lastTransitionFrom = prevSense;
-    // Sole writer of sim sense records: any transition invalidates the shared
-    // engaged-wingman subset so the next observer's check sees the new member.
-    bag.senseEpoch = (bag.senseEpoch || 0) + 1;
+    if (prevSense === SENSE_STATE.ENGAGED || rec.sense === SENSE_STATE.ENGAGED) bag.engagedCache = null;
   }
 
   if (!opts) return rec;
@@ -262,9 +235,8 @@ function advanceSense(state, entity, target, bag, nowS, damaged, opts, callers) 
  * do not apply. Never advances the machine; use evaluateAdventureSense / updateAdventureSenses.
  */
 function activeSense(state, entity) {
-  if (!isAdventureSensesActive(state, entity)) return null;
   const bag = recordsByState.get(state);
-  if (!bag || bag.sectorId !== (state.world?.currentSectorId ?? null)) return null;
+  if (!bag || bag.sectorId !== (state.world?.currentSectorId ?? null) || !isAdventureSensesActive(state, entity)) return null;
   return currentRecord(bag.recs, entity);
 }
 
@@ -316,58 +288,67 @@ export function adventureSenseFor(state, entity) {
  * the living player so the machine moves even before a fire window opens, stamps transition
  * times, and announces every state change on the bus. Swarm/scripted/peaceful actors exempt.
  */
-export function updateAdventureSenses(state, bus = null) {
-  if (!state) return 0;
-  if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return 0;
+export function updateAdventureSenses(state, bus = null, hostileForAI = standaloneHostility) {
+  if (!state || arenaActive(state.run)) return 0;
   // state.player is metadata (credits/tether/targetId) with no pos — the live ship entity
   // is state.entities.get(state.playerId).
   const player = state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
   if (!player || player.alive === false || !player.pos) return 0;
-  const hostileForAI = updateAdventureSenses._hostileForAI || null;
   const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
   let advanced = 0;
-  const list = state.entityList || [];
+  const all = state.entityList || [];
   const bag = bagFor(state);
+  // Core retires ships and debris by swapping rows independently. Preserve
+  // entityList order: a wingman's alert reaches later pilots on this tick.
+  let list = entityIndexFresh(state) && state.entityIndex.shipLike?.length * 2 < all.length
+    ? queryLane(state, 'shipLike', bag.pilots ??= [], 'list') : all;
   const recs = bag.recs;
-  // Seed once from live members. A call spreads immediately to later listeners,
-  // and the record check in heardEngagedWingman silences ships that break off.
-  const callers = [];
-  for (const member of wingmanCandidates(state) || []) {
-    if (member && currentRecord(recs, member)?.sense === SENSE_STATE.ENGAGED) callers.push(member);
-  }
-  for (const entity of list) {
+  let callers;
+  let playerPos = player.pos, stealth = cloakFactor(state, player);
+  for (let i = 0; i < list.length; i++) {
+    const entity = list[i];
     if (!entity || entity.alive === false || !entity.pos) continue;
-    if (!isAdventureSensesActive(state, entity)) continue;
+    if (!ordinaryObserver(state, entity)) continue;
     // Only threats to the player ever grow suspicious — peaceful civilians/friendlies never do.
     if (hostileForAI) {
       if (!hostileForAI(state, entity, player)) continue;
     } else if (entity.team != null && player.team != null && entity.team === player.team) continue;
+    callers ??= engagedWingmen(state, bag, true);
     const rec = currentRecord(recs, entity);
     const prev = rec ? rec.sense : SENSE_STATE.UNAWARE;
-    // Your own gunfire gives you away: the combat trace still shows the player's last hit on this
-    // hull. A hit from anyone else is not the player's doing, so it gives nothing away here.
-    const damaged = recentlyDamagedBy(state, entity.id, state.playerId);
-    const after = advanceSense(state, entity, player, bag, nowS, damaged, undefined, callers);
+    const after = advanceSense(state, entity, bag, nowS, playerPos, stealth, null, callers, rec);
     if (after && after.sense !== prev) {
       if (after.sense === SENSE_STATE.ENGAGED) callers.push(entity);
       advanced += 1;
       if (bus && typeof bus.emit === 'function') {
+        // A synchronous listener can spawn or retire a later hull. Resume
+        // on the live array at exactly the position its iterator would use.
+        if (list !== all) {
+          i = entityListPosition(all, entity);
+          list = all;
+        }
         bus.emit('ai:senseTransition', {
           entityId: entity.id, from: prev, to: after.sense,
           occupantGeneration: entity.occupantGeneration, sectorId: state.world?.currentSectorId ?? null,
           postX: after.postX, postZ: after.postZ,
           x: entity.pos.x, z: entity.pos.z, simTime: nowS,
         });
+        if (arenaActive(state.run)) break;
+        playerPos = player.pos;
+        stealth = cloakFactor(state, player);
       }
     }
   }
+  if (bag.pilots) bag.pilots.length = 0;
   return advanced;
 }
 
-/** Bind the canonical hostility predicate once (avoids a static import cycle). */
+// Standalone drivers can supply an override. Importing tactical AI must not
+// silently change the hostility policy of another simulation.
+let standaloneHostility = null;
 export function bindAdventureSensesHostility(isHostileForAI) {
-  updateAdventureSenses._hostileForAI = typeof isHostileForAI === 'function' ? isHostileForAI : null;
+  standaloneHostility = typeof isHostileForAI === 'function' ? isHostileForAI : null;
 }
 
 /** fh2-u-ghost-eavesdrop: a pack is the existing flight grouping — ships sharing
@@ -387,16 +368,13 @@ export function packIdForEntity(entity) {
 export function spoofedOrderFor(state, entity) {
   // CX-fh2-u-ghost-eavesdrop-F (defect 6): a friendly/lawful/protected hull never takes a
   // spoofed order, even if a stale row names its pack.
-  if (!isAdventureSensesActive(state, entity)) return null;
-  if (entity.data && entity.data.ai && entity.data.ai.lawful) return null;
-  const playerEnt = state && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId) : null;
-  if (playerEnt && entity.team != null && playerEnt.team != null && entity.team === playerEnt.team) return null;
+  const orders = state?.bandRadio?.ghost?.spoofed;
+  if (!orders || !isAdventureSensesActive(state, entity) || entity.data?.ai?.lawful) return null;
   const packId = packIdForEntity(entity);
-  if (!packId) return null;
-  const ghost = state && state.bandRadio && state.bandRadio.ghost;
-  const row = ghost && ghost.spoofed && ghost.spoofed[packId];
+  const row = packId && orders[packId];
   if (!row || !Number.isFinite(row.x) || !Number.isFinite(row.z)) return null;
+  const playerEnt = typeof state.entities?.get === 'function' ? state.entities.get(state.playerId) : null;
+  if (entity.team != null && entity.team === playerEnt?.team) return null;
   const here = state.world && state.world.currentSectorId;
   if (row.sectorId && here && row.sectorId !== here) return null;
   return Object.freeze({
@@ -417,9 +395,10 @@ export function adventureSenseSteeringOverride(state, entity, target) {
   // fh2-u-ghost-eavesdrop: a spoofed pack order outranks investigate/return-to-post and steers
   // even a never-sensed hull — the pack believes the order is its own. Engaged ships keep their
   // combat steering: the spoof re-points a travelling pack, it does not talk a fighting one down.
-  const spoof = spoofedOrderFor(state, entity);
   const sense = activeSense(state, entity);
-  if (spoof && (!sense || sense.sense !== SENSE_STATE.ENGAGED)) {
+  if (sense?.sense === SENSE_STATE.ENGAGED) return null;
+  const spoof = spoofedOrderFor(state, entity);
+  if (spoof) {
     return Object.freeze({
       mode: 'spoofed_order',
       goalX: spoof.x,
@@ -450,6 +429,15 @@ export function adventureSenseSteeringOverride(state, entity, target) {
     });
   }
   return null;
+}
+
+// The firing gate already knows this is the player and there was no damage.
+// Advance the same machine without building a frozen diagnostic readout.
+export function adventureFireSense(state, entity, player, tick) {
+  if (!isAdventureSensesActive(state, entity)) return SENSE_STATE.ENGAGED;
+  const nowS = Number.isFinite(state.simTime) ? state.simTime : tick / 60;
+  return advanceSense(state, entity, bagFor(state), Number.isFinite(nowS) ? nowS : 0,
+    player.pos, cloakFactor(state, player), null).sense;
 }
 
 /**

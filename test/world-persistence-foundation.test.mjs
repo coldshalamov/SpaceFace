@@ -239,6 +239,20 @@ test('resource body catch-up recovers ore by policy and does not GC tethered roc
   assert.equal(shouldGarbageCollectResourceBody(later, { fieldMayRegenerate: true }), false);
 });
 
+test('field lookup keeps lexical ID order and reindexes a relocated deposit', () => {
+  const bag = createEmptyResourceBodyBag();
+  const data = { sectorId: 's', fieldId: 'ring', slotId: '7' };
+  const write = (recordId, slotId = '7') => upsertResourceBody(bag, {
+    ...data, recordId, slotId, identityKey: 'slot-' + slotId, pos: { x: 5, z: 1 },
+  });
+  write('2');
+  write('10');
+  assert.equal(findResourceBodyForEntity(bag, { data }).recordId, '10');
+  write('10', '8');
+  assert.equal(findResourceBodyForEntity(bag, { data }).recordId, '2');
+  assert.equal(findResourceBodyForEntity(bag, { data: { ...data, slotId: '8' } }).recordId, '10');
+});
+
 test('resource body bag honors max occupancy without dropping tethered rocks first', () => {
   const bag = createEmptyResourceBodyBag();
   for (let i = 0; i < MAX_RESOURCE_BODIES + 4; i++) {

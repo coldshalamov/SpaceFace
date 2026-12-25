@@ -116,9 +116,10 @@ test('INF-018: one separation emits one distinguishable alert per cause', () => 
     assert.equal(alerts[alerts.length - 1].text, 'CLEAN CUT');
 
     const captionTexts = captions.map((c) => c.text);
+    // 4051a93264 [FND:STRUCT-ONE-NAME] rewrote the accessibility captions in Rope words.
     assert.ok(captionTexts.some((t) => /overload/i.test(t)), 'overload caption speaks');
-    assert.ok(captionTexts.some((t) => /severed/i.test(t)), 'sever caption speaks');
-    assert.ok(captionTexts.some((t) => /target lost/i.test(t)), 'endpoint caption speaks');
+    assert.ok(captionTexts.some((t) => /cut your rope/i.test(t)), 'sever caption speaks');
+    assert.ok(captionTexts.some((t) => /lost the far end/i.test(t)), 'endpoint caption speaks');
   } finally {
     adapters.dispose();
     presenter.dispose();

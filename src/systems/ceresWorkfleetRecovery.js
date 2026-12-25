@@ -6,13 +6,12 @@ import {articulatedColliderRadius} from '../core/articulatedColliderBounds.js';
 import {resolveCollisionProxyManifest,proxyOuterRadiusWu,proxyScaleFor} from '../data/collisionProxyManifests.js';
 // Bounded source-specific route planning/query only. The existing job owns commands and custody.
 import {CERES_WORKFLEET_CONTRACT as C,ceresWorkfleetPose as compose,ceresWorkfleetPoint as point} from '../data/ceresWorkfleet.js';
-const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+import { wrapAngleAtan2, distXZ } from '../core/math.js';
 export const CERES_RECOVERY_LIMITS=Object.freeze({workRadius:740,maxApproach:211,approachSpeed:1,accel:.3,
   angularSpeed:.035,angularAccel:.025,returnSpeed:.5,returnAccel:.1,assessmentTicks:600,maxTicks:54000,maxPeers:64,maxPeerShapes:512});
 const world=p=>compose({...C.sitePlacement.pos,rot:C.sitePlacement.rot},p);
 const finite=p=>p&&[p.x,p.z,p.rot].every(Number.isFinite);
 const at=e=>({x:e.pos.x,z:e.pos.z,rot:e.rot});
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const captureOffset={x:0,z:-220,rot:Math.PI/2};
 const pointVelocity=(section,p)=>({x:section.vel.x-(section.angVel||0)*(p.z-section.pos.z),z:section.vel.z+(section.angVel||0)*(p.x-section.pos.x)});
 export function ceresWorkfleetRendezvousStage(section){return compose(at(section),captureOffset);}
@@ -44,15 +43,15 @@ const boxesFor=(loaded)=>[
  ...(loaded?loadedBoxes:C.assets.breaker.states.open.boxes).map(box=>({box,local:{x:0,z:0,rot:0}})),
  ...C.assets.cutterHead.boxes.map(box=>({box,local:C.assets.breaker.headMountedPose,head:true})),
  ...(loaded?C.existing.section.boxes.map(box=>({box,local:C.assets.breaker.loadPose,section:true})):[])];
-function insideWork(p,parts){return parts.every(({box,local})=>[-1,1].every(ax=>[-1,1].every(az=>{const q=point(compose(p,local),{x:box.center.x+ax*box.size.x/2,z:box.center.z+az*box.size.z/2});return distance(q,C.sitePlacement.pos)<=CERES_RECOVERY_LIMITS.workRadius;})));}
+function insideWork(p,parts){return parts.every(({box,local})=>[-1,1].every(ax=>[-1,1].every(az=>{const q=point(compose(p,local),{x:box.center.x+ax*box.size.x/2,z:box.center.z+az*box.size.z/2});return distXZ(q,C.sitePlacement.pos)<=CERES_RECOVERY_LIMITS.workRadius;})));}
 function shellClear(section){return C.existing.section.boxes.every(box=>[-1,1].every(ax=>[-1,1].every(az=>point(at(section),{x:box.center.x+ax*box.size.x/2,z:box.center.z+az*box.size.z/2}).z<C.sitePlacement.pos.z-125)));}
 export function planCeresWorkfleetRecovery(b,tick){
  const {breaker,section}=b,origin=world(C.route.extraction.breakerTo);if(!breaker||!section||!finite(at(breaker))||!finite(at(section)))return {reason:'invalid-pose'};
- if(distance(at(breaker),origin)>1||Math.abs(wrap(breaker.rot-origin.rot))>.006)return {reason:'carrier-outside-staging'};
+ if(distXZ(at(breaker),origin)>1||Math.abs(wrapAngleAtan2(breaker.rot-origin.rot))>.006)return {reason:'carrier-outside-staging'};
  if(!shellClear(section))return {reason:'section-not-clear-of-shell'};
  if(breaker.data?.ceresWorkfleetSlide!==0)return {reason:'shoes-not-open'};
  const plate=at(section),stage={...compose(plate,{x:0,z:-220,rot:Math.PI/2})};
- const turn={...at(breaker),rot:stage.rot};const travel=distance(turn,stage),yaw=Math.abs(wrap(stage.rot-breaker.rot));
+ const turn={...at(breaker),rot:stage.rot};const travel=distXZ(turn,stage),yaw=Math.abs(wrapAngleAtan2(stage.rot-breaker.rot));
  if(travel>CERES_RECOVERY_LIMITS.maxApproach||![turn,stage].every(p=>insideWork(p,boxesFor(false)))||!insideWork(stage,boxesFor(true)))return {reason:'outside-work-envelope'};
  // Four WU per side in the authored 76-WU mouth around the 68-WU plate. Keep half
  // for the real force-driven approach/rope response; predicted free drift may use only two.
@@ -62,7 +61,7 @@ export function planCeresWorkfleetRecovery(b,tick){
  const moving=Math.hypot(section.vel.x,section.vel.z)*seconds+Math.abs(section.angVel||0)*seconds*tipRadius>driftBudget;
  if(moving){const capture=ceresWorkfleetRendezvous(b,{start:at(breaker)},'recover_approach',tick);if(capture.reason)return {reason:capture.reason};
   seconds=travel/capture.options.speed+yaw/(CERES_RECOVERY_LIMITS.angularSpeed-Math.abs(section.angVel||0))+2/CERES_RECOVERY_LIMITS.accel+10;}
- const total=seconds+(C.route.seating.lineLengthFrom-C.route.seating.lineLengthTo)+travel/CERES_RECOVERY_LIMITS.returnSpeed+Math.abs(wrap(stage.rot-origin.rot))/.015+30;
+ const total=seconds+(C.route.seating.lineLengthFrom-C.route.seating.lineLengthTo)+travel/CERES_RECOVERY_LIMITS.returnSpeed+Math.abs(wrapAngleAtan2(stage.rot-origin.rot))/.015+30;
  const budget=Math.ceil(total*1.5*60);if(budget>CERES_RECOVERY_LIMITS.maxTicks)return {reason:'route-time-budget',turnCheck:{from:at(breaker),to:turn}};
  return {plan:{schemaVersion:moving?2:1,attempt:1,startedTick:tick,deadlineTick:tick+budget,start:at(breaker),plate,turn,stage,
   returnStage:origin,predictedApproachSeconds:seconds,driftBudget,returnStart:null,...(moving?{seat:null,returnStartedTick:null}:{})}};
@@ -72,10 +71,10 @@ export function restoreCeresWorkfleetRecovery(raw){
   ||raw.startedTick<0||raw.deadlineTick<=raw.startedTick||raw.deadlineTick-raw.startedTick>CERES_RECOVERY_LIMITS.maxTicks)return null;
  for(const key of ['start','plate','turn','stage','returnStage'])if(!finite(raw[key]))return null;
  const origin=world(C.route.extraction.breakerTo),stage=compose(raw.plate,{x:0,z:-220,rot:Math.PI/2});
- if(distance(raw.start,origin)>1||Math.abs(wrap(raw.start.rot-origin.rot))>.006||distance(raw.turn,raw.start)>1e-6
-  ||Math.abs(wrap(raw.turn.rot-stage.rot))>1e-6||distance(raw.stage,stage)>1e-6||Math.abs(wrap(raw.stage.rot-stage.rot))>1e-6
-  ||distance(raw.returnStage,origin)>1e-6||Math.abs(wrap(raw.returnStage.rot-origin.rot))>1e-6
-  ||distance(raw.start,stage)>CERES_RECOVERY_LIMITS.maxApproach||![raw.start,raw.turn,raw.stage].every(p=>insideWork(p,boxesFor(false)))
+ if(distXZ(raw.start,origin)>1||Math.abs(wrapAngleAtan2(raw.start.rot-origin.rot))>.006||distXZ(raw.turn,raw.start)>1e-6
+  ||Math.abs(wrapAngleAtan2(raw.turn.rot-stage.rot))>1e-6||distXZ(raw.stage,stage)>1e-6||Math.abs(wrapAngleAtan2(raw.stage.rot-stage.rot))>1e-6
+  ||distXZ(raw.returnStage,origin)>1e-6||Math.abs(wrapAngleAtan2(raw.returnStage.rot-origin.rot))>1e-6
+  ||distXZ(raw.start,stage)>CERES_RECOVERY_LIMITS.maxApproach||![raw.start,raw.turn,raw.stage].every(p=>insideWork(p,boxesFor(false)))
   ||!insideWork(raw.stage,boxesFor(true)))return null;
  let seat=null,returnStartedTick=null;
  if(raw.schemaVersion===2&&raw.seat!=null){
@@ -91,7 +90,7 @@ export function restoreCeresWorkfleetRecovery(raw){
   if(!seat||!Number.isSafeInteger(returnStartedTick)||returnStartedTick<seat.tick||returnStartedTick>raw.deadlineTick)return null;
  }
  const returnReference=seat&&returnStartedTick!=null?predictSeat(seat,returnStartedTick).stage:raw.stage;
- const returnStart=raw.returnStart==null?null:finite(raw.returnStart)&&distance(raw.returnStart,returnReference)<=8&&Math.abs(wrap(raw.returnStart.rot-returnReference.rot))<=.04&&insideWork(raw.returnStart,boxesFor(true))?{...raw.returnStart}:false;
+ const returnStart=raw.returnStart==null?null:finite(raw.returnStart)&&distXZ(raw.returnStart,returnReference)<=8&&Math.abs(wrapAngleAtan2(raw.returnStart.rot-returnReference.rot))<=.04&&insideWork(raw.returnStart,boxesFor(true))?{...raw.returnStart}:false;
  if(returnStart===false)return null;
  return {schemaVersion:raw.schemaVersion,attempt:1,startedTick:raw.startedTick,deadlineTick:raw.deadlineTick,
   start:{...raw.start},plate:{...raw.plate},turn:{...raw.turn},stage:{...raw.stage},returnStage:{...raw.returnStage},returnStart,
@@ -155,7 +154,7 @@ export function ceresWorkfleetRecoveryClear(native,state,b,from,to,{loaded=false
   // A radius box invents contact with the plate at the cut mouth. Enclose the
   // actual compound outline at the midpoint yaw, plus every corner's maximum
   // angular chord displacement, just as the rotating native sweeps below do.
-  const yaw=wrap(headTarget.rot-b.cutterHead.rot),pad=2*r*Math.sin(Math.abs(yaw)/4);
+  const yaw=wrapAngleAtan2(headTarget.rot-b.cutterHead.rot),pad=2*r*Math.sin(Math.abs(yaw)/4);
   const middle={x:0,z:0,rot:b.cutterHead.rot-frame.rot+yaw/2};
   let loX=Infinity,hiX=-Infinity,loZ=Infinity,hiZ=-Infinity;
   for(const box of C.assets.cutterHead.boxes)for(const x of [-1,1])for(const z of [-1,1]){
@@ -170,7 +169,7 @@ export function ceresWorkfleetRecoveryClear(native,state,b,from,to,{loaded=false
  const own=new Set(headOnly?[b.cutterHead]:[b.breaker,b.cutterHead,...(loaded||sectionOnly||ignoreSection)?[b.section]:[]]);
  for(const e of [b.breaker,b.cutterHead,b.section]){const rec=native.records.get(e?.id);if(!e||rec?.entity!==e||rec.body.isEnabled()===false)return {ok:false,reason:'native-life-unresolved'};}
  const radius=Math.max(...parts.map(({box,local,head,section})=>Math.hypot(local.x||0,local.z||0)+Math.hypot(box.center.x,box.center.z)+Math.hypot(box.size.x/2,box.size.z/2)+(head?1+2*C.assets.cutterHead.radius*Math.sin(.04/2):section?1+2*C.existing.section.radius*Math.sin(.006/2):0)));
- const cx=(from.x+to.x)/2,cz=(from.z+to.z)/2,reach=distance(from,to)/2+radius;
+ const cx=(from.x+to.x)/2,cz=(from.z+to.z)/2,reach=distXZ(from,to)/2+radius;
  const peers=[];let shapes=0;
  const collidables=entityIndexLane(state,'collidables');
  const peerSource=collidables||(state.entities&&typeof state.entities.values==='function'?state.entities.values():[]);
@@ -191,7 +190,7 @@ export function ceresWorkfleetRecoveryClear(native,state,b,from,to,{loaded=false
  native.world.propagateModifiedBodyPositionsToColliders();
  for(const peer of peers)peer.shapes=peer.colliders.map(collider=>{const shape=collider.shape,position=collider.translation(),rotation=collider.rotation();return {collider,shape,position,rotation,reach:shapePlanarReach(shape,rotation)};});
  const origin=native._frameOrigin||{x:0,z:0};
- const delta=wrap(to.rot-from.rot),moving=Math.max(0,Math.min(1,movingSeconds));
+ const delta=wrapAngleAtan2(to.rot-from.rot),moving=Math.max(0,Math.min(1,movingSeconds));
  const steps=Math.max(1,Math.ceil(Math.abs(delta)/.02),Math.ceil(Math.abs(b.section.angVel||0)*moving/.02));
  for(let i=0;i<steps;i++){
   const a=i/steps,z=(i+1)/steps,m=(a+z)/2,rot=from.rot+delta*m;
@@ -230,14 +229,14 @@ export function ceresWorkfleetRecoveryClear(native,state,b,from,to,{loaded=false
 export const CERES_REACQUIRE_LIMITS=Object.freeze({retryTicks:120,speed:.5,accel:.1,angularSpeed:.015,angularAccel:.01,settleSeconds:30});
 const MAX_LOCAL_RETURN_TICKS=Math.ceil(((CERES_RECOVERY_LIMITS.workRadius+Math.hypot(C.route.breakerWorkPose.x,C.route.breakerWorkPose.z))/CERES_REACQUIRE_LIMITS.speed+Math.PI/CERES_REACQUIRE_LIMITS.angularSpeed+CERES_REACQUIRE_LIMITS.settleSeconds)*1.5*60);
 const sourceOffset={x:C.route.breakerWorkPose.x-C.existing.section.mountedPose.x,
- z:C.route.breakerWorkPose.z-C.existing.section.mountedPose.z,rot:wrap(C.route.breakerWorkPose.rot-C.existing.section.mountedPose.rot)};
+ z:C.route.breakerWorkPose.z-C.existing.section.mountedPose.z,rot:wrapAngleAtan2(C.route.breakerWorkPose.rot-C.existing.section.mountedPose.rot)};
 export const ceresWorkfleetReacquireStage=section=>compose(at(section),sourceOffset);
 export function ceresWorkfleetReacquireReturnBudget(b,tick){
  const stage=ceresWorkfleetReacquireStage(b.section),speed=Math.hypot(b.breaker.vel.x,b.breaker.vel.z);
- if(distance(at(b.breaker),stage)+speed*speed/(2*CERES_REACQUIRE_LIMITS.accel)<=CERES_RECOVERY_LIMITS.maxApproach)return null;
+ if(distXZ(at(b.breaker),stage)+speed*speed/(2*CERES_REACQUIRE_LIMITS.accel)<=CERES_RECOVERY_LIMITS.maxApproach)return null;
  const work=world(C.route.breakerWorkPose),seconds=speed/CERES_REACQUIRE_LIMITS.accel
-  +(distance(at(b.breaker),work)+speed*speed/(2*CERES_REACQUIRE_LIMITS.accel))/CERES_REACQUIRE_LIMITS.speed
-  +Math.abs(wrap(work.rot-b.breaker.rot))/CERES_REACQUIRE_LIMITS.angularSpeed+CERES_REACQUIRE_LIMITS.settleSeconds;
+  +(distXZ(at(b.breaker),work)+speed*speed/(2*CERES_REACQUIRE_LIMITS.accel))/CERES_REACQUIRE_LIMITS.speed
+  +Math.abs(wrapAngleAtan2(work.rot-b.breaker.rot))/CERES_REACQUIRE_LIMITS.angularSpeed+CERES_REACQUIRE_LIMITS.settleSeconds;
  return {schemaVersion:1,startedTick:tick,deadlineTick:tick+Math.min(MAX_LOCAL_RETURN_TICKS,Math.ceil(seconds*1.5*60))};
 }
 export function restoreCeresWorkfleetReacquireReturnBudget(raw){
@@ -247,12 +246,12 @@ export function restoreCeresWorkfleetReacquireReturnBudget(raw){
 }
 export function planCeresWorkfleetReacquire(b,tick){
  const {breaker,section}=b;if(!breaker||!section||!finite(at(breaker))||!finite(at(section)))return {reason:'invalid-pose'};
- const start=at(breaker),plate=at(section),capture=ceresWorkfleetReacquireStage(section),kind=distance(start,capture)>CERES_RECOVERY_LIMITS.maxApproach?'return-to-work':'approach';
+ const start=at(breaker),plate=at(section),capture=ceresWorkfleetReacquireStage(section),kind=distXZ(start,capture)>CERES_RECOVERY_LIMITS.maxApproach?'return-to-work':'approach';
  const stage=kind==='return-to-work'?world(C.route.breakerWorkPose):capture,turn={...start,rot:stage.rot};
  if(breaker.data?.ceresWorkfleetSlide!==0)return {reason:'shoes-not-open'};
  if(![start,turn,stage].every(p=>insideWork(p,boxesFor(false)))
-  ||!C.existing.section.boxes.every(box=>[-1,1].every(x=>[-1,1].every(z=>distance(point(plate,{x:box.center.x+x*box.size.x/2,z:box.center.z+z*box.size.z/2}),C.sitePlacement.pos)<=CERES_RECOVERY_LIMITS.workRadius))))return {reason:'outside-local-work-envelope'};
- const seconds=distance(start,stage)/CERES_REACQUIRE_LIMITS.speed+Math.abs(wrap(stage.rot-start.rot))/CERES_REACQUIRE_LIMITS.angularSpeed+CERES_REACQUIRE_LIMITS.settleSeconds;
+  ||!C.existing.section.boxes.every(box=>[-1,1].every(x=>[-1,1].every(z=>distXZ(point(plate,{x:box.center.x+x*box.size.x/2,z:box.center.z+z*box.size.z/2}),C.sitePlacement.pos)<=CERES_RECOVERY_LIMITS.workRadius))))return {reason:'outside-local-work-envelope'};
+ const seconds=distXZ(start,stage)/CERES_REACQUIRE_LIMITS.speed+Math.abs(wrapAngleAtan2(stage.rot-start.rot))/CERES_REACQUIRE_LIMITS.angularSpeed+CERES_REACQUIRE_LIMITS.settleSeconds;
  const driftBudget=(C.assets.breaker.clearVolumes.open[0].z[1]-C.assets.breaker.clearVolumes.open[0].z[0]-C.existing.section.dimensions.x)/4;
  const tipRadius=Math.hypot(C.existing.section.dimensions.x/2,C.existing.section.dimensions.z/2);
  if(kind==='approach'&&(Math.hypot(section.vel.x,section.vel.z)*seconds+Math.abs(section.angVel||0)*seconds*tipRadius>driftBudget))return {reason:'cargo-moving'};
@@ -265,8 +264,8 @@ export function restoreCeresWorkfleetReacquire(raw){
   ||raw.deadlineTick<=raw.startedTick||raw.deadlineTick-raw.startedTick>(kind==='return-to-work'?MAX_LOCAL_RETURN_TICKS:CERES_RECOVERY_LIMITS.maxTicks)||!['turn','approach'].includes(raw.leg))return null;
  if(!['start','plate','turn','stage'].every(key=>finite(raw[key])))return null;
  const stage=kind==='return-to-work'?world(C.route.breakerWorkPose):compose(raw.plate,sourceOffset);
- if(distance(raw.stage,stage)>1e-6||Math.abs(wrap(raw.stage.rot-stage.rot))>1e-6||distance(raw.turn,raw.start)>1e-6
-  ||Math.abs(wrap(raw.turn.rot-stage.rot))>1e-6||(kind==='approach'&&distance(raw.start,stage)>CERES_RECOVERY_LIMITS.maxApproach)
+ if(distXZ(raw.stage,stage)>1e-6||Math.abs(wrapAngleAtan2(raw.stage.rot-stage.rot))>1e-6||distXZ(raw.turn,raw.start)>1e-6
+  ||Math.abs(wrapAngleAtan2(raw.turn.rot-stage.rot))>1e-6||(kind==='approach'&&distXZ(raw.start,stage)>CERES_RECOVERY_LIMITS.maxApproach)
   ||![raw.start,raw.turn,raw.stage].every(p=>insideWork(p,boxesFor(false))))return null;
  return {schemaVersion:1,kind,startedTick:raw.startedTick,deadlineTick:raw.deadlineTick,start:{...raw.start},plate:{...raw.plate},turn:{...raw.turn},stage:{...raw.stage},leg:raw.leg};
 }

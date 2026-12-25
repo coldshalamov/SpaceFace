@@ -4,7 +4,33 @@ import * as THREE from 'three';
 import {
   collectUnstagedShadowCasters,
   collectUnstagedShadowCastersBulkSteps,
-} from '../src/render/residencyManager.js';
+  lightCensusSignature, lightCensusSignatureSteps,
+} from '../src/render/shadowAdmission.js';
+
+test('light census ignores dark branches and follows reparented lights in both drivers', () => {
+  const scene = new THREE.Scene();
+  const a = new THREE.Group(), b = new THREE.Group();
+  scene.add(a, b);
+  b.visible = false;
+  const lamp = new THREE.PointLight();
+  lamp.layers.mask = 3;
+  lamp.castShadow = true;
+  const check = expected => {
+    assert.equal(lightCensusSignature(scene), expected);
+    const iter = lightCensusSignatureSteps(scene, 1);
+    let step;
+    do { step = iter.next(); } while (!step.done);
+    assert.equal(step.value, expected);
+  };
+  a.add(lamp);
+  check('f0|PointLight:3:1x1');
+  b.add(lamp);
+  check('f0|');
+  b.visible = true;
+  check('f0|PointLight:3:1x1');
+  scene.remove(b);
+  check('f0|');
+});
 
 function collect(scene, pending, { budget = 64, renderer = {} } = {}) {
   const nodeBudget = { remaining: budget };

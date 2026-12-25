@@ -25,6 +25,7 @@ import {
   normalizeJob,
   restoreJob,
   advance,
+  advanceJobClock,
   isTruncated,
   interrupt,
   resume,
@@ -241,6 +242,26 @@ test('invalid or runtime-identity target refs fail closed at create, restore, an
 });
 
 // ═══ DETERMINISM (same seed + inputs ⇒ identical state and intents) ═══════════════════════════════
+
+test('runtime jobs deliver the full live stream and catch up silently with identical state and sequence', () => {
+  for (const kind of Object.values(NPC_JOB_KIND)) {
+    const spec = kind === 'hauler' ? haulerSpec()
+      : kind === 'patrol' || kind === 'surveyor' ? patrolSpec() : minerSpec();
+    const initial = { ...spec, kind, payload: { nested: { units: 40 } } };
+    const reference = createJob(initial, 42);
+    const live = createJob(initial, 42);
+    const away = createJob(initial, 42);
+    for (const dt of [0, DT, 15, 90]) {
+      const expected = advance(reference, dt);
+      const events = [];
+      assert.equal(advanceJobClock(live, dt, event => events.push(event)), 0);
+      assert.equal(advanceJobClock(away, dt), 0);
+      assert.deepEqual(events, expected, kind);
+      assert.deepEqual(live, reference, kind);
+      assert.deepEqual(away, reference, kind);
+    }
+  }
+});
 
 test('determinism: two miner jobs from the same seed advance identically (state + intents)', () => {
   const a = createJob(minerSpec(), 42);

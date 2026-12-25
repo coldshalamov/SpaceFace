@@ -25,6 +25,7 @@
 // SF-049 (PB-TAC-B): the anchor's snare zone is gated on the doctrine cycle through the field
 // owner — it arms only across the telegraphed commit (field_spool -> anchor_hold) and dies on
 // the recovery, so every bite is preceded by a visible wind-up and a full re-approach.
+import { finite } from '../core/math.js';
 import { isSwarmSpecialistRun, SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
 import {
   breakSwarmGuard, isSwarmWardenPair, swarmWardOccupantMatches, updateSwarmWarden, updateSwarmAnchor,
@@ -88,10 +89,6 @@ export function refreshWardScreenPublication(state) {
   }
   wardScreenTarget(state, attacker, target, { kind: 'weapon' });
   return publishedWardTarget(state);
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function specialistIncapacitated(state, entity, capability = null) {

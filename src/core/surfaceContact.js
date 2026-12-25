@@ -3,6 +3,8 @@
 // Pure: no Rapier, bus, DOM, or renderer. Same numbers always yield the same receipt
 // and the same reflected velocity.
 
+import { finite } from './math.js';
+
 export const SURFACE_CONTACT_SCHEMA_VERSION = 1;
 export const SURFACE_CONTACT_QUANTUM = 1e-6;
 
@@ -35,10 +37,6 @@ const MATERIAL_RESPONSE = Object.freeze({
 });
 
 const ISSUED = new WeakSet();
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 export function quantizeSurface(value) {
   const n = finite(value);

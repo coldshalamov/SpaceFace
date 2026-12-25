@@ -65,6 +65,28 @@ test('identical fresh Galaxy inputs reuse one solve while results and nested inp
   assert.notEqual(chart._readingObstacles.labels,saved.snapshot.placed);
 });
 
+test('home and surrounding sector labels retain independent solves across animated frames', () => {
+  const chart = owner();
+  function frame(shift = 0) {
+    const { candidates, options } = fixture();
+    const [home] = marksOf(chart)._placeLabels([candidates[0]], 400, 280, { ...options, currentSectorPass: true });
+    assert.equal(home.visible, true);
+    options.reserved.push({ x: home.x, y: home.y, width: home.width, height: home.height });
+    candidates[1].x += shift;
+    return marksOf(chart)._placeLabels([candidates[1]], 400, 280, options);
+  }
+  const first = frame();
+  const home = chart._currentLabelSolveReuse;
+  const neighbours = chart._labelSolveReuse;
+  assert.ok(home && neighbours && home !== neighbours);
+  assert.deepEqual(frame(), first);
+  assert.equal(chart._currentLabelSolveReuse, home);
+  assert.equal(chart._labelSolveReuse, neighbours);
+  frame(12);
+  assert.equal(chart._currentLabelSolveReuse, home);
+  assert.notEqual(chart._labelSolveReuse, neighbours);
+});
+
 test('every changed placement input recomputes the original result without quantization',()=>{
   const changes=[
     i=>{i.candidates[0].x+=0.00001;}, i=>{i.candidates[0].y+=1;},

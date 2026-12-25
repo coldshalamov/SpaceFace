@@ -65,8 +65,13 @@ import {
 import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
+import {
+  ledgerNumber as _num, ledgerCount as _int, ledgerObject as _obj, ledgerString as _str,
+  capRows as _capArr, capKeyed as _capKeyed, keepKeys as _keepKeys,
+} from './factionLedger.js';
 import { entityIndexFresh, queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 import { LINE_HEAD_TAG } from './lineHeads.js';
+import { distSqXZ } from '../core/math.js';
 
 const FACTION_ID = 'faction_archive';
 
@@ -98,47 +103,6 @@ const courierRows = [];
 const fieldRows = [];
 const gateRows = [];
 const PULSE_CLEAR_AT = 512;
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-
-// ── Normalization helpers (the choir convention) ──────────────────────────────
-const _num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const _int = (v, d = 0) => Math.max(0, Math.floor(_num(v, d)));
-// Only a plain object is JSON-safe ledger state: a Map/Set/class instance would
-// accept normalizer writes as invisible properties and serialize to {} on save.
-const _obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)
-  && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null) ? v : {});
-const _str = (v, d = null) => (typeof v === 'string' && v ? v : d);
-
-/** Keep at most `max` array rows — drop the oldest so the ledger stays bounded. */
-function _capArr(arr, max) {
-  while (arr.length > max) arr.shift();
-  return arr;
-}
-
-/** Keep at most `max` keys in a keyed record — evict the lowest `at` stamps.
- *  Scalar rows (a bare simTime value, like cited/indexed) rank by their own value. */
-function _capKeyed(obj, max, stampKey = 'at') {
-  const keys = Object.keys(obj);
-  if (keys.length <= max) return obj;
-  const rank = (k) => {
-    const v = obj[k];
-    return v && typeof v === 'object' ? _num(v[stampKey], 0) : _num(v, 0);
-  };
-  const drop = keys.slice().sort((a, b) => rank(a) - rank(b));
-  let overflow = keys.length - max;
-  for (const k of drop) {
-    if (overflow <= 0) break;
-    delete obj[k];
-    overflow -= 1;
-  }
-  return obj;
-}
-
-/** Strip non-whitelist keys in place — identity preserved so held refs stay live. */
-function _keepKeys(row, keys) {
-  for (const k of Object.keys(row)) if (!keys.has(k)) delete row[k];
-  return row;
-}
 
 // ── THE STACKS: tuning, all frozen ────────────────────────────────────────────
 const STACKS = Object.freeze({
@@ -351,6 +315,34 @@ const ARCHIVE_KEYS = new Set(['redaction', 'copiedLogs', 'droneCopies', 'seq', '
 const ERRAND_KINDS = new Set(['deliver', 'recover', 'read']);
 const MARK_KINDS = new Set(['page_drone', 'courier', 'censor', 'reading_room', 'lost_folio', 'archivist']);
 
+// Normalize stamps without materializing the key list twice every turn.
+// Only a book over its cap needs a sorted snapshot for eviction.
+function archiveRecords(value, max, normalize) {
+  const records = _obj(value);
+  let count = 0;
+  for (const key in records) {
+    if (!Object.hasOwn(records, key)) continue;
+    records[key] = normalize(records[key]);
+    count++;
+  }
+  return count > max ? _capKeyed(records, max) : records;
+}
+
+function liveCourier(value) {
+  const row = _keepKeys(_obj(value), TRAFFIC_LIVE_KEYS);
+  row.name = _str(row.name, 'SKIFF');
+  row.destId = Number.isInteger(row.destId) ? row.destId : null;
+  row.destGen = Number.isInteger(row.destGen) ? row.destGen : null;
+  row.hailed = row.hailed === true;
+  return row;
+}
+
+function countOpenMarks(a) {
+  let open = 0;
+  for (const m of a.marks) if (m.forgiven !== true) open++;
+  return open;
+}
+
 /**
  * Fresh serializable Archive record: the redaction field, copied logs, the writ
  * ledger — plus the stacks: accessions, deeds, the desk, the errand board, the
@@ -392,7 +384,7 @@ export function ensureArchiveState(state) {
   // that is not a plain object is no page at all — it drops, or a hostile save
   // could mint royalties out of junk.
   if (!Array.isArray(a.copiedLogs)) a.copiedLogs = [];
-  const cleanCopies = [];
+  const cleanCopies = a.copiedLogs.length ? [] : a.copiedLogs;
   for (const row0 of a.copiedLogs) {
     if (row0 !== _obj(row0)) continue;
     const row = _keepKeys(row0, COPY_KEYS);
@@ -424,7 +416,7 @@ export function ensureArchiveState(state) {
 
   // The accession ledger — the Archive writes everything down.
   if (!Array.isArray(a.accessions)) a.accessions = [];
-  const cleanAcc = [];
+  const cleanAcc = a.accessions.length ? [] : a.accessions;
   for (const row0 of a.accessions) {
     if (row0 !== _obj(row0)) continue;
     const row = _keepKeys(row0, ACCESSION_KEYS);
@@ -438,12 +430,8 @@ export function ensureArchiveState(state) {
   a.accessions = _capArr(cleanAcc, STACKS.accessionRows);
 
   // Once-only latches: citations and distinct index reads, keyed by name.
-  const cited = _obj(a.cited);
-  for (const k of Object.keys(cited)) cited[k] = _num(cited[k], 0);
-  a.cited = _capKeyed(cited, STACKS.citedKeys);
-  const indexed = _obj(a.indexed);
-  for (const k of Object.keys(indexed)) indexed[k] = _num(indexed[k], 0);
-  a.indexed = _capKeyed(indexed, STACKS.indexedKeys);
+  a.cited = archiveRecords(a.cited, STACKS.citedKeys, _num);
+  a.indexed = archiveRecords(a.indexed, STACKS.indexedKeys, _num);
 
   // The desk: folio buyback clock, the standing suppression offer, counters.
   const desk = _keepKeys(_obj(a.desk), DESK_KEYS);
@@ -472,7 +460,7 @@ export function ensureArchiveState(state) {
   const errands = _keepKeys(_obj(a.errands), ERRANDS_KEYS);
   errands.seq = _int(errands.seq);
   if (!Array.isArray(errands.open)) errands.open = [];
-  const open = [];
+  const open = errands.open.length ? [] : errands.open;
   for (const row of errands.open) {
     const r = _keepKeys(_obj(row), ERRAND_KEYS);
     if (!_str(r.id) || !ERRAND_KINDS.has(r.kind)) continue; // malformed rows drop
@@ -495,7 +483,7 @@ export function ensureArchiveState(state) {
   // The black file. An unprovable mark — not a plain object, or a kind the
   // file never writes — drops rather than counting toward the expunge.
   if (!Array.isArray(a.marks)) a.marks = [];
-  const cleanMarks = [];
+  const cleanMarks = a.marks.length ? [] : a.marks;
   for (const row0 of a.marks) {
     if (row0 !== _obj(row0)) continue;
     const row = _keepKeys(row0, MARK_KEYS);
@@ -513,9 +501,7 @@ export function ensureArchiveState(state) {
   a.marks = _capArr(cleanMarks, STACKS.markRows);
   a.annotatedUntil = _num(a.annotatedUntil, 0);
   a.expungedUntil = _num(a.expungedUntil, 0);
-  const circulated = _obj(a.circulated);
-  for (const k of Object.keys(circulated)) circulated[k] = _int(circulated[k]);
-  a.circulated = _capKeyed(circulated, STACKS.circulateKeys);
+  a.circulated = archiveRecords(a.circulated, STACKS.circulateKeys, _int);
 
   // The bounded casts — courier skiffs and the field hulls share one visit bag.
   const traffic = _keepKeys(_obj(a.traffic), TRAFFIC_KEYS);
@@ -525,16 +511,7 @@ export function ensureArchiveState(state) {
   traffic.censorSent = _int(traffic.censorSent);
   traffic.droneSent = _int(traffic.droneSent);
   traffic.nextFieldAt = _num(traffic.nextFieldAt, -1);
-  const live = _obj(traffic.live);
-  for (const k of Object.keys(live)) {
-    const row = _keepKeys(_obj(live[k]), TRAFFIC_LIVE_KEYS);
-    row.name = _str(row.name, 'SKIFF');
-    row.destId = Number.isInteger(row.destId) ? row.destId : null;
-    row.destGen = Number.isInteger(row.destGen) ? row.destGen : null;
-    row.hailed = row.hailed === true;
-    live[k] = row;
-  }
-  traffic.live = _capKeyed(live, STACKS.liveRows);
+  traffic.live = archiveRecords(traffic.live, STACKS.liveRows, liveCourier);
   a.traffic = traffic;
 
   return a;
@@ -559,10 +536,13 @@ export function redactionBlackout(state) {
  * the record — every field is a copied scalar.
  */
 export function archiveStanding(state) {
-  const a = ensureArchiveState(state);
+  return standingFor(state, ensureArchiveState(state));
+}
+
+function standingFor(state, a) {
   const simTime = _num(state && state.simTime, 0);
   const tier = archiveTierFor(a.deeds);
-  const openMarks = a.marks.filter((m) => m.forgiven !== true).length;
+  const openMarks = countOpenMarks(a);
   return {
     tier: tier.tier, id: tier.id, label: tier.label, payMult: tier.payMult,
     deeds: a.deeds,
@@ -591,7 +571,7 @@ export function archiveStanding(state) {
 export function archiveBoard(state) {
   const a = ensureArchiveState(state);
   return {
-    standing: archiveStanding(state),
+    standing: standingFor(state, a),
     accessions: a.accessions.map((r) => ({ ...r })),
     errands: a.errands.open.map((r) => ({ ...r })),
     marks: a.marks.map((r) => ({ ...r })),
@@ -700,7 +680,7 @@ export const archiveRedaction = {
       if (!kind) continue;
       const reach = (kind === 'courier' ? ARCHIVE_COURIERS.deskRadius : ARCHIVE_DESK.radius)
         + (Number(e.radius) || 0);
-      out.push({ e, kind, reach, d2: player ? dist2(player.pos, e.pos) : Infinity });
+      out.push({ e, kind, reach, d2: player ? distSqXZ(player.pos, e.pos) : Infinity });
     }
     rows.length = 0;
     out.sort((x, y) => x.d2 - y.d2);
@@ -803,27 +783,11 @@ export const archiveRedaction = {
     this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
   },
 
-  /** The open black-file marks — forgiven rows are history, not trouble. */
-  _openMarks(state) {
-    return ensureArchiveState(state).marks.filter((m) => m.forgiven !== true);
-  },
-
-  /** The Archive's present opinion of the pilot: annotated and/or expunged. */
-  _blackFile(state) {
-    const a = ensureArchiveState(state);
-    return {
-      annotated: state.simTime < a.annotatedUntil,
-      expunged: state.simTime < a.expungedUntil,
-      open: this._openMarks(state).length,
-    };
-  },
-
   // ═══════════════════════════════════════════════════════════════════════════
   // Redaction (E-29) — annotated pilots are pulsed faster and held darker
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickCensors(state) {
-    const a = ensureArchiveState(state);
+  _tickCensors(state, a = ensureArchiveState(state)) {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false) return;
     const annotated = state.simTime < a.annotatedUntil;
@@ -842,7 +806,7 @@ export const archiveRedaction = {
         || (censor != null && occupantGenerationOf(censor) === red.censorGen);
       const gone = !censor || censor.alive === false || !genOk;
       const escaped = !gone
-        && dist2(player.pos, censor.pos) > (ARCHIVE_REDACTION.pulseRadius + ARCHIVE_REDACTION.escapeRadiusBonus) ** 2;
+        && distSqXZ(player.pos, censor.pos) > (ARCHIVE_REDACTION.pulseRadius + ARCHIVE_REDACTION.escapeRadiusBonus) ** 2;
       if (gone || escaped || state.simTime >= red.untilSimTime) {
         this._lift(state, escaped && state.simTime < red.untilSimTime);
       }
@@ -864,7 +828,7 @@ export const archiveRedaction = {
   _pulseCensor(state, player, e, key, period) {
     if (this._pulseAt.size > PULSE_CLEAR_AT) { this._pulseAt.clear(); this._pulseBody.clear(); }
     const at = this._pulseAt.get(key) ?? -1;
-    const d2 = dist2(e.pos, player.pos);
+    const d2 = distSqXZ(e.pos, player.pos);
     const r = ARCHIVE_REDACTION.pulseRadius;
     if (state.simTime >= at && d2 <= r * r) {
       this._pulseAt.set(key, state.simTime + period);
@@ -981,21 +945,20 @@ export const archiveRedaction = {
   // The annotated get copied faster; the expunged are not worth recording.
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickPageDrones(state, dt) {
-    const a = ensureArchiveState(state);
+  _tickPageDrones(state, dt, a = ensureArchiveState(state)) {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false) return;
-    const file = this._blackFile(state);
-    const copyTime = file.annotated
+    const expunged = state.simTime < a.expungedUntil;
+    const copyTime = state.simTime < a.annotatedUntil
       ? ARCHIVE_PAGE_DRONES.copyTimeS * ARCHIVE_BLACK_FILE.annotatedCopyMult
       : ARCHIVE_PAGE_DRONES.copyTimeS;
     const rows = queryTagged(state, ARCHIVE_TAG, droneRows);
     for (let i = 0; i < rows.length; i++) {
       const e = rows[i];
       if (!e || e.alive === false || !e.data?.pageDrone) continue;
-      const d = Math.sqrt(dist2(e.pos, player.pos)) || 1;
+      const d = Math.sqrt(distSqXZ(e.pos, player.pos)) || 1;
       // Expunged: the Archive has no use for your story — the drones leave.
-      if (file.expunged && !e.data.departing) {
+      if (expunged && !e.data.departing) {
         e.data.departing = true;
         if (e.data.expungeNoted !== true) {
           e.data.expungeNoted = true;
@@ -1135,9 +1098,8 @@ export const archiveRedaction = {
   // THE DESK — buyback, royalties, suppression, penance. Proximity is the verb.
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickDesk(state, desks) {
-    const a = ensureArchiveState(state);
-    const file = this._blackFile(state);
+  _tickDesk(state, desks, a = ensureArchiveState(state)) {
+    const expunged = state.simTime < a.expungedUntil;
     const player = this._player(state);
     const desk = this._deskInRange(state, desks);
     if (desk && !this._deskHinted) {
@@ -1145,7 +1107,7 @@ export const archiveRedaction = {
       this._log(state, STACK_BARKS.deskOpen, 'Brother Index');
     }
     // The expunged get refused — the desk speaks the refusal on a gap clock.
-    if (desk && file.expunged) {
+    if (desk && expunged) {
       if (state.simTime - a.desk.refusedAt >= ARCHIVE_DESK.refuseBarkGapS) {
         a.desk.refusedAt = state.simTime;
         this.bus.emit('archive:deskRefused', { entityId: desk.e.id, tick: state.tick });
@@ -1330,7 +1292,7 @@ export const archiveRedaction = {
     this._log(state, STACK_BARKS.penance);
     // If the expunge is now under-subscribed, the file reopens with the payment.
     if (state.simTime < a.expungedUntil
-        && this._openMarks(state).length < ARCHIVE_BLACK_FILE.expungeAt) {
+        && countOpenMarks(ensureArchiveState(state)) < ARCHIVE_BLACK_FILE.expungeAt) {
       a.expungedUntil = state.simTime;
       // The penance speaks its own amnesty — clear the transition latch before
       // the emit, or the next _tickMarks reads the same reopening as a lapse
@@ -1346,8 +1308,7 @@ export const archiveRedaction = {
   // THE ERRANDS — the accession board: carry, recover, read
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickErrands(state, desks) {
-    const a = ensureArchiveState(state);
+  _tickErrands(state, desks, a = ensureArchiveState(state)) {
     const er = a.errands;
     const now = state.simTime;
     const player = this._player(state);
@@ -1397,7 +1358,7 @@ export const archiveRedaction = {
         if (!player) continue;
         const tether = player.tether || state.player?.tether;
         const tethered = !!(tether && tether.active && tether.targetId === folio.id);
-        const close = dist2(player.pos, folio.pos) <= ARCHIVE_ERRANDS.collectRadius ** 2;
+        const close = distSqXZ(player.pos, folio.pos) <= ARCHIVE_ERRANDS.collectRadius ** 2;
         if (tethered || close) {
           // Taken up: the page rides the hold; the body leaves the field.
           row.phase = 'return';
@@ -1658,7 +1619,7 @@ export const archiveRedaction = {
     this.bus.emit('archive:annotated', { until: a.annotatedUntil, tick: state.tick });
     this._log(state, STACK_BARKS.marked);
     // The expunge: too many open marks and the stacks close entirely.
-    const open = this._openMarks(state).length;
+    const open = countOpenMarks(ensureArchiveState(state));
     if (open >= ARCHIVE_BLACK_FILE.expungeAt && state.simTime >= a.expungedUntil) {
       a.expungedUntil = state.simTime + ARCHIVE_BLACK_FILE.expungedS;
       this.bus.emit('archive:expunged', { until: a.expungedUntil, openMarks: open, tick: state.tick });
@@ -1668,8 +1629,7 @@ export const archiveRedaction = {
   },
 
   /** The file's own clock: marks forgive, the expunge's lapse speaks amnesty. */
-  _tickMarks(state) {
-    const a = ensureArchiveState(state);
+  _tickMarks(state, a = ensureArchiveState(state)) {
     for (const m of a.marks) {
       if (m.forgiven === true) continue;
       if (state.simTime < m.forgiveAt) continue;
@@ -1679,12 +1639,13 @@ export const archiveRedaction = {
     }
     const expunged = state.simTime < a.expungedUntil;
     if (this._expungedWas === true && !expunged && a.expungedUntil > 0) {
-      if (this._openMarks(state).length >= ARCHIVE_BLACK_FILE.expungeAt) {
+      const openMarks = countOpenMarks(ensureArchiveState(state));
+      if (openMarks >= ARCHIVE_BLACK_FILE.expungeAt) {
         // The marks still stand — the file stays shut. No amnesty, no bark,
         // just the door staying closed until the last note forgives out.
         a.expungedUntil = state.simTime + ARCHIVE_BLACK_FILE.expungedS;
         this.bus.emit('archive:expunged', {
-          until: a.expungedUntil, openMarks: this._openMarks(state).length, tick: state.tick,
+          until: a.expungedUntil, openMarks, tick: state.tick,
         });
       } else {
         this.bus.emit('archive:amnesty', { cause: 'lapse', tick: state.tick });
@@ -1698,8 +1659,7 @@ export const archiveRedaction = {
   // THE COURIERS — a bounded cast walking between Archive bodies, each a desk
   // ═══════════════════════════════════════════════════════════════════════════
 
-  _tickCouriers(state, dt, desks) {
-    const a = ensureArchiveState(state);
+  _tickCouriers(state, dt, desks, a = ensureArchiveState(state)) {
     const tr = a.traffic;
     const sectorId = _str(state.world && state.world.currentSectorId);
     if (tr.sectorId !== sectorId) {
@@ -1771,12 +1731,12 @@ export const archiveRedaction = {
       }
       // The hail: come close once and the skiff speaks for its desk.
       if (!rec.hailed && player
-          && dist2(e.pos, player.pos) <= ARCHIVE_COURIERS.hailRadius ** 2) {
+          && distSqXZ(e.pos, player.pos) <= ARCHIVE_COURIERS.hailRadius ** 2) {
         rec.hailed = true;
         this.bus.emit('archive:courierHail', { entityId: e.id, name: rec.name, tick: state.tick });
         this._log(state, STACK_BARKS.courierHail, rec.name);
       }
-      const d = Math.sqrt(dist2(e.pos, dest.pos));
+      const d = Math.sqrt(distSqXZ(e.pos, dest.pos));
       if (d <= ARCHIVE_COURIERS.arriveRadius) {
         // Docked: the page changes hands, the skiff leaves the cast.
         this.helpers.removeEntity(e.id, { reason: 'courier_arrived' });
@@ -1864,8 +1824,7 @@ export const archiveRedaction = {
    * The desk, the pulse ear, the copy ear, and the kill ear already read these
    * flags — this tick is the writer that makes them true in the live world.
    */
-  _tickFieldCast(state) {
-    const a = ensureArchiveState(state);
+  _tickFieldCast(state, a = ensureArchiveState(state)) {
     const tr = a.traffic;
     const sectorId = _str(state.world && state.world.currentSectorId);
     const player = this._player(state);
@@ -1890,12 +1849,12 @@ export const archiveRedaction = {
     }
     rows.length = 0;
     if (ARCHIVE_FIELD.sectors.indexOf(sectorId) < 0 || !player) return;
-    const file = this._blackFile(state);
+    const expunged = state.simTime < a.expungedUntil;
     const wantCensor = liveCensors < ARCHIVE_FIELD.censorLiveMax
       && tr.censorSent < ARCHIVE_FIELD.censorsPerSector;
     // The drones will not even record the expunged — none rise while the file
     // is shut, and the ones already out turn for home on the copy ear's own rule.
-    const wantDrone = !file.expunged && liveDrones < ARCHIVE_FIELD.droneLiveMax
+    const wantDrone = !expunged && liveDrones < ARCHIVE_FIELD.droneLiveMax
       && tr.droneSent < ARCHIVE_FIELD.dronesPerSector;
     if (!wantCensor && !wantDrone) return;
     if (tr.nextFieldAt < 0) tr.nextFieldAt = state.simTime + ARCHIVE_FIELD.firstSpawnS;
@@ -2060,13 +2019,13 @@ export const archiveRedaction = {
     // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
     // call has none and probes for itself.
     if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
-    ensureArchiveState(state);
-    if ((scans?.censors ?? dt) > 0) this._tickCensors(state);
-    this._tickPageDrones(state, dt);
+    const a = ensureArchiveState(state);
+    if ((scans?.censors ?? dt) > 0) this._tickCensors(state, a);
+    this._tickPageDrones(state, dt, a);
     this._indexHead(state, dt);
     // The file's clock always runs — forgiveness and amnesty are the Archive's,
     // never the pilot's, so they keep time docked or flying.
-    this._tickMarks(state);
+    this._tickMarks(state, a);
     // Sector-scale business only moves while the pilot is flying: an errand
     // must never lapse with zero agency because the pilot was docked.
     if (state.mode !== 'flight') return;
@@ -2074,10 +2033,10 @@ export const archiveRedaction = {
     const deskDt = (scans?.desks ?? dt);
     if (deskDt <= 0) return;
     const desks = this._scanDesks(state);
-    this._tickDesk(state, desks);
-    this._tickErrands(state, desks);
-    this._tickCouriers(state, deskDt, desks);
-    this._tickFieldCast(state);
+    this._tickDesk(state, desks, a);
+    this._tickErrands(state, desks, a);
+    this._tickCouriers(state, deskDt, desks, a);
+    this._tickFieldCast(state, a);
   },
 };
 

@@ -15,26 +15,10 @@ import {
 } from '../src/systems/claims.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
 import { PIRATE_PROMOTION_MAX_TIER } from '../src/data/namedAces.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SEED = 17003;
 const CORE_ACES = ['ace_yara_no_cut', 'ace_toll_saint_venn', 'ace_mako_broken_ring'];
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function bootClaims() {
   const player = {

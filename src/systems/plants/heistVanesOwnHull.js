@@ -7,6 +7,7 @@
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
 import { holdPlantOffer } from './plantOffer.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_VANES_HULL_SETTLED = 'jobs13:vanesHull:settled';
 
@@ -22,10 +23,6 @@ export const J13_VANES_HULL_TUNING = Object.freeze({
   enemyPayCr: 14000,
   successorPayCr: 12000,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const heistVanesOwnHull = {
   modes: ['flight'],
@@ -79,7 +76,7 @@ export const heistVanesOwnHull = {
 
     if (!this._spawned) {
       if (state.world.vaneStance === 'enemy' || state.world.vaneStance === 'successor') return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const hull = this.helpers.spawnEntity({
@@ -115,7 +112,7 @@ export const heistVanesOwnHull = {
       hull.vel.z = (dz / d) * 20 * pace;
       hull.pos.x += hull.vel.x * dt;
       hull.pos.z += hull.vel.z * dt;
-      if (dist(hull.pos, T.anchor) >= T.liftWu) {
+      if (distXZDefaulted(hull.pos, T.anchor) >= T.liftWu) {
         this._lifted = true;
         this._liftedAt = now;
         if (this.bus) {
@@ -147,7 +144,7 @@ export const heistVanesOwnHull = {
     hull.pos.z += hull.vel.z * dt;
 
     const elapsed = now - this._liftedAt;
-    const clearOfHook = dist(hull.pos, T.anchor);
+    const clearOfHook = distXZDefaulted(hull.pos, T.anchor);
 
     // Run with it: clear of the yard, however long a thin line takes, and Sker never forgets.
     if (clearOfHook >= T.runClearWu) {

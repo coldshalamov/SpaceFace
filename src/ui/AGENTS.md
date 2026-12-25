@@ -10,8 +10,8 @@ Stencil, spray and riveted plate, not dark-SaaS cards. The guide is
 [`design/frontend/ORRERY.md`](../../design/frontend/ORRERY.md) for atmosphere. Treat their examples as help: what the screen is for, usable
 controls and readable text come first.
 
-- Shared tokens: `src/ui/deckplate/tokens.js`, `src/ui/orrery/tokens.js`. Layouts: `src/ui/orrery/` (older ones in
-  `src/ui/deckplate/screens.js`). Station head, Market and Bar use `src/ui/orrery/stationStandard.js`.
+- Shared tokens: `styles/deckplate.generated.css`, `src/ui/orrery/tokens.js`. Layouts: `src/ui/orrery/` (older ones in
+  the deckplate sheet, which is edited by hand now: nothing generates it). Station head, Market and Bar use `src/ui/orrery/stationStandard.js`.
 - Consider the existing panel treatments (`dp-plate`, `dp-glass`, `dp-mfd`) before a new one. No `backdrop-filter` in flight.
 - On narrow screens, reflow before shrinking type. `scripts/check-type-floor.mjs` enforces 12px.
 - The HUD is clean glass: no cockpit or visor framing, screen-edge arcs or pilot portraits.

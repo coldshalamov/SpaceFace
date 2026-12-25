@@ -1,4 +1,5 @@
 import { createConvoyRoute, mixConvoySeed, projectRoute, sampleRoute } from './route.js';
+import { clampNumber, finite, wrapAngleAtan2 } from '../../core/math.js';
 
 /**
  * A six-body maximum articulated train. This module owns only its plain model.
@@ -13,9 +14,6 @@ export const TRAIN_LIMITS = Object.freeze({
   maxStabilizerAccel: 3.2, maxStabilizerForce: 900,
   maxRecoveryAccel: 1.8, maxBraceSeconds: 8,
 });
-const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const scalarFields = ['x', 'z', 'vx', 'vz', 'angle', 'omega', 'hp'];
 const idString = value => typeof value === 'string' && /^[a-zA-Z0-9_:-]{1,100}$/.test(value);
 const safeKinematics = row => scalarFields.every(key => Number.isFinite(row[key]))
@@ -36,14 +34,14 @@ function addEvent(train, event) {
 /** targetIndex is zero-based among carriages, deliberately never a train endpoint. */
 export function createTrain({ seed = 4242, id = 'switchback', carriageCount = 4,
   targetIndex = null, route = null, routeDistance = 180, speed = 26 } = {}) {
-  const count = clamp(Math.floor(finite(carriageCount, 4)), TRAIN_LIMITS.minCarriages, TRAIN_LIMITS.maxCarriages);
+  const count = clampNumber(Math.floor(finite(carriageCount, 4)), TRAIN_LIMITS.minCarriages, TRAIN_LIMITS.maxCarriages);
   const stableId = idString(id) ? id : 'switchback';
   const seedValue = finite(seed, 4242) >>> 0;
   const selected = Number.isInteger(targetIndex)
-    ? clamp(targetIndex, 1, count - 2) : 1 + mixConvoySeed(seedValue, 0x53a7) % (count - 2);
+    ? clampNumber(targetIndex, 1, count - 2) : 1 + mixConvoySeed(seedValue, 0x53a7) % (count - 2);
   const track = route || createConvoyRoute({ seed: seedValue });
-  const initialDistance = clamp(finite(routeDistance, 180), 0, track.length);
-  const cruiseSpeed = clamp(finite(speed, 26), 8, 38);
+  const initialDistance = clampNumber(finite(routeDistance, 180), 0, track.length);
+  const cruiseSpeed = clampNumber(finite(speed, 26), 8, 38);
   const bodies = [];
   let distance = initialDistance;
   for (let index = 0; index <= count; index++) {
@@ -102,8 +100,8 @@ export function synchronizeTrain(train, observations = []) {
     for (const key of scalarFields) if (Number.isFinite(row[key])) body[key] = row[key];
     // The runtime may read a differently normalized physical mass; consume it
     // explicitly so the solver's J/m agrees with the real owner.
-    if (Number.isFinite(row.mass) && row.mass > 0) body.mass = clamp(row.mass, 0.01, 1e6);
-    if (Number.isFinite(row.inertia) && row.inertia > 0) body.inertia = clamp(row.inertia, 0.01, 1e10);
+    if (Number.isFinite(row.mass) && row.mass > 0) body.mass = clampNumber(row.mass, 0.01, 1e6);
+    if (Number.isFinite(row.inertia) && row.inertia > 0) body.inertia = clampNumber(row.inertia, 0.01, 1e10);
   }
   return train;
 }
@@ -194,7 +192,7 @@ export function markBodyLost(train, bodyId, { reason = 'destroyed', simTime = tr
 /** Emergency brace is an actuator state: stronger couplers and slower tug, never a transform write. */
 export function braceTrain(train, { until = train.simTime + 3, simTime = train.simTime } = {}) {
   const now = Math.max(0, finite(simTime, train.simTime));
-  const expiry = clamp(finite(until, now + 3), now, now + TRAIN_LIMITS.maxBraceSeconds);
+  const expiry = clampNumber(finite(until, now + 3), now, now + TRAIN_LIMITS.maxBraceSeconds);
   train.braceUntil = Math.max(train.braceUntil, expiry);
   for (const coupler of train.couplers) if (!coupler.severed) coupler.braceUntil = Math.max(coupler.braceUntil, expiry);
   return train.braceUntil;
@@ -248,7 +246,7 @@ export function planTrainStep(train, dt, simTime = train.simTime + dt, { drive =
     const mass = component?.mass || tug.mass;
     // A physically detached tug keeps moving, with less force and no jump in speed.
     const ahead = sampleRoute(train.route, train.routeDistance + 70);
-    let desiredSpeed = train.speed * clamp(finite(train.throttle, 1), 0, 1);
+    let desiredSpeed = train.speed * clampNumber(finite(train.throttle, 1), 0, 1);
     if (train.braceUntil > train.simTime) desiredSpeed *= 0.38;
     const stoppingDistance = Math.max(0, train.route.length + 110 - train.routeDistance);
     desiredSpeed = Math.min(desiredSpeed, Math.sqrt(2 * 1.8 * stoppingDistance));
@@ -260,9 +258,9 @@ export function planTrainStep(train, dt, simTime = train.simTime + dt, { drive =
       TRAIN_LIMITS.maxDriveAccel);
     const drive = boundedVector(acceleration.x * mass * dt, acceleration.z * mass * dt, 5000 * dt);
     const targetAngle = Math.atan2(dz, dx);
-    const yawAccel = clamp(wrap(targetAngle - tug.angle) * 3.2 - tug.omega * 3.1,
+    const yawAccel = clampNumber(wrapAngleAtan2(targetAngle - tug.angle) * 3.2 - tug.omega * 3.1,
       -TRAIN_LIMITS.maxYawAccel, TRAIN_LIMITS.maxYawAccel);
-    apply(tug, drive.x, drive.z, clamp(yawAccel * tug.inertia, -60000, 60000) * dt, 'convoy_tug');
+    apply(tug, drive.x, drive.z, clampNumber(yawAccel * tug.inertia, -60000, 60000) * dt, 'convoy_tug');
     // Small consist thrusters damp lateral whipping of the loaded chain. They
     // exchange momentum with exhaust, like the tug, and only run on its powered
     // component. An uncoupled car has no route guidance or automatic braking.
@@ -293,9 +291,9 @@ export function planTrainStep(train, dt, simTime = train.simTime + dt, { drive =
     const stiffness = TRAIN_LIMITS.couplingStiffness * (braced ? 1.6 : 1);
     const damping = TRAIN_LIMITS.couplingDamping * (braced ? 1.3 : 1);
     const softness = 1 / (dt * (damping + dt * stiffness));
-    const bias = clamp(g.stretch, -3, 25) * dt * stiffness * softness;
+    const bias = clampNumber(g.stretch, -3, 25) * dt * stiffness * softness;
     const forceLimit = TRAIN_LIMITS.couplingForce * (braced ? 1.6 : 1);
-    const yawError = wrap(b.angle - a.angle);
+    const yawError = wrapAngleAtan2(b.angle - a.angle);
     const yawDeflection = Math.sign(yawError) * Math.max(0, Math.abs(yawError) - TRAIN_LIMITS.yawSlack);
     const yawSoftness = 1 / (dt * (TRAIN_LIMITS.yawDamping + dt * TRAIN_LIMITS.yawStiffness * (braced ? 1.6 : 1)));
     const yawBias = yawDeflection * dt * TRAIN_LIMITS.yawStiffness * (braced ? 1.6 : 1) * yawSoftness;
@@ -313,7 +311,7 @@ export function planTrainStep(train, dt, simTime = train.simTime + dt, { drive =
       const bvx = vb.vx - vb.omega * c.g.brz, bvz = vb.vz + vb.omega * c.g.brx;
       const relative = (bvx - avx) * c.nx + (bvz - avz) * c.nz;
       const increment = -(relative + c.bias + c.softness * c.impulse) / (c.effectiveInvMass + c.softness);
-      const next = clamp(c.impulse + increment, -c.limit, c.limit);
+      const next = clampNumber(c.impulse + increment, -c.limit, c.limit);
       const delta = next - c.impulse; c.impulse = next;
       // Opposite linear impulses at anchor points conserve total linear and
       // angular momentum, including the bodies' orbital momentum about origin.
@@ -323,7 +321,7 @@ export function planTrainStep(train, dt, simTime = train.simTime + dt, { drive =
       // folding into a knot. It is a reciprocal torque, never rail steering.
       const yawIncrement = -(vb.omega - va.omega + c.yawBias + c.yawSoftness * c.yawImpulse)
         / (1 / c.a.inertia + 1 / c.b.inertia + c.yawSoftness);
-      const yawNext = clamp(c.yawImpulse + yawIncrement, -c.yawLimit, c.yawLimit);
+      const yawNext = clampNumber(c.yawImpulse + yawIncrement, -c.yawLimit, c.yawLimit);
       const yawDelta = yawNext - c.yawImpulse; c.yawImpulse = yawNext;
       apply(c.a, 0, 0, -yawDelta);
       apply(c.b, 0, 0, yawDelta);
@@ -333,10 +331,10 @@ export function planTrainStep(train, dt, simTime = train.simTime + dt, { drive =
     const force = Math.abs(c.impulse) / dt;
     const strength = TRAIN_LIMITS.strainForce * (0.35 + 0.65 * c.coupler.integrity)
       * (c.coupler.braceUntil > train.simTime ? 1.6 : 1);
-    c.coupler.tension = clamp(force / strength, 0, 1);
+    c.coupler.tension = clampNumber(force / strength, 0, 1);
     const overload = Math.max(0, force / strength - 1);
     const severeExtension = Math.max(0, c.g.stretch - 15) / 25;
-    c.coupler.strain = clamp(c.coupler.strain + (overload * 2.8 + severeExtension * 1.2 - (overload > 0 ? 0 : 0.32)) * dt, 0, 1);
+    c.coupler.strain = clampNumber(c.coupler.strain + (overload * 2.8 + severeExtension * 1.2 - (overload > 0 ? 0 : 0.32)) * dt, 0, 1);
     if (c.coupler.strain >= 1 || c.g.length > 110) {
       severCoupler(train, c.coupler.id, { reason: 'overload', simTime: train.simTime });
       // A failed link contributed this step's bounded strain impulse. Removing
@@ -359,7 +357,7 @@ export function integrateTrainHeadless(train, dt, plan = null) {
   }
   for (const body of train.bodies) if (!body.lost) {
     body.x += body.vx * dt; body.z += body.vz * dt;
-    body.angle = wrap(body.angle + body.omega * dt);
+    body.angle = wrapAngleAtan2(body.angle + body.omega * dt);
   }
   return result;
 }
@@ -390,9 +388,9 @@ export function restoreTrain(data) {
     targetIndex: data.targetIndex, route: createConvoyRoute(config), routeDistance: data.routeDistance, speed: data.speed });
   if (data.targetId !== train.targetId) return null;
   train.simTime = Math.max(0, finite(data.simTime));
-  train.routeDistance = clamp(finite(data.routeDistance), 0, train.route.length + 1000);
-  train.braceUntil = clamp(finite(data.braceUntil), 0, train.simTime + TRAIN_LIMITS.maxBraceSeconds);
-  train.throttle = clamp(finite(data.throttle, 1), 0, 1);
+  train.routeDistance = clampNumber(finite(data.routeDistance), 0, train.route.length + 1000);
+  train.braceUntil = clampNumber(finite(data.braceUntil), 0, train.simTime + TRAIN_LIMITS.maxBraceSeconds);
+  train.throttle = clampNumber(finite(data.throttle, 1), 0, 1);
   for (const body of train.bodies) {
     const row = data.bodies.find(candidate => candidate?.id === body.id);
     if (!row || row.lost === true || !safeKinematics(row) || row.hp <= 0) {
@@ -400,9 +398,9 @@ export function restoreTrain(data) {
     }
     for (const key of scalarFields) body[key] = row[key];
     // Numeric body authority may have supplied a measured asset mass/inertia.
-    body.mass = clamp(finite(row.mass, body.mass), 0.01, 1e6);
-    body.inertia = clamp(finite(row.inertia, body.inertia), 0.01, 1e10);
-    body.hp = clamp(body.hp, 0, body.maxHp);
+    body.mass = clampNumber(finite(row.mass, body.mass), 0.01, 1e6);
+    body.inertia = clampNumber(finite(row.inertia, body.inertia), 0.01, 1e10);
+    body.hp = clampNumber(body.hp, 0, body.maxHp);
   }
   for (const coupler of train.couplers) {
     const row = data.couplers.find(candidate => candidate?.id === coupler.id);
@@ -410,11 +408,11 @@ export function restoreTrain(data) {
       coupler.severed = true; coupler.reason = 'missing_saved_link'; continue;
     }
     coupler.severed = row.severed === true || bodyById(train, coupler.aId).lost || bodyById(train, coupler.bId).lost;
-    coupler.integrity = clamp(finite(row.integrity), 0, 1);
+    coupler.integrity = clampNumber(finite(row.integrity), 0, 1);
     if (coupler.integrity === 0) coupler.severed = true;
-    coupler.strain = clamp(finite(row.strain), 0, 1);
-    coupler.tension = clamp(finite(row.tension), 0, 1);
-    coupler.braceUntil = clamp(finite(row.braceUntil), 0, train.simTime + TRAIN_LIMITS.maxBraceSeconds);
+    coupler.strain = clampNumber(finite(row.strain), 0, 1);
+    coupler.tension = clampNumber(finite(row.tension), 0, 1);
+    coupler.braceUntil = clampNumber(finite(row.braceUntil), 0, train.simTime + TRAIN_LIMITS.maxBraceSeconds);
     coupler.severedAt = Number.isFinite(row.severedAt) ? Math.max(0, row.severedAt) : null;
     coupler.reason = typeof row.reason === 'string' ? row.reason.slice(0, 48) : null;
   }

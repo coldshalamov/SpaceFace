@@ -34,18 +34,21 @@ import {
   RulesOfEngagement,
   setEntityDoctrine,
 } from './doctrine.js';
-import { normalizeCombatDoctrineId } from './combatDoctrine.js';
-import { stableId } from './contracts.js';
+import { normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
+import { compareEntityIds } from './contracts.js';
 import {
   AMBIENT_OBJECTIVE_KIND,
   AMBIENT_PREDATION_MOTIVE,
   AMBIENT_PREDATION_TRIGGER,
   isAmbientRaidId,
   protectedStationAt,
+  targetIsDisabled,
 } from './engagementAuthority.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../systems/lootShards.js';
 import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
+import { safeEmit } from '../core/eventBus.js';
+import { finiteXZ } from '../core/math.js';
 
 export const AMBIENT_PREDATION = Object.freeze({
   evalPeriodS: 2,            // pairing cadence inside the director's 1 Hz tick
@@ -102,7 +105,7 @@ export function ambientRaidersOf(state) {
   const entities = ambientEntitySubsets(state).ships;
   for (const entity of entities) {
     if (!entity || entity.type !== 'ship') continue;
-    if (ambientObjective(entity) || isAmbientPredationRaider(entity)) {
+    if (isAmbientPredationRaider(entity)) {
       out.push(entity);
       if (out.length >= AMBIENT_PREDATION.maxRaidScan) break;
     }
@@ -183,7 +186,7 @@ export function maintainAmbientPredationRaids(state, ambient, ctx = {}) {
       releaseAmbientRaid(state, raidId, 'target_lost', ctx, { raider });
       continue;
     }
-    if (targetDisabled(state, victim)) {
+    if (targetIsDisabled(state, victim)) {
       releaseAmbientRaid(state, raidId, 'target_disabled', ctx, { raider });
       continue;
     }
@@ -217,7 +220,7 @@ export function maintainAmbientPredationRaids(state, ambient, ctx = {}) {
         activity: ai.activity,
         roe: RulesOfEngagement.WEAPONS_FREE,
       });
-      emit(ctx, 'encounter:ambientPredationEngaged', {
+      safeEmit(ctx, 'encounter:ambientPredationEngaged', {
         raidId,
         raiderId: raider.id,
         targetId: victim.id,
@@ -314,7 +317,7 @@ function tickAmbientRecovery(state, raider, victim, objective, raidId, now, tick
   for (const pod of inFlight) {
     const d2 = separated2(raider.pos, pod.pos);
     if (nearest === null || d2 < nearestD2
-      || (d2 === nearestD2 && compareStableIds(pod.id, nearest.id) < 0)) {
+      || (d2 === nearestD2 && compareEntityIds(pod.id, nearest.id) < 0)) {
       nearest = pod;
       nearestD2 = d2;
     }
@@ -355,7 +358,7 @@ function secureAmbientPod(state, raider, pod, objective, raidId, now, ctx) {
   }
   if (typeof ctx.removeEntity === 'function') ctx.removeEntity(pod.id, { reason: 'ambient_cargo_secured' });
   else pod.alive = false;
-  emit(ctx, 'encounter:ambientCargoSecured', {
+  safeEmit(ctx, 'encounter:ambientCargoSecured', {
     raidId,
     raiderId: raider.id,
     podId: pod.id,
@@ -458,11 +461,11 @@ export function ambientRaiderDestroyed(state, entity, ctx = {}) {
   const hasLoot = !!(loot && Array.isArray(loot.lines)
     && loot.lines.some((line) => line && (Number(line.qty) | 0) > 0));
   if (!raidId && !hasLoot) return false;
-  if (objective) respillAmbientSecured(state, entity, objective, ctx);
+  if (objective) respillCargo(state, entity, ctx, objective);
   // A released raider carries its score in ai.stolenLoot — killing it later still drops the
   // freight it kept. Idempotent with entity:killed/entity:destroyed both routing here: the
   // first call drains the ledger so the second drops nothing.
-  if (hasLoot) respillStolenLoot(state, entity, ctx);
+  if (hasLoot) respillCargo(state, entity, ctx);
   if (raidId) releaseAmbientRaid(state, raidId, 'raider_destroyed', ctx, { raider: entity });
   return true;
 }
@@ -495,25 +498,12 @@ export function ambientJettisonUnderPressure(state, entity, attackerId, ctx = {}
   }
   if (!line) return 0;
   const dump = Math.min(line.qty, Math.max(1, Math.ceil(line.qty * AMBIENT_PREDATION.jettisonFraction)));
-  const pod = ctx.spawnCargoPod(state, {
-    pos: { x: entity.pos.x, z: entity.pos.z },
-    vel: { x: (entity.vel && entity.vel.x) || 0, z: (entity.vel && entity.vel.z) || 0 },
-    radius: 6,
-    commodityId: line.commodityId,
-    amount: dump,
-    unitMass: 0.8,
-    factionId: entity.factionId || 'faction_reach',
-    ownerId: entity.id,
-  });
+  const pod = dropCargo(state, entity, ctx, line, dump);
   if (!pod) return 0;
   // The cooldown binds once the ditch actually exists — a failed spawn doesn't burn the window.
   ai.stolenLootNextJettisonAt = now + AMBIENT_PREDATION.jettisonCooldownS;
-  const provenanceVictimId = onObjective
-    ? (objective.targetId != null ? objective.targetId : null)
-    : (loot.victimId != null ? loot.victimId : null);
-  const provenanceManifestId = onObjective
-    ? (objective.manifestId || null)
-    : (loot.manifestId || null);
+  const provenanceVictimId = onObjective ? objective.targetId : loot.victimId;
+  const provenanceManifestId = (onObjective ? objective : loot).manifestId || null;
   if (pod.data) {
     pod.data.spillCause = 'pressure_jettison';
     pod.data.attackerId = attackerId;
@@ -528,7 +518,7 @@ export function ambientJettisonUnderPressure(state, entity, attackerId, ctx = {}
     loot.lines = loot.lines.filter((row) => row && (Number(row.qty) | 0) > 0);
     if (!loot.lines.length) delete ai.stolenLoot;
   }
-  emit(ctx, 'encounter:ambientCargoJettisoned', {
+  safeEmit(ctx, 'encounter:ambientCargoJettisoned', {
     raidId: (objective && objective.raidId)
       || (data && isAmbientRaidId(data.predationEncounterId) ? data.predationEncounterId : null),
     raiderId: entity.id,
@@ -541,88 +531,49 @@ export function ambientJettisonUnderPressure(state, entity, attackerId, ctx = {}
   return dump;
 }
 
-/** The durable half of the same drop: ai.stolenLoot (post-release cargo kept aboard) returns to
- *  the world as ordinary jettisoned pods at the raider's position, with victim/manifest
- *  provenance so the goods still read as what they are — somebody else's freight. */
-function respillStolenLoot(state, raider, ctx) {
-  const ai = raider && raider.data && raider.data.ai;
-  const loot = ai && ai.stolenLoot;
-  const lines = loot && Array.isArray(loot.lines) ? loot.lines : [];
-  if (!lines.length) return 0;
-  if (typeof ctx.spawnCargoPod !== 'function' || !raider.pos) {
-    delete ai.stolenLoot;
-    return 0;
-  }
-  let dropped = 0;
-  const kept = [];
-  for (const line of lines) {
-    if (!line || typeof line.commodityId !== 'string' || !(Number(line.qty) > 0)) continue;
-    const pod = ctx.spawnCargoPod(state, {
-      pos: { x: raider.pos.x, z: raider.pos.z },
-      vel: { x: (raider.vel && raider.vel.x) || 0, z: (raider.vel && raider.vel.z) || 0 },
-      radius: 6,
-      commodityId: line.commodityId,
-      amount: Math.floor(Number(line.qty)),
-      unitMass: 0.8,
-      factionId: raider.factionId || 'faction_reach',
-      ownerId: raider.id,
-    });
-    if (pod) {
-      if (pod.data) {
-        pod.data.spillCause = 'raider_destroyed';
-        if (loot.victimId != null) pod.data.stolenFromId = loot.victimId;
-        if (loot.manifestId != null) pod.data.manifestId = loot.manifestId;
-      }
-      dropped += Math.floor(Number(line.qty));
-    } else {
-      // A line that couldn't take physical form stays on the ledger for a later drain —
-      // killing a raider never makes cargo evaporate silently.
-      kept.push(line);
-    }
-  }
-  if (kept.length) loot.lines = kept;
-  else delete ai.stolenLoot;
-  return dropped;
+function dropCargo(state, raider, ctx, line, amount) {
+  return ctx.spawnCargoPod(state, {
+    pos: { x: raider.pos.x, z: raider.pos.z },
+    vel: { x: raider.vel?.x || 0, z: raider.vel?.z || 0 },
+    radius: 6, commodityId: line.commodityId, amount, unitMass: 0.8,
+    factionId: raider.factionId || 'faction_reach', ownerId: raider.id,
+  });
 }
 
-function respillAmbientSecured(state, raider, objective, ctx) {
-  if (!objective || (objective.securedQty | 0) <= 0) return 0;
-  if (typeof ctx.spawnCargoPod !== 'function' || !raider.pos) {
-    objective.securedQty = 0;
-    objective.secured = [];
-    return 0;
-  }
-  const lines = Array.isArray(objective.secured) ? objective.secured : [];
-  let dropped = 0;
+// A running raid and an escaped pirate use different ledgers. Both keep
+// failed spawns for the next drain and remove only cargo that became a pod.
+function respillCargo(state, raider, ctx, objective = null) {
+  const ai = raider.data.ai;
+  const ledger = objective || ai?.stolenLoot;
+  if (!ledger || (objective && (objective.securedQty | 0) <= 0)) return;
+  const lines = objective ? ledger.secured : ledger.lines;
+  if (!objective && (!Array.isArray(lines) || !lines.length)) return;
   const kept = [];
-  for (const line of lines) {
-    if (!line || typeof line.commodityId !== 'string' || !(Number(line.qty) > 0)) continue;
-    const pod = ctx.spawnCargoPod(state, {
-      pos: { x: raider.pos.x, z: raider.pos.z },
-      vel: { x: (raider.vel && raider.vel.x) || 0, z: (raider.vel && raider.vel.z) || 0 },
-      radius: 6,
-      commodityId: line.commodityId,
-      amount: Math.floor(Number(line.qty)),
-      unitMass: 0.8,
-      factionId: raider.factionId || 'faction_reach',
-      ownerId: raider.id,
-    });
-    if (pod) {
+  let dropped = 0;
+  if (typeof ctx.spawnCargoPod !== 'function' || !raider.pos) {
+    if (objective) objective.securedQty = 0;
+  } else if (Array.isArray(lines)) {
+    for (const line of lines) {
+      if (!line || typeof line.commodityId !== 'string' || !(Number(line.qty) > 0)) continue;
+      const amount = Math.floor(Number(line.qty));
+      const pod = dropCargo(state, raider, ctx, line, amount);
+      if (!pod) { kept.push(line); continue; }
       if (pod.data) {
+        const victim = objective ? ledger.targetId : ledger.victimId;
         pod.data.spillCause = 'raider_destroyed';
-        if (objective.targetId != null) pod.data.stolenFromId = objective.targetId;
-        if (objective.manifestId != null) pod.data.manifestId = objective.manifestId;
+        if (victim != null) pod.data.stolenFromId = victim;
+        if (ledger.manifestId != null) pod.data.manifestId = ledger.manifestId;
       }
-      dropped += Math.floor(Number(line.qty));
-    } else {
-      kept.push(line);
+      dropped += amount;
     }
   }
-  // Unspawnable lines stay on the objective — the ledger only zeroes what actually left the hull.
-  objective.securedQty = Math.max(0, (objective.securedQty | 0) - dropped);
-  objective.secured = kept;
-  return dropped;
+  if (objective) {
+    objective.securedQty = Math.max(0, (objective.securedQty | 0) - dropped);
+    objective.secured = kept;
+  } else if (kept.length) ledger.lines = kept;
+  else delete ai.stolenLoot;
 }
+
 
 // ── clearing ────────────────────────────────────────────────────────────────────────────────────
 
@@ -655,7 +606,7 @@ export function releaseAmbientRaid(state, raidId, reason, ctx = {}, opts = {}) {
     if (ai) ai.ambientRaidCooldownUntil = now + AMBIENT_PREDATION.raiderCooldownS;
     clearAmbientPredationBinding(state, raider, raidId, reason);
   }
-  emit(ctx, 'encounter:ambientPredationCleared', {
+  safeEmit(ctx, 'encounter:ambientPredationCleared', {
     raidId,
     raiderId: raider ? raider.id : (objective && objective.raiderId) || null,
     targetId: victim ? victim.id : (objective && objective.targetId) || null,
@@ -814,7 +765,7 @@ export function releaseBoundRaiderForRetaliation(state, entity, ctx = {}) {
   });
   const combat = data.combat || (data.combat = {});
   combat.targetId = state.playerId;
-  emit(ctx, 'encounter:predationRetaliation', {
+  safeEmit(ctx, 'encounter:predationRetaliation', {
     raiderId: entity.id,
     targetId: state.playerId,
     encounterId: typeof raidId === 'string' ? raidId : null,
@@ -889,7 +840,7 @@ export function accelerateBoundRaiderEscape(state, entity, attackerId, ctx = {})
     reaimed = true;
   }
   if (reaimed) {
-    emit(ctx, 'encounter:ambientEscapeAccelerated', {
+    safeEmit(ctx, 'encounter:ambientEscapeAccelerated', {
       raidId: typeof raidId === 'string' ? raidId : null,
       raiderId: entity.id,
       attackerId: attackerId != null ? attackerId : null,
@@ -937,8 +888,8 @@ export function evaluateAmbientPairing(state, ambient, ctx = {}) {
     const worth = manifestWorth(victim.data.cargoManifest);
     const toughness = Math.max(0, Number(victim.hull) || 0) + 0.5 * Math.max(0, Number(victim.shield) || 0);
     return { victim, score: worth.value + worth.qty * 10 - toughness * 0.25 };
-  }).sort((a, b) => (b.score - a.score) || compareStableIds(a.victim.id, b.victim.id));
-  raiders.sort((a, b) => compareStableIds(a.id, b.id));
+  }).sort((a, b) => (b.score - a.score) || compareEntityIds(a.victim.id, b.victim.id));
+  raiders.sort((a, b) => compareEntityIds(a.id, b.id));
 
   const pairRadius2 = AMBIENT_PREDATION.pairRadiusWu * AMBIENT_PREDATION.pairRadiusWu;
   const bound = [];
@@ -951,7 +902,7 @@ export function evaluateAmbientPairing(state, ambient, ctx = {}) {
       if (usedRaiders.has(raider.id)) continue;
       const d2 = separated2(raider.pos, victim.pos);
       if (d2 > pairRadius2) continue;
-      if (best == null || d2 < bestD2 || (d2 === bestD2 && compareStableIds(raider.id, best.id) < 0)) {
+      if (best == null || d2 < bestD2 || (d2 === bestD2 && compareEntityIds(raider.id, best.id) < 0)) {
         best = raider;
         bestD2 = d2;
       }
@@ -1050,7 +1001,7 @@ function bindAmbientRaid(state, ambient, raider, victim, zone, ctx) {
     roe: RulesOfEngagement.HOLD_FIRE,
   });
 
-  emit(ctx, 'encounter:ambientPredationTelegraph', {
+  safeEmit(ctx, 'encounter:ambientPredationTelegraph', {
     raidId,
     raiderId: raider.id,
     raiderIdentityKey: data.predationIdentityKey,
@@ -1064,7 +1015,7 @@ function bindAmbientRaid(state, ambient, raider, victim, zone, ctx) {
     deadlineAt,
     t: now,
   });
-  emit(ctx, 'ai:telegraph', {
+  safeEmit(ctx, 'ai:telegraph', {
     entityId: raider.id,
     targetId: victim.id,
     encounterId: raidId,
@@ -1102,7 +1053,7 @@ function isAmbientPredatorCandidate(state, entity, now) {
   if (data.activityActorSlotId != null || ai.ceresActivityAmbushPhase != null) return false;
   if (ai.parleySquadId != null || data.runCohort != null || data.playerOwned === true) return false;
   if (Number.isFinite(ai.ambientRaidCooldownUntil) && ai.ambientRaidCooldownUntil > now) return false;
-  if (!posFinite(entity.pos)) return false;
+  if (!finiteXZ(entity.pos)) return false;
   if (!Array.isArray(data.weapons) || !data.weapons.length) return false;
   if (!normalizeCombatDoctrineId(ai.combatDoctrineId)) return false;
   return true;
@@ -1128,7 +1079,7 @@ function isAmbientVictimCandidate(state, sectorId, zones, entity, now) {
   if (ai.ceresActivityAmbushPhase != null || data.runCohort != null) return false;
   if (data.playerOwned === true || data.playerCollectOnly === true) return false;
   if (Number.isFinite(data.ambientVictimCooldownUntil) && data.ambientVictimCooldownUntil > now) return false;
-  if (!posFinite(entity.pos)) return false;
+  if (!finiteXZ(entity.pos)) return false;
   // Lane-adjacent: inside (or just off) a trade/patrol/ambush lane disc. Zone centers are
   // authored sector-local; live entity poses are corridor-global — convert before comparing,
   // the same seam encounterDirector uses for every other zonesForSector read.
@@ -1196,7 +1147,7 @@ function spilledPodIdsFor(state, victim) {
     if (data.ownerId === victim.id || entity.ownerId === victim.id) out.push(entity.id);
     if (out.length >= AMBIENT_PREDATION.securedCargoCap * 2) break;
   }
-  out.sort(compareStableIds);
+  out.sort(compareEntityIds);
   return out;
 }
 
@@ -1221,13 +1172,6 @@ function manifestCarriedBy(entity, manifestId = null) {
   return Array.isArray(manifest.lines)
     && manifest.lines.some((line) => line && typeof line.commodityId === 'string'
       && line.commodityId && Number(line.qty) > 0);
-}
-
-function targetDisabled(state, target) {
-  if (!target || target.alive === false || target.disabled === true) return true;
-  const runtime = state && state.combat && state.combat.entities
-    && state.combat.entities[String(target.id)];
-  return !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
 }
 
 function entityScan(state) {
@@ -1298,24 +1242,10 @@ function tickNow(state) {
   return Number.isInteger(state && state.tick) ? state.tick : 0;
 }
 
-function posFinite(pos) {
-  return !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.z);
-}
-
 function separated2(a, b) {
-  if (!posFinite(a) || !posFinite(b)) return Infinity;
+  if (!finiteXZ(a) || !finiteXZ(b)) return Infinity;
   const dx = a.x - b.x;
   const dz = a.z - b.z;
   return dx * dx + dz * dz;
 }
 
-function compareStableIds(a, b) {
-  const an = Number(a);
-  const bn = Number(b);
-  if (Number.isFinite(an) && Number.isFinite(bn) && an !== bn) return an - bn;
-  return stableId(a).localeCompare(stableId(b));
-}
-
-function emit(ctx, name, payload) {
-  if (ctx && typeof ctx.emit === 'function') ctx.emit(name, payload);
-}

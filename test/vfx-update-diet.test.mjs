@@ -55,17 +55,17 @@ function spyDriveReads() {
   const original = vfx._engineDriveFor;
   vfx._engineDriveFor = function spied(e, out) {
     const result = original.call(this, e, out);
-    if (e && this._driveFrame > 0) {
+    if (e && this._inVfxFrame) {
       let list = reads.get(e.id);
       if (!list) reads.set(e.id, (list = []));
-      list.push({ frame: this._driveFrame, drive: result.drive, throttle: result.throttle, speed: result.speed });
+      list.push({ frame: this._vfxFrameSeq, drive: result.drive, throttle: result.throttle, speed: result.speed });
     }
     return result;
   };
   return { reads, restore: () => { vfx._engineDriveFor = original; } };
 }
 
-test('one drive row per hull per drawn frame; far hulls are never read; rows never outlive the frame', () => {
+test('one drive calculation per drawn hull each frame, none for off-table hulls without meshes', () => {
   const h = boot();
   const near = h.ship(60, 0, 1);
   near._flightFrame = { throttle: 0.8, maxSpeed: 120 };
@@ -79,22 +79,21 @@ test('one drive row per hull per drawn frame; far hulls are never read; rows nev
       'a hull beyond the table draw range costs no drive read in any effect family');
     const nearReads = spy.reads.get(near.id) || [];
     const playerReads = spy.reads.get(h.player.id) || [];
-    assert.ok(nearReads.length >= 4, `the near thrusting hull is read every frame (${nearReads.length})`);
-    assert.ok(playerReads.length >= 8, `the player drive is read by several families each frame (${playerReads.length})`);
     for (const list of [nearReads, playerReads]) {
-      const byFrame = new Map();
-      for (const r of list) {
-        const first = byFrame.get(r.frame);
-        if (!first) { byFrame.set(r.frame, r); continue; }
-        assert.deepEqual(r, first, 'every family reads the same drive row within one frame');
-      }
+      assert.equal(list.length, 4, 'each visible hull has one drive calculation per frame');
+      assert.equal(new Set(list.map(read => read.frame)).size, 4);
     }
-    const row = vfx._driveRows.get(near);
-    assert.ok(row && row.frame > 0, 'the near hull carries this frame\'s shared row');
-    assert.equal(vfx._driveRows.has(far), false, 'no row is ever derived for the far hull');
-    assert.equal(vfx._driveFrame, 0, 'rows are closed once the frame is drawn');
+    const table = vfx._presentedSockets;
+    assert.equal(table.rowFor(near.id).drive.throttle, nearReads.at(-1).throttle);
+    assert.equal(table.rowFor(far.id).driveValue, 0, 'unpresented distant hull has no engine work');
+    assert.equal(vfx._inVfxFrame, false);
 
-    // A changed hull is read fresh on the next frame (no row survives the frame it was derived in).
+    h.state.player.targetId = far.id;
+    frame(h);
+    assert.equal(spy.reads.get(far.id)?.length, 1, 'the selected target always keeps its drive');
+    h.state.player.targetId = null;
+
+    // Derive current values even when the row object itself is reused.
     spy.reads.clear();
     near._flightFrame = { throttle: 0, maxSpeed: 120 };
     near.vel = { x: 0, z: 0 };

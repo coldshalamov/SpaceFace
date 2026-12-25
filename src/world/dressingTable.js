@@ -1,5 +1,6 @@
 // Presenter/atlas dressing. POI markers, landmarks, and band props are not combat entities.
 
+import { finite } from '../core/math.js';
 import { allocateEntityId, clearEntityRuntime, Masks } from '../core/entity.js';
 import { initializePresentationAdmission } from '../core/presentationAdmission.js';
 import { racingDressingSpec } from './racingCorridor.js';
@@ -37,6 +38,46 @@ export function dressingPhysicsDirtyYawRows(table) {
   return physicsDressingState(table).dirtyYawRows;
 }
 
+// Fold physical dressing into each owner's static roster. The record that
+// tracks membership and spin changes also owns these two independent caches.
+const DRESSING_VERSION_SPAN = 0x2000000;
+const EMPTY_BASE_STATICS = Object.freeze([]);
+const layerYawRows = new WeakMap();
+
+export function dressingDirtyYawRowsForLayer(statics) {
+  return layerYawRows.get(statics) ?? null;
+}
+
+export function dressingStaticVersion(state, baseVersion = 0) {
+  return dressingPhysicsVersion(ensureDressingTable(state)) * DRESSING_VERSION_SPAN
+    + Math.max(0, baseVersion | 0);
+}
+
+export function dressingStaticLayerFor(state, baseStatics = EMPTY_BASE_STATICS, baseVersion = 0) {
+  // Every spatial query can arrive after a same-tick placement. Only a new
+  // table needs its indexes initialized before reading the live generation.
+  let table = state.world?.dressing;
+  let physical = physicsDressing.get(table);
+  if (!physical) {
+    table = ensureDressingTable(state);
+    physical = physicsDressingState(table);
+  }
+  const roster = Array.isArray(baseStatics) ? baseStatics : EMPTY_BASE_STATICS;
+  const base = Math.max(0, baseVersion | 0);
+  const layers = physical.layers ??= new WeakMap();
+  const cached = layers.get(roster);
+  if (cached && cached.dressingVersion === physical.version && cached.baseVersion === base) return cached;
+  const statics = roster.slice();
+  for (const row of table.rows) if (isSolidDressingRow(row)) statics.push(row);
+  const layer = {
+    dressingVersion: physical.version, baseVersion: base, statics,
+    staticVersion: physical.version * DRESSING_VERSION_SPAN + base,
+  };
+  layers.set(roster, layer);
+  layerYawRows.set(statics, physical.dirtyYawRows);
+  return layer;
+}
+
 function publishDressingPhysicsChange(physical, row) {
   if (isSolidDressingRow(row)) {
     physical.rows.add(row);
@@ -44,10 +85,6 @@ function publishDressingPhysicsChange(physical, row) {
   } else if (physical.rows.delete(row)) {
     physical.version++;
   }
-}
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
 }
 
 export function ensureDressingTable(state) {

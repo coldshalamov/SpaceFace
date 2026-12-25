@@ -11,12 +11,12 @@ import { sectorGlobalOrigin, sectorMembershipAtGlobal } from '../data/sectorCoor
 import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { primitiveBlocksSegment } from '../combat/lineOfSight.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { readPalletJackMotionFrame } from '../contracts/palletJackMotionFrame.js';
+import { distXZOrInfinity } from '../core/math.js';
 
 const owners = new WeakMap(), terminal = new Set(['destroyed', 'collected']);
 const clone = value => structuredClone(value);
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const savedPose = e => ({ x: e.pos.x, z: e.pos.z, vx: e.vel.x, vz: e.vel.z, rot: e.rot || 0, spin: e.angVel || 0 });
 const finitePose = p => p && ['x', 'z', 'vx', 'vz', 'rot', 'spin'].every(k => Number.isFinite(p[k]));
 const activePhases = new Set(['approach', 'target', 'grab', 'acquiring', 'escape', 'negotiating']);
@@ -138,7 +138,7 @@ export const palletJack = {
   _candidate() {
     const p = this.state.entities.get(this.state.playerId); if (!p) return null;
     return this.state.entityList.filter(e => palletJackCargoEligible(e, this.state.simTime)
-      && distance(e.pos, p.pos) <= C.searchRadius && this._native(e)
+      && distXZOrInfinity(e.pos, p.pos) <= C.searchRadius && this._native(e)
       && !Object.values(this.state.combat?.attachments?.byId || {}).some(a => a.state === 'active'
         && ((a.targetId === e.id && a.targetGeneration === e.occupantGeneration)
           || (a.ownerId === e.id && a.ownerGeneration === e.occupantGeneration))))
@@ -196,7 +196,7 @@ export const palletJack = {
     const cradle = palletJackLocalPoint(a, palletJackCradleSocket());
     const spin = a.angVel || 0, dx = cradle.x - a.pos.x, dz = cradle.z - a.pos.z;
     const relative = Math.hypot(c.vel.x - (a.vel.x - spin * dz), c.vel.z - (a.vel.z + spin * dx));
-    return distance(c.pos, cradle) <= C.grabRange && relative < C.grabSpeed && palletJackForkContains(a, c)
+    return distXZOrInfinity(c.pos, cradle) <= C.grabRange && relative < C.grabSpeed && palletJackForkContains(a, c)
       ? { r, a, c, cradle } : null;
   },
   _grab() {
@@ -271,14 +271,14 @@ export const palletJack = {
   demandDrop(p = {}) {
     const r = this._row.incident, a = this._find('actor'), player = this.state.entities.get(this.state.playerId);
     if (this._restoring || !r || p.incidentId !== r.id || p.revision !== r.revision
-      || !a || !player?.alive || distance(a.pos, player.pos) > C.hailRange || a.hull > a.hullMax * .4
+      || !a || !player?.alive || distXZOrInfinity(a.pos, player.pos) > C.hailRange || a.hull > a.hullMax * .4
       || !this._line()) return { ok: false, reason: 'parley_changed' };
     return this.release('parley');
   },
   offer() {
     const r = this._row.incident, a = this._find('actor'), c = this._find('cargo'), p = this.state.entities.get(this.state.playerId);
     if (this._restoring || this.state.mode !== 'flight' || !r || !p?.alive
-      || (![a?.id, c?.id].includes(this.state.player.targetId)) || distance(p.pos, (a || c)?.pos) > C.hailRange) return false;
+      || (![a?.id, c?.id].includes(this.state.player.targetId)) || distXZOrInfinity(p.pos, (a || c)?.pos) > C.hailRange) return false;
     const loaded = !!this._line(), canDemandDrop = loaded && a.hull <= a.hullMax * .4;
     this.bus.emit('palletJack:offer', { incidentId: r.id, revision: r.revision, canDemandDrop,
       status: loaded ? 'ORIGINAL LOAD · NATIVE CLAMP ACTIVE' : terminal.has(r.cargoOutcome) ? r.cargoOutcome.toUpperCase() : 'ORIGINAL LOAD · CLAMP OPEN',

@@ -1,9 +1,9 @@
 // The Bench reads live ship and wallet receipts. Foundry Block retains the small rearm hand.
-import { MODULES } from '../../data/modules.js';
+import { FITTING_BY_ID } from '../../data/fittings.js';
 import { arsenalIdentity } from '../../data/arsenalIdentity.js';
 import { swarmSellPrice } from '../../data/survivalDraft.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
-import { WEAPONS } from '../../data/weapons.js';
+import { WEAPON_BY_ID } from '../../data/weapons.js';
 import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 import {
   bankableRunCredits,
@@ -63,12 +63,11 @@ function prettyDefId(defId) {
   return String(defId).replace(/^(wpn|mod)_/, '').replace(/_/g, ' ');
 }
 
-const DEF_NAME_BY_ID = new Map([...MODULES, ...WEAPONS].map((def) => [def && def.id, def && def.name]));
 
 /** A fitting as the player reads it: its authored name, never its id. */
 function fittingName(defId) {
   if (!defId) return 'empty';
-  return DEF_NAME_BY_ID.get(defId) || prettyDefId(defId);
+  return FITTING_BY_ID.get(defId)?.name || prettyDefId(defId);
 }
 
 /** Card text for one offer. Exported so a check can assert the wording without a DOM. */
@@ -93,7 +92,7 @@ export function offerCardLines(offer, state) {
   if (offer.purchaseStatus) {
     slot = offer.purchaseStatus === 'In spares' ? 'Fit it again at the Bench.' : '';
   }
-  const figures = formatWeaponShopFigures(WEAPON_DEF_BY_ID.get(offer.defId));
+  const figures = formatWeaponShopFigures(WEAPON_BY_ID.get(offer.defId));
   return {
     verb: offer.verb || offer.id || '',
     name: offer.name || offer.defId || '',
@@ -130,7 +129,6 @@ export function rerollControlLines(state, notice = null) {
   };
 }
 
-const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((def) => [def && def.id, def]));
 
 const SLOT_LABEL_WORD = Object.freeze({
   weapon: 'Gun', shield: 'Shield', engine: 'Engine', utility: 'Utility', thruster: 'Thruster',
@@ -747,7 +745,7 @@ export const crucibleRefitScreen = {
     const control = this._controls.find(b => b.dataset.control === 'mount');
     if (control) {
       control.title = arsenalIdentity(defId)?.sentence
-        || catalogBlurbFor(WEAPON_DEF_BY_ID.get(defId) || MODULES.find(def => def.id === defId)) || '';
+        || catalogBlurbFor(FITTING_BY_ID.get(defId)) || '';
       if (defId?.startsWith('mod_')) decorateEntityNode(control.lastElementChild, 'module:' + defId);
     }
     // Stay on this mount once it is stripped: the next press fits it, not the next gun along.

@@ -16,12 +16,13 @@ import { svg, arcD, polar } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { reducedMotion } from './motion.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-ledger-tape-style';
 const BONE = '236 230 216';
 const THREAT_TYPES = new Set(['loss', 'scar', 'patch']);
 
-const CSS = `
+const buildStyles = () => `
 .orr-ltape { position:relative; display:block; width:100%; min-height:120px; isolation:isolate; }
 /* a dissolved pool under the whole tape: the lit set never runs through its figures */
 .orr-ltape::before { content:""; position:absolute; z-index:-1; inset:-26px -34px -8px -34px; pointer-events:none;
@@ -96,7 +97,6 @@ html.sf-reduce-motion .orr-svg .orr-ltape__settle { animation:none; }
 html.sf-reduce-motion .orr-ltape__rise { animation:none; opacity:1; }
 `;
 
-const f = (n) => Math.round(n * 100) / 100;
 const fmt = (n) => Math.round(Math.abs(n)).toLocaleString('en-US');
 const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(n)}` : '0');
 
@@ -109,7 +109,7 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
   const inert = { el: host, set() {}, relayout() {}, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-ltape', 'is-off');
   const layer = svg('svg', { class: 'orr-svg orr-ltape__svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);
@@ -182,15 +182,15 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
     // the rule and its fine scale
     const rule = svg('g', {});
     rule.append(
-      svg('path', { d: `M ${x0} ${y} L ${f(nowX)} ${y}`, class: 'orr-band orr-ltape__rule' }),
-      svg('path', { d: `M ${x0} ${y} L ${f(nowX)} ${y}`, class: 'orr-edge orr-ltape__rule' }),
+      svg('path', { d: `M ${x0} ${y} L ${round2(nowX)} ${y}`, class: 'orr-band orr-ltape__rule' }),
+      svg('path', { d: `M ${x0} ${y} L ${round2(nowX)} ${y}`, class: 'orr-edge orr-ltape__rule' }),
     );
     let minor = '';
     const step = 8;
-    for (let x = x0; x <= nowX; x += step) minor += `M ${f(x)} ${y + 2} L ${f(x)} ${y + (Math.round((x - x0) / step) % 5 === 0 ? 7 : 4)} `;
+    for (let x = x0; x <= nowX; x += step) minor += `M ${round2(x)} ${y + 2} L ${round2(x)} ${y + (Math.round((x - x0) / step) % 5 === 0 ? 7 : 4)} `;
     rule.appendChild(svg('path', { d: minor, class: 'orr-core orr-ltape__minor', 'stroke-width': 1.5 }));
     // the origin cap: the tape begins here in both states
-    rule.appendChild(svg('path', { d: `M ${f(x0)} ${y - 6} L ${f(x0)} ${y + 12}`, class: 'orr-core orr-ltape__major', 'stroke-width': 2 }));
+    rule.appendChild(svg('path', { d: `M ${round2(x0)} ${y - 6} L ${round2(x0)} ${y + 12}`, class: 'orr-core orr-ltape__major', 'stroke-width': 2 }));
     layer.appendChild(rise(rule, 0));
 
     // the entries by their moment, pushed apart where they would touch; the now cursor keeps the right end
@@ -262,7 +262,7 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
       const c = e.cycleLabel || '';
       if (c && c !== lastCycle) {
         const mx = k === 0 ? x0 : xs[k] - 13;
-        if (k > 0) layer.appendChild(rise(svg('path', { d: `M ${f(mx)} ${y - 6} L ${f(mx)} ${y + 12}`, class: 'orr-core orr-ltape__major', 'stroke-width': 2 }), 60));
+        if (k > 0) layer.appendChild(rise(svg('path', { d: `M ${round2(mx)} ${y - 6} L ${round2(mx)} ${y + 12}`, class: 'orr-core orr-ltape__major', 'stroke-width': 2 }), 60));
         // the origin's name yields when the first tick stands inside its run — the now cursor still names the cycle
         const crowded = k === 0 && xs.length && xs[0] - x0 < (AXIS_COL + 40);
         if (!(k === 0 && crowded)) names.push({ x: mx + (k === 0 ? AXIS_COL + 8 : 4), full: c });
@@ -283,7 +283,7 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
         if (n.x + wFull <= limit) { str = n.full; w = wFull; }
         else if (n.x + wShort <= limit) { str = short; w = wShort; }
         if (!str) continue;
-        const t = svg('text', { x: f(n.x), y: f(LABEL_Y), 'text-anchor': 'start', class: 'orr-ltape__cycle' });
+        const t = svg('text', { x: round2(n.x), y: round2(LABEL_Y), 'text-anchor': 'start', class: 'orr-ltape__cycle' });
         t.textContent = str;
         layer.appendChild(rise(t, 80));
         underBoxes.push({ l: n.x, r: n.x + w, t: LABEL_Y - 11, b: LABEL_Y + 3 });
@@ -294,10 +294,10 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
     {
       const ng = svg('g', { class: 'orr-ltape__now' });
       ng.append(
-        svg('path', { d: `M ${f(nowX)} ${y - 12} L ${f(nowX)} ${y + 12}`, class: 'orr-bloom orr-ltape__cursor-bloom', 'stroke-width': 10 }),
-        svg('path', { d: `M ${f(nowX)} ${y - 12} L ${f(nowX)} ${y + 12}`, class: 'orr-core orr-ltape__cursor', 'stroke-width': 2.4 }),
+        svg('path', { d: `M ${round2(nowX)} ${y - 12} L ${round2(nowX)} ${y + 12}`, class: 'orr-bloom orr-ltape__cursor-bloom', 'stroke-width': 10 }),
+        svg('path', { d: `M ${round2(nowX)} ${y - 12} L ${round2(nowX)} ${y + 12}`, class: 'orr-core orr-ltape__cursor', 'stroke-width': 2.4 }),
       );
-      const t = svg('text', { x: f(nowX), y: f(LABEL_Y), 'text-anchor': 'middle', class: 'orr-ltape__cycle orr-ltape__cycle--now' });
+      const t = svg('text', { x: round2(nowX), y: round2(LABEL_Y), 'text-anchor': 'middle', class: 'orr-ltape__cycle orr-ltape__cycle--now' });
       t.textContent = nowText;
       ng.appendChild(t);
       layer.appendChild(rise(ng, 90));
@@ -319,10 +319,10 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
           const v = (ceilCr * k) / 4;
           const len = stemLen(v);
           const yy = sign > 0 ? y - len : y + len;
-          if (k % 2 === 0) majors += `M ${f(x0)} ${f(yy)} L ${f(x0 + 6)} ${f(yy)} `;
-          else minors += `M ${f(x0)} ${f(yy)} L ${f(x0 + 3)} ${f(yy)} `;
+          if (k % 2 === 0) majors += `M ${round2(x0)} ${round2(yy)} L ${round2(x0 + 6)} ${round2(yy)} `;
+          else minors += `M ${round2(x0)} ${round2(yy)} L ${round2(x0 + 3)} ${round2(yy)} `;
           if (k % 2 === 0 && (k === 4 || halfLabels)) {
-            const t = svg('text', { x: f(x0 + 9), y: f(yy + 3.5), 'text-anchor': 'start', class: 'orr-ltape__key orr-ltape__axis-n' });
+            const t = svg('text', { x: round2(x0 + 9), y: round2(yy + 3.5), 'text-anchor': 'start', class: 'orr-ltape__key orr-ltape__axis-n' });
             t.textContent = `${sign < 0 ? '\u2212' : ''}${fmt(v)}${k === 4 && sign > 0 ? ' cr' : ''}`;
             rg.appendChild(t);
             const nw = measure('orr-ltape__key orr-ltape__axis-n', t.textContent);
@@ -331,8 +331,8 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
         }
       }
       // the axis runs from the ceiling down and out of the tape: the reading beneath hangs from it
-      rg.appendChild(svg('path', { d: `M ${f(x0 + 1)} ${f(y - stemLen(ceilCr))} L ${f(x0 + 1)} ${H}`, class: 'orr-band orr-ltape__axis-band' }));
-      rg.appendChild(svg('path', { d: `M ${f(x0 + 1)} ${f(y - stemLen(ceilCr))} L ${f(x0 + 1)} ${H}`, class: 'orr-core orr-ltape__axis-line', 'stroke-width': 2, 'shape-rendering': 'crispEdges' }));
+      rg.appendChild(svg('path', { d: `M ${round2(x0 + 1)} ${round2(y - stemLen(ceilCr))} L ${round2(x0 + 1)} ${H}`, class: 'orr-band orr-ltape__axis-band' }));
+      rg.appendChild(svg('path', { d: `M ${round2(x0 + 1)} ${round2(y - stemLen(ceilCr))} L ${round2(x0 + 1)} ${H}`, class: 'orr-core orr-ltape__axis-line', 'stroke-width': 2, 'shape-rendering': 'crispEdges' }));
       rg.appendChild(svg('path', { d: majors, class: 'orr-core orr-ltape__axis-line', 'stroke-width': 2 }));
       rg.appendChild(svg('path', { d: minors, class: 'orr-core orr-ltape__axis-minor', 'stroke-width': 1.5 }));
       layer.appendChild(rise(rg, 70));
@@ -342,13 +342,13 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
       const ghostCeil = 2500;
       const gLen = (v) => (v / ghostCeil) * maxUp;
       let majors = '';
-      for (const sign of [1, -1]) for (let k = 2; k <= 4; k += 2) { const yy = sign > 0 ? y - gLen((ghostCeil * k) / 4) : y + gLen((ghostCeil * k) / 4); majors += `M ${f(x0)} ${f(yy)} L ${f(x0 + 6)} ${f(yy)} `; if (k === 4 || halfLabels) { const t = svg('text', { x: f(x0 + 9), y: f(yy + 3.5), 'text-anchor': 'start', class: 'orr-ltape__key orr-ltape__axis-n' }); t.textContent = `${sign < 0 ? '\u2212' : ''}${fmt((ghostCeil * k) / 4)}${k === 4 && sign > 0 ? ' cr' : ''}`; rg.appendChild(t); } }
-      rg.appendChild(svg('path', { d: `M ${f(x0 + 1)} ${f(y - gLen(ghostCeil))} L ${f(x0 + 1)} ${f(y + gLen(ghostCeil))}`, class: 'orr-band orr-ltape__axis-band' }));
-      rg.appendChild(svg('path', { d: `M ${f(x0 + 1)} ${f(y - gLen(ghostCeil))} L ${f(x0 + 1)} ${f(y + gLen(ghostCeil))}`, class: 'orr-core orr-ltape__axis-line', 'stroke-width': 2, 'shape-rendering': 'crispEdges' }));
+      for (const sign of [1, -1]) for (let k = 2; k <= 4; k += 2) { const yy = sign > 0 ? y - gLen((ghostCeil * k) / 4) : y + gLen((ghostCeil * k) / 4); majors += `M ${round2(x0)} ${round2(yy)} L ${round2(x0 + 6)} ${round2(yy)} `; if (k === 4 || halfLabels) { const t = svg('text', { x: round2(x0 + 9), y: round2(yy + 3.5), 'text-anchor': 'start', class: 'orr-ltape__key orr-ltape__axis-n' }); t.textContent = `${sign < 0 ? '\u2212' : ''}${fmt((ghostCeil * k) / 4)}${k === 4 && sign > 0 ? ' cr' : ''}`; rg.appendChild(t); } }
+      rg.appendChild(svg('path', { d: `M ${round2(x0 + 1)} ${round2(y - gLen(ghostCeil))} L ${round2(x0 + 1)} ${round2(y + gLen(ghostCeil))}`, class: 'orr-band orr-ltape__axis-band' }));
+      rg.appendChild(svg('path', { d: `M ${round2(x0 + 1)} ${round2(y - gLen(ghostCeil))} L ${round2(x0 + 1)} ${round2(y + gLen(ghostCeil))}`, class: 'orr-core orr-ltape__axis-line', 'stroke-width': 2, 'shape-rendering': 'crispEdges' }));
       rg.appendChild(svg('path', { d: majors, class: 'orr-core orr-ltape__axis-line', 'stroke-width': 2 }));
       const gx = x0 + 64; // clear of the axis figures (x0 + 9 .. x0 + 48)
-      rg.appendChild(svg('path', { d: `M ${f(gx)} ${y} L ${f(gx)} ${f(y - gLen(ghostCeil / 2))}`, class: 'orr-core orr-ltape__ghost-stem', 'stroke-width': 2, 'stroke-dasharray': '3 3' }));
-      rg.appendChild(svg('circle', { cx: f(gx), cy: f(y - gLen(ghostCeil / 2) - 4), r: 4, class: 'orr-ltape__ghost-bead' }));
+      rg.appendChild(svg('path', { d: `M ${round2(gx)} ${y} L ${round2(gx)} ${round2(y - gLen(ghostCeil / 2))}`, class: 'orr-core orr-ltape__ghost-stem', 'stroke-width': 2, 'stroke-dasharray': '3 3' }));
+      rg.appendChild(svg('circle', { cx: round2(gx), cy: round2(y - gLen(ghostCeil / 2) - 4), r: 4, class: 'orr-ltape__ghost-bead' }));
       layer.appendChild(rise(rg, 70));
     }
     let chosen = null;
@@ -363,15 +363,15 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
       const isChosen = e.id === data.selectedId;
       const g = svg('g', { class: `orr-ltape__tick${isChosen ? ' is-chosen' : ''}`, 'data-id': e.id, tabindex: '-1' });
       // a wide invisible hit zone so a tick is not a two-pixel target
-      g.appendChild(svg('rect', { x: f(x - 11), y: f(Math.min(y, tipY) - 8), width: 22, height: f(Math.abs(tipY - y) + 16), fill: 'transparent', stroke: 'none' }));
+      g.appendChild(svg('rect', { x: round2(x - 11), y: round2(Math.min(y, tipY) - 8), width: 22, height: round2(Math.abs(tipY - y) + 16), fill: 'transparent', stroke: 'none' }));
       // on arrival each stem draws out of the tape to its tip, and the tip lands with a small settle
       const drawIn = arriveNow ? { pathLength: 1, style: `--orr-delay:${140 + k * 50}ms` } : {};
       const draw = arriveNow ? ' orr-draw' : '';
       const settle = arriveNow ? { style: `--orr-delay:${140 + k * 50 + 380}ms` } : {};
-      g.appendChild(svg('path', { d: `M ${f(x)} ${y} L ${f(x)} ${f(tipY)}`, class: `orr-bloom orr-ltape__stem-bloom${draw}`, 'stroke-width': 7, ...drawIn }));
-      g.appendChild(svg('path', { d: `M ${f(x)} ${y} L ${f(x)} ${f(tipY)}`, class: `orr-core orr-ltape__stem${amt == null ? ' orr-ltape__stem--fact' : ''}${draw}`, 'stroke-width': 2, ...drawIn }));
-      g.appendChild(svg('circle', { cx: f(x), cy: f(tipY), r: 7, class: `orr-ltape__tip-bloom${threat ? ' orr-ltape__tip-bloom--threat' : ''}${arriveNow ? ' orr-ltape__settle' : ''}`, ...settle }));
-      g.appendChild(svg('circle', { cx: f(x), cy: f(tipY), r: amt == null ? 2.6 : 3.2, class: `orr-ltape__tip${threat ? ' orr-ltape__tip--threat' : ''}${arriveNow ? ' orr-ltape__settle' : ''}`, ...settle }));
+      g.appendChild(svg('path', { d: `M ${round2(x)} ${y} L ${round2(x)} ${round2(tipY)}`, class: `orr-bloom orr-ltape__stem-bloom${draw}`, 'stroke-width': 7, ...drawIn }));
+      g.appendChild(svg('path', { d: `M ${round2(x)} ${y} L ${round2(x)} ${round2(tipY)}`, class: `orr-core orr-ltape__stem${amt == null ? ' orr-ltape__stem--fact' : ''}${draw}`, 'stroke-width': 2, ...drawIn }));
+      g.appendChild(svg('circle', { cx: round2(x), cy: round2(tipY), r: 7, class: `orr-ltape__tip-bloom${threat ? ' orr-ltape__tip-bloom--threat' : ''}${arriveNow ? ' orr-ltape__settle' : ''}`, ...settle }));
+      g.appendChild(svg('circle', { cx: round2(x), cy: round2(tipY), r: amt == null ? 2.6 : 3.2, class: `orr-ltape__tip${threat ? ' orr-ltape__tip--threat' : ''}${arriveNow ? ' orr-ltape__settle' : ''}`, ...settle }));
       if (amt != null && !isChosen) {
         // provisional placement; a pass below separates figures that would print on each other or on an axis major
         figurePlan.push({ g, k, x, tipY, up, amt, text: signed(amt) });
@@ -424,8 +424,8 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
         if (!pick) continue;
         boxes.push(pick.box);
         const t = svg('text', {
-          x: f(pick.x),
-          y: f(pick.yy),
+          x: round2(pick.x),
+          y: round2(pick.yy),
           'text-anchor': pick.anchor,
           class: `orr-ltape__figure${p.amt < 0 ? ' orr-ltape__figure--out' : ''}`,
         });
@@ -450,16 +450,16 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
       const withRun = ex > xEnd + 8;
       // the orthogonal runs on the pixel grid (crisp), the 45-degree elbow anti-aliased: one leader, two paths
       const leaderD = withRun
-        ? `M ${f(xl)} ${f(foot + 12)} L ${f(xl)} ${f(yRun - 24)} M ${f(ex)} ${f(yRun)} L ${f(xEnd)} ${f(yRun)} M ${f(xEnd)} ${f(yRun - 3)} L ${f(xEnd)} ${f(yRun + 3)}`
-        : `M ${f(xl)} ${f(foot + 12)} L ${f(xl)} ${f(yRun)}`;
-      const elbowD = withRun ? `M ${f(xl)} ${f(yRun - 24)} L ${f(ex)} ${f(yRun)}` : '';
-      hg.appendChild(svg('path', { d: `M ${f(chosen.x)} ${f(foot)} L ${f(chosen.x)} ${f(foot + 12)}`, class: 'orr-core orr-ltape__hand-drop', 'stroke-width': 2 }));
+        ? `M ${round2(xl)} ${round2(foot + 12)} L ${round2(xl)} ${round2(yRun - 24)} M ${round2(ex)} ${round2(yRun)} L ${round2(xEnd)} ${round2(yRun)} M ${round2(xEnd)} ${round2(yRun - 3)} L ${round2(xEnd)} ${round2(yRun + 3)}`
+        : `M ${round2(xl)} ${round2(foot + 12)} L ${round2(xl)} ${round2(yRun)}`;
+      const elbowD = withRun ? `M ${round2(xl)} ${round2(yRun - 24)} L ${round2(ex)} ${round2(yRun)}` : '';
+      hg.appendChild(svg('path', { d: `M ${round2(chosen.x)} ${round2(foot)} L ${round2(chosen.x)} ${round2(foot + 12)}`, class: 'orr-core orr-ltape__hand-drop', 'stroke-width': 2 }));
       // a sold entry's stem crosses the tape through a break in its core
-      if (chosen.up) hg.appendChild(svg('path', { d: `M ${f(chosen.x)} ${y - 4} L ${f(chosen.x)} ${y + 5}`, class: 'orr-ltape__break', 'stroke-width': 6 }));
+      if (chosen.up) hg.appendChild(svg('path', { d: `M ${round2(chosen.x)} ${y - 4} L ${round2(chosen.x)} ${y + 5}`, class: 'orr-ltape__break', 'stroke-width': 6 }));
       hg.append(
-        svg('circle', { cx: f(chosen.x), cy: f(chosen.tipY), r: 13, class: 'orr-ltape__hand-glow' }),
-        svg('circle', { cx: f(chosen.x), cy: f(chosen.tipY), r: 7.5, class: 'orr-core orr-ltape__hand-ring', 'stroke-width': 2 }),
-        svg('circle', { cx: f(chosen.x), cy: f(chosen.tipY), r: 3.2, class: 'orr-ltape__hand-bead' }),
+        svg('circle', { cx: round2(chosen.x), cy: round2(chosen.tipY), r: 13, class: 'orr-ltape__hand-glow' }),
+        svg('circle', { cx: round2(chosen.x), cy: round2(chosen.tipY), r: 7.5, class: 'orr-core orr-ltape__hand-ring', 'stroke-width': 2 }),
+        svg('circle', { cx: round2(chosen.x), cy: round2(chosen.tipY), r: 3.2, class: 'orr-ltape__hand-bead' }),
         svg('path', { d: leaderD, class: 'orr-core orr-ltape__leader', 'stroke-width': 2, fill: 'none', 'shape-rendering': 'crispEdges' }),
         svg('path', { d: elbowD, class: 'orr-core orr-ltape__leader', 'stroke-width': 2, fill: 'none' }),
       );
@@ -487,11 +487,11 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
       );
       defs.appendChild(grad);
       ag.appendChild(defs);
-      ag.appendChild(svg('circle', { cx: f(acx), cy: f(acy), r: r + 44, fill: `url(#${gid})`, stroke: 'none' }));
+      ag.appendChild(svg('circle', { cx: round2(acx), cy: round2(acy), r: r + 44, fill: `url(#${gid})`, stroke: 'none' }));
       ag.appendChild(svg('path', { d: arcD(acx, acy, r, -150, 150), class: 'orr-band orr-ltape__arc-track' }));
       ag.appendChild(svg('path', { d: arcD(acx, acy, r, -150, 150), class: 'orr-edge orr-ltape__arc-track' }));
       const [zx0, zy0] = polar(acx, acy, r - 5, 0); const [zx1, zy1] = polar(acx, acy, r + 5, 0);
-      ag.appendChild(svg('path', { d: `M ${f(zx0)} ${f(zy0)} L ${f(zx1)} ${f(zy1)}`, class: 'orr-core orr-ltape__arc-zero', 'stroke-width': 2 }));
+      ag.appendChild(svg('path', { d: `M ${round2(zx0)} ${round2(zy0)} L ${round2(zx1)} ${round2(zy1)}`, class: 'orr-core orr-ltape__arc-zero', 'stroke-width': 2 }));
       const mx = Math.max(1, sold, bought);
       const soldDeg = (sold / mx) * 135;
       const boughtDeg = (bought / mx) * 135;
@@ -500,11 +500,11 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
         ag.appendChild(svg('path', { d, class: 'orr-bloom orr-ltape__arc-bloom', 'stroke-width': 11 }));
         ag.appendChild(svg('path', { d, class: 'orr-core orr-ltape__arc', 'stroke-width': 3.5 }));
         const [bx, by] = polar(acx, acy, r, soldDeg);
-        ag.appendChild(svg('circle', { cx: f(bx), cy: f(by), r: 8.5, class: 'orr-ltape__arc-headbloom' }));
-        ag.appendChild(svg('circle', { cx: f(bx), cy: f(by), r: 4, class: 'orr-ltape__arc-head' }));
-        const n = svg('text', { x: f(acx + 14), y: f(acy + r + 16), 'text-anchor': 'start', class: 'orr-ltape__figure orr-ltape__foot-n' });
+        ag.appendChild(svg('circle', { cx: round2(bx), cy: round2(by), r: 8.5, class: 'orr-ltape__arc-headbloom' }));
+        ag.appendChild(svg('circle', { cx: round2(bx), cy: round2(by), r: 4, class: 'orr-ltape__arc-head' }));
+        const n = svg('text', { x: round2(acx + 14), y: round2(acy + r + 16), 'text-anchor': 'start', class: 'orr-ltape__figure orr-ltape__foot-n' });
         n.textContent = fmt(sold);
-        const t = svg('text', { x: f(acx + 14), y: f(acy + r + 32), 'text-anchor': 'start', class: 'orr-ltape__key orr-ltape__foot-k' });
+        const t = svg('text', { x: round2(acx + 14), y: round2(acy + r + 32), 'text-anchor': 'start', class: 'orr-ltape__key orr-ltape__foot-k' });
         t.textContent = 'SOLD';
         ag.append(n, t);
       }
@@ -513,23 +513,23 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
         ag.appendChild(svg('path', { d, class: 'orr-bloom orr-ltape__arc-bloom orr-ltape__arc-bloom--out', 'stroke-width': 11 }));
         ag.appendChild(svg('path', { d, class: 'orr-core orr-ltape__arc orr-ltape__arc--out', 'stroke-width': 3.5 }));
         const [bx, by] = polar(acx, acy, r, -boughtDeg);
-        ag.appendChild(svg('circle', { cx: f(bx), cy: f(by), r: 8.5, class: 'orr-ltape__arc-headbloom orr-ltape__arc-headbloom--out' }));
-        ag.appendChild(svg('circle', { cx: f(bx), cy: f(by), r: 4, class: 'orr-ltape__arc-head orr-ltape__arc-head--out' }));
-        const n = svg('text', { x: f(acx - 14), y: f(acy + r + 16), 'text-anchor': 'end', class: 'orr-ltape__figure orr-ltape__foot-n' });
+        ag.appendChild(svg('circle', { cx: round2(bx), cy: round2(by), r: 8.5, class: 'orr-ltape__arc-headbloom orr-ltape__arc-headbloom--out' }));
+        ag.appendChild(svg('circle', { cx: round2(bx), cy: round2(by), r: 4, class: 'orr-ltape__arc-head orr-ltape__arc-head--out' }));
+        const n = svg('text', { x: round2(acx - 14), y: round2(acy + r + 16), 'text-anchor': 'end', class: 'orr-ltape__figure orr-ltape__foot-n' });
         n.textContent = fmt(bought);
-        const t = svg('text', { x: f(acx - 14), y: f(acy + r + 32), 'text-anchor': 'end', class: 'orr-ltape__key orr-ltape__foot-k' });
+        const t = svg('text', { x: round2(acx - 14), y: round2(acy + r + 32), 'text-anchor': 'end', class: 'orr-ltape__key orr-ltape__foot-k' });
         t.textContent = 'BOUGHT';
         ag.append(n, t);
       }
       if (!sorted.length) {
-        for (const [x, anchor] of [[acx - 14, 'end'], [acx + 14, 'start']]) { const d = svg('text', { x: f(x), y: f(acy + r + 16), 'text-anchor': anchor, class: 'orr-ltape__figure orr-ltape__foot-n' }); d.textContent = '\u2014'; ag.appendChild(d); }
-        for (const [x, anchor, w] of [[acx - 14, 'end', 'BOUGHT'], [acx + 14, 'start', 'SOLD']]) { const t = svg('text', { x: f(x), y: f(acy + r + 32), 'text-anchor': anchor, class: 'orr-ltape__key orr-ltape__foot-k' }); t.textContent = w; ag.appendChild(t); }
+        for (const [x, anchor] of [[acx - 14, 'end'], [acx + 14, 'start']]) { const d = svg('text', { x: round2(x), y: round2(acy + r + 16), 'text-anchor': anchor, class: 'orr-ltape__figure orr-ltape__foot-n' }); d.textContent = '\u2014'; ag.appendChild(d); }
+        for (const [x, anchor, w] of [[acx - 14, 'end', 'BOUGHT'], [acx + 14, 'start', 'SOLD']]) { const t = svg('text', { x: round2(x), y: round2(acy + r + 32), 'text-anchor': anchor, class: 'orr-ltape__key orr-ltape__foot-k' }); t.textContent = w; ag.appendChild(t); }
       }
       const label = sorted.length ? signed(net) : '\u2014';
       const fs = Math.min(22, Math.max(12, Math.floor((r * 1.1) / Math.max(1, label.length * 0.58))));
-      const nt = svg('text', { x: f(acx), y: f(acy + fs * 0.36), 'text-anchor': 'middle', class: 'orr-ltape__net', style: `font-size:${fs}px` });
+      const nt = svg('text', { x: round2(acx), y: round2(acy + fs * 0.36), 'text-anchor': 'middle', class: 'orr-ltape__net', style: `font-size:${fs}px` });
       nt.textContent = label;
-      const kt = svg('text', { x: f(acx), y: f(acy + fs * 0.36 + 15), 'text-anchor': 'middle', class: 'orr-ltape__key orr-ltape__net-key' });
+      const kt = svg('text', { x: round2(acx), y: round2(acy + fs * 0.36 + 15), 'text-anchor': 'middle', class: 'orr-ltape__key orr-ltape__net-key' });
       kt.textContent = 'NET \u00b7 CR';
       ag.append(nt, kt);
       target.appendChild(rise(ag, 200));

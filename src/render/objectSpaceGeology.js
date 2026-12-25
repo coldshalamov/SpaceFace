@@ -2,6 +2,8 @@
 // micro-regolith only; strata, joints, accumulation, and sparse inclusions are evaluated in object
 // space so they remain physically attached and do not become UV wallpaper.
 
+import { clamp01Number } from '../core/math.js';
+
 export const COMMON_ROCK_VARIANTS = Object.freeze([
   Object.freeze({ name: 'slab-strata', strata: 1.25, strataAmp: 0.62, tilt: [0.12, 0.98, 0.15], jointA: [0.86, 0.24, 0.45], jointB: [-0.36, 0.18, 0.92], spacing: 0.78, sharp: 6.2, regolith: 0.42, mineral: 0.08, mineralAxis: [-0.38, 0.56, 0.74], displace: 0.25, axisScale: [1.14, 0.64, 0.80], breakAxis: [0.86, 0.24, 0.45], breakDepth: 0.14, lobe: 0.03 }),
   Object.freeze({ name: 'shear-fault', strata: 0.72, strataAmp: 0.36, tilt: [0.58, 0.64, 0.50], jointA: [0.18, 0.94, -0.29], jointB: [0.88, -0.18, 0.44], spacing: 0.76, sharp: 6.6, regolith: 0.28, mineral: 0.11, mineralAxis: [0.82, -0.05, 0.57], displace: 0.26, axisScale: [1.06, 0.84, 0.80], breakAxis: [0.18, 0.94, -0.29], breakDepth: 0.16, lobe: 0.035 }),
@@ -37,10 +39,9 @@ export const COMMON_ROCK_UV_TRANSFORMS = Object.freeze([
   Object.freeze({ scale: [0.86, 1.28], rotation: 0.76, offset: [0.24, 0.48] }),
 ]);
 
-const clamp01 = (value) => Math.max(0, Math.min(1, value));
 const dot = (x, y, z, axis) => x * axis[0] + y * axis[1] + z * axis[2];
 const smoothstep = (edge0, edge1, value) => {
-  const t = clamp01((value - edge0) / Math.max(1e-9, edge1 - edge0));
+  const t = clamp01Number((value - edge0) / Math.max(1e-9, edge1 - edge0));
   return t * t * (3 - 2 * t);
 };
 
@@ -71,7 +72,7 @@ export function strataField(x, y, z, variantIndex = 0) {
   const layers = 0.55 * Math.sin(along * frequency * 2.1)
     + 0.28 * Math.sin(along * frequency * 4.3 + 0.7)
     + 0.17 * Math.sin((x * 1.1 + z * 0.9) * frequency * 1.4 + along * 0.35);
-  return clamp01(0.5 + 0.5 * layers * variant.strataAmp);
+  return clamp01Number(0.5 + 0.5 * layers * variant.strataAmp);
 }
 
 /** One coherent broken bedding plane, broad enough to survive the gameplay camera.
@@ -134,8 +135,8 @@ export function sampleGeology(x, y, z, variantIndex = 0) {
   const crossJoint = secondaryJointField(x, y, z, variantIndex);
   const fracture = fractureField(x, y, z, variantIndex);
   const length = Math.hypot(x, y, z) || 1;
-  const lowerSurface = clamp01(0.55 - (y / length) * 0.55);
-  const regolith = clamp01(variant.regolith * (0.3 + lowerSurface * 0.7)
+  const lowerSurface = clamp01Number(0.55 - (y / length) * 0.55);
+  const regolith = clamp01Number(variant.regolith * (0.3 + lowerSurface * 0.7)
     * (0.45 + (1 - fracture) * 0.55));
   const alongMineral = dot(x, y, z, variant.mineralAxis);
   // Exposed altered pockets hug the lit bevel shoulder of the defining break (never a detached
@@ -394,7 +395,7 @@ function materialRoleWeights(sample) {
   // gravity/orientation-linked by sample.regolith, but the response can now become a real surface
   // identity on the lower shelves instead of an imperceptible tint mixed under the matrix.
   const regolithGain = sample.variantName === 'blocky-regolith' ? 1.45 : 2.15;
-  const regolith = clamp01(sample.regolith * regolithGain) * (1 - fracture) * (1 - ferrite);
+  const regolith = clamp01Number(sample.regolith * regolithGain) * (1 - fracture) * (1 - ferrite);
   const matrix = Math.max(0.025, 1 - ferrite - fracture - regolith);
   const total = matrix + fracture + regolith + ferrite;
   return {

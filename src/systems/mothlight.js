@@ -7,8 +7,9 @@ import { setEntityDoctrine } from '../ai/doctrine.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { drawSeeded, wrapAngle } from '../core/rng.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { distXZOrInfinity } from '../core/math.js';
 
 const owners = new WeakMap();
 
@@ -21,7 +22,6 @@ const BIND_SCAN_RESCAN_TICKS = 30;
 // bumps both of these lanes through remove+appendTypedLaneMembership.
 const BIND_SCAN_LANES = ['shipLike', 'wrecks'];
 const token = (key, id = 'tender') => `${key}:${id}`;
-const dist = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const pose = e => ({ x: e.pos.x, z: e.pos.z, vx: e.vel.x, vz: e.vel.z, rot: e.rot || 0, spin: e.angVel || 0 });
 
 export const mothlightEncounter = Object.freeze({
@@ -174,7 +174,7 @@ _phase(e, row, phase) {
 }, _target(e) {
   const id = e.data?.intent?.targetId ?? e.data?.combat?.targetId ?? this.state.playerId;
   const target = this.state.entities.get(id);
-  return target?.alive && dist(e.pos, target.pos) <= C.range ? target : null;
+  return target?.alive && distXZOrInfinity(e.pos, target.pos) <= C.range ? target : null;
 }, gunCadence(e) {
   const row = this._actors.get(e?.data?.mothlightKey);
   if (this._restoring || e?.data?.lootTableId !== C.enemyId || this._find(row?.key) !== e || !this._ready(e)) return null;
@@ -213,7 +213,7 @@ _phase(e, row, phase) {
   this._scanSeq = p.seq;
   for (const row of this._actors.values()) for (const id of mothlightActiveLampIds(row)) {
     const e = this._find(row.key, id), lamp = row.lamps[id];
-    if (!e || !this._ready(e) || dist(p.pos, e.pos) > p.radius || lamp.scanned) continue;
+    if (!e || !this._ready(e) || distXZOrInfinity(p.pos, e.pos) > p.radius || lamp.scanned) continue;
     lamp.scanned = true; e.data.scanned = true; e.data.scanLabel = 'DECOY · ballistic lamp · no weapon or engine';
     this._milestone(row, 'identified');
     if (!row.learnedDecoy) { row.learnedDecoy = true;

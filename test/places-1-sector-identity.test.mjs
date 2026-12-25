@@ -70,13 +70,13 @@ test('PLACES-1.1: adjacent sectors no longer match — the receipt\'s stranger t
   const nyx = resolveSectorVisualProfile({
     id: 'sector_nyx_march', palette: SECTOR_VISUAL_PROFILES.fringe && { nebulaTint: 0x8a1e1e },
   });
-  assert.equal(nyx.id, 'fringe', 'Nyx still falls back to the plain fringe family');
+  assert.equal(nyx.id, 'nyx_march', 'Nyx wears its authored profile (C24, 6aa6286d59)');
   assert.notEqual(resolveLookMoodId(io), resolveLookMoodId(nyx), 'Io and Nyx wear different moods');
   assert.notEqual(
     resolveLookLighting(io).keyColor, resolveLookLighting(nyx).keyColor, 'Io and Nyx keys differ');
   const ioHero = resolveBackgroundComposition(io).signatureHero;
   const nyxHero = resolveBackgroundComposition(nyx).signatureHero;
-  assert.notDeepEqual(ioHero.screenNdc, nyxHero.screenNdc, 'Io and Nyx hang different hero bodies');
+  assert.notDeepEqual(ioHero?.screenNdc ?? null, nyxHero?.screenNdc ?? null, 'Io and Nyx hang different hero bodies');
 
   // Veil -> Ashfall: the endgame no longer shows the Veil's sky.
   const ashfall = resolveSectorVisualProfile({ id: 'sector_ashfall_reach' });
@@ -113,13 +113,19 @@ test('PLACES-1.2: the icy fringe trio resolves the pale-ice family, the plain fr
     // backdrop IS the region's sky.
     assert.equal(resolveBackgroundPaintedSky(profile), null);
   }
-  // The other five fringe-class sectors still share the CRIMSON tidal filament.
-  for (const sectorId of ['sector_kepler_scar', 'sector_nyx_march', 'sector_proteus_well', 'sector_eunomia_gulf']) {
+  // Since C24 (6aa6286d59), each sector wears its own authored profile: Nyx, Proteus and Eunomia
+  // stay on the crimson tidal filament; Kepler Scar moved to the belt family's broken dust lane.
+  for (const [sectorId, profileId, plate] of [
+    ['sector_kepler_scar', 'kepler_scar', 'sky-belt-broken-dust-lane'],
+    ['sector_nyx_march', 'nyx_march', 'sky-fringe-tidal-filament'],
+    ['sector_proteus_well', 'proteus_well', 'sky-fringe-tidal-filament'],
+    ['sector_eunomia_gulf', 'eunomia_gulf', 'sky-fringe-tidal-filament'],
+  ]) {
     const profile = resolveSectorVisualProfile({
       id: sectorId, palette: { nebulaTint: SECTOR_VISUAL_PROFILES.fringe && 0x8a1e1e },
     });
-    assert.equal(profile.id, 'fringe', `${sectorId} keeps the plain fringe family`);
-    assert.equal(resolveBackgroundSky(profile).plate, 'sky-fringe-tidal-filament');
+    assert.equal(profile.id, profileId, `${sectorId} resolves its authored profile`);
+    assert.equal(resolveBackgroundSky(profile).plate, plate);
     assert.notEqual(resolveBackgroundSky(profile).plate, 'sky-fringe-pale-ice-shelf');
   }
   // An icy-fringe frame and a plain-fringe frame disagree on mood, palette and hero.

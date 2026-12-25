@@ -4,7 +4,7 @@ import {
   BoxGeometry, BufferAttribute, Color, DataTexture, FloatType, Group, InstancedMesh,
   Matrix4, MeshBasicMaterial, OrthographicCamera, RGBAFormat,
 } from 'three';
-import { createBufferPublisher } from '../src/render/dynamicBufferRanges.js';
+import { createBufferPublisher, createRowPublisher } from '../src/render/dynamicBufferRanges.js';
 import { createStaticWorldCells } from '../src/render/staticWorldCells.js';
 
 function ack(store) {
@@ -131,6 +131,70 @@ test('bounded ranges bridge pending neighbours and fall back by backing type on 
   assert.deepEqual(attr.updateRanges, [{ start: 32, count: 1025 }]);
   assert.equal(publishTexture(0, 32 * 9), texture.image.data.byteLength);
   assert.deepEqual(texture.updateRanges, [], 'overflow requests a complete image, never a cross-row range');
+});
+
+test('crowd rows retain pending changes across culling and coalesce sequential writes', () => {
+  const poses = new BufferAttribute(new Float32Array(128 * 16), 16);
+  const rows = createRowPublisher(poses);
+  rows.mark(2);
+  rows.mark(3);
+  rows.flush();
+  const version = poses.version;
+  rows.flush();
+  assert.equal(poses.version, version, 'clean frame');
+  rows.mark(64, 3);
+  rows.flush();
+  assert.equal(poses.version, version + 1);
+  assert.deepEqual(poses.updateRanges, [{ start: 32, count: 32 }, { start: 1024, count: 48 }]);
+  ack(poses);
+  assert.deepEqual(poses.updateRanges, []);
+
+  const texture = new DataTexture(new Float32Array(8 * 12 * 4), 8, 12, RGBAFormat, FloatType);
+  const matrix = createRowPublisher(texture, 16);
+  matrix.mark(0);
+  matrix.flush();
+  assert.deepEqual(texture.updateRanges, [], 'initial allocation');
+  ack(texture);
+  matrix.mark(1, 2);
+  matrix.flush();
+  assert.deepEqual(texture.updateRanges, [{ start: 16, count: 16 }, { start: 32, count: 16 }]);
+  matrix.mark(4, 16);
+  matrix.flush();
+  matrix.mark(0);
+  matrix.flush();
+  assert.deepEqual(texture.updateRanges, [], 'complete fallback survives a refused draw');
+  ack(texture);
+  matrix.mark(3);
+  matrix.flush();
+  assert.deepEqual(texture.updateRanges, [{ start: 48, count: 16 }]);
+});
+
+test('crowd palette and pose runs cross eight scanlines without publishing the reserved tail', () => {
+  for (const [width, stride] of [[5, 20], [16, 16]]) {
+    const texture = new DataTexture(new Float32Array(width * 64 * 4), width, 64, RGBAFormat, FloatType);
+    const rows = createRowPublisher(texture, stride);
+    ack(texture);
+    const perLine = width * 4 / stride;
+    for (let seat = 3 * perLine; seat < 17 * perLine; seat++) rows.mark(seat);
+    rows.flush();
+    assert.equal(texture.updateRanges.length, 14);
+    for (let i = 0; i < 14; i++) {
+      assert.deepEqual(texture.updateRanges[i], { start: (3 + i) * width * 4, count: width * 4 });
+    }
+    // No draw acknowledged this change. Overlapping and earlier edits must
+    // merge with the pending run, without uploading all 64 reserved lines.
+    rows.mark(perLine);
+    rows.mark(15 * perLine, 3 * perLine);
+    rows.flush();
+    assert.equal(texture.updateRanges.length, 16);
+    assert.ok(covered(texture, width * 4));
+    assert.ok(covered(texture, 18 * width * 4 - 1));
+    assert.ok(!covered(texture, 18 * width * 4));
+    ack(texture);
+    rows.mark(37 * perLine);
+    rows.flush();
+    assert.deepEqual(texture.updateRanges, [{ start: 37 * width * 4, count: stride }]);
+  }
 });
 
 test('matrix textures preserve unacknowledged rows and split a change at a scanline', () => {

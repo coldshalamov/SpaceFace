@@ -227,11 +227,9 @@ export function buildVfxWakeTable(deps = {}) {
           // wakes 22/44/67 ms against 33/50/67 ms frames: the trails pumped while the bolts moved smoothly.
           host._emitProjectileTrails(dt);
           noteWorldLayer('projectile-trails', dt);
-          host._projectileTrailsWereRelevant = true;
           sub(host).projectileTrails = 1;
           return 1;
         }
-        host._projectileTrailsWereRelevant = false;
         sub(host).projectileTrails = 0;
         return 0;
       },

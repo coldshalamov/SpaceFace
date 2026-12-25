@@ -14,7 +14,7 @@ import { PLATE, QUIET, STENCIL, WIDE as HOUSE_WIDE } from './houseParts.js';
 const F = '.sf-play[data-stage="bay"]';
 const WIDE = '@media (min-width:1000px) and (min-height:600px)';
 
-const CSS = `
+const buildStyles = () => `
 @layer base {
   ${F} { container-type:size !important; background:#07090c !important; ${placeSeatCss('pit-bay')}
     --bay-x:calc(var(--px) + .661 * var(--pw)); --bay-col:clamp(330px, 32.4cqw, 640px); --bay-gutter:clamp(36px, 4.4cqw, 96px); --bay-foot:clamp(18px, 2.4cqh, 30px); }
@@ -304,5 +304,5 @@ ${HOUSE_WIDE} {
 
 export function injectPitDoorLayouts(doc = globalThis.document) {
   ensureStyle(doc, 'sf-pit-more-style', MORE_CSS);
-  return ensureStyle(doc, 'sf-pit-door-style', CSS);
+  return ensureStyle(doc, 'sf-pit-door-style', buildStyles);
 }

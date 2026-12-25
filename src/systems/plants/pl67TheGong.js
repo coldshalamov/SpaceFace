@@ -3,6 +3,7 @@
 // Invariants: deterministic (state.simTime); spawn through helpers.spawnEntity; stun stamps
 // read by the existing status path; damp impulses through queuePhysicsImpulse.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { activeFoundryHall, isFoundryHallRun, swarmArenaCenter } from '../foundryHallRuntime.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 
@@ -35,18 +36,11 @@ export const pl67TheGong = {
   name: 'plants67',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._gongId = null;
     this._lastRingAt = -Infinity;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('run:ended', () => { this._gongId = null; });
   },
@@ -70,8 +64,7 @@ export const pl67TheGong = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._gongId = null;

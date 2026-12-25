@@ -11,6 +11,7 @@
 // No combat system added; holding fire is the warden's standing order for the whole scene.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
+import { isAlive } from '../../core/entityIndexRead.js';
 
 export const encounterOrder = 8306;
 export const trigger = deepFreeze({
@@ -48,10 +49,6 @@ const WARDEN_FACTION = 'faction_mts';
 function entityById(state, id) {
   if (id == null || !state || !state.entities) return null;
   return state.entities.get(id) || null;
-}
-
-function alive(ent) {
-  return !!ent && ent.alive !== false;
 }
 
 function tick60(now) { return Math.round(now * 60); }
@@ -114,7 +111,7 @@ function releaseProp(live, id) {
 }
 
 function label(ent, text) {
-  if (!alive(ent)) return;
+  if (!isAlive(ent)) return;
   ent.data = ent.data || {};
   ent.data.scanLabel = text;
 }
@@ -174,7 +171,7 @@ function settle(d, live, state, outcome) {
     // A hauler caught mid-crossing short of the bar holds there; one already through
     // keeps its transit and flies on. Either way the shut bar is the visible consequence.
     const crossing = w.crossingId != null ? entityById(state, w.crossingId) : null;
-    if (crossing && alive(crossing) && alongOf(w, crossing.pos) < 0) {
+    if (crossing && isAlive(crossing) && alongOf(w, crossing.pos) < 0) {
       holdAt(crossing, live, d.now(), 'the_fourth_toll:gate_shut_hold');
     }
     label(warden, 'GATE WARDEN — GATE STAYS SHUT');
@@ -198,7 +195,7 @@ function settle(d, live, state, outcome) {
     releaseProp(live, id);
   }
 
-  if (alive(warden)) releaseShip(live, w.wardenId);
+  if (isAlive(warden)) releaseShip(live, w.wardenId);
   for (const ship of cast) releaseShip(live, ship.id);
   return d.resolve(live, outcome, { speak: true });
 }
@@ -214,7 +211,7 @@ function startGateOpen(d, live, state, w, outcome) {
   if (w.phase === 'opening' || w.settled) return;
   if (outcome === 'paid') d.charge(FOURTH_TOLL.feeCr, 'the_fourth_toll:paid');
   const bar = entityById(state, w.gateId);
-  const pos = (alive(bar) && bar.pos) || w.post;
+  const pos = (isAlive(bar) && bar.pos) || w.post;
   const player = d.player();
   d.emit('presentation:cue', {
     id: 'travel.gate.approach',
@@ -252,7 +249,7 @@ function spawnQueueShip(d, live, w, index, now) {
  * choosing can never strand the counter above zero. At zero queued ahead, their gate opens free.
  */
 function advanceQueue(d, live, state, w, now) {
-  w.queueIds = w.queueIds.filter((id) => alive(entityById(state, id)));
+  w.queueIds = w.queueIds.filter((id) => isAlive(entityById(state, id)));
   const frontId = w.queueIds.shift();
   if (frontId != null) {
     const front = entityById(state, frontId);
@@ -433,7 +430,7 @@ export const runtime = Object.freeze({
       // Only ships still queued count ahead of the waiter. A hauler already crossing was
       // shifted before the choice, so no later cycle will ever shift it again — counting it
       // here stranded the counter at one and the gate never opened (the soft-lock).
-      w.ahead = w.queueIds.filter((id) => alive(entityById(state, id))).length;
+      w.ahead = w.queueIds.filter((id) => isAlive(entityById(state, id))).length;
       live.phase = 'waiting';
       d.say(live, 'bark',
         'In line behind the queued haulers. Every cycle one ship pays and crosses — yours is the free one at the end of it.',
@@ -444,7 +441,7 @@ export const runtime = Object.freeze({
       // Refusal is a real world cue at the bar, not just a line: the crossing is cancelled
       // through the existing travel recipe, and the bar never moves.
       const bar = entityById(state, w.gateId);
-      const pos = (alive(bar) && bar.pos) || w.post;
+      const pos = (isAlive(bar) && bar.pos) || w.post;
       const player = d.player();
       d.emit('presentation:cue', {
         id: 'travel.cruise.cancelled',
@@ -466,14 +463,14 @@ export const runtime = Object.freeze({
 
     // The gate crew is gone — shot down while the pilot watched. The toll post stands empty;
     // the scene settles with the bar shut and the line unwound.
-    if (!alive(entityById(state, w.wardenId))) {
+    if (!isAlive(entityById(state, w.wardenId))) {
       return settle(d, live, state, 'left');
     }
 
     // Prune the dead out of the line; a crossing ship that is gone frees the bar.
-    w.queueIds = w.queueIds.filter((id) => alive(entityById(state, id)));
-    if (w.crossingId != null && !alive(entityById(state, w.crossingId))) {
-      w.crossingIds = w.crossingIds.filter((id) => alive(entityById(state, id)));
+    w.queueIds = w.queueIds.filter((id) => isAlive(entityById(state, id)));
+    if (w.crossingId != null && !isAlive(entityById(state, w.crossingId))) {
+      w.crossingIds = w.crossingIds.filter((id) => isAlive(entityById(state, id)));
       w.crossingId = null;
     }
 
@@ -503,7 +500,7 @@ export const runtime = Object.freeze({
     let wantOpen = w.phase === 'opening';
     if (!wantOpen && w.crossingId != null) {
       const crossing = entityById(state, w.crossingId);
-      if (crossing && alive(crossing) && alongOf(w, crossing.pos) <= 160) wantOpen = true;
+      if (crossing && isAlive(crossing) && alongOf(w, crossing.pos) <= 160) wantOpen = true;
       if (crossing && alongOf(w, crossing.pos) > 160) {
         w.crossingIds = w.crossingIds.filter((id) => id !== w.crossingId);
         w.crossingId = null;

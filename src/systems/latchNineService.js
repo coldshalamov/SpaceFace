@@ -76,6 +76,7 @@ export function createLatchNineService(saved = null) {
   return {
     // Copy only the dossier's bounded semantic fields. No clearance, entity ID, pending event,
     // model/animation handle or acknowledgement survives a Save/Continue boundary.
+    get destroyed() { return memory.destroyed; },
     serialize: () => normalizeLatchNineSave(memory),
     recordCleanArrival(certificate) { if(!consumeLatchCleanArrival(certificate))return false;memory.cleanArrivals=Math.min(100000,memory.cleanArrivals+1);return true; },
     recordIncident(id) { if(typeof id!=='string'||!id||memory.incidentIds.includes(id))return false;memory.incidentIds=[...memory.incidentIds,id].slice(-16);return true; },

@@ -19,6 +19,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
+import { numberOr } from '../../core/math.js';
 
 export const PL_173_LAMP_EVENT = 'plants:pl173:lampOut';
 export const PL_173_RELIT_EVENT = 'plants:pl173:relit';
@@ -42,11 +43,6 @@ export const HESPER_LIGHT_TUNING = Object.freeze({
   memoryCap: 8,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
-
 const LAMP_SALT = hash32('plantsPl173lamp', HESPER_LIGHT_TUNING.sectorId);
 const LOOKER_SALT = hash32('plantsPl173looker', HESPER_LIGHT_TUNING.sectorId);
 
@@ -56,18 +52,18 @@ export function lampPosition(stationPos, sectorId = HESPER_LIGHT_TUNING.sectorId
   const bearing = (h % 3600) / 3600 * Math.PI * 2;
   const dist = HESPER_LIGHT_TUNING.lampDistanceWu;
   return {
-    x: finite(stationPos?.x) + Math.cos(bearing) * dist,
-    z: finite(stationPos?.z) + Math.sin(bearing) * dist,
+    x: numberOr(stationPos?.x) + Math.cos(bearing) * dist,
+    z: numberOr(stationPos?.z) + Math.sin(bearing) * dist,
   };
 }
 
 export function isDarkCrossing(cycleIndex, tuning = HESPER_LIGHT_TUNING) {
-  const c = Math.floor(finite(cycleIndex));
+  const c = Math.floor(numberOr(cycleIndex));
   return ((c % tuning.darkEveryCycles) + tuning.darkEveryCycles) % tuning.darkEveryCycles === 1;
 }
 
 export function crossingCycleAt(simTime, tuning = HESPER_LIGHT_TUNING) {
-  const t = finite(simTime);
+  const t = numberOr(simTime);
   return Math.floor(t / tuning.crossingPeriodS);
 }
 
@@ -80,7 +76,7 @@ export function crossingMomentAt(simTime, tuning = HESPER_LIGHT_TUNING) {
 export function lookerApproach(lampPos, sectorId = HESPER_LIGHT_TUNING.sectorId) {
   const h = hash32('plantsPl173approach', String(sectorId), LOOKER_SALT);
   const bearing = (h % 3600) / 3600 * Math.PI * 2;
-  return { x: finite(lampPos?.x) + Math.cos(bearing) * HESPER_LIGHT_TUNING.lookRadiusWu * 1.4, z: finite(lampPos?.z) + Math.sin(bearing) * HESPER_LIGHT_TUNING.lookRadiusWu * 1.4 };
+  return { x: numberOr(lampPos?.x) + Math.cos(bearing) * HESPER_LIGHT_TUNING.lookRadiusWu * 1.4, z: numberOr(lampPos?.z) + Math.sin(bearing) * HESPER_LIGHT_TUNING.lookRadiusWu * 1.4 };
 }
 
 export const pl173HesperLight = {
@@ -88,21 +84,14 @@ export const pl173HesperLight = {
   name: 'plantsPl173',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._lampId = null;
     this._lookerId = null;
     this._announcedCycle = -1;
     this._resolvedCycle = -1;
     this._lookerCycle = -1;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('physics:impact', (p = {}) => this._onImpact(p));
     on('sector:exit', (pp = {}) => {
       if (!pp.sectorId || pp.sectorId === HESPER_LIGHT_TUNING.sectorId) this._despawnAll();
@@ -171,7 +160,7 @@ export const pl173HesperLight = {
     const lamp = this._entity(s, this._lampId);
     if (!lamp || !lamp.data?.hesperDark) return;
     if (p.aId !== this._lampId && p.bId !== this._lampId) return;
-    if (finite(p.impulse, 0) < HESPER_LIGHT_TUNING.relightImpulseMin) return;
+    if (numberOr(p.impulse, 0) < HESPER_LIGHT_TUNING.relightImpulseMin) return;
     const now = this._now(s);
     lamp.data.hesperDark = false;
     lamp.data.lampsFlashing = true;

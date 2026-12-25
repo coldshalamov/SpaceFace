@@ -120,11 +120,7 @@ export function createPl269KindnessLocker() {
   return {
     name: 'plantsPl269',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._derelictId = null;
       this._lockerId = null;
       this._podIds = [];
@@ -134,20 +130,14 @@ export function createPl269KindnessLocker() {
       this._lastVisitAt = -Infinity;
       this._restockAt = null;
       this._visitedThisPass = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._despawnProps());
       on('save:loaded', () => this._despawnProps());
       on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnProps();
       this._stock = KINDNESS_LOCKER_TUNING.stockMax;
       this._visits = 0;

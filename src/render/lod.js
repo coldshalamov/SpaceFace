@@ -65,9 +65,20 @@ export const LOD_SWAP_WINDOW_S = 10;
 
 const lodBand = (threshold) => Math.max(HYSTERESIS_PX, threshold * HYSTERESIS_RATIO);
 
-const _v = new THREE.Vector3();
-const _camPos = new THREE.Vector3();
 const _shipViewPos = new THREE.Vector3();
+
+// A ship's asynchronous admission can outlive a frame. Share one immutable
+// matrix snapshot across a sweep and keep it until the actual values change.
+export function shipLodMatrixSnapshot(matrix, previous) {
+  const values = matrix?.elements;
+  if (values?.length !== 16) return null;
+  if (previous) {
+    let i = 0;
+    while (i < 16 && values[i] === previous[i]) i++;
+    if (i === 16) return previous;
+  }
+  return new Float64Array(values);
+}
 
 // Conservative diameter of the drawn sphere in CSS pixels. The near side of the sphere is
 // deliberately used for the bound, including off-axis perspective enlargement.
@@ -156,10 +167,10 @@ export function projectedWidthPx(pos, radius, camera, viewport) {
   const px = Number(pos.x);
   const pz = Number(pos.z);
   if (!Number.isFinite(px) || !Number.isFinite(pz)) return 0;
-  _camPos.copy(camera.position);
-  if (!Number.isFinite(_camPos.x) || !Number.isFinite(_camPos.y) || !Number.isFinite(_camPos.z)) return 0;
-  _v.set(px, 0, pz);
-  const dist = _camPos.distanceTo(_v);
+  const { x, y, z } = camera.position;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return 0;
+  const dx = x - px, dz = z - pz;
+  const dist = Math.sqrt(dx * dx + y * y + dz * dz);
   if (!Number.isFinite(dist)) return 0;
   if (dist <= 0.0001) return Number(viewport.height) || 0; // inside the object — treat as filling the screen
   // vertical fov from the projection matrix; fall back to a sensible default if unavailable.

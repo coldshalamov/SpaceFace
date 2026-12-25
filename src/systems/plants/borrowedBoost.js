@@ -70,24 +70,12 @@ export const borrowedBoostPlant = {
   modes: ['flight'],
   name: 'plants296',
 
+  ...encounter.traffic,
+  _memoryCap: BORROWED_BOOST_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
+    const on = encounter.beginTraffic(this, ctx);
     this._queueTicks = 0;
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
     on('physics:impact', (p) => this._onImpact(p));
     on('entity:killed', (p) => this._onKilled(p));
   },
@@ -155,22 +143,9 @@ export const borrowedBoostPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
 
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
   _nearestGate: encounter.nearestGate,
-
-  _capMemory() {
-    while (this._memory.size >= BORROWED_BOOST_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _grudgeLive(now) {
     const grudge = this._memory.get('grudge');
@@ -254,19 +229,13 @@ export const borrowedBoostPlant = {
     this.bus.emit(BORROWED_BOOST_EVENT, { kind: 'racer_dead', hullId: p.id, t: this._now() });
   },
 
-  _remove: encounter.removeOwned,
-
   _sweepExpired(now) {
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
     const enc = this._memory.get('enc');
     if (enc && this._entity(enc.racerId) == null) this._memory.delete('enc');
     const grudge = this._memory.get('grudge');
     if (grudge && now >= grudge.until) this._memory.delete('grudge');
   },
-
-  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();
@@ -291,6 +260,4 @@ export const borrowedBoostPlant = {
     }
     this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
   },
-
-  _cue: encounter.spatialCue,
 };

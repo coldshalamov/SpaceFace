@@ -13,6 +13,7 @@ import { COMMODITIES } from '../src/data/commodities.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { economy } from '../src/systems/economy.js';
 import { predictPriceCurve, regimeLabel } from '../src/systems/economyCycles.js';
+import { marketHistoryFor, marketRegimeStateFor } from '../src/economy/marketModel.js';
 import { resolveDockStationType } from '../src/ui/station/screens/market.js';
 import { marketQuoteHtml } from '../src/ui/views/marketPresentation.js';
 
@@ -71,7 +72,8 @@ function liveQuoteAge() {
 function inspectorHtml(state, { saleQty = 1 } = {}) {
   const entry = state.economy.markets.station_ceres[IRON.id];
   const forecast = predictPriceCurve(state, 'station_ceres', IRON.id);
-  const cycle = state.economy.cycles.station_ceres[IRON.id];
+  // The closed form replaced the per-listing cycles bag; the screen reads the regime from here.
+  const cycle = marketRegimeStateFor(state, 'station_ceres', IRON.id, state.simTime);
   const hist = lastTenMinutes(entry, state.simTime);
   const sell = Number(entry.lastSell != null ? entry.lastSell : entry.sell);
   const quoteAge = liveQuoteAge(state);
@@ -92,7 +94,7 @@ function inspectorHtml(state, { saleQty = 1 } = {}) {
       hist,
       forecast,
       now: state.simTime,
-      regime: regimeLabel(cycle && (cycle.regime || cycle.family) || 'stable'),
+      regime: regimeLabel(cycle.kind),
       quoteAge,
       saleQty,
       producedBy: IRON.producedBy,
@@ -116,6 +118,10 @@ test('catalog Iron Ore at Ceres is the live leftover market input', () => {
 
 test('Ceres Iron Ore inspector paints last-ten-minute hist plus predictPriceCurve cone', () => {
   const { state, sim } = bootCeres({ simTime: 0, memorySeenAt: 0 });
+  // Closed-form economy (6fddfd284f) keeps no history ring: the market screen asks the lane,
+  // which answers with marketHistoryFor. Feed the inspector that same production payload.
+  state.economy.markets.station_ceres[IRON.id].history =
+    marketHistoryFor(state, 'station_ceres', IRON.id);
   const { entry, forecast, cycle, hist, sell, html } = inspectorHtml(state, {
     saleQty: 1,
     quoteAge: 'fresh',
@@ -130,7 +136,8 @@ test('Ceres Iron Ore inspector paints last-ten-minute hist plus predictPriceCurv
     'the live ring is longer than ten minutes, so the window is a real cut',
   );
 
-  const regime = regimeLabel(cycle && (cycle.regime || cycle.family) || 'stable');
+  assert.ok(cycle && cycle.kind, 'the listing has a live price regime');
+  const regime = regimeLabel(cycle.kind);
   assert.match(html, new RegExp(regime.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.match(html, /data-regime/);
   assert.doesNotMatch(html, /data-quote-age/);

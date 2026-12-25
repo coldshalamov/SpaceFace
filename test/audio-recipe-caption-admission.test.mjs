@@ -72,7 +72,7 @@ test('rejected real plays never generate a caption', () => {
 test('real admitted named mission, payoff and sale voices do not stack generated captions', () => {
   const cases = [
     ['mission:accepted', {}, 'Mission accepted.'],
-    ['mission:completed', {}, 'Mission complete.'],
+    ['mission:completed', {}, 'Contract complete.'],
     ['tech:researched', {}, 'Research complete.'],
     ['ship:purchased', { name: 'Hitch' }, 'Ship purchased: Hitch.'],
     ['achievement:unlocked', { name: 'First Blood' }, 'On your record: First Blood.'],

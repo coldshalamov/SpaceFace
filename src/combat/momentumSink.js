@@ -1,8 +1,9 @@
+import { clamp, numberOr as finite } from '../core/math.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { MOMENTUM_SINK_STATUS_ID } from '../data/combatDefs.js';
+import { MOMENTUM_SINK_FRAME_KIND, MOMENTUM_SINK_STATUS_ID } from '../data/combatDefs.js';
 import { appendCombatTrace } from './trace.js';
 
-export const MOMENTUM_SINK_FRAME_KIND = 'attacker_velocity';
+export { MOMENTUM_SINK_FRAME_KIND };
 
 // The sink can remove at most 36 wu/s of relative velocity per second from a light body. Authored
 // mass adds explicit resistance; effective Pinned/Unmoored mass then composes naturally at Rapier.
@@ -118,13 +119,4 @@ function authoredMass(entity) {
 function positive(value, fallback) {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : fallback;
-}
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : value > max ? max : value;
 }

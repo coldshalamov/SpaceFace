@@ -11,6 +11,8 @@
 // Late is not free: when the pod's air runs out the tender takes the pod and works the wreck
 // itself, in the open. The survivor is never deleted and never shot by the script.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { isAlive } from '../../core/entityIndexRead.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 1101;
 export const trigger = deepFreeze({
@@ -42,14 +44,12 @@ const RESCUE_PAY = 260;
 const CLAIM_FACTION = 'faction_pitborn';
 const WRECK_POOL = Object.freeze({ cmdty_electronics: 4, cmdty_alloys: 3, cmdty_scrap_metal: 6 });
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -73,7 +73,7 @@ function findLayout(state, center, rng) {
     };
     let blocked = 0;
     for (const p of [layout.wreck, layout.pod, layout.tender]) {
-      for (const r of blockers) if (dist(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
+      for (const r of blockers) if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
     }
     if (blocked === 0) return layout;
     if (!best || blocked < best.blocked) best = { layout, blocked };
@@ -84,8 +84,6 @@ function findLayout(state, center, rng) {
 function entityById(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-
-function alive(e) { return !!e && e.alive !== false; }
 
 function poolTotal(wreck) {
   const pool = wreck && wreck.data && wreck.data.salvagePool;
@@ -161,17 +159,17 @@ export const runtime = Object.freeze({
     const m = live.data && live.data.dispute;
     if (!m || live.phase === 'done' || m.settled) return;
     const player = d.player();
-    if (!alive(player)) return this._settle(d, live, m, 'lost');
+    if (!isAlive(player)) return this._settle(d, live, m, 'lost');
     const pod = entityById(state, m.podId);
     const wreck = entityById(state, m.wreckId);
     const tender = entityById(state, m.tenderId);
-    if (!alive(pod)) return this._settle(d, live, m, 'pod_lost');
-    const claimHeld = alive(wreck) && wreck.data && wreck.data.salvorClaimedBy === m.claimId;
+    if (!isAlive(pod)) return this._settle(d, live, m, 'pod_lost');
+    const claimHeld = isAlive(wreck) && wreck.data && wreck.data.salvorClaimedBy === m.claimId;
     if (claimHeld && m.poolStart > 0 && poolTotal(wreck) <= m.poolStart * (1 - STRIPPED_FRACTION)) {
       return this._settle(d, live, m, 'stripped');
     }
-    if (alive(tender) && dist(pod.pos, tender.pos) <= RETURN_WU) return this._settle(d, live, m, 'rescued');
-    if (!alive(tender)) return this._settle(d, live, m, 'lost');
+    if (isAlive(tender) && distXZ(pod.pos, tender.pos) <= RETURN_WU) return this._settle(d, live, m, 'rescued');
+    if (!isAlive(tender)) return this._settle(d, live, m, 'lost');
     if (now >= m.airEndsAt) return this._settle(d, live, m, 'claimed');
   },
 
@@ -184,22 +182,22 @@ export const runtime = Object.freeze({
     if (outcome === 'rescued') {
       d.grant(RESCUE_PAY, 'salvage_dispute:rescued');
       d.rep(CLAIM_FACTION, 4, 'salvage_dispute_rescued');
-      if (alive(wreck) && wreck.data) {
+      if (isAlive(wreck) && wreck.data) {
         delete wreck.data.salvorClaimedBy;
         wreck.data.scanLabel = 'RELEASED WRECK — PITBORN SIGNED IT OVER';
       }
-      if (alive(pod) && pod.data) { pod.data.scanLabel = 'ESCAPE POD — SURVIVOR ABOARD THE TENDER'; pod.data.masslineTetherable = false; }
+      if (isAlive(pod) && pod.data) { pod.data.scanLabel = 'ESCAPE POD — SURVIVOR ABOARD THE TENDER'; pod.data.masslineTetherable = false; }
       d.despawnAll(live, 45, 'claimant');
     } else if (outcome === 'stripped') {
       d.rep(CLAIM_FACTION, -5, 'salvage_dispute_stripped');
-      if (alive(wreck) && wreck.data) wreck.data.scanLabel = 'CLAIM-JUMPED WRECK — PITBORN FILED';
-      if (alive(pod) && pod.data) pod.data.scanLabel = 'ESCAPE POD — STILL WAITING';
+      if (isAlive(wreck) && wreck.data) wreck.data.scanLabel = 'CLAIM-JUMPED WRECK — PITBORN FILED';
+      if (isAlive(pod) && pod.data) pod.data.scanLabel = 'ESCAPE POD — STILL WAITING';
     } else if (outcome === 'claimed') {
       // The crew does the job you didn't: the claim stands, the wreck is theirs in the open.
-      if (alive(wreck) && wreck.data) {
+      if (isAlive(wreck) && wreck.data) {
         wreck.data.scanLabel = 'WORKED BY PITBORN — CLAIM ENFORCED';
       }
-      if (alive(pod) && pod.data) { pod.data.scanLabel = 'ESCAPE POD — PITBORN TENDER RECOVERING'; pod.data.masslineTetherable = false; }
+      if (isAlive(pod) && pod.data) { pod.data.scanLabel = 'ESCAPE POD — PITBORN TENDER RECOVERING'; pod.data.masslineTetherable = false; }
     } else if (outcome === 'pod_lost') {
       d.rep(CLAIM_FACTION, -6, 'salvage_dispute_pod_lost');
       d.despawnAll(live, 30, 'claimant');

@@ -1,4 +1,5 @@
 import { jumpDirection } from '../sectorVisualTransition.js';
+import { finiteXZ } from '../../core/math.js';
 
 // Composed semantic world cues. Legacy travel sheets hand off to this owner.
 // A drill tile coordinate or destination sector id is never a world-space contact.
@@ -91,7 +92,6 @@ const DETACHED_CUES=new Set(['mining.survey.pulse','mining.drill.seismic_pulse',
   // The escaped ghost is already gone; its mark is a memory at last-known position, not a track.
   'mining.survey.escaped']);
 const TRACKED_BODY_CUES=new Set(['salvage.cooker.tracked','salvage.core.tracked']);
-const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 const body=(state,id)=>id==null?null:state.entities?.get?.(id);
 const copy=p=>({x:p.x,y:Number.isFinite(p.y)?p.y:0,z:p.z});
 
@@ -105,7 +105,7 @@ function bodyByTrackKey(state,key){
   for(let l=0;l<lists.length;l++){
     for(const entity of lists[l]){
       if(!entity||entity.alive===false)continue;
-      if(entity.data&&entity.data.trackKey===key&&point(entity.pos))return entity;
+      if(entity.data&&entity.data.trackKey===key&&finiteXZ(entity.pos))return entity;
     }
   }
   return null;
@@ -113,14 +113,14 @@ function bodyByTrackKey(state,key){
 
 function trackedBodyReceipt(payload,state){
   const named=body(state,payload.targetId);
-  const liveNamed=named&&named.alive!==false&&point(named.pos)?named:null;
+  const liveNamed=named&&named.alive!==false&&finiteXZ(named.pos)?named:null;
   const tracked=liveNamed||bodyByTrackKey(state,payload.trackKey);
-  const anchor=tracked?tracked.pos:point(payload.position)?payload.position:null;
-  if(!point(anchor))return null;
+  const anchor=tracked?tracked.pos:finiteXZ(payload.position)?payload.position:null;
+  if(!finiteXZ(anchor))return null;
   let direction=null;
-  if(point(payload.direction)&&Math.hypot(payload.direction.x,payload.direction.z)>1e-6){
+  if(finiteXZ(payload.direction)&&Math.hypot(payload.direction.x,payload.direction.z)>1e-6){
     direction={x:payload.direction.x,z:payload.direction.z};
-  }else if(point(payload.velocity)&&Math.hypot(payload.velocity.x,payload.velocity.z)>1e-6){
+  }else if(finiteXZ(payload.velocity)&&Math.hypot(payload.velocity.x,payload.velocity.z)>1e-6){
     direction={x:payload.velocity.x,z:payload.velocity.z};
   }else if(Number.isFinite(tracked?.rot)){
     direction={x:Math.cos(tracked.rot),z:Math.sin(tracked.rot)};
@@ -144,24 +144,24 @@ export function resolveWorldCueReceipt(payload,state={}){
     // the sector as source and the intercepted hull as receiver.
     const hullId=kind==='travel.interdiction.triggered'?payload.targetId:sourceId;
     const hull=body(state,hullId);
-    if(!point(hull?.pos)||hull.alive===false)return null;
+    if(!finiteXZ(hull?.pos)||hull.alive===false)return null;
     const angle=Number.isFinite(payload.payload?.heading)?payload.payload.heading:hull.rot||0;
     return {kind,targetId:hullId,sourceId:hullId,pos:copy(hull.pos),
       direction:(kind.startsWith('travel.jump.') && jumpDirection(state))
         || {x:Math.cos(angle),z:Math.sin(angle)},attachToTarget:true};
   }
   const targetId=SOURCE_CUES.has(kind)?sourceId:payload.targetId??null;
-  const target=body(state,targetId),liveTarget=target?.alive!==false&&point(target?.pos)?target:null;
+  const target=body(state,targetId),liveTarget=target?.alive!==false&&finiteXZ(target?.pos)?target:null;
   // Heat/capacity envelopes name the mined rock as context, so their normalized
   // position can be that rock. The affected hardware belongs to the named source miner.
   const anchor=HARDWARE_CUES.has(kind)?liveTarget?.pos:
     kind==='mining.survey.resolved'&&liveTarget?liveTarget.pos:
-    point(payload.position)?payload.position:liveTarget?.pos;
-  if(!point(anchor))return null;
+    finiteXZ(payload.position)?payload.position:liveTarget?.pos;
+  if(!finiteXZ(anchor))return null;
   let direction=null;
-  if(point(payload.direction)&&Math.hypot(payload.direction.x,payload.direction.z)>1e-6){
+  if(finiteXZ(payload.direction)&&Math.hypot(payload.direction.x,payload.direction.z)>1e-6){
     direction={x:payload.direction.x,z:payload.direction.z};
-  }else if(point(source?.pos)&&sourceId!==targetId){
+  }else if(finiteXZ(source?.pos)&&sourceId!==targetId){
     const x=anchor.x-source.pos.x,z=anchor.z-source.pos.z;
     if(Math.hypot(x,z)>1e-6)direction={x,z};
   }
@@ -170,7 +170,7 @@ export function resolveWorldCueReceipt(payload,state={}){
   }
   const atBodyCenter=liveTarget&&Math.hypot(anchor.x-liveTarget.pos.x,anchor.z-liveTarget.pos.z)<Math.max(1,liveTarget.radius*.20);
   return {kind,targetId,sourceId,pos:copy(anchor),direction,bodySurface:!!atBodyCenter,
-    sourcePos:point(source?.pos)?copy(source.pos):undefined,
+    sourcePos:finiteXZ(source?.pos)?copy(source.pos):undefined,
     attachToTarget:!!liveTarget&&!DETACHED_CUES.has(kind)};
 }
 

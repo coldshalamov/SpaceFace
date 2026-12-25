@@ -47,11 +47,7 @@ export function createPl355TheUnit() {
     name: 'plantsPl355',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._memory = new Map();      // tow latch + deeds, bounded
       this._deeds = new Map();       // sectorId -> [simTimes]
       this._unitUntil = -Infinity;
@@ -61,10 +57,7 @@ export function createPl355TheUnit() {
       this._lastPricedAt = -Infinity;
       this._offers = new Map();      // podId -> forHullId
       this._served = new Set();      // pods already given away: never a fresh dump again
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('physics:impact', (p = {}) => this._onImpact(p || {}));
       on('cargo:jettisoned', (p = {}) => this._onJettison(p));
       on('pickup:collected', (p = {}) => this._onPickup(p || {}));

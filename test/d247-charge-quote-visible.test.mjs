@@ -11,10 +11,9 @@ const STATION_CSS_SRC = readFileSync(new URL('../src/ui/orrery/stationLayouts.js
 // a sighted player committed credits with no visible number. The armed charge now owns the
 // crest's live alert slot (showBanner), re-quoting on the HUD cadence until it disarms.
 test('armed bore charge paints the quote on the visible alert slot', () => {
-  const hud = SCREEN_SRC.slice(
-    SCREEN_SRC.indexOf('function updateHud()'),
-    SCREEN_SRC.indexOf('function updateHud()') + 8000,
-  );
+  const hudStart = SCREEN_SRC.search(/function updateHud\s*\(/);
+  assert.ok(hudStart >= 0, 'updateHud exists');
+  const hud = SCREEN_SRC.slice(hudStart, hudStart + 8000);
   assert.match(hud, /chargeArmed[\s\S]*chargePreview\(\)/, 'the armed HUD path re-reads the live preview');
   assert.match(hud, /showBanner\('charge'/, 'the quote rides the visible alert slot, not only the SR region');
   assert.match(hud, /clearBanner\('charge'\)/, 'disarm returns the slot');

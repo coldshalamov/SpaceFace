@@ -16,3 +16,14 @@ export function registerGeometryPreservingShaderHook(wrapper, previousHook) {
 export function isKnownGeometryPreservingShaderHook(hook) {
   return typeof hook === 'function' && geometryPreservingShaderHooks.has(hook);
 }
+
+// Rigid groups may share a draw only when the material wrapper reads the rim alone.
+const rimOnlyRenderHooks = new WeakSet();
+export function registerIllustratedRimHook(hook) {
+  rimOnlyRenderHooks.add(hook);
+}
+
+export function hasAttestedIllustratedPlowRimHook(material) {
+  return rimOnlyRenderHooks.has(material.onBeforeRender)
+    && isKnownGeometryPreservingShaderHook(material.onBeforeCompile);
+}

@@ -15,8 +15,9 @@ import { deepFreeze, defineEncounter } from './catalog.js';
 import {
   SWEEP_SCANNER_PROFILES, weighingRead, weighingVerdict, castsMassShadow,
 } from '../massSignature.js';
-import { entityIndexFresh, entityListPosition } from '../../core/entityQuery.js';
+import { entityIndexFresh, entityListPosition, syncEntityTags } from '../../core/entityQuery.js';
 import { queryStepRadius } from '../../core/spatialQuery.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 700;
 export const trigger = deepFreeze({
@@ -42,14 +43,6 @@ const VERDICT_CHOICE_S = 22;       // seconds to answer an over-mass before it l
 const WEIGH_DEADLINE_S = 200;
 const BLUFF_ODDS = 0.35;
 const _weighNearScratch = [];
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 function entitiesNear(state, pos, radius, filter) {
   const out = [];
@@ -105,6 +98,7 @@ export const runtime = Object.freeze({
       if (ai) { ai.passive = true; ai.holdPosition = true; }
       if (barge.data) {
         barge.data.massScanner = 'scale_barge';
+        syncEntityTags(state, barge);
         barge.data.scanLabel = 'SCALE BARGE — WEIGHING';
       }
     }
@@ -163,11 +157,11 @@ export const runtime = Object.freeze({
 
     // The barge is gone — the law lost the scale. Anything unresolved is a withdrawal.
     if (!barge || barge.alive === false) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'barge_destroyed', { speak: true });
     }
     if (!player || player.alive === false || !player.pos) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'subject_gone', { speak: false });
     }
 
@@ -188,7 +182,7 @@ export const runtime = Object.freeze({
       }
       // Never entered: the barge keeps the ring lit until its schedule ends.
       if (now >= live.deadlineAt) {
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'barge_departed', { speak: false });
       }
       return;
@@ -216,7 +210,7 @@ export const runtime = Object.freeze({
         d.say(live, 'bark',
           'SCALE BARGE: correction — the scale reads clean. Clearance logged.',
           null, { literal: true });
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'weighed_clean', { speak: true });
       }
       if (now >= weigh.verdictDeadlineAt) return resolveEvasion(d, live, weigh);
@@ -250,11 +244,11 @@ export const runtime = Object.freeze({
     weigh.cleanS += dt;
     // A clean read that holds through the dwell logs the hull and lets it go.
     if (weigh.cleanS >= VERDICT_DWELL_S) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'weighed_clean', { speak: true });
     }
     if (now >= live.deadlineAt) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'barge_departed', { speak: false });
     }
   },
@@ -267,7 +261,7 @@ export const runtime = Object.freeze({
       if (!weigh.verdictOpen) return;   // there is nothing to pay for yet
       d.charge(fine, 'weighing_fine');
       d.rep('faction_scn', 1, 'weighing_paid');
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'fined_paid', { speak: true });
     }
     if (choiceId === 'bluff') {
@@ -276,12 +270,12 @@ export const runtime = Object.freeze({
       // and a caught bluff doubles the fine and the transponder flag.
       const roll = d.stream(live, 'weighing_bluff')();
       if (roll < BLUFF_ODDS) {
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'bluffed', { speak: true });
       }
       d.charge(fine * 2, 'weighing_bluff_fine');
       d.rep('faction_scn', -3, 'weighing_bluff_failed');
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'bluff_failed', { speak: true });
     }
     if (choiceId === 'run') return resolveEvasion(d, live, weigh);
@@ -306,7 +300,7 @@ function resolveEvasion(d, live, weigh) {
     }
     if (e.data) e.data.scanLabel = 'SCN ESCORT — PURSUING';
   }
-  releaseCast(live);
+  releaseSquadToWorld(live);
   return d.resolve(live, 'weighing_evaded', { speak: true });
 }
 

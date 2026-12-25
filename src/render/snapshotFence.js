@@ -1,5 +1,5 @@
 // One frame record picks the two committed poses and the blend for every moving object.
-import { sampleRenderPose } from '../core/renderTable.js';
+import { sampleRenderPose, RENDER_ROW, RENDER_FLAG } from '../core/renderTable.js';
 export { poseSpanAlpha, resolveExtrapolationAlpha } from '../core/renderTable.js';
 
 let latestCreatedFence = null;
@@ -72,15 +72,29 @@ export function createDisplaySample() {
           || (occupant > 0 && w.occupantGenerations[slot] > 0 && w.occupantGenerations[slot] !== occupant)
           || (generation != null && w.slotGenerations[slot] !== generation)) return null;
       out.valid = true;
-      if (this.reader && sampleRenderPose(this.reader, pair, id, w.occupantGenerations[slot], out,
-          true, w.poseOffsets[slot] - 1, alpha)) return out;
+      const cell = w.poseOffsets[slot];
+      let flags;
+      if (this.reader) {
+        const binding = w.poseBinding;
+        const b = pair.slotB;
+        const bound = b && binding?.owner === this.reader && binding.layout === w.layoutVersion
+          && b.epoch === binding.epoch && b.membership === binding.membership;
+        // Absence is known for the entire roster. For an accepted endpoint
+        // the grid already holds all ten pose scalars. Other brackets must
+        // still blend the original worker slots, including quaternion turns.
+        const current = bound && cell > 0 && binding.latest === b && binding.writes === b.writes;
+        if (current) flags = b.rows[cell - 1 + RENDER_ROW.FLAGS];
+        const endpoint = current && (alpha >= 1 || pair.slotA === b || (flags & RENDER_FLAG.NO_INTERPOLATION));
+        if (!(bound && cell === 0) && !endpoint
+            && sampleRenderPose(this.reader, pair, id, w.occupantGenerations[slot], out, true, cell - 1, alpha)) return out;
+      }
       // Structural births, dressing outside the roster, and the first
       // loading picture are already posed by their owning publication.
       out.x = w.x[slot]; out.y = w.y[slot]; out.z = w.z[slot];
       out.rot = w.rot[slot]; out.bank = w.bank[slot]; out.pitch = w.pitch[slot];
       const q = slot * 4, a = w.attitude;
       out.qx = a[q]; out.qy = a[q + 1]; out.qz = a[q + 2]; out.qw = a[q + 3];
-      out.free = !!(out.qx || out.qy || out.qz || out.qw);
+      out.free = flags == null ? !!(out.qx || out.qy || out.qz || out.qw) : !!(flags & RENDER_FLAG.FREE_ATTITUDE);
       return out;
     },
     getPlayoutDiagnostics(out = {}) {
@@ -121,26 +135,36 @@ export function applySnapshotPoseToMesh(mesh, snapshot, entityId, origin, alpha 
   const ud = mesh.userData || (mesh.userData = {});
   if (pose.free) {
     const n = Math.hypot(pose.qx, pose.qy, pose.qz, pose.qw) || 1;
-    mesh.quaternion.set(pose.qx / n, pose.qy / n, pose.qz / n, pose.qw / n);
+    const q = mesh.quaternion;
+    const x = pose.qx / n, y = pose.qy / n, z = pose.qz / n, w = pose.qw / n;
+    if (q.x !== x || q.y !== y || q.z !== z || q.w !== w) q.set(x, y, z, w);
     ud.freeAttitude = true;
     if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
     return true;
   }
-  if (ud.freeAttitude === true) {
-    // Back in the plane (the law went off): drop the tilt, keep the heading below.
-    mesh.rotation.x = 0;
-    mesh.rotation.z = 0;
-    ud.freeAttitude = false;
-  }
-  mesh.rotation.y = -pose.rot;
-  // Static-presentation roots keep matrixAutoUpdate=false (PERF-59): compose the pose here or
-  // the walk never sees it.
-  if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
-  const hull = mesh.userData && mesh.userData.hull;
-  if (hull) {
-    hull.rotation.x = pose.bank;
-    hull.rotation.z = pose.pitch;
-    if (hull.matrixAutoUpdate === false) hull.updateMatrix();
-  }
+  applyPlanarBodyTurn(mesh, pose.rot, pose.bank, pose.pitch);
   return true;
+}
+
+// A Three Euler setter recomputes its quaternion. Commit yaw and bank once
+// per actual change, including a parked ship's return from animated pitch.
+// Manual roots still owe a compose for position, scale and external edits.
+export function applyPlanarBodyTurn(mesh, rot, bank, pitch) {
+  const ud = mesh.userData;
+  const yaw = -rot;
+  if (ud?.freeAttitude === true) {
+    setTilt(mesh.rotation, 0, yaw, 0);
+    ud.freeAttitude = false;
+  } else if (!Object.is(mesh.rotation.y, yaw)) mesh.rotation.y = yaw;
+  if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+  const hull = ud?.hull;
+  if (!hull) return;
+  const tilt = hull.rotation;
+  if (tilt.x !== bank || tilt.z !== pitch) setTilt(tilt, bank, tilt.y, pitch);
+  if (hull.matrixAutoUpdate === false) hull.updateMatrix();
+}
+
+function setTilt(rotation, x, y, z) {
+  if (rotation.set) rotation.set(x, y, z);
+  else { rotation.x = x; rotation.y = y; rotation.z = z; }
 }

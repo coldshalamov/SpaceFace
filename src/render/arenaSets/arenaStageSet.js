@@ -86,7 +86,7 @@ function makeFloorMaterial(cheapMat, own) {
 function makeGroutMaterial(hex, own) {
   const mat = new THREE.MeshLambertMaterial({ color: hex });
   applyDeckShadowFilter(mat);
-  return markWideReceiver(own(mat));
+  return markWideReceiver(own(mat), { underlay: true });
 }
 
 function makeSteelMaterial(cheapMat, own) {

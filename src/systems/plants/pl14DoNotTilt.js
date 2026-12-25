@@ -5,6 +5,7 @@
 // actually hauling it (close aboard at the transition, like the Fridge); the reward pays once
 // through economy:grantCredits.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL14_TILTED_EVENT = 'plants:pl14:tilted';
@@ -37,18 +38,11 @@ export const pl14DoNotTilt = {
   name: 'plants14',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._podId = null;
     this._lastSector = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('tether:whipImpact', (p) => {
       const s = this.state;
@@ -151,8 +145,7 @@ export const pl14DoNotTilt = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._podId = null;

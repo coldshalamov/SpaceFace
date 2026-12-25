@@ -212,6 +212,7 @@ export function resolveStationArmArticulation(kind) {
 // Arm/crane/loader/gantry/boom hardware on the station model — same lazy-scan convention as the
 // sensor dishes above: authored kits that name nodes this way articulate for free.
 // The packed station also has LOD0_Armor and Lights_Warm. Neither is a pivot.
+const DISH_NODE_PATTERN = /dish|radar|antenna/i;
 const ARM_NODE_PATTERN = /(?:^|[_ .-])(?:dock|cargo|work|service)?(?:arm|crane|loader|gantry|clamp|boom)(?:$|[_ .\d-])/i;
 
 /**
@@ -388,9 +389,9 @@ export function createInfrastructureMotionTracker() {
         arcCount: 0,
         hash: h,
         dishNodes: null,   // lazy [{ node, baseY }] — swept sensor hardware, scanned once
-        dishScanned: false,
+        stationScanned: false,
         armNodes: null,    // lazy [{ node, baseY, baseZ, basePX }] — articulating work hardware
-        armScanned: false,
+        loading: null,
         boundaryRoot: null, // boundary root the scanned refs live under — the release index key
       };
       infrastructureStates.set(entityId, rec);
@@ -439,16 +440,24 @@ export function createInfrastructureMotionTracker() {
     }
   }
 
+  // The event owns the mutable pose. Only change the mesh lookup when
+  // the event itself changes, including when the mesh returns to its pool.
+  function setLoadingWork(rec, work) {
+    if (rec.loading === work) return;
+    if (work) loadingByRoot.set(rec.boundaryRoot, work);
+    else loadingByRoot.delete(rec.boundaryRoot);
+    rec.loading = work;
+  }
+
   function releaseInfrastructureRefs(rec) {
     if (!rec) return;
-    if (rec.armScanned) writeStationArms(rec, null);
-    if (rec.boundaryRoot) loadingByRoot.delete(rec.boundaryRoot);
+    if (rec.stationScanned) writeStationArms(rec, null);
+    setLoadingWork(rec, null);
     rec.loader = null;
     dropBoundaryIndex(rec);
     rec.dishNodes = null;
-    rec.dishScanned = false;
+    rec.stationScanned = false;
     rec.armNodes = null;
-    rec.armScanned = false;
   }
 
   function updateGateMotion(entity, mesh, simTime, frameDt, playerEntity, options = {}) {
@@ -535,72 +544,79 @@ export function createInfrastructureMotionTracker() {
     }
   }
 
+  function stationRingRate(rec, entity, simTime) {
+    let rate = (0.03 + rec.dishSweepSpeed * 0.04) * resolveRingSizeFactor(entity.radius);
+    if (dockPulse.t0 >= 0 && dockPulse.stationId != null
+        && (rec.stationId === dockPulse.stationId || rec.entityKey === dockPulse.stationId)) {
+      rate = resolveDockRingRate(rate, dockPulse.kind, simTime - dockPulse.t0);
+    }
+    if (gatePulse.t0 >= 0 && simTime - gatePulse.t0 < 2) {
+      const sectorId = entity.data?.sectorId;
+      if (gatePulse.sectorId && sectorId != null && String(sectorId) === gatePulse.sectorId) {
+        rate = resolveGateVerdictRingRate(rate, gatePulse.kind);
+      }
+    }
+    return rate;
+  }
+
+  // Most arena furniture has no rings. Only derive spin and pulse feedback
+  // when a movable ring exists. A gap-locked arc stays on its docking corridor.
+  function turnStationRings(rec, entity, mesh, simTime, frameDt) {
+    const first = mesh.userData?.ring1, second = mesh.userData?.ring2;
+    const dt = Math.min(0.1, Math.max(0, frameDt || 0));
+    let rate;
+    if (first && !first.userData?.gapLocked) {
+      rate = stationRingRate(rec, entity, simTime);
+      first.rotation.z += rate * dt;
+    }
+    if (second) {
+      if (!second.userData?.gapLocked) {
+        second.rotation.z -= (rate ?? stationRingRate(rec, entity, simTime)) * 0.7 * dt;
+      }
+    } else if (mesh.children) {
+      // A replacement authored kit can add or rename a secondary ring.
+      for (const child of mesh.children) {
+        if (child.name && child.name.includes('ring2') && !child.userData?.gapLocked) {
+          rate ??= stationRingRate(rec, entity, simTime);
+          child.rotation.z -= rate * 0.7 * dt;
+        }
+      }
+    }
+  }
+
+  function stationScalar(value) { return Number.isFinite(value) ? value : 0; }
+
+  function scanStationHardware(rec, mesh) {
+    rec.stationScanned = true;
+    if (!mesh.children) return;
+    for (const child of mesh.children) {
+      if (child.isMesh || !child.rotation || !child.name) continue;
+      const name = String(child.name);
+      if (DISH_NODE_PATTERN.test(name)) {
+        (rec.dishNodes ??= []).push({ node: child, baseY: stationScalar(child.rotation.y) });
+      }
+      if (ARM_NODE_PATTERN.test(name) && !child.userData?.gapLocked) {
+        (rec.armNodes ??= []).push({
+          node: child, baseY: 0, baseZ: stationScalar(child.rotation.z),
+          basePX: stationScalar(child.position?.x),
+        });
+      }
+    }
+  }
+
   function updateStationMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh || mesh.visible === false) return;
-    const animDt = Math.min(0.1, Math.max(0, frameDt || 0));
     const rec = getState(entity.id);
     noteBoundaryRoot(rec, mesh);
+    lastSimTime = simTime;
     const reducedMotion = typeof options.reducedMotion === 'boolean'
       ? options.reducedMotion : options.motionReduce === true;
-    lastSimTime = simTime;
+    rec.entityKey ??= String(entity.id);
+    rec.stationId = entity.data?.stationId != null ? String(entity.data.stationId) : rec.entityKey;
+    if (!reducedMotion) turnStationRings(rec, entity, mesh, simTime, frameDt);
 
-    // Continuous rotation of habitation rings — per-station rate variety from the id hash,
-    // size-scaled so big rings turn slower for the same perceived gravity.
-    let ringRate = (0.03 + rec.dishSweepSpeed * 0.04)
-      * resolveRingSizeFactor(entity.radius);
-    // Keep feedback on the rings. Scaling the station moves fixed berth markers.
-    const data = entity.data || {};
-    if (dockPulse.t0 >= 0 && dockPulse.stationId != null && !reducedMotion) {
-      const sid = data.stationId != null ? String(data.stationId) : null;
-      if (sid === dockPulse.stationId || String(entity.id) === dockPulse.stationId) {
-        const age = simTime - dockPulse.t0;
-        ringRate = resolveDockRingRate(ringRate, dockPulse.kind, age);
-      }
-    }
-    if (gatePulse.t0 >= 0 && simTime - gatePulse.t0 < 2 && !reducedMotion) {
-      const sectorId = data && data.sectorId != null ? String(data.sectorId) : null;
-      if (sectorId && sectorId === gatePulse.sectorId) {
-        ringRate = resolveGateVerdictRingRate(ringRate, gatePulse.kind);
-      }
-    }
-    if (!reducedMotion) {
-      const ring1 = mesh.userData && mesh.userData.ring1;
-      // gapLocked rings carry a real corridor arc aligned to the collision proxy's navigable
-      // gap — spinning them would swing the drawn opening away from the collider's opening.
-      if (ring1 && !(ring1.userData && ring1.userData.gapLocked)) {
-        ring1.rotation.z += ringRate * animDt;
-      }
-      const ring2 = mesh.userData && mesh.userData.ring2;
-      if (ring2 && !ring2.userData?.gapLocked) {
-        ring2.rotation.z -= ringRate * 0.7 * animDt;
-      } else if (!ring2 && mesh.children) {
-        // Fallback: name-matched secondary ring (procedural builds register userData.ring2).
-        for (const child of mesh.children) {
-          if (!child.userData?.gapLocked && child.name && child.name.indexOf('ring2') >= 0) {
-            child.rotation.z -= ringRate * 0.7 * animDt;
-          }
-        }
-      }
-    }
-
-    // Sensor-dish sweep: slow yaw hunting on dish/radar/antenna hardware. Procedural stations
-    // have none today; authored station kits that name nodes this way light up for free.
-    if (!rec.dishScanned) {
-      rec.dishScanned = true;
-      if (mesh.children) {
-        for (const child of mesh.children) {
-          const n = child.name ? child.name.toLowerCase() : '';
-          if ((n.indexOf('dish') >= 0 || n.indexOf('radar') >= 0 || n.indexOf('antenna') >= 0)
-              && child.rotation && !child.isMesh) {
-            if (!rec.dishNodes) rec.dishNodes = [];
-            rec.dishNodes.push({
-              node: child,
-              baseY: Number.isFinite(child.rotation.y) ? child.rotation.y : 0,
-            });
-          }
-        }
-      }
-    }
+    const firstVisit = !rec.stationScanned;
+    if (firstVisit) scanStationHardware(rec, mesh);
     if (rec.dishNodes) {
       // Dishes keep sweeping through a berthing — they are tracking the arrival, not holding
       // with the ring. Traffic control watches closest exactly when the ring stands down.
@@ -611,54 +627,36 @@ export function createInfrastructureMotionTracker() {
       }
     }
 
-    // Station work arms (FB-076): a live side event articulates the matching arm/crane/loader/
-    // gantry/boom node once — reach, hold, settle — then rests at its captured base. Reduced
-    // motion halves amplitude but keeps the reach direction. No event: no motion.
-    if (!rec.armScanned) {
-      rec.armScanned = true;
-      if (mesh.children) {
-        for (const child of mesh.children) {
-          const n = child.name ? String(child.name) : '';
-          if (n && ARM_NODE_PATTERN.test(n) && child.rotation && !child.isMesh && !child.userData?.gapLocked) {
-            if (!rec.armNodes) rec.armNodes = [];
-            rec.armNodes.push({
-              node: child,
-              baseY: Number.isFinite(child.rotation.y) ? child.rotation.y : 0,
-              baseZ: Number.isFinite(child.rotation.z) ? child.rotation.z : 0,
-              basePX: child.position && Number.isFinite(child.position.x) ? child.position.x : 0,
-            });
-          }
-        }
-      }
-    }
-    const armStationId = data.stationId != null ? String(data.stationId) : String(entity.id);
-    rec.stationId = armStationId;
-    const work = armWork.get(armStationId) || armWork.get(String(entity.id)) || null;
-    if (!work) loadingByRoot.delete(mesh);
-    if (work) {
-      const articulation = resolveStationArmArticulation(work.kind);
-      const durationS = work.durationS || 30;
-      const age = simTime - work.t0;
-      if (age >= 0 && age < durationS && articulation) {
-        // The work site's bearing, carried by the event, in the station's own frame.
-        const stationRot = Number.isFinite(entity.rot) ? entity.rot : 0;
-        const bearingLocal = work.bearing - stationRot;
-        const pose = resolveStationArmPose(articulation, age, durationS, bearingLocal, reducedMotion, work.pose);
-        if (work.kind === 'hauler_dock' || work.kind === 'cargo_tractor') {
-          work.localBearing = bearingLocal;
-          loadingByRoot.set(mesh, work);
-        } else loadingByRoot.delete(mesh);
-        const slideWu = Math.max(2, Math.min(24, (Number(entity.radius) || 10) * 0.3));
-        writeStationArms(rec, pose, slideWu);
-      } else {
-        // Settle: the event ended — arms come home and the record closes out.
-        writeStationArms(rec, null);
-        work.settledS = simTime;
-        armWork.delete(work.stationId);
-        loadingByRoot.delete(mesh);
-      }
+    // A combined dish/arm node takes its arm base after its first dish sweep.
+    if (firstVisit && rec.armNodes) {
+      for (const arm of rec.armNodes) arm.baseY = stationScalar(arm.node.rotation.y);
     }
 
+    if (!armWork.size && !rec.loading) return;
+    const work = armWork.get(rec.stationId)
+      || (rec.stationId !== rec.entityKey && armWork.get(rec.entityKey));
+    if (!work) return setLoadingWork(rec, null);
+    const articulation = resolveStationArmArticulation(work.kind);
+    const durationS = work.durationS || 30;
+    const age = simTime - work.t0;
+    if (age >= 0 && age < durationS && articulation) {
+      // The work site's bearing, carried by the event, in the station's own frame.
+      const stationRot = Number.isFinite(entity.rot) ? entity.rot : 0;
+      const bearingLocal = work.bearing - stationRot;
+      const pose = resolveStationArmPose(articulation, age, durationS, bearingLocal, reducedMotion, work.pose);
+      if (work.kind === 'hauler_dock' || work.kind === 'cargo_tractor') {
+        work.localBearing = bearingLocal;
+        setLoadingWork(rec, work);
+      } else setLoadingWork(rec, null);
+      const slideWu = Math.max(2, Math.min(24, (Number(entity.radius) || 10) * 0.3));
+      writeStationArms(rec, pose, slideWu);
+    } else {
+      // Settle: the event ended — arms come home and the record closes out.
+      writeStationArms(rec, null);
+      work.settledS = simTime;
+      armWork.delete(work.stationId);
+      setLoadingWork(rec, null);
+    }
   }
 
   function updateWreckMotion(entity, mesh, simTime, frameDt, options = {}) {

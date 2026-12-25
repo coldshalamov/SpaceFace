@@ -1,3 +1,4 @@
+import { finite } from '../../core/math.js';
 import * as THREE from 'three';
 import { createBufferPublisher } from '../dynamicBufferRanges.js';
 import { createStructuredBurstGeometry } from './structuredBurstGeometry.js';
@@ -22,10 +23,6 @@ const BLACK = new THREE.Color(0, 0, 0);
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, Number(value) || 0));
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function smoothstep(edge0, edge1, value) {

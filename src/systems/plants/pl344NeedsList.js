@@ -26,7 +26,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL_344_FILLED_EVENT = 'plants:pl344:filled';
 export const PL_344_LOWBALL_EVENT = 'plants:pl344:lowball';
@@ -59,10 +59,7 @@ export const NEEDS_LIST_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: today's needs list — two small parts the yards actually need, hashed per dawn. */
 export function needsForDay(dayIndex, tuning = NEEDS_LIST_TUNING) {
@@ -96,11 +93,7 @@ export const pl344NeedsList = {
   name: 'plantsPl344',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._postDay = -1;
@@ -108,33 +101,17 @@ export const pl344NeedsList = {
     this._lowballedUntil = new Map(); // hullKey -> simTime (bounded)
     this._toldLowballAt = new Map();
     this._podScratch = [];
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._lowballedUntil.clear();
     this._toldLowballAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._lowballedUntil.clear();
-    this._toldLowballAt.clear();
+    this._clearLedger();
     if (this._filledPods) this._filledPods.clear();   // entity ids are reused across games
     this._drop();
   },
@@ -149,10 +126,6 @@ export const pl344NeedsList = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, NEEDS_LIST_TUNING.stationId, true);
-  },
 
   _ensurePost(s, station, now, day, needs) {
     const spawn = this.helpers?.spawnEntity;
@@ -203,16 +176,8 @@ export const pl344NeedsList = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== NEEDS_LIST_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(NEEDS_LIST_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const now = this._now(s);
     const t = NEEDS_LIST_TUNING;
     const day = Math.floor(now / t.MERCY_DAY_S);

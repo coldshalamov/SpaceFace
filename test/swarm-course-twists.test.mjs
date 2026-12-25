@@ -21,7 +21,7 @@ import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { SWARM_FORGE_PRICE, SWARM_TAP_PRICES } from '../src/data/swarmMods.js';
 import { SWARM_FLOOR_CRATE_PRICE, SWARM_FLOOR_PLANS, SWARM_FLOOR_WALL_GUN_PRICE } from '../src/data/swarmFloor.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { FREIGHT_STRING_COUNT, FREIGHT_LANE_HALF_LENGTH, FREIGHT_SPEED_WU_S, FREIGHT_SPACING_WU } from '../src/systems/freightLane.js';
+import { FREIGHT_STRING_COUNT, FREIGHT_SPEED_WU_S, FREIGHT_SPACING_WU } from '../src/systems/freightLane.js';
 import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
 import {
   attachSectorDimmer,
@@ -29,6 +29,7 @@ import {
   resetSectorDimmerForTest,
   sectorDimmerStatus,
 } from '../src/render/sectorDimmer.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const DT = 1 / 60;
 // FOUNDRY-HALL-1: the Foundry is a closed level and its freight line runs tunnel mouth to tunnel
@@ -40,17 +41,6 @@ const MIDPOINT_S = LANE_HALF / FREIGHT_SPEED_WU_S;
 const CROSSING_S = (2 * LANE_HALF + FREIGHT_STRING_COUNT * FREIGHT_SPACING_WU) / FREIGHT_SPEED_WU_S;
 const ARENA = FOUNDRY_ARENA_ID;
 const SEED = 4242;
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 /** Full sim-side boot: arena (freight+floor directors), wave owner, twist owner, kernel. */
 function boot(wave, { ruleset = SWARM_RULESET, fly = false } = {}) {

@@ -4,6 +4,7 @@
 // Invariants: deterministic string counting per run; barrels spawn through helpers.spawnEntity
 // with the same volatile markers pl66RedBarrels arms, never a wallet or hull write.
 
+import * as lifecycle from '../plantLifecycle.js';
 import {
   entityQueryVerifyEnabled, queryTagged, queryVersion, registerEntityTag, syncEntityTags, tagVersionKey,
 } from '../../core/entityQuery.js';
@@ -47,20 +48,13 @@ export const pl65LooseContainer = {
   name: 'plants65',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._loose = new Map(); // containerId -> true once a loose container is marked
     this._popped = new Set();
     this._lastIndexVersion = -1;
     this._lastQueryVersion = -1; // tag-lane version at the last scan (-1: no latch)
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('tether:releaseRated', (p) => this._onYank(p));
     on('tether:whipImpact', (p) => this._onYank(p));
@@ -176,8 +170,7 @@ export const pl65LooseContainer = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     if (this._loose) this._loose.clear();

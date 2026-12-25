@@ -51,10 +51,10 @@ import {
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { isPlainObject } from '../core/jsonTree.js';
+import { numberOr } from '../core/math.js';
 
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
 const dist2 = (ax, az, bx, bz) => { const dx = ax - bx, dz = az - bz; return dx * dx + dz * dz; };
@@ -183,8 +183,8 @@ export function tallyhoMarkOf(e) {
 
 /** Desired XZ velocity from `from` toward `to` at `speed` — pure, testable. */
 export function tallyhoSteer(from, to, speed) {
-  const dx = num(to && to.x) - num(from && from.x);
-  const dz = num(to && to.z) - num(from && from.z);
+  const dx = numberOr(to && to.x) - numberOr(from && from.x);
+  const dz = numberOr(to && to.z) - numberOr(from && from.z);
   const d = Math.hypot(dx, dz) || 1;
   const s = Number.isFinite(speed) ? speed : 0;
   return { x: (dx / d) * s, z: (dz / d) * s };
@@ -212,7 +212,7 @@ function tallyhoQuarryCandidate(state, e) {
 function normalizeSighting(s) {
   s.seen = intOr(s.seen); s.escaped = intOr(s.escaped);
   s.killed = intOr(s.killed); s.poached = intOr(s.poached);
-  s.lastAt = num(s.lastAt); s.wary = s.wary === true;
+  s.lastAt = numberOr(s.lastAt); s.wary = s.wary === true;
   return s;
 }
 
@@ -221,8 +221,8 @@ function normalizeHunt(h) {
   h.mark = str(h.mark, 'hull');
   h.sectorId = h.sectorId == null ? null : str(h.sectorId, null);
   h.bountyCr = intOr(h.bountyCr);
-  h.postedAt = num(h.postedAt); h.expiresAt = num(h.expiresAt); h.fleeAt = num(h.fleeAt);
-  h.settledAt = num(h.settledAt);
+  h.postedAt = numberOr(h.postedAt); h.expiresAt = numberOr(h.expiresAt); h.fleeAt = numberOr(h.fleeAt);
+  h.settledAt = numberOr(h.settledAt);
   // Authored windows are bounded: a cooked expiry or bolt-clock cannot squat a
   // live call — clamp the span to the widest honest window, not to `now`.
   if (h.expiresAt - h.postedAt > TALLYHO_HUNT.huntWindowS) {
@@ -243,7 +243,7 @@ function normalizeHunt(h) {
 function normalizeRivalRow(r) {
   r.gen = r.gen == null ? null : intOr(r.gen, null);
   r.huntId = r.huntId == null ? null : str(r.huntId, null);
-  r.postedAt = num(r.postedAt); r.settledAt = num(r.settledAt);
+  r.postedAt = numberOr(r.postedAt); r.settledAt = numberOr(r.settledAt);
   r.state = str(r.state, 'open');
   return r;
 }
@@ -251,7 +251,7 @@ function normalizeRivalRow(r) {
 function normalizeBounty(b) {
   b.mark = b.mark == null ? null : str(b.mark, null);
   b.bountyCr = intOr(b.bountyCr);
-  b.postedAt = num(b.postedAt); b.expiresAt = num(b.expiresAt); b.settledAt = num(b.settledAt);
+  b.postedAt = numberOr(b.postedAt); b.expiresAt = numberOr(b.expiresAt); b.settledAt = numberOr(b.settledAt);
   if (b.expiresAt - b.postedAt > TALLYHO_BOUNTY.bountyTtlS) {
     b.expiresAt = b.postedAt + TALLYHO_BOUNTY.bountyTtlS;
   }
@@ -275,42 +275,42 @@ function capRows(rows, cap) {
  * Anything malformed normalizes or drops — a corrupt save must not sink the tick.
  */
 export function ensureTallyhoState(state) {
-  if (!isObj(state.tallyho)) state.tallyho = {};
+  if (!isPlainObject(state.tallyho)) state.tallyho = {};
   const t = state.tallyho;
   if (!Array.isArray(t.sightings)) t.sightings = [];
   if (!Array.isArray(t.hunts)) t.hunts = [];
   if (!Array.isArray(t.rivals)) t.rivals = [];
   if (!Array.isArray(t.bounties)) t.bounties = [];
   if (!Array.isArray(t.log)) t.log = [];
-  if (!isObj(t.paid)) t.paid = {};
+  if (!isPlainObject(t.paid)) t.paid = {};
   t.seq = intOr(t.seq);
   t.marks = intOr(t.marks); t.tier = intOr(t.tier);
   t.huntsRun = intOr(t.huntsRun); t.huntsPaid = intOr(t.huntsPaid);
   t.huntsSlipped = intOr(t.huntsSlipped); t.huntsPoached = intOr(t.huntsPoached);
   t.bountiesClaimed = intOr(t.bountiesClaimed); t.rivalsFielded = intOr(t.rivalsFielded);
-  t.nextBountyAt = num(t.nextBountyAt);
-  t.sightings = t.sightings.filter((s) => isObj(s) && typeof s.mark === 'string' && s.mark);
+  t.nextBountyAt = numberOr(t.nextBountyAt);
+  t.sightings = t.sightings.filter((s) => isPlainObject(s) && typeof s.mark === 'string' && s.mark);
   for (const s of t.sightings) normalizeSighting(s);
   capRows(t.sightings, MAX_SIGHTINGS);
   // Duplicate row ids are a hostile-save shape: the once-only stamp bag would
   // still block a second grant, but deed and verdict counters would double —
   // the first row wins, the rest drop.
   const huntIds = new Set();
-  t.hunts = t.hunts.filter((h) => isObj(h) && typeof h.id === 'string' && h.quarryId != null
+  t.hunts = t.hunts.filter((h) => isPlainObject(h) && typeof h.id === 'string' && h.quarryId != null
     && !huntIds.has(h.id) && huntIds.add(h.id));
   for (const h of t.hunts) normalizeHunt(h);
   capRows(t.hunts, MAX_HUNT_ROWS);
   const rivalIds = new Set();
-  t.rivals = t.rivals.filter((r) => isObj(r) && typeof r.id === 'string' && r.entityId != null
+  t.rivals = t.rivals.filter((r) => isPlainObject(r) && typeof r.id === 'string' && r.entityId != null
     && !rivalIds.has(r.id) && rivalIds.add(r.id));
   for (const r of t.rivals) normalizeRivalRow(r);
   capRows(t.rivals, MAX_RIVAL_ROWS);
   const bountyIds = new Set();
-  t.bounties = t.bounties.filter((b) => isObj(b) && typeof b.id === 'string'
+  t.bounties = t.bounties.filter((b) => isPlainObject(b) && typeof b.id === 'string'
     && !bountyIds.has(b.id) && bountyIds.add(b.id));
   for (const b of t.bounties) normalizeBounty(b);
   capRows(t.bounties, MAX_BOUNTY_ROWS);
-  t.log = t.log.filter((l) => isObj(l) && typeof l.id === 'string' && typeof l.kind === 'string');
+  t.log = t.log.filter((l) => isPlainObject(l) && typeof l.id === 'string' && typeof l.kind === 'string');
   if (t.log.length > LOG_CAP) t.log.splice(0, t.log.length - LOG_CAP);
   return t;
 }
@@ -619,9 +619,9 @@ export function createTallyho() {
 
     /** Once-only stamp bag for money/rep side-effects keyed by a content id. */
     _paidOnce(t, key) {
-      if (!isObj(t.paid)) t.paid = {};
+      if (!isPlainObject(t.paid)) t.paid = {};
       if (t.paid[key] != null) return false;
-      t.paid[key] = num(this.state && this.state.simTime);
+      t.paid[key] = numberOr(this.state && this.state.simTime);
       const keys = Object.keys(t.paid);
       for (let i = 0; i <= keys.length - PAID_STAMPS_CAP; i++) delete t.paid[keys[i]];
       return true;
@@ -630,19 +630,19 @@ export function createTallyho() {
     _tierMult(t) { return tallyhoTierFor(t.marks).payMult; },
 
     _grant(state, amount, reason) {
-      const n = Math.round(num(amount));
+      const n = Math.round(numberOr(amount));
       if (!Number.isSafeInteger(n) || n <= 0) return;
       this.bus?.emit('economy:grantCredits', { amount: n, reason });
     },
 
     _charge(state, amount, reason) {
-      const n = Math.round(num(amount));
+      const n = Math.round(numberOr(amount));
       if (!Number.isSafeInteger(n) || n <= 0) return;
       this.bus?.emit('economy:chargeCredits', { amount: n, reason });
     },
 
     _rep(state, delta, reason) {
-      const d = num(delta);
+      const d = numberOr(delta);
       if (!Number.isFinite(d) || d === 0) return;
       this.bus?.emit('faction:repDelta', { factionId: RAIL_FACTION, delta: d, reason });
     },
@@ -650,7 +650,7 @@ export function createTallyho() {
     _boardLog(state, t, kind, mark, detail) {
       const rec = {
         id: `TL${t.seq++}`, kind, mark: mark ?? null,
-        detail: detail ?? null, at: num(state.simTime),
+        detail: detail ?? null, at: numberOr(state.simTime),
       };
       t.log.push(rec);
       while (t.log.length > LOG_CAP) t.log.shift();
@@ -706,7 +706,7 @@ export function createTallyho() {
 
     // ── Spotting: the board calls tally-ho on a hostile in the ring ────────────
     _postHunt(state, t, quarry) {
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       const mark = tallyhoMarkOf(quarry);
       const sight = this._sighting(state, t, mark);
       sight.seen += 1; sight.lastAt = now;
@@ -747,7 +747,7 @@ export function createTallyho() {
     _closeHunt(state, t, hunt, outcome, ctx = {}) {
       if (!hunt || hunt.state !== 'open') return false;
       hunt.state = outcome; // LATCH FIRST — kill-wire re-entry must not re-resolve.
-      hunt.settledAt = num(state.simTime);
+      hunt.settledAt = numberOr(state.simTime);
       const sight = this._sighting(state, t, hunt.mark);
       const quarry = state.entities?.get ? state.entities.get(hunt.quarryId) : null;
       if (quarry && quarry.data && quarry.data.tallyhoHuntId === hunt.id) {
@@ -862,7 +862,7 @@ export function createTallyho() {
       if (rival) {
         this._closeHunt(state, t, hunt, 'poached', { rivalId: rival.id, entityId: rival.entityId });
         rival.state = 'done';
-        rival.settledAt = num(state.simTime);
+        rival.settledAt = numberOr(state.simTime);
         const gun = state.entities?.get ? state.entities.get(rival.entityId) : null;
         if (gun && gun.data) { gun.data.done = true; gun.data.holdT = 0; }
         return;
@@ -880,7 +880,7 @@ export function createTallyho() {
       }
       for (const r of t.rivals.slice()) {
         if (r.state !== 'open') continue;
-        r.state = 'left'; r.settledAt = num(state.simTime);
+        r.state = 'left'; r.settledAt = numberOr(state.simTime);
         // Stand the gun down too — its call is over wherever the jump landed.
         const gun = state.entities?.get ? state.entities.get(r.entityId) : null;
         if (gun && gun.data?.tallyhoRivalId === r.id
@@ -896,7 +896,7 @@ export function createTallyho() {
     // ── Rival guns ─────────────────────────────────────────────────────────────
     _postRival(state, t, hunt, quarry) {
       if (typeof this.helpers?.spawnEntity !== 'function') return null;
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       const rowId = `rival:${t.seq++}`;
       // The gun comes over the rail on the far side of its quarry's bearing.
       const bearing = frac('rival-bearing', hunt.id, t.seq) * Math.PI * 2;
@@ -946,12 +946,12 @@ export function createTallyho() {
      *  lives in a WeakMap so it never rides a save or a corpse copy. */
     _drive(state, e, desired) {
       if (!e || e.alive === false) return false;
-      const tick = num(state.tick);
+      const tick = numberOr(state.tick);
       const stamps = this._driveStamps || (this._driveStamps = new WeakMap());
       if (stamps.get(e) === tick) return false;
-      const mass = num(e.mass, 1) || 1;
-      const jx = (num(desired.x) - num(e.vel && e.vel.x)) * mass;
-      const jz = (num(desired.z) - num(e.vel && e.vel.z)) * mass;
+      const mass = numberOr(e.mass, 1) || 1;
+      const jx = (numberOr(desired.x) - numberOr(e.vel && e.vel.x)) * mass;
+      const jz = (numberOr(desired.z) - numberOr(e.vel && e.vel.z)) * mass;
       if (jx === 0 && jz === 0) return false;
       if (queuePhysicsImpulse(e, { x: jx, z: jz }, { tick }) !== true) return false;
       stamps.set(e, tick);
@@ -963,7 +963,7 @@ export function createTallyho() {
       // Latch the verdict before the kill emit re-enters this system.
       this._closeHunt(state, t, hunt, 'poached', { rivalId: row.id, entityId: gun.id });
       row.state = 'done';
-      row.settledAt = num(state.simTime);
+      row.settledAt = numberOr(state.simTime);
       if (gun.data) { gun.data.done = true; gun.data.holdT = 0; }
       // Route the kill through the command seam first so lifetime bookkeeping
       // (_killerId, corpse policy) sees the same death the report describes.
@@ -971,7 +971,7 @@ export function createTallyho() {
       quarry.alive = false; // core-less fixtures have no entity:kill listener
       this.bus?.emit('entity:killed', {
         id: quarry.id, killerId: gun.id, type: quarry.type,
-        pos: { x: num(quarry.pos && quarry.pos.x), z: num(quarry.pos && quarry.pos.z) },
+        pos: { x: numberOr(quarry.pos && quarry.pos.x), z: numberOr(quarry.pos && quarry.pos.z) },
         factionId: quarry.factionId ?? null,
         victimClass: quarry.data?.shipClass || quarry.type,
         targetHostileToPlayer: true,
@@ -988,7 +988,7 @@ export function createTallyho() {
         && (tag == null || tag === r.id));
       if (!row) return;
       row.state = 'downed';
-      row.settledAt = num(state.simTime);
+      row.settledAt = numberOr(state.simTime);
       if (!byPlayer) return;
       if (this._paidOnce(t, `rivaldown:${row.id}`)) {
         this._rep(state, TALLYHO_RIVAL.rivalKillRep, 'tallyho_rival_downed');
@@ -1022,7 +1022,7 @@ export function createTallyho() {
 
     // ── The want sheet: standing bounties on a clock ───────────────────────────
     _tickBounties(state, t) {
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       if (!Number.isFinite(t.nextBountyAt) || t.nextBountyAt <= 0) {
         t.nextBountyAt = now + TALLYHO_BOUNTY.firstBountyS;
       } else if (t.nextBountyAt - now
@@ -1037,7 +1037,7 @@ export function createTallyho() {
         this._postBounty(state, t);
       }
       for (const b of t.bounties) {
-        if (b.state !== 'open' || now < num(b.expiresAt)) continue;
+        if (b.state !== 'open' || now < numberOr(b.expiresAt)) continue;
         b.state = 'cold';
         b.settledAt = now;
         this.bus?.emit('tallyho:bountyCold', {
@@ -1048,7 +1048,7 @@ export function createTallyho() {
     },
 
     _postBounty(state, t) {
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       const known = t.sightings.filter((s) => s.seen > 0);
       const mult = this._tierMult(t);
       let mark = null;
@@ -1095,13 +1095,13 @@ export function createTallyho() {
       for (const b of t.bounties) {
         if (b.state !== 'open') continue;
         if (b.mark != null && b.mark !== mark) continue;
-        if (!best || num(b.bountyCr) > num(best.bountyCr)) best = b;
+        if (!best || numberOr(b.bountyCr) > numberOr(best.bountyCr)) best = b;
       }
       if (!best) return false;
       best.state = 'claimed'; // latch before any emit — a doubled wire cannot re-claim
-      best.settledAt = num(state.simTime);
+      best.settledAt = numberOr(state.simTime);
       t.bountiesClaimed += 1;
-      const pay = Math.round(num(best.bountyCr));
+      const pay = Math.round(numberOr(best.bountyCr));
       if (this._paidOnce(t, `bounty:${best.id}`)) {
         this._grant(state, pay, `tallyho_bounty:${best.id}`);
         this._rep(state, TALLYHO_BOUNTY.claimRep, 'tallyho_bounty_claimed');
@@ -1122,7 +1122,7 @@ export function createTallyho() {
       const t = ensureTallyhoState(s);
       const hunt = t.hunts.find((h) => h.id === huntId && h.state === 'open');
       if (!hunt || hunt.bet > 0) return 0;
-      const credits = num(s.player && s.player.credits);
+      const credits = numberOr(s.player && s.player.credits);
       if (credits < TALLYHO_BET.stakeCr) return 0;
       hunt.bet = TALLYHO_BET.stakeCr; // latch before the charge emit
       this._charge(s, TALLYHO_BET.stakeCr, `tallyho_bet:${hunt.id}`);
@@ -1136,7 +1136,7 @@ export function createTallyho() {
 
     // ── The hunt tick ──────────────────────────────────────────────────────────
     _tickHunts(state, dt, t) {
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       const board = this._board();
       const escape2 = TALLYHO_HUNT.escapeRadius * TALLYHO_HUNT.escapeRadius;
       // Resolve every open call: gone → cold, window/run-out → slipped, else bolt.
@@ -1146,12 +1146,12 @@ export function createTallyho() {
         if (h.state !== 'open') continue;
         const quarry = this._quarryEnt(state, h);
         if (!quarry) { this._closeHunt(state, t, h, 'cold'); continue; }
-        if (now >= num(h.expiresAt)
+        if (now >= numberOr(h.expiresAt)
             || dist2(quarry.pos.x, quarry.pos.z, TALLYHO.post.x, TALLYHO.post.z) > escape2) {
           this._closeHunt(state, t, h, 'slipped');
           continue;
         }
-        if (h.fleeing !== true && now >= num(h.fleeAt)) {
+        if (h.fleeing !== true && now >= numberOr(h.fleeAt)) {
           h.fleeing = true;
           this.bus?.emit('tallyho:quarryFleeing', {
             huntId: h.id, quarryId: h.quarryId, mark: h.mark, tick: state.tick,
@@ -1168,7 +1168,7 @@ export function createTallyho() {
       }
       if (!board) return; // a dead board calls nothing new — the calls stand
       // Spot: one candidacy sweep per beat, capped open calls, flight mode only.
-      if (state.mode === 'flight' && now >= num(this._nextScanAt, -Infinity)) {
+      if (state.mode === 'flight' && now >= numberOr(this._nextScanAt, -Infinity)) {
         this._nextScanAt = now + TALLYHO_HUNT.scanBeatS;
         let open = t.hunts.reduce((n, h) => n + (h.state === 'open' ? 1 : 0), 0);
         if (open < TALLYHO_HUNT.maxOpenHunts) {
@@ -1186,7 +1186,7 @@ export function createTallyho() {
               if (live) continue;
               d.tallyhoHuntId = null;
             }
-            if (now - num(d.tallyhoHuntedAt, -Infinity) < TALLYHO_HUNT.reHuntCooldownS) continue;
+            if (now - numberOr(d.tallyhoHuntedAt, -Infinity) < TALLYHO_HUNT.reHuntCooldownS) continue;
             this._postHunt(state, t, e);
             open += 1;
           }
@@ -1197,7 +1197,7 @@ export function createTallyho() {
       // splice this same array mid-loop.
       for (const h of t.hunts.slice()) {
         if (h.state !== 'open' || h.rivalTried === true) continue;
-        if (now - num(h.postedAt) < TALLYHO_RIVAL.rivalDelayS) continue;
+        if (now - numberOr(h.postedAt) < TALLYHO_RIVAL.rivalDelayS) continue;
         const liveGuns = t.rivals.reduce((n, r) => n + (r.state === 'open' ? 1 : 0), 0);
         if (liveGuns >= TALLYHO_RIVAL.rivalCap) continue;
         const quarry = this._quarryEnt(state, h);
@@ -1217,7 +1217,7 @@ export function createTallyho() {
         if (!gun) {
           // No body to drive: an open row lost its gun, a done row's ship is gone.
           row.state = row.state === 'open' ? 'gone' : 'left';
-          row.settledAt = num(state.simTime);
+          row.settledAt = numberOr(state.simTime);
           continue;
         }
         const gd = gun.data || (gun.data = {});
@@ -1232,7 +1232,7 @@ export function createTallyho() {
           if (dist2(gun.pos.x, gun.pos.z, TALLYHO.post.x, TALLYHO.post.z) > leave2) {
             this.helpers?.removeEntity?.(gun.id, { reason: 'tallyho_rival_left' });
             row.state = 'left';
-            row.settledAt = num(state.simTime);
+            row.settledAt = numberOr(state.simTime);
             this.bus?.emit('tallyho:rivalLeft', {
               rivalId: row.id, entityId: gun.id, tick: state.tick,
             });
@@ -1244,7 +1244,7 @@ export function createTallyho() {
         this._drive(state, gun, chase);
         if (dist2(gun.pos.x, gun.pos.z, quarry.pos.x, quarry.pos.z)
             <= TALLYHO_RIVAL.killR * TALLYHO_RIVAL.killR) {
-          gd.holdT = num(gd.holdT) + dt;
+          gd.holdT = numberOr(gd.holdT) + dt;
           if (gd.holdT >= TALLYHO_RIVAL.killS) this._poach(state, t, hunt, quarry, row, gun);
         } else if (gd.holdT) {
           gd.holdT = 0;
@@ -1276,8 +1276,8 @@ export function createTallyho() {
     _pump() {
       const state = this.state;
       if (!state || !this._adventure()) return;
-      const now = num(state.simTime);
-      const last = num(this._lastTickAt, -Infinity);
+      const now = numberOr(state.simTime);
+      const last = numberOr(this._lastTickAt, -Infinity);
       if (!(now - last >= TALLYHO_HUNT.pumpMinS)) return;
       this._lastTickAt = now;
       // Contact time accumulates on the real gap; the first beat after a reset
@@ -1293,8 +1293,8 @@ export function createTallyho() {
       if (!this.state && state) this.state = state;
       if (!this._adventure()) return;
       const t = ensureTallyhoState(state);
-      const now = num(state.simTime);
-      const last = num(this._lastTickAt, -Infinity);
+      const now = numberOr(state.simTime);
+      const last = numberOr(this._lastTickAt, -Infinity);
       this._lastTickAt = now; // the watermark: the pump yields
       // Bill only the span no beat has covered yet. The registry hands a
       // calendar owner the elapsed sim time since ITS last firing — on the
@@ -1320,7 +1320,7 @@ export function createTallyho() {
     deserialize(data) {
       if (!this.state) return undefined;
       // An absent or corrupt bag (a pre-key save) restores to a fresh board.
-      this.state.tallyho = isObj(data) ? JSON.parse(JSON.stringify(data)) : null;
+      this.state.tallyho = isPlainObject(data) ? JSON.parse(JSON.stringify(data)) : null;
       return ensureTallyhoState(this.state);
     },
   };

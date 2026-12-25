@@ -51,6 +51,10 @@
 // dead id can never cash a record stamped for another occupantGeneration.
 
 import {
+  ledgerNumber as num, intOr, str, isObj, markPaid, trimClosed,
+  boundKeyedLedger, hasKeys, ledgerRows, normalizeRecords, grantCredits, repFor, logFrom,
+} from './factionLedger.js';
+import {
   UNDERSTORY_GARDENS,
   UNDERSTORY_GARDEN_STAGES,
   UNDERSTORY_COMPOST_RUN,
@@ -59,6 +63,7 @@ import {
 import { nestOutcomeReceipt, NEST_OUTCOMES } from '../data/nestVisit.js';
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { hash32 } from '../core/rng.js';
+import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { clearCompostArrival, syncCompostArrival, tickCompostArrival } from '../missions/compostArrivalScene.js';
 
@@ -68,6 +73,7 @@ import { hullEnvelopeWu, proxyOuterRadiusWu, COLLISION_PROXY_MANIFESTS } from '.
 import { modelTruthProxyManifest } from '../data/modelTruth.js';
 import { shouldSyncPhysicsBodyEntity, substanceFor } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
+import { distSqXZ } from '../core/math.js';
 
 const FACTION_ID = 'faction_understory';
 const EDIBLE = new Set(UNDERSTORY_GARDENS.edibleTypes);
@@ -82,13 +88,7 @@ const GENERIC_MEAL_FOREIGN_KEYS = Object.freeze(['persistenceOwner', 'runtimeOwn
   'markerId', 'physicalCustodyOnly', 'orchardId', 'alienSiteId', 'arenaShardOf', 'reefMineId', 'reefMine',
   'originId', 'destinationId', 'originStationId', 'destStationId', 'cargoIdentity', 'ownership']);
 
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-
 // Normalization helpers — every record field is coerced, never trusted.
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
 const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(Number(v)) ? Number(v) : 0));
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
 
@@ -203,7 +203,6 @@ const WHISPER_KINDS_ALL = Object.freeze(['feed', 'run', 'keep']);
 const WHISPER_KINDS_EARLY = Object.freeze(['feed', 'keep']);
 const WHISPER_KINDS = new Set(WHISPER_KINDS_ALL);
 const NOTICE_BANDS = Object.freeze(['quiet', 'seen', 'marked', 'hunted']);
-const PAID_STAMPS_CAP = 96;
 const INFORMANT_CAP = 32; // the fixed name pool is 16 — anything past this is hostile input
 // Ledger maps keyed by gardenId: live reefs are a handful per sector; records outlive
 // them but a session never passes a few dozen. Past this is hostile input — a live
@@ -316,11 +315,16 @@ function compassWord(dx, dz) {
   return ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][oct];
 }
 
-/** O(1) non-emptiness of a keyed ledger map (a non-collection counts as empty). */
-function hasKeys(o) {
-  if (!isObj(o)) return false;
-  for (const _k in o) return true;
-  return false;
+const validId = r => isObj(r) && typeof r.id === 'string';
+const validDrop = r => validId(r) && DROP_KINDS.has(r.kind);
+const validWhisper = r => validId(r) && WHISPER_KINDS.has(r.kind);
+const validCover = r => validId(r) && typeof r.name === 'string';
+
+function normalizeInformant(inf, name) {
+  inf.name = name;
+  inf.gardenId = inf.gardenId == null ? null : str(inf.gardenId);
+  inf.owedCr = num(inf.owedCr);
+  inf.tipsPaid = intOr(inf.tipsPaid);
 }
 
 /** Fresh serializable Understory record (gardens, compost runs, tide pushback). */
@@ -330,13 +334,13 @@ const STANDING_KEYS = Object.freeze(['favors', 'tier', 'notice', 'debtCr', 'blac
 const standingOf = (u) => Object.fromEntries(STANDING_KEYS.map((key) => [key, u[key]]));
 
 export function ensureUnderstoryState(state) {
-  if (!state.understory || typeof state.understory !== 'object' || Array.isArray(state.understory)) {
+  if (!isObj(state.understory)) {
     state.understory = { gardens: {}, compost: {}, tidePushback: {} };
   }
   const u = state.understory;
-  if (!u.gardens || typeof u.gardens !== 'object' || Array.isArray(u.gardens)) u.gardens = {};
-  if (!u.compost || typeof u.compost !== 'object' || Array.isArray(u.compost)) u.compost = {};
-  if (!u.tidePushback || typeof u.tidePushback !== 'object' || Array.isArray(u.tidePushback)) u.tidePushback = {};
+  if (!isObj(u.gardens)) u.gardens = {};
+  if (!isObj(u.compost)) u.compost = {};
+  if (!isObj(u.tidePushback)) u.tidePushback = {};
   // ── quiet ledger — plain JSON; the save carries the caches and the pilot's standing ──
   if (!Array.isArray(u.drops)) u.drops = [];
   if (!Array.isArray(u.whispers)) u.whispers = [];
@@ -355,32 +359,18 @@ export function ensureUnderstoryState(state) {
   u.blackoutUntil = num(u.blackoutUntil);
   u.nextWildDropAt = num(u.nextWildDropAt);
   u.freeCoverIssued = !!u.freeCoverIssued;
-  // Drop malformed rows outright — a corrupt row must not sink the tick.
-  u.drops = u.drops.filter((r) => isObj(r) && typeof r.id === 'string' && DROP_KINDS.has(r.kind));
-  u.whispers = u.whispers.filter((r) => isObj(r) && typeof r.id === 'string' && WHISPER_KINDS.has(r.kind));
-  // Bound the ledgers on read too: well-formed rows past the live cap plus the
-  // kept log are hostile payload — open rows survive first, the closed log sheds
-  // its oldest, and the rest go before normalize ever touches them.
-  u.drops = boundLedgerRows(u.drops,
+  // Drop malformed rows before capping. Open work has priority over history.
+  u.drops = boundLedgerRows(ledgerRows(u.drops, validDrop),
     UNDERSTORY_QUIET.maxOpenDrops, UNDERSTORY_QUIET.dropLogKeep);
-  u.whispers = boundLedgerRows(u.whispers,
+  u.whispers = boundLedgerRows(ledgerRows(u.whispers, validWhisper),
     UNDERSTORY_QUIET.maxOpenWhispers, UNDERSTORY_QUIET.whisperLogKeep);
-  u.covers = u.covers.filter((r) => isObj(r) && typeof r.id === 'string' && typeof r.name === 'string');
+  u.covers = ledgerRows(u.covers, validCover);
   for (const r of u.drops) normalizeDropRec(r);
   for (const r of u.whispers) normalizeWhisperRec(r);
   for (const r of u.covers) normalizeCoverRec(r);
   trimCoverLog(u);
-  for (const name of Object.keys(u.informants)) {
-    const inf = u.informants[name];
-    if (!isObj(inf)) { delete u.informants[name]; continue; }
-    inf.name = name;
-    inf.gardenId = inf.gardenId == null ? null : str(inf.gardenId);
-    inf.owedCr = num(inf.owedCr);
-    inf.tipsPaid = intOr(inf.tipsPaid);
-  }
-  // Bound the tab ledger: past the cap, inert names go first and oldest after.
-  // Legit informants come from a fixed 16-name pool; anything beyond is hostile.
-  if (Object.keys(u.informants).length > INFORMANT_CAP) {
+  // Legit informants come from a fixed pool. Shed inert names first.
+  if (normalizeRecords(u.informants, normalizeInformant) > INFORMANT_CAP) {
     const names = Object.keys(u.informants);
     const inert = names.filter((n) => !(num(u.informants[n].owedCr) > 0)
       && intOr(u.informants[n].tipsPaid) <= 0);
@@ -391,20 +381,12 @@ export function ensureUnderstoryState(state) {
       if (u.informants[names[j]] !== undefined) { delete u.informants[names[j]]; need--; }
     }
   }
-  // Primitive rows in the garden/compost ledgers go too — a hostile row like 7 or 'x'
-  // turns a field write (rec.biomass = …, run.fedMass += …) into a strict-mode
-  // TypeError that sinks the whole tick. The row drops; the live garden re-files next tick.
-  for (const id of Object.keys(u.gardens)) if (!isObj(u.gardens[id])) delete u.gardens[id];
-  for (const id of Object.keys(u.compost)) if (!isObj(u.compost[id])) delete u.compost[id];
-  // Keyed ledgers bound on read as well: shadow pricing and the informant walk
-  // iterate them, so a fattened payload must not tax every tick. Oldest keys shed.
-  boundKeyedLedger(u.gardens, KEYED_LEDGER_CAP);
-  boundKeyedLedger(u.compost, KEYED_LEDGER_CAP);
+  if (normalizeRecords(u.gardens) > KEYED_LEDGER_CAP) boundKeyedLedger(u.gardens, KEYED_LEDGER_CAP);
+  if (normalizeRecords(u.compost) > KEYED_LEDGER_CAP) boundKeyedLedger(u.compost, KEYED_LEDGER_CAP);
   boundKeyedLedger(u.tidePushback, KEYED_LEDGER_CAP);
   // The once-only stamp ledger is bounded on read as well as on write: a hostile or
   // stale payload past the cap sheds its oldest stamps instead of riding forever.
-  const paidKeys = Object.keys(u.paid);
-  for (let i = 0; paidKeys.length - i > PAID_STAMPS_CAP; i++) delete u.paid[paidKeys[i]];
+  boundKeyedLedger(u.paid);
   return u;
 }
 
@@ -478,12 +460,6 @@ function boundLedgerRows(rows, maxOpen, keepClosed) {
   return open.concat(closed.slice(-(cap - open.length)));
 }
 
-/** Bound a keyed ledger — string keys keep insertion order, so the oldest shed. */
-function boundKeyedLedger(obj, cap) {
-  const keys = Object.keys(obj);
-  for (let i = 0; keys.length - i > cap; i++) delete obj[keys[i]];
-}
-
 /** Keep the name log bounded — burned names go first, then the oldest row. */
 function trimCoverLog(u) {
   while (u.covers.length > UNDERSTORY_QUIET.coverLogKeep) {
@@ -523,15 +499,16 @@ function normalizeGardenRec(state, gardenId, rec) {
   return rec;
 }
 
-/** Live garden entities in the active sector (data.understoryGarden === true). */
+// The spawn marker survives Continue even on older station-shaped reefs.
+// Position remains a live check: distance readers must never receive a pos-less row.
+const GARDEN_TAG = registerEntityTag('understoryGarden', e => e.data?.understoryGarden === true);
+
 export function gardenEntities(state) {
-  const out = [];
-  for (const e of state.entityList) {
-    // The pos guard is load-bearing downstream: every reader runs dist2 on it, and a
-    // pos-less row would throw inside the tick rather than fail closed.
-    if (e && e.alive !== false && e.pos && e.data && e.data.understoryGarden === true) out.push(e);
-  }
-  return out;
+  const rows = queryTagged(state, GARDEN_TAG);
+  let count = 0;
+  for (const row of rows) if (row.pos) rows[count++] = row;
+  rows.length = count;
+  return rows;
 }
 
 /** Spawn a garden body. Returns the entity. */
@@ -935,7 +912,7 @@ export const understoryGardens = {
         COLLISION_PROXY_MANIFESTS[body.data?.collisionProxy], modelTruthProxyManifest(body)]) {
         if (manifest) radius = Math.max(radius, proxyOuterRadiusWu(manifest, body));
       }
-      if (!Number.isFinite(radius) || dist2(body.pos, pos) <= (coreRadius + radius) ** 2) {
+      if (!Number.isFinite(radius) || distSqXZ(body.pos, pos) <= (coreRadius + radius) ** 2) {
         if (!this._receiverClearanceWait) this.bus.emit('comms:log', { speaker: 'The Understory',
           text: 'The receiving bed is occupied. Move clear of the old hull footprint; no delivered material is consumed while it waits for space.' });
         this._receiverClearanceWait = true;
@@ -950,13 +927,7 @@ export const understoryGardens = {
     if (this._saveRestoring || (this.state.run?.kind && this.state.run.kind !== 'adventure')
       || this.state.world?.currentSectorId !== UNDERSTORY_RECEIVER.sectorId) return null;
     const own = ensureUnderstoryState(this.state);
-    // First-match fusion of gardenEntities + find: same guards (incl. the
-    // load-bearing pos guard) and entityList order, early exit at the receiver.
-    let existing = null;
-    for (const e of this.state.entityList) {
-      if (e && e.alive !== false && e.pos && e.data && e.data.understoryGarden === true
-        && e.data.gardenId === UNDERSTORY_RECEIVER.gardenId) { existing = e; break; }
-    }
+    const existing = gardenEntities(this.state).find(e => e.data.gardenId === UNDERSTORY_RECEIVER.gardenId);
     if (existing && existing.hull > 0 && existing.flags?.persistent === true
       && existing.data.gardenDestroyed !== true) { own.authoredReceiver = { status: 'live' }; return existing; }
     if (existing) { own.authoredReceiver = { status: 'unavailable' }; return null; }
@@ -991,15 +962,16 @@ export const understoryGardens = {
 
   _reseedDestroyedReceiver() {
     if (this._saveRestoring || (this.state.run?.kind && this.state.run.kind !== 'adventure')) return null;
+    if (this.state.world?.currentSectorId !== UNDERSTORY_RECEIVER.sectorId) return null;
     const own = ensureUnderstoryState(this.state), lifecycle = own.authoredReceiver;
-    if (lifecycle?.status !== 'destroyed' || this.state.world?.currentSectorId !== UNDERSTORY_RECEIVER.sectorId) return null;
+    if (lifecycle?.status !== 'destroyed') return null;
     const saved = this._normalizeTerminal(lifecycle.terminalGardenData);
     if (!saved) return null;
     const pos = receiverPosition(), mouth = UNDERSTORY_GARDEN_STAGES[0].radius * UNDERSTORY_GARDENS.absorbPadding;
     for (const prey of this.state.entityList) {
       if (!this._playerFed(prey) || !(this._feedMassAvailable(prey) > 0)) continue;
       const reach = mouth + (Number(prey.radius) || 0);
-      if (dist2(prey.pos, pos) > reach * reach) continue;
+      if (distSqXZ(prey.pos, pos) > reach * reach) continue;
       if (!this._receiverSiteClear(pos, prey)) return null;
       // A real admissible load, not time/re-entry, regrows the old rooted site. No starting biomass subsidy.
       const garden = spawnGarden(this.state, this.helpers, { ...pos, sectorId: UNDERSTORY_RECEIVER.sectorId,
@@ -1065,10 +1037,7 @@ export const understoryGardens = {
 
   /** Seed a stage-1 garden unless one already overlaps the spot. Returns entity or null. */
   seedGardenAt(x, z, sectorId = null) {
-    // First-match fusion of gardenEntities: same predicate and list order, early
-    // exit at the first overlapping reef instead of materializing the whole roster.
-    for (const g of this.state.entityList) {
-      if (!g || g.alive === false || !g.pos || !g.data || g.data.understoryGarden !== true) continue;
+    for (const g of gardenEntities(this.state)) {
       const dx = g.pos.x - x, dz = g.pos.z - z;
       if (dx * dx + dz * dz <= g.radius * g.radius) return null;
     }
@@ -1125,7 +1094,7 @@ export const understoryGardens = {
       // This authored intake accepts deliveries, not ambient drift that could fill it before Rook.
       if (e.data.authoredUnderstoryReceiver === true && !byPlayer) continue;
       const reach = gardenGrowthRadius(e) * UNDERSTORY_GARDENS.absorbPadding + (Number(prey.radius) || 0);
-      if (dist2(prey.pos, e.pos) > reach * reach) continue;
+      if (distSqXZ(prey.pos, e.pos) > reach * reach) continue;
       const fedMass = this._consumeMaterial(prey, e);
       if (!(Number.isFinite(fedMass) && fedMass > 0)) continue;
       const gained = fedMass * UNDERSTORY_GARDENS.digestionYield;
@@ -1224,7 +1193,7 @@ export const understoryGardens = {
       if (e.data?.role !== 'gardener-skiff' && e.data?.shipRole !== 'gardener-skiff') continue;
       let best = null, bestD2 = Infinity;
       for (const g of gardens) {
-        const d2 = dist2(e.pos, g.pos);
+        const d2 = distSqXZ(e.pos, g.pos);
         if (d2 < bestD2) { bestD2 = d2; best = g; }
       }
       if (!best) continue;
@@ -1274,17 +1243,8 @@ export const understoryGardens = {
     }
   },
 
-  _grant(state, amount, reason) {
-    const n = Math.round(num(amount));
-    if (!Number.isSafeInteger(n) || n <= 0) return;
-    this.bus.emit('economy:grantCredits', { amount: n, reason });
-  },
-
-  _rep(state, delta, reason) {
-    const d = num(delta);
-    if (!Number.isFinite(d) || d === 0) return;
-    this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
-  },
+  _grant: grantCredits,
+  _rep: repFor(FACTION_ID),
 
   /**
    * The quiet market's pay pipe: base credits × access payMult × the sector's shadow
@@ -1320,19 +1280,9 @@ export const understoryGardens = {
   },
 
   /** Once-only stamp for side-effects keyed by a content id — bounded ledger. */
-  _paidOnce(u, key) {
-    if (!isObj(u.paid)) u.paid = {};
-    if (u.paid[key] != null) return false;
-    u.paid[key] = num(this.state && this.state.simTime);
-    const keys = Object.keys(u.paid);
-    if (keys.length > PAID_STAMPS_CAP) delete u.paid[keys[0]]; // insertion order is eviction order
-    return true;
-  },
+  _paidOnce(u, key) { return markPaid.call(this, u, key, 1); },
 
-  _log(state, text, speaker = 'The Understory') {
-    if (typeof text !== 'string' || !text) return;
-    this.bus.emit('comms:log', { text, speaker });
-  },
+  _log: logFrom('The Understory'),
 
   /** Deterministic bark pick — hash-salted, so bare harnesses without rng stay honest. */
   _pickLine(lines, salt) {
@@ -1827,12 +1777,9 @@ export const understoryGardens = {
     // Any kill inside a garden's watch ring — the reef saw the gun.
     const pos = (p.pos && Number.isFinite(p.pos.x)) ? p.pos : victim.pos;
     if (!pos) return;
-    // First-match fusion of gardenEntities: same predicate/order, raise once and
-    // return at the first reef in reach instead of materializing the whole roster.
-    for (const g of state.entityList) {
-      if (!g || g.alive === false || !g.pos || !g.data || g.data.understoryGarden !== true) continue;
+    for (const g of gardenEntities(state)) {
       const reach = UNDERSTORY_QUIET.watchRadius + (Number(g.radius) || 0);
-      if (dist2(pos, g.pos) <= reach * reach) {
+      if (distSqXZ(pos, g.pos) <= reach * reach) {
         this._raiseNotice(state, u, UNDERSTORY_QUIET.killNearGarden, 'watched_kill');
         return;
       }
@@ -2036,23 +1983,16 @@ export const understoryGardens = {
   },
 
   /** Drop the oldest closed rows past the keep count — bounded ledger discipline. */
-  _gcClosed(rows, keepClosed) {
-    let closed = 0;
-    for (const r of rows) if (r && r.state !== 'open') closed++;
-    let excess = closed - keepClosed;
-    if (excess <= 0) return;
-    for (let i = 0; i < rows.length && excess > 0; i++) {
-      const r = rows[i];
-      if (r && r.state !== 'open') { rows.splice(i, 1); i--; excess--; }
-    }
-  },
+  _gcClosed: trimClosed,
 
   /** A return to the real, living receiver closes the Charon excursion. No reward or raid is invented. */
   _rooksideReturn(gardens) {
-    const s = this.state, u = ensureUnderstoryState(s);
-    if (u.rooksideNestReturn || this._saveRestoring || s.run?.kind !== 'adventure'
+    const s = this.state;
+    if (this._saveRestoring || s.run?.kind !== 'adventure'
       || s.mode !== 'flight' || s.ui?.docked || s.paused === true
       || s.world?.currentSectorId !== UNDERSTORY_RECEIVER.sectorId) return;
+    const u = ensureUnderstoryState(s);
+    if (u.rooksideNestReturn) return;
     const receipt = nestOutcomeReceipt(s), pilot = s.entities.get(s.playerId);
     if (!receipt || !pilot || pilot.alive !== true || !(pilot.hull > 0)
       || sectorMembershipAtGlobal(pilot.pos) !== UNDERSTORY_RECEIVER.sectorId) return;
@@ -2063,7 +2003,7 @@ export const understoryGardens = {
     if (!garden || !normalizePlayerGardenGrowth(garden.data.gardenFirstPlayerGrowth, UNDERSTORY_RECEIVER.gardenId)
       || !Number.isFinite(pilot.pos?.x) || !Number.isFinite(pilot.pos?.z)
       || !Number.isFinite(garden.pos?.x) || !Number.isFinite(garden.pos?.z)
-      || dist2(pilot.pos, garden.pos) > 800 * 800) return;
+      || distSqXZ(pilot.pos, garden.pos) > 800 * 800) return;
     const outcome = {
       carrier_down: 'The carrier is down — one hull, not the whole Reach.',
       carrier_gutted: 'Its own Wasps through the couplings; the carrier is down.',

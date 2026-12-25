@@ -1,3 +1,7 @@
+import { plantStationById, syncPlantAnchor } from './plantEntityViews.js';
+import { beginEncounter, beginOwned, listen, listenIfPresent, unsubscribeSafely } from './plantLifecycle.js';
+export * from './plantLifecycle.js';
+
 // Shared by encounter definitions in both modes. Methods run on the individual plant;
 // state, entity ownership and subscriptions always stay on that instance.
 export function finite(value, fallback = 0) {
@@ -5,15 +9,66 @@ export function finite(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function unsubscribe(plant) {
-  for (const off of plant._unsubs || []) {
-    try { off(); } catch { /* One failed cleanup must not prevent the others. */ }
+// Roadside traffic owns its actors and story memory. Individual encounters
+// override cleanup for props with leases, and subscribe to their own actions
+// after the shared travel and world-replacement listeners.
+export const traffic = Object.freeze({
+  destroy: destroyOwned,
+  _flight: inFlight,
+  _now: numericTime,
+  _player: playerEntity,
+  _entity: findEntity,
+  _remove: removeOwned,
+  _despawnOwned: despawnOwned,
+  _sweepExpired: sweepExpired,
+  _dist: distance,
+  _cue: spatialCue,
+  _comms: trafficComms,
+  _capMemory() {
+    while (this._memory.size >= this._memoryCap) {
+      this._memory.delete(this._memory.keys().next().value);
+    }
+  },
+});
+
+export function beginTraffic(plant, ctx) {
+  beginOwned(plant, ctx);
+  const on = listen(plant);
+  if (plant._onSectorEnter) on('sector:enter', (p) => plant._onSectorEnter(p));
+  on('sector:exit', () => {
+    if (plant._onSectorExit) plant._onSectorExit();
+    else if (plant._resetSector) plant._resetSector();
+    else plant._reset('sector_exit');
+  });
+  const reset = (reason) => plant._resetAll ? plant._resetAll(reason) : plant._reset(reason);
+  on('save:loaded', () => reset('save_loaded'));
+  on('game:new', () => reset('game_new'));
+  on('game:newGame', () => reset('game_new_game'));
+  return on;
+}
+
+// Preserve each encounter's own clock, including time elapsed while idle.
+// Meetings sleep with no actors or memories. Independent stories may start
+// from an empty ledger (a new crossing, or a radio call).
+export function trafficTurn(dt) {
+  if (!this.state || !this.bus) return;
+  this._accum += finite(dt);
+  if (this._accum < 1) return;
+  this._accum = 0;
+  const occupied = this._owned.size || this._memory.size;
+  if (!occupied && !this._stepTraffic) return;
+  const now = this._now();
+  if (occupied) this._sweepExpired(now);
+  if (!this._flight()) return;
+  if (this._stepTraffic) this._stepTraffic(now);
+  else {
+    const enc = this._memory.get('enc');
+    if (enc) this._stepEncounter(enc, now);
   }
-  plant._unsubs = [];
 }
 
 export function destroySession() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._resetSession();
 }
 
@@ -67,7 +122,7 @@ export function voiceTraffic(id, text, ttl = 5) {
 }
 
 export function destroyContext() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._reset();
   this.state = null;
   this.bus = null;
@@ -102,7 +157,7 @@ export function sweepExpired(now) {
 }
 
 export function destroyAndReset() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._reset();
 }
 
@@ -112,7 +167,7 @@ export function trafficPopup(id, sender, text, ttl = 6) {
 
 export function destroyAfterCleanup() {
   if (!this._unsubs) { this.state = null; this.bus = null; return; }
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._cleanup();
    this.state = null;
   this.bus = null;
@@ -181,7 +236,7 @@ export function lookupMap(id) {
 }
 
 export function destroyAndClear() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._clear();
   this.state = null;
   this.bus = null;
@@ -189,7 +244,7 @@ export function destroyAndClear() {
 }
 
 export function destroyAndDespawn() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._despawnAll();
   this.state = null;
   this.bus = null;
@@ -217,3 +272,123 @@ export function playerPosition() {
 export function entityOf(s, id) {
   return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
 }
+
+// Station scenes keep their own physical props and decisions. Travel and load
+// retire those props immediately, including when the plant's slot is asleep.
+export function beginVisit(plant, ctx) {
+  beginEncounter(plant, ctx);
+  plant._visiting = false;
+}
+
+// Scene clocks pause when anchors or actors are absent. Each scene calls
+// this where its own clock advances, retaining the full step on a crossing.
+export function visitSecond(plant, dt) {
+  plant._acc += finite(dt);
+  if (plant._acc < 1) return 0;
+  const step = plant._acc;
+  plant._acc = 0;
+  return step;
+}
+
+// A local scene can own scenery anywhere in its sector, without a station.
+// Its own turn controls cadence (some props move between one-second checks).
+function localTurn(dt, state) {
+  const s = state || this.state;
+  if (!s || (s.mode && s.mode !== 'flight')) return;
+  if (s.world?.currentSectorId !== this.sectors[0]) {
+    if (this._visiting) this._leaveVisit();
+    return;
+  }
+  // Only a visit in the bound world owns teardown through its helpers.
+  if (s === this.state) this._visiting = true;
+  this._visit(s, dt);
+}
+
+export function localVisit(tuning, leave) {
+  return {
+    sectors: Object.freeze([tuning.sectorId]),
+    update: localTurn,
+    _leaveVisit() {
+      this._visiting = false;
+      leave(this);
+    },
+  };
+}
+
+export function bindLocalVisit(plant) {
+  const on = listenIfPresent(plant);
+  const leave = () => plant._leaveVisit();
+  on('sector:exit', (p = {}) => {
+    if (!p.sectorId || p.sectorId === plant.sectors[0]) leave();
+  });
+  on('save:loaded', leave);
+  on('game:newGame', leave);
+}
+
+export function bindVisit(plant, { keepBodies = false, resetOnLoad = false } = {}) {
+  const on = listenIfPresent(plant);
+  const options = keepBodies ? { removeEntities: false } : undefined;
+  const reset = () => { plant._visiting = false; plant._resetSession(options); };
+  on('sector:exit', () => { plant._visiting = false; plant._drop(); });
+  on('save:loaded', resetOnLoad ? reset : () => { plant._visiting = false; plant._drop(options); });
+  on('game:new', reset);
+  on('game:newGame', reset);
+  if (plant._onImpact) on('physics:impact', (payload = {}) => {
+    if (plant.sectors.includes(plant.state?.world?.currentSectorId)) plant._onImpact(payload);
+  });
+  return on;
+}
+
+export function destroyOutpost() {
+  if (this._unsubs) {
+    unsubscribeSafely(this);
+    this._drop();
+    this._clearLedger?.();
+  }
+  this.state = this.bus = null;
+  this.helpers = {};
+}
+
+function visitStation(state) {
+  return plantStationById(state, this.stationId, this.portOnly);
+}
+
+function visitTurn(dt, state) {
+  const s = state || this.state;
+  if (!s || (s.mode !== 'flight' && (!this.outpost || s.mode))) return;
+  if (s.world?.currentSectorId !== this.sectors[0]) {
+    // Standalone callers may change sectors without emitting sector:exit.
+    if (this._visiting) this._leaveVisit();
+    return;
+  }
+  let step = dt;
+  if (this.outpost) {
+    step = visitSecond(this, dt);
+    if (!step) return;
+  }
+  let station = this._station(s);
+  if (this.outpost) station = syncPlantAnchor(this, station);
+  if (!station?.pos) {
+    if (!this.outpost) this._drop();
+    return;
+  }
+  this._visiting = true;
+  this._visit(s, station, step);
+}
+
+function leaveVisit() {
+  this._visiting = false;
+  this._drop();
+}
+
+export function stationVisit(tuning, { portOnly = false, outpost = false } = {}) {
+  return {
+    sectors: Object.freeze([tuning.sectorId]), stationId: tuning.stationId,
+    portOnly: portOnly || outpost, outpost,
+    _station: visitStation, _leaveVisit: leaveVisit, update: visitTurn,
+  };
+}
+
+// Standalone plant harnesses use an update method. The hub leaves these
+// encounters subscribed but never schedules an empty turn.
+export function eventOnly() {}

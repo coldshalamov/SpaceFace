@@ -120,6 +120,48 @@ function affectedRows(acc) {
   return rows;
 }
 
+test('two overlapping groups separated by a remote well keep their own ordered bodies', () => {
+  const t = boot();
+  try {
+    const near = spawnBolt(t, { x: 10, z: 0 });
+    const far = spawnBolt(t, { x: 4001, z: 0 });
+    const wall = t.sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, radius: 4, collides: true,
+      physicsBody: { schemaVersion: 1, mass: 500, dynamic: false, anchorRecoil: false }, data: {} });
+    for (const [id, x] of [['a', 0], ['b', 1], ['c', 2000], ['d', 4000], ['e', 4020]]) {
+      plant(t.sys, { id, kind: FIELD_KINDS.WELL, center: { x, z: 0 }, ownerId: t.player.id,
+        sourceId: t.player.id, radius: 120, strength: 80, falloff: 1, maxAffected: 1 });
+    }
+    buildStepSpatialQuery(t.state);
+    directMembership(t);
+    assert.deepEqual(affectedRows(t.sys._fieldStepAccelerator), [
+      { id: near.id, fields: ['a', 'b'] }, { id: far.id, fields: ['d', 'e'] },
+    ]);
+    assert.equal(t.sys._affected.has(wall), false);
+  } finally { t.sim.dispose(); }
+});
+
+test('passive fields keep floor membership without pinning loose bodies as driven', () => {
+  const t = boot();
+  try {
+    const loose = ['asteroid', 'prop', 'pod'].map((type, i) => {
+      const e = t.sim.spawn({ type, pos: { x: 20 + 10 * i, z: 4 }, radius: 3, collides: true,
+        physicsBody: { schemaVersion: 1, mass: 5, radius: 3, dynamic: true }, data: {} });
+      e.quat = { x: 0, y: 0, z: 0, w: 1 };
+      return e;
+    });
+    const well = { kind: FIELD_KINDS.WELL, center: { x: 0, z: 0 }, radius: 120, strength: 80, falloff: 1 };
+    plant(t.sys, { ...well, id: 'ambient', tag: 'environmental' });
+    t.sim.step(1 / 60);
+    for (const e of loose) {
+      assert.equal(t.sys._affected.has(e), true, e.type);
+      assert.equal(t.state.fieldsRuntime.affectedIds.has(e.id), false, e.type);
+    }
+    plant(t.sys, { ...well, id: 'pilot', ownerId: t.player.id, sourceId: t.player.id });
+    t.sim.step(1 / 60);
+    for (const e of loose) assert.equal(t.state.fieldsRuntime.affectedIds.has(e.id), true, e.type);
+  } finally { t.sim.dispose(); }
+});
+
 function boltRow(t, id) {
   return affectedRows(t.sys._fieldStepAccelerator).find((r) => r.id === id);
 }

@@ -22,6 +22,33 @@ function sync(owner, bodies) {
   owner.syncFromEntityLayers([], bodies, 1, null, { budgetMints: false });
 }
 
+test('idle local scenery sleeps and wakes on command without damping tiny motion', async () => {
+  const owner = await createSg02DynamicBodyOwner({ captureContactImpacts: false });
+  try {
+    const bodies = ['beacon', 'buoy', 'prop', 'pod', 'prop', 'pod', 'beacon'].map((type, i) => ({
+      ...ore(i + 1), type, data: {}, activity: null, physicsSleeping: false,
+    }));
+    const [, , , , drifting, spinning, job] = bodies;
+    drifting.vel.x = 0.005;
+    spinning.angVel = 0.005;
+    job.data.jobId = 'patrol';
+    sync(owner, bodies);
+    for (let i = 0; i < 170; i++) owner.step(dt, i, summary);
+    for (const e of bodies.slice(0, 4)) {
+      assert.equal(e.physicsSleeping, true, e.type);
+      queuePhysicsImpulse(e, { x: e.mass, z: 0 });
+    }
+    assert.equal(job.physicsSleeping, false);
+    assert.equal(drifting.vel.x, Math.fround(0.005));
+    assert.ok(spinning.angVel > 0);
+    owner.step(dt, 170, summary);
+    for (const e of bodies.slice(0, 4)) {
+      assert.equal(e.physicsSleeping, false);
+      assert.ok(e.vel.x > 0);
+    }
+  } finally { owner.dispose(); }
+});
+
 test('resting ore stays queryable and wakes on the contact solve even without impact events', async () => {
   const owner = await createSg02DynamicBodyOwner({ captureContactImpacts: false });
   try {
@@ -69,6 +96,63 @@ test('a planned sweep wakes the struck ore before solving and leaves a near miss
       assert.ok(shot.pos.x > 0);
       assert.equal(target.physicsSleeping, false);
     }
+  } finally { owner.dispose(); }
+});
+
+test('dense ore sweeps keep the exact struck bodies and exclude already awakened rows', async () => {
+  const owner = await createSg02DynamicBodyOwner({ captureContactImpacts: false });
+  try {
+    const bodies = Array.from({ length: 48 }, (_, i) => ore(i + 1, i * 80 - 1920));
+    // Give several launchers a target and a near miss. The last launches
+    // consult the same query index even as earlier hits leave the rest set.
+    for (let i = 0; i < 18; i += 3) {
+      bodies[i + 1].pos.x = bodies[i].pos.x + 14;
+      bodies[i + 2].pos.x = bodies[i].pos.x + 19;
+      bodies[i + 2].pos.z = 7;
+    }
+    sync(owner, bodies);
+    assert.equal(owner.step(dt, 0, summary).dynamicSleeping, bodies.length);
+    for (let i = 0; i < 18; i += 3) {
+      writePhysicsControl(bodies[i], { force: { x: bodies[i].mass * 600 / dt, z: 0 } });
+    }
+    const propagate = owner.world.propagateModifiedBodyPositionsToColliders;
+    let flushes = 0;
+    owner.world.propagateModifiedBodyPositionsToColliders = function () {
+      flushes++;
+      return propagate.call(this);
+    };
+    const solve = owner.world.step;
+    owner.world.step = function (...args) {
+      assert.equal(flushes, 1, 'six sweeps share the same synchronized collider poses');
+      const table = owner._bodyTable;
+      for (let i = 0; i < 18; i += 3) {
+        assert.equal(owner.records.get(bodies[i + 1].id).body.isSleeping(), false);
+        assert.equal(owner.records.get(bodies[i + 2].id).body.isSleeping(), true);
+        for (const z of [0, 7, -80]) {
+          const x = bodies[i + 1].pos.x;
+          assert.equal(table.restingNear(x, z, 0, 0, owner.tick), table.restingNear(x, z, 0, 0));
+        }
+      }
+      return solve.apply(this, args);
+    };
+    owner.step(dt, 1, summary);
+  } finally { owner.dispose(); }
+});
+
+test('one parked rock wakes without enumerating the active fleet', async (t) => {
+  const owner = await createSg02DynamicBodyOwner();
+  try {
+    const bodies = Array.from({ length: 16 }, (_, i) => ore(i + 1));
+    sync(owner, bodies);
+    owner.step(dt, 0, summary);
+    for (const body of bodies.slice(1)) queuePhysicsImpulse(body, { x: 80, z: 0 });
+    const parked = owner.records.get(bodies[0].id);
+    const walk = t.mock.method(owner.world.islands, 'forEachActiveRigidBodyHandle');
+    assert.equal(owner.step(dt, 1, summary).dynamicSleeping, 1);
+    parked.body.wakeUp();
+    assert.equal(owner.step(dt, 2, summary).dynamicSleeping, 0);
+    assert.equal(parked._postStepReadTick, owner.tick);
+    assert.equal(walk.mock.callCount(), 0);
   } finally { owner.dispose(); }
 });
 
@@ -126,34 +210,38 @@ test('shared holds and legacy reels follow the live endpoints through replacemen
     sync(owner, bodies);
     owner.step(dt);
     const old = owner.records.get(load.id);
+    const activeReels = () => bodies.map(e => owner.records.get(e.id)?._legacyReels ?? 0);
     assert.ok(owner.createAttachment({ attachmentId: 'legacy', ownerId: oreA.id, targetId: load.id,
       restLength: 60, spring: { canonicalizeReplay: true } }));
     assert.ok(owner.createAttachment({ attachmentId: 'modern', ownerId: oreB.id, targetId: load.id,
       restLength: 60, reelRevision: 4 }));
-    assert.equal(owner._sleepReeled.size, 0);
+    assert.deepEqual(activeReels(), [0, 0, 0]);
     for (const restLength of [55, 50]) owner.setAttachmentReel({ attachmentId: 'legacy', restLength });
-    assert.equal(owner._sleepReeled.has(old), true);
+    assert.deepEqual(activeReels(), [1, 1, 0]);
+    assert.equal(old._lines.size, 2);
     load.physicsBody.radius = load.radius = 5;
     load.physicsBody.revision++;
     sync(owner, bodies);
     const current = owner.records.get(load.id);
     assert.notEqual(current, old);
-    assert.equal(owner._sleepHeld.has(old), false);
-    assert.equal(owner._sleepReeled.has(old), false);
-    assert.equal(owner._sleepReeled.has(current), true);
+    assert.equal(old._lines.size, 0);
+    assert.equal(old._legacyReels, 0);
+    assert.deepEqual(activeReels(), [1, 1, 0]);
+    assert.equal(current._lines.size, 2);
     const spec = oreA.physicsBody;
     oreA.physicsBody = false;
     sync(owner, bodies);
-    assert.equal(owner._sleepReeled.size, 0);
-    assert.equal(owner._sleepHeld.has(current), true);
+    assert.deepEqual(activeReels(), [0, 0, 0]);
+    assert.deepEqual(Array.from(current._lines, line => line.id), ['modern']);
     oreA.physicsBody = spec;
     sync(owner, bodies);
-    assert.equal(owner._sleepReeled.has(current), true);
+    assert.deepEqual(activeReels(), [1, 1, 0]);
+    assert.equal(current._lines.size, 2);
     assert.ok(owner.cutAttachment({ attachmentId: 'legacy' }));
-    assert.equal(owner._sleepReeled.size, 0);
-    assert.equal(owner._sleepHeld.has(current), true);
+    assert.deepEqual(activeReels(), [0, 0, 0]);
+    assert.deepEqual(Array.from(current._lines, line => line.id), ['modern']);
     assert.ok(owner.cutAttachment({ attachmentId: 'modern' }));
-    assert.equal(owner._sleepHeld.size, 0);
+    for (const e of bodies) assert.equal(owner.records.get(e.id)._lines?.size || 0, 0);
   } finally { owner.dispose(); }
 });
 

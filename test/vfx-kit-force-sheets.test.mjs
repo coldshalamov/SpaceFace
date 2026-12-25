@@ -224,6 +224,36 @@ test('ForceSheetField sustained slice resets cleanly with zero ghosting and resp
   sheets.dispose();
 });
 
+test('sustained powers send one contiguous stream per draw in blend order, including origin shifts', () => {
+  const sheets = new ForceSheetField(new THREE.Scene());
+  const s = sheetSpec();
+  sheets.beginSustained();
+  sheets.emitSustained(s);
+  s.kind = SHEET_KIND.TENSION_CABLE; s.height = 0;
+  for (let i = 1; i <= 2; i++) sheets.emitStraightSustained(Object.assign(s, { x0: i, p1: 10 + i }));
+  sheets.emitSustained(Object.assign(s, { x0: 3, p1: 13 }));
+  sheets.update(1);
+  const draws = [sheets.sustained, sheets.straight, sheets.trailing];
+  const checkRecords = () => {
+    let row = 0;
+    for (const { attrs, geometry } of draws) {
+      const stream = attrs[0].data;
+      assert.ok(attrs.every(a => a.data === stream));
+      assert.deepEqual(stream.updateRanges, [{ start: 0, count: geometry.instanceCount * 24 }]);
+      for (let i = 0; i < geometry.instanceCount; i++, row++) {
+        attrs.forEach((a, col) => assert.deepEqual([a.getX(i), a.getY(i), a.getZ(i), a.getW(i)],
+          Array.from(sheets.arrays[col].subarray(row * 4, row * 4 + 4))));
+      }
+    }
+    assert.equal(row, 4);
+  };
+  checkRecords();
+  sheets.reproject(24, -15);
+  checkRecords();
+  assert.equal(sheets.straight.attrs[1].getX(1), 36);
+  sheets.dispose();
+});
+
 test('transients submit only live slots and keep exact ring order after holes, wraps and skipped draws', () => {
   const sheets = new ForceSheetField(new THREE.Scene(), { capacity: 7, sustainedCapacity: 4 });
   const s = sheetSpec();

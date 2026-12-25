@@ -8,7 +8,7 @@
 import { DT, ageFromTemperature, temperatureFromAge, bodyVisible, backIntegratePoint } from '../data/wreckCourt/physics.js';
 import { WRECK_COURT_PLACES } from '../data/wreckCourt/places.js';
 import { hash32 } from '../core/rng.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import {
@@ -30,6 +30,7 @@ import {
   caseDef,
   WRECK_COURT_CASE_IDS,
 } from '../data/wreckCourt/index.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 const GRAPPLE_RANGE = 280;
 const TOW_FORCE = 16000;
@@ -865,7 +866,6 @@ export function evidenceFingerprint(session) {
 const LIVE_PLACES = WRECK_COURT_PLACES;
 const liveAdventure = (s) => s.mode === 'flight' && !s.physicsVenueSession && !s.physicsVenue?.active
   && (!s.run || s.run.phase === 'inactive' || s.run.kind === 'adventure');
-const jsonCopy = (v) => JSON.parse(JSON.stringify(v));
 
 function addInsuranceHypothesis(session, body) {
   const shot = body.claimShot, id = `insurance:${body.id}`;
@@ -919,7 +919,7 @@ export function createWreckCourtSystem() {
       if (!body.trajectoryLocked) body.historySpoiled = true;
       if (s.receipt || !(p.applied > 0) || !(p.channels?.thermal > 0 || p.channels?.plasma > 0) || !p.weaponId) return;
       const target = this.entity(body), shooter = state.entities.get(p.attackerId);
-      const weapon = WEAPONS.find(w => w.id === p.weaponId);
+      const weapon = WEAPON_BY_ID.get(p.weaponId);
       if (!target || !shooter || !(weapon?.projSpeed > 0) || body.integrity >= 0.9) return;
       body.claimHeatAt = state.simTime;
       body.temperature = temperatureFromAge(0);
@@ -1061,11 +1061,11 @@ export function createWreckCourtSystem() {
       const heat = s.ruling.intents.heat;
       return { ok: Object.hasOwn(p, 'delta') ? !!(heat && p.delta === heat.delta && p.factionId === heat.factionId) : !!fact, sectorId: s.sectorId };
     },
-    serialize() { return { schema: 2, failures: jsonCopy(this.failures), court: this.session ? serializeCourt(this.session) : null }; },
+    serialize() { return { schema: 2, failures: jsonClone(this.failures), court: this.session ? serializeCourt(this.session) : null }; },
     deserialize(raw) {
       if (!raw || raw.schema !== 2) return false;
       let next = null; try { if (raw.court) next = restoreCourt(raw.court); } catch { return false; }
-      this.failures = jsonCopy(raw.failures || {});
+      this.failures = jsonClone(raw.failures || {});
       if (this.pendingLoad) this.pendingLoad.court = next;
       else this.bindCourt(next);
       return true;

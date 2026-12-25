@@ -5,14 +5,11 @@
 
 import { ROOK_BOOTH } from '../data/rook.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { finiteXZ } from '../core/math.js';
 
 /** The authored pad stays sector-local; every live consumer uses this one transform. */
 export function rookPadPosition() {
   return sectorLocalToGlobalForSector(ROOK_BOOTH.pad, ROOK_BOOTH.sectorId);
-}
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
 }
 
 /** A wreck Rook will actually buy: the salvage-law shape, minus every kind that belongs

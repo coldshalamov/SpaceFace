@@ -2,11 +2,11 @@ import { laneBusEmit, laneCommandSink } from '../../core/simLaneCommands.js';
 import { noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete } from '../../core/entityQuery.js';
 import { SITE, SCENARIO_IDS, getScenario } from './scenarios.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
+import { finite } from '../../core/math.js';
 
 export const INDUSTRIAL_PRESENTATION_WIRE_VERSION = 1;
 const MAX_BODIES = 12;
 const MAX_EVENTS = 5;
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const text = (s, max = 600) => typeof s === 'string' ? s.slice(0, max) : '';
 const cycleOf = (n) => Math.max(0, Math.min(1000000, Math.floor(finite(n))));
 const rows = (value, limit) => Array.isArray(value) ? value.slice(0, limit) : [];

@@ -53,19 +53,12 @@ export function createPl267QueuePass() {
     name: 'plantsPl267',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._holding = null;        // { stationId, since }
       this._yields = new Map();    // stationId -> { at, haulerId }
       this._shouts = new Map();    // haulerId -> count
       this._chalkIds = new Map();  // chalk prop id -> expireAt (owned marks live and die with the stamp)
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('physics:impact', (p = {}) => this._onImpact(p || {}));
       on('sector:exit', () => this._reset());

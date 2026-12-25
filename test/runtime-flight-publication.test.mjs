@@ -4,9 +4,7 @@ import {
   createRenderTable, createRenderTableReader, createRenderTableWriter,
 } from '../src/core/renderTable.js';
 import { createLiveFlightStep } from '../src/runtime/liveFlightStep.js';
-import { COMBAT_DRAW_ROW } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
-import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
 import {
   createProjectileDrawView,
   createProjectileDrawWriter,
@@ -172,7 +170,7 @@ test('the extended worker window retains every 60 Hz step during the two-minute 
   assert.equal(window.timingWindowTruncated, 0);
 });
 
-test('the transferable draw sample brings a projectile and its authored recipe into an empty view', () => {
+test('the table draw sample brings a projectile and its authored recipe into an empty view', () => {
   const projectile = {
     id: 24, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 2, radius: 0.5, team: 1,
     pos: { x: 2, y: 0, z: 8 }, vel: { x: 12, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
@@ -181,15 +179,14 @@ test('the transferable draw sample brings a projectile and its authored recipe i
     tick: 50, playerId: 2, entities: new Map(), entityList: [],
     entityIndex: { ready: true, projectiles: [projectile] },
   };
-  const table = createRenderTable({ transfer: true, capacity: 4 });
+  const table = createRenderTable({ shared: false, capacity: 4 });
   const writer = createRenderTableWriter(table, { groups: { projectiles: createProjectileDrawWriter() } });
-  const reader = createRenderTableReader(null, { transfer: true });
+  const reader = createRenderTableReader(table);
   const display = createProjectileDrawView();
   function displayLatest() {
     writer.writeTick(state, state.tick, state.tick / 60, 100);
     assert.equal(writer.getStats().writeErrors, 0);
     assert.equal(writer.getStats().groupErrors, 0);
-    assert.ok(reader.acceptTransfer(writer.takeTransfer()));
     const { snapshot } = reader.read();
     assert.ok(display.applyTable(snapshot, snapshot.epoch));
   }
@@ -217,7 +214,7 @@ test('the transferable draw sample brings a projectile and its authored recipe i
   assert.equal(display.entities.length, 0);
 });
 
-test('a refused actor packet keeps the committed shots and receipt through wire buffer reuse', () => {
+test('a refused actor fill keeps the committed shots and receipt through slot reuse', () => {
   const projectile = {
     id: 24, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 2, radius: 0.5, team: 1,
     pos: { x: 2, y: 0, z: 8 }, vel: { x: 12, y: 0, z: 0 }, data: { weaponId: 'wp_pulse_pistol' },
@@ -232,7 +229,7 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
     entityList: [actorEntity, projectile],
     entityIndex: { ready: true, projectiles: [projectile] },
   };
-  const table = createRenderTable({ transfer: true, capacity: 4 });
+  const table = createRenderTable({ shared: false, capacity: 4 });
   const fill = createProjectileDrawWriter();
   const journal = { activePoseEntities: () => state.entityList, getActiveGeneration: () => 1 };
   let refuseActorPacket = false;
@@ -252,9 +249,8 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
     confirmPublication() {},
   };
   const writer = createRenderTableWriter(table, { actors, groups: { projectiles: fill } });
-  const reader = createRenderTableReader(null, { transfer: true });
+  const reader = createRenderTableReader(table);
   const display = createCommittedCombatFrameView();
-  display.setTableFed(true);
   let sequence = 0;
   let lastSnapshot = null;
 
@@ -269,8 +265,6 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
     };
     writer.writeTick(state, state.tick, state.simTime, 0, journal, { lifecycleGeneration: 0 }, null, combat);
     refuseActorPacket = false;
-    const transfer = writer.takeTransfer();
-    if (transfer) assert.ok(reader.acceptTransfer(transfer));
     lastSnapshot = reader.read().snapshot;
     return lastSnapshot.combat;
   }
@@ -280,15 +274,6 @@ test('a refused actor packet keeps the committed shots and receipt through wire 
   assert.equal(display.applyAccepted(first, 2), true);
   feedRenderTable(display, firstSnapshot);
   assert.equal(display.projectiles.entities[0].pos.x, 2);
-  const injected = {
-    scope: REPRESENTATIVE_COMBAT_SCOPE, epoch: first.epoch, sequence: first.sequence + 1,
-    coverageTick: 51, simTime: 51 / 60,
-    rows: firstSnapshot.projectiles.slice(), rowCount: firstSnapshot.projectileCount,
-    beams: new Float64Array(0), beamCount: 0, attachments: new Float64Array(0), attachmentCount: 0,
-  };
-  injected.rows[COMBAT_DRAW_ROW.VISUAL_KEY] = 999_999;
-  assert.equal(display.projectiles.apply(injected), undefined, 'direct input still checks its visual keys');
-  assert.equal(display.projectiles.newestTimeS, 50 / 60);
   state.tick++;
   assert.equal(publish({ handback: true }), first);
   state.tick++;
@@ -322,7 +307,7 @@ test('parked window defers a dense projectile sample and restores exact position
     tick: 50, playerId: 2, simTime: 50 / 60, entities: new Map(), entityList: [],
     entityIndex: { ready: true, projectiles },
   };
-  const table = createRenderTable({ transfer: true, capacity: 64 });
+  const table = createRenderTable({ shared: false, capacity: 64 });
   const fill = createProjectileDrawWriter();
   const actors = {
     begin() {},
@@ -331,11 +316,9 @@ test('parked window defers a dense projectile sample and restores exact position
     confirmPublication() {},
   };
   const writer = createRenderTableWriter(table, { actors, groups: { projectiles: fill } });
-  const reader = createRenderTableReader(null, { transfer: true });
+  const reader = createRenderTableReader(table);
   const baseline = createCommittedCombatFrameView();
   const parked = createCommittedCombatFrameView();
-  baseline.setTableFed(true);
-  parked.setTableFed(true);
   const positions = view => view.projectiles.entities.map(({ pos }) => pos.x);
   let sequence = 0;
   function accept(tick) {
@@ -350,7 +333,6 @@ test('parked window defers a dense projectile sample and restores exact position
     writer.writeTick(state, tick, tick / 60, 0, null, { lifecycleGeneration: 0 }, null, combat);
     assert.equal(writer.getStats().writeErrors, 0);
     assert.equal(writer.getStats().groupErrors, 0);
-    assert.ok(reader.acceptTransfer(writer.takeTransfer()));
     const snapshot = reader.read().snapshot;
     assert.equal(baseline.applyAccepted(snapshot.combat, 2), true);
     assert.equal(parked.applyAccepted(snapshot.combat, 2), true);

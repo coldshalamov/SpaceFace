@@ -1,4 +1,9 @@
+import { positive } from '../core/math.js';
 import {
+  ActivityKind,
+  RulesOfEngagement,
+  normalizeActivityKind,
+  normalizeRoe,
   ManeuverKind,
   ObjectiveKind,
   distance2,
@@ -8,29 +13,8 @@ import {
   stableId,
 } from './contracts.js';
 
-export const ActivityKind = Object.freeze({
-  LOITER: 'loiter',
-  PATROL_ROUTE: 'patrol_route',
-  TRANSIT: 'transit',
-  SCAN_APPROACH: 'scan_approach',
-  HAIL_HOLD: 'hail_hold',
-  ATTACK_RUN: 'attack_run',
-  REPOSITION: 'reposition',
-  SCREEN: 'screen',
-  DISENGAGE: 'disengage',
-  RETURN_TO_ANCHOR: 'return_to_anchor',
-  FLEE: 'flee',
-});
+export { ActivityKind, RulesOfEngagement, normalizeRoe };
 
-export const RulesOfEngagement = Object.freeze({
-  HOLD_FIRE: 'hold_fire',
-  DEFENSIVE: 'defensive',
-  LAWFUL_WANTED_ONLY: 'lawful_wanted_only',
-  WEAPONS_FREE: 'weapons_free',
-});
-
-const ACTIVITY_VALUES = new Set(Object.values(ActivityKind));
-const ROE_VALUES = new Set(Object.values(RulesOfEngagement));
 const OFFENSIVE_ACTIVITY_VALUES = new Set([
   ActivityKind.ATTACK_RUN,
   ActivityKind.REPOSITION,
@@ -69,7 +53,7 @@ export function normalizeActivity(value, fallback = null) {
     && cached.encounterId === src.encounterId) {
     return cached.out;
   }
-  const kind = ACTIVITY_VALUES.has(String(src.kind)) ? String(src.kind) : ActivityKind.LOITER;
+  const kind = normalizeActivityKind(src.kind);
   const activity = Object.freeze({
     kind,
     reason: String(src.reason || kind),
@@ -103,6 +87,30 @@ export function normalizeActivity(value, fallback = null) {
   return activity;
 }
 
+export function isPirateDisengaged(entity) {
+  const data = entity?.data;
+  if (!data) return false;
+  const ai = data.ai;
+  if (ai?.pirateDisengaged === true || ai?.fsm === 'surrender') return true;
+  const pd = data.pirateDisengage;
+  if (pd && (pd.phase === 'flee' || pd.phase === 'surrender')) return true;
+  // Wing morale temporarily orders the surviving pack to flee when its leader dies.
+  // They remain hostile on the scope and resume pursuit when the scatter expires.
+  return ai?.fsm === 'flee' && !(data.runCohort === 'survival' && data.morale === 'scattered');
+}
+
+function forcedExit(ai) {
+  return !!ai && (ai.forceFlee === true || ai.fsm === 'flee');
+}
+
+// Steering needs the flight order alone. Read the same mutable kind directly
+// without constructing a complete order or normalizing its route and anchor.
+export function hasFleeOrder(ai) {
+  const activity = ai?.activity;
+  return forcedExit(ai) || (activity != null && typeof activity === 'object'
+    && String(activity.kind) === ActivityKind.FLEE);
+}
+
 /**
  * Resolve the activity the live tactical stack must obey. Morale and outcome systems can order an
  * immediate flight before the authored encounter activity record is rewritten; that transient
@@ -110,8 +118,7 @@ export function normalizeActivity(value, fallback = null) {
  */
 export function effectiveActivityForAI(ai) {
   const activity = normalizeActivity(ai && ai.activity);
-  const forcedFlee = !!(ai && (ai.forceFlee === true || ai.fsm === 'flee'));
-  if (!forcedFlee) return activity;
+  if (!forcedExit(ai)) return activity;
   return normalizeActivity({
     ...(activity || {}),
     kind: ActivityKind.FLEE,
@@ -145,11 +152,6 @@ export function authoritativeAssignmentTargetId(activity) {
   if (!activity || typeof activity !== 'object') return null;
   if (activity.kind !== ActivityKind.ATTACK_RUN || activity.targetId == null) return null;
   return isAuthoritativeAssignmentReason(activity.reason) ? activity.targetId : null;
-}
-
-export function normalizeRoe(value, fallback = RulesOfEngagement.WEAPONS_FREE) {
-  const text = String(value || fallback);
-  return ROE_VALUES.has(text) ? text : fallback;
 }
 
 export function activityForEncounterSpawn(live, ship = {}, options = {}) {
@@ -570,8 +572,4 @@ function appendReason(reasons, reason) {
 function normalizeVec(value) {
   if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.z)) return null;
   return Object.freeze({ x: finite(value.x), z: finite(value.z) });
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }

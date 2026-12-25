@@ -19,6 +19,7 @@ import { injectOrrery } from './tokens.js';
 import { rollTo } from './text.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { cancelUiFrame } from '../uiFrameClock.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-help-instruments-style';
 // Hero renders made for Help where the shared set has none (tools/art/render_hull.py, the game's own GLBs;
@@ -41,9 +42,8 @@ const HOT = '248 244 234';
 const ICE = '143 203 255';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650; font-weight:650; text-transform:uppercase;';
 const BODY = 'font-family:var(--dp-face-body, "Instrument Sans"), system-ui, sans-serif;';
-const f = (n) => Math.round(n * 100) / 100;
 
-const CSS = `
+const buildStyles = () => `
 .orr-hi-svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
 .orr-hi-svg .orr-hi__band { fill:none; stroke:rgb(${BONE} / var(--orr-band-a, .3)); stroke-linecap:butt; }
 .orr-hi-svg .orr-hi__edge { fill:none; stroke:rgb(${BONE} / .58); stroke-width:1.6px; }
@@ -338,7 +338,7 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
   const inert = { set() {}, dispose() {} };
   if (!doc || !loops.length) return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-hloop', 'is-off');
   const n = loops.length;
   const STEP = 360 / n;
@@ -411,21 +411,21 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
     bodies.forEach((b, i) => {
       const deg = GATE + (i - v) * STEP;
       const [x, y] = polar(cx, cy, R, deg);
-      b.style.left = `${f(x)}px`;
-      b.style.top = `${f(y)}px`;
+      b.style.left = `${round2(x)}px`;
+      b.style.top = `${round2(y)}px`;
       // the name stands radially outside its own chip, anchored on the side facing the chip
       const [lx, ly] = polar(cx, cy, R + chip / 2 + 12, deg);
       const a = (deg * Math.PI) / 180;
       const tx = -50 + Math.sin(a) * 50;
       const ty = -50 - Math.cos(a) * 50;
       const name = names[i];
-      name.style.transform = `translate(${f(lx)}px, ${f(ly)}px) translate(${f(tx)}%, ${f(ty)}%)`;
+      name.style.transform = `translate(${round2(lx)}px, ${round2(ly)}px) translate(${round2(tx)}%, ${round2(ty)}%)`;
       name.style.textAlign = Math.sin(a) > 0.3 ? 'left' : Math.sin(a) < -0.3 ? 'right' : 'center';
       // the loop at the gate is named in the reading, so its ring name rests
       const off = ((((deg - GATE) % 360) + 540) % 360) - 180;
       name.style.opacity = Math.abs(off) < 34 ? '0' : '1';
     });
-    if (tickG) tickG.setAttribute('transform', `rotate(${f(-v * STEP)} ${f(cx)} ${f(cy)})`);
+    if (tickG) tickG.setAttribute('transform', `rotate(${round2(-v * STEP)} ${round2(cx)} ${round2(cy)})`);
   }
 
   function paintRead(swing) {
@@ -460,7 +460,7 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
     if (!items.length) return;
     const first = items[0];
     const firstMid = steps.offsetTop + first.offsetTop + first.offsetHeight / 2;
-    read.style.top = `${f(Math.max(0, Math.min(geo.H - read.offsetHeight, cy - firstMid)))}px`;
+    read.style.top = `${round2(Math.max(0, Math.min(geo.H - read.offsetHeight, cy - firstMid)))}px`;
     const hostBox = host.getBoundingClientRect();
     const ys = items.map((li) => { const r = li.getBoundingClientRect(); return r.top - hostBox.top + r.height / 2; });
     const xs = read.getBoundingClientRect().left - hostBox.left + 14;
@@ -468,15 +468,15 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
     const top = ys[0];
     const bottom = ys[ys.length - 1];
     const run = Math.abs(top - gy) < 2
-      ? `M ${f(gx)} ${f(gy)} L ${f(xs)} ${f(gy)} L ${f(xs)} ${f(bottom)}`
-      : `M ${f(gx)} ${f(gy)} L ${f(xs - 14)} ${f(gy)} Q ${f(xs)} ${f(gy)} ${f(xs)} ${f(gy + Math.sign(top - gy) * 14)} L ${f(xs)} ${f(top)} L ${f(xs)} ${f(bottom)}`;
+      ? `M ${round2(gx)} ${round2(gy)} L ${round2(xs)} ${round2(gy)} L ${round2(xs)} ${round2(bottom)}`
+      : `M ${round2(gx)} ${round2(gy)} L ${round2(xs - 14)} ${round2(gy)} Q ${round2(xs)} ${round2(gy)} ${round2(xs)} ${round2(gy + Math.sign(top - gy) * 14)} L ${round2(xs)} ${round2(top)} L ${round2(xs)} ${round2(bottom)}`;
     beamG.appendChild(svg('path', { d: run, class: 'orr-hi__beam-band' }));
     beamG.appendChild(svg('path', { d: run, class: 'orr-hi__beam' }));
     beamG.appendChild(svg('path', { d: run, class: 'orr-hi__pulse-bloom', pathLength: 1 }));
     beamG.appendChild(svg('path', { d: run, class: 'orr-hi__pulse', pathLength: 1 }));
     ys.forEach((y) => {
-      beamG.appendChild(svg('circle', { cx: f(xs), cy: f(y), r: 7.5, fill: 'rgb(5 7 10)', stroke: `rgb(${BONE} / .82)`, 'stroke-width': 2 }));
-      beamG.appendChild(svg('circle', { cx: f(xs), cy: f(y), r: 2.8, fill: `rgb(${HOT})` }));
+      beamG.appendChild(svg('circle', { cx: round2(xs), cy: round2(y), r: 7.5, fill: 'rgb(5 7 10)', stroke: `rgb(${BONE} / .82)`, 'stroke-width': 2 }));
+      beamG.appendChild(svg('circle', { cx: round2(xs), cy: round2(y), r: 2.8, fill: `rgb(${HOT})` }));
     });
   }
 
@@ -510,7 +510,7 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
     over.textContent = '';
     const arriveNow = !arrived && !reducedMotion();
     const pd = R * 3;
-    Object.assign(pool.style, { left: `${f(cx - pd / 2)}px`, top: `${f(cy - pd / 2)}px`, width: `${f(pd)}px`, height: `${f(pd)}px` });
+    Object.assign(pool.style, { left: `${round2(cx - pd / 2)}px`, top: `${round2(cy - pd / 2)}px`, width: `${round2(pd)}px`, height: `${round2(pd)}px` });
     const g = svg('g', {});
     bandRing(g, cx, cy, R, bandW, { a: 0.3, notches: 72 });
     // the loops feed one another: a pulse runs the ring clockwise
@@ -526,11 +526,11 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
     for (let i = 0; i < n; i += 1) {
       const [t0x, t0y] = polar(cx, cy, hubR - 6, GATE + i * STEP);
       const [t1x, t1y] = polar(cx, cy, hubR + 8, GATE + i * STEP);
-      tickParts.push(`M ${f(t0x)} ${f(t0y)} L ${f(t1x)} ${f(t1y)}`);
+      tickParts.push(`M ${round2(t0x)} ${round2(t0y)} L ${round2(t1x)} ${round2(t1y)}`);
     }
     tickG.appendChild(svg('path', { d: tickParts.join(' '), class: 'orr-hi__tick orr-hi__tick--major' }));
     g.appendChild(tickG);
-    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${f(cx)}px ${f(cy)}px; --orr-drift-s:600s` });
+    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${round2(cx)}px ${round2(cy)}px; --orr-drift-s:600s` });
     drift.appendChild(svg('path', { d: ticksD(cx, cy, R + bandW / 2 + 12, 120, { len: 3, major: 10, majorLen: 7, inward: false }), class: 'orr-hi__tick', style: 'stroke:rgb(236 230 216 / .3)' }));
     g.appendChild(drift);
     under.appendChild(rise(g, 0, arriveNow));
@@ -538,9 +538,9 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
     const hg = svg('g', {});
     const [h0x, h0y] = polar(cx, cy, hubR, GATE);
     const [h1x, h1y] = polar(cx, cy, R - chip / 2 - 8, GATE);
-    hg.appendChild(svg('path', { d: `M ${f(h0x)} ${f(h0y)} L ${f(h1x)} ${f(h1y)}`, class: 'orr-hi__hand-bloom', style: 'stroke-width:9px' }));
-    hg.appendChild(svg('path', { d: `M ${f(h0x)} ${f(h0y)} L ${f(h1x)} ${f(h1y)}`, class: 'orr-hi__hand', style: 'stroke-width:3px' }));
-    hg.appendChild(svg('circle', { cx: f(h0x), cy: f(h0y), r: 6, class: 'orr-hi__hand-bead' }));
+    hg.appendChild(svg('path', { d: `M ${round2(h0x)} ${round2(h0y)} L ${round2(h1x)} ${round2(h1y)}`, class: 'orr-hi__hand-bloom', style: 'stroke-width:9px' }));
+    hg.appendChild(svg('path', { d: `M ${round2(h0x)} ${round2(h0y)} L ${round2(h1x)} ${round2(h1y)}`, class: 'orr-hi__hand', style: 'stroke-width:3px' }));
+    hg.appendChild(svg('circle', { cx: round2(h0x), cy: round2(h0y), r: 6, class: 'orr-hi__hand-bead' }));
     over.appendChild(rise(hg, 360, arriveNow));
     beamG = svg('g', {});
     over.appendChild(beamG);
@@ -548,15 +548,15 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
     const gs = Math.round(hubR * (small ? 1.12 : 1.18));
     // a small hub holds the pictogram alone
     of.style.display = hubR < 120 ? 'none' : '';
-    hub.style.top = `${f(cy + (hubR < 120 ? 0 : 10))}px`;
-    hub.style.left = `${f(cx)}px`;
-    hub.style.top = `${f(cy + (small ? 0 : 10))}px`;
+    hub.style.top = `${round2(cy + (hubR < 120 ? 0 : 10))}px`;
+    hub.style.left = `${round2(cx)}px`;
+    hub.style.top = `${round2(cy + (small ? 0 : 10))}px`;
     hubGlyph.style.width = `${gs}px`;
     hubGlyph.style.height = `${gs}px`;
     // the reading stands right of the gate and right of the names on the ring's east side
     const eastReach = cx + (R + chip / 2 + 12) * Math.sin(Math.PI / 6) + nameW * 0.75 + 24;
     const readLeft = Math.max(cx + R + chip / 2 + (small ? 60 : 90), eastReach);
-    Object.assign(read.style, { left: `${f(readLeft)}px`, top: `${f(Math.max(0, cy - R))}px`, width: `${f(Math.max(260, Math.min(620, W - readLeft - 10)))}px` });
+    Object.assign(read.style, { left: `${round2(readLeft)}px`, top: `${round2(Math.max(0, cy - R))}px`, width: `${round2(Math.max(260, Math.min(620, W - readLeft - 10)))}px` });
     arrived = true;
     paintBodies(spring.value);
     paintBeam();
@@ -647,7 +647,7 @@ export function createHullDial(host, { maxima = {} } = {}) {
   const inert = { set() {}, dispose() {} };
   if (!doc) return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-hdial', 'is-off');
   const pool = doc.createElement('i'); pool.className = 'orr-hdial__pool';
   const under = svg('svg', { class: 'orr-hi-svg', 'aria-hidden': 'true', focusable: 'false' });
@@ -706,11 +706,11 @@ export function createHullDial(host, { maxima = {} } = {}) {
     fl.loss.setAttribute('d', better ? '' : diff);
     fl.lossCut.setAttribute('d', better ? '' : diff);
     const [bx, by] = polar(cx, cy, R, at(v));
-    fl.bead.setAttribute('cx', f(bx));
-    fl.bead.setAttribute('cy', f(by));
+    fl.bead.setAttribute('cx', round2(bx));
+    fl.bead.setAttribute('cy', round2(by));
     const [rx, ry] = polar(cx, cy, R, at(r));
-    fl.ref.setAttribute('cx', f(rx));
-    fl.ref.setAttribute('cy', f(ry));
+    fl.ref.setAttribute('cx', round2(rx));
+    fl.ref.setAttribute('cy', round2(ry));
   }
 
   function layout() {
@@ -759,10 +759,10 @@ export function createHullDial(host, { maxima = {} } = {}) {
     over.textContent = '';
     const arriveNow = !arrived && !reducedMotion();
     const pd = R * 2.9;
-    Object.assign(pool.style, { left: `${f(cx - pd / 2)}px`, top: `${f(cy - pd / 2)}px`, width: `${f(pd)}px`, height: `${f(pd)}px` });
+    Object.assign(pool.style, { left: `${round2(cx - pd / 2)}px`, top: `${round2(cy - pd / 2)}px`, width: `${round2(pd)}px`, height: `${round2(pd)}px` });
     const g = svg('g', {});
     GAUGES.forEach((_, i) => bandRing(g, cx, cy, R, bandW, { a: 0.3, notches: 40, from: startOf(i), to: startOf(i) + span }));
-    const drift = svg('g', { class: 'orr-drift orr-drift--rev', style: `transform-origin:${f(cx)}px ${f(cy)}px; --orr-drift-s:720s` });
+    const drift = svg('g', { class: 'orr-drift orr-drift--rev', style: `transform-origin:${round2(cx)}px ${round2(cy)}px; --orr-drift-s:720s` });
     drift.appendChild(svg('path', { d: ticksD(cx, cy, R + bandW / 2 + 16, 120, { len: 3, major: 10, majorLen: 8, inward: true }), class: 'orr-hi__tick', style: 'stroke:rgb(236 230 216 / .3)' }));
     g.appendChild(drift);
     under.appendChild(rise(g, 0, arriveNow));
@@ -786,7 +786,7 @@ export function createHullDial(host, { maxima = {} } = {}) {
       if (GAUGES[i].centre) {
         for (const [deg, word, anchor] of [[startOf(i) + 4, 'cheaper', 'end'], [startOf(i) + span - 4, 'dearer', 'start']]) {
           const [tx, ty] = polar(cx, cy, R + bandW / 2 + 14, deg);
-          const t = svg('text', { x: f(tx), y: f(ty), 'text-anchor': anchor, 'dominant-baseline': 'central', class: 'orr-hdial__end' });
+          const t = svg('text', { x: round2(tx), y: round2(ty), 'text-anchor': anchor, 'dominant-baseline': 'central', class: 'orr-hdial__end' });
           t.textContent = word;
           grp.appendChild(t);
         }
@@ -803,9 +803,9 @@ export function createHullDial(host, { maxima = {} } = {}) {
       const centred = crown || keel;
       lab.classList.toggle('is-left', left && !centred);
       lab.style.alignItems = centred ? 'center' : '';
-      lab.style.left = left && !centred ? 'auto' : `${f(lx)}px`;
-      lab.style.right = left && !centred ? `${f(W - lx)}px` : 'auto';
-      lab.style.top = `${f(ly)}px`;
+      lab.style.left = left && !centred ? 'auto' : `${round2(lx)}px`;
+      lab.style.right = left && !centred ? `${round2(W - lx)}px` : 'auto';
+      lab.style.top = `${round2(ly)}px`;
       lab.style.transform = crown ? 'translate(-50%, -100%)' : keel ? 'translate(-50%, 0)' : upper ? 'translateY(-100%)' : 'none';
       rise(lab, 200 + i * 60, arriveNow);
     });
@@ -813,14 +813,14 @@ export function createHullDial(host, { maxima = {} } = {}) {
     if (url) {
       const aw = R * 2.75;
       const ah = aw * 1350 / 2400;
-      Object.assign(art.style, { left: `${f(cx - aw / 2)}px`, top: `${f(cy - ah / 2)}px`, width: `${f(aw)}px`, height: `${f(ah)}px`, display: 'block' });
+      Object.assign(art.style, { left: `${round2(cx - aw / 2)}px`, top: `${round2(cy - ah / 2)}px`, width: `${round2(aw)}px`, height: `${round2(ah)}px`, display: 'block' });
       tier.style.display = 'none';
     } else {
       art.style.display = 'none';
       tier.style.display = 'flex';
-      tier.style.left = `${f(cx)}px`;
-      tier.style.top = `${f(cy)}px`;
-      tierNum.style.fontSize = `${f(Math.max(64, R * 0.8))}px`;
+      tier.style.left = `${round2(cx)}px`;
+      tier.style.top = `${round2(cy)}px`;
+      tierNum.style.fontSize = `${round2(Math.max(64, R * 0.8))}px`;
     }
     arrived = true;
     springs.forEach((sp, i) => paintFill(i, sp.value));
@@ -903,7 +903,7 @@ export function createPriceDial(host, { items = [], glyph = () => '', onPick = (
   const inert = { set() {}, dispose() {} };
   if (!doc || !items.length) return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-hpdial', 'is-off');
   host.tabIndex = 0;
   host.setAttribute('role', 'slider');
@@ -933,7 +933,7 @@ export function createPriceDial(host, { items = [], glyph = () => '', onPick = (
   let swingEls = null;
   let drag = null;
   let lastSwingFor = '';
-  const spring = createSpring({ value: 0, preset: 'swing', onUpdate: (v) => { if (turnG && geo) turnG.setAttribute('transform', `rotate(${f(v)} ${f(geo.cx)} ${f(geo.cy)})`); } });
+  const spring = createSpring({ value: 0, preset: 'swing', onUpdate: (v) => { if (turnG && geo) turnG.setAttribute('transform', `rotate(${round2(v)} ${round2(geo.cx)} ${round2(geo.cy)})`); } });
   const visible = () => byPrice.filter((c) => !filter || (c.name + ' ' + (c.category || '')).toLowerCase().includes(filter));
   const chosen = () => byPrice.find((c) => c.id === selectedId) || byPrice[0];
 
@@ -981,7 +981,7 @@ export function createPriceDial(host, { items = [], glyph = () => '', onPick = (
     over.textContent = '';
     const arriveNow = !arrived && !reducedMotion();
     const pd = R * 2.8;
-    Object.assign(pool.style, { left: `${f(cx - pd / 2)}px`, top: `${f(cy - pd / 2)}px`, width: `${f(pd)}px`, height: `${f(pd)}px` });
+    Object.assign(pool.style, { left: `${round2(cx - pd / 2)}px`, top: `${round2(cy - pd / 2)}px`, width: `${round2(pd)}px`, height: `${round2(pd)}px` });
     // the ring that turns: the price scale's band, its decades and their figures, a tick for every good
     turnG = svg('g', {});
     const band = svg('g', {});
@@ -996,14 +996,14 @@ export function createPriceDial(host, { items = [], glyph = () => '', onPick = (
         const a = priceAngle(p);
         const [x0, y0] = polar(cx, cy, R - bandW / 2, a);
         const [x1, y1] = polar(cx, cy, R - bandW / 2 - (k === 1 ? 12 : 6), a);
-        (k === 1 ? major : minor).push(`M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+        (k === 1 ? major : minor).push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
       }
     }
     turnG.appendChild(svg('path', { d: minor.join(' '), class: 'orr-hi__tick' }));
     turnG.appendChild(svg('path', { d: major.join(' '), class: 'orr-hi__tick orr-hi__tick--major' }));
     for (const [p, t] of [[10, '10'], [100, '100'], [1000, '1k'], [10000, '10k']]) {
       const [x, y] = polar(cx, cy, R - bandW / 2 - 26, priceAngle(p));
-      const tx = svg('text', { x: f(x), y: f(y), 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'orr-hpdial__decade' });
+      const tx = svg('text', { x: round2(x), y: round2(y), 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'orr-hpdial__decade' });
       tx.textContent = t;
       turnG.appendChild(tx);
     }
@@ -1014,7 +1014,7 @@ export function createPriceDial(host, { items = [], glyph = () => '', onPick = (
       const a = priceAngle(c.basePrice);
       const [x0, y0] = polar(cx, cy, R + bandW / 2 + 2, a);
       const [x1, y1] = polar(cx, cy, R + bandW / 2 + 9, a);
-      const el = svg('path', { d: `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`, class: 'orr-hpdial__good' + (shown.has(c.id) ? '' : ' is-out') + (c.legality === 'contraband' ? ' is-foe' : '') });
+      const el = svg('path', { d: `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`, class: 'orr-hpdial__good' + (shown.has(c.id) ? '' : ' is-out') + (c.legality === 'contraband' ? ' is-foe' : '') });
       turnG.appendChild(el);
       goodEls.set(c.id, el);
     }
@@ -1027,23 +1027,23 @@ export function createPriceDial(host, { items = [], glyph = () => '', onPick = (
     // the fixed parts: the hub's ring (a band with body), the index needle at the top
     under.appendChild(svg('path', { d: arcD(cx, cy, R * 0.62, 0, 360), class: 'orr-hi__band', style: 'stroke-width:7px; --orr-band-a:.15' }));
     under.appendChild(svg('path', { d: arcD(cx, cy, R * 0.62, 0, 360), class: 'orr-hi__edge', style: 'stroke:rgb(236 230 216 / .46)' }));
-    const drift = svg('g', { class: 'orr-drift orr-drift--rev', style: `transform-origin:${f(cx)}px ${f(cy)}px; --orr-drift-s:800s` });
+    const drift = svg('g', { class: 'orr-drift orr-drift--rev', style: `transform-origin:${round2(cx)}px ${round2(cy)}px; --orr-drift-s:800s` });
     drift.appendChild(svg('path', { d: ticksD(cx, cy, R * 0.62 - 6, 72, { len: 3, major: 6, majorLen: 7, inward: true }), class: 'orr-hi__tick', style: 'stroke:rgb(236 230 216 / .3)' }));
     under.appendChild(drift);
     const [ix0, iy0] = polar(cx, cy, R - bandW / 2 - 4, 0);
     const [ix1, iy1] = polar(cx, cy, R + bandW / 2 + 40, 0);
-    over.appendChild(svg('path', { d: `M ${f(ix0)} ${f(iy0)} L ${f(ix1)} ${f(iy1)}`, class: 'orr-hpdial__index-bloom' }));
-    over.appendChild(svg('path', { d: `M ${f(ix0)} ${f(iy0)} L ${f(ix1)} ${f(iy1)}`, class: 'orr-hpdial__index' }));
-    over.appendChild(svg('circle', { cx: f(ix1), cy: f(iy1), r: 4, class: 'orr-hpdial__index-bead' }));
+    over.appendChild(svg('path', { d: `M ${round2(ix0)} ${round2(iy0)} L ${round2(ix1)} ${round2(iy1)}`, class: 'orr-hpdial__index-bloom' }));
+    over.appendChild(svg('path', { d: `M ${round2(ix0)} ${round2(iy0)} L ${round2(ix1)} ${round2(iy1)}`, class: 'orr-hpdial__index' }));
+    over.appendChild(svg('circle', { cx: round2(ix1), cy: round2(iy1), r: 4, class: 'orr-hpdial__index-bead' }));
     // the hub
-    hub.style.left = `${f(cx)}px`;
-    hub.style.top = `${f(cy)}px`;
+    hub.style.left = `${round2(cx)}px`;
+    hub.style.top = `${round2(cy)}px`;
     const gs = Math.round(R * 0.66);
     pict.style.width = `${gs}px`;
     pict.style.height = `${gs}px`;
-    num.style.fontSize = `${f(Math.max(40, Math.min(96, R * 0.26)))}px`;
-    hint.style.left = `${f(cx)}px`;
-    hint.style.top = `${f(cy + R + bandW / 2 + (small ? 16 : 24))}px`;
+    num.style.fontSize = `${round2(Math.max(40, Math.min(96, R * 0.26)))}px`;
+    hint.style.left = `${round2(cx)}px`;
+    hint.style.top = `${round2(cy + R + bandW / 2 + (small ? 16 : 24))}px`;
     arrived = true;
     spring.set(spring.target, { instant: true });
     paintChosen(false);
@@ -1160,7 +1160,7 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
   const inert = { set() {}, dispose() {} };
   if (!doc || !asteroids.length) return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   const box = doc.createElement('div');
   box.className = 'orr-hmix is-off';
   host.appendChild(box);
@@ -1214,7 +1214,7 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
   let geo = null;
   let arrived = false;
   let turn = null;
-  const spin = createSpring({ value: 0, preset: 'swing', onUpdate: (v) => { if (turn && geo) turn.setAttribute('transform', `rotate(${f(v)} ${f(geo.cx)} ${f(geo.cy)})`); } });
+  const spin = createSpring({ value: 0, preset: 'swing', onUpdate: (v) => { if (turn && geo) turn.setAttribute('transform', `rotate(${round2(v)} ${round2(geo.cx)} ${round2(geo.cy)})`); } });
 
   function layout() {
     const W = box.clientWidth || 0;
@@ -1238,20 +1238,20 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
     under.textContent = '';
     const arriveNow = !arrived && !reducedMotion();
     const pd = R * 3.4;
-    Object.assign(pool.style, { left: `${f(cx - pd / 2)}px`, top: `${f(cy - pd / 2)}px`, width: `${f(pd)}px`, height: `${f(pd)}px` });
+    Object.assign(pool.style, { left: `${round2(cx - pd / 2)}px`, top: `${round2(cy - pd / 2)}px`, width: `${round2(pd)}px`, height: `${round2(pd)}px` });
     const g = svg('g', {});
     // the scale: a band with body and a ruler of ticks under it
-    g.appendChild(svg('path', { d: `M ${f(sx0 - 24)} ${sy} L ${f(sx1 + 24)} ${sy}`, class: 'orr-hi__band', style: 'stroke-width:9px' }));
-    g.appendChild(svg('path', { d: `M ${f(sx0 - 24)} ${sy} L ${f(sx1 + 24)} ${sy}`, class: 'orr-hi__edge', style: 'stroke-width:2px; stroke:rgb(236 230 216 / .6)' }));
+    g.appendChild(svg('path', { d: `M ${round2(sx0 - 24)} ${sy} L ${round2(sx1 + 24)} ${sy}`, class: 'orr-hi__band', style: 'stroke-width:9px' }));
+    g.appendChild(svg('path', { d: `M ${round2(sx0 - 24)} ${sy} L ${round2(sx1 + 24)} ${sy}`, class: 'orr-hi__edge', style: 'stroke-width:2px; stroke:rgb(236 230 216 / .6)' }));
     const minor = [];
     for (let k = 0; k <= 50; k += 1) {
       const x = sx0 - 24 + ((sx1 - sx0 + 48) * k) / 50;
-      minor.push(`M ${f(x)} ${f(sy + 7)} L ${f(x)} ${f(sy + (k % 5 ? 11 : 16))}`);
+      minor.push(`M ${round2(x)} ${round2(sy + 7)} L ${round2(x)} ${round2(sy + (k % 5 ? 11 : 16))}`);
     }
     g.appendChild(svg('path', { d: minor.join(' '), class: 'orr-hi__tick' }));
     // the mix ring's track and the scales round it
     g.appendChild(svg('path', { d: arcD(cx, cy, R, 0, 360), class: 'orr-hi__band', style: `stroke-width:${bandW}px; --orr-band-a:.12` }));
-    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${f(cx)}px ${f(cy)}px; --orr-drift-s:900s` });
+    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${round2(cx)}px ${round2(cy)}px; --orr-drift-s:900s` });
     drift.appendChild(svg('path', { d: ticksD(cx, cy, R - bandW / 2 - 10, 72, { len: 3, major: 6, majorLen: 8, inward: true }), class: 'orr-hi__tick', style: 'stroke:rgb(236 230 216 / .32)' }));
     drift.appendChild(svg('path', { d: ticksD(cx, cy, R + bandW / 2 + 10, 120, { len: 3, major: 10, majorLen: 7, inward: false }), class: 'orr-hi__tick', style: 'stroke:rgb(236 230 216 / .28)' }));
     g.appendChild(drift);
@@ -1260,7 +1260,7 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
       const x = asteroids.length > 1 ? sx0 + ((sx1 - sx0) * i) / (asteroids.length - 1) : cx;
       const size = Math.round((small ? 26 : 34) + (small ? 12 : 16) * Math.sqrt((a.spawnWeight || 1) / maxW));
       const b = rocks[i];
-      Object.assign(b.style, { left: `${f(x - size / 2)}px`, top: `${f(sy - size / 2)}px`, width: `${size}px`, height: `${size}px` });
+      Object.assign(b.style, { left: `${round2(x - size / 2)}px`, top: `${round2(sy - size / 2)}px`, width: `${size}px`, height: `${size}px` });
       b.dataset.x = String(x);
       b.dataset.size = String(size);
       // names alternate below and above the scale so neighbours never touch
@@ -1269,10 +1269,10 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
     });
     // the open type's rock fills the hub; its words stand under it, inside the ring
     const rs = R * (small ? 1.3 : 1.72);
-    Object.assign(rockImg.style, { left: `${f(cx - rs / 2)}px`, top: `${f(cy - rs / 2 - R * (small ? 0.2 : 0.1))}px`, width: `${f(rs)}px`, height: `${f(rs)}px` });
-    centre.style.left = `${f(cx)}px`;
-    centre.style.top = `${f(cy + R * (small ? 0.46 : 0.58))}px`;
-    centre.style.maxWidth = `${f(R * 1.3)}px`;
+    Object.assign(rockImg.style, { left: `${round2(cx - rs / 2)}px`, top: `${round2(cy - rs / 2 - R * (small ? 0.2 : 0.1))}px`, width: `${round2(rs)}px`, height: `${round2(rs)}px` });
+    centre.style.left = `${round2(cx)}px`;
+    centre.style.top = `${round2(cy + R * (small ? 0.46 : 0.58))}px`;
+    centre.style.maxWidth = `${round2(R * 1.3)}px`;
     arrived = true;
     paintMix(false);
   }
@@ -1295,12 +1295,12 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
     const rs = rb ? Number(rb.dataset.size) : 20;
     const y0 = sy + rs / 2 + 30;
     const y1 = cy - R - bandW / 2 - 16;
-    const d = `M ${f(rx)} ${f(y0)} C ${f(rx)} ${f((y0 + y1) / 2)}, ${f(cx)} ${f((y0 + y1) / 2)}, ${f(cx)} ${f(y1)}`;
+    const d = `M ${round2(rx)} ${round2(y0)} C ${round2(rx)} ${round2((y0 + y1) / 2)}, ${round2(cx)} ${round2((y0 + y1) / 2)}, ${round2(cx)} ${round2(y1)}`;
     over.appendChild(svg('path', { d, class: 'orr-hi__beam-band' }));
     over.appendChild(svg('path', { d, class: 'orr-hi__beam' }));
     over.appendChild(svg('path', { d, class: 'orr-hi__pulse-bloom', pathLength: 1 }));
     over.appendChild(svg('path', { d, class: 'orr-hi__pulse', pathLength: 1 }));
-    over.appendChild(svg('circle', { cx: f(cx), cy: f(y1), r: 3.5, fill: 'rgb(236 247 255)' }));
+    over.appendChild(svg('circle', { cx: round2(cx), cy: round2(y1), r: 3.5, fill: 'rgb(236 247 255)' }));
     // the split ring: each ore its share of the circle, a band with ticks cut through, a gap between
     turn = svg('g', {});
     over.appendChild(turn);
@@ -1338,7 +1338,7 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
         lastY = ly;
         const left = side === 'L';
         const x2 = left ? Math.min(x1, cx - R - bandW) - 24 : Math.max(x1, cx + R + bandW) + 24;
-        over.appendChild(svg('path', { d: `M ${f(x0)} ${f(y0e)} L ${f(x1)} ${f(y1e)} L ${f(x1)} ${f(ly)} L ${f(x2)} ${f(ly)}`, fill: 'none', stroke: p.chosen ? 'rgb(255 255 255)' : `rgb(${BONE} / .66)`, 'stroke-width': p.chosen ? 2.2 : 1.6, 'stroke-linejoin': 'round' }));
+        over.appendChild(svg('path', { d: `M ${round2(x0)} ${round2(y0e)} L ${round2(x1)} ${round2(y1e)} L ${round2(x1)} ${round2(ly)} L ${round2(x2)} ${round2(ly)}`, fill: 'none', stroke: p.chosen ? 'rgb(255 255 255)' : `rgb(${BONE} / .66)`, 'stroke-width': p.chosen ? 2.2 : 1.6, 'stroke-linejoin': 'round' }));
         const lbl = doc.createElement('button');
         lbl.type = 'button';
         lbl.className = 'orr-hmix__lbl' + (left ? ' is-left' : '') + (p.chosen ? ' is-chosen' : '');
@@ -1347,9 +1347,9 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
         const nm = doc.createElement('span'); nm.className = 'orr-hmix__lbl-name'; nm.textContent = ore ? ore.name : p.id;
         const pc = doc.createElement('span'); pc.className = 'orr-hmix__lbl-pc'; pc.textContent = `${Math.round(p.w * 100)}% of the yield`;
         lbl.append(nm, pc);
-        lbl.style.top = `${f(ly)}px`;
+        lbl.style.top = `${round2(ly)}px`;
         lbl.style.transform = 'translateY(-50%)';
-        if (left) lbl.style.right = `${f(W - x2 + 8)}px`; else lbl.style.left = `${f(x2 + 8)}px`;
+        if (left) lbl.style.right = `${round2(W - x2 + 8)}px`; else lbl.style.left = `${round2(x2 + 8)}px`;
         lbl.addEventListener('click', () => onPickOre(p.id));
         lblLayer.appendChild(lbl);
       });

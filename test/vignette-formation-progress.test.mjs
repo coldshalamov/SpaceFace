@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileVignette } from '../src/systems/vignetteInterpreter.js';
-import { spec as convoy } from '../src/data/encounters/423-lived-refinery-approach-convoy-helix-k1.js';
+import lived from '../src/data/encounters/lived.generated.js';
+const { spec: convoy } = lived.find(m => m.encounterOrder === 423);
 
 // Position fixtures isolate observation semantics; native navigation is a separate proof.
 function fixture(steps = null) {
@@ -140,7 +141,7 @@ test('non-finite leader and player positions fail closed', () => {
 test('formation break explains a fresh hold once without repeating while absent', () => {
  const f=fixture();f.choose();f.tick(0);assert.deepEqual(f.feedback,[],'initial distant approach is quiet');
  f.station(1,0);f.station(4,40);f.station(5,60,181);
- assert.equal(f.feedback.length,1);assert.match(f.feedback[0].text,/Formation lost.*60-180 WU.*hold starts again/);
+ assert.equal(f.feedback.length,1);assert.match(f.feedback[0].text,/Formation lost.*60-180 m.*hold starts again/);
  f.station(6,80,181);assert.equal(f.feedback.length,1,'continued absence does not repeat');
  f.station(6.1,80);f.station(6.2,80,181);assert.equal(f.feedback.length,1,'rapid band jitter is rate limited');
  f.station(8.1,80);f.station(8.2,80,59);assert.equal(f.feedback.length,2);

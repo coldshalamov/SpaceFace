@@ -15,6 +15,8 @@ import * as THREE from 'three';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
+  createDynamicStream,
+  publishDynamicPrefix,
   markDynamicBufferItems,
   registerDynamicBufferOwner,
   unregisterDynamicBufferOwner,
@@ -29,12 +31,6 @@ import {
   releaseGasVolumeTextures,
 } from './gasVolumeMaterial.js';
 
-const ATTR_POSE = 0;
-const ATTR_SCALE = 1;
-const ATTR_TINT = 2;
-const ATTR_FILM = 3;
-const ATTR_OCCLUDE = 4;
-
 const CAPACITY = GAS_FAMILIES.reduce((sum, family) => sum + family.capacity, 0);
 const FAMILY_COUNT = GAS_FAMILIES.length;
 const _viewportScratch = new THREE.Vector2();
@@ -42,14 +38,6 @@ const _viewportScratch = new THREE.Vector2();
 function easeOutCubic(t) {
   const u = 1 - t;
   return 1 - u * u * u;
-}
-
-function dynamicAttribute(capacity, itemSize) {
-  const attribute = new THREE.InstancedBufferAttribute(
-    new Float32Array(capacity * itemSize), itemSize,
-  );
-  attribute.setUsage(THREE.DynamicDrawUsage);
-  return attribute;
 }
 
 class GasVolumeField {
@@ -68,16 +56,9 @@ class GasVolumeField {
     geometry.deleteAttribute('uv');
     this.geometry = geometry;
 
-    this._pose = dynamicAttribute(CAPACITY, 4);
-    this._scaleAttr = dynamicAttribute(CAPACITY, 4);
-    this._tint = dynamicAttribute(CAPACITY, 4);
-    this._film = dynamicAttribute(CAPACITY, 4);
-    this._occlude = dynamicAttribute(CAPACITY, 4);
-    geometry.setAttribute('aGasPose', this._pose);
-    geometry.setAttribute('aGasScale', this._scaleAttr);
-    geometry.setAttribute('aGasTint', this._tint);
-    geometry.setAttribute('aGasFilm', this._film);
-    geometry.setAttribute('aGasOcclude', this._occlude);
+    this._stream = createDynamicStream(geometry, CAPACITY, {
+      aGasPose: 4, aGasScale: 4, aGasTint: 4, aGasFilm: 4, aGasOcclude: 4,
+    });
 
     this.mesh = new THREE.InstancedMesh(geometry, this.material, CAPACITY);
     this.mesh.name = 'SF_VFX_gas_volumes';
@@ -110,13 +91,7 @@ class GasVolumeField {
     this.dynamicBufferOwner = registerDynamicBufferOwner(scene, {
       id: 'combat-gas-volumes',
       mesh: this.mesh,
-      attributes: [
-        { name: 'pose', attribute: this._pose },
-        { name: 'scale', attribute: this._scaleAttr },
-        { name: 'tint', attribute: this._tint },
-        { name: 'film', attribute: this._film },
-        { name: 'occlude', attribute: this._occlude },
-      ],
+      attributes: [{ name: 'gas', attribute: this._stream }],
     });
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
 
@@ -181,15 +156,12 @@ class GasVolumeField {
     // emit presents an already-warm program.
     this.mesh.visible = count > 0;
     if (this.dynamicBufferOwner) {
+      if (count) markDynamicBufferItems(this.dynamicBufferOwner, 0, 0, count);
       commitDynamicBufferOwner(this.dynamicBufferOwner, count);
       return;
     }
     this.mesh.count = count;
-    this._pose.needsUpdate = true;
-    this._scaleAttr.needsUpdate = true;
-    this._tint.needsUpdate = true;
-    this._film.needsUpdate = true;
-    this._occlude.needsUpdate = true;
+    publishDynamicPrefix(this._stream, count);
   }
 
   /**
@@ -468,6 +440,7 @@ class GasVolumeField {
     // far-to-near sequence has to be the attribute sequence for premultiplied over-blending to
     // composite correctly. The pool slot stays the CPU identity and never reaches the GPU.
     assertDynamicBufferOwnerWritable(this.dynamicBufferOwner);
+    const { aGasPose, aGasScale, aGasTint, aGasFilm, aGasOcclude } = this.geometry.attributes;
     for (let i = 0; i < drawLimit; i++) {
       const slot = this._order[drawStart + i];
       const familyIndex = this._familyIndex[slot];
@@ -485,19 +458,14 @@ class GasVolumeField {
       const opacity = this._peak[slot] * rise * fade * fade;
       const phase = family.cycles > 1 ? (t * family.cycles) % 1 : t;
 
-      this._pose.setXYZW(i, this._x[slot], this._y[slot], this._z[slot], this._heading[slot]);
-      this._scaleAttr.setXYZW(i, along, lateral, lateral, opacity);
-      this._tint.setXYZW(i, this._r[slot], this._g[slot], this._b[slot], phase);
-      this._film.setXYZW(i,
+      aGasPose.setXYZW(i, this._x[slot], this._y[slot], this._z[slot], this._heading[slot]);
+      aGasScale.setXYZW(i, along, lateral, lateral, opacity);
+      aGasTint.setXYZW(i, this._r[slot], this._g[slot], this._b[slot], phase);
+      aGasFilm.setXYZW(i,
         this._filmOffset[familyIndex], this._filmFrames[familyIndex],
         this._filmKey[familyIndex], this._seed[slot]);
-      this._occlude.setXYZW(i,
+      aGasOcclude.setXYZW(i,
         this._occX[slot], this._occY[slot], this._occZ[slot], this._occR[slot]);
-      markDynamicBufferItems(this.dynamicBufferOwner, ATTR_POSE, i);
-      markDynamicBufferItems(this.dynamicBufferOwner, ATTR_SCALE, i);
-      markDynamicBufferItems(this.dynamicBufferOwner, ATTR_TINT, i);
-      markDynamicBufferItems(this.dynamicBufferOwner, ATTR_FILM, i);
-      markDynamicBufferItems(this.dynamicBufferOwner, ATTR_OCCLUDE, i);
     }
 
     this.material.uniforms.uRadiance.value = this._radiance;

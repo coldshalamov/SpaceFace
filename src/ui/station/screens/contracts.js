@@ -17,7 +17,7 @@ import { contractsFrameHtml } from '../../views/stationFrames.js';
 // checks and probes query.
 import { COMMODITIES , COMMODITY_BY_ID as CMDTY } from '../../../data/commodities.js';
 import { MISSION_ATTENTION_KIND } from '../../../missions/missionAttention.js';
-import { economyReadView } from '../../../systems/economy.js';
+import { economyReadView } from '../../../systems/economyReadModel.js';
 import { FACTION_BY_ID as FAC } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
 import { SECTORS, SECTOR_NAME_BY_ID } from '../../../data/sectors.js';

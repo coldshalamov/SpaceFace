@@ -5,6 +5,7 @@ import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import {
   COMBAT_DRAW_ACQUISITION_CAPACITY, COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW,
 } from './combatDrawPacket.js';
+import { finite } from '../core/math.js';
 
 const COMMITTED_LINE = 1;
 const LEGACY_LINE = 2;
@@ -13,7 +14,6 @@ const REELING = 2;
 const HAS_LOAD = 4;
 const BOLUS = 64;
 const PHASES = [null, 'slack', 'capture', 'loaded', 'overload'];
-const finite = (value) => Number.isFinite(value) ? value : 0;
 
 // The joint and the visible fitting have different jobs. Never move the joint to
 // draw the cable. Both the table writer and the in-process presenter use this fit.

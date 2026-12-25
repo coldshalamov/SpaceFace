@@ -5,9 +5,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { displayFixture } from './helpers/displaySample.mjs';
-import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import {
-  createAsteroidInstancePool, disposeAsteroidInstancePool, readAsteroidTablePosition, registerAsteroidBaseLeaf, resolveAsteroidInstanceEntityId, syncAsteroidInstancePool,
+  asteroidChanges, beginRenderEntityFrame, classifyRenderEntity, createRenderEntityFrame, detachRenderEntity,
+} from '../src/render/renderEntityFrame.js';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
+import { setRockHitFlash } from '../src/render/forceLanguage/plowRim.js';
+import {
+  createAsteroidInstancePool, disposeAsteroidInstancePool, readAsteroidTablePosition, registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity, resolveAsteroidInstanceEntityId, syncAsteroidInstancePool,
 } from '../src/render/instanceLayer/instanceLayer.js';
 
 function rock(id, x, z) {
@@ -60,6 +64,43 @@ test('rock roots are posed from the render table at the presented moment', () =>
     assert.ok(Math.abs(mesh.instanceMatrix.array[12] - 21) < 1e-4, 'the drawn instance sits at the table pose');
   } finally {
     display.dispose();
+    disposeAsteroidInstancePool(pool);
+  }
+});
+
+test('rock selection, instance submission and colour observation share only the same frame and life', () => {
+  const { pool, make, camera } = setup();
+  try {
+    const entity = rock(5, 100, 40), root = make(entity, -999, -999);
+    const origin = { x: 80, z: 20 }, scratch = new THREE.Vector3();
+    root.userData.presentationOccupantGeneration = entity.occupantGeneration;
+    let calls = 0;
+    const presented = (id, out) => {
+      calls++;
+      out.x = entity.pos.x;
+      out.z = entity.pos.z;
+      out.rot = entity.rot;
+      return out;
+    };
+    const position = (frame, observed = null, reader = presented) => readAsteroidTablePosition(
+      pool, reader, origin, entity.id, 3, scratch, frame, observed,
+    );
+    assert.deepEqual(position(1).toArray(), [20, 3, 20]);
+    syncAsteroidInstancePool(pool, { camera, records: [entity], recordsDirty: true, origin, presented, poseFrame: 1 });
+    origin.x = 90;
+    assert.deepEqual(position(1, root).toArray(), [10, 3, 20]);
+    assert.equal(calls, 1, 'a rebase uses the raw sample without asking for the same pose again');
+    entity.pos.x = 110;
+    assert.equal(position(1).x, 20, 'a new selection always samples the producer');
+    entity.pos.x = 120;
+    root.userData.presentationOccupantGeneration++;
+    assert.equal(position(1, root).x, 30, 'a reused root cannot inherit its previous life');
+    entity.pos.x = 130;
+    assert.equal(position(2, root).x, 40);
+    entity.pos.x = 140;
+    assert.equal(position(2, root, (id, out) => presented(id, out)).x, 50);
+    assert.equal(calls, 5);
+  } finally {
     disposeAsteroidInstancePool(pool);
   }
 });
@@ -202,4 +243,89 @@ test('a camera pan reuses static transforms and compacts picks while a towed roc
   } finally {
     disposeAsteroidInstancePool(pool);
   }
+});
+
+test('camera motion and a moving rock retain the finish until a hit changes it', t => {
+  const { pool, make, camera } = setup();
+  t.after(() => disposeAsteroidInstancePool(pool));
+  const root = make(rock(1, 0, 0), 0, 0);
+  const options = { camera, records: [{ id: 1, renderDirty: true }], recordsDirty: true };
+  syncAsteroidInstancePool(pool, options);
+  const mesh = pool.variants[0].mesh;
+  let reads = 0;
+  Object.defineProperty(root.userData, 'powerPlowRim', { get() { reads++; return 0; } });
+  root.position.x = camera.position.x = 10;
+  syncAsteroidInstancePool(pool, options);
+  assert.equal(mesh.instanceMatrix.array[12], 10);
+  assert.equal(reads, 0, 'a pose edit alone should not repack the colour');
+  root.position.x = camera.position.x = 20;
+  setRockHitFlash(root, 0.5);
+  syncAsteroidInstancePool(pool, options);
+  assert.equal(mesh.instanceColor.getY(0), -1.5);
+  assert.equal(reads, 1, 'the appearance queue applies the hit once');
+});
+
+test('a stationary camera compacts removals and culls together before seating new and moving rocks', t => {
+  const { pool, make, camera } = setup();
+  t.after(() => disposeAsteroidInstancePool(pool));
+  const rows = Array.from({ length: 12 }, (_, i) => {
+    const entity = rock(i + 1, i + 1, 0);
+    const root = make(entity, entity.id, 0);
+    root.userData.powerPlowRim = entity.id / 16;
+    root.visible = entity.id !== 3;
+    return { id: entity.id, root, renderDirty: false };
+  });
+  const mesh = pool.variants[0].mesh;
+  function check(records, ids) {
+    const stats = syncAsteroidInstancePool(pool, { camera, records, recordsDirty: true });
+    assert.equal(stats.submitted, ids.length);
+    ids.forEach((id, slot) => {
+      assert.equal(resolveAsteroidInstanceEntityId(pool, mesh, slot), id);
+      assert.equal(mesh.instanceMatrix.array[slot * 16 + 12], rows[id - 1].root.position.x);
+      assert.equal(mesh.instanceColor.getX(slot), 1 + id / 16);
+    });
+    assert.equal(resolveAsteroidInstanceEntityId(pool, mesh, ids.length), null);
+    return stats.matrixEvaluations;
+  }
+  check(rows, [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  releaseAsteroidInstancesForEntity(pool, 5);
+  for (const id of [1, 2, 6, 9, 11]) rows[id - 1].root.visible = false;
+  rows[2].root.visible = true;
+  rows[7].root.position.x = 81;
+  const changes = [3, 9, 8, 2, 11, 1, 6].map(id => ({ id, renderDirty: true }));
+  assert.equal(check(changes, [4, 7, 8, 10, 12, 3]), 2, 'only a new and a moving rock need fresh poses');
+  rows[1].root.visible = true;
+  check([{ id: 2, renderDirty: true }], [4, 7, 8, 10, 12, 3, 2]);
+  camera.position.x = 100;
+  check([], [2, 3, 4, 7, 8, 10, 12]);
+});
+
+test('the frame passes sparse rock changes in roster order even after a reordered visit or release', t => {
+  const { pool, make, camera } = setup();
+  t.after(() => disposeAsteroidInstancePool(pool));
+  const frame = createRenderEntityFrame();
+  const rows = [1, 2, 3, 4, 5].map(id => {
+    const entity = rock(id, id, 0);
+    return { entity, root: make(entity, id, 0) };
+  });
+  function classify(list) {
+    beginRenderEntityFrame(frame);
+    for (const { entity, root } of list) classifyRenderEntity(frame, entity, root);
+    return asteroidChanges(frame);
+  }
+  const sync = records => syncAsteroidInstancePool(pool, { camera, records, recordsDirty: true });
+  assert.equal(sync(classify(rows)).submitted, 5);
+  assert.equal(classify(rows).length, 0);
+  rows[0].root.visible = rows[2].root.visible = false;
+  const hidden = classify(rows);
+  assert.deepEqual(hidden.map(r => r.id), [1, 3]);
+  assert.equal(sync(hidden).submitted, 3);
+  rows[0].root.visible = rows[2].root.visible = true;
+  sync(classify(rows.toReversed()));
+  const mesh = pool.variants[0].mesh;
+  assert.deepEqual(rows.map((_, i) => resolveAsteroidInstanceEntityId(pool, mesh, i)), [2, 4, 5, 1, 3]);
+  rows[2].root.position.x++;
+  classify(rows);
+  detachRenderEntity(frame, 3);
+  assert.equal(asteroidChanges(frame).length, 0);
 });

@@ -4,10 +4,7 @@
 // say versus the pod's own stamp.
 
 import { KESSLER_SCALE } from '../data/kessler.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** A jettisoned cargo pod is the deck's freight — the body the pilot sets down to weigh.
  *  Wrecks, drones and authored bodies are not cargo; a pod already read this visit is

@@ -2,16 +2,13 @@
 // Momentum is preserved. Control authority is reduced. This is not a stun.
 // Catalog identity lives in combatDefs (STATUS_DEFS). The helm reads stacks from there.
 
+import { finite } from '../core/math.js';
 import { CRYO_LOCK_STATUS_ID } from '../data/combatDefs.js';
 
 export { CRYO_LOCK_STATUS_ID };
 export const CRYO_LOCK_CONTROL_SCALE = 0.35;
 export const CRYO_LOCK_CONTROL_FLOOR = 0.2;
 export const CRYO_LOCK_DURATION_TICKS = 90;
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 /**
  * Control multiplier while Cryo Lock is active. Never reaches 0 — a zeroed helm is a stun.

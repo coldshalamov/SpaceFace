@@ -27,7 +27,6 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_278_OFFER_EVENT = 'plants:pl278:offer';
 export const PL_278_TAKEN_EVENT = 'plants:pl278:taken';
@@ -87,11 +86,7 @@ export function createWalkingLunch() {
   return {
     name: 'plantsPl278',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._cartId = null;
       this._bowlId = null;
       this._vendorId = null;
@@ -102,15 +97,7 @@ export function createWalkingLunch() {
       this._carriedSince = null;
       this._demandDays = new Map(); // day -> true, capped ledger
       this._goneElsewhere = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -289,12 +276,8 @@ export function createWalkingLunch() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== WALKING_LUNCH_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, WALKING_LUNCH_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(WALKING_LUNCH_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = WALKING_LUNCH_TUNING;
       this._ensureVendor(station);

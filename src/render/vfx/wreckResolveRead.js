@@ -22,6 +22,8 @@
 //
 // Sprites spawn through vfx.js's normal admission; no new pool, clock or randomness here.
 
+import { clamp } from '../../core/math.js';
+
 /** Sprite admission priority — a utility read, below combat bursts. */
 export const WRECK_RESOLVE_PRIORITY = 0.5;
 
@@ -33,10 +35,6 @@ export const WRECK_MARKER_MAX_S = 60;
 
 const MARKER_RGB = Object.freeze([0.84, 0.9, 1.0]);  // #d7e6ff — the belt's "scanner-lit" blue
 const CORE_RGB = Object.freeze([0.92, 0.96, 1.0]);   // white-hot landing core
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
 
 function css(rgb) {
   const c = (x) => Math.round(clamp(Number(x) || 0, 0, 1) * 255);

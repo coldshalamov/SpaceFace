@@ -43,6 +43,7 @@ import {
 } from './targetIdentity.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { LIFECYCLE, lifecycleOf } from './lifecycle.js';
+import { finiteXZ } from '../core/math.js';
 
 export const TARGET_REASON = Object.freeze({
   LINE_TARGET: 'line-target',
@@ -81,10 +82,6 @@ export function createTargetTruth() {
     _aim: { x: 0, z: 0 },
     _mark: { id: null, x: 0, z: 0, ageS: 0, expiresInS: 0 },
   };
-}
-
-function finiteXZ(p) {
-  return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 }
 
 function selectionEntity(state, id) {

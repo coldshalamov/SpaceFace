@@ -10,6 +10,7 @@
 // scheduler instead — rare, announced, and gone by the deadline, like a real transit.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { makeShipEntitySpec } from '../../systems/ships.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 365;
 export const trigger = deepFreeze({
@@ -29,14 +30,6 @@ export const trigger = deepFreeze({
 const CROSS_HOLD_WU = 160;      // "close enough to the pathfinder" → she coasts to a hold
 const CROSS_MAX_S = 60;         // the crossing never outlives its welcome
 const HOLD_S = 45;              // she holds at the pocket before the season turns
-
-function releaseToWorld(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 export const runtime = Object.freeze({
   fire(d, live, state) {
@@ -117,7 +110,7 @@ export const runtime = Object.freeze({
       for (const esc of d.entsOf(live, 'escort')) {
         if (esc && esc.data && esc.data.despawnAt == null) esc.data.despawnAt = now + 30;
       }
-      releaseToWorld(live);
+      releaseSquadToWorld(live);
       return d.abort(live, 'grandee_missing');
     }
     // Hull observation establishes damage, never its author. Healing is not damage.
@@ -168,7 +161,7 @@ export const runtime = Object.freeze({
           kind: 'traffic', source: 'lane-control', sourceRef: `grandee:${live.id}`,
           eventId: `grandee:cleared:${live.id}`,
         });
-        releaseToWorld(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, (w.hitSeen || w.damaged) ? 'transit_harried' : 'transit_over', { speak: true });
       }
     }
@@ -191,7 +184,7 @@ export const runtime = Object.freeze({
       for (const esc of d.entsOf(live, 'escort')) {
         if (esc && esc.data && esc.data.despawnAt == null) esc.data.despawnAt = d.now() + 30;
       }
-      releaseToWorld(live);
+      releaseSquadToWorld(live);
       if (p.byPlayer === true) d.rep('faction_mts', -8, 'grandee_lost');
       d.emit('news:publish', {
         text: 'THE GRANDEE IS GONE: the Grandee of Helion did not clear the pocket. The lane she named is quieter, and nobody is pretending otherwise.',

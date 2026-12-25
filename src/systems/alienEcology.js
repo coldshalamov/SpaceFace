@@ -84,7 +84,7 @@ import { materializePlayerHullEcho, handlePlayerHullEchoEvent, tickPlayerHullEch
 import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan, bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { queryTypes } from '../core/entityQuery.js';
-import { fittedModuleDefs, hasFittedModuleFlag } from '../core/fittedModules.js';
+import { fittedModuleDefs, fittedReductionMultiplier, hasFittedModuleFlag } from '../core/fittedModules.js';
 import { addCargo, removeCargo, sellableCargoQuantity } from './cargo.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
 import { commodityIsBiohazard, COMMODITY_BY_ID } from '../data/commodities.js';
@@ -1793,8 +1793,8 @@ function tickHullExposure(world, state, ae, sectorId, player, dt) {
   if (player && player.pos) {
     const local = world._toLocal ? world._toLocal(player.pos, sectorId) : player.pos;
     const c = pointContaminationAt(state, sectorId, local.x, local.z);
-    const filterMult = exposureFilterMult(state);
     if (c > 0.2) {
+      const filterMult = exposureFilterMult(state);
       ae.exposure = Math.min(1, (ae.exposure || 0) + c * EXPOSURE_MODEL.gainPerSecPerC * filterMult * dt);
     } else {
       ae.exposure = Math.max(0, (ae.exposure || 0) - EXPOSURE_MODEL.decayPerSec * dt);
@@ -2328,11 +2328,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
 // signature: alert radii and stimulus accrual both scale down.
 function stealthMult(state) {
   try {
-    let mult = 1;
-    for (const def of fittedModuleDefs(state)) {
-      const m = def && def.mods && def.mods.stealthBioMult;
-      if (Number.isFinite(m) && m > 0) mult = Math.min(mult, m);
-    }
+    let mult = fittedReductionMultiplier(state, 'stealthBioMult');
     // AE-207 quiet-passage edge: a bought signal profile masks the hull for its window.
     const ae = state && state.world && state.world.alienEcology;
     if (ae && ae.stealthWindowUntil > (Number(state.simTime) || 0)) mult *= 0.35;
@@ -2343,12 +2339,7 @@ function stealthMult(state) {
 // AE-076 — fitted filter stacks (mods.bioFilterMult on utility modules) throttle accrual.
 function exposureFilterMult(state) {
   try {
-    let mult = 1;
-    for (const def of fittedModuleDefs(state)) {
-      const m = def && def.mods && def.mods.bioFilterMult;
-      if (Number.isFinite(m) && m > 0) mult = Math.min(mult, m);
-    }
-    return mult;
+    return fittedReductionMultiplier(state, 'bioFilterMult');
   } catch (_) { return 1; }
 }
 

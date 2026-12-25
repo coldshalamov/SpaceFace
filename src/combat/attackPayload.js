@@ -105,30 +105,38 @@ export function resolvePayload(spec, context = {}) {
     && context.targetId != null
     && context.tetherAnchorId != null
     && context.targetId === context.tetherAnchorId;
+  return copyResolved(payloadTemplate(spec, generation, context.hasBounced, tetherOn));
+}
+
+// Generation, bounce and tether change tags or damage, never the status
+// list. A fired round only needs fresh status rows, not another channel bag.
+export function appendProjectileStatuses(spec, out) {
+  const statuses = payloadTemplate(spec, 0, false, false).statuses;
+  for (const status of statuses) out.push({ id: status.id, stacks: status.stacks });
+}
+
+function payloadTemplate(spec, generation, hasBounced, tetherOn) {
   if (!spec || typeof spec !== 'object') {
     payloadNormalizations += 1;
-    return computeResolvedPayload(spec, generation, context.hasBounced, tetherOn);
+    return computeResolvedPayload(spec, generation, hasBounced, tetherOn);
   }
-  const key = `${generation > 0 ? 'c' : '-'}${context.hasBounced ? 'b' : '-'}${tetherOn ? 't' : '-'}`;
+  const key = (generation > 0 ? 4 : 0) | (hasBounced ? 2 : 0) | (tetherOn ? 1 : 0);
   let buckets = payloadBucketsBySpec.get(spec);
-  if (!buckets) {
-    buckets = new Map();
-    payloadBucketsBySpec.set(spec, buckets);
-  }
-  const cached = buckets.get(key);
+  if (!buckets) payloadBucketsBySpec.set(spec, buckets = []);
+  const cached = buckets[key];
   if (cached) {
     payloadCacheHits += 1;
-    return copyResolved(cached);
+    return cached;
   }
   payloadNormalizations += 1;
-  const template = computeResolvedPayload(spec, generation, context.hasBounced, tetherOn);
+  const template = computeResolvedPayload(spec, generation, hasBounced, tetherOn);
   Object.freeze(template.channels);
   for (const status of template.statuses) Object.freeze(status);
   Object.freeze(template.statuses);
   Object.freeze(template.tags);
   Object.freeze(template);
-  buckets.set(key, template);
-  return copyResolved(template);
+  buckets[key] = template;
+  return template;
 }
 
 /** Coupling multiplier authored on Gravity Marked — the same number fields.js consumes. */

@@ -3,11 +3,13 @@ import { LAST_SHIFT as C, LAST_SHIFT_POS, LAST_SHIFT_LEGACY_POS, LAST_SHIFT_CLUE
   lastShiftBodyKey, lastShiftFactIds, lastShiftReport, freshLastShiftRecord } from '../data/lastShift.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
-import { resolveDockRange } from '../core/dockRange.js';
+import { resolveDockRange, resolveEntityDockRange } from '../core/dockRange.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
-import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { refreshEntityPhysicsIndex } from '../core/entityIndex.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityAdmission.js';
 import { queryLane } from '../core/entityQuery.js';
+import { jsonClone } from '../core/jsonTree.js';
+import { distXZOrInfinity } from '../core/math.js';
 
 
 
@@ -31,9 +33,7 @@ function recorderReturnRefusal(reason, status) {
 }
 
 const terminal = new Set(['destroyed', 'salvaged', 'returned']);
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const bearingTo = (from, to) => (Math.round(Math.atan2(to.x - from.x, -(to.z - from.z)) * 180 / Math.PI) + 360) % 360;
-const clone = value => JSON.parse(JSON.stringify(value));
 const LEGACY_POSE_EPSILON = 0.02;
 const nearPoint = (a, b) => a && b && Number.isFinite(a.x) && Number.isFinite(a.z)
   && Math.hypot(a.x - b.x, a.z - b.z) <= LEGACY_POSE_EPSILON;
@@ -124,10 +124,10 @@ export const lastShift = {
         && r.id === `${C.siteId}:archive:r${r.revision}` && Number.isFinite(r.at) && r.at >= 0
         && JSON.stringify(lastShiftFactIds(r.clueIds)) === JSON.stringify(r.clueIds)
         && r.clueIds.length > 0 && r.clueIds.every(id => row.knownClueIds.includes(id))
-        && r.text === lastShiftReport(r.clueIds, r.destroyedClueIds || [])).slice(-16).map(clone);
+        && r.text === lastShiftReport(r.clueIds, r.destroyedClueIds || [])).slice(-16).map(jsonClone);
       if (raw.recorderReturn?.id === `${C.siteId}:recorder:return` && row.bodies.recorder?.status === 'returned'
         && typeof raw.recorderReturn.stationId === 'string' && Number.isFinite(raw.recorderReturn.at)) {
-        row.recorderReturn = clone(raw.recorderReturn);
+        row.recorderReturn = jsonClone(raw.recorderReturn);
       }
     }
     row.surfaced ||= row.knownClueIds.length > 0;
@@ -149,7 +149,7 @@ export const lastShift = {
     for (let i = 0; i < ids.length; i++) this.ctx.helpers.removeEntity(ids[i]);
     this._bindings.clear(); this._adopt(null); this._nextTick = 0; this._lastReturnOffer = null; this._restoring = false; this._nextCueAt = 0; this._revisitPending = false;
   },
-  serialize() { this._capture(); return clone(this._row); },
+  serialize() { this._capture(); return jsonClone(this._row); },
   deserialize(row) { this._bindings.clear(); this._adopt(row); this._nextTick = 0; },
   afterContinue() {
     this._find('fairlead');
@@ -230,7 +230,7 @@ export const lastShift = {
     // carry them on the combat list until the player is inside the discovery range.
     const player = this.state.entities.get(this.state.playerId);
     if (!player || player.alive === false || !player.pos
-      || distance(player.pos, LAST_SHIFT_POS) > C.discoveryRangeWu) return;
+      || distXZOrInfinity(player.pos, LAST_SHIFT_POS) > C.discoveryRangeWu) return;
     for (const clue of LAST_SHIFT_CLUES) {
       const record = this._row.bodies[clue.id];
       if (terminal.has(record?.status) || this._find(clue.id)) continue;
@@ -269,10 +269,10 @@ export const lastShift = {
   _approach() {
     const player = this.state.entities.get(this.state.playerId);
     if (this.state.world?.currentSectorId !== C.sectorId || !player?.alive
-      || distance(player.pos, LAST_SHIFT_POS) > C.discoveryRangeWu || this.state.simTime < this._nextCueAt) return;
+      || distXZOrInfinity(player.pos, LAST_SHIFT_POS) > C.discoveryRangeWu || this.state.simTime < this._nextCueAt) return;
     let cue = null;
     if (!this._row.surfaced) {
-      cue = { id: `${C.siteId}:approach`, text: `LAST SHIFT — optional wreckage beside the working seam: bearing ${bearingTo(player.pos, LAST_SHIFT_POS)}°, ${Math.round(distance(player.pos, LAST_SHIFT_POS))} m. Select a source and pulse scan within 320 m, or keep mining.` };
+      cue = { id: `${C.siteId}:approach`, text: `LAST SHIFT — optional wreckage beside the working seam: bearing ${bearingTo(player.pos, LAST_SHIFT_POS)}°, ${Math.round(distXZOrInfinity(player.pos, LAST_SHIFT_POS))} m. Select a source and pulse scan within 320 m, or keep mining.` };
     } else if (this._revisitPending) {
       const filed = this._row.receipts.at(-1);
       if (filed && filed.id !== this._row.lastRevisitReceiptId) cue = { id: filed.id,
@@ -290,8 +290,8 @@ export const lastShift = {
   _scan(payload) {
     if (this._restoring || this.state.mode !== 'flight') return;
     const player = this.state.entities.get(this.state.playerId);
-    if (!player?.alive || !payload?.pos || distance(player.pos, payload.pos) > 1) return;
-    if (distance(payload.pos, LAST_SHIFT_POS) <= C.discoveryRangeWu && this.state.world?.currentSectorId === C.sectorId) {
+    if (!player?.alive || !payload?.pos || distXZOrInfinity(player.pos, payload.pos) > 1) return;
+    if (distXZOrInfinity(payload.pos, LAST_SHIFT_POS) <= C.discoveryRangeWu && this.state.world?.currentSectorId === C.sectorId) {
       this._row.discovered = true;
       if (!this._row.rumorHeard) {
         this._row.rumorHeard = true;
@@ -304,7 +304,7 @@ export const lastShift = {
     if (this._restoring) return { ok: false, reason: 'restoring' };
     const e = this.state.entities.get(entityId), player = this.state.entities.get(this.state.playerId);
     const id = e?.data?.lastShiftClueId, clue = lastShiftClue(id);
-    if (!player?.alive || !clue || e !== this._find(id) || distance(e?.pos, player?.pos) > C.scanRangeWu) return { ok: false, reason: 'out_of_range' };
+    if (!player?.alive || !clue || e !== this._find(id) || distXZOrInfinity(e?.pos, player?.pos) > C.scanRangeWu) return { ok: false, reason: 'out_of_range' };
     this._row.discovered = true;
     if (!this._row.knownClueIds.includes(id)) {
       this._row.knownClueIds = lastShiftFactIds([...this._row.knownClueIds, id]); this._row.revision++;
@@ -348,7 +348,7 @@ export const lastShift = {
       const manifest = resolveCollisionProxyManifest(station);
       const anchor = manifest?.docking ? resolveDockAnchor(station, manifest, player) : station.pos;
       if (!anchor) continue;
-      const range = distance(player.pos, anchor);
+      const range = distXZOrInfinity(player.pos, anchor);
       if (!best || range < best.range) best = { station, anchor, range };
     }
     const count = stations.length;
@@ -424,7 +424,7 @@ export const lastShift = {
     const prior = this._filedAccount();
     if (prior) {
       this.bus.emit('toast', { text: `LAST SHIFT — this ${prior.clueIds.length}/3 source account is already filed.`, kind: 'info', ttl: 3 });
-      return { ok: true, duplicate: true, receipt: clone(prior) };
+      return { ok: true, duplicate: true, receipt: jsonClone(prior) };
     }
     const receipt = { id, revision: this._row.revision, clueIds: [...this._row.knownClueIds],
       destroyedClueIds: [...this._row.destroyedClueIds], text: lastShiftReport(this._row.knownClueIds, this._row.destroyedClueIds),
@@ -435,16 +435,16 @@ export const lastShift = {
         ? 'THE LAST SHIFT — three sources support a deliberate cargo release to save the tug and carrier.'
         : `THE LAST SHIFT — ${receipt.clueIds.length}/3 sources filed; final sequence remains incomplete.`,
       evidence: receipt.clueIds.map(clueId => ({ sourceId: lastShiftBodyKey(clueId) })) });
-    this.bus.emit('lastShift:archived', clone(receipt));
+    this.bus.emit('lastShift:archived', jsonClone(receipt));
     this.bus.emit('toast', { text: `LAST SHIFT filed — ${receipt.clueIds.length}/3 sources. No salvage or recovery payment was added.`, kind: 'good', ttl: 4 });
-    return { ok: true, receipt: clone(receipt) };
+    return { ok: true, receipt: jsonClone(receipt) };
   },
   _returnEligibility() {
     if (this._restoring) return { ok: false, reason: 'restoring' };
     if (this._row.recorderReturn) return { ok: false, reason: 'already_returned' };
     const recorder = this._find('recorder'), player = this.state.entities.get(this.state.playerId);
     if (!recorder || recorder.data.persistenceOwner !== C.persistenceOwner || !player?.alive) return { ok: false, reason: 'recorder_missing' };
-    const receiver = resolveDockRange(this.state), recorderReceiver = resolveDockRange({ ...this.state, playerId: recorder.id });
+    const receiver = resolveDockRange(this.state), recorderReceiver = resolveEntityDockRange(this.state, recorder.id);
     if (!receiver.station || recorderReceiver.station !== receiver.station) return { ok: false, reason: 'receiver_range' };
     const attachments = getCombatKernel(this.ctx).attachments;
     const line = attachments.listForEntity(player.id).find(a => a.state === 'active'
@@ -477,9 +477,9 @@ export const lastShift = {
         bodyKey: lastShiftBodyKey('recorder'), at: this.state.simTime || 0 };
       this.ctx.helpers.removeEntity(gate.recorder.id); this._bindings.delete('recorder');
       this._guidanceStation = null;
-      this.bus.emit('lastShift:recorderReturned', clone(this._row.recorderReturn));
+      this.bus.emit('lastShift:recorderReturned', jsonClone(this._row.recorderReturn));
       this.bus.emit('toast', { text: 'LAST SHIFT — original recorder accepted by the local archive. Its remaining salvage value was preserved as evidence; no second payment.', kind: 'good', ttl: 5 });
-      this._offer(); return { ok: true, receipt: clone(this._row.recorderReturn) };
+      this._offer(); return { ok: true, receipt: jsonClone(this._row.recorderReturn) };
     } finally { this._pendingReturn = false; }
   },
   update(_dt, state) {

@@ -5,6 +5,7 @@ import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { applyAsteroidFieldPresentationDelta } from '../src/world/asteroidField.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import {
   createPresentationWorld,
@@ -61,6 +62,26 @@ function bind(world, value) {
   return { handle, mesh };
 }
 
+test('full and sliced publications retain every new row across growth and retire only absences', () => {
+  for (const paced of [false, true]) {
+    const world = createPresentationWorld({ capacity: 16 });
+    const rows = Array.from({ length: 72 }, (_, i) => entity(i + 1));
+    function publish(sample) {
+      if (paced) {
+        for (const _ of world.updateFromEntitiesSteps(sample, null, null, 7)) { /* resume */ }
+      } else world.updateFromEntities(sample);
+    }
+    publish([...rows, rows[68]]);
+    assert.equal(world.activeCount, 72);
+    assert.equal(world.diagnostics.duplicateIdRejects, 1);
+    const handle = world.handleForEntityId(70);
+    publish(rows.slice(20));
+    assert.equal(world.activeCount, 52);
+    assert.ok(world.isHandleValid(handle));
+    world.dispose();
+  }
+});
+
 test('PresentationWorld reuses dense slots without accepting stale handles', () => {
   const world = createPresentationWorld({ capacity: 16, cellSize: 64 });
   const first = entity(7, { x: 12 });
@@ -79,6 +100,77 @@ test('PresentationWorld reuses dense slots without accepting stale handles', () 
   assert.equal(world.isHandleValid(firstHandle), false);
   assert.equal(world.isHandleValid(replacementHandle), true);
   assert.equal(world.activeCount, 1);
+});
+
+test('worker endpoints own interpolation while static placements and a settled ship stay clean', () => {
+  const world = createPresentationWorld();
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const display = createDisplaySample();
+  const ship = { ...entity(3), occupantGeneration: 27 };
+  const slot = world.allocateEntity(ship).slot;
+  const rock = world.allocateEntity(entity(7, { type: 'asteroid', x: 91 })).slot;
+  function send(tick, x) {
+    ship.pos.x = x;
+    writer.writeTick(stateFor([ship]), tick, tick / 60, tick);
+    const { snapshot } = reader.read(tick);
+    const applied = world.applySharedPoseTable(snapshot, true, reader);
+    display.publish(world, snapshot.simTime, 1, { active: true, tableReader: reader, snapshot });
+    return applied;
+  }
+  send(1, 10);
+  assert.equal(send(2, 22), 1);
+  assert.equal(world.poseHasDelta(slot), true);
+  display.sample(1.5 / 60);
+  assert.ok(Math.abs(display.presentedPose(3).x - 16) < 1e-5);
+  assert.equal(send(3, 22), 1, 'one final sample at rest');
+  assert.equal(world.poseHasDelta(slot), false);
+  assert.equal(send(4, 22), 0);
+  assert.equal(world.x[rock], 91);
+  assert.equal(world.doomed[rock], 0);
+  display.dispose();
+  world.dispose();
+});
+
+test('an accepted roster bypasses static room rows and reuses the grid endpoint until a local write', () => {
+  const world = createPresentationWorld();
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const display = createDisplaySample();
+  const ship = { ...entity(3, { x: 17, bank: 0.1 }), occupantGeneration: 20 };
+  const room = { ...entity(8, { type: 'fx', x: 45 }), dressingResident: true };
+  const slot = world.allocateEntity(ship).slot;
+  world.allocateRecord({ entityId: room.id, generation: 1, sequence: 1, x: room.pos.x }, room);
+  const late = world.allocateRecord({ entityId: 9, generation: 1, sequence: 9 }, entity(9)).slot;
+  let roomVisits = 0, reads = 0, lookups = 0;
+  Object.defineProperty(room, 'dressingResident', { get() { roomVisits++; return true; } });
+  const owner = { rowOf(snapshot, id) { lookups++; return reader.rowOf(snapshot, id); } };
+  function send(tick, journalEnd) {
+    writer.writeTick(stateFor([ship]), tick, tick / 60, tick);
+    const { snapshot } = reader.read(tick);
+    const counted = { ...snapshot, journalEnd, rows: new Proxy(snapshot.rows, {
+      get(target, key) { if (key === '3') reads++; return target[key]; },
+    }) };
+    world.applySharedPoseTable(counted, true, owner);
+    display.publish(world, counted.simTime, 1, { active: true, tableReader: owner, snapshot: counted });
+  }
+  send(1, 7);
+  assert.equal(world.doomed[late], 0);
+  reads = roomVisits = 0;
+  ship.pos.x = 18;
+  send(2, 9);
+  assert.equal(world.doomed[late], 1, 'an unchanged roster still retires newly covered births');
+  assert.equal(display.presentedPose(8).x, 45);
+  assert.equal(display.presentedPose(3).x, 18);
+  assert.equal(reads, 1, 'one read for grid and mesh combined');
+  assert.equal(roomVisits + lookups, 0, 'room owns its position without a table visit or fallback lookup');
+  world.refreshVisibleEntity(slot, { ...ship, pos: { x: 12, y: 0, z: 0 } });
+  assert.equal(world.x[slot], 12);
+  assert.equal(display.presentedPose(3).x, 18, 'a local rewrite cannot replace the selected worker endpoint');
+  display.dispose();
+  world.dispose();
 });
 
 test('live pose bindings follow reordered rows, late births, remints and reused local slots', () => {
@@ -200,7 +292,7 @@ test('stepped clear does not retire a same-id replacement minted while it is pau
   assert.deepEqual(special, [replacementHandle.slot], 'special-force membership stays intact');
 });
 
-test('PresentationWorld retains previous/current pose and settles interpolation from live state', () => {
+test('PresentationWorld signals active and settled interpolation from live state', () => {
   const world = createPresentationWorld({ capacity: 16 });
   const ship = entity(1, {
     x: 20,
@@ -215,9 +307,7 @@ test('PresentationWorld retains previous/current pose and settles interpolation 
   const handle = world.allocateEntity(ship, 1);
   const slot = handle.slot;
 
-  assert.equal(world.prevX[slot], 16);
   assert.equal(world.x[slot], 20);
-  assert.equal(world.prevRot[slot], 0.5);
   assert.equal(world.rot[slot], 0.8);
   assert.equal(world.poseHasDelta(slot), true);
 
@@ -266,7 +356,7 @@ test('PresentationPublisher applies journal ranges idempotently and rebuilds gen
   frame.journalEnd = 3;
   assert.equal(publisher.consume(frame).applied, 1);
   const firstSlot = world.getSlotForEntityId(first.id);
-  assert.equal(world.prevX[firstSlot], 2);
+  assert.equal(world.poseHasDelta(firstSlot), true);
   assert.equal(world.x[firstSlot], 6);
 
   journal.recordDestroy(3, second);
@@ -338,6 +428,75 @@ test('PresentationQueries return deterministic visible handles and exact transit
     returned.newlyVisibleSlots.map((slot) => world.entityIds[slot]),
     [20],
   );
+});
+
+test('camera pans reuse the same grid coverage but reevaluate exact visibility', () => {
+  const world = createPresentationWorld({ cellSize: 128 });
+  const near = entity(5, { x: 48 }), far = entity(3, { x: 480 });
+  const other = entity(2, { x: 30 });
+  for (const row of [near, far, other]) world.allocateEntity(row, 1);
+  bind(world, near);
+  bind(world, far);
+  const queries = createPresentationQueries(world);
+  const sweep = (x, contactIds) => queries.query({ bounds: { x, z: 0, halfX: 40, halfZ: 40 }, contactIds })
+    .visibleSlots.map(s => world.entityIds[s]);
+  const collect = world.collectSpecialSlots;
+  let collections = 0;
+  world.collectSpecialSlots = out => { collections++; return collect(out); };
+  assert.deepEqual(sweep(0), []);
+  assert.deepEqual(sweep(5), [5]);
+  assert.equal(collections, 1, 'no second collection within the same cells');
+  world.unbindMesh(near.id);
+  bind(world, other);
+  assert.deepEqual(sweep(6), [2], 'same bound count, different slots');
+  assert.deepEqual(sweep(7, new Set([3])), [2, 3]);
+  assert.deepEqual(sweep(8), [2]);
+  far.flags.forceRender = true;
+  world.refreshVisibleEntity(world.getSlotForEntityId(3), far);
+  assert.deepEqual(sweep(9), [2, 3], 'out-of-grid force flag');
+  far.flags.forceRender = false;
+  world.refreshVisibleEntity(world.getSlotForEntityId(3), far);
+  assert.deepEqual(sweep(10), [2]);
+  far.pos.x = 120;
+  world.refreshVisibleEntity(world.getSlotForEntityId(3), far, 4);
+  assert.deepEqual(sweep(11), [2]);
+  world.refreshVisibleEntity(world.getSlotForEntityId(3), far, 70);
+  assert.deepEqual(sweep(12), [2, 3], 'an expanded radius reaches the camera inside the same cells');
+});
+
+test('cell relinks inside a view preserve its candidates but contact and camera changes still decide visibility', () => {
+  const world = createPresentationWorld({ cellSize: 64 });
+  const ship = entity(5, { x: 10 }), edge = entity(3, { x: 186 }), far = entity(1, { x: -600 });
+  for (const body of [ship, edge, far]) {
+    world.allocateEntity(body, 1);
+    bind(world, body);
+  }
+  const main = createPresentationQueries(world);
+  const other = createPresentationQueries(world);
+  const view = (x, ids = [], query = main) => query.query({
+    bounds: { x, z: 0, halfX: 128, halfZ: 40 },
+    contactIds: new Set(ids),
+  }).visibleSlots.map(slot => world.entityIds[slot]);
+  const move = (body, x) => {
+    body.pos.x = x;
+    world.refreshVisibleEntity(world.getSlotForEntityId(body.id), body);
+  };
+  let collections = 0;
+  const collect = world.collectSpecialSlots;
+  world.collectSpecialSlots = out => { collections++; return collect(out); };
+  assert.deepEqual(view(0), [5]);
+  move(ship, 75);
+  move(far, -540);
+  assert.deepEqual(view(1, [3, 5]), [3, 5]);
+  assert.deepEqual(view(2, [5, 3]), [3, 5]);
+  assert.deepEqual(view(3), [5]);
+  assert.equal(collections, 1, 'neither mover crossed the perimeter and contacts were already candidates');
+  assert.deepEqual(view(-540, [], other), [1]);
+  move(far, 90);
+  assert.deepEqual(view(2), [1, 5], 'a second camera cannot retain a stale list for the first');
+  move(ship, 250);
+  assert.deepEqual(view(1), [1], 'the old cell left the retained set');
+  assert.deepEqual(view(0, [5]), [1, 5], 'an off-grid contact still bypasses the rectangle');
 });
 
 test('PresentationQueries admit a contact-band body the camera rectangle excludes', () => {

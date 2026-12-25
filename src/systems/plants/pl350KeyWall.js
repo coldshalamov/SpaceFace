@@ -23,7 +23,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_350_BORROWED_EVENT = 'plants:pl350:borrowed';
 export const PL_350_RETURNED_EVENT = 'plants:pl350:returned';
@@ -57,10 +56,7 @@ export const KEY_WALL_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the key wall's position off the station. */
 export function wallPosition(stationPos, tuning = KEY_WALL_TUNING) {
@@ -89,11 +85,7 @@ export const pl350KeyWall = {
   name: 'plantsPl350',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._wallId = null;
     this._keyIds = [];
@@ -102,39 +94,20 @@ export const pl350KeyWall = {
     this._toldLockAt = new Map();
     this._reserveGiven = new Set();
     this._rehangAt = null;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._holders.clear();
     this._lockedUntil.clear();
     this._toldLockAt.clear();
     this._reserveGiven.clear();
     this._rehangAt = null;
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._holders.clear();
-    this._lockedUntil.clear();
-    this._toldLockAt.clear();
-    this._reserveGiven.clear();
-    this._rehangAt = null;   // a new game restarts simTime: no stale beat may block borrowing
+    this._clearLedger();   // a new game restarts simTime: no stale beat may block borrowing
     this._drop();
   },
 
@@ -151,10 +124,6 @@ export const pl350KeyWall = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, KEY_WALL_TUNING.stationId, true);
-  },
 
   _ensureWall(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
@@ -223,16 +192,8 @@ export const pl350KeyWall = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== KEY_WALL_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(KEY_WALL_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const wallPos = this._ensureWall(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!wallPos || !player || player.alive === false || !player.pos) return;

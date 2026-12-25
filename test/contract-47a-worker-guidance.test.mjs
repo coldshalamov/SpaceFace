@@ -26,7 +26,9 @@ test('scene preparation and fresh flight both bind 47-A to the authored rim boul
       { kind: 'rpc', id: 'boot', op: 'newGameBoot', args: { opts: { seed: 4242 } } });
     assert.equal(boot.rpcAcks.find(row => row.id === 'boot')?.result?.ok, true);
     const prepared = structuredClone(state.nav.waypoint);
-    assert.equal(prepared.recoverySource.slotId, 'boulder:helios_boulder_rim');
+    // Commit ad61020c66 moved the 47-A recovery mark from the rim boulder to the towable sample wreck beside it.
+    assert.equal(prepared.contract47aSample, true);
+    assert.equal(state.missions.active.find(row => row.id === prepared.missionId)?.params?.sampleSource?.slotId, 'boulder:helios_boulder_rim');
     const flight = await send(2, boot.journalEnd, { kind: 'mode', mode: 'flight' });
     const mission = state.missions.active.find(row => row.id === prepared.missionId);
     const source = state.entityList.find(entity => entity.data?.asteroidSlotId === mission.params.sampleSource.slotId);
@@ -38,8 +40,10 @@ test('scene preparation and fresh flight both bind 47-A to the authored rim boul
     assert.equal(state.nav.waypoint.markerId, 'onboarding:tether');
     assert.equal(state.nav.waypoint.onboarding, true);
     assert.equal(mission.params.sampleSource.slotId, 'boulder:helios_boulder_rim');
-    assert.equal(source.occupantGeneration, prepared.stable.stamp.occupantGeneration);
-    assert.equal(state.entities.get(prepared.targetEntityId).alive, true);
+    const sampleBody = state.entities.get(prepared.targetEntityId);
+    assert.equal(sampleBody.data.contract47aSample, true);
+    assert.equal(sampleBody.occupantGeneration, prepared.stable.stamp.occupantGeneration);
+    assert.equal(sampleBody.alive, true);
 
     const domains = new Map([['nav', { waypoint: prepared }]]);
     for (const update of flight.domainUpdates.filter(update => update.segs[0] === 'nav')) {

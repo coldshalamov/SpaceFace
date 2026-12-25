@@ -69,6 +69,32 @@ function coldFrom(warm, options = {}) {
   return cold;
 }
 
+test('unseen arena walls do not consume tactical save bindings or change a held plan', t => {
+  const warm = host();
+  t.after(() => warm.tactical.destroy());
+  step(warm, 0); step(warm, 1);
+  const before = warm.tactical.serialize();
+  assert.ok(before);
+  assert.deepEqual(new Set(before.bindings.map(row => row.id)), new Set([1, ...IDS]));
+  for (let i = 0; i < 301; i++) {
+    const id = 'arena-wall-' + i;
+    warm.state.entities.set(id, { id, type: 'station', alive: true, occupantGeneration: i + 1,
+      data: { roomOwner: 'arena', roomSolidId: id, roomDynamic: false } });
+  }
+  assert.deepEqual(warm.tactical.serialize(), before);
+});
+
+test('the tactical save cap counts escaped text and accepts a large plan that actually fits', t => {
+  const warm = host();
+  t.after(() => warm.tactical.destroy());
+  step(warm, 0); step(warm, 1);
+  const state = warm.tactical.brain.director.state;
+  state.notes = Array(100).fill('x'.repeat(2048));
+  assert.ok(warm.tactical.serialize());
+  state.notes.fill('\u0000'.repeat(2048));
+  assert.equal(warm.tactical.serialize() === null, true);
+});
+
 test('cold committed warning uses the restored record and emits once after repeated hold/release', () => {
   const warm = host(); let cold;
   try {

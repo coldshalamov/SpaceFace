@@ -7,6 +7,7 @@
 // shoot a pod beside a pursuer, latch one and sling it, shove a raider into the line, clothesline
 // a chase pair across the tail, or just scoop the freight while everyone else burns.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 350;
 export const trigger = deepFreeze({
@@ -63,13 +64,6 @@ function raiderCentroid(ships) {
 
 // Release the cast to world ownership without despawn stamps — the raid resolving must not
 // delete the fleeing courier or the raiders mid-fight; they keep being world entities.
-function releaseSquadToWorld(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 // The authored hold is finite. Traffic's damage spill keeps the legacy flat hold
 // and standard manifest in sync; use the smaller available count if either changed.

@@ -6,6 +6,7 @@
 // Beat the tug to the wreck and the lane hears about it (PL-111). Cut its line and the wreck
 // drops free (PL-185) — and the tug goes home.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PL09_DISPATCHED_EVENT = 'plants:pl09:tugDispatched';
 export const PL09_BEAT_EVENT = 'plants:pl111:beatTug';
 export const PL09_CUT_EVENT = 'plants:pl185:lineCut';
@@ -61,10 +62,7 @@ export const pl09RecoveryTug = {
     this._resolved = new Set(); // wreckIds already settled — claimed, cut or delivered; never re-dispatched
     this._nextScanAt = -Infinity;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('tether:cut', (p) => this._onLineEvent(p, 'cut'));
     on('tether:broken', (p) => this._onLineEvent(p, 'broken'));
     on('sector:exit', () => this._releaseLease('sector_exit'));
@@ -160,6 +158,9 @@ export const pl09RecoveryTug = {
     for (const e of list) {
       if (!e || e.type !== 'ship' || e.alive === false || !e.pos) continue;
       if (e.id === state.playerId || e === wreck) continue;
+      // The refinery tender is mid-service at a named client; an unpaid ambient tow never pulls it off
+      // that duty (towed from there it drags along the refinery's own hull).
+      if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(e)) continue;
       const d = Math.hypot(e.pos.x - wreck.pos.x, e.pos.z - wreck.pos.z);
       if (d > PL09_TUNING.leaseRangeWu) continue;
       const destPos = { x: wreck.pos.x + 400, z: wreck.pos.z + 400 };
@@ -184,8 +185,7 @@ export const pl09RecoveryTug = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this._releaseLease('destroy');
     this.state = null;
     this.bus = null;

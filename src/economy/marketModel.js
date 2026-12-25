@@ -21,10 +21,9 @@ import { averageBoundedPrice } from './economyMath.js';
 import { stationInfo, toleratesContraband } from './stationMarketProfile.js';
 import { pressureRecipesForRegion } from './regionalSupply.js';
 import { worldEventShopRowsForStation } from '../data/worldEvents.js';
+import { clamp, lerp } from '../core/math.js';
 
 const TAU = Math.PI * 2;
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-const lerp = (a, b, t) => a + (b - a) * t;
 
 export const PRICE_BAND_LO = 0.35;   // final mid clamp vs basePrice
 export const PRICE_BAND_HI = 2.80;

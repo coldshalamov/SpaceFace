@@ -54,20 +54,13 @@ export function createPl126KeepingIt() {
     // update() opens with a pure guard on this same sector.
     sectors: Object.freeze([KEEPING_IT_TUNING.sectorId]),
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._busId = null;
       this._hatId = null;
       this._wearing = false;
       this._kept = false;
       this._returned = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => { this._wearing = false; });
       on('save:loaded', () => { this._wearing = false; });
       on('game:new', () => this._resetSession());

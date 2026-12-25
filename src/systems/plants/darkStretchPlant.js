@@ -56,38 +56,17 @@ export const darkStretchPlant = {
   modes: ['flight'],
   name: 'plants132',
 
+  ...encounter.traffic,
+  _memoryCap: DARK_STRETCH_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('entity:killed', (p) => this._onKilled(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const hauler = this._entity(enc.haulerId);
     const player = this._player();
     if (!hauler || hauler.alive === false) return;
@@ -129,21 +108,7 @@ export const darkStretchPlant = {
     if (arrived) this._arrive(enc, hauler, now);
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= DARK_STRETCH_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _spawnBeacon(pos, scanLabel) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -265,10 +230,6 @@ export const darkStretchPlant = {
     this.bus.emit(DARK_STRETCH_EVENT, { kind: 'hauler_dead', haulerId: p.id, t: this._now() });
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
-
   _reset(reason) {
     for (const id of [...(this._owned ? this._owned.keys() : [])]) {
       releaseTrafficReaction(this, this._entity(id));
@@ -280,7 +241,5 @@ export const darkStretchPlant = {
     }
   },
 
-  _comms: encounter.trafficComms,
   _say: encounter.say,
-  _cue: encounter.spatialCue,
 };

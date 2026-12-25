@@ -24,7 +24,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_281_BOLTS_EVENT = 'plants:pl281:bolts';
 export const PL_281_REFILL_EVENT = 'plants:pl281:refill';
@@ -82,11 +81,7 @@ export function createLooseBolts() {
   return {
     name: 'plantsPl281',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._gateId = null;
       this._chalkId = null;
       this._boxId = null;
@@ -98,14 +93,7 @@ export function createLooseBolts() {
       this._keepS = 0;
       this._carriedDay = -1;
       this._witnessed = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -240,12 +228,8 @@ export function createLooseBolts() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== LOOSE_BOLTS_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, LOOSE_BOLTS_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(LOOSE_BOLTS_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = LOOSE_BOLTS_TUNING;
       const day = boltDayOf(now, t);

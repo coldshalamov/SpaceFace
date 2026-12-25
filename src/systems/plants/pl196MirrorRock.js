@@ -66,21 +66,14 @@ export function createPl196MirrorRock() {
     // update() opens with a pure guard on this same sector.
     sectors: Object.freeze([MIRROR_ROCK_TUNING.sectorId]),
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._rockId = null;
       this._placedFor = null;
       this._marks = 0;
       this._lastSeenReflected = null;
       this._wasInRange = false;
       this._lastBeatAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', () => { this._marks += 1; });
       on('beacon:deployed', () => { this._marks += 1; });
       on('plants:pl175:tagged', () => { this._marks += 1; });

@@ -4,6 +4,7 @@ import { raceRecordKey, racingLoadoutCategory } from './racingSteer.js';
 import { circuitLaps } from './racingGeometry.js';
 import { hash32 } from '../core/rng.js';
 import { racingStorage, RACING_GHOST_STORAGE_KEY } from '../save/store/racingStorage.js';
+import { wrapAngleAtan2 } from '../core/math.js';
 
 export { RACING_GHOST_STORAGE_KEY };
 // Bump for changes to racing physics/assist tuning, independently of the file schema.
@@ -17,7 +18,6 @@ const plain = o => !!o && typeof o === 'object' && !Array.isArray(o)
   && (Object.getPrototypeOf(o) === Object.prototype || Object.getPrototypeOf(o) === null);
 const id = s => typeof s === 'string' && s.length > 0 && s.length <= 240
   && /^[a-zA-Z0-9_.:@|+\-]+$/.test(s) && !['__proto__','constructor','prototype'].includes(s);
-const angle = a => Math.atan2(Math.sin(a),Math.cos(a));
 const round = x => Math.round(x*1000000)/1000000;
 const within = (n,lo,hi) => finite(n) && n>=lo && n<=hi;
 const onlyKeys = (o,keys) => Object.keys(o).every(k=>keys.includes(k));
@@ -207,12 +207,12 @@ function reject(current,reason) { current.ended=true;current.record=null;return 
 function sample(player,time,origin) {
   const pos=player?.pos;
   if(!pos||![pos.x,pos.z,player.rot].every(finite)||!within(pos.y??0,-10000,10000))return null;
-  return [round(time),round(pos.x-origin[0]),round(pos.z-origin[1]),angle(round(angle(player.rot))),round(pos.y||0)];
+  return [round(time),round(pos.x-origin[0]),round(pos.z-origin[1]),wrapAngleAtan2(round(wrapAngleAtan2(player.rot))),round(pos.y||0)];
 }
 function lerpSample(a,b,t,out=[]) {
   const f=b[0]>a[0]?Math.max(0,Math.min(1,(t-a[0])/(b[0]-a[0]))):0;
   out[0]=round(t);out[1]=round(a[1]+(b[1]-a[1])*f);out[2]=round(a[2]+(b[2]-a[2])*f);
-  out[3]=angle(round(angle(a[3]+angle(b[3]-a[3])*f)));out[4]=round(a[4]+(b[4]-a[4])*f);return out;
+  out[3]=wrapAngleAtan2(round(wrapAngleAtan2(a[3]+wrapAngleAtan2(b[3]-a[3])*f)));out[4]=round(a[4]+(b[4]-a[4])*f);return out;
 }
 
 /** Call once per simulation step, after gate scoring; finish after raceClean is resolved. */
@@ -275,7 +275,7 @@ export function sampleRacingGhost(tape,elapsed,out={}) {
   while(lo+1<hi){const mid=(lo+hi)>>1;if(rows[mid][0]<=elapsed)lo=mid;else hi=mid;}
   const a=rows[lo],b=rows[hi],f=b[0]>a[0]?Math.max(0,Math.min(1,(elapsed-a[0])/(b[0]-a[0]))):0;
   out.x=tape.origin[0]+a[1]+(b[1]-a[1])*f;out.z=tape.origin[1]+a[2]+(b[2]-a[2])*f;
-  out.heading=angle(a[3]+angle(b[3]-a[3])*f);out.y=a[4]+(b[4]-a[4])*f;return out;
+  out.heading=wrapAngleAtan2(a[3]+wrapAngleAtan2(b[3]-a[3])*f);out.y=a[4]+(b[4]-a[4])*f;return out;
 }
 /** Quarry Hook line for this elapsed second, or null. Older tapes have no `tethers`. */
 export function sampleRacingGhostLine(tape,elapsed,out={}){

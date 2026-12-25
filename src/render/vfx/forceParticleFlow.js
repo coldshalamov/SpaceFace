@@ -1,13 +1,13 @@
 import * as THREE from 'three';
+import { createDynamicStream, publishDynamicPrefix } from '../dynamicBufferRanges.js';
 import { materialFieldsForScene } from './materialEnvironment.js';
 import { registerMaterialOwner, unregisterMaterialOwner, createMaterialContactRead } from './materialDirector.js';
 import { MATERIAL_FLOW_KINDS as KINDS, MATERIAL_FLOW_RECIPES } from './livingVfxCatalog.js';
 import { MATERIAL_STATE_SIZE, seedMaterialParcel, settleMaterialParcel, advanceMaterialParcel, writeMaterialPosition } from './materialFlow.js';
-import { BatchedParticleRenderer, ParticleSystem, ConstantValue, RenderMode } from 'three.quarks';
+import { BatchedParticleRenderer, ParticleSystem, ConstantValue, RenderMode, SpriteBatch } from 'three.quarks';
+import { finite, clampNumber } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 // Cosmetic event/ordinal stream. No shared/global RNG state, including Quarks emitters.
 function unit(seed, ordinal) {
   let n = (Math.trunc(seed * 65536) ^ Math.imul(ordinal + 1, 0x9e3779b1)) >>> 0;
@@ -113,8 +113,8 @@ class TransportBehavior {
     // Parcel body is a readable mote, not a screen-wide cloth strip. Large registered
     // fields (170-600 WU) stop growing their individual parcels past hull scale.
     const parcelRadius = Math.min(event.radius, 55);
-    m[11] = clamp(parcelRadius * (0.065 + variety * 0.055), 0.65, 6.5);
-    m[12] = clamp(m[11] * (0.085 + unit(event.seed, ordinal * 3 + 2) * 0.015), 0.055, 1.20);
+    m[11] = clampNumber(parcelRadius * (0.065 + variety * 0.055), 0.65, 6.5);
+    m[12] = clampNumber(m[11] * (0.085 + unit(event.seed, ordinal * 3 + 2) * 0.015), 0.055, 1.20);
     if (event.kind === 9) m[12] = m[11] * (0.16 + variety * 0.045);
     m[13] = event.halfAngle; m[14] = event.halfWidth;
     p.life = event.life * (0.74 + variety * 0.26);
@@ -133,7 +133,7 @@ class TransportBehavior {
       m[6] = Math.max(3, auraRadius * 1.25);
       m[7] = phase + auraCandidate * 1.73;
       m[9] = Math.min(1.5, event.strength * 1.18);
-      m[11] = clamp(auraRadius * 0.85, 1.6, 7.0);
+      m[11] = clampNumber(auraRadius * 0.85, 1.6, 7.0);
       m[12] = m[11] * (0.075 + unit(event.seed, ordinal * 3 + 4) * 0.02);
       p.life = Math.min(p.life, 0.42 + variety * 0.20);
       p.age = Math.min(p.life, event.age);
@@ -194,11 +194,32 @@ class TransportBehavior {
   frameUpdate() {} reset() {}
 }
 
+// Quarks still owns the mesh, material and particle system. Every parcel
+// here is already in world space, and this renderer has one bounded emitter.
+// Pack its mesh attributes and motion history together, skipping SpriteBatch's
+// local-space transform walk and five separate uploads.
+class TransportBatch extends SpriteBatch {
+  buildExpandableBuffers() {
+    // SpriteBatch calls this during construction, before the emitter attaches.
+    this.maxParticles = this.settings.instancingGeometry.userData.transportCapacity;
+    this.stream = createDynamicStream(this.geometry, this.maxParticles, {
+      aFlowShape: 4, aFlowTail: 3, aFlowMid: 3,
+      offset: 3, color: 4, rotation: 4, size: 3, uvTile: 1,
+    });
+  }
+  update() {
+    const { system } = this.flow;
+    this.geometry.instanceCount = system.emitter.visible && this.systems.has(system) ? system.particleNum : 0;
+    this.flow._publishShape();
+  }
+}
+
 /** Bounded, seeded parcel transport on the production Quarks mesh runtime. Parent must be identity. */
 export class ForceParticleFlow {
   constructor(parent, { capacity = 384 } = {}) {
-    this.capacity = clamp(Math.floor(finite(capacity, 384)), 1, 2048);
+    this.capacity = clampNumber(Math.floor(finite(capacity, 384)), 1, 2048);
     this.disposed = false; this.ordinal = 0; this.reducedMotion = false; this.reducedFlash = false;
+    this._pending = false;
     this.event = { kind: 0, x: 0, y: 0.5, z: 0, dx: 1, dz: 0, radius: 10, seed: 0, strength: 1, life: 0.8,
       halfAngle: 0.56, halfWidth: 52, age: 0, environment: null };
     this.stats = { emitted: 0, dropped: 0, updates: 0, aura: 0 };
@@ -214,21 +235,17 @@ export class ForceParticleFlow {
       emissionOverTime: new ConstantValue(0), emissionOverDistance: new ConstantValue(0),
       worldSpace: true, renderMode: RenderMode.Mesh, instancingGeometry: this.geometry,
       material: this.material, behaviors: [this.behavior], renderOrder: 17 });
+    // Supply the matching batch before addSystem registers the system with
+    // the renderer. Quarks retains its normal removal and disposal path.
+    this.geometry.userData.transportCapacity = this.capacity;
+    this.batch = new TransportBatch(this.system.getRendererSettings());
+    this.batch.flow = this;
+    this.flowStream = this.batch.stream;
+    this.renderer.batches.push(this.batch);
+    this.renderer.add(this.batch);
     this.renderer.addSystem(this.system);
-    // addSystem already registered the exact renderer settings. Leaving this constructor flag
-    // set makes Quarks delete/re-add during Map.forEach, advancing the first live frame twice.
+    // Avoid deleting and re-adding the registered system on its first live step.
     this.system.neededToUpdateRender = false;
-    this.batch = this.renderer.batches[this.renderer.systemToBatchIndex.get(this.system)];
-    this.batch.maxParticles = this.capacity; this.batch.setupBuffers();
-    this.flowShape = new Float32Array(this.capacity * 4);
-    this.flowShapeAttribute = new THREE.InstancedBufferAttribute(this.flowShape, 4).setUsage(THREE.DynamicDrawUsage);
-    this.batch.geometry.setAttribute('aFlowShape', this.flowShapeAttribute);
-    this.flowTail = new Float32Array(this.capacity * 3); this.flowMid = new Float32Array(this.capacity * 3);
-    this.flowTailAttribute = new THREE.InstancedBufferAttribute(this.flowTail, 3).setUsage(THREE.DynamicDrawUsage);
-    this.flowMidAttribute = new THREE.InstancedBufferAttribute(this.flowMid, 3).setUsage(THREE.DynamicDrawUsage);
-    this.batch.geometry.setAttribute('aFlowTail', this.flowTailAttribute);
-    this.batch.geometry.setAttribute('aFlowMid', this.flowMidAttribute);
-    // Quarks owns instancing and transforms; this response only filters the actual leaf silhouette.
     const mat = this.batch.material;
     mat.name = 'SF_FilteredForceParticleTransport'; mat.toneMapped = false;
     mat.uniforms.uFlowViewportHeight = { value: 800 };
@@ -304,10 +321,10 @@ export class ForceParticleFlow {
     event.kind = code; event.x = x; event.y = finite(y, 0.5); event.z = z;
     event.dx = finite(dx, 1) / len; event.dz = finite(dz) / len;
     if (!event.dx && !event.dz) event.dx = 1;
-    event.radius = clamp(finite(radius, 10), 0.2, 2000); event.seed = finite(seed);
-    event.strength = clamp(finite(strength, 1), 0, 3); event.life = clamp(finite(life, 0.8), 0.08, 3);
+    event.radius = clampNumber(finite(radius, 10), 0.2, 2000); event.seed = finite(seed);
+    event.strength = clampNumber(finite(strength, 1), 0, 3); event.life = clampNumber(finite(life, 0.8), 0.08, 3);
     event.age = Math.max(0, finite(age));
-    event.halfAngle = clamp(finite(halfAngle, 0.56), 0.001, 1.55);
+    event.halfAngle = clampNumber(finite(halfAngle, 0.56), 0.001, 1.55);
     event.halfWidth = Math.max(0.001, finite(halfWidth, 52));
     event.environment = environment;
     this.ordinal = 0;
@@ -321,37 +338,45 @@ export class ForceParticleFlow {
         this.system.particles[i] = this.system.particles[last]; this.system.particles[last] = expired;
       } else i++;
     }
-    // Callers emit after their update phase. Publish this burst immediately, including when
-    // the next simulation frame is paused; uploading is not a lifecycle/transport step.
+    // Standalone bursts draw immediately. A composer publishes the combined
+    // transport and all its new bursts after the final emitter on this frame.
+    if (this.live > first) this._pending = true;
     if (!deferUpload) this.publish();
     this.stats.emitted += Math.max(0, this.live - first);
     return this.live - first;
   }
   publish() {
-    if (this.disposed) return;
+    if (this.disposed || !this._pending) return;
     this.batch.update();
-    this._publishShape();
     this.renderer.visible = this.live > 0;
+    this._pending = false;
   }
   _publishShape() {
     registerMaterialOwner(this);
     const light = this.contactLight; light.active = false; light.intensity = 0;
-    const data = this.flowShape;
-    for (let i = 0; i < this.live; i++) {
-      const p = this.system.particles[i], k = p.forceKinematics, j = i * 4;
+    const { array: data, stride } = this.flowStream;
+    const count = this.live;
+    for (let i = 0; i < count; i++) {
+      const p = this.system.particles[i], k = p.forceKinematics, j = i * stride;
       data[j] = k[12];
       data[j + 1] = this.reducedFlash ? 0 : k[8];
       data[j + 2] = k[6]; data[j + 3] = p.forceFlow[0];
       const m = p.forceFlow, tail = Math.max(18, 18 + (k[50] - 1) * 3), mid = Math.min(30, tail);
       // Displayed history is a mote-length read, not a spoke from the field edge to its
       // centre. The parcel's transported position and collision response stay truthful.
-      const q = i * 3, R = Math.min(m[6], 6), c = m[4], sn = m[5];
+      const R = Math.min(m[6], 6), c = m[4], sn = m[5];
       let dx = (k[tail] - k[0]) * R, dz = (k[tail + 2] - k[2]) * R;
-      this.flowTail[q] = c * dx - sn * dz; this.flowTail[q + 1] = (k[tail + 1] - k[1]) * R;
-      this.flowTail[q + 2] = sn * dx + c * dz;
+      data[j + 4] = c * dx - sn * dz; data[j + 5] = (k[tail + 1] - k[1]) * R;
+      data[j + 6] = sn * dx + c * dz;
       dx = (k[mid] - k[0]) * R; dz = (k[mid + 2] - k[2]) * R;
-      this.flowMid[q] = c * dx - sn * dz; this.flowMid[q + 1] = (k[mid + 1] - k[1]) * R;
-      this.flowMid[q + 2] = sn * dx + c * dz;
+      data[j + 7] = c * dx - sn * dz; data[j + 8] = (k[mid + 1] - k[1]) * R;
+      data[j + 9] = sn * dx + c * dz;
+      const { position, color, rotation, size } = p;
+      data[j + 10] = position.x; data[j + 11] = position.y; data[j + 12] = position.z;
+      data[j + 13] = color.x; data[j + 14] = color.y; data[j + 15] = color.z; data[j + 16] = color.w;
+      data[j + 17] = rotation.x; data[j + 18] = rotation.y; data[j + 19] = rotation.z; data[j + 20] = rotation.w;
+      data[j + 21] = size.x; data[j + 22] = size.y; data[j + 23] = size.z;
+      data[j + 24] = p.uvTile;
       // Only material that really touched a retained body, or a body-local telekinetic
       // aura mote, may request local reflected light. One shared slot still owns it.
       const aura = p.forceAura === true;
@@ -368,14 +393,7 @@ export class ForceParticleFlow {
         light.range = Math.min(aura ? 160 : 75, Math.max(aura ? 56 : 16, p.forceFlow[6] * (aura ? 1.6 : .45)));
       }
     }
-    if (this.live) {
-      this.flowShapeAttribute.clearUpdateRanges();
-      this.flowShapeAttribute.addUpdateRange(0, this.live * 4);
-      this.flowShapeAttribute.needsUpdate = true;
-      this.flowTailAttribute.clearUpdateRanges(); this.flowTailAttribute.addUpdateRange(0, this.live * 3);
-      this.flowMidAttribute.clearUpdateRanges(); this.flowMidAttribute.addUpdateRange(0, this.live * 3);
-      this.flowTailAttribute.needsUpdate = this.flowMidAttribute.needsUpdate = true;
-    }
+    publishDynamicPrefix(this.flowStream, count);
   }
   inspect() {
     let contacts = 0;
@@ -385,6 +403,8 @@ export class ForceParticleFlow {
   }
   update(dt, { reducedMotion = false, reducedFlash = false, deferUpload = false } = {}) {
     if (this.disposed) return;
+    // The flash setting also controls the shape stream and contact light on pause.
+    if (this.live && this.reducedFlash !== reducedFlash) this._pending = true;
     this.reducedMotion = reducedMotion; this.reducedFlash = reducedFlash;
     if (!Number.isFinite(dt) || dt <= 0 || !this.live) return;
     registerMaterialOwner(this);
@@ -400,10 +420,11 @@ export class ForceParticleFlow {
       if (this.renderer.systemToBatchIndex.has(this.system)) this.system.update(step);
       remaining -= step;
     }
+    this._pending = true;
     if (!deferUpload) this.publish();
   }
-  reproject(dx, dz) {
-    if (this.disposed || !Number.isFinite(dx) || !Number.isFinite(dz)) return;
+  reproject(dx, dz, deferUpload = false) {
+    if (!this.live || !Number.isFinite(dx) || !Number.isFinite(dz)) return;
     for (let i = 0; i < this.live; i++) {
       const p = this.system.particles[i]; p.forceFlow[1] += dx; p.forceFlow[3] += dz;
       p.position.x += dx; p.position.z += dz;
@@ -411,11 +432,12 @@ export class ForceParticleFlow {
       const n = p.forceContactCount | 0, c = p.forceContacts;
       for (let j = 0; j < n; j++) { c[j * CONTACT_STRIDE] += dx; c[j * CONTACT_STRIDE + 1] += dz; }
     }
-    // Upload without advancing lifecycle or transport, including paused origin shifts.
-    this.batch.update(); this._publishShape();
+    this._pending = true;
+    if (!deferUpload) this.publish();
   }
   clear() {
     if (this.disposed) return;
+    this._pending = false;
     this.system.particleNum = 0; this.batch.geometry.instanceCount = 0; this.renderer.visible = false;
     this.contactLight.active = false; this.contactLight.intensity = 0;
   }

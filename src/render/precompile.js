@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { releaseStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -18,7 +18,7 @@ import {
   setManifestLeanProbe,
   swarmRunEnemyIds,
 } from './contentManifest.js';
-import { currentResidencyContextGeneration } from './residencyManager.js';
+import { currentResidencyContextGeneration } from './gpuResidency.js';
 import { leanPassesEnabled } from './leanDrawProof.js';
 import { createVisualFactory } from './visualFactory.js';
 import { installVisualOverrides } from './visualOverrides.js';
@@ -50,7 +50,7 @@ import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { opticCellBodyMaterial } from './opticCellPresentation.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
 import { compileScenePipelinesForRenderTarget } from './pipelineReadiness.js';
-import { noteShadowCensusLightMutation } from './residencyManager.js';
+import { noteShadowCensusLightMutation } from './shadowAdmission.js';
 import { nocturneForScene } from './nocturne/bridge.js';
 import { createBeaconLampPrecompileMesh } from './beaconLampLife.js';
 import { arenaMaterials } from './arenaFinish.js';
@@ -59,7 +59,6 @@ import { createCanonicalShaderWarmupGroup } from './canonicalMaterials.js';
 import { createStatusMatterPrewarmGroup } from './vfx/statusMatterVfx.js';
 import { createFireHazardPrewarmGroup } from './vfx/hazardFireVfx.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const COMPILE_GRID_SPACING = 92;
 export const POINT_LIGHT_BUDGET_STAGING_NAME = 'SF_Precompile_EventLight_Staging';
 const compiledShipKeysByRenderer = new WeakMap();
@@ -1680,15 +1679,13 @@ function addCommonRockShadowDepthWarmups(root, commonRockWarmup) {
   root.userData.commonRockShadowDepthWarm = true;
   const shadowRoot = getCommonRockShadowDepthRoot(root);
   const layouts = [
-    { id: 'shadow-depth-map-instanced', mapped: true, instanced: true },
-    { id: 'shadow-depth-map-mesh', mapped: true, instanced: false },
-    { id: 'shadow-depth-solid-mesh', mapped: false, instanced: false },
+    { id: 'shadow-depth-solid-instanced', instanced: true },
+    { id: 'shadow-depth-solid-mesh', instanced: false },
   ];
   for (let index = 0; index < layouts.length; index++) {
     const layout = layouts[index];
     const geometry = new THREE.PlaneGeometry(2, 2);
     const material = new THREE.MeshDepthMaterial({
-      map: layout.mapped ? warmupTexture([128, 128, 128, 255]) : null,
       // WebGLShadowMap flips ordinary FrontSide casters to BackSide for PCF shadow rendering.
       side: THREE.BackSide,
     });

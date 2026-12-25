@@ -61,12 +61,25 @@ const AUTHORED_MODEL_TUNING = Object.freeze({
 });
 
 export function resolveFlightProfile(e, stateOrMode = null) {
+  const profile = { mode: null, model: {} };
+  return resolveProfile(e, stateOrMode, profile, profile.model, true);
+}
+
+// Steering consumes only the numbers before processing the next hull. Keep
+// both scratch records private to that reader. No model identity or revision
+// check can miss an in-place equipment, mode, damage or cruise change.
+export function createFlightProfileReader() {
+  const profile = {}, model = {};
+  return (entity, state) => resolveProfile(entity, state, profile, model, false);
+}
+
+function resolveProfile(e, stateOrMode, profile, model, retainExtras) {
   const mode = normalizeMode(
     typeof stateOrMode === 'string'
       ? stateOrMode
       : stateOrMode && stateOrMode.settings && stateOrMode.settings.controls && stateOrMode.settings.controls.flightMode
   );
-  const model = buildRuntimeModel(e);
+  buildRuntimeModel(e, model, retainExtras);
   const classTuning = model.authoredFlightModel
     ? AUTHORED_MODEL_TUNING
     : (CLASS_TUNING[model.flightClass] || CLASS_TUNING.scout);
@@ -80,43 +93,37 @@ export function resolveFlightProfile(e, stateOrMode = null) {
     DEFAULT_FLIGHT_TUNING.turnRateCap
   );
 
-  const profile = {
-    mode,
-    model,
-    flightClass: model.flightClass,
-    mass: finiteNonNegative(model.mass, 18),
-    inertia: finiteNonNegative(model.inertia, 1),
-    maxYawRate,
-    angularAccel: finiteNonNegative(model.angularAccel, maxYawRate * 8) * classTuning.turn * modeTuning.yawAssistScale,
-    angularBrake: finiteNonNegative(model.angularBrake, maxYawRate * 14) * classTuning.brake * modeTuning.yawAssistScale,
-    mainAccel: finiteNonNegative(model.mainAccel, baseThrust) * classTuning.accel,
-    reverseAccel: finiteNonNegative(model.reverseAccel, baseThrust * DEFAULT_FLIGHT_TUNING.reverseThrustScale) * classTuning.accel,
-    strafeAccel: finiteNonNegative(model.strafeAccel, baseThrust * DEFAULT_FLIGHT_TUNING.strafeThrustScale) * classTuning.strafe,
-    linearDrag: finiteNonNegative(model.linearDrag, baseDrag) * modeTuning.linearDragScale,
-    lateralDrag: finiteNonNegative(model.lateralDrag, baseDrag * 0.45) * modeTuning.lateralAssistScale,
-    assistStrength: finiteNonNegative(model.assistStrength, 1.1) * classTuning.assist * modeTuning.lateralAssistScale,
-    reverseBrake: finiteNonNegative(model.reverseBrake, 2.4) * modeTuning.reverseBrakeScale,
-    maxSpeed: finiteNonNegative(model.maxSpeed, baseMaxSpeed),
-    boostMult: finiteNonNegative(model.boostMult, DEFAULT_FLIGHT_TUNING.boostThrustMult),
-    boostMaxSpeedMult: finiteNonNegative(model.boostMaxSpeedMult, DEFAULT_FLIGHT_TUNING.boostMaxSpeedMult),
-    normalMaxSpeedMult: finiteNonNegative(model.normalMaxSpeedMult, DEFAULT_FLIGHT_TUNING.normalMaxSpeedMult),
-    bankMax: finiteNonNegative(model.bankMax, DEFAULT_FLIGHT_TUNING.bankMax),
-    bankFactor: finiteNonNegative(model.bankFactor, finiteNonNegative(e && e.bankFactor, 0.6)),
-  };
+  profile.mode = mode;
+  profile.flightClass = model.flightClass;
+  profile.mass = finiteNonNegative(model.mass, 18);
+  profile.inertia = finiteNonNegative(model.inertia, 1);
+  profile.maxYawRate = maxYawRate;
+  profile.angularAccel = finiteNonNegative(model.angularAccel, maxYawRate * 8) * classTuning.turn * modeTuning.yawAssistScale;
+  profile.angularBrake = finiteNonNegative(model.angularBrake, maxYawRate * 14) * classTuning.brake * modeTuning.yawAssistScale;
+  profile.mainAccel = finiteNonNegative(model.mainAccel, baseThrust) * classTuning.accel;
+  profile.reverseAccel = finiteNonNegative(model.reverseAccel, baseThrust * DEFAULT_FLIGHT_TUNING.reverseThrustScale) * classTuning.accel;
+  profile.strafeAccel = finiteNonNegative(model.strafeAccel, baseThrust * DEFAULT_FLIGHT_TUNING.strafeThrustScale) * classTuning.strafe;
+  profile.linearDrag = finiteNonNegative(model.linearDrag, baseDrag) * modeTuning.linearDragScale;
+  profile.lateralDrag = finiteNonNegative(model.lateralDrag, baseDrag * 0.45) * modeTuning.lateralAssistScale;
+  profile.assistStrength = finiteNonNegative(model.assistStrength, 1.1) * classTuning.assist * modeTuning.lateralAssistScale;
+  profile.reverseBrake = finiteNonNegative(model.reverseBrake, 2.4) * modeTuning.reverseBrakeScale;
+  profile.maxSpeed = finiteNonNegative(model.maxSpeed, baseMaxSpeed);
+  profile.boostMult = finiteNonNegative(model.boostMult, DEFAULT_FLIGHT_TUNING.boostThrustMult);
+  profile.boostMaxSpeedMult = finiteNonNegative(model.boostMaxSpeedMult, DEFAULT_FLIGHT_TUNING.boostMaxSpeedMult);
+  profile.normalMaxSpeedMult = finiteNonNegative(model.normalMaxSpeedMult, DEFAULT_FLIGHT_TUNING.normalMaxSpeedMult);
+  profile.bankMax = finiteNonNegative(model.bankMax, DEFAULT_FLIGHT_TUNING.bankMax);
+  profile.bankFactor = finiteNonNegative(model.bankFactor, finiteNonNegative(e && e.bankFactor, 0.6));
 
   // Cruise engagement multipliers (spec2/02 §1): only for the player entity while cruising.
   if (stateOrMode && typeof stateOrMode === 'object' && e && e.id === stateOrMode.playerId) {
     const playerState = safeStatePlayer(stateOrMode);
     const c = playerState && playerState.cruise;
     if (c && c.phase === 'cruising') {
-      return {
-        ...profile,
-        maxSpeed: profile.maxSpeed * 4.0,
-        mainAccel: profile.mainAccel * 2.5,
-        maxYawRate: profile.maxYawRate * 0.25,
-        angularAccel: profile.angularAccel * 0.25,
-        angularBrake: profile.angularBrake * 0.25,
-      };
+      profile.maxSpeed *= 4;
+      profile.mainAccel *= 2.5;
+      profile.maxYawRate *= 0.25;
+      profile.angularAccel *= 0.25;
+      profile.angularBrake *= 0.25;
     }
   }
   return profile;
@@ -129,37 +136,46 @@ function safeStatePlayer(state) {
   return descriptor.value && typeof descriptor.value === 'object' ? descriptor.value : null;
 }
 
-function buildRuntimeModel(e) {
+const NO_MODEL = Object.freeze({});
+
+function buildRuntimeModel(e, model, retainExtras) {
   const derived = e && e.data && e.data.derived;
-  const saved = (e && e.flightModel) || (derived && derived.flightModel) || {};
-  const authoredFlightModel = !!((e && e.flightModel) || (derived && derived.flightModel));
+  const saved = e?.flightModel || derived?.flightModel || NO_MODEL;
   const flightClass = saved.flightClass || (derived && derived.flightClass) || (e && e.flightClass) || inferFlightClass(e);
   const thrust = finiteNonNegative(e && e.thrust, finiteNonNegative(saved.mainAccel, 40));
   const turnRate = finiteNonNegative(e && e.turnRate, 3);
   const mass = finiteNonNegative(e && e.mass, finiteNonNegative(saved.mass, 18));
   const drag = finiteNonNegative(e && e.drag, 1.2);
   const maxSpeed = finiteNonNegative(e && e.maxSpeed, 120);
-  return Object.assign({
-    flightClass,
-    mass,
-    inertia: finiteNonNegative(saved.inertia, Math.max(1, mass / Math.max(0.35, turnRate))),
-    mainAccel: thrust,
-    reverseAccel: thrust * DEFAULT_FLIGHT_TUNING.reverseThrustScale,
-    strafeAccel: thrust * DEFAULT_FLIGHT_TUNING.strafeThrustScale,
-    angularAccel: Math.max(8, turnRate * 8),
-    angularBrake: Math.max(16, turnRate * 14),
-    maxYawRate: Math.min(turnRate * DEFAULT_FLIGHT_TUNING.turnRateMult, DEFAULT_FLIGHT_TUNING.turnRateCap),
-    linearDrag: drag,
-    lateralDrag: drag * 0.45,
-    assistStrength: 1.15,
-    reverseBrake: 2.4,
-    maxSpeed,
-    boostMult: DEFAULT_FLIGHT_TUNING.boostThrustMult,
-    boostMaxSpeedMult: DEFAULT_FLIGHT_TUNING.boostMaxSpeedMult,
-    normalMaxSpeedMult: DEFAULT_FLIGHT_TUNING.normalMaxSpeedMult,
-    bankMax: DEFAULT_FLIGHT_TUNING.bankMax,
-    bankFactor: e && e.bankFactor != null ? e.bankFactor : 0.6,
-  }, saved, { flightClass, authoredFlightModel });
+  model.flightClass = flightClass;
+  model.mass = mass;
+  model.inertia = finiteNonNegative(saved.inertia, Math.max(1, mass / Math.max(0.35, turnRate)));
+  model.mainAccel = thrust;
+  model.reverseAccel = thrust * DEFAULT_FLIGHT_TUNING.reverseThrustScale;
+  model.strafeAccel = thrust * DEFAULT_FLIGHT_TUNING.strafeThrustScale;
+  model.angularAccel = Math.max(8, turnRate * 8);
+  model.angularBrake = Math.max(16, turnRate * 14);
+  model.maxYawRate = Math.min(turnRate * DEFAULT_FLIGHT_TUNING.turnRateMult, DEFAULT_FLIGHT_TUNING.turnRateCap);
+  model.linearDrag = drag;
+  model.lateralDrag = drag * 0.45;
+  model.assistStrength = 1.15;
+  model.reverseBrake = 2.4;
+  model.maxSpeed = maxSpeed;
+  model.boostMult = DEFAULT_FLIGHT_TUNING.boostThrustMult;
+  model.boostMaxSpeedMult = DEFAULT_FLIGHT_TUNING.boostMaxSpeedMult;
+  model.normalMaxSpeedMult = DEFAULT_FLIGHT_TUNING.normalMaxSpeedMult;
+  model.bankMax = DEFAULT_FLIGHT_TUNING.bankMax;
+  model.bankFactor = e && e.bankFactor != null ? e.bankFactor : 0.6;
+  if (saved !== NO_MODEL) {
+    // Durable public profiles preserve authored extension fields. The
+    // numeric reader must never pin a previous hull's extension graph.
+    if (retainExtras) Object.assign(model, saved);
+    else for (const key in saved) {
+      if (Object.hasOwn(model, key) && Object.hasOwn(saved, key)) model[key] = saved[key];
+    }
+  }
+  model.flightClass = flightClass;
+  model.authoredFlightModel = saved !== NO_MODEL;
 }
 
 function inferFlightClass(e) {

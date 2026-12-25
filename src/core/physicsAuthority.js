@@ -4,6 +4,7 @@
 // physics system should consume those commands and mutate body/entity motion. WeakMaps keep transient
 // commands and measured telemetry out of saves, replays, and renderer-facing entity graphs.
 
+import { finite, positive, clampNumber } from './math.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { rockSubstanceFor } from '../data/rockSubstances.js';
 import { PLAYER_EXTERNAL_RESPONSE, isAnchoredPhysicalBody } from './physicalResponse.js';
@@ -30,28 +31,19 @@ export function anchoredPhysicsImpulseRevision() {
   return anchoredImpulseRevision;
 }
 
-// Reused result records for callers that read the prepared impulse and drop it before the next
-// call: the unbudgeted path (every non-player target, every protected resubmission) is a plain
-// finite copy, so it needs no fresh object. The budgeted player path still returns a fresh record.
+// A caller retaining the result owns a fresh vector. The queue can prepare into
+// a field receipt directly, or use scratch when no one asks for the result.
 const _preparedScratchQueue = { x: 0, y: 0, z: 0 };
-const _preparedScratchDeliver = { x: 0, y: 0, z: 0 };
-function externalBudgetApplies(entity, evidence) {
-  return !(!evidence?.externalEffect || evidence.externalProtected || evidence.motionIntent === 'player_maneuver'
-    || !(entity?.isPlayer === true || evidence.isPlayerTarget));
-}
-/** Same value as prepareExternalPhysicsImpulse; the returned record is only valid until the next
- * call of this function and must not be retained (the continuous-delivery lane reads it at once). */
-export function prepareExternalPhysicsImpulseTransient(entity, impulse, evidence = null) {
-  if (externalBudgetApplies(entity, evidence)) return prepareExternalPhysicsImpulse(entity, impulse, evidence);
-  const out = _preparedScratchDeliver;
-  out.x = finite(impulse && impulse.x); out.y = finite(impulse && impulse.y); out.z = finite(impulse && impulse.z);
-  return out;
+export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, tickOverride = null) {
+  return prepareImpulseInto(entity, impulse, evidence, tickOverride, {});
 }
 
-export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, tickOverride = null) {
-  const out = { x: finite(impulse && impulse.x), y: finite(impulse && impulse.y), z: finite(impulse && impulse.z) };
+function prepareImpulseInto(entity, impulse, evidence, tickOverride, receipt) {
   if (!evidence?.externalEffect || evidence.externalProtected || evidence.motionIntent === 'player_maneuver'
-    || !(entity?.isPlayer === true || evidence.isPlayerTarget)) return out;
+    || !(entity?.isPlayer === true || evidence.isPlayerTarget)) {
+    return vector3Into(receipt || _preparedScratchQueue, impulse);
+  }
+  const out = vector3Into(receipt || {}, impulse);
   const body = resolvePhysicsBodySpec(entity);
   if (!body) return null;
   const tick = Number.isFinite(tickOverride) ? tickOverride : finite(evidence.tick);
@@ -150,41 +142,53 @@ function inputsForLife(entity) {
   return slot && slot.life === entity.occupantGeneration ? slot : null;
 }
 
-function inputsForWrite(entity) {
-  signalCommand(entity);
-  let slot = inputsForLife(entity);
-  if (!slot) {
-    slot = { life: entity.occupantGeneration, command: null, pending: false,
-      control: null, response: null, receipt: null, issuedBody: null, continuation: null, turning: false };
-    COMMANDS.set(entity, slot);
-  }
+// The sleeping owner subscribes to the same inbox that takes the command.
+function newInputs(entity, wake = null) {
+  const slot = { life: entity.occupantGeneration, command: null, pending: false, wake,
+    control: null, response: null, receipt: null, issuedBody: null, continuation: null, turning: false };
+  COMMANDS.set(entity, slot);
   return slot;
 }
 
-// A resting native row is absent from the command pass. Arm just that entity
-// for its next write, including writes between fixed substeps. The inbox holds
-// no owner or native handles and never becomes part of the entity/save.
-const SLEEPING_COMMANDS = new WeakMap();
-export function watchSleepingCommands(entity, inbox) {
-  SLEEPING_COMMANDS.set(entity, inbox);
-  // A command can precede registration, notably during a paced native rebuild.
-  const slot = inputsForLife(entity);
-  if (slot?.pending || slot?.turning) signalCommand(entity);
-}
-
-export function unwatchSleepingCommands(entity, inbox) {
-  if (SLEEPING_COMMANDS.get(entity) === inbox) SLEEPING_COMMANDS.delete(entity);
-  inbox.delete(entity);
-}
-
-function signalCommand(entity) {
-  const inbox = SLEEPING_COMMANDS.get(entity);
-  if (!inbox) return;
-  SLEEPING_COMMANDS.delete(entity);
+function signalCommand(entity, slot) {
+  const inbox = slot.wake;
+  slot.wake = null;
   inbox.add(entity);
 }
 
-const VECTOR_POOL = [];
+function inputsForWrite(entity) {
+  const slot = COMMANDS.get(entity);
+  if (!slot) return newInputs(entity);
+  if (slot.wake) signalCommand(entity, slot);
+  return slot.life === entity.occupantGeneration ? slot : newInputs(entity);
+}
+
+export function watchSleepingCommands(entity, inbox) {
+  const slot = COMMANDS.get(entity) || newInputs(entity);
+  slot.wake = inbox;
+  // A command can precede registration, notably during a paced native rebuild.
+  if ((slot.pending || slot.turning) && slot.life === entity.occupantGeneration) signalCommand(entity, slot);
+}
+
+export function unwatchSleepingCommands(entity, inbox) {
+  const slot = COMMANDS.get(entity);
+  if (slot?.wake === inbox) slot.wake = null;
+  inbox.delete(entity);
+}
+
+// Keep a vector's public shape stable. Mixed field, rope and flight commands
+// used to repeatedly delete and restore evidence keys on the same record.
+const BARE_IMPULSES = [], STAMPED_IMPULSES = [], EXTERNAL_IMPULSES = [];
+function recycleImpulses(rows) {
+  while (rows.length) {
+    const v = rows.pop();
+    if (v.launch) continue; // Rare one-off record with launch-specific payload.
+    if (v.externalEffect) EXTERNAL_IMPULSES.push(v);
+    else if ('kind' in v) STAMPED_IMPULSES.push(v);
+    else BARE_IMPULSES.push(v);
+  }
+}
+
 const SAUCER_COMMANDS = new WeakMap();
 
 /** One-tick side channel, like the projectile continuation port. Not serialized. */
@@ -193,7 +197,8 @@ export function queueSaucerVelocity(entity, velocity, { tick = null, haltYaw = t
     || !Number.isFinite(velocity?.x) || !Number.isFinite(velocity?.z)) return false;
   const speed = Math.hypot(velocity.x, velocity.z);
   const scale = speed > SAUCER_DRIVE.boostSpeed ? SAUCER_DRIVE.boostSpeed / speed : 1;
-  signalCommand(entity);
+  const slot = COMMANDS.get(entity);
+  if (slot?.wake) signalCommand(entity, slot);
   SAUCER_COMMANDS.set(entity, {
     x: velocity.x * scale, z: velocity.z * scale, haltYaw: haltYaw === true,
     tick: Number.isInteger(tick) ? tick : null, generation: entity.occupantGeneration,
@@ -271,16 +276,15 @@ export function cancelOwnedPhysicsControl(entity, receipt) {
 /** Queue a world-space linear impulse. The physics owner applies it on its next tick.
  * With `evidence.launch` the vector is the velocity (WU/s) to leave at: the owner sizes the push from
  * the mass it really solves with, so a status that lightens the body never multiplies the speed.
+ * The optional receipt takes the admitted vector before the fixed-body recoil gate.
  * `launch.shove` caps the speed the charging body can hand the pilot it runs into. */
-export function queuePhysicsImpulse(entity, impulse, evidence = null) {
+export function queuePhysicsImpulse(entity, impulse, evidence = null, receipt = null) {
   if (!entity || typeof entity !== 'object') return false;
-  let prepared;
-  if (externalBudgetApplies(entity, evidence)) prepared = prepareExternalPhysicsImpulse(entity, impulse, evidence);
-  else {
-    prepared = _preparedScratchQueue;
-    prepared.x = finite(impulse && impulse.x); prepared.y = finite(impulse && impulse.y); prepared.z = finite(impulse && impulse.z);
+  const prepared = prepareImpulseInto(entity, impulse, evidence, null, receipt);
+  if (!prepared || (evidence?.externalEffect && prepared.x === 0 && prepared.z === 0)) {
+    if (receipt) receipt.x = receipt.y = receipt.z = 0;
+    return false;
   }
-  if (!prepared || (evidence?.externalEffect && Math.hypot(prepared.x, prepared.z) === 0)) return false;
   if (isAnchoredPhysicalBody(entity)) {
     // Authored fixed roots retain landmark semantics but cannot acquire recoil state.
     if (entity.physicsBody?.anchorRecoil === false) return false;
@@ -290,7 +294,10 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null) {
     if (!previous) {
       previous = { x: 0, z: 0 };
       ANCHORED_IMPULSES.set(entity, previous);
-      anchoredImpulseRevision++;
+      // An unsettled spring already consumes impulses every solve. Only the first hit
+      // (no settled flag yet) or a wake needs to rebuild the ordered static roster.
+      // Restored and rebound springs enter through the owner's binding pass.
+      if (body.anchorRecoil.settled !== false) anchoredImpulseRevision++;
     }
     previous.x += prepared.x / body.mass; previous.z += prepared.z / body.mass;
     return true;
@@ -398,7 +405,10 @@ export function consumePhysicsCommand(entity, native = null) {
 
 export function clearPhysicsAuthority(entity) {
   if (!entity || typeof entity !== 'object') return;
-  COMMANDS.delete(entity);
+  // Reset commands without disconnecting a resting native row.
+  const wake = COMMANDS.get(entity)?.wake;
+  if (wake) newInputs(entity, wake);
+  else COMMANDS.delete(entity);
   TELEMETRY.delete(entity);
   BODY_SYNC_CACHE.delete(entity);
 }
@@ -630,9 +640,9 @@ function buildNormalizedPhysicsBody(entity) {
   const contact = normalizeContactOverride(authored.contact);
   if (contact) body.contact = contact;
   else delete body.contact;
-  if (Number.isFinite(authored.impactDamageScale)) body.impactDamageScale = clamp(authored.impactDamageScale, 0, 8);
+  if (Number.isFinite(authored.impactDamageScale)) body.impactDamageScale = clampNumber(authored.impactDamageScale, 0, 8);
   else delete body.impactDamageScale;
-  if (Number.isFinite(authored.fieldResponseMult)) body.fieldResponseMult = clamp(authored.fieldResponseMult, 0, 8);
+  if (Number.isFinite(authored.fieldResponseMult)) body.fieldResponseMult = clampNumber(authored.fieldResponseMult, 0, 8);
   else delete body.fieldResponseMult;
   return body;
 }
@@ -734,7 +744,7 @@ export function measureThrusterAuthority(entity) {
   let forward = 0, reverse = 0, strafe = 0, yaw = 0;
   let forwardMax = 0, reverseMax = 0, strafeMax = 0, yawMax = 0;
   for (const thruster of body.thrusters) {
-    const health = clamp(finite(thruster.health, 1), 0, 1);
+    const health = clampNumber(finite(thruster.health, 1), 0, 1);
     forward += health * thruster.forward; forwardMax += thruster.forward;
     reverse += health * thruster.reverse; reverseMax += thruster.reverse;
     strafe += health * thruster.strafe; strafeMax += thruster.strafe;
@@ -759,7 +769,7 @@ export function setThrusterHealth(entity, thrusterId, health) {
   if (!thruster) return null;
   const entry = TELEMETRY.get(entity);
   if (entry && entry.lazy === true) materializeLazyTelemetry(entity, entry);
-  thruster.health = clamp(finite(health, thruster.health), 0, 1);
+  thruster.health = clampNumber(finite(health, thruster.health), 0, 1);
   body.revision++;
   return { id: thruster.id, health: thruster.health, authority: measureThrusterAuthority(entity) };
 }
@@ -821,9 +831,9 @@ function normalizedContactFor(contact, revision) {
 function normalizeContactOverride(contact) {
   if (!contact || typeof contact !== 'object') return null;
   const out = {};
-  if (contact.friction != null) out.friction = clamp(finite(contact.friction), 0, 1);
-  if (contact.restitution != null) out.restitution = clamp(finite(contact.restitution), 0, 1);
-  if (contact.angularDamping != null) out.angularDamping = clamp(finite(contact.angularDamping), 0, 8);
+  if (contact.friction != null) out.friction = clampNumber(finite(contact.friction), 0, 1);
+  if (contact.restitution != null) out.restitution = clampNumber(finite(contact.restitution), 0, 1);
+  if (contact.angularDamping != null) out.angularDamping = clampNumber(finite(contact.angularDamping), 0, 8);
   if (contact.restitutionCombine === 'min' || contact.restitutionCombine === 'average'
     || contact.restitutionCombine === 'max') {
     out.restitutionCombine = contact.restitutionCombine;
@@ -850,8 +860,8 @@ export function normalizePhysicsBodyResponse(response = {}) {
 function normalizePhysicsBodyResponseInto(out, response = {}) {
   const min = PHYSICS_BODY_RESPONSE_LIMITS.minScale;
   const max = PHYSICS_BODY_RESPONSE_LIMITS.maxScale;
-  const massScale = clamp(positive(response.massScale, 1), min, max);
-  const inertiaScale = clamp(positive(response.inertiaScale, massScale), min, max);
+  const massScale = clampNumber(positive(response.massScale, 1), min, max);
+  const inertiaScale = clampNumber(positive(response.inertiaScale, massScale), min, max);
   out.massScale = massScale;
   out.inertiaScale = inertiaScale;
   return out;
@@ -867,36 +877,24 @@ function commandFor(entity) {
       impulses: [], torqueImpulses: [], bodyResponse: null };
   } else {
     // Only touch arrays that actually carried impulses last turn.
-    while (command.impulses.length) VECTOR_POOL.push(command.impulses.pop());
-    while (command.torqueImpulses.length) VECTOR_POOL.push(command.torqueImpulses.pop());
+    if (command.impulses.length) recycleImpulses(command.impulses);
+    if (command.torqueImpulses.length) recycleImpulses(command.torqueImpulses);
     command.control = command.bodyResponse = null;
   }
   return slot;
 }
 
 function pooledVector3(source, evidence, forceProtected = false) {
-  const value = VECTOR_POOL.pop() || { x: 0, y: 0, z: 0 };
-  value.x = finite(source && source.x);
-  value.y = finite(source && source.y);
-  value.z = finite(source && source.z);
-  if (evidence) {
-    value.provenance = evidence.provenance;
-    value.tick = evidence.tick;
-    value.kind = evidence.kind;
-    if (evidence.launch) value.launch = evidence.launch; else delete value.launch;
-    if (evidence.externalEffect) {
-      value.externalEffect = true;
-      value.externalProtected = forceProtected || evidence.externalProtected === true;
-    } else { delete value.externalEffect; delete value.externalProtected; }
-  } else if ('provenance' in value || 'tick' in value || 'kind' in value) {
-    // A pooled object keeps the exact fresh-object shape: evidence fields exist only when
-    // evidence was supplied, never as stale leftovers from a previous queueing.
-    delete value.provenance;
-    delete value.tick;
-    delete value.kind;
-    delete value.launch;
-    delete value.externalEffect;
-    delete value.externalProtected;
+  const pool = !evidence ? BARE_IMPULSES : evidence.externalEffect ? EXTERNAL_IMPULSES : STAMPED_IMPULSES;
+  const value = vector3Into((!evidence?.launch && pool.pop()) || {}, source);
+  if (!evidence) return value;
+  value.provenance = evidence.provenance;
+  value.tick = evidence.tick;
+  value.kind = evidence.kind;
+  if (evidence.launch) value.launch = evidence.launch;
+  if (evidence.externalEffect) {
+    value.externalEffect = true;
+    value.externalProtected = forceProtected || evidence.externalProtected === true;
   }
   return value;
 }
@@ -916,26 +914,18 @@ function authoredPhysicsBody(entity) {
 }
 
 function vector3(source) {
-  return {
-    x: finite(source && source.x),
-    y: finite(source && source.y),
-    z: finite(source && source.z),
-  };
+  return vector3Into({}, source);
 }
 
 function sharedFrozenVector3(previous, source) {
-  const x = finite(source && source.x);
-  const y = finite(source && source.y);
-  const z = finite(source && source.z);
-  if (previous && previous.x === x && previous.y === y && previous.z === z) return previous;
-  return Object.freeze({ x, y, z });
+  return sharedFrozenVector3Scalars(previous, source && source.x, source && source.y, source && source.z);
 }
 
 function sharedFrozenAuthority(previous, authority = {}) {
-  const forward = clamp(finite(authority && authority.forward, 1), 0, 1);
-  const reverse = clamp(finite(authority && authority.reverse, 1), 0, 1);
-  const strafe = clamp(finite(authority && authority.strafe, 1), 0, 1);
-  const yaw = clamp(finite(authority && authority.yaw, 1), 0, 1);
+  const forward = clampNumber(finite(authority && authority.forward, 1), 0, 1);
+  const reverse = clampNumber(finite(authority && authority.reverse, 1), 0, 1);
+  const strafe = clampNumber(finite(authority && authority.strafe, 1), 0, 1);
+  const yaw = clampNumber(finite(authority && authority.yaw, 1), 0, 1);
   if (previous && previous.forward === forward && previous.reverse === reverse
     && previous.strafe === strafe && previous.yaw === yaw) return previous;
   return Object.freeze({ forward, reverse, strafe, yaw });
@@ -948,17 +938,17 @@ function normalizeAuthority(authority = {}) {
 }
 
 function normalizeAuthorityInto(out, authority = {}) {
-  out.forward = clamp(finite(authority.forward, 1), 0, 1);
-  out.reverse = clamp(finite(authority.reverse, 1), 0, 1);
-  out.strafe = clamp(finite(authority.strafe, 1), 0, 1);
-  out.yaw = clamp(finite(authority.yaw, 1), 0, 1);
+  out.forward = clampNumber(finite(authority.forward, 1), 0, 1);
+  out.reverse = clampNumber(finite(authority.reverse, 1), 0, 1);
+  out.strafe = clampNumber(finite(authority.strafe, 1), 0, 1);
+  out.yaw = clampNumber(finite(authority.yaw, 1), 0, 1);
   return out;
 }
 
 function normalizeThruster(source, index = 0) {
   return {
     id: String(source && source.id || `thruster-${index}`),
-    health: clamp(finite(source && source.health, 1), 0, 1),
+    health: clampNumber(finite(source && source.health, 1), 0, 1),
     forward: Math.max(0, finite(source && source.forward, 1)),
     reverse: Math.max(0, finite(source && source.reverse, 1)),
     strafe: Math.max(0, finite(source && source.strafe, 1)),
@@ -1090,18 +1080,6 @@ export function substanceFor(entity) {
   const shape = (authored && authored.shape) ? String(authored.shape) : (isCraft ? 'capsule' : 'ball');
   const dynamic = bodyIsDynamic(entity, authored);
   return { shape, material, dynamic, sensor: material === 'sensor' };
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
 }
 
 export {

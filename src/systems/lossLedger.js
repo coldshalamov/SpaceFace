@@ -48,12 +48,13 @@
 // channel; when the player enters S, a salvage wreck carries a scanLabel/log referencing that loss.
 // No recorded loss ⇒ generic wreck (unchanged).
 
+import { clamp } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { lostShipmentPressure } from './economyCycles.js';
-import { SECTORS } from '../data/sectors.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { MISSION_TUNING, hasContractsDesk } from '../data/missions.js';
 import { wreckMissionById } from '../data/wreckMissions.js';
 import { pickWreckClass, wreckClassById } from '../data/wreckClasses.js';
@@ -68,13 +69,6 @@ const GHOST_CONVOY_THRESHOLD = 3;
 const GHOST_CONVOY_DRIVER = 'reach_pressure';
 const GHOST_CONVOY_MISSION_ID = 'wm_reach_bounty';
 const AUTOMATION_LOSS_SOURCES = new Set(['automation:assetLost', 'automation:outpostRaided']);
-const SECTOR_BY_ID = new Map();
-const STATION_BY_SECTOR = new Map();
-for (const sector of SECTORS) {
-  SECTOR_BY_ID.set(sector.id, sector);
-  STATION_BY_SECTOR.set(sector.id, sector.stations || []);
-}
-const SHIP_IDS = new Set(SHIPS.map((ship) => ship.id));
 const KIND_NORMALIZE = {
   trader: 'trader',
   drone: 'drone',
@@ -201,10 +195,6 @@ function ownLossForWreck(entity, state, sectorId) {
   return null;
 }
 
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
 function laneKeyFor(entry) {
   return `${entry.sectorId}:${entry.factionId || 'unknown'}`;
 }
@@ -219,8 +209,8 @@ function repFor(state, factionId) {
 // the same admission contract the pickers and the accept gate apply. No admits → no desk:
 // the rumor still runs as news, it just cannot sell a bounty.
 function stationForSector(sectorId, state) {
-  const stations = STATION_BY_SECTOR.get(sectorId) || [];
-  const sec = SECTOR_BY_ID.get(sectorId) || null;
+  const sec = SECTOR_BY_ID.get(sectorId);
+  const stations = sec?.stations || [];
   const admits = (s) => stationBerthAdmits(s, repFor(state, s && (s.factionId || (sec && sec.factionId))), state);
   return stations.find((s) => hasContractsDesk(s && s.services) && admits(s))
     || stations.find(admits)
@@ -490,7 +480,7 @@ export const lossLedger = {
       t: state.simTime || 0,
       cargoHint: CARGO_HINT[kind] || 'cargo',
       value: p.value || 0,
-      shipDefId: SHIP_IDS.has(p.shipDefId) ? p.shipDefId : null,
+      shipDefId: SHIP_BY_ID.has(p.shipDefId) ? p.shipDefId : null,
       source: 'automation:assetLost',
     };
     record(state, this._bus, this._helpers, entry);
@@ -526,7 +516,7 @@ export const lossLedger = {
     const marker = entity && entity.data && entity.data.factionPresence;
     if (marker && marker.factionId === 'faction_understory') return;
     const shipDefId = entity && entity.data && entity.data.defId;
-    if (!SHIP_IDS.has(shipDefId)) return;
+    if (!SHIP_BY_ID.has(shipDefId)) return;
     const sectorId = entity && entity.data && entity.data.sectorId
       || state.world && state.world.currentSectorId;
     if (!sectorId) return;
@@ -656,7 +646,7 @@ export const lossLedger = {
       t: state.simTime || 0,
       cargoHint: CARGO_HINT.ship,
       value: 0,
-      shipDefId: SHIP_IDS.has(data.defId) ? data.defId : null,
+      shipDefId: SHIP_BY_ID.has(data.defId) ? data.defId : null,
       killerId: p && p.killerId != null ? p.killerId : null,
       killedByPlayer: false,
       victimName: durableIdentityText(data.shipName) || durableIdentityText(data.name)

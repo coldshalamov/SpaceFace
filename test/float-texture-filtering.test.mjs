@@ -46,7 +46,8 @@ test('contrail history reads exact full-precision samples without texture filter
   assert.equal(group.sfPackedData.byteLength, 384 * 8 * 4);
   assert.equal(group.sfPackedData.buffer, trail._path.buffer);
   assert.equal(group.sfPackedData.buffer, trail._state.buffer);
-  assert.equal(trail._state.byteOffset, 384 * 16);
+  assert.equal(trail._state.byteOffset, 16);
+  assert.equal(trail._sampleStride, 8);
   assert.match(trail.material.vertexShader, /layout\(std140\) uniform DriveHistory/);
   assert.doesNotMatch(trail.material.vertexShader, /sampler2D/);
   trail.dispose();

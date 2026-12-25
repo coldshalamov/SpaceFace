@@ -5,7 +5,7 @@ import {CERES_WORKFLEET_CONTRACT as C,ceresWorkfleetCradleLayout} from '../data/
 import {ceresWorkfleetHardwareSpec,consumeCeresCradleMaterialization,ceresCradleMaterializationPending,ceresCradleConstructionSelection} from '../data/ceresWorkfleetHardware.js';
 import {ceresWorkfleetRoleForEntity} from '../data/ceresWorkfleetIdentity.js';
 import {ensurePhysicsBodySpec,resolvePhysicsBodySpec,physicsBodyNativeReady} from './physicsAuthority.js';
-import {hasPendingCeresWorkfleetAttachments} from '../combat/persistence.js';
+import { hasPendingCeresWorkfleetAttachments } from '../combat/pendingCeresAttachments.js';
 const staging=new WeakSet();
 function freezeRecipe(value) {
   if(value&&typeof value==='object'&&!Object.isFrozen(value)){

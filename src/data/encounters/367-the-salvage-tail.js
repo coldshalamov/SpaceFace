@@ -6,6 +6,7 @@
 // unless the opening raid actually happened in this save.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { ensurePhysicsBodySpec } from '../../core/physicsAuthority.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 367;
 export const trigger = deepFreeze({
@@ -29,13 +30,6 @@ export const trigger = deepFreeze({
 });
 
 // The raid dissolving must not take its cast with it (same release as 344/362).
-function releaseSquadToWorld(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 const COMMIT_S = 26;          // shadow window before the cutter stops being careful
 const TAIL_DEADLINE_S = 150;

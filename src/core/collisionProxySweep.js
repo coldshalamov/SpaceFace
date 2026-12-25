@@ -1,17 +1,18 @@
 import { physicsBodyNativeReady } from './physicsAuthority.js';
-import { queryStepCandidates, STEP_MASK } from './spatialQuery.js';
+import { queryStepCandidates, queryStepVolley, STEP_MASK } from './spatialQuery.js';
 // Projectile-disc narrow phase over the same resolved world primitives as Rapier/LOS.
 // This is a query only: the projectile owner retains filtering, ordering and damage receipts.
-import { sweepConvexHullInto } from './convexHullQuery.js';
-import { proxyScaleFor, proxyWorldPrimitives } from '../data/collisionProxyManifests.js';
+import { boxEntry, sweepConvexHullInto } from './convexHullQuery.js';
+import { proxyScaleFor, borrowProxyWorldPrimitives } from '../data/collisionProxyManifests.js';
+import { clampNumber } from './math.js';
 
 // Bound the whole flight segment, including the measured hull overhang. The
 // projectile owner still selects the earliest exact contact and resolves ties.
-export function queryProxySweepCandidates(state, start, end, radius, hullPadding, out) {
+export function queryProxySweepCandidates(state, start, end, radius, hullPadding, out, group = null) {
+  if (group) return queryStepVolley(state, start, end, radius + hullPadding, out, group);
   return queryStepCandidates(state, start, radius + hullPadding, out, STEP_MASK.COLLIDERS, end);
 }
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function circleEntry(sx, sz, dx, dz, cx, cz, r) {
   const x = sx - cx, z = sz - cz;
   const c = x * x + z * z - r * r;
@@ -23,31 +24,11 @@ function circleEntry(sx, sz, dx, dz, cx, cz, r) {
   const t = (-b - Math.sqrt(disc)) / a;
   return t >= 0 && t <= 1 ? t : Infinity;
 }
-function boxEntry(sx, sz, dx, dz, hx, hz) {
-  let lo = 0, hi = 1;
-  // This runs for every candidate primitive. Keep the slab test allocation-free.
-  if (dx === 0) {
-    if (Math.abs(sx) > hx) return Infinity;
-  } else {
-    const a = (-hx - sx) / dx, b = (hx - sx) / dx;
-    lo = Math.max(lo, Math.min(a, b));
-    hi = Math.min(hi, Math.max(a, b));
-    if (lo > hi) return Infinity;
-  }
-  if (dz === 0) {
-    if (Math.abs(sz) > hz) return Infinity;
-  } else {
-    const a = (-hz - sz) / dz, b = (hz - sz) / dz;
-    lo = Math.max(lo, Math.min(a, b));
-    hi = Math.min(hi, Math.max(a, b));
-    if (lo > hi) return Infinity;
-  }
-  return lo;
-}
 // Reused frame scratch: primitiveEntry/sweepCollisionProxyInto consume the
 // fields synchronously within the call, so no caller can observe a stale frame
 // (the previous code allocated one object per primitive per candidate).
 const FRAME = { x: 0, z: 0, c: 1, s: 0, hx: 0, hz: 0 };
+const HIT_FRAME = { ...FRAME };
 const _localA = { x: 0, z: 0 }, _localB = { x: 0, z: 0 };
 function frameInto(out, p) {
   if (p.kind === 'capsule') {
@@ -62,32 +43,46 @@ function frameInto(out, p) {
   return out;
 }
 /** How far along the step (dx, dz) from `a`, 0..1, a disc meets one world primitive; Infinity for a miss. */
-export function primitiveEntry(p, a, radius, dx, dz) {
+export function primitiveEntry(p, a, radius, dx, dz, frame = FRAME) {
   if (p.kind === 'circle') return circleEntry(a.x, a.z, dx, dz, p.x, p.z, p.r + radius);
-  const f = frameInto(FRAME, p), x = a.x - f.x, z = a.z - f.z;
+  const f = frameInto(frame, p), x = a.x - f.x, z = a.z - f.z;
   const sx = x * f.c + z * f.s, sz = -x * f.s + z * f.c;
   const vx = dx * f.c + dz * f.s, vz = -dx * f.s + dz * f.c;
   const r = radius + (p.kind === 'capsule' ? p.r : 0);
   // Minkowski sum with a disc: two rectangular strips and round corners. Merely
   // padding both box half-extents would invent solid square corners in empty space.
   if (r === 0) return boxEntry(sx, sz, vx, vz, f.hx, f.hz);
-  const t = Math.min(boxEntry(sx, sz, vx, vz, f.hx + r, f.hz),
+  // Reject the whole rounded box before solving its two strips and corner
+  // discs. Expand the segment bounds by a roundoff allowance for long rays
+  // near tangency. Every possible contact still uses the original equations.
+  const ex = sx + vx, ez = sz + vz;
+  const slack = 1e-7 * (1 + Math.abs(sx) + Math.abs(sz) + Math.abs(vx) + Math.abs(vz));
+  const reach = Math.max(0, r) + slack;
+  const left = Math.min(sx, ex) - reach, right = Math.max(sx, ex) + reach;
+  const top = Math.min(sz, ez) - reach, bottom = Math.max(sz, ez) + reach;
+  if (left > f.hx || right < -f.hx || top > f.hz || bottom < -f.hz) return Infinity;
+  let t = Math.min(boxEntry(sx, sz, vx, vz, f.hx + r, f.hz),
     boxEntry(sx, sz, vx, vz, f.hx, f.hz + r));
   if (t === 0 || r <= 0) return t;
-  // A capsule's two corners at each end coincide. Test each round end once.
-  if (f.hz === 0) return Math.min(t,
-    circleEntry(sx, sz, vx, vz, -f.hx, 0, r),
-    circleEntry(sx, sz, vx, vz, f.hx, 0, r));
-  return Math.min(t,
-    circleEntry(sx, sz, vx, vz, -f.hx, -f.hz, r),
-    circleEntry(sx, sz, vx, vz, -f.hx, f.hz, r),
-    circleEntry(sx, sz, vx, vz, f.hx, -f.hz, r),
-    circleEntry(sx, sz, vx, vz, f.hx, f.hz, r));
+  // Test only corners inside the same swept bounds. A capsule has one
+  // centre per end, so its upper and lower corners coincide.
+  if (left <= -f.hx) {
+    if (top <= -f.hz) t = Math.min(t, circleEntry(sx, sz, vx, vz, -f.hx, -f.hz, r));
+    if (f.hz && bottom >= f.hz) t = Math.min(t, circleEntry(sx, sz, vx, vz, -f.hx, f.hz, r));
+  }
+  if (right >= f.hx) {
+    if (top <= -f.hz) t = Math.min(t, circleEntry(sx, sz, vx, vz, f.hx, -f.hz, r));
+    if (f.hz && bottom >= f.hz) t = Math.min(t, circleEntry(sx, sz, vx, vz, f.hx, f.hz, r));
+  }
+  return t;
 }
 
 /** compactHull is already entity-local in Rapier, without primitive approach/articulation. */
 export function sweepCompactHullInto(out, entity, manifest, start, end, radius = 0) {
-  if(!physicsBodyNativeReady(entity)){out.hit=false;return false;}
+  if (!physicsBodyNativeReady(entity)) {
+    if (out) out.hit = false;
+    return false;
+  }
   if (!manifest?.compactHull) return null;
   const scale = proxyScaleFor(entity, manifest), rot = Number.isFinite(entity.rot) ? entity.rot : 0;
   const c = Math.cos(rot), s = Math.sin(rot);
@@ -100,7 +95,7 @@ export function sweepCompactHullInto(out, entity, manifest, start, end, radius =
   localB.x = ((end.x - px) * c + (end.z - pz) * s) / scale;
   localB.z = (-(end.x - px) * s + (end.z - pz) * c) / scale;
   const result = sweepConvexHullInto(out, manifest.compactHull, localA, localB, radius / scale);
-  if (result) {
+  if (result && out) {
     const nx = out.nx, nz = out.nz;
     out.x = start.x + (end.x - start.x) * out.t;
     out.z = start.z + (end.z - start.z) * out.t;
@@ -116,9 +111,19 @@ export function sweepCollisionProxyInto(out, entity, manifest, start, end, radiu
   let t = Infinity, solid = null;
   const dx = end.x - start.x, dz = end.z - start.z;
   const r = Math.max(0, radius);
-  for (const p of proxyWorldPrimitives(entity, manifest)) {
-    const entry = primitiveEntry(p, start, r, dx, dz);
-    if (entry < t) { t = entry; solid = p; if (t === 0) break; }
+  // Keep the winning frame for the contact normal. Subsequent candidates
+  // can overwrite only the other scratch.
+  let frame = FRAME, winner = HIT_FRAME;
+  for (const p of borrowProxyWorldPrimitives(entity, manifest)) {
+    const entry = primitiveEntry(p, start, r, dx, dz, frame);
+    if (entry < t) {
+      t = entry;
+      solid = p;
+      const spare = winner;
+      winner = frame;
+      frame = spare;
+      if (t === 0) break;
+    }
   }
   out.hit = solid !== null;
   if (!solid) return false;
@@ -129,13 +134,16 @@ export function sweepCollisionProxyInto(out, entity, manifest, start, end, radiu
   if (solid.kind === 'circle') {
     nx = out.x - solid.x; nz = out.z - solid.z;
   } else {
-    const f = frameInto(FRAME, solid), x = out.x - f.x, z = out.z - f.z;
+    const f = winner, x = out.x - f.x, z = out.z - f.z;
     const lx = x * f.c + z * f.s, lz = -x * f.s + z * f.c;
-    const ox = lx - clamp(lx, -f.hx, f.hx), oz = lz - clamp(lz, -f.hz, f.hz);
+    const ox = lx - clampNumber(lx, -f.hx, f.hx), oz = lz - clampNumber(lz, -f.hz, f.hz);
     nx = ox * f.c - oz * f.s; nz = ox * f.s + oz * f.c;
   }
-  if (!(Math.hypot(nx, nz) > 0)) { nx = start.x - end.x; nz = start.z - end.z; }
-  const length = Math.hypot(nx, nz) || 1;
+  let length = Math.hypot(nx, nz);
+  if (!(length > 0)) {
+    nx = start.x - end.x; nz = start.z - end.z;
+    length = Math.hypot(nx, nz) || 1;
+  }
   out.nx = nx / length; out.nz = nz / length;
   return true;
 }

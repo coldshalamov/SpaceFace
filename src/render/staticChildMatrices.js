@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hasAttestedIllustratedPlowRimHook } from './illustratedSurface.js';
+import { hasAttestedIllustratedPlowRimHook } from './shaderPoseProvenance.js';
 
 // The normal Three traversal reads this only on Groups. Symbols keep clones
 // and serialised scenes free of the runtime ownership records.
@@ -176,74 +176,97 @@ export function installStaticLodLeafMatrixUpdate(object) {
 // body and dropped the moment its tree changes shape. The matrix pass walks the
 // rows once and leaves what is hidden beside them; the crowd and the projector
 // read that instead of climbing or walking the tree again.
-const MOVED = 1, SKIPPED = 2;
+const MOVED = 1;
 export const BODY_HIDDEN = 4;
 
 // The scene pass whose rows are current. The renderer clears it once that picture is listed.
 export const bodyPass = THREE.Object3D._sfBodyPass = { serial: 0, scene: null };
 
-export function createBodyTable(nodes, parents) {
-  const own = [], draws = [], orders = [], groups = [];
-  let lists = true;
-  for (let i = 0; i < nodes.length; ++i) {
-    const node = nodes[i];
-    // Cameras and other bodies with a matrix rule of their own keep it.
-    own[i] = node.updateMatrixWorld !== nativeMatrixWorldUpdate
-      && node.updateMatrixWorld !== updateStaticLodLeafMatrixWorld;
-    groups[i] = node.isGroup ? node : i ? groups[parents[i]] : null;
-    // A detail switch picks its child inside the walk, and four or more loose
-    // copies share one draw there. Both keep the ordinary walk.
-    if (node.isLOD || node.sfRigidGroup?.batch) lists = false;
-    if (node.isGroup) continue;
-    if (node.isLight || node.isLightProbeGrid || node.isSprite || node.isMesh || node.isLine || node.isPoints
-        || (node.geometry && node.material)) {
-      draws.push(i);
-      orders.push(groups[i]);
-    }
+// A refit or a change of detail can hand hundreds of parts to a carrier
+// together. Toggle one bit per handoff, then publish both lists in source
+// order on the next read. A temporary cover can return a part mid-frame.
+const CUSTOM = 1, DRAW = 2, BORROWED = 4;
+
+class BodyTable {
+  constructor(nodes, parents) {
+    this.nodes = nodes;
+    this.parents = Int32Array.from(parents);
+    this.flags = new Uint8Array(nodes.length);
+    this.state = new Uint8Array(nodes.length);
+    this.ends = new Uint32Array(nodes.length);
+    this.groups = [];
+    this.lists = true;
+    this.serial = -1;
+    this.dirty = true;
+    this.indices = [];
+    this.orderGroups = [];
   }
-  return { nodes, parents: Int32Array.from(parents), own, draws, orders, lists,
-    state: new Uint8Array(nodes.length), serial: -1 };
+
+  setDirect(i, direct) {
+    if (!this.lists || !(this.flags[i] & DRAW)) return;
+    const next = direct ? this.flags[i] & ~BORROWED : this.flags[i] | BORROWED;
+    if (next === this.flags[i]) return;
+    this.flags[i] = next;
+    this.dirty = true;
+  }
+
+  publish() {
+    const { flags, groups, indices, orderGroups } = this;
+    let n = 0;
+    for (let i = 0; i < flags.length; i++) {
+      if ((flags[i] & (DRAW | BORROWED)) !== DRAW) continue;
+      indices[n] = i;
+      orderGroups[n++] = groups[i];
+    }
+    indices.length = orderGroups.length = n;
+    this.dirty = false;
+  }
+
+  get draws() { if (this.dirty) this.publish(); return this.indices; }
+  get orders() { if (this.dirty) this.publish(); return this.orderGroups; }
 }
 
-// A part's matrix never projects, so its bottom row stays 0 0 0 1 and the terms
-// that multiply by it drop out of the ordinary product unchanged.
-function placePart(out, a, b) {
-  const a0 = a[0], a1 = a[1], a2 = a[2], a4 = a[4], a5 = a[5], a6 = a[6], a8 = a[8], a9 = a[9], a10 = a[10];
-  for (let c = 0; c < 12; c += 4) {
-    const x = b[c], y = b[c + 1], z = b[c + 2];
-    out[c] = a0 * x + a4 * y + a8 * z;
-    out[c + 1] = a1 * x + a5 * y + a9 * z;
-    out[c + 2] = a2 * x + a6 * y + a10 * z;
-    out[c + 3] = 0;
+export function createBodyTable(nodes, parents) {
+  const body = new BodyTable(nodes, parents);
+  const { flags, groups, ends } = body;
+  for (let i = 0; i < nodes.length; ++i) {
+    const node = nodes[i];
+    if (node.updateMatrixWorld !== nativeMatrixWorldUpdate
+        && node.updateMatrixWorld !== updateStaticLodLeafMatrixWorld) flags[i] = CUSTOM;
+    groups[i] = node.isGroup ? node : i ? groups[parents[i]] : null;
+    // Detail switches and rigid copies retain their ordinary traversal.
+    if (node.isLOD || node.sfRigidGroup?.batch) body.lists = false;
+    if (!node.isGroup && (node.isLight || node.isLightProbeGrid || node.isSprite
+        || node.isMesh || node.isLine || node.isPoints || (node.geometry && node.material))) flags[i] |= DRAW;
   }
-  const x = b[12], y = b[13], z = b[14];
-  out[12] = a0 * x + a4 * y + a8 * z + a[12];
-  out[13] = a1 * x + a5 * y + a9 * z + a[13];
-  out[14] = a2 * x + a6 * y + a10 * z + a[14];
-  out[15] = 1;
+  // Depth-first order gives each hidden branch a single skip distance.
+  for (let i = nodes.length - 1; i > 0; i--) {
+    if (!ends[parents[i]]) ends[parents[i]] = ends[i] || i + 1;
+  }
+  return body;
 }
 
 export function updateBodyTable(body, force) {
-  const { nodes, parents, own, state } = body;
+  const { nodes, parents, flags, state } = body;
   body.serial = bodyPass.serial;
   for (let i = 0; i < nodes.length; ++i) {
     const node = nodes[i], above = i ? state[parents[i]] : (force ? MOVED : 0);
-    if (above & SKIPPED) {
-      state[i] = SKIPPED | BODY_HIDDEN;
-      continue;
-    }
     let hidden = above & BODY_HIDDEN;
     if (node.visible === false) {
       // Hidden parts owe their latest pose on re-entry. Lights, cameras and
       // bones are read whether or not they are shown.
       if (i && !node.isCamera && !node.isLight && !node.isBone) {
         if ((above & MOVED) || node.matrixAutoUpdate) node.matrixWorldNeedsUpdate = true;
-        state[i] = SKIPPED | BODY_HIDDEN;
+        const end = body.ends[i];
+        if (end) {
+          state.fill(BODY_HIDDEN, i, end);
+          i = end - 1;
+        } else state[i] = BODY_HIDDEN;
         continue;
       }
       hidden = BODY_HIDDEN;
     }
-    if (own[i]) {
+    if (flags[i] & CUSTOM) {
       node.updateMatrixWorld((above & MOVED) !== 0);
       state[i] = MOVED | hidden;
       continue;
@@ -257,7 +280,7 @@ export function updateBodyTable(body, force) {
       continue;
     }
     if (node.matrixWorldAutoUpdate || node.userData.sfStaticWorld === true) {
-      if (node.parent) placePart(node.matrixWorld.elements, node.parent.matrixWorld.elements, node.matrix.elements);
+      if (node.parent) node.matrixWorld.multiplyMatrices(node.parent.matrixWorld, node.matrix);
       else node.matrixWorld.copy(node.matrix);
     }
     node.matrixWorldNeedsUpdate = false;
@@ -407,94 +430,118 @@ function admitRigidGroup(group) {
   }
 }
 
-// Post-order: a node is markable only when it cannot recompose (matrixAutoUpdate === false) and
-// every child is itself a fully frozen subtree. Clearing on unmarkable nodes keeps re-freezes
-// self-healing after a graft changed the shape.
-function markStaticMatrixSubtrees(node) {
-  const children = node.children || [];
-  let frozen = node.matrixAutoUpdate === false;
-  for (let i = 0; i < children.length; i++) {
-    if (!markStaticMatrixSubtrees(children[i])) frozen = false;
-  }
-  if (node.isGroup && children.length >= 4) admitStaticProjectionGroup(node);
-  admitRigidGroup(node);
-  if (node.userData) {
-    if (frozen) node.userData.sfMatrixFrozen = true;
-    else if (node.userData.sfMatrixFrozen) node.userData.sfMatrixFrozen = false;
-  }
-  return frozen;
+// Static placement and temporary culling share one freeze rule. Only a
+// placement can hand local matrices to the rigid-group renderer. Cull
+// stamps restore exactly those live nodes that the cull pass suspended.
+function freezeChild(node, root) {
+  if (!shouldFreezeStaticChild(node, root)) return 0;
+  freezeLocal(node);
+  return 1;
 }
 
-// Ancestors of the frozen root qualify for the mark too once every branch below them is static —
-// this is how a boundary root frozen before its authored graft arrives re-marks after the graft's
-// own freeze pass.
-function remarkStaticMatrixAncestors(root) {
-  for (let node = root && root.parent; node; node = node.parent) {
-    if (node.matrixAutoUpdate !== false) break;
-    const children = node.children || [];
-    let frozen = children.length > 0;
-    for (let i = 0; i < children.length; i++) {
-      const ud = children[i].userData;
-      if (!(ud && ud.sfMatrixFrozen === true)) { frozen = false; break; }
+function hideChild(node, root) {
+  if (node.matrixAutoUpdate === false || !shouldFreezeStaticChild(node, root)) return 0;
+  node.matrixAutoUpdate = false;
+  node.updateMatrix?.();
+  (node.userData ||= {}).sfCullFrozen = true;
+  return 1;
+}
+
+function restoreChild(node) {
+  if (node.userData?.sfCullFrozen !== true) return 0;
+  node.matrixAutoUpdate = true;
+  delete node.userData.sfCullFrozen;
+  // A parked restore must already allow the live branch to update. Frozen
+  // chains are contiguous, so the first clear mark finishes the climb.
+  if (node.userData.sfMatrixFrozen) node.userData.sfMatrixFrozen = false;
+  for (let p = node.parent; p?.userData?.sfMatrixFrozen === true; p = p.parent) {
+    p.userData.sfMatrixFrozen = false;
+  }
+  return 1;
+}
+
+function fullyFrozen(node) {
+  if (node.matrixAutoUpdate !== false) return false;
+  const children = node.children;
+  for (let i = 0; i < (children?.length || 0); i++) {
+    if (children[i].userData?.sfMatrixFrozen !== true) return false;
+  }
+  return true;
+}
+
+function markBranch(node, admit) {
+  if (admit) {
+    if (node.isGroup && node.children?.length >= 4) admitStaticProjectionGroup(node);
+    admitRigidGroup(node);
+  }
+  if (node.userData && (node.matrixAutoUpdate === false || node.userData.sfMatrixFrozen)) {
+    node.userData.sfMatrixFrozen = fullyFrozen(node);
+  }
+}
+
+function finishBranch(root, restoring) {
+  if (restoring) {
+    for (let p = root.parent; p; p = p.parent) {
+      if (p.userData?.sfMatrixFrozen) p.userData.sfMatrixFrozen = false;
     }
-    if (!frozen) break;
-    node.userData.sfMatrixFrozen = true;
+    root.matrixWorldNeedsUpdate = true;
+  } else {
+    for (let p = root.parent; p && fullyFrozen(p); p = p.parent) p.userData.sfMatrixFrozen = true;
+  }
+}
+
+// Synchronous owners edit on the way down and mark on the way back up.
+// No second traversal or array of every node, even on a large hull.
+function editBranch(node, root, edit) {
+  let count = edit ? edit(node, root) : 0;
+  const children = node.children;
+  for (let i = 0; i < (children?.length || 0); i++) count += editBranch(children[i], root, edit);
+  markBranch(node, !edit || edit === freezeChild);
+  return count;
+}
+
+function editSubtree(root, edit) {
+  if (!root || (edit && edit !== restoreChild && typeof root.traverse !== 'function')) return 0;
+  const count = editBranch(root, root, edit);
+  finishBranch(root, edit === restoreChild);
+  return count;
+}
+
+// Paced owners keep the same 1,024-node yield points. Visit in tree order
+// before any marks are published, then mark descendants before parents.
+function* editSubtreeSteps(root, edit) {
+  if (!root || (edit !== restoreChild && typeof root.traverse !== 'function')) return 0;
+  const order = [], stack = [root];
+  let count = 0, complete = false;
+  try {
+    while (stack.length) {
+      const node = stack.pop();
+      order.push(node);
+      count += edit(node, root);
+      const children = node.children;
+      for (let i = (children?.length || 0) - 1; i >= 0; i--) stack.push(children[i]);
+      if (order.length % 1024 === 0) yield;
+    }
+    for (let i = order.length - 1; i >= 0; i--) {
+      markBranch(order[i], edit === freezeChild);
+      if (i % 1024 === 0) yield;
+    }
+    finishBranch(root, edit === restoreChild);
+    complete = true;
+    return count;
+  } finally {
+    // A cancelled restore may still have unvisited stamps. Re-arm the
+    // visible-loop queue, including when cancellation followed a re-cull.
+    if (!complete && edit === restoreChild && root.userData) root.userData.sfHiddenFrozen = true;
   }
 }
 
 export function freezeStaticChildMatrices(root) {
-  if (!root || typeof root.traverse !== 'function') return 0;
-  let frozen = 0;
-  root.traverse((object) => {
-    if (!shouldFreezeStaticChild(object, root)) return;
-    freezeLocal(object);
-    frozen += 1;
-  });
-  markStaticMatrixSubtrees(root);
-  remarkStaticMatrixAncestors(root);
-  return frozen;
+  return editSubtree(root, freezeChild);
 }
 
-// Stepped twin: same pre-order freeze pass + post-order mark, driven iteratively
-// so a packaged-size subtree yields at stride boundaries inside a paced commit
-// leg instead of landing both walks atomically. Sync callers keep the frozen
-// traverse above (identical output).
-export function* freezeStaticChildMatricesSteps(root) {
-  if (!root || typeof root.traverse !== 'function') return 0;
-  let frozen = 0;
-  const order = [];
-  const stack = [root];
-  while (stack.length > 0) {
-    const object = stack.pop();
-    order.push(object);
-    if (shouldFreezeStaticChild(object, root)) {
-      freezeLocal(object);
-      frozen += 1;
-    }
-    const children = object.children || [];
-    for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-    if ((order.length % 1024) === 0) yield;
-  }
-  // Reverse of the pre-order list is a valid post-order for the mark pass: every
-  // descendant is evaluated before its ancestors, same as the recursive version.
-  for (let i = order.length - 1; i >= 0; i -= 1) {
-    const node = order[i];
-    let frozenSubtree = node.matrixAutoUpdate === false;
-    const children = node.children || [];
-    if (node.isGroup && children.length >= 4) admitStaticProjectionGroup(node);
-    admitRigidGroup(node);
-    for (let j = 0; j < children.length; j++) {
-      const ud = children[j].userData;
-      if (!(ud && ud.sfMatrixFrozen === true)) { frozenSubtree = false; break; }
-    }
-    if (node.userData) {
-      if (frozenSubtree) node.userData.sfMatrixFrozen = true;
-      else if (node.userData.sfMatrixFrozen) node.userData.sfMatrixFrozen = false;
-    }
-    if ((i % 1024) === 0) yield;
-  }
-  remarkStaticMatrixAncestors(root);
-  return frozen;
+export function freezeStaticChildMatricesSteps(root) {
+  return editSubtreeSteps(root, freezeChild);
 }
 
 // Only placement owners can opt out of the scene walk. A temporary cull freeze
@@ -517,8 +564,7 @@ export function isStaticPlacement(root) {
 export function freezeStaticTransformRoot(root) {
   if (!root) return;
   freezeLocal(root);
-  markStaticMatrixSubtrees(root);
-  remarkStaticMatrixAncestors(root);
+  editSubtree(root, null);
   notePlacement(root);
 }
 
@@ -529,193 +575,25 @@ export function freezeStaticTransformRoot(root) {
 export function freezeStaticTransformRootMarked(root) {
   if (!root) return;
   freezeLocal(root);
-  const children = root.children || [];
-  let frozen = root.matrixAutoUpdate === false;
-  for (let i = 0; i < children.length; i++) {
-    const ud = children[i].userData;
-    if (!(ud && ud.sfMatrixFrozen === true)) { frozen = false; break; }
-  }
-  if (root.userData) {
-    if (frozen) root.userData.sfMatrixFrozen = true;
-    else if (root.userData.sfMatrixFrozen) root.userData.sfMatrixFrozen = false;
-  }
-  remarkStaticMatrixAncestors(root);
+  markBranch(root, false);
+  finishBranch(root, false);
   notePlacement(root);
 }
 
-// Cull-time twin of freezeStaticChildMatrices for sfHiddenFrozen mints: the hidden root's
-// subtree keeps matrixAutoUpdate === true on every descendant otherwise, so the per-frame
-// scene.updateMatrixWorld walks a culled hull's whole ~50-200-node subtree recomposing local
-// matrices nobody writes until re-entry. Freezable descendants get the sfCullFrozen restore
-// stamp — mount-frozen nodes (already matrixAutoUpdate === false) carry no stamp, so un-hide
-// restores exactly what this pass froze. Sockets/lights/animated/updater-tagged nodes stay
-// live via shouldFreezeStaticChild and defeat their ancestors' mark — the walk still reaches
-// them while skipping the frozen branches.
 export function freezeHiddenSubtreeMatrices(root) {
-  if (!root || typeof root.traverse !== 'function') return 0;
-  let frozen = 0;
-  root.traverse((object) => {
-    if (!shouldFreezeStaticChild(object, root)) return;
-    if (object.matrixAutoUpdate === false) return;
-    object.matrixAutoUpdate = false;
-    if (typeof object.updateMatrix === 'function') object.updateMatrix();
-    const userData = object.userData || (object.userData = {});
-    userData.sfCullFrozen = true;
-    frozen += 1;
-  });
-  markStaticMatrixSubtrees(root);
-  remarkStaticMatrixAncestors(root);
-  return frozen;
+  return editSubtree(root, hideChild);
 }
 
-// Un-hide twin: restores every descendant the cull freeze stamped, clears the sfMatrixFrozen
-// marks its subtree minted, and walks the ancestor chain so a shared parent can't keep a
-// stale prune over the now-live branch (same clear-and-remark-later contract the vendored
-// add()/attach() hooks run). matrixWorldNeedsUpdate on the root forces the world-matrix
-// refresh through the subtree on the next walk — restored matrices can't serve stale poses.
 export function unfreezeHiddenSubtreeMatrices(root) {
-  if (!root) return 0;
-  let restored = 0;
-  if (typeof root.traverse === 'function') {
-    root.traverse((object) => {
-      const userData = object.userData;
-      if (!(userData && userData.sfCullFrozen === true)) return;
-      object.matrixAutoUpdate = true;
-      delete userData.sfCullFrozen;
-      if (userData.sfMatrixFrozen) userData.sfMatrixFrozen = false;
-      restored += 1;
-    });
-  }
-  for (let node = root.parent; node; node = node.parent) {
-    const userData = node.userData;
-    if (userData && userData.sfMatrixFrozen === true) userData.sfMatrixFrozen = false;
-  }
-  // Interior marks went stale the moment any descendant restored: a mount-frozen
-  // node (no sfCullFrozen stamp, skipped above) can hold sfMatrixFrozen over
-  // now-live children, and the vendored walk would prune the whole branch. The
-  // re-mark is self-healing both ways — still-frozen interior subtrees re-mark,
-  // everything else clears.
-  markStaticMatrixSubtrees(root);
-  root.matrixWorldNeedsUpdate = true;
-  return restored;
+  return editSubtree(root, restoreChild);
 }
 
-// Stepped twins of the hidden-cull mints — identical output to the sync pair,
-// walked iteratively so the drain's node budget can park a packaged-hull mint
-// mid-subtree on its queue entry. A killed/abandoned freeze iterator leaves a
-// correctly-stamped prefix (sfCullFrozen is per-node, so unfreeze restores
-// exactly what was frozen); a killed unfreeze leaves still-stamped nodes for a
-// later restore mint.
-export function* freezeHiddenSubtreeMatricesSteps(root) {
-  if (!root || typeof root.traverse !== 'function') return 0;
-  let frozen = 0;
-  const order = [];
-  const stack = [root];
-  while (stack.length > 0) {
-    const object = stack.pop();
-    order.push(object);
-    if (shouldFreezeStaticChild(object, root) && object.matrixAutoUpdate !== false) {
-      object.matrixAutoUpdate = false;
-      if (typeof object.updateMatrix === 'function') object.updateMatrix();
-      const userData = object.userData || (object.userData = {});
-      userData.sfCullFrozen = true;
-      frozen += 1;
-    }
-    const children = object.children || [];
-    for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-    if ((order.length % 1024) === 0) yield;
-  }
-  // Reverse of the collected pre-order list is a valid post-order for the
-  // sfMatrixFrozen mark pass (same contract as freezeStaticChildMatricesSteps).
-  for (let i = order.length - 1; i >= 0; i -= 1) {
-    const node = order[i];
-    let frozenSubtree = node.matrixAutoUpdate === false;
-    const children = node.children || [];
-    for (let j = 0; j < children.length; j++) {
-      const ud = children[j].userData;
-      if (!(ud && ud.sfMatrixFrozen === true)) { frozenSubtree = false; break; }
-    }
-    if (node.userData) {
-      if (frozenSubtree) node.userData.sfMatrixFrozen = true;
-      else if (node.userData.sfMatrixFrozen) node.userData.sfMatrixFrozen = false;
-    }
-    if ((i % 1024) === 0) yield;
-  }
-  remarkStaticMatrixAncestors(root);
-  return frozen;
+export function freezeHiddenSubtreeMatricesSteps(root) {
+  return editSubtreeSteps(root, hideChild);
 }
 
-export function* unfreezeHiddenSubtreeMatricesSteps(root) {
-  if (!root) return 0;
-  let restored = 0;
-  const order = [];
-  let completed = false;
-  try {
-    if (typeof root.traverse === 'function') {
-      const stack = [root];
-      while (stack.length > 0) {
-        const object = stack.pop();
-        order.push(object);
-        const userData = object.userData;
-        if (userData && userData.sfCullFrozen === true) {
-          object.matrixAutoUpdate = true;
-          delete userData.sfCullFrozen;
-          if (userData.sfMatrixFrozen) userData.sfMatrixFrozen = false;
-          // The node is live the moment its stamp clears, but an ancestor's
-          // sfMatrixFrozen mark (a mount-frozen intermediate, or one minted by
-          // this freeze) still reads "fully frozen" until the re-mark phase
-          // runs — under a held root there is no force, so the vendored prune
-          // would keep the restored node unreachable for the whole parked
-          // window. Marks above a live descendant are already dishonest; mints
-          // only mark contiguous fully-frozen chains, so the first unmarked
-          // ancestor ends the walk.
-          for (let walk = object.parent; walk; walk = walk.parent) {
-            const data = walk.userData;
-            if (!data || data.sfMatrixFrozen !== true) break;
-            data.sfMatrixFrozen = false;
-          }
-          restored += 1;
-        }
-        const children = object.children || [];
-        for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-        if ((order.length % 1024) === 0) yield;
-      }
-    }
-    for (let node = root.parent; node; node = node.parent) {
-      const userData = node.userData;
-      if (userData && userData.sfMatrixFrozen === true) userData.sfMatrixFrozen = false;
-    }
-    // Same self-healing interior re-mark as the sync unfreeze — a mount-frozen
-    // node (no sfCullFrozen stamp) over now-live children re-evaluates here.
-    for (let i = order.length - 1; i >= 0; i -= 1) {
-      const node = order[i];
-      let frozenSubtree = node.matrixAutoUpdate === false;
-      const children = node.children || [];
-      for (let j = 0; j < children.length; j++) {
-        const ud = children[j].userData;
-        if (!(ud && ud.sfMatrixFrozen === true)) { frozenSubtree = false; break; }
-      }
-      if (node.userData) {
-        if (frozenSubtree) node.userData.sfMatrixFrozen = true;
-        else if (node.userData.sfMatrixFrozen) node.userData.sfMatrixFrozen = false;
-      }
-      if ((i % 1024) === 0) yield;
-    }
-    root.matrixWorldNeedsUpdate = true;
-    completed = true;
-    return restored;
-  } finally {
-    // The drain kills a parked mint with iter.return() on re-cull,
-    // hide-in-place, detach, or external refreeze — and sfHiddenFrozen was
-    // already consumed at mint start. Stamps not yet visited are unreachable
-    // through `order`, so an early exit re-arms unconditionally: the flag means
-    // "this subtree may still carry unrestored stamps", which is every
-    // consumer's contract (the visible-loop queue gate and the unbind restore
-    // both key on it). A mint abandoned after all stamps consumed re-arms on a
-    // clean subtree and costs one no-op restore pass — cheap next to a
-    // permanently frozen interior.
-    if (!completed && root.userData) root.userData.sfHiddenFrozen = true;
-  }
+export function unfreezeHiddenSubtreeMatricesSteps(root) {
+  return editSubtreeSteps(root, restoreChild);
 }
 
 // Explicit dirty() for the rare move of a node inside a frozen subtree: release the stale

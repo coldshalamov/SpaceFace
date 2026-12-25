@@ -63,11 +63,7 @@ export function createPl199TheJug() {
   return {
     name: 'plantsPl199',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._accum = 0;
       this._jugId = null;
       this._jugDay = -1;
@@ -76,20 +72,14 @@ export function createPl199TheJug() {
       this._carriedSince = null;
       this._steerTarget = null;     // entityId
       this._steerSince = null;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._resetJug());
       on('save:loaded', () => this._resetJug());
       on('game:newGame', () => this._resetJug());
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._resetJug();
     },
 

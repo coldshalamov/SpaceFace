@@ -16,7 +16,7 @@ const ID = `html:root ${T.slice(5)} .sx-bar .sx-talk > .sx-talk__head > .sx-talk
 const KX = 'html:root:root:root:root:root:root:root:root:root body #screens#screens#screens#screens#screens#screens#screens'
   + ' > .sx-berth.orr-station .sx-bar .sx-bar-offer__chart';
 
-const CSS = `
+const buildStyles = () => `
 /* ==== RUGGEDIZED METAL-AND-GLASS BAR COMMS TERMINAL ======================================== */
 ${ID} {
   box-sizing:border-box !important; position:relative !important; isolation:isolate;
@@ -152,5 +152,5 @@ ${KX}:focus-visible { outline:2px solid var(--dp-lamp, #f2b950) !important; outl
 export function injectOrreryStationBar(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

@@ -26,6 +26,10 @@ const receiptFacts = (rock, load = 0.55) => ({
 });
 
 function initHud(state) {
+  // 026dfcd229 [fh2:fh2-engine-sim-31]: masslineHud subscribes its receipt mirrors
+  // only with a document (the browser lane); a DOM-less init is a pure no-op, so
+  // verdict fixtures run under the fake document like the pill-render test does.
+  if (globalThis.document === undefined) globalThis.document = fakeDocument();
   const bus = createBus();
   const hud = Object.assign({}, masslineHud);
   hud.init({ state, bus, helpers: { worldToScreen: (p) => ({ x: p.x + 300, y: p.z + 200, onScreen: true }) } });
@@ -39,7 +43,7 @@ test('CV-THROW-1 verdict copy names the grade and its measured cause', () => {
   assert.equal(releaseVerdictCopy({ classification: 'good', technique: 'swing' }), 'GOOD · NEEDED MORE SPEED');
   assert.equal(releaseVerdictCopy({ classification: 'messy', technique: 'tow' }), 'MESSY · NEVER SWUNG');
   assert.equal(releaseVerdictCopy({ classification: 'messy', technique: 'radial' }), 'MESSY · OFF THE ARC');
-  assert.equal(releaseVerdictCopy({ classification: 'messy', technique: 'slack' }), 'MESSY · LINE NOT LOADED');
+  assert.equal(releaseVerdictCopy({ classification: 'messy', technique: 'slack' }), 'MESSY · ROPE NOT LOADED');
   assert.equal(releaseVerdictCopy({ classification: 'messy', technique: 'unobserved' }), 'MESSY · UNGRADED');
   assert.equal(releaseVerdictCopy(null), '');
 });

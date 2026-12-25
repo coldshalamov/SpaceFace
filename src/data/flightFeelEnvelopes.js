@@ -7,6 +7,8 @@
 // *planning* derives hull-relative scales from the same rows via deriveEnemyMotionScale
 // (one truth per hull; do not author a second number table).
 
+import { clampNumber } from '../core/math.js';
+
 const IDENTITY = Object.freeze({
   id: 'identity',
   identity: true,
@@ -323,7 +325,7 @@ function scaleFromFeel(feel) {
     id: feel.id,
     identity: false,
     speed,
-    closing: clamp(speed * 0.55 + ratio(feel.governor, ref.governor) * 0.45, 0.42, 1.2),
+    closing: clampNumber(speed * 0.55 + ratio(feel.governor, ref.governor) * 0.45, 0.42, 1.2),
     yaw: ratio(feel.yawRate, ref.yawRate),
     yawAccel,
     yawBrake: ratio(feel.yawBrake, ref.yawBrake),
@@ -388,7 +390,7 @@ function scaleProfile(profile, env) {
     if (Number.isFinite(assist.governorResponseS)) assist.governorResponseS *= env.governor;
     if (Number.isFinite(assist.pilotBrakeHorizonS)) assist.pilotBrakeHorizonS *= env.brakeHorizon;
     if (Number.isFinite(assist.lateralKillFraction)) {
-      assist.lateralKillFraction = clamp(assist.lateralKillFraction * env.lateralKill, 0, 0.85);
+      assist.lateralKillFraction = clampNumber(assist.lateralKillFraction * env.lateralKill, 0, 0.85);
     }
     if (Number.isFinite(assist.settleFloorAccel)) assist.settleFloorAccel *= env.neutralBrake;
     if (Number.isFinite(assist.settleTimeConstantS) && env.neutralBrake > 0) {
@@ -430,6 +432,3 @@ function freezeScaled(profile) {
   return Object.freeze(profile);
 }
 
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}

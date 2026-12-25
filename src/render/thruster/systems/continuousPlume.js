@@ -30,43 +30,12 @@ import {
   resolveAccessibilityPresentationInto,
 } from './accessibility.js';
 // sampleThrottleInto + resolveAccessibilityPresentationInto also used by sampleRadiance
-import {
-  createFlowFlipbookMaterial,
-  setMaterialUniforms,
-  LAYER_ROLE_PACK,
-  computeLayerRadiance,
-  bindEnvelopeFromRecipe,
-} from '../materials/flowFlipbookMaterial.js';
-import { resolveEnvelopeParams } from '../geometry/axialWidthEnvelope.js';
-import { foldClockRate } from '../materials/plumeFoldField.js';
-import {
-  createSegmentedPlumeGeometry,
-  resolveSegmentCount,
-  segmentedVertexCount,
-  segmentedIndexCount,
-} from '../geometry/segmentedPlumeGeometry.js';
-import { EventLightPool } from './eventLight.js';
-import {
-  assertDynamicBufferOwnerWritable,
-  commitDynamicBufferOwner,
-  markDynamicBufferItems,
-  registerDynamicBufferOwner,
-  replaceDynamicBufferAttribute,
-  unregisterDynamicBufferOwner,
-} from '../../dynamicBufferRanges.js';
+import { computeLayerRadiance } from '../materials/flowFlipbookMaterial.js';
+import { PlumeLayers } from './plumeLayers.js';
 
 const ROLE_ORDER = ['core', 'inner', 'sheath', 'vapor', 'distortion'];
 // Module-owned drive-mode-heat scratch: written once per writeEntity, read per slot. No allocation.
 const DRIVE_HEAT_SCRATCH = { whitePush: 0, cool: 0 };
-const QUALITY_TIERS = ['high', 'medium', 'low'];
-const PLUME_INSTANCE_STRIDE = 21;
-const PLUME_OFFSET_OFFSET = 0;
-const PLUME_AXIS_SCALE_OFFSET = 3;
-const PLUME_PARAMS_OFFSET = 7;
-const PLUME_DYNAMICS_OFFSET = 11;
-const PLUME_COLOR_OFFSET = 15;
-const PLUME_SPIN_OFFSET = 18;
-const PLUME_WARMTH_OFFSET = 20;
 
 /**
  * TUMBLING SHIPS CORKSCREW (PQ-139.04, enemy card-plume half).
@@ -313,9 +282,10 @@ export class PlumeSlotPool {
       presentation: this._presentation,
     };
 
-    // Per-role active counts for GPU batch upload
-    this._roleActive = new Int32Array(ROLE_ORDER.length);
-    this._roleSlotStart = new Int32Array(ROLE_ORDER.length);
+    this._activeLayers = new Int32Array(this._presentation.roles.length);
+    this._activeLayerCount = 0;
+    this._previousActive = 0;
+    this._dying = {};
   }
 
   get allocationCount() {
@@ -324,8 +294,8 @@ export class PlumeSlotPool {
 
   beginFrame() {
     this._frameAllocs = 0;
+    this._previousActive = this.activeCount;
     this.activeCount = 0;
-    for (let i = 0; i < this._roleActive.length; i++) this._roleActive[i] = 0;
   }
 
   get frameAllocations() {
@@ -355,6 +325,12 @@ export class PlumeSlotPool {
       this._presentation,
       this._a11yTables,
     );
+    // Every hull in this family uses the same enabled layers and presentation order.
+    this._activeLayerCount = 0;
+    for (let r = 0; r < this._presentation.roleCount; r++) {
+      const li = this._findLayerIndex(this._presentation.roles[r]);
+      if (li >= 0 && this._layerEnabled[li]) this._activeLayers[this._activeLayerCount++] = li;
+    }
   }
 
   /**
@@ -424,11 +400,6 @@ export class PlumeSlotPool {
       : Math.min(1, budget);
 
     // Per-entity dynamics captured once then written into every slot for this entity.
-    const dynFlow = sample.flowSpeed;
-    const dynTurb = sample.turbulence;
-    const dynCoreSheath = sample.coreSheathBalance;
-    const dynDiss = sample.dissipation;
-    const dynBoost = boostBlend;
     const dynMode = sample.mode || tf.mode || 'accel';
     // Steady-state heat of the drive mode, blended with the same mode weights that crossfade the
     // structure. Applied per slot below: boost burns white-hot, idle/brake/reverse cool.
@@ -436,7 +407,7 @@ export class PlumeSlotPool {
     const load = sustainedDriveLoad(state.plumeDrive, boostBlend, state.ignition);
     const white = Math.max(heat.whitePush, state.ignition * 0.65) * (1 - load * 0.94);
     // A drive can fail even at full hull. Only the fitted drive can miss a beat.
-    const dying = resolveDyingDrive(tf.hullFrac, tf.sputterPhase, tf.entityPhase, flags, signals?.driveSubsystem);
+    const dying = resolveDyingDrive(tf.hullFrac, tf.sputterPhase, tf.entityPhase, flags, signals?.driveSubsystem, this._dying);
     // One-shot overpressure from integrateDriveState. Bounded here as well as there, because a
     // caller supplying its own driveState object is not obliged to have run through that path.
     const ignition = Math.max(0, Math.min(1, state.ignition || 0));
@@ -449,7 +420,7 @@ export class PlumeSlotPool {
     // shader swaps its cool temperature zones for the warm ramp. 0 leaves the cool drive as authored.
     const warmth = signals && signals.factionWarmth > 0 ? Math.min(1, signals.factionWarmth) : 0;
     // De-synchronise this ship from every other ship of its family (see entityPhaseOffset).
-    const entityPhase = entityPhaseOffset(signals ? signals.entityId : null);
+    const entityPhase = tf.entityPhase;
 
     // A fleet hull lets go at the source. Set-dressing batches rescale their cards after this write,
     // so only a ship record that owns this drive state lifts its root.
@@ -464,17 +435,74 @@ export class PlumeSlotPool {
       ? 1 - idleWeight * 0.16 * (1 - Math.sin(this.clock * 2.1 + entityPhase * Math.PI * 2))
       : 1;
 
-    let writtenSockets = 0;
-    for (let s = 0; s < nSockets; s++) {
-      if (this.activeCount >= this.capacity) break;
-      const sock = socketList ? socketList[s] : this._fallbackSocket;
-      let layerWrote = false;
-      for (let r = 0; r < this._presentation.roleCount; r++) {
-        const role = this._presentation.roles[r];
-        const li = this._findLayerIndex(role);
-        if (li < 0 || !this._layerEnabled[li]) continue;
-        if (this.activeCount >= this.capacity) break;
-        const slot = this.slots[this.activeCount++];
+    // A layer's shape, colour and drive are common to all nozzles on this hull.
+    // Stride across sockets so consumers still see socket-major, then layer-major order.
+    const layers = this._activeLayerCount;
+    const start = this.activeCount;
+    const end = Math.min(this.capacity, start + Math.max(0, Math.ceil(nSockets)) * layers);
+    const layering = this.recipe.identity?.layeringCharacter;
+    const motion = flags.reducedMotion ? this.recipe.accessibility?.reducedMotion : null;
+    const drive = sample.effectiveDrive + boostBlend * (layering?.boostStructuralDrive ?? 0) + ignition * 0.3;
+    for (let r = 0; r < layers && start + r < end; r++) {
+      const li = this._activeLayers[r];
+      const role = this._layerRole[li];
+      const boostLength = layering?.boostLengthGain?.[role] ?? 0;
+      const boostWidth = layering?.boostWidthGain?.[role] ?? 0;
+      // Spend ignition on reach and structure, never on brightness.
+      const reach = geo.baseLength * sample.length * this._layerLengthScale[li]
+        * (1 + boostBlend * boostLength) * (1 + ignition * 0.22) * (motion?.roleLengthScale?.[role] ?? 1);
+      const shift = lift > 0 ? reach * lift : 0;
+      const length = reach - shift;
+      const width = geo.baseWidth * sample.width * this._layerWidthScale[li]
+        * (1 + boostBlend * boostWidth) * (motion?.roleWidthScale?.[role] ?? 1);
+      const intensity = this._layerIntensity[li] * intensityScale;
+      const softEdge = this._layerSoftEdge[li] + this._presentation.softEdgeBoost;
+      const flowSpeed = sample.flowSpeed * (this._layerScroll[li] / 2.4);
+      const first = this.slots[start + r];
+      const color = first.color;
+      // Recipe RGB blended with precomputed faction thruster RGB (no object alloc).
+      // Core stays white-hot (light blend); sheath/vapor carry more faction identity.
+      const br = this._layerColor[li * 3];
+      const bg = this._layerColor[li * 3 + 1];
+      const bb = this._layerColor[li * 3 + 2];
+      const fr = signals && Number.isFinite(signals.factionR) ? signals.factionR : br;
+      const fg = signals && Number.isFinite(signals.factionG) ? signals.factionG : bg;
+      const fb = signals && Number.isFinite(signals.factionB) ? signals.factionB : bb;
+      let factionBlend = 0.28;
+      if (role === 'core') factionBlend = 0.12;
+      else if (role === 'inner') factionBlend = 0.28;
+      else if (role === 'sheath') factionBlend = 0.38;
+      else if (role === 'vapor') factionBlend = 0.32;
+      else factionBlend = 0.15;
+      factionBlend += (1 - factionBlend) * warmth;
+      const ib = 1 - factionBlend;
+      color[0] = br * ib + fr * factionBlend;
+      color[1] = bg * ib + fg * factionBlend;
+      color[2] = bb * ib + fb * factionBlend;
+      const roleWhite = white * this._heatWhite[li];
+      const roleCool = heat.cool * this._heatCool[li];
+      if (roleWhite > 0) {
+        color[0] += (1 - color[0]) * roleWhite;
+        color[1] += (1 - color[1]) * roleWhite;
+        color[2] += (1 - color[2]) * roleWhite;
+      }
+      if (roleCool > 0) {
+        const keep = 1 - roleCool;
+        color[0] *= keep;
+        color[1] *= keep;
+        color[2] *= keep;
+      }
+      if (breathe !== 1) {
+        color[0] *= breathe;
+        color[1] *= breathe;
+        color[2] *= breathe;
+      }
+      // Sputter follows the maneuver heat, with one phase for all bells on a hull.
+      first.turbulence = sample.turbulence;
+      if (dying.fail) applyDyingDriveToSlot(first, dying);
+      for (let index = start + r, s = 0; index < end; index += layers, s++) {
+        const slot = this.slots[index];
+        const sock = socketList ? socketList[s] : this._fallbackSocket;
         slot.alive = true;
         slot.hullId = signals?.entityId;
         slot.hullLife = signals?.generation;
@@ -482,104 +510,42 @@ export class PlumeSlotPool {
         slot.layerIndex = li;
         slot.layerRole = role;
         slot.phase = (this._socketPhase[s] + entityPhase) % 1;
-        slot.offset[0] = sock.x;
-        slot.offset[1] = sock.y;
-        slot.offset[2] = sock.z;
         slot.axis[0] = sock.ax;
         slot.axis[1] = sock.ay;
         slot.axis[2] = sock.az;
-        const layering = this.recipe.identity?.layeringCharacter;
-        const boostLength = layering?.boostLengthGain?.[role] ?? 0;
-        const boostWidth = layering?.boostWidthGain?.[role] ?? 0;
-        const motionProfile = this.recipe.accessibility?.reducedMotion;
-        const reducedLength = flags.reducedMotion ? (motionProfile?.roleLengthScale?.[role] ?? 1) : 1;
-        const reducedWidth = flags.reducedMotion ? (motionProfile?.roleWidthScale?.[role] ?? 1) : 1;
-        // The ignition transient is spent on LENGTH and on the structural drive term, never on
-        // brightness: the jet spears out and its creases sharpen for a third of a second, then it
-        // settles. A reduced-flash profile therefore still sees the engine commit.
-        slot.length = geo.baseLength * sample.length * this._layerLengthScale[li]
-          * (1 + boostBlend * boostLength) * (1 + ignition * 0.22) * reducedLength;
-        if (lift > 0) {
-          // The jet runs along -axis: the root moves down it and the front stays where it got to.
-          const shift = slot.length * lift;
-          slot.offset[0] -= sock.ax * shift;
-          slot.offset[1] -= sock.ay * shift;
-          slot.offset[2] -= sock.az * shift;
-          slot.length -= shift;
-        }
-        slot.width = geo.baseWidth * sample.width * this._layerWidthScale[li]
-          * (1 + boostBlend * boostWidth) * reducedWidth;
-        slot.throttle = sample.effectiveDrive
-          + boostBlend * (layering?.boostStructuralDrive ?? 0)
-          + ignition * 0.3;
-        slot.intensity = this._layerIntensity[li] * intensityScale;
+        // Lift the root along -axis, leaving the far end in place.
+        slot.offset[0] = lift > 0 ? sock.x - sock.ax * shift : sock.x;
+        slot.offset[1] = lift > 0 ? sock.y - sock.ay * shift : sock.y;
+        slot.offset[2] = lift > 0 ? sock.z - sock.az * shift : sock.z;
+        slot.length = length;
+        slot.width = width;
+        slot.throttle = drive;
+        slot.intensity = intensity;
         slot.opacity = this._layerOpacity[li];
-        slot.softEdge = this._layerSoftEdge[li] + this._presentation.softEdgeBoost;
+        slot.softEdge = softEdge;
         slot.spinAmp = spinAmp;
         slot.spinPhase = spinPhase;
-        // Recipe RGB blended with precomputed faction thruster RGB (no object alloc).
-        // Core stays white-hot (light blend); sheath/vapor carry more faction identity.
-        const br = this._layerColor[li * 3];
-        const bg = this._layerColor[li * 3 + 1];
-        const bb = this._layerColor[li * 3 + 2];
-        const fr = signals && Number.isFinite(signals.factionR) ? signals.factionR : br;
-        const fg = signals && Number.isFinite(signals.factionG) ? signals.factionG : bg;
-        const fb = signals && Number.isFinite(signals.factionB) ? signals.factionB : bb;
-        let factionBlend = 0.28;
-        if (role === 'core') factionBlend = 0.12;
-        else if (role === 'inner') factionBlend = 0.28;
-        else if (role === 'sheath') factionBlend = 0.38;
-        else if (role === 'vapor') factionBlend = 0.32;
-        else factionBlend = 0.15;
-        factionBlend += (1 - factionBlend) * warmth;
         slot.warmth = warmth;
-        const ib = 1 - factionBlend;
-        slot.color[0] = br * ib + fr * factionBlend;
-        slot.color[1] = bg * ib + fg * factionBlend;
-        slot.color[2] = bb * ib + fb * factionBlend;
-        const roleWhite = white * this._heatWhite[li];
-        const roleCool = heat.cool * this._heatCool[li];
-        if (roleWhite > 0) {
-          slot.color[0] += (1 - slot.color[0]) * roleWhite;
-          slot.color[1] += (1 - slot.color[1]) * roleWhite;
-          slot.color[2] += (1 - slot.color[2]) * roleWhite;
+        if (s > 0) {
+          slot.color[0] = color[0];
+          slot.color[1] = color[1];
+          slot.color[2] = color[2];
+          slot.turbulence = first.turbulence;
         }
-        if (roleCool > 0) {
-          const keep = 1 - roleCool;
-          slot.color[0] *= keep;
-          slot.color[1] *= keep;
-          slot.color[2] *= keep;
-        }
-        if (breathe !== 1) {
-          slot.color[0] *= breathe;
-          slot.color[1] *= breathe;
-          slot.color[2] *= breathe;
-        }
-        // The dying tell (inf-dying-drive): a failing hull's bell cools toward ember and
-        // sputters on its own phase — applied after the maneuver heat, which still owns
-        // the boost-white and idle-cool answers for a healthy hull.
-        // Per-instance continuum dynamics (not shared material uniforms).
-        slot.flowSpeed = dynFlow * (this._layerScroll[li] / 2.4);
-        slot.turbulence = dynTurb;
-        if (dying.fail) applyDyingDriveToSlot(slot, dying);
-        slot.coreSheath = dynCoreSheath;
-        slot.dissipation = dynDiss;
-        slot.boostBlend = dynBoost;
+        slot.flowSpeed = flowSpeed;
+        slot.coreSheath = sample.coreSheathBalance;
+        slot.dissipation = sample.dissipation;
+        slot.boostBlend = boostBlend;
         slot.mode = dynMode;
-        const pack = LAYER_ROLE_PACK[role] ?? 0;
-        if (pack >= 0 && pack < this._roleActive.length) this._roleActive[pack] += 1;
-        layerWrote = true;
       }
-      if (layerWrote) writtenSockets += 1;
     }
+    this.activeCount = end;
     this._entityWrites += 1;
-    return writtenSockets;
+    return layers ? Math.ceil((end - start) / layers) : 0;
   }
 
   endWrite() {
-    for (let i = this.activeCount; i < this.capacity; i++) {
-      this.slots[i].alive = false;
-    }
+    for (let i = this.activeCount; i < this._previousActive; i++) this.slots[i].alive = false;
     // Mirror last entity sample for single-entity callers; batch max for fleet uniforms.
     this._driveState.plumeDrive = this._batchDriveMax;
     this._driveState.boostBlend = this._batchBoostMax;
@@ -615,320 +581,20 @@ export class PlumeSlotPool {
 /**
  * Three.js-backed continuous plume: one InstancedMesh per recipe layer.
  */
-export class ContinuousPlumeSystem {
+export class ContinuousPlumeSystem extends PlumeLayers {
   /**
    * @param {typeof import('three')} THREE
    * @param {object} recipe
    * @param {object} [opts]
    */
   constructor(THREE, recipe, opts = {}) {
-    this.THREE = THREE;
-    this.recipe = recipe;
-    this.pool = new PlumeSlotPool(recipe, {
+    super(THREE, recipe, opts, new PlumeSlotPool(recipe, {
       maxSockets: opts.maxSockets ?? 4,
       maxLayers: opts.maxLayers ?? 5,
-    });
-    this.eventLights = new EventLightPool(recipe, { maxLights: opts.maxEventLights ?? 4 });
-    this.group = null;
-    this.layerBatches = null;
-    this._time = 0;
-    this._a11y = opts.a11y || this.pool._emptyA11y;
-    this._textures = opts.textures || {};
-    this._initGpu = false;
-    this._disposed = false;
-    // Quiet settled flight: after first empty GPU publish, skip event-light + layer
-    // batch clear/commit/uniform writes until activeCount > 0 again.
-    this._quietEmpty = false;
+    }), false);
     this._nozzleScratch = { x: 0, y: 0, z: 0 };
-    this._uniformScratch = null;
     this._emptyOpts = Object.freeze({ boost: 0, a11y: null });
-    this._optsScratch = { boost: 0, a11y: null };
-    this._qualityTier = 'high';
-    this._geoTemplates = null;
     this._batching = false;
-
-    if (THREE) {
-      this._initThree(THREE, opts);
-      if (opts.scene) this.bindDynamicBuffers(opts.scene);
-    }
-  }
-
-  /**
-   * Active segmented geometry vertex/index counts for tests.
-   */
-  getActiveGeometryStats() {
-    if (!this.layerBatches || !this.layerBatches.length) {
-      return { segments: 0, vertexCount: 0, indexCount: 0, tier: this._qualityTier };
-    }
-    const geo = this.layerBatches[0].mesh && this.layerBatches[0].mesh.geometry;
-    const segments = geo?.userData?.plumeSegments
-      ?? resolveSegmentCount(this.recipe, this._qualityTier);
-    return {
-      segments,
-      vertexCount: geo?.userData?.plumeVertexCount ?? segmentedVertexCount(segments),
-      indexCount: geo?.userData?.plumeIndexCount ?? segmentedIndexCount(segments),
-      tier: this._qualityTier,
-    };
-  }
-
-  /**
-   * Switch quality tier geometry without per-frame allocation.
-   * Uses prebuilt complete meshes — never a truncated partial plane.
-   */
-  setQualityTier(tier) {
-    const t = tier === 'medium' || tier === 'low' ? tier : 'high';
-    if (t === this._qualityTier || !this.layerBatches) {
-      this._qualityTier = t;
-      return this._qualityTier;
-    }
-    this._qualityTier = t;
-    for (let i = 0; i < this.layerBatches.length; i++) {
-      const batch = this.layerBatches[i];
-      const tb = batch.tierBuffers[t];
-      if (!tb) continue;
-      if (batch.dynamicBufferOwner) {
-        replaceDynamicBufferAttribute(
-          batch.dynamicBufferOwner,
-          0,
-          tb.backing,
-          `plume-quality-tier:${t}`,
-        );
-      }
-      batch.mesh.geometry = tb.geo;
-      batch.offset = tb.offset;
-      batch.axisScale = tb.axisScale;
-      batch.params = tb.params;
-      batch.dynamics = tb.dynamics;
-      batch.color = tb.color;
-      batch.spin = tb.spin;
-      batch.warmth = tb.warmth;
-      batch.backing = tb.backing;
-      batch.attrs = tb.attrs;
-      if (batch.dynamicBufferOwner) commitDynamicBufferOwner(batch.dynamicBufferOwner, 0);
-      else batch.mesh.count = 0;
-      batch.writeCount = 0;
-    }
-    return this._qualityTier;
-  }
-
-  _initThree(THREE, opts) {
-    const materialFactory = opts.materialFactory || createFlowFlipbookMaterial;
-    if (typeof materialFactory !== 'function') {
-      throw new TypeError('materialFactory must be a synchronous function');
-    }
-
-    this.group = new THREE.Group();
-    this.group.name = `plume-system:${this.recipe.id}`;
-    this.group.userData.continuousPlume = true;
-    this.group.userData.recipeId = this.recipe.id;
-    this.envelopeParams = resolveEnvelopeParams(this.recipe);
-    this.group.userData.axialEnvelope = this.envelopeParams;
-    this.group.userData.usesSharedAxialEnvelope = true;
-    this.group.userData.segmentCounts = {
-      high: resolveSegmentCount(this.recipe, 'high'),
-      medium: resolveSegmentCount(this.recipe, 'medium'),
-      low: resolveSegmentCount(this.recipe, 'low'),
-    };
-
-    const maxPerLayer = this.pool.maxSockets;
-    this.layerBatches = [];
-    this._uniformScratch = [];
-    const idn = this.recipe.identity?.flowCharacter || {};
-    const initialTier = opts.qualityTier === 'medium' || opts.qualityTier === 'low'
-      ? opts.qualityTier
-      : 'high';
-    this._qualityTier = initialTier;
-
-    for (let li = 0; li < this.pool._layerCount; li++) {
-      const role = this.pool._layerRole[li];
-      const texId = this.pool._layerTextureId[li];
-      const map = (texId && this._textures[texId]) || this._textures.default || null;
-      const isDistort = role === 'distortion';
-      const baseIntensity = this.pool._layerIntensity[li];
-      const mat = materialFactory(THREE, {
-        name: `plume:${this.recipe.id}:${role}`,
-        role,
-        // How this drive is built (familyConstruction.js): sheet count, crease sharpness, mouth,
-        // compression, reach spread. Resolved once per material, never touched per frame.
-        engineFamily: this.recipe.engineFamily,
-        textureId: texId,
-        map,
-        blend: this.pool._layerBlend[li],
-        softEdge: this.pool._layerSoftEdge[li],
-        intensity: baseIntensity,
-        opacity: this.pool._layerOpacity[li],
-        flowSpeed: (idn.baseFlow ?? 2.6) * (this.pool._layerScroll[li] / 2.6),
-        noiseScale: idn.noiseScale ?? 1.5,
-        swirl: idn.swirl ?? 0.45,
-        fork: idn.fork ?? 0.4,
-        useFlipbook: !!this.pool._layerFlipbook[li],
-        flipbookCols: this.pool._layerFlipCols[li],
-        flipbookRows: this.pool._layerFlipRows[li],
-        flipbookFps: this.pool._layerFlipFps[li],
-        coreWhitenessCap: this.recipe.accessibility?.reducedFlash?.coreWhitenessCap ?? 0.35,
-        layerRole: LAYER_ROLE_PACK[role] ?? 0,
-        distortion: isDistort,
-        distortEnabled: isDistort && opts.distortionEnabled !== false,
-        distortStrength: opts.distortStrength ?? 0.35,
-        minProjectedWidth: role === 'core' ? 0.065 : role === 'inner' ? 0.075 : 0.085,
-      });
-
-      if (mat && typeof mat.then === 'function') {
-        throw new TypeError('materialFactory returned a Promise — materials must be synchronous');
-      }
-
-      bindEnvelopeFromRecipe(mat, this.recipe);
-
-      const capacity = maxPerLayer;
-      const tierBuffers = Object.create(null);
-      for (let ti = 0; ti < QUALITY_TIERS.length; ti++) {
-        const tier = QUALITY_TIERS[ti];
-        const segs = resolveSegmentCount(this.recipe, tier);
-        const geo = createSegmentedPlumeGeometry(THREE, segs);
-        // These compact arrays are retained as the CPU readback contract used by
-        // acceptance/capture tooling. The renderer binds only the interleaved
-        // backing below, so one instance is one 20-float GPU publication.
-        const offset = new Float32Array(capacity * 3);
-        const axisScale = new Float32Array(capacity * 4);
-        const params = new Float32Array(capacity * 4);
-        const dynamics = new Float32Array(capacity * 4);
-        const color = new Float32Array(capacity * 3);
-        const spin = new Float32Array(capacity * 2);
-        const warmth = new Float32Array(capacity);
-        const backing = new THREE.InstancedInterleavedBuffer(
-          new Float32Array(capacity * PLUME_INSTANCE_STRIDE),
-          PLUME_INSTANCE_STRIDE,
-        );
-        const instOffset = new THREE.InterleavedBufferAttribute(
-          backing, 3, PLUME_OFFSET_OFFSET,
-        );
-        const instAxis = new THREE.InterleavedBufferAttribute(
-          backing, 4, PLUME_AXIS_SCALE_OFFSET,
-        );
-        const instParams = new THREE.InterleavedBufferAttribute(
-          backing, 4, PLUME_PARAMS_OFFSET,
-        );
-        const instDynamics = new THREE.InterleavedBufferAttribute(
-          backing, 4, PLUME_DYNAMICS_OFFSET,
-        );
-        const instColor = new THREE.InterleavedBufferAttribute(
-          backing, 3, PLUME_COLOR_OFFSET,
-        );
-        const instSpin = new THREE.InterleavedBufferAttribute(
-          backing, 2, PLUME_SPIN_OFFSET,
-        );
-        const instWarmth = new THREE.InterleavedBufferAttribute(
-          backing, 1, PLUME_WARMTH_OFFSET,
-        );
-        geo.setAttribute('instanceOffset', instOffset);
-        geo.setAttribute('instanceAxisScale', instAxis);
-        geo.setAttribute('instanceParams', instParams);
-        geo.setAttribute('instanceDynamics', instDynamics);
-        geo.setAttribute('instanceColor', instColor);
-        geo.setAttribute('instanceSpin', instSpin);
-        geo.setAttribute('instanceWarmth', instWarmth);
-        tierBuffers[tier] = {
-          geo,
-          offset,
-          axisScale,
-          params,
-          dynamics,
-          color,
-          spin,
-          warmth,
-          backing,
-          attrs: { instOffset, instAxis, instParams, instDynamics, instColor, instSpin, instWarmth },
-          segments: segs,
-        };
-      }
-
-      const active = tierBuffers[initialTier];
-      let mesh;
-      if (THREE.InstancedMesh) {
-        mesh = new THREE.InstancedMesh(active.geo, mat, capacity);
-        mesh.count = 0;
-      } else {
-        mesh = new THREE.Mesh(active.geo, mat);
-        mesh.count = 0;
-      }
-      mesh.frustumCulled = false;
-      mesh.name = `plume-layer:${role}`;
-      mesh.__sfDriveSlots = new Array(capacity);
-      mesh.userData.spacefaceQualityTierGeometries = QUALITY_TIERS.map((tier) => tierBuffers[tier].geo);
-      mesh.renderOrder = 20 + li;
-      mesh.visible = this.pool._layerEnabled[li] === 1;
-      this.group.add(mesh);
-
-      const uScratch = {
-        time: 0,
-        // Integrated fold clock. Advanced by foldClockRate each frame rather than scaled inside
-        // the shader, so a spool speeds the creases up instead of scrubbing a hundred of them
-        // past the eye (see plumeFoldField.js).
-        foldTime: 0,
-        flowSpeed: 0,
-        turbulence: 0,
-        coreSheath: 0,
-        dissipation: 0,
-        boostBlend: 0,
-        swirl: idn.swirl ?? 0.45,
-        fork: idn.fork ?? 0.4,
-        noiseScale: idn.noiseScale ?? 1.5,
-        softEdge: this.pool._layerSoftEdge[li],
-        intensity: baseIntensity,
-        opacity: this.pool._layerOpacity[li],
-        reducedMotion: false,
-        reducedFlash: false,
-        useFlipbook: !!this.pool._layerFlipbook[li],
-        flipbookCols: this.pool._layerFlipCols[li],
-        flipbookRows: this.pool._layerFlipRows[li],
-        flipbookFps: this.pool._layerFlipFps[li],
-        distortEnabled: isDistort && opts.distortionEnabled !== false,
-      };
-      this._uniformScratch.push(uScratch);
-
-      this.layerBatches.push({
-        role,
-        layerIndex: li,
-        mesh,
-        material: mat,
-        baseIntensity,
-        offset: active.offset,
-        axisScale: active.axisScale,
-        params: active.params,
-        dynamics: active.dynamics,
-        color: active.color,
-        spin: active.spin,
-        warmth: active.warmth,
-        backing: active.backing,
-        attrs: active.attrs,
-        tierBuffers,
-        capacity,
-        writeCount: 0,
-        dynamicBufferOwner: null,
-        uScratch,
-      });
-    }
-
-    this._initGpu = true;
-  }
-
-  bindDynamicBuffers(scene) {
-    if (!scene || !this.layerBatches) return 0;
-    let bound = 0;
-    for (let batchIndex = 0; batchIndex < this.layerBatches.length; batchIndex++) {
-      const batch = this.layerBatches[batchIndex];
-      if (batch.dynamicBufferOwner) {
-        bound++;
-        continue;
-      }
-      batch.dynamicBufferOwner = registerDynamicBufferOwner(scene, {
-        id: `continuous-plume:${this.recipe.id}:${batch.role}`,
-        mesh: batch.mesh,
-        attributes: [{ name: 'instances', attribute: batch.backing }],
-      });
-      if (batch.dynamicBufferOwner) bound++;
-    }
-    return bound;
   }
 
   /**
@@ -1062,113 +728,11 @@ export class ContinuousPlumeSystem {
     );
     this.eventLights.finalize();
 
-    if (this._initGpu && this.layerBatches && !this._disposed) {
-      for (let b = 0; b < this.layerBatches.length; b++) {
-        const batch = this.layerBatches[b];
-        assertDynamicBufferOwnerWritable(batch.dynamicBufferOwner);
-        batch.writeCount = 0;
-      }
-
-      const n = result.activeCount;
-      for (let i = 0; i < n; i++) {
-        const s = this.pool.slots[i];
-        const batch = this.layerBatches[s.layerIndex];
-        if (!batch) continue;
-        const w = batch.writeCount;
-        if (w >= batch.capacity) continue;
-        batch.mesh.__sfDriveSlots[w] = s;
-        markDynamicBufferItems(batch.dynamicBufferOwner, 0, w);
-        const oi = w * 3;
-        const a = w * 4;
-        const p = w * PLUME_INSTANCE_STRIDE;
-        const packed = batch.backing.array;
-        const boostBlend = s.boostBlend != null ? s.boostBlend : 0;
-        const flowSpeed = s.flowSpeed != null ? s.flowSpeed : 1;
-        const turbulence = s.turbulence != null ? s.turbulence : 0.5;
-        const coreSheath = s.coreSheath != null ? s.coreSheath : 0.8;
-        const dissipation = s.dissipation != null ? s.dissipation : 1;
-        batch.offset[oi] = packed[p + PLUME_OFFSET_OFFSET] = s.offset[0];
-        batch.offset[oi + 1] = packed[p + PLUME_OFFSET_OFFSET + 1] = s.offset[1];
-        batch.offset[oi + 2] = packed[p + PLUME_OFFSET_OFFSET + 2] = s.offset[2];
-        batch.axisScale[a] = packed[p + PLUME_AXIS_SCALE_OFFSET] = s.axis[0];
-        batch.axisScale[a + 1] = packed[p + PLUME_AXIS_SCALE_OFFSET + 1] = s.axis[1];
-        batch.axisScale[a + 2] = packed[p + PLUME_AXIS_SCALE_OFFSET + 2] = s.axis[2];
-        batch.axisScale[a + 3] = packed[p + PLUME_AXIS_SCALE_OFFSET + 3] = s.length;
-        batch.params[a] = packed[p + PLUME_PARAMS_OFFSET] = s.width;
-        batch.params[a + 1] = packed[p + PLUME_PARAMS_OFFSET + 1] = s.throttle;
-        batch.params[a + 2] = packed[p + PLUME_PARAMS_OFFSET + 2] = s.phase;
-        batch.params[a + 3] = packed[p + PLUME_PARAMS_OFFSET + 3] = boostBlend;
-        if (batch.dynamics) {
-          batch.dynamics[a] = packed[p + PLUME_DYNAMICS_OFFSET] = flowSpeed;
-          batch.dynamics[a + 1] = packed[p + PLUME_DYNAMICS_OFFSET + 1] = turbulence;
-          batch.dynamics[a + 2] = packed[p + PLUME_DYNAMICS_OFFSET + 2] = coreSheath;
-          batch.dynamics[a + 3] = packed[p + PLUME_DYNAMICS_OFFSET + 3] = dissipation;
-        }
-        batch.color[oi] = packed[p + PLUME_COLOR_OFFSET] = s.color[0];
-        batch.color[oi + 1] = packed[p + PLUME_COLOR_OFFSET + 1] = s.color[1];
-        batch.color[oi + 2] = packed[p + PLUME_COLOR_OFFSET + 2] = s.color[2];
-        const si = w * 2;
-        batch.spin[si] = packed[p + PLUME_SPIN_OFFSET] = s.spinAmp || 0;
-        batch.spin[si + 1] = packed[p + PLUME_SPIN_OFFSET + 1] = s.spinPhase || 0;
-        batch.warmth[w] = packed[p + PLUME_WARMTH_OFFSET] = s.warmth || 0;
-        batch.writeCount = w + 1;
-      }
-
-      const sample = result.sample;
-      const idn = this.recipe.identity.flowCharacter;
-      const intensityScale = result.presentation.intensityScale;
-      const softBoost = result.presentation.softEdgeBoost;
-      for (let b = 0; b < this.layerBatches.length; b++) {
-        const batch = this.layerBatches[b];
-        if (batch.dynamicBufferOwner) {
-          commitDynamicBufferOwner(batch.dynamicBufferOwner, batch.writeCount);
-        } else {
-          batch.backing.needsUpdate = true;
-          batch.mesh.count = batch.writeCount;
-        }
-        batch.mesh.visible = batch.writeCount > 0 && this.pool._layerEnabled[batch.layerIndex] === 1;
-
-        const li = batch.layerIndex;
-        const u = batch.uScratch;
-        u.time = this._time;
-        u.foldTime += (dtFold) * foldClockRate(result.drive, result.boostBlend, a11y.reducedMotion);
-        // Wrapped well inside float32 exact-integer range so a long session never loses crease
-        // precision, at a period that is an exact number of clock units (the fold phase is
-        // periodic in it, so the wrap is invisible).
-        if (u.foldTime > 4096) u.foldTime -= 4096;
-        // Uniforms remain family-identity fallbacks; per-instance dynamics own continuum.
-        u.flowSpeed = sample.flowSpeed * (this.pool._layerScroll[li] / 2.4);
-        u.turbulence = sample.turbulence;
-        u.coreSheath = sample.coreSheathBalance;
-        u.dissipation = sample.dissipation;
-        u.boostBlend = result.boostBlend;
-        u.swirl = idn.swirl;
-        u.fork = idn.fork;
-        u.noiseScale = idn.noiseScale;
-        u.softEdge = this.pool._layerSoftEdge[li] + softBoost;
-        const reducedFlashGain = a11y.reducedFlash
-          ? (this.recipe.accessibility?.reducedFlash?.roleIntensityGain?.[batch.role] ?? 1)
-          : 1;
-        const reducedMotionGain = a11y.reducedMotion
-          ? (this.recipe.accessibility?.reducedMotion?.roleIntensityGain?.[batch.role] ?? 1)
-          : 1;
-        u.intensity = batch.baseIntensity * intensityScale * reducedFlashGain * reducedMotionGain;
-        const opacityGain = a11y.reducedMotion
-          ? (this.recipe.accessibility?.reducedMotion?.roleOpacityGain?.[batch.role] ?? 1)
-          : 1;
-        u.opacity = Math.min(1, this.pool._layerOpacity[li] * opacityGain);
-        u.reducedMotion = !!a11y.reducedMotion;
-        u.reducedFlash = !!a11y.reducedFlash;
-        u.useFlipbook = !!this.pool._layerFlipbook[li];
-        u.flipbookCols = this.pool._layerFlipCols[li];
-        u.flipbookRows = this.pool._layerFlipRows[li];
-        u.flipbookFps = this.pool._layerFlipFps[li];
-        u.distortEnabled = batch.role === 'distortion' && !a11y.reducedMotion;
-        setMaterialUniforms(batch.material, u);
-      }
+    if (this.layerBatches && !this._disposed) {
+      this._publishLayers(result, a11y, dtFold);
       // Idle floor keeps a restrained core/nozzle signature when recipe.throttle.idle > 0.
       const idleFloor = this.recipe.throttle?.idle || 0;
-      this.group.visible = n > 0 && (result.drive > 0.01 || idleFloor > 0 || result.entityWrites > 0);
+      this.group.visible = result.activeCount > 0 && (result.drive > 0.01 || idleFloor > 0 || result.entityWrites > 0);
     }
   }
 
@@ -1178,77 +742,7 @@ export class ContinuousPlumeSystem {
     this.pool.resetDrive();
     this.pool.beginFrame();
     for (let i = 0; i < this.pool.capacity; i++) this.pool.slots[i].alive = false;
-    this.eventLights.reset();
-    if (this.layerBatches) {
-      for (let b = 0; b < this.layerBatches.length; b++) {
-        const batch = this.layerBatches[b];
-        batch.writeCount = 0;
-        if (batch.mesh) {
-          if (batch.dynamicBufferOwner) commitDynamicBufferOwner(batch.dynamicBufferOwner, 0);
-          else batch.mesh.count = 0;
-          batch.mesh.visible = false;
-        }
-      }
-    }
-    if (this.group) this.group.visible = false;
-    this._time = 0;
-  }
-
-  /** Alias for reset + mark inactive. */
-  destroy() {
-    this.reset();
-  }
-
-  /**
-   * Publish every resource this owner disposes, including quality tiers kept off the active mesh.
-   * The dormant tiers are still renderer-owned and can retain the lost generation's listeners.
-   */
-  contextLossResources() {
-    const resources = [];
-    const seen = new Set();
-    const add = (resource) => {
-      if (!resource || typeof resource !== 'object' || seen.has(resource)) return;
-      seen.add(resource);
-      resources.push(resource);
-    };
-    add(this.group);
-    for (const batch of this.layerBatches || []) {
-      add(batch.mesh);
-      add(batch.material);
-      for (const tier of QUALITY_TIERS) add(batch.tierBuffers?.[tier]?.geo);
-    }
-    for (const texture of Object.values(this._textures || {})) {
-      if (texture?.isTexture) add(texture);
-    }
-    return resources;
-  }
-
-  /**
-   * Dispose owned GPU resources once. Idempotent.
-   */
-  dispose() {
-    if (this._disposed) return;
-    this.reset();
-    if (this.layerBatches) {
-      for (let i = 0; i < this.layerBatches.length; i++) {
-        const b = this.layerBatches[i];
-        unregisterDynamicBufferOwner(b.dynamicBufferOwner);
-        b.dynamicBufferOwner = null;
-        if (b.tierBuffers) {
-          for (let ti = 0; ti < QUALITY_TIERS.length; ti++) {
-            const tb = b.tierBuffers[QUALITY_TIERS[ti]];
-            if (tb?.geo?.dispose) tb.geo.dispose();
-          }
-        } else if (b.mesh?.geometry?.dispose) {
-          b.mesh.geometry.dispose();
-        }
-        if (b.material?.dispose) b.material.dispose();
-        b.mesh = null;
-        b.material = null;
-      }
-    }
-    this._disposed = true;
-    this._initGpu = false;
+    this._resetLayers();
   }
 
   /** Effective radiance for tests (single intensity path). */

@@ -16,6 +16,8 @@ import {
 import { MAP_WORKBENCH_CSS } from '../map/mapWorkbenchCss.js';
 import { chartContactRead } from '../map/contactVisibility.js';
 import { chartOpenFit } from './chartObjective.js';
+import { escapeMapHtml, mountPlaceFinder, rankPlaces, systemPlace, PLACE_SERVICES, SERVICE_WORDS, serviceIconSvg } from './chartPlaces.js';
+export { mapSearchItemHtml, mapSearchMatches, serviceIconSvg } from './chartPlaces.js';
 import { dominionRgb } from './chartStyle.js';
 import { ChartCamera } from './chartCamera.js';
 import { ChartView } from './chartView.js';
@@ -70,7 +72,7 @@ import { mapFactionPresenceNodes } from '../../data/factionPresence.js';
 import { sectorSignalFor, forecastTransitFor } from '../../systems/sectorSim.js';
 import { ninerBastionReadout } from '../../systems/factions.js';
 import { NINER_BASTION } from '../../data/sectorVisualProfiles.js';
-import { isHostileToPlayer } from '../../systems/scanner.js';
+import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { kesslerScaleWaypoint } from '../../systems/kesslerScaleWorksite.js';
 import { conflictPairsForSector, CONTESTED_SECTOR_BY_PAIR } from '../../data/conflictZones.js';
 import { isPlayerWanted, heatLevelFor, heatClearSecondsForLevel } from '../../systems/heat.js';
@@ -101,6 +103,7 @@ import { injectChartSheet } from './chartSheet.js';
 import { mountChartHub, enhanceInspectorSections } from './chartHub.js';
 import { svg } from '../orrery/svg.js';
 import { createSpring } from '../orrery/motion.js';
+import { round2 } from '../../core/math.js';
 export { ASTEROID_GLYPH_CACHE_LIMIT, LEVEL_LOCAL_AT, LEVEL_SYSTEM_AT, clampMapLabelX, clusterMapPlaces, commodityMapLabel, drawAsteroidMark, drawObjectiveEdge, drawSurveyStation, factionColorOf, factionNameOf, levelForZoom, localMemoryBand, mapLabelPriority, mapOperatorLabel, memoryTint, setMapCanvasAriaLabel, surveyGridStep, visibleGalaxyPresence } from './chartMarks.js';
 // src/ui/chart/chartScreen.js — the full-screen Map: the one continuous chart (GDD pillar 2), the host
 // over the chart stack in this folder (chartWorldModel, chartView, chartCamera, chartInput,
@@ -257,47 +260,39 @@ export function mapTargetPriority(target) {
 
 /** Keep the exact active navigation goal in the physically reachable part of filtered search. */
 export function mapSearchTargetPriority(state, target) {
-  if (!target) return -1;
+  return target ? placePriorityFor(state, activeMapGoal(state))(target) : -1;
+}
+
+// Bind the live navigation witness and tracked mission once per query, never
+// across queries. Opening the chart does not freeze the holder of a recycled ID.
+function placePriorityFor(state, goal) {
+  const here = currentSectorId(state);
   const waypoint = state && state.nav && state.nav.waypoint;
-  const targetEntityId = target.entityId ?? target.targetEntityId ?? target.id;
   // Promote the body the course actually armed: the stamped bind resolves the live holder, so a
   // recycled slot's new occupant cannot inherit the boost meant for the old one.
-  const localWaypoint = mapWaypointSector(state, waypoint) === currentSectorId(state);
+  const localWaypoint = mapWaypointSector(state, waypoint) === here;
   const boundId = localWaypoint && waypoint && waypoint.stable
     ? ((resolveEntitySelection(state, waypoint.stable) || {}).id ?? null)
     : (localWaypoint && waypoint && waypoint.targetEntityId != null ? waypoint.targetEntityId : null);
-  if (boundId != null && String(targetEntityId) === String(boundId)) return 1_000;
-  const trackedMissionId = state && state.ui && state.ui.trackedMissionId;
-  const trackedMission = trackedMissionId && state.missions && Array.isArray(state.missions.active)
-    ? state.missions.active.find((mission) => mission && mission.status === 'active' && mission.id === trackedMissionId)
-    : null;
-  const trackedSector = trackedMission && (trackedMission.destSectorId || trackedMission.params?.sectorId);
-  const trackedIsLocal = !trackedSector || trackedSector === currentSectorId(state);
-  if (trackedIsLocal && trackedMission && Array.isArray(trackedMission.targetEntityIds)
-    && trackedMission.targetEntityIds.some((id) => String(id) === String(targetEntityId))) return 950;
-  const trackedPos = trackedIsLocal && trackedMission && trackedMission.params
-    && (contract47aSavedBodyPos(trackedMission) || trackedMission.params.samplePos);
-  if (trackedPos && Number.isFinite(target.x) && Number.isFinite(target.z)
-    && Math.hypot(target.x - trackedPos.x, target.z - trackedPos.z) <= 0.5) return 925;
-  const goal = activeMapGoal(state);
-  if (goal && goal.pos && Number.isFinite(target.x) && Number.isFinite(target.z)
-    && Math.hypot(target.x - goal.pos.x, target.z - goal.pos.z) <= 0.5) return 900;
-  return mapTargetPriority(target);
+  const tracked = trackedMissionOf(state);
+  const sector = tracked && (tracked.destSectorId || tracked.params?.sectorId);
+  const local = !sector || sector === here ? tracked : null;
+  const ids = Array.isArray(local?.targetEntityIds) ? new Set(local.targetEntityIds.map(String)) : null;
+  const sample = contract47aSavedBodyPos(local) || local?.params?.samplePos;
+  return (target) => {
+    if (boundId != null || ids) {
+      const id = String(target.entityId ?? target.targetEntityId ?? target.id);
+      if (boundId != null && id === String(boundId)) return 1_000;
+      if (ids?.has(id)) return 950;
+    }
+    if (Number.isFinite(target.x) && Number.isFinite(target.z)) {
+      if (sample && Math.hypot(target.x - sample.x, target.z - sample.z) <= 0.5) return 925;
+      if (goal?.pos && Math.hypot(target.x - goal.pos.x, target.z - goal.pos.z) <= 0.5) return 900;
+    }
+    return mapTargetPriority(target);
+  };
 }
 
-function compareMapSearchTargetDistance(a, b, anchor) {
-  if (!anchor) return 0;
-  const aDistance = a && Number.isFinite(a.x) && Number.isFinite(a.z)
-    ? Math.hypot(a.x - anchor.x, a.z - anchor.z) : null;
-  const bDistance = b && Number.isFinite(b.x) && Number.isFinite(b.z)
-    ? Math.hypot(b.x - anchor.x, b.z - anchor.z) : null;
-  return Number.isFinite(aDistance) && Number.isFinite(bDistance) ? aDistance - bDistance : 0;
-}
-
-/**
- * Resolve the one player-owned navigation goal independently of ambient mission destinations.
- * The result is presentation-only and deterministic; map drawing never mutates nav/mission state.
- */
 /**
  * Adapt `nav.executor` into the shape the nav readout consumes.
  *
@@ -388,9 +383,7 @@ export function activeMapGoal(state) {
   const wpPos = wpSector && currentSectorId(state) && wpSector !== currentSectorId(state)
     ? (wp?.pos && Number.isFinite(wp.pos.x) && Number.isFinite(wp.pos.z) ? wp.pos : null)
     : localMapWaypointPosition(state, wp);
-  const trackedId = state.ui && state.ui.trackedMissionId;
-  const active = (state.missions && state.missions.active) || [];
-  const tracked = trackedId ? active.find((m) => m && m.status === 'active' && m.id === trackedId) : null;
+  const tracked = trackedMissionOf(state);
   const routeLegs = state.nav && state.nav.route && Array.isArray(state.nav.route.legs)
     ? state.nav.route.legs
     : [];
@@ -419,7 +412,7 @@ export function activeMapGoal(state) {
 export function trackedMissionOf(state) {
   const trackedId = state && state.ui && state.ui.trackedMissionId;
   if (!trackedId) return null;
-  const active = (state.missions && state.missions.active) || [];
+  const active = Array.isArray(state.missions?.active) ? state.missions.active : [];
   return active.find((m) => m && m.status === 'active' && m.id === trackedId) || null;
 }
 
@@ -678,8 +671,7 @@ export function resolveMapOpenTarget(state, intent) {
     // System-level points for the intent sector (or current).
     const sid = sectorId || currentSectorId(state);
     if (sid) {
-      const model = buildSystemModel(state, sid);
-      for (const p of model.points || []) {
+      for (const p of systemPoints(state, sid)) {
         if (!p || (p.kind !== 'station' && p.kind !== 'gate')) continue;
         if (String(p.stationId || '') !== stationId && String(p.id) !== stationId) continue;
         return {
@@ -1010,6 +1002,16 @@ function sectorRecords(state) {
   return SECTORS;
 }
 
+// Preserve the first authored occurrence, just like sectorRecordById.
+// Custom maps can be edited in place, so a draw owns its override index.
+function sectorIndex(state) {
+  const records = sectorRecords(state);
+  if (records === SECTORS) return SECTOR_BY_ID;
+  const index = new Map();
+  for (const r of records) if (r && !index.has(r.id)) index.set(r.id, r);
+  return index;
+}
+
 function sectorRecordById(state, id) {
   for (const s of sectorRecords(state)) if (s && s.id === id) return s;
   return SECTOR_BY_ID.get(id) || null;
@@ -1078,8 +1080,7 @@ function sectorNameOf(state, sectorId) {
   return authored && authored.name ? String(authored.name) : humanizeId(sectorId);
 }
 
-function sectorBerthCount(state, sectorId) {
-  const record = sectorRecordById(state, sectorId);
+function sectorBerthCount(record) {
   const stations = record && Array.isArray(record.stations) ? record.stations : null;
   if (!stations) return 0;
   let n = 0;
@@ -1320,13 +1321,11 @@ export function describeClaimMapMarker(body = {}, ledger = null, liveEntity = nu
   };
 }
 
-function discoveryBearingReadouts(state, sectorId = null) {
-  return [
-    ...uniqueWreckMapReadouts(state, sectorId),
-    ...frontierRumorMapReadouts(state, sectorId),
-    ...vestaOreCacheMapReadouts(state, sectorId),
-    ...pallasHiddenCacheMapReadouts(state, sectorId),
-  ].sort((a, b) => String(a.wreckId || '').localeCompare(String(b.wreckId || '')));
+const BEARING_READERS = [uniqueWreckMapReadouts, frontierRumorMapReadouts, vestaOreCacheMapReadouts, pallasHiddenCacheMapReadouts];
+
+function discoveryBearingReadouts(state, sectorId) {
+  return BEARING_READERS.flatMap(read => read(state, sectorId))
+    .sort((a, b) => String(a.wreckId || '').localeCompare(String(b.wreckId || '')));
 }
 
 /** One sentence the chart and the Verge comms line both use when Vale's gates are sealed. */
@@ -1591,18 +1590,7 @@ export function buildClaimOwnershipMarkers(state, sectorId, claimsSystem = null)
 // LEVEL 1 — GALAXY: the SECTORS graph (nodes + edges), faction color, fog for uncharted frontier.
 // ---------------------------------------------------------------------------------------------
 
-/**
- * Build the galaxy-level draw model: one node per sector (with faction color, charted flag, and
- * screen-independent graph position), and one edge per neighbor pair (deduped). Trade edges connect
- * two charted sectors; uncharted edges are drawn faint. Pure — no DOM.
- *
- * @returns {{ level:'galaxy', currentSectorId, nodes:Array, edges:Array }}
- */
-export function buildGalaxyModel(state) {
-  const records = sectorRecords(state);
-  const curId = currentSectorId(state);
-  const wp = state && state.worldPressure && typeof state.worldPressure === 'object'
-    ? state.worldPressure : null;
+function galaxyPresence(state) {
   const story = state && state.story || {};
   const verge = story.verge && typeof story.verge === 'object' ? story.verge : {};
   const storyFlags = {
@@ -1619,42 +1607,82 @@ export function buildGalaxyModel(state) {
     storyFlags,
   })) {
     if (presence.phase === 'asleep') continue;
+    const factionName = factionNameOf(presence.factionId);
+    const color = factionColorOf(presence.factionId);
     for (const sectorId of presence.sectorIds || []) {
       const rows = presenceBySector.get(sectorId) || [];
-      rows.push({
-        ...presence,
-        factionName: factionNameOf(presence.factionId),
-        color: factionColorOf(presence.factionId),
-      });
+      rows.push({ ...presence, factionName, color });
       presenceBySector.set(sectorId, rows);
+    }
+  }
+  return presenceBySector;
+}
+
+function galaxyPlace(s, presence) {
+  return {
+    id: s.id,
+    name: s.name || s.id,
+    x: Number(s.position?.x) || 0,
+    y: Number(s.position?.y) || 0,
+    factionId: s.factionId || null,
+    security: Number.isFinite(s.security) ? s.security : null,
+    presence,
+    searchText: [
+      s.name || s.id,
+      factionNameOf(s.factionId),
+      ...presence.flatMap((row) => [row.factionName, row.label]),
+    ].filter(Boolean).join(' '),
+  };
+}
+
+function sectorPlace(s, presenceBySector) {
+  const place = galaxyPlace(s, presenceBySector.get(s.id) || []);
+  place.kind = 'sector';
+  place.sectorId = s.id;
+  place.detail = `Sector · ${factionNameOf(place.factionId)} · Sec: ${securityDetailText(place.security)}`;
+  return place;
+}
+
+/**
+ * Build the galaxy-level draw model: one node per sector (with faction color, charted flag, and
+ * screen-independent graph position), and one edge per neighbor pair (deduped). Trade edges connect
+ * two charted sectors; uncharted edges are drawn faint. Pure — no DOM.
+ *
+ * @returns {{ level:'galaxy', currentSectorId, nodes:Array, edges:Array }}
+ */
+export function buildGalaxyModel(state) {
+  const records = sectorRecords(state);
+  const curId = currentSectorId(state);
+  const wp = state && state.worldPressure && typeof state.worldPressure === 'object'
+    ? state.worldPressure : null;
+  const presenceBySector = galaxyPresence(state);
+  // The galaxy needs counts, not the sorted sector labels. Each reader can
+  // return every known bearing, including clues in uncharted sectors.
+  const bearingCounts = new Map();
+  for (const read of BEARING_READERS) {
+    for (const { sectorId } of read(state)) {
+      bearingCounts.set(sectorId, (bearingCounts.get(sectorId) || 0) + 1);
     }
   }
   const nodes = [];
   const nodeById = new Map();
   for (const s of records) {
     if (!s || !s.id) continue;
-    const pos = s.position || { x: 0, y: 0 };
-    const charted = isSectorCharted(state, s);
     const confidence = mapConfidenceForSector(state, s);
-    const bearingCount = discoveryBearingReadouts(state, s.id).length;
+    const charted = confidence.confidence !== 'rumored';
+    const bearingCount = bearingCounts.get(String(s.id)) || 0;
     const presence = charted ? (presenceBySector.get(s.id) || []) : [];
     const liveOwner = state && state.world && state.world.sectors && state.world.sectors[s.id];
     const node = {
-      id: s.id,
-      name: s.name || s.id,
-      x: Number(pos.x) || 0,
-      y: Number(pos.y) || 0,
-      factionId: s.factionId || null,
+      ...galaxyPlace(s, presence),
       ownerId: (liveOwner && liveOwner.owner) || s.factionId || null,
       color: factionColorOf(s.factionId),
       charted,
       ...confidence,
       current: s.id === curId,
       tier: Number(s.tier) || 0,
-      security: Number.isFinite(s.security) ? s.security : null,
       bearingCount,
       neighbors: Array.isArray(s.neighbors) ? s.neighbors.slice() : [],
-      presence,
       // §34 row 520/523: the Bloom tide line, read straight off the persisted
       // worldPressure bag — null where the sector is not yet charted.
       tide: charted ? (Number((wp && wp.tide && wp.tide[s.id]) || 0)) : null,
@@ -1662,11 +1690,6 @@ export function buildGalaxyModel(state) {
       // Surveyed contamination, read off the saved mapKnowledge note only — null
       // where the sector was never surveyed, so an unsurveyed tile shows nothing.
       contaminationBand: contaminationBandFor(state, s.id),
-      searchText: [
-        s.name || s.id,
-        factionNameOf(s.factionId),
-        ...presence.flatMap((row) => [row.factionName, row.label]),
-      ].filter(Boolean).join(' '),
     };
     nodes.push(node);
     nodeById.set(s.id, node);
@@ -1686,7 +1709,7 @@ export function buildGalaxyModel(state) {
       // 'welding' shows the scaffold's progress, 'closed' shows the sealed lane.
       // Catalog-only edges surface as 'scheduled' once their Book is on the wire.
       const auditRec = wp && wp.gates && wp.gates[auditEdgeKey(node.id, nb)] || null;
-      const auditCat = auditRec ? null : gateAuditCatalogEntry(node.id, nb);
+      const auditCat = bothCharted && !auditRec ? gateAuditCatalogEntry(node.id, nb) : null;
       edges.push({
         from: node.id, to: nb,
         ax: node.x, ay: node.y, bx: other.x, by: other.y,
@@ -1696,28 +1719,14 @@ export function buildGalaxyModel(state) {
           status: auditRec.status, book: auditRec.book, weld: auditRec.weld,
           gateName: auditRec.gateName, docket: auditRec.docket,
           closed: auditRec.status === 'closed',
-        } : (auditCat && bothCharted ? {
+        } : (auditCat ? {
           status: 'scheduled', book: auditCat.book, weld: 0,
           gateName: auditCat.gateName, docket: auditCat.docket, closed: false,
         } : null),
       });
     }
   }
-  // "You are here" at GALAXY scale.
-  //
-  // The galaxy model shipped with no player field at all — the current sector was merely FLAGGED
-  // (`node.current`), which answers "which system am I registered to", not "where is my ship". Those
-  // are different questions the moment the ship leaves a sector disc, which is most of a long haul:
-  // between Helios and Tethys the highlighted node sits 7,000 WU from the ship and nothing on the
-  // chart marks the ship itself. The brief's first requirement is a marker that NEVER disappears at
-  // ANY scale, so galaxy gets a real one.
-  //
-  // TWO FRAMES, same contract as the system model (ADR D2.1): `x`/`z` are GLOBAL, and `drawPos` is
-  // the frame this level actually projects. Galaxy is the one level whose draw frame is neither
-  // global nor sector-local — it is the authored sector GRAPH (small integers; `SECTORS[].position`),
-  // which maps onto the world by exactly one lattice quantum per graph unit. Dividing by the lattice
-  // is therefore a frame conversion, not a cosmetic scale, and it is spelled out here rather than at
-  // the draw site so no future reader mistakes the graph units for world units.
+  // Galaxy draw coordinates are lattice units. Keep the live global fix between sectors.
   const player = playerEntity(state);
   let playerMark = null;
   if (player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)) {
@@ -2059,33 +2068,9 @@ function worldEventChartTargets(state, sectorId) {
   }));
 }
 
-export function buildSystemModel(state, sectorId, options = {}) {
-  const sid = sectorId || currentSectorId(state);
-  // The legend keys the world-events layer to the Events switch; the model
-  // answers to the same switch so an off layer leaves no points behind.
-  const showWorldEvents = !(options && options.events === false);
-  const record = sectorRecordById(state, sid);
-  const sectorName = (record && record.name) || sid || 'System';
-  const confidence = mapConfidenceForSector(state, record || { id: sid });
-  const ownership = buildClaimOwnershipMarkers(state, sid, options.claimsSystem || null);
-  const bearings = discoveryBearingReadouts(state, sid).map((readout) => ({
-    ...readout,
-    drawCenter: globalToSectorLocalForSector(readout.center, sid),
-    drawFixedPos: readout.fixedPos
-      ? globalToSectorLocalForSector(readout.fixedPos, sid)
-      : null,
-  }));
-  const rumorCorroborations = frontierRumorCorroborations(state, sid).map((group) => ({
-    ...group,
-    drawConverge: globalToSectorLocalForSector(group.converge, sid),
-    members: group.members.map((member) => ({
-      ...member,
-      drawCenter: globalToSectorLocalForSector(member.center, sid),
-    })),
-  }));
-
+function systemZones(state, sid) {
   // Zones (labeled, tinted, threat-ranked regions).
-  const zones = zonesForSector(sid).map((z) => {
+  return zonesForSector(sid).map((z) => {
     const meta = zoneTypeMeta(z.type);
     const c = z.center || { x: 0, z: 0 };
     return {
@@ -2108,7 +2093,17 @@ export function buildSystemModel(state, sectorId, options = {}) {
       chatter: laneChatterForZone(state, sid, z.id),
     };
   });
+}
 
+function circuitSites(state, sid, showWorldEvents) {
+  return [...breakwaterChartTargets(state, sid),
+    ...counterweightChartTargets(state, sid),
+    ...cinderglassChartTargets(state, sid),
+    ...switchbackChartTargets(state, sid),
+    ...(showWorldEvents ? worldEventChartTargets(state, sid) : [])];
+}
+
+function systemPoints(state, sid, showWorldEvents = true, record = sectorRecordById(state, sid)) {
   // Points of interest: stations + gates from LIVE entities in the current sector, else static data.
   const points = [];
   const seenIds = new Set();
@@ -2116,13 +2111,7 @@ export function buildSystemModel(state, sectorId, options = {}) {
   if (isCurrent) {
     for (const e of indexedTypeScan(state, 'stations')) {
       if (!e || e.alive === false || !e.pos) continue;
-      // Continuous residency materializes neighbouring sectors' structural entities, and the
-      // iterator is world-wide. Without this predicate a SYSTEM survey of Helios Prime listed every
-      // adjacent system's gates — including "Gate → Helios Prime", which is nonsense while you are
-      // standing in Helios Prime. Worse than the clutter: those twins sit a lattice-hop away, so
-      // the auto-fit below (`m * 2.2` over point extents) blew the span out by ~8x and squeezed the
-      // sector's own furniture into an unreadable dot at the centre. Drop them at the source rather
-      // than fading them — a fade leaves the ruined span intact.
+      // Neighbouring sectors also have live stations. Their gates must not expand this system’s fit.
       const home = entityHomeSector(e);
       if (home && home !== sid) continue;
       if (e.type === 'station') {
@@ -2132,13 +2121,7 @@ export function buildSystemModel(state, sectorId, options = {}) {
           id: e.id,
           kind: isGate ? 'gate' : 'station',
           name: data.name || e.name || (isGate ? 'Gate' : 'Station'),
-          // Sim entities are galactic-global; the zones and static anchors beside them are
-          // sector-local. Drawing e.pos raw put Tethys Junction's own station 12,288 WU from its
-          // own zone (its origin is at 3*4096, 2*4096) — the auto-fit below spans over point
-          // extents, so the sector's furniture collapsed into an unreadable dot at the centre.
-          // Helios Prime is the ONLY sector where this is invisible, because its origin is (0,0),
-          // and it is the starting sector — which is why it survived. Carry both frames: x/z stay
-          // global for the autopilot fix, drawPos is what the canvas is allowed to project.
+          // Keep global coordinates for navigation and sector-local ones for drawing.
           x: e.pos.x, z: e.pos.z,
           drawPos: globalToSectorLocalForSector(e.pos, sid),
           entityId: e.id,
@@ -2244,7 +2227,7 @@ export function buildSystemModel(state, sectorId, options = {}) {
   }
   const ceresArrival = ceresArrivalChartTarget(state, sid);
   if (ceresArrival) points.push(ceresArrival);
-  points.push(...breakwaterChartTargets(state, sid), ...counterweightChartTargets(state, sid), ...cinderglassChartTargets(state, sid), ...switchbackChartTargets(state, sid), ...(showWorldEvents ? worldEventChartTargets(state, sid) : []));
+  points.push(...circuitSites(state, sid, showWorldEvents));
   // Orrin's accepted original resolves through the ordinary station target/click/course path.
   // The case reader deliberately supplies no nav state; this only gives the existing Customs
   // Gate point a persistent reason to be selected after the one-shot referral intent is gone.
@@ -2262,11 +2245,38 @@ export function buildSystemModel(state, sectorId, options = {}) {
     }
   }
 
-  // "You are here" at system scale. The SYSTEM model shipped without a player field at all, so the
-  // one question the map must always answer had no answer between LOCAL and GALAXY. You are also
-  // allowed to survey a sector you are not standing in, and in that case the mark belongs OFF the
-  // chart rather than at a bogus in-sector position — so carry `inSector` plus a bearing/distance
-  // from the surveyed sector's origin and let the screen pin an edge indicator.
+  return points;
+}
+
+export function buildSystemModel(state, sectorId, options = {}) {
+  const sid = sectorId || currentSectorId(state);
+  // The legend keys the world-events layer to the Events switch; the model
+  // answers to the same switch so an off layer leaves no points behind.
+  const showWorldEvents = !(options && options.events === false);
+  const record = sectorRecordById(state, sid);
+  const sectorName = (record && record.name) || sid || 'System';
+  const confidence = mapConfidenceForSector(state, record || { id: sid });
+  const ownership = buildClaimOwnershipMarkers(state, sid, options.claimsSystem || null);
+  const bearings = discoveryBearingReadouts(state, sid).map((readout) => ({
+    ...readout,
+    drawCenter: globalToSectorLocalForSector(readout.center, sid),
+    drawFixedPos: readout.fixedPos
+      ? globalToSectorLocalForSector(readout.fixedPos, sid)
+      : null,
+  }));
+  const rumorCorroborations = frontierRumorCorroborations(state, sid).map((group) => ({
+    ...group,
+    drawConverge: globalToSectorLocalForSector(group.converge, sid),
+    members: group.members.map((member) => ({
+      ...member,
+      drawCenter: globalToSectorLocalForSector(member.center, sid),
+    })),
+  }));
+
+  const zones = systemZones(state, sid);
+  const points = systemPoints(state, sid, showWorldEvents, record);
+
+  // A remote survey uses a bearing and distance in place of an in-sector player marker.
   const player = playerEntity(state);
   let playerMark = null;
   if (player && player.pos) {
@@ -2274,10 +2284,7 @@ export function buildSystemModel(state, sectorId, options = {}) {
     const inSector = currentSectorId(state) === sid;
     playerMark = {
       id: player.id,
-      // Same two-frame shape as points and ownership markers, and the same frame buildLocalModel
-      // already uses for ITS player field — `x`/`z` global, `drawPos` sector-local. A player mark
-      // whose x/z meant something different from every other x/z in the model (and from the
-      // sibling builder's identically-named field) is how the next agent reintroduces this defect.
+      // Keep the same global/draw frame pair as system sites.
       x: player.pos.x,
       z: player.pos.z,
       drawPos: local,
@@ -2319,83 +2326,84 @@ export function buildSystemModel(state, sectorId, options = {}) {
  * entity frame the contacts use.
  */
 export function ghostChartMarks(state, sectorId, overrideMarks = null) {
-  const ghost = state && state.bandRadio && state.bandRadio.ghost;
-  let rows = null;
-  if (Array.isArray(overrideMarks) && overrideMarks.length) {
-    rows = overrideMarks.map((m) => (m && typeof m === 'object' ? {
-      packId: m.packId,
-      destX: Number.isFinite(m.destX) ? m.destX : m.x,
-      destZ: Number.isFinite(m.destZ) ? m.destZ : m.z,
-      label: m.label || 'the far lane',
-      holding: m.holding === true,
-      spoofed: m.spoofed === true,
-      spent: m.spent === true,
-      memberIds: Array.isArray(m.memberIds) ? m.memberIds : [],
-    } : null)).filter(Boolean);
-  } else if (ghost && ghost.overheard && typeof ghost.overheard === 'object') {
-    rows = Object.values(ghost.overheard).filter((row) => row && row.packId).map((row) => {
-      const spoof = ghost.spoofed && ghost.spoofed[row.packId];
-      return {
-        packId: row.packId,
-        destX: spoof && Number.isFinite(spoof.x) ? spoof.x : row.x,
-        destZ: spoof && Number.isFinite(spoof.z) ? spoof.z : row.z,
-        label: row.label || 'the far lane',
-        holding: row.holding === true,
-        spoofed: !!spoof,
-        spent: !!(ghost.spent && ghost.spent[row.packId]),
-        memberIds: Array.isArray(row.memberIds) ? row.memberIds : [],
-      };
-    });
-  }
-  if (!rows || !rows.length) return [];
-  const origin = sectorGlobalOrigin(sectorId) || { x: 0, z: 0 };
-  const entities = [];
-  const seen = new Set();
-  const visit = (e) => {
-    if (!e || e.id == null || seen.has(e.id)) return;
-    seen.add(e.id);
-    entities.push(e);
-  };
-  if (state && state.entities && typeof state.entities.values === 'function') {
-    for (const e of state.entities.values()) visit(e);
-  }
-  if (Array.isArray(state && state.entityList)) for (const e of state.entityList) visit(e);
+  const ghost = state?.bandRadio?.ghost;
+  const override = Array.isArray(overrideMarks) && overrideMarks.length > 0;
+  const rows = override ? overrideMarks : ghost?.overheard && Object.values(ghost.overheard);
+  if (!rows?.length) return [];
+
+  // Route each ship once to all the marks it contributes to. Explicit membership
+  // survives squad changes but must not double-count a ship still in the pack.
+  const byPack = new Map();
+  const byMember = new Map();
   const marks = [];
+  function enlist(index, key, mark) {
+    const bucket = index.get(key);
+    if (bucket) bucket.push(mark);
+    else index.set(key, [mark]);
+  }
   for (const row of rows) {
-    if (!row.packId || row.spent) continue;
-    if (!Number.isFinite(row.destX) || !Number.isFinite(row.destZ)) continue;
-    const memberSet = new Set((row.memberIds || []).map(String));
-    let x = 0; let z = 0; let n = 0;
-    for (const e of entities) {
-      if (!e || e.alive === false || !e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
-      if (e.type !== 'ship' && e.type !== 'drone') continue;
-      const ai = e.data && e.data.ai;
-      const packId = ai && (ai.wingId != null && ai.wingId !== '' ? String(ai.wingId) : (ai.squadId != null && ai.squadId !== '' ? String(ai.squadId) : null));
-      if ((!packId || packId !== String(row.packId)) && !memberSet.has(String(e.id))) continue;
-      x += e.pos.x; z += e.pos.z; n += 1;
+    if (!row?.packId || (override ? row.spent === true : ghost.spent?.[row.packId])) continue;
+    const spoof = override ? null : ghost.spoofed?.[row.packId];
+    const x = override ? row.destX : spoof?.x;
+    const z = override ? row.destZ : spoof?.z;
+    const destX = Number.isFinite(x) ? x : row.x;
+    const destZ = Number.isFinite(z) ? z : row.z;
+    if (!Number.isFinite(destX) || !Number.isFinite(destZ)) continue;
+    const pack = String(row.packId);
+    const mark = { row, pack, destX, destZ, spoofed: override ? row.spoofed === true : !!spoof, x: 0, z: 0, n: 0 };
+    marks.push(mark);
+    enlist(byPack, pack, mark);
+    if (Array.isArray(row.memberIds)) {
+      for (const id of new Set(row.memberIds.map(String))) enlist(byMember, id, mark);
     }
-    if (!n) continue; // the pack is gone: its mark is cleared with it
-    marks.push({
+  }
+  if (!marks.length) return [];
+  const seen = new Set();
+  function add(mark, pos) {
+    mark.x += pos.x;
+    mark.z += pos.z;
+    mark.n++;
+  }
+  function visit(e) {
+    if (e?.id == null || seen.has(e.id)) return;
+    seen.add(e.id);
+    if ((e.type !== 'ship' && e.type !== 'drone') || e.alive === false
+      || !Number.isFinite(e.pos?.x) || !Number.isFinite(e.pos?.z)) return;
+    const ai = e.data?.ai;
+    const id = ai?.wingId != null && ai.wingId !== '' ? ai.wingId : ai?.squadId;
+    const pack = id == null ? '' : String(id);
+    const wing = pack && byPack.get(pack);
+    if (wing) for (const mark of wing) add(mark, e.pos);
+    const members = byMember.size && byMember.get(String(e.id));
+    if (members) for (const mark of members) {
+      if (!pack || mark.pack !== pack) add(mark, e.pos);
+    }
+  }
+  if (typeof state?.entities?.values === 'function') for (const e of state.entities.values()) visit(e);
+  if (Array.isArray(state?.entityList)) for (const e of state.entityList) visit(e);
+
+  const origin = sectorGlobalOrigin(sectorId) || { x: 0, z: 0 };
+  const result = [];
+  for (const { n, row, x, z, destX, destZ, spoofed } of marks) {
+    if (!n) continue;
+    result.push({
       id: `ghost:${row.packId}`,
       packId: row.packId,
       x: x / n, z: z / n,
-      destX: origin.x + row.destX, destZ: origin.z + row.destZ,
-      label: row.label,
+      destX: origin.x + destX, destZ: origin.z + destZ,
+      label: row.label || 'the far lane',
       holding: row.holding === true,
-      spoofed: row.spoofed === true,
+      spoofed,
     });
   }
-  return marks;
+  return result;
 }
 
-export function buildLocalModel(state, isHostile, options = {}) {
-  const showWorldEvents = !(options && options.events === false);
-  const player = playerEntity(state);
-  const sectorId = currentSectorId(state);
+function liveLocalContacts(state, isHostile, player, sectorId, sensorRead) {
   const contacts = [];
   const hostileFn = typeof isHostile === 'function' ? isHostile : null;
   const playerTeam = player && player.team;
-  const sensors = options.sensors || chartContactRead(state, player);
+  const sensors = sensorRead || chartContactRead(state, player);
   visitLocalChartContacts(state, (e) => {
     if (!e || e.alive === false || !e.pos) return;
     if (player && e.id === player.id) return;
@@ -2454,6 +2462,15 @@ export function buildLocalModel(state, isHostile, options = {}) {
     if (mapKind === 'gate') sealValeGatePoint(state, contacts[contacts.length - 1]);
   });
 
+  return contacts;
+}
+
+export function buildLocalModel(state, isHostile, options = {}) {
+  const showWorldEvents = !(options && options.events === false);
+  const player = playerEntity(state);
+  const sectorId = currentSectorId(state);
+  const contacts = liveLocalContacts(state, isHostile, player, sectorId, options.sensors);
+
   // Remembered contacts (parity gap 3). Anything the intel still holds a track for but that is no
   // longer a live entity — it left sensor range, or the sector unloaded it — is emitted as a faded
   // dead-reckoned mark instead of vanishing between frames. The scope should forget gradually.
@@ -2503,7 +2520,7 @@ export function buildLocalModel(state, isHostile, options = {}) {
     sectorId,
     player: player ? { id: player.id, x: player.pos.x, z: player.pos.z, rot: player.rot || 0 } : null,
     contacts: filterSalvageTenderMapContacts(state, contacts),
-    circuitSites: [...breakwaterChartTargets(state, sectorId), ...counterweightChartTargets(state, sectorId), ...cinderglassChartTargets(state, sectorId), ...switchbackChartTargets(state, sectorId), ...(showWorldEvents ? worldEventChartTargets(state, sectorId) : [])],
+    circuitSites: circuitSites(state, sectorId, showWorldEvents),
     ownership: buildClaimOwnershipMarkers(state, sectorId, options.claimsSystem || null),
     bearings: discoveryBearingReadouts(state, sectorId),
     rumorCorroborations: frontierRumorCorroborations(state, sectorId),
@@ -3352,52 +3369,7 @@ const LAYER_BANKS = Object.freeze([
   { id: 'trouble', label: 'Conditions', layers: Object.freeze(['events', 'security', 'faction', 'hazard']) },
 ]);
 
-const SERVICE_ICON_PATHS = Object.freeze({
-  trade: '<path d="M7 8h10l-3-3M17 16H7l3 3"/>',
-  shipyard: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>',
-  repair: '<path d="M15.5 5.5a4.2 4.2 0 0 0-5.7 5L5 15.3 8.7 19l4.8-4.8a4.2 4.2 0 0 0 5-5.7l-3 3-2.6-2.6Z"/>',
-  refuel: '<path d="M12 3 C8 9 6 12 6 15 a6 6 0 0 0 12 0 C18 12 16 9 12 3Z"/>',
-  refine: '<path d="M4 8h16l-6 12h-4Z"/><path d="M12 8V3"/>',
-  missions: '<path d="M12 3 L20 12 L12 21 L4 12 Z"/><path d="M9 12l2 2 4-4"/>',
-  ore_buy: '<path d="M12 3 L20 7.5 V16.5 L12 21 L4 16.5 V7.5 Z"/>',
-  black_market: '<path d="M3 5h18l-9 14Z"/>',
-  module_craft: '<rect x="4" y="4" width="16" height="16"/><path d="M12 8v8M8 12h8"/>',
-  toll: '<path d="M5 5h14M12 5v15"/>',
-  scan: '<circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
-});
-
-function strokeSvg(paths) {
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-}
-
-// J05: the unknown-service fallback used to be `<rect>` + the service's first LETTER — a
-// letter-in-a-box, which is not a pictogram at all. It also broke the set's own rules: `<text>`
-// picks up the ambient font, ignores `stroke`, and reflows under pseudo-localization while every
-// other mark here is a fixed 24×24 stroke path.
-//
-// A dashed ring with a centred query stroke is honest instead: it reads as "service present, symbol
-// not yet authored" rather than impersonating a designed glyph. If an unknown key shows up here,
-// the fix is to add it to SERVICE_ICON_PATHS, not to dress up the fallback.
-const UNKNOWN_SERVICE_PATHS =
-  '<circle cx="12" cy="12" r="8.2" stroke-dasharray="2.6 2.8"/>'
-  + '<path d="M9.9 9.6a2.2 2.2 0 1 1 2.6 2.9v1.2M12.5 17v.2"/>';
-
-/** DOM service chip icon: keyed pictogram, always paired with its label beside it. */
-export function serviceIconSvg(service) {
-  const key = String(service || '').toLowerCase();
-  const paths = SERVICE_ICON_PATHS[key];
-  return strokeSvg(paths || UNKNOWN_SERVICE_PATHS);
-}
-
 const LEGEND_SERVICES = Object.freeze(['trade', 'shipyard', 'repair', 'refuel', 'refine', 'missions']);
-const SERVICE_WORDS = Object.freeze({ trade: 'Market', shipyard: 'Shipyard', repair: 'Repair', refuel: 'Fuel',
-  refine: 'Refinery', missions: 'Jobs', ore_buy: 'Ore buyer' });
-const PLACE_SERVICES = Object.freeze(['trade', 'refuel', 'repair', 'shipyard', 'refine', 'ore_buy', 'missions']);
-const PLACE_SERVICE_TERMS = Object.freeze({
-  trade: 'market trader trade buy sell shop cargo', refuel: 'fuel refuel', repair: 'repair service hull',
-  shipyard: 'shipyard ships outfit upgrades', refine: 'refine refinery smelter',
-  ore_buy: 'ore buyer sell ore mining', missions: 'jobs missions contracts bounty',
-});
 // Chart marks that are not service pictograms. Anything the canvas invents a silhouette for should
 // be readable off the rail without a manual — otherwise the shape is decoration, not language.
 const LEGEND_MARKS = Object.freeze([
@@ -3642,12 +3614,12 @@ function stationServiceIds(state, stationId, sectorId) {
   return Array.isArray(services) ? PLACE_SERVICES.filter((id) => services.includes(id)) : [];
 }
 
-function stationChartServices(state, stationId, sectorId) {
-  return stationServiceIds(state, stationId, sectorId).slice(0, 3).map((id) => SERVICE_WORDS[id]).join(' · ');
+function stationChartServices(ids) {
+  return ids.slice(0, 3).map((id) => SERVICE_WORDS[id]).join(' · ');
 }
 
 /** Live/static world position for a station id (live entity first, then the static record). */
-function stationPositionById(state, stationId) {
+function stationPositionById(state, stationId, rec) {
   if (!state || !stationId) return null;
   const byStationId = state.entityIndex && state.entityIndex.byStationId;
   const indexed = byStationId && typeof byStationId.get === 'function' ? byStationId.get(stationId) : null;
@@ -3657,7 +3629,6 @@ function stationPositionById(state, stationId) {
     const data = e.data || {};
     if (data.stationId === stationId || e.id === stationId) return { x: e.pos.x, z: e.pos.z };
   }
-  const rec = findStationRecord(state, stationId);
   const anchor = rec && (rec.pos || rec.anchor || rec.position);
   if (anchor && Number.isFinite(Number(anchor.x))) {
     return { x: Number(anchor.x) || 0, z: Number(anchor.z != null ? anchor.z : anchor.y) || 0 };
@@ -3733,14 +3704,14 @@ function clamp01(value) {
 /** Resolve a trade-lane destination station into a click-target for the course intents. */
 export function tradeLaneTarget(state, stationId) {
   if (!state || !stationId) return null;
-  const pos = stationPositionById(state, stationId);
+  const rec = findStationRecord(state, stationId);
+  const pos = stationPositionById(state, stationId, rec);
   const sectorId = stationSectorIdById(state, stationId)
     || (pos ? currentSectorId(state) : null);
-  const rec = findStationRecord(state, stationId);
   return {
     id: stationId,
     kind: 'station',
-    name: stationNameById(state, stationId),
+    name: rec?.name || rec?.stationName || stationId,
     x: pos ? pos.x : null,
     z: pos ? pos.z : null,
     entityId: null,
@@ -3894,45 +3865,12 @@ function shortVerb(action) {
   if (!action) return 'go';
   return action.kind === 'jump' ? 'jump' : action.kind === 'route' ? 'plot' : action.kind === 'waypoint' ? 'track' : action.kind === 'berth' ? 'dock' : 'go';
 }
-function escapeMapHtml(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /** The stable key a player note hangs on: the target's own stable id when it has one
  *  (sectorId/stationId are data ids that survive reloads), else the map-assigned id. */
 function noteKeyForTarget(t) {
   if (!t || !t.kind) return null;
   const id = t.sectorId || t.stationId || t.id;
   return id ? `${t.kind}:${id}` : null;
-}
-
-/** Safe HTML for one dynamic map-search row, including imported-save claim names. */
-export function mapSearchItemHtml(target, index = 0) {
-  const t = target || {};
-  const symbol = t.objective ? 'guns_lock' : t.kind === 'station' ? 'station'
-    : t.kind === 'sector' ? 'iff_target' : t.kind === 'gate' ? 'component' : 'info';
-  const services = t.services || [];
-  return `
-    <button ${mapControlAttrs('place')} class="gm-search-item k-row ${index === 0 ? 'selected' : ''}" type="button" data-idx="${index}">
-      <span class="gm-search-symbol" aria-hidden="true">${glyphSvg(symbol, 21)}</span>
-      <span class="gm-search-place">
-        <strong class="gm-search-item-name k-row__name">${escapeMapHtml(t.name)}</strong>
-        <span class="gm-search-item-detail k-row__sub">${escapeMapHtml(t.detail)}</span>
-        ${services.length ? `<span class="gm-search-services">${services.map((id) => escapeMapHtml(SERVICE_WORDS[id])).join(' · ')}</span>` : ''}
-      </span>
-    </button>
-  `;
-}
-
-export function mapSearchMatches(target, query) {
-  const words = String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const terms = [target.name, target.searchText, target.detail,
-    ...(target.services || []).map((id) => PLACE_SERVICE_TERMS[id])].filter(Boolean).join(' ').toLowerCase();
-  return words.every((word) => terms.includes(word));
 }
 
 function galaxySelectionSector(target, here) {
@@ -4058,75 +3996,80 @@ export function computePreviewRoute(state, startSectorId, targetSectorId) {
 // Search Target Gathering Helper
 // ---------------------------------------------------------------------------------------------
 
-export function getSearchTargets(state, level, curSecId, claimsSystem = null, isHostile = null, events = true) {
-  const targets = [];
-  // 1. Sectors
-  const galaxyModel = buildGalaxyModel(state);
-  for (const n of galaxyModel.nodes) {
-    if (n.charted) {
-      targets.push({
-        id: n.id,
-        name: n.name,
-        kind: 'sector',
-        sectorId: n.id,
-        x: n.x,
-        y: n.y,
-        factionId: n.factionId,
-        security: n.security,
-        presence: n.presence,
-        searchText: n.searchText,
-        detail: `Sector · ${factionNameOf(n.factionId)} · Sec: ${securityDetailText(n.security)}`,
-      });
-    }
+// The Locate button and search use one target. A local waypoint needs no
+// chart model. A remote goal is reachable only through its charted sector.
+function goalPlace(state, curSecId, goal) {
+  if (!goal) return null;
+  if (goal.sectorId && goal.sectorId !== curSecId) {
+    const sector = sectorRecords(state).find((s) => s?.id === goal.sectorId && isSectorCharted(state, s));
+    if (!sector) return null;
+    return {
+      id: goal.id, name: goal.label, kind: 'sector', sectorId: goal.sectorId,
+      x: Number(sector.position?.x) || 0, y: Number(sector.position?.y) || 0,
+      missionId: goal.missionId, objective: true, markerKind: goal.markerKind,
+      detail: `Active objective · ${sector.name || sector.id}`,
+    };
   }
-  // 2. Stations / Gates / POIs
-  const systemModel = buildSystemModel(state, curSecId, { claimsSystem, events });
+  if (!goal.pos) return null;
+  const waypoint = state.nav?.waypoint;
+  return stampWaypointTarget(state, {
+    id: goal.id,
+    name: goal.label,
+    kind: 'waypoint',
+    x: goal.pos.x,
+    z: goal.pos.z,
+    targetEntityId: waypoint && waypoint.targetEntityId != null ? waypoint.targetEntityId : null,
+    // Carry the proven bind — stampWaypointTarget resolving the bare id alone would bless
+    // whatever body currently holds a recycled slot instead of the body the course armed.
+    stable: waypoint && waypoint.stable ? waypoint.stable : null,
+    missionId: goal.missionId,
+    sectorId: goal.sectorId,
+    courseArrivalRadius: waypoint && waypoint.arrivalRadius,
+    objective: true,
+    markerKind: goal.markerKind,
+    detail: 'Active objective · Navigation fix',
+  });
+}
+
+export function getSearchTargets(state, level, curSecId, claimsSystem = null, isHostile = null, events = true) {
+  return gatherPlaces(state, level, curSecId, claimsSystem, isHostile, events, activeMapGoal(state), false);
+}
+
+function gatherPlaces(state, level, curSecId, claimsSystem, isHostile, events, goal, directory) {
+  const targets = [];
+  // Read the same places as the chart without constructing drawing layers,
+  // edge audits, discovery bearings or the player's projected position.
+  const sectors = sectorRecords(state);
+  const charted = sectors.filter((s) => s?.id && isSectorCharted(state, s));
+  if (!directory) {
+    const presence = galaxyPresence(state);
+    for (const s of charted) targets.push(sectorPlace(s, presence));
+  }
+  const sid = curSecId || currentSectorId(state);
+  const points = systemPoints(state, sid, events !== false);
+  if (!directory) points.push(...aftermathChartMarkers(state, sid));
   const knownStationIds = new Set();
-  for (const p of systemModel.points) {
-    if (Number.isFinite(p.x) && Number.isFinite(p.z)) {
-      const stationId = p.kind === 'station' ? p.stationId || p.id : null;
-      targets.push({
-        id: p.id,
-        name: p.name,
-        kind: p.kind,
-        sectorId: curSecId,
-        x: p.x,
-        z: p.z,
-        // Carry the draw frame too: selecting a result centers the SYSTEM camera, which projects
-        // sector-local, while x/z must stay global for the course action on the same target.
-        drawPos: p.drawPos,
-        stationId: p.stationId,
-        ...(stationId ? { services: stationServiceIds(state, stationId, curSecId) } : {}),
-        entityId: p.entityId || null,
-        stable: p.stable || null,
-        targetSectorId: p.targetSectorId || null,
-        factionId: p.factionId,
-        searchText: p.searchText,
-        mapKind: p.mapKind,
-        poiType: p.poiType,
-        ...(p.chartNote ? { chartNote: p.chartNote } : {}),
-        stageId: p.stageId,
-        stageLabel: p.stageLabel,
-        coursePos: p.coursePos,
-        courseLabel: p.courseLabel,
-        courseArrivalRadius: p.courseArrivalRadius,
-        statusLine: p.statusLine,
-        closed: p.closed === true,
-        ledger: p.ledger,
-        history: p.history,
-        detail: stationId ? sectorNameOf(state, curSecId)
-          : `${p.kind.toUpperCase()} · ${factionNameOf(p.factionId)}${p.statusLine ? ` · ${p.statusLine}` : ''}`,
-      });
-      if (p.kind === 'station' && (p.stationId || p.id)) {
-        knownStationIds.add(String(p.stationId || p.id));
-      }
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    if (directory && p.kind !== 'station') continue;
+    const stationId = p.kind === 'station' ? p.stationId || p.id : null;
+    const detail = stationId ? sectorNameOf(state, curSecId)
+      : `${p.kind.toUpperCase()} · ${factionNameOf(p.factionId)}${p.statusLine ? ` · ${p.statusLine}` : ''}`;
+    const target = systemPlace(p, curSecId, detail);
+    if (stationId) {
+      target.services = stationServiceIds(state, stationId, curSecId);
+      knownStationIds.add(String(stationId));
     }
+    target.searchText = p.searchText;
+    target.poiType = p.poiType;
+    if (p.chartNote) target.chartNote = p.chartNote;
+    targets.push(target);
   }
   // Named danger rings already have a public selectable zone target on SYSTEM. Expose that
   // exact target in search, without indexing anonymous generated clutter. A named lane the
   // station boards flagged joins them (inf-lane-chatter-chart): the headline names the lane, so
   // the pilot who heard it can type that name and land on the ring.
-  for (const zone of systemModel.zones) {
+  for (const zone of directory ? [] : systemZones(state, sid)) {
     if (!zone.authoredName) continue;
     if (!zone.hazard && !(zone.chatter && zone.chatter.flagged)) continue;
     const target = systemZoneTarget(zone, curSecId, playerEntity(state)?.pos);
@@ -4139,8 +4082,7 @@ export function getSearchTargets(state, level, curSecId, claimsSystem = null, is
   // same query after the player leaves the station's live sector. Static records are admitted
   // only behind the charted-sector boundary; current-system points above retain their live
   // position and order, and their station ids suppress the matching catalog fallback.
-  for (const sector of sectorRecords(state)) {
-    if (!sector?.id || !isSectorCharted(state, sector)) continue;
+  for (const sector of charted) {
     const stations = Array.isArray(sector.stations) ? sector.stations : SECTOR_BY_ID.get(sector.id)?.stations || [];
     for (const station of stations) {
       const stationId = String(station?.id || '');
@@ -4171,7 +4113,8 @@ export function getSearchTargets(state, level, curSecId, claimsSystem = null, is
       knownStationIds.add(stationId);
     }
   }
-  for (const marker of systemModel.ownership) {
+  if (directory) return targets;
+  for (const marker of buildClaimOwnershipMarkers(state, sid, claimsSystem)) {
     targets.push({
       ...marker,
       kind: 'claim',
@@ -4180,48 +4123,15 @@ export function getSearchTargets(state, level, curSecId, claimsSystem = null, is
       detail: `Owned base · ${marker.statusLine}`,
     });
   }
-  // 3. The active objective is searchable at every chart scale.
-  {
-    // The active objective marker is a first-class searchable target. Its label can be more
-    // specific than the underlying entity name (for example, the 47-A recovery rock), so merely
-    // searching the ambient contact list can never resolve the exact marker the canvas exposes.
-    const goal = activeMapGoal(state);
-    const waypoint = state && state.nav && state.nav.waypoint;
-    const remote = goal && goal.sectorId && goal.sectorId !== curSecId;
-    if (remote) {
-      const node = galaxyModel.nodes.find((entry) => entry.id === goal.sectorId && entry.charted);
-      if (node) targets.push({ id: goal.id, name: goal.label, kind: 'sector', sectorId: goal.sectorId,
-        x: node.x, y: node.y, missionId: goal.missionId, objective: true, markerKind: goal.markerKind,
-        detail: `Active objective · ${node.name}` });
-    } else if (goal && goal.pos) {
-      const goalTarget = {
-        id: goal.id,
-        name: goal.label,
-        kind: 'waypoint',
-        x: goal.pos.x,
-        z: goal.pos.z,
-        targetEntityId: waypoint && waypoint.targetEntityId != null ? waypoint.targetEntityId : null,
-        // Carry the proven bind — stampWaypointTarget resolving the bare id alone would bless
-        // whatever body currently holds a recycled slot instead of the body the course armed.
-        stable: waypoint && waypoint.stable ? waypoint.stable : null,
-        missionId: goal.missionId,
-        sectorId: goal.sectorId,
-        courseArrivalRadius: waypoint && waypoint.arrivalRadius,
-        objective: true,
-        markerKind: goal.markerKind,
-        detail: 'Active objective · Navigation fix',
-      };
-      stampWaypointTarget(state, goalTarget);
-      targets.push(goalTarget);
-    }
-  }
+  const objective = goalPlace(state, curSecId, goal);
+  if (objective) targets.push(objective);
   // Ambient contacts remain local.
   if (level === 'local') {
     // Search results must carry the same scanner classification as the painted LOCAL layer.
     // Falling back to data.hostile here made named accepted warrants inspect as `Hostile NO`
     // even while targeting and the canvas correctly treated the entity as hostile.
-    const localModel = buildLocalModel(state, isHostile, { claimsSystem, events });
-    for (const c of localModel.contacts) {
+    const live = liveLocalContacts(state, isHostile, playerEntity(state), currentSectorId(state));
+    for (const c of filterSalvageTenderMapContacts(state, live)) {
       targets.push({
         id: c.id,
         name: c.name,
@@ -4401,7 +4311,7 @@ export const chartScreen = {
    * fields, so a label placed under them prints through the words.
    */
   _reservedLabelRects(w, h, extra = []) {
-    const rects = Array.isArray(extra) ? extra.filter(Boolean).slice() : [];
+    const rects = Array.isArray(extra) ? extra.filter(Boolean) : [];
     for (const rect of this._chromeLabelRects(w, h)) rects.push(rect);
     return rects;
   },
@@ -4716,6 +4626,7 @@ export const chartScreen = {
 
   mount(rootEl, ctx) {
     this._labelSolveReuse = null;
+    this._currentLabelSolveReuse = null;
     this._clearFieldCache = null;
     injectStyle();
     this._ctx = ctx;
@@ -4792,8 +4703,7 @@ export const chartScreen = {
     this._locateGoalButton?.addEventListener('click', () => {
       const state = this._ctx?.state;
       if (!state) return;
-      const goal = getSearchTargets(state, 'system', currentSectorId(state), this._claimsSystem(), null, this._layers.events)
-        .find((target) => target.id === 'active-map-goal');
+      const goal = goalPlace(state, currentSectorId(state), activeMapGoal(state));
       if (goal) this._selectSearchTarget(goal);
     });
     this._engageButton = rootEl.querySelector('#gm-engage-route-btn');
@@ -5189,140 +5099,15 @@ export const chartScreen = {
     }
     this._railMarker = rootEl.querySelector('.gm-rail-marker');
 
-    // Wire search bar listeners
-    const searchInput = rootEl.querySelector('.gm-search-input');
-    const searchContainer = rootEl.querySelector('.gm-search-container');
-    const placesButton = rootEl.querySelector('.gm-places-btn');
-    const resultsContainer = rootEl.querySelector('.gm-search-results');
-    const placeFilters = rootEl.querySelector('.gm-place-filters');
-    const resultTitle = rootEl.querySelector('.gm-place-list-title');
-    const resultRows = rootEl.querySelector('#gm-place-results') || resultsContainer;
-    let service = '';
-    if (placeFilters) {
-      placeFilters.innerHTML = ['', ...PLACE_SERVICES].map((id) =>
-        `<button type="button" class="gm-place-filter" data-place-service="${id}" aria-pressed="${!id}">${id ? serviceIconSvg(id) : ''}${id ? SERVICE_WORDS[id] : 'All stations'}</button>`).join('');
-    }
-
-    const clearSearchResults = () => {
-      this._searchResultsList = [];
-      this._searchSelectedIdx = 0;
-      this._searchResultsQuery = null;
-    };
-    // A result row is eligible to commit only while the list it came from is the live, painted
-    // answer to the text currently in the field (J1). The stamp also catches value writes that
-    // never fired an `input` event — the old list must outlive nothing it no longer answers.
-    const searchResultsCurrent = () => (
-      this._searchResultsList
-      && this._searchResultsList.length > 0
-      && resultsContainer.hidden === false
-      && this._searchResultsQuery === searchInput.value.trim().toLowerCase()
-    );
-
-    this._dismissPlaceFinder = (restoreFocus = false) => {
-      if (resultsContainer.hidden) return false;
-      resultsContainer.hidden = true;
-      placesButton?.setAttribute('aria-expanded', 'false');
-      resultRows.innerHTML = '';
-      clearSearchResults();
-      if (restoreFocus) (placesButton || searchInput).focus();
-      return true;
-    };
-
-    const renderPlaces = ({ directory = false } = {}) => {
-      const q = searchInput.value.trim().toLowerCase();
-      // A blank field is not a search. Browse opens the station directory on purpose;
-      // clearing the text must drop the list so Enter cannot plot the nearest station.
-      if (!q && !directory) {
-        this._dismissPlaceFinder();
-        return;
-      }
-      const state = this._ctx && this._ctx.state;
-      if (!state) { clearSearchResults(); return; }
+    const search = mountPlaceFinder(rootEl, this, (query, service) => {
+      const state = this._ctx?.state;
+      if (!state) return null;
       const sectorId = currentSectorId(state);
-
-      const targets = getSearchTargets(
-        state,
-        q ? this._activeLevel() : 'system',
-        sectorId,
-        this._claimsSystem(),
-        this._isHostile,
-        this._layers.events,
-      );
-      const anchor = (q && activeMapGoal(state)?.pos) || playerEntity(state)?.pos;
-      const filtered = targets
-        .filter((t) => q ? mapSearchMatches(t, q) : (t.kind === 'station' && (!service || t.services?.includes(service))))
-        .sort((a, b) => (q ? mapSearchTargetPriority(state, b) - mapSearchTargetPriority(state, a)
-          : Number(b.sectorId === sectorId) - Number(a.sectorId === sectorId))
-          || compareMapSearchTargetDistance(a, b, anchor)
-          || a.name.localeCompare(b.name));
-
-      for (const filter of placeFilters?.querySelectorAll('[data-place-service]') || []) {
-        filter.setAttribute('aria-pressed', String(!q && filter.dataset.placeService === service));
-      }
-      if (resultTitle) {
-        resultTitle.textContent = q ? counted(filtered.length, 'match', 'matches')
-          : service ? `${SERVICE_WORDS[service]} · ${counted(filtered.length, 'station', 'stations')}`
-            : 'Charted stations · nearest first';
-      }
-      resultRows.innerHTML = filtered.length ? filtered.map((t, idx) => mapSearchItemHtml(t, idx)).join('')
-        : `<p class="gm-search-empty">${q ? 'No results found. Try a station name or a service like fuel.' : 'No charted stations offer this service.'}</p>`;
-      resultsContainer.hidden = false;
-      placesButton?.setAttribute('aria-expanded', 'true');
-
-      this._searchResultsList = filtered;
-      this._searchSelectedIdx = 0;
-      this._searchResultsQuery = q;
-    };
-
-    searchInput.addEventListener('input', () => renderPlaces());
-    placesButton?.addEventListener('click', () => {
-      if (this._dismissPlaceFinder()) return;
-      searchInput.value = '';
-      service = '';
-      renderPlaces({ directory: true });
-    });
-    searchContainer?.addEventListener('focusout', (ev) => {
-      if (ev.relatedTarget && !searchContainer.contains(ev.relatedTarget)) this._dismissPlaceFinder();
-    });
-    this._canvas.addEventListener('pointerdown', () => this._dismissPlaceFinder());
-
-    const selectPlace = (target) => {
-      if (!target) return;
-      searchInput.value = '';
-      this._dismissPlaceFinder();
-      this._selectSearchTarget(target);
-    };
-
-    searchInput.addEventListener('keydown', (ev) => {
-      // Arrows and Enter own the field only while a real result list is answering it; a stale,
-      // hidden or empty list leaves every key to its normal text-entry behavior.
-      if (!searchResultsCurrent()) return;
-      const list = this._searchResultsList;
-      if (ev.key === 'ArrowDown') {
-        ev.preventDefault();
-        this._searchSelectedIdx = (this._searchSelectedIdx + 1) % list.length;
-        this._highlightSearchItem();
-      } else if (ev.key === 'ArrowUp') {
-        ev.preventDefault();
-        this._searchSelectedIdx = (this._searchSelectedIdx - 1 + list.length) % list.length;
-        this._highlightSearchItem();
-      } else if (ev.key === 'Enter') {
-        ev.preventDefault();
-        selectPlace(list[this._searchSelectedIdx]);
-      }
-    });
-
-    resultsContainer.addEventListener('click', (ev) => {
-      const filter = ev.target.closest('[data-place-service]');
-      if (filter) {
-        service = filter.dataset.placeService;
-        searchInput.value = '';
-        renderPlaces({ directory: true });
-        return;
-      }
-      if (!searchResultsCurrent()) return;
-      const itemEl = ev.target.closest('.gm-search-item');
-      if (itemEl) selectPlace(this._searchResultsList[Number(itemEl.dataset.idx)]);
+      const goal = query ? activeMapGoal(state) : null;
+      const targets = gatherPlaces(state, query ? this._activeLevel() : 'system', sectorId,
+        this._claimsSystem(), this._isHostile, this._layers.events, goal, !query);
+      return rankPlaces(targets, query, service, sectorId, goal?.pos || playerEntity(state)?.pos,
+        query && placePriorityFor(state, goal));
     });
 
     // Close button
@@ -5345,7 +5130,7 @@ export const chartScreen = {
     // The interaction layer (src/ui/chart/chartHub.js): hover card, context menu, palette, toolbar and
     // the wire. It asks this screen through the adapter and never forks a verb.
     if (this._hub && typeof this._hub.dispose === 'function') this._hub.dispose();
-    this._hub = mountChartHub(rootEl, this._hubAdapter(), { searchInput, searchResults: resultsContainer });
+    this._hub = mountChartHub(rootEl, this._hubAdapter(), search);
 
     if (typeof ResizeObserver !== 'undefined') {
       this._ro = new ResizeObserver(() => this._resize());
@@ -5384,6 +5169,7 @@ export const chartScreen = {
   onShow(ctx) {
     this._systemSectorId = null;
     this._labelSolveReuse = null;
+    this._currentLabelSolveReuse = null;
     this._clearFieldCache = null;
     if (ctx) this._ctx = ctx;
     // X5 #7: the input context reads this latch; the map owner is its only writer.
@@ -5487,6 +5273,7 @@ export const chartScreen = {
     // dropped here so a late chargeStart cannot toast over whatever the player opens next.
     dropPendingJumpReply();
     this._labelSolveReuse = null;
+    this._currentLabelSolveReuse = null;
     this._wheelZoom = null;
     this._labelFades = null;
     this._dismissPlaceFinder?.();
@@ -6173,18 +5960,6 @@ _stepAnimation(now, dtSec = 0) {
     return intel;
   },
 
-  _highlightSearchItem() {
-    const items = this._root.querySelectorAll('.gm-search-item');
-    items.forEach((item, idx) => {
-      if (idx === this._searchSelectedIdx) {
-        item.classList.add('selected');
-        item.scrollIntoView({ block: 'nearest' });
-      } else {
-        item.classList.remove('selected');
-      }
-    });
-  },
-
   _showDetails(open) {
     if (!this._detailsToggle) return;
     this._detailsToggle.setAttribute('aria-expanded', String(open));
@@ -6859,8 +6634,9 @@ _stepAnimation(now, dtSec = 0) {
     }
 
     // 3. Ensure system stations/gates and bearings are represented even if not in immediate local contacts
-    const sysModel = buildSystemModel(state, sectorId, { claimsSystem: this._claimsSystem(), events: this._layers.events });
-    for (const p of (sysModel && sysModel.points) || []) {
+    const points = systemPoints(state, sectorId, this._layers.events !== false);
+    points.push(...aftermathChartMarkers(state, sectorId));
+    for (const p of points) {
       if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
       const pid = String(p.id);
       if (seenIds.has(pid)) continue;
@@ -6875,31 +6651,7 @@ _stepAnimation(now, dtSec = 0) {
       const tag = isStation ? stationReadout.label.toUpperCase() : isGate ? 'GATE' : 'SITE';
       const priority = isStation ? 840 : isGate ? 790 : 650;
       items.push({
-        target: {
-          id: p.id,
-          kind: p.kind,
-          name: p.name,
-          x: p.x,
-          z: p.z,
-          drawPos: p.drawPos,
-          sectorId,
-          entityId: p.entityId || null,
-          stationId: p.stationId,
-          stable: p.stable || null,
-          targetSectorId: p.targetSectorId || null,
-          factionId: p.factionId,
-          mapKind: p.mapKind,
-          stageId: p.stageId,
-          stageLabel: p.stageLabel,
-          coursePos: p.coursePos,
-          courseLabel: p.courseLabel,
-          courseArrivalRadius: p.courseArrivalRadius,
-          statusLine: p.statusLine,
-          closed: p.closed === true,
-          ledger: p.ledger,
-          history: p.history,
-          detail: `${p.kind.toUpperCase()} · ${factionNameOf(p.factionId)}`,
-        },
+        target: systemPlace(p, sectorId, `${p.kind.toUpperCase()} · ${factionNameOf(p.factionId)}`),
         glyph,
         color,
         name: p.name || 'Site',
@@ -8424,13 +8176,10 @@ _stepAnimation(now, dtSec = 0) {
   _focusSectorById(sectorId) {
     const state = this._ctx && this._ctx.state;
     if (!state || !sectorId) return;
-    const node = buildGalaxyModel(state).nodes.find((n) => n.id === sectorId);
-    if (!node) return;
-    this._selectSearchTarget({
-      id: node.id, name: node.name, kind: 'sector', sectorId: node.id, x: node.x, y: node.y,
-      factionId: node.factionId, security: node.security, presence: node.presence, searchText: node.searchText,
-      detail: `Sector · ${factionNameOf(node.factionId)} · Sec: ${securityDetailText(node.security)}`,
-    });
+    const sector = sectorRecords(state).find((s) => s?.id === sectorId);
+    if (!sector) return;
+    const presence = isSectorCharted(state, sector) ? galaxyPresence(state) : new Map();
+    this._selectSearchTarget(sectorPlace(sector, presence));
   },
 
   /** What is happening across charted space, from state only: fronts at war or tense, dangerous sectors, your own heat. */
@@ -8456,11 +8205,13 @@ _stepAnimation(now, dtSec = 0) {
       }
     } catch (_) { /* heat unavailable */ }
     const hot = [];
-    for (const n of buildGalaxyModel(state).nodes) {
-      if (!n.charted || seen.has(n.id)) continue;
+    for (const n of sectorRecords(state)) {
+      if (!n?.id || seen.has(n.id) || !isSectorCharted(state, n)) continue;
       const sig = sectorSignalFor(state, n.id);
       const danger = sig && Number.isFinite(sig.danger) ? sig.danger : 0;
-      if (danger >= 0.72) hot.push({ tone: 'danger', label: 'Danger', title: n.name, sub: `Danger ${Math.round(danger * 100)}% · ${factionNameOf(n.ownerId || n.factionId)} space`, sectorId: n.id, rank: 1 - danger * 0.1 });
+      if (danger < 0.72) continue;
+      const owner = state.world?.sectors?.[n.id]?.owner || n.factionId;
+      hot.push({ tone: 'danger', label: 'Danger', title: n.name || n.id, sub: `Danger ${Math.round(danger * 100)}% · ${factionNameOf(owner)} space`, sectorId: n.id, rank: 1 - danger * 0.1 });
     }
     hot.sort((x, y) => x.rank - y.rank);
     out.push(...hot.slice(0, 4));
@@ -9277,6 +9028,16 @@ _onCanvasDblClick(ev) {
       this._chartCamera.setReducedMotion(!!this._reduceMotion);
       this._chartCamera.syncFrom(this._cameraOrInit());
       if (!this._chartView) this._chartView = new ChartView();
+      // A tile bake asks about many features of the same sector. Build the
+      // override index lazily, and only for the duration of this draw.
+      let sectors;
+      const discovery = state?.world?.discovery;
+      let discovered = 0;
+      if (discovery) for (const id in discovery) {
+        if (!Object.hasOwn(discovery, id)) continue;
+        const record = discovery[id];
+        if (record && (record.discovered || record.visited)) discovered++;
+      }
       this._chartView.draw(g, {
         model: worldModel,
         camera: this._chartCamera,
@@ -9292,10 +9053,10 @@ _onCanvasDblClick(ev) {
         // law): uncharted sectors get ghost basins only. The terrain key
         // changes when discovery does, so baked tiles never serve stale fog.
         isSectorCharted: (sectorId) => {
-          const record = sectorRecordById(state, sectorId);
-          return record ? isSectorCharted(state, record) : false;
+          sectors ??= sectorIndex(state);
+          return isSectorCharted(state, sectors.get(sectorId) || SECTOR_BY_ID.get(sectorId));
         },
-        terrainKey: `d${Object.values((state && state.world && state.world.discovery) || {}).filter((d) => d && (d.discovered || d.visited)).length}`,
+        terrainKey: `d${discovered}`,
       });
     } catch (_) { /* the chart reads without its terrain */ }
   },
@@ -9501,14 +9262,17 @@ _draw() {
     const cw = this._canvas ? this._canvas.width / (this._dpr || 1) : 0;
     const ch = this._canvas ? this._canvas.height / (this._dpr || 1) : 0;
     if (!state || !(cw > 0 && ch > 0)) return null;
-    let model = null;
-    try { model = buildSystemModel(state, this._surveyedSectorId(state), { claimsSystem: this._claimsSystem(), events: this._layers.events }); } catch (_) { return null; }
-    const radii = [];
-    for (const pnt of (model && model.points) || []) {
-      if (pnt.kind === 'gate' && pnt.drawPos) radii.push(Math.hypot(pnt.drawPos.x, pnt.drawPos.z));
+    const sid = this._surveyedSectorId(state) || currentSectorId(state);
+    let points;
+    try { points = systemPoints(state, sid, this._layers.events !== false); } catch (_) { return null; }
+    let count = 0, sum = 0;
+    for (const point of points) {
+      if (point.kind !== 'gate' || !point.drawPos) continue;
+      sum += Math.hypot(point.drawPos.x, point.drawPos.z);
+      count++;
     }
-    if (!radii.length) return null;
-    const ringWU = radii.reduce((a, b) => a + b, 0) / radii.length;
+    if (!count) return null;
+    const ringWU = sum / count;
     this._clearFieldCache = null;
     const field = this._clearField(cw, ch);
     const minor = Math.min(cw, ch);
@@ -9649,8 +9413,6 @@ function waypointClickTarget(wp, pos, sx, sy, state, sectorId = null) {
 
 // ─── DOM instruments ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-const f2 = (n) => Math.round(n * 100) / 100;
-
 /**
  * THE ZOOM LEVER: the three scale words stand on one ruled scale; a lit bone needle rides it at the chart's
  * continuous zoom (it follows the wheel between the words, and eases when a word is pressed).
@@ -9685,7 +9447,7 @@ function createZoomLever(group) {
     const x = centers[i] + (centers[i + 1] - centers[i]) * t;
     return Math.max(x0 + 4, Math.min(x1 - 4, x));
   };
-  const spring = createSpring({ value: 0, preset: { k: 190, c: 20 }, onUpdate: (x) => hand.setAttribute('transform', `translate(${f2(x)} ${f2(ruleY)})`) });
+  const spring = createSpring({ value: 0, preset: { k: 190, c: 20 }, onUpdate: (x) => hand.setAttribute('transform', `translate(${round2(x)} ${round2(ruleY)})`) });
   let placed = false;
   function layout() {
     const gr = group.getBoundingClientRect();
@@ -9696,7 +9458,7 @@ function createZoomLever(group) {
     // a grown locale keeps the same cradle, but the svg's own box and its right tail stay inside
     // the group's box — a drawn bleed past the box is exactly what a horizontal-overflow gate sees
     const tight = doc.documentElement.getAttribute('data-locale') !== 'en-US';
-    face.setAttribute('viewBox', `${-pad} 0 ${f2(gr.width + (tight ? pad : pad * 2))} ${f2(H)}`);
+    face.setAttribute('viewBox', `${-pad} 0 ${round2(gr.width + (tight ? pad : pad * 2))} ${round2(H)}`);
     face.style.left = `${-pad}px`;
     face.style.width = `${gr.width + (tight ? pad : pad * 2)}px`;
     face.style.height = `${H}px`;
@@ -9705,12 +9467,12 @@ function createZoomLever(group) {
     x0 = -pad + 2;
     x1 = tight ? gr.width - 2 : gr.width + pad - 2;
     base.textContent = '';
-    base.appendChild(svg('path', { d: `M ${f2(x0)} ${f2(ruleY)} L ${f2(x1)} ${f2(ruleY)}`, class: 'orr-band', style: '--orr-w-band:8px; --orr-band-a:.34' }));
-    base.appendChild(svg('path', { d: `M ${f2(x0)} ${f2(ruleY)} L ${f2(x1)} ${f2(ruleY)}`, class: 'orr-edge', style: '--orr-edge-a:.62' }));
+    base.appendChild(svg('path', { d: `M ${round2(x0)} ${round2(ruleY)} L ${round2(x1)} ${round2(ruleY)}`, class: 'orr-band', style: '--orr-w-band:8px; --orr-band-a:.34' }));
+    base.appendChild(svg('path', { d: `M ${round2(x0)} ${round2(ruleY)} L ${round2(x1)} ${round2(ruleY)}`, class: 'orr-edge', style: '--orr-edge-a:.62' }));
     const fine = [];
-    for (let x = x0 + 5; x < x1 - 2; x += 6) fine.push(`M ${f2(x)} ${f2(ruleY + 2)} L ${f2(x)} ${f2(ruleY + 5)}`);
+    for (let x = x0 + 5; x < x1 - 2; x += 6) fine.push(`M ${round2(x)} ${round2(ruleY + 2)} L ${round2(x)} ${round2(ruleY + 5)}`);
     base.appendChild(svg('path', { d: fine.join(' '), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .34)' }));
-    const majors = centers.map((x) => `M ${f2(x)} ${f2(ruleY - 1)} L ${f2(x)} ${f2(ruleY + 8)}`);
+    const majors = centers.map((x) => `M ${round2(x)} ${round2(ruleY - 1)} L ${round2(x)} ${round2(ruleY + 8)}`);
     base.appendChild(svg('path', { d: majors.join(' '), class: 'orr-tick orr-tick--major' }));
     spring.set(xFor(pos), { instant: true });
     placed = true;
@@ -9753,13 +9515,13 @@ function createTabScale(host) {
   host.appendChild(face);
   const xs = createSpring({ value: 0, preset: { k: 240, c: 24 }, onUpdate: () => place() });
   const ys = createSpring({ value: 0, preset: { k: 240, c: 26 }, onUpdate: () => place() });
-  function place() { hand.setAttribute('transform', `translate(${f2(xs.value)} ${f2(ys.value)})`); }
+  function place() { hand.setAttribute('transform', `translate(${round2(xs.value)} ${round2(ys.value)})`); }
   let placed = false;
   function sync({ instant = false } = {}) {
     const hr = host.getBoundingClientRect();
     const words = [...host.querySelectorAll('[role="tab"]')];
     if (!(hr.width > 0) || !words.length) return;
-    face.setAttribute('viewBox', `0 0 ${f2(hr.width)} ${f2(hr.height)}`);
+    face.setAttribute('viewBox', `0 0 ${round2(hr.width)} ${round2(hr.height)}`);
     base.textContent = '';
     const rows = new Map();
     for (const b of words) {
@@ -9773,16 +9535,16 @@ function createTabScale(host) {
       const y = bottom - 2;
       const a = 0;
       const b = hr.width;
-      base.appendChild(svg('path', { d: `M ${a} ${f2(y)} L ${f2(b)} ${f2(y)}`, class: 'orr-band', style: '--orr-w-band:6px; --orr-band-a:.34' }));
-      base.appendChild(svg('path', { d: `M ${a} ${f2(y)} L ${f2(b)} ${f2(y)}`, class: 'orr-edge', style: '--orr-edge-a:.42' }));
+      base.appendChild(svg('path', { d: `M ${a} ${round2(y)} L ${round2(b)} ${round2(y)}`, class: 'orr-band', style: '--orr-w-band:6px; --orr-band-a:.34' }));
+      base.appendChild(svg('path', { d: `M ${a} ${round2(y)} L ${round2(b)} ${round2(y)}`, class: 'orr-edge', style: '--orr-edge-a:.42' }));
       const fine = [];
-      for (let x = 3; x < b; x += 7) fine.push(`M ${f2(x)} ${f2(y + 2)} L ${f2(x)} ${f2(y + 4.5)}`);
+      for (let x = 3; x < b; x += 7) fine.push(`M ${round2(x)} ${round2(y + 2)} L ${round2(x)} ${round2(y + 4.5)}`);
       base.appendChild(svg('path', { d: fine.join(' '), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .26)' }));
       for (const it of items) {
         const lit = it.b.getAttribute('aria-selected') === 'true';
         const empty = it.b.getAttribute('aria-disabled') === 'true';
         base.appendChild(svg('path', {
-          d: `M ${f2(it.cx)} ${f2(y - 1)} L ${f2(it.cx)} ${f2(y + 7)}`,
+          d: `M ${round2(it.cx)} ${round2(y - 1)} L ${round2(it.cx)} ${round2(y + 7)}`,
           class: 'orr-tick orr-tick--major',
           style: empty ? 'stroke:rgb(236 230 216 / .36)' : lit ? 'stroke:rgb(248 244 234)' : null,
         }));
@@ -9815,6 +9577,7 @@ const CHART_READS = Object.freeze({
   trackedMissionOf,
   resolveEntityById,
   sectorRecordById,
+  sectorIndex,
   waypointClickTarget,
   buildSystemModel,
   resolveMapOpenTarget,

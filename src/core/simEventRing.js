@@ -51,7 +51,7 @@
 // producer's private scratch and copied span-wise into the ring. Every other record (bus kinds, a
 // record that wraps, exceeds the large-record bound, or fails to encode) keeps the scratch-writer
 // path: encoded once into scratch, then placed by the ring copy or the spill fallback. A record
-// already known to spill (no ring header, or a sticky spill already open) encodes directly at the
+// already known to spill (a sticky spill already open) encodes directly at the
 // spill cursor, with no copy. All paths run the same encodeRecord over the same bytes, so ring and
 // spill records decode byte-identically.
 //
@@ -64,10 +64,9 @@ export const SIM_EVENT_RING_MAGIC = 0x53455231; // 'SER1'
 export const SIM_EVENT_RING_VERSION = 1;
 export const SIM_EVENT_RING_DEFAULT_BYTES = 4 * 1024 * 1024;
 export const SIM_EVENT_RING_MIN_BYTES = 256;
-// Includes both ring records and in-flight transfer spills. Reserve the
-// entire last turn on the ordered port before reporting exhaustion.
+// Counts ring records and spills still in flight. The entire last turn goes out
+// on the ordered port before exhaustion is reported.
 export const MAX_UNREAD_EVENT_RECORDS = 65536;
-export const EVENT_READ_INTERVAL = 1024;
 export const RECORD_HEADER_BYTES = 32;
 /** A record larger than capacity / LARGE_RECORD_FRACTION goes to the spill even when it would fit. */
 export const LARGE_RECORD_FRACTION = 4;
@@ -553,11 +552,10 @@ export function decodeSimEventRecords(bytes) {
 
 export class SimEventRingProducer {
   /**
-   * @param {SharedArrayBuffer|ArrayBuffer|null} buffer ring buffer, or null for spill-only mode (a
-   *   worker that cannot share memory posts every record in its end-of-step spill).
-   * @param {{ initialSeq?: number, stickySpill?: boolean }} [options]
+   * @param {SharedArrayBuffer|ArrayBuffer} buffer ring buffer from createSimEventRingBuffer
+   * @param {{ stickySpill?: boolean }} [options]
    */
-  constructor(buffer, { initialSeq = 0, stickySpill = true } = {}) {
+  constructor(buffer, { stickySpill = true } = {}) {
     this.stickySpill = stickySpill !== false;
     this.writer = new ByteWriter(4096);
     this.spill = new ByteWriter(4096);
@@ -566,39 +564,27 @@ export class SimEventRingProducer {
     this.spilledTotal = 0;
     this.encodeFailures = 0;
     this.recordsWritten = 0;
-    this.transferReadSeq = initialSeq >>> 0;
     this.overflows = 0;
     this.ringBytesWritten = 0;
     this.directRingWrites = 0;
-    if (buffer) {
-      const { header, capacity, data } = attachHeader(buffer);
-      this.header = header;
-      this.capacity = capacity;
-      this.mask = capacity - 1;
-      this.data = data;
-      this.largeRecord = capacity / LARGE_RECORD_FRACTION;
-      // A producer binding a ring that was produced into starts a new epoch: the consumer then knows
-      // records the old producer spilled but never posted are gone, and resumes from epochStartSeq.
-      const previousProducers = Atomics.add(header, H_PRODUCERS, 1);
-      this.seq = Atomics.load(header, H_WRITE_SEQ) >>> 0;
-      if (previousProducers > 0) {
-        Atomics.store(header, H_EPOCH_START_SEQ, this.seq | 0);
-        Atomics.add(header, H_EPOCH, 1);
-      }
-      this.epoch = Atomics.load(header, H_EPOCH) >>> 0;
-      this.writeIdx = Atomics.load(header, H_WRITE_IDX) >>> 0;
-      // The one in-place ring writer and its private string scratch, owned by this producer.
-      this.ringWriter = new RingSegmentWriter(data, { u8: new Uint8Array(256) });
-    } else {
-      this.header = null;
-      this.capacity = 0;
-      this.mask = 0;
-      this.data = null;
-      this.largeRecord = 0;
-      this.seq = initialSeq >>> 0;
-      this.epoch = 0;
-      this.writeIdx = 0;
+    const { header, capacity, data } = attachHeader(buffer);
+    this.header = header;
+    this.capacity = capacity;
+    this.mask = capacity - 1;
+    this.data = data;
+    this.largeRecord = capacity / LARGE_RECORD_FRACTION;
+    // A producer binding a ring that was produced into starts a new epoch: the consumer then knows
+    // records the old producer spilled but never posted are gone, and resumes from epochStartSeq.
+    const previousProducers = Atomics.add(header, H_PRODUCERS, 1);
+    this.seq = Atomics.load(header, H_WRITE_SEQ) >>> 0;
+    if (previousProducers > 0) {
+      Atomics.store(header, H_EPOCH_START_SEQ, this.seq | 0);
+      Atomics.add(header, H_EPOCH, 1);
     }
+    this.epoch = Atomics.load(header, H_EPOCH) >>> 0;
+    this.writeIdx = Atomics.load(header, H_WRITE_IDX) >>> 0;
+    // The one in-place ring writer and its private string scratch, owned by this producer.
+    this.ringWriter = new RingSegmentWriter(data, { u8: new Uint8Array(256) });
   }
 
   /** Write a hot-kind record (EVENT_KIND.SPAWN ... COMMAND_APPLIED). Returns the record's seq. */
@@ -621,14 +607,13 @@ export class SimEventRingProducer {
 
   #emit(kind, tick, type, payload) {
     const seq = this.seq;
-    // Records already known to spill — no ring header to try, or a sticky spill already open —
-    // encode straight into the spill writer at its current end, so their bytes are never copied
-    // through `writer`. A hot record that is not already known to spill first tries to encode
-    // once, in place, at the producer cursor in the ring (#tryDirectRing). Everything else keeps
-    // the scratch-writer path: #tryRing first, with #toSpill as the fallback when the ring
-    // cannot take the record.
-    const directSpill = !this.header || (this.stickySpill && this.spillCount > 0);
-    if (!directSpill && this.header && HOT_SCHEMA[kind]) {
+    // Records already known to spill (a sticky spill is already open) encode straight into the
+    // spill writer at its current end, so their bytes are never copied through `writer`. A hot
+    // record that is not already known to spill first tries to encode once, in place, at the
+    // producer cursor in the ring (#tryDirectRing). Everything else keeps the scratch-writer
+    // path: #tryRing first, with #toSpill as the fallback when the ring cannot take the record.
+    const directSpill = this.stickySpill && this.spillCount > 0;
+    if (!directSpill && HOT_SCHEMA[kind]) {
       const direct = this.#tryDirectRing(kind, tick, type, payload, seq);
       if (direct.state === 'ring') {
         this.seq = (seq + 1) >>> 0;
@@ -663,7 +648,7 @@ export class SimEventRingProducer {
       // consumer sees what was lost instead of a silent gap. Rewind to the selected start offset
       // (for a direct spill that preserves every earlier spill record) before encoding it.
       this.encodeFailures++;
-      if (this.header) Atomics.add(this.header, H_ENCODE_FAILURES, 1);
+      Atomics.add(this.header, H_ENCODE_FAILURES, 1);
       w.pos = start;
       const label = kind === EVENT_KIND.BUS_EVENT ? String(type) : `kind:${kind}`;
       length = encodeRecord(w, EVENT_KIND.ENCODE_FAILED, seq, this.epoch, tick, label,
@@ -744,14 +729,12 @@ export class SimEventRingProducer {
     if (this.spillCount === 0) this.spillFirstSeq = seq;
     this.spillCount++;
     this.spilledTotal++;
-    if (this.header) {
-      Atomics.add(this.header, H_SPILLED, 1);
-      Atomics.store(this.header, H_WRITE_SEQ, this.seq | 0);
-    }
+    Atomics.add(this.header, H_SPILLED, 1);
+    Atomics.store(this.header, H_WRITE_SEQ, this.seq | 0);
   }
 
   #tryRing(length) {
-    if (!this.header || length > this.largeRecord) return false;
+    if (length > this.largeRecord) return false;
     const readIdx = Atomics.load(this.header, H_READ_IDX) >>> 0; // free-space check only, never waited on
     const writeIdx = this.writeIdx;
     const free = this.capacity - ((writeIdx - readIdx) >>> 0);
@@ -803,23 +786,13 @@ export class SimEventRingProducer {
     return batch;
   }
 
-  // Shared consumers already publish the next sequence on every read.
-  // Transfer consumers report it in batches, independently of frame rate.
-  noteTransferRead(next) {
-    if (!this.header && Number.isSafeInteger(next)
-        && ((next - this.transferReadSeq) >>> 0) <= ((this.seq - this.transferReadSeq) >>> 0)) {
-      this.transferReadSeq = next >>> 0;
-    }
-  }
-
   unreadRecords() {
-    const read = this.header ? Atomics.load(this.header, H_READ_SEQ) : this.transferReadSeq;
-    return (this.seq - read) >>> 0;
+    return (this.seq - Atomics.load(this.header, H_READ_SEQ)) >>> 0;
   }
 
   /** Producer-side counters. readIdx is read for diagnostics only. */
   diagnostics() {
-    const readIdx = this.header ? Atomics.load(this.header, H_READ_IDX) >>> 0 : 0;
+    const readIdx = Atomics.load(this.header, H_READ_IDX) >>> 0;
     return {
       epoch: this.epoch,
       nextSeq: this.seq,
@@ -831,7 +804,7 @@ export class SimEventRingProducer {
       encodeFailures: this.encodeFailures,
       ringBytesWritten: this.ringBytesWritten,
       directRingWrites: this.directRingWrites,
-      ringUsedBytes: this.header ? (this.writeIdx - readIdx) >>> 0 : 0,
+      ringUsedBytes: (this.writeIdx - readIdx) >>> 0,
       capacity: this.capacity,
     };
   }
@@ -847,8 +820,8 @@ function writePad(data, pos, length) {
 // Consumer (main thread side). Takes exactly the next seq from the ring head or the spill head.
 
 export class SimEventRingConsumer {
-  /** @param {SharedArrayBuffer|ArrayBuffer|null} buffer ring buffer, or null for spill-only mode. */
-  constructor(buffer, { initialSeq = 0 } = {}) {
+  /** @param {SharedArrayBuffer|ArrayBuffer} buffer the producer's ring buffer */
+  constructor(buffer) {
     this.scratch = new Uint8Array(4096);
     this.scratchView = new DataView(this.scratch.buffer);
     this.spills = []; // [{ epoch, view, u8, at, remaining }]
@@ -861,24 +834,14 @@ export class SimEventRingConsumer {
     this.waitingForSeq = null;
     this.decodeFailures = 0;
     this.lastDecodeError = null;
-    if (buffer) {
-      const { header, capacity, data } = attachHeader(buffer);
-      this.header = header;
-      this.capacity = capacity;
-      this.mask = capacity - 1;
-      this.data = data;
-      this.readIdx = Atomics.load(header, H_READ_IDX) >>> 0;
-      this.nextSeq = Atomics.load(header, H_READ_SEQ) >>> 0;
-      this.epoch = Atomics.load(header, H_CONSUMER_EPOCH) >>> 0;
-    } else {
-      this.header = null;
-      this.capacity = 0;
-      this.mask = 0;
-      this.data = null;
-      this.readIdx = 0;
-      this.nextSeq = initialSeq >>> 0;
-      this.epoch = 0;
-    }
+    const { header, capacity, data } = attachHeader(buffer);
+    this.header = header;
+    this.capacity = capacity;
+    this.mask = capacity - 1;
+    this.data = data;
+    this.readIdx = Atomics.load(header, H_READ_IDX) >>> 0;
+    this.nextSeq = Atomics.load(header, H_READ_SEQ) >>> 0;
+    this.epoch = Atomics.load(header, H_CONSUMER_EPOCH) >>> 0;
     this.headLength = 0; // validated length of the ring head record copied into scratch
   }
 
@@ -957,7 +920,7 @@ export class SimEventRingConsumer {
       // died with their producer: move to the newest epoch's start and drop older leftovers.
       if (this.#maybeAdvanceEpoch(ring, ringEpoch, sp)) continue;
       // Wait: the spill carrying nextSeq is still in flight. Never skipped on a timer.
-      if (ring || sp || (this.header && (Atomics.load(this.header, H_WRITE_SEQ) >>> 0) !== this.nextSeq)) {
+      if (ring || sp || (Atomics.load(this.header, H_WRITE_SEQ) >>> 0) !== this.nextSeq) {
         this.waitingForSeq = this.nextSeq;
       }
       return null;
@@ -967,13 +930,12 @@ export class SimEventRingConsumer {
   #advance(rec) {
     this.waitingForSeq = null;
     this.nextSeq = (this.nextSeq + 1) >>> 0;
-    if (this.header) Atomics.store(this.header, H_READ_SEQ, this.nextSeq | 0);
+    Atomics.store(this.header, H_READ_SEQ, this.nextSeq | 0);
     return rec;
   }
 
   #maybeAdvanceEpoch(ring, ringEpoch, sp) {
-    const headerEpoch = this.header ? Atomics.load(this.header, H_EPOCH) >>> 0 : this.epoch;
-    const spillNewer = sp && ((sp.epoch - this.epoch) | 0) > 0;
+    const headerEpoch = Atomics.load(this.header, H_EPOCH) >>> 0;
     // Stale leftovers of an older epoch: drop them first.
     if (sp && ((sp.epoch - this.epoch) | 0) < 0) { this.staleSpillDrops++; this.#consumeSpill(sp); return true; }
     if (ring && ((ringEpoch - this.epoch) | 0) < 0) { this.epochSkippedRecords++; this.#consumeRing(); return true; }
@@ -988,18 +950,11 @@ export class SimEventRingConsumer {
       Atomics.store(this.header, H_READ_SEQ, this.nextSeq | 0);
       return true;
     }
-    if (!this.header && spillNewer) {
-      // Spill-only mode: the newer batch's first record starts the new epoch.
-      this.epoch = sp.epoch;
-      this.nextSeq = sp.view.getUint32(sp.at + R_SEQ, true);
-      return true;
-    }
     return false;
   }
 
   // Copy the ring head into private scratch and validate it. 1 = record ready, 0 = empty, -1 torn.
   #peekRing() {
-    if (!this.header) return 0;
     if (this.headLength) return 1;
     for (;;) {
       const writeIdx = Atomics.load(this.header, H_WRITE_IDX) >>> 0;
@@ -1077,14 +1032,13 @@ export class SimEventRingConsumer {
   #torn(reason) {
     this.tornReads++;
     this.lastTornReason = reason;
-    if (this.header) Atomics.add(this.header, H_TORN, 1);
+    Atomics.add(this.header, H_TORN, 1);
     return -1;
   }
 
   /** Consumer-side counters. waitingForSeq is set when the next record is not available yet. */
   diagnostics() {
-    const writeSeq = this.header ? Atomics.load(this.header, H_WRITE_SEQ) >>> 0 : null;
-    const behind = writeSeq == null ? 0 : (writeSeq - this.nextSeq) >>> 0;
+    const behind = ((Atomics.load(this.header, H_WRITE_SEQ) >>> 0) - this.nextSeq) >>> 0;
     return {
       epoch: this.epoch,
       nextSeq: this.nextSeq,
@@ -1099,8 +1053,8 @@ export class SimEventRingConsumer {
       duplicateDrops: this.duplicateDrops,
       staleSpillDrops: this.staleSpillDrops,
       epochSkippedRecords: this.epochSkippedRecords,
-      producerSpilled: this.header ? Atomics.load(this.header, H_SPILLED) : null,
-      producerEncodeFailures: this.header ? Atomics.load(this.header, H_ENCODE_FAILURES) : null,
+      producerSpilled: Atomics.load(this.header, H_SPILLED),
+      producerEncodeFailures: Atomics.load(this.header, H_ENCODE_FAILURES),
     };
   }
 }
@@ -1111,6 +1065,6 @@ export function createSimEventRing(options = {}) {
   return {
     buffer,
     producer: new SimEventRingProducer(buffer, options),
-    consumer: new SimEventRingConsumer(buffer, options),
+    consumer: new SimEventRingConsumer(buffer),
   };
 }

@@ -55,6 +55,7 @@
 // - Never invents the world: every composition reads a real event receipt (or the real
 //   sector security the world publishes).
 
+import * as lifecycle from '../plantLifecycle.js';
 import { RADIO_TOWN_STATION_IDS, RADIO_DAY_LENGTH_S, radioDayIndexAt } from '../radioCalendar.js';
 
 export const RADIO_MERCY_BERTH_GIFTED_EVENT = 'plants:radioMercy:berthGifted';
@@ -94,11 +95,7 @@ export const radioObserverMercyPlant = {
   name: 'plantsRadioObserverMercy',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._hardReset();
     const on = (event, fn) => {
       if (!this.bus || typeof this.bus.on !== 'function') return;
@@ -123,10 +120,7 @@ export const radioObserverMercyPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    lifecycle.unsubscribeSafely(this);
     this._hardReset();
   },
 

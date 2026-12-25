@@ -1,11 +1,11 @@
+import { clampNumber, finite } from '../../core/math.js';
+
 /**
  * SWITCHBACK's freight corridor. Geometry is data, never Three.js objects.
  * Distance is arc length in world units; the first/last tangent extends the track
  * so trailing cars can be initialized without wrapping or piling up at the end.
  */
 
-const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const SEGMENTS_PER_SPAN = 24;
 
 export function mixConvoySeed(seed, salt = 0) {
@@ -26,7 +26,7 @@ export function createConvoyRoute({ seed = 4242, origin = { x: -1500, z: -700 },
   lawfulReceiver = null, illicitReceiver = null } = {}) {
   const config = {
     seed: finite(seed, 4242) >>> 0,
-    origin: { x: clamp(finite(origin?.x, -1500), -1e7, 1e7), z: clamp(finite(origin?.z, -700), -1e7, 1e7) },
+    origin: { x: clampNumber(finite(origin?.x, -1500), -1e7, 1e7), z: clampNumber(finite(origin?.z, -700), -1e7, 1e7) },
     heading: Math.atan2(Math.sin(finite(heading, 0.1)), Math.cos(finite(heading, 0.1))),
   };
   // Gently different bends, identical topology. No branch can intersect itself.
@@ -70,7 +70,7 @@ export function createConvoyRoute({ seed = 4242, origin = { x: -1500, z: -700 },
     if (override && Number.isFinite(override.x) && Number.isFinite(override.z)
       && Math.abs(override.x) <= 1e7 && Math.abs(override.z) <= 1e7) {
       route.receivers[key] = { x: override.x, z: override.z,
-        radius: clamp(finite(override.radius, route.receivers[key].radius), 12, 100) };
+        radius: clampNumber(finite(override.radius, route.receivers[key].radius), 12, 100) };
       config[`${key}Receiver`] = { ...route.receivers[key] };
     }
   }
@@ -111,7 +111,7 @@ export function projectRoute(route, point, hintDistance = 0) {
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1], b = points[i];
     const dx = b.x - a.x, dz = b.z - a.z, ll = dx * dx + dz * dz;
-    const t = ll > 1e-12 ? clamp(((point.x - a.x) * dx + (point.z - a.z) * dz) / ll, 0, 1) : 0;
+    const t = ll > 1e-12 ? clampNumber(((point.x - a.x) * dx + (point.z - a.z) * dz) / ll, 0, 1) : 0;
     const x = a.x + dx * t, z = a.z + dz * t;
     const d2 = (point.x - x) ** 2 + (point.z - z) ** 2;
     const distance = a.distance + (b.distance - a.distance) * t;

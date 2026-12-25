@@ -28,13 +28,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { runNewGameStartTransition } from '../src/core/newGameStartTransition.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
+import { deferred } from './helpers/deferred.mjs';
 
 async function settle() {
   for (let i = 0; i < 5; i++) await Promise.resolve();

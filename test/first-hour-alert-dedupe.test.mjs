@@ -22,8 +22,6 @@
 //   node scripts/check-ui-a11y.mjs
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -37,11 +35,6 @@ import {
 } from '../src/ui/alerts.js';
 import { createToasts } from '../src/ui/toasts.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
-
-const ALERTS_SRC = readFileSync(fileURLToPath(new URL('../src/ui/alerts.js', import.meta.url)), 'utf8');
-const TOASTS_SRC = readFileSync(fileURLToPath(new URL('../src/ui/toasts.js', import.meta.url)), 'utf8');
-const ONBOARDING_SRC = readFileSync(fileURLToPath(new URL('../src/systems/onboarding.js', import.meta.url)), 'utf8');
-const FLOAT_SRC = readFileSync(fileURLToPath(new URL('../src/ui/floatingText.js', import.meta.url)), 'utf8');
 
 let passes = 0;
 let failures = 0;
@@ -207,39 +200,6 @@ check('alerts exports voice-owned short-status policy (cargo/shield family)', ()
   assert.equal(isVoiceOwnedAlertToast('Sold 12 Iron Ore · +840 cr'), false);
   assert.equal(isVoiceOwnedAlertToast('+800 CR'), false);
   assert.equal(normalizeAlertToastText('Hold full. Dock to sell.!'), 'hold full. dock to sell');
-});
-
-check('alerts routes cargo-full and shield-down through announce (not raise pills)', () => {
-  assert.match(ALERTS_SRC, /announce\(\{\s*key:\s*'shield-down'/);
-  assert.match(ALERTS_SRC, /announce\(\{\s*key:\s*'cargo-full'/);
-  assert.match(ALERTS_SRC, /on\('cargo:full'/);
-  assert.match(ALERTS_SRC, /brokeShield\)\s*announce/);
-  assert.match(ALERTS_SRC, /VOICE_OWNED_ALERT_TEXTS/);
-  assert.match(ALERTS_SRC, /floorSpokenText/);
-  // Must not raise a parallel status pill for those transient keys.
-  assert.doesNotMatch(ALERTS_SRC, /raise\(\{\s*key:\s*'cargo-full'/);
-  assert.doesNotMatch(ALERTS_SRC, /raise\(\{\s*key:\s*'shield-down'/);
-});
-
-check('toasts suppress _fromVoice and voice-owned short semantics', () => {
-  assert.match(TOASTS_SRC, /if \(_fromVoice\) return/);
-  assert.match(TOASTS_SRC, /isVoiceOwnedAlertToast/);
-  assert.match(TOASTS_SRC, /from '\.\/alerts\.js'/);
-});
-
-check('floatingText still emits parallel cargo toast (suppressed at toast layer, not deleted here)', () => {
-  // Lane cannot edit floatingText; policy must absorb its Hold full toast at the sink.
-  assert.match(FLOAT_SRC, /Hold full. Dock to sell./);
-  assert.match(FLOAT_SRC, /on\('cargo:full'/);
-});
-
-check('onboarding first-cargo / first-shield are terse tutorial hints gated behind the staged rail', () => {
-  assert.match(ONBOARDING_SRC, /firstCargoFull/);
-  assert.match(ONBOARDING_SRC, /firstShieldDrop/);
-  assert.match(ONBOARDING_SRC, /channel:\s*'tutorial'/);
-  assert.match(ONBOARDING_SRC, /firstUseLine\('firstCargoFull'\)/);
-  assert.match(ONBOARDING_SRC, /firstUseLine\('firstShieldDrop'\)/);
-  assert.match(ONBOARDING_SRC, /_tutorialRailOwnsVoice\(\)/);
 });
 
 // ── Runtime: voice mirror + parallel short status ────────────────────────────

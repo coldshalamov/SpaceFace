@@ -4,6 +4,7 @@
 import { slotPosition, grappleSweepShape } from './geometry.js';
 import { TOWJAW_ATTACKS, TOWJAW_SLOTS } from './catalog.js';
 import { admitStructuralFxCue } from '../../presentation/cueArbitration.js';
+import { finite, clampNumber, finiteXZ } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
 const MAX_ARMOR = 6;
@@ -35,11 +36,8 @@ const DISABLED_CAPTIONS = Object.freeze({
   winch: 'WINCH DISABLED — REEL AND SHOTGUN OFFLINE',
   drive: 'DRIVE DISABLED — RAM OFFLINE',
 });
-const safe = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const point = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const copyPoint = (p) => ({ x: p.x, y: safe(p.y), z: p.z });
-const alive = (body) => !!body && body.alive !== false && point(body.pos);
+const copyPoint = (p) => ({ x: p.x, y: finite(p.y), z: p.z });
+const alive = (body) => !!body && body.alive !== false && finiteXZ(body.pos);
 
 function freezeRecipe(recipe) { return Object.freeze(recipe); }
 
@@ -71,7 +69,7 @@ export function towjawPresentationPolicy(settings = {}) {
 
 function addArc(points, x, z, radius, start, span) {
   // At most 80 chords, <=0.5 WU chord error at the authored attack dimensions.
-  const n = clamp(Math.ceil(Math.abs(span) * Math.sqrt(Math.max(radius, 1))), 4, MAX_SEGMENTS);
+  const n = clampNumber(Math.ceil(Math.abs(span) * Math.sqrt(Math.max(radius, 1))), 4, MAX_SEGMENTS);
   for (let i = 0; i <= n; i++) {
     const angle = start + span * i / n;
     points.push({ x: x + radius * Math.cos(angle), z: z + radius * Math.sin(angle) });
@@ -86,7 +84,7 @@ function addArc(points, x, z, radius, start, span) {
 export function towjawShapeOutlines(shape) {
   if (!shape || typeof shape !== 'object') return [];
   if (shape.kind === 'lane') {
-    if (!point(shape.a) || !point(shape.b) || !(shape.radius > 0) || !Number.isFinite(shape.radius)) return [];
+    if (!finiteXZ(shape.a) || !finiteXZ(shape.b) || !(shape.radius > 0) || !Number.isFinite(shape.radius)) return [];
     const radius = Math.min(shape.radius, 1024);
     const angle = Math.atan2(shape.b.z - shape.a.z, shape.b.x - shape.a.x);
     const points = [];
@@ -94,7 +92,7 @@ export function towjawShapeOutlines(shape) {
     addArc(points, shape.b.x, shape.b.z, radius, angle - Math.PI / 2, Math.PI);
     return [points];
   }
-  if (shape.kind !== 'arc' || !point(shape) || !Number.isFinite(shape.heading)
+  if (shape.kind !== 'arc' || !finiteXZ(shape) || !Number.isFinite(shape.heading)
       || !(shape.outer > 0) || !Number.isFinite(shape.outer) || !Number.isFinite(shape.halfAngle)
       || shape.halfAngle <= 0 || !Number.isFinite(shape.inner) || shape.inner < 0
       || shape.inner >= shape.outer) return [];
@@ -134,13 +132,13 @@ function attackName(event) {
 export function buildTowjawPresentationFrame(view, world = view?.world || {}, settings = {}) {
   const policy = towjawPresentationPolicy(settings);
   const frame = {
-    visible: false, clock: safe(world?.simTime, safe(view?.lastTime, safe(view?.elapsed))), phase: view?.phase || 'idle',
+    visible: false, clock: finite(world?.simTime, finite(view?.lastTime, finite(view?.elapsed))), phase: view?.phase || 'idle',
     attack: null, cables: [], mechanisms: [], armorCount: 0, caption: '', policy,
     boss: null, origin: null,
   };
   if (!view || !alive(world?.boss)) return frame;
   frame.visible = true;
-  frame.boss = { id: world.boss.id, pos: copyPoint(world.boss.pos), radius: Math.max(1, safe(world.boss.radius, 12)) };
+  frame.boss = { id: world.boss.id, pos: copyPoint(world.boss.pos), radius: Math.max(1, finite(world.boss.radius, 12)) };
   frame.origin = frame.boss.pos;
   const bodies = bodyMap(world);
   const armor = Array.isArray(view.armor) ? view.armor : [];
@@ -155,10 +153,10 @@ export function buildTowjawPresentationFrame(view, world = view?.world || {}, se
     const anchor = world.mechanisms?.[TOWJAW_SLOTS[plate.slot].mechanism];
     // A displaced mechanism is itself a physical body. Do not tether a plate
     // visually to the nominal mount after that body has been pulled away.
-    if (!alive(anchor) || !point(mount)) continue;
+    if (!alive(anchor) || !finiteXZ(mount)) continue;
     frame.cables.push({
       id: body.id, slot: plate.slot, from: copyPoint(anchor.pos), mount: copyPoint(mount), to: copyPoint(body.pos),
-      reeling, radius: clamp(safe(body.radius, 3), 1, 24),
+      reeling, radius: clampNumber(finite(body.radius, 3), 1, 24),
     });
   }
   for (const key of MECHANISMS) {
@@ -166,7 +164,7 @@ export function buildTowjawPresentationFrame(view, world = view?.world || {}, se
     const body = world.mechanisms?.[key];
     if (!mech || !alive(body)) continue;
     const at = body.pos;
-    if (!point(at)) continue;
+    if (!finiteXZ(at)) continue;
     frame.mechanisms.push({ key, id: body.id, pos: copyPoint(at),
       disabled: mech.disabled === true, exposed: mech.exposed === true,
       pinned: mech.pinned === true, detached: mech.detached === true });
@@ -186,14 +184,14 @@ export function buildTowjawPresentationFrame(view, world = view?.world || {}, se
       const coasting = cast.cancelled === true && cast.kind === 'ram';
       const active = coasting || frame.clock >= cast.fireAt;
       frame.attack = { kind: cast.kind, castId: cast.castId, shapes, active, coasting, coastReason: coasting ? cast.reason : null,
-        progress: clamp((frame.clock - cast.startedAt) / Math.max(1e-6, cast.fireAt - cast.startedAt), 0, 1),
+        progress: clampNumber((frame.clock - cast.startedAt) / Math.max(1e-6, cast.fireAt - cast.startedAt), 0, 1),
         secondsUntil: Math.max(0, cast.fireAt - frame.clock),
-        origin: point(cast.origin) ? copyPoint(cast.origin) : frame.origin,
+        origin: finiteXZ(cast.origin) ? copyPoint(cast.origin) : frame.origin,
       };
       if (active && cast.kind === 'grapple' && !policy.motionReduced) {
         // Read the simulation's own sweep function; no renderer clock or
         // independent aiming curve can make the moving jaw tell dishonest.
-        const sweep = grappleSweepShape(cast, safe(cast.activeTime) / TOWJAW_ATTACKS.grapple.activeS);
+        const sweep = grappleSweepShape(cast, finite(cast.activeTime) / TOWJAW_ATTACKS.grapple.activeS);
         frame.attack.sweepOutlines = towjawShapeOutlines(sweep);
       }
     }
@@ -207,8 +205,8 @@ export function buildTowjawPresentationFrame(view, world = view?.world || {}, se
 }
 
 function eventPosition(event, view) {
-  if (point(event?.pos)) return copyPoint(event.pos);
-  if (point(event?.position)) return copyPoint(event.position);
+  if (finiteXZ(event?.pos)) return copyPoint(event.pos);
+  if (finiteXZ(event?.position)) return copyPoint(event.position);
   const world = view?.world;
   const body = event?.mechanism ? world?.mechanisms?.[event.mechanism] : null;
   if (alive(body)) return copyPoint(body.pos);
@@ -218,7 +216,7 @@ function eventPosition(event, view) {
       if (world.debris[i]?.id === id && alive(world.debris[i])) return copyPoint(world.debris[i].pos);
     }
   }
-  if (point(event?.origin)) return copyPoint(event.origin);
+  if (finiteXZ(event?.origin)) return copyPoint(event.origin);
   return alive(world?.boss) ? copyPoint(world.boss.pos) : null;
 }
 
@@ -263,7 +261,7 @@ export function describeTowjawPresentationEvent(event, view = {}, settings = {})
     sourceId: view.world?.boss?.id ?? null,
     targetId: event.entityId ?? event.targetId ?? view.world?.mechanisms?.[event.mechanism]?.id ?? null,
     policy: towjawPresentationPolicy(settings),
-    heading: safe(event.heading, safe(view.heading)),
+    heading: finite(event.heading, finite(view.heading)),
   };
 }
 
@@ -439,7 +437,7 @@ export function createTowjawPresentation({ state, bus, getSnapshot, canvas = nul
     if (typeof onCaption === 'function') onCaption(text);
   };
   const readFrame = () => {
-    const tick = safe(state.tick, safe(state.simTime));
+    const tick = finite(state.tick, finite(state.simTime));
     if (!frame || tick !== lastTick) {
       view = getSnapshot();
       frame = buildTowjawPresentationFrame(view, view?.world, state.settings || {});
@@ -468,7 +466,7 @@ export function createTowjawPresentation({ state, bus, getSnapshot, canvas = nul
         const event = events[i];
         const cue = describeTowjawPresentationEvent(event, view, state.settings || {});
         if (!cue) continue;
-        const key = `${event.sequence ?? event.at ?? safe(state.tick)}:${event.type}:${event.castId ?? ''}:${event.entityId ?? ''}:${event.mechanism ?? ''}`;
+        const key = `${event.sequence ?? event.at ?? finite(state.tick)}:${event.type}:${event.castId ?? ''}:${event.entityId ?? ''}:${event.mechanism ?? ''}`;
         if (seen.has(key)) continue;
         seen.set(key, true);
         if (seen.size > 128) seen.delete(seen.keys().next().value);
@@ -485,7 +483,7 @@ export function createTowjawPresentation({ state, bus, getSnapshot, canvas = nul
         if (structural) structures++;
         if (!announced && cue.caption) {
           captionTo(cue.caption);
-          captionHoldUntil = safe(view?.world?.simTime, safe(view?.lastTime, safe(view?.elapsed))) + 1.6;
+          captionHoldUntil = finite(view?.world?.simTime, finite(view?.lastTime, finite(view?.elapsed))) + 1.6;
           announced = true;
         }
       }

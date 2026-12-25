@@ -3,25 +3,9 @@ import assert from 'node:assert/strict';
 
 import { claims as claimsBase } from '../src/systems/claims.js';
 import { describeClaimMapMarker, resolveClaimIgnoreAction } from '../src/ui/chart/chartScreen.js';
+import { claimLogBus as busHarness } from './helpers/eventBuses.mjs';
 
 const FRONTIER = 'sector_io_reach';
-
-function busHarness() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    log,
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-    },
-    off() {},
-    emit(name, payload) {
-      log.push({ name, payload });
-      for (const fn of (handlers.get(name) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeBody(id = 'claim_alpha') {
   return {

@@ -14,10 +14,10 @@ import {
   createContactHailOffer,
 } from '../data/contactHail.js';
 import { hailRegistrySlot } from '../data/shipRegistry.js';
-import { MODULES } from '../data/modules.js';
-import { SHIPS } from '../data/ships.js';
+import { MODULE_BY_ID } from '../data/modules.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
-import { buildSlotList, fits } from '../systems/ships.js';
+import { buildSlotList, fits } from '../data/rigShelves.js';
 import { isUiInteractionFenced } from './input.js';
 import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
 import { icon as stationIcon } from './station/icons.js';
@@ -31,8 +31,6 @@ import { resolveEntity } from './entityResolver.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 
-const MODULE_BY_ID = new Map(MODULES.map((row) => [row.id, row]));
-const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
 
 
 const ACTION_ICON = Object.freeze({

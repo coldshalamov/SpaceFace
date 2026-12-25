@@ -9,15 +9,13 @@ import {
   outfitBudgetBlocker,
   stationShopOffer,
 } from '../../systems/ships.js';
-import { SHIPS } from '../../data/ships.js';
-import { MODULES } from '../../data/modules.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
+import { MODULE_BY_ID } from '../../data/modules.js';
 import { TECH_NODES } from '../../data/tech.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
 import { HULL_BURST_TYPES } from '../../data/hullBurst.js';
 import { ACCELERATOR_NO_GUN, acceleratorHasGun } from '../ship/fitReadout.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 const TECH_BY_ID = new Map(TECH_NODES.map((t) => [t.id, t]));
 
 function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }

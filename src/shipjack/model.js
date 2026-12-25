@@ -1,21 +1,20 @@
 // BLACK FLAG identity/custody facts. Owned hulls/fittings stay with ships, money with economy.
 import { hash32 } from '../core/rng.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../data/ships.js';
 import { sanitizeYardPersistence, inspectVessel } from './market.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { normalizeFleetPersistence } from './fleetPersistence.js';
 import { fittedBlackFlagTool } from '../data/shipjackEquipment.js';
 import { globalToSectorLocalForSector } from '../data/sectorCoordinates.js';
+import { isPlainObject } from '../core/jsonTree.js';
 export function registryOwnerLabel(owner){return ({player:'you',captain_mara_venn:'Mara Venn',corporate_blackbird_registry:'Blackbird corporate registry',ceres_shift_cooperative:'Ceres Shift Cooperative',reach_claimant_17:'Reach Recovery Office',forge_automation_pool:'Forge Automation Pool',pallas_salvage_claimants:'the Pallas claimants',unregistered:'no registered claimant'})[owner] || 'the registered claimant';}
 
 export const SHIPJACK_VERSION = 1;
 export const SHIPJACK_HANDOFF_RANGE_WU = 115;
 export const SHIPJACK_LIMITS = Object.freeze({ vessels: 96, attempts: 8, receipts: 96, history: 12, claims: 32, terminals: 2048 });
-const HULLS = new Map(SHIPS.map(row => [row.id, row]));
 const TERMINAL = new Set(['destroyed', 'returned', 'sold', 'expired', 'escaped']);
 const PHASES = new Set(['observed', 'probed', 'exposed', 'foothold', 'secured', 'transferring', 'aborted', 'escaped', 'destroyed', 'expired']);
-const plain = value => !!value && typeof value === 'object' && !Array.isArray(value);
 export const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 export const bounded = (value, min, max, fallback = min) => Math.max(min, Math.min(max, finite(value, fallback)));
 const text = (value, max = 100) => typeof value === 'string' ? value.slice(0, max) : '';
@@ -32,7 +31,7 @@ export function freshShipjack() {
 }
 export function ensureShipjack(state) {
   const player = state.player || (state.player = {});
-  if (!plain(player.shipjack) || player.shipjack.version !== SHIPJACK_VERSION) player.shipjack = freshShipjack();
+  if (!isPlainObject(player.shipjack) || player.shipjack.version !== SHIPJACK_VERSION) player.shipjack = freshShipjack();
   state.shipjack = player.shipjack; // runtime alias, serialized exactly once in the player envelope
   return player.shipjack;
 }
@@ -40,13 +39,13 @@ export function peekShipjack(state) { return state?.player?.shipjack || state?.s
 
 /** Import only finite, bounded facts. A malformed optional section cannot wipe a campaign. */
 export function normalizeShipjack(input) {
-  if (!plain(input) || input.version !== 1) return null;
+  if (!isPlainObject(input) || input.version !== 1) return null;
   const out = freshShipjack();
   out.counter = Math.floor(bounded(input.counter, 0, 1e9));
   out.operationCounter = Math.floor(bounded(input.operationCounter, 0, 1e9));
-  for (const [id, raw] of Object.entries(plain(input.vesselsById) ? input.vesselsById : {}).slice(0, SHIPJACK_LIMITS.vessels)) {
-    if (!/^vessel:[a-zA-Z0-9:_-]{1,90}$/.test(id) || !plain(raw) || !HULLS.has(raw.defId)) continue;
-    const location = plain(raw.location) ? raw.location : {};
+  for (const [id, raw] of Object.entries(isPlainObject(input.vesselsById) ? input.vesselsById : {}).slice(0, SHIPJACK_LIMITS.vessels)) {
+    if (!/^vessel:[a-zA-Z0-9:_-]{1,90}$/.test(id) || !isPlainObject(raw) || !HULLS.has(raw.defId)) continue;
+    const location = isPlainObject(raw.location) ? raw.location : {};
     const vector = v => ({ x: bounded(v?.x, -1e7, 1e7, 0), z: bounded(v?.z, -1e7, 1e7, 0) });
     out.vesselsById[id] = {
       vesselId: id, version: 1, defId: raw.defId, name: text(raw.name) || HULLS.get(raw.defId).name,
@@ -66,11 +65,11 @@ export function normalizeShipjack(input) {
       lienCr: bounded(raw.lienCr, 0, 1e8), admittedAt: bounded(raw.admittedAt, 0, 1e10),
       beacon: raw.beacon === true, noticeAt: bounded(raw.noticeAt, 0, 1e10), salvageEligible:raw.salvageEligible===true,recoveryAuthorized:raw.recoveryAuthorized===true,claimResolved:raw.claimResolved===true,returnReward:bounded(raw.returnReward,0,1e5),
       freightReleaseOperationId:text(raw.freightReleaseOperationId,120),freightReleasePayloadId:Number.isSafeInteger(raw.freightReleasePayloadId)?raw.freightReleasePayloadId:null,
-      history: (Array.isArray(raw.history) ? raw.history : []).slice(-SHIPJACK_LIMITS.history).filter(plain).map(h => ({ at: bounded(h.at,0,1e10), text: text(h.text,180), action: text(h.action,40) })),
+      history: (Array.isArray(raw.history) ? raw.history : []).slice(-SHIPJACK_LIMITS.history).filter(isPlainObject).map(h => ({ at: bounded(h.at,0,1e10), text: text(h.text,180), action: text(h.action,40) })),
     };
     // No serializable halfway handoff. A load safely reopens the physical contest instead.
     const attempt = input.custodyAttempts?.[id];
-    if (plain(attempt) && Object.keys(out.custodyAttempts).length < SHIPJACK_LIMITS.attempts) {
+    if (isPlainObject(attempt) && Object.keys(out.custodyAttempts).length < SHIPJACK_LIMITS.attempts) {
       out.custodyAttempts[id] = { vesselId: id, phase: PHASES.has(attempt.phase) && attempt.phase !== 'transferring' ? attempt.phase : 'aborted',
         generation: text(attempt.generation), adaptation: bounded(attempt.adaptation,0,8), dwell: 0,
         windowUntil: bounded(attempt.windowUntil,0,1e10), deadline: bounded(attempt.deadline,0,1e10),
@@ -80,17 +79,17 @@ export function normalizeShipjack(input) {
   }
   // Operations retain exact one-way terminal ids; never rotate a replay protection window.
   out.retiredIds = (Array.isArray(input.retiredIds) ? input.retiredIds : []).slice(0, SHIPJACK_LIMITS.terminals).filter(x => typeof x === 'string').map(x => x.slice(0,120));
-  out.receipts = (Array.isArray(input.receipts) ? input.receipts : []).slice(-SHIPJACK_LIMITS.receipts).filter(plain).map(r => ({ operationId:text(r.operationId,120), action:text(r.action,40), vesselId:text(r.vesselId), ok:r.ok === true, reason:text(r.reason), at:bounded(r.at,0,1e10) }));
-  for (const [id, value] of Object.entries(plain(input.encounters) ? input.encounters : {}).slice(0,24)) {
-    if (/^[a-zA-Z0-9_-]{1,80}$/.test(id) && plain(value)) out.encounters[id] = { vesselId:text(value.vesselId), outcome:text(value.outcome), admitted:true, missionId:text(value.missionId), offered:value.offered === true };
+  out.receipts = (Array.isArray(input.receipts) ? input.receipts : []).slice(-SHIPJACK_LIMITS.receipts).filter(isPlainObject).map(r => ({ operationId:text(r.operationId,120), action:text(r.action,40), vesselId:text(r.vesselId), ok:r.ok === true, reason:text(r.reason), at:bounded(r.at,0,1e10) }));
+  for (const [id, value] of Object.entries(isPlainObject(input.encounters) ? input.encounters : {}).slice(0,24)) {
+    if (/^[a-zA-Z0-9_-]{1,80}$/.test(id) && isPlainObject(value)) out.encounters[id] = { vesselId:text(value.vesselId), outcome:text(value.outcome), admitted:true, missionId:text(value.missionId), offered:value.offered === true };
   }
   Object.assign(out,sanitizeYardPersistence(input,out.vesselsById));
   for(const [id,v] of Object.entries(out.vesselsById)){
     const b=input.vesselsById[id].parkedBody;
-    if(!plain(b))continue;
+    if(!isPlainObject(b))continue;
     const subsystems={};
-    for(const [key,row] of Object.entries(plain(b.subsystems)?b.subsystems:{}).slice(0,16)){
-      if(!/^subsystem_[a-z_]{1,50}$/.test(key)||!plain(row))continue;
+    for(const [key,row] of Object.entries(isPlainObject(b.subsystems)?b.subsystems:{}).slice(0,16)){
+      if(!/^subsystem_[a-z_]{1,50}$/.test(key)||!isPlainObject(row))continue;
       subsystems[key]={id:key,health:bounded(row.health,0,10000),maxHealth:bounded(row.maxHealth,1,10000,45),destroyed:row.destroyed===true,effectiveDisabled:row.effectiveDisabled===true,pendingTransition:null};
     }
     v.parkedBody={hull:bounded(b.hull,0,1e6),armorHp:bounded(b.armorHp,0,1e6),shield:bounded(b.shield,0,1e6),cap:bounded(b.cap,0,1e6),fittings:(Array.isArray(b.fittings)?b.fittings:[]).slice(0,32).map(x=>typeof x==='string'?x.slice(0,80):null),subsystems};

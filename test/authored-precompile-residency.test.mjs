@@ -9,7 +9,7 @@ import {
   precompileGlobalPipelines,
 } from '../src/render/precompile.js';
 import { getAuthoredUpgradeQueueStats } from '../src/render/partsLibrary.js';
-import { createShipAuxPool } from '../src/render/renderer.js';
+import { createShipAuxPool } from '../src/render/shipEffectPools.js';
 import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
 
 test('synthetic shader precompile creates zero authored asset residency demand', async () => {
@@ -391,7 +391,7 @@ test('global precompile retains the directional-shadow program family without ch
   );
   assert.deepEqual(
     calls[1].retainedPipelines.filter((id) => id.startsWith('shadow-depth')).sort(),
-    ['shadow-depth-map-instanced', 'shadow-depth-map-mesh', 'shadow-depth-solid-mesh'],
+    ['shadow-depth-solid-instanced', 'shadow-depth-solid-mesh'],
     'the shadow admission pass must retain every exact depth layout observed after boot',
   );
   assert.equal(warmRenderState, null,
@@ -438,7 +438,7 @@ test('global precompile admits late depth owners when directional shadows are al
 
   assert.deepEqual(calls, [
     [],
-    ['shadow-depth-map-instanced', 'shadow-depth-map-mesh', 'shadow-depth-solid-mesh'],
+    ['shadow-depth-solid-instanced', 'shadow-depth-solid-mesh'],
   ], 'new depth owners require one exact-target compile even when the shadow state needs no toggle');
   assert.deepEqual(warmRenderDepthOwners, [],
     'precompile must not draw the live scene to warm depth programs');

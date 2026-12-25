@@ -314,7 +314,7 @@ test('the renderer cannot expire the worker startup window', async t => {
   bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: 0.08 });
   clock.advance(LOAD_STALL_MS + 10000);
   assert.deepEqual(failures, []);
-  receive({ kind: 'ready', seq: init.seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  receive({ kind: 'ready', seq: init.seq, leanTransport: { enabled: true, renderTable: false } });
   await lane.readyPromise;
   bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: 0.78 });
   clock.advance(LOAD_STALL_MS + 5000);

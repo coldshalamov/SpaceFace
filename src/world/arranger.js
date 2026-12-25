@@ -3,6 +3,7 @@
 // still consume the legacy draws; this module never asks for an additional draw.
 import { ARRANGEMENT_LIMITS, sectorCompositionFor } from '../data/sectorCompositions.js';
 import { createRacingCorridorArranger } from './racingCorridor.js';
+import { clampNumber, finiteXZ } from '../core/math.js';
 
 const TAU = Math.PI * 2;
 const RAD = Math.PI / 180;
@@ -10,13 +11,11 @@ const GOLDEN = 0.6180339887498949;
 const SILVER = 0.4142135623730951;
 const EPS = 1e-8;
 const frac = n => n - Math.floor(n);
-const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
-const pointOK = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const round6 = n => Math.round(n * 1e6) / 1e6;
 
 function assertPoint(p, label) {
-  if (!pointOK(p)) throw new TypeError(`${label} must have finite x and z`);
+  if (!finiteXZ(p)) throw new TypeError(`${label} must have finite x and z`);
 }
 function assertRadius(radius) {
   if (!Number.isFinite(radius) || radius < 0) throw new RangeError('radius must be finite and nonnegative');
@@ -26,7 +25,7 @@ function assertRadius(radius) {
 export function segmentDistanceSquared(p, a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const len2 = dx * dx + dz * dz;
-  const t = len2 > 0 ? clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / len2, 0, 1) : 0;
+  const t = len2 > 0 ? clampNumber(((p.x - a.x) * dx + (p.z - a.z) * dz) / len2, 0, 1) : 0;
   const x = p.x - a.x - t * dx, z = p.z - a.z - t * dz;
   return x * x + z * z;
 }
@@ -190,7 +189,7 @@ export function createSectorArranger(sector, options = {}) {
   };
   for (const st of sector.stations || []) {
     const actual = (live.stations || []).find(row => row.stationId === st.id);
-    const pos = actual && pointOK(actual.pos) ? { ...actual.pos } : pointOK(st.pos) ? toGlobal(st.pos) : null;
+    const pos = actual && finiteXZ(actual.pos) ? { ...actual.pos } : finiteXZ(st.pos) ? toGlobal(st.pos) : null;
     if (!pos) continue;
     const dock = st.size === 'L' ? 90 : st.size === 'S' ? 60 : 72;
     const row = { id: st.id, pos, radius: Math.max(profile.stationHalo, dock + 50) };
@@ -200,7 +199,7 @@ export function createSectorArranger(sector, options = {}) {
   }
   for (const gate of sector.gates || []) {
     const actual = (live.gates || []).find(row => row.to === gate.to);
-    const pos = actual && pointOK(actual.pos) ? { ...actual.pos } : pointOK(gate.pos) ? toGlobal(gate.pos) : null;
+    const pos = actual && finiteXZ(actual.pos) ? { ...actual.pos } : finiteXZ(gate.pos) ? toGlobal(gate.pos) : null;
     if (!pos) continue;
     gates.push({ id: gate.to, pos }); anchors.set(gate.to, pos);
     disc(`gate:${gate.to}`, pos, profile.gateHalo);
@@ -208,7 +207,7 @@ export function createSectorArranger(sector, options = {}) {
   }
   for (const poi of sector.pois || []) {
     const actual = (live.pois || []).find(row => row.poiId === poi.id);
-    const pos = actual && pointOK(actual.pos) ? { ...actual.pos } : pointOK(poi.pos) ? toGlobal(poi.pos) : null;
+    const pos = actual && finiteXZ(actual.pos) ? { ...actual.pos } : finiteXZ(poi.pos) ? toGlobal(poi.pos) : null;
     if (!pos) continue;
     const visualRadius = Number.isFinite(poi.visualRadius) && poi.visualRadius > 0 ? poi.visualRadius : poi.landmark ? 32 : 12;
     const radius = Math.max(visualRadius + profile.poiMargin, Number(poi.dressingExclusionRadius) || 0);
@@ -258,7 +257,7 @@ export function createSectorArranger(sector, options = {}) {
       // Recover the two positional draws from the legacy uniform-disc sample. All later draws,
       // including HP, yield, size and angular velocity, remain where they were in the stream.
       const u0 = frac(Math.atan2(dz, dx) / TAU);
-      const v0 = clamp((dx * dx + dz * dz) / (radius * radius), 0, 1 - Number.EPSILON);
+      const v0 = clampNumber((dx * dx + dz * dz) / (radius * radius), 0, 1 - Number.EPSILON);
       const count = ARRANGEMENT_LIMITS.motifCandidates + ARRANGEMENT_LIMITS.repairCandidates;
       for (let attempt = 0; attempt < count; attempt++) {
         stats.candidates++; info.stats.candidates++;
@@ -315,7 +314,7 @@ export function createSectorArranger(sector, options = {}) {
     const candidates = wreckLike ? pois.filter(p => p.type === 'wreck' || p.type === 'derelict') : [];
     const fieldAnchors = (sector.fields || []).flatMap(f => {
       const liveField = (live.fields || []).find(a => a.id === f.id);
-      const pos = liveField && pointOK(liveField.center) ? liveField.center : pointOK(f.center) ? toGlobal(f.center) : null;
+      const pos = liveField && finiteXZ(liveField.center) ? liveField.center : finiteXZ(f.center) ? toGlobal(f.center) : null;
       return pos ? [{ id: f.id, pos, radius: f.clusterRadius || 450 }] : [];
     });
     const anchor = closest(candidates.length ? candidates : fieldAnchors, original);
@@ -326,7 +325,7 @@ export function createSectorArranger(sector, options = {}) {
       : Math.atan2(focus.z - anchor.pos.z, focus.x - anchor.pos.x);
     const baseAngle = wreckLike ? axis + (placeId === 'place_debris_chunk' ? 0.24 : -0.08)
       : axis + (placeId === 'place_mining_drone' ? 1.08 : -1.15);
-    const reach = wreckLike ? clamp(distance, 140, 340) : Math.max(100, (anchor.radius || 350) * 0.76);
+    const reach = wreckLike ? clampNumber(distance, 140, 340) : Math.max(100, (anchor.radius || 350) * 0.76);
     for (let i = 0; i < 12; i++) {
       const angle = baseAngle + jitter * 0.16 + (i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.12);
       const radial = reach + (i % 3) * 14;

@@ -44,33 +44,18 @@ test("the Lagrange well and Cryo shelf are ready when the room opens", async () 
   }
 });
 
-test('every shared effect fits the WebGL2 vertex input layout', async () => {
-  // One shader over the limit fails to link and no run starts (the launch totem, 23 December).
+test('the flight table includes trail, skid, well and rib effects', async () => {
   const { collection, effects } = await import('../src/render/flightPrograms.generated.js');
   const sources = new Map(effects.map(effect => [effect.name, effect.vertexShader]));
   for (const p of collection) if (p.vertexShader) sources.set(p.name ?? p.surface ?? p.vertexShader.slice(0, 40), p.vertexShader);
   for (const field of ['aTrailColor', 'aSkid', 'aWell', 'aRib']) {
     assert.ok([...sources.values()].some(v => v?.includes(field)), field + ' must ship in the flight table');
   }
-  for (const [name, source] of sources) {
-    if (!source) continue;
-    // Count the Three.js inputs these layouts use. Each matrix column consumes a location.
-    // WebGL2 guarantees 16 locations.
-    let slots = 0;
-    for (const input of ['uv', 'position', 'normal', 'instanceColor']) slots += Number(new RegExp('\\b' + input + '\\b').test(source));
-    slots += 4 * Number(/\binstanceMatrix\b/.test(source));
-    for (const [, type] of source.matchAll(/\battribute\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+\w+/g)) {
-      slots += Number(/^mat([234])/.exec(type)?.[1] ?? 1);
-    }
-    assert.ok(slots <= 16, name + ' needs ' + slots + ' of 16 vertex inputs');
-  }
 });
 
-test('every shared material leaves the graphics chip two pictures to spare', async () => {
-  // A graphics chip binds 16 pictures to one draw. On 23 December the Foundry's new night light made a batched ship
-  // ask for 17: its picture was wrong and every such draw wrote to the console.
+test('linked flight layouts fit 16 vertex inputs and leave two texture units free', async () => {
   const { createCaptureRenderer } = await import('../scripts/engine/flight-programs.mjs');
-  const { readSamplers } = await import('./helpers/glsl-samplers.mjs');
+  const { readSamplers, vertexSlots } = await import('./helpers/glsl-samplers.mjs');
   const read = new Set();
   for (const id of ['desktop', 'phone']) {
     const { renderer, gl } = createCaptureRenderer(THREE, FLIGHT_CAPABILITY_PROFILES[id], flightProgramFactory);
@@ -86,6 +71,8 @@ test('every shared material leaves the graphics chip two pictures to spare', asy
       const samplers = stages.flatMap(readSamplers);
       for (const name of samplers) read.add(name);
       const name = recipe.effect || recipe.surface || recipe.shaderID || 'program ' + index;
+      const slots = vertexSlots(stages[0]);
+      assert.ok(slots <= 16, `${id} ${name} binds ${slots} of 16 vertex inputs`);
       assert.ok(samplers.length <= 14, `${id} ${name} binds ${samplers.length} of 16 pictures: ${samplers.join(' ')}`);
     });
   }
@@ -475,38 +462,39 @@ test('the declared flight table issues once per context before decode and gates 
     'every restored program reflects once');
 });
 
-test('the title hands the driver a few programs at a time, and a loading cover more', async () => {
+test('title and loading share the context link budget and refill a completed slot', async () => {
   const render = {};
   const { renderer } = precacheFixture();
-  let peak = 0;
   const open = new Set();
   const issue = renderer.compileFlightPrograms;
+  let drain = false, refilled, timer;
+  const replacement = new Promise(resolve => { refilled = resolve; });
   renderer.compileFlightPrograms = function (...args) {
     const issued = issue.apply(this, args);
-    for (const program of issued) {
-      open.add(program);
-      program.isReady = () => !open.has(program);
+    if (!drain) {
+      for (const program of issued) {
+        open.add(program);
+        program.isReady = () => drain || !open.has(program);
+      }
+      if (this.info.programs.length > 3) refilled();
     }
-    peak = Math.max(peak, open.size);
     return issued;
   };
-  const threads = globalThis.navigator?.hardwareConcurrency || 8;
   const pending = precompileFlightTable(renderer, render);
-  const settle = () => new Promise(resolve => setTimeout(resolve, 60));
-  await settle();
-  const title = Math.max(2, Math.floor(threads / 4));
-  assert.equal(open.size, title, 'the title leaves the other threads to the picture');
-  const [first] = open;
-  open.delete(first);
-  await settle();
-  assert.equal(open.size, title, 'a finished link makes room for one more');
-  getLoadSession(render).veil.opaque = true;
-  await settle();
-  assert.equal(open.size, Math.max(2, Math.floor(threads / 2)));
-  const drain = setInterval(() => open.clear(), 1);
-  try { assert.equal((await pending).size, flightProgramFactory.declaredPrograms().length); }
-  finally { clearInterval(drain); }
-  assert.ok(peak <= Math.max(2, Math.floor(threads / 2)));
+  try {
+    assert.equal(open.size, 3, 'first turn fills the context budget');
+    getLoadSession(render).veil.opaque = true;
+    open.delete(open.values().next().value);
+    await Promise.race([replacement, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('completed link was not replaced')), 2000);
+    })]);
+    assert.equal(open.size, 3, 'a loading cover does not override the driver memory bound');
+  } finally {
+    clearTimeout(timer);
+    drain = true;
+    await pending;
+  }
+  assert.equal((await pending).size, flightProgramFactory.declaredPrograms().length);
 });
 
 test('a lost driver cannot release the flight program gate as a success', async () => {
@@ -1334,6 +1322,7 @@ test('live Wasp refit, boss and salvage materials match declared programs; shado
 
   const depth = declared.filter(p => p.shaderID === 'depth');
   assert.ok(depth.length >= 2);
+  assert.ok(depth.every(p => !p.map || p.alphaTest), 'solid shadow casters share texture-free depth programs');
   assert.ok(depth.some(p => p.depthPacking === THREE.BasicDepthPacking && p.doubleSided === true
     && p.outputColorSpace === THREE.LinearSRGBColorSpace && p.toneMapping === THREE.NoToneMapping), 'double-sided shadow depth is declared');
   assert.ok(depth.some(p => p.map && p.alphaTest && p.depthPacking === THREE.BasicDepthPacking

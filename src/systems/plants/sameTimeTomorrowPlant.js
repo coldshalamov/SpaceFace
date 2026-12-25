@@ -63,61 +63,26 @@ export const sameTimeTomorrowPlant = {
   modes: ['flight'],
   name: 'plants208',
 
+  ...encounter.traffic,
+  _memoryCap: SAME_TIME_TOMORROW_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._resetSector());
-    on('save:loaded', () => this._resetAll('save_loaded'));
-    on('game:new', () => this._resetAll('game_new'));
-    on('game:newGame', () => this._resetAll('game_new_game'));
+    encounter.beginTraffic(this, ctx);
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
+  update: encounter.trafficTurn,
 
+  _stepTraffic(now) {
     const appt = this._memory.get('appointment');
     if (appt) this._stepAppointment(appt, now);
     else this._stepCrossing(now);
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
 
   _speedOf(e) {
     if (!e || !e.vel) return 0;
     return Math.hypot(finite(e.vel.x), finite(e.vel.z));
-  },
-
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= SAME_TIME_TOMORROW_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
   },
 
   _spawnStranger(pos) {
@@ -267,13 +232,8 @@ export const sameTimeTomorrowPlant = {
         this.bus.emit(SAME_TIME_TOMORROW_EVENT, { kind: 'missed', day, t: now });
       }
     }
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
   },
-
-  _remove: encounter.removeOwned,
-  _despawnOwned: encounter.despawnOwned,
 
   // Sector-scoped reset: the crossing dies, the appointment (a session row — they hold the
   // beacon "ever after" within this world) survives.
@@ -295,7 +255,4 @@ export const sameTimeTomorrowPlant = {
     if (this._memory) this._memory.clear();
     if (this.bus) this.bus.emit(SAME_TIME_TOMORROW_EVENT, { kind: 'reset', reason, t: this._now() });
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

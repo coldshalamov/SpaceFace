@@ -2,13 +2,12 @@
 // 1. physics:impact fan-out is capped per tick; the rest carry to the next tick in order, keep the
 //    tick they happened on, skip bodies that died or whose id was recycled, and receipts caused by
 //    the player always deliver at once. Nothing is dropped.
-// 2. The proxy resolve cache validates the full fingerprint once per worker sim step; inside the step
-//    a body/data/type/revision swap is still seen at once, an in-place data edit from the next step.
+// 2. Collision selection handles shell swaps and in-place identity edits immediately.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { physics } from '../src/core/physics.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { resolveCollisionProxyManifest, advanceCollisionProxyResolveEpoch } from '../src/data/collisionProxyManifests.js';
+import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 
 function harness() {
   const entities = new Map();
@@ -42,19 +41,17 @@ test('every contact reaches listeners in receipt order on its original tick', ()
   assert.ok(h.emits.every(e => e.tick === 1));
 });
 
-test('proxy resolve cache: full check once per step, identity swaps seen at once', () => {
+test('proxy resolve cache: identity swaps and in-place edits are visible at once', () => {
   const station = { id: 's1', type: 'station', radius: 40, collides: true, physicsBody: { shape: 'ball', radius: 40, revision: 1 },
     data: { collisionProxy: 'station_ring_hub' } };
-  advanceCollisionProxyResolveEpoch();
   const m1 = resolveCollisionProxyManifest(station);
   assert.equal(resolveCollisionProxyManifest(station), m1);
   // A new data shell (the usual way identity changes) is seen inside the same step.
   station.data = { collisionProxy: null };
   const m2 = resolveCollisionProxyManifest(station);
   assert.notEqual(m2, m1 || 'none', 'a data-shell swap re-resolves at once');
-  // An in-place field edit is seen from the next step.
+  // No tick boundary is required for an in-place edit.
   station.data.collisionProxy = 'station_ring_hub';
-  advanceCollisionProxyResolveEpoch();
   const m3 = resolveCollisionProxyManifest(station);
   assert.deepEqual(m3, m1);
   assert.equal(resolveCollisionProxyManifest(station), m3, 'a repeat ask inside the step is the cached row');

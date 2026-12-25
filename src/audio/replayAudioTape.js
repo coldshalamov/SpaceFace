@@ -1,7 +1,7 @@
 // Thirty-two seconds of the actual master mix, indexed by presented sim ticks. The
 // extra two seconds preserve a full thirty-second clip across the render handoff. Audio
 // graph ownership stays with audioSystem: never create/unlock/close an AudioContext.
-import { getReplayAudioSource } from './audioSystem.js';
+import { replayAudioSource } from './replayAudioSource.js';
 import { requestUiFrame, cancelUiFrame } from '../ui/uiFrameClock.js';
 
 const WINDOW_SECONDS = 32;
@@ -70,7 +70,7 @@ let active = null;
 
 export function getReplayAudioTape() { return active; }
 
-export function installReplayAudioTape(bus, { stateOf = () => null, sourceOf = getReplayAudioSource } = {}) {
+export function installReplayAudioTape(bus, { stateOf = () => null, sourceOf = null } = {}) {
   active?.dispose();
   let tap = null, master = null, context = null, ring = null, loading = false, disposed = false, failedContext = null;
   let raf = null, recording = false;
@@ -106,7 +106,8 @@ export function installReplayAudioTape(bus, { stateOf = () => null, sourceOf = g
   }
   function frame() {
     if (disposed) return;
-    const source = sourceOf(), state = stateOf();
+    const state = stateOf();
+    const source = sourceOf ? sourceOf() : replayAudioSource(state);
     if (tap && source && (source.context !== context || source.node !== master)) {
       try { master.disconnect(tap); tap.disconnect(); tap.port.close(); } catch { /* replaced graph */ }
       tap = null; master = null; context = null; ring = null; recording = false;

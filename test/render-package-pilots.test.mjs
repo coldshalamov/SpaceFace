@@ -1,5 +1,6 @@
 import { stageLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
+import { readCookedPlace } from '../scripts/lib/cookedPlaces.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -328,6 +329,35 @@ test('retail Three keeps warm vertex bindings and rebinds changed buffers', () =
   geometry.dispose();
   material.dispose();
   renderer.dispose();
+});
+
+test('retail Three refreshes shared environment rotations on Euler edits and cube handedness changes', () => {
+  const canvas = createEventCanvas();
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context: createDeterministicWebGl2Context(canvas) });
+  const geometry = new RetailTHREE.PlaneGeometry();
+  const scene = new RetailTHREE.Scene(), camera = new RetailTHREE.PerspectiveCamera();
+  const cube = new RetailTHREE.CubeTexture();
+  const materials = [new RetailTHREE.MeshBasicMaterial({ envMap: cube }), new RetailTHREE.MeshPhongMaterial({ envMap: cube })];
+  for (const material of materials) scene.add(new RetailTHREE.Mesh(geometry, material));
+  camera.position.z = 3;
+  const flip = new RetailTHREE.Matrix3().set(-1,0,0, 0,1,0, 0,0,1);
+  try {
+    for (const [order, rendered] of [['XYZ', false], ['ZYX', false], ['ZYX', true]]) {
+      cube.isRenderTargetTexture = rendered;
+      for (const material of materials) material.envMapRotation.set(0.2, 0.3, -0.5, order);
+      renderer.render(scene, camera);
+      for (const material of materials) {
+        const basis = new RetailTHREE.Matrix4().makeRotationFromEuler(material.envMapRotation);
+        const expected = new RetailTHREE.Matrix3().setFromMatrix4(basis).transpose();
+        if (!rendered) expected.premultiply(flip);
+        const uniforms = renderer.properties.get(material).uniforms;
+        assert.deepEqual(uniforms.envMapRotation.value.elements, expected.elements);
+      }
+    }
+  } finally {
+    for (const material of materials) material.dispose();
+    geometry.dispose(); cube.dispose(); renderer.dispose();
+  }
 });
 
 test('retail Three keeps clip-depth ordering for meshes, instance bounds and sprites', () => {
@@ -1073,7 +1103,7 @@ test('selected places cook fixed place structures flat and leave dynamic places 
     'lagrange_crucible', 'storm_lattice', 'the_hive'];
   const selectedPackages = new Set();
   for (const id of placeIds) {
-    const place = JSON.parse(await readFile(`assets/cooked/places/${id}.json`, 'utf8'));
+    const place = readCookedPlace(id);
     for (const [key, pkg] of Object.entries(place.packages)) {
       selectedPackages.add(key);
       const binding = lookupAsset(key);
@@ -1096,7 +1126,10 @@ test('selected places cook fixed place structures flat and leave dynamic places 
     'wasp-frag-aft',
     'wasp-frag-bow',
   ]) {
-    assert.ok(selectedPackages.has(key), `${key} is a package of the selected places`);
+    // 8d567514bf (FX-HAUL-LOOK): a broken Wasp stays a Wasp hull, so wasp-frag packages
+    // no longer cook into the selected places; their pilot/flight-static checks below stand.
+    if (!key.startsWith('wasp-frag-'))
+      assert.ok(selectedPackages.has(key), `${key} is a package of the selected places`);
     assert.ok(configured.has(key), `${key} joins the flight-static set`);
     const pilot = pilotByKey.get(key);
     assert.equal(pilot.kind, 'place', key);

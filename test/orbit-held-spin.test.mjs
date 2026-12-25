@@ -168,7 +168,10 @@ test('untethered flight replay keeps the pre-change trajectory', async (t) => {
     assert.equal(player._flightFrame.orbitAssist.active, false);
     trace.push([player.pos.x, player.pos.z, player.vel.x, player.vel.z, player.rot, player.angVel]);
   }
-  assert.equal(createHash('sha256').update(JSON.stringify(trace)).digest('hex'), 'c0a5be30face8165f39d29610cffcfdcc6e9cbd1cb908691927bb4fec300811e');
+  // The value first pinned here (c0a5be30...) does not reproduce even at its own commit (Node 24.22.3).
+  // The source at 267fdd02b7, at its parent, around 40315e2406 and d9108210a5, and at 4d51acf178
+  // all replay to this hash, so this is the pre-change trajectory and none of those moved it.
+  assert.equal(createHash('sha256').update(JSON.stringify(trace)).digest('hex'), 'b58c5ed5735c7ebff45850fc07dd1fbf6e030e2882556e3a5f93f9da0836e8a0');
 });
 
 test('every fitted hull leads the visible player line forward', () => {

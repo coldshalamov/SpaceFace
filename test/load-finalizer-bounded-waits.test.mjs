@@ -33,6 +33,7 @@ import { createTimeEffects } from '../src/core/timeEffects.js';
 import { laneSetMode } from '../src/core/simLaneCommands.js';
 import { mountStartupFailurePresenter } from './helpers/startup-failure-presenter.mjs';
 import { textLines } from './helpers/fake-dom.mjs';
+import { deferred } from './helpers/deferred.mjs';
 
 const MAIN_PATH = new URL('../src/main.js', import.meta.url);
 const SOAK_PROBE_PATH = new URL('../scripts/lib/releaseSoakProbe.mjs', import.meta.url);
@@ -44,13 +45,6 @@ function bootPhysics() {
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   return { sim, state, phys: sim.registry.get('physics') };
-}
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
 }
 
 // prepareBackend first awaits the crowd core's real WASM preload (no mocked clock reaches it) and

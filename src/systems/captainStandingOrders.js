@@ -3,9 +3,9 @@
 import { SECTORS } from '../data/sectors.js';
 import { hash32 } from '../core/rng.js';
 import { promotedPilotIdentity } from '../data/pilotCallsigns.js';
+import { jsonClone } from '../core/jsonTree.js';
 const STATIONS = new Map(SECTORS.flatMap(sector => (sector.stations || []).map(station => [station.id,
   { ...station, sectorId: sector.id, sector, factionId: station.factionId || sector.factionId }])));
-const clone = value => JSON.parse(JSON.stringify(value));
 
 /** Types that can earn a regular desk client. The three long-career types sit with the original seven. */
 export const STANDING_CLIENT_TYPES = Object.freeze([
@@ -73,7 +73,7 @@ export function standingOrderProgressLines(state, stationId) {
 
 export function normalizeStandingOrders(raw) {
   return Array.isArray(raw) ? raw.filter(row => row?.stationId && row?.type && row?.template)
-    .slice(-24).map(row => ({ ...clone(row), count: Math.max(0, Math.min(3, Number(row.count) || 0)),
+    .slice(-24).map(row => ({ ...jsonClone(row), count: Math.max(0, Math.min(3, Number(row.count) || 0)),
       cycle: Math.max(0, Math.floor(Number(row.cycle) || 0)),
       seen: Array.isArray(row.seen) ? row.seen.map(String).slice(-8) : [] })) : [];
 }
@@ -124,7 +124,7 @@ export function noteStandingOrderCompletion(state, mission) {
   const template = {};
   for (const key of STANDING_TEMPLATE_FIELDS) {
     const value = mission[key];
-    if (value !== undefined) template[key] = clone(value);
+    if (value !== undefined) template[key] = jsonClone(value);
   }
   row.template = template;
 }
@@ -232,7 +232,7 @@ export function syncCaptainStandingOrders(host, info, board) {
     if (!canOffer(id, giverId)) continue;
     const clientName = deskClientName(info.id, row.type);
     const typeLabel = row.type.replaceAll('_', ' ');
-    admit({ ...clone(row.template), id, source: 'captainStandingOrder',
+    admit({ ...jsonClone(row.template), id, source: 'captainStandingOrder',
       stationId: info.id, giverId, clientId: giverId,
       title: `${clientName} — standing ${typeLabel}`,
       // The desk regular speaks too: three finished runs is a working relationship, and the

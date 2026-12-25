@@ -16,6 +16,7 @@ import {
 } from '../src/data/palettes.js';
 import { mines, MINE_TELEGRAPH_CUE, MINE_BLAST_DAMAGE } from '../src/systems/mines.js';
 import { combat } from '../src/systems/combat.js';
+import { actions } from '../src/systems/actions.js';
 import { weapons } from '../src/systems/weapons.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { createTelemetry } from '../src/systems/telemetry.js';
@@ -252,7 +253,9 @@ async function realDoctrineDeath(combatDoctrineId, playerX, opts = {}) {
     },
   });
 
-  const sim = createSimulation({ seed, systems: [combat, weapons, tacticalAI, physics] });
+  // `actions` is the production pre-physics step that admits ships into combat; the weapons fire
+  // gate (0765a57b7b) refuses a ship it has not admitted.
+  const sim = createSimulation({ seed, systems: [actions, combat, weapons, tacticalAI, physics] });
   simState = sim.state;
   const { state, bus } = sim;
   state.mode = 'flight';
@@ -714,7 +717,9 @@ test('PQ-161.01: leftover mine harvest marks the owner record without a same-bre
       playerId: player.id,
       entityList: [player, owner, t.mine],
     };
-    halo.update(player, later, offscreenWorldToScreen);
+    // Production drives the halo with scheduled ranking passes (10 Hz, hudRates.contactMarks);
+    // the harvest re-notes live hazards on those passes (8f022738d7 cut the 60 Hz harvest).
+    halo.update(player, later, offscreenWorldToScreen, null, true);
     assert.ok(mineRecords().length >= 1, 'harvested mine stays lit past the leftover 36-tick pulse');
     halo.destroy();
   } finally {

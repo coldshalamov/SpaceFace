@@ -41,6 +41,7 @@ import {
 } from '../src/onboarding/rescueOpening.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { CONTRACT_47A_B0_TAG, missions as missionsProto } from '../src/systems/missions.js';
+import { stubElement } from './helpers/onboardingElement.mjs';
 
 const SEED = 16304;
 const STATION_HELIOS = 'station_helios';
@@ -55,33 +56,6 @@ const PHYSICAL_SET_PIECE_TYPES = new Set([
   'tow_recovery',
   'authored_set_piece',
 ]);
-
-function stubElement() {
-  return {
-    children: [],
-    style: {},
-    dataset: {},
-    textContent: '',
-    innerHTML: '',
-    classList: {
-      contains: () => false,
-      add: () => {},
-      remove: () => {},
-      toggle: () => {},
-    },
-    appendChild() {},
-    prepend() {},
-    remove() {},
-    setAttribute() {},
-    getAttribute: () => null,
-    hasAttribute: () => false,
-    removeAttribute() {},
-    addEventListener() {},
-    removeEventListener() {},
-    querySelector: () => null,
-    getBoundingClientRect: () => ({ width: 100, height: 20 }),
-  };
-}
 
 globalThis.document = {
   getElementById: () => null,

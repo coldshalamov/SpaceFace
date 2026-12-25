@@ -13,13 +13,13 @@
 // terms. It is O((V + E) * factions * substeps), not a ship/agent simulation.
 import { hash32 } from '../core/rng.js';
 import { dangerIndex } from '../data/sectors.js';
+import { clamp } from '../core/math.js';
 
 export const SECTOR_FIELD_VERSION = 1;
 export const MAX_MODEL_SUBSTEP_DAYS = 0.25;
 
 const EPS = 1e-9;
 const UINT32 = 4294967296;
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 // The coefficients are identities, not content events. They encode how a faction changes the medium:
 // Concord projects order, Reach creates predatory feedback, Meridian increases trade conductivity,

@@ -21,11 +21,6 @@ import {
   writeInstancedSpriteFields,
 } from '../src/render/combat/instancedSpritePool.js';
 import {
-  commitTrailStreakInstances,
-  initTrailStreakPool,
-  updateTrailStreakInstance,
-} from '../src/render/engineTrailSurfaces.js';
-import {
   createAsteroidInstancePool,
   disposeAsteroidInstancePool,
   registerAsteroidBaseLeaf,
@@ -40,9 +35,31 @@ import { RcsImpulseSystem } from '../src/render/thruster/systems/rcsImpulse.js';
 import { vfx } from '../src/render/vfx.js';
 import { writeMasslineRope } from '../src/render/masslineRope.js';
 import { masslineChainNoteRelease, masslineChainNoteContact } from '../src/render/masslineChainReadout.js';
-import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
+import { createGpuParticlePool, GPU_PARTICLE_RECORD_STRIDE } from '../src/render/vfx/gpuParticlePool.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
 import * as poolProbes from '../src/render/authoredInstancePoolProbes.js';
+
+// One instanced owner with three separate streams (matrix, colour, opacity).
+function makeTripleOwner(scene, capacity) {
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), capacity);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  const color = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+  const opacity = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+  const attributes = [mesh.instanceMatrix, color, opacity];
+  for (const attribute of attributes) attribute.setUsage(THREE.DynamicDrawUsage);
+  scene.add(mesh);
+  const owner = registerDynamicBufferOwner(scene, {
+    id: 'triple-instances',
+    mesh,
+    attributes: ['matrix', 'color', 'opacity'].map((name, i) => ({ name, attribute: attributes[i] })),
+  });
+  return {
+    mesh, owner, attributes,
+    write: index => attributes.forEach((_, stream) => markDynamicBufferItems(owner, stream, index)),
+    commit: count => commitDynamicBufferOwner(owner, count),
+  };
+}
 
 function acknowledgeInitial(attribute) {
   attribute.onUploadCallback();
@@ -224,13 +241,11 @@ test('ordinary dirty spans survive skipped draws and publish once on eligibility
   assert.equal(fixture.coordinator.getDiagnostics().updateRangeRecordReuses, 1);
 });
 
-test('two distant trail writes survive a withheld draw and reach Three as separate uploads', () => {
+test('two distant instance writes survive a withheld draw and reach Three as separate uploads', () => {
   const scene = new THREE.Scene();
   const coordinator = createDynamicBufferCoordinator(scene);
   const camera = new THREE.PerspectiveCamera();
-  const trails = initTrailStreakPool(scene, 128);
-  const { mesh, colorAttribute, opacityAttribute, dynamicBufferOwner: owner } = trails;
-  const attributes = [mesh.instanceMatrix, colorAttribute, opacityAttribute];
+  const { mesh, owner, attributes, write, commit } = makeTripleOwner(scene, 128);
   const transfers = [];
   const driver = WebGLAttributes({
     createBuffer() { return {}; },
@@ -244,17 +259,14 @@ test('two distant trail writes survive a withheld draw and reach Three as separa
   const draw = () => {
     for (const attribute of attributes) driver.update(attribute, 0);
   };
-  const write = index => updateTrailStreakInstance(trails, index, {
-    x: index, z: 8, vx: 1, vz: 0, width: 1, length: 2, opacity: 0.5,
-  });
-  commitTrailStreakInstances(trails, 128);
+  commit(128);
   let epoch = beginSceneRender({ scene, coordinator, camera });
   draw();
   coordinator.disarm(epoch);
   const initialBytes = owner.diagnostics.requestedUploadBytes;
   write(120);
   write(2);
-  commitTrailStreakInstances(trails, 128);
+  commit(128);
   epoch = beginSceneRender({ scene, coordinator, camera });
   const stale = mesh.instanceMatrix.onUploadCallback;
   for (const attribute of attributes) {
@@ -279,7 +291,7 @@ test('two distant trail writes survive a withheld draw and reach Three as separa
 
   transfers.length = 0;
   for (let i = 6; i < 32; i++) write(i);
-  commitTrailStreakInstances(trails, 128);
+  commit(128);
   epoch = beginSceneRender({ scene, coordinator, camera });
   draw();
   assert.deepEqual(transfers, [[96, 416], [18, 78], [6, 26]]);
@@ -697,56 +709,42 @@ test('a nested scene render during publication does not freeze later frames', ()
   assert.equal(fixture.coordinator.getDiagnostics().invalid, false);
 });
 
-test('live sprite and trail owners publish only their packed prefixes after initial residency', () => {
+test('live sprite and multi-stream owners publish only their packed prefixes after initial residency', () => {
   const scene = new THREE.Scene();
   const coordinator = createDynamicBufferCoordinator(scene);
   const camera = new THREE.PerspectiveCamera();
   const texture = new THREE.Texture();
   const sprites = createInstancedSpriteBuckets(scene, 8, texture, texture, texture, texture);
-  const trails = initTrailStreakPool(scene, 8);
+  const triple = makeTripleOwner(scene, 8);
 
   let epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
   for (const bucket of [sprites.glow, sprites.ring, sprites.smoke, sprites.combustion]) {
     acknowledgeInitial(bucket.stream);
   }
-  for (const attribute of [trails.mesh.instanceMatrix, trails.colorAttribute, trails.opacityAttribute]) {
-    acknowledgeInitial(attribute);
-  }
+  for (const attribute of triple.attributes) acknowledgeInitial(attribute);
   coordinator.disarm(epoch);
 
   resetInstancedSpriteBuckets(sprites);
   writeInstancedSpriteFields(sprites, 'combustion', 1, 2, 3, 4, 8, 2, 0.2, 1, 0.5, 0.25, 0.8);
   writeInstancedSpriteFields(sprites, 'combustion', 5, 6, 7, 3, 6, 2, 0.4, 0.2, 0.6, 1, 0.5);
   commitInstancedSpriteBuckets(sprites);
-  updateTrailStreakInstance(trails, 0, {
-    x: 2, y: 0.4, z: 3, vx: 1, vz: 0, width: 0.5, length: 4, opacity: 0.7,
-    color: { r: 1, g: 0.5, b: 0.2 },
-  });
-  updateTrailStreakInstance(trails, 1, {
-    x: 4, y: 0.4, z: 5, vx: 0, vz: 1, width: 0.8, length: 6, opacity: 0.4,
-    color: { r: 0.2, g: 0.5, b: 1 },
-  });
-  commitTrailStreakInstances(trails, 2, { scroll: 0.2, time: 1.5 });
+  triple.write(0);
+  triple.write(1);
+  triple.commit(2);
 
   assert.equal(sprites.combustion.stream.updateRanges.length, 0);
-  assert.equal(trails.mesh.instanceMatrix.updateRanges.length, 0);
+  assert.equal(triple.mesh.instanceMatrix.updateRanges.length, 0);
   epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
 
   assert.deepEqual(sprites.combustion.stream.updateRanges, [{ start: 0, count: 26 }]);
   assert.equal(sprites.combustion.position.data, sprites.combustion.axis.data);
-  assert.deepEqual(trails.mesh.instanceMatrix.updateRanges, [{ start: 0, count: 32 }]);
-  assert.deepEqual(trails.colorAttribute.updateRanges, [{ start: 0, count: 6 }]);
-  assert.deepEqual(trails.opacityAttribute.updateRanges, [{ start: 0, count: 2 }]);
+  assert.deepEqual(triple.attributes.map(attribute => attribute.updateRanges),
+    [[{ start: 0, count: 32 }], [{ start: 0, count: 6 }], [{ start: 0, count: 2 }]]);
   assert.equal(sprites.glow.stream.updateRanges.length, 0);
 
-  for (const attribute of [
-    sprites.combustion.stream,
-    trails.mesh.instanceMatrix,
-    trails.colorAttribute,
-    trails.opacityAttribute,
-  ]) acknowledgeUpdate(attribute);
+  for (const attribute of [sprites.combustion.stream, ...triple.attributes]) acknowledgeUpdate(attribute);
   coordinator.disarm(epoch);
 });
 
@@ -757,13 +755,11 @@ test('dense one-times and five-times fanout stays at seven ranges and charges pa
   const camera = new THREE.PerspectiveCamera();
   const texture = new THREE.Texture();
   const sprites = createInstancedSpriteBuckets(scene, capacity, texture, texture, texture, texture);
-  const trails = initTrailStreakPool(scene, capacity);
+  const triple = makeTripleOwner(scene, capacity);
   const buckets = [sprites.glow, sprites.ring, sprites.smoke, sprites.combustion];
   const allAttributes = [
     ...buckets.map(bucket => bucket.stream),
-    trails.mesh.instanceMatrix,
-    trails.colorAttribute,
-    trails.opacityAttribute,
+    ...triple.attributes,
   ];
 
   let epoch = coordinator.arm();
@@ -802,12 +798,8 @@ test('dense one-times and five-times fanout stays at seven ranges and charges pa
     // The live VFX path commits after each spawn. Publication must remain one packed range per
     // attribute regardless of this logical-commit fanout.
     for (let index = 0; index < population; index++) {
-      updateTrailStreakInstance(trails, index, {
-        x: index, y: 0.4, z: index * 0.5, vx: 1, vz: 0,
-        width: 0.5, length: 4, opacity: 0.7,
-        color: { r: 1, g: 0.5, b: 0.2 },
-      });
-      commitTrailStreakInstances(trails, index + 1, { scroll: 0.2, time: 1.5 });
+      triple.write(index);
+      triple.commit(index + 1);
     }
     assert.equal(allAttributes.reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 0,
       'logical commits must not allocate public Three.js ranges before renderer publication');
@@ -822,7 +814,7 @@ test('dense one-times and five-times fanout stays at seven ranges and charges pa
     assert.equal(
       coordinator.getDiagnostics().updateRangePublications - publicationsBefore,
       7,
-      'each sprite bucket publishes one interleaved range alongside the three trail attributes',
+      'each sprite bucket publishes one interleaved range alongside the three separate streams',
     );
     assert.equal(allAttributes.reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 7);
     assert.deepEqual(listWork, { indexOf: 0, splice: 2 },
@@ -834,7 +826,7 @@ test('dense one-times and five-times fanout stays at seven ranges and charges pa
       'requested upload bytes must follow the packed active prefix, not allocated capacity');
     assert.ok(expectedBytes < capacity * (4 * 13 + 20) * Float32Array.BYTES_PER_ELEMENT,
       'the fixture must distinguish dirty bytes from a complete-capacity upload');
-    assert.equal(trails.mesh.count, population, 'active draw count stays independent of capacity');
+    assert.equal(triple.mesh.count, population, 'active draw count stays independent of capacity');
 
     for (const attribute of allAttributes) acknowledgeUpdate(attribute);
     coordinator.disarm(epoch);
@@ -1064,13 +1056,9 @@ test('signed RCS layers publish only the live impulse prefix', () => {
     scene,
   });
   scene.add(rcs.group);
-  const attributesFor = (batch) => [
-    batch.attrs.instOffset,
-    batch.attrs.instAxis,
-    batch.attrs.instParams,
-    batch.attrs.instDynamics,
-    batch.attrs.instColor,
-    batch.attrs.instWarmth,
+  const layout = [
+    ['instanceOffset', 0, 3], ['instanceAxisScale', 3, 4], ['instanceParams', 7, 4],
+    ['instanceDynamics', 11, 4], ['instanceColor', 15, 3], ['instanceWarmth', 18, 1],
   ];
 
   assert.equal(rcs.fire([0, 0, 0], [0, 0, 1], 1), 0);
@@ -1080,34 +1068,42 @@ test('signed RCS layers publish only the live impulse prefix', () => {
   const activeBatches = rcs.layerBatches.filter((batch) => batch.writeCount > 0 && batch.mesh.visible);
   assert.ok(activeBatches.length >= 2, 'one signed pulse retains layered RCS feedback');
   for (const batch of activeBatches) {
-    for (const attribute of attributesFor(batch)) {
-      assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.array.length }]);
-      acknowledgeUpdate(attribute);
+    assert.equal(batch.dynamicBufferOwner.bindings.length, 1);
+    assert.equal(batch.dynamicBufferOwner.bindings[0].attribute, batch.backing);
+    assert.equal(batch.backing.stride, 19);
+    for (const [name, offset, size] of layout) {
+      const attr = batch.mesh.geometry.getAttribute(name);
+      assert.equal(attr.data, batch.backing, name);
+      assert.equal(attr.offset, offset, name);
+      assert.equal(attr.itemSize, size, name);
     }
+    const slot = rcs.pool.slots.find((s) => s.alive && s.layerIndex === batch.layerIndex);
+    assert.deepEqual(batch.backing.array.slice(0, 19), new Float32Array([
+      ...slot.offset, ...slot.axis, slot.length, slot.width, slot.envelope, slot.phase, slot.pulse,
+      rcs.recipe.identity.flowCharacter.baseFlow, 0.5, 0.9, 1, ...slot.color, slot.warmth,
+    ]));
+    assert.deepEqual(batch.backing.updateRanges, [{ start: 0, count: batch.backing.array.length }]);
+    acknowledgeUpdate(batch.backing);
   }
   coordinator.disarm(epoch);
 
   const requestedBefore = coordinator.getDiagnostics().owners
     .reduce((sum, owner) => sum + owner.requestedUploadBytes, 0);
   rcs.update(1 / 60, {});
-  assert.equal(activeBatches.flatMap(attributesFor)
-    .reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 0,
-  'RCS writes stay private until the renderer publication point');
+  assert.ok(activeBatches.every((batch) => batch.backing.updateRanges.length === 0),
+    'RCS writes stay private until the renderer publication point');
 
   epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
   let expectedBytes = 0;
   let fullBytes = 0;
   for (const batch of activeBatches) {
-    for (const attribute of attributesFor(batch)) {
-      assert.deepEqual(attribute.updateRanges, [{
-        start: 0,
-        count: batch.writeCount * attribute.itemSize,
-      }]);
-      expectedBytes += batch.writeCount * attribute.itemSize * Float32Array.BYTES_PER_ELEMENT;
-      fullBytes += attribute.array.byteLength;
-      acknowledgeUpdate(attribute);
-    }
+    const { backing, writeCount } = batch;
+    const count = writeCount * backing.stride;
+    assert.deepEqual(backing.updateRanges, [{ start: 0, count }]);
+    expectedBytes += count * Float32Array.BYTES_PER_ELEMENT;
+    fullBytes += backing.array.byteLength;
+    acknowledgeUpdate(backing);
   }
   const requestedAfter = coordinator.getDiagnostics().owners
     .reduce((sum, owner) => sum + owner.requestedUploadBytes, 0);
@@ -1163,6 +1159,44 @@ test('the shard deck publishes only newly written slots and retains launch data 
     acknowledgeUpdate(buffer);
     coordinator.disarm(epoch);
     assert.equal(owner.diagnostics.requestedUploadBytes - bytes, buffer.stride * 4);
+  } finally {
+    pool.dispose();
+    disposeDynamicBufferCoordinator(coordinator);
+  }
+});
+
+test('live GPU streaks update the clock without resubmitting old records, also after a clear', () => {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const camera = new THREE.PerspectiveCamera();
+  const pool = createGpuParticlePool(scene, { streakCapacity: 500, shardCapacity: 1 });
+  const family = pool.families.streak;
+  const draw = () => {
+    pool.commit();
+    const epoch = coordinator.arm();
+    scene.onBeforeRender({}, scene, camera, null);
+    const spans = family.buffer.updateRanges.map(r => [r.start, r.count]);
+    if (spans.length) acknowledgeUpdate(family.buffer);
+    coordinator.disarm(epoch);
+    return spans;
+  };
+  const spawn = x => pool.spawnStreak(x, 0, 4, 1, 0, 2, 1, 4, 0, 1, 1, 0.5, 0.8, 0);
+  try {
+    spawn(0);
+    assert.equal(draw()[0][1], family.capacity * GPU_PARTICLE_RECORD_STRIDE);
+    for (let i = 1; i <= 10; i++) spawn(i);
+    assert.deepEqual(draw(), [[GPU_PARTICLE_RECORD_STRIDE, 10 * GPU_PARTICLE_RECORD_STRIDE]]);
+    const before = family.material.uniforms.uGpTime.value;
+    pool.advance(0.05);
+    assert.deepEqual(draw(), []);
+    assert.ok(family.material.uniforms.uGpTime.value > before);
+    pool.clear(['streak']);
+    assert.equal(family.mesh.count, 0);
+    for (let i = 0; i < 10; i++) spawn(i);
+    assert.deepEqual(draw(), [[0, 10 * GPU_PARTICLE_RECORD_STRIDE]]);
+    pool.advance(3);
+    assert.deepEqual(draw(), []);
+    assert.equal(family.mesh.count, 0);
   } finally {
     pool.dispose();
     disposeDynamicBufferCoordinator(coordinator);

@@ -37,6 +37,7 @@ export function resolveSpecifier(spec, fromFile) {
 // ranges so a module may still contain a separate simulation factory.
 export function registeredPresentationRanges(registryFile, {
   readSource = (file) => readFileSync(file, 'utf8'), resolveModule = resolveSpecifier,
+  needsRanges = () => true,
   isPresentationId = id => PRODUCTION_INIT_ORDER.includes(id) && (!isNodeSafeSystemId(id)
     || getSystemCapability(id).phase === 'platform' || getSystemCapability(id).domGuarded === true),
 } = {}) {
@@ -47,9 +48,10 @@ export function registeredPresentationRanges(registryFile, {
     const imports = new Map(), defs = new Map();
     for (const statement of ast.program.body) {
       if (statement.type === 'ImportDeclaration') {
+        const target = resolveModule(statement.source.value, file);
         for (const spec of statement.specifiers) {
           if (spec.type === 'ImportSpecifier') imports.set(spec.local.name,
-            { file: resolveModule(statement.source.value, file), name: spec.imported.name });
+            { file: target, name: spec.imported.name });
         }
       }
       const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
@@ -57,6 +59,13 @@ export function registeredPresentationRanges(registryFile, {
       if (node?.type === 'VariableDeclaration') {
         for (const decl of node.declarations) if (decl.id.type === 'Identifier') defs.set(decl.id.name, decl.init);
       }
+    }
+    // A page-only factory already belongs to the page in its entirety.
+    // Preserve its import links, but don't scope-walk or retain its syntax tree.
+    if (file !== registryFile && !needsRanges(file)) {
+      const result = { imports, defs: new Map() };
+      modules.set(file, result);
+      return result;
     }
     const references = new Map();
     traverse(ast, { ReferencedIdentifier(path) {
@@ -187,5 +196,96 @@ export function scanLocalEventHelpers(src, classify = classifyLiteralArg) {
       });
     }
   }
+  return hits;
+}
+
+// ---- payloads that cannot survive the worker lane ---------------------------------------------
+// The simulation gets a flattened COPY of a page emit. It can never write a reply onto the page's
+// object, and a function anywhere in the payload rejects the whole emit. Both work on one shared
+// bus, which is why tests alone never see them.
+const REPLY_NAMES = /^(result|quote|reply|response|answer|handled|accepted|refused|ok)$/;
+
+function objectLiterals(node) {
+  if (node?.type === 'ObjectExpression') return [node];
+  if (node?.type === 'ConditionalExpression') return [...objectLiterals(node.consequent), ...objectLiterals(node.alternate)];
+  if (node?.type === 'LogicalExpression') return [...objectLiterals(node.left), ...objectLiterals(node.right)];
+  if (node?.type === 'CallExpression' && node.callee.object?.name === 'Object') return objectLiterals(node.arguments[0]);
+  return [];
+}
+
+const placeholder = node => node?.type === 'NullLiteral' || (node?.type === 'BooleanLiteral' && !node.value)
+  || (node?.type === 'Identifier' && node.name === 'undefined')
+  || (node?.type === 'ArrayExpression' && !node.elements.length)
+  || (node?.type === 'ObjectExpression' && !node.properties.length);
+
+const propName = node => (node.computed ? null : node.key?.name ?? node.key?.value ?? null);
+const isFunctionProp = node => node.type === 'ObjectMethod' || /FunctionExpression$/.test(node.value?.type || '');
+
+// Each hit: the emit, the properties read back off its payload that only a listener could have
+// written, and the payload members that are functions.
+export function scanEventPayloads(src, classify = classifyLiteralArg) {
+  const ast = parse(src, { sourceType: 'module' });
+  const hits = [];
+  traverse(ast, {
+    'CallExpression|OptionalCallExpression'(path) {
+      const { callee, arguments: args } = path.node;
+      if (!/MemberExpression$/.test(callee.type) || !['emit', 'queue'].includes(callee.property?.name)) return;
+      if (!busReceiver(src.slice(callee.object.start, callee.object.end)) || !args[1]) return;
+      const fnScope = path.getFunctionParent()?.node || ast.program;
+      const readLater = ref => ref.node.start >= path.node.end && ref.node.end <= fnScope.end;
+      const replies = new Set(), functions = new Set();
+      const literals = [];
+      if (args[1].type === 'Identifier') {
+        const binding = path.scope.getBinding(args[1].name);
+        if (binding?.path.isVariableDeclarator()) literals.push(...objectLiterals(binding.path.node.init));
+        const initial = new Map();   // name -> still a placeholder
+        let open = false;
+        for (const prop of literals.flatMap(node => node.properties)) {
+          if (prop.type === 'SpreadElement') open = true;
+          else if (propName(prop) != null) initial.set(propName(prop), placeholder(prop.value));
+        }
+        const read = [];
+        for (const ref of binding?.referencePaths || []) {
+          const parent = ref.parentPath;
+          if (parent.isMemberExpression?.() || parent.isOptionalMemberExpression?.()) {
+            if (parent.node.object !== ref.node || parent.node.computed) continue;
+            const name = parent.node.property.name;
+            const written = parent.parentPath.isAssignmentExpression() && parent.parentPath.node.left === parent.node;
+            if (written && ref.node.start < path.node.start) initial.set(name, placeholder(parent.parentPath.node.right));
+            else if (!written && readLater(ref)) read.push(name);
+          } else if (parent.isVariableDeclarator() && parent.node.id.type === 'ObjectPattern' && readLater(ref)) {
+            read.push(...parent.node.id.properties.map(propName).filter(Boolean));
+          }
+        }
+        for (const name of read) {
+          // Without a literal to compare against, only reply-shaped names count.
+          const answer = literals.length ? initial.get(name) ?? !open : REPLY_NAMES.test(name);
+          if (answer) replies.add(name);
+        }
+      } else {
+        literals.push(...objectLiterals(args[1]));
+        // `emit(type, { out })` followed by reading `out`: the same reply through a container.
+        // Only an empty container can be filled; a primitive or null is simply copied.
+        for (const prop of literals.flatMap(node => node.properties)) {
+          if (prop.type !== 'ObjectProperty' || prop.value.type !== 'Identifier') continue;
+          const binding = path.scope.getBinding(prop.value.name);
+          const init = binding?.path.isVariableDeclarator() ? binding.path.node.init : null;
+          if (init && /^(Array|Object)Expression$/.test(init.type) && placeholder(init)
+              && binding.referencePaths.some(readLater)) replies.add(propName(prop));
+        }
+      }
+      for (const prop of literals.flatMap(node => node.properties)) {
+        if (prop.type !== 'SpreadElement' && isFunctionProp(prop)) functions.add(propName(prop));
+      }
+      if (!replies.size && !functions.size) return;
+      const top = path.find(p => p.parentPath?.isProgram() || p.parentPath?.isExportNamedDeclaration());
+      const owner = top?.node.id?.name || top?.node.declarations?.[0]?.id?.name || null;
+      const arg = src.slice(args[0].start, args[0].end);
+      const type = classify(arg);
+      hits.push({ arg, types: type.kind === 'literal' ? type.types : null, owner,
+        line: path.node.loc.start.line, offset: path.node.start,
+        replies: [...replies], functions: [...functions] });
+    },
+  });
   return hits;
 }

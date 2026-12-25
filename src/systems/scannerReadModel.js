@@ -1,6 +1,7 @@
+import { ionStormBlackout } from '../data/environmentalMachinery.js';
 import { authoritativeAssignmentTargetId } from '../ai/doctrine.js';
 import { CONTACT_HAIL_RANGE } from '../data/contactHailConstants.js';
-import { isPlayerWanted } from './heat.js';
+import { isPlayerWanted, wantedForEnforcement } from './heatReadModel.js';
 
 export const SCANNER_CONTACT_RANGE = CONTACT_HAIL_RANGE;
 
@@ -39,22 +40,24 @@ function aggroCombatCapable(e, ai, data, state) {
   return !!(caps && caps.ranged === true);
 }
 
-export function isHostileToPlayer(e, playerTeam, state) {
-  if (!e || e.team === playerTeam || e.team === 0) return false;
-  const playerId = state && state.playerId;
-  const data = e.data || {};
+const NO_DATA = Object.freeze({});
+
+// Scanners report the WANTED sheet. Enforcement also honors accepted custody.
+export function isHostileToPlayer(e, playerTeam, state, enforcement = false) {
+  if (!e || e.team === playerTeam || e.team === 0 || e.team === 2) return false;
+  const data = e.data || NO_DATA;
   const ai = data.ai || null;
-  const combat = data.combat || null;
-  const intent = data.intent || null;
-  const targetsPlayer = !!(combat && playerId != null && (combat.targetId === playerId || combat.lockTarget === playerId));
-  if (ai && ai.passive) return false;
-  if (e.team === 2) return false;
-  const factionAggro = factionAggroOnPlayer(e, state);
-  if (ai && ai.lawful) return ai.securityTargetId === playerId || isPlayerWanted(state) || factionAggro;
+  if (ai?.passive) return false;
+  const playerId = state && state.playerId;
+  if (ai?.lawful) {
+    if (ai.securityTargetId === playerId) return true;
+    const wanted = enforcement && ai.lawful === true ? wantedForEnforcement(state) : isPlayerWanted(state);
+    return wanted || factionAggroOnPlayer(e, state);
+  }
   if (ai && ai.retaliationTargetId === playerId) return true;
   if (ai && Array.isArray(ai.hostileTeams) && ai.hostileTeams.includes(playerTeam)) return true;
-  if (targetsPlayer) return true;
-  if (intent && intent.fire && targetsPlayer) return true;
+  const combat = data.combat;
+  if (combat && playerId != null && (combat.targetId === playerId || combat.lockTarget === playerId)) return true;
   if (ai && (ai.forcePlayerTarget || ai.huntPlayer)) return true;
   if (ai && playerId != null && authoritativeAssignmentTargetId(ai.activity) === playerId) return true;
   if (data.encounter) return true;
@@ -70,12 +73,16 @@ export function isHostileToPlayer(e, playerTeam, state) {
   const archetype = String((ai && (ai.archetype || ai.doctrine || ai.role)) || data.role || data.scenarioRole || '').toLowerCase();
   if (archetype.includes('trad') || archetype.includes('miner') || archetype.includes('civilian')) return false;
   if (context !== 'ambient' && archetype.includes('pirate')) return true;
-  if (factionAggro && aggroCombatCapable(e, ai, data, state)) return true;
+  if (factionAggroOnPlayer(e, state) && aggroCombatCapable(e, ai, data, state)) return true;
   if (data.foldAberrant) return false;
-  const security = finiteNumber(ai && ai.sectorSecurity, currentSectorSecurity(state));
-  const tier = finiteNumber(ai && ai.sectorTier, currentSectorTier(state));
-  if ((security <= UNSAFE_PLAYER_SECURITY || tier >= 2) && playerIsInLaneDanger(state)) return true;
-  return false;
+  let security = ai?.sectorSecurity;
+  let tier = ai?.sectorTier;
+  if (!Number.isFinite(security) || !Number.isFinite(tier)) {
+    const sector = currentSector(state);
+    if (!Number.isFinite(security)) security = Number.isFinite(sector?.security) ? sector.security : 1;
+    if (!Number.isFinite(tier)) tier = Number.isFinite(sector?.tier) ? sector.tier : 0;
+  }
+  return (security <= UNSAFE_PLAYER_SECURITY || tier >= 2) && playerIsInLaneDanger(state);
 }
 
 /** Whose line a Rope is. The rope shader, the thorns and the death camera's tape all read these numbers. */
@@ -93,20 +100,6 @@ function currentSector(state) {
   const world = state && state.world;
   const id = world && world.currentSectorId;
   return id && world && world.sectors ? world.sectors[id] : null;
-}
-
-function currentSectorSecurity(state) {
-  const sector = currentSector(state);
-  return Number.isFinite(sector && sector.security) ? sector.security : 1;
-}
-
-function currentSectorTier(state) {
-  const sector = currentSector(state);
-  return Number.isFinite(sector && sector.tier) ? sector.tier : 0;
-}
-
-function finiteNumber(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function playerIsInLaneDanger(state) {
@@ -148,4 +141,97 @@ export function contactThreatTier(e, hostile) {
   for (let i = 0; i < THREAT_MASS_TIERS.length; i++) if (m >= THREAT_MASS_TIERS[i]) tier = i + 1;
   if (hostile && tier < 1) tier = 1;
   return tier;
+}
+
+export function playerSensorBlock(state, player) {
+  if (ionStormBlackout(state, player)) return 'jammed';
+  const book = state && state.combat && state.combat.entities;
+  if (!book || !player || player.id == null) return null;
+  const runtime = book[String(player.id)];
+  if (!runtime) return null;
+  const sensor = runtime.subsystems && runtime.subsystems.subsystem_sensor;
+  if (sensor && sensor.effectiveDisabled === true) return 'out';
+  if (runtime.capabilities && runtime.capabilities.sensor === false) return 'jammed';
+  return null;
+}
+
+export function isWreckLike(entity) {
+  const data = entity && entity.data || {};
+  return entity && (
+    entity.type === 'wreck' ||
+    data.poiType === 'wreck' ||
+    data.kind === 'wreck' ||
+    data.kind === 'derelict' ||
+    data.salvage === true
+  );
+}
+
+// One-word contact state for the strip. Derelicts read DERELICT; player-aligned ships WINGMAN/ALLY;
+// opposing ships resolve to HOSTILE / PATROL / HAULER / COURIER / MINER via trafficRole + AI signals,
+// with a plain team fallback so a contact never renders blank (respects the "one word" contract).
+// Intent is the operational role (who they are / what they're doing), not a prose wall.
+export function contactStateWord(e, playerTeam, state) {
+  const data = (e && e.data) || {};
+  if (data.poiType === 'cache' || data.kind === 'cache') return 'CACHE';
+  if (isWreckLike(e)) return 'DERELICT';
+  if (e && e.data && e.data.echoOfPlayer === true) return 'ECHO';
+  // The Unclosed is not traffic. A quiet body is not a trader, and a classified
+  // one is the fold, not a generic hostile. Scars, plates, and corners keep their own word.
+  if (data.foldAberrant) {
+    const role = data.foldAberrant.role;
+    if (role === 'scar') return 'SCAR';
+    if (role === 'plate') return 'PLATE';
+    if (role === 'corner') return 'CORNER';
+    const classified = !!(data.combat && state && state.playerId != null
+      && data.combat.targetId === state.playerId);
+    return classified ? 'FOLD' : 'QUIET';
+  }
+  const playerId = state && state.playerId;
+  if (e.team === 0 && e.id !== playerId) return (e.data && e.data.isWingman) ? 'WINGMAN' : 'ALLY';
+  const ai = data.ai;
+  const combat = data.combat;
+  const targetsPlayer = !!(combat && playerId != null && combat.targetId === playerId);
+  const attacking = !!(ai && (ai.fsm === 'attack' || ai.fsm === 'pursue' || ai.fsm === 'strafe'));
+  if ((attacking || targetsPlayer) && isHostileToPlayer(e, playerTeam, state)) return 'HOSTILE';
+
+  // Traffic / encounter role is the primary readability channel (faction lives on the faction chip).
+  const trafficRole = String(data.trafficRole || data.role || (ai && ai.encounterRole) || '').toLowerCase();
+  if (trafficRole === 'patrol' || trafficRole === 'escort') return trafficRole === 'escort' ? 'ESCORT' : 'PATROL';
+  if (trafficRole === 'miner' || trafficRole === 'mining' || trafficRole === 'mining_barge') return 'MINER';
+  if (trafficRole === 'courier') return 'COURIER';
+  if (trafficRole === 'hauler' || trafficRole === 'freighter') return 'HAULER';
+  if (trafficRole === 'smuggler') return 'SMUGGLER';
+  if (trafficRole === 'rescue') return 'RESCUE';
+  if (trafficRole === 'surveyor') return 'SURVEY';
+  if (trafficRole === 'salvor') return 'SALVOR';
+  if (trafficRole === 'tender') return 'TENDER';
+  if (trafficRole === 'ore_carrier') return 'BARGE';
+  if (trafficRole === 'express') return 'LINER';
+  if (trafficRole === 'pirate' || trafficRole === 'raider') {
+    return isHostileToPlayer(e, playerTeam, state) ? 'HOSTILE' : 'RAIDER';
+  }
+
+  // Wreck-field scavengers ride passive AI with deliberately NO trafficRole (traffic's adoption
+  // path would hijack the hull), so the passive fallthrough below used to label a looter
+  // beelining to your kill site as TRADER. The ecology role stamp is their identity.
+  if (data.wreckEcologyRole === 'scavenger') return 'SCAVENGER';
+
+  if (ai) {
+    if (ai.lawful) return 'PATROL';
+    const ctx = String(ai.spawnContext || ai.context || '');
+    if (ctx === 'patrol') return 'PATROL';
+    if (ctx === 'convoy_civilian') return 'HAULER';
+    if (ai.passive) return 'TRADER';
+    const arch = String(ai.archetype || '');
+    if (arch.includes('min')) return 'MINER';
+    if (arch.includes('trad')) return 'TRADER';
+  }
+  if (isHostileToPlayer(e, playerTeam, state)) return 'HOSTILE';
+  return 'NEUTRAL';
+}
+
+// Has a derelict/wreck been scan-resolved (manifest known)? Unscanned wrecks show only a ghost
+// outline in the strip; a scan pulse fills in the manifest + weak point.
+export function wreckScanned(e) {
+  return !!(e && e.data && e.data.scanned);
 }

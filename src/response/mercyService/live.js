@@ -11,10 +11,10 @@ import { secureCapability, toolRange } from './equipment.js';
 import { MERCY_MODELS, refreshModel } from './models.js';
 import { settleDelivery, settleLeave, settleLost } from './settlement.js';
 import { MERCY_DT, CLAMP_REL_SPEED, STAB_RATE } from './constants.js';
+import { distXZ } from '../../core/math.js';
+import { jsonClone } from '../../core/jsonTree.js';
 
-const clone = (value) => JSON.parse(JSON.stringify(value));
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const toolGap = (a, b) => Math.max(0, dist(a.pos, b.pos) - (a.radius || 0) - (b.radius || 0));
+const toolGap = (a, b) => Math.max(0, distXZ(a.pos, b.pos) - (a.radius || 0) - (b.radius || 0));
 const adventure = (state) => state.mode === 'flight' && !state.physicsVenueSession && !state.physicsVenue?.active
   && (!state.run || state.run.phase === 'inactive' || state.run.kind === 'adventure');
 function publishedPlaceId(modelId) {
@@ -138,7 +138,7 @@ export function createLiveMercyServiceSystem() {
         collateral_cr: 0, expiresAtEpoch: Number.MAX_SAFE_INTEGER,
         params: { mercyIncidentId: this.offer.incidentId, mercyOrigin: origin, scanTargets: 1, settlesExternally: true }, reward_cr: 0, reward_rep: 0 });
       const signal = { id: this.offer.signalId, classification: 'MERCY DISTRESS',
-        pos: origin, confidence: 1, distance: dist(player.pos, origin), strength: 1, trackable: true, manualInvestigation: true,
+        pos: origin, confidence: 1, distance: distXZ(player.pos, origin), strength: 1, trackable: true, manualInvestigation: true,
         detail: def.priority };
       this.ctx.bus.emit('signal:scanResults', { sectorId, primary: signal, signals: [signal], total: 1 });
     },
@@ -151,7 +151,7 @@ export function createLiveMercyServiceSystem() {
         const port = this.ctx.helpers.combatPhysics, id = `mercy-clamp:${body.id}`;
         if (!port?.getAttachmentTelemetry?.({ attachmentId: id }) && !port?.createAttachment?.({ attachmentId: id,
           defId: 'mercy-safety-clamp', ownerId: player.id, targetId: entity.id, sourceWorld: player.pos, targetWorld: entity.pos,
-          restLength: Math.max(8, dist(player.pos, entity.pos)), tick: this.ctx.state.tick,
+          restLength: Math.max(8, distXZ(player.pos, entity.pos)), tick: this.ctx.state.tick,
           spring: { mode: 'spring', K: 360, zeta: 0.95, maxForce: 3600 }, break: { maxTension: 3600, maxStretchRatio: 2 } })) return { ok: false, reason: 'physics-not-ready' };
         body.clampAttached = true; body.clampId = id; body.driveHeld = !!(body.driven || body.role === 'door' || body.role === 'gantry');
       }
@@ -193,12 +193,12 @@ export function createLiveMercyServiceSystem() {
           }
           let drive = body.driveHeld ? { x: 0, z: 0 } : body.driveVel || (body.kinematic && !['beacon', 'berth', 'barge', 'well'].includes(body.role) ? { ...inc.def.bodies.find((b) => b.localId === body.localId).vel } : null);
           const pursued = body.pursue && inc.bodyList.find((b) => b.localId === body.pursue && b.alive);
-          if (pursued && !body.driveHeld) { const d = dist(body.pos, pursued.pos) || 1; drive = { x: (pursued.pos.x - body.pos.x) / d * body.speed, z: (pursued.pos.z - body.pos.z) / d * body.speed }; }
+          if (pursued && !body.driveHeld) { const d = distXZ(body.pos, pursued.pos) || 1; drive = { x: (pursued.pos.x - body.pos.x) / d * body.speed, z: (pursued.pos.z - body.pos.z) / d * body.speed }; }
           if (drive && e.physicsBody) queuePhysicsImpulse(e, { x: (drive.x - e.vel.x) * body.mass * Math.min(1, dt * 3), y: 0, z: (drive.z - e.vel.z) * body.mass * Math.min(1, dt * 3) });
           if (e.physicsBody && (body.driveHeld || body.angVelDrive != null)) queuePhysicsTorqueImpulse(e, { y: ((body.driveHeld ? 0 : body.angVelDrive) - body.angVel) * body.mass * 8 * Math.min(1, dt * 3) });
           const well = inc.well;
           if (well?.alive && !body.kinematic && body !== well) {
-            const d = dist(body.pos, well.pos);
+            const d = distXZ(body.pos, well.pos);
             if (d > 0.5 && d < well.field) { const force = well.strength * (1 - d / well.field) * body.mass * dt / d;
               queuePhysicsImpulse(e, { x: (well.pos.x - body.pos.x) * force, y: 0, z: (well.pos.z - body.pos.z) * force }); }
           }
@@ -211,11 +211,11 @@ export function createLiveMercyServiceSystem() {
         const sample = measureMercyIncident(rt, inc); sample.reading = inc.scanUntil >= state.simTime ? sample.reading : null;
         sample.secureOk = secureCapability(subject, inc.def, inc.tensionNow);
         const receiver = inc.bodyList.find((b) => b.localId === order.dest);
-        const travelled = dist(subject.pos, subject.prev);
-        if (receiver && dist(subject.pos, receiver.pos) > receiver.recoveryRadius) subject.wasOutside = true;
+        const travelled = distXZ(subject.pos, subject.prev);
+        if (receiver && distXZ(subject.pos, receiver.pos) > receiver.recoveryRadius) subject.wasOutside = true;
         else if (travelled > inc.def.maxStep) subject.wasOutside = false;
         const delivered = inc.latches.secured && subject.wasOutside && receiver && travelled <= inc.def.maxStep
-          && dist(subject.pos, receiver.pos) <= receiver.recoveryRadius && Math.hypot(subject.vel.x, subject.vel.z) <= inc.def.extractSpeed;
+          && distXZ(subject.pos, receiver.pos) <= receiver.recoveryRadius && Math.hypot(subject.vel.x, subject.vel.z) <= inc.def.extractSpeed;
         subject.crossHold = delivered ? (subject.crossHold || 0) + dt : 0;
         if (subject.crossHold >= inc.def.extractHold) Object.assign(sample, { delivered: true, deliveredId: subject.id, deliveredTo: receiver.localId, resolvedOrder: inc.intentOrder });
         advanceLatches(inc, sample, dt); notePhase(inc);
@@ -252,10 +252,10 @@ export function createLiveMercyServiceSystem() {
       if (!subject) return;
       let cause = !subject.alive ? subject.killedBy || 'lost' : null;
       if (subject.alive && ((fail.kind === 'spread' && subject.spread >= 1)
-        || (fail.kind === 'horizon' && hazard && dist(subject.pos, hazard.pos) < hazard.horizon))) {
+        || (fail.kind === 'horizon' && hazard && distXZ(subject.pos, hazard.pos) < hazard.horizon))) {
         this.hurt(subject, Math.max(1, subject.hull) * 10, fail.kind); if (!subject.alive) cause = fail.kind;
       }
-      if (subject.alive && fail.kind === 'capture' && hazard?.alive && !inc.latches.secured && dist(subject.pos, hazard.pos) <= hazard.captureR) {
+      if (subject.alive && fail.kind === 'capture' && hazard?.alive && !inc.latches.secured && distXZ(subject.pos, hazard.pos) <= hazard.captureR) {
         subject.owner = 'rival'; cause = 'capture';
       }
       if (!cause) return;
@@ -295,7 +295,7 @@ export function createLiveMercyServiceSystem() {
           spread: b.spread, clampAttached: b.clampAttached, rigAttached: b.rigAttached, recoveryRadius: b.recoveryRadius,
           tools: ['beacon', 'berth', 'barge', 'well'].includes(b.role) ? [] : ['clamp', 'stabilizer', ...(b.volatile ? ['containment'] : [])] })) };
     },
-    serialize() { return { schema: 2, sectors: clone(this.sectors), failures: clone(this.failures), offer: this.offer ? clone(this.offer) : null, runtime: this.rt ? snapshotMercy(this.rt) : null }; },
+    serialize() { return { schema: 2, sectors: jsonClone(this.sectors), failures: jsonClone(this.failures), offer: this.offer ? jsonClone(this.offer) : null, runtime: this.rt ? snapshotMercy(this.rt) : null }; },
     deserialize(raw) {
       if (!raw || raw.schema !== 2 || !raw.sectors || typeof raw.sectors !== 'object' || Array.isArray(raw.sectors)) return false;
       if (raw.runtime && (!Number.isFinite(raw.runtime.seed) || !Number.isFinite(raw.runtime.simTime))) return false;
@@ -303,7 +303,7 @@ export function createLiveMercyServiceSystem() {
       try {
         if (raw.runtime && (!restoreMercy(next, raw.runtime).ok || Object.values(next.bodies).some((b) => !Number.isFinite(b.pos.x) || !Number.isFinite(b.pos.z) || !Number.isFinite(b.vel.x) || !Number.isFinite(b.vel.z)))) return false;
       } catch { return false; }
-      this.rt = raw.runtime ? next : null; this.sectors = clone(raw.sectors || {}); this.failures = clone(raw.failures || {}); this.offer = raw.offer ? clone(raw.offer) : null;
+      this.rt = raw.runtime ? next : null; this.sectors = jsonClone(raw.sectors || {}); this.failures = jsonClone(raw.failures || {}); this.offer = raw.offer ? jsonClone(raw.offer) : null;
       if (this.rt) for (const b of Object.values(this.rt.bodies)) if (b.alive) this.spawn(b);
       this.ctx.state.mercyService = this.ctx.state.mercyServicePublic = this.report();
       return true;

@@ -8,11 +8,10 @@ import { FlowEnvironment } from './flowEnvironment.js';
 import { BURST_STYLE, hullBurstFieldRecord, shapeOfFieldKind } from './hullBurstField.js';
 import { worldNowFor } from '../worldFrame.js';
 import { presentedAlpha } from '../presentedFrameRecord.js';
+import { clamp01Number, finite } from '../../core/math.js';
 export { FIELD_RELEASE_SECONDS } from './effectLifecycle.js';
 
 const TAU=Math.PI*2;
-const clamp01=(v)=>Math.max(0,Math.min(1,v));
-const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 // Stable per-deployment character, independent of sim RNG and render cadence.
 function character(id, born) {
   const text=String(id);let h=2166136261;
@@ -639,10 +638,10 @@ export class FieldForcePresentation {
     const r=Math.min(s.radius*.43,20);
     const now=this.releasing?s.release:this.time;
     const lockSpan=Math.max(.001,finite(seed?.activeAt,now)-finite(seed?.lockAt,now));
-    const progress=phase==='locking'?clamp01((now-finite(seed?.lockAt,now))/lockSpan):1;
+    const progress=phase==='locking'?clamp01Number((now-finite(seed?.lockAt,now))/lockSpan):1;
     const open=phase==='travel'?1:phase==='locking'?(motion?0:1-progress):0;
     const warning=phase==='warning';
-    const remaining=warning?clamp01((finite(seed?.expireAt,now)-now)/Math.max(.001,finite(seed?.expireAt,now)-finite(seed?.warnAt,now))):1;
+    const remaining=warning?clamp01Number((finite(seed?.expireAt,now)-now)/Math.max(.001,finite(seed?.expireAt,now)-finite(seed?.warnAt,now))):1;
     if(warning)this.tint=this.seedTint.copy(COLORS.get(0x54e5ed)).lerp(COLORS.get(0xffc36c),1-remaining);
     // Three unequal open load paths seat around the anchor. Avoid mirrored closed
     // flowers: each root has a different reach, rake and phase, with a missing side

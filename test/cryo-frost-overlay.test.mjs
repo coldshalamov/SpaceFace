@@ -2,28 +2,14 @@ import { updateCryoFrost } from '../src/render/illustratedSurface.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { helmControlScaleFromCombat } from '../src/combat/cryoLock.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { BURNING_STATUS_ID } from '../src/combat/thermalShock.js';
 import { createBus } from '../src/core/eventBus.js';
-import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { ensureCombatant } from '../src/combat/runtime.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
+import { makeFields } from './helpers/cryoFields.mjs';
 
 function boot() {
   const state = createGameState(7);

@@ -3,6 +3,52 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { combat } from '../src/systems/combat.js';
+import { createFlightProfileReader, resolveFlightProfile } from '../src/core/flightDynamics.js';
+
+test('maneuver numbers track durable profiles across cruise, refits and different hulls', () => {
+  const read = createFlightProfileReader();
+  const state = { playerId: 1, player: { cruise: { phase: 'cruising' } }, settings: { controls: { flightMode: 'drift' } } };
+  const saved = { mainAccel: 7, maxSpeed: 52, flightClass: 'miner', gear: ['winch'] };
+  const pilot = { id: 1, thrust: 14, data: { derived: { flightModel: saved } } };
+  const retained = resolveFlightProfile(pilot, state);
+  assert.equal(retained.mainAccel, 17.5);
+  assert.deepEqual(retained.model.gear, ['winch']);
+  const scratch = read(pilot, state);
+  function check(hull) {
+    const { model, ...expected } = resolveFlightProfile(hull, state);
+    assert.equal(read(hull, state), scratch);
+    assert.deepEqual(scratch, expected);
+  }
+  check({ id: 2, role: 'interceptor', thrust: 32, mass: 5, turnRate: 2 });
+  saved.mainAccel = 0;
+  state.settings.controls.flightMode = 'newtonian';
+  check(pilot);
+  check({ id: 3, flightModel: { mainAccel: NaN, inertia: 83, strafeAccel: 0 } });
+  delete saved.mainAccel;
+  check(pilot);
+  assert.equal(retained.model.mainAccel, 7);
+});
+
+test('recent hits reuse projections while changed damage and disabled systems replace them', t => {
+  const sim = createSimulation({ seed: 421, systems: [combat, aiPorts] });
+  t.after(() => sim.dispose());
+  const ship = sim.spawn({ type: 'ship', team: 2, pos: { x: 0, z: 0 } });
+  const hit = { seq: 1, tick: 0, kind: 'damage.routed', targetId: ship.id, applied: 6, actorId: 17 };
+  const disabled = { seq: 2, tick: 0, kind: 'subsystem.disabled', targetId: ship.id, subsystemId: 'drive' };
+  sim.state.combat.trace.events = [hit, disabled];
+  const read = () => sim.helpers.aiSensors.liveFrameFor(ship.id, sim.state.tick++).events;
+  const first = read();
+  assert.deepEqual(first.map(e => e.type), ['damage_received', 'subsystem_disabled']);
+  assert.equal(read()[0], first[0]);
+  hit.applied = 12;
+  disabled.subsystemId = 'sensor';
+  const next = read();
+  assert.equal(first[0].magnitude, 6);
+  assert.equal(next[0].magnitude, 12);
+  assert.deepEqual(next[1].tags, ['sensor']);
+  sim.state.tick = 10000;
+  assert.equal(read().length, 0);
+});
 
 test('a wing shares stable capability lists across ticks but a damaged sensor only changes its own pilot', (t) => {
   const sim = createSimulation({ seed: 421, systems: [combat, aiPorts] });

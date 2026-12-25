@@ -46,6 +46,27 @@ function staticBody(id, { material = 'station', radius = 40 } = {}) {
   return entity;
 }
 
+test('fixed walls keep their exact nudge windows after rebasing without a room-wide scan', async () => {
+  const owner = await createSg02DynamicBodyOwner();
+  try {
+    const walls = Array.from({ length: 48 }, (_, i) => {
+      const wall = staticBody(100 + i, { radius: 4 });
+      wall.data = { roomSolidId: wall.id, roomDynamic: false, foundryHallPiece: true, roomKind: 'plate' };
+      wall.pos.z += i * 50;
+      return wall;
+    });
+    owner.syncFromEntities(walls);
+    owner.setFrameOrigin({ x: 1200, z: -192 }, 1);
+    const pod = dynamicBody(888);
+    const note = owner._notePartner;
+    let visits = 0;
+    owner._notePartner = function (record) { visits++; note.call(this, record); };
+    owner.syncFromEntities([...walls, pod]);
+    assert.equal(pod.pos.x, SPAWN.x + 2.5, 'the reprojected wall keeps its first free nudge slot');
+    assert.ok(visits > 0 && visits < walls.length, `visited ${visits} of ${walls.length} walls`);
+  } finally { owner.dispose(); }
+});
+
 test('co-spawned dynamic bodies on one authored point never collide coincident', async () => {
   const owner = await createSg02DynamicBodyOwner({ fixedDt: DT });
   try {
@@ -276,6 +297,19 @@ test('a layered pose resync rotates nearby spines only and keeps the same nudge'
     owner.syncFromEntityLayers([], entities, 1);
     assert.equal(moved.pos.x, SPAWN.x + 2.5, 'the nearby collision still gets the first free slot');
     assert.equal(farSpineReads, 0, 'far single-spine records skip the rotated window calculation');
+
+    // Several moves in the same pass cross from a distant row to opposite
+    // sides of zero. Every later move must see all earlier native writes.
+    for (let i = 0; i < 5; i++) {
+      far[i].pos.x = 20;
+      far[i].pos.z = i % 2 ? -0.25 : 0.25;
+      far[i].flags.noInterp = true;
+    }
+    owner.syncFromEntityLayers([], entities, 1);
+    for (let i = 0; i < 5; i++) {
+      assert.equal(far[i].pos.x, 20 + 2.5 * i);
+      assert.equal(owner.records.get(far[i].id).body.translation().x, far[i].pos.x);
+    }
   } finally {
     owner.dispose();
   }

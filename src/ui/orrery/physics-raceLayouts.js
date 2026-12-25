@@ -29,7 +29,7 @@ const BODY = 'font-family:var(--dp-face-body, "Instrument Sans"), system-ui, san
 const PLAIN = 'background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; clip-path:none !important; outline:none; border-radius:0 !important;';
 const NUM = 'font-family:var(--dp-face-numeral, "Archivo") !important; font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 300 !important; font-weight:300 !important; font-variant-numeric:tabular-nums lining-nums !important; letter-spacing:-.01em !important;';
 
-const CSS = `
+const buildStyles = () => `
 ${SCROLL_EXTENT_CSS}
 /* ============================ the board frame ================================= */
 ${R} { display:grid !important; grid-template-columns:minmax(0, 1fr) !important;
@@ -359,5 +359,5 @@ ${RV} > .pv-foot .orr-extent--foot::before, ${RV} .pv-lane .orr-extent--foot::be
 export function injectPhysicsRaceLayouts(doc = globalThis.document) {
   if (!doc?.head || doc.getElementById(STYLE_ID)) return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

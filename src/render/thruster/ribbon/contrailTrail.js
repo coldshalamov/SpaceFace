@@ -36,6 +36,7 @@ export const TRAIL_SECONDS = 1.0;
  * space, because that would violate time-only retirement.
  */
 export const SAMPLE_COUNT = 384;
+const HISTORY_STRIDE = 8; // two adjacent std140 vec4s per nozzle sample
 /** Overlapping plasma sheets around the recorded centerline. */
 export const SHEET_COUNT = 8;
 /** Stable alias retained for callers and tests. */
@@ -158,8 +159,7 @@ const TRAIL_VERT = /* glsl */`
   attribute float aStrand;
 
   layout(std140) uniform DriveHistory {
-    vec4 uPath[${SAMPLE_COUNT}];
-    vec4 uState[${SAMPLE_COUNT}];
+    vec4 uDriveSample[${SAMPLE_COUNT * 2}];
   };
   uniform float uSampleCount;
   uniform float uStrandCount;
@@ -228,8 +228,9 @@ const TRAIL_VERT = /* glsl */`
     // Logical index (0 = newest) to physical ring slot. Every clamp/neighbour decision above and
     // below stays in logical space; the ring is a storage detail and nothing else may see it.
     float ring = mod(uHead + idx, uSampleCount);
-    vec4 path = uPath[int(ring)];
-    vec4 state = uState[int(ring)];
+    int pair = int(ring) * 2;
+    vec4 path = uDriveSample[pair];
+    vec4 state = uDriveSample[pair + 1];
     posOut = path.rgb;
     ageOut = clamp((uNow - path.a) / max(uTrailSeconds, 0.001), 0.0, 1.0);
     driveOut = state.r;
@@ -685,24 +686,24 @@ export class ContrailTrail {
     this.mesh.renderOrder = 5;
     this.mesh.visible = false;
 
-    // path: x, y, z, birth time on the trail's own clock (see uNow)
-    // Both Float32 rings fit in one 12 KiB block. Keep the full nozzle
-    // history in shader order, with one persistent allocation per bell.
-    const storage = new Float32Array(SAMPLE_COUNT * 8);
+    // Keep path (xyz, birth) and state (drive, boost, dash, segment) in
+    // adjacent vec4s. One append now reaches the GPU in one 32-byte write.
+    const storage = new Float32Array(SAMPLE_COUNT * HISTORY_STRIDE);
     this._distance = new Float64Array(this.samples);
     this._retractRate = 0;
-    this._path = storage.subarray(0, this.samples * 4);
-    // state: birth drive, birth boost, birth dash, immutable segment id
-    this._state = storage.subarray(SAMPLE_COUNT * 4, (SAMPLE_COUNT + this.samples) * 4);
+    this._sampleStride = HISTORY_STRIDE;
+    this._path = storage;
+    this._state = storage.subarray(4);
     this._history = new T.UniformsGroup().setName('DriveHistory').setUsage(T.DynamicDrawUsage);
     this._history.sfPackedData = storage;
     this._history.sfPackedVersion = 0;
+    this._history.sfPackedLimit = this.samples * HISTORY_STRIDE;
     this.material.uniformsGroups = [this._history];
     this._live = 0;
     // Texel holding the newest live fact. Logical index i lives at (_head + i) % samples.
     this._head = 0;
     this._now = 0;
-    this._dirty = false;
+    this._dirtySamples = 0;
     this._isEmitting = false;
     this._segmentId = 0;
     this._capacitySkips = 0;
@@ -739,7 +740,7 @@ export class ContrailTrail {
     this._gateX = 0; this._gateY = 0; this._gateZ = 0;
     this._live = 0;
     this._head = 0;
-    this._dirty = false;
+    this._dirtySamples = 0;
     this._isEmitting = false;
     this._segmentId = 0;
     this._capacitySkips = 0;
@@ -773,7 +774,7 @@ export class ContrailTrail {
     this._now += dt;
     let live = this._live;
     while (live > 0
-      && this._now - this._path[this._slot(live - 1) * 4 + 3] >= this.trailSeconds) live--;
+      && this._now - this._path[this._slot(live - 1) * HISTORY_STRIDE + 3] >= this.trailSeconds) live--;
     this._live = live;
   }
 
@@ -790,10 +791,10 @@ export class ContrailTrail {
     const n = this.samples;
     const prev = this._head;
     this._head = (prev - 1 + n) % n;
-    const j = prev * 4;
+    const j = prev * HISTORY_STRIDE;
     this._distance[this._head] = this._live ? this._distance[prev] + Math.hypot(
       x - this._path[j], y - this._path[j + 1], z - this._path[j + 2]) : 0;
-    const s = this._head * 4;
+    const s = this._head * HISTORY_STRIDE;
     this._path[s] = x;
     this._path[s + 1] = y;
     this._path[s + 2] = z;
@@ -803,22 +804,23 @@ export class ContrailTrail {
     this._state[s + 2] = dash;
     this._state[s + 3] = segment;
     this._live++;
-    this._dirty = true;
+    this._dirtySamples++;
     return true;
   }
 
   /** The bell was yanked round between two pictures: close this stroke here and open the next. */
   _breakStroke() {
-    const h = this._head * 4;
+    const h = this._head * HISTORY_STRIDE;
     const corner = this._distance[this._head];
     const segment = this._state[h + 3];
     for (let i = 0; i < this._live; i++) {
-      const slot = this._slot(i), s = slot * 4;
+      const slot = this._slot(i), s = slot * HISTORY_STRIDE;
       const back = corner - this._distance[slot];
       if (back >= YANK_TAPER_WU || this._state[s + 3] !== segment) break;
-      for (let c = 0; c < 3; c++) this._state[s + c] *= yankHeat(back);
+      const heat = yankHeat(back);
+      for (let c = 0; c < 3; c++) this._state[s + c] *= heat;
+      this._dirtySamples = Math.max(this._dirtySamples, i + 1);
     }
-    this._dirty = true;
     this._lineHeading = NaN;
     this._taperLeft = YANK_TAPER_WU;
     if (this._push(this._path[h], this._path[h + 1], this._path[h + 2], 0, 0, 0,
@@ -827,7 +829,7 @@ export class ContrailTrail {
 
   /** Lay the curve between the newest recorded point and (x, z), and note how the line ends. */
   _fillCurve(dt, x, y, z, drive, boost, dash) {
-    const h = this._head * 4;
+    const h = this._head * HISTORY_STRIDE;
     const px = this._path[h], py = this._path[h + 1], pz = this._path[h + 2];
     const from = this._path[h + 3];
     const drive0 = this._state[h], boost0 = this._state[h + 1], dash0 = this._state[h + 2];
@@ -874,13 +876,13 @@ export class ContrailTrail {
     phase.x = (phase.x - ox * 0.037 - oz * 0.053) % (Math.PI * 2);
     phase.y = (phase.y - ox * 0.061 - oz * 0.047) % (Math.PI * 2);
     for (let i = 0; i < this._live; i++) {
-      const s = this._slot(i) * 4;
+      const s = this._slot(i) * HISTORY_STRIDE;
       this._path[s] += ox;
       this._path[s + 2] += oz;
     }
     this._gateX += ox;
     this._gateZ += oz;
-    if (this._live > 0) this._dirty = true;
+    this._dirtySamples = Math.max(this._dirtySamples, this._live);
   }
 
   // A single forward walk fills this bell's part of the existing uniform array.
@@ -890,11 +892,11 @@ export class ContrailTrail {
     let x = bell.x, y = bell.y, z = bell.z;
     let dx = bell.aftX, dy = bell.aftY, dz = bell.aftZ;
     let end = 0, row = 0;
-    const segment = this._state[this._head * 4 + 3];
+    const segment = this._state[this._head * HISTORY_STRIDE + 3];
     for (let i = 0; i < count; i++) {
       const d = offset + length * i / (count - 1);
       while (d > end && row < this._live) {
-        const j = this._slot(row++) * 4;
+        const j = this._slot(row++) * HISTORY_STRIDE;
         if (this._state[j + 3] !== segment) { row = this._live; break; }
         const vx = this._path[j] - x, vy = this._path[j + 1] - y, vz = this._path[j + 2] - z;
         const step = Math.hypot(vx, vy, vz);
@@ -961,7 +963,7 @@ export class ContrailTrail {
     }
 
     const span = widthWU * SEAM_SPAN_WIDTHS;
-    const head = this._slot(0) * 4;
+    const head = this._slot(0) * HISTORY_STRIDE;
     const segment = this._state[head + 3];
     let px = this._path[head];
     let py = this._path[head + 1];
@@ -970,7 +972,7 @@ export class ContrailTrail {
     let seamBirth = this._path[head + 3];
     const limit = Math.min(SEAM_WALK_LIMIT, this._live);
     for (let i = 1; i < limit; i++) {
-      const s = this._slot(i) * 4;
+      const s = this._slot(i) * HISTORY_STRIDE;
       if (Math.abs(this._state[s + 3] - segment) >= 0.25) break;
       const qx = this._path[s];
       const qy = this._path[s + 1];
@@ -1007,9 +1009,11 @@ export class ContrailTrail {
     const u = this.material.uniforms;
     // Buffer bytes change only when a fact is recorded or reset. Aging and expiry move only the
     // uNow/uLive uniforms and the draw range — a fading trail uploads nothing.
-    if (this._dirty) {
+    if (this._dirtySamples) {
+      this._history.sfPackedStart = this._head * HISTORY_STRIDE;
+      this._history.sfPackedCount = Math.min(this.samples, this._dirtySamples) * HISTORY_STRIDE;
       this._history.sfPackedVersion++;
-      this._dirty = false;
+      this._dirtySamples = 0;
     }
     u.uLive.value = this._live;
     u.uNow.value = this._now;
@@ -1087,69 +1091,43 @@ export class ContrailTrail {
         }
       }
 
-      const record = (segment, stepX, stepZ, stepLen) => {
-        this._taperLeft = Math.max(0, this._taperLeft - stepLen);
+      // A break starts a separate segment without bridging the old burn.
+      // Measure turns on the raw bell track, never on the spin-offset path.
+      const dx = x - this._gateX;
+      const dy = y - this._gateY;
+      const dz = z - this._gateZ;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const restart = !this._live || !wasEmitting || dist > DISCONTINUITY_WU;
+      let gate = MIN_STEP_WU;
+      if (!restart && this._hasDir && dist > 1e-9) {
+        const turn = 1 - Math.max(-1, Math.min(1,
+          (dx / dist) * this._dirX + (dz / dist) * this._dirZ));
+        const bend = Math.max(0, Math.min(1, turn / CURVE_GATE_REF));
+        gate = MIN_STEP_WU * (1 - bend * (1 - CURVE_GATE_MIN_FRACTION));
+      }
+
+      // Below the gate the newest sample keeps its original position and age.
+      if (restart || dist >= gate) {
+        if (restart) {
+          this._hasDir = false;
+          this._lineHeading = NaN;
+          this._taperLeft = 0;
+        } else {
+          this._fillCurve(d, rx, y, rz, drive, boost, dash);
+          this._taperLeft = Math.max(0, this._taperLeft - dist);
+        }
+        // A tight turn inside _fillCurve can already have started a fresh stroke.
+        const segment = restart && this._live ? this._segmentId + 1 : this._segmentId;
         const heat = yankHeat(YANK_TAPER_WU - this._taperLeft);
         if (this._push(rx, y, rz, drive * heat, boost * heat, dash * heat, segment)) {
+          this._segmentId = segment;
           this._gateX = x; this._gateY = y; this._gateZ = z;
-          // Heading of the step just committed, on the RAW bell track. Used only to decide where
-          // the next sample is worth taking; it never moves a recorded point.
-          if (stepLen > 1e-9) {
-            this._dirX = stepX / stepLen;
-            this._dirZ = stepZ / stepLen;
+          if (!restart && dist > 1e-9) {
+            this._dirX = dx / dist;
+            this._dirZ = dz / dist;
             this._hasDir = true;
           }
-          // E5: the seam's motif advances with emission, never with a clock. The handoff is
-          // resolved once per frame in _resolveSeam, which latches its phase only when this is set.
           this._recorded = true;
-          return true;
-        }
-        return false;
-      };
-
-      if (this._live === 0) {
-        this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
-        record(this._segmentId, 0, 0, 0);
-      } else if (!wasEmitting) {
-        // A period with no burn is not part of the burn history, even when the ship barely moved.
-        // Start a disconnected segment rather than drawing a false bridge through that interval.
-        const nextSegment = this._segmentId + 1;
-        this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
-        if (record(nextSegment, 0, 0, 0)) this._segmentId = nextSegment;
-      } else {
-        const dx = x - this._gateX;
-        const dy = y - this._gateY;
-        const dz = z - this._gateZ;
-        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-
-        if (dist > DISCONTINUITY_WU) {
-          // Keep old history in place and begin another segment at the new world position.
-          const nextSegment = this._segmentId + 1;
-          this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
-          if (record(nextSegment, 0, 0, 0)) this._segmentId = nextSegment;
-        } else {
-          // CURVATURE-AWARE SAMPLING. The step gate exists so a ship holding station cannot grind
-          // out a pile of samples in one spot. But a slow, hard turn also moves very little per
-          // frame, and a flat gate spent those frames recording nothing — so the tightest, most
-          // interesting part of a pivot came out as the straightest part of the line.
-          //
-          // The gate now shortens with how far the bell's heading has swung since the last recorded
-          // step, so detail lands where the line actually bends. Three properties keep this honest:
-          // the turn is read off the RAW bell track (never the helix-offset recorded point, so a
-          // spun hull samples exactly where an unspun one does), it can only ever ADD a sample, and
-          // the bell occupied it. _fillCurve adds the places a slow picture never saw.
-          let gate = MIN_STEP_WU;
-          if (this._hasDir && dist > 1e-9) {
-            const turn = 1 - Math.max(-1, Math.min(1,
-              (dx / dist) * this._dirX + (dz / dist) * this._dirZ));
-            const bend = Math.max(0, Math.min(1, turn / CURVE_GATE_REF));
-            gate = MIN_STEP_WU * (1 - bend * (1 - CURVE_GATE_MIN_FRACTION));
-          }
-          if (dist >= gate) {
-            this._fillCurve(d, rx, y, rz, drive, boost, dash);
-            record(this._segmentId, dx, dz, dist);
-          }
-          // Below the gate: do nothing. In particular, never move or rejuvenate sample 0.
         }
       }
     }
@@ -1168,12 +1146,12 @@ export class ContrailTrail {
    */
   headAftDirection(out) {
     if (!out || this._live < 2) return false;
-    const head = this._slot(0) * 4;
+    const head = this._slot(0) * HISTORY_STRIDE;
     const segment = this._state[head + 3];
     let back = -1;
     const limit = Math.min(4, this._live);
     for (let i = 1; i < limit; i++) {
-      const s = this._slot(i) * 4;
+      const s = this._slot(i) * HISTORY_STRIDE;
       if (Math.abs(this._state[s + 3] - segment) < 0.25) back = s;
       else break;
     }
@@ -1198,7 +1176,7 @@ export class ContrailTrail {
   samplePositions() {
     const out = [];
     for (let i = 0; i < this._live; i++) {
-      const s = this._slot(i) * 4;
+      const s = this._slot(i) * HISTORY_STRIDE;
       out.push({
         x: this._path[s],
         y: this._path[s + 1],
@@ -1217,16 +1195,16 @@ export class ContrailTrail {
     let chord = 0;
     let pathLength = 0;
     if (this._live > 1) {
-      const h = this._slot(0) * 4;
-      const b = this._slot(this._live - 1) * 4;
+      const h = this._slot(0) * HISTORY_STRIDE;
+      const b = this._slot(this._live - 1) * HISTORY_STRIDE;
       chord = Math.hypot(
         this._path[h] - this._path[b],
         this._path[h + 1] - this._path[b + 1],
         this._path[h + 2] - this._path[b + 2],
       );
       for (let i = 1; i < this._live; i++) {
-        const a = this._slot(i - 1) * 4;
-        const c = this._slot(i) * 4;
+        const a = this._slot(i - 1) * HISTORY_STRIDE;
+        const c = this._slot(i) * HISTORY_STRIDE;
         if (Math.abs(this._state[a + 3] - this._state[c + 3]) >= 0.25) continue;
         pathLength += Math.hypot(
           this._path[a] - this._path[c],

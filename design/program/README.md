@@ -5,6 +5,13 @@ This folder holds the INFERENCE material, the program banks and ticket ledgers, 
 Everything else that used to live here — landed packets, receipts, old boards — is history and
 lives in git.
 
+## Current inventories
+
+Generate the large JSON files locally. The old snapshots remain in Git at `e815816241`.
+
+- `node scripts/engine/inventory.mjs` indexes the current source tree. Use `--check` for a read-only classification check or `--compare` to see changes since your local snapshot.
+- `node scripts/asset-stocktake.mjs` builds the asset inventory and refreshes its Markdown summary. It also runs asset checks.
+
 ## The INFERENCE board
 
 | File or folder | What it is |

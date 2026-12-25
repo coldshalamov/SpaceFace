@@ -19,6 +19,7 @@
 
 import { clamp, finite, wrapAngle, ManeuverKind, saturate } from './contracts.js';
 import { ENEMY_MOTION_IDENTITY_SCALE } from '../data/flightFeelEnvelopes.js';
+import { approach } from '../core/math.js';
 
 const ZERO_VEL = Object.freeze({ x: 0, z: 0 });
 export const REVERSAL_DOT = -0.5;
@@ -349,12 +350,6 @@ function closingSpeed(self, target) {
   return ((svx - tvx) * dx + (svz - tvz) * dz) / dist;
 }
 
-
-function approach(current, target, maxDelta) {
-  const delta = target - current;
-  if (Math.abs(delta) <= maxDelta) return target;
-  return current + Math.sign(delta) * maxDelta;
-}
 
 export function desiredAxes(self, desired, desiredUnit, hullScale, config) {
   const pos = desired.desiredPos;

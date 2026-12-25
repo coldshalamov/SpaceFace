@@ -37,12 +37,14 @@ import { circuitFor, circuitRoundFor } from '../systems/survivalCircuit.js';
 import {
   deathCauseText,
   telegraphWord,
-} from '../systems/survivalResults.js';
+} from '../systems/swarmDeathText.js';
 import { runXpForLevel } from '../core/runState.js';
+import { createHudLeanSlice } from './hudLeanInputs.js';
+import { setAttr, setHidden, setStyle, setText } from './kit/bind.js';
 import { styleMultiplier } from '../systems/stuntCombo.js';
 import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
-import { swarmOwnedTapMods } from '../systems/playerModifiers.js';
+import { swarmOwnedTapMods } from '../systems/runModifierReads.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { FOUNDRY_APPROACH_ALERT, FOUNDRY_RETURN_ALERT } from './alerts.js';
 import { runRulesetLabel } from './windowTitle.js';
@@ -194,10 +196,14 @@ export function roundBannerText(presentation, openingLine = null) {
  * round identically. Empty at or before round 30, always.
  */
 export function endlessTwistBannerText(wave, planSwarm = null, seed = null) {
-  const planned = planSwarm && Array.isArray(planSwarm.endlessTwists)
-    ? planSwarm.endlessTwists.map((twist) => twist && twist.name).filter((name) => typeof name === 'string' && name)
-    : null;
-  if (planned && planned.length > 0) return planned.join(' + ');
+  const planned = planSwarm?.endlessTwists;
+  if (Array.isArray(planned) && planned.length) {
+    let text = '';
+    for (const twist of planned) {
+      if (typeof twist?.name === 'string' && twist.name) text += (text ? ' + ' : '') + twist.name;
+    }
+    if (text) return text;
+  }
   if (!Number.isInteger(wave) || wave <= 30) return '';
   return survivalEndlessTwistsFor(wave, { boss: isSwarmBossWave(wave), seed })
     .map((twist) => twist.name).join(' + ');
@@ -355,13 +361,6 @@ export function chainWindowRemaining(chainAt, simNow) {
   return Math.max(0, chainAt + SWARM_CHAIN_WINDOW_S - simNow);
 }
 
-/** Attached / total of a boss record's plate pips. */
-function plateTally(plates) {
-  let attached = 0;
-  for (const plate of plates || []) if (plate && plate.attached) attached += 1;
-  return { attached, total: plates ? plates.length : 0 };
-}
-
 /** Live census for the wave: how many bodies are still out there, and how many are owed. */
 export function threatCensus(run) {
   const planned = Number.isInteger(run && run.threatBudget) ? run.threatBudget : 0;
@@ -397,8 +396,18 @@ export function bossKillPerkLine(run) {
  * Hull fractions where a fight changes act, as the boss bar's tick list ("0.66,0.33"). The
  * opening act's 1.01 is not a mark, and neither is anything at either end of the bar.
  */
-function hullPhaseTicks(thresholds) {
-  return thresholds.filter((value) => Number.isFinite(value) && value > 0 && value < 1).join(',');
+function hullPhaseTicks(rows, source, view, frac) {
+  if (!rows) return '';
+  let ticks = '';
+  for (const row of rows) {
+    const at = source === 'act' ? row.enter?.hullAtMost : source === 'phase' ? row.at : row.hullAtMost;
+    if (!Number.isFinite(at) || at <= 0 || at >= 1) continue;
+    ticks += (ticks ? ',' : '') + at;
+    if (frac <= at) continue;
+    if (view.bossOpenTo != null && at > view.bossOpenTo) view.bossOpenTo = at;
+    if (frac <= at + .05 && at > view.bossTickNear) view.bossTickNear = at;
+  }
+  return ticks;
 }
 
 /** The fitted Hero ability's live cue, using only the worker-owned HUD projection. */
@@ -572,7 +581,6 @@ export const survivalHud = {
     // share a helpers object, so a retraction crosses the lane as the voice:cancel bus intent.
     // See _onVoiceSurface.
     this._dom = null;
-    this._last = Object.create(null);
     this._earn = null;
     this._earnUntil = -1;
     this._objective = null;
@@ -596,20 +604,25 @@ export const survivalHud = {
     resetSwarmChainBridge();
     this._clearAward();
     this._swarmRunLive = false;
-    // The style figure's memo (see update): the three printed numbers it was built from, and the
-    // composed line. NaN forces one rebuild on the first frame a combo is live.
-    this._stylePts = NaN;
-    this._styleLinks = -1;
-    this._styleCarry = NaN;
-    this._styleActIds = [];
-    this._styleActFams = [];
-    this._styleFigText = '';
+    // Re-recognition can change an act in place without changing the score.
+    this._styleChanged = createHudLeanSlice((out, combo) => {
+      if (!combo?.activeCount) return 0;
+      let i = 0;
+      out[i++] = combo.activeCarry;
+      for (const act of combo.acts) {
+        out[i++] = act.trickId;
+        out[i++] = act.family;
+        out[i++] = act.points > 0;
+        out[i++] = act.pureEscape;
+        out[i++] = act.name;
+      }
+      return i;
+    });
     // The till row's memo (see update): which ledger it was built from, and the composed line.
     this._modsRun = null;
     this._modsArr = null;
     this._modsLen = -1;
     this._modsTail = null;
-    this._tapMods = [];
     this._modsText = '';
     this._unsubs = [];
     this._xpFlashUntil = -1;
@@ -627,6 +640,7 @@ export const survivalHud = {
     this._bossBuildUntil = -1;
     this._bossBuildName = '';
     this._swarmView = Object.create(null);
+    this._styleChain = null;
     this._swarmView.look = rememberedSwarmPilot();
     this._pilotQuipUntil = -1;
     this._swarmHudClass = null;
@@ -717,7 +731,6 @@ export const survivalHud = {
       document.body?.classList?.remove(SWARM_HUD_BODY_CLASS, 'sf-swarm-flight', 'sf-run-flight');
     }
     this._swarmHudClass = false;
-    this._swarmFlightClass = false;
     this._runFlightClass = false;
   },
 
@@ -725,7 +738,6 @@ export const survivalHud = {
     if (this._pilot) { this._pilot.destroy(); this._pilot = null; }
     this._clearSwarmBodyClasses();
     this._swarmHudClass = null;
-    this._swarmFlightClass = null;
     this._runFlightClass = null;
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
@@ -774,11 +786,7 @@ export const survivalHud = {
     if (this._swarmHudClass !== swarmHud) {
       this._swarmHudClass = swarmHud;
       document.body?.classList?.toggle(SWARM_HUD_BODY_CLASS, swarmHud);
-    }
-    const swarmFlight = swarmHud;
-    if (this._swarmFlightClass !== swarmFlight) {
-      this._swarmFlightClass = swarmFlight;
-      document.body?.classList?.toggle('sf-swarm-flight', swarmFlight);
+      document.body?.classList?.toggle('sf-swarm-flight', swarmHud);
     }
     // Any live survival run in flight (Swarm, the Gauntlet): the voice line gets the measured lane
     // and the glass plate, so a long boss line never crosses the round panel.
@@ -787,22 +795,16 @@ export const survivalHud = {
       this._runFlightClass = runFlight;
       document.body?.classList?.toggle('sf-run-flight', runFlight);
     }
-    if (!live || st.mode !== 'flight' || (st.ui && st.ui.docked)) {
-      this._hide();
-      return;
-    }
-
-    if (isSwarmRuleset(run.ruleset)) {
-      // A Swarm run's plate is drawn by the UI route (uiRoot.frame -> swarmHudLayer), never by this
-      // card. Keep the view current here and pay zero writes to .sf-crun.
-      this._hide();
-      if (swarmHud) this._buildSwarmView(st, run);
+    // Swarm's only reader runs at presentation, after the event overlays have
+    // published the lane they occupy. This older card serves finite runs only.
+    if (!live || st.mode !== 'flight' || st.ui?.docked || isSwarmRuleset(run.ruleset)) {
+      setHidden(this._dom?.root, true);
       return;
     }
 
     const dom = this._ensureDom();
     if (!dom) return;
-    this._show(dom);
+    setHidden(dom.root, false);
 
     const census = threatCensus(run);
     const planForWave = this._planWave === run.wave ? this._plan : null;
@@ -812,19 +814,19 @@ export const survivalHud = {
     const fighting = run.phase === 'active' || run.phase === 'wave_intro';
     const phase = (fighting && objective) ? objective : phaseWord(run.phase);
     const mode = run.practice ? 'Practice' : (runRulesetLabel(run.ruleset) || 'Combat');
-    this._setText(dom.label, `${mode.toUpperCase()} · ${arenaLabel(run.arenaId)}`);
+    setText(dom.label, `${mode.toUpperCase()} · ${arenaLabel(run.arenaId)}`);
     // The card only ever serves a finite run (Swarm returned above): wave of total.
-    this._setText(dom.waveN, `WAVE ${Math.max(1, run.wave || 1)} / ${SURVIVAL_RUN_WAVE_COUNT}`);
-    this._setText(dom.phase, phase);
+    setText(dom.waveN, `WAVE ${Math.max(1, run.wave || 1)} / ${SURVIVAL_RUN_WAVE_COUNT}`);
+    setText(dom.phase, phase);
     // Second channel for the boss/elite call — the WORD changes, the colour only reinforces it.
     this._setClass(dom.phase, 'sf-crun__phase' + (fighting && objective ? ' sf-crun__phase--hot' : ''));
 
     const heroCue = heroManeuverHudCue(st);
-    this._setHidden(dom.hero, !heroCue);
+    setHidden(dom.hero, !heroCue);
     if (heroCue) {
-      this._setText(dom.hero, heroCue.text);
-      this._setAttr(dom.hero, 'data-state', heroCue.status || 'blocked');
-      this._setAttr(dom.hero, 'aria-label', `Hero maneuver, ${heroCue.text}`);
+      setText(dom.hero, heroCue.text);
+      setAttr(dom.hero, 'data-state', heroCue.status || 'blocked');
+      setAttr(dom.hero, 'aria-label', `Hero maneuver, ${heroCue.text}`);
     }
 
     // During the opening, the instruction follows the announced wave. Live Foundry
@@ -845,9 +847,8 @@ export const survivalHud = {
     const baseInstruction = bannerLive ? roundBannerText(bannerLive, opening) : opening;
     const instruction = baseInstruction && mutatorName
       ? `${baseInstruction} · ${mutatorName}` : baseInstruction;
-    this._setClass(dom.intro, 'sf-crun__intro');
-    this._setHidden(dom.intro, !instruction);
-    if (instruction) this._setText(dom.intro, instruction);
+    setHidden(dom.intro, !instruction);
+    if (instruction) setText(dom.intro, instruction);
 
     // Threat reads as a word, a bar and a figure — three channels, so forced-colors and a
     // colour-blind reader lose nothing.
@@ -855,113 +856,78 @@ export const survivalHud = {
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
     const cohortRemaining = waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : census.remaining;
     if (showThreat) {
-      this._setHidden(dom.threat, false);
-      if (dom.killWord) this._setHidden(dom.killWord, true);
-      if (dom.killFig) this._setHidden(dom.killFig, true);
+      setHidden(dom.threat, false);
       const populationLabel = threatPopulationLabel(run.ruleset, planForWave?.objective);
-      this._setText(dom.threatWord, populationLabel);
-      this._setText(dom.threatFig, `${cohortRemaining} / ${Math.max(census.total, cohortRemaining)}`);
+      setText(dom.threatWord, populationLabel);
+      setText(dom.threatFig, `${cohortRemaining} / ${Math.max(census.total, cohortRemaining)}`);
       const fill = census.total > 0 ? (census.total - cohortRemaining) / census.total : 1;
-      this._setStyle(dom.threatFill, 'width', `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`);
-      this._setAttr(dom.threat, 'aria-label', `${populationLabel.toLowerCase()} remaining`);
-      this._setAttr(dom.threat, 'aria-valuenow', String(cohortRemaining));
-      this._setAttr(dom.threat, 'aria-valuemax', String(Math.max(census.total, cohortRemaining)));
+      setStyle(dom.threatFill, 'width', `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`);
+      setAttr(dom.threat, 'aria-label', `${populationLabel.toLowerCase()} remaining`);
+      setAttr(dom.threat, 'aria-valuenow', String(cohortRemaining));
+      setAttr(dom.threat, 'aria-valuemax', String(Math.max(census.total, cohortRemaining)));
     } else {
-      this._setHidden(dom.threat, true);
-      if (dom.killWord) this._setHidden(dom.killWord, true);
-      if (dom.killFig) this._setHidden(dom.killFig, true);
+      setHidden(dom.threat, true);
     }
 
-    // A boss, a chain and a cast announcement are Swarm-only readouts: the layer owns them
-    // (v.boss*, v.chain*, v.cast*). This card never draws them.
-
-    // Style is a live figure, not a phase readout: it decays as you repeat yourself and climbs as
-    // you vary the cause, so it belongs beside the score it is multiplying.
-    const combo=st.stunts?.combo;
-    const showStyle=!!combo?.activeCount;
-    this._setHidden(dom.styleWord, !showStyle);
-    this._setHidden(dom.styleFig, !showStyle);
+    const combo = st.stunts?.combo;
+    const showStyle = !!combo?.activeCount;
+    setHidden(dom.styleWord, !showStyle);
+    setHidden(dom.styleFig, !showStyle);
+    setHidden(dom.line, !showStyle);
+    if (this._styleChanged(combo) && showStyle) {
+      this._styleFigText = `×${styleMultiplier(combo).toFixed(1)}`;
+      this._styleLine = combo.acts.map(a => a.name).join(' → ');
+    }
     if (showStyle) {
-      // This runs every presented frame. `styleMultiplier` builds two filtered arrays and two Sets
-      // per call, and the line is a template per frame, yet the figure only moves when one of the
-      // three numbers it prints moves. Key it on those, plus the act identities: the multiplier
-      // also reads each act's trickId/family, and a re-recognition re-classifies an open act IN
-      // PLACE (stuntCombo.recordTrick) without changing the count or the points. The comparison is
-      // two string reads per act against retained arrays — still zero allocation per frame.
-      const acts = combo.acts;
-      const links = combo.bridges.length;
-      let changed = this._stylePts !== combo.activePoints || this._styleLinks !== links
-        || this._styleCarry !== (combo.activeCarry || 0)
-        || this._styleActIds.length !== acts.length;
-      if (!changed) {
-        for (let i = 0; i < acts.length; i++) {
-          if (this._styleActIds[i] !== acts[i].trickId || this._styleActFams[i] !== acts[i].family) {
-            changed = true;
-            break;
-          }
-        }
-      }
-      if (changed) {
-        this._stylePts = combo.activePoints;
-        this._styleLinks = links;
-        this._styleCarry = combo.activeCarry || 0;
-        this._styleActIds.length = acts.length;
-        this._styleActFams.length = acts.length;
-        for (let i = 0; i < acts.length; i++) {
-          this._styleActIds[i] = acts[i].trickId;
-          this._styleActFams[i] = acts[i].family;
-        }
-        const styleMult = styleMultiplier(combo);
-        // Plain words (04_SWARM.md §4): the multiplier alone, never "pending" or "links".
-        this._styleFigText = `×${styleMult.toFixed(1)}`;
-      }
-      this._setText(dom.styleFig, this._styleFigText);
-    } else {
-      // Nothing on the glass: forget the memo so the next live combo rebuilds even if it happens
-      // to open on the same points and the same act ids this one closed on.
-      this._stylePts = NaN;
-      this._styleActIds.length = 0;
-      this._styleActFams.length = 0;
+      setText(dom.styleFig, this._styleFigText);
+      setText(dom.line, this._styleLine);
     }
-    this._setHidden(dom.line, !showStyle);
-    if(showStyle)this._setText(dom.line,combo.acts.map(a=>a.name).join(' → '));
-
-    const simNowCast = Number.isFinite(st.simTime) ? st.simTime : 0;
-    this._setText(dom.score, num(yearsFromScore(run.score)));
-    this._setText(dom.credits, num(run.credits));
-    this._setText(dom.level, `LV ${readoutLevel(run.level, this._levelRideLevel, this._levelRideUntil, simNowCast)}`);
-    // MOB-07: the phone's one-line round readout. Same figures the full panel prints.
-    const roundWord = `R${String(Math.max(1, run.wave || 1)).padStart(2, '0')}`;
-    const threatShown = showThreat && dom.threat && !dom.threat.hidden;
-    const briefParts = [roundWord];
-    if (threatShown) briefParts.push(String(dom.threatFig.textContent || '').replace(/\s*\/\s*/g, '/'));
-    briefParts.push(num(yearsFromScore(run.score)));
-    this._setText(dom.brief, briefParts.join(' · '));
-    this._setStyle(dom.xpFill, 'width', `${Math.round(levelProgress(run) * 100)}%`);
 
     const simTime = Number.isFinite(st.simTime) ? st.simTime : 0;
+    const score = num(yearsFromScore(run.score));
+    setText(dom.score, score);
+    setText(dom.credits, num(run.credits));
+    setText(dom.level, `LV ${readoutLevel(run.level, this._levelRideLevel, this._levelRideUntil, simTime)}`);
+    // MOB-07: the phone's one-line round readout. Same figures the full panel prints.
+    const roundWord = `R${String(Math.max(1, run.wave || 1)).padStart(2, '0')}`;
+    const quota = showThreat ? `${cohortRemaining}/${Math.max(census.total, cohortRemaining)} · ` : '';
+    setText(dom.brief, `${roundWord} · ${quota}${score}`);
+    setStyle(dom.xpFill, 'width', `${Math.round(levelProgress(run) * 100)}%`);
+
     // OVH-01b: one flash on the bar at a level-up, and a "+1 pick" chip while picks are banked.
     this._setClass(dom.xpTrack, 'sf-crun__track sf-crun__track--xp' + (simTime <= this._xpFlashUntil ? ' sf-crun__track--flash' : ''));
     const banked = run.pilot && Number.isInteger(run.pilot.banked) ? run.pilot.banked : 0;
-    this._setHidden(dom.pick, banked <= 0);
-    if (banked > 0) this._setText(dom.pick, banked === 1 ? '+1 pick' : `+${banked} picks`);
+    setHidden(dom.pick, banked <= 0);
+    if (banked > 0) setText(dom.pick, banked === 1 ? '+1 pick' : `+${banked} picks`);
     if (this._earn && simTime <= this._earnUntil) {
-      this._setHidden(dom.earn, false);
-      this._setText(dom.earn, this._earn);
+      setHidden(dom.earn, false);
+      setText(dom.earn, this._earn);
     } else {
       // The toast is the only thing that expires. The round's HOLD or GATE word, and the
       // arrow aimed at the ring, stay for the whole round.
       this._earn = null;
       this._earnUntil = -1;
-      this._setHidden(dom.earn, true);
+      setHidden(dom.earn, true);
     }
 
-    // A01-05: the till's receipts, in the order the run bought them. Text only — no
-    // colour cue is the only channel. This is the per-frame HUD tick and the list only moves
-    // when the till sells (one record appended) or a callin spends its last charge (one record
-    // spliced), so the owned-defs scan and the composed line are keyed on the ledger itself
-    // rather than rebuilt every frame. Length alone is not enough — a splice plus an append in
-    // one frame leaves the same length — so the last record's identity rides along.
+    const mods = this._modifierText(st, run);
+    setHidden(dom.mods, !mods);
+    if (mods) setText(dom.modsList, mods);
+
+    // PQ-174.06: after a death the readout keeps the cause and the missed telegraph on the
+    // glass, beside the LOST word — a death the player cannot read is a bug report.
+    if (this._death && dom.death) {
+      setHidden(dom.death, false);
+      setText(dom.death, deathLineFor(this._death.receipt, this._killerTell(), this._death.simTime));
+      setAttr(dom.death, 'aria-label', 'Cause of death');
+    } else if (dom.death) {
+      setHidden(dom.death, true);
+    }
+  },
+
+  // The till appends sales and splices spent call-ins. Check the tail as
+  // well as length in case both happen on the same frame.
+  _modifierText(st, run) {
     const modsArr = Array.isArray(run.modifiers) ? run.modifiers : null;
     const modsLen = modsArr ? modsArr.length : 0;
     const modsTail = modsLen > 0 ? modsArr[modsLen - 1] : null;
@@ -971,22 +937,9 @@ export const survivalHud = {
       this._modsArr = modsArr;
       this._modsLen = modsLen;
       this._modsTail = modsTail;
-      this._tapMods = swarmOwnedTapMods(st);
-      this._modsText = this._tapMods.map((mod) => `${mod.icon} ${mod.name}`).join('  ');
+      this._modsText = swarmOwnedTapMods(st).map((mod) => `${mod.icon} ${mod.name}`).join('  ');
     }
-    const tapMods = this._tapMods;
-    this._setHidden(dom.mods, !tapMods.length);
-    if (tapMods.length) this._setText(dom.modsList, this._modsText);
-
-    // PQ-174.06: after a death the readout keeps the cause and the missed telegraph on the
-    // glass, beside the LOST word — a death the player cannot read is a bug report.
-    if (this._death && dom.death) {
-      this._setHidden(dom.death, false);
-      this._setText(dom.death, deathLineFor(this._death.receipt, this._killerTell(), this._death.simTime));
-      this._setAttr(dom.death, 'aria-label', 'Cause of death');
-    } else if (dom.death) {
-      this._setHidden(dom.death, true);
-    }
+    return this._modsText;
   },
 
   // ---- Swarm run view (drawn by swarmHudLayer) ------------------------------
@@ -1065,14 +1018,12 @@ export const survivalHud = {
     v.pickText = formatSwarmPickLabel(banked, pickPulsing, this._pickDelta);
 
     // 2. Top-centre Round Plate OR Boss Machine-Plate
-    const census = threatCensus(run);
     const planForWave = this._planWave === run.wave ? this._plan : null;
     const objectiveKind = planForWave ? this._objectiveKind : null;
     const circuit = circuitFor(run);
     const circuitRound = circuit ? circuitRoundFor(run, run.wave) : null;
     const overtime = !!(circuit && circuit.status === 'overtime');
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
-    const cohortRemaining = waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : census.remaining;
     const kicker = formatSwarmRoundKicker(run, circuitRound, overtime);
     const fallbackArena = run.arenaId === 'helios_core' ? 'Madame Kiln’s Foundry' : 'Arena';
 
@@ -1118,28 +1069,35 @@ export const survivalHud = {
       v.bossPctText = matchingBridge && matchingBridge.total > 1
         ? `${matchingBridge.alive}/${matchingBridge.total} · ${pctStr}`
         : (entityBoss && entityBoss.count > 1 ? `×${entityBoss.count} · ${pctStr}` : pctStr);
-      const tally = entityBoss && entityBoss.plates && entityBoss.plates.length ? plateTally(entityBoss.plates) : null;
-      v.bossAria = entityBoss?.winMeter === 'parts' && tally
-        ? `${shownName} parts remaining ${tally.attached} of ${tally.total}`
-        : `${shownName} hull ${Math.round(frac * 100)} percent${tally ? `, ${tally.attached} of ${tally.total} plates attached` : ''}`;
-      v.bossPips = entityBoss && entityBoss.plates ? entityBoss.plates.map((plate) => (plate.attached ? '1' : '0')).join('') : '';
-      const bossFight = Object.values(st.capitalBossEncounters?.fights || {}).find((fight) =>
-        fight && fight.terminal == null && st.entities?.get(fight.bossId)?.data?.boss);
+      v.bossPips = '';
+      let attached = 0;
+      if (entityBoss?.plates) for (const plate of entityBoss.plates) {
+        v.bossPips += plate.attached ? '1' : '0';
+        if (plate.attached) attached++;
+      }
+      const total = v.bossPips.length;
+      v.bossAria = entityBoss?.winMeter === 'parts' && total
+        ? `${shownName} parts remaining ${attached} of ${total}`
+        : `${shownName} hull ${Math.round(frac * 100)} percent${total ? `, ${attached} of ${total} plates attached` : ''}`;
+      let bossFight = null;
+      const fights = st.capitalBossEncounters?.fights;
+      for (const id in fights) {
+        const fight = fights[id];
+        if (fight && fight.terminal == null && st.entities?.get(fight.bossId)?.data?.boss) {
+          bossFight = fight;
+          break;
+        }
+      }
       const acts = bossFight ? capitalBossEncounter(bossFight.encounterId)?.score?.acts : null;
       // Authored score acts win. A boss flown on its doctrine alone takes its marks from that
       // doctrine's own phase table — the hull fractions the fight really changes act on.
       const phases = SWARM_BOSS_TRICKS[planForWave?.swarm?.bossId]?.phases;
-      v.bossTicks = hullPhaseTicks((acts || []).map((act) => act.enter?.hullAtMost))
-        || hullPhaseTicks((phases || []).map(p => p.at))
-        || hullPhaseTicks((CAPITAL_BOSS_CHOREOGRAPHY[entityBoss?.doctrineId]?.stages || [])
-          .map((stage) => stage.hullAtMost));
-      v.bossTickNear = 0;
       const opening = !terminal && swarmChainBridge.bossOpening;
+      v.bossTickNear = 0;
       v.bossOpenTo = opening ? 0 : null;
-      for (const at of v.bossTicks.split(',').map(Number)) {
-        if (opening && at > v.bossOpenTo && at < frac) v.bossOpenTo = at;
-        if (at > v.bossTickNear && frac > at && frac <= at + .05) v.bossTickNear = at;
-      }
+      v.bossTicks = hullPhaseTicks(acts, 'act', v, frac)
+        || hullPhaseTicks(phases, 'phase', v, frac)
+        || hullPhaseTicks(CAPITAL_BOSS_CHOREOGRAPHY[entityBoss?.doctrineId]?.stages, 'stage', v, frac);
       v.bossInst = !opening ? move
         : opening === 'maw' ? ironMawRecoveryInstruction(st)
         : phases?.findLast(phase => frac <= phase.at)?.word || acts?.[bossFight.actIndex]?.callout || '';
@@ -1215,7 +1173,7 @@ export const survivalHud = {
           v.roundNum = `${waveProgress.found || 0}/${waveProgress.total}`;
           v.roundUnit = 'cores';
         } else if (cohortBased) {
-          v.roundNum = String(cohortRemaining);
+          v.roundNum = String(waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : threatCensus(run).remaining);
           v.roundUnit = 'left';
         } else if (waveProgress && Number.isInteger(waveProgress.durationTicks) && waveProgress.durationTicks > 0) {
           const surviving = objectiveKind === 'survive';
@@ -1233,14 +1191,20 @@ export const survivalHud = {
           v.roundNum = waveCountdownClock(waveProgress.remainingTicks);
           v.roundUnit = glyph ? `${baseUnit} ${glyph}` : baseUnit;
         } else {
-          v.roundNum = num(census.resolved);
+          v.roundNum = num(threatCensus(run).resolved);
           v.roundUnit = 'kills';
         }
       }
     }
 
     // 3. Under the Round/Boss plate — Chain (only while live)
-    const style = swarmChainReadout(this._chain, { overdriveRate: this._overdriveRate });
+    const chainChanged = this._styleChain !== this._chain || this._styleRate !== this._overdriveRate;
+    if (chainChanged) {
+      this._styleChain = this._chain;
+      this._styleRate = this._overdriveRate;
+      this._chainReadout = swarmChainReadout(this._chain, { overdriveRate: this._overdriveRate });
+    }
+    const style = this._chainReadout;
     if (style) {
       const remaining = chainWindowRemaining(this._chainAt, simTime);
       const deplete = Math.max(0, Math.min(1, remaining / SWARM_CHAIN_WINDOW_S));
@@ -1251,12 +1215,13 @@ export const survivalHud = {
       v.chainLine = style.line;
       v.chainTier = style.tier;
       v.chainOverdrive = style.overdrive;
-      v.chainUrgency = finalSec ? 'final' : '';
       v.chainDepleteQ = Math.round(deplete * 1000) / 1000;
-      v.chainAria = style.line
-        ? `Chain ${style.mult}, ${style.chain}, ${style.line}${finalSec ? ', ending' : ''}`
-        : `Chain ${style.mult}, ${style.chain}${finalSec ? ', ending' : ''}`;
-    } else {
+      const urgency = finalSec ? 'final' : '';
+      if (chainChanged || v.chainUrgency !== urgency) {
+        v.chainUrgency = urgency;
+        v.chainAria = `Chain ${style.mult}, ${style.chain}${style.line ? ', ' + style.line : ''}${finalSec ? ', ending' : ''}`;
+      }
+    } else if (chainChanged) {
       v.chainVisible = false;
       v.chainMult = '';
       v.chainCount = 0;
@@ -1281,12 +1246,11 @@ export const survivalHud = {
     const castLive = !!(this._cast && simTime <= this._castUntil
       && (this._cast.wave == null || this._cast.wave === run.wave));
     if (castLive) {
-      const sig = `${this._cast.jobs.join(',')}|${this._cast.line}|${this._cast.answer}`;
-      v.castSig = sig;
-      if (this._castSig !== sig) {
-        this._castSig = sig;
-        this._castGlyphsHtml = this._cast.jobs.map((j) => castJobGlyphSvg(j)).join('');
+      if (!this._castSig) {
+        this._castSig = `${this._cast.jobs.join(',')}|${this._cast.line}|${this._cast.answer}`;
+        this._castGlyphsHtml = this._cast.jobs.map(job => castJobGlyphSvg(job)).join('');
       }
+      v.castSig = this._castSig;
       v.castGlyphsHtml = this._castGlyphsHtml || '';
       v.castLine = this._cast.line;
       v.castAnswer = this._cast.answer || '';
@@ -1313,19 +1277,7 @@ export const survivalHud = {
     v.heroCueText = heroCue ? heroCue.text : '';
     v.heroCueState = heroCue ? (heroCue.status || 'blocked') : '';
 
-    const modsArr = Array.isArray(run.modifiers) ? run.modifiers : null;
-    const modsLen = modsArr ? modsArr.length : 0;
-    const modsTail = modsLen > 0 ? modsArr[modsLen - 1] : null;
-    if (this._modsRun !== run || this._modsArr !== modsArr || this._modsLen !== modsLen
-      || this._modsTail !== modsTail) {
-      this._modsRun = run;
-      this._modsArr = modsArr;
-      this._modsLen = modsLen;
-      this._modsTail = modsTail;
-      this._tapMods = swarmOwnedTapMods(st);
-      this._modsText = this._tapMods.map((mod) => `${mod.icon} ${mod.name}`).join('  ');
-    }
-    v.modsText = this._tapMods.length ? this._modsText : '';
+    v.modsText = this._modifierText(st, run);
     v.deathText = this._death
       ? deathLineFor(this._death.receipt, this._killerTell(), this._death.simTime)
       : '';
@@ -1672,57 +1624,8 @@ export const survivalHud = {
 
   // ---- DOM ------------------------------------------------------------------
 
-  _hide() {
-    if (this._dom && this._dom.root) this._setHidden(this._dom.root, true);
-  },
-
-  _show(dom) {
-    this._setHidden(dom.root, false);
-  },
-
-  _setText(node, text) {
-    if (!node) return;
-    if (this._last[node.__crunKey] === text) return;
-    this._last[node.__crunKey] = text;
-    node.textContent = text;
-  },
-
   _setClass(node, value) {
-    if (!node) return;
-    const key = `${node.__crunKey}:class`;
-    if (this._last[key] === value) return;
-    this._last[key] = value;
-    node.className = value;
-  },
-
-  _setStyle(node, prop, value) {
-    if (!node) return;
-    const key = `${node.__crunKey}:${prop}`;
-    if (this._last[key] === value) return;
-    this._last[key] = value;
-    node.style[prop] = value;
-  },
-
-  // INF-003: the same last-written discipline for attributes and visibility. Raw
-  // setAttribute/hidden writes every frame are the readout's largest remaining repeated DOM
-  // mutation on a steady tick — the aria strings change at most once a second while the update
-  // runs at frame rate. Values are string/boolean-coerced so 0 and '0' share one slot.
-  _setAttr(node, name, value) {
-    if (!node) return;
-    const text = String(value);
-    const key = `${node.__crunKey}:attr:${name}`;
-    if (this._last[key] === text) return;
-    this._last[key] = text;
-    node.setAttribute(name, text);
-  },
-
-  _setHidden(node, value) {
-    if (!node) return;
-    const next = !!value;
-    const key = `${node.__crunKey}:hidden`;
-    if (this._last[key] === next) return;
-    this._last[key] = next;
-    node.hidden = next;
+    if (node.className !== value) node.className = value;
   },
 
   _ensureDom() {
@@ -1733,11 +1636,9 @@ export const survivalHud = {
     if (!host) return null;
     this._injectCss();
 
-    let key = 0;
     const make = (tag, cls, parent) => {
       const node = document.createElement(tag);
       if (cls) node.className = cls;
-      node.__crunKey = `k${key++}`;
       if (parent) parent.appendChild(node);
       return node;
     };
@@ -1788,16 +1689,11 @@ export const survivalHud = {
     const intro = make('div', 'sf-crun__intro', root);
     intro.hidden = true;
 
-    // Quiet single-line muted footer for secondary totals (score, kills, credits, level).
+    // Quiet single-line muted footer for secondary totals (score, credits, level).
     const figures = make('div', 'sf-crun__row sf-crun__row--figs', root);
     const scoreWord = make('span', 'sf-crun__word sf-crun__footword sf-crun__scorepair', figures);
     scoreWord.textContent = 'YEARS';
     const score = make('span', 'sf-crun__fig sf-crun__footfig sf-crun__scorepair', figures);
-    const killWord = make('span', 'sf-crun__word sf-crun__footword', figures);
-    killWord.textContent = 'KILLS';
-    const killFig = make('span', 'sf-crun__fig sf-crun__footfig', figures);
-    killWord.hidden = true;
-    killFig.hidden = true;
     const crWord = make('span', 'sf-crun__word sf-crun__footword', figures);
     crWord.textContent = 'SCRAP';
     const credits = make('span', 'sf-crun__fig sf-crun__footfig', figures);
@@ -1835,12 +1731,9 @@ export const survivalHud = {
     host.appendChild(root);
     this._dom = {
       root, brief, label, waveN, phase, hero, intro, threat, threatWord, threatFill, threatFig,
-      score, killWord, killFig, credits, level, styleWord, styleFig, xpTrack, xpFill, pick, earn, death, line,
+      score, credits, level, styleWord, styleFig, xpTrack, xpFill, pick, earn, death, line,
       mods, modsList,
     };
-    // Rebuilt nodes reuse the same __crunKey values: drop the last-written cache so the first
-    // update repaints fresh nodes instead of trusting slots another mount wrote.
-    this._last = Object.create(null);
     return this._dom;
   },
 

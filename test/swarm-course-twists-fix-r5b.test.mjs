@@ -22,21 +22,11 @@ import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { FOUNDRY_FREIGHT_HALF_LENGTH } from '../src/data/foundryHall.js';
 import { FREIGHT_SPACING_WU, FREIGHT_SPEED_WU_S, FREIGHT_STRING_COUNT } from '../src/systems/freightLane.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const DT = 1 / 60;
 const ARENA = FOUNDRY_ARENA_ID;
 const SEED = 4242;
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 /** Full sim-side boot: arena (freight+floor directors), wave owner, twist owner, kernel. */
 function boot(wave, { ruleset = SWARM_RULESET, startTick = 0 } = {}) {

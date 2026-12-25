@@ -16,6 +16,7 @@
 // Concussion is deliberately NOT mirrored onto `entity.status`: that would be a second writer and
 // a save field. Read it here: `readConcussion(state, entity)` -> { until, source, ... } | null.
 
+import { numberOr as finite } from '../core/math.js';
 import { isRecovering, readTumbleStatus } from './tumbleStatus.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
 
@@ -54,11 +55,6 @@ export const DYING_WINDOW_LAW = Object.freeze({
   // A massively overkilled hull comes apart sooner than one that barely failed.
   overkillFloor: 0.6,
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Mass used to size the window: real mass, else radius-estimated, else the default hull. */
 export function dyingMassOf(mass, radius) {

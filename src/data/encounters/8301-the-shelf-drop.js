@@ -8,6 +8,7 @@
 // hurt through ordinary collision, and the face only ever gives way in response to ore the
 // player's own sustained beam removed — automation cuts and scattered snips never count.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { isAlive } from '../../core/entityIndexRead.js';
 
 export const encounterOrder = 8301;
 export const trigger = deepFreeze({
@@ -42,10 +43,6 @@ export const SHELF_DROP = Object.freeze({
 function entityById(state, id) {
   if (id == null || !state || !state.entities) return null;
   return state.entities.get(id) || null;
-}
-
-function alive(ent) {
-  return !!ent && ent.alive !== false;
 }
 
 /** A body the encounter no longer owns: it stays in the sector instead of riding resolve's despawn stamp. */
@@ -91,7 +88,7 @@ function settle(d, live, state, w, outcome) {
   if (outcome === 'latched') {
     d.grant(SHELF_DROP.boulderPayCr, 'the_shelf_drop:latched');
     const boulder = entityById(state, w.boulderId);
-    if (alive(boulder)) {
+    if (isAlive(boulder)) {
       boulder.data = boulder.data || {};
       boulder.data.scanLabel = 'PAYABLE BOULDER — LATCHED, PAY WIRED';
       releaseProp(live, w.boulderId);
@@ -168,7 +165,7 @@ function dropShelf(d, live, state, w, now) {
 
   // The face itself stays in the Belt as an ordinary worked rock; only the shelf left it.
   const face = entityById(state, w.faceId);
-  if (alive(face)) {
+  if (isAlive(face)) {
     face.data = face.data || {};
     face.data.scanLabel = 'WORKED FACE — THE SHELF IS DOWN';
     face.data.shelfDropped = true;
@@ -266,7 +263,7 @@ export const runtime = Object.freeze({
 
     if (w.phase === 'dropped') {
       const boulder = entityById(state, w.boulderId);
-      if (!alive(boulder)) return settle(d, live, state, w, 'boulder_lost');
+      if (!isAlive(boulder)) return settle(d, live, state, w, 'boulder_lost');
       // The live-route read beside the event: a line already on the boulder pays the same way.
       const tether = state.player && state.player.tether;
       if (tether && tether.active && tether.targetId === w.boulderId) {
@@ -278,7 +275,7 @@ export const runtime = Object.freeze({
     }
 
     const face = entityById(state, w.faceId);
-    if (alive(face)) {
+    if (isAlive(face)) {
       // Bank only the cut the player's own held beam made since the last tick: the ore-HP delta
       // lands in the window only while mining's beam lock (state.player.miningTargetId, written
       // by its _setLockTargetId) sits on this face with fireGroup 2 held. Automation extraction
@@ -311,7 +308,7 @@ export const runtime = Object.freeze({
       // bursts a stress sheet on the face and presentationAdapters maps it to the positioned
       // sfx_mining_fracture_warning crack voice at this position. No voice-queue line gates
       // the warning, and the drop clock below starts only after this emit has fired.
-      const pos = (alive(face) && face.pos) || w.center;
+      const pos = (isAlive(face) && face.pos) || w.center;
       const player = d.player();
       d.emit('presentation:cue', {
         id: 'mining.fracture.anticipation',
@@ -325,7 +322,7 @@ export const runtime = Object.freeze({
       w.crackAt = now;
       w.dropAt = now + SHELF_DROP.crackTelegraphS;
       live.phase = 'cracking';
-      if (alive(face)) {
+      if (isAlive(face)) {
         face.data = face.data || {};
         face.data.scanLabel = 'MARKED FACE — CRACKING, THE SHELF IS LETTING GO';
         face.data.shelfCracking = true;

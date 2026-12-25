@@ -1,13 +1,13 @@
 import { ILEX_ARK as C, ILEX_VAULT_IDS, ILEX_START, ILEX_RECEIVER, ILEX_ROUTE,
   freshIlexArk, normalizeIlexArk, ilexOutcomeText, ilexActiveVoyageText, ilexReleasePose, validIlexOutcome } from '../data/ilexArk.js';
-import { ILEX_ARK_RADIUS, ILEX_ARK_VISUAL_RADIUS, ILEX_VAULT_RADIUS, isIlexArkEntity, ilexArkPhysicalBody, ilexVaultPhysicalBody, ilexVaultSocket } from '../data/ilexArkBody.js';
+import { ILEX_ARK_RADIUS, ILEX_ARK_VISUAL_RADIUS, ILEX_VAULT_RADIUS, ilexArkPhysicalBody, ilexVaultPhysicalBody, ilexVaultSocket } from '../data/ilexArkBody.js';
 import { makeShipEntitySpec } from './ships.js';
 import { ManeuverPlanner } from '../ai/maneuver.js';
 import { ManeuverKind } from '../ai/contracts.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
-import { resolveDockRange } from '../core/dockRange.js';
+import { resolveSlowReceiver } from '../core/dockRange.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
@@ -20,12 +20,12 @@ const carrierPlannerConfig=Object.freeze({desiredMaxForwardAccel:carrierAccelera
   desiredMaxLateralAccel:carrierAcceleration.strafeAccel*0.75*0.42});
 
 const terminal=new Set(['delivered','destroyed','lost']);
-const dist=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.z-b.z):Infinity;
 const pose=e=>({x:e.pos.x,z:e.pos.z,vx:e.vel.x,vz:e.vel.z,rot:e.rot||0,spin:e.angVel||0});
 const clone=v=>structuredClone(v);
-const owners=new WeakMap();
+import { ilexArkOwners as owners, ilexArkPresentation } from './convoyMotionRead.js';
+import { distXZOrInfinity } from '../core/math.js';
+export { ilexArkPresentation };
 const nativeVaultMotionRevisions = new WeakMap();
-const mirroredVaultMotion = new WeakMap();
 const key=id=>`${C.id}:${id}`;
 
 // Six source records; existing flight, native physics, attachment, missions and stock owners
@@ -203,7 +203,7 @@ _lost(entityId,entity){
 _damage(p){const e=this.state.entities.get(p?.targetId);if(!e||e.data?.ilexId!==C.id||!(p.hullDamage>0))return;
   if(e.data.ilexVaultId){this._row.vaults[e.data.ilexVaultId].hull=e.hull;return;}
   if(this._row.carrierStatus!=='live'||!p.pos)return;
-  let hit=null,best=7;for(const id of this._attached()){const q=ilexReleasePose(e,ilexVaultSocket(id)),d=dist(p.pos,q);if(d<best){hit=id;best=d;}}
+  let hit=null,best=7;for(const id of this._attached()){const q=ilexReleasePose(e,ilexVaultSocket(id)),d=distXZOrInfinity(p.pos,q);if(d<best){hit=id;best=d;}}
   if(hit){const v=this._row.vaults[hit];v.collar=Math.max(0,v.collar-p.hullDamage);if(v.collar===0)this.sever(hit);}
 },
 _impact(p){if(!(p?.preSolveClosingSpeed>18))return;
@@ -218,13 +218,12 @@ _player(){const p=this.state.entities.get(this.state.playerId);return p?.alive?p
 _nearbyOriginal(player){
   if(!player)return null;
   let nearest=null,best=C.offerRange;
-  const consider=e=>{const distance=dist(player.pos,e?.pos);if(e&&distance<=best){nearest=e;best=distance;}};
+  const consider=e=>{const distance=distXZOrInfinity(player.pos,e?.pos);if(e&&distance<=best){nearest=e;best=distance;}};
   consider(this._find('carrier'));
   for(const id of ILEX_VAULT_IDS)if(this._row.vaults[id].status==='drifting')consider(this._find(id));
   return nearest;
 },
-_receiver(e){if(!e?.alive||Math.hypot(e.vel.x,e.vel.z)>C.receiverSpeed)return null;
-  const r=resolveDockRange({...this.state,playerId:e.id});return r.stationId===C.stationId?r.station:null;},
+_receiver(e){return resolveSlowReceiver(this.state,e,C);},
 _towGate(){const player=this._player(),receiver=this._receiver(player);if(!receiver)return {ok:false,reason:'pilot_outside_slow_receiver'};
   const attachments=getCombatKernel(this.ctx).attachments;
   for(const id of ILEX_VAULT_IDS){if(this._row.vaults[id].status!=='drifting')continue;const e=this._find(id);if(!e||this._receiver(e)!==receiver)continue;
@@ -286,7 +285,7 @@ _routePoint(e){if(this._row.routeIndex<ILEX_ROUTE.length-1)return ILEX_ROUTE[thi
   const manifest=station&&resolveCollisionProxyManifest(station);return station&&resolveDockAnchor(station,manifest,e)||ILEX_ROUTE.at(-1);},
 _motor(){const e=this._find('carrier');if(!e||!physicsBodyNativeReady(e)||!this.helpers.aiManeuver?.request)return;
   const active=this._row.phase==='active',target=active?this._routePoint(e):ILEX_START;
-  if(active&&this._row.routeIndex<ILEX_ROUTE.length-1&&dist(e.pos,target)<140){this._row.routeIndex++;this._row.revision++;}
+  if(active&&this._row.routeIndex<ILEX_ROUTE.length-1&&distXZOrInfinity(e.pos,target)<140){this._row.routeIndex++;this._row.revision++;}
   const perception=this.helpers.aiSensors?.liveFrameFor?.(e.id,this.state.tick)||{self:{id:e.id,pos:{...e.pos},vel:{...e.vel},rot:e.rot,radius:e.radius},contacts:[],events:[]};
   const behavior={maneuver:{kind:active?ManeuverKind.FORMATION:ManeuverKind.HOLD,enemyMindOwned:true,
     formationSlot:target,formationVelocity:{x:0,z:0},formationBound:0,breakFormation:true,reason:'ilex-seed-voyage'}};
@@ -295,7 +294,7 @@ _motor(){const e=this._find('carrier');if(!e||!physicsBodyNativeReady(e)||!this.
   this.helpers.aiManeuver.request({...request,boost:false});
 },
 _incident(){if(this._row.phase!=='active'||this._row.incident||this._row.routeIndex<1)return;
-  const carrier=this._find('carrier');if(!carrier||dist(this._player()?.pos,carrier.pos)>1200)return;
+  const carrier=this._find('carrier');if(!carrier||distXZOrInfinity(this._player()?.pos,carrier.pos)>1200)return;
   const owner=`${C.id}:incident`,budget=this.helpers.spawnBudget;const grant=budget?.request(2,owner)||0;if(!grant)return;
   this._row.incident=true;
   for(let i=0;i<grant;i++){const e=this.helpers.spawnEntity(makeShipEntitySpec('ship_hornet',{team:1,factionId:'faction_reach',
@@ -332,28 +331,3 @@ afterContinue(){this._restoring=false;this._bindings.clear();this._lastTick=-1;t
 newGame(){this._removeBodies();this.deserialize(null);this._restoring=false;},
 destroy(){for(const off of this._subs||[])off();owners.delete(this.state);this._planner.byEntity.clear();this._bindings.clear();},
 };
-
-export function ilexArkPresentation(state,entity){const owner=owners.get(state);
-  if (!owner) return readIlexVaultMotion(state, entity);
-  if(entity!==owner._find('carrier'))return null;
-  const native=owner._native(entity);
-  return {attachedVaultIds:owner._attached(),phase:owner._row.phase,revision:owner._row.revision,
-    nativeBodyReady:!!native&&native.proxyId===entity.physicsBody.collisionProxyManifest.id&&native.revision===entity.physicsBody.revision};}
-
-function readIlexVaultMotion(state, entity) {
-  if (!isIlexArkEntity(entity) || entity.alive === false || state?.entities?.get(entity.id) !== entity) return null;
-  const restore = state.render?.continueAdmission;
-  const raw = entity.ilexArkMotionFrame ?? (restore?.admission === state.render?.admissionRunGeneration
-    ? restore?.picture?.ilexArkMotionFrame : undefined);
-  if (typeof raw !== 'string') return null;
-  let motion = mirroredVaultMotion.get(entity);
-  if (motion?.raw !== raw) {
-    const match = /^(\d+):(\d+):(\d+)$/.exec(raw);
-    if (!match || Number(match[3]) >= (1 << ILEX_VAULT_IDS.length)) return null;
-    const mask = Number(match[3]);
-    motion = { raw, id: Number(match[1]), life: Number(match[2]), frame: { nativeBodyReady: true,
-      attachedVaultIds: ILEX_VAULT_IDS.filter((_id, index) => (mask & (1 << index)) !== 0) } };
-    mirroredVaultMotion.set(entity, motion);
-  }
-  return motion.id === entity.id && motion.life === entity.occupantGeneration ? motion.frame : null;
-}

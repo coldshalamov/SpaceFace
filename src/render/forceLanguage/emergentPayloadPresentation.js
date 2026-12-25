@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { EMERGENT_POOL, EMERGENT_TUNING } from '../../data/emergentPrimitives.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { worldNowFor } from '../worldFrame.js';
+import { finite } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const COLORS = { sticky: 0xdb9d49, primer: 0x6adce7, grav: 0xa691dc, mass: 0xf2c591,
   polarity: 0x6aaed7, hijack: 0xd99455, gong: 0xdab570, quantum: 0xb7a2ec,
   shrapnel: 0x927760, spring: 0xb4a3d2, link: 0x86cbc7 };

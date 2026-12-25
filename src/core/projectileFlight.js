@@ -183,21 +183,33 @@ const boltFields = {
 // table slot. Keep only a view for the ordered world index, fields, attack
 // listeners and saves. Its world-space vectors also retain the final pose
 // after a row is freed. Local f32 flight still has one owner below.
-export function makeGunBoltView(spec, id) {
+export function makeGunBoltView(spec, id, bindOnPublish = false) {
   const pos = new SimVector3().copy(spec.pos);
-  return {
+  // Core stamps the life before admitting the row. Install column accessors
+  // directly there to avoid converting own data fields to getters.
+  const bolt = {
     id, type: 'projectile', alive: true,
     pos, prevPos: pos.clone(), vel: new SimVector3().copy(spec.vel),
     rot: spec.rot, prevRot: spec.rot, angVel: 0,
     bank: 0, prevBank: 0, pitch: 0, prevPitch: 0,
     mass: spec.mass, hull: 1, hullMax: 1, collides: true, collisionMask: DEFAULT_MASK.projectile,
-    team: spec.team, ownerId: spec.ownerId, factionId: spec.factionId,
-    flags: { boosting: false, docked: false, invuln: false, noInterp: false },
-    ttl: spec.ttl, radius: spec.radius, data: spec.data,
+    factionId: spec.factionId, data: spec.data,
   };
+  if (!bindOnPublish || spec.data?.kind !== 'bullet') {
+    bolt.team = spec.team;
+    bolt.ownerId = spec.ownerId;
+    bolt.flags = gunFlags();
+    bolt.ttl = spec.ttl;
+    bolt.radius = spec.radius;
+  }
+  return bolt;
 }
 
-export function bindBoltColumns(entity, tick = 0, store = null) {
+function gunFlags() {
+  return { boosting: false, docked: false, invuln: false, noInterp: false };
+}
+
+export function bindBoltColumns(entity, tick = 0, store = null, gun = null) {
   if (entity.type !== 'projectile') return;
   const bullet = entity.data?.kind === 'bullet';
   store ||= boltStores.get(entity) || null;
@@ -206,17 +218,19 @@ export function bindBoltColumns(entity, tick = 0, store = null) {
     throw new Error('bindBoltColumns requires an owning ProjectileStore');
   }
   if (!bullet) { store.admit(entity); return; }
-  const life = entity.ttl, radius = entity.radius;
+  const source = gun || entity;
+  const life = source.ttl, radius = source.radius;
   const slot = store.alloc(entity);
   store.columnBound[slot] = true; store.boundCount++;
   store.life[slot] = life; store.radius[slot] = radius; store.spawnTick[slot] = tick;
   store.damage[slot] = entity.data.damage || 0;
-  store.team[slot] = entity.team; store.owner[slot] = entity.ownerId; store.flags[slot] = entity.flags;
+  store.team[slot] = source.team; store.owner[slot] = source.ownerId;
+  store.flags[slot] = gun ? gunFlags() : entity.flags;
   boltStores.set(entity, store);
   dataStores.set(entity.data, store);
   dataSlots.set(entity.data, slot);
   Object.defineProperties(entity.data, dataFields);
-  if (Object.hasOwn(entity, 'team') && Object.hasOwn(entity, 'ownerId') && Object.hasOwn(entity, 'flags')) {
+  if (gun || (Object.hasOwn(entity, 'team') && Object.hasOwn(entity, 'ownerId') && Object.hasOwn(entity, 'flags'))) {
     Object.defineProperties(entity, boltFields);
   } else {
     for (const key in boltFields) {
@@ -226,36 +240,42 @@ export function bindBoltColumns(entity, tick = 0, store = null) {
   store.admit(entity);
 }
 
-// Volley siblings share a lineage budget. Keep each sibling's slot in sync so retiring
-// any one bolt does not retire the budget still used by the others. Groups and
-// their column writes are scoped to the store that owns the bolt.
+// The remaining-action object is shared by a volley. Install the same
+// accessors on every budget and mirror writes only to its still-bound slots.
+const attackBudgets = new WeakMap();
+function budgetField(column) {
+  return {
+    enumerable: true, configurable: true,
+    get() { return attackBudgets.get(this)[column]; },
+    set(value) {
+      const group = attackBudgets.get(this);
+      group[column] = value;
+      if (!group.owner) return;
+      const values = group.owner[column];
+      for (const slot of group.slots) values[slot] = value;
+    },
+  };
+}
+const pierceBudget = budgetField('pierceLeft'), bounceBudget = budgetField('bounceLeft');
+
 export function bindBoltAttackRuntime(entity, runtime, store = null) {
-  const slot = entity?._slot;
+  const slot = entity?._slot, remaining = runtime?.remaining;
   const owner = store || boltStores.get(entity);
-  if (!owner || !runtime?.remaining || !owner.columnBound[slot] || owner.entities[slot] !== entity) return;
-  let group = owner.attackGroups.get(runtime);
-  if (!group) {
-    const remaining = runtime.remaining;
-    group = { members: new Set(), values: { pierceLeft: remaining.pierces, bounceLeft: remaining.bounces } };
-    owner.attackGroups.set(runtime, group);
-    for (const [property, column] of [['pierces', 'pierceLeft'], ['bounces', 'bounceLeft']]) {
-      Object.defineProperty(remaining, property, {
-        enumerable: true, configurable: true,
-        get() {
-          return group.values[column];
-        },
-        set(value) {
-          group.values[column] = value;
-          for (const bolt of group.members) {
-            const memberSlot = bolt?._slot;
-            if (memberSlot != null && owner.entities[memberSlot] === bolt) owner[column][memberSlot] = value;
-          }
-        },
-      });
-    }
+  if (!owner || !remaining || !owner.columnBound[slot] || owner.entities[slot] !== entity) return;
+  let group = attackBudgets.get(remaining);
+  if (!group || group.owner !== owner) {
+    group = { owner, slots: [], pierceLeft: remaining.pierces, bounceLeft: remaining.bounces };
+    attackBudgets.set(remaining, group);
+    Object.defineProperty(remaining, 'pierces', pierceBudget);
+    Object.defineProperty(remaining, 'bounces', bounceBudget);
   }
-  group.members.add(entity); owner.boltAttackGroups.set(entity, group);
-  owner.pierceLeft[slot] = group.values.pierceLeft; owner.bounceLeft[slot] = group.values.bounceLeft;
+  if (owner.attackGroups[slot] !== group) {
+    owner.unbindAttack(slot);
+    owner.attackGroups[slot] = group;
+    group.slots.push(slot);
+  }
+  owner.pierceLeft[slot] = group.pierceLeft;
+  owner.bounceLeft[slot] = group.bounceLeft;
 }
 
 export function projectileDamage(entity) {
@@ -274,8 +294,6 @@ export function freeProjectileSlot(entity, store = null) {
     return;
   }
   owner.retire(entity);
-  const group = owner.boltAttackGroups.get(entity);
-  if (group) { group.members.delete(entity); owner.boltAttackGroups.delete(entity); }
   const slot = entity?._slot;
   if (slot != null && owner.entities[slot] === entity) owner.free(slot);
   boltStores.delete(entity);
@@ -329,14 +347,22 @@ function cleanupUnboundFlightRows(store, ctx) {
 /** Fly the live ordered projectile span and publish the result to each entity. */
 export function flyProjectiles(list, ctx) {
   const store = resolveFlightStore(list, ctx);
-  const { steps, substeps, h, ox, oz } = ctx;
+  const { steps, substeps, h, ox, oz, inputs } = ctx;
   // Bound bullets are freed at despawn. Only legacy special ordnance can vanish
   // without releasing its row, so clean only the tracked unbound set.
   const seen = ++store.epoch;
   store.ox = ox; store.oz = oz;
   cleanupUnboundFlightRows(store, ctx);
+  const lane = Array.isArray(list) ? list : null;
+  const useOrdered = store.adopted && !(store.active.length === 0 && lane && lane.length > 0);
+  // The owned inbox and the numeric kernel never replace a projectile.
+  // A callback, custom kernel or excluded ordnance keeps the validating walk.
+  let preparedSpan = useOrdered && inputs && !ctx.fly;
   const prepare = (e, boundSlot) => {
-    if (!e || !e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) return;
+    if (!e || !e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) {
+      preparedSpan = false;
+      return;
+    }
     const pos = e.pos, vel = e.vel;
     const lx = (+pos.x || 0) - ox, lz = (+pos.z || 0) - oz;
     let slot = boundSlot >= 0 ? boundSlot : e._slot;
@@ -371,36 +397,51 @@ export function flyProjectiles(list, ctx) {
         store.vx[slot] = fr(gx); store.vz[slot] = fr(gz);
       }
     }
-    const command = ctx.consumeCommand(e);
-    if (command && command.impulses && command.impulses.length) {
-      const invMass = fr(1 / fr(ctx.massOf(e)));
-      for (const impulse of command.impulses) {
-        store.vx[slot] = fr(store.vx[slot] + fr(fr(+impulse.x || 0) * invMass));
-        store.vz[slot] = fr(store.vz[slot] + fr(fr(+impulse.z || 0) * invMass));
-      }
-    }
-    const cont = ctx.consumeContinuation(e);
+    const command = inputs ? ctx.consumeCommand(e, inputs) : ctx.consumeCommand(e);
+    const cont = inputs ? inputs.continuation : ctx.consumeContinuation(e);
     if (cont) {
       store.x[slot] = fr(lx); store.z[slot] = fr(lz);
       store.vx[slot] = fr(+cont.velocity.x || 0); store.vz[slot] = fr(+cont.velocity.z || 0);
       store.rot[slot] = quantizedYaw(wrapAngle(cont.yaw));
+    } else if (command?.impulses?.length) {
+      // A continuation supersedes queued pushes. Only credit a redirect that
+      // reached the actual f32 flight columns before collision resolution.
+      const invMass = fr(1 / fr(ctx.massOf(e)));
+      for (const impulse of command.impulses) {
+        const x = store.vx[slot], z = store.vz[slot];
+        store.vx[slot] = fr(x + fr(fr(+impulse.x || 0) * invMass));
+        store.vz[slot] = fr(z + fr(fr(+impulse.z || 0) * invMass));
+        if (e.data?.stuntProjectile && ctx.observeImpulse) {
+          preparedSpan = false;
+          ctx.observeImpulse(e, { x, z }, { x: store.vx[slot], z: store.vz[slot] },
+            impulse.provenance, impulse.tick ?? ctx.state.tick, impulse.kind, ctx.state);
+        }
+      }
     }
   };
-  const lane = Array.isArray(list) ? list : null;
-  const useOrdered = store.adopted && !(store.active.length === 0 && lane && lane.length > 0);
   if (useOrdered) store.visitOrdered(prepare);
   else if (lane) for (const e of lane) prepare(e, -1);
   if (!store.high) return;
   store.ensureColumns(store.high);
   if (store.lane) store.lane.run(store.high, steps, substeps, h);
   else (ctx.fly || flyBatch)(store.x, store.z, store.vx, store.vz, store.high, steps, substeps, h);
+  if (preparedSpan) {
+    // The first visit already checked life and slot ownership in spawn order.
+    // Its final compaction can remove tombstones but never reorder survivors.
+    for (const e of store.active) if (e) publishFlight(store, e, e._slot, ox, oz);
+    return;
+  }
   const writeBack = (e, boundSlot) => {
     if (!e || !e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) return;
     const slot = boundSlot >= 0 ? boundSlot : e._slot;
     if (slot == null || store.entities[slot] !== e) return;
-    e.pos.x = store.x[slot] + ox; e.pos.z = store.z[slot] + oz;
-    e.vel.x = store.vx[slot]; e.vel.z = store.vz[slot]; e.rot = store.rot[slot];
+    publishFlight(store, e, slot, ox, oz);
   };
   if (useOrdered) store.visitOrdered(writeBack);
   else if (lane) for (const e of lane) writeBack(e, -1);
+}
+
+function publishFlight(store, e, slot, ox, oz) {
+  e.pos.x = store.x[slot] + ox; e.pos.z = store.z[slot] + oz;
+  e.vel.x = store.vx[slot]; e.vel.z = store.vz[slot]; e.rot = store.rot[slot];
 }

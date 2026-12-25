@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compileVignette } from '../src/systems/vignetteInterpreter.js';
-import * as twelve from '../src/data/encounters/386-the-twelve-degrees.js';
+import lived from '../src/data/encounters/lived.generated.js';
+const twelve = lived.find(m => m.encounterOrder === 386);
 
 function world({ fittings = [], cargo = {} } = {}) {
   const state = {
@@ -55,9 +56,8 @@ function world({ fittings = [], cargo = {} } = {}) {
 }
 
 test('the generated share-heat choice stays shut without the heat lure', () => {
-  const source = readFileSync(new URL('../src/data/encounters/386-the-twelve-degrees.js', import.meta.url), 'utf8');
   const generator = readFileSync(new URL('../scripts/build-lived-vignettes.mjs', import.meta.url), 'utf8');
-  assert.equal(source.includes('"module": "mod_heat_lure_s"'), true);
+  assert.equal(twelve.default.choices[0].requires.module, 'mod_heat_lure_s');
   assert.equal(generator.includes("twelve_degrees"), true);
   assert.equal(generator.includes('mod_heat_lure_s'), true);
 

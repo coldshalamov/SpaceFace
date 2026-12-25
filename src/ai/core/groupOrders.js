@@ -13,11 +13,12 @@ export function planSquadMember(brain, tick, member, squad, perception, mindPlan
   if (!perception || !squadDirective) return null;
   // A wave hunt already supplies its own course.
   const mind = perception.self?.swarmHunt ? null : mindPlans?.get(member.id) ?? null;
-  const directive = applyEnemyMindDirective(
-    overrideDirectiveForWingOrder(squadDirective, perception, freeze), mind, freeze);
+  // Most held turns only retick the current controls. Defer normalizing
+  // wing assignments and building new orders until steering actually uses one.
   if (!due && priorDecision && brain.thinkPeriodTicks > 1) {
-    return steerHeld(brain, tick, priorDecision, perception, directive, priorDecision.combatDoctrine, mind, freeze);
+    return steerHeld(brain, tick, priorDecision, perception, squadDirective, priorDecision.combatDoctrine, mind, freeze);
   }
+  const directive = memberDirective(squadDirective, perception, mind, freeze);
   const doctrineId = normalizeCombatDoctrineId(directive.combatDoctrineId, perception.self && perception.self.combatDoctrineId);
   const retreatOrdered = directive.objective && directive.objective.kind === ObjectiveKind.RETREAT;
   const objectiveKind = directive.objective && directive.objective.kind;
@@ -61,7 +62,7 @@ export function planSquadMember(brain, tick, member, squad, perception, mindPlan
   if (!due && priorDecision && !retreatOrdered
     && !doctrineDecisionChanged(priorDecision.combatDoctrine, combatDoctrine)
     && !enemyMindDecisionChanged(priorDecision.enemyMind || null, mind)) {
-    return steerHeld(brain, tick, priorDecision, perception, directive, combatDoctrine, mind, freeze);
+    return steerHeld(brain, tick, priorDecision, perception, squadDirective, combatDoctrine, mind, freeze, directive);
   }
 
   const effectiveDirective = applyDoctrineOrder(directive, combatDoctrine, mind, freeze);
@@ -94,7 +95,11 @@ export function planSquadMember(brain, tick, member, squad, perception, mindPlan
   });
 }
 
-function steerHeld(brain, tick, prior, perception, directive, doctrine, mind, freeze) {
+function memberDirective(order, perception, mind, freeze) {
+  return applyEnemyMindDirective(overrideDirectiveForWingOrder(order, perception, freeze), mind, freeze);
+}
+
+function steerHeld(brain, tick, prior, perception, squadDirective, doctrine, mind, freeze, directive) {
   const cached = retickDecision(prior, tick, doctrine);
   const mindAction = applyEnemyMindBehavior(cached.action, mind, freeze);
   const action = brain.shapeBehavior(mindAction, prior.entityId);
@@ -103,6 +108,7 @@ function steerHeld(brain, tick, prior, perception, directive, doctrine, mind, fr
     bindSteeringGoal(cached.maneuver, brain.maneuver);
     return cached;
   }
+  directive ??= memberDirective(squadDirective, perception, mind, freeze);
   const order = applyDoctrineOrder(directive, doctrine, mind, freeze);
   brain._applyFriendlySeparationTier(perception.self);
   const request = mind?.ownManeuver || authored ? brain.maneuver.plan({

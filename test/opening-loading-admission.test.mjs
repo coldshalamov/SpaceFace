@@ -137,8 +137,11 @@ function loadingOwnerFixture(eventBus) {
       openingLoadingModeResetAction, queueMicrotask, () => {}, releaseOpeningGraphPublication);
   const backStart = source.indexOf("onBus('game:exitToMenu'");
   const backEnd = source.indexOf("onBus('save:restoring'", backStart);
-  const back = new Function('onBus', 'state', 'dropLoadSession', 'return ' + source.slice(backStart, backEnd))
-    .call(owner, (_, callback) => callback, state, dropLoadSession);
+  // The exit-to-menu handler now also releases sector leases (1926c7bec1) and the canvas
+  // prefetch; supply those free names so the extracted slice runs against the real
+  // dropLoadSession retirement.
+  const back = new Function('onBus', 'state', 'dropLoadSession', 'releaseSectorLeases', 'releaseCanvasPrefetch', 'return ' + source.slice(backStart, backEnd))
+    .call(owner, (_, callback) => callback, state, dropLoadSession, () => {}, () => {});
   return { state, owner, player, spindle, pelican, distant, built, loadingListener, back };
 }
 
@@ -472,7 +475,14 @@ test('Continue rekeys a resident, reconciles and admits hulls without presenting
 });
 
 test('a faulted residency pass during loading is asked again instead of stranding the load', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // Only setTimeout is mocked. Fault parks read the monotonic clock, which mock timers cannot
+  // fake, so performance.now is stubbed and advanced by hand. Date stays real: the dispatcher
+  // sizes its retry timer against Date.now(), and a mocked epoch would push it seconds out.
+  const realPerfNow = performance.now.bind(performance);
+  let perfNow = realPerfNow();
+  performance.now = () => perfNow;
+  t.after(() => { performance.now = realPerfNow; });
   const { drain } = backgroundOnly(t);
   const warn = t.mock.method(console, 'warn', () => {});
   const { state, owner } = loadingOwnerFixture();
@@ -494,6 +504,7 @@ test('a faulted residency pass during loading is asked again instead of strandin
   await drain();
   assert.ok(passes >= 1, 'the residency pass ran and faulted');
   assert.equal(reconciled, 0);
+  perfNow += 1100;
   t.mock.timers.tick(1100);
   await drain();
   assert.ok(passes >= 2, 'the parked pass was asked again after its deadline');
@@ -1701,7 +1712,7 @@ test('final live-sector handover replaces only stale composition samples with a 
   const start = source.indexOf('let finalOpening = opening;');
   const end = source.indexOf('\n      } finally {', start);
   const reserveStart = source.indexOf('let leanManifestProof = null;');
-  const reserveEnd = source.indexOf('if (!recook && this._simHelpers)', reserveStart);
+  const reserveEnd = source.indexOf('if (this._simHelpers) requestDecodeRunwayPromote', reserveStart);
   const paceStart = source.indexOf('const yieldLiveSectorGpuSlice =');
   const paceEnd = source.indexOf('const yieldCookWork =', paceStart);
   assert.ok(paceStart > 0 && paceEnd > paceStart);
@@ -1716,7 +1727,7 @@ test('final live-sector handover replaces only stale composition samples with a 
     }) };
     const owner = { _meshes: new Map(), prepareOpeningFirstPicture: async () => true,
       _parkBoundedWarmRoots: () => ({ roots: 0, nodes: 0 }) }, rows = [];
-    const env = { state, opening: initial, recook: false, sectorId: 'helios',
+    const env = { state, opening: initial, sectorId: 'helios',
       resumed: null, upgrades: null, pending: null, cook: null, leftover: null,
       renderer: {}, scene: {}, cookSuperseded: {}, cookStale: () => false,
       prepareNow: () => 0, checkOpeningGpuResult,

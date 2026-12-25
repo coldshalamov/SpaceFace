@@ -18,11 +18,12 @@ import { injectOrrery } from './tokens.js';
 import { createSpring } from './motion.js';
 import { svg, arcD, polar } from './svg.js';
 import { voicePhrases } from './waveform.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-bardial-style';
 const BONE = '236 230 216';
 
-const CSS = `
+const buildStyles = () => `
 /* the dial has body: a luminous band (about 2.5:1 on the glass) under a 2px core, ticks cut through it */
 .orr-voicearc .orr-bardial__band { fill:none; stroke:rgb(${BONE} / .3); stroke-width:9px; stroke-linecap:butt; }
 .orr-voicearc .orr-bardial__core { fill:none; stroke:rgb(${BONE} / .62); stroke-width:2px; stroke-linecap:butt; }
@@ -48,8 +49,6 @@ const CSS = `
 html.sf-reduce-motion .orr-voicearc .orr-bardial__voice, html.sf-reduce-motion .orr-voicearc .orr-bardial__tick { transition:none; }
 `;
 
-const f = (n) => Math.round(n * 100) / 100;
-
 /**
  * The tick angles for `count` replies on a dial of radius R: top reply first, clockwise order reversed so the list
  * reads down the dial. `mid` is the dial's centre angle (degrees, 0 at twelve, clockwise; 270 is the left).
@@ -73,7 +72,7 @@ export function createReplyDial(voice, { replies = [], R = 0, angles = null, foc
   if (!voice || !voice.layer || !replies.length) return null;
   const doc = voice.layer.ownerDocument;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   const { cx, cy, r, from, to, n, scale } = voice;
   const rad = R > 0 ? R : voice.reach + 26 + 10 * scale;
   const leanOf = (i) => (Array.isArray(leans) ? (leans[i] > 0 ? 1 : leans[i] < 0 ? -1 : 0) : 0);
@@ -89,7 +88,7 @@ export function createReplyDial(voice, { replies = [], R = 0, angles = null, foc
   let dMinor = '';
   for (let a = lo - pad + 1.25; a <= hi + pad - 1.2; a += 2.5) {
     const [x0, y0] = polar(cx, cy, rad - 4.5, a); const [x1, y1] = polar(cx, cy, rad - 1, a);
-    dMinor += `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)} `;
+    dMinor += `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)} `;
   }
   g.appendChild(svg('path', { d: dMinor, class: 'orr-bardial__minor' }));
   // one major tick per reply, cut through the band and out toward its words
@@ -98,14 +97,14 @@ export function createReplyDial(voice, { replies = [], R = 0, angles = null, foc
     const [x0, y0] = polar(cx, cy, rad - 4.5, a); const [x1, y1] = polar(cx, cy, rad + 11, a);
     const [x, y] = polar(cx, cy, rad, a);
     ticks.push({ x, y, ox: x1, oy: y1 });
-    const t = svg('path', { d: `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`, class: 'orr-bardial__tick' });
+    const t = svg('path', { d: `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`, class: 'orr-bardial__tick' });
     g.appendChild(t);
     return t;
   });
   // the reply's numeral rides past its tick, so the dial reads as the replies, not an ornament
   const numEls = at.map((a, i) => {
     const [nx, ny] = polar(cx, cy, rad + 22, a);
-    const t = svg('text', { x: f(nx), y: f(ny), class: 'orr-bardial__num' });
+    const t = svg('text', { x: round2(nx), y: round2(ny), class: 'orr-bardial__num' });
     t.textContent = String(i + 1);
     g.appendChild(t);
     return t;
@@ -124,7 +123,7 @@ export function createReplyDial(voice, { replies = [], R = 0, angles = null, foc
       // reaching deeper than hers so the two never read as one fringe
       const L = len <= 4 ? Math.max(3, Math.round(4 * scale)) : len * scale * 1.1;
       const [x0, y0] = polar(cx, cy, r - 10, a); const [x1, y1] = polar(cx, cy, r - 10 - L, a);
-      d += `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)} `;
+      d += `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)} `;
     }
     const vg = svg('g', { class: 'orr-bardial__voice' });
     vg.appendChild(svg('path', { d, class: 'orr-bardial__voice-halo' }));
@@ -136,12 +135,12 @@ export function createReplyDial(voice, { replies = [], R = 0, angles = null, foc
 
   // the cursor, drawn at twelve o'clock and swung round the shared centre
   const cur = svg('g', { class: 'orr-bardial__cursor' });
-  const nd = `M ${f(cx)} ${f(cy - rad - 12)} L ${f(cx)} ${f(cy - rad + 8)}`;
+  const nd = `M ${round2(cx)} ${round2(cy - rad - 12)} L ${round2(cx)} ${round2(cy - rad + 8)}`;
   cur.appendChild(svg('path', { d: nd, class: 'orr-bardial__needle-bloom' }));
   cur.appendChild(svg('path', { d: nd, class: 'orr-bardial__needle' }));
   // the notched chevron (the Hand's own glyph), inside the dial, pointing at her voice
   const ty = cy - rad + 10;
-  const chev = `M ${f(cx - 5.5)} ${f(ty)} L ${f(cx)} ${f(ty + 11)} L ${f(cx + 5.5)} ${f(ty)} L ${f(cx)} ${f(ty + 3)} Z`;
+  const chev = `M ${round2(cx - 5.5)} ${round2(ty)} L ${round2(cx)} ${round2(ty + 11)} L ${round2(cx + 5.5)} ${round2(ty)} L ${round2(cx)} ${round2(ty + 3)} Z`;
   cur.appendChild(svg('path', { d: chev, class: 'orr-bardial__chev-bloom' }));
   cur.appendChild(svg('path', { d: chev, class: 'orr-bardial__chev' }));
   g.appendChild(cur);
@@ -150,7 +149,7 @@ export function createReplyDial(voice, { replies = [], R = 0, angles = null, foc
   g.appendChild(hit);
   voice.layer.appendChild(g);
 
-  const place = (a) => cur.setAttribute('transform', `rotate(${f(a)} ${f(cx)} ${f(cy)})`);
+  const place = (a) => cur.setAttribute('transform', `rotate(${round2(a)} ${round2(cx)} ${round2(cy)})`);
   let index = Math.max(0, Math.min(at.length - 1, focus | 0));
   const spring = createSpring({ value: at[index], preset: 'swing', onUpdate: place });
   place(at[index]);

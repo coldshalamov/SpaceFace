@@ -1,6 +1,7 @@
 // BLACKBOX RUNS: a bounded, connected physical expedition. This is geometry and
 // seeded data only. Entity creation, forces, cargo custody and rewards have owners.
 import { hash32, mulberry32 } from '../../core/rng.js';
+import { finiteXZ, distXZ, wrapAngleAtan2 } from '../../core/math.js';
 
 export const EXPEDITION_LAYOUT_VERSION = 1;
 export const MAX_EXPEDITION_BODIES = 40;
@@ -30,10 +31,7 @@ const INTERACTIVE_ASSETS = Object.freeze({
   debris: 'places/place_aftermath_frag_strut_shard.glb',
 });
 
-const finitePoint = point => !!point && Number.isFinite(point.x) && Number.isFinite(point.z);
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clonePoint = p => ({ x: p.x, z: p.z });
-const normalizeAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 export function expeditionSegmentDistance(point, a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
@@ -49,7 +47,7 @@ export function expeditionPointToWorld(point, origin = { x: 0, z: 0 }, rotation 
 
 /** Pure, stable descriptor. It is safe to generate again from a saved identity. */
 export function generateExpeditionLayout({ seed = 4242, siteId = 'blackbox_vesta', origin = { x: 0, z: 0 }, rotation = 0, variant } = {}) {
-  if (!Number.isFinite(seed) || !finitePoint(origin) || !Number.isFinite(rotation)) {
+  if (!Number.isFinite(seed) || !finiteXZ(origin) || !Number.isFinite(rotation)) {
     throw new TypeError('BLACKBOX RUNS layout requires a finite seed, origin and rotation');
   }
   if (typeof siteId !== 'string' || !/^[a-zA-Z0-9_:-]{1,100}$/.test(siteId)) {
@@ -62,7 +60,7 @@ export function generateExpeditionLayout({ seed = 4242, siteId = 'blackbox_vesta
     : typeof variant === 'number' ? EXPEDITION_VARIANTS[variant]
       : EXPEDITION_VARIANTS.find(row => row.id === variant);
   if (!selected) throw new RangeError('Unknown BLACKBOX RUNS layout variant');
-  const angle = normalizeAngle(rotation);
+  const angle = wrapAngleAtan2(rotation);
   const place = p => expeditionPointToWorld(p, origin, angle);
   const vector = p => expeditionPointToWorld(p, { x: 0, z: 0 }, angle);
   const centered = selected.centers.map(([x, z], index) => ({
@@ -76,7 +74,7 @@ export function generateExpeditionLayout({ seed = 4242, siteId = 'blackbox_vesta
     bodyRows.push({ key, role, position: place(position),
       radius, collisionRadius: radius, mass, hull, type: options.anchored ? 'fx' : 'payload',
       anchored: false, modelId: options.anchored ? 'anchor_bumper' : 'ferro_crate',
-      assetId: null, compartmentId: null, ...options, rot: normalizeAngle(angle + (options.rot || 0)) });
+      assetId: null, compartmentId: null, ...options, rot: wrapAngleAtan2(angle + (options.rot || 0)) });
   };
   const compartments = centered.map((center, index) => {
     // The torn port/starboard corners leave real 80wu service breaches between
@@ -248,30 +246,30 @@ export function validateExpeditionLayout(layout) {
     return { ok: false, errors: [...errors, 'layout work budget exceeded'], metrics };
   }
   if (rooms.length !== 3) errors.push('expected three connected compartments');
-  if (rooms.some(room => !room || typeof room.id !== 'string' || !finitePoint(room.center))) errors.push('invalid compartment descriptor');
-  if (!finitePoint(layout.receiver?.position) || !(layout.receiver.radius >= EXPEDITION_TOW_CLEARANCE)) errors.push('receiver clearance missing');
-  if (!finitePoint(layout.entry)) errors.push('entry missing');
-  if (!finitePoint(layout.bounds?.center) || !(layout.bounds.radius > 0 && layout.bounds.radius <= 2000)) errors.push('invalid layout bounds');
+  if (rooms.some(room => !room || typeof room.id !== 'string' || !finiteXZ(room.center))) errors.push('invalid compartment descriptor');
+  if (!finiteXZ(layout.receiver?.position) || !(layout.receiver.radius >= EXPEDITION_TOW_CLEARANCE)) errors.push('receiver clearance missing');
+  if (!finiteXZ(layout.entry)) errors.push('entry missing');
+  if (!finiteXZ(layout.bounds?.center) || !(layout.bounds.radius > 0 && layout.bounds.radius <= 2000)) errors.push('invalid layout bounds');
   const keys = new Set();
   for (const body of bodies) {
     if (!body || typeof body.key !== 'string' || keys.has(body.key)) { errors.push('duplicate or missing body key'); continue; }
     keys.add(body.key);
-    if (!finitePoint(body.position) || !Number.isFinite(body.rot)
+    if (!finiteXZ(body.position) || !Number.isFinite(body.rot)
       || !(body.radius > 0 && body.radius <= 32) || !(body.mass > 0 && body.mass <= 10000)
       || !(body.hull > 0 && body.hull <= 100000)) errors.push(`invalid body ${body.key}`);
     if (!Number.isFinite(body.collisionRadius) || body.collisionRadius < body.radius || body.collisionRadius > 48) {
       errors.push(`invalid collision envelope ${body.key}`);
     }
-    if (finitePoint(body.position) && finitePoint(layout.bounds?.center)
-      && distance(body.position, layout.bounds.center) + body.radius > layout.bounds.radius + 1e-7) errors.push(`out-of-bounds body ${body.key}`);
+    if (finiteXZ(body.position) && finiteXZ(layout.bounds?.center)
+      && distXZ(body.position, layout.bounds.center) + body.radius > layout.bounds.radius + 1e-7) errors.push(`out-of-bounds body ${body.key}`);
   }
   if (errors.length) return { ok: false, errors, metrics: { ...metrics, minStaticClearance: 0, minExteriorClearance: 0 } };
   for (let index = 0; index < bodies.length; index++) {
     const a = bodies[index];
-    if (!finitePoint(a.position)) continue;
+    if (!finiteXZ(a.position)) continue;
     for (let next = index + 1; next < bodies.length; next++) {
       const b = bodies[next];
-      if (finitePoint(b.position) && distance(a.position, b.position) + 1e-7 < a.radius + b.radius) {
+      if (finiteXZ(b.position) && distXZ(a.position, b.position) + 1e-7 < a.radius + b.radius) {
         errors.push(`initial overlap ${a.key}/${b.key}`);
       }
     }
@@ -280,7 +278,7 @@ export function validateExpeditionLayout(layout) {
   const exterior = corridors.find(c => c?.id === 'exterior_tow_lane');
   for (const corridor of corridors) {
     if (!corridor || !Array.isArray(corridor.waypoints) || corridor.waypoints.length < 2 || corridor.waypoints.length > 12
-      || corridor.waypoints.some(p => !finitePoint(p)) || !Number.isFinite(corridor.halfWidth)
+      || corridor.waypoints.some(p => !finiteXZ(p)) || !Number.isFinite(corridor.halfWidth)
       || !(corridor.halfWidth >= EXPEDITION_TOW_CLEARANCE)
       || !Array.isArray(corridor.blockedBy) || corridor.blockedBy.length > MAX_EXPEDITION_BODIES) {
       errors.push(`invalid corridor ${corridor?.id || '?'}`); continue;
@@ -290,9 +288,9 @@ export function validateExpeditionLayout(layout) {
     if (allInitial) hasExterior = true;
     for (let index = 1; index < corridor.waypoints.length; index++) {
       const a = corridor.waypoints[index - 1], b = corridor.waypoints[index];
-      if (distance(a, b) < 1) errors.push(`degenerate corridor ${corridor.id}`);
+      if (distXZ(a, b) < 1) errors.push(`degenerate corridor ${corridor.id}`);
       for (const body of bodies) {
-        if ((!body.anchored && !allInitial) || !finitePoint(body.position)) continue;
+        if ((!body.anchored && !allInitial) || !finiteXZ(body.position)) continue;
         const clearance = expeditionSegmentDistance(body.position, a, b) - (body.collisionRadius || body.radius);
         if (body.anchored) metrics.minStaticClearance = Math.min(metrics.minStaticClearance, clearance);
         if (allInitial) metrics.minExteriorClearance = Math.min(metrics.minExteriorClearance, clearance);
@@ -307,29 +305,29 @@ export function validateExpeditionLayout(layout) {
   } };
   if (!hasExterior || !exterior?.permanent) errors.push('permanent exterior tow lane missing');
   if (!Array.isArray(layout.safeExterior) || layout.safeExterior.length !== exterior?.waypoints?.length
-    || layout.safeExterior.some((p, index) => !finitePoint(p) || !finitePoint(exterior?.waypoints?.[index])
-      || distance(p, exterior.waypoints[index]) > 1e-6)) errors.push('exterior navigation differs from certified route');
-  if (exterior?.waypoints?.length && finitePoint(layout.receiver?.position)
-    && distance(exterior.waypoints[0], layout.receiver.position) > 1e-6) errors.push('receiver detached from exterior route');
+    || layout.safeExterior.some((p, index) => !finiteXZ(p) || !finiteXZ(exterior?.waypoints?.[index])
+      || distXZ(p, exterior.waypoints[index]) > 1e-6)) errors.push('exterior navigation differs from certified route');
+  if (exterior?.waypoints?.length && finiteXZ(layout.receiver?.position)
+    && distXZ(exterior.waypoints[0], layout.receiver.position) > 1e-6) errors.push('receiver detached from exterior route');
   for (const room of rooms) {
     const exit = corridors.find(c => c?.id === `${room.id}_exit`);
-    const connectsRoom = exit?.waypoints?.some(p => finitePoint(p) && finitePoint(room.center) && distance(p, room.center) < 1e-6);
+    const connectsRoom = exit?.waypoints?.some(p => finiteXZ(p) && finiteXZ(room.center) && distXZ(p, room.center) < 1e-6);
     const tail = exit?.waypoints?.at(-1);
-    const connectsExterior = finitePoint(tail) && exterior?.waypoints?.some(p => finitePoint(p) && distance(p, tail) < 1e-6);
+    const connectsExterior = finiteXZ(tail) && exterior?.waypoints?.some(p => finiteXZ(p) && distXZ(p, tail) < 1e-6);
     if (connectsRoom && connectsExterior) metrics.connectedRooms++;
     else errors.push(`compartment ${room.id} has no exterior escape`);
   }
   const spine = corridors.find(c => c?.id === 'connected_spine');
-  for (const room of rooms) if (!spine?.waypoints?.some(p => finitePoint(p) && finitePoint(room.center) && distance(p, room.center) < 1e-6)) {
+  for (const room of rooms) if (!spine?.waypoints?.some(p => finiteXZ(p) && finiteXZ(room.center) && distXZ(p, room.center) < 1e-6)) {
     errors.push(`compartment ${room.id} detached from interior spine`);
   }
   if (!Array.isArray(layout.loot) || layout.loot.length !== 2
     || layout.loot[0]?.id !== 'blackbox' || layout.loot[1]?.id !== 'core') errors.push('physical cargo sources missing');
   for (const loot of (Array.isArray(layout.loot) ? layout.loot.slice(0, 2) : [])) {
     const body = bodies.find(row => row.key === loot.bodyKey);
-    if (!body || !finitePoint(loot.position) || distance(body.position, loot.position) > 1e-6) errors.push(`cargo body missing ${loot.id}`);
+    if (!body || !finiteXZ(loot.position) || distXZ(body.position, loot.position) > 1e-6) errors.push(`cargo body missing ${loot.id}`);
     const anchor = bodies.find(row => row.key === loot.anchorKey);
-    if (!anchor?.anchored || !body || distance(anchor.position, body.position) > 40) errors.push(`physical cargo anchor missing ${loot.id}`);
+    if (!anchor?.anchored || !body || distXZ(anchor.position, body.position) > 40) errors.push(`physical cargo anchor missing ${loot.id}`);
   }
   if (!Number.isFinite(metrics.minStaticClearance)) metrics.minStaticClearance = 0;
   if (!Number.isFinite(metrics.minExteriorClearance)) metrics.minExteriorClearance = 0;

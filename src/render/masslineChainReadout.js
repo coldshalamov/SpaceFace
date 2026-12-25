@@ -18,6 +18,8 @@
 // accepted event payloads and presented positions; sim/physics/wreck/save ownership stay
 // with their existing modules.
 
+import { finite } from '../core/math.js';
+
 const MAX_INDEXED_QUADS = 16383; // 4 vertices each, the Uint16 index ceiling.
 
 export const CHAIN_READOUT_NODE_CAP = 8;
@@ -368,9 +370,6 @@ export function writeMasslineChainReadoutGeometry(out, record, plan) {
   return out;
 }
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 function clamp01(value) {
   return clamp(value, 0, 1);
 }

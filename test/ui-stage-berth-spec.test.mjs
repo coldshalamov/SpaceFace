@@ -138,6 +138,52 @@ test('Works restores the host on a failed composite and retires on context loss'
   assert.equal(presentUiStage({ state }), false);
 });
 
+test('Works bloom covers the full filter footprint on odd targets and leaves flight unscissored', (t) => {
+  const { renderer, board } = worksHost();
+  const graph = new SpaceRenderGraph(renderer, {
+    bloom: true, bloomLevels: 2, ao: false, renderScale: 1, packedHdr: 'off',
+  });
+  t.after(() => graph.dispose());
+  const size = { width: 1279, height: 751 };
+  graph.setSize(size.width, size.height);
+  const rect = { x: 404, y: 203, width: 438, height: 220 };
+  const passes = [];
+  renderer.render = (scene) => {
+    const target = renderer.target;
+    if (!graph.bloomTargets.includes(target)) return;
+    const { width, height } = target;
+    assert.deepEqual(target.viewport.toArray(), [0, 0, width, height]);
+    const clip = target.scissorTest ? target.scissor : target.viewport;
+    passes.push({ x: clip.x, y: clip.y, w: clip.z, h: clip.w, width, height,
+      down: scene.children[0].material === graph.bloomDownsampleMaterial });
+  };
+  const draw = () => graph.renderSceneViewport(board.scene, board.camera, rect, size);
+  assert.equal(draw(), true);
+  assert.equal(passes.length, 7);
+  assert.ok(passes.every((p) => p.w * p.h < p.width * p.height));
+  // At either edge of each destination, even the outermost sample and
+  // both its linear neighbours must have been written this frame.
+  let dest = { ...size, x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+  for (const src of passes.reverse()) {
+    const reach = dest.down === undefined ? 0 : dest.down ? 2 : 1;
+    for (const [axis, span, size] of [['x', 'w', 'width'], ['y', 'h', 'height']]) {
+      const start = dest[axis] + 0.5;
+      const end = dest[axis] + dest[span] - 0.5;
+      const first = Math.floor(start * src[size] / dest[size] - 0.5) - reach;
+      const last = Math.floor(end * src[size] / dest[size] - 0.5) + reach + 1;
+      assert.ok(src[axis] <= Math.max(0, first));
+      assert.ok(src[axis] + src[span] > Math.min(src[size] - 1, last));
+    }
+    dest = src;
+  }
+  renderer.render = () => {
+    if (graph.bloomTargets.includes(renderer.target)) throw new Error('bloom interrupted');
+  };
+  assert.throws(draw, /bloom interrupted/);
+  renderer.render = () => assert.equal(renderer.target.scissorTest, false);
+  assert.equal(graph._renderBloom(), true);
+});
+
 test('main graph scopes the world before drawing and bypasses the full-display flight hook', () => {
   const { renderer, board, snapshot } = worksHost();
   const graph = new SpaceRenderGraph(renderer, { bloom: false, ao: true, renderScale: 1, packedHdr: 'off' });

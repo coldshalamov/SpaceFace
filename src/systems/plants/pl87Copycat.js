@@ -1,6 +1,7 @@
 // PL-87 Copycat — a kid in a skiff sees your slingshot kill and tries it. First they
 // spin right out. Later, somewhere else, they try again — and land it. Applaud.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { holdPlantOffer } from './plantOffer.js';
 
 export const PL87_TRIED_EVENT = 'plants:pl87:triedAndFailed';
@@ -26,21 +27,14 @@ export const pl87Copycat = {
   name: 'plants87',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._kidId = null;
     this._phase = 'idle'; // idle -> watching -> waiting -> landed
     this._sawAt = -1;
     this._sawSector = null;
     this._applauded = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     const tryApplaud = () => {
       const state = this.state;
       if (!state || this._applauded || this._phase !== 'landed') return;

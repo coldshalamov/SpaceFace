@@ -225,14 +225,17 @@ export function plumeStutter(entityId, simSeconds, tier, reducedFlash = false) {
   return 0.55 + 0.45 * r;
 }
 
+export function lampFlickerStep(simSeconds, reducedFlash) {
+  return reducedFlash ? 0 : Math.floor(simSeconds * 11);
+}
+
 /**
  * Lamp brightness multiplier 0..1 for a damaged or helm-less body's running lights.
  * `severity` 0..1 (tier or tumble); at 0 the lamp is steady.
  */
 export function lampFlicker(entityId, simSeconds, severity, reducedFlash = false) {
   if (!(severity > 0)) return 1;
-  const step = Math.floor(simSeconds * 11);
-  const r = seed01(entityId, reducedFlash ? 0 : step, 21);
+  const r = seed01(entityId, lampFlickerStep(simSeconds, reducedFlash), 21);
   const swing = (reducedFlash ? 0.15 : 0.7) * (severity > 1 ? 1 : severity);
   return r < 0.3 ? 1 - swing : 1 - swing * 0.2 * r;
 }

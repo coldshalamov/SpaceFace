@@ -138,14 +138,13 @@ export function willEntityEnterAuthoredUpgradeRunway(entity, state, {
   })();
   if (surface <= glass) return true;
   if (distance <= 0) return false;
+  // Crossing traffic inside decode range needs its mesh even at zero closing speed.
+  if (surface <= prefetch) return true;
 
   const entityVel = closingVelocity(entity, state);
   const relativeX = (Number(player.vel?.x) || 0) - entityVel.x;
   const relativeZ = (Number(player.vel?.z) || 0) - entityVel.z;
   const closingSpeed = (dx * relativeX + dz * relativeZ) / distance;
-  // Already inside the 4s authored decode radius: start decode even if the contact is sliding
-  // along the rim (closing speed <= 1). That skip was a late-pop hole for crossing traffic.
-  if (surface <= prefetch) return true;
   if (closingSpeed <= 1) return false;
 
   const horizon = Math.max(0, Number(horizonSeconds) || 0);

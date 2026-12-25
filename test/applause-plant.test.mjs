@@ -13,7 +13,7 @@ import {
 import {
   computeStationDockLampFlash,
   applyStationDockLampFlash,
-} from '../src/render/renderer.js';
+} from '../src/render/shipEffectPools.js';
 
 function makeStation(id = 'station_helios', { x = 0, z = 0, name = 'Helios Prime', isGate = false } = {}) {
   return { id, type: 'station', alive: true, pos: { x, z }, radius: 72, data: { stationId: id, name, dockRadius: 72, isGate } };

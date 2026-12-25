@@ -4,10 +4,11 @@
 // live actor/target/route coordinates while that synchronous authority still exists, and retains
 // detached scalars in a small presentation pool. It never looks an entity up during update and it
 // never writes simulation state.
-import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
+import { CERES_ACTIVITY_SECTOR_ID } from '../data/openingTrafficSlots.js';
 import { NPC_JOB_SCHEMA } from '../systems/npcJobs.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { finiteXZ } from '../core/math.js';
 
 export const CERES_JOB_ACTION_RECEIPT_EVENT = 'traffic:jobActionReceipt';
 export const CERES_JOB_ACTION_RECEIPT_SCHEMA = 'spaceface.trafficJobActionReceipt.v1';
@@ -144,10 +145,6 @@ function exactCeresSectorAuthority(entity) {
   if (b != null) { present = true; if (b !== CERES_ACTIVITY_SECTOR_ID) return false; }
   if (c != null) { present = true; if (c !== CERES_ACTIVITY_SECTOR_ID) return false; }
   return present;
-}
-
-function finiteXZ(pos) {
-  return !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.z);
 }
 
 function exactEntityId(value) {

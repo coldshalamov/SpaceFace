@@ -19,11 +19,11 @@ import {
   VERGE_BARKS,
   VERGE_LAW_ZONE_RADIUS,
 } from '../data/factions/vergelayers.js';
+import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 import { MACHINE_SITES } from '../data/precursorMachines.js';
 import { rankForState } from './factions.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
-
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
+import { distSqXZ } from '../core/math.js';
 
 // The faction id the standing record and every repDelta intent uses.
 const VERGE_FACTION_ID = 'faction_verge_layers';
@@ -142,6 +142,11 @@ function vergeMachineKind(e) {
   const m = d.machine;
   return m && typeof m.kind === 'string' ? m.kind : null;
 }
+
+// Both machine formats are assigned in spawn specs. Use live list order for
+// ring crossings, nearest-post ties, permit issuers and returning wardens.
+const VERGE_MACHINE = registerEntityTag('vergeMachine', e => vergeMachineKind(e) != null);
+const machines = state => queryTagged(state, VERGE_MACHINE);
 
 function passiveSurveySite(siteId, kind) {
   return kind === 'surveyor_prism' && MACHINE_SITES[siteId]?.tease === true;
@@ -372,6 +377,7 @@ export const vergeCourt = {
     on('contraband:scanned', (p) => this._onContrabandScanned(p));
   },
 
+  /** The last pilot's marks are not this one's. */
   newGame() {
     this.state.verge = null;
     ensureVergeState(this.state);
@@ -382,12 +388,6 @@ export const vergeCourt = {
       try { off && off(); } catch { /* listener hygiene */ }
     }
     this._unsubs = [];
-  },
-
-  /** The last pilot's marks are not this one's. */
-  newGame() {
-    this.state.verge = null;
-    ensureVergeState(this.state);
   },
 
   // ── persistence: the whole record rides the save as one plain-JSON bag ──────
@@ -569,8 +569,7 @@ export const vergeCourt = {
     return { level, watch };
   },
 
-  _tickTreatment(state) {
-    const v = ensureVergeState(state);
+  _tickTreatment(state, v = ensureVergeState(state)) {
     const { level, watch } = this._treatmentTarget(state, v);
     if (watch !== v.watch.level) v.watch.level = watch;
     if (level !== v.treatment.level) {
@@ -583,20 +582,19 @@ export const vergeCourt = {
   },
 
   // ── checkpoints: crossing is logged, weighed and answered ─────────────────────
-  _tickCheckpoints(state, dt) {
-    const v = ensureVergeState(state);
+  _tickCheckpoints(state, dt, v = ensureVergeState(state)) {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
     if (player.flags && player.flags.docked === true) return;
     const level = v.treatment.level;
 
-    for (const m of state.entityList) {
+    for (const m of machines(state)) {
       if (!m || m.alive === false || m.id === player.id) continue;
       const cp = vergeCheckpointFor(m);
       if (!cp && !isPassiveSurvey(m)) continue;
       const d = m.data;
       const radius = cp?.radius ?? VERGE_BORDER.checkpointRadius;
-      const inside = m.pos && dist2(player.pos, m.pos) <= radius * radius;
+      const inside = m.pos && distSqXZ(player.pos, m.pos) <= radius * radius;
       const wasInside = d.cpInside === true;
       if (inside && !wasInside) {
         d.cpInside = true;
@@ -797,8 +795,7 @@ export const vergeCourt = {
     return { radius };
   },
 
-  _tickPermits(state, dt) {
-    const v = ensureVergeState(state);
+  _tickPermits(state, dt, v = ensureVergeState(state)) {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
 
@@ -820,12 +817,12 @@ export const vergeCourt = {
     }
 
     if (player.flags && player.flags.docked === true) return;
-    for (const m of state.entityList) {
+    for (const m of machines(state)) {
       if (!m || m.alive === false || m.id === player.id || !m.pos) continue;
       const issuer = this._permitIssuer(m);
       if (!issuer) continue;
       const d = m.data;
-      const inside = dist2(player.pos, m.pos) <= issuer.radius * issuer.radius;
+      const inside = distSqXZ(player.pos, m.pos) <= issuer.radius * issuer.radius;
       if (!inside) {
         if (d.permitDwell) d.permitDwell = 0;
         if (d.permitGreeted) d.permitGreeted = false;
@@ -949,8 +946,7 @@ export const vergeCourt = {
     this._log(state, VERGE_BORDER_LINES.escortDemand, 'Verge warden');
   },
 
-  _tickEscort(state, dt) {
-    const v = ensureVergeState(state);
+  _tickEscort(state, dt, v = ensureVergeState(state)) {
     const esc = v.escort;
     if (!esc) return;
     const player = state.entities.get(state.playerId);
@@ -967,7 +963,7 @@ export const vergeCourt = {
       if (Number.isFinite(esc.untilAt)) esc.untilAt += dt;
       return;
     }
-    const inside = dist2(player.pos, machine.pos) <= esc.holdR * esc.holdR;
+    const inside = distSqXZ(player.pos, machine.pos) <= esc.holdR * esc.holdR;
     if (!inside) {
       esc.graceUsed += dt;
       if (esc.graceUsed >= VERGE_BORDER.escortGraceS) {
@@ -1148,7 +1144,7 @@ export const vergeCourt = {
     // its emit-free phase (see _tickReturnToPost); every predicate below is
     // still re-read per row on the live refs, ties keep the first row in
     // list order. Without a list this is the original full walk.
-    for (const m of candidates || state.entityList) {
+    for (const m of candidates || machines(state)) {
       if (!m || m.alive === false || !m.pos || !m.data) continue;
       if (!vergeMachineIsMobile(m)) continue;
       const d = m.data;
@@ -1166,7 +1162,7 @@ export const vergeCourt = {
           rank = 1;                                          // same site, same kind
         } else {
           if (!r.kind || kind !== r.kind) continue;
-          if (dist2(m.pos, r) > VERGE_BORDER.returnClaimR * VERGE_BORDER.returnClaimR) continue;
+          if (distSqXZ(m.pos, r) > VERGE_BORDER.returnClaimR * VERGE_BORDER.returnClaimR) continue;
           rank = 2;                                          // a nameless warden at the post
         }
       }
@@ -1195,8 +1191,7 @@ export const vergeCourt = {
   // across a sector unload re-answers its post when the cast rematerializes —
   // the same occupant by (id, gen), a rematerialized one by the post's site
   // identity; a bare id recycle never satisfies the debt.
-  _tickReturnToPost(state, dt) {
-    const v = ensureVergeState(state);
+  _tickReturnToPost(state, dt, v = ensureVergeState(state)) {
     if (v.returns.length) {
       const curSector = state.world && state.world.currentSectorId;
       // R036 roster share: this reconcile emits nothing and calls no listener,
@@ -1216,7 +1211,7 @@ export const vergeCourt = {
         if (!m && (!r.sectorId || r.sectorId === curSector)) {
           if (!claimCandidates) {
             claimCandidates = [];
-            for (const c of state.entityList) {
+            for (const c of machines(state)) {
               if (!c || c.alive === false || !c.pos || !c.data) continue;
               if (!vergeMachineIsMobile(c)) continue;
               claimCandidates.push(c);
@@ -1235,7 +1230,7 @@ export const vergeCourt = {
         d.returnToPost = true;
       }
     }
-    for (const m of state.entityList) {
+    for (const m of machines(state)) {
       if (!m || m.alive === false || !m.pos) continue;
       const d = m.data;
       if (!d || d.returnToPost !== true) continue;
@@ -1266,8 +1261,7 @@ export const vergeCourt = {
     }
   },
 
-  _tickPursuit(state, dt) {
-    const v = ensureVergeState(state);
+  _tickPursuit(state, dt, v = ensureVergeState(state)) {
     const p = v.pursuit;
     if (!p) return;
     const player = state.entities.get(state.playerId);
@@ -1277,11 +1271,11 @@ export const vergeCourt = {
 
     // A filed crossing waits at the border: coming back inside any ring resumes it.
     if (p.status === 'crossed') {
-      for (const m of state.entityList) {
+      for (const m of machines(state)) {
         if (!m || m.alive === false) continue;
         const cp = vergeCheckpointFor(m);
         if (!cp) continue;
-        if (dist2(player.pos, m.pos) > cp.radius * cp.radius) continue;
+        if (distSqXZ(player.pos, m.pos) > cp.radius * cp.radius) continue;
         // The file moves to the warden that re-acquired — sector and mark both,
         // so a stale claim never rides a ring this pursuit no longer names.
         const prev = vergeEntityCurrent(state, p.machineId, p.gen);
@@ -1377,11 +1371,11 @@ export const vergeCourt = {
 
     // Voluntary submission: hold near-still beside any ring and the fine settles it.
     let nearRing = false;
-    for (const m of state.entityList) {
+    for (const m of machines(state)) {
       if (!m || m.alive === false) continue;
       const cp = vergeCheckpointFor(m);
       if (!cp) continue;
-      if (dist2(player.pos, m.pos) > VERGE_BORDER.pursuitSubmitR * VERGE_BORDER.pursuitSubmitR) continue;
+      if (distSqXZ(player.pos, m.pos) > VERGE_BORDER.pursuitSubmitR * VERGE_BORDER.pursuitSubmitR) continue;
       nearRing = true;
       const speed2 = player.vel ? player.vel.x * player.vel.x + player.vel.z * player.vel.z : 0;
       if (speed2 > 4) { p.submitS = 0; break; }
@@ -1558,14 +1552,14 @@ export const vergeCourt = {
 
   // ── Measure Engines weigh everything: true mass is the only testimony ──────────
   _tickMeasureEngines(state) {
-    for (const m of state.entityList) {
+    for (const m of machines(state)) {
       if (!m || m.alive === false || vergeMachineKind(m) !== 'measure') continue;
       const readR = Number(m.data.readR) || 500;
       for (const e of state.entityList) {
         if (!e || e.alive === false || e.id === m.id) continue;
         if (vergeMachineKind(e) != null) continue; // machines do not weigh machines
         if (!Number.isFinite(e.mass) || !e.pos || !m.pos) continue;
-        if (dist2(e.pos, m.pos) > readR * readR) continue;
+        if (distSqXZ(e.pos, m.pos) > readR * readR) continue;
         e.data = e.data || {};
         // The record already says the truth — re-stamping would only trade the
         // stamp back and forth between engines and every other reader of the
@@ -1594,8 +1588,7 @@ export const vergeCourt = {
         || !v.scans || typeof v.scans !== 'object') return false;
     if (v.violations.length || v.lawZones.length || v.permit || v.escort || v.pursuit
         || v.returns.length || v.scans.pendingPatrol != null) return false;
-    return !state.entityList.some((e) => e && e.alive !== false
-      && vergeMachineKind(e) != null);
+    return machines(state).length === 0;
   },
 
   /**
@@ -1621,22 +1614,22 @@ export const vergeCourt = {
     // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
     // call has none and probes for itself.
     if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
-    ensureVergeState(state);
+    const v = ensureVergeState(state);
     // Keep border posture current even without a machine. Dormant arenas need
     // no repeated machine walks; live authority and pending work do.
     if (this._dormant(state)) {
-      this._tickTreatment(state);
+      this._tickTreatment(state, v);
       return;
     }
     // Mass weigh-ins are an O(machines x bodies) census of stamps that only change on refit.
     if ((scans?.measure ?? dt) > 0) this._tickMeasureEngines(state);
     // Border authority: posture first so the rings answer with the standing in hand.
-    this._tickTreatment(state);
-    this._tickCheckpoints(state, dt);
-    this._tickPermits(state, dt);
-    this._tickEscort(state, dt);
-    this._tickPursuit(state, dt);
-    this._tickReturnToPost(state, dt);
+    this._tickTreatment(state, v);
+    this._tickCheckpoints(state, dt, v);
+    this._tickPermits(state, dt, v);
+    this._tickEscort(state, dt, v);
+    this._tickPursuit(state, dt, v);
+    this._tickReturnToPost(state, dt, v);
   },
 };
 

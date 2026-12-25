@@ -3,15 +3,19 @@
 ## Where to change the first frame
 
 - `renderer.js` connects the live scene, camera and loading session. Change which roots and pools appear in `openingScenePlan.js`. GPU preparation and final capture consume the same generator.
+- `shipEffectPools.js` owns instanced contact shadows, lamp flashes and shield shells. Import it directly when testing those effects. `worldFrame.js` supplies their clock. The VFX owner samples the camera radius once per frame.
 - `openingPlanCapture.js` retries a changed selection and rejects a superseded world before publishing the plan. Read the current cohort at publication because reopening a room can replace it. Test this through `createOpeningCapture` in `test/again-second-opening.test.mjs`.
 - `arenaSets/staticDeckGeometry.js` owns material compatibility, transforms, winding and UV copies. The deck builders choose the material and vertex cap. Only projected Foundry steel can omit authored UVs and tangents.
 
 ## Cooked places
 
 [The archetype cook](../../scripts/build-archetype-table.mjs) writes the level
-tables and a standalone set for the title and each Swarm arena under
-`assets/cooked/places/`. The `places` list in `archetypes.index.json` gives each
-file and its preset totals. The worker and renderer share the sorted union of
+tables and one inventory per title, arena or sector under `assets/cooked/places/`.
+Each inventory names its packages and gives each record a local tier and budget.
+Shared geometry and material descriptions live once in `archetypes.catalog.json`.
+Use `readCookedPlace(id)` from [cookedPlaces](../../scripts/lib/cookedPlaces.mjs) in tools
+and tests to expand one place. Flight uses only the cast in `archetypes.index.json`.
+The index also names each inventory and its preset totals. The worker and renderer share the sorted union of
 level and place keys through [archetypeKeys](../../src/data/archetypeKeys.js).
 Zero means unnamed. Regenerate with `node scripts/build-archetype-table.mjs`
 after editing the cast or its packages. The release gate runs the same cook

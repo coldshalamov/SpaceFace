@@ -5,7 +5,7 @@
 // Why it remembers velocities: a contact is published after the solver has answered it, so by then
 // a light body that met a ship has already stopped. The haul is judged by the speed it had going
 // into that step, which is what `rememberHaulVelocity` writes down just before physics runs.
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { HAUL, haulStrength } from '../data/haul.js';
 import { pilotHas } from '../data/pilotTree.js';

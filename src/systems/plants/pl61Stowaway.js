@@ -3,6 +3,7 @@
 // Invariants: deterministic (state.simTime); spawns through helpers.spawnEntity; dislodging is
 // a bounded impulse through the ordinary physics seam — never a hull write.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { entityIndexVersion } from '../../core/entityIndexRead.js';
 import {
   entityQueryVerifyEnabled, queryTagged, queryVersion, registerEntityTag, tagVersionKey,
@@ -46,11 +47,7 @@ export const pl61Stowaway = {
   name: 'plants61',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._riders = new Map(); // containerId -> { waspId, dropped }
     this._adopted = new Set(); // every container ever given a rider — dropped or not, never twice
     this._adoptedStrings = new Set(); // at most one stowaway per freight string
@@ -59,10 +56,7 @@ export const pl61Stowaway = {
     this._lastIndexVersion = -1;
     this._resetScanLatch();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('run:ended', () => this._clearAll());
     on('run:waveCleared', () => this._clearAll());
@@ -306,8 +300,7 @@ export const pl61Stowaway = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this._clearAll();
     this.state = null;
     this.bus = null;

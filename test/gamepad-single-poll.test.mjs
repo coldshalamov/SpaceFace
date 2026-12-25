@@ -115,7 +115,7 @@ test('UI, Help, diagnostics and the worker see one stable sample, including anal
     channelFactory: () => ({ post: msg => posts.push(msg), onMessage(fn) { receive = fn; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, renderTable: false } });
   lane.runner.setClockActive(true);
   const frames = () => posts.flatMap(m => m.commands || []).map(c => c.p.d).filter(d => d?.type === 'gamepadFrame');
   ui.tick(1 / 60);

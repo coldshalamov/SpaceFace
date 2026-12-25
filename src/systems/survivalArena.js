@@ -89,12 +89,14 @@ import {
   SHUTTER_SERVO,
   crusherPhase,
   currentCarry,
+  currentFields,
   listArenaToys,
+  prepareCrusher,
   shutterCutsLine,
   shutterCommand,
   shutterJammed,
   shutterPhase,
-  stepCrusher,
+  stepCrusherFrame,
 } from '../data/arenaModuleLibrary.js';
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
 import { FOUNDRY_ARENA_ID, SWARM_VIEW_KEEP_RADIUS, gateBearing, roomSolidId } from '../data/swarmArenaLayout.js';
@@ -120,7 +122,6 @@ import {
   CRYO_ARENA_ID,
   CRYO_PROP_HOME_EPS,
   CRYO_PROP_VENT_TICKS,
-  applyCryoDrift,
   createCryoRoomLineage,
   cryoZoneAt,
   planCryoInstall,
@@ -142,19 +143,17 @@ import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_CRANE_LINE, KILN_SHOP_PRESS_LINE } from '../data/barks.js';
+import { finite } from '../core/math.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
 const BURNING_STATUS_DURATION_TICKS = 120;
+const SHOCK_PAIR = Object.freeze([CRYO_LOCK_STATUS_ID, BURNING_STATUS_ID]);
 // One crush receipt per body per half second: the jaws GRIND a hull held at crumple speed,
 // they do not stack a full contact receipt every tick. Matches the tumble-rake receipt cadence.
 const CRUSH_RECEIPT_COOLDOWN_TICKS = 30;
 // R13-6: ids found qualifying in the start press bed this tick (reused, no per-tick allocation).
 const _pressTrapSeenScratch = new Set();
 
-
-function finiteOf(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 export { CRYO_ARENA_ID, LAGRANGE_ARENA_ID };
 export {
@@ -191,15 +190,7 @@ const _arenaTypeScratch = [];
 const _throatImpulseResult = { accepted: false, x: 0, y: 0, z: 0 };
 const _throatScratch = [];
 
-// Type-lane reads in the arena keep the replaced walk's source preference: the indexed list
-// when fresh, the entity Map fallback when the index is stale (minimal fixtures), else the list.
-function queryArenaTypes(state, types, out = _arenaTypeScratch, order = null) {
-  if (order) return queryTypes(state, types, out, order);
-  if (entityIndexFresh(state)) return queryTypes(state, types, out, 'list');
-  const entities = state && state.entities;
-  if (entities && typeof entities.values === 'function') return queryTypes(state, types, out, 'map');
-  return queryTypes(state, types, out, 'list');
-}
+const ARENA_HULL_TYPES = Object.freeze(['ship', 'drone']);
 
 function arenaDynamicBodies(state) {
   if (entityIndexFresh(state) && Array.isArray(state.entityIndex.physicsDynamics)) {
@@ -298,6 +289,43 @@ function coneFieldBacksCurrent(fields, toy) {
     if (Math.hypot(fc.x - center.x, fc.z - center.z) <= 8) return true;
   }
   return false;
+}
+
+// Installation fixes a toy's role and field geometry for the round. Keep
+// all props for rendering and contact ownership, but tick only machines.
+// Rebuild when the opening lesson relinquishes the room to its fields.
+function roomMachines(toys, fields, still) {
+  const machines = [];
+  let needsBodies = false, needsProjectiles = false;
+  for (const toy of toys) {
+    if (!toy) continue;
+    switch (toy.kind) {
+      case 'crusher':
+        if (still && !toy.ram) continue;
+        // fall through
+      case 'escapement':
+        if (toy.ram !== true || (toy.fieldKind === 'well' && toy.swallow === true)) needsBodies = true;
+        break;
+      case 'shutter':
+        if (still) continue;
+        needsProjectiles = true;
+        break;
+      case 'current':
+        if (still || coneFieldBacksCurrent(fields, toy)) continue;
+        needsBodies = true;
+        break;
+      case 'furnace':
+        if (still || toy.effect !== 'reentry_burn') continue;
+        needsBodies = true;
+        break;
+      case 'crane':
+        if (still) continue;
+        break;
+      default: continue;
+    }
+    machines.push(toy);
+  }
+  return { toys, fields, still, machines, needsBodies, needsProjectiles };
 }
 
 function isLawArena(arenaId) {
@@ -913,6 +941,16 @@ function playerAnchor(state) {
   return { x, z };
 }
 
+function pressClockFor(toy, foundry) {
+  if (!Number.isFinite(toy.cycleOriginS)) return undefined;
+  const { forgeStroke, cycle, trap } = toy;
+  return {
+    originS: toy.cycleOriginS - foundry.machineStartedAt, trap: !forgeStroke,
+    tellS: forgeStroke ? cycle.warningS : trap.tellS,
+    surgeS: forgeStroke ? cycle.surgeS : trap.surgeS,
+  };
+}
+
 function playerTeam(state) {
   const player = state && state.entities && state.playerId != null
     && typeof state.entities.get === 'function'
@@ -921,67 +959,83 @@ function playerTeam(state) {
   return player && player.team != null ? player.team : 0;
 }
 
-// Decorate-once id sorts (fh2-engine-sim-34): the String(id) key is computed
-// once per element into reused scratch, never per comparison. The order is the
-// identical lexicographic String(id) order (stable for equal keys), so every
-// toy pass sees the same sequence the old comparator produced.
-const _arenaIdSortKeys = [];
-const _arenaIdSortOrder = [];
-const _arenaIdSortValues = [];
-
+// Keep a permutation, never the prior occupants. A spawn, death, reorder
+// or ID change rebuilds the lexical order. Replacements with the same ID
+// always use the new entity, including mixed 2 / "2" ties in roster order.
+const arenaIds = [], arenaOrder = [], arenaRows = [], arenaKeys = [];
 function sortArenaBodiesById(list) {
   const n = list.length;
-  if (n < 2) {
-    _arenaIdSortKeys.length = 0;
-    _arenaIdSortOrder.length = 0;
-    _arenaIdSortValues.length = 0;
-    return list;
-  }
-  const keys = _arenaIdSortKeys;
-  const order = _arenaIdSortOrder;
-  const values = _arenaIdSortValues;
-  keys.length = n;
-  order.length = n;
-  values.length = n;
+  if (n < 2) return list;
+  let changed = n !== arenaIds.length;
   for (let i = 0; i < n; i++) {
-    values[i] = list[i];
-    order[i] = i;
-    keys[i] = String(list[i].id);
+    if (arenaIds[i] !== list[i].id) changed = true;
+    arenaRows[i] = list[i];
   }
-  order.sort((a, b) => {
-    const ka = keys[a];
-    const kb = keys[b];
-    return ka < kb ? -1 : ka > kb ? 1 : 0;
-  });
-  for (let i = 0; i < n; i++) list[i] = values[order[i]];
+  if (changed) {
+    arenaIds.length = arenaOrder.length = arenaKeys.length = n;
+    for (let i = 0; i < n; i++) {
+      arenaIds[i] = list[i].id;
+      arenaKeys[i] = String(list[i].id);
+      arenaOrder[i] = i;
+    }
+    arenaOrder.sort((i, j) => {
+      const a = arenaKeys[i], b = arenaKeys[j];
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+  }
+  for (let i = 0; i < n; i++) list[i] = arenaRows[arenaOrder[i]];
+  arenaRows.length = 0;
+  return list;
+}
+
+// The toys use String(id) order, not roster order. A numeric lane has
+// unique sort keys, so gather once directly from it. For mixed IDs keep the
+// roster tie-break (e.g. 2 and "2") and the unindexed Map/list fallback.
+function snapshotToyBodies(state, shots) {
+  const list = shots ? _arenaProjectileScratch : _arenaBodiesScratch;
+  list.length = 0;
+  const indexed = entityIndexFresh(state);
+  const lane = indexed && (shots ? state.entityIndex.projectiles : state.entityIndex.shipLike);
+  if (Array.isArray(lane)) {
+    let numeric = true;
+    for (const e of lane) {
+      if (!e || e.alive === false || !e.pos) continue;
+      if (!Number.isSafeInteger(e.id)) { numeric = false; break; }
+      list.push(e);
+    }
+    if (numeric) return list;
+  }
+  list.length = 0;
+  const order = !indexed && typeof state.entities?.values === 'function' ? 'map' : 'list';
+  const rows = queryTypes(state, shots ? 'projectile' : ARENA_HULL_TYPES, _arenaTypeScratch, order);
+  for (const e of rows) if (e.pos) list.push(e);
+  rows.length = 0;
   return list;
 }
 
 function liveArenaBodies(state) {
-  const list = _arenaBodiesScratch;
-  list.length = 0;
-  const rows = queryArenaTypes(state, ['ship', 'drone'], _arenaTypeScratch);
-  for (let i = 0; i < rows.length; i++) {
-    const entity = rows[i];
-    if (!entity || entity.alive === false || !entity.pos) continue;
-    if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
-    list.push(entity);
-  }
-  sortArenaBodiesById(list);
-  return list;
+  return sortArenaBodiesById(snapshotToyBodies(state, false));
 }
 
-function bodySnapshot(entity) {
-  const vel = entity && entity.vel && typeof entity.vel === 'object' ? entity.vel : null;
-  const vx = Number.isFinite(entity && entity.vx) ? entity.vx : (vel && Number.isFinite(vel.x) ? vel.x : 0);
-  const vz = Number.isFinite(entity && entity.vz) ? entity.vz : (vel && Number.isFinite(vel.z) ? vel.z : 0);
-  return {
-    id: entity && entity.id,
-    pos: entity && entity.pos,
-    vx,
-    vz,
-    statuses: Array.isArray(entity && entity.statuses) ? entity.statuses : [],
-  };
+// Only synchronous reads use this scratch. A toy can change a body's velocity
+// before the very next toy sees it, so refresh the values on every visit.
+const toyBody = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 0, radius: 0 };
+function toyVelocity(entity, native = false) {
+  const vel = entity.vel;
+  const out = toyBody.vel;
+  if (native && Number.isFinite(vel?.x) && Number.isFinite(vel.z)) {
+    out.x = vel.x;
+    out.z = vel.z;
+  } else {
+    out.x = finite(entity.vx, finite(vel?.x));
+    out.z = finite(entity.vz, finite(vel?.z));
+  }
+  return out;
+}
+
+function bodySnapshot(entity, statuses) {
+  const vel = toyVelocity(entity);
+  return { id: entity.id, pos: entity.pos, vx: vel.x, vz: vel.z, statuses };
 }
 
 function writeVel(entity, vx, vz) {
@@ -995,29 +1049,13 @@ function writeVel(entity, vx, vz) {
   entity.vz = vz;
 }
 
-function toyBodyOf(entity) {
-  const snap = bodySnapshot(entity);
-  return {
-    pos: entity && entity.pos,
-    vel: { x: snap.vx, z: snap.vz },
-    vx: snap.vx,
-    vz: snap.vz,
-    mass: Number.isFinite(entity && entity.mass) ? entity.mass : ARENA_TOY_LIGHT_MASS,
-    radius: Number.isFinite(entity && entity.radius) ? entity.radius : ARENA_TOY_LIGHT_RADIUS,
-  };
-}
-
-function liveProjectiles(state) {
-  const list = _arenaProjectileScratch;
-  list.length = 0;
-  const rows = queryArenaTypes(state, 'projectile', _arenaTypeScratch);
-  for (let i = 0; i < rows.length; i++) {
-    const entity = rows[i];
-    if (!entity || entity.alive === false || entity.type !== 'projectile' || !entity.pos) continue;
-    list.push(entity);
-  }
-  sortArenaBodiesById(list);
-  return list;
+function toyBodyOf(entity, spec) {
+  toyBody.pos.x = entity.pos?.x;
+  toyBody.pos.z = entity.pos?.z;
+  toyBody.mass = spec ? spec.mass : finite(entity.mass, ARENA_TOY_LIGHT_MASS);
+  toyBody.radius = finite(entity.radius, ARENA_TOY_LIGHT_RADIUS);
+  toyVelocity(entity, !!spec);
+  return toyBody;
 }
 
 // A room solid is immovable. Stamped over the pilot (a later round's room is laid out around wherever
@@ -1058,6 +1096,19 @@ function roomBurns(state, entity) {
     || readPlayerAssistChain(entity, state, { observeOnly: true }) != null;
 }
 
+// Each director registers in this order, ahead of the room listeners.
+// Their update sites below stay explicit: some must release on an inactive run.
+const ROOM_DIRECTORS = [
+  ['_swarmEvents', createSwarmEventDirector],
+  ['_legendaries', createSwarmLegendaryDirector],
+  ['_cardTricks', createSwarmCardTricks],
+  ['_callins', createSwarmCallinsDirector],
+  ['_freight', createFreightLaneDirector],
+  ['_floor', createSwarmFloorDirector],
+  ['_hazards', createHazardTotemDirector],
+  ['_launch', createLaunchTotemDirector],
+];
+
 export const survivalArena = {
   name: 'survivalArena',
 
@@ -1071,35 +1122,10 @@ export const survivalArena = {
     this._hall = null;
     this._space = null;
     this._reset();
-    // The swarm event director is hosted under this slot — it telegraphs and spends through
-    // the same seams this system already owns, ticking inside this update() before fields run.
-    this._swarmEvents = createSwarmEventDirector(ctx);
-    this._swarmEvents.init();
-    // Row-270 — the room legendary director is hosted on the same slot for the same reason:
-    // a Heart field registered here is felt by this tick's field pass, a Domino impulse queued
-    // here is solved by this tick's physics pass, and death callbacks stay enqueue-only.
-    this._legendaries = createSwarmLegendaryDirector(ctx);
-    this._legendaries.init();
-    this._cardTricks = createSwarmCardTricks(ctx);
-    this._cardTricks.init();
-    // SEED-SW-01..07 — the call-in director rides the same fixed slot: the Call-in press is resolved
-    // here, and the wave teardown removes every called body with the room.
-    this._callins = createSwarmCallinsDirector(ctx);
-    this._callins.init();
-    // A01-02 — the Foundry freight lane is ambient room machinery on the same slot: it arms on
-    // helios_core installs, drives its string through this tick's physics pass, and tears down
-    // with the room.
-    this._freight = createFreightLaneDirector(ctx);
-    this._freight.init();
-    // A01-04 — the floor's buyable pads ride the same slot: they arm on helios_core installs,
-    // buy through the run purse on fly-through, and tear down with the room.
-    this._floor = createSwarmFloorDirector(ctx);
-    this._floor.init();
-    // HAZARD-TOW-1 — towable hazards (the Arc Coil) spawn with the Foundry hall and persist across rounds.
-    this._hazards = createHazardTotemDirector(ctx);
-    this._hazards.init();
-    this._launch = createLaunchTotemDirector(ctx);
-    this._launch.init();
+    for (const [key, create] of ROOM_DIRECTORS) {
+      this[key] = create(ctx);
+      this[key].init();
+    }
     this._plateTheft = createPlateTheft(ctx);
     this._plateTheftPlan = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
@@ -1135,14 +1161,7 @@ export const survivalArena = {
   },
 
   destroy() {
-    if (this._swarmEvents) this._swarmEvents.destroy();
-    if (this._legendaries) this._legendaries.destroy();
-    if (this._cardTricks) this._cardTricks.destroy();
-    if (this._callins) this._callins.destroy();
-    if (this._freight) this._freight.destroy();
-    if (this._floor) this._floor.destroy();
-    if (this._hazards) this._hazards.destroy();
-    if (this._launch) this._launch.destroy();
+    for (const [key] of ROOM_DIRECTORS) this[key]?.destroy();
     if (this._plateTheft) this._plateTheft.destroy();
     this._teardown('destroy');
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
@@ -1380,12 +1399,7 @@ export const survivalArena = {
     if (this._space) this._releaseSpaceLevel('space_replaced');
     const record = { level, ids: [], solids: new Map() };
     this._space = record;
-    for (const toy of level.solids || []) {
-      const entity = this._spawnRoomSolid(toy, `space-level-${toy.id}`, { clearPilot: false });
-      if (!entity || entity.id == null) continue;
-      record.ids.push(entity.id);
-      record.solids.set(String(toy.id), entity);
-    }
+    this._buildShell(record);
     this._emit('survivalArena:spaceLevelBuilt', {
       arenaId: level.arenaId,
       at: { x: level.at.x, z: level.at.z },
@@ -1394,12 +1408,39 @@ export const survivalArena = {
     });
   },
 
-  _adoptSpaceLevelSolids() {
-    const record = this._space;
-    if (!record) return;
-    for (const [toyId, entity] of record.solids) {
-      if (entity && entity.alive !== false && !this._roomSolids.has(toyId)) this._roomSolids.set(toyId, entity);
+  _buildShell(record) {
+    const { hall, level } = record;
+    for (const toy of (hall || level).solids || []) {
+      const id = hall ? roomSolidId(0, toy.id) : `space-level-${toy.id}`;
+      const entity = this._spawnRoomSolid(toy, id, { clearPilot: false, hall });
+      if (entity?.id == null) continue;
+      record.ids.push(entity.id);
+      record.solids.set(String(toy.id), entity);
+      if (hall && toy.breach) record.patches.set(entity.id, entity);
     }
+  },
+
+  // Wave machines take precedence over the persistent shell in the slam
+  // ledger. Releasing that shell must never retire another owner's body.
+  _adoptSolids(record) {
+    if (!record) return;
+    for (const [key, solid] of record.solids) {
+      if (solid && solid.alive !== false && !this._roomSolids.has(key)) this._roomSolids.set(key, solid);
+    }
+  },
+
+  _retireSolids(record) {
+    let n = 0;
+    for (const id of record.ids) {
+      const solid = this.state?.entities?.get?.(id);
+      if (!solid || solid.alive === false || solid.data?.roomOwner !== ARENA_ROOM_OWNER) continue;
+      solid.alive = false;
+      n++;
+    }
+    for (const [key, solid] of record.solids) {
+      if (this._roomSolids?.get(key) === solid) this._roomSolids.delete(key);
+    }
+    return n;
   },
 
   _releaseSpaceLevel(reason) {
@@ -1408,17 +1449,7 @@ export const survivalArena = {
     this._space = null;
     this._setSpaceBoundaryAlert(false);
     const state = this.state;
-    let n = 0;
-    for (const id of record.ids) {
-      const solid = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
-      if (!solid || solid.alive === false) continue;
-      if (!solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
-      solid.alive = false;
-      n++;
-    }
-    for (const [toyId, entity] of record.solids) {
-      if (this._roomSolids && this._roomSolids.get(toyId) === entity) this._roomSolids.delete(toyId);
-    }
+    const n = this._retireSolids(record);
     if (state && activeSwarmSpaceLevel(state) === record.level) forgetSwarmSpaceLevel(state);
     if (n > 0) this._emit('survivalArena:spaceLevelReleased', { reason, solids: n });
     return n;
@@ -1545,8 +1576,8 @@ export const survivalArena = {
     // The zero-g level's static hulls are built once per run and persist across waves.
     if (spaceLevel) this._materializeSpaceLevel(spaceLevel);
     this._materializeRoom(this._toys, wave);
-    if (hall) this._adoptHallSolids();
-    if (spaceLevel) this._adoptSpaceLevelSolids();
+    if (hall) this._adoptSolids(this._hall);
+    if (spaceLevel) this._adoptSolids(this._space);
     if (contestedPlateId) {
       this._plateTheftRunToken = run.retireToken;
       this._plateTheftPlan = { token: run.retireToken, seed: run.seed };
@@ -1903,9 +1934,9 @@ export const survivalArena = {
     const kernel = getCombatKernel(this.ctx);
     const runtime = ensureCombatant(state, target, kernel.catalog);
     if (!runtime || runtime.immunityTags?.includes('thermal_immune')) return false;
-    const shock = resolveThermalShock({
-      ...bodySnapshot(target), statuses: [lock.statusId, BURNING_STATUS_ID],
-    }, { lineage: createCryoRoomLineage(state.tick, state), sourcePos: parcel.pos });
+    const shock = resolveThermalShock(bodySnapshot(target, [lock.statusId, BURNING_STATUS_ID]), {
+      lineage: createCryoRoomLineage(state.tick, state), sourcePos: parcel.pos,
+    });
     if (!shock?.ok) return false;
     this._spendCryoShock(target, runtime, kernel, shock, state.tick);
     return true;
@@ -1974,25 +2005,16 @@ export const survivalArena = {
         }, { attackerId: CRYO_ARENA_ID });
       }
 
-      const statusIds = [];
-      if (cryo && cryo.expiresTick > tick) {
-        for (let stack = 0; stack < Math.max(1, Math.trunc(cryo.stacks || 1)); stack++) statusIds.push(CRYO_LOCK_STATUS_ID);
-      }
-      if (burning && burning.expiresTick > tick) {
-        for (let stack = 0; stack < Math.max(1, Math.trunc(burning.stacks || 1)); stack++) statusIds.push(BURNING_STATUS_ID);
-      }
-      const result = applyCryoDrift({ ...bodySnapshot(entity), statuses: statusIds }, room, { lineage, friendly });
-      const hasCanonicalCryo = !!(cryo && cryo.expiresTick > tick);
-      const hasCanonicalBurning = !!(burning && burning.expiresTick > tick);
-      // D4 extinguishes active Burning under Cryo Lock. The room's plume and portable heat
-      // supply the hot side of the reaction directly while the canonical Cryo Lock is active.
-      const heatAcceptsBurn = !(Array.isArray(runtime.immunityTags)
-        && runtime.immunityTags.includes('thermal_immune'));
-      const hotSidePresent = heatAcceptsBurn && (hasCanonicalBurning || wantsHot);
-      if (alreadyShockedThisExposure || !hasCanonicalCryo || !hotSidePresent
-        || !result.shock || !result.shock.ok) continue;
-
-      this._spendCryoShock(entity, runtime, kernel, result.shock, tick);
+      // The zone already supplies its side of the reaction. The kernel owns
+      // the live stacks, so the shock resolver only needs the pair's presence.
+      // Resolve before the immunity and prior-lock gates: a reaction still
+      // spends the room's shared lineage budget even when no kick is applied.
+      const locked = cryo?.expiresTick > tick;
+      if ((!wantsCold && !locked) || (!wantsHot && !(burning?.expiresTick > tick))) continue;
+      const shock = resolveThermalShock(bodySnapshot(entity, SHOCK_PAIR), { lineage, sourcePos: room.at });
+      if (!shock?.ok || alreadyShockedThisExposure || !locked
+        || (Array.isArray(runtime.immunityTags) && runtime.immunityTags.includes('thermal_immune'))) continue;
+      this._spendCryoShock(entity, runtime, kernel, shock, tick);
     }
   },
 
@@ -2040,67 +2062,17 @@ export const survivalArena = {
     const roomStill = this._deferredFields != null;
     const step = Number.isFinite(dt) && dt > 0 ? dt : ARENA_TOY_DT;
     const elapsed = simTimeOf(state) - (this._installedAt || 0);
-    const fields = this._installedFields || [];
     const foundry = this._hall;
-    // GP01 — one cheap descriptor pass BEFORE any toy publishes an event or command
-    // decides which pre-loop snapshots this room actually needs. The gathers below stay
-    // at the original point (before the hall clock and before every toy acts), so a toy
-    // later in the list still cuts/pulls from the same snapshot as before; a skipped
-    // gather is only skipped when no descriptor can reach that consumer this tick.
-    // roomStill mirrors the loop's own skip exactly, for this tick only — a shutter's
-    // materialised body this tick never counts as permanent absence of the predictive cut.
-    let needsBodies = false;
-    let needsProjectiles = false;
-    for (let i = 0; i < toys.length; i++) {
-      const toy = toys[i];
-      if (!toy) continue;
-      const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
-      if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'shutter' || toy.kind === 'current' || reentryFurnace)) continue;
-      if (toy.kind === 'shutter') {
-        // Any shutter that may run takes the predictive snapshot, materialised or not.
-        needsProjectiles = true;
-      } else if (toy.kind === 'crusher' || toy.kind === 'escapement') {
-        // Ram candidates come from the dynamic lane inside the branch; only a possible
-        // non-ram candidate list (or a swallowing radial throat, which copies the body
-        // snapshot before adding rocks/wrecks) reads `bodies`.
-        if (toy.ram !== true || (toy.fieldKind === 'well' && toy.swallow === true)) needsBodies = true;
-      } else if (toy.kind === 'furnace') {
-        if (reentryFurnace) needsBodies = true;
-      } else if (toy.kind === 'current') {
-        // A cone-backed current is driven by the field kernel; only an uncovered one
-        // loops the body snapshot below, on the same captured `fields` the loop reads.
-        if (!coneFieldBacksCurrent(fields, toy)) needsBodies = true;
-      } else if (toy.kind === 'crane' || toy.kind === 'plate' || toy.kind === 'gate' || toy.kind === 'prop'
-          || toy.kind === 'crate') {
-        // No snapshot consumer in this pass: the crane keeps its own state, plates have
-        // no room branch, gates mark geometry and props ride the cryo pass.
-      } else {
-        // Unsure — keep both gathers rather than guess a consumer away.
-        needsBodies = true;
-        needsProjectiles = true;
-      }
+    let plan = this._machines;
+    if (!plan || plan.toys !== toys || plan.still !== roomStill || plan.fields !== this._installedFields) {
+      this._machines = plan = roomMachines(toys, this._installedFields, roomStill);
     }
-    let bodies;
-    if (needsBodies) {
-      bodies = liveArenaBodies(state);
-    } else {
-      // Clear the skipped scratch so a previous room's entities are not pinned alive.
-      _arenaBodiesScratch.length = 0;
-      bodies = _arenaBodiesScratch;
-    }
-    let projectiles;
-    if (needsProjectiles) {
-      projectiles = liveProjectiles(state);
-    } else {
-      _arenaProjectileScratch.length = 0;
-      projectiles = _arenaProjectileScratch;
-    }
-    if (!needsBodies && !needsProjectiles) {
-      _arenaTypeScratch.length = 0;
-      _arenaIdSortValues.length = 0;
-      _arenaIdSortKeys.length = 0;
-      _arenaIdSortOrder.length = 0;
-    }
+    // Snapshot before any callback can destroy a shutter or spawn a shot.
+    const { machines, needsBodies, needsProjectiles } = plan;
+    _arenaBodiesScratch.length = _arenaProjectileScratch.length = 0;
+    const bodies = needsBodies ? liveArenaBodies(state) : _arenaBodiesScratch;
+    const projectiles = needsProjectiles ? snapshotToyBodies(state, true) : _arenaProjectileScratch;
+    let shotsSorted = false;
     // The swallow branch truncates and refills _throatScratch within its own iteration;
     // clear it every tick so a no-swallow tick cannot pin the last swallow room's entities.
     _throatScratch.length = 0;
@@ -2111,13 +2083,9 @@ export const survivalArena = {
       this._emit('foundry:machineClock', { startedAt: foundry.machineStartedAt });
     }
 
-    for (let i = 0; i < toys.length; i++) {
-      const toy = toys[i];
-      if (!toy) continue;
-      const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
-      if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'shutter' || toy.kind === 'current' || reentryFurnace)) continue;
+    for (const toy of machines) {
       if (toy.kind === 'crane') {
-        if (foundry && !roomStill && state.run?.phase === 'active' && Number.isFinite(foundry.machineStartedAt)) {
+        if (foundry && state.run?.phase === 'active' && Number.isFinite(foundry.machineStartedAt)) {
           this._tickCrane(toy, state, foundry);
         }
         continue;
@@ -2127,7 +2095,6 @@ export const survivalArena = {
         const ram = toy.ram === true;
         const radial = toy.fieldKind === 'well';
         const nativePull = radial || ram;
-        const index = state.entityIndex;
         const foundryPress = toy.hallPress === true && foundry;
         // The presses and the Escapement are hall machines: they rest until the round is live
         // and then run on the hall's machine clock, the one the Foundry set draws them on.
@@ -2137,10 +2104,11 @@ export const survivalArena = {
         // R13-6: the start press also bites what enters its bed (the trap keeps its own clock).
         const pressClock = foundryPress && toy.trap
           ? this._tickPressTrap(toy, foundry, state, crusherElapsed) : undefined;
-        const pressPhase = crusherPhase(toy, crusherElapsed, pressClock).phase;
+        const clock = crusherPhase(toy, crusherElapsed, pressClock);
         // LOOK-6: the press speaks on its own phase edges (audio-only, out of the replay hash).
-        if (toy.pressId != null) emitFoundryPressCues(toy, pressPhase, this.bus);
-        if (ram && pressPhase !== 'surge') continue;
+        if (toy.pressId != null) emitFoundryPressCues(toy, clock.phase, this.bus);
+        if (ram && clock.phase !== 'surge') continue;
+        const frame = prepareCrusher(toy, crusherElapsed, clock);
         const swallows = radial && toy.swallow === true;
         let candidates = ram ? arenaDynamicBodies(state) : bodies;
         if (swallows) {
@@ -2164,15 +2132,11 @@ export const survivalArena = {
           if (ram && (!entity?.pos || entity.alive === false || entity.physicsBody === false
               || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup'
               || (entity.pos.x - toy.pos.x) ** 2 + (entity.pos.z - toy.pos.z) ** 2 > ramReachSq)) continue;
-          const body = toyBodyOf(entity);
-          if (nativePull) {
-            const spec = resolvePhysicsBodySpec(entity);
-            if (!spec?.dynamic || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) continue;
-            body.mass = spec.mass;
-            if (Number.isFinite(entity.vel?.x) && Number.isFinite(entity.vel.z)) body.vel = entity.vel;
-          }
-          const next = stepCrusher(toy, body, crusherElapsed, step, pressClock);
-          if (nativePull) {
+          const spec = nativePull ? resolvePhysicsBodySpec(entity) : null;
+          if (nativePull && (!spec?.dynamic || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked))) continue;
+          const body = toyBodyOf(entity, spec);
+          const next = stepCrusherFrame(frame, body, step, nativePull);
+          if (next && nativePull) {
             const dvx = next.vel.x - body.vel.x;
             const dvz = next.vel.z - body.vel.z;
             if (dvx !== 0 || dvz !== 0) {
@@ -2182,7 +2146,7 @@ export const survivalArena = {
                 x: dvx * body.mass, z: dvz * body.mass,
               }, { kind: 'arena_throat' }, step, _throatImpulseResult);
             }
-          } else {
+          } else if (next) {
             writeVel(entity, next.vel.x, next.vel.z);
           }
           // The verdict the room used to throw away: surge-phase jaws meeting a body at
@@ -2190,9 +2154,9 @@ export const survivalArena = {
           // whoever set the body moving — the hazard is a weapon the physics aims. The ram
           // is the same law with a body: surge + a centre inside `anvilRadius` (CX-181 §2 A).
           if (swallows) this._throatStep(entity, toy, step, state);
-          else if (next.crushed) this._crushBody(entity, toy, next, state);
+          else if (next?.crushed) this._crushBody(entity, toy, next, state);
         }
-      } else if (reentryFurnace && this.ctx) {
+      } else if (toy.kind === 'furnace' && this.ctx) {
         // An annulus around the planetoid, including both authored edges.
         // The lip marker's circle is presentation data.
         const kernel = getCombatKernel(this.ctx);
@@ -2211,12 +2175,13 @@ export const survivalArena = {
             id: BURNING_STATUS_ID, stacks: 1, durationTicks: BURNING_STATUS_DURATION_TICKS,
           }, { attackerId: LAGRANGE_ARENA_ID });
         }
-      } else if (toy.kind === 'current' && !coneFieldBacksCurrent(fields, toy)) {
+      } else if (toy.kind === 'current') {
+        const activeFields = currentFields(toy);
         for (let b = 0; b < bodies.length; b++) {
           const entity = bodies[b];
           const body = toyBodyOf(entity);
-          const acc = currentCarry(toy, body);
-          writeVel(entity, body.vx + acc.ax * step, body.vz + acc.az * step);
+          const acc = currentCarry(toy, body, activeFields);
+          writeVel(entity, body.vel.x + acc.ax * step, body.vel.z + acc.az * step);
         }
       } else if (toy.kind === 'shutter') {
         // PQ-133.04 Stage C: a MATERIALIZED shutter is an authoritative dynamic physics body.
@@ -2227,11 +2192,14 @@ export const survivalArena = {
           this._commandShutter(toy, solidEntity, elapsed, state);
           continue;
         }
-        // Non-authoritative law-arena shutters keep the predictive cut.
+        if (!shotsSorted) {
+          sortArenaBodiesById(projectiles);
+          shotsSorted = true;
+        }
         for (let p = 0; p < projectiles.length; p++) {
           const shot = projectiles[p];
           if (shot.alive === false) continue;
-          const vel = toyBodyOf(shot).vel;
+          const vel = toyVelocity(shot);
           const speed = Math.hypot(vel.x, vel.z);
           if (!(speed > 0)) continue;
           const look = Math.max(speed * step, 40);
@@ -2243,9 +2211,6 @@ export const survivalArena = {
           if (shutterCutsLine(toy, shot.pos, to)) shot.alive = false;
         }
       }
-      // PQ-133.04 R3 Stage A: the room plate branch is GONE. Plates are authored room solids
-      // whose bank acceptance lives in the combat kernel (resolveLiveAttackHit -> resolveRicochet
-      // over a physics-issued receipt); the room neither reflects shots nor emits bank feedback.
     }
   },
 
@@ -2264,20 +2229,15 @@ export const survivalArena = {
   _tickPressTrap(toy, foundry, state, machineElapsed) {
     const trap = toy.trap;
     const now = simTimeOf(state);
-    const origin = Number.isFinite(toy.cycleOriginS) ? toy.cycleOriginS - foundry.machineStartedAt : null;
-    let clock = origin == null ? undefined : {
-      originS: origin, trap: !toy.forgeStroke,
-      tellS: toy.forgeStroke ? toy.cycle.warningS : trap.tellS,
-      surgeS: toy.forgeStroke ? toy.cycle.surgeS : trap.surgeS,
-    };
+    let clock = pressClockFor(toy, foundry);
     const inside = toy.trapInside || (toy.trapInside = new Set());
     const seen = _pressTrapSeenScratch;
     seen.clear();
     const playerId = state.playerId;
     const team = playerTeam(state);
     const tick = state.tick | 0;
-    const anvilX = finiteOf(toy.anvil && toy.anvil.x, 0);
-    const anvilZ = finiteOf(toy.anvil && toy.anvil.z, 0);
+    const anvilX = finite(toy.anvil && toy.anvil.x, 0);
+    const anvilZ = finite(toy.anvil && toy.anvil.z, 0);
     const minSpeedSq = trap.minSpeedWuS * trap.minSpeedWuS;
     const trapRun = liveSurvivalRun(state);
     const swarmRoom = !!(trapRun && isSwarmRuleset(trapRun.ruleset));
@@ -2285,15 +2245,15 @@ export const survivalArena = {
     let tripped = false;
     let bedPlayerActorId = null;
     for (const entity of candidates) {
-      if (!entity?.pos || entity.alive === false || entity.id === playerId
-          || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup'
-          || entity.flags?.docked) continue;
-      if (Math.abs(entity.pos.x - anvilX) > trap.bedHalfX || Math.abs(entity.pos.z - anvilZ) > trap.bedHalfZ) continue;
+      if (!entity || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup') continue;
+      const pos = entity.pos;
+      if (!pos || Math.abs(pos.x - anvilX) > trap.bedHalfX || Math.abs(pos.z - anvilZ) > trap.bedHalfZ
+          || entity.alive === false || entity.id === playerId || entity.flags?.docked) continue;
       // The native velocity first, as the ram's own pull reads it; `vx/vz` can be a stale mirror.
       const vel = entity.vel;
       const nativeVel = Number.isFinite(vel?.x) && Number.isFinite(vel.z);
-      const vx = nativeVel ? vel.x : finiteOf(entity.vx, 0);
-      const vz = nativeVel ? vel.z : finiteOf(entity.vz, 0);
+      const vx = nativeVel ? vel.x : finite(entity.vx, 0);
+      const vz = nativeVel ? vel.z : finite(entity.vz, 0);
       if (vx * vx + vz * vz < minSpeedSq) continue;
       const provenance = playerId != null
         ? readRecentImpulseProvenance(entity, tick, trap.provenanceTicks, true) : null;
@@ -2324,9 +2284,7 @@ export const survivalArena = {
     // the trap. An uncaused trip explicitly clears the prior stroke's credit.
     toy.trapAttackerId = toy.forgeStroke ? null : bedPlayerActorId;
     toy.trapAttackerTick = tick;
-    clock = { originS: now - foundry.machineStartedAt, trap: !toy.forgeStroke,
-      tellS: toy.forgeStroke ? toy.cycle.warningS : trap.tellS,
-      surgeS: toy.forgeStroke ? toy.cycle.surgeS : trap.surgeS };
+    clock = pressClockFor(toy, foundry);
     // The renderer's press and lamp follow the restarted clock; the hall's other machines keep
     // `machineStartedAt`.
     this._emit('foundry:machineClock', {
@@ -2472,10 +2430,10 @@ export const survivalArena = {
     }
     let landed = false;
     const hullOrder = state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
-    for (const entity of queryArenaTypes(state, ['ship', 'drone'], _arenaTypeScratch, hullOrder)) {
+    for (const entity of queryTypes(state, ARENA_HULL_TYPES, _arenaTypeScratch, hullOrder)) {
       if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone') || !entity.pos) continue;
       const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
-      const reach = billet.radius + finiteOf(entity.radius, 0);
+      const reach = billet.radius + finite(entity.radius, 0);
       if (dx * dx + dz * dz <= reach * reach && this._billetBlow(billet, entity, state.playerId)) landed = true;
     }
     if (landed) this._spendBillet(billet);
@@ -2511,9 +2469,9 @@ export const survivalArena = {
       || !(entity.data?.runCohort === 'survival' || isHostileToPlayer(entity, player.team ?? 0, state))) return false;
     const kernel = getCombatKernel(this.ctx);
     if (!kernel || typeof kernel.routeDamage !== 'function') return false;
-    const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
+    const life = finite(entity.hull, 0) + finite(entity.armorHp, 0) + finite(entity.shield, 0);
     const damage = entity.data?.boss != null
-      ? finiteOf(entity.hullMax, 0) * FOUNDRY_BILLET.bossHullShare : life * 2 + 25;
+      ? finite(entity.hullMax, 0) * FOUNDRY_BILLET.bossHullShare : life * 2 + 25;
     const packet = scalarHitToDamagePacket({ damage, damageType: 'kinetic', pos: { x: entity.pos.x, z: entity.pos.z },
       approach: Number.isFinite(approach?.x) && Number.isFinite(approach?.z) ? { x: approach.x, z: approach.z } : { x: 1, z: 0 },
       source: { kind: 'foundry_machine', hullId: String(billet.id) } });
@@ -2562,7 +2520,7 @@ export const survivalArena = {
     const last = Number(data.crusherCrushAt);
     const swallow = crush && crush.swallow === true;
     const cooldown = swallow ? 0 : toy?.ram ? Math.max(CRUSH_RECEIPT_COOLDOWN_TICKS,
-      Math.ceil(finiteOf(toy.cycle?.surgeS, 0) / ARENA_TOY_DT)) : CRUSH_RECEIPT_COOLDOWN_TICKS;
+      Math.ceil(finite(toy.cycle?.surgeS, 0) / ARENA_TOY_DT)) : CRUSH_RECEIPT_COOLDOWN_TICKS;
     if (Number.isFinite(last) && tick - last < cooldown) return;
     const bodySpec = resolvePhysicsBodySpec(entity);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
@@ -2591,7 +2549,7 @@ export const survivalArena = {
     const lawCap = crumpleHit ? crumpleHit.cap : 0;
     if (entity.id !== state.playerId && entity.data.boss == null && (swallow
       || (mass < HEAVY_HULL_MASS && (toy?.ram === true || damage >= lawCap * 0.5)))) {
-      const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
+      const life = finite(entity.hull, 0) + finite(entity.armorHp, 0) + finite(entity.shield, 0);
       damage = Math.max(damage, life * 2 + 25);
     }
     const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
@@ -2602,18 +2560,18 @@ export const survivalArena = {
     data.crusherCrushAt = tick;
     const attackerId = victimPlayerCaused || trapPlayerCaused ? state.playerId
       : (state.run && state.run.arenaId) || 'survival_arena';
-    const anvilX = finiteOf(toy && toy.anvil && toy.anvil.x, 0);
-    const anvilZ = finiteOf(toy && toy.anvil && toy.anvil.z, 0);
-    const dx = anvilX - finiteOf(entity.pos && entity.pos.x, 0);
-    const dz = anvilZ - finiteOf(entity.pos && entity.pos.z, 0);
+    const anvilX = finite(toy && toy.anvil && toy.anvil.x, 0);
+    const anvilZ = finite(toy && toy.anvil && toy.anvil.z, 0);
+    const dx = anvilX - finite(entity.pos && entity.pos.x, 0);
+    const dz = anvilZ - finite(entity.pos && entity.pos.z, 0);
     const len = Math.hypot(dx, dz);
     const approach = len > 1e-6
       ? { x: dx / len, z: dz / len }
-      : { x: finiteOf(crush.vel && crush.vel.x, 1), z: finiteOf(crush.vel && crush.vel.z, 0) };
+      : { x: finite(crush.vel && crush.vel.x, 1), z: finite(crush.vel && crush.vel.z, 0) };
     const packet = scalarHitToDamagePacket({
       damage,
       damageType: 'kinetic',
-      pos: { x: finiteOf(entity.pos && entity.pos.x, 0), z: finiteOf(entity.pos && entity.pos.z, 0) },
+      pos: { x: finite(entity.pos && entity.pos.x, 0), z: finite(entity.pos && entity.pos.z, 0) },
       approach,
       source: { kind: 'crusher_jaws', hullId: toy && toy.id != null ? String(toy.id) : 'crusher' },
     });
@@ -2632,7 +2590,7 @@ export const survivalArena = {
       machineId: toy && toy.id != null ? toy.id : null,
       lethal: entity.alive === false,
       deferred: routed?.deferred === true,
-      pos: { x: finiteOf(entity.pos && entity.pos.x, 0), z: finiteOf(entity.pos && entity.pos.z, 0) },
+      pos: { x: finite(entity.pos && entity.pos.x, 0), z: finite(entity.pos && entity.pos.z, 0) },
       damage,
       speed: crush.speed,
       attackerId,
@@ -2674,11 +2632,11 @@ export const survivalArena = {
     }
     if (entity.id === state.playerId) {
       const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
-      const hullMax = finiteOf(entity.hullMax, 0);
+      const hullMax = finite(entity.hullMax, 0);
       if (!kernel || typeof kernel.routeDamage !== 'function' || !(hullMax > 0)) return;
       // One pulse every THROAT_DRAIN_PULSE_S (same hull per second): one hit voice and one flash per
       // pulse instead of one per tick, and flat armour is paid once per pulse.
-      const owed = finiteOf(data.throatDrainS, 0) + dt;
+      const owed = finite(data.throatDrainS, 0) + dt;
       if (owed < THROAT_DRAIN_PULSE_S - 1e-9) { data.throatDrainS = owed; return; }
       data.throatDrainS = owed - THROAT_DRAIN_PULSE_S;
       kernel.routeDamage({
@@ -2697,7 +2655,7 @@ export const survivalArena = {
     }
     const star = this._lagrangeStar(), thrown = star.takesNow(state, entity);
     if (entity.type === 'payload' && !star.byPilot(state, entity)) return;
-    const dwell = finiteOf(data.throatDwellS, 0) + dt;
+    const dwell = finite(data.throatDwellS, 0) + dt;
     data.throatDwellS = dwell;
     if (dwell < THROAT_DWELL_S && !thrown) return;
     if (entity.type === 'asteroid' || entity.type === 'wreck' || entity.type === 'payload') {
@@ -2709,7 +2667,7 @@ export const survivalArena = {
     if (!player || entity.team === player.team || data.swallowedTick >= state.tick - 30) return;
     star.swallowHaul(state, entity);
     const his = star.drags(state, entity);
-    const swallowAt = { x: finiteOf(entity.pos.x, 0), z: finiteOf(entity.pos.z, 0), scale: finiteOf(entity.radius, 1) };
+    const swallowAt = { x: finite(entity.pos.x, 0), z: finite(entity.pos.z, 0), scale: finite(entity.radius, 1) };
     if (this._crushBody(entity, toy, { speed: 0, vel: entity.vel, swallow: true }, state)) {
       data.swallowedTick = state.tick;
       star.hullTaken(state, entity, his);
@@ -2766,8 +2724,8 @@ export const survivalArena = {
     this._pendingRoomImpact = {
       run, player, solid, playerLife, solidLife, toyId, tick: impact.tick,
       closing: impact.preSolveClosingSpeed,
-      pos: { x: finiteOf(impact.pos?.x, player.pos.x), z: finiteOf(impact.pos?.z, player.pos.z) },
-      approach: { x: direction * finiteOf(impact.normal?.x, 0), z: direction * finiteOf(impact.normal?.z, 0) },
+      pos: { x: finite(impact.pos?.x, player.pos.x), z: finite(impact.pos?.z, player.pos.z) },
+      approach: { x: direction * finite(impact.normal?.x, 0), z: direction * finite(impact.normal?.z, 0) },
     };
   },
 
@@ -2817,17 +2775,22 @@ export const survivalArena = {
       this._setFoundryApproach(null);
       return;
     }
-    let nearest = Infinity;
-    let warning = null;
+    // The projected pilot sweep must overlap the slab on both axes. The
+    // sum of half-extents bounds any yaw, leaving exact corner hits to the predictor.
+    const reachX = Math.abs(pilot.vel.x) * FOUNDRY_APPROACH_HORIZON_S + pilot.radius;
+    const reachZ = Math.abs(pilot.vel.z) * FOUNDRY_APPROACH_HORIZON_S + pilot.radius;
     for (const plate of this._roomSolids.values()) {
       if (!plate.alive || !plate.collides || plate.data?.roomDynamic !== false || !plate.data.foundryPlate) continue;
+      const shape = plate.data.foundryPlate;
+      const pad = shape.halfWidth + shape.halfDepth;
+      if (!plate.pos || !pilot.pos || Math.abs(plate.pos.x - pilot.pos.x) > pad + reachX
+          || Math.abs(plate.pos.z - pilot.pos.z) > pad + reachZ) continue;
       const hit = predictFoundryPlateContact(plate, pilot, FOUNDRY_APPROACH_HORIZON_S);
-      if (!hit || hit.closingSpeed <= minimum || hit.timeToContactS >= nearest) continue;
-      nearest = hit.timeToContactS;
-      // DEMO-SWARM-UX-2: plain words — 'Bank plate' / 'Rim' are internal names for the wall.
-      warning = 'Wall ahead — turn';
+      if (!hit || hit.closingSpeed <= minimum) continue;
+      // Every plate gives the same warning, so the first predicted hit is enough.
+      return this._setFoundryApproach('Wall ahead — turn');
     }
-    this._setFoundryApproach(warning);
+    this._setFoundryApproach(null);
   },
 
   _setFoundryApproach(text) {
@@ -2848,13 +2811,7 @@ export const survivalArena = {
     if (this._hall) this._releaseHall('hall_replaced');
     const record = { hall, ids: [], solids: new Map(), patches: new Map(), hits: new Map() };
     this._hall = record;
-    for (const toy of hall.solids) {
-      const entity = this._spawnRoomSolid(toy, roomSolidId(0, toy.id), { clearPilot: false, hall });
-      if (!entity || entity.id == null) continue;
-      record.ids.push(entity.id);
-      record.solids.set(String(toy.id), entity);
-      if (toy.breach) record.patches.set(entity.id, entity);
-    }
+    this._buildShell(record);
     this._emit('survivalArena:hallBuilt', {
       arenaId: hall.arenaId,
       at: { x: hall.at.x, z: hall.at.z }, solids: record.ids.length,
@@ -2915,30 +2872,12 @@ export const survivalArena = {
     return true;
   },
 
-  /** The hall's solids join the round's solid ledger for slams and wall warnings (never its release). */
-  _adoptHallSolids() {
-    const record = this._hall;
-    if (!record) return;
-    for (const [toyId, entity] of record.solids) {
-      if (entity && entity.alive !== false && !this._roomSolids.has(toyId)) this._roomSolids.set(toyId, entity);
-    }
-  },
-
   _releaseHall(reason) {
     const record = this._hall;
     this._hall = null;
     if (!record) return 0;
     const state = this.state;
-    let n = 0;
-    for (const id of record.ids) {
-      const solid = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
-      if (!solid || solid.alive === false || !solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
-      solid.alive = false;
-      n++;
-    }
-    for (const [toyId, entity] of record.solids) {
-      if (this._roomSolids && this._roomSolids.get(toyId) === entity) this._roomSolids.delete(toyId);
-    }
+    const n = this._retireSolids(record);
     if (state && activeFoundryHall(state) === record.hall) forgetFoundryHall(state);
     if (n > 0) this._emit('survivalArena:hallReleased', { reason, solids: n });
     return n;
@@ -2954,21 +2893,22 @@ export const survivalArena = {
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
     if (!player || player.alive === false || !player.pos || !player.vel) return;
-    const vx = finiteOf(player.vel.x, 0), vz = finiteOf(player.vel.z, 0);
+    const vx = finite(player.vel.x, 0), vz = finite(player.vel.z, 0);
     for (const [toyId, solid] of solids) {
       if (!solid || solid.alive === false || !solid.pos) continue;
       if (!solid.data || solid.data.roomDynamic === true) continue;
       if (solid.data.roomKind === 'toll'
-        && Math.abs(player.pos.z - solid.pos.z) < solid.radius * 0.71 - Math.max(1, finiteOf(player.radius, 8))) continue;
+        && Math.abs(player.pos.z - solid.pos.z) < solid.radius * 0.71 - Math.max(1, finite(player.radius, 8))) continue;
       const dx = solid.pos.x - player.pos.x;
       const dz = solid.pos.z - player.pos.z;
+      const reach = Math.max(4, finite(solid.radius, 8)) + Math.max(1, finite(player.radius, 8)) + 2;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
       const dist = Math.hypot(dx, dz);
-      const reach = Math.max(4, finiteOf(solid.radius, 8)) + Math.max(1, finiteOf(player.radius, 8)) + 2;
       if (dist > reach) continue;
       const closing = dist > 1e-6 ? (vx * dx + vz * dz) / dist : 0;
       if (closing <= PLAYER_TERRAIN_CRUMPLE_LAW.threshold) continue;
       this._applyPlayerSlam(state, run, player, toyId, closing,
-        { x: finiteOf(player.pos.x, 0), z: finiteOf(player.pos.z, 0) }, { x: dx / dist, z: dz / dist });
+        { x: finite(player.pos.x, 0), z: finite(player.pos.z, 0) }, { x: dx / dist, z: dz / dist });
       return;
     }
   },
@@ -3013,8 +2953,8 @@ export const survivalArena = {
     }
     if (bounce > 0) {
       this._emit('combat:wallBank', { entityId: player.id, surfaceId: toyId ?? null,
-        pos: { x: finiteOf(pos && pos.x, 0), z: finiteOf(pos && pos.z, 0) },
-        normal: { x: -finiteOf(approach && approach.x, 0), z: -finiteOf(approach && approach.z, 0) },
+        pos: { x: finite(pos && pos.x, 0), z: finite(pos && pos.z, 0) },
+        normal: { x: -finite(approach && approach.x, 0), z: -finite(approach && approach.z, 0) },
         speed: closing, bounceSpeed: bounce, mass, tick });
     }
     const provenance = readRecentImpulseProvenance(player, tick);
@@ -3034,10 +2974,10 @@ export const survivalArena = {
     // surface and the bank speed. No `lethal`, `deferred` or `machineId` for the pilot:
     // those score a machine KILL (kill word, crusher tally), and this hull is the player's.
     this._emit('combat:crushed', { entityId: player.id, toyId: toyId ?? null,
-      pos: { x: finiteOf(pos && pos.x, 0), z: finiteOf(pos && pos.z, 0) },
+      pos: { x: finite(pos && pos.x, 0), z: finite(pos && pos.z, 0) },
       // `normal` is the away-from-surface bearing (the bank direction), matching the
       // Adventure pilot emit in collisionConsequences; `approach` points into the wall.
-      normal: { x: -finiteOf(approach && approach.x, 0), z: -finiteOf(approach && approach.z, 0) },
+      normal: { x: -finite(approach && approach.x, 0), z: -finite(approach && approach.z, 0) },
       bounceSpeed: bounce,
       damage, speed: closing, attackerId, t: simTimeOf(state), tick });
   },
@@ -3054,19 +2994,10 @@ export const survivalArena = {
       phase: clock.phase,
       phaseElapsedS: clock.phaseElapsedS,
     });
-    if (jammed) {
-      writePhysicsControl(entity, {
-        mode: 'shutter_hold',
-        force: { x: 0, y: 0, z: 0 },
-        source: 'survival-arena',
-        maxSpeed: SHUTTER_SERVO.maxSpeed,
-      });
-      return;
-    }
-    const command = shutterCommand(toy, elapsed, entity);
+    const command = jammed ? null : shutterCommand(toy, elapsed, entity, clock);
     writePhysicsControl(entity, {
-      mode: command.mode,
-      force: { x: command.force.x, y: 0, z: command.force.z },
+      mode: command?.mode ?? 'shutter_hold',
+      force: command?.force,
       source: 'survival-arena',
       maxSpeed: SHUTTER_SERVO.maxSpeed,
     });
@@ -3319,6 +3250,7 @@ export const survivalArena = {
     this._roomSolids = new Map();
     this._pendingRoomImpact = null;
     this._toys = [];
+    this._machines = null;
     this._installedFields = [];
     this._plateTheftRunToken = null;
   },

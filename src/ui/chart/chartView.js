@@ -27,6 +27,7 @@ import { canvasFont } from '../canvasFonts.js';
 import {
   CHART_STYLE, CLASS_RGB, dominionColours, drawTickedRings, hash01, rockOutline, rgbaStr,
 } from './chartStyle.js';
+import { clampNumber } from '../../core/math.js';
 
 export const TILE_CANVAS_PX = 256;
 const TILE_CACHE_MAX = 160;
@@ -36,8 +37,7 @@ const ROCKFIELD_SCATTER_MAX = 72;
 const GROUND_CELL_PX = 64;
 const GROUND_CACHE_PAD = GROUND_CELL_PX / 2 + 2;
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const sstep = (a, b, x) => { const t = clampNumber((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /**
  * Band weights at a legacy zoom scalar. The mid band fades in across
@@ -54,7 +54,7 @@ export function bandWeightsForZoom(zoom) {
 
 /** Deterministic scatter of representative rocks inside a rock-field feature. */
 export function scatterRockfieldPoints(field, max = ROCKFIELD_SCATTER_MAX) {
-  const count = clamp(Math.round(Number(field && field.count) || 24), 1, max);
+  const count = clampNumber(Math.round(Number(field && field.count) || 24), 1, max);
   const R = Math.max(0, Number(field && field.radius) || 0);
   const phase = hash01(field && field.id) * Math.PI * 2;
   const pts = [];
@@ -64,7 +64,7 @@ export function scatterRockfieldPoints(field, max = ROCKFIELD_SCATTER_MAX) {
     pts.push({
       x: field.x + Math.cos(a) * r,
       z: field.z + Math.sin(a) * r * 0.86,
-      radiusWU: clamp(R * 0.035, 4, 60),
+      radiusWU: clampNumber(R * 0.035, 4, 60),
       seed: hash01(`${field.id}:${i}`),
     });
   }
@@ -557,7 +557,7 @@ export class ChartView {
       const p = project(f.x, f.z);
       const isGate = f.kind === 'gate';
       const rgb = isGate ? CLASS_RGB.gate.split(',').map(Number) : CLASS_RGB.station.split(',').map(Number);
-      const r = clamp(Math.max(2.5, (Number(f.radius) || 0) * scale * 0.4), 2.5, 9);
+      const r = clampNumber(Math.max(2.5, (Number(f.radius) || 0) * scale * 0.4), 2.5, 9);
       g.save();
       g.strokeStyle = rgbaStr(rgb, 0.75);
       g.fillStyle = rgbaStr(rgb, 0.18);
@@ -578,7 +578,7 @@ export class ChartView {
     if (band === 'local') {
       for (const f of byKind('rock')) {
         const p = project(f.x, f.z);
-        const rr = clamp(Math.max(1.4, (Number(f.radius) || 0) * scale), 1.4, 90);
+        const rr = clampNumber(Math.max(1.4, (Number(f.radius) || 0) * scale), 1.4, 90);
         const outline = rockOutline(hash01(f.id));
         g.save();
         g.fillStyle = rgbaStr(CHART_STYLE.ore, 0.3);

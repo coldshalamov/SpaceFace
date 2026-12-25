@@ -1,12 +1,10 @@
 import { normalizeField, sampleFieldAcceleration, couplingScale, fieldFalloff } from '../../core/fields/fieldKernel.js';
 import { STORM_LIMITS } from './catalog.js';
 import { sampleStormAtPoint } from './controller.js';
+import { clampNumber, finite, positive } from '../../core/math.js';
 
 const TYPES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'payload', 'cargo_pod', 'debris', 'pod', 'pickup']);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const smooth = (v) => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
-const positive = (v, fallback) => Number.isFinite(v) && v > 0 ? v : fallback;
+const smooth = (v) => { const t = clampNumber(v, 0, 1); return t * t * (3 - 2 * t); };
 const vector = () => ({ x: 0, y: 0, z: 0 });
 
 function massOf(body) {
@@ -54,7 +52,7 @@ export function sampleStormShelter(position, mediumVelocity, covers = [], { body
   let shelter = 0, coverId = null;
   for (let index = 0; index < Math.min(sorted.length, STORM_LIMITS.maxCovers); index++) {
     const cover = sorted[index];
-    const radius = clamp(positive(cover.physicsBody?.radius, positive(cover.radius, 10)), 10, 90);
+    const radius = clampNumber(positive(cover.physicsBody?.radius, positive(cover.radius, 10)), 10, 90);
     const dx = position.x - cover.pos.x, dz = position.z - cover.pos.z;
     const along = dx * ux + dz * uz;
     if (along <= 0 || along >= STORM_LIMITS.shelterLength + radius) continue;
@@ -104,7 +102,7 @@ export function sampleStormBodyIntent(frame, body, { dt = 1 / 60, state, covers 
   // That does not change the BASE mass the physics owner's impulse command is authored at.
   const couplingMass = positive(bodyProfile?.mass, mass);
   const runtime = state?.combat?.entities?.[String(body.id)];
-  const physicsMassScale = clamp(positive(bodyProfile?.physicsMassScale,
+  const physicsMassScale = clampNumber(positive(bodyProfile?.physicsMassScale,
     positive(runtime?.physicsResponse?.massScale, positive(body.physicsResponse?.massScale, 1))), 0.25, 8);
   out.mass = mass; out.effectiveMass = mass * physicsMassScale; out.couplingMass = couplingMass;
   out.physicsMassScale = physicsMassScale; out.pinned = physicsMassScale > 1.001;
@@ -129,7 +127,7 @@ export function sampleStormBodyIntent(frame, body, { dt = 1 / 60, state, covers 
   if (baseResponse === 0) { out.reason = 'field_immune'; return out; }
   // Weather drag depends on exposed area / mass as well as the kernel's existing coupling.
   // Pin massScale remains distinct from this permanent mass-class response.
-  const massResponse = clamp(24 / Math.max(24, couplingMass), 0.12, 1);
+  const massResponse = clampNumber(24 / Math.max(24, couplingMass), 0.12, 1);
   const profile = { id: body.id, type: body.type, mass: couplingMass, radius: positive(body.radius, 1),
     dynamic: true, kinematic: false, anchored: false,
     fieldResponseMult: baseResponse * massResponse, boosting: !!body.flags?.boosting };

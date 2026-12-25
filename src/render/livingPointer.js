@@ -19,6 +19,7 @@
 
 import * as THREE from 'three';
 import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED } from './masslinePresentation.js';
+import { clamp01 } from '../core/math.js';
 
 export const GRAINS = 160;
 const LOOSE = 0, MARK = 1, HAND = 2, GRIP = 3, CHASER = 4, VISIT = 5, STRAND = 6, POUR = 7;
@@ -177,7 +178,6 @@ const ROPE_BLUE = rgb(MASSLINE_CABLE_BLUE);
 const ROPE_RED = rgb(MASSLINE_CABLE_RED);
 
 const hash = (i, k) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
-const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 const easeOut = (t) => { const u = 1 - clamp01(t); return 1 - u * u * u; };
 

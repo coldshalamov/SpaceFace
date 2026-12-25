@@ -16,11 +16,9 @@ import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { requestRubricSkins, rubricSkinRow } from '../rubricSkinLibrary.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { clamp01Number, lerp, wrapAngleAtan2 } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
-const sat = x => Math.max(0, Math.min(1, x));
-const lerp = (a, b, t) => a + (b - a) * t;
-const wrapPi = a => Math.atan2(Math.sin(a), Math.cos(a));
 const WHEEL_SECTORS = 5;
 // Drum calibration: with the strip's cell k centred on u = (k + .5) / 5, rotating the drum by
 // ZERO + SIGN * k * 72 degrees brings cell k to the top, under the visor window.
@@ -214,7 +212,7 @@ function postureAngles(kind, posture) {
 
 function applyArm(arm, a, snap, dt) {
   const k = snap ? 1 : 1 - Math.exp(-dt * 8);
-  arm.shoulder.rotation.y += wrapPi(a.yaw - arm.shoulder.rotation.y) * k;
+  arm.shoulder.rotation.y += wrapAngleAtan2(a.yaw - arm.shoulder.rotation.y) * k;
   arm.upper.rotation.z = lerp(arm.upper.rotation.z, a.pitch, k);
   arm.elbow.rotation.z = lerp(arm.elbow.rotation.z, a.bend, k);
   arm.stretch = lerp(arm.stretch, a.stretch ?? 1, k);
@@ -317,12 +315,12 @@ function buildBody(e) {
     const look = Number.isFinite(p.look) ? p.look : 0;
     const aimYaw = working ? -Math.atan2(p.aim.z, p.aim.x) + rot : -look + rot;
     const wantYaw = dark ? 0 : aimYaw;
-    lookYaw += wrapPi(wantYaw - lookYaw) * (snap ? 1 : 1 - Math.exp(-dt * 5));
+    lookYaw += wrapAngleAtan2(wantYaw - lookYaw) * (snap ? 1 : 1 - Math.exp(-dt * 5));
     head.rotation.y = lookYaw;
     // Stencil wheel indexes to the active cartridge with a small overshoot.
     const sector = Number.isFinite(p.wheel) ? p.wheel : 0;
     const wantWheel = WHEEL_ZERO + WHEEL_SIGN * sector * (TAU / WHEEL_SECTORS);
-    const wd = wrapPi(wantWheel - wheelAngle);
+    const wd = wrapAngleAtan2(wantWheel - wheelAngle);
     if (snap) { wheelAngle = wantWheel; wheelVel = 0; } else { wheelVel += (wd * 140 - wheelVel * 13) * dt; wheelAngle += wheelVel * dt; }
     wheel.rotation.z = wheelAngle;
     m.faceGlyph.color.setHex(GLYPH[sector] ?? GLYPH[0]);
@@ -340,7 +338,7 @@ function buildBody(e) {
     // Arms: IK toward the hull at work, authored postures otherwise.
     const ca = Math.cos(rot), sa = Math.sin(rot);
     if (working) localAim.set(p.aim.x * ca + p.aim.z * sa, 0, -p.aim.x * sa + p.aim.z * ca);
-    const aimR = Math.max(3, p.aimRadius || 9), sweep = (-0.6 + 1.2 * sat(p.progress || 0)) * markScale(aimR);
+    const aimR = Math.max(3, p.aimRadius || 9), sweep = (-0.6 + 1.2 * clamp01Number(p.progress || 0)) * markScale(aimR);
     const hullYaw = (p.aimRot || 0) - rot; // hull-local +X, in rig space, is (cos, sin) of this
     const hx = Math.cos(hullYaw), hz = Math.sin(hullYaw);
     const top = markHeight(aimR) + 0.4 - RIG_LIFT;
@@ -445,22 +443,22 @@ function buildMark(e) {
   root.userData.updateAuthoredMotion = (entity, time, a11y = {}) => {
     const d = entity?.data?.rubricMark || {};
     const t = Number.isFinite(d.simTime) ? d.simTime : time || 0;
-    const prog = sat(d.progress ?? 0), calm = !!a11y.reducedFlash || !!a11y.reducedMotion;
+    const prog = clamp01Number(d.progress ?? 0), calm = !!a11y.reducedFlash || !!a11y.reducedMotion;
     for (const b of parts.bars) {
       const n = b.entries.length;
       b.entries.forEach((en, i) => {
-        const shown = b.dashed ? sat(prog * n - i) : prog;
+        const shown = b.dashed ? clamp01Number(prog * n - i) : prog;
         en.bar.visible = en.back.visible = shown > 0.001;
         if (!b.dashed) { en.bar.scale.x = en.back.scale.x = Math.max(0.001, shown); en.bar.position.x = en.back.position.x = en.x0 + (en.w * en.bar.scale.x) / 2; }
       });
     }
     parts.lines.forEach((bar, i) => {
-      const shown = sat((prog - 0.18 - i * 0.12) / 0.3);
+      const shown = clamp01Number((prog - 0.18 - i * 0.12) / 0.3);
       bar.visible = shown > 0.001; bar.scale.x = Math.max(0.001, shown);
       bar.position.x = bar.userData.base + (bar.userData.full * bar.scale.x) / 2;
     });
     strike.opacity = cause.opacity = prog > 0 && prog < 1 && !calm ? 0.78 + 0.22 * Math.sin(t * 11) : 1;
-    const smear = sat(d.smear || 0);
+    const smear = clamp01Number(d.smear || 0);
     for (const gh of parts.ghosts) {
       gh.g.rotation.y = (mk.filed ? -0.2 : 0) + smear * 0.12; gh.g.position.x = smear * 0.1;
       for (const en of gh.entries) {

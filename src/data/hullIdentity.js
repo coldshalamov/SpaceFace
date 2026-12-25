@@ -16,10 +16,9 @@
 // Pure data + pure functions. No state writes, no bus, no imports outside data/core.
 import { SHIP as NARRATIVE_SHIP } from './narrative.js';
 import { NEW_GAME } from './newGameDefaults.js';
-import { SHIPS } from './ships.js';
+import { SHIP_BY_ID } from './ships.js';
 import { hash32 } from '../core/rng.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((entry) => [entry.id, entry]));
 
 /** Hull names for berths after the first. Authored, not generated — a name has to sound owned. */
 export const HULL_NAME_BANK = Object.freeze([

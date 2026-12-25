@@ -3,6 +3,8 @@
 // completed steps, the current render roster and a read-only mirror to the
 // window. On failure, close the lane before asking presentation to recover.
 
+// Cockpit estimates must use the same run bonuses as the worker.
+import '../systems/playerDriveModifiers.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import {
@@ -21,7 +23,8 @@ import {
   applyDestroyIds,
   applyAuxUpserts,
   applyAuxRemovals,
-  applyDomainPathUpdate,
+  domainPathSegments,
+  mergeDomainRoot,
   noteMirrorLeaf,
   applyEntityVitals,
   applyFacadePose,
@@ -30,7 +33,7 @@ import {
   configureDomainMirroring,
   createDomainMirroringProfile,
   DOMAIN_MIRROR_KEYS,
-} from '../sim/runtime/simReadModel.js';
+} from '../sim/runtime/simFacade.js';
 import {
   createSimCommandRing,
   pushLaneCommand,
@@ -43,14 +46,13 @@ import { recordWorkerStop } from './blackBox.js';
 import { getWorldFrame } from '../render/worldFrame.js';
 import { presentedFrameId, presentedRaycast } from '../render/frameView.js';
 import {
-  createPoseTableReader,
   setActivePoseFeed,
   POSE_ROW_STRIDE,
   applyPosePlayerScalars,
 } from './simPoseTable.js';
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
   worldHoldPlateWillClearOnSubmit } from '../render/focusPausePlate.js';
-import { flattenEventPayload, observeBridgeTraffic, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
+import { flattenEventPayload, observeBridgeTraffic, restoreEventReferences } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
   buildSimInitParts, buildSimInitPayload, createRenderTableExpansionCoordinator,
@@ -67,12 +69,12 @@ import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
   applyRenderVitals, createRenderTable, createRenderTableReader, RENDER_ROW,
 } from './renderTable.js';
-import { SimEventRingConsumer, EVENT_READ_INTERVAL } from './simEventRing.js';
+import { SimEventRingConsumer } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
 import { createLeanTransport } from './leanTransport.js';
-import { registerActivityPresentationMirror } from './worldActivityManager.js';
+import { registerActivityPresentationMirror } from '../world/activityJournal.js';
 import { createPrivateSessionOwner } from '../render/pipelineReadiness.js';
-import { applyAsteroidFieldPresentationDelta } from '../world/asteroidField.js';
+import { applyAsteroidFieldPresentationDelta } from '../world/asteroidFieldRows.js';
 import {
   installSimCommandSink,
   laneCommandSink,
@@ -92,17 +94,8 @@ import {
 import { wallNowMs as nowMs, epochNowMs, heartbeatClockKind } from './wallNow.js';
 import { probeWorkerEnvironment } from './bootCapability.js';
 
-// Fixed schema paths only, resolved once at module init so the hot lane never
-// re-splits or re-joins a declared dotted mirror key per batch/update.
-// Player-data paths are deliberately absent: unknown one-segment dotted names
-// keep the split fallback in applyDomainUpdate, and already-segmented keys
-// (whose segments may be dynamic ids containing dots) are used exactly as sent.
 const DOMAIN_MIRROR_UNDOTTED_ROOTS = Object.freeze(
-  DOMAIN_MIRROR_KEYS.filter((key) => key.indexOf('.') === -1));
-const DOMAIN_MIRROR_DOTTED_SEGMENTS = new Map();
-for (const key of DOMAIN_MIRROR_KEYS) {
-  if (key.indexOf('.') !== -1) DOMAIN_MIRROR_DOTTED_SEGMENTS.set(key, Object.freeze(key.split('.')));
-}
+  DOMAIN_MIRROR_KEYS.filter(key => !key.includes('.')));
 
 /** The turret housing faces the projectile's accepted direction without rotating its collider. */
 export function applyKineticTurretShotPresentation(entities, shot) {
@@ -240,7 +233,6 @@ export function coalescedEventSkips(events) {
   return classifyLaneReplyEvents(events).coalesced;
 }
 
-// Player boot requires shared memory. The journal transport remains selectable.
 export function resolveSimLaneFlags(search) {
   let params = null;
   try {
@@ -250,16 +242,9 @@ export function resolveSimLaneFlags(search) {
     params = new URLSearchParams(raw || '');
   } catch (_) { params = null; }
   const warnings = [];
-  const sabParam = params && params.get('simSab');
-  const sabExplicit = sabParam === '1' || sabParam === 'true';
-  const sabCapable = typeof globalThis !== 'undefined' && globalThis.crossOriginIsolated === true
+  // The progress word needs shared memory; player boot refuses to start without it.
+  const sab = typeof globalThis !== 'undefined' && globalThis.crossOriginIsolated === true
     && typeof SharedArrayBuffer === 'function';
-  // The worker lane uses shared progress wherever the realm can host it;
-  // ?simSab=0 keeps the transfer channel, unrecognized values decline to it.
-  const sab = sabCapable && (sabExplicit || sabParam == null);
-  if (sabExplicit && !sabCapable) {
-    warnings.push('simSab=1 requested but crossOriginIsolated/SharedArrayBuffer unavailable — transfer channel');
-  }
   let requestedDomainProfile = params && params.get('domainProfile');
   // Ephemeral diagnostic override written only by Electron isolated-evidence preload, never profile persistence.
   if (requestedDomainProfile == null && typeof localStorage !== 'undefined') {
@@ -434,10 +419,7 @@ function buildLane({
     const restore = currentContinue();
     const staged = restore?.receipt;
     if (!staged || restore.started || !runPrefixReady(staged)) return null;
-    const matched = rosterFromTable
-      ? renderTableReader.matchesRestore(poseFeed.snapshot, staged)
-      : matchesContinuePicture(combatDrawObservation, staged);
-    if (!matched) return null;
+    if (!rosterFromTable || !renderTableReader.matchesRestore(poseFeed.snapshot, staged)) return null;
     restore.picture = staged;
     return staged;
   }
@@ -491,140 +473,57 @@ function buildLane({
     }
   }
 
-  // Event payloads cross the wire deep-flattened — live entities collapse to
-  // { entityRef: <id> } tokens or an entityId field (simEventBridge adapters).
-  // Rehydrate them to the mirrored row before emit: a listener mutating the
-  // clone (mesh bind, decode kick, flag write) would otherwise touch an object
-  // nothing else sees. Unresolvable refs stay as shipped.
-  function isEntityRef(v) {
-    return !!v && typeof v === 'object' && Number.isFinite(v.entityRef);
-  }
-  function remapEventPayload(p) {
-    if (isEntityRef(p)) return resolveEventEntityRef(p, readModel.entities);
-    if (!p || typeof p !== 'object') {
-      return p;
-    }
-    if (p.entity === undefined && Number.isFinite(p.entityId)) {
-      const row = readModel.entities.get(p.entityId);
-      if (row) p.entity = resolveEventEntityRef({ entityRef: p.entityId,
-        occupantGeneration: p.occupantGeneration }, readModel.entities);
-    }
-    for (const k of Object.keys(p)) {
-      const v = p[k];
-      if (isEntityRef(v)) p[k] = resolveEventEntityRef(v, readModel.entities);
-      else if (Array.isArray(v)) {
-        for (let i = 0; i < v.length; i++) {
-          if (isEntityRef(v[i])) v[i] = resolveEventEntityRef(v[i], readModel.entities);
-        }
-      }
-    }
-    return p;
+  function remapEventPayload(payload) {
+    return restoreEventReferences(payload, readModel.entities, true);
   }
 
-  // Domain roots whose landed mirror should also emit the facade-bus signal the
-  // UI renders on. A sim-side emit replays in the reply the event shipped on;
-  // the domain data it announces can trail by the differ's leaf cadence (the
-  // missions root signs on the 60-pass cold tier), so a render keyed on the
-  // replay alone can run before the rows exist. Re-emitting on mirror land
-  // closes that gap — these types are not on the forwarded surface, so nothing
-  // echoes back to the worker.
-  const DOMAIN_MIRROR_EMITS = Object.freeze({
-    missions: 'mission:updated',
-  });
-  // Domain mirrors write straight into state roots — whole-root keys install the
-  // root container once, then deep-assign in place; leaf-path keys graft onto
-  // the live root object so main-owned siblings are untouched.
   const domainTouched = new Set();
-  const domainHolder = new Map();
-  function applyDomainUpdate(u, replyGeneration) {
-    if (!u || !Array.isArray(u.segs) || u.segs.length === 0) return;
-    // Top-level leaf keys ship as one dotted segment (['ui.docked'],
-    // ['world.currentSectorId']): graft them as the nested path they name so
-    // state.ui.docked/state.world.currentSectorId consumers see the value.
-    // Expanded-container updates already carry real per-segment paths and are
-    // used exactly as sent — a segment may itself be a dynamic id containing
-    // dots (a nested market id), and must never be re-split.
-    const wireSeg = u.segs.length === 1 ? u.segs[0] : null;
-    const segs = wireSeg !== null && typeof wireSeg === 'string' && wireSeg.indexOf('.') !== -1
-      ? (DOMAIN_MIRROR_DOTTED_SEGMENTS.get(wireSeg) ?? wireSeg.split('.'))
-      : u.segs;
-    const root = segs[0];
-    // A paced reply can resume after a graphics transition. Retained clock
-    // replies can also contain input rows from several generations.
-    if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return;
-    if (combatDrawEnabled && root === 'masslineAcquisition') return;
-    // One-segment keys count under their original wire string: splitting a
-    // declared dotted key and joining it back would only recreate it.
-    const appliedKey = u.segs.length === 1 ? u.segs[0] : segs.length === 1 ? root : segs.join('.');
-    domainAppliedKeys[appliedKey] = (domainAppliedKeys[appliedKey] || 0) + 1;
-    domainHolder.clear();
-    domainHolder.set(root, state[root]);
-    // `touched` guards repeated visits within one source graph. Each wire update
-    // is a separate merge, so stale entries would make the next nested snapshot
-    // replace its already-mirrored root instead of mutating it in place.
-    domainTouched.clear();
-    if (segs.length > 1 && !u.del) noteMirrorLeaf(state, root, segs[1]);
-    if (segs === u.segs) applyDomainPathUpdate(domainHolder, u, domainTouched);
-    else applyDomainPathUpdate(domainHolder, { ...u, segs }, domainTouched);
-    state[root] = domainHolder.get(root);
+
+  // Both startup and live replies must respect the command generation,
+  // including batches retained across a graphics transition.
+  function acceptsDomain(root, u, generation) {
+    if (root === 'input') return (u.inputGeneration ?? generation) === lifecycleGeneration;
+    return !(combatDrawEnabled && root === 'masslineAcquisition');
   }
+
   function applyDomainUpdates(updates, replyGeneration) {
     if (channel.closed || !Array.isArray(updates) || !updates.length) return;
-    // LIFE-35B staged candidate (IMPORTANT-2 closure for the staged route):
-    // fold into the PRIVATE projection only — no live mirror publish, no
-    // mirror-emits (mission:updated), no dock-release wake — until the
-    // finalize-boundary install. The stale-input fencing mirrors the live
-    // path in applyDomainUpdate.
     if (stagedProjection && !stagedProjection.installed) {
-      const stageable = updates.filter(u => {
-        if (!Array.isArray(u?.segs) || u.segs.length === 0) return false;
-        const root = String(u.segs[0]).split('.')[0];
-        if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return false;
-        if (combatDrawEnabled && root === 'masslineAcquisition') return false;
-        return true;
-      });
-      if (stageable.length) stagedProjection.stageDomains(stageable);
+      // No facade writes, mission signals or undock wakes before installation.
+      stagedProjection.stageDomains(updates, (root, u) => acceptsDomain(root, u, replyGeneration));
       return;
     }
-    // Checked on every batch (not cached): a root deleted or replaced with
-    // undefined since the last batch is re-created here.
+    // A previous batch may have removed one of the whole-root mirrors.
     for (const key of DOMAIN_MIRROR_UNDOTTED_ROOTS) {
       if (state[key] === undefined) state[key] = {};
     }
-    let touchedEmits = null;
+    let missionChanged = false;
     let dockRelease = false;
     for (const u of updates) {
-      // The UI's committed undock is a main-side transition, but the
-      // authoritative ui.docked fold lands here later.  ScreenManager already
-      // popped the station before that mirror reply, so remember the edge and
-      // wake its aggregate pause owner after the authoritative value arrives.
-      // Do this only for a true -> false edge and an empty local screen stack:
-      // a nested modal remains a real pause owner and must not receive a resume
-      // edge merely because the dock latch changed.
-      const useg = u?.segs;
-      const wasDocked = Array.isArray(useg)
-        && (useg.length === 1 ? useg[0] === 'ui.docked' : useg.length === 2 && useg[0] === 'ui' && useg[1] === 'docked')
-        && state.ui?.docked === true;
-      applyDomainUpdate(u, replyGeneration);
+      if (!Array.isArray(u?.segs) || !u.segs.length) continue;
+      const segs = domainPathSegments(u.segs);
+      const root = segs[0];
+      if (!acceptsDomain(root, u, replyGeneration)) continue;
+      const appliedKey = u.segs.length === 1 ? u.segs[0] : segs.join('.');
+      domainAppliedKeys[appliedKey] = (domainAppliedKeys[appliedKey] || 0) + 1;
+
+      // Release a committed undock only after the mirror catches up, and
+      // never through another open modal.
+      const wasDocked = root === 'ui' && segs.length === 2 && segs[1] === 'docked' && state.ui?.docked === true;
+      if (segs.length > 1 && !u.del) noteMirrorLeaf(state, root, segs[1]);
+      // Repeated targets within one source graph are aliases. A separate
+      // wire update should still mutate the same mirrored object in place.
+      domainTouched.clear();
+      state[root] = mergeDomainRoot(state[root], segs, u, domainTouched);
       if (wasDocked && state.ui?.docked !== true
-        && !(Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) {
-        dockRelease = true;
-      }
-      let root = null;
-      if (u && Array.isArray(u.segs) && u.segs.length) {
-        const firstSeg = String(u.segs[0]);
-        const dot = firstSeg.indexOf('.');
-        root = dot === -1 ? firstSeg : firstSeg.slice(0, dot);
-      }
-      if (root && DOMAIN_MIRROR_EMITS[root]) {
-        (touchedEmits || (touchedEmits = new Set())).add(DOMAIN_MIRROR_EMITS[root]);
-      }
+        && !(Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) dockRelease = true;
+      if (root === 'missions') missionChanged = true;
     }
-    if (touchedEmits && bus && typeof bus.emit === 'function') {
-      for (const type of touchedEmits) {
-        try { bus.emit(type, { missionId: null, stationId: null }); }
-        catch (_) { /* listener faults stay caller-owned */ }
-      }
+    // The mission event can arrive before the slower domain snapshot.
+    // Wake the UI once when the data actually lands.
+    if (missionChanged && typeof bus?.emit === 'function') {
+      try { bus.emit('mission:updated', { missionId: null, stationId: null }); }
+      catch (_) { /* listener faults stay caller-owned */ }
     }
     if (dockRelease && bus && typeof bus.emit === 'function') {
       // sim:resume is a main-only signal (the event surface deliberately does
@@ -637,13 +536,12 @@ function buildLane({
   }
 
   // ---- lean transport (Track A, step A4; leanTransport.js) --------------------------
-  // Only isolated pages can share the roster. Other pages receive compact
-  // pose transfers on the independent port and durable events as spill rows.
-  const { renderTableDescriptor, leanRingBuffer, leanRingShared } = initParts;
+  // Poses and draw rows cross in the shared render table; events cross in the shared ring,
+  // with a posted spill batch only when the ring is full.
+  const { renderTableDescriptor, leanRingBuffer } = initParts;
   let leanActive = false;
   let lean = null;
   let eventConsumer = null;
-  let reportedReadSeq = 0;
   let journalOverflows = 0;
   let leanDrainTimer = null;
   let leanFrameDrainAtMs = -Infinity;
@@ -779,10 +677,9 @@ function buildLane({
 
   function nextToken() { return `l${++tokenCounter.value}`; }
 
-  // All hosts retain the required combat outcome port. A non-isolated
-  // page also carries its latest compact pose on that port.
+  // The side port: required combat outcomes, liveness and the expansion handshake, which must
+  // not queue behind replies.
   const poseChannel = initParts.poseChannel;
-  const poseReader = createPoseTableReader();
   const flightActionReceiptLimit = 128;
   const flightActionReceipts = [];
   let flightActionSequence = 0;
@@ -796,7 +693,6 @@ function buildLane({
     poseChannel.port1.onmessage = ({ data }) => {
       if (channel.closed) return;
       if (data?.kind === 'laneProgress' || data?.kind === 'laneStage' || data?.kind === 'lanePong') supervisor.receive(data);
-      if (data?.kind === 'poseTable') receivePoseTransfer(data);
       if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
       if (data?.kind === 'flightActionReceipts') receiveFlightActionReceipts(data);
       if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
@@ -806,11 +702,14 @@ function buildLane({
     };
   }
   const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0 };
+  // What a frame reads before the worker says it writes the render table.
+  const noTableRead = Object.freeze({
+    snapshot: Object.freeze({ valid: false, count: 0 }), previous: null, advanced: false,
+  });
   // The façade only needs the pose table laid over it when the table moved or something else
   // wrote the same rows since (a reply, a journal fold, a spawn, a lifecycle flip). A frame with
   // none of those (a 144 Hz display between ticks, the telekinesis freeze) does no pose work.
   let poseFacadePending = true;
-  let poseTransferArrivals = 0;
   let poseFeedFrames = 0;
   let poseFeedLastAdvanceAtMs = -1;
   let poseFacadeRows = 0;
@@ -835,7 +734,7 @@ function buildLane({
     if (flightActionReceipts.length > flightActionReceiptLimit) {
       flightActionReceipts.splice(0, flightActionReceipts.length - flightActionReceiptLimit);
     }
-    // The shared draw packet may reach the window before the matching receipt message.
+    // The committed picture may reach the window before the matching receipt message.
     for (const record of records) {
       const slot = record.sequence % flightActionReceiptLimit;
       if (actionPictureSeq[slot] !== record.sequence) continue;
@@ -867,36 +766,6 @@ function buildLane({
       }
     }
     presentedActionSequence = end;
-  }
-
-  function receivePoseTransfer(msg) {
-    if (laneClosed) return;
-    // While an expansion candidate is rebuilding, its transfers feed the
-    // PRIVATE candidate reader; the active reader keeps the last good frame.
-    // Routing opens only on the worker's candidate ack: the worker posts that
-    // ack right after its first candidate publish (before the turn-end transfer
-    // post on the same port), so every transfer queued before its writer switch
-    // still lands in the active reader and no candidate publish (numbers restart
-    // at 1) can regress against active publishes in the candidate reader.
-    // The ack below is unchanged: the worker's single-flight pose-transfer
-    // credit (WORKER-79 semantics) releases exactly as before.
-    const roster = transferRoster
-      ? (pendingExpansionCandidate?.acked ? pendingExpansionCandidate.reader : renderTableReader)
-      : poseReader;
-    roster.acceptTransfer(msg.buffer);
-    poseTransferArrivals++;
-    // Credit applies only to this replaceable table. The worker keeps stepping
-    // and retains just the newest pending table while delivery is delayed.
-    if (Number.isSafeInteger(msg.sequence)) {
-      const ack = { kind: 'poseTableAck', sequence: msg.sequence };
-      const transfer = [];
-      if (transferRoster && msg.buffer instanceof ArrayBuffer) {
-        ack.buffer = msg.buffer;
-        transfer.push(msg.buffer);
-      }
-      if (poseChannel) poseChannel.port1.postMessage(ack, transfer);
-      else channel.post(ack, transfer);
-    }
   }
 
   function dispatchRequiredCombatOutcome(outcome, coverage) {
@@ -970,11 +839,8 @@ function buildLane({
   // same moment as the ships they join. The floor keeps a world that was closed (New Game,
   // Continue) from feeding its last slots into the next one.
   let renderTableReader = renderTableDescriptor ? createRenderTableReader(renderTableDescriptor) : null;
-  let transferRoster = false;
-  const renderTableOut = {};
+  // True once the worker's ready says it writes the table.
   let rosterFromTable = false;
-  // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
-  let renderTableFed = false;
   let renderTableFloor = { epoch: 0, publish: -1 };
   // The reader filters candidates before any actor, clock or companion group
   // advances. An unchanged publish is therefore retried on outcome delivery.
@@ -1003,14 +869,12 @@ function buildLane({
   // failed expansion leaves it byte-identical while reporting the failure.
   const expansionCoordinator = createRenderTableExpansionCoordinator({
     tag: () => ({ incarnation: channel.incarnation, attemptId: channel.attemptId }),
-    allocate: allocateRenderExpansion ?? ((need) => (transferRoster
-      ? null
-      : createRenderTable({
-        capacity: need.rows, beamCapacity: need.beams,
-        tetherCapacity: need.tether, projectileCapacity: need.projectiles,
-      }))),
+    allocate: allocateRenderExpansion ?? ((need) => createRenderTable({
+      capacity: need.rows, beamCapacity: need.beams,
+      tetherCapacity: need.tether, projectileCapacity: need.projectiles,
+    })),
   });
-  let pendingExpansionCandidate = null; // { generation, reader, acked }
+  let pendingExpansionCandidate = null; // { generation, reader }
   let expansionActivations = 0;
   let expansionHolds = 0;
   let expansionReverts = 0;
@@ -1081,14 +945,9 @@ function buildLane({
     if (!receipt) return;
     if (receipt.kind === 'renderTableExpansionReady') {
       try {
-        const reader = transferRoster
-          ? createRenderTableReader(null, {
-            transfer: true, capacity: receipt.needed.rows, beamCapacity: receipt.needed.beams,
-            tetherCapacity: receipt.needed.tether, projectileCapacity: receipt.needed.projectiles,
-          })
-          : createRenderTableReader(receipt.descriptor);
+        const reader = createRenderTableReader(receipt.descriptor);
         reader.setPrefixReady(picturePrefixReady);
-        pendingExpansionCandidate = { generation: receipt.generation, reader, acked: false };
+        pendingExpansionCandidate = { generation: receipt.generation, reader };
       } catch {
         pendingExpansionCandidate = null;
         // Free the coordinator pending generation too: leaving it set would refuse
@@ -1110,13 +969,7 @@ function buildLane({
     if (laneClosed) return;
     // Always through the coordinator: a candidate ack with no pending
     // generation (or a wrong tag) is a stale receipt and is counted there.
-    // A valid ack also confirms the worker's writer switch (it posts the ack
-    // only after accepting the candidate and publishing from it), which is
-    // what opens candidate transfer routing in receivePoseTransfer.
-    if (expansionCoordinator.acceptCandidate(msg)
-      && pendingExpansionCandidate?.generation === msg.generation) {
-      pendingExpansionCandidate.acked = true;
-    }
+    expansionCoordinator.acceptCandidate(msg);
   }
 
   function handleExpansionFailure(msg) {
@@ -1195,8 +1048,7 @@ function buildLane({
   }
 
   function feedRenderTable(held, slot) {
-    if (!renderTableFed || !renderTableReader || !combatFrameView) return;
-    slot ??= renderTableReader.latest(renderTableOut).slot;
+    if (!combatFrameView) return;
     // Only the sealed Continue picture can pass a changed admission floor.
     if (!slot?.valid || (!held && !aboveTableFloor(slot))) return;
     // Essential overflow is never fed as a partial frame: poses/vitals/shots/
@@ -1213,7 +1065,7 @@ function buildLane({
 
   // The opening can stage its cast before the next pose read. Retire the old
   // picture at whichever boundary sees the new launch first. Unread and late
-  // packets still carry the old world's admission, even if no ids overlap.
+  // pictures still carry the old world's admission, even if no ids overlap.
   function syncCombatDrawAdmission() {
     if (laneClosed || !combatDrawEnabled || currentDrawAdmission()) return false;
     combatDrawAdmissionGeneration = drawAdmissionGeneration();
@@ -1224,7 +1076,6 @@ function buildLane({
     combatFrameView.clear();
     renderTableFloor.epoch = acceptedPair.epoch;
     renderTableFloor.publish = acceptedPair.publish;
-    dirtyActorPoseIds.clear();
     dirtyActorAngleIds.clear();
     state.masslineAcquisition = null;
     return true;
@@ -1246,11 +1097,6 @@ function buildLane({
     worldOwners.picture = picture;
     return readWorldRunState(state, worldOwners, worldRun);
   }
-  function peekPoseWrites() {
-    if (rosterFromTable) return renderTableReader.peekPublish();
-    return poseTransferArrivals;
-  }
-  const dirtyActorPoseIds = new Set();
   const dirtyActorAngleIds = new Set();
 
   function actorPoseForId(id) {
@@ -1271,6 +1117,10 @@ function buildLane({
 
   const structuralPlayerReceipts = new WeakMap();
 
+  // The lean ring decoder and postMessage have already detached this payload
+  // from the worker. Let the facade own it. Local callers still clone by default.
+  const takeWireValue = value => value;
+
   function applyLaneSpawnInfos(infos, currentState, worldGeneration, admissionGeneration) {
     poseFacadePending = true;
     applySpawnInfos(readModel, infos, currentState, worldGeneration,
@@ -1283,7 +1133,7 @@ function buildLane({
           structuralPlayerReceipts.set(row, { revision: info.visualRevision, lifecycle: worldGeneration,
             admission: admissionGeneration, generation: row.occupantGeneration, data: row.data });
         }
-      } : null);
+      } : null, takeWireValue);
   }
 
   function coversStructuralHandback(row, visualRevision) {
@@ -1303,9 +1153,7 @@ function buildLane({
   }
 
   function noteFacadePoseChanged(row) {
-    if (rosterFromTable) {
-      if (row.alive !== false) poseFacadePending = true;
-    } else if (actorPoseForFacade(row)) dirtyActorPoseIds.add(row.id);
+    if (rosterFromTable && row.alive !== false) poseFacadePending = true;
   }
 
   function noteFacadeAnglesChanged(row) {
@@ -1321,68 +1169,28 @@ function buildLane({
       if (!row || row.alive === false || !row.pos) continue;
       const occupant = rows[o + 2];
       if (occupant > 0 && Number.isSafeInteger(row.occupantGeneration) && row.occupantGeneration !== occupant) continue;
-      const life = rosterFromTable && leanActive && lean.lifeOf(row.id);
+      const life = leanActive && lean.lifeOf(row.id);
       if (life && life.gen !== rows[o + RENDER_ROW.GENERATION]) continue;
-      if (rosterFromTable) {
-        if (!applyRenderVitals(row, rows, o)) continue;
-        if (row.vel) row.vel.y = rows[o + RENDER_ROW.VY];
-      } else if (actorPoseForFacade(row) && combatActorView.coverageTick >= snap.tick) continue;
+      if (!applyRenderVitals(row, rows, o)) continue;
+      if (row.vel) row.vel.y = rows[o + RENDER_ROW.VY];
       applyFacadeHotFields(row, rows[o + 3], rows[o + 4], rows[o + 5], rows[o + 6],
         rows[o + 7], rows[o + 8], rows[o + 9], rows[o + 10], rows[o + 11],
-        undefined, undefined, rosterFromTable ? rows[o + RENDER_ROW.THROTTLE] : undefined);
+        undefined, undefined, rows[o + RENDER_ROW.THROTTLE]);
       touched++;
     }
     const player = snap.playerId > 0 ? entities.get(snap.playerId) : null;
     applyPosePlayerScalars(snap, player);
     poseFacadeRows = touched;
   }
-  function writeCombatActorFacadePose(row, pose) {
-    const { x, y, z } = pose.latestPos;
-    if (!row.prevPos) row.prevPos = { x: row.pos.x, y: row.pos.y, z: row.pos.z };
-    if (row.pos.x !== x || row.pos.y !== y || row.pos.z !== z) {
-      row.prevPos.x = row.pos.x; row.prevPos.y = row.pos.y; row.prevPos.z = row.pos.z;
-      row.pos.x = x; row.pos.y = y; row.pos.z = z;
+  // The table already applied every actor's pose in the same pass as nearby debris; only the
+  // decorative angles go back on rows something else rewrote since.
+  function restoreChangedActorAngles() {
+    for (const id of dirtyActorAngleIds) {
+      const row = readModel.entities.get(id);
+      const actor = actorPoseForFacade(row);
+      if (actor) restoreActorFacadeAngles(row, actor);
     }
-    if (row.rot !== pose.latestRot) { row.prevRot = row.rot; row.rot = pose.latestRot; }
-    restoreActorFacadeAngles(row, pose);
-    if (row.vel) {
-      row.vel.x = pose.vel.x;
-      if (pose.vel.y !== undefined) row.vel.y = pose.vel.y;
-      row.vel.z = pose.vel.z;
-    }
-    row.angVel = pose.angVel;
-  }
-
-  function publishCombatActorFacadePoses(accepted) {
-    // RTB2 already applied every actor in the same pass as nearby debris.
-    // Restore decorative angles only on held frames. Standalone picture
-    // sources can still provide poses independently of a roster.
-    let touched = 0;
-    if (!rosterFromTable && accepted) {
-      for (const actor of combatActorView.poseEntities) {
-        const row = readModel.entities.get(actor.id);
-        if (!row?.pos || row.alive === false || row.occupantGeneration !== actor.occupantGeneration) continue;
-        writeCombatActorFacadePose(row, actor);
-        touched++;
-      }
-    } else {
-      for (const id of dirtyActorPoseIds) {
-        const row = readModel.entities.get(id);
-        const actor = actorPoseForFacade(row);
-        if (!actor) continue;
-        writeCombatActorFacadePose(row, actor);
-        touched++;
-      }
-      for (const id of dirtyActorAngleIds) {
-        if (dirtyActorPoseIds.has(id)) continue;
-        const row = readModel.entities.get(id);
-        const actor = actorPoseForFacade(row);
-        if (actor) restoreActorFacadeAngles(row, actor);
-      }
-    }
-    dirtyActorPoseIds.clear();
     dirtyActorAngleIds.clear();
-    return touched;
   }
 
   function restoreActorFacadeAngles(row, pose) {
@@ -1445,19 +1253,17 @@ function buildLane({
       }
     }
     poseFacadeRows = 0;
-    // Older workers can supply the render groups separately from their pose stream.
-    if (leanActive && !rosterFromTable) poseFacadeRows += lean.copyTableToFacade(leanFacadeRowOwnedElsewhere);
     if (poseFeed.active) {
       if (poseFacadePending || combatActorProjectionPending) {
         poseFacadePending = false;
-        if (rosterFromTable) dirtyActorAngleIds.clear();
+        dirtyActorAngleIds.clear();
         applyPoseFeedToFacade(poseFeed.snapshot);
       }
       if (!combatDrawEnabled) flyProjectilesTo(poseFeed.snapshot.simTime);
     } else {
       poseFacadePending = true;
     }
-    poseFacadeRows += publishCombatActorFacadePoses(combatActorProjectionPending);
+    restoreChangedActorAngles();
     combatActorProjectionPending = false;
   }
 
@@ -1478,25 +1284,24 @@ function buildLane({
     // over here, before this frame's read; until then the active reader's
     // last good pair is what the frame draws.
     if (rosterFromTable) activateExpansionCandidate(now);
-    const { snapshot, previous, advanced } = (rosterFromTable ? renderTableReader : poseReader).read(now);
+    const { snapshot, previous, advanced } = rosterFromTable ? renderTableReader.read(now) : noTableRead;
     poseFeed.snapshot = snapshot;
     poseFeed.frame++;
     poseFeed.advanced = advanced;
     syncCombatDrawAdmission();
-    const held = rosterFromTable && currentContinue()?.receipt ? matchContinuePicture() : null;
+    const held = currentContinue()?.receipt ? matchContinuePicture() : null;
     const wasActive = poseFeed.active;
     poseFeed.active = snapshot.valid === true
       && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held)
       && (!snapshot.combat || snapshot.combat.admissionGeneration === combatDrawAdmissionGeneration);
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
-    const combatDraw = rosterFromTable
-      ? combatFrameView && poseFeed.active && (advanced || !wasActive || held) && snapshot.combat
-      : null;
-    // A packet can outlive its lifecycle between transport receipt and projection. Continue's
+    const combatDraw = combatFrameView && poseFeed.active && (advanced || !wasActive || held)
+      && snapshot.combat;
+    // A picture can outlive its lifecycle between transport receipt and projection. Continue's
     // sealed restore sample is held by the worker until this window paints it and sends readiness.
     // Actor and projectile histories need the very same endpoints as
     // the fence. At 30 Hz the prior draw is generally two ticks old.
-    const prior = rosterFromTable && !held && previous?.combat;
+    const prior = !held && previous?.combat;
     if (combatDraw && prior && prior.gameplayCommit > 0 && prior.epoch === combatDraw.epoch
         && prior.epoch > combatDrawRetiredEpoch && prior.coverageTick + 1 === combatDraw.coverageTick
         && prior.lifecycleGeneration === lifecycleGeneration && combatDraw.lifecycleGeneration === lifecycleGeneration
@@ -1509,13 +1314,12 @@ function buildLane({
       && (combatDraw.lifecycleGeneration === lifecycleGeneration
         || matchesContinuePicture(combatDraw, currentContinue()?.receipt))
       && combatFrameView.applyAccepted(combatDraw, combatDrawAdmissionGeneration);
-    if (poseFeed.active && (!rosterFromTable || acceptedCombatDraw || (advanced && !snapshot.combat))) {
-      feedRenderTable(held, rosterFromTable ? snapshot : null);
+    if (poseFeed.active && (acceptedCombatDraw || (advanced && !snapshot.combat))) {
+      feedRenderTable(held, snapshot);
     }
     if (acceptedCombatDraw) {
       combatActorProjectionPending = true;
       combatDrawObservation = combatFrameView.observation;
-      if (!rosterFromTable) matchContinuePicture();
       const restore = currentContinue();
       if (restore?.picture?.epoch === combatDraw.epoch && combatDraw.gameplayCommit > 0) restore.started = true;
     }
@@ -1544,7 +1348,7 @@ function buildLane({
     // established a live player actor. A picture can be valid before its player recipe/row
     // arrives during authored-visual staging; treating that incomplete picture as a freshness
     // source leaves the hold plate up forever while the worker is publishing fresh poses.
-    // Rejected transfers and unsampled shared writes still do not refresh the picture.
+    // Unsampled table writes still do not refresh the picture.
     const hasLivePacket = Number.isFinite(packetAt);
     worldPicture.now = now;
     worldPicture.packetAt = packetAt;
@@ -1584,7 +1388,7 @@ function buildLane({
     });
   }
 
-  // One timer and one confirmation in flight per worker. A transfer progress
+  // One timer and one confirmation in flight per worker. A posted progress
   // message moves the deadline without allocating a timer per publish. On SAB
   // sample the shared word at the same cadence, even behind the loading veil.
   function createLaneSupervisor() {
@@ -1610,7 +1414,7 @@ function buildLane({
     }
 
     function advance(sequence, slice) {
-      // Signed difference handles the Int32 wrap and rejects stale transfers.
+      // Signed difference handles the Int32 wrap and rejects stale samples.
       if (!Number.isInteger(sequence)) return;
       const delta = (sequence - progress) | 0;
       if (delta < 0) return;
@@ -1636,7 +1440,7 @@ function buildLane({
       budget = phase === 'starting' ? START_SILENCE_MS : Math.max(WORK_SILENCE_MS, declared);
       deadline = nowMs() + budget;
       ping = null;
-      // A transfer timer may still be asleep until the old native deadline.
+      // Without the shared word the timer may still be asleep until the old native deadline.
       if (!progressWord && timer !== null && budget < previousBudget) {
         cancel();
         arm(budget);
@@ -1753,10 +1557,6 @@ function buildLane({
       failLane('sim worker channel is terminated', 'worker-terminated');
       return;
     }
-    if (msg.kind === 'poseTable') {
-      receivePoseTransfer(msg);
-      return;
-    }
     if (msg.kind === 'requiredCombatOutcomes') {
       receiveRequiredCombatOutcomes(msg);
       return;
@@ -1819,8 +1619,6 @@ function buildLane({
     pending.delete(msg.seq);
     try {
       if (msg.kind === 'ready') {
-        transferRoster = msg.leanTransport?.transferRoster === true;
-        if (transferRoster) renderTableReader = createRenderTableReader(null, { transfer: true });
         rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
         renderTableReader?.setPrefixReady(picturePrefixReady);
         poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
@@ -1828,14 +1626,13 @@ function buildLane({
         if (combatDrawEnabled) {
           combatDrawAdmissionGeneration = drawAdmissionGeneration();
           combatFrameView = createCommittedCombatFrameView();
-          renderTableFed = renderTableReader !== null && msg.leanTransport?.renderTable === true;
-          combatFrameView.setTableFed(renderTableFed);
           combatDrawView = combatFrameView.projectiles;
           combatActorView = combatFrameView.actors;
           combatBeamView = combatFrameView.beams;
           combatLineView = combatFrameView.line;
           combatActors = {
             entities: combatActorView.byId,
+            get rosterRevision() { return combatActorView.rosterRevision; },
             get epoch() { return combatActorView.epoch; },
             get coverageTick() { return combatActorView.coverageTick; },
             get handbackPoses() { return combatActorView.handbackPoses; },
@@ -2298,6 +2095,7 @@ function buildLane({
     const bounded = (value, max = 0xffffffff) => Number.isFinite(value)
       ? Math.max(0, Math.min(max, value)) : null;
     workerClockLastDiagnostics = {
+      workerHeapMiB: bounded(d.workerHeapMiB),
       active: d.active === true,
       scale: bounded(d.scale, 4),
       accumulator: bounded(d.accumulator, 1),
@@ -2642,6 +2440,9 @@ function buildLane({
         domainShipBytes: cost(w.domainShipBytes),
         events: Number.isSafeInteger(w.events) ? w.events : 0,
       };
+      // One detail sample per measured turn. Commands, vitals and ring records
+      // without fresh timing must not count the previous turn again.
+      state.frameTruth?.noteWorkerReply?.(workerLastReplyWork);
     }
     replyCount++;
     lastAppliedAtMs = nowMs();
@@ -2656,9 +2457,8 @@ function buildLane({
   }
 
   function startLeanTransport(readyMsg) {
-    const ringBuffer = readyMsg.leanTransport.ringMode === 'ring' && leanRingShared ? leanRingBuffer : null;
     const tableReader = readyMsg.leanTransport.renderTable === true ? renderTableReader : null;
-    eventConsumer = new SimEventRingConsumer(ringBuffer);
+    eventConsumer = new SimEventRingConsumer(leanRingBuffer);
     lean = createLeanTransport({
       consumer: eventConsumer,
       tableReader,
@@ -2674,11 +2474,6 @@ function buildLane({
     }
     leanActive = true;
     armLeanDrainTimer(16);
-  }
-
-  // Rows the committed combat packet draws keep their own facade writer.
-  function leanFacadeRowOwnedElsewhere(row) {
-    return actorPoseForFacade(row) !== null;
   }
 
   function receiveLeanDurable(msg) {
@@ -2706,23 +2501,36 @@ function buildLane({
 
   function drainLeanTransport(frameBoundary, budgetMs) {
     if (!leanActive || !lean || laneClosed) return;
-    if (frameBoundary) leanFrameDrainAtMs = nowMs();
-    // Transport distributions are computed on demand by getDiagnostics().
     const applyStarted = frameBoundary ? nowMs() : 0;
+    if (frameBoundary) leanFrameDrainAtMs = applyStarted;
+    const firstReply = replyCount;
+    const firstSeq = eventConsumer.nextSeq;
     try {
       lean.drain(budgetMs ?? leanBudgetMs());
       const slot = lean.readTable();
       if (slot) noteLeanTableClock(slot);
-      if (!eventConsumer.header && ((eventConsumer.nextSeq - reportedReadSeq) >>> 0) >= EVENT_READ_INTERVAL) {
-        reportedReadSeq = eventConsumer.nextSeq;
-        channel.post({ kind: 'eventJournalRead', nextSeq: reportedReadSeq });
-      }
     } catch (error) {
       failLane(`sim worker lean apply failed: ${(error && error.message) || error}`,
         error && error.stack ? String(error.stack) : null);
       return;
     } finally {
-      if (frameBoundary) workerApplyMs = nowMs() - applyStarted;
+      if (frameBoundary) {
+        // One drain can process several turns, or just read the shared table.
+        workerApplyMs = nowMs() - applyStarted;
+        if (workerApplyMs > 100) workerApplyOver100++;
+        if (workerApplyMs > WORKER_SLOW_APPLY_CAPTURE_MS || workerApplyMs > workerApplyMaxMs) {
+          const work = { applyMs: workerApplyMs, mode: state.mode, replies: replyCount - firstReply,
+            ringRecords: (eventConsumer.nextSeq - firstSeq) >>> 0, atMs: applyStarted };
+          if (workerApplyMs > workerApplyMaxMs) {
+            workerApplyMaxMs = workerApplyMs;
+            workerApplyMaxWork = work;
+          }
+          if (workerApplyMs > WORKER_SLOW_APPLY_CAPTURE_MS) {
+            if (workerSlowApplies.length === WORKER_SLOW_APPLY_RING_N) workerSlowApplies.shift();
+            workerSlowApplies.push(work);
+          }
+        }
+      }
     }
     if (lean.hasPendingWork()) armLeanDrainTimer(frameOwnsReplyApply() ? REPLY_FRAME_FALLBACK_MS : 16);
     // A frame keeps one slow fallback armed for when frames stop (a ring-only turn carries no
@@ -2877,15 +2685,8 @@ function buildLane({
   let workerApplyMs = 0;
   let workerApplyMaxMs = 0;
   let workerApplyOver100 = 0;
-  // MEASURE-SPLIT-1 fix 9: capture every apply over 10 ms (not just the 100 ms
-  // cliff) so the probe can name its event type/listener instead of hunting the
-  // tail blind. `workerApplyOver100` keeps its >100 ms meaning for existing
-  // diagnostics; the ring below is the evidence. Measurement only: the ring is
-  // diagnostic state, never sim state.
   const WORKER_SLOW_APPLY_CAPTURE_MS = 10;
   const WORKER_SLOW_APPLY_RING_N = 64;
-  // The last reply is usually a healthy one; keep the cost block of the worst apply and a small
-  // ring of every >10 ms apply so a rare stall can be attributed after the fact.
   let workerApplyMaxWork = null;
   const workerSlowApplies = [];
   // Event replay is a synchronous bus dispatch: one expensive listener blocks the presented
@@ -2904,6 +2705,7 @@ function buildLane({
   let compatibilityBarrierCommandSequence = 0;
   let workerClockLastCommandScale = null;
   let workerClockLastDiagnostics = null;
+  let lastHeartbeatAt = -Infinity;
 
 
   
@@ -3112,7 +2914,7 @@ function buildLane({
     // reply stream's. A lagging reply stream is recorded separately (replyLagEpisodes).
     let gapMs = replyGapMs;
     if (poseFeedFrames > 0) {
-      const writes = peekPoseWrites();
+      const writes = renderTableReader.peekPublish();
       if (writes !== posePeekWrites || posePeekChangedAtMs < 0) { posePeekWrites = writes; posePeekChangedAtMs = now; }
       gapMs = Math.max(0, now - posePeekChangedAtMs);
       if (advancing && replyGapMs > FREEZE_GAP_MS) {
@@ -3421,6 +3223,10 @@ function buildLane({
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
       const sentAtMs = epochNowMs();
+      // The worker detects silence at one second. Keep five ordinary beats
+      // per second, but never delay a freeze's independent command receipt.
+      if (sampleId == null && sentAtMs >= lastHeartbeatAt && sentAtMs - lastHeartbeatAt < 200) return;
+      lastHeartbeatAt = sentAtMs;
       const beat = { kind: 'laneHeartbeat', sentAtMs, clockKind: heartbeatClockKind() };
       if (sampleId != null) beat.motionSampleId = sampleId;
       try {
@@ -3580,7 +3386,6 @@ function buildLane({
       const nextGeneration = Number.isSafeInteger(value) && value >= 0 ? value : lifecycleGeneration;
       if (nextGeneration !== lifecycleGeneration) {
         poseFacadePending = true;
-        dirtyActorPoseIds.clear();
         dirtyActorAngleIds.clear();
         if (discardFlightInput) {
           envelopeRing.discardFlightInput();
@@ -3696,24 +3501,19 @@ function buildLane({
       const sample = out && typeof out === 'object' ? out : {};
       const work = workerLastReplyWork || null;
       sample.workerWorkMs = work ? work.workMs : null;
+      sample.workerHeapMiB = workerClockLastDiagnostics?.workerHeapMiB ?? null;
       sample.workerStepsMs = work ? work.stepsMs : null;
       sample.workerPackMs = work ? work.packMs : null;
       sample.applyMs = workerApplyMs;
       sample.simStepP99Ms = workerClockLastDiagnostics?.flightStep?.simStepP99Ms ?? null;
       sample.wakeLateP99Ms = workerClockLastDiagnostics?.wakeLateP99Ms ?? null;
-      // MEASURE-SPLIT-1 fix 9: per-reply apply split (fold / reconcile / event
-      // replay). Scalars into caller-owned scratch: zero allocation. The slow
-      // ring itself rides getDiagnostics().workerSlowApplies (already exported).
-      sample.applyFoldMs = work && Number.isFinite(work.applyFoldMs) ? work.applyFoldMs : null;
-      sample.applyReconcileMs = work && Number.isFinite(work.applyReconcileMs) ? work.applyReconcileMs : null;
-      sample.applyEventsMs = work && Number.isFinite(work.applyEventsMs) ? work.applyEventsMs : null;
       sample.stallMs = work ? work.stallMs : null;
       sample.replyAgeMs = lastAppliedAtMs >= 0 ? Math.max(0, nowMs() - lastAppliedAtMs) : null;
       return sample;
     },
     getDiagnostics() {
       const combatWireStats = rosterFromTable && combatDrawObservation
-        ? { mode: transferRoster ? 'transfer' : 'shared', sequence: combatDrawObservation.sequence }
+        ? { mode: 'shared', sequence: combatDrawObservation.sequence }
         : null;
       const posePlayer = (() => {
         const snap = poseFeed.snapshot;
@@ -3785,7 +3585,7 @@ function buildLane({
             : null,
         } : null,
         poseTable: {
-          mode: rosterFromTable && !transferRoster ? 'shared' : 'transfer',
+          mode: rosterFromTable ? 'shared' : null,
           active: poseFeed.active,
           frames: poseFeedFrames,
           rows: poseFeed.snapshot ? poseFeed.snapshot.count : 0,
@@ -3797,7 +3597,6 @@ function buildLane({
           workerDeadlineMs: poseFeed.snapshot?.deadlineMs ?? null,
           playerPose: posePlayer,
           ageMs: poseFeedLastAdvanceAtMs >= 0 ? Math.max(0, nowMs() - poseFeedLastAdvanceAtMs) : null,
-          transferArrivals: poseTransferArrivals,
           generationMismatchFrames: poseGenerationMismatchFrames,
           generationMismatchLiveFrames: poseGenerationMismatchLiveFrames,
           truncatedWrites: poseFeed.snapshot ? poseFeed.snapshot.truncated || 0 : 0,
@@ -3805,14 +3604,13 @@ function buildLane({
           workerUnacked: poseFeed.snapshot ? poseFeed.snapshot.unacked : null,
           workerRequiredDurable: poseFeed.snapshot ? poseFeed.snapshot.requiredDurableSequence : null,
           writeErrors: poseFeed.snapshot ? poseFeed.snapshot.writeErrors || 0 : 0,
-          reader: (rosterFromTable ? renderTableReader : poseReader).getStats(),
+          reader: rosterFromTable ? renderTableReader.getStats() : null,
         },
         coalescedPointerEvents,
         gamepadIds: (registry?.ctx?.gamepadCapture?.current ?? lastGamepadFrame)?.pads.filter(Boolean).map(g => g.id) ?? [],
         lean: {
           requested: true,
           active: leanActive,
-          ringShared: leanRingShared,
           renderTable: renderTableDescriptor ? 'shared' : null,
       renderTableExpansion: {
         ...expansionCoordinator.stats(), activations: expansionActivations, holds: expansionHolds,
@@ -3906,7 +3704,6 @@ function buildLane({
       scenarioContractPath: helpers && helpers.scenarioContractPath ? helpers.scenarioContractPath : null,
       scenarioContractHash: helpers && helpers.scenarioContractHash ? helpers.scenarioContractHash : null,
       census,
-      sab: resolved.sab,
     });
     const initTransfer = simInitTransferList(initParts);
     try {

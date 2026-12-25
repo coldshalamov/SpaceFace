@@ -14,6 +14,7 @@
 // - "Part of the road" converts a kept body to a dressing row via insertDressingRow —
 //   the world's own dressing table contract (session-scope), never a src/data edit.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { BOLUS_SECTOR_ID, BOLUS_WALL_X, bolusIrisOpen } from '../../data/theBolus.js';
 import { insertDressingRow } from '../../world/dressingTable.js';
 import { queryTypes } from '../../core/entityQuery.js';
@@ -47,19 +48,12 @@ export const theShelfPlant = {
   name: 'plants139',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._ledger = new Map();     // entityId -> { leftAt, keptAt, cycles }
     this._wasExhale = false;
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('pickup:collected', (p) => this._onTakenBack(p));
     on('tether:snapCatch', (p) => this._onTakenBack(p));
     on('sector:exit', () => { this._ledger = new Map(); this._wasExhale = false; });

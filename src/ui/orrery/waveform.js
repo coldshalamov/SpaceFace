@@ -15,7 +15,7 @@ const STYLE_ID = 'orr-waveform-style';
 let sweepSeq = 0;
 const BONE = '236 230 216';
 
-const CSS = `
+const buildStyles = () => `
 .orr-wave { display:flex; align-items:center; gap:3px; height:22px; }
 .orr-wave__bar { display:block; width:2px; height:100%; border-radius:1px; background:rgb(${BONE} / .62); transform-origin:50% 50%;
   transform:scaleY(var(--orr-wave-rest, .18)); animation:orr-wave-breathe var(--orr-wave-d, 2.6s) ease-in-out var(--orr-wave-delay, 0s) infinite alternate; }
@@ -91,7 +91,7 @@ export function createWaveform(host, { bars = 28, envelope = null } = {}) {
   const inert = { el: host, speak() {}, idle() {}, dispose() {} };
   if (!host || !doc || typeof doc.createElement !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-wave');
   host.setAttribute('aria-hidden', 'true');
   host.textContent = '';
@@ -178,7 +178,7 @@ export function createVoiceArc(host, { text = '', cx, cy, r, from = 232, to = 30
   const doc = host && host.ownerDocument;
   if (!doc) return null;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   const layer = svg('svg', { class: 'orr-svg orr-voicearc', 'aria-hidden': 'true', focusable: 'false' });
   const W = Math.max(1, host.clientWidth || 1); const H = Math.max(1, host.clientHeight || 1);
   layer.setAttribute('viewBox', `0 0 ${W} ${H}`);

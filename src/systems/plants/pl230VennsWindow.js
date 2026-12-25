@@ -20,7 +20,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_230_LAMPS_UP_EVENT = 'plants:pl230:lampsUp';
 export const PL_230_LAMPS_DOWN_EVENT = 'plants:pl230:lampsDown';
@@ -81,25 +80,14 @@ export function createPl230VennsWindow() {
   return {
     name: 'plantsPl230',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._windowIds = [];
       this._litBandSeen = null;   // day-band index already handled
       this._pendingLit = [];      // [{ id, at }] staggered lamps-up queue
       this._pendingDark = [];
       this._audienceDoneBand = null;
       this._parkSince = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop({ removeEntities: false }));
-      on('game:new', () => this._resetSession({ removeEntities: false }));
-      on('game:newGame', () => this._resetSession({ removeEntities: false }));
+      encounter.bindVisit(this, { keepBodies: true });
     },
 
     destroy: encounter.destroySession,
@@ -175,12 +163,8 @@ export function createPl230VennsWindow() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== VENNS_WINDOW_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, VENNS_WINDOW_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(VENNS_WINDOW_TUNING),
+    _visit(s, station, dt) {
       const t = VENNS_WINDOW_TUNING;
       const now = this._now();
       this._ensure(station.pos);

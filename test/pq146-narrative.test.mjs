@@ -135,14 +135,18 @@ test("one incident acquires local title, actual voice delivery and ledger eviden
 });
 test("accepted voice queue is not delivery; reload retries pending exactly once", () => {
   const s = scene(), n = narration(s, { voice: false }), trick = evidence(s);
-  n.barks.helpers.voice = { say: () => true };
+  let said = 0;
+  n.helpers.voice = { say: () => { said++; return true; } };
   s.bus.emit("stunt:trickDetected", trick);
   advance(s, n.barks, null, 90);
   assert.equal(s.state.story.titles.stuntIncidents[0].barkStatus, "submitted");
   assert.equal(s.state.story.titles.stuntIncidents[0].barkDelivered, void 0);
-  s.state.barkDirector = JSON.parse(JSON.stringify(s.state.barkDirector));
-  s.bus.emit("save:loaded", {});
+  // Continue reloads through the save section (serialize/deserialize) since d895f56d6a.
+  const saved = JSON.parse(JSON.stringify(n.barks.serialize()));
+  n.barks.deserialize(saved, new Map([...s.state.entities.keys()].map((id) => [String(id), id])));
   assert.equal(s.state.barkDirector.stuntRecognition.pending[0].status, "queued");
+  advance(s, n.barks, null, 400);
+  assert.equal(said, 2, "the line that never reached the player is spoken again after Continue");
   n.barks.destroy();
 });
 test("muted voice gives actual transcript and both disabled records suppression", () => {

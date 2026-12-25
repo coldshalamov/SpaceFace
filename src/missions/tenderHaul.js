@@ -35,7 +35,7 @@ import {
 } from '../data/missionsData.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
-import { makeEnemySpawnSpec } from '../systems/combat.js';
+import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
 

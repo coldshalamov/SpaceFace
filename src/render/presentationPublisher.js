@@ -11,8 +11,22 @@ import {
 } from '../world/presentationSources.js';
 import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTasks.js';
 
-function aliveEntities(state) {
-  return collectJournalPresentationEntities(state);
+const pendingNow = () => globalThis.performance?.now?.() ?? Date.now();
+
+// Advance even on a spent frame, but never start a second slice of the
+// same walk. A parked collector and apply take turns owning the sample.
+function advanceFallback(iter) {
+  const start = pendingNow();
+  let step;
+  do {
+    step = iter.next();
+  } while (!step.done && pacedFrameSpend() < PACED_FRAME_BUDGET_MS && pendingNow() - start < 4);
+  notePacedFrameSpend(pendingNow() - start);
+  return step;
+}
+
+function discardWalk(iter) {
+  try { iter?.return?.(); } catch (_) { /* superseded by a new publication */ }
 }
 
 function entityForId(state, entityId) {
@@ -31,7 +45,7 @@ function entityForId(state, entityId) {
 
 /**
  * Create an idempotent journal consumer. A failed or missing range requests an authoritative journal
- * rebuild and immediately reconstructs a one-frame derived mirror from current GameState.
+ * rebuild and refreshes from GameState, in bounded steps during loading or atomically in flight.
  */
 export function createPresentationPublisher(world, state, options = {}) {
   if (!world || typeof world.allocateRecord !== 'function') {
@@ -79,25 +93,22 @@ export function createPresentationPublisher(world, state, options = {}) {
   let rebuildGeneration = 0;
   let lastFallbackLifecycleGeneration = -2;
   let initialized = false;
-  // Parked diff-apply: updateFromEntitiesSteps paces a fallback apply across
-  // presents — each consume resumes the walk under its wall bound instead of
-  // paying the whole atomic pass once. The delta base is captured at mint so
-  // appliedDelta counts the apply's whole span, not just the completing slice.
+  // Recovery during loading can span presents. A collector that completes
+  // on an unchanged tick holds its rows until the next refresh. Once the
+  // apply starts it owns those rows until it completes or is superseded.
+  let pendingCollectIter = null;
+  let pendingCollectSample = null;
   let pendingApplyIter = null;
-  let pendingApplyDeltaBase = 0;
-  // Parked journalFullRebuild legs: the world clear paces first (it retires
-  // by captured entity-id, so a destroy apply or slot reuse mid-suspension
-  // can't kill a resident minted after the walk started), then the retained
-  // journal range applies behind it — both bounded per consume instead of
-  // two atomic passes inside the rebuild present.
   let pendingClearIter = null;
   let pendingVisit = null;
-  // Parked entity collect feeding a fallback apply — a dense live world used
-  // to pay the whole inline scan inside the fallback consume. A completion
-  // landing on a gate-reuse frame holds here until the next apply.
-  let pendingCollectIter = null;
-  let pendingCollectOut = null;
-  let pendingCollectSample = null;
+
+  function discardPending() {
+    discardWalk(pendingCollectIter);
+    discardWalk(pendingApplyIter);
+    discardWalk(pendingClearIter);
+    discardWalk(pendingVisit?.iter);
+    pendingCollectIter = pendingCollectSample = pendingApplyIter = pendingClearIter = pendingVisit = null;
+  }
 
   function resetResult(start, end) {
     result.applied = 0;
@@ -124,17 +135,8 @@ export function createPresentationPublisher(world, state, options = {}) {
     // and doom every attempt that spans presents. Only re-request when no stepped
     // publish is in progress; foreign invalidations still arrive via record writes.
     if (journal.getRebuildInProgress?.() !== true) requestRebuild(journal, reason);
-    if (atomic) {
-      // A loading walk captured an older set or a prefix. Flight needs one current
-      // whole-state sample before its clock can be stamped on a pose pack.
-      for (const iter of [pendingCollectIter, pendingApplyIter, pendingClearIter, pendingVisit?.iter]) {
-        if (iter && typeof iter.return === 'function') {
-          try { iter.return(); } catch (_) { /* the fresh sample replaces it */ }
-        }
-      }
-      pendingCollectIter = pendingApplyIter = pendingClearIter = pendingVisit = null;
-      pendingCollectOut = pendingCollectSample = null;
-    }
+    // Flight must replace any loading prefix with one complete, current sample.
+    if (atomic) discardPending();
     // The stepped journal rebuild holds needsRebuild across several presents, and
     // the world the fallback mirrors only moves on a completed sim tick or a
     // lifecycle transition (restore/restart). An unchanged-tick present re-packs
@@ -146,167 +148,63 @@ export function createPresentationPublisher(world, state, options = {}) {
     const lifecycleGeneration = presentationFrame
       && Number.isSafeInteger(presentationFrame.lifecycleGeneration)
       ? presentationFrame.lifecycleGeneration : -1;
-    // A parked collect resumes every consume — gate hits that reuse the
-    // existing mirror must not strand it (a live walk frozen behind a
-    // completed tick-count gate would hold the fallback sample hostage
-    // indefinitely). A completion on a reuse frame holds the sample for the
-    // next apply present — same staleness envelope as the minted walk.
-    if (pendingCollectIter) {
-      const collectStart = typeof performance !== 'undefined'
-        && typeof performance.now === 'function' ? performance.now() : Date.now();
-      let collectStep = null;
-      for (;;) {
-        // A spent pass parks mid-walk — the private 4 ms clock is no longer
-        // the only meter on these drives. Step first: a parked walk must
-        // advance >=1 leg per consume even on a wallet an earlier paced lane
-        // emptied — a zero-step check here freezes the mirror for as long as
-        // the storm lasts while the renderer keeps presenting.
-        collectStep = pendingCollectIter.next();
-        if (collectStep.done) break;
-        if (pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-        if ((typeof performance !== 'undefined' && typeof performance.now === 'function'
-          ? performance.now() : Date.now()) - collectStart >= 4) break;
+    const refresh = atomic || !initialized || !presentationFrame || completedTickCount > 0
+      || lifecycleGeneration !== lastFallbackLifecycleGeneration;
+    // Prefer the journal's own complete sample, then its accumulating prefix.
+    // Neither can replace the rows of an apply already in progress.
+    let sample = null;
+    let prefix = false;
+    if (refresh && !pendingApplyIter) {
+      if (atomic) {
+        sample = collectJournalPresentationEntities(state);
+      } else if (Array.isArray(presentationFrame?.rebuildCollectedEntities)) {
+        sample = presentationFrame.rebuildCollectedEntities;
+      } else if (Array.isArray(presentationFrame?.rebuildCollectPrefix)) {
+        sample = presentationFrame.rebuildCollectPrefix;
+        prefix = true;
       }
-      notePacedFrameSpend((typeof performance !== 'undefined'
-        && typeof performance.now === 'function' ? performance.now() : Date.now()) - collectStart);
-      if (collectStep && collectStep.done === true) {
-        pendingCollectIter = null;
-        pendingCollectSample = pendingCollectOut;
-        pendingCollectOut = null;
+      if (sample) {
+        discardWalk(pendingCollectIter);
+        pendingCollectIter = pendingCollectSample = null;
+      } else if (!pendingCollectIter && !pendingCollectSample) {
+        pendingCollectIter = collectJournalPresentationEntitiesChunked(state, [], 32);
       }
     }
-    if (atomic || !initialized || !presentationFrame || completedTickCount > 0
-      || lifecycleGeneration !== lastFallbackLifecycleGeneration) {
-      // A stepped journal rebuild mid-publish shares its completed collect on the
-      // frame — the same live-GameState sample, collected once. While the collect
-      // leg is still pacing its accumulating prefix mirrors instead: retained
-      // rows refresh and not-yet-collected ids hold their last pose, strictly
-      // fresher than the whole-set sync collect it replaces.
-      const sharedCollect = !atomic && Array.isArray(presentationFrame?.rebuildCollectedEntities)
-        ? presentationFrame.rebuildCollectedEntities
-        : null;
-      const collectPrefix = sharedCollect || atomic ? null
-        : (Array.isArray(presentationFrame?.rebuildCollectPrefix)
-          ? presentationFrame.rebuildCollectPrefix : null);
-      let sample = atomic ? aliveEntities(state) : sharedCollect || collectPrefix || null;
-      if (!sample) {
-        // No fresh collect while a completed sample still waits on its apply —
-        // a resume-completed walk that immediately mints another would hold the
-        // finished sample (and the parked apply behind it) hostage for a whole
-        // extra walk every cycle.
-        if (!pendingCollectIter && !pendingCollectSample
-          && typeof collectJournalPresentationEntitiesChunked === 'function') {
-          pendingCollectOut = [];
-          pendingCollectIter = collectJournalPresentationEntitiesChunked(state, pendingCollectOut);
-        }
-        if (pendingCollectIter) {
-          const collectStart = typeof performance !== 'undefined'
-            && typeof performance.now === 'function' ? performance.now() : Date.now();
-          let collectStep = null;
-          for (;;) {
-            collectStep = pendingCollectIter.next();
-            if (collectStep.done) break;
-            if (pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-            if ((typeof performance !== 'undefined' && typeof performance.now === 'function'
-              ? performance.now() : Date.now()) - collectStart >= 4) break;
-          }
-          notePacedFrameSpend((typeof performance !== 'undefined'
-            && typeof performance.now === 'function' ? performance.now() : Date.now()) - collectStart);
-          if (collectStep && collectStep.done === true) {
-            pendingCollectIter = null;
-            pendingCollectSample = pendingCollectOut;
-            pendingCollectOut = null;
-          } else {
-            // The collect is still pacing: same in-flight semantics as the
-            // parked diff-apply below — the world keeps its last mirror this
-            // consume rather than paying the atomic scan.
-            lastAppliedSequence = Number.isSafeInteger(end) && end >= 0 ? end : lastAppliedSequence;
-            diagnostics.lastAppliedSequence = lastAppliedSequence;
-            diagnostics.lastError = reason;
-            result.fallback = true;
-            result.valid = false;
-            result.error = reason;
-            result.spawnedCount = 0;
-            initialized = true;
-            return result;
-          }
-        }
+    // Resume a private collect even on unchanged ticks so it cannot stall.
+    if (pendingCollectIter) {
+      const step = advanceFallback(pendingCollectIter);
+      if (step.done) {
+        pendingCollectSample = step.value;
+        pendingCollectIter = null;
       }
-      if (!sample) sample = pendingCollectSample || aliveEntities(state);
-      pendingCollectSample = null;
-      // Diff-apply while a stepped rebuild is suspended: clear+realloc used to
-      // retire every slot and drop every mesh binding on each tick-advanced
-      // present. Rows absent from the collect retire, new ids allocate, and
-      // retained rows pay only the changed-row dirty marks. A prefix sample
-      // suppresses the retire sweep — partial by construction.
-      // A diff-apply is NOT a remap — slot identities survive, so the pose
-      // epoch holds and the pack's copy/interp paths keep working across the
-      // suspension window.
-      if (!atomic && typeof world.updateFromEntitiesSteps === 'function') {
-        let applyIter = pendingApplyIter;
-        if (!applyIter) {
-          const worldDiag = world.diagnostics;
-          pendingApplyDeltaBase = worldDiag
-            ? (worldDiag.allocations | 0) + (worldDiag.retirements | 0) : 0;
-          applyIter = world.updateFromEntitiesSteps(sample, null, collectPrefix
-            ? {
-              retire: false,
-              hiddenIds: presentationFrame.rebuildSuppressedDestroyIds || null,
-            }
-            : undefined);
-        }
-        const applyStart = typeof performance !== 'undefined' && typeof performance.now === 'function'
-          ? performance.now() : Date.now();
-        let applyStep = null;
-        for (;;) {
-          applyStep = applyIter.next();
-          if (applyStep.done) break;
-          if (pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-          if ((typeof performance !== 'undefined' && typeof performance.now === 'function'
-            ? performance.now() : Date.now()) - applyStart >= 4) break;
-        }
-        notePacedFrameSpend((typeof performance !== 'undefined'
-          && typeof performance.now === 'function' ? performance.now() : Date.now()) - applyStart);
-        if (applyStep && applyStep.done === true) {
-          pendingApplyIter = null;
-          const worldDiag = world.diagnostics;
-          result.appliedDelta = worldDiag
-            ? Math.max(0, (worldDiag.allocations | 0) + (worldDiag.retirements | 0) - pendingApplyDeltaBase)
-            : 1;
+    }
+
+    if (!refresh) {
+      diagnostics.fallbackReusedFrames++;
+    } else if (!pendingCollectIter) {
+      if (!pendingApplyIter) {
+        sample ??= pendingCollectSample;
+        pendingCollectSample = null;
+        // Rows outside a partial sample keep their poses. Only confirmed
+        // destroys are suppressed until the full set can retire missing ids.
+        const updateOptions = prefix ? {
+          retire: false,
+          hiddenIds: presentationFrame.rebuildSuppressedDestroyIds || null,
+        } : undefined;
+        if (!atomic && typeof world.updateFromEntitiesSteps === 'function') {
+          pendingApplyIter = world.updateFromEntitiesSteps(sample, null, updateOptions);
+        } else if (typeof world.updateFromEntities === 'function') {
+          world.updateFromEntities(sample, null, updateOptions);
         } else {
-          pendingApplyIter = applyIter;
-          // In-flight: no slot-set verdict yet — skip the rebind mint and the
-          // same-tick repack this present (tick-advanced presents still repack
-          // via the source-tick clause).
-          result.appliedDelta = 0;
+          world.rebuildFromEntities(sample);
+          result.remapped = true;
         }
-      } else if (typeof world.updateFromEntities === 'function') {
-        // appliedDelta counts slot-level mutations (allocations + retirements)
-        // so the consumer can tell a refreshed-rows apply from a real set
-        // change — a zero-delta rebuilt feeds no rebind mint or fence repack.
-        const worldDiag = world.diagnostics;
-        const appliedBefore = worldDiag
-          ? (worldDiag.allocations | 0) + (worldDiag.retirements | 0) : 0;
-        world.updateFromEntities(sample, null, collectPrefix
-          ? {
-            retire: false,
-            hiddenIds: presentationFrame.rebuildSuppressedDestroyIds || null,
-          }
-          : undefined);
-        result.appliedDelta = worldDiag
-          ? Math.max(0, (worldDiag.allocations | 0) + (worldDiag.retirements | 0) - appliedBefore)
-          : 1;
-      } else {
-        world.rebuildFromEntities(sample);
-        result.remapped = true;
-        result.appliedDelta = 1;
       }
+      if (pendingApplyIter && advanceFallback(pendingApplyIter).done) pendingApplyIter = null;
       lastFallbackLifecycleGeneration = lifecycleGeneration;
       diagnostics.fallbackRebuilds++;
       result.rebuilt = true;
       result.refreshed = atomic;
-    } else {
-      diagnostics.fallbackReusedFrames++;
     }
     lastAppliedSequence = Number.isSafeInteger(end) && end >= 0 ? end : lastAppliedSequence;
     diagnostics.lastAppliedSequence = lastAppliedSequence;
@@ -320,7 +218,8 @@ export function createPresentationPublisher(world, state, options = {}) {
   }
 
   function applyRecord(record, rebuiltIds = null) {
-    const entity = entityForId(state, record.entityId);
+    const entity = record.kind === PRESENTATION_JOURNAL_KINDS.DESTROY
+      ? null : entityForId(state, record.entityId);
     if ((record.kind === PRESENTATION_JOURNAL_KINDS.SPAWN || record.kind === PRESENTATION_JOURNAL_KINDS.DESTROY)
       && typeof window !== 'undefined' && window.__SF_LIFE_FORENSICS__) {
       const log = window.__SF_LIFE_FORENSICS__;
@@ -359,24 +258,47 @@ export function createPresentationPublisher(world, state, options = {}) {
     }
   }
 
+  // The reader may yield only during loading. Use one cursor for both
+  // the initial slice and later presents, reporting just this slice's work.
+  function applyPaced(record) {
+    applyRecord(record, pendingVisit.rebuiltIds);
+    pendingVisit.last = record.sequence;
+    result.applied++;
+    diagnostics.appliedRecords++;
+  }
+
+  function drainVisit(atomic) {
+    const start = atomic ? 0 : pendingNow();
+    const visit = pendingVisit;
+    do {
+      if (visit.iter.next().done) {
+        pendingVisit = null;
+        diagnostics.lastError = null;
+        break;
+      }
+    } while (atomic || pendingNow() - start < 4);
+    diagnostics.lastAppliedSequence = lastAppliedSequence = pendingVisit ? visit.last : visit.end;
+    initialized = true;
+    return !pendingVisit;
+  }
+
   function consume(presentationFrame = null, consumeOptions = null) {
     // A live pose pack and its journal acknowledgement describe one completed
     // publication. Admission pacing may span frames; these mutable poses cannot.
     const atomic = consumeOptions?.atomic === true;
     diagnostics.consumeCount++;
     const journal = presentationFrame && presentationFrame.journal || defaultJournal;
-    const directEnd = journal?.getWriteSequence?.() || lastAppliedSequence;
     const frameStart = presentationFrame
       ? presentationFrame.journalStart
       : lastAppliedSequence;
     const frameEnd = presentationFrame
       ? presentationFrame.journalEnd
-      : directEnd;
+      : journal?.getWriteSequence?.() || lastAppliedSequence;
     resetResult(frameStart, frameEnd);
 
     if (!journal) {
       if (!initialized) {
-        world.rebuildFromEntities(aliveEntities(state));
+        world.rebuildFromEntities(collectJournalPresentationEntities(state));
         initialized = true;
         result.rebuilt = true;
         result.remapped = true;
@@ -405,27 +327,18 @@ export function createPresentationPublisher(world, state, options = {}) {
     let retainedPlayer = null;
     let rebuiltIds = null;
     if (fullRebuild && nextRebuildGeneration !== rebuildGeneration) {
+      // Discard stale private samples as well as partially applied rows.
+      discardPending();
       const player = atomic && consumeOptions.retainPlayerPose === true
         ? entityForId(state, state.playerId) : null;
       if (frameEnd > frameStart && player && world.canRetainOccupant?.(player)) {
         retainedPlayer = world.handleForEntityId(player.id);
         rebuiltIds = new Set();
-        pendingClearIter = null;
       } else {
         pendingClearIter = typeof world.clearSteps === 'function'
           ? world.clearSteps() : null;
         if (!pendingClearIter) world.clear();
       }
-      // A clear supersedes any parked diff-apply or apply-range — resuming
-      // either would re-alloc the stale feed's rows into the fresh world.
-      if (pendingApplyIter && typeof pendingApplyIter.return === 'function') {
-        try { pendingApplyIter.return(); } catch (_) { /* discard */ }
-      }
-      pendingApplyIter = null;
-      if (pendingVisit && pendingVisit.iter && typeof pendingVisit.iter.return === 'function') {
-        try { pendingVisit.iter.return(); } catch (_) { /* discard */ }
-      }
-      pendingVisit = null;
       lastAppliedSequence = frameStart;
       rebuildGeneration = nextRebuildGeneration;
       diagnostics.rebuildGeneration = rebuildGeneration;
@@ -435,8 +348,6 @@ export function createPresentationPublisher(world, state, options = {}) {
       initialized = true;
     }
 
-    const pendingNow = () => (typeof performance !== 'undefined'
-      && typeof performance.now === 'function' ? performance.now() : Date.now());
     if (pendingClearIter) {
       const clearStart = pendingNow();
       let clearStep = null;
@@ -457,33 +368,12 @@ export function createPresentationPublisher(world, state, options = {}) {
       }
     }
     if (pendingVisit) {
-      const visitStart = pendingNow();
-      let visitStep = null;
       try {
-        for (;;) {
-          visitStep = pendingVisit.iter.next();
-          if (visitStep.done || (!atomic && pendingNow() - visitStart >= 4)) break;
-        }
+        if (!drainVisit(atomic)) return result;
       } catch (error) {
         pendingVisit = null;
         diagnostics.applyFailures++;
-        const message = error && error.message ? error.message : String(error);
-        return fallbackFromState(journal, `presentation-apply-failed:${message}`, frameEnd, presentationFrame, atomic);
-      }
-      const visitDelta = pendingVisit.applied - pendingVisit.reported;
-      pendingVisit.reported = pendingVisit.applied;
-      result.applied += visitDelta;
-      diagnostics.appliedRecords += visitDelta;
-      if (visitStep && visitStep.done === true) {
-        lastAppliedSequence = pendingVisit.end;
-        diagnostics.lastAppliedSequence = lastAppliedSequence;
-        diagnostics.lastError = null;
-        pendingVisit = null;
-      } else {
-        lastAppliedSequence = pendingVisit.lastSeq;
-        diagnostics.lastAppliedSequence = lastAppliedSequence;
-        initialized = true;
-        return result;
+        return fallbackFromState(journal, `presentation-apply-failed:${error?.message || error}`, frameEnd, presentationFrame, atomic);
       }
     }
 
@@ -505,45 +395,19 @@ export function createPresentationPublisher(world, state, options = {}) {
     }
 
     try {
-      if (typeof journal.visitRangeSteps === 'function') {
-        let visitApplied = 0;
-        let visitLastSeq = lastAppliedSequence;
-        pendingVisit = {
-          end: frameEnd,
-          reported: 0,
-          get applied() { return visitApplied; },
-          get lastSeq() { return visitLastSeq; },
-          iter: journal.visitRangeSteps(start, frameEnd, scratch, (record) => {
-            applyRecord(record, rebuiltIds);
-            visitApplied++;
-            visitLastSeq = record.sequence;
-          }),
-        };
-        const visitStart = pendingNow();
-        let visitStep = null;
-        for (;;) {
-          visitStep = pendingVisit.iter.next();
-          if (visitStep.done || (!atomic && pendingNow() - visitStart >= 4)) break;
-        }
-        result.applied += pendingVisit.applied;
-        pendingVisit.reported = pendingVisit.applied;
-        diagnostics.appliedRecords += pendingVisit.applied;
-        if (visitStep && visitStep.done === true) {
-          lastAppliedSequence = frameEnd;
-          diagnostics.lastAppliedSequence = lastAppliedSequence;
-          diagnostics.lastError = null;
-          pendingVisit = null;
-        } else {
-          lastAppliedSequence = pendingVisit.lastSeq;
-          diagnostics.lastAppliedSequence = lastAppliedSequence;
-          initialized = true;
-          return result;
-        }
+      // Live flight requires a complete picture. Take the journal's synchronous
+      // single-packet path without a generator, segment copy or per-visit closure.
+      if (typeof journal.visitRangeSteps === 'function'
+          && (!journal.visitRange || (!atomic && frameEnd - start >= 256))) {
+        pendingVisit = { end: frameEnd, last: start, rebuiltIds,
+          iter: journal.visitRangeSteps(start, frameEnd, scratch, applyPaced) };
+        if (!drainVisit(atomic)) return result;
       } else {
-        result.applied = journal.visitRange(start, frameEnd, scratch, (record) => applyRecord(record, rebuiltIds));
-        lastAppliedSequence = frameEnd;
-        diagnostics.lastAppliedSequence = lastAppliedSequence;
-        diagnostics.appliedRecords += result.applied;
+        const applied = journal.visitRange(start, frameEnd, scratch,
+          rebuiltIds ? record => applyRecord(record, rebuiltIds) : applyRecord);
+        result.applied += applied;
+        diagnostics.appliedRecords += applied;
+        diagnostics.lastAppliedSequence = lastAppliedSequence = frameEnd;
         diagnostics.lastError = null;
       }
       if (rebuiltIds) {
@@ -555,6 +419,7 @@ export function createPresentationPublisher(world, state, options = {}) {
       initialized = true;
       return result;
     } catch (error) {
+      pendingVisit = null;
       diagnostics.applyFailures++;
       const message = error && error.message ? error.message : String(error);
       return fallbackFromState(journal, `presentation-apply-failed:${message}`, frameEnd, presentationFrame, atomic);

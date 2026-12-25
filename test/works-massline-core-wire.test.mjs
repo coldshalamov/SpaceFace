@@ -11,7 +11,7 @@ import {
   bindMasslineCoreHookHierarchy,
   createWorksPartLoader,
 } from '../src/ui/asteroid/worksPartLoader.js';
-import { settleAuthoredWorksArrival } from '../src/ui/asteroid/asteroidRenderer3d.js';
+import { settleAuthoredWorksArrival, worksMachinePartFor } from '../src/ui/asteroid/asteroidRenderer3d.js';
 
 const ROOT = new URL('../', import.meta.url);
 const SOURCE_PATH = 'assets/ships/parts/works/place_works_massline_core.glb';
@@ -259,8 +259,11 @@ test('Core runtime mounts authored installed and ghost paths without per-frame m
   const preview = readFileSync(pathUrl('src/render/asteroidInteriorPreview.js'), 'utf8');
   const dyn = renderer.slice(renderer.indexOf('function authoredCoreDyn'), renderer.indexOf('function installAuthoredCore'));
   const ghost = renderer.slice(renderer.indexOf('function tintGhost'), renderer.indexOf('function ensureGhost'));
-  assert.match(renderer, /loadWorksPart\('place_works_massline_core'\)/u);
-  assert.match(renderer, /beginAuthoredCoreGhost/u);
+  const part = worksMachinePartFor('sm_massline_core');
+  assert.equal(part.id, 'place_works_massline_core');
+  assert.equal(part.name, 'Core');
+  assert.match(renderer, /loadMachinePart\(rec, part, false\)/u, 'placed machines use the shared part loader');
+  assert.match(renderer, /loadMachinePart\(ghost, part, true\)/u, 'previews use the same part loader');
   assert.match(renderer, /settleAuthoredWorksArrival\(/u);
   assert.match(renderer, /releaseWorksPart\(rec\.authoredGroup\)/u);
   assert.match(loader, /bindMasslineCoreHookHierarchy/u);

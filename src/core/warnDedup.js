@@ -91,7 +91,7 @@ export function noteLaneFault(state, lane, parked = false) {
 // the clock, the sector or a fault registry. Only faults create retry state.
 export function tryPresentedCall(owner, label, run, fallback, a, b, c, d) {
   let row = owner._presentedFaults?.[label];
-  if (row?.retryAt && row.epoch === serviceFaultEpoch(owner.state) && Date.now() < row.retryAt) {
+  if (row?.retryAt && row.epoch === serviceFaultEpoch(owner.state) && perfNow() < row.retryAt) {
     return fallback;
   }
   try {
@@ -106,7 +106,7 @@ export function tryPresentedCall(owner, label, run, fallback, a, b, c, d) {
       noteLaneFault(owner.state, 'presentedTail.' + label);
       console.warn("[render] presented tail '" + label + "' faulted, serving last state", error);
     }
-    row.retryAt = Date.now() + Math.min(30000, 1000 * (1 << Math.min(5, row.faults++)));
+    row.retryAt = perfNow() + Math.min(30000, 1000 * (1 << Math.min(5, row.faults++)));
     return fallback;
   }
 }

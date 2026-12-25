@@ -10,9 +10,8 @@ import {
   DOCTRINE_TELEGRAPH_TICKS,
   normalizeCombatDoctrineId,
 } from '../src/ai/combatDoctrine.js';
-import { ContactKind, ManeuverKind, ObjectiveKind } from '../src/ai/contracts.js';
+import { ManeuverKind } from '../src/ai/contracts.js';
 import { ManeuverPlanner } from '../src/ai/maneuver.js';
-import { ActivityKind, RulesOfEngagement } from '../src/ai/doctrine.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import {
   SURVIVAL_ENDLESS_OVERLAYS,
@@ -58,8 +57,7 @@ import {
   isLiveDoctrineId,
 } from '../src/presentation/combatChoreography.js';
 import { leftoverTelegraphKind } from '../src/ui/threatHalo.js';
-
-const DART_DEF = ENEMY_TYPES.find((e) => e.id === 'detonator_dart');
+import { DART_DEF, dartPerception, dartDirective } from './helpers/detonatorPilot.mjs';
 
 // ── enemy definition + spawn spec ──────────────────────────────────────────────
 
@@ -109,54 +107,6 @@ test('an unknown enemy id fails loudly and still returns a safe fallback', () =>
 });
 
 // ── doctrine runtime ──────────────────────────────────────────────────────────
-
-function dartPerception(targetX, selfX = 0, selfOverrides = {}) {
-  return {
-    self: {
-      id: 2,
-      team: 1,
-      pos: { x: selfX, z: 0 },
-      vel: { x: selfOverrides.vx ?? 0, z: selfOverrides.vz ?? 0 },
-      rot: selfOverrides.rot ?? 0,
-      hullFraction: selfOverrides.hullFraction ?? 1,
-      heatFraction: 0,
-      combatDoctrineId: CombatDoctrineId.DETONATOR_RUN,
-      activity: {
-        kind: ActivityKind.ATTACK_RUN,
-        reason: 'detonator_test',
-        anchor: { x: 0, z: 0 },
-        leashRadius: 2600,
-        preferredRange: 60,
-        startedTick: 0,
-      },
-      roe: RulesOfEngagement.WEAPONS_FREE,
-    },
-    contacts: [{
-      id: 1,
-      kind: ContactKind.SHIP,
-      alive: true, valid: true, visible: true,
-      hostile: true, confidence: 1, threat: 1,
-      pos: { x: targetX, z: 0 },
-      vel: { x: 0, z: 0 },
-      mobilityBand: 'medium', operationalMassBand: 'medium',
-      cargoBand: 'empty', tetherabilityBand: 'good',
-      tags: [],
-    }],
-    events: [],
-  };
-}
-
-function dartDirective() {
-  return Object.freeze({
-    tick: 0, squadId: 'fixture', memberId: 2, role: 'striker', tactic: 'standoff_focus',
-    focusTargetId: 1,
-    objective: Object.freeze({ kind: ObjectiveKind.FOCUS, targetId: 1, reason: 'fixture' }),
-    formation: Object.freeze({
-      kind: 'wedge', slot: Object.freeze({ x: 0, z: 0 }), velocity: Object.freeze({ x: 0, z: 0 }),
-      bound: 170, breakFormation: false, breakReason: null,
-    }),
-  });
-}
 
 test('detonator_run telegraphs a fuse, then commits to one straight run', () => {
   const runtime = new CombatDoctrineRuntime({ seed: 11 });

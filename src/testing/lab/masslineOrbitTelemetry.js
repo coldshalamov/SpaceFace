@@ -86,6 +86,8 @@
 //                orbit-balance reads degrade gracefully (massKnown:false, demand 0, balance 0,
 //                stable-orbit window closed) while everything else stays meaningful.
 
+import { clamp01 } from '../../core/math.js';
+
 /**
  * Named tuning parameters with documented defaults. Every one of these may be overridden per call
  * via the `opts` argument. None of them were picked to feel fun -- the tests characterize
@@ -447,6 +449,3 @@ function readOptionalNumber(value) {
   return { ok: true, present: true, value };
 }
 
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}

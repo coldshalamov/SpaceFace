@@ -340,6 +340,12 @@ export function hullClearanceSpacing(radii, scale = 1) {
     const r = list[i];
     if (Number.isFinite(r) && r > maxR) maxR = r;
   }
+  return spacingForLargestHull(maxR, scale);
+}
+
+// Formation steppers already visit every live hull to measure integrity.
+export function spacingForLargestHull(radius, scale = 1) {
+  const maxR = Number.isFinite(radius) ? Math.max(8, radius) : 8;
   const hullToHull = maxR * 2;
   const gap = Math.max(18, maxR * 1.05);
   const base = hullToHull + gap;

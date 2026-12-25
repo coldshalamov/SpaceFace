@@ -40,7 +40,7 @@ function lastGrantMs() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function acquireHeavySlot(label = 'heavy') {
+export async function acquireHeavySlot(label = 'heavy', { roomWaitMs = 30 * 60_000 } = {}) {
   if (process.env.SPACEFACE_HEAVY_SLOT) return { release() {}, nested: true };
   const max = Math.max(1, Number(process.env.SPACEFACE_HEAVY_SLOTS || 1));
   const stagger = Math.max(0, Number(process.env.SPACEFACE_SLOT_STAGGER_MS || 4000));
@@ -48,7 +48,7 @@ export async function acquireHeavySlot(label = 'heavy') {
   const maxWaitMs = 30 * 60_000;
   mkdirSync(DIR, { recursive: true });
   const start = Date.now();
-  let lastNote = 0;
+  let lastNote = 0, pressureSince = null;
   for (;;) {
     reclaimStale(max);
     const waited = Date.now() - start;
@@ -69,6 +69,17 @@ export async function acquireHeavySlot(label = 'heavy') {
         return { release, slot: i };
       }
     }
+    // A busy slot will eventually be released. Empty slots and sustained
+    // pressure mean a different application owns the memory. Let the caller
+    // defer without holding the game lock for half an hour.
+    if (free < minFree && !readdirSync(DIR).some(name => name.startsWith('slot-'))) {
+      pressureSince ??= Date.now();
+      if (Date.now() - pressureSince >= roomWaitMs) {
+        const available = Math.floor(free / 1048576);
+        throw Object.assign(new Error(`[host-slots] Deferred with ${available} MiB free, need ${Math.ceil(minFree / 1048576)} MiB. No other heavy slot is held.`),
+          { code: 'HOST_PRESSURE' });
+      }
+    } else pressureSince = null;
     if (waited > maxWaitMs) {
       throw new Error('host-slots: no safe slot after 30 min. Check free memory and holders in .devshots/fleet/slots.');
     }
@@ -77,7 +88,7 @@ export async function acquireHeavySlot(label = 'heavy') {
       const holders = readdirSync(DIR).filter((n) => n.startsWith('slot-')).map((n) => {
         try { const o = JSON.parse(readFileSync(join(DIR, n), 'utf8')); return `${o.label}#${o.pid}`; } catch { return n; }
       });
-      console.log(`host-slots: waiting (free ${(free / GiB).toFixed(1)} GB, need ${(minFree / GiB).toFixed(0)}; holders: ${holders.join(', ') || 'none'})`);
+      console.log(`host-slots: waiting (free ${(free / GiB).toFixed(1)} GB, need ${(minFree / GiB).toFixed(1)}; holders: ${holders.join(', ') || 'none'})`);
     }
     await sleep(1500 + Math.floor((process.pid % 7) * 150));
   }

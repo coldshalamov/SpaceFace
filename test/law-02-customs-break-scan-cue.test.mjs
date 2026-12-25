@@ -13,27 +13,7 @@ import {
   resolveAdditionalActionVfxReceipt,
 } from '../src/render/vfx/actionEventRecipes.js';
 import { ENCOUNTER_SCRIPTS } from '../src/systems/encounterScripts.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    emitLog: log,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      handlers.set(evt, list.filter((h) => h !== fn));
-    },
-    emit(evt, payload) {
-      log.push({ evt, payload });
-      for (const fn of handlers.get(evt) || []) fn(payload);
-      return true;
-    },
-  };
-}
+import { dockLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function makeState() {
   const player = { id: 'player', alive: true, pos: { x: 10, z: -4 }, vel: { x: 3, z: 1 }, rot: 0.4, radius: 7 };

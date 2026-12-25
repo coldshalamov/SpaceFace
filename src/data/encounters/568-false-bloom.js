@@ -10,6 +10,8 @@
 // hand files the finding and it pays. Smash the emitter before the proof exists and the proof is
 // slag. Nothing here is a menu: assess, approach, commit, complication, resolve, aftermath.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { isAlive } from '../../core/entityIndexRead.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 568;
 export const trigger = deepFreeze({
@@ -52,14 +54,12 @@ const EMITTER_MASS = 6;
 const QUARANTINED_POOL = Object.freeze({ cmdty_scrap_metal: 6, cmdty_alloys: 3, cmdty_electronics: 2 });
 const REFERENCE_POOL = Object.freeze({ cmdty_scrap_metal: 2 });
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius, ignoreId) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === ignoreId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -68,7 +68,7 @@ function blockedCount(blockers, points) {
   let n = 0;
   for (const p of points) {
     for (const r of blockers) {
-      if (dist(r.pos, p) < (r.radius || 0) + CLEAR_WU) n++;
+      if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) n++;
     }
   }
   return n;
@@ -109,8 +109,6 @@ function findLayout(state, center, rng, ignoreId) {
 function entityById(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-
-function alive(e) { return !!e && e.alive !== false; }
 
 function isDisengaged(jumper) {
   const ai = jumper && jumper.data && jumper.data.ai;
@@ -209,12 +207,12 @@ export const runtime = Object.freeze({
     const emitter = entityById(d.state, bloom.emitterId);
     // Order matters: the comparison needs both baselines from EARLIER pulses.
     const hadBaselines = bloom.evidence.hulk && bloom.evidence.reference;
-    if (hadBaselines && alive(emitter) && dist(origin, emitter.pos) <= EMITTER_SCAN_WU) {
+    if (hadBaselines && isAlive(emitter) && distXZ(origin, emitter.pos) <= EMITTER_SCAN_WU) {
       d.say(live, 'alert', 'SCAN — the emitter\'s carrier IS the bloom. It\'s a spoof.', null, { literal: true });
       return this._prove(d, live, bloom, 'comparison');
     }
-    const dh = alive(hulk) ? dist(origin, hulk.pos) : Infinity;
-    const dr = alive(reference) ? dist(origin, reference.pos) : Infinity;
+    const dh = isAlive(hulk) ? distXZ(origin, hulk.pos) : Infinity;
+    const dr = isAlive(reference) ? distXZ(origin, reference.pos) : Infinity;
     if (dh <= dr && dh <= FOCUS_WU && !bloom.evidence.hulk) {
       bloom.evidence.hulk = true;
       d.say(live, 'alert',
@@ -248,7 +246,7 @@ export const runtime = Object.freeze({
     // Out from the site as it stands NOW (a towed or shoved hulk is where it is), falling back to
     // the cast layout once the hulk is gone.
     const hulkNow = entityById(d.state, bloom.hulkId);
-    const origin = alive(hulkNow) && hulkNow.pos ? hulkNow.pos : bloom.hulkPos;
+    const origin = isAlive(hulkNow) && hulkNow.pos ? hulkNow.pos : bloom.hulkPos;
     const placed = specs.map((sh, i) => {
       const a = bearing + (i === 0 ? -0.12 : 0.12);
       const reach = range + (i === 0 ? 0 : JUMPER_STAGGER_WU);
@@ -299,9 +297,9 @@ export const runtime = Object.freeze({
 
     if (!hand) return this._settle(d, live, bloom, 'client_lost');
     if (!bloom.proof) {
-      if (!alive(emitter)) return this._settle(d, live, bloom, 'smashed');
-      const hulkPos = alive(hulk) ? hulk.pos : bloom.hulkPos;
-      if (dist(emitter.pos, hulkPos) >= TOW_CLEAR_WU) {
+      if (!isAlive(emitter)) return this._settle(d, live, bloom, 'smashed');
+      const hulkPos = isAlive(hulk) ? hulk.pos : bloom.hulkPos;
+      if (distXZ(emitter.pos, hulkPos) >= TOW_CLEAR_WU) {
         d.say(live, 'alert', 'SCAN — the bloom moved with the emitter. Spoof confirmed.', null, { literal: true });
         this._prove(d, live, bloom, 'motion');
       } else if (now >= live.deadlineAt) {
@@ -334,8 +332,8 @@ export const runtime = Object.freeze({
     if (jumpers.length === 0) return this._settle(d, live, bloom, 'filed');
     if (bloom.jumpersArrivedAt == null) {
       const p = d.player();
-      const arrived = jumpers.some((j) => j.pos && (dist(j.pos, hand.pos) <= JUMPER_ARRIVE_WU
-        || (p && p.pos && dist(j.pos, p.pos) <= JUMPER_ARRIVE_WU)));
+      const arrived = jumpers.some((j) => j.pos && (distXZ(j.pos, hand.pos) <= JUMPER_ARRIVE_WU
+        || (p && p.pos && distXZ(j.pos, p.pos) <= JUMPER_ARRIVE_WU)));
       if (arrived) bloom.jumpersArrivedAt = now;
       else if (now - bloom.jumpersAt >= JUMPER_STUCK_S) return this._settle(d, live, bloom, 'filed');
     }
@@ -353,7 +351,7 @@ export const runtime = Object.freeze({
     }
     d.despawnAll(live, 12, 'hand');
     const leftover = entityById(d.state, bloom.emitterId);
-    if (alive(leftover) && leftover.data) {
+    if (isAlive(leftover) && leftover.data) {
       leftover.data.scanLabel = outcome === 'filed' ? 'SPOOF EMITTER — FILED' : 'SPOOF EMITTER';
     }
     const survivors = d.entsOf(live, 'jumper');

@@ -1,13 +1,13 @@
 // Pure finite-original recipes. World records, not the rescue job, own bodies.
 import { CERES_NINTH_MOUTH as CUT, ninthMouthSpecs, worldPoint } from '../data/ceresNinthMouth.js';
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { SECTORS } from '../data/sectors.js';
+import { finiteXZ } from '../core/math.js';
 export const NINTH_MOUTH_ROLES = Object.freeze([...CUT.definitions.map(d => d.role), 'barge']);
 const identity = role => `${CUT.id}:${role}`;
 const copy = value => value == null ? null : JSON.parse(JSON.stringify(value));
-const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
-const pose = r => point(r.pos) && point(r.vel) && Number.isFinite(r.rot) && Number.isFinite(r.angVel);
+const pose = r => finiteXZ(r.pos) && finiteXZ(r.vel) && Number.isFinite(r.rot) && Number.isFinite(r.angVel);
 const passive = () => ({ passive: true, allowPassiveManeuver: false, roe: 'hold_fire', spawnContext: 'convoy_civilian' });
 const rolesByIdentity = new Map(NINTH_MOUTH_ROLES.map(role => [identity(role), role]));
 const roleOf = id => rolesByIdentity.get(id) || null;

@@ -4,6 +4,7 @@
 import { compileAttackSpec } from './attackSpec.js';
 import { EMERGENT_LIMITS } from '../data/emergentPrimitives.js';
 import { environmentMaterialOf, ENVIRONMENT_MATERIALS } from '../data/environmentMaterials.js';
+import { numberOr } from '../core/math.js';
 
 const CONDUCTIVE = Object.freeze({
   metal: 1,
@@ -19,11 +20,6 @@ const CONDUCTIVE = Object.freeze({
 
 const FRACTURE_MATERIALS = new Set(['rock', 'ice', 'ore', 'crystal']);
 
-function num(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 function pos(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -32,7 +28,7 @@ function pos(value, fallback) {
 function residualFuel(entity) {
   const dead = entity.alive === false
     || entity.type === 'wreck'
-    || (num(entity.hull, 1) <= 0 && entity.type !== 'asteroid');
+    || (numberOr(entity.hull, 1) <= 0 && entity.type !== 'asteroid');
   if (!dead) return 0;
   const cap = pos(entity.capMax, pos(entity.data && entity.data.derived && entity.data.derived.cap, 0));
   if (cap > 0) return Math.min(1, cap / 180);
@@ -64,40 +60,40 @@ export function physicalProfile(entity) {
   const explicitFuel = entity.fuelVolatile != null
     ? entity.fuelVolatile
     : (entity.data && entity.data.fuelVolatile != null ? entity.data.fuelVolatile : null);
-  const fuelVolatile = explicitFuel == null ? (material === 'volatile' ? 1 : residualFuel(entity)) : num(explicitFuel, 0);
+  const fuelVolatile = explicitFuel == null ? (material === 'volatile' ? 1 : residualFuel(entity)) : numberOr(explicitFuel, 0);
   const conductivity = entity.conductivity != null
-    ? num(entity.conductivity, 0)
+    ? numberOr(entity.conductivity, 0)
     : (entity.data && entity.data.conductivity != null
-      ? num(entity.data.conductivity, 0)
-      : num(ENVIRONMENT_MATERIALS[material]?.conductivity, num(CONDUCTIVE[material], 0.15)));
+      ? numberOr(entity.data.conductivity, 0)
+      : numberOr(ENVIRONMENT_MATERIALS[material]?.conductivity, numberOr(CONDUCTIVE[material], 0.15)));
   const reflectivity = entity.reflectivity != null
-    ? num(entity.reflectivity, 0)
-    : num(entity.data && entity.data.reflectivity, ENVIRONMENT_MATERIALS[material]?.reflectivity || 0);
+    ? numberOr(entity.reflectivity, 0)
+    : numberOr(entity.data && entity.data.reflectivity, ENVIRONMENT_MATERIALS[material]?.reflectivity || 0);
   let magazine = 0;
   const weapons = entity.data && entity.data.weapons;
   if (Array.isArray(weapons)) {
     for (let i = 0; i < weapons.length; i++) {
       const w = weapons[i];
-      magazine += Math.max(0, num(w && w._heat, 0));
-      magazine += Math.max(0, num(w && w.ammo, 0)) * 4;
+      magazine += Math.max(0, numberOr(w && w._heat, 0));
+      magazine += Math.max(0, numberOr(w && w.ammo, 0)) * 4;
     }
   }
   const mass = pos(entity.physicsBody && entity.physicsBody.mass, pos(entity.mass, 1));
   return {
     mass,
-    heat: num(entity.heat, num(entity.data && entity.data.heat, 0)),
+    heat: numberOr(entity.heat, numberOr(entity.data && entity.data.heat, 0)),
     fuelVolatile,
     material,
     conductivity,
     reflectivity,
-    charge: num(entity.magneticCharge, num(entity.data && entity.data.magneticCharge, 0)),
+    charge: numberOr(entity.magneticCharge, numberOr(entity.data && entity.data.magneticCharge, 0)),
     thrust: pos(entity.thrust, pos(entity.data && entity.data.derived && entity.data.derived.thrust, 0)),
     turnRate: pos(entity.turnRate, pos(entity.data && entity.data.derived && entity.data.derived.turnRate, 0.8)),
     radius: pos(entity.radius, 1),
-    shield: num(entity.shield, 0),
+    shield: numberOr(entity.shield, 0),
     magazine,
     fractures: FRACTURE_MATERIALS.has(material),
-    dead: entity.alive === false || entity.type === 'wreck' || num(entity.hull, 1) <= 0,
+    dead: entity.alive === false || entity.type === 'wreck' || numberOr(entity.hull, 1) <= 0,
     reactor: pos(entity.capMax, 0) > 0 || !!(entity.data && entity.data.reactor) || entity.type === 'ship' || entity.type === 'drone',
   };
 }
@@ -162,7 +158,7 @@ export function viscousImpulse(vx, vz, axisX, axisZ, mass, parallel, perp, dt) {
 /** 100% of the slug's linear momentum. No explosive term. */
 export function slugMomentum(mass, vx, vz) {
   const m = pos(mass, 0);
-  return { jx: m * num(vx), jz: m * num(vz) };
+  return { jx: m * numberOr(vx), jz: m * numberOr(vz) };
 }
 
 /** Perfect reflection. `gain` multiplies speed after the bounce. */
@@ -231,13 +227,13 @@ export const SHATTER_BURST_SPEED = 26;
  * `physicsBody` is what the shards are weighed from, for a body that weighs in as more than itself.
  */
 export function shatterFrozen(body, impactDamage, physicsBody = body?.physicsBody) {
-  const damage = num(impactDamage);
-  const hull = num(body && body.hull);
+  const damage = numberOr(impactDamage);
+  const hull = numberOr(body && body.hull);
   if (!(damage > 0) || !(damage > hull - SHATTER_HULL_MARGIN)) return null;
-  const px = num(body && body.pos && body.pos.x);
-  const pz = num(body && body.pos && body.pos.z);
-  const vx = num(body && body.vel && body.vel.x);
-  const vz = num(body && body.vel && body.vel.z);
+  const px = numberOr(body && body.pos && body.pos.x);
+  const pz = numberOr(body && body.pos && body.pos.z);
+  const vx = numberOr(body && body.vel && body.vel.x);
+  const vz = numberOr(body && body.vel && body.vel.z);
   const victimRadius = pos(body && body.radius, 7);
   const shardRadius = Math.max(2, victimRadius * Math.cbrt(1 / SHATTER_SHARD_COUNT));
   const ringRadius = victimRadius + shardRadius;
@@ -273,5 +269,5 @@ export function reducedMass(a, b) {
 }
 
 export function speedOf(vx, vz) {
-  return Math.hypot(num(vx), num(vz));
+  return Math.hypot(numberOr(vx), numberOr(vz));
 }

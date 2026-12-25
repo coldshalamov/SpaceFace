@@ -27,7 +27,7 @@ const LAMP_STAND = ['top', 'right', 'bottom', 'left'].map((side) =>
 const LAMP_STAND_FLAT = ['top', 'right', 'bottom', 'left'].map((side) =>
   `${W}:has(.sf-wradial__wedge:hover):not(:has(.sf-wradial__wedge--${side}:hover)) .sf-wradial__lamp--${side} { background:rgb(255 255 255 / .5); box-shadow:none; }`).join('\n');
 
-const CSS = `
+const buildStyles = () => `
 /* the disc: one pool of shade, ~55 %, the rim feathered over ~40 px */
 ${W} { isolation:isolate; }
 ${W}::before { z-index:-2; inset:-84px; -webkit-mask-image:none; mask-image:none;
@@ -141,5 +141,5 @@ ${W} .sf-wradial__hub-pips i.is-on { background:#f2b950; box-shadow:none; }
 export function injectWingmanLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

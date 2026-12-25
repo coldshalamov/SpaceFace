@@ -1,83 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
 
-import { createBus } from '../src/core/eventBus.js';
-import { createSimulation } from '../src/core/sim.js';
-import { physics } from '../src/core/physics.js';
-import { writePhysicsControl } from '../src/core/physicsAuthority.js';
-import { cargo, addCargo, cargoUnitVolume, sellableCargoQuantity } from '../src/systems/cargo.js';
-import { economy } from '../src/systems/economy.js';
-import { combat } from '../src/systems/combat.js';
-import { stationServices } from '../src/systems/stationServices.js';
-import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
-import { flightV3 } from '../src/systems/flightV3.js';
-import { tetherGameplay } from '../src/systems/tetherGameplay.js';
-import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { world as worldOwner } from '../src/systems/world.js';
-import { save } from '../src/save/saveSystem.js';
-import { salvageTender, createSalvageTenderSystem, SALVAGE_TENDER_ENCOUNTER_RUNTIME, getSalvageTenderOwner } from '../src/features/salvageTender/runtime.js';
-import { findTenderBody, TENDER_BODY_ID } from '../src/features/salvageTender/physical.js';
-import { getSalvageTenderReadModel, getSalvageTenderHomeMarker, getSalvageTenderMapMarkers, filterSalvageTenderMapContacts } from '../src/features/salvageTender/readModel.js';
-import { salvageTenderPrompt, createSalvageTenderPromptSystem } from '../src/features/salvageTender/prompts.js';
-import { freshSalvageTender, discoverTenderState } from '../src/features/salvageTender/model.js';
-import { createSalvageTenderPresentation, TENDER_EQUIPMENT, bindSalvageTenderAudio } from '../src/features/salvageTender/presentation.js';
-import { bindNocturneScene, createLogicalLight, unbindNocturneScene } from '../src/render/nocturne/bridge.js';
-import { NocturneRegistry } from '../src/render/nocturne/registry.js';
+import { addCargo } from '../src/systems/cargo.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
-import { resolveCourseTarget, commitCoursePayload, resolveGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
-
-const SECTOR = 'sector_helios_prime';
-const DT = 1 / 60;
-const clone = value => JSON.parse(JSON.stringify(value));
-
-// Focused explicit host: real simulation, cargo, credits, repair delivery, combat attachments,
-// and (where requested) the production Rapier authority. This is not a full-render acceptance.
-async function boot({ native = false, credits = 1000, discover = true, saving = false, prompts = false } = {}) {
-  const systems = [...(native ? [physics] : []), cargo, economy, stationServices, combat, salvageTender,
-    ...(saving ? [save] : []), ...(prompts ? [salvageTenderPrompt] : [])];
-  const sim = createSimulation({ seed: 34310, systems,
-    updateOrder: [cargo, economy, stationServices, salvageTender, ...(native ? [physics] : []), combat] });
-  const { state, bus } = sim;
-  state.mode = 'flight';
-  state.world.currentSectorId = SECTOR;
-  state.player.credits = credits;
-  state.player.cargo.capVolume = 100;
-  state.player.cargo.capMass = 10000;
-  const pilotSpec = makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player });
-  state.player.ownedShips = [{ defId: 'ship_kestrel', vesselId: 'test:salvageTender:pilot', fittings: pilotSpec.data.fittings }];
-  const player = sim.spawn({ ...pilotSpec,
-    type: 'ship', team: 0, isPlayer: true, radius: 6, mass: 100,
-    pos: { x: 100, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0, angVel: 0,
-    hull: 100, hullMax: 100, armorHp: 0, armorMax: 0, shield: 0, shieldMax: 0,
-    flags: {}, data: { ...pilotSpec.data, defId: 'ship_kestrel' },
-    physicsBody: { schemaVersion: 1, radius: 6, mass: 100, inertiaY: 400,
-      dynamic: true, shape: 'ball', ccd: true, revision: 0 },
-  });
-  state.playerId = player.id;
-  state.fuel = { current: 20, max: 100 };
-  const tender = sim.registry.get('salvageTender');
-  if (discover) tender.discover({ sectorId: SECTOR, anchor: { x: 0, z: 0 } });
-  const p = native ? sim.registry.get('physics') : null;
-  if (p) assert.equal(await p.prepareBackend(state), true, 'real native physics must initialize');
-  return {
-    sim, state, bus, tender, physics: p,
-    get player() { return state.entities.get(state.playerId); },
-    get row() { return state.salvageTender; },
-    get body() { return findTenderBody(state); },
-    action(action, options = {}) { return tender.act(action, state.salvageTender.revision, options); },
-    advance(seconds) { for (let i = 0; i < Math.ceil(seconds / DT); i++) sim.step(DT); },
-    close() {
-      for (const system of [...sim.registry.systems].reverse()) system.destroy?.();
-      p?._sg02?.dispose?.();
-      sim.dispose();
-    },
-  };
-}
 
 import { normalizeTenderService } from '../src/features/salvageTender/model.js';
-import { rebindTenderService } from '../src/features/salvageTender/services.js';
+import { DT, clone, boot, choose } from './helpers/salvageTenderFixture.mjs';
 async function bench(options={}){
  const h=await boot({native:true,prompts:true,...options});
  h.row.owned=true;h.row.stage=2;h.row.physical.mode='secured';h.row.revision++;
@@ -94,15 +22,15 @@ test('native service deck pauses paid repair in place, keeps its exact budget an
  h.action('repair',{priority:'hull'});h.advance(.5);h.tender.inspect('service');
  const before={hull:h.player.hull,armor:h.player.armorHp,remaining:h.row.service.remaining,delivered:h.row.service.delivered,id:h.row.service.id,cargo:clone(h.state.player.cargo.items)};
  const card=deck.current;assert.ok(card.choices.length<=9);assert.ok(card.choices.some(c=>c.id==='back'));assert.ok(card.choices.some(c=>c.id==='leave'));
- assert.equal(card.onChoose('hold_service'),true);assert.equal(h.row.service.manualPaused,true);
+ assert.equal(choose(h, card, 'hold_service'),true);assert.equal(h.row.service.manualPaused,true);
  h.advance(5);assert.equal(h.player.hull,before.hull);assert.equal(h.player.armorHp,before.armor);
  assert.equal(h.row.service.remaining,before.remaining);assert.equal(h.row.service.delivered,before.delivered);
- assert.match(h.row.service.pauseReason,/Held by you/);assert.equal(card.onChoose('hold_service'),false);
+ assert.match(h.row.service.pauseReason,/Held by you/);assert.equal(choose(h, card, 'hold_service'),false);
  const heldJob=clone(h.row.service);const refused=h.action('refuel');
  assert.equal(refused.ok,false);assert.match(refused.reason,/Finish or cancel/);
  assert.deepEqual(h.row.service,heldJob);assert.deepEqual(h.state.player.cargo.items,before.cargo);
  h.tender.inspect('service');assert.match(deck.current.choices.find(c=>c.id==='hold_service').label,/Resume prepaid/);
- assert.equal(deck.current.onChoose('hold_service'),true);h.advance(3);
+ assert.equal(choose(h, deck.current, 'hold_service'),true);h.advance(3);
  assert.equal(h.row.service,null);assert.ok(Math.abs(h.player.hull+h.player.armorHp-180)<1e-6);
  assert.deepEqual(h.state.player.cargo.items,before.cargo);assert.equal(h.state.player.credits,1000);
  }finally{h.close();setPromptDeck(null);}

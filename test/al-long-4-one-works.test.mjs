@@ -12,6 +12,7 @@ import { BODY_SPECIALIZATION_BY_ID } from '../src/data/claimableBodies.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { stepContinuousRecipe } from '../src/systems/siteProduction.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const LAWFUL = 'sector_helios_prime';
 const IRON = 'cmdty_ore_iron';
@@ -20,23 +21,6 @@ const REFINED = 'cmdty_refined_metals';
 const STARVED_LINE = 'Awaiting ore — next batch consumes 2u of one refinable ore';
 
 // ── harness (same shape as next-wave-nxb-033) ────────────────────────────────────────────────
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 // The settle path only sells into a market that lists the good (state.economy.markets), so the
 // stub's price table is mirrored as listed sell quotes on every station it quotes.

@@ -11,12 +11,11 @@
 import { validateCombatLabSetup } from '../contracts/combatLabSetupSchema.js';
 import { COMBAT_LAB_STARTER_PACKAGES, COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { normalizeSwarmStake, SWARM_DEFAULT_STAKE_ID } from '../data/swarmStakes.js';
-import { offerDraft } from '../data/survivalDraft.js';
-import { swarmRigShelf } from '../data/rigShelves.js';
+import { swarmOpeningGuns } from '../data/survivalDraft.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, saucerRevealed, saucerFlightAvailable } from '../data/swarmCrossover.js';
-import { SHIPS } from '../data/ships.js';
-import { buildSlotList } from '../systems/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
+import { buildSlotList } from '../data/rigShelves.js';
 import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -57,7 +56,7 @@ export function crucibleStarterIdForSetup(setup) {
   if (match) return match.id;
   // A bare-hull launch has no package: its starter id names the hull itself, so the door and a
   // share code re-derive the same launch instead of falling back to an authored kit.
-  if (typeof setup?.hullId === 'string' && SHIPS.some(ship => ship.id === setup.hullId)) {
+  if (typeof setup?.hullId === 'string' && SHIP_BY_ID.has(setup.hullId)) {
     return `hull:${setup.hullId}`;
   }
   return CRUCIBLE_DEFAULT_STARTER_ID;
@@ -126,7 +125,7 @@ export function crucibleHullSetupFor({
   hullId, seed, arenaId = CRUCIBLE_ARENA_ID, ruleset = CRUCIBLE_DEFAULT_RULESET, swarmStake = null,
   startWave = 1, swarmThreats = null, loadout = null,
 } = {}) {
-  const shipDef = SHIPS.find((entry) => entry && entry.id === hullId);
+  const shipDef = SHIP_BY_ID.get(hullId);
   if (!shipDef) return { ok: false, issues: [{ path: 'hullId', message: 'Unknown hull' }] };
   // SAVE-AND-SOAK-1 Part B: a resume rebuild names its fittings — the slot list the
   // interrupted run flew — where a bare-hull launch stays empty on purpose.
@@ -194,27 +193,31 @@ export function crucibleArenaIdForName(name) {
   return match ? match.id : null;
 }
 
-/** Every player hull the door can field, cheapest first. */
-export function crucibleHullChoices(profile = loadCrucibleMeta()) {
-  return SHIPS.filter(ship => ship.id !== 'ship_saucer' || saucerRevealed(profile?.crossover)).map((ship) => ({
-    id: `hull:${ship.id}`,
-    hullId: ship.id,
-    name: ship.name,
-    tier: Number.isInteger(ship.tier) ? ship.tier : 0,
-    slotCount: buildSlotList(ship).length,
-    // SWARM-06: a swarmEarned hull (the Saucer) is the crossover ledger's proof, not a kit
-    // lock. Until the ledger carries it the door shows the earn line — the goal in the room —
-    // and refuses the pick, so a bare-hull launch can never hand the earn away for free.
-    swarmEarned: typeof ship.swarmEarned === 'string' && ship.swarmEarned ? ship.swarmEarned : null,
-    earned: !(typeof ship.swarmEarned === 'string' && ship.swarmEarned)
-      || !!profile?.crossover?.earned?.[ship.swarmEarned],
-    earnText: (() => {
-      const row = typeof ship.swarmEarned === 'string' && ship.swarmEarned
-        ? SWARM_CROSSOVER_CATALOG.find((entry) => entry.id === ship.swarmEarned)
-        : null;
-      return row && row.blurb ? row.blurb : null;
-    })(),
-  })).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+// The authored rack is constant. Reveal and ownership always come from the
+// caller's current pilot, including the last check when Launch is pressed.
+let hullRack;
+export function crucibleHullChoices(profile = loadCrucibleMeta(), hullId = null) {
+  hullRack ??= SHIPS.map(ship => {
+    const swarmEarned = typeof ship.swarmEarned === 'string' && ship.swarmEarned || null;
+    const unlock = swarmEarned && SWARM_CROSSOVER_CATALOG.find(entry => entry.id === swarmEarned);
+    return {
+      id: `hull:${ship.id}`,
+      hullId: ship.id,
+      name: ship.name,
+      tier: Number.isInteger(ship.tier) ? ship.tier : 0,
+      slotCount: buildSlotList(ship).length,
+      swarmEarned,
+      earned: !swarmEarned,
+      earnText: unlock?.blurb || null,
+    };
+  }).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+  const choices = [];
+  for (const row of hullRack) {
+    if (hullId != null && row.hullId !== hullId) continue;
+    if (row.hullId === 'ship_saucer' && !saucerRevealed(profile?.crossover)) continue;
+    choices.push({ ...row, earned: row.earned || !!profile?.crossover?.earned?.[row.swarmEarned] });
+  }
+  return choices;
 }
 
 /** A fresh UI seed. Simulation determinism starts after this value is chosen. */
@@ -473,15 +476,7 @@ export { SWARM_OPENING_GUN_LINES } from '../data/rigShelves.js';
 export const SWARM_DEFAULT_HULL_ID = 'ship_hornet';
 export const SWARM_DEFAULT_GUN_ID = 'wpn_autocannon_s';
 
-/**
- * Compatible starter guns in door order, independent of the course seed.
- */
-export function swarmOpeningGuns(hullId) {
-  if (hullId === 'ship_saucer') return [];
-  if (!SHIPS.some((ship) => ship && ship.id === hullId)) return [];
-  const draft = offerDraft({ seed: 1, wave: 0, hullId, fittings: [], ruleset: SWARM_RULESET, count: 1000 });
-  return swarmRigShelf(draft?.offers);
-}
+export { swarmOpeningGuns };
 
 const DOOR_PICK_KEY = SWARM_DOOR_PICK_KEY;
 /**
@@ -494,7 +489,7 @@ export function lastSwarmDoorPick() {
   try { raw = JSON.parse(readPageProfileItem(DOOR_PICK_KEY) || 'null'); } catch { raw = null; }
   const pick = raw && typeof raw === 'object' ? raw : {};
   const arenaId = rememberedSwarmArenaId(pick);
-  const hull = typeof pick.hullId === 'string' ? SHIPS.find((ship) => ship && ship.id === pick.hullId) : null;
+  const hull = typeof pick.hullId === 'string' ? SHIP_BY_ID.get(pick.hullId) : null;
   const hullId = hull && (!hull.swarmEarned || swarmCrossoverEarned(hull.swarmEarned)) ? hull.id : null;
   const guns = pick.guns && typeof pick.guns === 'object' ? { ...pick.guns } : {};
   const pilot = rememberedSwarmPilot(pick);
@@ -512,7 +507,9 @@ export function rememberSwarmDoorPick({ arenaId = null, hullId = null, gunDefId 
 }
 /** The starting gun the door shows for a hull: the one last flown on it, else the default. */
 export function swarmDoorGunFor(hullId, pick = lastSwarmDoorPick()) {
-  const guns = swarmOpeningGuns(hullId);
+  return savedGun(swarmOpeningGuns(hullId), hullId, pick);
+}
+function savedGun(guns, hullId, pick) {
   const wanted = pick && pick.guns ? pick.guns[hullId] : null;
   return guns.find((gun) => gun.defId === wanted) || guns.find((gun) => gun.defId === SWARM_DEFAULT_GUN_ID)
     || guns[0] || null;
@@ -538,7 +535,7 @@ export function swarmPlaySetup({
   if ((!setup || !setup.ok) && arena !== CRUCIBLE_ARENA_ID) setup = build(CRUCIBLE_ARENA_ID);
   if (!setup || !setup.ok || !setup.value) return null;
   const guns = swarmOpeningGuns(hull);
-  const gun = guns.find((entry) => entry.defId === gunDefId) || swarmDoorGunFor(hull, pick);
+  const gun = guns.find((entry) => entry.defId === gunDefId) || savedGun(guns, hull, pick);
   return {
     ...setup.value,
     zeroScrapOpening: true,

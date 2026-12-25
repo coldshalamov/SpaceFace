@@ -3,6 +3,7 @@
 
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { HUD_SCALE_MIN, HUD_SCALE_MAX } from './hudSize.js';
+import { finiteOr, clampNumber } from '../core/math.js';
 
 const LAYOUT_KEY = 'hudLayout';
 const EDGE_GUTTER = 12;
@@ -46,8 +47,8 @@ export function createHudDragController({ state, bus, element, key, documentRef,
     const pointerId = event.pointerId;
     dragging = {
       pointerId,
-      offsetX: finite(event.clientX, rect.left) - rect.left,
-      offsetY: finite(event.clientY, rect.top) - rect.top,
+      offsetX: finiteOr(event.clientX, rect.left) - rect.left,
+      offsetY: finiteOr(event.clientY, rect.top) - rect.top,
       width: rect.width,
       height: rect.height,
       moved: false,
@@ -65,9 +66,9 @@ export function createHudDragController({ state, bus, element, key, documentRef,
   function onPointerMove(event) {
     if (!dragging || !samePointer(event, dragging.pointerId)) return;
     const viewport = viewportSize(view, doc);
-    const x = clamp(finite(event.clientX, 0) - dragging.offsetX, EDGE_GUTTER,
+    const x = clampNumber(finiteOr(event.clientX, 0) - dragging.offsetX, EDGE_GUTTER,
       Math.max(EDGE_GUTTER, viewport.width - dragging.width - EDGE_GUTTER));
-    const y = clamp(finite(event.clientY, 0) - dragging.offsetY, EDGE_GUTTER,
+    const y = clampNumber(finiteOr(event.clientY, 0) - dragging.offsetY, EDGE_GUTTER,
       Math.max(EDGE_GUTTER, viewport.height - dragging.height - EDGE_GUTTER));
     writeHudLayout(state, key, { x, y });
     dragging.moved = true;
@@ -185,18 +186,18 @@ function clearInlinePlacement(element) {
 function measure(element) {
   const rect = typeof element.getBoundingClientRect === 'function' ? element.getBoundingClientRect() : null;
   return {
-    left: finite(rect && rect.left, 0),
-    top: finite(rect && rect.top, 0),
-    width: Math.max(1, finite(rect && rect.width, finite(element.offsetWidth, 160))),
-    height: Math.max(1, finite(rect && rect.height, finite(element.offsetHeight, 42))),
+    left: finiteOr(rect && rect.left, 0),
+    top: finiteOr(rect && rect.top, 0),
+    width: Math.max(1, finiteOr(rect && rect.width, finiteOr(element.offsetWidth, 160))),
+    height: Math.max(1, finiteOr(rect && rect.height, finiteOr(element.offsetHeight, 42))),
   };
 }
 
 function viewportSize(view, doc) {
   const root = doc && doc.documentElement;
   return {
-    width: Math.max(320, finite(view && view.innerWidth, finite(root && root.clientWidth, 1280))),
-    height: Math.max(240, finite(view && view.innerHeight, finite(root && root.clientHeight, 720))),
+    width: Math.max(320, finiteOr(view && view.innerWidth, finiteOr(root && root.clientWidth, 1280))),
+    height: Math.max(240, finiteOr(view && view.innerHeight, finiteOr(root && root.clientHeight, 720))),
   };
 }
 
@@ -211,8 +212,6 @@ function stopEvent(event) {
   else if (typeof event.stopPropagation === 'function') event.stopPropagation();
 }
 
-function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
-function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 function inertController() { return { apply: () => null, destroy() {} }; }
 
 // ── Bottom-center lane contract (planetHud / fieldHud / massSeedHud) ────────────────────────

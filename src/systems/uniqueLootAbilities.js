@@ -7,6 +7,7 @@
 // reads the current live player entity: unique verbs use core/fittedModules.js, while ordinary
 // capability stats are resolved by ships into data.derived.
 
+import { finite } from '../core/math.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { reserveProjectileCapacity } from '../combat/projectileFlight.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
@@ -15,8 +16,7 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isUnstableReactorWreck } from '../data/entityInteractionProfiles.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
+import { FITTING_BY_ID } from '../data/fittings.js';
 import { defineAbilityModifier } from '../data/runModifiers.js';
 import { isMasslineLatchedPickup } from './mining.js';
 import { hitFactPipeline } from './powerVerbs.js';
@@ -35,9 +35,6 @@ export const KNITBOTS_OOC_DELAY_S = 5;
 const NESTBREAKER_ID = 'unique_nestbreaker_rack';
 const NESTBREAKER_SEPARATION = 1.4;
 const MAX_ENCOUNTER_RECORDS = 64;
-const EQUIPMENT_BY_ID = new Map(
-  [...MODULES, ...WEAPONS].map((definition) => [definition.id, definition]),
-);
 
 export function createUniqueLootAbilityState() {
   return {
@@ -207,7 +204,7 @@ export function fittedUniqueEnergyPremium(state) {
   let total = 0;
   for (const definition of fittedAbilitySnapshot(state).definitions) {
     if (!definition?.unique || typeof definition.baseId !== 'string') continue;
-    const base = EQUIPMENT_BY_ID.get(definition.baseId);
+    const base = FITTING_BY_ID.get(definition.baseId);
     if (!base) continue;
     const premium = finite(definition.energyDraw) - finite(base.energyDraw);
     if (premium > 0) total += premium;
@@ -774,10 +771,6 @@ function clonePlain(value) {
 function nonNegativeInt(value) {
   const number = Number(value);
   return Number.isInteger(number) && number >= 0 ? number : 0;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function positive(value, fallback = 1) {

@@ -5,6 +5,7 @@
 // goes through the world system's own enterSector when it is reachable, with a sector:jumpRequest
 // intent as the recorded fallback — never a direct state teleport hack.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL18_BENNY_EVENT = 'plants:pl18:bennyArrived';
@@ -39,10 +40,7 @@ export const pl18LostStop = {
     this._bennyArrivedAt = -Infinity;
     this._boarded = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on(PL18_BOARD_EVENT, () => this._tryBoard());
   },
 
@@ -143,8 +141,7 @@ export const pl18LostStop = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._shelterId = null;

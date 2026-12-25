@@ -1,5 +1,5 @@
 import { buildSlotList } from '../../data/rigShelves.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { SWARM_PILOT_LOOKS } from '../../data/swarmPilotLooks.js';
 import { rememberedSwarmPilot } from '../../data/swarmDoorRound.js';
 import { createCarriedConfirmFence, installCarriedConfirmFence } from '../../core/inputCapture.js';
@@ -100,7 +100,7 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
   const doc = host.ownerDocument;
   let fit = guns.find(g => g.defId === value) || guns[0];
   const { hullId, sheetFor, setPilot } = rig;
-  const hull = SHIPS.find(s => s.id === hullId);
+  const hull = SHIP_BY_ID.get(hullId);
   if (!fit || !hull) return null;
   const opener = doc.activeElement;
   const el = (tag, parent, cls, label) => {

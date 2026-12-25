@@ -1,7 +1,8 @@
 // Detached capital plates are finite physical salvage, not new boss spawns. The live
 // entity envelope carries exact bodies through Continue; world records carry them while
 // their campaign sector is retired. Neither route replays a tear or refills the pool.
-const clone = value => JSON.parse(JSON.stringify(value));
+import { jsonClone } from '../core/jsonTree.js';
+
 const BODY_KEYS = ['radius', 'mass', 'collides', 'collisionProxy', 'physicsBody', 'ttl'];
 const DATA_KEYS = ['kind', 'label', 'scanLabel', 'name', 'masslineTetherable', 'capitalPlate',
   'fractureVisual', 'fractureVictimRadius', 'loot', 'salvagePool', 'salvageTimeLeft', '_carry', 'identityKey'];
@@ -23,9 +24,9 @@ export function captureCapitalPlateSource(entity, recordId) {
   if (!isDetachedCapitalPlate(entity) || entity.data.capitalPlate.mode === 'swarm') return null;
   const source = { version: 1, recordId, body: {}, data: {} };
   for (const key of BODY_KEYS) {
-    if (entity[key] !== undefined && !(key === 'ttl' && !Number.isFinite(entity[key]))) source.body[key] = clone(entity[key]);
+    if (entity[key] !== undefined && !(key === 'ttl' && !Number.isFinite(entity[key]))) source.body[key] = jsonClone(entity[key]);
   }
-  for (const key of DATA_KEYS) if (entity.data[key] !== undefined) source.data[key] = clone(entity.data[key]);
+  for (const key of DATA_KEYS) if (entity.data[key] !== undefined) source.data[key] = jsonClone(entity.data[key]);
   return source;
 }
 
@@ -49,9 +50,9 @@ export function capitalPlateSpecFromRecord(record) {
     || Array.isArray(source.data.salvagePool)
     || !Object.entries(source.data.salvagePool).every(([id, qty]) => /^cmdty_[a-z0-9_]+$/.test(id)
       && Number.isFinite(qty) && qty >= 0)) return null;
-  return { ...clone(source.body), type: 'wreck', factionId: record.factionId, team: record.team,
+  return { ...jsonClone(source.body), type: 'wreck', factionId: record.factionId, team: record.team,
     pos: { ...record.pos }, vel: { ...record.vel }, rot: record.rot, angVel: record.angVel,
     hull: record.hull, hullMax: record.hullMax, flags: { noInterp: true },
-    data: { ...clone(source.data), worldRecordId: record.recordId,
+    data: { ...jsonClone(source.data), worldRecordId: record.recordId,
       homeSectorId: record.homeSectorId, sectorId: record.sectorId, durable: true } };
 }

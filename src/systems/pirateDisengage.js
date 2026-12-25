@@ -3,6 +3,7 @@
 // Trigger layer only: detects lawful patrol pressure, bad robbery economics, critical damage, and
 // wing collapse, waits a short nerve beat, then supplies existing AI-facing surrender/flee fields
 // and one readable bark. Authored bosses, aces, fanatics, and named hunters remain exempt.
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { barkFor, FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES } from '../data/barks.js';
 import { pirateDoctrineForEntity } from '../data/pirateDoctrines.js';
 import { hash32 } from '../core/rng.js';
@@ -11,6 +12,7 @@ import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from './lootShards.js';
 import { rememberMoralDebt } from './moralMemory.js';
+import { finite } from '../core/math.js';
 
 const PATROL_RADIUS = 900;
 const NERVE_DELAY_S = 1.0;
@@ -98,7 +100,7 @@ export const pirateDisengage = {
       rec.memberIds = memberIds;
       rec.patrolId = rec.patrolId == null ? null : remappedEntityId(entityIdRemap, rec.patrolId);
       for (const field of ['firstSeenAt', 'triggerAt', 'disengagedAt', 'until', 'offerUntil']) {
-        rec[field] = finiteOrZero(rec[field]);
+        rec[field] = finite(rec[field]);
       }
       out.squads[squadId] = rec;
       restampDisengageOutcome(state, rec, members);
@@ -465,16 +467,8 @@ function freshState() {
   return { squads: {}, baselines: {} };
 }
 
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
-
 function isPlainBag(value) {
   return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function finiteOrZero(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 // Session remap keys are strings; saved ids may be numbers. String key first, then
@@ -813,16 +807,6 @@ function decisionBark(rec, entity, seed) {
   return barkFor(factionId, 'flee', hash32(seed == null ? 0 : seed, rec.squadId, 'pirateDisengageFlee'));
 }
 
-export function isPirateDisengaged(entity) {
-  const data = entity?.data;
-  if (!data) return false;
-  const ai = data.ai;
-  if (ai?.pirateDisengaged === true || ai?.fsm === 'surrender') return true;
-  const pd = data.pirateDisengage;
-  if (pd && (pd.phase === 'flee' || pd.phase === 'surrender')) return true;
-  // Wing morale temporarily orders the surviving pack to flee when its leader dies.
-  // They remain hostile on the scope and resume pursuit when the scatter expires.
-  return ai?.fsm === 'flee' && !(data.runCohort === 'survival' && data.morale === 'scattered');
-}
+export { isPirateDisengaged } from '../ai/doctrine.js';
 
 export default pirateDisengage;

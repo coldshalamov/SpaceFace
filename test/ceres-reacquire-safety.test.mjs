@@ -3,7 +3,11 @@ import {restore,capture,pose} from './ceres-reacquire-harness.mjs';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 import {stepCeresWorkfleet,clearCeresWorkfleetControls,syncCeresWorkfleetActivity,consumeCeresBreakerControl,consumeCeresHeadControl} from '../src/systems/ceresWorkfleet.js';
 let wire;
-test.before(async()=>{const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url))));try{for(let i=0;i<9000;i++){h.sim.step();if(h.job().phase==='reacquire'&&h.job().reacquire?.leg==='approach'){wire=capture(h);break;}}assert.ok(wire);}finally{h.close();}});
+test.before(async()=>{const observed=JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url)));
+ // The observed plate sat 8WU out: at 12 solver iterations its 0.024WU/s residue rounded away. Since f9daa167b4 (6 iterations) it coasts
+ // nearly home before the carrier reacquires, leaving no approach to obstruct, so state the displacement as still.
+ observed.sites.worldById[C.siteId].payloads.long_plate.motion.vel={x:0,z:0};
+ const h=await restore(observed);try{for(let i=0;i<9000;i++){h.sim.step();if(h.job().phase==='reacquire'&&h.job().reacquire?.leg==='approach'){wire=capture(h);break;}}assert.ok(wire);}finally{h.close();}});
 const blocked=h=>h.job().blockedReason?.startsWith('reacquire-');
 function obstacle(h,{ahead=3.7,side=55}={}){const b=h.b.breaker;return h.sim.spawn({type:'wreck',alive:true,hull:100,collides:true,pos:{x:b.pos.x+side,z:b.pos.z+90+ahead},vel:{x:0,z:0},rot:0,mass:100,radius:2,data:{worldRecordId:'proof:reacquire-obstacle'},physicsBody:{schemaVersion:1,dynamic:false,mass:100,radius:2,shape:'ball',useMeasuredSkin:false,material:'wreck'}});}
 test('late full-compound obstruction brakes, holds without creating a tow, and resumes after clearance',async()=>{const h=await restore(wire);try{

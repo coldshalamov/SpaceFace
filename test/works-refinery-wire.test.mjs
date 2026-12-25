@@ -17,6 +17,7 @@ import {
 import {
   bindAuthoredRefinery,
   settleAuthoredWorksArrival,
+  worksMachinePartFor,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 
@@ -362,9 +363,11 @@ test('Refinery installed, ghost, and proof routes are authored-only with no proc
   const bind = renderer.slice(bindStart, bindEnd);
   const update = renderer.slice(updateStart, updateEnd);
 
-  assert.match(renderer, /loadWorksPart\('place_works_refinery'\)/u);
-  assert.match(renderer, /buildAuthoredRefineryAt/u);
-  assert.match(renderer, /beginAuthoredRefineryGhost/u);
+  const part = worksMachinePartFor('sm_refinery');
+  assert.equal(part.id, 'place_works_refinery');
+  assert.equal(part.bind, bindAuthoredRefinery);
+  assert.match(renderer, /loadMachinePart\(rec, part, false\)/u, 'placed machines use the shared part loader');
+  assert.match(renderer, /loadMachinePart\(ghost, part, true\)/u, 'previews use the same part loader');
   assert.match(renderer, /settleAuthoredWorksArrival\(/u);
   assert.match(renderer, /releaseWorksPart\(rec\.authoredGroup\)/u);
   assert.match(renderer, /if \(id === 'place_works_refinery'\) bindAuthoredRefinery\(group\);/u,

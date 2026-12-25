@@ -2,6 +2,8 @@
 // World owns the mutable record; scanner, map, prompt, cargo, factions, and ledger only consume
 // this identity or receive intents/events derived from it.
 
+import { numberOr } from '../core/math.js';
+
 export const VESTA_ORE_CACHE = Object.freeze({
   schemaVersion: 1,
   recordId: 'vesta-ore-cache:shift-end:v1',
@@ -43,10 +45,6 @@ export const VESTA_ORE_CACHE_CHOICES = Object.freeze([
 const PHASES = new Set(['unfound', 'searching', 'choice', 'preserved', 'reported', 'taken']);
 const TERMINAL_PHASES = new Set(['preserved', 'reported', 'taken']);
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(Number(value)) ? Number(value) : fallback;
-}
-
 function point(value) {
   if (!value || !Number.isFinite(Number(value.x)) || !Number.isFinite(Number(value.z))) return null;
   return { x: Number(value.x), z: Number(value.z) };
@@ -82,7 +80,7 @@ export function normalizeVestaOreCacheState(value) {
       evidenceId: VESTA_ORE_CACHE.evidenceId,
       sourcePoiId: VESTA_ORE_CACHE.relayPoiId,
       signalId: VESTA_ORE_CACHE.relaySignalId,
-      foundAt: Math.max(0, finite(source.evidence.foundAt, 0)),
+      foundAt: Math.max(0, numberOr(source.evidence.foundAt, 0)),
       carrier: 'physical_relay_ore_residue',
     };
   }
@@ -90,7 +88,7 @@ export function normalizeVestaOreCacheState(value) {
   if (searchCenter) {
     out.search = {
       center: searchCenter,
-      radius: Math.max(1, finite(source.search.radius, VESTA_ORE_CACHE.searchRadiusWu)),
+      radius: Math.max(1, numberOr(source.search.radius, VESTA_ORE_CACHE.searchRadiusWu)),
       sourceEvidenceId: VESTA_ORE_CACHE.evidenceId,
     };
   }
@@ -99,19 +97,19 @@ export function normalizeVestaOreCacheState(value) {
     out.cache = {
       poiId: VESTA_ORE_CACHE.cachePoiId,
       fixedPos,
-      foundAt: Math.max(0, finite(source.cache.foundAt, 0)),
+      foundAt: Math.max(0, numberOr(source.cache.foundAt, 0)),
     };
   }
   if (TERMINAL_PHASES.has(out.phase) && source.receipt && source.receipt.id) {
     out.choiceId = String(source.choiceId || source.receipt.choiceId || out.phase);
-    out.resolvedAt = Math.max(0, finite(source.resolvedAt == null ? source.receipt.resolvedAt : source.resolvedAt, 0));
+    out.resolvedAt = Math.max(0, numberOr(source.resolvedAt == null ? source.receipt.resolvedAt : source.resolvedAt, 0));
     out.receipt = clonePlain(source.receipt);
   }
   if (out.phase === 'taken') {
     const lot = source.cargoLot && typeof source.cargoLot === 'object' ? source.cargoLot : {};
     const totalQty = VESTA_ORE_CACHE.totalQty;
-    const collectedQty = Math.max(0, Math.min(totalQty, Math.floor(finite(lot.collectedQty, 0))));
-    const lostQty = Math.max(0, Math.min(totalQty - collectedQty, Math.floor(finite(lot.lostQty, 0))));
+    const collectedQty = Math.max(0, Math.min(totalQty, Math.floor(numberOr(lot.collectedQty, 0))));
+    const lostQty = Math.max(0, Math.min(totalQty - collectedQty, Math.floor(numberOr(lot.lostQty, 0))));
     out.cargoLot = {
       lotId: VESTA_ORE_CACHE.lotId,
       provenanceId: VESTA_ORE_CACHE.provenanceId,
@@ -124,8 +122,8 @@ export function normalizeVestaOreCacheState(value) {
         ? lot.collectionReceipts.filter((entry) => entry && typeof entry.id === 'string')
           .slice(-16).map((entry) => ({
             id: String(entry.id),
-            acceptedQty: Math.max(0, Math.floor(finite(entry.acceptedQty, 0))),
-            lostQty: Math.max(0, Math.floor(finite(entry.lostQty, 0))),
+            acceptedQty: Math.max(0, Math.floor(numberOr(entry.acceptedQty, 0))),
+            lostQty: Math.max(0, Math.floor(numberOr(entry.lostQty, 0))),
           }))
         : [],
     };

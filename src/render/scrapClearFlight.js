@@ -16,6 +16,8 @@
 // Pure & clock-parameterized (`step(dt, ...)` takes the WorldFrame delta from renderer.js).
 // Never mutates simulation state, entities, or wallets.
 
+import { numberOr } from '../core/math.js';
+
 export const SCRAP_FLIGHT_DURATION_S = 0.45;
 export const SCRAP_FLIGHT_STAGGER_S = 0.25;
 export const SCRAP_FLIGHT_CAP = 40;
@@ -44,11 +46,6 @@ export function scrapArrivalRateForStep(index) {
 export function scrapFlightEaseIn(u) {
   const t = Number.isFinite(u) ? (u < 0 ? 0 : u > 1 ? 1 : u) : 0;
   return t * t * t;
-}
-
-function finiteOr(v, fallback = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function chipLifeKey(id, generation) {
@@ -106,18 +103,18 @@ export function createScrapClearFlight() {
     return {
       entityId: chip.entityId ?? null,
       occupantGeneration: chip.occupantGeneration ?? null,
-      startX: finiteOr(chip.x, 0),
-      startY: finiteOr(chip.y, 0),
-      startZ: finiteOr(chip.z, 0),
-      x: finiteOr(chip.x, 0),
-      y: finiteOr(chip.y, 0),
-      z: finiteOr(chip.z, 0),
-      rx: finiteOr(chip.rx, 0),
-      ry: finiteOr(chip.ry, 0),
-      rz: finiteOr(chip.rz, 0),
-      baseScale: finiteOr(chip.scale, 2.2) > 0 ? finiteOr(chip.scale, 2.2) : 2.2,
-      scale: finiteOr(chip.scale, 2.2) > 0 ? finiteOr(chip.scale, 2.2) : 2.2,
-      delayS: Math.max(0, finiteOr(delayS, 0)),
+      startX: numberOr(chip.x, 0),
+      startY: numberOr(chip.y, 0),
+      startZ: numberOr(chip.z, 0),
+      x: numberOr(chip.x, 0),
+      y: numberOr(chip.y, 0),
+      z: numberOr(chip.z, 0),
+      rx: numberOr(chip.rx, 0),
+      ry: numberOr(chip.ry, 0),
+      rz: numberOr(chip.rz, 0),
+      baseScale: numberOr(chip.scale, 2.2) > 0 ? numberOr(chip.scale, 2.2) : 2.2,
+      scale: numberOr(chip.scale, 2.2) > 0 ? numberOr(chip.scale, 2.2) : 2.2,
+      delayS: Math.max(0, numberOr(delayS, 0)),
       durationS: SCRAP_FLIGHT_DURATION_S,
       elapsedS: 0,
       progress: 0,
@@ -146,9 +143,9 @@ export function createScrapClearFlight() {
 
       if (sweepAgeS <= LATE_SWEEP_WINDOW_S) {
         if (ghosts.length >= SCRAP_FLIGHT_CAP) return false;
-        const px = finiteOr(playerWorldPos && playerWorldPos.x, 0);
-        const pz = finiteOr(playerWorldPos && playerWorldPos.z, 0);
-        const dist = Math.hypot(finiteOr(chip.x, 0) - px, finiteOr(chip.z, 0) - pz);
+        const px = numberOr(playerWorldPos && playerWorldPos.x, 0);
+        const pz = numberOr(playerWorldPos && playerWorldPos.z, 0);
+        const dist = Math.hypot(numberOr(chip.x, 0) - px, numberOr(chip.z, 0) - pz);
         const delayS = Math.min(SCRAP_FLIGHT_STAGGER_S, (dist / 800) * SCRAP_FLIGHT_STAGGER_S);
         claimedIds.add(id);
         ghosts.push(makeGhost(chip, delayS));
@@ -157,13 +154,13 @@ export function createScrapClearFlight() {
 
       recentlyDetached.set(id, {
         entityId: id,
-        x: finiteOr(chip.x, 0),
-        y: finiteOr(chip.y, 0),
-        z: finiteOr(chip.z, 0),
-        rx: finiteOr(chip.rx, 0),
-        ry: finiteOr(chip.ry, 0),
-        rz: finiteOr(chip.rz, 0),
-        scale: finiteOr(chip.scale, 2.2),
+        x: numberOr(chip.x, 0),
+        y: numberOr(chip.y, 0),
+        z: numberOr(chip.z, 0),
+        rx: numberOr(chip.rx, 0),
+        ry: numberOr(chip.ry, 0),
+        rz: numberOr(chip.rz, 0),
+        scale: numberOr(chip.scale, 2.2),
         ttl: RECENT_DETACH_WINDOW_S,
       });
       return false;
@@ -202,12 +199,12 @@ export function createScrapClearFlight() {
 
       if (byId.size === 0) return 0;
 
-      const px = finiteOr(playerWorldPos && playerWorldPos.x, 0);
-      const pz = finiteOr(playerWorldPos && playerWorldPos.z, 0);
+      const px = numberOr(playerWorldPos && playerWorldPos.x, 0);
+      const pz = numberOr(playerWorldPos && playerWorldPos.z, 0);
       const sorted = [];
       for (const chip of byId.values()) {
-        const dx = finiteOr(chip.x, 0) - px;
-        const dz = finiteOr(chip.z, 0) - pz;
+        const dx = numberOr(chip.x, 0) - px;
+        const dz = numberOr(chip.z, 0) - pz;
         sorted.push({ chip, distSq: dx * dx + dz * dz });
       }
       sorted.sort((a, b) => a.distSq - b.distSq);
@@ -238,9 +235,9 @@ export function createScrapClearFlight() {
       pruneTimers(stepDt);
       if (ghosts.length === 0) return 0;
 
-      const px = finiteOr(playerWorldPos && playerWorldPos.x, 0);
-      const py = finiteOr(playerWorldPos && playerWorldPos.y, 0);
-      const pz = finiteOr(playerWorldPos && playerWorldPos.z, 0);
+      const px = numberOr(playerWorldPos && playerWorldPos.x, 0);
+      const py = numberOr(playerWorldPos && playerWorldPos.y, 0);
+      const pz = numberOr(playerWorldPos && playerWorldPos.z, 0);
 
       const phaseKnown = typeof phase === 'string' && phase.length > 0;
       const heldTransition = stepDt === 0

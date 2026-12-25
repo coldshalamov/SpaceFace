@@ -113,8 +113,8 @@ const ALLOWED = new Set([
   'src/render/shipPreviewMount.js', 'src/ui/shipPreviewMount.js', 'src/render/uiStage.js',
   'src/render/asteroidInteriorPreview.js', 'src/render/partsLibrary.js',
   'src/ui/asteroid/asteroidRenderer3d.js',
-  // Scene setup: the sector key/rim + hemisphere, the pool's fixed two points, and the two player cones.
-  'src/render/renderer.js', 'src/render/dynamicLightPool.js', 'src/render/heroRig.js', 'src/render/nocturne/runtime.js',
+  // Scene setup: the sector key/rim + hemisphere rig, the pool's fixed two points, and the two player cones.
+  'src/render/renderer.js', 'src/render/sectorPaletteRig.js', 'src/render/dynamicLightPool.js', 'src/render/heroRig.js', 'src/render/nocturne/runtime.js',
   // Director fixtures that adopt no lights build their own only in unit harnesses.
   'src/render/nocturne/director.js',
   // The precompile stand-ins top the census up to the pool constant before any flight draw.
@@ -156,8 +156,12 @@ test('no runtime code under src/render or src/ui constructs a THREE light outsid
 test('the flight scene mounts at most seven constant lights', () => {
   const src = fs.readFileSync(path.join(ROOT, 'src/render/renderer.js'), 'utf8');
   const setup = src.slice(src.indexOf('const corePalette = SECTOR_PALETTE_CLASSES.core;'), src.indexOf('// DUST P3b'));
-  const mounts = setup.match(/new THREE\.(Ambient|Directional|Hemisphere|Point|Spot)Light\(/g) || [];
-  assert.deepEqual(mounts, ['new THREE.DirectionalLight(', 'new THREE.DirectionalLight(', 'new THREE.HemisphereLight(']);
+  assert.match(setup, /mountSectorLights\(scene, corePalette\)/);
+  assert.deepEqual(setup.match(/new (?:THREE\.)?(Ambient|Directional|Hemisphere|Point|Spot)Light\(/g) || [], []);
+  const rigSrc = fs.readFileSync(path.join(ROOT, 'src/render/sectorPaletteRig.js'), 'utf8');
+  const mountFn = rigSrc.slice(rigSrc.indexOf('export function mountSectorLights('), rigSrc.indexOf('\nconst HEMI_FILL_SKY'));
+  const mounts = mountFn.match(/new (?:THREE\.)?(Ambient|Directional|Hemisphere|Point|Spot)Light\(/g) || [];
+  assert.deepEqual(mounts, ['new DirectionalLight(', 'new DirectionalLight(', 'new HemisphereLight(']);
   assert.equal(mounts.length + DYNAMIC_LIGHT_POOL_SIZE + 2, 7);
 });
 

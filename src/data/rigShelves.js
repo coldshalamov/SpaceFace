@@ -1,5 +1,5 @@
 // Fittings are stored by slot index. Keep the rules here independent of the UI and the economy.
-import { HARDPOINT_ACCEPTS, WEAPONS, WEAPON_MOUNT_CLASSES } from './weapons.js';
+import { HARDPOINT_ACCEPTS, WEAPON_BY_ID, WEAPON_MOUNT_CLASSES } from './weapons.js';
 
 const SIZE_RANK = { S: 1, M: 2, L: 3 };
 // PQ-176.01: `thruster` is LAST on purpose. `buildSlotList` numbers slots in this order, so a new
@@ -84,7 +84,6 @@ export const SWARM_OPENING_GUN_LINES = Object.freeze({
 });
 const OPENING_GUN_ORDER = Object.keys(SWARM_OPENING_GUN_LINES);
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 
 /** The opening armory's granted cards retain their exact offer and hardpoint for launch. */
 export function swarmRigShelf(offers) {

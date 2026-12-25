@@ -11,12 +11,12 @@ import { isRacingCorridorSession } from '../../world/racingCorridor.js';
 import { isGuidedOnboardingActive, isOpeningSettling } from '../../onboarding/opportunityAdmission.js';
 import { readTensionSensors } from '../../systems/tensionDirector.js';
 import { WANTED_TIER, wantedTierFor } from '../../systems/heat.js';
+import { jsonClone } from '../../core/jsonTree.js';
 
 
 
 const owners = new WeakMap();
 const dist = (a, b) => Math.hypot((a?.x || 0) - (b?.x || 0), (a?.z || 0) - (b?.z || 0));
-const clone = value => JSON.parse(JSON.stringify(value));
 const finite = n => typeof n === 'number' && Number.isFinite(n);
 const at = e => e && e.alive !== false && e.pos;
 const speed = e => Math.hypot(e?.vel?.x || 0, e?.vel?.z || 0);
@@ -401,7 +401,7 @@ export function createRigWorkshopSystem() {
       this._actions = new Map(options.filter(o => !o.disabled).map(o => [o.id, o.run]));
       this.workshop.prompt = { id: 'rig-workshop', title, detail, status, revision,
         options: options.map(({ run, ...spec }) => spec) };
-      this.bus.emit('rigWorkshop:prompt', clone(this.workshop.prompt));
+      this.bus.emit('rigWorkshop:prompt', jsonClone(this.workshop.prompt));
       return true;
     },
     _option(id, label, action, args, extra = {}) { return { id, label, run: () => this.dispatch(action, args), ...extra }; },

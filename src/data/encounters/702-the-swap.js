@@ -5,6 +5,7 @@
 // (state.story.flags.quiet_sold_route — the mark they leave).
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { faction as QUIET } from '../factions/quiet.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 702;
 export const trigger = deepFreeze({
@@ -33,14 +34,6 @@ const BEAT_S = 1.0;              // the receiver's glove beat before it throws b
 const SPREAD_WU = 820;           // the runners' standoff across the field
 const REAL_VALUE_CR = Math.max(0, Number(SWAP.realCrateValueCr) || 2600);
 const DEADLINE_S = 90;
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 function markRouteSold(d, live, why) {
   // The mark they leave: a route you used gets sold — next time it is patrolled.
@@ -133,14 +126,14 @@ export const runtime = Object.freeze({
         const decoy = state.entities.get(rec.decoyId);
         if (decoy && decoy.data) { decoy.data.decoySpoofMassT = 0; decoy.data.scanLabel = 'DECOY — BALLAST AND A LIE'; }
         markRouteSold(d, live, 'player_interference');
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'decoy_caught', { speak: true });
       }
       if (caughtId === rec.realId) {
         d.grant(REAL_VALUE_CR, 'the_swap_real_crate');
         d.rep('faction_quiet', -2, 'the_swap_crate_caught');
         markRouteSold(d, live, 'crate_caught');
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'crate_caught', { speak: true });
       }
     }
@@ -148,7 +141,7 @@ export const runtime = Object.freeze({
       if (payload.id === rec.runnerAId || payload.id === rec.runnerBId) {
         d.rep('faction_quiet', -3, 'the_swap_runner_downed');
         markRouteSold(d, live, 'runner_downed');
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'runner_downed', { speak: true });
       }
     }
@@ -217,7 +210,7 @@ export const runtime = Object.freeze({
 
     function finish(dd, lv, outcome) {
       markRouteSold(dd, lv, 'swap_completed');
-      releaseCast(lv);
+      releaseSquadToWorld(lv);
       return dd.resolve(lv, outcome, { speak: true });
     }
   },

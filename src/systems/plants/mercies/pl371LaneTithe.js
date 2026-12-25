@@ -74,20 +74,13 @@ export function createPl371LaneTithe() {
   return {
     name: 'plantsPl371',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._claim = null;
       this._podIds = [];
       this._lastTitheAt = -Infinity;
       this._billedAt = null;
       this._quietAt = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on('npcjobs:unload', (p = {}) => this._onUnload(p));
       on('economy:chargeCredits', (p = {}) => this._onBilling(p));

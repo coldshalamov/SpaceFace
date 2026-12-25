@@ -11,17 +11,12 @@ import {
   
   warmScenePipelinesForRenderTarget,
 } from '../src/render/pipelineReadiness.js';
-import {
-  createGpuResidencyAdmissionTracker,
-} from '../src/render/pipelineReadiness.js';
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
-import {
-  POST_PROCESS_ROUTE,
-  render as renderSystem,
-} from '../src/render/renderer.js';
+import { render as renderSystem } from '../src/render/renderer.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { deferred } from './helpers/deferred.mjs';
 
 const bloomRenderTargets = (bloom) => bloom.contextLossResources()
   .filter((resource) => resource?.isWebGLRenderTarget);
@@ -251,12 +246,6 @@ test('covered graph warm-up keeps native visibility and off-camera casters on th
   }
 });
 
-
-
-
-
-
-
 test('render graph exposes every off-scene target to context-loss cleanup', () => {
   const renderer = {
     isWebGLRenderer: true,
@@ -396,16 +385,6 @@ test('render graph owns one clamped scene scale and reallocates when only that s
   assert.equal(graph.diagnostics().sceneTargetHeight, 600);
   graph.dispose();
 });
-
-
-
-
-
-
-
-
-
-
 
 test('AO and zero/off bloom skip their pass families without skipping presentation', () => {
   let activeTarget = null;
@@ -567,7 +546,13 @@ test('renderer wires startup to captured authored admissions, never the installe
   assert.doesNotMatch(readiness, /compileCurrentPipelines|waitForAuthoredGpuResidency/,
     'startup readiness no longer invokes the diagnostic full-scene compiler or moving residency wait');
   assert.match(source, /compileCurrentPipelines = flightPrograms/);
-  assert.match(source, /createOpeningSubmissionPlan/, 'startup must build an exact first-picture leaf plan');
+  // c3bf02118d moved opening GPU preparation into openingGpuResources.js; renderer now
+  // hands it buildOpeningSubmissionPlanSteps and capture stays on state.render.
+  const openingGpu = await readFile(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
+  assert.match(source, /createOpeningGpuPreparation\(this, \{[^}]*buildOpeningSubmissionPlanSteps/,
+    'startup must build an exact first-picture leaf plan');
+  assert.match(openingGpu, /plan = await run\('openingPlan', buildOpeningSubmissionPlanSteps\.call\(owner\)\)/,
+    'opening GPU prep builds the exact plan when the load session has none');
   assert.match(source, /state\.render\.captureOpeningSubmissionPlan/, 'startup must capture the exact plan');
   // The extracted first-paint release and admission resumption are exercised directly in
   // opening-mesh-defer.test.mjs; character distance between source tokens is not that contract.
@@ -592,7 +577,7 @@ test('renderer entry points delegate route selection instead of branching on blo
   assert.match(warmWire, /this\._warmPostProcess\(scene, cam\.obj\)/);
   assert.match(compileWire, /precompileFlightTable\(renderer, state.render\)/);
   assert.doesNotMatch(compileWire, /SF_AuthoredPipelineAdmissionBatch/);
-  assert.match(openingWire, /openingSubmissionPlan/);
+  assert.match(openingWire, /buildOpeningSubmissionPlanSteps/, 'opening prep is delegated with the plan builder (c3bf02118d)');
   assert.doesNotMatch(openingWire, /_renderOpeningPostFrame\(/,
     'the loading path must not render a hidden discovery frame');
   assert.match(drawWire,
@@ -619,16 +604,20 @@ test('renderer routes authored pipeline/GPU residency blocking slices into perf 
   assert.match(source,
     /createGpuResidencyAdmissionTracker\([\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'authored GPU residency tracker must publish initTexture slices');
-  assert.match(source,
-    /const openingResidencyLeaves = openingAdmissionSubjects\([\s\S]*?plan\.residencySubjects[\s\S]*?plan\.pooledResourceSubjects[\s\S]*?const openingResidencySubjects = collectOpeningResidencySubjects\(\{[\s\S]*?plan\.textureRefs[\s\S]*?\}\);[\s\S]*?const residency = prepareStartupGpuResidency\(renderer,\s*openingResidencySubjects,\s*\{[\s\S]*?includeEmpty:\s*true,[\s\S]*?includeGeometry:\s*true,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
+  // c3bf02118d moved this residency block into openingGpuResources.js unchanged in intent.
+  const openingGpuSource = await readFile(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
+  assert.match(openingGpuSource,
+    /plan\.pooledResourceSubjects[\s\S]*?const openingResidencyLeaves = openingAdmissionSubjects\([\s\S]*?plan\.residencySubjects[\s\S]*?: pools,[\s\S]*?const openingResidencySubjects = collectOpeningResidencySubjects\(\{[\s\S]*?residencySubjects:\s*openingResidencyLeaves,[\s\S]*?textureRefs:\s*plan\.textureRefs[\s\S]*?\}\);[\s\S]*?const residency = prepareStartupGpuResidency\(renderer,\s*openingResidencySubjects,\s*\{[\s\S]*?includeEmpty:\s*true,[\s\S]*?includeGeometry:\s*true,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'opening residency must include current-plan pools and texture refs before required uploads');
+  // e4d04cba4e retired the picture seal (Swarm single loading path): the opening
+  // residency guard is now assertOpeningActive in openingGpuResources.js.
+  assert.match(openingGpuSource,
+    /prepareStartupGpuResidency\(renderer,\s*openingResidencySubjects,\s*\{[\s\S]*?beforeSubmit:\s*assertOpeningActive,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
+    'the opening residency active-guard must publish its blocking slices before submit');
   assert.match(source,
-    /prepareStartupGpuResidency\(renderer,\s*scene,\s*\{[\s\S]*?beforeSubmit:\s*assertPictureSealActive,[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
-    'the current-sector picture seal must publish its blocking residency slices');
-  assert.match(source,
-    /prepareStartupGeometryResidency\(renderer,\s*scene,\s*\{[^}]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
+    /prepareStartupGeometryResidency\(renderer,\s*settled\.drawables,\s*\{[^}]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'the final scene geometry seal must publish its slices');
-  const residency = await readFile(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
+  const residency = await readFile(new URL('../src/render/sectorArrival.js', import.meta.url), 'utf8');
   assert.match(residency,
     /prepareStartupGpuResidency\(renderer,\s*unresidentPools,\s*\{[\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'live-sector pool residency must publish initTexture slices');
@@ -639,15 +628,6 @@ test('renderer routes authored pipeline/GPU residency blocking slices into perf 
     /renderWorkEnabled[\s\S]*?recordRenderWork\(\s*(?:slice\.)?kind\s*,\s*durationMs\s*\)/,
     'render-work attribution must stay behind the existing default-off contract');
 });
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
-
-
 
 test('owned readiness polling reads handle validity from COMPLETION_STATUS, never a synchronous isProgram (#169)', async () => {
   const material = {};

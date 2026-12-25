@@ -17,31 +17,9 @@ import {
   MONOFILAMENT_CUT_LOAD,
   tetherGameplay,
 } from '../src/systems/tetherGameplay.js';
+import { DT, stubCombatPhysics } from './helpers/masslinePhysics.mjs';
 
 const SEED = 30000;
-const DT = 1 / 60;
-
-function stubCombatPhysics() {
-  const joints = new Map();
-  return {
-    createAttachment(input) {
-      const handle = {
-        id: input.attachmentId,
-        attachmentId: input.attachmentId,
-        ownerId: input.ownerId,
-        targetId: input.targetId,
-      };
-      joints.set(input.attachmentId, handle);
-      return handle;
-    },
-    cutAttachment(input) {
-      joints.delete(input.attachmentId);
-      return true;
-    },
-    setAttachmentReel() { return true; },
-    getAttachmentTelemetry() { return null; },
-  };
-}
 
 function spawn(id, type, pos, extra = {}) {
   return {

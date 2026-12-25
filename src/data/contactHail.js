@@ -27,8 +27,8 @@ import { tallyThreeHail } from './tallyThree.js';
 import { RED_KITE } from './redKite.js';
 import { PALLET_JACK } from './palletJack.js';
 import { COMMODITY_BY_ID, COMMODITY_NAME_BY_ID } from './commodities.js';
-import { MODULES } from './modules.js';
-import { SHIPS } from './ships.js';
+import { MODULE_BY_ID } from './modules.js';
+import { SHIP_BY_ID } from './ships.js';
 import {
   isPassengerLinerItinerary,
   isPriorityCourierItinerary,
@@ -40,7 +40,7 @@ import { richSeamOpportunityForEntity } from '../systems/fieldDepletion.js';
 import { DEED_KINDS, notorietyIn, pickDeedToTell } from '../systems/deedRecord.js';
 import { deedLine } from './deedPhrases.js';
 import { LAWFUL_STATION_FACTIONS } from './factions/index.js';
-import { buildSlotList, fits } from '../systems/ships.js';
+import { buildSlotList, fits } from './rigShelves.js';
 import { SECTORS } from './sectors.js';
 import {
   VARIANCE_ADJUSTMENT_BERTH,
@@ -121,8 +121,6 @@ export const HEAVE_TO_COMPLIANT_ROLES = new Set([
   'tanker',
   'customs',
 ]);
-const MODULE_BY_ID = new Map(MODULES.map((row) => [row.id, row]));
-const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
 
 // Player-language labels for Ceres causal-chain phases and cues (traffic stamps only).
 const CAUSAL_PHASE_LABEL = Object.freeze({

@@ -2,6 +2,7 @@
 // All pieces are reusable geometry batches. The caller owns instancing, materials and pose.
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { wrapAngleAtan2 } from '../core/math.js';
 
 const TAU = Math.PI * 2;
 const Y = new THREE.Vector3(0, 1, 0);
@@ -41,13 +42,9 @@ const ARMOR_INNER = [
 ];
 const ARMOR_PROFILE = [...ARMOR_OUTER, ...ARMOR_INNER];
 
-function wrapAngle(a) {
-  return Math.atan2(Math.sin(a), Math.cos(a));
-}
-
 function dorsalSculptOffset(angle, channelFactor) {
   if (channelFactor <= 0) return 0;
-  const da = Math.abs(wrapAngle(angle));
+  const da = Math.abs(wrapAngleAtan2(angle));
   if (da <= .151) return -.062 * channelFactor;
   if (da < .21) return (-.062 + (.080) * (da - .151) / (.21 - .151)) * channelFactor;
   if (da <= .341) return .018 * channelFactor;
@@ -56,7 +53,7 @@ function dorsalSculptOffset(angle, channelFactor) {
 }
 
 function ventralWeight(angle) {
-  const dv = Math.abs(wrapAngle(angle - Math.PI));
+  const dv = Math.abs(wrapAngleAtan2(angle - Math.PI));
   if (dv <= .56) return 1;
   if (dv >= 1.15) return 0;
   return (1.15 - dv) / (1.15 - .56);
@@ -315,7 +312,7 @@ function armorBand(angles, fromY, toY, offset = .004, skipChannel = false) {
   for (let i = 0; i < n; i++) {
     const a0 = angles[i], a1 = angles[(i + 1) % n];
     if (skipChannel) {
-      const mid = wrapAngle((a0 + (a1 < a0 ? a1 + TAU : a1)) * .5);
+      const mid = wrapAngleAtan2((a0 + (a1 < a0 ? a1 + TAU : a1)) * .5);
       if (Math.abs(mid) < .20) continue;
     }
     const u0 = i / n, u1 = (i + 1) / n;

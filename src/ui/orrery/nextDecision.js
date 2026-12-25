@@ -33,8 +33,15 @@ export function nextFlightDecision(model, opts = {}) {
   if (ordnance) {
     // Empty command sockets mean there is nothing deployed to command. Only
     // actual stocked tools can need rearming; one dry tool does not empty the bay.
-    const supplies = Object.values(ordnance).filter((entry) => entry?.consumable === true);
-    if (supplies.length && supplies.every((entry) => entry.state === 'empty')) return ORDNANCE_EMPTY;
+    let dry = false;
+    for (const id in ordnance) {
+      if (!Object.hasOwn(ordnance, id)) continue;
+      const entry = ordnance[id];
+      if (entry?.consumable !== true) continue;
+      if (entry.state !== 'empty') return '';
+      dry = true;
+    }
+    if (dry) return ORDNANCE_EMPTY;
   }
   // Boost, travel burn and earned momentum intentionally exceed the reference
   // mark. Speed alone is not a hazard and must never tell the pilot to brake.

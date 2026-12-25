@@ -16,6 +16,7 @@ import * as tenderHaul from '../src/missions/tenderHaul.js';
 import { isSpineBreakOperation } from '../src/missions/spineBreakWorksite.js';
 import { loseMawBody } from '../src/missions/mawWorksite.js';
 import { registerMassScaleTow } from '../src/systems/cargoCustody.js';
+import { finite, positive, clampNumber } from '../src/core/math.js';
 const src = p => readFileSync(new URL('../'+p, import.meta.url),'utf8');
 const loadOps = (p, name, deps) => {
  deps={forEachFieldRock,registerStarterBuoyTow,isSpineBreakOperation,loseMawBody,...weighingWorksite,...tenderHaul,...deps};
@@ -169,7 +170,7 @@ test('production physics normalization resolves explicit buoy masses rather than
  const productionExport=(path,exp)=>Function(src(path).replace(/export /g,'')+`;return ${exp};`)();
  const materials=productionExport('src/data/physicsMaterials.js','PHYSICS_MATERIALS');
  const rockSubstanceFor=productionExport('src/data/rockSubstances.js','rockSubstanceFor');
- const resolve=Function('PHYSICS_MATERIALS','rockSubstanceFor',code+';return resolvePhysicsBodySpec;')(materials,rockSubstanceFor);
+ const resolve=Function('PHYSICS_MATERIALS','rockSubstanceFor','finite','positive','clampNumber',code+';return resolvePhysicsBodySpec;')(materials,rockSubstanceFor,finite,positive,clampNumber);
  for(const step of [1,2,3]){
    const e=starterBuoySpec(mission('starter_pelican',step),global);
    const body=resolve(e);

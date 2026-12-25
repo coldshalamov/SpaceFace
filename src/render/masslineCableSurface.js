@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { commitDynamicBufferOwner, markDynamicBufferItems } from './dynamicBufferRanges.js';
 import { MASSLINE_CABLE_SEGMENT_CAPACITY } from './masslinePresentation.js';
+import { finiteOr } from '../core/math.js';
 
 /** One source of truth: the planner clamps to the same number this file allocates. */
 export { MASSLINE_CABLE_SEGMENT_CAPACITY };
@@ -54,16 +55,16 @@ export function createMasslineCenterline(capacity = MASSLINE_CABLE_SEGMENT_CAPAC
  */
 export function writeMasslineCenterline(line, frame) {
   if (!line || !frame) return line;
-  line.ay = finite(frame.ay, 0);
-  line.dy = finite(frame.by, 0) - line.ay;
+  line.ay = finiteOr(frame.ay, 0);
+  line.dy = finiteOr(frame.by, 0) - line.ay;
   const segments = clampInt(frame.segments, 1, line.capacity);
-  const ax = finite(frame.ax, 0);
-  const az = finite(frame.az, 0);
-  const dx = finite(frame.dx, 0);
-  const dz = finite(frame.dz, 0);
-  const px = finite(frame.px, 0);
-  const pz = finite(frame.pz, 0);
-  const slackBow = finite(frame.slackBow, 0);
+  const ax = finiteOr(frame.ax, 0);
+  const az = finiteOr(frame.az, 0);
+  const dx = finiteOr(frame.dx, 0);
+  const dz = finiteOr(frame.dz, 0);
+  const px = finiteOr(frame.px, 0);
+  const pz = finiteOr(frame.pz, 0);
+  const slackBow = finiteOr(frame.slackBow, 0);
 
   const xs = line.x;
   const zs = line.z;
@@ -183,10 +184,6 @@ function markPrefix(attribute, count) {
   attribute.clearUpdateRanges();
   attribute.addUpdateRange(0, count);
   attribute.needsUpdate = true;
-}
-
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function clampInt(value, min, max) {

@@ -1,3 +1,5 @@
+import { clamp } from '../core/math.js';
+import { MOMENTUM_SINK_FRAME_KIND, MOMENTUM_SINK_STATUS_ID } from '../data/combatDefs.js';
 import { DEFAULT_VFX_ADMISSION_PRIORITY } from '../presentation/vfxAdmissionPriority.js';
 
 export const MOMENTUM_SINK_VFX_HZ = 12;
@@ -15,15 +17,8 @@ const RESIDUE_LIFE_S = 1 / MOMENTUM_SINK_VFX_HZ;
 // trailing the body; at it, the bungee is holding real tension and the cue should say so.
 const TENSION_BITE_SPEED = 6;
 
-// The brace phase is read from the target's OWN position, for two reasons.
-//
-// The planner is pure and is resolved TWICE per cadence pulse — once to rank candidates, once to
-// emit — so a module counter would advance twice and hand the two reads different poses. Position
-// is identical across both, and moves continuously with the body, so successive 12 Hz pulses vary
-// coherently (roughly a sixth of a cycle per pulse at ordinary combat speeds) instead of stamping
-// the same three parallel dashes over and over, which is what made a working clamp read as a
-// strobing decal. A parked body holds one pose, which is correct: nothing is converging.
-//
+// A moving target advances the brace phase continuously. A parked body
+// retains its pose across frames and after restoring the combat ledger.
 // Wrapped BEFORE scaling. Galactic-global coordinates are large, and multiplying first would spend
 // the whole float mantissa on the integer part and leave the fraction as noise.
 const BRACE_MODULUS_X = 37;
@@ -34,13 +29,6 @@ function bracePhase(x, z) {
   const u = ((x % BRACE_MODULUS_X) / BRACE_MODULUS_X + (z % BRACE_MODULUS_Z) / BRACE_MODULUS_Z) * 0.5;
   return u - Math.floor(u);
 }
-
-export const MOMENTUM_SINK_VFX_COLORS = Object.freeze({
-  core: '#fff0bf',
-  compression: '#ff9d48',
-  particleStart: '#fff5d6',
-  particleEnd: '#ff713d',
-});
 
 export function createInertialShuntVfxPlanScratch() {
   return {
@@ -113,6 +101,102 @@ function resetShuntPlan(plan) {
   return plan;
 }
 
+function sinkPriority(playerCaused, current) {
+  return current ? CURRENT_TARGET_PRIORITY : playerCaused ? PLAYER_CAUSED_PRIORITY : DEFAULT_VFX_ADMISSION_PRIORITY;
+}
+
+// Geometry and the attached matter pass share the same direction, speed
+// and opacity. The latter needs no generated braces, particles or carry.
+function projectSink(out, velocity, frame, motionReduce, flashReduce, storedReceding = 0) {
+  if (!finiteXZ(velocity) || !finiteXZ(frame)) return null;
+  const x = velocity.x - frame.x;
+  const z = velocity.z - frame.z;
+  const speed = Math.hypot(x, z);
+  if (!Number.isFinite(speed) || !(speed > MOMENTUM_SINK_VFX_DEADBAND_SPEED)) return null;
+  const tension = Number.isFinite(storedReceding) && storedReceding > speed ? storedReceding : speed;
+  const speedT = clamp01((tension - MOMENTUM_SINK_VFX_DEADBAND_SPEED)
+    / (MAX_AUTHORED_RELATIVE_SPEED - MOMENTUM_SINK_VFX_DEADBAND_SPEED));
+  const full = 0.58 + speedT * 0.18;
+  out.active = true;
+  out.relativeVelocityX = x;
+  out.relativeVelocityZ = z;
+  out.relativeSpeed = speed;
+  out.axisX = -x / speed;
+  out.axisZ = -z / speed;
+  out.opacity = motionReduce ? (flashReduce ? 0.22 : 0.3) : (flashReduce ? full * 0.54 : full);
+  return speedT;
+}
+
+function release(row) {
+  row.entity = row.status = null;
+  row.active = false;
+}
+
+export class MomentumSinkTargets {
+  constructor() {
+    this.count = 0;
+    // One spare lets a higher priority target displace the tail in place.
+    this.rows = Array.from({ length: MOMENTUM_SINK_VFX_TARGET_CAPACITY + 1 }, () => ({
+      entity: null, status: null, active: false, admissionPriority: 0,
+      axisX: 0, axisZ: 0, relativeVelocityX: 0, relativeVelocityZ: 0, relativeSpeed: 0, opacity: 0,
+    }));
+  }
+
+  clear() {
+    while (this.count) release(this.rows[--this.count]);
+  }
+
+  forget(payload) {
+    const id = payload?.id ?? payload?.entityId ?? payload?.targetId;
+    if (id == null) return;
+    const rows = this.rows;
+    for (let i = this.count - 1; i >= 0; i--) {
+      const row = rows[i];
+      if (row.entity.id !== id) continue;
+      release(row);
+      rows.copyWithin(i, i + 1, this.count);
+      rows[--this.count] = row;
+    }
+  }
+
+  collect(state) {
+    this.clear();
+    const runtimes = state?.combat?.entities;
+    if (!runtimes || typeof runtimes !== 'object' || state.mode !== 'flight' || !Number.isInteger(state.tick)
+        || typeof state.entities?.get !== 'function') return 0;
+    const video = state.settings?.video;
+    const motion = !!video?.motionReduce;
+    const flash = !!(video?.flashReduce || state.settings?.accessibility?.flashReduce);
+    const { rows } = this;
+    for (const id in runtimes) {
+      const status = runtimes[id]?.statuses?.[MOMENTUM_SINK_STATUS_ID];
+      if (!status || !Number.isFinite(status.expiresTick) || status.expiresTick <= state.tick) continue;
+      const data = status.data;
+      if (!data || typeof data !== 'object' || data.frameKind !== MOMENTUM_SINK_FRAME_KIND
+          || data.frameReady !== true || typeof data.frameVelocity !== 'object') continue;
+      const entity = state.entities.get(id) || state.entities.get(Number(id));
+      if (entity?.alive !== true || entity.id == null || String(entity.id) !== id || !finiteXZ(entity.pos)) continue;
+      const priority = sinkPriority(status.attackerId === state.playerId, entity.id === state.player?.targetId);
+      const full = this.count === MOMENTUM_SINK_VFX_TARGET_CAPACITY;
+      if (full && priority <= rows[this.count - 1].admissionPriority) continue;
+      const row = rows[this.count];
+      if (projectSink(row, entity.vel, data.frameVelocity, motion, flash) == null) continue;
+      row.entity = entity;
+      row.status = status;
+      row.admissionPriority = priority;
+      let at = this.count;
+      while (at && rows[at - 1].admissionPriority < priority) {
+        rows[at] = rows[at - 1];
+        at--;
+      }
+      rows[at] = row;
+      if (full) release(rows[this.count]);
+      else this.count++;
+    }
+    return this.count;
+  }
+}
+
 export function createMomentumSinkVfxPlanScratch() {
   return {
     active: false,
@@ -165,62 +249,34 @@ export function resolveMomentumSinkVfxPlan(out, input) {
   const position = input.targetPosition;
   const velocity = input.targetVelocity;
   const frameVelocity = input.frameVelocity;
-  if (!finiteXZ(position) || !finiteXZ(velocity) || !finiteXZ(frameVelocity)) return plan;
-
-  const relativeX = velocity.x - frameVelocity.x;
-  const relativeZ = velocity.z - frameVelocity.z;
-  const relativeSpeed = Math.hypot(relativeX, relativeZ);
-  if (!Number.isFinite(relativeSpeed) || !(relativeSpeed > MOMENTUM_SINK_VFX_DEADBAND_SPEED)) {
-    return plan;
-  }
-
-  const axisX = -relativeX / relativeSpeed;
-  const axisZ = -relativeZ / relativeSpeed;
-  if (!Number.isFinite(axisX) || !Number.isFinite(axisZ)) return plan;
-
-  const radiusInput = Number(input.radius);
-  const radius = clamp(Number.isFinite(radiusInput) ? radiusInput : 6, 2, 30);
-  const storedReceding = Number(input.storedReceding);
-  const tensionSpeed = Number.isFinite(storedReceding) && storedReceding > relativeSpeed
-    ? storedReceding
-    : relativeSpeed;
-  const speedT = clamp01(
-    (tensionSpeed - MOMENTUM_SINK_VFX_DEADBAND_SPEED)
-      / (MAX_AUTHORED_RELATIVE_SPEED - MOMENTUM_SINK_VFX_DEADBAND_SPEED),
-  );
   const motionReduce = input.motionReduce === true;
   const flashReduce = input.flashReduce === true;
+  const storedReceding = Number(input.storedReceding);
+  if (!finiteXZ(position)) return plan;
+  const speedT = projectSink(plan, velocity, frameVelocity, motionReduce, flashReduce, storedReceding);
+  if (speedT == null) return plan;
+  const { relativeSpeed, axisX, axisZ } = plan;
+  const radiusInput = Number(input.radius);
+  const radius = clamp(Number.isFinite(radiusInput) ? radiusInput : 6, 2, 30);
   const fullLength = clamp(6 + radius * 0.45 + speedT * 18, 7, 31);
   const fullWidth = clamp(0.26 + radius * 0.025 + speedT * 0.2, 0.3, 0.92);
-  const fullOpacity = 0.58 + speedT * 0.18;
-
-  plan.active = true;
   plan.targetX = position.x;
   plan.targetZ = position.z;
   plan.targetVelocityX = velocity.x;
   plan.targetVelocityZ = velocity.z;
   plan.frameVelocityX = frameVelocity.x;
   plan.frameVelocityZ = frameVelocity.z;
-  plan.relativeVelocityX = relativeX;
-  plan.relativeVelocityZ = relativeZ;
-  plan.relativeSpeed = relativeSpeed;
-  // This is the signed convergence direction: frame velocity minus target velocity.
-  plan.axisX = axisX;
-  plan.axisZ = axisZ;
   plan.perpX = -axisZ;
   plan.perpZ = axisX;
   plan.radius = radius;
   plan.life = RESIDUE_LIFE_S;
   plan.length = motionReduce ? clamp(fullLength * 0.62, 5, 15) : fullLength;
   plan.width = motionReduce ? fullWidth * 0.78 : fullWidth;
-  plan.opacity = motionReduce
-    ? (flashReduce ? 0.22 : 0.3)
-    : (flashReduce ? fullOpacity * 0.54 : fullOpacity);
   // A LOADED clamp and a merely trailing one should not look the same. `storedReceding` is the
   // bungee's tension read and until now only fed length/width/opacity, so a sink holding real
   // tension was just a slightly longer streak. Now the bite pulls the compression front in against
   // the hull and drives the braces harder inward, which is the verb the tool is actually doing.
-  const bite = clamp01((tensionSpeed - relativeSpeed) / TENSION_BITE_SPEED);
+  const bite = Number.isFinite(storedReceding) ? clamp01((storedReceding - relativeSpeed) / TENSION_BITE_SPEED) : 0;
   const brace = 1 + 0.18 * Math.sin(bracePhase(position.x, position.z) * TAU);
   plan.centerOffset = radius * (0.65 - 0.18 * bite) + plan.length * 0.22;
   plan.sideOffset = motionReduce
@@ -237,11 +293,7 @@ export function resolveMomentumSinkVfxPlan(out, input) {
   plan.carryZ = velocity.z;
   plan.streakCount = motionReduce ? 1 : 3;
   plan.particleCount = motionReduce || flashReduce ? 0 : 2;
-  plan.admissionPriority = input.targetRelevant === true
-    ? CURRENT_TARGET_PRIORITY
-    : input.playerCaused === true
-      ? PLAYER_CAUSED_PRIORITY
-      : DEFAULT_VFX_ADMISSION_PRIORITY;
+  plan.admissionPriority = sinkPriority(input.playerCaused === true, input.targetRelevant === true);
   return plan;
 }
 
@@ -285,8 +337,4 @@ function finiteXZ(value) {
 
 function clamp01(value) {
   return value <= 0 ? 0 : value >= 1 ? 1 : value;
-}
-
-function clamp(value, min, max) {
-  return value < min ? min : value > max ? max : value;
 }

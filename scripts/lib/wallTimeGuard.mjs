@@ -33,6 +33,9 @@ export const ALLOWED_WALL_TIME_FILES = new Map([
   // Instrumentation seam: the exported wall clock for diagnostics. physics.js / flightV3.js /
   // flight.js call perfNow() for _diag.tickMs instead of touching wall time themselves.
   ['src/core/perfRuntime.js', 'perf instrumentation clock; perfNow() is the sanctioned diagnostic seam'],
+  // Shared non-simulation wall-clock leaf: presentation, telemetry, schedulers and workers
+  // read wall time through wallNowMs()/epochNowMs() here; simulation paths use state.simTime.
+  ['src/core/wallNow.js', 'sanctioned non-simulation wall-clock leaf for presentation, telemetry and workers'],
   // E10 recorder: frame deltas, reply ages and wall-epoch correlation are measurement columns.
   // It reads no sim outcome and never writes gameplay state.
   ['src/core/frameTruth.js', 'frame-truth recorder: measurement timestamps only; no gameplay state'],

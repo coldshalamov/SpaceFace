@@ -9,7 +9,8 @@
 //
 // Pure geometry: no DOM, no Three.js. Stage coordinates in, stage coordinates out.
 
-const finite = (n, fallback = 0) => (Number.isFinite(n) ? n : fallback);
+import { finite } from '../../core/math.js';
+
 const isPoint = (p) => p != null && Number.isFinite(p.x) && Number.isFinite(p.y);
 
 function rectsOverlap(a, b) {

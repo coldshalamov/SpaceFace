@@ -15,6 +15,7 @@
 // only when they change. No backdrop-filter, no infinite animation.
 
 import { ensureStyle } from './kit/style.js';
+import { cancelHudSize, requestHudSize } from './hudAvoidRects.js';
 import { clearAttr, setAttr, setHidden, setStyle, setText } from './kit/bind.js';
 import { resolveAutopilotTarget } from '../core/flight/flightPresentationReads.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
@@ -22,6 +23,7 @@ import { berthAutopilotStation, berthOfferStation, projectFlightGuidance, statio
 import { openingHoldsBerthOffer } from '../onboarding/openingQuiet.js';
 import { promptLabel } from './bindings.js';
 import { inSwarmRun } from './swarmGlass.js';
+import { numberOr } from '../core/math.js';
 
 const STYLE_ID = 'sf-helm-css';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -47,8 +49,6 @@ const HERO_WORDS = Object.freeze({
   return: { title: 'Boomerang run', detail: 'swinging back' },
   pinball_dash: { title: 'Pinball rush', detail: 'dashing through' },
 });
-
-function finite(n, d = 0) { const v = Number(n); return Number.isFinite(v) ? v : d; }
 
 /**
  * Who is steering the ship that is not the player, in plain words, or null when the pilot has the
@@ -250,7 +250,11 @@ export function createFlightHelm(root, state, hooks = {}) {
       || root.getAttribute('aria-hidden') === 'true';
   }
 
-  function hideOffer() { offerShown = false; setHidden(offer, true); }
+  function hideOffer() {
+    if (offerShown && !offerW) cancelHudSize(offer);
+    offerShown = false;
+    setHidden(offer, true);
+  }
 
   function updateOffer(view, w, h, shared) {
     const pick = resolveBerthOffer(state, {
@@ -277,6 +281,8 @@ export function createFlightHelm(root, state, hooks = {}) {
     setText(offerName, shared ? '' : name + ' ·');
     setText(offerDist, shared ? '' : travel.distanceText);
     if (shared) {
+      if (!offerW) cancelHudSize(offer);
+      setStyle(offer, 'visibility', '');
       setAttr(arrow, 'hidden', '');
       setStyle(offer, 'transform', '');
       setHidden(offer, false);
@@ -288,22 +294,27 @@ export function createFlightHelm(root, state, hooks = {}) {
     scratchWorld.x = pos.x; scratchWorld.y = station.pos.y || 0; scratchWorld.z = pos.z;
     const at = project(scratchWorld, sOffer);
     if (!at) { hideOffer(); return; }
-    // A new wording needs one layout read. Keep a first show invisible for that read and
-    // place it before it is painted; a re-show with a known width is positioned before
-    // its hidden attribute is cleared, so the chip never paints at (0,0) or the old spot.
-    let shownForMeasure = false;
+    // Measure only on a new wording or host. Reserve the bearing arrow,
+    // then place the chip from its untransformed size before the first paint.
     if (!offerW) {
-      // Reserve the bearing arrow even if the previous station was on screen.
       clearAttr(arrow, 'hidden');
-      if (!offerShown) {
-        setStyle(offer, 'visibility', 'hidden');
-        setHidden(offer, false);
-        offerShown = true;
-        shownForMeasure = true;
-      }
+      setStyle(offer, 'visibility', 'hidden');
+      setHidden(offer, false);
+      offerShown = true;
+      // The lane may reuse the projector's output before delivery.
+      const point = { x: at.x, y: at.y, onScreen: at.onScreen };
+      if (requestHudSize(offer, (width, height) => {
+        offerW = Math.round(width);
+        offerH = Math.round(height);
+        if (offerShown && berths) placeOffer(view, w, h, point);
+      })) return;
       offerW = offer.offsetWidth || 200;
       offerH = offer.offsetHeight || 32;
     }
+    placeOffer(view, w, h, at);
+  }
+
+  function placeOffer(view, w, h, at) {
     // The safe field for a world prompt: below the top chips and objective strip, above the
     // instrument band (power bar, cluster, minimap), inset from both sides.
     const top = 96;
@@ -438,8 +449,8 @@ export function createFlightHelm(root, state, hooks = {}) {
     } else {
       setAttr(arrow, 'hidden', '');
     }
-    if (shownForMeasure) setStyle(offer, 'visibility', '');
-    else if (!offerShown) { setHidden(offer, false); offerShown = true; }
+    setStyle(offer, 'visibility', '');
+    if (!offerShown) { setHidden(offer, false); offerShown = true; }
   }
 
   function hideLane() { setAttr(lane, 'hidden', ''); }
@@ -507,11 +518,11 @@ export function createFlightHelm(root, state, hooks = {}) {
       updateMode(shared);
       if (!berths) return;
       updateOffer(view, w, h, shared);
-      updateLane(view, finite(dt, 1 / 30), w, h);
+      updateLane(view, numberOr(dt, 1 / 30), w, h);
     },
     suspend: hideOffer,
     /** The viewport changed: re-measure the chip on its next show. */
     resize() { offerW = 0; },
-    destroy() { mode.remove(); offer.remove(); lane.remove(); },
+    destroy() { cancelHudSize(offer); mode.remove(); offer.remove(); lane.remove(); },
   };
 }

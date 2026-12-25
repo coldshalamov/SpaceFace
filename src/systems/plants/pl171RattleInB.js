@@ -41,10 +41,7 @@ export const RATTLE_IN_B_TUNING = Object.freeze({
   memoryCap: 4,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** A hull is rattling when it carries a dent: hull under the tuning fraction of hullMax. */
 export function isRattling(ent, tuning = RATTLE_IN_B_TUNING) {
@@ -68,31 +65,18 @@ export const pl171Rattle = {
   modes: ['flight'],
   name: 'plantsPl171',
 
+  ...encounter.localVisit(RATTLE_IN_B_TUNING, (plant) => plant._endVisit()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._toldThisVisit = false;
     this._lastRowKnowsAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === RATTLE_IN_B_TUNING.sectorId) this._endVisit();
-    });
-    on('save:loaded', () => this._endVisit());
-    on('game:newGame', () => this._endVisit());
+    encounter.bindLocalVisit(this);
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._endVisit();
     this.state = null;
     this.bus = null;
@@ -113,13 +97,8 @@ export const pl171Rattle = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== RATTLE_IN_B_TUNING.sectorId) { this._endVisit(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+  _visit(s, dt) {
+    if (!encounter.visitSecond(this, dt)) return;
 
     const station = this._station(s);
     if (!station?.pos) return;

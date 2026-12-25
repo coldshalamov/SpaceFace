@@ -22,11 +22,12 @@ import { ensureStyle } from '../kit/style.js';
 import { svg } from './svg.js';
 import { createSpring } from './motion.js';
 import { injectOrrery } from './tokens.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'sf-orrery-savefilm-style';
 const BONE = '232 226 212';
 
-const CSS = `
+const buildStyles = () => `
 .orr-film__rail { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:0; }
 .orr-film__rail .orr-film__band { fill:none; stroke-width:18; opacity:.07; }
 .orr-film__rail .orr-film__core { fill:none; stroke-width:2; }
@@ -74,7 +75,6 @@ html.sf-reduce-motion .orr-film__rail.is-arriving .orr-film__draw { animation:no
 `;
 
 const INERT = Object.freeze({ attach() {}, choose() {}, layout() {}, relayBeam() {}, dispose() {} });
-const f = (n) => Math.round(n * 100) / 100;
 let gradSeq = 0;
 
 /**
@@ -91,7 +91,7 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
   const doc = (host && host.ownerDocument) || globalThis.document;
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 
   const gradId = `orr-film-grad-${++gradSeq}`;
   const layer = svg('svg', { class: 'orr-svg orr-film__rail', 'aria-hidden': 'true', focusable: 'false' });
@@ -126,7 +126,7 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
     if (!geo) return;
     // six decimals, not f()'s two: a flat rail (no room to sag) has R = 1e6, where 0.01° of turn is
     // 175px along the rail and parked the Hand beside its station on narrow strips
-    handG.setAttribute('transform', `rotate(${deg.toFixed(6)} ${f(geo.cx)} ${f(geo.cy)})`);
+    handG.setAttribute('transform', `rotate(${deg.toFixed(6)} ${round2(geo.cx)} ${round2(geo.cy)})`);
   }
 
   /** The bearing (degrees, about the arc's centre) that puts the Hand under station x. */
@@ -152,16 +152,16 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
     const th1 = Math.asin(Math.max(-1, Math.min(1, (x1 - cx) / R)));
     const [ax, ay] = at(th0);
     const [bx, by] = at(th1);
-    grad.setAttribute('x1', f(x0));
-    grad.setAttribute('x2', f(x1));
-    const d = `M ${f(ax)} ${f(ay)} A ${f(R)} ${f(R)} 0 0 0 ${f(bx)} ${f(by)}`;
+    grad.setAttribute('x1', round2(x0));
+    grad.setAttribute('x2', round2(x1));
+    const d = `M ${round2(ax)} ${round2(ay)} A ${round2(R)} ${round2(R)} 0 0 0 ${round2(bx)} ${round2(by)}`;
     railG.appendChild(svg('path', { d, class: 'orr-film__band orr-film__draw', stroke: `url(#${gradId})`, pathLength: 1 }));
     railG.appendChild(svg('path', { d, class: 'orr-film__bloom orr-film__draw', stroke: `url(#${gradId})`, pathLength: 1 }));
     railG.appendChild(svg('path', { d, class: 'orr-film__core orr-film__draw', stroke: `url(#${gradId})`, pathLength: 1 }));
     // minor ticks every ~12 px along the rail, on the frames' side (toward the centre)
     const step = 12 / R;
     const minor = [];
-    const radial = (th, r0, r1) => { const [p, q] = at(th, r0); const [u, v] = at(th, r1); return `M ${f(p)} ${f(q)} L ${f(u)} ${f(v)}`; };
+    const radial = (th, r0, r1) => { const [p, q] = at(th, r0); const [u, v] = at(th, r1); return `M ${round2(p)} ${round2(q)} L ${round2(u)} ${round2(v)}`; };
     for (let th = th0 + step; th < th1 - step * 0.5; th += step) minor.push(radial(th, R - 3.5, R));
     railG.appendChild(svg('path', { d: minor.join(' '), class: 'orr-film__minor' }));
     // a major tick across the rail at every station; a filed station is a bead, an open one a ring
@@ -169,20 +169,20 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
     for (const st of stations) major.push(radial(st.theta, R - 8, R + 5));
     railG.appendChild(svg('path', { d: major.join(' '), class: 'orr-film__major' }));
     for (const st of stations) {
-      if (st.empty) railG.appendChild(svg('circle', { cx: f(st.x), cy: f(st.y), r: 3, class: 'orr-film__empty' }));
-      else railG.appendChild(svg('circle', { cx: f(st.x), cy: f(st.y), r: 3, class: 'orr-film__dot' }));
+      if (st.empty) railG.appendChild(svg('circle', { cx: round2(st.x), cy: round2(st.y), r: 3, class: 'orr-film__empty' }));
+      else railG.appendChild(svg('circle', { cx: round2(st.x), cy: round2(st.y), r: 3, class: 'orr-film__dot' }));
     }
     // the Hand, drawn at the foot of the arc (bearing 0) and turned about the centre to its station
     const half = Math.asin(Math.min(1, (spacing * 0.3) / R));
     const [sx, sy] = at(-half);
     const [ex, ey] = at(half);
-    const seg = `M ${f(sx)} ${f(sy)} A ${f(R)} ${f(R)} 0 0 0 ${f(ex)} ${f(ey)}`;
+    const seg = `M ${round2(sx)} ${round2(sy)} A ${round2(R)} ${round2(R)} 0 0 0 ${round2(ex)} ${round2(ey)}`;
     const [bx0, by0] = at(0);
     handG.appendChild(svg('path', { d: seg, class: 'orr-film__hand-bloom' }));
     handG.appendChild(svg('path', { d: seg, class: 'orr-film__hand-seg' }));
     handG.appendChild(svg('path', { d: radial(0, R - 30, R - 4), class: 'orr-film__hand-needle' }));
-    handG.appendChild(svg('circle', { cx: f(bx0), cy: f(by0), r: 11, class: 'orr-film__hand-glow' }));
-    handG.appendChild(svg('path', { d: `M ${f(bx0)} ${f(by0 - 6)} L ${f(bx0 + 6)} ${f(by0)} L ${f(bx0)} ${f(by0 + 6)} L ${f(bx0 - 6)} ${f(by0)} Z`, class: 'orr-film__hand-bead' }));
+    handG.appendChild(svg('circle', { cx: round2(bx0), cy: round2(by0), r: 11, class: 'orr-film__hand-glow' }));
+    handG.appendChild(svg('path', { d: `M ${round2(bx0)} ${round2(by0 - 6)} L ${round2(bx0 + 6)} ${round2(by0)} L ${round2(bx0)} ${round2(by0 + 6)} L ${round2(bx0 - 6)} ${round2(by0)} Z`, class: 'orr-film__hand-bead' }));
   }
 
   /** The beam from the chosen frame's head up to the berth its hull stands on. */
@@ -218,13 +218,13 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
     // reading's keys, and up into the hero berth's near rim from below
     const dir = tx >= sx ? 1 : -1;
     const d = vertical
-      ? `M ${f(sx)} ${f(sy)} C ${f(sx)} ${f(sy - dy * 0.5)} ${f(tx)} ${f(ty + dy * 0.5)} ${f(tx)} ${f(ty)}`
-      : `M ${f(sx)} ${f(sy)} C ${f(sx + dir * 50)} ${f(sy - dy * 0.7)} ${f(tx)} ${f(ty + dy * 0.5)} ${f(tx)} ${f(ty)}`;
+      ? `M ${round2(sx)} ${round2(sy)} C ${round2(sx)} ${round2(sy - dy * 0.5)} ${round2(tx)} ${round2(ty + dy * 0.5)} ${round2(tx)} ${round2(ty)}`
+      : `M ${round2(sx)} ${round2(sy)} C ${round2(sx + dir * 50)} ${round2(sy - dy * 0.7)} ${round2(tx)} ${round2(ty + dy * 0.5)} ${round2(tx)} ${round2(ty)}`;
     beamG.appendChild(svg('path', { d, class: 'orr-film__beam-bloom' }));
     beamG.appendChild(svg('path', { d, class: 'orr-film__beam-band' }));
     beamG.appendChild(svg('path', { d, class: 'orr-film__beam' }));
-    beamG.appendChild(svg('circle', { cx: f(tx), cy: f(ty), r: 3.2, class: 'orr-film__beam-end' }));
-    beamG.appendChild(svg('circle', { cx: f(sx), cy: f(sy), r: 2.2, class: 'orr-film__beam-end' }));
+    beamG.appendChild(svg('circle', { cx: round2(tx), cy: round2(ty), r: 3.2, class: 'orr-film__beam-end' }));
+    beamG.appendChild(svg('circle', { cx: round2(sx), cy: round2(sy), r: 2.2, class: 'orr-film__beam-end' }));
     const key = `${chosenId}|${Math.round(sx)}|${Math.round(tx)}|${Math.round(ty)}`;
     if (pulse || (beamKey && key.split('|')[0] !== beamKey.split('|')[0])) {
       pulseG.textContent = '';
@@ -239,7 +239,7 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
     const W = hb.width;
     const H = hb.height;
     if (!(W > 0) || !(H > 0)) return;
-    layer.setAttribute('viewBox', `0 0 ${f(W)} ${f(H)}`);
+    layer.setAttribute('viewBox', `0 0 ${round2(W)} ${round2(H)}`);
     const n = rows.length;
     const margin = Math.max(8, W * 0.02);
     const spacing = (W - margin * 2) / n;
@@ -252,7 +252,7 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
     const gapAbove = 8;
     const gapBelow = 12;
     const frames = rows.map((row) => (row.querySelector ? row.querySelector(frameSel) : null));
-    rows.forEach((row, i) => { row.style.width = `${f(frameW)}px`; if (frames[i]) frames[i].style.marginBottom = '0px'; });
+    rows.forEach((row, i) => { row.style.width = `${round2(frameW)}px`; if (frames[i]) frames[i].style.marginBottom = '0px'; });
     let footMax = 0;
     let wordsMax = 0;
     rows.forEach((row, i) => {
@@ -283,9 +283,9 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
       const yMin = Math.min(yAt(xL), yAt(xR));
       const yMax = (xL <= cxArc && cxArc <= xR) ? yAt(cxArc) : yAt(Math.abs(xL - cxArc) < Math.abs(xR - cxArc) ? xL : xR);
       const foot = yMin - gapAbove;
-      row.style.left = `${f(xL)}px`;
-      row.style.top = `${f(foot - row.__orrFoot)}px`;
-      if (frames[i]) frames[i].style.marginBottom = `${f(yMax + gapBelow - foot)}px`;
+      row.style.left = `${round2(xL)}px`;
+      row.style.top = `${round2(foot - row.__orrFoot)}px`;
+      if (frames[i]) frames[i].style.marginBottom = `${round2(yMax + gapBelow - foot)}px`;
     });
     geo = { W, H, cx: cxArc, cy, R, stations, spacing, frameW };
     drawRail();
@@ -337,7 +337,7 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
   };
   const onMove = (event) => {
     const x = hostX(event);
-    spot.style.setProperty('--spot-x', `${f(x)}px`);
+    spot.style.setProperty('--spot-x', `${round2(x)}px`);
     if (!press || press.id !== event.pointerId || !geo) return;
     if (!press.scrubbing) {
       if (Math.abs(event.clientX - press.x0) < 6) return;

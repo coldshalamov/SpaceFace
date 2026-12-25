@@ -5,6 +5,7 @@
 // dynamic pool — no new pool. Reduced-motion uses static intensity steps; reduced-flash never
 // requests a full-screen flash (peak scale only).
 
+import { finite, clamp01 } from '../core/math.js';
 import { THRESHOLD as WANTED_THRESHOLD } from '../systems/heat.js';
 
 export const LAW_HEAT_TELEGRAPH_SCHEMA = 'spaceface.lawHeatTelegraph.v1';
@@ -39,14 +40,6 @@ export const LAW_HEAT_COLORS = Object.freeze({
   suspicion: '#ffb35c',
   wantedFlip: '#ff5c5c',
 });
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** 0..1 approach toward WANTED. 1 means at/above threshold. Never invents heat. */
 export function suspicionFromHeat(value, threshold = WANTED_THRESHOLD) {

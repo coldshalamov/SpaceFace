@@ -14,6 +14,7 @@
 // Pure: this module imports only sibling `src/data/*` vocabularies and never reads game state.
 
 import { interactionProfileForEntity, interactionDisplayName, isUnstableReactorWreck } from './entityInteractionProfiles.js';
+import { finite } from '../core/math.js';
 
 // ---------------------------------------------------------------------------------------------
 // Interaction verbs. Each maps to exactly one live eligibility owner today (see VERB_OWNERS).
@@ -169,9 +170,9 @@ export function stableEntityKey(entity) {
   if (entity.type === 'asteroid') {
     // Formation body key (asteroidFormations.js:87-91 tenth-grid quantize) so a rematerialized rock
     // with the same pose/typeId rebinds to the same component identity.
-    const qx = Math.round(num(entity.pos && entity.pos.x) * 10) / 10;
-    const qz = Math.round(num(entity.pos && entity.pos.z) * 10) / 10;
-    const qr = Math.round(num(entity.radius) * 10) / 10;
+    const qx = Math.round(finite(entity.pos && entity.pos.x) * 10) / 10;
+    const qz = Math.round(finite(entity.pos && entity.pos.z) * 10) / 10;
+    const qr = Math.round(finite(entity.radius) * 10) / 10;
     return `ast:${qx}|${qz}|${d.typeId || 'ast_common_rock'}|${qr}`;
   }
   return `id:${entity.id}`; // transient fallback (ships/drones/etc. — descriptors rebind on spawn)
@@ -199,8 +200,6 @@ export function capabilityFlagsForEntity(entity) {
 }
 
 export { interactionDisplayName, isUnstableReactorWreck };
-
-function num(v) { return Number.isFinite(v) ? v : 0; }
 
 export default {
   INTERACTION_VERBS,

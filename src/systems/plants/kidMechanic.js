@@ -25,7 +25,6 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_276_POINT_EVENT = 'plants:pl276:point';
 export const PL_276_THANKS_EVENT = 'plants:pl276:thanks';
@@ -83,11 +82,7 @@ export function createKidMechanic() {
   return {
     name: 'plantsPl276',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._fenceId = null;
       this._bellId = null;
       this._kidId = null;
@@ -98,15 +93,7 @@ export function createKidMechanic() {
       this._rings = [];
       this._lastRingHitAt = null;
       this._brushed = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -273,12 +260,8 @@ export function createKidMechanic() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== KID_MECHANIC_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, KID_MECHANIC_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(KID_MECHANIC_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = KID_MECHANIC_TUNING;
       this._ensureStreet(station);

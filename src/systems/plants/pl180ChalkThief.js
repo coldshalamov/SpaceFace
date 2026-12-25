@@ -58,21 +58,14 @@ export function createPl180ChalkThief() {
   return {
     name: 'plantsPl180',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._boardId = null;
       this._orbit = { acc: 0, startAt: null, inside: false, lastAng: null };
       this._playerBestS = null;
       this._thiefBestS = null;
       this._holder = null;
       this._lastDayIndex = -1;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._resetSession());
       on('save:loaded', () => this._resetSession({ removeEntities: false }));
       on('game:newGame', () => this._resetSession({ removeEntities: false }));

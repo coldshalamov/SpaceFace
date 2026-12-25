@@ -2,8 +2,37 @@
 import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { resolveActiveSimMode, SIM_MODE, updateQueueForThisStep } from './catchupPolicy.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
-import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifests.js';
 import { bindSystemIdleProbe } from '../runtime/authoritativeSystemManifest.js';
+
+function stepEntry(system, clock) {
+  return { system, clock, active: true, idle: bindSystemIdleProbe(system), update: null, name: system.name };
+}
+
+// Only installed on the sim's private prototype forks. Keep one live method
+// slot across every mode and phase, including init and late diagnostic wraps.
+// Focused hosts can pass their own unmodified system arrays to the stepper.
+export function compileSimUpdate(system, clock) {
+  const row = stepEntry(system, clock);
+  // Only event-driven, full-rate owners opt in. A wake changes every
+  // prebuilt queue at once, including a later slot in the current step.
+  if (system.updateActive === false && !clock && !Object.hasOwn(system, 'updateActive')) {
+    row.active = false;
+    Object.defineProperty(system, 'updateActive', {
+      get() { return row.active; },
+      set(active) { row.active = active; },
+    });
+  }
+  const method = Object.getOwnPropertyDescriptor(system.definition, 'update');
+  if (typeof method?.value === 'function' && !Object.hasOwn(system, 'update')) {
+    row.update = method.value;
+    Object.defineProperty(system, 'update', {
+      configurable: true,
+      get() { return row.update; },
+      set(fn) { row.update = fn; },
+    });
+  }
+  return row;
+}
 
 export function createAuthoritativeStepper({
   state,
@@ -21,28 +50,11 @@ export function createAuthoritativeStepper({
   const profiler = getSimStepProfiler();
   const keepaliveRequest = { state, input, getSystem, dt: 0, wallDt: 0, onInvoke: null };
   const systemNames = postInputPartitions?.all.map(system => system.name) || [];
-  // Owners the manifest lets sleep (SYSTEM_IDLE) and own a probe for.
-  // Queue membership is fixed by the scheduler. Bind clocks and idle probes once,
-  // but look up update on the live owner so a reinitialised system still takes over.
-  // The bound probe makes one admission decision per scheduled turn; that
-  // admission travels to update() so the owner never probes its ledger twice.
-  const entries = new Map();
-  const queues = new WeakMap();
-  for (const system of postInputPartitions?.all || []) {
-    entries.set(system, {
-      system,
-      clock: postInputPartitions.clockFor?.(system),
-      idle: bindSystemIdleProbe(system),
-    });
-  }
-  function stepQueue() {
-    const queue = updateQueueForThisStep(postInputPartitions, state);
-    let rows = queues.get(queue);
-    if (!rows) {
-      rows = queue.map(system => entries.get(system));
-      queues.set(queue, rows);
+  const rawEntries = postInputPartitions?.compiled ? null : new Map();
+  if (rawEntries) {
+    for (const system of postInputPartitions?.all || []) {
+      rawEntries.set(system, stepEntry(system, postInputPartitions.clockFor?.(system)));
     }
-    return rows;
   }
   const hasDispatchMode = typeof bus?.setDispatchMode === 'function';
 
@@ -79,6 +91,31 @@ export function createAuthoritativeStepper({
     if (typeof tickBoundary?.publishInputCommand === 'function') {
       const stamp = typeof input?.inputActivityStamp === 'function' ? input.inputActivityStamp() : null;
       tickBoundary.publishInputCommand(state.input, state.tick, stamp);
+    }
+  }
+
+  // One exception boundary for the whole queue. A throwing probe or update
+  // must still close its own timing span, including a skipped idle turn.
+  function runQueue(queue, dt, rec) {
+    let measured = null;
+    try {
+      for (let i = 0; i < queue.length; i++) {
+        const row = rawEntries ? rawEntries.get(queue[i]) : queue[i];
+        if (!row.active) continue;
+        const { system, clock, idle } = row;
+        const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
+        if (rec) { rec.begin(); measured = row; }
+        // Admission and the method slot are live until this owner's turn.
+        if (!idle || idle(state)) {
+          rec?.count(row.name);
+          const update = row.update ?? system.update;
+          if (idle) update.call(system, turn?.dt ?? dt, state, turn?.work, true);
+          else update.call(system, turn?.dt ?? dt, state, turn?.work);
+        }
+        if (rec) { measured = null; rec.end(row.name); }
+      }
+    } finally {
+      if (measured) rec.end(measured.name);
     }
   }
 
@@ -122,7 +159,6 @@ export function createAuthoritativeStepper({
         );
       }
 
-      if (worker) advanceCollisionProxyResolveEpoch();
       const profile = profiler.active;
       const measure = perf?.shouldMeasureSystemsThisStep(state.tick) || profile;
       let rec = null;
@@ -157,23 +193,7 @@ export function createAuthoritativeStepper({
       try { postInputPartitions.drainStep(dt, state); }
       finally { rec?.end('core.tickDrains'); }
 
-      const queue = stepQueue();
-      for (let i = 0; i < queue.length; i++) {
-        const { system, clock, idle } = queue[i];
-        const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
-        // Include the idle probe in the timing row, but count only updates.
-        rec?.begin();
-        try {
-          const admitted = idle ? idle(state) : true;
-          if (!admitted) continue;
-          rec?.count(system.name);
-          const stepDt = turn?.dt ?? dt;
-          if (idle) system.update(stepDt, state, turn?.work, admitted);
-          else system.update(stepDt, state, turn?.work);
-        } finally {
-          rec?.end(system.name);
-        }
-      }
+      runQueue(updateQueueForThisStep(postInputPartitions, state), dt, rec);
 
       if (deferred) bus?.drainStepDeferred?.();
       if (core?.lifetimeSweep) {
@@ -182,8 +202,6 @@ export function createAuthoritativeStepper({
         finally { rec?.end('core.lifetimeSweep'); }
       }
       if (profile) profiler.endTick(state.tick);
-      // RPCs and materialization between worker steps start with a fresh resolve cache.
-      if (worker) advanceCollisionProxyResolveEpoch();
       return 'gameplay';
     } finally {
       if (hasDispatchMode) bus.setDispatchMode(prevDispatchMode);

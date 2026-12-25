@@ -8,15 +8,12 @@ import test from 'node:test';
 
 import { displayFixture } from './helpers/displaySample.mjs';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
-import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
-import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
-import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
 import {
   combatCueRidesLeadClock,
   createRequiredCombatOutcomeConsumer,
 } from '../src/runtime/requiredCombatOutcomes.js';
-import { feedCombatTable } from './helpers/combatTableFeed.mjs';
+import { acceptCombatSlot, createCombatTable } from './helpers/combatTableFeed.mjs';
 
 const DT = 1 / 60;
 const PLAYER = 1;
@@ -87,13 +84,10 @@ function measure(hz, {
 } = {}) {
   const fight = createFight({ tickOrigin, simOrigin });
   resetWorldFrame();
-  const { display: fence, publish, reader: poses } = displayFixture(null, 32, hz === 90);
+  const { display: fence, publish, reader: poses } = displayFixture(null, 32);
   const history = {};
-  const writer = createCombatDrawPacketWriter(null, { capacity: 256 });
-  const fill = createProjectileDrawWriter();
+  const table = createCombatTable();
   const view = createCommittedCombatFrameView();
-  view.setTableFed(true);
-  const reader = view.createReader(() => 2, () => 0);
   const cueFrames = { fire: new Map(), hit: new Map() };
   let frame = 0;
   const consumer = createRequiredCombatOutcomeConsumer({
@@ -144,21 +138,14 @@ function measure(hz, {
         records.push({ ...event, sequence: ++sequence, gameplayCommit: fight.state.tick });
       }
       const { state } = fight;
-      assert.ok(writer.write({
-        schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1,
-        scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2, lifecycleGeneration: 0,
-        adventureSceneRevision: 0, coverageTick: state.tick, gameplayCommit: state.tick,
-        physicsCommit: state.tick, simTime: state.simTime, timeOrigin: WALL_ORIGIN_MS,
-        monotonicMs: publishedMs - WALL_ORIGIN_MS, resolvedInputSequence: state.tick,
-        outcomeSequence: sequence, playerId: PLAYER,
-      }, columns => fill(state, columns)));
-      assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
+      assert.ok(table.publish(state, {
+        admissionGeneration: 2, simTime: state.simTime, timeOrigin: WALL_ORIGIN_MS,
+        monotonicMs: publishedMs - WALL_ORIGIN_MS, outcomeSequence: sequence,
+      }));
     }
     if (!silent && delivered < completed) {
       delivered = completed;
-      const accepted = reader.read();
-      assert.equal(view.applyAccepted(accepted, 2), true);
-      feedCombatTable(view, accepted);
+      assert.equal(acceptCombatSlot(view, table.reader.latest({}).slot, 2), true);
       if (records.length) consumer.accept({ epoch: 1, records });
       records.length = 0;
       const t = fight.state.simTime - simOrigin;

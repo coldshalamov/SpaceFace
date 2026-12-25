@@ -1,3 +1,4 @@
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { ownsFiniteWinnowManifest } from '../world/vestaWinnowRecovery.js';
 import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js';
 // aftermathWrecks.js - BP-01/C11 Battle-Aftermath Persistence.
@@ -14,7 +15,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
 
 import { entityIndexObject } from '../core/entityIndexRead.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';
@@ -45,6 +46,7 @@ import { wreckHulkBodyUpgrade } from '../data/wreckHulkCollision.js';
 import { registrySlotFor } from '../data/shipRegistry.js';
 import { GENERIC_ROLE_LABELS } from '../data/contactHail.js';
 import { hasWholeHulkGeometry, isFreightMule, wholeHulkVisualForEntity, MULE_FACTION_KIT_BY_FACTION, MULE_SITE_COLLISION_PROFILE } from '../data/wholeShipVisualIdentity.js';
+import { numberOr } from '../core/math.js';
 
 export const IMPACT_COSMETIC_PER_TICK = 48;
 
@@ -127,10 +129,6 @@ for (const sector of SECTORS) {
       sectorId: sector.id,
     });
   }
-}
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
 export function ensureAftermathState(state) {
@@ -473,10 +471,6 @@ function normalizeVictimMission(input) {
 }
 
 // Pose is inherited as-is. Finite-or-zero only — not a new clamp, not drag.
-function boundedPoseAngle(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
 
 function poseIsFlat(entity) {
   const pitch = Number(entity && entity.pitch) || 0;
@@ -801,9 +795,9 @@ function makeMarker(state, payload, entity) {
     // The hull it was: enough identity for a render pass to draw the victim's own hull dead.
     victimDefId: boundedIdentityText(data.defId || null),
     victimVisual: victimVisualFor(data, entity?.team),
-    victimRot: boundedPoseAngle(entity && entity.rot),
-    victimPitch: boundedPoseAngle(entity && entity.pitch),
-    victimBank: boundedPoseAngle(entity && entity.bank),
+    victimRot: numberOr(entity && entity.rot),
+    victimPitch: numberOr(entity && entity.pitch),
+    victimBank: numberOr(entity && entity.bank),
     patrolPaperwork: capturePatrolPaperwork(state, entity),
     victimLabel: victimLabelFor(entity, payload),
     victimRegistry: victimRegistryFor(state, entity),
@@ -863,9 +857,9 @@ function makePlayerWreckMarker(state, payload, entity) {
     victimRadius: boundedVictimRadius(entity && entity.radius),
     victimDefId: boundedIdentityText(entity && entity.data && entity.data.defId || null),
     victimVisual: victimVisualFor(entity && entity.data, entity?.team),
-    victimRot: boundedPoseAngle(entity && entity.rot),
-    victimPitch: boundedPoseAngle(entity && entity.pitch),
-    victimBank: boundedPoseAngle(entity && entity.bank),
+    victimRot: numberOr(entity && entity.rot),
+    victimPitch: numberOr(entity && entity.pitch),
+    victimBank: numberOr(entity && entity.bank),
     victimLabel: victimLabelFor(entity, payload) || 'Your Hull',
     victimFactionId: entity && entity.factionId || payload && payload.factionId || null,
     killerId: payload && payload.killerId != null ? payload.killerId : null,
@@ -1121,9 +1115,9 @@ function normalizeMarker(input) {
     // Legacy markers carry no visual identity — null falls back to the bare def id at resolve
     // time, exactly like the day the marker was written.
     victimVisual: normalizeVictimVisual(input.victimVisual),
-    victimRot: boundedPoseAngle(input.victimRot),
-    victimPitch: boundedPoseAngle(input.victimPitch),
-    victimBank: boundedPoseAngle(input.victimBank),
+    victimRot: numberOr(input.victimRot),
+    victimPitch: numberOr(input.victimPitch),
+    victimBank: numberOr(input.victimBank),
     victimLabel: input.victimLabel || input.victimClass || 'ship',
     victimFactionId: input.victimFactionId || null,
     killerId: input.killerId == null ? null : input.killerId,
@@ -2316,9 +2310,9 @@ export const aftermathWrecks = {
       victimRadius: boundedVictimRadius(payload.victimRadius),
       victimDefId: boundedIdentityText(payload.victimDefId),
       victimVisual: normalizeVictimVisual(payload.victimVisual),
-      victimRot: boundedPoseAngle(payload.victimRot),
-      victimPitch: boundedPoseAngle(payload.victimPitch),
-      victimBank: boundedPoseAngle(payload.victimBank),
+      victimRot: numberOr(payload.victimRot),
+      victimPitch: numberOr(payload.victimPitch),
+      victimBank: numberOr(payload.victimBank),
       victimLabel: boundedIdentityText(payload.victimLabel) || 'Recovered Assembly',
       victimFactionId: payload.victimFactionId || null,
       killerId: payload.killerId == null ? null : payload.killerId,
@@ -2970,9 +2964,9 @@ export const aftermathWrecks = {
     const vel = atKill ? boundedKillVel(marker.victimVel) : boundedDriftVel(marker.victimVel);
     const angVel = atKill ? boundedKillTumble(marker.victimAngVel) : boundedTumble(marker.victimAngVel);
     const mass = boundedVictimMass(marker.victimMass);
-    const rot = boundedPoseAngle(marker.victimRot);
-    const pitch = boundedPoseAngle(marker.victimPitch);
-    const bank = boundedPoseAngle(marker.victimBank);
+    const rot = numberOr(marker.victimRot);
+    const pitch = numberOr(marker.victimPitch);
+    const bank = numberOr(marker.victimBank);
     const integrity = wreckIntegrity(marker);
     const cinderVictim = marker.victimMission;
     const cinderCallsign = cinderVictim?.storyTag === CINDER_TAG && this.state
@@ -3194,9 +3188,9 @@ export const aftermathWrecks = {
     }
     marker.victimVel = boundedDriftVel(entity.vel);
     marker.victimAngVel = boundedTumble(entity.angVel);
-    marker.victimRot = boundedPoseAngle(entity.rot);
-    marker.victimPitch = boundedPoseAngle(entity.pitch);
-    marker.victimBank = boundedPoseAngle(entity.bank);
+    marker.victimRot = numberOr(entity.rot);
+    marker.victimPitch = numberOr(entity.pitch);
+    marker.victimBank = numberOr(entity.bank);
     Object.assign(marker, wreckIntegrity({ wreckHull: entity.hull, wreckHullMax: entity.hullMax }));
     // The rupture clip already fired on the live piece — carry that so a rematerialized
     // fragment doesn't replay the kick long after the kill.

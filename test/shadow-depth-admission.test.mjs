@@ -842,6 +842,23 @@ test('repeat shadow depth admission stages nothing new and keeps the cached priv
     'the private shadow map persists between admissions instead of reallocating');
 });
 
+test('automatic shadow winding and coverage cutouts invalidate only affected depth programs', () => {
+  const rig = stagedShadowRig();
+  const material = rig.hull.material;
+  const pending = () => collectUnstagedShadowCasters(rig.renderer, [rig.hull], rig.scene).length;
+  compileShadowDepthPipelines(admissionOptions(rig));
+  material.map = new THREE.Texture();
+  assert.equal(pending(), 0, 'solid depth does not read the surface map');
+  material.shadowSide = THREE.FrontSide;
+  assert.equal(pending(), 1, 'explicit FrontSide overrides automatic BackSide');
+  material.shadowSide = null;
+  material.alphaToCoverage = true;
+  compileShadowDepthPipelines(admissionOptions(rig));
+  assert.equal(pending(), 0);
+  material.map = null;
+  assert.equal(pending(), 1, 'coverage uses a 0.5 alpha threshold even with zero material.alphaTest');
+});
+
 test('arm collect verdict spares the compile filter a second signature mint', () => {
   const rig = stagedShadowRig();
   const first = compileShadowDepthPipelines(admissionOptions(rig));

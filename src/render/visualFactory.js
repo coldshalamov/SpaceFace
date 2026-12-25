@@ -1,3 +1,8 @@
+import { foundryFreightMaterial, buildFoundryBillet } from './foundryBillet.js';
+export { buildFoundryBillet } from './foundryBillet.js';
+import { disposeSharedVisualResources, sharedMaterials, noDispose, getGeometry, getMaterial } from './visualResources.js';
+import { instantiatePackagedPrimitivesSteps } from './packagedPrimitives.js';
+export { instantiatePackagedPrimitives, instantiatePackagedPrimitivesSteps } from './packagedPrimitives.js';
 import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { buildSiteBankPlateVisual, buildSwarmFortifyVisual } from './swarmFortifyVisuals.js';
@@ -15,7 +20,7 @@ import { isTallyThreeAssessor } from './tallyThreeVisuals.js';
 import { isBorrowedVoiceRing } from '../data/borrowedVoiceBody.js';
 import { isCeresWorkfleetPlace, ceresWorkfleetPlaceFile } from './ceresWorkfleetVisuals.js';
 import { CERES_SHIPBREAK_FILES, isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
-import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
+import { lastShiftBodyKey } from '../data/lastShift.js';
 import { worldPhase } from './worldFrame.js';
 import { resolveTetherCableView } from './masslinePresentation.js';
 // Builds Three.js meshes for entities from primitives, deterministic procedural maps, and visual
@@ -36,7 +41,7 @@ import { resolveTetherCableView } from './masslinePresentation.js';
 //   Asteroids use a small pool of seeded displacement variants per type (deterministic, bounded)
 //   rather than a unique geometry per rock.
 import * as THREE from 'three';
-import { STEEL, layBoxOnSheet, wearSteelSheet } from './arenaSets/foundrySteelSheet.js';
+import { STEEL, layBoxOnSheet } from './arenaSets/foundrySteelSheet.js';
 import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials } from './arenaFinish.js';
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
 import { buildMorrowVisual } from './characters/morrowModel.js';
@@ -48,7 +53,7 @@ import { buildRubricVisual } from './characters/rubricModel.js';
 import { buildRuckusVisual } from './characters/ruckusModel.js';
 import { buildRuudVisual } from './characters/ruudModel.js';
 import { modelTruthMountFractions } from '../data/modelTruth.js';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildAsteroidGeometry, addCrystalClusters } from './asteroidGeometry.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
@@ -59,12 +64,6 @@ import { preloadSurveyorSurface, surveyorSurfaceRendererLifecycle } from './surv
 import {
   COMMON_ROCK_MATERIAL_ROLES,
   COMMON_ROCK_MINERAL_SHEEN,
-  COMMON_ROCK_UV_TRANSFORMS,
-  COMMON_ROCK_VARIANTS,
-  displacementScalar as geologyDisplacement,
-  familySilhouette as geologyFamilySilhouette,
-  silhouetteRadius as geologySilhouetteRadius,
-  surfaceResponse as geologySurfaceResponse,
 } from './objectSpaceGeology.js';
 import { configurePlanarAdditiveMaterial } from './planarAdditivePolicy.js';
 import { holdStaticBatchGeometry, releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
@@ -90,9 +89,9 @@ import {
 import { hydrateCanvasTextures, installHydratedTextures, persistCanvasTexture, storeStats } from './canvasTextureStore.js';
 import { FACTION_PALETTES, SHIP_RECIPES, WEAR_BY_CLASS, civilLiveryDecalId, paintProfileFor, paintDecalForPersonality, PLAYER_NOSE_ART, wearClassFor } from '../data/palettes.js';
 import { paletteWithShipAppearance, resolveShipDecal } from '../core/shipAppearance.js';
-import { SHIPS } from '../data/ships.js';
-import { WEAPONS } from '../data/weapons.js';
-import { MODULES } from '../data/modules.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { WEAPON_BY_ID as WPN_BY_ID } from '../data/weapons.js';
+import { MODULE_BY_ID as MOD_BY_ID } from '../data/modules.js';
 import { commodityPresentationFor } from '../data/commodities.js';
 import { SITE_MACHINE_BY_ID } from '../data/sites.js';
 import { buildPickupGeometry, pickupShapeForCommodity } from './pickupShapes.js';
@@ -104,7 +103,7 @@ import {
   isPowerChargeEntity,
   isScrapPickupEntity,
 } from '../core/pickupKind.js';
-import { PICKUP_ROLE, buildPickupRoleGeometry, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
+import { PICKUP_ROLE, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { configureMaterialLibrary } from './materialLibrary.js';
 import { yieldToBrowser, yieldToNextPresent } from './residencyManager.js';
@@ -115,16 +114,10 @@ import { applyProjectedDetailLod, attachStationHlod, isFarDetailSurface } from '
 import { attachLodState } from './lod.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import {
-  isFlightStaticPackageObject,
-  isFlightStaticRenderPackageEligible,
-  materializeFlightStaticPackagePrimitivesSteps,
+  isFlightStaticPackageObject, isFlightStaticRenderPackageEligible,
   disposeDetachedPackagedGroupSteps,
 } from './renderPackageLoader.js';
-import {
-  isPackageGeometryDetached,
-  preparePackageGeometryForBinding,
-  retainPackageGeometryCpu,
-} from './packageCpuDetach.js';
+import { preparePackageGeometryForBinding } from './packageCpuDetach.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
 import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
@@ -164,13 +157,11 @@ import { SWARM_BROOD_FAMILIES, swarmBroodFamily } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, swarmBroodLateFamily } from '../data/swarmBroodLate.js';
 import { ROCK_SIZE_CLASSES } from '../data/rockSubstances.js';
 import { foundryGeologyRecipes } from '../runtime/representativeCombatActors.js';
+import { round2 } from '../core/math.js';
 
 // ---------------------------------------------------------------------------------------------
 // Lookups + palette resolution
 // ---------------------------------------------------------------------------------------------
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
-const WPN_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
-const MOD_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 // Player cyan / hostile red; otherwise the faction palette (else a neutral fallback).
 const PLAYER_PAL = { hull: '#9fb2c8', accent: '#39d0ff', emissive: '#39d0ff', thruster: '#7fe0ff' };
@@ -186,7 +177,7 @@ export function setEnvMapForShips(env) {
   // Materials minted before a relight keep the previous PMREM render-target texture — which the
   // bake then disposes, leaving stale/black reflections on the next mount. Re-point every cached
   // env-mapped material; scene-attached materials are swept separately by replaceSceneEnvMap.
-  for (const material of _mat.values()) {
+  for (const material of sharedMaterials.values()) {
     if (material && material.envMap && material.envMap !== env) {
       material.envMap = env;
       material.needsUpdate = true;
@@ -327,8 +318,6 @@ function slotOffset(slots, type) {
 // Cache singleton (shared across all factory instances for max GPU resource reuse)
 // ---------------------------------------------------------------------------------------------
 const _tex = new Map();
-const _geo = new Map();
-const _mat = new Map();
 const _pendingVolatileMaterials = new Set();
 
 // One counter for every build() throw that sank to the generic fallback. Play never logs it;
@@ -340,18 +329,30 @@ if (typeof globalThis !== 'undefined') globalThis.__SF_VISUAL_FALLBACK_COUNT__ =
 // Procedural-texture persistence (B5): the store hydrates while the loading screens play and
 // getTexture serves from it; any key that loses the race (or the first boot ever) builds and
 // backfills. Same pixels by construction — the store keeps lossless PNG of the seeded build.
-let _storedTex = new Map();
+const _storedTex = new Map();
+let prefetchActive = true;
+
+// Ownership transfers to _tex on use. Only unclaimed bitmaps can be closed
+// on return to title, since a retained material can still reference its map.
+export function releaseCanvasPrefetch() {
+  prefetchActive = false;
+  for (const t of _storedTex.values()) {
+    t.dispose();
+    t.image?.close?.();
+  }
+  _storedTex.clear();
+}
 // The predicate spends no bitmap decode on a key this boot already owns (fresh-built
 // or already retained); installHydratedTextures rechecks ownership when the decoded
 // set lands, releasing any hydrated texture that lost the decode race instead of
 // discarding it with its ImageBitmap still open.
-hydrateCanvasTextures((key) => !_tex.has(key) && !_storedTex.has(key)).then((stored) => {
+hydrateCanvasTextures((key) => prefetchActive && !_tex.has(key) && !_storedTex.has(key)).then((stored) => {
   // Keys already built this boot keep their fresh texture; the rest waits in the
   // store map for getTexture to serve them.
   installHydratedTextures(stored, _tex, _storedTex);
+  if (!prefetchActive) releaseCanvasPrefetch();
 }).catch(() => { /* an unreadable store behaves like an empty one */ });
 
-function noDispose(obj) { obj.dispose = () => {}; return obj; }
 
 // Cosmetic clock (seconds) for self-animation, read inside onBeforeRender by spinning gems,
 // blinking nav lights and engine flicker. The live renderer pushes the WorldFrame's moment each
@@ -464,22 +465,6 @@ configureMaterialLibrary({
   hullNormal: (opts) => makeHullNormalMap(opts),
   decal: (opts) => makeDecalSheet(opts),
 });
-function getGeometry(key, build) {
-  let g = _geo.get(key);
-  if (!g) { g = noDispose(build()); _geo.set(key, g); }
-  return g;
-}
-function getMaterial(key, build) {
-  let m = _mat.get(key);
-  if (!m) {
-    m = noDispose(build());
-    // Procedural rocks, worksite fittings and faction-built hulls share the same illustrated
-    // lighting as release models. Their own geology/texture hooks are already installed here.
-    installIllustratedSurface(m);
-    _mat.set(key, m);
-  }
-  return m;
-}
 
 // Merge safe opaque child meshes under the same parent/material. This keeps the authored primitive
 // look intact while turning many repeated hull plates, vents, spars, and caps into a few draw calls.
@@ -490,74 +475,99 @@ const _batchNormal = new THREE.Matrix3();
 const _batchPos = new THREE.Vector3();
 const _batchNrm = new THREE.Vector3();
 
-export function optimizeStaticBatchesForRoot(root) {
-  optimizeStaticBatches(root);
-  mergeRigidOpaqueAcrossRoot(root);
+// Ship parts move with their parent. Rigid stations and places also fold
+// matching groups across parents, while payloads keep their hidden pieces
+// mounted for presenters that inspect the recipe.
+function optimizeStaticBatches(root) {
+  if (root) {
+    root.updateMatrixWorld(true);
+    mergeStaticGroups(root, 'siblings');
+  }
   return root;
 }
 
-/**
- * Merge rigid opaque leaves across the whole root by material, not just siblings.
- * A unique station like Helios has ~12 materials and 100+ plates under many parents;
- * per-parent merge cannot collapse that. Far-detail (greeble/decal) stays in its own
- * bucket so projected HLOD can still hide it.
- */
+export function optimizeStaticBatchesForRoot(root) {
+  optimizeStaticBatches(root);
+  if (root) mergeStaticGroups(root, 'root');
+  return root;
+}
+
 export function mergeRigidOpaqueAcrossRoot(root) {
-  if (!root) return { groups: 0, mergedMeshes: 0, sourceMeshes: 0 };
-  root.updateMatrixWorld(true);
+  root?.updateMatrixWorld(true);
+  return mergeStaticGroups(root, 'root');
+}
+
+function mergeStaticGroups(root, scope) {
+  const acrossRoot = scope === 'root';
+  const keepSources = scope === 'payload';
   const groups = new Map();
-  root.traverse((obj) => {
-    if (!isBatchCandidate(obj)) return;
-    if (obj.userData && obj.userData.spacefaceSocket) return;
-    const far = isFarDetailSurface(obj) ? 'far' : 'body';
-    const key = `${far}|${batchKey(obj, root)}`;
+  const layouts = new Map();
+  function collect(mesh) {
+    if (!isBatchCandidate(mesh) || (acrossRoot && mesh.userData?.spacefaceSocket)) return;
+    const parent = acrossRoot ? root : mesh.parent;
+    if (!parent) return;
+    const g = mesh.geometry;
+    let layout = layouts.get(g);
+    if (!layout) {
+      layout = Object.keys(g.attributes).sort().map(name => {
+        const a = g.attributes[name];
+        return `${name}:${a.itemSize}:${a.normalized ? 1 : 0}:${a.array.constructor.name}`;
+      }).join('|');
+      layouts.set(g, layout);
+    }
+    // Sibling merges were historically unindexed. Preserve their logical
+    // cohort even when the physical buffer kept a compact index.
+    const index = g.index && mesh.userData?.staticMerge !== true ? g.index.array.constructor.name : 'noidx';
+    const far = isFarDetailSurface(mesh);
+    const order = mesh.renderOrder || 0;
+    const key = `${parent.uuid}|${far}|${mesh.material.uuid}|${order}|${index}|${layout}`;
     let rec = groups.get(key);
     if (!rec) {
-      rec = {
-        parent: root,
-        material: obj.material,
-        renderOrder: obj.renderOrder || 0,
-        far,
-        meshes: [],
-        vertexCount: 0,
-      };
+      rec = { parent, material: mesh.material, order, far, meshes: [], vertexCount: 0, cast: false, receive: false };
       groups.set(key, rec);
     }
-    rec.meshes.push(obj);
-    const pos = obj.geometry.getAttribute('position');
-    rec.vertexCount += obj.geometry.index ? obj.geometry.index.count : (pos ? pos.count : 0);
-  });
+    rec.meshes.push(mesh);
+    rec.vertexCount += g.index ? g.index.count : g.getAttribute('position').count;
+    rec.cast ||= mesh.castShadow;
+    rec.receive ||= mesh.receiveShadow;
+  }
+  if (keepSources) {
+    for (const child of root.children) collect(child);
+  } else root?.traverse(collect);
 
-  let mergedMeshes = 0;
-  let sourceMeshes = 0;
+  let mergedMeshes = 0, sourceMeshes = 0;
   for (const rec of groups.values()) {
     if (rec.meshes.length < BATCH_MIN_MESHES || rec.vertexCount <= 0) continue;
-    let mergedMesh;
+    let merged;
     try {
       const geometry = mergeMeshGeometries(rec);
       if (!geometry) continue;
-      mergedMesh = new THREE.Mesh(geometry, rec.material);
-      retainStaticBatchGeometryForObject(mergedMesh);
-      mergedMesh.name = rec.far === 'far' ? 'sf-static-merge-far' : 'sf-static-merge-body';
-      mergedMesh.renderOrder = rec.renderOrder;
-      mergedMesh.userData.staticMerge = true;
-      mergedMesh.userData.spacefaceTags = rec.far === 'far' ? { greeble: true } : {};
-      if (rec.meshes.some((m) => m.castShadow)) mergedMesh.castShadow = true;
-      if (rec.meshes.some((m) => m.receiveShadow)) mergedMesh.receiveShadow = true;
-      rec.parent.add(mergedMesh);
+      merged = new THREE.Mesh(geometry, rec.material);
+      retainStaticBatchGeometryForObject(merged);
+      merged.name = acrossRoot ? (rec.far ? 'sf-static-merge-far' : 'sf-static-merge-body') : 'sf-static-merge';
+      merged.renderOrder = rec.order;
+      merged.userData.staticMerge = true;
+      if (!keepSources && rec.far) merged.userData.spacefaceTags = { greeble: true };
+      else if (acrossRoot) merged.userData.spacefaceTags = {};
+      merged.castShadow = rec.cast;
+      merged.receiveShadow = rec.receive;
+      rec.parent.add(merged);
+      // Only the new meshes need a world matrix for the across-root pass.
+      // Their vertices are already in parent space, so the local pose is identity.
+      merged.matrixWorld.copy(rec.parent.matrixWorld);
       for (const mesh of rec.meshes) {
-        if (mesh.parent) mesh.parent.remove(mesh);
-        releaseStaticBatchGeometryForObject(mesh);
+        if (keepSources) mesh.visible = false;
+        else {
+          mesh.removeFromParent();
+          releaseStaticBatchGeometryForObject(mesh);
+        }
       }
-      mergedMeshes += 1;
+      mergedMeshes++;
       sourceMeshes += rec.meshes.length;
     } catch (_) {
-      if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
-      releaseStaticBatchGeometryForObject(mergedMesh);
-      if (mergedMesh && mergedMesh.geometry
-        && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
-        mergedMesh.geometry.dispose();
-      }
+      merged?.removeFromParent();
+      releaseStaticBatchGeometryForObject(merged);
+      if (merged && !merged.geometry.userData.spacefaceSharedAsset) merged.geometry.dispose();
     }
   }
   return { groups: groups.size, mergedMeshes, sourceMeshes };
@@ -572,69 +582,6 @@ function freezeStaticPresentation(root, options = {}) {
   // The root itself only transforms at mount/seat/repose — those writers call updateMatrix()
   // through the matrixAutoUpdate === false dirty hook (PERF-59).
   freezeStaticTransformRootMarked(root);
-  return root;
-}
-
-function optimizeStaticBatches(root) {
-  if (!root) return root;
-  root.updateMatrixWorld(true);
-
-  const groups = new Map();
-  root.traverse((obj) => {
-    if (!isBatchCandidate(obj)) return;
-    const parent = obj.parent;
-    if (!parent) return;
-    const key = batchKey(obj, parent);
-    let rec = groups.get(key);
-    if (!rec) {
-      rec = {
-        parent,
-        material: obj.material,
-        renderOrder: obj.renderOrder || 0,
-        meshes: [],
-        vertexCount: 0,
-      };
-      groups.set(key, rec);
-    }
-    rec.meshes.push(obj);
-    const pos = obj.geometry.getAttribute('position');
-    rec.vertexCount += obj.geometry.index ? obj.geometry.index.count : (pos ? pos.count : 0);
-  });
-
-  for (const rec of groups.values()) {
-    if (rec.meshes.length < BATCH_MIN_MESHES || rec.vertexCount <= 0) continue;
-    let mergedMesh;
-    try {
-      const geometry = mergeMeshGeometries(rec);
-      if (!geometry) continue;
-      mergedMesh = new THREE.Mesh(geometry, rec.material);
-      retainStaticBatchGeometryForObject(mergedMesh);
-      mergedMesh.name = 'sf-static-merge';
-      mergedMesh.renderOrder = rec.renderOrder;
-      mergedMesh.userData.staticMerge = true;
-      if (rec.meshes.some((mesh) => isFarDetailSurface(mesh))) {
-        mergedMesh.userData.spacefaceTags = { greeble: true };
-      }
-      // GR-2: preserve shadow intent across the merge. If ANY source mesh was a shadow caster or
-      // receiver, the merged mesh inherits it — otherwise optimizeStaticBatches would silently strip
-      // the per-mesh receiveShadow/castShadow flags set by the builders (station pads, asteroid rock).
-      if (rec.meshes.some((m) => m.castShadow)) mergedMesh.castShadow = true;
-      if (rec.meshes.some((m) => m.receiveShadow)) mergedMesh.receiveShadow = true;
-      rec.parent.add(mergedMesh);
-      for (const mesh of rec.meshes) {
-        rec.parent.remove(mesh);
-        releaseStaticBatchGeometryForObject(mesh);
-      }
-    } catch (_) {
-      if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
-      releaseStaticBatchGeometryForObject(mergedMesh);
-      if (mergedMesh && mergedMesh.geometry
-        && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
-        mergedMesh.geometry.dispose();
-      }
-    }
-  }
-
   return root;
 }
 
@@ -680,12 +627,6 @@ function rememberStaticMergeGeometry(signature, geometry) {
 
 function mergeMeshGeometries(rec) {
   const first = rec.meshes[0].geometry;
-  const attrNames = Object.keys(first.attributes).sort();
-  const attrDefs = attrNames.map((name) => {
-    const attr = first.getAttribute(name);
-    return { name, itemSize: attr.itemSize, normalized: attr.normalized, Ctor: attr.array.constructor };
-  });
-
   // Signature pass: the merged bytes are a pure function of each source geometry plus its
   // parent-relative transform. Identical builds therefore share the cached merge.
   _batchInv.copy(rec.parent.matrixWorld).invert();
@@ -693,7 +634,7 @@ function mergeMeshGeometries(rec) {
   for (const mesh of rec.meshes) {
     _batchLocal.multiplyMatrices(_batchInv, mesh.matrixWorld);
     sigParts.push(mesh.geometry.uuid);
-    sigParts.push(Array.prototype.join.call(_batchLocal.elements, ','));
+    sigParts.push(_batchLocal.elements.join(','));
   }
   const signature = sigParts.join('|');
   const cached = _staticMergeGeometryCache.get(signature);
@@ -711,138 +652,100 @@ function mergeMeshGeometries(rec) {
   // only referenced source vertices, then retain the original triangle order with one index.
   // Non-indexed meshes can join the same batch: their vertices receive sequential indices.
   // Keep the old non-indexed output when an index would be larger than the bytes it saves.
-  const remaps = new Array(rec.meshes.length);
+  // Repeated plates and spars share one remap per source geometry.
+  const remaps = new Map();
   let uniqueVertices = 0;
-  let hasIndexedMesh = false;
-  for (let mi = 0; mi < rec.meshes.length; mi++) {
-    const geometry = rec.meshes[mi].geometry;
+  for (const { geometry } of rec.meshes) {
     const position = geometry.getAttribute('position');
     const index = geometry.index;
     if (!index) {
       uniqueVertices += position.count;
       continue;
     }
-    hasIndexedMesh = true;
-    const remap = new Uint32Array(position.count);
-    let count = 0;
-    for (let i = 0; i < index.count; i++) {
-      const original = index.getX(i);
-      if (remap[original] === 0) remap[original] = ++count;
+    let remap = remaps.get(geometry);
+    if (!remap) {
+      const slots = new Uint32Array(position.count);
+      let count = 0;
+      for (let i = 0; i < index.count; i++) {
+        const original = index.getX(i);
+        if (slots[original] === 0) slots[original] = ++count;
+      }
+      remap = { slots, count, firstIndex: -1, firstVertex: 0 };
+      remaps.set(geometry, remap);
     }
-    remaps[mi] = remap;
-    uniqueVertices += count;
+    uniqueVertices += remap.count;
   }
+
+  const attributes = Object.keys(first.attributes).sort().map(name => ({
+    name, src: first.getAttribute(name), dst: null,
+  }));
   const indexBytes = uniqueVertices > 65535 ? 4 : 2;
-  const bytesPerVertex = attrDefs.reduce((bytes, def) => bytes + def.itemSize * def.Ctor.BYTES_PER_ELEMENT, 0);
-  const indexed = hasIndexedMesh
+  const bytesPerVertex = attributes.reduce((bytes, { src }) => bytes + src.itemSize * src.array.BYTES_PER_ELEMENT, 0);
+  const indexed = remaps.size > 0
     && uniqueVertices * bytesPerVertex + rec.vertexCount * indexBytes < rec.vertexCount * bytesPerVertex;
   const count = indexed ? uniqueVertices : rec.vertexCount;
-  const arrays = new Map();
-  for (const def of attrDefs) arrays.set(def.name, new def.Ctor(count * def.itemSize));
-
-  if (indexed) {
-    const mergedIndex = indexBytes === 2 ? new Uint16Array(rec.vertexCount) : new Uint32Array(rec.vertexCount);
-    let vertexBase = 0;
-    let indexWrite = 0;
-    for (let mi = 0; mi < rec.meshes.length; mi++) {
-      const mesh = rec.meshes[mi];
-      const g = mesh.geometry;
-      const index = g.index;
-      const sourceCount = g.getAttribute('position').count;
-      const remap = remaps[mi];
-      const sources = attrDefs.map((def) => g.getAttribute(def.name));
-      const destinations = attrDefs.map((def) => arrays.get(def.name));
-      _batchLocal.multiplyMatrices(_batchInv, mesh.matrixWorld);
-      _batchNormal.getNormalMatrix(_batchLocal);
-      let meshVertices = 0;
-      for (let sourceIndex = 0; sourceIndex < sourceCount; sourceIndex++) {
-        const mapped = remap ? remap[sourceIndex] : sourceIndex + 1;
-        if (mapped === 0) continue;
-        meshVertices++;
-        const vertex = vertexBase + mapped - 1;
-        for (let ai = 0; ai < attrDefs.length; ai++) {
-          const def = attrDefs[ai], src = sources[ai], dst = destinations[ai];
-          const offset = vertex * def.itemSize;
-          if (def.name === 'position') {
-            _batchPos.fromBufferAttribute(src, sourceIndex).applyMatrix4(_batchLocal);
-            dst[offset] = _batchPos.x; dst[offset + 1] = _batchPos.y; dst[offset + 2] = _batchPos.z;
-          } else if (def.name === 'normal') {
-            _batchNrm.fromBufferAttribute(src, sourceIndex).applyNormalMatrix(_batchNormal);
-            dst[offset] = _batchNrm.x; dst[offset + 1] = _batchNrm.y; dst[offset + 2] = _batchNrm.z;
-          } else {
-            for (let c = 0; c < def.itemSize; c++) dst[offset + c] = src.getComponent(sourceIndex, c);
-          }
-        }
-      }
-      const length = index ? index.count : sourceCount;
-      for (let i = 0; i < length; i++) {
-        mergedIndex[indexWrite++] = vertexBase + (index ? remap[index.getX(i)] - 1 : i);
-      }
-      vertexBase += meshVertices;
-    }
-    const geometry = new THREE.BufferGeometry();
-    for (const def of attrDefs) {
-      geometry.setAttribute(def.name, new THREE.BufferAttribute(arrays.get(def.name), def.itemSize, def.normalized));
-    }
-    geometry.setIndex(new THREE.BufferAttribute(mergedIndex, 1));
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-    rememberStaticMergeGeometry(signature, geometry);
-    return geometry;
+  const geometry = new THREE.BufferGeometry();
+  for (const attr of attributes) {
+    const { src, name } = attr;
+    attr.dst = new src.array.constructor(count * src.itemSize);
+    geometry.setAttribute(name, new THREE.BufferAttribute(attr.dst, src.itemSize, src.normalized));
   }
-
-  let write = 0;
+  const mergedIndex = indexed
+    ? (indexBytes === 2 ? new Uint16Array(rec.vertexCount) : new Uint32Array(rec.vertexCount)) : null;
+  let vertexWrite = 0, indexWrite = 0;
   for (const mesh of rec.meshes) {
     const g = mesh.geometry;
     const index = g.index;
-    const count = index ? index.count : g.getAttribute('position').count;
+    const sourceCount = g.getAttribute('position').count;
+    const length = index ? index.count : sourceCount;
+    const remap = indexed && index ? remaps.get(g) : null;
+    const slots = remap?.slots;
+    const vertexBase = vertexWrite;
+    const copyCount = indexed ? sourceCount : length;
+    for (const attr of attributes) attr.src = g.getAttribute(attr.name);
     _batchLocal.multiplyMatrices(_batchInv, mesh.matrixWorld);
     _batchNormal.getNormalMatrix(_batchLocal);
 
-    for (let i = 0; i < count; i++) {
-      const srcIndex = index ? index.getX(i) : i;
-      for (const def of attrDefs) {
-        const src = g.getAttribute(def.name);
-        const dst = arrays.get(def.name);
-        const offset = write * def.itemSize;
-        if (def.name === 'position') {
-          _batchPos.fromBufferAttribute(src, srcIndex).applyMatrix4(_batchLocal);
+    // Indexed output visits each referenced vertex once. Expanded output
+    // walks the triangle stream. Both use the same attribute transforms.
+    for (let i = 0; i < copyCount; i++) {
+      if (slots && !slots[i]) continue;
+      const source = !indexed && index ? index.getX(i) : i;
+      const vertex = slots ? vertexBase + slots[i] - 1 : vertexWrite;
+      vertexWrite++;
+      for (let ai = 0; ai < attributes.length; ai++) {
+        const { name, src, dst } = attributes[ai];
+        const offset = vertex * src.itemSize;
+        if (name === 'position') {
+          _batchPos.fromBufferAttribute(src, source).applyMatrix4(_batchLocal);
           dst[offset] = _batchPos.x; dst[offset + 1] = _batchPos.y; dst[offset + 2] = _batchPos.z;
-        } else if (def.name === 'normal') {
-          _batchNrm.fromBufferAttribute(src, srcIndex).applyNormalMatrix(_batchNormal);
+        } else if (name === 'normal') {
+          _batchNrm.fromBufferAttribute(src, source).applyNormalMatrix(_batchNormal);
           dst[offset] = _batchNrm.x; dst[offset + 1] = _batchNrm.y; dst[offset + 2] = _batchNrm.z;
         } else {
-          for (let c = 0; c < def.itemSize; c++) dst[offset + c] = src.getComponent(srcIndex, c);
+          for (let c = 0; c < src.itemSize; c++) dst[offset + c] = src.getComponent(source, c);
         }
       }
-      write++;
+    }
+    if (!indexed) continue;
+    if (!remap) {
+      for (let i = 0; i < length; i++) mergedIndex[indexWrite++] = vertexBase + i;
+    } else if (remap.firstIndex < 0) {
+      remap.firstIndex = indexWrite;
+      remap.firstVertex = vertexBase;
+      for (let i = 0; i < length; i++) mergedIndex[indexWrite++] = vertexBase + slots[index.getX(i)] - 1;
+    } else {
+      // The first copy already resolved the source indices. Rebase those
+      // contiguous output bytes instead of chasing the same slots again.
+      const delta = vertexBase - remap.firstVertex;
+      for (let i = 0; i < length; i++) mergedIndex[indexWrite++] = mergedIndex[remap.firstIndex + i] + delta;
     }
   }
-
-  const geometry = new THREE.BufferGeometry();
-  for (const def of attrDefs) {
-    geometry.setAttribute(def.name, new THREE.BufferAttribute(arrays.get(def.name), def.itemSize, def.normalized));
-  }
+  if (indexed) geometry.setIndex(new THREE.BufferAttribute(mergedIndex, 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   rememberStaticMergeGeometry(signature, geometry);
   return geometry;
-}
-
-function batchKey(obj, parent) {
-  const g = obj.geometry;
-  const attrs = Object.keys(g.attributes).sort().map((name) => {
-    const a = g.attributes[name];
-    return `${name}:${a.itemSize}:${a.normalized ? 1 : 0}:${a.array.constructor.name}`;
-  }).join('|');
-  // A first-stage merge used to produce non-indexed geometry regardless of its inputs.
-  // Preserve that logical grouping for the across-root pass, even when we physically
-  // retain indices, so it merges exactly the same material/shadow cohorts as before.
-  const idx = obj.userData?.staticMerge === true
-    ? 'noidx'
-    : (g.index ? `idx:${g.index.array.constructor.name}` : 'noidx');
-  const far = isFarDetailSurface(obj) ? 'far' : 'body';
-  return `${parent.uuid}|${far}|${obj.material.uuid}|${obj.renderOrder || 0}|${idx}|${attrs}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1090,7 +993,7 @@ function engineGlow(pal, x, z, scale) {
 //   • cargo pod stacks, shield emitter ring, sensor/utility masts, nav blinkers
 // Tier (Mk.I/II/III, from the sum of fitted module tiers) scales armor plating, greeble, fin arrays
 // and secondary structures so an upgraded ship visibly reads as upgraded. Geometry is cached by key
-// (family+section+tier) so the bounded _geo/_mat/_tex caches stay bounded; the per-entity Object3D
+// (family+section+tier) so the shared resource caches stay bounded; the per-entity Object3D
 // graph is what the renderer disposes on rebuild. Build never publishes a placeholder on failure.
 //
 // Nose is +X. `g` is the bankable hull group (rolled by the renderer); `outer` holds position/yaw.
@@ -1103,7 +1006,7 @@ const FACING_YAW = { front: 0, right: -Math.PI / 2, rear: Math.PI, left: Math.PI
 // Beveled hull slab: an aerospace plate with its vertical edges chamfered and beveled — reads as
 // real plating rather than a flat box because the chamfers and bevels catch light and starlight reflections.
 function hullSlabGeo(lx, ly, lz) {
-  const key = `slab:${q(lx)}:${q(ly)}:${q(lz)}`;
+  const key = `slab:${round2(lx)}:${round2(ly)}:${round2(lz)}`;
   return getGeometry(key, () => {
     const c = Math.min(lx, lz) * 0.12;
     const b = Math.min(c * 0.4, ly * 0.2);
@@ -1133,11 +1036,10 @@ function hullSlabGeo(lx, ly, lz) {
     return geo;
   });
 }
-function q(v) { return Math.round(v * 100) / 100; }
 
 // Tapered nose cone along +X (apex forward). radius at base, length forward.
 function noseConeGeo(rBase, len, seg = 8) {
-  const key = `nose:${q(rBase)}:${q(len)}:${seg}`;
+  const key = `nose:${round2(rBase)}:${round2(len)}:${seg}`;
   return getGeometry(key, () => new THREE.ConeGeometry(rBase, len, seg).rotateZ(-Math.PI / 2));
 }
 
@@ -1570,7 +1472,7 @@ function applyPaintProfile(ctx, e, chromeMaterials) {
   //     shared material untouched and isolates the mirror look to authority ships.
   if (profile.chrome > 0.3) {
     const chromeMaterial = chromeMaterials?.get ?? getMaterial;
-    const foilMat = chromeMaterial(`chrome:${q(profile.chrome)}`, () => {
+    const foilMat = chromeMaterial(`chrome:${round2(profile.chrome)}`, () => {
       const m = new THREE.MeshStandardMaterial({
         color: 0xffffff, metalness: 1.0, roughness: 0.12 - profile.chrome * 0.08,
         envMap: chromeMaterials ? chromeMaterials.environment : SHIP_ENV_MAP, envMapIntensity: profile.chrome,
@@ -1585,8 +1487,8 @@ function applyPaintProfile(ctx, e, chromeMaterials) {
 
   // --- GRIME: transparent overlay with oil/rust/soot/dust. Skipped entirely for clean authority.
   if (profile.grime > 0.15) {
-    const grimeMat = getMaterial(`grime:${q(profile.grime)}:${pal.hull}`, () => {
-      const tex = getTexture(`grime:${pal.hull}:${q(profile.grime)}`, () =>
+    const grimeMat = getMaterial(`grime:${round2(profile.grime)}:${pal.hull}`, () => {
+      const tex = getTexture(`grime:${pal.hull}:${round2(profile.grime)}`, () =>
         makeGrimeTexture({ size: 256, seed: (seed ^ 0x51) & 0xffff, intensity: profile.grime }));
       return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
         map: tex, transparent: true, depthWrite: false,
@@ -1599,8 +1501,8 @@ function applyPaintProfile(ctx, e, chromeMaterials) {
 
   // --- REPAIR PATCHES: bolted plates over old battle damage (scarred veterans).
   if (profile.patches > 0.15) {
-    const patchMat = getMaterial(`patch:${q(profile.patches)}:${pal.hull}`, () => {
-      const tex = getTexture(`patch:${pal.hull}:${q(profile.patches)}`, () =>
+    const patchMat = getMaterial(`patch:${round2(profile.patches)}:${pal.hull}`, () => {
+      const tex = getTexture(`patch:${pal.hull}:${round2(profile.patches)}`, () =>
         makePatchTexture({ size: 256, seed: (seed ^ 0x73) & 0xffff, density: profile.patches }));
       return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
         map: tex, transparent: true, depthWrite: false,
@@ -1868,7 +1770,7 @@ function buildCapital(ctx) {
   const top = Math.max(0, towerTiers - 1);
   const collar = Math.max(0.06, W * (0.42 - top * 0.1) * 0.62);
   const ring = new THREE.Mesh(
-    getGeometry(`cap:ring:${q(collar)}`, () => new THREE.TorusGeometry(collar, Math.max(0.008, collar * 0.12), 6, 28)),
+    getGeometry(`cap:ring:${round2(collar)}`, () => new THREE.TorusGeometry(collar, Math.max(0.008, collar * 0.12), 6, 28)),
     getMaterial(`cap:ring-mat:${pal.accent}:soft`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       color: new THREE.Color(pal.accent).multiplyScalar(0.35),
       emissive: new THREE.Color(pal.accent),
@@ -2589,181 +2491,10 @@ function canonicalAstTypeId(typeId) {
   return AST_TYPE_ALIASES[id] || id;
 }
 
-function applyBoxAsteroidUvs(geometry, scaleU = 0.5, scaleV = 0.5) {
-  const pos = geometry.getAttribute('position');
-  const uv = geometry.getAttribute('uv');
-  if (!pos || !uv) return;
-  const ax = new THREE.Vector3(), bx = new THREE.Vector3(), cx = new THREE.Vector3();
-  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
-  const verts = [ax, bx, cx];
-  for (let i = 0; i + 2 < pos.count; i += 3) {
-    ax.fromBufferAttribute(pos, i);
-    bx.fromBufferAttribute(pos, i + 1);
-    cx.fromBufferAttribute(pos, i + 2);
-    e1.subVectors(bx, ax);
-    e2.subVectors(cx, ax);
-    fn.crossVectors(e1, e2);
-    const nx = Math.abs(fn.x), ny = Math.abs(fn.y), nz = Math.abs(fn.z);
-    for (let k = 0; k < 3; k++) {
-      const p = verts[k];
-      let uRaw, vRaw;
-      if (ny >= nx && ny >= nz) {
-        uRaw = p.x;
-        vRaw = fn.y >= 0 ? -p.z : p.z;
-      } else if (nx >= nz) {
-        uRaw = fn.x >= 0 ? -p.z : p.z;
-        vRaw = p.y;
-      } else {
-        uRaw = fn.z >= 0 ? p.x : -p.x;
-        vRaw = p.y;
-      }
-      uv.setXY(i + k, uRaw * scaleU + 0.5, vRaw * scaleV + 0.5);
-    }
-  }
-  uv.needsUpdate = true;
-}
-
-function transformCommonRockUvs(geometry, variantIdx) {
-  const uv = geometry.getAttribute('uv');
-  const transform = COMMON_ROCK_UV_TRANSFORMS[variantIdx];
-  if (!uv || !transform) return null;
-  const cosine = Math.cos(transform.rotation);
-  const sine = Math.sin(transform.rotation);
-  for (let index = 0; index < uv.count; index++) {
-    const centeredU = uv.getX(index) - 0.5;
-    const centeredV = uv.getY(index) - 0.5;
-    const rotatedU = centeredU * cosine - centeredV * sine;
-    const rotatedV = centeredU * sine + centeredV * cosine;
-    uv.setXY(
-      index,
-      rotatedU * transform.scale[0] + 0.5 + transform.offset[0],
-      rotatedV * transform.scale[1] + 0.5 + transform.offset[1],
-    );
-  }
-  uv.needsUpdate = true;
-  return transform;
-}
-
 function astDisplacedGeometry(typeId, def, variantIdx) {
   const key = `ast:geology-v7:${typeId}:${variantIdx}`;
-  return getGeometry(key, () => {
-    const geo = new THREE.IcosahedronGeometry(1, def.detail + 1);
-    const pos = geo.attributes.position;
-    const normal = geo.attributes.normal;
-    const isCommonRock = typeId === 'ast_common_rock';
-    const isIce = typeId === 'ast_icy';
-    const colors = isCommonRock ? new Float32Array(pos.count * 3) : null;
-    const geologyPbr = isCommonRock ? new Float32Array(pos.count * 4) : null;
-    const dominantRoleCounts = { matrix: 0, fracture: 0, regolith: 0, ferrite: 0 };
-    const responseRanges = {
-      ao: [Infinity, -Infinity],
-      roughness: [Infinity, -Infinity],
-      metalness: [Infinity, -Infinity],
-      normalStrength: [Infinity, -Infinity],
-      silhouetteRadius: [Infinity, -Infinity],
-    };
-    const v = new THREE.Vector3();
-    const surfaceNormal = new THREE.Vector3();
-    const rnd = mulberryLite(hashId(typeId) + variantIdx * 911);
-    // per-geometry random lattice offsets so each variant displaces differently but deterministically
-    const ox = rnd() * 100, oy = rnd() * 100, oz = rnd() * 100;
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      // Micro-breakup stays subordinate to the object-space fracture planes and strata fields.
-      surfaceNormal.copy(v).normalize();
-      let d = 0, amp = 1, f = 1.7;
-      for (let o = 0; o < 3; o++) {
-        d += amp * Math.sin(surfaceNormal.x * f * 3.1 + ox)
-          * Math.cos(surfaceNormal.y * f * 2.7 + oy)
-          * Math.sin(surfaceNormal.z * f * 3.3 + oz);
-        amp *= 0.5; f *= 2.0;
-      }
-      const silhouetteRadius = isCommonRock
-        ? geologySilhouetteRadius(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, variantIdx)
-        : geologyFamilySilhouette(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, def.variant, variantIdx);
-      const scale = isCommonRock
-        ? silhouetteRadius
-          + geologyDisplacement(surfaceNormal.x, surfaceNormal.y, surfaceNormal.z, variantIdx) * 1.9
-          + def.displace * d * 0.16
-        : silhouetteRadius + def.displace * d * 0.14;
-      v.multiplyScalar(Math.max(0.5, scale));
-      pos.setXYZ(i, v.x, v.y, v.z);
-      // Keep an intermediate radial normal for deterministic geology tone sampling. Final normals
-      // below are rebuilt directly from displaced triangle geometry across shared positions.
-      surfaceNormal.copy(v).normalize();
-      normal.setXYZ(i, surfaceNormal.x, surfaceNormal.y, surfaceNormal.z);
-      if (isCommonRock) {
-        const response = geologySurfaceResponse(
-          surfaceNormal.x,
-          surfaceNormal.y,
-          surfaceNormal.z,
-          variantIdx,
-        );
-        colors[i * 3] = response.baseColor[0];
-        colors[i * 3 + 1] = response.baseColor[1];
-        colors[i * 3 + 2] = response.baseColor[2];
-        geologyPbr[i * 4] = response.ao;
-        geologyPbr[i * 4 + 1] = response.roughness;
-        geologyPbr[i * 4 + 2] = response.metalness;
-        geologyPbr[i * 4 + 3] = response.normalStrength;
-        const dominantRole = Object.entries(response.roleWeights)
-          .reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
-        dominantRoleCounts[dominantRole]++;
-        for (const [field, value] of Object.entries({
-          ao: response.ao,
-          roughness: response.roughness,
-          metalness: response.metalness,
-          normalStrength: response.normalStrength,
-          silhouetteRadius,
-        })) {
-          responseRanges[field][0] = Math.min(responseRanges[field][0], value);
-          responseRanges[field][1] = Math.max(responseRanges[field][1], value);
-        }
-      }
-    }
-    normal.needsUpdate = true;
-    if (colors) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    if (geologyPbr) geo.setAttribute('sfGeologyPbr', new THREE.BufferAttribute(geologyPbr, 4));
-    // Box-projected UVs eliminate the spherical +/-Y polar pinch and meridian wrap seam on
-    // displaced icospheres while compensating for ROCK_FAMILY_REPEAT [4, 2] on family ores.
-    const isFamilyRock = def.variant === 'metal' || def.variant === 'crystal' || def.variant === 'exotic';
-    if (isCommonRock) applyBoxAsteroidUvs(geo, 0.52, 0.52);
-    else if (isFamilyRock) applyBoxAsteroidUvs(geo, 0.25, 0.5);
-    else applyBoxAsteroidUvs(geo, 0.5, 0.5);
-    const uvTransform = isCommonRock ? transformCommonRockUvs(geo, variantIdx) : null;
-    if (isCommonRock) {
-      // toCreasedNormals merges exclusively on quantized position, preserving smooth intra-plane
-      // normals across UV projection boundaries as well as crisp 34-degree geological fracture breaks.
-      const denseSmooth = toCreasedNormals(geo, THREE.MathUtils.degToRad(34));
-      denseSmooth.computeBoundingSphere();
-      denseSmooth.userData.spacefaceGeology = {
-        schema: 'spaceface.commonRockGeology.v4',
-        surfaceRevision: 'pooled-fracture-mineral-v5',
-        variantIndex: variantIdx,
-        variantName: COMMON_ROCK_VARIANTS[variantIdx].name,
-        materialRoles: Object.keys(COMMON_ROCK_MATERIAL_ROLES),
-        dominantRoleCounts,
-        responseRanges,
-        uvTransform,
-        deterministic: true,
-        pbrAttribute: 'sfGeologyPbr',
-        pbrAttributeChannels: ['ao', 'roughness', 'metalness', 'normalStrength'],
-        normalPolicy: '34-degree selective crease with smooth intra-plane normals',
-      };
-      return denseSmooth;
-    }
-    const creaseDegrees = isIce ? 30 : (def.variant === 'metal' || def.variant === 'exotic' ? 32 : def.variant === 'crystal' ? 34 : 38);
-    const surfaced = toCreasedNormals(geo, THREE.MathUtils.degToRad(creaseDegrees));
-    surfaced.computeBoundingSphere();
-    surfaced.userData.spacefaceGeology = {
-      schema: 'spaceface.asteroidSurfaceNormals.v1',
-      typeId,
-      variantIndex: variantIdx,
-      normalPolicy: `${creaseDegrees}-degree displaced-surface crease`,
-      deterministic: true,
-    };
-    return surfaced;
-  });
+  return getGeometry(key, () => buildAsteroidGeometry(
+    typeId, def, variantIdx, mulberryLite(hashId(typeId) + variantIdx * 911)));
 }
 
 const COMMON_ROCK_PBR_SHADER_KEY = 'spaceface-common-rock-geology-pbr-v5';
@@ -2985,7 +2716,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
   // sampling and shader inputs within the lifetime of the texture owner.
   const local = commonSurfaceReady && ownedSurface;
   if (!local && !tpFamily) return getMaterial(key, buildMaterial);
-  const pool = local ? ownedSurface.materials : _mat;
+  const pool = local ? ownedSurface.materials : sharedMaterials;
   const known = pool.get(key);
   if (known) return known;
   const source = buildMaterial();
@@ -3047,46 +2778,6 @@ export function upgradeFamilylessRockMaterials(root) {
   return count;
 }
 
-const _astVA = new THREE.Vector3();
-const _astVB = new THREE.Vector3();
-const _astVC = new THREE.Vector3();
-const _astCenter = new THREE.Vector3();
-const _astNormal = new THREE.Vector3();
-const _astTangent = new THREE.Vector3();
-const _astBitangent = new THREE.Vector3();
-const _astEdgeA = new THREE.Vector3();
-const _astEdgeB = new THREE.Vector3();
-const _astEdgeC = new THREE.Vector3();
-const _astEdgeTmp = new THREE.Vector3();
-const _astUp = new THREE.Vector3(0, 1, 0);
-
-function sampleAsteroidSurfaceFace(geo, faceIndex) {
-  const pos = geo.getAttribute('position');
-  const idx = geo.getIndex();
-  const base = faceIndex * 3;
-  const i0 = idx ? idx.getX(base) : base;
-  const i1 = idx ? idx.getX(base + 1) : base + 1;
-  const i2 = idx ? idx.getX(base + 2) : base + 2;
-  _astVA.fromBufferAttribute(pos, i0);
-  _astVB.fromBufferAttribute(pos, i1);
-  _astVC.fromBufferAttribute(pos, i2);
-  _astCenter.copy(_astVA).add(_astVB).add(_astVC).multiplyScalar(1 / 3);
-  _astEdgeA.subVectors(_astVB, _astVA);
-  _astEdgeB.subVectors(_astVC, _astVB);
-  _astEdgeC.subVectors(_astVA, _astVC);
-  _astNormal.crossVectors(_astEdgeA, _astEdgeTmp.subVectors(_astVC, _astVA)).normalize();
-  if (_astNormal.dot(_astCenter) < 0) _astNormal.negate();
-  const lenA = _astEdgeA.length(), lenB = _astEdgeB.length(), lenC = _astEdgeC.length();
-  let longest = _astEdgeA, maxLen = lenA;
-  if (lenB > maxLen) { longest = _astEdgeB; maxLen = lenB; }
-  if (lenC > maxLen) { longest = _astEdgeC; maxLen = lenC; }
-  _astTangent.copy(longest).normalize();
-  _astBitangent.crossVectors(_astTangent, _astNormal).normalize();
-  // Re-orthogonalize tangent against normal in case of tiny numerical drift.
-  _astTangent.crossVectors(_astNormal, _astBitangent).normalize();
-  return maxLen;
-}
-
 function buildCrystalShardMaterial(key, colorHex, emissiveHex, emissiveIntensity, metalness = 0.12) {
   return getMaterial(key, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color: new THREE.Color(colorHex),
@@ -3099,32 +2790,16 @@ function buildCrystalShardMaterial(key, colorHex, emissiveHex, emissiveIntensity
   }), SHARED_MATERIAL_ROLE.ROCK));
 }
 
-function pickCrystalClusterFaces(geo, count, rnd) {
-  const pos = geo.getAttribute('position');
-  const idx = geo.getIndex();
-  const faceCount = Math.floor((idx ? idx.count : (pos ? pos.count : 0)) / 3);
-  if (faceCount <= 0) return [];
-  // Prefer distinct azimuth sectors with upward/equatorial facing so crystal clusters always read
-  // cleanly from the top-down gameplay camera as well as when tumbling.
-  const chosen = [];
-  const used = new Set();
-  const baseYaw = rnd() * Math.PI * 2;
-  for (let slot = 0; slot < count; slot++) {
-    const targetYaw = baseYaw + (slot * (Math.PI * 2)) / count;
-    const tx = Math.cos(targetYaw), tz = Math.sin(targetYaw);
-    let bestFace = -1, bestScore = -Infinity;
-    for (let k = 0; k < 28; k++) {
-      const f = Math.floor(rnd() * faceCount);
-      if (used.has(f)) continue;
-      sampleAsteroidSurfaceFace(geo, f);
-      const horiz = _astNormal.x * tx + _astNormal.z * tz;
-      const upBias = slot < 2 ? _astNormal.y * 1.1 : _astNormal.y * 0.45;
-      const score = horiz + upBias;
-      if (score > bestScore) { bestScore = score; bestFace = f; }
-    }
-    if (bestFace >= 0) { used.add(bestFace); chosen.push(bestFace); }
-  }
-  return chosen;
+function shardResources(isExotic) {
+  return {
+    key: isExotic ? 'd:exotic_shard' : 'd:shard',
+    geometry: getGeometry('ast:shard', () => new THREE.OctahedronGeometry(0.18, 0)),
+    material: isExotic
+      ? buildCrystalShardMaterial('ast:exotic_shard', 0xd82e86, 0xa41c60, 0.62, 0.25)
+      : buildCrystalShardMaterial('ast:crystal_shard', 0x864cf4, 0x6226d6, 0.58, 0.12),
+    castShadow: false,
+    receiveShadow: false,
+  };
 }
 
 function buildAsteroid(e, ownedRockSurface) {
@@ -3134,7 +2809,8 @@ function buildAsteroid(e, ownedRockSurface) {
   const tint = e.data && e.data.tint; // optional sector tint override
   const substance = e.data && e.data.substance;
   const envMaterial = e.data && e.data.material;
-  const variantIdx = hashId(e.id) % 5; // 5 displacement variants per type, intact and chunk alike
+  const seed = hashId(e.id);
+  const variantIdx = seed % 5; // 5 displacement variants per type, intact and chunk alike
   // SHIFT-33: chunk/broken rocks carry data.isChunk (stamped by the mining split in
   // systems/mining.js and rupture fragments in systems/environmentMaterials.js). They keep
   // the hash-picked geometry variant above but wear the fresh-broken surface spec.
@@ -3170,54 +2846,9 @@ function buildAsteroid(e, ownedRockSurface) {
   }
   // Glossy faceted crystal clusters & exotic mineral blades erupting from rough dark host stone.
   if (!opticKind && (def.variant === 'crystal' || def.variant === 'exotic')) {
-    const rnd = mulberryLite(hashId(e.id));
-    const isExotic = def.variant === 'exotic';
-    const shardMat = isExotic
-      ? buildCrystalShardMaterial('ast:exotic_shard', 0xd82e86, 0xa41c60, 0.62, 0.25)
-      : buildCrystalShardMaterial('ast:crystal_shard', 0x864cf4, 0x6226d6, 0.58, 0.12);
-    const clusterCount = 3;
-    const perCluster = isExotic ? 3 : 4;
-    const anchorFaces = pickCrystalClusterFaces(geo, clusterCount, rnd);
-    const shardGeo = getGeometry('ast:shard', () => new THREE.OctahedronGeometry(0.18, 0));
-    const _clusterOffset = new THREE.Vector3();
-    for (let c = 0; c < anchorFaces.length; c++) {
-      sampleAsteroidSurfaceFace(geo, anchorFaces[c]);
-      const cx = _astCenter.x, cy = _astCenter.y, cz = _astCenter.z;
-      const nx = _astNormal.x, ny = _astNormal.y, nz = _astNormal.z;
-      const tx = _astTangent.x, ty = _astTangent.y, tz = _astTangent.z;
-      const bx = _astBitangent.x, by = _astBitangent.y, bz = _astBitangent.z;
-      for (let j = 0; j < perCluster; j++) {
-        const shard = new THREE.Mesh(shardGeo, shardMat);
-        const lead = j === 0;
-        const baseScale = lead
-          ? ((isExotic ? 0.92 : 1.02) + rnd() * 0.32)
-          : ((isExotic ? 0.55 : 0.62) + rnd() * 0.36);
-        const spread = lead ? 0 : (0.07 + rnd() * 0.08);
-        const ang = (j * 2.15) + rnd() * 0.8;
-        _clusterOffset.set(
-          tx * Math.cos(ang) * spread + bx * Math.sin(ang) * spread,
-          ty * Math.cos(ang) * spread + by * Math.sin(ang) * spread,
-          tz * Math.cos(ang) * spread + bz * Math.sin(ang) * spread,
-        );
-        // Seat each faceted crystal prism deep into the host fracture crevice so clusters erupt organically.
-        shard.position.set(cx, cy, cz)
-          .add(_clusterOffset)
-          .addScaledVector(_astNormal.set(nx, ny, nz), -0.04 * baseScale)
-          .multiplyScalar(R);
-        shard.quaternion.setFromUnitVectors(_astUp, _astNormal);
-        const splay = lead ? 0.22 : 0.58;
-        shard.rotateX((rnd() - 0.5) * splay);
-        shard.rotateZ((rnd() - 0.5) * splay);
-        shard.scale.set(
-          R * baseScale * (isExotic ? 0.68 : 0.86),
-          R * baseScale * (isExotic ? 2.05 : 1.78),
-          R * baseScale * (isExotic ? 0.68 : 0.86),
-        );
-        shard.userData.spacefaceTags = { greeble: true };
-        shard.userData.asteroidInstanceDetail = true;
-        g.add(shard);
-      }
-    }
+    const exotic = def.variant === 'exotic';
+    const shards = shardResources(exotic);
+    addCrystalClusters(g, geo, R, mulberryLite(seed), shards.geometry, shards.material, exotic);
   }
 
   if (opticKind) dressOpticCell(g, mesh, e, opticKind, variantIdx);
@@ -3233,57 +2864,6 @@ function buildAsteroid(e, ownedRockSurface) {
   return g;
 }
 
-/** The one steel every loose Foundry load wears, off the hall's worn sheet. */
-const foundryFreightMaterial = () => getMaterial('foundrytoy:freight-steel', () => stampSharedMaterialRole(wearSteelSheet(
-  new THREE.MeshStandardMaterial({
-    color: 0xe0dcd4, roughness: 1, metalness: 0, envMapIntensity: 0, // a closed hall has no sky to shine on its sides
-  })), SHARED_MATERIAL_ROLE.STATION));
-
-/**
- * The Foundry crane's steel billet (src/data/foundryArenaPlan.js FOUNDRY_BILLET): a square-section
- * ingot exactly on its floor collider's box (sg02's rock box, half extents 0.78 x 0.8 x 0.86 of the
- * radius), worn bolted steel with a clamp boss and banks of hot vents on the cheeks. The
- * Foundry set hangs the same build (same shared geometry and materials) on the crane's trolley when a
- * round clear takes the live load off the clamp, so the trolley carries it home without a blink.
- */
-export function buildFoundryBillet(e) {
-  const R = Math.max(6, Number(e.radius) || 40);
-  const g = new THREE.Group();
-  const hx = 0.78 * R, hy = 0.8 * R, hz = 0.86 * R;
-  const body = new THREE.Mesh(getGeometry('foundry:billet:' + R,
-    () => layBoxOnSheet(new THREE.BoxGeometry(2 * hx, 2 * hy, 2 * hz), STEEL.hub, STEEL.tooth)), foundryFreightMaterial());
-  body.castShadow = true;
-  body.receiveShadow = true;
-  g.add(body);
-  // Pairs of recessed slots in the clamp cheeks. A dark lip falls away to
-  // red heat with a few white pinches. The steel between them stays cold.
-  const vents = getGeometry('foundry:billet-vents:' + R, () => {
-    const positions = [], colors = [], indices = [];
-    for (const side of [-1, 1]) for (const end of [-1, 1]) {
-      for (let slot = 0; slot < 4; slot++) {
-        const x = side * .8 * hx;
-        const z = end * (.43 + slot * .125) * hz;
-        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
-          const k = positions.length / 3;
-          const heat = (1 - Math.abs(i) * .5) * (1 - .5 * Math.abs(j)) * (.6 + .36 * Math.sin(slot * 5 + side * end));
-          positions.push(x + i * .072 * hx + j * .016 * hx, hy + .12, z + j * .026 * hz);
-          colors.push(.003 + heat, .004 + heat ** 2, .006 + heat ** 3);
-          if (i > -2 && j > -2) indices.push(k - 6, k - 1, k, k, k - 5, k - 6);
-        }
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.setIndex(indices);
-    return geo;
-  });
-  g.add(new THREE.Mesh(vents, getMaterial('foundry:vent-heat',
-    () => new THREE.MeshBasicMaterial({ color: foundryCoreColor(), vertexColors: true }))));
-  g.userData.kind = 'prop';
-  g.userData.roomToy = 'billet';
-  return g;
-}
 
 /** Kiln's loose freight. The same spray tag reads from above and from either end. */
 export function buildFoundrySpillCrate(e) {
@@ -3880,7 +3460,7 @@ function buildGate(e, pal) {
   }
 
   // Animate: pulse blinkers. Ring spin, portal swirl, and hub glow live in infrastructureMotion.
-  animateGate(outerRing, blinkers);
+  animateStation(outerRing, blinkers);
   // Gates carry the faction's paint profile too (grimy frontier jump-rings vs pristine chrome
   // core gates) so the world reads consistently across stations and travel infrastructure.
   applyStructureProfile(g, pal, R, hashId(e.id));
@@ -3907,23 +3487,6 @@ function gateHullMaterial(pal, isWormhole) {
     }), SHARED_MATERIAL_ROLE.STATION);
   });
 }
-
-// Blinkers only — inner-ring spin, portal swirl, and hub-glow breath are owned by
-// infrastructureMotion (sim-time, player-approach reactive, reduced-motion aware). Wall-clock
-// absolute writes here ran after the tracker every render pass and silently defeated it.
-function animateGate(host, blinkers) {
-  if (!host || !blinkers.length) return;
-  host.frustumCulled = false;
-  host.onBeforeRender = () => {
-    const t = nowSec();
-    for (let i = 0; i < blinkers.length; i++) {
-      const b = blinkers[i], bl = b.userData.blink;
-      const on = (((t * bl.hz + bl.phase) % 1) + 1) % 1 > 0.5 ? 1 : 0.25;
-      b.material.emissiveIntensity = bl.base * (0.18 + 0.82 * on);
-    }
-  };
-}
-
 
 function addStationSolidity(g, R, material) {
   // The fallback ring needs a load-bearing floor below the flight plane, not a
@@ -3969,7 +3532,7 @@ function buildStation(e) {
     const geoBuilder = () => (i % 2 === 0
       ? new THREE.CylinderGeometry(0.10, 0.12, 0.20, 6)
       : new THREE.CylinderGeometry(0.12, 0.10, 0.18, 8));
-    const box = new THREE.Mesh(getGeometry(`stat:gb${i}`, geoBuilder), m);
+    const box = new THREE.Mesh(getGeometry(`stat:gb${i % 2}`, geoBuilder), m);
     box.userData.spacefaceTags = { greeble: true };
     const a = (i / 8) * Math.PI * 2;
     box.position.set(Math.cos(a) * R * (0.35 + rnd() * 0.2), (rnd() - 0.5) * R * 0.5, Math.sin(a) * R * (0.35 + rnd() * 0.2));
@@ -4129,40 +3692,27 @@ function isCreditChipEntity(e) {
   return d.kind === 'credit_chip' || d.kind === 'credits';
 }
 
-// Minted salvage-rights chit: a short hexagonal token with a raised stamp and rim.
-// Top-down it reads as a coin; from the side it has thickness. Not a recolored
-// ore octahedron and not a camera-facing glow card.
+function mergePickupPieces(parts, name) {
+  const merged = mergeCompatibleGeometries(parts);
+  for (const part of parts) part.dispose();
+  if (!merged) throw new Error(name + ' geometry could not be merged');
+  return merged;
+}
+
+function pickupFinish(key, color, emissive, emissiveIntensity, metalness, roughness) {
+  return getMaterial(key, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color, emissive, emissiveIntensity, metalness, roughness,
+  }), SHARED_MATERIAL_ROLE.HULL));
+}
+
+// Minted salvage-rights chit with a raised stamp and rim.
 function buildCreditChip(e) {
   const R = Math.max(1.4, Number(e && e.radius) || 2.2);
   const g = new THREE.Group();
-  const bodyMat = getMaterial('creditchip:body', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xd4aa54,
-    emissive: 0x5c3a0e,
-    emissiveIntensity: 0.42,
-    metalness: 0.88,
-    roughness: 0.24,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const rimMat = getMaterial('creditchip:rim', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x5a4220,
-    emissive: 0x1a1004,
-    emissiveIntensity: 0.12,
-    metalness: 0.78,
-    roughness: 0.42,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const stampMat = getMaterial('creditchip:stamp', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xf6d884,
-    emissive: 0xb87a1c,
-    emissiveIntensity: 0.85,
-    metalness: 0.74,
-    roughness: 0.2,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const insetMat = getMaterial('creditchip:inset', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x2a2112,
-    emissive: 0x6a4810,
-    emissiveIntensity: 0.35,
-    metalness: 0.55,
-    roughness: 0.38,
-  }), SHARED_MATERIAL_ROLE.HULL));
+  const bodyMat = pickupFinish('creditchip:body', 0xd4aa54, 0x5c3a0e, 0.42, 0.88, 0.24);
+  const rimMat = pickupFinish('creditchip:rim', 0x5a4220, 0x1a1004, 0.12, 0.78, 0.42);
+  const stampMat = pickupFinish('creditchip:stamp', 0xf6d884, 0xb87a1c, 0.85, 0.74, 0.20);
+  const insetMat = pickupFinish('creditchip:inset', 0x2a2112, 0x6a4810, 0.35, 0.55, 0.38);
 
   const stack = new THREE.Group();
   stack.name = 'CreditChipStack';
@@ -4178,11 +3728,8 @@ function buildCreditChip(e) {
         new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot),
         new THREE.Vector3(scale, scale, scale)),
     ));
-    const merged = mergeCompatibleGeometries(parts);
     source.dispose();
-    for (const part of parts) part.dispose();
-    if (!merged) throw new Error('credit chip stack geometry could not be merged');
-    return merged;
+    return mergePickupPieces(parts, 'credit chip stack');
   });
   const chip = new THREE.Mesh(chipGeo, bodyMat);
   chip.name = 'CreditChipBody';
@@ -4238,10 +3785,6 @@ const CARGO_AMBER_PLACARD = '#ffaa2b';
 const SCRAP_WARM_METAL_ALBEDO = 0xd9a86c;
 const SCRAP_WARM_METAL_GLINT = '#a86c28';
 
-function isSwarmRepairEntity(e) {
-  return isRepairCanisterEntity(e);
-}
-
 // A pulse keeps its own intensity when drawn directly. The pickup instance
 // batch borrows the original shared finish and transports just that scalar.
 function pickupPulseMaterial(base) {
@@ -4276,29 +3819,13 @@ function buildSwarmRepairCell(e) {
   const R = Math.max(1.4, Number(e && e.radius) || 2.2);
   const g = new THREE.Group();
   g.name = 'SF_SwarmRepairCell';
-  const shell = getMaterial('swarmrepair:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xc2d2c6, emissive: 0x16281e, emissiveIntensity: 0.28,
-    metalness: 0.44, roughness: 0.46,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const band = getMaterial('swarmrepair:band', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x38423c, emissive: 0x0a140f, emissiveIntensity: 0.25,
-    metalness: 0.74, roughness: 0.40,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const weld = getMaterial('swarmrepair:weld', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x202b25, emissive: new THREE.Color('#f2fff8'), emissiveIntensity: 2.4,
-    metalness: 0.1, roughness: 0.3,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  // CX-093: green-white lit band wrapping the canister waist so repair canisters read from any angle.
-  const litBand = pickupPulseMaterial(getMaterial('swarmrepair:litband', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xdcfff2, emissive: new THREE.Color(REPAIR_BAND_GLOW), emissiveIntensity: 2.6,
-    metalness: 0.12, roughness: 0.22,
-  }), SHARED_MATERIAL_ROLE.HULL)));
-  // The crown cross is the heal mark; the material is cloned per drop so the breathe below
-  // never paints a sibling cell (same per-entity clone convention as the gem glint).
-  const cross = pickupPulseMaterial(getMaterial('swarmrepair:cross', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x0c2218, emissive: new THREE.Color(SWARM_REPAIR_GLOW), emissiveIntensity: 2.0,
-    metalness: 0.15, roughness: 0.4,
-  }), SHARED_MATERIAL_ROLE.HULL)));
+  const shell = pickupFinish('swarmrepair:shell', 0xc2d2c6, 0x16281e, 0.28, 0.44, 0.46);
+  const band = pickupFinish('swarmrepair:band', 0x38423c, 0x0a140f, 0.25, 0.74, 0.40);
+  const weld = pickupFinish('swarmrepair:weld', 0x202b25, '#f2fff8', 2.4, 0.1, 0.3);
+  const litBand = pickupPulseMaterial(
+    pickupFinish('swarmrepair:litband', 0xdcfff2, REPAIR_BAND_GLOW, 2.6, 0.12, 0.22));
+  const cross = pickupPulseMaterial(
+    pickupFinish('swarmrepair:cross', 0x0c2218, SWARM_REPAIR_GLOW, 2.0, 0.15, 0.4));
 
   const body = new THREE.Group();
   body.name = 'SwarmRepairCellBody';
@@ -4310,23 +3837,17 @@ function buildSwarmRepairCell(e) {
     return m;
   };
   // The static barrel/lid and clamp bands each share one material and move as one body.
-  const mergeRepairPieces = (parts) => {
-    const merged = mergeCompatibleGeometries(parts);
-    for (const part of parts) part.dispose();
-    if (!merged) throw new Error('repair cell geometry could not be merged');
-    return merged;
-  };
   // Squat barrel on a planted flange — the upright stance is half the identity at a glance.
-  add('swarmrepair:shell-pair', () => mergeRepairPieces([
+  add('swarmrepair:shell-pair', () => mergePickupPieces([
     new THREE.CylinderGeometry(0.46, 0.54, 0.66, 10).translate(0, -0.02, 0),
     new THREE.CylinderGeometry(0.5, 0.45, 0.18, 10).translate(0, 0.37, 0),
-  ]), shell, 'SwarmRepairBarrel');
+  ], 'repair cell'), shell, 'SwarmRepairBarrel');
   add('swarmrepair:flange', () => new THREE.CylinderGeometry(0.64, 0.7, 0.12, 10),
     band, 'SwarmRepairFootFlange', [0, -0.37, 0]);
-  add('swarmrepair:band-pair', () => mergeRepairPieces([
+  add('swarmrepair:band-pair', () => mergePickupPieces([
     new THREE.TorusGeometry(0.52, 0.05, 6, 18).rotateX(Math.PI / 2).translate(0, -0.16, 0),
     new THREE.TorusGeometry(0.52, 0.05, 6, 18).rotateX(Math.PI / 2).translate(0, 0.14, 0),
-  ]), band, 'SwarmRepairClampBandLo');
+  ], 'repair cell'), band, 'SwarmRepairClampBandLo');
   // Green-white lit band recessed between the two gunmetal clamp bands (CX-093).
   const litBandMesh = add('swarmrepair:litband', () => new THREE.CylinderGeometry(0.535, 0.565, 0.22, 12),
     litBand, 'SwarmRepairLitBand', [0, -0.01, 0]);
@@ -4372,14 +3893,9 @@ function buildPowerChargeCell(e) {
   const g = new THREE.Group();
   g.name = 'SF_PowerChargeCell';
 
-  const housingMat = getMaterial('powercharge:housing', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x2c3040, emissive: 0x0e081c, emissiveIntensity: 0.24,
-    metalness: 0.84, roughness: 0.30,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const coreMat = pickupPulseMaterial(getMaterial('powercharge:core', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x3c146c, emissive: new THREE.Color(POWER_CHARGE_VIOLET), emissiveIntensity: 2.8,
-    metalness: 0.12, roughness: 0.18,
-  }), SHARED_MATERIAL_ROLE.HULL)));
+  const housingMat = pickupFinish('powercharge:housing', 0x2c3040, 0x0e081c, 0.24, 0.84, 0.30);
+  const coreMat = pickupPulseMaterial(
+    pickupFinish('powercharge:core', 0x3c146c, POWER_CHARGE_VIOLET, 2.8, 0.12, 0.18));
 
   const body = new THREE.Group();
   body.name = 'PowerChargeCellBody';
@@ -4396,10 +3912,7 @@ function buildPowerChargeCell(e) {
       strut.translate(Math.cos(a) * 0.48, -0.01, Math.sin(a) * 0.48);
       parts.push(strut);
     }
-    const merged = mergeCompatibleGeometries(parts);
-    for (const part of parts) part.dispose();
-    if (!merged) throw new Error('power charge housing geometry could not be merged');
-    return merged;
+    return mergePickupPieces(parts, 'power charge housing');
   });
   const housing = new THREE.Mesh(housingGeo, housingMat);
   housing.name = 'PowerChargeHousing';
@@ -4417,9 +3930,7 @@ function buildPowerChargeCell(e) {
       geo.dispose();
       return flat;
     });
-    const merged = mergeCompatibleGeometries(parts);
-    for (const part of parts) part.dispose();
-    if (!merged) throw new Error('power charge core geometry could not be merged');
+    const merged = mergePickupPieces(parts, 'power charge core');
     merged.computeBoundingSphere();
     return merged;
   });
@@ -4467,7 +3978,13 @@ function swarmDropCartridgeGeometry() {
   const lens = new THREE.CylinderGeometry(0.42, 0.42, 0.08, 18, 1, false).translate(0, 0.22, 0);
   const clampL = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(-0.61, 0, 0);
   const clampR = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(0.61, 0, 0);
-  return mergeCompatibleGeometries([slab, lens, clampL, clampR], { useGroups: true });
+  // Three submits one draw per group. Both clamps use the slab finish.
+  const shellCount = slab.index.count + clampL.index.count + clampR.index.count;
+  const lensCount = lens.index.count;
+  const cartridge = mergePickupPieces([slab, clampL, clampR, lens], 'swarm drop');
+  cartridge.addGroup(0, shellCount, 0);
+  cartridge.addGroup(shellCount, lensCount, 1);
+  return cartridge;
 }
 
 function buildSwarmDrop(e) {
@@ -4485,7 +4002,7 @@ function buildSwarmDrop(e) {
   }), SHARED_MATERIAL_ROLE.HULL)));
   const body = new THREE.Mesh(
     getGeometry('swarmdrop:cartridge:v1', swarmDropCartridgeGeometry),
-    [shell, lens, shell, shell],
+    [shell, lens],
   );
   body.name = 'SwarmDropCartridge';
   body.scale.setScalar(R * 1.4);
@@ -4512,7 +4029,7 @@ function buildPickup(e) {
   // the warning regardless of which spawn path dropped it.
   if (e.data && (e.data.volatileClass || e.data.volatileLamp)) return buildVolatilePod(e);
   if (isPowerChargeEntity(e)) return buildPowerChargeCell(e);
-  if (isSwarmRepairEntity(e)) return buildSwarmRepairCell(e);
+  if (isRepairCanisterEntity(e)) return buildSwarmRepairCell(e);
   if (e.data && (e.data.freightCustodyPod || e.data.kind === 'cargo')) {
     const canister = buildPayload(e);
     canister.userData.kind = 'pickup';
@@ -4987,22 +4504,8 @@ export function asteroidPoolWarmResources() {
         receiveShadow: true,
       });
     }
-    if (def.variant === 'crystal') {
-      resources.push({
-        key: 'd:shard',
-        geometry: getGeometry('ast:shard', () => new THREE.OctahedronGeometry(0.18, 0)),
-        material: buildCrystalShardMaterial('ast:crystal_shard', 0x864cf4, 0x6226d6, 0.58, 0.12),
-        castShadow: false,
-        receiveShadow: false,
-      });
-    } else if (def.variant === 'exotic') {
-      resources.push({
-        key: 'd:exotic_shard',
-        geometry: getGeometry('ast:shard', () => new THREE.OctahedronGeometry(0.18, 0)),
-        material: buildCrystalShardMaterial('ast:exotic_shard', 0xd82e86, 0xa41c60, 0.62, 0.25),
-        castShadow: false,
-        receiveShadow: false,
-      });
+    if (def.variant === 'crystal' || def.variant === 'exotic') {
+      resources.push(shardResources(def.variant === 'exotic'));
     }
   }
   for (const res of opticCellPoolResources((variant) => {
@@ -5159,211 +4662,6 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
   ];
 }
 
-function isLod0Primitive(primitive) {
-  const lod = primitive && primitive.tags && primitive.tags.lod;
-  if (lod && String(lod).toLowerCase() !== 'lod0') return false;
-  const name = String(primitive && primitive.name || '');
-  if (/LOD[12][_-]/i.test(name)) return false;
-  return true;
-}
-
-export function instantiatePackagedPrimitives(record, parent, options = {}) {
-  const it = instantiatePackagedPrimitivesSteps(record, parent, options);
-  for (;;) { const step = it.next(); if (step.done) return step.value; }
-}
-
-// Stepped twin of the flat-primitive mint above: a hulk record's hundreds of
-// primitives pace at strides inside a commit leg instead of minting atomically.
-// Warmth passes set includeAllLods: a dedicated lod1/lod2 file's primitives carry
-// the non-lod0 tag themselves, and filtering them would warm an empty holder.
-// The flat-primitive mount replays the same decoded package the instance route
-// exposes, so the boundary stamp belongs here too: the opening census's
-// productionBoundary walk finds `spacefaceRenderPackage` on descendants (D157) —
-// it runs first so a suspended walk still leaves the provenance visible to any
-// intervening census.
-export function* instantiatePackagedPrimitivesSteps(record, parent, options = {}, tmp = new THREE.Matrix4()) {
-  const includeAllLods = options && options.includeAllLods === true;
-  if (parent && record?.renderPackage?.packageBounds) {
-    parent.userData.packageBounds = record.renderPackage.packageBounds;
-    parent.userData.tierBounds = includeAllLods ? null : record.renderPackage.tierBounds;
-  }
-  if (parent && parent.userData && !parent.userData.spacefaceRenderPackage) {
-    const pkg = record && record.renderPackage || null;
-    const assetId = (pkg && pkg.assetId) || (record && record.assetId) || null;
-    if (assetId) {
-      parent.userData.spacefaceRenderPackage = {
-        assetId,
-        contentHash: (pkg && pkg.contentHash) || null,
-      };
-    }
-  }
-  if (isFlightStaticRenderPackageEligible(record)) {
-    const materialized = yield* materializeFlightStaticPackagePrimitivesSteps(record, parent, {
-      includeAllLods,
-    });
-    if (materialized) return;
-  }
-  const primitives = (record && record.primitives) || [];
-  // Same-material opaque leaves collapse into one mesh (shared cached geometry per record):
-  // a hulk fragment is ~50 leaves over ~12 materials. The flat route bakes every transform
-  // and binds no pivots, so nothing addresses a leaf by name.
-  const mergeable = includeAllLods ? null : new Map();
-  const sourceGeometries = primitives.map((primitive) => primitive && primitive.geometry).filter(Boolean);
-  const detachedSource = sourceGeometries.some(isPackageGeometryDetached);
-  const releaseSourceCpu = retainPackageGeometryCpu(sourceGeometries);
-  try {
-    for (let i = 0; i < primitives.length; i++) {
-      if (i > 0 && (i % 128) === 0) yield;
-      const primitive = primitives[i];
-      if (!primitive || !primitive.geometry || !primitive.material) continue;
-      if (!includeAllLods && !isLod0Primitive(primitive)) continue;
-      if (primitive.matrix && primitive.matrix.isMatrix4) tmp.copy(primitive.matrix);
-      else if (Array.isArray(primitive.matrix) && primitive.matrix.length === 16) tmp.fromArray(primitive.matrix);
-      else tmp.identity();
-      // A mirrored leaf relies on three flipping the front face from the mesh matrix; baked vertices would not.
-      // A detached source has no CPU arrays to bake: keep the leaf on its shared geometry so the
-      // residency restore path refills it before any draw.
-      if (mergeable && !detachedSource && tmp.determinant() > 0 && isMergeablePackagedPrimitive(primitive)) {
-        let list = mergeable.get(primitive.material);
-        if (!list) { list = []; mergeable.set(primitive.material, list); }
-        list.push({ primitive, matrix: tmp.clone() });
-        continue;
-      }
-      const mesh = new THREE.Mesh(primitive.geometry, primitive.material);
-      mesh.name = primitive.name || 'PackagedPrimitive';
-      mesh.applyMatrix4(tmp);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      parent.add(mesh);
-    }
-    if (!mergeable) return;
-    for (const [material, list] of mergeable) {
-      yield;
-      const merged = list.length > 1 && !detachedSource ? mergedPackagedGeometry(record, material, list) : null;
-      if (merged) {
-        const mesh = new THREE.Mesh(merged, material);
-        mesh.name = `${list[0].primitive.name || 'PackagedPrimitive'}+${list.length}`;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
-        continue;
-      }
-      for (const { primitive, matrix } of list) {
-        const mesh = new THREE.Mesh(primitive.geometry, primitive.material);
-        mesh.name = primitive.name || 'PackagedPrimitive';
-        mesh.applyMatrix4(matrix);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
-      }
-    }
-  } finally {
-    releaseSourceCpu();
-  }
-}
-
-function isMergeablePackagedPrimitive(primitive) {
-  const material = primitive.material, geometry = primitive.geometry;
-  if (Array.isArray(material) || !geometry.isBufferGeometry || !geometry.getAttribute('position')) return false;
-  if (material.transparent === true || material.depthWrite === false || material.blending !== THREE.NormalBlending
-      || (material.transmission || 0) > 0) return false;
-  if (geometry.groups.length > 0 || geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity) return false;
-  if (geometry.getAttribute('skinIndex') || (geometry.morphAttributes && geometry.morphAttributes.position)) return false;
-  if (/collision/i.test(String(primitive.name || ''))) return false;
-  return true;
-}
-
-// Cached per decoded record + material so every wreck of one file shares a single GPU upload.
-// A bounded LRU really disposes the oldest; a disposed entry still drawn just re-uploads.
-const _packagedMergeCache = new WeakMap();
-const _packagedMergeLru = [];
-const PACKAGED_MERGE_LRU_MAX = 96;
-
-function mergedPackagedGeometry(record, material, list) {
-  if (!record || typeof record !== 'object') return null;
-  let byMaterial = _packagedMergeCache.get(record);
-  if (!byMaterial) { byMaterial = new Map(); _packagedMergeCache.set(record, byMaterial); }
-  const sig = `${list.length}:${list.map((item) => item.primitive.name).join('|')}`;
-  let entry = byMaterial.get(material);
-  if (entry && entry.sig === sig) return entry.geometry;
-  const geometry = mergePackagedLeafGeometries(list);
-  if (!geometry) return null;
-  geometry.userData = { ...(geometry.userData || {}), spacefaceSharedAsset: true };
-  const realDispose = geometry.dispose.bind(geometry);
-  geometry.dispose = () => {};
-  entry = { sig, geometry, realDispose };
-  byMaterial.set(material, entry);
-  _packagedMergeLru.push(entry);
-  if (_packagedMergeLru.length > PACKAGED_MERGE_LRU_MAX) {
-    const old = _packagedMergeLru.shift();
-    try { old.realDispose(); } catch (_) { /* best effort */ }
-  }
-  return geometry;
-}
-
-const _mergeV = new THREE.Vector3();
-const _mergeN = new THREE.Vector3();
-const _mergeNormalMatrix = new THREE.Matrix3();
-
-// Bakes each leaf's matrix into float vertex data. Reads through getX() so quantized
-// (normalized Int16/Int8) glTF attributes decode instead of clamping.
-function mergePackagedLeafGeometries(list) {
-  const first = list[0].primitive.geometry;
-  const names = Object.keys(first.attributes).sort();
-  const indexed = !!first.index;
-  let vertexTotal = 0, indexTotal = 0;
-  for (const { primitive } of list) {
-    const g = primitive.geometry;
-    const other = Object.keys(g.attributes).sort();
-    if (other.length !== names.length || other.some((n, i) => n !== names[i]) || !!g.index !== indexed) return null;
-    for (const n of names) {
-      const a = g.attributes[n];
-      if (a.isInterleavedBufferAttribute === true || a.itemSize !== first.attributes[n].itemSize) return null;
-    }
-    vertexTotal += g.attributes.position.count;
-    if (indexed) indexTotal += g.index.count;
-  }
-  if (vertexTotal > 4000000) return null;
-  const out = {};
-  for (const n of names) out[n] = new Float32Array(vertexTotal * first.attributes[n].itemSize);
-  const index = indexed ? new Uint32Array(indexTotal) : null;
-  let vOffset = 0, iOffset = 0;
-  for (const { primitive, matrix } of list) {
-    const g = primitive.geometry;
-    const count = g.attributes.position.count;
-    _mergeNormalMatrix.getNormalMatrix(matrix);
-    for (const n of names) {
-      const a = g.attributes[n], size = a.itemSize, dst = out[n];
-      for (let v = 0; v < count; v++) {
-        const o = (vOffset + v) * size;
-        if (n === 'position') {
-          _mergeV.set(a.getX(v), a.getY(v), a.getZ(v)).applyMatrix4(matrix);
-          dst[o] = _mergeV.x; dst[o + 1] = _mergeV.y; dst[o + 2] = _mergeV.z;
-        } else if (n === 'normal') {
-          _mergeN.set(a.getX(v), a.getY(v), a.getZ(v)).applyMatrix3(_mergeNormalMatrix).normalize();
-          dst[o] = _mergeN.x; dst[o + 1] = _mergeN.y; dst[o + 2] = _mergeN.z;
-        } else if (n === 'tangent' && size === 4) {
-          _mergeN.set(a.getX(v), a.getY(v), a.getZ(v)).transformDirection(matrix);
-          dst[o] = _mergeN.x; dst[o + 1] = _mergeN.y; dst[o + 2] = _mergeN.z; dst[o + 3] = a.getW(v);
-        } else {
-          for (let c = 0; c < size; c++) dst[o + c] = c === 0 ? a.getX(v) : c === 1 ? a.getY(v) : c === 2 ? a.getZ(v) : a.getW(v);
-        }
-      }
-    }
-    if (indexed) {
-      const src = g.index;
-      for (let k = 0; k < src.count; k++) index[iOffset + k] = src.getX(k) + vOffset;
-      iOffset += src.count;
-    }
-    vOffset += count;
-  }
-  const merged = new THREE.BufferGeometry();
-  for (const n of names) merged.setAttribute(n, new THREE.BufferAttribute(out[n], first.attributes[n].itemSize));
-  if (index) merged.setIndex(new THREE.BufferAttribute(index, 1));
-  merged.computeBoundingBox();
-  merged.computeBoundingSphere();
-  return merged;
-}
 
 export function fitPackagedGroup(group, targetRadius) {
   if (!group) return;
@@ -6673,6 +5971,47 @@ function consolidateWreckDrawCalls(group) {
   }
 }
 
+// Ordnance has a flat, closed set of parts. Bake the stationary mounts once,
+// leaving the root under flight motion and the named actuators under their
+// pose writer. World matrices still follow every turn of the body.
+function fixPropMounts(root, moving) {
+  for (const part of root.children) {
+    if (moving.includes(part)) continue;
+    part.updateMatrix();
+    part.matrixAutoUpdate = false;
+  }
+}
+
+function bindArmedProp(root, entity, moving, pose) {
+  fixPropMounts(root, moving);
+  let armed = null;
+  root.userData.updateRuntimeState = (current, now) => {
+    const next = current?.data?.armed === true;
+    const changed = armed !== next;
+    if (changed) root.userData.visualArmed = armed = next;
+    pose(next, Number.isFinite(now) ? now : 0, changed);
+  };
+  root.userData.updateRuntimeState(entity, 0);
+  return root;
+}
+
+// The crown's interleaved paddles and horns occupy two cycles of four
+// quarter-turns. The emitter uses one cycle with four equal radii.
+function orbitMineParts(parts, spin, radius, oddRadius = radius) {
+  for (let i = 0; i < 4; i++) {
+    const part = parts[i];
+    const a = i * Math.PI / 2 + spin;
+    const r = i % 2 ? oddRadius : radius;
+    part.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    part.rotation.y = -a;
+    const twin = parts[i + 4];
+    if (twin) {
+      twin.position.copy(part.position);
+      twin.rotation.y = -a;
+    }
+  }
+}
+
 function buildMine(e) {
   const R = Math.max(1, Number(e && e.radius) || 6);
   const g = new THREE.Group();
@@ -6824,52 +6163,27 @@ function buildMine(e) {
     new THREE.CylinderGeometry(0.028, 0.036, 0.14, 6).translate(-0.10, 0.0, 0),
     new THREE.ConeGeometry(0.075, 0.18, 8).rotateZ(-Math.PI / 2).translate(0.04, 0.0, 0),
   ]));
+  const crown = [];
   for (let i = 0; i < 4; i++) {
-    const angle = i * Math.PI / 2;
     const vane = new THREE.Mesh(vaneGeometry, casing);
     vane.name = `MineSensorVane_${i + 1}`;
-    vane.position.set(Math.cos(angle) * 0.67, 0, Math.sin(angle) * 0.67);
-    vane.rotation.y = -angle;
-    g.add(vane);
     const tip = new THREE.Mesh(tipGeometry, exposed);
     tip.name = `MineProximityAntenna_${i + 1}`;
-    tip.position.set(Math.cos(angle) * 0.96, 0, Math.sin(angle) * 0.96);
-    tip.rotation.y = -angle;
-    g.add(tip);
+    g.add(vane, tip);
+    crown.push(vane, tip);
   }
-  g.scale.setScalar(R);
   g.userData.kind = 'mine';
   g.userData.interactionKind = 'combat-mine';
   g.userData.visualLanguage = 'armored-proximity-mine';
-  const mineVanes = [];
-  for (const child of g.children) {
-    if (child.name && (child.name.indexOf('MineSensorVane') === 0
-        || child.name.indexOf('MineProximityAntenna') === 0)) {
-      mineVanes.push(child);
-    }
-  }
   const minePhase = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-  let visualArmed = null;
   let armedAt = -1;
-  g.userData.updateRuntimeState = (entity, now) => {
-    const nextArmed = entity?.data?.armed === true;
-    const t = Number.isFinite(now) ? now : 0;
-    if (nextArmed !== visualArmed) {
-      visualArmed = nextArmed;
+  return bindArmedProp(g, e, [...crown, lens], (nextArmed, t, changed) => {
+    if (changed) {
       lens.material = nextArmed ? warningArmed : warningSafe;
       lens.scale.setScalar(nextArmed ? 1 : 0.82);
-      g.userData.visualArmed = nextArmed;
       if (nextArmed) armedAt = t;
     }
-    // Sensor sweep: vanes and proximity tips orbit the hull once the field goes live.
-    const spin = nextArmed ? t * 0.55 + minePhase : 0;
-    for (let i = 0; i < mineVanes.length; i++) {
-      const v = mineVanes[i];
-      const a = (i % 4) * Math.PI / 2 + spin;
-      const r = v.name.indexOf('MineProximityAntenna') === 0 ? 0.96 : 0.67;
-      v.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-      v.rotation.y = -a;
-    }
+    if (changed || nextArmed) orbitMineParts(crown, nextArmed ? t * 0.55 + minePhase : 0, 0.67, 0.96);
     // Arm pop: the pressure hull snaps a brief swell as the field spins up.
     let pop = 1;
     if (nextArmed && armedAt >= 0) {
@@ -6877,9 +6191,7 @@ function buildMine(e) {
       if (age < 0.5) pop = 1 + 0.10 * Math.exp(-age * 8);
     }
     g.scale.setScalar(R * pop);
-  };
-  g.userData.updateRuntimeState(e, 0);
-  return g;
+  });
 }
 
 // SF-10 vector mine (type 'vectormine'). A compact IMPULSE emitter — deliberately distinct from the
@@ -6930,20 +6242,25 @@ function buildVectorMine(e) {
   // Emitter arms carry material groups: the blade + root boss stay machined shell while only the
   // nozzle cone takes the armed/safe emitter material — the field lights the tips, not a glowing
   // pinwheel.
-  const finGeo = getGeometry('vmine:emitter-v2', () => mergeCompatibleGeometries([
-    new THREE.BoxGeometry(0.38, 0.07, 0.15),
-    new THREE.CylinderGeometry(0.055, 0.07, 0.11, 6).rotateZ(Math.PI / 2).translate(-0.22, 0, 0),
-    new THREE.ConeGeometry(0.065, 0.15, 6).rotateZ(-Math.PI / 2).translate(0.235, 0, 0),
-  ], { useGroups: true }));
-  const emitters = [];
+  const finGeo = getGeometry('vmine:emitter-v2', () => {
+    const geometry = mergeCompatibleGeometries([
+      new THREE.BoxGeometry(0.38, 0.07, 0.15),
+      new THREE.CylinderGeometry(0.055, 0.07, 0.11, 6).rotateZ(Math.PI / 2).translate(-0.22, 0, 0),
+      new THREE.ConeGeometry(0.065, 0.15, 6).rotateZ(-Math.PI / 2).translate(0.235, 0, 0),
+    ], { useGroups: true });
+    // Blade and boss are contiguous shell triangles. Submit them together
+    // while keeping the hardware stream's nozzle material at slot two.
+    const [blade, boss, nozzle] = geometry.groups;
+    blade.count += boss.count;
+    geometry.groups = [blade, nozzle];
+    return geometry;
+  });
+  const fins = [];
   for (let i = 0; i < 4; i++) {
-    const angle = i * Math.PI / 2;
     const fin = new THREE.Mesh(finGeo, [shell, shell, emitterSafe]);
     fin.name = `VectorMineEmitter_${i + 1}`;
-    fin.position.set(Math.cos(angle) * 0.62, 0, Math.sin(angle) * 0.62);
-    fin.rotation.y = -angle;
     g.add(fin);
-    emitters.push(fin);
+    fins.push(fin);
   }
   // Arming pip rides a short mast above the cradle — a beacon, not a floating shard.
   const mast = new THREE.Mesh(
@@ -6957,40 +6274,21 @@ function buildVectorMine(e) {
   pip.name = 'VectorMineArmingPip';
   pip.position.y = 0.36;
   g.add(pip);
-  emitters.push(pip);
   g.scale.setScalar(R);
   g.userData.kind = 'vectormine';
   g.userData.interactionKind = 'impulse-mine';
   g.userData.visualLanguage = 'radial-impulse-emitter';
   const vmPhase = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-  const vmFins = emitters.slice(0, 4); // pip is emitters[4]
-  let visualArmed = null;
-  g.userData.updateRuntimeState = (entity, now) => {
-    const nextArmed = entity?.data?.armed === true;
-    const t = Number.isFinite(now) ? now : 0;
-    if (nextArmed !== visualArmed) {
-      visualArmed = nextArmed;
-      for (const m of emitters) {
-        m.material = Array.isArray(m.material)
-          ? [shell, shell, nextArmed ? emitterArmed : emitterSafe]
-          : (nextArmed ? emitterArmed : emitterSafe);
-      }
-      g.userData.visualArmed = nextArmed;
-    }
-    // Armed: the radial emitter fins orbit the core — a live field generator visibly spinning —
-    // and the arming pip rides a slow bob on top.
+  return bindArmedProp(g, e, [...fins, pip, core], (nextArmed, t, changed) => {
+    if (changed) {
+      pip.material = nextArmed ? emitterArmed : emitterSafe;
+      for (const fin of fins) fin.material = [shell, shell, pip.material];
+    } else if (!nextArmed) return;
     const spin = nextArmed ? t * 0.9 + vmPhase : 0;
-    for (let i = 0; i < vmFins.length; i++) {
-      const fin = vmFins[i];
-      const a = i * Math.PI / 2 + spin;
-      fin.position.set(Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62);
-      fin.rotation.y = -a;
-    }
+    orbitMineParts(fins, spin, 0.62);
     pip.position.y = 0.36 + (nextArmed ? Math.sin(t * 3.1 + vmPhase) * 0.05 : 0);
     core.rotation.y = spin * 1.6;
-  };
-  g.userData.updateRuntimeState(e, 0);
-  return g;
+  });
 }
 
 // Closed-list props (charge, bomb, mass seed, snare anchor) are resident actors: the shape is built
@@ -7061,15 +6359,9 @@ function bindImpulseCharge(g, e) {
   const statusStrip = g.getObjectByName('ImpulseChargeArmingStrip');
   g.scale.setScalar(R);
   const chargePhase = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-  let visualArmed = null;
-  g.userData.updateRuntimeState = (entity, now) => {
-    const nextArmed = entity?.data?.armed === true;
-    const t = Number.isFinite(now) ? now : 0;
-    if (nextArmed !== visualArmed) {
-      visualArmed = nextArmed;
-      statusStrip.material = nextArmed ? armed : safe;
-      g.userData.visualArmed = nextArmed;
-    }
+  return bindArmedProp(g, e, [body, statusStrip], (nextArmed, t, changed) => {
+    if (changed) statusStrip.material = nextArmed ? armed : safe;
+    else if (!nextArmed) return;
     // A live charge hums: status strip breathes on x, and the pressure body carries a tiny
     // high-frequency shiver so "armed" reads in silhouette, not just color.
     if (nextArmed) {
@@ -7079,9 +6371,7 @@ function bindImpulseCharge(g, e) {
       statusStrip.scale.set(0.72, 1, 1);
       body.position.y = 0;
     }
-  };
-  g.userData.updateRuntimeState(e, 0);
-  return g;
+  });
 }
 
 // PQ-011 / SF-11 deployable anchor Mass Seed (type 'massSeed'). A contained-mass/frame-lock
@@ -7182,6 +6472,8 @@ function bindMassSeed(g, e) {
   }
   g.scale.setScalar(R);
 
+  fixPropMounts(g, [ring, beacon, ...struts, ...pylons]);
+
   // Phase-driven pose. Wall-clock eases are render-only (the sim contract allows cosmetic render
   // time); all STATE comes from entity.data.massSeedState. No per-frame allocation.
   let lastPhase = null;
@@ -7192,7 +6484,8 @@ function bindMassSeed(g, e) {
   g.userData.updateRuntimeState = (entity, now) => {
     const seedState = entity && entity.data && entity.data.massSeedState;
     const phase = seedState && seedState.phase || 'travel';
-    if (phase !== lastPhase) {
+    const entered = phase !== lastPhase;
+    if (entered) {
       lastPhase = phase;
       phaseWallT = Number.isFinite(now) ? now : 0;
       phaseStartDeploy = deploy;
@@ -7200,20 +6493,25 @@ function bindMassSeed(g, e) {
     const t = Number.isFinite(now) ? Math.max(0, now - phaseWallT) : 1;
     // Strut deployment target per phase: 0 folded (travel/collapse), 1 deployed (locked anchor),
     // partial in the frame-lock spin-up and the expiry warning (an unmistakable silhouette delta).
-    let deployTarget = 0;
-    let beaconMat = beaconDim;
-    let gyroSpin = 0;
-    if (phase === 'locking') { deployTarget = 1; beaconMat = beaconDim; gyroSpin = 6; }
-    else if (phase === 'active') { deployTarget = 1; beaconMat = beaconActive; }
-    else if (phase === 'warning') { deployTarget = 0.82; beaconMat = beaconWarning; }
+    const deployTarget = phase === 'locking' || phase === 'active' ? 1 : phase === 'warning' ? 0.82 : 0;
+    if (entered) {
+      beacon.material = phase === 'active' ? beaconActive : phase === 'warning' ? beaconWarning : beaconDim;
+      beacon.scale.setScalar(phase === 'warning' ? 1.25 : 1);
+      for (const chevron of chevrons) chevron.visible = phase === 'travel';
+      g.userData.visualPhase = phase;
+      if (phase !== 'locking') ring.rotation.y = 0;
+    }
+    if (phase === 'locking') ring.rotation.y = t * 6;
     // Continue from the last rendered pose, including an unfinished lock ease. Restarting from
     // zero folds the live anchor on activation and makes the warning retract then reopen.
-    deploy = phase === 'travel' || phase === 'collapsing'
+    const next = phase === 'travel' || phase === 'collapsing'
       ? 0
       : phaseStartDeploy + (deployTarget - phaseStartDeploy) * ease(t / 0.35);
+    if (!entered && next === deploy) return;
+    deploy = next;
+    const radius = 0.34 + deploy * 0.44;
     for (const strut of struts) {
       const a = strut.userData.anchorAngle;
-      const radius = 0.34 + deploy * 0.44;
       strut.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
       strut.rotation.y = -a;
       strut.scale.x = 0.72 + deploy * 0.62;
@@ -7223,12 +6521,7 @@ function bindMassSeed(g, e) {
       pylon.position.set(Math.cos(a) * (0.5 + deploy * 0.2), -0.28 - deploy * 0.14, Math.sin(a) * (0.5 + deploy * 0.2));
       pylon.scale.setScalar(Math.max(0.001, deploy));
     }
-    ring.rotation.y = gyroSpin > 0 ? t * gyroSpin : 0;
     ring.scale.setScalar(0.9 + deploy * 0.2);
-    beacon.material = beaconMat;
-    beacon.scale.setScalar(phase === 'warning' ? 1.25 : 1);
-    for (const chevron of chevrons) chevron.visible = phase === 'travel';
-    g.userData.visualPhase = phase;
   };
   g.userData.updateRuntimeState(e, 0);
   return g;
@@ -7573,36 +6866,32 @@ function bindBomb(g, e) {
   const R = Math.max(0.6, Number(e && e.data && e.data.visualRadius) || 1.4);
   const { dim, armed } = bombPipMaterials(payloadId);
   const pip = g.getObjectByName(BOMB_PIP_NODE[payloadId] || BOMB_PIP_NODE.bomb_frag);
+  const moving = [pip];
   let animate = null;
   if (payloadId === 'bomb_singularity') {
     const gyroA = g.getObjectByName('NeutronSlugGyroA'), gyroB = g.getObjectByName('NeutronSlugGyroB');
     const core = g.getObjectByName('NeutronSlugCore');
-    animate = (now) => {
-      const t = Number.isFinite(now) ? now * 0.001 : 0;
+    moving.push(gyroA, gyroB, core);
+    animate = (t) => {
       gyroA.rotation.z = t * 3.1;
       gyroB.rotation.x = Math.PI / 2 + t * 2.2;
       core.rotation.y = t * 1.4;
     };
   } else if (payloadId === 'bomb_goo') {
     const bladder = g.getObjectByName('TarburstBladder');
-    animate = (now) => {
-      const t = Number.isFinite(now) ? now * 0.001 : 0;
-      bladder.scale.set(1.15 + Math.sin(t * 5) * 0.05, 0.8 - Math.sin(t * 5) * 0.04, 1.15 + Math.sin(t * 5) * 0.05);
+    moving.push(bladder);
+    animate = (t) => {
+      const pulse = Math.sin(t * 5);
+      bladder.scale.set(1.15 + pulse * 0.05, 0.8 - pulse * 0.04, 1.15 + pulse * 0.05);
     };
   }
   g.scale.setScalar(R);
-  let visualArmed = null;
-  g.userData.updateRuntimeState = (entity, now) => {
-    if (animate) animate(now);
-    const nextArmed = entity?.data?.armed === true;
-    if (nextArmed === visualArmed) return;
-    visualArmed = nextArmed;
-    if (pip) pip.material = nextArmed ? armed : dim;
-    if (pip) pip.scale.setScalar(nextArmed ? 1.18 : 1);
-    g.userData.visualArmed = nextArmed;
-  };
-  g.userData.updateRuntimeState(e, 0);
-  return g;
+  return bindArmedProp(g, e, moving, (nextArmed, now, changed) => {
+    if (animate) animate(now * 0.001);
+    if (!changed || !pip) return;
+    pip.material = nextArmed ? armed : dim;
+    pip.scale.setScalar(nextArmed ? 1.18 : 1);
+  });
 }
 
 // PQ-030 Transverse Snare endpoint. The two compact forged brackets use both hue and silhouette
@@ -7651,6 +6940,7 @@ function buildMasslineSnareAnchorShape(endpoint) {
 }
 
 function bindMasslineSnareAnchor(g, e) {
+  fixPropMounts(g, []);
   g.scale.setScalar(snareRadius(e));
   return g;
 }
@@ -8036,52 +7326,9 @@ function remainMesh(parent, geoKey, geoBuild, material, name, pos, rotY, extra =
   return m;
 }
 
-// PERF-03: these payload groups' leaves never move relative to their root — the ordnance
-// tumble and every intake/scoop pose writer transforms the group, no leaf — so every
-// same-material leaf batch bakes into one content-keyed merged geometry (shared across
-// same-spec entities, like the primitive cache). The authored leaf meshes stay mounted,
-// hidden: each body still reads as its composed pieces to any presenter that walks the
-// recipe, while the field pays one draw per material per body instead of one per leaf.
-// Transparent glass keeps its own leaves — batch candidates already exclude it.
-function consolidateStaticGroupDrawCalls(g) {
-  g.updateMatrixWorld(true);
-  const groups = new Map();
-  for (const child of g.children) {
-    if (!isBatchCandidate(child)) continue;
-    const key = batchKey(child, g);
-    let rec = groups.get(key);
-    if (!rec) {
-      rec = { parent: g, material: child.material, renderOrder: child.renderOrder || 0, meshes: [], vertexCount: 0 };
-      groups.set(key, rec);
-    }
-    rec.meshes.push(child);
-    const pos = child.geometry.getAttribute('position');
-    rec.vertexCount += child.geometry.index ? child.geometry.index.count : (pos ? pos.count : 0);
-  }
-  for (const rec of groups.values()) {
-    if (rec.meshes.length < BATCH_MIN_MESHES || rec.vertexCount <= 0) continue;
-    let mergedMesh;
-    try {
-      const geometry = mergeMeshGeometries(rec);
-      if (!geometry) continue;
-      mergedMesh = new THREE.Mesh(geometry, rec.material);
-      retainStaticBatchGeometryForObject(mergedMesh);
-      mergedMesh.name = 'sf-static-merge';
-      mergedMesh.renderOrder = rec.renderOrder;
-      mergedMesh.userData.staticMerge = true;
-      if (rec.meshes.some((m) => m.castShadow)) mergedMesh.castShadow = true;
-      if (rec.meshes.some((m) => m.receiveShadow)) mergedMesh.receiveShadow = true;
-      g.add(mergedMesh);
-      for (const mesh of rec.meshes) mesh.visible = false;
-    } catch (_) {
-      if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
-      releaseStaticBatchGeometryForObject(mergedMesh);
-      if (mergedMesh && mergedMesh.geometry
-        && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
-        mergedMesh.geometry.dispose();
-      }
-    }
-  }
+function consolidateStaticGroupDrawCalls(root) {
+  root.updateMatrixWorld(true);
+  mergeStaticGroups(root, 'payload');
 }
 
 // husk_shards — a mite's chipped carapace: a scatter of thin jagged flakes plus one splinter.
@@ -8915,19 +8162,9 @@ function buildPayload(e) {
 // WebGL context restore: the module-level caches hold CPU-side geometry/material/texture
 // descriptors, but externally loaded images and any GPU upload handles may be stale. Clear them
 // so the next build() re-creates fresh Three objects against the restored context.
-function disposeMapValues(map) {
-  for (const obj of map.values()) {
-    if (!obj) continue;
-    try { if (typeof obj.dispose === 'function') obj.dispose(); } catch (_) { /* ignore */ }
-  }
-  map.clear();
-}
-
 export function invalidateVisualFactoryCaches() {
   _pendingVolatileMaterials.clear();
-  disposeMapValues(_tex);
-  disposeMapValues(_geo);
-  disposeMapValues(_mat);
+  disposeSharedVisualResources(_tex);
   SHIP_ENV_MAP = null;
 }
 

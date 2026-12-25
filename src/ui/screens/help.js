@@ -18,7 +18,7 @@
 
 import { menuBackLabel } from '../orrery/menuPrint.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../../data/ships.js';
 import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META, FACTION_BY_ID } from '../../data/factions.js';
@@ -1209,9 +1209,9 @@ export const helpScreen = {
     pinBtn.dataset.action = 'help-pin-hull';
     pinBtn.addEventListener('click', pin);
     const paint = (swing) => {
-      const s = SHIPS.find((x) => x.id === this._ship);
+      const s = SHIP_BY_ID.get(this._ship);
       if (!s) return;
-      const pinned = SHIPS.find((x) => x.id === this._pin) || s;
+      const pinned = SHIP_BY_ID.get(this._pin) || s;
       dial.set({ ship: s, pinned, swing });
       reading.innerHTML = '';
       const name = el('h2', 'orr-help-reading__name', s.name);

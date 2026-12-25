@@ -233,14 +233,14 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
   // the fixed neighbourhood range, where the old fwidth(y) term re-derived gradient energy per
   // pixel per frame and pooled/unpooled under any subpixel drift (the "congealing clumps" the
   // owner reported 2026-09-21). Bright cores stay unfiltered.
-  vec3 sampleSpaceIllustratedSceneBounded(sampler2D sceneTexture, vec2 uv, vec2 uvMax, out float outEdgeDetail) {
-    vec2 texel = 1.0 / vec2(textureSize(sceneTexture, 0));
-    vec2 hi = max(uvMax - texel * 0.5, vec2(0.0));
-    vec3 c = texture2D(sceneTexture, clamp(uv, vec2(0.0), hi)).rgb;
-    vec3 rgbNW = texture2D(sceneTexture, clamp(uv + texel * vec2(-1.0, 1.0), vec2(0.0), hi)).rgb;
-    vec3 rgbNE = texture2D(sceneTexture, clamp(uv + texel, vec2(0.0), hi)).rgb;
-    vec3 rgbSW = texture2D(sceneTexture, clamp(uv - texel, vec2(0.0), hi)).rgb;
-    vec3 rgbSE = texture2D(sceneTexture, clamp(uv + texel * vec2(1.0, -1.0), vec2(0.0), hi)).rgb;
+  vec3 sampleSpaceIllustratedSceneBounded(sampler2D sceneTexture, vec2 uv, out float outEdgeDetail) {
+    // The scene fills its allocation. CLAMP_TO_EDGE handles the four fixed
+    // and four adaptive taps, even when the lens bends the centre UV.
+    vec3 c = texture2D(sceneTexture, uv).rgb;
+    vec3 rgbNW = textureOffset(sceneTexture, uv, ivec2(-1, 1)).rgb;
+    vec3 rgbNE = textureOffset(sceneTexture, uv, ivec2( 1, 1)).rgb;
+    vec3 rgbSW = textureOffset(sceneTexture, uv, ivec2(-1,-1)).rgb;
+    vec3 rgbSE = textureOffset(sceneTexture, uv, ivec2( 1,-1)).rgb;
     float lumaNW = dot(rgbNW, vec3(0.2126, 0.7152, 0.0722));
     float lumaNE = dot(rgbNE, vec3(0.2126, 0.7152, 0.0722));
     float lumaSW = dot(rgbSW, vec3(0.2126, 0.7152, 0.0722));
@@ -256,23 +256,29 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     // edges read smeared, not drawn: the gate firmed up so faint gradients keep their authored
     // pixel, and the resolve span tightened from ±8 to ±6 texels so a real edge still resolves
     // but no longer reaches as far along itself.
+    // The colour target has just level zero. Explicit LOD keeps the four
+    // optional reads independent of derivatives across the branch boundary.
     if (contrast > max(0.016, lumaMax * 0.12)) {
       vec2 dir = vec2(
         -((lumaNW + lumaNE) - (lumaSW + lumaSE)),
         ((lumaNW + lumaSW) - (lumaNE + lumaSE)));
       float dirReduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125);
       float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
-      dir = clamp(dir * rcpDirMin, -6.0, 6.0) * texel;
+      dir = clamp(dir * rcpDirMin, -6.0, 6.0) * (1.0 / vec2(textureSize(sceneTexture, 0)));
       vec3 rgbA = 0.5 * (
-        texture2D(sceneTexture, clamp(uv + dir * (1.0 / 3.0 - 0.5), vec2(0.0), hi)).rgb +
-        texture2D(sceneTexture, clamp(uv + dir * (2.0 / 3.0 - 0.5), vec2(0.0), hi)).rgb);
+        textureLod(sceneTexture, uv + dir * (1.0 / 3.0 - 0.5), 0.0).rgb +
+        textureLod(sceneTexture, uv + dir * (2.0 / 3.0 - 0.5), 0.0).rgb);
       vec3 rgbB = rgbA * 0.5 + 0.25 * (
-        texture2D(sceneTexture, clamp(uv + dir * -0.5, vec2(0.0), hi)).rgb +
-        texture2D(sceneTexture, clamp(uv + dir * 0.5, vec2(0.0), hi)).rgb);
+        textureLod(sceneTexture, uv + dir * -0.5, 0.0).rgb +
+        textureLod(sceneTexture, uv + dir * 0.5, 0.0).rgb);
       float lumaB = dot(rgbB, vec3(0.2126, 0.7152, 0.0722));
       resolved = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
     }
+    if (uLookInk == 0.0) return resolved;
     float y = dot(resolved, vec3(0.2126, 0.7152, 0.0722));
+    // Both the edge and the four shadow ramps are zero here. The resolved
+    // luma can lie outside the input range, so bound its rise separately.
+    if (max(contrast, y - lumaMin) < 0.15 * (0.035 + y)) return resolved;
     float solid = smoothstep(0.008, 0.045, y) * (1.0 - smoothstep(0.8, 1.8, y));
     if (solid < 0.002) return resolved;
     float ink = smoothstep(0.28, 0.85, contrast / (0.08 + y));
@@ -439,15 +445,15 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     vec3 color = mix(clamp(hdr, 0.0, 1.0), filmic, acesAmount);
     // Broad perceptual value steps unify photographed sky and authored 3D. Blend the
     // shoulders so movement does not turn into flickering hard posterization.
-    float inkY = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    float inkValue = sqrt(max(inkY, 0.0));
-    float inkStep = inkValue * 7.0;
-    float inkBand = (floor(inkStep) + smoothstep(0.28, 0.72, fract(inkStep))) / 7.0;
-    // The surface shader owns strong bands. A softer screen finish preserves painted skies,
-    // thin markings and moving highlights rather than quantizing those a second time.
-    float inkMix = 0.24 * uLookInk * smoothstep(0.035, 0.12, inkValue);
-    float inkPaint = mix(inkValue, inkBand, inkMix);
-    color *= (inkY > 0.00001 ? inkPaint * inkPaint / inkY : 1.0);
+    if (uLookInk != 0.0) {
+      float inkY = dot(color, vec3(0.2126, 0.7152, 0.0722));
+      float inkValue = sqrt(max(inkY, 0.0));
+      float inkStep = inkValue * 7.0;
+      float inkBand = (floor(inkStep) + smoothstep(0.28, 0.72, fract(inkStep))) / 7.0;
+      float inkMix = 0.24 * uLookInk * smoothstep(0.035, 0.12, inkValue);
+      float inkPaint = mix(inkValue, inkBand, inkMix);
+      color *= (inkY > 0.00001 ? inkPaint * inkPaint / inkY : 1.0);
+    }
     color = applySpacePostPresentation(color,
       uv, gradeAmount, toeAmount, vignetteAmount);
     vec3 srgb = spaceLinearToSrgb(color);
@@ -589,27 +595,19 @@ export const BLOOM_PYRAMID_NORM = 1.32;
 
 // --- GLSL (inlined as strings; no external shader files) -------------------------------------
 
-// Shared vertex shader for every fullscreen pass: a [-1..1] quad straight to clip space, UV 0..1.
-
-
-// GR-1: 5-tap bilinear-gather downsample. On pyramid level 0 (full→½) the bright-pass threshold/knee
-// is applied per tap via uBright=1.0; deeper levels pass through (uBright=0.0). One parametric shader
-// serves every level. The center + 4 corners pattern (a cross-box hybrid) approximates a wider gaussian
-// than a plain 2×2 box while staying one cheap fragment pass per level.
+// Thirteen taps per level. Only the first level extracts bright sources and
+// weights the overlapping boxes by luminance.
 export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D tDiffuse;
-  uniform vec2 uTexel;     // 1.0 / allocated source size (content packed at origin)
-  uniform vec2 uUvScale;   // contentSize / allocatedSize — remaps vUv into the active sub-rect
-  uniform vec2 uUvOffset;  // usually (0,0); content origin in texture UV
+  uniform vec2 uTexel;     // sample spacing in source UVs (two texels on the compact first pass)
   uniform float uThreshold;
   uniform float uKnee;
   uniform float uBright;   // 1.0 = apply bright-pass (level 0 only), 0.0 = passthrough
 
   ${HALL_SHAFT_GLSL}
   vec3 brightPass(vec3 c) {
-    c = max(c, vec3(0.0)); // guard against negative/NaN leaking into the pyramid
     float l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), max(c.r, max(c.g, c.b)) * 0.82);
     // Karis quadratic soft knee: continuous C1 transition across the threshold with zero step discontinuity
     float rq = clamp(l - uThreshold + uKnee, 0.0, 2.0 * uKnee);
@@ -619,53 +617,75 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
     return c * scale;
   }
 
-  // Sample and (optionally) bright-pass in one step so the deepest taps are already thresholded.
-  // Taps clamp inside the active content sub-rect so a dyn-res frame never gathers stale texels.
   vec3 tap(vec2 uv) {
-    vec3 c = texture2D(tDiffuse, clamp(uv, uUvOffset, uUvOffset + uUvScale - uTexel * 0.5)).rgb;
-    return uBright > 0.5 ? brightPass(c) : max(c, vec3(0.0));
+    return max(texture2D(tDiffuse, uv).rgb, vec3(0.0));
   }
 
   // Karis average (Brian Karis, "Real Shading in Unreal Engine 4"): on the first level each 2x2
   // group is weighted by 1/(1+luma), so a single sub-pixel spark cannot flash the whole halo on and
   // off as it crosses texels. Deeper levels are already smooth and use the plain average.
   float karisWeight(vec3 c) {
-    return uBright > 0.5 ? 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722))) : 1.0;
+    return 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722)));
   }
 
-  void main() {
+  vec3 downsample() {
     // LOOK-04: the 13-tap downsample from Jimenez, "Next Generation Post Processing in Call of Duty:
     // Advanced Warfare" (SIGGRAPH 2014) — the filter Unreal and HDRP bloom are built on. Five
     // overlapping 2x2 boxes (one centre box at 0.5, four corner boxes at 0.125) give a wide,
     // round, alias-free footprint instead of a box that shimmers and squares off.
-    // Dyn-res content lives in a viewport sub-rect of a max-sized target; uTexel is one allocated
-    // texel in texture UV (equal to one content pixel when packed at the origin).
-    vec2 base = vUv * uUvScale + uUvOffset;
-    vec2 t = uTexel;
-    vec3 a = tap(base + t * vec2(-2.0, -2.0));
-    vec3 b = tap(base + t * vec2( 0.0, -2.0));
-    vec3 c = tap(base + t * vec2( 2.0, -2.0));
-    vec3 d = tap(base + t * vec2(-1.0, -1.0));
-    vec3 e = tap(base + t * vec2( 1.0, -1.0));
-    vec3 f = tap(base + t * vec2(-2.0,  0.0));
-    vec3 g = tap(base);
-    vec3 h = tap(base + t * vec2( 2.0,  0.0));
-    vec3 i = tap(base + t * vec2(-1.0,  1.0));
-    vec3 j = tap(base + t * vec2( 1.0,  1.0));
-    vec3 k = tap(base + t * vec2(-2.0,  2.0));
-    vec3 l = tap(base + t * vec2( 0.0,  2.0));
-    vec3 m = tap(base + t * vec2( 2.0,  2.0));
+    // Each target is allocated at its exact size, including odd levels.
+    // Share five coordinates per axis across the thirteen taps. ClampToEdge
+    // handles the low edge; the compact first pass stops a full texel inside
+    // the high edge, so retain its half-stride limit.
+    vec2 endUv = 1.0 - uTexel * 0.5;
+    vec2 lo = vUv - 2.0 * uTexel;
+    vec2 nearLo = vUv - uTexel;
+    vec2 midUv = min(vUv, endUv);
+    vec2 nearHi = min(vUv + uTexel, endUv);
+    vec2 hi = min(vUv + 2.0 * uTexel, endUv);
+    vec3 a = tap(lo);
+    vec3 b = tap(vec2(midUv.x, lo.y));
+    vec3 c = tap(vec2(hi.x, lo.y));
+    vec3 d = tap(nearLo);
+    vec3 e = tap(vec2(nearHi.x, nearLo.y));
+    vec3 f = tap(vec2(lo.x, midUv.y));
+    vec3 g = tap(midUv);
+    vec3 h = tap(vec2(hi.x, midUv.y));
+    vec3 i = tap(vec2(nearLo.x, nearHi.y));
+    vec3 j = tap(nearHi);
+    vec3 k = tap(vec2(lo.x, hi.y));
+    vec3 l = tap(vec2(midUv.x, hi.y));
+    vec3 m = tap(hi);
+    if (uBright > 0.5) {
+      // Luminance is a convex combination of RGB, and the other term
+      // is only 82% of peak. Below the knee all thirteen outputs must
+      // be zero. Leave slack at the boundary for highp rounding.
+      vec3 top = max(max(a, b), max(c, d));
+      vec3 mid = max(max(e, f), max(g, h));
+      vec3 low = max(max(i, j), max(k, l));
+      vec3 peak = max(max(top, mid), max(low, m));
+      if (uKnee >= 0.0 && max(peak.r, max(peak.g, peak.b)) < (uThreshold - uKnee) * 0.999) return vec3(0.0);
+      a = brightPass(a); b = brightPass(b); c = brightPass(c);
+      d = brightPass(d); e = brightPass(e); f = brightPass(f);
+      g = brightPass(g); h = brightPass(h); i = brightPass(i);
+      j = brightPass(j); k = brightPass(k); l = brightPass(l); m = brightPass(m);
+    }
     vec3 g0 = (d + e + i + j) * 0.25;
     vec3 g1 = (a + b + f + g) * 0.25;
     vec3 g2 = (b + c + g + h) * 0.25;
     vec3 g3 = (f + g + k + l) * 0.25;
     vec3 g4 = (g + h + l + m) * 0.25;
+    if (uBright <= 0.5) return g0 * 0.5 + g1 * 0.125 + g2 * 0.125 + g3 * 0.125 + g4 * 0.125;
     float w0 = 0.5 * karisWeight(g0);
     float w1 = 0.125 * karisWeight(g1);
     float w2 = 0.125 * karisWeight(g2);
     float w3 = 0.125 * karisWeight(g3);
     float w4 = 0.125 * karisWeight(g4);
-    vec3 sum = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / max(w0 + w1 + w2 + w3 + w4, 1e-5);
+    return (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / max(w0 + w1 + w2 + w3 + w4, 1e-5);
+  }
+
+  void main() {
+    vec3 sum = downsample();
     if (uHallGain > 0.0) sum += hallRay(vUv);
     gl_FragColor = vec4(sum, 1.0);
   }
@@ -681,19 +701,18 @@ export const BLOOM_UPSAMPLE_FRAG = /* glsl */`
   varying vec2 vUv;
   uniform sampler2D tDiffuse; // the coarser level, already holding everything below it
   uniform vec2 uTexel;        // 1.0 / allocated size of the coarser level
-  uniform vec2 uUvScale;      // coarser level contentSize / allocatedSize
   uniform float uScatter;
 
   vec3 tapUp(vec2 uv) {
-    return texture2D(tDiffuse, clamp(uv, vec2(0.0), uUvScale - uTexel * 0.5)).rgb;
+    return texture2D(tDiffuse, uv).rgb;
   }
 
   void main() {
     // At fractional texel phase f, the 1:2:1 tent over linearly sampled
     // texels has weights (1-f, 2-f, 1+f, f) / 4 on the four source texels.
     // Pair adjacent weights so the sampler interpolates each pair. Using
-    // the actual phase also handles odd pyramid sizes and content subrects.
-    vec2 pixel = vUv * uUvScale / uTexel - 0.5;
+    // the actual phase also handles odd pyramid sizes. ClampToEdge folds outer pairs.
+    vec2 pixel = vUv / uTexel - 0.5;
     vec2 f = fract(pixel);
     vec2 center = floor(pixel) + 0.5;
     vec2 right = 1.0 + 2.0 * f;

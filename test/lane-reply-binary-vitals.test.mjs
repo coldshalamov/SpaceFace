@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
-import { createRenderTable, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createRenderTableWriter } from '../src/core/renderTable.js';
 import { createRenderVitalEvents, entityVitalsOf } from '../src/runtime/laneSimulationService.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { applyEntityVitals, applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
 
-for (const transfer of [false, true]) test(`live ${transfer ? 'posted' : 'shared'} dials travel with poses, cold changes with exact-life events`, t => {
+test('live dials travel with poses, cold changes with exact-life events', t => {
   const posts = [];
   let receive;
   const view = { entityList: [], entities: new Map(), settings: { controls: { mouse: {} } }, input: {}, meta: { seed: 1 },
@@ -17,14 +17,11 @@ for (const transfer of [false, true]) test(`live ${transfer ? 'posted' : 'shared
     channelFactory: () => ({ post: m => posts.push(m), onMessage(h) { receive = h; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  const init = { ...posts[0] };
-  if (transfer) { init.eventRing = { spillOnly: true }; delete init.renderTable; }
+  const init = posts[0];
   const harness = createLeanWorkerHarness({ init });
-  const table = transfer ? createRenderTable({ transfer, capacity: 32 }) : init.renderTable;
   const vitals = createRenderVitalEvents();
-  const writer = createRenderTableWriter(table, { vitals });
-  receive({ kind: 'ready', seq: init.seq, leanTransport: { ...harness.ready,
-    renderTable: true, renderRoster: true, transferRoster: transfer } });
+  const writer = createRenderTableWriter(init.renderTable, { vitals });
+  receive({ kind: 'ready', seq: init.seq, leanTransport: harness.ready });
   const ship = { type: 'ship', id: 5, occupantGeneration: 8, pos: { x: 9, y: 0, z: 1 }, vel: { x: 3, z: 4 },
     rot: 1, bank: 0, pitch: 0, angVel: 0, hull: 90, hullMax: 100, shield: 0, shieldMax: 23, cap: 2, capMax: 20,
     heat: 0, heatMax: 100, fuel: 0, fuelMax: 40, alive: true, collides: true, radius: 5, mass: 51, team: 2,
@@ -42,16 +39,9 @@ for (const transfer of [false, true]) test(`live ${transfer ? 'posted' : 'shared
     deliver([{ entityId: e.id, type: e.type, occupantGeneration: e.occupantGeneration, alive: true,
       x: e.pos.x, z: e.pos.z, radius: e.radius, vitals: entityVitalsOf(e), data: e.data }], []);
   }
-  let buffer;
   function publish() {
     state.simTime = ++state.tick / 60;
     assert.equal(writer.writeTick(state, state.tick, state.simTime, 0, journal), 1);
-    if (transfer) {
-      const next = writer.takeTransfer(buffer);
-      if (buffer) assert.equal(next, buffer);
-      buffer = next;
-      receive({ kind: 'poseTable', buffer: next });
-    }
     lane.runner.prepareWithoutAdvance();
   }
   spawn(ship);

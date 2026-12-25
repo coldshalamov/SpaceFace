@@ -1,26 +1,27 @@
 #!/usr/bin/env node
 // Create an immutable, probe-only source overlay from one frozen git commit.
 // The output belongs under .devshots/ and embeds either explicitly named runtime files or,
-// with --all-runtime, index.html + vendor/three.module.js + the complete src/**/*.{js,json},
+// with --all-runtime, index.html + both Three.js modules + the complete src/**/*.{js,json},
 // scripts/lib runtime and styles trees.
 // An explicit working-tree candidate can also pin asset hashes without embedding the assets.
 // All unlisted working-tree files stay outside the capture.
 
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, createReadStream, readFileSync, statSync } from 'node:fs';
-import { mkdir, readFile, readdir, stat, writeFile, rename, unlink } from 'node:fs/promises';
+import { existsSync, createReadStream, createWriteStream, readFileSync, statSync } from 'node:fs';
+import { mkdir, readFile, readdir, stat, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { gzipSync } from 'node:zlib';
-import { readGitCatFileBatch } from './lib/gitCatFileBatch.mjs';
+import { pipeline } from 'node:stream/promises';
+import { createGzip } from 'node:zlib';
+import { streamGitCatFileBatch } from './lib/gitCatFileBatch.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const {
   normalizeSourceOverlayPath, sourceOverlayDigest,
   SOURCE_OVERLAY_MAX_FILES, SOURCE_OVERLAY_MAX_FILE_BYTES, SOURCE_OVERLAY_MAX_TOTAL_BYTES,
-  SOURCE_OVERLAY_MAX_JSON_BYTES,
+  SOURCE_OVERLAY_MAX_JSON_BYTES, SOURCE_OVERLAY_RUNTIME_PATH_POLICY,
 } = createRequire(import.meta.url)('./lib/gameServer.cjs');
 
 // Historical performance write set. Keep this list deliberately explicit: the baseline is meant
@@ -50,7 +51,6 @@ const DEFAULT_PERFORMANCE_PATHS = Object.freeze([
   'src/world/activityRuntime.js',
 ]);
 
-const ALL_RUNTIME_PATH_POLICY = 'index.html + vendor/three.module.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*';
 const SOURCE_RUNTIME_EXTENSIONS = Object.freeze(new Set(['.js', '.json']));
 const SCRIPT_RUNTIME_EXTENSIONS = Object.freeze(new Set(['.js', '.mjs', '.cjs']));
 
@@ -195,6 +195,90 @@ async function captureCandidateAssetPins(listPath, embeddedPaths) {
   return pins;
 }
 
+// Keep the metadata for the final digest, stream each encoded body once.
+// This lets a full runtime fit without materializing a second copy in JSON.
+async function writeBaseline(output, paths, usingDefaultPaths, sourceCommit) {
+  if (paths.length > SOURCE_OVERLAY_MAX_FILES) {
+    throw new Error(`source overlay capture exceeds ${SOURCE_OVERLAY_MAX_FILES} files`);
+  }
+  const inventory = [];
+  const omittedPaths = [];
+  let budget = SOURCE_OVERLAY_MAX_TOTAL_BYTES;
+  const assetPins = await captureCandidateAssetPins(candidateAssetsFile, new Set(paths));
+  const sourceMode = (workingTree ? 'working-tree' : 'git-commit') + (allRuntime ? '-all-runtime' : '');
+  const captureScope = allRuntime ? 'all-runtime' : 'performance-paths';
+  let digest;
+
+  function* workingFiles() {
+    for (const file of paths) {
+      yield existsSync(path.join(ROOT, file)) ? bytesAtWorkingTree(file, budget) : null;
+    }
+  }
+
+  async function* encode() {
+    const bodies = workingTree ? workingFiles() : streamGitCatFileBatch(sourceCommit, paths, {
+      cwd: ROOT,
+      maxBlobBytes: SOURCE_OVERLAY_MAX_FILE_BYTES,
+      // A missing object echoes its entire requested path in the frame header.
+      maxOutputBytes: paths.reduce((sum, file) => sum + Buffer.byteLength(file) + 96, budget),
+    });
+    yield '{"files":[';
+    let index = 0;
+    for await (const body of bodies) {
+      const file = paths[index++];
+      if (body === null) {
+        if (!usingDefaultPaths && !(workingTree && allRuntime)) {
+          throw new Error(`source path is absent ${workingTree ? 'in the working tree' : 'at ' + sourceCommit}: ${file}`);
+        }
+        omittedPaths.push(file);
+        continue;
+      }
+      if (body.length > SOURCE_OVERLAY_MAX_FILE_BYTES) throw new Error(`source overlay file is too large: ${file}`);
+      budget -= body.length;
+      if (budget < 0) throw new Error('source overlay manifest exceeds the total byte limit');
+      const entry = { path: file, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex') };
+      const comma = inventory.length ? ',' : '';
+      inventory.push(entry);
+      yield comma + JSON.stringify({ ...entry, contentBase64: body.toString('base64') });
+    }
+    if (!inventory.length) throw new Error('none of the requested source paths exist at the frozen commit');
+    inventory.push(...assetPins);
+    digest = sourceOverlayDigest(inventory);
+    yield '],' + JSON.stringify({
+      schema: 'spaceface.sourceBaseline.v1', sourceCommit, sourceMode, workingTree, captureScope,
+      runtimePathPolicy: allRuntime ? SOURCE_OVERLAY_RUNTIME_PATH_POLICY : 'explicit performance path set',
+      sourceOverlayDigest: digest, requestedPaths: paths, omittedPaths, createdAt: new Date().toISOString(),
+      ...(assetPins.length ? { assetPins } : {}),
+    }).slice(1) + '\n';
+  }
+
+  async function* boundedJson() {
+    let bytes = 0;
+    for await (const chunk of encode()) {
+      bytes += Buffer.byteLength(chunk);
+      if (bytes > SOURCE_OVERLAY_MAX_JSON_BYTES) throw new Error('source overlay manifest exceeds the JSON byte limit');
+      yield chunk;
+    }
+  }
+
+  await mkdir(path.dirname(output), { recursive: true });
+  const temporary = `${output}.tmp-${randomUUID()}`;
+  const compression = path.extname(output).toLowerCase() === '.gz' ? [createGzip({ level: 2 })] : [];
+  try {
+    await pipeline(boundedJson(), ...compression, createWriteStream(temporary));
+    await rename(temporary, output);
+  } catch (error) {
+    await unlink(temporary).catch(() => {});
+    throw error;
+  }
+  return {
+    manifest: output, sourceCommit, sourceMode, captureScope, sourceOverlayDigest: digest,
+    fileCount: inventory.length,
+    totalBytes: inventory.reduce((sum, file) => sum + file.bytes, 0),
+    ...(assetPins.length ? { assetPinCount: assetPins.length } : {}),
+  };
+}
+
 const commitRef = value('--commit') || 'HEAD';
 const workingTree = process.argv.includes('--working-tree');
 const allRuntime = process.argv.includes('--all-runtime');
@@ -228,6 +312,7 @@ if (!outputRel.startsWith('.devshots/') || outputRel.includes('/../') || outputR
         fileList = [
           'index.html',
           'vendor/three.module.js',
+          'vendor/three.core.js',
           ...(workingTree
             ? await listWorkingTreePaths('src', (relativePath) =>
               SOURCE_RUNTIME_EXTENSIONS.has(path.extname(relativePath).toLowerCase()))
@@ -246,106 +331,8 @@ if (!outputRel.startsWith('.devshots/') || outputRel.includes('/../') || outputR
         if (uniquePaths.length !== normalizedPaths.length) {
           usage('duplicate source paths are not allowed');
         } else {
-          const missingPaths = [];
-          if (uniquePaths.length > SOURCE_OVERLAY_MAX_FILES) {
-            throw new Error(`source overlay capture exceeds ${SOURCE_OVERLAY_MAX_FILES} files`);
-          }
-          let presentPaths;
-          let historicalBodies = null;
-          let historicalBodyByPath = null;
-          if (workingTree) {
-            presentPaths = uniquePaths.filter((relativePath) => {
-              if (existsSync(path.join(ROOT, relativePath))) return true;
-              if (allRuntime) {
-                missingPaths.push(relativePath);
-                return false;
-              }
-              if (!usingDefaultPaths) throw new Error(`source path is absent in the working tree: ${relativePath}`);
-              missingPaths.push(relativePath);
-              return false;
-            });
-          } else {
-            // A missing object echoes its requested path. Leave room for either frame header.
-            const frameBytes = uniquePaths.reduce((sum, file) => sum + Buffer.byteLength(file) + 96, 0);
-            historicalBodies = await readGitCatFileBatch(sourceCommit, uniquePaths, {
-              cwd: ROOT,
-              maxBlobBytes: SOURCE_OVERLAY_MAX_FILE_BYTES,
-              maxOutputBytes: SOURCE_OVERLAY_MAX_TOTAL_BYTES + frameBytes,
-            });
-            historicalBodyByPath = new Map(uniquePaths.map((relativePath, index) => [
-              relativePath, historicalBodies[index],
-            ]));
-            presentPaths = [];
-            for (let i = 0; i < uniquePaths.length; i++) {
-              if (historicalBodies[i] !== null) {
-                presentPaths.push(uniquePaths[i]);
-              } else if (usingDefaultPaths) {
-                missingPaths.push(uniquePaths[i]);
-              } else {
-                throw new Error(`source path is absent at ${sourceCommit}: ${uniquePaths[i]}`);
-              }
-            }
-          }
-          if (!presentPaths.length) throw new Error('none of the requested source paths exist at the frozen commit');
-          let budget = SOURCE_OVERLAY_MAX_TOTAL_BYTES;
-          const files = presentPaths.map((relativePath) => {
-            const body = workingTree
-              ? bytesAtWorkingTree(relativePath, budget)
-              : historicalBodyByPath.get(relativePath);
-            if (body.length > SOURCE_OVERLAY_MAX_FILE_BYTES) throw new Error(`source overlay file is too large: ${relativePath}`);
-            if (body.length > budget) throw new Error('source overlay manifest exceeds the total byte limit');
-            budget -= body.length;
-            const sha256 = createHash('sha256').update(body).digest('hex');
-            return {
-              path: relativePath,
-              bytes: body.length,
-              sha256,
-              contentBase64: body.toString('base64'),
-            };
-          });
-          const assetPins = await captureCandidateAssetPins(candidateAssetsFile, new Set(presentPaths));
-          const inventory = [...files, ...assetPins];
-          const manifest = {
-            schema: 'spaceface.sourceBaseline.v1',
-            sourceCommit,
-            sourceMode: allRuntime
-              ? (workingTree ? 'working-tree-all-runtime' : 'git-commit-all-runtime')
-              : (workingTree ? 'working-tree' : 'git-commit'),
-            workingTree,
-            captureScope: allRuntime ? 'all-runtime' : 'performance-paths',
-            runtimePathPolicy: allRuntime
-              ? ALL_RUNTIME_PATH_POLICY
-              : 'explicit performance path set',
-            sourceOverlayDigest: sourceOverlayDigest(inventory),
-            requestedPaths: uniquePaths,
-            omittedPaths: missingPaths,
-            createdAt: new Date().toISOString(),
-            files,
-            ...(assetPins.length ? { assetPins } : {}),
-          };
-          await mkdir(path.dirname(output), { recursive: true });
-          const temporary = `${output}.tmp-${randomUUID()}`;
-          const text = `${JSON.stringify(manifest, null, 2)}\n`;
-          if (Buffer.byteLength(text) > SOURCE_OVERLAY_MAX_JSON_BYTES) {
-            throw new Error('source overlay manifest exceeds the JSON byte limit');
-          }
-          try {
-            await writeFile(temporary, path.extname(output).toLowerCase() === '.gz' ? gzipSync(text) : text);
-            await rename(temporary, output);
-          } catch (error) {
-            await unlink(temporary).catch(() => {});
-            throw error;
-          }
-          console.log(JSON.stringify({
-            manifest: output,
-            sourceCommit,
-            sourceMode: manifest.sourceMode,
-            captureScope: manifest.captureScope,
-            sourceOverlayDigest: manifest.sourceOverlayDigest,
-            fileCount: inventory.length,
-            totalBytes: inventory.reduce((sum, file) => sum + file.bytes, 0),
-            ...(assetPins.length ? { assetPinCount: assetPins.length } : {}),
-          }, null, 2));
+          const receipt = await writeBaseline(output, uniquePaths, usingDefaultPaths, sourceCommit);
+          console.log(JSON.stringify(receipt, null, 2));
         }
       }
     } catch (error) {

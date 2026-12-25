@@ -8,8 +8,23 @@ import {
   isGovernorEntryEvictable,
   isGovernorOwnerEvictable,
   selectEvictions,
+  residencyLimits,
 } from '../src/render/resourceGovernor.js';
 import { applySectorExitResidency, createAssetResidencyRegistry } from '../src/render/residencyManager.js';
+
+test('shared memory trims disposable warmth without evicting a live hull', () => {
+  const mib = 1024 * 1024;
+  const compact = residencyLimits({ tier: 'integrated' }, 16);
+  assert.deepEqual(compact, residencyLimits({ tier: 'discrete' }, 4));
+  assert.equal(compact.maxPackageCacheOnlyBytes, 64 * mib);
+  const entries = [
+    { key: 'player', roles: ['player'], bytes: 130 * mib },
+    { key: 'old', roles: ['warm-previous-sector'], bytes: 20 * mib },
+  ];
+  const plan = options => createResourceGovernor(options).plan(entries).evict;
+  assert.deepEqual(plan(compact), ['old']);
+  assert.deepEqual(plan(residencyLimits({ tier: 'discrete' }, 16)), []);
+});
 
 test('player and opening shell outrank previous-sector warmth', () => {
   assert.ok(evictionPriority({ role: 'player' }) < evictionPriority({ role: 'warm-previous-sector' }));
@@ -153,6 +168,25 @@ test('planner policy is the same for mixed owners and active requests', () => {
   assert.deepEqual(plan.evict, ['safe']);
   assert.equal(plan.blockedBytesByRole.player, 100);
   assert.equal(plan.blockedBytesByRole['in-flight-request'], 100);
+});
+
+test('sliced and immediate budget enforcement evict the same packages and reuse a settled receipt', () => {
+  function setup() {
+    const registry = createAssetResidencyRegistry({ maxGpuBytes: 100 });
+    for (const key of ['cold', 'player']) {
+      registry.registerAsset(key, [{ dispose() {}, userData: {}, byteSize: 80 }]);
+      registry.retain(key, {}, { role: key === 'cold' ? 'render-package-cache' : 'player' });
+    }
+    return registry;
+  }
+  const sliced = setup();
+  const steps = sliced.enforceBudgetSteps('gpu', 1);
+  let result = steps.next();
+  assert.equal(result.done, false);
+  while (!result.done) result = steps.next();
+  assert.deepEqual(result.value.evicted, ['cold']);
+  assert.deepEqual(result.value, setup().enforceBudget());
+  assert.equal(sliced.enforceBudget(), result.value);
 });
 
 test('cache-only render-package owners are evictable under pressure but mixed owners stay pinned', () => {

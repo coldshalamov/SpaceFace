@@ -40,14 +40,18 @@ function flight(kinds, solids = []) {
 }
 
 test('a Dart lights the last visible lane, then cannot steer, brake or strafe away a hit', () => {
-  const { brain, bus, step, wing: [dart], pilot } = flight(['detonator_dart']);
+  const { state, brain, bus, step, wing: [dart], pilot } = flight(['detonator_dart']);
   const phases = [];
   bus.on('ai:doctrinePhase', e => phases.push(e.phase));
   for (let i = 0; i < 110 && !phases.length; i++) step();
   const rec = brain.records.get(dart.id);
   assert.equal(phases.at(-1), 'fuse_cue');
+  // The Dart can still track a visible sidestep until commit. Lose sight
+  // before moving so its last visible lane remains the original one.
+  state.massline2 = { cloak: { active: true, radius: 50 } };
   pilot.pos.z += 180;
   step();
+  assert.equal(rec.searching, true);
   assert.ok(Math.cos(rec.req.targetHeading) < -0.999);
   for (let i = 0; i < 50 && rec.phase !== PACK_PHASE.STRIKE; i++) step();
   assert.equal(rec.phase, PACK_PHASE.STRIKE);
@@ -107,6 +111,7 @@ test('a missed Wasp carries its line, banks away from the last fix and yields to
   pilot.pos.z = 65;
   e.pos.x = 0;
   step();
+  assert.equal(rec.closest, 65, 'the motor records the closest fix even between decisions');
   e.pos.x = -190;
   for (let i = 0; i < 40 && rec.phase !== PACK_PHASE.RECOVER; i++) step();
   assert.equal(rec.phase, PACK_PHASE.RECOVER);

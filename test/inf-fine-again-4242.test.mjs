@@ -5,27 +5,7 @@ import test from 'node:test';
 
 import { heat } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    emitLog: log,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      handlers.set(evt, list.filter((h) => h !== fn));
-    },
-    emit(evt, payload) {
-      log.push({ evt, payload });
-      for (const fn of handlers.get(evt) || []) fn(payload);
-      return true;
-    },
-  };
-}
+import { dockLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function events(bus, name) {
   return bus.emitLog.filter((row) => row.evt === name);

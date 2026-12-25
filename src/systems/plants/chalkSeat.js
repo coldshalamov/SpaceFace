@@ -25,7 +25,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_287_SERVED_EVENT = 'plants:pl287:served';
 export const PL_287_SAT_EVENT = 'plants:pl287:sat';
@@ -81,25 +80,14 @@ export function createChalkSeat() {
   return {
     name: 'plantsPl287',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._seatIds = [];          // parallel to seatsFor()
       this._stampedDay = -1;
       this._sitS = 0;
       this._sittingIndex = null;
       this._lastServedAt = null;
       this._offenseMemory = new Map(); // hull@station -> day, capped social memory
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -165,12 +153,8 @@ export function createChalkSeat() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== CHALK_SEAT_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, CHALK_SEAT_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(CHALK_SEAT_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = CHALK_SEAT_TUNING;
       const day = seatDayOf(now, t);

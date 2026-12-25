@@ -153,15 +153,9 @@ import {
   rehydrateDetachedGeometries,
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
+import { deferred } from './helpers/deferred.mjs';
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 function freshDataTexture() {
   return new THREE.DataTexture(new Uint8Array([20, 40, 60, 255]), 1, 1);

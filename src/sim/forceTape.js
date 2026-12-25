@@ -1,12 +1,12 @@
 // Read-only, bounded force channels shared by the adventure tape and the death camera.
 // Tick writes reuse typed arrays and primitive identity slots; only sealing/reading allocates.
 import { ROPE_OF, ropeOwner } from '../systems/scannerReadModel.js';
+import { finite } from '../core/math.js';
 
 export const FORCE_TAPE_MAX_LINES = 6;
 export const FORCE_TAPE_MAX_FIELDS = 7;
 const LINE_STRIDE = 7; // ax, az, bx, bz, tension, load, restLength
 const FIELD_STRIDE = 8; // x, z, dx, dz, radius, halfAngle, halfWidth, engaged
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 
 export function createForceTapeRecorder(sampleCount) {
   const capacity = Math.max(2, sampleCount | 0);
@@ -22,17 +22,21 @@ export function createForceTapeRecorder(sampleCount) {
   const sequences = new Float64Array(capacity).fill(-1);
   let newest = -1;
 
+  function putAnchor(at, entity, anchor) {
+    const x = finite(anchor?.x), z = finite(anchor?.z);
+    const angle = finite(entity.rot);
+    const c = Math.cos(angle), sn = Math.sin(angle);
+    lines[at] = finite(entity.pos.x) + x * c - z * sn;
+    lines[at + 1] = finite(entity.pos.z) + x * sn + z * c;
+  }
+
   function putLine(slot, count, state, id, sourceId, targetId, link, mirror) {
     if (count >= FORCE_TAPE_MAX_LINES) return count;
     const source = state.entities?.get(sourceId), target = state.entities?.get(targetId);
     if (!source?.pos || !target?.pos || source.alive === false || target.alive === false) return count;
     const at = slot * FORCE_TAPE_MAX_LINES + count, b = at * LINE_STRIDE;
-    const a = link?.sourceAnchorLocal, z = link?.targetAnchorLocal;
-    const ar = finite(source.rot), br = finite(target.rot);
-    lines[b] = finite(source.pos.x) + finite(a?.x) * Math.cos(ar) - finite(a?.z) * Math.sin(ar);
-    lines[b + 1] = finite(source.pos.z) + finite(a?.x) * Math.sin(ar) + finite(a?.z) * Math.cos(ar);
-    lines[b + 2] = finite(target.pos.x) + finite(z?.x) * Math.cos(br) - finite(z?.z) * Math.sin(br);
-    lines[b + 3] = finite(target.pos.z) + finite(z?.x) * Math.sin(br) + finite(z?.z) * Math.cos(br);
+    putAnchor(b, source, link?.sourceAnchorLocal);
+    putAnchor(b + 2, target, link?.targetAnchorLocal);
     const telemetry = link?.masslineTelemetry;
     const ceiling = link?.tetherPolicy?.break?.maxTension;
     lines[b + 4] = finite(mirror?.tensionEstimate, finite(telemetry?.tensionFraction,

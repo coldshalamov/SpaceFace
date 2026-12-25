@@ -47,7 +47,8 @@ function boot({ relay = false, physical = false } = {}) {
   const rock = sim.spawn({ type: 'asteroid', pos: { x: -120, z: 0 }, radius: 12, mass: 500, hull: 20000, hullMax: 20000,
     data: { typeId: 'ast_rock', oreHP: 20000, oreHPMax: 20000 } });
   function commission(id, specId, x) {
-    const poi = sim.spawn({ type: 'wreck', pos: { x, z: 0 }, radius: 20, collides: false, data: { poiId: id } });
+    // The world publishes claim POIs as fx landmarks; custody and beacon lookups both read that lane.
+    const poi = sim.spawn({ type: 'fx', pos: { x, z: 0 }, radius: 20, collides: false, data: { poiId: id } });
     assert.equal(claimOwner.claim({ id, name: id === 'foundry' ? 'Foundry A' : 'Relay B', size: 'M', pos: poi.pos }), true);
     const b = state.claims.bodies.at(-1), def = BODY_SPECIALIZATION_BY_ID.get(specId);
     assert.equal(claimOwner.buildModule(b.id, def.requiresModule), true);

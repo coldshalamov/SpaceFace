@@ -5,6 +5,7 @@
 // scavengers, or let them strip it. Reuses the scan verb and the claim-and-clear
 // consequence; new: the scan race as a civilian-deck pressure shape.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 347;
 export const trigger = deepFreeze({
@@ -30,10 +31,6 @@ const WINDOW_S = 180;
 // conservative on purpose — the core's scout range is the same 1200 WU.
 const PULSE_CREDIT_RADIUS = 1200;
 const PULSES_TO_RECOVER = 3;
-
-function dist(a, b) {
-  return Math.hypot(a.x - b.x, a.z - b.z);
-}
 
 function leaveStrippedCore(core) {
   if (!core) return;
@@ -70,7 +67,7 @@ export const runtime = Object.freeze({
     const core = d.entsOf(live, 'core')[0] || null;
     if (!core || core.data.scannable !== true) return;
     if (!payload || !payload.pos || !core.pos) return;
-    if (dist(payload.pos, core.pos) > PULSE_CREDIT_RADIUS) return;
+    if (distXZ(payload.pos, core.pos) > PULSE_CREDIT_RADIUS) return;
     core.data.scanProgress = Math.min(1, Number(core.data.scanProgress || 0) + 1 / PULSES_TO_RECOVER);
   },
 
@@ -90,7 +87,7 @@ export const runtime = Object.freeze({
       return d.resolve(live, 'recovered', { speak: true });
     }
     const stripped = d.entsOf(live, 'scavenger').some((e) => (
-      e.pos && core.pos && dist(e.pos, core.pos) <= STRIP_RADIUS
+      e.pos && core.pos && distXZ(e.pos, core.pos) <= STRIP_RADIUS
     ));
     if (stripped) {
       leaveStrippedCore(core);

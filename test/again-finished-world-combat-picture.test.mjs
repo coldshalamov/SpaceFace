@@ -38,13 +38,13 @@ async function workerFixture(t) {
     const loaded = next(moduleUrl, context);
     if (moduleUrl !== url.href) return loaded;
     return { ...loaded, source: Buffer.from(loaded.source).toString() + `
-export function connect(table, send) {
+export function connect(table, eventRing, send) {
   localClock.enabled = true;
   localClock.stopped = false;
   localClock.lifecycleGeneration = 0;
-  combatDrawTransport = 'shared';
+  combatDrawTransport = true;
   appendCombatActorRows = createRepresentativeCombatActorWriter();
-  const transport = configureLeanTransport({ renderTable: table, eventRing: { spillOnly: true } });
+  const transport = configureLeanTransport({ renderTable: table, eventRing });
   posePort = { postMessage: send };
   return { leanTransport: transport, combatDrawPackets: COMBAT_DRAW_PACKET_SCHEMA };
 }
@@ -221,7 +221,7 @@ test('three Agains in a row: each opening stages its own cast, never the finishe
     channelFactory: () => ({ post: m => posts.push(m), onMessage(h) { receive = h; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, ...worker.connect(posts[0].renderTable, msg => receive(msg)) });
+  receive({ kind: 'ready', seq: posts[0].seq, ...worker.connect(posts[0].renderTable, posts[0].eventRing, msg => receive(msg)) });
   const actors = () => view.render.combatActors;
   const { owner, builtLives } = openingOwner(view);
   // One presented frame: the lane projects its picture, the renderer syncs the representative ledger.

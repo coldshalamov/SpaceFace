@@ -5,6 +5,7 @@
 // the seizure was written before the ambush flew.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { faction as HELIX } from '../factions/helix.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 703;
 export const trigger = deepFreeze({
@@ -30,14 +31,6 @@ const RUNNER_FLEE_SPEED = 46;
 const SLOTS = Object.freeze([
   { dx: 130, dz: 0 }, { dx: 0, dz: 85 }, { dx: 0, dz: -85 }, { dx: -130, dz: 0 },
 ]);
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 export const runtime = Object.freeze({
   fire(d, live, state) {
@@ -128,7 +121,7 @@ export const runtime = Object.freeze({
       if (payload.id === rec.runnerId) {
         // FF: the runner dies and Helix sells its cargo at Bourse — the paperwork
         // already said it was theirs.
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'runner_lost', { speak: true });
       }
       if (rec.memberIds.includes(payload.id)) {
@@ -137,7 +130,7 @@ export const runtime = Object.freeze({
           return m && m.alive !== false;
         });
         if (!alive.length) {
-          releaseCast(live);
+          releaseSquadToWorld(live);
           return d.resolve(live, 'pack_down', { speak: true });
         }
       }
@@ -150,7 +143,7 @@ export const runtime = Object.freeze({
     if (!rec) return;
     const player = d.player();
     if (!player || player.alive === false) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'subject_gone', { speak: false });
     }
 
@@ -164,16 +157,16 @@ export const runtime = Object.freeze({
         text: 'Lawful interdiction. Under orders. You saw nothing but paperwork.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'flags_dropped', { speak: true });
     }
     const runner = state.entities.get(rec.runnerId);
     if (!runner || runner.alive === false) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'runner_lost', { speak: true });
     }
     if (!members.some((m) => m.alive !== false)) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'pack_down', { speak: true });
     }
 
@@ -182,12 +175,12 @@ export const runtime = Object.freeze({
     if (player.pos) {
       const dx = player.pos.x - runner.pos.x, dz = player.pos.z - runner.pos.z;
       if (dx * dx + dz * dz > 2600 * 2600) {
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'walked_away', { speak: false });
       }
     }
     if (now >= live.deadlineAt) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'pack_departed', { speak: false });
     }
   },

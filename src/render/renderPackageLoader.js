@@ -26,6 +26,7 @@ import {
   deriveShipTierContract,
   SHIP_TIER_LEVELS,
 } from './wholeShipLodPolicy.js';
+import { isPlainObject } from '../core/jsonTree.js';
 
 // The one build-time asset index. Render consumers read it through this module; sim data
 // modules import src/render/assetIndex.js directly (this module carries Three).
@@ -2072,10 +2073,6 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache
       prepared?.releaseBytes?.();
     }
   };
-}
-
-function isPlainObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 export function collectImmutableResources(root, stats = null, retireShadowCasters = false) {

@@ -27,7 +27,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
-import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_353_CLEAN_EVENT = 'plants:pl353:clean';
 export const PL_353_SMUGGLED_EVENT = 'plants:pl353:smuggled';
@@ -53,10 +52,7 @@ export const CLEAN_STAMP_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the funnel lane's approach point off the customs station. */
 export function funnelPoint(stationPos, tuning = CLEAN_STAMP_TUNING) {
@@ -101,38 +97,17 @@ export const pl353CleanStamp = {
   name: 'plantsPl353',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._funnelId = null;
     this._declareHold = 0;
     this._cleanUntil = null;
     this._smuggledUntil = null;
     this._toldSmuggledAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
-  },
+  destroy: encounter.destroyOutpost,
 
   _resetSession() {
     this._cleanUntil = null;
@@ -151,10 +126,6 @@ export const pl353CleanStamp = {
   },
 
   _now: encounter.timeOf,
-
-  _station(s) {
-    return plantStationById(s, CLEAN_STAMP_TUNING.stationId, true);
-  },
 
   _ensureFunnel(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
@@ -189,17 +160,8 @@ export const pl353CleanStamp = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== CLEAN_STAMP_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    const step = this._acc;
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(CLEAN_STAMP_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const point = this._ensureFunnel(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!point || !player || player.alive === false || !player.pos) return;

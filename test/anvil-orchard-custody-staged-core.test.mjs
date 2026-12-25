@@ -85,6 +85,23 @@ for(const kind of ['lane','keyedSet','dirty'])test(`foreign ${kind} changes duri
   if(kind==='lane')assert.equal(index.payloads.at(-1),'foreign');if(kind==='keyedSet')assert.ok(index.byWorldSiteId.get('site').has('foreign'));if(kind==='dirty')assert.equal(journal.count,oldCount+1);
  }finally{sim.dispose();}
 });
+test('staging detects same-size edits to ordered buckets and dirty columns', () => {
+  const sim = createSimulation();
+  try {
+    const a = sim.spawn({ ...spec(), data: { worldSiteId: 'site' } });
+    const b = sim.spawn({ ...spec(), data: { worldSiteId: 'site' } });
+    const members = sim.state.entityIndex.byWorldSiteId.get('site');
+    const bits = sim.state.dirtyJournal.entityBits;
+    for (const change of [() => { members.delete(a); members.add(a); }, () => { bits[a.id] = 123; }]) {
+      const stage = sim.helpers.stageEntitySpawn(spec());
+      assert.equal(stage.commit({ preflight() { change(); return true; }, commit() { assert.fail(); }, abort() {} }), false);
+      assert.equal(sim.state.entities.has(stage.entity.id), false);
+    }
+    assert.deepEqual([...members].map(e => e.id), [b.id, a.id]);
+    assert.equal(bits[a.id], 123);
+  } finally { sim.dispose(); }
+});
+
 test('private classification and dirty delta preserve normal typed/keyed index and journal semantics',()=>{
  const normal=createSimulation(),staged=createSimulation();try{
   const inputs=[{...spec(),data:{worldRecordId:'first',worldSiteId:'site',activityObjectSlotId:'object',activityActorSlotId:'actor',machine:true,capitalBossActorKey:'boss'}},

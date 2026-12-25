@@ -5,6 +5,8 @@
 // stable slot and route descriptors in later R5 slices. All positions are sector-local offsets from
 // the named activity anchor, so the R1 camera bands never accidentally measure from sector origin.
 
+import { HELIOS_ACTIVITY_SECTOR_ID, CERES_ACTIVITY_SECTOR_ID, HELIOS_SLOTS, CERES_SLOTS } from './openingTrafficSlots.js';
+export { HELIOS_ACTIVITY_SECTOR_ID, CERES_ACTIVITY_SECTOR_ID };
 import {
   CERES_THROUGHLINE_BEACON_LOCAL_POS,
   CERES_WRECK_CATHEDRAL_LOCAL_POS,
@@ -17,7 +19,6 @@ import {
   CINDER_SLUICE_SITE_ID,
 } from './environmentalMachinery.js';
 
-export const CERES_ACTIVITY_SECTOR_ID = 'sector_ceres_belt';
 export const CERES_AUTHORED_ACTIVITY_CAPACITY = 9;
 
 /** R1's accepted camera-local population bands, measured from each pocket activity anchor. */
@@ -303,9 +304,8 @@ const cathedralObjects = Object.freeze([
 
 const refineryActors = Object.freeze([
   actor({
-    id: 'ceres_refinery_hauler',
+    ...CERES_SLOTS.refineryHauler,
     pocketId: refineryId,
-    presentationRole: 'hauler',
     jobKind: 'hauler',
     spawnOffset: point(52, -18),
     route: route({
@@ -324,10 +324,9 @@ const refineryActors = Object.freeze([
     }),
   }),
   actor({
-    id: 'ceres_refinery_tender',
+    ...CERES_SLOTS.refineryTender,
     pocketId: refineryId,
     identity: 'reuse:factionPresence:pitborn:yardTender:sector_ceres_belt',
-    presentationRole: 'tender',
     jobKind: 'tender',
     // East service staging clears the station, Furnace Mouth anvil and visual client.
     // Keep R1's <=95 WU immediate band without borrowing clearance from missing producers.
@@ -359,13 +358,12 @@ const refineryActors = Object.freeze([
 
 const seamActors = Object.freeze([
   actor({
-    id: 'ceres_seam_miner',
+    ...CERES_SLOTS.seamMiner,
     pocketId: seamId,
     // Preserve the durable slot id for saves, but the shipped actor is the Ironback Ore Barge:
     // one heavy hull cuts a bounded parcel at the seam and physically carries that same lot back
     // to Ceres refinery. `jobKind: miner` deliberately reuses the extraction/work owner rather
     // than inventing an ore-carrier state machine.
-    presentationRole: 'ore_carrier',
     jobKind: 'miner',
     spawnOffset: point(-42, -24),
     route: route({
@@ -383,9 +381,8 @@ const seamActors = Object.freeze([
     }),
   }),
   actor({
-    id: 'ceres_seam_surveyor',
+    ...CERES_SLOTS.seamSurveyor,
     pocketId: seamId,
-    presentationRole: 'surveyor',
     jobKind: 'surveyor',
     spawnOffset: point(50, 20),
     route: route({
@@ -405,9 +402,8 @@ const seamActors = Object.freeze([
 
 const ambushActors = Object.freeze([
   actor({
-    id: 'ceres_ambush_loaded_hauler',
+    ...CERES_SLOTS.loadedHauler,
     pocketId: ambushId,
-    presentationRole: 'hauler',
     jobKind: 'hauler',
     spawnOffset: point(-48, 20),
     route: route({
@@ -425,9 +421,8 @@ const ambushActors = Object.freeze([
     }),
   }),
   actor({
-    id: 'ceres_ambush_escort',
+    ...CERES_SLOTS.ambushEscort,
     pocketId: ambushId,
-    presentationRole: 'escort',
     jobKind: 'patrol',
     lawful: true,
     spawnOffset: point(52, -18),
@@ -449,9 +444,8 @@ const ambushActors = Object.freeze([
 
 const cathedralActors = Object.freeze([
   actor({
-    id: 'ceres_cathedral_salvor',
+    ...CERES_SLOTS.cathedralSalvor,
     pocketId: cathedralId,
-    presentationRole: 'salvor',
     jobKind: 'salvor',
     spawnOffset: point(-38, 22),
     route: route({
@@ -468,9 +462,8 @@ const cathedralActors = Object.freeze([
     }),
   }),
   actor({
-    id: 'ceres_cathedral_patrol',
+    ...CERES_SLOTS.cathedralPatrol,
     pocketId: cathedralId,
-    presentationRole: 'patrol',
     jobKind: 'patrol',
     lawful: true,
     spawnOffset: point(46, -28),
@@ -493,10 +486,10 @@ const cathedralActors = Object.freeze([
 /** Existing hazard traffic remains the only phase/route owner for this ninth stable identity. */
 export const CERES_ACTIVITY_SERVICE_SLOTS = Object.freeze([
   Object.freeze({
-    id: 'ceres_cinder_service_hauler',
+    id: CERES_SLOTS.serviceHauler.id,
     pocketId: seamId,
     identity: 'reserved_slot:existing_traffic_hook',
-    presentationRole: 'hauler',
+    presentationRole: CERES_SLOTS.serviceHauler.presentationRole,
     jobKind: null,
     binding: Object.freeze({
       owner: 'traffic',
@@ -786,7 +779,6 @@ function assertSamePoint(a, b, label) {
 // and a patrol has a route. That is one causal chain in one neighbourhood, present with no accept.
 // ───────────────────────────────────────────────────────────────────────────────────────────────
 
-export const HELIOS_ACTIVITY_SECTOR_ID = 'sector_helios_prime';
 /** Four pocket actors across two pockets: the work, and the movement. */
 export const HELIOS_AUTHORED_ACTIVITY_CAPACITY = 4;
 
@@ -828,10 +820,9 @@ const heliosLegObjects = Object.freeze([
 
 const heliosSeamActors = Object.freeze([
   actor({
-    id: 'helios_seam_miner',
+    ...HELIOS_SLOTS.seamMiner,
     pocketId: heliosSeamId,
     namespace: 'helios',
-    presentationRole: 'miner',
     jobKind: 'miner',
     spawnOffset: point(30, -20),
     route: route({
@@ -850,12 +841,11 @@ const heliosSeamActors = Object.freeze([
     }),
   }),
   actor({
-    id: 'helios_seam_fence',
+    ...HELIOS_SLOTS.seamFence,
     pocketId: heliosSeamId,
     namespace: 'helios',
     // Not a second miner and not a hostile: the party who WANTS that cargo. It hangs on the same
     // claim, passive, unlicensed, and shadows the loaded run instead of cutting rock of its own.
-    presentationRole: 'salvor',
     jobKind: 'salvor',
     passive: true,
     spawnOffset: point(-38, 26),
@@ -877,10 +867,9 @@ const heliosSeamActors = Object.freeze([
 
 const heliosLegActors = Object.freeze([
   actor({
-    id: 'helios_freight_hauler',
+    ...HELIOS_SLOTS.freightHauler,
     pocketId: heliosLegId,
     namespace: 'helios',
-    presentationRole: 'hauler',
     jobKind: 'hauler',
     // P10: origin-side spawn so the working hauler body itself sits inside two screen-depths of
     // the opening position (94,160) → 186 WU, not only the pocket anchor.
@@ -902,10 +891,9 @@ const heliosLegActors = Object.freeze([
     }),
   }),
   actor({
-    id: 'helios_customs_patrol',
+    ...HELIOS_SLOTS.customsPatrol,
     pocketId: heliosLegId,
     namespace: 'helios',
-    presentationRole: 'patrol',
     jobKind: 'patrol',
     lawful: true,
     spawnOffset: point(-28, -30),

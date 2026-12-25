@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MODULES } from '../src/data/modules.js';
 import { stationShopOffer } from '../src/systems/ships.js';
-import { visibleFittingsForEntity } from '../src/render/partsLibrary.js';
+import { visibleFittingsForEntity } from '../src/render/shipMounts.js';
 
 const shelf = [
   ['mod_winch_hd', 14000],

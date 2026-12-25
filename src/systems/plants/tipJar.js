@@ -25,7 +25,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { queryLane } from '../../core/entityQuery.js';
-import { plantOwnsBody, plantStationById as stationOf } from '../plantEntityViews.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL_275_TIP_EVENT = 'plants:pl275:tip';
 export const PL_275_WASH_EVENT = 'plants:pl275:wash';
@@ -68,11 +68,7 @@ export function createTipJar() {
   return {
     name: 'plantsPl275',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._jarId = null;
       this._jarPoint = null;
       this._tips = 0;              // pods in the jar right now
@@ -82,16 +78,8 @@ export function createTipJar() {
       this._pendingSince = null;
       this._fishedAt = null;
       this._stingy = new Map();    // hullId -> true, capped ledger
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
+      const on = encounter.bindVisit(this);
       on('dock:range', (p) => this._onDock(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,
@@ -219,12 +207,8 @@ export function createTipJar() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== TIP_JAR_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, TIP_JAR_TUNING.stationId, true);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(TIP_JAR_TUNING, { portOnly: true }),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = TIP_JAR_TUNING;
       this._ensureJar(station);

@@ -39,6 +39,20 @@ test('only a supported ship gets contact ink, at the real deck height without ch
   assert.equal(h.select().length, 0, 'open space receives no ink');
 });
 
+test('losing the last receiver clears the selection before any caster transform', () => {
+  const h = fixture();
+  const selected = h.select();
+  assert.equal(selected.length, 1);
+  h.deck.visible = false;
+  const update = h.ship.updateWorldMatrix;
+  h.ship.updateWorldMatrix = () => assert.fail('no surface to project onto');
+  assert.equal(h.select(), selected);
+  assert.equal(selected.length, 0);
+  h.ship.updateWorldMatrix = update;
+  h.selection.floorY = -4;
+  assert.equal(h.select()[0].shadowY, -4 + CONTACT_SHADOW_SURFACE_OFFSET);
+});
+
 test('missing, hidden, detached and unrelated receivers cannot stand in for a deck', () => {
   const h = fixture();
   h.stationRecord.entity.data.dockRadius = 10000;

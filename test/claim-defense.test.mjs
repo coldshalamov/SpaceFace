@@ -10,25 +10,9 @@ import { createSimulation } from '../src/core/sim.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { provenanceLedger } from '../src/systems/provenanceLedger.js';
+import { claimLogBus as busHarness } from './helpers/eventBuses.mjs';
 
 const FRONTIER = 'sector_io_reach';
-
-function busHarness() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    log,
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-    },
-    off() {},
-    emit(name, payload) {
-      log.push({ name, payload });
-      for (const fn of (handlers.get(name) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeBody(id = 'claim_alpha') {
   return {

@@ -11,6 +11,7 @@
 // director into FOCUS_PAIR (see src/render/cameraDirector.js): that produced an involuntary lateral
 // pan to the pair midpoint and back, plus a zoom pump, twice per flyby, on top of bullet time.
 // The chase camera's own damped composition already frames player + attacker continuously.
+import { finite } from '../core/math.js';
 import { createTimeEffects } from '../core/timeEffects.js';
 import { isHostileToPlayer } from './scanner.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan } from '../world/livingWorldViews.js';
@@ -63,10 +64,6 @@ function isQuietWakeCandidate(entity) {
   return entity.team != null && entity.team !== 0;
 }
 
-
-function finite(v, fb = 0) {
-  return Number.isFinite(v) ? v : fb;
-}
 
 function hasFinitePos(ent) {
   return !!(ent && ent.pos && Number.isFinite(ent.pos.x) && Number.isFinite(ent.pos.z));

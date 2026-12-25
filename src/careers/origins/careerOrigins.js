@@ -90,6 +90,7 @@ import {
   migrateProspectorOriginState,
   serializeProspectorOrigin,
 } from './prospectorOrigin.js';
+import { safeEmit } from '../../core/eventBus.js';
 
 export const CAREER_ORIGINS_SCHEMA_ID = 'spaceface.careerOrigins.v1';
 export const CAREER_ORIGINS_SCHEMA_VERSION = 1;
@@ -120,14 +121,10 @@ function seedOf(state) {
   return ((state && state.meta && state.meta.seed) || (state && state.seed) || 1) >>> 0 || 1;
 }
 
-function emit(bus, event, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(event, payload);
-}
-
 function emitIntents(bus, intents) {
   if (!Array.isArray(intents)) return;
   for (const intent of intents) {
-    if (intent && intent.event) emit(bus, intent.event, intent.payload);
+    if (intent && intent.event) safeEmit(bus, intent.event, intent.payload);
   }
 }
 
@@ -503,7 +500,7 @@ export function offerCareerOriginsAtDock(state, payload = {}, bus = null, opts =
   if (view.offers.some((offer) => offer.canAccept) && meta.lastBundleKey !== key) {
     meta.lastBundleKey = key;
     meta.offerNonce += 1;
-    emit(bus, CAREER_ORIGINS_EVENTS.OFFERED, {
+    safeEmit(bus, CAREER_ORIGINS_EVENTS.OFFERED, {
       stationId: payload.stationId || meta.firstDockStationId,
       nonce: meta.offerNonce,
       nonBinding: true,
@@ -519,7 +516,7 @@ export function offerCareerOriginsAtDock(state, payload = {}, bus = null, opts =
     for (const offer of view.offers) {
       const intro = CAREER_BAR_INTRODUCTIONS[offer.careerId];
       if (!offer.canAccept || !intro) continue;
-      emit(bus, 'comms:popup', {
+      safeEmit(bus, 'comms:popup', {
         id: `career_bar_${offer.careerId}`,
         sender: intro.sender,
         text: intro.text,
@@ -556,7 +553,7 @@ export function offerCareerOriginsInFlight(state, payload = {}, bus = null) {
   if (view.offers.some((offer) => offer.canAccept) && meta.lastBundleKey !== key) {
     meta.lastBundleKey = key;
     meta.offerNonce += 1;
-    emit(bus, CAREER_ORIGINS_EVENTS.OFFERED, {
+    safeEmit(bus, CAREER_ORIGINS_EVENTS.OFFERED, {
       stationId,
       source: payload.source || 'flight',
       nonce: meta.offerNonce,
@@ -791,9 +788,9 @@ export function createCareerOriginsSystem() {
           origins[META_KEY].primaryChosenAtS = t;
           this._grantOriginStarterKit(id);
         }
-        emit(this.bus, CAREER_ORIGINS_EVENTS.ACCEPTED, { careerId: id, nonBinding: true, simTime: t });
+        safeEmit(this.bus, CAREER_ORIGINS_EVENTS.ACCEPTED, { careerId: id, nonBinding: true, simTime: t });
       } else if (id === 'hauler' && result && result.reason === 'choice_required') {
-        emit(this.bus, 'toast', {
+        safeEmit(this.bus, 'toast', {
           text: 'Choose Bonded Express or Open Manifest in the Mission Log.',
           kind: 'info',
           ttl: 5,
@@ -808,7 +805,7 @@ export function createCareerOriginsSystem() {
       const result = chooseHaulerStep(this.state, choiceId, simTimeOf(this.state));
       if (result && result.ok) {
         emitIntents(this.bus, result.intents);
-        emit(this.bus, CAREER_ORIGINS_EVENTS.PROGRESS, {
+        safeEmit(this.bus, CAREER_ORIGINS_EVENTS.PROGRESS, {
           careerId: id,
           stepId: result.stepId,
           choiceId: result.choice.id,
@@ -828,7 +825,7 @@ export function createCareerOriginsSystem() {
       if (route && route.status === ORIGIN_ROUTE_STATUS.RECOVERING && !route.activeMissionId) {
         const posted = this._postRouteContract(id);
         if (posted.ok) return posted;
-        emit(this.bus, 'toast', { text: 'No fresh job yet. Try again shortly.', kind: 'info', ttl: 3 });
+        safeEmit(this.bus, 'toast', { text: 'No fresh job yet. Try again shortly.', kind: 'info', ttl: 3 });
         return posted;
       }
 
@@ -851,7 +848,7 @@ export function createCareerOriginsSystem() {
         return { ok: true, offer: view };
       }
       const reason = result && result.reason || 'reoffer_cooldown';
-      emit(this.bus, 'toast', { text: 'Give it a minute. They’re still hiring.', kind: 'info', ttl: 3 });
+      safeEmit(this.bus, 'toast', { text: 'Give it a minute. They’re still hiring.', kind: 'info', ttl: 3 });
       return { ok: false, reason };
     },
 
@@ -863,7 +860,7 @@ export function createCareerOriginsSystem() {
       else if (id === 'hunter') result = declineHunterOrigin(this.state, { simTime: t }, this.bus);
       else if (id === 'prospector') result = declineProspectorOrigin(this.state, this.bus);
       else return { ok: false, reason: 'unknown_career' };
-      if (result && result.ok) emit(this.bus, CAREER_ORIGINS_EVENTS.DECLINED, { careerId: id, nonBinding: true });
+      if (result && result.ok) safeEmit(this.bus, CAREER_ORIGINS_EVENTS.DECLINED, { careerId: id, nonBinding: true });
       if (result && result.ok) {
         settleIdentityReceipt(this.state, id, 'declined');
         this._releaseCareerFocus(id);
@@ -895,7 +892,7 @@ export function createCareerOriginsSystem() {
           route.activeMissionId = null;
           route.activeOfferId = null;
         }
-        emit(this.bus, CAREER_ORIGINS_EVENTS.ABANDONED, { careerId: id, nonBinding: true });
+        safeEmit(this.bus, CAREER_ORIGINS_EVENTS.ABANDONED, { careerId: id, nonBinding: true });
         settleIdentityReceipt(this.state, id, 'abandoned');
         this._releaseCareerFocus(id);
       }
@@ -1027,7 +1024,7 @@ export function createCareerOriginsSystem() {
       route.lastFailure = null;
       this._stampMissionMarker(careerId, posted.missionId, offer);
       recordIdentityReceipt(this.state, careerId, { missionId: posted.missionId, offer });
-      emit(this.bus, CAREER_ORIGINS_EVENTS.PROGRESS, {
+      safeEmit(this.bus, CAREER_ORIGINS_EVENTS.PROGRESS, {
         careerId,
         contractId: offer.originContractId,
         contractIndex: route.contractIndex,
@@ -1057,7 +1054,7 @@ export function createCareerOriginsSystem() {
       const waypoint = this.state.nav && this.state.nav.waypoint;
       if (waypoint && waypoint.missionId === missionId) {
         Object.assign(waypoint, marker);
-        emit(this.bus, 'nav:waypoint', { ...waypoint });
+        safeEmit(this.bus, 'nav:waypoint', { ...waypoint });
       }
       return !!mission;
     },
@@ -1122,7 +1119,7 @@ export function createCareerOriginsSystem() {
           atS: simTimeOf(this.state),
           recovery: 'dock_to_reissue',
         };
-        emit(this.bus, CAREER_ORIGINS_EVENTS.PROGRESS, {
+        safeEmit(this.bus, CAREER_ORIGINS_EVENTS.PROGRESS, {
           careerId,
           recovering: true,
           contractIndex: route.contractIndex,
@@ -1161,11 +1158,11 @@ export function createCareerOriginsSystem() {
           if (!own.reward.granted) {
             own.reward.granted = true;
             own.reward.grantedAtSimTime = simTimeOf(this.state);
-            emit(this.bus, 'economy:grantCredits', {
+            safeEmit(this.bus, 'economy:grantCredits', {
               amount: own.reward.credits, reason: 'origin:hunter:complete',
             });
           }
-          emit(this.bus, 'hunterOrigin:completed', {
+          safeEmit(this.bus, 'hunterOrigin:completed', {
             careerId, reward: { ...own.reward }, simTime: simTimeOf(this.state),
           });
         }
@@ -1179,17 +1176,17 @@ export function createCareerOriginsSystem() {
           if (!own.rewardGranted) {
             own.rewardGranted = true;
             own.reward.grantedAt = simTimeOf(this.state);
-            emit(this.bus, 'economy:grantCredits', {
+            safeEmit(this.bus, 'economy:grantCredits', {
               amount: own.reward.credits, reason: 'origin:prospector:complete',
             });
           }
-          emit(this.bus, 'origin:prospector:completed', {
+          safeEmit(this.bus, 'origin:prospector:completed', {
             originId: careerId, binding: false, reward: { ...own.reward, granted: true },
             simTime: simTimeOf(this.state),
           });
         }
       }
-      emit(this.bus, 'career:origin:completed', {
+      safeEmit(this.bus, 'career:origin:completed', {
         careerId,
         nonBinding: true,
         contractCount: route.completedContractIds.length,
@@ -1230,7 +1227,7 @@ export function createCareerOriginsSystem() {
         identityReceipt.loadout.issuedAtS = simTimeOf(this.state);
       }
       if (meta.routes[careerId]) meta.routes[careerId].upgradeGranted = true;
-      emit(this.bus, 'toast', {
+      safeEmit(this.bus, 'toast', {
         text: `${kit.label} is yours. Fit it in Shipworks.`, kind: 'success', ttl: 5,
       });
       return true;
@@ -1265,7 +1262,7 @@ export function createCareerOriginsSystem() {
         identityReceipt.loadout.status = fitted ? 'fitted' : 'inventory';
         identityReceipt.loadout.issuedAtS = simTimeOf(this.state);
       }
-      emit(this.bus, 'toast', {
+      safeEmit(this.bus, 'toast', {
         text: fitted
           ? `${kit.label} is on the hitch. The drill amp is in the hold.`
           : `${kit.label} is yours. Fit it in Shipworks.`,

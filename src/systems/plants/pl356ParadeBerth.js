@@ -57,18 +57,11 @@ export function createPl356ParadeBerth() {
     name: 'plantsPl356',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._leftAt = new Map();      // sectorId -> leave simTime
       this._done = new Set();        // one parade per arrival
       this._owned = [];              // spawned props/pods for this arrival
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:enter', (p = {}) => this._onEnter(p));
       on('sector:exit', (p = {}) => this._onExit(p));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
@@ -92,9 +85,7 @@ export function createPl356ParadeBerth() {
       this._owned.length = 0;
     },
 
-    update(dt) {
-      // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
-    },
+    update: encounter.eventOnly,
 
     _now: encounter.simulationTime,
 

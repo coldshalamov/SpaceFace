@@ -21,8 +21,13 @@ const assetFileStem = (id) => `${id.replace(/[^a-z0-9_-]+/gi, '_').slice(0, 64)}
 const eventsPath = (id) => `${eventsDir}/${assetFileStem(id)}.jsonl`;
 const factsPath = (id) => `${factsDir}/${assetFileStem(id)}.json`;
 const readRows = (path) => !existsSync(path) ? [] : readFileSync(path, 'utf8').split('\n').filter(Boolean).map(JSON.parse);
-const rows = (id = null) => id ? readRows(eventsPath(id)) : !existsSync(eventsDir) ? []
-  : readdirSync(eventsDir).filter((name) => name.endsWith('.jsonl')).sort().flatMap((name) => readRows(`${eventsDir}/${name}`));
+const archivePath = eventsDir + '.jsonl';
+const archived = readRows(archivePath);
+function rows(id = null) {
+  if (id) return archived.filter(row => row.modelId === id).concat(readRows(eventsPath(id)));
+  const live = existsSync(eventsDir) ? readdirSync(eventsDir).filter(name => name.endsWith('.jsonl')).sort() : [];
+  return archived.concat(live.flatMap(name => readRows(`${eventsDir}/${name}`)));
+}
 const coverageStates = ['pending', 'in progress', 'passed', 'needs follow-up', 'unused/unresolved'];
 const stem = (path) => basename(path, extname(path)).replace(/(?:_|-)lod\d+$/i, '');
 const lod = (path) => /(?:_|-)lod(\d+)\.glb$/i.exec(path)?.[1] ?? 'primary-or-contained-lods';
@@ -401,7 +406,7 @@ else if (command === 'show') {
   const variantCoverage = targets.map((target) => ({ target,
     observations: iterations.flatMap((iteration) => (iteration.variantCoverage || [])
       .filter((coverage) => coverage.target === target).map((coverage) => ({ iteration: iteration.iteration, ...coverage }))) }));
-  console.log(JSON.stringify({ model, coverageStatusPath, coverage, factsPath: factsPath(model.id), journalPath: eventsPath(model.id),
+  console.log(JSON.stringify({ model, coverageStatusPath, coverage, factsPath: factsPath(model.id), archivePath, journalPath: eventsPath(model.id),
     tracedFacts: facts, recordedIterations: iterations.length, variantCoverage, iterations, missingEvidence }, null, 2));
 } else if (command === 'record') {
   const event = readJson(argument), model = lookup(readJson(indexPath), event.modelId);

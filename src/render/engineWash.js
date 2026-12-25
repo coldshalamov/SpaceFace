@@ -13,6 +13,8 @@
 // owns the ship/surface walk and feeds the pooled gas field (dust family); it never owns the
 // contact law, so the picture stays testable headless.
 
+import { finite, clamp01 } from '../core/math.js';
+
 /** Main-drive power below which the plume cannot stir anything (the plume's own idle band). */
 export const ENGINE_WASH_DRIVE_FLOOR = 0.35;
 /** At and above this drive the wash pulses every cadence slot; below it, every second slot. */
@@ -30,14 +32,6 @@ export const ENGINE_WASH_TINTS = Object.freeze({
   station: Object.freeze({ r: 0.60, g: 0.60, b: 0.66 }),
   wreck: Object.freeze({ r: 0.52, g: 0.50, b: 0.48 }),
 });
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 /** Deterministic per-entity phase in [0,1) — the house hash habit, no RNG anywhere. */
 export function engineWashPhase(entityId) {
@@ -88,35 +82,55 @@ export function resolveEngineWashContact(ship, drive, surface, out = {}) {
   if (!ship || !ship.pos || !surface || !surface.pos
     || !Number.isFinite(ship.pos.x) || !Number.isFinite(ship.pos.z)
     || !Number.isFinite(surface.pos.x) || !Number.isFinite(surface.pos.z)) return out;
-  const tint = ENGINE_WASH_TINTS[surface.kind];
-  if (!tint) return out;
+  const emitter = prepareEngineWashEmitter(ship, drive, {});
+  if (emitter) {
+    writeEngineWashHit(emitter, surface.pos.x, surface.pos.z,
+      Math.max(2, finite(surface.radius, 10)), surface.kind, out);
+  }
+  return out;
+}
+
+// Compute once per eligible ship, independent of the number of surfaces.
+export function prepareEngineWashEmitter(ship, drive, out) {
   const d = finite(drive, 0);
-  if (d < ENGINE_WASH_DRIVE_FLOOR) return out;
+  if (d < ENGINE_WASH_DRIVE_FLOOR) return null;
   const shipR = Math.max(1, finite(ship.radius, 8));
-  const surfR = Math.max(2, finite(surface.radius, 10));
   const rot = finite(ship.rot);
-  const fx = Math.cos(rot), fz = Math.sin(rot); // hull forward
-  // The nozzle sits behind the hull; the wash lives where the plume blows, not under the nose.
-  const ex = finite(ship.pos.x) - fx * shipR * 0.85;
-  const ez = finite(ship.pos.z) - fz * shipR * 0.85;
-  const toSurfX = finite(surface.pos.x) - finite(ship.pos.x);
-  const toSurfZ = finite(surface.pos.z) - finite(ship.pos.z);
+  out.drive = d;
+  out.shipR = shipR;
+  out.x = ship.pos.x;
+  out.z = ship.pos.z;
+  out.fx = Math.cos(rot);
+  out.fz = Math.sin(rot);
+  out.ex = out.x - out.fx * shipR * 0.85;
+  out.ez = out.z - out.fz * shipR * 0.85;
+  out.band = shipR * (0.9 + 1.3 * clamp01(d));
+  return out;
+}
+
+// A miss leaves the scratch untouched. Only consume it when this returns true.
+export function writeEngineWashHit(emitter, x, z, surfR, kind, out) {
+  const { fx, fz, ex, ez, drive: d, shipR, band } = emitter;
+  const tint = ENGINE_WASH_TINTS[kind];
+  if (!tint) return false;
+  const toSurfX = x - emitter.x;
+  const toSurfZ = z - emitter.z;
   // Surface on the nose side: the exhaust streams away from it. Small tolerance so a hull
   // nosed right up against a face still washes the skin beside it.
   const ahead = toSurfX * fx + toSurfZ * fz;
-  if (ahead > surfR * 0.35) return out;
-  const dx = ex - finite(surface.pos.x);
-  const dz = ez - finite(surface.pos.z);
+  if (ahead > surfR * 0.35) return false;
+  const dx = ex - x, dz = ez - z;
+  const reach = Math.min(surfR + band, ENGINE_WASH_RANGE_WU);
+  if (Math.abs(dx) > reach || Math.abs(dz) > reach) return false;
   const dist = Math.hypot(dx, dz);
-  if (!(dist > surfR * 0.55)) return out; // inside the hull's own skin: no readable wash seat
-  const band = shipR * (0.9 + 1.3 * clamp01(d));
-  if (dist > surfR + band || dist > ENGINE_WASH_RANGE_WU) return out;
+  if (!(dist > surfR * 0.55) || dist > reach) return false;
   const prox = 1 - clamp01((dist - surfR) / band); // 1 at the skin, 0 at the band edge
   const severity = clamp01(d * (0.45 + 0.55 * prox));
-  if (!(severity > 0)) return out;
+  if (!(severity > 0)) return false;
   const inv = 1 / Math.max(1e-6, dist);
-  out.x = finite(surface.pos.x) + dx * inv * surfR * 0.94;
-  out.z = finite(surface.pos.z) + dz * inv * surfR * 0.94;
+  out.x = x + dx * inv * surfR * 0.94;
+  out.z = z + dz * inv * surfR * 0.94;
+  out.y = 0.3;
   // Downrange: the breath drifts along the exhaust direction, scaled by throttle.
   out.driftX = -fx * (1.4 + 2.2 * clamp01(d));
   out.driftZ = -fz * (1.4 + 2.2 * clamp01(d));
@@ -124,7 +138,7 @@ export function resolveEngineWashContact(ship, drive, surface, out = {}) {
   out.severity = severity;
   out.r = tint.r; out.g = tint.g; out.b = tint.b;
   out.hit = true;
-  return out;
+  return true;
 }
 
 /**

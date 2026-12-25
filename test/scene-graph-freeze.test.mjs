@@ -24,6 +24,27 @@ test('vendored add()/attach() clear sfMatrixFrozen up the ancestor chain', () =>
   assert.match(SRC, /spacefaceUnfreezeStaticAncestors/);
 });
 
+test('affine transforms and projected products retain winding and allow aliased operands', () => {
+  const parent = new THREE.Matrix4().makeRotationY(0.44).setPosition(125, 6, -71);
+  const part = new THREE.Matrix4().set(-2, 1, 0, 12, 0, 3, 0, -1, 0, 0, 5, 4, 0, 0, 0, 1);
+  const projection = new THREE.PerspectiveCamera(58, 16 / 9, 1, 750).projectionMatrix;
+  assert.equal(part.determinant(), -30);
+  assert.equal(new THREE.Matrix4().makeScale(0, 3, 1).determinant(), 0);
+  for (const [left, right] of [[parent, part], [projection, parent], [part, projection]]) {
+    const expected = Array.from({ length: 16 }, (_, index) => {
+      let value = 0;
+      for (let k = 0; k < 4; k++) {
+        value += left.elements[4 * k + (index & 3)] * right.elements[(index & ~3) + k];
+      }
+      return value;
+    });
+    for (const product of [left.clone().multiply(right), right.clone().premultiply(left)]) {
+      assert.ok(product.elements.every((v, i) => v === expected[i]));
+      assert.ok(Math.abs(product.determinant() - left.determinant() * right.determinant()) < 1e-10);
+    }
+  }
+});
+
 function visitCounts(root) {
   const counts = new Map();
   root.traverse((node) => {
@@ -99,7 +120,8 @@ test('PERF-138 transform-signature memo: unchanged nodes skip compose, world out
 
   // Pass one composes + stores the signature (first-seen fields are never "clean").
   scene.updateMatrixWorld();
-  assert.ok(parent.userData.sfTransformSig, 'signature stored at first compose');
+  assert.ok(parent.sfTransformSig, 'signature stored at first compose');
+  assert.equal('sfTransformSig' in parent.userData, false, 'runtime poses stay out of cloned asset data');
   let composed = 0;
   const base = parent.updateMatrix.bind(parent);
   parent.updateMatrix = () => { composed++; return base(); };
@@ -124,6 +146,44 @@ test('PERF-138 transform-signature memo: unchanged nodes skip compose, world out
   parent.matrixWorldNeedsUpdate = true;
   scene.updateMatrixWorld();
   assert.equal(composed, 2, 'manual needsUpdate re-runs compose');
+});
+
+test('world-space reads leave a settled hull clean and wake it on movement or graft', () => {
+  const scene = new THREE.Scene();
+  const hull = new THREE.Group();
+  const socket = new THREE.Object3D();
+  const plate = new THREE.Object3D();
+  const target = new THREE.Vector3();
+  scene.add(hull);
+  hull.add(socket, plate);
+  socket.position.set(2, 1, 3);
+  scene.updateMatrixWorld();
+  assert.deepEqual(socket.getWorldPosition(target).toArray(), [2, 1, 3]);
+  assert.equal(hull.matrixWorldNeedsUpdate, false);
+  assert.equal(socket.matrixWorldNeedsUpdate, false);
+
+  hull.position.x = 7;
+  assert.equal(socket.getWorldPosition(target).x, 9);
+  scene.updateMatrixWorld();
+  assert.equal(plate.matrixWorld.elements[12], 7, 'a query may not consume sibling dirt');
+  const carrier = new THREE.Group();
+  carrier.position.x = 30;
+  scene.add(carrier);
+  scene.updateMatrixWorld();
+  carrier.add(hull);
+  assert.equal(socket.getWorldPosition(target).x, 39);
+  scene.updateMatrixWorld();
+  assert.equal(plate.matrixWorld.elements[12], 37);
+  hull.removeFromParent();
+  hull.updateMatrixWorld();
+  assert.equal(plate.matrixWorld.elements[12], 7);
+
+  const base = socket.updateMatrix;
+  socket.updateMatrix = function () {
+    this.position.z += 4;
+    base.call(this);
+  };
+  assert.equal(socket.getWorldPosition(target).z, 7, 'custom query-time writers still run');
 });
 
 test('W140 F-A renderQuadPass keeps the render-state bookkeeping contract', () => {
@@ -176,4 +236,21 @@ test('world matrices stay identical to an unmarked walk after grafts and repose'
   const graft = new THREE.Object3D();
   parent.add(graft);
   assert.notEqual(parent.userData.sfMatrixFrozen, true);
+});
+
+test('a copied object owns its transform cache and dropping a pivot restores the local pose', () => {
+  const hull = new THREE.Group();
+  hull.position.set(11, 0, 6);
+  hull.scale.set(2, 3, 4);
+  hull.pivot = new THREE.Vector3(1, 0, 1);
+  hull.updateMatrixWorld();
+  assert.equal(hull.matrixWorld.elements[12], 10);
+  const copy = hull.clone();
+  copy.pivot = null;
+  copy.updateMatrixWorld();
+  assert.equal(copy.matrixWorld.elements[12], 11);
+  assert.notEqual(copy.sfTransformSig, hull.sfTransformSig);
+  hull.pivot = null;
+  hull.updateMatrixWorld();
+  assert.equal(hull.matrixWorld.elements[12], 11);
 });

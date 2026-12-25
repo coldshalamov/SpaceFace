@@ -20,6 +20,29 @@ function hull(base) {
   return root;
 }
 
+test('rock geometry keeps direct and pooled visibility without a second crowd fitting', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  t.after(() => crowd.dispose());
+  const root = hull(new THREE.MeshStandardMaterial());
+  scene.add(root);
+  const [body, ore] = root.children;
+  root.userData.asteroidInstanceBody = body;
+  body.userData.asteroidInstanceAdopted = true;
+  body.visible = false;
+  crowd.bind(root, null, 13, 2, 'asteroid');
+  assert.equal(crowd.sync([root]).instances, 0);
+  assert.equal(crowd.shares(ore), false);
+  assert.equal(ore.visible, true);
+  assert.equal(body.visible, false);
+  assert.deepEqual(root.sfBody.draws, [1, 2]);
+  const crystal = new THREE.Mesh(ore.geometry, ore.material);
+  root.add(crystal);
+  root.position.x = 20;
+  crowd.sync([root]);
+  assert.deepEqual(root.sfBody.draws, [1, 2, 3]);
+  assert.equal(crystal.matrixWorld.elements[12], 20);
+});
+
 test('package warmup matches the live authored shader after admission and leaves the kit alone', t => {
   const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
   const material = new THREE.MeshStandardMaterial();

@@ -24,6 +24,7 @@
 // it never teleports, never writes velocity directly, and never seizes control (player input always
 // blends). Stations WITHOUT a manifest keep the legacy center-radius dock behavior untouched.
 
+import { finite, positive, clampNumber } from '../core/math.js';
 import { ceresWorkfleetSlide, ceresWorkfleetSlideRole, poseCeresWorkfleetPrimitive } from './ceresWorkfleetArticulation.js';
 import {
   modelTruthPlanarRadius,
@@ -34,6 +35,7 @@ import {
   modelTruthSkinPolygon,
 } from './modelTruth.js';
 import { isDynamicPhysicsBodyEntity, physicsBodyMaterial } from '../core/physicsAuthority.js';
+import { isFreightMule } from './wholeShipVisualIdentity.js';
 import { PHYSICS_MATERIALS } from './physicsMaterials.js';
 import { foundryFurnitureProxy } from './foundryFurniture.js';
 
@@ -239,12 +241,10 @@ const MEASURED_HULL_BOUNDS = new WeakMap();
 
 const SKIN_DYNAMIC_TYPES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'pod', 'prop', 'buoy']);
 
-function hasAuthoredSkinOverride(entity) {
-  const body = entity && entity.physicsBody;
+function hasAuthoredSkinOverride(body, type, authored) {
   if (!body || typeof body !== 'object') return false;
-  if (body.useMeasuredSkin === false) return true;
-  if (body.collisionProxyManifest) return true;
-  const canonical = (entity.type === 'ship' || entity.type === 'drone') ? 'capsule' : 'ball';
+  if (body.useMeasuredSkin === false || authored) return true;
+  const canonical = (type === 'ship' || type === 'drone') ? 'capsule' : 'ball';
   return typeof body.shape === 'string' && body.shape !== canonical;
 }
 
@@ -280,13 +280,14 @@ export function measuredSkinAllowedFor(entity) {
 // Null declines the measured skin. Otherwise the boolean selects its dynamic or fixed form.
 // Read live authoring here since the cached native body spec follows revision changes.
 function measuredSkinDynamicMode(entity) {
-  if (!entity || entity.physicsBody === false || entity.collides === false) return null;
+  const body = entity?.physicsBody;
+  if (!entity || body === false || entity.collides === false) return null;
   const type = entity.type;
   if (type === 'projectile' || type === 'pickup' || type === 'sensor') return null;
   if (type === 'fx' && !declaresMeasuredSkinProxy(entity)) return null;
   const material = physicsBodyMaterial(entity);
   if (material === 'sensor' || PHYSICS_MATERIALS[material]?.ghost === true) return null;
-  if (hasAuthoredSkinOverride(entity)) return null;
+  if (hasAuthoredSkinOverride(body, type, body?.collisionProxyManifest)) return null;
   const dynamic = isDynamicPhysicsBodyEntity(entity);
   return !dynamic || isCompoundSkinDynamicEligible(entity) ? dynamic : null;
 }
@@ -297,327 +298,158 @@ function authoredProxyManifest(entity) {
   if (!authored || typeof authored !== 'object') return null;
   const revision = Math.max(0, Math.trunc(Number(body.revision) || 0));
   const cached = AUTHORED_PROXY_CACHE.get(authored);
-  if (cached && cached.revision === revision) return cached.manifest;
+  if (cached && cached.revision === revision && cached.id === authored.id) return cached.manifest;
   let manifest = null;
   if (authored.schemaVersion === COLLISION_PROXY_SCHEMA_VERSION
     && typeof authored.id === 'string' && authored.id) {
     const candidate = { ...authored, flags: COLLISION_PROXY_FLAGS };
     if (validateCollisionProxyManifest(candidate).ok) manifest = candidate;
   }
-  AUTHORED_PROXY_CACHE.set(authored, { revision, manifest });
+  AUTHORED_PROXY_CACHE.set(authored, { revision, id: authored.id, manifest });
   return manifest;
 }
 
-// Every input the resolver reads, captured as one flat key on the entity. The
-// SG-02 body owner compares proxy ids every sync and the projectile broadphase
-// walks every collidable each sweep; both paid the resolver's internal key walk
-// per call. When the fingerprint still matches, no read the resolver makes can
-// have moved — the cached manifest is the same object it would return.
-// Mutating the body in place must bump body.revision (the spec contract the
-// owner already relies on); the fingerprint carries the whole data.* read set
-// because canonical identity is allowed to rewrite those fields in place.
-const PROXY_FP_BODY = 0;
-const PROXY_FP_BODY_REVISION = 1;
-const PROXY_FP_BODY_MANIFEST = 2;
-const PROXY_FP_BODY_MATERIAL = 3;
-const PROXY_FP_BODY_MEASURED_SKIN = 4;
-const PROXY_FP_BODY_SHAPE = 5;
-const PROXY_FP_BODY_DYNAMIC = 6;
-const PROXY_FP_COLLIDES = 7;
-const PROXY_FP_TYPE = 8;
-const PROXY_FP_ID = 9;
-const PROXY_FP_RADIUS = 10;
-const PROXY_FP_KIND = 11;
-const PROXY_FP_DATA = 12;
-const PROXY_FP_DATA_PROXY = 13;
-const PROXY_FP_DATA_ROOM_OWNER = 14;
-const PROXY_FP_DATA_ROOM_KIND = 15;
-const PROXY_FP_DATA_COMPOUND_SKIN = 16;
-const PROXY_FP_DATA_DEF_ID = 17;
-const PROXY_FP_DATA_TYPE_ID = 18;
-const PROXY_FP_DATA_SILHOUETTE = 19;
-const PROXY_FP_DATA_MAJOR_WRECK = 20;
-const PROXY_FP_DATA_PLACE_ID = 21;
-const PROXY_FP_DATA_ARCHETYPE_GLB = 22;
-const PROXY_FP_DATA_STATION_TYPE_ID = 23;
-const PROXY_FP_DATA_LOOT_TABLE_ID = 24;
-const PROXY_FP_DATA_TRAFFIC_ROLE = 25;
-const PROXY_FP_DATA_IS_GATE = 26;
-const PROXY_FP_DATA_IS_WORMHOLE = 27;
-// isFixedPhysicsEntity (inside the dynamic-mode read) also keys on landmark
-// markers and the body/entity radius fallback — every one changes the fixed/dynamic
-// verdict, so all belong to the key.
-const PROXY_FP_DATA_IS_LANDMARK = 28;
-const PROXY_FP_DATA_IS_LANDMARK_ROCK = 29;
-const PROXY_FP_DATA_LANDMARK = 30;
-const PROXY_FP_DATA_ARCHETYPE = 31;
-const PROXY_FP_BODY_RADIUS = 32;
-const PROXY_FP_LENGTH = 33;
-
-function captureProxyFingerprint(entity, fp) {
-  const body = entity.physicsBody && typeof entity.physicsBody === 'object' ? entity.physicsBody : null;
-  const data = entity.data && typeof entity.data === 'object' ? entity.data : null;
-  fp[PROXY_FP_BODY] = entity.physicsBody;
-  fp[PROXY_FP_BODY_REVISION] = body ? body.revision : entity.physicsBody;
-  fp[PROXY_FP_BODY_MANIFEST] = body ? body.collisionProxyManifest : undefined;
-  fp[PROXY_FP_BODY_MATERIAL] = body ? body.material : undefined;
-  fp[PROXY_FP_BODY_MEASURED_SKIN] = body ? body.useMeasuredSkin : undefined;
-  fp[PROXY_FP_BODY_SHAPE] = body ? body.shape : undefined;
-  fp[PROXY_FP_BODY_DYNAMIC] = body ? body.dynamic : undefined;
-  fp[PROXY_FP_COLLIDES] = entity.collides;
-  fp[PROXY_FP_TYPE] = entity.type;
-  fp[PROXY_FP_ID] = entity.id;
-  fp[PROXY_FP_RADIUS] = entity.radius;
-  fp[PROXY_FP_KIND] = entity.kind;
-  fp[PROXY_FP_DATA] = entity.data;
-  fp[PROXY_FP_DATA_PROXY] = data ? data.collisionProxy : undefined;
-  fp[PROXY_FP_DATA_ROOM_OWNER] = data ? data.roomOwner : undefined;
-  fp[PROXY_FP_DATA_ROOM_KIND] = data ? data.roomKind : undefined;
-  fp[PROXY_FP_DATA_COMPOUND_SKIN] = data ? data.compoundSkin : undefined;
-  fp[PROXY_FP_DATA_DEF_ID] = data ? data.defId : undefined;
-  fp[PROXY_FP_DATA_TYPE_ID] = data ? data.typeId : undefined;
-  fp[PROXY_FP_DATA_SILHOUETTE] = data ? data.silhouette : undefined;
-  fp[PROXY_FP_DATA_MAJOR_WRECK] = data ? data.isMajorWreck : undefined;
-  fp[PROXY_FP_DATA_PLACE_ID] = data ? data.placeId : undefined;
-  fp[PROXY_FP_DATA_ARCHETYPE_GLB] = data ? data.archetypeGlb : undefined;
-  fp[PROXY_FP_DATA_STATION_TYPE_ID] = data ? data.stationTypeId : undefined;
-  fp[PROXY_FP_DATA_LOOT_TABLE_ID] = data ? data.lootTableId : undefined;
-  fp[PROXY_FP_DATA_TRAFFIC_ROLE] = data ? data.trafficRole : undefined;
-  fp[PROXY_FP_DATA_IS_GATE] = data ? data.isGate : undefined;
-  fp[PROXY_FP_DATA_IS_WORMHOLE] = data ? data.isWormhole : undefined;
-  fp[PROXY_FP_DATA_IS_LANDMARK] = data ? data.isLandmark : undefined;
-  fp[PROXY_FP_DATA_IS_LANDMARK_ROCK] = data ? data.isLandmarkRock : undefined;
-  fp[PROXY_FP_DATA_LANDMARK] = data ? data.landmark : undefined;
-  fp[PROXY_FP_DATA_ARCHETYPE] = data ? data.archetype : undefined;
-  fp[PROXY_FP_BODY_RADIUS] = body ? body.radius : undefined;
-  return fp;
+// Only the retired hoop, gate and explicit skin IDs consult the model
+// census after a declaration. Use the same rule on cache hits and misses.
+function fixedProxyDeclaration(id) {
+  return typeof id === 'string' && id !== '' && id !== 'station_ring_hub'
+    && id !== 'helios_trade_hub' && id !== 'gate_jump_ring' && !id.startsWith('skin:');
 }
 
-// The sim-step epoch for the resolve cache. Zero (the default: main thread, tools, tests that
-// never step through the worker stepper) means every call checks the full fingerprint.
-let proxyResolveEpoch = 0;
-/** Called once at the top of each worker sim step. */
-export function advanceCollisionProxyResolveEpoch() {
-  proxyResolveEpoch = proxyResolveEpoch >= 0x3fffffff ? 1 : proxyResolveEpoch + 1;
-}
+// Only cache selectors with a known dependency set. The native roster, LOS
+// and sweeps read the same key. An in-place hull or material edit must be
+// visible even if a different system already queried this body this tick.
+const BY_DEF = 1, BY_PLACE = 2, BY_FALLBACK = 3, BY_TYPE = 4, BY_GEOMETRY = 5;
 
-function proxyFingerprintMatches(entity, fp, allDataUndef = false, nullBody = false) {
-  if (!fp || fp.length !== PROXY_FP_LENGTH) return false;
-  // The body and data shells are each read once: every read off an entity is a megamorphic
-  // lookup (entities span many hidden classes) and this check runs for every body every step.
-  const rawData = entity.data;
-  const rawBody = entity.physicsBody;
-  if (fp[PROXY_FP_ID] !== entity.id
-    || fp[PROXY_FP_TYPE] !== entity.type
-    || fp[PROXY_FP_DATA] !== rawData
-    || fp[PROXY_FP_BODY] !== rawBody
-    || fp[PROXY_FP_RADIUS] !== entity.radius
-    || fp[PROXY_FP_COLLIDES] !== entity.collides
-    || fp[PROXY_FP_KIND] !== entity.kind) return false;
-  const body = rawBody && typeof rawBody === 'object' ? rawBody : null;
-  if (nullBody) {
-    if (body !== null) return false;
-  } else if (fp[PROXY_FP_BODY_REVISION] !== (body ? body.revision : rawBody)
-    || fp[PROXY_FP_BODY_RADIUS] !== (body ? body.radius : undefined)
-    || fp[PROXY_FP_BODY_MANIFEST] !== (body ? body.collisionProxyManifest : undefined)
-    || fp[PROXY_FP_BODY_MATERIAL] !== (body ? body.material : undefined)
-    || fp[PROXY_FP_BODY_MEASURED_SKIN] !== (body ? body.useMeasuredSkin : undefined)
-    || fp[PROXY_FP_BODY_SHAPE] !== (body ? body.shape : undefined)
-    || fp[PROXY_FP_BODY_DYNAMIC] !== (body ? body.dynamic : undefined)) return false;
-  const data = rawData && typeof rawData === 'object' ? rawData : null;
-  if (!data) return true;
-  if (allDataUndef) {
-    return data.collisionProxy === undefined
-      && data.roomOwner === undefined
-      && data.roomKind === undefined
-      && data.compoundSkin === undefined
-      && data.defId === undefined
-      && data.typeId === undefined
-      && data.silhouette === undefined
-      && data.isMajorWreck === undefined
-      && data.placeId === undefined
-      && data.archetypeGlb === undefined
-      && data.stationTypeId === undefined
-      && data.lootTableId === undefined
-      && data.trafficRole === undefined
-      && data.isGate === undefined
-      && data.isWormhole === undefined
-      && data.isLandmark === undefined
-      && data.isLandmarkRock === undefined
-      && data.landmark === undefined
-      && data.archetype === undefined;
+function cacheSelection(entity, body, data, type, manifest, previous) {
+  // The native row retains this immutable key, never the data shell. A query
+  // may resolve a new proxy before sync, so it must not overwrite the installed id.
+  const revision = body?.revision, life = entity.occupantGeneration, proxyId = manifest?.id ?? null;
+  const prior = previous?.fp;
+  const fp = prior && prior.body === body && prior.type === type && prior.revision === revision
+    && prior.life === life && prior.proxyId === proxyId ? prior : { body, type, revision, life, proxyId };
+  const slot = {
+    fp, manifest, fastDynamicKind: 0, data, collides: entity.collides, proxy: data?.collisionProxy,
+    authored: body?.collisionProxyManifest, material: body?.material, measuredSkin: body?.useMeasuredSkin,
+    shape: body?.shape, dynamic: body?.dynamic,
+  };
+  if (slot.authored) slot.authoredId = slot.authored.id;
+  if (type === 'station') {
+    // Station identity takes precedence over the ordinary hull census.
+    slot.radius = entity.radius;
+    slot.kind = entity.kind;
+    slot.roomOwner = data?.roomOwner;
+    slot.roomKind = data?.roomKind;
+    slot.stationTypeId = data?.stationTypeId;
+    slot.archetypeGlb = data?.archetypeGlb;
+    slot.placeId = data?.placeId;
+    slot.isGate = data?.isGate;
+    slot.isWormhole = data?.isWormhole;
+  } else if (hasAuthoredSkinOverride(body, type, slot.authored) || fixedProxyDeclaration(slot.proxy)) {
+    // Explicit geometry (notably a wreck's capsule) never consults the
+    // model census. Only the body, authored stamp or declared proxy can
+    // change the answer. Articulation is checked separately by the owner.
+    slot.fastDynamicKind = BY_GEOMETRY;
+  } else {
+    // Compare only through the winning selector in modelTruthRowForEntity.
+    // Boss/capital dressing and a working Mule outrank even a known def.
+    slot.dressing = data?.bossDressing?.kind ?? data?.bossDressing;
+    slot.capitalBodyId = data?.capitalBodyId;
+    slot.defId = data?.defId;
+    slot.placeId = data?.placeId;
+    slot.id = entity.id;
+    slot.freight = isFreightMule(data);
+    if (slot.freight) {
+      slot.trafficRole = data.trafficRole;
+      slot.faction = entity.factionId || data.factionId;
+    }
+    if (slot.defId && modelTruthRow(slot.defId)) slot.fastDynamicKind = BY_DEF;
+    else if (slot.placeId && modelTruthRow(slot.placeId)) slot.fastDynamicKind = BY_PLACE;
+    else {
+      slot.archetypeGlb = data?.archetypeGlb;
+      slot.typeId = data?.typeId;
+      if (slot.typeId && modelTruthRow(slot.typeId)) slot.fastDynamicKind = BY_TYPE;
+      else {
+        slot.fastDynamicKind = BY_FALLBACK;
+        slot.trafficRole = data?.trafficRole;
+        slot.lootTableId = data?.lootTableId;
+        slot.isGate = data?.isGate;
+        slot.isWormhole = data?.isWormhole;
+      }
+    }
   }
-  return fp[PROXY_FP_DATA_PROXY] === data.collisionProxy
-    && fp[PROXY_FP_DATA_ROOM_OWNER] === data.roomOwner
-    && fp[PROXY_FP_DATA_ROOM_KIND] === data.roomKind
-    && fp[PROXY_FP_DATA_COMPOUND_SKIN] === data.compoundSkin
-    && fp[PROXY_FP_DATA_DEF_ID] === data.defId
-    && fp[PROXY_FP_DATA_TYPE_ID] === data.typeId
-    && fp[PROXY_FP_DATA_SILHOUETTE] === data.silhouette
-    && fp[PROXY_FP_DATA_MAJOR_WRECK] === data.isMajorWreck
-    && fp[PROXY_FP_DATA_PLACE_ID] === data.placeId
-    && fp[PROXY_FP_DATA_ARCHETYPE_GLB] === data.archetypeGlb
-    && fp[PROXY_FP_DATA_STATION_TYPE_ID] === data.stationTypeId
-    && fp[PROXY_FP_DATA_LOOT_TABLE_ID] === data.lootTableId
-    && fp[PROXY_FP_DATA_TRAFFIC_ROLE] === data.trafficRole
-    && fp[PROXY_FP_DATA_IS_GATE] === data.isGate
-    && fp[PROXY_FP_DATA_IS_WORMHOLE] === data.isWormhole
-    && fp[PROXY_FP_DATA_IS_LANDMARK] === data.isLandmark
-    && fp[PROXY_FP_DATA_IS_LANDMARK_ROCK] === data.isLandmarkRock
-    && fp[PROXY_FP_DATA_LANDMARK] === data.landmark
-    && fp[PROXY_FP_DATA_ARCHETYPE] === data.archetype;
+  if (previous) entity._collisionProxyResolve = slot;
+  else Object.defineProperty(entity, '_collisionProxyResolve', {
+    value: slot, writable: true, configurable: true, enumerable: false,
+  });
 }
 
-// SIM-WASTE-1: a fixed body's proxy identity is its body revision plus the data fields authors
-// actually rewrite in place (a stamped proxy, a hull/def swap, a room or station kind). The other
-// two dozen data reads never move on a placed station, gate, landmark or set piece, so a fixed
-// body checks this short set instead of the full 33-slot fingerprint every step.
-function proxyFingerprintMatchesStatic(entity, fp) {
-  const rawBody = entity.physicsBody;
-  if (fp[PROXY_FP_BODY] !== rawBody) return false;
-  const rawData = entity.data;
-  if (fp[PROXY_FP_DATA] !== rawData
-    || fp[PROXY_FP_TYPE] !== entity.type
-    || fp[PROXY_FP_COLLIDES] !== entity.collides
-    || fp[PROXY_FP_ID] !== entity.id
-    || fp[PROXY_FP_RADIUS] !== entity.radius
-    || fp[PROXY_FP_KIND] !== entity.kind) return false;
-  const body = rawBody;
-  if (body.dynamic === true) return false;
-  if (fp[PROXY_FP_BODY_REVISION] !== body.revision
-    || fp[PROXY_FP_BODY_MANIFEST] !== body.collisionProxyManifest
-    || fp[PROXY_FP_BODY_MATERIAL] !== body.material
-    || fp[PROXY_FP_BODY_MEASURED_SKIN] !== body.useMeasuredSkin
-    || fp[PROXY_FP_BODY_SHAPE] !== body.shape) return false;
-  const data = rawData && typeof rawData === 'object' ? rawData : null;
-  if (!data) return true;
-  return fp[PROXY_FP_DATA_PROXY] === data.collisionProxy
-    && fp[PROXY_FP_DATA_DEF_ID] === data.defId
-    && fp[PROXY_FP_DATA_PLACE_ID] === data.placeId
-    && fp[PROXY_FP_DATA_COMPOUND_SKIN] === data.compoundSkin
-    && fp[PROXY_FP_DATA_TYPE_ID] === data.typeId
-    && fp[PROXY_FP_DATA_STATION_TYPE_ID] === data.stationTypeId
-    && fp[PROXY_FP_DATA_ROOM_OWNER] === data.roomOwner
-    && fp[PROXY_FP_DATA_ROOM_KIND] === data.roomKind;
-}
-
-function proxyFingerprintMatchesFastDynamic(entity, fp, fastDynamicKind) {
-  const rawBody = entity.physicsBody;
-  if (fp[PROXY_FP_BODY] !== rawBody) return false;
-  const rawData = entity.data;
-  if (fp[PROXY_FP_DATA] !== rawData
-    || fp[PROXY_FP_TYPE] !== entity.type
-    || fp[PROXY_FP_COLLIDES] !== entity.collides) return false;
-  const body = rawBody;
-  if (fp[PROXY_FP_BODY_REVISION] !== body.revision
-    || fp[PROXY_FP_BODY_MANIFEST] !== body.collisionProxyManifest
-    || fp[PROXY_FP_BODY_MATERIAL] !== body.material
-    || fp[PROXY_FP_BODY_MEASURED_SKIN] !== body.useMeasuredSkin
-    || fp[PROXY_FP_BODY_SHAPE] !== body.shape
-    || body.dynamic !== true) return false;
-  const data = rawData && typeof rawData === 'object' ? rawData : null;
-  if (!data) return fastDynamicKind === 3 && fp[PROXY_FP_ID] === entity.id;
-  if (fp[PROXY_FP_DATA_PROXY] !== data.collisionProxy
-    || fp[PROXY_FP_DATA_DEF_ID] !== data.defId) return false;
-  if (fastDynamicKind === 1) return true;
-  if (fp[PROXY_FP_DATA_PLACE_ID] !== data.placeId) return false;
-  if (fastDynamicKind === 2) return true;
-  return fp[PROXY_FP_ID] === entity.id
-    && fp[PROXY_FP_DATA_ARCHETYPE_GLB] === data.archetypeGlb
-    && fp[PROXY_FP_DATA_TYPE_ID] === data.typeId
-    && fp[PROXY_FP_DATA_LOOT_TABLE_ID] === data.lootTableId
-    && fp[PROXY_FP_DATA_TRAFFIC_ROLE] === data.trafficRole
-    && fp[PROXY_FP_DATA_IS_GATE] === data.isGate
-    && fp[PROXY_FP_DATA_IS_WORMHOLE] === data.isWormhole;
-}
-
-function classifyFastDynamicKind(entity, fp) {
-  const body = fp[PROXY_FP_BODY];
-  const type = fp[PROXY_FP_TYPE];
-  if (!body || typeof body !== 'object' || body.dynamic !== true
-    || type === 'station' || !SKIN_DYNAMIC_TYPES.has(type)) return 0;
-  const data = fp[PROXY_FP_DATA];
-  if (data && typeof data === 'object') {
-    if (fp[PROXY_FP_DATA_DEF_ID] && modelTruthRow(fp[PROXY_FP_DATA_DEF_ID])) return 1;
-    if (fp[PROXY_FP_DATA_PLACE_ID] && modelTruthRow(fp[PROXY_FP_DATA_PLACE_ID])) return 2;
+function selectionMatches(slot, entity, body, data, type, binding, authored) {
+  const fp = slot.fp;
+  if (binding !== fp && (fp.body !== body || fp.type !== type || fp.revision !== body?.revision)) return false;
+  if (slot.data !== data || slot.authored !== authored || (authored && slot.authoredId !== authored.id)
+    || slot.proxy !== data?.collisionProxy || slot.dynamic !== body?.dynamic) return false;
+  const kind = slot.fastDynamicKind;
+  // The stamp is unchanged. If it still owns the geometry, material, model
+  // and measured skin eligibility cannot replace its proxy.
+  if (kind === BY_GEOMETRY) return hasAuthoredSkinOverride(body, type, authored) || fixedProxyDeclaration(slot.proxy);
+  if (slot.collides !== entity.collides || slot.material !== body?.material
+    || slot.measuredSkin !== body?.useMeasuredSkin || slot.shape !== body?.shape) return false;
+  if (type === 'station') {
+    return slot.radius === entity.radius && slot.kind === entity.kind
+      && slot.roomOwner === data?.roomOwner && slot.roomKind === data?.roomKind
+      && slot.stationTypeId === data?.stationTypeId && slot.archetypeGlb === data?.archetypeGlb
+      && slot.placeId === data?.placeId && slot.isGate === data?.isGate && slot.isWormhole === data?.isWormhole;
   }
-  return 3;
+  if (!data) return kind === BY_FALLBACK && slot.id === entity.id;
+  if (slot.defId !== data.defId || slot.capitalBodyId !== data.capitalBodyId
+    || slot.dressing !== (data.bossDressing?.kind ?? data.bossDressing)) return false;
+  if (!slot.defId || slot.defId === 'ship_mule') {
+    if (slot.freight !== isFreightMule(data)) return false;
+    if (slot.freight && (slot.trafficRole !== data.trafficRole || slot.faction !== (entity.factionId || data.factionId))) return false;
+  }
+  if (kind === BY_DEF) return true;
+  if (slot.placeId !== data.placeId) return false;
+  if (kind === BY_PLACE) return true;
+  if (slot.archetypeGlb !== data.archetypeGlb || slot.typeId !== data.typeId) return false;
+  if (kind === BY_TYPE) return true;
+  return slot.id === entity.id && slot.lootTableId === data.lootTableId
+    && slot.trafficRole === data.trafficRole && slot.isGate === data.isGate && slot.isWormhole === data.isWormhole;
 }
 
-/** Declared manifests and adopted measured skins resolve here. An authored
- * physicsBody.collisionProxyManifest wins when valid; a declared non-skin proxy id beats a skin;
- * an eligible entity that declares nothing still takes its measured skin on older saves. */
+// Undefined requests a fresh resolve. Null is an actual no-proxy answer.
+export function cachedDynamicProxyId(entity, body, type, binding, authored) {
+  const slot = entity._collisionProxyResolve;
+  const data = entity.data;
+  if (!binding) authored = body?.collisionProxyManifest;
+  if (slot?.fastDynamicKind && slot.dynamic === true) {
+    if (!selectionMatches(slot, entity, body, data, type, binding, authored)) return undefined;
+    return slot.manifest?.id ?? null;
+  }
+  if (type !== 'station' && !authored && !data?.collisionProxy
+    && (type === 'pickup' || type === 'sensor' || type === 'projectile' || type === 'fx'
+      || (body?.dynamic === true && !isCompoundSkinDynamicEligible(entity)))) return null;
+  return undefined;
+}
+
 export function resolveCollisionProxyManifest(entity) {
-  if (entity && typeof entity === 'object') {
-    const slot = entity._collisionProxyResolve;
-    if (slot) {
-      // Validated once per sim step: a body asked many times in one step (line checks, witness
-      // occluders, dock reads, impact consequences) pays the full fingerprint once and
-      // a minimal identity check after. A body, data shell, revision or type swap is still seen
-      // at once; an in-place edit of a data field is seen from the next step.
-      if (proxyResolveEpoch > 0 && slot.epoch === proxyResolveEpoch) {
-        const fp = slot.fp;
-        // Body and data shells read once each (megamorphic reads; see proxyFingerprintMatches).
-        const rawBody = entity.physicsBody;
-        const rawData = entity.data;
-        const body = rawBody && typeof rawBody === 'object' ? rawBody : null;
-        const data = rawData && typeof rawData === 'object' ? rawData : null;
-        // The in-place edits that really happen mid-step (hull swap rewrites data.defId, a stamped
-        // proxy, a collides toggle, a resize, a body reshape) are still seen at once.
-        if (fp[PROXY_FP_BODY] === rawBody && fp[PROXY_FP_DATA] === rawData
-          && fp[PROXY_FP_TYPE] === entity.type && fp[PROXY_FP_COLLIDES] === entity.collides
-          && fp[PROXY_FP_RADIUS] === entity.radius
-          && fp[PROXY_FP_BODY_REVISION] === (body ? body.revision : rawBody)
-          && fp[PROXY_FP_BODY_SHAPE] === (body ? body.shape : undefined)
-          && fp[PROXY_FP_BODY_MANIFEST] === (body ? body.collisionProxyManifest : undefined)
-          && fp[PROXY_FP_DATA_DEF_ID] === (data ? data.defId : undefined)
-          && fp[PROXY_FP_DATA_PROXY] === (data ? data.collisionProxy : undefined)) {
-          return slot.manifest;
-        }
-      } else if (slot.fastDynamicKind > 0
-        ? proxyFingerprintMatchesFastDynamic(entity, slot.fp, slot.fastDynamicKind)
-        : slot.fastStatic
-          ? proxyFingerprintMatchesStatic(entity, slot.fp)
-          : proxyFingerprintMatches(entity, slot.fp, slot.allDataUndef, slot.nullBody)) {
-        slot.epoch = proxyResolveEpoch;
-        return slot.manifest;
-      }
-    }
-    const manifest = resolveCollisionProxyManifestInner(entity);
-    // A sealed or frozen body can't take the slot — it resolves fresh every call,
-    // exactly as before the cache existed.
-    if (Object.isExtensible(entity)) {
-      const fp = captureProxyFingerprint(entity, slot && slot.fp ? slot.fp : new Array(PROXY_FP_LENGTH));
-      let allDataUndef = true;
-      for (let i = PROXY_FP_DATA_PROXY; i <= PROXY_FP_DATA_ARCHETYPE; i++) {
-        if (fp[i] !== undefined) { allDataUndef = false; break; }
-      }
-      const nullBody = !(entity.physicsBody && typeof entity.physicsBody === 'object');
-      const fastDynamicKind = classifyFastDynamicKind(entity, fp);
-      const fastStatic = !nullBody && fp[PROXY_FP_BODY].dynamic !== true;
-      const nextSlot = {
-        fp,
-        manifest,
-        epoch: proxyResolveEpoch,
-        allDataUndef,
-        nullBody,
-        fastDynamicKind,
-        fastStatic,
-      };
-      if (slot) {
-        entity._collisionProxyResolve = nextSlot;
-      } else {
-        Object.defineProperty(entity, '_collisionProxyResolve', {
-          value: nextSlot,
-          writable: true,
-          configurable: true,
-          enumerable: false,
-        });
-      }
-    }
-    return manifest;
+  if (!entity || typeof entity !== 'object') return resolveCollisionProxyManifestInner(entity);
+  const type = entity.type, body = entity.physicsBody, data = entity.data;
+  // Without a stamp, neither fixed props nor ghosts can adopt a measured skin.
+  const authored = body?.collisionProxyManifest;
+  if (!data?.collisionProxy && !authored
+    && (type === 'pickup' || type === 'sensor' || type === 'projectile' || type === 'fx'
+      || body === false || entity.collides === false || (body?.dynamic === false && type !== 'station'))) return null;
+  const slot = entity._collisionProxyResolve;
+  if (slot && selectionMatches(slot, entity, body, data, type, null, authored)) return slot.manifest;
+  const manifest = resolveCollisionProxyManifestInner(entity);
+  // Unnormalized saves can infer dynamic mode from landmarks, gates and size.
+  // Leave those to the canonical resolver instead of mirroring every input.
+  if (((type === 'station' && !body?.dynamic) || (body?.dynamic === true && SKIN_DYNAMIC_TYPES.has(type))
+    || body?.dynamic === false) && Object.isExtensible(entity)) {
+    cacheSelection(entity, body, data, type, manifest, slot);
   }
-  return resolveCollisionProxyManifestInner(entity);
+  return manifest;
 }
 
 function resolveCollisionProxyManifestInner(entity) {
@@ -633,9 +465,7 @@ function resolveCollisionProxyManifestInner(entity) {
   }
   const id = data && typeof data.collisionProxy === 'string' ? data.collisionProxy : null;
   const declared = id && COLLISION_PROXY_MANIFESTS[id] || null;
-  // Only the retired hoop, gate and explicit skin IDs can replace a stamped proxy.
-  if (id && id !== 'station_ring_hub' && id !== 'helios_trade_hub'
-    && id !== 'gate_jump_ring' && !id.startsWith('skin:')) return declared;
+  if (fixedProxyDeclaration(id)) return declared;
   // Eligibility owns the opt-outs: sensors, ghosts, and authored geometry never take a skin —
   // the unknown skin id resolves to nothing and the body falls back to its capsule/ball.
   const dynamic = measuredSkinDynamicMode(entity);
@@ -802,80 +632,54 @@ function rotateProxyPrimitives(primitives, rad) {
 
 /** World-space primitives for an entity (registration + debug publication). Entity rotation is
  * applied to local offsets; primitive-local orientations become world orientations. */
-// Per-body memo of the last world primitive set (ENGINE spikes): line-of-sight, sweeps and law
-// witnesses re-ask for the same static bodies many times per tick, and each answer used to mint a
-// fresh array of fresh objects. The key is the full input space of the expansion (manifest, scale,
-// corridor bearing, approach bearing, pose); a Ceres slide pose reads live slide state, so those
-// bodies are never memoized. Callers treat the result as read-only.
-const _worldPrimitiveMemo = new WeakMap();
+// Published views may outlive the current pose (dock guides, witnesses and
+// debug snapshots). Synchronous collision queries borrow until their return.
+// Both share one local expansion, and only an unpublished buffer can be reused.
 export function proxyWorldPrimitives(entity, manifest) {
-  const scale = proxyScaleFor(entity, manifest);
-  const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const memoable = entity && typeof entity === 'object' && !ceresWorkfleetSlideRole(entity, manifest);
-  const rot0 = finite(entity && entity.rot);
-  const px0 = finite(entity && entity.pos && entity.pos.x);
-  const pz0 = finite(entity && entity.pos && entity.pos.z);
-  const approach = entity && entity.data ? entity.data.corridorBearingDeg : undefined;
-  if (memoable) {
-    const hit = _worldPrimitiveMemo.get(entity);
-    if (hit && hit.manifest === manifest && hit.scale === scale && hit.corridorDeg === corridorDeg
-      && hit.approach === approach && hit.rot === rot0 && hit.px === px0 && hit.pz === pz0) return hit.result;
-    const result = buildProxyWorldPrimitives(entity, manifest, scale, corridorDeg);
-    _worldPrimitiveMemo.set(entity, { manifest, scale, corridorDeg, approach, rot: rot0, px: px0, pz: pz0, result });
-    return result;
-  }
-  return buildProxyWorldPrimitives(entity, manifest, scale, corridorDeg);
+  return worldGeometry(entity, manifest, true);
 }
 
-function buildProxyWorldPrimitives(entity, manifest, scale, corridorDeg) {
-  // Pass the entity through: 'approach'-framed manifests (gates) rotate by the stamped bearing,
-  // and a debug/test path that omits it would silently publish unrotated primitives.
-  const local = expandProxyPrimitives(manifest, { corridorBearingDeg: corridorDeg, entity });
-  const rot = finite(entity && entity.rot);
-  const c = Math.cos(rot);
-  const s = Math.sin(rot);
-  const px = finite(entity && entity.pos && entity.pos.x);
-  const pz = finite(entity && entity.pos && entity.pos.z);
-  return local.map((primitive) => {
-    if (primitive.kind === 'circle') {
-      const x = primitive.x * scale;
-      const z = primitive.z * scale;
-      return {
-        kind: 'circle',
-        id: primitive.id || null,
-        x: px + c * x - s * z,
-        z: pz + s * x + c * z,
-        r: primitive.r * scale,
-      };
+export function borrowProxyWorldPrimitives(entity, manifest) {
+  return worldGeometry(entity, manifest, false);
+}
+
+function worldGeometry(entity, manifest, retain) {
+  if (!manifest) return [];
+  const g = localProxyGeometry(manifest, entity, effectiveCorridorBearingDeg(manifest, entity));
+  const scale = proxyScaleFor(entity, manifest);
+  const rot = finite(entity?.rot), px = finite(entity?.pos?.x), pz = finite(entity?.pos?.z);
+  if (g.world && g.scale === scale && g.rot === rot && g.px === px && g.pz === pz) {
+    if (retain) g.retained = true;
+    return g.world;
+  }
+  const c = Math.cos(rot), s = Math.sin(rot);
+  const world = g.world && !g.retained ? g.world : [];
+  const primitives = g.primitives;
+  for (let i = 0; i < primitives.length; i++) {
+    const p = primitives[i];
+    const out = world[i] ??= { kind: p.kind, id: p.id || null };
+    if (p.kind === 'capsule') {
+      const ax = p.ax * scale, az = p.az * scale, bx = p.bx * scale, bz = p.bz * scale;
+      out.ax = px + c * ax - s * az;
+      out.az = pz + s * ax + c * az;
+      out.bx = px + c * bx - s * bz;
+      out.bz = pz + s * bx + c * bz;
+      out.r = p.r * scale;
+    } else {
+      const x = p.x * scale, z = p.z * scale;
+      out.x = px + c * x - s * z;
+      out.z = pz + s * x + c * z;
+      if (p.kind === 'circle') out.r = p.r * scale;
+      else {
+        out.hx = p.hx * scale;
+        out.hz = p.hz * scale;
+        out.rot = rot + finite(p.angleDeg) * DEG;
+      }
     }
-    if (primitive.kind === 'capsule') {
-      const ax = primitive.ax * scale;
-      const az = primitive.az * scale;
-      const bx = primitive.bx * scale;
-      const bz = primitive.bz * scale;
-      return {
-        kind: 'capsule',
-        id: primitive.id || null,
-        ax: px + c * ax - s * az,
-        az: pz + s * ax + c * az,
-        bx: px + c * bx - s * bz,
-        bz: pz + s * bx + c * bz,
-        r: primitive.r * scale,
-      };
-    }
-    // obb
-    const x = primitive.x * scale;
-    const z = primitive.z * scale;
-    return {
-      kind: 'obb',
-      id: primitive.id || null,
-      x: px + c * x - s * z,
-      z: pz + s * x + c * z,
-      hx: primitive.hx * scale,
-      hz: primitive.hz * scale,
-      rot: rot + finite(primitive.angleDeg) * DEG,
-    };
-  });
+  }
+  g.retained = retain;
+  g.scale = scale; g.rot = rot; g.px = px; g.pz = pz;
+  return g.world = world;
 }
 
 /** World-space berth point for a manifest station. */
@@ -938,13 +742,16 @@ function proxyPrimitiveRadialExtent(primitive) {
 export function proxyOuterRadiusWu(manifest, entity) {
   const scale = positive(proxyScaleFor(entity, manifest), 1);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const primitives = expandedPrimitivesCached(manifest, entity, corridorDeg);
-  let outer = 0;
-  for (const primitive of primitives) {
-    const extent = proxyPrimitiveRadialExtent(primitive);
-    if (extent > outer) outer = extent;
+  const geometry = localProxyGeometry(manifest, entity, corridorDeg);
+  if (geometry.outer === undefined) {
+    let outer = 0;
+    for (const primitive of geometry.primitives) {
+      const extent = proxyPrimitiveRadialExtent(primitive);
+      if (extent > outer) outer = extent;
+    }
+    geometry.outer = outer;
   }
-  return outer * scale;
+  return geometry.outer * scale;
 }
 
 /** Signed distance (wu) from the berth point to the nearest proxy surface, measured in the
@@ -955,22 +762,31 @@ export function berthClearanceWu(manifest, entity) {
   if (!docking || !docking.berth) return Infinity;
   const scale = positive(proxyScaleFor(entity, manifest), 1);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const a = corridorDeg * DEG;
+  const geometry = localProxyGeometry(manifest, entity, corridorDeg);
   const r = positive(docking.berth.radius, 0);
-  const berthLocal = { x: Math.cos(a) * r, z: Math.sin(a) * r };
-  const primitives = expandedPrimitivesCached(manifest, entity, corridorDeg);
-  return distanceToProxySet(berthLocal, primitives) * scale;
+  if (geometry.berthRadius !== r) {
+    const a = corridorDeg * DEG;
+    const berthLocal = { x: Math.cos(a) * r, z: Math.sin(a) * r };
+    geometry.clearance = distanceToProxySet(berthLocal, geometry.primitives);
+    geometry.berthRadius = r;
+  }
+  return geometry.clearance * scale;
 }
 
 /** True when the hull's planar envelope clears the berth pocket by the manifest's authored
  * margin. Manifests without a `mooring` block berth every hull (legacy contract unchanged);
  * a null ship or zero envelope always fits. */
 export function berthFitsHull(manifest, entity, ship) {
-  const mooring = manifest && manifest.docking && manifest.docking.mooring;
-  if (!mooring || !ship) return true;
-  const envelope = hullEnvelopeWu(ship);
-  if (!(envelope > 0)) return true;
-  return envelope <= berthClearanceWu(manifest, entity) - positive(mooring.hullMarginWu, 2);
+  const mooring = manifest?.docking?.mooring;
+  return !mooring || !ship || envelopeFits(manifest, entity, hullEnvelopeWu(ship), mooring);
+}
+
+function envelopeFits(manifest, entity, envelope, mooring) {
+  return !(envelope > 0) || envelope <= berthClearanceWu(manifest, entity) - positive(mooring.hullMarginWu, 2);
+}
+
+export function berthSpeedGate(manifest) {
+  return positive(manifest.docking.berth?.speedGate, 12);
 }
 
 /** The dock anchor a hull can physically take: the berth point when its envelope clears the
@@ -981,24 +797,17 @@ export function berthFitsHull(manifest, entity, ship) {
 export function resolveDockAnchor(entity, manifest, ship) {
   const docking = manifest && manifest.docking;
   if (!docking || !docking.berth) return null;
-  const gate = {
-    dockRadius: positive(docking.berth.dockRadius, 12),
-    speedGate: positive(docking.berth.speedGate, 12),
-  };
-  if (berthFitsHull(manifest, entity, ship)) {
-    const berth = resolveBerthWorld(entity, manifest);
-    return { x: berth.x, z: berth.z, ...gate, kind: 'berth' };
-  }
+  const envelope = docking.mooring && ship ? hullEnvelopeWu(ship) : 0;
+  const berth = !docking.mooring || envelopeFits(manifest, entity, envelope, docking.mooring);
   const axis = resolveCorridorAxisWorld(entity, manifest);
-  const mooring = docking.mooring || {};
-  const along = proxyOuterRadiusWu(manifest, entity)
-    + hullEnvelopeWu(ship)
-    + positive(mooring.standoffWu, 4);
+  const along = berth ? docking.berth.radius * proxyScaleFor(entity, manifest)
+    : proxyOuterRadiusWu(manifest, entity) + envelope + positive(docking.mooring.standoffWu, 4);
   return {
-    x: finite(entity && entity.pos && entity.pos.x) + axis.x * along,
-    z: finite(entity && entity.pos && entity.pos.z) + axis.z * along,
-    ...gate,
-    kind: 'mooring',
+    x: finite(entity?.pos?.x) + axis.x * along,
+    z: finite(entity?.pos?.z) + axis.z * along,
+    dockRadius: positive(docking.berth.dockRadius, 12),
+    speedGate: berthSpeedGate(manifest),
+    kind: berth ? 'berth' : 'mooring',
   };
 }
 
@@ -1030,7 +839,8 @@ export function corridorStateFor(manifest, entity, pos, vel) {
   const dz = finite(pos.z) - pz;
   const distCenter = Math.hypot(dx, dz);
   const axis = resolveCorridorAxisWorld(entity, manifest);
-  const berth = resolveBerthWorld(entity, manifest);
+  const berthRadius = docking.berth.radius * scale;
+  const berth = { x: px + axis.x * berthRadius, z: pz + axis.z * berthRadius };
   const distToBerth = Math.hypot(finite(pos.x) - berth.x, finite(pos.z) - berth.z);
   const vx = finite(vel && vel.x);
   const vz = finite(vel && vel.z);
@@ -1048,7 +858,6 @@ export function corridorStateFor(manifest, entity, pos, vel) {
   );
   const captureOuter = docking.capture.outerRadius * scale;
   const captureHalfWidth = docking.capture.halfWidth * scale;
-  const berthRadius = docking.berth.radius * scale;
 
   const inMouth = distCenter <= mouthRadius;
   const inCorridorLane = along > 0 && along <= mouthRadius && lateral <= corridorHalfWidth;
@@ -1120,17 +929,17 @@ export function corridorStateFor(manifest, entity, pos, vel) {
  * acceleration is the error against that speed. The approach is overdamped, the hull parks on the
  * berth, and no speed is ever invented near the gate.
  */
-export function computeCaptureAssist(manifest, entity, pos, vel, inputMag = 0) {
+export function computeCaptureAssist(manifest, entity, pos, vel, inputMag = 0, corridor = null) {
   const docking = manifest && manifest.docking;
   if (!docking) return null;
-  const state = corridorStateFor(manifest, entity, pos, vel);
+  const state = corridor ?? corridorStateFor(manifest, entity, pos, vel);
   if (!state) return null;
   const capture = docking.capture;
   if (!state.inCapture || state.speed > capture.speedGate || !state.headingOk) return null;
   const tune = docking.assist;
   const ex = state.berth.x - finite(pos.x);
   const ez = state.berth.z - finite(pos.z);
-  const dist = Math.hypot(ex, ez);
+  const dist = state.distToBerth;
   const berthGate = positive(docking.berth && docking.berth.speedGate, 12);
   // A hull already moving faster than the berth gate is not owed more speed: it is owed damping.
   // The servoed closing speed is always well under the gate, so the prompt never has to race it.
@@ -1151,7 +960,7 @@ export function computeCaptureAssist(manifest, entity, pos, vel, inputMag = 0) {
   }
   // Parked on the mark: no residual tug, no jitter around the settle point.
   if (dist <= 0.35 && state.speed <= 0.5) return null;
-  const blend = 1 - clamp(finite(inputMag), 0, 1) * tune.inputBlend;
+  const blend = 1 - clampNumber(finite(inputMag), 0, 1) * tune.inputBlend;
   ax *= blend;
   az *= blend;
   if (!Number.isFinite(ax) || !Number.isFinite(az)) return null;
@@ -1436,7 +1245,7 @@ function distanceToSegment(p, a, b) {
   const abx = b.x - a.x;
   const abz = b.z - a.z;
   const len2 = abx * abx + abz * abz;
-  const t = len2 > 0 ? clamp(((p.x - a.x) * abx + (p.z - a.z) * abz) / len2, 0, 1) : 0;
+  const t = len2 > 0 ? clampNumber(((p.x - a.x) * abx + (p.z - a.z) * abz) / len2, 0, 1) : 0;
   const cx = a.x + abx * t;
   const cz = a.z + abz * t;
   return Math.hypot(p.x - cx, p.z - cz);
@@ -1452,15 +1261,22 @@ function distanceToSegment(p, a, b) {
 // space, and only two points are transformed per query — no per-tick mesh rebuild.
 // -----------------------------------------------------------------------------------------------
 
-const EXPANDED_PRIMITIVE_CACHE = new WeakMap();
+// Many stations share a manifest. Keep normalized geometry per station so
+// successive visits do not evict one another. Scale and world pose are live.
+const LOCAL_PROXY_GEOMETRY = new WeakMap();
 
-function expandedPrimitivesCached(manifest, entity, corridorDeg) {
-  const cached = EXPANDED_PRIMITIVE_CACHE.get(manifest);
-  const poseAngle = ceresWorkfleetSlideRole(entity, manifest) ? ceresWorkfleetSlide(entity) : 0;
-  if (cached && cached.entity === entity && cached.corridorDeg === corridorDeg && cached.poseAngle === poseAngle) return cached.primitives;
+function localProxyGeometry(manifest, entity, corridorDeg) {
+  const key = entity && typeof entity === 'object' ? entity : manifest;
+  const cached = LOCAL_PROXY_GEOMETRY.get(key);
+  const role = ceresWorkfleetSlideRole(entity, manifest);
+  const poseAngle = role ? ceresWorkfleetSlide(entity) : 0;
+  const approach = entity?.data?.corridorBearingDeg;
+  if (cached && cached.manifest === manifest && cached.corridorDeg === corridorDeg
+      && cached.role === role && cached.poseAngle === poseAngle && cached.approach === approach) return cached;
   const primitives = expandProxyPrimitives(manifest, { corridorBearingDeg: corridorDeg, entity });
-  EXPANDED_PRIMITIVE_CACHE.set(manifest, { entity, corridorDeg, poseAngle, primitives });
-  return primitives;
+  const geometry = { manifest, corridorDeg, role, poseAngle, approach, primitives };
+  LOCAL_PROXY_GEOMETRY.set(key, geometry);
+  return geometry;
 }
 
 /** True when a straight line from `pos` to `berth` passes through the station's own proxy geometry.
@@ -1480,7 +1296,7 @@ function berthLineBlocked(manifest, entity, pos, berth) {
   const a = toLocal(pos && pos.x, pos && pos.z);
   const b = toLocal(berth && berth.x, berth && berth.z);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const primitives = expandedPrimitivesCached(manifest, entity, corridorDeg);
+  const { primitives } = localProxyGeometry(manifest, entity, corridorDeg);
   for (const primitive of primitives) {
     if (segmentBlockedByPrimitive(a, b, primitive)) return true;
   }
@@ -1595,14 +1411,3 @@ function wrapDeg180(deg) {
   return out;
 }
 
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}

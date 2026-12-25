@@ -10,25 +10,16 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
-import { SECTORS } from '../src/data/sectors.js';
 import { starterJobStepsDone } from '../src/data/starterJobs.js';
 import { missions } from '../src/systems/missions.js';
 import { fittingsFromDefaultModules } from '../src/systems/ships.js';
 import {
   kesslerStarterWorkReply,
 } from '../src/ui/station/starterWorkdayConversation.js';
+import { SEED, helios } from './helpers/adventureMarks.mjs';
 
-const SEED = 4242;
 const STATION = 'station_helios';
 const CHOICE = 'helios_local_work';
-
-function helios() {
-  for (const sector of SECTORS) {
-    const station = (sector.stations || []).find((row) => row.id === 'station_helios');
-    if (station) return { ...station, sectorId: sector.id };
-  }
-  return null;
-}
 
 function boot() {
   const starter = NEW_GAME_STARTERS.find((row) => row.id === 'starter_hitch');

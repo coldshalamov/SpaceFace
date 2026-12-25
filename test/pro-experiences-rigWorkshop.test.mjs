@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/core/sg02DynamicBodyOwner.js';
-import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
-import { economy } from '../src/systems/economy.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { queuePhysicsImpulse, readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import * as THREE from 'three';
 import { createPromptDeck, routeDigit, planSlotClaim } from '../src/ui/promptDeck.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
@@ -33,79 +32,8 @@ import { FIRST_TRADE_CONTRACT_SOURCE } from '../src/data/economyContractTemplate
 import {
   createRigWorkshopPresentation, rigWorkshopDecision, buildRigWorkshopReadModel,
 } from '../src/features/rigWorkshop/presentation.js';
-
-const DT = 1 / 60;
-const clone = (value) => JSON.parse(JSON.stringify(value));
-
-async function nativeFixture() {
-  const native = await createSg02DynamicBodyOwner();
-  const helpers = { combatPhysics: createSg02CombatPhysicsPort(native) };
-  const sim = createSimulation({ seed: 8202, systems: [economy], helpers, updateOrder: [] });
-  const { state, bus } = sim;
-  state.mode = 'flight'; state.world.currentSectorId = 'sector_ceres_belt';
-  state.player.credits = 1000;
-  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
-    radius: 8, mass: 100, hull: 1000, hullMax: 1000, collides: true,
-    physicsBody: { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 8, mass: 100,
-      inertiaY: 3000, ccd: true, revision: 0, useMeasuredSkin: false }, data: {} });
-  state.playerId = player.id;
-  const w = state.rigWorkshop = { version: 1, ownerId: 'pilot:8202',
-    bench: { pos: { x: 0, z: 0 }, sectorId: state.world.currentSectorId }, rigs: [], stock: 8, jobs: {}, receipts: [] };
-  const physics = createRigPhysicsAdapter(sim.registry.ctx);
-  const events = [];
-  bus.on('economy:grantCredits', (payload) => events.push(payload));
-  const step = (ticks = 1) => {
-    for (let i = 0; i < ticks; i++) {
-      sim.step(DT);
-      native.syncFromEntities(state.entityList);
-      physics.update(DT, state.rigWorkshop);
-      physics.kernel.prePhysics(DT);
-      native.step(DT);
-      physics.kernel.postPhysics();
-    }
-  };
-  return { native, sim, state, bus, get w() { return state.rigWorkshop; }, player, physics, events, step,
-    close() { physics.dispose(); native.dispose(); sim.dispose(); } };
-}
-
-// Fixture setup moves the unloaded rig to a pickup position. Every metre of
-// cargo travel after capture is solved by the actual native owner below; no
-// cargo pose, travelled-distance ledger, or reward is forged by the test.
-function stageUnloadedRig(h, rig, holder, cargo, offset = { x: -5, z: 0 }) {
-  const delta = { x: cargo.pos.x + offset.x - holder.pos.x, z: cargo.pos.z + offset.z - holder.pos.z };
-  for (const id of rig.partIds) {
-    const body = h.state.entities.get(id);
-    body.pos.x += delta.x; body.pos.z += delta.z;
-    body.vel.x = 0; body.vel.z = 0; body.angVel = 0;
-  }
-  h.player.pos.x = cargo.pos.x - 110; h.player.pos.z = cargo.pos.z + 95;
-  h.native.syncFromEntities(h.state.entityList);
-}
-
-function driveNativeRig(h, jobs, rig, destination, ticks = 4200) {
-  const root = h.state.entities.get(rig.partIds[0]);
-  const totalMass = rig.partIds.concat(rig.cargoIds).reduce((sum, id) => sum + h.state.entities.get(id).mass, 0);
-  for (let i = 0; i < ticks; i++) {
-    const dx = destination.x - root.pos.x, dz = destination.z - root.pos.z;
-    const d = Math.hypot(dx, dz);
-    const v = Math.min(22, d * 0.45);
-    const desiredX = d > 0.01 ? dx / d * v : 0, desiredZ = d > 0.01 ? dz / d * v : 0;
-    const jx = Math.max(-totalMass * 0.12, Math.min(totalMass * 0.12, (desiredX - root.vel.x) * totalMass * 0.025));
-    const jz = Math.max(-totalMass * 0.12, Math.min(totalMass * 0.12, (desiredZ - root.vel.z) * totalMass * 0.025));
-    queuePhysicsImpulse(root, { x: jx, z: jz });
-    // Scripted helm applies bounded physical counter-torque to the frame. It
-    // cannot freeze a cargo body or erase angular momentum through a pose write.
-    queuePhysicsTorqueImpulse(root, { y: Math.max(-500, Math.min(500, -root.angVel * totalMass * 16)) });
-    h.step();
-    jobs.update(h.w);
-    const loadSettled = rig.cargoIds.every((id) => {
-      const body = h.state.entities.get(id);
-      return Math.hypot(body.vel.x, body.vel.z) < 2 && Math.abs(body.angVel || 0) < 0.3;
-    });
-    if (d < 10 && Math.hypot(root.vel.x, root.vel.z) < 1 && loadSettled) return i + 1;
-  }
-  return ticks;
-}
+import { DT, clone, nativeFixture } from './helpers/rigWorkshopFixture.mjs';
+import { stageUnloadedRig, driveNativeRig } from './helpers/rigDrive.mjs';
 
 test('workshop decisions use the existing prompt deck slots, disable invalid edits, and send one intent', () => {
   const bus = createBus();

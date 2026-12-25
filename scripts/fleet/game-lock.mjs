@@ -358,9 +358,15 @@ if (headless) {
 // well so a browser, shader cook or bench cannot overlap a heavy replay.
 try {
   const { acquireHeavySlot } = await import('./host-slots.mjs');
-  if (!focused) await acquireHeavySlot('game-lock:' + label);
+  if (!focused) await acquireHeavySlot('game-lock:' + label, {
+    roomWaitMs: Math.max(0, Number(process.env.SF_LOCK_ROOM_WAIT_S ?? 30) || 0) * 1000,
+  });
 } catch (error) {
   if (!headless && !serverOnlyBench) release();
+  if (error.code === 'HOST_PRESSURE') {
+    console.error(error.message);
+    process.exit(75);
+  }
   throw error;
 }
 const childEnv = { ...process.env, SPACEFACE_HEAVY_SLOT: '1' };

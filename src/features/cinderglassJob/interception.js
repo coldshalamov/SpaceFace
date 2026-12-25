@@ -21,12 +21,11 @@ import { lawWitnessesNear } from '../../systems/lawSecurity.js';
 import { scannerProfileForState, playerSensorBlock } from '../../systems/scanner.js';
 import { cloakHidesEntityFrom } from '../../systems/cloak.js';
 import { currentRole } from './identity.js';
-
-const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
+import { finiteXZ } from '../../core/math.js';
 
 function findPlayerEntity(state) {
   const player = state.entities?.get?.(state.playerId);
-  return player?.alive !== false && player?.isPlayer && finitePoint(player.pos) ? player : null;
+  return player?.alive !== false && player?.isPlayer && finiteXZ(player.pos) ? player : null;
 }
 
 function convoyObservers(sys, state) {
@@ -74,10 +73,10 @@ export function latchWorld(sys, state) {
   const latch = currentRole(sys, state, 'latchId');
   if (!carrier || !latch || latch.alive === false || (Number.isFinite(latch.hull) && latch.hull <= 0) || latch.data?.cinderglassRole !== 'latch'
     || (sys._cg.operationId && latch.data.cinderglassOperationId !== sys._cg.operationId)
-    || !finitePoint(latch.pos)) return null;
+    || !finiteXZ(latch.pos)) return null;
   const rot = Number(latch.rot) || 0;
   const point = latch.data?.cinderglassAccessPoint;
-  const lx = finitePoint(point) ? point.x : 0, lz = finitePoint(point) ? point.z : 0;
+  const lx = finiteXZ(point) ? point.x : 0, lz = finiteXZ(point) ? point.z : 0;
   return {
     x: latch.pos.x + Math.cos(rot) * lx - Math.sin(rot) * lz,
     z: latch.pos.z + Math.sin(rot) * lx + Math.cos(rot) * lz,
@@ -87,7 +86,7 @@ export function latchWorld(sys, state) {
 
 export function cinderglassJobObserveMarkings(sys, state) {
   const st = sys._cg, pe = findPlayerEntity(state), pod = podEntity(sys, state);
-  if (!pe || !pod || pod.alive === false || !finitePoint(pod.pos)) return false;
+  if (!pe || !pod || pod.alive === false || !finiteXZ(pod.pos)) return false;
   if (Math.hypot(pe.pos.x - pod.pos.x, pe.pos.z - pod.pos.z) > CINDERGLASS_JOB_MARK_RANGE_WU
     || cloakHidesEntityFrom(state, pe, pod) || !witnessLineOfSight(state, pe, pod.pos, [pod.id])) return false;
   st.hardwareObservation = { pos: { x: pod.pos.x, z: pod.pos.z }, atS: Number(state.simTime) || 0 };
@@ -109,13 +108,13 @@ export function cinderglassJobObserveScan(sys, state, payload) {
     || payload?.source !== 'player-scanner' || payload.scannerId !== pe.id
     || payload.scannerGeneration !== pe.occupantGeneration
     || !Number.isSafeInteger(payload.seq) || payload.seq <= (sys._cgScanSeq ?? -1)
-    || payload.simTime !== state.simTime || !finitePoint(payload.pos)
+    || payload.simTime !== state.simTime || !finiteXZ(payload.pos)
     || Math.hypot(payload.pos.x - pe.pos.x, payload.pos.z - pe.pos.z) > 1e-4) return false;
   sys._cgScanSeq = payload.seq;
   const range = Math.min(CINDERGLASS_JOB_SCAN_RADIUS_WU,
     scannerProfileForState(state).nearRadius, Number(payload.radius) || 0);
   for (const hardware of [pod, access.latch]) {
-    if (!finitePoint(hardware.pos) || Math.hypot(pe.pos.x - hardware.pos.x, pe.pos.z - hardware.pos.z) > range
+    if (!finiteXZ(hardware.pos) || Math.hypot(pe.pos.x - hardware.pos.x, pe.pos.z - hardware.pos.z) > range
       || cloakHidesEntityFrom(state, pe, hardware)
       || !witnessLineOfSight(state, pe, hardware.pos, [hardware.id])) return false;
   }

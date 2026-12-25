@@ -25,7 +25,8 @@ test('incoming canonical attachment energy volume connects its actual endpoints'
     'actual cylinder axis runs from local +Z 0 to 1');
   try {
     assert.equal(state.settings.video.energyMaterials,true);
-    assert.equal(host._energyMasslineRelevant(),true);
+    // 232b72c518 renamed _energyMasslineRelevant to _masslineAttachmentActive (same check).
+    assert.equal(host._masslineAttachmentActive(),true);
     for(const [x,z] of [[40,30],[40,-30],[-40,30],[-40,-30],[40,0],[0,40]]) {
       enemy.pos.x=x;enemy.pos.z=z;
       host._updateEnergyMassline(1/60);assert.equal(ribbon.visible,true);

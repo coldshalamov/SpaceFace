@@ -24,6 +24,7 @@ import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { createSpring, reducedMotion, onFrame } from './motion.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-constellation-style';
 const BONE = '236 230 216';
@@ -38,11 +39,10 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'
 /** the label plate's margins: 3 px above and below the words, 8 px either side (see .con-label::before) */
 const PLATE_Y = 3;
 const PLATE_X = 8;
-const f = (n) => Math.round(n * 100) / 100;
 /** A stable phase in [0, 1) from a key (FNV-1a): cosmetic staggering without Math.random. */
 const phaseOf = (key) => { let h = 2166136261; for (let i = 0; i < key.length; i += 1) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
 
-const CSS = `
+const buildStyles = () => `
 .con-sky { position:absolute; inset:0; isolation:isolate; overflow:hidden; cursor:grab; touch-action:none; }
 .con-sky.is-dragging { cursor:grabbing; }
 /* a moved sky is a map under glass: it fades out under the screen's heading and at the frame's edges */
@@ -646,7 +646,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   const inert = { el: host, set() {}, choose() {}, focusChosen() {}, sweepInto() {}, relayout() {}, arrive() {}, setActive() {}, button: () => null, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('con-sky', 'is-off');
   const layer = svg('svg', { class: 'orr-svg con-sky__svg', 'aria-hidden': 'true', focusable: 'false' });
   const starLayer = doc.createElement('div');
@@ -743,13 +743,13 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     const { cx, cy } = geo;
     const r0 = 11;
     const r1 = Math.max(r0 + 4, reach);
-    const d = `M ${f(cx)} ${f(cy - r0)} L ${f(cx)} ${f(cy - r1)}`;
+    const d = `M ${round2(cx)} ${round2(cy - r0)} L ${round2(cx)} ${round2(cy - r1)}`;
     handArm.setAttribute('d', d);
     handBloom.setAttribute('d', d);
     if (handPulse) handPulse.setAttribute('d', d);
-    handTip.setAttribute('d', `M ${f(cx - 4.5)} ${f(cy - r1 + 6)} L ${f(cx)} ${f(cy - r1 - 0.5)} L ${f(cx + 4.5)} ${f(cy - r1 + 6)}`);
+    handTip.setAttribute('d', `M ${round2(cx - 4.5)} ${round2(cy - r1 + 6)} L ${round2(cx)} ${round2(cy - r1 - 0.5)} L ${round2(cx + 4.5)} ${round2(cy - r1 + 6)}`);
     const g = handArm.parentNode;
-    if (g) g.setAttribute('transform', `rotate(${f(bearing)} ${f(cx)} ${f(cy)})`);
+    if (g) g.setAttribute('transform', `rotate(${round2(bearing)} ${round2(cx)} ${round2(cy)})`);
   };
   const angle = createSpring({ value: 0, preset: 'swing', onUpdate: (v) => { bearing = v; paintHand(); } });
   const length = createSpring({ value: 0, preset: 'settle', onUpdate: (v) => { reach = v; paintHand(); } });
@@ -787,7 +787,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   const applyView = () => {
     clampView();
     const moved = Math.abs(view.z - 1) > 0.001 || Math.abs(view.x) > 0.5 || Math.abs(view.y) > 0.5;
-    world.style.transform = moved ? `translate(${f(view.x)}px, ${f(view.y)}px) scale(${view.z.toFixed(4)})` : '';
+    world.style.transform = moved ? `translate(${round2(view.x)}px, ${round2(view.y)}px) scale(${view.z.toFixed(4)})` : '';
     host.classList.toggle('is-moved', moved);
     if (typeof onViewCb === 'function') onViewCb({ zoom: view.z, moved });
     if (lensOn) placeLens();
@@ -856,8 +856,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     const D = lens.offsetWidth || 220;
     const w = toWorld(lensAt.x, lensAt.y);
     const k = view.z * LENS_K;
-    lens.style.transform = `translate(${f(lensAt.x)}px, ${f(lensAt.y)}px)`;
-    lensWorld.style.transform = `translate(${f(D / 2 - w.x * k)}px, ${f(D / 2 - w.y * k)}px) scale(${k.toFixed(4)})`;
+    lens.style.transform = `translate(${round2(lensAt.x)}px, ${round2(lensAt.y)}px)`;
+    lensWorld.style.transform = `translate(${round2(D / 2 - w.x * k)}px, ${round2(D / 2 - w.y * k)}px) scale(${k.toFixed(4)})`;
     lensRead(w);
     placeCaption(D);
   }
@@ -1115,9 +1115,9 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     host.style.setProperty('--con-cost-px', `${costPx}px`);
     host.style.setProperty('--con-rim-px', `${Math.max(9.5, Math.min(12, geo.R / 36)).toFixed(1)}px`);
     host.style.setProperty('--con-tier-px', `${Math.max(9.5, Math.min(12, geo.R / 38)).toFixed(1)}px`);
-    host.style.setProperty('--con-cx', `${f(geo.cx)}px`);
-    host.style.setProperty('--con-cy', `${f(geo.cy)}px`);
-    host.style.setProperty('--con-pool', `${f(geo.R * 2 + 360)}px`);
+    host.style.setProperty('--con-cx', `${round2(geo.cx)}px`);
+    host.style.setProperty('--con-cy', `${round2(geo.cy)}px`);
+    host.style.setProperty('--con-pool', `${round2(geo.R * 2 + 360)}px`);
     const showCost = geo.R >= 290;
     build({ px, costPx, nameLH, costLH, showCost });
   }
@@ -1163,7 +1163,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       const outer = r === desc[0] ? ' is-outer' : '';
       dial.appendChild(delayed(svg('path', { d: orbitD, class: `con-orbit__band${outer}`, pathLength: 1 }), 60 + d * 55));
       dial.appendChild(delayed(svg('path', { d: orbitD, class: `con-orbit${outer}`, pathLength: 1 }), 60 + d * 55));
-      const t = svg('text', { class: 'con-tier', x: f(cx), y: f(cy - r) });
+      const t = svg('text', { class: 'con-tier', x: round2(cx), y: round2(cy - r) });
       t.textContent = ROMAN[d] || String(d + 1);
       dial.appendChild(t);
     });
@@ -1171,19 +1171,19 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     for (let d = 0; d < desc.length - 1; d += 2) {
       const r = (desc[d] + desc[d + 1]) / 2;
       const w = Math.max(2, desc[d] - desc[d + 1] - 3);
-      dial.insertBefore(svg('circle', { cx: f(cx), cy: f(cy), r: f(r), class: `con-band${d >= desc.length - 3 ? ' is-inner' : ''}`, 'stroke-width': f(w) }), dial.firstChild);
+      dial.insertBefore(svg('circle', { cx: round2(cx), cy: round2(cy), r: round2(r), class: `con-band${d >= desc.length - 3 ? ' is-inner' : ''}`, 'stroke-width': round2(w) }), dial.firstChild);
     }
     // the tier spoke: a dotted scale down the top gap from the rim to the core
-    dial.appendChild(svg('path', { d: `M ${f(cx)} ${f(cy - R - 6)} L ${f(cx)} ${f(cy - innerR + 12)}`, class: 'con-spoke' }));
+    dial.appendChild(svg('path', { d: `M ${round2(cx)} ${round2(cy - R - 6)} L ${round2(cx)} ${round2(cy - innerR + 12)}`, class: 'con-spoke' }));
     // the rim scale, turning slowly
-    const drift = svg('g', { class: motion ? 'con-rimdrift' : '', style: `transform-origin:${f(cx)}px ${f(cy)}px` });
+    const drift = svg('g', { class: motion ? 'con-rimdrift' : '', style: `transform-origin:${round2(cx)}px ${round2(cy)}px` });
     drift.appendChild(svg('path', { d: ticksD(cx, cy, rimR + 3, 180, { len: 2.5, major: 15, majorLen: 5, inward: false }), class: 'con-rim' }));
     dial.appendChild(drift);
     // the core: the whole tree's progress as an arc round the Hand's pivot, and its scale
     // inside the innermost orbit (the Pilot Tree's innermost is its first tier, not its last: the core was
     // drawn at almost half the dial's radius, over every first-tier star)
     const coreR = Math.max(18, Math.min(innerR - bodyR - 6, innerR * 0.46));
-    dial.appendChild(svg('circle', { cx: f(cx), cy: f(cy), r: f(coreR), class: 'con-core__track' }));
+    dial.appendChild(svg('circle', { cx: round2(cx), cy: round2(cy), r: round2(coreR), class: 'con-core__track' }));
     dial.appendChild(svg('path', { d: ticksD(cx, cy, coreR - 3, 36, { len: 2.5, major: 9, majorLen: 5 }), class: 'con-core__ticks' }));
     coreFill = svg('path', { d: arcD(cx, cy, coreR, 0, 359.99), class: 'con-core__fill', pathLength: 1, 'stroke-dasharray': '0 1' });
     coreBloom = svg('path', { d: arcD(cx, cy, coreR, 0, 359.99), class: 'con-core__bloom', pathLength: 1, 'stroke-dasharray': '0 1' });
@@ -1195,12 +1195,12 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     if (oldRim) oldRim.remove();
     const rim = svg('svg', { class: 'orr-svg con-lens__rim', viewBox: `${-D / 2 - 14} ${-D / 2 - 14} ${D + 28} ${D + 28}` });
     rim.append(
-      svg('circle', { r: f(D / 2), class: 'con-lens__bloom' }),
-      svg('circle', { r: f(D / 2), class: 'con-lens__ring' }),
+      svg('circle', { r: round2(D / 2), class: 'con-lens__bloom' }),
+      svg('circle', { r: round2(D / 2), class: 'con-lens__ring' }),
       svg('path', { d: ticksD(0, 0, D / 2 + 9, 48, { len: 3, major: 6, majorLen: 7, inward: true }), class: 'con-lens__ticks' }),
     );
     rim.appendChild(svg('path', { class: 'con-lens__cross', d: 'M -14 0 L -6 0 M 6 0 L 14 0 M 0 -14 L 0 -6 M 0 6 L 0 14' }));
-    const mag = svg('text', { y: f(D / 2 + 13), class: 'con-lens__mag' });
+    const mag = svg('text', { y: round2(D / 2 + 13), class: 'con-lens__mag' });
     mag.textContent = `${LENS_K}×`;
     rim.appendChild(mag);
     lens.appendChild(rim);
@@ -1258,7 +1258,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       for (const a of [s.a0, s.a1]) {
         const [x0, y0] = polar(cx, cy, rimR - 5, a);
         const [x1, y1] = polar(cx, cy, rimR + 8, a);
-        dial.appendChild(svg('path', { d: `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`, class: 'con-rim con-rim--major' }));
+        dial.appendChild(svg('path', { d: `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`, class: 'con-rim con-rim--major' }));
       }
       // the name runs clockwise from the sector's leading edge on the top half, and reads upright
       // (counter-clockwise from the trailing edge) on the lower half
@@ -1271,7 +1271,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       const [x0, y0] = polar(cx, cy, r, start);
       const endDeg = lower ? start - 179 : start + 179;
       const [x1, y1] = polar(cx, cy, r, endDeg);
-      rimWords.appendChild(svg('path', { id: pid, d: `M ${f(x0)} ${f(y0)} A ${f(r)} ${f(r)} 0 0 ${lower ? 0 : 1} ${f(x1)} ${f(y1)}`, fill: 'none', stroke: 'none' }));
+      rimWords.appendChild(svg('path', { id: pid, d: `M ${round2(x0)} ${round2(y0)} A ${round2(r)} ${round2(r)} 0 0 ${lower ? 0 : 1} ${round2(x1)} ${round2(y1)}`, fill: 'none', stroke: 'none' }));
       const text = svg('text', { class: 'con-sector__name' });
       const tp = svg('textPath', { href: `#${pid}` });
       tp.appendChild(doc.createTextNode(withCount ? `${word}  ` : word));
@@ -1313,7 +1313,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
         const bst = beamState(p, n.id);
         const litLink = bst === 'lit' || bst === 'open';
         if (pts.length < 2) continue;
-        const d = 'M ' + pts.map(([x, y]) => `${f(x)} ${f(y)}`).join(' L ');
+        const d = 'M ' + pts.map(([x, y]) => `${round2(x)} ${round2(y)}`).join(' L ');
         let len = 0;
         for (let i = 1; i < pts.length; i += 1) {
           len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
@@ -1342,7 +1342,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     for (const n of data.nodes) {
       const s = stars[n.id];
       if (!s) continue;
-      const g = delayed(svg('g', { class: 'con-star', 'data-node': n.id, transform: `translate(${f(s.x)} ${f(s.y)})` }), 200 + s.depth * 60);
+      const g = delayed(svg('g', { class: 'con-star', 'data-node': n.id, transform: `translate(${round2(s.x)} ${round2(s.y)})` }), 200 + s.depth * 60);
       const art = data.art && data.art[s.branch];
       // the produced star: its spikes stand out past the body when open, and it is the whole star once researched.
       // Its spikes reach ~70% of the sprite's half-width. Every star's marks fit the room it has to its own
@@ -1352,18 +1352,18 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       // brightest, largest mark; a star with room keeps the full glow.
       const room = Number.isFinite(s.near) ? s.near : starGap;
       const A = Math.min(bodyR * 5.2, Math.max(bodyR * 2.6, room * 2));
-      g.appendChild(svg('circle', { r: f(Math.min(bodyR * 2.4, Math.max(bodyR * 1.3, room * 0.62))), class: 'con-star__halo', fill: 'url(#con-glow)' }));
-      if (art) g.appendChild(svg('image', { class: 'con-star__art', href: art, x: f(-A / 2), y: f(-A / 2), width: f(A), height: f(A), preserveAspectRatio: 'xMidYMid meet' }));
-      g.appendChild(svg('circle', { r: f(bodyR + 5), class: 'con-star__need' }));
+      g.appendChild(svg('circle', { r: round2(Math.min(bodyR * 2.4, Math.max(bodyR * 1.3, room * 0.62))), class: 'con-star__halo', fill: 'url(#con-glow)' }));
+      if (art) g.appendChild(svg('image', { class: 'con-star__art', href: art, x: round2(-A / 2), y: round2(-A / 2), width: round2(A), height: round2(A), preserveAspectRatio: 'xMidYMid meet' }));
+      g.appendChild(svg('circle', { r: round2(bodyR + 5), class: 'con-star__need' }));
       // a locked star's soft collar (10 px of stroke where it has room) stops short of the neighbour's: at a
       // fixed 10 px, a phone's 10 px stars 6-12 px apart wore 20 px collars that piled into grey clusters
       const collar = Math.max(2, Math.min(10, room - 2 * bodyR - 1));
-      g.appendChild(svg('circle', { r: f(bodyR), class: 'con-star__rim', style: `stroke-width:${f(collar)}px` }));
-      g.appendChild(svg('circle', { r: f(bodyR), class: 'con-star__disc' }));
+      g.appendChild(svg('circle', { r: round2(bodyR), class: 'con-star__rim', style: `stroke-width:${round2(collar)}px` }));
+      g.appendChild(svg('circle', { r: round2(bodyR), class: 'con-star__disc' }));
       const glyph = data.glyphs && data.glyphs[n.id];
       if (glyph) {
         const gs = bodyR * 1.18;
-        const gl = svg('g', { class: 'con-star__glyph', transform: `translate(${f(-gs / 2)} ${f(-gs / 2)}) scale(${(gs / 24).toFixed(4)})` });
+        const gl = svg('g', { class: 'con-star__glyph', transform: `translate(${round2(-gs / 2)} ${round2(-gs / 2)}) scale(${(gs / 24).toFixed(4)})` });
         gl.innerHTML = glyph;
         g.appendChild(gl);
       }
@@ -1381,9 +1381,9 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     for (const a of [45, 135, 225, 315]) {
       const [x0, y0] = polar(0, 0, r0, a);
       const [x1, y1] = polar(0, 0, r1, a);
-      tick.push(`M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+      tick.push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
     }
-    rg.append(svg('circle', { r: f(r1 + 1.5) }), svg('path', { d: tick.join(' ') }));
+    rg.append(svg('circle', { r: round2(r1 + 1.5) }), svg('path', { d: tick.join(' ') }));
     reticle.appendChild(rg);
     layer.appendChild(reticle);
     const hand = svg('g', { class: 'con-hand' });
@@ -1394,9 +1394,9 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     hand.append(handBloom, handArm, handTip, handPulse);
     layer.appendChild(hand);
     layer.append(
-      svg('circle', { cx: f(cx), cy: f(cy), r: 8.5, class: 'con-hand__hubring' }),
-      svg('circle', { cx: f(cx), cy: f(cy), r: 4.6, class: 'con-hand__hub' }),
-      svg('circle', { cx: f(cx), cy: f(cy), r: 1.6, class: 'con-hand__pin' }),
+      svg('circle', { cx: round2(cx), cy: round2(cy), r: 8.5, class: 'con-hand__hubring' }),
+      svg('circle', { cx: round2(cx), cy: round2(cy), r: 4.6, class: 'con-hand__hub' }),
+      svg('circle', { cx: round2(cx), cy: round2(cy), r: 1.6, class: 'con-hand__pin' }),
     );
 
     // ---- labels: solve, then build the star buttons ----------------------------------------------------------
@@ -1490,7 +1490,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       const a1 = Math.max(a0 + 4, d - 3);
       const ux = (nx - s.x) / d;
       const uy = (ny - s.y) / d;
-      leaders.appendChild(svg('path', { class: 'con-leader', d: `M ${f(s.x + ux * a0)} ${f(s.y + uy * a0)} L ${f(s.x + ux * a1)} ${f(s.y + uy * a1)}` }));
+      leaders.appendChild(svg('path', { class: 'con-leader', d: `M ${round2(s.x + ux * a0)} ${round2(s.y + uy * a0)} L ${round2(s.x + ux * a1)} ${round2(s.y + uy * a1)}` }));
     }
     layer.insertBefore(leaders, starG);
     covers = new Map();
@@ -1520,8 +1520,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       b.className = 'con-star-btn';
       b.dataset.node = n.id;
       b.tabIndex = -1;
-      b.style.left = `${f(s.x)}px`;
-      b.style.top = `${f(s.y)}px`;
+      b.style.left = `${round2(s.x)}px`;
+      b.style.top = `${round2(s.y)}px`;
       // the phone glass lifts every button to a 44 px touch height; a star's button keeps its own square (taps
       // between stars resolve to the nearest one below), or each would reach over its neighbours
       b.style.setProperty('min-height', '0px', 'important');
@@ -1531,8 +1531,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
         const label = doc.createElement('span');
         label.className = `con-label con-label-in is-${sol.dir.k}${sol.dropped ? ' is-dropped' : ''}`;
         label.setAttribute('aria-hidden', 'true');
-        label.style.left = `${f(sol.rect.x - s.x + btnHalf)}px`;
-        label.style.top = `${f(sol.rect.y - s.y + btnHalf)}px`;
+        label.style.left = `${round2(sol.rect.x - s.x + btnHalf)}px`;
+        label.style.top = `${round2(sol.rect.y - s.y + btnHalf)}px`;
         label.style.width = `${Math.ceil(sol.rect.w)}px`;
         delayed(label, labelDelayBase + s.depth * 50);
         for (const line of sol.box.lines) {
@@ -1625,15 +1625,15 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     }
     for (const [, s] of sectorFills) {
       const k = s.ids.length ? s.ids.filter(researched).length / s.ids.length : 0;
-      s.fill.setAttribute('stroke-dasharray', `${f(k)} 1`);
-      s.bloom.setAttribute('stroke-dasharray', `${f(k)} 1`);
+      s.fill.setAttribute('stroke-dasharray', `${round2(k)} 1`);
+      s.bloom.setAttribute('stroke-dasharray', `${round2(k)} 1`);
       if (s.count) s.count.textContent = `${s.ids.filter(researched).length}/${s.ids.length}`;
     }
     if (coreFill) {
       const all = data.nodes.length || 1;
       const k = data.nodes.filter((n) => researched(n.id)).length / all;
-      coreFill.setAttribute('stroke-dasharray', `${f(k)} 1`);
-      if (coreBloom) coreBloom.setAttribute('stroke-dasharray', `${f(k)} 1`);
+      coreFill.setAttribute('stroke-dasharray', `${round2(k)} 1`);
+      if (coreBloom) coreBloom.setAttribute('stroke-dasharray', `${round2(k)} 1`);
     }
     aim({ instant });
     markCovered();
@@ -1663,7 +1663,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     const s = chosen && geo.stars[chosen];
     if (!s) { if (reticle) reticle.setAttribute('opacity', '0'); length.set(0, { instant: true }); return; }
     reticle.removeAttribute('opacity');
-    reticle.setAttribute('transform', `translate(${f(s.x)} ${f(s.y)})`);
+    reticle.setAttribute('transform', `translate(${round2(s.x)} ${round2(s.y)})`);
     const sr = Math.max(12, Math.min(18, geo.R / 26));
     // take the short way round
     let target = s.bearing;

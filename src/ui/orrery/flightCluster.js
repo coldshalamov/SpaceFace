@@ -10,7 +10,7 @@ import { nextFlightDecision, NEXT_DECISION_CLASS } from './nextDecision.js';
 import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 
 // Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
 // held, firing, running, armed to detonate) so the HUD can skip the slow ordnance read while the
@@ -26,7 +26,6 @@ export function flightClusterLive(el) {
 const COOLDOWN_TEETH = 12; // drawn by the twelve-part ring mask in visorInstruments.js
 const STYLE_ID = 'sf-orrery-cluster-style';
 const ICON_ROOT = new URL('../../../assets/ui/kit/icons/48/', import.meta.url).href;
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 // Hull identity defaults come from the ship catalog, matching how the HUD callers build them.
 function defaultShipName(shipId) {
   const def = SHIP_BY_ID.get(shipId);
@@ -383,6 +382,26 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
 
   let rigMirror = false;
   let lastOrdnance = null;
+  // The worker mirror mutates these records in place. Compare the readings
+  // rather than the record identity, including the first real progression bag.
+  const ratchetChanged = createHudLeanSlice((out, d) => {
+    out[0] = !!d.line;
+    out[1] = d.line?.classIndex;
+    out[2] = d.line?.tonnageLoggedT;
+    out[3] = d.boost;
+    out[4] = d.boosting;
+    out[5] = d.driveActive;
+    return 6;
+  });
+  const payloadChanged = createHudLeanSlice((out, d) => {
+    const payload = d.tether;
+    if (!payload || payload.state === 'Idle') return 0;
+    out[0] = payload.strain;
+    out[1] = payload.limit;
+    out[2] = payload.nearLimit;
+    out[3] = d.quietTelemetry ? '' : payload.weight;
+    return 4;
+  });
   const labelsChanged = createHudLeanSlice((out, d) => {
     out[0] = d.moreKey;
     out[1] = d.powerCaption?.name;
@@ -522,7 +541,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   function update(d, entity, dt, motionReduced, flashReduced) {
     readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed, d?.struck || 0);
     if (!d) return;
-    ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
+    if (ratchetChanged(d)) ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
     if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced || reducedMotion(), flashReduced);
     if (d.arrivalLive || hadArrival) {
       hadArrival = !!d.arrivalLive;
@@ -542,6 +561,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       setHidden(nextEl, decision === '');
     }
 
+    if (!payloadChanged(d)) return;
     const tethered = !!d.tether && d.tether.state !== 'Idle';
     const load = tethered ? Math.max(0, Math.min(1, Number(d.tether.strain) || 0)) : 0;
     // `limit` is the line's share of its true rating (1 parts it); `strain` is only the working load.

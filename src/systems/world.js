@@ -67,22 +67,9 @@ import {
 } from '../data/frontierRumors.js';
 import { restoreRoadside, saveRoadside } from '../data/roadsideJobs.js';
 import { isJettisonedCargoPod, spawnJettisonedCargoPod } from './lootShards.js';
-import {
-  VESTA_ORE_CACHE,
-  VESTA_ORE_CACHE_CHOICES,
-  freshVestaOreCacheState,
-  normalizeVestaOreCacheState,
-  vestaOreCacheChoice,
-} from '../data/vestaOreCache.js';
-import {
-  PALLAS_HIDDEN_CACHE,
-  PALLAS_HIDDEN_CACHE_CHOICES,
-  PALLAS_HIDDEN_CACHE_RESOLUTION_ID,
-  freshPallasHiddenCacheState,
-  normalizePallasHiddenCacheState,
-  pallasHiddenCacheChoice,
-  pallasHiddenCacheLot,
-} from '../data/pallasHiddenCache.js';
+import { VESTA_ORE_CACHE, freshVestaOreCacheState, normalizeVestaOreCacheState } from '../data/vestaOreCache.js';
+import { PALLAS_HIDDEN_CACHE, freshPallasHiddenCacheState, normalizePallasHiddenCacheState } from '../data/pallasHiddenCache.js';
+import { worldCacheRecovery } from './worldCacheRecovery.js';
 import {
   ORRIN_WITNESS_MARKER_ID,
   ORRIN_WITNESS_PERSISTENCE_OWNER,
@@ -200,12 +187,11 @@ import {
   upsertRecord,
 } from '../world/worldRecords.js';
 import { bumpCollidesFlipEpoch, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
-import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import { queryLane, setEntityType } from '../core/entityQuery.js';
 
 const worldAsteroidScratch = [];
 const worldShipLikeScratch = [];
-const worldCacheLotScratch = [];
 import { presentationEntityIdForCourseTarget, resolveContract47aRecoveryTarget } from '../ui/navigationWaypoint.js';
 import { captureEntitySelection, liveEntityById, resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import {
@@ -329,6 +315,7 @@ import {
   recordFromEmbodimentIntent,
   serializeEmbodimentCache,
 } from '../world/embodimentRecipes.js';
+import { clamp } from '../core/math.js';
 
 function applySameSectorPlayerRelocation(state, entryPoint) {
   const player = state && state.entities && state.entities.get
@@ -392,6 +379,40 @@ function sameAdoptedSalvorTargetIdentity(a, b) {
   if (a.kind === 'salvorTarget') return typeof a.key === 'string'
     && a.key.length > 0 && a.key === b.key;
   return false;
+}
+
+// Both the shelving decision and post-sweep cleanup validate the live job,
+// identity and tow. Neither a reused entity id nor a nearby stranger owns it.
+function salvorApproachPhase(world, state, jobId, hold) {
+  const entry = state.npcJobs?.byId?.[jobId];
+  const job = entry?.job;
+  const identity = hold.targetIdentity;
+  if (job?.kind !== 'salvor' || job.payload?.role !== 'scavenger'
+    || job.phase === 'flee' || job.phase === 'complete'
+    || entry.worldRecordId !== hold.workerWorldRecordId || entry.entityId !== hold.workerEntityId
+    || !sameAdoptedSalvorTargetIdentity(job.payload.targetIdentity, identity)) return null;
+  const worker = state.entities?.get?.(entry.entityId);
+  const target = hold.targetEntity;
+  if (!worker?.pos || !target.pos || worker.alive === false || worker.data?.jobId !== jobId
+    || worker.data.worldRecordId !== hold.workerWorldRecordId) return null;
+  const sector = entry.sectorId || worker.homeSectorId || worker.data.homeSectorId
+    || worker.data.sectorId || state.world?.currentSectorId;
+  if (sector !== hold.sectorId) return null;
+  const data = target.data;
+  const matches = identity.kind === 'worldRecord' ? data?.worldRecordId === identity.worldRecordId
+    : identity.kind === 'marker' ? data?.markerId === identity.markerId
+      : identity.kind === 'salvagePoint' ? data?.salvagePointId === identity.salvagePointId
+        && data?.salvageSourceKey === identity.sourceKey : data?.salvorTargetKey === identity.key;
+  if (!matches) return null;
+  const distance = Math.hypot(worker.pos.x - target.pos.x, worker.pos.z - target.pos.z);
+  if (!Number.isFinite(distance)
+    || distance > Math.max(hold.approachBandWU, ADOPTED_SALVOR_LATCH_HANDOFF_RADIUS_WU)) return null;
+  if (entry.towAttachmentId != null && entry.towTargetId === target.id && entry.towTargetRef === target) {
+    const line = world.registry?.get?.('combat')?.kernel?.attachments?.get?.(entry.towAttachmentId);
+    if (line?.state === 'active' && line.controlMode === 'npc_tow'
+      && line.ownerId === worker.id && line.targetId === target.id) return 'attached';
+  }
+  return 'approach';
 }
 
 // Same XZ write combat.js applies at a recovery berth — entity vectors are vec3-capable.
@@ -467,8 +488,6 @@ const STATION_SECTOR_ID = new Map();
 for (const sector of SECTORS) {
   for (const station of sector.stations || []) STATION_SECTOR_ID.set(station.id, sector.id);
 }
-
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 // Screen-space compass for scan text. Player north is +z, screen up (playerCompass.js).
 function compassLabel(dx, dz) {
@@ -860,8 +879,7 @@ export const world = {
     this._unsubs.push(bus.on('orrinWitness:ensureEvidence', (p) => this._ensureOrrinWitnessEvidence(p || {})));
     this._unsubs.push(bus.on('vestaOreCache:choose', (p) => this._onVestaOreCacheChoice(p || {})));
     this._unsubs.push(bus.on('pallasHiddenCache:choose', (p) => this._onPallasHiddenCacheChoice(p || {})));
-    this._unsubs.push(bus.on('pickup:collected', (p) => this._onVestaOreCachePickupCollected(p || {})));
-    this._unsubs.push(bus.on('pickup:collected', (p) => this._onPallasHiddenCachePickupCollected(p || {})));
+    this._unsubs.push(bus.on('pickup:collected', (p) => this._collectCachePickup(p || {})));
     // SFQ-B141: a committed pickup receipt is the courier token's custody transfer — the
     // machine layer settles intercept/stolen on the same receipt cargo's listener wrote.
     this._unsubs.push(bus.on('pickup:collected', (p) => handleMachinePickupCollected(this, p || {})));
@@ -6034,9 +6052,12 @@ export const world = {
     tickBolus(this, dt);
     tickMachineLayer(this, dt);
     tickFoldAberrant(this, dt);
-    tickFarActors(state, this.helpers, this.bus,
-      entity => this._retainAdoptedSalvorApproachBody(entity, state));
-    this._pruneAdoptedSalvorApproachHolds(state);
+    // Only _processAdoptedSalvorMaterializationRequests below mints holds.
+    // Most ticks need no per-candidate salvor callback or lease sweep.
+    const holds = this._adoptedSalvorApproachHolds;
+    tickFarActors(state, this.helpers, this.bus, holds?.size
+      ? entity => this._retainAdoptedSalvorApproachBody(entity, state) : null);
+    if (holds?.size) this._pruneAdoptedSalvorApproachHolds(state);
     // Adopted salvage requests are resolved after the player-centered residency sweep. A newly
     // promoted hulk therefore remains live through the next physics step, where the existing
     // Massline/latch owner can claim it before a later far-actor sweep considers shelving it.
@@ -6223,7 +6244,7 @@ export const world = {
 
   _retainAdoptedSalvorApproachBody(entity, state = this.state) {
     const holds = this._adoptedSalvorApproachHolds;
-    if (!(holds instanceof Map) || !entity) return false;
+    if (!holds?.size || !entity) return false;
     const now = Number.isFinite(state?.simTime) ? state.simTime : 0;
     for (const [jobId, hold] of holds) {
       if (hold.expiresAt <= now) {
@@ -6232,89 +6253,25 @@ export const world = {
       }
       if (hold.targetEntity !== entity || entity.alive === false
         || (hold.targetGeneration != null && entity.occupantGeneration !== hold.targetGeneration)) continue;
-      const entry = state.npcJobs?.byId?.[jobId];
-      const job = entry?.job;
-      const worker = entry && state.entities?.get?.(entry.entityId);
-      const payload = job?.payload;
-      const identity = hold.targetIdentity;
-      const currentIdentity = payload?.targetIdentity;
-      const matches = identity?.kind === 'worldRecord'
-        ? entity.data?.worldRecordId === identity.worldRecordId
-        : identity?.kind === 'marker' ? entity.data?.markerId === identity.markerId
-          : identity?.kind === 'salvagePoint'
-            ? entity.data?.salvagePointId === identity.salvagePointId
-              && entity.data?.salvageSourceKey === identity.sourceKey
-            : identity?.kind === 'salvorTarget' && entity.data?.salvorTargetKey === identity.key;
-      const sectorId = entry?.sectorId || worker?.homeSectorId || worker?.data?.homeSectorId
-        || worker?.data?.sectorId || state.world?.currentSectorId;
-      if (!entry || job?.kind !== 'salvor' || payload?.role !== 'scavenger'
-        || job.phase === 'flee' || job.phase === 'complete'
-        || entry.worldRecordId !== hold.workerWorldRecordId
-        || entry.entityId !== hold.workerEntityId
-        || worker?.alive === false || worker?.data?.jobId !== jobId
-        || worker?.data?.worldRecordId !== hold.workerWorldRecordId
-        || !sameAdoptedSalvorTargetIdentity(currentIdentity, identity) || !matches
-        || sectorId !== hold.sectorId || !worker.pos || !entity.pos) {
-        this._releaseAdoptedSalvorApproachHold(state, jobId, hold);
-        continue;
-      }
-      const distance = Math.hypot(worker.pos.x - entity.pos.x, worker.pos.z - entity.pos.z);
-      if (!Number.isFinite(distance) || distance > Math.max(hold.approachBandWU,
-        ADOPTED_SALVOR_LATCH_HANDOFF_RADIUS_WU)) {
-        this._releaseAdoptedSalvorApproachHold(state, jobId, hold);
-        continue;
-      }
-      const attachments = this.registry?.get?.('combat')?.kernel?.attachments;
-      const line = entry.towAttachmentId != null ? attachments?.get?.(entry.towAttachmentId) : null;
-      const attached = line?.state === 'active' && line.controlMode === 'npc_tow'
-        && line.ownerId === worker.id && line.targetId === entity.id
-        && entry.towTargetId === entity.id && entry.towTargetRef === entity;
-      if (attached) this._releaseAdoptedSalvorApproachHold(state, jobId, hold);
-      return true;
+      const phase = salvorApproachPhase(this, state, jobId, hold);
+      // A fresh tow takes over physics immediately. The hulk must still
+      // survive this sweep even though the short approach lease is spent.
+      if (phase !== 'approach') this._releaseAdoptedSalvorApproachHold(state, jobId, hold);
+      if (phase) return true;
     }
     return false;
   },
 
   _pruneAdoptedSalvorApproachHolds(state = this.state) {
     const holds = this._adoptedSalvorApproachHolds;
-    if (!(holds instanceof Map) || holds.size === 0) return;
+    if (!holds?.size) return;
     const now = Number.isFinite(state?.simTime) ? state.simTime : 0;
     for (const [jobId, hold] of holds) {
-      const entry = state.npcJobs?.byId?.[jobId];
-      const job = entry?.job;
-      const worker = entry && state.entities?.get?.(entry.entityId);
-      const payload = job?.payload;
-      const entity = hold.targetEntity;
-      const identity = hold.targetIdentity;
-      const currentIdentity = payload?.targetIdentity;
-      const matches = identity?.kind === 'worldRecord'
-        ? entity?.data?.worldRecordId === identity.worldRecordId
-        : identity?.kind === 'marker' ? entity?.data?.markerId === identity.markerId
-          : identity?.kind === 'salvagePoint'
-            ? entity?.data?.salvagePointId === identity.salvagePointId
-              && entity?.data?.salvageSourceKey === identity.sourceKey
-            : identity?.kind === 'salvorTarget' && entity?.data?.salvorTargetKey === identity.key;
-      const sectorId = entry?.sectorId || worker?.homeSectorId || worker?.data?.homeSectorId
-        || worker?.data?.sectorId || state.world?.currentSectorId;
-      const valid = entry && job?.kind === 'salvor' && payload?.role === 'scavenger'
-        && !['flee', 'complete'].includes(job.phase)
-        && entry.worldRecordId === hold.workerWorldRecordId
-        && entry.entityId === hold.workerEntityId
-        && worker?.alive !== false && worker?.data?.jobId === jobId
-        && worker?.data?.worldRecordId === hold.workerWorldRecordId
-        && entity && entity.alive !== false && state.entities?.get?.(entity.id) === entity
-        && (hold.targetGeneration == null || entity.occupantGeneration === hold.targetGeneration)
-        && sameAdoptedSalvorTargetIdentity(currentIdentity, identity) && matches
-        && sectorId === hold.sectorId && worker.pos && entity.pos;
-      const distance = valid ? Math.hypot(worker.pos.x - entity.pos.x, worker.pos.z - entity.pos.z) : Infinity;
-      const attachments = this.registry?.get?.('combat')?.kernel?.attachments;
-      const line = valid && entry.towAttachmentId != null ? attachments?.get?.(entry.towAttachmentId) : null;
-      const attached = line?.state === 'active' && line.controlMode === 'npc_tow'
-        && line.ownerId === worker.id && line.targetId === entity.id
-        && entry.towTargetId === entity.id && entry.towTargetRef === entity;
-      if (!valid || !Number.isFinite(distance)
-        || distance > Math.max(hold.approachBandWU, ADOPTED_SALVOR_LATCH_HANDOFF_RADIUS_WU)
-        || attached || hold.expiresAt <= now) {
+      const target = hold.targetEntity;
+      if (hold.expiresAt <= now || !target || target.alive === false
+        || state.entities?.get?.(target.id) !== target
+        || (hold.targetGeneration != null && target.occupantGeneration !== hold.targetGeneration)
+        || salvorApproachPhase(this, state, jobId, hold) !== 'approach') {
         this._releaseAdoptedSalvorApproachHold(state, jobId, hold);
       }
     }
@@ -7641,11 +7598,33 @@ export const world = {
       const waypoint = this.state.nav.waypoint;
       const kind = payload.waypointKind || payload.kind || 'local';
       const missionId = payload.missionId;
-      const missionOwnsWaypoint = kind === 'mission' && payload.type === 'waypoint' && missionId != null
-        && waypoint?.kind === 'mission' && waypoint.missionId === missionId
-        && this.state.ui?.trackedMissionId === missionId
+      const sampleMissionId = missionId ?? bound?.data?.missionTag ?? null;
+      const sampleMission = sampleMissionId != null
+        ? this.state.missions?.active?.find((mission) => mission && mission.id === sampleMissionId
+          && mission.status === 'active' && mission.storyTag === 'campaign47a:b0:recovery')
+        : null;
+      const targets47aSampleBody = !payload.recoverySource && (
+        payload.contract47aSample === true
+        || (kind === 'mission' && bound?.data?.contract47aSample === true)
+      );
+      if (targets47aSampleBody) {
+        const validSampleBody = !!(bound && bound.alive !== false && bound.id === targetEntityId
+          && bound.data?.contract47aSample === true
+          && sampleMission && sampleMission.params?.sampleRecovered === false
+          && sampleMission.params?.blackLineTug?.phase !== 'lost'
+          && (!sampleMission.destSectorId || sampleMission.destSectorId === this.state.world.currentSectorId)
+          && bound.data.missionTag === sampleMission.id
+          && (!payload.stable || resolveEntitySelection(this.state, payload.stable) === bound)
+          && Number.isFinite(bound.pos?.x) && Number.isFinite(bound.pos?.z));
+        if (!validSampleBody) return null;
+        pos.x = bound.pos.x; pos.z = bound.pos.z;
+      }
+      const resolvedMissionId = targets47aSampleBody ? sampleMission.id : missionId;
+      const missionOwnsWaypoint = kind === 'mission' && payload.type === 'waypoint' && resolvedMissionId != null
+        && waypoint?.kind === 'mission' && waypoint.missionId === resolvedMissionId
+        && this.state.ui?.trackedMissionId === resolvedMissionId
         && (!waypoint.sectorId || waypoint.sectorId === this.state.world.currentSectorId)
-        && this.state.missions?.active?.some(mission => mission.id === missionId && mission.status === 'active');
+        && this.state.missions?.active?.some(mission => mission.id === resolvedMissionId && mission.status === 'active');
       const sameMissionBody = missionOwnsWaypoint && bound?.id === targetEntityId && payload.stable && waypoint.stable
         && resolveEntitySelection(this.state, waypoint.stable) === bound
         && Number.isFinite(bound.pos?.x) && Number.isFinite(bound.pos?.z);
@@ -7662,13 +7641,17 @@ export const world = {
         && pos.x === waypoint.pos?.x && pos.z === waypoint.pos?.z;
       this.state.nav.route = null;
       this.state.nav.autoTravel = false;
-      this.state.nav.waypoint = sameScaleFix ? waypoint : sameMissionFix ? { ...waypoint, pos } : {
-        kind: scaleTrack || (kind === 'mission' && !payload.recoverySource) ? 'local' : kind,
+      this.state.nav.waypoint = sameScaleFix ? waypoint
+        : sameMissionFix ? { ...waypoint, pos, ...(targets47aSampleBody ? { contract47aSample: true } : {}) } : {
+        kind: scaleTrack || (kind === 'mission' && !payload.recoverySource && !targets47aSampleBody) ? 'local' : kind,
         label,
         reason: payload.reason || label,
         pos,
         ...(payload.recoverySource ? { missionId,
           recoverySource: { ...payload.recoverySource } } : {}),
+        ...(targets47aSampleBody ? { missionId: sampleMission.id, stationId: null,
+          sectorId: sampleMission.destSectorId || this.state.world.currentSectorId,
+          contract47aSample: true } : {}),
         // DEMO-ADV-2: the berth key stamps the course it plots with its own provenance, so the
         // opening rail can retire exactly that run and never a course the pilot plotted. Carried
         // verbatim from the ui:setCourse payload; a chart or radar course has neither field.
@@ -7713,6 +7696,7 @@ export const world = {
         ...(payload.rendezvous === true && stableTarget ? { rendezvous: true } : {}),
         ...(payload.recoverySource ? { missionId: payload.missionId,
           recoverySource: { ...payload.recoverySource } } : {}),
+        ...(targets47aSampleBody ? { missionId: sampleMission.id, contract47aSample: true } : {}),
       };
       if (stableTarget) this.state.nav.autopilot.stable = stableTarget;
       // Flying to a job that already owns the marker: the course is the ship's, the mark stays the job's.
@@ -7873,6 +7857,8 @@ export const world = {
       : 1;
     const scanBonus = 1 + 0.25 * scannerTier;
     for (const p of (state.world.activeSector.pois || [])) {
+      let rec = disc.pois[p.poiId];
+      if (rec?.identified || (rec && p.requiresActiveScan && !rec.investigated)) continue;
       const ent = this._poiCarrier(p.id) || this._worldSitePoiCarrier(p);
       if (ent && ent.alive === false) continue;
       const entData = ent && ent.data;
@@ -7880,8 +7866,7 @@ export const world = {
       // the authored anchor position still anchors the proximity read.
       const carrierPos = ent ? ent.pos : (p && p.runtimeOwned === true ? p.pos : null);
       if (!carrierPos) continue;
-      const rec = disc.pois[p.poiId] || (disc.pois[p.poiId] = { discovered: false, identified: false });
-      if (rec.identified) continue;
+      if (!rec) rec = disc.pois[p.poiId] = { discovered: false, identified: false };
       // A concealed layer marked this way is an active-scanner verb, never a proximity freebie.
       // `signal:investigated` below is the sole path that turns the return into durable discovery.
       if ((p.requiresActiveScan || entData && entData.requiresActiveScan) && !rec.investigated) continue;
@@ -8552,8 +8537,11 @@ export const world = {
     if (newlyFound) {
       this.bus.emit('discovery:plateUnlocked', { sectorId, poiId, type: rec.type });
     }
-    this._onVestaOreCacheSignalInvestigated({ ...payload, sectorId, poiId, completedAt: rec.investigatedAt });
-    this._onPallasHiddenCacheSignalInvestigated({ ...payload, sectorId, poiId, completedAt: rec.investigatedAt });
+    if (sectorId === VESTA_ORE_CACHE.sectorId) {
+      this._onVestaOreCacheSignalInvestigated({ ...payload, sectorId, poiId, completedAt: rec.investigatedAt });
+    } else if (sectorId === PALLAS_HIDDEN_CACHE.sectorId) {
+      this._onPallasHiddenCacheSignalInvestigated({ ...payload, sectorId, poiId, completedAt: rec.investigatedAt });
+    }
     this._onKettleLineSignalInvestigated({ ...payload, sectorId, poiId, completedAt: rec.investigatedAt });
     this._onCachePayoffsSignalInvestigated({ ...payload, sectorId, poiId, completedAt: rec.investigatedAt });
     this._contactTethysBlackMarket({ poiId, sectorId, completedAt: rec.investigatedAt });
@@ -8561,460 +8549,7 @@ export const world = {
     return true;
   },
 
-  _vestaOreCacheState() {
-    const own = normalizeVestaOreCacheState(this.state.world.vestaOreCache);
-    this.state.world.vestaOreCache = own;
-    return own;
-  },
-
-  _onVestaOreCacheSignalInvestigated(payload) {
-    if (payload.sectorId !== VESTA_ORE_CACHE.sectorId) return false;
-    const own = this._vestaOreCacheState();
-    const completedAt = Math.max(0, Number(payload.completedAt) || Number(this.state.simTime) || 0);
-    if (payload.poiId === VESTA_ORE_CACHE.relayPoiId) {
-      if (own.phase !== 'unfound') return false;
-      own.phase = 'searching';
-      own.evidence = {
-        evidenceId: VESTA_ORE_CACHE.evidenceId,
-        sourcePoiId: VESTA_ORE_CACHE.relayPoiId,
-        signalId: VESTA_ORE_CACHE.relaySignalId,
-        foundAt: completedAt,
-        carrier: 'physical_relay_ore_residue',
-      };
-      own.search = {
-        center: sectorLocalToGlobalForSector(VESTA_ORE_CACHE.searchCenterLocal, VESTA_ORE_CACHE.sectorId),
-        radius: VESTA_ORE_CACHE.searchRadiusWu,
-        sourceEvidenceId: VESTA_ORE_CACHE.evidenceId,
-      };
-      this.bus.emit('vestaOreCache:clueRecovered', {
-        recordId: own.recordId,
-        sectorId: VESTA_ORE_CACHE.sectorId,
-        phase: own.phase,
-        evidence: { ...own.evidence },
-        search: { ...own.search, center: { ...own.search.center } },
-      });
-      return true;
-    }
-    if (payload.poiId !== VESTA_ORE_CACHE.cachePoiId || own.phase !== 'searching') return false;
-    own.phase = 'choice';
-    own.cache = {
-      poiId: VESTA_ORE_CACHE.cachePoiId,
-      fixedPos: payload.pos && Number.isFinite(Number(payload.pos.x)) && Number.isFinite(Number(payload.pos.z))
-        ? { x: Number(payload.pos.x), z: Number(payload.pos.z) }
-        : sectorLocalToGlobalForSector(VESTA_ORE_CACHE.cacheLocalPos, VESTA_ORE_CACHE.sectorId),
-      foundAt: completedAt,
-    };
-    this._presentVestaOreCacheDecision('physical-investigation');
-    return true;
-  },
-
-  _presentVestaOreCacheDecision(source = 'world') {
-    const own = this._vestaOreCacheState();
-    if (own.phase !== 'choice' || !own.cache) return false;
-    // Continue re-enters the sector before save:loaded announces that presentation state is ready.
-    // Hold this one transient edge so the usable post-load prompt is not consumed early.
-    if (source === 'sector-enter' && this._vestaDecisionNeedsRebind) return false;
-    const signature = `${own.recordId}:${own.cache.foundAt}`;
-    if (this._vestaDecisionSignature === signature) return false;
-    this._vestaDecisionSignature = signature;
-    this.bus.emit('vestaOreCache:decisionReady', {
-      recordId: own.recordId,
-      sectorId: VESTA_ORE_CACHE.sectorId,
-      phase: own.phase,
-      headline: 'SHIFT-END ORE CACHE',
-      prompt: 'The seal is intact. Choose what the ship records and what leaves this rock.',
-      source,
-      choices: VESTA_ORE_CACHE_CHOICES.map((choice) => ({ ...choice })),
-      fixedPos: { ...own.cache.fixedPos },
-    });
-    return true;
-  },
-
-  _onVestaOreCacheChoice(payload) {
-    const own = this._vestaOreCacheState();
-    const choice = vestaOreCacheChoice(String(payload.choiceId || payload.choice || ''));
-    if (own.phase !== 'choice' || !own.cache || own.receipt || !choice) return false;
-    if (payload.recordId && payload.recordId !== own.recordId) return false;
-    const resolvedAt = Math.max(0, Number(this.state.simTime) || 0);
-    own.phase = choice.id === 'preserve' ? 'preserved' : choice.id === 'report' ? 'reported' : 'taken';
-    own.choiceId = choice.id;
-    own.resolvedAt = resolvedAt;
-    const details = {
-      preserve: 'Seal left intact. The fixed cache remains in the ship chart for a later return.',
-      report: 'DMC dispatch acknowledged the sealed cache report.',
-      take: 'Seal opened. Six units of legal nickel ore remain a physical recovery, limited by hold space.',
-    };
-    own.receipt = {
-      id: 'vesta-ore-cache:resolution:v1',
-      recordId: own.recordId,
-      sectorId: VESTA_ORE_CACHE.sectorId,
-      cachePoiId: VESTA_ORE_CACHE.cachePoiId,
-      choiceId: choice.id,
-      outcome: own.phase,
-      title: `SHIFT-END CACHE ${choice.label}`,
-      detail: details[choice.id],
-      resolvedAt,
-      ...(choice.id === 'report' ? {
-        factionId: VESTA_ORE_CACHE.reportFactionId,
-        repDelta: VESTA_ORE_CACHE.reportRepDelta,
-      } : {}),
-      ...(choice.id === 'take' ? {
-        lotId: VESTA_ORE_CACHE.lotId,
-        commodityId: VESTA_ORE_CACHE.commodityId,
-        totalQty: VESTA_ORE_CACHE.totalQty,
-      } : {}),
-    };
-    if (choice.id === 'take') {
-      own.cargoLot = {
-        lotId: VESTA_ORE_CACHE.lotId,
-        provenanceId: VESTA_ORE_CACHE.provenanceId,
-        commodityId: VESTA_ORE_CACHE.commodityId,
-        totalQty: VESTA_ORE_CACHE.totalQty,
-        collectedQty: 0,
-        lostQty: 0,
-        remainingQty: VESTA_ORE_CACHE.totalQty,
-        collectionReceipts: [],
-      };
-    }
-    // Commit the durable receipt before delegating any consequence to its single writer.
-    if (choice.id === 'report') {
-      this.bus.emit('faction:repDelta', {
-        factionId: VESTA_ORE_CACHE.reportFactionId,
-        delta: VESTA_ORE_CACHE.reportRepDelta,
-        reason: 'vesta_ore_cache_report',
-      });
-    }
-    if (choice.id === 'take') this._spawnVestaOreCachePickup(VESTA_ORE_CACHE.sectorId);
-    this.bus.emit('vestaOreCache:resolved', {
-      recordId: own.recordId,
-      choiceId: choice.id,
-      receipt: { ...own.receipt },
-    });
-    return true;
-  },
-
-  _spawnVestaOreCachePickup(sectorId = this.state.world.currentSectorId) {
-    if (sectorId !== VESTA_ORE_CACHE.sectorId || this.state.world.currentSectorId !== sectorId) return null;
-    const own = this._vestaOreCacheState();
-    if (own.phase !== 'taken' || !own.cache || !own.cargoLot || !(own.cargoLot.remainingQty > 0)) return null;
-    const live = findCacheLotEntity(this.state, 'vestaOreCacheLotId', VESTA_ORE_CACHE.lotId);
-    if (live) return live;
-    const revision = own.cargoLot.collectedQty + own.cargoLot.lostQty;
-    const entity = this.helpers.spawnEntity({
-      type: 'pickup',
-      pos: { ...own.cache.fixedPos },
-      vel: { x: 0, z: 0 },
-      radius: 1.5,
-      mass: 0.1,
-      collides: true,
-      ttl: Infinity,
-      data: {
-        kind: 'ore',
-        commodityId: VESTA_ORE_CACHE.commodityId,
-        amount: own.cargoLot.remainingQty,
-        name: 'Shift-End Nickel Ore',
-        vestaOreCacheLotId: VESTA_ORE_CACHE.lotId,
-        vestaOreCacheRevision: revision,
-        richLotSource: {
-          lotId: VESTA_ORE_CACHE.lotId,
-          provenanceId: VESTA_ORE_CACHE.provenanceId,
-          sourceKind: 'vesta_ore_cache',
-          sourcePoiId: VESTA_ORE_CACHE.cachePoiId,
-          recordId: VESTA_ORE_CACHE.recordId,
-          choiceId: 'take',
-          lotQty: own.cargoLot.remainingQty,
-          sourceOwner: 'player',
-        },
-      },
-    });
-    this._stampHomeSector(entity, VESTA_ORE_CACHE.sectorId);
-    this.bus.emit('vestaOreCache:pickupReady', {
-      recordId: own.recordId,
-      pickupId: entity.id,
-      remainingQty: own.cargoLot.remainingQty,
-      pos: { ...entity.pos },
-    });
-    return entity;
-  },
-
-  _onVestaOreCachePickupCollected(payload) {
-    const own = this._vestaOreCacheState();
-    if (own.phase !== 'taken' || !own.cargoLot || !(own.cargoLot.remainingQty > 0)) return false;
-    const pickup = payload.pickupId != null && this.state.entities && this.state.entities.get
-      ? this.state.entities.get(payload.pickupId) : null;
-    if (pickup && pickup.data && pickup.data.jettisonedCargo) return false;
-    const source = payload.lotSource || payload.richLotSource
-      || pickup && pickup.data && (pickup.data.lotSource || pickup.data.richLotSource);
-    if (!source || source.lotId !== VESTA_ORE_CACHE.lotId
-      || source.provenanceId !== VESTA_ORE_CACHE.provenanceId) return false;
-    const revision = Math.max(0, Math.floor(Number(pickup && pickup.data && pickup.data.vestaOreCacheRevision)
-      || own.cargoLot.collectedQty + own.cargoLot.lostQty));
-    const receiptId = `${VESTA_ORE_CACHE.lotId}:collection:${revision}`;
-    if (own.cargoLot.collectionReceipts.some((entry) => entry.id === receiptId)) return false;
-    const requested = Math.max(0, Math.floor(Number(payload.amount) || 0));
-    const playerPickup = payload.collectorId === this.state.playerId;
-    const acceptedQty = playerPickup
-      ? Math.max(0, Math.min(own.cargoLot.remainingQty, Math.floor(Number(payload.acceptedAmount) || 0)))
-      : 0;
-    const lostQty = playerPickup ? 0 : Math.max(0, Math.min(own.cargoLot.remainingQty, requested));
-    if (!(acceptedQty > 0) && !(lostQty > 0)) return false;
-    own.cargoLot.collectedQty += acceptedQty;
-    own.cargoLot.lostQty += lostQty;
-    own.cargoLot.remainingQty = Math.max(0,
-      own.cargoLot.totalQty - own.cargoLot.collectedQty - own.cargoLot.lostQty);
-    own.cargoLot.collectionReceipts.push({ id: receiptId, acceptedQty, lostQty });
-    if (own.cargoLot.collectionReceipts.length > 16) own.cargoLot.collectionReceipts.shift();
-    if (pickup && pickup.data) pickup.data.vestaOreCacheRevision = revision + acceptedQty + lostQty;
-    this.bus.emit('vestaOreCache:cargoChanged', {
-      recordId: own.recordId,
-      lotId: own.cargoLot.lotId,
-      acceptedQty,
-      lostQty,
-      collectedQty: own.cargoLot.collectedQty,
-      remainingQty: own.cargoLot.remainingQty,
-    });
-    return true;
-  },
-
-  _pallasHiddenCacheState() {
-    const own = normalizePallasHiddenCacheState(this.state.world.pallasHiddenCache);
-    this.state.world.pallasHiddenCache = own;
-    return own;
-  },
-
-  _onPallasHiddenCacheSignalInvestigated(payload) {
-    if (payload.sectorId !== PALLAS_HIDDEN_CACHE.sectorId) return false;
-    const own = this._pallasHiddenCacheState();
-    const completedAt = Math.max(0, Number(payload.completedAt) || Number(this.state.simTime) || 0);
-    if (payload.poiId === PALLAS_HIDDEN_CACHE.cluePoiId) {
-      if (own.phase !== 'unfound') return false;
-      own.phase = 'searching';
-      own.evidence = {
-        evidenceId: PALLAS_HIDDEN_CACHE.evidenceId,
-        sourcePoiId: PALLAS_HIDDEN_CACHE.cluePoiId,
-        signalId: PALLAS_HIDDEN_CACHE.clueSignalId,
-        foundAt: completedAt,
-        carrier: 'physical_pirate_wreck_manifest',
-      };
-      own.search = {
-        center: sectorLocalToGlobalForSector(PALLAS_HIDDEN_CACHE.searchCenterLocal, PALLAS_HIDDEN_CACHE.sectorId),
-        radius: PALLAS_HIDDEN_CACHE.searchRadiusWu,
-        sourceEvidenceId: PALLAS_HIDDEN_CACHE.evidenceId,
-      };
-      this.bus.emit('pallasHiddenCache:clueRecovered', {
-        recordId: own.recordId,
-        sectorId: PALLAS_HIDDEN_CACHE.sectorId,
-        phase: own.phase,
-        evidence: { ...own.evidence },
-        search: { ...own.search, center: { ...own.search.center } },
-      });
-      return true;
-    }
-    if (payload.poiId !== PALLAS_HIDDEN_CACHE.cachePoiId || own.phase !== 'searching') return false;
-    own.phase = 'choice';
-    own.cache = {
-      poiId: PALLAS_HIDDEN_CACHE.cachePoiId,
-      fixedPos: payload.pos && Number.isFinite(Number(payload.pos.x)) && Number.isFinite(Number(payload.pos.z))
-        ? { x: Number(payload.pos.x), z: Number(payload.pos.z) }
-        : sectorLocalToGlobalForSector(PALLAS_HIDDEN_CACHE.cacheLocalPos, PALLAS_HIDDEN_CACHE.sectorId),
-      foundAt: completedAt,
-    };
-    this._presentPallasHiddenCacheDecision('physical-investigation');
-    return true;
-  },
-
-  _canReportPallasHiddenCache() {
-    const ui = this.state && this.state.ui;
-    return !!(ui && ui.docked === true && ui.dockedStationId === PALLAS_HIDDEN_CACHE.reportStationId);
-  },
-
-  _presentPallasHiddenCacheDecision(source = 'world', stationId = null) {
-    const own = this._pallasHiddenCacheState();
-    if (own.phase !== 'choice' || !own.cache) return false;
-    if (source === 'sector-enter' && this._pallasDecisionNeedsRebind) return false;
-    const reportAvailable = stationId === PALLAS_HIDDEN_CACHE.reportStationId || this._canReportPallasHiddenCache();
-    const signature = `${own.recordId}:${own.cache.foundAt}:${reportAvailable ? 'drift-report' : 'field'}`;
-    if (this._pallasDecisionSignature === signature) return false;
-    this._pallasDecisionSignature = signature;
-    this.bus.emit('pallasHiddenCache:decisionReady', {
-      recordId: own.recordId,
-      sectorId: PALLAS_HIDDEN_CACHE.sectorId,
-      phase: own.phase,
-      headline: 'BLACK-WAKE WEAPONS CACHE',
-      prompt: reportAvailable
-        ? 'Drift Market can file the cache report. Other dispositions leave a physical lot at the fixed cache.'
-        : 'The cache is fixed. Recover or criminal use leaves a physical lot at the cache; report only from Drift Market.',
-      source,
-      reportAvailable,
-      reportStationId: PALLAS_HIDDEN_CACHE.reportStationId,
-      choices: PALLAS_HIDDEN_CACHE_CHOICES.map((choice) => ({
-        ...choice,
-        available: choice.id !== 'report' || reportAvailable,
-        ...(choice.id === 'report' && !reportAvailable
-          ? { unavailableReason: 'Dock at Drift Market to file this report.' }
-          : {}),
-      })),
-      fixedPos: { ...own.cache.fixedPos },
-    });
-    return true;
-  },
-
-  _onPallasHiddenCacheChoice(payload) {
-    const own = this._pallasHiddenCacheState();
-    const choice = pallasHiddenCacheChoice(String(payload.choiceId || payload.choice || ''));
-    if (own.phase !== 'choice' || !own.cache || own.receipt || !choice) return false;
-    if (payload.recordId && payload.recordId !== own.recordId) return false;
-    if (choice.id === 'report' && !this._canReportPallasHiddenCache()) return false;
-
-    const resolvedAt = Math.max(0, Number(this.state.simTime) || 0);
-    const phaseByChoice = { recover: 'recovered', report: 'reported', criminal_use: 'criminal_used' };
-    own.phase = phaseByChoice[choice.id];
-    own.choiceId = choice.id;
-    own.resolvedAt = resolvedAt;
-    const lot = pallasHiddenCacheLot(choice.id);
-    const details = {
-      recover: 'Weapons case secured. The finite restricted lot remains a physical pickup at the cache.',
-      report: 'Drift Market logged the Pallas cache report through its own station desk.',
-      criminal_use: 'Custody tags burned. The finite stolen-goods lot remains a physical pickup at the cache.',
-    };
-    own.receipt = {
-      id: PALLAS_HIDDEN_CACHE_RESOLUTION_ID,
-      recordId: own.recordId,
-      sectorId: PALLAS_HIDDEN_CACHE.sectorId,
-      cachePoiId: PALLAS_HIDDEN_CACHE.cachePoiId,
-      choiceId: choice.id,
-      outcome: own.phase,
-      title: `BLACK-WAKE CACHE ${choice.label}`,
-      detail: details[choice.id],
-      resolvedAt,
-      ...(choice.id === 'report' ? {
-        stationId: PALLAS_HIDDEN_CACHE.reportStationId,
-        factionId: PALLAS_HIDDEN_CACHE.reportFactionId,
-        repDelta: PALLAS_HIDDEN_CACHE.reportRepDelta,
-      } : {}),
-      ...(lot ? {
-        lotId: lot.lotId,
-        commodityId: lot.commodityId,
-        totalQty: lot.totalQty,
-      } : {}),
-    };
-    if (lot) {
-      own.cargoLot = {
-        lotId: lot.lotId,
-        provenanceId: lot.provenanceId,
-        commodityId: lot.commodityId,
-        totalQty: lot.totalQty,
-        collectedQty: 0,
-        lostQty: 0,
-        remainingQty: lot.totalQty,
-        collectionReceipts: [],
-      };
-    }
-    // Commit the durable receipt before delegating any consequence to its single writer.
-    if (choice.id === 'report') {
-      this.bus.emit('faction:repDelta', {
-        factionId: PALLAS_HIDDEN_CACHE.reportFactionId,
-        delta: PALLAS_HIDDEN_CACHE.reportRepDelta,
-        reason: 'pallas_hidden_cache_report',
-      });
-    }
-    if (lot) this._spawnPallasHiddenCachePickup(PALLAS_HIDDEN_CACHE.sectorId);
-    this.bus.emit('pallasHiddenCache:resolved', {
-      recordId: own.recordId,
-      choiceId: choice.id,
-      receipt: { ...own.receipt },
-    });
-    return true;
-  },
-
-  _spawnPallasHiddenCachePickup(sectorId = this.state.world.currentSectorId) {
-    if (sectorId !== PALLAS_HIDDEN_CACHE.sectorId || this.state.world.currentSectorId !== sectorId) return null;
-    const own = this._pallasHiddenCacheState();
-    const lot = pallasHiddenCacheLot(own.choiceId);
-    if (!lot || !own.cache || !own.cargoLot || !(own.cargoLot.remainingQty > 0)) return null;
-    if (own.cargoLot.lotId !== lot.lotId || own.cargoLot.provenanceId !== lot.provenanceId
-      || own.cargoLot.commodityId !== lot.commodityId) return null;
-    const live = findCacheLotEntity(this.state, 'pallasHiddenCacheLotId', lot.lotId);
-    if (live) return live;
-    const revision = own.cargoLot.collectedQty + own.cargoLot.lostQty;
-    const entity = this.helpers.spawnEntity({
-      type: 'pickup',
-      pos: { ...own.cache.fixedPos },
-      vel: { x: 0, z: 0 },
-      radius: 1.5,
-      mass: 0.1,
-      collides: true,
-      ttl: Infinity,
-      data: {
-        kind: 'cargo',
-        commodityId: lot.commodityId,
-        amount: own.cargoLot.remainingQty,
-        name: lot.pickupName,
-        pallasHiddenCacheLotId: lot.lotId,
-        pallasHiddenCacheRevision: revision,
-        richLotSource: {
-          lotId: lot.lotId,
-          provenanceId: lot.provenanceId,
-          sourceKind: 'pallas_hidden_cache',
-          sourcePoiId: PALLAS_HIDDEN_CACHE.cachePoiId,
-          recordId: PALLAS_HIDDEN_CACHE.recordId,
-          choiceId: own.choiceId,
-          lotQty: own.cargoLot.remainingQty,
-          sourceOwner: 'player',
-        },
-      },
-    });
-    this._stampHomeSector(entity, PALLAS_HIDDEN_CACHE.sectorId);
-    this.bus.emit('pallasHiddenCache:pickupReady', {
-      recordId: own.recordId,
-      pickupId: entity.id,
-      lotId: lot.lotId,
-      remainingQty: own.cargoLot.remainingQty,
-      pos: { ...entity.pos },
-    });
-    return entity;
-  },
-
-  _onPallasHiddenCachePickupCollected(payload) {
-    const own = this._pallasHiddenCacheState();
-    const lot = pallasHiddenCacheLot(own.choiceId);
-    if (!lot || !own.cargoLot || !(own.cargoLot.remainingQty > 0)
-      || !Array.isArray(own.cargoLot.collectionReceipts)) return false;
-    const pickup = payload.pickupId != null && this.state.entities && this.state.entities.get
-      ? this.state.entities.get(payload.pickupId) : null;
-    if (pickup && pickup.data && pickup.data.jettisonedCargo) return false;
-    const source = payload.lotSource || payload.richLotSource
-      || pickup && pickup.data && (pickup.data.lotSource || pickup.data.richLotSource);
-    if (!source || source.lotId !== lot.lotId || source.provenanceId !== lot.provenanceId
-      || source.commodityId && source.commodityId !== lot.commodityId) return false;
-    const revision = Math.max(0, Math.floor(Number(pickup && pickup.data && pickup.data.pallasHiddenCacheRevision)
-      || own.cargoLot.collectedQty + own.cargoLot.lostQty));
-    const receiptId = `${lot.lotId}:collection:${revision}`;
-    if (own.cargoLot.collectionReceipts.some((entry) => entry.id === receiptId)) return false;
-    const requested = Math.max(0, Math.floor(Number(payload.amount) || 0));
-    const playerPickup = payload.collectorId === this.state.playerId;
-    const acceptedQty = playerPickup
-      ? Math.max(0, Math.min(own.cargoLot.remainingQty, Math.floor(Number(payload.acceptedAmount) || 0)))
-      : 0;
-    const lostQty = playerPickup ? 0 : Math.max(0, Math.min(own.cargoLot.remainingQty, requested));
-    if (!(acceptedQty > 0) && !(lostQty > 0)) return false;
-    own.cargoLot.collectedQty += acceptedQty;
-    own.cargoLot.lostQty += lostQty;
-    own.cargoLot.remainingQty = Math.max(0,
-      own.cargoLot.totalQty - own.cargoLot.collectedQty - own.cargoLot.lostQty);
-    own.cargoLot.collectionReceipts.push({ id: receiptId, acceptedQty, lostQty });
-    if (own.cargoLot.collectionReceipts.length > 16) own.cargoLot.collectionReceipts.shift();
-    if (pickup && pickup.data) pickup.data.pallasHiddenCacheRevision = revision + acceptedQty + lostQty;
-    this.bus.emit('pallasHiddenCache:cargoChanged', {
-      recordId: own.recordId,
-      lotId: own.cargoLot.lotId,
-      acceptedQty,
-      lostQty,
-      collectedQty: own.cargoLot.collectedQty,
-      remainingQty: own.cargoLot.remainingQty,
-    });
-    return true;
-  },
+  ...worldCacheRecovery,
 
   _contactTethysBlackMarket({ poiId, sectorId, completedAt }) {
     const discovery = TETHYS_BLACK_MARKET_DISCOVERY;
@@ -9651,22 +9186,6 @@ function tagAiSpawnContext(spec, sector, effectiveSector, context) {
   spec.data.ai.sectorTier = Number.isFinite(effectiveSector && effectiveSector.tier)
     ? effectiveSector.tier
     : (Number.isFinite(sector && sector.tier) ? sector.tier : 0);
-}
-
-function findCacheLotEntity(state, lotKey, lotId) {
-  if (!state || !lotKey || lotId == null) return null;
-  for (const lane of ['pickups', 'payloads']) {
-    const list = queryLane(state, lane, worldCacheLotScratch, 'list');
-    for (let i = 0; i < list.length; i++) {
-      const entity = list[i];
-      if (entity && entity.alive !== false && entity.data && entity.data[lotKey] === lotId) {
-        worldCacheLotScratch.length = 0;
-        return entity;
-      }
-    }
-    worldCacheLotScratch.length = 0;
-  }
-  return null;
 }
 
 function aftermathOwnsMarker(state, markerId) {

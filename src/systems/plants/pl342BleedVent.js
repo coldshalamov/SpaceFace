@@ -24,7 +24,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL_342_BREATH_EVENT = 'plants:pl342:breath';
 export const PL_342_METERED_EVENT = 'plants:pl342:metered';
@@ -49,10 +49,7 @@ export const BLEED_VENT_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: is the vent metered at `now` (nobody freeloads a metered vent)? */
 export function isMetered(meteredUntil, now) {
@@ -70,11 +67,7 @@ export const pl342BleedVent = {
   name: 'plantsPl342',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._ventId = null;
     this._meteredUntil = null;
@@ -83,31 +76,16 @@ export const pl342BleedVent = {
     this._toldMeterAt = -Infinity;
     this._podScratch = [];
     this._shipScratch = [];
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._breaths.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._breaths.clear();
+    this._clearLedger();
     this._meteredUntil = null;
     this._meterDay = -1;
     this._drop();
@@ -125,10 +103,6 @@ export const pl342BleedVent = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, BLEED_VENT_TUNING.stationId, true);
-  },
 
   _ensureVent(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
@@ -188,16 +162,8 @@ export const pl342BleedVent = {
     this.bus?.emit('audio:cue', { id: 'ui_deny', position: null, gain: 0.45, rate: 0.9 });
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== BLEED_VENT_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(BLEED_VENT_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const pos = this._ensureVent(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;

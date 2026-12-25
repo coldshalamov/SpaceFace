@@ -140,7 +140,7 @@ test('a plain volley around a live wing leaves sector and activity stamps untouc
       assert.ok(idx.spatialDynamics.includes(shot), 'shot stays in the fallback spatial layer');
       assert.ok(idx.physicsDynamics.includes(shot), 'shot stays in the physics lane');
       assert.ok(idx.byType.get('projectile').has(shot), 'shot stays in the type set');
-      assert.ok(idx.unbound.has(shot), 'shot stays collectable by the lifetime sweep');
+      assert.ok(state.entityList.includes(shot), 'shot stays collectable by the lifetime sweep');
       assert.equal(shot._indexType, 'projectile');
     }
     assert.equal(projectileStoreFor(state).boundCount, 20, 'every shot owns a store row');
@@ -168,7 +168,7 @@ test('a plain volley around a live wing leaves sector and activity stamps untouc
     assert.equal(projectileStoreFor(state).boundCount, 0);
     assert.equal(idx.laneVersions.sectorMemberships || 0, sectorBefore, 'batch removal does not bump sector membership');
     assert.equal(idx.classifiableVersion, classifiableBefore);
-    assert.ok(shots.every(s => !idx.unbound.has(s) && !idx.collidables.includes(s) && !idx.spatialDynamics.includes(s)));
+    assert.ok(shots.every(s => !state.entityList.includes(s) && !idx.collidables.includes(s) && !idx.spatialDynamics.includes(s)));
     assert.equal(wingmate.activity, wingStamp, 'wing stays bound after the volley retires');
     ensureActivityClassified(state);
     assert.equal(wingmate.activity, wingStamp);

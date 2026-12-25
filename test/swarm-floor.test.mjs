@@ -30,23 +30,13 @@ import {
 } from '../src/data/swarmFloor.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const DT = 1 / 60;
 const HORNET_SLOTS = buildSlotList(SHIPS.find((s) => s.id === 'ship_hornet'));
 const FOUNDRY_PLAN = SWARM_FLOOR_PLANS.helios_core;
 const FOUNDRY_SOUTH_GUN = FOUNDRY_PLAN.wallGuns.find((g) => g.id === 'foundry-gun-south');
 const FOUNDRY_NE_GUN = FOUNDRY_PLAN.wallGuns.find((g) => g.id === 'foundry-gun-ne');
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 // A fresh hornet in the cradle: starter pulse laser on the lowest-index weapon slot, the two
 // remaining mounts open — the authored swarm starting kit.

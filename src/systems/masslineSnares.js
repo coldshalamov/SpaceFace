@@ -8,6 +8,7 @@
 // writes position, velocity, facing, thrust, or a hidden gyro. There is no radius slow, aim lock,
 // steering assist, or brake.
 
+import { numberOr as finite, clampNumber } from '../core/math.js';
 import { resolveAimPoint } from '../combat/aimPoint.js';
 import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { Masks } from '../core/entity.js';
@@ -65,7 +66,7 @@ export function resolveTransverseSnarePreview(player, aimWorld, out = null) {
   const facingZ = Math.sin(finite(player.rot));
   const dx = rawLength > 1e-4 ? rawDx / rawLength : facingX;
   const dz = rawLength > 1e-4 ? rawDz / rawLength : facingZ;
-  const range = clamp(rawLength, PREVIEW_MIN_RANGE, PREVIEW_MAX_RANGE);
+  const range = clampNumber(rawLength, PREVIEW_MIN_RANGE, PREVIEW_MAX_RANGE);
   const cx = px + dx * range;
   const cz = pz + dz * range;
   const nx = -dz;
@@ -705,8 +706,8 @@ export const masslineSnares = {
     mirror.caughtId = deployment.caughtId;
     mirror.expiresAt = deployment.expiresAt;
     mirror.restLength = finite(attachment && attachment.restLength);
-    mirror.strain = attachment ? clamp(finite(attachment.lastTension) / SNARE_MAX_TENSION, 0, 2) : 0;
-    mirror.load = clamp(mirror.strain, 0, 1);
+    mirror.strain = attachment ? clampNumber(finite(attachment.lastTension) / SNARE_MAX_TENSION, 0, 2) : 0;
+    mirror.load = clampNumber(mirror.strain, 0, 1);
     mirror.automaticBreakAllowed = true;
   },
 
@@ -884,11 +885,3 @@ function compareIds(a, b) {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
-
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}

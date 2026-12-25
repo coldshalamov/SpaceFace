@@ -2,7 +2,7 @@
 // faction, cargo, credits, heat, missions, or traffic; it records conversations and receipts.
 
 import { COMMODITY_BY_ID } from '../data/commodities.js';
-import { MODULES } from '../data/modules.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { hash32 } from '../core/rng.js';
 import { createManifestTable } from './manifestGame.js';
 import {
@@ -34,7 +34,6 @@ import {
 } from '../data/dossArchive.js';
 import { CERES_RETURN_CONTACT, CERES_RETURN_STATION, ceresReturnChoiceAllowed, ceresReturnReply } from '../story/ceresShiftReturn.js';
 
-const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
 const MAX_TRAFFIC_RECEIPTS = 8;
 const MAX_PENDING_VONN_RECEIPTS = 8;
 // Station deed notices (U6): the pocket station keeps the latest notable lane event per

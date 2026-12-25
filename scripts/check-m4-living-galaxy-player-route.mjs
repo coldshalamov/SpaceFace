@@ -12,6 +12,7 @@
 // If concurrent GPU load prevents completion, the harness still leaves a coherent
 // failure report; it never writes primary-acceptance evidence with fake media.
 
+import { waypointControl } from './player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -287,7 +288,7 @@ async function runHeliosCivicYardRoute(page, cell, issues) {
   // Public map → Helios Station → Set Waypoint → physical dock
   await openPublicGalaxyMap(page);
   await publicMapSearch(page, cell.mapSearch, /Helios Station/i);
-  const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+  const setWaypoint = waypointControl(page);
   await setWaypoint.waitFor({ state: 'visible', timeout: 10_000 });
   await clickVisibleButton(page, setWaypoint);
   await page.waitForFunction(() => {
@@ -445,7 +446,7 @@ async function runPublicTravelEcologyRoute(page, cell, issues) {
   // Arm specific gate via public map search (not nearest-gate injection).
   await openPublicGalaxyMap(page);
   await publicMapSearch(page, cell.gateSearch, /Gate/i);
-  const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+  const setWaypoint = waypointControl(page);
   await setWaypoint.waitFor({ state: 'visible', timeout: 10_000 });
   await clickVisibleButton(page, setWaypoint);
   await page.waitForFunction(() => window.SF?.state?.nav?.autopilot?.active === true, null, {

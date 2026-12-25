@@ -240,6 +240,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'ui:upgradeBombRack',
   'ui:wingOrder',
   'uniqueWreck:choose',
+  'uniqueWreck:rumorHeard',
   'vestaOreCache:choose',
   'voice:cancel',
   'voice:centre',
@@ -266,8 +267,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
 //   barkDirector:voice — shared bark receipt observed by the worker
 //   comms:popup — shared comms presentation receipt
 //   news:headline — market news republishes headlines from the simulation
-//   uniqueWreck:rumorHeard — both traffic and the station bar publish wreck rumor receipts
-//   voice:say — shared voice presentation request, distinct from player dismissal
+//   voice:say — page voice lines are not forwarded yet: docked lines would play late and nobody has judged them in play
 
 // Types covered by bespoke payload adapters rather than the generic
 // canonicalClone+entityRef-flatten pass.
@@ -366,7 +366,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:nextPracticeShip',
   'ui:popScreen',
   'ui:pushScreen',
-  'ui:restockBombRack',
+  'ui:replaceScreen',
   'ui:screenLoadingDone',
   'ui:ship:range',
   'ui:titleContinueSave',
@@ -377,7 +377,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:toggleFieldBuild',
   'ui:toggleOverview',
   'ui:wingmanRadial',
-  'uniqueWreck:rumorHeard',
   'vent',
   'voice:clear',
   'voice:floor',
@@ -385,4 +384,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=247 dynamic=42 legacy=19 excluded=9 total=248 knownUnforwarded=101
+// provenance: census=248 dynamic=18 legacy=19 excluded=8 total=249 knownUnforwarded=100

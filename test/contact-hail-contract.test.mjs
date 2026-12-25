@@ -6,6 +6,7 @@ import {
   PRIORITY_COURIER_SERVICE,
   PRIORITY_COURIER_SERVICE_SCHEMA,
 } from '../src/data/laneContacts.js';
+import { entity } from './helpers/hailContact.mjs';
 
 const DATA_URL = new URL('../src/data/contactHail.js', import.meta.url);
 const PROMPT_URL = new URL('../src/ui/contactHailPrompt.js', import.meta.url);
@@ -20,24 +21,6 @@ const {
   createContactHailResponse,
 } = await import(DATA_URL);
 const { scanner } = await import('../src/systems/scanner.js');
-
-function entity(id, overrides = {}) {
-  const base = {
-    id,
-    type: 'ship',
-    alive: true,
-    team: 2,
-    pos: { x: 120, z: 0 },
-    vel: { x: 0, z: 0 },
-    data: {},
-  };
-  return {
-    ...base,
-    ...overrides,
-    pos: { ...base.pos, ...(overrides.pos || {}) },
-    data: { ...base.data, ...(overrides.data || {}) },
-  };
-}
 
 function patrol(id = 'patrol-1', ai = {}) {
   return entity(id, {

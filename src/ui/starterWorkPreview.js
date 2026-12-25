@@ -1,4 +1,4 @@
-import { MODULES } from '../data/modules.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { starterJobForShip, shipCarriesModule } from '../data/starterJobs.js';
 
 // Read the same first ticket as the ordinary Helios board. This is a preview,
@@ -19,7 +19,7 @@ export function starterWorkPreview(starter) {
   const job = starterJobForShip(starter?.shipId);
   const heading = job && ROUTE[job.id];
   const step = job?.steps?.[0];
-  const tool = job && MODULES.find(module => module.id === job.requiredModule)?.name;
+  const tool = job && MODULE_BY_ID.get(job.requiredModule)?.name;
   if (!heading || !step || !tool || starter?.id !== job.id) return fallback;
   if (!shipCarriesModule({ fittings: starter.fittedModules }, job.requiredModule)) {
     return ['Check the local fit', `Helios local work needs a ${tool}. Check your fittings, then the Jobs board.`];

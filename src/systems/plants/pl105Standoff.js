@@ -87,20 +87,13 @@ export function createPl105Standoff() {
   return {
     name: 'plantsPl105',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._accum = 0;
       this._pair = null;          // { customsId, pitbornId, merge, shiftIndex, partedAt }
       this._seenShift = -1;       // one standoff per shift
       this._rankClosedUntil = -Infinity;
       this._lastClosureBark = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('sector:exit', () => this._reset());

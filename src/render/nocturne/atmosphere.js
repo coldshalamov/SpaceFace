@@ -3,6 +3,8 @@
 // extinction and point/spot irradiance, and reprojects its low-resolution history. Empty space
 // has exactly zero optical depth. All GPU/storage budgets are fixed at construction/preset time.
 import * as THREE from 'three';
+import { extendProjectedBox, FullscreenPass } from '../post/fullscreenPass.js';
+import { finite, clampNumber } from '../../core/math.js';
 
 export const NOCTURNE_MEDIA_CAP = 4;
 export const NOCTURNE_SCATTER_LIGHT_CAP = 6;
@@ -13,8 +15,6 @@ export const NOCTURNE_ATMOSPHERE_QUALITY = Object.freeze({
 });
 
 const MAX_STEPS = 28;
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const component = (v, key, index, fallback = 0) => finite(v?.[key] ?? v?.[index], fallback);
 
 /** CPU reference used by validation and authoring tools; density is extinction per world unit. */
@@ -28,12 +28,30 @@ export function nocturneAtmosphereQuality(value) {
   return 'balanced';
 }
 
+// Two transport texels cover the composite's bilinear footprint and rounding.
+function projectMediaBounds(uniforms, projection, corner, width, height) {
+  const bounds = uniforms.uNocturneBounds.value.set(Infinity, Infinity, -Infinity, -Infinity);
+  for (let i = 0; i < uniforms.uMediumCount.value; i++) {
+    const c = uniforms.uMediumCenter.value[i], r = uniforms.uMediumRadii.value[i];
+    if (!extendProjectedBox(bounds, projection, corner, c.x, c.y, c.z, r.x, r.y, r.z)) return bounds.set(0, 0, 1, 1);
+  }
+  return bounds.set(bounds.x - 2 / width, bounds.y - 2 / height, bounds.z + 2 / width, bounds.w + 2 / height);
+}
+
+const MEDIA_BOUNDS_GLSL = /* glsl */`
+  uniform vec4 uNocturneBounds;
+  bool outsideNocturneMedia(vec2 uv) {
+    return any(lessThan(uv, uNocturneBounds.xy)) || any(greaterThan(uv, uNocturneBounds.zw));
+  }
+`;
+
 export function createAtmosphereCompositeUniforms() {
   return {
     tNocturneScatter: { value: null },
     tNocturneDepth: { value: null },
     tNocturneSceneDepth: { value: null },
     uNocturneAtmosphere: { value: 0 },
+    uNocturneBounds: { value: new THREE.Vector4(0, 0, 1, 1) },
     uNocturneTexel: { value: new THREE.Vector2(1, 1) },
     uNocturneNearFar: { value: new THREE.Vector2(0.1, 1000) },
     uNocturneOrthographic: { value: 0 },
@@ -41,13 +59,14 @@ export function createAtmosphereCompositeUniforms() {
 }
 
 // Four depth-weighted taps reconstruct scattering independently of RGB scene filtering. History
-// depth is logarithmic view distance (RGBA16F), avoiding the precision collapse of raw hardware
+// depth is logarithmic view distance (RG16F), avoiding the precision collapse of raw hardware
 // depth stored in a half float. The final HDR sample carries transmittance in alpha.
 export const NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL = /* glsl */`
   uniform sampler2D tNocturneScatter;
   uniform sampler2D tNocturneDepth;
   uniform sampler2D tNocturneSceneDepth;
   uniform float uNocturneAtmosphere;
+  ${MEDIA_BOUNDS_GLSL}
   uniform vec2 uNocturneTexel;
   uniform vec2 uNocturneNearFar;
   uniform float uNocturneOrthographic;
@@ -55,34 +74,54 @@ export const NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL = /* glsl */`
     float n = uNocturneNearFar.x, f = uNocturneNearFar.y;
     return mix(n * f / max(f - d * (f - n), 0.00001), n + d * (f - n), uNocturneOrthographic);
   }
+  float depthWeight(vec2 h, bool sky, float viewDepth, float tolerance) {
+    if (sky != (h.y > 0.5)) return 0.0;
+    return exp(-abs(viewDepth - (exp2(h.x) - 1.0)) / tolerance);
+  }
   vec4 sampleNocturneAtmosphere(vec2 uv, vec2 depthUv) {
-    float depth = texture2D(tNocturneSceneDepth, depthUv).r;
-    float viewDepth = nocturneViewDepth(depth);
     vec2 p = uv / uNocturneTexel - 0.5;
-    vec2 base = floor(p);
-    vec2 f = fract(p);
-    vec4 sum = vec4(0.0);
-    float total = 0.0;
-    for (int i = 0; i < 4; i++) {
-      vec2 corner = vec2(float(i - (i / 2) * 2), float(i / 2));
-      vec2 tap = clamp((base + corner + 0.5) * uNocturneTexel,
-        uNocturneTexel * 0.5, vec2(1.0) - uNocturneTexel * 0.5);
-      vec2 h = texture2D(tNocturneDepth, tap).rg;
-      float distance = exp2(h.x) - 1.0;
-      float edge = exp(-abs(viewDepth - distance) / max(0.5, viewDepth * 0.015));
-      // Sky pixels cannot bleed across foreground silhouettes, even at extreme camera far planes.
-      edge *= (depth > 0.999999) == (h.y > 0.5) ? 1.0 : 0.0;
-      vec2 w = mix(vec2(1.0) - f, f, corner);
-      float weight = w.x * w.y * edge;
-      sum += texture2D(tNocturneScatter, tap) * weight;
-      total += weight;
+    ivec2 base = ivec2(floor(p));
+    ivec2 last = textureSize(tNocturneDepth, 0) - 1;
+    ivec2 lo = clamp(base, ivec2(0), last);
+    ivec2 hi = clamp(base + 1, ivec2(0), last);
+    vec2 a = texelFetch(tNocturneDepth, lo, 0).rg;
+    vec2 b = texelFetch(tNocturneDepth, ivec2(hi.x, lo.y), 0).rg;
+    vec2 c = texelFetch(tNocturneDepth, ivec2(lo.x, hi.y), 0).rg;
+    vec2 d = texelFetch(tNocturneDepth, hi, 0).rg;
+    // Vacuum is exactly (zero radiance, unit transmittance), under every
+    // weighting including the rejection case. No scene or scatter read.
+    // Preserve the sky bit on a mixed footprint and the equal-depth path.
+    vec4 tags = vec4(a.y, b.y, c.y, d.y);
+    if (all(greaterThan(abs(tags - 0.5), vec4(1.0)))) return vec4(0.0, 0.0, 0.0, 1.0);
+    tags = clamp(tags, 0.0, 1.0);
+    a.y = tags.x; b.y = tags.y; c.y = tags.z; d.y = tags.w;
+    float depth = textureLod(tNocturneSceneDepth, depthUv, 0.0).r;
+    float viewDepth = nocturneViewDepth(depth);
+    bool sky = depth > 0.999999;
+    float tolerance = max(0.5, viewDepth * 0.015);
+    float wa = depthWeight(a, sky, viewDepth, tolerance);
+    // Equal depth AND sky tags give the four taps one common factor.
+    // It cancels in the normalized filter, so use the scatter target's
+    // hardware bilinear interpolation. Keep the old rejection threshold.
+    if (a == b && a == c && a == d && wa > 0.00011) {
+      return textureLod(tNocturneScatter, uv, 0.0);
     }
+    vec2 f = fract(p);
+    vec2 g = 1.0 - f;
+    vec4 weights = vec4(g.x * g.y, f.x * g.y, g.x * f.y, f.x * f.y)
+      * vec4(wa, depthWeight(b, sky, viewDepth, tolerance),
+                 depthWeight(c, sky, viewDepth, tolerance), depthWeight(d, sky, viewDepth, tolerance));
+    float total = dot(weights, vec4(1.0));
     // At a thin foreground edge none of the coarse rays may hit the same surface. Failing clear
     // preserves the edge; borrowing a background ray would paint a luminous halo through it.
-    return total > 0.0001 ? sum / total : vec4(0.0, 0.0, 0.0, 1.0);
+    if (total <= 0.0001) return vec4(0.0, 0.0, 0.0, 1.0);
+    return (texelFetch(tNocturneScatter, lo, 0) * weights.x
+          + texelFetch(tNocturneScatter, ivec2(hi.x, lo.y), 0) * weights.y
+          + texelFetch(tNocturneScatter, ivec2(lo.x, hi.y), 0) * weights.z
+          + texelFetch(tNocturneScatter, hi, 0) * weights.w) / total;
   }
   vec3 composeNocturneAtmosphere(vec3 scene, vec2 uv, vec2 depthUv) {
-    if (uNocturneAtmosphere < 0.5) return scene;
+    if (uNocturneAtmosphere < 0.5 || outsideNocturneMedia(uv)) return scene;
     vec4 medium = sampleNocturneAtmosphere(uv, depthUv);
     return scene * clamp(medium.a, 0.0, 1.0) + max(medium.rgb, vec3(0.0));
   }
@@ -97,7 +136,7 @@ const FRAGMENT = /* glsl */`
   precision highp float;
   in vec2 vUv;
   layout(location = 0) out vec4 outScatter;
-  layout(location = 1) out vec4 outDepth;
+  layout(location = 1) out vec2 outDepth;
   uniform sampler2D tDepth;
   uniform sampler2D tHistory;
   uniform sampler2D tHistoryDepth;
@@ -128,6 +167,7 @@ const FRAGMENT = /* glsl */`
   uniform float uHistory;
   uniform float uFrame;
   uniform float uOrthographic;
+  ${MEDIA_BOUNDS_GLSL}
   #include <packing>
 
   vec3 reconstruct(vec2 uv, float depth) {
@@ -153,9 +193,9 @@ const FRAGMENT = /* glsl */`
     for (int k = 0; k < 4; k++) {
       vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2)) - 0.5;
       vec2 uv = s.xy + o * uShadowTexel;
-      if (uShadowEncoding > 1.5) lit += texture(tShadowCompare, vec3(uv, compare));
+      if (uShadowEncoding > 1.5) lit += textureLod(tShadowCompare, vec3(uv, compare), 0.0);
       else {
-        vec4 texel = texture(tShadow, uv);
+        vec4 texel = textureLod(tShadow, uv, 0.0);
         float depth = uShadowEncoding > 0.5 ? texel.r : unpackRGBAToDepth(texel);
         lit += mix(step(compare, depth), step(depth, compare), uShadowReversed);
       }
@@ -164,102 +204,156 @@ const FRAGMENT = /* glsl */`
   }
   float phaseHG(float cosine, float g) {
     float d = max(0.04, 1.0 + g * g - 2.0 * g * cosine);
-    return (1.0 - g * g) / (12.5663706144 * d * sqrt(d));
+    return (1.0 - g * g) * (1.0 / 12.5663706144) * inversesqrt(d) / d;
   }
-  vec3 illumination(vec3 p, vec3 viewDirection, float g) {
-    vec3 light = vec3(0.0);
-    for (int j = 0; j < ${NOCTURNE_SCATTER_LIGHT_CAP}; j++) {
-      if (j >= uLightCount) break;
+  vec3 scatterLight(int j, vec3 p, vec3 viewDirection, float g) {
+    // Directional lights have no range or cone. For local lights a zero
+    // quartic fade or cone means no contribution, before the decay power
+    // and phase function. This runs for every light at every occupied step.
+    float kind = uLightPosition[j].w;
+    vec3 L;
+    float attenuation = 1.0;
+    if (kind > 1.5) {
+      L = -uLightDirection[j].xyz;
+    } else {
       vec3 toLight = uLightPosition[j].xyz - p;
-      float distance = length(toLight);
-      vec3 L = toLight / max(distance, 0.0001);
-      float kind = uLightPosition[j].w;
-      float attenuation = 1.0;
-      if (kind > 1.5) L = -uLightDirection[j].xyz;
-      else {
-        float range = uLightShape[j].x;
-        float cutoff = range > 0.0 ? pow(clamp(1.0 - pow(distance / range, 4.0), 0.0, 1.0), 2.0) : 1.0;
-        // A lamp has a body: floor the falloff at a 12 WU radius so dust beside a hot source glows instead of
-        // clipping into a flat plate (1/d^2 diverges at the light).
-        attenuation = cutoff / max(pow(max(distance, 12.0), uLightShape[j].y), 1.0);
-        if (kind > 0.5) {
-          float angle = dot(-L, uLightDirection[j].xyz);
-          attenuation *= smoothstep(uLightDirection[j].w, max(uLightDirection[j].w + 0.00001, uLightShape[j].z), angle);
-        }
+      float d2 = dot(toLight, toLight);
+      float range = uLightShape[j].x;
+      float r2 = range > 0.0 ? d2 / (range * range) : 0.0;
+      float fade = max(1.0 - r2 * r2, 0.0);
+      if (fade == 0.0) return vec3(0.0);
+      L = toLight * inversesqrt(max(d2, 1e-8));
+      float spot = 1.0;
+      if (kind > 0.5) {
+        float cone = uLightDirection[j].w;
+        float angle = dot(-L, uLightDirection[j].xyz);
+        spot = smoothstep(cone, max(cone + 0.00001, uLightShape[j].z), angle);
+        if (spot == 0.0) return vec3(0.0);
       }
-      if (j == uShadowLight) attenuation *= shadowVisibility(p);
-      light += uLightColor[j].rgb * (uLightColor[j].a * attenuation * phaseHG(dot(L, -viewDirection), g));
+      // Preserve the 12 WU lamp core and order of the attenuation factors.
+      float core = max(d2, 144.0);
+      float decay = uLightShape[j].y;
+      attenuation = fade * fade * (decay == 2.0 ? 1.0 / core : pow(core, -0.5 * decay));
+      attenuation *= spot;
     }
+    // The shadowed spot is always pinned in slot zero. Only its surviving
+    // samples can use the four shadow taps, so reject cone/range misses first.
+    if (j == 0 && uShadowLight == 0) attenuation *= shadowVisibility(p);
+    return uLightColor[j].rgb * (uLightColor[j].a * attenuation * phaseHG(dot(L, -viewDirection), g));
+  }
+  // Reject a finite light once for the entire visible ray segment. Use
+  // the nearest point, including both caps, with slack for world-space
+  // rounding. The original per-sample fade still owns the cutoff.
+  int lightsAlongRay(vec3 ro, vec3 rd, float enter, float leave) {
+    int mask = 0;
+    for (int j = 0; j < ${NOCTURNE_SCATTER_LIGHT_CAP}; ++j) {
+      if (j >= uLightCount) break;
+      vec3 v = uLightPosition[j].xyz - ro;
+      float range = uLightShape[j].x;
+      if (range > 0.0 && uLightPosition[j].w < 1.5) {
+        vec3 nearest = v - rd * clamp(dot(v, rd), enter, leave);
+        float pad = 0.01 + 0.00001 * (max(max(abs(ro.x), abs(ro.y)), abs(ro.z)) + leave);
+        if (dot(nearest, nearest) > (range + pad) * (range + pad)) continue;
+      }
+      mask |= 1 << j;
+    }
+    return mask;
+  }
+  vec3 illumination(int mask, vec3 p, vec3 viewDirection, float g) {
+    vec3 light = vec3(0.0);
+    // Constant indices let ANGLE reuse uniform-only light terms across the march.
+    ${Array.from({ length: NOCTURNE_SCATTER_LIGHT_CAP }, (_, j) =>
+      `if ((mask & ${1 << j}) != 0) light += scatterLight(${j}, p, viewDirection, g);`
+    ).join('\n    ')}
     return light;
   }
   void main() {
     float depth = texture(tDepth, vUv * uDepthScale).r;
     vec3 surface = reconstruct(vUv, depth);
-    vec3 nearPoint = reconstruct(vUv, 0.0);
-    vec3 ro = mix(uCamera, nearPoint, uOrthographic);
+    vec3 ro = uOrthographic > 0.5 ? reconstruct(vUv, 0.0) : uCamera;
     vec3 rd = normalize(surface - ro);
     float surfaceDistance = length(surface - ro);
     float viewDepth = max(0.0, -(uView * vec4(surface, 1.0)).z);
     bool sky = depth > 0.999999;
-    outDepth = vec4(log2(1.0 + viewDepth), sky ? 1.0 : 0.0, 0.0, 1.0);
+    // G = 0 surface, 1 sky. -1 and 2 denote the same two classes
+    // with an empty ray. History still tests G > 0.5 on nearest taps.
+    outDepth = vec2(log2(1.0 + viewDepth), sky ? 1.0 : 0.0);
     float enter = 1e20, leave = 0.0;
-    for (int i = 0; i < ${NOCTURNE_MEDIA_CAP}; i++) {
-      if (i >= uMediumCount) break;
-      vec2 interval = mediumInterval(ro, rd, i);
-      if (interval.y > interval.x) { enter = min(enter, interval.x); leave = max(leave, interval.y); }
+    // Even vacuum pixels keep their current depth and history tags.
+    if (!outsideNocturneMedia(vUv)) {
+      for (int i = 0; i < ${NOCTURNE_MEDIA_CAP}; i++) {
+        if (i >= uMediumCount) break;
+        vec2 interval = mediumInterval(ro, rd, i);
+        if (interval.y > interval.x) { enter = min(enter, interval.x); leave = max(leave, interval.y); }
+      }
     }
     leave = min(leave, surfaceDistance);
-    if (leave <= enter) { outScatter = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    if (leave <= enter) {
+      outDepth.y = sky ? 2.0 : -1.0;
+      outScatter = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+    int lights = lightsAlongRay(ro, rd, enter, leave);
     float stepSize = (leave - enter) / float(uSteps);
     // Spatially scrambled, deterministic eight-frame sequence. History is invalidated on source
     // changes; the jitter does not mutate simulation RNG or require noise textures.
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.61803398875);
     vec3 scattering = vec3(0.0);
     float transmittance = 1.0, weightedDistance = 0.0, totalWeight = 0.0;
+    bool oneMedium = uMediumCount == 1;
     for (int s = 0; s < ${MAX_STEPS}; s++) {
       if (s >= uSteps || transmittance < 0.008) break;
       float distance = enter + (float(s) + jitter) * stepSize;
       vec3 p = ro + rd * distance;
-      float extinction = 0.0, g = 0.0;
-      vec3 albedo = vec3(0.0);
+      float dust = 1.0;
+      if (!oneMedium || uMediumRadii[0].w > 0.0) {
+        dust = 0.6 + 0.4 * sin(p.x * 0.093 + sin(p.z * 0.051)) * sin(p.y * 0.077 + p.z * 0.043);
+      }
+      float extinction = 0.0;
+      vec4 pigment = vec4(0.0);
       for (int i = 0; i < ${NOCTURNE_MEDIA_CAP}; i++) {
         if (i >= uMediumCount) break;
         vec3 normalized = (p - uMediumCenter[i].xyz) / uMediumRadii[i].xyz;
         float r2 = dot(normalized, normalized);
         float envelope = 1.0 - smoothstep(0.64, 1.0, r2);
-        float noise = mix(1.0, 0.6 + 0.4 * sin(p.x * 0.093 + sin(p.z * 0.051)) * sin(p.y * 0.077 + p.z * 0.043), uMediumRadii[i].w);
+        float noise = mix(1.0, dust, uMediumRadii[i].w);
         float density = uMediumCenter[i].w * envelope * noise;
         extinction += density;
-        albedo += uMediumAlbedo[i].rgb * density;
-        g += uMediumAlbedo[i].a * density;
+        if (!oneMedium && lights != 0) pigment += uMediumAlbedo[i] * density;
       }
       if (extinction <= 0.0000001) continue;
-      albedo /= extinction;
-      g /= extinction;
       float stepTransmittance = exp(-extinction * stepSize);
       float weight = transmittance * (1.0 - stepTransmittance);
-      scattering += illumination(p, rd, g) * albedo * weight;
+      // Empty light sets still absorb and accumulate depth for reprojection.
+      if (lights != 0) {
+        vec4 medium = oneMedium ? uMediumAlbedo[0] : pigment / extinction;
+        scattering += illumination(lights, p, rd, medium.a) * medium.rgb * weight;
+      }
       weightedDistance += distance * weight;
       totalWeight += weight;
       transmittance *= stepTransmittance;
     }
+    if (totalWeight == 0.0) outDepth.y = sky ? 2.0 : -1.0;
     vec4 result = vec4(scattering, transmittance);
     if (uHistory > 0.0 && totalWeight > 0.00001) {
       vec3 representative = ro + rd * (weightedDistance / totalWeight);
       vec4 projected = uPreviousViewProjection * vec4(representative, 1.0);
       vec2 uv = projected.xy / max(projected.w, 0.000001) * 0.5 + 0.5;
       if (projected.w > 0.0 && all(greaterThan(uv, vec2(0.002))) && all(lessThan(uv, vec2(0.998)))) {
-        vec2 previous = texture(tHistoryDepth, uv).rg;
+        vec2 previous = textureLod(tHistoryDepth, uv, 0.0).rg;
         float previousDepth = exp2(previous.x) - 1.0;
         float expectedDepth = max(0.0, -(uPreviousView * vec4(surface, 1.0)).z);
         bool matchingSky = sky == (previous.y > 0.5);
-        float valid = matchingSky && (sky || abs(previousDepth - expectedDepth) < max(1.0, expectedDepth * 0.025)) ? 1.0 : 0.0;
-        vec4 old = texture(tHistory, uv);
+        if (!matchingSky || (!sky && abs(previousDepth - expectedDepth) >= max(1.0, expectedDepth * 0.025))) {
+          outScatter = result;
+          return;
+        }
+        vec4 old = textureLod(tHistory, uv, 0.0);
         // Radiance/transmittance clamp limits stale illumination at disocclusion boundaries even
         // when a thin occluder is below the depth-history resolution.
         old.rgb = clamp(old.rgb, scattering * 0.6, scattering * 1.4 + vec3(0.00005));
         old.a = clamp(old.a, transmittance - 0.04, transmittance + 0.04);
-        result = mix(result, old, uHistory * valid);
+        result = mix(result, old, uHistory);
       }
     }
     outScatter = result;
@@ -315,6 +409,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     uPreviousViewProjection: { value: new THREE.Matrix4() }, uPreviousView: { value: new THREE.Matrix4() },
     uShadowMatrix: { value: new THREE.Matrix4() }, uDepthScale: { value: new THREE.Vector2(1, 1) },
     uShadowTexel: { value: new THREE.Vector2(1, 1) }, uCamera: { value: new THREE.Vector3() },
+    uNocturneBounds: { value: new THREE.Vector4(0, 0, 1, 1) },
     uMediumCenter: { value: vectorArray(NOCTURNE_MEDIA_CAP) },
     uMediumRadii: { value: vectorArray(NOCTURNE_MEDIA_CAP) },
     uMediumAlbedo: { value: vectorArray(NOCTURNE_MEDIA_CAP) },
@@ -332,16 +427,9 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms,
     depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
   });
-  const geometry = new THREE.PlaneGeometry(2, 2);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.matrixAutoUpdate = false;
-  const scene = new THREE.Scene();
-  scene.matrixWorldAutoUpdate = false;
-  scene.add(mesh);
-  const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  quadCamera.matrixWorldAutoUpdate = false;
+  const pass = new FullscreenPass(material, false);
   const viewProjection = new THREE.Matrix4();
+  const mediaCorner = new THREE.Vector4();
   const priorProjection = new THREE.Matrix4();
   const priorCameraPosition = new THREE.Vector3();
   const priorCameraQuaternion = new THREE.Quaternion();
@@ -383,6 +471,9 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       });
       target.texture.name = `NOCTURNE:ScatteringHistory${i}`;
       target.textures[1].name = `NOCTURNE:DepthHistory${i}`;
+      // The same EXT_color_buffer_float check gating this pass guarantees
+      // RG16F renderability. Retain both half floats, drop two unused lanes.
+      target.textures[1].format = THREE.RGFormat;
       // Bilinear depth history can invent an occluder at silhouettes. Color is filtered only after
       // the matching depth taps establish a correspondence.
       target.textures[1].minFilter = THREE.NearestFilter;
@@ -401,15 +492,15 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     if (media) for (let i = 0; i < media.length && count < NOCTURNE_MEDIA_CAP; i++) {
       const m = media[i];
       if (!m || m.enabled === false) continue;
-      const density = clamp(finite(m.density) * Math.max(0, finite(m.extinction, 1)), 0, 1);
+      const density = clampNumber(finite(m.density) * Math.max(0, finite(m.extinction, 1)), 0, 1);
       const rx = component(m.radii, 'x', 0), ry = component(m.radii, 'y', 1), rz = component(m.radii, 'z', 2);
       if (!(density > 0 && rx > 0 && ry > 0 && rz > 0)) continue;
       const c = uniforms.uMediumCenter.value[count], r = uniforms.uMediumRadii.value[count], a = uniforms.uMediumAlbedo.value[count];
       c.set(saveValue(component(m.center, 'x', 0), 0.01), saveValue(component(m.center, 'y', 1), 0.01),
         saveValue(component(m.center, 'z', 2), 0.01), saveValue(density));
-      r.set(saveValue(rx), saveValue(ry), saveValue(rz), saveValue(clamp(finite(m.noise), 0, 1)));
-      a.set(saveValue(clamp(component(m.color, 'r', 0, 1), 0, 1)), saveValue(clamp(component(m.color, 'g', 1, 1), 0, 1)),
-        saveValue(clamp(component(m.color, 'b', 2, 1), 0, 1)), saveValue(clamp(finite(m.anisotropy, 0.25), -0.7, 0.7)));
+      r.set(saveValue(rx), saveValue(ry), saveValue(rz), saveValue(clampNumber(finite(m.noise), 0, 1)));
+      a.set(saveValue(clampNumber(component(m.color, 'r', 0, 1), 0, 1)), saveValue(clampNumber(component(m.color, 'g', 1, 1), 0, 1)),
+        saveValue(clampNumber(component(m.color, 'b', 2, 1), 0, 1)), saveValue(clampNumber(finite(m.anisotropy, 0.25), -0.7, 0.7)));
       count++;
     }
     if (count !== lastMediaCount) sourcesChanged = true;
@@ -429,7 +520,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     let pinned = -1;
     if (lights) for (let i = 0; i < lights.length; i++) {
       const light = lights[i];
-      if (light?.isSpotLight && light.visible !== false && light.intensity > 0 && light.castShadow && light.shadow?.map?.texture) { pinned = i; break; }
+      if (light?.isSpotLight && light.visible !== false && light.intensity > 0 && light.castShadow && light.shadow?.map?.texture && light.shadow.matrix) { pinned = i; break; }
     }
     const firstVacancy = pinned < 0 ? 0 : 1;
     if (pinned >= 0) { selectedIndices[0] = pinned; selectedScores[0] = Infinity; }
@@ -474,7 +565,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       d.set(saveValue(direction.x, 0.002), saveValue(direction.y, 0.002), saveValue(direction.z, 0.002), saveValue(Math.cos(angle)));
       shape.set(saveValue(Math.max(0, finite(light.distance))), saveValue(Math.max(0, finite(light.decay, 2))),
         saveValue(Math.cos(angle * (1 - penumbra))), saveValue(light.id));
-      if (uniforms.uShadowLight.value < 0 && light.isSpotLight && light.castShadow && light.shadow?.map?.texture && light.shadow.matrix) {
+      if (selected === pinned) {
         uniforms.uShadowLight.value = count;
         const nativeDepth = light.shadow.map.depthTexture;
         const comparison = nativeDepth && nativeDepth.compareFunction != null;
@@ -500,7 +591,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     for (let i = 0; i < media.length; i++) {
       const m = media[i];
       if (!m || m.enabled === false) continue;
-      const density = clamp(finite(m.density) * Math.max(0, finite(m.extinction, 1)), 0, 1);
+      const density = clampNumber(finite(m.density) * Math.max(0, finite(m.extinction, 1)), 0, 1);
       const rx = component(m.radii, 'x', 0), ry = component(m.radii, 'y', 1), rz = component(m.radii, 'z', 2);
       if (density > 0 && rx > 0 && ry > 0 && rz > 0) return true;
     }
@@ -522,6 +613,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       || Math.abs(priorCameraQuaternion.dot(cameraQuaternion)) < 0.965
       || !priorProjection.equals(camera.projectionMatrix))) invalidateHistory('camera-cut-or-projection');
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    projectMediaBounds(uniforms, viewProjection, mediaCorner, lowW, lowH);
     uniforms.uInverseViewProjection.value.copy(viewProjection).invert();
     uniforms.uView.value.copy(camera.matrixWorldInverse);
     uniforms.uOrthographic.value = camera.isOrthographicCamera ? 1 : 0;
@@ -533,14 +625,14 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     uniforms.tHistory.value = historyValid ? read.texture : emptyTexture;
     uniforms.tHistoryDepth.value = historyValid ? read.textures[1] : emptyTexture;
     const previousTarget = renderer.getRenderTarget();
-    const previousAutoClear = renderer.autoClear;
     try {
-      renderer.autoClear = false;
       // The target already owns a full-size physical viewport and scissor. A
       // canvas setViewport here applies devicePixelRatio a second time and
       // restoring the canvas rectangle over the parent target clips its pass.
-      renderer.setRenderTarget(write);
-      renderer.render(scene, quadCamera);
+      if (!pass.render(renderer, material, write)) {
+        invalidateHistory('draw-declined');
+        return null;
+      }
       output = write.texture; outputDepth = write.textures[1];
       active = true;
       renderedFrames++;
@@ -553,7 +645,6 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       writeIndex = 1 - writeIndex;
       return output;
     } finally {
-      renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
       uniforms.tDepth.value = emptyTexture;
       uniforms.tHistory.value = emptyTexture;
@@ -594,6 +685,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
   function bindComposite(targetUniforms, depthTexture, camera, fallbackTexture = emptyTexture) {
     const u = targetUniforms;
     u.uNocturneAtmosphere.value = active ? 1 : 0;
+    u.uNocturneBounds.value.copy(uniforms.uNocturneBounds.value);
     u.tNocturneScatter.value = active ? output : fallbackTexture;
     u.tNocturneDepth.value = active ? outputDepth : fallbackTexture;
     u.tNocturneSceneDepth.value = active ? depthTexture : fallbackTexture;
@@ -611,10 +703,10 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       for (const target of targets) { await yieldToMain(); renderer.initRenderTarget(target); }
       await yieldToMain();
       renderer.setRenderTarget(targets[0]);
-      renderer.compile(scene, quadCamera);
+      renderer.compile(pass.scene, pass.camera);
       // Admit the private fullscreen geometry while loading. With zero media this is a neutral
       // disposable offscreen draw; first entry into a dusty location must not upload new buffers.
-      renderer.render(scene, quadCamera);
+      pass.render(renderer, material, targets[0]);
     } finally { renderer.setRenderTarget(previousTarget); }
   }
 
@@ -637,7 +729,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       steps: policy.steps, media: uniforms.uMediumCount.value, lights: uniforms.uLightCount.value,
       mediaCap: NOCTURNE_MEDIA_CAP, lightCap: NOCTURNE_SCATTER_LIGHT_CAP,
       passes: active ? 1 : 0, targets: targets.length, textures: targets.length * 2,
-      estimatedTargetBytes: targets.length * 2 * lowW * lowH * 8,
+      estimatedTargetBytes: targets.length * lowW * lowH * (8 + 4),
       historyValid, historyRejects, historyReason, generation, renderedFrames, vacuumFrames,
       shadowedLightId, shadowMode: shadowedLightId == null ? 'unshadowed' : 'one-selected-spot-pcf',
       shadowEncoding: shadowedLightId == null ? null : ['packed-rgba', 'native-depth', 'native-depth-comparison'][uniforms.uShadowEncoding.value],
@@ -651,7 +743,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     disposed = true; active = false; historyValid = false;
     if (disposeGpu) for (const target of targets) target.dispose();
     targets.length = 0;
-    if (disposeGpu) { material.dispose(); geometry.dispose(); emptyTexture.dispose(); emptyShadowTexture.dispose(); }
+    if (disposeGpu) { material.dispose(); pass.dispose(); emptyTexture.dispose(); emptyShadowTexture.dispose(); }
     media = null; lights = null; previousDepthTexture = null;
     output = emptyTexture; outputDepth = emptyTexture;
     uniforms.tDepth.value = null; uniforms.tHistory.value = null; uniforms.tHistoryDepth.value = null;
@@ -666,7 +758,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     setLights(value) { lights = Array.isArray(value) ? value : null; },
     setEnabled(value) { const next = value !== false; if (next !== enabled) { enabled = next; active = false; invalidateHistory('enabled-change'); } },
     openingProgramMaterials() { return supported && !disposed ? [material] : []; },
-    contextLossResources() { return [...targets, geometry, material, emptyTexture, emptyShadowTexture]; },
+    contextLossResources() { return [...targets, pass.mesh.geometry, material, emptyTexture, emptyShadowTexture]; },
     get texture() { return output; },
     get depthTexture() { return outputDepth; },
     get active() { return active; },

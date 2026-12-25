@@ -32,7 +32,10 @@ assert.equal(configurePlanarAdditiveMaterial(planarAdditive({ depthWrite: true }
 assert.equal(configurePlanarAdditiveMaterial(new THREE.MeshBasicMaterial()), false);
 
 const visualFactorySource = await readFile(new URL('../src/render/visualFactory.js', import.meta.url), 'utf8');
-assert.equal((visualFactorySource.match(/configurePlanarAdditiveMaterial\(/g) || []).length, 3,
-  'hazard disc, radiation ring, and the gate/wormhole event horizon all use the policy');
+// This read 3 while the gate portal had a canvas fallback face; a899c493b6 deleted that dead
+// look code. The two planar additive materials left are the gate lens and the gate portal, each
+// serving both the gate and wormhole variants.
+assert.equal((visualFactorySource.match(/configurePlanarAdditiveMaterial\(/g) || []).length, 2,
+  'the gate lens and gate portal (gate + wormhole) all use the policy');
 
 console.log('planar-additive-policy: PASS');

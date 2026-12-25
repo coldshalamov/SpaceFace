@@ -1,6 +1,7 @@
 // PQ-026.02 — Inertial shunt: on a ram, dump the fitted hull's closing speed into the other body.
 // Pure planner. Weapons.js is the only caller that queues the impulses.
 
+import { finite, clampNumber } from '../core/math.js';
 import { deliverPhysicalImpulse } from './physicalEffects.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -11,16 +12,8 @@ import {
 
 const SHUNT_TYPES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'cargo_pod', 'pickup', 'mine', 'payload', 'station', 'gate', 'structure']);
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 function positive(value, fallback = 1) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
 }
 
 function pairKey(aId, bId) {
@@ -103,8 +96,8 @@ export function fillInertialShuntImpulses(
   if (!(closing >= minClosing)) return false;
 
   const refMass = positive(tuning && tuning.refMass, 24);
-  const dump = clamp(finite(tuning && tuning.dumpVsLight, 0.95), 0, 1);
-  const couple = isEnvironmentalBody(target) ? 1 : clamp(refMass / Math.max(mT, refMass), 0.08, 1);
+  const dump = clampNumber(finite(tuning && tuning.dumpVsLight, 0.95), 0, 1);
+  const couple = isEnvironmentalBody(target) ? 1 : clampNumber(refMass / Math.max(mT, refMass), 0.08, 1);
   const lostSpeed = closing * couple * dump;
   if (!(lostSpeed > 0)) return false;
 

@@ -1,9 +1,21 @@
-import { createSectorEnterMaterializer } from './residencyManager.js';
-import { leanFlightAdmission } from './residencyManager.js';
+import { updateEntityViewMotion } from './entityViewMotion.js';
+import {
+  SHIP_AUX_NAV_GEOMETRY, attachContactShadow, createContactShadowPool, syncContactShadowPool,
+  createShipAuxPool, ensureShipAuxPoolCapacityForFrame, waitForShipAuxPoolGrowth,
+  tickShieldShellClock, lampFlashChannels, prunePresentationLampFlashes, applyStationDockLampFlash,
+  syncShipAuxPools,
+} from './shipEffectPools.js';
+export {
+  createContactShadowPool, syncContactShadowPool, createShipAuxPool,
+  ensureShipAuxPoolCapacityForFrame, waitForShipAuxPoolGrowth, tickShieldShellClock,
+  computeNearMissLampFlash, computeStationDockLampFlash, applyStationDockLampFlash,
+  syncShipAuxPools,
+} from './shipEffectPools.js';
+import { createSectorEnterMaterializer } from './sectorArrival.js';
+import { leanFlightAdmission } from './contentManifest.js';
 
 import { nowMs, sourceSampleSeconds } from '../core/clock.js';
 import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFrame.js';
-import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { assertCompleteAppearanceAdmission, captureFittedLife, createAppearanceHolds } from './appearanceAdmissionReceipt.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
@@ -11,7 +23,7 @@ import { adventureSectorRequests, prepareAdventureSector, prepareSectorHulls } f
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
-import { arenaFloorShadowY, createContactShadowSelection, selectContactShadowsOnReceivers } from './contactShadowReceivers.js';
+import { arenaFloorShadowY } from './contactShadowReceivers.js';
 import { createFloorMarksSystem } from './floorMarks.js';
 import { stationApronWear } from './stationBerthLights.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
@@ -20,11 +32,7 @@ import { busFaultSummary } from '../core/eventBus.js';
 import { waitForBootInput } from '../core/bootScheduler.js';
 import { afterPresent as yieldAfterPresent, createAfterPresentDispatcher,
   yieldForLoadWork as yieldToBrowser } from '../core/pacedSlice.js';
-import { ceresWorkfleetRole, isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
-import { isCeresShipbreakSection, CERES_SHIPBREAK_FILES } from './ceresShipbreakVisuals.js';
-import { CERES_WORKFLEET_CONTRACT } from '../data/ceresWorkfleet.js';
-import { ASTEROIDS } from '../data/mining.js';
-import { rockSubstanceForSlot, ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES } from '../data/rockSubstances.js';
+import { ceresWorkfleetRole } from './ceresWorkfleetVisuals.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { publishSceneTruthPlayStep } from './sceneTruthHook.js';
 // Render system: owns the WebGLRenderer, scene, lights, camera, starfield, and the entity→mesh
@@ -33,7 +41,7 @@ import { publishSceneTruthPlayStep } from './sceneTruthHook.js';
 import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
 import {
-  retireUiStageForContextLoss, resumeUiStageAfterContextRestore, uiStageRequestFor, uiStageResident,
+  releaseUiStage, retireUiStageForContextLoss, resumeUiStageAfterContextRestore, uiStageRequestFor, uiStageResident,
 } from './uiStage.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { createYieldGateLane } from './titleDwellLanes.js';
@@ -132,11 +140,11 @@ const _liveViewProjView = typeof THREE !== 'undefined' ? new THREE.Matrix4() : n
 
 import { createSpaceBackground } from './spaceBackground.js';
 import { prepareOpeningSkyFields } from './openingSkyPrepare.js';
-import { createFlightPlaneProjection } from './flightPlaneProjection.js';
+import { rendererCoordinates } from './rendererCoordinates.js';
+import { captureResidentReceipt, createOpeningGpuPreparation } from './openingGpuResources.js';
 import * as parallaxLayers from './parallaxLayers.js';
 import * as farPlaneLife from './farPlaneLife.js';
 import {
-  easeSectorTransition,
   SECTOR_VISUAL_TRANSITION_SECONDS,
 } from './sectorVisualTransition.js';
 import {
@@ -153,7 +161,14 @@ import {
   resolveIblSource,
 } from './foundryEnvironment.js';
 import { wreckIsHauled } from './haulPresentation.js';
-import { asteroidLeafResources, asteroidPoolWarmResources, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
+import {
+  releaseCanvasPrefetch, asteroidLeafResources, asteroidPoolWarmResources,
+  buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory,
+  hulkExemplarSpecsForShips, instantiatePackagedPrimitives, setEnvMapForShips, setFactoryEventBus,
+  setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber,
+  upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile,
+  wreckVisualExemplarSpecs,
+} from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
@@ -168,81 +183,41 @@ import {
   scenePipelineReadinessBatchOpen,
   warmScenePipelinesForRenderTarget,
 } from './pipelineReadiness.js';
-import { resolveAuthoredSectorPost, resolveEffectiveSectorPost } from './post/postPresentation.js';
+import { createSectorPostTransition, rendererSectorPost } from './rendererSectorPost.js';
+import {
+  mountSectorLights, createSectorPaletteRig, retargetSectorPalette, aimSectorPalette, advanceSectorPalette,
+} from './sectorPaletteRig.js';
+export { createSectorPaletteRig };
 import { SpaceRenderGraph } from './post/spaceRenderGraph.js';
 import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import {
-  authoredCompositionFingerprintForEntity,
-  authoredCriticalVisualReadiness,
-  authoredPrewarmRequestsForEntities,
-  collectAuthoredInstancePoolRoots,
-  pendingAuthoredInstancePoolPromotions,
-  collectPreparedAuthoredCompileRoots,
-  disposePreparedAuthoredBoundary,
-  getAuthoredInstancePoolDiagnostics,
-  dumpAuthoredInstancePoolState,
-  asteroidFirstFlightCookKey,
-  authoredReadmissionStatus,
-  boundaryLiveEntity,
-  collectFirstFlightCookEntities,
-  collectFirstFlightCookEntitiesSteps,
-  describeAuthoredUpgradeQueue,
-  inspectAuthoredBoundaryRegistrations,
-  FIRST_FLIGHT_ROCK_COOK_CAP,
-  firstFlightRockCookRadiusWu,
-  isFirstFlightCookEntity,
-  isAdventureEntryGate,
-  isInitialAuthoredCompositionEntity,
-  isStartupPackagedContactEntity,
-  preloadAuthoredAssetsForEntity,
-  preloadAuthoredPartLibrary,
-  cancelAuthoredUpgradeQueue,
-  pumpAuthoredUpgradeQueue,
-  releaseOwnerInstances,
-  poolStaticPropLeaves,
-  syncHostileRetroIdleHotPool,
-  prepareFirstQueuedAuthoredBoundaryForOpening,
-  prepareAuthoredInstancePoolsForContextLoss,
-  collectFlightRootTemplateContextLossRoots,
-  getFlightRootTemplateCacheDiagnostics,
-  publishPreparedAuthoredBoundary,
-  resumeAuthoredUpgradeQueueAfterOpening,
-  resumeAuthoredUpgradeQueueForLoadingHulls,
-  holdAuthoredUpgradeQueueForFirstFlight,
-  waitForAuthoredUpgradeQueueIdle,
-  waitForOpeningCompositionSettled,
-  retryAuthoredPartLibrary,
-  retryFailedAuthoredAdmission,
-  authoredAdmissionRetriableStatus,
-  AUTHORED_ADMISSION_RETRY_MAX,
-  authoredInstanceWorkDue,
-  syncAuthoredInstancePools,
-  warmRenderPackageShipPool,
-  poolWitnessPalettesForState,
-  swarmRosterShipExemplarSpecs,
-  createFoundryFlightPreparationEntity,
-  reconcileFoundryFlightBoundaries,
-  stageFoundryFlightBoundary,
-  takeFoundryFlightBoundary,
-  parkFoundryFlightBoundary,
-  releaseClaimedFoundryFlightBoundary,
-  releaseParkedFlightStockTextures,
-  clearFoundryFlightBoundaries,
-  clearStaleFlightStockReserve,
-  hasMenuWarmFlightStock,
-  disposeRejectedFoundryFlightBoundary,
-  shipPoolWarmSubjects,
-  buildPlacePropRootSteps,
-  disposeDetachedObject,
-  disposeDetachedObjectSteps,
-  residentAuthoredRecordForFile,
-  residentWholeShipStandInRecord,
-  resolvePlaceFileForEntity,
-  PQ_193_05_GATE_PACKAGED_FILE,
-  PART_LIBRARY_CONTRACT,
-  queuePacedDetachedTeardown,
-  bindAuthoredPartsRuntime,
-  exactTargetSkipBackedByInstancePool,
+  authoredCompositionFingerprintForEntity, authoredCriticalVisualReadiness,
+  isAuthoredPartLibraryUsable, authoredPrewarmRequestsForEntities,
+  collectAuthoredInstancePoolRoots, pendingAuthoredInstancePoolPromotions,
+  collectPreparedAuthoredCompileRoots, disposePreparedAuthoredBoundary,
+  getAuthoredInstancePoolDiagnostics, dumpAuthoredInstancePoolState, asteroidFirstFlightCookKey,
+  authoredReadmissionStatus, boundaryLiveEntity, collectFirstFlightCookEntities,
+  collectFirstFlightCookEntitiesSteps, describeAuthoredUpgradeQueue,
+  inspectAuthoredBoundaryRegistrations, FIRST_FLIGHT_ROCK_COOK_CAP, firstFlightRockCookRadiusWu,
+  isFirstFlightCookEntity, isAdventureEntryGate, isInitialAuthoredCompositionEntity,
+  isStartupPackagedContactEntity, preloadAuthoredAssetsForEntity, preloadAuthoredPartLibrary,
+  cancelAuthoredUpgradeQueue, pumpAuthoredUpgradeQueue, releaseOwnerInstances,
+  poolStaticPropLeaves, syncHostileRetroIdleHotPool, prepareFirstQueuedAuthoredBoundaryForOpening,
+  prepareAuthoredInstancePoolsForContextLoss, collectFlightRootTemplateContextLossRoots,
+  getFlightRootTemplateCacheDiagnostics, publishPreparedAuthoredBoundary,
+  resumeAuthoredUpgradeQueueAfterOpening, resumeAuthoredUpgradeQueueForLoadingHulls,
+  holdAuthoredUpgradeQueueForFirstFlight, waitForAuthoredUpgradeQueueIdle,
+  waitForOpeningCompositionSettled, retryAuthoredPartLibrary, retryFailedAuthoredAdmission,
+  authoredAdmissionRetriableStatus, AUTHORED_ADMISSION_RETRY_MAX, authoredInstanceWorkDue,
+  syncAuthoredInstancePools, warmRenderPackageShipPool, poolWitnessPalettesForState,
+  swarmRosterShipExemplarSpecs, createFoundryFlightPreparationEntity,
+  reconcileFoundryFlightBoundaries, stageFoundryFlightBoundary, takeFoundryFlightBoundary,
+  parkFoundryFlightBoundary, releaseClaimedFoundryFlightBoundary, releaseParkedFlightStockTextures,
+  clearFoundryFlightBoundaries, clearStaleFlightStockReserve, hasMenuWarmFlightStock,
+  disposeRejectedFoundryFlightBoundary, shipPoolWarmSubjects, disposeDetachedObject,
+  residentAuthoredRecordForFile, residentWholeShipStandInRecord, resolvePlaceFileForEntity,
+  PQ_193_05_GATE_PACKAGED_FILE, PART_LIBRARY_CONTRACT, queuePacedDetachedTeardown,
+  bindAuthoredPartsRuntime, exactTargetSkipBackedByInstancePool,
 } from './partsLibrary.js';
 import {
   entityIsMissionCritical, PRESENTATION_ADMISSION, setPresentationAdmission,
@@ -257,40 +232,21 @@ import {
   peekSettledAuthoredEntries,
 } from './assetLoader.js';
 import {
-  collectAsteroidInstancePoolRoots,
-  createAsteroidInstancePool,
-  disposeAsteroidInstancePool,
-  invalidateAsteroidInstancePool,
-  invalidateAsteroidInstanceAdmission,
-  isBorrowedAsteroidInstanceResource,
-  asteroidInstanceDetailSubmission,
-  asteroidInstanceMembership,
-  readAsteroidTablePosition,
-  registerAsteroidBaseLeaf,
-  rekeyAsteroidInstanceEntity,
-  releaseAsteroidInstancesForEntity,
-  reserveAsteroidInstanceCapacity,
-  resolveAsteroidInstanceEntityId,
-  translateAsteroidInstancePool,
-  syncAsteroidInstancePool,
-  submitAsteroidPose,
-  collectAsteroidInstancePoolLeafResources,
-  warmAsteroidInstanceKeys,
-  warmAsteroidInstanceVariants,
+  collectAsteroidInstancePoolRoots, createAsteroidInstancePool, disposeAsteroidInstancePool,
+  invalidateAsteroidInstancePool, invalidateAsteroidInstanceAdmission,
+  isBorrowedAsteroidInstanceResource, asteroidInstanceDetailSubmission, asteroidInstanceMembership,
+  readAsteroidTablePosition, registerAsteroidBaseLeaf, rekeyAsteroidInstanceEntity,
+  releaseAsteroidInstancesForEntity, reserveAsteroidInstanceCapacity,
+  resolveAsteroidInstanceEntityId, translateAsteroidInstancePool, syncAsteroidInstancePool,
+  collectAsteroidInstancePoolLeafResources, warmAsteroidInstanceKeys, warmAsteroidInstanceVariants,
 } from './instanceLayer/instanceLayer.js';
 import { createCrowdDraw, crowdBodyType, crowdProgramLayouts } from './instanceLayer/bodyArchetypes.js';
-import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
+
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
 import {
-  attachRenderEntity,
-  beginRenderEntityFrame,
-  classifyRenderEntity,
-  createRenderEntityFrame,
-  detachRenderEntity,
-  endRenderEntityFrame,
-  noteRenderEntityOwnerSignal,
-  rebaseRenderEntityFrame,
+  asteroidChanges, attachRenderEntity, beginRenderEntityFrame, classifyRenderEntity,
+  createRenderEntityFrame, detachRenderEntity, endRenderEntityFrame, rebaseRenderEntityFrame,
   reconcileRenderEntityFrame,
 } from './renderEntityFrame.js';
 import { createCameraOccluderState, updateCameraOccluders } from './cameraOccluders.js';
@@ -306,7 +262,7 @@ import {
 import { createPresentationPublisher } from './presentationPublisher.js';
 const LIVE_POSE_PUBLICATION = Object.freeze({ atomic: true });
 const LIVE_POSE_RECOVERY = Object.freeze({ atomic: true, retainPlayerPose: true });
-import { createPresentationQueries } from './presentationQueries.js';
+import { createContactSlots, createPresentationQueries } from './presentationQueries.js';
 import {
   applyRepresentativeActorPose,
   representativeActorForId,
@@ -355,10 +311,9 @@ import {
 import { beginFrameRecord, presentedAlpha, readPresentedXZ, sealFrameRecord } from './presentedFrameRecord.js';
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
-import { shieldBubbleGeometry, SHIELD_SHELL_GLSL } from './ships/shipKit.js';
-import { isAnimatedDamageState } from './ships/shipDamage.js';
-import { setShieldShellClock, shieldShellUniforms, SHIELD_FLEX_GLSL } from './weapons/shieldShell.js';
-import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, shipLodSphereRadius } from './lod.js';
+
+
+import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, shipLodSphereRadius, shipLodMatrixSnapshot } from './lod.js';
 import { resolveWebGlContextAttributes, resolveWebGlRendererFlags } from './presentPath.js';
 import {
   createOpeningAdmissionCohort,
@@ -383,10 +338,10 @@ import {
 } from './precompile.js';
 import {
   detectGpu,
-  DEFAULT_QUALITY_PRESET,
   softwareRendererEmergencyProfile,
-} from './adaptiveQuality.js';
-import { normalizeWorldResolution } from './worldResolution.js';
+  exposedWithVideoBrightness,
+  normalizeWorldResolution,
+} from '../core/videoSettingsDefaults.js';
 import { frameExtent } from './frameView.js';
 import { publishHudViewport } from '../ui/hudGeometry.js';
 import { publishWorldRaster } from './worldRaster.js';
@@ -395,7 +350,7 @@ import { createGpuTimers } from './gpuTimers.js';
 import { ensurePerfRuntime } from '../core/perfRuntime.js';
 import { perfCountersRequested } from '../core/perfCounters.js';
 import { shouldFreezeFlightSubmit, shouldSkipFlightDraw } from '../core/presentationFreeze.js';
-import { drainDeferredEnterMaterializers, drainDeferredEnterSlice, dropDeadDeferredEnterEntries } from '../core/sectorEnterDefer.js';
+import { drainDeferredEnterSlice, dropDeadDeferredEnterEntries } from '../core/sectorEnterDefer.js';
 
 import { installGlInstrumentation } from './glInstrumentation.js';
 import { installDomInstrumentation } from '../ui/domInstrumentation.js';
@@ -418,25 +373,21 @@ import { installLaunchTotemVisuals, spinLaunchedHull, updateLaunchTotemVisuals }
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
 import { writeSlipstreamState } from '../presentation/flightOverheadMath.js';
 import { globalAsteroidMotion } from './asteroidMotionPresentation.js';
-import { globalPickupMotion, pickupMotionTarget } from './pickupMotionPresentation.js';
+import { globalPickupMotion } from './pickupMotionPresentation.js';
 import { globalInfrastructureMotion } from './infrastructureMotion.js';
 import { globalProjectileMotion } from './projectileMotionPresentation.js';
 import { globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
 import { createLivingHullPresentation } from './livingHullPresentation.js';
-import { syncHullHitFlash, warmHullHitFlash } from './hullHitFlash.js';
-import { readHullSeam } from './hullSeam.js';
-import { applyBodyImpactCompression } from './bodyImpactCompression.js';
+import { warmHullHitFlash } from './hullHitFlash.js';
+
+
 import { resolveVfxAccessibilityProfile as resolveHitFlashAccessibility } from './vfxAccessibility.js';
 import { createCrucibleGhostPresentation } from './crucibleGhost.js';
 import { createPhaseBlinkPresentation, createPhaseBlinkWarmSubject } from './phaseBlinkPresentation.js';
 import { createRenderFrameMembrane } from './frameCoordinates.js';
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
-import { clearShieldContacts, hasShieldContact, readShieldContacts, SHIELD_HIT_SLOTS } from './weapons/shieldContacts.js';
-import {
-  shouldPresentShieldBubble,
-  swarmCombatShieldRadius,
-  updateEntityShieldBubblePresentation,
-} from './weapons/shieldBubblePresentation.js';
+import { clearShieldContacts } from './weapons/shieldContacts.js';
+import { shouldPresentShieldBubble } from './weapons/shieldBubblePresentation.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { syncMarrowCone, disposeMarrowCone } from './marrowCone.js';
 import { HeroRig } from './heroRig.js';
@@ -445,15 +396,14 @@ import { syncBolusView, disposeBolusView } from './bolusView.js';
 import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
 import { resolveLookLighting, resolveLookMood, resolveLookMoodId, resolveLookPost } from '../data/lookMoods.js';
 import {
-  arenaLookProfile, beginLookMood, foundryLookProfile, resolveLookSkyAngle, setLookKeyAngle, updateLook,
+  arenaLookProfile, beginLookMood, foundryLookProfile, resolveLookSkyAngle, updateLook,
 } from './look.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
 import { joinStandInBatch, leaveStandInBatch, syncStandInBatches } from './standInBatch.js';
 import { arenaStageRunForEntry } from './arenaSets/arenaStageSet.js';
 import { tickLampBus } from './lampBus.js';
-import { SHIPS } from '../data/ships.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPONS, WEAPON_BY_ID } from '../data/weapons.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import {
   MANIFEST_BODY_FAMILY_FEEDER,
@@ -488,10 +438,9 @@ import {
   applyEntityMeshVisibility,
   bodyDrawn,
   isAuthoredPendingStatus,
-  isProtectedEntityMesh,
   liveGeometryAdmissionDue,
   noteBodyDrawn,
-  shouldSubmitEntityMesh,
+  liveMeshSubmission,
 } from './entityMeshVisibility.js';
 import { createDrawMisses, createFlightVisibility } from './flightVisibility.js';
 import { authoredUpgradeConcurrencyLimit, survivalDefersArenaDressingJob } from './authoredUpgradePolicy.js';
@@ -508,7 +457,6 @@ import {
   bindEnvironmentToStandardMaterialsSteps,
   collectFirstFlightEffectRoots,
   collectInstancePoolCompileRoots,
-  collectInstancePoolCompileRootsAndSubjectsSteps,
 } from './residencyManager.js';
 import {
   collectOpeningEffectSubjects,
@@ -520,44 +468,23 @@ import {
   OPENING_WARM_TOUCH_TIMEOUT_MS,
 } from './openingEffectWarm.js';
 import {
-  armAdmissionShadows,
-  collectPotentialShadowCastSubjectsSteps,
-  collectUnstagedShadowCastersFlag,
-  compileShadowDepthPipelines,
-  compileShadowDepthPipelinesSteps,
-  disposeAdmissionShadowResources,
-  lightCensusSignature,
-  noteShadowCensusLightMutation,
-  prepareShadowDepthTextureLease,
-  shadowCensusEpoch,
-  isUnstagedCollectOverCover,
-} from './residencyManager.js';
+  armAdmissionShadows, collectPotentialShadowCastSubjectsSteps, collectUnstagedShadowCastersFlag,
+  compileShadowDepthPipelines, compileShadowDepthPipelinesSteps, disposeAdmissionShadowResources,
+  lightCensusSignature, noteShadowCensusLightMutation, prepareShadowDepthTextureLease,
+  shadowCensusEpoch, isUnstagedCollectOverCover,
+} from './shadowAdmission.js';
 import { preloadRockSurfaceLibrary } from './rockSurfaceLibrary.js';
 import { preloadRockFamilyLibrary } from './rockFamilyLibrary.js';
 import { preloadRockTriplanarLibrary, scheduleRockTriplanarRetry } from './rockTriplanar.js';
 import { preloadCreatureSkinLibrary } from './creatureSkinLibrary.js';
 import { preloadPlanetDetailLibrary } from './planetDetailLibrary.js';
 import {
-  beginOpeningCookLedger,
-  createGpuResidencyAdmissionTracker,
-  createOpeningLoadingAdmission,
-  admitRequiredOpeningShipMeshes,
-  checkOpeningGpuResult,
-  openingFirstPictureIsReady,
-  openingLoadingModeResetAction,
-  flightTablePending,
-  prepareMobileOpeningFirstPicture,
-  assertMobileOpeningGraphicsHealthy,
-  createSlicedYield,
-  formatOpeningCookLedger,
-  observePipelineAdmission,
-  createVeilReadiness,
-  pendingHardAdmissionGates,
-  armOpeningPublication, captureDeferredArrival, liveArrivalKey,
-  publishRequirementReadiness,
-  recordOpeningCookStep,
-  republishRequirementAfterContextReconstruction,
-  OPENING_CENSUS_SLICE_MS,
+  createGpuResidencyAdmissionTracker, createOpeningLoadingAdmission,
+  admitRequiredOpeningShipMeshes, openingFirstPictureIsReady, openingLoadingModeResetAction,
+  flightTablePending, prepareMobileOpeningFirstPicture, assertMobileOpeningGraphicsHealthy,
+  createSlicedYield, observePipelineAdmission, createVeilReadiness, pendingHardAdmissionGates,
+  armOpeningPublication, captureDeferredArrival, liveArrivalKey, publishRequirementReadiness,
+  recordOpeningCookStep, republishRequirementAfterContextReconstruction, OPENING_CENSUS_SLICE_MS,
   createPrivateSessionOwner,
 } from './pipelineReadiness.js';
 // LIFE-35B: the staged candidate's session owner (pipelineReadiness) is
@@ -586,8 +513,7 @@ import {
   consumePresentInputEdge,
   createAmbientAdmissionYield,
   createHitchRing,
-  livingMachineScore,
-  livingMachineStaysInMotion,
+  livingMachineAwake,
   noteArrivalRosterMiss,
   noteHitchRing,
   POSE_JUMP_WU,
@@ -605,38 +531,25 @@ import {
   resolveDecodeTaskBudgetLimit,
 } from './decodeTasks.js';
 import {
-  GOVERNOR_CPU_RESIDENCY_BYTE_CEILING,
+  residencyLimits,
   GOVERNOR_RESIDENCY_BYTE_CEILING,
 } from './resourceGovernor.js';
 import { isMobileRenderContext, shouldAwaitOpeningGpuCook } from './renderCapabilityProfile.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from './openingLoadPolicy.js';
 import {
-  collectStartupAdmissionResourcesSteps,
-  collectStartupGeometries,
-  collectStartupGeometriesSteps,
-  collectStartupGeometryDrawables,
-  collectOpeningResidencySubjects,
-  collectStartupTextures,
-  collectStartupTexturesSteps,
-  collectUnresidentInstancedDrawables,
-  collectUnresidentInstancedDrawablesSteps,
-  hasUnresidentGeometry,
-  prepareStartupGeometryResidency,
-  captureGpuResidencyPass,
-  retryPendingExactTouch,
-  prepareStartupGpuResidency,
-  textureGpuResident,
+  collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectStartupGeometriesSteps,
+  collectStartupGeometryDrawables, collectOpeningResidencySubjects, collectStartupTextures,
+  withSubjectUploadLease, hasUnresidentGeometry, prepareStartupGeometryResidency,
+  captureGpuResidencyPass, retryPendingExactTouch, prepareStartupGpuResidency, textureGpuResident,
 } from './residencyManager.js';
 import {
-  createResidencyManager,
-  currentResidencyContextGeneration,
-  geometryGpuResident,
-  invalidateResidencyContextGeneration,
-  leanResidencyServiceDue,
-  RESIDENCY_HELD,
-  FLIGHT_KEEP_SECONDS,
+  createResidencyManager, leanResidencyServiceDue, RESIDENCY_HELD, FLIGHT_KEEP_SECONDS,
   RESIDENCY_LOOKAHEAD_S,
 } from './residencyManager.js';
+import {
+  currentResidencyContextGeneration, geometryGpuResident, invalidateResidencyContextGeneration,
+} from './gpuResidency.js';
+import { warmOpeningPlaces } from './openingPlaces.js';
 import { createResidencyPlanTable } from './residency/planTable.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { whenStartupPictureRetired, startupPictureRetired } from '../core/bootShellPacing.js';
@@ -668,14 +581,13 @@ import {
   shouldSkipPendingOpeningRoot,
   openingPreparationContext,
   resolveTouchDrawableSession,
-  openingAdmissionSubjects,
 } from './runtime/openingAdmissionPlanning.js';
 import {
   openingPlanIsCurrent, releaseOpeningPlan,
   createOpeningSubmissionReceipt,
-  createOpeningSubmissionReceiptSteps,
   openingSubmissionUnboundSubjects,
   validateOpeningSubmissionReceipt,
+  createOpeningProducerCensus,
 } from './openingSubmissionPlan.js';
 import {
   admitOpeningUnitsAcrossSlices,
@@ -685,10 +597,7 @@ import {
   touchSubjectOnExactTarget,
   collectAdmissionUnitsPaced,
 } from './residencyManager.js';
-import {
-  stampContactShadowPoolPackage,
-  stampShipAuxPoolPackage,
-} from './rendererPoolProducer.js';
+
 import {
   armContextRecoverySubmission,
   bindResidencyDevice,
@@ -711,14 +620,7 @@ import {
   stashStaleWebGlDisposeProvenance,
 } from './contextResourceLifecycle.js';
 import { submitWorldHoldPicture } from './focusPausePlate.js';
-import {
-  assertDynamicBufferOwnerWritable,
-  commitDynamicBufferOwner,
-  createDynamicBufferCoordinator,
-  markDynamicBufferItems,
-  registerDynamicBufferOwner,
-  unregisterDynamicBufferOwner,
-} from './dynamicBufferRanges.js';
+import { createDynamicBufferCoordinator, unregisterDynamicBufferOwner } from './dynamicBufferRanges.js';
 import { willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
 import {
   unfreezeHiddenSubtreeMatrices,
@@ -749,7 +651,7 @@ import {
   tableTravelSpeed,
 } from './tabletopPolicy.js';
 import { PRESENTATION_TIER } from '../world/activityClassification.js';
-import { getActivityFrame } from '../core/worldActivityManager.js';
+import { getRenderActivityFrame } from '../core/worldActivityManager.js';
 import { warmPaths } from './load/warmPaths.js';
 import {
   cruciblePlayerShipExemplarSpec,
@@ -772,19 +674,17 @@ import { rendererShadows } from './rendererShadows.js';
 import {
   _shadowLocalXZ,
   arenaSectorForEntry,
-  SECTOR_KEY_OFFSET,
   closeCookStepsIter,
   stormWarn,
   laneWarn,
   STAGE_SELF_DIRTY_KEY,
   STAGE_COLLECT_EPOCH_KEY,
   SHADOW_DEPTH_PASS_NODE_CAP,
-  driveShadowPolicySteps,
+  driveShadowPolicySteps, createSectorStepRunner,
 } from './rendererShared.js';
 
 // M2 floating-origin scratch for mesh pose projection (no per-entity allocation).
 const _meshLocalXZ = { x: 0, z: 0 };
-
 
 
 // Drive the stepped depth-ceremony twin across a leg's own yield primitive so its
@@ -867,53 +767,27 @@ export async function driveCompileShadowDepthPipelines(depthOpts, yieldStep) {
       }
       if (precollected) depthOpts.precollectedCasting = precollected;
     }
-    const textureRoots = depthOpts
-      ? depthOpts.precollectedCasting || depthOpts.subjects : [];
-    let shadowTextures = [];
-    if (typeof collectStartupTexturesSteps === 'function') {
-      const textureIter = collectStartupTexturesSteps(textureRoots, 256, depthOpts?.leavesOnly);
+    // Casters share a texture and geometry lease. Walk the same roots once, including
+    // empty pools whose backing buffers can become active on the first presented frame.
+    const resources = collectStartupAdmissionResourcesSteps(
+      depthOpts?.precollectedCasting || depthOpts?.subjects || [],
+      { includeEmpty: true, leavesOnly: depthOpts?.leavesOnly },
+    );
+    let shadow;
+    try {
       for (;;) {
-        if (contextChanged()) {
-          closeCookStepsIter(textureIter);
-          return abortedForContext();
-        }
-        let textureStep;
-        try {
-          textureStep = textureIter.next();
-        } catch (textureCollectError) {
-          closeCookStepsIter(textureIter);
-          throw textureCollectError;
-        }
-        if (textureStep.done) {
-          shadowTextures = textureStep.value;
-          break;
-        }
-        try {
-          await pace();
-        } catch (error) {
-          closeCookStepsIter(textureIter);
-          throw error;
-        }
-        if (contextChanged()) {
-          closeCookStepsIter(textureIter);
-          return abortedForContext();
-        }
+        if (contextChanged()) return abortedForContext();
+        const step = resources.next();
+        if (step.done) { shadow = step.value; break; }
+        await pace();
       }
-    } else if (textureRoots) {
-      shadowTextures = collectStartupTextures(textureRoots);
-    }
-    const geometryIter = collectStartupGeometriesSteps(textureRoots, { includeEmpty: true });
-    let shadowGeometries = [];
-    for (;;) {
-      if (contextChanged()) { closeCookStepsIter(geometryIter); return abortedForContext(); }
-      const step = geometryIter.next();
-      if (step.done) { shadowGeometries = step.value; break; }
-      try { await pace(); } catch (error) { closeCookStepsIter(geometryIter); throw error; }
+    } finally {
+      closeCookStepsIter(resources);
     }
     textureLease = await prepareShadowDepthTextureLease({
       renderer: depthOpts && depthOpts.renderer,
-      textures: shadowTextures,
-      geometries: shadowGeometries,
+      textures: shadow.textures,
+      geometries: shadow.geometries,
       state,
       expectedGeneration: startingGeneration,
       isActive: depthOpts && depthOpts.isActive,
@@ -992,76 +866,45 @@ export async function driveCompileShadowDepthPipelines(depthOpts, yieldStep) {
 // publishes it instead of slicing an array that holds nothing.
 const EMPTY_ON_GLASS_PENDING_IDS = Object.freeze([]);
 const _cullLocalXZ = { x: 0, z: 0 };
-const _w2sLocalXZ = { x: 0, z: 0 };
-// worldToScreen camera-space scratch: one Vector3, reused per call, never retained.
-const _w2sCamSpace = new THREE.Vector3();
-const _rayGlobalXZ = { x: 0, z: 0 };
-const _rayLocalXZ = { x: 0, z: 0 };
-
-function writePlaneXZ(out, x, z) {
-  if (out && typeof out === 'object') {
-    out.x = x;
-    out.z = z;
-    return out;
-  }
-  return { x, z };
-}
-
-function writeScreenProjection(out, x, y, onScreen, behind = false) {
-  if (out && typeof out === 'object') {
-    out.x = x;
-    out.y = y;
-    out.onScreen = onScreen;
-    // Behind the camera the w<0 perspective divide MIRRORS x/y — consumers deriving an edge
-    // direction from the raw signs land on the opposite screen edge without this flag.
-    out.behind = behind;
-    return out;
-  }
-  return { x, y, onScreen, behind };
-}
-const _socketGlobalXZ = { x: 0, z: 0 };
 const _worldSiteA11y = { reducedMotion: false, reducedFlash: false };
-const _hullSeam = { level: 0, charge: 0, dim: false, half: 1 };
-// Reused per frame by syncEntityViews; updateCraftMicroMotion reads it synchronously and never
-// retains it, so one module-level object replaces a per-ship allocation.
-const _craftMicroMotionOptions = {
-  motionReduce: false,
-  playerMiningActive: false,
-  playerId: 0,
-  playerTargetId: 0,
-  entities: null,
-  run: null,
-  tetherActive: false,
-  tetherTargetId: null,
-  tetherLoad: 0,
-  tetherPhase: '',
-  flashReduce: false,
-};
 // syncEntityViews per-entity option scratches. Every callee reads the fields synchronously and
-// none retains the object — same contract as _craftMicroMotionOptions. All fields a callee can
+// none retains the object. All fields a callee can
 // read are rewritten at each call site so a stale flag can never leak from the previous entity.
-const _protectedRootOptions = { isPlayer: false, forceRender: false, neverCull: false };
-// shouldSubmitEntityMesh options: shared scratch, every field rewritten at each call site
-// so a stale flag can never leak from the previous entity. Fields the helper does not read
-// today (middleBand/type/projectedPx/allowShadowCast) stay written for contract parity.
-const _submitVisibilityOptions = {
-  isPlayer: false,
-  forceRender: false,
-  neverCull: false,
-  hidden: false,
-  snapshotMissing: false,
-  alreadyDrawn: false,
-  activityFrame: null,
-  entityId: null,
-  ledgerRow: false,
-  presentationTier: null,
-  middleBand: false,
-  type: null,
-  projectedPx: 0,
-  allowShadowCast: false,
-  onLiveGlass: false,
-  contactHorizon: false,
-};
+const CONTACT_ONLY_VIEW = Object.freeze({ contactOnly: true });
+const PROTECTED_BODY = PRESENTATION_FLAGS.PLAYER | PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL;
+const SUBMIT_CHANGED = 1;
+const SUBMIT_CONTACT = 2;
+// Both sweeps combine the packed life with current flags before posing.
+// A later protection can be added but never dropped during this binding.
+function presentedBodyFlags(mesh, packed, entity, id, playerId) {
+  if (id === playerId || (entity && entity.id === playerId)) packed |= PRESENTATION_FLAGS.PLAYER;
+  if (entity?.flags?.forceRender) packed |= PRESENTATION_FLAGS.FORCE_RENDER;
+  if (entity?.flags?.neverCull) packed |= PRESENTATION_FLAGS.NEVER_CULL;
+  if ((packed & PROTECTED_BODY) && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
+  return packed;
+}
+
+function submitPresentedBody(state, mesh, entity, id, posed, flags, onGlass, radii, slot, contacts) {
+  const isPlayer = !!(flags & PRESENTATION_FLAGS.PLAYER);
+  const concealed = !isPlayer && entityRidesConcealed(entity, state);
+  const data = mesh.userData;
+  if (data && (data.presentationConcealed === true) !== concealed) data.presentationConcealed = concealed;
+  if (data?.resolvingMarker || data?.wantsBoundaryResolvingMarker === true) syncResolvingMarker(mesh, state);
+  let contact = false;
+  if (!onGlass) {
+    const rigidRadii = data?.resolvingMarker || data?.hull || data?.fieldPromotionPose ? null : radii;
+    // LOD, pooling and animated layout changes invalidate radii[slot].
+    // Never reuse an earlier survey after that or across a paced yield.
+    const known = rigidRadii?.[slot] && contacts?.[slot];
+    contact = known ? known === 1
+      : entityInsideNearSolidDeadlineBand(entity, state, mesh, null, rigidRadii, slot);
+  }
+  const life = entity?.occupantGeneration;
+  const submit = liveMeshSubmission(flags & PROTECTED_BODY, posed || bodyDrawn(id, life), concealed, contact, onGlass);
+  const changed = applyEntityMeshVisibility(mesh, submit);
+  noteBodyDrawn(id, mesh.visible !== false, life);
+  return (changed ? SUBMIT_CHANGED : 0) | (contact ? SUBMIT_CONTACT : 0);
+}
 const _viewBandOptions = {
   isPlayer: false,
   dx: 0,
@@ -1072,7 +915,6 @@ const _viewBandOptions = {
 };
 const _shadowCasterPoseOptions = { visualRadius: 1, extent: 300, mapSize: 1024 };
 const _shadowCastPoseGate = { poseApplied: false, visibilityChanged: false, policyRefreshed: false };
-const _overheadCuesOptions = { reducedFlash: false };
 // Stand-in for syncEntityViews rows whose world record never resolved to a live entity —
 // _shadowPolicyOptions only reads .id, so one frozen-shape object replaces the old
 // per-entity `{ type: typeName }` allocation.
@@ -1081,16 +923,6 @@ const _shadowFallbackEntity = { id: undefined, type: '' };
 // nothing, so one frozen literal replaces the fresh `{ framePass: true }` per ship/station/place per
 // presented frame (syncEntityViews' hot loop).
 const _shadowPolicyFrameExtra = Object.freeze({ framePass: true });
-// livingMachineScore destructures its options synchronously — same contract as the
-// scratches above: every field is rewritten per entity, nothing retains the struct.
-const _livingMachineOptions = {
-  isPlayer: false,
-  onGlass: false,
-  distanceWu: 0,
-  speedWu: 0,
-  role: '',
-  glassRadiusWu: 800,
-};
 // liveGeometryAdmissionDue options: same pooled-bag contract as the scratches
 // above — every field rewritten at the one call site in the visible sweep.
 const _liveGeometryAdmissionOptions = {
@@ -1130,15 +962,13 @@ export function getSyncEntityLodRetainForBench() {
   return SYNC_ENTITY_LOD_RETAIN !== false;
 }
 
-// Packet reconciliation already refreshes each represented actor before view sync.
-// Leave the original second refresh under a live A/B switch.
+// Packet reconciliation already refreshed a represented actor before this
+// sweep. Reuse that identity for its pose instead of asking the ledger twice.
 function refreshEntityViewSlot(owner, world, slot, entity, mesh, visualRadius, retainPacketView) {
-  if (retainPacketView && world.radii[slot] === visualRadius
-      && mesh.userData?.combatActorEpoch != null
-      && mesh.userData.combatActorEpoch === owner.state.render?.combatActors?.epoch
-      && representativeActorForId(owner.state, entity.id) === entity) return;
-  world.refreshVisibleEntity(slot, entity, visualRadius,
-    mesh.userData?.combatActorEpoch == null ? owner._snapshotFence?.reader : null);
+  const epoch = mesh.userData?.combatActorEpoch;
+  if (retainPacketView && epoch != null && epoch === owner.state.render?.combatActors?.epoch
+      && world.radii[slot] === visualRadius && representativeActorForId(owner.state, entity.id) === entity) return entity;
+  world.refreshVisibleEntity(slot, entity, visualRadius, epoch == null ? owner._snapshotFence?.reader : null);
 }
 
 // rfx shadowCadence: drifting/tumbling asteroid instance uploads re-arm the directional shadow
@@ -1163,6 +993,99 @@ function publishActivityFrame(owner, frame) {
 // boundary. Future exemptions must name a selector and a non-empty reason; the diagnostic helper
 // ignores reasonless entries so this cannot become a silent allow-list.
 const OPENING_LATE_ADMISSION_EXEMPTIONS = Object.freeze([]);
+
+// Publication and attachment discovery share the same owner and pacing.
+// Keep the first suspension for cancellation and queued attachment work,
+// then group cheap generator steps into the ordinary loading census slice.
+async function driveOpeningPicture(owner, publish, assertOwnerCurrent) {
+  assertOwnerCurrent();
+  if (publish && owner._openingPublishDegradeEpoch === serviceFaultEpoch(owner.state)
+      && owner._openingPublishDegradeVerdict !== undefined) return owner._openingPublishDegradeVerdict;
+
+  const pause = createSlicedYield(yieldToBrowser, { sliceMs: OPENING_CENSUS_SLICE_MS });
+  for (let attempt = 0; ; attempt++) {
+    assertOwnerCurrent();
+    let steps = publish ? owner._publishOpeningFirstPictureSteps() : owner._openingFirstPictureUpgradePromisesSteps();
+    try {
+      for (;;) {
+        assertOwnerCurrent();
+        let step;
+        try {
+          step = steps.next();
+        } catch (error) {
+          closeCookStepsIter(steps);
+          steps = null;
+          assertOwnerCurrent();
+          if (publish) {
+            noteLaneFault(owner.state, 'openingFirstPicture', attempt > 0);
+            laneWarn(owner, 'openingPublish', attempt
+              ? '[boot] opening publication failed twice, retrying synchronously'
+              : '[boot] retrying interrupted opening publication', error);
+          } else {
+            stormWarn('boot-upgrade-promise-walk', attempt
+              ? '[boot] skipping failed opening attachment wait'
+              : '[boot] retrying interrupted attachment walk', error);
+          }
+          assertOwnerCurrent();
+          if (!attempt) break;
+          if (!publish) return [];
+          const verdict = runCookSyncTwin('opening-first-picture-publish', () => owner._publishOpeningFirstPicture(), true);
+          assertOwnerCurrent();
+          owner._openingPublishDegradeEpoch = serviceFaultEpoch(owner.state);
+          owner._openingPublishDegradeVerdict = verdict;
+          return verdict;
+        }
+        assertOwnerCurrent();
+        if (step.done) {
+          steps = null;
+          return step.value;
+        }
+        if (!pause.yields || pause.due()) await pause(true);
+      }
+    } finally {
+      closeCookStepsIter(steps);
+    }
+  }
+}
+
+// Late rock decodes change leaf materials and the chunks that instance them.
+// The asteroid registry includes dormant draws and both sides of a resize.
+// A hull or station pool elsewhere in the scene has no rock state to refresh.
+function rockDecodeAdmission(owner, scene) {
+  const { state, renderer } = owner;
+  const active = () => !!owner._meshes && owner.scene === scene && owner.renderer === renderer
+    && owner.state === state && !owner._contextLost;
+  const pause = createSlicedYield(yieldToBrowser, { sliceMs: OPENING_CENSUS_SLICE_MS });
+  async function compile(roots) {
+    if (typeof state.render?.compileObjectPipelines !== 'function') return;
+    for (const root of roots) {
+      if (!active()) return;
+      try {
+        observePipelineAdmission(state.render.compileObjectPipelines(root, { explicit: true }));
+      } catch (_) { /* a refused optional warm leaves normal admission armed */ }
+      // Outside loading let the render loop service each admission before the next.
+      if (state.mode !== 'loading' || pause.due()) await pause(true);
+    }
+  }
+  async function compilePools(shadowRoots, stagingName, commonOnly = false) {
+    if (!active()) return;
+    // The common atlas replaces only the five variant materials. The family
+    // warm builds the complete leaf group including keyed ores and details.
+    const chunks = collectAsteroidInstancePoolRoots(owner._asteroidInstancePool)
+      .filter(mesh => !commonOnly || mesh.userData.asteroidInstanceVariant != null);
+    await compile(chunks);
+    // Outside flight the color admission doesn't link the depth variant.
+    if (!active() || !owner._shadowDepthEnabled() || !(chunks.length || shadowRoots.length)) return;
+    await driveCompileShadowDepthPipelines({
+      state, renderer, isActive: active,
+      light: owner._shadowDepthLight(), camera: owner.cam?.obj,
+      subjects: shadowRoots.concat(chunks), forceEnable: true, shadowsActive: true,
+      THREE, captureObjectHome, restoreObjectHome, lightingScene: scene,
+      lightSigFor: () => owner._depthCollectLightSig(scene), stagingName,
+    }, yieldToBrowser);
+  }
+  return { active, pause, compile, compilePools };
+}
 
 function openingSubmissionCamera(camera) {
   if (!camera || !camera.projectionMatrix || !camera.matrixWorldInverse) return null;
@@ -1214,13 +1137,8 @@ function describeOpeningInstancedPbrLeaves(scene, plan) {
   return rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
-
 export { arenaSectorForEntry };
 
-const SECTOR_PALETTE_LERP_SECONDS = 1.5;
-const SECTOR_RIM_POSITION = { x: -70, y: 50, z: -60 };
-const SECTOR_LIGHT_INTENSITIES = { ambient: 0.85, key: 1.7, rim: 0.7, fill: 0.35 };
 // World simulation keeps the corridor sector plus reduced neighbours alive.
 // Render residency is the table plus a measured approach runway (fast-ship
 // travel in a couple of seconds), not a multi-thousand-unit fake-visible box.
@@ -1269,43 +1187,7 @@ function isDebugRuntime() {
 }
 const SF_DEBUG = isDebugRuntime();
 
-// ---- contact shadow disc (module-level cache so one texture serves all entities) ----------------
-let _shadowTex = null;
-let _shadowGeo = null;
-let _shadowMat = null;
-const CONTACT_SHADOW_INITIAL_CAPACITY = 256;
-const CONTACT_SHADOW_POS = new THREE.Vector3();
-const CONTACT_SHADOW_SCALE = new THREE.Vector3();
-const CONTACT_SHADOW_MATRIX = new THREE.Matrix4();
-const CONTACT_SHADOW_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
-const CONTACT_SHADOW_MATRIX_BINDING = 0;
-const SHIP_AUX_SHIELD_INITIAL_CAPACITY = 32;
-const SHIP_AUX_NAV_INITIAL_CAPACITY = 64;
-const SHIP_AUX_SHIELD_MATRIX = 0;
-const SHIP_AUX_SHIELD_COLOR = 1;
-const SHIP_AUX_SHIELD_FLASH = 2;
-const SHIP_AUX_SHIELD_BASE = 3;
-const SHIP_AUX_SHIELD_HIT0 = 4;
-const SHIELD_HIT_SCRATCH = new Float32Array(SHIELD_HIT_SLOTS * 4);
-const SHIP_AUX_NAV_MATRIX = 0;
-const SHIP_AUX_NAV_COLOR = 1;
-const SHIP_AUX_NAV_GEOMETRY = new THREE.SphereGeometry(0.025, 8, 6);
-SHIP_AUX_NAV_GEOMETRY.dispose = () => {};
-const SHIP_AUX_LOCAL_MATRIX = new THREE.Matrix4();
-const SHIP_AUX_WORLD_MATRIX = new THREE.Matrix4();
-const SHIP_AUX_COLOR = new THREE.Color();
-const SOCKET_WORLD_POS = new THREE.Vector3();
-const SOCKET_WORLD_QUAT = new THREE.Quaternion();
-const SOCKET_WORLD_SCALE = new THREE.Vector3();
-const SOCKET_FORWARD = new THREE.Vector3();
 const RUNTIME_MESH_BUILD_BUDGET = 8;
-// detectGpu's INTEGRATED_RE misses two real-world shapes that then classify as 'discrete':
-// AMD's integrated branding ("AMD Radeon(TM) Graphics" — the (TM) suffix is AMD's iGPU
-// convention) and unidentified wrappers ("WebKit WebGL"). The MSAA eligibility screen refuses
-// both instead of reclassifying the game-wide tier — detectGpu's verdict also drives
-// pixel-ratio caps and dyn-res floors, which this unit must not retune.
-const POST_MSAA_UNSAFE_RENDERER_RE = /\(tm\)|webkit webgl/i;
-
 // entityVisualCullRadius + drawnCullRadiusForMesh live in ./visualCullRadius.js so the
 // partsLibrary glass mirror measures the same envelope the renderer does.
 export { entityVisualCullRadius };
@@ -1361,12 +1243,15 @@ function needsPacketCargoMesh(entity, mesh) {
   return !file || mounted.combatCargoFile !== file;
 }
 
-function enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, shouldQueue = null) {
-  if (!entity || entity.alive === false || entity._noMesh
-      || queuedIds.has(entity.id)) return false;
+function needsMeshBuild(entity, meshes, queuedIds) {
+  if (!entity || entity.alive === false || entity._noMesh || queuedIds.has(entity.id)) return false;
   const mounted = meshes.get(entity.id);
   if (mounted && !needsPacketCargoMesh(entity, mounted)) return false;
-  if (entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity)) return false;
+  return entity.type !== 'projectile' || !projectileSkipsVisualFactoryMesh(entity);
+}
+
+function enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, shouldQueue = null) {
+  if (!needsMeshBuild(entity, meshes, queuedIds)) return false;
   if (shouldQueue && !shouldQueue(entity)) return false;
   queue.push(entity.id);
   queuedIds.add(entity.id);
@@ -1491,7 +1376,7 @@ export function buildRunContentManifest(state, wavePlan, rows) {
   // bounded weapon catalog rather than only the loadout that happened to be mounted.
   for (const weapon of WEAPONS) if (weapon && weapon.id) weaponIds.add(weapon.id);
   for (const weaponId of weaponIds) {
-    const weapon = WEAPONS.find((entry) => entry && entry.id === weaponId);
+    const weapon = WEAPON_BY_ID.get(weaponId);
     if (weapon) add('projectile', runManifestProjectileSpec(weapon, `run-manifest:projectile:${weapon.id}`), 'bounded-cook-exemplar');
   }
   if (player) add('player', player, 'opening-exact-instance');
@@ -1653,75 +1538,35 @@ function clearRendererMeshLatches(state) {
  * bounded drain always spends the build budget on the nearest deadline first.
  */
 export function enqueueMissingMeshBuilds(entityList, meshes, queuedIds, queue, shouldQueue = null, isUrgent = null, urgencyOf = null) {
-  const it = enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, queue, shouldQueue, isUrgent, urgencyOf);
-  while (!it.next().done) { /* inline drain — identical order */ }
+  return finishRenderSteps(enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, queue, shouldQueue, isUrgent, urgencyOf));
 }
 
-/**
- * Generator twin of enqueueMissingMeshBuilds — yields once per row inside each
- * walk and once per enqueue, so a cook/poll driver can spread the two list-wide
- * classify passes + two sorts across the slice clock instead of paying them
- * inside one task. Pass-local buffers: a suspended instance must not hold the
- * module scratches where a second sync drain could clobber them.
- */
+// Keep buckets local: a second build can run while this pass is parked.
+// Ranked passes grade each unowned candidate once. FIFO passes defer all
+// ownership and camera checks to enqueue so a newly freed boundary can enter.
 export function* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, queue, shouldQueue = null, isUrgent = null, urgencyOf = null, onRowBoundary = null) {
-  // When isUrgent is supplied, urgent candidates (about to cross the glass) drain
-  // ahead of ordinary ones within the same per-frame budget; ships keep their
-  // lead inside each urgency tier.
-  // onRowBoundary runs on each resume after a yield — callers whose shouldQueue/
-  // urgency closures read suspended-scan environment terms re-mint them here so
-  // a multi-beat span stops serving verdicts stamped beats ago.
-  const rowBoundary = typeof onRowBoundary === 'function' ? onRowBoundary : null;
-  const passes = isUrgent ? 2 : 1;
-  const byUrgency = typeof urgencyOf === 'function'
-    ? (a, b) => urgencyOf(a) - urgencyOf(b)
-    : null;
-  // A ship-first FIFO pass needs no relevance verdict before enqueue. Let the build owner
-  // reject mounted, queued and meshless rows first. A parked row can still be graded with
-  // the latest camera and boundary ownership when its enqueue turn arrives.
-  const enqueueFilter = isUrgent || byUrgency ? null : shouldQueue;
-  const scanFilter = enqueueFilter ? null : shouldQueue;
-  const passShips = [];
-  const passOthers = [];
+  const ranked = !!(isUrgent || urgencyOf);
+  const tiers = isUrgent ? [[], [], [], []] : [[], []];
+  const byUrgency = urgencyOf && ((a, b) => urgencyOf(a) - urgencyOf(b));
+  for (const entity of entityList) {
+    yield;
+    onRowBoundary?.();
+    if (!entity || entity.alive === false) continue;
+    if (ranked && (!needsMeshBuild(entity, meshes, queuedIds) || (shouldQueue && !shouldQueue(entity)))) continue;
+    const tier = isUrgent && !isUrgent(entity) ? 2 : 0;
+    tiers[tier + (entity.type === 'ship' ? 0 : 1)].push(entity);
+  }
   let enqueued = 0;
-  for (let pass = 0; pass < passes; pass++) {
-    const urgentPass = isUrgent ? pass === 0 : false;
-    passShips.length = 0;
-    passOthers.length = 0;
-    for (const entity of entityList) {
+  for (const candidates of tiers) {
+    if (byUrgency) candidates.sort(byUrgency);
+    for (const entity of candidates) {
       yield;
-      if (rowBoundary) rowBoundary();
-      if (!entity || entity.alive === false || entity.type !== 'ship') continue;
-      if (scanFilter && !scanFilter(entity)) continue;
-      if (isUrgent && urgentPass !== isUrgent(entity)) continue;
-      passShips.push(entity);
-    }
-    for (const entity of entityList) {
-      yield;
-      if (rowBoundary) rowBoundary();
-      if (!entity || entity.alive === false || entity.type === 'ship') continue;
-      if (scanFilter && !scanFilter(entity)) continue;
-      if (isUrgent && urgentPass !== isUrgent(entity)) continue;
-      passOthers.push(entity);
-    }
-    if (byUrgency) {
-      passShips.sort(byUrgency);
-      passOthers.sort(byUrgency);
-    }
-    for (const entity of passShips) {
-      yield;
-      if (rowBoundary) rowBoundary();
-      if (enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, enqueueFilter)) enqueued += 1;
-    }
-    for (const entity of passOthers) {
-      yield;
-      if (rowBoundary) rowBoundary();
-      if (enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, enqueueFilter)) enqueued += 1;
+      onRowBoundary?.();
+      if (enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, ranked ? null : shouldQueue)) enqueued++;
     }
   }
   return enqueued;
 }
-
 
 // A seam-retained row whose stamped home sector already flipped still earns capped
 // decode starts / boundary-upgrade picks until its radius evict retires it — and the
@@ -1873,6 +1718,98 @@ export function shouldRetainVisibleEntityMesh(entity, mesh, scene = null) {
   if (entity.type !== 'ship' && entity.type !== 'wreck') return false;
   if (scene && mesh.parent !== scene) return false;
   return true;
+}
+
+// One scan per service beat, shared by eviction, upgrade and discovery.
+// A paused generator refreshes before grading against a moved camera.
+function createResidencySweep(owner) {
+  const state = owner.state;
+  const deadlines = new Map();
+  let beat;
+  const sweep = {
+    scan: null, radius: 0, hullRadius: 0,
+    refresh() {
+      if (sweep.scan && owner._residencySweepBeatStamp === beat) return;
+      beat = owner._residencySweepBeatStamp;
+      const scan = sweep.scan = makeHoldExemptScanContext(state);
+      const cam = liveTableCamera(state);
+      sweep.radius = residencyEvictRadius(scan.travelSpeedWu, cam.prefetchZoom, cam.fov, cam.aspect, cam.tilt);
+      sweep.hullRadius = Math.max(sweep.radius, authoredResidencyEvictRadius(scan.travelSpeedWu));
+      deadlines.clear();
+    },
+    tGlass(entity) {
+      let seconds = deadlines.get(entity);
+      if (seconds === undefined) {
+        seconds = entityTimeToGlassSeconds(entity, sweep.scan.env, state);
+        deadlines.set(entity, seconds);
+      }
+      return seconds;
+    },
+  };
+  sweep.refresh();
+  return sweep;
+}
+
+function sectorAdmissionActive(state) {
+  return !!state.render && (state.render.liveSectorGpuAdmission === true
+    || getLoadSession(state).holds.sectorShellAdmission === true);
+}
+
+function departingMesh(entity, state) {
+  const home = entity.homeSectorId || entity.data?.homeSectorId;
+  return !!home && home !== state.world?.currentSectorId && sectorAdmissionActive(state);
+}
+
+// A full repair checks identity and rebinds survivors after building. A
+// distance poll only collects statistics and upgrades its survivors in place.
+// Both defer destruction so one large eviction never blocks the display.
+function* sweepResidentMeshes(owner, sweep, stats, keepResidentSet = false) {
+  const { state } = owner;
+  owner._meshReleaseBatchBegin?.();
+  try {
+    for (const [id, mesh] of owner._meshes) {
+      yield;
+      sweep.refresh();
+      if (stats) stats.meshVisits++;
+      const entity = resolveWorldPresentationEntity(state, id);
+      const current = entity && entity.alive !== false && (stats !== null || presentationMeshMatchesEntity(entity, mesh, state));
+      const evict = current && !keepResidentSet && !sectorAdmissionActive(state)
+        && flightMeshEvictionDue(owner, entity, mesh,
+          entity.type === 'ship' || entity.type === 'wreck' ? sweep.hullRadius : sweep.radius, sweep);
+      if (current && !evict) {
+        if (stats && !departingMesh(entity, state)) queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, sweep.scan);
+        continue;
+      }
+      owner._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
+      if (evict) noteOnGlassResidencyEviction(state, entity);
+      owner._unbindPresentationMesh(id, mesh, true);
+      releaseAsteroidInstancesForEntity(owner._asteroidInstancePool, id);
+      owner.scene.remove(mesh);
+      if (!owner._despawnDisposeQueue) {
+        owner._despawnDisposeQueue = [];
+        owner._despawnDisposeHead = 0;
+      }
+      owner._despawnDisposeQueue.push(mesh);
+      owner._meshes.delete(id);
+      owner._meshesVersion++;
+      clearEntityMeshReference(entity, mesh);
+      if (stats) stats.evicted++;
+    }
+  } finally {
+    owner._meshReleaseBatchEnd?.();
+  }
+
+  const list = [];
+  yield* warmNearbyLedgerRowsSteps(state);
+  yield* collectMeshPresentationEntitiesChunked(state, list);
+  return list;
+}
+
+function* pruneResidencyRecords(owner, list) {
+  if (!owner._pruneMotionTrackerRecords || !residencyPruneSweepDue(owner)) return;
+  yield;
+  if (owner._pruneMotionTrackerRecordsSteps) yield* owner._pruneMotionTrackerRecordsSteps(list);
+  else owner._pruneMotionTrackerRecords(list);
 }
 
 // Both reconciliation paths must agree. The sim can drop a tier ahead of
@@ -2118,8 +2055,7 @@ export function reattachResidentGpuMeshes(owner) {
     owner.state?.render?.loadSession?.opening.requestMeshes?.();
     return 0;
   }
-  const it = reattachResidentGpuMeshesSteps(owner);
-  for (;;) { const step = it.next(); if (step.done) return step.value; }
+  return finishRenderSteps(reattachResidentGpuMeshesSteps(owner));
 }
 
 // Arm the stepped sweep for the paced pump instead of exhausting it inline —
@@ -2161,8 +2097,7 @@ export function* reattachResidentGpuMeshesSteps(owner) {
   let scanned = 0;
   // Matched rows pay _bindPresentationMesh subtree walks — a pure row-count
   // stride can't bound that, so the wall clock yields on a >=2 ms stride too.
-  const reattachNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const reattachNow = renderClockMs;
   let reattachStrideAt = reattachNow();
   // Iterate the live map: a key deleted-then-re-added mid-yield (despawn →
   // respawn, another bind lane) lands at the end and would re-visit the row
@@ -2293,6 +2228,14 @@ const DESPAWN_DISPOSE_BUDGET_MS = 2;
 // the glTF compile drain and the depth arm already carry.
 const DESPAWN_DISPOSE_LEDGER_MAX_SKIPS = 2;
 
+// Keep one cursor through every yield. Restarting a chunked walk here can
+// spin on its first batch forever during synchronous recovery.
+function finishRenderSteps(iterator) {
+  let step;
+  do { step = iterator.next(); } while (!step.done);
+  return step.value;
+}
+
 // The sync twin a degraded drive falls back to can throw on the same pathology
 // that killed the stepped walk — it is the pre-Steps code, not new logic. Log
 // once and keep the caller's partial result instead of letting the twin's
@@ -2364,7 +2307,7 @@ function tailFrameMembraneSync() {
 }
 function tailActivityFrame() {
   const state = this.state;
-  publishActivityFrame(this, getActivityFrame(state));
+  publishActivityFrame(this, getRenderActivityFrame(state));
   this._activityFrameTick = Number.isInteger(state.tick) ? state.tick : -1;
   this._activityFrameIndexVersion = entityIndexVersion(state);
   this._activityFrameListLen = state.entityList?.length ?? -1;
@@ -2385,16 +2328,13 @@ function enqueueInboundMeshes(owner, world) {
   for (let i = 0; i < dirtyCount; i++) {
     const slot = dirtySlots[i];
     if (world.meshRefs[slot] || world.doomed[slot]) continue;
-    const entry = world.visCache[slot];
+    const entry = world.discoveryCells[slot] ||= {};
     const x = Math.floor(world.x[slot] / RESIDENCY_DISCOVERY_STEP);
     const z = Math.floor(world.z[slot] / RESIDENCY_DISCOVERY_STEP);
-    if (entry.activityX === x && entry.activityZ === z
-        && entry.activityGeneration === world.slotGenerations[slot]
-        && entry.activityRevision === world.visualRevisions[slot]) continue;
-    entry.activityX = x;
-    entry.activityZ = z;
-    entry.activityGeneration = world.slotGenerations[slot];
-    entry.activityRevision = world.visualRevisions[slot];
+    if (entry.x === x && entry.z === z && entry.revision === world.visualRevisions[slot]) continue;
+    entry.x = x;
+    entry.z = z;
+    entry.revision = world.visualRevisions[slot];
     const id = world.entityIds[slot];
     if (owner._meshBuildQueuedIds.has(id)) continue;
     const mounted = owner._meshes.get(id);
@@ -2506,8 +2446,7 @@ function flushDisposeQueueLane(owner, queueField, headField) {
 function drainDisposeQueueLane(owner, queueField, headField, iterField, ledgerField, budgetMs) {
   const queue = owner && owner[queueField];
   if (!queue || owner[headField] >= queue.length) return 0;
-  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const now = renderClockMs;
   // Backlog-aware escalation: push rate is O(1) per corpse while per-frame
   // drain cost stays bounded, so under a sustained despawn storm the queue
   // (and the GL memory it retains) grows linearly. Double the per-frame budget
@@ -2671,8 +2610,7 @@ function driveProtectedFirstFlightDrain(owner, skipSweptDiscovery = false) {
       ? owner._drainProtectedFirstFlightBuilds(skipSweptDiscovery) : 0;
   }
   const drainEpoch = serviceFaultEpoch(owner.state);
-  const drainClockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const drainClockNow = renderClockMs;
   // Bounded in-epoch retry, same contract as the flight reconcile/poll lanes:
   // a transient fault heals in ~1 s instead of leaving exempt repartitions
   // parked for the whole enter; a persistent fault still parks.
@@ -3187,9 +3125,60 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
   return census;
 }
 
+function renderClockMs() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now() : Date.now();
+}
+
+// All residency generators share the same frame budget and must get one
+// step even on a busy frame. Only the loading recovery pass gets 16 ms.
+// Never clear a successor installed by the finishing step.
+function advanceResidencySlice(holder, field, degraded = false) {
+  const start = renderClockMs();
+  try {
+    do {
+      const it = holder[field];
+      if (!it) return false;
+      if (it.next().done) {
+        if (holder[field] !== it) return false;
+        holder[field] = null;
+        return true;
+      }
+    } while (renderClockMs() - start < (degraded ? 16 : 4)
+      && (degraded || pacedFrameSpend() < PACED_FRAME_BUDGET_MS));
+    return false;
+  } finally {
+    notePacedFrameSpend(renderClockMs() - start);
+  }
+}
+
+// The epoch is part of the retry key. A bad sector can never disable
+// a later arrival or strand a repair across a save restore.
+function recordResidencyRetry(owner, prefix, epoch, lane, error) {
+  const failures = owner[prefix + 'FaultEpoch'] === epoch
+    ? (owner[prefix + 'FaultRetries'] | 0) + 1 : 1;
+  owner[prefix + 'FaultEpoch'] = epoch;
+  owner[prefix + 'FaultRetries'] = failures;
+  owner[prefix + 'RetryAt'] = renderClockMs() + 1000;
+  noteLaneFault(owner.state, lane, failures >= 3);
+  laneWarn(owner.state, lane, '[render] ' + lane + (failures >= 3 ? ' parked until next enter' : ' will retry'), error);
+}
+
+function advanceMeshReconcile(owner) {
+  owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
+  try {
+    if (advanceResidencySlice(owner, '_reconcileIter', owner._reconcileDegraded === true)) {
+      owner._reconcileEpoch = owner._reconcileKeepGpu = owner._reconcileDegraded = null;
+    }
+  } catch (error) {
+    abandonReconcile(owner);
+    owner._meshReconcileDirty = true;
+    recordResidencyRetry(owner, '_reconcile', serviceFaultEpoch(owner.state), 'residencyReconcile', error);
+  }
+}
+
 export function serviceRenderMeshResidency(owner, frameDt) {
-  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const now = renderClockMs;
   const liveLaneStarted = now();
   drainDespawnDisposeQueue(owner);
   // The warm lane drains only what the live lane left of the shared corpse
@@ -3273,32 +3262,15 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       if (owner._residentReattachIter._remap !== liveReattachRemap) {
         mintResidentReattachSweep(owner);
       }
-      const sweepStart = now();
-      for (;;) {
-        const iterator = owner._residentReattachIter;
-        if (!iterator) break;
-        let step;
-        try {
-          step = iterator.next();
-        } catch (err) {
-          // Park the lane for this enter rather than rethrowing through the
-          // service tail — the mint gate above re-arms on the next serial.
-          // Close the suspended generator like the sibling lanes.
-          closeCookStepsIter(owner._residentReattachIter);
-          owner._residentReattachIter = null;
-          owner._residentReattachFaultEpoch = serviceFaultEpoch(st);
-          noteLaneFault(st, 'residentReattach', true);
-          laneWarn(st, 'residentReattach', '[render] resident reattach sweep faulted; parked until the next enter', err);
-          break;
-        }
-        if (step.done) {
-          if (owner._residentReattachIter === iterator) owner._residentReattachIter = null;
-          break;
-        }
-        if (now() - sweepStart >= 4
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
+      try {
+        advanceResidencySlice(owner, '_residentReattachIter');
+      } catch (err) {
+        closeCookStepsIter(owner._residentReattachIter);
+        owner._residentReattachIter = null;
+        owner._residentReattachFaultEpoch = serviceFaultEpoch(st);
+        noteLaneFault(st, 'residentReattach', true);
+        laneWarn(st, 'residentReattach', '[render] resident reattach failed until the next enter', err);
       }
-      notePacedFrameSpend(now() - sweepStart);
     }
     // A sweep that faulted this epoch reads "done" (iter === null) to the
     // reconcile mint gate below — reconcile would release every dead-id mesh
@@ -3315,7 +3287,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
         const it = reattachResidentGpuMeshesSteps(owner);
         it._remap = st.mode === 'loading' && st.sessionEntityIdRemap instanceof Map
           ? st.sessionEntityIdRemap : null;
-        for (;;) { if (it.next().done) break; }
+        finishRenderSteps(it);
       });
       const twinElapsed = now() - twinStart;
       if (twinElapsed > 0) noteForcedFrameSpend(twinElapsed);
@@ -3400,51 +3372,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       if (owner._reconcileEpoch !== liveEpoch) {
         abandonReconcile(owner);
         owner._meshReconcileDirty = true;
-      } else {
-        owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
-        const reconcileSliceStart = now();
-        for (;;) {
-          const iterator = owner._reconcileIter;
-          if (!iterator) break;
-          let step;
-          try {
-            step = iterator.next();
-          } catch (err) {
-            // Re-request so the dropped pass still retries on the next
-            // enter — but park the lane for this one instead of rethrowing
-            // into every service tick of the keep-gpu window.
-            abandonReconcile(owner);
-            owner._meshReconcileDirty = true;
-            const reconcileFaultEpoch = serviceFaultEpoch(st);
-            if (owner._reconcileFaultEpoch !== reconcileFaultEpoch) owner._reconcileFaultRetries = 0;
-            owner._reconcileFaultEpoch = reconcileFaultEpoch;
-            owner._reconcileFaultRetries = (owner._reconcileFaultRetries | 0) + 1;
-            owner._reconcileRetryAt = now() + 1000;
-            noteLaneFault(st, 'residencyReconcile',
-              (owner._reconcileFaultRetries | 0) >= 3);
-            laneWarn(st, 'residencyReconcile', '[render] mesh reconcile drive failed; parked until the next enter', err);
-            break;
-          }
-          if (step.done) {
-            if (owner._reconcileIter === iterator) {
-              owner._reconcileIter = null;
-              owner._reconcileEpoch = null;
-              owner._reconcileKeepGpu = null;
-              owner._reconcileDegraded = null;
-            }
-            break;
-          }
-          // A degrade-minted iter is the keepGpu rescue lane itself — pace it
-          // at an escalated slice per shell tick and keep it off the presented
-          // ledger consult (a busy stretch otherwise pauses the rescue back
-          // toward the ~210 s gate it exists to beat).
-          const degradeSlice = owner._reconcileDegraded === true ? 16 : 4;
-          if (now() - reconcileSliceStart >= degradeSlice
-              || (owner._reconcileDegraded !== true
-                && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) break;
-        }
-        notePacedFrameSpend(now() - reconcileSliceStart);
-      }
+      } else advanceMeshReconcile(owner);
     }
     if (owner._meshBuildQueueHead < owner._meshBuildQueue.length) owner._drainPendingMeshBuilds();
     return 'session-recook-keep-gpu';
@@ -3700,26 +3628,12 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   // its O(assets) walk plus the release/dispose tail used to land inside one
   // presented frame on exactly the post-jump warm tails it exists to reclaim.
   if (owner._cacheLeaseIter) {
-    const leaseSliceStart = now();
-    for (;;) {
-      const iterator = owner._cacheLeaseIter;
-      if (!iterator) break;
-      let step;
-      try {
-        step = iterator.next();
-      } catch (_) {
-        try { iterator.return?.(); } catch (_) { /* best effort */ }
-        owner._cacheLeaseIter = null;
-        break;
-      }
-      if (step.done) {
-        if (owner._cacheLeaseIter === iterator) owner._cacheLeaseIter = null;
-        break;
-      }
-      if (now() - leaseSliceStart >= 4
-          || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
+    try {
+      advanceResidencySlice(owner, '_cacheLeaseIter');
+    } catch {
+      closeCookStepsIter(owner._cacheLeaseIter);
+      owner._cacheLeaseIter = null;
     }
-    notePacedFrameSpend(now() - leaseSliceStart);
   }
   // The sector:exit cache cleanup rides the same paced slice clock — it used
   // to pay two O(assets x owners) census passes plus their release/dispose
@@ -3727,104 +3641,69 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   // No epoch guard here: the cleanup exists precisely to drain across the
   // enterSerial seam, so it must not be dropped when the serial flips.
   if (owner._sectorExitCleanupIter) {
-    const exitSliceStart = now();
-    for (;;) {
-      const iterator = owner._sectorExitCleanupIter;
-      if (!iterator) break;
-      let step;
-      try {
-        step = iterator.next();
-      } catch (err) {
-        noteLaneFault(owner.state, 'sectorExitCleanup');
-        laneWarn(owner.state, 'sectorExitCleanup', '[render] sector-exit cleanup iterator faulted; dropped', err);
-        try { iterator.return?.(); } catch (_) { /* best effort */ }
-        try { iterator.onAbandoned?.(); } catch (_) { /* best effort */ }
-        // A fault in the primary leg used to forfeit the never-started post-dispatch
-        // leg with it — its cache-only rows then sat resident until the decay sweep's
-        // age/byte gates. Re-mint just that leg once; a post-dispatch fault drops the
-        // drive for real (the 10s decay sweep is the documented backstop).
-        if (owner._sectorExitCleanupPendingPost) {
-          owner._sectorExitCleanupPendingPost = false;
-          const residency = owner._assetResidency;
-          const postLeg = residency
-            && typeof residency.releaseUnreferencedCacheOwnersSteps === 'function'
-            ? residency.releaseUnreferencedCacheOwnersSteps(
-              owner._sectorExitCleanupPostReason || 'sector-exit-cache-only:post-dispatch')
-            : null;
-          // A faulted primary leg forfeits leg 3 with it — the over-ceiling state
-          // then sits unenforced until the next seam. Chain the enforce behind the
-          // re-minted post-dispatch leg exactly as the clean fused iterator does,
-          // with the same per-leg guards: a post-dispatch fault drops only itself.
-          const enforceLeg = residency
-            && typeof residency.enforceBudgetSteps === 'function'
-            ? () => residency.enforceBudgetSteps('gpu')
-            : null;
-          const dropLeg = (err, leg) => {
-            noteLaneFault(owner.state, 'sectorExitCleanup');
-            laneWarn(owner, 'sectorExitCleanup',
-              `[render] sector-exit cleanup re-minted ${leg} leg faulted; dropped`, err);
-          };
-          owner._sectorExitCleanupIter = postLeg || enforceLeg
-            ? (function* () {
-              if (postLeg) {
-                try { yield* postLeg; } catch (err) { dropLeg(err, 'post-dispatch'); }
-              }
-              if (enforceLeg) {
-                try { yield* enforceLeg(); } catch (err) { dropLeg(err, 'enforce'); }
-              }
-            })()
-            : null;
-        } else {
-          owner._sectorExitCleanupIter = null;
-        }
-        break;
+    const iterator = owner._sectorExitCleanupIter;
+    try {
+      advanceResidencySlice(owner, '_sectorExitCleanupIter');
+    } catch (err) {
+      noteLaneFault(owner.state, 'sectorExitCleanup');
+      laneWarn(owner.state, 'sectorExitCleanup', '[render] sector-exit cleanup iterator faulted; dropped', err);
+      try { iterator.return?.(); } catch (_) { /* best effort */ }
+      try { iterator.onAbandoned?.(); } catch (_) { /* best effort */ }
+      // A fault in the primary leg used to forfeit the never-started post-dispatch
+      // leg with it — its cache-only rows then sat resident until the decay sweep's
+      // age/byte gates. Re-mint just that leg once; a post-dispatch fault drops the
+      // drive for real (the 10s decay sweep is the documented backstop).
+      if (owner._sectorExitCleanupPendingPost) {
+        owner._sectorExitCleanupPendingPost = false;
+        const residency = owner._assetResidency;
+        const postLeg = residency
+          && typeof residency.releaseUnreferencedCacheOwnersSteps === 'function'
+          ? residency.releaseUnreferencedCacheOwnersSteps(
+            owner._sectorExitCleanupPostReason || 'sector-exit-cache-only:post-dispatch')
+          : null;
+        // A faulted primary leg forfeits leg 3 with it — the over-ceiling state
+        // then sits unenforced until the next seam. Chain the enforce behind the
+        // re-minted post-dispatch leg exactly as the clean fused iterator does,
+        // with the same per-leg guards: a post-dispatch fault drops only itself.
+        const enforceLeg = residency
+          && typeof residency.enforceBudgetSteps === 'function'
+          ? () => residency.enforceBudgetSteps('gpu')
+          : null;
+        const dropLeg = (err, leg) => {
+          noteLaneFault(owner.state, 'sectorExitCleanup');
+          laneWarn(owner, 'sectorExitCleanup',
+            `[render] sector-exit cleanup re-minted ${leg} leg faulted; dropped`, err);
+        };
+        owner._sectorExitCleanupIter = postLeg || enforceLeg
+          ? (function* () {
+            if (postLeg) {
+              try { yield* postLeg; } catch (err) { dropLeg(err, 'post-dispatch'); }
+            }
+            if (enforceLeg) {
+              try { yield* enforceLeg(); } catch (err) { dropLeg(err, 'enforce'); }
+            }
+          })()
+          : null;
+      } else {
+        owner._sectorExitCleanupIter = null;
       }
-      if (step.done) {
-        if (owner._sectorExitCleanupIter === iterator) owner._sectorExitCleanupIter = null;
-        break;
-      }
-      if (now() - exitSliceStart >= 4
-          || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
     }
-    notePacedFrameSpend(now() - exitSliceStart);
   }
-  // The arrival roster minted by the sector:enter emit rides the same paced
-  // slice clock — each yield is a bounded scan segment, so a few beats after
-  // the enter the roster/reserve stamps land complete instead of the whole
-  // O(entityList)+O(field.rocks) walk landing inside the emit tail.
-  if (getLoadSession(owner).roster.arrivalIter) {
-    if (owner.state && owner.state.mode === 'flight') {
-      const rosterSliceStart = now();
-      for (;;) {
-        const iterator = getLoadSession(owner).roster.arrivalIter;
-        if (!iterator) break;
-        let step;
-        try {
-          step = iterator.next();
-        } catch (err) {
-          closeCookStepsIter(iterator);
-          getLoadSession(owner).roster.arrivalIter = null;
-          // The roster publish is telemetry-only, but the minted-once-per-enter
-          // tail owns the asteroid capacity reserve — flag a reserve-only pass
-          // so one transient fault can't strand it for the whole sector.
-          owner._arrivalReservePending = true;
-          noteLaneFault(owner.state, 'arrivalRoster');
-          laneWarn(owner.state, 'arrivalRoster', '[render] arrival roster drive failed; flagging the capacity reserve', err);
-          break;
-        }
-        if (step.done) {
-          if (getLoadSession(owner).roster.arrivalIter === iterator) getLoadSession(owner).roster.arrivalIter = null;
-          break;
-        }
-        if (now() - rosterSliceStart >= 4
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-      }
-      notePacedFrameSpend(now() - rosterSliceStart);
+  const roster = getLoadSession(owner).roster;
+  if (roster.arrivalIter) {
+    if (owner.state?.mode !== 'flight') {
+      closeCookStepsIter(roster.arrivalIter);
+      roster.arrivalIter = null;
     } else {
-      // The roster belongs to the flight emit that minted it; a mode flip makes
-      // the stale publish useless — the transition clears the fields anyway.
-      try { getLoadSession(owner).roster.arrivalIter.return(); } catch (_) { /* best effort */ }
-      getLoadSession(owner).roster.arrivalIter = null;
+      try {
+        advanceResidencySlice(roster, 'arrivalIter');
+      } catch (err) {
+        closeCookStepsIter(roster.arrivalIter);
+        roster.arrivalIter = null;
+        owner._arrivalReservePending = true;
+        noteLaneFault(owner.state, 'arrivalRoster');
+        laneWarn(owner.state, 'arrivalRoster', '[render] arrival roster failed, retrying capacity reserve', err);
+      }
     }
   }
   // Reserve-only retry after a roster drive fault: the reserve tallies
@@ -3865,36 +3744,14 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     }
   }
   if (owner._arrivalReserveIter) {
-    const reserveSliceStart = now();
-    for (;;) {
-      const iterator = owner._arrivalReserveIter;
-      if (!iterator) break;
-      let step;
-      try {
-        step = iterator.next();
-      } catch (err) {
-        closeCookStepsIter(owner._arrivalReserveIter);
-        owner._arrivalReserveIter = null;
-        if (owner._arrivalReserveFaultEpoch !== arrivalLiveEpoch) {
-          owner._arrivalReserveFaultRetries = 0;
-        }
-        owner._arrivalReserveFaultEpoch = arrivalLiveEpoch;
-        owner._arrivalReserveFaultRetries = (owner._arrivalReserveFaultRetries | 0) + 1;
-        owner._arrivalReserveRetryAt = now() + 1000;
-        noteLaneFault(owner.state, 'arrivalReserve',
-          (owner._arrivalReserveFaultRetries | 0) >= 3);
-        owner._arrivalReservePending = true;
-        laneWarn(owner.state, 'arrivalReserve', '[render] arrival capacity reserve failed; retrying under cooldown', err);
-        break;
-      }
-      if (step.done) {
-        if (owner._arrivalReserveIter === iterator) owner._arrivalReserveIter = null;
-        break;
-      }
-      if (now() - reserveSliceStart >= 4
-          || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
+    try {
+      advanceResidencySlice(owner, '_arrivalReserveIter');
+    } catch (error) {
+      closeCookStepsIter(owner._arrivalReserveIter);
+      owner._arrivalReserveIter = null;
+      owner._arrivalReservePending = true;
+      recordResidencyRetry(owner, '_arrivalReserve', arrivalLiveEpoch, 'arrivalReserve', error);
     }
-    notePacedFrameSpend(now() - reserveSliceStart);
   }
   // A retained reconcile or poll can spend this frame walking rows without enqueueing any.
   // Give an empty queue its current-glass slice before either early return. A nonempty queue
@@ -3940,55 +3797,8 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     }
     if (owner._reconcileIter) {
       reconcileWorked = true;
-      // Once per pump invocation: a suspended sweep re-mints its scan env on
-      // resume under a newer stamp (the refreshOnNewerBeat mechanism).
-      owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
-      const reconcileSliceStart = now();
-      for (;;) {
-        const iterator = owner._reconcileIter;
-        if (!iterator) break;
-        let step;
-        try {
-          step = iterator.next();
-        } catch (err) {
-          // A throwing pass must not leave a closed iterator parked — next
-          // frame would read done and treat a partial sweep as complete.
-          // Re-dirty so the dropped pass retries next enter; the fault stamp
-          // parks it for this one instead of rethrowing into every frame.
-          abandonReconcile(owner);
-          owner._meshReconcileDirty = true;
-          const reconcileFaultEpoch = serviceFaultEpoch(owner.state);
-          if (owner._reconcileFaultEpoch !== reconcileFaultEpoch) owner._reconcileFaultRetries = 0;
-          owner._reconcileFaultEpoch = reconcileFaultEpoch;
-          owner._reconcileFaultRetries = (owner._reconcileFaultRetries | 0) + 1;
-          owner._reconcileRetryAt = now() + 1000;
-          noteLaneFault(owner.state, 'residencyReconcile',
-            (owner._reconcileFaultRetries | 0) >= 3);
-          laneWarn(owner.state, 'residencyReconcile', '[render] mesh reconcile drive failed; parked until the next enter', err);
-          break;
-        }
-        if (step.done) {
-          if (owner._reconcileIter === iterator) {
-            owner._reconcileIter = null;
-            owner._reconcileEpoch = null;
-            owner._reconcileKeepGpu = null;
-          }
-          break;
-        }
-        // Private 4ms clock plus the shared paced ledger — a frame that already
-        // spent its paced budget doesn't get this slicer's whole wallet too.
-        // The check sits post-step so every frame still advances ≥1 pass.
-        if (now() - reconcileSliceStart >= 4
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-      }
-      // Completing slices debit too — the ledger is the frame's spend record, not
-      // a suspension receipt.
-      notePacedFrameSpend(now() - reconcileSliceStart);
+      advanceMeshReconcile(owner);
     }
-    // A reconcile frame used to return before draining, so every poll cadence spent
-    // a whole build budget on bookkeeping and queued work waited a frame per poll.
-    // The drain is budgeted and the late-present gate already throttles it on heavy
-    // frames, so fold the drain into the same frame instead of stranding it.
     if (owner._meshBuildQueueHead < owner._meshBuildQueue.length) owner._drainPendingMeshBuilds();
     // A dirty flag banked behind the fault-epoch park mints no work — returning
     // 'full' would starve the residency poll for the rest of the epoch, so a
@@ -4014,39 +3824,12 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     }
     if (owner._residencyPollIter) {
       owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
-      const pollSliceStart = now();
-      for (;;) {
-        const iterator = owner._residencyPollIter;
-        if (!iterator) break;
-        let step;
-        try {
-          step = iterator.next();
-        } catch (err) {
-          // Parked for this enter the same way the reconcile lane is — the
-          // next poll cadence after a fresh serial re-mints.
-          abandonResidencyPoll(owner);
-          const pollFaultEpoch = serviceFaultEpoch(owner.state);
-          if (owner._residencyPollFaultEpoch !== pollFaultEpoch) owner._residencyPollFaultRetries = 0;
-          owner._residencyPollFaultEpoch = pollFaultEpoch;
-          owner._residencyPollFaultRetries = (owner._residencyPollFaultRetries | 0) + 1;
-          owner._residencyPollRetryAt = now() + 1000;
-          noteLaneFault(owner.state, 'residencyPoll',
-            (owner._residencyPollFaultRetries | 0) >= 3);
-          laneWarn(owner.state, 'residencyPoll', '[render] residency poll drive failed; parked until the next enter', err);
-          break;
-        }
-        if (step.done) {
-          if (owner._residencyPollIter === iterator) {
-            owner._residencyPollIter = null;
-            owner._residencyPollEpoch = null;
-          }
-          break;
-        }
-        if (now() - pollSliceStart >= 4
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
+      try {
+        if (advanceResidencySlice(owner, '_residencyPollIter')) owner._residencyPollEpoch = null;
+      } catch (error) {
+        abandonResidencyPoll(owner);
+        recordResidencyRetry(owner, '_residencyPoll', serviceFaultEpoch(owner.state), 'residencyPoll', error);
       }
-      // Completing slices debit too — see the reconcile pump above.
-      notePacedFrameSpend(now() - pollSliceStart);
     }
     if (owner._meshBuildQueueHead < owner._meshBuildQueue.length) owner._drainPendingMeshBuilds();
     return 'poll';
@@ -4170,8 +3953,7 @@ function* holdExemptDegradeWalk(owner, state, evaluator) {
 }
 
 function driveHoldExemptDegrade(owner, state, sliceMs) {
-  const clock = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const clock = renderClockMs;
   const started = clock();
   const degradeEpoch = serviceFaultEpoch(state);
   if (owner._holdExemptDegradeEpoch !== degradeEpoch) {
@@ -4207,7 +3989,7 @@ function driveHoldExemptDegrade(owner, state, sliceMs) {
           owner._meshBuildQueue,
           evaluator,
           null, null);
-        for (;;) { if (kickDecodeRunwayAssetsSteps(owner, entities).next().done) break; }
+        finishRenderSteps(kickDecodeRunwayAssetsSteps(owner, entities));
         owner._holdExemptRepartition = true;
         return built;
       }, 0);
@@ -4328,8 +4110,7 @@ function enqueueHoldExemptMeshBuildsSliced(owner, sliceMs) {
     abandonHoldExemptCollect(owner);
     iterator = null;
   }
-  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const now = renderClockMs;
   // Mint before the first refill: the spatial ledger query is the collect's biggest
   // single step — debited inside this beat's slice instead of stacked off-clock.
   const started = now();
@@ -4725,13 +4506,6 @@ function entityRidesConcealed(entity, state = null) {
   return !!(live && live !== entity && live.data && live.data.ridingContainerId != null);
 }
 
-function entityInsideContactHorizon(entity, state, root) {
-  // One band, two callers: the submit pass and the build/ordering deadline lane. A body
-  // closing fast is already owed its mesh before it crosses the static 600 wu disc, and
-  // the submit pass used to be the stricter of the two. Keep them identical.
-  return entityInsideNearSolidDeadlineBand(entity, state, root);
-}
-
 function entityIsOnDeadlineGlass(entity, state) {
   if (!entity || entity.alive === false || !state) return false;
   if (entityIsExplicitRenderFocus(entity, state)) return true;
@@ -4757,6 +4531,14 @@ function entityIsOnDeadlineGlass(entity, state) {
   )) === TABLE_BAND.GLASS;
 }
 
+// A fitted radius can require checking ten components of every fitted
+// part. Contact collection, view selection and submission share one read
+// per rigid body, only for the duration of a synchronous sweep.
+function sweepRadius(entity, mesh, radii, slot) {
+  if (!radii || !mesh) return entityVisualCullRadius(entity, mesh || entity.mesh);
+  return radii[slot] || (radii[slot] = entityVisualCullRadius(entity, mesh));
+}
+
 /**
  * Predictive pre-admission (E6). A body that will be on the glass inside the 2 s horizon is
  * admission-urgent even when its current position is still outside the glass rectangle:
@@ -4764,18 +4546,22 @@ function entityIsOnDeadlineGlass(entity, state) {
  * existing approach-aware time-to-glass query (relative velocity, ledger rows, camera lead) so
  * there is one predictor, not two.
  */
-export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
+export function entityInsideNearSolidDeadlineBand(entity, state, root = null, knownPlayer = null,
+  radii = null, slot = -1) {
   if (!entity || entity.alive === false || entity.collides === false || !state
       || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
-  const player = playerEntityForRenderState(state);
-  if (!player || !player.pos || !entity.pos) return false;
+  const player = knownPlayer || playerEntityForRenderState(state);
+  if (!player?.pos || !entity.pos) return false;
   const dx = (Number(entity.pos.x) || 0) - (Number(player.pos.x) || 0);
   const dz = (Number(entity.pos.z) || 0) - (Number(player.pos.z) || 0);
+  // Solids inside the contact disc need neither a normalized closing speed
+  // nor a measured envelope. Keep the exact boundary check below.
+  if (dx * dx + dz * dz < STREAM_CENSUS_CONTACT_WU * STREAM_CENSUS_CONTACT_WU) return true;
   const distance = Math.hypot(dx, dz);
   if (!Number.isFinite(distance)) return false;
   // Every ship in a Swarm hall is inside this disc: answer before measuring its drawn envelope.
   if (distance <= STREAM_CENSUS_CONTACT_WU) return true;
-  const radius = Math.max(0, Number(entityVisualCullRadius(entity, root || entity.mesh)) || Number(entity.radius) || 0);
+  const radius = Math.max(0, Number(sweepRadius(entity, root, radii, slot)) || Number(entity.radius) || 0);
   if (distance <= radius) return true;
   const relVx = (Number(player.vel && player.vel.x) || 0) - (Number(entity.vel && entity.vel.x) || 0);
   const relVz = (Number(player.vel && player.vel.z) || 0) - (Number(entity.vel && entity.vel.z) || 0);
@@ -4797,9 +4583,10 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
  * so membership is computed here and handed to the query, which stays the only owner of
  * the visible set.
  */
-function collectContactHorizonIds(owner, world) {
+function collectContactHorizonIds(owner, world, radii) {
   const state = owner.state;
-  const target = owner._contactHorizonIds ||= new Set();
+  let target = owner._contactHorizonIds;
+  if (target?.world !== world) target = owner._contactHorizonIds = createContactSlots(world);
   target.clear();
   if (state.mode === 'menu') return target;
   const player = playerEntityForRenderState(state);
@@ -4808,7 +4595,7 @@ function collectContactHorizonIds(owner, world) {
   // Share the presentation grid. Static bodies can enter the band by the
   // player's travel alone. Keep fast closing bodies outside that rectangle
   // on the same slot generations as the pose feed, even on a held picture.
-  const candidates = owner._contactSlots ||= [];
+  const candidates = target.slots;
   const movers = owner._contactMovers ||= new Set();
   const reset = owner._contactWorld !== world || owner._contactSector !== state.world?.enterSerial
     || getWorldFrame().jumped;
@@ -4825,7 +4612,6 @@ function collectContactHorizonIds(owner, world) {
         && STREAM_CENSUS_SOLID_TYPES.has(entity.type)) movers.add(slot);
     else movers.delete(slot);
   }
-  candidates.length = 0;
   const x = player.pos.x, z = player.pos.z;
   const reach = Math.max(STREAM_CENSUS_CONTACT_WU, world.maxRadius
     + Math.hypot(player.vel?.x || 0, player.vel?.z || 0) * RESIDENCY_LOOKAHEAD_S);
@@ -4834,11 +4620,20 @@ function collectContactHorizonIds(owner, world) {
     if (!world.alive[slot]) movers.delete(slot);
     else if (Math.abs(world.x[slot] - x) > reach || Math.abs(world.z[slot] - z) > reach) candidates.push(slot);
   }
+  // Compact in place. A mover can also be in the grid's outermost cells.
+  const marks = target.marks;
+  let countInside = 0;
   for (let i = 0; i < candidates.length; i++) {
     const slot = candidates[i], entity = world.entityRefs[slot];
-    if (!entity || entity.id === state.playerId) continue;
-    if (entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot])) target.add(entity.id);
+    if (marks[slot] || !entity || entity.id === state.playerId) continue;
+    const inside = entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot], player, radii, slot);
+    marks[slot] = inside ? 1 : -1;
+    if (inside) {
+      target.ids.push(entity.id);
+      candidates[countInside++] = slot;
+    }
   }
+  candidates.length = countInside;
   return target;
 }
 
@@ -5022,12 +4817,28 @@ export function promoteOnGlassPipelineLatch(owner, mesh) {
  * about to stop the drain with glass work still buried — the inside-that-window
  * promotion the poll cannot see yet.
  */
-// Stepped twin of hoistDeadlineGlassMeshBuilds: the O(tail) verdict scan yields
-// every `rowsPerSlice` rows so the drain's gate and budget-trip steps stay
-// bounded — a refused start used to pay the whole tail scan inside one next()
-// on every heavy frame. Same stable partition, same glassCount return.
+// Reprioritize only ids still pending. While a scan was paused another
+// drain may have consumed, appended or requeued rows, or replaced the queue.
+// The live tail sets ambient order and collapses requeued duplicates.
+function promoteMeshBuilds(owner, queue, priority) {
+  if (queue !== owner._meshBuildQueue) return 0;
+  const head = owner._meshBuildQueueHead | 0;
+  const pending = new Set();
+  for (let i = head; i < queue.length; i++) {
+    const id = queue[i];
+    if (!owner._meshBuildQueuedIds || owner._meshBuildQueuedIds.has(id)) pending.add(id);
+  }
+  queue.length = head;
+  for (const id of priority) if (pending.delete(id)) queue.push(id);
+  const promoted = queue.length - head;
+  for (const id of pending) queue.push(id);
+  return promoted;
+}
+
+// A scan can pause across a queue reorder, a concurrent drain or a world
+// transition. Memoize by id and commit only against the current live tail.
 export function* hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, rowsPerSlice = 256, inFrameOnly = false) {
-  const queue = owner && owner._meshBuildQueue;
+  const queue = owner?._meshBuildQueue;
   if (!queue) return false;
   const head = owner._meshBuildQueueHead | 0;
   if (head >= queue.length) return 0;
@@ -5036,138 +4847,54 @@ export function* hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, rowsPerSl
   const admission = render?.admissionRunGeneration;
   const enter = world?.enterSerial;
   const context = state.contextRestoreSeq;
+  const every = Math.max(1, Math.floor(Number(rowsPerSlice) || 1));
   const scan = makeHoldExemptScanContext(state);
-  const verdicts = verdictMemo instanceof Map ? verdictMemo : new Map();
-  const classify = (id) => {
-    const cached = verdicts.get(id);
+  const verdicts = verdictMemo instanceof Map ? verdictMemo : queue.length - head >= every ? new Map() : null;
+  const visible = inFrameOnly ? entityIsOnInFrameGlassScan : entityIsOnDeadlineGlassScan;
+  const classify = id => {
+    const cached = verdicts?.get(id);
     if (cached !== undefined) return cached;
-    const entity = resolveWorldPresentationEntity(state, id);
-    const glass = inFrameOnly ? entityIsOnInFrameGlassScan(entity, state, scan)
-      : entityIsOnDeadlineGlassScan(entity, state, scan);
-    verdicts.set(id, glass);
+    const glass = visible(resolveWorldPresentationEntity(state, id), state, scan);
+    verdicts?.set(id, glass);
     return glass;
   };
-  const every = Math.max(1, Math.floor(Number(rowsPerSlice) || 1));
-  let glassCount = 0;
-  let reordered = false;
-  let seenNonGlass = false;
-  let sinceYield = 0;
-  let yielded = false;
-  for (let i = head; i < queue.length; i++) {
-    sinceYield += 1;
-    if (sinceYield >= every) {
-      sinceYield = 0;
-      yielded = true;
-      yield;
+  if (queue.length - head >= every) {
+    for (let i = head; i < queue.length; i++) {
+      if ((i - head + 1) % every === 0) yield;
+      classify(queue[i]);
     }
-    if (classify(queue[i])) {
-      glassCount++;
-      if (seenNonGlass) reordered = true;
-    } else seenNonGlass = true;
+    if (owner._meshBuildQueue !== queue || owner.state !== state || state.render !== render || state.world !== world
+        || render?.admissionRunGeneration !== admission || world?.enterSerial !== enter
+        || state.contextRestoreSeq !== context) return false;
   }
-  if (owner._meshBuildQueue !== queue || owner.state !== state || state.render !== render || state.world !== world
-      || render?.admissionRunGeneration !== admission || world?.enterSerial !== enter
-      || state.contextRestoreSeq !== context) return false;
-  if (reordered || yielded) {
-    // A second drain can consume or reorder the shared queue during a yield.
-    // An apparently ordered scan can have counted one ID twice and missed another.
-    // Count and partition the current pending IDs using the verdict for each ID.
-    const liveHead = owner._meshBuildQueueHead | 0;
-    const queued = owner._meshBuildQueuedIds;
-    const hoisted = [];
-    const remainder = [];
-    let liveReorder = false;
-    for (let i = liveHead; i < queue.length; i++) {
-      const id = queue[i];
-      if (queued && !queued.has(id)) continue;
-      if (classify(id)) {
-        if (remainder.length > 0) liveReorder = true;
-        hoisted.push(id);
-      } else {
-        remainder.push(id);
+  // Leave an ordered prefix in place. On the first inversion, save only
+  // the ambient rows and compact the glass ids forward without a second sort.
+  const start = owner._meshBuildQueueHead | 0;
+  const queued = owner._meshBuildQueuedIds;
+  let write = start, rest = null;
+  for (let i = start; i < queue.length; i++) {
+    const id = queue[i];
+    if (queued && !queued.has(id)) {
+      if (!rest) rest = queue.slice(write, i);
+      continue;
+    }
+    if (classify(id)) {
+      if (i !== write) {
+        if (!rest) rest = queue.slice(write, i);
+        queue[write] = id;
       }
-    }
-    glassCount = hoisted.length;
-    if (liveReorder) {
-      queue.length = liveHead;
-      for (let i = 0; i < hoisted.length; i++) queue.push(hoisted[i]);
-      for (let i = 0; i < remainder.length; i++) queue.push(remainder[i]);
-    }
+      write++;
+    } else if (rest) rest.push(id);
   }
-  // Return the deadline-glass count, not the permutation flag: callers gate on whether
-  // on-glass work exists, not on whether the tail needed reordering.
-  return glassCount;
+  if (rest) {
+    queue.length = write;
+    for (const id of rest) queue.push(id);
+  }
+  return write - start;
 }
 
 export function hoistDeadlineGlassMeshBuilds(owner, verdictMemo) {
-  const queue = owner && owner._meshBuildQueue;
-  if (!queue) return false;
-  const head = owner._meshBuildQueueHead | 0;
-  // Single scan pass: glass count and the partition's reordered flag both fall out of the
-  // walk — the three tail-sized arrays are only built when a permutation is actually
-  // needed (an already-ordered tail, the common steady case, allocates nothing).
-  const tail = queue.length - head;
-  if (tail <= 0) return 0;
-  const scan = makeHoldExemptScanContext(owner.state);
-  // Per-drain verdict memo: verdicts are per-id and read-only within a drain call, so the
-  // refused-start and mid-drain hoists share them instead of re-walking the tail — during
-  // refused starts that halves a whole tail scan per heavy frame.
-  const verdictFor = verdictMemo instanceof Map
-    ? (id) => {
-      const hit = verdictMemo.get(id);
-      if (hit !== undefined) return hit;
-      const glass = entityIsOnDeadlineGlassScan(resolveWorldPresentationEntity(owner.state, id), owner.state, scan);
-      verdictMemo.set(id, glass);
-      return glass;
-    }
-    : (id) => entityIsOnDeadlineGlassScan(resolveWorldPresentationEntity(owner.state, id), owner.state, scan);
-  let glassCount = 0;
-  let reordered = false;
-  let seenNonGlass = false;
-  let firstNonGlassIdx = -1;
-  // Verdict scratch: 0 non-glass, 1 glass, 2 not-yet-evaluated — allocated only on the first
-  // proven out-of-order element so an already-ordered tail keeps the zero-alloc path.
-  let verdicts = null;
-  for (let i = head; i < queue.length; i++) {
-    const glass = verdictFor(queue[i]);
-    if (verdicts) verdicts[i - head] = glass ? 1 : 0;
-    if (glass) {
-      glassCount++;
-      if (seenNonGlass && !reordered) {
-        reordered = true;
-        verdicts = new Uint8Array(tail).fill(2);
-        for (let j = 0; j < firstNonGlassIdx - head; j++) verdicts[j] = 1;
-        // (firstNonGlassIdx, i) is provably non-glass — a glass element in that range would
-        // have tripped this same branch earlier — so stamp it 0 instead of letting pass 2
-        // re-evaluate predicates it can only confirm.
-        verdicts.fill(0, firstNonGlassIdx - head, i - head);
-        verdicts[i - head] = 1;
-      }
-    } else if (!seenNonGlass) {
-      seenNonGlass = true;
-      firstNonGlassIdx = i;
-    }
-  }
-  if (reordered) {
-    const hoisted = [];
-    const remainder = [];
-    for (let i = head; i < queue.length; i++) {
-      const id = queue[i];
-      const v = verdicts[i - head];
-      if (v === 1 || (v === 2 && entityIsOnDeadlineGlassScan(resolveWorldPresentationEntity(owner.state, id), owner.state, scan))) {
-        hoisted.push(id);
-      } else {
-        remainder.push(id);
-      }
-    }
-    queue.length = head;
-    for (let i = 0; i < hoisted.length; i++) queue.push(hoisted[i]);
-    for (let i = 0; i < remainder.length; i++) queue.push(remainder[i]);
-  }
-  // Return the deadline-glass count, not the permutation flag: callers gate on whether
-  // glass work exists in the tail, and an already-ordered glass prefix is still work
-  // that must build (a refused late-present start admits the glass prefix only).
-  return glassCount;
+  return hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, Infinity).next().value;
 }
 
 /**
@@ -6066,271 +5793,6 @@ export async function runWebGlContextRestoreRebuild(owner, recovery, rebuild) {
   return { ok: true, generation };
 }
 
-function getContactShadowTex() {
-  if (_shadowTex) return _shadowTex;
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  // Pure-black ink: a shadow pool can only darken. The old blue-violet ink read as a soft
-  // purple glow disc over open space — any nonzero colour over black space is a light source,
-  // and the untagged canvas also decoded the violet linearly ~4x hot. Over a lit backdrop
-  // (nebula, rock, station skin) this still reads as the same painted shadow pool.
-  g.addColorStop(0.0, 'rgba(0,0,0,0.66)');
-  g.addColorStop(0.42, 'rgba(0,0,0,0.30)');
-  g.addColorStop(1.0, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
-  _shadowTex = new THREE.CanvasTexture(c);
-  return _shadowTex;
-}
-function getContactShadowGeo() {
-  if (!_shadowGeo) _shadowGeo = new THREE.CircleGeometry(1, 32);
-  return _shadowGeo;
-}
-function getContactShadowMat() {
-  if (!_shadowMat) {
-    _shadowMat = new THREE.MeshBasicMaterial({
-      map: getContactShadowTex(),
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
-  }
-  return _shadowMat;
-}
-
-function attachContactShadow(mesh, entity) {
-  if (!mesh || entity._noShadow) return;
-  const r = Math.max(16, (entity.radius || 28) * 1.4);
-  mesh.userData.contactShadowRadius = r;
-  mesh.userData.hasContactShadow = true;
-}
-
-export function createContactShadowPool(scene, options = {}) {
-  const pool = {
-    scene,
-    capacity: 0,
-    mesh: null,
-    receiverSelection: createContactShadowSelection(),
-    records: new Map(),
-    seen: new Set(),
-    deferGrowth: options.deferGrowth === true,
-    yieldToPostPaint: typeof options.yieldToPostPaint === 'function'
-      ? options.yieldToPostPaint : null,
-    prepareGpuResidency: typeof options.prepareGpuResidency === 'function'
-      ? options.prepareGpuResidency : null,
-    shouldDeferGrowth: typeof options.shouldDeferGrowth === 'function'
-      ? options.shouldDeferGrowth : () => true,
-    requestedCapacity: 0,
-    pendingGrowth: null,
-    _destroyed: false,
-  };
-  ensureContactShadowCapacity(pool, CONTACT_SHADOW_INITIAL_CAPACITY);
-  return pool;
-}
-
-function registerContactShadowDynamicOwner(scene, mesh) {
-  return registerDynamicBufferOwner(scene, {
-    id: `contact-shadow-${mesh.id}`,
-    mesh,
-    attributes: [{ name: 'matrix', attribute: mesh.instanceMatrix }],
-  });
-}
-
-function ensureContactShadowCapacity(pool, desired) {
-  if (!pool || desired <= pool.capacity) return;
-  const nextCapacity = Math.max(desired, pool.capacity ? pool.capacity * 2 : CONTACT_SHADOW_INITIAL_CAPACITY);
-  const previous = pool.mesh;
-  const mesh = new THREE.InstancedMesh(getContactShadowGeo(), getContactShadowMat(), nextCapacity);
-  mesh.name = 'ContactShadow_Pool';
-  mesh.count = 0;
-  mesh.renderOrder = -2;
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  mesh.userData.sharedContactShadow = true;
-  mesh.userData.contactShadowPool = true;
-  stampContactShadowPoolPackage(mesh, nextCapacity);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  let dynamicBufferOwner = null;
-  try {
-    dynamicBufferOwner = registerContactShadowDynamicOwner(pool.scene, mesh);
-    if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-  } catch (error) {
-    if (dynamicBufferOwner) unregisterDynamicBufferOwner(dynamicBufferOwner);
-    mesh.dispose();
-    throw error;
-  }
-  pool.mesh = mesh;
-  pool.capacity = nextCapacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (pool.records) pool.records.clear();
-  if (previous && pool.scene) {
-    pool.scene.remove(previous);
-    if (typeof previous.dispose === 'function') previous.dispose();
-  }
-  if (pool.scene) pool.scene.add(mesh);
-}
-
-// Mirror the record filters in syncContactShadowPool so growth demand counts only the records
-// that can actually occupy a slot — filtered records must not trigger a pool swap.
-function contactShadowCapacityDemand(records, meshes) {
-  let demand = 0;
-  for (const item of records) {
-    const entity = item && item.entity || item;
-    if (!entity || entity.alive === false || entity._noShadow) continue;
-    const mesh = item && item.mesh || (meshes && meshes.get(entity.id));
-    // FLOOR-GRAVITY-1: a free body on an arena floor casts the same pooled ink.
-    const freeBody = !!(mesh && mesh.userData && mesh.userData.freeAttitude === true);
-    if (entity.type !== 'ship' && entity.type !== 'station' && !freeBody) continue;
-    if (!mesh || mesh.visible === false || !(mesh.userData && (mesh.userData.hasContactShadow || freeBody))) continue;
-    demand++;
-  }
-  return demand;
-}
-
-function queueContactShadowGrowth(pool, demand) {
-  if (!pool || pool._destroyed === true || pool.deferGrowth !== true) return null;
-  if (pool.shouldDeferGrowth() !== true) return null;
-  pool.requestedCapacity = Math.max(pool.requestedCapacity || 0, demand || 0);
-  if (pool.pendingGrowth) return pool.pendingGrowth;
-  // A persistently-failing admission used to re-queue from .finally at promise
-  // cadence — warn+requeue forever inside the failure window it reports on.
-  // Park the next mint for 1s after a fault; the per-frame demand consult in
-  // syncContactShadowPool retries naturally once the park expires.
-  const faultRetryAt = pool._growthFaultRetryAt || 0;
-  if (faultRetryAt > Date.now()) return null;
-  const yieldToPostPaint = pool.yieldToPostPaint;
-  const prepareGpuResidency = pool.prepareGpuResidency;
-  if (typeof yieldToPostPaint !== 'function' || typeof prepareGpuResidency !== 'function') return null;
-
-  const growth = Promise.resolve().then(async () => {
-    await yieldToPostPaint();
-    if (pool._destroyed === true || pool.shouldDeferGrowth() !== true) return false;
-    const detached = { capacity: 0, mesh: null, scene: null, records: null };
-    // A detached pool starts empty, so its internal doubling would bottom out at the initial
-    // capacity — drive the desired size from the live pool to preserve amortized doubling.
-    ensureContactShadowCapacity(
-      detached,
-      Math.max(pool.requestedCapacity || 0, (pool.capacity || 0) * 2),
-    );
-    const mesh = detached.mesh;
-    if (!mesh) return false;
-    let owner = null;
-    try {
-      // The residency pass rejects zero-count InstancedMesh roots because they cannot submit;
-      // give only the detached proxy one instance, then restore before activation.
-      mesh.count = 1;
-      try {
-        await prepareGpuResidency([mesh]);
-      } finally {
-        mesh.count = 0;
-      }
-      if (pool._destroyed === true) {
-        mesh.dispose();
-        return false;
-      }
-      owner = registerContactShadowDynamicOwner(pool.scene, mesh);
-      const previous = pool.mesh;
-      if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-      pool.mesh = mesh;
-      pool.capacity = detached.capacity;
-      pool.dynamicBufferOwner = owner;
-      owner = null;
-      if (pool.records) pool.records.clear();
-      if (previous && pool.scene) pool.scene.remove(previous);
-      if (pool.scene) pool.scene.add(mesh);
-      if (previous && typeof previous.dispose === 'function') previous.dispose();
-      return true;
-    } catch (error) {
-      if (owner) unregisterDynamicBufferOwner(owner);
-      mesh.dispose();
-      pool.requestedCapacity = pool.capacity;
-      pool._growthFaultRetryAt = Date.now() + 1000;
-      stormWarn('pool-contact-shadow-growth',
-        '[render] deferred contact shadow pool admission failed', error);
-      return false;
-    }
-  }).finally(() => {
-    if (pool.pendingGrowth === growth) pool.pendingGrowth = null;
-    if (pool._destroyed === true) return;
-    if ((pool.requestedCapacity || 0) > pool.capacity) queueContactShadowGrowth(pool, pool.requestedCapacity);
-  });
-  pool.pendingGrowth = growth;
-  return growth;
-}
-
-export function syncContactShadowPool(pool, frameOrRecords, meshes) {
-  if (!pool || !pool.mesh) return;
-  const selection = pool.receiverSelection ||= createContactShadowSelection();
-  selection.floorY = Number.isFinite(pool.floorY) ? pool.floorY : null;
-  const records = selectContactShadowsOnReceivers(selection, frameOrRecords, meshes);
-  // Synchronous growth uploads the new instance buffer inside the presented pass. During flight
-  // the pool defers: demand beyond capacity queues a detached replacement that is uploaded
-  // post-paint and activated atomically; this frame's overflow simply skips a shadow.
-  const deferred = pool.deferGrowth === true && pool.shouldDeferGrowth() === true;
-  if (deferred) {
-    const demand = contactShadowCapacityDemand(records, meshes);
-    if (demand > pool.capacity) queueContactShadowGrowth(pool, demand);
-  } else {
-    ensureContactShadowCapacity(pool, records.length);
-  }
-  assertDynamicBufferOwnerWritable(pool.dynamicBufferOwner);
-  let count = 0;
-  let dirty = false;
-  const priorRecords = pool.records || (pool.records = new Map());
-  const seen = pool.seen || (pool.seen = new Set());
-  seen.clear();
-  for (const item of records) {
-    const entity = item && item.entity || item;
-    if (!entity || entity.alive === false || entity._noShadow) continue;
-    const mesh = item && item.mesh || (meshes && meshes.get(entity.id));
-    // FLOOR-GRAVITY-1: a free body on an arena floor casts the same pooled ink.
-    const freeBody = !!(mesh && mesh.userData && mesh.userData.freeAttitude === true);
-    if (entity.type !== 'ship' && entity.type !== 'station' && !freeBody) continue;
-    if (!mesh || mesh.visible === false || !(mesh.userData && (mesh.userData.hasContactShadow || freeBody))) continue;
-    if (deferred) {
-      if (count >= pool.capacity) break;
-    } else {
-      ensureContactShadowCapacity(pool, count + 1);
-    }
-    const radius = item.shadowRadius;
-    // The receiver selector returns world-space ink wholly supported by the deck.
-    const x = item.shadowX, y = item.shadowY, z = item.shadowZ;
-    seen.add(entity.id);
-    let prev = priorRecords.get(entity.id);
-    if (!prev || prev.index !== count ||
-        Math.abs(prev.x - x) > 0.01 || Math.abs(prev.y - y) > 0.01 || Math.abs(prev.z - z) > 0.01 || Math.abs(prev.radius - radius) > 0.01) {
-      CONTACT_SHADOW_POS.set(x, y, z);
-      CONTACT_SHADOW_SCALE.set(radius, radius, radius);
-      CONTACT_SHADOW_MATRIX.compose(CONTACT_SHADOW_POS, CONTACT_SHADOW_QUAT, CONTACT_SHADOW_SCALE);
-      assertDynamicBufferOwnerWritable(pool.dynamicBufferOwner);
-      markDynamicBufferItems(pool.dynamicBufferOwner, CONTACT_SHADOW_MATRIX_BINDING, count);
-      pool.mesh.setMatrixAt(count, CONTACT_SHADOW_MATRIX);
-      if (!prev) {
-        prev = { index: count, x, y, z, radius };
-        priorRecords.set(entity.id, prev);
-      } else {
-        prev.index = count; prev.x = x; prev.y = y; prev.z = z; prev.radius = radius;
-      }
-      dirty = true;
-    }
-    count++;
-  }
-  for (const id of priorRecords.keys()) {
-    if (!seen.has(id)) priorRecords.delete(id);
-  }
-  pool.mesh.visible = count > 0;
-  if (pool.dynamicBufferOwner) {
-    commitDynamicBufferOwner(pool.dynamicBufferOwner, count);
-  } else {
-    if (pool.mesh.count !== count) {
-      pool.mesh.count = count;
-      dirty = true;
-    }
-    if (dirty) pool.mesh.instanceMatrix.needsUpdate = true;
-  }
-}
 
 export function queueContextRecoveryExactTargetTouch(recovery, subject, options = {}, state = null) {
   if (!recovery || !subject) return false;
@@ -6360,582 +5822,8 @@ export function queueContextRecoveryExactTargetTouch(recovery, subject, options 
   return true;
 }
 
-const SHIELD_POOL_VERT = /* glsl */`
-  ${SHIELD_FLEX_GLSL}
-  attribute float instanceFlash;
-  attribute float instanceBase;
-  attribute vec4 instanceHit0;
-  attribute vec4 instanceHit1;
-  attribute vec4 instanceHit2;
-  attribute vec4 instanceHit3;
-  varying vec3 vNormal;
-  varying vec3 vWorldPos;
-  varying vec3 vInstanceColor;
-  varying float vFlash;
-  varying float vBase;
-  varying vec4 vHit0;
-  varying vec4 vHit1;
-  varying vec4 vHit2;
-  varying vec4 vHit3;
-  varying vec3 vObjDir;
-  void main() {
-    mat4 instanceModel = modelMatrix * instanceMatrix;
-    vNormal = normalize(mat3(instanceModel) * normal);
-    float radius = sfMembraneRadius(vNormal,instanceHit0,instanceHit1,instanceHit2,instanceHit3);
-    vec4 wp = instanceModel * vec4(position * radius, 1.0);
-    vWorldPos = wp.xyz;
-    // Object space is shared with the per-ship lane: the panel lattice is welded to the hull.
-    vObjDir = normalize(position);
-    vInstanceColor = instanceColor;
-    vFlash = instanceFlash;
-    vBase = instanceBase;
-    vHit0 = instanceHit0;
-    vHit1 = instanceHit1;
-    vHit2 = instanceHit2;
-    vHit3 = instanceHit3;
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-// Composed from the same shared shell construction as the per-ship material in shipKit.js, so the
-// pooled and fallback shields respond to the same four live contacts.
-const SHIELD_POOL_FRAG = /* glsl */`
-  precision highp float;
-  ${SHIELD_SHELL_GLSL}
-  varying vec3 vNormal;
-  varying vec3 vWorldPos;
-  varying vec3 vInstanceColor;
-  varying float vFlash;
-  varying float vBase;
-  varying vec4 vHit0;
-  varying vec4 vHit1;
-  varying vec4 vHit2;
-  varying vec4 vHit3;
-  varying vec3 vObjDir;
-  void main() {
-    vec3 N = normalize(vNormal);
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    // Summed before the response clamps it, so overlapping fresh hits saturate one local core
-    // instead of adding up into a filled cap across the shell.
-    vec2 contact = sfShieldContact(N, vHit0) + sfShieldContact(N, vHit1)
-      + sfShieldContact(N, vHit2) + sfShieldContact(N, vHit3);
-    gl_FragColor = sfShieldShellResponse(
-      sfShieldPanels(normalize(vObjDir)), sfShieldRim(N, V), vFlash, vBase, contact, vInstanceColor);
-  }
-`;
-
-/** Shields read on impact instead of coating every healthy ship in a permanent translucent sphere. */
 export { shouldPresentShieldBubble } from './weapons/shieldBubblePresentation.js';
 
-export function createShipAuxPool(scene, options = {}) {
-  const pool = {
-    scene,
-    shield: { capacity: 0, mesh: null, material: createShieldAuxMaterial() },
-    nav: { capacity: 0, mesh: null, material: createNavLightAuxMaterial() },
-    entityPasses: 0,
-    entitiesVisited: 0,
-    deferGrowth: options.deferGrowth === true,
-    yieldToPostPaint: typeof options.yieldToPostPaint === 'function'
-      ? options.yieldToPostPaint : null,
-    prepareGpuResidency: typeof options.prepareGpuResidency === 'function'
-      ? options.prepareGpuResidency : null,
-    shouldDeferGrowth: typeof options.shouldDeferGrowth === 'function'
-      ? options.shouldDeferGrowth : () => true,
-    pendingGrowth: null,
-    requestedShieldCapacity: 0,
-    requestedNavCapacity: 0,
-  };
-  ensureShieldAuxCapacity(pool.shield, SHIP_AUX_SHIELD_INITIAL_CAPACITY, scene);
-  ensureNavLightAuxCapacity(pool.nav, SHIP_AUX_NAV_INITIAL_CAPACITY, scene);
-  return pool;
-}
-
-function createShieldAuxMaterial() {
-  return new THREE.ShaderMaterial({
-    vertexShader: SHIELD_POOL_VERT,
-    fragmentShader: SHIELD_POOL_FRAG,
-    // One shared float. The shell's own circulation runs on the simulation clock, so a loaded
-    // shield is visibly working instead of being a still picture that only ramps in brightness.
-    uniforms: shieldShellUniforms(),
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.FrontSide,
-    fog: false,
-  });
-}
-
-function createNavLightAuxMaterial() {
-  return new THREE.MeshBasicMaterial({
-    vertexColors: true,
-    toneMapped: false,
-    fog: false,
-  });
-}
-
-function registerShieldAuxDynamicOwner(scene, mesh) {
-  const attributes = [
-    { name: 'matrix', attribute: mesh.instanceMatrix },
-    { name: 'color', attribute: mesh.instanceColor },
-    { name: 'flash', attribute: mesh.geometry.getAttribute('instanceFlash') },
-    { name: 'base', attribute: mesh.geometry.getAttribute('instanceBase') },
-  ];
-  for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
-    attributes.push({
-      name: `hit${i}`,
-      attribute: mesh.geometry.getAttribute(`instanceHit${i}`),
-    });
-  }
-  return registerDynamicBufferOwner(scene, {
-    id: `ship-aux-shield-${mesh.id}`,
-    mesh,
-    attributes,
-  });
-}
-
-function registerNavAuxDynamicOwner(scene, mesh) {
-  return registerDynamicBufferOwner(scene, {
-    id: `ship-aux-nav-${mesh.id}`,
-    mesh,
-    attributes: [
-      { name: 'matrix', attribute: mesh.instanceMatrix },
-      { name: 'color', attribute: mesh.instanceColor },
-    ],
-  });
-}
-
-function ensureShieldAuxCapacity(pool, desired, scene, preserveCount = 0) {
-  if (!pool || desired <= pool.capacity) return;
-  const nextCapacity = Math.max(desired, pool.capacity ? pool.capacity * 2 : SHIP_AUX_SHIELD_INITIAL_CAPACITY);
-  const previous = pool.mesh;
-  const geometry = shieldBubbleGeometry().clone();
-  geometry.setAttribute('instanceFlash', new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity), 1).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('instanceBase', new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity), 1).setUsage(THREE.DynamicDrawUsage));
-  for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
-    geometry.setAttribute(
-      `instanceHit${i}`,
-      new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity * 4), 4).setUsage(THREE.DynamicDrawUsage),
-    );
-  }
-  const mesh = new THREE.InstancedMesh(geometry, pool.material, nextCapacity);
-  mesh.name = 'ShipShieldBubble_Pool';
-  mesh.count = 0;
-  mesh.visible = false;
-  mesh.renderOrder = 2;
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  mesh.userData.spacefaceTags = { vfxRole: 'shieldBubblePool' };
-  mesh.userData.shipAuxPool = 'shieldBubble';
-  stampShipAuxPoolPackage(mesh, 'shield', nextCapacity);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  if (previous && preserveCount > 0) {
-    mesh.instanceMatrix.array.set(previous.instanceMatrix.array.subarray(0, preserveCount * 16));
-    if (previous.instanceColor) {
-      mesh.instanceColor.array.set(previous.instanceColor.array.subarray(0, preserveCount * 3));
-    }
-    const previousFlash = previous.geometry.getAttribute('instanceFlash');
-    const previousBase = previous.geometry.getAttribute('instanceBase');
-    if (previousFlash) geometry.getAttribute('instanceFlash').array.set(previousFlash.array.subarray(0, preserveCount));
-    if (previousBase) geometry.getAttribute('instanceBase').array.set(previousBase.array.subarray(0, preserveCount));
-    for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
-      const previousHit = previous.geometry.getAttribute(`instanceHit${i}`);
-      if (previousHit) {
-        geometry.getAttribute(`instanceHit${i}`).array.set(
-          previousHit.array.subarray(0, preserveCount * 4),
-        );
-      }
-    }
-  }
-  let dynamicBufferOwner = null;
-  try {
-    dynamicBufferOwner = registerShieldAuxDynamicOwner(scene, mesh);
-    if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-  } catch (error) {
-    if (dynamicBufferOwner) unregisterDynamicBufferOwner(dynamicBufferOwner);
-    geometry.dispose();
-    mesh.dispose();
-    throw error;
-  }
-  pool.mesh = mesh;
-  pool.capacity = nextCapacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (previous && scene) {
-    scene.remove(previous);
-    if (previous.geometry && typeof previous.geometry.dispose === 'function') previous.geometry.dispose();
-    if (typeof previous.dispose === 'function') previous.dispose();
-  }
-  if (scene) scene.add(mesh);
-}
-
-function ensureNavLightAuxCapacity(pool, desired, scene, preserveCount = 0) {
-  if (!pool || desired <= pool.capacity) return;
-  const nextCapacity = Math.max(desired, pool.capacity ? pool.capacity * 2 : SHIP_AUX_NAV_INITIAL_CAPACITY);
-  const previous = pool.mesh;
-  const mesh = new THREE.InstancedMesh(SHIP_AUX_NAV_GEOMETRY, pool.material, nextCapacity);
-  mesh.name = 'ShipNavLight_Pool';
-  mesh.count = 0;
-  mesh.visible = false;
-  mesh.renderOrder = 3;
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  mesh.userData.spacefaceTags = { damageRole: 'navLightPool' };
-  mesh.userData.shipAuxPool = 'navLight';
-  stampShipAuxPoolPackage(mesh, 'nav', nextCapacity);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  if (previous && preserveCount > 0) {
-    mesh.instanceMatrix.array.set(previous.instanceMatrix.array.subarray(0, preserveCount * 16));
-    if (previous.instanceColor) {
-      mesh.instanceColor.array.set(previous.instanceColor.array.subarray(0, preserveCount * 3));
-    }
-  }
-  let dynamicBufferOwner = null;
-  try {
-    dynamicBufferOwner = registerNavAuxDynamicOwner(scene, mesh);
-    if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-  } catch (error) {
-    if (dynamicBufferOwner) unregisterDynamicBufferOwner(dynamicBufferOwner);
-    mesh.dispose();
-    throw error;
-  }
-  pool.mesh = mesh;
-  pool.capacity = nextCapacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (previous && scene) {
-    scene.remove(previous);
-    if (previous.geometry && previous.geometry !== SHIP_AUX_NAV_GEOMETRY && typeof previous.geometry.dispose === 'function') previous.geometry.dispose();
-    if (typeof previous.dispose === 'function') previous.dispose();
-  }
-  if (scene) scene.add(mesh);
-}
-
-function shipAuxCapacityDemand(frameOrEntities, meshes) {
-  const classifiedFrame = frameOrEntities && Array.isArray(frameOrEntities.shipAux)
-    ? frameOrEntities
-    : null;
-  const entities = classifiedFrame ? classifiedFrame.shipAux : frameOrEntities;
-  let shield = 0;
-  let nav = 0;
-  if (!Array.isArray(entities)) return { shield, nav };
-  for (const item of entities) {
-    const entity = item && item.entity || item;
-    if (!entity || entity.alive === false || entity.type !== 'ship') continue;
-    const root = item && item.mesh || (meshes && meshes.get(entity.id));
-    if (!root || root.visible === false || !root.userData) continue;
-    const bubble = root.userData.shieldBubble;
-    if (bubble) {
-      const uniforms = bubble.material && bubble.material.uniforms;
-      const flash = uniforms && uniforms.uFlash ? uniforms.uFlash.value || 0 : 0;
-      if (shouldPresentShieldBubble(entity.shield, flash, hasShieldContact(entity.id))) shield++;
-    }
-    for (const source of getPooledNavLightSources(root)) {
-      nav += Math.max(0, Number(source && source.count) || 0);
-    }
-  }
-  return { shield, nav };
-}
-
-/** Size the exact loading/sector census before its renderer-owned pool roots are published. */
-export function ensureShipAuxPoolCapacityForFrame(pool, frameOrEntities, meshes) {
-  if (!pool) return { shield: 0, nav: 0 };
-  const demand = shipAuxCapacityDemand(frameOrEntities, meshes);
-  ensureShieldAuxCapacity(pool.shield, demand.shield, pool.scene);
-  ensureNavLightAuxCapacity(pool.nav, demand.nav, pool.scene);
-  return demand;
-}
-
-function createDetachedShipAuxReplacements(pool, shieldCapacity, navCapacity) {
-  const replacements = { shield: null, nav: null };
-  if (shieldCapacity > pool.shield.capacity) {
-    const detached = { capacity: 0, mesh: null, material: pool.shield.material };
-    ensureShieldAuxCapacity(detached, shieldCapacity, null);
-    replacements.shield = detached;
-  }
-  if (navCapacity > pool.nav.capacity) {
-    const detached = { capacity: 0, mesh: null, material: pool.nav.material };
-    ensureNavLightAuxCapacity(detached, navCapacity, null);
-    replacements.nav = detached;
-  }
-  return replacements;
-}
-
-function disposeDetachedShipAuxReplacements(replacements) {
-  const shield = replacements && replacements.shield && replacements.shield.mesh;
-  if (shield) {
-    if (shield.geometry && typeof shield.geometry.dispose === 'function') shield.geometry.dispose();
-    if (typeof shield.dispose === 'function') shield.dispose();
-  }
-  const nav = replacements && replacements.nav && replacements.nav.mesh;
-  if (nav && typeof nav.dispose === 'function') nav.dispose();
-}
-
-function activateShieldAuxReplacement(pool, replacement, dynamicBufferOwner) {
-  if (!replacement || !replacement.mesh) return false;
-  const previous = pool.mesh;
-  if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-  pool.mesh = replacement.mesh;
-  pool.capacity = replacement.capacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (previous && pool.scene) pool.scene.remove(previous);
-  if (pool.scene) pool.scene.add(replacement.mesh);
-  if (previous) {
-    if (previous.geometry && typeof previous.geometry.dispose === 'function') previous.geometry.dispose();
-    if (typeof previous.dispose === 'function') previous.dispose();
-  }
-  return true;
-}
-
-function activateNavAuxReplacement(pool, replacement, dynamicBufferOwner) {
-  if (!replacement || !replacement.mesh) return false;
-  const previous = pool.mesh;
-  if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-  pool.mesh = replacement.mesh;
-  pool.capacity = replacement.capacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (previous && pool.scene) pool.scene.remove(previous);
-  if (pool.scene) pool.scene.add(replacement.mesh);
-  if (previous && typeof previous.dispose === 'function') previous.dispose();
-  return true;
-}
-
-function queueShipAuxPoolGrowth(pool, shieldCapacity, navCapacity) {
-  if (!pool || pool._destroyed === true || pool.deferGrowth !== true) return null;
-  if (pool.shouldDeferGrowth() !== true) return null;
-  pool.requestedShieldCapacity = Math.max(pool.requestedShieldCapacity || 0, shieldCapacity || 0);
-  pool.requestedNavCapacity = Math.max(pool.requestedNavCapacity || 0, navCapacity || 0);
-  if (pool.pendingGrowth) return pool.pendingGrowth;
-  // Same fault-park as the contact-shadow sibling: a persistently-failing
-  // admission re-queued at promise cadence before this gate — one mint/sec
-  // while the demand consult keeps re-offering growth each frame.
-  const growthFaultRetryAt = pool._growthFaultRetryAt || 0;
-  if (growthFaultRetryAt > Date.now()) return null;
-  const yieldToPostPaint = pool.yieldToPostPaint;
-  const prepareGpuResidency = pool.prepareGpuResidency;
-  if (typeof yieldToPostPaint !== 'function' || typeof prepareGpuResidency !== 'function') return null;
-
-  const growth = Promise.resolve().then(async () => {
-    await yieldToPostPaint();
-    if (pool._destroyed === true || pool.shouldDeferGrowth() !== true) return false;
-    const replacements = createDetachedShipAuxReplacements(
-      pool,
-      pool.requestedShieldCapacity,
-      pool.requestedNavCapacity,
-    );
-    const roots = [replacements.shield && replacements.shield.mesh, replacements.nav && replacements.nav.mesh]
-      .filter(Boolean);
-    if (roots.length === 0) return false;
-    if (pool._destroyed === true) {
-      disposeDetachedShipAuxReplacements(replacements);
-      return false;
-    }
-    const residencyCounts = roots.map((root) => root.count);
-    let shieldOwner = null;
-    let navOwner = null;
-    try {
-      // Detached pools are intentionally invisible with count=0, but the geometry residency pass
-      // rejects zero-count InstancedMesh roots because they cannot submit. Give only its clipped
-      // proxy pass one instance, then restore the unpublished production counts before activation.
-      for (const root of roots) root.count = Math.max(1, Number(root.count) || 0);
-      try {
-        await prepareGpuResidency(roots);
-      } finally {
-        for (let index = 0; index < roots.length; index++) roots[index].count = residencyCounts[index];
-      }
-      if (pool._destroyed === true) {
-        disposeDetachedShipAuxReplacements(replacements);
-        return false;
-      }
-      if (replacements.shield) {
-        shieldOwner = registerShieldAuxDynamicOwner(pool.scene, replacements.shield.mesh);
-      }
-      if (replacements.nav) {
-        navOwner = registerNavAuxDynamicOwner(pool.scene, replacements.nav.mesh);
-      }
-      if (replacements.shield) {
-        activateShieldAuxReplacement(pool.shield, replacements.shield, shieldOwner);
-        shieldOwner = null;
-      }
-      if (replacements.nav) {
-        activateNavAuxReplacement(pool.nav, replacements.nav, navOwner);
-        navOwner = null;
-      }
-      return true;
-    } catch (error) {
-      if (shieldOwner) unregisterDynamicBufferOwner(shieldOwner);
-      if (navOwner) unregisterDynamicBufferOwner(navOwner);
-      disposeDetachedShipAuxReplacements(replacements);
-      pool.requestedShieldCapacity = pool.shield.capacity;
-      pool.requestedNavCapacity = pool.nav.capacity;
-      pool._growthFaultRetryAt = Date.now() + 1000;
-      stormWarn('pool-ship-aux-growth',
-        '[render] deferred ship auxiliary pool admission failed', error);
-      return false;
-    }
-  }).finally(() => {
-    if (pool.pendingGrowth === growth) pool.pendingGrowth = null;
-    if (pool._destroyed === true) return;
-    if (pool.requestedShieldCapacity > pool.shield.capacity
-        || pool.requestedNavCapacity > pool.nav.capacity) {
-      queueShipAuxPoolGrowth(
-        pool,
-        pool.requestedShieldCapacity,
-        pool.requestedNavCapacity,
-      );
-    }
-  });
-  pool.pendingGrowth = growth;
-  return growth;
-}
-
-export async function waitForShipAuxPoolGrowth(pool) {
-  while (pool && pool.pendingGrowth) await pool.pendingGrowth;
-  return true;
-}
-
-/**
- * Advance the pooled shield shell's clock from the SIMULATION clock, so a paused game freezes the
- * shell with everything else, and hold it still under reduced motion.
- */
-export function tickShieldShellClock(pool, state) {
-  if (pool) {
-    pool.state = state;
-    pool.simTime = worldTime();
-  }
-  const material = pool && pool.shield && pool.shield.material;
-  if (!material) return 0;
-  const video = state && state.settings && state.settings.video;
-  const a11y = state && state.settings && state.settings.accessibility;
-  const motionReduce = !!((video && video.motionReduce) || (a11y && (a11y.reducedMotion || a11y.motionReduce)));
-  return setShieldShellClock(material, worldTime(), motionReduce);
-}
-
-// Presentation-owned lamp-flash latches live on state.render.lampFlashes
-// ({ ship: Map, dock: Map } of entityId -> { until, generation }). Render never
-// writes entity.data — the worker lane mirrors entities read-only, and
-// snapshotEntity hashes data — so the event bus handlers park the flash window
-// here instead of on the entity. A record also stamps the occupant generation
-// it was written for so a recycled id cannot inherit a dead occupant's flash.
-function lampFlashChannels(state) {
-  if (!state || typeof state !== 'object') return null;
-  const render = state.render || (state.render = {});
-  let channels = render.lampFlashes;
-  if (!channels || !(channels.ship instanceof Map) || !(channels.dock instanceof Map)) {
-    channels = { ship: new Map(), dock: new Map() };
-    render.lampFlashes = channels;
-  }
-  return channels;
-}
-
-// A dead occupant's latch must not outlive it: prune records stamped for the
-// destroyed generation. A receipt without a generation clears by id outright —
-// the death itself is the authoritative fact. Generation-stamped pruning keeps
-// a replacement occupant's fresh flash alive through journal replay.
-function prunePresentationLampFlashes(state, id, generation) {
-  const flashes = state && state.render && state.render.lampFlashes;
-  if (!flashes) return;
-  const ship = flashes.ship && flashes.ship.get(id);
-  if (ship && (generation == null || ship.generation === generation)) flashes.ship.delete(id);
-  const dock = flashes.dock && flashes.dock.get(id);
-  if (dock && (generation == null || dock.generation === generation)) flashes.dock.delete(id);
-}
-
-/**
- * Resolve the active lamp-flash window end for an entity: the presentation
- * latch written by the bus handler (generation-checked) OR the sim-owned
- * entity.data flag, which render reads but never writes. Returns null when no
- * source is flashing. An expired or generation-stale latch is pruned here —
- * deleting a Map record is presentation bookkeeping, not a sim write.
- */
-function lampFlashUntilFor(entity, flashes, flagKey, untilKey, now, fallbackWindow) {
-  if (!entity) return null;
-  let until = null;
-  const record = flashes ? flashes.get(entity.id) : null;
-  if (record) {
-    if (record.generation === (entity.occupantGeneration ?? null)) until = record.until;
-    else flashes.delete(entity.id); // a different occupant owns this id now
-  }
-  const data = entity.data;
-  if (data && data[flagKey]) {
-    const dataUntil = Number.isFinite(data[untilKey]) ? data[untilKey] : (now + fallbackWindow);
-    until = until == null ? dataUntil : Math.max(until, dataUntil);
-  }
-  return until;
-}
-
-/**
- * Compute the near-miss flash multiplier for a ship's running/nav lights (PL-01).
- * Emits two flashes across the flash window, respecting reduced flash,
- * and expires the presentation latch when the duration is over.
- */
-export function computeNearMissLampFlash(entity, now, reducedFlash = false, flashes = null) {
-  const until = lampFlashUntilFor(entity, flashes, 'lampsFlashing', 'lampFlashUntil', now, 2.0);
-  if (until == null) return 1.0;
-  if (now >= until) {
-    if (flashes) flashes.delete(entity.id);
-    return 1.0;
-  }
-  const duration = 2.0;
-  const elapsed = Math.max(0, duration - (until - now));
-  // Two flashes:
-  // Pulse 1: 0.00s to 0.22s
-  // Pulse 2: 0.38s to 0.60s
-  const inPulse1 = elapsed >= 0.0 && elapsed <= 0.22;
-  const inPulse2 = elapsed >= 0.38 && elapsed <= 0.60;
-  if (inPulse1 || inPulse2) {
-    return reducedFlash ? 1.7 : 4.2;
-  }
-  return 1.0;
-}
-
-/**
- * Compute the applause dock lamp flash multiplier for a station (PL-08).
- * Emits two flashes across the flash window, respecting reduced flash,
- * and expires the presentation latch when the duration is over.
- */
-export function computeStationDockLampFlash(stationEntity, now, reducedFlash = false, flashes = null) {
-  // Packet PL-08: on 0.15 s, off 0.15 s, on 0.15 s, off; the window is 0.45 s.
-  const duration = 0.45;
-  const until = lampFlashUntilFor(
-    stationEntity, flashes, 'dockLampsFlashing', 'dockLampFlashUntil', now, duration,
-  );
-  if (until == null) return 1.0;
-  if (now >= until) {
-    if (flashes) flashes.delete(stationEntity.id);
-    return 1.0;
-  }
-  const elapsed = Math.max(0, duration - (until - now));
-  if (elapsed <= 0.15 || (elapsed >= 0.30 && elapsed <= 0.45)) {
-    return reducedFlash ? 1.8 : 4.5;
-  }
-  return 1.0;
-}
-
-/**
- * Apply the applause dock lamp flash to all blinkers/lamps on the station mesh hierarchy.
- */
-export function applyStationDockLampFlash(mesh, stationEntity, now, reducedFlash = false, flashes = null) {
-  if (!mesh || !stationEntity) return 1.0;
-  const mult = computeStationDockLampFlash(stationEntity, now, reducedFlash, flashes);
-  if (mesh.traverse) {
-    mesh.traverse((child) => {
-      const bl = child.userData && child.userData.blink;
-      if (bl) {
-        const base = Number.isFinite(bl.base) ? bl.base : 3.4;
-        const mat = child.material;
-        if (mat && Number.isFinite(mat.emissiveIntensity)) {
-          if (mult > 1.0) {
-            mat.emissiveIntensity = base * mult;
-          } else {
-            mat.emissiveIntensity = base;
-          }
-        }
-      }
-    });
-  }
-  return mult;
-}
 
 // One private stage render pays the whole leg's caster count atomically — bound
 // the leg by meshes so a station-family burst can't stack ~2000 draws inside one
@@ -6983,241 +5871,6 @@ function shadowPolicyRootOf(mesh, scene) {
   return topmost;
 }
 
-// Geometry attribute refs are fixed at mesh creation; memoize per mesh instead of
-// re-resolving 6 keyed getAttribute lookups per shielded ship per frame.
-const SHIELD_AUX_ATTRS = new WeakMap();
-function shieldAuxAttrs(mesh) {
-  let attrs = SHIELD_AUX_ATTRS.get(mesh);
-  if (!attrs) {
-    const hits = [];
-    for (let i = 0; i < SHIELD_HIT_SLOTS; i++) hits.push(mesh.geometry.getAttribute(`instanceHit${i}`));
-    attrs = {
-      flash: mesh.geometry.getAttribute('instanceFlash'),
-      base: mesh.geometry.getAttribute('instanceBase'),
-      hits,
-    };
-    SHIELD_AUX_ATTRS.set(mesh, attrs);
-  }
-  return attrs;
-}
-
-export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && pool.state) {
-  if (!pool) return;
-  const now = (pool && Number(pool.simTime)) || worldTime();
-  const reducedFlash = !!(state && state.settings && (
-    state.settings.video?.flashReduce
-    || state.settings.accessibility?.flashReduce
-    || state.settings.accessibility?.reducedFlash
-  ));
-  const classifiedFrame = frameOrEntities && Array.isArray(frameOrEntities.shipAux)
-    ? frameOrEntities
-    : null;
-  const entities = classifiedFrame ? classifiedFrame.shipAux : frameOrEntities;
-  if (!Array.isArray(entities)) return;
-  // Presentation-owned flash latches (worker lane carries the flash on the bus,
-  // not in entity.data); resolved once outside the per-entity loop.
-  const shipLampFlashes = state && state.render && state.render.lampFlashes
-    && state.render.lampFlashes.ship instanceof Map ? state.render.lampFlashes.ship : null;
-  let shieldCount = 0;
-  let navCount = 0;
-  let shieldMatrixDirty = false;
-  let shieldColorDirty = false;
-  let shieldFlashDirty = false;
-  let shieldBaseDirty = false;
-  let navMatrixDirty = false;
-  let navColorDirty = false;
-  let entitiesVisited = classifiedFrame ? classifiedFrame.entitiesVisited : 0;
-  const sceneTruthArmed = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && globalThis.__SF_SCENE_TRUTH_WITNESS__ === true;
-  for (const item of entities) {
-    if (!classifiedFrame) entitiesVisited++;
-    const entity = item && item.entity || item;
-    if (!entity || entity.alive === false || entity.type !== 'ship') continue;
-    const root = item && item.mesh || (meshes && meshes.get(entity.id));
-    if (!root || root.visible === false || !root.userData) continue;
-    const bubble = root.userData.shieldBubble;
-    if (bubble) {
-      bubble.visible = false;
-      if (sceneTruthArmed) bubble.userData.sceneTruthShieldInstance = -1;
-      const uniforms = bubble.material && bubble.material.uniforms;
-      const flash = uniforms && uniforms.uFlash ? uniforms.uFlash.value || 0 : 0;
-      if (shouldPresentShieldBubble(entity.shield, flash, hasShieldContact(entity.id))) {
-        if (pool.deferGrowth !== true) {
-          ensureShieldAuxCapacity(pool.shield, shieldCount + 1, pool.scene, shieldCount);
-        }
-        const shieldIndex = shieldCount++;
-        if (shieldIndex < pool.shield.capacity) {
-          const shieldMesh = pool.shield.mesh;
-          if (sceneTruthArmed) bubble.userData.sceneTruthShieldInstance = shieldIndex;
-          const shieldAttrs = shieldAuxAttrs(shieldMesh);
-          const flashAttr = shieldAttrs.flash;
-          const baseAttr = shieldAttrs.base;
-          bubble.updateWorldMatrix(true, false);
-          if (writeInstanceMatrixIfChanged(
-            shieldMesh, shieldIndex, bubble.matrixWorld,
-            pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_MATRIX,
-          )) shieldMatrixDirty = true;
-          const color = uniforms && uniforms.uColor && uniforms.uColor.value;
-          if (writeInstanceColorIfChanged(
-            shieldMesh, shieldIndex, color && color.isColor ? color : SHIP_AUX_COLOR.set(0x5fd0ff),
-            pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_COLOR,
-          )) shieldColorDirty = true;
-          if (writeScalarAttributeIfChanged(
-            flashAttr, shieldIndex, uniforms && uniforms.uFlash ? uniforms.uFlash.value || 0 : 0,
-            pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_FLASH,
-          )) shieldFlashDirty = true;
-          if (writeScalarAttributeIfChanged(
-            baseAttr, shieldIndex, uniforms && uniforms.uBase ? uniforms.uBase.value || 0.0 : 0.0,
-            pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_BASE,
-          )) shieldBaseDirty = true;
-          const hits = readShieldContacts(entity.id, SHIELD_HIT_SCRATCH) || SHIELD_HIT_SCRATCH;
-          if (!hits) SHIELD_HIT_SCRATCH.fill(0);
-          for (let hit = 0; hit < SHIELD_HIT_SLOTS; hit++) {
-            const hitAttr = shieldAttrs.hits[hit];
-            const o = hit * 4;
-            if (writeVec4AttributeIfChanged(
-              hitAttr, shieldIndex,
-              hits[o], hits[o + 1], hits[o + 2], hits[o + 3],
-              pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_HIT0 + hit,
-            )) shieldBaseDirty = true;
-          }
-        }
-      }
-    }
-
-    const sources = getPooledNavLightSources(root);
-    for (const source of sources) {
-      source.visible = false;
-      source.updateWorldMatrix(true, false);
-      const sourceCount = Math.max(0, source.count || 0);
-      if (!sourceCount) continue;
-      if (pool.deferGrowth !== true) {
-        ensureNavLightAuxCapacity(pool.nav, navCount + sourceCount, pool.scene, navCount);
-      }
-      const navMesh = pool.nav.mesh;
-      const mat = Array.isArray(source.material) ? source.material[0] : source.material;
-      const base = mat && mat.emissive && mat.emissive.isColor ? mat.emissive : (mat && mat.color && mat.color.isColor ? mat.color : SHIP_AUX_COLOR.set(0x88eeff));
-      let intensity = mat && Number.isFinite(mat.emissiveIntensity) ? mat.emissiveIntensity : 1;
-      if ((entity.data && entity.data.lampsFlashing) || (shipLampFlashes && shipLampFlashes.has(entity.id))) {
-        intensity *= computeNearMissLampFlash(entity, now, reducedFlash, shipLampFlashes);
-      }
-      SHIP_AUX_COLOR.copy(base).multiplyScalar(Math.max(0, intensity));
-      if (mat && Number.isFinite(mat.opacity)) SHIP_AUX_COLOR.multiplyScalar(Math.max(0, mat.opacity));
-      for (let i = 0; i < sourceCount; i++) {
-        const navIndex = navCount++;
-        if (navIndex >= pool.nav.capacity) continue;
-        source.getMatrixAt(i, SHIP_AUX_LOCAL_MATRIX);
-        SHIP_AUX_WORLD_MATRIX.multiplyMatrices(source.matrixWorld, SHIP_AUX_LOCAL_MATRIX);
-        if (writeInstanceMatrixIfChanged(
-          navMesh, navIndex, SHIP_AUX_WORLD_MATRIX,
-          pool.nav.dynamicBufferOwner, SHIP_AUX_NAV_MATRIX,
-        )) navMatrixDirty = true;
-        if (writeInstanceColorIfChanged(
-          navMesh, navIndex, SHIP_AUX_COLOR,
-          pool.nav.dynamicBufferOwner, SHIP_AUX_NAV_COLOR,
-        )) navColorDirty = true;
-      }
-    }
-  }
-
-  const shieldMesh = pool.shield.mesh;
-  const visibleShieldCount = Math.min(shieldCount, pool.shield.capacity);
-  const flashAttr = shieldMesh.geometry.getAttribute('instanceFlash');
-  const baseAttr = shieldMesh.geometry.getAttribute('instanceBase');
-  shieldMesh.visible = visibleShieldCount > 0;
-  if (pool.shield.dynamicBufferOwner) {
-    commitDynamicBufferOwner(pool.shield.dynamicBufferOwner, visibleShieldCount);
-  } else {
-    if (shieldMesh.count !== visibleShieldCount) shieldMesh.count = visibleShieldCount;
-    if (shieldMatrixDirty) shieldMesh.instanceMatrix.needsUpdate = true;
-    if (shieldColorDirty && shieldMesh.instanceColor) shieldMesh.instanceColor.needsUpdate = true;
-    if (shieldFlashDirty) flashAttr.needsUpdate = true;
-    if (shieldBaseDirty) baseAttr.needsUpdate = true;
-  }
-
-  const navMesh = pool.nav.mesh;
-  const visibleNavCount = Math.min(navCount, pool.nav.capacity);
-  navMesh.visible = visibleNavCount > 0;
-  if (pool.nav.dynamicBufferOwner) {
-    commitDynamicBufferOwner(pool.nav.dynamicBufferOwner, visibleNavCount);
-  } else {
-    if (navMesh.count !== visibleNavCount) navMesh.count = visibleNavCount;
-    if (navMatrixDirty) navMesh.instanceMatrix.needsUpdate = true;
-    if (navColorDirty && navMesh.instanceColor) navMesh.instanceColor.needsUpdate = true;
-  }
-
-  pool.entityPasses = 1;
-  pool.entitiesVisited = entitiesVisited;
-  if (pool.deferGrowth === true
-      && (shieldCount > pool.shield.capacity || navCount > pool.nav.capacity)) {
-    queueShipAuxPoolGrowth(pool, shieldCount, navCount);
-  }
-}
-
-function writeInstanceMatrixIfChanged(mesh, index, matrix, dynamicBufferOwner = null, bindingIndex = 0, epsilon = 1e-6) {
-  const target = mesh && mesh.instanceMatrix && mesh.instanceMatrix.array;
-  const source = matrix && matrix.elements;
-  if (!target || !source) return false;
-  const offset = index * 16;
-  for (let i = 0; i < 16; i++) {
-    if (Math.abs(target[offset + i] - source[i]) > epsilon) {
-      assertDynamicBufferOwnerWritable(dynamicBufferOwner);
-      markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
-      mesh.setMatrixAt(index, matrix);
-      return true;
-    }
-  }
-  return false;
-}
-
-function writeInstanceColorIfChanged(mesh, index, color, dynamicBufferOwner = null, bindingIndex = 0, epsilon = 1e-6) {
-  const target = mesh && mesh.instanceColor && mesh.instanceColor.array;
-  if (!target || !color) return false;
-  const offset = index * 3;
-  if (Math.abs(target[offset] - color.r) <= epsilon
-      && Math.abs(target[offset + 1] - color.g) <= epsilon
-      && Math.abs(target[offset + 2] - color.b) <= epsilon) return false;
-  assertDynamicBufferOwnerWritable(dynamicBufferOwner);
-  markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
-  mesh.setColorAt(index, color);
-  return true;
-}
-
-function writeScalarAttributeIfChanged(attribute, index, value, dynamicBufferOwner = null, bindingIndex = 0, epsilon = 1e-6) {
-  if (!attribute || !attribute.array) return false;
-  if (Math.abs(attribute.array[index] - value) <= epsilon) return false;
-  assertDynamicBufferOwnerWritable(dynamicBufferOwner);
-  markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
-  attribute.setX(index, value);
-  return true;
-}
-
-function writeVec4AttributeIfChanged(attribute, index, x, y, z, w, dynamicBufferOwner = null, bindingIndex = 0, epsilon = 1e-5) {
-  if (!attribute || !attribute.array) return false;
-  const offset = index * 4;
-  const arr = attribute.array;
-  if (Math.abs(arr[offset] - x) <= epsilon
-      && Math.abs(arr[offset + 1] - y) <= epsilon
-      && Math.abs(arr[offset + 2] - z) <= epsilon
-      && Math.abs(arr[offset + 3] - w) <= epsilon) return false;
-  assertDynamicBufferOwnerWritable(dynamicBufferOwner);
-  markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
-  attribute.setXYZW(index, x, y, z, w);
-  return true;
-}
-
-function getPooledNavLightSources(root) {
-  if (!root || !root.userData) return [];
-  let sources = root.userData.__pooledNavLightSources;
-  if (sources) return sources;
-  sources = [];
-  root.traverse((object) => {
-    if (!object || !object.isInstancedMesh || object.name !== 'GLTFKit_Nav_Lights') return;
-    if (!object.userData || object.userData.damageRole !== 'navLight') return;
-    sources.push(object);
-  });
-  root.userData.__pooledNavLightSources = sources;
-  return sources;
-}
 
 function noteShadowMeshAdded(owner, root) {
   if (owner && typeof owner._noteShadowMeshAdded === 'function') {
@@ -7295,8 +5948,6 @@ export function prepareActiveShadowCamera(renderer, keyLight, receiverCount) {
   shadow.updateMatrices(keyLight);
   return shadow.camera || null;
 }
-const projectFlightPlane = createFlightPlaneProjection();
-const _pt = new THREE.Vector3();
 const _drawSize = new THREE.Vector2();
 const _logicalDrawSize = new THREE.Vector2();
 const _displayRect = new THREE.Vector4();
@@ -7308,9 +5959,8 @@ export const POST_PROCESS_ROUTE = Object.freeze({
   GRAPH: 'renderGraph',
 });
 
-// Timing is an observer. Both builds submit the same graph, but only a
-// development context needs driver queries around each pass. Gameplay never
-// depends on the extension or a completed query.
+// Driver queries are opt-in outside development. Gameplay never depends
+// on the extension or a completed query.
 function createPassProfiler(renderer) {
   try {
     const timers = createGpuTimers(renderer.getContext?.());
@@ -7320,6 +5970,39 @@ function createPassProfiler(renderer) {
     console.warn('[render] GPU profiling unavailable:', error);
     return null;
   }
+}
+
+function releaseSectorLeases(owner, reason) {
+  const current = owner._adventureSector;
+  const next = owner._nextAdventureSector;
+  owner._crossingStock = owner._adventureSector = owner._nextAdventureSector = null;
+  current?.departure?.lease.release(reason);
+  current?.lease.release(reason);
+  next?.lease.release(reason);
+}
+
+// The recook can be the first consumer of the sector promise. Record its
+// actual wait separately from the later exact-picture and crossing legs.
+async function timedAdventureSector(owner, picture, ownerIsActive, yieldToMain, sliceMs) {
+  const state = owner.state;
+  const sectorStarted = performance.now();
+  let report;
+  try {
+    report = await owner._prepareAdventureSector(ownerIsActive, yieldToMain, { sliceMs });
+  } catch (error) {
+    recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted, 'error', {
+      sectorId: state.world?.currentSectorId,
+    });
+    throw error;
+  }
+  recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted,
+    !report ? 'skipped' : report.failed ? 'error'
+      : report.prepared >= report.requested ? 'resolved' : 'incomplete',
+    {
+      sectorId: report?.sectorId, requested: report?.requested, prepared: report?.prepared,
+      carried: report?.carried, ms: report?.ms,
+    });
+  return report;
 }
 
 export function selectGpuDrawTimingPolicy(owner, route) {
@@ -7551,12 +6234,12 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'compileObjectPipelines', 'prepareAuthoredGpuResidency', 'pendingAuthoredGpuResidency',
   'touchSubjectExactTarget', 'openingResourceContext', 'pendingPoolPromotions',
   'beginOpeningLoadingAdmission', 'prepareRequiredOpeningShipMeshes', 'isRequiredOpeningEntity', 'trackOpeningLoadingWork', 'resolveAuthoredReadinessRoot',
-  'describeOpeningCast', 'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
+  'releaseUiStage', 'describeOpeningCast', 'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
   'yieldToNextPresent', 'prepareOpeningFirstPicture',
   'captureOpeningSubmissionPlan', 'drainOpeningSubmissionPlan', 'captureOpeningPipelinePlan',
   'drainOpeningPipelinePlan', 'captureOpeningGpuResidencyPlan', 'drainOpeningGpuResidencyPlan',
   'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions',
-  'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
+  'isAuthoredPartLibraryUsable', 'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
   'preparePostOpeningPipelines', 'prepareOpeningGpuResources', 'retryAuthoredPartLibrary',
   'startupGpuResidency', 'rockSurfaceLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
   'dynamicBufferRanges', 'presentationWorld', 'presentationPublisher', 'presentationQueries',
@@ -7636,7 +6319,6 @@ function disposeContactShadowPool(pool, scene, disposeGpu) {
   pool.mesh = null;
   pool.capacity = 0;
   pool.records?.clear?.();
-  pool.seen?.clear?.();
   pool.scene = null;
   return true;
 }
@@ -7660,6 +6342,7 @@ function disposeShipAuxPool(pool, scene, disposeGpu) {
       invokeRendererDisposer(branch.mesh, 'ship auxiliary pool mesh', true);
     }
     branch.material = null;
+    branch.bindings = null;
     branch.dynamicBufferOwner = null;
     branch.mesh = null;
     branch.capacity = 0;
@@ -7854,12 +6537,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   if (contextLost) {
     try { residency?.handleContextLost?.(); } catch (_) { /* best effort */ }
   }
-  owner._adventureSector?.departure?.lease.release('renderer-destroyed');
-  owner._adventureSector?.lease.release('renderer-destroyed');
-  owner._adventureSector = null;
-  owner._nextAdventureSector?.lease.release('renderer-destroyed');
-  owner._nextAdventureSector = null;
-  owner._crossingStock = null;
+  releaseSectorLeases(owner, 'renderer-destroyed');
   try { owner._sectorArchetypeBank?.dispose?.('renderer-destroyed'); } catch (_) { /* best effort */ }
   // Restore temporary diagnostic overrides before disposing the scene they reference.
   try { state?.render?.perfEntityIsolation?.restore?.(); } catch (_) { /* best effort */ }
@@ -8002,10 +6680,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._lostEnvMap = null;
   owner._contextRecovery = null;
   owner._sectorPaletteRig = null;
-  owner._sectorPaletteTarget = null;
-  owner._sectorLightingTarget = null;
   owner._sectorPost = null;
-  owner._sectorPostTarget = null;
   owner._sectorPostTransition = null;
   owner._keyLight = null;
   owner._activeShadowCamera = null;
@@ -8292,6 +6967,61 @@ export function applyWarmFreighterDressingPose(mesh, row, frameMembrane) {
   return changed;
 }
 
+// The frame membrane rebases already-mounted roots. Only new or explicitly
+// moved table rows need another local pose, even when membership churns.
+function syncTablePoses(owner, table, rows, origin, last) {
+  if (!Array.isArray(rows)) {
+    last.table = null;
+    return 0;
+  }
+  const version = Number.isFinite(table.version) ? table.version : 0;
+  if (last.table === table && last.version === version && last.origin === origin && last.count === rows.length) return 0;
+  let posed = 0;
+  const dirty = table.dirtyPoseIds;
+  if (dirty instanceof Set) {
+    for (const id of dirty) if (poseTableRow(owner, table.byId?.get(id))) posed++;
+    dirty.clear();
+  } else {
+    for (let i = 0; i < rows.length; i++) if (poseTableRow(owner, rows[i])) posed++;
+  }
+  last.table = table;
+  last.version = version;
+  last.origin = origin;
+  last.count = rows.length;
+  return posed;
+}
+
+function poseTableRow(owner, row) {
+  if (!row || row.alive === false || !row.pos) return false;
+  // The reliable table can still contain the predecessor after packet promotion.
+  if (row.fieldResident === true && representativeActorForId(owner.state, row.id)) return false;
+  const mesh = owner._meshes && owner._meshes.get(row.id);
+  if (!mesh) return false;
+  const previousX = mesh.position.x;
+  const previousY = mesh.position.y;
+  const previousZ = mesh.position.z;
+  const previousRotationY = mesh.rotation.y;
+  const warm = row.data?.warmFreighterHostMarkerId && row.data?.warmFreighterVisualPose;
+  if (warm) applyWarmFreighterDressingPose(mesh, row, owner._frameMembrane);
+  else {
+    const local = owner._frameMembrane.toLocal(row.pos, _meshLocalXZ);
+    mesh.position.set(local.x, 0, local.z);
+    const yaw = -(row.rot || 0);
+    if (mesh.rotation.y !== yaw) mesh.rotation.y = yaw;
+  }
+  // A table row under a sightline duck keeps its sink through this re-pose — the
+  // occluder pass already ran this frame and will not write again until next frame.
+  const occEntry = owner._cameraOccluderState && owner._cameraOccluderState.entries.get(row.id);
+  if (occEntry && occEntry.applied !== 0) mesh.position.y -= occEntry.applied;
+  if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+  if (mesh.userData?.asteroidInstanceBody
+      && (previousX !== mesh.position.x || previousY !== mesh.position.y
+        || previousZ !== mesh.position.z || previousRotationY !== mesh.rotation.y)) {
+    invalidateAsteroidInstancePool(owner._asteroidInstancePool, row.id);
+  }
+  return true;
+}
+
 // A loading cook owns detached material examples until its existing color
 // cohort drains. Never mount them, queue another readiness batch or let a
 // superseded cook dispose a source while its twins are still being compiled.
@@ -8349,6 +7079,7 @@ export const render = {
     // during normal dev and perf probes avoids a readback-friendly WebGL path that players never use.
     const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     const devShot = !!(query && query.get('dev') === 'shipshot');
+    const profilePasses = SF_DEV || query?.get('gpuTimers') === '1';
     const glFlags = resolveWebGlRendererFlags({
       video: state.settings && state.settings.video,
       preserveDrawingBuffer: devShot,
@@ -8582,23 +7313,7 @@ export const render = {
     this._dynamicBuffers = dynamicBuffers;
     state.render.dynamicBufferRanges = dynamicBuffers.getDiagnostics();
     const corePalette = SECTOR_PALETTE_CLASSES.core;
-    // Thin fog for gentle depth cueing only — the old 0.00085 erased the entire backdrop, leaving a
-    // black void. This keeps the nebula + far stars visible while still fading the deep distance.
-    scene.fog = new THREE.FogExp2(corePalette.fog, corePalette.fogDensity);
-    // The whole scene's static light set: key and rim directionals plus one hemisphere. The authored
-    // ambient/fill channels stay as colour records on the palette rig and are folded into the
-    // hemisphere with the resident planet's bounce (foldSectorRigHemisphere). Local light is the
-    // dynamic pool's constant 2 points plus the hero rim and player headlight cones mounted below.
-    // Desktop total: 7 lights, never changing.
-    const ambient = { color: new THREE.Color(corePalette.ambient), intensity: SECTOR_LIGHT_INTENSITIES.ambient };
-    const key = new THREE.DirectionalLight(corePalette.key, SECTOR_LIGHT_INTENSITIES.key);
-    key.position.copy(SECTOR_KEY_OFFSET);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(corePalette.rim, SECTOR_LIGHT_INTENSITIES.rim);
-    rim.position.copy(SECTOR_RIM_POSITION);
-    scene.add(rim);
-    const fill = { color: new THREE.Color(corePalette.fill), intensity: SECTOR_LIGHT_INTENSITIES.fill };
-    const hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); hemisphere.name = 'SF_SectorHemisphere'; scene.add(hemisphere);
+    const { ambient, key, rim, fill, hemisphere } = mountSectorLights(scene, corePalette);
     // DUST P3b — hero rim rake for the player hull (src/render/heroRig.js). Mounted with the
     // rig, before the shader warm-up, desktop contexts only (the phone census stays as
     // authored); contribution is switched by intensity, never by visibility.
@@ -8636,6 +7351,8 @@ export const render = {
     // depth sheets above/below the plane. Render-only: zero collision, fills the frame's black.
     farPlaneLife.init(scene, state, bus);
     state.render.spaceBg = spaceBg;
+    state.render.releaseUiStage = releaseUiStage;
+    state.render.isAuthoredPartLibraryUsable = isAuthoredPartLibraryUsable;
     // HITCH-HUNT-2: the session's first sector entry builds its star field inside the launch
     // press (149 ms of a 386 ms freeze). Build the likely first skies at the title, in idle time.
     prepareOpeningSkyFields(spaceBg);
@@ -9132,12 +7849,11 @@ export const render = {
               restoringContext: true,
             });
             this._lostEnvMap = null;
-            this._gpuTimers = state.render.gpuTimers = SF_DEV ? createPassProfiler(this.renderer) : null;
+            this._gpuTimers = state.render.gpuTimers = profilePasses ? createPassProfiler(this.renderer) : null;
             // Re-apply post uniforms directly. Emitting a generic settings:changed event here used to
             // call onResize(), whose space-background rebuild disposed the complete old-context graph
             // after the NEW context was active. Canvas dimensions/settings did not change, so retain
             // the full-quality background graph and let THREE re-upload it like every other root.
-            this._invalidatePostOptionsCache();
             this._syncPostOptions(true);
             if (this._assetResidency) {
               const rosterKeys = [];
@@ -9335,10 +8051,7 @@ export const render = {
     if (this._phaseBlinkPresentation) this._phaseBlinkPresentation.attach(scene, this.bus);
     // Register the Hitch's logical lights with the scene's fixed Nocturne pool.
     if (!this._overheadCues) this._overheadCues = createFlightOverheadPresentation(this.scene);
-    this._assetResidency = getAssetResidency(renderer, {
-      maxGpuBytes: GOVERNOR_RESIDENCY_BYTE_CEILING,
-      maxCpuBytes: GOVERNOR_CPU_RESIDENCY_BYTE_CEILING,
-    });
+    this._assetResidency = getAssetResidency(renderer, residencyLimits(gpu));
     if (this._assetResidency) {
       const initialSectorId = state.world && state.world.currentSectorId;
       if (initialSectorId) this._assetResidency.rotateSector(initialSectorId);
@@ -9420,207 +8133,42 @@ export const render = {
     this.creatureSkinLibraryReady = preloadCreatureSkinLibrary(renderer);
     // Planet-site relief tiles decode only when a site needs them; other modes pay no catalog cost.
     this.planetDetailLibraryReady = preloadPlanetDetailLibrary(renderer, { onDemand: true });
-    // The opening only waits 4 s for these maps (prepareOpeningGpuResources races them against a
-    // timeout), and the onboarding rescue rock spawns the moment flight starts. On a slow decode
-    // that rock used to publish the bare white material and keep it for the session. When the
-    // library lands, every rock that went out bare is re-skinned in place.
-    if (this.rockSurfaceLibraryReady && typeof this.rockSurfaceLibraryReady.then === 'function') {
-      const liveScene = scene;
-      this.rockSurfaceLibraryReady.then(async () => {
-        // A torn-down renderer has no mesh map and a different scene; do nothing then.
-        if (!this._meshes || this.scene !== liveScene) return;
-        // Re-checked at each leg boundary: a dispose mid-continuation would
-        // otherwise keep paying censuses and compiles against the dead scene.
-        const stillLive = () => !!(this._meshes && this.scene === liveScene);
-        let count = 0;
-        // The reskin + compile work below used to run inside one microtask — a
-        // decode resolving mid-flight paid every walk and per-root compile in a
-        // single frame. Each leg now yields to the browser on the same cadence
-        // the paced drains use, so its cost lands across a few frames instead.
-        let reskinVisited = 0;
-        // Prewarm roots first: the interned PBR materials they swap to are the
-        // same set the live reskin below assigns — linking them before any live
-        // mesh holds them means no presented frame inside this continuation
-        // draws a rock whose material never compiled.
-        for (const root of this._rosterPrewarmRoots || []) {
-          count += upgradeBareRockMaterials(root);
-          if (++reskinVisited % 32 === 0) await yieldToBrowser();
-        }
-        if (!stillLive()) return;
-        if (count > 0
-            && state && state.render && typeof state.render.compileObjectPipelines === 'function') {
-          for (const root of this._rosterPrewarmRoots || []) {
-            try { state.render.compileObjectPipelines(root, { explicit: true }); } catch (_) { /* best effort */ }
-            await yieldToBrowser();
-          }
-        }
-        if (!stillLive()) return;
-        const reskinnedLive = [];
-        for (const mesh of this._meshes.values()) {
-          const swapped = upgradeBareRockMaterials(mesh);
-          count += swapped;
-          if (swapped > 0) reskinnedLive.push(mesh);
-          if (++reskinVisited % 32 === 0) await yieldToBrowser();
-        }
-        if (!stillLive()) return;
-        parallaxLayers.seatReadyRockSurfaceTextures();
-        if (state && state.render && typeof state.render.compileObjectPipelines === 'function') {
-          for (const group of parallaxLayers.activeGroups()) {
-            try { state.render.compileObjectPipelines(group, { explicit: true }); } catch (_) { /* best effort */ }
-            await yieldToBrowser();
-          }
-        }
-        if (!stillLive()) return;
-        // Pool chunks warmed while leaves were bare bind the bare material; empty buckets may
-        // rebind to the real leaf pair so the first registration matches.
-        try {
-          warmAsteroidInstanceVariants(this._asteroidInstancePool,
-            [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant)));
-        } catch (_) { /* pool warm is best-effort */ }
-        // Re-skin swapped material objects — the new PBR materials have never compiled. Behind
-        // the shell this is a batch compile; in flight it is the same admission a cold draw
-        // would have paid, just earlier and deduped.
-        if (count > 0
-            && state && state.render && typeof state.render.compileObjectPipelines === 'function') {
-          if (!stillLive()) return;
-          // Prewarm-only reskins compile above; live roots that swapped under
-          // this continuation still hold the interned materials — link them too
-          // so the compile gate covers the whole swapped set.
-          for (const root of reskinnedLive) {
-            try { state.render.compileObjectPipelines(root, { explicit: true }); } catch (_) { /* best effort */ }
-            await yieldToBrowser();
-          }
-          // warmAsteroidInstanceVariants rebound pool chunks onto the PBR leaf materials — the
-          // instanced depth variant is a different program from the leaf exemplar's plain-mesh
-          // one, so a pool chunk rebound after the cook's depth pass still links cold on the
-          // first shadow refresh (the +48 s Asteroid_* depth residual). Recompile the pool
-          // roots' color+depth on the same admission.
-          let poolCompileRoots = null;
-          try {
-            if (typeof collectInstancePoolCompileRootsAndSubjectsSteps === 'function') {
-              // The ~21k-node pool census rides the chunked twin under the
-              // same yield cadence — the sync walk used to pay it twice in this
-              // microtask alone (recompile loop + depth-subject list below).
-              const censusIter = collectInstancePoolCompileRootsAndSubjectsSteps(liveScene, 256);
-              for (;;) {
-                let censusStep;
-                try {
-                  censusStep = censusIter.next();
-                } catch (driveError) {
-                  closeCookStepsIter(censusIter);
-                  noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'poolCompileCensus');
-                  laneWarn(typeof state !== 'undefined' ? state : this?.state, 'poolCompileCensus', '[render] pool compile census drive failed; running the sync twin', driveError);
-                  poolCompileRoots = runCookSyncTwin('pool compile census',
-                    () => collectInstancePoolCompileRoots(liveScene), []);
-                  break;
-                }
-                if (censusStep.done) {
-                  poolCompileRoots = censusStep.value ? censusStep.value.roots : [];
-                  break;
-                }
-                if (!stillLive()) return;
-                await yieldToBrowser();
-              }
-            } else {
-              poolCompileRoots = collectInstancePoolCompileRoots(liveScene);
-            }
-            for (const poolRoot of poolCompileRoots) {
-              try { state.render.compileObjectPipelines(poolRoot, { explicit: true }); } catch (_) { /* best effort */ }
-              await yieldToBrowser();
-            }
-          } catch (_) { /* pool recompile is best-effort */ }
-          // The color recompile above routes through compileObjectPipelines, whose depth arm
-          // (admitFlightShadowDepth) no-ops outside flight — so a reskin that lands after the
-          // cook's scene-wide depth pass re-skins materials whose PBR depth variant was never
-          // linked, and the first live shadow draw pays it (the Asteroid_313 mapUv NOVEL). One
-          // batched pass over the prewarm + pool roots links those variants in any mode.
-          try {
-            if (!stillLive()) return;
-            // Parked (detached) roots included: compileShadowDepthPipelines handles
-            // off-graph subjects through captureObjectHome/restoreObjectHome, and a
-            // reskin landing post-park would otherwise leave their PBR depth variants
-            // cold for the first live shadow draw.
-            const depthSubjects = (this._rosterPrewarmRoots || [])
-              .concat(poolCompileRoots || collectInstancePoolCompileRoots(liveScene))
-              .filter((root) => root);
-            if (depthSubjects.length > 0) {
-              await driveCompileShadowDepthPipelines({
-                state: this.state,
-                renderer,
-                light: this._shadowDepthLight(),
-                camera: this.cam && this.cam.obj,
-                subjects: depthSubjects,
-                forceEnable: this._shadowDepthEnabled(),
-                shadowsActive: this._shadowDepthEnabled(),
-                THREE,
-                captureObjectHome,
-                restoreObjectHome,
-                lightingScene: this.scene,
-                lightSigFor: () => this._depthCollectLightSig(this.scene),
-                stagingName: 'SF_RockReskinShadowDepth',
-              }, yieldToBrowser);
-            }
-          } catch (_) { /* depth recompile is best-effort */ }
-        }
-        if (count > 0) console.info(`[render] rock surface library ready; re-skinned ${count} bare rock mesh(es)`);
-      }).catch(() => {});
-    }
-    // The generated rock families (metallic/crystalline/exotic) have the same decode race
-    // without a reskin seam: the opening warm mints the leaf/pool matrix with whatever the
-    // family library has decoded by then, and a decode landing afterwards leaves every
-    // generated-family program — leaf mesh, keyed pool bucket, and shadow-depth variant —
-    // cold for the first live rock of that kind (the in-flight Asteroid_* links). Rebuild
-    // the matrix once the library lands and run the same paced color+depth compile; the
-    // specimen registry dedupes anything the opening already covered, so an early decode
-    // makes this a cheap no-op.
-    if (this.rockFamilyLibraryReady && typeof this.rockFamilyLibraryReady.then === 'function') {
-      const liveScene = scene;
-      this.rockFamilyLibraryReady.then(() => this._runRockFamilyDecodeRewarm(liveScene))
-        .catch(() => {});
-    }
+    // Decode can finish after the opening deadline. Swap and link the shared
+    // prewarm materials first, then repair any rocks already on screen.
+    this.rockSurfaceLibraryReady.then(async () => {
+      const warm = rockDecodeAdmission(this, scene);
+      if (!warm.active()) return;
+      const prewarm = [];
+      for (const root of this._rosterPrewarmRoots || []) {
+        if (upgradeBareRockMaterials(root) > 0) prewarm.push(root);
+        if (warm.pause.due()) await warm.pause(true);
+        if (!warm.active()) return;
+      }
+      await warm.compile(prewarm);
+      if (!warm.active()) return;
+      const live = [];
+      for (const mesh of this._meshes.values()) {
+        const swapped = upgradeBareRockMaterials(mesh);
+        if (swapped > 0) live.push(mesh);
+        if (warm.pause.due()) await warm.pause(true);
+        if (!warm.active()) return;
+      }
+      parallaxLayers.seatReadyRockSurfaceTextures();
+      await warm.compile(parallaxLayers.activeGroups());
+      if (!warm.active()) return;
+      try {
+        warmAsteroidInstanceVariants(this._asteroidInstancePool,
+          [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant)));
+      } catch (_) { /* pool warm is best-effort */ }
+      if (!prewarm.length && !live.length) return;
+      await warm.compile(live);
+      await warm.compilePools(prewarm, 'SF_RockReskinShadowDepth', true);
+    }).catch(() => {});
+    this.rockFamilyLibraryReady.then(() => this._runRockFamilyDecodeRewarm(scene)).catch(() => {});
     this._sectorPaletteRig = createSectorPaletteRig(scene, ambient, key, rim, fill, hemisphere);
-    this._sectorPaletteTarget = corePalette;
-    this._sectorLightingTarget = null; // no authored rig applied yet; see _beginSectorPaletteTransition
+    this._sectorPaletteRig.palette = corePalette;
     this._sectorPost = null;           // authored per-sector grade; see setSectorPostProfile
-    this._sectorPostTarget = null;
-    this._sectorPostApplied = false;
-    this._sectorPostTransition = {
-      active: false,
-      elapsed: SECTOR_VISUAL_TRANSITION_SECONDS,
-      targetProfile: null,
-      startExposure: 1,
-      targetExposure: 1,
-      startBloomStrength: 0,
-      targetBloomStrength: 0,
-      startBloomThreshold: 1,
-      targetBloomThreshold: 1,
-      startNorm: null,
-      targetNorm: null,
-      options: {
-        bloom: true,
-        bloomStrength: 0,
-        strength: 0,
-        threshold: 1,
-        bloomThreshold: 1,
-        exposure: 1,
-        acesToneMapping: true,
-        grade: 0,
-        vignette: 0,
-        toe: 0,
-        grain: 0,
-      },
-      graphOptions: {
-        bloom: true,
-        bloomStrength: 0,
-        bloomThreshold: 1,
-        exposure: 1,
-        acesToneMapping: true,
-        grade: 0,
-        vignette: 0,
-        toe: 0,
-        grain: 0,
-      },
-    };
+    this._sectorPostTransition = createSectorPostTransition();
     state.render.sectorPalette = corePalette;
     this._keyLight = key; // retained while disabled so current→max→current can reconcile live
     this._shadowSettingOn = shadowsOn;
@@ -9774,7 +8322,7 @@ export const render = {
       origin: null,
       blend: null,
     };
-    this._gpuTimers = state.render.gpuTimers = SF_DEV ? createPassProfiler(renderer) : null;
+    this._gpuTimers = state.render.gpuTimers = profilePasses ? createPassProfiler(renderer) : null;
     this._postNativeFallbackReason = null;
     this._postFrameOptions = { time: 0 };
     const drawCensus = createDrawCensus({
@@ -10168,7 +8716,7 @@ export const render = {
     // Hardware acceleration OFF (CPU WebGL: SwiftShader/llvmpipe): no in-game setting makes that
     // fast — apply the software-only emergency profile and tell the player exactly how to fix it.
     // Runtime-only (NOT persisted into settings.video) so it recovers on a hardware context after
-    // relaunch. The profile is authored in adaptiveQuality.js (MACH-04) and only exists when
+    // relaunch. The profile is authored in videoSettingsDefaults.js (MACH-04) and only exists when
     // gpu.software === true; every other tier keeps bloom.
     const softwareEmergency = softwareRendererEmergencyProfile(gpu);
     if (softwareEmergency) {
@@ -10326,46 +8874,6 @@ export const render = {
       this._touchDrawableCensus = { scene: targetScene, generation, drawables };
       return { scene: targetScene, drawables };
     };
-    // A package texture whose CPU mirror was released after its proven upload still reaches
-    // three's uploader when the next bind re-enters it — a moved version, a different
-    // upload-cache key on the shared dedupe Source, or a properties record recreated after
-    // dispose — and uploadTexture reads mipmaps[0] on the emptied array (D150). Re-attach just
-    // those payloads before the draw: the forced upload then lands real bytes behind the
-    // admission's own latch instead of throwing mid-touch and pushing the residual links into
-    // a presented bloom frame. Still-stamped detached textures keep their release; the next
-    // residency pass re-detaches whatever this restored.
-    const detachedSubjectUploadsPending = (subjects) => collectStartupTextures(subjects)
-      .filter((texture) => detachedTextureUploadPending(texture, renderer.properties));
-    // Async twin for the cohort path: the collect's traverse over a subject
-    // array pays O(roots×nodes) inside the admission task — pace it through
-    // the Steps twin under the admission yield contract.
-    const detachedSubjectUploadsPendingAsync = async (subjects) => {
-      if (typeof collectStartupTexturesSteps !== 'function') {
-        return detachedSubjectUploadsPending(subjects);
-      }
-      const it = collectStartupTexturesSteps(subjects);
-      for (;;) {
-        let step;
-        try {
-          step = it.next();
-        } catch (driveError) {
-          closeCookStepsIter(it);
-          noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'startupTextureCollect');
-          laneWarn(typeof state !== 'undefined' ? state : this?.state, 'startupTextureCollect', '[render] startup-texture collect drive failed; running the sync twin', driveError);
-          return runCookSyncTwin('startup-texture collect',
-            () => detachedSubjectUploadsPending(subjects), []);
-        }
-        if (step.done) {
-          return step.value.filter((texture) => detachedTextureUploadPending(texture, renderer.properties));
-        }
-        await admissionPaceYield();
-      }
-    };
-    const reattachDetachedSubjectTextures = async (subjects) => {
-      const pending = await detachedSubjectUploadsPendingAsync(subjects);
-      if (pending.length === 0) return null;
-      return rehydrateDetachedTextures(pending, { yieldToMain: admissionPaceYield });
-    };
     // Geometry twin: a cpu-detached package geometry whose next bind on THIS renderer would
     // re-upload emptied attribute arrays (died records, moved version, or a context that never
     // uploaded post-detach state) throws inside the touch's draw — refill those manifests first.
@@ -10398,22 +8906,6 @@ export const render = {
       if (pending.length === 0) return null;
       const receipt = await rehydrateDetachedGeometries(pending, { yieldToMain: admissionPaceYield });
       return assertPackageGeometryRefillReady(pending, receipt);
-    };
-    // A paced draw can wait behind another upload that releases shared CPU
-    // bytes. Hold geometry throughout and textures from refill through rebind.
-    const withSubjectUploadLease = async (subjects, work) => {
-      const releaseGeometry = retainPackageGeometryCpu(collectStartupGeometries(subjects));
-      let releaseTextures;
-      const holdTextures = textures => {
-        releaseTextures = retainPresentedTextureLeases(textures);
-        return textures;
-      };
-      try {
-        return await work(holdTextures);
-      } finally {
-        releaseTextures?.();
-        releaseGeometry();
-      }
     };
     // Shader readiness belongs to the context. Only shadow policy and
     // resources depend on a particular subject, including streamed actors.
@@ -11053,34 +9545,8 @@ export const render = {
               && admissionOptions.isActive(subject) !== true) {
             throw ownerInactiveTouchError();
           }
-          return withSubjectUploadLease(subject, async holdTextures => {
-            beginLeg('exact-target');
-            // A cpu-detached package texture this draw would force-upload reads an emptied mip
-            // chain inside uploadTexture and throws — the touch exists to keep exactly that work
-            // out of the presented pass, so re-attach those payloads first (D150).
-            try {
-              await reattachDetachedSubjectTextures(subject);
-            } catch (error) {
-              exactTargetReady = false;
-              laneWarn(this, 'admissionTouch', '[render] admission touch texture reattach failed', error);
-            }
-            try {
-              await reattachDetachedSubjectGeometries(subject);
-            } catch (error) {
-              exactTargetReady = false;
-              laneWarn(this, 'admissionTouch', '[render] admission touch geometry reattach failed', error,
-                error?.geometryRefill || null);
-              // Do not render this newly admitted subject against a detached or incompatible CPU
-              // geometry buffer. The caller must keep its previous authored body/fallback and
-              // surface the typed package/ordinal/attribute-shape receipt instead.
-              throw error;
-            }
-            try {
-              await refillPresentedCompressedUploads(holdTextures(collectStartupTextures(subject)), renderer);
-            } catch (error) {
-              exactTargetReady = false;
-              laneWarn(this, 'admissionTouch', '[render] admission touch compressed refill failed', error);
-            }
+          beginLeg('exact-target');
+          return withSubjectUploadLease(subject, { renderer, yieldToMain: admissionPaceYield }, async () => {
             // compile() resolves under the armed admission state; the presented pass can still
             // ask the driver for a different program key (shadow-gate drift, env binding, target
             // color space). Draw the admitted subject once on the exact post target under live
@@ -11330,65 +9796,14 @@ export const render = {
         const attached = gpuPass.attachSubject(subject, life, result);
         return admissionOptions.actor ? { ...result, attached } : result;
       };
-      // The seam runs inside a paced admission leg, so the pending scan rides the
-      // Steps twin — the sync collect paid an atomic O(roots×nodes) texture
-      // traverse inside this publish seam. A cpu-detached package texture this
-      // draw would force-upload reads emptied mipmaps inside the draw and throws
-      // (D150) — for that subject only, re-attach the payloads first and run the
-      // identical reveal+touch in the continuation.
-      return withSubjectUploadLease(subject, holdTextures => detachedSubjectUploadsPendingAsync(subject)
-        .catch((error) => {
-          laneWarn(this, 'admissionTouch', '[render] exact-target pending-texture scan failed', error);
-          return null;
-        })
-        .then(async (detachedPendingUpload) => {
-          if (detachedPendingUpload === null) return { skipped: true, reason: 'scan-failed' };
-          let detachedPendingGeometry = [];
-          try {
-            detachedPendingGeometry = await detachedSubjectGeometriesPendingAsync(subject);
-          } catch (error) {
-            laneWarn(this, 'admissionTouch', '[render] exact-target pending-geometry scan failed', error);
-          }
-          if (admissionOptions.requiredExactPrograms && (detachedPendingGeometry.length || detachedPendingUpload.length)) {
-            return { skipped: true, reason: 'exact-prepared-upload-mismatch' };
-          }
-          if (detachedPendingGeometry.length > 0) {
-            try {
-              const receipt = await rehydrateDetachedGeometries(detachedPendingGeometry, { yieldToMain: admissionPaceYield });
-              assertPackageGeometryRefillReady(detachedPendingGeometry, receipt);
-            } catch (error) {
-              laneWarn(this, 'admissionTouch', '[render] exact-target touch geometry reattach failed', error,
-                error?.geometryRefill || null);
-              throw error;
-            }
-          }
-          if (detachedPendingUpload.length > 0) {
-            try {
-              await rehydrateDetachedTextures(detachedPendingUpload, { yieldToMain: admissionPaceYield });
-            } catch (error) {
-              laneWarn(this, 'admissionTouch', '[render] exact-target touch texture reattach failed', error);
-            }
-          }
-          // The boundary itself can still be hidden ('authored-prepared' substrates are), so the
-          // reveal must cover ancestors as well as the subject subtree — a hidden ancestor makes
-          // the draw a silent no-op and leaves the exact variant cold for the presented pass.
-          try {
-            await refillPresentedCompressedUploads(holdTextures(collectStartupTextures(subject)), renderer);
-          } catch (error) {
-            laneWarn(this, 'admissionTouch', '[render] exact-target compressed refill failed', error);
-          }
-          try {
-            return await submitTouch();
-          } catch (error) {
-            if (isOwnerInactiveTouchError(error)) {
-              return { skipped: true, reason: 'owner-inactive' };
-            }
-            // The whole seam is async now, so mirror the detached branch's
-            // anti-unhandled-rejection contract instead of propagating.
-            laneWarn(this, 'admissionTouch', '[render] exact-target admission touch failed', error, emptyCompressedTextureIdentity(subject));
-            return { skipped: true, reason: 'touch-failed' };
-          }
-        }));
+      return withSubjectUploadLease(subject, {
+        renderer, yieldToMain: admissionPaceYield, requiredExactPrograms: admissionOptions.requiredExactPrograms,
+      }, submitTouch).catch(error => {
+        if (isOwnerInactiveTouchError(error)) return { skipped: true, reason: 'owner-inactive' };
+        if (error?.geometryRefill) throw error;
+        laneWarn(this, 'admissionTouch', '[render] exact-target admission touch failed', error, emptyCompressedTextureIdentity(subject));
+        return { skipped: true, reason: 'touch-failed' };
+      });
     };
     // The restore drain re-enters the public touch so the queued subject gets the same
     // reveal/park/cull treatment — and re-queues itself if a second loss lands mid-drain.
@@ -11491,7 +9906,7 @@ export const render = {
       }
       // A solid the player can already hit cannot wait behind ambient roots for its
       // GPU buffers: it is deadline work even while the camera has not reached it.
-      if (entityInsideContactHorizon(entity, state, root)) {
+      if (entityInsideNearSolidDeadlineBand(entity, state, root)) {
         return { urgent: true, reason: 'contact-horizon' };
       }
       if (inFlightLead(entity, state, null)) return { urgent: true, reason: 'approach' };
@@ -11582,7 +9997,7 @@ export const render = {
         if (entityIsExplicitRenderFocus(entity, state)) return 0;
         // Contact horizon (STREAM-BUILD-1): a solid inside collision reach must not
         // drain behind runway props that merely approach the glass earlier.
-        if (entityInsideContactHorizon(entity, state, root)) return 0.5;
+        if (entityInsideNearSolidDeadlineBand(entity, state, root)) return 0.5;
         const seconds = entityTimeToGlassSeconds(entity, env, state, TABLE_COLLECT_HORIZON_SECONDS);
         return 1 + Math.min(
           Number.isFinite(seconds) ? seconds : TABLE_COLLECT_HORIZON_SECONDS,
@@ -11701,12 +10116,7 @@ export const render = {
       captureLiveSectorCookStale: () => captureLiveSectorCookStale(),
       get openingCohort() { return openingCohort; },
     });
-    state.render.captureOpeningSubmissionPlan = () => {
-      const iterator = state.render.captureOpeningSubmissionPlanSteps();
-      let step = iterator.next();
-      while (!step.done) step = iterator.next();
-      return step.value;
-    };
+    state.render.captureOpeningSubmissionPlan = () => finishRenderSteps(state.render.captureOpeningSubmissionPlanSteps());
     // A context has just one program fence. The CPU/GPU resource tracker
     // still captures its own owners for publication and cancellation.
     const captureFlightTable = () => ({
@@ -11824,7 +10234,7 @@ export const render = {
       }
       const recookSectorId = state.world && state.world.currentSectorId;
       if (recookSectorId && state.run?.kind === 'adventure') {
-        await this._prepareAdventureSector(() => !recookStale());
+        await timedAdventureSector(this, 'live.sessionRecook', () => !recookStale());
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
       }
       // Same-sector evidence must stay valid across the whole keep-GPU path: a
@@ -11846,8 +10256,7 @@ export const render = {
         // then rehearse one real scene pass behind the shell: the same trick the
         // opening first-draw gate uses, and the context-restore path's residency
         // re-admission before presents resume.
-        const recookNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-          ? performance.now() : Date.now());
+        const recookNow = renderClockMs;
         // Again / same-sector recook lands here: open live-sector GPU admission behind the shell
         // and overlap the run's flight stock with the mesh drain and rehearsal; the veil still
         // waits for the stock so opening spawned ships claim it instead of building on glass.
@@ -12192,19 +10601,14 @@ export const render = {
           const preparedOpeningRoots = collectPreparedAuthoredCompileRoots(scene);
           const openingWarm = [];
           {
-              const attachedToScene = (candidate) => {
-                for (let node = candidate; node; node = node.parent) {
-                  if (node === scene) return true;
-                }
-                return false;
-              };
               const admittedOpeningRoots = new Set(immediatePoolRoots);
               if (openingPlayerPlasmaRoot) admittedOpeningRoots.add(openingPlayerPlasmaRoot);
-              // A root's admission compiles its whole subtree — a flagged descendant of an
-              // already-admitted cohort member adds no program.
-              const admissionCovered = (candidate) => {
+              // An admitted ancestor already compiles the subtree. A detached
+              // root would compile a different material without the live environment.
+              const needsAdmission = candidate => {
                 for (let node = candidate; node; node = node.parent) {
-                  if (admittedOpeningRoots.has(node)) return true;
+                  if (admittedOpeningRoots.has(node)) return false;
+                  if (node === scene) return true;
                 }
                 return false;
               };
@@ -12221,7 +10625,7 @@ export const render = {
               // when warmup parks the ribbons and other effect samples.
               for (const effectRoot of collectedEffectRoots) {
                 if (recookStale()) break;
-                if (admissionCovered(effectRoot) || !attachedToScene(effectRoot)) continue;
+                if (!needsAdmission(effectRoot)) continue;
                 openingWarm.push(admitSubjectPipelines(effectRoot, {
                   openingRequired: true, urgent: true, joinOutstanding: true,
                   isActive: openingWarmActive,
@@ -12242,7 +10646,6 @@ export const render = {
                   isActive: openingWarmActive,
                 }));
               }
-              const firstFlightBuiltRoots = [];
               {
                 const widenScan = makeHoldExemptScanContext(state);
                 const withinApproach = departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds);
@@ -12251,45 +10654,32 @@ export const render = {
                 // streaming hold drains anyway. Enrol them by the same predicate.
                 const widenFrame = state.render && state.render.activityFrame;
                 const widenGlassIds = widenFrame && widenFrame.renderGlassIds;
-                const holdExempt = (entity) => isHoldExemptMeshBuildCore(entity, state,
-                  widenGlassIds,
-                  (e) => entityIsOnReadableGlassScan(e, state, widenScan),
-                  () => widenScan && widenScan.env);
-                const immediateEntities = [];
+                const readable = e => entityIsOnReadableGlassScan(e, state, widenScan);
+                const environment = () => widenScan?.env;
+                const immediateEntities = [], immediateIds = new Set();
                 for (const entity of state.entityList || []) {
-                  if (!entity || entity.id == null || entity.alive === false) continue;
+                  if (entity?.id == null || entity.alive === false) continue;
                   if (actorIds.has(entity.id) || this._meshes.get(entity.id)) continue;
-                  if (!withinApproach(entity) && !holdExempt(entity)) continue;
+                  if (!withinApproach(entity) &&
+                      !isHoldExemptMeshBuildCore(entity, state, widenGlassIds, readable, environment)) continue;
                   immediateEntities.push(entity);
+                  immediateIds.add(entity.id);
                 }
-                if (immediateEntities.length > 0 && !recookStale()) {
-                  // Optional lane: a window spent by the required lanes must degrade
-                  // to the ordinary first-flight queue, not fail the opening.
+                if (immediateEntities.length && !recookStale()) {
+                  // The drain admits only stamped entities while the opening scene is live.
+                  const roster = getLoadSession(state).roster;
+                  const allowed = roster.liveSectorFirstFlightIds ??= new Set();
+                  for (const id of immediateIds) allowed.add(id);
                   try {
-                  const immediateIds = new Set(immediateEntities.map((entity) => entity.id));
-                  // Membership like the actor lane: under liveSectorGpuAdmission the
-                  // drain's per-row isEntityRenderRelevant re-check refuses anything not
-                  // in this set — un-stamped immediate rows were drained and skipped.
-                  const firstFlightIds = getLoadSession(state).roster.liveSectorFirstFlightIds || new Set();
-                  for (const id of immediateIds) firstFlightIds.add(id);
-                  getLoadSession(state).roster.liveSectorFirstFlightIds = firstFlightIds;
-                  await stageOpeningMeshes(this, immediateEntities, immediateIds, enqueueMissingMeshBuildsSteps,
-                    assertExactActive, yieldToBrowser);
-                  for (const id of immediateIds) {
-                    const root = this._meshes.get(id);
-                    if (root) firstFlightBuiltRoots.push({ id, root });
-                  }
-                  } catch (enqueueError) {
-                    if (!recookStale()) throw enqueueError;
+                    await stageOpeningMeshes(this, immediateEntities, immediateIds, enqueueMissingMeshBuildsSteps,
+                      assertExactActive, yieldToBrowser);
+                  } catch (error) {
+                    if (!recookStale()) throw error;
                   }
                 }
               }
-              // The mount path already self-admits every built root
-              // (compileObjectPipelines + queueOrRequestAuthoredUpgrade on _meshes.set),
-              // so the collected roots only feed the specimen-warm census below —
-              // awaiting the serial upgrade lane here measured ~31 s of dead queue
-              // wait (exact.current-sector 40064 ms against a 40 s window).
-              // Detached specimens warm the object and material variants the first flight uses.
+              // Mounted actors already have an admission. Warm only the detached
+              // instance variants here so their first live bucket can reuse the link.
               if (this._asteroidInstancePool && openingWarmActive()
                   && typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
                 const leafWarmRoots = [];
@@ -12340,262 +10730,9 @@ export const render = {
                     stormWarn('openingSpawnWarm', '[render] opening spawn-family warm failed', spawnWarmError);
                   }));
               }
-              // Deferred-mount place props — ceres freighters, shipbreak sections,
-              // lane dressing — mount inside the first flight seconds by design;
-              // their authored records already sit in the sector's settled decode
-              // set long before that. Compose each unbuilt place entity's authored
-              // subtree detached and compile it: sharedMaterialFor mints the live
-              // material clones from the same cache the mount will read, so the
-              // specimen's programs are the live variants and the link lands
-              // behind the shell instead of inside the +0.3 s build.
-              if (openingWarmActive()
-                  && typeof buildPlacePropRootSteps === 'function'
-                  && typeof state.render.compileObjectPipelines === 'function') {
-                openingWarm.push((async () => {
-                  // The +0.3 s mounts are ledger-row entities — ceres freighters and
-                  // shipbreak sections reach the build queue by id, never through
-                  // entityList. Census from the deferred build queue itself (the
-                  // mount-order truth) plus the entity map, resolving every id to
-                  // the full row the mount will use.
-                  const reachable = departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds);
-                  const fileForEntity = new Map();
-                  const offerPlace = entity => {
-                    if (!entity || entity.id == null || entity.alive === false
-                      || this._meshes.has(entity.id) || !reachable(entity)) return;
-                    let placeFile = null;
-                    try { placeFile = resolvePlaceFileForEntity(entity); } catch (_) { placeFile = null; }
-                    if (!placeFile || fileForEntity.has(placeFile)) return;
-                    // The measured offenders sort first — ceres mounts are the +0.3 s
-                    // builds — so a truncated window still spends itself on them.
-                    const ceres = isCeresWorkfleetPlace(entity) || isCeresShipbreakSection(entity);
-                    fileForEntity.set(placeFile, { entity, ceres });
-                  };
-                  const queue = this._meshBuildQueue;
-                  for (let i = this._meshBuildQueueHead | 0; i < (queue?.length || 0); i++) {
-                    offerPlace(state.entities?.get?.(queue[i]));
-                  }
-                  for (const entity of state.entities?.values?.() || []) offerPlace(entity);
-                  // The measured offenders do not exist at cook time: the ceres
-                  // freighter/wreck rows materialize at the loading→flight seam and
-                  // mount ~0.3 s later, so no entity census can ever reach them. The
-                  // file set they draw from is static data though — warm it with
-                  // synthetic rows carrying the exact placeId/role/record fields the
-                  // build predicates read.
-                  const explicit = [];
-                  // Sections first: the wreck offender resolves through
-                  // isCeresShipbreakSection, whose placeId is never the site root —
-                  // order the three structural sections ahead of it.
-                  // Synthetic rows cover the Ceres loading seam only. Other
-                  // sectors still prepare any real rows selected by the census.
-                  const enteringCeres = state.world?.currentSectorId === CERES_WORKFLEET_CONTRACT.sectorId;
-                  const shipbreakPlaceIds = Object.keys(enteringCeres ? CERES_SHIPBREAK_FILES : {})
-                    .sort((a, b) => (a === 'place_ceres_second_measure' ? 1 : 0)
-                      - (b === 'place_ceres_second_measure' ? 1 : 0));
-                  for (const placeId of shipbreakPlaceIds) {
-                    explicit.push([CERES_SHIPBREAK_FILES[placeId], {
-                      entity: { id: `warm:${placeId}`, type: 'wreck',
-                        data: { placeId, worldSiteStructural: true } },
-                      ceres: true,
-                    }]);
-                  }
-                  for (const role of enteringCeres ? ['cradle', 'cutterHead'] : []) {
-                    const asset = CERES_WORKFLEET_CONTRACT && CERES_WORKFLEET_CONTRACT.assets
-                      && CERES_WORKFLEET_CONTRACT.assets[role];
-                    if (!asset || !asset.file) continue;
-                    explicit.push([asset.file, {
-                      // ceresWorkfleetHardware stamps team 2 + faction_free on the
-                      // live rows; paletteFor resolves the faction branch and its
-                      // decalId — a different shared material than the civilian
-                      // fallback, which is exactly the variant that linked late.
-                      entity: { id: `warm:${role}`, type: 'wreck', team: 2,
-                        factionId: 'faction_free',
-                        data: {
-                          ceresWorkfleetRole: role,
-                          worldRecordId: CERES_WORKFLEET_CONTRACT.identities
-                            && CERES_WORKFLEET_CONTRACT.identities[role],
-                          placeId: asset.id,
-                        } },
-                      ceres: true,
-                    }]);
-                  }
-                  const explicitFiles = new Set(explicit.map(([file]) => file));
-                  // The measured late COLLISION_HULL links were authored-geology
-                  // rocks (boundary placeId 'place_rock_silicate_pebble'): each
-                  // rock-typed field's index-0 scatter body wears
-                  // place_rock_<substance>_<sizeClass>. The substance is a pure
-                  // (seed, fieldId) hash; only the size class rides the spawn rng,
-                  // so cover every class the def's sizeRange can reach. The rocks
-                  // materialize at the loading→flight seam, unreachable by census.
-                  const geoSector = (state.world && state.world.sectors
-                      && state.world.sectors[state.world.currentSectorId])
-                    || (state.world && state.world.currentSector) || null;
-                  const geoSeed = state.meta && state.meta.seed;
-                  for (const fdef of (geoSector && geoSector.fields) || []) {
-                    const def = fdef && ASTEROIDS.find((a) => a && a.id === fdef.type);
-                    if (!def || !def.authoredPlaceId) continue;
-                    const substance = rockSubstanceForSlot(geoSeed, fdef.id, 0);
-                    if (!ROCK_PLACE_SUBSTANCES.includes(substance)) continue;
-                    const [szLo, szHi] = def.sizeRange || [6, 14];
-                    const classes = new Set();
-                    // authoredRockPlaceId: r<14 pebble, r<24 boulder, else monolith.
-                    if (szLo < 14) classes.add('pebble');
-                    if (szLo < 24 && szHi >= 14) classes.add('boulder');
-                    if (szHi >= 24) classes.add('monolith');
-                    for (const sizeClass of classes) {
-                      const placeId = `place_rock_${substance}_${sizeClass}`;
-                      const file = `places/${placeId}.glb`;
-                      if (explicitFiles.has(file)) continue;
-                      explicitFiles.add(file);
-                      explicit.push([file, {
-                        entity: { id: `warm:geo:${placeId}`, type: 'asteroid',
-                          radius: ROCK_SIZE_CLASSES[sizeClass].radius,
-                          placeTargetRadius: ROCK_SIZE_CLASSES[sizeClass].radius,
-                          data: { authoredGeologySkin: true, placeId,
-                            placeTargetRadius: ROCK_SIZE_CLASSES[sizeClass].radius } },
-                        ceres: true,
-                      }]);
-                    }
-                  }
-                  const entries = explicit.concat(
-                    [...fileForEntity.entries()]
-                      .filter(([file]) => !explicitFiles.has(file))
-                      .sort((a, b) => (b[1].ceres === true ? 1 : 0) - (a[1].ceres === true ? 1 : 0)),
-                  ).slice(0, 22);
-                  // Kick every decode up front — the mounts pay the same GLB decode at
-                  // +0.3 s regardless, and overlapped fetches leave only the compile.
-                  const decodes = new Map();
-                  for (const [placeFile] of entries) {
-                    decodes.set(placeFile, Promise.resolve()
-                      .then(() => residentAuthoredRecordForFile(placeFile, { renderer: this.renderer })
-                        || loadAuthoredPart(
-                          `assets/ships/release/parts/${placeFile}`,
-                          { renderer: this.renderer, slot: 'place', optional: true }))
-                      .catch(() => null));
-                  }
-                  // Issue gate is the settle predicate, not the mint budget: the
-                  // builds are browser-yield paced, and a compile still queued when
-                  // the shell lifts is rejected by entryInactive rather than linked
-                  // inside a presented pass — overshoot can only spend leftover
-                  // loading legs, never push a link into flight.
-                  const compileFlights = [];
-                  for (const [placeFile, entry] of entries) {
-                    if (!openingWarmActive()) break;
-                    const entity = entry.entity;
-                    const record = await decodes.get(placeFile);
-                    if (!record) {
-                      continue;
-                    }
-                    const specimen = new THREE.Group();
-                    specimen.name = 'SF_PlacePropSpecimenWarm';
-                    let root = null;
-                    // Mirror upgradePlaceBoundary: shared package geometries lose
-                    // their CPU attributes between mounts (detach/retire), and a
-                    // compile over a detached attribute set mints a variant the
-                    // +0.3 s mount never draws — the missing-uv flag bit that kept
-                    // this family late. Refill first, release after the build.
-                    const sourceGeometries = [record].filter(Boolean)
-                      .flatMap((source) => (source.primitives || []).map((primitive) => primitive.geometry));
-                    const releaseSpecimenCpu = retainPackageGeometryCpu(sourceGeometries);
-                    try {
-                      await rehydrateDetachedGeometries(sourceGeometries);
-                    } catch (_) { /* a refill failure still yields the detached-state build */ }
-                    const steps = buildPlacePropRootSteps(entity, record, this.scene, specimen,
-                      { layoutEntity: entity });
-                    try {
-                      for (;;) {
-                        const step = steps.next();
-                        if (step.done) {
-                          // The generator returns {root, authoredParts, authoredSlots} —
-                          // the compile subject is the object tree inside it.
-                          root = (step.value && step.value.root) || null;
-                          break;
-                        }
-                        if (!openingWarmActive()) break;
-                        await yieldToBrowser();
-                      }
-                    } catch (_) { /* specimen build failure leaves the family unwarmed */ }
-                    finally {
-                      try { steps.return?.(); } catch (_) { /* generator teardown is best-effort */ }
-                      try { releaseSpecimenCpu(); } catch (_) { /* CPU release is best-effort */ }
-                    }
-                    if (root && root.isObject3D !== true) root = null;
-                    if (root && root !== specimen && !root.parent) specimen.add(root);
-                    const warmRoot = root && root.parent === specimen ? specimen : (root || specimen);
-                    // The mount path runs optimizeStaticBatchesForRoot on the placed
-                    // tree: rigid opaque leaves merge into batch meshes whose
-                    // normalized geometry drops conflicting attributes (tangent
-                    // among them). A specimen that skips the merge mints the
-                    // per-mesh variant (vertexTangents on) while the live draw goes
-                    // through the merged batch (vertexTangents off) — one packed
-                    // flag apart, still late. Merge before compile so the specimen
-                    // links the exact programs the mount draws. Runs while the
-                    // specimen is still at origin so baked transforms stay
-                    // root-relative exactly like the live boundary's merge.
-                    try { optimizeStaticBatchesForRoot(warmRoot); } catch (_) { /* merge is best-effort for warm purposes */ }
-                    // Production boundaries canonicalize their surface keys when the real mesh
-                    // publishes. The specimen is not that mesh, so stamp the same canonical keys
-                    // here; otherwise it diligently compiles a raw-hook program the live boundary
-                    // can never reuse.
-                    try { canonicalizeObjectSurfaceProgramKeys(warmRoot); } catch (_) { /* key canonicalization is best-effort */ }
-                    // Place parts can join authored instance chunks after the direct boundary
-                    // mount. Warm the count-zero instanced spelling of every exact leaf pair too;
-                    // the direct compile below alone leaves USE_INSTANCING cold (LOD0_Stone).
-                    if (typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
-                      const placePairs = [];
-                      const seenPlacePairs = new Set();
-                      warmRoot.traverse((object) => {
-                        if (!object || !object.isMesh || !object.geometry || !object.material
-                            || Array.isArray(object.material)) return;
-                        const pairKey = `${object.geometry.uuid}:${object.material.uuid}`;
-                        if (seenPlacePairs.has(pairKey)) return;
-                        seenPlacePairs.add(pairKey);
-                        placePairs.push({
-                          geometry: object.geometry,
-                          material: object.material,
-                          castShadow: object.castShadow === true,
-                          receiveShadow: object.receiveShadow === true,
-                        });
-                      });
-                      compileFlights.push(Promise.resolve(this._runKeyedAsteroidSpecimenWarm(placePairs, {
-                        isActive: openingWarmActive,
-                        compileActive: openingWarmActive,
-                      })).catch(() => { /* instanced specimen warm is best-effort */ }));
-                    }
-                    // Two compile-time state catches a detached twin cannot fake:
-                    // renderer.compile walks traverseVisible, so authored COLLISION_HULLs
-                    // and dormant LOD alternates (visible:false) stay cold; and a root
-                    // outside the scene resolves no scene.environment, minting a
-                    // non-env variant the live mount never draws. Mount the specimen far
-                    // under the frustum for the compile so both resolve exactly like the
-                    // +0.3 s mount's own link — zero rasterized pixels, same programs.
-                    warmRoot.traverse((node) => {
-                      if (node && node.visible === false) node.visible = true;
-                    });
-                    specimen.position.set(0, -1e9, 0);
-                    specimen.updateMatrixWorld(true);
-                    this.scene.add(specimen);
-                    // The paced lane serializes the links itself — queue every
-                    // specimen back-to-back so issue order (offenders first) is the
-                    // link order, instead of serializing build N+1 behind link N.
-                    compileFlights.push(Promise.resolve(state.render.compileObjectPipelines(warmRoot, {
-                      explicit: true,
-                      joinOutstanding: true,
-                      openingRequired: state.mode === 'loading',
-                      debugBy: 'place-prop-specimen',
-                      isActive: openingWarmActive,
-                    })).catch(() => { /* specimen compile is best-effort */ })
-                      .finally(() => {
-                        try { this.scene.remove(specimen); } catch (_) { /* detach is best-effort */ }
-                        try {
-                          if (!queuePacedDetachedTeardown(specimen, disposeDetachedObjectSteps(specimen, state))) {
-                            disposeDetachedObject(specimen, state);
-                          }
-                        } catch (_) { /* specimen teardown is best-effort */ }
-                      }));
-                  }
-                  await Promise.allSettled(compileFlights);
-                })().catch((placeWarmError) => {
-                  stormWarn('openingPlacePropWarm', '[render] opening place-prop specimen warm failed', placeWarmError);
+              if (openingWarmActive() && typeof state.render.compileObjectPipelines === 'function') {
+                openingWarm.push(warmOpeningPlaces(this, state, openingWarmActive).catch(error => {
+                  stormWarn('openingPlacePropWarm', '[render] opening place-prop specimen warm failed', error);
                 }));
               }
           }
@@ -12640,7 +10777,7 @@ export const render = {
       this._liveSectorCookGeneration = (this._liveSectorCookGeneration || 0) + 1;
       const touchCensusGeneration = this._liveSectorCookGeneration;
       const capturedCookStale = captureLiveSectorCookStale();
-      const cookStale = () => capturedCookStale() || ownerInactive();
+      const cookStale = () => capturedCookStale() || ownerInactive() || !survivalRunHoldsArena(state);
       const cookSuperseded = { skipped: true, reason: 'sector-superseded', sectorId: sectorId || null };
       try {
       releaseOpeningGraphPublication(this);
@@ -12675,8 +10812,7 @@ export const render = {
       // (RAF/timeout never ran). Slice the queue so the loading shell can present.
       // The named playable check also gives Launch only 90s; an 18+25+10+18+cook+20
       // stack never reaches flight. Budget the whole cook so New Game can leave.
-      const prepareNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now() : Date.now());
+      const prepareNow = renderClockMs;
       const prepareStarted = prepareNow();
       // PQ-210.00 — a survival arena is bounded and every parked build/compose/pool chunk
       // releases at the ~20 s deferred-hold latch INSIDE the fight (links + first-draw uploads
@@ -12799,19 +10935,17 @@ export const render = {
       }
       if (!scene.environment) this._bakeEnv({ force: true });
       // The cook binds the live environment on its admitted draws, including detached stock.
-      const recook = this._sessionLiveSectorCookedId === sectorId && this._contextLost !== true;
-      const resumed = recook
-        ? resumeAuthoredUpgradeQueueForLoadingHulls(scene)
-        : resumeAuthoredUpgradeQueueAfterOpening(scene);
+      // Restores and Adventure both return above. A change of arena cancels this opening.
+      const resumed = resumeAuthoredUpgradeQueueAfterOpening(scene);
       // A Swarm run names its content manifest on the load-proof ledger once (lean passes hold the shell
       // for the proofs); the run's files are already decoded by the run's Plan.
       let leanManifestProof = null;
       const startLeanManifestProof = () => {
-        if (leanManifestProof || recook || !survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) return leanManifestProof;
+        if (leanManifestProof || !survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) return leanManifestProof;
         leanManifestProof = observePipelineAdmission(this._settleLeanManifestProof(cookStale));
         return leanManifestProof;
       };
-      if (!recook && this._simHelpers) requestDecodeRunwayPromote(state, this._simHelpers);
+      if (this._simHelpers) requestDecodeRunwayPromote(state, this._simHelpers);
       // Pin the active sector immediately so none of its resident models/textures soft-evict
       // mid-flight. Stream the non-opening remainder of the sector cast AFTER the visible
       // opening composition settles so opening ships/stations never compete with far dressing
@@ -12847,39 +10981,20 @@ export const render = {
           }
         }
       }
-      // The enqueue is a generator slice on the same clock as the drains around
-      // it — the two list-wide classify passes used to run atomic between census
-      // and the shell drain.
-      const openingEnqueueYield = createSlicedYield(yieldCookWork, {
-        shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-        debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-      });
-      const openingEnqueueIter = enqueueMissingMeshBuildsSteps(
-        openingEntities,
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-      for (;;) {
-        let enqueueStep;
-        try {
-          enqueueStep = openingEnqueueIter.next();
-        } catch (driveError) {
-          closeCookStepsIter(openingEnqueueIter);
-          noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'meshBuildEnqueue');
-          laneWarn(typeof state !== 'undefined' ? state : this?.state, 'meshBuildEnqueue', '[render] mesh-build enqueue drive failed; running the sync twin', driveError);
-          runCookSyncTwin('mesh-build enqueue', () => enqueueMissingMeshBuilds(
-            openingEntities,
-            this._meshes,
-            this._meshBuildQueuedIds,
-            this._meshBuildQueue,
-          ));
-          break;
-        }
-        if (enqueueStep.done) break;
-        if (cookStale()) return cookSuperseded;
-        await openingEnqueueYield(false);
-      }
+      // Share one deadline per operation, without a microtask per yielded row.
+      const runOpeningSteps = (lane, steps, sync, partial) => {
+        const pause = createSlicedYield(yieldCookWork, {
+          shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
+          debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
+        });
+        return createSectorStepRunner(state, cookStale, pause)(lane, steps, sync, partial);
+      };
+      const enqueueOpening = (entities) => {
+        const args = [entities, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue];
+        return runOpeningSteps('meshBuildEnqueue', enqueueMissingMeshBuildsSteps(...args),
+          () => enqueueMissingMeshBuilds(...args));
+      };
+      await enqueueOpening(openingEntities);
       if (cookStale()) return cookSuperseded;
       await drainMeshBuildsBehindShell();
       if (cookStale()) return cookSuperseded;
@@ -12899,9 +11014,7 @@ export const render = {
       // The composition settle and the queue-idle wait both pump the same authored
       // upgrade queue. Start them together so the idle clock runs while the settle
       // is still feeding opening jobs.
-      const openingPromise = recook
-        ? Promise.resolve({ skipped: true, settled: true, reason: 'session-recook-visuals-already-ready' })
-        : waitForOpeningCompositionSettled(state, {
+      const openingPromise = waitForOpeningCompositionSettled(state, {
           stale: cookStale,
           timeoutMs: loadPolicy.compositionSettleMs,
           yieldToMain: yieldLiveSectorGpu,
@@ -12909,9 +11022,7 @@ export const render = {
           scene,
           meshes: this._meshes,
         });
-      const upgradesPromise = recook
-        ? Promise.resolve({ skipped: true, reason: 'session-recook-hold-leftover-fx' })
-        : waitForAuthoredUpgradeQueueIdle(scene, {
+      const upgradesPromise = waitForAuthoredUpgradeQueueIdle(scene, {
           stale: cookStale,
           timeoutMs: loadPolicy.compositionSettleMs,
           yieldToMain: yieldLiveSectorGpu,
@@ -12925,7 +11036,7 @@ export const render = {
       const opening = await openingPromise;
       if (cookStale()) return cookSuperseded;
       recordOpeningCookStep(state.render, 'live.openingComposition', liveStepStarted,
-        recook ? 'skipped' : (opening && opening.reason === 'timeout' ? 'timeout' : 'resolved'), {
+        (opening && opening.reason === 'timeout' ? 'timeout' : 'resolved'), {
           reason: opening && opening.reason || undefined,
           pending: opening ? opening.pending : undefined,
           ids: opening && Array.isArray(opening.ids) && opening.ids.length ? opening.ids.join('/') : undefined,
@@ -12935,19 +11046,19 @@ export const render = {
       if (cookStale()) return cookSuperseded;
       // The final survival settle owns general queue idle and the late-root census
       // before recapturing the opening picture. Keep the early receipt for callers.
-      const deferUpgradeIdle = !recook && opening?.settled === true && survivalRunHoldsArena(state);
+      const deferUpgradeIdle = opening?.settled === true && survivalRunHoldsArena(state);
       const upgrades = deferUpgradeIdle
         ? { skipped: true, reason: 'survival-boundary-settle' }
         : await upgradesPromise;
       if (cookStale()) return cookSuperseded;
       recordOpeningCookStep(state.render, 'live.upgradeQueueIdle', liveStepStarted,
-        deferUpgradeIdle ? 'deferred' : recook ? 'skipped' : (upgrades?.idle === true ? 'resolved' : 'timeout'), {
+        deferUpgradeIdle ? 'deferred' : (upgrades?.idle === true ? 'resolved' : 'timeout'), {
           reason: deferUpgradeIdle ? upgrades.reason : undefined,
           pending: upgrades?.pending,
           inFlight: upgrades?.inFlight,
           compiling: upgrades?.compiling,
         });
-      if (!recook && this._sectorArchetypeBank && sectorId && state.run?.kind !== 'adventure') {
+      if (this._sectorArchetypeBank && sectorId) {
         // Kick off background closed-cast residency warm for remaining sector dressing/rocks/ships
         // after opening composition settles, bounded at low concurrency so it never delays reveal.
         const castBankStarted = prepareNow();
@@ -12971,7 +11082,7 @@ export const render = {
       const player = state.entities && typeof state.entities.get === 'function'
         ? state.entities.get(state.playerId)
         : null;
-      if (player && player.pos && !recook && !laneCommandSink()) {
+      if (player && player.pos && !laneCommandSink()) {
         const px = Number(player.pos.x) || 0;
         const pz = Number(player.pos.z) || 0;
         const rockCookRadius = firstFlightRockCookRadiusWu(state);
@@ -13023,8 +11134,7 @@ export const render = {
       // Same deterministic arm as the jump census: registered sector:enter spawners fire
       // inside the opening cook too, so opening-flight spawns land in the composition set
       // instead of arriving on listener order after the veil lifts.
-      const openingProviderNow = () => (typeof performance !== 'undefined'
-        && typeof performance.now === 'function' ? performance.now() : Date.now());
+      const openingProviderNow = renderClockMs;
       const openingCookProviders = this._simHelpers && this._simHelpers.sectorCookProviders;
       if (Array.isArray(openingCookProviders)) {
         const openingSector = state.world && state.world.sectors
@@ -13097,49 +11207,14 @@ export const render = {
       // The last provider's elapsed-yield resumes without a recheck — guard
       // before the collects below re-derive the new world under dead authority.
       if (cookStale()) return cookSuperseded;
-      let firstFlightEntities = openingEntities;
-      if (!recook) {
-        const censusIter = typeof collectFirstFlightCookEntitiesSteps === 'function'
-          ? collectFirstFlightCookEntitiesSteps(state) : null;
-        if (censusIter) {
-          let censusSliceStart = openingProviderNow();
-          let censusSliceArmed = state.mode === 'flight';
-          for (;;) {
-            if (cookStale()) {
-              if (typeof censusIter.return === 'function') { try { censusIter.return(); } catch { /* cleanup-only */ } }
-              return cookSuperseded;
-            }
-            let censusStep;
-            try {
-              censusStep = censusIter.next();
-            } catch (driveError) {
-              closeCookStepsIter(censusIter);
-              noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'firstFlightCensus');
-              laneWarn(typeof state !== 'undefined' ? state : this?.state, 'firstFlightCensus', '[render] first-flight census drive failed; running the sync twin', driveError);
-              firstFlightEntities = runCookSyncTwin('first-flight census',
-                () => collectFirstFlightCookEntities(state), firstFlightEntities);
-              break;
-            }
-            if (censusStep.done) { firstFlightEntities = censusStep.value; break; }
-            if (openingProviderNow() - censusSliceStart >= 8
-                || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-              if (censusSliceArmed) {
-                notePacedFrameSpend(openingProviderNow() - censusSliceStart);
-              }
-              await yieldCookWork();
-              censusSliceStart = openingProviderNow();
-              censusSliceArmed = state.mode === 'flight';
-            }
-          }
-        } else {
-          firstFlightEntities = collectFirstFlightCookEntities(state);
-        }
-      }
+      const firstFlightEntities = await runOpeningSteps('firstFlightCensus',
+        collectFirstFlightCookEntitiesSteps(state), () => collectFirstFlightCookEntities(state), openingEntities);
+      if (cookStale()) return cookSuperseded;
       // PQ-210.00 — a live survival run cannot pay the deferred-streaming burst that lands when
       // the first-flight residency hold releases ~20 s in: every prop, wreck and beacon inside
       // the arena would build and link inside the fight. isEntityRenderRelevant already answers
       // true for the whole entity list under survival loading, so the cook covers the arena.
-      if (!recook && survivalRunHoldsArena(state)) {
+      if (survivalRunHoldsArena(state)) {
         const cookSeen = new Set();
         for (const entity of firstFlightEntities) {
           if (entity && entity.id != null) cookSeen.add(entity.id);
@@ -13175,115 +11250,6 @@ export const render = {
             await yieldCookWork();
             survivalSliceStart = openingProviderNow();
             survivalSliceArmed = state.mode === 'flight';
-            if (cookStale()) return cookSuperseded;
-          }
-        }
-      }
-      // PQ-210.02 — outside survival the cook covered only the opening table: the
-      // residency hold then parked every other mesh flight owes (wrecks, drones,
-      // payloads, beacons, POIs, inbound hulls, field-rock variants) and the ~20 s
-      // release drained them inside presented frames. Answer the same question the
-      // post-hold reconcile answers — the collected presentation set through the
-      // ordinary relevance policy with the shell gates bypassed — so those builds,
-      // compiles and uploads happen behind the shell and the release finds nothing.
-      if (!recook && !survivalRunHoldsArena(state)) {
-        const cookSeen = new Set();
-        for (const entity of firstFlightEntities) {
-          if (entity && entity.id != null) cookSeen.add(entity.id);
-        }
-        // Drive the chunked twin on the provider slice clock and keep the array
-        // LOCAL — a suspended walk's out buffer spans beats, so sharing it with
-        // another walk's collect would silently drop rows either side writes.
-        const presentation = [];
-        let widenSliceStart = openingProviderNow();
-        let widenSliceArmed = state.mode === 'flight';
-        // The refill's corridor walk segments on the same widen clock the
-        // collect below already rides; each memo key still commits only when
-        // its walk completes, so a suspended refill never stamps a half-filled
-        // disc for the collect to consume.
-        if (typeof warmNearbyLedgerRowsSteps === 'function') {
-          const warmIterator = warmNearbyLedgerRowsSteps(state);
-          for (;;) {
-            if (cookStale()) {
-              if (typeof warmIterator.return === 'function') { try { warmIterator.return(); } catch { /* cleanup-only */ } }
-              return cookSuperseded;
-            }
-            let warmStep;
-            try {
-              warmStep = warmIterator.next();
-            } catch (driveError) {
-              closeCookStepsIter(warmIterator);
-              noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'warmLedgerRefill');
-              laneWarn(typeof state !== 'undefined' ? state : this?.state, 'warmLedgerRefill', '[render] warm ledger refill drive failed; running the sync twin', driveError);
-              runCookSyncTwin('warm ledger refill', () => warmNearbyLedgerRows(state));
-              break;
-            }
-            if (warmStep.done) break;
-            if (openingProviderNow() - widenSliceStart >= 8
-                || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-              if (widenSliceArmed) {
-                notePacedFrameSpend(openingProviderNow() - widenSliceStart);
-              }
-              await yieldCookWork();
-              widenSliceStart = openingProviderNow();
-              widenSliceArmed = state.mode === 'flight';
-            }
-          }
-        } else {
-          warmNearbyLedgerRows(state);
-        }
-        const widenScan = makeHoldExemptScanContext(state);
-        {
-          const collectIterator = collectMeshPresentationEntitiesChunked(state, presentation);
-          for (;;) {
-            let step;
-            try {
-              step = collectIterator.next();
-            } catch (driveError) {
-              closeCookStepsIter(collectIterator);
-              noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'presentationCollect');
-              laneWarn(typeof state !== 'undefined' ? state : this?.state, 'presentationCollect', '[render] presentation collect drive failed; running the sync twin', driveError);
-              runCookSyncTwin('presentation collect',
-                () => collectMeshPresentationEntities(state, presentation));
-              break;
-            }
-            if (step.done) break;
-            if (openingProviderNow() - widenSliceStart >= 8
-                || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-              if (widenSliceArmed) {
-                notePacedFrameSpend(openingProviderNow() - widenSliceStart);
-              }
-              await yieldCookWork();
-              widenSliceStart = openingProviderNow();
-              widenSliceArmed = state.mode === 'flight';
-              if (cookStale()) {
-                if (typeof collectIterator.return === 'function') { try { collectIterator.return(); } catch { /* cleanup-only */ } }
-                return cookSuperseded;
-              }
-            }
-          }
-        }
-        for (const entity of presentation) {
-          if (!entity || entity.id == null || cookSeen.has(entity.id)) continue;
-          // Field-rock records keep their own deliberate coverage (per-variant key
-          // cap + proximity promote + the prewarmed instanced pool); widening them
-          // here would build standalone meshes the pool contract never expects.
-          if (entity.type === 'asteroid') continue;
-          // The loading-time activity frame can be a stale complete set that would
-          // exclude live entities it does not name; the prefetch-radius clause is
-          // the same distance policy the post-release reconcile applies to them.
-          if (!isEntityRenderRelevant(entity, state, null, { bypassShellGates: true, scan: widenScan })
-              && !entityWithinPlayerRadiusScan(entity, state, widenScan.prefetchRadius, widenScan)) continue;
-          cookSeen.add(entity.id);
-          firstFlightEntities.push(entity);
-          if (openingProviderNow() - widenSliceStart >= 8
-              || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-            if (widenSliceArmed) {
-              notePacedFrameSpend(openingProviderNow() - widenSliceStart);
-            }
-            await yieldCookWork();
-            widenSliceStart = openingProviderNow();
-            widenSliceArmed = state.mode === 'flight';
             if (cookStale()) return cookSuperseded;
           }
         }
@@ -13361,36 +11327,8 @@ export const render = {
       } finally {
         this._meshReleaseBatchEnd?.();
       }
-      const leftoverEnqueueYield = createSlicedYield(yieldCookWork, {
-        shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-        debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-      });
-      const leftoverEnqueueIter = enqueueMissingMeshBuildsSteps(
-        firstFlightEntities,
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-      for (;;) {
-        let enqueueStep;
-        try {
-          enqueueStep = leftoverEnqueueIter.next();
-        } catch (driveError) {
-          closeCookStepsIter(leftoverEnqueueIter);
-          noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'meshBuildEnqueue');
-          laneWarn(typeof state !== 'undefined' ? state : this?.state, 'meshBuildEnqueue', '[render] mesh-build enqueue drive failed; running the sync twin', driveError);
-          runCookSyncTwin('mesh-build enqueue', () => enqueueMissingMeshBuilds(
-            firstFlightEntities,
-            this._meshes,
-            this._meshBuildQueuedIds,
-            this._meshBuildQueue,
-          ));
-          break;
-        }
-        if (enqueueStep.done) break;
-        if (cookStale()) return cookSuperseded;
-        await leftoverEnqueueYield(false);
-      }
+      await enqueueOpening(firstFlightEntities);
+      if (cookStale()) return cookSuperseded;
       recordOpeningCookStep(state.render, 'live.rocksAndLeftoverMeshes', liveStepStarted, 'resolved', {
         firstFlightEntities: firstFlightEntities.length,
       });
@@ -13399,7 +11337,7 @@ export const render = {
       // remainingMs() would skip the drain entirely, pushing boundary builds into the first
       // flight seconds. A live run gets a real floor.
       if (cookStale()) return cookSuperseded;
-      await drainMeshBuildsBehindShell(survivalRunHoldsArena(state) ? 60000 : 8000);
+      await drainMeshBuildsBehindShell(60000);
       if (cookStale()) return cookSuperseded;
       liveStepStarted = prepareNow();
       // Routine telemetry, not a defect: every New Game cooks the first-flight set behind the
@@ -13413,9 +11351,7 @@ export const render = {
       });
       if (cookStale()) return cookSuperseded;
       liveStepStarted = prepareNow();
-      const cook = recook
-        ? { skipped: true, reason: 'session-recook-programs-resident' }
-        : await state.render.cookLiveSceneGpu({
+      const cook = await state.render.cookLiveSceneGpu({
           present: true,
           skipBuffers: true,
           holdLeftoverFx: true,
@@ -13429,31 +11365,27 @@ export const render = {
           // warm adds bounded decode + compile + shadow-depth stages on top, and truncating
           // them is what drains program links into the round. 120 s stays far under the
           // 360 s outer gate and every inner step is still individually capped.
-          deadlineMs: survivalRunHoldsArena(state) ? 120000 : 20000,
+          deadlineMs: 120000,
         });
       if (cookStale()) return cookSuperseded;
-      recordOpeningCookStep(state.render, 'live.cook', liveStepStarted, recook ? 'skipped' : 'resolved');
+      recordOpeningCookStep(state.render, 'live.cook', liveStepStarted, 'resolved');
       // Leftover FX compiles (entity:fx:77/80/81) must finish behind the shell.
       // The pre-cook idle wait can still leave compiling-pipelines jobs that
       // first-drew / TDR'd Intel during the first flight presents.
-      // Same-sector F9 recook: those programs already linked. Waiting them
-      // again TDR'd Intel in gpu-resources (headed reload witness).
       liveStepStarted = prepareNow();
-      const leftover = recook
-        ? { skipped: true, reason: 'session-recook-hold-leftover-fx' }
-        : await waitForAuthoredUpgradeQueueIdle(scene, {
+      const leftover = await waitForAuthoredUpgradeQueueIdle(scene, {
           stale: cookStale,
           timeoutMs: 8000,
           yieldToMain: yieldLiveSectorGpu,
         });
       if (cookStale()) return cookSuperseded;
       recordOpeningCookStep(state.render, 'live.leftoverUpgradeIdle', liveStepStarted,
-        recook ? 'skipped' : (leftover && leftover.idle === true ? 'resolved' : 'timeout'), {
+        (leftover && leftover.idle === true ? 'resolved' : 'timeout'), {
           pending: leftover ? leftover.pending : undefined,
           inFlight: leftover ? leftover.inFlight : undefined,
           compiling: leftover ? leftover.compiling : undefined,
         });
-      if (!recook) {
+      {
         if (cookStale()) return cookSuperseded;
         // On KHR hardware waitForCurrentRenderPipelines is never scheduled, so its
         // prepareOpeningFirstPicture -> submission drain -> preparePostOpeningPipelines chain
@@ -13477,10 +11409,6 @@ export const render = {
             if (cookStale()) return cookSuperseded;
             await this.prepareOpeningFirstPicture({ isActive: () => !cookStale() });
             if (cookStale()) return cookSuperseded;
-            // This picture seeds derived pools for the cook; required runway actors can still
-            // be decoding outside its visible wait set. Keep their commits open until the full
-            // composition settles, then recapture and freeze the exact picture below.
-            if (!survivalRunHoldsArena(state)) releaseOpeningGraphPublication(this);
           } catch (error) {
               if (cookStale()) return cookSuperseded;
             firstPictureError = error;
@@ -13500,7 +11428,7 @@ export const render = {
           // gets an absolute cap instead: the outer gpu-resources wait tolerates the overrun,
           // and the post-opening sweep + whole-scene census below still run after it to cover
           // whatever the cohort attached last.
-          const settleCapMs = survivalRunHoldsArena(state) ? 45000 : 8000;
+          const settleCapMs = 45000;
           const deadline = rosterSettleDeadline = prewarmStarted + settleCapMs;
           let timedOut = false;
           // Only work that can still ATTACH something is worth holding the shell for. A bare
@@ -13541,7 +11469,7 @@ export const render = {
         // Drain the queue to idle while the publication gate is still open and
         // liveSectorGpuAdmission is still on, so those commits publish here and the sweep +
         // census below cover them.
-        if (!recook && survivalRunHoldsArena(state)) {
+        if (survivalRunHoldsArena(state)) {
           // PQ-210.00 — approach-triggered boundaries (wr:/poi:/place/station dressing) only
           // start their compose on first render otherwise; under the shell nothing renders
           // them, so they were still linking at +47 s inside the fight. Kick every mounted
@@ -13702,7 +11630,7 @@ export const render = {
       // The publication gate is still open here and liveSectorGpuAdmission still on, so a
       // bounded settle can take every mounted boundary to a terminal state before flight — and
       // it runs before the receipt recapture below so the opening plan sees the final graph.
-      if (!recook && survivalRunHoldsArena(state)) {
+      if (survivalRunHoldsArena(state)) {
         const settleStarted = prepareNow();
         const settleSectorId = (state.world && state.world.currentSectorId) || null;
         // Re-kick mounted boundaries still holding 'awaiting-authored-admission' — anything
@@ -13933,7 +11861,7 @@ export const render = {
       // authored commits must finish before the final graph freeze, not wait on flight to release
       // that freeze. The provisional census above left publication open under this loading owner.
       let finalOpening = opening;
-      if (!recook && (opening?.settled !== true || !survivalRunHoldsArena(state))) {
+      if (opening?.settled !== true) {
         // The initial composition wait is a bounded progress sample before the GPU cook. Its
         // timeout can outlive the jobs it described: never reject the finished picture using that
         // stale sample, and never turn it into success without the same owner's two-poll verdict.
@@ -13959,55 +11887,6 @@ export const render = {
           });
         state.render.openingCompositionSettle = finalOpening;
       }
-      if (!recook && !survivalRunHoldsArena(state) && finalOpening?.settled === true) {
-        if (cookStale()) return cookSuperseded;
-        const pictureSealStarted = prepareNow();
-        await this.prepareOpeningFirstPicture({ isActive: () => !cookStale() });
-        if (cookStale()) return cookSuperseded;
-        // Late commits can change instance/shadow pools when the exact picture is republished.
-        // Seal those final resources before rebuilding the plan and receipt from their identities.
-        const assertPictureSealActive = () => {
-          if (!cookStale()) return;
-          const error = new Error('final opening picture residency was superseded');
-          error.name = 'AbortError';
-          throw error;
-        };
-        const pictureSealYield = createSlicedYield(yieldToBrowser, {
-          sliceMs: 16,
-          shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-          debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-        });
-        try {
-          const residency = await prepareStartupGpuResidency(renderer, scene, {
-            geometryBatchDrawables: residencyPolicy().geometryBatchDrawables,
-            ...residencyPolicy().textureBatch,
-            isActive: () => !cookStale(),
-            beforeSubmit: assertPictureSealActive,
-            yieldToMain: async () => {
-              assertPictureSealActive();
-              await pictureSealYield();
-              assertPictureSealActive();
-            },
-            includeEmpty: true,
-            onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
-          });
-          if (cookStale()) return cookSuperseded;
-          checkOpeningGpuResult(residency);
-          if (!residency || residency.skipped === true || residency.ok === false
-              || residency.partial === true || residency.geometryResidency?.partial === true
-              || (residency.geometryResidency?.skipped === true
-                && residency.geometryResidency.reason !== 'no drawable geometry')) {
-            throw new Error('Required final opening GPU residency did not complete');
-          }
-          recordOpeningCookStep(state.render, 'live.finalPictureSeal', pictureSealStarted, 'resolved');
-        } catch (error) {
-          if (cookStale()) return cookSuperseded;
-          recordOpeningCookStep(state.render, 'live.finalPictureSeal', pictureSealStarted, 'error', {
-            error: String(error && error.message || error),
-          });
-          throw error;
-        }
-      }
       // A second restore mid-cook superseded this run during the awaits above — recapturing
       // the receipt now would race the live cook's own stamp and could land last.
       if (cookStale()) return cookSuperseded;
@@ -14017,73 +11896,19 @@ export const render = {
       // resource identities the first draw submits are final. Recapture plan + receipt here or the
       // post-submit gate compares a stale plan against the live scene and reports every authored
       // hull (and every grown pool mesh, e.g. ContactShadow_Pool) as an uncaptured admission.
-      if (!recook && finalOpening?.settled === true && getLoadSession(state).picture.receipt) {
-        // Pace the recapture's census legs across the settle's slice clock — the
-        // atomic build used to donate one multi-census window right at release.
-        const settledPlanIter = buildOpeningSubmissionPlanSteps.call(this);
-        let settledPlan = null;
-        let settledPlanSegStart = prepareNow();
-        for (;;) {
-          if (cookStale()) return cookSuperseded;
-          let settledPlanStep;
-          try {
-            settledPlanStep = settledPlanIter.next();
-          } catch (driveError) {
-            // A throwing plan build abandons the recapture — the receipt keeps
-            // its pre-settle stamp (the same state the gate ran on before this
-            // recapture existed) instead of taking the whole cook down.
-            closeCookStepsIter(settledPlanIter);
-            stormWarn('settled-plan-rebuild-drive-failed-keeping-the-pr', '[render] settled plan rebuild drive failed; keeping the pre-settle receipt', driveError);
-            break;
-          }
-          if (settledPlanStep.done) {
-            settledPlan = settledPlanStep.value;
-            break;
-          }
-          if (prepareNow() - settledPlanSegStart >= 4) {
-            settledPlanSegStart = prepareNow();
-            await yieldLiveSectorGpu();
-          }
-        }
+      if (finalOpening?.settled === true && getLoadSession(state).picture.receipt) {
+        const pause = createSlicedYield(yieldLiveSectorGpu, { sliceMs: 4 });
+        const run = createSectorStepRunner(state, cookStale, pause);
+        const settledPlan = await run('settledPlan', buildOpeningSubmissionPlanSteps.call(this));
+        if (cookStale()) return cookSuperseded;
         if (settledPlan?.complete && openingPlanIsCurrent(settledPlan)) {
           stampProducerReceipt(settledPlan);
-          getLoadSession(state).picture.plan = settledPlan;
-          const settledRoute = POST_PROCESS_ROUTE.GRAPH;
-          const settledPostMaterials = this._renderGraph?.openingProgramMaterials() || [];
-          const settledReceiptIter = createOpeningSubmissionReceiptSteps(renderer, settledPlan, {
-            scene,
-            programMaterials: settledPostMaterials,
-            shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys,
-            shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures,
-          });
-          let settledReceiptSegStart = prepareNow();
-          for (;;) {
-            if (cookStale()) return cookSuperseded;
-            let settledReceiptStep;
-            try {
-              settledReceiptStep = settledReceiptIter.next();
-            } catch (driveError) {
-              closeCookStepsIter(settledReceiptIter);
-              noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'settledReceiptDrive');
-              laneWarn(typeof state !== 'undefined' ? state : this?.state, 'settledReceiptDrive', '[render] settled receipt drive failed; running the sync twin', driveError);
-              getLoadSession(state).picture.receipt = runCookSyncTwin('settled receipt',
-                () => createOpeningSubmissionReceipt(renderer, settledPlan, {
-                  scene,
-                  programMaterials: settledPostMaterials,
-                  shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys,
-                  shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures,
-                }), getLoadSession(state).picture.receipt);
-              break;
-            }
-            if (settledReceiptStep.done) {
-              getLoadSession(state).picture.receipt = settledReceiptStep.value;
-              break;
-            }
-            if (prepareNow() - settledReceiptSegStart >= 4) {
-              settledReceiptSegStart = prepareNow();
-              await yieldLiveSectorGpu();
-            }
-          }
+          const picture = getLoadSession(state).picture;
+          picture.plan = settledPlan;
+          const materials = this._renderGraph?.openingProgramMaterials() || [];
+          const receipt = await captureResidentReceipt(state, run, renderer, settledPlan, scene, materials);
+          if (cookStale()) return cookSuperseded;
+          picture.receipt = receipt;
         }
       }
       // Backstop for the park after the post-opening pass: nothing that runs before the first
@@ -14112,10 +11937,8 @@ export const render = {
           final: { settled: recovered, pending: finalOpening?.pending, reason: finalOpening?.reason },
         });
       }
-      if (!recook) {
-        await (leanManifestProof || startLeanManifestProof());
-        if (cookStale()) return cookSuperseded;
-      }
+      await (leanManifestProof || startLeanManifestProof());
+      if (cookStale()) return cookSuperseded;
       if (finalOpening?.settled === true) {
         this._sessionLiveSectorCookedId = sectorId;
         state.render.sessionLiveSectorCookedId = sectorId;
@@ -14132,8 +11955,7 @@ export const render = {
         // Keep Swarm's arena publication open for admitted boundary commits. The settle step
         // above is the barrier for the arena's opening work.
         // The VFX hold still arms — first-paint VFX batching is unrelated to the commit gate.
-        if (!survivalRunHoldsArena(state)) freezeOpeningGraphPublication(this);
-        else getLoadSession(state).holds.vfxFrozen = true;
+        getLoadSession(state).holds.vfxFrozen = true;
         }
       }
     };
@@ -14162,62 +11984,23 @@ export const render = {
       && payload.continuous === true
       && !(gpu && gpu.software === true);
     state.render.runArrivalMaterialization = createSectorEnterMaterializer.call(this, {
-    FIRST_FLIGHT_ROCK_COOK_CAP,
-    PACED_FRAME_BUDGET_MS,
-    RUNTIME_MESH_BUILD_BUDGET,
-    // The materializer calls this in finally, including on failure. Only
-    // its successful result below may receipt the destination.
-    armSectorArrivalPublishRelease: owner => { getLoadSession(owner).holds.firstFlightDeferred = true; },
-    asteroidFirstFlightCookKey,
-    beginOpeningCookLedger,
-    bindEnvironmentToStandardMaterials,
-    bindEnvironmentToStandardMaterialsSteps,
-    captureLiveSectorCookStale,
-    clearEntityMeshReference,
-    closeCookStepsIter,
-    collectFirstFlightCookEntities,
-    collectFirstFlightCookEntitiesSteps,
-    collectMeshPresentationEntities,
-    collectMeshPresentationEntitiesChunked,
-    collectUnresidentInstancedDrawables,
-    collectUnresidentInstancedDrawablesSteps,
-    createSlicedYield,
-    disposeObjectSteps,
-    drainDeferredEnterMaterializers,
-    enqueueMissingMeshBuilds,
-    enqueueMissingMeshBuildsSteps,
-    entityWithinPlayerRadiusScan,
-    firstFlightRockCookRadiusWu,
-    formatOpeningCookLedger,
-    freezeOpeningGraphPublication,
-    getLoadSession,
-    holdAuthoredUpgradeQueueForFirstFlight,
-    isEntityRenderRelevant,
-    laneCommandSink,
-    laneWarn,
-    makeHoldExemptScanContext,
-    noteLaneFault,
-    notePacedFrameSpend,
-    noteShadowMeshRemoved,
-    pacedFrameSpend,
-    postTaskAtBackgroundPriorityBounded,
-    prepareStartupGpuResidency,
-    promoteAsteroidFieldRock,
-    queryAsteroidFieldNearestSteps,
-    recordAuthoredAdmissionBlockingSlice,
-    recordOpeningCookStep,
-    releaseAsteroidInstancesForEntity,
-    renderer,
-    rendererGenerationIsActive,
-    resolveWorldPresentationEntity,
-    resumeAuthoredUpgradeQueueForLoadingHulls,
-    runCookSyncTwin,
-    scene,
-    state,
-    stormWarn,
-    warmNearbyLedgerRows,
-    warmNearbyLedgerRowsSteps,
-    yieldToBrowser,
+      RUNTIME_MESH_BUILD_BUDGET,
+      // The materializer calls this in finally, including on failure. Only
+      // its successful result below may receipt the destination.
+      armSectorArrivalPublishRelease: owner => { getLoadSession(owner).holds.firstFlightDeferred = true; },
+      captureLiveSectorCookStale,
+      disposeObjectSteps,
+      enqueueMissingMeshBuilds,
+      enqueueMissingMeshBuildsSteps,
+      freezeOpeningGraphPublication,
+      isEntityRenderRelevant,
+      noteShadowMeshRemoved,
+      recordAuthoredAdmissionBlockingSlice,
+      renderer,
+      rendererGenerationIsActive,
+      resolveWorldPresentationEntity,
+      scene,
+      state,
     });
     const materializeArrival = state.render.runArrivalMaterialization;
     state.render.runArrivalMaterialization = async (...args) => {
@@ -14248,308 +12031,11 @@ export const render = {
       }
       return result;
     };
-    state.render.prepareOpeningGpuResources = async (options = {}) => {
-      // Flight admission waits behind the loading presenter, so every subsequently streamed common
-      // rock receives its final PBR maps on its first and only visual publication. The opening plan
-      // requires bound PBR maps so parallax layers and rock instances capture matching pipeline keys.
-      const openingStale = captureLiveSectorCookStale();
-      const openingActive = () => !openingStale() && (!options.isActive || options.isActive());
-      const assertOpeningActive = () => {
-        if (!openingActive()) {
-          throw new Error('opening GPU residency owner became inactive');
-        }
-      };
-      assertOpeningActive();
-      const rockWaitStarted = performance.now();
-      let rockTimedOut = false;
-      if (this.rockSurfaceLibraryReady && options.required !== true) {
-        await Promise.race([
-          this.rockSurfaceLibraryReady,
-          // The rock maps must be decoded before flight: a decode landing later re-skins every live
-          // rock mid-fight (upgradeBareRockMaterials -> recompile + pool rebind). The decode
-          // is the only thing this waits on, so the cap is a hang guard, not the expected cost.
-          new Promise((resolve) => setTimeout(() => { rockTimedOut = true; resolve(); }, 12000)),
-        ]);
-      }
-      recordOpeningCookStep(state.render, 'opening.rockSurfaceLibrary', rockWaitStarted,
-        this.rockSurfaceLibraryReady ? (rockTimedOut ? 'timeout' : 'resolved') : 'skipped');
-      // The asteroid warm groups below build their materials from the decoded families, so the final
-      // programs compile behind the shell instead of on a first sighting in flight (same 4 s cap).
-      if (this.rockFamilyLibraryReady && options.required !== true) {
-        await Promise.race([this.rockFamilyLibraryReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
-      }
-      if (this.creatureSkinLibraryReady && options.required !== true) {
-        await Promise.race([this.creatureSkinLibraryReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
-      }
-      parallaxLayers.seatReadyRockSurfaceTextures();
-      const openingNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now() : Date.now());
-      let openingStepStarted = openingNow();
-      const restoreLivingHullWarmup = options.required !== true && this._livingHullPresentation
-        ? this._livingHullPresentation.beginGpuWarmup()
-        : null;
-      try {
-        openingStepStarted = openingNow();
-        if (this._firstPresentGpuAdmission && options.required !== true) {
-          const admissionOutcome = await Promise.race([
-            Promise.resolve(this._firstPresentGpuAdmission).then(() => 'resolved'),
-            new Promise((resolve) => setTimeout(() => resolve('timeout'), 8000)),
-          ]);
-          recordOpeningCookStep(state.render, 'opening.firstPresentAdmission', openingStepStarted, admissionOutcome);
-        } else {
-          recordOpeningCookStep(state.render, 'opening.firstPresentAdmission', openingStepStarted, 'skipped');
-        }
-        // On runners without KHR_parallel_shader_compile the pipeline warmup publishes the exact
-        // merged-graph plan concurrently (waitForWarmup is fire-and-forget there). Checking once
-        // here snapshots the pre-publication census — usually incomplete — and skips residency and
-        // the receipt entirely. Give the published plan a bounded window first; on KHR runners the
-        // warmup never runs, so self-build immediately.
-        let plan = getLoadSession(state).picture.plan;
-        // Soft-GPU / no-KHR: a prior miss showed waiting here just renamed cost into
-        // drainWait+residency (~2.5 s wall). Do not poll — use a plan already published
-        // by the concurrent warmup if present, otherwise self-build below.
-        if (!plan && openingLoadPolicy({
-          shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render && state.render.gpu, renderer }),
-          mode: state.mode,
-        }).serialLinkRoute) {
-          const planWaitStarted = openingNow();
-      if (this.planetDetailLibraryReady) {
-        await Promise.race([this.planetDetailLibraryReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
-      }
-          recordOpeningCookStep(state.render, 'opening.planWait', planWaitStarted, 'skipped', {
-            budgetMs: 0,
-            reason: 'soft-gpu-self-build',
-          });
-          plan = getLoadSession(state).picture.plan || null;
-        }
-        if (!plan) {
-          const planIter = buildOpeningSubmissionPlanSteps.call(this);
-          for (;;) {
-            let planStep;
-            try {
-              planStep = planIter.next();
-            } catch (driveError) {
-              // A throwing plan build degrades to plan-incomplete — the
-              // documented refuse path below already enters flight and keeps
-              // admitting behind the first picture.
-              closeCookStepsIter(planIter);
-              stormWarn('opening-plan-drive-failed-degrading-to-plan-inco', '[render] opening plan drive failed; degrading to plan-incomplete', driveError);
-              break;
-            }
-            if (planStep.done) {
-              plan = planStep.value;
-              break;
-            }
-            await yieldToBrowser();
-          }
-          if (plan) stampProducerReceipt(plan);
-        }
-        if (!plan || plan.complete !== true
-          || !plan.firstPlayablePipelineSet
-          || plan.firstPlayablePipelineSet.complete !== true) {
-          // Refusing here left New Game on gpu-resources until the 90s playable
-          // gate fired. Enter flight and keep admitting behind the first picture.
-          const failRole = Array.isArray(plan && plan.blockingReasons)
-            ? plan.blockingReasons.find((entry) => entry && (
-              entry.role === 'productionBoundary'
-              || entry.role === 'producerResourceIdentityCensus'
-              || entry.role === 'firstPlayablePipelineSet'
-              || (entry.reason && String(entry.reason).includes('no-currently-instantiated'))
-            ))
-            : null;
-          recordOpeningCookStep(state.render, 'opening.plan', openingNow(), 'skipped', {
-            reason: 'opening-plan-incomplete',
-            fail: failRole
-              ? `${failRole.role || ''}:${String(failRole.reason || '').slice(0, 48)}`
-              : (plan && plan.firstPlayablePipelineSet && plan.firstPlayablePipelineSet.reason)
-                || 'unknown',
-            drawLeaves: plan && Array.isArray(plan.drawLeaves) ? plan.drawLeaves.length : 0,
-          });
-          return { skipped: true, reason: 'opening-plan-incomplete' };
-        }
-        openingStepStarted = openingNow();
-        const resourcePolicy = openingLoadPolicy({
-          shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render && state.render.gpu, renderer }),
-          mode: state.mode,
-        });
-        const softGpuOpening = resourcePolicy.serialLinkRoute;
-        // Soft-GPU cannot hide texture uploads behind parallel compile; keep residency
-        // bounded so this stage yields back to the loading/flight event loop sooner.
-        // Also pass deadlineMs into the uploader — Promise.race alone misses sync initTexture
-        // bursts that starve the timer until well past the budget.
-        const residencyBudgetMs = resourcePolicy.residencyBudgetMs;
-        // Zero-count/current-wave pools are declared by the same opening plan, but are not
-        // visible compile leaves. Admit their exact buffers here so they cannot fall through a
-        // budget-skippable cook and become first-flight uploads. Reuse the opening owner’s
-        // attachment and mobile first-picture policy; dormant mobile pools retain on-use admission.
-        // I1: required residency awaits only immediate-first-use pooled
-        // subjects; other pooled dressing keeps its speculative/on-use lane
-        // and can neither delay nor fail the required picture (any platform).
-        const pooledForRequiredResidency = options.required === true
-          ? (Array.isArray(plan.pooledResourceSubjects) ? plan.pooledResourceSubjects : [])
-            .filter((draw) => draw?.userData?.spacefaceOpeningImmediateFirstUse === true)
-          : (Array.isArray(plan.pooledResourceSubjects) ? plan.pooledResourceSubjects : []);
-        const openingResidencyLeaves = openingAdmissionSubjects(
-          Array.isArray(plan.residencySubjects) ? plan.residencySubjects : [],
-          pooledForRequiredResidency,
-          scene,
-          { mobileFirstPicture: isMobileRenderContext() && !survivalRunHoldsArena(state) },
-        );
-        const openingResidencySubjects = collectOpeningResidencySubjects({
-          residencySubjects: openingResidencyLeaves,
-          textureRefs: plan.textureRefs,
-        });
-        const residency = prepareStartupGpuResidency(renderer, openingResidencySubjects, {
-          geometryBatchDrawables: resourcePolicy.geometryBatchDrawables,
-          ...resourcePolicy.textureBatch,
-          // Same sliced cadence as the end-of-cook census: per-item task hops
-          // cost more than the small uploads themselves on a contended host.
-          yieldToMain: createSlicedYield(yieldToBrowser, {
-            sliceMs: 16,
-            shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-            debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-          }),
-          includeEmpty: true,
-          includeGeometry: true, leavesOnly: true,
-          // Required admission has just touched the exact opening targets on this context.
-          adoptCurrentTextureUploads: options.required === true,
-          isActive: openingActive,
-          beforeSubmit: assertOpeningActive,
-          onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
-          textures: plan.textureRefs,
-          deadlineMs: options.required !== true && softGpuOpening ? residencyBudgetMs : undefined,
-        });
-        const result = options.required === true ? await residency : await Promise.race([
-          residency,
-          new Promise((resolve) => setTimeout(() => resolve({
-            skipped: true,
-            reason: 'loading-budget',
-            textures: 0,
-          }), residencyBudgetMs)),
-        ]);
-        assertOpeningActive();
-        const residencyOutcome = result && (
-          result.reason === 'loading-budget'
-          || result.reason === 'loading-deadline'
-          || result.reason === 'loading-deadline-partial'
-        ) ? 'timeout' : 'resolved';
-        recordOpeningCookStep(state.render, 'opening.residency', openingStepStarted, residencyOutcome, {
-          subjects: Array.isArray(plan.residencySubjects) ? plan.residencySubjects.length : undefined,
-          textureRefs: Array.isArray(plan.textureRefs) ? plan.textureRefs.length : undefined,
-          textures: result ? result.textures : undefined,
-          reason: result && result.reason || undefined,
-        });
-        // Soft-GPU partial deadline must continue to receipt. Only abandon when residency
-        // itself refused the whole stage (legacy loading-budget skip without partial work).
-        if (result && result.skipped === true && result.partial !== true
-            && result.reason !== 'loading-deadline-partial') {
-          result.openingSubmissionPlan = plan;
-          return result;
-        }
-        result.openingSubmissionPlan = plan;
-        result.openingCompositionRoots = plan.roots.length;
-        result.vfxRoots = plan.roots.filter((root) => root.role === 'vfx').length;
-        result.vfxTextures = plan.textures.length;
-        openingStepStarted = openingNow();
-        const postRoute = POST_PROCESS_ROUTE.GRAPH;
-        let openingPostMaterials = [];
-        if (this._renderGraph && typeof this._renderGraph.prepareResources === 'function') {
-          const graph = this._renderGraph;
-          const graphContext = state.contextRestoreSeq;
-          result.post = await graph.prepareResources({
-            yieldToMain: yieldToBrowser,
-            camera: cam.obj,
-            isActive: () => this._renderGraph === graph && state.contextRestoreSeq === graphContext
-              && !openingStale() && (!options.isActive || options.isActive()),
-          });
-          assertOpeningActive();
-          openingPostMaterials = graph.openingProgramMaterials();
-        }
-        recordOpeningCookStep(state.render, 'opening.postResources', openingStepStarted, 'resolved', {
-          route: postRoute,
-        });
-        // Finish the one context table before recording the live binding snapshot.
-        const tableStart = openingNow();
-        const programs = await flightPrograms();
-        recordOpeningCookStep(state.render, 'opening.programTable', tableStart, 'resolved', {
-          programs: programs.size,
-        });
-        // The exact-plan drain links the pooled drawables' shadowed variants and uploads their
-        // buffers concurrently with this stage. Freezing the receipt mid-drain omits those keys
-        // from the baseline census, so the same admissions would read as uncaptured at the first
-        // presented frame. Give the published drain a bounded window to settle before the census;
-        // on KHR runners the warmup never runs, so the handle stays unset and this skips.
-        const drainWaitStarted = openingNow();
-        // Soft-GPU: the concurrent exact-plan drain still runs; awaiting it here was the
-        // dominant prepareOpeningGpuResources wall after planWait was removed (~1.9 s).
-        // Freeze the receipt with whatever is already resident and let mid-flight admission
-        // cover the rest — same fire-and-forget policy as waitForOpeningGpuResources.
-        if (openingLoadPolicy({
-          shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render && state.render.gpu, renderer }),
-          mode: state.mode,
-        }).serialLinkRoute) {
-          recordOpeningCookStep(state.render, 'opening.drainWait', drainWaitStarted, 'skipped', {
-            budgetMs: 0,
-            reason: 'soft-gpu-no-await',
-          });
-        }
-        // The first visible frame is the only submission. Capture its resource baseline now that
-        // exact leaves, textures, and post targets are admitted; drawPreparedFrame validates that
-        // no program/geometry/texture appears outside this frozen plan.
-        openingStepStarted = openingNow();
-        // Pace the driver binding checks under the same admission clock.
-        // Small legs share one presented frame (OPENING_CENSUS_SLICE_MS); a presented
-        // flight frame keeps its budget through the same gate as the residency upload above.
-        const receiptFallback = createOpeningSubmissionReceipt;
-        const receiptYield = createSlicedYield(yieldToBrowser, {
-          sliceMs: OPENING_CENSUS_SLICE_MS,
-          shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-          debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-        });
-        const receiptIter = createOpeningSubmissionReceiptSteps(renderer, plan, {
-          scene,
-          programMaterials: openingPostMaterials,
-          shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys,
-          shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures,
-        });
-        for (;;) {
-          if (options.required === true) assertOpeningActive();
-          let receiptStep;
-          try {
-            receiptStep = receiptIter.next();
-          } catch (driveError) {
-            closeCookStepsIter(receiptIter);
-            stormWarn('opening-receipt-drive-failed-running-the-sync-tw', '[render] opening receipt drive failed; running the sync twin', driveError);
-            if (!openingStale()) {
-              getLoadSession(state).picture.receipt = runCookSyncTwin('opening receipt',
-                () => receiptFallback(renderer, plan, {
-                  scene,
-                  programMaterials: openingPostMaterials,
-                  shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys,
-                  shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures,
-                }), getLoadSession(state).picture.receipt);
-            }
-            break;
-          }
-          if (receiptStep.done) {
-            // A prepare superseded mid-receipt must not stamp the dead scene's
-            // census over the live baseline the first-draw gate validates.
-            if (!openingStale()) {
-              getLoadSession(state).picture.receipt = receiptStep.value;
-            }
-            break;
-          }
-          await receiptYield();
-        }
-        recordOpeningCookStep(state.render, 'opening.receipt', openingStepStarted, 'resolved');
-        if (!openingStale()) {
-          state.render.startupGpuResidency = result;
-        }
-        return result;
-      } finally {
-        if (typeof restoreLivingHullWarmup === 'function') restoreLivingHullWarmup();
-      }
-    };
+    state.render.prepareOpeningGpuResources = createOpeningGpuPreparation(this, {
+      state, scene, renderer, cam, captureLiveSectorCookStale, buildOpeningSubmissionPlanSteps,
+      stampProducerReceipt, recordAuthoredAdmissionBlockingSlice, flightPrograms,
+      postRoute: POST_PROCESS_ROUTE.GRAPH,
+    });
     // Collision/socket/landing debug toggle (spec §12.5), bound to F7 in ui/input.js. Capture the
     // render-system `this` once so the handle closures resolve the live collisionDebug regardless of
     // how they're invoked (method `this` would otherwise bind to the debug handle object itself).
@@ -14848,6 +12334,13 @@ export const render = {
     onBus('game:exitToMenu', () => {
       this._releaseHullRoster();
       if (getLoadSession(this).opening.requestMeshes) dropLoadSession(this, state, 'exit-to-menu');
+      releaseSectorLeases(this, 'exit-to-menu');
+      this._sectorArchetypeBank?.releaseAll('exit-to-menu');
+      releaseCanvasPrefetch();
+      // Runtime and visible roots retain their leases (including Play Again).
+      this._assetResidency?.releaseUnreferencedCacheOwners('exit-to-menu', {
+        cacheRolesOnly: true, maxCacheOnlyBytes: 0,
+      });
     });
     onBus('save:restoring', () => {
       this._releaseHullRoster();
@@ -15739,8 +13232,7 @@ export const render = {
     // Yield the browser only once a slice of cohort work actually cost ~8ms —
     // big rosters pace across gaps while a small emit (or a CLI driver) still
     // mints the whole cohort inside its own task.
-    const cohortNow = () => (typeof performance !== 'undefined'
-      && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const cohortNow = renderClockMs;
     let cohortLap = cohortNow();
     // Sync check: `await` on a resolved promise still suspends to a microtask —
     // callers gate the await itself so an under-budget slice never leaves the
@@ -15930,7 +13422,7 @@ export const render = {
       if (staleRun()) return;
       if (this._rosterPrewarmWeaponIds.has(weaponId)) continue;
       this._rosterPrewarmWeaponIds.add(weaponId);
-      const weapon = WEAPONS.find((entry) => entry && entry.id === weaponId);
+      const weapon = WEAPON_BY_ID.get(weaponId);
       if (!weapon) continue;
       try {
         const mesh = this.vf.build({
@@ -17479,23 +14971,7 @@ export const render = {
   async _admitAdventureFlightStock(ownerIsActive, yieldToMain, picture, { sliceMs } = {}) {
     const state = this.state;
     if (state.run?.kind !== 'adventure' || !ownerIsActive()) return;
-    const sectorStarted = performance.now();
-    let report;
-    try {
-      report = await this._prepareAdventureSector(ownerIsActive, yieldToMain, { sliceMs });
-    } catch (error) {
-      recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted, 'error', {
-        sectorId: state.world?.currentSectorId,
-      });
-      throw error;
-    }
-    recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted,
-      !report ? 'skipped' : report.failed ? 'error'
-        : report.prepared >= report.requested ? 'resolved' : 'incomplete',
-      {
-        sectorId: report?.sectorId, requested: report?.requested, prepared: report?.prepared,
-        carried: report?.carried, ms: report?.ms,
-      });
+    const report = await timedAdventureSector(this, picture, ownerIsActive, yieldToMain, sliceMs);
     if (!ownerIsActive() || report?.superseded || this._adventureSector?.report !== report) return;
     const rows = [
       ...adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe),
@@ -18457,245 +15933,7 @@ export const render = {
     schedule(() => { void step(); }, 0);
   },
 
-  _normalizePostVideo(vd = {}) {
-    return resolveEffectiveSectorPost(vd);
-  },
-
-  // Budget quality presets are sized for integrated-class silicon: they shed the optional
-  // full-screen post terms (geometry MSAA, film grain) that the medium/high picture carries.
-  _budgetPostQualityPreset() {
-    const video = (this.state && this.state.settings && this.state.settings.video) || {};
-    const preset = typeof video.qualityPreset === 'string'
-      ? video.qualityPreset
-      : DEFAULT_QUALITY_PRESET;
-    // low/integrated/igpu60 are budgeted FOR integrated-class silicon.
-    return preset === 'low' || preset === 'integrated' || preset === 'igpu60';
-  },
-
-  // Only High on eligible discrete hardware requests MSAA. The target owner proves the
-  // framebuffer and keeps FXAA if that proof fails.
-  _resolvePostSceneSamples() {
-    if (this.state?.settings?.video?.qualityPreset !== 'high') return 0;
-    const gpu = this.state && this.state.render && this.state.render.gpu;
-    // SwiftShader/llvmpipe (or an undetected tier) never pays the multisample resolve.
-    if (!gpu || gpu.software === true || gpu.tier !== 'discrete') return 0;
-    // Second screen for detectGpu's known integrated/unknown shapes that leak into the
-    // 'discrete' class (see POST_MSAA_UNSAFE_RENDERER_RE above).
-    if (POST_MSAA_UNSAFE_RENDERER_RE.test(gpu.renderer || '')) return 0;
-    return 4;
-  },
-
-  _resolvePostPackedHdr() {
-    const tier = this.state?.render?.gpu?.tier;
-    const preset = this.state?.settings?.video?.qualityPreset;
-    return (tier === 'integrated' || tier === 'software') && preset !== 'high' ? 'all' : 'off';
-  },
-
-  _postOptionsSignature(norm, video = {}, sceneSamples = 0) {
-    return [
-      norm.bloom === false ? 0 : 1,
-      norm.bloomStrength.toFixed(4),
-      norm.bloomThreshold.toFixed(4),
-      // Brightness-adjusted exposure: a brightness-only change must miss the cache or the slider is a no-op.
-      exposedWithVideoBrightness(norm.exposure, video).toFixed(4),
-      norm.acesToneMapping ? 1 : 0,
-      // Must participate in the cache key, or a sector that changes the grade is a silent no-op.
-      typeof norm.grade === 'number' ? norm.grade.toFixed(4) : '',
-      typeof norm.vignette === 'number' ? norm.vignette.toFixed(4) : '',
-      typeof norm.toe === 'number' ? norm.toe.toFixed(4) : '',
-      typeof norm.grain === 'number' ? norm.grain.toFixed(4) : '',
-      norm.postFx === false ? 0 : 1,
-      norm.sharpen === true ? 1 : 0,
-      Number.isFinite(norm.bloomLevels) ? (norm.bloomLevels | 0) : 2,
-      // Preset switches can move MSAA without touching bloomLevels (medium→igpu60 keeps 2), so
-      // the resolved sample count must participate or the cache would serve the stale routing.
-      Number.isFinite(sceneSamples) ? (sceneSamples | 0) : 0,
-      video.qualityPreset,
-      video.ao === false ? 0 : 1,
-    ].join('|');
-  },
-
-  _invalidatePostOptionsCache() {
-    this._postOptionsSig = null;
-  },
-
-  // The authored per-sector grade (sectorVisualProfiles `post`) MODULATES the player's video
-  // settings rather than replacing them: the slider still means what the player set, the sector
-  // decides how much bloom that sector's material palette can carry and where its black floor sits.
-  // These fields existed in five sector profiles with zero consumers before this.
-  _applySectorPost(norm, postProfile = this._sectorPost) {
-    return resolveAuthoredSectorPost(norm, postProfile, this._budgetPostQualityPreset());
-  },
-
-  setSectorPostProfile(post) {
-    const next = post || null;
-    if (this._sectorPostApplied && next === this._sectorPostTarget) return;
-    const wasApplied = this._sectorPostApplied;
-    const video = (this.state && this.state.settings && this.state.settings.video) || {};
-    const videoNorm = this._normalizePostVideo(video);
-    const activeTransition = this._sectorPostTransition && this._sectorPostTransition.active
-      ? this._sectorPostTransition.options
-      : null;
-    const startNorm = activeTransition
-      ? {
-        bloom: activeTransition.bloom,
-        bloomStrength: activeTransition.bloomStrength,
-        bloomThreshold: activeTransition.bloomThreshold,
-        exposure: activeTransition.exposure,
-        acesToneMapping: activeTransition.acesToneMapping,
-        grade: activeTransition.grade,
-        vignette: activeTransition.vignette,
-        toe: activeTransition.toe,
-        grain: activeTransition.grain,
-      }
-      : this._applySectorPost(videoNorm, this._sectorPost);
-    const targetNorm = this._applySectorPost(videoNorm, next);
-    this._sectorPostTarget = next;
-    this._sectorPostApplied = true;
-
-    // Boot/reset happens behind the loading screen. Apply its first authored profile directly so
-    // the first playable frame is already correct; live flight uses the same 1.5s seam as lighting.
-    if (!wasApplied || this.state.mode === 'loading') {
-      this._sectorPost = next;
-      this._sectorPostTransition.active = false;
-      this._sectorPostTransition.elapsed = SECTOR_VISUAL_TRANSITION_SECONDS;
-      this._invalidatePostOptionsCache();
-      this._syncPostOptions();
-      return;
-    }
-
-    const transition = this._sectorPostTransition;
-    // The current profile remains authoritative until the first interpolated frame is ready.
-    // This prevents the event handler itself from changing exposure/bloom on the crossing frame.
-    this._invalidatePostOptionsCache();
-    this._syncPostOptions();
-    transition.startNorm = startNorm;
-    transition.targetNorm = targetNorm;
-    transition.targetProfile = next;
-    transition.startExposure = startNorm.exposure;
-    transition.targetExposure = targetNorm.exposure;
-    transition.startBloomStrength = startNorm.bloomStrength;
-    transition.targetBloomStrength = targetNorm.bloomStrength;
-    transition.startBloomThreshold = startNorm.bloomThreshold;
-    transition.targetBloomThreshold = targetNorm.bloomThreshold;
-    transition.elapsed = 0;
-    transition.active = true;
-  },
-
-  _applySectorPostTransitionOptions(options) {
-    if (!options) return;
-    const transitionVideo = (this.state && this.state.settings && this.state.settings.video) || {};
-    const transitionExposure = exposedWithVideoBrightness(options.exposure, transitionVideo);
-    this._nocturne?.setExposureBase(transitionExposure);
-    options.exposure = transitionExposure;
-    if (this.renderer) {
-      this.renderer.toneMappingExposure = transitionExposure;
-    }
-    if (this._renderGraph) {
-      const graphOptions = this._sectorPostTransition.graphOptions;
-      graphOptions.bloom = options.bloom !== false;
-      graphOptions.bloomStrength = options.bloomStrength;
-      graphOptions.bloomThreshold = options.bloomThreshold;
-      graphOptions.exposure = options.exposure;
-      graphOptions.acesToneMapping = options.acesToneMapping;
-      graphOptions.grade = options.grade;
-      graphOptions.vignette = options.vignette;
-      graphOptions.toe = options.toe;
-      graphOptions.grain = options.grain;
-      this._renderGraph.setOptions(graphOptions);
-    }
-  },
-
-  _updateSectorPostTransition(frameDt) {
-    const transition = this._sectorPostTransition;
-    if (!transition || !transition.active) return;
-    // Do not switch the destination's final post settings before its GPU
-    // pictures and prepared traffic have taken ownership of the crossing.
-    if (this._crossingStock && this._crossingStock.sectorId === this.state.world?.currentSectorId) return;
-    transition.elapsed = Math.min(
-      SECTOR_VISUAL_TRANSITION_SECONDS,
-      transition.elapsed + (Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0),
-    );
-    const rawT = SECTOR_VISUAL_TRANSITION_SECONDS > 0
-      ? transition.elapsed / SECTOR_VISUAL_TRANSITION_SECONDS
-      : 1;
-    const t = easeSectorTransition(rawT);
-    const start = transition.startNorm;
-    const target = transition.targetNorm;
-    const options = transition.options;
-    options.bloom = t < 1 ? start.bloom : target.bloom;
-    options.bloomStrength = transition.startBloomStrength
-      + (transition.targetBloomStrength - transition.startBloomStrength) * t;
-    options.strength = options.bloomStrength;
-    options.bloomThreshold = transition.startBloomThreshold
-      + (transition.targetBloomThreshold - transition.startBloomThreshold) * t;
-    options.threshold = options.bloomThreshold;
-    options.exposure = transition.startExposure
-      + (transition.targetExposure - transition.startExposure) * t;
-    options.acesToneMapping = t < 1 ? start.acesToneMapping : target.acesToneMapping;
-    options.grade = start.grade + (target.grade - start.grade) * t;
-    options.vignette = start.vignette + (target.vignette - start.vignette) * t;
-    options.toe = start.toe + (target.toe - start.toe) * t;
-    options.grain = start.grain + (target.grain - start.grain) * t;
-    this._applySectorPostTransitionOptions(options);
-
-    if (rawT >= 1) {
-      transition.active = false;
-      this._sectorPost = transition.targetProfile;
-      this._invalidatePostOptionsCache();
-      this._syncPostOptions();
-    }
-  },
-
-  _syncPostOptions(force = false) {
-    const vd = (this.state && this.state.settings && this.state.settings.video) || {};
-    const norm = this._applySectorPost(this._normalizePostVideo(vd));
-    const sceneSamples = this._resolvePostSceneSamples();
-    const packedHdr = this._resolvePostPackedHdr();
-    const compactBloom = !!this._foundrySet && vd.qualityPreset === 'low';
-    const sig = this._postOptionsSignature(norm, vd, sceneSamples)
-      + (compactBloom ? '|compact-bloom' : '')
-      + `|hdr-${packedHdr}`;
-    if (!force && this._postOptionsSig === sig) return;
-    this._postOptionsSig = sig;
-    const displayExposure = exposedWithVideoBrightness(norm.exposure, vd);
-    this._nocturne?.setExposureBase(displayExposure);
-    const postOpts = {
-      bloom: norm.bloom,
-      bloomStrength: norm.bloomStrength,
-      strength: norm.bloomStrength,
-      threshold: norm.bloomThreshold,
-      bloomThreshold: norm.bloomThreshold,
-      exposure: displayExposure,
-      acesToneMapping: norm.acesToneMapping,
-      bloomLevels: norm.bloomLevels,
-      compactBloom,
-      packedHdr,
-      sharpen: norm.sharpen === true,
-      grade: norm.grade,
-      vignette: norm.vignette,
-      toe: norm.toe,
-      grain: norm.grain ?? 0,
-      sceneSamples,
-    };
-    // Native presentation is reserved for a degraded post-processor fallback. Keep Three's exposure
-    // and tone mapper aligned so that exceptional route still degrades predictably.
-    if (this.renderer) {
-      this.renderer.toneMappingExposure = displayExposure;
-    }
-    if (this._renderGraph) {
-      const graphOpts = {
-        ...postOpts,
-        qualityPreset: vd.qualityPreset,
-        ao: vd.qualityPreset === 'high' && vd.ao !== false,
-        grain: norm.grain ?? 0,
-        // The graph's FXAA present gate mirrors bloom's: MSAA-eligible (High/discrete)
-        // routes skip FXAA because the scene samples already anti-alias the edges.
-        sceneSamples,
-      };
-      this._renderGraph.setOptions(graphOpts);
-    }
-  },
+  ...rendererSectorPost,
 
   _notePicturePresent(presentationFrame) {
     const renderState = this.state && this.state.render;
@@ -18735,10 +15973,7 @@ export const render = {
   },
 
   _publishArrivalRoster(exactSectorId) {
-    const iterator = this._publishArrivalRosterSteps(exactSectorId);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(this._publishArrivalRosterSteps(exactSectorId));
   },
 
   // Stepped twin: the roster census, the 24-mesh program census, and the
@@ -18817,10 +16052,7 @@ export const render = {
   },
 
   _reserveArrivalAsteroidCapacity(entities) {
-    const iterator = this._reserveArrivalAsteroidCapacitySteps(entities);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(this._reserveArrivalAsteroidCapacitySteps(entities));
   },
 
   // Stepped twin: the field.rocks and entityList tallies yield per batchRows
@@ -19852,10 +17084,7 @@ export const render = {
   _pruneMotionTrackerRecords(presentationList) {
     const steps = typeof this._pruneMotionTrackerRecordsSteps === 'function'
       ? this._pruneMotionTrackerRecordsSteps : render._pruneMotionTrackerRecordsSteps;
-    const iterator = steps.call(this, presentationList);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(steps.call(this, presentationList));
   },
 
   // Stepped twin: the claimed-set census loops and each registry prune land a
@@ -19920,10 +17149,7 @@ export const render = {
   _releaseDetachedBoundaryOwners() {
     const steps = typeof this._releaseDetachedBoundaryOwnersSteps === 'function'
       ? this._releaseDetachedBoundaryOwnersSteps : render._releaseDetachedBoundaryOwnersSteps;
-    const iterator = steps.call(this);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(steps.call(this));
   },
 
   // Stepped twin: the claimed-set census segments and each owner teardown land
@@ -20459,11 +17685,7 @@ export const render = {
     // sync method still get the real staged body with their own fields.
     abandonResidencyPoll(this);
     abandonReconcile(this);
-    const it = render._reconcileMeshesSteps.call(this, options);
-    for (;;) {
-      const step = it.next();
-      if (step.done) return step.value;
-    }
+    return finishRenderSteps(render._reconcileMeshesSteps.call(this, options));
   },
 
   *_reconcileMeshesSteps(options = {}) {
@@ -20481,121 +17703,14 @@ export const render = {
     // requestDecodeRunwayPromote in world.update). Spawning here is for dirty/full
     // rebuilds, not the present beat.
     const buildBudget = this._initialMeshReconcileComplete ? RUNTIME_MESH_BUILD_BUDGET : Infinity;
-    // The evict radius is fixed for a beat except the authored ship/wreck cap —
-    // a suspended sweep resumes under the driver-bumped _residencySweepBeatStamp
-    // and re-derives camera/speed/scan/env terms before grading more rows, so a
-    // suspended mint can't grade crossing traffic on a departed frame's terms
-    // (the decode kick's refreshOnNewerBeat shape). reconcileScanOpts.scan is
-    // mutated in place so iterators minted mid-pass grade on the fresher scan
-    // after a resume as well.
-    let reconcileSpeed;
-    let reconcileCam;
-    let reconcileEvictBase;
-    let reconcileEvictShipWreck;
-    let env;
-    const reconcileScanOpts = { scan: null };
-    // One time-to-glass value per entity for the whole pass: isUrgent plus every sort
-    // comparison used to recompute it per call (O(n log n) recomputes on the sort).
-    const tGlassMemo = new Map();
-    const tGlass = (entity) => {
-      let s = tGlassMemo.get(entity);
-      if (s === undefined) {
-        s = entityTimeToGlassSeconds(entity, env, state);
-        tGlassMemo.set(entity, s);
-      }
-      return s;
-    };
-    const refreshReconcileEnv = () => {
-      reconcileSpeed = tableTravelSpeed(state);
-      reconcileCam = liveTableCamera(state);
-      reconcileEvictBase = residencyEvictRadius(
-        reconcileSpeed, reconcileCam.prefetchZoom, reconcileCam.fov, reconcileCam.aspect, reconcileCam.tilt);
-      reconcileEvictShipWreck = Math.max(
-        reconcileEvictBase, authoredResidencyEvictRadius(reconcileSpeed));
-      reconcileScanOpts.scan = makeHoldExemptScanContext(state);
-      env = renderAdmissionEnv(state);
-    };
-    refreshReconcileEnv();
-    let sweepBeatSeen = this._residencySweepBeatStamp || 0;
-    const refreshOnNewerSweepBeat = () => {
-      if (this._residencySweepBeatStamp === sweepBeatSeen) return;
-      sweepBeatSeen = this._residencySweepBeatStamp || 0;
-      refreshReconcileEnv();
-      tGlassMemo.clear();
-    };
-    // Remove dead ownership and evict distant reduced-sector views. Simulation residency remains
-    // untouched; only the render-owned Object3D boundary and its authored residency are released.
-    // While a live-sector cook owns the departing sweep (its teardown is sliced), letting
-    // residency evict here would run the identical dispose storm UNSLICED inside the
-    // presented transition frame. Dead/destroyed/mismatched meshes still evict — only the
-    // residency decision defers to the cook (or to this same pass once the latch releases).
-    // Read LIVE per row: a cook arming mid-sweep must switch the remaining rows
-    // off the evict/upgrade verdicts now, not next pass (the reverse direction
-    // only defers evictions one sweep — the benign side).
-    const liveShellLatched = () => !!(state && state.render && (
-      state.render.liveSectorGpuAdmission === true
-      || getLoadSession(state).holds.sectorShellAdmission === true));
-    this._meshReleaseBatchBegin?.();
-    try {
-      for (const [id, m] of this._meshes) {
-        yield;
-        refreshOnNewerSweepBeat();
-        const e = resolveWorldPresentationEntity(state, id);
-        // A recycled numeric id can resolve to a different logical entity after a save restore;
-        // the mesh's stamped stable key disproves that pairing so the stale mesh is released
-        // instead of drawn on the wrong boundary.
-        const mismatched = !!(e && e.alive !== false
-          && !presentationMeshMatchesEntity(e, m, state));
-        // Residency eviction of an on-glass entity is the visible "pop out of
-        // existence" defect — count it so probes can prove the class stays at 0.
-        const residencyEvict = !liveShellLatched()
-          && !!(e && e.alive !== false && !mismatched)
-          && !keepResidentSet
-          && flightMeshEvictionDue(this, e, m,
-            e.type === 'ship' || e.type === 'wreck' ? reconcileEvictShipWreck : reconcileEvictBase,
-            reconcileScanOpts);
-        if (!e || e.alive === false || mismatched || residencyEvict) {
-          this._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
-          if (residencyEvict) noteOnGlassResidencyEviction(state, e);
-          this._unbindPresentationMesh(id, m, true);
-          releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
-          // GL disposal rides the bounded despawn queue (drained ~2 ms/frame by the residency
-          // service): a different-sector restore would otherwise pay the whole kept working
-          // set's dispose in one synchronous pass under the loading veil.
-          this.scene.remove(m);
-          if (!this._despawnDisposeQueue) { this._despawnDisposeQueue = []; this._despawnDisposeHead = 0; }
-          this._despawnDisposeQueue.push(m);
-          this._meshes.delete(id); this._meshesVersion += 1;
-          clearEntityMeshReference(e, m);
-        }
-      }
-    } finally {
-      this._meshReleaseBatchEnd?.();
-    }
-    // Queue relevant ships first, then relevant world geometry. Distant reduced-sector entities
-    // continue to exist in state and are admitted automatically as the player approaches.
-    // LOCAL array: a suspended walk can't host on a shared scratch another collect
-    // writes across beats (same rule as the cook collect sites).
-    const presentationList = [];
-    // The refill's grid walk rides the slice clock segment-by-segment; each memo
-    // key still commits only when its walk completes, so a suspended refill
-    // never stamps a half-filled disc for downstream readers.
-    if (typeof warmNearbyLedgerRowsSteps === 'function') {
-      yield* warmNearbyLedgerRowsSteps(state);
-    } else {
-      warmNearbyLedgerRows(state);
-    }
-    for (const _ of collectMeshPresentationEntitiesChunked(state, presentationList)) yield;
-    for (const _ of kickDecodeRunwayAssetsSteps(this, presentationList)) yield;
+    const sweep = createResidencySweep(this);
+    const presentationList = yield* sweepResidentMeshes(this, sweep, null, keepResidentSet);
+    yield* kickDecodeRunwayAssetsSteps(this, presentationList);
     yield* enqueueMissingMeshBuildsSteps(
-      presentationList,
-      this._meshes,
-      this._meshBuildQueuedIds,
-      this._meshBuildQueue,
-      (entity) => isEntityRenderRelevant(entity, state, null, reconcileScanOpts),
-      (entity) => tGlass(entity) <= TABLE_BUILD_URGENT_SECONDS,
-      (entity) => tGlass(entity),
-      refreshOnNewerSweepBeat,
+      presentationList, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue,
+      entity => isEntityRenderRelevant(entity, state, null, sweep),
+      entity => sweep.tGlass(entity) <= TABLE_BUILD_URGENT_SECONDS,
+      sweep.tGlass, sweep.refresh,
     );
     yield;
     const built = typeof this._drainMeshBuildQueueSteps === 'function'
@@ -20605,32 +17720,14 @@ export const render = {
     // reconciliation. Requesting is idempotent; resolved bootstrap assets install synchronously.
     for (const [id, mesh] of this._meshes) {
       yield;
-      refreshOnNewerSweepBeat();
+      sweep.refresh();
       const entity = resolveWorldPresentationEntity(state, id);
-      if (!entity || entity.alive === false) continue;
-      // Same latched home-sector skip as the residency poll: while the cook's teardown owns
-      // the departing sweep, upgrade classification on departed-home rows stamps requests
-      // scoped to the current sector — the mis-scope the pick-site guards already reject.
-      if (liveShellLatched()) {
-        const homeSectorId = entity.homeSectorId || (entity.data && entity.data.homeSectorId);
-        if (homeSectorId && homeSectorId !== (state.world && state.world.currentSectorId)) continue;
-      }
+      if (!entity || entity.alive === false || departingMesh(entity, state)) continue;
       // One bind per identity: a body whose bind inputs are unchanged is not bound again.
       if (!presentationBindIsCurrent(this, entity, mesh)) this._bindPresentationMesh(entity, mesh);
-      queueOrRequestAuthoredUpgrade(this, entity, mesh, state, reconcileScanOpts.scan);
+      queueOrRequestAuthoredUpgrade(this, entity, mesh, state, sweep.scan);
     }
-    // Reissued or destroyed ids leave orphaned motion-tracker records holding mesh
-    // references — sweep them now that the live set is freshly computed. Guarded for
-    // the same lightweight residency fixtures as reconcileMeshResidency.
-    if (typeof this._pruneMotionTrackerRecords === 'function'
-        && residencyPruneSweepDue(this)) {
-      yield;
-      if (typeof this._pruneMotionTrackerRecordsSteps === 'function') {
-        yield* this._pruneMotionTrackerRecordsSteps(presentationList);
-      } else {
-        this._pruneMotionTrackerRecords(presentationList);
-      }
-    }
+    yield* pruneResidencyRecords(this, presentationList);
     // A remaining queue is a bounded build drain, not a reason to repeat the four
     // collection passes on every following display frame. _meshReconcileDirty was
     // cleared at pass start — a re-dirty during this pass re-runs the sweep.
@@ -20650,7 +17747,7 @@ export const render = {
     // and verdicts to one atomic pass. Module-bound lookup so fixture owners
     // without the staged twin still execute the real body.
     abandonResidencyPoll(this);
-    for (const _ of render._reconcileMeshResidencySteps.call(this)) { /* inline */ }
+    finishRenderSteps(render._reconcileMeshResidencySteps.call(this));
     return this._meshResidencySweep;
   },
 
@@ -20668,139 +17765,22 @@ export const render = {
     stats.queuedOther = 0;
     stats.evicted = 0;
     stats.built = 0;
-
-    // Same latch exemption as reconcileMeshes: the cook's sliced teardown owns the departing
-    // sweep — don't pay its dispose storm unsliced inside a presented transition frame.
-    // The latch reads LIVE per row so a cook arming mid-poll defers immediately, and the
-    // minted env terms re-derive on resume under the driver-bumped sweep-beat stamp —
-    // residencyScanOpts.scan is mutated in place so iterators minted mid-pass grade on
-    // the fresher scan too.
-    let speed;
-    let cam;
-    let evictRadiusBase;
-    let evictRadiusShipWreck;
-    let env;
-    let residencyScan;
-    const residencyScanOpts = { scan: null };
-    // entityTimeToGlassSeconds is a pure function of (entity, env, state) within one poll —
-    // the candidate scan, the four tier sorts and the urgent re-hoist used to each recompute
-    // it per call; cache one value per entity for the whole pass.
-    const tGlassCache = this._meshResidencyTtGCache || (this._meshResidencyTtGCache = new Map());
-    const tGlass = (entity) => {
-      let s = tGlassCache.get(entity);
-      if (s === undefined) {
-        s = entityTimeToGlassSeconds(entity, env, state);
-        tGlassCache.set(entity, s);
-      }
-      return s;
-    };
-    const refreshResidencyEnv = () => {
-      speed = tableTravelSpeed(state);
-      cam = liveTableCamera(state);
-      evictRadiusBase = residencyEvictRadius(
-        speed, cam.prefetchZoom, cam.fov, cam.aspect, cam.tilt);
-      evictRadiusShipWreck = Math.max(evictRadiusBase, authoredResidencyEvictRadius(speed));
-      // One scan context serves the whole poll: player/look-at/env are fixed within it.
-      residencyScan = makeHoldExemptScanContext(state);
-      residencyScanOpts.scan = residencyScan;
-      env = renderAdmissionEnv(state);
-      tGlassCache.clear();
-    };
-    refreshResidencyEnv();
-    let sweepBeatSeen = this._residencySweepBeatStamp || 0;
-    const refreshOnNewerSweepBeat = () => {
-      if (this._residencySweepBeatStamp === sweepBeatSeen) return;
-      sweepBeatSeen = this._residencySweepBeatStamp || 0;
-      refreshResidencyEnv();
-    };
-    const liveShellLatched = () => !!(state && state.render && (
-      state.render.liveSectorGpuAdmission === true
-      || getLoadSession(state).holds.sectorShellAdmission === true));
-    this._meshReleaseBatchBegin?.();
-    try {
-      for (const [id, mesh] of this._meshes) {
-        yield;
-        refreshOnNewerSweepBeat();
-        stats.meshVisits++;
-        const entity = resolveWorldPresentationEntity(state, id);
-        const evictRadius = entity && (entity.type === 'ship' || entity.type === 'wreck')
-          ? evictRadiusShipWreck
-          : evictRadiusBase;
-        const residencyEvict = !liveShellLatched()
-          && !!(entity && entity.alive !== false)
-          && flightMeshEvictionDue(this, entity, mesh, evictRadius, residencyScanOpts);
-        if (!entity || entity.alive === false || residencyEvict) {
-          this._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
-          if (residencyEvict) noteOnGlassResidencyEviction(state, entity);
-          this._unbindPresentationMesh(id, mesh, true);
-          releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
-          this.scene.remove(mesh);
-          // Dead-class evicts are deliberately not gated by the shell latch — ghost meshes
-          // must leave the picture — but only bookkeeping needs to land inline. The
-          // traverse + GL-free tail rides the bounded despawn-dispose drain like the
-          // kill-burst path, so a mass-depart sweep stops paying its dispose storm inside
-          // the presented transition frame.
-          if (!this._despawnDisposeQueue) { this._despawnDisposeQueue = []; this._despawnDisposeHead = 0; }
-          this._despawnDisposeQueue.push(mesh);
-          this._meshes.delete(id);
-          this._meshesVersion += 1;
-          clearEntityMeshReference(entity, mesh);
-          stats.evicted++;
-          continue;
-        }
-        // While the shell latch is set, rows whose home sector already departed are the
-        // cook's teardown sweep's business — running authored-upgrade classification on
-        // them every latched poll pays camera trig + retry scans on entities that cannot
-        // admit anyway. Skip by the cheap home-sector compare; the first unlatched poll
-        // classifies them normally.
-        if (liveShellLatched()) {
-          const homeSectorId = entity.homeSectorId || (entity.data && entity.data.homeSectorId);
-          if (homeSectorId && homeSectorId !== (state.world && state.world.currentSectorId)) continue;
-        }
-        queueOrRequestAuthoredUpgrade(this, entity, mesh, state, residencyScan);
-      }
-    } finally {
-      this._meshReleaseBatchEnd?.();
-    }
-
-    // LOCAL array (same suspended-walk rule as the cook collect sites): a buffer
-    // spanning beats can't be shared with another walk's collect without drops.
-    const presentationList = [];
-    // The refill's grid walk rides the slice clock segment-by-segment; each memo
-    // key still commits only when its walk completes.
-    if (typeof warmNearbyLedgerRowsSteps === 'function') {
-      yield* warmNearbyLedgerRowsSteps(state);
-    } else {
-      warmNearbyLedgerRows(state);
-    }
-    for (const _ of collectMeshPresentationEntitiesChunked(state, presentationList)) yield;
-    // Distance evictions above already released record mesh refs; this sweeps records
-    // whose entity ids vanished entirely (destruction, save-restore reissue) between
-    // full reconciles. Optional on minimal contexts: residency-poll fixtures drive this
-    // method through lightweight stubs that carry no motion tracker.
-    if (typeof this._pruneMotionTrackerRecords === 'function'
-        && residencyPruneSweepDue(this)) {
-      yield;
-      if (typeof this._pruneMotionTrackerRecordsSteps === 'function') {
-        yield* this._pruneMotionTrackerRecordsSteps(presentationList);
-      } else {
-        this._pruneMotionTrackerRecords(presentationList);
-      }
-    }
-    for (const _ of kickDecodeRunwayAssetsSteps(this, presentationList)) yield;
-    yield;
+    const sweep = createResidencySweep(this);
+    const presentationList = yield* sweepResidentMeshes(this, sweep, stats);
+    yield* pruneResidencyRecords(this, presentationList);
+    yield* kickDecodeRunwayAssetsSteps(this, presentationList);
     yield;
     const approaching = this._meshResidencyApproaching || (this._meshResidencyApproaching = []);
     approaching.length = 0;
     for (let index = 0; index < presentationList.length; index++) {
       yield;
-      refreshOnNewerSweepBeat();
+      sweep.refresh();
       const entity = presentationList[index];
       stats.entityVisits++;
       if (!entity || this._meshes.has(entity.id)
-          || !isEntityRenderRelevant(entity, state, null, residencyScanOpts)) continue;
+          || !isEntityRenderRelevant(entity, state, null, sweep)) continue;
       const ship = entity.type === 'ship';
-      if (tGlass(entity) <= RESIDENCY_LOOKAHEAD_S) {
+      if (sweep.tGlass(entity) <= RESIDENCY_LOOKAHEAD_S) {
         approaching.push(entity);
         if (ship) stats.queuedShips++;
         else stats.queuedOther++;
@@ -20808,116 +17788,46 @@ export const render = {
     }
     // One deadline order across classes. A rock due now goes ahead of a
     // more distant fighter. Leave the ambient ship-first ordering intact.
-    const byTimeToGlass = (a, b) => tGlass(a) - tGlass(b)
-      || landmarkKeepDistanceWuScan(a, state, residencyScan) - landmarkKeepDistanceWuScan(b, state, residencyScan);
-    approaching.sort(byTimeToGlass);
-    shipCandidates.sort(byTimeToGlass);
-    otherCandidates.sort(byTimeToGlass);
-    for (let index = 0; index < approaching.length; index++) {
-      yield;
-      enqueueMeshBuildCandidate(approaching[index], this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
-    }
-    approaching.length = 0;
-    for (let index = 0; index < shipCandidates.length; index++) {
-      yield;
-      enqueueMeshBuildCandidate(
-        shipCandidates[index],
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-    }
-    for (let index = 0; index < otherCandidates.length; index++) {
-      yield;
-      enqueueMeshBuildCandidate(
-        otherCandidates[index],
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-    }
+    const byTimeToGlass = (a, b) => sweep.tGlass(a) - sweep.tGlass(b)
+      || landmarkKeepDistanceWuScan(a, state, sweep.scan) - landmarkKeepDistanceWuScan(b, state, sweep.scan);
     stats.queuedShips += shipCandidates.length;
     stats.queuedOther += otherCandidates.length;
-    shipCandidates.length = 0;
-    otherCandidates.length = 0;
-    // Enqueue order is captured once; an entity admitted at the prefetch rim can still
-    // accelerate toward the glass while older far entries sit ahead of it. Re-hoist
-    // already-queued ids whose deadline is now inside the urgent window so the bounded
-    // drain always serves the nearest deadline, not the order entities happened to
-    // become relevant in.
-    const pendingBuilds = this._meshBuildQueue;
-    if (pendingBuilds && this._meshBuildQueueHead < pendingBuilds.length) {
-      refreshOnNewerSweepBeat();
-      // Fresh verdicts, not the classify-time memo: a hull that decayed across the
-      // urgent boundary mid-pass must rehoist on the position it holds NOW. Write
-      // the repartitioned tail back in place — a spread-args splice would throw
-      // RangeError on a pathological tail (>~65k arguments).
-      const urgentNow = this._meshResidencyRehoistUrgent
-        || (this._meshResidencyRehoistUrgent = []);
-      const restNow = this._meshResidencyRehoistRest
-        || (this._meshResidencyRehoistRest = []);
-      urgentNow.length = 0;
-      restNow.length = 0;
-      let rehoistVisited = 0;
-      for (let index = this._meshBuildQueueHead; index < pendingBuilds.length; index++) {
-        if (++rehoistVisited % 256 === 0) {
+    for (const tier of [approaching, shipCandidates, otherCandidates]) {
+      tier.sort(byTimeToGlass);
+      for (const entity of tier) {
+        yield;
+        enqueueMeshBuildCandidate(entity, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
+      }
+      tier.length = 0;
+    }
+
+    // Already admitted rows can overtake newly queued candidates. Use their
+    // current positions, not the deadlines from an earlier classification.
+    const queue = this._meshBuildQueue;
+    if (this._meshBuildQueueHead < queue.length) {
+      const urgent = this._meshResidencyRehoistUrgent ??= [];
+      urgent.length = 0;
+      sweep.refresh();
+      let visited = 0;
+      for (let i = this._meshBuildQueueHead; i < queue.length; i++) {
+        if (++visited % 256 === 0) {
           yield;
-          refreshOnNewerSweepBeat();
+          sweep.refresh();
         }
-        const pendingId = pendingBuilds[index];
-        // Rows consumed while the scan was suspended lost their queuedIds stamp —
-        // repacking them into the tail would mint ghost entries the drain wastes
-        // budget on and re-enqueue could duplicate.
-        if (this._meshBuildQueuedIds && !this._meshBuildQueuedIds.has(pendingId)) continue;
-        const entity = resolveWorldPresentationEntity(state, pendingId);
-        const seconds = entity ? entityTimeToGlassSeconds(entity, env, state) : Infinity;
+        const id = queue[i];
+        if (!this._meshBuildQueuedIds.has(id)) continue;
+        const entity = resolveWorldPresentationEntity(state, id);
+        if (!entity) continue;
+        const seconds = entityTimeToGlassSeconds(entity, sweep.scan.env, state);
         if (seconds <= RESIDENCY_LOOKAHEAD_S) {
-          urgentNow.push({ entry: pendingId, seconds, distance: landmarkKeepDistanceWuScan(entity, state, residencyScan) });
-        } else {
-          restNow.push(pendingId);
+          urgent.push({ id, seconds, distance: landmarkKeepDistanceWuScan(entity, state, sweep.scan) });
         }
       }
-      if (urgentNow.length > 0) {
-        // Within the urgent prefix the nearest deadline drains first — enqueue FIFO order
-        // can strand a hull crossing now behind one crossing in seconds on a burst admit.
-        urgentNow.sort((a, b) => a.seconds - b.seconds || a.distance - b.distance);
-        const liveQueue = this._meshBuildQueue;
-        const liveHead = this._meshBuildQueueHead | 0;
-        // A compaction mid-scan detached the scanned array — ordering is advisory,
-        // so skip the write-back rather than mutate the dead one. Otherwise rebuild
-        // the live tail: classified survivors first (urgent-sorted), rows appended
-        // past the scan window untouched behind them. Stamp re-checks at write
-        // time drop rows consumed since their classify; the seen-set collapses a
-        // consumed-then-re-added id to one entry.
-        if (liveQueue === pendingBuilds) {
-          const queued = this._meshBuildQueuedIds;
-          const classifiedIds = new Set();
-          for (let i = 0; i < urgentNow.length; i++) classifiedIds.add(urgentNow[i].entry);
-          for (let i = 0; i < restNow.length; i++) classifiedIds.add(restNow[i]);
-          const appended = [];
-          for (let i = liveHead; i < liveQueue.length; i++) {
-            const liveId = liveQueue[i];
-            if (!classifiedIds.has(liveId)) appended.push(liveId);
-          }
-          const seen = new Set();
-          liveQueue.length = liveHead;
-          for (let i = 0; i < urgentNow.length; i++) {
-            const id = urgentNow[i].entry;
-            if (seen.has(id) || (queued && !queued.has(id))) continue;
-            seen.add(id);
-            liveQueue.push(id);
-          }
-          for (let i = 0; i < restNow.length; i++) {
-            const id = restNow[i];
-            if (seen.has(id) || (queued && !queued.has(id))) continue;
-            seen.add(id);
-            liveQueue.push(id);
-          }
-          for (let i = 0; i < appended.length; i++) liveQueue.push(appended[i]);
-        }
+      if (urgent.length) {
+        urgent.sort((a, b) => a.seconds - b.seconds || a.distance - b.distance);
+        promoteMeshBuilds(this, queue, urgent.map(row => row.id));
+        urgent.length = 0;
       }
-      urgentNow.length = 0;
-      restNow.length = 0;
     }
     yield;
     stats.built = typeof this._drainMeshBuildQueueSteps === 'function'
@@ -20944,10 +17854,7 @@ export const render = {
    * non-exempt slips through the hold.
    */
   _drainProtectedFirstFlightBuilds(skipSweptDiscovery = false) {
-    const iterator = this._drainProtectedFirstFlightBuildsSteps(skipSweptDiscovery);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(this._drainProtectedFirstFlightBuildsSteps(skipSweptDiscovery));
   },
 
   // Stepped twin: the repartition eval yields per 256 tail rows and the budgeted
@@ -20973,61 +17880,21 @@ export const render = {
       const frame = this._activityFrame;
       const glassIds = frame && frame.renderGlassIds;
       const exempt = makeHoldExemptMeshBuildEvaluator(this.state, glassIds);
-      // Stable partition of the pending tail in one pass — exempt ids keep scan order
-      // ahead of the rest. splice-per-move paid O(tail) shifts per hoisted id; slice+push
-      // pays the same ordering once.
       const tail = queue.slice(head);
       const hoisted = [];
-      const remainder = [];
       for (let i = 0; i < tail.length; i++) {
         if (i % 256 === 0) {
-          // The repartition leg is the only tail eval that doesn't self-post — the
-          // yield*ed drain below debits its own segments, so charge each suspended
-          // repartition span here rather than let it ride sibling wallets.
           notePacedFrameSpend(now() - segStartedAtMs);
           yield;
           segStartedAtMs = now();
         }
         const id = tail[i];
-        (exempt(resolveWorldPresentationEntity(this.state, id))
-          && !(this._holdExemptPersistentSkips && this._holdExemptPersistentSkips.has(id))
-          ? hoisted : remainder).push(id);
+        if (!this._holdExemptPersistentSkips?.has(id) && exempt(resolveWorldPresentationEntity(this.state, id))) {
+          hoisted.push(id);
+        }
       }
       notePacedFrameSpend(now() - segStartedAtMs);
-      segStartedAtMs = now();
-      const liveQueue = this._meshBuildQueue;
-      const liveHead = this._meshBuildQueueHead | 0;
-      // Re-anchor on the live tail like the hoist twin: truncating at the mint
-      // head would bury rows appended while the repartition was parked (their
-      // queuedIds stamps survive, so nothing re-queues them — terminal for the
-      // exempt cohort this partition exists to serve). Consumed rows drop via
-      // the stamp re-check; rows appended past the snapshot pass through at the
-      // tail; a compaction that detached the array skips the advisory write.
-      if (liveQueue === queue) {
-        const queued = this._meshBuildQueuedIds;
-        const snapshotIds = new Set(tail);
-        const appended = [];
-        const seen = new Set();
-        for (let i = liveHead; i < liveQueue.length; i++) {
-          const liveId = liveQueue[i];
-          seen.add(liveId);
-          if (!snapshotIds.has(liveId)) appended.push(liveId);
-        }
-        const keep = (id) => seen.has(id) && (!queued || queued.has(id));
-        let exemptWritten = 0;
-        liveQueue.length = liveHead;
-        for (let i = 0; i < hoisted.length; i++) {
-          if (!keep(hoisted[i])) continue;
-          liveQueue.push(hoisted[i]);
-          exemptWritten += 1;
-        }
-        for (let i = 0; i < remainder.length; i++) {
-          if (!keep(remainder[i])) continue;
-          liveQueue.push(remainder[i]);
-        }
-        for (let i = 0; i < appended.length; i++) liveQueue.push(appended[i]);
-        this._holdExemptRemaining = exemptWritten;
-      }
+      if (this._meshBuildQueue === queue) this._holdExemptRemaining = promoteMeshBuilds(this, queue, hoisted);
     }
     const hoistedLeft = Math.min(Number(this._holdExemptRemaining) || 0,
       this._meshBuildQueue.length - (this._meshBuildQueueHead | 0));
@@ -21056,9 +17923,7 @@ export const render = {
     const iterator = steps.call(this, buildBudget, options);
     this._drainBuildSeen = 0;
     try {
-      let step = iterator.next();
-      while (!step.done) step = iterator.next();
-      return step.value;
+      return finishRenderSteps(iterator);
     } catch (drainError) {
       // Row builds are already quarantined per-row (_meshBuildLastError /
       // _noMesh); a throw here is the generator skeleton itself — letting it
@@ -21596,7 +18461,7 @@ export const render = {
               debugBy: 'mesh-build-compile',
               urgent: entityPredictedOnDeadlineGlass(e, capturedState)
                 || (e.type === 'asteroid' && linkOnGlass)
-                || entityInsideContactHorizon(e, capturedState, subject), isActive,
+                || entityInsideNearSolidDeadlineBand(e, capturedState, subject), isActive,
             });
           }).finally(() => {
             if (familyKey != null && current()) {
@@ -22371,11 +19236,15 @@ export const render = {
     out.writes = snap.writes;
     out.simTime = snap.simTime;
     out.advancedForPack = snap.writes !== this._poseFeedPackedWrites;
-    // A fast present with no new pose or structural publication already has
-    // the right rows. Reapply when a journal visit could have changed them.
+    // A late journal packet can contain only room changes. The world knows
+    // whether it actually overwrote a bound pose or reminted a life.
+    const binding = world.poseBinding;
+    const current = feed.tableReader && binding?.owner === feed.tableReader
+      && binding.epoch === snap.epoch && binding.membership === snap.membership
+      && binding.layout === world.layoutVersion && binding.latest === snap && binding.writes === snap.writes;
     if (this._poseFeedAppliedSnapshot === snap && this._poseFeedAppliedWrites === snap.writes
-      && this._poseFeedAppliedWorld === world && publication
-      && !(publication.applied > 0 || publication.rebuilt || publication.refreshed)) {
+      && this._poseFeedAppliedWorld === world && publication && !publication.rebuilt && !publication.refreshed
+      && (current || (!feed.tableReader && !publication.applied))) {
       out.active = true;
       return out;
     }
@@ -22448,22 +19317,22 @@ export const render = {
   },
 
   // Where the render table draws a pool-owned rock (frame-local), or null when the pool does not own it.
-  _rockTablePosition(entityId, mesh) {
+  _rockTablePosition(entityId, mesh, submitted = false) {
     const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
     const origin = this._frameMembrane && this._frameMembrane.origin;
     if (!frameRecord || !origin) return null;
     const out = this._rockTablePositionScratch || (this._rockTablePositionScratch = new THREE.Vector3());
     return readAsteroidTablePosition(this._asteroidInstancePool, frameRecord.presented, origin,
-      entityId, mesh.position.y, out, frameRecord.frame);
+      entityId, mesh.position.y, out, frameRecord.frame, submitted ? mesh : null);
   },
 
   _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
-    selectedSnapshot, selectedAlpha) {
+    selectedSnapshot, selectedAlpha, packetActor) {
     if (!mesh || !mesh.position) return false;
     const world = this._presentationWorld;
     const origin = this._frameMembrane && this._frameMembrane.origin;
     if (!world || !origin) return false;
-    const actor = representativeActorForId(this.state, world.entityIds[slot]);
+    const actor = packetActor || representativeActorForId(this.state, world.entityIds[slot]);
     if (actor && actor === world.entityRefs[slot]) {
       const applied = applyRepresentativeActorPose(mesh, actor, origin);
       if (applied) mesh.userData.sfPoseWriteSeq = this._viewSyncSeq || 0;
@@ -22514,13 +19383,14 @@ export const render = {
     return true;
   },
 
-  _hasCompletedPresentationPose(slot, entityId, selectedSnapshot) {
+  _hasCompletedPresentationPose(slot, entityId, selectedSnapshot, packetActor) {
     const world = this._presentationWorld;
-    const actor = representativeActorForId(this.state, entityId);
-    if (actor && actor === world?.entityRefs[slot]) return true;
+    if (!world || world.entityIds[slot] !== entityId) return false;
+    if (packetActor && packetActor === world.entityRefs[slot]) return true;
     const snapshot = selectedSnapshot === undefined ? this._snapshotFence?.latestSnapshot() : selectedSnapshot;
-    if (!world || !snapshot || world.entityIds[slot] !== entityId) return false;
-    return snapshotHasEntityGeneration(snapshot, entityId, world.slotGenerations?.[slot], slot);
+    if (snapshotHasEntityGeneration(snapshot, entityId, world.slotGenerations?.[slot], slot)) return true;
+    const actor = representativeActorForId(this.state, entityId);
+    return !!actor && actor === world.entityRefs[slot];
   },
 
   _rememberFieldPromotionPose(mesh, id, life, lifecycle) {
@@ -22568,10 +19438,8 @@ export const render = {
     // Drive belt: a machinery-level fault outside the row quarantine (query
     // mint, drains, publish tail) must not reach the presented-frame caller —
     // the last-painted picture stands instead of a PRESENTATION STALLED.
-    let step;
     try {
-      step = iter.next();
-      while (!step.done) step = iter.next();
+      return finishRenderSteps(iter);
     } catch (syncError) {
       closeCookStepsIter(iter);
       const epoch = serviceFaultEpoch(this.state);
@@ -22584,7 +19452,6 @@ export const render = {
       }
       return undefined;
     }
-    return step.value;
   },
 
   // Stepped twin: same pass, yields at 128-row strides inside the two counted
@@ -22663,8 +19530,15 @@ export const render = {
     queryOptions.playerId = framePlayer?.id ?? this.state.playerId;
     // A solid inside the contact band is owed a submitted drawable even when the camera
     // rectangle cannot contain it; the query must see those ids or the submit rule never runs.
-    queryOptions.contactIds = collectContactHorizonIds(this, world);
+    let radii = null;
+    if (!paced && world.capacity > 0) {
+      radii = this._sweepRadii;
+      if (!radii || radii.length < world.capacity) radii = this._sweepRadii = new Float64Array(world.capacity);
+      else radii.fill(0);
+    }
+    queryOptions.contactIds = collectContactHorizonIds(this, world, radii);
     const query = this._presentationQueries.query(queryOptions);
+    const contacts = paced ? null : queryOptions.contactIds.marks;
     const bandDt = worldFrame.jumped ? 0 : presFrameDt;
     const bandCamVX = bandDt > 0 ? query.cameraDeltaX / bandDt : 0;
     const bandCamVZ = bandDt > 0 ? query.cameraDeltaZ / bandDt : 0;
@@ -22681,9 +19555,12 @@ export const render = {
       ? (this._snapshotFence?.latestSnapshot() ?? null) : undefined;
     const selectedAlpha = selectedSnapshot && query.visibleCount
       ? this._resolvePresentationPoseAlpha(selectedSnapshot, alpha) : alpha;
+    // Bind the upload renderer once even when every submitted root is fully authored.
+    setStandInUploadRenderer(this.state.render?.renderer);
     let transformed = 0;
     let fullSynced = 0;
-    let overheadCuesSeen = false;
+    const motion = { owner: this, a11y: _worldSiteA11y, simNow, presFrameDt, authoredNow, reduceHitFlash,
+      framePlayer, settings, now, overheadCuesSeen: false, craft: null };
     let lodChecked = 0;
     let hlodDetailedVisible = 0;
     let hlodProxyVisible = 0;
@@ -22717,8 +19594,7 @@ export const render = {
     // freeze-queue work — a 128-row stride can still blow the slice wallet, so
     // the sweeps yield on wall clock as well as row count. Identical visit
     // order either way.
-    const viewSweepNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now() : Date.now());
+    const viewSweepNow = renderClockMs;
     let viewSweepStrideAt = paced ? viewSweepNow() : 0;
 
     const innerView = viewHalfExtents(
@@ -22741,6 +19617,7 @@ export const render = {
     }
     // Swarm threat marks face the lens; every hostile on the glass wants the same quaternion.
     // Read once per pass, at the first marked hull (the camera cannot move inside a pass).
+    const glassSpan = Math.max(bounds.glassHalfX || 0, bounds.glassHalfZ || 0, 1);
     const survivalRun = !!(this.state.run && this.state.run.kind === 'survival');
     globalAsteroidMotion.beginVeinFrame(survivalRun ? 'survival' : null);
 
@@ -22763,7 +19640,7 @@ export const render = {
         const entity = world.entityRefs[slot];
         if (world.doomed && world.doomed[slot] === 1) {
           // Doomed rows are already quarantined out of exactVisible; the hide must not
-          // route through shouldSubmitEntityMesh — its protected-root bypass would keep
+          // route through liveMeshSubmission — its protected-root bypass would keep
           // a player/forceRender/neverCull doom drawing. The pose write, cull refresh,
           // and options fill are dead work here: the mesh is hidden this same iteration
           // and a revived row re-poses through the visible loop on re-entry.
@@ -22782,60 +19659,23 @@ export const render = {
           continue;
         }
         const cullRadius = (entity && entity.alive !== false)
-          ? entityVisualCullRadius(entity, mesh)
+          ? sweepRadius(entity, mesh, radii, slot)
           : 0;
-        if (entity && entity.alive !== false) {
-          refreshEntityViewSlot(this, world, slot, entity, mesh, cullRadius, retainPacketView);
-        }
+        const actor = entity && entity.alive !== false
+          ? refreshEntityViewSlot(this, world, slot, entity, mesh, cullRadius, retainPacketView) : null;
         const rockPosition = mesh.userData?.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
-        const applied = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, true, selectedSnapshot);
+        const applied = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, true, selectedSnapshot, 1, actor);
         const posed = mesh.userData?.fieldPromotionPose
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
-        const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER) || entityId === this.state.playerId;
-        const forceRender = !!(packedFlags & PRESENTATION_FLAGS.FORCE_RENDER)
-          || !!(entity && entity.flags && entity.flags.forceRender);
-        const neverCull = !!(packedFlags & PRESENTATION_FLAGS.NEVER_CULL)
-          || !!(entity && entity.flags && entity.flags.neverCull);
-        _protectedRootOptions.isPlayer = isPlayer;
-        _protectedRootOptions.forceRender = forceRender;
-        _protectedRootOptions.neverCull = neverCull;
-        const protectedRoot = isProtectedEntityMesh(_protectedRootOptions);
-        if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
-        const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
-        if (mesh.userData && (mesh.userData.presentationConcealed === true) !== concealed) {
-          mesh.userData.presentationConcealed = concealed;
-        }
-        syncResolvingMarker(mesh, this.state);
-        _submitVisibilityOptions.isPlayer = isPlayer;
-        _submitVisibilityOptions.forceRender = forceRender;
-        _submitVisibilityOptions.neverCull = neverCull;
-        // Contact horizon (STREAM-BUILD-1): the query drops rows behind the camera, but a
-        // solid inside collision reach can be hit there anyway — an off-screen hull with a
-        // safe drawable (marker, stand-in, resident body) must stay submitted instead of
-        // becoming the invisible body the player rams.
-        const contactSolid = entityInsideContactHorizon(entity, this.state, mesh);
+        const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
         const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
-        _submitVisibilityOptions.hidden = contactSolid !== true && !onFrustum;
-        if (concealed) _submitVisibilityOptions.hidden = true;
-        _submitVisibilityOptions.snapshotMissing = !posed;
-        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId, entity?.occupantGeneration);
-        _submitVisibilityOptions.activityFrame = this._activityFrame;
-        _submitVisibilityOptions.entityId = entityId;
-        _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
-        _submitVisibilityOptions.presentationTier = entity && entity.activity && entity.activity.presentationTier;
-        _submitVisibilityOptions.middleBand = false;
-        _submitVisibilityOptions.type = null;
-        _submitVisibilityOptions.projectedPx = 0;
-        _submitVisibilityOptions.allowShadowCast = false;
-        _submitVisibilityOptions.onLiveGlass = onFrustum;
-        _submitVisibilityOptions.contactHorizon = contactSolid;
-        _submitVisibilityOptions.entity = entity;
-        const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
-        applyEntityMeshVisibility(mesh, wantsVisible, _submitVisibilityOptions.alreadyDrawn ? this.state.render?.drawMisses : null,
-            concealed || !onFrustum || (entity && entity.alive === false));
-        noteBodyDrawn(entityId, mesh.visible !== false, entity?.occupantGeneration);
+        const submission = submitPresentedBody(this.state, mesh, entity, entityId, posed,
+          flags, onFrustum, radii, slot, contacts);
+        const wantsVisible = mesh.visible !== false;
         if (entity) {
-          classifyRenderEntity(this._entityFrame, entity, mesh, !onFrustum && !contactSolid);
+          const contact = submission & SUBMIT_CONTACT;
+          classifyRenderEntity(this._entityFrame, entity, mesh,
+            liveViewFrustum && contact ? CONTACT_ONLY_VIEW : !onFrustum && !contact);
         }
         if (!wantsVisible && mesh.userData && mesh.userData.asteroidInstanceBody) {
           mesh.userData.asteroidInstanceViewCulled = true;
@@ -22862,10 +19702,19 @@ export const render = {
     // the updateMatrixWorld compose it always paid.
     this._drainHiddenFreezeQueue();
 
+    // The live sweep cannot yield between rows. A paced opening may resume
+    // on the other side of first paint, so read the gate again on resume.
+    const firstPainted = () => this.state.mode === 'flight'
+      && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
+    let liveScreen = firstPainted();
+    let lodCamera;
     for (let index = 0; index < query.visibleCount; index++) {
       if (paced && ((index & 127) === 127 || viewSweepNow() - viewSweepStrideAt >= 2)) {
         yield;
         viewSweepStrideAt = viewSweepNow();
+        liveScreen = firstPainted();
+        motion.craft = null;
+        lodCamera = undefined;
       }
       const slot = query.visibleSlots[index];
       const generation = query.visibleGenerations[index];
@@ -22901,6 +19750,7 @@ export const render = {
         // join the cross-owner instance pool once.
         if (this.scene && (userData.authoredAssetState === 'authored' || userData.broodRemainKind)) {
           if (userData.staticPropPooled !== true && userData.staticPropPoolChecked !== true) {
+            if (radii) radii[slot] = 0;
             tryPresentedCall(this, 'static-prop-pool', () => {
               const pooled = poolStaticPropLeaves(this.scene, mesh);
               if (pooled === 0) userData.staticPropPoolChecked = true;
@@ -22908,48 +19758,32 @@ export const render = {
           }
         }
         if (this.scene && userData.retroIdleHotItems && userData.retroIdleHotPooled !== true) {
+          if (radii) radii[slot] = 0;
           syncHostileRetroIdleHotPool(this.scene, mesh, true);
         }
         if (this.collisionDebug && this.collisionDebug.on) userData.__lastEntity = entity;
-        const viewRadius = (entity && entity.alive !== false)
-          ? entityVisualCullRadius(entity, mesh)
-          : 0;
-        if (entity && entity.alive !== false) {
-          refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView);
-        }
+        const viewRadius = entity ? sweepRadius(entity, mesh, radii, slot) : 0;
+        const actor = entity ? refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView) : null;
         const dirty = world.dirtyMasks[slot];
-        // An additive motion callback needs the hull's base bank again
-        // even when the ship is parked. Other roots use the pose delta.
-        const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER)
-          || entityId === this.state.playerId
-          || !!(entity && entity.id === this.state.playerId);
-        const forceRender = !!(packedFlags & PRESENTATION_FLAGS.FORCE_RENDER)
-          || !!(entity && entity.flags && entity.flags.forceRender);
-        const neverCull = !!(packedFlags & PRESENTATION_FLAGS.NEVER_CULL)
-          || !!(entity && entity.flags && entity.flags.neverCull);
-        _protectedRootOptions.isPlayer = isPlayer;
-        _protectedRootOptions.forceRender = forceRender;
-        _protectedRootOptions.neverCull = neverCull;
-        const protectedRoot = isProtectedEntityMesh(_protectedRootOptions);
+        const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
+        const isPlayer = !!(flags & PRESENTATION_FLAGS.PLAYER);
         // Instanced rocks are posed in the pool. Admission, detail and
         // culling must see that same pose even while the root is frozen.
         const rockPosition = userData.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
         const drawPosition = rockPosition || mesh.position;
         let posed;
         let poseApplied = false;
-        // Packed flags can name a protected root the bind-time entity flags did not; latch it
-        // here so the draw guard/manager can never hide it for the rest of this binding.
-        if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
+        // An additive motion callback needs the hull's base bank even at rest.
         if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
           | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot)
             || (userData.hull && userData.updateAuthoredMotion)) {
-          posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha);
+          posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha, actor);
           poseApplied = !!posed;
           transformed++;
         } else {
           // The writer already checks the occupant when it applies a pose. Clean roots still
           // need a current-generation pose in the completed fence before they can submit.
-          posed = !!rockPosition || this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot);
+          posed = !!rockPosition || this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot, actor);
         }
         if (userData.fieldPromotionPose) posed = this._keepFieldPromotionPose(slot, mesh, entity, posed) || posed;
         // Table-row motion arrives on the bounded aux channel, not the ordinary
@@ -22960,24 +19794,26 @@ export const render = {
         }
         if (userData.asteroidInstanceBody) userData.asteroidInstanceViewCulled = false;
 
-        // Visible ships retain their authored body. Props still resolve their
-        // detail from projected size after the latest completed pose is applied.
-        _viewBandOptions.isPlayer = isPlayer;
-        _viewBandOptions.dx = drawPosition.x - bounds.x;
-        _viewBandOptions.dz = drawPosition.z - bounds.z;
-        _viewBandOptions.innerHalfX = innerView.halfX;
-        _viewBandOptions.innerHalfZ = innerView.halfZ;
-        _viewBandOptions.radius = viewRadius;
-        _viewBandOptions.forceInner = forceRender || neverCull;
-        _viewBandOptions.frameDt = (packedFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) ? 0 : bandDt;
-        _viewBandOptions.vx = (entity?.vel?.x || 0) - bandCamVX;
-        _viewBandOptions.vz = (entity?.vel?.z || 0) - bandCamVZ;
-        const viewBand = classifyEntityViewBand(_viewBandOptions);
-        // _viewBandOptions already carries forceInner; a middle band can only exist with it
-        // false, so the pooled struct answers exactly like the callee's `{}` default.
-        // Off-glass runway closures are throttled on the RENDER frame counter, never the mirror
-        // tick: the mirror stalls with worker replies and froze these in step with it.
-        const runClosures = shouldRunEntityClosures(viewBand, this._viewSyncSeq, slot, _viewBandOptions);
+        // The band gates only presentation callbacks. A scenery row with no
+        // callback still gets exact culling, contacts and visibility below.
+        // A LOD change can mount a new callback within this same visit.
+        let runClosures = false;
+        if (entity && (userData.updateRuntimeState || userData.updateWorldSitePresentation
+            || userData.updateDamageState || userData.updateDriveState || userData.updateAuthoredMotion
+            || userData.updateLod || userData.updateCeresCradleLayout)) {
+          _viewBandOptions.isPlayer = isPlayer;
+          _viewBandOptions.dx = drawPosition.x - bounds.x;
+          _viewBandOptions.dz = drawPosition.z - bounds.z;
+          _viewBandOptions.innerHalfX = innerView.halfX;
+          _viewBandOptions.innerHalfZ = innerView.halfZ;
+          _viewBandOptions.radius = viewRadius;
+          _viewBandOptions.forceInner = !!(flags & (PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL));
+          _viewBandOptions.frameDt = (packedFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) ? 0 : bandDt;
+          _viewBandOptions.vx = (entity?.vel?.x || 0) - bandCamVX;
+          _viewBandOptions.vz = (entity?.vel?.z || 0) - bandCamVZ;
+          const viewBand = classifyEntityViewBand(_viewBandOptions);
+          runClosures = shouldRunEntityClosures(viewBand, this._viewSyncSeq, slot, _viewBandOptions);
+        }
         const typeName = (entity && entity.type) || (world.getTypeName && world.getTypeName(slot)) || '';
         let lodLevel = userData.lod ? userData.lod.level : null;
         const hlodVisualRadius = userData.hlod && Number(userData.hlod.visualRadius);
@@ -22992,8 +19828,8 @@ export const render = {
           ? Math.max(hlodVisualRadius, cullRadius)
           : cullRadius;
         const shipFamily = typeName === 'ship' && userData.wholeShipLodFamilyInstalled === true;
-        const sampledShip = typeName === 'ship' && !!entity && !isPlayer
-          && posed && shipMayStepDown(entity);
+        const mayStepDown = typeName === 'ship' && !isPlayer && shipMayStepDown(entity);
+        const sampledShip = mayStepDown && posed;
         const projectedPx = shipFamily && !posed ? Infinity : (shipFamily || sampledShip) ? projectedShipDiameterPx(
           drawPosition, shipLodSphereRadius(entity?.radius, lodRadius), this.cam && this.cam.obj, this.viewport,
         ) : presentedLodWidthPx(
@@ -23015,14 +19851,13 @@ export const render = {
           sample.viewport = this.viewport;
           sample.width = this.viewport?.width;
           sample.height = this.viewport?.height;
-          const view = sample.camera?.matrixWorldInverse?.elements;
-          const projection = sample.camera?.projectionMatrix?.elements;
-          if (view && projection) {
-            if (!sample.view) sample.view = new Float64Array(16);
-            if (!sample.projection) sample.projection = new Float64Array(16);
-            sample.view.set(view);
-            sample.projection.set(projection);
+          if (sample.camera !== lodCamera) {
+            lodCamera = sample.camera;
+            this._shipLodView = shipLodMatrixSnapshot(lodCamera?.matrixWorldInverse, this._shipLodView);
+            this._shipLodProjection = shipLodMatrixSnapshot(lodCamera?.projectionMatrix, this._shipLodProjection);
           }
+          sample.view = this._shipLodView;
+          sample.projection = this._shipLodProjection;
         } else if (typeName === 'ship' && userData.initialShipLodSample) {
           userData.initialShipLodSample = null;
         }
@@ -23033,8 +19868,8 @@ export const render = {
           // flips which leaves are shown; no sibling body is loaded.
           const inFileTiers = !shipFamily && sampledShip && userData.inFileShipTiers === true;
           const shipTiered = shipFamily || inFileTiers;
-          const protectedShip = shipTiered && (isPlayer || !shipMayStepDown(entity)
-            || entityIsMissionCritical(entity, this.state));
+          const protectedShip = shipTiered && (!mayStepDown || (sampledShip
+            ? userData.initialShipLodSample.protectedBody : entityIsMissionCritical(entity, this.state)));
           const desiredLod = shipTiered
             ? resolvePresentedShipLod(userData, projectedPx, simNow, protectedShip)
             : resolvePresentedLodLevel(userData.lod, projectedPx, simNow, isPlayer, typeName);
@@ -23046,12 +19881,16 @@ export const render = {
                 && userData.wholeShipLodActiveLevel !== desiredLod
                 && performance.now() >= (userData.wholeShipLodRetryAfter || 0))) {
             userData.updateLod(desiredLod);
+            if (radii) radii[slot] = 0;
             userData._appliedLodLevel = desiredLod;
           }
           lodLevel = shipFamily ? (userData.wholeShipLodActiveLevel || 'lod0') : desiredLod;
         }
         // Keeper masks remain correctness at every LOD and decorative sleep cadence.
-        if (entity && userData.updateCeresCradleLayout) userData.updateCeresCradleLayout(entity, this.state);
+        if (entity && userData.updateCeresCradleLayout) {
+          userData.updateCeresCradleLayout(entity, this.state);
+          if (radii) radii[slot] = 0;
+        }
         // Local shadow-map caster membership: only nearby LOD0 (and the player) enter the
         // directional depth pass. Far / low-LOD roots keep receiveShadow + contact shadows.
         // 'place' covers the landmark casters (hub, refinery, wreck cathedral) — the same
@@ -23079,24 +19918,8 @@ export const render = {
         // real screen. The presented pose inside the live glass extents wins over the runway deny.
         const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
         const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius);
-        const glassSpan = Math.max(bounds.glassHalfX || 0, bounds.glassHalfZ || 0, 1);
-        let planarSpeed = 0;
-        if (entity) {
-          if (Number.isFinite(entity.speed)) planarSpeed = entity.speed;
-          else if (entity.vel) planarSpeed = Math.hypot(Number(entity.vel.x) || 0, Number(entity.vel.z) || 0);
-        }
-        _livingMachineOptions.isPlayer = isPlayer;
-        _livingMachineOptions.onGlass = onLiveGlass;
-        _livingMachineOptions.distanceWu = Math.hypot(
-          (drawPosition ? drawPosition.x : 0) - (bounds.x || 0),
-          (drawPosition ? drawPosition.z : 0) - (bounds.z || 0),
-        );
-        _livingMachineOptions.speedWu = planarSpeed;
-        _livingMachineOptions.role = typeName;
-        _livingMachineOptions.glassRadiusWu = glassSpan;
-        const machineScore = livingMachineScore(_livingMachineOptions);
-        userData.livingMachineScore = machineScore;
-        userData.livingMachineAwake = livingMachineStaysInMotion(machineScore);
+        userData.livingMachineAwake = livingMachineAwake(isPlayer, onLiveGlass, typeName, entity,
+          drawPosition, bounds, glassSpan);
         if (living) {
           if (userData.livingMachineAwake) living.awake += 1;
           else living.asleep += 1;
@@ -23110,8 +19933,6 @@ export const render = {
         // The live-glass deadline only exists once the live screen does: a root
         // pending behind the loading shell is not on glass yet — its clock starts
         // at the first playable frame, same gate the admission lane serves.
-        const liveScreen = this.state.mode === 'flight'
-          && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
         if (userData.geometryPending === true && onLiveGlass && liveScreen) {
           if (!Number.isFinite(userData.onGlassPendingSince)) userData.onGlassPendingSince = now;
           const pendingS = now - userData.onGlassPendingSince;
@@ -23127,33 +19948,10 @@ export const render = {
         } else if (userData.onGlassPendingSince != null) {
           userData.onGlassPendingSince = null;
         }
-        const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
-        if ((userData.presentationConcealed === true) !== concealed) userData.presentationConcealed = concealed;
-        syncResolvingMarker(mesh, this.state);
-        _submitVisibilityOptions.isPlayer = isPlayer;
-        _submitVisibilityOptions.forceRender = forceRender;
-        _submitVisibilityOptions.neverCull = neverCull;
-        _submitVisibilityOptions.hidden = false;
-        // A rider inside another body is never submitted (an ordinary, unprotected root).
-        if (concealed) _submitVisibilityOptions.hidden = true;
-        _submitVisibilityOptions.middleBand = viewBand === 'middle';
-        _submitVisibilityOptions.type = typeName;
-        _submitVisibilityOptions.projectedPx = projectedPx;
-        _submitVisibilityOptions.allowShadowCast = false;
-        _submitVisibilityOptions.snapshotMissing = !posed;
-        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId, entity?.occupantGeneration);
-        _submitVisibilityOptions.activityFrame = this._activityFrame;
-        _submitVisibilityOptions.entityId = entityId;
-        _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
-        _submitVisibilityOptions.presentationTier = entity && entity.activity && entity.activity.presentationTier;
-        _submitVisibilityOptions.onLiveGlass = onLiveGlass;
-        const contactHorizon = entityInsideContactHorizon(entity, this.state, mesh);
-        _submitVisibilityOptions.contactHorizon = contactHorizon;
-        _submitVisibilityOptions.entity = entity;
-        const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
-        const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, _submitVisibilityOptions.alreadyDrawn ? this.state.render?.drawMisses : null,
-            concealed || !onLiveGlass || (entity && entity.alive === false));
-        noteBodyDrawn(entityId, mesh.visible !== false, entity?.occupantGeneration);
+        const submission = submitPresentedBody(this.state, mesh, entity, entityId, posed,
+          flags, onLiveGlass, radii, slot, contacts);
+        const wantsVisible = mesh.visible !== false;
+        const contactHorizon = submission & SUBMIT_CONTACT;
         // Live-geometry admission, submitted roots only: this arm runs after the
         // submit verdict above (onLiveGlass included), so runway and other
         // non-submitted visible-query roots never enqueue from here — latched
@@ -23161,10 +19959,11 @@ export const render = {
         // latched pending, so without the unresident arm their fresh buffers
         // would never upload (the stranded switchyard rails). The subtree walk
         // behind the verdict is cached per root (see the pooled helper by
-        // _livingMachineOptions): steady state is one flag read per frame.
-        if (entity && wantsVisible === true) {
+        // _liveGeometryAdmissionOptions): steady state is one flag read per frame.
+        if (liveScreen && entity && wantsVisible
+            && (userData.geometryPending === true || userData.spacefaceGeometryResident !== true)) {
           _liveGeometryAdmissionOptions.mode = this.state.mode;
-          _liveGeometryAdmissionOptions.firstPlayableFinite = Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt);
+          _liveGeometryAdmissionOptions.firstPlayableFinite = liveScreen;
           _liveGeometryAdmissionOptions.geometryPending = userData.geometryPending === true;
           _liveGeometryAdmissionOptions.resident = userData.spacefaceGeometryResident === true;
           _liveGeometryAdmissionOptions.unresidentGeometry = _liveGeometryAdmissionOptions.geometryPending !== true
@@ -23193,7 +19992,7 @@ export const render = {
           // Quiet parked cast-band roots: root TRS unchanged → skip sub-texel compare.
           // (In-function bit-identical early-out held ~0.87×; call-site skip is the cut.)
           _shadowCastPoseGate.poseApplied = poseApplied;
-          _shadowCastPoseGate.visibilityChanged = visibilityChanged;
+          _shadowCastPoseGate.visibilityChanged = !!(submission & SUBMIT_CHANGED);
           _shadowCastPoseGate.policyRefreshed = shadowPolicyRefreshed;
           if (shouldNoteRealtimeShadowCasterPose(mesh, _shadowCastPoseGate)) {
             _shadowCasterPoseOptions.visualRadius = lodRadius;
@@ -23206,7 +20005,8 @@ export const render = {
         }
 
         if (entity) {
-          classifyRenderEntity(this._entityFrame, entity, mesh, !onLiveGlass && !contactHorizon);
+          classifyRenderEntity(this._entityFrame, entity, mesh,
+            liveViewFrustum && contactHorizon ? CONTACT_ONLY_VIEW : !onLiveGlass && !contactHorizon);
         }
         fullSynced++;
 
@@ -23214,197 +20014,7 @@ export const render = {
         // Distant LOD2 traffic is a speck: runtime/damage closures cannot change a readable pixel.
         // Off-screen runway (middle band) keeps poses every frame but refreshes closures on cadence.
         const farSpeck = lodLevel === 'lod2' && !isPlayer && !shipFamily;
-        if (entity && runClosures && !farSpeck && userData.updateRuntimeState) userData.updateRuntimeState(entity, simNow);
-        if (entity) this._syncNemesisHullPresentation?.(entity, mesh);
-        if (isPlayer && entity && this._livingHullPresentation) {
-          this._livingHullPresentation.sync(
-            entity.data && entity.data.livingHull,
-            simNow,
-            entity,
-          );
-        }
-        if (isPlayer && entity && this._crucibleGhostPresentation) {
-          this._crucibleGhostPresentation.sync(this.state, mesh);
-        }
-        if (isPlayer && entity && this._phaseBlinkPresentation) {
-          this._phaseBlinkPresentation.sync(
-            this.state,
-            mesh,
-            (pos, out) => {
-              if (this._frameMembrane && typeof this._frameMembrane.toLocal === 'function') {
-                return this._frameMembrane.toLocal(pos, out);
-              }
-              out.x = pos.x;
-              out.z = pos.z;
-              return out;
-            },
-            presFrameDt,
-          );
-        }
-        if (entity && runClosures && !farSpeck && userData.livingMachineAwake !== false
-            && userData.updateWorldSitePresentation) {
-          userData.updateWorldSitePresentation(entity, simNow, _worldSiteA11y);
-        }
-        if (entity && !farSpeck) {
-          const seam = typeName === 'ship' || typeName === 'drone' || typeName === 'freighter'
-            ? readHullSeam(entity, globalShipMicroMotion.peekRecord(entity.id), simNow, _worldSiteA11y, _hullSeam) : null;
-          syncHullHitFlash(entity.id, mesh, simNow, reduceHitFlash, undefined, seam);
-        }
-        if (entity && runClosures && userData.updateDamageState) {
-          // The hull/shield-fraction write (emissive/armor/smoke state) runs on the frame a change
-          // is seen; the alive transition is the readable death boundary.
-          const damageTransition = entity.alive !== userData._dmgAlive;
-          // A wounded hull (damaged/critical) animates continuously — nav-light flicker, plume
-          // sputter — on the frame clock, so it must update every frame even when hull and shield
-          // stop changing; healthy hulls keep the zero-extra-work hull/shield-change gate.
-          const dmgAnimated = entity.alive !== false && isAnimatedDamageState(entity);
-          if (entity.hull !== userData._dmgHull || entity.shield !== userData._dmgShield
-            || damageTransition || dmgAnimated) {
-            // Latches commit after the call: a faulting updateDamageState retried
-            // by the row-fault machinery must still read stale (pre-commit
-            // latches would claim the transition applied and skip it forever).
-            userData.updateDamageState(entity, simNow);
-            noteRenderEntityOwnerSignal(this._entityFrame, entity.id, mesh);
-            userData._dmgHull = entity.hull;
-            userData._dmgShield = entity.shield;
-            userData._dmgAlive = entity.alive;
-          }
-        }
-        if (entity && runClosures && userData.updateDriveState) userData.updateDriveState(entity, simNow);
-        if (entity && runClosures && !farSpeck && userData.livingMachineAwake !== false
-            && userData.updateAuthoredMotion) {
-          userData.updateAuthoredMotion(entity, authoredNow, _worldSiteA11y, this.state);
-        } else if (entity && userData.updateCeresPhysicalState) {
-          // Native shoe/pad poses and consumed-force radiance remain exact when decoration sleeps.
-          userData.updateCeresPhysicalState(entity, _worldSiteA11y);
-        } else if (entity && userData.updateOrchardPhysicalState) {
-          // Physical collars keep their verified pose when decoration sleeps.
-          // This alternate branch must never double-read an awake authored row.
-          userData.updateOrchardPhysicalState(entity, this.state);
-        }
-
-        // A-List dynamic mechanical micro-motion & environmental reactions. Under a zero-scale
-        // freeze presFrameDt is exactly 0 — skipping here also skips the spring CPU, and every
-        // consumer floors its dt so passing 0 would still creep.
-        // The living-machine score decides decorative motion. The player always scores awake.
-        // A ship or station on the glass stays awake. Off-glass bodies sleep their bob, arms,
-        // and tumble. Shots, pickups, ordnance, and a fresh wreck keep moving: those are readable.
-        if (entity && !farSpeck && presFrameDt > 0) {
-          const frameDt = presFrameDt;
-          const simTime = simNow;
-          const machineAwake = userData.livingMachineAwake !== false;
-          if (typeName === 'ship' || typeName === 'drone' || typeName === 'freighter') {
-            if (machineAwake) {
-              _craftMicroMotionOptions.motionReduce = _worldSiteA11y.reducedMotion;
-              _craftMicroMotionOptions.playerMiningActive = !!(this.state && this.state.player && this.state.player.miningBeam && this.state.player.miningBeam.active);
-              _craftMicroMotionOptions.playerId = this.state && this.state.playerId;
-              _craftMicroMotionOptions.playerTargetId = this.state && this.state.player && this.state.player.targetId;
-              _craftMicroMotionOptions.entities = this.state && this.state.entities;
-              _craftMicroMotionOptions.run = this.state && this.state.run;
-              const tetherView = this.state && this.state.player && this.state.player.tether;
-              _craftMicroMotionOptions.tetherActive = !!(tetherView && tetherView.active);
-              _craftMicroMotionOptions.tetherTargetId = tetherView ? tetherView.targetId : null;
-              _craftMicroMotionOptions.orbit = this.state?.player?.telekinesis?.orbit;
-              _craftMicroMotionOptions.tetherLoad = tetherView && Number.isFinite(tetherView.load) ? tetherView.load : 0;
-              _craftMicroMotionOptions.tetherPhase = tetherView && tetherView.phase ? tetherView.phase : '';
-              _craftMicroMotionOptions.flashReduce = _worldSiteA11y.reducedFlash;
-              _craftMicroMotionOptions.arenaId = this.state?.run?.arenaId || null;
-              // A craft's ambient enrichment (breath, turret settle, drill, gimbal) moves on every
-              // presented frame like everything else on the glass. (It used to re-run on every third
-              // frame for settled craft: 10 Hz at the 30 cap, the "pumps like a lower frame rate"
-              // the owner saw. One world clock means one rate.)
-              globalShipMicroMotion.updateCraftMicroMotion(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
-              globalForgeCrown.updateForgeCrown(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
-              globalLawArenaDressing.updateBossDressing(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
-            }
-          } else if (typeName === 'projectile') {
-            const pose = globalProjectileMotion.updateProjectileMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
-            if (pose) applyLocalMotionPose(mesh, pose);
-          } else if (typeName === 'asteroid') {
-            // Sample once; the pool composes the pose for both instanced and source-leaf draws.
-            if (machineAwake) {
-              _worldSiteA11y.instancePool = this._asteroidInstancePool;
-              const pose = globalAsteroidMotion.updateAsteroidMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
-              if (pose) submitAsteroidPose(this._asteroidInstancePool, pose.body, pose);
-            }
-          } else if (typeName === 'pickup') {
-            const playerEntity = framePlayer;
-            const pose = globalPickupMotion.updatePickupMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
-            if (pose) applyLocalMotionPose(pickupMotionTarget(mesh), pose);
-          } else if (typeName === 'bomb' || typeName === 'mine' || typeName === 'vectormine'
-              || typeName === 'charge' || typeName === 'payload' || typeName === 'beacon') {
-            const playerEntity = framePlayer;
-            const pose = globalOrdnanceMotion.updateOrdnanceMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
-            if (pose) applyLocalMotionPose(mesh, pose);
-          } else if (typeName === 'station' && machineAwake) {
-            const isGate = entity.data && (entity.data.isGate || entity.data.isWormhole);
-            const playerEntity = framePlayer;
-            if (isGate) {
-              globalInfrastructureMotion.updateGateMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
-            } else {
-              globalInfrastructureMotion.updateStationMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
-              const dockFlashes = this.state && this.state.render && this.state.render.lampFlashes
-                && this.state.render.lampFlashes.dock instanceof Map ? this.state.render.lampFlashes.dock : null;
-              if ((entity.data && entity.data.dockLampsFlashing) || (dockFlashes && dockFlashes.has(entity.id))) {
-                applyStationDockLampFlash(mesh, entity, simTime, _worldSiteA11y?.reducedFlash, dockFlashes);
-              }
-            }
-          } else if (typeName === 'place' && machineAwake) {
-            // Landmarks/props carry authored ANIM_ parts (beacons, dishes, drills); gates
-            // filed as places still get the full gate treatment.
-            const isGate = entity.data && (entity.data.isGate || entity.data.isWormhole);
-            const playerEntity = framePlayer;
-            if (isGate) {
-              globalInfrastructureMotion.updateGateMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
-            }
-          } else if (typeName === 'wreck' && !isOrchardFrame(entity)) {
-            // Fresh kill wrecks spiral (root-owned) while dead drift continues (child-owned).
-            globalShipMicroMotion.updateDeathSpiral(entity, mesh, simTime, frameDt, _worldSiteA11y);
-            globalInfrastructureMotion.updateWreckMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
-          }
-        } else if (entity && presFrameDt === 0 && !farSpeck && typeName === 'wreck' && !isOrchardFrame(entity)) {
-          // Photo can rewrite the hull from the snapshot. Restore the pose of the wreck
-          // at the held world time, including the kill hold, without advancing drift.
-          globalShipMicroMotion.updateDeathSpiral(entity, mesh, simNow, 0, _worldSiteA11y);
-        }
-        // The lights follow the presented pose even when hitstop holds the animation clock.
-        if (isPlayer && this.scene) {
-          overheadCuesSeen = true;
-          if (!this._overheadCues) this._overheadCues = createFlightOverheadPresentation(this.scene);
-          _overheadCuesOptions.reducedFlash = _worldSiteA11y.reducedFlash || !!settings.video?.flashReduce;
-          this._overheadCues.sync(entity, mesh, presFrameDt, this.state, _overheadCuesOptions);
-        }
-        // CX-018 Gap 1: restrained metallic impact compression on struck bodies (owned by feel.js,
-        // drawn only; idle bodies take a single Map.get + WeakMap.get).
-        if (entity && !farSpeck) {
-          applyBodyImpactCompression(entity.id, mesh, this.state.render && this.state.render.bodyImpactCompression);
-        }
-
-        // Shield geometry is an impact response, not a permanent bubble. The flash decays each visible
-        // frame and is punched up whenever the entity's shield value drops.
-        const shieldBubble = userData.shieldBubble;
-        if (entity && shieldBubble) {
-          // Per-ship fallback material: same shell clock as the pooled lane, same sim-time source.
-          // Quiet-latches while flash/contact/collapse are cold (see shieldBubblePresentation.js).
-          // simNow already anchors to the presented sample; presFrameDt carries the flash decay so a hard
-          // freeze holds uFlash still instead of decaying on the wall clock.
-          updateEntityShieldBubblePresentation(
-            entity,
-            shieldBubble,
-            now,
-            simNow,
-            _worldSiteA11y && _worldSiteA11y.reducedMotion === true,
-            presFrameDt,
-          );
-          if (this.state.run && this.state.run.kind === 'survival') {
-            const shell = swarmCombatShieldRadius(entity.radius);
-            if (Math.abs(shieldBubble.scale.x - shell) > 0.01
-                || Math.abs(shieldBubble.scale.y - shell) > 0.01
-                || Math.abs(shieldBubble.scale.z - shell) > 0.01) {
-              shieldBubble.scale.setScalar(shell);
-            }
-          }
-        }
+        updateEntityViewMotion(motion, entity, mesh, userData, typeName, isPlayer, runClosures, farSpeck);
 
         const hlod = userData.hlod;
         if (hlod) {
@@ -23443,7 +20053,7 @@ export const render = {
 
     this._scrapGhosts = scrapFlightGhosts;
 
-    if (!overheadCuesSeen) {
+    if (!motion.overheadCuesSeen) {
       if (this._overheadCues) this._overheadCues.sync(null, null, presFrameDt, this.state);
       else writeSlipstreamState(this.state, false, 0);
     }
@@ -23617,7 +20227,7 @@ export const render = {
       light.color.setHex((moodId === 'lagrange_core' || moodId === 'cryo_graveyard') ? lighting?.ambientColor ?? look.colorHex : look.colorHex);
     }
     const seconds = this._lookMoodApplied === true && this.state.mode !== 'loading'
-      ? SECTOR_PALETTE_LERP_SECONDS : 0;
+      ? SECTOR_VISUAL_TRANSITION_SECONDS : 0;
     beginLookMood(moodId, seconds);
     this._lookMoodApplied = true;
     // Arena backdrops can reuse an Adventure sector's sky (including its planet). Their mounted
@@ -23625,21 +20235,7 @@ export const render = {
     const arenaOwnsRig = this._foundrySet || this._arenaStageSet;
     const skyAngle = moodId === 'cryo_graveyard' ? resolveLookMood(moodId).keyAngle
       : arenaOwnsRig ? null : resolveLookSkyAngle(profile, moodId);
-    // The guard must consider the authored light rig too. Two sectors can share a palette class
-    // while authoring different key/fill ratios, and — more importantly — the boot sector's palette
-    // is already the construction-time target, so keying only on palette identity would skip the
-    // very first transition and leave the authored rig unapplied for the whole opening sector.
-    if (palette === this._sectorPaletteTarget && lighting === this._sectorLightingTarget && skyAngle === rig.skyAngle) return;
-
-    this._sectorPaletteTarget = palette;
-    this._sectorLightingTarget = lighting;
-    rig.blendKey = seconds > 0 && !arenaOwnsRig
-      && (skyAngle != null || rig.skyAngle != null || (rig.active && rig.blendKey));
-    rig.skyAngle = skyAngle;
-    writeRigToSectorPaletteFrame(rig.start, rig);
-    writePaletteToSectorPaletteFrame(rig.target, palette, lighting);
-    rig.elapsed = 0;
-    rig.active = true;
+    if (!retargetSectorPalette(rig, palette, lighting, skyAngle, seconds > 0 && !arenaOwnsRig)) return;
 
     if (this._foundrySet) {
       this._keyLightOffset = FOUNDRY_LIGHT.keyOffset;
@@ -23647,30 +20243,9 @@ export const render = {
       return;
     }
 
-    const target = rig.target;
     const ndc = profile?.background?.composition?.signatureHero?.screenNdc;
-    target.keyOffset.copy(SECTOR_KEY_OFFSET);
-    target.rimPosition.copy(SECTOR_RIM_POSITION);
-    if (ndc) {
-      const x = ndc[0] * 160;
-      const z = -ndc[1] * 160;
-      const reach = Math.hypot(x, z);
-      target.keyOffset.set(x, reach > 40 ? reach : 96, z);
-    }
-    setLookKeyAngle(target, skyAngle, palette.nebulaTint, this.state.camera?.tilt || 60);
-    if (ndc || skyAngle != null) {
-      target.rimPosition.set(-target.keyOffset.x * 0.9, 96 * 0.45, -target.keyOffset.z * 0.9);
-    }
     this._shadowMapDirty = true;
-    if (!rig.blendKey) {
-      rig.keyOffset.copy(target.keyOffset);
-      rig.rimPosition.copy(target.rimPosition);
-      applySectorRigDirections(rig);
-    }
-    if (skyAngle != null && seconds === 0) {
-      rig.active = false;
-      applySectorPaletteFrame(rig, target);
-    }
+    aimSectorPalette(rig, ndc, this.state.camera?.tilt || 60, seconds === 0);
   },
 
   _updateSectorPaletteTransition(frameDt) {
@@ -23678,31 +20253,7 @@ export const render = {
     updateLook(frameDt, rig, this.state.camera?.focus, this._frameMembrane?.origin,
       this._arenaStageSet?.center, this._shadowReceiverCount);
     if (!rig) return;
-    rig.planetLight = this.spaceBg?.planetLight || null;
-    if (!rig.active) {
-      foldSectorRigHemisphere(rig);
-      return;
-    }
-    const dt = Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
-    rig.elapsed = Math.min(SECTOR_PALETTE_LERP_SECONDS, rig.elapsed + dt);
-    const rawT = SECTOR_PALETTE_LERP_SECONDS > 0 ? rig.elapsed / SECTOR_PALETTE_LERP_SECONDS : 1;
-    const t = rawT * rawT * (3 - 2 * rawT);
-    if (rig.blendKey) {
-      if (rawT >= 1) {
-        rig.keyOffset.copy(rig.target.keyOffset);
-        rig.rimPosition.copy(rig.target.rimPosition);
-      } else {
-        rig.keyOffset.lerpVectors(rig.start.keyOffset, rig.target.keyOffset, t);
-        rig.rimPosition.lerpVectors(rig.start.rimPosition, rig.target.rimPosition, t);
-      }
-      applySectorRigDirections(rig);
-    }
-    if (rawT >= 1) {
-      rig.active = false;
-      applySectorPaletteFrame(rig, rig.target);
-    } else {
-      lerpSectorPaletteFrame(rig, rig.start, rig.target, t);
-    }
+    advanceSectorPalette(rig, this.spaceBg?.planetLight || null, frameDt);
   },
 
   _syncAuthoredInstanceSubmission(shadowRadius) {
@@ -23749,85 +20300,41 @@ export const render = {
     return syncAuthoredInstancePools(this.scene, options);
   },
 
-  // One paced color+depth recompile of the whole asteroid material matrix after the rock
-  // family library lands. Mirrors the bare-rock reskin legs: the rebuilt leaf group is a
-  // compile-only pin (its materials stay interned), the keyed pool buckets rebind to the
-  // decoded (geometry, material) pairs, and the depth pass covers the shadow variants the
-  // color admission's flight-gated arm cannot reach outside flight.
+  // Family maps can also finish after a rock shipped with its procedural tint.
+  // Link the repaired meshes and the exact generated family before retiring
+  // the temporary leaf group. Its materials remain interned.
   async _runRockFamilyDecodeRewarm(liveScene) {
-    const state = this.state;
-    if (!this._meshes || this.scene !== liveScene) return;
-    const stillLive = () => !!(this._meshes && this.scene === liveScene);
-    const compile = state && state.render && state.render.compileObjectPipelines;
-    if (typeof compile !== 'function') return;
-    // A rock built before the family maps decoded keeps the procedural tint/noise material: a
-    // flatter surface AND a program this warm group never links (the group builds after decode).
-    // Re-skin live and prewarm roots onto the decoded family here, paced like the other reskin
-    // legs, so the first live draw is the family program and already compiled.
-    const familyReskinnedRoots = [];
-    let familyReskinVisited = 0;
-    try {
-      for (const mesh of this._meshes.values()) {
-        if (!stillLive()) return;
-        if (upgradeFamilylessRockMaterials(mesh) > 0) familyReskinnedRoots.push(mesh);
-        if (++familyReskinVisited % 32 === 0) await yieldToBrowser();
+    const warm = rockDecodeAdmission(this, liveScene);
+    if (!warm.active() || typeof this.state.render?.compileObjectPipelines !== 'function') return;
+    const changed = [];
+    for (const roots of [this._meshes.values(), this._rosterPrewarmRoots || []]) {
+      for (const mesh of roots) {
+        try {
+          if (upgradeFamilylessRockMaterials(mesh) > 0) changed.push(mesh);
+        } catch (_) { /* a failed reskin must not strand the other families */ }
+        if (warm.pause.due()) await warm.pause(true);
+        if (!warm.active()) return;
       }
-      for (const root of this._rosterPrewarmRoots || []) {
-        if (!stillLive()) return;
-        if (upgradeFamilylessRockMaterials(root) > 0) familyReskinnedRoots.push(root);
-        if (++familyReskinVisited % 32 === 0) await yieldToBrowser();
-      }
-    } catch (_) { /* family reskin is best-effort */ }
-    for (const root of familyReskinnedRoots) {
-      if (!stillLive()) return;
-      try { compile.call(state.render, root, { explicit: true }); } catch (_) { /* best effort */ }
-      await yieldToBrowser();
     }
-    if (!stillLive()) return;
+    await warm.compile(changed);
+    if (!warm.active()) return;
     const warmRoot = buildAsteroidLeafWarmGroup();
     warmRoot.visible = false;
     liveScene.add(warmRoot);
     this._noteShadowMeshAdded?.(warmRoot);
     try {
-      try { compile.call(state.render, warmRoot, { explicit: true }); } catch (_) { /* best effort */ }
-      await yieldToBrowser();
-      if (!stillLive()) return;
-      // Rebind the keyed pool buckets to the decoded (geometry, material) pairs so the
-      // instanced family programs link here instead of on the first live registration.
+      await warm.compile([warmRoot]);
+      // Give the detached-leaf admission its first turn before the temporary
+      // group can leave the scene, even if no shadow or instance pass runs.
+      if (this.state?.mode === 'loading') await warm.pause(true);
+      if (!warm.active()) return;
       try {
         warmAsteroidInstanceKeys(this._asteroidInstancePool, asteroidPoolWarmResources());
       } catch (_) { /* pool warm is best-effort */ }
-      let poolCompileRoots = null;
-      try { poolCompileRoots = collectInstancePoolCompileRoots(liveScene); } catch (_) { /* best effort */ }
-      for (const poolRoot of poolCompileRoots || []) {
-        try { compile.call(state.render, poolRoot, { explicit: true }); } catch (_) { /* best effort */ }
-        await yieldToBrowser();
-      }
-      if (!stillLive()) return;
-      try {
-        await driveCompileShadowDepthPipelines({
-          state: this.state,
-          renderer: this.renderer,
-          light: this._shadowDepthLight(),
-          camera: this.cam && this.cam.obj,
-          subjects: [warmRoot].concat(poolCompileRoots || []),
-          forceEnable: this._shadowDepthEnabled(),
-          shadowsActive: this._shadowDepthEnabled(),
-          THREE,
-          captureObjectHome,
-          restoreObjectHome,
-          lightingScene: this.scene,
-          lightSigFor: () => this._depthCollectLightSig(this.scene),
-          stagingName: 'SF_RockFamilyShadowDepth',
-        }, yieldToBrowser);
-      } catch (_) { /* depth recompile is best-effort */ }
+      await warm.compilePools([warmRoot], 'SF_RockFamilyShadowDepth');
     } finally {
-      // The group only pins programs: materials stay interned in the shared factory
-      // cache and the specimen registry, so the meshes themselves can leave the scene.
-      try {
-        if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
-        this._noteShadowMeshRemoved?.(warmRoot);
-      } catch (_) { /* best effort */ }
+      if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
+      if (warm.active()) this._noteShadowMeshRemoved?.(warmRoot);
     }
   },
 
@@ -23901,7 +20408,7 @@ export const render = {
     for (const res of Array.isArray(resources) ? resources : []) {
       if (!stillLive()) break;
       if (!res || !res.geometry || !res.material || Array.isArray(res.material)) continue;
-      // createKeyedBucket defaults undefined flags to true (castShadow !== false);
+      // Pool buckets default undefined flags to true (castShadow !== false);
       // a === true twin minted a cold false-flag variant the live bucket never uses.
       const castShadow = res.castShadow !== false;
       const receiveShadow = res.receiveShadow !== false;
@@ -23973,93 +20480,12 @@ export const render = {
   },
 
   _syncWorldPresentationTableMeshes() {
-    const field = this.state && this.state.world && this.state.world.asteroidField;
-    const dressing = this.state && this.state.world && this.state.world.dressing;
-    const originSeq = (this.state.world && this.state.world.frameOriginSeq) | 0;
-    const fieldVersion = field && Number.isFinite(field.version) ? field.version : 0;
-    const fieldCount = field && Array.isArray(field.rocks) ? field.rocks.length : 0;
-    // Same gate the field rows use: dressingTable.version bumps on add/drop, frameOriginSeq on
-    // an origin shift, so a steady-state frame skips the per-row toLocal writes entirely.
-    const dressingVersion = dressing && Number.isFinite(dressing.version) ? dressing.version : 0;
-    const dressingCount = dressing && Array.isArray(dressing.rows) ? dressing.rows.length : 0;
-    const fieldStale = !!(field && Array.isArray(field.rocks))
-      && (this._worldFieldPoseOriginSeq !== originSeq
-        || this._worldFieldPoseVersion !== fieldVersion
-        || this._worldFieldPoseCount !== fieldCount);
-    const dressingStale = !!(dressing && Array.isArray(dressing.rows))
-      && (this._worldDressingPoseOriginSeq !== originSeq
-        || this._worldDressingPoseVersion !== dressingVersion
-        || this._worldDressingPoseCount !== dressingCount);
-    // Steady state is the common frame: skip before the poseRow closure is even created.
-    if (!fieldStale && !dressingStale) return 0;
-    let posedField = 0;
-    const poseRow = (row) => {
-      if (!row || row.alive === false || !row.pos) return false;
-      // The reliable table can still contain the predecessor after packet promotion.
-      if (row.fieldResident === true && representativeActorForId(this.state, row.id)) return false;
-      const mesh = this._meshes && this._meshes.get(row.id);
-      if (!mesh) return false;
-      const previousX = mesh.position.x;
-      const previousY = mesh.position.y;
-      const previousZ = mesh.position.z;
-      const previousRotationY = mesh.rotation.y;
-      const warm = row.data?.warmFreighterHostMarkerId && row.data?.warmFreighterVisualPose;
-      if (warm) applyWarmFreighterDressingPose(mesh, row, this._frameMembrane);
-      else {
-        const local = this._frameMembrane.toLocal(row.pos, _meshLocalXZ);
-        mesh.position.set(local.x, 0, local.z);
-        mesh.rotation.y = -(row.rot || 0);
-      }
-      // A table row under a sightline duck keeps its sink through this re-pose — the
-      // occluder pass already ran this frame and will not write again until next frame.
-      const occEntry = this._cameraOccluderState && this._cameraOccluderState.entries.get(row.id);
-      if (occEntry && occEntry.applied !== 0) mesh.position.y -= occEntry.applied;
-      if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
-      if (mesh.userData?.asteroidInstanceBody
-          && (previousX !== mesh.position.x || previousY !== mesh.position.y
-            || previousZ !== mesh.position.z || previousRotationY !== mesh.rotation.y)) {
-        invalidateAsteroidInstancePool(this._asteroidInstancePool, row.id);
-      }
-      return true;
-    };
-    if (fieldStale) {
-      const fieldDirty = field.dirtyPoseIds;
-      if (!(fieldDirty instanceof Set)) {
-        // A table without the dirty journal (pre-journal schema) can't prove which rows
-        // moved — full walk. Origin rebases no longer widen it: _applyFrameOriginRebase
-        // already adds the same (dx,dz) to every mounted mesh earlier in this frame.
-        for (let i = 0; i < field.rocks.length; i++) {
-          if (poseRow(field.rocks[i])) posedField++;
-        }
-      } else {
-        // Membership churn bumps version without moving a single live row's pose — walk only
-        // the ids the table journaled (inserts + in-place pose writes). Removed rows miss byId.
-        for (const id of fieldDirty) {
-          const row = field.byId ? field.byId.get(id) : null;
-          if (row && poseRow(row)) posedField++;
-        }
-      }
-      if (fieldDirty instanceof Set) fieldDirty.clear();
-      this._worldFieldPoseOriginSeq = originSeq;
-      this._worldFieldPoseVersion = fieldVersion;
-      this._worldFieldPoseCount = fieldCount;
-    }
-    if (dressingStale) {
-      const dressingDirty = dressing.dirtyPoseIds;
-      if (!(dressingDirty instanceof Set)) {
-        for (let i = 0; i < dressing.rows.length; i++) poseRow(dressing.rows[i]);
-      } else {
-        for (const id of dressingDirty) {
-          const row = dressing.byId ? dressing.byId.get(id) : null;
-          if (row) poseRow(row);
-        }
-      }
-      if (dressingDirty instanceof Set) dressingDirty.clear();
-      this._worldDressingPoseOriginSeq = originSeq;
-      this._worldDressingPoseVersion = dressingVersion;
-      this._worldDressingPoseCount = dressingCount;
-    }
-    return posedField;
+    const world = this.state?.world;
+    const origin = world?.frameOriginSeq | 0;
+    const field = world?.asteroidField, dressing = world?.dressing;
+    const posed = syncTablePoses(this, field, field?.rocks, origin, this._fieldPoses ??= {});
+    syncTablePoses(this, dressing, dressing?.rows, origin, this._dressingPoses ??= {});
+    return posed;
   },
 
   /**
@@ -24088,7 +20514,11 @@ export const render = {
       Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0,
       opts,
     );
-    if (moved && this._asteroidInstancePool) invalidateAsteroidInstancePool(this._asteroidInstancePool);
+    if (moved && this._asteroidInstancePool) {
+      // Recompose only those roots that dipped or rose. A ducking station
+      // or a single passing rock must not refresh the whole asteroid field.
+      for (const id of occluders.changedIds) invalidateAsteroidInstancePool(this._asteroidInstancePool, id);
+    }
     if (this.state && this.state.render) {
       // occludingCount is maintained inside the pass — diagnostics() would rebuild the
       // same number from a per-frame {active,deepest,entries[]} + per-entry allocs.
@@ -24101,10 +20531,9 @@ export const render = {
     const options = this._asteroidInstanceSyncOptions;
     options.camera = this.cam.obj;
     options.shadowCamera = shadowCamera || null;
-    options.records = this._entityFrame.asteroids;
+    options.records = asteroidChanges(this._entityFrame);
     options.recordById = this._entityFrame.byId;
-    options.recordsDirty = this._presentationWorld.consumeAsteroidDirty()
-      || this._cameraOccluderState?.sinksDirty === true;
+    options.recordsDirty = this._presentationWorld.consumeAsteroidDirty();
     // Rock poses come from the render table through presented(); a new presented moment moves them.
     const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
     options.presented = frameRecord && typeof frameRecord.presented === 'function' ? frameRecord.presented : null;
@@ -24112,14 +20541,6 @@ export const render = {
 
     // Classification and submission share one sample, even across repeated draws.
     options.poseFrame = frameRecord?.frame;
-    const alpha = presentedAlpha(this.state);
-    options.poseDirty = !!frameRecord && (frameRecord.display?.presentedTimeS !== this._rockPoseTimeS
-      || alpha !== this._rockPoseAlpha || frameRecord.sequence !== this._rockPoseSequence);
-    if (frameRecord) {
-      this._rockPoseTimeS = frameRecord.display?.presentedTimeS;
-      this._rockPoseAlpha = alpha;
-      this._rockPoseSequence = frameRecord.sequence;
-    }
     const result = syncAsteroidInstancePool(this._asteroidInstancePool, options);
     if ((result?.shadowMatrixUploads || 0) > 0) {
       // rfx shadowCadence: a tumbling debris field uploads shadow-relevant matrices every frame,
@@ -24146,10 +20567,7 @@ export const render = {
    * the final activity/visibility decision, and refreshes matrices for exact camera admission.
    */
   _publishOpeningFirstPicture() {
-    const iter = this._publishOpeningFirstPictureSteps();
-    let step = iter.next();
-    while (!step.done) step = iter.next();
-    return step.value;
+    return finishRenderSteps(this._publishOpeningFirstPictureSteps());
   },
 
 
@@ -24287,10 +20705,7 @@ export const render = {
   },
 
   _openingFirstPictureUpgradePromises() {
-    const iterator = this._openingFirstPictureUpgradePromisesSteps();
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(this._openingFirstPictureUpgradePromisesSteps());
   },
 
   // Only unresolved boundaries need the light's view of their attachment.
@@ -24307,8 +20722,7 @@ export const render = {
     // Same stride-cost bound as the shadow-caster census: each row can pay a
     // subtree bounds walk + an upgrade mint, so a fat 64-row stride yields
     // early on wall clock instead of blowing the paced step.
-    const upgradeNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now() : Date.now());
+    const upgradeNow = renderClockMs;
     let upgradeStrideAt = upgradeNow();
     const attachments = admission?.attachments?.(this._meshes, entities) || this._meshes;
     for (const [id, root, accepted] of attachments) {
@@ -24413,9 +20827,6 @@ export const render = {
     };
     assertOwnerCurrent();
     const renderState = ownerRenderState;
-    const generation = ownerGeneration;
-    const world = ownerWorld;
-    const serial = ownerEnterSerial;
     if (getLoadSession(this).picture.prepared && getLoadSession(renderState)?.holds.graphPublicationFrozen) return true;
     const started = typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
@@ -24483,204 +20894,71 @@ export const render = {
         if (auxGrowthTimeout !== null) clearTimeout(auxGrowthTimeout);
       }
       assertOwnerCurrent();
-      // Each settle pass's leg chain (entity sync, forced compose, pool/shadow
-      // band, second compose) runs one atomic span — drive the stepped twin so
-      // the legs pace between browser beats like the upgrade-promises walk.
-      // A torn step used to reject the whole settle loop and fail the boot:
-      // re-mint once (every leg is idempotent across the 8-pass envelope), then
-      // degrade to the sync twin — degraded-but-alive over dead boot.
-      const drivePublishFirstPicture = async () => {
-        assertOwnerCurrent();
-        // Degrade memo per service epoch: a persistently sick publish leg used
-        // to re-pay the stepped prefix + the atomic sync twin on every one of
-        // the ≤8 settle passes. Once the twin has answered for this epoch,
-        // later passes reuse its verdict instead of re-driving.
-        if (this._openingPublishDegradeEpoch === serviceFaultEpoch(this.state)
-            && this._openingPublishDegradeVerdict !== undefined) {
-          return this._openingPublishDegradeVerdict;
-        }
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          assertOwnerCurrent();
-          let iter = this._publishOpeningFirstPictureSteps();
-          try {
-            for (;;) {
-              let publishStep;
-              try {
-                assertOwnerCurrent();
-                publishStep = iter.next();
-              } catch (publishError) {
-                closeCookStepsIter(iter);
-                iter = null;
-                assertOwnerCurrent();
-                noteLaneFault(this.state, 'openingFirstPicture', attempt > 0);
-                assertOwnerCurrent();
-                if (attempt === 0) {
-                  laneWarn(this, 'openingPublish',
-                    '[boot] opening first-picture publish step faulted; re-minting', publishError);
-                  break;
-                }
-                laneWarn(this, 'openingPublish',
-                  '[boot] opening first-picture publish step faulted twice; degrading to sync twin', publishError);
-                assertOwnerCurrent();
-                const degradedVerdict = runCookSyncTwin('opening-first-picture-publish',
-                  () => this._publishOpeningFirstPicture(), true);
-                assertOwnerCurrent();
-                this._openingPublishDegradeEpoch = serviceFaultEpoch(this.state);
-                this._openingPublishDegradeVerdict = degradedVerdict;
-                return degradedVerdict;
-              }
-              if (publishStep.done) {
-                assertOwnerCurrent();
-                iter = null;
-                return publishStep.value;
-              }
-              await yieldToBrowser();
-              assertOwnerCurrent();
-            }
-          } finally {
-            closeCookStepsIter(iter);
-            iter = null;
-          }
-        }
-        assertOwnerCurrent();
-        return false;
-      };
       for (let pass = 0; pass < 8; pass++) {
-        preparationPass = pass; preparationStage = 'publish';
-        const published = await drivePublishFirstPicture();
-        assertOwnerCurrent();
-        if (!published) {
-          throw new Error('opening first-picture render publication unavailable');
-        }
-        // Pace the unresolved attachment checks over the last
-        // loading stretch between presenter beats. The same re-mint-once belt
-        // applies; a walk that faults twice skips the settle wait ([] answers
-        // "no pending upgrades") instead of failing the boot.
-        const driveUpgradePromises = async () => {
+        preparationPass = pass;
+        // Confirm an empty wait set against a fresh publication. An attachment
+        // can replace a fallback between the first publication and its census.
+        let pending;
+        for (let scan = 0; scan < 2; scan++) {
+          const final = scan === 1;
+          if (final) this._openingPublishDegradeVerdict = undefined;
+          preparationStage = final ? 'final-publish' : 'publish';
+          const published = await driveOpeningPicture(this, true, assertOwnerCurrent);
           assertOwnerCurrent();
-          for (let attempt = 0; attempt < 2; attempt += 1) {
-            assertOwnerCurrent();
-            let iter = this._openingFirstPictureUpgradePromisesSteps();
-            try {
-              for (;;) {
-                let driveStep;
-                try {
-                  assertOwnerCurrent();
-                  driveStep = iter.next();
-                } catch (upgradeError) {
-                  closeCookStepsIter(iter);
-                  iter = null;
-                  assertOwnerCurrent();
-                  if (attempt === 0) {
-                    stormWarn('boot-upgrade-promise-walk', '[boot] opening upgrade-promise walk faulted; re-minting', upgradeError);
-                    break;
-                  }
-                  console.warn('[boot] opening upgrade-promise walk faulted twice; skipping the settle wait', upgradeError);
-                  assertOwnerCurrent();
-                  return [];
-                }
-                if (driveStep.done) {
-                  assertOwnerCurrent();
-                  iter = null;
-                  return driveStep.value;
-                }
-                await yieldToBrowser();
-                assertOwnerCurrent();
-              }
-            } finally {
-              closeCookStepsIter(iter);
-              iter = null;
-            }
-          }
+          if (!published) throw new Error(final
+            ? 'opening first-picture final publication unavailable'
+            : 'opening first-picture render publication unavailable');
+          preparationStage = final ? 'final-upgrade-walk' : 'upgrade-walk';
+          pending = await driveOpeningPicture(this, false, assertOwnerCurrent);
           assertOwnerCurrent();
-          return [];
-        };
-        preparationStage = 'upgrade-walk';
-        const pending = await driveUpgradePromises();
-        pendingCount = pending?.length ?? null;
-        preparationPendingEvidence = (this._openingFirstPicturePendingEvidence || []).slice();
-        assertOwnerCurrent();
-        if (pending === null) throw new Error('opening first-picture camera unavailable');
-        if (pending.length === 0) {
-          // Re-publish once after the final boundary settles so the exact census sees the committed
-          // authored leaves rather than the pre-swap fallback children. This is a post-settle
-          // capture, not a settle retry: a degrade verdict memoized on an earlier transient fault
-          // must not answer for it — the presented frame would freeze on the pre-swap children for
-          // the epoch's lifetime.
-          assertOwnerCurrent();
-          this._openingPublishDegradeVerdict = undefined;
-          preparationStage = 'final-publish';
-          const republished = await drivePublishFirstPicture();
-          assertOwnerCurrent();
-          if (!republished) {
-            throw new Error('opening first-picture final publication unavailable');
-          }
-          preparationStage = 'final-upgrade-walk';
-          const late = await driveUpgradePromises();
-          pendingCount = late?.length ?? null;
+          pendingCount = pending?.length ?? null;
           preparationPendingEvidence = (this._openingFirstPicturePendingEvidence || []).slice();
-          assertOwnerCurrent();
-          if (late === null) throw new Error('opening first-picture camera unavailable');
-          if (late.length === 0) {
-            // A Swarm census is provisional. Parking the queue here would
-            // leave the subsequent roster and boundary drains waiting on
-            // the very jobs they must finish before the first flight.
-            if (!preparedHandoffCohort && !survivalRunHoldsArena(this.state)) {
-              preparationStage = 'authored-boundary-cohort';
-              preparedHandoffCohort = true;
-              // The queue head can be the very ship whose wait has expired.
-              // Keep its ordinary publication owner and seal the resident graph.
-              const cohort = getLoadSession(this).opening.loadingAdmission?.hasResidentShips
-                ? { prepared: false, source: 'resident-ship' }
-                : await prepareFirstQueuedAuthoredBoundaryForOpening(this.scene);
-              assertOwnerCurrent();
-              if (this.state && this.state.render) {
-                this.state.render.openingAuthoredBoundaryCohort = cohort;
-              }
-              // A prepared boundary may add an exact first-picture root. Re-publish once before
-              // freezing the graph so Continue captures its final material and geometry identity.
-              if (cohort && cohort.prepared === true) continue;
-            }
-            if (!auxGrowthReady) {
-              // The aux pool only has to be settled before the census freezes the graph — a growth
-              // that committed mid-publish is captured by re-running the loop once.
-              await waitForShipAuxPoolGrowth(this._shipAuxPool);
-              auxGrowthReady = true;
-              assertOwnerCurrent();
-              continue;
-            }
-            // A survival arena is mounted content, not a curated first picture: freezing the
-            // publication gate here parks every boundary job that finishes its admission between
-            // now and the ~20 s first-flight latch — the cook drains can never reach idle on
-            // gate-parked jobs, and the queued commits burst into the round as late mounts.
-            // Keep only the VFX hold; the cook's boundary settle is the real barrier.
-            if (survivalRunHoldsArena(this.state)) {
-              assertOwnerCurrent();
-              if (this.state && this.state.render) getLoadSession(this.state).holds.vfxFrozen = true;
-            } else {
-              preparationStage = 'loading-admission-drain';
-              await getLoadSession(this).opening.loadingAdmission?.drain();
-              assertOwnerCurrent();
-              freezeOpeningGraphPublication(this);
-            }
-            // Same source-dirty gate: an already-baked env of the current source needs no
-            // re-convolve before freezing the picture.
-            if (this._envMap == null || resolveIblSource({
-              foundryTexture: this._foundryEnvTexture,
-              background: this.scene && this.scene.background,
-            }) !== this._envMapSource) this._bakeEnv();
-            assertOwnerCurrent();
-            getLoadSession(this).picture.envFrozen = true;
-            getLoadSession(this).holds.deferMeshStreaming = true;
-            getLoadSession(this).picture.prepared = true;
-            succeeded = true;
-            return true;
-          }
-          pending.push(...late);
+          if (pending === null) throw new Error('opening first-picture camera unavailable');
+          if (pending.length) break;
         }
-        preparationStage = 'upgrade-settle';
-        await Promise.all(pending);
+        if (pending.length) {
+          preparationStage = 'upgrade-settle';
+          await Promise.all(pending);
+          assertOwnerCurrent();
+          continue;
+        }
+        if (!preparedHandoffCohort && !survivalRunHoldsArena(this.state)) {
+          preparationStage = 'authored-boundary-cohort';
+          preparedHandoffCohort = true;
+          const cohort = getLoadSession(this).opening.loadingAdmission?.hasResidentShips
+            ? { prepared: false, source: 'resident-ship' }
+            : await prepareFirstQueuedAuthoredBoundaryForOpening(this.scene);
+          assertOwnerCurrent();
+          renderState.openingAuthoredBoundaryCohort = cohort;
+          // Capture the newly admitted geometry before freezing Continue.
+          if (cohort?.prepared === true) continue;
+        }
+        if (!auxGrowthReady) {
+          await waitForShipAuxPoolGrowth(this._shipAuxPool);
+          auxGrowthReady = true;
+          assertOwnerCurrent();
+          continue;
+        }
+        if (survivalRunHoldsArena(this.state)) {
+          // Swarm's roster drain needs to publish more hulls before release.
+          getLoadSession(this.state).holds.vfxFrozen = true;
+        } else {
+          preparationStage = 'loading-admission-drain';
+          await getLoadSession(this).opening.loadingAdmission?.drain();
+          assertOwnerCurrent();
+          freezeOpeningGraphPublication(this);
+        }
+        if (this._envMap == null || resolveIblSource({
+          foundryTexture: this._foundryEnvTexture,
+          background: this.scene && this.scene.background,
+        }) !== this._envMapSource) this._bakeEnv();
         assertOwnerCurrent();
+        const load = getLoadSession(this);
+        load.picture.envFrozen = true;
+        load.holds.deferMeshStreaming = true;
+        load.picture.prepared = true;
+        succeeded = true;
+        return true;
       }
       throw new Error('opening first-picture boundary did not settle');
     } catch (error) {
@@ -25071,6 +21349,7 @@ export const render = {
     const player = presentedPlayer(this.state);
     const mounted = this._meshes?.get?.(this.state.playerId);
     this._cryoFrost = updateCryoFrost(this.state, mounted, this._cryoFrost, this._presentationFrameDt);
+    if (this.scene) this.scene.sfFrostActive = this._cryoFrost > 0;
     // A restored player can arrive after the opening hull was admitted.
     // Repair only the current occupant's binding, before the first chase pose.
     if (player && player.alive !== false && player._noMesh !== true && mounted
@@ -25391,10 +21670,9 @@ export const render = {
               && Number(this.state.render.pendingPipelineAdmissions()) > 0
               && !getLoadSession(this).opening.preSubmitDrain) {
             getLoadSession(this).opening.preSubmitDrain = Promise.resolve()
-              // Bounded like the other drains (8 s mirrors flushPipelinesBehindShell):
-              // a never-settling admission entry used to keep the drain non-null
-              // forever, parking every later re-kick for the rest of the window.
-              .then(() => this.state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }))
+              // No deadline of its own: it settles with the flight table, whose program
+              // wait gives up after 60 s. The next re-kick waits for that.
+              .then(() => this.state.render.drainPendingPipelineAdmissions())
               .catch(() => {})
               .finally(() => { getLoadSession(this).opening.preSubmitDrain = null; });
           }
@@ -25605,9 +21883,8 @@ export const render = {
               : 0;
             if (pending > 0 && !getLoadSession(this).opening.preSubmitDrain) {
               getLoadSession(this).opening.preSubmitDrain = Promise.resolve()
-                // Same 8 s bound as the gate above — a wedged plan must not park the
-                // re-kick slot forever.
-                .then(() => this.state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }))
+                // As at the gate above: no deadline here, one drain in flight at a time.
+                .then(() => this.state.render.drainPendingPipelineAdmissions())
                 .catch(() => {})
                 .finally(() => { getLoadSession(this).opening.preSubmitDrain = null; });
             }
@@ -25684,7 +21961,8 @@ export const render = {
       try {
         const drawRenderer = this.renderer;
         this._gpuFrameOrigin = gpuOrigin;
-        if (gpuOrigin) gpu.openGpuFrame(gpuOrigin);
+        if (gpuOrigin) gpu.openGpuFrame(gpuOrigin, this.state.ui?.docked ? 'station'
+          : this.state.mode !== 'flight' ? 'other' : this.state.run?.kind === 'survival' ? 'swarm' : 'adventure');
         const gpuQueryBegan = gpuTimingPolicy === 'frame-total' && gpu.begin('drawPreparedFrame', gpuOrigin);
         let gpuFrameSubmitted = false;
         try {
@@ -25737,100 +22015,12 @@ export const render = {
         this._sampleDrawHistogram();
       }
     }
-    if (this.state.mode === 'flight'
-        && !getLoadSession(this.state).picture.validation
-        && !getLoadSession(this).picture.diagnosticsDeferred
-        && getLoadSession(this.state).picture.receipt) {
-      const receiptValidation = validateOpeningSubmissionReceipt(
-        getLoadSession(this.state).picture.receipt,
-        this.renderer,
-        getLoadSession(this.state).picture.firstDrawIdentity,
-        getLoadSession(this.state).picture.firstDrawObservation,
-      );
-      const firstVisibleGpuCounts = getLoadSession(this.state).picture.firstVisibleGpuCounts;
-      const firstVisibleAdmissionDelta = firstVisibleGpuCounts && (
-        firstVisibleGpuCounts.delta.geometries > 0
-        || firstVisibleGpuCounts.delta.programs > 0
-      );
-      const lateAdmissionIdentity = firstVisibleGpuCounts
-        && firstVisibleGpuCounts.lateAdmissions;
-      const namedGeometryAdmission = lateAdmissionIdentity
-        && lateAdmissionIdentity.lateAdmissions.some((row) => row.geometryAdmitted === true);
-      const namedProgramAdmission = lateAdmissionIdentity
-        && lateAdmissionIdentity.newProgramKeys.length > 0;
-      const unexplainedFirstVisibleAdmission = firstVisibleAdmissionDelta && (
-        !lateAdmissionIdentity
-        || lateAdmissionIdentity.unexplained === true
-        || (firstVisibleGpuCounts.delta.geometries > 0 && !namedGeometryAdmission)
-        || (firstVisibleGpuCounts.delta.programs > 0 && !namedProgramAdmission)
-      );
-      const firstVisibleAdmissionFailure = firstVisibleGpuCounts
-        && firstVisibleGpuCounts.delta.geometries > 0
-        ? { reason: 'first-visible-geometry-delta' }
-        : { reason: 'first-visible-program-delta' };
-      const validation = unexplainedFirstVisibleAdmission
-        ? {
-          ...receiptValidation,
-          ...firstVisibleAdmissionFailure,
-          ok: false,
-          firstVisibleGpuCounts,
-        }
-        : receiptValidation;
-      getLoadSession(this.state).picture.validation = validation;
-      if (!validation.ok) {
-        // Post-submit diagnostic for late admissions the plan could not name. The evidence stays on
-        // state.render; the mesh defer still releases in the browser task after the first draw.
-        // Informational channel like the other admission diagnostics (first-visible-pass-residency
-        // above): exactly one per document, non-blocking, payload persisted on
-        // getLoadSession(state).picture.validation — a soak's zero-warnings contract must not fail
-        // on it.
-        console.info(
-          `[render] opening submission post-submit validation failed ${JSON.stringify({
-            reason: validation.reason || null,
-            uncaptured: validation.uncaptured || [],
-            uncapturedProgramKeys: (validation.uncapturedProgramKeys || [])
-              .map((key) => String(key).slice(0, 60)),
-            uncapturedGeometryBufferIds: (validation.uncapturedGeometryBufferIds || [])
-              .map((id) => String(id).slice(0, 60)),
-            uncapturedTextureIds: (validation.uncapturedTextureIds || [])
-              .map((id) => String(id).slice(0, 60)),
-            uncapturedShadowResourceIds: (validation.uncapturedShadowResourceIds || [])
-              .map((id) => String(id).slice(0, 60)),
-            missingProgramKeys: (validation.missingProgramKeys || []).length,
-            missingProgramBindings: validation.missingProgramBindings || [],
-            missingGeometryBufferIds: (validation.missingGeometryBufferIds || [])
-              .map((id) => String(id).slice(0, 60)),
-            delta: validation.delta || null,
-            firstVisibleDelta: validation.firstVisibleGpuCounts
-              && validation.firstVisibleGpuCounts.delta || null,
-            firstVisibleNewPrograms: validation.firstVisibleGpuCounts
-              && validation.firstVisibleGpuCounts.lateAdmissions
-              && validation.firstVisibleGpuCounts.lateAdmissions.newProgramFamilyKeys || null,
-            lateAdmissions: validation.firstVisibleGpuCounts
-              && validation.firstVisibleGpuCounts.lateAdmissions
-              && validation.firstVisibleGpuCounts.lateAdmissions.lateAdmissions || null,
-          })}`,
-          validation,
-        );
-        // O(scene) traverseVisible census — failure-path diagnostic state only,
-        // so land it in a timer gap like the rest of the deferred first-draw
-        // diagnostics instead of inside this presented beat.
-        const armedPlanForPbr = getLoadSession(this.state).picture.plan;
-        const stampLatePbr = () => {
-          if (getLoadSession(this.state).picture.plan !== armedPlanForPbr) return;
-          this.state.render.openingSubmissionLateInstancedPbr = describeOpeningInstancedPbrLeaves(
-            this.scene,
-            armedPlanForPbr,
-          );
-        };
-        if (this._rendererLifecycle) {
-          this._rendererLifecycle.setTimeout(this._rendererLifecycle.guard(stampLatePbr), 0);
-        } else setTimeout(stampLatePbr, 0);
-      } else if (!Number.isFinite(getLoadSession(this.state).picture.firstDrawSubmittedAt)) {
-        getLoadSession(this.state).picture.firstDrawSubmittedAt = typeof performance !== 'undefined'
-          ? performance.now()
-          : Date.now();
-      }
+    const submittedPicture = getLoadSession(this.state).picture;
+    if (this.state.mode === 'flight' && !submittedPicture.validation
+        && !getLoadSession(this).picture.diagnosticsDeferred && submittedPicture.receipt) {
+      const validation = render._validateOpeningDraw(this.renderer, submittedPicture,
+        submittedPicture.firstDrawObservation, submittedPicture.firstVisibleGpuCounts);
+      render._publishOpeningValidation(this, submittedPicture, validation);
     }
     if (useCpu) perf.recordRenderWork('drawPreparedFrame', performance.now() - t0);
     // Only a completed world draw counts; Three's frame counter also counts warm-up and
@@ -25883,6 +22073,64 @@ export const render = {
     return true;
   },
 
+  // In-place and timer-driven submissions share a verdict. Calculate it before
+  // publishing either field: a thrown computation must leave both retryable.
+  _validateOpeningDraw(renderer, picture, observation, counts) {
+    const receipt = validateOpeningSubmissionReceipt(
+      picture.receipt, renderer, picture.firstDrawIdentity, observation,
+    );
+    const delta = counts?.delta;
+    if (!(delta?.geometries > 0 || delta?.programs > 0)) return receipt;
+    const named = counts.lateAdmissions;
+    if (named && named.unexplained !== true
+        && (!(delta.geometries > 0) || named.lateAdmissions.some(row => row.geometryAdmitted === true))
+        && (!(delta.programs > 0) || named.newProgramKeys.length)) return receipt;
+    const failure = delta.geometries > 0
+      ? { reason: 'first-visible-geometry-delta' }
+      : { reason: 'first-visible-program-delta' };
+    return { ...receipt, ...failure, ok: false, firstVisibleGpuCounts: counts };
+  },
+
+  _publishOpeningValidation(owner, picture, validation) {
+    picture.validation = validation;
+    if (validation.ok) {
+      if (!Number.isFinite(picture.firstDrawSubmittedAt)) {
+        picture.firstDrawSubmittedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      }
+      return;
+    }
+    const brief = ids => (ids || []).map(id => String(id).slice(0, 60));
+    const counts = validation.firstVisibleGpuCounts;
+    console.info(
+      `[render] opening submission post-submit validation failed ${JSON.stringify({
+        reason: validation.reason || null,
+        uncaptured: validation.uncaptured || [],
+        uncapturedProgramKeys: brief(validation.uncapturedProgramKeys),
+        uncapturedGeometryBufferIds: brief(validation.uncapturedGeometryBufferIds),
+        uncapturedTextureIds: brief(validation.uncapturedTextureIds),
+        uncapturedShadowResourceIds: brief(validation.uncapturedShadowResourceIds),
+        missingProgramKeys: (validation.missingProgramKeys || []).length,
+        missingProgramBindings: validation.missingProgramBindings || [],
+        missingGeometryBufferIds: brief(validation.missingGeometryBufferIds),
+        delta: validation.delta || null,
+        firstVisibleDelta: counts?.delta || null,
+        firstVisibleNewPrograms: counts?.lateAdmissions?.newProgramFamilyKeys || null,
+        lateAdmissions: counts?.lateAdmissions?.lateAdmissions || null,
+      })}`,
+      validation,
+    );
+    // Keep the failure-only scene census off the presented frame. Recooking
+    // invalidates its target even if the same renderer remains alive.
+    const plan = picture.plan;
+    const stampLatePbr = () => {
+      if (getLoadSession(owner.state).picture.plan !== plan) return;
+      owner.state.render.openingSubmissionLateInstancedPbr = describeOpeningInstancedPbrLeaves(owner.scene, plan);
+    };
+    const lifecycle = owner._rendererLifecycle;
+    if (lifecycle) lifecycle.setTimeout(lifecycle.guard(stampLatePbr), 0);
+    else setTimeout(stampLatePbr, 0);
+  },
+
   // Post-paint attribution/validation consumes the immutable submit observation. Sorting and
   // row formatting remain sliced across timer gaps; none of those gaps expands the measured
   // frame to include a later scene, material mutation or unrelated resource retirement.
@@ -25920,120 +22168,19 @@ export const render = {
       console.info(
         `[render] first-visible-pass-residency geometries=${countsBefore.geometries}->${after.geometries} programs=${countsBefore.programs}->${after.programs} geometry-only-brick=${geometryOnlyBrick} lateAdmissions=${JSON.stringify(lateAdmissions)}`,
       );
-      let pendingValidation;
-      if (this.state.mode === 'flight'
-          && !getLoadSession(this.state).picture.validation
-          && getLoadSession(this.state).picture.receipt) {
-        const receiptValidation = validateOpeningSubmissionReceipt(
-          getLoadSession(this.state).picture.receipt,
-          this.renderer,
-          getLoadSession(this.state).picture.firstDrawIdentity,
-          observation,
-        );
-        const firstVisibleAdmissionDelta = firstVisibleGpuCounts && (
-          firstVisibleGpuCounts.delta.geometries > 0
-          || firstVisibleGpuCounts.delta.programs > 0
-        );
-        const lateAdmissionIdentity = firstVisibleGpuCounts
-          && firstVisibleGpuCounts.lateAdmissions;
-        const namedGeometryAdmission = lateAdmissionIdentity
-          && lateAdmissionIdentity.lateAdmissions.some((row) => row.geometryAdmitted === true);
-        const namedProgramAdmission = lateAdmissionIdentity
-          && lateAdmissionIdentity.newProgramKeys.length > 0;
-        const unexplainedFirstVisibleAdmission = firstVisibleAdmissionDelta && (
-          !lateAdmissionIdentity
-          || lateAdmissionIdentity.unexplained === true
-          || (firstVisibleGpuCounts.delta.geometries > 0 && !namedGeometryAdmission)
-          || (firstVisibleGpuCounts.delta.programs > 0 && !namedProgramAdmission)
-        );
-        const firstVisibleAdmissionFailure = firstVisibleGpuCounts
-          && firstVisibleGpuCounts.delta.geometries > 0
-          ? { reason: 'first-visible-geometry-delta' }
-          : { reason: 'first-visible-program-delta' };
-        pendingValidation = unexplainedFirstVisibleAdmission
-          ? {
-            ...receiptValidation,
-            ...firstVisibleAdmissionFailure,
-            ok: false,
-            firstVisibleGpuCounts,
-          }
-          : receiptValidation;
+      const picture = getLoadSession(this.state).picture;
+      if (picture.plan !== armedPlan) return;
+      let validation;
+      if (!picture.validation && picture.receipt) {
+        // A recook can leave flight mid-deferral. Close that stale window
+        // without attributing the restore's admissions to the original draw.
+        validation = this.state.mode === 'flight'
+          ? render._validateOpeningDraw(this.renderer, picture, observation, firstVisibleGpuCounts)
+          : { ok: true, validationState: 'deferred-skipped', firstVisibleGpuCounts };
       }
-      // The slices above span timer gaps — a recook that landed mid-drive has
-      // already reset the slate under a new plan; bailing here keeps the stale
-      // verdict out of the fresh sector's slot just like the entry check.
       if (getLoadSession(this.state).picture.plan !== armedPlan) return;
-      // Persist counts + validation together: a throw in the computation above leaves
-      // neither written, so the next frame's re-arm retries both instead of wedging the
-      // counts-gated arm or silently dropping the receipt verdict.
-      getLoadSession(this.state).picture.firstVisibleGpuCounts = firstVisibleGpuCounts;
-      if (pendingValidation !== undefined) {
-        getLoadSession(this.state).picture.validation = pendingValidation;
-        const validation = pendingValidation;
-        if (!validation.ok) {
-          console.info(
-            `[render] opening submission post-submit validation failed ${JSON.stringify({
-              reason: validation.reason || null,
-              uncaptured: validation.uncaptured || [],
-              uncapturedProgramKeys: (validation.uncapturedProgramKeys || [])
-                .map((key) => String(key).slice(0, 60)),
-              uncapturedGeometryBufferIds: (validation.uncapturedGeometryBufferIds || [])
-                .map((id) => String(id).slice(0, 60)),
-              uncapturedTextureIds: (validation.uncapturedTextureIds || [])
-                .map((id) => String(id).slice(0, 60)),
-              uncapturedShadowResourceIds: (validation.uncapturedShadowResourceIds || [])
-                .map((id) => String(id).slice(0, 60)),
-              missingProgramKeys: (validation.missingProgramKeys || []).length,
-              missingProgramBindings: validation.missingProgramBindings || [],
-              missingGeometryBufferIds: (validation.missingGeometryBufferIds || [])
-                .map((id) => String(id).slice(0, 60)),
-              delta: validation.delta || null,
-              firstVisibleDelta: validation.firstVisibleGpuCounts
-                && validation.firstVisibleGpuCounts.delta || null,
-              firstVisibleNewPrograms: validation.firstVisibleGpuCounts
-                && validation.firstVisibleGpuCounts.lateAdmissions
-                && validation.firstVisibleGpuCounts.lateAdmissions.newProgramFamilyKeys || null,
-              lateAdmissions: validation.firstVisibleGpuCounts
-                && validation.firstVisibleGpuCounts.lateAdmissions
-                && validation.firstVisibleGpuCounts.lateAdmissions.lateAdmissions || null,
-            })}`,
-            validation,
-          );
-          const armedPlanForPbr = getLoadSession(this.state).picture.plan;
-          const stampLatePbr = () => {
-            if (getLoadSession(this.state).picture.plan !== armedPlanForPbr) return;
-            this.state.render.openingSubmissionLateInstancedPbr = describeOpeningInstancedPbrLeaves(
-              this.scene,
-              armedPlanForPbr,
-            );
-          };
-          if (this._rendererLifecycle) {
-            this._rendererLifecycle.setTimeout(this._rendererLifecycle.guard(stampLatePbr), 0);
-          } else setTimeout(stampLatePbr, 0);
-        } else if (!Number.isFinite(getLoadSession(this.state).picture.firstDrawSubmittedAt)) {
-          getLoadSession(this.state).picture.firstDrawSubmittedAt = typeof performance !== 'undefined'
-            ? performance.now()
-            : Date.now();
-        }
-      } else if (getLoadSession(this.state).picture.receipt
-          && !getLoadSession(this.state).picture.validation) {
-        // The deferred compute ran outside a flight frame (a keep-gpu recook
-        // landed mid-deferral): its delta window predates the restore, so a
-        // later in-place validation would attribute reattach-era admissions to
-        // the first draw and stamp the kept slot. Close it with a skipped
-        // verdict — when no receipt exists yet the slot stays open for the
-        // in-place path to validate whenever it arrives.
-        getLoadSession(this.state).picture.validation = {
-          ok: true,
-          validationState: 'deferred-skipped',
-          firstVisibleGpuCounts,
-        };
-        if (!Number.isFinite(getLoadSession(this.state).picture.firstDrawSubmittedAt)) {
-          getLoadSession(this.state).picture.firstDrawSubmittedAt = typeof performance !== 'undefined'
-            ? performance.now()
-            : Date.now();
-        }
-      }
+      picture.firstVisibleGpuCounts = firstVisibleGpuCounts;
+      if (validation) render._publishOpeningValidation(this, picture, validation);
     } finally {
       getLoadSession(this).picture.diagnosticsDeferred = false;
     }
@@ -26063,192 +22210,7 @@ export const render = {
     shadowPolicyRootOf,
   }),
 
-  // Projection reads camera.matrixWorldInverse, and THREE.Camera#updateMatrixWorld rebuilds that
-  // inverse (a decompose plus a 4x4 invert) on EVERY call, dirty or not. The chase camera is posed
-  // once per frame by cam.follow() in prepareFrame, yet the flight HUD projects ~7 points per frame
-  // (selected-target marker, reticle centre + edge, the lead-pip pair, the projected-stop pair, the
-  // waypoint marker) and every one of them redid the inverse for a camera that had not moved.
-  //
-  // The guard deliberately does NOT hang off a frame-lifecycle flag: worldToScreen is exposed through
-  // ctx.helpers and is also called from input paths outside the render frame, where a "already
-  // refreshed this frame" flag can go stale and silently project against a wrong camera. Instead it is
-  // self-validating — cache the decomposed transform and refresh only when it demonstrably differs.
-  // Ten float compares replace the compose + inverse.
-  //
-  // COVERED: camera translation/rotation/scale (cam.follow, shake, reprojectFrame), a swapped camera
-  // object, reparenting (parent identity — a new parent changes matrixWorld with the local transform
-  // untouched, and Object3D#add does not flag the child), THREE's own dirty flag (updateMatrix /
-  // applyMatrix4 / add / attach / remove), the r184 `pivot` offset (composes into `matrix` without
-  // touching position/quaternion/scale), and hand-driven matrix modes — matrixAutoUpdate:false or
-  // matrixWorldAutoUpdate:false both fall back to the unconditional refresh this replaced, so those
-  // paths behave exactly as before. NaN coordinates fail every compare and therefore force a refresh.
-  //
-  // NEEDS NOTHING HERE: projectionMatrix is not part of matrixWorldInverse. Vector3#project reads it
-  // live, updateMatrixWorld never writes it, and every FOV/near mutation site already calls
-  // updateProjectionMatrix() — so an FOV slider or a resize is handled upstream, not by this guard.
-  //
-  // NOT COVERED, AND WAS NOT BEFORE: a moving ANCESTOR of the camera. updateMatrixWorld() walks down
-  // to children and never up to parents, so the previous unconditional call was equally blind to it.
-  //
-  // ONE DELIBERATE BEHAVIOR CHANGE: the old unconditional call also recomposed cam.matrix from P/Q/S
-  // every projection, clobbering a hand-written cam.matrix; on a cache hit that write now survives.
-  // Nothing writes cam.matrix directly (camera.js/cameraDirector.js/feel.js drive the camera only via
-  // position/lookAt), and renderer.render() recomposes it from P/Q/S each frame anyway, so this cannot
-  // change any projection here.
-  _syncProjectionCamera() {
-    const cam = this.cam && this.cam.obj;
-    if (!cam || !cam.position || !cam.quaternion || !cam.scale) return null;
-    const pos = cam.position;
-    const quat = cam.quaternion;
-    const scale = cam.scale;
-    const cache = this._w2sCamCache;
-    if (
-      cache
-      && cache.cam === cam
-      && cache.parent === cam.parent
-      && cam.matrixWorldNeedsUpdate === false
-      && cam.matrixAutoUpdate !== false
-      && cam.matrixWorldAutoUpdate !== false
-      && (cam.pivot === null || cam.pivot === undefined)
-      && cache.px === pos.x && cache.py === pos.y && cache.pz === pos.z
-      && cache.qx === quat.x && cache.qy === quat.y && cache.qz === quat.z && cache.qw === quat.w
-      && cache.sx === scale.x && cache.sy === scale.y && cache.sz === scale.z
-    ) return cam;
-    cam.updateMatrixWorld();
-    const next = cache || (this._w2sCamCache = {
-      cam: null, parent: null,
-      px: 0, py: 0, pz: 0,
-      qx: 0, qy: 0, qz: 0, qw: 0,
-      sx: 0, sy: 0, sz: 0,
-    });
-    next.cam = cam;
-    next.parent = cam.parent;
-    next.px = pos.x; next.py = pos.y; next.pz = pos.z;
-    next.qx = quat.x; next.qy = quat.y; next.qz = quat.z; next.qw = quat.w;
-    next.sx = scale.x; next.sy = scale.y; next.sz = scale.z;
-    return cam;
-  },
-
-  // Accepts authoritative galactic-global XZ (and optional y); projects the frame-local point.
-  // `out` is optional: hot per-frame callers may pass a reused { x, y, onScreen } record to avoid the
-  // allocation; it is written in place and returned. Omitting it allocates, exactly as before.
-  worldToScreen(v, out) {
-    const cam = this._syncProjectionCamera();
-    if (!cam) return writeScreenProjection(out, 0, 0, false);
-    if (!v || !Number.isFinite(Number(v.x)) || !Number.isFinite(Number(v.z))) {
-      return writeScreenProjection(out, 0, 0, false);
-    }
-    const membrane = this._frameMembrane;
-    const local = membrane
-      ? membrane.toLocal(v, _w2sLocalXZ)
-      : { x: v.x, z: v.z };
-    const yWorld = Number.isFinite(v.y) ? v.y : 0;
-    _pt.set(local.x, yWorld, local.z);
-    // Camera-space depth decides "behind" BEFORE the perspective divide mirrors the coordinates.
-    _w2sCamSpace.copy(_pt).applyMatrix4(cam.matrixWorldInverse);
-    const behind = _w2sCamSpace.z > 0;
-    _pt.project(cam);
-    if (!Number.isFinite(_pt.x) || !Number.isFinite(_pt.y) || !Number.isFinite(_pt.z)) {
-      return writeScreenProjection(out, 0, 0, false, behind);
-    }
-    const { width, height } = this._projectionViewport || this._syncProjectionViewport();
-    const x = (_pt.x * 0.5 + 0.5) * width;
-    const y = (-_pt.y * 0.5 + 0.5) * height;
-    const onScreen = !behind && _pt.z < 1 && Math.abs(_pt.x) <= 1 && Math.abs(_pt.y) <= 1;
-    return writeScreenProjection(out, x, y, onScreen, behind);
-  },
-
-  // Plane pick returns authoritative galactic-global XZ (input systems keep global aimWorld).
-  // `out` is an optional caller-owned {x,z} scratch; results are consumed synchronously so a
-  // retained object is safe (membrane path already returns the shared _rayGlobalXZ scratch).
-  raycastToPlane(ndc, out) {
-    const cam = this._syncProjectionCamera();
-    const hit = projectFlightPlane(cam, ndc, null, _rayLocalXZ);
-    if (!hit) return writePlaneXZ(out, 0, 0);
-    const membrane = this._frameMembrane;
-    if (!membrane) return writePlaneXZ(out, hit.x, hit.z);
-    const g = membrane.toGlobal(hit, _rayGlobalXZ);
-    return out ? writePlaneXZ(out, g.x, g.z) : g;
-  },
-
-  // Unit screen axes flattened onto flight's XZ plane. The real camera yaw carries the
-  // transition and turn lag; the ship nose alone would jump controls ahead of the picture.
-  screenToWorldDirection(axes, out) {
-    const cam = this._syncProjectionCamera();
-    if (!cam || !axes || !Number.isFinite(axes.x) || !Number.isFinite(axes.y)) return null;
-    const m = cam.matrixWorld.elements;
-    const length = Math.hypot(m[8], m[10]);
-    if (length < 1e-8) return null;
-    const forwardX = -m[8] / length, forwardZ = -m[10] / length;
-    return writePlaneXZ(out, -forwardZ * axes.x + forwardX * axes.y,
-      forwardX * axes.x + forwardZ * axes.y);
-  },
-
-  // World XZ of a named attachment socket on an entity's mesh, or null if the entity has no mesh or no
-  // such socket. Used by VFX to originate weapon/mining/engine effects from authored hardware (spec
-  // §9.9) instead of the entity center. Failure returns null so callers fall back to the payload origin.
-  socketWorldPos(entityId, socketName) {
-    const pose = this.socketWorldPose(entityId, socketName);
-    return pose ? { x: pose.x, z: pose.z } : null;
-  },
-
-  // Authored composition metadata for VFX profile resolution (engine/weapon part IDs, ship def).
-  entityMeshMeta(entityId) {
-    const m = this._meshes.get(entityId);
-    const e = this.state.entities && this.state.entities.get(entityId);
-    if (!m && !e) return null;
-    const ud = (m && m.userData) || {};
-    const contract = ud.authoredRenderContract || ud.renderContract || null;
-    const slots = ud.authoredSlots || (contract && contract.authoredSlots) || null;
-    const shipDef = e && e.data && e.data.defId ? SHIP_BY_ID.get(e.data.defId) : null;
-    return {
-      slots,
-      defId: e && e.data && e.data.defId || null,
-      driveId: shipDef && shipDef.driveId || null,
-      factionId: e && (e.factionId || (e.data && e.data.factionId)) || null,
-      authoredState: ud.authoredAssetState || null,
-    };
-  },
-
-  socketWorldPose(entityId, socketName) {
-    const m = this._meshes.get(entityId);
-    if (!m) return null;
-    let cache = m.userData.__socketCache;
-    if (!cache) cache = m.userData.__socketCache = new Map();
-    let socket = cache.get(socketName);
-    if (socket === undefined) {
-      socket = null;
-      m.traverse((o) => { if (!socket && o.userData && o.userData.spacefaceSocket && o.name === socketName) socket = o; });
-      cache.set(socketName, socket);
-    }
-    if (!socket) return null;
-    socket.updateWorldMatrix(true, false);
-    socket.matrixWorld.decompose(SOCKET_WORLD_POS, SOCKET_WORLD_QUAT, SOCKET_WORLD_SCALE);
-    const authoredForward = socket.userData && socket.userData.forward || [1, 0, 0];
-    const authoredForwardX = Array.isArray(authoredForward) ? authoredForward[0] : authoredForward.x;
-    const authoredForwardY = Array.isArray(authoredForward) ? authoredForward[1] : authoredForward.y;
-    const authoredForwardZ = Array.isArray(authoredForward) ? authoredForward[2] : authoredForward.z;
-    SOCKET_FORWARD.set(
-      Number.isFinite(authoredForwardX) ? authoredForwardX : 1,
-      Number.isFinite(authoredForwardY) ? authoredForwardY : 0,
-      Number.isFinite(authoredForwardZ) ? authoredForwardZ : 0,
-    );
-    if (SOCKET_FORWARD.lengthSq() < 1e-8) SOCKET_FORWARD.set(1, 0, 0);
-    SOCKET_FORWARD.normalize().applyQuaternion(SOCKET_WORLD_QUAT).normalize();
-    // Mesh matrix is frame-local; external helpers speak galactic-global XZ.
-    const membrane = this._frameMembrane;
-    const globalXZ = membrane
-      ? membrane.toGlobal({ x: SOCKET_WORLD_POS.x, z: SOCKET_WORLD_POS.z }, _socketGlobalXZ)
-      : { x: SOCKET_WORLD_POS.x, z: SOCKET_WORLD_POS.z };
-    return {
-      x: globalXZ.x,
-      y: SOCKET_WORLD_POS.y,
-      z: globalXZ.z,
-      forwardX: SOCKET_FORWARD.x,
-      forwardY: SOCKET_FORWARD.y,
-      forwardZ: SOCKET_FORWARD.z,
-    };
-  },
+  ...rendererCoordinates,
 
   _getPostDiagnostics() {
     const activePath = this._lastRenderPath || 'renderGraph';
@@ -26776,50 +22738,17 @@ export const render = {
     return false;
   },
 
-  // The live CSS box of the canvas, read on resize edges only. Standalone
-  // projectors may use it before init. Never read the host per point.
-  _syncProjectionViewport() {
-    const box = this._projectionViewport || (this._projectionViewport = { width: 0, height: 0 });
-    const width = globalThis.window?.innerWidth, height = globalThis.window?.innerHeight;
-    // A minimised window reports zero. Keep the last real box.
-    if (width > 0 && height > 0) { box.width = width; box.height = height; }
-    return box;
-  },
-
-  _worldGraphOptions(sectorPost = this._sectorPost) {
-    const video = this.state.settings.video || {};
-    const post = this._applySectorPost(this._normalizePostVideo(video), sectorPost);
-    return {
-      enabled: true,
-      ao: video.qualityPreset === 'high' && video.ao !== false,
-      qualityPreset: video.qualityPreset,
-      packedHdr: this._resolvePostPackedHdr(),
-      bloomLevels: post.bloomLevels,
-      compactBloom: !!this._foundrySet && video.qualityPreset === 'low',
-      sharpen: post.sharpen === true,
-      bloom: post.bloom !== false,
-      renderScale: this._frameExtent?.renderScale ?? 1,
-      bloomStrength: post.bloomStrength,
-      bloomThreshold: post.bloomThreshold,
-      exposure: post.exposure,
-      acesToneMapping: post.acesToneMapping,
-      grade: post.grade,
-      vignette: post.vignette,
-      toe: post.toe,
-      grain: post.grain ?? 0,
-      sceneSamples: this._resolvePostSceneSamples(),
-    };
-  },
-
   // Allocate the single flight post graph for this renderer generation.
   _ensureRenderGraph() {
     if (this._renderGraph) return true;
     if (this._renderGraphUnavailable) return false;
     try {
       const extent = this._frameExtent;
+      const options = this._worldGraphOptions();
       this._renderGraph = new SpaceRenderGraph(this.renderer, {
-        sceneSamples: this._resolvePostSceneSamples(),
-        ...this._worldGraphOptions(),
+        enabled: true,
+        renderScale: extent?.renderScale ?? 1,
+        ...options,
         drawCensus: this._drawCensus,
         readSlowTimeMask: this._readSlowTimeMask,
       });
@@ -26835,7 +22764,7 @@ export const render = {
       this.state.render.renderGraph = this._renderGraph;
       this.state.render.renderGraphUnavailable = false;
       this._renderGraphFallbackReason = null;
-      this._syncPostOptions(true);
+      this._syncPostOptions(true, options);
       this._nocturne?.attachPost(this._renderGraph);
       return true;
     } catch (err) {
@@ -27211,153 +23140,6 @@ function bindDisplay(renderer, extent) {
   renderer.setRenderTarget?.(null);
 }
 
-// Rim is a real directional light again. Fill is the low, broad bounce: it joins ambient in the
-// one hemisphere, and the resident planet tints that bounce without adding a light to the census.
-const HEMI_FILL_SKY = 0.18;
-const HEMI_FILL_GROUND = 0.82;
-const HEMI_AMBIENT_GROUND = 0.55;
-const HEMI_PLANET_SKY = 0.35;
-function foldSectorRigHemisphere(rig) {
-  const { ambient, fill, hemisphere } = rig.lights;
-  if (!hemisphere) return;
-  const a = ambient.intensity, f = fill.intensity;
-  const planet = rig.planetLight;
-  const pi = planet && planet.visible !== false ? Math.max(0, planet.intensity || 0) : 0;
-  const pr = pi > 0 ? planet.color.r * pi : 0;
-  const pg = pi > 0 ? planet.color.g * pi : 0;
-  const pb = pi > 0 ? planet.color.b * pi : 0;
-  hemisphere.color.setRGB(
-    ambient.color.r * a + fill.color.r * f * HEMI_FILL_SKY + pr * HEMI_PLANET_SKY,
-    ambient.color.g * a + fill.color.g * f * HEMI_FILL_SKY + pg * HEMI_PLANET_SKY,
-    ambient.color.b * a + fill.color.b * f * HEMI_FILL_SKY + pb * HEMI_PLANET_SKY);
-  hemisphere.groundColor.setRGB(
-    ambient.color.r * a * HEMI_AMBIENT_GROUND + fill.color.r * f * HEMI_FILL_GROUND + pr,
-    ambient.color.g * a * HEMI_AMBIENT_GROUND + fill.color.g * f * HEMI_FILL_GROUND + pg,
-    ambient.color.b * a * HEMI_AMBIENT_GROUND + fill.color.b * f * HEMI_FILL_GROUND + pb);
-  hemisphere.intensity = 1;
-}
-
-export function createSectorPaletteRig(scene, ambientLight, keyLight, rimLight, fillLight, hemisphere = null) {
-  const rig = {
-    scene,
-    lights: { ambient: ambientLight, key: keyLight, rim: rimLight, fill: fillLight, hemisphere },
-    keyOffset: keyLight.position.clone().sub(keyLight.target.position),
-    rimPosition: rimLight.position.clone(),
-    skyAngle: null,
-    blendKey: false,
-    fold() { foldSectorRigHemisphere(rig); },
-    start: createSectorPaletteFrame(),
-    target: createSectorPaletteFrame(),
-    elapsed: 0,
-    active: false,
-  };
-  writeRigToSectorPaletteFrame(rig.start, rig);
-  writeRigToSectorPaletteFrame(rig.target, rig);
-  foldSectorRigHemisphere(rig);
-  return rig;
-}
-
-function applySectorRigDirections(rig) {
-  if (rig.lookKeyOffset) return; // Lagrange's mounted core owns these two directionals.
-  const { key, rim } = rig.lights;
-  key.position.copy(key.target.position).add(rig.keyOffset);
-  rim.position.copy(rig.rimPosition);
-}
-
-function createSectorPaletteFrame() {
-  return {
-    keyOffset: new THREE.Vector3(),
-    rimPosition: new THREE.Vector3(),
-    colors: {
-      ambient: new THREE.Color(),
-      key: new THREE.Color(),
-      rim: new THREE.Color(),
-      fill: new THREE.Color(),
-      fog: new THREE.Color(),
-    },
-    intensities: { ambient: 0, key: 0, rim: 0, fill: 0 },
-    fogDensity: 0,
-  };
-}
-
-function writeRigToSectorPaletteFrame(frame, rig) {
-  frame.keyOffset.copy(rig.keyOffset);
-  frame.rimPosition.copy(rig.rimPosition);
-  frame.colors.ambient.copy(rig.lights.ambient.color);
-  frame.colors.key.copy(rig.lights.key.color);
-  frame.colors.rim.copy(rig.lights.rim.color);
-  frame.colors.fill.copy(rig.lights.fill.color);
-  frame.colors.fog.copy(rig.scene.fog.color);
-  frame.intensities.ambient = rig.lights.ambient.intensity;
-  frame.intensities.key = rig.lights.key.intensity;
-  frame.intensities.rim = rig.lights.rim.intensity;
-  frame.intensities.fill = rig.lights.fill.intensity;
-  frame.fogDensity = rig.scene.fog.density;
-}
-
-// `lighting` is the authored per-sector rig from sectorVisualProfiles (e.g. Helios asks for
-// ambient 0.15 / key 3.2 — deep-space blacks under a hard sun). Before this took a parameter every
-// sector rendered the same global SECTOR_LIGHT_INTENSITIES (ambient 0.85 / key 1.7), i.e. a flat
-// ~5.7x-too-bright ambient wash with a weak key, which is exactly the "no convincing environmental
-// key source, weak rim separation" note that independent review kept returning. The lerp machinery
-// already interpolated intensities per frame; only the source of the numbers was hardcoded.
-function writePaletteToSectorPaletteFrame(frame, palette, lighting = null) {
-  frame.colors.ambient.setHex(authoredLightColor(lighting, 'ambientColor', palette.ambient));
-  frame.colors.key.setHex(authoredLightColor(lighting, 'keyColor', palette.key));
-  frame.colors.rim.setHex(authoredLightColor(lighting, 'rimColor', palette.rim));
-  frame.colors.fill.setHex(authoredLightColor(lighting, 'fillColor', palette.fill));
-  frame.colors.fog.setHex(palette.fog);
-  frame.intensities.ambient = authoredIntensity(lighting, 'ambient');
-  frame.intensities.key = authoredIntensity(lighting, 'key');
-  frame.intensities.rim = authoredIntensity(lighting, 'rim');
-  frame.intensities.fill = authoredIntensity(lighting, 'fill');
-  frame.fogDensity = palette.fogDensity;
-}
-
-function authoredIntensity(lighting, channel) {
-  const authored = lighting && Number(lighting[channel]);
-  return Number.isFinite(authored) && authored >= 0 ? authored : SECTOR_LIGHT_INTENSITIES[channel];
-}
-
-// Per-sector mood lives in tinted rig colours (sectorVisualProfiles `lighting.*Color`) while the
-// palette class still owns nebula/dust. Missing or malformed channels inherit the palette hex.
-function authoredLightColor(lighting, channel, fallback) {
-  const authored = lighting && Number(lighting[channel]);
-  return Number.isFinite(authored) ? (Math.floor(authored) & 0xffffff) : fallback;
-}
-
-function applySectorPaletteFrame(rig, frame) {
-  rig.lights.ambient.color.copy(frame.colors.ambient);
-  rig.lights.key.color.copy(frame.colors.key);
-  rig.lights.rim.color.copy(frame.colors.rim);
-  rig.lights.fill.color.copy(frame.colors.fill);
-  rig.scene.fog.color.copy(frame.colors.fog);
-  rig.lights.ambient.intensity = frame.intensities.ambient;
-  rig.lights.key.intensity = frame.intensities.key;
-  rig.lights.rim.intensity = frame.intensities.rim;
-  rig.lights.fill.intensity = frame.intensities.fill;
-  rig.scene.fog.density = frame.fogDensity;
-  foldSectorRigHemisphere(rig);
-}
-
-function lerpSectorPaletteFrame(rig, start, target, t) {
-  rig.lights.ambient.color.lerpColors(start.colors.ambient, target.colors.ambient, t);
-  rig.lights.key.color.lerpColors(start.colors.key, target.colors.key, t);
-  rig.lights.rim.color.lerpColors(start.colors.rim, target.colors.rim, t);
-  rig.lights.fill.color.lerpColors(start.colors.fill, target.colors.fill, t);
-  rig.scene.fog.color.lerpColors(start.colors.fog, target.colors.fog, t);
-  rig.lights.ambient.intensity = lerp(start.intensities.ambient, target.intensities.ambient, t);
-  rig.lights.key.intensity = lerp(start.intensities.key, target.intensities.key, t);
-  rig.lights.rim.intensity = lerp(start.intensities.rim, target.intensities.rim, t);
-  rig.lights.fill.intensity = lerp(start.intensities.fill, target.intensities.fill, t);
-  rig.scene.fog.density = lerp(start.fogDensity, target.fogDensity, t);
-  foldSectorRigHemisphere(rig);
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
-
 // The env rebind visits every material-bearing node in the scene plus parked
 // authored roots and retained LOD levels — ~16k nodes of material fan-out on a
 // mid-flight re-bake. It is per-node idempotent and order-free, so the stepped
@@ -27441,8 +23223,7 @@ const ENV_REBIND_LEDGER_MAX_SKIPS = 2;
 function drainSceneEnvRebindQueue(owner) {
   const queue = owner && owner._envRebindQueue;
   if (!queue || queue.length === 0) return;
-  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const now = renderClockMs;
   const pacedSpent = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
   if (pacedSpent
       && ((owner._envRebindLedgerSkips | 0) < ENV_REBIND_LEDGER_MAX_SKIPS

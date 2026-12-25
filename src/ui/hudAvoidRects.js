@@ -99,10 +99,48 @@ export function seatBelowColumn(columnRects, gap = 10) {
 export const AFTER_LAYOUT_BUDGET_MS = 2;
 const layoutPasses = new WeakMap();
 
+// One-shot sizes for transient flight labels. Read the border box (unscaled
+// by entrance/impact transforms) in the browser's layout delivery, then
+// retire the observation before a placement can change the size again.
+const sizeQueues = new WeakMap();
+export function requestHudSize(el, ready) {
+  const doc = el?.ownerDocument;
+  const Observer = doc?.defaultView?.ResizeObserver;
+  if (typeof Observer !== 'function') return false;
+  let queue = sizeQueues.get(doc);
+  if (!queue) {
+    const pending = new WeakMap();
+    const observer = new Observer(entries => {
+      for (const entry of entries) {
+        const node = entry.target;
+        const apply = pending.get(node);
+        if (!apply) continue;
+        const box = entry.borderBoxSize?.[0] ?? entry.borderBoxSize;
+        const width = box?.inlineSize ?? node.offsetWidth;
+        const height = box?.blockSize ?? node.offsetHeight;
+        if (!(width > 0 && height > 0)) continue;
+        observer.unobserve(node);
+        pending.delete(node);
+        apply(width, height);
+      }
+    });
+    queue = { observer, pending };
+    sizeQueues.set(doc, queue);
+  }
+  if (!queue.pending.has(el)) queue.observer.observe(el, { box: 'border-box' });
+  queue.pending.set(el, ready);
+  return true;
+}
+
+export function cancelHudSize(el) {
+  const queue = sizeQueues.get(el?.ownerDocument);
+  if (queue?.pending.delete(el)) queue.observer.unobserve(el);
+}
+
 function layoutPassFor(doc) {
   let pass = layoutPasses.get(doc);
   if (!pass) {
-    pass = { readers: new Set(), writers: new Set(), queued: false, running: false, framed: false };
+    pass = { readers: new Set(), writers: new Set(), placements: [], queued: false, running: false, framed: false };
     layoutPasses.set(doc, pass);
   }
   return pass;
@@ -122,6 +160,15 @@ function scheduleLayoutPass(doc, pass) {
     pass.queued = false;
     runAfterLayout(doc, pass);
   });
+}
+
+// A seat measured by a reader must move in the same frame, after every other
+// admitted read. Only use this for the final style assignments. Independent
+// work like receipt reflow remains subject to the frame budget below.
+export function writeHudPlacement(doc, apply) {
+  const pass = layoutPasses.get(doc);
+  if (pass?.reading) pass.placements.push(apply);
+  else apply();
 }
 
 export function afterLayout(doc, fn, opts = null) {
@@ -166,7 +213,13 @@ export function runAfterLayout(doc, pass = doc && layoutPasses.get(doc)) {
   };
   try {
     // Re-queue what the budget deferred, behind anything asked for during the pass.
+    pass.reading = true;
     for (const job of runBatch(pass.readers)) pass.readers.add(job);
+    pass.reading = false;
+    for (const place of pass.placements) {
+      try { place(); } catch (_) { /* a detached overlay cannot block its siblings */ }
+    }
+    pass.placements.length = 0;
     for (const job of runBatch(pass.writers)) pass.writers.add(job);
   } finally { pass.running = false; }
   if (pass.readers.size || pass.writers.size) scheduleLayoutPass(doc, pass);
@@ -176,11 +229,11 @@ export function runAfterLayout(doc, pass = doc && layoutPasses.get(doc)) {
 /**
  * The UI frame's read point (uiRoot.frame, before any HUD write): mark this document as frame-driven
  * and run the queued post-layout batch. Avoid-plate rects are refreshed by hudGeometry's own
- * ResizeObserver callback / post-paint task, so there is no snapshot sweep here.
+ * ResizeObserver callback / pre-write read phase, so there is no snapshot sweep here.
  */
 export function pullAfterLayout(doc) {
-  const pass = doc && layoutPasses.get(doc);
-  if (!pass) return false;
+  if (!doc) return false;
+  const pass = layoutPassFor(doc);
   pass.framed = true;
   return pass.queued ? runAfterLayout(doc, pass) : false;
 }

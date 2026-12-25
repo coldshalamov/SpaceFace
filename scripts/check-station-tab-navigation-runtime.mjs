@@ -25,8 +25,9 @@ import { installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/pl
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const START_TIMEOUT_MS = 90000;
+// --layout dumps the initial dock geometry and exits through ordinary server cleanup.
 const FIELD_ONLY = process.argv.includes('--field-only');
-const FIELD_ONLY_COMPLETE = Symbol('station command dock field-only complete');
+const PROBE_COMPLETE = Symbol('station dock probe complete');
 // This check asserts the undock autosave mirror reaches the shared player store, so it is
 // store-dependent: the store is mounted, but on an isolated temp dir (D178) — never the
 // machine's real player save drawer.
@@ -124,6 +125,10 @@ try {
   }, null, { timeout: DOCK_TIMEOUT_MS });
 
   // ---- structure: one dock, six destinations, four actions, a labelled tabpanel ----
+  if (process.argv.includes('--layout')) {
+    console.log(JSON.stringify(await page.evaluate(readLayout), null, 2));
+    throw PROBE_COMPLETE;
+  }
   const shell = await page.evaluate(() => {
     const visible = (el) => {
       if (!el) return false;
@@ -339,7 +344,7 @@ try {
     assert.equal(immediateMarketField?.motionAllowed, true,
       'the production station motion policy should allow the field: ' + JSON.stringify(immediateMarketField));
     console.log('Station command dock production pointer field PASS:', JSON.stringify({ immediateMarketField, marketMotion, shipworksMotion, ledgerMotion }));
-    throw FIELD_ONLY_COMPLETE;
+    throw PROBE_COMPLETE;
   }
   await page.mouse.move(5, 5);
   // pointerleave resets the field synchronously, but the input event itself can sit behind a
@@ -503,7 +508,7 @@ try {
   console.log('Station command dock OK: New Game -> dock -> 7 destinations (pointer + keyboard) -> first-dock handoff -> Departure Check -> undock');
   console.log('Dock target:', dockTarget.stationId);
 } catch (err) {
-  if (err !== FIELD_ONLY_COMPLETE) {
+  if (err !== PROBE_COMPLETE) {
     if (typeof issues !== 'undefined' && issues) console.error('Captured page issues during run:', issues.issues);
     throw err;
   }
@@ -514,6 +519,51 @@ try {
 }
 
 // ---- helpers ----
+function readLayout() {
+  const pick = (el) => {
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return {
+      tag: el.tagName, cls: el.className, id: el.id,
+      display: cs.display, visibility: cs.visibility, opacity: cs.opacity,
+      hidden: !!el.hidden, rect: { x: r.x, y: r.y, w: r.width, h: r.height },
+      gridArea: cs.gridArea, position: cs.position, overflow: cs.overflow,
+    };
+  };
+  const screen = document.querySelector('[data-screen="station"]');
+  const panel = document.querySelector('[data-screen="station"] #sx-panel');
+  const app = document.querySelector('[data-screen="station"] .sx-app');
+  const rootEl = panel ? panel.closest('.k-screen') : null;
+  return {
+    url: location.href,
+    viewport: { w: innerWidth, h: innerHeight },
+    screen: pick(screen), rootEl: pick(rootEl), app: pick(app), panel: pick(panel),
+    appChildren: app ? [...app.children].map((c) => pick(c)) : null,
+    screenParent: screen ? pick(screen.parentElement) : null,
+    cs: app ? { display: getComputedStyle(app).display, gridTemplateRows: getComputedStyle(app).gridTemplateRows, height: getComputedStyle(app).height } : null,
+    sheets: ['sx-fh-tokens', 'sx-fh-css', 'sx-station-css', 'sx-station-orbital-css'].map((id) => {
+      const l = document.getElementById(id);
+      let rules = -1;
+      try { rules = l && l.sheet ? l.sheet.cssRules.length : -1; } catch (e) { rules = 'err'; }
+      return { id, present: !!l, ready: !!(l && l.sheet), rules };
+    }),
+    vitals: [...document.querySelectorAll('[data-screen="station"] .sxb-vital')].map((v) => {
+      const head = v.querySelector('.sxb-vital__head');
+      const track = v.querySelector('.sxb-vital__track');
+      const value = v.querySelector('.sxb-vital__value');
+      return {
+        kind: v.className,
+        vitalW: v.getBoundingClientRect().width,
+        headW: head ? head.getBoundingClientRect().width : 0,
+        headMin: head ? getComputedStyle(head).minWidth : '',
+        trackW: track ? track.getBoundingClientRect().width : 0,
+        valueW: value ? value.getBoundingClientRect().width : 0,
+      };
+    }),
+  };
+}
+
 async function domClick(page, selector) {
   const ok = await page.evaluate((sel) => {
     const el = document.querySelector(sel);

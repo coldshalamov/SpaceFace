@@ -66,29 +66,19 @@ export function createPl179KesslersNumber() {
   return {
     name: 'plantsPl179',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._accum = 0;
       this._restSince = null;
       this._lastReadNightKey = null;   // `${dayIndex}` — one read per night
       this._lastExtraNightKey = null;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => { this._restSince = null; });
       on('save:loaded', () => { this._restSince = null; });
       on('game:newGame', () => { this._restSince = null; this._lastReadNightKey = null; });
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._restSince = null;
       this._accum = 0;
     },

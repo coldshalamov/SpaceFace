@@ -1,5 +1,5 @@
 {
-  "saveVersion": 39,
+  "saveVersion": 40,
   "sectionVersions": {
     "aceMemory": 1,
     "aftermathWrecks": 1,
@@ -566,6 +566,7 @@
       "player.researchPoints: number",
       "player.researchedNodes: array",
       "player.salvageRights: number",
+      "player.shopGoal: null",
       "player.stationLife.deeds.sector_helios_prime.encounterId: string",
       "player.stationLife.deeds.sector_helios_prime.outcome: string",
       "player.stationLife.deeds.sector_helios_prime.sectorId: string",

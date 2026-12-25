@@ -39,18 +39,11 @@ export function createPl125UnderPaint() {
   return {
     name: 'plantsPl125',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._revealed = false;
       this._lastRevealAt = -Infinity;
       this._hullSample = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('sector:exit', () => { this._hullSample = null; });
       on('save:loaded', () => { this._revealed = false; this._hullSample = null; });

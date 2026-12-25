@@ -25,7 +25,6 @@
 //   nothing runs while docked (dock:range is only the relay seam).
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
@@ -81,41 +80,20 @@ export const carriedWordPlant = {
   modes: ['flight'],
   name: 'plants302',
 
+  ...encounter.traffic,
+  _memoryCap: CARRIED_WORD_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
+    const on = encounter.beginTraffic(this, ctx);
     this._podScratch = [];
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
     on('cargo:jettisoned', (p) => this._onJettisoned(p));
     on('dock:range', (p) => this._onDockRange(p));
     on('entity:killed', (p) => this._onKilled(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const hauler = this._entity(enc.haulerId);
     const player = this._player();
     if (!hauler || hauler.alive === false) { this._memory.delete('enc'); return; }
@@ -130,15 +108,7 @@ export const carriedWordPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
 
   _nearestStationDist(pos) {
     const s = this.state;
@@ -151,12 +121,6 @@ export const carriedWordPlant = {
       if (dist < best) best = dist;
     }
     return best;
-  },
-
-  _capMemory() {
-    while (this._memory.size >= CARRIED_WORD_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
   },
 
   _onSectorEnter(p) {
@@ -297,19 +261,13 @@ export const carriedWordPlant = {
     this.bus.emit(CARRIED_WORD_EVENT, { kind: 'hauler_dead', hullId: p.id, t: this._now() });
   },
 
-  _remove: encounter.removeOwned,
-
   _sweepExpired(now) {
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
     const enc = this._memory.get('enc');
     if (enc && this._entity(enc.haulerId) == null) this._memory.delete('enc');
     const gossip = this._memory.get('smearGossip');
     if (gossip && now >= gossip.until) this._memory.delete('smearGossip');
   },
-
-  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();
@@ -333,7 +291,4 @@ export const carriedWordPlant = {
     }
     this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

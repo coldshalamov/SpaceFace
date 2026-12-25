@@ -102,14 +102,20 @@ test('a worker brakes real inward field momentum while turning, then escapes und
     'the pilot counters the inward impulse rather than boosting it through the turn');
 });
 
-test('boost hysteresis uses restored V3 state and loaded work hulls keep their cargo restriction', () => {
-  const h = worker();
+test('boost hysteresis uses restored V3 state and loaded work hulls keep their cargo restriction', t => {
+  const h = worker(), second = worker();
+  t.after(() => { h.sim.dispose(); second.sim.dispose(); });
   const { ship, threat, jobs, entry } = h;
   const aim = Math.atan2(ship.pos.z - threat.pos.z, ship.pos.x - threat.pos.x);
   ship.rot = aim - Math.acos(0.94);
   ship.data.propulsionRuntime = { previousBoost: true, cmdThrottle: 1, cmdStrafe: 0 };
-  const restored = JSON.parse(JSON.stringify(ship));
-  jobs._drive(entry, ship); jobs._drive(entry, restored);
+  // The helm accepts only a live occupant. Restore into the same seeded
+  // worker in a second world instead of submitting a detached clone.
+  const restored = second.ship;
+  restored.rot = ship.rot;
+  restored.data = JSON.parse(JSON.stringify(ship.data));
+  jobs._drive(entry, ship);
+  second.jobs._drive(second.entry, restored);
   assert.equal(ship.data.intent.boost, true, 'small corrections retain an already established burn');
   assert.deepEqual(restored.data.intent, ship.data.intent, 'serialized motor state reconstructs the same decision');
   ship.data.propulsionRuntime.previousBoost = false;

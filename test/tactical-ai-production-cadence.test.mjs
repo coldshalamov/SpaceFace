@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
+import { RulesOfEngagement } from '../src/ai/doctrine.js';
+import { combatAI, idleActionPort, ship } from './helpers/aiCadence.mjs';
 import { COHORT_RECIPE_RIVER } from '../src/ai/fodderCohort.js';
 import { shouldRunOnTick } from '../src/core/activityScheduler.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
@@ -96,7 +97,9 @@ test('off-table passive tactical actors sleep while near and hostile actors stay
 
 test('skipped decision ticks revoke cached fire immediately when the live target dies', () => {
   const target = ship(1, 0, 320);
-  const attacker = ship(2, 1, 0, combatAI());
+  const attacker = ship(2, 1, 0, {
+    ...combatAI(), approachTelegraph: 'engine_flare', noFireResponseWindowS: 1,
+  });
   const state = {
     tick: 120,
     playerId: target.id,
@@ -207,16 +210,6 @@ function actionPort() {
   };
 }
 
-function idleActionPort() {
-  return {
-    list() { return []; },
-    canStart() { return { ok: false, reason: 'idle_fixture' }; },
-    start() { return null; },
-    status() { return 'idle'; },
-    interrupt() { return true; },
-  };
-}
-
 function idleSensorFrame(entity, tick) {
   return {
     tick,
@@ -240,49 +233,6 @@ function idleSensorFrame(entity, tick) {
     },
     contacts: [],
     events: [],
-  };
-}
-
-function ship(id, team, x, ai = null) {
-  return {
-    id,
-    type: 'ship',
-    alive: true,
-    team,
-    factionId: team === 1 ? 'faction_reach' : 'faction_free',
-    pos: { x, z: 0 },
-    vel: { x: 0, z: 0 },
-    rot: 0,
-    radius: 12,
-    data: {
-      ...(ai ? { ai } : {}),
-      intent: { fire: false },
-      combat: {},
-      weapons: [{ projSpeed: 420 }],
-    },
-  };
-}
-
-function combatAI() {
-  return {
-    passive: false,
-    lawful: false,
-    forcePlayerTarget: true,
-    hostileTeams: [0],
-    motive: 'assigned_interdiction',
-    engagementTrigger: 'authorized_hostile_spawn',
-    zoneId: 'zone_ceres_belt',
-    approachTelegraph: 'engine_flare',
-    noFireResponseWindowS: 1,
-    combatDoctrineId: 'interceptor_flyby',
-    activity: normalizeActivity({
-      kind: ActivityKind.ATTACK_RUN,
-      reason: 'test_attack_run',
-      anchor: { x: 0, z: 0 },
-      leashRadius: 2200,
-      startedTick: 0,
-    }),
-    roe: RulesOfEngagement.WEAPONS_FREE,
   };
 }
 

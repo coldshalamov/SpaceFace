@@ -41,7 +41,7 @@ export const HITCH_BROWSER_REPORT_LIMIT = 3;
 const COST_RING_SIZE = 1800;
 const HOST_MEMORY_POLL_MS = 1000;
 const REPORT_MAX_BROWSER_CHARS = 12 * 1024 * 1024;
-const PROOF_LANES = ['renderPrepareMs', 'renderDrawMs', 'vfxMs', 'feelMs', 'uiMs', 'applyMs', 'drawCalls', 'programSwitches',
+const PROOF_LANES = ['renderPrepareMs', 'renderDrawMs', 'renderPostMs', 'callbackMs', 'idleOrGpuWaitMs', 'workerStepsMs', 'vfxMs', 'feelMs', 'uiMs', 'applyMs', 'drawCalls', 'programSwitches',
   'materialSwitches'];
 // Launch rows in the proof: the first eight launches of the page, the cold one always among them.
 const LAUNCH_ROW_LIMIT = 8;
@@ -265,6 +265,9 @@ export function ensureHitchRecorder(state, options = {}) {
   let lastSaveResult = null;
   let lastProgramCount = -1;
   let hostMemoryMB = 0;
+  const processes = Object.create(null);
+  const memoryCheckpoints = [];
+  let workerHeapMiB = null;
   let hostMemoryLastPollAtMs = -Infinity;
   let hostMemoryPollPending = false;
   let spawnSecond = -1;
@@ -586,16 +589,18 @@ export function ensureHitchRecorder(state, options = {}) {
   }
 
   function noteLongTask(type, entry) {
-    if (entry.duration < LONG_GAP_MS / 2) return;
+    if (entry.duration < 50) return;
     if (longTasks.length === 128) longTasks.shift();
     const row = { at: entry.startTime, ms: entry.duration };
     if (type === 'long-animation-frame') {
+      row.renderStartMs = entry.renderStart > 0 ? entry.renderStart - entry.startTime : null;
+      row.layoutStartMs = entry.styleAndLayoutStart > 0 ? entry.styleAndLayoutStart - entry.startTime : null;
       row.script = null;
       row.scriptMs = 0;
       for (const script of entry.scripts || []) {
         if (script.duration <= row.scriptMs) continue;
         row.scriptMs = script.duration;
-        row.script = safeString(`${script.invoker || ''} ${script.sourceFunctionName || ''} ${String(script.sourceURL || '').split('/').pop()}`.trim());
+        row.script = safeString(`${script.invoker || ''} ${script.sourceFunctionName || ''} ${String(script.sourceURL || '').split(/[?#]/, 1)[0].split('/').pop()}`.trim());
       }
     }
     longTasks.push(row);
@@ -648,6 +653,7 @@ export function ensureHitchRecorder(state, options = {}) {
     const gpu = {
       status: gpuSource?.status ?? 'unavailable',
       vendorTier: state.render?.gpu?.tier ?? null,
+      byMode: gpuSource?.getModeSummary?.() ?? null,
       passes: gpuSource ? gpuSource.getSplitSummary(retiredGpuSummary) : retiredGpuSummary,
     };
     const order = rankedHitches();
@@ -717,6 +723,10 @@ export function ensureHitchRecorder(state, options = {}) {
           p99Ms: timingPercentile(frameTiming, 0.99),
         },
         cpuLanes,
+        processes: structuredClone(processes),
+        memoryCheckpoints: memoryCheckpoints.slice(),
+        longAnimationFrames: longTasks.filter(t => t.script !== undefined)
+          .map(({ at, ...task }) => ({ ...task, atMs: Math.round(at - ringStartedAtMs) })),
         launches: copyLaunchRows(),
         gpu,
         worldPace: worstTicksPerSecond === null ? null : worstTicksPerSecond / 60,
@@ -1001,12 +1011,45 @@ export function ensureHitchRecorder(state, options = {}) {
       .then(() => shell.perfMetrics())
       .then((rows) => {
         if (Array.isArray(rows)) {
-          const kib = rows.reduce((sum, row) => sum + (Number.isFinite(row?.workingSetKiB) ? row.workingSetKiB : 0), 0);
-          if (kib > 0) hostMemoryMB = kib / 1024;
+          const current = Object.create(null);
+          let total = 0;
+          for (const row of rows) {
+            if (!Number.isFinite(row?.workingSetKiB)) continue;
+            const type = row.type || 'Other';
+            const mib = row.workingSetKiB / 1024;
+            total += mib;
+            current[type] = (current[type] || 0) + mib;
+            processes[type] ??= { currentMiB: 0, peakMiB: 0 };
+          }
+          for (const [type, stats] of Object.entries(processes)) {
+            stats.currentMiB = current[type] || 0;
+            stats.peakMiB = Math.max(stats.peakMiB, stats.currentMiB);
+          }
+          if (total > 0) hostMemoryMB = total;
         }
       })
       .catch(() => {})
       .finally(() => { hostMemoryPollPending = false; });
+  }
+
+  function noteMemory(sample, now) {
+    pollHostMemory(now);
+    if (Number.isFinite(sample.workerHeapMiB)) workerHeapMiB = sample.workerHeapMiB;
+    const mode = state.mode, door = state.run?.kind, docked = !!state.ui?.docked;
+    const last = memoryCheckpoints.at(-1);
+    if (last && last.mode === mode && last.door === door && last.docked === docked) return;
+    const info = state.render?.diagnostics?.info;
+    if (memoryCheckpoints.length === 32) memoryCheckpoints.shift();
+    // Sampled counters only. Do not force a GC, re-enumerate textures or wait
+    // for IPC on a door transition. Missing platform data stays missing.
+    memoryCheckpoints.push({
+      atMs: Math.round(now - ringStartedAtMs), mode, door, docked,
+      mainHeapMiB: ringLastHeapMB >= 0 ? ringLastHeapMB : null, workerHeapMiB,
+      rendererRssMiB: processes['Tab']?.currentMiB ?? processes.Renderer?.currentMiB ?? null,
+      gpuRssMiB: processes.GPU?.currentMiB ?? null,
+      geometries: info?.memory?.geometries ?? null, textures: info?.memory?.textures ?? null,
+      programs: sample.programCount ?? null,
+    });
   }
 
   async function writeReport(filename, text, meta) {
@@ -1023,7 +1066,6 @@ export function ensureHitchRecorder(state, options = {}) {
   // ride into the frame-truth trace row, and a 750 ms frame arms the full report.
   function noteFrameDetail(sample, hitchMs, started, enteredAt) {
     rollRateCounters(started);
-    pollHostMemory(started);
     if (!(shell && typeof shell.perfMetrics === 'function') && Number.isFinite(sample.heapMB)) {
       hostMemoryMB = sample.heapMB;
     } else if (!(hostMemoryMB > 0) && Number.isFinite(sample.heapMB)) {
@@ -1164,6 +1206,7 @@ export function ensureHitchRecorder(state, options = {}) {
         Number.isFinite(sample.callbackMs) ? sample.callbackMs : 0,
       );
       updateGpuSource();
+      noteMemory(sample, started);
       noteRingFrame(sample, hitchMs, started);
       noteProofFrame(sample, started);
       noteLongGap(sample);

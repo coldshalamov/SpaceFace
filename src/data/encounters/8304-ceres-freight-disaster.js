@@ -12,6 +12,7 @@
 //     while the window runs; the scene settles when their work is done (or the window ends).
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
+import { isAlive } from '../../core/entityIndexRead.js';
 
 export const encounterOrder = 8304;
 export const trigger = deepFreeze({
@@ -58,10 +59,6 @@ function entityById(state, id) {
   return state.entities.get(id) || null;
 }
 
-function alive(ent) {
-  return !!ent && ent.alive !== false;
-}
-
 function tick60(now) { return Math.round(now * 60); }
 
 function holdAt(ent, live, now, reason) {
@@ -106,7 +103,7 @@ function release(live, id) {
 }
 
 function label(ent, text) {
-  if (!alive(ent)) return;
+  if (!isAlive(ent)) return;
   ent.data = ent.data || {};
   ent.data.scanLabel = text;
 }
@@ -160,7 +157,7 @@ function spilledPod(state, w, podId) {
   if (!rec || rec.fate) return null;
   if (podId === w.playerLatchedPodId) return null;
   const pod = entityById(state, podId);
-  return alive(pod) ? pod : null;
+  return isAlive(pod) ? pod : null;
 }
 
 /** Nearest pod still adrift in the spill (not worked, not on the player's line). */
@@ -188,7 +185,7 @@ function assignToPod(d, live, state, w, ent, assignments, reason) {
   assignments[ent.id] = pod ? pod.id : null;
   if (!pod) {
     const captain = entityById(state, w.captainId);
-    const home = alive(captain) ? captain.pos : w.sceneCenter;
+    const home = isAlive(captain) ? captain.pos : w.sceneCenter;
     setEntityDoctrine(ent, {
       activity: {
         kind: ActivityKind.TRANSIT, reason,
@@ -227,7 +224,7 @@ function securePod(pod, carrier, fate) {
 function workTheSpill(d, live, state, w) {
   for (const id of w.workerIds) {
     const worker = entityById(state, id);
-    if (!alive(worker)) continue;
+    if (!isAlive(worker)) continue;
     const pod = assignToPod(d, live, state, w, worker, w.tenderPod, 'the_ceres_freight_disaster:workers_recovering');
     if (!pod || dist(worker.pos, pod.pos) > CERES_FREIGHT_DISASTER.grabWu) continue;
     const rec = podRecord(w, pod.id);
@@ -240,7 +237,7 @@ function workTheSpill(d, live, state, w) {
   for (const id of w.raiderIds) {
     if (w.raiderDrivenOff[id] || w.raiderDeparted[id]) continue;
     const raider = entityById(state, id);
-    if (!alive(raider)) continue;
+    if (!isAlive(raider)) continue;
     const pod = assignToPod(d, live, state, w, raider, w.raiderPod, 'the_ceres_freight_disaster:raiders_sorting_the_spill');
     if (!pod || dist(raider.pos, pod.pos) > CERES_FREIGHT_DISASTER.grabWu) continue;
     const rec = podRecord(w, pod.id);
@@ -256,12 +253,12 @@ function workTheSpill(d, live, state, w) {
 function finishAssignments(d, live, state, w) {
   for (const id of w.workerIds) {
     const worker = entityById(state, id);
-    if (alive(worker)) assignToPod(d, live, state, w, worker, w.tenderPod, 'the_ceres_freight_disaster:workers_recovering');
+    if (isAlive(worker)) assignToPod(d, live, state, w, worker, w.tenderPod, 'the_ceres_freight_disaster:workers_recovering');
   }
   for (const id of w.raiderIds) {
     if (w.raiderDrivenOff[id] || w.raiderDeparted[id]) continue;
     const raider = entityById(state, id);
-    if (!alive(raider)) continue;
+    if (!isAlive(raider)) continue;
     if (!assignToPod(d, live, state, w, raider, w.raiderPod, 'the_ceres_freight_disaster:raiders_sorting_the_spill')) {
       boltAway(raider, live, d.now(), (d.player() || {}).pos, 'the_ceres_freight_disaster:raiders_dry');
     }
@@ -286,7 +283,7 @@ function settle(d, live, state, outcome, podId) {
     // Reached only on a real outcome (every raider destroyed or driven off): the survivors
     // are already breaking away; captain and tenders stay on the spill, tenders still working.
     for (const raider of raiders) {
-      if (!alive(raider)) continue;
+      if (!isAlive(raider)) continue;
       if (!w.raiderDrivenOff[raider.id]) {
         label(raider, 'REACH RAIDER — SEEN OFF THE SPILL, BREAKING AWAY');
         boltAway(raider, live, d.now(), awayFrom, 'the_ceres_freight_disaster:raiders_seen_off');
@@ -297,7 +294,7 @@ function settle(d, live, state, outcome, podId) {
     for (const worker of workers) label(worker, 'DMC TENDER — RECOVERING THE PODS');
     finishAssignments(d, live, state, w);
     release(live, w.captainId);
-    for (const worker of workers) if (alive(worker)) release(live, worker.id);
+    for (const worker of workers) if (isAlive(worker)) release(live, worker.id);
   } else if (outcome === 'stolen') {
     d.grant(CERES_FREIGHT_DISASTER.stealPayCr, 'the_ceres_freight_disaster:pod_taken');
     d.rep(CAPTAIN_FACTION, CERES_FREIGHT_DISASTER.repStolenMts, 'the_ceres_freight_disaster_stolen');
@@ -309,19 +306,19 @@ function settle(d, live, state, outcome, podId) {
     label(pod, 'SPILLED POD — HAULED CLEAR OF THE SPILL ON THE REGISTRY LINE');
     // The captain breaks station in disgust; the tenders run at what is left of the spill;
     // the raiders lose the prize they made for and withdraw.
-    if (alive(captain)) {
+    if (isAlive(captain)) {
       label(captain, 'MTS FREIGHTER — A POD GONE, CAPTAIN RAISING THE CLAIM');
       boltAway(captain, live, d.now(), awayFrom, 'the_ceres_freight_disaster:captain_claiming');
       release(live, w.captainId);
     }
     for (const worker of workers) {
-      if (!alive(worker)) continue;
+      if (!isAlive(worker)) continue;
       label(worker, 'DMC TENDER — POD TAKEN UNDER THEIR NOSES');
     }
     finishAssignments(d, live, state, w);
-    for (const worker of workers) if (alive(worker)) release(live, worker.id);
+    for (const worker of workers) if (isAlive(worker)) release(live, worker.id);
     for (const raider of raiders) {
-      if (!alive(raider)) continue;
+      if (!isAlive(raider)) continue;
       label(raider, 'REACH RAIDER — THE PRIZE WENT TO THE REGISTRY');
       boltAway(raider, live, d.now(), awayFrom, 'the_ceres_freight_disaster:raiders_beaten_to_it');
       release(live, raider.id);
@@ -332,8 +329,8 @@ function settle(d, live, state, outcome, podId) {
     for (const worker of workers) label(worker, 'DMC TENDER — FREIGHTER DOWN, PODS ADRIFT');
     for (const raider of raiders) label(raider, 'REACH RAIDER — WORKING THE WRECKAGE');
     finishAssignments(d, live, state, w);
-    for (const worker of workers) if (alive(worker)) release(live, worker.id);
-    for (const raider of raiders) if (alive(raider)) release(live, raider.id);
+    for (const worker of workers) if (isAlive(worker)) release(live, worker.id);
+    for (const raider of raiders) if (isAlive(raider)) release(live, raider.id);
   } else if (outcome === 'overrun') {
     // Signed on as guard, window closed with raiders still on the spill: no fee is wired.
     d.rep(CAPTAIN_FACTION, CERES_FREIGHT_DISASTER.repLostMts, 'the_ceres_freight_disaster_overrun');
@@ -343,16 +340,16 @@ function settle(d, live, state, outcome, podId) {
     for (const raider of raiders) label(raider, 'REACH RAIDER — STILL ON THE PODS');
     finishAssignments(d, live, state, w);
     release(live, w.captainId);
-    for (const worker of workers) if (alive(worker)) release(live, worker.id);
-    for (const raider of raiders) if (alive(raider)) release(live, raider.id);
+    for (const worker of workers) if (isAlive(worker)) release(live, worker.id);
+    for (const raider of raiders) if (isAlive(raider)) release(live, raider.id);
   } else { // left — the parties worked the spill without the registry; jobs persist past resolve
     label(captain, 'MTS FREIGHTER — LEFT TO SORT THE SPILL');
     for (const worker of workers) label(worker, 'DMC TENDER — STILL RECOVERING THE PODS');
     for (const raider of raiders) label(raider, 'REACH RAIDER — STILL WORKING THE PODS');
     finishAssignments(d, live, state, w);
     release(live, w.captainId);
-    for (const worker of workers) if (alive(worker)) release(live, worker.id);
-    for (const raider of raiders) if (alive(raider)) release(live, raider.id);
+    for (const worker of workers) if (isAlive(worker)) release(live, worker.id);
+    for (const raider of raiders) if (isAlive(raider)) release(live, raider.id);
   }
   return d.resolve(live, outcome, { speak: true });
 }
@@ -480,7 +477,7 @@ export const runtime = Object.freeze({
       const player = d.player();
       for (const id of w.raiderIds) {
         const raider = entityById(state, id);
-        if (!alive(raider) || w.raiderDrivenOff[id] || w.raiderDeparted[id]) continue;
+        if (!isAlive(raider) || w.raiderDrivenOff[id] || w.raiderDeparted[id]) continue;
         label(raider, 'REACH RAIDER — IN HOT ON THE GUARD');
         goHotOnPlayer(raider, live, d.now(), 'the_ceres_freight_disaster:raiders_in_hot', player && player.id);
       }
@@ -536,7 +533,7 @@ export const runtime = Object.freeze({
         // Released inside the spill: nothing happened. Released already hauled clear:
         // the theft was physically complete before the line parted — settle it now.
         const pod = entityById(state, payload.targetId);
-        if (alive(pod) && dist(pod.pos, w.sceneCenter) >= CERES_FREIGHT_DISASTER.haulClearWu) {
+        if (isAlive(pod) && dist(pod.pos, w.sceneCenter) >= CERES_FREIGHT_DISASTER.haulClearWu) {
           return settle(d, live, state, 'stolen', payload.targetId);
         }
         w.playerLatchedPodId = null;
@@ -550,7 +547,7 @@ export const runtime = Object.freeze({
       if (player && payload.attackerId != null && payload.attackerId !== player.id) return;
       if (!(Number(payload.applied ?? payload.amount ?? 1) > 0)) return;
       const raider = entityById(state, payload.targetId);
-      if (!alive(raider) || w.raiderDrivenOff[raider.id] || w.raiderDeparted[raider.id]) return;
+      if (!isAlive(raider) || w.raiderDrivenOff[raider.id] || w.raiderDeparted[raider.id]) return;
       w.raiderDrivenOff[raider.id] = true;
       label(raider, 'REACH RAIDER — SEEN OFF THE SPILL, BREAKING AWAY');
       boltAway(raider, live, d.now(), (player || {}).pos, 'the_ceres_freight_disaster:raiders_seen_off');
@@ -562,7 +559,7 @@ export const runtime = Object.freeze({
     const w = live.data && live.data.ceresFreightDisaster;
     if (!w || w.settled || live.phase === 'done') return;
     const captain = entityById(state, w.captainId);
-    if (!alive(captain)) {
+    if (!isAlive(captain)) {
       // The freighter is gone — shot down or broken up. The spill belongs to whoever is left.
       return settle(d, live, state, 'freight_lost');
     }
@@ -578,14 +575,14 @@ export const runtime = Object.freeze({
     // STOLEN only when the pod body is physically clear of the spill on the player's line.
     if (w.playerLatchedPodId != null) {
       const pod = entityById(state, w.playerLatchedPodId);
-      if (alive(pod) && dist(pod.pos, w.sceneCenter) >= CERES_FREIGHT_DISASTER.haulClearWu) {
+      if (isAlive(pod) && dist(pod.pos, w.sceneCenter) >= CERES_FREIGHT_DISASTER.haulClearWu) {
         return settle(d, live, state, 'stolen', w.playerLatchedPodId);
       }
     }
     // DEFENDED only on a real outcome: every raider destroyed or driven off the spill.
-    const raiderGone = (id) => !alive(entityById(state, id)) || !!w.raiderDrivenOff[id];
+    const raiderGone = (id) => !isAlive(entityById(state, id)) || !!w.raiderDrivenOff[id];
     if (w.raiderIds.every(raiderGone)) {
-      const anyDown = w.raiderIds.some((id) => !alive(entityById(state, id)));
+      const anyDown = w.raiderIds.some((id) => !isAlive(entityById(state, id)));
       const anyDriven = w.raiderIds.some((id) => !!w.raiderDrivenOff[id]);
       if (w.defending || anyDown || anyDriven) return settle(d, live, state, 'defended');
     }

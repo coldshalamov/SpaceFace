@@ -4,6 +4,7 @@
 // operations, while this module derives the transient current phase from that durable record and
 // the saved simulation clock. No timer, random source, or visit-local state can reset the cycle.
 
+import { finite, positive } from '../core/math.js';
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { ANVIL_ORCHARD } from './anvilOrchard.js';
@@ -122,14 +123,6 @@ export const CINDER_SLUICE_TRAFFIC_STAGING_POS = Object.freeze({
 
 const UNREGULATED_CYCLE = Object.freeze({ warningS: 2, surgeS: 7, calmS: 3 });
 const REGULATED_CYCLE = Object.freeze({ warningS: 3, surgeS: 5, calmS: 7 });
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
 
 function operationTimeS(record, operationId, fallback) {
   const completed = record && record.completedOperations && record.completedOperations[operationId];

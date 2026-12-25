@@ -4,6 +4,7 @@
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
 // impulses through queuePhysicsImpulse; never writes credits/heat.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -42,18 +43,11 @@ export const pl11TheFridge = {
   name: 'plants11',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._fridgeId = null;
     this._hotUntil = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('sector:enter', (p) => this._onSectorEnter(p));
     on('physics:impact', (p) => this._onImpact(p));
   },
@@ -82,8 +76,7 @@ export const pl11TheFridge = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._fridgeId = null;

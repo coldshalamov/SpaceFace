@@ -1,3 +1,5 @@
+import { clamp } from '../../core/math.js';
+
 /**
  * CX-086 — Presentation-only hull banking into turns (up to 25°).
  *
@@ -102,4 +104,3 @@ export function integrateHullBank(currentRad, targetRad, dt, authority = 1) {
   return clamp(next, -MAX_HULL_BANK_RAD, MAX_HULL_BANK_RAD);
 }
 
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }

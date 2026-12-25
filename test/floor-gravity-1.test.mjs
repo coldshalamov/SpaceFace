@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { BODY_ALL } from '../src/core/rapierBodyIO.js';
 import { articulatedColliderRadius } from '../src/core/articulatedColliderBounds.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
@@ -103,6 +104,29 @@ test('law off: no floor, no gravity, every body stays in the plane', async () =>
     run(owner, [r], 1);
     assert.equal(owner.records.get(1).floorBody, false);
     assert.equal(r.pos.y ?? 0, 0);
+  } finally { owner.dispose(); }
+});
+
+test('an airborne floor load reads one complete solver row on each side of the solve', async () => {
+  const load = rock(1, 6, 0, 0);
+  load.pos.y = 1;
+  load.vel.x = 20;
+  const owner = await world([load]);
+  try {
+    const rec = owner.records.get(load.id);
+    const io = owner._batchIO, reads = [];
+    owner._batchIO = {
+      ...io,
+      readRow(world, handles, row, data, mask) {
+        if (handles[row] === rec.body.handle) reads.push([data === owner._bodyTable.pred, mask]);
+        io.readRow(world, handles, row, data, mask);
+      },
+    };
+    owner.step(DT);
+    assert.deepEqual(reads, [[true, BODY_ALL], [false, BODY_ALL]]);
+    assert.equal(load.pos.y, rec.body.translation().y);
+    assert.equal(load.vel.y, rec.body.linvel().y);
+    assert.equal(load.quat.w, rec.body.rotation().w);
   } finally { owner.dispose(); }
 });
 

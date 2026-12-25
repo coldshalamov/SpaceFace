@@ -1,3 +1,4 @@
+import { clamp01 } from '../core/math.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 
 export const THREAT_EAR_CAP = 6;
@@ -11,8 +12,6 @@ export const LOCKING_GUN_UNKNOWN_RECIPE = 'sfx_wpn_unclassified';
  *  cutoff — redundant timbre over pan, so front/rear survives on one mono speaker.
  *  Front lockers keep full pitch; stereo pan is unchanged. */
 export const THREAT_EAR_REAR_PITCH_RATE = 0.82;
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 /**
  * Ship-local bearing of a hostile locking you, but only in the band the ordinary

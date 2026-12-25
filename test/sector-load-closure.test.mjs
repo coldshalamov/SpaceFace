@@ -186,7 +186,13 @@ test('every kit and wreck body any seed can place in a sector is in that sector\
 test('Helios (no wreck field by rule) loads no wreck bodies; kill-hulk rosters stay a documented runtime warm', () => {
   const heliosFiles = levelStackFor({ mode: 'adventure', sectorId: 'sector_helios_prime' })
     .flatMap((level) => [...level.files]).map((f) => String(f).toLowerCase());
-  assert.equal(heliosFiles.some((f) => f.includes('place_aftermath_')), false, 'Helios skips the wreck field');
+  // The wreck field stays out; the one deliberate exception is the Strange Cargo dead
+  // ore barge hosting the first heartstone on the Helios road (src/data/strangeCargo.js,
+  // host changed in 4e3b1d7e71). Anything else aftermath-shaped in Helios fails here.
+  assert.deepEqual(
+    [...new Set(heliosFiles.filter((f) => f.includes('place_aftermath_')))],
+    ['places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb'],
+    'Helios skips the wreck field apart from the roadside dead barge');
   // The kill-hulk roster (the hulls a kill can wreck) is warmed by name at runtime (warmKillHulkRoster in the
   // renderer): it depends on what the player kills, not on the sector, so it is not a manifest row.
 });

@@ -58,10 +58,11 @@ export function readWorksBoard({ drill, site, mode, cursor, selected, siteSys, p
 // Without a selection show geology, including diagonal contacts. A selected
 // processor can also sit in an empty hall. The site owner decides eligibility.
 export function classifyWorksBuildSeats({ field, avatar, machines = [], defId = null,
-  cursor = null, placement, canInstall, cols = COLS, rows = ROWS } = {}) {
+  cursor = null, placement, canInstall, cols = COLS, rows = ROWS, byCell = null } = {}) {
   const seats = [];
   const blocked = [];
-  const taken = new Set(machines.map(m => m.row * cols + m.col));
+  const taken = new Set();
+  for (const m of machines) taken.add(m.row * cols + m.col);
   for (let c = 0; c < cols; c++) {
     for (let r = 0; r < rows; r++) {
       const reason = seatBlock(field?.[c]?.[r], avatar, c, r, taken.has(r * cols + c));
@@ -81,17 +82,27 @@ export function classifyWorksBuildSeats({ field, avatar, machines = [], defId = 
       else blocked.push({ c, r, reason: check?.reason || 'blocked' });
     }
   }
+  // The renderer retains this table between surveys. Keep the public row
+  // lists in scan order for other readers.
+  if (byCell) {
+    byCell.fill(null);
+    for (const seat of seats) byCell[seat.r * cols + seat.c] = seat;
+    for (const refusal of blocked) byCell[refusal.r * cols + refusal.c] = refusal;
+  }
   return { seats, blocked };
 }
 
 // The renderer can keep a recent survey of the surrounding cells only while its
 // mark at the cursor still agrees with the current placement.
-export function worksSeatsMatchCursor({ buildDefId, cursor, placement }, { seats, blocked }) {
+export function worksSeatsMatchCursor({ buildDefId, cursor, placement }, { seats, blocked, byCell }) {
   if (!buildDefId || !cursor) return true;
   const here = cell => cell.c === cursor.col && cell.r === cursor.row;
-  if (placement?.ok) return seats.some(here);
-  if (placement?.reason === 'not-hollow') return !seats.some(here) && !blocked.some(here);
-  return blocked.find(here)?.reason === (placement?.reason || 'blocked');
+  const match = byCell && cursor.col >= 0 && cursor.col < COLS && cursor.row >= 0 && cursor.row < ROWS
+    ? byCell[cursor.row * COLS + cursor.col]
+    : seats.find(here) || blocked.find(here);
+  if (placement?.ok) return !!match && !match.reason;
+  if (placement?.reason === 'not-hollow') return !match;
+  return match?.reason === (placement?.reason || 'blocked');
 }
 
 // Reducing flashes keeps machinery moving while suppressing large-area flashes.

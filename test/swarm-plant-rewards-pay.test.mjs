@@ -19,29 +19,7 @@ import { pl61Stowaway, PL61_DISLODGED_EVENT } from '../src/systems/plants/pl61St
 import { pl64TheHeckler, PL64_SILENCED_EVENT } from '../src/systems/plants/pl64TheHeckler.js';
 import { pl70HadEnough, PL70_RETURNED_EVENT } from '../src/systems/plants/pl70HadEnough.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function swarmRun(wave, seed = 4242) {
   const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed });

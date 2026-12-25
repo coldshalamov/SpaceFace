@@ -185,6 +185,7 @@ test('release tail rides the moving hull instead of molting off in space (seed 1
     _entityLocalXZ: { x: 0, z: 0 },
     _frameMembrane: null,
     _productionRcsFirings: [],
+    _presentedRowFor: () => null,
     _rcsSocketObjects: () => null,
     _writeRetroSocketPose: () => false,
     _rcsScaleFor: () => scale,

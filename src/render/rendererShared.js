@@ -34,6 +34,43 @@ export function closeCookStepsIter(iter) {
   try { if (iter && typeof iter.return === 'function') iter.return(); } catch (_) { /* cleanup-only */ }
 }
 
+// Advance one sector's work until the shared slice is spent. A cancelled
+// enter can never resume into the replacement scene or invoke its fallback.
+export function createSectorStepRunner(state, stale, pause, due = pause.due) {
+  return async function run(lane, steps, sync, partial) {
+    try {
+      while (!stale()) {
+        let step;
+        try {
+          step = steps.next();
+        } catch (error) {
+          closeCookStepsIter(steps);
+          steps = null;
+          if (stale()) break;
+          noteLaneFault(state, lane);
+          if (!sync) {
+            laneWarn(state, lane, '[render] keeping the previous opening plan', error);
+            return partial;
+          }
+          laneWarn(state, lane, '[render] sliced work failed, retrying synchronously', error);
+          try { return sync(); }
+          catch (cause) {
+            stormWarn('cook-sync:' + lane, '[render] keeping partial result for ' + lane, cause);
+            return partial;
+          }
+        }
+        if (step.done) {
+          steps = null;
+          return step.value;
+        }
+        if ((!due || due()) && !stale()) await pause(true);
+      }
+    } finally {
+      if (steps) closeCookStepsIter(steps);
+    }
+  };
+}
+
 // Per-lane fault rollup on state.render — O(1) at fault time only. A lane that
 // parks and degrades for N epochs is otherwise invisible to diagnostics (frame
 // counters only cover whole-frame kills); the rollup keeps it observable.

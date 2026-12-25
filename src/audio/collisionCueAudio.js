@@ -2,6 +2,7 @@
 // (FND-STRUCT-SPLIT-AUDIO): the acoustic-mass pitch/loudness law and its tier table.
 // audioSystem keeps a one-line resolveCollisionCue wrapper so its public import does
 // not move.
+import { clamp } from '../core/math.js';
 import { COLLISION_CUE } from '../data/collisionCue.js';
 import {
   IMPACT_PAIR_FAMILIES,
@@ -9,8 +10,6 @@ import {
   reducedMassPitchRate,
   resolveImpactMaterialPair,
 } from './massAwareSound.js';
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 
 const COLLISION_TIER_RECIPES = Object.freeze({
@@ -188,4 +187,3 @@ export function resolveCollisionCue(input) {
     forceU,
   });
 }
-

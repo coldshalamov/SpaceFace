@@ -19,6 +19,7 @@ import { bindDestructiveHold } from './kit/holdVerb.js';
 import { injectMenuSlip } from './orrery/menuSlip.js';
 import { getStage } from './stage.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { restoreFocus } from './restoreFocus.js';
 
 let _openResolver = null;   // tracks the currently-open dialog's resolver so only one is live at a time
 // The value a live dialog resolves on an "away" dismiss (dismissConfirm/Esc/backdrop when a
@@ -41,52 +42,6 @@ function getRoot() {
     (slot || document.getElementById('ui-root') || document.body).appendChild(root);
   }
   return root;
-}
-
-/** Opener is restorable only when still connected, visible, and not inert/disabled. */
-function isRestorableTarget(el) {
-  if (!el || el === document.body || el === document.documentElement) return false;
-  if (!el.isConnected || typeof el.focus !== 'function') return false;
-  if (el.disabled) return false;
-  if (el.hidden) return false;
-  if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return false;
-  if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
-  let p = el.parentNode;
-  while (p && p !== document && p !== document.documentElement && p !== document.body) {
-    if (p.hidden) return false;
-    if (p.getAttribute && p.getAttribute('aria-hidden') === 'true') return false;
-    if (p.style && (p.style.display === 'none' || p.style.visibility === 'hidden')) return false;
-    p = p.parentNode;
-  }
-  return true;
-}
-
-function tryFocus(el) {
-  if (!isRestorableTarget(el)) return false;
-  try {
-    el.focus({ preventScroll: true });
-  } catch (e) {
-    try { el.focus(); } catch (_) { return false; }
-  }
-  return document.activeElement === el;
-}
-
-/** First focusable control in the visible active #screens child (toast/screenManager parity). */
-function tryFocusActiveScreen() {
-  const screens = document.getElementById('screens');
-  if (!screens || screens.style.display === 'none') return false;
-  const kids = screens.children || [];
-  for (let i = 0; i < kids.length; i++) {
-    const screenEl = kids[i];
-    if (!screenEl || screenEl.style.display === 'none') continue;
-    const items = screenEl.querySelectorAll
-      ? screenEl.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
-      : [];
-    for (let j = 0; j < items.length; j++) {
-      if (tryFocus(items[j])) return true;
-    }
-  }
-  return false;
 }
 
 /**
@@ -125,8 +80,8 @@ export function confirm(opts) {
   root._sfConfirmToken = token;
   // A dismissed root keeps pointer-events:none until the next dialog reclaims it.
   root.style.pointerEvents = '';
-  // capture the element that had focus before opening so we can restore it on close
-  const opener = document.activeElement;
+  // A replacement inherits the original opener. Its predecessor's buttons are about to disappear.
+  if (!wasConfirmOpen) root._sfConfirmOpener = document.activeElement;
   // Screen-owned modal: leave body class alone. Confirm-owned (including supersession transfer):
   // remove on our final delayed cleanup only. Inherit chain ownership on supersession —
   // do not treat every supersession as confirm-owned (would strip a screen/dock class).
@@ -304,21 +259,11 @@ export function confirm(opts) {
           if (!screen.hidden && screen.getAttribute('aria-hidden') !== 'true') screen.inert = false;
         }
         root._sfCovered = null;
-        // Validate opener restorability; fall back to first valid control in visible active screen.
-        let restored = false;
-        if (isRestorableTarget(opener)) {
-          try { opener.focus({ preventScroll: true }); }
-          catch (e) {
-            try { opener.focus(); } catch (_) {}
-          }
-          restored = document.activeElement === opener;
-        }
-        if (!restored) tryFocusActiveScreen();
-        // Avoid leaving focus inside the dialog about to be removed.
-        const active = document.activeElement;
-        if (active && root.contains && root.contains(active) && typeof active.blur === 'function') {
-          try { active.blur(); } catch (e) {}
-        }
+        // Restore the opener when still valid, else the first valid control in the visible
+        // active screen; never leave focus inside the dialog about to be removed.
+        const opener = root._sfConfirmOpener;
+        root._sfConfirmOpener = null;
+        restoreFocus([opener], { blurWithin: root });
         if (root.parentNode) root.innerHTML = '';
         root._sfConfirmToken = null;
         if (!hadModalOpen) document.body.classList.remove('ui-modal-open');

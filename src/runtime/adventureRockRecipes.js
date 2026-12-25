@@ -2,7 +2,7 @@ import { environmentSurfaceData, ENVIRONMENT_MATERIALS } from '../data/environme
 import { applyRockSubstance, authoredRockPlaceId, ROCK_SIZE_CLASSES, ROCK_SUBSTANCES } from '../data/rockSubstances.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { RESCUE_ROCK_RADIUS } from '../onboarding/rescueOpening.js';
-import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
+import { isIntactMawWorksiteBody } from '../data/mawWorksiteIdentity.js';
 
 export const FIRST_ADVENTURE_ROCK_KEY = 1_120_000_000;
 // Keep the field-rock index layout stable for every existing packet recipe.

@@ -20,6 +20,7 @@
 // JSON-safe data under state.story.moralMemory.
 import { hash32 } from '../core/rng.js';
 import { FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES } from '../data/barks.js';
+import { safeEmit } from '../core/eventBus.js';
 
 export const MORAL_MEMORY_VERSION = 1;
 export const MORAL_MEMORY_MAX_DEBTS = 128;
@@ -477,7 +478,7 @@ export function makeMoralSettlementOffer(state, id, opts = {}) {
     options: terms.options.map((option) => ({ ...option })),
   };
   debt.offer = offer;
-  emitBus(opts.bus, 'moralMemory:settlementOffered', {
+  safeEmit(opts.bus, 'moralMemory:settlementOffered', {
     debtId: debt.id, name: debt.name, factionId: debt.factionId,
     offer: { id: offer.id, expiresAt: offer.expiresAt, options: offer.options.map((o) => ({ ...o })) },
     t: now,
@@ -523,20 +524,20 @@ export function acceptMoralSettlement(state, id, opts = {}) {
   // the negotiated one pending behind an accepted offer.
   settleMoralDebt(state, id, how);
   if (option.costCr > 0) {
-    emitBus(opts.bus, 'economy:chargeCredits', {
+    safeEmit(opts.bus, 'economy:chargeCredits', {
       amount: option.costCr,
       reason: `moral_settlement:${debt.id}`,
     });
   }
   if (option.repDelta) {
-    emitBus(opts.bus, 'faction:repDelta', {
+    safeEmit(opts.bus, 'faction:repDelta', {
       factionId: debt.factionId,
       delta: option.repDelta,
       reason: 'moralMemory:settlement',
       debtId: debt.id,
     });
   }
-  emitBus(opts.bus, 'moralMemory:settled', {
+  safeEmit(opts.bus, 'moralMemory:settled', {
     debtId: debt.id, name: debt.name, how,
     costCr: option.costCr | 0, repDelta: option.repDelta | 0,
     optionId: option.id, t: now,
@@ -563,7 +564,7 @@ export function declineMoralSettlement(state, id, opts = {}) {
   }
   offer.status = 'declined';
   offer.declinedAt = now;
-  emitBus(opts.bus, 'moralMemory:settlementDeclined', {
+  safeEmit(opts.bus, 'moralMemory:settlementDeclined', {
     debtId: debt.id, name: debt.name, t: now,
   });
   if (debt.disposition === 'vengeful'
@@ -596,12 +597,12 @@ export function forgiveMoralDebt(state, id, opts = {}) {
   // debt retires the vendetta without buying the faction's regard; a free +1 on
   // a blood account would dominate every paid settlement it sits beside.
   if (moralCauseTone(debt.cause) !== 'harm') {
-    emitBus(opts.bus, 'faction:repDelta', {
+    safeEmit(opts.bus, 'faction:repDelta', {
       factionId: debt.factionId, delta: 1,
       reason: 'moralMemory:forgiven', debtId: debt.id,
     });
   }
-  emitBus(opts.bus, 'moralMemory:forgiven', {
+  safeEmit(opts.bus, 'moralMemory:forgiven', {
     id: debt.id, name: debt.name, how: debt.forgivenHow, cause: debt.cause, t: now,
   });
   return debt;
@@ -670,7 +671,7 @@ export function rememberMoralWitness(state, payload = {}, opts = {}) {
     if (!Array.isArray(debt.witnessIds)) debt.witnessIds = [];
     if (!debt.witnessIds.includes(id)) debt.witnessIds.push(id);
   }
-  emitBus(opts.bus, 'moralMemory:witnessed', {
+  safeEmit(opts.bus, 'moralMemory:witnessed', {
     witness: publicWitness(witness), debtId: witness.debtId, t: now,
   });
   return witness;
@@ -765,18 +766,18 @@ export function deliverWitnessTestimony(state, witnessId, opts = {}) {
   }
   const headline = debt && testifiedCount >= 2;
   for (const row of terms.factions) {
-    emitBus(opts.bus, 'faction:repDelta', {
+    safeEmit(opts.bus, 'faction:repDelta', {
       factionId: row.factionId, delta: row.delta,
       reason: 'moralMemory:testimony', witnessId: witness.id, debtId: witness.debtId,
     });
   }
-  emitBus(opts.bus, 'moralMemory:testimony', {
+  safeEmit(opts.bus, 'moralMemory:testimony', {
     witnessId: witness.id, debtId: witness.debtId,
     repDelta: terms.repDelta, factions: terms.factions.map((f) => ({ ...f })),
     soured: terms.soured, t: now,
   });
   if (headline) {
-    emitBus(opts.bus, 'news:publish', {
+    safeEmit(opts.bus, 'news:publish', {
       // Keyed on the witness, not the telling count — a re-entrant testimony (a
       // listener testifying the propagated child inside this emit) can observe
       // the same count and would mint a duplicate eventId the desk would dedupe.
@@ -821,7 +822,7 @@ export function propagateMoralWitness(state, witnessId, opts = {}) {
   }, opts);
   if (!child || child.id === parent.id) { parent.childId = null; return null; }
   parent.childId = child.id;
-  emitBus(opts.bus, 'moralMemory:witnessPropagated', {
+  safeEmit(opts.bus, 'moralMemory:witnessPropagated', {
     parentId: parent.id, childId: child.id,
     debtId: parent.debtId, generation: child.generation,
   });
@@ -869,7 +870,7 @@ export function tickMoralMemory(state, opts = {}) {
     if (now - witness.seenAt >= MORAL_WITNESS_STALE_S) {
       witness.souredAt = now;
       out.souredWitnesses.push(wid);
-      emitBus(opts.bus, 'moralMemory:witnessSoured', {
+      safeEmit(opts.bus, 'moralMemory:witnessSoured', {
         witnessId: wid, debtId: witness.debtId, t: now,
       });
     }
@@ -885,7 +886,7 @@ function expireMoralOffer(debt, offer, now, bus, out) {
   offer.status = 'expired';
   offer.expiredAt = now;
   if (out && Array.isArray(out.expiredOffers)) out.expiredOffers.push(debt.id);
-  emitBus(bus, 'moralMemory:settlementExpired', {
+  safeEmit(bus, 'moralMemory:settlementExpired', {
     debtId: debt.id, name: debt.name, offerId: offer.id, t: now,
   });
   if (debt.disposition === 'vengeful'
@@ -900,7 +901,7 @@ function escalateDebt(debt, now, bus, out) {
   debt.pressureEscalations = (debt.pressureEscalations | 0) + 1;
   debt.lastPressureAt = now;
   if (out && Array.isArray(out.escalated)) out.escalated.push(debt.id);
-  emitBus(bus, 'moralMemory:escalated', {
+  safeEmit(bus, 'moralMemory:escalated', {
     debtId: debt.id, name: debt.name, tier: debt.escalationTier, t: now,
   });
 }
@@ -1042,7 +1043,7 @@ export function publishMoralNewsStory(state, opts = {}) {
     .replace(/\{name\}/g, debt.name);
   const now = finite(opts.t, finite(state.simTime, 0));
   debt.newsCitedAt = now;
-  emitBus(opts.bus, 'news:publish', {
+  safeEmit(opts.bus, 'news:publish', {
     id: `moral-news:${debt.id}`,
     text,
     kind: 'moral_ledger',
@@ -1209,10 +1210,6 @@ function evictWitness(memory, witnessId) {
       if (at >= 0) host.witnessIds.splice(at, 1);
     }
   }
-}
-
-function emitBus(bus, event, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(event, payload);
 }
 
 export function haulerRescueIdFor(haulerKey) {

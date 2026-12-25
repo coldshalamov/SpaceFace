@@ -97,9 +97,9 @@ the dated geometry/material census; when absent, the index still rebuilds from r
 reports that catalog coverage is unavailable. `index --no-catalog` exercises that path. Refresh
 the census after asset changes, and check current bytes before relying on its hashes.
 
-[iterations/](iterations/) contains one small append-only journal per model, so different asset
-owners can work on disjoint files. Claim a model before writing its journal; the recorder does not
-serialize concurrent writers to the same model. To add an actual iteration, create a JSON file
+[iterations.jsonl](iterations.jsonl) preserves the earlier reviews, keyed by `modelId`.
+The recorder reads these first, then appends new reviews to one journal per model under
+`iterations/`. Different artists can update different models independently. To add an actual iteration, create a JSON file
 with `modelId`, `performedBy`, `action`, `observation`, `decision`, `next`, `evidenceScope`, `performance`, a
 nonempty `evidence` array of existing paths and a `variantCoverage` array, then run:
 

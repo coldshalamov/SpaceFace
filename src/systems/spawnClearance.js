@@ -13,6 +13,7 @@ import { queryStepColliders } from '../core/spatialQuery.js';
 import { entityIndexFresh, queryTypes, queryVersion, typeVersionKey } from '../core/entityQuery.js';
 import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
+import { finite } from '../core/math.js';
 
 export const SPAWN_CLEAR_RADIUS_MULT = 2;
 export const SPAWN_CLEAR_MARGIN_WU = 40;
@@ -24,7 +25,6 @@ const GOLDEN_ANGLE = 2.399963229728653;
 const EPS = 1e-9;
 const SOLIDS = new Set(['asteroid', 'wreck', 'station', 'ship', 'drone']);
 const OBSTACLE_SOLID_TYPES = Object.freeze([...SOLIDS]);
-const finite = (n, fallback = 0) => (Number.isFinite(n) ? n : fallback);
 const placementObstacleScratch = [];
 
 // One enumerated obstacle roster per state, reused only while live membership is

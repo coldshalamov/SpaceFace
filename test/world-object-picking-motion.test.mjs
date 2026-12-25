@@ -288,6 +288,33 @@ test('procedural grafts and replacement bodies grow reach while rigid picks reus
 import { stampRuptureClipFired, unstampRuptureClipFired } from '../src/render/visualFactory.js';
 import { installVisualBounds, visualBoundsCollectCount } from '../src/render/visualCullRadius.js';
 
+test('a swaying hull preserves the exact box of offset, mirrored and independently moving parts', () => {
+  const root = new THREE.Group(), hull = new THREE.Group();
+  root.scale.set(1.1, 1, 0.6);
+  hull.scale.set(0.75, 0.9, 1);
+  root.add(hull);
+  const geometry = new THREE.BoxGeometry(4, 2, 6).translate(2, 1, -1);
+  const left = new THREE.Mesh(geometry), right = new THREE.Mesh(geometry);
+  left.position.x = -7;
+  left.scale.set(-1, 0.7, 1.2);
+  right.position.x = 7;
+  right.matrixAutoUpdate = false;
+  hull.add(left, right);
+  assert.ok(installVisualBounds(root, true));
+  const expected = new THREE.Box3(), v = new THREE.Vector3();
+  for (let i = 1; i <= 20; i++) {
+    hull.rotation.set(i * 0.14, i * 0.2, -i * 0.1);
+    if (i % 3 === 0) left.rotation.y += 0.3;
+    right.position.y = Math.sin(i) * 5;
+    right.updateMatrix();
+    entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
+    expected.setFromObject(root);
+    const { center, size } = root.userData.visualBounds;
+    assert.ok(expected.getCenter(v).distanceTo(new THREE.Vector3(...center)) < 1e-10);
+    assert.ok(expected.getSize(v).distanceTo(new THREE.Vector3(...size)) < 1e-10);
+  }
+});
+
 test('breathing child and root scales refit cached parts for every consult', t => {
   const measure = t.mock.method(THREE.Box3.prototype, 'setFromObject');
   const { root, leaf } = fixture();

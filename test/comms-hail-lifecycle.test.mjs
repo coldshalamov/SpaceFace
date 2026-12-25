@@ -16,7 +16,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { scanner } from '../src/systems/scanner.js';
 import { pirateParley } from '../src/systems/pirateParley.js';
 import { economy } from '../src/systems/economy.js';
-import { cargo } from '../src/systems/cargo.js';
+import { cargo, addCargo } from '../src/systems/cargo.js';
 import { parleyReceiptText } from '../src/ui/pirateParleyPrompt.js';
 
 function stepSeconds(sim, seconds) {
@@ -98,8 +98,9 @@ test('a toll hail resolves when the whole squad dies mid-demand', () => {
   };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200 });
   state.playerId = player.id;
-  state.player.cargo.items = { cmdty_refined_metals: 12 };
-  sim.registry.get('cargo').recompute();
+  // The hold is a slot bag since 7592bb895f: stock it through the cargo owner,
+  // not a legacy items map that recompute() rebuilds (and wipes) from slots.
+  addCargo(state, 'cmdty_refined_metals', 12);
   const pirate = sim.spawn({
     type: 'ship', team: 1, factionId: 'faction_reach',
     pos: { x: 140, z: 0 }, hull: 100, hullMax: 100,

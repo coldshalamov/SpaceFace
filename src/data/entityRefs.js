@@ -3,7 +3,7 @@ import { FACTION_BY_ID } from './factions.js';
 import { COMMODITY_BY_ID } from './commodities.js';
 import { STATION_BY_ID, SECTOR_BY_ID } from './sectors.js';
 import { aceById } from './namedAces.js';
-import { SHIPS } from './ships.js';
+import { SHIP_BY_ID } from './ships.js';
 import { MODULES } from './modules.js';
 import { WEAPONS } from './weapons.js';
 import { BODY_MODULES } from './claimableBodies.js';
@@ -13,7 +13,7 @@ export const ENTITY_TYPES = Object.freeze([
 ]);
 
 // ── indexes (built once; the data modules are frozen catalogues) ───────────────────────────────
-export const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
+export { SHIP_BY_ID };
 export const MODULE_BY_ID = new Map(MODULES.concat(WEAPONS, BODY_MODULES).map((m) => [m.id, m]));
 
 /** `"faction:faction_scn"` -> `{ type, id }`, or null for anything malformed or off-vocabulary. */

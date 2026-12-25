@@ -10,6 +10,7 @@
 // `record.knock = { dirX, dirZ, until, dv }` is an armed knock (onCapitalBossKnock). All plain
 // JSON, so restoreCapitalBossFight's whole-record copy carries them through a save untouched.
 
+import { finite } from '../core/math.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { wrapAngle } from './capitalBossGeometry.js';
@@ -23,10 +24,6 @@ const FIELD_BODY_TYPES = new Set([
 const MAX_FIELD_BODIES = 24;
 const nearbyScratch = [];
 const fieldCandidates = [];
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function physicsMass(body) {
   const direct = Number(body && body.mass);

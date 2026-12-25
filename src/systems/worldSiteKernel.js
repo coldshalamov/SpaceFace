@@ -1,3 +1,7 @@
+import { worldSiteOperationReadiness, array, structuralBraceUnavailable } from './worldSiteReadiness.js';
+export { worldSiteOperationReadiness } from './worldSiteReadiness.js';
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
+import { finite } from '../core/math.js';
 import { CERES_WORKFLEET_CONTRACT as CERES_FLEET } from '../data/ceresWorkfleet.js';
 // PQ-017 — pure deterministic grammar/reducer for persistent World Sites.
 // No registry slot, bus access, ambient randomness, physics writes, or cross-domain state writes.
@@ -267,9 +271,20 @@ export function validateWorldSiteManifest(manifest) {
   return { ok: errors.length === 0, errors };
 }
 
+// An immutable authored graph keeps its validation across save snapshots and restarts.
+// Partially frozen and editable graphs must still validate on every construction.
+const validatedManifests = new WeakSet();
+function immutableTree(value) {
+  return !value || typeof value !== 'object'
+    || (Object.isFrozen(value) && Object.values(value).every(immutableTree));
+}
+
 export function createWorldSiteRecord(manifest, opts = {}) {
-  const validation = validateWorldSiteManifest(manifest);
-  if (!validation.ok) throw new TypeError(`Invalid World Site manifest: ${validation.errors.map((error) => error.code).join(',')}`);
+  if (!validatedManifests.has(manifest)) {
+    const validation = validateWorldSiteManifest(manifest);
+    if (!validation.ok) throw new TypeError(`Invalid World Site manifest: ${validation.errors.map((error) => error.code).join(',')}`);
+    if (immutableTree(manifest)) validatedManifests.add(manifest);
+  }
   const tick = finiteTick(opts.tick);
   const components = {};
   for (const component of manifest.components) {
@@ -314,9 +329,8 @@ export function createWorldSiteRecord(manifest, opts = {}) {
 }
 
 export function normalizeWorldSiteRecord(manifest, value, opts = {}) {
-  const fallback = createWorldSiteRecord(manifest, opts);
-  if (!isPlainObject(value) || value.manifestId !== manifest.id || value.worldObjectId !== manifest.worldObjectId) return fallback;
-  const next = clonePlain(fallback);
+  const next = createWorldSiteRecord(manifest, opts);
+  if (!isPlainObject(value) || value.manifestId !== manifest.id || value.worldObjectId !== manifest.worldObjectId) return next;
   next.createdTick = finiteTick(value.createdTick);
   next.updatedTick = Math.max(next.createdTick, finiteTick(value.updatedTick));
   next.revision = boundedInt(value.revision, 0, Number.MAX_SAFE_INTEGER, 0);
@@ -391,18 +405,14 @@ export function normalizeWorldSiteRecord(manifest, value, opts = {}) {
   }
 
   // Preserve only finite partial progress that is still reachable from the normalized graph.
-  for (const def of manifest.components) {
-    const component = next.components[def.id];
-    const prior = componentPrior[def.id];
-    component.progress = {};
-    if (!prior) continue;
-    for (const operation of manifest.operations.filter((candidate) => candidate.componentId === def.id)) {
-      if (next.completedOperations[operation.id]) continue;
-      if (!array(operation.from).includes(component.status)) continue;
-      if (!array(operation.dependsOn).every((id) => next.completedOperations[id])) continue;
-      const progress = prior.progress && prior.progress[operation.id];
-      if (Number.isFinite(progress) && progress >= 0) component.progress[operation.id] = Math.min(operation.threshold, progress);
-    }
+  for (const operation of manifest.operations) {
+    const component = next.components[operation.componentId];
+    const prior = componentPrior[operation.componentId];
+    if (!prior || next.completedOperations[operation.id]) continue;
+    if (!array(operation.from).includes(component.status)) continue;
+    if (!array(operation.dependsOn).every((id) => next.completedOperations[id])) continue;
+    const progress = prior.progress && prior.progress[operation.id];
+    if (Number.isFinite(progress) && progress >= 0) component.progress[operation.id] = Math.min(operation.threshold, progress);
   }
 
   // Payload/receiver settlement is derived from accepted operations. A corrupt pair of status
@@ -489,7 +499,7 @@ export function normalizeWorldSiteRecord(manifest, value, opts = {}) {
     maxReceiptSequence + 1,
     boundedInt(value.nextReceiptSequence, 1, Number.MAX_SAFE_INTEGER, maxReceiptSequence + 1),
   );
-  next.stageId = evaluateStage(manifest, next);
+  next.stageId = currentStage(manifest, next).id;
   return next;
 }
 
@@ -557,7 +567,7 @@ export function applyWorldSiteOperation(manifest, record, request = {}) {
       if (!payloadDef.structural) next.payloads[payloadDef.id].motion = initialPayloadMotion(
         manifest,
         payloadDef,
-        evaluateStage(manifest, next),
+        currentStage(manifest, next).id,
       );
     }
     if (operation.receiverId) {
@@ -594,7 +604,7 @@ export function applyWorldSiteOperation(manifest, record, request = {}) {
   });
   next.updatedTick = Math.max(finiteTick(next.updatedTick), finiteTick(request.tick));
   next.revision = boundedInt(next.revision, 0, Number.MAX_SAFE_INTEGER - 1, 0) + 1;
-  next.stageId = evaluateStage(manifest, next);
+  next.stageId = currentStage(manifest, next).id;
   return { ok: true, duplicate: false, reason: null, record: next, receipt, intents, materializationChanged: complete };
 }
 
@@ -643,59 +653,17 @@ export function applyWorldSiteFailure(manifest, record, request = {}) {
   const receipt = appendReceipt(next, { ...failure, kind: 'failure', complete: true });
   next.updatedTick = Math.max(finiteTick(next.updatedTick), finiteTick(request.tick));
   next.revision = boundedInt(next.revision, 0, Number.MAX_SAFE_INTEGER - 1, 0) + 1;
-  next.stageId = evaluateStage(manifest, next);
+  next.stageId = currentStage(manifest, next).id;
   return { ok: true, duplicate: false, reason: null, record: next, receipt, intents: [], materializationChanged: true };
-}
-
-export function worldSiteOperationReadiness(manifest, record, componentId, verb = null) {
-  const live = record && record.components && record.components[componentId];
-  if (!live) return { operation: null, reason: 'component-missing', candidates: [] };
-  const operations = array(manifest && manifest.operations).filter((operation) => operation.componentId === componentId
-    && (!verb || operation.verb === verb)
-    && array(operation.from).includes(live.status)
-    && !(record.completedOperations && record.completedOperations[operation.id]));
-  let reason = operations.length ? 'state-unavailable' : array(manifest && manifest.operations)
-    .some((operation) => operation.componentId === componentId
-      && (!verb || operation.verb === verb)
-      && record.completedOperations && record.completedOperations[operation.id])
-    ? 'complete'
-    : 'state-unavailable';
-  for (const operation of operations) {
-    if (structuralBraceUnavailable(manifest, record, operation)) {
-      reason = 'section-already-cut';
-      continue;
-    }
-    if (!array(operation.dependsOn).every((id) => record.completedOperations && record.completedOperations[id])) {
-      if (reason === 'state-unavailable') reason = 'dependency-incomplete';
-      continue;
-    }
-    if (operation.receiverId) {
-      const payload = record.payloads && record.payloads[operation.payloadId];
-      const receiver = record.receivers && record.receivers[operation.receiverId];
-      if (!payload || payload.status !== 'released') {
-        reason = 'payload-not-ready';
-        continue;
-      }
-      if (!receiver || receiver.status === 'settled' || receiver.settledReceiptId) {
-        reason = 'receiver-settled';
-        continue;
-      }
-    }
-    return { operation, reason: null, candidates: operations };
-  }
-  return { operation: null, reason, candidates: operations };
 }
 
 export function operationForWorldSiteComponent(manifest, record, componentId, verb = null) {
   return worldSiteOperationReadiness(manifest, record, componentId, verb).operation;
 }
 
-export function planWorldSiteMaterialization(manifest, record) {
-  const stageId = evaluateStage(manifest, record);
-  const stage = manifest.stages.find((candidate) => candidate.id === stageId) || manifest.stages[0];
+function siteRoot(manifest, stage) {
   const origin = manifest.placement.pos;
-  const binding = worldSiteAssetBinding(stage.placeId || manifest.visualRoot.placeId);
-  const root = {
+  return {
     worldRecordId: `${manifest.worldObjectId}/root`,
     type: 'fx',
     pos: { x: origin.x, z: origin.z },
@@ -703,12 +671,19 @@ export function planWorldSiteMaterialization(manifest, record) {
     placeId: stage.placeId || manifest.visualRoot.placeId,
     scale: Number(stage.scale) || Number(manifest.visualRoot.initialScale) || 1,
     label: stage.label || manifest.name,
-    stageId,
+    stageId: stage.id,
     visualRadius: Number(manifest.visualRoot.visualRadius) > 0
       ? Number(manifest.visualRoot.visualRadius)
       : 18,
-    presentation: projectWorldSitePresentation(stage, record),
   };
+}
+
+export function planWorldSiteMaterialization(manifest, record) {
+  const stage = currentStage(manifest, record);
+  const root = siteRoot(manifest, stage);
+  root.presentation = projectWorldSitePresentation(stage, record);
+  const origin = manifest.placement.pos;
+  const binding = worldSiteAssetBinding(root.placeId);
   // Collect proxy/component identifiers once for this plan: the per-part finds and
   // some() rescanned the same manifest owners for every component and payload.
   const proxyByComponent = new Map();
@@ -801,7 +776,7 @@ export function planWorldSiteMaterialization(manifest, record) {
   if (entities.length > WORLD_SITE_LIMITS.maxEntities) throw new RangeError('World Site materialization exceeds entity limit');
   return {
     siteId: manifest.id,
-    stageId,
+    stageId: stage.id,
     root,
     components,
     collisionProxies,
@@ -818,18 +793,26 @@ export function worldSiteProxyBodyType(proxy, status) {
   return ['sensor', 'solid'].includes(override) ? override : authored;
 }
 
+function trafficHook(manifest, stageId) {
+  return { ...clonePlain(manifest.trafficHook || {}), siteId: manifest.id, stageId, active: true };
+}
+
+export function projectWorldSiteTraffic(manifest, record) {
+  return deepFreeze(trafficHook(manifest, currentStage(manifest, record).id));
+}
+
 export function projectWorldSite(manifest, record) {
-  const plan = planWorldSiteMaterialization(manifest, record);
+  const root = siteRoot(manifest, currentStage(manifest, record));
   return deepFreeze({
     id: record.worldObjectId,
     manifestId: record.manifestId,
     sectorId: record.sectorId,
-    stageId: plan.stageId,
-    label: plan.root.label,
-    pos: { x: plan.root.pos.x, z: plan.root.pos.z },
-    stageLabel: plan.root.label,
-    visual: { placeId: plan.root.placeId, scale: plan.root.scale, radius: plan.root.visualRadius },
-    map: { ...clonePlain(manifest.mapAnnotation || {}), stageId: plan.stageId, stageLabel: plan.root.label },
+    stageId: root.stageId,
+    label: root.label,
+    pos: { x: root.pos.x, z: root.pos.z },
+    stageLabel: root.label,
+    visual: { placeId: root.placeId, scale: root.scale, radius: root.visualRadius },
+    map: { ...clonePlain(manifest.mapAnnotation || {}), stageId: root.stageId, stageLabel: root.label },
     ledger: {
       revision: record.revision,
       receiptCount: array(record.receipts).length,
@@ -846,7 +829,7 @@ export function projectWorldSite(manifest, record) {
       lastReceipt: clonePlain(array(record.receipts).at(-1) || null),
       recentReceipts: clonePlain(array(record.receipts).slice(-5)),
     },
-    traffic: { ...clonePlain(manifest.trafficHook || {}), siteId: manifest.id, stageId: plan.stageId, active: true },
+    traffic: trafficHook(manifest, root.stageId),
     // Retained partial work, resolved against authored thresholds: every entry names the
     // operation, the durable applied amount, and what is still missing.
     pendingWork: manifest.components.flatMap((def) => {
@@ -924,12 +907,12 @@ function evidenceReceiptForOperation(manifest, operation, completed) {
   };
 }
 
-function evaluateStage(manifest, record) {
-  let stageId = manifest.stages[0].id;
+function currentStage(manifest, record) {
+  let current = manifest.stages[0];
   for (const stage of manifest.stages) {
-    if (array(stage.requires).every((operationId) => record.completedOperations && record.completedOperations[operationId])) stageId = stage.id;
+    if (array(stage.requires).every((id) => record.completedOperations && record.completedOperations[id])) current = stage;
   }
-  return stageId;
+  return current;
 }
 
 function componentCanRecoverFromFailure(manifest, componentId) {
@@ -1210,7 +1193,7 @@ function validDelivery(manifest, record, operation, delivery) {
   if (!finitePoint(delivery.payloadPos) || !finitePoint(delivery.receiverPos)) return false;
   const dx = delivery.payloadPos.x - delivery.receiverPos.x;
   const dz = delivery.payloadPos.z - delivery.receiverPos.z;
-  const stage = manifest.stages.find((candidate) => candidate.id === evaluateStage(manifest, record));
+  const stage = currentStage(manifest, record);
   const stageScale = stage && Number(stage.scale) > 0 ? Number(stage.scale) : Number(manifest.visualRoot.initialScale) || 1;
   const radius = finite(payload.radius) + proxyRadius(proxy) * stageScale;
   return dx * dx + dz * dz <= radius * radius;
@@ -1230,10 +1213,6 @@ function boundedPlainArray(value, limit) {
   return clonePlain(out);
 }
 
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
-
 function deepFreeze(value) {
   if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
   for (const child of Object.values(value)) deepFreeze(child);
@@ -1246,7 +1225,6 @@ function proxyRadius(proxy) {
   return Math.hypot(proxy.halfExtents.x, proxy.halfExtents.z);
 }
 
-function array(value) { return Array.isArray(value) ? value : []; }
 function nonEmpty(value) { return typeof value === 'string' && value.trim().length > 0; }
 function cleanId(value) { return nonEmpty(value) ? value.trim() : null; }
 function finiteSequence(value) {
@@ -1254,7 +1232,6 @@ function finiteSequence(value) {
   return Number.isSafeInteger(number) && number >= 0 ? number : null;
 }
 function positiveInt(value) { return Number.isInteger(value) && value > 0; }
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
 function finiteNonNegative(value, fallback = 0) {
   return Number.isFinite(value) && value >= 0 ? value : Math.max(0, finite(fallback, 0));
 }
@@ -1276,12 +1253,5 @@ export default {
   operationForWorldSiteComponent,
   planWorldSiteMaterialization,
   projectWorldSite,
+  projectWorldSiteTraffic,
 };
-
-// A clamp can support an attached section, but cannot recapture a free mass remotely.
-function structuralBraceUnavailable(manifest, record, operation) {
-  return array(manifest.payloads).some((payload) => payload.structural
-    && payload.structural.supportComponentId === operation.componentId
-    && operation.to === payload.structural.supportStatus
-    && record.completedOperations?.[payload.releaseOperationId]);
-}

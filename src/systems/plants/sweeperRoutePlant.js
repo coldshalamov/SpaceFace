@@ -100,20 +100,13 @@ export const sweeperRoutePlant = {
   name: 'plants213',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._sweeperId = null;
     this._route = null;
     this._traveled = 0;
     this._expiresAt = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('run:transitioned', (p) => this._onTransitioned(p));
     on('run:waveStarted', () => this._despawn('round_started'));
     on('run:ended', () => this._despawn('run_ended'));
@@ -140,8 +133,7 @@ export const sweeperRoutePlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._despawn('destroy');
     this._route = null;
   },

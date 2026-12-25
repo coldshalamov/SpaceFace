@@ -4,13 +4,14 @@ import { foundryBreachId, FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js'
 // Keep the steel in the machinery batch for its entire life. The two ends
 // follow Rapier, including the floor tumble. The six strips between them get
 // a short ballistic flight and no collision bodies.
-export function createFoundryBreaches(mesh, rows, ranges) {
+export function createFoundryBreaches(mesh, rows, ranges, moving = null) {
   const attr = mesh.instanceMatrix;
+  const matrices = moving?.array ?? attr.array;
   const free = mesh.userData.shearedRows = new Uint8Array(rows.length);
   const owners = new Map();
   const panels = ranges.map(({ piece, start, end }) => {
     const p = { start, end, piece, body: [null, null, null], seen: false, open: false,
-      original: attr.array.slice(16 * start, 16 * end), age: 0, vx: 0, vz: 0 };
+      original: matrices.slice(16 * start, 16 * end), age: 0, vx: 0, vz: 0 };
     owners.set('survival-room-w0-' + piece.id, { p, slot: 0 });
     owners.set(foundryBreachId(piece.id, -1), { p, slot: 1 });
     owners.set(foundryBreachId(piece.id, 1), { p, slot: 2 });
@@ -20,14 +21,20 @@ export function createFoundryBreaches(mesh, rows, ranges) {
   const offset = new THREE.Vector3();
   const hidden = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001).setPosition(0, -10000, 0);
   let visible = false;
+  function changed(first, end, detached) {
+    if (moving) moving.changed(first, end, detached);
+    else {
+      attr.addUpdateRange(first * 16, (end - first) * 16);
+      attr.needsUpdate = true;
+    }
+  }
   function write(i, matrix) {
     const start = i * 16;
     const elements = matrix.elements;
     for (let k = 0; k < 16; k++) {
-      if (attr.array[start + k] === Math.fround(elements[k])) continue;
-      mesh.setMatrixAt(i, matrix);
-      attr.addUpdateRange(start, 16);
-      attr.needsUpdate = true;
+      if (matrices[start + k] === Math.fround(elements[k])) continue;
+      matrix.toArray(matrices, start);
+      changed(i, i + 1, true);
       return;
     }
   }
@@ -68,9 +75,8 @@ export function createFoundryBreaches(mesh, rows, ranges) {
       for (const p of panels) {
         if (p.body[0]) {
           if (p.open) {
-            attr.array.set(p.original, 16 * p.start);
-            attr.addUpdateRange(16 * p.start, p.original.length);
-            attr.needsUpdate = true;
+            matrices.set(p.original, 16 * p.start);
+            changed(p.start, p.end, false);
             free.fill(0, p.start, p.end);
           }
           p.open = false;
@@ -82,6 +88,7 @@ export function createFoundryBreaches(mesh, rows, ranges) {
           p.open = true;
           p.age = p.seen ? 0 : 1;
           free.fill(1, p.start, p.end);
+          moving?.changed(p.start, p.end, true);
           p.vx = ((p.body[1]?.vel?.x || 0) + (p.body[2]?.vel?.x || 0)) * 0.5;
           p.vz = ((p.body[1]?.vel?.z || 0) + (p.body[2]?.vel?.z || 0)) * 0.5;
         }
@@ -102,6 +109,7 @@ export function createFoundryBreaches(mesh, rows, ranges) {
           write(i, pose.matrix);
         }
       }
+      moving?.flush();
     },
   };
 }

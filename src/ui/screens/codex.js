@@ -16,7 +16,7 @@
 
 import { SHIP, COLD_START, REFS, FIGURES, COMMS, GRAFFITI, BEAT_CONTENT, ENDGAME_CHOICES, PERSISTENT_CARGO } from '../../data/narrative.js';
 import { writtenEndingArchive } from '../../story/endings/index.js';
-import { TETHYS_BLACK_MARKET_DISCOVERY } from '../../data/frontierRumors.js';
+import { TETHYS_BLACK_MARKET_DISCOVERY } from '../../data/tethysBlackMarket.js';
 import { CANONICAL_PORTRAITS, PORTRAIT_ASSET_ROOT } from '../../data/portraits.js';
 import { labelCase } from '../labelCase.js';
 import { hullPosterUrl } from '../hullPosters.js';

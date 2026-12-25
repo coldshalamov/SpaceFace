@@ -5,10 +5,10 @@ import { presentedAnchorXZ } from '../presentedAnchor.js';
 import { resetMasslineChainReadout } from '../masslineChainReadout.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
+import { finiteXZ } from '../../core/math.js';
 
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
 const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
-const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 const seedFor=id=>{let h=2166136261;for(const c of String(id??'point'))h=Math.imul(h^c.charCodeAt(0),16777619);return(h>>>0)/4294967296;};
 
 export class MasslineReleaseMatter {
@@ -110,7 +110,7 @@ export class MasslineReleaseMatter {
     this.slot.y=y;
   }
   release(body,now,score=0,ending=null){
-    if(this.disposed||body?.alive===false||!point(body?.pos)||!point(body?.vel))return false;
+    if(this.disposed||body?.alive===false||!finiteXZ(body?.pos)||!finiteXZ(body?.vel))return false;
     if(!ending&&Math.hypot(body.vel.x,body.vel.z)<1e-4)return false;
     this.clear();this.body=body;this.targetId=body.id;this.active=true;this.age=0;
     this.generation=body.occupantGeneration;
@@ -127,7 +127,7 @@ export class MasslineReleaseMatter {
     const s=this.slot;this.age=now-s.born;
     const chain=this.chain,state=this.releaseState;
     const stale=this.age<0||body!==this.body||body?.id!==this.targetId
-      ||body?.occupantGeneration!==this.generation||body?.alive===false||!point(body?.pos);
+      ||body?.occupantGeneration!==this.generation||body?.alive===false||!finiteXZ(body?.pos);
     if(chain){
       if(!chain.active||chain.thrownId!==this.targetId||chain.phase!=='flying'){
         this.clear();return false;
@@ -152,7 +152,7 @@ export class MasslineReleaseMatter {
       return false;
     }
     const p=this.composer,age=this.age,r=this.radius,w=clamp(r*.23,1.05,3.0);
-    const speed=point(body.vel)?Math.hypot(body.vel.x,body.vel.z):0;
+    const speed=finiteXZ(body.vel)?Math.hypot(body.vel.x,body.vel.z):0;
     if(speed>1e-4)this.axis=Math.atan2(body.vel.z,body.vel.x);
     const a=this.axis,c=Math.cos(a),sn=Math.sin(a),motion=reduced?0:age;
     presentedAnchorXZ(body,1,s,-1,state);

@@ -245,15 +245,13 @@ function compareStableIds(left, right) {
  */
 const NEAR_WORK_ORDER_SCRATCH = new Map();
 
-function nearWorkOrderScratch(ownerKey, n) {
-  const key = String(ownerKey || 'near');
-  let order = NEAR_WORK_ORDER_SCRATCH.get(key);
-  if (!order) {
-    order = [];
-    NEAR_WORK_ORDER_SCRATCH.set(key, order);
-  }
-  while (order.length < n) order.push({ item: null, id: null, index: 0 });
-  return order;
+// Rotate an already ordered, over-budget roster. Keep the cursor on the
+// simulation state so separate worlds can share an ordering without sharing work.
+export function advanceNearWorkCursor(state, key, count, limit) {
+  const cursors = state.nearWorkCursors || (state.nearWorkCursors = Object.create(null));
+  const cursor = cursors[key] | 0;
+  cursors[key] = (cursor + limit) % count;
+  return cursor;
 }
 
 export function takeNearWorkSlice(
@@ -269,24 +267,30 @@ export function takeNearWorkSlice(
   const limit = Math.max(1, Math.floor(Number(budget) || NEAR_WORK_TOKEN_BUDGET));
   if (!state || n <= limit) return list;
   const key = String(ownerKey || 'near');
-  const order = nearWorkOrderScratch(key, n);
-  for (let i = 0; i < n; i++) {
-    const slot = order[i];
-    slot.item = list[i];
-    slot.id = getId(list[i]);
-    slot.index = i;
+  // Actor arrays may be rebuilt or pooled between ticks. Retain only the
+  // primitive keys and their permutation, then gather from today's list.
+  let scratch = NEAR_WORK_ORDER_SCRATCH.get(key);
+  if (!scratch) {
+    scratch = { ids: [], order: [] };
+    NEAR_WORK_ORDER_SCRATCH.set(key, scratch);
   }
-  order.length = n;
-  order.sort((a, b) => {
-    const cmp = compareStableIds(a.id, b.id);
-    return cmp !== 0 ? cmp : a.index - b.index;
-  });
-  const cursors = state.nearWorkCursors || (state.nearWorkCursors = Object.create(null));
-  const cursor = cursors[key] | 0;
+  const { ids, order } = scratch;
+  if (ids.length !== n) order.length = 0;
+  for (let i = 0; i < n; i++) {
+    const raw = getId(list[i]);
+    const id = (raw !== null && typeof raw === 'object') || typeof raw === 'function' ? String(raw) : raw;
+    if (ids[i] !== id) {
+      order.length = 0;
+      ids[i] = id;
+    }
+  }
+  if (order.length !== n) {
+    ids.length = order.length = n;
+    for (let i = 0; i < n; i++) order[i] = i;
+    order.sort((a, b) => compareStableIds(ids[a], ids[b]) || a - b);
+  }
+  const cursor = advanceNearWorkCursor(state, key, n, limit);
   const out = [];
-  for (let i = 0; i < limit; i++) out.push(order[(cursor + i) % n].item);
-  // Scratch retains capacity, not retired actors (and their component graphs).
-  for (let i = 0; i < n; i++) order[i].item = null;
-  cursors[key] = (cursor + limit) % n;
+  for (let i = 0; i < limit; i++) out.push(list[order[(cursor + i) % n]]);
   return out;
 }

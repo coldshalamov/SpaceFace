@@ -1,12 +1,10 @@
-import { MODULES } from './modules.js';
-import { WEAPONS } from './weapons.js';
+import { FITTING_BY_ID } from './fittings.js';
 
 export const SABLE_VENN=Object.freeze({sectorId:'sector_ceres_belt',stationId:'station_ceres',
   worldRecordId:'ceres:sable-venn:patchwork',shipId:'ship_hawser',callsign:'Patchwork'});
-const CATALOG=new Set([...MODULES,...WEAPONS].map(m=>m.id));
 export function freshSableVenn(){return {met:false,demonstratedItemIds:[],lastReceiptId:null,workshopLost:false};}
 export function normalizeSableVenn(raw){return {met:raw?.met===true,workshopLost:raw?.workshopLost===true,
-  demonstratedItemIds:[...new Set((Array.isArray(raw?.demonstratedItemIds)?raw.demonstratedItemIds:[]).filter(id=>CATALOG.has(id)))].slice(-32),
+  demonstratedItemIds:[...new Set((Array.isArray(raw?.demonstratedItemIds)?raw.demonstratedItemIds:[]).filter(id=>FITTING_BY_ID.has(id)))].slice(-32),
   lastReceiptId:typeof raw?.lastReceiptId==='string'?raw.lastReceiptId.slice(0,180):null};}
 export function sableVennWorkshop(state){
   let body=null;for(const e of state?.entityList||[])if(e.alive!==false&&e.data?.worldRecordId===SABLE_VENN.worldRecordId){if(body)return null;body=e;}

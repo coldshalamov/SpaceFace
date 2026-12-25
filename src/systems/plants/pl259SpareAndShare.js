@@ -51,21 +51,14 @@ export function createPl259SpareAndShare() {
     name: 'plantsPl259',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._offers = new Map();       // podId -> { forHullId, offeredAt }
       this._served = new Set();       // pods already taken once: never a fresh offer again
       this._deeds = new Map();        // hullId -> lastDeedAt (cooldown bookkeeping)
       this._chalkIds = new Map();     // chalk prop id -> expireAt (owned marks live and die with the stamp)
       this._chalkCredits = 0;
       this._farmUntil = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('cargo:jettisoned', (p = {}) => this._onJettison(p));
       on('pickup:collected', (p = {}) => this._onPickup(p));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
@@ -76,10 +69,7 @@ export function createPl259SpareAndShare() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnAllChalks();
       if (this._offers) this._offers.clear();
       if (this._served) this._served.clear();

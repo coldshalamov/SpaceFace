@@ -121,6 +121,8 @@ test('native production save mid-investigation and after archive/receiver loss r
  const nativePoint=globalToFrame({x:WORLD_CENTER.x+7,z:WORLD_CENTER.z},native.getFrameOrigin());
  // Deliberate native fixture placement, NOT ordinary gate flight or camera acceptance.
  body.setTranslation({x:nativePoint.x,y:0,z:nativePoint.z},true);body.setRotation({x:0,y:-1,z:0,w:0},true);body.setLinvel({x:0,y:0,z:0},true);body.setAngvel({x:0,y:0,z:0},true);
+ // Writing the native rotation by hand: tell the owner its cached heading is stale, as every game writer does.
+ invalidatePreStepYaw(native.records.get(a.id));
  for(let i=0;i<110;i++)current.step(1/60);
  assert.equal(borrowedVoiceRecoveryProjection(s).a.phase,'ready');s.player.targetId=a.id;
  s.input.actions.scanPulse=true;external(current,()=>current.getSystem('scanner').update(1/60,s));
@@ -145,11 +147,13 @@ import {readFileSync} from 'node:fs';
 import {createBus} from '../src/core/eventBus.js';
 import {createGameState} from '../src/core/gameState.js';
 import {createPresentationRegistry} from '../src/runtime/presentationRegistry.js';
-import {createSimHost} from '../scripts/lib/simWorkerHost.mjs';
+import {createSimHost,createLeanWorkerHarness,pumpLane} from '../scripts/lib/simWorkerHost.mjs';
 import {createSimLaneRuntime} from '../src/core/simLaneMain.js';
+import { invalidatePreStepYaw } from '../src/core/physics/bodyRecord.js';
 
 test('production host offer reaches the main registry adapter and its revision-bound action returns to authority',async()=>{
- const host=createSimHost(),mainState=createGameState(816),mainBus=createBus(),posts=[];let receive,card,lane,adapter;
+ const stepHook={fn:null};
+ const host=createSimHost({onStep:(state)=>stepHook.fn?.(state)}),mainState=createGameState(816),mainBus=createBus(),posts=[];let receive,card,lane,adapter;
  const ctx={state:mainState,bus:mainBus,helpers:{},simLane:'worker'};
  const registry=createPresentationRegistry(ctx);ctx.registry=registry;
  try{adapter=registry.get('borrowedVoicePrompt');assert.equal(adapter?.name,'borrowedVoicePrompt','main registry must retain the actual deck adapter');
@@ -157,7 +161,8 @@ test('production host offer reaches the main registry adapter and its revision-b
  const scenarioContract=JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json',import.meta.url),'utf8'));
  lane=createSimLaneRuntime({state:mainState,bus:mainBus,registry,helpers:{scenarioContract},flags:{lane:'worker',warnings:[],sab:false},
  channelFactory:()=>({post:m=>posts.push(m),onMessage:fn=>{receive=fn;},terminate(){}})});
- const init=posts.shift(),ready=await host.init(init);receive({...structuredClone(ready),kind:'ready',seq:init.seq});await lane.readyPromise;
+ const init=posts.shift(),lean=createLeanWorkerHarness({init,host:host.host});stepHook.fn=lean.onStep;
+ const ready=await host.init(init);receive({...structuredClone(ready),kind:'ready',seq:init.seq,leanTransport:lean.ready});await lane.readyPromise;
  assert.equal(host.host.registry.get('borrowedVoicePrompt'),null,'worker must not own the main deck adapter');
  const {state:s,runtime}=host.host,owner=host.host.registry.get('borrowedVoice');s.mode='flight';s.run.kind='adventure';s.run.phase='inactive';s.settings.gameplay.physicsBackend='legacy';
  s.world.currentSectorId=C.sectorId;ensureAlienEcologyState(s).revelation=2;
@@ -165,8 +170,14 @@ test('production host offer reaches the main registry adapter and its revision-b
  owner.update(.2,s);const a=owner._find('a');a.pos.x=WORLD_CENTER.x+8;a.pos.z=WORLD_CENTER.z;a.rot=Math.PI;
  for(let i=0;i<8;i++){s.simTime+=.2;owner.update(.2,s);}s.player.targetId=a.id;host.host.bus.emit('scan:pulse',{source:'player-scanner',seq:1});
  assert.equal(card,undefined,'worker emission alone cannot touch the page deck');
- let tick=0;const pump=async()=>{lane.runner.prepareWithoutAdvance();const messages=posts.splice(0);for(const msg of messages){if(msg.kind!=='tick')continue;
- const reply=await host.tick({...msg,steps:0,tick:++tick});receive({...structuredClone(reply),kind:'tickDone',seq:msg.seq});}};
+ let tick=0,commandSequence=0;const pump=async()=>{let drained=false;for(let pass=0;pass<6;pass++){
+ lane.runner.prepareWithoutAdvance();const commands=[];
+ for(const msg of posts.splice(0)){if(msg.kind!=='tick'&&msg.kind!=='clockCommand')continue;
+ if(Array.isArray(msg.commands))commands.push(...msg.commands);
+ if(Number.isSafeInteger(msg.commandSequence))commandSequence=msg.commandSequence;}
+ if(!commands.length&&drained)break;
+ const reply=await host.tick({tick:++tick,steps:0,commands,generation:0});reply.commandSequence=commandSequence;
+ lean.publish(reply,{deliver:m=>receive(structuredClone(m))});pumpLane(lane);drained=true;}};
  await pump();assert(card?.detail.includes(R[0].text));assert.match(card.detail,/1.2 seconds/);
  const revision=owner._row.evidenceRevision,stale=card;card.onChoose('archive');assert.equal(owner._row.disposition,'open','main click waits for worker command drain');
  await pump();assert.equal(owner._row.disposition,'archive');assert.equal(s.player.credits,C.archiveCr);assert(owner._row.evidenceRevision>revision);

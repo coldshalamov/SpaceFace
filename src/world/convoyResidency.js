@@ -5,23 +5,24 @@ import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 export function isRoutineConvoy(entity, state) {
   const d = entity?.data;
   if (!d?.jobId || entity.type !== 'ship' || !d.trafficRole
-      || typeof d.worldRecordId !== 'string' || !d.worldRecordId.startsWith('wr_convoy_')
-      || d.jobId !== 'job:' + d.worldRecordId || d.transitCritical || d.named
-      || d.ai?.namedLaneContactId || d.authoredCharacter || d.authoredActivityCast || d.onboarding
-      || d.escort || d.ai?.escort || d.ai?.follow || d.npcMasslineLatch
       || d.trafficRole === 'tug' || d.trafficRole === 'salvor' || d.trafficRole === 'prospector'
-      || jobPersistenceAnchorReason(entity)) return false;
-  // Pure classifiers and the presentation mirror can only see the actor. The
-  // simulation also checks the current lease, including a tow between latch ticks.
-  if (!state?.npcJobs) return true;
-  const entry = state.npcJobs.byId?.[d.jobId];
-  const job = entry?.job;
-  if (!job || entry.entityId !== entity.id || entry.worldRecordId !== d.worldRecordId
-      || entry.control || entry.transient || entry.towAttachmentId != null || entry.towAssist
-      || entry.threatId != null || job.phase === 'flee' || job.corrupt || job.payload?.role
-      || job.payload?.requirePhysicalArrival || job.payload?.prospectorField) return false;
-  return job.kind === 'hauler' || job.kind === 'miner' || job.kind === 'patrol'
-    || job.kind === 'surveyor' || job.kind === 'tender';
+      || typeof d.worldRecordId !== 'string' || !d.worldRecordId.startsWith('wr_convoy_')
+      || d.jobId !== 'job:' + d.worldRecordId) return false;
+  // Pure classifiers and the presentation mirror can only see the actor. On
+  // the simulation side reject a non-routine lease before walking owner tags.
+  if (state?.npcJobs) {
+    const entry = state.npcJobs.byId?.[d.jobId], job = entry?.job;
+    if (!job || entry.entityId !== entity.id || entry.worldRecordId !== d.worldRecordId
+        || entry.control || entry.transient || entry.towAttachmentId != null || entry.towAssist
+        || entry.threatId != null || job.phase === 'flee' || job.corrupt || job.payload?.role
+        || job.payload?.requirePhysicalArrival || job.payload?.prospectorField) return false;
+    if (job.kind !== 'hauler' && job.kind !== 'miner' && job.kind !== 'patrol'
+        && job.kind !== 'surveyor' && job.kind !== 'tender') return false;
+  }
+  const ai = d.ai;
+  return !(d.transitCritical || d.named || ai?.namedLaneContactId || d.authoredCharacter
+    || d.authoredActivityCast || d.onboarding || d.escort || ai?.escort || ai?.follow
+    || d.npcMasslineLatch || jobPersistenceAnchorReason(entity));
 }
 
 // `flags.persistent` on a traffic/durable worker exists to carry mid-job state across

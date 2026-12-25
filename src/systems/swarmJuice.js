@@ -43,13 +43,12 @@
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { haulKillTag, playerThrowKind } from '../combat/killCausality.js';
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
-import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
+import { liveSwarmRunUntilEnded as liveSwarmRun, WAVE_CLEARED_SEAM } from '../core/runState.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
 import { styleCauseFromKill } from './survivalStyle.js';
 import { capitalBossMeterFraction, capitalBossRecordFor } from './capitalBossRecord.js';
 import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
-import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';

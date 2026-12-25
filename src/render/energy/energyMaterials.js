@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { LIVING_NOISE_GLSL } from '../vfx/livingMaterial.glsl.js';
+import { finiteOr } from '../../core/math.js';
 
 const ENERGY_VERTEX = /* glsl */`
   varying vec2 vUv;
@@ -362,21 +363,21 @@ export function createPlumeMaterial(options = {}) {
     uTime: { value: 0 },
     uColorA: { value: new THREE.Color(options.colorA ?? 0x36c8ff) },
     uColorB: { value: new THREE.Color(options.colorB ?? 0x6a4cff) },
-    uIntensity: { value: finite(options.intensity, 6.5) },
-    uOpacity: { value: finite(options.opacity, 0.8) },
-    uFresnelPower: { value: finite(options.fresnelPower, 2.6) },
-    uNoiseScale: { value: finite(options.noiseScale, 1.6) },
-    uFlowSpeed: { value: finite(options.flowSpeed, 2.4) },
-    uPulse: { value: finite(options.pulse, 1) },
-    uCore: { value: finite(options.core, 0.82) },
-    uBoost: { value: finite(options.boost, 0) },
-    uSwirl: { value: finite(options.swirl, 0.6) },
-    uFork: { value: finite(options.fork, 0.5) },
+    uIntensity: { value: finiteOr(options.intensity, 6.5) },
+    uOpacity: { value: finiteOr(options.opacity, 0.8) },
+    uFresnelPower: { value: finiteOr(options.fresnelPower, 2.6) },
+    uNoiseScale: { value: finiteOr(options.noiseScale, 1.6) },
+    uFlowSpeed: { value: finiteOr(options.flowSpeed, 2.4) },
+    uPulse: { value: finiteOr(options.pulse, 1) },
+    uCore: { value: finiteOr(options.core, 0.82) },
+    uBoost: { value: finiteOr(options.boost, 0) },
+    uSwirl: { value: finiteOr(options.swirl, 0.6) },
+    uFork: { value: finiteOr(options.fork, 0.5) },
     uSceneDepth: { value: options.depthTexture || null },
     uResolution: { value: new THREE.Vector2(options.width || 1, options.height || 1) },
-    uCameraNear: { value: finite(options.cameraNear, 0.1) },
-    uCameraFar: { value: finite(options.cameraFar, 4000) },
-    uSoftDistance: { value: finite(options.softDistance, 8) },
+    uCameraNear: { value: finiteOr(options.cameraNear, 0.1) },
+    uCameraFar: { value: finiteOr(options.cameraFar, 4000) },
+    uSoftDistance: { value: finiteOr(options.softDistance, 8) },
     uDepthEnabled: { value: options.depthTexture ? 1 : 0 },
   };
   const material = new THREE.ShaderMaterial({
@@ -405,22 +406,22 @@ export function createPlumeVolume(geometry, options = {}) {
   const core = new THREE.Mesh(geometry, createPlumeMaterial({
     ...options,
     name: `${group.name}:core`,
-    intensity: finite(options.coreIntensity, finite(options.intensity, 6.5)),
-    opacity: finite(options.coreOpacity, 0.82),
-    core: finite(options.coreMix, 0.86),
+    intensity: finiteOr(options.coreIntensity, finiteOr(options.intensity, 6.5)),
+    opacity: finiteOr(options.coreOpacity, 0.82),
+    core: finiteOr(options.coreMix, 0.86),
     fresnelPower: 3.0,
   }));
   const halo = new THREE.Mesh(geometry, createPlumeMaterial({
     ...options,
     name: `${group.name}:halo`,
-    intensity: finite(options.haloIntensity, 2.6),
-    opacity: finite(options.haloOpacity, 0.34),
+    intensity: finiteOr(options.haloIntensity, 2.6),
+    opacity: finiteOr(options.haloOpacity, 0.34),
     core: 0.16,
     fresnelPower: 1.5,
-    noiseScale: finite(options.noiseScale, 1.6) * 0.8,
+    noiseScale: finiteOr(options.noiseScale, 1.6) * 0.8,
   }));
-  halo.scale.setScalar(finite(options.haloScale, 1.34));
-  halo.renderOrder = finite(options.renderOrder, 20);
+  halo.scale.setScalar(finiteOr(options.haloScale, 1.34));
+  halo.renderOrder = finiteOr(options.renderOrder, 20);
   core.renderOrder = halo.renderOrder + 1;
   group.add(halo, core);
   group.userData.energyCore = core;
@@ -434,19 +435,19 @@ export function createEnergyMaterial(options = {}) {
     uTime: { value: 0 },
     uColorA: { value: new THREE.Color(options.colorA ?? 0x34d9ff) },
     uColorB: { value: new THREE.Color(options.colorB ?? 0x7b5cff) },
-    uIntensity: { value: finite(options.intensity, 4.5) },
-    uOpacity: { value: finite(options.opacity, 0.78) },
-    uFresnelPower: { value: finite(options.fresnelPower, 2.2) },
-    uNoiseScale: { value: finite(options.noiseScale, 1.8) },
-    uFlowSpeed: { value: finite(options.flowSpeed, 1.7) },
-    uPulse: { value: finite(options.pulse, 1) },
-    uCore: { value: finite(options.core, 0.58) },
-    uEdgeNoise: { value: finite(options.edgeNoise, 0.68) },
+    uIntensity: { value: finiteOr(options.intensity, 4.5) },
+    uOpacity: { value: finiteOr(options.opacity, 0.78) },
+    uFresnelPower: { value: finiteOr(options.fresnelPower, 2.2) },
+    uNoiseScale: { value: finiteOr(options.noiseScale, 1.8) },
+    uFlowSpeed: { value: finiteOr(options.flowSpeed, 1.7) },
+    uPulse: { value: finiteOr(options.pulse, 1) },
+    uCore: { value: finiteOr(options.core, 0.58) },
+    uEdgeNoise: { value: finiteOr(options.edgeNoise, 0.68) },
     uSceneDepth: { value: options.depthTexture || null },
     uResolution: { value: new THREE.Vector2(options.width || 1, options.height || 1) },
-    uCameraNear: { value: finite(options.cameraNear, 0.1) },
-    uCameraFar: { value: finite(options.cameraFar, 4000) },
-    uSoftDistance: { value: finite(options.softDistance, 8) },
+    uCameraNear: { value: finiteOr(options.cameraNear, 0.1) },
+    uCameraFar: { value: finiteOr(options.cameraFar, 4000) },
+    uSoftDistance: { value: finiteOr(options.softDistance, 8) },
     uDepthEnabled: { value: options.depthTexture ? 1 : 0 },
   };
 
@@ -475,22 +476,22 @@ export function createEnergyVolume(geometry, options = {}) {
   const core = new THREE.Mesh(geometry, createEnergyMaterial({
     ...options,
     name: `${group.name}:core`,
-    intensity: finite(options.coreIntensity, finite(options.intensity, 5.5)),
-    opacity: finite(options.coreOpacity, 0.82),
-    core: finite(options.coreMix, 0.78),
+    intensity: finiteOr(options.coreIntensity, finiteOr(options.intensity, 5.5)),
+    opacity: finiteOr(options.coreOpacity, 0.82),
+    core: finiteOr(options.coreMix, 0.78),
     fresnelPower: 3.1,
   }));
   const halo = new THREE.Mesh(geometry, createEnergyMaterial({
     ...options,
     name: `${group.name}:halo`,
-    intensity: finite(options.haloIntensity, 2.4),
-    opacity: finite(options.haloOpacity, 0.36),
+    intensity: finiteOr(options.haloIntensity, 2.4),
+    opacity: finiteOr(options.haloOpacity, 0.36),
     core: 0.18,
     fresnelPower: 1.55,
-    noiseScale: finite(options.noiseScale, 1.8) * 0.72,
+    noiseScale: finiteOr(options.noiseScale, 1.8) * 0.72,
   }));
-  halo.scale.setScalar(finite(options.haloScale, 1.28));
-  halo.renderOrder = finite(options.renderOrder, 20);
+  halo.scale.setScalar(finiteOr(options.haloScale, 1.28));
+  halo.renderOrder = finiteOr(options.renderOrder, 20);
   core.renderOrder = halo.renderOrder + 1;
   group.add(halo, core);
   group.userData.energyCore = core;
@@ -504,9 +505,9 @@ export function createOrbitBandMaterial(options = {}) {
     uniforms: {
       uTime: { value: 0 },
       uColor: { value: new THREE.Color(options.color ?? 0x42f5d4) },
-      uIntensity: { value: finite(options.intensity, 5.0) },
-      uOpacity: { value: finite(options.opacity, 0.72) },
-      uPulseSpeed: { value: finite(options.pulseSpeed, 2.8) },
+      uIntensity: { value: finiteOr(options.intensity, 5.0) },
+      uOpacity: { value: finiteOr(options.opacity, 0.72) },
+      uPulseSpeed: { value: finiteOr(options.pulseSpeed, 2.8) },
       uTension: { value: 0 },
     },
     vertexShader: BAND_VERTEX,
@@ -523,7 +524,7 @@ export function createOrbitBandMaterial(options = {}) {
 export function updateEnergyMaterial(material, frame = {}) {
   if (!material || !material.uniforms) return;
   const u = material.uniforms;
-  if (u.uTime) u.uTime.value = finite(frame.time, u.uTime.value);
+  if (u.uTime) u.uTime.value = finiteOr(frame.time, u.uTime.value);
   if (u.uColorA && frame.colorA != null) u.uColorA.value.set(frame.colorA);
   if (u.uColorB && frame.colorB != null) u.uColorB.value.set(frame.colorB);
   if (u.uIntensity && Number.isFinite(frame.intensity)) u.uIntensity.value = frame.intensity;
@@ -543,4 +544,3 @@ export function updateEnergyMaterial(material, frame = {}) {
   if (u.uCameraFar && Number.isFinite(frame.cameraFar)) u.uCameraFar.value = frame.cameraFar;
 }
 
-function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }

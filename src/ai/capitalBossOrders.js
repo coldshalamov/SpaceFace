@@ -1,13 +1,19 @@
 // Read-only policy helpers. Call from the existing tactical owner; only that owner writes intent.
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
+import { clampNumber, wrapAngleAtan2 } from '../core/math.js';
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const capitalOrderKey = id => `${typeof id}:${String(id)}`;
+// The encounter owner keeps an empty orders object between fights. Test it
+// without allocating keys or formatting a lookup string for every helm and gun.
+function activeOrders(state) {
+  const orders = state?.capitalBossEncounters?.orders;
+  if (orders) for (const key in orders) return orders;
+  return null;
+}
 export function capitalBossOrder(state,entityId) {
-  return state?.capitalBossEncounters?.orders?.[capitalOrderKey(entityId)] || null;
+  return activeOrders(state)?.[capitalOrderKey(entityId)] || null;
 }
 export function capitalScoreControls(state,entityId) {
   return capitalBossOrder(state,entityId)?.scoreOwnsAttacks === true;
@@ -26,19 +32,19 @@ export function shapeCapitalBossManeuverRequest(request,state) {
     // while the renderer alone appeared to face the target. Author the real bounded servo.
     const flight=resolveFlightProfile(actor,state);
     const angularAccel=Math.max(.01,flight.angularAccel),yaw=Number(actor.angVel)||0;
-    const error=Number.isFinite(order.heading)?wrap(order.heading-(Number(actor.rot)||0)):0;
+    const error=Number.isFinite(order.heading)?wrapAngleAtan2(order.heading-(Number(actor.rot)||0)):0;
     const desiredYaw=Math.sign(error)*Math.min(flight.maxYawRate,
       Math.sqrt(2*Math.max(.01,flight.angularBrake)*Math.abs(error)),Math.abs(error)*3);
-    result.torqueYaw=clamp((desiredYaw-yaw)/(.22*angularAccel),-1,1);
+    result.torqueYaw=clampNumber((desiredYaw-yaw)/(.22*angularAccel),-1,1);
     result.boost=false;
     const velocity=order.velocity;
     if(velocity&&Number.isFinite(velocity.x)&&Number.isFinite(velocity.z)&&!result.brake) {
       const c=Math.cos(actor.rot||0),s=Math.sin(actor.rot||0);
       const ex=velocity.x-(Number(actor.vel?.x)||0),ez=velocity.z-(Number(actor.vel?.z)||0);
       const forward=(ex*c+ez*s)*2.5,right=(-ex*s+ez*c)*2.5;
-      result.forceLocal.forward=clamp(forward/Math.max(.01,forward>=0?flight.mainAccel:flight.reverseAccel),-1,1);
+      result.forceLocal.forward=clampNumber(forward/Math.max(.01,forward>=0?flight.mainAccel:flight.reverseAccel),-1,1);
       // The canonical maneuver port applies its documented 0.75 strafe scale.
-      result.forceLocal.right=clamp(right/Math.max(.01,flight.strafeAccel*.75),-1,1);
+      result.forceLocal.right=clampNumber(right/Math.max(.01,flight.strafeAccel*.75),-1,1);
     }
   }
   // Preserve non-enumerable normalization markers used by the thrust owner.
@@ -50,8 +56,10 @@ export function shapeCapitalBossManeuverRequest(request,state) {
 }
 export function applyCapitalBossFireGate(state,entities,clearIntent) {
   if(typeof clearIntent!=='function') throw new TypeError('Use the tactical owner clearAIFiringIntent');
+  const orders = activeOrders(state);
+  if (!orders) return;
   for(const e of entities||[]) {
-    if(capitalBossOrder(state,e.id)?.suppressStockFire && e.data?.intent)
+    if(orders[capitalOrderKey(e.id)]?.suppressStockFire && e.data?.intent)
       clearIntent(e.data.intent,'capital_score');
   }
 }

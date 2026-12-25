@@ -21,33 +21,11 @@ import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 // The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
 // game has no helpers.queuePhysicsImpulse: a stub for it passes tests and never moves a hull.
 const lastImpulse = (entity) => consumePhysicsCommand(entity)?.impulses.at(-1);
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
 
 function boot(plant, sectorId) {
   const state = {

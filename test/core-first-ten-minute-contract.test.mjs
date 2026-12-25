@@ -680,14 +680,27 @@ await check('high-speed flyby enters Focus and permits expanded tether latch', (
     'Focus must preserve the explicit persistent gun/UI selection');
   assert.equal(state.timeScale, 1, 'HARMONY-FIX 4: Focus never slows time (the player keeps normal time)');
 
+  const selectedLatch = tetherGameplay._acquireTarget.call(
+    { _targetScratch: [], helpers: {} },
+    p,
+    { maxLength: 390 },
+    state,
+  );
+  // Owner 2026-12-07: an explicitly selected object in reach is what the Line ropes ahead of context/focus.
+  assert.equal(selectedLatch?.entity?.id, selectedRock.id,
+    'Massline must honor an explicitly selected object in reach');
+
+  const savedTargetId = state.player.targetId;
+  state.player.targetId = null;
   const latch = tetherGameplay._acquireTarget.call(
     { _targetScratch: [], helpers: {} },
     p,
     { maxLength: 390 },
     state,
   );
+  state.player.targetId = savedTargetId;
   assert.equal(latch?.entity?.id, foe.id,
-    'Massline must consume transient flybyFocus.targetId instead of nearer gun/UI selection');
+    'Massline must consume transient flybyFocus.targetId when no object is explicitly selected');
 
   const scale = latchGraceScale(state);
   assert.ok(scale >= 2.4, `Focus latch scale must expand tether grace (got ${scale})`);

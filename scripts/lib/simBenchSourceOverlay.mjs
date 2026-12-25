@@ -1,3 +1,5 @@
+import { serialize } from 'node:v8';
+import { readGitCatFileBatch } from './gitCatFileBatch.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -6,7 +8,7 @@ import { relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 function sourceFiles(list) {
-  const files = list.split(',');
+  const files = Array.isArray(list) ? list : list.split(',');
   for (const file of files) {
     if (!file.startsWith('src/') || !file.endsWith('.js') || /[\\:\0]/.test(file)
         || file.split('/').some(part => !part || part === '.' || part === '..')) {
@@ -32,37 +34,72 @@ function canonicalSourcePath(root, file) {
   return path;
 }
 
-export function captureBenchSourceSnapshots(root, ref, list) {
-  const files = sourceFiles(list);
+// A deleted module still has to resolve in the old graph. A new module must
+// never leak into it. Keep absence explicit in both arms, including renames.
+function changedSources(root, revision) {
+  const files = (...args) => git(root, ...args, '--', 'src/*.js').toString().split('\0').filter(Boolean);
+  return [...new Set([
+    ...files('diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', revision),
+    ...files('ls-files', '-z', '--others', '--exclude-standard'),
+  ])].sort();
+}
+
+export async function captureBenchSourceSnapshots(root, ref, list = 'changed') {
   const checkout = realpathSync(root);
   const revision = git(checkout, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`).toString().trim();
   const head = git(checkout, 'rev-parse', '--verify', 'HEAD').toString().trim();
-  return {
-    baseline: { kind: 'git', revision, files: files.map(file => [file,
-      git(checkout, 'cat-file', 'blob', `${revision}:${file}`).toString('base64')]) },
-    candidate: { kind: 'working-tree', revision: head, files: files.map(file => [file,
-      readFileSync(canonicalSourcePath(checkout, file)).toString('base64')]) },
-  };
+  const changed = list === 'changed';
+  const files = changed ? changedSources(checkout, revision) : sourceFiles(list);
+  if (!files.length) throw new Error('No changed src JavaScript files to compare');
+  const blobs = await readGitCatFileBatch(revision, files, { cwd: checkout });
+  const baseline = { kind: 'git', revision, changed, files: [] };
+  const candidate = { kind: 'working-tree', revision: head, changed, files: [] };
+  for (const [i, file] of files.entries()) {
+    const prior = blobs[i];
+    let live = null;
+    try {
+      live = readFileSync(canonicalSourcePath(checkout, file));
+    } catch (error) {
+      if (!changed || error.code !== 'ENOENT' || !prior) throw error;
+    }
+    if (!prior && !changed) throw new Error(`Missing source module ${file} at ${ref}`);
+    baseline.files.push([file, prior ?? null]);
+    candidate.files.push([file, live]);
+  }
+  // Private pipe to children of this exact Node executable. Encode each arm
+  // once across all rounds and pass the source bytes through without base64.
+  const pack = snapshot => ({ revision: snapshot.revision, input: serialize(snapshot) });
+  return { baseline: pack(baseline), candidate: pack(candidate) };
 }
 
-export function installBenchSourceSnapshot(root, snapshot) {
+export function installBenchSourceSnapshot(root, { kind, revision, changed, files: modules }) {
   if (typeof nodeModule.registerHooks !== 'function') {
     throw new Error('Source comparison requires Node with node:module.registerHooks');
   }
-  sourceFiles(snapshot.files.map(([file]) => file).join(','));
+  sourceFiles(modules.map(([file]) => file));
   const checkout = realpathSync(root);
   const sources = new Map();
   const files = [];
-  for (const [file, encoded] of snapshot.files) {
-    const url = pathToFileURL(canonicalSourcePath(checkout, file)).href;
-    const source = Buffer.from(encoded, 'base64');
+  for (const [file, source] of modules) {
+    const url = pathToFileURL(resolve(checkout, file)).href;
     sources.set(url, { file, source, loaded: false });
-    files.push({ path: file, sha256: createHash('sha256').update(source).digest('hex') });
   }
   const hook = nodeModule.registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL && /^(?:\.{0,2}\/|file:)/.test(specifier)) {
+        const url = new URL(specifier, context.parentURL).href;
+        const row = sources.get(url.split(/[?#]/, 1)[0]);
+        if (row) {
+          if (!row.source) throw new Error(`${row.file} is absent in ${kind} snapshot`);
+          return { url, shortCircuit: true, format: 'module' };
+        }
+      }
+      return nextResolve(specifier, context);
+    },
     load(url, context, nextLoad) {
       const row = sources.get(url.split(/[?#]/, 1)[0]);
       if (!row) return nextLoad(url, context);
+      if (!row.loaded) files.push({ path: row.file, sha256: createHash('sha256').update(row.source).digest('hex') });
       row.loaded = true;
       return { format: 'module', source: row.source, shortCircuit: true };
     },
@@ -70,9 +107,12 @@ export function installBenchSourceSnapshot(root, snapshot) {
   return {
     finish() {
       hook.deregister();
-      const missing = [...sources.values()].filter(row => !row.loaded).map(row => row.file);
-      if (missing.length) throw new Error(`Source modules not loaded by the benchmark: ${missing.join(', ')}`);
-      return { kind: snapshot.kind, revision: snapshot.revision, files };
+      if (!changed) {
+        const missing = [...sources.values()].filter(row => !row.loaded).map(row => row.file);
+        if (missing.length) throw new Error(`Source modules not loaded by the benchmark: ${missing.join(', ')}`);
+      }
+      sources.clear();
+      return { kind, revision, files };
     },
   };
 }

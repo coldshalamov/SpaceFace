@@ -14,10 +14,8 @@ export const STATUS_ATTACHED_CRYO_ID = 'status_cryo_lock';
 export const STATUS_ATTACHED_CAP = 8;
 export const STATUS_ATTACHED_TICK_HZ = 60;
 
-// PIC-31 — damaged-hull vent id and band-entry edge. The bands are owned by the integrity
-// instrument (src/ui/views/hullIntegrity.js) and mirrored by src/combat/damage.js; this
-// module never changes them. The vent is not a status-bag entry, so it has its own
-// collector below rather than a STATUS_ROWS row.
+// The damage router owns the hull-vent latch. It joins the ranked status
+// seats below the same band edge even when the hull has no status bag.
 export const STATUS_ATTACHED_VENT_ID = 'status_hull_vent';
 export const HULL_VENT_ENTRY_FRACTION = 0.55;
 export const HULL_VENT_CADENCE_S = 0.14;
@@ -117,8 +115,7 @@ const STATUS_ROWS = Object.freeze({
     color: '#d8f3ff', altColor: '#ffffff', authoredLife: 0.1,
   }),
 });
-// Frozen id list — Object.keys(STATUS_ROWS) inside the entity loop allocated every
-// presented frame. Soft-GPU fps not claimed.
+// Tie order for multiple simultaneous effects on one body.
 const STATUS_ROW_IDS = Object.freeze([
   STATUS_ATTACHED_BURN_ID, STATUS_ATTACHED_GOO_ID, STATUS_ATTACHED_GRAVITY_ID,
   STATUS_ATTACHED_PINNED_ID, STATUS_ATTACHED_UNMOORED_ID,
@@ -137,25 +134,35 @@ export function statusRemainingSeconds(active, tick, hz = STATUS_ATTACHED_TICK_H
   return Math.max(0, (active.expiresTick - t) / hz);
 }
 
-// Ranked records are pooled and `ranked`/`out` are caller-supplied scratch: this collector runs
-// every presented frame in flight, so nothing here may allocate per call. Results are consumed
-// synchronously — a returned record is only valid until the next collect call.
-const _rankedPool = [];
-const _rankedView = [];
-let _rankedUsed = 0;
+// Retain just the eight nearest seats. Order ties by id, then keep the
+// original status order with the vent last. Results live until the next pull.
+const seats = Array.from({ length: STATUS_ATTACHED_CAP }, () => ({}));
 
-function _nextRankedRecord() {
-  let rec = _rankedPool[_rankedUsed];
-  if (!rec) {
-    rec = {
-      entityId: 0, statusId: '', kind: '', stacks: 1, remainingS: 0,
-      expiresTick: 0, tick: 0, radius: 0, x: 0, z: 0, vx: 0, vz: 0, dist2: 0,
-      key: 0, entityNum: 0, side: 0, dx: 0, dz: 0, hullFraction: 0,
-    };
-    _rankedPool[_rankedUsed] = rec;
+function admitSeat(out, id, dist2, vent) {
+  const numeric = typeof id === 'number' ? id : 0;
+  let at = out.length;
+  while (at) {
+    const prior = out[at - 1];
+    const order = dist2 - prior.dist2 || numeric - prior.entityNum
+      || (id === prior.entityId ? 0 : String(id).localeCompare(String(prior.entityId)))
+      || Number(vent) - Number(prior.statusId === STATUS_ATTACHED_VENT_ID);
+    if (order >= 0) break;
+    at--;
   }
-  _rankedUsed++;
-  return rec;
+  if (at === STATUS_ATTACHED_CAP) return null;
+  const end = Math.min(out.length, STATUS_ATTACHED_CAP - 1);
+  const seat = out.length === STATUS_ATTACHED_CAP ? out[end] : seats[end];
+  for (let i = end; i > at; i--) out[i] = out[i - 1];
+  out[at] = seat;
+  seat.entityId = id;
+  seat.entityNum = numeric;
+  seat.dist2 = dist2;
+  return seat;
+}
+
+function hullFraction(entity) {
+  const max = Number(entity.hullMax) || 0;
+  return max > 0 ? Math.max(0, Number(entity.hull) || 0) / max : 1;
 }
 
 // Per-victim cadence key for the caller's cooldown map: numeric when the id is numeric (the
@@ -181,93 +188,69 @@ export function collectStatusAttachedVictims(state, out = []) {
   const player = state.playerId != null ? entities.get(state.playerId) : null;
   const px = player && player.pos ? Number(player.pos.x) || 0 : 0;
   const pz = player && player.pos ? Number(player.pos.z) || 0 : 0;
-  _rankedUsed = 0;
-  // for...in over the combat table — Object.keys(table) allocated a fresh array
-  // every presented frame (contradicted the alloc-free contract above). Soft-GPU
-  // fps not claimed.
   for (const key in table) {
     const runtime = table[key];
-    const statuses = runtime && runtime.statuses;
-    if (!statuses) continue;
-    // Most combat rows carry no drawn status: find one before resolving the entity.
-    let first = -1;
-    for (let si = 0; si < STATUS_ROW_IDS.length; si++) {
-      if (statusRemainingSeconds(statuses[STATUS_ROW_IDS[si]], tick) > 0) { first = si; break; }
-    }
-    if (first < 0) continue;
-    const entity = entities.get(key) || entities.get(Number(key));
-    if (!entity || entity.alive === false || !entity.pos) continue;
-    for (let si = first; si < STATUS_ROW_IDS.length; si++) {
-      const statusId = STATUS_ROW_IDS[si];
-      const active = statuses[statusId];
-      const remainingS = statusRemainingSeconds(active, tick);
-      if (!(remainingS > 0)) continue;
-      const dx = (Number(entity.pos.x) || 0) - px;
-      const dz = (Number(entity.pos.z) || 0) - pz;
-      const rec = _nextRankedRecord();
-      rec.entityId = entity.id;
+    const statuses = runtime?.statuses, vent = runtime?.hullVent;
+    if (!statuses && !vent) continue;
+    let entity, x, z, dist2;
+    // A damaged hull can vent without having any status bag. Resolve its
+    // body only when the first live effect is found and share its distance.
+    for (let i = statuses ? 0 : STATUS_ROW_IDS.length; i <= STATUS_ROW_IDS.length; i++) {
+      const isVent = i === STATUS_ROW_IDS.length;
+      const statusId = isVent ? STATUS_ATTACHED_VENT_ID : STATUS_ROW_IDS[i];
+      const active = isVent ? vent : statuses[statusId];
+      if (!active || (isVent && typeof active !== 'object')) continue;
+      const remaining = isVent ? Infinity : statusRemainingSeconds(active, tick);
+      if (!(remaining > 0)) continue;
+      if (!entity) {
+        entity = entities.get(key) || entities.get(Number(key));
+        if (!entity || entity.alive === false || !entity.pos) break;
+        x = Number(entity.pos.x) || 0;
+        z = Number(entity.pos.z) || 0;
+        const dx = x - px, dz = z - pz;
+        dist2 = dx * dx + dz * dz;
+      }
+      const fraction = isVent ? hullFraction(entity) : 0;
+      if (isVent && !(fraction < HULL_VENT_ENTRY_FRACTION)) continue;
+      const rec = admitSeat(out, entity.id, dist2, isVent);
+      if (!rec) break;
       rec.statusId = statusId;
+      rec.kind = isVent ? 'vent' : STATUS_ROWS[statusId].kind;
       rec.key = _victimKey(entity.id, statusId);
-      rec.entityNum = typeof entity.id === 'number' ? entity.id : 0;
-      rec.kind = STATUS_ROWS[statusId].kind;
-      rec.stacks = Math.max(1, Math.min(3, Number(active.stacks) || 1));
-      rec.remainingS = remainingS;
-      rec.expiresTick = active.expiresTick;
+      rec.stacks = isVent ? 1 : Math.max(1, Math.min(3, Number(active.stacks) || 1));
+      rec.remainingS = remaining;
+      rec.expiresTick = isVent ? Infinity : active.expiresTick;
       rec.tick = tick;
       rec.radius = Math.max(2, Number(entity.radius) || 6);
-      rec.x = Number(entity.pos.x) || 0;
-      rec.z = Number(entity.pos.z) || 0;
+      rec.x = x; rec.z = z;
       rec.vx = Number.isFinite(entity.vel?.x) ? entity.vel.x : 0;
       rec.vz = Number.isFinite(entity.vel?.z) ? entity.vel.z : 0;
-      rec.dist2 = dx * dx + dz * dz;
+      rec.side = isVent ? (vent.side === -1 ? -1 : 1) : 0;
+      rec.dx = isVent ? (Number(vent.x) || 0) - x : 0;
+      rec.dz = isVent ? (Number(vent.z) || 0) - z : 0;
+      rec.hullFraction = fraction;
     }
   }
-  // PIC-31 — venting hulls join the same ranked victim flow so the vfx.js loop
-  // admits, cadences and draws them with no loop change. The latch lives on the
-  // combat runtime (owned by src/combat/damage.js); this pass only admits it
-  // while the hull actually sits below the entry edge and alive — the same rule
-  // collectHullVentRecords pins. Pooled records, no per-frame allocation.
-  for (const key in table) {
-    const runtime = table[key];
-    const vent = runtime && runtime.hullVent;
-    if (!vent || typeof vent !== 'object') continue;
-    const entity = entities.get(key) || entities.get(Number(key));
-    if (!entity || entity.alive === false || !entity.pos) continue;
-    const max = Number(entity.hullMax) || 0;
-    if (!(max > 0)) continue;
-    const fraction = Math.max(0, Number(entity.hull) || 0) / max;
-    if (!(fraction < HULL_VENT_ENTRY_FRACTION)) continue;
-    const dx = (Number(entity.pos.x) || 0) - px;
-    const dz = (Number(entity.pos.z) || 0) - pz;
-    const rec = _nextRankedRecord();
-    rec.entityId = entity.id;
-    rec.statusId = STATUS_ATTACHED_VENT_ID;
-    rec.key = _victimKey(entity.id, STATUS_ATTACHED_VENT_ID);
-    rec.entityNum = typeof entity.id === 'number' ? entity.id : 0;
-    rec.kind = 'vent';
-    rec.stacks = 1;
-    rec.remainingS = Infinity;
-    rec.expiresTick = Infinity;
-    rec.tick = tick;
-    rec.radius = Math.max(2, Number(entity.radius) || 6);
-    rec.x = Number(entity.pos.x) || 0;
-    rec.z = Number(entity.pos.z) || 0;
-    rec.vx = Number.isFinite(entity.vel?.x) ? entity.vel.x : 0;
-    rec.vz = Number.isFinite(entity.vel?.z) ? entity.vel.z : 0;
-    rec.dist2 = dx * dx + dz * dz;
-    rec.side = vent.side === -1 ? -1 : 1;
-    rec.dx = (Number(vent.x) || 0) - rec.x;
-    rec.dz = (Number(vent.z) || 0) - rec.z;
-    rec.hullFraction = fraction;
-  }
-  _rankedView.length = _rankedUsed;
-  for (let i = 0; i < _rankedUsed; i++) _rankedView[i] = _rankedPool[i];
-  // Numeric tie-break first so the localeCompare strings only allocate on exotic id shapes.
-  _rankedView.sort((a, b) => a.dist2 - b.dist2 || (a.entityNum - b.entityNum)
-    || String(a.entityId).localeCompare(String(b.entityId)));
-  const cap = Math.min(STATUS_ATTACHED_CAP, _rankedUsed);
-  for (let i = 0; i < cap; i++) out.push(_rankedView[i]);
   return out;
+}
+
+// The live matter renderer needs only admission and a clock. Sprite plans
+// share the clock but build their parcels solely for callers that use them.
+const due = { emit: true, nextCadenceAgeS: 0 };
+function pulse(period, cadenceAgeS, dt, eligible = true) {
+  const age = Math.max(0, Number(cadenceAgeS) || 0) + Math.max(0, Number(dt) || 0);
+  if (age < period) return noEmitAt(age);
+  const remainder = age % period;
+  if (!eligible) return noEmitAt(remainder);
+  due.nextCadenceAgeS = remainder;
+  return due;
+}
+
+export function statusAttachedCadence(victim, cadenceAgeS, dt = 0) {
+  if (victim?.statusId === STATUS_ATTACHED_VENT_ID) return pulse(HULL_VENT_CADENCE_S, cadenceAgeS, dt);
+  const row = victim && STATUS_ROWS[victim.statusId];
+  if (!row || !(victim.remainingS > 0)) return NO_EMIT_INVALID;
+  return pulse(row.cadenceS, cadenceAgeS, dt, Math.min(row.authoredLife, victim.remainingS) > 0.04);
 }
 
 /**
@@ -277,43 +260,18 @@ export function collectStatusAttachedVictims(state, out = []) {
  * flash keeps the hull mark and dims it.
  */
 export function planStatusAttachedEmit(victim, cadenceAgeS, accessibility = {}, dt = 0) {
-  // PIC-31 — vent victims carry the hit seat on the pooled record; the vent
-  // planner below owns their cadence. planHullVentEmit is hoisted, so the
-  // forward reference is safe.
-  if (victim && victim.statusId === STATUS_ATTACHED_VENT_ID) {
-    return planHullVentEmit({
-      kind: 'vent',
-      entityId: victim.entityId,
-      radius: victim.radius,
-      side: victim.side,
-      dx: victim.dx,
-      dz: victim.dz,
-      vx: victim.vx,
-      vz: victim.vz,
-      hullFraction: victim.hullFraction,
-    }, cadenceAgeS, accessibility, dt);
+  if (victim?.statusId === STATUS_ATTACHED_VENT_ID) {
+    return planHullVentEmit(victim.kind === 'vent' ? victim : { ...victim, kind: 'vent' }, cadenceAgeS, accessibility, dt);
   }
-  const row = victim && STATUS_ROWS[victim.statusId];
-  if (!row || !victim || !(victim.remainingS > 0)) {
-    return NO_EMIT_INVALID;
-  }
+  const decision = statusAttachedCadence(victim, cadenceAgeS, dt);
+  if (!decision.emit) return decision;
+  const row = STATUS_ROWS[victim.statusId];
+  const age = decision.nextCadenceAgeS;
   const motionReduce = !!accessibility.motionReduce;
   const flashReduce = !!accessibility.flashReduce;
   const period = row.cadenceS;
-  let age = Math.max(0, Number(cadenceAgeS) || 0) + Math.max(0, Number(dt) || 0);
-  let emit = false;
-  if (age >= period) {
-    emit = true;
-    age %= period;
-  }
-  if (!emit) {
-    return noEmitAt(age);
-  }
   const stacks = clamp(victim.stacks, 1, 3);
   const life = Math.min(row.authoredLife, victim.remainingS);
-  if (!(life > 0.04)) {
-    return noEmitAt(age);
-  }
   // Gravity, pinned and unmoored marks are retained hull-seated geometry, never an emitted cloud.
   // Preserve the same cadence admission while StatusMatterVfx owns their distinct moving forms.
   if (row.kind === STATUS_ATTACHED_KIND.GRAVITY || row.kind === STATUS_ATTACHED_KIND.PINNED
@@ -339,7 +297,7 @@ export function planStatusAttachedEmit(victim, cadenceAgeS, accessibility = {}, 
     // stacks — the same law goo already follows. One stack stays a thin splash; sustained
     // contact (max 3) burns wider, brighter, with more fronts. Sprite life stays clipped to
     // the status's true remaining time above; the stacks never invent extra time.
-    const burnStacks = clamp(victim.stacks, 1, 3);
+    const burnStacks = stacks;
     const burnScale = 0.70 + 0.30 * (burnStacks / 3);
     const burnOpacity = 0.78 + 0.22 * (burnStacks / 3);
     const count = motionReduce ? 1 : (flashReduce ? 1 : Math.min(3, burnStacks));
@@ -405,9 +363,7 @@ export function collectHullVentRecords(state, out = []) {
     if (!vent || typeof vent !== 'object') continue;
     const entity = entities.get(key) || entities.get(Number(key));
     if (!entity || entity.alive === false || !entity.pos) continue;
-    const max = Number(entity.hullMax) || 0;
-    if (!(max > 0)) continue;
-    const fraction = Math.max(0, Number(entity.hull) || 0) / max;
+    const fraction = hullFraction(entity);
     if (!(fraction < HULL_VENT_ENTRY_FRACTION)) continue;
     if (out.length >= STATUS_ATTACHED_CAP) break;
     out.push({
@@ -442,16 +398,9 @@ export function planHullVentEmit(vent, cadenceAgeS, accessibility = {}, dt = 0) 
   }
   const motionReduce = !!accessibility.motionReduce;
   const flashReduce = !!accessibility.flashReduce;
-  const period = HULL_VENT_CADENCE_S;
-  let age = Math.max(0, Number(cadenceAgeS) || 0) + Math.max(0, Number(dt) || 0);
-  let emit = false;
-  if (age >= period) {
-    emit = true;
-    age %= period;
-  }
-  if (!emit) {
-    return noEmitAt(age);
-  }
+  const decision = pulse(HULL_VENT_CADENCE_S, cadenceAgeS, dt);
+  if (!decision.emit) return decision;
+  const age = decision.nextCadenceAgeS;
   const radius = Math.max(2, Number(vent.radius) || 6);
   const side = vent.side === -1 ? -1 : 1;
   const travelling = !motionReduce;

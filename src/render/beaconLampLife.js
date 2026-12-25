@@ -21,6 +21,7 @@
 // beacon, re-parented if the view root is re-grafted, and released with the buoy. No THREE
 // lights are toggled and no materials are created per frame.
 
+import { finite, clamp01 } from '../core/math.js';
 import * as THREE from 'three';
 import { beaconHazardLampGain } from './lampBus.js';
 
@@ -51,14 +52,6 @@ export const BEACON_LAMP_COLORS = Object.freeze({
 
 // Bounded slots: claim beacons cap at 2 active by design; scenery buoys in one sector are few.
 export const BEACON_LAMP_CAP = 12;
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 /** Deterministic per-entity phase in [0,1): the same low-discrepancy hash habit the motion tracker uses. */
 export function beaconLampPhase(entityId) {

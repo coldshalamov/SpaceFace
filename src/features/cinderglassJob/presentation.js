@@ -75,9 +75,10 @@ export const cinderglassJobPrompt = {
           ...(selected.actor ? { actor: selected.actor } : {}),
           ...(selected.quoteId ? { quoteId: selected.quoteId } : {}),
           ...(selected.recipient ? { recipient: selected.recipient } : {}),
-          ...(selected.markerId ? { markerId: selected.markerId } : {}), result: null };
+          ...(selected.markerId ? { markerId: selected.markerId } : {}) };
+        // A refusal comes back as a new prompt revision and a refusal event.
         this.bus?.emit?.('cinderglassJob:action', payload);
-        return payload.result?.ok !== false;
+        return true;
       },
     };
     return deck.hasDecision?.(id) && deck.updateDecision

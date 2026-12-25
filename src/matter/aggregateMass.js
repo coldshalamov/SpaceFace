@@ -17,8 +17,8 @@
 // An active field or a launch impulse is NOT a closed system. `mergeBodies` conserves momentum
 // exactly; the applied launch is an external impulse and is accounted as one (`launchPlan.J`).
 
-const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+import { finite, clamp } from '../core/math.js';
+
 
 // ── refusal vocabulary ──────────────────────────────────────────────────────────────────────────
 

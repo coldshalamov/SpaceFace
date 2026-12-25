@@ -929,10 +929,8 @@ export function createImproviserPilot({ state, bus, ledger, services }) {
 // rescue / missingThree / raid / claimed substates. It never scripts the route: it follows
 // whatever the current instruction says, so the ledger measures the onboarding rail itself.
 export function createStrangerPilot({ state, bus, ledger, services }) {
-  const TICKS_PER_S_LOCAL = 60;
   const DOCK_RANGE = 240;
   let swingStartTick = 0;
-  let orbitDir = 1;
   let latchedId = null;
   let lineAttached = false;
   let escapeFrom = null;         // {x,z} the wanted-escape runs away from
@@ -940,7 +938,6 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
   let grabBraking = false;       // stops a circling beacon approach dead before the creep
   let latchedTargetId = null;    // the body this policy intends to hold
   let needWinch = true;          // every fresh latch must be winched tight before a swing
-  let raidWall = null;           // cached throw-target rock (static, so position is stable)
   let stuckTicks = 0;            // consecutive slow ticks while the hull should be moving
   let winchUntil = -1;           // simTime: reel this long after each fresh attach
   let traceWallMark = 0;         // wall-clock mark for the tick-rate heartbeat
@@ -1242,48 +1239,6 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
     }
     input.tetherMode = null;
     return false;
-  }
-
-  function orbitAndRelease(input, cmd, tick, targetId, opts) {
-    const p = player();
-    const target = state.entities.get(targetId);
-    if (!p || !target || !target.alive) return 'lost';
-    const speed = speedOf(p);
-    if (!lineAttached) return 'relink';
-    cmd.lineControl = true;
-    cmd.orbitDirection = orbitDir;
-    // The winch reads lineLength as a signed rate: negative reels IN, positive pays out.
-    cmd.lineLength = speed < opts.minSpeed ? -1 : (speed > opts.releaseSpeed * 0.9 ? 1 : 0);
-    flyTo(input, target.pos, { arrive: 10, hold: true });
-    const swungS = (tick - swingStartTick) / TICKS_PER_S_LOCAL;
-    // Release when fast AND the flung mass heads roughly at the goal body (the "big rock").
-    const goal = opts.goal ? state.entities.get(opts.goal) : null;
-    if (goal && goal.pos && target.vel) {
-      const rel = { x: target.vel.x, z: target.vel.z };
-      const sp = Math.hypot(rel.x, rel.z) || 1;
-      const toGoal = { x: goal.pos.x - target.pos.x, z: goal.pos.z - target.pos.z };
-      const gd = Math.hypot(toGoal.x, toGoal.z) || 1;
-      const dot = (rel.x * toGoal.x + rel.z * toGoal.z) / (sp * gd);
-      // The orbit sweeps the release direction through every angle: hold on until the swing
-      // geometry actually points the mass at the goal, then let go.
-      if (speed >= opts.releaseSpeed && dot > (opts.alignDot ?? 0.55)) {
-        cmd.cut = true;
-        unhook();
-        return 'released';
-      }
-    }
-    if (swungS > (opts.maxSwingS ?? 30) || speed >= opts.releaseSpeed * 1.8) {
-      cmd.cut = true;
-      unhook();
-      return 'released';
-    }
-    return 'swinging';
-  }
-
-  function beginSwingIfLatched(targetId) {
-    if (lineAttached && latchedId === targetId && swingStartTick === 0) {
-      swingStartTick = state.tick;
-    }
   }
 
   return {
@@ -2654,10 +2609,6 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
               / ((rkSpeed || 1) * toWreckD) : 0;
             swingStartTick = swingStartTick || state.tick;
             const stretchTicks = state.tick - swingStartTick;
-            // Pick the orbit side that carries the sweep toward the wreck first.
-            const crossWR = (rock.pos.x - p.pos.x) * (derelict.pos.z - rock.pos.z)
-              - (rock.pos.z - p.pos.z) * (derelict.pos.x - rock.pos.x);
-            orbitDir = crossWR > 0 ? -1 : 1;
             // Cut when the swing geometry lines the rock up with the wreck. The sweep
             // crosses the wreck direction every revolution; a mid-sweep cut flings the
             // rock exactly the wrong way, so there is no early failsafe here.
@@ -2931,34 +2882,15 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
       }
 
       // ── The raid: latch the raider, swing, release into the big rock ───────────────────
-      if (o && o.raid && o.raid.active && !o.beatDoneAt.raid) {
+      if (o?.raid?.active && o.beatDoneAt?.raider == null) {
         const raid = o.raid;
-        const raider = raid.ids.raider != null ? state.entities.get(raid.ids.raider) : null;
-        if (!raider || !raider.alive) { input.brake = true; return; } // restage pending; coast
-        const authoredWall = raid.ids && raid.ids.throwRock != null
-          ? state.entities.get(raid.ids.throwRock) : null;
-        if (authoredWall && authoredWall.alive !== false) raidWall = authoredWall;
-        else if (!raidWall || raidWall.alive === false) raidWall = bigRockNear(p.pos, 2400);
-        const wall = raidWall;
+        const raider = state.entities.get(raid.ids.raider);
+        if (!raider?.alive || raider.type === 'wreck') { input.brake = true; return; }
+        const rock = state.entities.get(raid.ids.throwRock);
+        const wall = rock?.alive ? rock : bigRockNear(p.pos, 2400);
         if (lineAttached && latchedId !== raider.id) {
           cmd.cut = true;
           unhook();
-          return;
-        }
-        // The lesson accepts a gun finish after one retry (`_onRaidKilled`). After the taught
-        // throw has had its attempt, hold the raider on the line and shoot it — the tether keeps
-        // the target in reach instead of chasing a fresh raider across the room.
-        if (!decided.raidGuns && Number.isFinite(raid.enteredAt)
-          && state.simTime - raid.enteredAt > 30) decided.raidGuns = true;
-        if (decided.raidGuns) {
-          if (!lineAttached || latchedId !== raider.id) { tryLatch(input, cmd, raider, 'raider'); return; }
-          input.brake = true;
-          cmd.lineControl = true;
-          cmd.lineLength = dist(p.pos, raider.pos) < 180 ? 0.4 : -0.2;
-          input.aimAngle = Math.atan2(raider.pos.z - p.pos.z, raider.pos.x - p.pos.x);
-          input.turnIntent = Math.max(-1, Math.min(1, wrapAngle(input.aimAngle - (p.rot || 0)) / 0.5));
-          input.fire = dist(p.pos, raider.pos) < 520;
-          input.fireGroup = 1;
           return;
         }
         if (!lineAttached || latchedId !== raider.id) {
@@ -3009,51 +2941,31 @@ export function createStrangerPilot({ state, bus, ledger, services }) {
             chosen: 'tow_slam',
           });
         }
-        // Haul him in tight, then tow him at full burn straight THROUGH the big rock.
-        // One solid whip per latch: cut on the wall pass — the next latch re-arms the
-        // impact, so successive passes keep landing fresh solid hits.
-        if (wall && speedOf(p) > 55 && dist(p.pos, wall.pos) < 130) {
-          cmd.cut = true;
-          unhook();
-          return;
-        }
-        // The raider is the projectile: once he is fast and pointed into the wall, release him
-        // rather than driving the ship itself into the rock.
+        // Tow past a shoulder of the rock. Flying through its centre strands the
+        // player at the near face, with the load still several hulls behind.
+        const dx = raider.pos.x - p.pos.x, dz = raider.pos.z - p.pos.z;
+        const arm = Math.hypot(dx, dz);
         if (wall) {
-          const rs = speedOf(raider);
-          const wdx = wall.pos.x - raider.pos.x;
-          const wdz = wall.pos.z - raider.pos.z;
-          const wd = Math.hypot(wdx, wdz) || 1;
-          const towardWall = raider.vel
-            ? (raider.vel.x * wdx + raider.vel.z * wdz) / ((rs || 1) * wd) : 0;
-          if (rs >= 25 && towardWall > 0.5 && wd < (wall.radius || 0) + 350) {
+          const wx = wall.pos.x - raider.pos.x, wz = wall.pos.z - raider.pos.z;
+          const range = Math.hypot(wx, wz) || 1;
+          const speed = speedOf(raider);
+          const vx = raider.vel?.x ?? 0, vz = raider.vel?.z ?? 0;
+          const hitRadius = (wall.radius || 0) + (raider.radius || 0);
+          // Release when the load's velocity ray actually intersects the rock.
+          if (speed >= 25 && vx * wx + vz * wz > 0
+              && Math.abs(vx * wz - vz * wx) < speed * hitRadius && range < hitRadius + 350) {
             cmd.cut = true;
             unhook();
             return;
           }
-        }
-        if (wall) {
-          const wx = wall.pos.x - p.pos.x;
-          const wz = wall.pos.z - p.pos.z;
-          const wd = Math.hypot(wx, wz) || 1;
-          const through = { x: wall.pos.x + (wx / wd) * 400, z: wall.pos.z + (wz / wd) * 400 };
-          flyTo(input, through, { arrive: 40, boost: energyFull(p) });
-        } else {
-          flyTo(input, raider.pos, { arrive: 60 });
-        }
+          const side = (dx * wz - dz * wx > 0 ? 1 : -1) * (hitRadius + (p.radius || 10) + 18);
+          flyTo(input, {
+            x: wall.pos.x + (wx * 400 - wz * side) / range,
+            z: wall.pos.z + (wz * 400 + wx * side) / range,
+          }, { arrive: 40, boost: energyFull(p) });
+        } else flyTo(input, raider.pos, { arrive: 60 });
         cmd.lineControl = true;
-        // Give the pendulum a working arm: reeling a raider onto the hull leaves no line to
-        // swing, and the tug-of-war parks the ship at the wall. Pay out to ~90 WU before the run.
-        cmd.lineLength = dist(p.pos, raider.pos) < 90 ? 0.6 : -0.2;
-        // Tether-lock shot: the raider rides the line right in front of the guns — finish
-        // the stagger while the tow swings him through the rock.
-        const toRaider = Math.atan2(raider.pos.z - p.pos.z, raider.pos.x - p.pos.x);
-        const raidErr = Math.abs(wrapAngle(toRaider - (p.rot || 0)));
-        if (raidErr < 0.5 && dist(p.pos, raider.pos) < 420 && energyReady(p)) {
-          input.aimAngle = toRaider;
-          input.fire = true;
-          input.fireGroup = 1;
-        }
+        cmd.lineLength = arm < 90 ? 0.6 : -0.2;
         return;
       }
 

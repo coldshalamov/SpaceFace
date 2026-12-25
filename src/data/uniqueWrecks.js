@@ -13,6 +13,7 @@ import { hash32, mulberry32 } from '../core/rng.js';
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { wreckClassById } from './wreckClasses.js';
 import { ASHFALL_BURN_SURGE_PERIOD_S, ASHFALL_BURN_VENT_WINDOW_S } from './environmentalMachinery.js';
+import { CATALYST_MODULES } from '../features/kineticCatalysts/catalog.js';
 
 export const UNIQUE_WRECK_STATE_SCHEMA_VERSION = 3;
 export const UNIQUE_WRECK_RECEIPT_LIMIT = 24;
@@ -813,11 +814,14 @@ export const EXPANSION_ACTIVITY_WRECKS = Object.freeze([
 
 // PQ-133.11 — reserved uniques that never ride a wreck: artifacts recovered at authored sites.
 // The Mirrorjaw Pulse is the Forge's own salvage relic (zone_vesta_forge): the ricochet room's
-// bank-and-relay trick baked into one pulse gun. The loot audit folds these into its non-wreck
-// reservation set alongside the ace trophy lineage, so a unique cannot leak into normal loot or
-// station stock merely because no wreck carries it.
+// bank-and-relay trick baked into one pulse gun. The three Kinetic Catalyst relics are issued
+// at Vesta's Dead Freighter Drift fitting bench (zone_vesta_derelict, kinetic_catalysts_trial).
+// The loot audit folds these into its non-wreck reservation set alongside the ace trophy
+// lineage, so a unique cannot leak into normal loot or station stock merely because no wreck
+// carries it.
 export const SITE_RECOVERED_UNIQUE_IDS = Object.freeze([
   'unique_mirrorjaw_pulse',
+  ...CATALYST_MODULES.map((entry) => entry.id),
 ]);
 
 const UNIQUE_WRECK_BY_ID = new Map(UNIQUE_WRECKS.map((entry) => [entry.id, entry]));

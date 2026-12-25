@@ -7,38 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { economy } from '../src/systems/economy.js';
-
-const SID = 'station_helios';
-const IRON = 'cmdty_ore_iron';
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    on(e, h) { const l = handlers.get(e) || []; l.push(h); handlers.set(e, l); },
-    off(e, h) { handlers.set(e, (handlers.get(e) || []).filter((x) => x !== h)); },
-    emit(e, p) { for (const h of [...(handlers.get(e) || [])]) h(p); },
-  };
-}
-
-function boot({ capVolume = 100, usedVolume = 20, credits = 100000, items = {} } = {}) {
-  const state = {
-    mode: 'flight', simTime: 100, meta: { seed: 83 },
-    player: {
-      credits,
-      cargo: { items: { ...items }, capVolume, usedVolume },
-      marketMemory: {}, tradeLedger: [], tradeLots: {},
-    },
-    economy: {},
-    conflicts: {},
-    sectorSim: { field: { nodes: {} } },
-    world: { currentSectorId: 'sector_helios_prime', sectors: { sector_helios_prime: { owner: 'faction_scn' } } },
-    ui: {}, nav: {}, entities: new Map(), entityList: [],
-  };
-  const econ = { ...economy };
-  econ.init({ state, bus: makeBus(), helpers: {}, registry: { get: () => null } });
-  econ.newGame();
-  return { state, econ };
-}
+import { SID, IRON, boot } from './helpers/stationQuotes.mjs';
 
 test('NXI-106: a partial buy fill keeps one consistent cargo, credit and receipt amount', () => {
   const { state, econ } = boot({ capVolume: 24, usedVolume: 20 });

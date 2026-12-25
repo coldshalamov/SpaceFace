@@ -15,13 +15,7 @@
 //
 // Pure: no THREE, no pools, no clock, no RNG. The caller owns drawing and accessibility.
 
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
+import { finite, clamp01 } from '../../core/math.js';
 
 /**
  * Is this `combat:damage` receipt the strike that emptied the hull?

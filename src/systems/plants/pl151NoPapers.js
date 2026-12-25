@@ -49,11 +49,7 @@ export function createPl151NoPapers() {
   return {
     name: 'plantsPl151',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._worksLive = false;     // "once the works makes parts"
       this._modulesBuilt = 0;
       this._nextHailAt = null;
@@ -62,10 +58,7 @@ export function createPl151NoPapers() {
       this._windowUntil = null;
       this._posted = new Map();    // podId -> postedAt
       this._collectAt = new Map(); // podId -> collection beat
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:moduleBuilt', () => {
         this._modulesBuilt += 1;
         if (this._modulesBuilt === 1 && this._nextHailAt == null) {

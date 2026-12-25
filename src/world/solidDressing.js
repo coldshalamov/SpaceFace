@@ -18,12 +18,8 @@
 import { primitiveBlocksSegment } from '../combat/lineOfSight.js';
 import { modelTruthRow, modelTruthSkinPrimitives } from '../data/modelTruth.js';
 import { skinContains } from '../data/modelTruthMath.js';
-import {
-  dressingPhysicsDirtyYawRows,
-  dressingPhysicsVersion,
-  ensureDressingTable,
-  isSolidDressingRow,
-} from './dressingTable.js';
+import { finiteXZ } from '../core/math.js';
+export { dressingStaticLayerFor, dressingStaticVersion, dressingDirtyYawRowsForLayer } from './dressingTable.js';
 
 // Below this the drawn object is smaller than the smallest craft hull — colliding it would
 // put an invisible keep-out wall around a light pin a pilot can barely see.
@@ -77,10 +73,6 @@ export function solidDressingPlanFor(placeId, { radius = 0, placeTargetRadius = 
   };
 }
 
-function finitePlanePoint(value) {
-  return !!value && Number.isFinite(value.x) && Number.isFinite(value.z);
-}
-
 /**
  * True when `hull` is in the radar shadow of a solid-dressing body. The segment
  * from the transmitter to the hull has to cross the measured skin, and the hull
@@ -92,7 +84,7 @@ export function hullInSolidRadarShadow(occluder, transmitter, hull) {
   const data = occluder.data;
   const proxy = data && data.collisionProxy;
   if (typeof proxy !== 'string' || !proxy.startsWith('skin:')) return false;
-  if (!finitePlanePoint(transmitter) || !finitePlanePoint(hull) || !finitePlanePoint(occluder.pos)) return false;
+  if (!finiteXZ(transmitter) || !finiteXZ(hull) || !finiteXZ(occluder.pos)) return false;
   const primitives = modelTruthSkinPrimitives(occluder);
   if (!primitives || primitives.length === 0) return false;
   if (skinContains(hull.x, hull.z, primitives)) return false;
@@ -112,57 +104,4 @@ export function stampSolidDressing(data, options = {}) {
   const plan = solidDressingPlanFor(data.placeId, options);
   if (plan) data.collisionProxy = plan.collisionProxy;
   return plan;
-}
-
-// Folded static-layer version: entity-static changes and physical dressing changes
-// force reconciliation. Both revisions stay well below the span in practice.
-const DRESSING_VERSION_SPAN = 0x2000000; // 2^25
-
-const EMPTY_BASE_STATICS = Object.freeze([]);
-const LAYER_CACHE = new WeakMap(); // dressing table -> base roster -> folded layer
-const LAYER_TABLE = new WeakMap(); // folded statics array -> its dressing table
-
-/** The spinning solid rows owed a yaw write for a folded static layer (null for any other array). */
-export function dressingDirtyYawRowsForLayer(statics) {
-  const table = statics && LAYER_TABLE.get(statics);
-  return table ? dressingPhysicsDirtyYawRows(table) : null;
-}
-
-export function dressingStaticVersion(state, baseVersion = 0) {
-  const table = ensureDressingTable(state);
-  return dressingPhysicsVersion(table) * DRESSING_VERSION_SPAN + Math.max(0, baseVersion | 0);
-}
-
-/**
- * The SG-02/projectile static layer: the entity statics plus every collidable dressing row,
- * cached per base roster until either physical revision changes. The two owners advance
- * independent versions. Returns the cached array (do not mutate) and its folded version
- * for the owner's reconcile gate.
- */
-export function dressingStaticLayerFor(state, baseStatics = EMPTY_BASE_STATICS, baseVersion = 0) {
-  const table = ensureDressingTable(state);
-  const dressingVersion = dressingPhysicsVersion(table);
-  const roster = Array.isArray(baseStatics) ? baseStatics : EMPTY_BASE_STATICS;
-  const base = Math.max(0, baseVersion | 0);
-  let layers = LAYER_CACHE.get(table);
-  if (!layers) {
-    layers = new WeakMap();
-    LAYER_CACHE.set(table, layers);
-  }
-  let cache = layers.get(roster);
-  if (!cache || cache.dressingVersion !== dressingVersion || cache.baseVersion !== base) {
-    const statics = roster.slice();
-    for (const row of table.rows) {
-      if (isSolidDressingRow(row)) statics.push(row);
-    }
-    cache = {
-      dressingVersion,
-      baseVersion: base,
-      statics,
-      staticVersion: dressingVersion * DRESSING_VERSION_SPAN + base,
-    };
-    layers.set(roster, cache);
-    LAYER_TABLE.set(statics, table);
-  }
-  return cache;
 }

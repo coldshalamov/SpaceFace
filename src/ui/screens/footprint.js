@@ -31,6 +31,7 @@ import { dressLampKey } from '../orrery/lampKey.js';
 import { crestUrl } from '../orrery/crestOrbit.js';
 import { counted } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { numberOr } from '../../core/math.js';
 
 
 /** The bounty's produced token (assets/ui/generated/footprint/manifest.json); a chain carries its power's crest. */
@@ -70,13 +71,8 @@ const SPINE_X = 33;
 /** A bead's centre below its node's top edge (the bead sits on the first line). */
 const BEAD_Y = 14;
 
-function asNumber(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 function asInteger(value, fallback = 0) {
-  return Math.trunc(asNumber(value, fallback));
+  return Math.trunc(numberOr(value, fallback));
 }
 
 function asString(value) {
@@ -91,7 +87,7 @@ function sentenceCase(value) {
 }
 
 function creditsText(value) {
-  return `${Math.max(0, Math.round(asNumber(value, 0))).toLocaleString('en-US')} cr`;
+  return `${Math.max(0, Math.round(numberOr(value, 0))).toLocaleString('en-US')} cr`;
 }
 
 function deltaText(value) {
@@ -104,7 +100,7 @@ function deltaText(value) {
 
 /** "6 s", "2 min", "2 min 30 s" — the heat clock as the hero's word reads it. */
 function clearsText(seconds) {
-  const whole = Math.max(0, Math.round(asNumber(seconds, 0)));
+  const whole = Math.max(0, Math.round(numberOr(seconds, 0)));
   if (whole < 60) return `${whole} s`;
   const mm = Math.floor(whole / 60);
   const ss = whole % 60;
@@ -113,7 +109,7 @@ function clearsText(seconds) {
 
 /** "Cycle 0003" — the ledger's cycle stamp in sentence case (the ledger spells it in caps). */
 function cycleText(t) {
-  return sentenceCase(formatLedgerCycle(asNumber(t, 0)).toLowerCase());
+  return sentenceCase(formatLedgerCycle(numberOr(t, 0)).toLowerCase());
 }
 
 function shortFactionName(factionId) {
@@ -131,7 +127,7 @@ function repReasonLabel(reason) {
 function wantedState(state) {
   const player = state && state.player || {};
   const wanted = isPlayerWanted(state);
-  const bounty = Math.max(0, asNumber(player.bounty, 0));
+  const bounty = Math.max(0, numberOr(player.bounty, 0));
   if (wanted) return 'wanted';
   if (bounty > 0) return 'marked';
   return 'clean';
@@ -152,7 +148,7 @@ function nodeColumn(node) {
 }
 
 function nodeStamp(node) {
-  return asInteger(node && node.tick, 0) * 100000 + Math.round(asNumber(node && node.t, 0) * 1000);
+  return asInteger(node && node.tick, 0) * 100000 + Math.round(numberOr(node && node.t, 0) * 1000);
 }
 
 function chainStamp(chain) {
@@ -211,7 +207,7 @@ export function footprintChains(state) {
     if (ids.has(id)) continue;
     ids.add(id);
     const tick = asInteger(row.settledTick, 0);
-    const t = asNumber(row.settledAt, 0);
+    const t = numberOr(row.settledAt, 0);
     chains.push({
       id, rootKind: 'toll', outcome: 'settled', open: false, tick, t,
       nodes: [{
@@ -345,7 +341,7 @@ function findChainAct(chain) {
 
 function chainOpenReason(chain, state) {
   if (!chain || chain.open !== true) return 'settled';
-  if (chain.bountyPending === true && asNumber(state && state.player && state.player.bounty, 0) > 0) return 'unpaid bounty';
+  if (chain.bountyPending === true && numberOr(state && state.player && state.player.bounty, 0) > 0) return 'unpaid bounty';
   if (chain.amendsActive === true) return 'amends outstanding';
   return 'active aggro';
 }
@@ -464,7 +460,7 @@ function chainHeldOpen(chain, state, { bounty, calmFaction = null }) {
  */
 export function footprintSources(state, chains) {
   const list = [];
-  const bounty = Math.max(0, asNumber(state && state.player && state.player.bounty, 0));
+  const bounty = Math.max(0, numberOr(state && state.player && state.player.bounty, 0));
   const all = Array.isArray(chains) ? chains : [];
   if (bounty > 0) {
     const carriers = all.filter((chain) => chain && chain.bountyPending === true);
@@ -742,7 +738,7 @@ export const footprintScreen = {
 
     const chains = footprintChains(state);
     this._chains = chains;
-    const bounty = Math.max(0, asNumber(state.player.bounty, 0));
+    const bounty = Math.max(0, numberOr(state.player.bounty, 0));
     this._paintHeader(state, chains, null);
 
     if (chains.length === 0 && bounty <= 0 && !isPlayerWanted(state)) {
@@ -781,9 +777,9 @@ export const footprintScreen = {
    *  `recordWord` stands in for the record when the ledger is not readable yet. */
   _paintHeader(state, chains, recordWord) {
     const player = state.player;
-    const bounty = Math.max(0, asNumber(player.bounty, 0));
+    const bounty = Math.max(0, numberOr(player.bounty, 0));
     const display = DISPLAY_BY_STATE[wantedState(state)];
-    const heatLevel = heatLevelFor(asNumber(player.heat, 0));
+    const heatLevel = heatLevelFor(numberOr(player.heat, 0));
     const openChains = chains.filter((entry) => entry.open === true).length;
     // The heat as the heat system left it (read only): the header, the hub and the bezel all say it.
     const reading = heatReading(state);
@@ -856,7 +852,7 @@ export const footprintScreen = {
     const verbPlayer = state.player || {};
     const verbFaction = chain ? findChainStandingFaction(chain) : null;
     const verbBribe = verbFaction ? bribeCost(verbFaction, state) : 0;
-    parts.push('cr=' + Math.max(0, Math.round(asNumber(verbPlayer.credits, 0)))
+    parts.push('cr=' + Math.max(0, Math.round(numberOr(verbPlayer.credits, 0)))
       + ':' + (Number.isFinite(verbBribe) ? Math.round(verbBribe) : 'inf'));
     const aggro = state.factions && typeof state.factions === 'object'
       ? Object.keys(state.factions).filter((id) => state.factions[id] && state.factions[id].aggro).sort().join(',')
@@ -897,7 +893,7 @@ export const footprintScreen = {
   /** The heat on the dial: the bezel, the hub's numeral and clock, and the rim's words. */
   _paintHeat(reading, state, chains, recordWord = null) {
     if (!this._dial) return;
-    const bounty = Math.max(0, asNumber(state && state.player && state.player.bounty, 0));
+    const bounty = Math.max(0, numberOr(state && state.player && state.player.bounty, 0));
     const settled = (chains || []).filter((chain) => chain && chain.open !== true).length;
     const older = Math.max(0, (chains || []).length - DIAL_CHAIN_CAP);
     let top = '';
@@ -956,7 +952,7 @@ export const footprintScreen = {
     if (!this._dial) return;
     this._dial.setSources(this._sources, { tracedId: this._tracedSourceId });
     this._dial.setPreview(null);
-    const bounty = Math.max(0, asNumber(state && state.player && state.player.bounty, 0));
+    const bounty = Math.max(0, numberOr(state && state.player && state.player.bounty, 0));
     this._dial.setBountyHtml(this._bountyHtml(bounty));
   },
 
@@ -1159,7 +1155,7 @@ export const footprintScreen = {
         if (!from || !to) continue;
         // Neighbours on the spine are joined by the spine itself; a loop marks a receipt that skips a
         // stage or spills over to another power.
-        if (Math.abs(asNumber(from.beam, 0) - asNumber(to.beam, 0)) <= 1) continue;
+        if (Math.abs(numberOr(from.beam, 0) - numberOr(to.beam, 0)) <= 1) continue;
         const dy = Math.abs(to.y - from.y);
         const k = Math.min(SPINE_X - 6, 10 + dy * 0.22);
         const d = `M ${from.x} ${from.y.toFixed(1)} C ${(from.x - k).toFixed(1)} ${from.y.toFixed(1)} ${(to.x - k).toFixed(1)} ${to.y.toFixed(1)} ${to.x} ${to.y.toFixed(1)}`;
@@ -1255,8 +1251,8 @@ export const footprintScreen = {
     const state = this._ctx && this._ctx.state;
     const chain = this._selectedChain();
     const player = state && state.player || {};
-    const bounty = Math.max(0, asNumber(player.bounty, 0));
-    const credits = Math.max(0, asNumber(player.credits, 0));
+    const bounty = Math.max(0, numberOr(player.bounty, 0));
+    const credits = Math.max(0, numberOr(player.credits, 0));
     const incident = chain ? findChainIncident(chain) : null;
     const factionId = chain ? findChainStandingFaction(chain) : null;
     const bribe = factionId ? bribeCost(factionId, state) : 0;
@@ -1306,7 +1302,7 @@ export const footprintScreen = {
     const state = this._ctx && this._ctx.state;
     if (!state || !state.player) return null;
     const v = this._verbState();
-    const bounty = Math.max(0, asNumber(state.player.bounty, 0));
+    const bounty = Math.max(0, numberOr(state.player.bounty, 0));
     const chains = this._chains || [];
     const settlesBy = (opts) => chains
       .filter((chain) => chain && chain.open === true && !chainHeldOpen(chain, state, opts))
@@ -1364,7 +1360,7 @@ export const footprintScreen = {
   _preview(action) {
     this._previewAction = action || null;
     const state = this._ctx && this._ctx.state;
-    const bounty = Math.max(0, asNumber(state && state.player && state.player.bounty, 0));
+    const bounty = Math.max(0, numberOr(state && state.player && state.player.bounty, 0));
     const preview = action ? this._verbPreview(action) : null;
     if (this._foot) {
       for (const button of this._foot.querySelectorAll('.k-word')) {
@@ -1500,7 +1496,7 @@ export const footprintScreen = {
       return;
     }
     const index = sources.indexOf(source);
-    const bounty = Math.max(0, asNumber(state && state.player && state.player.bounty, 0));
+    const bounty = Math.max(0, numberOr(state && state.player && state.player.bounty, 0));
     const status = source.kind === 'bounty' ? 'open · unpaid' : (source.open ? `open · ${openWords(chain, state)}` : 'settled');
     const top = el('div', 'fp-trace__top');
     if (source.token) {

@@ -35,7 +35,7 @@ const STYLE_ID = 'sf-orrery-station-market';
 const DESKTOP = 'html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station';
 const M = `${DESKTOP} .sx-mkt.orr-market`;
 
-const CSS = `
+const buildStyles = () => `
 /* ---- the selected commodity's specimen portrait sits beside its title & clears the sale line -- */
 @media (min-width:901px) {
   ${M} .sx-mkt__quote:has(> .sx-mkt__specimen) {
@@ -219,5 +219,5 @@ ${M} .sx-mkt__console {
 export function injectStationMarketLayouts(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

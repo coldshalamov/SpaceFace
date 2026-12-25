@@ -1,5 +1,8 @@
 // SG-06 tactical AI contracts. This module contains no game-state access and no side effects.
+import { finite, clamp } from '../core/math.js';
+export { finite, clamp };
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
+import { isPlainObject } from '../core/jsonTree.js';
 
 export const AI_CONTRACT_VERSION = 1;
 export const NORMALIZED_SENSOR_FRAME_FLAG = '__spacefaceNormalizedSensorFrame';
@@ -57,20 +60,39 @@ export const ContactKind = Object.freeze({
   WAYPOINT: 'waypoint',
 });
 
-const ROE_VALUES = new Set(['hold_fire', 'defensive', 'lawful_wanted_only', 'weapons_free']);
-const ACTIVITY_VALUES = new Set([
-  'loiter',
-  'patrol_route',
-  'transit',
-  'scan_approach',
-  'hail_hold',
-  'attack_run',
-  'reposition',
-  'screen',
-  'disengage',
-  'return_to_anchor',
-  'flee',
-]);
+export const ActivityKind = Object.freeze({
+  LOITER: 'loiter',
+  PATROL_ROUTE: 'patrol_route',
+  TRANSIT: 'transit',
+  SCAN_APPROACH: 'scan_approach',
+  HAIL_HOLD: 'hail_hold',
+  ATTACK_RUN: 'attack_run',
+  REPOSITION: 'reposition',
+  SCREEN: 'screen',
+  DISENGAGE: 'disengage',
+  RETURN_TO_ANCHOR: 'return_to_anchor',
+  FLEE: 'flee',
+});
+
+export const RulesOfEngagement = Object.freeze({
+  HOLD_FIRE: 'hold_fire',
+  DEFENSIVE: 'defensive',
+  LAWFUL_WANTED_ONLY: 'lawful_wanted_only',
+  WEAPONS_FREE: 'weapons_free',
+});
+
+const ACTIVITY_VALUES = new Set(Object.values(ActivityKind));
+const ROE_VALUES = new Set(Object.values(RulesOfEngagement));
+
+export function normalizeRoe(value, fallback = RulesOfEngagement.WEAPONS_FREE) {
+  const text = String(value || fallback);
+  return ROE_VALUES.has(text) ? text : fallback;
+}
+
+export function normalizeActivityKind(kind) {
+  const text = String(kind);
+  return ACTIVITY_VALUES.has(text) ? text : ActivityKind.LOITER;
+}
 
 export const TraceLayer = Object.freeze({
   DIRECTOR: 'director',
@@ -123,7 +145,7 @@ export function normalizeSensorFrame(frame, entityId, tick) {
 export function makeTrustedSensorFrame(frame, entityId, tick, options = {}) {
   if (!frame || typeof frame !== 'object') return normalizeSensorFrame(frame, entityId, tick);
   if (frame[NORMALIZED_SENSOR_FRAME_FLAG] === true) return frame;
-  const freeze = options.freezeResults === false ? identity : Object.freeze;
+  const freeze = resultFreezer(options.freezeResults);
   return freezeWithFlag({
     tick: finiteInt(frame.tick, tick),
     self: frame.self || neutralSelf(entityId),
@@ -186,6 +208,18 @@ export function stableId(value) {
   return `s:${String(value)}`;
 }
 
+// Squad and action ties order typed keys. Engagement and predation prefer
+// numeric entity order, using the same typed keys to break numeric ties.
+export function compareIdKeys(a, b) {
+  return stableId(a).localeCompare(stableId(b));
+}
+
+export function compareEntityIds(a, b) {
+  const an = Number(a), bn = Number(b);
+  if (Number.isFinite(an) && Number.isFinite(bn) && an !== bn) return an - bn;
+  return compareIdKeys(a, b);
+}
+
 /**
  * SF-057 member-level sighting check, for directive overrides that re-point an objective at a
  * target the squad's merged record does not describe (a dispatched mark, an ambush's prey, a
@@ -220,16 +254,8 @@ export function hashUnit(seed, ...parts) {
   return (h >>> 0) / 0x100000000;
 }
 
-export function clamp(value, min, max) {
-  return value < min ? min : (value > max ? max : value);
-}
-
 export function saturate(value) {
   return clamp(value, 0, 1);
-}
-
-export function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 export function finiteInt(value, fallback = 0) {
@@ -330,7 +356,7 @@ function normalizeSelf(value, entityId) {
     capabilities: Object.freeze(Array.isArray(value.capabilities) ? [...new Set(value.capabilities)].sort() : []),
     subsystemFractions: Object.freeze(isPlainObject(value.subsystemFractions) ? { ...value.subsystemFractions } : {}),
     activity: normalizeActivityView(value.activity),
-    roe: normalizeRoeView(value.roe),
+    roe: normalizeRoe(value.roe),
     combatDoctrineId: normalizeDoctrineIdView(value.combatDoctrineId),
     factionBehavior: normalizeFactionBehaviorProfile(value.factionBehavior),
     // The doctrine corridor forecasts with the battery's true bolt speed when the frame carries it.
@@ -413,7 +439,7 @@ function freezeVec(value) {
 
 function normalizeActivityView(value) {
   if (!value || typeof value !== 'object') return null;
-  const kind = ACTIVITY_VALUES.has(String(value.kind)) ? String(value.kind) : 'loiter';
+  const kind = normalizeActivityKind(value.kind);
   return Object.freeze({
     kind,
     reason: String(value.reason || kind),
@@ -426,11 +452,6 @@ function normalizeActivityView(value) {
     routeId: value.routeId == null ? null : String(value.routeId),
     encounterId: value.encounterId == null ? null : String(value.encounterId),
   });
-}
-
-function normalizeRoeView(value) {
-  const text = String(value || 'weapons_free');
-  return ROE_VALUES.has(text) ? text : 'weapons_free';
 }
 
 function normalizeDoctrineIdView(value) {
@@ -451,6 +472,12 @@ function freezeWithFlag(value, flag, freeze = Object.freeze) {
   return freeze(value);
 }
 
+// Inspection and replay own frozen records. The live path borrows mutable
+// results until the next decision and needs the same writer without a copy.
+export function resultFreezer(freezeResults) {
+  return freezeResults === false ? identity : Object.freeze;
+}
+
 function identity(value) {
   return value;
 }
@@ -461,6 +488,3 @@ export function contactOrder(a, b) {
   return ak < bk ? -1 : (ak > bk ? 1 : 0);
 }
 
-function isPlainObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}

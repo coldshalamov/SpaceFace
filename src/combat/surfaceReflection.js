@@ -13,12 +13,9 @@ import { queueProjectileContinuation } from '../core/physicsAuthority.js';
 import { selectTargets } from './attackTargeting.js';
 import { tryBounce } from './attackPropagation.js';
 import { observeProjectileReflection } from './stuntProjectileEvidence.js';
+import { wrapAngleAtan2 } from '../core/math.js';
 
 const DEG = Math.PI / 180;
-
-function wrapAngle(radians) {
-  return Math.atan2(Math.sin(radians), Math.cos(radians));
-}
 
 function headingOf(velocity) {
   return Math.atan2(velocity.z, velocity.x);
@@ -34,7 +31,7 @@ function inCone(origin, heading, candidate, halfConeRad) {
   const dx = (pos.x || 0) - origin.x;
   const dz = (pos.z || 0) - origin.z;
   if (!(Math.hypot(dx, dz) > 0)) return false;
-  const angle = wrapAngle(Math.atan2(dz, dx) - heading);
+  const angle = wrapAngleAtan2(Math.atan2(dz, dx) - heading);
   return Math.abs(angle) <= halfConeRad;
 }
 
@@ -63,7 +60,7 @@ export function steerAfterBounce(velocity, point, spec, hostiles, visited) {
   })[0];
   if (!chosen || !chosen.pos) return velocity;
   const desired = Math.atan2(chosen.pos.z - origin.z, chosen.pos.x - origin.x);
-  let delta = wrapAngle(desired - heading);
+  let delta = wrapAngleAtan2(desired - heading);
   const maxTurn = steer.maxTurnDeg * DEG;
   if (delta > maxTurn) delta = maxTurn;
   else if (delta < -maxTurn) delta = -maxTurn;
@@ -125,7 +122,8 @@ export function resolveRicochet(runtime, spec, receipt, body, options = {}) {
     preSteer,
     receipt.point,
     spec,
-    options.hostiles,
+    // Resolve the live neighborhood only after a valid reflection spends its bounce.
+    typeof options.hostiles === 'function' ? options.hostiles(body.pos) : options.hostiles,
     runtime && runtime.visitedTargets,
   );
   const steered = outgoing.x !== preSteer.x || outgoing.z !== preSteer.z;

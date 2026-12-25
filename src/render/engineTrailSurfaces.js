@@ -1,15 +1,9 @@
-// Engine-trail surface factory — ribbon, streak mesh (single contract). The retired gaussian
-// point-sprite particle material lived here; pooled sparks now render as instanced fluid-streak
-// shards from particleShards.js.
+// Engine-trail surface factory: the hull and fleet ribbons, plus the streak shader and card that
+// vfx/gpuParticlePool.js builds its streak family from.
 import * as THREE from 'three';
-import {
-  assertDynamicBufferOwnerWritable,
-  commitDynamicBufferOwner,
-  markDynamicBufferItems,
-  registerDynamicBufferOwner,
-} from './dynamicBufferRanges.js';
+import { sampleEqualSpacingPath } from './thruster/systems/pathSampler.js';
 
-// Shared by the hull ribbon and both streak programs.
+// Shared by the hull ribbon and the streak shader.
 const TRAIL_GLSL_LIB = /* glsl */`
   float trailHash21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -66,10 +60,6 @@ const TRAIL_GLSL_LIB = /* glsl */`
   }
 `;
 
-const TRAIL_MATRIX = 0;
-const TRAIL_COLOR = 1;
-const TRAIL_OPACITY = 2;
-
 /**
  * Maximum history insertions a single delayed frame may request.
  *
@@ -109,8 +99,8 @@ export const RIBBON_ARCH_RAD = 1.02;
 export const RIBBON_BANK_GAIN = 2.6;
 export const RIBBON_BANK_RISE = 0.55;
 
-// Both streak lanes share the same radiance curve: lower the floor from 0.65 to 0.28 while
-// retaining the 1.20 peak. The quadratic term concentrates brightness in the procedural core.
+// Streak radiance: a 0.28 floor under a 1.20 peak. The quadratic term concentrates brightness in
+// the procedural core.
 const TRAIL_STREAK_RADIANCE_GLSL = /* glsl */`
   float trailStreakRadiance(float streak) {
     return 0.28 + streak * 0.72 + streak * streak * 0.20;
@@ -341,32 +331,6 @@ export function createBatchedRibbonTrailMaterial() {
   });
 }
 
-const TRAIL_STREAK_VERT = /* glsl */`
-  varying vec2 vTrailUv;
-  void main() {
-    vTrailUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const TRAIL_STREAK_FRAG = /* glsl */`
-  precision mediump float;
-  ${TRAIL_GLSL_LIB}
-  ${TRAIL_STREAK_RADIANCE_GLSL}
-  uniform float uTrailScroll;
-  uniform float uTrailTime;
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  varying vec2 vTrailUv;
-  void main() {
-    float along = fract(vTrailUv.y + uTrailScroll);
-    float side = vTrailUv.x * 2.0 - 1.0;
-    float streak = trailSampleProcedural(along, side, uTrailTime);
-    if (streak < 0.008) discard;
-    gl_FragColor = vec4(uColor * trailStreakRadiance(streak), uOpacity * streak);
-  }
-`;
-
 const INSTANCED_TRAIL_STREAK_VERT = /* glsl */`
   attribute vec3 aTrailColor;
   attribute float aTrailOpacity;
@@ -399,25 +363,6 @@ const INSTANCED_TRAIL_STREAK_FRAG = /* glsl */`
   }
 `;
 
-export function createTrailStreakMaterial(color) {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uTrailScroll: { value: 0 },
-      uTrailTime: { value: 0 },
-      uColor: { value: new THREE.Color(color || '#ffffff') },
-      uOpacity: { value: 0.5 },
-    },
-    vertexShader: TRAIL_STREAK_VERT,
-    fragmentShader: TRAIL_STREAK_FRAG,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    // Additive, no depth write: both faces in one submission draw the same picture as two passes.
-    side: THREE.DoubleSide,
-    forceSinglePass: true,
-  });
-}
-
 export function createInstancedTrailStreakMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -444,130 +389,6 @@ export function createTrailStreakGeometry() {
     _sharedStreakGeo.rotateX(-Math.PI / 2);
   }
   return _sharedStreakGeo;
-}
-
-/** One streak-mesh slot (procedural ShaderMaterial) — not a sprite. */
-export function createTrailStreakSlot(scene) {
-  const mesh = new THREE.Mesh(createTrailStreakGeometry(), createTrailStreakMaterial('#ffffff'));
-  mesh.visible = false;
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 11;
-  scene.add(mesh);
-  return mesh;
-}
-
-export function initTrailStreakPool(scene, cap) {
-  const pool = createTrailStreakPool(cap);
-  scene.add(pool.mesh);
-  pool.dynamicBufferOwner = registerDynamicBufferOwner(scene, {
-    id: 'trail-streak-instances',
-    mesh: pool.mesh,
-    attributes: [
-      { name: 'matrix', attribute: pool.mesh.instanceMatrix },
-      { name: 'color', attribute: pool.colorAttribute },
-      { name: 'opacity', attribute: pool.opacityAttribute },
-    ],
-  });
-  return pool;
-}
-
-function createTrailStreakPool(cap) {
-  const capacity = Math.max(1, Math.floor(cap || 1));
-  const geometry = createTrailStreakGeometry().clone();
-  const colorAttribute = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-  const opacityAttribute = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
-  colorAttribute.setUsage(THREE.DynamicDrawUsage);
-  opacityAttribute.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('aTrailColor', colorAttribute);
-  geometry.setAttribute('aTrailOpacity', opacityAttribute);
-
-  const mesh = new THREE.InstancedMesh(geometry, createInstancedTrailStreakMaterial(), capacity);
-  mesh.name = 'SF_TrailStreakInstances';
-  mesh.count = 0;
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 11;
-
-  return {
-    mesh,
-    capacity,
-    colorAttribute,
-    opacityAttribute,
-    _transform: new THREE.Object3D(),
-    _pendingFullRepublish: false,
-  };
-}
-
-export function updateTrailStreakInstance(pool, index, {
-  x, y, z, vx, vz, width, length, opacity, color,
-}) {
-  if (!pool || !pool.mesh || index < 0 || index >= pool.capacity || !Number.isInteger(index)) {
-    throw new RangeError(`trail instance index ${index} exceeds pool capacity`);
-  }
-  assertDynamicBufferOwnerWritable(pool.dynamicBufferOwner);
-  const transform = pool._transform;
-  transform.position.set(x, y || 0.4, z);
-  // UV 0 is on local +Z; keep UV 0 → 1 along the supplied XZ axis.
-  transform.rotation.set(0, -Math.atan2(vz || 0, vx || 0) - Math.PI * 0.5, 0);
-  transform.scale.set(Math.max(0.01, width), 1, Math.max(0.01, length));
-  transform.updateMatrix();
-  pool.mesh.setMatrixAt(index, transform.matrix);
-  pool.colorAttribute.setXYZ(index,
-    color && Number.isFinite(color.r) ? color.r : 1,
-    color && Number.isFinite(color.g) ? color.g : 1,
-    color && Number.isFinite(color.b) ? color.b : 1);
-  pool.opacityAttribute.setX(index, Math.max(0, opacity));
-  markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_MATRIX, index);
-  markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_COLOR, index);
-  markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_OPACITY, index);
-}
-
-export function commitTrailStreakInstances(pool, liveCount, { scroll, time } = {}) {
-  if (!pool || !pool.mesh || liveCount < 0 || liveCount > pool.capacity || !Number.isInteger(liveCount)) {
-    throw new RangeError(`trail live count ${liveCount} exceeds pool capacity`);
-  }
-  if (pool.dynamicBufferOwner) {
-    if (liveCount > 0 && pool._pendingFullRepublish) {
-      // Slot reuse after clear: republish the whole active prefix once before the
-      // count commit clips pending spans to it. The coordinator keeps the marked
-      // span pending until a drawn publication consumes it.
-      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_MATRIX, 0, liveCount);
-      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_COLOR, 0, liveCount);
-      markDynamicBufferItems(pool.dynamicBufferOwner, TRAIL_OPACITY, 0, liveCount);
-      pool._pendingFullRepublish = false;
-    }
-    commitDynamicBufferOwner(pool.dynamicBufferOwner, liveCount);
-  } else {
-    pool.mesh.count = liveCount;
-    pool.mesh.instanceMatrix.needsUpdate = true;
-    pool.colorAttribute.needsUpdate = true;
-    pool.opacityAttribute.needsUpdate = true;
-    if (liveCount > 0) pool._pendingFullRepublish = false;
-  }
-  pool.mesh.visible = liveCount > 0;
-  pool.mesh.material.uniforms.uTrailTime.value = time || 0;
-  pool.mesh.material.uniforms.uTrailScroll.value = scroll || 0;
-}
-
-export function clearTrailStreakInstances(pool) {
-  if (!pool || !pool.mesh) return;
-  // Count-only retirement now; the next positive commit republishes in full once.
-  pool._pendingFullRepublish = true;
-  if (pool.dynamicBufferOwner) commitDynamicBufferOwner(pool.dynamicBufferOwner, 0);
-  else pool.mesh.count = 0;
-  pool.mesh.visible = false;
-}
-
-export function updateTrailStreakMesh(mesh, {
-  x, y, z, vx, vz, width, length, opacity, scroll, time,
-}) {
-  mesh.visible = true;
-  mesh.position.set(x, y || 0.4, z);
-  mesh.rotation.y = -Math.atan2(vz || 0, vx || 0) - Math.PI * 0.5;
-  mesh.scale.set(Math.max(0.01, width), 1, Math.max(0.01, length));
-  mesh.material.uniforms.uOpacity.value = Math.max(0, opacity);
-  mesh.material.uniforms.uTrailTime.value = time || 0;
-  mesh.material.uniforms.uTrailScroll.value = scroll || 0;
 }
 
 /**
@@ -603,6 +424,8 @@ function createRibbonLane(sink) {
   // gap behind the ship. All storage is fixed at construction; follow()/rebuild() allocate nothing.
   const pts = new Float32Array(nSeg * 3);
   const centers = new Float32Array(nSeg * 3);
+  const widths = new Float64Array(nSeg);
+  let dirtyPairs = 0;
   let historyHead = 0;
   let historyCount = 0;
   let hasLive = false;
@@ -618,87 +441,45 @@ function createRibbonLane(sink) {
   let renderedCount = 0;
   let fullRebuildCount = 0;
   let headSyncCount = 0;
-  let lastCadenceToken = null;
   // INF-047 — retirement clock (render-clock seconds, -1 = earning). Set by retire(),
   // cancelled by any new sample. While set, rebuild() fades the committed wake by age
   // alone and releases it once fully aged; positions are never touched.
   let retireAt = -1;
 
-  /**
-   * Catmull-Rom sample of the ribbon centerline. Equal-spacing history alone still reads as
-   * segmented chords under hard turns; a one-sample cubic through neighbours softens the path
-   * without allocating, and falls back to the raw sample at the ends.
-   */
-  const sampleCenter = (i, count, out) => {
-    if (count < 3 || i <= 0 || i >= count - 1) {
-      out.x = centers[i * 3];
-      out.z = centers[i * 3 + 1];
-      out.rot = centers[i * 3 + 2];
-      return out;
-    }
-    const i0 = i - 1;
-    const i1 = i;
-    const i2 = i + 1;
-    const i3 = i + 2 < count ? i + 2 : i + 1;
-    // Evaluate at the node itself with a light neighbour blend (t=0 on p1→p2, nudged by p0/p3).
-    // Using the midpoint tangent estimate keeps the sample on the authored history while rounding
-    // the normal used for width.
-    const p0x = centers[i0 * 3]; const p0z = centers[i0 * 3 + 1];
-    const p1x = centers[i1 * 3]; const p1z = centers[i1 * 3 + 1];
-    const p2x = centers[i2 * 3]; const p2z = centers[i2 * 3 + 1];
-    const p3x = centers[i3 * 3]; const p3z = centers[i3 * 3 + 1];
-    // Catmull-Rom at t=0 is p1; use a tiny t toward p2 mixed back to keep the head exact and
-    // only round interior curvature for the normal. Position stays on history (no drift).
-    out.x = p1x;
-    out.z = p1z;
-    out.rot = centers[i1 * 3 + 2];
-    // Store a smoothed tangent basis on the scratch so writeCenterPair can prefer it.
-    out.tx = (p2x - p0x) * 0.5 + (p3x - p1x) * 0.15;
-    out.tz = (p2z - p0z) * 0.5 + (p3z - p1z) * 0.15;
-    return out;
-  };
-  const centerScratch = { x: 0, z: 0, rot: 0, tx: 0, tz: 0 };
-
-  const writeCenterPair = (i, count) => {
-    const t = i / Math.max(1, count - 1);
-    sampleCenter(i, count, centerScratch);
-    const px = centerScratch.x;
-    const pz = centerScratch.z;
-    const rot = centerScratch.rot;
-    let tangentX;
-    let tangentZ;
-    if (count >= 3 && i > 0 && i < count - 1
-      && (Math.abs(centerScratch.tx) + Math.abs(centerScratch.tz)) > 1e-8) {
-      // Smoothed interior tangent (camera-parallel cross is not needed in XZ ribbon space).
-      tangentX = centerScratch.tx;
-      tangentZ = centerScratch.tz;
-    } else {
-      const near = i > 0 ? i - 1 : i;
-      const far = i + 1 < count ? i + 1 : i;
-      tangentX = centers[near * 3] - centers[far * 3];
-      tangentZ = centers[near * 3 + 1] - centers[far * 3 + 1];
+  const writeCenterPair = (i, count, outLen) => {
+    const at = i * 3, near = i ? at - 3 : at, far = i + 1 < count ? at + 3 : at;
+    const px = centers[at], pz = centers[at + 1], rot = centers[at + 2];
+    const interior = i > 0 && i + 1 < count;
+    let tangentX = centers[near] - centers[far];
+    let tangentZ = centers[near + 1] - centers[far + 1];
+    if (interior) {
+      // Keep the recorded center exact. Only the width axis uses the
+      // smoothed tangent, with a chord fallback for coincident samples.
+      const next = i + 2 < count ? far + 3 : far;
+      const tx = (centers[far] - centers[near]) * 0.5 + (centers[next] - px) * 0.15;
+      const tz = (centers[far + 1] - centers[near + 1]) * 0.5 + (centers[next + 1] - pz) * 0.15;
+      if (Math.abs(tx) + Math.abs(tz) > 1e-8) {
+        tangentX = tx;
+        tangentZ = tz;
+      }
     }
     const tangentLength = Math.hypot(tangentX, tangentZ);
     const normalX = tangentLength > 1e-5 ? -tangentZ / tangentLength : Math.sin(rot);
     const normalZ = tangentLength > 1e-5 ? tangentX / tangentLength : -Math.cos(rot);
-    // Soft nozzle open into a liquid sheath, then a long continuous taper — no hard width steps.
-    const nozzleOpen = 0.52 + 0.48 * Math.min(1, t / 0.09);
-    const body = Math.pow(Math.max(0, 1 - t), 0.55);
-    const w = baseWidth * nozzleOpen * body;
+    const w = widths[i];
     const ox = normalX * w;
     const oz = normalZ * w;
 
     // Signed curvature of the recorded line at this station, from the chord either side of it in
     // the direction of flight (index 0 is the live head, so newer sits at i - 1). The wake rolls
     // into its own turns by this much; the centerline never moves.
-    let bank = 0;
-    if (count >= 3 && i > 0 && i < count - 1) {
-      const inX = centers[i * 3] - centers[(i + 1) * 3];
-      const inZ = centers[i * 3 + 1] - centers[(i + 1) * 3 + 1];
-      const outX = centers[(i - 1) * 3] - centers[i * 3];
-      const outZ = centers[(i - 1) * 3 + 1] - centers[i * 3 + 1];
-      const inLen = Math.hypot(inX, inZ);
-      const outLen = Math.hypot(outX, outZ);
+    let bank = 0, inLen = 0;
+    if (interior) {
+      const inX = px - centers[far], inZ = pz - centers[far + 1];
+      const outX = centers[near] - px, outZ = centers[near + 1] - pz;
+      inLen = Math.hypot(inX, inZ);
+      // The last station's incoming chord is this station's outgoing one.
+      if (i === 1) outLen = Math.hypot(outX, outZ);
       if (inLen > 1e-5 && outLen > 1e-5) {
         const turn = (inX / inLen) * (outZ / outLen) - (inZ / inLen) * (outX / outLen);
         bank = Math.max(-1, Math.min(1, turn * RIBBON_BANK_GAIN));
@@ -736,16 +517,21 @@ function createRibbonLane(sink) {
     normals[(vi + 1) * 3] = normalX * sinB;
     normals[(vi + 1) * 3 + 1] = cosB;
     normals[(vi + 1) * 3 + 2] = normalZ * sinB;
+    return inLen;
   };
 
-  const appendHistory = (x, z, rot) => {
+  const commitHistory = (x, z, rot) => {
     // Any committed sample cancels retirement: the hull is earning history again.
     retireAt = -1;
+    dirtyPairs = nSeg;
     pts[historyHead * 3] = x;
     pts[historyHead * 3 + 1] = z;
     pts[historyHead * 3 + 2] = rot;
     historyHead = (historyHead + 1) % nSeg;
     if (historyCount < nSeg - 1) historyCount++;
+    committedX = x;
+    committedZ = z;
+    committedRot = rot;
   };
 
   const seedLive = (x, z, rot, owner) => {
@@ -760,7 +546,6 @@ function createRibbonLane(sink) {
     ownerIdentity = owner ?? null;
     sink.setDrawnPairs(0, renderedCount);
     renderedCount = 0;
-    lastCadenceToken = null;
     sink.setVisible(false);
   };
 
@@ -773,7 +558,6 @@ function createRibbonLane(sink) {
     lastUvCount = -1;
     sink.setDrawnPairs(0, renderedCount);
     renderedCount = 0;
-    lastCadenceToken = null;
     sink.setVisible(false);
   };
 
@@ -788,10 +572,7 @@ function createRibbonLane(sink) {
         seedLive(x, z, rot, null);
         return true;
       }
-      appendHistory(liveX, liveZ, liveRot);
-      committedX = liveX;
-      committedZ = liveZ;
-      committedRot = liveRot;
+      commitHistory(liveX, liveZ, liveRot);
       liveX = x;
       liveZ = z;
       liveRot = rot;
@@ -847,58 +628,18 @@ function createRibbonLane(sink) {
         // snap still places committed within one spacing of live so the first ribbon chord cannot
         // open into the visible skip/detach behind the ship.
         const maxInserts = Math.min(RIBBON_TRAIL_INTERPOLATION_CAP, Math.max(1, nSeg - 1));
-        const startX = committedX;
-        const startZ = committedZ;
-        const startRot = committedRot;
-        let deltaRot = rot - startRot;
-        if (deltaRot > Math.PI) deltaRot -= Math.PI * 2;
-        else if (deltaRot < -Math.PI) deltaRot += Math.PI * 2;
-        const totalDist = distance;
-        let inserts = 0;
-        while (inserts < maxInserts) {
-          const remX = x - committedX;
-          const remZ = z - committedZ;
-          const remaining = Math.hypot(remX, remZ);
-          if (!(remaining > spacing)) break;
-          const inv = spacing / remaining;
-          const ix = committedX + remX * inv;
-          const iz = committedZ + remZ * inv;
-          const traveled = Math.hypot(ix - startX, iz - startZ);
-          const pathT = totalDist > 0 ? Math.min(1, traveled / totalDist) : 1;
-          const ir = startRot + deltaRot * pathT;
-          appendHistory(ix, iz, ir);
-          committedX = ix;
-          committedZ = iz;
-          committedRot = ir;
-          inserts++;
-        }
-        // Budget-exhausted snap: keep live→history[1] ≤ spacing even when detail is lost.
-        const remX = x - committedX;
-        const remZ = z - committedZ;
-        const remaining = Math.hypot(remX, remZ);
-        if (remaining > spacing + 1e-6) {
-          const snapT = 1 - spacing / remaining;
-          const sx = committedX + remX * snapT;
-          const sz = committedZ + remZ * snapT;
-          const traveled = Math.hypot(sx - startX, sz - startZ);
-          const pathT = totalDist > 0 ? Math.min(1, traveled / totalDist) : 1;
-          const sr = startRot + deltaRot * pathT;
-          appendHistory(sx, sz, sr);
-          committedX = sx;
-          committedZ = sz;
-          committedRot = sr;
-        }
+        sampleEqualSpacingPath(committedX, committedZ, committedRot, x, z, rot, spacing, distance, maxInserts, commitHistory);
         sampleElapsed = 0;
       } else if (sampleElapsed >= period) {
         // Slow movement still earns temporal history; commit the previous display-frame pose so the
         // separately-owned live head always remains the newest point.
-        appendHistory(liveX, liveZ, liveRot);
-        committedX = liveX;
-        committedZ = liveZ;
-        committedRot = liveRot;
+        commitHistory(liveX, liveZ, liveRot);
         sampleElapsed %= period;
       }
 
+      // Only the first two tangents read the live nozzle. A cadence
+      // sync writes just the head and leaves this work for the rebuild.
+      if (!dirtyPairs && (!Object.is(liveX, x) || !Object.is(liveZ, z) || !Object.is(liveRot, rot))) dirtyPairs = 2;
       liveX = x;
       liveZ = z;
       liveRot = rot;
@@ -909,6 +650,7 @@ function createRibbonLane(sink) {
       const ox = Number.isFinite(dx) ? dx : 0;
       const oz = Number.isFinite(dz) ? dz : 0;
       if (ox === 0 && oz === 0) return;
+      dirtyPairs = nSeg;
       for (let i = 0; i < nSeg; i++) {
         pts[i * 3] += ox;
         pts[i * 3 + 1] += oz;
@@ -936,11 +678,6 @@ function createRibbonLane(sink) {
       headSyncCount++;
       return true;
     },
-    claimCadence(token) {
-      if (lastCadenceToken === token) return false;
-      lastCadenceToken = token;
-      return true;
-    },
     rebuild(opacity, scroll, time, radiance) {
       // INF-047 — a retired wake fades by age alone: the release clock started in retire(),
       // positions are never touched, and only the age factor scales visibility. Fully aged
@@ -963,36 +700,44 @@ function createRibbonLane(sink) {
         return;
       }
 
-      centers[0] = liveX;
-      centers[1] = liveZ;
-      centers[2] = liveRot;
-      for (let i = 1; i < count; i++) {
-        const slot = ((historyHead - i) % nSeg + nSeg) % nSeg;
-        centers[i * 3] = pts[slot * 3];
-        centers[i * 3 + 1] = pts[slot * 3 + 1];
-        centers[i * 3 + 2] = pts[slot * 3 + 2];
-      }
-
-      const updateUvs = count !== lastUvCount;
-      for (let i = 0; i < count; i++) {
-        const t = i / Math.max(1, count - 1);
-        writeCenterPair(i, count);
-        const vi = vertBase + i * 2;
-        if (updateUvs) {
-          uvs[vi * 2] = t;
-          uvs[vi * 2 + 1] = 0.0;
-          uvs[(vi + 1) * 2] = t;
-          uvs[(vi + 1) * 2 + 1] = 1.0;
+      const changed = count !== renderedCount ? count : Math.min(dirtyPairs, count);
+      if (changed) {
+        centers[0] = liveX;
+        centers[1] = liveZ;
+        centers[2] = liveRot;
+        if (changed === count) {
+          for (let i = 1; i < count; i++) {
+            const slot = (historyHead + nSeg - i) % nSeg;
+            centers[i * 3] = pts[slot * 3];
+            centers[i * 3 + 1] = pts[slot * 3 + 1];
+            centers[i * 3 + 2] = pts[slot * 3 + 2];
+          }
         }
+        // The taper and UVs depend only on strip length and owner width.
+        if (count !== lastUvCount) {
+          for (let i = 0; i < count; i++) {
+            const t = i / (count - 1);
+            const nozzle = 0.52 + 0.48 * Math.min(1, t / 0.09);
+            widths[i] = baseWidth * nozzle * Math.pow(Math.max(0, 1 - t), 0.55);
+            const uv = (vertBase + i * 2) * 2;
+            uvs[uv] = uvs[uv + 2] = t;
+            uvs[uv + 1] = 0;
+            uvs[uv + 3] = 1;
+          }
+          markPairs('aTrailUv', 0, count);
+          lastUvCount = count;
+        }
+        let chord = 0;
+        for (let i = 0; i < changed; i++) chord = writeCenterPair(i, count, chord);
+        // The batch merges pending writes. Dedicated trails replace the
+        // pending span, so keep publishing their complete live prefix.
+        const publish = sink.slotIndex == null ? count : changed;
+        markPairs('position', 0, publish);
+        markPairs('aTrailNormal', 0, publish);
+        if (changed === count) sink.setDrawnPairs(count, renderedCount);
+        dirtyPairs = 0;
+        renderedCount = count;
       }
-      markPairs('position', 0, count);
-      markPairs('aTrailNormal', 0, count);
-      if (updateUvs) {
-        markPairs('aTrailUv', 0, count);
-        lastUvCount = count;
-      }
-      sink.setDrawnPairs(count, renderedCount);
-      renderedCount = count;
       sink.setVisible(true);
       fullRebuildCount++;
     },
@@ -1000,6 +745,7 @@ function createRibbonLane(sink) {
     /** Owner-root accessor for measurement isolation (do not mutate topology). */
     getMesh() { return sink.getMesh(); },
     get hull() { return ownerIdentity; },
+    get hasLive() { return hasLive; },
     inspect() {
       return {
         capacity: nSeg,
@@ -1256,7 +1002,7 @@ export function createRibbonTrailBatch(scene, options = {}) {
     liveCount: 0,
     /**
      * Check out one ribbon lane. Returns the shared lane API (follow/rebuild/syncHead/
-     * retire/clear/reproject/claimCadence/inspect/getMesh/getMaterial/dispose — the
+     * retire/clear/reproject/inspect/getMesh/getMaterial/dispose — the
      * createRibbonTrail contract) or null when every slot is occupied.
      */
     acquire(colorCss, baseWidth) {
@@ -1349,6 +1095,9 @@ export function createRibbonTrailBatch(scene, options = {}) {
           slot.radiance = Number.isFinite(radiance) ? Math.max(0, Math.min(3.2, radiance)) : 0;
         }
         const sb = slot.vertBase * 2;
+        if (shade[sb] === Math.fround(slot.opacity) && shade[sb + 1] === Math.fround(slot.radiance)) {
+          return slot.opacity;
+        }
         for (let v = 0; v < vertsPerLane; v++) {
           shade[sb + v * 2] = slot.opacity;
           shade[sb + v * 2 + 1] = slot.radiance;
@@ -1356,7 +1105,8 @@ export function createRibbonTrailBatch(scene, options = {}) {
         markAttribute('aTrailShade', slot.vertBase, vertsPerLane);
         return slot.opacity;
       },
-      setDrawnPairs(count) {
+      setDrawnPairs(count, previousCount) {
+        if (!count && !previousCount) return;
         // One index buffer spans every slot at all times, so a lane cannot hide its tail with a
         // drawRange. Every pair beyond the live strip is collapsed onto the last live pair —
         // dead quads become zero-area and emit no fragments, and the boundary quad can never

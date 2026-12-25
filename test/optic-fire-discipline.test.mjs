@@ -14,7 +14,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ObjectiveKind } from '../src/ai/contracts.js';
 import { normalizeActivity } from '../src/ai/doctrine.js';
 import {
   OPTIC_LATTICE_SPACING,
@@ -22,16 +21,14 @@ import {
   OPTIC_RAY_RADIUS,
   opticHeadings,
 } from '../src/combat/opticField.js';
-import {
-  CERES_PRISM_GALLERY_ORIGIN,
-  compileCeresPrismGallery,
-} from '../src/data/opticStructures.js';
+import { compileCeresPrismGallery } from '../src/data/opticStructures.js';
 import { createGameState } from '../src/core/gameState.js';
 import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
 import {
   assessOpticSplinterReturn,
   OPTIC_SPLINTER_RETURN_REASON,
 } from '../src/ai/fireDiscipline.js';
+import { firingDecision } from './helpers/pilotFireDecision.mjs';
 
 const SEED = 4242;
 
@@ -115,21 +112,6 @@ function gallery(idBase = 900) {
 function install(state, entities) {
   state.entities = new Map(entities.map((entity) => [entity.id, entity]));
   state.entityList = entities.slice();
-}
-
-function firingDecision(entityId, targetId) {
-  return {
-    entityId,
-    directive: {
-      objective: {
-        kind: ObjectiveKind.FOCUS,
-        targetId,
-        reason: 'combat_doctrine:interceptor_flyby:strike',
-      },
-    },
-    action: { actionId: 'action_burst' },
-    combatDoctrine: { fireWindow: true },
-  };
 }
 
 function flightState() {

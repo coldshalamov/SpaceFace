@@ -1,100 +1,58 @@
-// Local Crucible records, run history, unlock settlement, and the daily board
-// (PQ-133.10a / CRU-054 / PQ-169.00).
-//
-// LOCAL only. No network, no telemetry. Persistence is a side bag, not a fork
-// of the Adventure save. The daily board is local too. Ghosts are a pose tape on this same bag.
-// PQ-033: Steam board lands with the release closeout. Local board is the authority until then.
-// PQ-160 / PQ-033: file/code share and Steam board land later. Local tape + hash is the authority until then.
-//
-//   fmt:            spaceface-crucible-meta
-//   schemaVersion:  2
-//   storage key:    sf.save.crucible_meta
-//
-// Versioning:
-//   - A missing key (any save written before this packet) loads as an empty profile.
-//   - schemaVersion < 1 is treated as empty.
-//   - schemaVersion >= 2 keeps known fields and preserves unknown keys on rewrite
-//     so a newer bag does not strip itself when an older build of this module
-//     round-trips it.
-//   - The player profile splits Swarm progress from Crucible records at the file boundary.
-//     Both stay outside Adventure campaigns.
-//
-// The run itself stays ephemeral. Settlement runs once on run:resultsReady.
+// Swarm run recording, settlement and unlocks. Existing callers can import the profile API here.
+// Title-page reads and merges go directly to crucibleProfile.js.
 
-import { playerProfile } from '../save/store/playerProfile.js';
 import { hash32, wrapAngle } from '../core/rng.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
-import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
 import { CAST_DEED_KEYS } from '../data/cast/index.js';
 import { SWARM_TOOL_CARDS, SWARM_TOOL_ROUNDS, swarmToolShown } from '../data/pilotRecord.js';
 import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
-import { challengeFromRun, consumeQueuedDailyDateKey, lastQueuedDailyDateKey, normalizeMutators } from './survivalMutators.js';
-import { applyBank, buyHull, emptyHangar, migrateHangar, settleKey } from '../data/swarmHangar.js';
+import { challengeFromRun, consumeQueuedDailyDateKey, lastQueuedDailyDateKey } from './survivalMutators.js';
+import { applyBank, buyHull, settleKey } from '../data/swarmHangar.js';
 import { bankableRunCredits } from './survivalExtraction.js';
-import {
-  applySwarmLadderResult,
-  emptySwarmLadder,
-  isRetiredSwarmRoom,
-  isSwarmLadderRun,
-  mergeSwarmLadder,
-  migrateSwarmLadder,
-  swarmLadderStarTotal,
-  swarmRoomFor,
-  swarmRulesetFor,
-  SWARM_RETIRED_RULESET,
-} from '../data/swarmLadder.js';
-import { SWARM_WAVE_MAX } from '../data/swarmMode.js';
+import { applySwarmLadderResult, isSwarmLadderRun, swarmLadderStarTotal } from '../data/swarmLadder.js';
 import { SWARM_HAUL_LESSON_AT } from '../data/swarmTeaching.js';
 import {
-  CIRCUIT_BOSS_SEQUENCE,
-  CIRCUIT_STAGE_COUNT,
-  CIRCUIT_TOTAL_ROUNDS,
-  circuitBossFor,
-  circuitRecordIdentity,
+  CIRCUIT_BOSS_SEQUENCE, CIRCUIT_STAGE_COUNT, CIRCUIT_TOTAL_ROUNDS, circuitBossFor,
   normalizeCircuitState,
 } from './survivalCircuit.js';
-import { SWARM_HULL_UNLOCKS } from '../data/survivalUnlocks.js';
 import {
-  applyCrossoverResult,
-  recordSwarmDiscovery,
-  crossoverFactsFor,
-  emptyCrossover,
-  migrateCrossover,
-  registerCrossoverReader, recoverSaucerProgress, saucerFlightAvailable,
+  applyCrossoverResult, recordSwarmDiscovery, crossoverFactsFor, migrateCrossover,
+  recoverSaucerProgress, saucerFlightAvailable,
 } from '../data/swarmCrossover.js';
 import { SWARM_RANK_TRAITS, swarmRunRank } from '../data/swarmRanks.js';
 import { KNOWN_TRICK_IDS, STUNT_VARIANT_NAMES, TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
-import {
-  LINE_META_UNLOCK_BY_ID,
-  lineMetaUnlocksForRun,
-  registerLineMetaReader,
-} from '../data/lineProgression.js';
+import { lineMetaUnlocksForRun } from '../data/lineProgression.js';
 import { swarmThreatBountyMult, swarmThreatMutatorIds } from '../data/swarmThreats.js';
+import {
+  CRUCIBLE_META_FMT, CRUCIBLE_META_SCHEMA_VERSION, CRUCIBLE_HISTORY_LIMIT, CABINET_ENTRY_LIMIT,
+  CRUCIBLE_GHOST_VERSION, BEST_LINE_RETAIN_CAP, resetProfileStorage, nowIso, isUtcDateKey, isUtcWeekKey,
+  stableStringify, asHullId, asSeed, canonicalFrame, canonicalGhostTape, ghostHash, liveStorage,
+  emptyLifetime, emptyDaily, migrateChallenges, emptyGhosts, CHAMPION_BOUNTY_CHAMPIONS,
+  normalizeChampionsBroken, migrateLineMeta, normalizeSwarmResume, cloneJson, asObject, migrateProfile,
+  pruneDailyByDate, pruneGhostsByHash, loadCrucibleMeta, saveCrucibleMeta, recordRulesFor, recordKey,
+  roundProgress, compareRunRecords, normalizeCabinetInitials, cabinetEligible, migrateCabinet,
+  normalizeBestLine, emptyRecord, shortField, normalizeAdventureDeath,
+} from './crucibleProfile.js';
 
-export const CRUCIBLE_META_FMT = 'spaceface-crucible-meta';
-export const CRUCIBLE_META_SCHEMA_VERSION = 2;
-export const CRUCIBLE_META_STORAGE_KEY = STORAGE_KEYS.crucibleMetaKey;
+export {
+  CRUCIBLE_META_FMT, CRUCIBLE_META_SCHEMA_VERSION, CRUCIBLE_META_STORAGE_KEY,
+  CRUCIBLE_HISTORY_LIMIT, CABINET_ENTRY_LIMIT, CRUCIBLE_DAILY_BOARD_CAP, CRUCIBLE_GHOST_LABEL,
+  CRUCIBLE_GHOST_RETAIN_CAP, CRUCIBLE_GHOST_VERSION, BEST_LINE_RETAIN_CAP, RECORD_RULE_FIELDS,
+  useCrucibleMetaStorage, useCrucibleMetaClock, isUtcDateKey, isUtcWeekKey, canonicalGhostTape,
+  canonicalGhostString, ghostHash, emptyCrucibleProfile, CHAMPION_BOUNTY_CHAMPIONS,
+  normalizeChampionsBroken, SWARM_RESUME_SCHEMA_VERSION, normalizeSwarmResume, parseCrucibleMeta,
+  loadCrucibleMeta, saveCrucibleMeta, mergeCrucibleProfiles, recordRulesFor, recordKey, roundProgress,
+  compareRunRecords, normalizeCabinetInitials, normalizeBestLine, normalizeAdventureDeath,
+} from './crucibleProfile.js';
+
 export const CRUCIBLE_RESUME_STORAGE_KEY = STORAGE_KEYS.crucibleResumeKey;
-export const CRUCIBLE_HISTORY_LIMIT = 40;
-export const CABINET_ENTRY_LIMIT = 40;
 export const CRUCIBLE_DAILY_LABEL = 'spaceface-crucible-daily-v1';
-export const CRUCIBLE_DAILY_BOARD_CAP = 60;
 export const CRUCIBLE_DAILY_SEED_MIN = 1;
 export const CRUCIBLE_DAILY_SEED_MAX = 0xffffffff;
-export const CRUCIBLE_GHOST_LABEL = 'spaceface-crucible-ghost-v1';
 export const CRUCIBLE_GHOST_SAMPLE_STRIDE = 6;
 export const CRUCIBLE_GHOST_FRAME_CAP = 3600;
-export const CRUCIBLE_GHOST_RETAIN_CAP = 20;
-export const CRUCIBLE_GHOST_VERSION = 1;
-export const BEST_LINE_RETAIN_CAP = 5;
-export const RECORD_RULE_FIELDS = Object.freeze(['mode', 'arenaId', 'balanceRevision', 'physicsRevision', 'scoringRevision', 'difficulty', 'loadoutRules', 'simulationAssistProfile', 'simulationSpeedAssist']);
-
-const memoryStore = new Map();
-
-let injectedStorage = null;
-let injectedNow = null;
 // The purse outlives Again, but the checkpoint belongs to just one run.
 // A retry keeps its original owner even if the new run has the same seed.
 const owedSettlements = new Map();
@@ -145,33 +103,10 @@ export function noteCrucibleSettlementOwed(entry = {}) {
   return key;
 }
 
-export function useCrucibleMetaStorage(storage) {
-  injectedStorage = storage || null;
-}
-
-export function useCrucibleMetaClock(nowFn) {
-  injectedNow = typeof nowFn === 'function' ? nowFn : null;
-}
-
 export function resetCrucibleMetaForTests() {
-  memoryStore.clear();
-  injectedStorage = null;
-  injectedNow = null;
+  resetProfileStorage();
   owedSettlements.clear();
   resetGhostRuntime();
-}
-
-function nowIso() {
-  if (injectedNow) return injectedNow();
-  try {
-    return new Date().toISOString();
-  } catch {
-    return '1970-01-01T00:00:00.000Z';
-  }
-}
-
-export function isUtcDateKey(value) {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 /** UTC calendar day `YYYY-MM-DD` from an ISO timestamp. Never local timezone. */
@@ -201,10 +136,6 @@ export function dailySeedForNow() {
 
 export const CRUCIBLE_WEEKLY_EPOCH_MONDAY_MS = Date.UTC(1970, 0, 5);
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-export function isUtcWeekKey(value) {
-  return typeof value === 'string' && /^\d{4}-W\d{2}$/.test(value);
-}
 
 function padWeek(week) {
   return `W${String(week).padStart(2, '0')}`;
@@ -268,94 +199,8 @@ function resetGhostRuntime() {
   ghostPlaybackTape = null;
 }
 
-function quantize3(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return NaN;
-  const q = Math.round(n * 1000) / 1000;
-  return q === 0 ? 0 : q;
-}
-
-function stableStringify(value) {
-  if (value === null) return 'null';
-  const kind = typeof value;
-  if (kind === 'number') {
-    if (!Number.isFinite(value)) return 'null';
-    return JSON.stringify(value === 0 ? 0 : value);
-  }
-  if (kind === 'string' || kind === 'boolean') return JSON.stringify(value);
-  if (kind !== 'object') return 'null';
-  if (Array.isArray(value)) {
-    let out = '[';
-    for (let i = 0; i < value.length; i += 1) {
-      if (i) out += ',';
-      out += stableStringify(value[i]);
-    }
-    return `${out}]`;
-  }
-  const keys = Object.keys(value).sort();
-  let out = '{';
-  let first = true;
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i];
-    const child = value[key];
-    if (child === undefined) continue;
-    if (!first) out += ',';
-    first = false;
-    out += `${JSON.stringify(key)}:${stableStringify(child)}`;
-  }
-  return `${out}}`;
-}
-
 function lerpAngle(a, b, t) {
   return wrapAngle(a + wrapAngle(b - a) * t);
-}
-
-function asHullId(value) {
-  return typeof value === 'string' && value ? value : 'ship_kestrel';
-}
-
-function asSeed(value) {
-  return Number.isInteger(value) ? value >>> 0 : 0;
-}
-
-function canonicalFrame(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const t = Number.isInteger(raw.t) ? raw.t : (Number.isInteger(raw.tick) ? raw.tick : NaN);
-  const x = quantize3(raw.x);
-  const z = quantize3(raw.z);
-  const r = quantize3(raw.r);
-  if (!Number.isInteger(t) || !Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(r)) return null;
-  return { r, t, x, z };
-}
-
-/** Canonical pose tape: v/seed/hullId/frames only, quantized, sorted keys, no extra fields. */
-export function canonicalGhostTape(tape) {
-  const src = tape && typeof tape === 'object' && !Array.isArray(tape) ? tape : {};
-  const incoming = Array.isArray(src.frames) ? src.frames : [];
-  const frames = [];
-  const byTick = new Map();
-  for (let i = 0; i < incoming.length; i += 1) {
-    const frame = canonicalFrame(incoming[i]);
-    if (!frame) continue;
-    byTick.set(frame.t, frame);
-  }
-  const ticks = [...byTick.keys()].sort((a, b) => a - b);
-  for (let i = 0; i < ticks.length; i += 1) frames.push(byTick.get(ticks[i]));
-  return {
-    frames,
-    hullId: asHullId(src.hullId),
-    seed: asSeed(src.seed),
-    v: CRUCIBLE_GHOST_VERSION,
-  };
-}
-
-export function canonicalGhostString(tape) {
-  return stableStringify(canonicalGhostTape(tape));
-}
-
-/** uint32 of hash32('spaceface-crucible-ghost-v1', canonical). Two machines, same tape, same hash. */
-export function ghostHash(tape) {
-  return hash32(CRUCIBLE_GHOST_LABEL, canonicalGhostString(tape));
 }
 
 export function ghostPoseAt(tape, tick) {
@@ -646,43 +491,6 @@ export function ghostRaceOffer(profile, seed, currentRules = null) {
   };
 }
 
-function memoryStorage() {
-  return {
-    getItem(key) {
-      return memoryStore.has(key) ? memoryStore.get(key) : null;
-    },
-    setItem(key, value) {
-      memoryStore.set(String(key), String(value));
-    },
-    removeItem(key) {
-      memoryStore.delete(key);
-    },
-  };
-}
-
-function liveStorage() {
-  return injectedStorage || playerProfile() || memoryStorage();
-}
-
-function emptyLifetime() {
-  return {
-    runs: 0,
-    victories: 0,
-    defeats: 0,
-    aborted: 0,
-    deepestWave: 0,
-    bestScore: 0,
-    bestKills: 0,
-    bestCombo: 0,
-    bestBuild: null,
-    bestWinTimeS: null,
-  };
-}
-
-function emptyDaily() {
-  return { byDate: {} };
-}
-
 /* ---------------------------------------------------------------------------------------------- */
 /* SWARM-06 §8 — the challenge ledger. One paid row per daily date and per weekly mutator: a run  */
 /* that reaches its bar banks the Bounty once, in the Swarm wallet.                               */
@@ -692,42 +500,6 @@ export const SWARM_CHALLENGE_DAILY_WAVES = 5;
 export const SWARM_CHALLENGE_DAILY_BOUNTY = 150;
 export const SWARM_CHALLENGE_WEEKLY_WAVES = 10;
 export const SWARM_CHALLENGE_WEEKLY_BOUNTY = 300;
-
-function emptyChallenges() {
-  return { daily: {}, weekly: {} };
-}
-
-function migrateChallenges(raw) {
-  const out = emptyChallenges();
-  const src = asObject(raw);
-  if (!src) return out;
-  const dailyIn = asObject(src.daily) ? src.daily : {};
-  for (const key of Object.keys(dailyIn)) {
-    const row = asObject(dailyIn[key]);
-    const dateKey = isUtcDateKey(key) ? key : (row && isUtcDateKey(row.dateKey) ? row.dateKey : '');
-    if (!dateKey || !row) continue;
-    out.daily[dateKey] = {
-      dateKey,
-      wavesCleared: Number.isInteger(row.wavesCleared) && row.wavesCleared >= 0 ? row.wavesCleared : 0,
-      bounty: Number.isInteger(row.bounty) && row.bounty >= 0 ? row.bounty : 0,
-      at: typeof row.at === 'string' && row.at ? row.at : null,
-    };
-  }
-  const weeklyIn = asObject(src.weekly) ? src.weekly : {};
-  for (const key of Object.keys(weeklyIn)) {
-    const row = asObject(weeklyIn[key]);
-    const weekKey = isUtcWeekKey(key) ? key : (row && isUtcWeekKey(row.weekKey) ? row.weekKey : '');
-    if (!weekKey || !row) continue;
-    out.weekly[weekKey] = {
-      weekKey,
-      mutatorId: typeof row.mutatorId === 'string' ? row.mutatorId : null,
-      wavesCleared: Number.isInteger(row.wavesCleared) && row.wavesCleared >= 0 ? row.wavesCleared : 0,
-      bounty: Number.isInteger(row.bounty) && row.bounty >= 0 ? row.bounty : 0,
-      at: typeof row.at === 'string' && row.at ? row.at : null,
-    };
-  }
-  return out;
-}
 
 export function crucibleChallengesDone(profile) {
   const bag = migrateChallenges(profile && profile.challenges);
@@ -763,71 +535,6 @@ function challengePayoutFor(compact, challenges, recordedAt) {
   return { challenges: bag, paid };
 }
 
-function emptyGhosts() {
-  return { byHash: {}, lastHash: null };
-}
-
-export function emptyCrucibleProfile() {
-  return applyFirstHourDefaults('crucible_meta', {
-    schemaVersion: CRUCIBLE_META_SCHEMA_VERSION,
-    unlocks: {},
-    records: { byKey: {}, lifetime: emptyLifetime() },
-    history: [],
-    cabinet: { nextId: 1, entries: [] },
-    daily: emptyDaily(),
-    ghosts: emptyGhosts(),
-    bestLines: [],
-    hangar: emptyHangar(),
-    // SWARM-04: the curated ladder — per-arena zones (stars + best chain), the deepest wave
-    // seen, and the checkpoint a cleared zone boss unlocked. Empty until the first ladder run.
-    ladder: emptySwarmLadder(),
-    crossover: emptyCrossover(),
-    // fh2-u-champion-bounties: Pit champions a settled run has honestly broken, keyed by
-    // champion id — the record Adventure reads to post a champion bounty. Empty on old
-    // saves (normalizeChampionsBroken defaults an absent field to {}).
-    championsBroken: {},
-    challenges: emptyChallenges(),
-    // RC-CRUCIBLE-DOOR (row 481): the last death suffered OUTSIDE the door, kept so the
-    // Crucible can offer a seeded drill of the thing that killed you. Null until the first one.
-    lastAdventureDeath: null,
-    // Row 489: the between-run Line ledger — which §7.1 head unlocks the fixed-seed
-    // records and authored victories earned. Records, not stat boosts.
-    lineMeta: emptyLineMeta(),
-    // SAVE-AND-SOAK-1 Part B: the interrupted Swarm run, one slot. Written at each
-    // round's own start boundary, read by the door's Resume word, cleared when the run
-    // truly ends. A quit or a closed window leaves it intact.
-    resume: null,
-  });
-}
-
-/**
- * fh2-u-champion-bounties — the champions a settled Pit run proves broken. The authored
- * course fields the Iron Maw at round 5 in the Foundry (SWARM_COURSE_BOSSES); a run earns
- * the row when its cleared span covers that round in that arena, exactly the span law the
- * crossover ledger uses. Practice and Circuit journeys earn nothing (the caller gates
- * Circuit; practice folds into `facts.practice`).
- */
-export const CHAMPION_BOUNTY_CHAMPIONS = Object.freeze([
-  Object.freeze({ id: 'iron_maw', wave: 5, arenaId: 'helios_core' }),
-]);
-
-/** Migrated championsBroken slice: known champions only, honest stamps, absent field → {}. */
-export function normalizeChampionsBroken(raw) {
-  const out = {};
-  const src = asObject(raw);
-  if (!src) return out;
-  for (const champion of CHAMPION_BOUNTY_CHAMPIONS) {
-    const row = asObject(src[champion.id]);
-    if (!row) continue;
-    out[champion.id] = {
-      wave: Number.isInteger(row.wave) && row.wave > 0 ? row.wave : champion.wave,
-      arenaId: typeof row.arenaId === 'string' && row.arenaId ? row.arenaId : champion.arenaId,
-      at: typeof row.at === 'string' && row.at ? row.at : null,
-    };
-  }
-  return out;
-}
-
 /** Apply one settled run's facts; returns the next slice plus newly broken champion ids. */
 export function applyChampionsBrokenResult(current, facts = {}, at = null) {
   const next = normalizeChampionsBroken(current);
@@ -853,145 +560,6 @@ export function crucibleChampionsBroken(storage = liveStorage()) {
   } catch {
     return {};
   }
-}
-
-function emptyLineMeta() {
-  // earned: { unlockId: { at } } — the grants (heads, rating floors, arenas)
-  // derive from LINE_META_UNLOCK_BY_ID at read time, never a second source.
-  return { earned: {} };
-}
-
-function migrateLineMeta(raw) {
-  const out = emptyLineMeta();
-  const src = asObject(raw);
-  if (!src) return out;
-  const earned = asObject(src.earned) ? src.earned : {};
-  for (const id of Object.keys(earned)) {
-    if (!LINE_META_UNLOCK_BY_ID[id]) continue;
-    const row = asObject(earned[id]);
-    out.earned[id] = { at: row && typeof row.at === 'string' ? row.at : null };
-  }
-  return out;
-}
-
-function mergeLineMeta(a, b) {
-  const out = emptyLineMeta();
-  for (const src of [b, a]) {
-    const earned = src && src.earned;
-    if (!earned) continue;
-    for (const id of Object.keys(earned)) {
-      if (!out.earned[id]) out.earned[id] = { at: earned[id] && earned[id].at || null };
-    }
-  }
-  return out;
-}
-
-/* ---------------------------------------------------------------------------------------------- */
-/* SAVE-AND-SOAK-1 Part B — Resume run (round N). The interrupted Swarm run survives quitting or  */
-/* closing the game: the wave owner writes this record each time a run's draft opens — the round's */
-/* own start boundary, purse and build already settled and nothing in flight — and clears it when  */
-/* the run truly ends. The door rebuilds the launch from it; the wave plan replans the same round  */
-/* from the same seed, so the player restarts that round, never mid-fight and never mid-write.    */
-/* ---------------------------------------------------------------------------------------------- */
-
-export const SWARM_RESUME_SCHEMA_VERSION = 1;
-
-function resumeInt(value, fallback = 0) {
-  return Number.isInteger(value) && value >= 0 ? value : fallback;
-}
-function resumeList(value) {
-  return Array.isArray(value) ? (cloneJson(value) || []) : [];
-}
-/** The beaten-twist ledger rows a checkpoint carries (fh2-u-endless-twists-F):
- *  validated `{wave, id, name}` copies; an old checkpoint without the field
- *  normalizes to the empty ledger, never null. */
-function resumeEndlessTwists(value) {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((row) => row && Number.isInteger(row.wave) && row.wave > 30
-      && typeof row.id === 'string' && row.id && typeof row.name === 'string' && row.name)
-    .map((row) => ({ wave: row.wave, id: row.id, name: row.name }));
-}
-
-/** Does a stored Circuit journey route through a room the course retired? */
-function circuitNamesRetiredRoom(circuit) {
-  const src = asObject(circuit);
-  if (!src) return false;
-  if (isRetiredSwarmRoom(src.startArenaId)) return true;
-  return Array.isArray(src.route) && src.route.some((entry) => isRetiredSwarmRoom(entry && entry.arenaId));
-}
-
-/**
- * The one durable slot's contract: the round to restart at (`wave` — the wave the resume will
- * replan, i.e. the run's own `wave + 1` at the clear boundary), everything the launch needs to
- * rebuild the same run (seed, arena, ruleset, hull and its fittings), and the run-envelope subset
- * begin() restores (wallet, xp/level, score, build, mutators, pilot, telemetry). Anything absent
- * or malformed normalizes to null — the door simply offers no Resume row.
- *
- * A slot written before the Swarm rooms cut (ruling 12-08) still resumes: a retired room plays on
- * in the Foundry and a Gauntlet ('scored') slot plays on as Swarm, at the same round, on the
- * player's own seed, with the wallet, build, pilot and history it banked. A Circuit journey that
- * routed through a retired room cannot continue its route, so the run flies on as ordinary Swarm.
- */
-export function normalizeSwarmResume(raw) {
-  const src = asObject(raw);
-  if (!src) return null;
-  const storedArenaId = typeof src.arenaId === 'string' && src.arenaId ? src.arenaId : null;
-  const storedRuleset = typeof src.ruleset === 'string' && src.ruleset ? src.ruleset : null;
-  const retired = isRetiredSwarmRoom(storedArenaId) || storedRuleset === SWARM_RETIRED_RULESET;
-  const wave = retired ? Math.min(resumeInt(src.wave), SWARM_WAVE_MAX) : resumeInt(src.wave);
-  const seed = Number.isInteger(src.seed) && src.seed > 0 ? (src.seed >>> 0) : 0;
-  const ship = asObject(src.ship);
-  const defId = ship && typeof ship.defId === 'string' && ship.defId ? ship.defId : null;
-  const run = asObject(src.run);
-  if (!wave || !seed || !defId || !run) return null;
-  const loadout = Array.isArray(ship.loadout)
-    ? ship.loadout
-      .filter((entry) => entry && Number.isInteger(entry.slotIndex) && entry.slotIndex >= 0
-        && typeof entry.defId === 'string' && entry.defId)
-      .map((entry) => ({ slotIndex: entry.slotIndex, defId: entry.defId }))
-    : [];
-  const pilot = asObject(run.pilot);
-  const telemetry = asObject(run.telemetry) ? cloneJson(run.telemetry) : {};
-  if (circuitNamesRetiredRoom(telemetry.circuit)) delete telemetry.circuit;
-  return {
-    schemaVersion: SWARM_RESUME_SCHEMA_VERSION,
-    wave,
-    seed,
-    arenaId: storedArenaId ? swarmRoomFor(storedArenaId) : null,
-    ruleset: storedRuleset ? swarmRulesetFor(storedRuleset) : null,
-    practice: run.practice === true,
-    ship: { defId, loadout },
-    run: {
-      wave: retired ? Math.min(resumeInt(run.wave), Math.max(0, wave - 1)) : resumeInt(run.wave),
-      block: resumeInt(run.block),
-      act: resumeInt(run.act),
-      xp: resumeInt(run.xp),
-      level: resumeInt(run.level, 1) || 1,
-      score: resumeInt(run.score),
-      credits: resumeInt(run.credits),
-      modifiers: resumeList(run.modifiers),
-      draftHistory: resumeList(run.draftHistory),
-      shopHistory: resumeList(run.shopHistory),
-      arenaMutators: resumeList(run.arenaMutators),
-      pilot: pilot ? {
-        points: asObject(pilot.points) ? cloneJson(pilot.points) : {},
-        nodes: resumeList(pilot.nodes),
-        banked: resumeInt(pilot.banked),
-        offer: null,
-      } : null,
-      style: asObject(run.style) ? cloneJson(run.style) : null,
-      buildCode: typeof run.buildCode === 'string' ? run.buildCode : null,
-      // fh2-u-endless-twists-F — the twist ledger and the run's twist-order
-      // offset ride the checkpoint; old records without them read the empty
-      // ledger and a null offset (re-derived from the seed on resume).
-      endlessTwistsBeaten: resumeEndlessTwists(run.endlessTwistsBeaten),
-      endlessTwistOffset: Number.isInteger(run.endlessTwistOffset) && run.endlessTwistOffset >= 0
-        ? run.endlessTwistOffset : null,
-      telemetry,
-    },
-    savedAt: typeof src.savedAt === 'string' ? src.savedAt : null,
-  };
 }
 
 /**
@@ -1105,225 +673,6 @@ function applyLineMetaResult(meta, facts, at) {
   return { lineMeta: { earned }, newly };
 }
 
-function cloneJson(value) {
-  try {
-    return JSON.parse(JSON.stringify(value));
-  } catch {
-    return null;
-  }
-}
-
-function asObject(value) {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
-}
-
-function migrateProfile(raw) {
-  const empty = emptyCrucibleProfile();
-  const src = asObject(raw);
-  if (!src) return empty;
-  const version = Number.isInteger(src.schemaVersion) ? src.schemaVersion : 0;
-  if (version < 1) return empty;
-  // Additive first-hour rows are not part of the v1 whitelist above; carry their saved
-  // values into the rebuilt record and let the one table own the shape and defaults.
-  const firstHourSaved = {};
-  for (const row of firstHourRowsFor('crucible_meta')) {
-    if (Object.hasOwn(src, row.key)) firstHourSaved[row.key] = cloneJson(src[row.key]);
-  }
-  // A missing save starts empty; a pilot from before staged introductions keeps the full bar.
-  if (!Object.hasOwn(src, 'toolsSeen')) {
-    firstHourSaved.toolsSeen = { tk: 1, pull: 1, shove: 1, pin: 1, bomb: 1, plow: 1, letGo: 1 };
-  }
-  const unlocks = asObject(src.unlocks) ? { ...src.unlocks } : {};
-  const recordsIn = asObject(src.records) ? src.records : {};
-  const lifetimeIn = asObject(recordsIn.lifetime) ? recordsIn.lifetime : {};
-  const byKeyIn = asObject(recordsIn.byKey) ? recordsIn.byKey : {};
-  const lifetime = emptyLifetime();
-  for (const key of Object.keys(lifetime)) {
-    const n = lifetimeIn[key];
-    if (Number.isInteger(n) && n >= 0) lifetime[key] = n;
-  }
-  // bestWinTimeS is a float, not an int — the count loop cannot carry it.
-  if (Number.isFinite(lifetimeIn.bestWinTimeS) && lifetimeIn.bestWinTimeS >= 0) {
-    lifetime.bestWinTimeS = lifetimeIn.bestWinTimeS;
-  }
-  if (typeof lifetimeIn.bestBuild === 'string' && lifetimeIn.bestBuild.trim()) {
-    lifetime.bestBuild = lifetimeIn.bestBuild.trim().slice(0, 80);
-  }
-  const byKey = {};
-  for (const key of Object.keys(byKeyIn)) {
-    const row = asObject(byKeyIn[key]);
-    if (row) byKey[key] = { ...row };
-  }
-  const history = Array.isArray(src.history) ? src.history.filter(asObject).map((row) => ({ ...row })) : [];
-  // V1 already kept the chain on each history row; recover what survives the bounded history.
-  for (const row of history) {
-    if (row.recordRules?.mode === 'practice') continue;
-    if (Number.isInteger(row.bestChain) && row.bestChain > lifetime.bestCombo) lifetime.bestCombo = row.bestChain;
-  }
-  const profile = {
-    schemaVersion: CRUCIBLE_META_SCHEMA_VERSION,
-    unlocks,
-    records: { byKey, lifetime },
-    history: history.slice(-CRUCIBLE_HISTORY_LIMIT),
-    cabinet: migrateCabinet(src.cabinet),
-    daily: migrateDaily(src.daily),
-    ghosts: migrateGhosts(src.ghosts),
-    // Historical rows keep their absent metadata. Never promote a v1 pose tape into a causal line.
-    bestLines: Array.isArray(src.bestLines) ? src.bestLines.map(normalizeBestLine).filter(Boolean).slice(0, BEST_LINE_RETAIN_CAP) : [],
-    // Schema stays at 1. Unknown-key copy runs only above that, so the hangar has to be named here.
-    hangar: migrateHangar(src.hangar),
-    ladder: migrateSwarmLadder(src.ladder),
-    crossover: migrateCrossover(src.crossover),
-    championsBroken: normalizeChampionsBroken(src.championsBroken),
-    challenges: migrateChallenges(src.challenges),
-    lastAdventureDeath: normalizeAdventureDeath(src.lastAdventureDeath),
-    lineMeta: migrateLineMeta(src.lineMeta),
-    resume: normalizeSwarmResume(src.resume),
-  };
-  for (const row of history) recoverSaucerProgress(profile.crossover, row);
-  // Older profiles recorded hulls on the manifest, in discoveries or in run builds.
-  const used = new Set([...profile.hangar.ownedHulls, ...Object.keys(profile.crossover.seenHulls)]);
-  for (const row of history) {
-    for (const id of [row.hullId, row.swarmBuild?.hullId, row.openingEquipment?.hullId]) if (id) used.add(id);
-  }
-  for (const entry of SWARM_HULL_UNLOCKS) {
-    if (used.has(entry.grants.hulls[0])) unlocks[entry.id] ??= { condition: 'previously_flown' };
-  }
-  // V2 was previously a future version and may already contain fields this build does not own.
-  if (version >= 2) {
-    for (const key of Object.keys(src)) {
-      if (
-        key === 'schemaVersion'
-        || key === 'unlocks'
-        || key === 'records'
-        || key === 'history'
-        || key === 'cabinet'
-        || key === 'daily'
-        || key === 'ghosts'
-        || key === 'bestLines'
-        || key === 'hangar'
-        || key === 'ladder'
-        || key === 'crossover'
-        || key === 'championsBroken'
-        || key === 'perks'
-        || key === 'challenges'
-        || key === 'lastAdventureDeath'
-        || key === 'lineMeta'
-        || key === 'resume'
-      ) continue;
-      profile[key] = cloneJson(src[key]);
-    }
-  }
-  Object.assign(profile, firstHourSaved);
-  Object.assign(profile, applyFirstHourDefaults('crucible_meta', profile));
-  // An old save that already played (a recorded run or a deepest wave) but predates the
-  // counter has started at least one run; 0 is reserved for a truly fresh profile.
-  if (!Object.hasOwn(src, 'runsStarted')) {
-    const lifetime = profile.records && profile.records.lifetime;
-    const played = (Number.isInteger(lifetime && lifetime.runs) && lifetime.runs > 0)
-      || (Number.isInteger(lifetime && lifetime.deepestWave) && lifetime.deepestWave > 0);
-    if (played) profile.runsStarted = 1;
-  }
-  return profile;
-}
-
-function migrateDailyRow(key, row) {
-  const src = asObject(row);
-  if (!src) return null;
-  const dateKey = isUtcDateKey(src.dateKey) ? src.dateKey : (isUtcDateKey(key) ? key : '');
-  if (!dateKey) return null;
-  const seed = Number.isInteger(src.seed) ? src.seed : 0;
-  return {
-    dateKey,
-    seed: seed === 0 ? 0 : (seed >>> 0) || 1,
-    bestScore: Number.isInteger(src.bestScore) && src.bestScore >= 0 ? src.bestScore : 0,
-    deepestWave: Number.isInteger(src.deepestWave) && src.deepestWave >= 0 ? src.deepestWave : 0,
-    attempts: Number.isInteger(src.attempts) && src.attempts >= 0 ? src.attempts : 0,
-    lastOutcome: typeof src.lastOutcome === 'string' ? src.lastOutcome : null,
-    recordedAt: typeof src.recordedAt === 'string' ? src.recordedAt : null,
-  };
-}
-
-function migrateDaily(rawDaily) {
-  const empty = emptyDaily();
-  const src = asObject(rawDaily);
-  if (!src) return empty;
-  const byDateIn = asObject(src.byDate) ? src.byDate : {};
-  const byDate = {};
-  for (const key of Object.keys(byDateIn)) {
-    const row = migrateDailyRow(key, byDateIn[key]);
-    if (row) byDate[row.dateKey] = row;
-  }
-  return { byDate: pruneDailyByDate(byDate) };
-}
-
-function pruneDailyByDate(byDate, cap = CRUCIBLE_DAILY_BOARD_CAP) {
-  const keys = Object.keys(byDate).sort();
-  if (keys.length <= cap) return byDate;
-  const keep = keys.slice(keys.length - cap);
-  const next = {};
-  for (const key of keep) next[key] = byDate[key];
-  return next;
-}
-
-function migrateGhostRow(_key, row) {
-  const src = asObject(row);
-  if (!src) return null;
-  const tape = canonicalGhostTape({
-    v: CRUCIBLE_GHOST_VERSION,
-    seed: src.seed,
-    hullId: src.hullId,
-    frames: src.frames,
-  });
-  if (!tape.frames.length) return null;
-  const hash = Number.isInteger(src.hash) ? (src.hash >>> 0) : ghostHash(tape);
-  // INF-037: the rules stamp survives migration; rows that predate it stay unstamped.
-  const stamp = asObject(src.recordRules);
-  return {
-    hash,
-    seed: tape.seed,
-    hullId: tape.hullId,
-    frameCount: tape.frames.length,
-    frames: tape.frames,
-    recordedAt: typeof src.recordedAt === 'string' ? src.recordedAt : null,
-    recordRules: stamp ? { ...stamp } : null,
-  };
-}
-
-function migrateGhosts(rawGhosts) {
-  const empty = emptyGhosts();
-  const src = asObject(rawGhosts);
-  if (!src) return empty;
-  const byHashIn = asObject(src.byHash) ? src.byHash : {};
-  const byHash = {};
-  for (const key of Object.keys(byHashIn)) {
-    const row = migrateGhostRow(key, byHashIn[key]);
-    if (row) byHash[String(row.hash)] = row;
-  }
-  const pruned = pruneGhostsByHash(byHash);
-  let lastHash = null;
-  if (Number.isInteger(src.lastHash)) lastHash = src.lastHash >>> 0;
-  else if (typeof src.lastHash === 'string' && /^\d+$/.test(src.lastHash)) lastHash = Number(src.lastHash) >>> 0;
-  if (lastHash != null && !pruned[String(lastHash)]) lastHash = null;
-  return { byHash: pruned, lastHash };
-}
-
-function pruneGhostsByHash(byHash, cap = CRUCIBLE_GHOST_RETAIN_CAP) {
-  const keys = Object.keys(byHash);
-  if (keys.length <= cap) return byHash;
-  const rows = keys.map((key) => byHash[key]).filter(Boolean);
-  rows.sort((a, b) => {
-    const at = typeof a.recordedAt === 'string' ? a.recordedAt : '';
-    const bt = typeof b.recordedAt === 'string' ? b.recordedAt : '';
-    if (at !== bt) return at < bt ? -1 : 1;
-    return (a.hash >>> 0) - (b.hash >>> 0);
-  });
-  const keep = rows.slice(rows.length - cap);
-  const next = {};
-  for (let i = 0; i < keep.length; i += 1) next[String(keep[i].hash)] = keep[i];
-  return next;
-}
-
 function upsertGhost(ghosts, tape, recordedAt, recordRules = null) {
   const canonical = canonicalGhostTape(tape);
   if (!canonical.frames.length) return ghosts && ghosts.byHash ? ghosts : emptyGhosts();
@@ -1348,41 +697,6 @@ function upsertGhost(ghosts, tape, recordedAt, recordRules = null) {
     recordRules: stamp,
   };
   return { ...prevBag, byHash: pruneGhostsByHash(byHash), lastHash: hash };
-}
-
-function unwrapEnvelope(parsed) {
-  if (!asObject(parsed)) return null;
-  if (parsed.fmt === CRUCIBLE_META_FMT) {
-    return asObject(parsed.data) ? parsed.data : parsed;
-  }
-  if (Number.isInteger(parsed.schemaVersion) || parsed.unlocks || parsed.records || parsed.history) {
-    return parsed;
-  }
-  return null;
-}
-
-export function parseCrucibleMeta(raw) {
-  if (raw == null || raw === '') return emptyCrucibleProfile();
-  if (typeof raw !== 'string') {
-    return migrateProfile(unwrapEnvelope(raw) || raw);
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    return migrateProfile(unwrapEnvelope(parsed) || parsed);
-  } catch {
-    return emptyCrucibleProfile();
-  }
-}
-
-export function loadCrucibleMeta(storage = liveStorage()) {
-  if (!storage || typeof storage.getItem !== 'function') return emptyCrucibleProfile();
-  let raw = null;
-  try {
-    raw = storage.getItem(CRUCIBLE_META_STORAGE_KEY);
-  } catch {
-    return emptyCrucibleProfile();
-  }
-  return parseCrucibleMeta(raw);
 }
 
 /** One optional shopping reminder across both doors. No chart, mission or wallet write. */
@@ -1519,36 +833,6 @@ export function bindFirstHourVerbs(bus, state) {
   return () => { for (const off of offs) off(); };
 }
 
-function envelopeFor(profile, savedAt) {
-  const data = cloneJson(profile) || emptyCrucibleProfile();
-  data.schemaVersion = CRUCIBLE_META_SCHEMA_VERSION;
-  return {
-    fmt: CRUCIBLE_META_FMT,
-    schemaVersion: CRUCIBLE_META_SCHEMA_VERSION,
-    savedAt,
-    updatedAt: savedAt,
-    data,
-  };
-}
-
-export function saveCrucibleMeta(profile, storage = liveStorage()) {
-  const savedAt = nowIso();
-  const envelope = envelopeFor(profile, savedAt);
-  let json;
-  try {
-    json = JSON.stringify(envelope);
-  } catch {
-    return false;
-  }
-  if (!storage || typeof storage.setItem !== 'function') return false;
-  try {
-    storage.setItem(CRUCIBLE_META_STORAGE_KEY, json);
-  } catch {
-    return false;
-  }
-  return true;
-}
-
 /* ---------------------------------------------------------------------------------------------- */
 /* SWARM-05 §7.2 — the door is the hangar. Buys pass through the swarmHangar owner's own verbs    */
 /* against the profile bag this module alone persists: load, buy, save. A refused buy returns the  */
@@ -1595,390 +879,6 @@ export function crucibleSwarmDepthView(profile = null, storage = liveStorage()) 
   };
 }
 
-/* ---------------------------------------------------------------------------------------------- */
-/* additive profile merge (FB-104 — save-file transport carries the bag across machines)           */
-/* ---------------------------------------------------------------------------------------------- */
-
-function mergeInt(a, b) {
-  const x = Number.isInteger(a) && a >= 0 ? a : 0;
-  const y = Number.isInteger(b) && b >= 0 ? b : 0;
-  return Math.max(x, y);
-}
-
-function mergeRecordRow(ra, rb) {
-  const a = asObject(ra);
-  const b = asObject(rb);
-  if (!a && !b) return emptyRecord();
-  if (!a) return { ...b };
-  if (!b) return { ...a };
-  // Unknown future fields survive on the primary copy; the named fields below always resolve
-  // upward so a merge can never lower a best or drop a counter.
-  const out = { ...emptyRecord(), ...b, ...a };
-  for (const key of ['attempts', 'victories', 'bestScore', 'deepestWave', 'bestKills', 'tieCount']) {
-    out[key] = mergeInt(a[key], b[key]);
-  }
-  // The fastest win is a minimum, not a maximum — the merge keeps the lower of the two times.
-  const winTimes = [a.bestWinTimeS, b.bestWinTimeS].filter((v) => Number.isFinite(v));
-  out.bestWinTimeS = winTimes.length ? Math.min(...winTimes) : null;
-  // bestResult is the comparable run under recordRules — the stronger one wins; an incomparable
-  // pair keeps the imported row (it is the newer claim to the slot).
-  const ar = asObject(a.bestResult);
-  const br = asObject(b.bestResult);
-  let best = null;
-  if (ar && br) {
-    const order = compareRunRecords(ar, br);
-    best = order == null || order >= 0 ? ar : br;
-  } else {
-    best = ar || br;
-  }
-  out.bestResult = best ? cloneJson(best) : null;
-  out.bestSeed = best && Number.isInteger(best.seed) ? best.seed : mergeInt(a.bestSeed, b.bestSeed);
-  const tied = [];
-  const seen = new Set();
-  const tiedIn = [
-    ...(Array.isArray(a.tiedResults) ? a.tiedResults : []),
-    ...(Array.isArray(b.tiedResults) ? b.tiedResults : []),
-  ];
-  for (const row of tiedIn) {
-    if (!asObject(row)) continue;
-    const sig = stableStringify(row);
-    if (seen.has(sig)) continue;
-    seen.add(sig);
-    tied.push(cloneJson(row));
-    if (tied.length >= CRUCIBLE_HISTORY_LIMIT) break;
-  }
-  out.tiedResults = tied;
-  return out;
-}
-
-function mergeDailyRow(key, ra, rb) {
-  const a = asObject(ra);
-  const b = asObject(rb);
-  if (!a && !b) return null;
-  if (!a) return { ...b };
-  if (!b) return { ...a };
-  const out = { ...b, ...a };
-  out.dateKey = isUtcDateKey(a.dateKey) ? a.dateKey : (isUtcDateKey(b.dateKey) ? b.dateKey : key);
-  out.bestScore = mergeInt(a.bestScore, b.bestScore);
-  out.deepestWave = mergeInt(a.deepestWave, b.deepestWave);
-  out.attempts = mergeInt(a.attempts, b.attempts);
-  // The newer stamp owns the displayed outcome and seed; a tie keeps the imported row.
-  const at = typeof a.recordedAt === 'string' ? a.recordedAt : '';
-  const bt = typeof b.recordedAt === 'string' ? b.recordedAt : '';
-  const newer = at >= bt ? a : b;
-  out.lastOutcome = newer.lastOutcome || a.lastOutcome || b.lastOutcome || null;
-  out.seed = Number.isInteger(newer.seed) && newer.seed > 0 ? newer.seed : mergeInt(a.seed, b.seed);
-  out.recordedAt = newer.recordedAt || null;
-  return out;
-}
-
-function mergeHistoryRows(aRows, bRows) {
-  // Oldest-first union — the file's rows first, then stored rows it never carried (usually the
-  // newer tail when the same machine kept playing after export). Rows dedupe on their canonical
-  // content so an export→wipe→import round trip restores the timeline once.
-  const out = [];
-  const seen = new Set();
-  for (const row of [...aRows, ...bRows]) {
-    if (!asObject(row)) continue;
-    const sig = stableStringify(row);
-    if (seen.has(sig)) continue;
-    seen.add(sig);
-    out.push(cloneJson(row));
-  }
-  return out.slice(-CRUCIBLE_HISTORY_LIMIT);
-}
-
-// PLAY-IMPORT-KEEPS-STARS: the slices below used to fall through the merge and reset to the
-// empty profile's defaults on every import or concurrent save. Broken champions union by id
-// (the fresher stamp wins a shared id); the single-note slot (the last Adventure death)
-// keeps whichever side carries one, and when both do, the fresher stamp wins with the
-// imported copy breaking a tie — so a merge can never clear earned proof. The interrupted-
-// run resume is deliberately not merged here: it stays null so a merge never resurrects a
-// cleared run.
-function mergeChampionsBroken(a, b) {
-  const out = {};
-  const bagA = asObject(a) || {};
-  const bagB = asObject(b) || {};
-  for (const championId of new Set([...Object.keys(bagB), ...Object.keys(bagA)])) {
-    const ra = asObject(bagA[championId]);
-    const rb = asObject(bagB[championId]);
-    if (!ra || !rb) {
-      const row = ra || rb;
-      if (row) out[championId] = { ...row };
-      continue;
-    }
-    const at = typeof ra.at === 'string' ? ra.at : '';
-    const bt = typeof rb.at === 'string' ? rb.at : '';
-    out[championId] = { ...(at >= bt ? ra : rb) };
-  }
-  return out;
-}
-
-function mergeStampedSlot(a, b, stampKey) {
-  const ra = asObject(a);
-  const rb = asObject(b);
-  if (!ra) return rb ? cloneJson(rb) : null;
-  if (!rb) return cloneJson(ra);
-  const at = typeof ra[stampKey] === 'string' ? ra[stampKey] : '';
-  const bt = typeof rb[stampKey] === 'string' ? rb[stampKey] : '';
-  return cloneJson(at >= bt ? ra : rb);
-}
-
-/**
- * Additive union of two crucible profiles (FB-104). `primary` is the imported bag, `secondary`
- * the stored one. Merge law mirrors mergeAchievementBags: collections union (imported row wins a
- * true same-key conflict), every counter and every best takes the max, and the comparable
- * bestResult keeps the stronger run — an import can never lower a record. Every key
- * emptyCrucibleProfile() returns is written below: a slice the merge forgets would silently
- * reset to its empty default on import. Unknown future-schema keys pass through, primary
- * winning. Re-running the merge on its own output is a no-op.
- */
-export function mergeCrucibleProfiles(primary, secondary) {
-  const a = migrateProfile(primary);
-  const b = migrateProfile(secondary);
-  const out = emptyCrucibleProfile();
-  // Union of unlocks — the same key names the same unlock, so the imported row simply wins.
-  out.unlocks = { ...b.unlocks, ...a.unlocks };
-  // Row 489: the Line ledger merges the same way — an earned row travels with
-  // either profile; primary wins the timestamp on a shared id.
-  out.lineMeta = mergeLineMeta(a.lineMeta, b.lineMeta);
-  // Records: lifetime counters max, per-key rows merge upward under the record rules.
-  const lifetime = emptyLifetime();
-  const la = asObject(a.records && a.records.lifetime) ? a.records.lifetime : {};
-  const lb = asObject(b.records && b.records.lifetime) ? b.records.lifetime : {};
-  for (const key of Object.keys(lifetime)) {
-    if (key !== 'bestBuild' && key !== 'bestWinTimeS') lifetime[key] = mergeInt(la[key], lb[key]);
-  }
-  const bestBuildOwner = la.bestScore > lb.bestScore ? la : lb.bestScore > la.bestScore ? lb : (la.bestBuild ? la : lb);
-  lifetime.bestBuild = bestBuildOwner.bestBuild || null;
-  const winTimes = [la.bestWinTimeS, lb.bestWinTimeS].filter(n => Number.isFinite(n) && n >= 0);
-  lifetime.bestWinTimeS = winTimes.length ? Math.min(...winTimes) : null;
-  const byKeyA = asObject(a.records && a.records.byKey) ? a.records.byKey : {};
-  const byKeyB = asObject(b.records && b.records.byKey) ? b.records.byKey : {};
-  const byKey = {};
-  for (const key of new Set([...Object.keys(byKeyA), ...Object.keys(byKeyB)])) {
-    byKey[key] = mergeRecordRow(byKeyA[key], byKeyB[key]);
-  }
-  out.records = { byKey, lifetime };
-  out.history = mergeHistoryRows(
-    Array.isArray(a.history) ? a.history : [],
-    Array.isArray(b.history) ? b.history : [],
-  );
-  const cabinetById = new Map();
-  for (const entry of [...b.cabinet.entries, ...a.cabinet.entries]) {
-    const previous = cabinetById.get(entry.id);
-    if (!previous?.initials || entry.initials) cabinetById.set(entry.id, cloneJson(entry));
-  }
-  out.cabinet = {
-    nextId: Math.max(a.cabinet.nextId, b.cabinet.nextId),
-    entries: [...cabinetById.values()].sort((x, y) => x.recordedAt.localeCompare(y.recordedAt) || x.id.localeCompare(y.id)).slice(-CABINET_ENTRY_LIMIT),
-  };
-  // Daily boards: per-date merge upward; the freshest stamp keeps the displayed outcome.
-  const dailyA = asObject(a.daily && a.daily.byDate) ? a.daily.byDate : {};
-  const dailyB = asObject(b.daily && b.daily.byDate) ? b.daily.byDate : {};
-  const byDate = {};
-  for (const key of new Set([...Object.keys(dailyA), ...Object.keys(dailyB)])) {
-    const row = mergeDailyRow(key, dailyA[key], dailyB[key]);
-    if (row) byDate[row.dateKey] = row;
-  }
-  out.daily = { byDate: pruneDailyByDate(byDate) };
-  // Ghosts: a hash names one tape, so a same-key conflict is the same run — the fresher stamp
-  // wins the display fields. lastHash tracks the newest recordedAt across the union.
-  const ghostA = asObject(a.ghosts && a.ghosts.byHash) ? a.ghosts.byHash : {};
-  const ghostB = asObject(b.ghosts && b.ghosts.byHash) ? b.ghosts.byHash : {};
-  const byHash = {};
-  for (const key of new Set([...Object.keys(ghostA), ...Object.keys(ghostB)])) {
-    const ra = asObject(ghostA[key]);
-    const rb = asObject(ghostB[key]);
-    if (ra && rb) {
-      const at = typeof ra.recordedAt === 'string' ? ra.recordedAt : '';
-      const bt = typeof rb.recordedAt === 'string' ? rb.recordedAt : '';
-      byHash[key] = cloneJson(at >= bt ? ra : rb);
-    } else {
-      byHash[key] = cloneJson(ra || rb);
-    }
-  }
-  const pruned = pruneGhostsByHash(byHash);
-  let lastHash = null;
-  let lastAt = '';
-  for (const row of Object.values(pruned)) {
-    const at = typeof row.recordedAt === 'string' ? row.recordedAt : '';
-    if (lastHash == null || at >= lastAt) { lastAt = at; lastHash = row.hash; }
-  }
-  out.ghosts = { byHash: pruned, lastHash };
-  // Best lines union by canonical id, points-descending, same retain cap as retainBestLine.
-  const lines = [];
-  const seenIds = new Set();
-  for (const line of [
-    ...(Array.isArray(a.bestLines) ? a.bestLines : []),
-    ...(Array.isArray(b.bestLines) ? b.bestLines : []),
-  ]) {
-    if (!asObject(line)) continue;
-    const id = typeof line.id === 'string' && line.id ? line.id : stableStringify(line);
-    if (seenIds.has(id)) continue;
-    seenIds.add(id);
-    lines.push(cloneJson(line));
-  }
-  out.bestLines = lines.sort((x, y) => (y.points || 0) - (x.points || 0)).slice(0, BEST_LINE_RETAIN_CAP);
-  // Hangar: bounty and the reroll counter are wallet-style totals (max), per-track ranks are
-  // purchased progression (per-track max), settled keys and owned hulls union — a settled key
-  // must stay settled on both sides so neither run can be banked twice, and a hull either
-  // side owns stays owned. migrateProfile already normalized both bags into the same shape.
-  const hangarA = asObject(a.hangar) ? a.hangar : emptyHangar();
-  const hangarB = asObject(b.hangar) ? b.hangar : emptyHangar();
-  const ranks = {};
-  for (const key of new Set([...Object.keys(hangarA.ranks || {}), ...Object.keys(hangarB.ranks || {})])) {
-    ranks[key] = mergeInt((hangarA.ranks || {})[key], (hangarB.ranks || {})[key]);
-  }
-  out.hangar = {
-    bounty: mergeInt(hangarA.bounty, hangarB.bounty),
-    ranks,
-    settledKeys: [...new Set([...(hangarB.settledKeys || []), ...(hangarA.settledKeys || [])])].slice(-80),
-    ownedHulls: [...new Set([...(hangarB.ownedHulls || []), ...(hangarA.ownedHulls || [])])],
-    rerollsUsed: mergeInt(hangarA.rerollsUsed, hangarB.rerollsUsed),
-  };
-  // Both sides keep proved hulls and claimed challenge dates.
-  const crossA = migrateCrossover(a.crossover);
-  const crossB = migrateCrossover(b.crossover);
-  out.crossover = migrateCrossover({
-    saucerOffered: crossA.saucerOffered || crossB.saucerOffered,
-    saucerFlown: crossA.saucerFlown || crossB.saucerFlown,
-    saucerClaimed: crossA.saucerClaimed || crossB.saucerClaimed,
-    earned: { ...crossB.earned, ...crossA.earned },
-    seenHulls: { ...crossB.seenHulls, ...crossA.seenHulls },
-    seenWeapons: { ...crossB.seenWeapons, ...crossA.seenWeapons },
-    seenRanks: [...(crossA.seenRanks || []), ...(crossB.seenRanks || [])],
-    wantedRank: crossA.seenRanks ? crossA.wantedRank : crossB.wantedRank,
-  });
-  const chA = migrateChallenges(a.challenges);
-  const chB = migrateChallenges(b.challenges);
-  out.challenges = {
-    daily: { ...chB.daily, ...chA.daily },
-    weekly: { ...chB.weekly, ...chA.weekly },
-  };
-  // PLAY-IMPORT-KEEPS-STARS: the ladder merges upward in its own module, and the remaining
-  // earned-proof slices — broken champions and the last Adventure death — union or keep
-  // the fresher stamp. None of them may reset to the empty default. Resume stays null on
-  // purpose (like schemaVersion): a merge must never resurrect a cleared run.
-  out.ladder = mergeSwarmLadder(a.ladder, b.ladder);
-  out.championsBroken = mergeChampionsBroken(a.championsBroken, b.championsBroken);
-  out.lastAdventureDeath = mergeStampedSlot(a.lastAdventureDeath, b.lastAdventureDeath, 'recordedAt');
-  // First-hour additive counters are monotonic proof of use: preserve the higher side
-  // instead of letting the empty-profile default reset a counter another shell advanced.
-  out.runsStarted = mergeInt(a.runsStarted, b.runsStarted);
-  const mergeCounts = (into, x, y) => {
-    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) into[key] = mergeInt(x[key], y[key]);
-  };
-  for (const bag of ['verbsDone', 'toolsSeen', 'pilotDeeds']) mergeCounts(out[bag], a[bag], b[bag]);
-  for (const part of ['deeds', 'used']) mergeCounts(out.kilnSeen[part], a.kilnSeen[part], b.kilnSeen[part]);
-  // Unknown top-level keys (a newer schema riding inside the bag) pass through; the imported
-  // copy wins a conflict, matching migrateProfile's own passthrough rule.
-  for (const key of Object.keys(b)) {
-    if (!Object.prototype.hasOwnProperty.call(out, key)) out[key] = b[key];
-  }
-  for (const key of Object.keys(a)) {
-    if (!Object.prototype.hasOwnProperty.call(out, key)) out[key] = a[key];
-  }
-  return out;
-}
-
-export function recordRulesFor(result = {}, run = {}) {
-  const provided = result.recordRules || run.recordRules || {};
-  const rules = {};
-  for (const key of RECORD_RULE_FIELDS) {
-    const value = provided[key] ?? result[key] ?? run[key];
-    rules[key] = (typeof value === 'string' && value) || Number.isFinite(value) ? value : null;
-  }
-  // An explicit practice flag wins over a provided mode: practice runs must never file into a
-  // main-mode comparison even when the run's rules were stamped before the flag was read.
-  if (result.practice === true || run.practice === true) rules.mode = 'practice';
-  // SWARM-08 B5 — a Circuit journey is its own record mode. It must never be compared against,
-  // or climb, the ordinary Swarm ladder: the route is a different contract.
-  else if (result.circuit != null || (run.telemetry && run.telemetry.circuit != null)
-    || provided.circuit != null) rules.mode = 'swarm_circuit';
-  else rules.mode ??= result.ruleset ?? run.ruleset ?? run.kind ?? null;
-  if (provided.saucer || [result.hullId, result.swarmBuild?.hullId, run.telemetry?.hullId,
-    result.openingEquipment?.hullId].includes('ship_saucer')) rules.saucer = true;
-  rules.arenaId ??= result.arenaId ?? run.arenaId ?? null;
-  rules.mutators = normalizeMutators(provided.mutators ?? result.mutators ?? run.mutators);
-  const circuitSrc = result.circuit ?? run.telemetry?.circuit;
-  if (circuitSrc != null || provided.circuit != null) {
-    // The identity is a bounded value, never an appended/wrapped string. Stamp-only records
-    // (best lines, migrated records) keep the same ordered route on every normalization.
-    rules.circuit = circuitSrc != null
-      ? (normalizeCircuitState(circuitSrc) && circuitRecordIdentity(circuitSrc)) || 'invalid'
-      : circuitRecordIdentity(provided.circuit) || 'invalid';
-  }
-  // AL-PR-16: an unstamped speed field means an unassisted (full-speed) run — 100% must
-  // normalize to a value, not an incomplete record, and must never equal an assisted stamp.
-  rules.simulationSpeedAssist ??= 1;
-  rules.complete = rules.circuit !== 'invalid' && RECORD_RULE_FIELDS.every(key => rules[key] != null);
-  return rules;
-}
-
-export function recordKey(result = {}) {
-  const rules = recordRulesFor(result);
-  return `pq146:${stableStringify(rules)}`;
-}
-
-/** null means unknown evidence, never an assumed zero-percent round. */
-export function roundProgress(result = {}) {
-  const entered = result.highestRoundEntered ?? result.deepestWave ?? result.wave;
-  const cleared = result.lastRoundCleared ?? result.wavesCleared;
-  const budget = result.roundThreatBudget;
-  const resolved = result.roundThreatResolved;
-  return {
-    highestRoundEntered: Number.isInteger(entered) && entered >= 0 ? entered : null,
-    lastRoundCleared: Number.isInteger(cleared) && cleared >= 0 ? cleared : null,
-    roundThreatBudget: Number.isFinite(budget) && budget > 0 ? budget : null,
-    roundThreatResolved: Number.isFinite(resolved) && resolved >= 0 && Number.isFinite(budget) && resolved <= budget ? resolved : null,
-    remainingEnemies: Number.isInteger(result.remainingEnemies) && result.remainingEnemies >= 0 ? result.remainingEnemies : null,
-  };
-}
-
-/** Descending survival tuple. Unknown same-round progress is incomparable, not a score tiebreak. */
-export function compareRunRecords(a, b) {
-  if (!a || !b) return a ? 1 : b ? -1 : 0;
-  if (!recordRulesFor(a).complete || !recordRulesFor(b).complete) return null;
-  if (recordKey(a) !== recordKey(b)) return null;
-  const x = roundProgress(a), y = roundProgress(b);
-  if (x.highestRoundEntered == null || y.highestRoundEntered == null) return null;
-  if (x.highestRoundEntered !== y.highestRoundEntered) return Math.sign(x.highestRoundEntered - y.highestRoundEntered);
-  if (x.roundThreatResolved == null || y.roundThreatResolved == null || x.roundThreatBudget == null || y.roundThreatBudget == null) return null;
-  const progress = x.roundThreatResolved * y.roundThreatBudget - y.roundThreatResolved * x.roundThreatBudget;
-  if (progress) return Math.sign(progress);
-  return Math.sign((a.score || 0) - (b.score || 0));
-}
-
-export function normalizeCabinetInitials(value) {
-  const trimmed = typeof value === 'string' ? value.trim() : '';
-  return /^[A-Za-z0-9]{3}$/.test(trimmed) ? trimmed.toUpperCase() : null;
-}
-
-function cabinetEligible(result) {
-  return !!result && result.ruleset === 'swarm' && result.recordRules?.mode === 'swarm'
-    && recordRulesFor(result).complete && !result.trialId && !result.circuit
-    && !result.recordRules.circuit && result.practice !== true
-    && ['defeat', 'victory', 'extracted'].includes(result.outcome);
-}
-
-function migrateCabinet(raw) {
-  const entries = new Map();
-  for (const entry of Array.isArray(raw?.entries) ? raw.entries : []) {
-    if (!asObject(entry) || typeof entry.id !== 'string' || !entry.id || entry.id.length > 256
-      || typeof entry.recordedAt !== 'string' || !Number.isFinite(Date.parse(entry.recordedAt))
-      || !asObject(entry.result) || !cabinetEligible(entry.result)
-      || (entry.initials != null && !normalizeCabinetInitials(entry.initials))) continue;
-    const row = { id: entry.id, recordedAt: entry.recordedAt,
-      initials: normalizeCabinetInitials(entry.initials), result: cloneJson(entry.result) };
-    if (!entries.get(row.id)?.initials || row.initials) entries.set(row.id, row);
-  }
-  return {
-    nextId: Number.isSafeInteger(raw?.nextId) && raw.nextId > 0 ? raw.nextId : entries.size + 1,
-    entries: [...entries.values()].slice(-CABINET_ENTRY_LIMIT),
-  };
-}
-
 /** Metadata only: naming a run never settles it again or touches any rewards. */
 export function submitCabinetInitials(entryId, value, storage = liveStorage()) {
   const initials = normalizeCabinetInitials(value);
@@ -2015,24 +915,6 @@ export function cabinetBoardRows(profile, { recordRules, dailyDateKey } = {}) {
   return rows;
 }
 
-export function normalizeBestLine(line) {
-  if (!line || !(line.points > 0) || !Number.isInteger(line.seed)) return null;
-  const incoming = Array.isArray(line.acts) ? line.acts : [];
-  if (!incoming.length || incoming.length > 32 || incoming.some(a => a?.episodeId == null || !a.trickId || !Array.isArray(a.evidence) || !a.evidence.length)) return null;
-  const acts = incoming
-    .map(a => ({ episodeId: a.episodeId, trickId: a.trickId, name: a.name || a.trickId, family: a.family ?? null,
-      variantId: typeof a.variantId === 'string' ? a.variantId : null,
-      tick: a.tick, rootTick: a.rootTick, rootId: a.rootId ?? null, points: a.points,
-      evidence: cloneJson(a.evidence.slice(0, 8)), modifiers: cloneJson(a.modifiers || {}) }));
-  if (acts.some(a => !a.evidence)) return null;
-  const recordRules = recordRulesFor(line);
-  const canonical = { version: 1, points: Math.floor(line.points), multiplier: line.multiplier ?? 1,
-    raw: line.raw ?? null, bankId: line.bankId ?? null, tick: line.tick ?? null,
-    seed: line.seed, recordRules, acts, videoAvailable: false, replayKind: 'causal_account' };
-  canonical.id = `line:${hash32('pq146-best-line-v1', stableStringify(canonical))}`;
-  return canonical;
-}
-
 export function bestLineRows(profile) {
   return (profile?.bestLines || []).map(line => ({ ...line, rulesComplete: line.recordRules?.complete === true,
     namedLine: line.acts.map(a => a.name).join(' → '),
@@ -2045,22 +927,6 @@ function retainBestLine(lines, incoming) {
   if (!line || prior.some(x => x.id === line.id)) return prior;
   // Stable sort preserves exact point ties; this is a secondary record, never the Swarm ranking.
   return [...prior, line].sort((a, b) => b.points - a.points).slice(0, BEST_LINE_RETAIN_CAP);
-}
-
-function emptyRecord() {
-  return {
-    attempts: 0,
-    victories: 0,
-    bestScore: 0,
-    deepestWave: 0,
-    bestKills: 0,
-    bestSeed: 0,
-    // C01-01 — the fastest win on this line, in sim seconds; null until the line is won.
-    bestWinTimeS: null,
-    bestResult: null,
-    tiedResults: [],
-    tieCount: 0,
-  };
 }
 
 function applyRecord(row, compact) {
@@ -2636,67 +1502,11 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   };
 }
 
-// SWARM-06: the crossover read port — ships.js sits upstream of this module (survivalMutators
-// imports it), so the shipyard's buy gate cannot import survivalRecords without a cycle. The
-// port hands the gate the bag's own migrated read: no reader, empty ledger, never a guessed earn.
-registerCrossoverReader(() => {
-  try {
-    return loadCrucibleMeta();
-  } catch {
-    return null;
-  }
-}, () => {
-  const profile = loadCrucibleMeta();
-  const ledger = profile.crossover;
-  if (!ledger.earned['hull:ship_saucer'] || ledger.saucerClaimed) return false;
-  ledger.saucerClaimed = true;
-  return saveCrucibleMeta(profile);
-});
-
 export function takeSaucerFlight() {
   const profile = loadCrucibleMeta();
   if (!saucerFlightAvailable(profile)) return false;
   profile.crossover.saucerFlown = true;
   return saveCrucibleMeta(profile);
-}
-
-// Row 489: the same read port for the Line ledger — ships.js's buy gate reads
-// it without an import cycle; a missing reader is the empty ledger.
-registerLineMetaReader(() => {
-  try {
-    return loadCrucibleMeta();
-  } catch {
-    return null;
-  }
-});
-
-// ─── RC-CRUCIBLE-DOOR (row 481): the door opens both ways ─────────────────────
-// An Adventure death files a small note here; the door then offers a seeded drill of the
-// thing that killed you, and the records surface prints the ledger of what keeps ending runs.
-
-const ADVENTURE_DEATH_FIELD_MAX = 96;
-
-function shortField(value) {
-  return typeof value === 'string' && value ? value.slice(0, ADVENTURE_DEATH_FIELD_MAX) : null;
-}
-
-/**
- * Normalize a stored/note-shaped Adventure defeat to the bounded schema, or null when it
- * carries nothing a drill could seed from.
- */
-export function normalizeAdventureDeath(raw) {
-  const src = asObject(raw);
-  if (!src) return null;
-  const out = {
-    attacker: shortField(src.attacker),
-    weaponId: shortField(src.weaponId),
-    weapon: shortField(src.weapon),
-    factionId: shortField(src.factionId),
-    context: shortField(src.context),
-    sectorId: shortField(src.sectorId),
-    recordedAt: shortField(src.recordedAt),
-  };
-  return out.attacker || out.weapon || out.context ? out : null;
 }
 
 /**

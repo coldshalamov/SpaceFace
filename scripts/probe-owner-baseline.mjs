@@ -23,6 +23,7 @@
 // It never changes the frame cap, never pauses, never reads GPU timers. Everything is sampled in
 // the page and drained to <out>/raw.ndjson every 20 s, so a killed run still reports. Screenshots
 // and owner scans are stamped; the frame statistics are given with and without those windows.
+import { waypointControl } from './player-truth/controls.mjs';
 import { readSettings, seedSettings } from './lib/probeSaves.mjs';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -1376,7 +1377,7 @@ try {
       await page.keyboard.press('KeyN').catch(() => {});
       if (!await TRAVEL_PUBLIC_HELPERS.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 8000)) return false;
       await TRAVEL_PUBLIC_HELPERS.searchAndSelect(page, gate.name, /gate/i).catch(() => {});
-      const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ }).first();
+      const setWaypoint = waypointControl(page).first();
       if (!await setWaypoint.isVisible().catch(() => false)) return false;
       await TRAVEL_PUBLIC_HELPERS.clickPersistentButton(page, setWaypoint).catch(() => {});
       const armed = await page.waitForFunction(() => {

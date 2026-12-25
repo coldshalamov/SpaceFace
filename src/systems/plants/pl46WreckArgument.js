@@ -3,6 +3,7 @@
 // where the wreck ends up. Gate: cooldown 120 s, never before simTime 30, never in Helios Prime
 // (the 47-A corridor) — the replay never hears of it.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PL46_ARGUING_EVENT = 'plants:pl46:arguing';
 export const PL46_SALVOR_EVENT = 'plants:pl46:givenToSalvor';
 export const PL46_SCAVENGER_EVENT = 'plants:pl46:givenToScavenger';
@@ -23,18 +24,11 @@ export const pl46WreckArgument = {
   name: 'plants46',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._lastDispatchAt = -Infinity;
     this._active = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('entity:killed', (p) => this._onKilled(p));
   },
 
@@ -121,8 +115,7 @@ export const pl46WreckArgument = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._active = null;

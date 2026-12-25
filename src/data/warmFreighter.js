@@ -1,8 +1,8 @@
-import { SHIPS } from './ships.js';
+import { SHIP_BY_ID } from './ships.js';
 import { modelTruthProxyManifest, modelTruthRow } from './modelTruth.js';
 import { packagedSkinFit } from './packagedSkinFit.js';
 
-const mule = SHIPS.find(ship => ship.id === 'ship_mule');
+const mule = SHIP_BY_ID.get('ship_mule');
 // Shipped Mule package bounds, asset space; visualFactory.fitPackagedGroup recenters
 // this box and fits its longest side to twice the actual wreck radius.
 export const WARM_FREIGHTER_HOST = Object.freeze({

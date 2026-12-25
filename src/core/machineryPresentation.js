@@ -1,8 +1,8 @@
 import { isLatchActor } from '../data/latchNineIdentity.js';
 import { physicsBodyNativeReady } from './physicsAuthority.js';
 import { readCeresCradleLayout, canPublishCeresCradleLayout } from './ceresWorkfleetLayoutAdmission.js';
-import { refreshEntityPhysicsIndex } from './coreSystem.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { refreshEntityPhysicsIndex } from './entityIndex.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityAdmission.js';
 import { CERES_WORKFLEET_CONTRACT as CERES } from '../data/ceresWorkfleet.js';
 import { ceresWorkfleetRoleForEntity } from '../data/ceresWorkfleetIdentity.js';
 // Stormshift's three machinery families and Ceres's three exact workfleet identities

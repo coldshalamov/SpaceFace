@@ -9,6 +9,7 @@
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { setEntityDoctrine } from '../../ai/doctrine.js';
 import { queuePhysicsImpulse, resolvePhysicsBodySpec } from '../../core/physicsAuthority.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 357;
 export const trigger = deepFreeze({
@@ -48,14 +49,6 @@ const PARLEY_SAMPLE_GAP_S = 2; // the existing director observes this scene at a
 const DEAL_DEADLINE_S = 110;
 const SELLER_COMMODITY = 'cmdty_stolen_goods';
 const BUYER_COMMODITY = 'cmdty_narcotics';
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 function scatter(entity) {
   if (!entity || entity.alive === false) return;
@@ -205,7 +198,7 @@ export const runtime = Object.freeze({
       live.data.terminalPending = true;
       if (sellerAlive) { scatter(seller); live.data.survivorId = seller.id; }
       if (buyerAlive) { scatter(buyer); live.data.survivorId = buyer.id; }
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'deal_burned', { speak: true });
     }
 
@@ -250,7 +243,7 @@ export const runtime = Object.freeze({
           : 'Freight is missing from the manifest. This deal is off.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, destroyed ? 'take_burned' : 'take_taken', { speak: true });
     }
 
@@ -263,7 +256,7 @@ export const runtime = Object.freeze({
         text: 'Manifest moved. No record, no lag \u2014 good doing nothing with you.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, live.data.custodyCommit?.settled ? 'contact_made' : 'deal_done', { speak: true });
     }
 
@@ -272,7 +265,7 @@ export const runtime = Object.freeze({
       live.data.terminalPending = true;
       resetParley(d, live);
       scatter(seller); scatter(buyer);
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'deal_lapsed', { speak: true });
     }
 

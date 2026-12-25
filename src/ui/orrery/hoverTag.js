@@ -17,7 +17,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 
 const HALO = 'text-shadow:0 0 1px rgb(3 4 7 / .95), 0 0 4px rgb(3 4 7 / .85), 0 0 10px rgb(3 4 7 / .6);';
 
-const CSS = `
+const buildStyles = () => `
 .sf-woi{position:fixed;left:0;top:0;z-index:12;pointer-events:none;transform:translate(-50%,calc(-100% - 14px));
   text-align:center;${HALO}}
 .sf-woi__name{font-family:var(--dp-face-display);font-stretch:118%;font-size:14px;font-weight:700;
@@ -86,7 +86,7 @@ export function createHoverTag(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return null;
   // The dials and leader draw with the orrery library's stroke classes; injection is idempotent.
   try { injectOrrery(doc); } catch (_) { /* tag still names and places without them */ }
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   const el = doc.createElement('div');
   el.className = 'sf-woi';
   el.hidden = true;

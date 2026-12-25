@@ -36,7 +36,9 @@ function assertTetherAnchor(runtime) {
 test('quiet Foundry walls stay outside the roster and can still catch fire on impact', () => {
   const { state, ctx, kernel, spawn } = setup();
   const arena = Object.assign(Object.create(survivalArena), { state, ctx });
-  const wall = arena._spawnRoomSolid({ id: 'wall', pos: { x: 300, z: 0 } }, 'wall', { clearPilot: false });
+  const wall = arena._spawnRoomSolid({ id: 'wall', kind: 'block', levelBox: { hx: 4, hz: 4 },
+    pos: { x: 300, z: 0 } }, 'wall', { clearPilot: false });
+  assert.equal(state.combat.entities[wall.id], undefined, 'a wall starts without a station combat record');
   const shutter = arena._spawnRoomSolid({ id: 'shutter', dynamic: true, pos: { x: 330, z: 0 } },
     'shutter', { clearPilot: false });
   const desk = spawn('station', 350, { data: { stationId: 'station_helios' } });

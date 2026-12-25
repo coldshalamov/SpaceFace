@@ -12,30 +12,10 @@ import {
   applyFragileCargoImpact,
   fragileCargoReadout,
 } from '../src/systems/fragileCargo.js';
+import { economyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SEED = 4242;
 const LIMIT = FRAGILE_CARGO_HARD_DELTA_V;
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      const i = list.indexOf(fn);
-      if (i >= 0) list.splice(i, 1);
-    },
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function cardText(limit = LIMIT) {
   return WARM_CARGO_CONTRACT.boardText.replace('{limit}', String(limit));

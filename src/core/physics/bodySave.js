@@ -8,10 +8,10 @@ import { globalToFrame } from '../coordinates.js';
 import { POST_P_DIRTY, POST_V_DIRTY } from '../physicsBodyTable.js';
 import {
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
-  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel, sleepBody,
+  setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
-import { SNAPSHOT_SCALARS, boundedYawRate, finite, invalidatePreStepYaw, quatFromYawInto, _quatWriteScratch } from './bodyRecord.js';
+import { stampBodySnapshot, boundedYawRate, finite, invalidatePreStepYaw, _vecReadScratch, _vecWriteScratch } from './bodyRecord.js';
 
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
 export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
@@ -77,8 +77,10 @@ export function exportBodyRecords(owner) {
       row.contactEpisode = { lastTick, cumulativeDeltaV: debt, ...(impulseAge !== null ? { impulseAgeTicks: impulseAge } : {}) };
     }
     if (rec.floorBody === true) {
-      const t = bodyTranslation(rec.body), v = bodyLinvel(rec.body), q = bodyRotation(rec.body), w = bodyAngvel(rec.body);
-      row.floor = { y: finite(t.y), vy: finite(v.y), q: [finite(q.x), finite(q.y), finite(q.z), finite(q.w)],
+      const y = finite(bodyTranslation(rec.body, _vecReadScratch).y);
+      const vy = finite(bodyLinvel(rec.body, _vecReadScratch).y);
+      const q = bodyRotation(rec.body), w = bodyAngvel(rec.body, _vecReadScratch);
+      row.floor = { y, vy, q: [finite(q.x), finite(q.y), finite(q.z), finite(q.w)],
         w: [finite(w.x), finite(w.y), finite(w.z)] };
     }
     bodies[key] = row;
@@ -232,25 +234,17 @@ function restoreBodyRecords(owner, restore, originalContracts, entities) {
       entity.rot = saved.yaw;
       entity.angVel = saved.wy;
       const floorBody = rec.floorBody === true;
-      const currentY = floorBody ? finite(bodyTranslation(rec.body).y) : 0;
-      const currentVy = floorBody ? finite(bodyLinvel(rec.body).y) : 0;
-      setBodyTranslation(rec.body, { x: local.x, y: currentY, z: local.z }, true);
-      if (!floorBody) setBodyRotation(rec.body, quatFromYawInto(saved.yaw, _quatWriteScratch), true);
+      const currentY = floorBody ? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0;
+      const currentVy = floorBody ? finite(bodyLinvel(rec.body, _vecReadScratch).y) : 0;
+      setBodyTranslationXYZ(rec.body, local.x, currentY, local.z);
+      if (!floorBody) setBodyYaw(rec.body, saved.yaw);
       invalidatePreStepYaw(rec);
-      setBodyLinvel(rec.body, { x: saved.vx, y: currentVy, z: saved.vz }, true);
-      if (!floorBody) setBodyAngvel(rec.body, { x: 0, y: -wy, z: 0 }, true);
+      setBodyLinvelXYZ(rec.body, saved.vx, currentVy, saved.vz);
+      if (!floorBody) setBodyAngvelXYZ(rec.body, 0, -wy, 0);
       owner._setBodyPose(rec, local.x, local.z);
       owner._markPostDirty(rec, POST_P_DIRTY | POST_V_DIRTY);
       owner._bodyTable.setKinematics(owner._ensureRow(rec), local.x, local.z, saved.vx, saved.vz, saved.yaw, wy);
-      rec.snapshot.id = entity.id;
-      const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
-      snapshot.x = saved.x;
-      snapshot.z = saved.z;
-      snapshot.yaw = saved.yaw;
-      snapshot.vx = saved.vx;
-      snapshot.vz = saved.vz;
-      snapshot.wy = wy;
-      rec.snapshot.revision = rec.revision;
+      stampBodySnapshot(rec, entity.id, saved.x, saved.z, saved.yaw, saved.vx, saved.vz, wy);
     }
     // Everything below describes the body AS SAVED; an entity that moved since is a different body.
     if (!sameBodyPose(entity, saved)) continue;
@@ -260,11 +254,11 @@ function restoreBodyRecords(owner, restore, originalContracts, entities) {
     if (saved.tumble === true) owner.contactResponse.syncTumbleMaterial(rec, true);
     const f = saved.floor;
     if (f && rec.floorBody === true) {
-      const t = bodyTranslation(rec.body), v = bodyLinvel(rec.body);
-      setBodyTranslation(rec.body, { x: t.x, y: f.y, z: t.z }, false);
+      const t = bodyTranslation(rec.body, _vecReadScratch), v = bodyLinvel(rec.body, _vecWriteScratch);
+      setBodyTranslationXYZ(rec.body, t.x, f.y, t.z, false);
       setBodyRotation(rec.body, { x: f.q[0], y: f.q[1], z: f.q[2], w: f.q[3] }, false);
-      setBodyLinvel(rec.body, { x: v.x, y: f.vy, z: v.z }, false);
-      setBodyAngvel(rec.body, { x: f.w[0], y: f.w[1], z: f.w[2] }, false);
+      setBodyLinvelXYZ(rec.body, v.x, f.vy, v.z, false);
+      setBodyAngvelXYZ(rec.body, f.w[0], f.w[1], f.w[2], false);
     }
     // Rapier sleep clears velocities, so only an exactly resting body is put back to sleep.
     const resting = saved.vx === 0 && saved.vz === 0 && saved.wy === 0
@@ -291,7 +285,6 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
   mirrors.push(...transfer.mirrors);
   const previousWorld = owner.world, previousQueue = owner._eventQueue;
   const previousFailures = owner._pendingNativeRebuilds;
-  const contactCallback = owner._contactManifoldCb;
   // Native staging must not publish a partial set of sleeping mirrors either. Game entities
   // use ordinary data properties; refuse accessor/read-only destinations before writing any.
   for (const rec of candidate.records.values()) {
@@ -349,7 +342,6 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
   // Keep the passes bound to the live owner when adopting the staged world and its rows.
   descriptors.contactResponse.value = owner.contactResponse;
   descriptors.floorPhysics.value = owner.floorPhysics;
-  descriptors._contactManifoldCb.value = contactCallback;
   // The filter callback closes over the owner that constructed the staged candidate;
   // rebind it so thrown-contact receipts stamp the live owner's current tick after Continue.
   descriptors._contactHooks.value = { filterContactPair: (a, b) => owner._filterThrownContact(a, b) };

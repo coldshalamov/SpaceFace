@@ -92,5 +92,10 @@ engine/crowd-core/target/
 # .devshots). Only briefs that were committed on purpose stay tracked; add a new one deliberately with `git add -f`.
 /design/program/fleet/packets/*
 
+# Regenerate these machine-readable inventories when needed. Keep authored
+# overrides, program notes and review records in version control.
+/design/program/asset-experience/ASSET_STOCKTAKE.json
+/design/program/engine/inventory.json
+
 # Tool-schema cache written by agent tools; never source.
 mcps/

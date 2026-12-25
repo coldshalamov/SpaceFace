@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { asteroidSites } from '../src/systems/asteroidSites.js';
+import { save } from '../src/save/saveSystem.js';
+import { saveSectionTable } from '../src/save/registry.js';
 import { buildShipLedger } from '../src/systems/shipLedger.js';
 import { normalizeWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
@@ -283,8 +285,14 @@ test('the save system routes the sites slice through the asteroidSites serialize
   const source = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   assert.ok(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8').includes("save._callSerialize('asteroidSites')"),
     'save writes the sites slice via asteroidSites.serialize()');
-  assert.ok(source.includes("this._callDeserializeChunked('asteroidSites', data.sites)"),
+  // Load routing is the section table's 'sites' row (SAVE-S5), which the save system restores by
+  // key. The cold-Continue test below calls deserialize() directly, so pin the route here.
+  const calls = [];
+  saveSectionTable('slot', save).find((row) => row.key === 'sites')
+    .restore({ _callDeserializeChunked: (name, value) => calls.push([name, value]) }, 'sites-blob');
+  assert.deepEqual(calls, [['asteroidSites', 'sites-blob']],
     'load restores the sites slice via asteroidSites.deserialize()');
+  assert.ok(source.includes("restore('sites')"), 'the load path runs the sites row');
   assert.equal(typeof asteroidSites.serialize, 'function');
   assert.equal(typeof asteroidSites.deserialize, 'function');
 });

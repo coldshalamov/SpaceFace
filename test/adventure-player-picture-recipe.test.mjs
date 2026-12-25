@@ -4,7 +4,7 @@ import { resolveShipDecal } from '../src/core/shipAppearance.js';
 import { markPlayerVisualRevision } from '../src/core/playerVisualRevision.js';
 import { authoredCompositionFingerprintForEntity, paletteFor } from '../src/render/partsLibrary.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
-import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { createRepresentativeCombatActorWriter } from '../src/runtime/representativeCombatActors.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
@@ -72,72 +72,60 @@ test('sparse recipe wire rejects malformed paint, arbitrary art, illegal fits an
   assert.equal(isAdventurePlayerRecipeKey(key + 65_536), false);
 });
 
-for (const transport of ['shared', 'transfer']) {
-  test(`${transport} committed world packet keeps a direct Adventure player life across a painted refit`, () => {
-    const player = makePlayer(['wpn_pulse_laser_s', 'mod_shield_booster_s']);
-    player.occupantGeneration = 7;
-    player.pos = { x: 0, y: 0, z: 0 };
-    player.vel = { x: 0, y: 0, z: 0 };
-    const state = { run: { kind: 'adventure' }, playerId: player.id, tick: 0, simTime: 0,
-      entities: new Map([[player.id, player]]), entityList: [player] };
-    const descriptor = transport === 'shared'
-      ? buildSimInitParts({ renderTableCapacity: 8 }).renderTableDescriptor
-      : createRenderTable({ transfer: true, capacity: 8 });
-    assert.ok(descriptor, `${transport} render table allocated`);
-    const actorWriter = createRepresentativeCombatActorWriter();
-    const writer = createRenderTableWriter(descriptor, { actors: actorWriter });
-    const reader = transport === 'shared'
-      ? createRenderTableReader(descriptor)
-      : createRenderTableReader(null, { transfer: true });
-    const journal = { activePoseEntities: () => state.entityList, getActiveGeneration: () => 1 };
-    const clock = { lifecycleGeneration: 3 };
-    const view = createCommittedCombatFrameView();
-    view.setTableFed(true);
+test('the committed table keeps a direct Adventure player life across a painted refit', () => {
+  const player = makePlayer(['wpn_pulse_laser_s', 'mod_shield_booster_s']);
+  player.occupantGeneration = 7;
+  player.pos = { x: 0, y: 0, z: 0 };
+  player.vel = { x: 0, y: 0, z: 0 };
+  const state = { run: { kind: 'adventure' }, playerId: player.id, tick: 0, simTime: 0,
+    entities: new Map([[player.id, player]]), entityList: [player] };
+  const descriptor = buildSimInitParts({ renderTableCapacity: 8 }).renderTableDescriptor;
+  const actorWriter = createRepresentativeCombatActorWriter();
+  const writer = createRenderTableWriter(descriptor, { actors: actorWriter });
+  const reader = createRenderTableReader(descriptor);
+  const journal = { activePoseEntities: () => state.entityList, getActiveGeneration: () => 1 };
+  const clock = { lifecycleGeneration: 3 };
+  const view = createCommittedCombatFrameView();
 
-    function publish() {
-      state.tick++;
-      state.simTime = state.tick / 60;
-      const combat = {
-        epoch: 2, sequence: state.tick, admissionGeneration: 1,
-        gameplayCommit: state.tick, physicsCommit: state.tick,
-        resolvedInputSequence: 0, outcomeSequence: 0, stepCount: state.tick,
-        timeOrigin: 1, monotonicMs: state.simTime * 1000,
-      };
-      const rows = writer.writeTick(state, state.tick, state.simTime, 0, journal, clock, null, combat);
-      assert.ok(rows > 0, `a complete committed packet arrived (${JSON.stringify(writer.getStats())})`);
-      if (transport === 'transfer') {
-        const transfer = writer.takeTransfer();
-        assert.ok(reader.acceptTransfer(transfer));
-      }
-      const { snapshot } = reader.read();
-      assert.ok(snapshot?.valid);
-      assert.equal(snapshot.combat?.sequence, combat.sequence);
-      assert.ok(view.applyAccepted(snapshot.combat, 1));
-      return view.actors.byId.get(player.id);
-    }
+  function publish() {
+    state.tick++;
+    state.simTime = state.tick / 60;
+    const combat = {
+      epoch: 2, sequence: state.tick, admissionGeneration: 1,
+      gameplayCommit: state.tick, physicsCommit: state.tick,
+      resolvedInputSequence: 0, outcomeSequence: 0, stepCount: state.tick,
+      timeOrigin: 1, monotonicMs: state.simTime * 1000,
+    };
+    const rows = writer.writeTick(state, state.tick, state.simTime, 0, journal, clock, null, combat);
+    assert.ok(rows > 0, `a complete committed packet arrived (${JSON.stringify(writer.getStats())})`);
+    const { snapshot } = reader.read();
+    assert.ok(snapshot?.valid);
+    assert.equal(snapshot.combat?.sequence, combat.sequence);
+    assert.ok(view.applyAccepted(snapshot.combat, 1));
+    return view.actors.byId.get(player.id);
+  }
 
-    const first = publish();
-    const originalRecipe = first.visualRecipe;
-    assert.ok(isAdventurePlayerRecipeKey(originalRecipe.key));
-    assert.equal(first.data.appearance, null);
-    assert.equal(publish().visualRecipe, originalRecipe);
-    player.data = makePlayer(['wpn_autocannon_s', 'mod_shield_booster_s'], {
-      hullColor: '#4c5e60', finish: 'polished', wear: 0.18, decalId: 'none',
-    }).data;
-    markPlayerVisualRevision(player);
-    const refit = publish();
-    assert.equal(refit, first);
-    assert.equal(refit.occupantGeneration, 7);
-    assert.equal(refit.appearanceRevision, 1);
-    assert.ok(refit.visualRecipe.key > originalRecipe.key);
-    assert.equal(authoredCompositionFingerprintForEntity(refit), authoredCompositionFingerprintForEntity(player));
-    assert.equal(refit.data.weapons[0].defId, 'wpn_autocannon_s');
-    player.data.variantKit = 'unvalidated';
-    markPlayerVisualRevision(player);
-    assert.equal(publish(), undefined);
-    assert.ok(view.actors.handedBack(player.id, 7));
-    assert.equal(view.actors.handbackPoses.get(player.id).handbackVisualRevision, 2);
-    assert.equal(publish(), undefined);
-    assert.equal(view.actors.handbackPoses.get(player.id).handbackVisualRevision, 2);
-  });
-}
+  const first = publish();
+  const originalRecipe = first.visualRecipe;
+  assert.ok(isAdventurePlayerRecipeKey(originalRecipe.key));
+  assert.equal(first.data.appearance, null);
+  assert.equal(publish().visualRecipe, originalRecipe);
+  player.data = makePlayer(['wpn_autocannon_s', 'mod_shield_booster_s'], {
+    hullColor: '#4c5e60', finish: 'polished', wear: 0.18, decalId: 'none',
+  }).data;
+  markPlayerVisualRevision(player);
+  const refit = publish();
+  assert.equal(refit, first);
+  assert.equal(refit.occupantGeneration, 7);
+  assert.equal(refit.appearanceRevision, 1);
+  assert.ok(refit.visualRecipe.key > originalRecipe.key);
+  assert.equal(authoredCompositionFingerprintForEntity(refit), authoredCompositionFingerprintForEntity(player));
+  assert.equal(refit.data.weapons[0].defId, 'wpn_autocannon_s');
+  player.data.variantKit = 'unvalidated';
+  markPlayerVisualRevision(player);
+  assert.equal(publish(), undefined);
+  assert.ok(view.actors.handedBack(player.id, 7));
+  assert.equal(view.actors.handbackPoses.get(player.id).handbackVisualRevision, 2);
+  assert.equal(publish(), undefined);
+  assert.equal(view.actors.handbackPoses.get(player.id).handbackVisualRevision, 2);
+});

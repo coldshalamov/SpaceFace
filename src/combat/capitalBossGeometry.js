@@ -2,15 +2,15 @@
 // No Three.js objects, world clock, random state, or global scratch.
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { clampNumber } from '../core/math.js';
 
 const TAU = Math.PI * 2;
 const EPS = 1e-8;
 export const wrapAngle = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const sq = x => x*x;
-const clamp = (x,a,b) => Math.max(a, Math.min(b,x));
 export function pointSegmentDistanceSquared(p, a, b) {
   const dx=b.x-a.x, dz=b.z-a.z;
-  const t=clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz || 1),0,1);
+  const t=clampNumber(((p.x-a.x)*dx+(p.z-a.z)*dz)/(dx*dx+dz*dz || 1),0,1);
   return sq(p.x-a.x-t*dx)+sq(p.z-a.z-t*dz);
 }
 function cross(a,b,c) { return (b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x); }
@@ -67,7 +67,7 @@ export function sweptCircleIntersectsBossShape(previous, current, radius, s) {
       {x:s.x+c*s.outer,z:s.z+d*s.outer})<=radius*radius+EPS) return true;
   }
   const px=previous.x-s.x,pz=previous.z-s.z,B=2*(px*dx+pz*dz);
-  const candidates=[clamp(-B/(2*A),0,1)];
+  const candidates=[clampNumber(-B/(2*A),0,1)];
   for(const r of [Math.max(0,s.inner-radius),s.inner+radius,Math.max(0,s.outer-radius),s.outer+radius]) {
     const C=px*px+pz*pz-r*r,D=B*B-4*A*C;
     if(D < -EPS) continue;

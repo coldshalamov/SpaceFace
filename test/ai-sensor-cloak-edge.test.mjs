@@ -3,7 +3,48 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { flushStepSpatialCounters, stepSpatialCellSize } from '../src/core/spatialQuery.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
+import { samplePilotFrames } from '../src/ai/core/worldView.js';
+import { selectDoctrineTarget } from '../src/ai/combatDoctrine.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
+
+test('carried pilot turns stay ahead of new arrivals and overflow keeps roster order', () => {
+  const rows = Array.from({ length: 16 }, (_, i) => ({
+    id: i, entity: { hull: 100, shield: 0 }, lastHull: 100, lastShield: 0,
+    pendingThink: i >= 11, thinkSlot: 0, arch: { doctrineId: 'interceptor_flyby' },
+  }));
+  const brain = { doctrineRows: rows, sensorIds: [], lastStats: {}, records: new Map(rows.map(r => [r.id, r])) };
+  const sensors = { liveFramesFor: ids => new Map(ids.map(id => [id, { id }])) };
+  const turn = tick => [...samplePilotFrames(brain, sensors, tick).keys()];
+  assert.deepEqual(turn(0), [11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6]);
+  rows[0].entity.hull -= 1;
+  assert.deepEqual(turn(1), [7, 8, 9, 10, 0]);
+});
+
+test('fighter targeting retains cloak fixes and same-team threats while escort and squad see cover', t => {
+  const sim = createSimulation({ seed: 37, systems: [aiPorts] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  state.mode = 'flight';
+  const ship = x => sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 }, radius: 10,
+    collides: true, data: { ai: { sensorRange: 300 } } });
+  const fighter = ship(0), escort = ship(40), mate = ship(80), offender = ship(120);
+  const rock = sim.spawn({ type: 'asteroid', pos: { x: 60, z: 40 }, radius: 12, collides: true });
+  offender.data.ai.retaliationTargetId = fighter.id;
+  sim.step();
+  const rows = [fighter, escort].map((entity, i) => ({
+    id: entity.id, entity, pendingThink: true, arch: { doctrineId: i ? 'escort_screen' : 'interceptor_flyby' },
+  }));
+  const brain = { doctrineRows: rows, sensorIds: [], lastStats: {}, records: new Map(rows.map(r => [r.id, r])) };
+  const frames = samplePilotFrames(brain, helpers.aiSensors, state.tick, [mate.id]);
+  const attack = frames.get(fighter.id);
+  assert.equal(selectDoctrineTarget('interceptor_flyby', attack)?.id, offender.id);
+  assert.ok(state.massline2.cloakTracks.get(fighter.id).has(mate.id));
+  assert.ok(!attack.contacts.some(c => c.id === rock.id || c.id === mate.id));
+  for (const id of [escort.id, mate.id]) assert.ok(frames.get(id).contacts.some(c => c.id === rock.id));
+  const full = helpers.aiSensors.liveFramesFor([fighter.id, escort.id], state.tick, { ephemeral: true });
+  assert.equal(selectDoctrineTarget('interceptor_flyby', full.get(fighter.id))?.id, offender.id);
+  assert.ok(full.get(fighter.id).contacts.some(c => c.id === mate.id));
+});
 
 test('a tracked ship cloaking just outside sensor range leaves a fading contact', (t) => {
   const sim = createSimulation({ seed: 4242, systems: [aiPorts] });

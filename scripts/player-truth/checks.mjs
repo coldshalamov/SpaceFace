@@ -1500,7 +1500,9 @@ export function checkFirstHourBudget(trace) {
     }
     return na('no attach milestone');
   }
-  const raid = events.find((e) => e.ev === 'milestone' && e.milestone === 'momentumKill');
+  // Roping the raider completes the current lesson. Older runs recorded the kill instead.
+  const raid = events.find((e) => e.ev === 'milestone'
+    && (e.milestone === 'raidLatched' || e.milestone === 'momentumKill'));
   const latchS = attach.sim - first.sim;
   const raidS = Number.isFinite(raid?.sim) ? raid.sim - first.sim : null;
   const over = latchS > FIRST_HOUR_BUDGET.latchS || (raidS != null && raidS > FIRST_HOUR_BUDGET.raidS)

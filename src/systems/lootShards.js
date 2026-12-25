@@ -44,7 +44,7 @@
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { ownsFiniteWinnowManifest } from '../world/vestaWinnowRecovery.js';
 import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { peekPendingSlam } from './hullFracture.js';
 import { transferRackLots } from './cargoCustody.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
@@ -61,7 +61,7 @@ import { gardenGrowthRadius } from '../data/understoryReceiver.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { rollKillRewardItems } from '../data/killRewards.js';
-import { forEachJobInteractable, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
+import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryLane, queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
 // Catch-net census members are jettisoned-cargo pods (payloads) and outlaw nets (shipLike)
@@ -134,16 +134,12 @@ const _nearbyScratch = [];
 const _thrownFuseScratch = [];
 const _catchNetScratch = [];
 const _catchPodScratch = [];
-const _catchGateScratch = [];
 const _payloadCapScratch = [];
 const _payloadLootMagnetScratch = [];
 const _payloadFuseScratch = [];
 const _payloadSuperdenseScratch = [];
 const _spillPickupScratch = [];
 const _spillPayloadScratch = [];
-const _catchNetPayloadScratch = [];
-const _catchNetShipScratch = [];
-
 // Catch-net census gate. Both stamps are written only in spawn literals (world.js's outlaw
 // barge, spawnPayloadEntity's payloadType), so a tag lane per marker holds every candidate.
 // Predicates are the marker alone; type, alive, pos and caughtByNet are read live at the gate.
@@ -152,37 +148,12 @@ export const CATCH_NET_TAG = registerEntityTag('catchNet', (e) => !!(e.data
 export const JETTISONED_POD_TAG = registerEntityTag('jettisonedPod',
   (e) => !!(e.data && e.data.payloadType === JETTISONED_CARGO_PAYLOAD_TYPE));
 
-// The lane a body is indexed under (index.payloads / index.shipLike follow the stamp).
-function indexedTypeOf(e) {
-  return e._indexType !== undefined ? e._indexType : e.type;
+// The gameplay order is deployed nets, then carriers, preserving list order
+// within each group. The stale-index walk must award the very same catches.
+function netOrder(a, b) {
+  return (b.type === 'payload') - (a.type === 'payload');
 }
 
-// Would the payloads+shipLike census collect at least one net? Same per-row tests, order-free.
-function anyCensusNet(state) {
-  const rows = queryTagged(state, CATCH_NET_TAG, _catchGateScratch);
-  let found = false;
-  for (let i = 0; i < rows.length && !found; i++) {
-    const e = rows[i];
-    const t = indexedTypeOf(e);
-    if ((t === 'payload' || t === 'ship' || t === 'drone') && isOutlawCatchNet(e) && e.pos) found = true;
-  }
-  _catchGateScratch.length = 0;
-  return found;
-}
-
-// Would the payloads census collect at least one flying pod? A payload that is also a net is
-// collected as a net, never a pod (the census's if/else order).
-function anyCensusPod(state) {
-  const rows = queryTagged(state, JETTISONED_POD_TAG, _catchGateScratch);
-  let found = false;
-  for (let i = 0; i < rows.length && !found; i++) {
-    const e = rows[i];
-    if (indexedTypeOf(e) !== 'payload' || isOutlawCatchNet(e)) continue;
-    if (isJettisonedCargoPod(e) && e.pos && e.data && !e.data.caughtByNet) found = true;
-  }
-  _catchGateScratch.length = 0;
-  return found;
-}
 const _fieldDense = { ax: 0, az: 0 };
 const _fieldBase = { ax: 0, az: 0 };
 const _denseProfile = { mass: 1, type: 'payload', id: null, fieldResponseMult: 1 };
@@ -872,11 +843,7 @@ export const lootShards = {
       publishCatchNetsQuiet(state, false);
       return;
     }
-    // Quiet open flight: any non-jettisoned payloads still force a payloads+shipLike
-    // census of isOutlawCatchNet / isJettisonedCargoPod every tick while no nets and
-    // no flying pods exist. Latch when both bags stay empty; wake on membership, a
-    // live net/pod, or 0.5 s rescan. Soft-GPU fps not claimed. Fresh lootShards
-    // residual after #145 customs cones (same helpers, different owner).
+    // Check again on membership changes or after half a second.
     const membership = catchNetsMembershipVersion(state);
     const tick = state.tick | 0;
     const quiet = this._catchNetsQuiet;
@@ -893,59 +860,31 @@ export const lootShards = {
     // Preserve it (nets authored as payloads today). Latch covers the residual when
     // non-jettisoned payloads exist but neither nets nor flying pods do.
     if (indexedFresh && Array.isArray(index.payloads) && index.payloads.length === 0) {
-      const membership = catchNetsMembershipVersion(state);
       if (membership != null) {
         this._catchNetsQuiet = { membership, armedTick: state.tick | 0 };
         publishCatchNetsQuiet(state, true);
       }
       return;
     }
-    const nets = _catchNetScratch;
-    const pods = _catchPodScratch;
-    nets.length = 0;
-    pods.length = 0;
-    const indexed = indexedFresh;
-    // Tag gate: when either bag would come back empty, settle exactly as the census would
-    // without walking the two lanes. Only a tick with a net AND a flying pod runs the census,
-    // which keeps the lanes' visit order for the catch loop.
-    if (indexed) {
-      const netFound = anyCensusNet(state);
-      const podFound = anyCensusPod(state);
-      if (!netFound || !podFound) {
-        this._settleEmptyCatchCensus(state, !netFound, !podFound);
-        return;
-      }
+    const nets = queryTagged(state, CATCH_NET_TAG, _catchNetScratch);
+    const pods = queryTagged(state, JETTISONED_POD_TAG, _catchPodScratch);
+    let count = 0;
+    for (const net of nets) {
+      if (net.pos && (net.type === 'payload' || net.type === 'ship' || net.type === 'drone')) nets[count++] = net;
     }
-    if (indexed) {
-      const payloadRows = queryLane(state, 'payloads', _catchNetPayloadScratch, 'list');
-      for (let i = 0; i < payloadRows.length; i++) {
-        const entity = payloadRows[i];
-        if (isOutlawCatchNet(entity) && entity.pos) nets.push(entity);
-        else if (isJettisonedCargoPod(entity) && entity.pos && entity.data && !entity.data.caughtByNet) {
-          pods.push(entity);
-        }
-      }
-      _catchNetPayloadScratch.length = 0;
-      const shipRows = queryLane(state, 'shipLike', _catchNetShipScratch, 'list');
-      for (let i = 0; i < shipRows.length; i++) {
-        const entity = shipRows[i];
-        if (isOutlawCatchNet(entity) && entity.pos) nets.push(entity);
-      }
-      _catchNetShipScratch.length = 0;
-    } else {
-      forEachJobInteractable(state, (entity) => {
-        if (isOutlawCatchNet(entity) && entity.pos) nets.push(entity);
-        else if (isJettisonedCargoPod(entity) && entity.pos && entity.data && !entity.data.caughtByNet) {
-          pods.push(entity);
-        }
-      });
+    nets.length = count;
+    count = 0;
+    for (const pod of pods) {
+      if (pod.pos && pod.type === 'payload' && !pod.data.caughtByNet && !isOutlawCatchNet(pod)) pods[count++] = pod;
     }
+    pods.length = count;
     if (nets.length === 0 || pods.length === 0) {
       this._settleEmptyCatchCensus(state, nets.length === 0, pods.length === 0);
       return;
     }
     this._catchNetsQuiet = null;
     publishCatchNetsQuiet(state, false);
+    if (nets.length > 1) nets.sort(netOrder);
     for (let n = 0; n < nets.length; n++) {
       const net = nets[n];
       const netR = Math.max(1, Number(net.radius) || 8);

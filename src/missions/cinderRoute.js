@@ -9,12 +9,12 @@ import { rookReceivingBrakeReadout } from '../systems/rookReceivingBrake.js';
 import { rookPadPosition, rookDeliveryCheck, rookBoothEligible } from '../characters/rookRules.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { zonesForSector } from '../data/sectorZones.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 export const CINDER_TAG = 'campaign47a:b2:cinder';
 export const CINDER_WASPS = Object.freeze(['Cinder One', 'Cinder Two', 'Cinder Three']);
 export const authoredCinderRoute = m => m?.storyTag === CINDER_TAG && m.params?.cinderRouteVersion === 1;
 const slotOk = n => Number.isInteger(n) && n >= 0 && n < 3;
-const clone = value => JSON.parse(JSON.stringify(value));
 export const cinderTargetOwner = m => authoredCinderRoute(m) ? m.params.cinderTargetOwnerId || m.id : m?.id;
 const completed = m => new Set((m.completedTargetSlots || []).filter(slotOk));
 const escaped = m => new Set((m.params?.cinderEscapedSlots || []).filter(slotOk));
@@ -69,7 +69,7 @@ export function initializeCinderRoute(owner, m) {
   if (retry) {
     if (!authoredCinderRoute(retry) || !validEvidence(retry)) { m.params.cinderEvidenceInvalid = true; return true; }
     for (const key of ['cinderTargetOwnerId', 'cinderIssuedSlots', 'cinderMarkedWrecks', 'cinderDeliveredMarkerId', 'cinderEscapedSlots']) {
-      if (retry.params[key] !== undefined) m.params[key] = clone(retry.params[key]);
+      if (retry.params[key] !== undefined) m.params[key] = jsonClone(retry.params[key]);
     }
     m.completedTargetSlots = [...completed(retry)];
     m.objectiveProgress = m.completedTargetSlots.length;
@@ -95,7 +95,7 @@ export function retainCinderRetry(owner, m) {
     objectiveTarget: 3, objectiveProgress: completed(m).size, completedTargetSlots: [...completed(m)],
     params: { cinderRouteVersion: 1, cinderTargetOwnerId: cinderTargetOwner(m),
       cinderIssuedSlots: [...(m.params.cinderIssuedSlots || [])],
-      cinderMarkedWrecks: clone(marks(m)),
+      cinderMarkedWrecks: jsonClone(marks(m)),
       cinderEscapedSlots: [...(m.params.cinderEscapedSlots || [])],
       ...(m.params.cinderDeliveredMarkerId ? { cinderDeliveredMarkerId: m.params.cinderDeliveredMarkerId } : {}) },
   };

@@ -14,6 +14,7 @@
 // solution, for as long as the line is attached. Latching is a deliberate press on a visible,
 // loud object, and cutting is one key — so this needs no hidden override, and the old failure
 // (orbiting your catch while the guns tracked a nearer third ship) cannot recur.
+import { finite } from '../core/math.js';
 import { applyAimAssist, playerAimLeadSpeed } from './aimAssist.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
@@ -231,8 +232,4 @@ function applyWorldFlightCommand(inp, player, worldX, worldZ, magnitude, heading
   const headingError = wrapAngle(desiredHeading - rotation);
   inp.turnIntent = Math.max(-1, Math.min(1,
     headingError / AUTO_TARGET_HEADING_SOFT_ANGLE)) * Math.max(0, Math.min(1, finite(turnScale, 1)));
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }

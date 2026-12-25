@@ -29,6 +29,8 @@ import {
 } from '../src/render/partsLibrary.js';
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import { render } from '../src/render/renderer.js';
+import { createSectorPostTransition } from '../src/render/rendererSectorPost.js';
+import { SECTOR_VISUAL_TRANSITION_SECONDS } from '../src/render/sectorVisualTransition.js';
 import { KESTREL_HERO_COLORS } from '../src/render/ships/kestrelHero.js';
 import { resolveBloomRadianceScale } from '../src/render/vfx.js';
 import { SECTOR_PALETTE_CLASSES, SECTORS } from '../src/data/sectors.js';
@@ -237,6 +239,32 @@ test('visual profiles are immutable shared data and unknown sectors fall back sa
   assert.throws(() => { profile.lighting.key = 99; }, TypeError);
 });
 
+test('sector grade waits for crossing stock, retargets mid-flight and publishes the last frame once', () => {
+  const patches = [];
+  const owner = Object.assign(Object.create(render), {
+    state: { mode: 'flight', world: { currentSectorId: 'core' }, settings: { video: { brightness: 1 } } },
+    _sectorPostTransition: createSectorPostTransition(),
+    _renderGraph: { setOptions(options) { patches.push({ ...options }); } },
+  });
+  owner.setSectorPostProfile({ exposure: 1 });
+  owner.setSectorPostProfile({ exposure: 0.8 });
+  owner._crossingStock = { sectorId: 'core' };
+  const half = SECTOR_VISUAL_TRANSITION_SECONDS / 2;
+  owner._updateSectorPostTransition(half);
+  assert.equal(patches.at(-1).exposure, 1);
+  owner._crossingStock = null;
+  owner._updateSectorPostTransition(half);
+  assertClose(patches.at(-1).exposure, 0.9, 'halfway through the first crossing');
+  owner.setSectorPostProfile({ exposure: 1.1 });
+  owner._updateSectorPostTransition(half);
+  assertClose(patches.at(-1).exposure, 1, 'new crossing starts at the displayed exposure');
+  const count = patches.length;
+  owner._updateSectorPostTransition(half);
+  assert.equal(patches.length, count + 1);
+  assert.equal(patches.at(-1).exposure, 1.1);
+  assert.equal(owner._sectorPostTransition.active, false);
+});
+
 test('live bloom defaults resolve through renderer and render-graph behavior for every sector', () => {
   const state = createGameState(0x046);
   const profiles = Object.values(SECTOR_VISUAL_PROFILES);
@@ -320,25 +348,20 @@ test('live bloom defaults resolve through renderer and render-graph behavior for
     Object.assign(Object.create(render), { _sectorPost: SECTOR_VISUAL_PROFILES.anomaly.post, state }),
     render._normalizePostVideo(state.settings.video),
   );
-  let bloomPatch = null;
   let graphPatch = null;
   const rendererHarness = Object.create(render);
   Object.assign(rendererHarness, {
     state,
     _sectorPost: SECTOR_VISUAL_PROFILES.anomaly.post,
     _postOptionsSig: null,
-    bloom: { setOptions(patch) { bloomPatch = { ...patch }; } },
     _renderGraph: { setOptions(patch) { graphPatch = { ...patch }; } },
     renderer: { toneMappingExposure: 0, toneMapping: null },
   });
   rendererHarness._syncPostOptions(true);
   for (const key of ['bloomStrength', 'bloomThreshold', 'exposure', 'grade', 'vignette', 'toe', 'grain']) {
-    assertClose(graphPatch[key], bloomPatch[key], `post routes share ${key}`);
+    assertClose(graphPatch[key], anomaly[key], `graph follows the authored ${key}`);
   }
-  assert.equal(graphPatch.acesToneMapping, bloomPatch.acesToneMapping);
-  // The live banding dither (SECTOR_POST_GRAIN) is on for non-budget presets — the graph
-  // route must carry the same grain the bloom route got.
-  assert.equal(graphPatch.grain, anomaly.grain);
+  assert.equal(graphPatch.acesToneMapping, anomaly.acesToneMapping);
 
   const graph = new SpaceRenderGraph({
     isWebGLRenderer: true,

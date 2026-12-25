@@ -58,39 +58,20 @@ export const tickingCratePlant = {
   modes: ['flight'],
   name: 'plants156',
 
+  ...encounter.traffic,
+  _memoryCap: TICKING_CRATE_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('physics:impact', (p) => this._onImpact(p));
     on('tether:snapCatch', (p) => this._onSnapCatch(p));
     on('dock:range', (p) => this._onDockRange(p));
     on('entity:killed', (p) => this._onKilled(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
+  update: encounter.trafficTurn,
+
+  _stepTraffic(now) {
     const enc = this._memory.get('enc');
     // A crate shaken open to destruction still owes the town its outcome: apply the fate
     // the next time the player is near a station. Consumed before the encounter guard —
@@ -123,15 +104,7 @@ export const tickingCratePlant = {
     if (enc.carried) this._stepDelivery(enc, now);
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
 
   _nearestStation(pos) {
     const s = this.state;
@@ -145,12 +118,6 @@ export const tickingCratePlant = {
       if (dist < bestD) { bestD = dist; best = st; }
     }
     return best ? { station: best, dist: bestD } : null;
-  },
-
-  _capMemory() {
-    while (this._memory.size >= TICKING_CRATE_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
   },
 
   _spawnHauler(pos) {
@@ -308,10 +275,6 @@ export const tickingCratePlant = {
     }
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
-
   _reset(reason) {
     this._despawnOwned();
     if (this._memory) this._memory.clear();
@@ -319,7 +282,4 @@ export const tickingCratePlant = {
       this.bus.emit(TICKING_CRATE_EVENT, { kind: 'reset', reason, t: this._now() });
     }
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

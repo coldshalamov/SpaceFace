@@ -4,7 +4,7 @@
 // Neighbor scans use each pilot's local step grid window. Steering weights are normalized
 // so the result does not grow with neighbor count (§21A.14).
 
-import { compareId, formationPose, copyHull, updateIntegrity, memberPlan } from './formationMembers.js';
+import { FormationDirector, formationTarget, formationPose, copyHull, measureFormation, formationSettled, memberPlan } from './formationMembers.js';
 import {
   clamp,
   distance2,
@@ -17,13 +17,10 @@ import {
   COHORT_RECIPE_CRESCENT,
   COHORT_RECIPE_RIVER,
   getCohortRecipe,
-  hullClearanceSpacing,
+  spacingForLargestHull,
 } from '../data/squadChoreography.js';
 import { gatherStepNeighbors } from '../core/spatialQuery.js';
-import { playerFixFor } from './playerAwareness.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
-
-const COHORT_FIX_SCRATCH = {};
 
 export {
   COHORT_PHASE,
@@ -56,6 +53,8 @@ const INTERCEPT_REF = 72;
 const FRAME_MAX_ACCEL = 38;
 const FRAME_MAX_YAW = 0.72;
 const EPS = 1e-9;
+const STEERING_BY_PHASE = Object.fromEntries(Object.entries(PHASE_WEIGHTS)
+  .map(([phase, weights]) => [phase, normalizeSteeringWeights(weights)]));
 const LOOKAHEAD_S = 0.55;
 // Ballistic dodges publish a farther slot so the desired-state PD treats them as a course
 // change instead of a station nudge (a thrown body closes 40+ WU in that same span).
@@ -84,17 +83,17 @@ export function createFodderCohortDirector({ seed = 1 } = {}) {
   return new FodderCohortDirector(seed);
 }
 
-export class FodderCohortDirector {
+export class FodderCohortDirector extends FormationDirector {
   constructor(seed = 1) {
-    this.seed = seed >>> 0;
-    this.cohorts = new Map();
-    this.byEntity = new Map();
-    this.lastTick = -1;
+    super(seed, snapshotCohort, 'cohortId');
+    this.cohorts = this.frames;
     this.lastCost = emptyCost();
     this.queryScratch = [];
     this.neighborScratch = [];
     this.obstacleScratch = [];
     this.massScratch = [];
+    this.dodgeDirections = new Float64Array(14); // seven (x,z) headings in tie order
+    this.desired = { x: 0, z: 0, mag: 0 };
     this.componentScratch = {
       flow: { x: 0, z: 0 },
       slot: { x: 0, z: 0 },
@@ -105,68 +104,15 @@ export class FodderCohortDirector {
     };
   }
 
-  has(entityId) {
-    return this.byEntity.has(entityId);
-  }
-
-  activeCohortCount() {
-    return this.cohorts.size;
-  }
-
-  planFor(entityId) {
-    const link = this.byEntity.get(entityId);
-    return link ? link.plan : null;
-  }
-
-  inspect(cohortId = null) {
-    if (cohortId != null) {
-      const cohort = this.cohorts.get(cohortId);
-      return cohort ? snapshotCohort(cohort) : null;
-    }
-    const out = {};
-    for (const [id, cohort] of this.cohorts) out[String(id)] = snapshotCohort(cohort);
-    return out;
-  }
-
-  forget(entityId) {
-    const link = this.byEntity.get(entityId);
-    if (!link) return;
-    this.byEntity.delete(entityId);
-    const cohort = this.cohorts.get(link.cohortId);
-    if (!cohort) return;
-    const rec = cohort.members.get(entityId);
-    if (rec) rec.alive = false;
-  }
+  activeCohortCount() { return this.frames.size; }
 
   stepAll(tick, dt, groups, targetLookup, state) {
-    this.lastTick = tick | 0;
-    const live = new Set();
     resetCost(this.lastCost);
-    // The mass list is cohort-independent (per-cohort exclusions are applied at
-    // consumption), so it is built once per tick and shared by every cohort.
-    if (groups && groups.length) collectMassBodies(this, state);
-    for (const group of groups || []) {
-      if (!group || group.id == null) continue;
-      live.add(group.id);
-      this._stepCohort(tick | 0, dt, group, targetLookup, state);
-    }
-    const retire = this.retireScratch || (this.retireScratch = []);
-    retire.length = 0;
-    for (const id of this.cohorts.keys()) {
-      if (live.has(id)) continue;
-      retire.push(id);
-    }
-    for (let i = 0; i < retire.length; i++) this._retire(retire[i]);
+    if (groups?.length) collectMassBodies(this, state);
+    super.stepAll(tick, dt, groups, targetLookup, state);
   }
 
-  _retire(cohortId) {
-    const cohort = this.cohorts.get(cohortId);
-    if (!cohort) return;
-    for (const id of cohort.members.keys()) this.byEntity.delete(id);
-    this.cohorts.delete(cohortId);
-  }
-
-  _stepCohort(tick, dt, group, targetLookup, state) {
+  stepGroup(tick, dt, group, targetLookup, state) {
     const recipeId = group.recipeId || COHORT_RECIPE_RIVER;
     const recipe = getCohortRecipe(recipeId);
     if (!recipe) return;
@@ -176,8 +122,8 @@ export class FodderCohortDirector {
       cohort = seedCohort(group.id, recipeId, recipe, members, tick, this.seed);
       this.cohorts.set(group.id, cohort);
     }
-    syncMembers(cohort, members, recipe);
-    const target = resolveTarget(group, members, targetLookup, cohort, state);
+    syncMembers(this, cohort, members, recipe);
+    const target = formationTarget(group, members, targetLookup, cohort, state);
     stepCohort(this, cohort, recipe, target, tick, dt, state);
     publishPlans(this, cohort, recipe, tick);
   }
@@ -263,10 +209,14 @@ export function isInsideWell(pos, wells) {
 }
 
 export function composeDesiredVelocity(components, weights, speedCap) {
-  return blendVelocity(components, normalizeSteeringWeights(weights), speedCap);
+  const normalized = normalizeSteeringWeights(weights);
+  const result = blendVelocity(components, normalized, speedCap, {});
+  result.weights = normalized;
+  result.mag = Math.hypot(result.x, result.z);
+  return result;
 }
 
-function blendVelocity(components, w, speedCap) {
+function blendVelocity(components, w, speedCap, result) {
   let x = 0;
   let z = 0;
   for (let i = 0; i < STEERING_KEYS.length; i++) {
@@ -283,7 +233,9 @@ function blendVelocity(components, w, speedCap) {
     x *= s;
     z *= s;
   }
-  return { x, z, weights: w, mag: Math.hypot(x, z) };
+  result.x = x;
+  result.z = z;
+  return result;
 }
 
 function emptyCost() {
@@ -331,7 +283,6 @@ function seedCohort(id, recipeId, recipe, members, tick, seed) {
     seed: seed >>> 0,
     bornTick: tick,
     originGate: { x: gate.x, z: gate.z },
-    targetId: null,
     flowPath: {
       ax: gate.x,
       az: gate.z,
@@ -391,10 +342,9 @@ function readGate(members, fallback) {
   return { x: fallback.x, z: fallback.z };
 }
 
-function syncMembers(cohort, members, recipe) {
-  const seen = cohort.syncSeenScratch || (cohort.syncSeenScratch = new Set());
-  seen.clear();
-  const ordered = members.slice().sort((a, b) => compareId(a && a.id, b && b.id));
+function syncMembers(director, cohort, members, recipe) {
+  const ordered = director.orderedMembers(members);
+  const seen = director.seenMembers;
   let liveCount = 0;
   for (let i = 0; i < ordered.length; i++) if (ordered[i] && ordered[i].id != null) liveCount++;
   const laneCount = laneCountFor(recipe, liveCount);
@@ -416,6 +366,7 @@ function syncMembers(cohort, members, recipe) {
     copyHull(rec, entity);
     index++;
   }
+  ordered.length = 0;
   for (const [id, rec] of cohort.members) {
     if (seen.has(id)) continue;
     rec.alive = false;
@@ -470,52 +421,12 @@ function makeMember(id, index, laneCount, recipe) {
   };
 }
 
-function resolveTarget(group, members, targetLookup, cohort, state = null) {
-  let id = group.targetId;
-  if (id == null && typeof targetLookup === 'function') {
-    for (const entity of members) {
-      const combat = entity && entity.data && entity.data.combat;
-      if (combat && combat.targetId != null) {
-        id = combat.targetId;
-        break;
-      }
-    }
-  }
-  const entity = id != null && typeof targetLookup === 'function' ? targetLookup(id) : null;
-  // A cloaked player the cohort cannot see: the cohort's frame closes on the last known position
-  // (the one shared rule, src/ai/playerAwareness.js), judged from the cohort's lead hull.
-  if (entity && entity.pos && state && entity.id === state.playerId && members && members[0]) {
-    const fix = playerFixFor(state, members[0], COHORT_FIX_SCRATCH);
-    if (!fix.seen) {
-      cohort.lastTarget.id = entity.id;
-      cohort.lastTarget.x = fix.x;
-      cohort.lastTarget.z = fix.z;
-      cohort.lastTarget.vx = 0;
-      cohort.lastTarget.vz = 0;
-      cohort.lastTarget.radius = Math.max(4, finite(entity.radius, 8));
-      cohort.targetId = entity.id;
-      return cohort.lastTarget;
-    }
-  }
-  if (entity && entity.pos) {
-    cohort.lastTarget.id = entity.id;
-    cohort.lastTarget.x = finite(entity.pos.x);
-    cohort.lastTarget.z = finite(entity.pos.z);
-    cohort.lastTarget.vx = finite(entity.vel && entity.vel.x);
-    cohort.lastTarget.vz = finite(entity.vel && entity.vel.z);
-    cohort.lastTarget.radius = Math.max(4, finite(entity.radius, 8));
-    cohort.targetId = entity.id;
-    return cohort.lastTarget;
-  }
-  if (cohort.lastTarget.id != null) return cohort.lastTarget;
-  return null;
-}
-
 function stepCohort(director, cohort, recipe, target, tick, dt, state) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
-  const spacing = currentSpacing(cohort, recipe);
-  writeShapeSlots(cohort, recipe, spacing);
-  cohort.disruption.count = updateIntegrity(cohort, 0.32);
+  const radius = measureFormation(cohort, 0.32);
+  const scale = recipe.shape === 'crescent' ? 1.05 : 1;
+  const spacing = Math.max(recipe.densityTarget, spacingForLargestHull(radius, scale));
+  writeShapeSlots(cohort, recipe, spacing, cohort.phase === COHORT_PHASE.REFORM);
   detectDisruption(cohort, recipe, tick, step, director.massScratch);
   advancePhase(cohort, recipe, target, tick, step);
   integrateFrame(cohort, recipe, target, step);
@@ -523,19 +434,7 @@ function stepCohort(director, cohort, recipe, target, tick, dt, state) {
   steerMembers(director, cohort, recipe, target, tick, state);
 }
 
-// Module scratch: hullClearanceSpacing only reads its input and this runs synchronously,
-// so the radii list needs no per-call allocation.
-const SPACING_RADII_SCRATCH = [];
-function currentSpacing(cohort, recipe) {
-  SPACING_RADII_SCRATCH.length = 0;
-  for (const rec of cohort.members.values()) {
-    if (rec.alive) SPACING_RADII_SCRATCH.push(rec.radius);
-  }
-  const scale = recipe.shape === 'crescent' ? 1.05 : 1;
-  return Math.max(recipe.densityTarget, hullClearanceSpacing(SPACING_RADII_SCRATCH, scale));
-}
-
-function writeShapeSlots(cohort, recipe, spacing) {
+function writeShapeSlots(cohort, recipe, spacing, measureError = true) {
   const c = Math.cos(cohort.heading);
   const s = Math.sin(cohort.heading);
   const fwdX = c;
@@ -572,7 +471,7 @@ function writeShapeSlots(cohort, recipe, spacing) {
     rec.shapeSlot.z = cohort.position.z + oz;
     rec.shapeSlot.vx = cohort.velocity.x;
     rec.shapeSlot.vz = cohort.velocity.z;
-    rec.shapeError = distance2(rec.pos, rec.shapeSlot);
+    if (measureError) rec.slotError = rec.shapeError = distance2(rec.pos, rec.shapeSlot);
     rec.slotReady = true;
   }
   cohort.spacing = spacing;
@@ -632,7 +531,7 @@ function massSlot(scratch, index) {
 
 function massAppliesToCohort(mass, cohort) {
   const id = mass.id;
-  return id == null || (id !== cohort.targetId && !cohort.members.has(id));
+  return id == null || (id !== cohort.lastTarget.id && !cohort.members.has(id));
 }
 
 function detectDisruption(cohort, recipe, tick, dt, masses) {
@@ -654,7 +553,6 @@ function detectDisruption(cohort, recipe, tick, dt, masses) {
       rec.ammunition = false;
       continue;
     }
-    if (!rec.slotReady) continue;
     const relV = Math.hypot(rec.vel.x - flowVx, rec.vel.z - flowVz);
     const lateral = Math.abs((rec.pos.x - rec.shapeSlot.x) * -flowZ + (rec.pos.z - rec.shapeSlot.z) * flowX);
     rec.lateralError = lateral;
@@ -676,12 +574,12 @@ function detectDisruption(cohort, recipe, tick, dt, masses) {
       rec.breakFormation = true;
       rec.disruptedUntil = Math.max(rec.disruptedUntil, tick + 2);
     }
+    if (rec.coast) coasting.push(rec);
   }
   // Only a coasting hull can propagate a throw. Add newly hit members
   // immediately so downstream impacts still chain in member order.
-  for (const rec of cohort.members.values()) if (rec.alive && rec.coast) coasting.push(rec);
   if (coasting.length && massList.length) for (const rec of cohort.members.values()) {
-    if (!rec.alive || !rec.slotReady || rec.disrupted) continue;
+    if (!rec.alive || rec.disrupted) continue;
     if (!incomingAmmunitionTowardMass(rec, cohort, massList)) continue;
     coasting.push(rec);
     const coastTicks = Math.round(recipe.coastMinS / dt);
@@ -693,7 +591,7 @@ function detectDisruption(cohort, recipe, tick, dt, masses) {
   }
 
   for (const rec of cohort.members.values()) {
-    if (!rec.alive || !rec.slotReady || !rec.disrupted || rec.coast) continue;
+    if (!rec.alive || !rec.disrupted || rec.coast) continue;
     const spd = Math.hypot(rec.vel.x, rec.vel.z);
     const align = spd > 0.5 ? (rec.vel.x * flowX + rec.vel.z * flowZ) / spd : 0;
     if (align > 0.42 || tick >= rec.disruptedUntil + 18) {
@@ -705,9 +603,7 @@ function detectDisruption(cohort, recipe, tick, dt, masses) {
   }
 
   let until = cohort.disruption.until;
-  for (const rec of cohort.members.values()) {
-    if (rec.alive && rec.coast && rec.disruptedUntil > until) until = rec.disruptedUntil;
-  }
+  for (const rec of coasting) if (rec.disruptedUntil > until) until = rec.disruptedUntil;
   cohort.disruption.until = until;
 }
 
@@ -753,7 +649,7 @@ function advancePhase(cohort, recipe, target, tick, dt) {
     if (cohort.integrity < 0.74) enterPhase(cohort, COHORT_PHASE.REFORM, tick);
     else if (standoff > 0 && dist > standoff * 1.55) enterPhase(cohort, COHORT_PHASE.STREAM, tick);
   } else if (cohort.phase === COHORT_PHASE.REFORM) {
-    const settled = formationSettled(cohort);
+    const settled = formationSettled(cohort, (cohort.spacing || 40) * 1.2);
     if ((settled && age >= 0.35) || age >= 2.4) {
       enterPhase(cohort, standoff > 0 && dist <= standoff * 1.15 ? COHORT_PHASE.PRESS : COHORT_PHASE.STREAM, tick);
     }
@@ -764,18 +660,6 @@ function enterPhase(cohort, phase, tick) {
   if (cohort.phase === phase) return;
   cohort.phase = phase;
   cohort.phaseStartedTick = tick;
-}
-
-function formationSettled(cohort) {
-  const spacing = cohort.spacing || 40;
-  let n = 0;
-  let ok = 0;
-  for (const rec of cohort.members.values()) {
-    if (!rec.alive || rec.coast) continue;
-    n++;
-    if (rec.shapeError <= spacing * 1.2) ok++;
-  }
-  return n >= 2 && ok >= Math.max(2, n - 1);
 }
 
 function integrateFrame(cohort, recipe, target, dt) {
@@ -876,7 +760,7 @@ function steerMembers(director, cohort, recipe, target, tick, state) {
   const cost = director.lastCost;
   const local = cohort.lastCost;
   resetCost(local);
-  const weights = normalizeSteeringWeights(PHASE_WEIGHTS[cohort.phase] || PHASE_WEIGHTS[COHORT_PHASE.STREAM]);
+  const weights = STEERING_BY_PHASE[cohort.phase] || STEERING_BY_PHASE[COHORT_PHASE.STREAM];
   // Keep one projection per member. Forward dodges are updated in steering order.
   for (const m of cohort.members.values()) {
     const row = m.neighbor ??= { id: m.id, key: String(m.id), member: true };
@@ -897,7 +781,6 @@ function steerMembers(director, cohort, recipe, target, tick, state) {
       rec.slot.vx = rec.vel.x;
       rec.slot.vz = rec.vel.z;
       rec.slot.heading = rec.rot;
-      rec.slotError = rec.shapeError;
       rec.speedFraction = 0;
       rec.neighborCount = 0;
       continue;
@@ -921,7 +804,7 @@ function steerMembers(director, cohort, recipe, target, tick, state) {
         continue;
       }
       // Keep diagnostic visits, but only sort bodies that affect this pilot.
-      if (!member && (other.id === cohort.targetId || !isHazard(other))) continue;
+      if (!member && (other.id === cohort.lastTarget.id || !isHazard(other))) continue;
       const slot = director.obstacleScratch[obstacles++] ??= {};
       slot.key = String(other.id);
       slot.x = other.pos.x; slot.z = other.pos.z;
@@ -949,13 +832,12 @@ function steerMembers(director, cohort, recipe, target, tick, state) {
     // A ballistic dodge must read as a course change, not a station nudge: the desired-state
     // PD in the maneuver planner scales with slot distance, and the 0.55 s flow lookahead
     // leaves a ~12 WU nudge that the gains absorb while the thrown body closes (M11 5↔6).
-    const look = desired.dodge ? DODGE_LOOKAHEAD_S : LOOKAHEAD_S;
+    const look = rec.dodging ? DODGE_LOOKAHEAD_S : LOOKAHEAD_S;
     rec.slot.x = rec.pos.x + desired.x * look;
     rec.slot.z = rec.pos.z + desired.z * look;
     rec.slot.vx = desired.x;
     rec.slot.vz = desired.z;
     rec.slot.heading = Math.atan2(desired.z, desired.x);
-    rec.slotError = rec.shapeError;
     rec.speedFraction = clamp(desired.mag / INTERCEPT_REF, 0.28, 1);
     rec.faceTarget = cohort.phase === COHORT_PHASE.PRESS;
   }
@@ -1005,7 +887,7 @@ function desiredForMember(director, rec, cohort, recipe, neighbors, weights, sep
 
   const sdx = rec.shapeSlot.x - rec.pos.x;
   const sdz = rec.shapeSlot.z - rec.pos.z;
-  const sdist = Math.hypot(sdx, sdz);
+  const sdist = rec.shapeError;
   const slotPull = saturate(sdist / Math.max(cohort.spacing || sepR, 1));
   const slotScale = 0.85 * cruise;
   if (sdist > EPS) {
@@ -1178,7 +1060,7 @@ function desiredForMember(director, rec, cohort, recipe, neighbors, weights, sep
     comps.pressure.z = 0;
   }
 
-  const composed = blendVelocity(comps, weights, speedCap);
+  const composed = blendVelocity(comps, weights, speedCap, director.desired);
   const hullFloor = Math.max(24, rec.radius * 2 + 4);
   // A thrown cohort body is ballistic and cannot yield, so the steering member owns the
   // clearance. The escape floor opens early in proportion to the closing speed — stream
@@ -1213,16 +1095,15 @@ function desiredForMember(director, rec, cohort, recipe, neighbors, weights, sep
     // Dodge direction is chosen, not just "away": a raw away-vector can steer the member
     // onto the next thrown body or flow-mate (M11 6↔7). Evaluate a small deterministic
     // candidate set and keep the one with the best predicted clearance in 0.6 s.
-    const dodge = pickBallisticDodge(rec, neighbors, inx, inz, incomingVx, incomingVz, speedCap);
+    pickBallisticDodge(rec, neighbors, inx, inz, incomingVx, incomingVz, speedCap, director.dodgeDirections, composed);
     // The escape line commits the whole hull — it replaces the cruise blend rather than
     // adding to it. Folding the dodge into flow+slot demand bent the desired velocity
     // back along the river's +x axis while the shoved body crossed lanes on its own
     // +x drift, so the runner's x-tracked the threat and the pair ground hull-to-hull
     // (M11 5↔6/6↔10). The near-hull push stays additive: inside the ring it is the
     // push off the contact itself.
-    composed.x = dodge.x * speedCap + hullPushX;
-    composed.z = dodge.z * speedCap + hullPushZ;
-    composed.dodge = true;
+    composed.x = composed.x * speedCap + hullPushX;
+    composed.z = composed.z * speedCap + hullPushZ;
     rec.dodging = true;
     rec.incomingId = nearestIncomingId;
   } else if (rec.incomingId != null) {
@@ -1233,8 +1114,8 @@ function desiredForMember(director, rec, cohort, recipe, neighbors, weights, sep
     const s = speedCap / mag;
     composed.x *= s;
     composed.z *= s;
-  }
-  composed.mag = Math.hypot(composed.x, composed.z);
+    composed.mag = Math.hypot(composed.x, composed.z);
+  } else composed.mag = mag;
   return composed;
 }
 
@@ -1253,7 +1134,7 @@ const THREAT_DODGE_FLOOR = 26;
  * time inside the dodge horizon (a thrown body is only dangerous where the lines actually
  * cross). Thrown bodies ride their full ballistic velocity; steered flow mates ride half
  * (their own avoidance bends them too). Ties keep the earlier candidate. */
-function pickBallisticDodge(rec, neighbors, inx, inz, incomingVx, incomingVz, speedCap) {
+function pickBallisticDodge(rec, neighbors, inx, inz, incomingVx, incomingVz, speedCap, directions, out) {
   const svx = finite(rec.vel && rec.vel.x);
   const svz = finite(rec.vel && rec.vel.z);
   const rvx = inx ? -inx : 1;
@@ -1261,30 +1142,28 @@ function pickBallisticDodge(rec, neighbors, inx, inz, incomingVx, incomingVz, sp
   const rmag = Math.hypot(rvx, rvz) || 1;
   const fx = rvx / rmag;
   const fz = rvz / rmag;
-  const candidates = [
-    { x: inx, z: inz },
-    { x: fz, z: -fx },
-    { x: -fz, z: fx },
-    { x: inx - fz, z: inz + fx },
-    { x: inx + fz, z: inz - fx },
-  ];
+  directions[0] = inx; directions[1] = inz;
+  directions[2] = fz; directions[3] = -fx;
+  directions[4] = -fz; directions[5] = fx;
+  directions[6] = inx - fz; directions[7] = inz + fx;
+  directions[8] = inx + fz; directions[9] = inz - fx;
   // Perpendiculars to the incoming body's own velocity: the pure miss-distance moves for a
   // line crossing (the geometrically optimal single-threat dodge).
   const ivm = Math.hypot(incomingVx, incomingVz);
   if (ivm > EPS) {
     const ivx = incomingVx / ivm;
     const ivz = incomingVz / ivm;
-    candidates.push({ x: -ivz, z: ivx }, { x: ivz, z: -ivx });
+    directions[10] = -ivz; directions[11] = ivx;
+    directions[12] = ivz; directions[13] = -ivx;
   }
-  let best = null;
-  let bestScore = -Infinity;
-  let bestAny = null;
-  let bestAnyScore = -Infinity;
-  for (const cand of candidates) {
-    const cmag = Math.hypot(cand.x, cand.z);
+  let bestScore = -Infinity, bestAnyScore = -Infinity;
+  let bestX = inx, bestZ = inz;
+  const length = ivm > EPS ? 14 : 10;
+  for (let index = 0; index < length; index += 2) {
+    const x = directions[index], z = directions[index + 1];
+    const cmag = Math.hypot(x, z);
     if (cmag < EPS) continue;
-    const cx = cand.x / cmag;
-    const cz = cand.z / cmag;
+    const cx = x / cmag, cz = z / cmag;
     // Ramp blend toward the dive: the delivered hull takes most of the horizon to
     // trade its current velocity for the escape line, so the clearance model flies
     // the mean, not the endpoint.
@@ -1318,22 +1197,23 @@ function pickBallisticDodge(rec, neighbors, inx, inz, incomingVx, incomingVz, sp
     if (threatClearance >= THREAT_DODGE_FLOOR) {
       if (score > bestScore + EPS) {
         bestScore = score;
-        best = { x: cx, z: cz };
+        bestX = cx; bestZ = cz;
       }
-    }
-    if (score > bestAnyScore + EPS) {
+    } else if (bestScore === -Infinity && score > bestAnyScore + EPS) {
       bestAnyScore = score;
-      bestAny = { x: cx, z: cz };
+      bestX = cx; bestZ = cz;
     }
   }
-  return best || bestAny || { x: inx, z: inz };
+  out.x = bestX;
+  out.z = bestZ;
 }
 
 function publishPlans(director, cohort, recipe, tick) {
   const bound = Math.max(90, (cohort.spacing || recipe.densityTarget) * 2.2);
   const reason = `fodder_cohort:${cohort.recipeId}:${cohort.phase}`;
   for (const rec of cohort.members.values()) {
-    const plan = memberPlan(cohort, rec, tick, bound, cohort.targetId, reason);
+    const plan = memberPlan(director, cohort, rec, tick, bound, reason);
+    if (!plan) continue;
     plan.role = 'fodder';
     plan.socket = plan.token = plan.rejoinTick = null;
     plan.laneId = rec.lane;
@@ -1344,7 +1224,6 @@ function publishPlans(director, cohort, recipe, tick) {
     plan.shapeError = rec.shapeError;
     plan.neighborCount = rec.neighborCount;
     plan.queryMode = cohort.lastCost.queryMode;
-    if (director.byEntity.get(rec.id)?.plan !== plan) director.byEntity.set(rec.id, { cohortId: cohort.id, plan });
   }
 }
 

@@ -3,9 +3,9 @@
 // two cases:
 // - Parent case 1 ("presents only native-committed packets and retires their
 //   world ownership"): its worker-route equivalents are pinned below — an
-//   invalid packet holds the previous accepted sample, keepalive ticks
-//   publish no new gameplay commit, and a Continue admission blocks explicit
-//   worker steps. Dropped, with no worker-host equivalent: combatActors /
+//   keepalive ticks publish no new gameplay commit, and a Continue admission
+//   blocks explicit worker steps (a bad tick holding the last good picture is
+//   pinned on the table in combat-table-route). Dropped, with no worker-host equivalent: combatActors /
 //   combatLine ownership retirement on admission-generation change and
 //   presentCombatOnDrawnClock (main-lane read-model ownership in
 //   simLaneMain.js; the worker host owns no render actors), and the
@@ -18,31 +18,6 @@
 //   test/worker-authority-fault-storage.test.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
-
-test('combat draw packet reader holds the previous accepted sample when a packet is invalid', () => {
-  const writer = createCombatDrawPacketWriter(null);
-  const reader = createCombatDrawPacketReader();
-  const meta = {
-    epoch: 2, schema: COMBAT_DRAW_PACKET_SCHEMA, admissionGeneration: 5, contentVersion: 1,
-    scope: 2, coverageTick: 120, gameplayCommit: 1, physicsCommit: 1, simTime: 2,
-    timeOrigin: 0, monotonicMs: 1, resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
-  };
-  assert.equal(writer.write(meta, () => ({ rowCount: 0 })), 1, 'the accepted sample publishes');
-  const credit = reader.acceptTransfer(writer.takeTransfer());
-  assert.equal(writer.returnCredit(credit), true);
-  const accepted = reader.read();
-  assert.equal(accepted.coverageTick, 120);
-
-  // The parent case's NaN projectile position, at the packet layer the worker
-  // publishes through: a non-finite sample is refused at write time and the
-  // reader keeps serving the previous accepted packet.
-  assert.equal(writer.write({ ...meta, coverageTick: 121, simTime: NaN }, () => ({ rowCount: 0 })), 0,
-    'an invalid packet is not published');
-  assert.equal(writer.takeTransfer(), null);
-  assert.deepEqual(reader.read(), accepted, 'an invalid packet holds the previous accepted sample');
-});
-
 async function bootCombatHost(onFlightCommit) {
   const { createSimTestHost } = await import('../src/testing/simTestHost.js');
   return createSimTestHost({

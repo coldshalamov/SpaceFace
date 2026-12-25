@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
-import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY } from '../instanceLayer/instanceAppearance.js';
+
+/** Shared by the authored hull and the rock batch. Keep warm metal readable under bloom. */
+export const INSTANCE_FLASH_COLOR = Object.freeze([1.0, 0.82, 0.55]);
+export const INSTANCE_FLASH_INTENSITY = 0.7;
 
 export const PLOW_RIM_COLOR = '#ffb35c';
 export const PLOW_RIM_STRENGTH = 0.3;

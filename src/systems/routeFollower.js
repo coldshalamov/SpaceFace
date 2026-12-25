@@ -54,6 +54,7 @@
 // Determinism: no Math.random, no Date.now. This system is absent from `scripts/sf-sim.mjs`'s curated
 // systems array, so it cannot move the 47a golden (verified empirically with check:sim:compare).
 
+import { finite, finiteXZ } from '../core/math.js';
 import { buildAtlasIndex, gateNodeId } from '../core/atlasIndex.js';
 import { gateAuditFor, gateTransitClosed } from '../data/worldPressure.js';
 import { estimateBrakingSolution } from '../core/flight/flightTelemetry.js';
@@ -90,16 +91,8 @@ const GATE_ARRIVAL_RADIUS = 260;
  *  actually wants to be, not a doorway they are passing through. */
 const DESTINATION_ARRIVAL_RADIUS = 180;
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function hasXZ(p) {
-  return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-}
-
 function sameXZ(a, b) {
-  return hasXZ(a) && hasXZ(b) && a.x === b.x && a.z === b.z;
+  return finiteXZ(a) && finiteXZ(b) && a.x === b.x && a.z === b.z;
 }
 
 function playerEntity(state) {
@@ -177,11 +170,11 @@ function decomposeRoute(route, atlas) {
     const leg = source[i];
     if (!leg || typeof leg.from !== 'string' || typeof leg.to !== 'string') continue;
     const isFinal = i === source.length - 1;
-    const resolved = hasXZ(leg.target) ? {
+    const resolved = finiteXZ(leg.target) ? {
       targetNodeId: null, targetKind: 'fix', target: leg.target,
       arrivalRadius: leg.arrivalRadius || DESTINATION_ARRIVAL_RADIUS, label: leg.label,
     } : resolveLegTarget(atlas, leg.from, leg.to, isFinal);
-    if (resolved && leg.travelVia === 'drive' && !hasXZ(leg.target)) {
+    if (resolved && leg.travelVia === 'drive' && !finiteXZ(leg.target)) {
       // A dark departure is flown beside the watched gate approach before the normal drive jump.
       const origin = atlas.getNode(leg.from)?.globalPos;
       const dx = resolved.target.x - (origin?.x || 0), dz = resolved.target.z - (origin?.z || 0);
@@ -226,7 +219,7 @@ function legsMatchRoute(routeLegs, executorLegs) {
         || planned.from !== stored.fromSectorId
         || planned.to !== stored.toSectorId
         || (planned.travelVia || 'gate') !== (stored.via || 'gate')
-        || (hasXZ(planned.target) && !sameXZ(planned.target, stored.target))) return false;
+        || (finiteXZ(planned.target) && !sameXZ(planned.target, stored.target))) return false;
   }
   return true;
 }
@@ -338,7 +331,7 @@ function restoredRouteIssue(nav, atlas, currentSectorId) {
         || stored.toSectorId !== planned.to
         || stored.index !== i
         || stored.resolved !== true
-        || !hasXZ(stored.target)) {
+        || !finiteXZ(stored.target)) {
       return { reason: 'executor-mismatch', detail: `leg ${i + 1}` };
     }
     if (stored.targetNodeId && !atlas.getNode(stored.targetNodeId)) {
@@ -574,7 +567,7 @@ export const routeFollower = {
       this._complete();
       return;
     }
-    if (!leg.resolved || !hasXZ(leg.target)) {
+    if (!leg.resolved || !finiteXZ(leg.target)) {
       // A leg with no flyable endpoint is a LOST LEG, not a reason to steer at a fabricated origin.
       this.interrupt('lost-leg', { detail: leg.toSectorId });
       return;
@@ -604,7 +597,7 @@ export const routeFollower = {
     }
 
     const player = playerEntity(state);
-    if (!player || !hasXZ(player.pos)) return;
+    if (!player || !finiteXZ(player.pos)) return;
 
     const dx = leg.target.x - finite(player.pos.x);
     const dz = leg.target.z - finite(player.pos.z);

@@ -72,11 +72,7 @@ export function createPl233TheFreshMark() {
   return {
     name: 'plantsPl233',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._hullIds = [];
       this._knockerId = null;
       this._nightDone = false;      // the one working night, whenever it lands
@@ -88,10 +84,7 @@ export function createPl233TheFreshMark() {
       this._admireSince = null;
       this._admiredVisit = false;
       this._fitchSilenced = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('sector:exit', () => this._resetVisit());
       on('save:loaded', () => this._resetVisit());

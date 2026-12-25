@@ -78,11 +78,7 @@ export function createPl232TheValidInstruction() {
   return {
     name: 'plantsPl232',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._moverIds = [];
       this._activeShift = null;   // shift index with a string live
       this._lane = null;
@@ -91,10 +87,7 @@ export function createPl232TheValidInstruction() {
       this._obeyedShift = null;
       this._partedShift = null;
       this._cutShift = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._resetVisit());
       on('save:loaded', () => this._resetVisit());
       on('game:new', () => this._resetSession());

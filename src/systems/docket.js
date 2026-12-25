@@ -8,7 +8,8 @@
 // overshoot the drone calls out and survives.
 import { DOCKET, DOCKET_LINES, DOCKET_TOLD, freshDocketMemory, normalizeDocketMemory } from '../data/docket.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
+import { sectorResident } from './sectorCast.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import {
   deliveryCheck, distanceXZ, finiteXZ, inApproachShelf, boundedServo, playerHoldsLine, speedOf,
 } from '../characters/docketRules.js';
@@ -34,33 +35,7 @@ export function docketEntitySpec(memory = freshDocketMemory()) {
 
 export function createDocket() {
   return {
-    name: 'docket',
-    init(ctx) {
-      this.destroy();
-      this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
-      this.state.docket = normalizeDocketMemory(this.state.docket);
-      this._reset();
-      this._unsubs = [];
-      const on = (event, fn) => {
-        const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('scan:pulse', (p) => this._scan(p));
-      on('combat:damage', (p) => this._damage(p));
-      on('entity:killed', (p) => this._killed(p));
-      on('game:newGame', () => this.newGame());
-      on('save:restoring', () => this._reset());
-      on('save:loaded', () => { this._reset(); this._syncEntity(); });
-      // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-      // drains the same reset+sync under its slice clock in listener order.
-      on('sector:enter', (p) => {
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._scanSeq = 0; this._syncEntity();
-      });
-      // Census arm: the docket entity materializes inside the sector cook deterministically.
-      this._cookProvider = () => { this._scanSeq = 0; return this._syncEntitySteps(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
-    },
+    ...sectorResident('docket', DOCKET.sectorId, freshDocketMemory, normalizeDocketMemory),
     _reset() {
       this._id = null; this._nextSync = 0; this._scanSeq = 0; this._scanSource = null;
       this._lastVoice = -100; this._lastOvershoot = -100; this._lastTransit = -100; this._lastQuiet = -100;
@@ -68,68 +43,11 @@ export function createDocket() {
       this._touchedAt = -100; this._held = false; this._quietIdx = 0;
       this._poseGestureAt = -100; this._poseGesture = ''; this._transitAt = -100;
     },
-    newGame() {
-      this._removeOwned(); this.state.docket = freshDocketMemory(); this._reset();
-    },
-    serialize() {
-      const e = this._entity();
-      const raw = { ...this.state.docket, hull: e?.alive ? e.hull : this.state.docket.hull };
-      return normalizeDocketMemory(raw);
-    },
-    deserialize(raw) {
-      this._removeOwned();
-      this.state.docket = normalizeDocketMemory(raw);
-      this._reset();
-    },
-    destroy() {
-      for (const off of this._unsubs || []) off();
-      this._unsubs = [];
-      // Unregister the census arm like rubric/ruud: a re-init must not stack a second
-      // provider that drains the same sync twice, and a queued deferred entry must not
-      // call back into a system whose entity was just retired.
-      const providers = this.helpers?.sectorCookProviders;
-      if (providers && this._cookProvider) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const q = this.state?.render?.deferredEnterMaterializers;
-      if (q) for (let i = q.length - 1; i >= 0; i--) if (q[i].provider === this._cookProvider) q.splice(i, 1);
-      this._cookProvider = null;
-      this._removeOwned();
-    },
-    _entity() {
-      const e = this.state?.entities?.get(this._id);
-      return e?.alive && e.data?.docket === true ? e : null;
-    },
-    _player() { return this.state?.entities?.get(this.state.playerId); },
-    _adventure() {
-      const run = this.state.run;
-      return (!run || !run.kind || run.kind === 'adventure' || run.kind === 'campaign')
-        && this.state.world?.currentSectorId === DOCKET.sectorId;
-    },
-    _removeOwned() {
-      // Rare lifecycle pass, not a per-frame scan; repair duplicates from stale/imported entities.
-      for (const e of this.state?.entityList || []) {
-        if (e?.data?.docket === true && e.alive) this.helpers?.removeEntity?.(e.id);
-      }
-      this._id = null;
-    },
-    _syncEntity() {
-      // Sync lane (emit listener, save:loaded, tick sweep): drain the chunked steps
-      // inline — the census drive holds the same generator across its slices.
-      for (const _ of this._syncEntitySteps()) { /* inline */ }
-    },
     *_syncEntitySteps() {
       if (!this._adventure() || this.state.docket.destroyed) {
         this._removeOwned(); this._inside = false; return;
       }
-      let found = null;
-      for (const e of (this.state.entityList || []).slice()) {
-        yield;
-        if (!e?.alive || e.data?.docket !== true) continue;
-        if (found) this.helpers.removeEntity?.(e.id);
-        else found = e;
-      }
+      let found = yield* this._findResident();
       // D189-class custody: no anonymous-twin adoption pass is needed here — the marker was
       // shipped with the character, so no save old enough to carry markerless shells exists.
       if (!found) found = this._entity();

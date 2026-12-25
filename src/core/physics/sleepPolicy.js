@@ -18,12 +18,22 @@ function isLooseRestingBody(type) {
 
 export function mayRapierIslandSleep(entity, spec) {
   if (!entity || !spec || spec.dynamic !== true) return false;
-  if (spec.material === 'projectile' || entity.type === 'projectile' || entity.isPlayer === true) return false;
-  if (!isLooseRestingBody(entity.type)) {
+  return permitsSleep(entity, spec, entity.type, entity.isPlayer, entity.data);
+}
+
+function permitsSleep(entity, spec, type, player, data, table, row) {
+  if (spec.material === 'projectile' || type === 'projectile' || player === true) return false;
+  if (!isLooseRestingBody(type)) {
     const tier = entity.activity?.simTier;
-    if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
+    if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) {
+      if (type !== 'beacon' && type !== 'buoy' && type !== 'prop' && type !== 'pod') return false;
+      // The descriptor needs a lifetime capability, even when launched moving.
+      // Near the player preserve arbitrarily slow drift and spin. Only a fully
+      // stationary prop can enter the ordinary island sleep countdown.
+      if (table && (!table.kinKnown(row) || table.kinVx[row] !== 0
+        || table.kinVz[row] !== 0 || table.kinWy[row] !== 0)) return false;
+    }
   }
-  const data = entity.data;
   // noInterp is a one-frame wake condition (including Continue). It must
   // never disable the native descriptor's ability to sleep for this life.
   if (data && (data.jobId || data.activityActorSlotId || data.ceresActivityCast)) return false;
@@ -35,20 +45,6 @@ export function shouldSkipSleepingKinematics(entity, spec, opts = {}) {
   if (opts.sleeping !== true) return false;
   if (opts.held === true || opts.hadCommand === true) return false;
   return mayRapierIslandSleep(entity, spec);
-}
-
-// Sleep stamp for a published (awake-path) body, after its writes landed. Contact wakes already
-// invalidated the first verdict, and corrections and replay writes can wake this body too. An
-// awake post-step body cannot fall back asleep mid-step, so Rapier is only asked when sleep
-// was not ruled out. Returns 1 when the body is published asleep.
-export function stampPublishedSleep(owner, rec) {
-  if (rec.entity && rec.body && typeof rec.body.isSleeping === 'function') {
-    const sleeping = rec._sleepAllowed !== false && rec._postStepAwakeConfirmed !== true
-      && rec.body.isSleeping() === true;
-    stampIslandSleep(owner, rec, sleeping);
-    return sleeping ? 1 : 0;
-  }
-  return rec.entity?.physicsSleeping === true ? 1 : 0;
 }
 
 export function wakeSleepingBody(owner, rec) {
@@ -71,37 +67,36 @@ export function checkRestingInputs(table, row, entity) {
   }
 }
 
-export function refreshBodySleepPolicy(owner, rec, activeCarry) {
-  const held = owner._sleepHeld.size !== 0 && owner._sleepHeld.has(rec);
-  // Rapier is allowed to sleep a gently spinning free body long before it looks
-  // stationary. Use the last native row (chip publication can be sliced), including
-  // the speed at the rim. Keep native dwell, hold, contact and command wake rules.
-  const movingFragment = !rec.floorBody && rec.entity.data?.physicalBreakup === true
-    && owner._bodyTable.fragmentMoving(rec._row, rec.spec.radius);
-  if (rec.floorBody === true) {
+export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, data) {
+  const held = !!rec._lines?.size;
+  const floor = rec.floorBody === true;
+  if (floor) {
     // FLOOR-GRAVITY-1: a body on a line rides at the line's height (the Massline carries its
     // load); gravity takes it back the moment the line lets go.
     // A suspended billet is still the same tetherable floor body. A clamp
     // holds it against rope force until the room trips the latch. Keep the
     // ordinary rope carry spring off while the clamp owns the height. When a
     // line opens the jaws, the load drops off the clearance onto the line.
-    const clamped = rec.entity.data?.craneHeld === true;
+    const clamped = data?.craneHeld === true;
     if ((rec._craneHeld === true) !== clamped) {
       rec.body.lockTranslations(clamped, true);
       rec.body.lockRotations(clamped, true);
       if (!clamped && held && owner._floorLaw) owner.floorPhysics.dropOntoLine(rec);
       rec._craneHeld = clamped;
     }
-    const carried = (held || rec.entity.data?.orbitHeld === true) && !clamped;
+    const carried = (held || data?.orbitHeld === true) && !clamped;
     if (carried) rec._floorThrow = null;
     if ((rec._floorCarried === true) !== carried) {
       rec._floorCarried = carried;
       if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
     }
   }
-  const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec))
-    && !held && !activeCarry && !rec.entity.data?.orbitHeld && !rec._craneHeld && !rec._floorThrow && !movingFragment
-    && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
+  // A dynamic row has already passed the dynamic-spec gate. Active craft
+  // cannot sleep, so only check rest inputs and rim speed on eligible rows.
+  const allow = (floor || permitsSleep(rec.entity, rec.spec, type, player, data, owner._bodyTable, rec._row))
+    && !held && !activeCarry && !data?.orbitHeld && !rec._craneHeld && !rec._floorThrow
+    && !rec.entity.flags?.noInterp
+    && (floor || data?.physicalBreakup !== true || !owner._bodyTable.fragmentMoving(rec._row, rec.spec.radius));
   if (rec._sleepAllowed !== allow) {
     rec._sleepAllowed = allow;
     if (rec.body && typeof rec.body.setCanSleep === 'function') rec.body.setCanSleep(allow);
@@ -119,22 +114,15 @@ export function refreshBodySleepPolicy(owner, rec, activeCarry) {
 }
 
 export function sleepingRecordSkipsCpu(owner, rec, afterStep) {
-  if (!rec || !rec.body || typeof rec.body.isSleeping !== 'function') return false;
-  // Ineligible bodies are provably awake at this point: either created canSleep=false
-  // (cannot sleep) or woken by the keep-awake hammer in refreshBodySleepPolicy this tick.
-  if (rec._sleepAllowed === false) {
-    if (afterStep) rec._postStepAwakeConfirmed = true;
-    return false;
-  }
-  const sleeping = rec.body.isSleeping();
-  if (sleeping !== true) {
-    if (afterStep) rec._postStepAwakeConfirmed = true;
-    return false;
-  }
+  // A body denied sleep was either created incapable of sleep or explicitly
+  // woken during preparation. All other rows receive one native verdict.
+  const sleeping = rec._sleepAllowed !== false && rec.body.isSleeping?.() === true;
+  if (afterStep) rec._postStepAwakeConfirmed = !sleeping;
+  if (!sleeping) return false;
   if (rec.floorBody) return afterStep || !rec._hadCommand;
   return shouldSkipSleepingKinematics(rec.entity, rec.spec, {
     sleeping: true,
-    held: owner._sleepReeled.has(rec),
+    held: rec._legacyReels > 0,
     hadCommand: afterStep ? false : rec._hadCommand === true,
   });
 }
@@ -149,7 +137,7 @@ export function restoreSleepingRows(owner, mirrors) {
     if (!rec.body.isSleeping()) continue;
     owner._captureRosterBinding(rec, entity, entity.physicsBody);
     if (entity.carry || entity.data?.orbitHeld || entity.data?.craneHeld
-      || owner._sleepHeld.has(rec) || rec._tumbleMaterial || (!rec.floorBody && !mayRapierIslandSleep(entity, rec.spec))) continue;
+      || rec._lines?.size || rec._tumbleMaterial || (!rec.floorBody && !mayRapierIslandSleep(entity, rec.spec))) continue;
     // Restore already aligned the saved pose and previous pose. Consume only
     // that teleport with the transaction, so later teleports still wake.
     if (entity.flags?.noInterp) mirrors.push({ entity: entity.flags, key: 'noInterp', value: false });
@@ -169,14 +157,14 @@ function supported(owner, rec) {
   const floor = owner._floorStatic?.collider;
   if (floor && rec.collider.contactCollider(floor, 0.02)) return true;
   const table = owner._bodyTable, row = rec._row;
-  const radius = articulatedColliderRadius(rec);
+  const radius = articulatedColliderRadius(rec), groups = contactGroups(rec.collider);
   for (const other of owner.records.values()) {
     if (rec === other) continue;
     const reach = radius + articulatedColliderRadius(other);
     if (Math.abs(table.poseX[row] - table.poseX[other._row]) > reach
       || Math.abs(table.poseZ[row] - table.poseZ[other._row]) > reach) continue;
     for (const collider of other.colliders) {
-      if (!canTouch(rec.collider, collider)) continue;
+      if (!canTouch(groups, contactGroups(collider))) continue;
       const contact = rec.collider.contactCollider(collider, 0.02);
       if (contact && contact.normal1.y < 0) return true;
     }
@@ -186,7 +174,10 @@ function supported(owner, rec) {
 
 export function prepareRestoredSleep(owner) {
   const table = owner._bodyTable;
-  if (owner._floorLaw) owner.world.propagateModifiedBodyPositionsToColliders();
+  if (owner._floorLaw) {
+    owner.world.propagateModifiedBodyPositionsToColliders();
+    owner._sweepPosesCurrent = true;
+  }
   // Index the surviving rows once, after the first sync. Until Rapier builds
   // its tree, every moving hull would otherwise scan every restored sleeper.
   owner._restoredSleep = createRestoredSleepGrid();
@@ -225,23 +216,63 @@ export function wakeLoads(owner, rec) {
   }
 }
 
-function canTouch(a, b) {
-  const ga = a.collisionGroups(), gb = b.collisionGroups();
-  return (ga >>> 16 & gb) !== 0 && (gb >>> 16 & ga) !== 0 && !a.isSensor() && !b.isSensor();
+function contactGroups(collider) {
+  return collider.isSensor() ? 0 : collider.collisionGroups();
 }
+
+function canTouch(a, b) {
+  return (a >>> 16 & b) !== 0 && (b >>> 16 & a) !== 0;
+}
+
+const moverGroups = [], partnerGroups = [];
 
 const restoredSleepRows = [];
 const still = { x: 0, y: 0, z: 0 };
 const delta = { ...still }, center = { ...still }, half = { ...still };
+const path = { x: 0, z: 0, dx: 0, dz: 0, length2: 0, radius: 0, slack: 0, accepted: -1, single: false };
+
+// A settled ball, capsule or deck box contains a sphere at its centre.
+// If that sphere's AABB overlaps the sweep on every axis, the native
+// broad phase will include this one possible resting partner. Keep
+// the native query for compounds, shifted frames and uncertain extents.
+function singleSweepPartner(owner, sweep) {
+  if (!sweep?.single || owner._reprojectTick === owner.tick) return null;
+  const table = owner._bodyTable, row = sweep.accepted, target = table.records[row];
+  if (target.colliders.length !== 1 || target.depthBox != null || (!target.floorBody && target.proxyId)) return null;
+  const spine = target.coincidentSpines?.[0];
+  if (!spine || spine.ox !== 0 || spine.oz !== 0) return null;
+  const shape = target.collider.shape;
+  const h = shape.halfExtents;
+  const inner = h ? Math.min(h.x, h.y, h.z) : shape.radius;
+  if (!Number.isFinite(inner)) return null;
+  const margin = inner - 0.25 - sweep.slack;
+  const y = target.floorBody ? target.entity.pos?.y : 0;
+  return Math.abs(table.poseX[row] - center.x) < half.x + margin
+    && Math.abs(table.poseZ[row] - center.z) < half.z + margin
+    && Math.abs(y - center.y) < half.y + margin && target.collider.isEnabled()
+    ? target : null;
+}
+
+// Hold only the world-local index and scratch. Both follow the native
+// world when a staged owner transfers its bodies to a restored owner.
+function makeSweepCollector(owners, table, candidates) {
+  return handle => {
+    const target = owners.get(handle)?.rec;
+    // The exact cast below already tests the entire compound.
+    if (target && table.resting(target._row)
+      && (target.colliders.length === 1 || !candidates.includes(target))) candidates.push(target);
+    return true;
+  };
+}
 
 // Use the motion after impulses, springs and drive overrides. Only Rapier's
 // actual shapes can wake a sleeper. A bounding-box near miss must stay at rest.
-export function wakeSweptContacts(owner, rec, dx, dz) {
+export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
   const table = owner._bodyTable;
   if (!table.hasRestingRows) return;
   const dt = owner.fixedDt;
   const dy = rec.floorBody
-    ? (bodyLinvel(rec.body).y - (rec._floorCarried || rec._floorThrow ? 0 : (owner._floorLaw?.gravity || 0) * dt)) * dt : 0;
+    ? ((floorVy ?? bodyLinvel(rec.body).y) - (rec._floorCarried || rec._floorThrow ? 0 : (owner._floorLaw?.gravity || 0) * dt)) * dt : 0;
   if (!dx && !dz && !dy) return;
   const radius = articulatedColliderRadius(rec);
   const row = rec._row;
@@ -251,30 +282,66 @@ export function wakeSweptContacts(owner, rec, dx, dz) {
   half.x = radius + Math.abs(dx) * 0.5;
   half.y = radius + Math.abs(dy) * 0.5;
   half.z = radius + Math.abs(dz) * 0.5;
-  if (!owner._restoredSleep && !table.restingNear(center.x, center.z, half.x + 0.25, half.z + 0.25)) return;
+  // Apply the same conservative segment test before entering the native
+  // broad phase. A recoil or fast diagonal can overlap many boxes at their
+  // corners without ever reaching a sleeping body. Keep native visit order.
+  const length2 = dx * dx + dz * dz;
+  const sweep = length2 > 0 && table.poseKnown(row) ? path : null;
+  if (sweep) {
+    sweep.x = table.poseX[row]; sweep.z = table.poseZ[row];
+    sweep.dx = dx; sweep.dz = dz; sweep.length2 = length2; sweep.radius = radius;
+    sweep.slack = (Math.abs(sweep.x) + Math.abs(sweep.z) + Math.abs(dx) + Math.abs(dz)) * 1e-6;
+    sweep.accepted = -1;
+    sweep.single = false;
+  }
+  if (!owner._restoredSleep && !table.restingNear(center.x, center.z, half.x + 0.25, half.z + 0.25, owner.tick, sweep)) return;
   delta.x = dx; delta.y = dy; delta.z = dz;
   const candidates = owner._sweepCandidates ??= [];
   candidates.length = 0;
-  if (owner._restoredSleep) {
+  const sole = singleSweepPartner(owner, sweep);
+  if (sole) candidates.push(sole);
+  else if (owner._restoredSleep) {
     const near = queryRestoredSleepGrid(owner._restoredSleep, center.x, center.z, Math.max(half.x, half.z), restoredSleepRows);
     for (const row of near) {
       if (table.resting(row)) candidates.push(table.records[row]);
     }
   } else {
-    owner.world.collidersWithAabbIntersectingAabb(center, half, collider => {
-      const target = owner._colliderOwners.get(collider.handle)?.rec;
-      if (target && table.resting(target._row)) candidates.push(target);
-      return true;
-    });
+    // Rapier's World wrapper resolves each handle to a collider solely
+    // so we can look its handle up again. Keep the native visitation order.
+    const world = owner.world;
+    const collect = owner._collectSweepHandle ??= makeSweepCollector(owner._colliderOwners, table, candidates);
+    if (world.broadPhase?.collidersWithAabbIntersectingAabb) {
+      world.broadPhase.collidersWithAabbIntersectingAabb(
+        world.narrowPhase, world.bodies, world.colliders, center, half, collect);
+    } else world.collidersWithAabbIntersectingAabb(center, half, collider => collect(collider.handle));
   }
   if (!candidates.length) return;
-  owner.world.propagateModifiedBodyPositionsToColliders();
+  // The cast doesn't edit masks. Read each native collider's filters once
+  // per sweep, even when a compound tests all pairs against another hull.
+  const sweepHits = owner._batchIO?.sweepHits;
+  moverGroups.length = 0;
   for (const target of candidates) {
-    if (!table.resting(target._row)) continue;
-    outer: for (const a of rec.colliders) for (const b of target.colliders) {
-      if (canTouch(a, b) && a.castCollider(delta, b, still, 0, 1, false)) {
-        wakeSleepingBody(owner, target);
-        break outer;
+    const other = target._row;
+    if (!table.resting(other)) continue;
+    if (sweep && other !== sweep.accepted && table.poseKnown(other)
+      && !table.reachableBySweep(other, sweep, articulatedColliderRadius(target))) continue;
+    // Velocities and wakes do not change collider positions. Flush just once
+    // until the next explicit pose write, preserving sweep and wake order.
+    if (!owner._sweepPosesCurrent) {
+      owner.world.propagateModifiedBodyPositionsToColliders();
+      owner._sweepPosesCurrent = true;
+    }
+    partnerGroups.length = 0;
+    outer: for (let i = 0; i < rec.colliders.length; i++) {
+      const a = rec.colliders[i], mask = moverGroups[i] ??= contactGroups(a);
+      if (!mask) continue;
+      for (let j = 0; j < target.colliders.length; j++) {
+        const b = target.colliders[j];
+        if (!canTouch(mask, partnerGroups[j] ??= contactGroups(b))) continue;
+        if (sweepHits ? sweepHits(a, delta, b, still) : a.castCollider(delta, b, still, 0, 1, false)) {
+          wakeSleepingBody(owner, target);
+          break outer;
+        }
       }
     }
   }
@@ -293,10 +360,7 @@ function publishRest(owner, rec, row, staging = false) {
   snapshot.vx = snapshot.vz = snapshot.wy = 0;
   // A neutral control can leave a force accumulator on a sleeping island.
   // Clear it once with wake=false, before a contact can wake the island.
-  if (rec._forcesDirty) {
-    resetBodyForces(rec.body);
-    rec._forcesDirty = false;
-  }
+  if (rec._forcesDirty) resetBodyForces(rec);
   if (rec._tumbling || rec._pendingPierceScale != null
     || owner._bodyPlugins.keepsAwake(rec)) return;
   table.rest(row, staging ? null : owner._commandWakes);

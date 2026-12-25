@@ -50,24 +50,11 @@ export const tankerWakePlant = {
   modes: ['flight'],
   name: 'plants159',
 
+  ...encounter.traffic,
+  _memoryCap: TANKER_WAKE_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    encounter.beginTraffic(this, ctx);
   },
 
   update(dt) {
@@ -107,21 +94,7 @@ export const tankerWakePlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= TANKER_WAKE_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _spawnTanker(pos, rot) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -157,10 +130,6 @@ export const tankerWakePlant = {
     this._capMemory();
     this._memory.set('enc', { tankerId: tanker.id, towUntil: null, lastTowAt: null });
   },
-
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();

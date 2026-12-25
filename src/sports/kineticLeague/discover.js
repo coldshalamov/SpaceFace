@@ -4,10 +4,7 @@
 import { BRACKET as C } from '../../data/bracket.js';
 import { freshLeagueMemory, tierUnlocked } from './memory.js';
 import { eventById, EVENTS } from './circuit.js';
-
-function distance(a, b) {
-  return Math.hypot(a.x - b.x, a.z - b.z);
-}
+import { distXZ } from '../../core/math.js';
 
 function validScan(state, info) {
   const player = state.entities?.get?.(state.playerId);
@@ -15,9 +12,9 @@ function validScan(state, info) {
   if (info.source !== 'player-scanner' || info.scannerId !== player.id) return false;
   if (!Number.isSafeInteger(info.seq) || info.seq < 1) return false;
   if (!info.pos || !Number.isFinite(info.pos.x) || !Number.isFinite(info.pos.z)) return false;
-  if (distance(info.pos, player.pos) > 2) return false;
+  if (distXZ(info.pos, player.pos) > 2) return false;
   if (!Number.isFinite(info.radius) || info.radius <= 0) return false;
-  if (distance(player.pos, C.anchor) > Math.min(info.radius, C.hailRadius)) return false;
+  if (distXZ(player.pos, C.anchor) > Math.min(info.radius, C.hailRadius)) return false;
   return true;
 }
 

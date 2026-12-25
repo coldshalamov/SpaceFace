@@ -17,6 +17,7 @@ import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { crestSvg } from './crests.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-crest-orbit-style';
 const BONE = '236 230 216';
@@ -28,7 +29,7 @@ export function crestUrl(factionId) {
   return id ? `${CREST_ROOT}faction_${id}.webp` : '';
 }
 
-const CSS = `
+const buildStyles = () => `
 .orr-crestorbit { position:relative; width:100%; height:100%; min-height:240px; isolation:isolate; }
 .orr-crestorbit::before { content:""; position:absolute; z-index:-1; left:50%; top:50%; width:112%; height:112%; transform:translate(-50%, -50%); pointer-events:none;
   background:radial-gradient(closest-side, rgb(6 8 11 / .8), rgb(6 8 11 / .58) 58%, rgb(6 8 11 / 0)); }
@@ -148,7 +149,6 @@ html.sf-reduce-motion .orr-crest, html.sf-reduce-motion .orr-crest > img, html.s
 .orr-svg text.orr-standing__rep { font-family:var(--dp-face-numeral, "Archivo"); font-size:12px; font-weight:600; letter-spacing:.02em; fill:rgb(248 244 234); }
 `;
 
-const f = (n) => Math.round(n * 100) / 100;
 const clampRep = (r) => Math.max(-REP_CAP, Math.min(REP_CAP, Number(r) || 0));
 
 /**
@@ -160,7 +160,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-crestorbit', 'is-off');
   const layer = svg('svg', { class: 'orr-svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);
@@ -211,16 +211,16 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
     const r1 = R - cs0 / 2 - 13;
     const [x0, y0] = polar(cx, cy, r0, deg);
     const [x1, y1] = polar(cx, cy, r1, deg);
-    hand.bloom.setAttribute('d', `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
-    hand.core.setAttribute('d', `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+    hand.bloom.setAttribute('d', `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
+    hand.core.setAttribute('d', `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
     const [bx, by] = polar(cx, cy, r1, deg);
-    hand.bead.setAttribute('cx', f(bx));
-    hand.bead.setAttribute('cy', f(by));
+    hand.bead.setAttribute('cx', round2(bx));
+    hand.bead.setAttribute('cy', round2(by));
     // the seat: one amber ring round the chosen crest, outside its standing arc, where the arm lands
     const [sx, sy] = polar(cx, cy, R, deg);
-    hand.seat.setAttribute('cx', f(sx));
-    hand.seat.setAttribute('cy', f(sy));
-    hand.seat.setAttribute('r', f(cs0 / 2 + 11));
+    hand.seat.setAttribute('cx', round2(sx));
+    hand.seat.setAttribute('cy', round2(sy));
+    hand.seat.setAttribute('r', round2(cs0 / 2 + 11));
     // the arm's footing: a short bone arc on the sun's ring, centred on the arm
     hand.tip.setAttribute('d', r0 > 0 ? arcD(cx, cy, r0, deg - 12, deg + 12) : '');
     paintRelations(deg);
@@ -250,20 +250,20 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
       let d;
       if (fromSun) {
         const [sx, sy] = polar(cx, cy, centreNow / 2 + 18, tDeg);
-        d = `M ${f(sx)} ${f(sy)} L ${f(tx)} ${f(ty)}`;
+        d = `M ${round2(sx)} ${round2(sy)} L ${round2(tx)} ${round2(ty)}`;
       } else {
         // from the chosen crest's seat, bowing through the interior with a minimum radius that clears the sun's ring
         const [ox, oy] = polar(cx, cy, R - cs / 2 - 11, deg);
         const mid = (deg + tDeg) / 2 + (Math.abs(((tDeg - deg) % 360 + 540) % 360 - 180) > 180 ? 180 : 0);
         const rc = Math.max(centreNow / 2 + 40, R * 0.45);
         const [mx, my] = polar(cx, cy, rc, mid);
-        d = `M ${f(ox)} ${f(oy)} Q ${f(mx)} ${f(my)} ${f(tx)} ${f(ty)}`;
+        d = `M ${round2(ox)} ${round2(oy)} Q ${round2(mx)} ${round2(my)} ${round2(tx)} ${round2(ty)}`;
       }
       const hostile = rel.weight < 0;
       const [bx, by] = polar(cx, cy, R - 36, tDeg);
       if (!rebuild) {
         for (const el of relG.querySelectorAll(`[data-rel="${rel.id}"]`)) {
-          if (el.tagName.toLowerCase() === 'circle') { el.setAttribute('cx', f(bx)); el.setAttribute('cy', f(by)); } else el.setAttribute('d', d);
+          if (el.tagName.toLowerCase() === 'circle') { el.setAttribute('cx', round2(bx)); el.setAttribute('cy', round2(by)); } else el.setAttribute('d', d);
         }
         continue;
       }
@@ -271,8 +271,8 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
       order += 1;
       relG.appendChild(svg('path', { d, class: `orr-bloom orr-crestorbit__rel-bloom orr-draw${hostile ? ' is-hostile' : ''}`, 'stroke-width': 8, pathLength: 1, style: delay, 'data-rel': rel.id }));
       relG.appendChild(svg('path', { d, class: `orr-core orr-crestorbit__rel orr-draw${hostile ? ' is-hostile' : ''}`, 'stroke-width': 1.8, pathLength: 1, style: delay, 'data-rel': rel.id }));
-      relG.appendChild(svg('circle', { cx: f(bx), cy: f(by), r: 6.5, class: `orr-crestorbit__rel-beadbloom${hostile ? ' is-hostile' : ''}`, style: delay, 'data-rel': rel.id }));
-      relG.appendChild(svg('circle', { cx: f(bx), cy: f(by), r: 3.2, class: `orr-crestorbit__rel-bead${hostile ? ' is-hostile' : ''}`, style: delay, 'data-rel': rel.id }));
+      relG.appendChild(svg('circle', { cx: round2(bx), cy: round2(by), r: 6.5, class: `orr-crestorbit__rel-beadbloom${hostile ? ' is-hostile' : ''}`, style: delay, 'data-rel': rel.id }));
+      relG.appendChild(svg('circle', { cx: round2(bx), cy: round2(by), r: 3.2, class: `orr-crestorbit__rel-bead${hostile ? ' is-hostile' : ''}`, style: delay, 'data-rel': rel.id }));
     }
     host.classList.toggle('has-relations', related.size > 0);
     for (const [id, el] of crestEls) el.classList.toggle('is-related', related.has(id));
@@ -296,12 +296,12 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
     const deg = (360 * i) / data.items.length;
     const [x0, y0] = polar(cx, cy, centreNow / 2 + 18, deg);
     const [x1, y1] = polar(cx, cy, R - cs / 2 - 13, deg);
-    previewPath.setAttribute('d', `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+    previewPath.setAttribute('d', `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
     previewPath.classList.add('is-on');
     const [sx, sy] = polar(cx, cy, R, deg);
-    previewSeat.setAttribute('cx', f(sx));
-    previewSeat.setAttribute('cy', f(sy));
-    previewSeat.setAttribute('r', f(cs / 2 + 11));
+    previewSeat.setAttribute('cx', round2(sx));
+    previewSeat.setAttribute('cy', round2(sy));
+    previewSeat.setAttribute('r', round2(cs / 2 + 11));
     previewSeat.classList.add('is-on');
   }
 
@@ -403,7 +403,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
         : arcD(cx, cy, R, 0, 360);
       rings.appendChild(svg('path', { d: ringD, class: 'orr-band orr-crestorbit__ring' }));
       rings.appendChild(svg('path', { d: ringD, class: 'orr-edge orr-crestorbit__ring' }));
-      const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${f(cx)}px ${f(cy)}px; --orr-drift-s:720s` });
+      const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${round2(cx)}px ${round2(cy)}px; --orr-drift-s:720s` });
       // the drift field runs inside the crests, under the arm, where it cuts no figure and no name
       drift.appendChild(svg('path', { d: ticksD(cx, cy, R - cs / 2 - 12, 56, { len: 3, major: 4, majorLen: 8, inward: true }), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .26)' }));
       rings.appendChild(drift);
@@ -448,7 +448,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
         arcs.appendChild(svg('path', { d: arcD(x, y, r, -50, 50), class: 'orr-edge orr-crestorbit__ghost' }));
         // the zero tick on every crest: the arc's direction reads against it
         const [zx0, zy0] = polar(x, y, r - 2, 0); const [zx1, zy1] = polar(x, y, r + 4, 0);
-        arcs.appendChild(svg('path', { d: `M ${f(zx0)} ${f(zy0)} L ${f(zx1)} ${f(zy1)}`, class: 'orr-core orr-crestorbit__zero', 'stroke-width': 2 }));
+        arcs.appendChild(svg('path', { d: `M ${round2(zx0)} ${round2(zy0)} L ${round2(zx1)} ${round2(zy1)}`, class: 'orr-core orr-crestorbit__zero', 'stroke-width': 2 }));
         if (steps || Math.abs(pos) > 0.05) {
           const cls = item.hostile ? 'orr-crestorbit__standing orr-crestorbit__standing--against' : 'orr-crestorbit__standing';
           const d = rep < 0 ? arcD(x, y, r, -sweep, 0) : arcD(x, y, r, 0, sweep);
@@ -489,8 +489,8 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
         figure.textContent = rep === 0 ? '' : (rep > 0 ? `+${rep}` : `−${Math.abs(rep)}`);
         figure.classList.toggle('is-against', !!item.hostile);
         figure.classList.toggle('is-zero', rep === 0);
-        btn.style.left = `${f(x)}px`;
-        btn.style.top = `${f(y)}px`;
+        btn.style.left = `${round2(x)}px`;
+        btn.style.top = `${round2(y)}px`;
         // the words face outward: above at the top of the ring, below at the foot, beside on the flanks
         const side = deg < 14 || deg > 346 ? 'north' : deg > 166 && deg < 194 ? 'south' : deg <= 180 ? 'east' : 'west';
         for (const s of ['north', 'south', 'east', 'west']) btn.classList.toggle(`is-${s}`, s === side);
@@ -668,11 +668,11 @@ export function standingScaleSvg({ rep = 0, tiers = [], aggro = -150, width = 52
   let out = `<svg class="orr-svg${compact ? ' is-compact' : ''}" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false">`;
   out += `<path class="orr-band orr-standing__rule" d="M ${x0} ${y} L ${x1} ${y}"/>`;
   out += `<path class="orr-edge orr-standing__rule" d="M ${x0} ${y} L ${x1} ${y}"/>`;
-  out += `<path class="orr-core orr-standing__hostile" d="M ${x0} ${y} L ${f(xAt(aggroPos))} ${y}" stroke-width="3"/>`;
+  out += `<path class="orr-core orr-standing__hostile" d="M ${x0} ${y} L ${round2(xAt(aggroPos))} ${y}" stroke-width="3"/>`;
   // minor ticks every 25 points of standing: their density shows each tier's true width
   let fine = '';
   const repMin = tiers.length ? tiers[0].min : -REP_CAP;
-  for (let v = Math.ceil(repMin / 25) * 25; v <= REP_CAP; v += 25) { if (tiers.some((t) => t.min === v)) continue; const x = xAt(posOf(v)); fine += `M ${f(x)} ${y + 1} L ${f(x)} ${y + 5.5} `; }
+  for (let v = Math.ceil(repMin / 25) * 25; v <= REP_CAP; v += 25) { if (tiers.some((t) => t.min === v)) continue; const x = xAt(posOf(v)); fine += `M ${round2(x)} ${y + 1} L ${round2(x)} ${y + 5.5} `; }
   out += `<path class="orr-tick" d="${fine}" style="stroke:rgb(236 230 216 / .3)"/>`;
   out += '<!--pin-->';
   // rung ticks stand where the tier values do (every rung opens on a tier line), so the values step down under them
@@ -680,7 +680,7 @@ export function standingScaleSvg({ rep = 0, tiers = [], aggro = -150, width = 52
   tiers.forEach((t, i) => {
     const x = xAt(i);
     const hostile = t.min <= aggro;
-    out += `<path class="orr-core orr-standing__tick${Math.abs(t.min - aggro) < 1 ? ' orr-standing__tick--aggro' : ''}" d="M ${f(x)} ${y - 7} L ${f(x)} ${y + 8}" stroke-width="2"/>`;
+    out += `<path class="orr-core orr-standing__tick${Math.abs(t.min - aggro) < 1 ? ' orr-standing__tick--aggro' : ''}" d="M ${round2(x)} ${y - 7} L ${round2(x)} ${y + 8}" stroke-width="2"/>`;
     // a tier's name sits in the middle of its band (the tick is where the band begins)
     const name = String(t.name).toUpperCase();
     const anchor = 'middle';
@@ -694,31 +694,31 @@ export function standingScaleSvg({ rep = 0, tiers = [], aggro = -150, width = 52
       // the end names stand flush with the rule's own ends, so a long one never runs off the scale
       const end = i === 0 ? 'start' : i === tiers.length - 1 ? 'end' : anchor;
       const px = i === 0 ? x0 : i === tiers.length - 1 ? x1 : nx;
-      out += `<text class="orr-standing__name${i === current ? ' is-current' : ''}${hostile ? ' is-hostile' : ''}" x="${f(px)}" y="${py}" text-anchor="${end}">${part}</text>`;
+      out += `<text class="orr-standing__name${i === current ? ' is-current' : ''}${hostile ? ' is-hostile' : ''}" x="${round2(px)}" y="${py}" text-anchor="${end}">${part}</text>`;
     });
     // the boundary's value under its tick: a ruler is labelled like equipment
-    if (i > 0) out += `<text class="orr-standing__val${hostile ? ' is-hostile' : ''}" x="${f(x)}" y="${valY}" text-anchor="middle">${t.min > 0 ? '+' : t.min < 0 ? '\u2212' : ''}${Math.abs(t.min)}</text>`;
+    if (i > 0) out += `<text class="orr-standing__val${hostile ? ' is-hostile' : ''}" x="${round2(x)}" y="${valY}" text-anchor="middle">${t.min > 0 ? '+' : t.min < 0 ? '\u2212' : ''}${Math.abs(t.min)}</text>`;
   });
-  out += `<path class="orr-core orr-standing__tick" d="M ${f(xAt(n))} ${y - 7} L ${f(xAt(n))} ${y + 8}" stroke-width="2"/>`;
+  out += `<path class="orr-core orr-standing__tick" d="M ${round2(xAt(n))} ${y - 7} L ${round2(xAt(n))} ${y + 8}" stroke-width="2"/>`;
   const xc = xAt(posOf(cur));
   // the pin: from the bracket line (when there is one) down through the rule; it runs behind the names
   const pinTop = brackets.length ? y - bracketOff : y - 8;
-  const pinD = `M ${f(xc)} ${pinTop} L ${f(xc)} ${y - 24} M ${f(xc)} ${y - 9} L ${f(xc)} ${y + 14}`;
+  const pinD = `M ${round2(xc)} ${pinTop} L ${round2(xc)} ${y - 24} M ${round2(xc)} ${y - 9} L ${round2(xc)} ${y + 14}`;
   let pin = `<path class="orr-bloom orr-standing__cursor-bloom" d="${pinD}" stroke-width="10"/>`;
   pin += `<path class="orr-core orr-standing__cursor" d="${pinD}" stroke-width="2.4"/>`;
-  pin += `<path d="M ${f(xc - 4)} ${y + 18} L ${f(xc)} ${y + 14} L ${f(xc + 4)} ${y + 18}" class="orr-core orr-standing__cursor" stroke-width="1.8" fill="none"/>`;
+  pin += `<path d="M ${round2(xc - 4)} ${y + 18} L ${round2(xc)} ${y + 14} L ${round2(xc + 4)} ${y + 18}" class="orr-core orr-standing__cursor" stroke-width="1.8" fill="none"/>`;
   // dimension brackets: a line between two points of the rule with a drop at each end and the distance riding it
   brackets.forEach((b) => {
     const xa = xAt(posOf(b.from)); const xb = xAt(posOf(b.to));
     const lo = Math.min(xa, xb); const hi = Math.max(xa, xb);
     const yb = y - bracketOff;
     if (hi - lo < 1) return;
-    pin += `<path class="orr-core orr-standing__bracket" d="M ${f(lo)} ${yb} L ${f(hi)} ${yb} M ${f(lo)} ${yb} L ${f(lo)} ${yb + 5} M ${f(hi)} ${yb} L ${f(hi)} ${yb + 5}" stroke-width="1.5"/>`;
+    pin += `<path class="orr-core orr-standing__bracket" d="M ${round2(lo)} ${yb} L ${round2(hi)} ${yb} M ${round2(lo)} ${yb} L ${round2(lo)} ${yb + 5} M ${round2(hi)} ${yb} L ${round2(hi)} ${yb + 5}" stroke-width="1.5"/>`;
     // a label sits outward from the cursor when asked (two brackets meeting at the cursor never overprint)
     const ba = b.anchor === 'start' ? 'start' : b.anchor === 'end' ? 'end' : 'middle';
     // 14px clears the cursor's 10px bloom, so two labels meeting at it keep a readable gutter
     const bx = ba === 'start' ? lo + 14 : ba === 'end' ? hi - 14 : (lo + hi) / 2;
-    pin += `<text class="orr-standing__rep orr-standing__bracket-n" x="${f(bx)}" y="${yb - 5}" text-anchor="${ba}">${String(b.label)}</text>`;
+    pin += `<text class="orr-standing__rep orr-standing__bracket-n" x="${round2(bx)}" y="${yb - 5}" text-anchor="${ba}">${String(b.label)}</text>`;
   });
   out = out.replace('<!--pin-->', pin);
   if (rungs.length) {
@@ -730,19 +730,19 @@ export function standingScaleSvg({ rep = 0, tiers = [], aggro = -150, width = 52
       const state = rung.state === 'reached' ? 'is-reached' : rung.state === 'sealed' ? 'is-sealed' : 'is-locked';
       if (!rungWords) {
         // a short screen: the rungs are ticks under the rule (reached ones in the light); the reading names the next
-        out += `<path class="orr-core orr-standing__rung-tick ${state}" d="M ${f(x)} ${y + 9} L ${f(x)} ${y + 15}" stroke-width="2"/>`;
+        out += `<path class="orr-core orr-standing__rung-tick ${state}" d="M ${round2(x)} ${y + 9} L ${round2(x)} ${y + 15}" stroke-width="2"/>`;
         return;
       }
       const rowY = y + rungTop + row * pitch;
       // the leader: down from the rule, a 45-degree elbow of 12px, the word after it
-      out += `<path class="orr-core orr-standing__rung-leader" d="M ${f(x)} ${y + 29} L ${f(x)} ${rowY - 15} L ${f(x + 12)} ${rowY - 3}" stroke-width="1.5"/>`;
-      out += `<text class="orr-standing__rung ${state}${Array.isArray(rung.detail) && rung.detail.length ? ' is-next' : ''}" x="${f(x + 15)}" y="${rowY}" text-anchor="start">${lines.map((l, li) => `<tspan x="${f(x + 15)}" dy="${li ? rungLead : 0}">${l}</tspan>`).join('')}</text>`;
+      out += `<path class="orr-core orr-standing__rung-leader" d="M ${round2(x)} ${y + 29} L ${round2(x)} ${rowY - 15} L ${round2(x + 12)} ${rowY - 3}" stroke-width="1.5"/>`;
+      out += `<text class="orr-standing__rung ${state}${Array.isArray(rung.detail) && rung.detail.length ? ' is-next' : ''}" x="${round2(x + 15)}" y="${rowY}" text-anchor="start">${lines.map((l, li) => `<tspan x="${round2(x + 15)}" dy="${li ? rungLead : 0}">${l}</tspan>`).join('')}</text>`;
       if (Array.isArray(rung.detail) && rung.detail.length) {
-        out += `<text class="orr-standing__rung-detail" x="${f(x + 15)}" y="${rowY + lines.length * rungLead + 4}" text-anchor="start">${rung.detail.map((l, li) => `<tspan x="${f(x + 15)}" dy="${li ? 11 : 0}">${String(l)}</tspan>`).join('')}</text>`;
+        out += `<text class="orr-standing__rung-detail" x="${round2(x + 15)}" y="${rowY + lines.length * rungLead + 4}" text-anchor="start">${rung.detail.map((l, li) => `<tspan x="${round2(x + 15)}" dy="${li ? 11 : 0}">${String(l)}</tspan>`).join('')}</text>`;
       }
     });
   } else {
-    out += `<text class="orr-standing__rep" x="${f(xc)}" y="${y + 32}" text-anchor="middle">${cur > 0 ? '+' : ''}${cur}</text>`;
+    out += `<text class="orr-standing__rep" x="${round2(xc)}" y="${y + 32}" text-anchor="middle">${cur > 0 ? '+' : ''}${cur}</text>`;
   }
   out += `</svg>`;
   return `<div class="orr-standing${rungs.length && !rungWords ? ' is-rung-ticks' : ''}" style="height:${h}px">${out}</div>`;

@@ -19,6 +19,7 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { save } from '../src/save/saveSystem.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 // PQ-170.01 — "station growth and dependency". Two vision promises with no system before this:
 //   (1) a station gains an authored module because of PLAYER-supplied throughput (market sells and
@@ -423,23 +424,6 @@ test('a relay that goes cold loses its patrol at once, without waiting out the d
 // ── harnesses ─────────────────────────────────────────────────────────────────────────────────
 
 function round4(value) { return Math.round(value * 10000) / 10000; }
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeEconomyStub(priceTable = {}) {
   return {

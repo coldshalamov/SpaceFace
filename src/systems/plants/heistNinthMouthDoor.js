@@ -5,6 +5,7 @@
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_NINTH_COMPLETED = 'jobs13:ninthDoor:completed';
 
@@ -18,10 +19,6 @@ export const J13_NINTH_TUNING = Object.freeze({
   relicCollectWu: 70,
   relicTowClearWu: 220,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const heistNinthMouthDoor = {
   modes: ['flight'],
@@ -52,7 +49,7 @@ export const heistNinthMouthDoor = {
 
     if (!this._spawned) {
       if (state.world.ninthMouthDoorOpened === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const door = this.helpers.spawnEntity({
@@ -86,8 +83,8 @@ export const heistNinthMouthDoor = {
       }
       relic.pos.x += relic.vel.x * dt;
       relic.pos.z += relic.vel.z * dt;
-      const recovered = dist(player.pos, relic.pos) <= T.relicCollectWu
-        || dist(relic.pos, T.anchor) >= T.relicTowClearWu;
+      const recovered = distXZDefaulted(player.pos, relic.pos) <= T.relicCollectWu
+        || distXZDefaulted(relic.pos, T.anchor) >= T.relicTowClearWu;
       if (recovered) {
         this._done = true;
         state.world.ninthMouthDoorOpened = true;
@@ -124,7 +121,7 @@ export const heistNinthMouthDoor = {
     door.pos.x += door.vel.x * dt;
     door.pos.z += door.vel.z * dt;
 
-    if (!this._opened && dist(door.pos, T.anchor) >= T.slideWu) {
+    if (!this._opened && distXZDefaulted(door.pos, T.anchor) >= T.slideWu) {
       this._opened = true;
       if (door.data) door.data.sealed = false;
       if (this.bus) {

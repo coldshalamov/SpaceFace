@@ -23,16 +23,14 @@
 //
 // Sprites spawn through vfx.js's normal admission; no new pool, clock or randomness.
 
+import { clamp01 } from '../../core/math.js';
+
 /** Sprite admission priority — the tell/information band. */
 export const GHOST_RESOLVE_PRIORITY = 0.55;
 
 const HOLO_RGB = Object.freeze([0.73, 0.86, 1.0]);    // the optic family's pale holo blue
 const SNAP_RGB = Object.freeze([0.9, 0.95, 1.0]);     // white-hot harden core
 const MELT_RGB = Object.freeze([0.55, 0.68, 0.86]);   // the dimmer dissolve
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 function css(rgb) {
   const c = (v) => Math.round(clamp01(Number(v) || 0) * 255);

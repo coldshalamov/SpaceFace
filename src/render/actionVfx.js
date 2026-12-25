@@ -13,6 +13,7 @@ import { isTumbling } from '../combat/tumbleStatus.js';
 import { chooseActionSlotVictim } from '../presentation/telegraphPriority.js';
 import { worldNowFor } from './worldFrame.js';
 import { accessFlags } from './phaseBlinkLifecycle.js';
+import { finite } from '../core/math.js';
 
 const recipe=(verb,color,life=.65,extra={})=>Object.freeze({verb,life,
   primitive:actionPrimitiveForVerb(verb),continuous:verb==='repair'||verb==='transfer',...extra,
@@ -70,7 +71,6 @@ export const ACTION_VFX_RECIPES=Object.freeze({
   ...additional,
 });
 export const ACTION_VFX_EVENTS=Object.freeze(Object.keys(ACTION_VFX_RECIPES));
-const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 // attackRun / alphaStrike are the legacy attack tactic's aim line. The tactic deletes
 // _attackTelegraph when it aborts (target gone, retreat, state change). Recipe life would
 // keep that line after the intent is gone. A live-path startup tell has no such record:
@@ -134,7 +134,7 @@ export class ActionVfx {
     this.batch=new SweptSurfaceBatch(scene,{capacity:256,name:'SF_ActionAnswers',fieldVolume:true});
     this.mesh=this.batch.mesh;this.toLocal=toLocal;
     this.particles=new ForceParticleFlow(this.mesh,{capacity:192});
-    this.particleOptions={reducedMotion:false,reducedFlash:false};
+    this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.anchor={x:0,z:0};this.origin={x:0,z:0};this.socketWorld=new THREE.Vector3();
     this.bodyBounds=new THREE.Box3();this.bodyCenter=new THREE.Vector3();
@@ -442,7 +442,7 @@ export class ActionVfx {
         }
       }
     }
-    this.batch.end();this.mesh.visible=this.batch.count>0||this.particles.live>0;return this.live;
+    this.composer.endFrame();return this.live;
   }
   inspect(){return {schema:'spaceface.action-primitives.v1',time:this.time,active:this.live,
     surfaces:this.batch.count,particles:this.particles.live,capacity:this.slots.length,

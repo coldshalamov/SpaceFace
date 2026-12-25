@@ -18,6 +18,7 @@ import { hash32 } from '../core/rng.js';
 import { localPortraitForContact } from './localPortraits.js';
 import { DENIABLE_PAY_SCALE, deniableAmbushChance } from './economyContractTemplates.js';
 import { boldAmbushChance } from './deniableAftermath.js';
+import { numberOr } from '../core/math.js';
 
 // ── trust ────────────────────────────────────────────────────────────────────────────────────
 export const FENCE_TRUST_MIN = -3;
@@ -292,10 +293,6 @@ export function fenceContactId(fence) {
 }
 
 // ── the ledger (read-only here; the fence desk is the one writer) ────────────────────────────
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 function text(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -305,32 +302,30 @@ export function sanitizeFenceRoute(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const status = raw.status === 'running' || raw.status === 'pending' ? raw.status : null;
   if (!status) return null;
-  const leg = Math.min(FENCE_ROUTE_LEGS, Math.max(1, Math.floor(finite(raw.leg, 1))));
+  const leg = Math.min(FENCE_ROUTE_LEGS, Math.max(1, Math.floor(numberOr(raw.leg, 1))));
   return {
     status,
     leg,
     missionId: text(raw.missionId),
     destStationId: text(raw.destStationId),
     pendingStationId: text(raw.pendingStationId),
-    sinceEpoch: Math.floor(finite(raw.sinceEpoch)),
+    sinceEpoch: Math.floor(numberOr(raw.sinceEpoch)),
   };
 }
 
 export function sanitizeFenceRow(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const ask = src.lastAsk && typeof src.lastAsk === 'object' ? src.lastAsk : null;
   return {
     met: src.met === true,
     trust: clampTrust(src.trust),
-    jobsDone: Math.max(0, Math.floor(finite(src.jobsDone))),
-    jobsLost: Math.max(0, Math.floor(finite(src.jobsLost))),
-    burnedUntilEpoch: Math.floor(finite(src.burnedUntilEpoch)),
+    jobsDone: Math.max(0, Math.floor(numberOr(src.jobsDone))),
+    jobsLost: Math.max(0, Math.floor(numberOr(src.jobsLost))),
+    burnedUntilEpoch: Math.floor(numberOr(src.burnedUntilEpoch)),
     lastOutcome: text(src.lastOutcome),
-    lastChangeEpoch: Math.floor(finite(src.lastChangeEpoch)),
-    lastTipEpoch: src.lastTipEpoch == null ? null : Math.floor(finite(src.lastTipEpoch)),
+    lastChangeEpoch: Math.floor(numberOr(src.lastChangeEpoch)),
+    lastTipEpoch: src.lastTipEpoch == null ? null : Math.floor(numberOr(src.lastTipEpoch)),
     routeDone: src.routeDone === true,
     route: sanitizeFenceRoute(src.route),
-    lastAsk: ask ? { kind: text(ask.kind), ok: ask.ok === true, reason: text(ask.reason) } : null,
   };
 }
 

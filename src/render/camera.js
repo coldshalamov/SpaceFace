@@ -11,7 +11,7 @@ import { presentedAlpha, readPresentedRot } from './presentedFrameRecord.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
 import { screenShakeScale } from './feel.js';
-import { damp } from '../core/math.js';
+import { damp, finiteOr } from '../core/math.js';
 import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
@@ -390,10 +390,6 @@ export function stepPhotoFreeCamera(photo, input, dt) {
 // critically damped spring glides to (stepCameraFraming).
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
 // (OVERHEAD_TILT_DEG, 50° vertical FOV, offset (0, D*sin(tilt), -D*cos(tilt))). Studio beauty cameras do not count.
-
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function readPlayerEntity(state) {
   const entities = state && state.entities;

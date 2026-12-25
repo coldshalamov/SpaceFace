@@ -2,6 +2,7 @@
 // still runs on bodyDamageTier > 0 even when there are no supported wounds.
 import { sleepingHull } from './bodyHitRead.js';
 import { projectDamagePoint, woundSeat } from './damagedPortVfx.js';
+import { finite, clamp01 } from '../../core/math.js';
 
 const hosts = new WeakMap();
 function hostFor(slot) {
@@ -17,24 +18,16 @@ export const WOUND_AGE_HALF_S = 9;
 // Wounds planned per hull per query — the emitter walks them round-robin.
 export const WOUND_SMOKE_MAX = 3;
 
-function num(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
 /** Smoke gain of one wound: severity weighted by youth, 0..1. No allocation. */
 export function woundHeat(slot, now) {
   if (!slot) return 0;
   const host = hostFor(slot);
   // Surface metal can stay hot at full hull. Only woundSeat can authorize a vent.
   if (host && (sleepingHull(host.hull, true) || host.life !== host.hull.occupantGeneration)) return 0;
-  const age = Math.max(0, num(now) - num(slot.born));
+  const age = Math.max(0, finite(now) - finite(slot.born));
   if (age >= WOUND_METAL_HEAT_S) return 0;
   const youth = 1 / (1 + age / WOUND_AGE_HALF_S);
-  return clamp01(num(slot.severity)) * (0.45 + 0.55 * youth);
+  return clamp01(finite(slot.severity)) * (0.45 + 0.55 * youth);
 }
 
 /**
@@ -83,7 +76,7 @@ export function woundWorldPoint(slot, hull, out, runtime = null, row = null) {
   }
   host.runtime = runtime;
   out.subsystemId = woundSeat(slot, hull, runtime);
-  return projectDamagePoint(out, hull, num(slot.lx), num(slot.lz), row);
+  return projectDamagePoint(out, hull, finite(slot.lx), finite(slot.lz), row);
 }
 
 export function resolveWoundBeat(slot, now, out = {}) {
@@ -95,7 +88,7 @@ export function resolveWoundBeat(slot, now, out = {}) {
   out.g = 0.24;
   out.b = 0.26;
   if (!slot || heat <= 0) return out;
-  const age = Math.max(0, num(now) - num(slot.born));
+  const age = Math.max(0, finite(now) - finite(slot.born));
   const host = hostFor(slot);
   if (!host) return out;
   out.subsystemId = woundSeat(slot, host.hull, host.runtime);
@@ -105,9 +98,9 @@ export function resolveWoundBeat(slot, now, out = {}) {
   // particle pool's spark band so tinted smoke never reads as a spark.
   const VAPOR_FLOOR = 0.30;
   const VAPOR_SPAN = 0.34;
-  out.r = VAPOR_FLOOR + VAPOR_SPAN * clamp01(num(slot.wr));
-  out.g = VAPOR_FLOOR + VAPOR_SPAN * clamp01(num(slot.wg));
-  out.b = VAPOR_FLOOR + VAPOR_SPAN * clamp01(num(slot.wb));
+  out.r = VAPOR_FLOOR + VAPOR_SPAN * clamp01(finite(slot.wr));
+  out.g = VAPOR_FLOOR + VAPOR_SPAN * clamp01(finite(slot.wg));
+  out.b = VAPOR_FLOOR + VAPOR_SPAN * clamp01(finite(slot.wb));
   return out;
 }
 
@@ -129,14 +122,14 @@ export function resolveWoundMetalHeat(slot, now, out = {}) {
   out.gain01 = 0;
   out.colorHex = 0x94897b;
   if (!slot || slot.wr == null || (hostFor(slot) && !woundHeat(slot, now))) return out;
-  const age = Math.max(0, num(now) - num(slot.born));
+  const age = Math.max(0, finite(now) - finite(slot.born));
   if (age >= WOUND_METAL_HEAT_S) return out;
   out.gain01 = clamp01(1 - age / WOUND_METAL_HEAT_S);
   // Incandescent base mixed toward the striking weapon's own color — the fragment is metal at
   // the breach's temperature, not painted glass, so the tint never owns more than half the mix.
-  const r = 1.0 + (clamp01(num(slot.wr)) - 1.0) * 0.45;
-  const g = 0.84 + (clamp01(num(slot.wg)) - 0.84) * 0.45;
-  const b = 0.58 + (clamp01(num(slot.wb)) - 0.58) * 0.45;
+  const r = 1.0 + (clamp01(finite(slot.wr)) - 1.0) * 0.45;
+  const g = 0.84 + (clamp01(finite(slot.wg)) - 0.84) * 0.45;
+  const b = 0.58 + (clamp01(finite(slot.wb)) - 0.58) * 0.45;
   const ri = Math.round(Math.min(1, Math.max(0, r)) * 255);
   const gi = Math.round(Math.min(1, Math.max(0, g)) * 255);
   const bi = Math.round(Math.min(1, Math.max(0, b)) * 255);

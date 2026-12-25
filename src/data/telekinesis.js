@@ -10,6 +10,7 @@
 // (src/systems/telekinesis.js) applies these at fire time; the renderer and HUD call the SAME
 // functions, so what lights up is exactly what gets thrown.
 
+import { numberOr as finite } from '../core/math.js';
 import { couplingScale } from '../core/fields/fieldKernel.js';
 import { pilotHas, activePilotRecord } from './pilotRecord.js';
 import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_MIND_ID, pilotRankIn } from './swarmRanks.js';
@@ -122,11 +123,6 @@ export const TELEKINESIS_LEVELS = Object.freeze([
   Object.freeze({ level: 4, deltaV: 540, cap: 820 }),
   Object.freeze({ level: 5, deltaV: 680, cap: 920 }),
 ]);
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 export function telekinesisLevelRow(level) {
   const index = Math.max(1, Math.min(TELEKINESIS_LEVELS.length, Math.trunc(finite(level, 1)))) - 1;

@@ -14,14 +14,14 @@ import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../comb
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
-import { markDirty, isDirty, hasDirty, DIRTY } from '../core/dirtyJournal.js';
+import { markDirty, hasDirty, DIRTY } from '../core/dirtyJournal.js';
 import { weakPointForEntity, isHitInWeakArc } from '../data/weakPoints.js';
 import { buildDefeatReceipt, buildRecoveryPlan, lawfulStationInSector,
   liveStationPosition } from '../combat/playerDefeat.js';
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { DEFEAT_STREAK_WINDOW_S, defeatMercyScale } from '../data/difficulty.js';
 import { newPilotSwarmScale } from '../data/swarmFeelProfile.js';
-import { isHostileToPlayer } from './scanner.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -785,10 +785,10 @@ export const combat = {
     for (const entity of chargeCellBodies(state)) {
       const cell = entity.alive && chargeCellData(entity);
       if (!cell || !entity.pos || state.simTime < cell.collectAfter
-        || state.simTime >= entity.data.despawnAt || chargeCellAttached(state, entity.id)) continue;
+        || state.simTime >= entity.data.despawnAt) continue;
       const dx = player.pos.x - entity.pos.x, dz = player.pos.z - entity.pos.z;
       const radius = player.radius + entity.radius;
-      if (!(dx * dx + dz * dz <= radius * radius)) continue;
+      if (!(dx * dx + dz * dz <= radius * radius) || chargeCellAttached(state, entity.id)) continue;
       const chargeRestored = Math.min(cell.charge, player.capMax - player.cap);
       if (!(chargeRestored > 0)) break;
       // Retire before publishing feedback, so reentrant update/event delivery cannot pay twice.
@@ -1531,35 +1531,26 @@ export const combat = {
     let needsService = false;
     for (const e of ships) {
       if (e.type !== 'ship' || !e.alive) continue;
-      // Fitted module energyDraw — summed by getDerivedStats into derived.continuousDrain — is a
-      // continuous tax on the same capacitor the guns spend. The outfitting forecast ("Continuous
-      // module draw exceeds capacitor regeneration", the trigger-time readout) is enforced here:
-      // a power-hungry fit bleeds charge even while nothing fires, and an honest one recharges
-      // slower by exactly the advertised amount. Reactor damage scales only the regen half — the
-      // modules still draw. A negative draw is a generator feeding the same line. NPC hulls
-      // mount no powered fittings (drain 0), so their path is unchanged; hulls without a
-      // derived block read as zero draw.
-      const capDrain = e.capMax > 0
-        ? Number(e.data && e.data.derived && e.data.derived.continuousDrain) || 0
-        : 0;
-      const capNetRate = e.capMax > 0
-        ? (e.capRegen || 0)
-            * (this.kernel ? this.kernel.capRegenMultiplier(e.id) : 1)
-            * (e.id === state.playerId ? WEAPON_CAP_REGEN_MULT : 1)
-            - capDrain
-        : 0;
-      // A starving fit still counts as needing service while it bleeds — the quiet latch must not
-      // freeze a capacitor mid-discharge. A capacitor that can no longer move (empty or full at
-      // its equilibrium) stops being work, the same honesty the old cap<capMax check had.
-      const capWorking = e.capMax > 0
-        && ((capNetRate > 0 && e.cap < e.capMax) || (capNetRate < 0 && e.cap > 0));
-      const regenerating = (e.shieldMax > 0 && e.shield < e.shieldMax)
-        || capWorking
-        || !!(e.flags && e.flags.invuln);
-      if (regenerating) needsService = true;
-      if (!regenerating && !isDirty(state, e.id, DIRTY.COMBAT | DIRTY.POSE)) continue;
-      if (e.flags && e.flags.invuln && e._invulnUntil != null && state.simTime >= e._invulnUntil) e.flags.invuln = false;
-      if (e.shieldMax > 0 && e.shield < e.shieldMax && state.simTime - (e.lastDamageT || -1e9) >= (e.shieldRegenDelay || 3)
+      // Reactor damage scales regeneration, never fitted drain. The kernel
+      // multiplier is nonnegative, so a full undrained bank can't change.
+      // A draining fit still needs its exact rate even on the first full tick.
+      const max = e.capMax;
+      let capNetRate = 0;
+      if (max > 0) {
+        const drain = Number(e.data?.derived?.continuousDrain) || 0;
+        const regen = e.capRegen || 0;
+        if (e.cap < max || drain > 0 || regen < 0) {
+          capNetRate = regen * (this.kernel ? this.kernel.capRegenMultiplier(e.id) : 1)
+            * (e.id === state.playerId ? WEAPON_CAP_REGEN_MULT : 1) - drain;
+        }
+      }
+      const capWorking = capNetRate > 0 ? e.cap < max : capNetRate < 0 && e.cap > 0;
+      const shieldWorking = e.shieldMax > 0 && e.shield < e.shieldMax;
+      const invulnerable = e.flags?.invuln;
+      if (!shieldWorking && !capWorking && !invulnerable) continue;
+      needsService = true;
+      if (invulnerable && e._invulnUntil != null && state.simTime >= e._invulnUntil) e.flags.invuln = false;
+      if (shieldWorking && state.simTime - (e.lastDamageT || -1e9) >= (e.shieldRegenDelay || 3)
         * (e.id === state.playerId ? newPilotSwarmScale(state, 'shieldRegenDelay') : 1)) {
         const shieldWasDown = e.shield <= 0;
         e.shield = Math.min(e.shieldMax, e.shield + (e.shieldRegenRate || 0) * dt);

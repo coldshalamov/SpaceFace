@@ -7,12 +7,11 @@ import { powerBody } from './kit/powerVisualShared.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
 import { ActionPrimitiveComposer, createActionPrimitivePrecompileMesh } from './actionPrimitives.js';
 import { worldNowFor } from '../worldFrame.js';
+import { finite, finiteXZ } from '../../core/math.js';
 
 const TAU=Math.PI*2, CONTACTS=6, PIECES_PER_EVENT=24;
-const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
-const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 function seedOf(id,payload,mode){
   let h=2166136261;const value=String(id)+payload+mode;
   for(let i=0;i<value.length;i++)h=Math.imul(h^value.charCodeAt(i),16777619);
@@ -35,7 +34,7 @@ export class BombDetonationVfx {
     this.mesh=this.batch.mesh;this.particles=new ForceParticleFlow(this.mesh,{capacity:256});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.toLocal=toLocal;this.local={x:0,z:0};this.pose={pos:{}};
-    this.options={reducedMotion:false,reducedFlash:false};
+    this.options={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.burst={kind:'heat',x:0,y:.8,z:0,dx:1,dz:0,radius:10,seed:0,count:6,life:.6,strength:1,deferUpload:true};
     this.slots=Array.from({length:this.capacity},()=>({alive:false,id:null,event:null,mode:null,payload:null,
       x:0,y:0,z:0,angle:0,radius:1,born:0,life:1,seed:0,recipe:null,particlePulse:-1,
@@ -50,7 +49,7 @@ export class BombDetonationVfx {
   emit(event,p={},state={}){
     if(this.disposed||!BOMB_TRANSIENT_EVENTS.includes(event))return false;
     const payload=p.payloadId,base=Object.hasOwn(RECIPES,payload) && RECIPES[payload];
-    if(!base||!valid(p.pos))return false;
+    if(!base||!finiteXZ(p.pos))return false;
     const now=finite(worldNowFor(state),this.time);
     if(now<this.time){this.clear();this.time=now;}
     if(this.delivered.has(p))return true;
@@ -82,7 +81,7 @@ export class BombDetonationVfx {
     s.targetCount=0;s.directionCount=0;
     const hits=Array.isArray(p.hits)?p.hits:[];
     for(let i=0;i<hits.length&&s.targetCount<CONTACTS;i++){
-      const id=hits[i],body=powerBody(state,id,this.pose);if(!valid(body?.pos))continue;
+      const id=hits[i],body=powerBody(state,id,this.pose);if(!finiteXZ(body?.pos))continue;
       if(payload==='bomb_emp' && !['ship','drone','station'].includes(body.source.type))continue;
       let duplicate=false;for(let j=0;j<s.targetCount;j++)if(s.targets[j].id===id)duplicate=true;
       if(duplicate)continue;
@@ -112,7 +111,7 @@ export class BombDetonationVfx {
     let live=0;
     for(let i=0;i<s.targetCount;i++){
       const t=s.targets[i],body=powerBody(state,t.id,this.pose);
-      if(!valid(body?.pos)||(t.generation==null?body.source!==t.entity:body.generation!==t.generation))continue;
+      if(!finiteXZ(body?.pos)||(t.generation==null?body.source!==t.entity:body.generation!==t.generation))continue;
       const a=finite(body.rot),c=Math.cos(a),sn=Math.sin(a);
       t.x=body.pos.x+c*t.ox-sn*t.oz;t.z=body.pos.z+sn*t.ox+c*t.oz;
       // Retire the link itself, including its last coordinates, when a contact's life ends.
@@ -288,7 +287,7 @@ export class BombDetonationVfx {
       }
       this.live++;this._contacts(s,state);this.stats.contacts+=s.targetCount;this._draw(s,now,reduced,flash);
     }
-    this.batch.end();this.particles.publish();this.mesh.visible=this.batch.count>0||this.particles.live>0;
+    this.composer.endFrame();
     this.stats.live=this.live;this.stats.surfaces=this.batch.count;this.stats.particles=this.particles.live;
     return this.live;
   }

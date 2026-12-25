@@ -6,12 +6,12 @@ import { ManeuverPlanner } from '../ai/maneuver.js';
 import { ManeuverKind } from '../ai/contracts.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
-import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { redKitePhysicalBody } from '../data/redKiteBody.js';
 
-const owners = new WeakMap();
+import { redKiteOwners as owners, redKitePresentation } from './convoyMotionRead.js';
+import { distXZ } from '../core/math.js';
+export { redKitePresentation };
 const pose = e => ({ x: e.pos.x, z: e.pos.z });
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const ACTIVE = new Set(['countdown', 'race']);
 export const RED_KITE_LAUNCH = Object.freeze({ x: RED_KITE_START.x + 75, z: RED_KITE_START.z });
 
@@ -122,10 +122,10 @@ export const redKite = {
   _scan(p) {
     const player = this._player();
     if (this._restoring || this.state.mode !== 'flight' || !player || p?.source !== 'player-scanner'
-      || p.scannerId !== player.id || !p.pos || distance(p.pos, player.pos) > 2) return;
+      || p.scannerId !== player.id || !p.pos || distXZ(p.pos, player.pos) > 2) return;
     const target = this.state.entities.get(this.state.player.targetId);
     if (!target?.alive || (target !== this._currentCourier() && target !== this._marks.get('poi_red_kite_start'))
-      || distance(player.pos, target.pos) > C.hailRange) return;
+      || distXZ(player.pos, target.pos) > C.hailRange) return;
     this.offer();
   },
   _obstruction(radius = C.gateRadius) {
@@ -136,7 +136,7 @@ export const redKite = {
     const ids = new Set([this.state.playerId, this._currentCourier()?.id].filter(id => id != null));
     return this.state.entityList.some(e => e.alive && e.type === 'ship' && !ids.has(e.id)
       && ids.has(e.data?.combat?.targetId) && e.data?.ai?.passive !== true
-      && distance(e.pos, this._player()?.pos || RED_KITE_START) < 1800);
+      && distXZ(e.pos, this._player()?.pos || RED_KITE_START) < 1800);
   },
   readiness() {
     const player = this._player(), courier = this._currentCourier();
@@ -144,8 +144,8 @@ export const redKite = {
     if (!this._memory.lineUsed) return { ok: false, reason: 'try your MassLine first' };
     if (ACTIVE.has(this._phase)) return { ok: false, reason: 'a relay is already running' };
     if (this._combatActive()) return { ok: false, reason: 'combat in the course' };
-    if (distance(player.pos, RED_KITE_START) > C.startRange || Math.hypot(player.vel.x, player.vel.z) > 12) return { ok: false, reason: 'slow at the timing buoy to start' };
-    if (!this._memory.courierDestroyed && (!courier || distance(courier.pos, RED_KITE_LAUNCH) > C.startRange || Math.hypot(courier.vel.x, courier.vel.z) > 12)) return { ok: false, reason: 'the courier is physically returning to the start' };
+    if (distXZ(player.pos, RED_KITE_START) > C.startRange || Math.hypot(player.vel.x, player.vel.z) > 12) return { ok: false, reason: 'slow at the timing buoy to start' };
+    if (!this._memory.courierDestroyed && (!courier || distXZ(courier.pos, RED_KITE_LAUNCH) > C.startRange || Math.hypot(courier.vel.x, courier.vel.z) > 12)) return { ok: false, reason: 'the courier is physically returning to the start' };
     const radius = Math.min(145, Math.max(C.gateRadius, (player.radius || 1) * 3));
     if (this._obstruction(radius)) return { ok: false, reason: 'a heavy body obstructs the surveyed corridor' };
     return { ok: true, player, courier, radius, hullClass: redKiteClass(player), solo: this._memory.courierDestroyed };
@@ -153,7 +153,7 @@ export const redKite = {
   offer() {
     if (this._restoring || this.state.world?.currentSectorId !== C.sectorId) return false;
     const player = this._player(), selected = this.state.entities.get(this.state.player?.targetId);
-    if (!player || distance(player.pos, selected?.pos || RED_KITE_START) > C.hailRange || ACTIVE.has(this._phase)) return false;
+    if (!player || distXZ(player.pos, selected?.pos || RED_KITE_START) > C.hailRange || ACTIVE.has(this._phase)) return false;
     if (!this._memory.met) { this._memory.met = true; this._say('offer'); }
     const ready = this.readiness();
     this.bus.emit('redKite:offer', { revision: this._revision, canStart: ready.ok, reason: ready.reason || 'READY', solo: this._memory.courierDestroyed,
@@ -226,7 +226,7 @@ export const redKite = {
       }
       const sidewaysSpeed = e.vel.x * -frame.nz + e.vel.z * frame.nx;
       const aligned = Math.cos(e.rot) * frame.nx + Math.sin(e.rot) * frame.nz;
-      if (!run.courierCrossing && distance(e.pos, approach) < 120 && Math.abs(across) < run.radius * .6
+      if (!run.courierCrossing && distXZ(e.pos, approach) < 120 && Math.abs(across) < run.radius * .6
         && Math.abs(sidewaysSpeed) < 8 && aligned > .95 && before < -75)
         run.courierCrossing = true;
       courseBrake = !run.courierCrossing && Math.hypot(e.vel.x, e.vel.z) > 12
@@ -267,7 +267,7 @@ export const redKite = {
       else if (this._combatActive()) this.abort('combat');
       else if (state.tick >= this._nextSafety && this._obstruction(run.radius)) this.abort('obstruction');
       else if (this._phase === 'countdown') {
-        if (distance(player.pos, RED_KITE_START) > C.startRange || Math.hypot(player.vel.x, player.vel.z) > 12) this.abort('left_start_early');
+        if (distXZ(player.pos, RED_KITE_START) > C.startRange || Math.hypot(player.vel.x, player.vel.z) > 12) this.abort('left_start_early');
         else if (state.tick >= run.countdownEnd) {
           this._phase = 'race'; run.startedTick = state.tick; run.previousPlayer = pose(player);
           run.previousCourier = run.courier ? pose(run.courier) : null; this._toast('Clock live — falling corner first. Choose your route.');
@@ -311,43 +311,8 @@ export const redKite = {
   destroy() { for (const off of this._subs || []) off(); owners.delete(this.state); this._planner?.byEntity.clear(); },
 };
 
-export function redKitePresentation(state, entity) {
-  if (!owners.has(state)) return readRedKiteMotionFrame(state, entity);
-  const owner = owners.get(state), physics = owner?.ctx.registry?.get('physics'), native = physics?._sg02;
-  const record = native?.records.get(entity?.id), age = state.tick - native?._simTick;
-  if (!owner || owner._memory.courierDestroyed || entity !== owner._currentCourier() || state.mode !== 'flight' || state.world?.currentSectorId !== C.sectorId
-    || physics?._diag?.backend !== 'rapier-dynamic' || physics._diag.sg02Ready !== true
-    || !physicsBodyNativeReady(entity) || record?.entity !== entity || !record.body
-    || record._postStepReadTick !== native.tick || !Number.isInteger(native._simTick) || age < 0 || age > 2) return null;
-  // Native ticks restart on Continue. Their current record and the last solved simulation
-  // tick establish freshness without turning on fleet-wide diagnostic telemetry.
-  const profile = resolveFlightProfile(entity, state), force = record.appliedForce;
-  const forward = force.x * Math.cos(entity.rot) + force.z * Math.sin(entity.rot);
-  const handoff = owner._handoff;
-  return { phase: owner._phase, tick: state.tick, ownerLife: entity.occupantGeneration,
-    throttle: Math.max(0, Math.min(1, forward / (profile.mass * profile.mainAccel))),
-    angularAcceleration: record.appliedTorque.y / (record.effectiveInertiaY || record.spec.inertiaY),
-    handoffReceipt: handoff && handoff.life === entity.occupantGeneration && Number.isInteger(handoff.atTick)
-      && handoff.atTick <= state.tick && state.tick - handoff.atTick <= 42 ? { ...handoff } : null };
-}
-
 function encodeRedKiteMotionFrame(actorId, frame) {
   if (!frame) return null;
   const raw = JSON.stringify({ v: 1, actorId, ...frame });
   return raw.length <= 4096 ? raw : null;
-}
-
-function readRedKiteMotionFrame(state, entity) {
-  if (state?.mode !== 'flight' || !entity?.alive) return null;
-  const raw = entity.redKiteMotionFrame;
-  if (typeof raw !== 'string' || raw.length > 4096) return null;
-  try {
-    const { v, actorId, ...frame } = JSON.parse(raw);
-    const age = state.tick - frame.tick;
-    if (v !== 1 || actorId !== entity.id || frame.ownerLife !== entity.occupantGeneration
-      || !Number.isSafeInteger(frame.tick) || !(age >= 0 && age <= 3)
-      || !Number.isFinite(frame.throttle) || !Number.isFinite(frame.angularAcceleration)) return null;
-    frame.tick = state.tick;
-    return frame;
-  } catch { return null; }
 }

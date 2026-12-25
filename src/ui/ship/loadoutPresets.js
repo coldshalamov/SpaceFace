@@ -1,14 +1,14 @@
-import { SHIPS } from '../../data/ships.js';
+import { numberOr as finite } from '../../core/math.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { hash32 } from '../../core/rng.js';
-import { getDerivedStats } from '../../systems/ships.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import { capabilityDefinitions } from './shipBandModels.js';
 import { counted } from '../numberFormat.js';
 
 
 export const LOADOUT_PRESET_CAP_PER_HULL = 6;
 
-const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
 
 const LABEL_TEXT_BY_KEY = Object.freeze({
   tow_and_swing: 'Tow & Swing',
@@ -51,11 +51,6 @@ const APPLY_REASON_LABELS = Object.freeze({
   invalid_preset: 'Preset data is invalid',
   hull_mismatch: 'Preset is for a different hull',
 });
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
 
 function asPresetFittings(value) {
   if (!Array.isArray(value)) return [];

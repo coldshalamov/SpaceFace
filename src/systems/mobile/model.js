@@ -1,3 +1,5 @@
+import { finite } from '../../core/math.js';
+
 /** Mobile intent only. No entities, velocity, RNG, DOM, or timers are mutated here. */
 export const TUNING = Object.freeze({
   deadzone: 0.12, exponent: 1.35, boostEnter: 1.38, boostExit: 1.16,
@@ -5,7 +7,6 @@ export const TUNING = Object.freeze({
   flickMinSpeed: 0.65, flickStraightness: 0.78, flickPulseS: 0.065,
 });
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 /** How far the two open-space contacts' separation must change before they pinch the camera. */
 export const PINCH_GESTURE_MIN_PX = 12;

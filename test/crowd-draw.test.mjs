@@ -23,13 +23,10 @@ import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { adventureTrafficVisualReserveRows } from '../src/runtime/adventureTrafficRecipes.js';
 import {
-  COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter,
-} from '../src/runtime/combatDrawPacket.js';
-import {
-  createRepresentativeCombatActorView, createRepresentativeCombatActorWriter,
-  REPRESENTATIVE_COMBAT_SCOPE, representativeCombatActorRecipe,
+  createRepresentativeCombatActorView, representativeCombatActorRecipe,
 } from '../src/runtime/representativeCombatActors.js';
 import { createScrapClearFlight, SCRAP_FLIGHT_CAP } from '../src/render/scrapClearFlight.js';
+import { createCombatTable } from './helpers/combatTableFeed.mjs';
 import { render, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame, classifyRenderEntity, beginRenderEntityFrame } from '../src/render/renderEntityFrame.js';
@@ -176,9 +173,11 @@ function liveScene(t, onMeshCreated, admit) {
     scene.add(mesh);
     assert.equal(owner._bindPresentationMesh(entity, mesh), true);
   }
-  function draw() {
+  function draw(contactOnlyId = null) {
     beginRenderEntityFrame(owner._entityFrame);
-    for (const [id, mesh] of owner._meshes) classifyRenderEntity(owner._entityFrame, state.entities.get(id), mesh);
+    for (const [id, mesh] of owner._meshes) {
+      classifyRenderEntity(owner._entityFrame, state.entities.get(id), mesh, id === contactOnlyId ? { contactOnly: true } : false);
+    }
     owner._foundrySet?.tintBodies(owner._entityFrame.shipAux);
     return owner._renderPostRoute(POST_PROCESS_ROUTE.GRAPH, scene, camera);
   }
@@ -187,18 +186,8 @@ function liveScene(t, onMeshCreated, admit) {
 
 function transferTraffic(entityList) {
   const source = { tick: 10, entityList, entities: new Map(entityList.map(e => [e.id, e])) };
-  const append = createRepresentativeCombatActorWriter();
-  const writer = createCombatDrawPacketWriter(null, { capacity: 32, attachmentCapacity: 0, cueCapacity: 0 });
-  const reader = createCombatDrawPacketReader();
-  assert.ok(writer.write({
-    epoch: 1, schema: COMBAT_DRAW_PACKET_SCHEMA, contentVersion: 1, scope: REPRESENTATIVE_COMBAT_SCOPE,
-    coverageTick: 10, gameplayCommit: 10, physicsCommit: 10, simTime: 10 / 60,
-    timeOrigin: 10000, monotonicMs: 1000 / 6, resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
-  }, columns => ({ rowCount: append(source, columns) })));
-  append.confirmPublication();
-  writer.returnCredit(reader.acceptTransfer(writer.takeTransfer()));
   const actors = createRepresentativeCombatActorView();
-  assert.ok(actors.apply(reader.read()));
+  assert.ok(actors.applyAccepted(createCombatTable().publish(source).combat));
   assert.equal(actors.byId.size, entityList.length);
   return { active: actors.active, epoch: actors.epoch, entities: actors.byId, owns: actors.owns };
 }
@@ -502,6 +491,30 @@ test('two hull batches and a repeated fitting share materials by carrier kind wh
   assert.notEqual(scene.children.find(m => m.isBatchedMesh).material, b.material);
 });
 
+test('off-camera contacts retain a culled native mesh and rejoin the ship batch on the first visible frame', t => {
+  const { scene, bind, draw } = liveScene(t);
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  const ships = [];
+  for (const id of [10, 11, 12]) {
+    const root = new THREE.Group();
+    root.position.x = id === 12 ? 580 : id;
+    root.add(new THREE.Mesh(geometry, material));
+    bind({ id, type: 'ship', occupantGeneration: 1, pos: root.position, data: {} }, root);
+    ships.push(root);
+  }
+  const before = draw();
+  const range = scene.children.find(m => m.isInstancedMesh);
+  const leaf = ships[2].children[0];
+  assert.equal(range.count, 3);
+  assert.deepEqual(draw(12).parts, before.parts, 'the same exact drawable remains available');
+  assert.equal(range.count, 2, 'the GPU does not process the contact in the uncullable batch');
+  assert.equal(leaf.layers.mask, 1);
+  assert.ok(leaf.frustumCulled);
+  assert.deepEqual(draw().parts, before.parts);
+  assert.equal(range.count, 3);
+  assert.equal(leaf.layers.mask, 0);
+});
+
 test('wreck fractures, private paint, glass and occupant reuse follow the bound graph', t => {
   const { state, scene, bind, owner, draw } = liveScene(t);
   const plate = new THREE.BoxGeometry();
@@ -530,6 +543,14 @@ test('wreck fractures, private paint, glass and occupant reuse follow the bound 
   const version = carrier.instanceMatrix.version;
   assert.equal(draw().calls, 5);
   assert.equal(carrier.instanceMatrix.version, version, 'stationary crowd poses stay resident');
+  const { root, body, joint } = salvage[0];
+  const projected = () => root.sfBody.draws.map(i => root.sfBody.nodes[i]);
+  assert.equal(projected().includes(body), false, 'the carrier removes the borrowed source from projection');
+  assert.ok(projected().includes(joint.children[1]), 'sorted glass remains direct');
+  body.layers.mask = 1;
+  assert.ok(projected()[0] === body && root.sfBody.orders[0] === joint, 'a cover restores original order and group');
+  body.layers.mask = 0;
+  assert.equal(projected().includes(body), false);
   salvage[0].joint.rotation.y = 0.85;
   salvage[1].body.material = steel.clone();
   salvage[1].body.material.color.setHex(0x702020);
@@ -846,6 +867,7 @@ test('only admitted rows borrow layers and a failed resize hands an unavailable 
   resident.castShadow = false;
   const direct = draw();
   assert.equal(direct.calls, 17);
+  assert.equal(first.parent.sfBody.draws.length, 1, 'loss of admission restores the direct submission list');
   assert.deepEqual(direct.parts, pending.parts);
   assert.deepEqual(draw(), direct);
   assert.deepEqual(writes, [0, 9], 'loss of the shadow gate returns the original mask once');

@@ -1,10 +1,9 @@
 // FidelityFX CAS reconstructs below-display-resolution content. Edge coverage
 // already comes from the illustrated scene resolve, independent of scaling.
-// The AMD headers are NOT rewritten: casHeaders.generated.js carries ffx_a.h byte-exact and
-// ffx_cas.h with exactly one documented ES3 uint-literal fix inside CasSetup (the CPU-side
-// function — see applyEs3Compat in scripts/build-cas-shader.mjs). CasSetup runs on CPU size/scale
-// transitions — its constants ride up as uvec4 uniforms, matching the header's
-// bit-cast contract.
+// The build extracts the active FP32 filter from AMD's sources. CasSetup runs
+// on size changes and passes the same bit-cast constants to both modes.
+import { ShaderMaterial, GLSL3 } from 'three';
+import { FULLSCREEN_VERT } from './post/fullscreenPass.js';
 import { FFX_A_H, FFX_CAS_H } from './casHeaders.generated.js';
 
 // AMD's documented default. 0 = recommended sharpness (lower ringing), 1 = maximum.
@@ -59,6 +58,30 @@ function floatToHalfBits(value) {
   return sign | (e << 10) | ((mantissa + 0x1000) >> 13);
 }
 
+export function createCasMaterial() {
+  return new ShaderMaterial({
+    uniforms: createCasUniforms(), vertexShader: FULLSCREEN_VERT, fragmentShader: CAS_FRAG,
+    glslVersion: GLSL3, depthTest: false, depthWrite: false, toneMapped: false,
+  });
+}
+
+// World and menus use the same reconstruction. Only resize changes CasSetup.
+export function drawCas(renderer, pass, material, source, inW, inH, outW, outH, target) {
+  const u = material.uniforms;
+  const size = u.uInputSize;
+  if (size.value[0] !== inW || size.value[1] !== inH || size.outW !== outW || size.outH !== outH) {
+    applyCasSetup(u, CAS_SHARPNESS, inW, inH, outW, outH);
+    size.outW = outW;
+    size.outH = outH;
+  }
+  u.tSrc.value = source;
+  try {
+    return pass.render(renderer, material, target);
+  } finally {
+    u.tSrc.value = null;
+  }
+}
+
 export function createCasUniforms() {
   return {
     tSrc: { value: null },
@@ -88,26 +111,7 @@ export function applyCasSetup(uniforms, sharpness, inW, inH, outW, outH) {
 }
 
 // --- Fragment shader -------------------------------------------------------------
-// Assembly order per vendor/fidelityfx-cas/README.md: A_GPU/A_GLSL defines, ffx_a.h,
-// CasLoad (integer texelFetch, edge-clamped — the documented injection seam), no-op
-// CasInput, ffx_cas.h, then a fullscreen main() selecting the two literal CasFilter modes.
 export const CAS_FRAG = /* glsl */`
-#define A_GPU 1
-#define A_GLSL 1
-// WebGL2 GLSL ES 3.00 lacks the ES 3.10 bitfield builtins that ABfe/ABfiM reference inside
-// ffx_a.h. CasFilter never calls them, but the function definitions must still compile —
-// provide identical semantics and remap the builtin names. The vendored text is untouched.
-highp uint sfBitfieldExtract(highp uint v,int off,int bits){
-  if(bits<=0)return 0u;
-  highp uint m=(bits>=32)?0xffffffffu:((1u<<bits)-1u);
-  return (v>>off)&m;
-}
-highp uint sfBitfieldInsert(highp uint v,highp uint ins,int off,int bits){
-  highp uint m=(bits>=32)?0xffffffffu:((1u<<bits)-1u);
-  return (v&~(m<<off))|((ins&m)<<off);
-}
-#define bitfieldExtract sfBitfieldExtract
-#define bitfieldInsert sfBitfieldInsert
 ${FFX_A_H}
 uniform highp sampler2D tSrc;
 uniform highp ivec2 uInputSize;

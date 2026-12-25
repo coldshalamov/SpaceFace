@@ -7,9 +7,8 @@ import { flightV3 } from '../systems/flightV3.js';
 import { combat } from '../systems/combat.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
-import { MODULES } from '../data/modules.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 
-const MODULE_BY_ID=new Map(MODULES.map(m=>[m.id,m]));
 function cancelled(signal){if(signal?.aborted){const error=new Error('Preview closed');error.name='AbortError';throw error;}}
 export function sableDemoFamily(moduleId){const type=MODULE_BY_ID.get(moduleId)?.slotType;return type==='engine'||type==='thruster'?'drive':type==='shield'?'shield':null;}
 export async function measureSableDemo({defId,beforeFittings,afterFittings,moduleId,player=null,signal=null,yieldControl=()=>Promise.resolve()}={}){

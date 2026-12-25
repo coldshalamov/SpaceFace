@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createShipAuxPool, syncShipAuxPools } from '../src/render/renderer.js';
+import { createShipAuxPool, syncShipAuxPools } from '../src/render/shipEffectPools.js';
 import { createShipMeshIdentityObserver } from '../scripts/lib/shipMeshIdentityDiagnostics.mjs';
 
 test('production aux sync parks nav-light instances in the shared pool, not authored hull churn', () => {

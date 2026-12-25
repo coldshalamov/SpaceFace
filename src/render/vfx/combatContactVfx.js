@@ -13,6 +13,7 @@ import {
 } from './vfxBudget.js';
 import { CHASE_CAMERA_DISTANCE, CHASE_CAMERA_FOV_DEG, worldSizeForPixels } from '../weapons/pixelFloor.js';
 import { hash32 } from '../../core/rng.js';
+import { finite, finiteXZ } from '../../core/math.js';
 
 // A receipt supplies one fan. The pool owns flight, deck bounce, cooling and retirement.
 export function spawnImpactSparks(pool, x, y, z, angle, spread, speedMin, speedMax, count, eventSeed,
@@ -45,10 +46,8 @@ export function spawnCollisionSparks(pool, local, receipt, angle, reduced, seed,
     graze ? 0.68 : 1.1, 14 * reach, 58 * reach, count - 1, seed, intensity, !graze);
 }
 
-const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
 const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
-const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 const recipe=(color,life)=>Object.freeze({color:new THREE.Color(color),life});
 const RECIPES=Object.freeze({
   'haul:launched':recipe(0x45ddff,.26),'haul:burst':recipe(0xff711c,.39),
@@ -75,7 +74,7 @@ export function reflectedContactExtent(radius,speed){
 export function emitCombatShatter(receipt, fragments, toLocal, flash) {
   const pos = receipt?.pos;
   const count = receipt?.count;
-  if (!point(pos) || !Number.isInteger(count) || count < 0) return;
+  if (!finiteXZ(pos) || !Number.isInteger(count) || count < 0) return;
   if (fragments) {
     const local = toLocal(pos.x, pos.z, { x: 0, z: 0 });
     fragments.spawnCrystalShards(local.x, 1.2, local.z, count > 0 ? count : 6);
@@ -107,7 +106,7 @@ const haulSeed = (event, p, more) => hash32(event, Math.round(p.x * 8), Math.rou
 /** Twin cutters throw chips out along the lip of the rock, clear of the next load. */
 export function emitWinchCut(p, sparks, toLocal, flash, light, { reduced }) {
   const pos = p?.position;
-  if (!point(pos) || !Number.isFinite(p.bearing) || !(p.qty > 0)) return;
+  if (!finiteXZ(pos) || !Number.isFinite(p.bearing) || !(p.qty > 0)) return;
   const seed = haulSeed('winch', pos, p.loadId);
   const hot = p.goodId === 'cmdty_scrap_metal';
   const size = Math.min(14, 6 + Math.sqrt(p.qty));
@@ -122,7 +121,7 @@ export function emitWinchCut(p, sparks, toLocal, flash, light, { reduced }) {
 
 /** A wreck slams into its place: a white weld at the seam and sparks away from the core. */
 export function emitHaulGrew(p, sparks, toLocal, flash, light, { reduced }) {
-  if (!point(p)) return;
+  if (!finiteXZ(p)) return;
   flash(p.x, FLASH_Y, p.z, FLASH_S, p.radius * 0.7, p.radius, 0.95, 0, 0xffffff, 0, 0);
   haulSparks(sparks, toLocal, haulSeed('grew', p, p.memberId), p.x, p.z,
     Math.atan2(p.dirZ, p.dirX), 0.9, 40, 110, 8, reduced);
@@ -132,14 +131,14 @@ export function emitHaulGrew(p, sparks, toLocal, flash, light, { reduced }) {
 
 /** A knock took ships off the haul: sparks come back at the pilot. */
 export function emitHaulShed(p, sparks, toLocal, flash, light, { reduced, pilot }) {
-  if (!point(p) || !(p.count > 0)) return;
+  if (!finiteXZ(p) || !(p.count > 0)) return;
   haulSparks(sparks, toLocal, haulSeed('shed', p, p.count), p.x, p.z,
     Math.atan2(pilot.z - p.z, pilot.x - p.x), 1.6, 40, 110, 12, reduced);
 }
 
 /** A ship the room took is gone for good: small, warm and no light. */
 export function emitHaulLost(p, sparks, toLocal, flash, light, { reduced }) {
-  if (!point(p)) return;
+  if (!finiteXZ(p)) return;
   flash(p.x, FLASH_Y, p.z, FLASH_S, p.radius * 0.7, p.radius, 0.8, 0, 0xffb46a, 0, 0);
   haulSparks(sparks, toLocal, haulSeed('lost', p, 0), p.x, p.z, 0, ROUND, 60, 160, 16, reduced);
 }
@@ -157,7 +156,7 @@ export function haulBurstMet(p) {
 function haulBurstSeat(p, pilot, core) {
   if (p.reason !== 'wall' && p.reason !== 'machine') return p;
   // An id that has a new owner by now is somewhere else.
-  if (point(core) && Math.hypot(core.x - p.x, core.z - p.z) <= p.radius * 3) return core;
+  if (finiteXZ(core) && Math.hypot(core.x - p.x, core.z - p.z) <= p.radius * 3) return core;
   const x = pilot.x - p.x, z = pilot.z - p.z, away = Math.hypot(x, z);
   if (!(away > 0)) return p;
   const back = Math.min(p.radius, away) / away;
@@ -166,7 +165,7 @@ function haulBurstSeat(p, pilot, core) {
 
 /** Return the exit bearing so the torn metal and fast sparks cut the same path. */
 export function emitHaulBurst(p, sparks, toLocal, flash, light, { reduced, pilot, core, launch }) {
-  if (!point(p)) return;
+  if (!finiteXZ(p)) return;
   const seed = haulSeed('burst', p, p.count);
   if (!haulBurstMet(p)) {
     haulSparks(sparks, toLocal, seed, p.x, p.z, 0, ROUND, 80, 260, 8, reduced);
@@ -264,7 +263,7 @@ export class CombatContactVfx {
     const subsystem=kind.startsWith('subsystem.'),id=p.targetId??p.aId??p.surfaceId;
     const body=state.entities?.get?.(id),pos=p.pos||p.position||p.receipt?.point||(subsystem?body?.pos:null);
     if(body && p.targetGeneration != null && body.occupantGeneration !== p.targetGeneration)return false;
-    if(!point(pos)||subsystem&&(!body||body.alive===false))return false;
+    if(!finiteXZ(pos)||subsystem&&(!body||body.alive===false))return false;
     const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const key=`${kind}:${id}:${p.otherId??p.bId??p.projectileId??p.subsystemId??''}:${p.tick??state.tick??now}`;
     for(const s of this.slots)if(s.key===key&&now-s.born<.12)return true;
@@ -290,7 +289,7 @@ export class CombatContactVfx {
     const radius=Math.max(1,finite(body?.radius,6)),normal=p.normal||p.receipt?.normal;
     let nx=finite(normal?.x,1),nz=finite(normal?.z);const nl=Math.hypot(nx,nz)||1;nx/=nl;nz/=nl;
     if((kind==='contact'||kind==='consequence')&&(nx<0||nx===0&&nz<0)){nx=-nx;nz=-nz;}
-    const tickOnly=!subsystem&&(!point(normal)||Math.hypot(normal.x,normal.z)<1e-6);
+    const tickOnly=!subsystem&&(!finiteXZ(normal)||Math.hypot(normal.x,normal.z)<1e-6);
     const angle=Math.atan2(nz,nx),rotation=finite(body?.rot);
     const reflected=kind==='bank'||kind==='mirror';
     const speed=reflected?Math.max(Math.hypot(finite(p.incoming?.x),finite(p.incoming?.z)),
@@ -315,8 +314,8 @@ export class CombatContactVfx {
       id,ox,oz,rotation,normalAngle:angle-rotation,
       radius:subsystem?clamp(radius*.34,3.6,11):reflected?reflectedContactExtent(radius,speed):
         combatContactExtent(radius,speed,kind==='consequence'),
-      incoming:point(p.incoming)?Math.atan2(-p.incoming.z,-p.incoming.x):angle,
-      outgoing:reflected&&point(p.outgoing)&&Math.hypot(p.outgoing.x,p.outgoing.z)>1e-6?Math.atan2(p.outgoing.z,p.outgoing.x):null,
+      incoming:finiteXZ(p.incoming)?Math.atan2(-p.incoming.z,-p.incoming.x):angle,
+      outgoing:reflected&&finiteXZ(p.outgoing)&&Math.hypot(p.outgoing.x,p.outgoing.z)>1e-6?Math.atan2(p.outgoing.z,p.outgoing.x):null,
       strength:clamp(Math.sqrt(speed/150),.12,1),
     });
     this.live++;this.dirty=true;return true;

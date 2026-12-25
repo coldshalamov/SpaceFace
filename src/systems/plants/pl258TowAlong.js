@@ -69,11 +69,7 @@ export function createPl258TowAlong() {
     name: 'plantsPl258',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._memory = new Map();     // tow-view latch + grudge rows, bounded
       this._haulerId = null;
       this._haulerSince = null;
@@ -82,10 +78,7 @@ export function createPl258TowAlong() {
       this._departAt = null;
       this._lampDepartAt = null;   // the farewell lamps play before the removal lands
       this._accum = 0;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => {
         // Only the player's own dock:range receipt counts (payloads without shipId are UI echoes).
         if (p && p.shipId != null && p.shipId !== this.state?.playerId) return;
@@ -102,10 +95,7 @@ export function createPl258TowAlong() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._resetEscort(true);
     },
 

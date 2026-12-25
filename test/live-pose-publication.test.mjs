@@ -8,7 +8,7 @@ import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { render } from '../src/render/renderer.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { displayFixture } from './helpers/displaySample.mjs';
-import { createRenderTable, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createRenderTableWriter } from '../src/core/renderTable.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
@@ -156,7 +156,7 @@ test('live completed poses publish even after background admission spends its fr
   assert.equal(snapshot.lastBytesPacked, 0);
 });
 
-function productionPoseLane(t, { transfer = false } = {}) {
+function productionPoseLane(t) {
   const posts = [];
   let receive = null;
   const state = {
@@ -164,17 +164,7 @@ function productionPoseLane(t, { transfer = false } = {}) {
     render: {}, meta: { seed: 1 }, input: {}, ui: { screenStack: [] }, tick: 0, simTime: 0, accumulator: 0,
     timeScale: 1, world: { currentSectorId: 'test' }, playerId: 0,
   };
-  let parts;
-  if (transfer) {
-    const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
-    Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: false });
-    try { parts = buildSimInitParts(); } finally {
-      if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
-      else delete globalThis.crossOriginIsolated;
-    }
-  } else {
-    parts = buildSimInitParts();
-  }
+  const parts = buildSimInitParts();
   const lane = createSimLaneRuntime({
     state, registry: {}, bus: createBus(),
     flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
@@ -189,70 +179,59 @@ function productionPoseLane(t, { transfer = false } = {}) {
   t.after(() => lane.close());
   receive({
     kind: 'ready', seq: posts[0].seq,
-    leanTransport: {
-      enabled: true, ringMode: transfer ? 'spill' : 'ring',
-      renderTable: true, renderRoster: true, transferRoster: transfer,
-    },
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true },
   });
-  return { lane, parts, receive };
+  return { lane, parts };
 }
 
-for (const transfer of [false, true]) {
-  test(`live ${transfer ? 'posted' : 'shared'} hull, root and anchor sample the same commit without repacking`, t => {
-    const { owner, world, present } = fixture(1);
-    const rock = world.entityRefs[0];
-    const { lane, parts, receive } = productionPoseLane(t, { transfer });
-    const table = transfer ? createRenderTable({ capacity: 16, transfer: true }) : parts.renderTableDescriptor;
-    const writer = createRenderTableWriter(table);
-    const rows = owner.state.entities = new Map([[rock.id, rock]]);
-    owner._frameMembrane = { origin: { x: 1, y: 1, z: 2 } };
-    const mesh = new THREE.Group();
-    mesh.userData.hull = new THREE.Group();
-    const display = owner._snapshotFence;
-    const commit = (tick, n) => {
-      rock.pos = { x: n, y: n * 0.5, z: 10 };
-      rock.bank = n / 100;
-      rock.rot = n / 20;
-      writer.writeTick({ entities: rows }, tick, tick * DT, tick);
-      if (transfer) {
-        const buffer = writer.takeTransfer();
-        assert.ok(buffer);
-        receive({ kind: 'poseTable', sequence: tick, buffer });
-      }
-      lane.runner.prepareWithoutAdvance();
-      present(tick);
-    };
-    const draw = time => {
-      const a = display.sample(time);
-      const record = beginFrameRecord(owner.state, a, display, DT, DT);
+test('live hull, root and anchor sample the same commit without repacking', t => {
+  const { owner, world, present } = fixture(1);
+  const rock = world.entityRefs[0];
+  const { lane, parts } = productionPoseLane(t);
+  const writer = createRenderTableWriter(parts.renderTableDescriptor);
+  const rows = owner.state.entities = new Map([[rock.id, rock]]);
+  owner._frameMembrane = { origin: { x: 1, y: 1, z: 2 } };
+  const mesh = new THREE.Group();
+  mesh.userData.hull = new THREE.Group();
+  const display = owner._snapshotFence;
+  const commit = (tick, n) => {
+    rock.pos = { x: n, y: n * 0.5, z: 10 };
+    rock.bank = n / 100;
+    rock.rot = n / 20;
+    writer.writeTick({ entities: rows }, tick, tick * DT, tick);
+    lane.runner.prepareWithoutAdvance();
+    present(tick);
+  };
+  const draw = time => {
+    const a = display.sample(time);
+    const record = beginFrameRecord(owner.state, a, display, DT, DT);
 
 
-      assert.equal(owner._applyPresentationPose(0, mesh, a), true);
-      const anchor = record.presented(rock.id, {});
-      assert.ok(Math.abs(anchor.x - (mesh.position.x + 1)) < 1e-8);
-      return anchor;
-    };
-    commit(1, 2);
-    commit(2, 10);
-    const sample = draw(1.5 * DT);
-    assert.ok(Math.abs(sample.x - 6) < 1e-8);
-    assert.ok(Math.abs(mesh.rotation.y + sample.rot) < 1e-8);
-    assert.ok(Math.abs(mesh.position.y - 2) < 1e-8);
-    assert.ok(Math.abs(mesh.userData.hull.rotation.x - 0.06) < 1e-8);
-    assert.equal(draw(4 * DT).x, 10, 'stall holds newest');
-    rock.flags = { noInterp: true };
-    rock.quat = { x: 0.6, y: 0, z: 0, w: 0.8 };
-    commit(3, 20);
-    assert.equal(draw(2.5 * DT).x, 20);
-    assert.ok(Math.abs(mesh.quaternion.x - 0.6) < 1e-8, 'free attitude uses the world quaternion sign');
-    delete rock.flags.noInterp;
-    rock.quat = { x: -0.6, y: 0, z: 0, w: -0.8 };
-    commit(4, 28);
-    draw(3.5 * DT);
-    assert.ok(Math.abs(Math.abs(mesh.quaternion.x) - 0.6) < 1e-8, 'opposite quaternion signs cannot collapse the tumble');
-    assert.equal(display.lastBytesPacked, 0);
-  });
-}
+    assert.equal(owner._applyPresentationPose(0, mesh, a), true);
+    const anchor = record.presented(rock.id, {});
+    assert.ok(Math.abs(anchor.x - (mesh.position.x + 1)) < 1e-8);
+    return anchor;
+  };
+  commit(1, 2);
+  commit(2, 10);
+  const sample = draw(1.5 * DT);
+  assert.ok(Math.abs(sample.x - 6) < 1e-8);
+  assert.ok(Math.abs(mesh.rotation.y + sample.rot) < 1e-8);
+  assert.ok(Math.abs(mesh.position.y - 2) < 1e-8);
+  assert.ok(Math.abs(mesh.userData.hull.rotation.x - 0.06) < 1e-8);
+  assert.equal(draw(4 * DT).x, 10, 'stall holds newest');
+  rock.flags = { noInterp: true };
+  rock.quat = { x: 0.6, y: 0, z: 0, w: 0.8 };
+  commit(3, 20);
+  assert.equal(draw(2.5 * DT).x, 20);
+  assert.ok(Math.abs(mesh.quaternion.x - 0.6) < 1e-8, 'free attitude uses the world quaternion sign');
+  delete rock.flags.noInterp;
+  rock.quat = { x: -0.6, y: 0, z: 0, w: -0.8 };
+  commit(4, 28);
+  draw(3.5 * DT);
+  assert.ok(Math.abs(Math.abs(mesh.quaternion.x) - 0.6) < 1e-8, 'opposite quaternion signs cannot collapse the tumble');
+  assert.equal(display.lastBytesPacked, 0);
+});
 
 test('a repeated RTB2 roster reapplies only after journal writes or a new world', t => {
   const world = createPresentationWorld();

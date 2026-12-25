@@ -42,25 +42,28 @@ export function* cookFlightProductSteps(root, cameraKind = 'chase', options = {}
   if (!root || typeof root.traverse !== 'function') {
     return { root, removed: 0, metadata: Object.freeze([]), cameraKind: normalizedCamera };
   }
-  const drop = [];
+  const drop = mutate ? [] : null;
+  const visitNode = options.visitNode;
   const metadata = [];
   const stack = [root];
   let visited = 0;
   while (stack.length) {
     const node = stack.pop();
     if ((++visited % 128) === 0) yield;
-    if (node && node !== root) {
-      const tags = normalizeFlightProductTags(node.userData && (
-        node.userData.flightProductTags || node.userData.spacefaceFlightProductTags
-        || node.userData.spacefaceTags
-      ));
-      if (tags.length !== 0
+    if (!node) continue;
+    // Runtime ship assembly records resource ownership during this walk.
+    if (visitNode) visitNode(node);
+    if (node !== root) {
+      const data = node.userData;
+      const source = data && (data.flightProductTags || data.spacefaceFlightProductTags || data.spacefaceTags);
+      const tags = source && normalizeFlightProductTags(source);
+      if (tags?.length
           && selectFlightProductNodes([{ id: node.name, tags }], normalizedCamera).length === 0) {
         metadata.push(nodeMetadata(node, tags, normalizedCamera));
-        drop.push(node);
+        if (drop) drop.push(node);
       }
     }
-    const kids = node && node.children || [];
+    const kids = node.children || [];
     for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
   }
   if (mutate) {
@@ -84,7 +87,7 @@ export function* cookFlightProductSteps(root, cameraKind = 'chase', options = {}
   return {
     root,
     removed: mutate ? drop.length : 0,
-    omitted: drop.length,
+    omitted: metadata.length,
     mutated: mutate,
     metadata: Object.freeze(metadata),
     cameraKind: normalizedCamera,

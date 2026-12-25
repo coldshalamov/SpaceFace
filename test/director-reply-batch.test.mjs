@@ -30,7 +30,7 @@ import {
 import { createLeanTransport } from '../src/core/leanTransport.js';
 import { writeLeanTurnRecords } from '../src/core/leanTurnPublish.js';
 import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
-import { SimEventRingConsumer, SimEventRingProducer } from '../src/core/simEventRing.js';
+import { createSimEventRing, SimEventRingProducer } from '../src/core/simEventRing.js';
 import { createRenderTableWriter } from '../src/core/renderTable.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
@@ -373,7 +373,7 @@ function fakeTable() {
   return table;
 }
 
-/** One turn of bus events as a spill message, written by the real turn publisher. */
+/** One turn of bus events written into the ring by the real turn publisher, plus the durable that opens it. */
 function spillTurn(producer, events) {
   // The envelope the worker stamps on every event it publishes.
   const stamped = events.map((ev) => ({ lane: 'sim', m: 'flight', es: 0, ...ev }));
@@ -387,8 +387,9 @@ function drainRig({ table = null, listenerCostMs = 0 } = {}) {
   const takes = [];
   const heard = [];
   let now = 0;
+  const { producer, consumer } = createSimEventRing({ capacity: 1 << 20, shared: false });
   const transport = createLeanTransport({
-    consumer: new SimEventRingConsumer(null), tableReader: table ? table.reader : null,
+    consumer, tableReader: table ? table.reader : null,
     journal: stubJournal(), entities: new Map(),
     lane: {
       lifecycleGeneration: () => 0,
@@ -412,7 +413,7 @@ function drainRig({ table = null, listenerCostMs = 0 } = {}) {
     const { eventsReplayed, cosmeticShed } = transport.diagnostics();
     return [eventsReplayed, cosmeticShed];
   };
-  return { transport, producer: new SimEventRingProducer(null), takes, heard, drainIdle, counters };
+  return { transport, producer, takes, heard, drainIdle, counters };
 }
 
 test('the drain takes each batch once — across budget slices too — and its counters are exact', () => {
@@ -498,10 +499,10 @@ function makeLane(t, { combatDraw = false, initParts = null, leanTransport = nul
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
   });
   receive({ kind: 'ready', seq: posts[0].seq,
-    leanTransport: leanTransport ?? { enabled: true, ringMode: 'spill', renderTable: false },
+    leanTransport: leanTransport ?? { enabled: true, renderTable: false },
     combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
   return {
-    state, bus,
+    state, bus, eventRing: posts[0].eventRing,
     pump: () => lane.runner.prepareWithoutAdvance(),
     diag: () => lane.getDiagnostics(),
     receive: (msg) => receive(msg),
@@ -513,7 +514,7 @@ function tableLane(t, tick = 40) {
   const parts = buildSimInitParts();
   const h = makeLane(t, {
     combatDraw: true, initParts: parts,
-    leanTransport: { enabled: true, ringMode: 'spill', renderTable: true, renderRoster: true, transferRoster: false },
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true },
   });
   const actor = {
     ...makeShipEntitySpec('ship_kestrel', {
@@ -546,7 +547,7 @@ function drainLeanIdle(h) {
 
 test('live lane: each published batch replays from its own events, in order, with exact counters', (t) => {
   const h = tableLane(t);
-  const producer = new SimEventRingProducer(null);
+  const producer = new SimEventRingProducer(h.eventRing);
   const heard = [];
   for (const type of ['ship:appearanceChanged', 'ship:statsChanged', 'audio:cue']) {
     h.bus.on(type, (payload) => heard.push(payload?.n));

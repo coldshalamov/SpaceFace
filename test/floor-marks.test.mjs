@@ -714,6 +714,15 @@ test('laid shadows: who casts, the footprint from the body own mesh, one draw ac
   assert.ok(Math.abs(thrown.throwDir[0]) < 1e-6 && Math.abs(Math.abs(thrown.throwDir[1]) - 1) < 1e-6, 'along the throw');
   computeShadowInstance(still.elements, flat, 100, 0, light, FOUNDRY_FLOOR_TOP_Y, out);
   assert.equal(decodeInstance(out, 0).stretch, 0, 'a drift under 110 WU/s does not stretch');
+  // A thrown and banked ship gets both layers from one projection.
+  const banked = new THREE.Matrix4().makeRotationX(0.72).setPosition(340, 9, -12);
+  const pair = new Float32Array(32);
+  const reference = new Float32Array(32);
+  const contactLight = { ...lowFire, strength: 0.23, shear: 0.25 };
+  computeShadowInstance(banked.elements, flat, 360, -277, lowFire, FOUNDRY_FLOOR_TOP_Y, pair, 0, 0, contactLight.strength);
+  computeShadowInstance(banked.elements, flat, 360, -277, lowFire, FOUNDRY_FLOOR_TOP_Y, reference);
+  computeShadowInstance(banked.elements, flat, 360, -277, contactLight, FOUNDRY_FLOOR_TOP_Y, reference, 16);
+  assert.deepEqual(pair, reference);
   // A hull seen edge-on lays a sliver of its footprint, still at its full length, and the full sweep.
   const edgeOn = new THREE.Matrix4().makeRotationZ(Math.PI / 2 - 0.0001).setPosition(0, 0, 200);
   assert.equal(computeShadowInstance(edgeOn.elements, flat, 0, 0, light, FOUNDRY_FLOOR_TOP_Y, out), true);
@@ -951,6 +960,32 @@ test('stored light preserves the mark state buffer and skips all lamp visits', (
     assert.deepEqual(actual, expected, name + ' state buffer');
     assert.equal(visits, expectedVisits, name + ' lamp visits');
   }
+});
+
+test('cooling changes only heat until the deck lighting changes', (t) => {
+  const fm = createFloorMarksSystem(new THREE.Scene(), { footprintBaker: makeStubBaker() });
+  t.after(() => fm.dispose());
+  let samples = 0;
+  const field = { sample(x, z, out) { samples++; out.strength = x > 0 ? 1 : 0; } };
+  fm.setLightDirectionField(field);
+  fm.add(FLOOR_MARK_KIND.slagSplash, 20, 10, 30, 0, 0.9);
+  fm.update(0, { active: true });
+  const geo = fm.marksMesh.geometry;
+  const { aMarkRect: rect, aMarkParams: params, aMarkState: state } = geo.attributes;
+  assert.equal(geo.instanceCount, 1, 'only the occupied prefix reaches the driver');
+  const versions = [rect.version, params.version, state.version];
+  const initialHeat = state.getX(0);
+  assert.equal(state.getZ(0), 1);
+  fm.update(0.1, { active: true });
+  assert.equal(samples, 1);
+  assert.deepEqual([rect.version, params.version, state.version], [versions[0], versions[1], versions[2] + 1]);
+  assert.ok(state.getX(0) < initialHeat);
+  fm.update(0, { active: true, hallCenter: { x: 100, z: 0 } });
+  assert.equal(samples, 2);
+  assert.equal(state.getZ(0), Math.fround(0.3));
+  fm.clear();
+  fm.update(0, { active: true });
+  assert.equal(geo.instanceCount, 0);
 });
 
 test('a frame of laid shadows under the stored field visits only the hall\u2019s fires', (t) => {

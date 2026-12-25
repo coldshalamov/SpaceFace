@@ -12,12 +12,6 @@ import {
 } from './attackLineage.js';
 import { selectTargets } from './attackTargeting.js';
 
-function distSq(a, b) {
-  const dx = (a && a.x || 0) - (b && b.x || 0);
-  const dz = (a && a.z || 0) - (b && b.z || 0);
-  return dx * dx + dz * dz;
-}
-
 function chainOf(spec) {
   return spec && spec.propagation && spec.propagation.chain
     ? spec.propagation.chain
@@ -30,23 +24,10 @@ function chainOf(spec) {
  */
 export function selectChainTarget(candidates, options = {}) {
   const range = Number.isFinite(options.range) && options.range > 0 ? options.range : 0;
-  const origin = options.sourcePos || { x: 0, z: 0 };
-  const excludeId = options.excludeId;
-  const rangeSq = range * range;
-  const list = Array.isArray(candidates) ? candidates : [];
-  const inRange = [];
-  for (let i = 0; i < list.length; i++) {
-    const candidate = list[i];
-    if (!candidate || candidate.id == null) continue;
-    if (excludeId != null && candidate.id === excludeId) continue;
-    const pos = candidate.pos || { x: 0, z: 0 };
-    const d2 = distSq(pos, origin);
-    if (!(d2 > 0) || d2 > rangeSq) continue;
-    inRange.push(candidate);
-  }
-  return selectTargets(inRange, {
-    count: 1,
-    sourcePos: origin,
+  return selectTargets(candidates, {
+    sourcePos: options.sourcePos,
+    excludeId: options.excludeId,
+    chainRangeSq: range * range,
     visited: options.visited,
     requireStatus: options.requireStatus || null,
   })[0] || null;
@@ -78,7 +59,9 @@ export function tryChain(parent, spec, contact = {}, candidates = []) {
 
   const origin = contact.pos || contact.point || contact.sourcePos || { x: 0, z: 0 };
   const fromId = contact.targetId;
-  const next = selectChainTarget(candidates, {
+  // No query for a spent lineage, blocked inheritance or a missing prerequisite.
+  const nearby = typeof candidates === 'function' ? candidates(origin, chain.range, parent) : candidates;
+  const next = selectChainTarget(nearby, {
     sourcePos: origin,
     range: chain.range,
     visited: parent.visitedTargets,

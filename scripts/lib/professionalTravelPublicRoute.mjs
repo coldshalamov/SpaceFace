@@ -12,6 +12,7 @@
 // jump/sector transitions, teleport, direct mode/sector/jump writes, internal
 // transition calls, debug-flight, query flags.
 
+import { waypointControl } from '../player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
@@ -294,7 +295,7 @@ export async function runProfessionalTravelPublicRoute({
     mark('galaxy-map-opened-arm');
     await searchAndSelect(page, gateSearch, /gate/i);
     screenshots.push(await shot(page, outputDir, TRAVEL_SCREENSHOTS.galaxyMapGate));
-    const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+    const setWaypoint = waypointControl(page);
     await setWaypoint.waitFor({ state: 'visible', timeout: 10_000 });
     await clickPersistentButton(page, setWaypoint);
     await page.waitForFunction(() => {

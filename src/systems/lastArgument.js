@@ -5,7 +5,7 @@ import { isLastArgument } from '../data/lastArgumentBody.js';
 import { observeCapitalBody, capitalBossInRange } from './capitalBossEncounters.js';
 import { authorizeAIEngagement } from '../ai/engagementAuthority.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const hosts = new WeakMap();

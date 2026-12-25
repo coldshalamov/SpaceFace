@@ -10,7 +10,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ObjectiveKind } from '../src/ai/contracts.js';
 import { normalizeActivity } from '../src/ai/doctrine.js';
 import { OPTIC_SPLINTER_RETURN_REASON, assessOpticSplinterReturn, planOpticBankShot } from '../src/ai/fireDiscipline.js';
 import { compileCeresPrismGallery } from '../src/data/opticStructures.js';
@@ -20,6 +19,7 @@ import { OPTIC_RAY_RADIUS } from '../src/combat/opticField.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { applyAIFiringIntent, opticLaneBodies } from '../src/systems/aiFireIntent.js';
+import { firingDecision } from './helpers/pilotFireDecision.mjs';
 
 const SEED = 4242;
 const BEAM = [{ defId: 'wpn_beam_laser_m', slotIndex: 0 }]; // energy, hitscan, continuous, range 240
@@ -112,21 +112,6 @@ function flightState() {
 function install(state, entities) {
   state.entities = new Map(entities.map((entity) => [entity.id, entity]));
   state.entityList = entities.slice();
-}
-
-function firingDecision(entityId, targetId) {
-  return {
-    entityId,
-    directive: {
-      objective: {
-        kind: ObjectiveKind.FOCUS,
-        targetId,
-        reason: 'combat_doctrine:interceptor_flyby:strike',
-      },
-    },
-    action: { actionId: 'action_burst' },
-    combatDoctrine: { fireWindow: true },
-  };
 }
 
 test('a held beam stops at the first optic skin and reaches the hull once cover moves', () => {

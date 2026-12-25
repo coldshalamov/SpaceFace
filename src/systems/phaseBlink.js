@@ -4,6 +4,7 @@
 // shadow and physics adopts the pose on its noInterp resync. This is a pose
 // snap, not an integration — flight still does not write velocity.
 
+import { numberOr as finite } from '../core/math.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import {
   PHASE_BLINK,
@@ -58,11 +59,6 @@ function wreckBlocksPhase(other) {
   if (body.sensor === true || body.ghost === true) return false;
   return body.shape === 'capsule' || body.shape === 'ball' || body.shape === 'cuboid'
     || other.collides === true;
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function runtime(entity) {

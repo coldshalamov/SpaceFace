@@ -252,6 +252,10 @@ test('SF-263 package publication commits one complete unparented body; a cancele
 test('SF-263 an aborted package generation never returns a mountable partial body', async () => {
   const decoded = decodedFixture();
   const publishScene = new THREE.Scene();
+  // b7762c5ea8 (LOAD-25): consumer cancel evicts the cache entry at once, so the
+  // replacement load decodes fresh and prepareDecoded runs a second time. Release
+  // every prepare call, and wait for the second before releasing any of them.
+  const releases = [];
   let releasePrepare = () => {};
   let markStarted;
   const started = new Promise((resolve) => { markStarted = resolve; });
@@ -260,7 +264,9 @@ test('SF-263 an aborted package generation never returns a mountable partial bod
     loadGlb: async () => ({ scene: decoded.scene }),
     prepareDecoded: () => new Promise((resolve) => {
       markStarted();
-      releasePrepare = () => resolve(null);
+      const release = () => resolve(null);
+      releases.push(release);
+      releasePrepare = release;
     }),
   });
   const controller = new AbortController();
@@ -274,7 +280,8 @@ test('SF-263 an aborted package generation never returns a mountable partial bod
     await started;
     controller.abort();
     const replacement = loader.load(metadata);
-    releasePrepare();
+    while (releases.length < 2) await new Promise((resolve) => setImmediate(resolve));
+    for (const release of releases) release();
     await rejected;
     const loaded = await replacement;
     const instance = loaded.createInstance();
@@ -285,6 +292,7 @@ test('SF-263 an aborted package generation never returns a mountable partial bod
     publishScene.add(instance.root);
     assert.deepEqual(publishScene.children, [instance.root]);
   } finally {
+    for (const release of releases) release();
     releasePrepare();
     loader.dispose();
     disposeFixture(decoded);

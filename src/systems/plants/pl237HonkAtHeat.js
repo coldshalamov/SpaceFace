@@ -33,10 +33,7 @@ export const HONK_AT_HEAT_TUNING = Object.freeze({
   memoryCap: 4,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 const PASS_SALT = hash32('plantsPl237pass', HONK_AT_HEAT_TUNING.sectorId);
 
@@ -77,32 +74,19 @@ export const pl237HonkAtHeat = {
   modes: ['flight'],
   name: 'plantsPl237',
 
+  ...encounter.localVisit(HONK_AT_HEAT_TUNING, (plant) => plant._despawn()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._haulerId = null;
     this._lastHonkAt = -Infinity;
     this._cleanNotedPass = -1;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === HONK_AT_HEAT_TUNING.sectorId) this._despawn();
-    });
-    on('save:loaded', () => this._despawn());
-    on('game:newGame', () => this._despawn());
+    encounter.bindLocalVisit(this);
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._despawn();
     this.state = null;
     this.bus = null;
@@ -148,11 +132,7 @@ export const pl237HonkAtHeat = {
     return ent;
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== HONK_AT_HEAT_TUNING.sectorId) { this._despawn(); return; }
-
+  _visit(s, dt) {
     const station = this._station(s);
     if (!station?.pos) return;
     const hauler = this._entity(s, this._haulerId)
@@ -168,9 +148,7 @@ export const pl237HonkAtHeat = {
     hauler.pos.x = passPos.x;
     hauler.pos.z = passPos.z;
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     const d = Math.hypot(player.pos.x - hauler.pos.x, player.pos.z - hauler.pos.z);
     if (d <= t.honkRadiusWu) {

@@ -25,7 +25,7 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
-import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL_335_FOLLOWED_EVENT = 'plants:pl335:followed';
 export const PL_335_CORRECTION_EVENT = 'plants:pl335:correction';
@@ -53,10 +53,7 @@ export const DAWN_LINE_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /**
  * Pure: today's chalk line through the Scar — anchored off the chart post, redrawn per dawn.
@@ -95,11 +92,7 @@ export const pl335DawnLine = {
   name: 'plantsPl335',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._chalkIds = [];
@@ -110,28 +103,13 @@ export const pl335DawnLine = {
     this._chalkedUntil = new Map(); // hullKey -> simTime (bounded)
     this._toldChalkedAt = new Map();
     this._podScratch = [];
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._chalkedUntil.clear();
     this._toldChalkedAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
@@ -156,10 +134,6 @@ export const pl335DawnLine = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, DAWN_LINE_TUNING.stationId, true);
-  },
 
   _ensureProps(s, now, postPos, chalkDay, chalk) {
     const spawn = this.helpers?.spawnEntity;
@@ -231,17 +205,8 @@ export const pl335DawnLine = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== DAWN_LINE_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    const step = this._acc;
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(DAWN_LINE_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!player || player.alive === false || !player.pos) return;
     const now = this._now(s);

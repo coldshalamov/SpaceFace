@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createContinueAdmissionGate } from '../src/runtime/laneSimulationService.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
-import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createRequiredCombatOutcomeConsumer } from '../src/runtime/requiredCombatOutcomes.js';
 // LIFE-35B staged candidate session owner (pipelineReadiness) over the
 // REAL load session machinery — the publish stamp bindRun performs.
 import { createPrivateSessionOwner } from '../src/render/pipelineReadiness.js';
 import { createLoadSession, getLoadSession } from '../src/core/loadSession.js';
+import { createCombatTable } from './helpers/combatTableFeed.mjs';
 
 function restoredState() {
   return {
@@ -118,16 +118,9 @@ test('Continue ignores concurrent write and export faults even when the resolved
 });
 
 test('staged restore draw is readable at the saved tick and grants no live outcome coverage', () => {
-  const writer = createCombatDrawPacketWriter(null);
-  const reader = createCombatDrawPacketReader();
-  assert.equal(writer.write({
-    epoch: 2, schema: COMBAT_DRAW_PACKET_SCHEMA, admissionGeneration: 5, contentVersion: 1,
-    scope: 2, coverageTick: 120, gameplayCommit: 0, physicsCommit: 0, simTime: 2,
-    timeOrigin: 0, monotonicMs: 1, resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
-  }, () => ({ rowCount: 0 })), 1);
-  const credit = reader.acceptTransfer(writer.takeTransfer());
-  assert.equal(writer.returnCredit(credit), true);
-  const packet = reader.read();
+  const packet = createCombatTable().publish(restoredState(), {
+    admissionGeneration: 5, gameplayCommit: 0, physicsCommit: 0, resolvedInputSequence: 0, simTime: 2,
+  }).combat;
   assert.equal(packet.coverageTick, 120);
   assert.equal(packet.gameplayCommit, 0);
   assert.equal(packet.physicsCommit, 0);

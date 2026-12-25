@@ -2,6 +2,7 @@
 // Heat meeting Cryo Lock: consume the freeze, reduce burn, bounded impulse, subsystem pulse.
 // Impulse adds to velocity. It never zeroes the body first.
 
+import { finite } from '../core/math.js';
 import { PROC_COSTS, tryConsumeProc } from './attackLineage.js';
 import { selectTargets } from './attackTargeting.js';
 import { CRYO_LOCK_STATUS_ID, hasCryoLock } from './cryoLock.js';
@@ -9,10 +10,6 @@ import { CRYO_LOCK_STATUS_ID, hasCryoLock } from './cryoLock.js';
 export const BURNING_STATUS_ID = 'status_burning';
 export const THERMAL_SHOCK_IMPULSE = 80;
 export const THERMAL_SHOCK_SUBSYSTEM = 'drive';
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function statusList(value) {
   if (Array.isArray(value)) return value.slice();

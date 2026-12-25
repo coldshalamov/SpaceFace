@@ -289,7 +289,9 @@ test('a machine with no power makes nothing, and the card says so instead of its
   const report = (sys) => sys.sectorNetworkProjection('sec_core_alpha').sites.find((s) => s.siteId === mine.id).report;
   step(h, 5);
   assert.ok(report(h.sys).makes.length >= 1, 'cabled to its Core the mine makes something');
-  assert.equal(report(h.sys).limit, null);
+  // This Core runs hot with no radiator and throttles; since 2775f42c40 it says so instead of
+  // reporting itself as running, so the one thing holding this cabled rock back is heat.
+  assert.deepEqual(report(h.sys).limit, { kind: 'thermal', goodId: null });
   // Pull the cable and stand the extractor off on its own: nothing feeds it now.
   mine.overlays.power = [];
   mine.overlays.lane = [];

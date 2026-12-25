@@ -3,8 +3,7 @@
 import { SOLSTICE as C, SOLSTICE_LINES, freshSolsticeMemory, normalizeSolsticeMemory } from '../data/solstice.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
-import { farActorTableRadius } from '../world/farActorTable.js';
+import { streamedCast } from './sectorCast.js';
 import {
   finiteXZ, clamp, distanceXZ, wrapAngle,
   prismFocalGoal, prismRestGoal, isPrismInFocalZone, boundedPrismServo,
@@ -96,34 +95,9 @@ export function createSolstice() {
   return {
     name: 'solstice',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this.state.solstice = normalizeSolsticeMemory(this.state.solstice);
-      this._unsubs = [];
-      this._restoring = false;
-      this._reset();
-
-      const on = (name, fn) => {
-        const off = this.bus.on(name, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('scan:pulse', p => this._scan(p));
-      on('combat:damage', p => this._damage(p));
-      on('entity:killed', p => this._killed(p));
-      on('game:newGame', () => this.newGame());
-      on('save:restoring', () => { this._restoring = true; this._cancel(); });
-      on('save:loaded', () => { this._restoring = false; this._reset(); this._sync(); });
-      on('sector:enter', p => {
-        if (!deferSectorEnterMaterialization(this.state, p, this._cookProvider)) this._sync();
-      });
-
-      this._cookProvider = () => this._syncSteps();
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = [])).push(this._cookProvider);
+      this._initCast(ctx, normalizeSolsticeMemory, () => this._cancel());
       this._sync();
     },
-
     _reset() {
       this._coreRef = null;
       this._prisms = [null, null, null];
@@ -152,38 +126,8 @@ export function createSolstice() {
       this._alignedPrisms = [false, false, false];
     },
 
-    _entity(ref) {
-      return ref && this.state?.entities?.get(ref.id) === ref && ref.alive ? ref : null;
-    },
     _core() { return this._entity(this._coreRef); },
-    _player() { return this.state?.entities?.get(this.state.playerId); },
-    _adventure() {
-      const r = this.state?.run;
-      return (!r || !r.kind || r.kind === 'adventure' || r.kind === 'campaign')
-        && this.state?.world?.currentSectorId === C.sectorId;
-    },
-    _live() {
-      const p = this._player();
-      return !this._restoring && this._adventure() && this.state.mode === 'flight'
-        && this.state.timeScale > 0 && p?.alive && !p.flags?.docked && finiteXZ(p.pos) && finiteXZ(p.vel);
-    },
-    /** The far-actor table's exit radius: past it a drone is shelved and later promoted as an anonymous shell. */
-    _exitRadius() {
-      try { const r = farActorTableRadius(this.state); if (r && Number.isFinite(r.exit) && r.exit > 400) return r.exit; }
-      catch (_) { /* minimal harness: no far-actor table */ }
-      return C.farFallback;
-    },
-    /** Distance streaming with hysteresis: the encounter is alive only while the player is near enough that the
-     * far-actor table would leave it alone. The hysteresis band is also the roam bound — every part clusters at
-     * the anchor (the core is fixed, prisms servo to it, the wisp follows the player). */
-    _streamed() {
-      const p = this._player();
-      if (!p || !finiteXZ(p.pos)) return this._streaming;
-      const exit = this._exitRadius(), d = distanceXZ(p.pos, SOLSTICE_GLOBAL_ANCHOR);
-      const limit = this._streaming ? exit - C.streamOutMargin : exit - C.streamInMargin;
-      return (this._streaming = d <= Math.max(limit, 250));
-    },
-
+    ...streamedCast(C, SOLSTICE_GLOBAL_ANCHOR),
     _removeOwned() {
       this._clearResonance();
       // Snapshot: removeEntity may splice the live list mid-walk, which would strand every other part.
@@ -195,14 +139,6 @@ export function createSolstice() {
       this._wispRef = null;
     },
 
-    _sync() {
-      for (const _ of this._syncSteps()) { /* sync drain — byte-identical order */ }
-    },
-
-    // Chunked twin: the deferred-enter FIFO drives this generator under its
-    // slice clock; the sync lane drains it inline so both paths mint the same
-    // bodies in the same order. The scan yields per 32 visited rows; the
-    // spawn/cull legs run in the original tail order.
     *_syncSteps() {
       if (this._restoring) return;
       const m = this.state.solstice;
@@ -275,20 +211,6 @@ export function createSolstice() {
       this.state.solstice = normalizeSolsticeMemory(raw);
       this._reset();
     },
-    destroy() {
-      for (const off of this._unsubs || []) off();
-      this._unsubs = [];
-      this._removeOwned();
-      const providers = this.helpers?.sectorCookProviders;
-      if (providers) {
-        const i = providers.indexOf(this._cookProvider);
-        if (i >= 0) providers.splice(i, 1);
-      }
-      const q = this.state?.render?.deferredEnterMaterializers;
-      if (q) for (let i = q.length - 1; i >= 0; i--) if (q[i].provider === this._cookProvider) q.splice(i, 1);
-      this._cookProvider = null;
-    },
-
     _say(key, important = false) {
       const now = this.state.simTime || 0;
       if (!SOLSTICE_LINES[key] || (!important && now - this._lastVoice < C.voiceCooldown)) return false;

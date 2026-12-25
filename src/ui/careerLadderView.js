@@ -15,8 +15,8 @@ import {
 } from '../careers/ladders/ladderShared.js';
 import { HAULER_STEP_PARAMS } from '../careers/ladders/haulerLadderDefs.js';
 import { MAP_FOCUS, mapHandoffAction } from './mapAuthority.js';
-import { MODULES } from '../data/modules.js';
-import { SHIPS } from '../data/ships.js';
+import { MODULE_BY_ID } from '../data/modules.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { buildSlotList, fits, outfitBudgetBlocker, stationShopOffer } from '../systems/ships.js';
 import { formatNumber } from '../core/numberFormat.js';
 
@@ -31,12 +31,12 @@ function firstHaulInvestmentNote(state, offer) {
   if (!Array.isArray(history) || !history.some((row) => row?.kind === 'step_success' && row.stepId === 'manifest_truth')) return null;
   const player = state?.player;
   const ships = player?.ownedShips;
-  const def = MODULES.find((row) => row.id === 'mod_harbor_brake_s');
+  const def = MODULE_BY_ID.get('mod_harbor_brake_s');
   if (!def || !Array.isArray(ships) || !Number.isFinite(player?.credits)) return null;
   if ((player.moduleInventory || []).some((item) => item?.defId === def.id)
     || ships.some((ship) => (ship?.fittings || []).includes(def.id))) return null;
   const owned = ships[player.activeShipIndex || 0];
-  const hull = SHIPS.find((row) => row.id === owned?.defId);
+  const hull = SHIP_BY_ID.get(owned?.defId);
   // The recommendation was selected for the starting Hitch; another hull may have different
   // intrinsic fitting restrictions and handling tradeoffs.
   if (!hull || hull.id !== 'ship_kestrel') return null;

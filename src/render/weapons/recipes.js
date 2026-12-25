@@ -1,5 +1,5 @@
 import { SHIPPED_WEAPONS } from '../../data/weapons.js';
-import { PROJECTILE_TRAIL_VARIANTS, DISC_RAY_LIGHT, DISC_BOLT_LIGHT } from '../vfxProfiles.js';
+import { PROJECTILE_TRAIL_VARIANTS, VARIANT_MUZZLE_COLORS } from '../vfxProfiles.js';
 import { WEAPON_IDENTITIES, weaponDrawKey, PLAIN_BOLT_KEY, weaponFlightMode, WEAPON_DRAW_VARIANTS } from '../../data/vfxProfiles.js';
 export { FLIGHT_MODE, projectileSkipsVisualFactoryMesh, weaponDrawKey } from '../../data/vfxProfiles.js';
 import { boltHueForWeapon, boltWeaponHueFamily } from './boltHue.js';
@@ -59,751 +59,504 @@ export const WEAPON_SOCKET_NAME = 'SOCKET_Weapon_Front';
 /** Starter pulse muzzle light. Sky plates stay under this and under the engine core. */
 export const STARTER_PULSE_MUZZLE_LIGHT_PEAK = 3.1;
 
+// Every impact starts with a visible shield contact and a sparking hull
+// scorch. Name only the exceptions in the individual weapon definitions.
 function weaponRecipe(spec) {
   const trail = PROJECTILE_TRAIL_VARIANTS[spec.variant];
   spec.trail = trail;
+  spec.muzzle = Object.freeze({ surface: true, ...spec.muzzle, ...VARIANT_MUZZLE_COLORS[spec.variant] });
   spec.flight.mode = weaponFlightMode(spec.variant);
   spec.flight.ribbon = !!(trail?.ribbonWidth > 0 && trail.ribbonLinger > 0);
   spec.flight.ribbonWidth = trail?.ribbonWidth ?? 0;
   spec.flight.ribbonLinger = trail?.ribbonLinger ?? 0;
   Object.freeze(spec.flight);
+  if (!Object.isFrozen(spec.shield)) spec.shield = Object.freeze({ contact: true, surface: true, ...spec.shield });
+  if (!Object.isFrozen(spec.hull)) {
+    const { scorch = true, scorchLife, surface = true, sparks = true, sparkScale } = spec.hull;
+    spec.hull = Object.freeze({ scorch, scorchLife, surface, sparks, sparkScale });
+  }
   return Object.freeze(spec);
 }
 
 const PULSE = weaponRecipe({
-  family: 'plasma',
-  variant: 'pulse-bolt',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.11,
-    width: 1.55,
-    height: 2.6,
-    bore: true,
-    boreLife: 0.32,
-    haze: 0.42,
-    lightPeak: STARTER_PULSE_MUZZLE_LIGHT_PEAK,
-    lightDistance: 16,
-    coreColor: '#34cfff',
-    accentColor: '#5ff0ff',
-    lightColor: '#39d0ff',
-  }),
+  family: 'plasma', variant: 'pulse-bolt',
+  muzzle: {
+    life: 0.11, width: 1.55, height: 2.6, bore: true, boreLife: 0.32,
+    haze: 0.42, lightPeak: STARTER_PULSE_MUZZLE_LIGHT_PEAK, lightDistance: 16,
+  },
   flight: {
     boltVariant: BOLT_VARIANT.PULSE,
-    dashLength: 6.5,
-    width: 2.6,
-    intensity: 2.15,
-    pixelFloor: 9,
+    dashLength: 6.5, width: 2.6, intensity: 2.15, pixelFloor: 9,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
-  shield: Object.freeze({
-    contact: true,
-    surface: true,
-    life: 0.16,
-    haze: 0.55,
-  }),
-  hull: Object.freeze({
-    scorch: true,
-    scorchLife: 4.2,
-    surface: true,
-    sparks: true,
-    sparkScale: 0.85,
-  }),
+  shield: { life: 0.16, haze: 0.55 },
+  hull: { scorchLife: 4.2, sparkScale: 0.85 },
 });
 
 const THERMAL = weaponRecipe({
-  family: 'plasma',
-  variant: 'thermal-bolt',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.16,
-    width: 2.2,
-    height: 2.4,
-    bore: true,
-    boreLife: 0.4,
-    haze: 0.85,
-    lightPeak: 3.6,
-    lightDistance: 18,
-    coreColor: '#fff1c8',
-    accentColor: '#ff6a28',
-    lightColor: '#ff8040',
-  }),
+  family: 'plasma', variant: 'thermal-bolt',
+  muzzle: {
+    life: 0.16, width: 2.2, height: 2.4, bore: true, boreLife: 0.4,
+    haze: 0.85, lightPeak: 3.6, lightDistance: 18,
+    coreColor: '#fff1c8', accentColor: '#ff6a28', lightColor: '#ff8040',
+  },
   flight: {
     boltVariant: BOLT_VARIANT.PLASMA,
-    dashLength: 7.2,
-    width: 2.6,
-    intensity: 2.6,
-    pixelFloor: 14,
+    dashLength: 7.2, width: 2.6, intensity: 2.6, pixelFloor: 14,
     ribbonProfile: RIBBON_PROFILE.BRAID,
   },
-  shield: Object.freeze({
-    contact: true,
-    surface: true,
-    life: 0.28,
-    haze: 0.8,
-  }),
-  hull: Object.freeze({
-    scorch: true,
-    scorchLife: 5.5,
-    surface: true,
-    sparks: true,
-    sparkScale: 1.35,
-  }),
+  shield: { life: 0.28, haze: 0.8 },
+  hull: { scorchLife: 5.5, sparkScale: 1.35 },
 });
 
 const AUTOCANNON = weaponRecipe({
-  family: 'kinetic',
-  variant: 'autocannon',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.08,
-    width: 1.2,
-    height: 1.8,
-    bore: true,
-    boreLife: 0.14,
+  family: 'kinetic', variant: 'autocannon',
+  muzzle: {
+    life: 0.08, width: 1.2, height: 1.8, bore: true, boreLife: 0.14,
     haze: 0.12,
     casings: true,
-    lightPeak: 2.4,
-    lightDistance: 12,
-    coreColor: '#ffffff',
-    accentColor: '#ffcc88',
-    lightColor: '#ffaa66',
-  }),
+    lightPeak: 2.4, lightDistance: 12,
+    coreColor: '#ffffff', accentColor: '#ffcc88', lightColor: '#ffaa66',
+  },
   flight: {
     boltVariant: BOLT_VARIANT.KINETIC,
-    dashLength: 9.5,
-    width: 0.95,
-    intensity: 2.6,
-    pixelFloor: 11,
+    dashLength: 9.5, width: 0.95, intensity: 2.6, pixelFloor: 11,
     ribbonProfile: RIBBON_PROFILE.CORD,
   },
-  shield: Object.freeze({
-    contact: true,
-    surface: true,
-    life: 0.12,
-    haze: 0.2,
-  }),
-  hull: Object.freeze({
-    scorch: true,
-    scorchLife: 5.0,
-    surface: true,
-    sparks: true,
-    sparkScale: 1.15,
-  }),
+  shield: { life: 0.12, haze: 0.2 },
+  hull: { scorchLife: 5.0, sparkScale: 1.15 },
 });
 
 const FLAK = weaponRecipe({
-  family: 'kinetic',
-  variant: 'flak',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.07,
-    width: 1.0,
-    height: 1.6,
-    bore: true,
-    boreLife: 0.12,
-    haze: 0.1,
-    lightPeak: 1.8,
-    lightDistance: 10,
-    coreColor: '#fff4d2',
-    accentColor: '#ff8a3c',
-    lightColor: '#ffaa66',
-  }),
+  family: 'kinetic', variant: 'flak',
+  muzzle: {
+    life: 0.07, width: 1.0, height: 1.6, bore: true, boreLife: 0.12,
+    haze: 0.1, lightPeak: 1.8, lightDistance: 10,
+    coreColor: '#fff4d2', accentColor: '#ff8a3c', lightColor: '#ffaa66',
+  },
   flight: {
     boltVariant: BOLT_VARIANT.FLAK,
-    dashLength: 5.2,
-    width: 0.62,
-    intensity: 2.0,
-    pixelFloor: 8,
+    dashLength: 5.2, width: 0.62, intensity: 2.0, pixelFloor: 8,
     ribbonProfile: RIBBON_PROFILE.CORD,
   },
-  shield: Object.freeze({
-    contact: false,
-    surface: false,
-    life: 0.2,
-    haze: 0.4,
-  }),
-  hull: Object.freeze({
-    scorch: false,
-    scorchLife: 0,
-    surface: false,
-    sparks: true,
-    sparkScale: 1.6,
-  }),
+  shield: { contact: false, surface: false, life: 0.2, haze: 0.4 },
+  hull: { scorch: false, scorchLife: 0, surface: false, sparkScale: 1.6 },
 });
 
 const RAIL = weaponRecipe({
-  family: 'rail',
-  variant: 'railgun',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.09,
-    width: 1.1,
-    height: 4.6,
-    bore: true,
-    boreLife: 0.22,
-    haze: 0.2,
-    lightPeak: 4.6,
-    lightDistance: 22,
-    coreColor: '#f4fbff',
-    accentColor: '#9edcff',
-    lightColor: '#d8f0ff',
-  }),
+  family: 'rail', variant: 'railgun',
+  muzzle: {
+    life: 0.09, width: 1.1, height: 4.6, bore: true, boreLife: 0.22,
+    haze: 0.2, lightPeak: 4.6, lightDistance: 22,
+    coreColor: '#f4fbff', accentColor: '#9edcff', lightColor: '#d8f0ff',
+  },
   flight: {
     boltVariant: BOLT_VARIANT.RAIL,
-    dashLength: 24,
-    width: 0.7,
-    intensity: 1.85,
-    pixelFloor: 8,
+    dashLength: 24, width: 0.7, intensity: 1.85, pixelFloor: 8,
     ribbonProfile: RIBBON_PROFILE.CORD,
   },
-  shield: Object.freeze({
-    contact: true,
-    surface: true,
-    life: 0.12,
-    haze: 0.3,
-  }),
-  hull: Object.freeze({
-    scorch: true,
-    scorchLife: 3.6,
-    surface: true,
-    sparks: true,
-    sparkScale: 0.7,
-  }),
+  shield: { life: 0.12, haze: 0.3 },
+  hull: { scorchLife: 3.6, sparkScale: 0.7 },
 });
 
 const SIEGE = weaponRecipe({
-  family: 'rail',
-  variant: 'siege-lance',
-  muzzle: Object.freeze({
+  family: 'rail', variant: 'siege-lance',
+  muzzle: {
     ...RAIL.muzzle,
-    width: 1.6,
-    height: 6.2,
-    lightPeak: 6.0,
-    lightDistance: 26,
-    coreColor: '#9ec9ec',
-    accentColor: '#dd9250',
-    lightColor: '#d5a071',
-  }),
+    width: 1.6, height: 6.2,
+    lightPeak: 6.0, lightDistance: 26,
+    coreColor: '#9ec9ec', accentColor: '#dd9250', lightColor: '#d5a071',
+  },
   flight: {
     ...RAIL.flight,
     boltVariant: BOLT_VARIANT.SIEGE,
-    dashLength: 18,
-    width: 4.1,
-    pixelFloor: 15,
-    intensity: 1.65,
+    dashLength: 18, width: 4.1, pixelFloor: 15, intensity: 1.65,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
   shield: RAIL.shield,
-  hull: Object.freeze({ ...RAIL.hull, scorchLife: 6.0, sparkScale: 1.1 }),
+  hull: { ...RAIL.hull, scorchLife: 6.0, sparkScale: 1.1 },
 });
 
 const EMP = weaponRecipe({
-  family: 'emp',
-  variant: 'disruptor',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.14,
-    width: 1.8,
-    height: 2.2,
-    bore: true,
-    boreLife: 0.24,
-    haze: 0.3,
-    lightPeak: 3.4,
-    lightDistance: 14,
-    coreColor: '#f2ffff',
-    accentColor: '#668cff',
-    lightColor: '#88aaff',
-  }),
+  family: 'emp', variant: 'disruptor',
+  muzzle: {
+    life: 0.14, width: 1.8, height: 2.2, bore: true, boreLife: 0.24,
+    haze: 0.3, lightPeak: 3.4, lightDistance: 14,
+    coreColor: '#f2ffff', accentColor: '#668cff', lightColor: '#88aaff',
+  },
   flight: {
     boltVariant: BOLT_VARIANT.EMP,
-    dashLength: 8.4,
-    width: 2.6,
-    intensity: 1.65,
-    pixelFloor: 15,
+    dashLength: 8.4, width: 2.6, intensity: 1.65, pixelFloor: 15,
     ribbonProfile: RIBBON_PROFILE.FORK,
   },
-  shield: Object.freeze({
-    contact: true,
-    surface: true,
-    life: 0.22,
-    haze: 0.45,
-  }),
-  hull: Object.freeze({
-    scorch: false,
-    scorchLife: 0,
-    surface: true,
-    sparks: true,
-    sparkScale: 1.0,
-  }),
+  shield: { life: 0.22, haze: 0.45 },
+  hull: { scorch: false, scorchLife: 0, sparkScale: 1.0 },
 });
 
 const CONCUSSION = weaponRecipe({
-  family: 'concussion',
-  variant: 'concussion-slug',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.14,
-    width: 1.8,
-    height: 1.6,
-    bore: true,
-    boreLife: 0.18,
-    haze: 0.22,
-    lightPeak: 3.6,
-    lightDistance: 18,
-    coreColor: '#fff0d0',
-    accentColor: '#c98a4a',
-    lightColor: '#ffb35c',
-  }),
+  family: 'concussion', variant: 'concussion-slug',
+  muzzle: {
+    life: 0.14, width: 1.8, height: 1.6, bore: true, boreLife: 0.18,
+    haze: 0.22, lightPeak: 3.6, lightDistance: 18,
+    coreColor: '#fff0d0', accentColor: '#c98a4a', lightColor: '#ffb35c',
+  },
   flight: {
     boltVariant: BOLT_VARIANT.CONCUSSION,
-    dashLength: 4.8,
-    width: 2.2,
-    intensity: 1.35,
-    pixelFloor: 14,
+    dashLength: 4.8, width: 2.2, intensity: 1.35, pixelFloor: 14,
     ribbonProfile: RIBBON_PROFILE.CORD,
   },
-  shield: Object.freeze({
-    contact: true,
-    surface: true,
-    life: 0.2,
-    haze: 0.5,
-  }),
-  hull: Object.freeze({
-    scorch: true,
-    scorchLife: 6.0,
-    surface: true,
-    sparks: true,
-    sparkScale: 1.5,
-  }),
+  shield: { life: 0.2, haze: 0.5 },
+  hull: { scorchLife: 6.0, sparkScale: 1.5 },
 });
 
 const MISSILE = weaponRecipe({
-  family: 'missile',
-  variant: 'missile',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.16,
-    width: 2.0,
-    height: 2.2,
-    bore: false,
-    boreLife: 0,
-    haze: 0.35,
-    lightPeak: 3.4,
-    lightDistance: 14,
-    coreColor: '#fff0d0',
-    accentColor: '#ff8844',
-    lightColor: '#ffb35c',
-  }),
+  family: 'missile', variant: 'missile',
+  muzzle: {
+    life: 0.16, width: 2.0, height: 2.2, bore: false, boreLife: 0,
+    haze: 0.35, lightPeak: 3.4, lightDistance: 14,
+    coreColor: '#fff0d0', accentColor: '#ff8844', lightColor: '#ffb35c',
+  },
   flight: {
-    boltVariant: BOLT_VARIANT.MOTOR,
-    motor: true,
-    dashLength: 8,
-    width: 2.1,
-    intensity: 1.55,
-    pixelFloor: 8,
+    boltVariant: BOLT_VARIANT.MOTOR, motor: true,
+    dashLength: 8, width: 2.1, intensity: 1.55, pixelFloor: 8,
     ribbonProfile: RIBBON_PROFILE.SHEET,
   },
-  shield: Object.freeze({
-    contact: true,
-    surface: true,
-    life: 0.28,
-    haze: 0.7,
-  }),
-  hull: Object.freeze({
-    scorch: true,
-    scorchLife: 6.5,
-    surface: true,
-    sparks: true,
-    sparkScale: 1.8,
-  }),
+  shield: { life: 0.28, haze: 0.7 },
+  hull: { scorchLife: 6.5, sparkScale: 1.8 },
 });
 
 const TORPEDO = weaponRecipe({
-  ...MISSILE,
-  variant: 'torpedo',
-  muzzle: Object.freeze({ ...MISSILE.muzzle, width: 2.4, height: 2.6, lightPeak: 4.8, lightDistance: 18 }),
-  flight: { ...MISSILE.flight, boltVariant: BOLT_VARIANT.HEAVY_MOTOR,
-    dashLength: 13, width: 3.2, pixelFloor: 12 },
-  hull: Object.freeze({ ...MISSILE.hull, scorchLife: 8.0, sparkScale: 2.2 }),
+  ...MISSILE, variant: 'torpedo',
+  muzzle: {
+    ...MISSILE.muzzle,
+    width: 2.4, height: 2.6,
+    lightPeak: 4.8, lightDistance: 18,
+  },
+  flight: {
+    ...MISSILE.flight,
+    boltVariant: BOLT_VARIANT.HEAVY_MOTOR,
+    dashLength: 13, width: 3.2, pixelFloor: 12,
+  },
+  hull: { ...MISSILE.hull, scorchLife: 8.0, sparkScale: 2.2 },
 });
 
 const BEAM = weaponRecipe({
-  family: 'beam',
-  variant: 'continuous-beam',
-  muzzle: Object.freeze({
-    surface: true,
-    life: 0.08,
-    width: 1.3,
-    height: 2.0,
-    bore: true,
-    boreLife: 0.18,
-    haze: 0.25,
-    lightPeak: 2.2,
-    lightDistance: 12,
-    coreColor: '#d8f0ff',
-    accentColor: '#66ccff',
-    lightColor: '#88ddff',
-  }),
+  family: 'beam', variant: 'continuous-beam',
+  muzzle: {
+    life: 0.08, width: 1.3, height: 2.0, bore: true, boreLife: 0.18,
+    haze: 0.25, lightPeak: 2.2, lightDistance: 12,
+    coreColor: '#d8f0ff', accentColor: '#66ccff', lightColor: '#88ddff',
+  },
   flight: {
     boltVariant: BOLT_VARIANT.PULSE,
-    dashLength: 0,
-    width: 0,
-    intensity: 0,
-    pixelFloor: 8,
+    dashLength: 0, width: 0, intensity: 0, pixelFloor: 8,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
-  shield: Object.freeze({
-    contact: true,
-    surface: false,
-    life: 0.08,
-    haze: 0.35,
-  }),
-  hull: Object.freeze({
-    scorch: true,
-    scorchLife: 2.4,
-    surface: false,
-    sparks: false,
-    sparkScale: 0.4,
-  }),
+  shield: { surface: false, life: 0.08, haze: 0.35 },
+  hull: { scorchLife: 2.4, surface: false, sparks: false, sparkScale: 0.4 },
 });
 
 const DISC_RAY = weaponRecipe({
   ...BEAM, variant: 'saucer-ray',
-  muzzle: Object.freeze({ ...BEAM.muzzle, ...DISC_RAY_LIGHT, width: 2.8, height: 0.65,
-    lightPeak: 3.5, lightDistance: 22, haze: 0 }),
-  flight: { ...BEAM.flight, pixelFloor: 12 },
-  hull: Object.freeze({ ...BEAM.hull, sparks: true, sparkScale: 0.8 }),
+  muzzle: {
+    ...BEAM.muzzle,
+    width: 2.8, height: 0.65,
+    lightPeak: 3.5, lightDistance: 22, haze: 0,
+  },
+  flight: {
+    ...BEAM.flight,
+    pixelFloor: 12,
+  },
+  hull: { ...BEAM.hull, sparks: true, sparkScale: 0.8 },
 });
 
 // Each shot pulls two separated conductors behind a spinning edge.
 const DISC_BOLT = weaponRecipe({
   ...THERMAL, variant: 'saucer-bolt',
-  muzzle: Object.freeze({ ...THERMAL.muzzle, ...DISC_BOLT_LIGHT, width: 3.6, height: 1.1,
-    lightPeak: 4, lightDistance: 24, bore: false, haze: 0 }),
-  flight: { ...THERMAL.flight, boltVariant: BOLT_VARIANT.DISC, dashLength: 6.4,
-    width: 5.2, intensity: 3, pixelFloor: 26, ribbonProfile: RIBBON_PROFILE.FORK },
+  muzzle: {
+    ...THERMAL.muzzle,
+    width: 3.6, height: 1.1,
+    lightPeak: 4, lightDistance: 24,
+    bore: false,
+    haze: 0,
+  },
+  flight: {
+    ...THERMAL.flight,
+    boltVariant: BOLT_VARIANT.DISC,
+    dashLength: 6.4, width: 5.2, intensity: 3, pixelFloor: 26,
+    ribbonProfile: RIBBON_PROFILE.FORK,
+  },
 });
 
 const INCINERATOR = weaponRecipe({
   ...BEAM, variant: 'incinerator-beam',
-  muzzle: Object.freeze({ ...BEAM.muzzle, width: 1.5, lightPeak: 3.6, lightDistance: 16,
-    coreColor: '#ff9b83', accentColor: '#ff150c', lightColor: '#ff3320' }),
+  muzzle: {
+    ...BEAM.muzzle,
+    width: 1.5,
+    lightPeak: 3.6, lightDistance: 16,
+  },
   flight: { ...BEAM.flight },
-  hull: Object.freeze({ ...BEAM.hull, scorchLife: 5.5, sparks: true, sparkScale: 1.4 }),
+  hull: { ...BEAM.hull, scorchLife: 5.5, sparks: true, sparkScale: 1.4 },
 });
 
 const MINE = weaponRecipe({
-  family: 'mine',
-  variant: 'vector-mine',
-  muzzle: Object.freeze({
-    surface: true,
-    life: .16,
-    width: 1.6,
-    height: 1.2,
-    bore: false,
-    boreLife: 0,
-    haze: 0,
-    lightPeak: 0,
-    lightDistance: 8,
-    coreColor: '#cfe8ff',
-    accentColor: '#5aa0ff',
-    lightColor: '#88bbff',
-  }),
-  flight: {
-    boltVariant: BOLT_VARIANT.KINETIC,
-    dashLength: 0,
-    width: 0,
-    intensity: 0,
-    pixelFloor: 0,
-    ribbonProfile: RIBBON_PROFILE.SHEET,
+  family: 'mine', variant: 'vector-mine',
+  muzzle: {
+    life: .16, width: 1.6, height: 1.2, bore: false, boreLife: 0,
+    haze: 0, lightPeak: 0, lightDistance: 8,
+    coreColor: '#cfe8ff', accentColor: '#5aa0ff', lightColor: '#88bbff',
   },
-  shield: Object.freeze({
-    contact: false,
-    surface: true,
-    life: 0.28,
-    haze: 0.9,
-  }),
-  hull: Object.freeze({
-    scorch: false,
-    scorchLife: 0,
-    surface: true,
-    sparks: true,
-    sparkScale: 1.4,
-  }),
-});
-
-// Provenance pictures. Each tuple (flight, muzzle, contact) is a different silhouette from the
-// DPS guns and from the other rows here. A missing entry falls through to the autocannon.
-const FILAMENT = weaponRecipe({
-  family: 'web',
-  variant: 'filament',
-  muzzle: Object.freeze({
-    surface: true, life: 0.16, width: 0.48, height: 3.6, bore: true, boreLife: 0.2,
-    haze: 0.08, lightPeak: 1.4, lightDistance: 9,
-    coreColor: '#d7fff4', accentColor: '#3d8f86', lightColor: '#b6ffe8',
-  }),
-  flight: {
-    boltVariant: BOLT_VARIANT.KINETIC,
-    dashLength: 14.2, width: 0.38, intensity: 1.4, pixelFloor: 8,
-    ribbonProfile: RIBBON_PROFILE.FILAMENT,
-  },
-  shield: Object.freeze({ contact: true, surface: false, life: 0.2, haze: 0.15 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 1.15, surface: false, sparks: false, sparkScale: 0.3 }),
-});
-
-const FIELD_RING = weaponRecipe({
-  family: 'gravitic',
-  variant: 'field-ring',
-  muzzle: Object.freeze({
-    surface: true, life: 0.2, width: 2.85, height: 0.62, bore: false, boreLife: 0.1,
-    haze: 0.2, lightPeak: 1.8, lightDistance: 11,
-    coreColor: '#7ee7ff', accentColor: '#2450aa', lightColor: '#9af0ff',
-  }),
-  flight: {
-    boltVariant: BOLT_VARIANT.EMP,
-    dashLength: 9.4, width: 4.6, intensity: 1.2, pixelFloor: 10,
-    ribbonProfile: RIBBON_PROFILE.FORK,
-  },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.22, haze: 0.4 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 0.82, surface: false, sparks: false, sparkScale: 0.2 }),
-});
-
-const FILAMENT_LATCH = weaponRecipe({
-  family: 'latch',
-  variant: 'filament-latch',
-  muzzle: Object.freeze({
-    surface: true, life: 0.18, width: 1.08, height: 1.32, bore: true, boreLife: 0.16,
-    haze: 0.16, lightPeak: 2.1, lightDistance: 10,
-    coreColor: '#ffb15a', accentColor: '#6a3418', lightColor: '#ffc888',
-  }),
-  flight: {
-    boltVariant: BOLT_VARIANT.CONCUSSION,
-    dashLength: 6.15, width: 1.48, intensity: 1.5, pixelFloor: 9,
-    ribbonProfile: RIBBON_PROFILE.SHEET,
-  },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.25 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 2.05, surface: true, sparks: false, sparkScale: 0.4 }),
-});
-
-const WELL_COLLAR = weaponRecipe({
-  family: 'well',
-  variant: 'well-collar',
-  muzzle: Object.freeze({
-    surface: true, life: 0.4, width: 0.4, height: 0.2, bore: false, boreLife: 0,
-    haze: 0, lightPeak: 0.6, lightDistance: 8,
-    coreColor: '#9ecbff', accentColor: '#3a4d88', lightColor: '#c6dcff',
-  }),
   flight: {
     boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 0, width: 0, intensity: 0, pixelFloor: 0,
     ribbonProfile: RIBBON_PROFILE.SHEET,
   },
-  shield: Object.freeze({ contact: true, surface: false, life: 0.4, haze: 0.2 }),
-  hull: Object.freeze({ scorch: false, scorchLife: 1.1, surface: false, sparks: false, sparkScale: 0 }),
+  shield: { contact: false, life: 0.28, haze: 0.9 },
+  hull: { scorch: false, scorchLife: 0, sparkScale: 1.4 },
+});
+
+// Provenance pictures. Each tuple (flight, muzzle, contact) is a different silhouette from the
+// DPS guns and from the other rows here. A missing entry falls through to the autocannon.
+const FILAMENT = weaponRecipe({
+  family: 'web', variant: 'filament',
+  muzzle: {
+    life: 0.16, width: 0.48, height: 3.6, bore: true, boreLife: 0.2,
+    haze: 0.08, lightPeak: 1.4, lightDistance: 9,
+  },
+  flight: {
+    boltVariant: BOLT_VARIANT.KINETIC,
+    dashLength: 14.2, width: 0.38, intensity: 1.4, pixelFloor: 8,
+    ribbonProfile: RIBBON_PROFILE.FILAMENT,
+  },
+  shield: { surface: false, life: 0.2, haze: 0.15 },
+  hull: { scorchLife: 1.15, surface: false, sparks: false, sparkScale: 0.3 },
+});
+
+const FIELD_RING = weaponRecipe({
+  family: 'gravitic', variant: 'field-ring',
+  muzzle: {
+    life: 0.2, width: 2.85, height: 0.62, bore: false, boreLife: 0.1,
+    haze: 0.2, lightPeak: 1.8, lightDistance: 11,
+  },
+  flight: {
+    boltVariant: BOLT_VARIANT.EMP,
+    dashLength: 9.4, width: 4.6, intensity: 1.2, pixelFloor: 10,
+    ribbonProfile: RIBBON_PROFILE.FORK,
+  },
+  shield: { life: 0.22, haze: 0.4 },
+  hull: { scorchLife: 0.82, surface: false, sparks: false, sparkScale: 0.2 },
+});
+
+const FILAMENT_LATCH = weaponRecipe({
+  family: 'latch', variant: 'filament-latch',
+  muzzle: {
+    life: 0.18, width: 1.08, height: 1.32, bore: true, boreLife: 0.16,
+    haze: 0.16, lightPeak: 2.1, lightDistance: 10,
+  },
+  flight: {
+    boltVariant: BOLT_VARIANT.CONCUSSION,
+    dashLength: 6.15, width: 1.48, intensity: 1.5, pixelFloor: 9,
+    ribbonProfile: RIBBON_PROFILE.SHEET,
+  },
+  shield: { life: 0.18, haze: 0.25 },
+  hull: { scorchLife: 2.05, sparks: false, sparkScale: 0.4 },
+});
+
+const WELL_COLLAR = weaponRecipe({
+  family: 'well', variant: 'well-collar',
+  muzzle: {
+    life: 0.4, width: 0.4, height: 0.2, bore: false, boreLife: 0,
+    haze: 0, lightPeak: 0.6, lightDistance: 8,
+  },
+  flight: {
+    boltVariant: BOLT_VARIANT.KINETIC,
+    dashLength: 0, width: 0, intensity: 0, pixelFloor: 0,
+    ribbonProfile: RIBBON_PROFILE.SHEET,
+  },
+  shield: { surface: false, life: 0.4, haze: 0.2 },
+  hull: { scorch: false, scorchLife: 1.1, surface: false, sparks: false, sparkScale: 0 },
 });
 
 const WEDGE = weaponRecipe({
-  family: 'ram',
-  variant: 'wedge',
-  muzzle: Object.freeze({
-    surface: true, life: 0.1, width: 2.2, height: 0.78, bore: true, boreLife: 0.12,
+  family: 'ram', variant: 'wedge',
+  muzzle: {
+    life: 0.1, width: 2.2, height: 0.78, bore: true, boreLife: 0.12,
     haze: 0.1, lightPeak: 2.2, lightDistance: 12,
-    coreColor: '#e7eefc', accentColor: '#6d7ea8', lightColor: '#f4f7ff',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 6.8, width: 3.35, intensity: 2.2, pixelFloor: 11,
     ribbonProfile: RIBBON_PROFILE.CORD,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.1, haze: 0.18 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 1.55, surface: true, sparks: true, sparkScale: 0.7 }),
+  shield: { life: 0.1, haze: 0.18 },
+  hull: { scorchLife: 1.55, sparkScale: 0.7 },
 });
 
 const STICKY_CHARGE = weaponRecipe({
-  family: 'sticky',
-  variant: 'sticky-charge',
-  muzzle: Object.freeze({
-    surface: true, life: 0.22, width: 1.72, height: 1.42, bore: true, boreLife: 0.2,
+  family: 'sticky', variant: 'sticky-charge',
+  muzzle: {
+    life: 0.22, width: 1.72, height: 1.42, bore: true, boreLife: 0.2,
     haze: 0.3, lightPeak: 2.6, lightDistance: 12,
-    coreColor: '#ffcf70', accentColor: '#a85a18', lightColor: '#ffe0a0',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.CHARGE,
     dashLength: 5.35, width: 2.05, intensity: 1.7, pixelFloor: 10,
     ribbonProfile: RIBBON_PROFILE.SHEET,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.24, haze: 0.35 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 3.55, surface: true, sparks: true, sparkScale: 0.6 }),
+  shield: { life: 0.24, haze: 0.35 },
+  hull: { scorchLife: 3.55, sparkScale: 0.6 },
 });
 
 const PRIMER_ARC = weaponRecipe({
-  family: 'primer',
-  variant: 'primer-arc',
-  muzzle: Object.freeze({
-    surface: true, life: 0.12, width: 0.88, height: 2.9, bore: true, boreLife: 0.18,
+  family: 'primer', variant: 'primer-arc',
+  muzzle: {
+    life: 0.12, width: 0.88, height: 2.9, bore: true, boreLife: 0.18,
     haze: 0.22, lightPeak: 2.4, lightDistance: 13,
-    coreColor: '#d8f4ff', accentColor: '#1f8fd0', lightColor: '#e8fbff',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.EMP,
     dashLength: 11.4, width: 1.12, intensity: 1.8, pixelFloor: 12,
     ribbonProfile: RIBBON_PROFILE.FORK,
   },
-  shield: Object.freeze({ contact: true, surface: false, life: 0.14, haze: 0.3 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 0.48, surface: false, sparks: false, sparkScale: 0.25 }),
+  shield: { surface: false, life: 0.14, haze: 0.3 },
+  hull: { scorchLife: 0.48, surface: false, sparks: false, sparkScale: 0.25 },
 });
 
 const COOKER_SEAM = weaponRecipe({
-  family: 'cooker',
-  variant: 'cooker-seam',
-  muzzle: Object.freeze({
-    surface: true, life: 0.2, width: 1.92, height: 0.55, bore: true, boreLife: 0.3,
+  family: 'cooker', variant: 'cooker-seam',
+  muzzle: {
+    life: 0.2, width: 1.92, height: 0.55, bore: true, boreLife: 0.3,
     haze: 0.4, lightPeak: 2.8, lightDistance: 14,
-    coreColor: '#ff7a32', accentColor: '#ffd2a8', lightColor: '#ff9a55',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.PLASMA,
     dashLength: 2.2, width: 1.65, intensity: 1.9, pixelFloor: 8,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.2, haze: 0.25 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 3.25, surface: true, sparks: false, sparkScale: 0.35 }),
+  shield: { life: 0.2, haze: 0.25 },
+  hull: { scorchLife: 3.25, sparks: false, sparkScale: 0.35 },
 });
 
 const DRIVER_SLUG = weaponRecipe({
-  family: 'driver',
-  variant: 'driver-slug',
-  muzzle: Object.freeze({
-    surface: true, life: 0.09, width: 0.66, height: 1.12, bore: true, boreLife: 0.14,
-    haze: 0.08, casings: true, lightPeak: 2.0, lightDistance: 11,
-    coreColor: '#f4f0e4', accentColor: '#8a8172', lightColor: '#fff6e4',
-  }),
+  family: 'driver', variant: 'driver-slug',
+  muzzle: {
+    life: 0.09, width: 0.66, height: 1.12, bore: true, boreLife: 0.14,
+    haze: 0.08,
+    casings: true,
+    lightPeak: 2.0, lightDistance: 11,
+  },
   flight: {
     boltVariant: BOLT_VARIANT.RAIL,
     dashLength: 10.8, width: 1.72, intensity: 2.4, pixelFloor: 12,
     ribbonProfile: RIBBON_PROFILE.CORD,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.11, haze: 0.16 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 4.75, surface: true, sparks: true, sparkScale: 1.1 }),
+  shield: { life: 0.11, haze: 0.16 },
+  hull: { scorchLife: 4.75, sparkScale: 1.1 },
 });
 
 const RICOCHET_DISC = weaponRecipe({
-  family: 'disc',
-  variant: 'ricochet-disc',
-  muzzle: Object.freeze({
-    surface: true, life: 0.1, width: 1.45, height: 0.9, bore: true, boreLife: 0.14,
+  family: 'disc', variant: 'ricochet-disc',
+  muzzle: {
+    life: 0.1, width: 1.45, height: 0.9, bore: true, boreLife: 0.14,
     haze: 0.14, lightPeak: 2.2, lightDistance: 12,
-    coreColor: '#e4f4ff', accentColor: '#76b8d8', lightColor: '#b8e4ff',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.DISC,
     dashLength: 5.9, width: 2.2, intensity: 2.1, pixelFloor: 12,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.15, haze: 0.22 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 1.85, surface: true, sparks: true, sparkScale: 1.05 }),
+  shield: { life: 0.15, haze: 0.22 },
+  hull: { scorchLife: 1.85, sparkScale: 1.05 },
 });
 
 const RETURN_GLAIVE = weaponRecipe({
-  family: 'glaive',
-  variant: 'return-glaive',
-  muzzle: Object.freeze({
-    surface: true, life: 0.13, width: 1.65, height: 1.15, bore: true, boreLife: 0.18,
+  family: 'glaive', variant: 'return-glaive',
+  muzzle: {
+    life: 0.13, width: 1.65, height: 1.15, bore: true, boreLife: 0.18,
     haze: 0.2, lightPeak: 2.5, lightDistance: 13,
-    coreColor: '#e8fbff', accentColor: '#5ad2ff', lightColor: '#9ee8ff',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.GLAIVE,
     dashLength: 7.4, width: 2.8, intensity: 2.3, pixelFloor: 13,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.3 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 2.15, surface: true, sparks: true, sparkScale: 1.15 }),
+  shield: { life: 0.18, haze: 0.3 },
+  hull: { scorchLife: 2.15, sparkScale: 1.15 },
 });
 
 const SINGULARITY_MORTAR = weaponRecipe({
-  family: 'mortar',
-  variant: 'singularity-mortar',
-  muzzle: Object.freeze({
-    surface: true, life: 0.2, width: 2.15, height: 1.75, bore: true, boreLife: 0.24,
+  family: 'mortar', variant: 'singularity-mortar',
+  muzzle: {
+    life: 0.2, width: 2.15, height: 1.75, bore: true, boreLife: 0.24,
     haze: 0.44, lightPeak: 3.6, lightDistance: 17,
-    coreColor: '#f0d8ff', accentColor: '#8d56ff', lightColor: '#c496ff',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.MORTAR,
     dashLength: 6.4, width: 2.4, intensity: 2.0, pixelFloor: 13,
     ribbonProfile: RIBBON_PROFILE.BRAID,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.3, haze: 0.65 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 5.2, surface: true, sparks: true, sparkScale: 1.4 }),
+  shield: { life: 0.3, haze: 0.65 },
+  hull: { scorchLife: 5.2, sparkScale: 1.4 },
 });
 
 const DEBRIS_ORBIT = weaponRecipe({
-  family: 'orbit',
-  variant: 'debris-orbit',
-  muzzle: Object.freeze({
-    surface: true, life: 0.14, width: 1.55, height: 1.25, bore: false, boreLife: 0.12,
+  family: 'orbit', variant: 'debris-orbit',
+  muzzle: {
+    life: 0.14, width: 1.55, height: 1.25, bore: false, boreLife: 0.12,
     haze: 0.18, lightPeak: 2.0, lightDistance: 12,
-    coreColor: '#f5e2c4', accentColor: '#9c7d5c', lightColor: '#e8c498',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.CONCUSSION,
     dashLength: 5.5, width: 2.15, intensity: 1.55, pixelFloor: 12,
     ribbonProfile: RIBBON_PROFILE.CORD,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.18, haze: 0.3 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 2.9, surface: true, sparks: true, sparkScale: 0.95 }),
+  shield: { life: 0.18, haze: 0.3 },
+  hull: { scorchLife: 2.9, sparkScale: 0.95 },
 });
 
 const FLAME_FAN = weaponRecipe({
-  family: 'flame',
-  variant: 'flame-fan',
-  muzzle: Object.freeze({
-    surface: true, life: 0.18, width: 2.65, height: 1.45, bore: true, boreLife: 0.28,
+  family: 'flame', variant: 'flame-fan',
+  muzzle: {
+    life: 0.18, width: 2.65, height: 1.45, bore: true, boreLife: 0.28,
     haze: 0.9, lightPeak: 3.1, lightDistance: 15,
-    coreColor: '#ffe088', accentColor: '#ff521a', lightColor: '#ff7a30',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.PLASMA,
     dashLength: 9.2, width: 3.6, intensity: 2.4, pixelFloor: 14,
     ribbonProfile: RIBBON_PROFILE.BRAID,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.24, haze: 0.72 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 4.9, surface: true, sparks: true, sparkScale: 1.1 }),
+  shield: { life: 0.24, haze: 0.72 },
+  hull: { scorchLife: 4.9, sparkScale: 1.1 },
 });
 
 const BANK_STREAM = weaponRecipe({
-  family: 'stream',
-  variant: 'bank-stream',
-  muzzle: Object.freeze({
-    surface: true, life: 0.065, width: 0.92, height: 2.35, bore: true, boreLife: 0.11,
+  family: 'stream', variant: 'bank-stream',
+  muzzle: {
+    life: 0.065, width: 0.92, height: 2.35, bore: true, boreLife: 0.11,
     haze: 0.1, lightPeak: 1.9, lightDistance: 11,
-    coreColor: '#fff2b0', accentColor: '#e8a832', lightColor: '#ffd966',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.KINETIC,
     dashLength: 12.6, width: 0.78, intensity: 2.5, pixelFloor: 10,
     ribbonProfile: RIBBON_PROFILE.FILAMENT,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.1, haze: 0.18 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 2.65, surface: true, sparks: true, sparkScale: 0.85 }),
+  shield: { life: 0.1, haze: 0.18 },
+  hull: { scorchLife: 2.65, sparkScale: 0.85 },
 });
 
 const TUMBLER_BOLT = weaponRecipe({
-  family: 'tumbler',
-  variant: 'tumbler-bolt',
-  muzzle: Object.freeze({
-    surface: true, life: 0.15, width: 1.75, height: 1.95, bore: true, boreLife: 0.22,
+  family: 'tumbler', variant: 'tumbler-bolt',
+  muzzle: {
+    life: 0.15, width: 1.75, height: 1.95, bore: true, boreLife: 0.22,
     haze: 0.34, lightPeak: 3.0, lightDistance: 15,
-    coreColor: '#e4ccff', accentColor: '#9b5cff', lightColor: '#c498ff',
-  }),
+  },
   flight: {
     boltVariant: BOLT_VARIANT.TUMBLER,
     dashLength: 7.4, width: 2.55, intensity: 1.9, pixelFloor: 14,
     ribbonProfile: RIBBON_PROFILE.FORK,
   },
-  shield: Object.freeze({ contact: true, surface: true, life: 0.22, haze: 0.42 }),
-  hull: Object.freeze({ scorch: true, scorchLife: 3.1, surface: true, sparks: true, sparkScale: 1.1 }),
+  shield: { life: 0.22, haze: 0.42 },
+  hull: { scorchLife: 3.1, sparkScale: 1.1 },
 });
 
 const RECIPES_BY_VARIANT = Object.freeze(Object.fromEntries([
@@ -861,7 +614,6 @@ function scaledRecipe(recipe, art) {
   if (!art) return Object.freeze({ ...recipe, weaponHueFamily });
   const flight = { ...recipe.flight };
   const muzzle = { ...recipe.muzzle };
-  const shield = { ...recipe.shield };
   const hull = { ...recipe.hull };
   if (Number.isFinite(art.pixel)) flight.pixelFloor = Math.round(scaleNumber(flight.pixelFloor, art.pixel));
   if (Number.isFinite(art.dash)) flight.dashLength = scaleNumber(flight.dashLength, art.dash);
@@ -880,17 +632,13 @@ function scaledRecipe(recipe, art) {
     weaponHueFamily,
     muzzle: Object.freeze(muzzle),
     flight: Object.freeze(flight),
-    shield: Object.freeze(shield),
     hull: Object.freeze(hull),
   });
 }
 
-const ART_RECIPES_BY_VARIANT = Object.freeze(Object.fromEntries(
-  Object.entries(RECIPES_BY_VARIANT).map(([variant, recipe]) => [variant, scaledRecipe(recipe, WEAPON_ART_SCALE[variant])]),
-));
-
-const weaponDrawRecipes = WEAPON_DRAW_VARIANTS.map(key => ART_RECIPES_BY_VARIANT[key]);
-const fallback = ART_RECIPES_BY_VARIANT.autocannon;
+const weaponDrawRecipes = WEAPON_DRAW_VARIANTS.map(variant =>
+  scaledRecipe(RECIPES_BY_VARIANT[variant], WEAPON_ART_SCALE[variant]));
+const fallback = weaponDrawRecipes[WEAPON_DRAW_VARIANTS.indexOf('autocannon')];
 const plainBolt = Object.freeze({ ...fallback, trail: null, flight: Object.freeze({
   ...fallback.flight, ribbon: false, ribbonWidth: 0, ribbonLinger: 0,
 }) });

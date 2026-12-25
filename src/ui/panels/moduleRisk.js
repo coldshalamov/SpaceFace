@@ -2,15 +2,13 @@
 //
 // Pure readout helper for fitting screens. It surfaces only risks already
 // represented in shipped data/derived stats; it does not create drawbacks.
-import { MODULES } from '../../data/modules.js';
-import { SHIPS } from '../../data/ships.js';
-import { fittingsFromDefaultModules, getDerivedStats } from '../../systems/ships.js';
+import { MODULE_BY_ID } from '../../data/modules.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
+import { fittingsFromDefaultModules, getDerivedStats } from '../../systems/shipSpec.js';
 
 export const HEAVY_MODULE_MASS = 10;
 export const HEAVY_BUILD_MASS_RATIO = 1.2;
 
-const MODULE_BY_ID = new Map(MODULES.map((moduleDef) => [moduleDef.id, moduleDef]));
-const SHIP_BY_ID = new Map(SHIPS.map((shipDef) => [shipDef.id, shipDef]));
 
 export const MODULE_RISK_GLYPHS = Object.freeze({
   contraband: Object.freeze({
@@ -92,12 +90,12 @@ export function moduleRiskGlyphs(moduleOrId) {
 
 export function moduleRiskStrip(moduleIds = [], options = {}) {
   const shipId = options.shipId || 'ship_kestrel';
-  const requestedModules = (moduleIds || []).map(moduleById).filter(Boolean);
-  const fittings = Array.isArray(options.fittings)
-    ? options.fittings.slice()
-    : fittingsFromDefaultModules(shipId, requestedModules.map((moduleDef) => moduleDef.id));
+  // Shipworks supplies the same fit and reading it used for the stat deltas.
+  const explicit = Array.isArray(options.fittings);
+  const fittings = explicit ? options.fittings
+    : fittingsFromDefaultModules(shipId, (moduleIds || []).map(moduleById).filter(Boolean).map((def) => def.id));
   const modules = fittings.map(moduleById).filter(Boolean);
-  const derived = getDerivedStats(shipId, fittings, options.player || null);
+  const derived = (explicit && options.derived) || getDerivedStats(shipId, fittings, options.player || null);
   const shipDef = SHIP_BY_ID.get(shipId) || SHIP_BY_ID.get('ship_kestrel');
   const baseMass = finite(shipDef && shipDef.mass, 1);
   const massRatio = baseMass > 0 ? finite(derived.mass, baseMass) / baseMass : 1;

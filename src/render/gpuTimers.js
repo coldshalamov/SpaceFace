@@ -3,6 +3,7 @@
 // Uses EXT_disjoint_timer_query_webgl2 (or the WebGL1 equivalent) with delayed readback.
 // Never spins on getQueryParameter; unsupported platforms report status "unavailable".
 
+import { createTimingHistogram, observeTiming, timingPercentile } from '../core/timingHistogram.js';
 import { wallNowMs as now } from '../core/wallNow.js';
 
 const RING_N = 64;
@@ -132,13 +133,14 @@ export function createGpuTimers(gl) {
   const splitSum = new Float64Array(SPLIT_GROUPS.length);
   const splitMax = new Float64Array(SPLIT_GROUPS.length);
   const splitCount = new Float64Array(SPLIT_GROUPS.length);
+  const byMode = new Map();
   let splitHead = 0;
   let frameTotalSeqValue = 0;
   let lastSubmittedSeq = 0;
   let lastSubmittedDisplayId = 0;
   // At most MAX_PENDING old frames can own queries while one current frame is open.
   const freeFrames = Array.from({ length: MAX_PENDING + 1 }, () => ({
-    seq: 0, displayId: 0, awaiting: 0, closed: false, failed: false,
+    seq: 0, displayId: 0, modeTimings: null, awaiting: 0, closed: false, failed: false,
     values: new Float32Array(SPLIT_GROUPS.length),
   }));
   let freeFrameCount = freeFrames.length;
@@ -176,12 +178,15 @@ export function createGpuTimers(gl) {
     return nextQueryId++;
   }
 
-  function openGpuFrame(origin) {
+  function openGpuFrame(origin, mode) {
     if (!enabled || submissionsPaused || openFrame || !origin?.renderFrameId) return;
     poll();
     const frame = freeFrames[--freeFrameCount];
     frame.seq = origin.renderFrameId;
     frame.displayId = origin.displayFrameId;
+    // A query may return after a door switch. Timestamp the mode at submission.
+    if (mode && !byMode.has(mode)) byMode.set(mode, SPLIT_GROUPS.map(() => createTimingHistogram()));
+    frame.modeTimings = byMode.get(mode);
     frame.awaiting = 0;
     frame.closed = false;
     frame.failed = false;
@@ -199,6 +204,7 @@ export function createGpuTimers(gl) {
       for (let i = 0; i < SPLIT_GROUPS.length; i++) {
         const ms = frame.values[i];
         if (ms < 0) continue;
+        if (frame.modeTimings) observeTiming(frame.modeTimings[i], ms);
         splitSum[i] += ms;
         splitMax[i] = Math.max(splitMax[i], ms);
         splitCount[i]++;
@@ -662,6 +668,17 @@ export function createGpuTimers(gl) {
     submittedSeqForDisplayFrame,
     splitForSeq,
     getSplitSummary,
+    getModeSummary() {
+      const result = {};
+      for (const [mode, timings] of byMode) {
+        result[mode] = Object.fromEntries(SPLIT_GROUPS.map((key, i) => {
+          const hist = timings[i];
+          return [key, { samples: hist.samples, p50: timingPercentile(hist, 0.5),
+            p95: timingPercentile(hist, 0.95), p99: timingPercentile(hist, 0.99) }];
+        }));
+      }
+      return result;
+    },
     begin,
     end,
     poll,

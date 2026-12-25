@@ -3,7 +3,7 @@
 // package bounds (all LODs), never a separate refit of the deck or its hardware.
 export const LAST_SHIFT_FAIRLEAD_GEOMETRY = Object.freeze({
   url: 'assets/ships/release/render-packages/last-shift-fairlead/render.glb',
-  sha256: '7c78ce58748ef914dd5b66bc6aaf99319dd1a502f8e61ff622d259e64f7344ed',
+  sha256: '23fa173be03478402bd5e2a3ddfafe26993082222119dd879301c454097317a9',
   center: Object.freeze({ x: -0.05224645137786865, z: 0.04999995231628418 }),
   fitScale: 6.763143859977272,
 });

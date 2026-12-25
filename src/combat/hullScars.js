@@ -12,6 +12,7 @@
 //     the consequence the collision has always been missing.
 //
 // Pure module: no state, no bus, no allocation until a receipt is actually admitted.
+import { numberOr as finite } from '../core/math.js';
 import { COLLISION_CONSEQUENCE_LIMITS, TERRAIN_CRUMPLE_LAW, collisionSurface } from './impulseKernel.js';
 import { LIVING_HULL_SCAR_FACINGS } from '../core/livingHull.js';
 
@@ -43,11 +44,6 @@ export const SCAR_ADMIT_COOLDOWN_TICKS = 30;
 
 const BAND_RANK = Object.freeze({ graze: 0, hard: 1, heavy: 2, crushing: 3 });
 const QUARTER_TURN = Math.PI / 4;
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
 
 export function scarBandForClosingSpeed(closingSpeed) {
   const speed = Math.abs(finite(closingSpeed, 0));

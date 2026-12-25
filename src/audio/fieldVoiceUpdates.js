@@ -1,10 +1,7 @@
-// Moved whole out of audioSystem.js (FND-STRUCT-SPLIT-AUDIO): fieldVoices handlers/passes.
-// Zero behaviour change — bodies are verbatim with the host passed in as `host`
-// (this -> host); audioSystem keeps one-line delegating methods and the subscribe
-// table below is what those delegations call.
-
+import { clamp } from '../core/math.js';
 import { entityNeedsExactAudio } from './audioActiveSet.js';
-import { originShiftReset, AUDIO_RECIPE_BY_ID, resolveAnomalyEvidenceCue, voiceInheritsOwner } from './audioSystem.js';
+import { originShiftReset, resolveAnomalyEvidenceCue, voiceInheritsOwner } from './bedMixPolicy.js';
+import { AUDIO_RECIPE_BY_ID } from './recipeIndex.js';
 import { planGateThroat, admitGateThroatCaption, GATE_THROAT_GAIN_FLOOR, GATE_THROAT_PEAK } from './gateThroatVoice.js';
 import { D_FAR } from './handlers/combat.js';
 import { cameraFramePan } from './handlers/ui.js';
@@ -12,8 +9,6 @@ import { dopplerFactor } from './hitVoice.js';
 import { emitAdmittedRecipeCaption } from './recipeCaptions.js';
 import { createWreckCoolingMemory, planWreckCooling } from './wreckCoolingVoice.js';
 import { weaponOwnerForLife } from '../runtime/requiredWeaponOutcomes.js';
-
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // Sync-read options for the 0.1 s / 0.05 s cadence loops — entityNeedsExactAudio reads
 // fields synchronously, so one shared options object serves every call site.
@@ -51,19 +46,27 @@ const WRECK_COOL_THREAT_HOLD = 0.35;
 
 const LOOP_HEARING_RELEASE_S = 0.5;  // grace before a culled loop releases its node graph
 
-export function updateApproachHum(host, now) {
-    const rt = host.rt;
+export const fieldVoiceUpdates = {
+  /**
+   * THE PLACE ANSWERS WF-13 — undocked, the nearest dockable station's hum answers proximity.
+   * One unpositioned ambient loop (the docked bed's own recipe) whose gain is the distance falloff
+   * the positioned voices use; the docked hum owns the berth, so this stays silent while docked.
+   * Read-only over state; the loop is a resident sample body, so a station sounds like a place
+   * before the player ever reaches the ring.
+   */
+  _updateApproachHum(now) {
+    const rt = this.rt;
     if (!rt || !rt.loops) return;
     const stop = () => {
       if (!rt.loops.approachHum) return;
-      host._endLoopVoice(rt.loops.approachHum);
+      this._endLoopVoice(rt.loops.approachHum);
       delete rt.loops.approachHum;
     };
-    if (rt._docked || rt._paused || rt._lifecycleSuspended || !host.state) { stop(); return; }
-    const station = host._nearestDockableStation();
-    const pp = station ? host._playerPos() : null;
+    if (rt._docked || rt._paused || rt._lifecycleSuspended || !this.state) { stop(); return; }
+    const station = this._nearestDockableStation();
+    const pp = station ? this._playerPos() : null;
     const target = station && pp
-      ? host._approachHumGain(Math.hypot(station.pos.x - pp.x, station.pos.z - pp.z))
+      ? this._approachHumGain(Math.hypot(station.pos.x - pp.x, station.pos.z - pp.z))
       : 0;
     if (target <= 0.0004) { stop(); return; }
     // The hum speaks for the station's house: a faction change re-voices the bed (next tick).
@@ -71,8 +74,8 @@ export function updateApproachHum(host, now) {
     let voice = rt.loops.approachHum;
     if (voice && voice._approachFaction !== factionId) { stop(); return; }
     if (!voice) {
-      const amp = host._ampFor(AUDIO_RECIPE_BY_ID.sfx_station_hum) || 1;
-      voice = host._startLoopVoice('sfx_station_hum', null, APPROACH_HUM_PEAK / amp,
+      const amp = this._ampFor(AUDIO_RECIPE_BY_ID.sfx_station_hum) || 1;
+      voice = this._startLoopVoice('sfx_station_hum', null, APPROACH_HUM_PEAK / amp,
         { busName: 'ambient', rate: APPROACH_HUM_FACTION_RATE[factionId] || 1 });
       if (!voice) return;
       voice._approachFaction = factionId;
@@ -80,18 +83,19 @@ export function updateApproachHum(host, now) {
     }
     // Smooth seconds-scale ramp: the approach is a swell, not a fader snap.
     try { voice.gain.gain.setTargetAtTime(target, rt.ctx.currentTime, 0.35); } catch (_) {}
-  }
+  },
 
-export function approachHumGain(host, distanceWu) {
+  _approachHumGain(distanceWu) {
     const frac = clamp(1 - (distanceWu - D_NEAR) / (APPROACH_HUM_FAR_WU - D_NEAR), 0, 1);
     return frac * frac * APPROACH_HUM_PEAK;
-  }
+  },
 
-export function nearestDockableStation(host) {
-    const state = host.state;
+  /** Nearest live dockable station body (read-only; dockless platforms and gates run no hum). */
+  _nearestDockableStation() {
+    const state = this.state;
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     if (!player || !player.pos) return null;
-    const listener = host._playerPos();
+    const listener = this._playerPos();
     const list = (state.entityIndex && state.entityIndex.stations) || state.entityList || [];
     let best = null;
     let bestD2 = Infinity;
@@ -106,44 +110,52 @@ export function nearestDockableStation(host) {
       if (d2 < bestD2) { bestD2 = d2; best = e; }
     }
     return best;
-  }
+  },
 
-export function updateGateThroat(host) {
-    const rt = host.rt;
+  /**
+   * inf-gate-throat-voice (WF-13) — a jump gate sounds like a gate. The nearest live gate inside
+   * hearing sings its own throat (ring-hum for a jump gate, a sagging moan for a wormhole): one
+   * ambient loop panned on the gate's bearing, swelling with distance, detuned across the same
+   * 400 wu spin-up radius the picture's swirl winds up on. Silent docked, paused, suspended or
+   * off flight; bows under a live fight and the critical-cue duck; re-voices on a new gate; one
+   * authored caption per gate visit. Read-only over state; the planner owns the decision.
+   */
+  _updateGateThroat() {
+    const rt = this.rt;
     if (!rt || !rt.loops) return;
     const stop = () => {
       const held = rt.loops.gateThroat;
       if (!held) return;
-      host._endLoopVoice(held);
+      this._endLoopVoice(held);
       delete rt.loops.gateThroat;
     };
-    const state = host.state;
+    const state = this.state;
     if (!state || rt._docked || rt._paused || rt._lifecycleSuspended
       || (state.mode != null && state.mode !== 'flight')) { stop(); return; }
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
     if (!player || player.alive === false || !player.pos) { stop(); return; }
     const gates = state.entityIndex && state.entityIndex.gates;
-    const listener = host._playerPos();
+    const listener = this._playerPos();
     const plan = planGateThroat(gates, listener, rt.threat,
       rt._gateThroatPlan || (rt._gateThroatPlan = {}));
     if (!plan) { rt._hearingGate = null; stop(); return; }
     if (rt._hearingGate !== plan.gateId || rt._hearingKind !== plan.kind) {
       rt._hearingGate = plan.gateId;
       rt._hearingKind = plan.kind;
-      if (admitGateThroatCaption(rt._gateThroatCaption ||= {}, plan.kind + ':' + plan.gateId, host._voiceNowS())) {
-        emitAdmittedRecipeCaption(host, plan.recipeId, AUDIO_RECIPE_BY_ID[plan.recipeId],
+      if (admitGateThroatCaption(rt._gateThroatCaption ||= {}, plan.kind + ':' + plan.gateId, this._voiceNowS())) {
+        emitAdmittedRecipeCaption(this, plan.recipeId, AUDIO_RECIPE_BY_ID[plan.recipeId],
           { position: { x: plan.x, z: plan.z } }, 'ambient');
       }
     }
-    if (!(plan.gain > GATE_THROAT_GAIN_FLOOR) || host._isMuted()) { stop(); return; }
+    if (!(plan.gain > GATE_THROAT_GAIN_FLOOR) || this._isMuted()) { stop(); return; }
     let voice = rt.loops.gateThroat;
     // A different gate (or a recycled id that is now a wormhole) re-voices on the next tick.
     if (voice && (voice._gateId !== plan.gateId || voice.recipeId !== plan.recipeId)) { stop(); return; }
     if (!voice) {
       const recipe = AUDIO_RECIPE_BY_ID[plan.recipeId];
-      const amp = host._ampFor(recipe) || 1;
-      voice = host._startLoopVoice(plan.recipeId, null, GATE_THROAT_PEAK / amp,
+      const amp = this._ampFor(recipe) || 1;
+      voice = this._startLoopVoice(plan.recipeId, null, GATE_THROAT_PEAK / amp,
         { busName: 'ambient', rate: plan.rate, follow: true });
       if (!voice) return;
       voice._gateId = plan.gateId;
@@ -153,14 +165,15 @@ export function updateGateThroat(host) {
     const duck = Number.isFinite(rt._priorityDuckWeapon) ? rt._priorityDuckWeapon : 1;
     // The duck pass composes _baseGain with the critical-cue duck; keep it on the distance read.
     voice._baseGain = plan.gain;
-    host._setParam(voice.gain && voice.gain.gain, plan.gain * duck, t, 0.35);
+    this._setParam(voice.gain && voice.gain.gain, plan.gain * duck, t, 0.35);
     if (voice._panner && voice._panner.pan) {
-      host._setParam(voice._panner.pan, cameraFramePan(plan.x, listener.x), t, 0.25);
+      this._setParam(voice._panner.pan, cameraFramePan(plan.x, listener.x), t, 0.25);
     }
-    host._detuneGateThroat(voice, plan.spinCents, t);
-  }
+    this._detuneGateThroat(voice, plan.spinCents, t);
+  },
 
-export function detuneGateThroat(host, voice, cents, t) {
+  /** Glide every source of the throat voice to `cents` (the spin-up rides detune, not rate). */
+  _detuneGateThroat(voice, cents, t) {
     if (!voice || voice._spinCents === cents) return;
     voice._spinCents = cents;
     const apply = (sources) => {
@@ -176,11 +189,18 @@ export function detuneGateThroat(host, voice, cents, t) {
     if (voice.subVoices) {
       for (let i = 0; i < voice.subVoices.length; i++) apply(voice.subVoices[i] && voice.subVoices[i].sources);
     }
-  }
+  },
 
-export function updateWreckCooling(host) {
-    const rt = host.rt;
-    const state = host.state;
+  /**
+   * inf-wreck-cooling-voice (WF-13) — the hulks you just made sound their cooling. A sim-stamped
+   * fresh wreck ticks and groans on the same clock its fire and smoke read (wreckAftermathState),
+   * positioned on the hulk, densest just after the flame gutters, silent once cold; unstamped
+   * set dressing never speaks. Aftermath only: held while combat owns the mix, silent docked,
+   * paused or off the flight mode. Read-only over state; the planner owns the bounded clocks.
+   */
+  _updateWreckCooling() {
+    const rt = this.rt;
+    const state = this.state;
     if (!rt || !state || rt._docked || rt._paused || rt._lifecycleSuspended) return 0;
     if (state.mode != null && state.mode !== 'flight') return 0;
     if (rt.threat != null && rt.threat >= WRECK_COOL_THREAT_HOLD) return 0;
@@ -190,12 +210,12 @@ export function updateWreckCooling(host) {
     const memory = rt._wreckCooling || (rt._wreckCooling = createWreckCoolingMemory());
     const rows = rt._wreckCoolingRows || (rt._wreckCoolingRows = []);
     const wrecks = (state.entityIndex && state.entityIndex.wrecks) || state.entityList || null;
-    const count = planWreckCooling(wrecks, host._playerPos(), Number(state.simTime) || 0, memory, rows);
+    const count = planWreckCooling(wrecks, this._playerPos(), Number(state.simTime) || 0, memory, rows);
     for (let i = 0; i < count; i++) {
       const row = rows[i];
       // The first voice a hulk speaks carries its authored caption (bearing included); the rest
       // of its cooling stays caption-owned so a ticking wreck never floods the caption floor.
-      host.play(row.recipeId, {
+      this.play(row.recipeId, {
         gain: row.gain,
         rate: row.rate,
         position: row.position,
@@ -203,13 +223,13 @@ export function updateWreckCooling(host) {
       });
     }
     return count;
-  }
+  },
 
-export function updateAnomalyEvidence(host) {
-    const state = host.state;
+  _updateAnomalyEvidence() {
+    const state = this.state;
     const entities = state && state.entities;
     if (!entities || typeof entities.get !== 'function') return;
-    const rt = host.rt;
+    const rt = this.rt;
     const simTime = Number(state.simTime) || 0;
     const book = rt._anomalyHeard || (rt._anomalyHeard = Object.create(null));
     const heardIds = Object.keys(book);
@@ -239,17 +259,19 @@ export function updateAnomalyEvidence(host) {
       const last = Number(book[id]) || 0;
       if (simTime - last < 12) continue;
       book[id] = simTime;
-      const voice = host.play(cue.recipeId, { gain: cue.gain, position: ent.pos || null, captionOwned: true });
-      if (voice) host._emitPresentationCaption(cue.caption, { channel: 'cue' });
+      const voice = this.play(cue.recipeId, { gain: cue.gain, position: ent.pos || null, captionOwned: true });
+      if (voice) this._emitPresentationCaption(cue.caption, { channel: 'cue' });
       played = true;
     }
-  }
+  },
 
-export function updateLoopPositions(host, now) {
-    const rt = host.rt;
-    const entities = host.state && host.state.entities;
+  // Track positional loop voices toward their target's current position AND refresh every loop's
+  // live audibility score. 20 Hz is plenty: this is the ranking the next steal reads.
+  _updateLoopPositions(now) {
+    const rt = this.rt;
+    const entities = this.state && this.state.entities;
     if (!rt || !entities || typeof entities.get !== 'function') return;
-    const world = host.state.world;
+    const world = this.state.world;
     const seq = world && world.frameOriginSeq;
     const origin = world && world.frameOrigin;
     if (originShiftReset(rt._audioOriginSeq, seq)) {
@@ -276,8 +298,8 @@ export function updateLoopPositions(host, now) {
       rt._audioOrigin = { x: Number(origin.x), z: Number(origin.z) };
     }
     if (Number.isFinite(Number(seq))) rt._audioOriginSeq = Number(seq);
-    const pp = host._playerPos();
-    _exactAudioOpts.playerId = host.state && host.state.playerId;
+    const pp = this._playerPos();
+    _exactAudioOpts.playerId = this.state && this.state.playerId;
     // One voice can be keyed twice for a frame; score each voice once.
     const seen = rt._loopScanSeen || (rt._loopScanSeen = new Set());
     seen.clear();
@@ -285,16 +307,16 @@ export function updateLoopPositions(host, now) {
       const v = rt.loops[k];
       if (!v || seen.has(v)) continue;
       seen.add(v);
-      host._applyLoopPosition(v, rt, entities, pp, now);
+      this._applyLoopPosition(v, rt, entities, pp, now);
     }
     for (const v of rt.loopVoices || []) {
       if (!v || seen.has(v)) continue;
       seen.add(v);
-      host._applyLoopPosition(v, rt, entities, pp, now);
+      this._applyLoopPosition(v, rt, entities, pp, now);
     }
-  }
+  },
 
-export function applyLoopPosition(host, v, rt, entities, pp, now) {
+  _applyLoopPosition(v, rt, entities, pp, now) {
     if (!v) return;
     // A loop already in its authored release must not have its gain re-targeted by this pass.
     if (v._stopped) return;
@@ -302,11 +324,11 @@ export function applyLoopPosition(host, v, rt, entities, pp, now) {
     let e = null;
     if (tracked) {
       e = v._trackOwnerGeneration != null
-        ? weaponOwnerForLife(host.state, v.trackId, v._trackOwnerGeneration) : entities.get(v.trackId);
+        ? weaponOwnerForLife(this.state, v.trackId, v._trackOwnerGeneration) : entities.get(v.trackId);
       if (e && !voiceInheritsOwner(v, e)) {
         for (const k in rt.loops) {
           if (rt.loops[k] !== v) continue;
-          host._endLoopVoice(v);
+          this._endLoopVoice(v);
           delete rt.loops[k];
         }
         return;
@@ -323,7 +345,7 @@ export function applyLoopPosition(host, v, rt, entities, pp, now) {
             if (rt._wantBeamLife) delete rt._wantBeamLife[k.slice(5)];
           }
           else if (k === 'mining') rt._wantMining = null;
-          host._endLoopVoice(v);
+          this._endLoopVoice(v);
           delete rt.loops[k];
         }
         return;
@@ -369,7 +391,7 @@ export function applyLoopPosition(host, v, rt, entities, pp, now) {
       } else if (now - v._audioCulledSince >= LOOP_HEARING_RELEASE_S) {
         for (const k in rt.loops) {
           if (rt.loops[k] !== v) continue;
-          host._endLoopVoice(v);
+          this._endLoopVoice(v);
           delete rt.loops[k];
         }
         return;
@@ -401,21 +423,10 @@ export function applyLoopPosition(host, v, rt, entities, pp, now) {
       v._audioPanTarget = pan;
     }
     if (v._remoteEngine && e) {
-      const playerEnt = host.state && host.state.playerId != null ? entities.get(host.state.playerId) : null;
+      const playerEnt = this.state && this.state.playerId != null ? entities.get(this.state.playerId) : null;
       const factor = dopplerFactor(pp, playerEnt && playerEnt.vel, e.pos, e.vel);
       const baseRate = Number.isFinite(v.baseRate) ? v.baseRate : 1;
-      host._setVoiceRate(v, baseRate * factor);
+      this._setVoiceRate(v, baseRate * factor);
     }
-  }
-
-export const fieldVoiceUpdates = {
-  _updateApproachHum: updateApproachHum,
-  _approachHumGain: approachHumGain,
-  _nearestDockableStation: nearestDockableStation,
-  _updateGateThroat: updateGateThroat,
-  _detuneGateThroat: detuneGateThroat,
-  _updateWreckCooling: updateWreckCooling,
-  _updateAnomalyEvidence: updateAnomalyEvidence,
-  _updateLoopPositions: updateLoopPositions,
-  _applyLoopPosition: applyLoopPosition,
+  },
 };

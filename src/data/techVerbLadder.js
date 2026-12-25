@@ -11,7 +11,7 @@
 
 import { NEW_GAME } from './newGameDefaults.js';
 import { TECH_NODES } from './tech.js';
-import { MODULES } from './modules.js';
+import { MODULES, MODULE_BY_ID } from './modules.js';
 
 import { STORY_BEATS } from './missions.js';
 import { RESEARCH_GRANTS } from './researchGrants.js';
@@ -562,7 +562,6 @@ export function assertCommittedLadder(ladder = TECH_VERB_LADDER) {
   return { ok: errors.length === 0, errors, firstUpgrade: FIRST_UPGRADE };
 }
 
-const MODULE_BY_ID = new Map(MODULES.map((mod) => [mod.id, mod]));
 
 /**
  * LG-VERB-CURVE. Ten verb keys whose first station door opens in that hour of

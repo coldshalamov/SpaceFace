@@ -283,8 +283,9 @@ test('opening GPU admission waits for the rock maps, and rocks that went out bar
   assert.match(source, /import \{ preloadRockSurfaceLibrary \} from '\.\/rockSurfaceLibrary\.js'/);
   assert.match(source, /this\.rockSurfaceLibraryReady = preloadRockSurfaceLibrary\(renderer\)/);
   assert.match(source, /state\.render\.rockSurfaceLibraryReady = this\.rockSurfaceLibraryReady/);
-  assert.match(source, /prepareOpeningGpuResources = async \(options = \{\}\) => \{[\s\S]{0,1200}?await Promise\.race\(\[\s*this\.rockSurfaceLibraryReady/,
-    'the loading presenter waits for common-rock maps up to its opening budget before first publication');
+  const resources = readFileSync(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
+  assert.match(resources, /await waitForOpeningLibraries\(owner, state\.render\)[\s\S]*?seatReadyRockSurfaceTextures\(\)/);
+  assert.match(resources, /owner\.rockSurfaceLibraryReady[\s\S]*?raceDeadline\(Promise\.resolve\(surfaces\)/);
   assert.match(source, /upgradeBareRockMaterials/, 'the renderer imports the bare-rock re-skin');
   const readyCallback = source.match(/this\.rockSurfaceLibraryReady\.then\((?:async\s+)?\(\) => \{([\s\S]*?)\n\s*\}\)\.catch/);
   assert.ok(readyCallback, 'rock publication owns a completion callback');
@@ -293,6 +294,6 @@ test('opening GPU admission waits for the rock maps, and rocks that went out bar
   assert.match(readyCallback[1], /for \(const mesh of this\._meshes\.values\(\)\) \{\s*const swapped = upgradeBareRockMaterials\(mesh\)/,
     'every live rock that published bare is re-skinned when the library lands');
   const factory = readFileSync(new URL('../src/render/visualFactory.js', import.meta.url), 'utf8');
-  assert.match(factory, /astmat:\$\{typeId\}:\$\{tint \|\| 'def'\}\$\{variantKey\}\$\{bare \? ':bare' : ''\}/,
+  assert.match(factory, /astmat:\$\{typeId\}:\$\{tint \?\? 'def'\}\$\{variantKey\}\$\{bare \? ':bare' : ''\}/,
     'a bare common-rock material is cached under its own key so the textured one can still be built');
 });

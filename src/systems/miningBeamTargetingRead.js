@@ -1,4 +1,4 @@
-import { isMawWorksiteBody } from '../missions/mawWorksite.js';
+import { isMawWorksiteBody } from '../data/mawWorksiteIdentity.js';
 import { BEAMS } from '../data/mining.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../data/cargoPayloadTypes.js';
 import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';

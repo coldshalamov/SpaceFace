@@ -2,6 +2,8 @@
 // World owns the mutable record; scanner, map, prompt, cargo, law, and ledger consume this
 // identity or receive owner-safe intents/events derived from it.
 
+import { numberOr } from '../core/math.js';
+
 export const PALLAS_HIDDEN_CACHE = Object.freeze({
   schemaVersion: 1,
   recordId: 'pallas-hidden-weapons-cache:black-wake:v1',
@@ -60,10 +62,6 @@ const PHASES = new Set(['unfound', 'searching', 'choice', 'recovered', 'reported
 const TERMINAL_PHASES = new Set(['recovered', 'reported', 'criminal_used']);
 const PHASE_BY_CHOICE = Object.freeze({ recover: 'recovered', report: 'reported', criminal_use: 'criminal_used' });
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(Number(value)) ? Number(value) : fallback;
-}
-
 function point(value) {
   if (!value || !Number.isFinite(Number(value.x)) || !Number.isFinite(Number(value.z))) return null;
   return { x: Number(value.x), z: Number(value.z) };
@@ -98,8 +96,8 @@ function normalizeCargoLot(value, choiceId) {
     || value.lotId !== def.lotId || value.provenanceId !== def.provenanceId
     || value.commodityId !== def.commodityId) return null;
   const totalQty = def.totalQty;
-  const collectedQty = Math.max(0, Math.min(totalQty, Math.floor(finite(value.collectedQty, 0))));
-  const lostQty = Math.max(0, Math.min(totalQty - collectedQty, Math.floor(finite(value.lostQty, 0))));
+  const collectedQty = Math.max(0, Math.min(totalQty, Math.floor(numberOr(value.collectedQty, 0))));
+  const lostQty = Math.max(0, Math.min(totalQty - collectedQty, Math.floor(numberOr(value.lostQty, 0))));
   return {
     lotId: def.lotId,
     provenanceId: def.provenanceId,
@@ -112,8 +110,8 @@ function normalizeCargoLot(value, choiceId) {
       ? value.collectionReceipts.filter((entry) => entry && typeof entry.id === 'string')
         .slice(-16).map((entry) => ({
           id: String(entry.id),
-          acceptedQty: Math.max(0, Math.floor(finite(entry.acceptedQty, 0))),
-          lostQty: Math.max(0, Math.floor(finite(entry.lostQty, 0))),
+          acceptedQty: Math.max(0, Math.floor(numberOr(entry.acceptedQty, 0))),
+          lostQty: Math.max(0, Math.floor(numberOr(entry.lostQty, 0))),
         }))
       : [],
   };
@@ -143,7 +141,7 @@ export function normalizePallasHiddenCacheState(value) {
       evidenceId: PALLAS_HIDDEN_CACHE.evidenceId,
       sourcePoiId: PALLAS_HIDDEN_CACHE.cluePoiId,
       signalId: PALLAS_HIDDEN_CACHE.clueSignalId,
-      foundAt: Math.max(0, finite(source.evidence.foundAt, 0)),
+      foundAt: Math.max(0, numberOr(source.evidence.foundAt, 0)),
       carrier: 'physical_pirate_wreck_manifest',
     };
   }
@@ -151,7 +149,7 @@ export function normalizePallasHiddenCacheState(value) {
   if (searchCenter) {
     out.search = {
       center: searchCenter,
-      radius: Math.max(1, finite(source.search.radius, PALLAS_HIDDEN_CACHE.searchRadiusWu)),
+      radius: Math.max(1, numberOr(source.search.radius, PALLAS_HIDDEN_CACHE.searchRadiusWu)),
       sourceEvidenceId: PALLAS_HIDDEN_CACHE.evidenceId,
     };
   }
@@ -160,7 +158,7 @@ export function normalizePallasHiddenCacheState(value) {
     out.cache = {
       poiId: PALLAS_HIDDEN_CACHE.cachePoiId,
       fixedPos,
-      foundAt: Math.max(0, finite(source.cache.foundAt, 0)),
+      foundAt: Math.max(0, numberOr(source.cache.foundAt, 0)),
     };
   }
 
@@ -170,7 +168,7 @@ export function normalizePallasHiddenCacheState(value) {
   if (TERMINAL_PHASES.has(out.phase) && expectedChoice === receiptChoice
     && hasValidTerminalReceipt(source.receipt, out.phase, expectedChoice) && out.cache) {
     out.choiceId = expectedChoice;
-    out.resolvedAt = Math.max(0, finite(
+    out.resolvedAt = Math.max(0, numberOr(
       source.resolvedAt == null ? source.receipt.resolvedAt : source.resolvedAt,
       0,
     ));

@@ -705,7 +705,8 @@ test('the level anchors the set at its centre; round plates stand on foundations
   walls.getMatrixAt(0, matrix);
   assert.deepEqual(matrix.elements, authoredFoundation.elements);
   const level = set.root.getObjectByName('Foundry machinery and trusses');
-  assert.ok(level && level.count > 1000, 'the whole level is one instanced draw');
+  assert.ok(level && level.instanceMatrix.count > 1000, 'the whole level is one instanced draw');
+  assert.ok(level.count < level.instanceMatrix.count, 'offscreen machines stay out of the draw');
   const workLenses = set.root.getObjectByName('Foundry work-lamp lenses');
   const bankLenses = set.root.getObjectByName('Foundry bank marker lenses');
   assert.equal(workLenses.instanceColor, null);
@@ -830,9 +831,13 @@ test('the gate door stands open while a hull is still in the gatehouse bay, then
     const dz = matrix.elements[14] - door.local.z;
     return Math.abs(dx * door.along.x + dz * door.along.z);
   };
+  // A hull can be published before the station that anchors the hall.
   const run = (seconds) => {
     for (let i = 0; i < Math.round(seconds * 60); i++) {
-      set.installBanks([levelRow, boss], 5);
+      let visits = 0;
+      const rows = { *[Symbol.iterator]() { visits++; yield boss; yield levelRow; } };
+      set.installBanks(rows, 5);
+      assert.equal(visits, 1);
       set.frame(1 / 60);
     }
   };

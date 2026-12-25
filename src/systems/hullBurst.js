@@ -1,3 +1,4 @@
+import { numberOr as finite } from '../core/math.js';
 import { queryPhysicalBodies, deliverPhysicalImpulse } from '../combat/physicalEffects.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
@@ -37,11 +38,6 @@ import { isHostileToPlayer } from './scanner.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 
 const CANDIDATE_TYPES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'pickup', 'payload', 'mine', 'cargo_pod', 'station', 'gate']);
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Same rule the renderer applies: either accessibility flag keeps a danger tell readable, not blinding. */
 function flashReduced(state) {

@@ -25,7 +25,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_279_BORROW_EVENT = 'plants:pl279:borrow';
 export const PL_279_RETURNED_EVENT = 'plants:pl279:returned';
@@ -77,11 +76,7 @@ export function createBorrowedLadder() {
   return {
     name: 'plantsPl279',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._hookId = null;
       this._ladderId = null;
       this._hookPoint = null;
@@ -93,14 +88,7 @@ export function createBorrowedLadder() {
       this._kept = false;
       this._keptAt = null;
       this._witnessed = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -184,12 +172,8 @@ export function createBorrowedLadder() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== BORROWED_LADDER_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, BORROWED_LADDER_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(BORROWED_LADDER_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = BORROWED_LADDER_TUNING;
       this._ensurePier(station);

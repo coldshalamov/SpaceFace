@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { input, TAUGHT_FLIGHT_ACTIONS } from '../src/systems/input.js';
-import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
+import { flightBindingTable, resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { shouldNeutralizeFlightInput } from '../src/data/inputCapturePredicates.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { resolveDrillControlMap } from '../src/ui/screens/drill.js';
@@ -51,6 +51,24 @@ test('every taught PILOT action labels a bound key, and that key produces the ac
     'pull', 'shove', 'pin', 'bomb', 'rig']) {
     assert.ok(resolveActionCodes(state, action).length > 0, `${action} keeps a real key seat`);
   }
+});
+
+test('sampling respects in-place changes to legacy power seats and the current input context', () => {
+  const codes = ['Digit2'];
+  const state = pilotState({ deployWell: codes });
+  const host = Object.create(input);
+  host._keys = { Digit2: true };
+  host._sampleBindings = flightBindingTable(state);
+  assert.equal(host._held(state, 'pull'), true);
+  assert.equal(host._held(state, 'shove'), false);
+  codes[0] = 'KeyW';
+  host._sampleBindings = flightBindingTable(state);
+  assert.equal(host._held(state, 'shove'), true);
+  host._keys = { KeyW: true };
+  assert.equal(host._held(state, 'forward'), false);
+  assert.equal(host._held(state, 'pull'), true);
+  state.ui.mapOpen = true;
+  assert.equal(host._held(state, 'pull'), false);
 });
 
 test('a remap re-labels HUD, rover, and prompts, and the new key is the one that fires', () => {

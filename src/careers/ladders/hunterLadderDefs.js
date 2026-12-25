@@ -9,7 +9,7 @@
 //
 // Not registry-wired. Lead integrator registers via careerLadders + hunterLadderFsm.
 
-import { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../../ai/combatDoctrine.js';
+import { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../../data/aiPhaseTable.js';
 import {
   HUNTER_FORBIDDEN_MARK_WORDS,
   HUNTER_LEGAL_MARK_WORDS,

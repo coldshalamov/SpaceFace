@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { acquireSharedKtx2Loader } from './assetLoader.js';
-import { decodeOpeningImages } from './textureBank.js';
+import { decodeOpeningImages } from './openingImages.js';
 
 // Surface families for the asteroid types that used to be flat-tinted bare spheres: metallic,
 // crystalline and exotic rocks. Each family is a generated, seamless 512 px albedo (plus a normal map

@@ -37,7 +37,9 @@ test('the buy column names the sheet class and folds the raw readings', () => {
   const buy = source.slice(start, end);
   // the side panel names the hull's own role word (describeHullRole): it no longer builds a stat
   // sheet here, and the bare role id and a bare tier digit stay off it
-  assert.match(buy, /describeHullRole\(def\.id\)\?\.roleLabel \|\| roleLabelFor\(def\.role\)/, 'the buy column names the sheet class');
+  // role word is resolved through sideRole (b13a20cc42) and rendered as the class line
+  assert.match(buy, /const sideRole = describeHullRole\(def\.id\);[\s\S]*?sideRole\?\.roleLabel \|\| roleLabelFor\(def\.role\)/, 'the buy column names the sheet class');
+  assert.match(buy, /<p class="sx-sw-side__class">\$\{escapeHtml\(sideClass\)\}<\/p>/, 'the buy column renders the class line');
   assert.doesNotMatch(buy, /def\.role \|\| 'ship'/, 'the buy column does not print the authored role');
   assert.doesNotMatch(buy, /T\$\{def\.tier\}/, 'the buy column does not print a bare tier digit');
   const open = buy.indexOf('<details');

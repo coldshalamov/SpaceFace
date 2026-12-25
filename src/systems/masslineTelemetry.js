@@ -1,3 +1,4 @@
+import { clamp01, finiteOr } from '../core/math.js';
 import { writePayloadReleaseGhost } from '../presentation/releaseGhost.js';
 import { massDeclarationForTarget, massDiscrepancy, physicalMassT } from './cargoCustody.js';
 
@@ -202,17 +203,17 @@ export const masslineTelemetry = {
     }
 
     const kinematics = computeLineKinematics(player, target);
-    const strain = finite(tether.strain, 0);
+    const strain = finiteOr(tether.strain, 0);
     // Presentation load (rung 04) — tetherGameplay computes it in _mirror; we only relay it so
     // HUD/feedback consumers can read one subtree. Distinct from strain (physical break ratio).
-    const load = finite(tether.load, 0);
+    const load = finiteOr(tether.load, 0);
     // SFQ-B026 — same relay discipline: the display-smoothed real load-vs-threshold estimate is
     // computed in tetherGameplay._emitStrain/_mirror; this subtree stays the one reader surface.
-    const tensionEstimate = finite(tether.tensionEstimate, 0);
-    const restLength = finite(tether.restLength, 0);
+    const tensionEstimate = finiteOr(tether.tensionEstimate, 0);
+    const restLength = finiteOr(tether.restLength, 0);
     const phase = typeof tether.phase === 'string' && tether.phase ? tether.phase : 'slack';
-    const playerSpeed = Math.hypot(finite(player.vel.x, 0), finite(player.vel.z, 0));
-    const targetSpeed = Math.hypot(finite(target.vel.x, 0), finite(target.vel.z, 0));
+    const playerSpeed = Math.hypot(finiteOr(player.vel.x, 0), finiteOr(player.vel.z, 0));
+    const targetSpeed = Math.hypot(finiteOr(target.vel.x, 0), finiteOr(target.vel.z, 0));
 
     telemetry.active = true;
     telemetry.targetId = tether.targetId;
@@ -240,7 +241,7 @@ export const masslineTelemetry = {
     telemetry.apexProximity = apexOmega > 0
       ? Math.abs(kinematics.angularSpeed) / apexOmega
       : 0;
-    telemetry.storedSwingEnergy = finite(tether.storedEnergy, 0);
+    telemetry.storedSwingEnergy = finiteOr(tether.storedEnergy, 0);
 
     // Rung 11: arc-preview — the predicted sling if the player cut right now. Pure data recomputed
     // from this tick's kinematics; the render (rung 12) reads it. Observer-only, no events.
@@ -327,7 +328,7 @@ export const masslineTelemetry = {
       deltaMassT: disc.deltaMassT,
       ratio: disc.ratio,
       strain,
-      load: finite(tether.load, 0),
+      load: finiteOr(tether.load, 0),
       tick: Number.isFinite(state.tick) ? state.tick | 0 : 0,
       simTime: Number.isFinite(state.simTime) ? state.simTime : 0,
     };
@@ -349,7 +350,7 @@ export const masslineTelemetry = {
     const tether = state.player && state.player.tether;
     if (!tether) return;
 
-    const reelStrength = finite(tether.reelStrength, 0);
+    const reelStrength = finiteOr(tether.reelStrength, 0);
     const loaded = phase === 'loaded' || phase === 'overload';
 
     // Debounce: once a pump has fired, hold it spent until the reel decays back to idle. This is the
@@ -425,8 +426,8 @@ export const masslineTelemetry = {
     const taut = phase === 'capture' || phase === 'loaded' || phase === 'overload';
     const landed = phase === 'loaded' || phase === 'overload';
     const relSpeed = Math.hypot(
-      finite(playerRelVel(state, 'x'), 0),
-      finite(playerRelVel(state, 'z'), 0),
+      finiteOr(playerRelVel(state, 'x'), 0),
+      finiteOr(playerRelVel(state, 'z'), 0),
     );
 
     // Disqualify: window expired without ever going taut (slow reel, not a snag).
@@ -495,10 +496,8 @@ function playerRelVel(state, axis) {
   const target = tether && tether.targetId != null && state.entities && state.entities.get
     ? state.entities.get(tether.targetId) : null;
   if (!player || !player.vel || !target || !target.vel) return 0;
-  return finite(player.vel[axis], 0) - finite(target.vel[axis], 0);
+  return finiteOr(player.vel[axis], 0) - finiteOr(target.vel[axis], 0);
 }
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 // Per-latch snap-catch state. stage: 'armed' (just latched) -> 'candidate' (went taut fast on a
 // moving catch) -> completed (landed) / disqualified (window expired or stalled to slack).
@@ -602,8 +601,8 @@ function updateArcPreview(telemetry, player, target, kinematics, phase, restLeng
   const preview = telemetry.arcPreview
     || (telemetry.arcPreview = { peakSpeed: 0, exitAngle: 0, exitSpeed: 0, timeToWhip: null, viable: false });
 
-  const vx = finite(player.vel.x, 0);
-  const vz = finite(player.vel.z, 0);
+  const vx = finiteOr(player.vel.x, 0);
+  const vz = finiteOr(player.vel.z, 0);
   const relSpeed = Math.hypot(kinematics.radialSpeed, kinematics.tangentialSpeed);
 
   preview.exitSpeed = playerSpeed;
@@ -629,10 +628,10 @@ function updateArcPreview(telemetry, player, target, kinematics, phase, restLeng
 // drift would never consume the slack within ARC_WHIP_HORIZON_S.
 function computeTimeToWhip(player, target, distance, restLength) {
   if (distance >= restLength) return 0;
-  const rx = finite(player.pos.x, 0) - finite(target.pos.x, 0);
-  const rz = finite(player.pos.z, 0) - finite(target.pos.z, 0);
-  const wx = finite(player.vel.x, 0) - finite(target.vel.x, 0);
-  const wz = finite(player.vel.z, 0) - finite(target.vel.z, 0);
+  const rx = finiteOr(player.pos.x, 0) - finiteOr(target.pos.x, 0);
+  const rz = finiteOr(player.pos.z, 0) - finiteOr(target.pos.z, 0);
+  const wx = finiteOr(player.vel.x, 0) - finiteOr(target.vel.x, 0);
+  const wz = finiteOr(player.vel.z, 0) - finiteOr(target.vel.z, 0);
   const ww = wx * wx + wz * wz;
   if (ww < 1e-9) return null;
   const rw = rx * wx + rz * wz;
@@ -647,13 +646,13 @@ function computeTimeToWhip(player, target, distance, restLength) {
 // Would the cut-now coast (relative ballistic path) enter the anchor's body? Closest-approach test
 // of |r - w t| vs the combined radius, same convention as masslineThreats' timeToImpact.
 function exitRayHitsAnchor(player, target) {
-  const rx = finite(target.pos.x, 0) - finite(player.pos.x, 0);
-  const rz = finite(target.pos.z, 0) - finite(player.pos.z, 0);
-  const R = Math.max(0, finite(target.radius, 0)) + Math.max(0, finite(player.radius, 6));
+  const rx = finiteOr(target.pos.x, 0) - finiteOr(player.pos.x, 0);
+  const rz = finiteOr(target.pos.z, 0) - finiteOr(player.pos.z, 0);
+  const R = Math.max(0, finiteOr(target.radius, 0)) + Math.max(0, finiteOr(player.radius, 6));
   const rr = rx * rx + rz * rz;
   if (rr <= R * R) return true;                      // already inside the body envelope
-  const wx = finite(player.vel.x, 0) - finite(target.vel.x, 0);
-  const wz = finite(player.vel.z, 0) - finite(target.vel.z, 0);
+  const wx = finiteOr(player.vel.x, 0) - finiteOr(target.vel.x, 0);
+  const wz = finiteOr(player.vel.z, 0) - finiteOr(target.vel.z, 0);
   const ww = wx * wx + wz * wz;
   if (ww < 1e-9) return false;                       // not moving relative to it — no impact course
   const rw = rx * wx + rz * wz;
@@ -668,25 +667,21 @@ function exitRayHitsAnchor(player, target) {
 // tangentialSpeed  = 2D cross(relative velocity, line unit)  (signed: rv.x*u.z - rv.z*u.x)
 // angularSpeed     = abs(tangentialSpeed) / max(distance, 1e-6)
 function computeLineKinematics(player, target) {
-  const dx = finite(target.pos.x, 0) - finite(player.pos.x, 0);
-  const dz = finite(target.pos.z, 0) - finite(player.pos.z, 0);
+  const dx = finiteOr(target.pos.x, 0) - finiteOr(player.pos.x, 0);
+  const dz = finiteOr(target.pos.z, 0) - finiteOr(player.pos.z, 0);
   const distance = Math.hypot(dx, dz);
   const lineUnit = distance > 1e-9
     ? { x: dx / distance, z: dz / distance }
     : { x: 1, z: 0 };
 
-  const rvx = finite(player.vel.x, 0) - finite(target.vel.x, 0);
-  const rvz = finite(player.vel.z, 0) - finite(target.vel.z, 0);
+  const rvx = finiteOr(player.vel.x, 0) - finiteOr(target.vel.x, 0);
+  const rvz = finiteOr(player.vel.z, 0) - finiteOr(target.vel.z, 0);
 
   const radialSpeed = rvx * lineUnit.x + rvz * lineUnit.z;
   const tangentialSpeed = rvx * lineUnit.z - rvz * lineUnit.x; // 2D cross product (signed)
   const angularSpeed = Math.abs(tangentialSpeed) / Math.max(distance, 1e-6);
 
   return { distance, radialSpeed, tangentialSpeed, angularSpeed };
-}
-
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 export { FALLBACK };

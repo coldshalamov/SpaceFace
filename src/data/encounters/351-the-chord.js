@@ -6,6 +6,7 @@
 // field well on the same seam composes with it into one curve — sling the whole train free,
 // bend the raiders' chord into the danger band, or simply ride the arc and collect.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 351;
 export const trigger = deepFreeze({
@@ -152,7 +153,7 @@ export const runtime = Object.freeze({
 
     if (!skiff) {
       // The gatherer is down; the train keeps riding the pull whether or not anyone is paid.
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'skiff_down', { speak: true });
     }
 
@@ -169,13 +170,13 @@ export const runtime = Object.freeze({
           : 'Chord is clear. The planet kept my whole train — go on, it is a fair catch now.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'chord_cut', { speak: true });
     }
 
     if (now >= live.deadlineAt) {
       // The arc carries the train past the fight — pods stay physical, cast released.
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'arc_drifts', { speak: false });
     }
   },
@@ -183,13 +184,6 @@ export const runtime = Object.freeze({
 
 // Same contract as 344/350: resolving must not stamp the cast for despawn — the skiff keeps
 // gathering and the raiders keep being pirates as ordinary world entities.
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 export default defineEncounter(trigger, {
   // Jettisoned cargo pods resolve pods/pod_cargo_container.glb at spawn — declare it so the

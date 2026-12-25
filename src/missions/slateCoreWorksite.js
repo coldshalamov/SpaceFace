@@ -1,5 +1,6 @@
 // Called only by the mission owner. One finite material lot, no new reward or world writer.
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { finiteXZ } from '../core/math.js';
 export const SLATE_SECTOR = 'sector_ceres_belt';
 const TAG = 'campaign47a:b3:berth';
 const OWNER = 'missionSlateCore';
@@ -12,7 +13,6 @@ export function slateCoreLayout() {
     gantry: sectorLocalToGlobalForSector({ x: -600, z: 980 }, SLATE_SECTOR),
     receiver: sectorLocalToGlobalForSector({ x: -780, z: 980 }, SLATE_SECTOR), radius: 70, maxSpeed: 18, mass: 36 };
 }
-const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 const owned = (e, m) => e?.data?.persistenceOwner === OWNER && e.data.slateMissionId === m.id
   && e.data.slateSlot === 'core' && e.data.materialFragment !== true;
 export function slateCoreBody(owner, m) {
@@ -50,7 +50,7 @@ export function slateCoreWorksiteFocus(owner, mission) {
     };
   }
 
-  const pos = point(core?.pos) ? core.pos : point(row?.pos) ? row.pos : layout.staging;
+  const pos = finiteXZ(core?.pos) ? core.pos : finiteXZ(row?.pos) ? row.pos : layout.staging;
   return {
     stationId: null,
     label: 'Slate’s slag core',
@@ -74,7 +74,7 @@ export function restoreSlateCore(m) {
   m.params = { ...m.params };
   const r = m.params.slateCore;
   if (r == null) { if (m.status === 'completed') m.params.slateInvalid = true; return; }
-  if (!point(r.pos) || !point(r.vel) || !Number.isFinite(r.hull) || r.hull < 0 || r.hull > 220
+  if (!finiteXZ(r.pos) || !finiteXZ(r.vel) || !Number.isFinite(r.hull) || r.hull < 0 || r.hull > 220
       || !Number.isFinite(r.rot) || typeof r.lost !== 'boolean' || typeof r.handled !== 'boolean') {
     m.params.slateInvalid = true; return;
   }
@@ -86,18 +86,18 @@ export function slateCoreAtReceiver(owner, m, e) {
       || e.id !== m.params.slateCore?.entityId
       || owner.state.world?.currentSectorId !== SLATE_SECTOR || !m.params.slateCore?.handled) return false;
   const l = slateCoreLayout();
-  return point(e.pos) && point(e.vel) && Math.hypot(e.pos.x-l.receiver.x, e.pos.z-l.receiver.z) <= l.radius
+  return finiteXZ(e.pos) && finiteXZ(e.vel) && Math.hypot(e.pos.x-l.receiver.x, e.pos.z-l.receiver.z) <= l.radius
     && Math.hypot(e.vel.x, e.vel.z) <= l.maxSpeed;
 }
 export function validSlateAftermath(m) {
   const receipt = m?.params?.slateReceipt, row = m?.params?.slateCore;
   const layout = slateCoreLayout();
   return isSlateCore(m) && m.status === 'completed' && !m.params.slateInvalid
-    && row && point(row.pos) && point(row.vel) && Number.isFinite(row.hull) && row.hull >= 0 && row.hull <= 220
+    && row && finiteXZ(row.pos) && finiteXZ(row.vel) && Number.isFinite(row.hull) && row.hull >= 0 && row.hull <= 220
     && Number.isFinite(row.rot) && typeof row.lost === 'boolean' && row.handled === true
     && receipt?.version === 1 && receipt.missionId === m.id && receipt.mass === 36
     && ['tow_in', 'sling_in'].includes(receipt.method) && receipt.sectorId === SLATE_SECTOR
-    && point(receipt.pos) && point(receipt.receiver) && receipt.receiver.x === layout.receiver.x
+    && finiteXZ(receipt.pos) && finiteXZ(receipt.receiver) && receipt.receiver.x === layout.receiver.x
     && receipt.receiver.z === layout.receiver.z && Number.isFinite(receipt.speed)
     && receipt.speed >= 0 && receipt.speed <= layout.maxSpeed && Number.isFinite(receipt.atS)
     && Math.hypot(receipt.pos.x-layout.receiver.x, receipt.pos.z-layout.receiver.z) <= layout.radius;

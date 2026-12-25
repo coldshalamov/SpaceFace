@@ -1,23 +1,25 @@
 // PQ-146: bounded observations of applied physics. This module never changes motion or damage.
 // The journal belongs to the registered grammar; physics supplies observations, not awards.
 import { resolveGovernedCombatSpeed, getPropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { resolveCollisionConsequence } from './impulseKernel.js';
-import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isHostileForAI } from '../ai/hostility.js';
 import { witnessLineOfSight } from './lineOfSight.js';
+import { finite } from '../core/math.js';
 export const EVIDENCE_REVISION = 2;
 export const EVIDENCE_LIMITS = Object.freeze({ episodes: 32, nodes: 32, terminals: 8, edges: 4, horizon: 480, gap: 180 });
 const JOURNALS = new WeakMap();
 const IMPULSE_OBSERVERS=new WeakMap();
-export function registerStuntImpulseObserver(state,fn) {
-  let listeners=IMPULSE_OBSERVERS.get(state);if(!listeners){listeners=new Set();IMPULSE_OBSERVERS.set(state,listeners);}
-  listeners.add(fn);return ()=>listeners.delete(fn);
+export function registerStuntImpulseObserver(state, fn, entityType = null) {
+  let listeners = IMPULSE_OBSERVERS.get(state);
+  if (!listeners) IMPULSE_OBSERVERS.set(state, listeners = new Map());
+  listeners.set(fn, entityType);
+  return () => listeners.delete(fn);
 }
 let activeState = null;
-const finite = (n) => Number.isFinite(n) ? n : 0;
 const point = (v) => ({ x: finite(v?.x), z: finite(v?.z) });
 const idKey = (id) => `${typeof id}:${String(id)}`;
-const REFERENCE_HULL = SHIPS.find(s=>s.id==='ship_kestrel');
+const REFERENCE_HULL = SHIP_BY_ID.get('ship_kestrel');
 const SHIP_MASS_BY_ID = new Map(SHIPS.map(s => [s.id, s.mass]));
 // THE WORLD ANSWERS (toy chest): who a body was, as the journal saw it at first observation. A live
 // hull carries its faction; a wreck remembers the hull it was (aftermathWrecks hulkFactionId); a
@@ -39,11 +41,31 @@ export const angleBetween = (a, b) => {
   return m > 1e-9 ? Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.z * b.z) / m))) * 180 / Math.PI : 0;
 };
 
+// In a busy fight, newer contacts usually evict the oldest at capacity
+// long before their time limit. The lower bound may lag evictions but can
+// never delay expiry, even when a replay inserts an older contact.
+class ContactHistory extends Map {
+  #oldest = Infinity;
+  set(key, value) {
+    if (value.tick < this.#oldest) this.#oldest = value.tick;
+    return super.set(key, value);
+  }
+
+  prune(tick) {
+    if (tick - this.#oldest <= EVIDENCE_LIMITS.gap) return;
+    this.#oldest = Infinity;
+    this.forEach((contact, key) => {
+      if (tick - contact.tick > EVIDENCE_LIMITS.gap) this.delete(key);
+      else if (contact.tick < this.#oldest) this.#oldest = contact.tick;
+    });
+  }
+}
+
 export function bindStuntEvidence(state) {
   activeState = state;
   let journal = JOURNALS.get(state);
   if (!journal) {
-    journal = { revision: EVIDENCE_REVISION, sequence: 0, lives: new Map(), livesByEntity: new WeakMap(), roots: new Map(), bodies: new Map(), contacts: new Map(), constraints: new Map(), bridles: new Map(), withheld: 0,
+    journal = { revision: EVIDENCE_REVISION, sequence: 0, lives: new Map(), livesByEntity: new WeakMap(), roots: new Map(), bodies: new Map(), contacts: new ContactHistory(), constraints: new Map(), bridles: new Map(), withheld: 0,
       referenceMass: REFERENCE_HULL.mass, referenceCruise: getPropulsionProfile(REFERENCE_HULL.driveId).combatSpeed };
     JOURNALS.set(state, journal);
   }
@@ -95,7 +117,8 @@ function liveRoot(j, id, tick) {
   const root = j.roots.get(id);
   return root && !root.truncated && tick >= root.tick && tick - root.tick <= EVIDENCE_LIMITS.horizon ? root : null;
 }
-export function observeAppliedImpulse(entity, before, after, provenance, tick, kind = 'impulse', state = activeState) {
+export function observeAppliedImpulse(entity, before, after, provenance, tick, kind = 'impulse', state = activeState, delivery = null) {
+  if (delivery) delivery.notified = false;
   const j = journalFor(state);
   if (!j || !entity || state.entities?.get(entity.id)!==entity || !before || !after || !Number.isFinite(tick)) return null;
   if(tick>state.tick || tick<state.tick-480)return null;
@@ -105,7 +128,15 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   const life = bodyLife(entity, state);
   const dv = { x: dvx, z: dvz };
   const delivered=root=>{
-    for(const fn of IMPULSE_OBSERVERS.get(state)??[])fn({entity,before,after,provenance,tick,kind,root});
+    // Read the live subscription order on every delivery. A callback may
+    // touch native motion, even if it unregisters itself before returning.
+    const listeners = IMPULSE_OBSERVERS.get(state);
+    if (listeners) for (const fn of listeners.keys()) {
+      const type = listeners.get(fn);
+      if (type != null && type !== entity.type) continue;
+      fn({entity,before,after,provenance,tick,kind,root});
+      if (delivery) delivery.notified = true;
+    }
     return root;
   };
   const existing = j.bodies.get(life.id);
@@ -153,12 +184,14 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   }
   pruneEvidence(state, tick);
   if (j.roots.size + (j.pendingRootTicks?.size || 0) >= EVIDENCE_LIMITS.episodes) { j.withheld++; return null; }
-  const playerBody=state.entities?.get?.(state.playerId);
-  const root = { id: `root:${++j.sequence}`, actorId, sourceId: entity.id, sourceLife: life.id, tick,
+  const playerBody = state.entities?.get?.(state.playerId);
+  const id = `root:${++j.sequence}`;
+  const playerLife = bodyLife(playerBody, state);
+  const root = { id, actorId, sourceId: entity.id, sourceLife: life.id, tick,
     kind, weaponId: provenance.weaponId ?? null, pos: point(entity.pos), before: point(before), after: point(after), dv,
     reference: { mass: life.mass, hull: life.hull, cruise: life.cruise, radius: life.radius, length: life.length },
-    playerMass: bodyLife(playerBody, state)?.dryMass ?? 0,
-    playerLength: bodyLife(playerBody, state)?.length ?? 0, encounterId:life.encounterId,
+    playerMass: playerLife?.dryMass ?? 0,
+    playerLength: playerLife?.length ?? 0, encounterId:life.encounterId,
     sourceName: life.name, sceneReferenceMass:j.referenceMass, referenceMomentum:0.2*j.referenceMass*j.referenceCruise,
     sourceType: entity.type, sourceDeathTick: life.deathTick,sourceHostile:isHostileForAI(state,entity,playerBody),
     sourceFactionId: life.factionId??null, sourceCargo: life.cargo?{...life.cargo}:null,
@@ -175,9 +208,14 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   return delivered(root);
 }
 
+// The solver can skip both native velocity samples for non-player lines.
+export function constraintJournal(attachment, state = activeState) {
+  return state && attachment.ownerId === state.playerId ? journalFor(state) : null;
+}
+
 export function observeConstraint(attachment, before, after, tick, state = activeState) {
-  const j = journalFor(state);
-  if (!j || attachment.ownerId !== state.playerId) return;
+  const j = constraintJournal(attachment, state);
+  if (!j) return;
   tick=state.tick;
   const source = attachment.owner.entity, target = attachment.target.entity;
   const life = bodyLife(target, state);
@@ -230,11 +268,25 @@ export function contactKey(tick, a, b) {
   return ka <= kb ? `${tick}|${ka}|${kb}` : `${tick}|${kb}|${ka}`;
 }
 export function observeContact(a, b, contact, state = activeState) {
+  return recordOwnedContact(a, b, { ...contact }, state);
+}
+
+// The solver already assembled a private observation separate from its
+// receipt. Complete that record in place. External observers keep their input.
+export function recordOwnedContact(a, b, contact, state = activeState) {
   const j = journalFor(state);
   if (!j || state.entities?.get(a.id)!==a || state.entities?.get(b.id)!==b || !contact.beforeA || !contact.beforeB) return;
   const tick = finite(state.tick), la = bodyLife(a, state), lb = bodyLife(b, state);
-  const record = { ...contact, tick, aId: a.id, bId: b.id, aLife: la.id, bLife: lb.id,
-    aPos: point(contact.positionA??a.pos), bPos: point(contact.positionB??b.pos), aRef: { ...la, entity: undefined }, bRef: { ...lb, entity: undefined }, paths: [] };
+  contact.tick = tick;
+  contact.aId = a.id;
+  contact.bId = b.id;
+  contact.aLife = la.id;
+  contact.bLife = lb.id;
+  contact.aPos = point(contact.positionA ?? a.pos);
+  contact.bPos = point(contact.positionB ?? b.pos);
+  contact.aRef = { ...la, entity: undefined };
+  contact.bRef = { ...lb, entity: undefined };
+  contact.paths = [];
   // Both sides observe the same pre-contact ancestry. A transfer cannot bounce back in this loop.
   const ia=j.bodies.get(la.id),ib=j.bodies.get(lb.id);
   for (let direction = 0; direction < 2; direction++) {
@@ -248,7 +300,7 @@ export function observeContact(a, b, contact, state = activeState) {
     const influence = forward ? ia : ib;
     const root = influence && liveRoot(j, influence.rootId, tick);
     if (!root || tick < influence.lastTick || tick - influence.lastTick > EVIDENCE_LIMITS.gap || influence.edges >= EVIDENCE_LIMITS.edges) continue;
-    const sourcePos=source===a?record.aPos:record.bPos,targetPos=target===a?record.aPos:record.bPos;
+    const sourcePos=source===a?contact.aPos:contact.bPos,targetPos=target===a?contact.aPos:contact.bPos;
     const axis = { x: targetPos.x - sourcePos.x, z: targetPos.z - sourcePos.z };
     const mag = Math.hypot(axis.x, axis.z);
     if (!(mag > 0)) continue;
@@ -316,7 +368,7 @@ export function observeContact(a, b, contact, state = activeState) {
       tick, edges: influence.edges + 1, usefulDeltaV: useful, closingSpeed: Math.max(normalClosing, radialClosing),
       missDistance,changedCorridor,submaterialSource,submaterialTarget,priorSpeed,normal: axis, sourceVelocity: point(sv), targetVelocity: point(tv),
       momentum: (target.physicsBody?.dynamic === false || ['asteroid','station','planet'].includes(target.type) ? sl.mass : sl.mass*tl.mass/(sl.mass+tl.mass)) * Math.max(0,(sv.x-tv.x)*axis.x+(sv.z-tv.z)*axis.z) };
-    record.paths.push(path);
+    contact.paths.push(path);
     // One per-direction pass for ongoing + prior-transfer (first match each, as the two
     // finds did), pure and before the contact push below, so a cap-failure continue stays
     // exact; the intercept find further down is unchanged and sees the same first match.
@@ -382,7 +434,7 @@ export function observeContact(a, b, contact, state = activeState) {
         origin:continuing?carried.origin:{pos:point(target.pos),before,tick},contactTick:contactNode.tick });
     }
   }
-  j.contacts.set(contactKey(tick,a.id,b.id), record);
+  j.contacts.set(contactKey(tick,a.id,b.id), contact);
   if(j.contacts.size>256)j.contacts.delete(j.contacts.keys().next().value);
 }
 function segmentSeparation(a,b,c,d) {
@@ -419,10 +471,14 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
   const j = journalFor(state); if (!j) return;
   // Map.forEach passes the key separately. Iterating entries here used to
   // allocate a pair for every live contact and body on every simulation step.
-  j.roots.forEach((r, id) => { if (tick - r.tick > 480 || tick < r.tick) j.roots.delete(id); });
+  let closingField = false;
+  j.roots.forEach((r, id) => {
+    if (tick - r.tick > 480 || tick < r.tick) j.roots.delete(id);
+    else if (r.fieldActive && !(r.fieldActive.lastTick >= tick - 1)) closingField = true;
+  });
   j.pendingRootTicks?.forEach((saved, id) => { if (tick - saved > 480 || tick < saved) j.pendingRootTicks.delete(id); });
   j.bodies.forEach((b, id) => { if (!j.roots.has(b.rootId)) j.bodies.delete(id); });
-  j.contacts.forEach((c, id) => { if (tick - c.tick > 180) j.contacts.delete(id); });
+  j.contacts.prune(tick);
   j.constraints.forEach((c, id) => { if (!c.attached && tick - c.lastTick > 480) j.constraints.delete(id); });
   j.bridles?.forEach((b, id) => {
     if (tick - b.startTick > EVIDENCE_LIMITS.horizon || tick < b.startTick) j.bridles.delete(id);
@@ -441,6 +497,9 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
       }
     });
   }
+  // The live tick closes fields after stale influences have been removed.
+  // No second pass over the roots is needed until a field interval ends.
+  return closingField;
 }
 export function closeFieldIntervals(state,tick) {
   const j=journalFor(state);if(!j)return;
@@ -464,10 +523,17 @@ export function closeFieldIntervals(state,tick) {
 export function serializeStuntEvidence(state,extraIds=[]) {
   const j=journalFor(state);if(!j)return null;
   pruneEvidence(state,state.tick);
-  const ids=pendingStuntBodyIds(state);ids.add(state.playerId);for(const id of extraIds)ids.add(id);
-  return {revision:2,sequence:j.sequence,referenceMass:j.referenceMass,referenceCruise:j.referenceCruise,
-    lives:[...j.lives].filter(([,l])=>ids.has(l.entity.id)).map(([key,l])=>[key,{...l,entity:undefined,entityId:l.entity.id,
-      position:point(l.entity.pos),velocity:point(l.entity.vel),entityType:l.entity.type}]),
+  const ids = pendingReferences(state, j, false);
+  ids.add(state.playerId);
+  for (const id of extraIds) ids.add(id);
+  const lives = [];
+  j.lives.forEach((life, key) => {
+    const e = life.entity;
+    if (!ids.has(e.id) && !j.bodies.has(life.id)) return;
+    lives.push([key, { ...life, entity: undefined, entityId: e.id,
+      position: point(e.pos), velocity: point(e.vel), entityType: e.type }]);
+  });
+  return {revision:2,sequence:j.sequence,referenceMass:j.referenceMass,referenceCruise:j.referenceCruise, lives,
     roots:[...j.roots],bodies:[...j.bodies],constraints:[...j.constraints],withheld:j.withheld};
 }
 export function restoreStuntEvidence(state,raw,remap=null,{append=false}={}) {
@@ -503,14 +569,23 @@ export function restoreStuntEvidence(state,raw,remap=null,{append=false}={}) {
   return j;
 }
 export function pendingStuntBodyIds(state) {
-  const out=new Set(),j=journalFor(state);
+  return pendingReferences(state, journalFor(state), true);
+}
+
+function pendingReferences(state, j, includeLives) {
+  const out = new Set();
   for(const field of Object.values(state.fields?.deployed??{}))if(field.emitterId!=null)out.add(field.emitterId);
   for(const episode of Object.values(state.story?.titles?.stuntWitnessing?.episodes??{}))
     for(const observer of Object.values(episode.observers??{}))if(observer.id!=null)out.add(observer.id);
   for(const report of state.story?.titles?.stuntWitnessing?.reports??[]){out.add(report.senderId);out.add(report.receiverId);}
   for(const bark of state.barkDirector?.stuntRecognition?.pending??[])if(bark.speakerId!=null)out.add(bark.speakerId);
-  for(const life of j?.lives.values()??[]) if(j.bodies.has(life.id))out.add(life.entity.id);
-  for(const c of j?.constraints.values()??[])if(j.roots.has(c.rootId)){out.add(c.actorId);out.add(c.targetId);}
+  if (includeLives && j?.bodies.size) {
+    for (const life of j.lives.values()) if (j.bodies.has(life.id)) out.add(life.entity.id);
+  }
+  for (const c of j?.constraints.values() ?? []) if (j.roots.has(c.rootId)) {
+    out.add(c.actorId);
+    out.add(c.targetId);
+  }
   return out;
 }
 

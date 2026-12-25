@@ -4,10 +4,7 @@
 // the read ring.
 
 import { QUILL } from '../data/quill.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** Is this a log the drone will copy: a wreck body whose manifest a scanner has
  *  resolved (data.scanRevealed — the only stamp a scanner writes), parked

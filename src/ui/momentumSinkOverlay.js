@@ -19,42 +19,42 @@ export function fillActiveMassCouplingTargets(
   const momentum = Array.isArray(momentumOut) ? momentumOut : [];
   gravity.length = 0;
   momentum.length = 0;
-  const runtimes = state && state.combat && state.combat.entities;
-  const getEntity = state && state.entities && typeof state.entities.get === 'function'
-    ? (id) => state.entities.get(id) || state.entities.get(Number(id))
-    : null;
-  if (!runtimes || !getEntity || attackerId == null) return 0;
+  const runtimes = state?.combat?.entities;
+  const entities = state?.entities;
+  if (!runtimes || typeof entities?.get !== 'function' || attackerId == null) return 0;
   const tick = Number.isInteger(state.tick) ? state.tick : 0;
   const gravityMax = Math.max(0, Math.floor(Number(gravityLimit) || 0));
   const momentumMax = Math.max(0, Math.floor(Number(momentumLimit) || 0));
   // The pilot's own hull outranks the pool: now that foreign hauls are scanned too, a field of
   // third-party sinks must not crowd the one marker that reads INBOUND on your own frame.
-  const playerRuntime = runtimes[String(attackerId)];
-  const playerEntity = getEntity(String(attackerId));
-  if (momentumMax > 0 && playerEntity && playerEntity.alive !== false
-    && playerRuntime && playerRuntime.statuses
-    && activeStatus(playerRuntime.statuses[MOMENTUM_SINK_STATUS_ID], tick)) {
+  const playerId = String(attackerId);
+  const playerEntity = momentumMax > 0 ? entityFor(entities, playerId) : null;
+  if (playerEntity && playerEntity.alive !== false
+    && activeStatus(runtimes[playerId]?.statuses?.[MOMENTUM_SINK_STATUS_ID], tick)) {
     momentum.push(playerEntity);
   }
   for (const id in runtimes) {
     if (gravity.length >= gravityMax && momentum.length >= momentumMax) break;
-    const runtime = runtimes[id];
-    if (!runtime || !runtime.statuses) continue;
-    const entity = getEntity(id);
+    const statuses = runtimes[id]?.statuses;
+    if (!statuses) continue;
+    // Only materialize a presentation entity for an active mark. Most combatants have neither.
+    const gravityMark = gravity.length < gravityMax && authoredActive(statuses[GRAVITY_MARK_STATUS_ID], playerId, tick);
+    const momentumSink = momentum.length < momentumMax && activeStatus(statuses[MOMENTUM_SINK_STATUS_ID], tick);
+    if (!gravityMark && !momentumSink) continue;
+    const entity = entityFor(entities, id);
     if (!entity || entity.alive === false) continue;
-    const gravityMark = runtime.statuses[GRAVITY_MARK_STATUS_ID];
-    if (gravity.length < gravityMax && authoredActive(gravityMark, attackerId, tick)) gravity.push(entity);
-    const momentumSink = runtime.statuses[MOMENTUM_SINK_STATUS_ID];
-    // Every live sink earns a marker — the pilot's own setup work and a hostile haul alike.
-    // The HUD attributes the frame owner (momentumSinkAttribution) so the two read differently.
-    if (momentum.length < momentumMax && entity !== playerEntity
-      && activeStatus(momentumSink, tick)) momentum.push(entity);
+    if (gravityMark) gravity.push(entity);
+    if (momentumSink && entity !== playerEntity) momentum.push(entity);
   }
   return gravity.length + momentum.length;
 }
 
-function authoredActive(status, attackerId, tick) {
-  return !!status && status.expiresTick > tick && String(status.attackerId) === String(attackerId);
+function entityFor(entities, id) {
+  return entities.get(id) || entities.get(Number(id));
+}
+
+function authoredActive(status, playerId, tick) {
+  return activeStatus(status, tick) && String(status.attackerId) === playerId;
 }
 
 function activeStatus(status, tick) {
@@ -74,7 +74,7 @@ export function momentumSinkAttribution(state, status, playerId) {
   }
   const attacker = status.attackerId != null && state && state.entities
     && typeof state.entities.get === 'function'
-    ? state.entities.get(status.attackerId) || state.entities.get(Number(status.attackerId))
+    ? entityFor(state.entities, status.attackerId)
     : null;
   const data = attacker && attacker.data;
   const name = (data && (data.scanLabel || data.callsign || data.name))

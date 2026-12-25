@@ -1,195 +1,13 @@
-// Archive Record Tail — lived vignette. External-only: ambient world scene.
-import { deepFreeze, defineEncounter } from './catalog.js';
+import { defineEncounter } from './catalog.js';
 import { compileVignette, applyMotion } from '../../systems/vignetteInterpreter.js';
+import { customAmbientScene } from '../ambientScenes.js';
+import { distXZ } from '../../core/math.js';
 
-export const spec = {
-  "id": "scene_archive_record_tail",
-  "title": "Archive Record Tail",
-  "factionId": "faction_archive",
-  "start": "spawn",
-  "cast": [
-    {
-      "role": "runner",
-      "archetype": "quiet_ghost",
-      "factionId": "faction_quiet",
-      "dx": 0,
-      "dz": 0,
-      "scanLabel": "RECORD RUNNER"
-    },
-    {
-      "role": "ship_1",
-      "archetype": "choir_zealot",
-      "factionId": "faction_archive",
-      "dx": -150,
-      "dz": 90,
-      "scanLabel": "ARCHIVE WARDEN"
-    }
-  ],
-  "choices": [
-    {
-      "id": "a",
-      "label": "Scan the runner’s bearing",
-      "playerLine": "I will pulse the runner for a bearing, not take the file."
-    },
-    {
-      "id": "b",
-      "label": "Decline the scan and withdraw",
-      "playerLine": "I will leave this file unread and withdraw from both hulls."
-    },
-    {
-      "id": "c",
-      "label": "Leave the file",
-      "playerLine": "I will not take custody of a moving record."
-    }
-  ],
-  "timeoutChoice": "c",
-  "phases": [
-    {
-      "id": "spawn",
-      "verb": "spawn",
-      "next": "hail"
-    },
-    {
-      "id": "hail",
-      "verb": "say",
-      "line": "ARCHIVIST: A stolen record is running. Its last byte names Orcus.",
-      "channel": "info",
-      "primary": true,
-      "next": "run"
-    },
-    {
-      "id": "run",
-      "verb": "motion",
-      "motion": "chase",
-      "seconds": 6,
-      "next": "a0"
-    },
-    {
-      "id": "a0",
-      "verb": "say",
-      "line": "The record skips the same second each time it turns.",
-      "channel": "info",
-      "next": "offer"
-    },
-    {
-      "id": "offer",
-      "verb": "offer",
-      "motion": "chase",
-      "windowS": 22,
-      "onChoice": {
-        "a": "say_a",
-        "b": "say_b",
-        "c": "say_c"
-      }
-    },
-    {
-      "id": "say_a",
-      "verb": "say",
-      "line": "Your scanner obtained the runner’s bearing. The file remains aboard, still incomplete.",
-      "channel": "info",
-      "next": "grant_a"
-    },
-    {
-      "id": "grant_a",
-      "verb": "grant",
-      "amount": 30,
-      "reason": "scene_archive_record_tail",
-      "next": "rep_a"
-    },
-    {
-      "id": "rep_a",
-      "verb": "rep",
-      "factionId": "faction_archive",
-      "delta": 2,
-      "reason": "scene_archive_record_tail",
-      "next": "resolve_a"
-    },
-    {
-      "id": "resolve_a",
-      "verb": "resolve",
-      "outcome": "a"
-    },
-    {
-      "id": "say_b",
-      "verb": "say",
-      "line": "You withdrew without scanning the runner. The file and pursuit remain unresolved.",
-      "channel": "info",
-      "next": "rep_b_runner"
-    },
-    {
-      "id": "rep_b_runner",
-      "verb": "rep",
-      "factionId": "faction_quiet",
-      "delta": 1,
-      "reason": "scene_archive_record_tail",
-      "next": "rep_b_authority"
-    },
-    {
-      "id": "rep_b_authority",
-      "verb": "rep",
-      "factionId": "faction_archive",
-      "delta": -1,
-      "reason": "scene_archive_record_tail",
-      "next": "resolve_b"
-    },
-    {
-      "id": "resolve_b",
-      "verb": "resolve",
-      "outcome": "b"
-    },
-    {
-      "id": "say_c",
-      "verb": "say",
-      "line": "You left the record running into the dark.",
-      "channel": "info",
-      "next": "resolve_c"
-    },
-    {
-      "id": "resolve_c",
-      "verb": "resolve",
-      "outcome": "c"
-    }
-  ]
-};
-
-export const encounterOrder = 916;
-export const trigger = deepFreeze({
-  "id": "scene_archive_record_tail",
-  "tier": "ambient",
-  "deck": "civilian",
-  "weight": 1,
-  "zoneTypes": [
-    "civilian_core",
-    "trade_lane",
-    "patrol_corridor",
-    "border_checkpoint",
-    "refinery_approach",
-    "mining_belt",
-    "colony",
-    "derelict_field",
-    "outlaw_zone",
-    "radiation_field",
-    "nebula_fog",
-    "ambush_lane",
-    "anomaly_deep",
-    "planetary_mass"
-  ],
-  "script": "selfRegistered",
-  "fallbackScript": "whisper",
-  "pressureCost": 6,
-  "cooldownS": 1200,
-  "proximity": true,
-  "rare": true,
-  "gates": {
-    "externalOnly": true
-  }
-});
-
+const { spec, encounterOrder, trigger, body } = customAmbientScene('archive_record_tail');
 // Only this scene observes evidence. Shared choreography and consequence writers stay unchanged.
 const archiveBase = compileVignette(spec);
 const archiveSessions = new WeakMap();
 const archiveFinitePos = e => e && e.alive === true && Number.isFinite(e.pos?.x) && Number.isFinite(e.pos?.z);
-const archiveDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function archiveValid(d, live, state, session) {
   return session && state.world?.currentSectorId === session.sector
     && d.player() === session.player
@@ -252,10 +70,10 @@ export const runtime = Object.freeze({
     }
     applyMotion(d, live, 'chase', now);
     if (session.choice === 'b'
-      && archiveDistance(session.player.pos, session.start) >= 400
-      && archiveDistance(session.player.pos, session.anchor) >= 600
-      && archiveDistance(session.player.pos, session.runner.pos) >= 400
-      && archiveDistance(session.player.pos, session.warden.pos) >= 400) {
+      && distXZ(session.player.pos, session.start) >= 400
+      && distXZ(session.player.pos, session.anchor) >= 600
+      && distXZ(session.player.pos, session.runner.pos) >= 400
+      && distXZ(session.player.pos, session.warden.pos) >= 400) {
       archiveSettle(d, live, state, session);
     }
   },
@@ -272,60 +90,20 @@ export const runtime = Object.freeze({
       || !Number.isSafeInteger(payload.seq) || payload.seq <= session.lastSeq
       || !Number.isFinite(payload.simTime) || payload.simTime !== now
       || !Number.isFinite(payload.pos?.x) || !Number.isFinite(payload.pos?.z)
-      || archiveDistance(payload.pos, session.player.pos) > 1e-6
+      || distXZ(payload.pos, session.player.pos) > 1e-6
       || !Number.isFinite(payload.radius) || payload.radius <= 0) return;
     session.lastSeq = payload.seq;
     if (!session.choice) {
-      if (archiveDistance(payload.pos, session.runner.pos) <= payload.radius) session.readBeforeChoice = true;
+      if (distXZ(payload.pos, session.runner.pos) <= payload.radius) session.readBeforeChoice = true;
       return;
     }
     if (now < session.chosenAt) return;
     if (now >= live.deadlineAt) return archiveAbort(d, live, 'record_evidence_timeout');
-    if (archiveDistance(payload.pos, session.runner.pos) > payload.radius) return;
+    if (distXZ(payload.pos, session.runner.pos) > payload.radius) return;
     if (session.choice === 'b') return archiveAbort(d, live, 'record_discretion_broken',
       'Your pulse read the runner. No discretion was witnessed; the file remains aboard.');
     archiveSettle(d, live, state, session);
   },
 });
-export default defineEncounter(trigger, {
-  "shape": {
-    "situation": "archive",
-    "place": "anomaly_deep",
-    "twist": "depth",
-    "actor": "faction_archive"
-  },
-  "livedVignette": true,
-  "ambientScene": true,
-  "sectorIds": [
-    "sector_orcus_shadow"
-  ],
-  "noCombat": true,
-  "motive": "lane_courtesy",
-  "engagementTrigger": "hailed",
-  "title": "Archive Record Tail",
-  "primaryLine": "ARCHIVIST: A stolen record is running. Its last byte names Orcus.",
-  "factionId": "faction_archive",
-  "choices": [
-    {
-      "id": "a",
-      "label": "Scan the runner’s bearing",
-      "playerLine": "I will pulse the runner for a bearing, not take the file."
-    },
-    {
-      "id": "b",
-      "label": "Decline the scan and withdraw",
-      "playerLine": "I will leave this file unread and withdraw from both hulls."
-    },
-    {
-      "id": "c",
-      "label": "Leave the file",
-      "playerLine": "I will not take custody of a moving record."
-    }
-  ],
-  "timeoutChoice": "c",
-  "receipts": {
-    "a": "Your scanner obtained the runner’s bearing. The file remains aboard, still incomplete.",
-    "b": "You withdrew without scanning the runner. The file and pursuit remain unresolved.",
-    "c": "You left the record running into the dark."
-  }
-});
+export { spec, encounterOrder, trigger };
+export default defineEncounter(trigger, body);

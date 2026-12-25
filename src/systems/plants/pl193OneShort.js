@@ -38,10 +38,7 @@ export const ONE_SHORT_TUNING = Object.freeze({
   memoryCap: 10,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Deterministic bearing for the lamp line off the Survey Post. */
 export function lineBearing(sectorId = ONE_SHORT_TUNING.sectorId) {
@@ -70,12 +67,10 @@ export const pl193OneShort = {
   modes: ['flight'],
   name: 'plantsPl193',
 
+  ...encounter.localVisit(ONE_SHORT_TUNING, (plant) => plant._despawnAll()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._lampIds = [];
     this._visited = new Set();
@@ -83,15 +78,7 @@ export const pl193OneShort = {
     this._outOfEarshotS = 0;
     this._stoppedThisVisit = false;
     this._countedAt = false;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === ONE_SHORT_TUNING.sectorId) this._despawnAll();
-    });
-    on('save:loaded', () => this._despawnAll());
-    on('game:newGame', () => this._despawnAll());
+    encounter.bindLocalVisit(this);
   },
 
   destroy: encounter.destroyAndDespawn,
@@ -146,20 +133,14 @@ export const pl193OneShort = {
     });
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== ONE_SHORT_TUNING.sectorId) { this._despawnAll(); return; }
-
+  _visit(s, dt) {
     this._ensureLamps(s);
     const now = this._now(s);
     const t = ONE_SHORT_TUNING;
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!player || player.alive === false || !player.pos || this._lampIds.length === 0) return;
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     // Distance to the nearest lamp of the line.
     let nearestD = Infinity;

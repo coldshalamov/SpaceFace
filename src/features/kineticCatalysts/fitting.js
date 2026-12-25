@@ -1,12 +1,11 @@
 // Catalyst fitting is a reader of ships' authoritative occupancy, never another inventory.
 // The only writes here are our small reward receipt. ships owns every module transfer.
 import { resolveCatalyst } from './catalog.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../../data/ships.js';
 
 export const CATALYST_TRIAL_RECEIPT_ID = 'kinetic_catalysts_field_trial_v1';
 const MAX_SLOTS = 64;
 const CLAIMING = new WeakSet();
-const HULLS = new Map(SHIPS.map(def => [def.id, def]));
 // Exactly the canonical buildSlotList order preceding utility; no mount indices are authored here.
 const BEFORE_UTILITY = ['weapon', 'shield', 'engine', 'cargo', 'mining'];
 
@@ -15,26 +14,30 @@ const activeIndex = state => Number.isInteger(state?.player?.activeShipIndex)
   && state.player.activeShipIndex >= 0 ? state.player.activeShipIndex : 0;
 
 /** Fail closed on ambiguous fits, including two copies of the same relic. */
-export function validateCatalystFittings(fittings, { replaceSlot, moduleId } = {}) {
+function inspectFittings(fittings, replaceSlot, moduleId) {
   if (!Array.isArray(fittings) || fittings.length > MAX_SLOTS) {
     return { ok: false, reason: 'invalid_fittings', conflicts: [] };
   }
-  const found = [];
-  for (let slotIndex = 0; slotIndex < fittings.length; slotIndex++) {
-    const value = slotIndex === replaceSlot ? moduleId : moduleIdOf(fittings[slotIndex]);
-    const def = resolveCatalyst(value);
-    if (def) found.push({ id: def.id, moduleId: def.moduleId, slotIndex });
+  let found = null;
+  const extra = Number.isInteger(replaceSlot) && replaceSlot >= fittings.length && replaceSlot < MAX_SLOTS;
+  for (let i = 0; i < fittings.length + (extra ? 1 : 0); i++) {
+    const slotIndex = i < fittings.length ? i : replaceSlot;
+    const def = resolveCatalyst(slotIndex === replaceSlot ? moduleId : moduleIdOf(fittings[i]));
+    if (def) (found ??= []).push({ id: def.id, moduleId: def.moduleId, slotIndex });
   }
-  if (Number.isInteger(replaceSlot) && replaceSlot >= fittings.length && replaceSlot < MAX_SLOTS) {
-    const def = resolveCatalyst(moduleId);
-    if (def) found.push({ id: def.id, moduleId: def.moduleId, slotIndex: replaceSlot });
-  }
+  if (!found) return null;
   if (found.length > 1) return { ok: false, reason: 'catalyst_conflict', conflicts: found };
-  return { ok: true, reason: null, conflicts: [], ...(found[0] || { id: null, moduleId: null, slotIndex: null }) };
+  return { ok: true, reason: null, conflicts: [], ...found[0] };
+}
+
+export function validateCatalystFittings(fittings, { replaceSlot, moduleId } = {}) {
+  return inspectFittings(fittings, replaceSlot, moduleId) ?? {
+    ok: true, reason: null, conflicts: [], id: null, moduleId: null, slotIndex: null,
+  };
 }
 
 /** Inventory, parked hulls and renderer snapshots can never turn a catalyst on. */
-export function readFittedCatalyst(state) {
+export function readFittedCatalyst(state, previous = null) {
   const declaredIndex = state?.player?.activeShipIndex;
   if (declaredIndex != null && (!Number.isInteger(declaredIndex) || declaredIndex < 0)) {
     return { id: null, moduleId: null, slotIndex: null, shipIndex: null,
@@ -42,7 +45,13 @@ export function readFittedCatalyst(state) {
   }
   const shipIndex = activeIndex(state);
   const owned = state?.player?.ownedShips?.[shipIndex];
-  let check = validateCatalystFittings(owned?.fittings);
+  let check = inspectFittings(owned?.fittings);
+  if (!check) {
+    // Re-read every slot even when the array identity is unchanged. A live
+    // adapter may reuse its own empty receipt, public readers get a fresh one.
+    if (previous?.shipIndex === shipIndex && previous.valid && previous.id === null) return previous;
+    return { id: null, moduleId: null, slotIndex: null, shipIndex, valid: true, reason: null, conflicts: [] };
+  }
   if (check.ok && check.id) {
     const hull = HULLS.get(owned.defId);
     const offset = hull ? BEFORE_UTILITY.reduce((n, type) => n + (hull.slots?.[type]?.length || 0), 0) : -1;

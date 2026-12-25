@@ -7,7 +7,9 @@ import { flightProgramFactory, useStockProgram } from '../src/render/programTabl
 import { releaseStaticBatchGeometryForObject } from '../src/render/staticBatchGeometryCache.js';
 import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
+import { canonicalizeAuthoredProgramState } from '../src/render/programCanon.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
+import { ContrailTrail } from '../src/render/thruster/ribbon/contrailTrail.js';
 import {
   admitStaticProjectionGroup, invalidateStaticProjectionGroup, freezeStaticChildMatrices,
 } from '../src/render/staticChildMatrices.js';
@@ -43,6 +45,9 @@ function createContext(uniforms = [{ name: 'map', type: 0x8b5e, size: 1 }]) {
     getParameter(value) {
       switch (names.get(value)) {
         case 'VERSION': return 'WebGL 2.0 stub';
+        case 'UNPACK_ROW_LENGTH':
+        case 'UNPACK_SKIP_PIXELS':
+        case 'UNPACK_SKIP_ROWS': return 0;
         case 'ALIASED_LINE_WIDTH_RANGE': return [1, 1];
         default: return 16;
       }
@@ -73,6 +78,86 @@ function createContext(uniforms = [{ name: 'map', type: 0x8b5e, size: 1 }]) {
   });
   return { canvas, context, draws };
 }
+
+test('admission pins the native compiled program once across material retirement and releases it on teardown', () => {
+  const { canvas, context } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context, idleProgramLimit: 0 });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.PlaneGeometry();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+  scene.add(mesh);
+  const links = [];
+  context.linkProgram = handle => links.push(handle);
+  function admit() {
+    canonicalizeAuthoredProgramState(scene, { retainPrograms: true });
+    const selected = new Set();
+    renderer.compile(scene, camera, scene, selected);
+    assert.equal(scene.children.length, 1);
+    assert.equal(selected.size, 1);
+    return [...selected][0];
+  }
+  const program = admit();
+  mesh.material.dispose();
+  assert.equal(program.usedTimes, 1, 'a single cache reference keeps the program alive');
+  mesh.material = new THREE.MeshBasicMaterial({ color: 0x246aff });
+  assert.equal(admit() === program, true);
+  mesh.material.dispose();
+  assert.equal(links.length, 1, 'no new link and no proxy material variant');
+  assert.equal(program.usedTimes, 1, 'no additional pin on a repeated admission');
+  geometry.dispose();
+  renderer.dispose();
+  assert.equal(program.usedTimes, 0);
+});
+
+test('adjacent crowd palette rows upload in one rectangle, with sparse float offsets and byte fallback', () => {
+  const { canvas, context } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const writes = [], skips = [], queries = [];
+  const get = context.getParameter;
+  context.getParameter = key => {
+    if ([context.UNPACK_ROW_LENGTH, context.UNPACK_SKIP_PIXELS, context.UNPACK_SKIP_ROWS].includes(key)) queries.push(key);
+    return get(key);
+  };
+  context.texSubImage2D = (...args) => writes.push([...args.slice(2, 6), args[9]]);
+  context.pixelStorei = (key, value) => {
+    if (key === context.UNPACK_SKIP_PIXELS || key === context.UNPACK_SKIP_ROWS) skips.push(value);
+  };
+  function submit(texture) {
+    texture.needsUpdate = true;
+    renderer.initTexture(texture);
+  }
+  const palette = new THREE.DataTexture(new Float32Array(8 * 8 * 4), 8, 8, THREE.RGBAFormat, THREE.FloatType);
+  submit(palette);
+  writes.length = 0;
+  palette.addUpdateRange(32 * 6 + 8, 12);
+  palette.addUpdateRange(32, 32);
+  palette.addUpdateRange(64, 16);
+  palette.addUpdateRange(80, 16);
+  palette.addUpdateRange(96, 32);
+  submit(palette);
+  assert.deepEqual(writes, [[0, 1, 8, 3, 32], [2, 6, 3, 1, 200]]);
+  assert.deepEqual(palette.updateRanges, []);
+  renderer.resetState();
+  writes.length = skips.length = 0;
+  palette.addUpdateRange(4, 4);
+  palette.addUpdateRange(100, 4);
+  submit(palette);
+  assert.deepEqual(writes, [[1, 0, 1, 1, 4], [1, 3, 1, 1, 100]]);
+  assert.deepEqual(skips, [], 'typed offsets avoid per-row driver state changes');
+  const bytes = new THREE.DataTexture(new Uint8Array(8 * 8 * 4), 8, 8);
+  submit(bytes);
+  writes.length = 0;
+  bytes.addUpdateRange(76, 8);
+  submit(bytes);
+  assert.deepEqual(writes, [[3, 2, 2, 1, undefined]]);
+  assert.deepEqual(skips, [3, 2, 0, 0]);
+  assert.deepEqual(queries, [], 'no synchronous unpack reads on the first upload or after a state reset');
+  palette.dispose();
+  bytes.dispose();
+  renderer.dispose();
+});
 
 test('after the first observation, only the unlinked variant misses the draw, including a lazy nested mount', async () => {
   const { canvas, context, draws } = createContext();
@@ -186,6 +271,59 @@ test('a compact batch sends its real draw ids and matrices once per changed bind
   assert.equal(ids[0][0], shown);
   assert.equal(poses.length, 2);
   assert.equal(poses[1][16 * shown + 12], 7);
+  batch.dispose();
+  renderer.dispose();
+});
+
+test('a grown flight batch uploads the drawn prefix and keeps sparse high IDs on textures', () => {
+  const { canvas, context, draws } = createContext([
+    { name: 'sfBatchIds[0]', type: 0x1405, size: 16 },
+    { name: 'sfBatchPose[0]', type: 0x8b5c, size: 16 },
+    { name: 'sfBatchInline', type: 0x8b56, size: 1 },
+  ]);
+  const inline = [], poses = [], ids = [];
+  context.uniform1i = (loc, value) => { if (loc === 'sfBatchInline') inline.push(!!value); };
+  context.uniform1uiv = (_, data, start, length) => ids.push([...data.slice(start, start + length)]);
+  context.uniformMatrix4fv = (_, transpose, data, start, length) => poses.push(data.slice(start, start + length));
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const camera = new THREE.PerspectiveCamera();
+  const scene = new THREE.Scene();
+  const batch = new THREE.BatchedMesh(32, 4, 6, new THREE.MeshBasicMaterial());
+  batch.frustumCulled = batch.perObjectFrustumCulled = batch.sortObjects = false;
+  batch._sfBatchBounds = [];
+  const id = batch.addGeometry(new THREE.PlaneGeometry());
+  for (let i = 0; i < 32; i++) batch.setVisibleAt(batch.addInstance(id), i === 0);
+  batch.setMatrixAt(7, new THREE.Matrix4().makeTranslation(14, 0, 0));
+  scene.add(batch);
+  const frame = () => renderer.render(scene, camera);
+  frame();
+  assert.equal(inline.at(-1), false, 'warm the full texture route before revealing the scene');
+  renderer.__sfRawFlightScene = scene;
+  frame();
+  frame();
+  assert.equal(inline.at(-1), true);
+  assert.deepEqual(ids, [[0]]);
+  assert.deepEqual(poses.map(a => a.length), [16]);
+  batch.setVisibleAt(7, true);
+  frame();
+  assert.deepEqual(ids.at(-1), [0, 7]);
+  assert.equal(poses[1].length, 8 * 16);
+  assert.equal(poses[1][7 * 16 + 12], 14, 'reveal a matrix without a pose version change');
+  batch.setVisibleAt(0, false);
+  batch.setVisibleAt(7, false);
+  batch.setVisibleAt(28, true);
+  frame();
+  assert.equal(inline.at(-1), false, 'one high ID cannot be remapped into a lower material slot');
+  assert.equal(batch._indirectTexture.image.data[0], 28);
+  batch.setVisibleAt(28, false);
+  frame();
+  assert.equal(draws.length, 6);
+  batch.deleteInstance(7);
+  assert.equal(batch.addInstance(id), 7);
+  frame();
+  assert.deepEqual(ids.at(-1), [7]);
+  assert.equal(poses.at(-1)[7 * 16 + 12], 0, 'reusing a seat uploads its replacement matrix');
+  assert.equal(draws.length, 7);
   batch.dispose();
   renderer.dispose();
 });
@@ -498,13 +636,96 @@ test('a rigid assembly uses one bound and one draw, retaining live visibility an
   renderer.dispose();
 });
 
+test('DriveHistory uploads only adjacent new samples and recovers after missed draws', t => {
+  const { canvas, context } = createContext([]);
+  const trail = new ContrailTrail(THREE, { samples: 8 });
+  const history = trail._history.sfPackedData;
+  const gpu = new Float32Array(history.length);
+  const writes = [];
+  context.getUniformBlockIndex = (_, name) => name === 'DriveHistory' ? 0 : 0xffffffff;
+  context.bufferSubData = (target, offset, data, start = 0, count = data.length) => {
+    if (target !== context.UNIFORM_BUFFER || data !== history) return;
+    gpu.set(data.subarray(start, start + count), offset / 4);
+    writes.push(count * 4);
+  };
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  trail.attach(scene);
+  t.after(() => { trail.dispose(); renderer.dispose(); });
+  let x = 0;
+  const append = count => {
+    for (let i = 0; i < count; i++) trail._push(++x, 1, 2, 0.5, 0, 1, 1);
+    trail._publish();
+  };
+  function draw(...bytes) {
+    renderer.render(scene, camera);
+    assert.deepEqual(writes.splice(0), bytes);
+    assert.deepEqual(gpu, history);
+  }
+  append(2);
+  draw(history.byteLength);
+  append(1);
+  draw(32);
+  draw();
+  append(2);
+  draw(64);
+  append(1);
+  append(1);
+  draw(history.byteLength);
+  // Free the oldest samples to cross the physical start of the ring.
+  trail._live -= 2;
+  append(2);
+  draw(32, 32);
+});
+
+test('illustrated paints reuse numeric pass data until a private hook or a new picture intervenes', t => {
+  const { canvas, context } = createContext([
+    { name: 'sfNocturneProbeCenter[0]', type: 0x8b51, size: 4 },
+    { name: 'sfPlowRim', type: 0x1406, size: 1 },
+  ]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  t.after(() => renderer.dispose());
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const geometry = new THREE.PlaneGeometry();
+  const bodies = [0, 1, 2].map(i => {
+    const paint = new MeshStandardMaterial();
+    installIllustratedSurface(paint);
+    const mesh = new THREE.Mesh(geometry, paint);
+    mesh.renderOrder = i;
+    mesh.userData.powerPlowRim = i / 4;
+    scene.add(mesh);
+    return mesh;
+  });
+  let probes = 0;
+  const rims = [];
+  context.uniform3fv = name => { if (name === 'sfNocturneProbeCenter[0]') probes++; };
+  context.uniform1f = (name, value) => { if (name === 'sfPlowRim') rims.push(value); };
+  renderer.render(scene, camera);
+  assert.equal(probes, 1);
+  assert.deepEqual(rims, [0, 0.25, 0.5]);
+  renderer.render(scene, camera);
+  assert.equal(probes, 2, 'each pass resubmits the current camera data');
+  bodies[1].material.onBeforeRender = () => {};
+  renderer.render(scene, camera);
+  assert.equal(probes, 5, 'a private intervening draw restores both complete bindings');
+});
+
 test('ships that share one paint each draw with their own lit edge, plates drawn as one included', () => {
-  const { canvas, context } = createContext([{ name: 'sfPlowRim', type: 0x1406, size: 1 }]);
-  let sent = 0;
-  const drawn = [];
-  context.uniform1f = (location, value) => { if (location === 'sfPlowRim') sent = value; };
-  context.drawElements = () => drawn.push(sent);
-  context.drawElementsInstanced = () => drawn.push(sent);
+  const { canvas, context } = createContext([
+    { name: 'sfPlowRim', type: 0x1406, size: 1 },
+    { name: 'sfFrost', type: 0x1406, size: 1 },
+  ]);
+  let sent = 0, frost = 0;
+  const drawn = [], ice = [];
+  context.uniform1f = (location, value) => {
+    if (location === 'sfPlowRim') sent = value;
+    if (location === 'sfFrost') frost = value;
+  };
+  context.drawElements = context.drawElementsInstanced = () => {
+    drawn.push(sent);
+    ice.push(frost);
+  };
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
   camera.position.z = 5;
@@ -519,11 +740,25 @@ test('ships that share one paint each draw with their own lit edge, plates drawn
     scene.add(ship);
     return ship;
   });
+  const guard = createUnreadyDrawableGuard(renderer, { isRevealed: () => true, disarmOnSettle: true });
+  const draw = () => {
+    guard.hide(scene);
+    try { renderer.render(scene, camera); } finally { guard.restore(); }
+  };
+  let binds = 0;
+  const setMaterial = renderer.state.setMaterial;
+  renderer.state.setMaterial = (...args) => { binds++; setMaterial(...args); };
+  ships[0].userData.cryoFrost = 0.7;
+  ships[2].userData.cryoFrost = 0.25;
   markPlowRim(ships[1], 0.5);
-  renderer.render(scene, camera);
+  draw();
+  assert.equal(binds, 1, 'adjacent illustrated hulls share their material binding');
+  assert.deepEqual(ice.splice(0), [0.7, 0, 0.25]);
   assert.deepEqual(drawn.splice(0), [0, 0.5, 0], 'only the ship on the haul');
   markPlowRim(ships[1], 0); markPlowRim(ships[0], 0.25);
-  renderer.render(scene, camera);
+  scene.sfFrostActive = false;
+  draw();
+  assert.deepEqual(ice.splice(0), [0, 0, 0]);
   assert.deepEqual(drawn.splice(0), [0.25, 0, 0], 'the mark moves with the haul');
 
   scene.remove(...ships);
@@ -531,15 +766,127 @@ test('ships that share one paint each draw with their own lit edge, plates drawn
   for (let i = 0; i < 4; i++) plates.add(new THREE.Mesh(geometry, paint));
   scene.add(plates);
   freezeStaticChildMatrices(plates);
-  const guard = createUnreadyDrawableGuard(renderer, { isRevealed: () => true, disarmOnSettle: true });
-  const draw = () => {
-    guard.hide(scene);
-    try { renderer.render(scene, camera); } finally { guard.restore(); }
-  };
   draw();
   markPlowRim(plates, 0.5);
   draw();
   assert.deepEqual(drawn, [0, 0.5], 'like plates are one draw, and it wears their mark');
+  renderer.dispose();
+});
+
+test('settled opaque runs keep each pose and break on hooks, shadow changes, layout changes and winding', () => {
+  const { canvas, context } = createContext([
+    { name: 'modelMatrix', type: 0x8b5c, size: 1 },
+    { name: 'normalMatrix', type: 0x8b5b, size: 1 },
+    { name: 'receiveShadow', type: 0x8b56, size: 1 },
+  ]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 2, .1, 100);
+  camera.position.z = 20;
+  const material = new THREE.MeshLambertMaterial();
+  const geometry = new THREE.PlaneGeometry(0.5, 0.5);
+  const submissions = [];
+  let pose, normal, winding, shadow, stateChanges = 0, hooks = 0;
+  context.uniformMatrix4fv = (_, transpose, data) => { pose = data[12]; };
+  context.uniformMatrix3fv = (_, transpose, data) => { normal = data[0]; };
+  context.uniform1i = (_, value) => { shadow = value; };
+  const setMaterial = renderer.state.setMaterial;
+  renderer.state.setMaterial = (paint, clockwise) => {
+    stateChanges++;
+    winding = clockwise;
+    setMaterial(paint, clockwise);
+  };
+  context.drawElements = () => submissions.push([pose, normal, winding, shadow]);
+  context.drawElementsInstanced = context.drawElements;
+  for (let i = 0; i < 12; i++) {
+    const mesh = i === 10 ? new THREE.InstancedMesh(geometry, material, 1)
+      : new THREE.Mesh(i % 2 ? geometry.clone() : geometry, material);
+    mesh.renderOrder = i;
+    mesh.receiveShadow = i >= 4;
+    mesh.position.x = i;
+    if (i === 6) mesh.scale.x = -1;
+    if (i === 8) mesh.onBeforeRender = () => { hooks++; };
+    scene.add(mesh);
+  }
+  renderer.render(scene, camera);
+  const full = submissions.splice(0);
+  assert.equal(full.length, 12);
+  assert.equal(stateChanges, 12);
+  stateChanges = 0;
+  const guard = createUnreadyDrawableGuard(renderer, { isRevealed: () => true, disarmOnSettle: true });
+  guard.hide(scene);
+  try { renderer.render(scene, camera); } finally { guard.restore(); }
+  assert.deepEqual(submissions, full);
+  assert.equal(hooks, 2);
+  assert.equal(stateChanges, 8, 'one state bind per compatible run, preserving all twelve draws');
+  renderer.dispose();
+});
+
+test('different solid paints share shadow setup without losing sides, custom depth or poses', t => {
+  const { canvas, context } = createContext([{ name: 'modelMatrix', type: 0x8b5c, size: 1 }]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  t.after(() => renderer.dispose());
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const sun = new THREE.DirectionalLight();
+  camera.position.z = sun.position.z = 5;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(16, 16);
+  scene.add(sun);
+  const geometry = new THREE.PlaneGeometry(.2, .2);
+  const custom = new THREE.MeshDepthMaterial();
+  let hooks = 0;
+  for (let i = 0; i < 12; i++) {
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+    mesh.castShadow = true;
+    mesh.position.x = i / 8;
+    if (i === 4) mesh.material.shadowSide = THREE.FrontSide;
+    if (i === 6) mesh.onBeforeShadow = () => { hooks++; };
+    if (i === 8) mesh.customDepthMaterial = custom;
+    if (i === 9) mesh.scale.x = -1;
+    scene.add(mesh);
+  }
+  const draws = [];
+  const setMaterial = renderer.state.setMaterial;
+  let bindings = 0, depth, side, flipped, x;
+  renderer.state.setMaterial = (material, clockwise) => {
+    depth = material.isMeshDepthMaterial && material;
+    if (depth) { bindings++; side = depth.side; flipped = clockwise; }
+    setMaterial(material, clockwise);
+  };
+  context.uniformMatrix4fv = (_, transpose, data) => { x = data[12]; };
+  context.drawElements = () => { if (depth) draws.push([x, side, flipped, depth === custom]); };
+  renderer.render(scene, camera);
+  const regular = draws.splice(0);
+  assert.equal(regular.length, 12);
+  assert.equal(bindings, 12);
+  bindings = 0;
+  renderer.__sfRawFlightScene = scene;
+  renderer.render(scene, camera);
+  assert.deepEqual(draws, regular);
+  assert.equal(bindings, 8);
+  assert.equal(hooks, 2);
+});
+
+test('a matrix uniform tracks its uploaded precision through in-place edits and replacement', () => {
+  const { canvas, context } = createContext([{ name: 'basis', type: 0x8b5c, size: 1 }]);
+  const writes = [];
+  context.uniformMatrix4fv = (name, transpose, data) => writes.push([...data]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const basis = { value: new THREE.Matrix4().makeTranslation(1, 0, 0) };
+  const material = new THREE.ShaderMaterial({ uniforms: { basis } });
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), material));
+  renderer.render(scene, camera);
+  basis.value.elements[12] += Number.EPSILON;
+  renderer.render(scene, camera);
+  basis.value.elements[12] = 2;
+  renderer.render(scene, camera);
+  basis.value = new Float32Array(16);
+  renderer.render(scene, camera);
+  assert.deepEqual(writes.map(row => row[12]), [1, 2, 0]);
+  assert.deepEqual(writes[2], Array(16).fill(0));
   renderer.dispose();
 });
 
@@ -895,6 +1242,45 @@ test('lit flight draws share the view rig, keep shadow units and republish chang
   const restored = [...indexed.values()].find(buffer => buffer.values === writes[3]);
   renderer.dispose();
   assert.ok(released.has(restored));
+});
+
+test('light matrices survive material switches, update in place and republish after context loss', () => {
+  const { canvas, context, draws } = createContext([
+    { name: 'directionalShadowMatrix[0]', type: 0x8b5c, size: 1 },
+    { name: 'spotLightMatrix[0]', type: 0x8b5c, size: 1 },
+    { name: 'spotLightShadows[0].shadowBias', type: 0x1406, size: 1 },
+  ]);
+  const uploads = [], biases = [];
+  context.uniformMatrix4fv = (name, transpose, data) => uploads.push([name, data[12]]);
+  context.uniform1f = (name, value) => biases.push(value);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const sun = new THREE.DirectionalLight(), lamp = new THREE.SpotLight();
+  sun.castShadow = lamp.castShadow = true;
+  sun.shadow.matrix.makeTranslation(1, 0, 0);
+  lamp.shadow.matrix.makeTranslation(2, 0, 0);
+  scene.add(sun, lamp);
+  const geometry = new THREE.PlaneGeometry();
+  for (let i = 0; i < 8; i++) scene.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
+  renderer.render(scene, camera);
+  renderer.render(scene, camera);
+  assert.equal(draws.length, 16);
+  assert.deepEqual(uploads, [['directionalShadowMatrix[0]', 1], ['spotLightMatrix[0]', 2]]);
+  lamp.shadow.matrix.elements[12] = 3;
+  lamp.shadow.bias = 0.0125;
+  renderer.render(scene, camera);
+  assert.equal(uploads.length, 3);
+  assert.deepEqual(uploads[2], ['spotLightMatrix[0]', 3]);
+  assert.deepEqual(biases, [0, 0.0125]);
+  canvas.emit('webglcontextlost', { preventDefault() {} });
+  canvas.emit('webglcontextrestored');
+  renderer.render(scene, camera);
+  assert.deepEqual(uploads.slice(3), [['directionalShadowMatrix[0]', 1], ['spotLightMatrix[0]', 3]]);
+  renderer.dispose();
 });
 
 test('a nested lit pass restores the parent rig on the same camera, including equal-sized layouts', () => {

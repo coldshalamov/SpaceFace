@@ -1,4 +1,7 @@
-import { BufferAttribute, InterleavedBuffer } from 'three';
+import {
+  BufferAttribute, DynamicDrawUsage, FloatType, InstancedInterleavedBuffer, InterleavedBuffer,
+  InterleavedBufferAttribute, RGBAFormat,
+} from 'three';
 
 const DEFAULT_UPLOAD_CALLBACK = BufferAttribute.prototype.onUploadCallback;
 const DEFAULT_INTERLEAVED_UPLOAD_CALLBACK = InterleavedBuffer.prototype.onUploadCallback;
@@ -123,6 +126,30 @@ function isTrackableBuffer(attribute) {
 function bufferItemSize(attribute) {
   const size = attribute.isInterleavedBuffer === true ? attribute.stride : attribute.itemSize;
   return Math.max(1, Math.floor(Number(size) || 1));
+}
+
+// Group attributes only when their rows are rewritten together. Keep static UVs,
+// indices and any independently changing attributes outside this stream.
+export function createDynamicStream(geometry, capacity, layout, instanced = true) {
+  const stride = Object.values(layout).reduce((sum, size) => sum + size, 0);
+  const BufferType = instanced ? InstancedInterleavedBuffer : InterleavedBuffer;
+  const stream = new BufferType(new Float32Array(capacity * stride), stride).setUsage(DynamicDrawUsage);
+  let offset = 0;
+  for (const [name, size] of Object.entries(layout)) {
+    geometry.setAttribute(name, new InterleavedBufferAttribute(stream, size, offset));
+    offset += size;
+  }
+  return stream;
+}
+
+// Direct draw only. Every visible row is rewritten, so this prefix supersedes
+// even an unacknowledged upload. Hidden rows will be rewritten before reuse.
+export function publishDynamicPrefix(stream, count) {
+  if (!count) return;
+  const range = stream.sfPrefix ??= { start: 0, count: 0 };
+  range.count = count * stream.stride;
+  stream.updateRanges[0] = range;
+  stream.needsUpdate = true;
 }
 
 function defaultUploadCallback(attribute) {
@@ -533,16 +560,16 @@ class UploadRanges {
     this.ranges[index] = record;
   }
 
-  add(start, end, width = Infinity) {
+  add(start, end, width = Infinity, gap = MERGE_GAP) {
     const ranges = this.ranges;
-    let left = start - MERGE_GAP, right = end + MERGE_GAP;
+    let left = start - gap, right = end + gap;
     if (width !== Infinity) {
       // Texture uploads must stay within a single RGBA row, even at a seam.
       const row = Math.floor(start / width) * width;
       start -= start % 4;
       end = Math.ceil(end / 4) * 4;
-      left = Math.max(row + 1, start - MERGE_GAP);
-      right = Math.min(row + width - 1, end + MERGE_GAP);
+      left = Math.max(row + 1, left);
+      right = Math.min(row + width - 1, right);
     }
     let first = 0;
     while (first < ranges.length && ranges[first].start + ranges[first].count < left) first++;
@@ -580,80 +607,141 @@ class UploadRanges {
   }
 }
 
-// Direct draws own one publisher per backing store. The shadow records the last
-// submitted values, including writes still owed by an offscreen or refused draw.
-// Batch textures also travel through inline uniforms, so every changed publish
-// advances the version even when a texture upload is still outstanding.
-export function createBufferPublisher(buffer, textureItemSize = 4) {
-  const texture = buffer.isDataTexture === true;
-  const itemSize = texture ? textureItemSize : bufferItemSize(buffer);
-  let data = texture ? buffer.image.data : buffer.array;
-  let width = texture ? buffer.image.width * 4 : Infinity;
-  let shadow = new data.constructor(data.length);
-  let initialized = false;
-  let full = false;
-  const ranges = buffer.updateRanges;
-  const spans = new UploadRanges(ranges);
-  const previous = texture ? buffer.onUpdate : buffer.onUploadCallback;
-  function uploaded(source) {
-    // bufferData / fresh texture storage always takes the entire backing store.
-    // It can be the first contact, before a producer has changed a single row.
-    if (!initialized) {
-      shadow.set(data);
-      initialized = true;
+// Vendored Three sends adjacent full float RGBA scanlines as one rectangle.
+// Budget the changed intervals before splitting them into Three's legal rows.
+// Otherwise nine consecutive edits to a ship's finish upload the entire fleet.
+function publishTextureRows(texture, pending, output) {
+  const width = texture.image.width * 4;
+  const ranges = pending.ranges;
+  let size = 0;
+  for (let i = 0; i < ranges.length; i++) size += ranges[i].count;
+  // Dense changes are cheaper as a single write, including the partial edges.
+  if (size > MAX_UPLOAD_SPANS * width && size * 4 >= texture.image.data.length * 3) {
+    output.ranges.length = 0;
+    return true;
+  }
+  let count = 0;
+  for (let i = 0; i < ranges.length; i++) {
+    const span = ranges[i];
+    const end = span.start + span.count;
+    let start = span.start;
+    while (start < end) {
+      const next = Math.min(end, start + width - start % width);
+      output.write(count++, start, next - start);
+      start = next;
     }
+  }
+  output.ranges.length = count;
+  return false;
+}
+
+// A direct producer that already compares against the packed GPU rows can
+// queue the writes as it goes. No second copy or rescan of the carrier.
+// Ranges survive skipped draws. Each flush still advances the version because
+// small batches can also be read through inline uniforms before a texture draw.
+export function createRowPublisher(buffer, stride = bufferItemSize(buffer), initialize) {
+  const texture = buffer.isDataTexture === true;
+  const packed = texture && stride >= 4 && stride % 4 === 0 && !buffer.flipY
+    && buffer.type === FloatType && buffer.format === RGBAFormat;
+  const output = packed ? new UploadRanges(buffer.updateRanges) : null;
+  const pending = new UploadRanges(packed ? [] : buffer.updateRanges);
+  const ranges = pending.ranges;
+  const previous = texture ? buffer.onUpdate : buffer.onUploadCallback;
+  let full = texture, dirty = false;
+
+  function uploaded(source) {
     ranges.length = 0;
+    if (output) output.ranges.length = 0;
     full = false;
+    initialize?.();
     if (texture) previous?.call(buffer, source);
     else previous?.call(buffer);
   }
   if (texture) buffer.onUpdate = uploaded;
   else buffer.onUpload(uploaded);
 
-  function queue(start, end) {
-    if (!full) full = !spans.add(start, end, width);
+  function mark(first, count = 1) {
+    if (count <= 0) return;
+    dirty = true;
+    if (full) return;
+    let start = first * stride;
+    let end = start + count * stride;
+    const width = texture && !packed ? buffer.image.width * 4 : Infinity;
+    if (texture && !packed) {
+      start -= start % 4;
+      end = Math.ceil(end / 4) * 4;
+    }
+    const last = ranges[ranges.length - 1];
+    // Adjacent packed records share one span even across a scanline.
+    if (last && last.start + last.count === start &&
+        (width === Infinity || end <= (Math.floor(last.start / width) + 1) * width)) {
+      last.count += end - start;
+      return;
+    }
+    while (start < end) {
+      const next = width === Infinity ? end : Math.min(end, (Math.floor(start / width) + 1) * width);
+      if (!pending.add(start, next, width, packed ? 0 : MERGE_GAP)) { full = true; break; }
+      start = next;
+    }
   }
 
+  function flush() {
+    if (!dirty) return;
+    if (packed && !full) full = publishTextureRows(buffer, pending, output);
+    buffer.needsUpdate = true;
+    dirty = false;
+  }
+
+  function replace() {
+    ranges.length = 0;
+    if (output) output.ranges.length = 0;
+    full = texture;
+  }
+  return { mark, flush, replace };
+}
+
+// Legacy producers that only know a candidate interval compare the submitted
+// attributes once. An offscreen write stays queued in the same range list.
+export function createBufferPublisher(buffer, textureItemSize = 4) {
+  const texture = buffer.isDataTexture === true;
+  const itemSize = texture ? textureItemSize : bufferItemSize(buffer);
+  let data = texture ? buffer.image.data : buffer.array;
+  let width = texture && buffer.image.width;
+  let shadow;
+  const rows = createRowPublisher(buffer, 1, () => { shadow ??= data.slice(); });
   return function publish(first, count) {
     if (count <= 0) return 0;
-    const array = texture ? buffer.image.data : buffer.array;
-    if (array !== data || (texture && buffer.image.width * 4 !== width)) {
-      data = array;
-      width = texture ? buffer.image.width * 4 : Infinity;
-      shadow = new data.constructor(data.length);
-      initialized = false;
+    const next = texture ? buffer.image.data : buffer.array;
+    if (next !== data || (texture && buffer.image.width !== width)) {
+      data = next;
+      width = texture && buffer.image.width;
+      rows.replace();
+      shadow = null;
     }
-    if (!initialized) {
-      shadow.set(data);
-      initialized = true;
-      full = texture;
-      ranges.length = 0;
-      // Attribute storage may already be in use before the publisher is
-      // attached. Keep the producer's initial active interval in that case.
-      if (!texture) queue(first * itemSize, Math.min(data.length, (first + count) * itemSize));
+    let start = first * itemSize;
+    const end = Math.min(data.length, start + count * itemSize);
+    if (!shadow) {
+      shadow = data.slice();
+      rows.mark(start, end - start);
     } else {
-      let lo = first * itemSize;
-      let end = Math.min(data.length, lo + count * itemSize);
-      while (lo < end && data[lo] === shadow[lo]) ++lo;
-      if (lo >= end) return 0;
-      while (data[end - 1] === shadow[end - 1]) --end;
-      let start = lo, last = lo;
-      let boundary = texture ? (Math.floor(lo / width) + 1) * width : Infinity;
-      for (let i = lo; i < end; ++i) {
+      while (start < end && data[start] === shadow[start]) ++start;
+      if (start >= end) return 0;
+      let last = start;
+      for (let i = start; i < end; ++i) {
         if (data[i] === shadow[i]) continue;
-        if (!full && (i >= boundary || i - last > MERGE_GAP + 1)) {
-          queue(start, last + 1);
+        if (i - last > MERGE_GAP + 1) {
+          rows.mark(start, last + 1 - start);
           start = i;
-          if (texture) boundary = (Math.floor(i / width) + 1) * width;
         }
         shadow[i] = data[i];
         last = i;
       }
-      queue(start, end);
+      rows.mark(start, last + 1 - start);
     }
-    buffer.needsUpdate = true;
-    if (full) return data.byteLength;
+    rows.flush();
     let components = 0;
+    const ranges = buffer.updateRanges;
+    if (texture && !ranges.length) return data.byteLength;
     for (let i = 0; i < ranges.length; ++i) components += ranges[i].count;
     return components * data.BYTES_PER_ELEMENT;
   };

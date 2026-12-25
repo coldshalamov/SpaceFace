@@ -18,6 +18,7 @@
 // - Bounded Maps capped by tuning.memoryCap; per-entity reveal cooldown; per-wave reveal budget.
 // - Never writes state.run.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { finite } from '../plantSupport.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
@@ -119,10 +120,7 @@ export const litUpPlant = {
     this._revealedWave = 0;
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('run:waveStarted', (p) => this._onWaveStarted(p));
     on('run:ended', () => this._reset('run_ended'));
   },
@@ -141,8 +139,7 @@ export const litUpPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     if (this._cooldowns) this._cooldowns.clear();
     this._revealsThisWave = 0;
   },

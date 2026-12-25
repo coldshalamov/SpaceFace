@@ -1,6 +1,7 @@
 // Physical work orders. Cargo is a body with custody, never a counter in a second inventory.
 import { physicsBodyNativeReady } from '../../core/physicsAuthority.js';
 import { markDirty, DIRTY } from '../../core/dirtyJournal.js';
+import { jsonClone } from '../../core/jsonTree.js';
 
 export const RIG_JOB_DEFS = Object.freeze([
   Object.freeze({ id: 'needle', title: 'The Needle Orchard', rig: 'cradle',
@@ -26,7 +27,6 @@ export const RIG_JOB_DEFS = Object.freeze([
 ]);
 export const RIG_JOB_LIMITS = Object.freeze({ receiverRadius: 75, speed: 6, spin: 0.4, minimumTravel: 180, maxBodies: 24 });
 const deliveryTransactions = new WeakSet();
-const copy = v => JSON.parse(JSON.stringify(v));
 const distance = (a, b) => Math.hypot((a?.x || 0) - (b?.x || 0), (a?.z || 0) - (b?.z || 0));
 const speed = e => Math.hypot(e?.vel?.x || 0, e?.vel?.z || 0);
 const definition = id => RIG_JOB_DEFS.find(d => d.id === id);
@@ -318,7 +318,7 @@ export function createWorkshopJobs({ state, bus, physics, feedback = () => {} })
     w.receipts ||= [];
     w.receipts.push(receipt);
     bus.emit('economy:grantCredits', { amount, reason: `rigWorkshop:${receipt.id}` });
-    bus.emit('rigWorkshop:delivered', copy(receipt));
+    bus.emit('rigWorkshop:delivered', jsonClone(receipt));
     feedback(firstModified ? 'signature' : job.settled ? 'delivery' : 'partial',
       firstModified ? `Your machine did real work: ${amount} cr, 100 for your mod.`
         : `${job.delivered.length}/${job.cargo.length} originals delivered · ${amount} cr paid${job.settled ? ' · settled' : ' · the rest is yours'}`, job.destination);

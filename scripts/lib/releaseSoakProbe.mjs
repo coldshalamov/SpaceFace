@@ -5,6 +5,7 @@
 // navigated to the browser probe URL. Evidence is published only after owned
 // cleanup and content verification.
 
+import { waypointControl } from '../player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -1213,13 +1214,13 @@ function isFullRuntimeCaptureScope(captureScope) {
   return /^all-runtime(?:-|$)/i.test(String(captureScope || '').trim());
 }
 
-const ALL_RUNTIME_PATH_POLICY = 'index.html + vendor/three.module.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*';
+import { isFullRuntimePolicy, readSourceOverlayJson } from './gameServer.cjs';
 const PERFORMANCE_PATH_POLICY = 'explicit performance path set';
 
 export async function readSourceOverlayCoverage(baselineSource) {
   if (!baselineSource?.path) return null;
   try {
-    const manifest = JSON.parse(await readFile(baselineSource.path, 'utf8'));
+    const manifest = readSourceOverlayJson(baselineSource.path);
     const captureScope = String(manifest.captureScope || '').trim() || null;
     const runtimePathPolicy = String(manifest.runtimePathPolicy || '').trim() || null;
     const rawPinnedPaths = Array.isArray(manifest.files)
@@ -1230,7 +1231,7 @@ export async function readSourceOverlayCoverage(baselineSource) {
       && pinnedPaths.every(Boolean)
       && new Set(pinnedPaths).size === pinnedPaths.length;
     const hasNoOmissions = Array.isArray(manifest.omittedPaths) && manifest.omittedPaths.length === 0;
-    const knownScope = (captureScope === 'all-runtime' && runtimePathPolicy === ALL_RUNTIME_PATH_POLICY)
+    const knownScope = (captureScope === 'all-runtime' && isFullRuntimePolicy(runtimePathPolicy))
       || (captureScope === 'performance-paths' && runtimePathPolicy === PERFORMANCE_PATH_POLICY);
     const valid = knownScope && validPinnedPaths && hasNoOmissions;
     return {
@@ -3810,7 +3811,7 @@ async function armHeliosWaypoint(page, { log = () => {} } = {}) {
       lastError = new Error(`search row selected ${JSON.stringify(selected)} instead of Helios Station: ${JSON.stringify(await readArmDiag())}`);
       continue;
     }
-    const button = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+    const button = waypointControl(page);
     const buttonVisible = await button.waitFor({ state: 'visible', timeout: 10_000 })
       .then(() => true).catch(() => false);
     if (!buttonVisible) {

@@ -3,6 +3,7 @@
 
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
 import { POSE_OMITTED_STRIDE, POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
+import { finite } from '../core/math.js';
 
 export const PRESENTATION_DIRTY = Object.freeze({
   NONE: 0,
@@ -35,24 +36,16 @@ const INVALID_CELL = -0x80000000;
 const MIN_CELL_INDEX = -0x7fffffff;
 const MAX_CELL_INDEX = 0x7fffffff;
 
+export function cellInCoverage(coverage, x, z) {
+  return x >= coverage.x0 && x <= coverage.x1 && z >= coverage.z0 && z <= coverage.z1;
+}
+
 function clampCellIndex(value) {
   if (value > MAX_CELL_INDEX) return MAX_CELL_INDEX;
   if (value < MIN_CELL_INDEX) return MIN_CELL_INDEX;
   return value;
 }
 const EMPTY_OBJECT = Object.freeze({});
-// Cleared shape of a retained visibility-cache entry: NaN never === a live key
-// field, so a cleared entry can never satisfy exactVisible's hit test.
-const VIS_CACHE_CLEARED = Object.freeze({
-  doomed: NaN, alive: NaN, bound: NaN, entityId: NaN, generation: NaN,
-  flags: NaN, posBad: NaN, contact: NaN,
-  x: NaN, z: NaN, radius: NaN,
-  boundsX: NaN, boundsZ: NaN, halfX: NaN, halfZ: NaN,
-  originX: NaN, originZ: NaN, playerId: NaN, held: NaN,
-  turning: false, motionEpoch: -1, motionX: NaN, motionZ: NaN,
-  result: false,
-});
-
 // Quiet syncEntityViews → refreshVisibleEntity: when the entity ref and all pose /
 // metadata scalars already match the slot, skip re-assigns and dirty bookkeeping.
 // Bench-only toggle restores the always-write path for A/B microbench.
@@ -63,10 +56,6 @@ export function setPresentationWorldUnchangedRefreshSkipForBench(enabled) {
 }
 export function getPresentationWorldUnchangedRefreshSkipForBench() {
   return PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP !== false;
-}
-
-function finite(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 function nextGeneration(value) {
@@ -163,6 +152,9 @@ export function createPresentationWorld(options = {}) {
   let boundCount = 0;
   let freeCount = 0;
   let specialCount = 0;
+  // Only one sorted query can own a grid shortcut. A second camera
+  // replaces the owner, never inherits the previous camera's coverage.
+  let retainedCoverage = null;
   let maxRadius = 0;
   // Deferred recompute: a retire burst that kills the max-holder repeatedly used to
   // pay one O(activeCount) rescan per retire; the flag collapses a burst into one
@@ -177,6 +169,10 @@ export function createPresentationWorld(options = {}) {
   // dirtySlots is a dense parallel list (length == dirtyCount) so pose-dirty
   // retain walks only dirty rows instead of scanning every active slot's mask.
   let dirtyCount = 0;
+  // The render table owns interpolation endpoints. The local grid needs
+  // the current pose and which channels still require sampling on display.
+  const MOVING = 1, TURNING = 2;
+  let motion = new Uint8Array(0);
   let dirtySlots = new Uint32Array(0);
   let dirtyPositions = new Int32Array(0);
   // Monotonic stamp the diff-apply uses to mark rows seen this call — replaces
@@ -213,16 +209,11 @@ export function createPresentationWorld(options = {}) {
     // was selected, including a new occupant with the very same entity ID.
     allocatedAt: new Float64Array(0),
     poseOffsets: new Int32Array(0),
+    poseBinding: { owner: null, layout: -1, epoch: -1, membership: -1, latest: null, writes: -1 },
     radii: new Float64Array(0),
-    prevX: new Float64Array(0),
-    prevY: new Float64Array(0),
-    prevZ: new Float64Array(0),
     x: new Float64Array(0),
     y: new Float64Array(0),
     z: new Float64Array(0),
-    prevRot: new Float64Array(0),
-    prevBank: new Float64Array(0),
-    prevPitch: new Float64Array(0),
     rot: new Float64Array(0),
     bank: new Float64Array(0),
     pitch: new Float64Array(0),
@@ -243,13 +234,16 @@ export function createPresentationWorld(options = {}) {
     // A slot is owed exactly one check when its owner changes. It leaves on
     // bind, retirement or consumption, even across a suspended publication.
     pendingMeshBindings: new Set(),
-    // Retained exactVisible memo entries, one per slot (verdict fields are
-    // written by presentationQueries). Allocated with capacity below and
-    // cleared in place on retire/alloc, so sweeps never mint entry objects.
-    visCache: [],
+    // Hidden movers need the start of their swept segment, never another
+    // copy of the camera, mesh, flags and full visibility key per body.
+    entryMotionEpoch: new Float64Array(0),
+    entryMotionX: new Float64Array(0),
+    entryMotionZ: new Float64Array(0),
+    discoveryCells: [],
     diagnostics,
     cellSize,
     get activeCount() { return activeCount; },
+    get layoutVersion() { return diagnostics.allocations + diagnostics.retirements; },
     get boundCount() { return boundCount; },
     get freeCount() { return freeCount; },
     get maxRadius() {
@@ -284,17 +278,12 @@ export function createPresentationWorld(options = {}) {
     world.doomed = growTyped(world.doomed, Uint8Array, capacity);
     world.allocatedAt = growTyped(world.allocatedAt, Float64Array, capacity);
     world.poseOffsets = growTyped(world.poseOffsets, Int32Array, capacity);
+    motion = growTyped(motion, Uint8Array, capacity);
     dirtyPositions = growTyped(dirtyPositions, Int32Array, capacity, INVALID_INDEX);
     world.radii = growTyped(world.radii, Float64Array, capacity);
-    world.prevX = growTyped(world.prevX, Float64Array, capacity);
-    world.prevY = growTyped(world.prevY, Float64Array, capacity);
-    world.prevZ = growTyped(world.prevZ, Float64Array, capacity);
     world.x = growTyped(world.x, Float64Array, capacity);
     world.y = growTyped(world.y, Float64Array, capacity);
     world.z = growTyped(world.z, Float64Array, capacity);
-    world.prevRot = growTyped(world.prevRot, Float64Array, capacity);
-    world.prevBank = growTyped(world.prevBank, Float64Array, capacity);
-    world.prevPitch = growTyped(world.prevPitch, Float64Array, capacity);
     world.rot = growTyped(world.rot, Float64Array, capacity);
     world.bank = growTyped(world.bank, Float64Array, capacity);
     world.pitch = growTyped(world.pitch, Float64Array, capacity);
@@ -311,19 +300,13 @@ export function createPresentationWorld(options = {}) {
     world.entityRefs = growRefs(world.entityRefs, capacity);
     world.boundEntityRefs = growRefs(world.boundEntityRefs, capacity);
     world.meshRefs = growRefs(world.meshRefs, capacity);
-    const previousVisCacheLength = world.visCache.length;
-    world.visCache = growRefs(world.visCache, capacity);
-    for (let index = previousVisCacheLength; index < capacity; index++) {
-      if (!world.visCache[index]) world.visCache[index] = { ...VIS_CACHE_CLEARED };
-    }
+    world.entryMotionEpoch = growTyped(world.entryMotionEpoch, Float64Array, capacity);
+    world.entryMotionX = growTyped(world.entryMotionX, Float64Array, capacity);
+    world.entryMotionZ = growTyped(world.entryMotionZ, Float64Array, capacity);
+    world.discoveryCells = growRefs(world.discoveryCells, capacity);
     world.capacity = capacity;
     diagnostics.capacity = capacity;
     diagnostics.growths++;
-  }
-
-  function clearVisCacheEntry(slot) {
-    const entry = world.visCache[slot];
-    if (entry) Object.assign(entry, VIS_CACHE_CLEARED);
   }
 
   // Journal and shared-pose writes can span several sim steps per query.
@@ -341,9 +324,8 @@ export function createPresentationWorld(options = {}) {
   }
 
   function cancelEntryMotion(slot) {
-    const entry = world.visCache[slot];
-    entry.motionEpoch = pendingMotion.epoch;
-    entry.motionX = entry.motionZ = NaN;
+    world.entryMotionEpoch[slot] = pendingMotion.epoch;
+    world.entryMotionX[slot] = world.entryMotionZ[slot] = NaN;
   }
 
   function typeCode(name) {
@@ -397,6 +379,7 @@ export function createPresentationWorld(options = {}) {
       if (position >= 0) return;
       world.specialPositions[slot] = specialCount;
       world.specialSlots[specialCount++] = slot;
+      if (world.meshRefs[slot]) retainedCoverage = null;
       return;
     }
     if (position < 0 || position >= specialCount) return;
@@ -406,6 +389,7 @@ export function createPresentationWorld(options = {}) {
     world.specialPositions[lastSlot] = position;
     world.specialPositions[slot] = INVALID_INDEX;
     specialCount = lastPosition;
+    if (world.meshRefs[slot]) retainedCoverage = null;
   }
 
   function removeFromGrid(slot) {
@@ -431,7 +415,14 @@ export function createPresentationWorld(options = {}) {
   function insertIntoGrid(slot) {
     const cx = clampCellIndex(Math.floor(world.x[slot] / cellSize));
     const cz = clampCellIndex(Math.floor(world.z[slot] / cellSize));
-    if (world.cellX[slot] === cx && world.cellZ[slot] === cz) return;
+    const oldX = world.cellX[slot], oldZ = world.cellZ[slot];
+    if (oldX === cx && oldZ === cz) return;
+    // Reordering grid chains is immaterial to stable ID order. Only a
+    // bound row crossing the collected perimeter changes the candidate set.
+    if (retainedCoverage && world.meshRefs[slot]
+        && cellInCoverage(retainedCoverage, oldX, oldZ) !== cellInCoverage(retainedCoverage, cx, cz)) {
+      retainedCoverage = null;
+    }
     removeFromGrid(slot);
     let column = gridColumns.get(cx);
     if (!column) {
@@ -448,147 +439,74 @@ export function createPresentationWorld(options = {}) {
     diagnostics.spatialMoves++;
   }
 
-  function writePoseScalars(
-    slot,
-    nextX,
-    nextY,
-    nextZ,
-    nextPrevX,
-    nextPrevY,
-    nextPrevZ,
-    nextRot,
-    nextBank,
-    nextPitch,
-    nextPrevRot,
-    nextPrevBank,
-    nextPrevPitch,
-  ) {
-    const changed = world.x[slot] !== nextX || world.y[slot] !== nextY || world.z[slot] !== nextZ
-      || world.prevX[slot] !== nextPrevX || world.prevY[slot] !== nextPrevY
-      || world.prevZ[slot] !== nextPrevZ || world.rot[slot] !== nextRot
-      || world.bank[slot] !== nextBank || world.pitch[slot] !== nextPitch
-      || world.prevRot[slot] !== nextPrevRot || world.prevBank[slot] !== nextPrevBank
-      || world.prevPitch[slot] !== nextPrevPitch;
-    // When the skip path is on, identical pose scalars skip re-assigns (and
-    // refreshVisibleEntity may have already returned). Toggle off restores the
-    // prior always-write behavior for A/B microbench.
-    if (PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP && !changed) return false;
-    const gridChanged = world.x[slot] !== nextX || world.z[slot] !== nextZ;
-    if (gridChanged && world.meshRefs[slot] && !world.visible[slot]) {
-      const entry = world.visCache[slot];
-      if (entry.motionEpoch !== pendingMotion.epoch) {
-        entry.motionEpoch = pendingMotion.epoch;
-        entry.motionX = world.x[slot];
-        entry.motionZ = world.z[slot];
+  function writePoseScalars(slot, x, y, z, rot, bank, pitch, moving, turned) {
+    const moved = x !== world.x[slot] || z !== world.z[slot];
+    const changed = moved || y !== world.y[slot] || rot !== world.rot[slot]
+      || bank !== world.bank[slot] || pitch !== world.pitch[slot];
+    // Worker poses advance from the last accepted endpoint. A structural
+    // update supplies motion explicitly but leaves worker turn history alone.
+    const before = motion[slot];
+    const next = ((moving ?? changed) ? MOVING : 0)
+      | (turned === undefined ? before & TURNING : turned ? TURNING : 0);
+    if (before !== next) motion[slot] = next;
+    // Stopping owes one final pose even when no scalar needs rewriting.
+    if (!changed && PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP) return before !== next || turned === true;
+    if (moved && world.meshRefs[slot] && !world.visible[slot]) {
+      if (world.entryMotionEpoch[slot] !== pendingMotion.epoch) {
+        world.entryMotionEpoch[slot] = pendingMotion.epoch;
+        world.entryMotionX[slot] = world.x[slot];
+        world.entryMotionZ[slot] = world.z[slot];
         pendingMotion.slots.push(slot);
       }
     }
-    world.prevX[slot] = nextPrevX;
-    world.prevY[slot] = nextPrevY;
-    world.prevZ[slot] = nextPrevZ;
-    world.x[slot] = nextX;
-    world.y[slot] = nextY;
-    world.z[slot] = nextZ;
-    world.prevRot[slot] = nextPrevRot;
-    world.prevBank[slot] = nextPrevBank;
-    world.prevPitch[slot] = nextPrevPitch;
-    world.rot[slot] = nextRot;
-    world.bank[slot] = nextBank;
-    world.pitch[slot] = nextPitch;
-    if (gridChanged && world.alive[slot]) insertIntoGrid(slot);
+    world.x[slot] = x; world.y[slot] = y; world.z[slot] = z;
+    world.rot[slot] = rot; world.bank[slot] = bank; world.pitch[slot] = pitch;
+    if (moved && world.alive[slot]) insertIntoGrid(slot);
     return true;
   }
 
-  function writePoseValues(slot, source) {
-    // A source that names its attitude (an entity-built record) writes it; journal transforms
-    // leave it to the pose table, which re-asserts every free body's attitude each frame.
-    let attitudeChanged = false;
-    if (source && source.quat !== undefined) {
-      const q = source.quat;
-      attitudeChanged = q ? writeAttitude(slot, finite(q.x), finite(q.y), finite(q.z), finite(q.w))
-        : writeAttitude(slot, 0, 0, 0, 0);
-    }
-    const nextX = finite(source && source.x);
-    const nextY = finite(source && source.y);
-    const nextZ = finite(source && source.z);
-    const nextPrevX = Number.isFinite(source && source.prevX) ? source.prevX : nextX;
-    const nextPrevY = Number.isFinite(source && source.prevY) ? source.prevY : nextY;
-    const nextPrevZ = Number.isFinite(source && source.prevZ) ? source.prevZ : nextZ;
-    const nextRot = finite(source && source.rot);
-    const nextBank = finite(source && source.bank);
-    const nextPitch = finite(source && source.pitch);
-    const nextPrevRot = Number.isFinite(source && source.prevRot) ? source.prevRot : nextRot;
-    const nextPrevBank = Number.isFinite(source && source.prevBank) ? source.prevBank : nextBank;
-    const nextPrevPitch = Number.isFinite(source && source.prevPitch) ? source.prevPitch : nextPitch;
-    return writePoseScalars(
-      slot,
-      nextX,
-      nextY,
-      nextZ,
-      nextPrevX,
-      nextPrevY,
-      nextPrevZ,
-      nextRot,
-      nextBank,
-      nextPitch,
-      nextPrevRot,
-      nextPrevBank,
-      nextPrevPitch,
-    ) || attitudeChanged;
+  function writePoseValues(slot, source, live = false) {
+    // A journal transform without a quaternion leaves attitude to the pose table.
+    const q = source.quat;
+    const turned = (live || q !== undefined)
+      && writeAttitude(slot, q?.x, q?.y, q?.z, q?.w);
+    const pos = live ? source.pos || EMPTY_OBJECT : source;
+    const prev = live ? source.prevPos || pos : source;
+    const x = finite(pos.x), y = finite(pos.y), z = finite(pos.z);
+    const rot = finite(source.rot), bank = finite(source.bank), pitch = finite(source.pitch);
+    const moving = differs(live ? prev.x : prev.prevX, x) || differs(live ? prev.y : prev.prevY, y)
+      || differs(live ? prev.z : prev.prevZ, z) || differs(source.prevRot, rot)
+      || differs(source.prevBank, bank) || differs(source.prevPitch, pitch);
+    const changed = writePoseScalars(slot, x, y, z, rot, bank, pitch, moving) || turned;
+    // A local pose writer may supersede the accepted endpoint until the
+    // next table pass. Never substitute that local pose for a worker sample.
+    if (changed && world.poseOffsets[slot] > 0) world.poseBinding.latest = null;
+    return changed;
+  }
+
+  function differs(previous, current) {
+    return Number.isFinite(previous) && previous !== current;
   }
 
   // A free body's attitude. Returns true when it changed (the packed row and the transform dirty).
-  function writeAttitude(slot, qx, qy, qz, qw) {
+  function writeAttitude(slot, qx = 0, qy = 0, qz = 0, qw = 0) {
     const a = world.attitude;
     const o = slot * 4;
+    if (a[o] === qx && a[o + 1] === qy && a[o + 2] === qz && a[o + 3] === qw) return false;
     qx = finite(qx); qy = finite(qy); qz = finite(qz); qw = finite(qw);
     if (a[o] === qx && a[o + 1] === qy && a[o + 2] === qz && a[o + 3] === qw) return false;
     a[o] = qx; a[o + 1] = qy; a[o + 2] = qz; a[o + 3] = qw;
     return true;
   }
 
-  function writeEntityAttitude(slot, entity) {
-    const q = entity && entity.quat;
-    return q ? writeAttitude(slot, finite(q.x), finite(q.y), finite(q.z), finite(q.w))
-      : writeAttitude(slot, 0, 0, 0, 0);
-  }
-
-  function writeEntityPose(slot, entity) {
-    const attitudeChanged = writeEntityAttitude(slot, entity);
-    const value = entity && typeof entity === 'object' ? entity : EMPTY_OBJECT;
-    const pos = value.pos && typeof value.pos === 'object' ? value.pos : EMPTY_OBJECT;
-    const prevPos = value.prevPos && typeof value.prevPos === 'object' ? value.prevPos : pos;
-    const nextX = finite(pos.x);
-    const nextY = finite(pos.y);
-    const nextZ = finite(pos.z);
-    const nextPrevX = Number.isFinite(prevPos.x) ? prevPos.x : nextX;
-    const nextPrevY = Number.isFinite(prevPos.y) ? prevPos.y : nextY;
-    const nextPrevZ = Number.isFinite(prevPos.z) ? prevPos.z : nextZ;
-    const nextRot = finite(value.rot);
-    const nextBank = finite(value.bank);
-    const nextPitch = finite(value.pitch);
-    return writePoseScalars(
-      slot,
-      nextX,
-      nextY,
-      nextZ,
-      nextPrevX,
-      nextPrevY,
-      nextPrevZ,
-      nextRot,
-      nextBank,
-      nextPitch,
-      Number.isFinite(value.prevRot) ? value.prevRot : nextRot,
-      Number.isFinite(value.prevBank) ? value.prevBank : nextBank,
-      Number.isFinite(value.prevPitch) ? value.prevPitch : nextPitch,
-    ) || attitudeChanged;
-  }
-
-  function refreshMetadata(slot, entity, visualRadius = null) {
+  function refreshMetadata(slot, entity, visualRadius = null, poseUnchanged = false) {
     if (!entity || typeof entity !== 'object') return false;
     let changed = false;
     const previous = world.entityRefs[slot];
     if (previous !== entity) {
+      // A field promotion or replacement can change table eligibility
+      // without allocating a new slot.
+      if (previous?.fieldResident || previous?.dressingResident !== entity.dressingResident) poses.layout = -1;
       if (world.meshRefs[slot] && world.boundEntityRefs[slot] !== entity) world.pendingMeshBindings.add(slot);
       // A dormant rock can hand its bound slot directly to the promoted body.
       // Use that body's life on subsequent pose packets, just as a new slot would.
@@ -597,9 +515,10 @@ export function createPresentationWorld(options = {}) {
         world.occupantGenerations[slot] = entity.occupantGeneration;
         world.nextOccupantGeneration = Math.max(world.nextOccupantGeneration, entity.occupantGeneration + 1);
       }
+      world.entityRefs[slot] = entity;
     }
-    world.entityRefs[slot] = entity;
-    const nextType = typeCode(entity.type);
+    const currentType = world.typeCodes[slot];
+    const nextType = typeNames[currentType] === entity.type ? currentType : typeCode(entity.type);
     if (world.typeCodes[slot] !== nextType) {
       if (typeNames[world.typeCodes[slot]] === 'asteroid' || typeNames[nextType] === 'asteroid') {
         asteroidDirty = true;
@@ -608,6 +527,9 @@ export function createPresentationWorld(options = {}) {
       changed = true;
     }
     const nextFlags = presentationFlags(entity);
+    // Preserve pending offscreen motion when this refresh would change nothing.
+    if (poseUnchanged && previous === entity && !changed && world.flags[slot] === nextFlags
+        && (!Number.isFinite(visualRadius) || world.radii[slot] === Math.max(0, visualRadius))) return false;
     if (nextFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) cancelEntryMotion(slot);
     if (world.flags[slot] !== nextFlags) {
       world.flags[slot] = nextFlags;
@@ -694,7 +616,7 @@ export function createPresentationWorld(options = {}) {
     return slot;
   }
 
-  function allocateRecord(record, entity = null) {
+  function allocateRecord(record, entity = null, live = false) {
     ensureAlive();
     const entityId = sourceEntityId(record);
     if (entityId === 0) throw new TypeError('PresentationWorld allocation requires a positive entity ID');
@@ -705,8 +627,6 @@ export function createPresentationWorld(options = {}) {
 
     const slot = freeCount > 0 ? world.freeSlots[--freeCount] : nextSlot++;
     ensureCapacity(slot + 1);
-    // Slot (re)use: the retained entry starts cleared for the new occupant.
-    clearVisCacheEntry(slot);
     world.alive[slot] = 1;
     world.visible[slot] = 0;
     world.slotGenerations[slot] = nextGeneration(world.slotGenerations[slot]);
@@ -722,6 +642,7 @@ export function createPresentationWorld(options = {}) {
       : 0;
     world.entityIds[slot] = entityId;
     world.poseOffsets[slot] = 0;
+    motion[slot] = 0;
     world.typeCodes[slot] = typeCode(record && record.entityType || entity && entity.type);
     world.flags[slot] = PRESENTATION_FLAGS.NONE;
     world.doomed[slot] = 0;
@@ -748,7 +669,7 @@ export function createPresentationWorld(options = {}) {
     world.cellNext[slot] = INVALID_INDEX;
     world.activePositions[slot] = INVALID_INDEX;
     world.specialPositions[slot] = INVALID_INDEX;
-    writePoseValues(slot, record);
+    writePoseValues(slot, live ? entity : record, live);
     refreshMetadata(slot, entity);
     addActive(slot);
     insertIntoGrid(slot);
@@ -762,28 +683,9 @@ export function createPresentationWorld(options = {}) {
 
   function allocateEntity(entity, generation = 0) {
     if (!entity || entity.alive === false) return null;
-    const pos = entity.pos || EMPTY_OBJECT;
-    const prevPos = entity.prevPos || pos;
     return allocateRecord({
-      entityId: entity.id,
-      generation,
-      revision: 0,
-      entityType: entity.type,
-      x: pos.x,
-      y: pos.y,
-      z: pos.z,
-      prevX: prevPos.x,
-      prevY: prevPos.y,
-      prevZ: prevPos.z,
-      rot: entity.rot,
-      bank: entity.bank,
-      pitch: entity.pitch,
-      prevRot: entity.prevRot,
-      prevBank: entity.prevBank,
-      prevPitch: entity.prevPitch,
-      quat: entity.quat || null,
-      visualRevision: entity.presentationVisualRevision,
-    }, entity);
+      entityId: entity.id, generation, visualRevision: entity.presentationVisualRevision,
+    }, entity, true);
   }
 
   function handleForSlot(slot, target = null) {
@@ -810,10 +712,14 @@ export function createPresentationWorld(options = {}) {
     setSpecialMembership(slot, false);
     removeActive(slot);
     if (maxRadius > 0 && retiredRadius === maxRadius) maxRadiusDirty = true;
-    if (world.meshRefs[slot]) boundCount = Math.max(0, boundCount - 1);
+    if (world.meshRefs[slot]) {
+      retainedCoverage = null;
+      boundCount = Math.max(0, boundCount - 1);
+    }
     world.pendingMeshBindings.delete(slot);
     world.alive[slot] = 0;
-    clearVisCacheEntry(slot);
+    world.entryMotionEpoch[slot] = 0;
+    world.discoveryCells[slot] = null;
     world.visible[slot] = 0;
     world.doomed[slot] = 0;
     writeDirtyMask(slot, PRESENTATION_DIRTY.NONE);
@@ -866,15 +772,12 @@ export function createPresentationWorld(options = {}) {
     return slot;
   }
 
-  function writeSharedPose(slot, x, y, z, rot, bank, pitch, qx = 0, qy = 0, qz = 0, qw = 0) {
-    const turned = writeAttitude(slot, qx, qy, qz, qw);
-    // A quaternion can turn in place. Keep sampling that pair and write
-    // the final orientation once when consecutive endpoints agree again.
-    const entry = world.visCache[slot];
-    const lastTurn = entry.turning;
-    entry.turning = turned;
-    const changed = writePoseScalars(slot, x, y, z, world.x[slot], world.y[slot], world.z[slot],
-      rot, bank, pitch, world.rot[slot], world.bank[slot], world.pitch[slot]) || turned || lastTurn;
+  function writeSharedPose(slot, rows, o) {
+    const turned = writeAttitude(slot, rows[o + POSE_ROW.QX], rows[o + POSE_ROW.QY],
+      rows[o + POSE_ROW.QZ], rows[o + POSE_ROW.QW]);
+    const changed = writePoseScalars(slot, rows[o + POSE_ROW.X], rows[o + POSE_ROW.Y],
+      rows[o + POSE_ROW.Z], rows[o + POSE_ROW.ROT], rows[o + POSE_ROW.BANK], rows[o + POSE_ROW.PITCH],
+      undefined, turned);
     if (changed) {
       markDirtyBits(slot, PRESENTATION_DIRTY.TRANSFORM);
       if (typeNames[world.typeCodes[slot]] === 'asteroid') asteroidDirty = true;
@@ -882,67 +785,88 @@ export function createPresentationWorld(options = {}) {
     return changed;
   }
 
-  // One binding per local slot. RTB2 membership identifies the *ordered*
-  // roster. Its offsets survive pose-only ticks, but not local slot reuse,
-  // a different worker or an epoch change. No second retirement walk.
-  let poseOwner, poseEpoch, poseMembership, poseAllocations;
-  function applySharedPoseTable(snapshot, retireMissing = true, owner = null) {
-    const { rows, count, overflow, journalEnd, omittedCount = 0, stride = POSE_ROW_STRIDE } = snapshot;
-    const retire = retireMissing && !overflow;
+  // RTB2 membership covers ordered IDs, generations and occupants. Resolve
+  // them once per roster change, including local remints and field handoffs.
+  // A positive cell is a verified life, zero is absent, negative is a
+  // different occupant (or a coverage-only legacy omission).
+  const poses = world.poseBinding;
+  const poseSlots = [], retirementSlots = [];
+  function bindPoseRoster(snapshot, owner) {
+    const { rows, count, stride = POSE_ROW_STRIDE, omittedCount = 0 } = snapshot;
     const offset = world.poseOffsets;
-    if (!owner || !Number.isSafeInteger(snapshot.membership) || omittedCount
-      || poseOwner !== owner || poseEpoch !== snapshot.epoch || poseMembership !== snapshot.membership
-      || poseAllocations !== diagnostics.allocations) {
-      offset.fill(0, 0, nextSlot);
-      for (let i = 0, o = 0; i < count; i++, o += stride) {
-        const slot = byId.get(rows[o + POSE_ROW.ID]);
-        if (slot !== undefined) offset[slot] = o + 1;
-      }
-      // Legacy omissions contain just ID and occupant. They prove coverage,
-      // never a transform. Negative offsets distinguish them from full rows.
-      for (let i = 0, o = count * stride; i < omittedCount; i++, o += POSE_OMITTED_STRIDE) {
-        const slot = byId.get(rows[o]);
-        if (slot !== undefined) offset[slot] = -o - 1;
-      }
-      poseOwner = omittedCount ? null : owner;
-      poseEpoch = snapshot.epoch;
-      poseMembership = snapshot.membership;
-      poseAllocations = diagnostics.allocations;
+    offset.fill(0, 0, nextSlot);
+    for (let i = 0, o = 0; i < count; i++, o += stride) {
+      const slot = byId.get(rows[o + POSE_ROW.ID]);
+      if (slot !== undefined) offset[slot] = o + 1;
     }
-
-    let applied = 0, hidden = 0;
+    for (let i = 0, o = count * stride; i < omittedCount; i++, o += POSE_OMITTED_STRIDE) {
+      const slot = byId.get(rows[o]);
+      if (slot !== undefined) offset[slot] = -o - 1;
+    }
+    poseSlots.length = retirementSlots.length = 0;
+    let applied = 0;
     for (let s = 0; s < activeCount; s++) {
       const slot = world.activeSlots[s];
       const cell = offset[slot];
-      const occupantGen = world.occupantGenerations[slot];
+      const life = world.occupantGenerations[slot];
       if (cell > 0) {
         const o = cell - 1;
         const generation = rows[o + POSE_ROW.GENERATION] >>> 0;
         const occupant = rows[o + POSE_ROW.OCCUPANT];
-        const sourceGen = world.sourceGenerations[slot];
-        const exact = occupant > 0 && occupantGen > 0;
-        // Journal rebuilds remint source generations. Exact life wins.
-        const matches = exact ? occupant === occupantGen
-          : generation === sourceGen || (sourceGen === 0 && occupantGen === occupant);
-        if (matches && writeSharedPose(slot, rows[o + POSE_ROW.X], rows[o + POSE_ROW.Y],
-          rows[o + POSE_ROW.Z], rows[o + POSE_ROW.ROT], rows[o + POSE_ROW.BANK], rows[o + POSE_ROW.PITCH],
-          rows[o + POSE_ROW.QX], rows[o + POSE_ROW.QY], rows[o + POSE_ROW.QZ], rows[o + POSE_ROW.QW])) applied++;
-        if (exact ? occupant <= occupantGen : generation <= sourceGen) continue;
-      } else if (cell < 0 && !(occupantGen > 0 && rows[-cell] > occupantGen)) continue;
-      if (!retire || world.doomed[slot] === 1) continue;
-      const entity = world.entityRefs[slot];
-      // The worker's first mobile pose can beat the field removal to the renderer.
-      // Until the field hands off this ID it owns the already-drawn static body.
-      if (entity?.fieldResident === true && entity.alive !== false && entity.liveEntityId == null) continue;
-      if (cell === 0) {
-        // Adventure dressing is published by its own table. The live pose
-        // roster can omit those rows even when it covers their spawn sequence.
+        const source = world.sourceGenerations[slot];
+        // Rebuilds remint journal generations. An exact occupant wins.
+        const exact = occupant > 0 && life > 0;
+        if (exact ? occupant === life : generation === source || (source === 0 && life === occupant)) {
+          poseSlots.push(slot);
+          if (writeSharedPose(slot, rows, o)) applied++;
+          // An unstamped local can borrow a pose while the journal catches
+          // up, but a later source life still retires its old drawable.
+          if (!exact && generation > source) retirementSlots.push(slot);
+          continue;
+        }
+        offset[slot] = -cell;
+        if (exact ? occupant <= life : generation <= source) continue;
+      } else if (cell < 0) {
+        if (!(life > 0 && rows[-cell] > life)) continue;
+      } else {
+        // An absent dressing row belongs to the room's auxiliary table.
+        // Only covered journal births can retire through a missing pose.
+        if (!(world.spawnSequences[slot] > 0)) continue;
+        const entity = world.entityRefs[slot];
         if (entity?.dressingResident === true && entity.alive !== false) continue;
-        // A structural spawn can reach the renderer ahead of the pose feed. Absence is
-        // only evidence for lives already covered by this complete roster.
-        const spawnSequence = world.spawnSequences[slot];
-        if (!(spawnSequence > 0 && spawnSequence <= journalEnd)) continue;
       }
+      retirementSlots.push(slot);
+    }
+    poses.owner = owner;
+    poses.epoch = snapshot.epoch;
+    poses.membership = snapshot.membership;
+    poses.layout = world.layoutVersion;
+    return applied;
+  }
+
+  function applySharedPoseTable(snapshot, retireMissing = true, owner = null) {
+    const { rows, overflow, journalEnd } = snapshot;
+    const retained = owner && Number.isSafeInteger(snapshot.membership) && !snapshot.omittedCount;
+    const offset = world.poseOffsets;
+    let applied = 0, hidden = 0;
+    if (!retained || poses.owner !== owner || poses.epoch !== snapshot.epoch
+        || poses.membership !== snapshot.membership || poses.layout !== world.layoutVersion) {
+      applied = bindPoseRoster(snapshot, retained ? owner : null);
+    } else {
+      for (let i = 0; i < poseSlots.length; i++) {
+        const slot = poseSlots[i];
+        if (writeSharedPose(slot, rows, offset[slot] - 1)) applied++;
+      }
+    }
+    poses.latest = snapshot;
+    poses.writes = snapshot.writes;
+    if (!retireMissing || overflow) return applied;
+    for (let i = 0; i < retirementSlots.length; i++) {
+      const slot = retirementSlots[i];
+      if (world.doomed[slot] || (!offset[slot] && !(world.spawnSequences[slot] <= journalEnd))) continue;
+      const entity = world.entityRefs[slot];
+      // A mobile pose can beat the field removal to the renderer.
+      if (entity?.fieldResident === true && entity.alive !== false && entity.liveEntityId == null) continue;
       world.doomed[slot] = 1;
       world.visible[slot] = 0;
       markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
@@ -976,6 +900,7 @@ export function createPresentationWorld(options = {}) {
     if (slot !== undefined && canRetainOccupant(entity)) {
       world.sourceGenerations[slot] = sourceGeneration(record);
       world.spawnSequences[slot] = record.sequence || 0;
+      poses.layout = -1; // A retained slot can acquire journal coverage.
       world.revisions[slot] = 0;
       world.visualRevisions[slot] = 0;
       applyVisual(record, entity);
@@ -1000,8 +925,12 @@ export function createPresentationWorld(options = {}) {
     if (slot < 0 || !mesh) return false;
     const boundEntity = entity || world.entityRefs[slot] || null;
     if (world.meshRefs[slot] !== mesh || world.boundEntityRefs[slot] !== boundEntity) {
-      if (!world.meshRefs[slot]) boundCount++;
+      if (!world.meshRefs[slot]) {
+        retainedCoverage = null;
+        boundCount++;
+      }
       world.meshRefs[slot] = mesh;
+      world.discoveryCells[slot] = null;
       // A feed refresh can replace the current row while the mesh still has
       // its previous owner. An explicit bind also transfers a retained mesh.
       world.boundEntityRefs[slot] = boundEntity;
@@ -1027,6 +956,7 @@ export function createPresentationWorld(options = {}) {
     const slot = typeof source === 'object' ? slotForHandle(source) : byId.get(source);
     if (slot === undefined || slot < 0 || !world.meshRefs[slot]
       || mesh && world.meshRefs[slot] !== mesh) return false;
+    retainedCoverage = null;
     world.meshRefs[slot] = null;
     world.boundEntityRefs[slot] = null;
     world.visible[slot] = 0;
@@ -1041,49 +971,13 @@ export function createPresentationWorld(options = {}) {
     if (slot < 0 || slot >= world.capacity || world.alive[slot] !== 1 || !entity) return false;
     // The table already placed this life in the culling grid. A late
     // facade must not overwrite that pair or run a second pose comparison.
-    if (reader && reader === poseOwner && world.poseOffsets[slot] > 0 && world.entityRefs[slot] === entity) {
+    if (reader && reader === poses.owner && world.poseOffsets[slot] !== 0 && world.entityRefs[slot] === entity) {
       return refreshMetadata(slot, entity, visualRadius);
     }
-    if (PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP && world.entityRefs[slot] === entity) {
-      const value = entity;
-      const pos = value.pos && typeof value.pos === 'object' ? value.pos : EMPTY_OBJECT;
-      const prevPos = value.prevPos && typeof value.prevPos === 'object' ? value.prevPos : pos;
-      const nextX = finite(pos.x);
-      const nextY = finite(pos.y);
-      const nextZ = finite(pos.z);
-      const nextPrevX = Number.isFinite(prevPos.x) ? prevPos.x : nextX;
-      const nextPrevY = Number.isFinite(prevPos.y) ? prevPos.y : nextY;
-      const nextPrevZ = Number.isFinite(prevPos.z) ? prevPos.z : nextZ;
-      const nextRot = finite(value.rot);
-      const nextBank = finite(value.bank);
-      const nextPitch = finite(value.pitch);
-      const nextPrevRot = Number.isFinite(value.prevRot) ? value.prevRot : nextRot;
-      const nextPrevBank = Number.isFinite(value.prevBank) ? value.prevBank : nextBank;
-      const nextPrevPitch = Number.isFinite(value.prevPitch) ? value.prevPitch : nextPitch;
-      const nextType = typeCode(entity.type);
-      const nextFlags = presentationFlags(entity);
-      const nextRadius = Number.isFinite(visualRadius) ? Math.max(0, visualRadius) : world.radii[slot];
-      const quat = value.quat;
-      const attitudeOffset = slot * 4;
-      const nextQX = quat ? finite(quat.x) : 0;
-      const nextQY = quat ? finite(quat.y) : 0;
-      const nextQZ = quat ? finite(quat.z) : 0;
-      const nextQW = quat ? finite(quat.w) : 0;
-      if (world.x[slot] === nextX && world.y[slot] === nextY && world.z[slot] === nextZ
-        && world.prevX[slot] === nextPrevX && world.prevY[slot] === nextPrevY
-        && world.prevZ[slot] === nextPrevZ && world.rot[slot] === nextRot
-        && world.bank[slot] === nextBank && world.pitch[slot] === nextPitch
-        && world.prevRot[slot] === nextPrevRot && world.prevBank[slot] === nextPrevBank
-        && world.prevPitch[slot] === nextPrevPitch
-        && world.attitude[attitudeOffset] === nextQX && world.attitude[attitudeOffset + 1] === nextQY
-        && world.attitude[attitudeOffset + 2] === nextQZ && world.attitude[attitudeOffset + 3] === nextQW
-        && world.typeCodes[slot] === nextType && world.flags[slot] === nextFlags
-        && world.radii[slot] === nextRadius) {
-        return false;
-      }
-    }
-    const changed = writeEntityPose(slot, entity);
-    refreshMetadata(slot, entity, visualRadius);
+    // writePoseScalars and writeAttitude already compare before storing. A
+    // separate preflight would resolve every moving transform and flag twice.
+    const changed = writePoseValues(slot, entity, true);
+    refreshMetadata(slot, entity, visualRadius, !changed);
     if (changed) {
       markDirtyBits(slot, PRESENTATION_DIRTY.TRANSFORM);
       if (typeNames[world.typeCodes[slot]] === 'asteroid') asteroidDirty = true;
@@ -1184,216 +1078,27 @@ export function createPresentationWorld(options = {}) {
   // land where pose/metadata actually moved); absent ids retire; new ids
   // allocate. Bookkeeping stamps exactly what a fresh alloc would mint.
   function updateFromEntities(entities, generationForEntity = null, options = null) {
-    ensureAlive();
-    if (!Array.isArray(entities)) throw new TypeError('PresentationWorld update requires an entity array');
-    // `options.retire === false` marks a partial sample (an in-flight collect's
-    // prefix): not-yet-collected ids must hold their last pose, so the retire
-    // sweep is suppressed by construction. Retained + new rows still apply.
-    const retireSuppressed = options && options.retire === false;
-    // Slot-indexed seen stamps instead of a Set(N): every entityId maps to the
-    // one slot its id owns (byId is id-keyed), so lastSeenSeq[slot] === seq is
-    // the duplicate test with zero alloc.
-    updateSeq = (updateSeq + 1) >>> 0;
-    if (updateSeq === 0) {
-      updateSeq = 1;
-      world.lastSeenSeq.fill(0);
-    }
-    const seq = updateSeq;
-    const lastSeenSeq = world.lastSeenSeq;
-    let retainedHits = 0;
-    let skippedIds = null;
-    if (retireSuppressed && options.hiddenIds) {
-      // Eager doom at apply-mint — twin of the stepped apply's head pass:
-      // hiddenIds are suppressed-destroy ids never pushed by the live sample,
-      // so the defer-to-completion semantics just delayed the hide.
-      for (const hiddenId of options.hiddenIds) {
-        const slot = byId.get(hiddenId);
-        if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-            && world.doomed[slot] !== 1) {
-          const resident = world.entityRefs[slot];
-          if (resident && resident === world.boundEntityRefs[slot]
-              && resident.alive !== false) continue;
-          const wasVisible = world.visible[slot] === 1;
-          world.doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-        }
-      }
-    }
-    for (const entity of entities) {
-      if (!entity || entity.alive === false) continue;
-      const entityId = sourceEntityId(entity);
-      if (entityId === 0) continue;
-      // The push-time eligibility predicates aren't spawn-static — _noMesh
-      // tombstones post-push after repeated build failures — so the apply
-      // recheck mirrors the journal/push halves or a dead-eligible row keeps
-      // minting rows on every prefix/completed feed until the next collect.
-      // A skipped entity that still owns a row draws its last pose through
-      // the suspension window (the dense retire sweep is suppressed for
-      // partial feeds) — doom it through the same channel as hiddenIds.
-      if (entity._noMesh === true
-          || (entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))) {
-        if (retireSuppressed && byId.get(entityId) !== undefined) {
-          (skippedIds || (skippedIds = [])).push(entityId);
-        }
-        continue;
-      }
-      const generation = typeof generationForEntity === 'function'
-        ? generationForEntity(entity)
-        : 0;
-      let slot = byId.get(entityId);
-      if (slot !== undefined && lastSeenSeq[slot] === seq) {
-        diagnostics.duplicateIdRejects++;
-        continue;
-      }
-      if (slot === undefined || world.alive[slot] !== 1) {
-        allocateEntity(entity, generation);
-        slot = byId.get(entityId);
-        if (slot !== undefined) {
-          lastSeenSeq[slot] = seq;
-          if (world.doomed[slot] === 1) {
-            world.doomed[slot] = 0;
-            if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
-        }
-        continue;
-      }
-      lastSeenSeq[slot] = seq;
-      // A respawn pushed by this feed clears its doom atomically — the row
-      // re-enters the visible set through the ordinary path, zero frames hidden.
-      // The VISIBILITY re-stamp is what re-admits it: the doom's visible=0
-      // stamp was already consumed by the hide sweep, and a clean static slot
-      // is never re-examined by the TRANSFORM-only retain paths.
-      if (world.doomed[slot] === 1) {
-        world.doomed[slot] = 0;
-        if (!world.meshRefs[slot]) world.pendingMeshBindings.add(slot);
-        if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-      }
-      retainedHits += 1;
-      const previousVisual = world.visualRevisions[slot];
-      refreshVisibleEntity(slot, entity);
-      world.sourceGenerations[slot] = generation >>> 0;
-      world.revisions[slot] = 0;
-      const nextVisual = Number.isSafeInteger(entity.presentationVisualRevision)
-        ? entity.presentationVisualRevision >>> 0 : 0;
-      world.visualRevisions[slot] = nextVisual;
-      if (nextVisual !== previousVisual) {
-        markDirtyBits(slot, PRESENTATION_DIRTY.VISUAL);
-      }
-    }
-    // Suppressed mid-collect destroys and feed-skip tombstones name ids this
-    // partial sample never pushed — their stale rows would keep drawing until
-    // the publish retire. Doom them for the window: the doomed flag fails
-    // exactVisible before every bypass, so the slot evicts into hiddenSlots →
-    // a real applyEntityMeshVisibility(mesh, false) → the hidden loop's
-    // clearDirty consumes the VISIBILITY mark and both retain paths restore.
-    // A respawned id arriving in a feed clears the doom at its stamp above, so
-    // a doom never mints for a row this feed pushed.
-    if (retireSuppressed && (options.hiddenIds || skippedIds)) {
-      // Doom reads the ROW's stored occupant, not the id map: a bound respawn
-      // already refreshed entityRefs (bindMesh's refreshMetadata write), so a
-      // live resident means the row belongs to a real occupant — skip. A dead
-      // or stale resident means the row still shows the destroyed body —
-      // doom it; a later bindMesh re-admits the occupant via its doom clear.
-      if (options.hiddenIds) {
-        for (const hiddenId of options.hiddenIds) {
-          const slot = byId.get(hiddenId);
-          if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-              && world.doomed[slot] !== 1) {
-            const resident = world.entityRefs[slot];
-            if (resident && resident === world.boundEntityRefs[slot]
-                && resident.alive !== false) continue;
-            // Only a prior-visible row ever enters hiddenSlots, so a mark minted
-            // on an already-invisible slot is never consumed — it would pin both
-            // query retains for the slot's whole residency.
-            const wasVisible = world.visible[slot] === 1;
-            world.doomed[slot] = 1;
-            world.visible[slot] = 0;
-            if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
-        }
-      }
-      // Feed-skip tombstones name eligibility-fail occupants — they can never
-      // push or legitimately bind, so no occupant verdict applies: doom the row.
-      if (skippedIds) {
-        for (const hiddenId of skippedIds) {
-          const slot = byId.get(hiddenId);
-          if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-              && world.doomed[slot] !== 1) {
-            const wasVisible = world.visible[slot] === 1;
-            world.doomed[slot] = 1;
-            world.visible[slot] = 0;
-            if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
-        }
-      }
-    }
-    if (retireSuppressed) {
-      // Tombstones minted before the collect never enter a feed to name their id
-      // (pushAlive excludes them from collectOut), so skippedIds can't cover them:
-      // sweep resident rows this partial feed didn't push and doom the ones the
-      // push predicate already fails — the mirror is verbatim or live rows flicker.
-      const refs = world.entityRefs;
-      const doomed = world.doomed;
-      const actives = world.activeSlots;
-      const deadResidents = [];
-      for (let s = 0; s < activeCount; s++) {
-        const slot = actives[s];
-        if (lastSeenSeq[slot] === seq) continue;
-        const resident = refs[slot];
-        if (!resident) continue;
-        if (resident.alive === false) {
-          // A suppressed destroy mints no record, so no later replay retires
-          // the dead occupant's row — free the slot here instead of leaking
-          // it until the next full rebuild. The byId owner check keeps the
-          // verdict slot-exact if its id recycled into a fresh row. Retire
-          // precedes the doom skip: a tombstone minted by the eager passes
-          // must not shield the dead resident's slot from being freed.
-          if (byId.get(world.entityIds[slot]) === slot) deadResidents.push(slot);
-          continue;
-        }
-        if (doomed[slot] === 1) continue;
-        if (resident._noMesh === true
-            || (resident.type === 'projectile' && projectileSkipsVisualFactoryMesh(resident))) {
-          const wasVisible = world.visible[slot] === 1;
-          doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-        }
-      }
-      for (const slot of deadResidents) retireSlot(slot);
-    }
-    // Rows absent from the collect retire — snapshot the id list since retire
-    // mutates byId mid-iteration. All-retained is the hot case: nothing can be
-    // absent, so the id-array alloc and second walk are skipped. A partial
-    // sample suppresses the sweep outright.
-    if (!retireSuppressed && retainedHits !== byId.size) {
-      // Dense active list instead of a byId key spread or a capacity walk: absents are
-      // the minority during churn, retire mutates byId mid-walk so the ids collect
-      // first, and capacity grows but never shrinks — activeCount tracks the live set.
-      // The byId.get guard keeps the verdict slot-exact.
-      const aliveCols = world.alive;
-      const idCols = world.entityIds;
-      const actives = world.activeSlots;
-      const absent = [];
-      for (let s = 0; s < activeCount; s++) {
-        const slot = actives[s];
-        if (aliveCols[slot] === 1 && lastSeenSeq[slot] !== seq
-            && byId.get(idCols[slot]) === slot) absent.push(idCols[slot]);
-      }
-      for (const entityId of absent) retire(entityId);
-    }
-    diagnostics.rebuilds++;
-    return true;
+    return updateFromEntitiesSteps(entities, generationForEntity, options, Infinity).next().value;
   }
 
-  // Stepped twin of updateFromEntities — identical per-row apply, hiddenIds /
-  // skippedIds doom passes, resident and absent sweeps, all indexed so a
-  // presented-frame driver can park the walk between yields and resume it next
-  // present. Per-row writes are atomic (each row completes before the next
-  // yield), so a parked apply leaves a consistent row-wise-partial world — the
-  // verbatim mirror holds per row. The whole-set sweeps stay deferred to apply
-  // completion exactly like the sync path's tail.
+  function hideSlot(slot) {
+    world.doomed[slot] = 1;
+    if (world.visible[slot] === 1) {
+      world.visible[slot] = 0;
+      markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
+    }
+  }
+
+  function hideMissing(id, seq, protectBound) {
+    const slot = byId.get(id);
+    if (slot === undefined || !world.alive[slot] || world.lastSeenSeq[slot] === seq || world.doomed[slot]) return;
+    const resident = world.entityRefs[slot];
+    if (protectBound && resident && resident === world.boundEntityRefs[slot] && resident.alive !== false) return;
+    hideSlot(slot);
+  }
+
+  // Row writes are atomic. During a partial publication, hide a departed body
+  // before yielding, but keep any live row the producer hasn't reached yet.
   function* updateFromEntitiesSteps(entities, generationForEntity = null, options = null, yieldEvery = 256) {
     ensureAlive();
     if (!Array.isArray(entities)) throw new TypeError('PresentationWorld update requires an entity array');
@@ -1404,57 +1109,32 @@ export function createPresentationWorld(options = {}) {
       world.lastSeenSeq.fill(0);
     }
     const seq = updateSeq;
-    const lastSeenSeq = world.lastSeenSeq;
     const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
-    let sinceYield = 0;
-    let retainedHits = 0;
+    const paced = every !== Infinity;
+    let remaining = every, seen = 0;
     let skippedIds = null;
     if (retireSuppressed && options.hiddenIds) {
-      // Eager doom at apply-mint: a parked apply used to leave a suppressed
-      // destroy's target alive+visible for the apply's WHOLE suspension span
-      // ("pops out of existence late"). hiddenIds are suppressed-destroy ids —
-      // never pushed by the live sample — and lastSeenSeq predates seq here,
-      // so the guard admits every resident row; a push in this feed still
-      // re-clears the doom via the retained-hit re-stamp.
-      for (const hiddenId of options.hiddenIds) {
-        const slot = byId.get(hiddenId);
-        if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-            && world.doomed[slot] !== 1) {
-          const resident = world.entityRefs[slot];
-          if (resident && resident === world.boundEntityRefs[slot]
-              && resident.alive !== false) continue;
-          const wasVisible = world.visible[slot] === 1;
-          world.doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-        }
-      }
+      for (const id of options.hiddenIds) hideMissing(id, seq, true);
     }
-    if (retireSuppressed) {
+    if (retireSuppressed && paced) {
       // Extend the mint-time doom to the classes the deferred sweeps would doom
       // anyway: a parked apply otherwise leaves dead residents and
       // _noMesh/projectile-ineligible rows drawing at their last pose for the
       // whole suspension span. Dead residents still retire in the deferred
       // sweep — only the tombstone lands eagerly.
-      const refs = world.entityRefs;
-      const doomed = world.doomed;
-      const actives = world.activeSlots;
       for (let s = 0; s < activeCount; s++) {
-        const slot = actives[s];
-        const resident = refs[slot];
-        if (!resident || doomed[slot] === 1) continue;
+        const slot = world.activeSlots[s];
+        const resident = world.entityRefs[slot];
+        if (!resident || world.doomed[slot] === 1) continue;
         if (resident.alive === false
             || resident._noMesh === true
             || (resident.type === 'projectile' && projectileSkipsVisualFactoryMesh(resident))) {
-          const wasVisible = world.visible[slot] === 1;
-          doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
+          hideSlot(slot);
         }
       }
     }
     for (const entity of entities) {
-      if ((++sinceYield % every) === 0) yield;
+      if (paced && --remaining === 0) { remaining = every; yield; }
       if (!entity || entity.alive === false) continue;
       const entityId = sourceEntityId(entity);
       if (entityId === 0) continue;
@@ -1468,36 +1148,31 @@ export function createPresentationWorld(options = {}) {
       const generation = typeof generationForEntity === 'function'
         ? generationForEntity(entity)
         : 0;
-      let slot = byId.get(entityId);
-      if (slot !== undefined && lastSeenSeq[slot] === seq) {
+      const slot = byId.get(entityId);
+      if (slot !== undefined && world.lastSeenSeq[slot] === seq) {
         diagnostics.duplicateIdRejects++;
         continue;
       }
       if (slot === undefined || world.alive[slot] !== 1) {
-        allocateEntity(entity, generation);
-        slot = byId.get(entityId);
-        if (slot !== undefined) {
-          lastSeenSeq[slot] = seq;
-          if (world.doomed[slot] === 1) {
-            world.doomed[slot] = 0;
-            // The doom's visible=0 stamp was consumed by the hide sweep — only
-            // a non-TRANSFORM dirty bit re-opens both retain fast paths, so an
-            // un-doomed static row would strand hidden without the re-stamp.
-            if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
-        }
+        // Growth can replace every column, including the sequence stamps.
+        // Count births too so an append-only feed needs no absence sweep.
+        const handle = allocateEntity(entity, generation);
+        if (handle) { world.lastSeenSeq[handle.slot] = seq; seen++; }
         continue;
       }
-      lastSeenSeq[slot] = seq;
+      world.lastSeenSeq[slot] = seq;
       if (world.doomed[slot] === 1) {
         world.doomed[slot] = 0;
         if (!world.meshRefs[slot]) world.pendingMeshBindings.add(slot);
         if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
       }
-      retainedHits += 1;
+      seen += 1;
       const previousVisual = world.visualRevisions[slot];
       refreshVisibleEntity(slot, entity);
-      world.sourceGenerations[slot] = generation >>> 0;
+      if (world.sourceGenerations[slot] !== (generation >>> 0)) {
+        world.sourceGenerations[slot] = generation >>> 0;
+        poses.layout = -1;
+      }
       world.revisions[slot] = 0;
       const nextVisual = Number.isSafeInteger(entity.presentationVisualRevision)
         ? entity.presentationVisualRevision >>> 0 : 0;
@@ -1506,47 +1181,28 @@ export function createPresentationWorld(options = {}) {
         markDirtyBits(slot, PRESENTATION_DIRTY.VISUAL);
       }
     }
-    if (retireSuppressed && (options.hiddenIds || skippedIds)) {
-      if (options.hiddenIds) {
-        for (const hiddenId of options.hiddenIds) {
-          if ((++sinceYield % every) === 0) yield;
-          const slot = byId.get(hiddenId);
-          if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-              && world.doomed[slot] !== 1) {
-            const resident = world.entityRefs[slot];
-            if (resident && resident === world.boundEntityRefs[slot]
-                && resident.alive !== false) continue;
-            const wasVisible = world.visible[slot] === 1;
-            world.doomed[slot] = 1;
-            world.visible[slot] = 0;
-            if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
+    if (retireSuppressed) {
+      // A parked pass can receive new suppression ids while it sleeps.
+      if (paced && options.hiddenIds) {
+        for (const id of options.hiddenIds) {
+          if (paced && --remaining === 0) { remaining = every; yield; }
+          hideMissing(id, seq, true);
         }
       }
       if (skippedIds) {
-        for (const hiddenId of skippedIds) {
-          if ((++sinceYield % every) === 0) yield;
-          const slot = byId.get(hiddenId);
-          if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-              && world.doomed[slot] !== 1) {
-            const wasVisible = world.visible[slot] === 1;
-            world.doomed[slot] = 1;
-            world.visible[slot] = 0;
-            if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
+        for (const id of skippedIds) {
+          if (paced && --remaining === 0) { remaining = every; yield; }
+          hideMissing(id, seq, false);
         }
       }
     }
     if (retireSuppressed) {
-      const refs = world.entityRefs;
-      const doomed = world.doomed;
-      const actives = world.activeSlots;
       const deadResidents = [];
       for (let s = 0; s < activeCount; s++) {
-        if ((++sinceYield % every) === 0) yield;
-        const slot = actives[s];
-        if (lastSeenSeq[slot] === seq) continue;
-        const resident = refs[slot];
+        if (paced && --remaining === 0) { remaining = every; yield; }
+        const slot = world.activeSlots[s];
+        if (world.lastSeenSeq[slot] === seq) continue;
+        const resident = world.entityRefs[slot];
         if (!resident) continue;
         if (resident.alive === false) {
           // Retire precedes the doom skip — an eagerly-minted tombstone must not
@@ -1556,13 +1212,10 @@ export function createPresentationWorld(options = {}) {
           }
           continue;
         }
-        if (doomed[slot] === 1) continue;
+        if (world.doomed[slot] === 1) continue;
         if (resident._noMesh === true
             || (resident.type === 'projectile' && projectileSkipsVisualFactoryMesh(resident))) {
-          const wasVisible = world.visible[slot] === 1;
-          doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
+          hideSlot(slot);
         }
       }
       // The collect swept under pacing; the retire burst it built must not run
@@ -1570,7 +1223,7 @@ export function createPresentationWorld(options = {}) {
       // hitch this generator exists to amortize. retireSlot is row-atomic, so
       // a mid-burst park leaves a consistent world.
       for (const { slot, gen, resident } of deadResidents) {
-        if ((++sinceYield % every) === 0) yield;
+        if (paced && --remaining === 0) { remaining = every; yield; }
         // The burst is a suspension-window snapshot: a destroy+spawn pair may
         // have recycled the slot while this generator parked. Re-validate the
         // row is still the dead resident that was minted before retiring it.
@@ -1579,26 +1232,25 @@ export function createPresentationWorld(options = {}) {
         retireSlot(slot);
       }
     }
-    if (!retireSuppressed && retainedHits !== byId.size) {
-      const aliveCols = world.alive;
-      const idCols = world.entityIds;
-      const actives = world.activeSlots;
+    if (!retireSuppressed && seen !== byId.size) {
       const absent = [];
       for (let s = 0; s < activeCount; s++) {
-        if ((++sinceYield % every) === 0) yield;
-        const slot = actives[s];
-        if (aliveCols[slot] === 1 && lastSeenSeq[slot] !== seq
-            && byId.get(idCols[slot]) === slot) {
-          absent.push({ id: idCols[slot], gen: world.sourceGenerations[slot] });
+        if (paced && --remaining === 0) { remaining = every; yield; }
+        const slot = world.activeSlots[s];
+        if (world.alive[slot] === 1 && world.lastSeenSeq[slot] !== seq
+            && byId.get(world.entityIds[slot]) === slot) {
+          absent.push(slot, world.slotGenerations[slot], world.sourceGenerations[slot]);
         }
       }
       // Same pacing the dead-resident burst got: a large absent set retires
       // rows one-by-one, so the burst must not run atomic at generator end.
-      for (const { id, gen } of absent) {
-        if ((++sinceYield % every) === 0) yield;
+      for (let i = 0; i < absent.length; i += 3) {
+        if (paced && --remaining === 0) { remaining = every; yield; }
         // Same generation contract the journal DESTROY path uses: a same-id
         // resurrection minted while this burst parked must not be retired.
-        retire(id, gen);
+        const slot = absent[i];
+        if (world.alive[slot] && world.slotGenerations[slot] === absent[i + 1]
+            && world.sourceGenerations[slot] === absent[i + 2]) retireSlot(slot);
       }
     }
     diagnostics.rebuilds++;
@@ -1635,12 +1287,24 @@ export function createPresentationWorld(options = {}) {
     }
   }
 
-  function collectSpatialBounds(minX, maxX, minZ, maxZ, target) {
+  // Ordinary callers append every slot. A visibility query can pass its
+  // current coverage to retain its bound, sorted slots on a null return.
+  function collectSpatialBounds(minX, maxX, minZ, maxZ, target, coverage = null) {
     if (!Array.isArray(target)) throw new TypeError('PresentationWorld candidate target must be an array');
     const minCellX = clampCellIndex(Math.floor(finite(minX) / cellSize));
     const maxCellX = clampCellIndex(Math.floor(finite(maxX) / cellSize));
     const minCellZ = clampCellIndex(Math.floor(finite(minZ) / cellSize));
     const maxCellZ = clampCellIndex(Math.floor(finite(maxZ) / cellSize));
+    if (coverage) {
+      if (coverage === retainedCoverage && !coverage.dirty && coverage.x0 === minCellX && coverage.x1 === maxCellX
+          && coverage.z0 === minCellZ && coverage.z1 === maxCellZ) return null;
+      retainedCoverage = coverage;
+      coverage.dirty = false;
+      coverage.x0 = minCellX;
+      coverage.x1 = maxCellX;
+      coverage.z0 = minCellZ;
+      coverage.z1 = maxCellZ;
+    }
     const span = maxCellX - minCellX + 1;
     if (span > gridColumns.size * 2) {
       for (const [cx, column] of gridColumns) {
@@ -1674,10 +1338,7 @@ export function createPresentationWorld(options = {}) {
   }
 
   function poseHasDelta(slot) {
-    return world.prevX[slot] !== world.x[slot] || world.prevY[slot] !== world.y[slot]
-      || world.prevZ[slot] !== world.z[slot] || world.prevRot[slot] !== world.rot[slot]
-      || world.prevBank[slot] !== world.bank[slot] || world.prevPitch[slot] !== world.pitch[slot]
-      || world.visCache[slot].turning;
+    return motion[slot] !== 0;
   }
 
   function clearDirty(slot, mask = PRESENTATION_DIRTY.ALL) {
@@ -1699,6 +1360,7 @@ export function createPresentationWorld(options = {}) {
   function dispose() {
     if (disposed) return false;
     clear();
+    poses.owner = poses.latest = null;
     disposed = true;
     return true;
   }

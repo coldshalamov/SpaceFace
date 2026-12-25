@@ -51,7 +51,6 @@ import { freezeStaticChildMatrices } from './staticChildMatrices.js';
 
 // The two space levels Swarm keeps beside the Foundry (ruling 12-08 retired the law-only rooms).
 const LAW_ARENA_IDS = new Set([LAGRANGE_ARENA_ID, CRYO_ARENA_ID]);
-const BOSS_DRESSING_KINDS = new Set(['quarry_overseer', 'exchange_enforcer']);
 const ARENA_CHAMPION_DRESSING = Object.freeze({
   ceres_belt: 'quarry_overseer',
   tethys_hub: 'exchange_enforcer',
@@ -75,7 +74,21 @@ const RELEASE_S = 0.55;
 const RELEASE_FLING_WU = 26;
 
 let _shared = null;
-let _crusherJaw = null;
+// Only dimensions fixed in the part's own space belong here. One mesh per
+// opaque material, with the original geometry and the moving parent's pose.
+const assemblies = new Map();
+function assembly(name, build) {
+  let geometry = assemblies.get(name);
+  if (!geometry) {
+    const pieces = build();
+    geometry = mergeCompatibleGeometries(pieces);
+    for (const piece of pieces) piece.dispose();
+    geometry.name = name;
+    geometry.userData.spacefaceSharedAsset = true;
+    assemblies.set(name, geometry);
+  }
+  return geometry;
+}
 
 // The authored nodes stay in simulation-world coordinates. Move their shared root into
 // the same frame as entity meshes, including when the presentation origin rebases.
@@ -106,7 +119,7 @@ function markAnimated(...nodes) {
   }
 }
 
-function buildRadialFinGeometry(boxGeo) {
+function radialFinPieces(boxGeo) {
   // Four cantilevered industrial emitter/arc-horn fins in XY (zero closed ring).
   const pieces = [];
   for (let i = 0; i < 4; i++) {
@@ -115,13 +128,10 @@ function buildRadialFinGeometry(boxGeo) {
     const tip = boxGeo.clone().scale(0.18, 0.28, 0.20).translate(1.02, 0, 0).rotateZ(a);
     pieces.push(arm, tip);
   }
-  const merged = mergeCompatibleGeometries(pieces);
-  for (const p of pieces) p.dispose();
-  merged.name = 'sf-law-radial-fins';
-  return merged;
+  return pieces;
 }
 
-function buildCurbPadGeometry(boxGeo) {
+function curbPadPieces(boxGeo) {
   // Eight discrete perimeter armored curb bumpers with open gaps (never a closed ring).
   const pieces = [];
   for (let i = 0; i < 8; i++) {
@@ -129,10 +139,7 @@ function buildCurbPadGeometry(boxGeo) {
     const pad = boxGeo.clone().scale(0.14, 0.34, 0.11).translate(0.98, 0, 0).rotateZ(a);
     pieces.push(pad);
   }
-  const merged = mergeCompatibleGeometries(pieces);
-  for (const p of pieces) p.dispose();
-  merged.name = 'sf-law-curb-pads';
-  return merged;
+  return pieces;
 }
 
 function sharedAssets() {
@@ -142,8 +149,8 @@ function sharedAssets() {
   // existing `scale.set(w, h, d)` keeps its datum and the silhouette gains a chamfer for free.
   const boxGeo = machinedBoxGeometry();
   const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 20);
-  const radialFinGeo = buildRadialFinGeometry(boxGeo);
-  const curbPadGeo = buildCurbPadGeometry(boxGeo);
+  const radialFinGeo = assembly('sf-law-radial-fins', () => radialFinPieces(boxGeo));
+  const curbPadGeo = assembly('sf-law-curb-pads', () => curbPadPieces(boxGeo));
   const finish = arenaMaterials();
   const darkMat = finish.dark;
   const metalMat = finish.mid;
@@ -172,7 +179,7 @@ function sharedAssets() {
   for (const m of [emberMat, tideMat, amberMat]) {
     m.customProgramCacheKey = () => '';
   }
-  for (const res of [cylGeo, radialFinGeo, curbPadGeo, emberMat, tideMat, amberMat]) {
+  for (const res of [cylGeo, emberMat, tideMat, amberMat]) {
     res.userData.spacefaceSharedAsset = true;
   }
   _shared = {
@@ -195,16 +202,11 @@ function mesh(geo, mat, name) {
 // The teeth travel with the jaw and share its material and draw. Dimensions are in the unit
 // box's space; buildCrusherPress scales the finished mesh to the existing face dimensions.
 function crusherJawGeometry(boxGeo) {
-  if (_crusherJaw) return _crusherJaw;
-  const pieces = [boxGeo.clone()];
-  for (const z of [-0.36, -0.12, 0.12, 0.36]) {
-    pieces.push(boxGeo.clone().scale(0.38, 0.58, 0.095).translate(0.62, 0.02, z));
-  }
-  _crusherJaw = mergeCompatibleGeometries(pieces);
-  for (const piece of pieces) piece.dispose();
-  _crusherJaw.userData.spacefaceSharedAsset = true;
-  _crusherJaw.name = 'sf-law-crusher-jaw';
-  return _crusherJaw;
+  return assembly('sf-law-crusher-jaw', () => [
+    boxGeo.clone(),
+    ...[-0.36, -0.12, 0.12, 0.36].map(z =>
+      boxGeo.clone().scale(0.38, 0.58, 0.095).translate(0.62, 0.02, z)),
+  ]);
 }
 
 /**
@@ -221,8 +223,8 @@ function cloneEmissive(mat, sink) {
 }
 
 // ---------------------------------------------------------------------------
-// Room props. Every builder returns { root, mover } — mover is an optional per-frame callback
-// (elapsedS, dt, reduced, calmFlash) — so updateRoom() is a flat loop over registered parts.
+// Every prop has one mover for the working parts and emissive seams.
+// The rest of its geometry is fixed at install.
 // ---------------------------------------------------------------------------
 
 /** Pylon machine anchoring a well/repulsor centre. Well pulls cold, repulsor shoves hot. */
@@ -245,13 +247,15 @@ function buildFieldAnchor(field, sink) {
   addWorkLamp(root, { width: 6, height: 1.2, depth: 1.2, y: 7.4, z: 22.1 });
   const collar = new THREE.Group();
   collar.name = 'law_pylon_collar';
-  for (let i = 0; i < 3; i++) {
-    const drum = mesh(shared.cylGeo, i === 1 ? shared.metalMat : shared.darkMat, 'law_pylon_drum');
-    const r = 17 - i * 4.5;
-    drum.scale.set(r, 7, r);
-    drum.position.y = 6 + i * 8.5;
-    collar.add(drum);
-  }
+  const ends = assembly('sf-law-pylon-ends', () => [
+    shared.cylGeo.clone().scale(17, 7, 17).translate(0, 6, 0),
+    shared.cylGeo.clone().scale(8, 7, 8).translate(0, 23, 0),
+  ]);
+  collar.add(mesh(ends, shared.darkMat, 'law_pylon_drum'));
+  const middle = mesh(shared.cylGeo, shared.metalMat, 'law_pylon_drum');
+  middle.scale.set(12.5, 7, 12.5);
+  middle.position.y = 14.5;
+  collar.add(middle);
   root.add(collar);
   const ring = mesh(shared.radialFinGeo, seam, 'law_pylon_seam');
   ring.rotation.x = Math.PI / 2; // emitter vanes -> XZ (zero closed ring)
@@ -410,14 +414,9 @@ function buildCurrentMouth(toy, powered, sink) {
   root.position.set(toy.center.x, 0, toy.center.z);
   root.rotation.y = -Math.atan2(dir.z, dir.x); // local +X points downstream
 
-  // Flume: two angled baffle plates forming a throat that opens downstream.
-  for (const side of [-1, 1]) {
-    const baffle = mesh(shared.boxGeo, shared.darkMat, 'law_mouth_baffle');
-    baffle.scale.set(46, 9, 5);
-    baffle.position.set(-6, 5.5, side * 17);
-    baffle.rotation.y = side * 0.30; // flare outward toward +X
-    root.add(baffle);
-  }
+  const baffles = assembly('sf-law-mouth-baffles', () => [-1, 1].map(side =>
+    shared.boxGeo.clone().scale(46, 9, 5).rotateY(side * 0.30).translate(-6, 5.5, side * 17)));
+  root.add(mesh(baffles, shared.darkMat, 'law_mouth_baffle'));
   const sill = mesh(shared.boxGeo, shared.metalMat, 'law_mouth_sill');
   sill.scale.set(30, 3, 34);
   sill.position.set(-10, 1.5, 0);
@@ -433,12 +432,13 @@ function buildCurrentMouth(toy, powered, sink) {
   roller.scale.set(4.5, 26, 4.5);
   roller.position.set(-14, 9.5, 0);
   root.add(roller);
+  const steady = { phase: 'surge', strength: 1 };
   markAnimated(roller); // mover drives the throat roller
   return {
     root,
     mover(elapsed, dt, reduced, calmFlash) {
       // A powered mouth (the conveyor trial) runs the conveyor's clock; a plain toy runs steady.
-      const clock = powered ? stepPoweredConveyor(elapsed) : { phase: 'surge', strength: 1 };
+      const clock = powered ? stepPoweredConveyor(elapsed) : steady;
       const driving = clock.strength > 0;
       roller.rotation.y += (reduced ? MOUTH_ROLLER_RATE_REDUCED : MOUTH_ROLLER_RATE)
         * (driving ? 1 : 0.15) * dt;
@@ -468,12 +468,10 @@ function buildCryoProp(pos, isHeat, sink) {
     // Heat manifold: a vertical vent stack — fins climbing out of the bay.
     const stack = new THREE.Group();
     stack.name = 'cryo_manifold_stack';
-    for (let i = 0; i < 4; i++) {
-      const fin = mesh(shared.boxGeo, i % 2 ? shared.metalMat : shared.darkMat, 'cryo_manifold_fin');
-      fin.scale.set(26 - i * 4, 3.2, 20 - i * 3);
-      fin.position.y = 6 + i * 5;
-      fin.rotation.y = i * 0.35;
-      stack.add(fin);
+    for (const parity of [0, 1]) {
+      const pair = assembly('sf-cryo-fin-pair-' + parity, () => [parity, parity + 2].map(i =>
+        shared.boxGeo.clone().scale(26 - i * 4, 3.2, 20 - i * 3).rotateY(i * 0.35).translate(0, 6 + i * 5, 0)));
+      stack.add(mesh(pair, parity ? shared.metalMat : shared.darkMat, 'cryo_manifold_fin'));
     }
     root.add(stack);
     const glow = mesh(shared.boxGeo, seam, 'cryo_manifold_glow');
@@ -483,7 +481,7 @@ function buildCryoProp(pos, isHeat, sink) {
     markAnimated(stack); // mover turns the fin stack
     return {
       root,
-      mover(elapsed, dt, reduced, calmFlash, pulse, simNow) {
+      mover(elapsed, dt, reduced, calmFlash, pulse) {
         stack.rotation.y += (reduced ? 0.05 : 0.18) * dt;
         seam.emissiveIntensity = calmFlash ? 0.85 : 1.0 + pulse * 0.5;
       },
@@ -495,13 +493,9 @@ function buildCryoProp(pos, isHeat, sink) {
   drum.scale.set(11, 34, 11);
   drum.position.y = 13;
   root.add(drum);
-  for (const side of [-1, 1]) {
-    const cap = mesh(shared.cylGeo, shared.darkMat, 'cryo_tank_cap');
-    cap.rotation.z = Math.PI / 2;
-    cap.scale.set(12.5, 3, 12.5);
-    cap.position.set(side * 18, 13, 0);
-    root.add(cap);
-  }
+  const ends = assembly('sf-cryo-tank-caps', () => [-1, 1].map(side =>
+    shared.cylGeo.clone().scale(12.5, 3, 12.5).rotateZ(Math.PI / 2).translate(side * 18, 13, 0)));
+  root.add(mesh(ends, shared.darkMat, 'cryo_tank_cap'));
   const collar = mesh(shared.radialFinGeo, seam, 'cryo_tank_collar');
   collar.rotation.y = Math.PI / 2; // radial pressure fins in YZ (zero closed ring)
   collar.scale.setScalar(13);
@@ -656,7 +650,7 @@ function buildCryoRoomFrame(roomSpec, sink) {
   }
   return {
     root,
-    mover(elapsed, dt, reduced, calmFlash, pulse, simNow) {
+    mover(elapsed, dt, reduced, calmFlash, pulse) {
       for (let i = 0; i < posts.length; i++) {
         const entry = posts[i];
         entry.lampMat.emissiveIntensity = calmFlash
@@ -671,15 +665,11 @@ function buildCryoRoomFrame(roomSpec, sink) {
 // Boss dressing — role assemblies over the shared dreadnought hull (+X local is the nose).
 // ---------------------------------------------------------------------------
 
-function bossDressingKindFor(entity, arenaId = null) {
-  const data = entity && entity.data;
-  const kind = data && data.bossDressing && data.bossDressing.kind;
-  if (BOSS_DRESSING_KINDS.has(kind)) return kind;
-  if (data && data.boss != null && data.boss.kind !== 'commander' && arenaId) {
-    const fallback = ARENA_CHAMPION_DRESSING[arenaId];
-    if (fallback && BOSS_DRESSING_KINDS.has(fallback)) return fallback;
-  }
-  return null;
+function bossDressingKindFor(data, arenaId) {
+  const kind = data?.bossDressing?.kind;
+  if (typeof kind === 'string' && Object.hasOwn(BOSS_BUILDERS, kind)) return kind;
+  if (!arenaId || data?.boss == null || data.boss.kind === 'commander') return null;
+  return Object.hasOwn(ARENA_CHAMPION_DRESSING, arenaId) ? ARENA_CHAMPION_DRESSING[arenaId] : null;
 }
 
 /**
@@ -718,12 +708,14 @@ function buildQuarryOverseer(radiusWu, sink) {
     core.rotation.x = Math.PI / 2;
     core.scale.set(radiusWu * 0.15, radiusWu * 0.16, radiusWu * 0.15);
     cutter.add(core);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const bit = mesh(shared.boxGeo, i % 2 === 0 ? shared.hazardMat : shared.metalMat, 'quarry_cutter_bit');
-      bit.position.set(Math.cos(a) * radiusWu * 0.16, Math.sin(a) * radiusWu * 0.16, 0);
-      bit.rotation.z = a;
-      bit.scale.set(radiusWu * 0.08, radiusWu * 0.045, radiusWu * 0.11);
+    for (const parity of [0, 1]) {
+      // Both drums use the same two sets of teeth. The drum still spins
+      // independently, and each set scales with the hull radius.
+      const teeth = assembly('sf-quarry-cutter-' + parity, () => [0, 2, 4].map(i =>
+        shared.boxGeo.clone().scale(0.08, 0.045, 0.11).translate(0.16, 0, 0)
+          .rotateZ(((i + parity) / 6) * Math.PI * 2)));
+      const bit = mesh(teeth, parity ? shared.metalMat : shared.hazardMat, 'quarry_cutter_bit');
+      bit.scale.setScalar(radiusWu);
       cutter.add(bit);
     }
     group.add(cutter);
@@ -1149,8 +1141,8 @@ const AFFIX_MARKS = Object.freeze({
 });
 
 export function createLawArenaDressing() {
-  const bossRecords = new Map();
-  const affixRecords = new Map();
+  // The two layers share one entity visit but can appear and retire independently.
+  const records = new Map();
   // Mesh → record side index: boundMesh is already the boundary root identity,
   // so releases probe the index instead of scanning every record per batch.
   const boundIndex = new Map();
@@ -1169,6 +1161,21 @@ export function createLawArenaDressing() {
     stormCue = null;
   }
 
+  function sameStorm(payload) {
+    return stormCue && payload && payload.wave === stormCue.wave
+      && payload.roomGeneration === stormCue.roomGeneration && payload.serial === stormCue.serial;
+  }
+
+  function validStormSegment(s) {
+    return Number.isFinite(s?.ax) && Number.isFinite(s.az) && Number.isFinite(s.bx) && Number.isFinite(s.bz);
+  }
+
+  function poseStormWire(wire, { ax, az, bx, bz }, height, width) {
+    wire.scale.set(Math.max(1, Math.hypot(bx - ax, bz - az)), height, width);
+    wire.position.set((ax + bx) / 2, 43, (az + bz) / 2);
+    wire.rotation.y = -Math.atan2(bz - az, bx - ax);
+  }
+
   // Geometry comes from the simulation's committed walk, never the decorative orbit wires.
   function handleStormWarning(payload, scene, onPresented, frameOrigin) {
     if (!payload || !scene || !Number.isSafeInteger(payload.wave)
@@ -1180,8 +1187,8 @@ export function createLawArenaDressing() {
       || payload.nodes.length < 1 || payload.nodes.length > 9) return false;
     if (payload.roomGeneration < stormLatestGeneration
       || (payload.roomGeneration === stormLatestGeneration && payload.serial <= stormLatestSerial)) return false;
-    if (!payload.segments.every(s => [s.ax, s.az, s.bx, s.bz].every(Number.isFinite))
-      || !payload.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.z)
+    if (!payload.segments.every(validStormSegment)
+      || !payload.nodes.every(n => Number.isFinite(n?.x) && Number.isFinite(n.z)
         && Number.isFinite(n.radius) && n.radius > 0 && n.radius <= 100)) return false;
     clearStormCue();
     stormLatestGeneration = payload.roomGeneration;
@@ -1194,9 +1201,7 @@ export function createLawArenaDressing() {
     root.name = 'storm_discharge_warning';
     for (const segment of payload.segments) {
       const wire = mesh(shared.boxGeo, warning, 'storm_discharge_warning_segment');
-      wire.scale.set(Math.max(1, Math.hypot(segment.bx - segment.ax, segment.bz - segment.az)), 1.5, 2.5);
-      wire.position.set((segment.ax + segment.bx) / 2, 43, (segment.az + segment.bz) / 2);
-      wire.rotation.y = -Math.atan2(segment.bz - segment.az, segment.bx - segment.ax);
+      poseStormWire(wire, segment, 1.5, 2.5);
       root.add(wire);
       wires.push(wire);
     }
@@ -1216,29 +1221,24 @@ export function createLawArenaDressing() {
   }
 
   function handleStormEnd(payload) {
-    if (!stormCue || !payload || payload.wave !== stormCue.wave
-      || payload.roomGeneration !== stormCue.roomGeneration || payload.serial !== stormCue.serial) return false;
+    if (!sameStorm(payload)) return false;
     clearStormCue();
     return true;
   }
 
   function handleStormResolve(payload) {
-    if (!stormCue || !payload || payload.wave !== stormCue.wave
-      || payload.roomGeneration !== stormCue.roomGeneration || payload.serial !== stormCue.serial) return false;
+    if (!sameStorm(payload)) return false;
     if (!Number.isFinite(payload.atSim) || !Array.isArray(payload.segments) || !Array.isArray(payload.nodes)
       || payload.segments.length > stormCue.wires.length || payload.nodes.length > stormCue.rings.length
-      || !payload.segments.every(s => [s.ax, s.az, s.bx, s.bz].every(Number.isFinite))
-      || !payload.nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.z))) {
+      || !payload.segments.every(validStormSegment)
+      || !payload.nodes.every(n => Number.isFinite(n?.x) && Number.isFinite(n.z))) {
       clearStormCue(); return false;
     }
     if (!payload.nodes.length) { clearStormCue(); return true; }
     for (let i = 0; i < stormCue.wires.length; i++) {
       const wire = stormCue.wires[i], segment = payload.segments[i];
       wire.visible = !!segment;
-      if (!segment) continue;
-      wire.scale.set(Math.max(1, Math.hypot(segment.bx - segment.ax, segment.bz - segment.az)), 2, 3.5);
-      wire.position.set((segment.ax + segment.bx) / 2, 43, (segment.az + segment.bz) / 2);
-      wire.rotation.y = -Math.atan2(segment.bz - segment.az, segment.bx - segment.ax);
+      if (segment) poseStormWire(wire, segment, 2, 3.5);
     }
     for (let i = 0; i < stormCue.rings.length; i++) {
       const ring = stormCue.rings[i], node = payload.nodes[i];
@@ -1344,6 +1344,7 @@ export function createLawArenaDressing() {
       }
     }
     room.root = root;
+    room.lastTime = null;
     room.parts = parts;
     room.clones = clones;
     room.installedAtSim = Number.isFinite(payload.installedAtSim) ? payload.installedAtSim : 0;
@@ -1380,53 +1381,76 @@ export function createLawArenaDressing() {
     const reduced = !!(options && options.reducedMotion);
     const calmFlash = !!(options && options.reducedFlash);
     const simNow = Number.isFinite(simTime) ? simTime : 0;
+    // A held world still admits a rebase or a changed accessibility setting.
+    // The warning above has its own presentation receipt and expiry.
+    if (dt === 0 && room.lastTime === simNow && room.reduced === reduced && room.calmFlash === calmFlash) return;
+    room.lastTime = simNow;
+    room.reduced = reduced;
+    room.calmFlash = calmFlash;
     const elapsed = Math.max(0, simNow - room.installedAtSim);
     const pulse = calmFlash ? 0 : 0.5 + 0.5 * Math.sin(simNow * 1.7);
     for (let i = 0; i < room.parts.length; i++) {
-      const mover = room.parts[i].mover;
-      if (mover) mover.call(room.parts[i], elapsed, dt, reduced, calmFlash, pulse, simNow);
+      room.parts[i].mover(elapsed, dt, reduced, calmFlash, pulse);
     }
   }
 
-  // ---- affix marks (entity-driven, same lifecycle as the boss dressing) ----
-
-  function detachAffix(rec) {
+  // Keep both layers on the currently displayed hull. Authored admission
+  // can replace the parent without changing the mesh at the view boundary.
+  function detach(rec, index) {
     if (!rec) return;
-    if (rec.group && rec.group.parent) rec.group.parent.remove(rec.group);
-    if (rec.boundMesh && affixBoundIndex.get(rec.boundMesh) === rec) {
-      affixBoundIndex.delete(rec.boundMesh);
-    }
-    rec.boundMesh = null;
-    rec.boundParent = null;
+    rec.group?.removeFromParent();
+    if (rec.boundMesh && index.get(rec.boundMesh) === rec) index.delete(rec.boundMesh);
+    rec.boundMesh = rec.boundParent = null;
   }
 
-  function disposeAffix(rec) {
-    detachAffix(rec);
-    for (const mark of rec.marks) {
-      for (const mat of mark.mats) mat.dispose();
-    }
-    rec.marks = [];
+  function mount(rec, index, boundary, parent, rebuilt = false) {
+    if (rec.boundMesh !== boundary || rec.boundParent !== parent) {
+      detach(rec, index);
+      parent.add(rec.group);
+      recordMountedRootForUnreadyScan(rec.group);
+      const displaced = index.get(boundary);
+      if (displaced) displaced.boundMesh = displaced.boundParent = null;
+      index.set(boundary, rec);
+      rec.boundMesh = boundary;
+      rec.boundParent = parent;
+    } else if (!rebuilt) return;
+    // Recompose after a re-seat too, so even an immediate world read is fresh.
+    freezeStaticChildMatrices(rec.group);
+  }
+
+  function disposeLayer(rec, index) {
+    if (!rec) return;
+    detach(rec, index);
+    for (const mat of rec.clones) mat.dispose();
+    rec.clones.length = 0;
     rec.group = null;
   }
 
-  /**
-   * (Re)build the mark set inside the record's group: the primary rides the forward anchor,
-   * the veteran second the aft anchor, and a dark collar joins a pair. Old marks release
-   * their clone materials — a late second stamp never re-clones the primary's seams.
-   */
+  // The root pops in, rides the hull, then flings out on death. Progress is
+  // local to the current phase. A late second stamp keeps the first clock.
+  function advance(rec, alive, dt, invScale) {
+    rec.clock += dt;
+    if (!alive) rec.phase = 'release';
+    if (rec.phase === 'release') {
+      rec.releaseClock += dt;
+      const t = Math.min(1, rec.releaseClock / RELEASE_S);
+      rec.group.scale.setScalar(Math.max(0.0001, 1 - t) * invScale);
+      rec.group.position.y += RELEASE_FLING_WU * dt * t * invScale;
+      return t;
+    }
+    const t = Math.min(1, rec.clock / BUILD_S);
+    const scale = Math.max(0.0001, easeOutCubic(t)) * invScale;
+    rec.group.scale.setScalar(scale);
+    if (t >= 1) rec.phase = 'spin';
+    return t;
+  }
+
   function rebuildAffixMarks(rec, entity) {
-    if (!rec.group) {
-      rec.group = new THREE.Group();
-      rec.group.name = AFFIX_MARK_ROOT;
-      rec.group.scale.setScalar(0.0001);
-    }
-    for (const mark of rec.marks) {
-      if (mark.group && mark.group.parent) mark.group.parent.remove(mark.group);
-      for (const mat of mark.mats) mat.dispose();
-    }
-    rec.marks = [];
-    const staleBand = rec.group.getObjectByName(AFFIX_VETERAN_BAND_NAME);
-    if (staleBand) rec.group.remove(staleBand);
+    for (const mark of rec.marks) rec.group.remove(mark.group);
+    for (const mat of rec.clones) mat.dispose();
+    rec.marks.length = rec.clones.length = 0;
+    rec.band?.removeFromParent();
+    rec.band = null;
 
     const ids = [];
     if (AFFIX_MARKS[rec.affix1]) ids.push(rec.affix1);
@@ -1438,6 +1462,7 @@ export function createLawArenaDressing() {
       const spec = AFFIX_MARKS[ids[i]];
       const mats = [];
       const built = spec.build(r, mats);
+      rec.clones.push(...mats);
       built.group.position.set(anchors[i] * r, deck * r, 0);
       rec.group.add(built.group);
       rec.marks.push({ id: ids[i], group: built.group, mats, tick: built.tick || null, pulse: spec.pulse });
@@ -1449,270 +1474,153 @@ export function createLawArenaDressing() {
       band.scale.setScalar(r * 0.52);
       band.position.y = r * 0.28;
       rec.group.add(band);
+      rec.band = band;
     }
-    // R4 — freeze after the last positioning write (the anchors above, the band): the mark
-    // groups and band are posed once per rebuild; the ticks' nodes are tagged animated. The
-    // record root itself stays live — updateAffixMarks scales it in and flings it out.
-    freezeStaticChildMatrices(rec.group);
   }
 
-  /**
-   * The per-frame half, driven from updateBossDressing's visit: read the stamps the elites
-   * runtime wrote, keep the mark set honest, animate, release on kill. Reads entity.data
-   * only — presentation never rewrites the stamp.
-   */
-  function updateAffixMarks(entity, mesh_, simTime, frameDt, options) {
+  // Only three tricks have a live tell. Ordinary marks need no lookup
+  // of the worker's occupant generation, cover, dive or riding state.
+  function tellActive(id, entity) {
     const data = entity.data;
-    const affix1 = data && typeof data.swarmAffix === 'string' ? data.swarmAffix : null;
-    const affix2 = data && typeof data.swarmAffix2 === 'string' ? data.swarmAffix2 : null;
-    let rec = affixRecords.get(entity.id);
-    if (!affix1 && !affix2) {
-      if (rec) { disposeAffix(rec); affixRecords.delete(entity.id); }
+    if (id === 'rider') {
+      const life = entity.occupantGeneration ?? null;
+      return data.swarmRideTellLife != null
+        ? data.swarmRideTellLife === life && data.swarmRideActive === true
+        : !!data.swarmRide && data.swarmRide.life === life;
+    }
+    if (id === 'cover') return !!data.swarmCover && data.swarmCover.life === (entity.occupantGeneration ?? null);
+    if (id === 'diver') return !!data.swarmDive && data.swarmDive.life === (entity.occupantGeneration ?? null);
+    return false;
+  }
+
+  function tickMarks(rec, entity, t, simTime, dt, reduced, calmFlash) {
+    const releasing = rec.phase === 'release';
+    const now = Number.isFinite(simTime) ? simTime : 0;
+    for (let i = 0; i < rec.marks.length; i++) {
+      const mark = rec.marks[i];
+      if (mark.tick) mark.tick(mark, now, dt, reduced, !releasing && tellActive(mark.id, entity));
+      const light = releasing ? Math.max(0.08, 1.1 * (1 - t))
+        : calmFlash || reduced ? 0.7 : 0.7 + 0.4 * Math.sin(now * mark.pulse + i * 1.7);
+      for (const mat of mark.mats) mat.emissiveIntensity = light;
+    }
+  }
+
+  function tickBoss(rec, t, simTime, dt, reduced, calmFlash) {
+    const releasing = rec.phase === 'release';
+    const spin = BOSS_SPIN_RATES[rec.kind];
+    const spinRate = reduced ? spin[1] : spin[0];
+    rec.spinAngle += spinRate * (releasing ? 1 - t : Math.min(1, t * 1.5)) * dt;
+    driveBossDrums(rec);
+    rec.seamMat.emissiveIntensity = releasing ? Math.max(0.08, 1.1 * (1 - t))
+      : calmFlash ? 0.8 : 0.35 + t * 0.75 + (reduced ? 0 : 0.15 * Math.sin(simTime * 1.9));
+  }
+
+  function updateBossDressing(entity, boundary, simTime, frameDt, options) {
+    if (entity?.id == null || !boundary) return;
+    const { id, data } = entity;
+    const first = typeof data?.swarmAffix === 'string' ? data.swarmAffix : null;
+    const second = typeof data?.swarmAffix2 === 'string' ? data.swarmAffix2 : null;
+    const kind = bossDressingKindFor(data, options?.arenaId);
+    let entry = records.size ? records.get(id) : null;
+    if (!first && !second && !kind) {
+      if (entry) disposeEntry(id, entry);
       return;
     }
-    if (!rec) {
-      rec = {
-        affix1: null, affix2: null,
-        boundMesh: null, boundParent: null, group: null, marks: [],
-        phase: 'build', clock: 0, releaseClock: 0,
-      };
-      affixRecords.set(entity.id, rec);
+    if (!entry) {
+      entry = { affix: null, boss: null };
+      records.set(id, entry);
     }
-    if (rec.affix1 !== affix1 || rec.affix2 !== affix2) {
-      rec.affix1 = affix1;
-      rec.affix2 = affix2;
-      rebuildAffixMarks(rec, entity);
-    }
-    if (rec.phase === 'done' || !rec.group) return;
-    const parent = (mesh_.userData && mesh_.userData.hull) || mesh_;
-    if (rec.boundMesh !== mesh_ || rec.boundParent !== parent) {
-      detachAffix(rec);
-      parent.add(rec.group);
-      recordMountedRootForUnreadyScan(rec.group);
-      // R4 — same re-freeze as the boss bind: the pass re-composes and re-dirties every
-      // frozen child, so an explicit world read right after the re-seat reads fresh.
-      freezeStaticChildMatrices(rec.group);
-      rec.boundMesh = mesh_;
-      rec.boundParent = parent;
-      const displaced = affixBoundIndex.get(mesh_);
-      // A mesh re-seat steals the index entry — clear the displaced owner's bound field.
-      if (displaced && displaced !== rec) {
-        displaced.boundMesh = null;
-        displaced.boundParent = null;
-      }
-      affixBoundIndex.set(mesh_, rec);
-    }
-    // Authored ships scale `hull` by entity.radius (shipKit finalizeShip); divide back so
-    // world-unit dressing matches the hull 1:1 on both procedural (scale=1) and authored hulls.
-    const invParentScale = 1 / Math.max(0.01, Math.abs(parent.scale?.x || 1));
 
-    const reduced = !!(options && options.motionReduce);
-    const calmFlash = !!(options && options.flashReduce);
-    const life = entity.occupantGeneration ?? null;
-    const rideActive = entity.alive !== false && (data?.swarmRideTellLife != null
-      ? data.swarmRideTellLife === life && data.swarmRideActive === true
-      : !!data?.swarmRide && data.swarmRide.life === life);
-    const coverActive = entity.alive !== false && !!data?.swarmCover
-      && data.swarmCover.life === life;
-    const diveActive = entity.alive !== false && !!data?.swarmDive
-      && data.swarmDive.life === life;
+    const parent = boundary.userData?.hull || boundary;
+    // Authored hulls carry radius as their scale. Dressing uses world units.
+    const invScale = 1 / Math.max(0.01, Math.abs(parent.scale?.x || 1));
+    const reduced = !!options?.motionReduce, calmFlash = !!options?.flashReduce;
     const dt = Math.max(0, frameDt || 0);
-    const simNow = Number.isFinite(simTime) ? simTime : 0;
-    rec.clock += dt;
-    if (rec.phase !== 'release' && entity.alive === false) {
-      rec.phase = 'release';
-      rec.releaseClock = 0;
-    }
+    const alive = entity.alive !== false;
 
-    if (rec.phase === 'build' || rec.phase === 'spin') {
-      const buildT = Math.min(1, rec.clock / BUILD_S);
-      rec.group.scale.setScalar(Math.max(0.0001, easeOutCubic(buildT)) * invParentScale);
-      for (let i = 0; i < rec.marks.length; i++) {
-        const mark = rec.marks[i];
-        if (mark.tick) mark.tick(mark, simNow, dt, reduced,
-          (mark.id === 'rider' && rideActive) || (mark.id === 'cover' && coverActive)
-          || (mark.id === 'diver' && diveActive));
-        for (const mat of mark.mats) {
-          mat.emissiveIntensity = calmFlash
-            ? 0.7
-            : 0.7 + (reduced ? 0 : 0.4 * Math.sin(simNow * mark.pulse + i * 1.7));
+    if (first || second) {
+      let rec = entry.affix;
+      if (!rec) {
+        const group = new THREE.Group();
+        group.name = AFFIX_MARK_ROOT;
+        group.scale.setScalar(0.0001);
+        rec = entry.affix = {
+          group, boundMesh: null, boundParent: null, marks: [], clones: [], band: null,
+          phase: 'build', clock: 0, releaseClock: 0, affix1: null, affix2: null,
+        };
+      }
+      const changed = rec.affix1 !== first || rec.affix2 !== second;
+      if (changed) {
+        rec.affix1 = first;
+        rec.affix2 = second;
+        rebuildAffixMarks(rec, entity);
+      }
+      if (rec.phase !== 'done') {
+        mount(rec, affixBoundIndex, boundary, parent, changed);
+        const t = advance(rec, alive, dt, invScale);
+        tickMarks(rec, entity, t, simTime, dt, reduced, calmFlash);
+        if (rec.phase === 'release' && t >= 1) {
+          detach(rec, affixBoundIndex);
+          rec.phase = 'done';
         }
       }
-      if (rec.phase === 'build' && buildT >= 1) rec.phase = 'spin';
-    } else if (rec.phase === 'release') {
-      rec.releaseClock += dt;
-      const rt = Math.min(1, rec.releaseClock / RELEASE_S);
-      for (const mark of rec.marks) {
-        if (mark.tick) mark.tick(mark, simNow, dt, reduced);
-        for (const mat of mark.mats) mat.emissiveIntensity = Math.max(0.08, 1.1 * (1 - rt));
-      }
-      rec.group.scale.setScalar(Math.max(0.0001, 1 - rt) * invParentScale);
-      rec.group.position.y += RELEASE_FLING_WU * dt * rt * invParentScale;
-      if (rt >= 1) {
-        detachAffix(rec);
-        rec.phase = 'done';
-      }
+    } else if (entry.affix) {
+      disposeLayer(entry.affix, affixBoundIndex);
+      entry.affix = null;
     }
-  }
 
-  // ---- boss dressing (entity-driven, crown-style lifecycle) ----
-
-  function detachBoss(rec) {
-    if (!rec) return;
-    if (rec.group && rec.group.parent) rec.group.parent.remove(rec.group);
-    // Ownership-checked: a displaced entry now names a different rec — its
-    // live mapping must survive this detach.
-    if (rec.boundMesh && boundIndex.get(rec.boundMesh) === rec) boundIndex.delete(rec.boundMesh);
-    rec.boundMesh = null;
-    rec.boundParent = null;
-  }
-
-  function disposeBoss(rec) {
-    detachBoss(rec);
-    for (const mat of rec.clones) mat.dispose();
-    rec.clones = [];
-    rec.group = null;
-  }
-
-  function updateBossDressing(entity, mesh_, simTime, frameDt, options) {
-    if (!entity || entity.id == null || !mesh_) return;
-    // The elite's affix marks ride this same visit — a champion boss can carry both layers.
-    updateAffixMarks(entity, mesh_, simTime, frameDt, options);
-    const kind = bossDressingKindFor(entity, options && options.arenaId);
-    let rec = bossRecords.get(entity.id);
-    if (!kind) {
-      if (rec) { disposeBoss(rec); bossRecords.delete(entity.id); }
-      return;
+    if (entry.boss && entry.boss.kind !== kind) {
+      disposeLayer(entry.boss, boundIndex);
+      entry.boss = null;
     }
-    // Reused entity IDs across in-session runs can switch arena boss role — rebuild cleanly.
-    if (rec && rec.kind !== kind) {
-      disposeBoss(rec);
-      bossRecords.delete(entity.id);
-      rec = null;
-    }
+    if (!kind) return;
+    let rec = entry.boss;
     if (!rec) {
-      rec = {
-        kind, boundMesh: null, boundParent: null, group: null, drums: null, seamMat: null,
-        hook: null, clones: [], tick: null, phase: 'build', clock: 0, spinAngle: 0, releaseClock: 0,
+      const clones = [];
+      const built = BOSS_BUILDERS[kind](Math.max(8, entity.radius || entity.collisionRadius || 40), clones);
+      rec = entry.boss = {
+        kind, ...built, clones, boundMesh: null, boundParent: null,
+        phase: 'build', clock: 0, releaseClock: 0, spinAngle: 0,
       };
-      bossRecords.set(entity.id, rec);
     }
     if (rec.phase === 'done') return;
-    const parent = (mesh_.userData && mesh_.userData.hull) || mesh_;
-    // Authored-ship admission repoints mesh_.userData.hull from the hidden fallback to the live
-    // authored hull while keeping mesh_ identical — re-seat on parent change as well as mesh change.
-    if (rec.boundMesh !== mesh_ || rec.boundParent !== parent) {
-      detachBoss(rec);
-      if (!rec.group) {
-        const built = BOSS_BUILDERS[kind](
-          Math.max(8, entity.radius || entity.collisionRadius || 40), rec.clones);
-        rec.group = built.group;
-        rec.drums = built.drums;
-        rec.seamMat = built.seamMat;
-        rec.hook = built.hook || null;
-        rec.tick = built.tick || null;
-      }
-      parent.add(rec.group);
-      recordMountedRootForUnreadyScan(rec.group);
-      // R4 — pin the assembly's static children (drums/tick nodes are tagged animated). Runs
-      // on re-seat too, where its real value is the re-compose/re-dirty: every frozen child's
-      // matrixWorldNeedsUpdate is set again, so an explicit world read right after the
-      // re-seat reads fresh.
-      freezeStaticChildMatrices(rec.group);
-      rec.boundMesh = mesh_;
-      rec.boundParent = parent;
-      const displaced = boundIndex.get(mesh_);
-      // A mesh re-seat steals the index entry — clear the displaced owner's
-      // bound field so its later detach can't delete our live mapping.
-      if (displaced && displaced !== rec) {
-        displaced.boundMesh = null;
-        displaced.boundParent = null;
-      }
-      boundIndex.set(mesh_, rec);
-    }
-    // Authored ship hulls carry scale = entity.radius (shipKit finalizeShip); normalize so
-    // radiusWu-sized boss superstructures render at exact world scale on both authored & test hulls.
-    const invParentScale = 1 / Math.max(0.01, Math.abs(parent.scale?.x || 1));
-
-    const reduced = !!(options && options.motionReduce);
-    const calmFlash = !!(options && options.flashReduce);
-    const dt = Math.max(0, frameDt || 0); // the WorldFrame dt
-    rec.clock += dt;
-    const alive = entity.alive !== false;
-    if (rec.phase !== 'release' && !alive) {
-      rec.phase = 'release';
-      rec.releaseClock = 0;
-    }
-    const spin = BOSS_SPIN_RATES[kind];
-    const spinRate = reduced ? spin[1] : spin[0];
-
-    if (rec.phase === 'build' || rec.phase === 'spin') {
-      const buildT = Math.min(1, rec.clock / BUILD_S);
-      const s = easeOutCubic(buildT);
-      rec.group.scale.setScalar(Math.max(0.0001, s) * invParentScale);
-      rec.spinAngle += spinRate * Math.min(1, buildT * 1.5) * dt;
-      driveBossDrums(rec);
-      if (rec.tick) rec.tick(rec, simTime, dt, reduced, calmFlash);
-      if (rec.seamMat) {
-        rec.seamMat.emissiveIntensity = calmFlash
-          ? 0.8
-          : 0.35 + buildT * 0.75 + (reduced ? 0 : 0.15 * Math.sin(simTime * 1.9));
-      }
-      if (rec.hook) {
-        rec.hook.rotation.z = reduced ? 0 : 0.12 * Math.sin(simTime * 0.9);
-      }
-      if (rec.phase === 'build' && buildT >= 1) rec.phase = 'spin';
-    } else if (rec.phase === 'release') {
-      rec.releaseClock += dt;
-      const rt = Math.min(1, rec.releaseClock / RELEASE_S);
-      rec.spinAngle += spinRate * (1 - rt) * dt;
-      driveBossDrums(rec);
-      if (rec.tick) rec.tick(rec, simTime, dt, reduced, calmFlash);
-      rec.group.scale.setScalar(Math.max(0.0001, 1 - rt) * invParentScale);
-      rec.group.position.y += RELEASE_FLING_WU * dt * rt * invParentScale;
-      if (rec.seamMat) rec.seamMat.emissiveIntensity = Math.max(0.08, 1.1 * (1 - rt));
-      if (rt >= 1) {
-        detachBoss(rec);
-        rec.phase = 'done';
-      }
+    mount(rec, boundIndex, boundary, parent);
+    const t = advance(rec, alive, dt, invScale);
+    tickBoss(rec, t, simTime, dt, reduced, calmFlash);
+    if (rec.phase === 'release' && t >= 1) {
+      detach(rec, boundIndex);
+      rec.phase = 'done';
     }
   }
 
   function releaseEntityMesh(entityId) {
-    const rec = bossRecords.get(entityId);
-    if (rec) detachBoss(rec);
-    const affixRec = affixRecords.get(entityId);
-    if (affixRec) detachAffix(affixRec);
+    const entry = records.get(entityId);
+    if (!entry) return;
+    detach(entry.boss, boundIndex);
+    detach(entry.affix, affixBoundIndex);
   }
 
-  function releaseMesh(mesh_) {
-    if (!mesh_) return;
-    detachBoss(boundIndex.get(mesh_));
-    detachAffix(affixBoundIndex.get(mesh_));
+  function releaseMesh(boundary) {
+    if (!boundary) return;
+    detach(boundIndex.get(boundary), boundIndex);
+    detach(affixBoundIndex.get(boundary), affixBoundIndex);
   }
 
-  // Batched twin for mass-despawn sweeps: O(pending.size) via the index.
   function releaseMeshSet(meshes) {
     if (!meshes || meshes.size === 0) return;
-    for (const mesh_ of meshes) {
-      detachBoss(boundIndex.get(mesh_));
-      detachAffix(affixBoundIndex.get(mesh_));
-    }
+    for (const boundary of meshes) releaseMesh(boundary);
+  }
+
+  function disposeEntry(id, entry) {
+    disposeLayer(entry.boss, boundIndex);
+    disposeLayer(entry.affix, affixBoundIndex);
+    records.delete(id);
   }
 
   function prune(activeEntityIds) {
-    if (!activeEntityIds || typeof activeEntityIds.has !== 'function') return;
-    for (const id of bossRecords.keys()) {
-      if (!activeEntityIds.has(id)) {
-        disposeBoss(bossRecords.get(id));
-        bossRecords.delete(id);
-      }
-    }
-    for (const id of affixRecords.keys()) {
-      if (!activeEntityIds.has(id)) {
-        disposeAffix(affixRecords.get(id));
-        affixRecords.delete(id);
-      }
+    if (!records.size || typeof activeEntityIds?.has !== 'function') return;
+    for (const id of records.keys()) {
+      if (!activeEntityIds.has(id)) disposeEntry(id, records.get(id));
     }
   }
 
@@ -1723,11 +1631,11 @@ export function createLawArenaDressing() {
   }
 
   function peekBoss(entityId) {
-    return bossRecords.get(entityId) || null;
+    return records.get(entityId)?.boss || null;
   }
 
   function peekAffix(entityId) {
-    return affixRecords.get(entityId) || null;
+    return records.get(entityId)?.affix || null;
   }
 
   return {

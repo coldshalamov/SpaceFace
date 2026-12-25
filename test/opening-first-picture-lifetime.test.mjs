@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
-import { getLoadSession } from '../src/core/loadSession.js';
+import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
@@ -98,13 +98,20 @@ test('exact opening reuses the warm layout but reattaches a refit, recycled ID a
       return result;
     },
   });
+  const session = ensureLoadSession(owner, state);
+  const leaves = [leaf, ...Array.from({ length: 32 }, () => leaf.clone())];
+  root.add(...leaves.slice(1));
+  const requirement = session.beginRequirement({
+    generation: 2, arrival: 'opening', contextEpoch: 0,
+    units: [...leaves.map(draw => ({ id: 'leaf:' + draw.uuid })), { id: 'shadow' }],
+  });
   const submit = () => cook.submit({
     complete: true, firstPlayablePipelineSet: { complete: true, openingProgramKeys: [{ key: 'basic' }] },
-    drawLeaves: [{ id: leaf.uuid }], compileSubjects: [leaf],
-    programCompileSubjects: [{ programKey: 'basic', leafId: leaf.uuid }],
-  }, { strict: true });
-  assert.equal((await submit()).result.touched, 1);
-  assert.equal(pass.attached(leaf), true);
+    drawLeaves: leaves.map(draw => ({ id: draw.uuid })), compileSubjects: leaves,
+    programCompileSubjects: leaves.map(draw => ({ programKey: 'basic', leafId: draw.uuid })),
+  }, { strict: true, originatingRequirement: requirement, originatingSession: session });
+  assert.equal((await submit()).result.touched, 1, 'one exact layout spans three admission slices');
+  assert.ok(leaves.every(draw => pass.attached(draw)), 'every fitted leaf holds its own attachment');
   assert.equal((await submit()).result.touched, 0);
   entity.data.fittings[0] = 'shield';
   assert.equal(pass.attached(leaf), false);

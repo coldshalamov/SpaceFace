@@ -109,6 +109,33 @@ result.activeLocal = sample(false, 10);
 point.distance = 1;
 spot.distance = 1;
 result.outsideLocal = sample(false, 10);
+
+// Flight uses 2D PCF. Check the bound framebuffer, the actual draw mask and
+// the shaded pixel after switching from Basic on the same renderer and light.
+scene.remove(point, spot, spot.target);
+scene.add(redSun);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const gl = renderer.getContext();
+blocker.onAfterShadow = () => {
+  result.pcfComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  result.pcfMask = gl.getParameter(gl.COLOR_WRITEMASK);
+};
+result.pcfLit = sample(false, 10);
+const renderShadows = renderer.shadowMap.render;
+renderer.shadowMap.render = function (...args) {
+  renderShadows.apply(this, args);
+  result.afterPcf = gl.getParameter(gl.COLOR_WRITEMASK);
+};
+result.pcfShadow = sample(true, 10);
+renderer.shadowMap.render = renderShadows;
+const map = redSun.shadow.map;
+result.nativePcf = map.texture.format === THREE.RedFormat
+  && map.depthTexture.type === THREE.UnsignedIntType
+  && map.depthTexture.compareFunction === THREE.LessEqualCompare;
+blocker.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+blocker.onAfterShadow = () => { result.customMask = gl.getParameter(gl.COLOR_WRITEMASK); };
+sample(true, 10);
 window.shadowCoatResult = result;
 </script>`;
 
@@ -151,6 +178,11 @@ test('each directional coat lobe follows its own shadow and retains unshadowed l
       assert.deepEqual(p.parkedLocal, p.noDirectional, 'parked slots contribute nothing');
       assert.ok(p.activeLocal[0] > 10 && p.activeLocal[2] > 10, 'active point and spot lights reach the surface');
       assert.deepEqual(p.outsideLocal, p.noDirectional, 'lit slots contribute nothing outside their range');
+      assert.ok(p.pcfComplete && p.nativePcf, 'R8 target with native comparison depth is complete');
+      assert.ok(p.pcfLit[0] > p.pcfShadow[0] + 10, 'depth alone casts the shadow');
+      assert.deepEqual(p.pcfMask, [false, false, false, false], 'standard casters skip color writes');
+      assert.deepEqual(p.afterPcf, [true, true, true, true], 'color writes restored before the world clear');
+      assert.deepEqual(p.customMask, p.afterPcf, 'custom depth material controls its own color mask');
     } finally {
       await browser?.close();
       await new Promise(resolve => server.close(resolve));

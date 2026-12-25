@@ -11,6 +11,7 @@ import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '.
 import { machineryPicture } from './effectsCause.js';
 import { worldNowFor } from '../worldFrame.js';
 import { motionReducedFromSettings } from '../vfxAccessibility.js';
+import { finite } from '../../core/math.js';
 
 const STATIONS=6,JOBS=8,TAU=Math.PI*2;
 const JOB_PROFILES=[CERES_JOB_ACTION_VFX_PROFILES.oreCut,CERES_JOB_ACTION_VFX_PROFILES.transfer,
@@ -20,7 +21,6 @@ const COLORS={hauler_dock:0xffbb72,patrol_launch:0x83caff,repair_drone:0x83e9ce,
   cargo_tractor:0x9ddfd0,sensor_sweep:0x8cbcf0,quiet_dock:0x799bae,slag_pour:0xff6a20};
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
 const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
-const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 const hash=id=>{let h=2166136261;for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return(h>>>0)/4294967296;};
 const bounds=()=>({body:null,x:0,z:0,cx:0,cz:0,hx:1,hz:1,y:0,rot:0,measured:false});
@@ -38,7 +38,7 @@ export class StationOperationVfx {
     this.slots=Array.from({length:STATIONS+JOBS},slot);this.time=0;this.live=0;this.disposed=false;
     this.box=new THREE.Box3();this.center=new THREE.Vector3();this.origin={x:0,z:0};
     this.a={x:0,z:0,y:0,angle:0};this.b={x:0,z:0,y:0,angle:0};this.look={x:0,z:0};
-    this.particleOptions={reducedMotion:false,reducedFlash:false};
+    this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
   }
   _measure(body,out,state){
     out.body=body||null;out.generation=body?.occupantGeneration;out.x=finite(body?.pos?.x);out.z=finite(body?.pos?.z);out.rot=finite(body?.rot);
@@ -117,9 +117,9 @@ export class StationOperationVfx {
     s.origin.x=s.sx;s.origin.z=s.sz;s.receiver.x=s.x;s.receiver.z=s.z;return true;
   }
   _visible(s,state){
-    const player=state.entities?.get?.(state.playerId);if(!point(player?.pos))return true;
-    tableLookAtDelta(state,player.pos,s,this.look);
-    return shouldDrawTableVfx(this.look.x,this.look.z,tableVfxDrawWuFromState(state));
+    if(!this.playerPos)return true;
+    tableLookAtDelta(state,this.playerPos,s,this.look);
+    return shouldDrawTableVfx(this.look.x,this.look.z,this.drawWu);
   }
   _connection(s,x,z,tx,tz,width,alpha,feed,cutoff,heat=1){
     const len=Math.hypot(tx-x,tz-z);if(len<.2)return;
@@ -265,7 +265,7 @@ export class StationOperationVfx {
     if(s.profile.id==='transfer')p._matter(s,age,reduced,'transfer',a,Math.hypot(s.x-s.sx,s.z-s.sz),s.sx,s.sz);
     else if(s.profile.id==='ore-cut')p._matter(s,age,reduced,'heat',a,s.radius*1.7);
   }
-  update(state){
+  update(state,drawWu){
     if(this.disposed)return 0;const now=finite(worldNowFor(state),this.time),dt=Math.max(0,now-this.time);
     if(now<this.time)this.clear();this.time=now;if(!this.live&&!this.particles.live)return 0;
     const video=state.settings?.video,a11y=state.settings?.accessibility;
@@ -273,6 +273,9 @@ export class StationOperationVfx {
     const flash=!!(video?.flashReduce||a11y?.reducedFlash||a11y?.flashReduce);
     this.particleOptions.reducedMotion=reduced;this.particleOptions.reducedFlash=flash;
     if(reduced)this.particles.clear();else this.particles.update(dt,this.particleOptions);
+    const pos=state.entities?.get?.(state.playerId)?.pos;
+    this.playerPos=point(pos)?pos:null;
+    this.drawWu=drawWu??tableVfxDrawWuFromState(state);
     this.batch.begin(now,reduced,flash);this.live=0;
     for(const s of this.slots){
       if(!s.alive)continue;const n=s.native,key=s.type==='station'?(n?.eventId??n):n?.receiptId;
@@ -289,7 +292,7 @@ export class StationOperationVfx {
       if(s.type==='station')this._station(s,now,reduced,flash,state);
       else if(this._visible(s,state))this._job(s,now,reduced,flash);
     }
-    this.batch.end();this.mesh.visible=this.batch.count>0||this.particles.live>0;return this.live;
+    this.composer.endFrame();return this.live;
   }
   clear(type=null){
     for(const s of this.slots)if(!type||s.type===type)s.alive=false;

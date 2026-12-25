@@ -19,6 +19,7 @@ import {
   killMachinesForSector,
   pointInsideKillMachine,
 } from '../environmentalMachinery.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 346;
 export const trigger = deepFreeze({
@@ -60,10 +61,6 @@ const CLEAR_PAD_WU = 80;         // real safe zone: hazardRadius + this, outside
 const STABLE_CLEAR_TICKS = 2;    // outward separation must hold this many director ticks
 const WINDOW_S = 150;
 
-function dist(a, b) {
-  return Math.hypot(a.x - b.x, a.z - b.z);
-}
-
 function clamp1(v) { return v < -1 ? -1 : v > 1 ? 1 : v; }
 
 /** Nearest authored kill machine to the zone anchor, or null when no yard is reachable. */
@@ -73,7 +70,7 @@ function yardMachineFor(live) {
   let best = null;
   let bestDist = Infinity;
   for (const machine of machines) {
-    const d = dist(live.anchor, machine.globalPos);
+    const d = distXZ(live.anchor, machine.globalPos);
     if (d < bestDist && d <= MACHINE_REACH_WU) {
       best = machine;
       bestDist = d;
@@ -208,7 +205,7 @@ export const runtime = Object.freeze({
     if (!tow.latched) aimHaulerIntoThroat(hauler, machine, DRIFT_THROTTLE);
     // Real safe zone: outside the machine's own field geometry AND beyond its authored
     // hazard radius, held stable. A body just outside the true throat is still in play.
-    const distRoot = dist(hauler.pos, machine.globalPos);
+    const distRoot = distXZ(hauler.pos, machine.globalPos);
     const engaged = tow.everInDanger === true || tow.latched === true;
     const clear = engaged && !tow.inDanger && distRoot >= machine.hazardRadius + CLEAR_PAD_WU;
     tow.clearStreak = clear ? tow.clearStreak + 1 : 0;

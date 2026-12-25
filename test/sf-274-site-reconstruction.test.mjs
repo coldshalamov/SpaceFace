@@ -11,24 +11,9 @@ import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { shipmentQty } from '../src/systems/cargoCustody.js';
 import { storeTotal } from '../src/systems/siteLogistics.js';
+import { routeLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SITE_ID = 'site_7';
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload || {});
-    },
-  };
-}
 
 function makeHarness() {
   const bus = makeBus();

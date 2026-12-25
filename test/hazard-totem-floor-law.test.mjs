@@ -116,61 +116,77 @@ function findCoil(state) {
   return [...state.entities.values()].find((e) => e.data && e.data[HAZARD_TOTEM_TAG] === 'arc' && e.data.hazardTotemSpot === 'arc_start');
 }
 
-async function latch(world, coil) {
+function latch(world, coil, approachTicks = null) {
   const { runtime, state, player } = world;
-  for (let i = 0; i < 480; i++) {
+  for (let i = 0; i < (approachTicks ?? 480); i++) {
     const dx = coil.pos.x - player.pos.x;
     const dz = coil.pos.z - player.pos.z;
     if (Math.hypot(dx, dz) > 140) steer(state, player, dx, dz);
     else { state.input.moveZ = 0; state.input.moveX = 0; }
     state.input.aimWorld = { x: coil.pos.x, z: coil.pos.z };
-    state.input.actions.tetherFire = i > 60 && i % 30 === 0;
+    state.input.actions.tetherFire = approachTicks === null && i > 60 && i % 30 === 0;
     clearHostiles(state);
     runtime.step(DT);
     state.input.actions.tetherFire = false;
-    if (state.player.tether && state.player.tether.active && state.player.tether.targetId === coil.id) return true;
+    if (state.player.tether && state.player.tether.active && state.player.tether.targetId === coil.id) return i + 1;
   }
   return false;
 }
 
-async function tow(towed) {
+async function tow(approachTicks = null) {
+  const towed = approachTicks === null;
   const world = await bootFoundrySwarm({ startWave: 6 });
   const { runtime, state, player } = world;
-  const coil = findCoil(world.state);
-  assert.ok(coil, 'the start coil exists');
-  if (towed) assert.ok(await latch(world, coil), 'the Line latched the coil');
-  else for (let i = 0; i < 120; i++) { clearHostiles(state); runtime.step(DT); }
   try {
-  const digest = [];
-  let minY = Infinity; let maxY = -Infinity; let dist = 0;
-  let last = { x: player.pos.x, z: player.pos.z };
-  let ticks = 0;
-  for (const [lx, lz] of LEGS) {
-    for (let i = 0; i < LEG_TICKS; i++) {
-      steer(state, player, lx, lz, { boost: false });
-      clearHostiles(state);
-      runtime.step(DT);
-      ticks++;
-      dist += Math.hypot(player.pos.x - last.x, player.pos.z - last.z);
-      last = { x: player.pos.x, z: player.pos.z };
-      if (towed) { const y = coil.pos.y || 0; minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
-      if (ticks % 60 === 0) {
-        digest.push([player.pos.x, player.pos.z, coil.pos.x, coil.pos.y || 0, coil.pos.z].map((v) => v.toFixed(3)).join(','));
+    const coil = findCoil(world.state);
+    assert.ok(coil, 'the start coil exists');
+    // Fly the same approach on the control lap. Coasting for an arbitrary
+    // two seconds changes both the pilot's initial momentum and the route.
+    const latchTick = latch(world, coil, approachTicks);
+    if (towed) assert.ok(latchTick, 'the Line latched the coil');
+    const digest = [];
+    let minY = Infinity; let maxY = -Infinity; let dist = 0;
+    let above = 0, peakTicks = 0, peakAt = 0;
+    let last = { x: player.pos.x, z: player.pos.z };
+    let ticks = 0;
+    for (const [lx, lz] of LEGS) {
+      for (let i = 0; i < LEG_TICKS; i++) {
+        steer(state, player, lx, lz, { boost: false });
+        clearHostiles(state);
+        runtime.step(DT);
+        ticks++;
+        dist += Math.hypot(player.pos.x - last.x, player.pos.z - last.z);
+        last = { x: player.pos.x, z: player.pos.z };
+        if (towed) {
+          const y = coil.pos.y;
+          if (y > maxY) peakAt = ticks;
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+          above = y > FOUNDRY_FLOOR_LAW.hoverY + 2 ? above + 1 : 0;
+          peakTicks = Math.max(peakTicks, above);
+        }
+        if (ticks % 60 === 0) {
+          digest.push([player.pos.x, player.pos.z, coil.pos.x, coil.pos.y || 0, coil.pos.z].map((v) => v.toFixed(3)).join(','));
+        }
       }
     }
-  }
-  if (towed) assert.ok(state.player.tether.active, 'still on the line after the five legs');
-  return { meanSpeed: dist / (ticks * DT), digest, minY, maxY };
+    if (towed) assert.ok(state.player.tether.active, 'still on the line after the five legs');
+    return { meanSpeed: dist / (ticks * DT), digest, minY, maxY, latchTick, peakTicks, peakAt };
   } finally { runtime.dispose(); }
 }
 
 let towOnce = null;
-test('towing the coil costs the pilot about 13 percent of mean speed; a whip or hard corner can hop it about 6 WU, to about 1.2 above the hover plane', async (t) => {
-  const free = await tow(false);
-  towOnce = await tow(true);
+test('towing the coil costs the pilot about 13 percent of mean speed on the same approach', async (t) => {
+  towOnce ??= await tow();
+  const free = await tow(towOnce.latchTick);
   const drop = (1 - towOnce.meanSpeed / free.meanSpeed) * 100;
-  t.diagnostic(`free ${free.meanSpeed.toFixed(1)} WU/s, towed ${towOnce.meanSpeed.toFixed(1)} WU/s, drop ${drop.toFixed(1)} %, coil y ${towOnce.minY.toFixed(2)}..${towOnce.maxY.toFixed(2)}`);
+  t.diagnostic(`free ${free.meanSpeed.toFixed(1)} WU/s, towed ${towOnce.meanSpeed.toFixed(1)} WU/s, drop ${drop.toFixed(1)} %`);
   assert.ok(Math.abs(drop - 13) <= 6, `documented -13 percent, tolerance 6 points (measured ${drop.toFixed(1)})`);
+});
+
+test('a towed coil clears the floor and stays within two WU above hover', async (t) => {
+  towOnce ??= await tow();
+  t.diagnostic(`coil y ${towOnce.minY.toFixed(2)}..${towOnce.maxY.toFixed(2)}, peak at tick ${towOnce.peakAt}, longest excursion ${towOnce.peakTicks} ticks`);
   assert.ok(towOnce.minY > FOUNDRY_FLOOR_LAW.floorTopY, `the coil is never under the floor (${towOnce.minY})`);
   // Measured: the drum rests at about -4.8 and a whip impact or a hard corner hops it about 6 WU,
   // topping out about 1.2 WU above the ships' hover plane (y = 0); hoverY + 2 is the allowance kept here.
@@ -178,10 +194,10 @@ test('towing the coil costs the pilot about 13 percent of mean speed; a whip or 
 });
 
 test('towed coil under floor law replays identically', async () => {
-  towOnce ??= await tow(true);
-  const again = await tow(true);
+  towOnce ??= await tow();
+  const again = await tow();
   assert.deepEqual(again.digest, towOnce.digest, 'a second tow in the same process matches every 60 ticks');
-  const fresh = await tow(true);
+  const fresh = await tow();
   assert.deepEqual(fresh.digest, towOnce.digest, 'a second fresh world matches too');
   assert.ok(towOnce.digest.length >= 12);
 });
@@ -193,7 +209,7 @@ test('a latched coil strikes every hostile in the 280 WU reach at once (cap 6), 
   const { runtime, state, bus } = world;
   try {
   const coil = findCoil(state);
-  assert.ok(await latch(world, coil));
+  assert.ok(latch(world, coil));
   clearHostiles(state);
   const discharges = [];
   bus.on(HAZARD_DISCHARGE_EVENT, (p) => { if (p.coilId === coil.id) discharges.push(structuredClone(p)); });

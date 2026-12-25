@@ -299,7 +299,6 @@ function makeHarness(overrides = {}) {
   };
   state.entities.set(farNpc.id, farNpc);
   state.entityList.push(farNpc);
-  system._markEntityCacheDirty();
   system.update(1 / 60);
   const inspect = system.inspect();
   // Player + near target ride production; far NPC is culled from trails.
@@ -356,7 +355,6 @@ function makeHarness(overrides = {}) {
     state.entities.set(filler.id, filler);
     state.entityList.push(filler);
   }
-  system._markEntityCacheDirty();
   for (let f = 0; f < 6; f++) system.update(1 / 60);
   assert.equal(system._leanEffects.families.shard.material.type, 'ShaderMaterial', 'trail particles must use ShaderMaterial');
   // e0b3b820c (2026-09-20) replaced the retired point-sprite cloud with the shard-sliver

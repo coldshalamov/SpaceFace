@@ -1,3 +1,4 @@
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { hash32 } from '../core/rng.js';
 
 // fieldDepletion.js - BP-02 FIELD-MEMORY backend ledger.
@@ -734,10 +735,6 @@ export function sectorScarcityTerm(state, sectorId) {
   if (!state || !state.fieldDepletion || typeof state.fieldDepletion !== 'object' || !sectorId) return 0;
   const pressure = sectorDepletionPressure(state, sectorId);
   return pressure && pressure.fields > 0 ? clamp01(pressure.depletion) : 0;
-}
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
 export const fieldDepletion = {

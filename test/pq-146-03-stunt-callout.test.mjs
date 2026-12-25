@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
+import { pullAfterLayout } from '../src/ui/hudAvoidRects.js';
 
 import {
   bankActive,
@@ -540,14 +541,10 @@ test('portrait stunt placement stays in the nearest clear band and defers when n
 
 test('worker event bursts coalesce callout layout reads to one pre-paint seat', () => {
   const doc = fakeDocument();
-  const pending = [];
   let selectorReads = 0;
   let rectReads = 0;
-  let cancelReads = 0;
   doc.defaultView = {
-    innerHeight: 844,
-    requestAnimationFrame(callback) { pending.push(callback); return pending.length; },
-    cancelAnimationFrame() { cancelReads += 1; },
+    innerHeight: 844, ResizeObserver: class {}, performance: { now: () => 0 },
   };
   let deckRect = null;
   doc.querySelector = (selector) => {
@@ -563,24 +560,25 @@ test('worker event bursts coalesce callout layout reads to one pre-paint seat', 
   };
 
   bus.emit('stunt:trickDetected', trickFor());
-  owner.update(0); // first reveal keeps its immediate, correctly seated placement
+  owner.update(0);
+  assert.equal(rectReads, 0, 'first reveal writes no synchronous layout read');
+  pullAfterLayout(doc);
   selectorReads = 0;
   rectReads = 0;
   deckRect = { left: 12, right: 588, top: 420, bottom: 726, height: 306 };
   bus.emit('stunt:trickDetected', trickFor({ trickId: 'bank_job', episodeId: 'ep2' }));
   bus.emit('stunt:trickDetected', trickFor({ trickId: 'bolas', episodeId: 'ep3' }));
   assert.equal(selectorReads, 0, 'receipt handling writes feedback without forcing layout reads');
-  assert.equal(pending.length, 1, 'multiple receipts schedule only one seat for the upcoming paint');
-  pending.shift()(calloutNow());
+  assert.equal(pullAfterLayout(doc), true);
   assert.equal(selectorReads, 11, 'the coalesced callback reads the HUD and touch obstacle set once');
-  assert.equal(rectReads, 3, 'the column is measured before and after placement plus the new card');
+  assert.equal(rectReads, 2, 'one measurement each for the column and new card, none after writing');
   assert.equal(owner.root.style.bottom, `max(32vh, ${844 - 420 + PROMPT_DECK_CLEARANCE_PX}px)`,
     'the latest card position still protects the callout from covering choices');
 
   bus.emit('stunt:trickDetected', trickFor({ episodeId: 'ep4' }));
-  assert.equal(pending.length, 1);
   owner.destroy();
-  assert.equal(cancelReads, 1, 'teardown cancels a pending presentation-only seat callback');
+  pullAfterLayout(doc);
+  assert.equal(rectReads, 2, 'teardown makes any queued seat inert');
 });
 
 test('the physics LOG register stays in details on the Adventure glass; a plain stunt still speaks', () => {

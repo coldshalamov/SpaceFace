@@ -109,6 +109,7 @@ import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { economy } from '../src/systems/economy.js';
 import { scanner } from '../src/systems/scanner.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { world } from '../src/systems/world.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { createCounterweightCircuitSystem } from '../src/features/counterweightCircuit/runtime.js';
 import { venueAnchorGlobal } from '../src/features/counterweightCircuit/physical.js';
@@ -122,8 +123,13 @@ async function circuitFixture() {
   const anchor = venueAnchorGlobal(); sim.registry.get('ships').newGame();
   const player = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: s.player, pos: { x: anchor.x + 235, z: anchor.z }, fittings: [] }));
   s.playerId = player.id;
+  // Rebase floating origin as production flight does (world._tickFrameOrigin); running Pallas
+  // Drift at raw galactic (-18680, 19880) under f9daa167b4's 6 solver iterations stalls slow
+  // receiver settling inside float32 rounding.
+  const frameOwner = { bus: sim.bus };
+  world._tickFrameOrigin.call(frameOwner, s);
   await native.prepareBackend(s); native.update(1/60, s);
-  function tick(control) { s.tick++; s.simTime = s.tick/60; control?.(); native.update(1/60,s); sim.registry.get('combat').update(1/60,s); sim.registry.get('collisionConsequences').update(1/60,s); sim.registry.get('tetherGameplay').update(1/60,s); owner.update(1/60,s); }
+  function tick(control) { s.tick++; s.simTime = s.tick/60; control?.(); world._tickFrameOrigin.call(frameOwner, s); native.update(1/60,s); sim.registry.get('combat').update(1/60,s); sim.registry.get('collisionConsequences').update(1/60,s); sim.registry.get('tetherGameplay').update(1/60,s); owner.update(1/60,s); }
   for (let i=0;i<3;i++) tick();
   return { sim,s,owner,native,player,tick,kernel:getCombatKernel(owner.ctx) };
 }

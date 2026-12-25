@@ -32,6 +32,7 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { heat as heatProto, SCRUB_COOLDOWN_S } from '../src/systems/heat.js';
 import { missions as missionsProto } from '../src/systems/missions.js';
 import { generateContacts, buildReply } from '../src/ui/station/barContacts.js';
+import { FENCE_SCRUB_WAITING, fenceScrubAnswerText } from '../src/ui/station/fenceContact.js';
 
 const SEEDS = [4242, 8008];
 const STATION_INFO = new Map();
@@ -472,6 +473,7 @@ for (const seed of SEEDS) {
 const ask = (h, fence = SMUGGLER) => h.bus.emit('ui:talkContact', {
   contactId: fenceContactId(fence), choiceId: 'fence_scrub', stationId: fence.stationId,
 });
+const answered = (h) => receipts(h, 'fence:scrubAnswered').at(-1);
 
 for (const seed of SEEDS) {
   test(`scrub: one level of cooling through heat.js, charged by intent, once per cooldown (seed ${seed})`, () => {
@@ -501,7 +503,7 @@ for (const seed of SEEDS) {
     assert.equal(h.state.player.heat, 0.2);
     assert.equal(h.bus.emitLog.filter((e) => e.evt === 'economy:chargeCredits').length, 1);
     assert.equal(receipts(h, 'fence:scrubbed').length, 1);
-    assert.equal(fenceRowOf(h.state, SMUGGLER.id).lastAsk.reason, 'cooldown');
+    assert.equal(answered(h).reason, 'cooldown');
 
     // After the cooldown the fixer takes the last level off.
     h.state.simTime += SCRUB_COOLDOWN_S;
@@ -517,7 +519,7 @@ for (const seed of SEEDS) {
     assert.equal(nets.state.player.heat, 0.5, 'a live net keeps its band');
     assert.equal(nets.state.player.credits, creditsNets, 'and nothing is charged');
     assert.equal(receipts(nets, 'fence:scrubbed').length, 0);
-    assert.equal(fenceRowOf(nets.state, SMUGGLER.id).lastAsk.reason, 'nets_floor');
+    assert.equal(answered(nets).reason, 'nets_floor');
 
     const high = makeHarness({ seed, heat: 0.8 }); // level 4 -> 3 is still a net
     ask(high);
@@ -526,11 +528,11 @@ for (const seed of SEEDS) {
     const impound = makeHarness({ seed, heat: 1 }); // level 5
     ask(impound);
     assert.equal(impound.state.player.heat, 1);
-    assert.equal(fenceRowOf(impound.state, SMUGGLER.id).lastAsk.reason, 'impound');
+    assert.equal(answered(impound).reason, 'impound');
 
     const clean = makeHarness({ seed, heat: 0 });
     ask(clean);
-    assert.equal(fenceRowOf(clean.state, SMUGGLER.id).lastAsk.reason, 'clean');
+    assert.equal(answered(clean).reason, 'clean');
     assert.equal(receipts(clean, 'heat:scrubRequested').length, 0);
 
     // A fence that is not a fixer, or a burned one, will not scrub.
@@ -548,7 +550,7 @@ for (const seed of SEEDS) {
     broke.state.player.credits = 1;
     ask(broke);
     assert.equal(broke.state.player.heat, 0.3);
-    assert.equal(fenceRowOf(broke.state, SMUGGLER.id).lastAsk.reason, 'credits');
+    assert.equal(answered(broke).reason, 'credits');
   });
 }
 
@@ -690,9 +692,12 @@ test('the fence is at the bar when WANTED or trusted, with a line by state, a fa
   const contact = generateContacts(SMUGGLER.stationId, h.state).find((c) => c.fenceId);
   const label = contact.choices.find((c) => c.id === 'fence_scrub').label;
   assert.match(label, /Cool the record one notch \(\d+ cr\)/);
-  h.bus.emit('ui:talkContact', { contactId: contact.id, choiceId: 'fence_scrub', stationId: SMUGGLER.stationId });
+  h.bus.emit('ui:talkContact', { requestId: 'bar:7', contactId: contact.id, choiceId: 'fence_scrub', stationId: SMUGGLER.stationId });
+  // The reply at the click only waits: the desk's answer, matched by request id, is the line.
   const reply = buildReply(contact.role, 'fence_scrub', { state: h.state, bus: h.bus }, SMUGGLER.stationId, contact);
-  assert.match(reply.text, /^Done\./);
+  assert.equal(reply.text, FENCE_SCRUB_WAITING);
+  assert.equal(answered(h).requestId, 'bar:7');
+  assert.match(fenceScrubAnswerText(contact, answered(h)), /^Done\./);
   assert.equal(h.state.player.heat, 0.2);
   // Work: a posted job rides the reply as an offer.
   dock(h, SMUGGLER.stationId);

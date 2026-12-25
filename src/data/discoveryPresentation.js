@@ -1,9 +1,10 @@
 import { CAL_DAY_S, CAL_YEAR_DAYS, stationShiftAt, stormSeasonAt } from './worldCalendar.js';
 import { SECTOR_BY_ID } from './sectors.js';
-import { SHIPS } from './ships.js';
+import { SHIP_BY_ID } from './ships.js';
 import { COMMODITIES } from './commodities.js';
 import { aceById } from './namedAces.js';
 import { QUILL } from './quill.js';
+import { counted } from '../core/numberFormat.js';
 
 // Field classification is a crew's practical taxonomy, not a claim about common ancestry.
 export const FAUNA_FAMILIES = Object.freeze({
@@ -234,7 +235,7 @@ export function abutmentHullLine(state) {
   const player = state && state.player ? state.player : {};
   const owned = Array.isArray(player.ownedShips) ? player.ownedShips : [];
   const ship = owned[Number(player.activeShipIndex) || 0] || owned[0] || null;
-  const def = ship && ship.defId ? SHIPS.find((s) => s.id === ship.defId) : null;
+  const def = ship && ship.defId ? SHIP_BY_ID.get(ship.defId) : null;
   if (!def) return 'HULL UNLISTED — THE CHALK WAITS FOR A NAME';
   const mass = Number.isFinite(def.mass) ? `${def.mass} T` : 'MASS UNLISTED';
   return `${String(def.name || def.id).toUpperCase()} · ${mass}`;

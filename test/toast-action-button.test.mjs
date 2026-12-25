@@ -319,7 +319,7 @@ test('a receipt the lane refuses is reported as not shown, so a once-only notice
     assert.equal(dom.cards().length, 0);
     assert.equal(cues.length, 0, 'and no click for a line nobody saw');
     // A line the voice floor already owns is refused too.
-    assert.equal(presentReceipt({ text: 'CARGO FULL', kind: 'warn' }), false);
+    assert.equal(presentReceipt({ text: 'Hold full. Dock to sell.', kind: 'warn' }), false);
     document.body.dataset.sfHudJob = 'cruise';
     assert.equal(presentReceipt({ ...OFFER }), true, 'shown once the lane is quiet again');
     assert.equal(presentReceipt({ ...OFFER }), true, 'an identical live line is folded into its card, which counts as shown');

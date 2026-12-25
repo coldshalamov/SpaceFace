@@ -11,6 +11,28 @@ import {
   snapshotCombatImpactCue,
 } from '../src/runtime/requiredCombatOutcomes.js';
 
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
+
+test('worker impact owns one detached contact and preserves the hidden exit witness', () => {
+  const exitPoint = { x: 13, z: 0 };
+  Object.defineProperty(exitPoint, 'entryPoseExit', { value: Object.freeze({ x: 14, z: 0 }) });
+  const receipt = { targetId: 40, pos: { x: 12, z: 0 }, exitPoint,
+    damagePacket: { channels: { kinetic: 8 } } };
+  const target = { pos: { x: 10, z: 0 }, occupantGeneration: 3 };
+  const state = { entities: new Map([[40, target]]) };
+  const wire = projectBridgeEvent('projectile:hit', receipt);
+  assert.equal(snapshotCombatImpactCue(state, 'projectile:hit', receipt, wire.flat), wire.flat);
+  receipt.damagePacket.channels.kinetic = 0;
+  receipt.pos.x = 7;
+  assert.equal(wire.flat.damagePacket.channels.kinetic, 8);
+  assert.equal(wire.flat.pos.x, 12);
+  assert.equal(wire.flat.cueOffsetX, 2);
+  assert.equal(wire.flat.entryPoseExit.x, 14);
+  assert.equal(receipt.cueTargetId, undefined);
+  const bad = projectBridgeEvent('fixture', { hulls: [{ detail: new Map() }] });
+  assert.equal(bad.hits.path, 'hulls[0].detail');
+});
+
 const TICK_SECONDS = 1 / 60;
 
 function damage(tick, targetId = 40, applied = 4) {

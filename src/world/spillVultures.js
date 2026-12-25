@@ -14,7 +14,7 @@
 // and the law intake keep their seams.
 
 import { hash32 } from '../core/rng.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';

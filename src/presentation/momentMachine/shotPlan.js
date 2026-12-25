@@ -13,6 +13,7 @@ import {
 } from './contract.js';
 
 import { createPoseReader, poseAt as lastPose } from './posePlayback.js';
+import { lerp } from '../../core/math.js';
 export { createPoseReader, poseAt, playRecordedPoses, verifyRecordedPoses } from './posePlayback.js';
 
 const ZOOM_MIN = 58;
@@ -218,10 +219,6 @@ export function planShot(stream, moment) {
     subject: moment.subject,
     secondary: moment.secondary,
   };
-}
-
-function lerp(a, b, u) {
-  return a + (b - a) * u;
 }
 
 function beatPair(beats, tick) {

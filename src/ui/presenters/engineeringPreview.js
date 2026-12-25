@@ -11,14 +11,11 @@
 //   • FIT RULES — buildSlotList + fits from ships system only.
 //   • FAIL CLOSED — missing def / impossible fit yields honest unavailable reasons, not zeros.
 
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { MODULES } from '../../data/modules.js';
 import { WEAPONS } from '../../data/weapons.js';
-import {
-  buildSlotList,
-  fits,
-  getDerivedStats,
-} from '../../systems/ships.js';
+import { buildSlotList, fits } from '../../data/rigShelves.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import {
   forwardAccelFor,
   governedFightSpeedFor,
@@ -60,7 +57,6 @@ export const SHOP_DELTA_METRICS = Object.freeze([
   'shieldMax', 'cargoCap', 'maxSpeed', 'travelCeiling', 'turnRate', 'thrust', 'operationalMass', 'continuousDrain',
 ]);
 
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const FITTABLE_BY_ID = new Map();
 for (const m of MODULES) FITTABLE_BY_ID.set(m.id, m);
 for (const w of WEAPONS) if (!FITTABLE_BY_ID.has(w.id)) FITTABLE_BY_ID.set(w.id, w);

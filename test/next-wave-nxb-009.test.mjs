@@ -178,7 +178,7 @@ test('rejection leaves money and rack untouched: no receiver, stale credits, rac
   } finally { s.close(); }
 });
 
-test('a nested credit callback cannot buy, fit, restock or re-confirm mid-commit', () => {
+test('a nested credit callback cannot buy, fit or re-confirm mid-commit', () => {
   const t = rackScenario({ credits: 5000 });
   try {
     t.dock();
@@ -189,7 +189,6 @@ test('a nested credit callback cannot buy, fit, restock or re-confirm mid-commit
       // Every direct rack verb and a second confirm are sealed while the charge settles.
       if (t.sys.buyPayload({ payloadId: 'bomb_goo', units: 1 })) reentry.bought = true;
       if (t.sys.fitPayload({ socketIndex: 0, payloadId: 'bomb_goo' })) reentry.fitted = true;
-      if (t.sys.restockRack()) reentry.restocked = true;
       if (t.sys.commitPreparation(quote)) reentry.recommitted = true;
       const nested = { amount: 5, reason: 'service:nested', requireFull: true, expectedCredits: 0, result: null, commit: () => true };
       t.bus.emit('economy:chargeCredits', nested);

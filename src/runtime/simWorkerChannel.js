@@ -2,7 +2,7 @@
 import { runtimeAssetUrl, freshWorkerUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { compilePhysicsAsset, PHYSICS_ASSETS, PHYSICS_BUILD } from '../core/physicsModules.js';
 import { writeBootMark } from '../core/loadSession.js';
-import { stageRunProjection } from '../sim/runtime/simReadModel.js';
+import { stageRunProjection } from '../sim/runtime/simFacade.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
 
@@ -36,7 +36,7 @@ export async function compilePhysicsModules({
 // settings:changed forward, so there is no second settings path.
 
 /**
- * Allocate the shared tables, event ring, progress word and pose port init ships.
+ * Allocate the shared tables, event ring, progress word and side port init ships.
  * Fixtures call this with the production defaults (or explicit table/ring
  * capacities for a deterministic small case); only the production channel
  * asks for the separate picture/liveness port, so a fixture never mints one.
@@ -45,21 +45,15 @@ export function buildSimInitParts({
   sab = false, extendedFlightTiming = false, withPoseChannel = false,
   renderTableCapacity, eventRingCapacity,
 } = {}) {
-  // A private copy cannot cross the worker boundary. On hosted pages the
-  // compact transfer and durable message paths need neither table nor ring.
-  const canShare = typeof SharedArrayBuffer === 'function' && globalThis.crossOriginIsolated !== false;
-  const renderTableDescriptor = canShare ? createRenderTable({ capacity: renderTableCapacity }) : null;
-  const leanRingBuffer = canShare
-    ? createSimEventRingBuffer({ shared: true, capacity: eventRingCapacity }) : null;
-  const progressWord = sab && canShare
+  const renderTableDescriptor = createRenderTable({ capacity: renderTableCapacity });
+  const leanRingBuffer = createSimEventRingBuffer({ capacity: eventRingCapacity });
+  const progressWord = sab
     ? new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)) : null;
   const poseChannel = withPoseChannel === true && typeof MessageChannel === 'function'
     ? new MessageChannel() : null;
   return {
     renderTableDescriptor,
     leanRingBuffer,
-    leanRingShared: canShare && leanRingBuffer instanceof SharedArrayBuffer,
-    // Render-table/lean diagnostics on the lane read these back off the parts.
     progressWord,
     poseChannel,
     extendedFlightTiming: extendedFlightTiming === true,
@@ -91,9 +85,7 @@ function simInitDiagnostics() {
 
 /**
  * Assemble the one init payload from allocated parts plus the spawn-time
- * fields. The field set mirrors the payload simLaneMain used to build at
- * bootBody time; `sab` (the resolved SAB flag, possibly undefined on test
- * lanes) only picks the combat-draw transport label.
+ * fields.
  */
 export function buildSimInitPayload({
   parts, seq, generation = 0, admissionGeneration = 0,
@@ -103,7 +95,7 @@ export function buildSimInitPayload({
   domainMirroring = null, viewport = null, shipInputSnapshots = false,
   scenarioContract = null, scenarioContractPath = null, scenarioContractHash = null,
   census = null,
-  sab = false, systemProfile = null,
+  systemProfile = null,
 } = {}) {
   return {
     kind: 'init',
@@ -133,10 +125,9 @@ export function buildSimInitPayload({
     modelTruthCensusDigest: census?.digest ?? null,
     progressWord: parts?.progressWord ?? null,
     ...(parts?.renderTableDescriptor ? { renderTable: parts.renderTableDescriptor } : {}),
-    ...(clockMode === 'worker-local'
-      ? { eventRing: parts?.leanRingShared ? parts.leanRingBuffer : { spillOnly: true } } : {}),
-    combatDrawTransport: clockMode === 'worker-local'
-      ? (parts?.renderTableDescriptor && sab !== false ? 'shared' : 'transfer') : null,
+    ...(clockMode === 'worker-local' ? { eventRing: parts?.leanRingBuffer } : {}),
+    // The flight worker writes committed combat frames into the render table.
+    combatDrawTransport: clockMode === 'worker-local',
     ...(parts?.poseChannel ? { posePort: parts.poseChannel.port2 } : {}),
     ...(parts?.extendedFlightTiming === true ? { extendedFlightTiming: true } : {}),
     systemProfile: systemProfile ?? simInitSystemProfile(),
@@ -155,11 +146,10 @@ export function simInitTransferList(parts) {
  * candidate descriptor sized to its saved occupancy + cooked maxima. This
  * coordinator owns that one pending generation:
  *  - `request` validates the tag (incarnation + attemptId) and a fresh
- *    generation, allocates the candidate BEFORE activation (shared mode: the
- *    descriptor; transfer mode: `allocate` returns null and the worker builds
- *    its own private table from the receipt's sizes), and answers a tagged
- *    ready receipt — or a tagged failure receipt when allocation throws, in
- *    which case the former frame stays active and untouched.
+ *    generation, allocates the candidate's descriptor BEFORE activation, and
+ *    answers a tagged ready receipt — or a tagged failure receipt when
+ *    allocation throws, in which case the former frame stays active and
+ *    untouched.
  *  - `acceptCandidate` / `activate` / `fail` accept ONLY the pending
  *    generation with the current tag. A receipt from a wrong incarnation,
  *    attempt, or generation is stale: counted and refused, pending intact.
@@ -1145,7 +1135,6 @@ export function acceptWorkerIntent(channel, { initFields, censusPromise, contrac
       scenarioContractPath: contract?.path ?? initFields.scenarioContractPath ?? null,
       scenarioContractHash: contract?.sha256 ?? initFields.scenarioContractHash ?? null,
       census: censusSettled.value,
-      sab: initFields.sab,
     });
     channel.post(payload, simInitTransferList(parts));
   }).catch(error => {

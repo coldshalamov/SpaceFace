@@ -1,5 +1,10 @@
+import {
+  blastShoveEligible, bombDropPlan, proximityTriggerEligible, DAMAGE_TYPES,
+  faunaBlastEligible, craft,
+} from './bombRules.js';
+export { ordnanceClassVerdict, bombDropPlan, proximityTriggerEligible, blastShoveEligible } from './bombRules.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
-import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody } from '../core/physicalResponse.js';
+import { environmentResponse, isEnvironmentalBody } from '../core/physicalResponse.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityListPosition } from '../core/entityQuery.js';
@@ -14,8 +19,8 @@ import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spa
 import { BOMB_CHARGE_CHOICE, BOMB_DEFS, BOMB_DRIFT, BOMB_RACK, BOMB_STARTER_KIT, bombDef, resolvedBombDef } from '../data/bombs.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { powerContact, powerOutcome, playerImpulseCharges } from './powerVerbs.js';
-import { shipworksStationAccess } from './ships.js';
-import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './playerModifiers.js';
+import { shipworksStationAccess } from './shipworksAccess.js';
+import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './runModifierReads.js';
 import {
   PILOT_ECHO_DELAY_S,
   PILOT_ECHO_STRENGTH,
@@ -42,92 +47,19 @@ import { bumpCollidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWo
 import { counted } from '../core/numberFormat.js';
 import { counterLine } from '../data/counterLines.js';
 
-
 export const BOMB_TYPE = 'bomb';
 export const BOMB_SHOVE_CAP = 8;
 // Sweep disc the live projectile path tests. Larger than the visual capsule so a combat-zoom
 // shot can actually hit the thing; the mesh keeps BOMB_VISUAL_RADIUS via data.visualRadius.
 export const BOMB_PROXY_RADIUS = 4.2;
 export const BOMB_VISUAL_RADIUS = 1.4;
-const DAMAGE_TYPES = new Set(['ship', 'drone', 'station']);
+
 // SF-041 (PB-ORD-C): a placed mine rides the movable family — a blast SHOVES it (real impulse
 // through physicsAuthority) but never damages or triggers it: the mines owner keeps the arm,
 // trigger and shootable-hull law. Displacement preserves the mine's owner/arm/eligibility
 // because those ride the entity's own data.
 const LOOSE_TYPES = new Set(['asteroid', 'wreck', 'pickup', 'payload', 'mine']);
-// SFQ-B035 fauna eligibility, explicit on every axis a blast or bomb field touches (the target
-// predicates used to omit fauna entirely — silence, not a decision):
-//   damage  — YES, blast and field crush alike. Fauna are killable world actors (hull,
-//             entity:killed -> the ecology's rupture/panic/harvest listeners). A blast that
-//             kills a station kills a grazer; a well that crushes a ship crushes the fauna in it.
-//   statuses— NO, deliberately craft-only, blast riders and field re-application alike (goo
-//             wallow, ionized subsystems, pinned massScale, tumbling helm): every bomb status is
-//             a craft-control verb; scheduling one on a fauna runtime the ecology drive never
-//             reads would be the silent no-op the packet forbids. Organisms take the damage,
-//             never the rider.
-//   motion  — only with a real dynamic physics body (physics species: ram, glassback): the
-//             blast shove, the singularity pull and goo drag all ride blastShoveEligible, so a
-//             body that can be blasted can also be pulled into the well it stands in. Kinematic
-//             fauna are motion-owned by the ecology drive; physicsAuthority would refuse them
-//             anyway, so the predicate says so up front.
-//   hitstun — none. _publishHitstun's ship/drone type gate exempts EVERY fauna, dynamic body
-//             or not; the shove gate only decides who is moved. Entry spin stays craft law.
-//   fuze    — craft only (unchanged, _findTriggerVictim): a drifting grazer must not cook the
-//             player's own bay.
-const faunaBlastEligible = (e) => e?.type === 'fauna';
 
-/**
- * SFQ-B032 — one verdict for every class the packet names. Machine is an explicit
- * no: precursor machines are scripted, physicsBody false, and authored to ignore
- * stray fire. Silence (not in the scan, not in a predicate) was the hole.
- * Blast damage does not team-filter — the packet sets ignoreFriendlyFire — so an
- * ally hull and the owner's own hull are damage-eligible. Proximity fuze is not:
- * the owner and the bomb's team never cook the bay.
- */
-export function ordnanceClassVerdict(entity) {
-  if (!entity || typeof entity !== 'object') {
-    return { class: 'none', damage: false, shove: false, status: false, trigger: false, reason: 'missing' };
-  }
-  if (entity.type === 'machine') {
-    return { class: 'machine', damage: false, shove: false, status: false, trigger: false, reason: 'scripted_kinematic' };
-  }
-  const cls = entity.type === 'ship' || entity.type === 'drone' ? 'craft'
-    : entity.type === 'station' ? 'station'
-    : entity.type === 'wreck' ? 'wreck'
-    : entity.type === 'pickup' ? 'pickup'
-    : entity.type === 'fauna' ? 'fauna'
-    : entity.type === 'asteroid' ? 'asteroid'
-    : entity.type || 'other';
-  return {
-    class: cls,
-    damage: DAMAGE_TYPES.has(entity.type) || faunaBlastEligible(entity),
-    shove: blastShoveEligible(entity),
-    status: DAMAGE_TYPES.has(entity.type),
-    trigger: craft(entity),
-    reason: null,
-  };
-}
-
-/**
- * Where a drift bomb is released and how it starts moving: behind the hull along the flight
- * heading (the nose when nearly still), at ship velocity. The drop and the held-key preview
- * (row 493) both read it.
- */
-export function bombDropPlan(owner) {
-  const vx = Number(owner.vel?.x) || 0, vz = Number(owner.vel?.z) || 0;
-  const heading = Math.hypot(vx, vz) > 12 ? Math.atan2(vz, vx) : owner.rot || 0;
-  const standoff = Math.max(0, owner.radius || 6) + BOMB_DRIFT.dropStandoffWu;
-  const pos = { x: owner.pos.x - Math.cos(heading) * standoff, z: owner.pos.z - Math.sin(heading) * standoff };
-  return { pos, vx, vz, heading };
-}
-
-/** Fuze law: craft only, never the dropper, never the bomb's own team. */
-export function proximityTriggerEligible(victim, bomb, ownerId) {
-  if (!victim || victim.alive === false || !craft(victim)) return false;
-  if (ownerId != null && victim.id === ownerId) return false;
-  if (bomb && bomb.team != null && victim.team != null && victim.team === bomb.team) return false;
-  return true;
-}
 // Same rule hullBurst applies to its tells: either accessibility flag drops the wave's
 // own cue to the reduced variant downstream.
 function flashReduced(state) {
@@ -140,11 +72,10 @@ function flashReduced(state) {
 // (substanceFor falls through falsy authored values to the dynamic default), so the authored
 // no-body contract is the first gate and the substance's dynamic flag the second.
 const faunaShoveEligible = (e) => faunaBlastEligible(e) && e?.physicsBody !== false && isDynamicPhysicsBodyEntity(e);
-export const blastShoveEligible = (e) => !e?.flags?.docked && e?.physicsBody !== false && (isDynamicPhysicsBodyEntity(e) || isAnchoredPhysicalBody(e));
+
 const EMPTY = Object.freeze([]);
 const simNow = state => Number.isFinite(state?.simTime) ? state.simTime : (state?.tick || 0) / 60;
 
-const craft = e => e?.type === 'ship' || e?.type === 'drone';
 const movable = e => e?.physicsBody !== false && (craft(e) || (LOOSE_TYPES.has(e?.type) && isDynamicPhysicsBodyEntity(e)));
 function massOf(e, fallback = 1) {
   const mass = Number(e?.physicsBody?.mass ?? e?.mass);
@@ -278,8 +209,8 @@ const SWEEP_BUCKET_RANK = Object.freeze({ asteroid: 3, wreck: 4, pickup: 5, payl
 //                   (payload type + loaded units, count 0 = fitted magazine run dry) or null.
 //   stock         — { payloadId: units } — hangar inventory; bought at stations, loaded
 //                   into sockets only while docked at an outfitting berth.
-// A rack cell keeps its payload id at count 0: the socket still knows its fit, so dock-side
-// restock refills the same magazines instead of re-deciding the loadout every visit.
+// A rack cell keeps its payload id at count 0: the socket still knows its fit, so a dock-side
+// preparation refills the same magazines instead of re-deciding the loadout every visit.
 function starterCells() {
   const cells = [];
   for (const id of BOMB_STARTER_KIT) cells.push({ id, count: BOMB_DEFS[id].magazine });
@@ -748,16 +679,33 @@ export const bombs = {
       this.bus.on('ui:fitPayload', rackIntent((p) => this.fitPayload(p))),
       this.bus.on('ui:unfitPayload', rackIntent((p) => this.unfitPayload(p))),
       this.bus.on('ui:sellPayload', rackIntent((p) => this.sellPayload(p))),
-      this.bus.on('ui:restockBombRack', rackIntent(() => this.restockRack())),
       this.bus.on('ui:upgradeBombRack', rackIntent(() => this.upgradeRack())),
-      // NXB-009 — the preview is a read-only quote handed back on the payload; the commit
-      // runs through the same berth gate as every other rack verb.
+      // NXB-009 — the preview is a read-only quote; the commit runs through the same berth gate
+      // as every other rack verb. A caller on this bus (ships.js, a build apply) reads p.quote and
+      // p.result back. The page cannot: the worker gets a copy, so it names its request and hears
+      // the answer as an event.
       this.bus.on('ui:previewBombRackPreparation', (p) => {
-        if (p && typeof p === 'object') p.quote = this.previewPreparation(p.options || {});
+        if (!p || typeof p !== 'object') return;
+        p.quote = this.previewPreparation(p.options || {});
+        if (typeof p.requestId !== 'string') return;
+        this._pageQuote = { requestId: p.requestId, quote: p.quote };
+        // Stock and sockets live here; the page mirrors only the fitted cells. The fitted cells
+        // ride beside the plan: nested inside it they sit too deep for the lane to carry.
+        const { rack, ...plan } = p.quote.plan;
+        this.bus.emit('bombs:preparationQuoted', {
+          requestId: p.requestId,
+          plan: rack ? { ...plan, rack: { sockets: rack.sockets } } : plan,
+          cells: rack ? rack.cells : null,
+        });
       }),
-      this.bus.on('ui:prepareBombRack', rackIntent((p) => {
-        if (p && typeof p === 'object') p.result = this.commitPreparation(p.quote) === true;
-      })),
+      this.bus.on('ui:prepareBombRack', (p) => {
+        if (!p || typeof p !== 'object') return;
+        const paged = typeof p.requestId === 'string';
+        const quote = !paged ? p.quote
+          : this._pageQuote?.requestId === p.requestId ? this._pageQuote.quote : null;
+        rackIntent(() => { p.result = this.commitPreparation(quote) === true; })(p);
+        if (paged) this.bus.emit('bombs:preparationSettled', { requestId: p.requestId, ok: p.result === true });
+      }),
     ];
   },
   destroy() {
@@ -767,6 +715,7 @@ export const bombs = {
     this._unsubs = [];
     this._ownerCooldowns?.clear();
     this._prepQuotes = null;
+    this._pageQuote = null;
     this._preparationInFlight = false;
     this.state = this.bus = this.helpers = this.registry = null;
   },
@@ -1013,35 +962,6 @@ export const bombs = {
     return true;
   },
 
-  // Dock-side resupply: refill every fitted magazine from hangar stock for one flat yard
-  // fee (economy data: BOMB_RACK.restockFeeCr). A dry socket keeps its fit, so this is the
-  // whole combat-rearm loop — buy stock, dock, restock.
-  restockRack() {
-    if (this._preparationInFlight) return false;
-    const rt = ensureRuntime(this.state);
-    const needy = rt.rack.cells.filter((c) => c && (rt.stock[c.id] || 0) > 0 && c.count < BOMB_DEFS[c.id].magazine);
-    if (!needy.length) {
-      this.bus.emit('toast', { text: 'Nothing to restock — rack is full or the hangar has no matching ordnance.', kind: 'info', ttl: 1.8 });
-      return false;
-    }
-    const credits = Number(this.state.player && this.state.player.credits) || 0;
-    if (credits < BOMB_RACK.restockFeeCr) {
-      this.bus.emit('bombs:denied', { reason: 'credits', cost: BOMB_RACK.restockFeeCr });
-      this.bus.emit('toast', { text: `Restock fee is ${BOMB_RACK.restockFeeCr} cr — not enough credits.`, kind: 'info', ttl: 1.8 });
-      return false;
-    }
-    let moved = 0;
-    for (const cell of needy) {
-      const move = Math.min(BOMB_DEFS[cell.id].magazine - cell.count, rt.stock[cell.id] || 0);
-      cell.count += move;
-      rt.stock[cell.id] -= move;
-      moved += move;
-    }
-    this.bus.emit('economy:chargeCredits', { amount: BOMB_RACK.restockFeeCr, reason: 'service:ordnance_restock' });
-    this._rackChanged(`Rack restocked — ${counted(moved, 'unit', 'units')} loaded, ${BOMB_RACK.restockFeeCr} cr yard fee.`);
-    return true;
-  },
-
   upgradeRack() {
     if (this._preparationInFlight) return false;
     const rt = ensureRuntime(this.state);
@@ -1273,7 +1193,7 @@ export const bombs = {
     }
     if (cell) {
       // A dropped unit leaves the magazine. The cell keeps its payload id at 0 — the socket
-      // stays fitted, dock-side restock refills it. If the selection just ran dry the bay
+      // stays fitted, a dock-side preparation refills it. If the selection just ran dry the bay
       // auto-advances to the next loaded socket so the verb never points at an empty cell.
       cell.count = Math.max(0, cell.count - 1);
       if (cell.count === 0 && rt.selectedId === payloadId) {

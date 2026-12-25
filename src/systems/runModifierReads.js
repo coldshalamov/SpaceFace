@@ -1,0 +1,80 @@
+// Read the live run ledger without loading combat, hull upkeep or registering a drive scaler.
+import { liveSwarmRun } from '../core/runState.js';
+import {
+  EMPTY_SWARM_MODS, SWARM_TAP_MAX_PURCHASES, aggregateSwarmModifiers, swarmAvailableTapMods,
+  swarmOwnedTapModDefinitions, swarmTapPurchaseCount,
+} from '../data/swarmMods.js';
+
+// ---- the aggregate ----------------------------------------------------------
+// The ordered read and fold live with the modifier catalog (src/data/swarmMods.js) so the
+// live owners, HUD and tests all consume one stable-id application of the run ledger.
+
+// run.modifiers is cloned by the wallet on every commit, so identity changes the
+// moment a purchase lands — the aggregate caches on the array, never on a tick.
+const AGG_CACHE = new WeakMap();
+
+/** The folded multiplier bag for the live swarm run (or the all-1 empty bag). */
+export function swarmPlayerMods(state) {
+  const run = liveSwarmRun(state);
+  if (!run || !Array.isArray(run.modifiers)) return EMPTY_SWARM_MODS;
+  let hit = AGG_CACHE.get(run);
+  if (!hit || hit.modifiers !== run.modifiers) {
+    hit = { modifiers: run.modifiers, agg: aggregateSwarmModifiers(run) };
+    AGG_CACHE.set(run, hit);
+  }
+  return hit.agg;
+}
+
+/** Mods not yet owned on this run — the pool a tap may draw from. */
+export function swarmTapAvailable(run, excludeIds = []) {
+  return swarmAvailableTapMods(run, excludeIds);
+}
+
+/** How many tap purchases this run has committed — the price step index. */
+export function swarmTapCount(run) {
+  return swarmTapPurchaseCount(run);
+}
+
+/** Whether the till will sell another mod at all this run. */
+export function swarmTapsSoldOut(run) {
+  return swarmTapCount(run) >= SWARM_TAP_MAX_PURCHASES;
+}
+
+/** Owned tap mods in purchase order — the HUD's small row reads these. */
+export function swarmOwnedTapMods(state) {
+  const run = liveSwarmRun(state);
+  if (!run || !Array.isArray(run.modifiers)) return [];
+  return swarmOwnedTapModDefinitions(run).slice();
+}
+
+// ---- forge reads ------------------------------------------------------------
+
+/** The forge receipt for a gun, or null — once per gun defId per run. */
+export function swarmForgeRecord(state, defId) {
+  return swarmPlayerMods(state).forged.get(defId) || null;
+}
+
+export function swarmReelRateScale(state) {
+  return swarmPlayerMods(state).reelRateMult;
+}
+export function swarmFieldRadiusScale(state) {
+  return swarmPlayerMods(state).powerRadiusMult;
+}
+export function swarmFieldCooldownScale(state) {
+  return swarmPlayerMods(state).powerCdMult;
+}
+export function swarmMineMagnetRange(state) {
+  return swarmPlayerMods(state).mineMagnetRange;
+}
+/** Bumper Rails take: contact/ram damage the player's hull pays, ×0.5 when owned. */
+export function swarmRamTakenScale(state) {
+  return swarmPlayerMods(state).ramTakenMult;
+}
+/** Bumper Rails give: authored ram packets (the swarm plate perk) pay ×2. */
+export function swarmRamDealtScale(state) {
+  return swarmPlayerMods(state).ramDealtMult;
+}
+/** Magnet Hull give: additive scrap reach on the resolved magnet number. */
+export function swarmMagnetPickupBonus(state) {
+  return swarmPlayerMods(state).magnetPickupRange;
+}

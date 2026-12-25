@@ -65,39 +65,18 @@ export const brokenTollPlant = {
   modes: ['flight'],
   name: 'plants131',
 
+  ...encounter.traffic,
+  _memoryCap: BROKEN_TOLL_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('entity:killed', (p) => this._onKilled(p));
     on('dock:range', (p) => this._onDockRange(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const raider = this._entity(enc.raiderId);
     const player = this._player();
     if (!raider || raider.alive === false || !player) return;
@@ -120,21 +99,7 @@ export const brokenTollPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= BROKEN_TOLL_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _spawnRaider(pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -244,10 +209,6 @@ export const brokenTollPlant = {
     this.bus.emit(BROKEN_TOLL_EVENT, { kind: 'taken_apart', raiderId: p.id, t: now });
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
-
   _reset(reason) {
     this._despawnOwned();
     if (this._memory) this._memory.clear();
@@ -255,7 +216,4 @@ export const brokenTollPlant = {
       this.bus.emit(BROKEN_TOLL_EVENT, { kind: 'reset', reason, t: this._now() });
     }
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { AICoreBrain } from '../src/ai/core/brain.js';
+import { AI_CONTRACT_VERSION } from '../src/ai/contracts.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { consumePhysicsCommand, clearPhysicsAuthority, queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -97,6 +98,31 @@ test('a gripped fighter keeps its momentum and accepts one fresh drive after rel
   aiPorts.update(1 / 60, state);
   assert.ok(consumePhysicsCommand(wasp)?.control, 'the released hull accepts its authorised drive');
   assert.equal(brain.records.get(wasp.id).req.tick, state.tick);
+});
+
+test('pack and squad controls flush once in id order and honor a mid-flush handoff', () => {
+  const { state, wasp, ships } = world();
+  const bus = createBus(), brain = new AICoreBrain({ seed: 7 });
+  let transferred = false;
+  const helpers = { aiCore: brain, npcJobs: {
+    crewResponseOwnsFlight: e => e.id === 11 && transferred,
+  } };
+  const ports = Object.create(aiPorts);
+  ports.init({ state, bus, helpers });
+  brain.step(state, { bus }, ships, state.tick);
+  const seen = [];
+  ports._writeActivityManeuver = entity => {
+    seen.push(entity.id);
+    if (entity.id === 4) transferred = true;
+    return true;
+  };
+  for (const id of [4, 11, 7, 4]) {
+    if (!state.entities.has(id)) state.entities.set(id, { ...wasp, id, data: { ai: {} } });
+    assert.ok(helpers.aiManeuver.request({ version: AI_CONTRACT_VERSION, entityId: id }, 'ai'));
+  }
+  ports.update(1 / 60, state);
+  assert.deepEqual(seen, [2, 4, 7]);
+  assert.equal(ports.inspect().lastDropReason, 'crew_response_owned');
 });
 
 test('the flush stages one ordered request per life without the old scratch array', () => {

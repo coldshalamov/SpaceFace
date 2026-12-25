@@ -1,3 +1,5 @@
+import { clamp01Number } from '../../core/math.js';
+
 export const SHIELD_HIT_SLOTS = 4;
 export const SHIELD_HIT_LIFE = 0.28;
 
@@ -13,7 +15,6 @@ export const SHIELD_OVERLOAD = 0.33;
 export const SHIELD_RADIANCE_CAP = 1;
 const GOLDEN = 0.6180339887498949;
 const hits = new Map();
-const clamp = x => Math.max(0, Math.min(1, x));
 const vector = () => ({ x: 0, y: 0, z: 0 });
 
 function makeSlot() {
@@ -143,7 +144,7 @@ export function submitShieldHit(p) {
     && p.receiptKey != null && s.receiptKey === p.receiptKey;
   s.receiptKey = p.receiptKey;
   const absorbed = repeated ? 0 : Math.max(0, p.absorbed ?? 0);
-  const strength = Math.max(0.35, clamp(p.strength ?? 1));
+  const strength = Math.max(0.35, clamp01Number(p.strength ?? 1));
   const weight = absorbed || strength;
   const old = merge && !p.refresh && !s.recovering ? s.weight : 0;
   unit(n, n.x*old + normal.x*weight, n.y*old + normal.y*weight, n.z*old + normal.z*weight);
@@ -159,7 +160,7 @@ export function submitShieldHit(p) {
   s.absorbed = (old ? s.absorbed : 0) + absorbed;
   s.passed = (old ? s.passed : 0) + (repeated ? 0 : Math.max(0, p.passed ?? 0));
   s.legacy = p.legacy === true && (!old || s.legacy);
-  s.fraction = clamp(p.fraction ?? p.shieldFraction ?? (p.shieldMax > 0 && p.shieldCharge != null
+  s.fraction = clamp01Number(p.fraction ?? p.shieldFraction ?? (p.shieldMax > 0 && p.shieldCharge != null
     ? p.shieldCharge / p.shieldMax : old ? s.fraction : 1));
   s.low = s.fraction < SHIELD_LOW_CHARGE;
   s.overload = !!(old && s.overload || p.shieldMax > 0 && s.absorbed >= SHIELD_OVERLOAD*p.shieldMax);
@@ -274,7 +275,7 @@ export function sampleShieldLoad(entity, data, previous) {
     const newHit = fresh && s.live && s.serial > last;
     if (newHit && quality === 'low') s.sparse = true;
     if (newHit && s.legacy && max > 0) {
-      s.fraction = clamp(charge / max);
+      s.fraction = clamp01Number(charge / max);
       s.low = s.fraction < SHIELD_LOW_CHARGE;
       if (s.serial === deltaSeat) s.absorbed = Math.max(0, -delta);
       s.overload = s.absorbed >= max*SHIELD_OVERLOAD;

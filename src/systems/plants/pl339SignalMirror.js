@@ -21,7 +21,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
-import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_339_FLASH_EVENT = 'plants:pl339:flash';
 export const PL_339_TURNED_BACK_EVENT = 'plants:pl339:turnedBack';
@@ -47,10 +46,7 @@ export const SIGNAL_MIRROR_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: debris weather closes the Margin one day in three, hashed. */
 export function isMarginClosed(dayIndex, tuning = SIGNAL_MIRROR_TUNING) {
@@ -75,11 +71,7 @@ export const pl339SignalMirror = {
   name: 'plantsPl339',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._mirrorId = null;
     this._approachAt = null;         // when the hull entered the approach while closed
@@ -87,33 +79,17 @@ export const pl339SignalMirror = {
     this._mutedUntil = new Map();    // hullKey -> simTime (bounded)
     this._toldMutedAt = new Map();
     this._lastFlashEventAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._mutedUntil.clear();
     this._toldMutedAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._mutedUntil.clear();
-    this._toldMutedAt.clear();
+    this._clearLedger();
     this._drop();
   },
 
@@ -129,10 +105,6 @@ export const pl339SignalMirror = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, SIGNAL_MIRROR_TUNING.stationId, true);
-  },
 
   _ensureMirror(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
@@ -171,17 +143,8 @@ export const pl339SignalMirror = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== SIGNAL_MIRROR_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    const step = this._acc;
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(SIGNAL_MIRROR_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const pos = this._ensureMirror(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;

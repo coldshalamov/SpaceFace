@@ -31,9 +31,22 @@ test('rotated off-center OBB compounds preserve authored XZ/mass/inertia/locks/C
     assert.equal(h.y,Math.fround(planarProxyObbHalfHeight(h.x,h.z)));assert.equal(c.density(),0);
     assert.equal(c.translationWrtParent().x,Math.fround(p.x*scale));assert.equal(c.translationWrtParent().z,Math.fround(p.z*scale));
    }
-   assert.equal(r.body.mass(),12);assert.equal(r.body.principalInertia().y,73);assert.equal(r.body.isCcdEnabled(),true);
+   assert.equal(r.body.mass(),12);assert.equal(r.body.principalInertia().y,73);
+   assert.equal(r.spec.ccd,true,'the wreck is authored for continuous collision detection');
+   assert.equal(r.body.isCcdEnabled(),false,'a stationary loose body does not sweep');
    const cache=JSON.parse(JSON.stringify(a.exportBodyRecords()));assert.equal(cache.schema,5);
    b.rebuildWorldFromEntities([structuredClone(e)],{bodyRecords:cache,bodyRecordsTick:0,entityIdRemap:new Map([['1',1]])});assert.deepEqual(shapeState(b.records.get(e.id)),before,`scale=${scale} yaw=${angle}`);
+   // Exercise the real speed gate after reload. Enter above half a radius per
+   // tick, keep sweeping inside the hysteresis band, and leave below a third.
+   const restored = b.records.get(e.id);
+   assert.equal(restored.spec.ccd, true);
+   const radius = Math.max(0.5, scale);
+   for (const [travel, enabled] of [[0, false], [0.6, true], [0.4, true], [0.2, false]]) {
+     restored.entity.vel.x = 60 * travel * radius;
+     restored.entity.flags = { noInterp: true };
+     b.syncFromEntities([restored.entity]);
+     assert.equal(restored.body.isCcdEnabled(), enabled, `CCD at ${travel} radii/tick, scale=${scale}`);
+   }
    a.step(1/60);assert.equal(r.body.translation().y,0);assert.equal(r.body.rotation().x,0);assert.equal(r.body.rotation().z,0);
   }finally{a.dispose();b.dispose();}
  }

@@ -35,6 +35,7 @@ import { wardScreenTarget } from '../src/ai/specialistCounterplay.js';
 import { specialistPlanForEntity } from '../src/ai/specialistPlans.js';
 import { isCorePackCandidate as isPackCandidate } from '../src/ai/core/brain.js';
 import { markCheapCohortMembers } from '../src/systems/tacticalAI.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const DT = 1 / 60;
 const ARENA = FOUNDRY_ARENA_ID;
@@ -42,17 +43,6 @@ const SEED = 4242;
 const LANE_HALF = FOUNDRY_FREIGHT_HALF_LENGTH;
 const MIDPOINT_S = LANE_HALF / FREIGHT_SPEED_WU_S;
 const CROSSING_S = (2 * LANE_HALF + FREIGHT_STRING_COUNT * FREIGHT_SPACING_WU) / FREIGHT_SPEED_WU_S;
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 /** The real sim-side boot the course twist suite uses: arena (freight+floor), wave, twists. */
 function boot(wave) {

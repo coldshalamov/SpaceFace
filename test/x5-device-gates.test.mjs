@@ -120,32 +120,40 @@ function uiFixture({ withTouch = false } = {}) {
   };
 }
 
-test('a fight refuses the chart/codex on pad and touch, and keeps the allowed instruments', () => {
+test('a fight admits the chart and refuses the codex on pad and touch, and keeps the allowed instruments', () => {
   const f = uiFixture({ withTouch: true });
   try {
     assert.equal(isEnemyTarget(f.state), true, 'the fixture is a real combat context');
     f.state.timeScale = 0; // ui/input polls devices while the sim is not running
-    // Pad View is the map; Guide is the codex.
-    f.press(8, true);
-    f.tick();
-    assert.equal(f.gamepad.actions.map.pressed, true, 'the pad really sampled the View press');
-    f.press(8, false);
-    f.tick();
+    // Pad Guide (codex) is refused in combat; check it before View opens the chart (9b3b0f1930),
+    // which shifts inputContextFor(state) from 'combat' to 'map' where codex is allowed.
     f.press(16, true);
     f.tick();
     assert.equal(f.gamepad.actions.codex.pressed, true, 'the pad really sampled the Guide press');
     f.press(16, false);
     f.tick();
-    // Touch Local / Star map buttons.
-    f.touch.actions.localmap.pressed = true;
-    f.tick();
-    f.touch.actions.localmap.pressed = false;
-    f.touch.actions.starmap.pressed = true;
-    f.tick();
-    f.touch.actions.starmap.pressed = false;
-    assert.equal(f.pushed.includes('galaxyMap'), false, 'pad/touch cannot open the chart in a fight');
     assert.equal(f.pushed.includes('codex'), false, 'pad cannot open the codex in a fight');
-    assert.notEqual(f.state.ui.mapOpen, true, 'the map latch is not written by the refused press');
+    // Pad View is the map (allowed in combat since 9b3b0f1930).
+    f.press(8, true);
+    f.tick();
+    assert.equal(f.gamepad.actions.map.pressed, true, 'the pad really sampled the View press');
+    f.press(8, false);
+    f.tick();
+    assert.equal(f.pushed.includes('galaxyMap'), true, 'pad View opens the chart in a fight (9b3b0f1930)');
+    assert.equal(f.state.ui.mapOpen, true, 'the map latch is written by the admitted press');
+
+    // Touch Local / Star map buttons, each on its own fresh fight so the pad press above (which
+    // leaves the chart open) cannot answer for them.
+    for (const button of ['localmap', 'starmap']) {
+      const t = uiFixture({ withTouch: true });
+      try {
+        t.state.timeScale = 0;
+        t.touch.actions[button].pressed = true;
+        t.tick();
+        t.touch.actions[button].pressed = false;
+        assert.deepEqual(t.pushed, ['galaxyMap'], 'touch ' + button + ' opens the chart in a fight');
+      } finally { t.cleanup(); }
+    }
 
     // The allowed instruments still work: pause is in the combat UI set.
     const pause = uiFixture();
@@ -162,11 +170,12 @@ test('a fight refuses the chart/codex on pad and touch, and keeps the allowed in
   }
 });
 
-test('the gate itself: combat refuses map/codex; station and map keep them', () => {
+test('the gate itself: combat keeps map and refuses codex; station keeps codex', () => {
   const combat = combatState();
-  for (const action of ['map', 'localmap', 'starmap', 'codex']) {
-    assert.equal(contextUiAllowed(combat, action), false, action);
+  for (const action of ['map', 'localmap', 'starmap']) {
+    assert.equal(contextUiAllowed(combat, action), true, action);
   }
+  assert.equal(contextUiAllowed(combat, 'codex'), false, 'codex');
   assert.equal(contextUiAllowed(combatState({ mode: 'station' }), 'codex'), true);
   assert.equal(contextUiAllowed(combatState({ ui: { mapOpen: true } }), 'map'), true);
 });

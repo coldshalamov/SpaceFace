@@ -5,10 +5,7 @@
 
 import { MOP } from '../data/mop.js';
 import { rookBoothEligible } from './rookRules.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** Evidence law: the drone only tidies unmarked wrecks — the same definition of
  *  unprotected freight the booth buys (ordinary aftermath hulls, never authored,

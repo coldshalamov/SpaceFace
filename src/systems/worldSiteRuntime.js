@@ -1,9 +1,9 @@
 import { ceresWorkfleetRetainsSection } from './ceresWorkfleet.js';
-import { refreshEntityPhysicsIndex, syncEntitySectorMembership } from '../core/coreSystem.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { refreshEntityPhysicsIndex, syncEntitySectorMembership } from '../core/entityIndex.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityAdmission.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { entityIndexMarked, entityIndexLane } from '../core/entityIndexRead.js';
-import { queryLane } from '../core/entityQuery.js';
+import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
 import {
   discardWorldSiteStaticFarRows,
   farActorTableRadius,
@@ -25,6 +25,7 @@ import {
   presentationOwnerAdmissionForWorldRecord,
   presentationOwnerIsAdmitted,
 } from '../core/presentationAdmission.js';
+import { finiteXZ } from '../core/math.js';
 
 export const WORLD_SITE_PAYLOAD_CAPTURE_EPSILON = 0.25;
 
@@ -69,15 +70,16 @@ function siteStructuralPayloadMissing(state, manifest, record) {
   return false;
 }
 
-function siteFarRowCount(state, siteId) {
-  const rows = state && state.world && state.world.farActors && state.world.farActors.rows;
-  if (!rows) return 0;
-  let count = 0;
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    if (row && row.data && row.data.worldSiteId === siteId) count += 1;
-  }
-  return count;
+function hasFarSiteRow(state, siteId) {
+  const rows = state.world?.farActors?.rows;
+  if (rows) for (const row of rows) if (row?.data?.worldSiteId === siteId) return true;
+  return false;
+}
+
+function coversEntityMap(state) {
+  const index = state.entityIndex;
+  return index?.ready === true && index._indexedIds instanceof Set
+    && state.entities instanceof Map && index._indexedIds.size === state.entities.size;
 }
 
 function retireSiteWreck(state, helpers, entity) {
@@ -114,7 +116,7 @@ export function reconcileWorldSiteResidency(state, helpers) {
     if (distance == null) continue;
     const approach = siteApproachRadius(manifest);
     if (distance <= approach) {
-      if (siteFarRowCount(state, manifest.id) > 0
+      if (hasFarSiteRow(state, manifest.id)
         || siteStructuralPayloadMissing(state, manifest, record)) {
         syncWorldSiteMaterialization({ state, helpers, manifest, record });
       }
@@ -168,9 +170,7 @@ export function syncWorldSiteMaterialization({ state, helpers, manifest, record 
   // an absent structural part reads headless/missing from this pass's collected
   // groups instead of rescanning the whole entity map once per part.
   const admissionIndex = state.entityIndex;
-  const indexCovered = !!(admissionIndex && admissionIndex.ready === true
-    && admissionIndex.byWorldRecordId instanceof Map && admissionIndex._indexedIds instanceof Set
-    && state.entities instanceof Map && admissionIndex._indexedIds.size === state.entities.size);
+  const indexCovered = coversEntityMap(state) && admissionIndex.byWorldRecordId instanceof Map;
 
   const entryAdmitted = (entry) => {
     if (!componentAdmitted) return false;
@@ -267,8 +267,23 @@ export function captureWorldSitePayloadState({
   tick = 0,
   force = false,
   epsilon = WORLD_SITE_PAYLOAD_CAPTURE_EPSILON,
+  batch = null,
 }) {
   if (!state || !state.entities || !manifest || !record) return { record, changed: false };
+  // Stowed cargo has no carrier or loose spill to capture. A structural section
+  // still has a destructible body while mounted, so keep it in the same census.
+  let tracked;
+  for (const payload of manifest.payloads) {
+    const durable = record.payloads?.[payload.id];
+    if (durable?.status === 'released' || (payload.structural && durable?.status === 'stowed')) {
+      (tracked ??= new Map()).set(payload.id, { payload, durable, carrier: null, pool: null });
+    }
+  }
+  if (!tracked) return { record, changed: false };
+  const source = worldSiteEntitySource(state, manifest.id);
+  // The complete spawn-time index includes both carriers and split pickups.
+  if (source === EMPTY_SITE) return { record, changed: false };
+
   let next = record;
   let changed = false;
   let cloned = false;
@@ -284,35 +299,22 @@ export function captureWorldSitePayloadState({
   // walk, so a forever-released pod no longer costs two full-map scans per capture.
   const index = state.entityIndex;
   const byWorldRecordId = index && index.byWorldRecordId instanceof Map ? index.byWorldRecordId : null;
-  // Coverage-provable index: when _indexedIds mirrors every live entities entry, a
-  // byWorldRecordId miss is the authoritative answer — a consumed pod would walk the
-  // whole map forever for a provably-absent holder.
-  const entities = state.entities instanceof Map ? state.entities : null;
-  const covered = !!(byWorldRecordId && entities
-    && index.ready === true
-    && index._indexedIds instanceof Set
-    && index._indexedIds.size === entities.size);
-  const pickups = queryLane(state, 'pickups', WORLD_SITE_PICKUP_SCRATCH, 'map');
-  // Collect carrier identifiers once for this capture: the per-payload walks
-  // below rescanned the same site owner (or the whole entity map without an
-  // index) per part. Only entity ids are retained; bodies re-resolve by id.
-  const recordIdByPayload = new Map();
-  for (const payload of manifest.payloads) recordIdByPayload.set(payload.id, payload.worldObjectId);
-  const carrierByPayload = new Map();
-  const destroyedRecordIds = new Set();
-  for (const entity of worldSiteEntitySource(state, manifest.id)) {
+  const covered = byWorldRecordId && coversEntityMap(state);
+  // A batch lives only for the owner's synchronous capture. Every released
+  // payload sees the same pickup order, including any spill outside its sector.
+  const pickups = batch
+    ? (batch.pickups ??= queryLane(state, 'pickups', [], 'map'))
+    : queryLane(state, 'pickups', WORLD_SITE_PICKUP_SCRATCH, 'map');
+  let destroyedRecordIds;
+  for (const entity of source) {
     const data = entity && entity.data;
     if (!data || data.worldSiteId !== manifest.id) continue;
-    if (entity.hull <= 0) destroyedRecordIds.add(data.worldRecordId);
+    if (entity.hull <= 0) (destroyedRecordIds ??= new Set()).add(data.worldRecordId);
     if (entity.alive === false) continue;
-    const payloadId = data.worldSitePayloadId;
-    if (!payloadId || recordIdByPayload.get(payloadId) !== data.worldRecordId) continue;
-    const current = carrierByPayload.get(payloadId);
-    if (!current || stableEntityId(entity) < current.stableId) {
-      carrierByPayload.set(payloadId, { id: entity.id, stableId: stableEntityId(entity) });
-    }
+    const binding = tracked.get(data.worldSitePayloadId);
+    if (!binding || binding.payload.worldObjectId !== data.worldRecordId) continue;
+    if (!binding.carrier || stableEntityId(entity) < stableEntityId(binding.carrier)) binding.carrier = entity;
   }
-  const pickupPoolByPayload = new Map();
   for (let i = 0; i < pickups.length; i++) {
     const entity = pickups[i];
     const d = entity && entity.data;
@@ -320,17 +322,16 @@ export function captureWorldSitePayloadState({
     if (d.worldSiteId !== manifest.id) continue;
     const whole = Math.floor(Number(d.amount));
     if (typeof d.commodityId !== 'string' || !d.commodityId || !Number.isFinite(whole) || whole <= 0) continue;
-    let pool = pickupPoolByPayload.get(d.worldSitePayloadId);
-    if (!pool) { pool = {}; pickupPoolByPayload.set(d.worldSitePayloadId, pool); }
+    const binding = tracked.get(d.worldSitePayloadId);
+    if (!binding) continue;
+    const pool = binding.pool ??= {};
     pool[d.commodityId] = (pool[d.commodityId] || 0) + whole;
   }
-  for (const payload of manifest.payloads) {
-    const durable = record.payloads && record.payloads[payload.id];
-    if (!durable || durable.status !== 'released' && !(payload.structural && durable.status === 'stowed')) continue;
+  for (const { payload, durable, carrier, pool: pickupPool } of tracked.values()) {
     if (payload.structural && !durable.destroyed) {
       // A destroyed finite section is not rematerialized on the next sync/Continue. Normal
       // sector retirement leaves positive hull and must never be interpreted as destruction.
-      if (destroyedRecordIds.has(payload.worldObjectId)) {
+      if (destroyedRecordIds?.has(payload.worldObjectId)) {
         writablePayload(payload.id, durable).destroyed = true; changed = true; continue;
       }
     }
@@ -355,27 +356,13 @@ export function captureWorldSitePayloadState({
         indexAnswered = true;
       }
     }
-    if (!live && !indexAnswered) {
-      const carried = carrierByPayload.get(payload.id);
-      if (carried) {
-        const hit = entityByRuntimeId(state, carried.id);
-        if (hit && hit.alive !== false && hit.data
-          && hit.data.worldSiteId === manifest.id
-          && hit.data.worldSitePayloadId === payload.id
-          && hit.data.worldRecordId === payload.worldObjectId) live = hit;
-      }
-      if (!live && carried) {
-        // Resolve-by-id missed (bucket-only carrier): retain the original walk winner.
-        let best = null;
-        for (const entity of worldSiteEntitySource(state, manifest.id)) {
-          if (!entity || entity.alive === false || !entity.data) continue;
-          if (entity.data.worldSiteId !== manifest.id
-            || entity.data.worldSitePayloadId !== payload.id
-            || entity.data.worldRecordId !== payload.worldObjectId) continue;
-          if (!best || stableEntityId(entity) < stableEntityId(best)) best = entity;
-        }
-        live = best;
-      }
+    if (!live && !indexAnswered && carrier) {
+      // Resolve the runtime id first. Bucket-only holders already have their
+      // minimum stable-id winner above, with no intervening callbacks.
+      const hit = entityByRuntimeId(state, carrier.id);
+      live = hit && hit.alive !== false && hit.data?.worldSiteId === manifest.id
+        && hit.data.worldSitePayloadId === payload.id
+        && hit.data.worldRecordId === payload.worldObjectId ? hit : carrier;
     }
     // The released pod's live pool plus any beam-split spills carrying the same payload
     // provenance together are the durable remainder; depletion and scattering both persist.
@@ -388,7 +375,6 @@ export function captureWorldSitePayloadState({
         if (commodityId && Number.isFinite(whole) && whole > 0) mergedPool[commodityId] = (mergedPool[commodityId] || 0) + whole;
       }
     }
-    const pickupPool = pickupPoolByPayload.get(payload.id);
     if (pickupPool) {
       sawContents = true;
       for (const [commodityId, qty] of Object.entries(pickupPool)) {
@@ -403,7 +389,7 @@ export function captureWorldSitePayloadState({
       ? durable.remainingPool : null;
     const poolChanged = sawContents
       && (!stored || !sameCommodityPool(stored, mergedPool));
-    if (!live || !finitePoint(live.pos) || !finitePoint(live.vel)) {
+    if (!live || !finiteXZ(live.pos) || !finiteXZ(live.vel)) {
       if (!poolChanged) continue;
       writablePayload(payload.id, durable).remainingPool = mergedPool;
       changed = true;
@@ -417,7 +403,7 @@ export function captureWorldSitePayloadState({
     if (poolChanged) writable.remainingPool = mergedPool;
     changed = true;
   }
-  WORLD_SITE_PICKUP_SCRATCH.length = 0;
+  if (!batch) WORLD_SITE_PICKUP_SCRATCH.length = 0;
   if (changed) {
     next.updatedTick = Math.max(Number(next.updatedTick) || 0, Math.max(0, Math.trunc(Number(tick) || 0)));
     next.revision = Math.max(0, Math.trunc(Number(next.revision) || 0)) + 1;
@@ -443,19 +429,25 @@ export function removeWorldSiteMaterialization({ state, helpers, siteId, sectorI
 
 export function liveWorldSiteEntities(state, siteId) {
   if (!state || !state.entities) return [];
-  return [...worldSiteEntitySource(state, siteId)]
-    .filter((entity) => entity && entity.alive !== false && entity.data && entity.data.worldSiteId === siteId)
-    .sort((a, b) => String(a.data.worldRecordId).localeCompare(String(b.data.worldRecordId)) || stableEntityId(a) - stableEntityId(b));
+  const result = [];
+  for (const entity of worldSiteEntitySource(state, siteId)) {
+    if (entity && entity.alive !== false && entity.data?.worldSiteId === siteId) result.push(entity);
+  }
+  return result.sort((a, b) => String(a.data.worldRecordId).localeCompare(String(b.data.worldRecordId)) || stableEntityId(a) - stableEntityId(b));
 }
 
 // The byWorldSiteId bucket carries every live site entity (worldSiteId is spawn-literal only);
 // fall back to the whole map when the index is absent or mid-build so headless paths keep working.
 function worldSiteEntitySource(state, siteId) {
   const index = state && state.entityIndex;
-  const bucket = entityIndexMarked(index) && index.ready === true
-    && index.byWorldSiteId instanceof Map ? index.byWorldSiteId.get(siteId) : null;
-  return bucket || state.entities.values();
+  if (entityIndexMarked(index) && index.ready === true && index.byWorldSiteId instanceof Map) {
+    const bucket = index.byWorldSiteId.get(siteId);
+    if (bucket) return bucket;
+    if (entityIndexFresh(state) && coversEntityMap(state)) return EMPTY_SITE;
+  }
+  return state.entities.values();
 }
+const EMPTY_SITE = Object.freeze([]);
 
 function existingByWorldRecord(state, siteId) {
   const out = new Map();
@@ -530,7 +522,7 @@ function rebindWorldSiteEntityReferences(state, siteId, tracked) {
     if (reference.kind !== 'player-target') {
       reference.holder.targetWorldRecordId = reference.worldRecordId;
     }
-    if (reference.pointKey && finitePoint(replacement.pos)) {
+    if (reference.pointKey && finiteXZ(replacement.pos)) {
       reference.holder[reference.pointKey] = { x: replacement.pos.x, z: replacement.pos.z };
     }
     if (replacement.id !== reference.priorEntityId) rebound += 1;
@@ -760,7 +752,7 @@ function staticProxyNeedsReplacement(entity, wanted, componentAdmitted, manifest
     && body.mass === canonical.mass && body.radius === canonical.radius
     && body.inertiaY === canonical.inertiaY && body.material === canonical.material
     && JSON.stringify(body.collisionProxyManifest || null) === JSON.stringify(canonical.collisionProxyManifest || null);
-  return !finitePoint(entity.pos)
+  return !finiteXZ(entity.pos)
     || entity.pos.x !== wanted.pos.x
     || entity.pos.z !== wanted.pos.z
     || entity.radius !== wanted.radius
@@ -804,10 +796,6 @@ function stableEntityId(entity) {
   return Number.isFinite(id) ? id : Number.MAX_SAFE_INTEGER;
 }
 
-function finitePoint(value) {
-  return !!value && Number.isFinite(value.x) && Number.isFinite(value.z);
-}
-
 function sameCommodityPool(a, b) {
   const aKeys = Object.keys(a), bKeys = Object.keys(b);
   if (aKeys.length !== bKeys.length) return false;
@@ -819,7 +807,7 @@ function sameCommodityPool(a, b) {
 
 function sameMotion(a, b, epsilon = 0) {
   const tolerance = Math.max(0, Number(epsilon) || 0);
-  return finitePoint(a && a.pos) && finitePoint(a && a.vel)
+  return finiteXZ(a && a.pos) && finiteXZ(a && a.vel)
     && Math.abs(a.pos.x - b.pos.x) <= tolerance
     && Math.abs(a.pos.z - b.pos.z) <= tolerance
     && Math.abs(a.vel.x - b.vel.x) <= tolerance
@@ -840,7 +828,7 @@ function wholeUnits(value) {
 const LOT_LINEAGE_CAP = 4;
 
 function copyPoint(point) {
-  return finitePoint(point) ? { x: point.x, z: point.z } : null;
+  return finiteXZ(point) ? { x: point.x, z: point.z } : null;
 }
 
 function receiverSentence({ reason, successCredit, acceptedQty, remainderQty, commodityId }) {

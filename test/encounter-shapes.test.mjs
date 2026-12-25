@@ -19,6 +19,9 @@ import {
   ACTOR_VOCABULARY,
 } from '../src/data/encounters/catalog.js';
 
+import lived from '../src/data/encounters/lived.generated.js';
+import ambient from '../src/data/encounters/ambient.js';
+
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DIR = join(ROOT, 'src/data/encounters');
 const MODULE_RE = /^\d{3,4}-[a-z0-9-]+\.js$/;
@@ -43,13 +46,15 @@ test('vocabularies are exported and frozen', () => {
   }
 });
 
-test('authored file count matches index.generated.js and catalog', () => {
+test('each individual encounter and catalog order appears once in the generated index', () => {
   const authoredFiles = readdirSync(DIR, { withFileTypes: true })
     .filter((entry) => entry.isFile() && MODULE_RE.test(entry.name))
     .map((entry) => entry.name);
 
-  assert.equal(authoredFiles.length, ENCOUNTER_MODULES.length);
-  assert.equal(Object.keys(ENCOUNTERS).length, authoredFiles.length);
+  const orders = authoredFiles.map(name => parseInt(name, 10))
+    .concat(lived.map(row => row.encounterOrder), ambient.map(row => row.encounterOrder));
+  assert.deepEqual(ENCOUNTER_MODULES.map(row => row.encounterOrder), orders.sort((a, b) => a - b));
+  assert.equal(Object.keys(ENCOUNTERS).length, orders.length);
 });
 
 test('every catalog entry has a complete legal shape and passes validation', () => {

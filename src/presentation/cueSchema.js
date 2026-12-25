@@ -2,6 +2,8 @@
 // This module is deliberately renderer/audio/DOM-free so simulation producers and headless tools
 // can validate envelopes without importing a presentation backend.
 
+import { finite, clamp } from '../core/math.js';
+
 export const PRESENTATION_EVENT_VERSION = 1;
 
 export const CRITICAL_SLICE_EVENT_IDS = Object.freeze([
@@ -44,14 +46,6 @@ export const PRESENTATION_EVENT_SCHEMA = Object.freeze({
 });
 
 const EVENT_ID_RE = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function clamp(value, lo, hi) {
-  return value < lo ? lo : value > hi ? hi : value;
-}
 
 function entityPosition(state, id) {
   if (!state || id == null || !state.entities || typeof state.entities.get !== 'function') return null;

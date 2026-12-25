@@ -237,3 +237,15 @@ export const SURVIVAL_TRIAL_BY_ID = Object.freeze(Object.fromEntries(
 export const SURVIVAL_TRIAL_BY_RULESET = Object.freeze(Object.fromEntries(
   SURVIVAL_TRIAL_CATALOG.map((row) => [row.ruleset, row]),
 ));
+
+// Record keys and the wave planner must sort and deduplicate the same ids.
+// Unknown ids stay on the record even when the planner ignores them.
+export function normalizeMutators(mutators) {
+  if (!Array.isArray(mutators)) return [];
+  const ids = new Set();
+  for (const item of mutators) {
+    const id = typeof item === 'string' ? item : item?.id;
+    if (typeof id === 'string' && id) ids.add(id);
+  }
+  return [...ids].sort();
+}

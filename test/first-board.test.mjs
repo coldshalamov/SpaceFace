@@ -11,7 +11,6 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
-import { SECTORS } from '../src/data/sectors.js';
 import {
   FIRST_BOARD_DONE_TICKETS, FIRST_BOARD_TICKETS, firstBoardActive, starterJobStepsDone,
 } from '../src/data/starterJobs.js';
@@ -21,16 +20,7 @@ import {
 import { FACTION_KITS } from '../src/data/factions/index.js';
 import { missions } from '../src/systems/missions.js';
 import { fittingsFromDefaultModules } from '../src/systems/ships.js';
-
-const SEED = 4242;
-
-function helios() {
-  for (const sector of SECTORS) {
-    const station = (sector.stations || []).find((row) => row.id === 'station_helios');
-    if (station) return { ...station, sectorId: sector.id };
-  }
-  return null;
-}
+import { SEED, helios } from './helpers/adventureMarks.mjs';
 
 function boot(starterId = 'starter_hitch') {
   const starter = NEW_GAME_STARTERS.find((row) => row.id === starterId);

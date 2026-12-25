@@ -3,6 +3,7 @@
 // random numbers, network requests, or simulation writes. All SVG geometry is authored here.
 import { SHIP_SILHOUETTES } from '../../data/shipSilhouettes.js';
 import { mountHullIntegrityStyles } from './hullIntegrityStyles.js';
+import { clamp01 } from '../../core/math.js';
 
 // Authored continuous display figures, drawn on a 40 x 64 grid (no font dependency).
 // Three DOM slots hold the hull-percent reading.
@@ -30,7 +31,6 @@ export const INTEGRITY_TRAIL_SECONDS = 0.78;
 const TRAIL_HOLD = 0.10;
 const CACHE = new WeakMap();
 let serial = 0;
-const clamp = n => n < 0 ? 0 : n > 1 ? 1 : n;
 // One step is well under a pixel of this small drawing, or an unseen shade. Each write restyles and
 // repaints it, and a shield coming back moved a finer step on every frame.
 const quantize = n => Math.round(n * 128) / 128;
@@ -61,7 +61,7 @@ export function createIntegrityState() {
 
 function trail(start, target, age) {
   if (age >= INTEGRITY_TRAIL_SECONDS || start <= target) return target;
-  const t = clamp((age - TRAIL_HOLD) / (INTEGRITY_TRAIL_SECONDS - TRAIL_HOLD));
+  const t = clamp01((age - TRAIL_HOLD) / (INTEGRITY_TRAIL_SECONDS - TRAIL_HOLD));
   return target + (start - target) * (1 - t) ** 3;
 }
 
@@ -70,8 +70,8 @@ export function stepIntegrity(m, entity, dt = 0, reducedMotion = false, reducedF
   const hMax = entity?.hullMax, sMax = entity?.shieldMax;
   const ha = finitePositive(hMax) && Number.isFinite(entity?.hull);
   const sa = finitePositive(sMax) && Number.isFinite(entity?.shield);
-  const hf = ha ? clamp(entity.hull / hMax) : 0;
-  const sf = sa ? clamp(entity.shield / sMax) : 0;
+  const hf = ha ? clamp01(entity.hull / hMax) : 0;
+  const sf = sa ? clamp01(entity.shield / sMax) : 0;
   const owner = entity?.id ?? null;
   const generation = entity?.occupantGeneration ?? null;
   const defId = entity?.data?.defId || entity?.data?.shipId || 'ship_kestrel';
@@ -275,7 +275,7 @@ function figures(c, value) {
 // The compact bars move by transform only, written on change, like the heat bar beside them.
 function barFill(el, fraction) {
   if (!el) return;
-  const pct = Math.round(clamp(fraction) * 400) / 4; // a quarter of a percent: under half a pixel
+  const pct = Math.round(clamp01(fraction) * 400) / 4; // a quarter of a percent: under half a pixel
   const m = _attrs(el);
   if (m.get('\0bar') === pct) return;
   m.set('\0bar', pct);
@@ -373,8 +373,8 @@ export function updateShipCondition(host, entity, dt = 0, reducedMotion = false,
   if (reading) cls(reading, 'has-critical', m.hullState === 'critical' || m.hullState === 'destroyed');
   const h = m.hull * INTEGRITY_LAMINAE, ht = m.hullTrail * INTEGRITY_LAMINAE;
   for (let i = 0; i < c.cells.length; i++) {
-    opacity(c.cells[i], clamp(h - i));
-    opacity(c.losses[i], Math.max(0, clamp(ht - i) - clamp(h - i)));
+    opacity(c.cells[i], clamp01(h - i));
+    opacity(c.losses[i], Math.max(0, clamp01(ht - i) - clamp01(h - i)));
   }
   const offset = quantize(1 - m.shield);
   for (const node of c.envelope) attr(node, 'stroke-dashoffset', offset);

@@ -2,6 +2,7 @@
 // existing camera, audio, UI, and accessibility buses. This stays DOM/Three/WebAudio-free so the
 // same contract is testable in headless replay.
 
+import { finite } from '../core/math.js';
 import { deriveVfxAdmissionMetadata } from '../presentation/vfxAdmissionPriority.js';
 import {
   classifyImpactAudioEvent,
@@ -10,7 +11,7 @@ import {
 } from '../presentation/causalVfxGrammar.js';
 import { isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
-import { SECTOR_ARRIVAL_CUES } from '../data/audioRecipes.js';
+import { SECTOR_ARRIVAL_CUES } from '../data/sectorArrivalCues.js';
 import { ENEMY_TELLS } from '../data/enemyJobs.js';
 
 export const PRESENTATION_ADAPTERS_SCHEMA_VERSION = 1;
@@ -956,7 +957,7 @@ function subsystemAudioId(cue, fallback) {
   return fallback;
 }
 
-// WF-13 sector arrival identity (see SECTOR_ARRIVAL_CUES in src/data/audioRecipes.js): the
+// WF-13 sector arrival identity (see SECTOR_ARRIVAL_CUES in src/data/sectorArrivalCues.js): the
 // orchestrator emits 'travel.arrival.sector_identity' with targetId = the sector just entered and
 // tags first_visit/return. A known sector gets its own arrival voice, a first visit louder than a
 // return nod; null keeps the original shared identity voice for unknown sectors.
@@ -1019,10 +1020,6 @@ function scenarioAudioPosition(cue) {
 function copyObject(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return { ...value };
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function clamp01(value) {

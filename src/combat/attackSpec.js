@@ -1,7 +1,7 @@
 // AttackSpec compiler (PQ-133 / CRU-020). Appendix A.4 is the compiled shape.
 // Pure: same weapon + modifiers → same immutable spec + digest. No bus, DOM, or physics.
 
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import {
   ATTACK_TRAIT_BY_ID,
   ATTACK_TRAIT_SCHEMA_VERSION,
@@ -13,7 +13,6 @@ import { describeVolley } from './attackPropagation.js';
 
 export const ATTACK_SPEC_SCHEMA_VERSION = 1;
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 
@@ -125,8 +124,9 @@ function weaponView(input) {
 
 export function normalizeModifierStacks(modifiers) {
   const issues = [];
+  if (!Array.isArray(modifiers) || !modifiers.length) return { stacks: [], issues };
   const ranks = new Map();
-  const list = Array.isArray(modifiers) ? modifiers : [];
+  const list = modifiers;
   for (let i = 0; i < list.length; i++) {
     const entry = list[i];
     let id = null;
@@ -154,8 +154,7 @@ export function normalizeModifierStacks(modifiers) {
     const next = Math.min(trait.maxRank, (ranks.get(id) || 0) + rank);
     ranks.set(id, next);
   }
-  const stacks = [...ranks.entries()]
-    .map(([id, rank]) => [id, rank])
+  const stacks = [...ranks]
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return { stacks, issues };
 }

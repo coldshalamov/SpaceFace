@@ -27,7 +27,7 @@ const FLIGHT_STATIC_FIELDS = Object.freeze([
 test('assetIndex.json carries the closed schema, sorted keys and per-row fields', () => {
   assert.equal(ASSET_INDEX.schema, ASSET_INDEX_SCHEMA);
   const entries = Object.entries(ASSET_INDEX.assets);
-  assert.equal(entries.length, 423);
+  assert.equal(entries.length, 445);
   const keys = entries.map(([key]) => key);
   assert.deepEqual(keys, [...keys].sort(), 'asset keys must be sorted');
   for (const [key, row] of entries) {
@@ -66,17 +66,17 @@ test('the committed assetIndex.json is byte-fresh against the packaged inputs', 
   assert.equal(serializeAssetIndex(rows), committed);
   await assert.doesNotReject(() => buildAssetIndex({ check: true }));
   const lines = committed.trimEnd().split('\n');
-  assert.equal(lines.length, 425, 'one header line, one line per asset, one closing line');
+  assert.equal(lines.length, 447, 'one header line, one line per asset, one closing line');
   assert.ok(lines[0].startsWith('{"schema":'));
-  assert.equal(lines[424], '}}');
-  for (const line of lines.slice(1, 424)) {
+  assert.equal(lines[446], '}}');
+  for (const line of lines.slice(1, 446)) {
     assert.match(line, /^"[^"]+":\{.*\},?$/, 'one asset, one line');
   }
 });
 
 test('assetIndexEntries exposes frozen rows carrying their key, and renderPackageLoader re-exports the leaf', () => {
   const entries = assetIndexEntries();
-  assert.equal(entries.length, 423);
+  assert.equal(entries.length, 445);
   for (const row of entries) {
     assert.ok(Object.isFrozen(row));
     assert.ok(ASSET_INDEX.assets[row.key], 'every row carries its .key from the index');
@@ -117,7 +117,7 @@ test('duplicate runtimeAssetIds resolve to the LOD0 row, never a LOD sibling', (
     groups.get(runtimeId).push(row);
   }
   const duplicates = [...groups.values()].filter((rows) => rows.length > 1);
-  assert.equal(duplicates.length, 35);
+  assert.equal(duplicates.length, 37);
   for (const rows of duplicates) {
     const lod0 = rows.find((row) => !/-lod\d+$/.test(row.key));
     assert.ok(lod0, `group ${rows[0].runtimeAssetId} has an unsuffixed row`);

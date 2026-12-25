@@ -47,10 +47,7 @@ export const oneShotShortPlant = {
     this._countingWave = 0;
     this._laughedRun = new Map(); // run seed -> true (memoryCap bounded)
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('combat:fire', (p) => this._onShot(p));
     on('run:waveStarted', (p) => this._onWaveStarted(p));
     on('run:waveCleared', (p) => this._onWaveCleared(p));
@@ -58,11 +55,10 @@ export const oneShotShortPlant = {
     on('save:loaded', () => this._reset('save_loaded'));
   },
 
-  update() { /* event-driven */ },
+  update: encounter.eventOnly,
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._shots = 0;
     if (this._laughedRun) this._laughedRun.clear();
   },

@@ -204,7 +204,7 @@ export function selectFlightProgram(p) {
 
 // Three's fallback scan counts inactive skin, morph and UV declarations. The
 // flight layouts use at most 5 instance slots, position/normal/tangent/UV/colour,
-// and up to five authored channels. Leave deformed/special layouts on Three.
+// and six authored channels on painted hulls (16 locations total).
 function stockVertexLayout(p) {
   return p.skinning || p.morphTargets || p.instancingMorph || p.vertexUv1s || p.vertexUv2s || p.vertexUv3s;
 }
@@ -212,7 +212,9 @@ function stockVertexLayout(p) {
 function flightVertexLayout(p) {
   if (stockVertexLayout(p)) return false;
   const declarations = p.vertexShader.match(/\battribute\s+[^;]+;/g) || [];
-  return declarations.length <= 5 && declarations.every(s => !/\bmat|,|\[/.test(s));
+  const paintedHull = p.vertexShader.includes('attribute vec3 sfHullPosition;')
+    && p.vertexShader.includes('attribute vec4 sfBodyPaint;');
+  return declarations.length <= (paintedHull ? 6 : 5) && declarations.every(s => !/\bmat|,|\[/.test(s));
 }
 
 // Authored vertex hooks which follow a stock <project_vertex> must use the
@@ -287,7 +289,9 @@ function sourceParameters(p) {
     recipe.shaderType = 'diffuse';
     if (p.flightNormals) diffuseMapLayout(recipe);
   }
-  if (p.batching && p.flightLayout) recipe.batchingColor = true;
+  // Surface batches already fetch paint from the finish table. Forcing an
+  // unused second tint table here would cost the fifteenth sampler.
+  if (p.batching && p.flightLayout && !p.vertexShader.includes('batchingFinishTexture')) recipe.batchingColor = true;
   if (p.shaderID === 'physical') {
     recipe.defines = { ...p.defines, STANDARD: '', PHYSICAL: '' };
     if (p.flightSurface) recipe.clearcoat = true;
@@ -697,7 +701,7 @@ function expandVertex(p, block) {
         ShaderChunk.color_vertex.replace('sfVertexFeatureFlags.y > 0.5',
           'sfVertexFeatureFlags.y > 0.5 && sfVertexFeatureFlags.z > 0.5'));
     }
-    if (p.batching) {
+    if (p.batching && !p.vertexShader.includes('batchingFinishTexture')) {
       p.vertexShader = 'uniform bool sfBatchTint;\n' + p.vertexShader.replace('#include <color_vertex>',
         ShaderChunk.color_vertex.replace('vColor *= getBatchingColor', 'if (sfBatchTint) vColor *= getBatchingColor'));
     }
@@ -844,24 +848,34 @@ function layoutOf(draw) {
 export function flightBindings(roots, leavesOnly = false) {
   const seen = new Map();
   const draws = [];
-  const nodes = new Set();
-  const stack = [...roots];
+  // The missing-layout pass already deduplicated leaves. A single layout per
+  // material is by far the common case, so allocate a Set only for a second.
+  const nodes = leavesOnly ? null : new Set();
+  function firstUse(material, layout) {
+    if (!material) return false;
+    const prior = seen.get(material);
+    if (prior === layout) return false;
+    if (prior === undefined) seen.set(material, layout);
+    else if (typeof prior === 'number') seen.set(material, new Set([prior, layout]));
+    else if (prior.has(layout)) return false;
+    else prior.add(layout);
+    return true;
+  }
+  const stack = Array.from(roots);
   while (stack.length) {
     const draw = stack.pop();
-    if (!draw || nodes.has(draw)) continue;
-    nodes.add(draw);
-    if (!leavesOnly && draw.children) for (const child of draw.children) stack.push(child);
+    if (!draw || nodes?.has(draw)) continue;
+    if (nodes) {
+      nodes.add(draw);
+      if (draw.children) for (const child of draw.children) stack.push(child);
+    }
     if (!draw.material || !draw.geometry || !(draw.isMesh || draw.isLine || draw.isPoints || draw.isSprite)) continue;
     const layout = layoutOf(draw);
+    const material = draw.material;
     let fresh = false;
-    for (const material of Array.isArray(draw.material) ? draw.material : [draw.material]) {
-      if (!material) continue;
-      let layouts = seen.get(material);
-      if (!layouts) seen.set(material, layouts = new Set());
-      if (layouts.has(layout)) continue;
-      layouts.add(layout);
-      fresh = true;
-    }
+    if (Array.isArray(material)) {
+      for (const m of material) if (firstUse(m, layout)) fresh = true;
+    } else fresh = firstUse(material, layout);
     if (fresh) draws.push(draw);
   }
   return {
@@ -909,7 +923,9 @@ function adaptDeclaredRecipe(p, profile) {
 // Only the shader is shared. Textures, draw state and uniforms remain per owner.
 export function createFlightProgramFactory(table = null) {
   const families = table || { collection, effects, surfaces, fingerprint: generatedFingerprint };
-  const maps = buildFamilyMaps(families.effects || [], families.surfaces || [], families.collection || []);
+  const maps = table
+    ? buildFamilyMaps(families.effects || [], families.surfaces || [], families.collection || [])
+    : defaultFamilyMaps;
   const { bindFlightProgram, lookup } = createBindFlightProgram(maps);
   function declaredPrograms(profile = null) {
     const resolved = resolveFlightCapabilityProfile(profile);

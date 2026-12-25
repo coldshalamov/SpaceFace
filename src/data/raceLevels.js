@@ -11,6 +11,7 @@
 // is not standing-gated. riskTier stays at the rep-0 floor.
 
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+import { round2 } from '../core/math.js';
 
 /** Reference pace for an authored circuit. Ships cruise ~440–1100 u/s; the board's 120
  *  WU/s figure is for the long lane chords and would make every lap a razor. */
@@ -20,8 +21,6 @@ const STANDARD_CAP_MULT = 1.9;
 const GRID_HOLD_S = 3.2;
 // Course medal standards in WU/s. Authored paces, never a player's best and never a payout.
 const MEDAL_PACE_WU_S = Object.freeze({ gold: 680, silver: 520, bronze: 390 });
-
-function round2(v) { return Math.round(v * 100) / 100; }
 
 function medalTimesFor(lengthWU) {
   const gold = Math.max(12, Math.round(lengthWU / MEDAL_PACE_WU_S.gold));

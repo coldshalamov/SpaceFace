@@ -49,6 +49,8 @@ test('GasVolumeField caps raymarch steps and overlapping volumes under vfxBudget
 
   // Nearest volumes are kept (closest z around 0..100, farthest dropped) and still sorted far-to-near.
   const pose = gas.mesh.geometry.getAttribute('aGasPose');
+  assert.equal(gas.mesh.geometry.getAttribute('aGasOcclude').data, pose.data);
+  assert.deepEqual(pose.data.updateRanges, [{ start: 0, count: drawnOn * 20 }]);
   for (let i = 1; i < drawnOn; i++) {
     const dPrev = Math.hypot(pose.getX(i - 1), pose.getY(i - 1) - 140, pose.getZ(i - 1));
     const dCur = Math.hypot(pose.getX(i), pose.getY(i) - 140, pose.getZ(i));
@@ -76,6 +78,31 @@ test('SparkField streams only births on both sides of the ring, retaining spans 
   const version = stream.version;
   sparks.update(0.1);
   assert.equal(stream.version, version, 'motion is shader driven');
+  sparks.dispose();
+});
+
+test('SparkField retires wrapped tails at full quality and keeps future births and hidden rows', () => {
+  const sparks = new SparkField(new THREE.Scene(), { capacity: VFX_BUDGET.sparkMaxInstances + 2 });
+  const p = sparkSpec();
+  for (let i = 0; i < sparks.capacity; i++) sparks.emit(p);
+  sparks.update(0.1);
+  assert.equal(sparks.geometry.instanceCount, sparks.capacity);
+  sparks.update(0.1, { budgetActive: true });
+  assert.equal(sparks.geometry.instanceCount, VFX_BUDGET.sparkMaxInstances);
+  sparks.update(0.1, { budgetActive: false });
+  assert.equal(sparks.geometry.instanceCount, sparks.capacity);
+  p.birth = 0.4;
+  sparks.emit(p);
+  p.birth = 0.8;
+  sparks.emit(p);
+  sparks.update(0.6);
+  assert.equal(sparks.geometry.instanceCount, 2, 'only the wrapped prefix and its future birth remain');
+  const version = sparks.stream.version;
+  sparks.update(0.2);
+  assert.equal(sparks.geometry.instanceCount, sparks.capacity, 'a clock rewind can reveal the tail');
+  sparks.update(1);
+  assert.equal(sparks.geometry.instanceCount, 2);
+  assert.equal(sparks.stream.version, version, 'no reupload for time or count changes');
   sparks.dispose();
 });
 
@@ -119,12 +146,12 @@ test('WeaponRibbonPool caps drawn wakes and upload bytes under vfxBudget', () =>
   assert.equal(offLive, 60);
 
   // Clear updateRanges as Three does after upload, then run with budget ON.
-  for (const attr of pool._dynamicAttributes) attr.clearUpdateRanges();
+  pool.stream.clearUpdateRanges();
   pool.setBudgetActive(true);
   pool.update(1 / 60, { x: 0, y: 120, z: 0 });
   assert.equal(pool.live, VFX_BUDGET.ribbonMaxDrawn, 'drawn wakes capped under vfxBudget');
-  // Next frame (after tail clear) uploads only the capped prefix.
-  for (const attr of pool._dynamicAttributes) attr.clearUpdateRanges();
+  // Next frame uploads only the capped prefix.
+  pool.stream.clearUpdateRanges();
   pool.update(1 / 60, { x: 0, y: 120, z: 0 });
   assert.ok(pool.uploadedBytesLastFrame < offBytes * 0.6,
     `uploaded bytes dropped (${offBytes} -> ${pool.uploadedBytesLastFrame})`);

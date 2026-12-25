@@ -54,21 +54,14 @@ export function createPl182FlagTruce() {
   return {
     name: 'plantsPl182',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._accum = 0;
       this._posts = { 0: null, 1: null };   // flag post entity ids by side slot
       this._painters = { 0: [], 1: [] };
       this._painterShift = -1;
       this._truceAnnounced = -1;
       this._broken = null;                  // { until, watcherIds[] }
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('sector:exit', () => this._reset());

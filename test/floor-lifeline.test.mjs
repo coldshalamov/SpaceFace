@@ -26,6 +26,7 @@ import {
 import { swarmRepairAmount } from '../src/systems/swarmSupply.js';
 import { foundryHallFieldSpot, planFoundryHall } from '../src/data/foundryHall.js';
 import { spaceLevelFor } from '../src/data/swarmSpaceLevels.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const HORNET_SLOTS = buildSlotList(SHIPS.find((s) => s.id === 'ship_hornet'));
 
@@ -57,17 +58,6 @@ test('every playable arena carries a repair berth on its outside line, clear of 
     }
   }
 });
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 /** The live owner stack from swarm-floor.test.mjs: survivalArena hosts the floor
  *  director, runSession is the real Scrap purse, ships is the real fitting owner. */

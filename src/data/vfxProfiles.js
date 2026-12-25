@@ -6,7 +6,7 @@
 // src/data/gunFamilies.js), and UI icons (src/ui/icons/itemThumbnails.js) all read this table so
 // eye, ear, icon, and rock cue never disagree.
 
-import { WEAPONS } from './weapons.js';
+import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
 
 // One-based projectile keys in combat draw packets. Keep this wire order stable.
 export const WEAPON_DRAW_VARIANTS = Object.freeze([
@@ -284,12 +284,11 @@ const PROVENANCE_BY_WEAPON_ID = Object.freeze({
  */
 export function pictureForWeapon(weaponId, weaponData = null) {
   const id = String(weaponId || (weaponData && weaponData.id) || '').toLowerCase();
-  const explicit = weaponData && weaponData.impulseProvenance;
-  const provenance = String(explicit || PROVENANCE_BY_WEAPON_ID[id] || '');
-  if (explicit && PROVENANCE_BY_WEAPON_ID[id] && explicit !== PROVENANCE_BY_WEAPON_ID[id]) {
-    return PROVENANCE_PICTURE[explicit] || null;
-  }
-  return PROVENANCE_PICTURE[provenance] || null;
+  return provenancePicture(id, weaponData);
+}
+
+function provenancePicture(id, data) {
+  return PROVENANCE_PICTURE[data?.impulseProvenance || PROVENANCE_BY_WEAPON_ID[id] || ''] || null;
 }
 
 /**
@@ -391,7 +390,6 @@ export const WEAPON_FAMILY_VOICE = Object.freeze({
   tumbler: 'sfx_wpn_tumbler',
 });
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 /**
  * THE weapon classifier — the one place a mount becomes a presentation family.
@@ -418,26 +416,16 @@ export function classifyWeaponFamily(weaponId, weaponData = null, fallbackData =
   const fallback = fallbackData || (weaponId ? WEAPON_BY_ID.get(weaponId) : null) || null;
   const data = weaponData || fallback;
   const id = String(weaponId || (data && data.id) || (fallback && fallback.id) || '').toLowerCase();
-  const tracking = String((data && data.tracking) ?? (fallback && fallback.tracking) ?? '').toLowerCase();
-  const damageType = String(
-    (data && (data.damageType ?? data.dmgType))
-      ?? (fallback && (fallback.damageType ?? fallback.dmgType))
-      ?? '',
-  ).toLowerCase();
-  const continuous = (data && data.continuous) ?? (fallback && fallback.continuous);
-  const projSpeed = (data && data.projSpeed) ?? (fallback && fallback.projSpeed);
-  const mount = (data && data.mount) ?? (fallback && fallback.mount);
-  const impulsePerHit = (data && data.impulsePerHit) ?? (fallback && fallback.impulsePerHit) ?? 0;
-  const intercepts = (data && data.intercepts) ?? (fallback && fallback.intercepts);
   if (id === 'wpn_saucer_death_ray') return DISC_RAY;
   if (id === 'wpn_saucer_annihilator') return DISC_BOLT;
-  const pictured = pictureForWeapon(id, data);
+  const pictured = provenancePicture(id, data);
   if (pictured) return pictured;
   const primitive = (data && data.emergentPrimitive) ?? (fallback && fallback.emergentPrimitive);
   if (primitive && PRIMITIVE_PRESENTATION[primitive]) return PRIMITIVE_PRESENTATION[primitive];
 
   if (id === 'wpn_incinerator_m') return INCINERATOR_PICTURE;
-  if (continuous || projSpeed === Infinity || tracking === 'hitscan') {
+  const tracking = String(data?.tracking ?? fallback?.tracking ?? '').toLowerCase();
+  if ((data?.continuous ?? fallback?.continuous) || (data?.projSpeed ?? fallback?.projSpeed) === Infinity || tracking === 'hitscan') {
     return WEAPON_FAMILY_PRESENTATION.beam;
   }
   // A deployed frame is neither projectile nor beam — its own family.
@@ -447,20 +435,21 @@ export function classifyWeaponFamily(weaponId, weaponData = null, fallbackData =
   if (tracking === 'homing' || id.includes('missile') || id.includes('torpedo') || id.includes('rack')) {
     return id.includes('torpedo') ? WEAPON_FAMILY_PRESENTATION.torpedo : WEAPON_FAMILY_PRESENTATION.missile;
   }
+  const damageType = String(data?.damageType ?? data?.dmgType ?? fallback?.damageType ?? fallback?.dmgType ?? '').toLowerCase();
   if (damageType === 'emp' || damageType === 'ion' || id.includes('emp') || id.includes('disruptor')) {
     return WEAPON_FAMILY_PRESENTATION.emp;
   }
-  if (mount === 'spinal' || id.includes('railgun') || id.includes('lance') || id.includes('driver')) {
+  if ((data?.mount ?? fallback?.mount) === 'spinal' || id.includes('railgun') || id.includes('lance') || id.includes('driver')) {
     return id.includes('siege') ? WEAPON_FAMILY_PRESENTATION.siegeRail : WEAPON_FAMILY_PRESENTATION.rail;
   }
   // The concussion slug is kinetic mechanically but must NOT read as an autocannon tracer —
   // classify the shove guns by their authored momentum (cannons and the seismic gong), keeping
   // the id substring for catalog rows that never declared an impulse.
   if (id.includes('concussion') || id.includes('seismic')
-    || (damageType === 'kinetic' && impulsePerHit >= CONCUSSION_IMPULSE_MIN)) {
+    || (damageType === 'kinetic' && (data?.impulsePerHit ?? fallback?.impulsePerHit ?? 0) >= CONCUSSION_IMPULSE_MIN)) {
     return WEAPON_FAMILY_PRESENTATION.concussion;
   }
-  if (intercepts === true || id.includes('flak')) return WEAPON_FAMILY_PRESENTATION.flak;
+  if ((data?.intercepts ?? fallback?.intercepts) === true || id.includes('flak')) return WEAPON_FAMILY_PRESENTATION.flak;
   if (damageType === 'thermal' || damageType === 'plasma' || id.includes('plasma')) {
     return WEAPON_FAMILY_PRESENTATION.thermal;
   }

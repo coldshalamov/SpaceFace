@@ -19,7 +19,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
-import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_340_COUNTED_EVENT = 'plants:pl340:counted';
 export const PL_340_BANNED_EVENT = 'plants:pl340:banned';
@@ -41,10 +40,7 @@ export const ECHO_COUNT_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /**
  * Pure: the echo's count — remaining service life in hauls, straight off the hull fraction,
@@ -74,43 +70,23 @@ export const pl340EchoCount = {
   name: 'plantsPl340',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._postIdDay = -1;
     this._claps = new Map();       // hullKey -> { day, count, lastTapAt } (bounded)
     this._bannedUntil = new Map(); // hullKey -> dawn simTime (bounded)
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._claps.clear();
     this._bannedUntil.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._claps.clear();
-    this._bannedUntil.clear();
+    this._clearLedger();
     this._drop();
   },
 
@@ -124,10 +100,6 @@ export const pl340EchoCount = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, ECHO_COUNT_TUNING.stationId, true);
-  },
 
   _ensurePost(s, station, now, day) {
     const spawn = this.helpers?.spawnEntity;
@@ -175,16 +147,8 @@ export const pl340EchoCount = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== ECHO_COUNT_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(ECHO_COUNT_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const now = this._now(s);
     const t = ECHO_COUNT_TUNING;
     const day = Math.floor(now / t.MERCY_DAY_S);

@@ -1,3 +1,5 @@
+import { finite } from '../../../core/math.js';
+
 /**
  * Force-language descriptor compiler. FieldForcePresentation owns the true lifecycle,
  * placement and force record; this module rewrites only the picture it supplies to the
@@ -17,8 +19,6 @@ const KIND_WELL = 2;
 const KIND_REPULSOR = 3;
 const KIND_CONE = 4;
 const KIND_SHEET = 5;
-
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 
 function copyDescriptor(values, out) {
   const length = values && Number.isFinite(values.length) ? values.length : 0;

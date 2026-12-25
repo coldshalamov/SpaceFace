@@ -9,14 +9,14 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { indexedShipLikeScan, entityIndexVersion, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { queryLane } from '../core/entityQuery.js';
-import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { normalizeFactionBehaviorProfile } from '../ai/factionBehavior.js';
 import { buildSlotList, makeShipEntitySpec } from './ships.js';
 import { isPersistentCargo, removeCargo } from './cargo.js';
 import { actOnFactionDesk, readFactionDesk } from './factionDesk.js';
 import { lossesFor } from './lossLedger.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import {
   CERES_ACTIVITY_SECTOR_ID,
   ceresActivityPocket,
@@ -82,7 +82,6 @@ function publishPresenceQuiet(state, latched) {
   rt.quietLatched = !!latched;
 }
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const CERES_REFINERY_ACTIVITY = ceresActivityPocket('ceres_refinery_pocket');
 const CERES_REFINERY_TENDER = CERES_REFINERY_ACTIVITY.actorSlots
   .find((slot) => slot.id === 'ceres_refinery_tender');

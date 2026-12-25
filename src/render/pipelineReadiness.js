@@ -5,10 +5,11 @@ import {
 } from './shaderLinkReporter.js';
 export { programWrapperDead, retireScenePipelineReadinessPrograms } from './shaderLinkReporter.js';
 import { flightBindings, useStockProgram } from './programTable.js';
-import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
+import { canonicalizeObjectSurfaceProgramKeys } from './surfaceProgramKeys.js';
 import { materialTextureFault } from './residencyManager.js';
 import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
-import { captureGpuResidencyPass, currentResidencyContextGeneration, touchSubjectOnExactTarget } from './residencyManager.js';
+import { captureGpuResidencyPass, touchSubjectOnExactTarget } from './residencyManager.js';
+import { currentResidencyContextGeneration } from './gpuResidency.js';
 import {
   LEAN_PASS_OFFSCREEN,
   leanDrawProven, previousDrawMap, publishDrawBinding, submittedDrawBinding,
@@ -42,7 +43,6 @@ import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { openingPlanIsCurrent } from './openingSubmissionPlan.js';
-import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
 
@@ -1786,9 +1786,10 @@ export function createSlicedYield(yieldFn, options = {}) {
   const debitGate = typeof options.debitGate === 'function' ? options.debitGate : null;
   let debitArmed = debitGate ? !!debitGate() : true;
   let sliceStarted = now();
+  const due = (tick = now()) => tick - sliceStarted >= sliceMs || !!shouldYield?.(tick - sliceStarted);
   const sliced = async (force = false) => {
     const tick = now();
-    if (force !== true && tick - sliceStarted < sliceMs && !(shouldYield && shouldYield(tick - sliceStarted))) return false;
+    if (force !== true && !due(tick)) return false;
     sliced.yields += 1;
     if (debit && debitArmed) debit(tick - sliceStarted);
     await yieldFn();
@@ -1796,6 +1797,7 @@ export function createSlicedYield(yieldFn, options = {}) {
     if (debitGate) debitArmed = !!debitGate();
     return true;
   };
+  sliced.due = due;
   sliced.yields = 0;
   // A caller that just yielded through another path (a serial-route queue pace) restarts the
   // slice so the next call does not spend a second frame on a slice that already ended.
@@ -2754,6 +2756,10 @@ export async function waitForOpeningGpuResources(state, options = {}) {
   const settleTail = async () => {
     if (options.settleTail !== true || !(state && state.mode === 'loading')) return;
     const tailStarted = ledgerNow();
+    // Only the opening gate drains the scene. A static import here makes every
+    // material readiness check load the full ship, sector and VFX builders.
+    const { settleOpeningCompositionTail } = await import('./precompile.js');
+    if (state.mode !== 'loading') return;
     const tail = await settleOpeningCompositionTail(state);
     if (render) render.openingCompositionTail = tail;
     recordOpeningCookStep(render, 'opening.compositionTail', tailStarted,
@@ -3141,37 +3147,62 @@ function programDraws(subject) {
 
 function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null) {
   const draws = native && subject.traverse ? programDraws(subject) : null;
+  const feedback = native && renderer.compile.selectsDuringTraversal;
   const known = new Set();
-  // Most bodies reuse a linked program and cost nothing to walk: go carefully only while new ones appear.
+  const started = [];
   let first = 0, linkingNow = true;
+  function variants(draw) {
+    const m = draw.material;
+    return m?.transparent && m.side === THREE.DoubleSide && m.forceSinglePass === false ? 2 : 1;
+  }
+  function traverseVisible(visit) {
+    if (subject !== scene) subject.traverseVisible?.(visit);
+  }
   return issueProgramSlices(gl, turn => {
     if (stats) stats.issueTurns++;
     if (!active()) return true;
     let chunk = subject;
     if (draws?.length) {
-      const room = linkRoom(gl, turn);
+      let room = linkRoom(gl, turn);
       if (!room) return 'wait';
-      const limit = Math.min(deviceBudgetRemaining(turn), linkingNow ? Math.max(2, room) : Infinity);
-      let end = first, units = 0;
-      while (end < draws.length) {
-        // A body can be torn down between the call and its turn.
-        const mat = draws[end].material;
-        const cost = mat?.transparent && mat.side === THREE.DoubleSide && mat.forceSinglePass === false ? 2 : 1;
-        if (units + cost > limit) break;
-        units += cost;
-        end++;
+      if (feedback) {
+        // Three selects and records each face synchronously inside visit().
+        // Charge a unit per novel program but only one for eight cache hits.
+        // Still check elapsed CPU time and reserve BOTH faces before a visit.
+        if (variants(draws[first]) > room) return 'wait';
+        if (variants(draws[first]) > deviceBudgetRemaining(turn)) return false;
+        chunk = { traverseVisible, traverse(visit) {
+          let cached = 0;
+          while (first < draws.length) {
+            const cost = variants(draws[first]);
+            if (cost > room || cost > deviceBudgetRemaining(turn)) break;
+            const before = programs.size;
+            visit(draws[first++]);
+            const selected = programs.size - before;
+            room -= selected;
+            if (selected) turn.queries += selected;
+            else if ((cached++ & 7) === 0) turn.queries++;
+          }
+        } };
+      } else {
+        // Older compile adapters report only at batch end.
+        const limit = Math.min(deviceBudgetRemaining(turn), linkingNow ? Math.max(2, room) : Infinity);
+        let end = first, units = 0;
+        while (end < draws.length) {
+          const cost = variants(draws[end]);
+          if (units + cost > limit) break;
+          units += cost;
+          end++;
+        }
+        if (first === end) return false;
+        turn.queries += units;
+        if (first || end < draws.length) {
+          const slice = draws.slice(first, end);
+          chunk = { draws: slice, materials: subject.materials, traverseVisible,
+            traverse(visit) { for (const draw of slice) visit(draw); } };
+        }
+        first = end;
       }
-      if (first === end) return false;
-      turn.queries += units;
-      if (first || end < draws.length) {
-        const slice = draws.slice(first, end);
-        chunk = {
-          draws: slice, materials: subject.materials,
-          traverse(visit) { for (const draw of slice) visit(draw); },
-          traverseVisible(visit) { if (subject !== scene) subject.traverseVisible?.(visit); },
-        };
-      }
-      first = end;
     } else turn.queries++;
 
     // Even a retry can run between two presented frames. Borrow the target
@@ -3185,10 +3216,16 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
       renderer.setRenderTarget?.(target);
       if (native) {
         renderer.compile(chunk, camera, scene, programs);
-        const started = [];
-        for (const program of programs) if (!known.has(program)) { known.add(program); if (typeof program?.isReady === 'function') started.push(program); }
+        started.length = 0;
+        if (known.size !== programs.size) {
+          for (const program of programs) {
+            if (known.has(program)) continue;
+            known.add(program);
+            if (typeof program?.isReady === 'function') started.push(program);
+          }
+        }
         linkingNow = started.length > 0;
-        noteLinksStarted(gl, started);
+        if (linkingNow) noteLinksStarted(gl, started);
       } else {
         const materials = compileWithProgramCapture(renderer, chunk, camera, scene, programs);
         for (const material of materials ?? []) {
@@ -3247,7 +3284,7 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     }
   }
   if (!active()) return superseded;
-  const view = gpuPass ? flightBindings([...missing.keys()], true) : flightBindings(roots, leavesOnly);
+  const view = gpuPass ? flightBindings(missing.keys(), true) : flightBindings(roots, leavesOnly);
   const bind = (bindings, selected, counts = null) => bindings.draws.length
     ? issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
       !!declared || renderer.compile.collectsPrograms, yieldToMain, counts)
@@ -3282,7 +3319,7 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     // original target and finish the stock programs before releasing the cook.
     if (fallbacks.size) {
       const replacements = new Set();
-      await bind(flightBindings([...fallbacks], true), replacements);
+      await bind(flightBindings(fallbacks, true), replacements);
       if (!active()) return;
       if (!replacements.size) throw new Error('Flight recovery did not bind a replacement program');
       await prepare(replacements, true);
@@ -4196,9 +4233,7 @@ function installUnreadyDrawGuard(renderer) {
   // a later material is not ready) must name the look actually on screen. A body that swaps
   // A -> B -> A (hit flash, state swap) draws A plainly again; an identity compare keeps the record
   // on A so an unready C later falls back to A, not B.
-  function recordLeanPresentedMaterial(scene, geometry, material, object, group) {
-    if (!scene || scene.overrideMaterial || scene.userData?.spacefaceFullscreenPass === true
-        || renderer.__sfGraphNormalPass === true) return;
+  function recordPresentedMaterial(geometry, material, object, group) {
     if (object.__sfPresentedMaterialGeometry !== geometry) {
       object.__sfPresentedMaterialGeometry = geometry;
       object.__sfPresentedMaterial = null;
@@ -4207,8 +4242,8 @@ function installUnreadyDrawGuard(renderer) {
     if (group) {
       const groups = (object.__sfPresentedGroupMaterials ??= new WeakMap());
       if (groups.get(group) !== material) groups.set(group, material);
-    } else if (object.__sfPresentedMaterial !== material) {
-      object.__sfPresentedMaterial = material;
+    } else {
+      if (object.__sfPresentedMaterial !== material) object.__sfPresentedMaterial = material;
       if (object.parent?.userData?.asteroidInstanceBody === object) {
         object.__sfPresentedMaterialContext = currentResidencyContextGeneration();
       }
@@ -4251,30 +4286,30 @@ function installUnreadyDrawGuard(renderer) {
     // answered all of them once and its stamp is still exact for this draw.
     const submission = presented && object && material && !renderer.__sfExactTargetTouch;
     if (submission && drawGuardGl?.isContextLost?.()) return undefined;
-    const kind = submission ? leanPassKind(renderer) : 0;
-    const binding = submission && submittedDrawBinding(renderer, object, geometry, material, scene, group, kind);
+    const target = submission ? renderer.getRenderTarget?.() ?? null : null;
+    const kind = leanPassKind(renderer, target);
+    const entry = leanOn && submission && object.__sfLeanProven
+      ? leanDrawProven(renderer, object, geometry, material, kind) : null;
+    const binding = submission && submittedDrawBinding(renderer, object, geometry, material, scene, group, kind, target, entry);
+    const presentedColor = presented && !!scene && !scene.overrideMaterial && scene.userData?.spacefaceFullscreenPass !== true
+      && renderer.__sfGraphNormalPass !== true && !renderer.__sfExactTargetTouch;
     let leanClean = false;
-    if (leanOn && presented && object && material && !renderer.__sfExactTargetTouch) {
-      if (object.__sfLeanProven) {
-        const entry = leanDrawProven(renderer, object, geometry, material, kind);
-        if (entry && binding && binding.program === entry.variants[kind] && !presentedGeometryBlocked(renderer, geometry)) {
-          noteLeanDraw();
-          const leanResult = admitExactTouchProgram
-            ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
-            : inner.call(this, camera, scene, geometry, material, object, group);
-          // Like the guard: only a draw that was actually submitted records presentation.
-          if (leanResult !== false) {
-            if (entry.booked[kind] !== true) bookLeanEntry(entry, kind, geometry, material, object);
-            recordLeanPresentedMaterial(scene, geometry, material, object, group);
-          }
-          return leanResult;
+    if (leanOn && submission) {
+      if (entry && binding && binding.program === entry.variants[kind] && !presentedGeometryBlocked(renderer, geometry)) {
+        noteLeanDraw();
+        const leanResult = admitExactTouchProgram
+          ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
+          : inner.call(this, camera, scene, geometry, material, object, group);
+        // Like the guard: only a draw that was actually submitted records presentation.
+        if (leanResult !== false) {
+          if (entry.booked[kind] !== true) bookLeanEntry(entry, kind, geometry, material, object);
+          if (presentedColor) recordPresentedMaterial(geometry, material, object, group);
         }
+        return leanResult;
       }
       noteGuardedDraw();
       leanClean = true;
     }
-    const presentedColor = presented && !!scene && !scene.overrideMaterial && scene.userData?.spacefaceFullscreenPass !== true
-      && renderer.__sfGraphNormalPass !== true && !renderer.__sfExactTargetTouch;
     const residency = renderer.__sfResidencyManager;
     const gated = presented && !!residency && !renderer.__sfExactTargetTouch;
     if (gated && residency.admitGeometry(object, geometry) === false) {
@@ -4349,7 +4384,7 @@ function installUnreadyDrawGuard(renderer) {
         const fallback = presentedFallbackMaterial(object, geometry, group, material, textureProps);
         // A map-only refit may reuse the same material object. Keep the old
         // uploaded map for this draw only, without reverting the pending refit.
-        const oldMap = textureFault.slot === 'map' && !fallback && previousDrawMap(object, material, kind);
+        const oldMap = textureFault.slot === 'map' && !fallback && previousDrawMap(object, material, kind, group);
         if (oldMap && oldMap !== material.map && object.__sfPresentedMaterialGeometry === geometry
             && (group ? object.__sfPresentedGroupMaterials?.get(group) : object.__sfPresentedMaterial) === material
             && Object.getOwnPropertyDescriptor(material, 'map')?.writable) {
@@ -4512,19 +4547,7 @@ function installUnreadyDrawGuard(renderer) {
       : inner.call(this, camera, scene, geometry, material, object, group);
     // Keep the last successful color material for the same geometry and draw group.
     if (result !== false && presentedColor && object && material) {
-      if (object.__sfPresentedMaterialGeometry !== geometry) {
-        object.__sfPresentedMaterialGeometry = geometry;
-        object.__sfPresentedMaterial = null;
-        object.__sfPresentedGroupMaterials = null;
-      }
-      if (group) {
-        (object.__sfPresentedGroupMaterials ??= new WeakMap()).set(group, material);
-      } else {
-        object.__sfPresentedMaterial = material;
-        if (object.parent?.userData?.asteroidInstanceBody === object) {
-          object.__sfPresentedMaterialContext = currentResidencyContextGeneration();
-        }
-      }
+      recordPresentedMaterial(geometry, material, object, group);
     }
     // The draw just uploaded any missing buffers; record the residency proof so the next
     // frame takes the cheap path and the held-drawable counters see the body as ready.

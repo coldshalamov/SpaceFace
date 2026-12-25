@@ -1,108 +1,30 @@
-import { makeShipEntitySpec } from '../../systems/ships.js';
+import {
+  freshTenderPhysical, TENDER_PHYSICAL, point, TENDER_BODY_ID, CRATES, manifest, pose, clamp,
+  finite, COMMODITIES,
+} from './physicalState.js';
+export { TENDER_BODY_ID, TENDER_PHYSICAL, freshTenderPhysical, normalizeTenderPhysical } from './physicalState.js';
+import { makeShipEntitySpec } from '../../systems/shipSpec.js';
 import { getCombatKernel } from '../../combat/kernel.js';
 import { attachmentBindsOccupant } from '../../combat/attachments.js';
 import { physicsBodyNativeReady, writePhysicsControl, syncDerivedPhysicsMass } from '../../core/physicsAuthority.js';
 import { addCargo, removeCargo, sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
-
-// This module owns only these finite bodies and their berth controls. Flight, Rapier,
-// the combat attachment service, the cargo writer and the save envelope remain authoritative.
-export const TENDER_BODY_ID = 'pro:salvageTender:morrowlight';
-export const TENDER_PHYSICAL = Object.freeze({
-  owner: 'salvageTender', sectorId: 'sector_helios_prime', radius: 24, mass: 90,
-  hullMax: 160, initialHull: 68, disabledHull: 24, serviceRange: 110,
-  towRange: 150, secureSpeed: 8, rescueDistance: 60, rescueRadius: 55,
-  awayShelterRange: 900, rackRange: 95,
-});
+import { jsonClone } from '../../core/jsonTree.js';
+import { distXZOrInfinity } from '../../core/math.js';
 
 export function tenderServiceOwner(ctx) {
   const yard = ctx.registry?.get?.('stationServices');
   return typeof yard?._applyJobDelta === 'function' ? yard : null;
 }
 
-const CRATES = Object.freeze([
-  Object.freeze({ key: 'initial', name: 'Morrowlight emergency locker', offset: [170, 80], scrap: 6, electronics: 3, fuel: 2 }),
-  Object.freeze({ key: 'outer', name: 'Broken shift repair crate', offset: [650, -230], scrap: 10, electronics: 5, fuel: 3 }),
-  Object.freeze({ key: 'deep', name: 'Old survey expedition chest', offset: [-1000, 480], scrap: 14, electronics: 7, fuel: 3 }),
-]);
-const COMMODITIES = ['cmdty_scrap_metal', 'cmdty_salvage_electronics', 'cmdty_fuel_cells'];
 // One in-flight supply transfer per live state, fenced across adapter instances.
 const transferStates = new WeakSet();
-const validSector = v => typeof v === 'string' && /^sector_[a-z0-9_]+$/.test(v);
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const point = (p, fallback = { x: 0, z: 0 }) => ({ x: clamp(finite(p?.x, fallback.x), -1e8, 1e8), z: clamp(finite(p?.z, fallback.z), -1e8, 1e8) });
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
+
 const speed = e => Math.hypot(finite(e?.vel?.x), finite(e?.vel?.z));
 const relativeSpeed = (a, b) => Math.hypot(finite(a?.vel?.x) - finite(b?.vel?.x), finite(a?.vel?.z) - finite(b?.vel?.z));
-const clone = v => JSON.parse(JSON.stringify(v));
 const refusal = reason => ({ ok: false, reason });
-const pose = (e, fallback) => ({ ...point(e?.pos || e, fallback), vx: clamp(finite(e?.vel?.x, finite(e?.vx)), -1e5, 1e5),
-  vz: clamp(finite(e?.vel?.z, finite(e?.vz)), -1e5, 1e5), rot: finite(e?.rot), spin: clamp(finite(e?.angVel, finite(e?.spin)), -100, 100) });
-const crateId = key => `pro:salvageTender:crate:${key}`;
-const manifest = (id, quantities) => ({ manifestId: `${id}:manifest`, ownerId: TENDER_BODY_ID,
-  ownerName: 'Morrowlight', totalQty: quantities.reduce((a, b) => a + b, 0),
-  lines: COMMODITIES.map((commodityId, i) => ({ commodityId, qty: quantities[i] })).filter(l => l.qty > 0) });
+
 const crateMass = cargo => 12 + (cargo?.lines || []).reduce((sum, line) => sum + line.qty
   * (line.commodityId === 'cmdty_scrap_metal' ? 0.9 : line.commodityId === 'cmdty_salvage_electronics' ? 0.4 : 0.6), 0);
-
-export function freshTenderPhysical({ sectorId = TENDER_PHYSICAL.sectorId, anchor = { x: 1090, z: 120 } } = {}) {
-  const origin = point(anchor);
-  return {
-    schema: 1, sectorId: validSector(sectorId) ? sectorId : TENDER_PHYSICAL.sectorId,
-    mode: 'secured', disabled: false, anchor: origin, rescueOrigin: { ...origin },
-    rescueBerth: { x: origin.x + 110, z: origin.z }, rackId: null,
-    tender: { id: TENDER_BODY_ID, spawned: false, status: 'present', hull: TENDER_PHYSICAL.initialHull,
-      pose: { ...origin, vx: 0, vz: 0, rot: 0, spin: 0 } },
-    recovery: CRATES.map(c => ({ id: crateId(c.key), key: c.key, name: c.name,
-      spawned: false, status: 'loose', hull: 80,
-      pose: { x: origin.x + c.offset[0], z: origin.z + c.offset[1], vx: 0, vz: 0, rot: 0, spin: 0 },
-      manifest: manifest(crateId(c.key), [c.scrap, c.electronics, c.fuel]), rackAttachmentId: null,
-    })),
-  };
-}
-
-/** Detached and bounded save record. Missing crates in an existing save stay lost, never refill. */
-export function normalizeTenderPhysical(raw) {
-  if (!raw || typeof raw !== 'object' || raw.schema !== 1) return freshTenderPhysical();
-  const out = freshTenderPhysical({ sectorId: raw.sectorId, anchor: raw.rescueOrigin || raw.anchor });
-  out.anchor = point(raw.anchor, out.anchor);
-  out.rescueOrigin = point(raw.rescueOrigin, out.rescueOrigin);
-  out.rescueBerth = point(raw.rescueBerth, out.rescueBerth);
-  out.mode = raw.mode === 'released' ? 'released' : 'secured';
-  out.disabled = raw.disabled === true;
-  const t = raw.tender;
-  const validTenderRecord = t?.id === TENDER_BODY_ID && typeof t.spawned === 'boolean';
-  out.tender.spawned = !validTenderRecord || t.spawned === true;
-  out.tender.status = !validTenderRecord || t.status === 'missing' ? 'missing' : 'present';
-  out.tender.pose = pose(t?.pose, out.tender.pose);
-  out.tender.hull = clamp(finite(t?.hull, TENDER_PHYSICAL.initialHull), 1, TENDER_PHYSICAL.hullMax);
-  if (out.tender.hull <= TENDER_PHYSICAL.disabledHull) out.disabled = true;
-  const entries = Array.isArray(raw.recovery) ? raw.recovery : [];
-  for (const record of out.recovery) {
-    const matches = entries.filter(c => c?.id === record.id && c?.key === record.key);
-    if (matches.length !== 1) { record.status = 'lost'; record.manifest = manifest(record.id, [0, 0, 0]); continue; }
-    const c = matches[0], source = CRATES.find(x => x.key === record.key);
-    record.spawned = c.spawned === true;
-    record.status = ['loose', 'racked', 'empty', 'lost'].includes(c.status) ? c.status : 'lost';
-    record.pose = pose(c.pose, record.pose);
-    record.hull = clamp(finite(c.hull, 80), 0, 80);
-    const limits = [source.scrap, source.electronics, source.fuel];
-    const lines = Array.isArray(c.manifest?.lines) ? c.manifest.lines : [];
-    const quantities = COMMODITIES.map((id, i) => {
-      const matching = lines.filter(l => l?.commodityId === id);
-      return matching.length === 1 ? clamp(Math.floor(finite(matching[0].qty)), 0, limits[i]) : 0;
-    });
-    record.manifest = manifest(record.id, quantities);
-    if (!record.manifest.totalQty && record.status !== 'lost') record.status = 'empty';
-    record.rackAttachmentId = typeof c.rackAttachmentId === 'string' && c.rackAttachmentId.length < 96 ? c.rackAttachmentId : null;
-  }
-  const racked = out.recovery.filter(c => c.status === 'racked' && c.id === raw.rackId);
-  out.rackId = racked.length === 1 ? racked[0].id : null;
-  for (const c of out.recovery) if (c.status === 'racked' && c.id !== out.rackId) {
-    c.status = 'loose'; c.rackAttachmentId = null;
-  }
-  return out;
-}
 
 function isOwnedBody(e, id) {
   return !!e && e.alive !== false && e.data?.persistenceOwner === TENDER_PHYSICAL.owner
@@ -134,8 +56,7 @@ export function createTenderPhysical(ctx) {
   // Read-only is an explicit save-projection option, never the gameplay default: it
   // shares every identity check below but must not add/delete a binding or mark the
   // live record. Any missing/lost result lands on the caller's projected record.
-  const byIdentity = (row, id, { readOnly = false } = {}) => {
-    const record = recordFor(row, id);
+  const byRecord = (record, readOnly = false, id = record?.id) => {
     // Once the original custody is lost, copied public markers cannot reopen it on a
     // later lookup. Only a new run or the explicit save restore boundary replaces this row.
     if (!record || record.status === 'missing' || record.status === 'lost') return null;
@@ -160,6 +81,7 @@ export function createTenderPhysical(ctx) {
     if (!readOnly) bindings.set(id, { entity, generation: entity.occupantGeneration });
     return entity;
   };
+  const byIdentity = (row, id) => byRecord(recordFor(row, id), false, id);
   const kernel = () => getCombatKernel(ctx);
   const attachments = () => kernel().attachments;
   const nativeReady = entity => {
@@ -200,7 +122,7 @@ export function createTenderPhysical(ctx) {
       const candidate = { x: origin.x + x, z: origin.z + z };
       const blocked = (state.entityList || []).some(e => e?.alive !== false && e.collides !== false
         && e.pos && (e.physicsBody || ['station', 'asteroid', 'ship', 'payload', 'wreck', 'prop'].includes(e.type))
-        && distance(candidate, e.pos) < Math.max(0, finite(e.radius), finite(e.data?.collisionRadius)) + 17);
+        && distXZOrInfinity(candidate, e.pos) < Math.max(0, finite(e.radius), finite(e.data?.collisionRadius)) + 17);
       if (!blocked) { record.pose.x = candidate.x; record.pose.z = candidate.z; return true; }
     }
     return false;
@@ -250,7 +172,7 @@ export function createTenderPhysical(ctx) {
     } else {
       spec.data.salvageTenderCrateId = record.id;
       spec.data.authoredPayloadAssetId = 'pod_cargo_container';
-      spec.data.cargoManifest = clone(record.manifest);
+      spec.data.cargoManifest = jsonClone(record.manifest);
       spec.data.towable = true;
     }
     return spec;
@@ -258,7 +180,7 @@ export function createTenderPhysical(ctx) {
 
   function spawn(row, record, isTender) {
     if (restoring || !activeSector(row) || record.status === 'missing' || record.status === 'lost' || record.status === 'empty') return null;
-    const existing = byIdentity(row, record.id);
+    const existing = byRecord(record);
     if (existing) return existing;
     if (record.status === 'missing' || record.status === 'lost') return null;
     // SaveSystem owns reconstruction of every already-published persistent body. A
@@ -276,9 +198,9 @@ export function createTenderPhysical(ctx) {
   function capture(row, { readOnly = false } = {}) {
     const p = physical(row); if (!p) return;
     for (const record of [p.tender, ...p.recovery]) {
-      const e = byIdentity(row, record.id, { readOnly }); if (!e) continue;
+      const e = byRecord(record, readOnly); if (!e) continue;
       record.pose = pose(e); record.hull = e.hull;
-      if (record !== p.tender && e.data.cargoManifest) record.manifest = clone(e.data.cargoManifest);
+      if (record !== p.tender && e.data.cargoManifest) record.manifest = jsonClone(e.data.cargoManifest);
     }
   }
 
@@ -301,24 +223,44 @@ export function createTenderPhysical(ctx) {
     return spawn(row, physical(row).tender, true);
   }
   function recoveryBodies(row) {
-    return physical(row)?.recovery.map(r => byIdentity(row, r.id)).filter(Boolean) || [];
+    const bodies = [];
+    if (physical(row)) for (const record of row.physical.recovery) {
+      const body = byRecord(record);
+      if (body) bodies.push(body);
+    }
+    return bodies;
   }
-  function spawnRecovery(row) {
+  // Resolve every binding in authored order, including out-of-range crates.
+  // A lost original still needs its terminal stamp. Equal distances keep the first.
+  function nearestRecovery(row, pos, range) {
+    let nearest = null, best = Infinity;
+    if (physical(row)) for (const record of row.physical.recovery) {
+      const e = byRecord(record);
+      if (!e || !(e.data.cargoManifest?.totalQty > 0 || row.owned)) continue;
+      const d = distXZOrInfinity(pos, e.pos);
+      if (d <= range && d < best) { nearest = e; best = d; }
+    }
+    return nearest;
+  }
+  function spawnRecovery(row, out = []) {
     currentRow = row;
-    if (!physical(row) || restoring) return [];
-    return physical(row).recovery.map(r => spawn(row, r, false)).filter(Boolean);
+    if (physical(row) && !restoring && activeSector(row)) for (const record of row.physical.recovery) {
+      const body = spawn(row, record, false);
+      if (body) out?.push(body);
+    }
+    return out;
   }
   function canSecure(row) {
     const p = physical(row), e = byIdentity(row, TENDER_BODY_ID), pilot = player();
     if (!p || !e || !pilot || restoring || !activeSector(row)) return refusal('tender_unavailable');
     if (!nativeReady(e) || !nativeReady(pilot)) return refusal('waiting_for_physics');
-    if (distance(pilot.pos, e.pos) > TENDER_PHYSICAL.towRange) return refusal('close_to_tender');
+    if (distXZOrInfinity(pilot.pos, e.pos) > TENDER_PHYSICAL.towRange) return refusal('close_to_tender');
     if (speed(e) > TENDER_PHYSICAL.secureSpeed || relativeSpeed(e, pilot) > TENDER_PHYSICAL.secureSpeed) return refusal('slow_the_tender');
     if (!row.owned) {
       if (!row.rescueAccepted) return refusal('accept_recovery_first');
       if (!lineBetween(pilot, e)) return refusal('original_tender_needs_your_massline');
-      if (distance(e.pos, p.rescueOrigin) < TENDER_PHYSICAL.rescueDistance) return refusal('tow_clear_of_wreckage');
-      if (distance(e.pos, p.rescueBerth) > TENDER_PHYSICAL.rescueRadius) return refusal('tow_to_marked_berth');
+      if (distXZOrInfinity(e.pos, p.rescueOrigin) < TENDER_PHYSICAL.rescueDistance) return refusal('tow_clear_of_wreckage');
+      if (distXZOrInfinity(e.pos, p.rescueBerth) > TENDER_PHYSICAL.rescueRadius) return refusal('tow_to_marked_berth');
     } else if (p.mode === 'released' && !lineBetween(pilot, e)) {
       return refusal('reconnect_your_massline_to_secure');
     }
@@ -329,7 +271,7 @@ export function createTenderPhysical(ctx) {
     const p = physical(row), e = byIdentity(row, TENDER_BODY_ID), pilot = player();
     if (!p || !e || !pilot || restoring || !activeSector(row)) return refusal('tender_unavailable');
     if (!row.owned && !row.rescueAccepted) return refusal('accept_recovery_first');
-    if (distance(pilot.pos, e.pos) > TENDER_PHYSICAL.towRange) return refusal('close_to_tender');
+    if (distXZOrInfinity(pilot.pos, e.pos) > TENDER_PHYSICAL.towRange) return refusal('close_to_tender');
     if (!nativeReady(e) || !nativeReady(pilot)) return refusal('waiting_for_physics');
     let line = lineBetween(pilot, e);
     if (!line) {
@@ -378,7 +320,7 @@ export function createTenderPhysical(ctx) {
     const r = p?.recovery.find(c => c.id === e?.data?.worldRecordId);
     if (!r || byIdentity(row, r.id) !== e || !pilot || !['loose', 'racked'].includes(r.status)) return refusal('original_crate_unavailable');
     if (!nativeReady(e) || !nativeReady(pilot)) return refusal('waiting_for_physics');
-    if (distance(pilot.pos, e.pos) > 75 || relativeSpeed(e, pilot) > TENDER_PHYSICAL.secureSpeed) return refusal('match_crate_speed_within_75');
+    if (distXZOrInfinity(pilot.pos, e.pos) > 75 || relativeSpeed(e, pilot) > TENDER_PHYSICAL.secureSpeed) return refusal('match_crate_speed_within_75');
     if (!(e.data.cargoManifest?.totalQty > 0)) return refusal('crate_empty');
     return { ok: true, bodyId: e.id, sourceId: r.id };
   }
@@ -409,7 +351,7 @@ export function createTenderPhysical(ctx) {
         const accepted = Math.min(requested, slotFitFor(state, line.commodityId));
         if (!accepted) continue;
         line.qty -= accepted; before.totalQty -= accepted;
-        r.manifest = clone(before); publishMass();
+        r.manifest = jsonClone(before); publishMass();
         // Use the canonical writer directly, not an injectable callback that can
         // throw after crediting the hold and hide whether a transfer happened.
         addCargo(state, line.commodityId, accepted, { kind: 'salvage', sourceId: r.id });
@@ -437,7 +379,7 @@ export function createTenderPhysical(ctx) {
       || e?.occupantGeneration !== generation || !Number.isInteger(generation) || generation <= 0
       || !['loose', 'racked'].includes(r.status) || physical(row).mode !== 'secured') return refusal('original_crate_unavailable');
     if (![home, pilot, e].every(nativeReady)) return refusal('waiting_for_physics');
-    if (distance(pilot.pos, home.pos) > 100 || distance(pilot.pos, e.pos) > 75 || distance(e.pos, home.pos) > 95
+    if (distXZOrInfinity(pilot.pos, home.pos) > 100 || distXZOrInfinity(pilot.pos, e.pos) > 75 || distXZOrInfinity(e.pos, home.pos) > 95
       || relativeSpeed(pilot, home) > 8 || relativeSpeed(e, home) > 8 || speed(home) > 8) return refusal('bring_pod_alongside_home');
     const m = e.data.cargoManifest, line = Array.isArray(m?.lines) ? m.lines.find(l => l.commodityId === 'cmdty_scrap_metal') : null;
     if (m?.ownerId !== TENDER_BODY_ID || m.manifestId !== `${sourceId}:manifest` || m.sealed || line?.sealed
@@ -465,7 +407,7 @@ export function createTenderPhysical(ctx) {
       const job = { type: 'repair', deliveredHull: 0, deliveredArmor: 0, meta: { shares: { hull: 1, armor: 0 } } };
       yard._applyJobDelta({ ...state, playerId: home.id }, job, q.amount);
       if (!(job.deliveredHull > 0)) return refusal('repair_not_delivered');
-      line.qty--; m.totalQty--; r.manifest = clone(m);
+      line.qty--; m.totalQty--; r.manifest = jsonClone(m);
       const mass = crateMass(m); e.mass = mass;
       syncDerivedPhysicsMass(e, mass, mass * e.radius * e.radius * 0.4, e.radius);
       // Re-enable the repaired original before callback-time save/prompt readers.
@@ -493,7 +435,7 @@ export function createTenderPhysical(ctx) {
       || !Number.isInteger(generation) || generation <= 0 || e.occupantGeneration !== generation
       || !['loose', 'empty', 'racked'].includes(r.status)) return refusal('original_crate_unavailable');
     if (!nativeReady(e) || !nativeReady(pilot)) return refusal('waiting_for_physics');
-    if (distance(pilot.pos, e.pos) > 75 || relativeSpeed(e, pilot) > TENDER_PHYSICAL.secureSpeed) return refusal('match_crate_speed_within_75');
+    if (distXZOrInfinity(pilot.pos, e.pos) > 75 || relativeSpeed(e, pilot) > TENDER_PHYSICAL.secureSpeed) return refusal('match_crate_speed_within_75');
     const index = COMMODITIES.indexOf(commodityId), spec = CRATES.find(c => c.key === r.key);
     if (index < 0 || !spec) return refusal('unsupported_supply');
     const capacity = [spec.scrap, spec.electronics, spec.fuel][index];
@@ -507,7 +449,7 @@ export function createTenderPhysical(ctx) {
     if (transferStates.has(state)) return refusal('transfer_busy');
     const quote = restockQuote(row, bodyId, generation, sourceId, commodityId); if (!quote.ok) return quote;
     const e = state.entities.get(bodyId), r = recordFor(row, sourceId);
-    const before = clone(e.data.cargoManifest), priorStatus = r.status;
+    const before = jsonClone(e.data.cargoManifest), priorStatus = r.status;
     transferStates.add(state);
     try {
       // Publish the destination before the canonical cargo owner emits its post-debit
@@ -516,14 +458,14 @@ export function createTenderPhysical(ctx) {
       const quantities = COMMODITIES.map(id => before.lines.find(l => l.commodityId === id)?.qty || 0);
       quantities[COMMODITIES.indexOf(commodityId)]++;
       const next = manifest(sourceId, quantities);
-      e.data.cargoManifest = next; r.manifest = clone(next);
+      e.data.cargoManifest = next; r.manifest = jsonClone(next);
       if (r.status === 'empty') r.status = 'loose';
       const mass = crateMass(next); e.mass = mass;
       syncDerivedPhysicsMass(e, mass, mass * e.radius * e.radius * 0.4, e.radius);
       const removed = removeCargo(state, commodityId, 1);
       if (removed !== 1) {
         // A zero removal emits no cargo event, so this rollback has no observer.
-        e.data.cargoManifest = before; r.manifest = clone(before); r.status = priorStatus;
+        e.data.cargoManifest = before; r.manifest = jsonClone(before); r.status = priorStatus;
         const oldMass = crateMass(before); e.mass = oldMass;
         syncDerivedPhysicsMass(e, oldMass, oldMass * e.radius * e.radius * 0.4, e.radius);
         return refusal('supply_debit_refused');
@@ -538,7 +480,7 @@ export function createTenderPhysical(ctx) {
     if (!r || r.status !== 'loose' || byIdentity(row, r.id) !== e || !home || !pilot) return refusal('original_crate_unavailable');
     if (p.rackId) return refusal('rack_occupied');
     if (p.mode !== 'secured' || p.disabled) return refusal('secure_working_tender_first');
-    if (distance(e.pos, home.pos) > TENDER_PHYSICAL.rackRange || distance(pilot.pos, home.pos) > TENDER_PHYSICAL.serviceRange
+    if (distXZOrInfinity(e.pos, home.pos) > TENDER_PHYSICAL.rackRange || distXZOrInfinity(pilot.pos, home.pos) > TENDER_PHYSICAL.serviceRange
       || relativeSpeed(e, home) > 8) return refusal('bring_crate_slowly_to_rack');
     if (!nativeReady(e) || !nativeReady(home)) return refusal('waiting_for_physics');
     const existing = attachments().listForEntity(e.id).filter(l => l.state === 'active');
@@ -560,7 +502,7 @@ export function createTenderPhysical(ctx) {
     if (!r || p.rackId !== r.id || byIdentity(row, r.id) !== e) return refusal('crate_not_in_rack');
     const home = byIdentity(row, TENDER_BODY_ID), pilot = player();
     if (!nativeReady(home) || !nativeReady(e)) return refusal('waiting_for_physics');
-    if (distance(pilot?.pos, home?.pos) > TENDER_PHYSICAL.serviceRange) return refusal('return_to_tender_to_release');
+    if (distXZOrInfinity(pilot?.pos, home?.pos) > TENDER_PHYSICAL.serviceRange) return refusal('return_to_tender_to_release');
     const expected = attachments().get(r.rackAttachmentId), line = lineBetween(home, e);
     if (expected?.state === 'active') {
       if (line !== expected || line.controlMode !== 'salvage_tender_rack') return refusal('rack_constraint_not_ready');
@@ -572,7 +514,7 @@ export function createTenderPhysical(ctx) {
 
   function syncTenderProtection(row, e) {
     const p = physical(row);
-    const sheltered = !activeSector(row) || distance(player()?.pos, e.pos) > TENDER_PHYSICAL.awayShelterRange;
+    const sheltered = !activeSector(row) || distXZOrInfinity(player()?.pos, e.pos) > TENDER_PHYSICAL.awayShelterRange;
     if (p.disabled && e.hull > TENDER_PHYSICAL.disabledHull) p.disabled = false;
     e.flags.invuln = sheltered || p.disabled;
     return sheltered;
@@ -581,11 +523,11 @@ export function createTenderPhysical(ctx) {
   function step(dt, row) {
     currentRow = row;
     if (restoring || !physical(row)) return;
-    const p = physical(row), e = byIdentity(row, TENDER_BODY_ID), pilot = player();
+    const p = physical(row), e = byIdentity(row, TENDER_BODY_ID);
     if (!e) return;
     const sheltered = syncTenderProtection(row, e);
     for (const record of p.recovery) {
-      const cargo = byIdentity(row, record.id);
+      const cargo = byRecord(record);
       if (cargo) cargo.flags.invuln = row.owned === true && record.id === p.rackId && sheltered;
     }
     p.tender.hull = e.hull;
@@ -603,7 +545,7 @@ export function createTenderPhysical(ctx) {
     }
     const r = p.recovery.find(c => c.id === p.rackId);
     if (r) {
-      const crate = byIdentity(row, r.id), line = lineBetween(e, crate);
+      const crate = byRecord(r), line = lineBetween(e, crate);
       const expected = attachments().get(r.rackAttachmentId);
       const awaitingNativeLine = expected?.state === 'active' && expected.controlMode === 'salvage_tender_rack'
         && crate && expected.ownerId === e.id && expected.targetId === crate.id
@@ -634,7 +576,9 @@ export function createTenderPhysical(ctx) {
   }
   function destroy(row) {
     capture(row);
-    for (const e of readTenderPhysicalBodies(state).recovery.concat(findTenderBody(state) || [])) {
+    const { tender, recovery } = readTenderPhysicalBodies(state);
+    if (tender) recovery.push(tender);
+    for (const e of recovery) {
       retired.add(e); helpers.removeEntity?.(e.id, { immediate: true, reason: 'salvage_tender_reset' });
     }
     bindings.clear(); currentRow = null; restoring = false; transferStates.delete(state);
@@ -679,7 +623,7 @@ export function createTenderPhysical(ctx) {
     nativeReady, hasPlayerLine: row => lineBetween(player(), byIdentity(row, TENDER_BODY_ID)),
     beginTow, cancelTow, canSecure, secure, step, capture, captureProjected, afterRestore, shelve, destroy,
     handleDamage, isDisabled: row => physical(row)?.disabled === true,
-    spawnRecovery, recoveryBodies, canUnload, unloadRecovery, podPatchQuote, patchFromRecovery, restockQuote, restockRecovery, stowRecovery, releaseRecovery,
+    spawnRecovery, recoveryBodies, nearestRecovery, canUnload, unloadRecovery, podPatchQuote, patchFromRecovery, restockQuote, restockRecovery, stowRecovery, releaseRecovery,
     dispose(row) { destroy(row); for (const off of subscriptions) if (typeof off === 'function') off(); subscriptions.length = 0; },
   };
 }

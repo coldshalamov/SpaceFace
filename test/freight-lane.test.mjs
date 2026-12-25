@@ -28,19 +28,9 @@ import {
   FREIGHT_HOLD_TICKS,
 } from '../src/systems/freightLane.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
+import { makeFields } from './helpers/cryoFields.mjs';
 
 const DT = 1 / 60;
-
-function makeFields() {
-  const live = new Map();
-  return {
-    registerEnvironmental(spec) { live.set(spec.id, spec); return spec; },
-    registerExternal(spec) { return this.registerEnvironmental(spec); },
-    unregisterExternal(id) { return live.delete(id); },
-    updateExternal(id, patch) { const row = live.get(id); if (row) Object.assign(row, patch); return row || null; },
-    hasExternal(id) { return live.has(id); },
-  };
-}
 
 function boot({ wave = FREIGHT_DEBUT_WAVE, published = false, beforeUpdate = null } = {}) {
   const state = createGameState(7);
@@ -655,4 +645,27 @@ test('Q04: Cryo rider is excluded on cold and published paths while the control 
     assert.ok(run.controlImpulses > 0, `${label}: control hull is shoved out of the lane`);
     assert.equal(run.controlHull, 100, `${label}: unplaced Swarm enemy takes no hull damage from the lane`);
   }
+});
+
+test('a freight contact can put a second hull in the path of a later container this tick', t => {
+  const h = boot({ published: true });
+  t.after(() => h.destroy());
+  h.state.tick = FREIGHT_FIRST_DEPART_S * 60 - 1;
+  h.tick();
+  const members = h.freightMembers().sort((a, b) => a.data.freightIndex - b.data.freightIndex);
+  assert.equal(members.length, FREIGHT_STRING_COUNT);
+  const lead = members[0], tail = members.at(-1);
+  const hull = pos => h.spawn({ pos, mass: 200, radius: 6, hull: 100, hullMax: 100, collides: true });
+  const first = hull(tail.pos), next = hull({ x: -1000, z: -1000 });
+  const touched = [];
+  h.bus.on('freight:contact', ({ targetId, containerId }) => {
+    if (targetId !== first.id && targetId !== next.id) return;
+    touched.push([targetId, containerId]);
+    if (targetId === first.id) {
+      Object.assign(next.pos, lead.pos);
+      syncStepSpatialQuery(h.state, DT);
+    }
+  });
+  h.tick();
+  assert.deepEqual(touched, [[first.id, tail.id], [next.id, lead.id]]);
 });

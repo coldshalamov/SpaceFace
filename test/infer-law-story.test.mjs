@@ -18,27 +18,7 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
 import { voiceArbiter, isCriticalSquelchLine } from '../src/ui/voiceArbiter.js';
 import { BINDINGS, emitVoiceDismissFromBinding } from '../src/ui/bindings.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    emitLog: log,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      handlers.set(evt, list.filter((h) => h !== fn));
-    },
-    emit(evt, payload) {
-      log.push({ evt, payload });
-      for (const fn of handlers.get(evt) || []) fn(payload);
-      return true;
-    },
-  };
-}
+import { dockLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function claimBody(id, name) {
   return {

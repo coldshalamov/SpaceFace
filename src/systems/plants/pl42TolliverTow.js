@@ -1,6 +1,7 @@
 // PL-42 Tolliver's tow — Tolliver hauling a ship whose pilot is still in the seat and not quiet
 // about it. Help the tower, help the towed, or stay out of it.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL42_TOLLIVER_EVENT = 'plants:pl42:helpedTolliver';
@@ -27,11 +28,7 @@ export const pl42TolliverTow = {
   name: 'plants42',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._tolliverId = null;
     this._towedId = null;
@@ -39,10 +36,7 @@ export const pl42TolliverTow = {
     this._resolved = false;
     this._nextComplainAt = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('tether:cut', (p) => this._onCut(p));
     on('tether:broken', (p) => this._onCut(p));
   },
@@ -133,8 +127,7 @@ export const pl42TolliverTow = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

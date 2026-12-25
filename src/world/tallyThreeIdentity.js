@@ -1,7 +1,7 @@
 import {ensurePhysicsBodySpec} from '../core/physicsAuthority.js';
 import {TALLY_THREE as T,tallyThreeSource} from '../data/tallyThree.js';
 import {TALLY_THREE_RADIUS,tallyThreePhysicalBody} from '../data/tallyThreeBody.js';
-import {makeShipEntitySpec} from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 let authoredMassCache;
 function authoredMass(){if(authoredMassCache===undefined)authoredMassCache=makeShipEntitySpec(T.assessorShipId).mass;return authoredMassCache;}
 const clone=v=>v==null?v:JSON.parse(JSON.stringify(v));

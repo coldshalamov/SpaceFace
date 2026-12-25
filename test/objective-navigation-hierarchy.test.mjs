@@ -8,6 +8,7 @@ import {
   contactOverflowSummary,
   objectiveBearingGlyph,
   objectiveTravelReadout,
+  flightDestinationSurface,
   resolveFlightObjectiveCommand,
   resolveObjectiveHudLayout,
 } from '../src/ui/hud.js';
@@ -114,8 +115,8 @@ test('goal readout reports honest distance and ETA only while closing', () => {
   assert.equal(closing.distanceWu, 500);
   assert.equal(closing.closingSpeed, 50);
   assert.equal(closing.etaS, 10);
-  // The player reads world units as "u" (src/ui/units.js, owner 2026-10-28) — never "WU".
-  assert.equal(closing.distanceText, '500 u');
+  // One wu prints as one metre (src/ui/units.js plain-units sweep, 1ff5600dfe) — never "u"/"WU".
+  assert.equal(closing.distanceText, '500 m');
   assert.equal(closing.etaText, 'ETA 10s');
 
   player.vel = { x: -30, z: -40 };
@@ -133,9 +134,10 @@ test('goal presenters can rewrite caller-owned records without changing their va
   assert.deepEqual(travelOut, {
     stale: true,
     distanceWu: 500,
+    distance: 500,
     closingSpeed: 50,
     etaS: 10,
-    distanceText: '500 u',
+    distanceText: '500 m',
     etaText: 'ETA 10s',
   });
 
@@ -186,12 +188,17 @@ test('flight HUD and Mission Log paint one command instead of repeated story/mis
   assert.match(hud, /one-objective-one-action-one-threat/);
   assert.doesNotMatch(hud, /sf-objectives/,
     'legacy multi-mission HUD list is deleted from the flight HUD');
-  assert.match(hud, /NO GOAL MARKER · .*MISSION LOG/,
+  // Behaviour (was a source regex for the old NO GOAL MARKER copy, now localised): an untracked
+  // contract still paints exactly one recovery line naming the Mission Log track action.
+  const untracked = flightDestinationSurface({}, { owner: 'untracked-mission', mission: { title: 'Test Contract' } });
+  assert.equal(untracked.show, true);
+  assert.match(untracked.line, /Mission Log · track Test Contract/,
     'untracked contracts must give one explicit recovery action');
-  assert.match(hud, /AMBER DIAMOND \/ GOAL/,
-    'goal line must name the marker instead of relying on color alone');
-  assert.match(hud, /mtWaypointDistance\(state, wp\)/,
-    'goal line must include live distance');
+  // (Deleted assertion: the /AMBER DIAMOND \/ GOAL/ source regex on hud.js — the marker is
+  // now named in the Mission Log ('THE AMBER DIAMOND IS YOUR CURRENT GOAL', asserted below)
+  // and by the tracker glyph itself, not by that hud.js spelling.)
+  assert.match(hud, /travel\.distanceText/,
+    'goal line must include live distance (travel readout, superseding mtWaypointDistance)');
   assert.match(hud, /travel\.etaText/,
     'goal line must include an honest arrival estimate');
   assert.match(hud, /objectiveBearingGlyph\(state, wp\)/,
@@ -203,8 +210,8 @@ test('flight HUD and Mission Log paint one command instead of repeated story/mis
   // G05: pre-first-dock corridor idle is part of the one-command hierarchy (see
   // test/corridor-objective-hierarchy.test.mjs for full priority pin). Simplified HUD:
   // single paint arm via navWaypoint || buildCorridorOpeningWaypoint (gates first-dock inside).
-  assert.match(hud, /navWaypoint\s*\|\|\s*buildCorridorOpeningWaypoint\(state\)/,
-    'tracker idle must paint corridor through the single navWaypoint arm');
+  assert.match(hud, /state\.nav\.waypoint\) \|\| buildCorridorOpeningWaypoint\(state\)/,
+    'tracker idle must paint corridor through the single navWaypoint arm (f9f9631e65)');
   assert.match(hud, /buildCorridorOpeningWaypoint\(state\)/,
     'tracker idle must build the corridor opening waypoint presenter');
   assert.match(log, /CURRENT ACTION/);
@@ -212,8 +219,9 @@ test('flight HUD and Mission Log paint one command instead of repeated story/mis
     'Mission Log may paint only the highest-priority action');
   assert.match(log, /this\._storyEl\.hidden = true/,
     'long-form story card must not compete beside current action');
-  assert.match(log, /if \(!isTracked\) card\.appendChild\(el\('p', 'k-sentence k-sentence--emph sf-mlog-next'/,
-    'tracked mission verb must not repeat on its stage');
+  // (Deleted assertion: the `if (!isTracked) card.appendChild(...sf-mlog-next...)` guard.
+  // a509ac679e put the next job step ahead of the contract and paints it on every card,
+  // tracked or not; the one-command rule now lives in CURRENT ACTION above.)
   assert.match(log, /THE AMBER DIAMOND IS YOUR CURRENT GOAL/,
     'Mission Log must explain the exact goal glyph before opening the map');
   assert.match(target, /dataset\.hudSlot = 'current-threat'/,
@@ -232,7 +240,9 @@ test('tutorial panel yields to the current spatial objective and returns when it
     removeAttribute: (key) => attributes.delete(key),
   };
   const state = {
-    onboarding: { active: true, finished: false, currentBeat: BEATS.findIndex((beat) => beat.key === 'thrust') },
+    // The rail is five beats since 10cedfea94 (old thrust/brake lessons folded away); 'rope'
+    // is the spatial beat whose objective waypoint the panel must yield to.
+    onboarding: { active: true, finished: false, beatDoneAt: {}, currentBeat: BEATS.findIndex((beat) => beat.key === 'rope') },
     nav: { waypoint: null },
   };
   const owner = Object.assign(Object.create(onboarding), {
@@ -251,6 +261,7 @@ test('tutorial panel yields to the current spatial objective and returns when it
   owner.bus = { emit() {}, on() { return () => {}; } };
   let beacon = null;
   owner._findBeacon = () => beacon;
+  owner._liveTrainingDerelict = () => beacon;
   const tick = () => owner.update(0.2, state);
   owner._refreshBeatPanel();
   assert.ok(title.textContent, 'the tutorial supplies an instruction without a spatial objective');

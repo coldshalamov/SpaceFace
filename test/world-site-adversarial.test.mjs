@@ -5,24 +5,9 @@ import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { mining } from '../src/systems/mining.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { routeLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const SITE_ID = 'world_site_helios_relay';
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload || {});
-    },
-  };
-}
 
 function harness() {
   const bus = makeBus();

@@ -9,9 +9,9 @@ import { automation } from '../src/systems/automation.js';
 import { OUTPOSTS } from '../src/data/automation.js';
 import { CLAIM_REFINERY_RECIPES, MATERIAL_RECIPE_BY_GOOD } from '../src/data/sites.js';
 import { BODY_SPECIALIZATION_BY_ID } from '../src/data/claimableBodies.js';
-import { SECTORS } from '../src/data/sectors.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { stepContinuousRecipe } from '../src/systems/siteProduction.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const LAWFUL = 'sector_helios_prime';
 const IRON = 'cmdty_ore_iron';
@@ -21,22 +21,6 @@ const REFINED = 'cmdty_refined_metals';
 const OUTPOST_DEF = OUTPOSTS.find((o) => o.id === 'outpost_refinery');
 
 // ── harness (same shape as al-long-4-one-works) ─────────────────────────────────────────────
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeEconomyStub(priceTable = {}) {
   return {

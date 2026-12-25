@@ -7,16 +7,17 @@
 // right intel panel, and an expanded canvas price history & prediction chart.
 import { planTradeLoad } from '../../economy/tradePlanning.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
-import { economyBaseEqForSize, economySpotPriceForRole } from '../../systems/economy.js';
-import { massLoadFactor } from '../../systems/ships.js';
+import { economyBaseEqForSize, economySpotPriceForRole } from '../../systems/economyReadModel.js';
+import { massLoadFactor } from '../../systems/shipSpec.js';
 import { stationSurchargeWaiverActive } from '../../systems/factions.js';
 import { escapeHtml } from '../comms.js';
 import { summarizeDemandDrivers } from '../demandDriverSummary.js';
 import { quoteProvenance } from '../marketIntelligence.js';
 import { laneSetNavWaypoint } from '../../core/simLaneCommands.js';
 import { SECTORS } from '../../data/sectors.js';
-import { effectiveSectorFor } from '../../systems/sectorSim.js';
-import { isUnsellableCargo, sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
+import { effectiveSectorFor } from '../../systems/sectorForecast.js';
+import { isUnsellableCargo, sellableCargoQuantity } from '../../systems/cargoReservations.js';
+import { slotFitFor } from '../../systems/cargoHold.js';
 import { formatCount } from '../numberFormat.js';
 
 const STATION_SECTOR = new Map();

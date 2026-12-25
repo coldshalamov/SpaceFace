@@ -7,7 +7,7 @@ export {
   DOCK_ORBIT_RADIUS_MULT, DOCK_ORBIT_STEP_DEG, dockOrbitWaypoint,
   applyAutoTargetHelmProfile, resolveAutopilotTarget,
 } from '../core/flight/flightPresentationReads.js';
-import { consumeCeresBreakerControl, publishCeresWorkfleetActuation } from './ceresWorkfleet.js';
+import { consumeCeresBreakerControl, publishCeresWorkfleetActuation, ceresWorkfleetCarrierResuming } from './ceresWorkfleet.js';
 import { isPlayerSaucer } from '../data/saucer.js';
 import { SOLSTICE } from '../data/solstice.js';
 import { saucerVelocity } from '../core/flight/saucerControl.js';
@@ -40,17 +40,18 @@ import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../co
 import { heftOf } from '../combat/hullTricks.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
-import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
+import { createPropulsionRuntime, rendezvousCommand, stepCraftDrive } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
-import { entityNeedsFlightStep } from '../world/activityRuntime.js';
+import { entityNeedsFlightStep } from '../world/activityAdmission.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { breakHomingLocks } from './countermeasures.js';
 import { enemyTellJobFor } from '../data/enemyJobs.js';
+import { clampNumber, finite, positive } from '../core/math.js';
 
 // Coordinated banking: roll follows the ACTUAL turn state (yaw rate × forward speed), not the
 // stick. A ship carving at speed rolls into the turn like an aircraft; the same ship pivoting
@@ -209,7 +210,7 @@ function ensureBreakRoll(entity) {
 export function breakRollDistance(entity) {
   const width = finite(entity && entity.radius, 0) * 2;
   const wanted = width > 0 ? width * BREAK_ROLL_TUNING.distanceHullWidths : BREAK_ROLL_TUNING.distanceMinWu;
-  return clamp(wanted, BREAK_ROLL_TUNING.distanceMinWu, BREAK_ROLL_TUNING.distanceMaxWu);
+  return clampNumber(wanted, BREAK_ROLL_TUNING.distanceMinWu, BREAK_ROLL_TUNING.distanceMaxWu);
 }
 
 /**
@@ -235,7 +236,7 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
     // the helm's owning device (the move stick's raw sideways travel or the touch thumb), so a full sideways flick crosses 0.9 whatever the hull angle. Never the
     // blended turnIntent: aim-steering, autopilots, assists and bots write that, and a
     // controller flickering across the threshold would roll the ship by accident.
-    const side = clamp(finite(rawInput.breakStickX, 0), -1, 1);
+    const side = clampNumber(finite(rawInput.breakStickX, 0), -1, 1);
     if (Math.abs(side) < BREAK_ROLL_TUNING.rearmThreshold) bag.armed = false;
     if (!bag.armed && Math.abs(side) >= BREAK_ROLL_TUNING.flickThreshold) {
       bag.armed = true;
@@ -309,24 +310,38 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
  * missiles locks them — sideways away from the incoming round. Returns the break direction,
  * or 0 when no break is owed. Marks the one use on return.
  */
-export function tryRushBreakDir(state, entity, playerId) {
+export function tryRushBreakDir(state, entity, playerId, pass = null) {
   if (!state || !entity || entity.alive === false || playerId == null) return 0;
   // Job first: most fighters are not Rushers and must not gain a break-roll bag (or a
   // projectile scan) for the check.
   if (enemyTellJobFor(entity.data) !== 'rush') return 0;
   const bag = ensureBreakRoll(entity);
   if (bag.rushUsed) return 0;
-  const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList || [];
+  const projectiles = state.entityIndex?.projectiles || state.entityList || [];
+  // Every rusher asks about the same pilot. Narrow the projectile roster once
+  // per uninterrupted flight pass, preserving the first valid lock in order.
+  const missiles = pass ? pass.missiles : [];
+  if (!pass || pass.source !== projectiles || pass.count !== projectiles.length || pass.owner !== playerId) {
+    missiles.length = 0;
+    for (const p of projectiles) {
+      if (p?.type === 'projectile' && p.alive && p.data?.kind === 'missile'
+        && (p.data.ownerId ?? p.ownerId) === playerId) missiles.push(p);
+    }
+    if (pass) {
+      pass.source = projectiles;
+      pass.count = projectiles.length;
+      pass.owner = playerId;
+    }
+  }
   let threat = null;
-  for (const p of projectiles) {
-    if (!p || p.type !== 'projectile' || !p.alive) continue;
+  for (const p of missiles) {
     const d = p.data;
-    if (!d || d.kind !== 'missile' || d.targetId !== entity.id) continue;
+    if (d.targetId !== entity.id) continue;
     // A stale round still naming a dead occupant's id is not a lock on this hull.
     if (d.targetGeneration != null && entity.occupantGeneration != null
       && d.targetGeneration !== entity.occupantGeneration) continue;
-    const ownerId = d.ownerId != null ? d.ownerId : p.ownerId;
-    if (ownerId === playerId) { threat = p; break; }
+    threat = p;
+    break;
   }
   if (!threat) return 0;
   bag.rushUsed = true;
@@ -373,7 +388,9 @@ const BURN_WALL_MASS_RATIO = 4;
 const BURN_WALL_CLOSING_WU_S = 60;
 const BURN_BLEED_S = 0.5; // a finished burn is back at the hull's own top speed this soon
 const NEUTRAL_INPUT = Object.freeze({ moveX: 0, moveZ: 0, turnIntent: 0, boost: false, brake: false });
-const SG02_INPUT_DT = 1 / 60;   // fixed-step fallback for normalizeCraftInput's slew
+const SG02_INPUT_DT = 1 / 60;
+const BANK_IN_STEP = 1 - Math.exp(-BANK_RESPONSE * SG02_INPUT_DT);
+const BANK_OUT_STEP = 1 - Math.exp(-BANK_RETURN * SG02_INPUT_DT);
 
 // SF-012 swept-hull advisory (PB-HAND-A): publication policy for the hand-flown slide telemetry.
 // The geometry lives in flightTelemetry (computeSweptHullAdvisory, pure); this adapter only
@@ -407,9 +424,8 @@ export const flightV3 = {
     // Swept-hull advisory face latch (SF-012): which advisory state the bus last saw. Derived
     // publication state only — never saved, never sim-authoritative.
     this._sweptHull = { active: false, contactId: null, sliding: false, emittedAt: -Infinity };
-    // Player-only. NPC steps overwrite _driveAuthority; the instrument must not
-    // unscale the player's request by the last NPC's drive.
-    this._playerDriveAuthority = null;
+    // Pilot authority is used by both the boost impulse and the instruments.
+    this._driveAuthority = null;
     this._diag = {
       version: 3,
       shipId: null,
@@ -542,7 +558,7 @@ export const flightV3 = {
         this._cancelPlayerBoost(player);
         cancelPhaseBlink(player);
       }
-      const raw = active ? state.input : neutralInput();
+      const raw = active ? state.input : NEUTRAL_INPUT;
       this._stepCraft(player, raw, dt, state, true);
       // Emit boost start/stop on the TRUE transition. _stepCraft set flags.boosting to the
       // resource-gated value; re-deriving it from raw input would desync audio/VFX when energy
@@ -558,6 +574,9 @@ export const flightV3 = {
       this._clearSwingCommit();
     }
 
+    const pass = this._npcFlightPass ??= { missiles: [] };
+    pass.slew = npcInputSlew(dt);
+    pass.source = pass.environment = pass.assist = null;
     for (const entity of flightCraftCandidates(state)) {
       if (!entity || entity.id === state.playerId || entity.alive === false) continue;
       if (entity.type !== 'ship' && entity.type !== 'drone') continue;
@@ -567,72 +586,58 @@ export const flightV3 = {
       if (entity.data && (entity.data.wakeHaulerOf || entity.data.ridingContainerId != null)) continue;
       // Abstract/dormant/aggregate stay under catch-up unless a wake carries intent.
       if (!entityNeedsFlightStep(entity)) continue;
-      const ceresControl=consumeCeresBreakerControl(entity,state);
-      if(ceresControl){writePhysicsControl(entity,ceresControl);publishCeresWorkfleetActuation(entity,ceresControl,state.tick,state);continue;}
-      if (!npcFlightNeedsCommand(entity)) continue;
+      const ceresControl = consumeCeresBreakerControl(entity, state);
+      if (ceresControl) {
+        writePhysicsControl(entity, ceresControl);
+        publishCeresWorkfleetActuation(entity, ceresControl, state.tick, state);
+        pass.source = pass.environment = pass.assist = null;
+        continue;
+      }
+      if (ceresWorkfleetCarrierResuming(entity, state)) continue;
+      const intent = entity.data?.intent;
+      if (!npcDriveRequested(entity, intent)) continue;
       const helm = npcFlightHelmOwner(entity, state, this.helpers);
       // A gripped or dead hull keeps its momentum: no authorised drive computes or writes.
       if (helm === 'none') continue;
-      const intent = entity.data && entity.data.intent;
-      // AI-owned hulls are driven once by the maneuver port after this phase; flight still
-      // advances their shared hull side effects (resources, bank, saved runtime) but does
-      // not write a competing control. SIM-34: that same-step resolution rides into
-      // stepPropulsion as maneuverOwned, so the discarded force solve is skipped there
-      // instead of computed and thrown away here.
-      const writeControl = helm === 'intent';
-      if (intent) this._stepCraft(entity, intent, dt, state, false, writeControl);
-      else this._stepCraft(entity, neutralInput(), dt, state, false, writeControl);
+      stepNpcDrive(this, entity, intent || NEUTRAL_INPUT, dt, state, helm === 'intent', pass);
     }
+    pass.source = null;
+    pass.missiles.length = 0;
 
     this._diag.tickMs = Math.max(0, perfNow() - t0);
     if (player) this._publishPlayerDiagnostics(player, state);
   },
 
   _stepCraft(entity, rawInput, dt, state, isPlayer, writeControl = true) {
-    const saucer = isPlayer && isPlayerSaucer(entity);
-    if (saucer && rawInput?.blocked) rawInput = neutralInput();
-    const resolvedProfile = resolvePropulsionProfile(entity, state);
-    const baseProfile = isPlayer
-      ? applyFeelEnvelope(resolvedProfile, hullIdFromEntity(entity), entity.flightClass)
-      : resolvedProfile;
+    if (!isPlayer) return stepNpcDrive(this, entity, rawInput, dt, state, writeControl);
+    const saucer = isPlayerSaucer(entity);
+    if (saucer && rawInput?.blocked) rawInput = NEUTRAL_INPUT;
+    const baseProfile = applyFeelEnvelope(resolvePropulsionProfile(entity, state), hullIdFromEntity(entity), entity.flightClass);
     const runtime = propulsionRuntime(entity, baseProfile);
-    let input = normalizeCraftInput(entity, rawInput, runtime, state, isPlayer, dt,
-      isPlayer ? _stepInputPlayer : _stepInputNpc);
-    const gridHeld = isPlayer && raceGridHolding(state);
-    const tether = isPlayer && state.player && state.player.tether;
-    let profile = isPlayer && state.input?.autoFire
-      ? applyAutoTargetHelmProfile(baseProfile)
-      : baseProfile;
+    const gridHeld = raceGridHolding(state);
+    let input = playerDriveInput(entity, rawInput, runtime, state, gridHeld);
+    const tether = state.player?.tether;
+    let profile = state.input?.autoFire ? applyAutoTargetHelmProfile(baseProfile) : baseProfile;
     let autopilot = null;
-    if (isPlayer) {
-      if (gridHeld) stopAutopilot(this, state, 'race-grid');
-      else autopilot = resolveAutopilotInput(this, entity, rawInput, input, dt, state, profile);
-      if (autopilot && autopilot.input) {
-        input = autopilot.input;
-      }
-      this._syncPlayerFlightMode(state, autopilot);
-    }
+    if (gridHeld) stopAutopilot(this, state, 'race-grid');
+    else autopilot = resolveAutopilotInput(this, entity, rawInput, input, dt, state, profile);
+    if (autopilot?.input) input = autopilot.input;
+    this._syncPlayerFlightMode(state, autopilot);
 
     // Hero maneuvers publish bounded V3 inputs only. The choreography owner cannot write a
     // pose or velocity; its life- and tick-bound packet is consumed here before propulsion.
-    const maneuverIntent = isPlayer && !saucer ? state.heroManeuverRuntime?.heroManeuverIntent : null;
-    const heroManeuverActive = !!(maneuverIntent && maneuverIntent.version === 1
-      && maneuverIntent.tick === state.tick
-      && maneuverIntent.playerId === entity.id
-      && maneuverIntent.occupantGeneration === entity.occupantGeneration);
-    const pinballBoostRequest = isPlayer && !saucer ? state.heroManeuverRuntime?.heroManeuverBoost : null;
-    const pinballBoostActive = !!(pinballBoostRequest && pinballBoostRequest.version === 1
-      && pinballBoostRequest.tick === state.tick
-      && pinballBoostRequest.playerId === entity.id
-      && pinballBoostRequest.occupantGeneration === entity.occupantGeneration
-      && pinballBoostRequest.suppressBoost === true);
+    const maneuvers = !saucer && state.heroManeuverRuntime;
+    const maneuverIntent = maneuvers?.heroManeuverIntent;
+    const heroManeuverActive = currentManeuver(maneuverIntent, entity, state);
+    const pinballBoostRequest = maneuvers?.heroManeuverBoost;
+    const pinballBoostActive = currentManeuver(pinballBoostRequest, entity, state)
+      && pinballBoostRequest.suppressBoost === true;
     if (heroManeuverActive) {
-      input.throttle = clamp(finite(maneuverIntent.throttle), -1, 1);
-      input.strafe = clamp(finite(maneuverIntent.strafe), -1, 1);
+      input.throttle = clampNumber(finite(maneuverIntent.throttle), -1, 1);
+      input.strafe = clampNumber(finite(maneuverIntent.strafe), -1, 1);
       // HARMONY-FIX 7 (R23): the maneuver owns throttle, strafe and boost; the nose stays the
       // pilot's (input.turn is left exactly as the pilot's own stick made it).
       input.boost = maneuverIntent.boost === true;
-      input.boostPressed = input.boost && !this._prevBoost;
       input.brake = false;
       input.travelDrive = undefined;
       input.velocityVectoring = false;
@@ -642,280 +647,158 @@ export const flightV3 = {
       // A fitted Pinball Rush owns the Boost hold/release gesture for this exact hull life and
       // tick. Ordinary steering remains live; only the competing boost/dash path is suppressed.
       input.boost = false;
-      input.boostPressed = false;
     }
 
-    // Player boost/dash subsystem (port of the retired legacy controller). Runs before
-    // stepPropulsion so the resource-gated boost state feeds the propulsion kernel's thrust
-    // scaling, and so the dash impulse is queued through physics authority this tick.
-    // While the flight computer owns the boost key (autopilot cruise),
-    // tap-dash detection is suppressed: a machine "tapping" Shift must never fire a dash.
-    let resultSlot = _craftResults.get(entity);
-    if (!resultSlot || resultSlot.generation !== entity.occupantGeneration || resultSlot.player !== isPlayer) {
-      // A pilot change must not carry over the previous helm's presentation fields.
-      resultSlot = { generation: entity.occupantGeneration, player: isPlayer, drive: {} };
-      _craftResults.set(entity, resultSlot);
-    }
-    // Normalize once here. The physics publisher measures its own channels when
-    // needed. The helm combines live drive health and ionization in this craft's slot.
-    // One drive authority resolver (combat damage, ionization, safe shutdown, removed drive,
-    // swarm ride/cover phases); the AI maneuver port applies the same channels at submission.
-    const driveAuthority = composeEntityDriveAuthority(
-      entity, state, state.tick, resultSlot.drive,
-    );
-    // A committed diver (inf-well-dive) flies its approach THROUGH the room's pull: no drive
-    // authority is cut — the commit is the trick, thrust through the well arrives hot and
-    // bent — but while the hull is still outside the grip, translation answers the stamped
-    // well center: turn onto the dive bearing under a committed throttle floor, guns still on
-    // the pilot (NPC aim is not this record's business). Inside the grip the ordinary closing
-    // intent resumes and the field's own acceleration shapes the slingshot. swarmElites owns
-    // the record's life under the same run gates as the ride and cover; flight only reads it.
-    const dive = entity.data?.swarmDive;
-    if (!isPlayer && dive && dive.life === (entity.occupantGeneration ?? null)
-      && state.entities?.get(entity.id) === entity && state.tick < dive.until
-      && (entity.data.swarmAffix === 'diver' || entity.data.swarmAffix2 === 'diver')
-      && run?.kind === 'survival' && run.ruleset === 'swarm'
-      && (run.phase === 'active' || run.phase === 'cleanup')
-      && entity.pos && Number.isFinite(dive.cx) && Number.isFinite(dive.cz)) {
-      const wellDx = dive.cx - entity.pos.x;
-      const wellDz = dive.cz - entity.pos.z;
-      if (Math.hypot(wellDx, wellDz) > dive.radius * SWARM_DIVE_GRIP_FRAC) {
-        const diveBearing = Math.atan2(wellDz, wellDx);
-        const diveErr = wrapAngle(diveBearing - entity.rot);
-        input.turn = clamp(diveErr * SWARM_DIVE_TURN_GAIN, -1, 1);
-        if (input.throttle < SWARM_DIVE_THROTTLE_FLOOR) input.throttle = SWARM_DIVE_THROTTLE_FLOOR;
-        input.brake = false;
-      }
-    }
-    this._driveAuthority = driveAuthority;
-    if (isPlayer) this._playerDriveAuthority = driveAuthority;
+    const resultSlot = driveSlot(entity, state, true, runtime);
+    const driveAuthority = this._driveAuthority = resultSlot.drive;
     const body = bodySnapshotInto(entity, profile, _stepBody);
-    const orbitAnchor = isPlayer && tether && tether.targetId != null && state.entities
+    const orbitAnchor = tether && tether.targetId != null && state.entities
       && typeof state.entities.get === 'function'
       ? state.entities.get(tether.targetId)
       : null;
-    let orbitAssist = null;
-    let boosting = input.boost;
-    if (isPlayer) {
-      // A hull whose signature locks its thrust burns along the line it was lit on. The pilot's own
-      // stick picks that line (dead stick means the nose); brake, autopilot and heroics never do.
-      const thrustHeading = entity.data?.derived?.signature?.lockThrust === true
-        && !saucer && !input.brake && !heroManeuverActive && !autopilot?.active
-        ? commandedHeading(entity, input) : null;
-      orbitAssist = stepAnchorRelativeOrbitAssist({
-        host: body, anchor: orbitAnchor, tether, input, profile,
-        strength: state.settings?.gameplay?.orbitAssistStrength,
-        controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
-          || !playerFlightControlsActive(state, entity)
-          || (thrustHeading != null && input.boost && !(entity.boost?._burnCdT > 0)),
-      });
-      if (orbitAssist.active) input = orbitAssist.input;
+    // A hull whose signature locks its thrust burns along the line it was lit on. The pilot's own
+    // stick picks that line (dead stick means the nose); brake, autopilot and heroics never do.
+    const thrustHeading = entity.data?.derived?.signature?.lockThrust === true
+      && !saucer && !input.brake && !heroManeuverActive && !autopilot?.active
+      ? commandedHeading(entity, input) : null;
+    const orbitAssist = stepAnchorRelativeOrbitAssist({
+      host: body, anchor: orbitAnchor, tether, input, profile,
+      strength: state.settings?.gameplay?.orbitAssistStrength,
+      controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
+        || !playerFlightControlsActive(state, entity)
+        || (thrustHeading != null && input.boost && !(entity.boost?._burnCdT > 0)),
+    });
+    if (orbitAssist.active) input = orbitAssist.input;
 
-      const autoBoost = !!(autopilot && autopilot.active);
-      // Veil Step (mod_veil_step → derived.phaseBlink) replaces the thruster boost.
-      // Shift throws a shadow ahead and the release puts the hull there. The
-      // capacitor still refills through the boost machine, with the key forced
-      // off so a dash impulse and the afterburner cannot also fire.
-      const veil = !saucer && !autoBoost && !pinballBoostActive
-        && !!(entity.data && entity.data.derived && entity.data.derived.phaseBlink);
-      let veilBusy = false;
-      if (veil) {
-        const phase = stepPhaseBlink({
-          entity,
-          held: !!(rawInput && rawInput.boost),
-          dt,
-          state,
-          bus: this.bus,
-          now: finite(state && state.simTime, 0),
-        });
-        veilBusy = !!(phase && phase.busy);
-        input.boost = false;
-      }
-      // Input owns the latch. Read its published state before stepping boost so an engaged burn
-      // does not also regenerate the same capacitor in this tick; the burn debit below is the
-      // only new consumer and remains player-only.
-      const requestedTravelBurn = state && state.input && state.input.travelDrive
-        && state.input.travelDrive.state === 'engaged';
-      const wasBurning = Number.isFinite(entity.boost?._burnDir);
-      boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
-        swing: orbitAssist.active ? orbitAssist.telemetry : null,
-        swingRoom: orbitAssist.active && profile.family === DRIVE_FAMILIES.REACTION
-          ? orbitDriveHeadroom(orbitAssist.telemetry, profile, true) : Infinity,
-        suppressDash: autoBoost || veil || saucer || pinballBoostActive,
-        suppressRegen: requestedTravelBurn || veilBusy,
-        thrustHeading,
-        braking: input.brake,
+    const autoBoost = !!(autopilot && autopilot.active);
+    // Veil Step (mod_veil_step → derived.phaseBlink) replaces the thruster boost.
+    // Shift throws a shadow ahead and the release puts the hull there. The
+    // capacitor still refills through the boost machine, with the key forced
+    // off so a dash impulse and the afterburner cannot also fire.
+    const veil = !saucer && !autoBoost && !pinballBoostActive
+      && !!(entity.data && entity.data.derived && entity.data.derived.phaseBlink);
+    let veilBusy = false;
+    if (veil) {
+      const phase = stepPhaseBlink({
+        entity,
+        held: !!(rawInput && rawInput.boost),
+        dt,
+        state,
+        bus: this.bus,
+        now: finite(state && state.simTime, 0),
       });
-      if (pinballBoostActive && typeof pinballBoostRequest.dashRequestId === 'string') {
-        const accepted = this._triggerDash(entity, normalizeBoostResource(entity), state,
-          pinballBoostRequest.dashScale);
-        const runtime = state.flightRuntime || (state.flightRuntime = {});
-        runtime.heroManeuverDashReceipt = {
-          requestId: pinballBoostRequest.dashRequestId,
-          tick: state.tick,
-          playerId: entity.id,
-          occupantGeneration: entity.occupantGeneration,
-          accepted,
-          reason: accepted ? null : 'dash_drive_or_energy_unavailable',
-        };
-      }
-      input.boost = boosting;
-      if (Number.isFinite(entity.boost._burnDir)) {
-        input.thrustHeading = entity.boost._burnDir;
-        input.throttle = 1;
-        input.strafe = 0;
-        input.aimSteered = true;   // the nose owes the path nothing while the burn owns it
-      }
-      // Boost shaping, coalesced: the four former per-condition profile spreads
-      // (up to four fresh profile objects per boosting solve) now compute the same
-      // sequential values into scalars — each step still applies
-      // positive(current, 1) * factor in the same order with the same operands —
-      // and spread at most once. Values and final profile identity behaviour
-      // (one fresh object when any shaping applies, base profile otherwise) are
-      // unchanged; only the intermediate discarded objects are gone.
-      let shapedAccelMult;
-      let shapedSpeedMult = profile.boostSpeedMult;
-      let speedShaped = false;
-      if (boosting && finite(state && state.simTime, 0) < finite(entity.boost && entity.boost._overshootUntil, 0)) {
-        // F6: boost onset overshoots its accel mult for ~0.2 s — the kick after the dash impulse.
-        shapedAccelMult = positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT;
-      }
-      // FB-054: a fitted burner's topSpeedPct lifts the boost speed cap while the run is live.
-      const burnerTopSpeedPct = finite(entity.boost && entity.boost.topSpeedPct, 0);
-      if (boosting && burnerTopSpeedPct > 0) {
-        shapedSpeedMult = positive(shapedSpeedMult, 1) * (1 + burnerTopSpeedPct);
-        speedShaped = true;
-      }
-      // The lantern may stream out before the charge expires.
-      if (boosting && entity.flags?.lumenCharged
-          && finite(state && state.simTime, 0) < finite(entity.flags.lumenChargeUntil, 0)) {
-        shapedSpeedMult = positive(shapedSpeedMult, 1) * SOLSTICE.chargeSpeedMult;
-        speedShaped = true;
-      }
-      // OVH-01c1 juggernaut_run_up — each unbroken second of boost raises the cap by 20 %
-      // of base top speed, ×2 at 5 s; a broken boost drops the bonus. The counter rides a
-      // runtime field like the dash/veil state above — never serialized — so a run without
-      // the node never writes it at all.
-      if (pilotHas(state, 'juggernaut_run_up')) {
-        entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS, 0) + dt : 0;
-        if (boosting && entity._pilotRunUpS > 0) {
-          shapedSpeedMult = positive(shapedSpeedMult, 1)
-            * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
-          speedShaped = true;
-        }
-      }
-      if (shapedAccelMult !== undefined || speedShaped) {
-        const patch = {};
-        if (shapedAccelMult !== undefined) patch.boostAccelMult = shapedAccelMult;
-        if (speedShaped) patch.boostSpeedMult = shapedSpeedMult;
-        profile = { ...profile, ...patch };
-      }
-      applyMasslineFlightModifiers(input, state, this._masslineSlingUntil, this._dashEarnedUntil, this._launchEarnedUntil);
-      // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
-      // player-only shaping seam like the feel envelope: NPC intents never carry the key, so their
-      // kernel results are unchanged. Off while a rope is live (the rope owns the swing and the
-      // orbit assist rewrites `turn`) and under autopilot, so the experiment touches hand-flown
-      // flight only. `settings.gameplay.velocityVectoring`: absent/true = the band defaults,
-      // false = off, object = rate overrides for the lab.
-      const vectoringSetting = state && state.settings && state.settings.gameplay
-        ? state.settings.gameplay.velocityVectoring
-        : undefined;
-      input.velocityVectoring = vectoringSetting !== false
-        && !(autopilot && autopilot.active)
-        && !(tether && tether.active === true)
-        ? (vectoringSetting == null ? true : vectoringSetting)
-        : false;
-      // The manual unvectored cruise governor still has to steer a held thrusting turn.
-      // Keep this player-only: a rope and the flight computer own their own turn contracts.
-      input.unvectoredCruiseSteering = vectoringSetting === false
-        && !(autopilot && autopilot.active)
-        && !(tether && tether.active === true);
-      if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
-      if (wasBurning && !Number.isFinite(entity.boost._burnDir)) entity.boost._burnBleed = 0;
-      if (entity.boost._burnBleed != null) {
-        stepBurnBleed(entity, body, input, positive(profile.combatSpeed, positive(entity.maxSpeed, 0)),
-          !!(tether && tether.active) || boosting || heroManeuverActive, dt);
-      }
+      veilBusy = !!(phase && phase.busy);
+      input.boost = false;
     }
-
+    // Input owns the latch. Read its published state before stepping boost so an engaged burn
+    // does not also regenerate the same capacitor in this tick; the burn debit below is the
+    // only new consumer and remains player-only.
+    const requestedTravelBurn = travelBurnEngaged(state);
+    const wasBurning = Number.isFinite(entity.boost?._burnDir);
+    const boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
+      swing: orbitAssist.active ? orbitAssist.telemetry : null,
+      swingRoom: orbitAssist.active && profile.family === DRIVE_FAMILIES.REACTION
+        ? orbitDriveHeadroom(orbitAssist.telemetry, profile, true) : Infinity,
+      suppressDash: autoBoost || veil || saucer || pinballBoostActive,
+      suppressRegen: requestedTravelBurn || veilBusy,
+      thrustHeading,
+      braking: input.brake,
+    });
+    if (pinballBoostActive && typeof pinballBoostRequest.dashRequestId === 'string') {
+      const accepted = this._triggerDash(entity, normalizeBoostResource(entity), state,
+        pinballBoostRequest.dashScale);
+      const runtime = state.flightRuntime || (state.flightRuntime = {});
+      runtime.heroManeuverDashReceipt = {
+        requestId: pinballBoostRequest.dashRequestId,
+        tick: state.tick,
+        playerId: entity.id,
+        occupantGeneration: entity.occupantGeneration,
+        accepted,
+        reason: accepted ? null : 'dash_drive_or_energy_unavailable',
+      };
+    }
+    input.boost = boosting;
+    if (Number.isFinite(entity.boost._burnDir)) {
+      input.thrustHeading = entity.boost._burnDir;
+      input.throttle = 1;
+      input.strafe = 0;
+      input.aimSteered = true;   // the nose owes the path nothing while the burn owns it
+    }
+    profile = boostProfile(profile, entity, state, dt, boosting);
+    applyMasslineFlightModifiers(input, state, this._masslineSlingUntil, this._dashEarnedUntil, this._launchEarnedUntil);
+    // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
+    // player-only shaping seam like the feel envelope: NPC intents never carry the key, so their
+    // kernel results are unchanged. Off while a rope is live (the rope owns the swing and the
+    // orbit assist rewrites `turn`) and under autopilot, so the experiment touches hand-flown
+    // flight only. `settings.gameplay.velocityVectoring`: absent/true = the band defaults,
+    // false = off, object = rate overrides for the lab.
+    const vectoringSetting = state && state.settings && state.settings.gameplay
+      ? state.settings.gameplay.velocityVectoring
+      : undefined;
+    input.velocityVectoring = vectoringSetting !== false
+      && !(autopilot && autopilot.active)
+      && !(tether && tether.active === true)
+      ? (vectoringSetting == null ? true : vectoringSetting)
+      : false;
+    // The manual unvectored cruise governor still has to steer a held thrusting turn.
+    // Keep this player-only: a rope and the flight computer own their own turn contracts.
+    input.unvectoredCruiseSteering = vectoringSetting === false
+      && !(autopilot && autopilot.active)
+      && !(tether && tether.active === true);
+    if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
+    if (wasBurning && !Number.isFinite(entity.boost._burnDir)) entity.boost._burnBleed = 0;
+    if (entity.boost._burnBleed != null) {
+      stepBurnBleed(entity, body, input, positive(profile.combatSpeed, positive(entity.maxSpeed, 0)),
+        !!(tether && tether.active) || boosting || heroManeuverActive, dt);
+    }
     let orbitSwingScale = 1;
-    if (isPlayer) {
-      this._liveSwingCommit(entity, state, rawInput, input);
-      if (orbitAssist.active) {
-        orbitSwingScale = orbitSwingThrottleScale(
-          orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
-        );
-        // The orbit governor works in the anchor's frame. Scaling the stick
-        // here also scaled the speed limit, starving short swings twice.
-        if (profile.family === DRIVE_FAMILIES.REACTION) input.orbitDrive = orbitAssist.telemetry;
-        else input.throttle *= orbitSwingScale;
-      }
+    this._liveSwingCommit(entity, state, rawInput, input);
+    if (orbitAssist.active) {
+      orbitSwingScale = orbitSwingThrottleScale(
+        orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
+      );
+      // The orbit governor works in the anchor's frame. Scaling the stick
+      // here also scaled the speed limit, starving short swings twice.
+      if (profile.family === DRIVE_FAMILIES.REACTION) input.orbitDrive = orbitAssist.telemetry;
+      else input.throttle *= orbitSwingScale;
     }
-    // BREAK ROLL (player): double-tap/flick gesture on the pilot's own breakStickX channel; the lateral
-    // profile rides the same physics-authority impulse queue as the dash, and
-    // lock loss during the middle window belongs to countermeasures (one owner). A roped
-    // ship breaks too — nothing here touches the tether. Saucer/grid rows keep their own law.
-    if (isPlayer && !saucer && !gridHeld) {
-      const br = stepBreakRoll(entity, rawInput, dt, state, { bus: this.bus });
-      if (br.impulse) {
-        const m = positive(body && body.mass, positive(entity.mass, 1));
-        queuePhysicsImpulse(entity, { x: br.impulse.x * m, y: 0, z: br.impulse.z * m });
-      }
-      if (br.lockBreakDue) breakHomingLocks(state, entity, state.simTime);
-    }
+    if (!saucer && !gridHeld) applyRoll(entity, body, state, stepBreakRoll(entity, rawInput, dt, state, { bus: this.bus }));
     if (gridHeld) {
       input.throttle = input.strafe = input.turn = 0;
-      input.boost = input.boostPressed = false;
+      input.boost = false;
       input.brake = true;
       input.travelDrive = undefined;
     }
     // Only the live manual helm opts into bounded back-thrust. Automatic/path/hero
     // controllers retain their own counterthrust and brake leases; NPC packets never inherit it.
-    input.manualReverse = isPlayer && !saucer && !gridHeld && !heroManeuverActive
+    input.manualReverse = !saucer && !gridHeld && !heroManeuverActive
       && !(autopilot && autopilot.active) && playerFlightControlsActive(state, entity);
     // A non-orbiting tethered player still flies the assisted cruise governor. The tether
     // disables vectoring, and without this bound a held W+A can cross 90 degrees of slip and aim
     // full thrust backwards — the repeated retro-burn stop the owner reported. The orbit assist
     // owns the turn when it is active, so only the non-orbiting case takes the bound.
-    if (isPlayer && !input.velocityVectoring && !(autopilot && autopilot.active)
+    if (!input.velocityVectoring && !(autopilot && autopilot.active)
         && !(orbitAssist && orbitAssist.active) && input.unvectoredCruiseSteering !== true) {
-      // Direct write on the per-tick input packet (normalizeCraftInput resets the
+      // Direct write on the per-tick input packet (playerDriveInput resets the
       // key every solve) instead of a spread copy the kernel only reads once.
       input.unvectoredCruiseSteering = true;
     }
     // OVH-07 Orbit-Fire: latched to a fixed or overwhelmingly heavier anchor, the orbit frees the
     // nose from the tangent (assistedTurnBound stands down) so fixed mounts can bear inside ±110°.
-    if (isPlayer && tether && tether.active === true && orbitAnchor) {
+    if (tether && tether.active === true && orbitAnchor) {
       const anchorFixed = orbitAnchor.physicsBody && orbitAnchor.physicsBody.dynamic === false;
       const playerMass = Number.isFinite(body && body.mass) ? body.mass : (Number.isFinite(entity.mass) ? entity.mass : 0);
       const anchorMass = Number.isFinite(orbitAnchor.mass) ? orbitAnchor.mass
         : (orbitAnchor.physicsBody && Number.isFinite(orbitAnchor.physicsBody.mass) ? orbitAnchor.physicsBody.mass : 0);
       if (anchorFixed || (playerMass > 0 && anchorMass >= playerMass * 3)) {
-        // Direct write: the packet is rebuilt/reset per solve (see normalizeCraftInput),
+        // Direct write: the packet is rebuilt/reset per solve (see playerDriveInput),
         // and an orbit-assist input here is a fresh per-solve object. No spread copy.
         input.anchoredOrbit = true;
       }
     }
-    input.poweredBoost = isPlayer && boosting && !gridHeld && !saucer && !heroManeuverActive
+    input.poweredBoost = boosting && !gridHeld && !saucer && !heroManeuverActive
       && !autopilot?.active && !input.brake && input.throttle > 0 && input.travelDrive?.state !== 'engaged';
-    _stepArgs.dt = dt;
-    _stepArgs.body = body;
-    _stepArgs.input = input;
-    _stepArgs.profile = profile;
-    _stepArgs.runtime = runtime;
-    _stepArgs.environment = resolveFlightEnvironmentInto(entity, state, _stepEnv);
-    // Composed once above, including for the dash. Applied once in the kernel.
-    // Recorded on the command so physics does not scale the force again.
-    _stepArgs.authority = driveAuthority;
-    // SIM-34: maneuver ownership was resolved for this same step in update()
-    // (npcFlightHelmOwner, before any drive computes). A maneuver-owned hull still
-    // steps here for bookkeeping — resource ledger below, bank, flags, saved runtime —
-    // but the kernel branches after its demand calculation and skips the discarded
-    // force solve. The player always writes (saucer included), so this is false there.
-    _stepArgs.maneuverOwned = !writeControl;
-    resultSlot.runtime = runtime;
-    _stepArgs.out = resultSlot;
-    const result = stepPropulsion(_stepArgs);
+    const result = stepCraftDrive(resultSlot, dt, body, body, input, profile, flightEnvironment(state, profile), writeControl);
     const cryoScale = helmControlScaleFromCombat(state, entity.id);
     if (saucer) {
       const automatic = !!(autopilot?.active);
@@ -935,17 +818,13 @@ export const flightV3 = {
       result.maxSpeed = Infinity;
       // The field is intrinsic. Boost still pays the existing meter, not acceleration-energy
       // designed for thrusters (a 90-degree turn must not drain a fictitious engine impulse).
-      result.resourceDelta = { energy: 0, heat: 0 };
+      result.resourceDelta.energy = result.resourceDelta.fuel = -0;
+      result.resourceDelta.heat = 0;
     }
-    const helmCommand = cryoScale < 1
-      ? scaleHelmCommandForCryoLock(result, cryoScale, cryoLockStickLive(input))
-      : result;
-    helmCommand.source = saucer ? 'player-saucer-inertialess' : isPlayer ? 'player-flight-v3' : 'npc-flight-v3';
-    helmCommand.mode = input.assistMode;
-    if (helmCommand !== result) helmCommand.maxSpeed = result.maxSpeed;
-    helmCommand.authority = driveAuthority;
+    const helmCommand = helmFor(result, input, driveAuthority, cryoScale,
+      saucer ? 'player-saucer-inertialess' : 'player-flight-v3');
     if (writeControl) writePhysicsControl(entity, helmCommand);
-    if (isPlayer && !saucer && !gridHeld && orbitAssist?.active === true
+    if (!saucer && !gridHeld && orbitAssist?.active === true
       && Number.isFinite(result.telemetry?.targetYawRate)
       && Number.isFinite(helmCommand.torque?.y)) {
       // This describes the final command already queued above, never a tether-derived guess.
@@ -962,65 +841,34 @@ export const flightV3 = {
       };
     }
     if (writeControl && helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
-    // BREAK ROLL (NPC): a Rush-job fighter answers the pilot's own locking missile with one
-    // break (tryRushBreakDir marks the single use); an active NPC roll still ticks its
-    // profile + lock window here. This runs for maneuver-owned hulls too (pack/squad AI):
-    // the lateral impulse rides the additive impulse queue, which the maneuver port's later
-    // continuous-control write does not replace (writePhysicsControl swaps force/torque
-    // only), so the break never writes a competing helm control. Non-rushers with no roll
-    // in flight step nothing.
-    if (!isPlayer) {
-      const rushDir = tryRushBreakDir(state, entity, state.playerId);
-      if (rushDir !== 0 || (entity._breakRoll && entity._breakRoll.active)) {
-        const br = stepBreakRoll(entity, null, dt, state, {
-          bus: this.bus, gesture: false, triggerDir: rushDir,
-        });
-        if (br.impulse) {
-          const m = positive(body && body.mass, positive(entity.mass, 1));
-          queuePhysicsImpulse(entity, { x: br.impulse.x * m, y: 0, z: br.impulse.z * m });
-        }
-        if (br.lockBreakDue) breakHomingLocks(state, entity, state.simTime);
-      }
-    }
-    runtime.previousBoost = !!input.boost;
-    entity.flags = entity.flags || {};
-    // Player: use the resource-gated boost flag. NPC: raw intent.boost (no resource model),
-    // matching the retired legacy controller (AI never used e.boost).
-    entity.flags.boosting = isPlayer ? boosting : !!input.boost;
-    result.telemetry.mode = input.assistMode;
-    entity._flightFrame = result.telemetry;
-
-    applyResourceDelta(entity, result.resourceDelta);
-    updateBank(entity, dt, profile);
+    finishDrive(entity, input, result, profile, dt, boosting);
     if (saucer) entity.bank = 0;
-    if (isPlayer) {
-      const frame = entity._flightFrame || (entity._flightFrame = {});
-      frame.autopursuit = null;
-      frame.autopilot = autopilot && autopilot.active ? autopilot.telemetry : null;
-      frame.orbitAssist = orbitAssist
-        ? { active: orbitAssist.active, ...orbitAssist.telemetry, swingThrottleScale: orbitSwingScale }
-        : { active: false, reason: 'unavailable' };
-      frame.swingCommit = publishSwingCommit(this._swingCommit, state);
-      // Break-roll telemetry (published state only): the roll the renderer is drawing and
-      // the cooldown the gesture read is gating on, for the instrument and tests.
-      const breakBag = entity._breakRoll;
-      frame.breakRoll = breakBag
-        ? {
-          active: !!breakBag.active, dir: breakBag.dir || 0,
-          progress: breakBag.active
-            ? clamp((finite(state.simTime, 0) - breakBag.t0) / BREAK_ROLL_TUNING.durationS, 0, 1) : 0,
-          cooldownReadyIn: Math.max(0, breakBag.cooldownUntil - finite(state.simTime, 0)),
-        }
-        : { active: false, reason: 'unavailable' };
-      // SF-012: untargeted swept-hull advisory for the hand-flown slide. Published state only —
-      // the profile may carry boost shaping from earlier in this step, but nothing here writes
-      // back into input, profile, or the physics command.
-      frame.sweptHull = this._publishSweptHullAdvisory(entity, state, profile, {
-        handFlown: !(autopilot && autopilot.active),
-        controlsActive: playerFlightControlsActive(state, entity),
-      });
-      emitThrustCue(this.bus, state, entity, input, result.telemetry);
-    }
+    const frame = entity._flightFrame || (entity._flightFrame = {});
+    frame.autopursuit = null;
+    frame.autopilot = autopilot && autopilot.active ? autopilot.telemetry : null;
+    frame.orbitAssist = orbitAssist
+      ? { active: orbitAssist.active, ...orbitAssist.telemetry, swingThrottleScale: orbitSwingScale }
+      : { active: false, reason: 'unavailable' };
+    frame.swingCommit = publishSwingCommit(this._swingCommit, state);
+    // Break-roll telemetry (published state only): the roll the renderer is drawing and
+    // the cooldown the gesture read is gating on, for the instrument and tests.
+    const breakBag = entity._breakRoll;
+    frame.breakRoll = breakBag
+      ? {
+        active: !!breakBag.active, dir: breakBag.dir || 0,
+        progress: breakBag.active
+          ? clampNumber((finite(state.simTime, 0) - breakBag.t0) / BREAK_ROLL_TUNING.durationS, 0, 1) : 0,
+        cooldownReadyIn: Math.max(0, breakBag.cooldownUntil - finite(state.simTime, 0)),
+      }
+      : { active: false, reason: 'unavailable' };
+    // SF-012: untargeted swept-hull advisory for the hand-flown slide. Published state only —
+    // the profile may carry boost shaping from earlier in this step, but nothing here writes
+    // back into input, profile, or the physics command.
+    frame.sweptHull = this._publishSweptHullAdvisory(entity, state, profile, {
+      handFlown: !(autopilot && autopilot.active),
+      controlsActive: playerFlightControlsActive(state, entity),
+    });
+    emitThrustCue(this.bus, state, entity, input, result.telemetry);
     emitPropulsionEvents(this.bus, entity, result.events);
   },
 
@@ -1205,7 +1053,7 @@ export const flightV3 = {
       return false;
     }
     const cf = Math.cos(heading ?? finite(e.rot)), sf = Math.sin(heading ?? finite(e.rot));
-    let imp = boost.dashImpulse * clamp(finite(impulseScale, 1), 1, 1.5);
+    let imp = boost.dashImpulse * clampNumber(finite(impulseScale, 1), 1, 1.5);
     let dirX = cf, dirZ = sf;
     let swung = false;
     let swingSign = 1;
@@ -1423,7 +1271,7 @@ export const flightV3 = {
     _diagArgs.body = bodySnapshotInto(player, profile, _diagBody);
     _diagArgs.profile = profile;
     _diagControl.telemetry = player._flightFrame;
-    _diagControl.authority = this._playerDriveAuthority || null;
+    _diagControl.authority = this._driveAuthority || null;
     const telemetry = computeFlightTelemetry(_diagArgs);
     const stop = telemetry.braking;
     const mode = frame.mode || 'assisted';
@@ -1537,17 +1385,8 @@ export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, 
     ? CLOAK_COAST_ASSIST_SCALE
     : 1;
 
-  // Travel Burn (atlas D5 / W1-5): forward the latch's published drive block into the kernel input.
-  //
-  // This one line is the entire consumer seam for the travel-drive axis. `normalizeCraftInput`
-  // (:556) builds an explicit 8-key literal with no spread, so `state.input.travelDrive` is
-  // otherwise dropped before `stepPropulsion` ever sees it — the axis would remain unreachable no
-  // matter what the latch published. It belongs HERE rather than in `normalizeCraftInput` because
-  // this function is player-only: NPCs must not get a travel drive from the player's latch.
-  //
-  // The kernel consumes `cap` and republishes the advanced value at `result.telemetry.travelCap`,
-  // which `assignFlightFrame` copies onto `_flightFrame`; the latch reads it back next tick. That
-  // round trip IS the ramp.
+  // The player latch owns the burn. Its last cap goes to the governor, and
+  // the latch reads the new cap back from _flightFrame on the next tick.
   const drive = state && state.input && state.input.travelDrive;
   if (drive && typeof drive === 'object') input.travelDrive = drive;
   return input;
@@ -1597,6 +1436,38 @@ function normalizeBoostResource(e) {
 
 function finiteNonNeg(value, fallback) {
   return Number.isFinite(value) ? Math.max(0, value) : fallback;
+}
+
+// Only a changing boost multiplier needs a new profile. Preserve the
+// authored order of burner, lantern and pilot bonuses.
+const BOOST_PROFILES = new WeakMap();
+function boostProfile(profile, entity, state, dt, boosting) {
+  const runUp = pilotHas(state, 'juggernaut_run_up');
+  if (runUp) entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS) + dt : 0;
+  if (!boosting) return profile;
+
+  const now = finite(state.simTime);
+  const boost = entity.boost;
+  const overshoot = now < finite(boost._overshootUntil);
+  const burner = finite(boost.topSpeedPct);
+  const charged = entity.flags?.lumenCharged && now < finite(entity.flags.lumenChargeUntil);
+  const rising = runUp && entity._pilotRunUpS > 0;
+  if (!overshoot && !(burner > 0) && !charged && !rising) return profile;
+
+  let speed = profile.boostSpeedMult;
+  if (burner > 0) speed = positive(speed, 1) * (1 + burner);
+  if (charged) speed = positive(speed, 1) * SOLSTICE.chargeSpeedMult;
+  if (rising) speed = positive(speed, 1) * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
+  const last = BOOST_PROFILES.get(profile);
+  if (last && last.overshoot === overshoot && last.speed === speed) return last.shaped;
+  const shaped = { ...profile };
+  if (overshoot) shaped.boostAccelMult = positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT;
+  if (burner > 0 || charged || rising) shaped.boostSpeedMult = speed;
+  if (Object.isFrozen(profile)) {
+    Object.freeze(shaped);
+    BOOST_PROFILES.set(profile, { overshoot, speed, shaped });
+  }
+  return shaped;
 }
 
 function travelBurnEngaged(state) {
@@ -1654,26 +1525,22 @@ function travelDriveCooldownInput(drive) {
   return { ...drive, state: 'cooldown', breakReason: 'energy' };
 }
 
-// Retained per-tick propulsion packet for _stepCraft: the adapter literals below (input, body,
-// environment, the step args, the physics-control write) are consumed synchronously —
-// stepPropulsion reads them before returning, writePhysicsControl copies fields into the
-// entity's retained control record, and nothing downstream stores a reference. Player and NPC
-// get separate input packets so player-only modifier keys (travelDrive, velocityVectoring,
-// massline momentum fields) can never linger into an NPC's input.
+// One result per occupant. Separate synchronous input packets keep pilot
+// modifiers out of the NPC solver. Only velocity is borrowed from the live hull.
+const _npcBody = { vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1 };
 const _craftResults = new WeakMap();
 const _stepBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _envFieldDefault = { x: 1, z: 0 };
 const _stepEnvDir = { x: 1, z: 0 };
 const _stepEnv = { particulateDensity: 0, dragCoefficient: 0.00002, fieldDirection: _stepEnvDir, fieldStrength: 0 };
 const _stepInputPlayer = {
-  throttle: 0, strafe: 0, turn: 0, boost: false, boostPressed: false, boostReleased: false,
+  throttle: 0, strafe: 0, turn: 0, boost: false, boostReleased: false,
   brake: false, assistMode: 'assisted',
 };
 const _stepInputNpc = {
-  throttle: 0, strafe: 0, turn: 0, boost: false, boostPressed: false, boostReleased: false,
-  brake: false, assistMode: 'assisted',
+  throttle: 0, strafe: 0, turn: 0, boost: false, boostReleased: false,
+  brake: false, assistMode: 'assisted', manualReverse: false, poweredBoost: false, rendezvous: undefined,
 };
-const _stepArgs = { dt: 0, body: null, input: null, profile: null, runtime: null, environment: _stepEnv, maneuverOwned: false };
 const _diagBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _diagControl = { telemetry: null };
 const _diagArgs = { body: null, profile: null, control: _diagControl };
@@ -1696,7 +1563,7 @@ function publishSwingCommit(commit, state) {
  * swing coordinator caps demand against the same ceiling the kernel will actually hold.
  */
 function commandedTranslationSpeed(input, profile) {
-  const fraction = clamp(
+  const fraction = clampNumber(
     Math.hypot(Math.max(0, finite(input && input.throttle)), finite(input && input.strafe)), 0, 1,
   );
   const governed = positive(profile && profile.combatSpeed, 0);
@@ -1725,38 +1592,148 @@ function commandedHeading(entity, input) {
   return wrapAngle(finite(entity.rot) + offset);
 }
 
-function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG02_INPUT_DT, out = null) {
-  const boost = !!raw.boost;
-  const previousBoost = !!runtime.previousBoost;
-  let turn = finite(raw.turnIntent ?? raw.turn, 0);
-  let throttle = clamp(finite(raw.moveZ ?? raw.throttle, 0), -1, 1);
-  let strafe = clamp(finite(raw.moveX ?? raw.strafe, 0), -1, 1);
-  if (!isPlayer && Number.isFinite(raw.aimAngle)) {
-    turn = clamp(wrapAngle(raw.aimAngle - finite(entity.rot)) / 0.62, -1, 1);
+function driveSlot(entity, state, isPlayer, runtime) {
+  let resultSlot = _craftResults.get(entity);
+  if (!resultSlot || resultSlot.generation !== entity.occupantGeneration || resultSlot.player !== isPlayer) {
+    // A pilot change must not carry over the previous helm's presentation fields.
+    resultSlot = { generation: entity.occupantGeneration, player: isPlayer, drive: {} };
+    _craftResults.set(entity, resultSlot);
   }
-  if (!isPlayer && entity.data) {
-    // Actuator lag (NPC_INPUT_SLEW): the brain may flip its desire instantly; the engines can't.
-    // Slew state lives beside the drive fields on the craft's saved runtime.
-    const rt = runtime;
-    const maxDelta = NPC_INPUT_SLEW * Math.max(0, finite(dt, SG02_INPUT_DT));
-    throttle = approachScalar(clamp(finite(rt.cmdThrottle, 0), -1, 1), throttle, maxDelta);
-    strafe = approachScalar(clamp(finite(rt.cmdStrafe, 0), -1, 1), strafe, maxDelta);
-    rt.cmdThrottle = throttle;
-    rt.cmdStrafe = strafe;
+  composeEntityDriveAuthority(entity, state, state.tick, resultSlot.drive);
+  resultSlot.runtime = runtime;
+  return resultSlot;
+}
+
+function helmFor(result, input, driveAuthority, cryoScale, source) {
+  const helmCommand = cryoScale < 1
+    ? scaleHelmCommandForCryoLock(result, cryoScale, cryoLockStickLive(input))
+    : result;
+  helmCommand.source = source;
+  helmCommand.mode = input.assistMode;
+  if (helmCommand !== result) helmCommand.maxSpeed = result.maxSpeed;
+  helmCommand.authority = driveAuthority;
+  return helmCommand;
+}
+
+function applyRoll(entity, body, state, roll) {
+  if (roll.impulse) {
+    const mass = positive(body.mass, positive(entity.mass, 1));
+    queuePhysicsImpulse(entity, { x: roll.impulse.x * mass, y: 0, z: roll.impulse.z * mass });
   }
-  const gridHeld = isPlayer && raceGridHolding(state);
-  if (gridHeld) {
-    turn = 0;
-    throttle = 0;
-    strafe = 0;
+  if (roll.lockBreakDue) breakHomingLocks(state, entity, state.simTime);
+}
+
+function finishDrive(entity, input, result, profile, dt, boosting, motion = entity) {
+  result.runtime.previousBoost = !!input.boost;
+  (entity.flags ||= {}).boosting = boosting;
+  result.telemetry.mode = input.assistMode;
+  entity._flightFrame = result.telemetry;
+  // The kernel has already sanitized and signed these deltas. The ship's
+  // ledger counts gross consumption, while runtime heat also includes cooling.
+  const data = entity.data ||= {};
+  const ledger = data.propulsionResources ||= { energySpent: 0, heat: 0, fuelSpent: 0 };
+  const { energy, heat, fuel } = result.resourceDelta;
+  ledger.energySpent += -energy;
+  ledger.heat = Math.max(0, ledger.heat + heat);
+  ledger.fuelSpent += -fuel;
+  if (Number.isFinite(entity.energy)) entity.energy = Math.max(0, entity.energy + energy);
+  if (Number.isFinite(entity.heat)) entity.heat = Math.max(0, entity.heat + heat);
+  if (Number.isFinite(entity.fuel)) entity.fuel = Math.max(0, entity.fuel + fuel);
+  updateBank(entity, dt, profile, motion, motion === entity ? undefined : result.telemetry.forwardSpeed);
+}
+
+function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
+  const profile = resolvePropulsionProfile(entity, state);
+  const runtime = propulsionRuntime(entity, profile);
+  // Aim, drive and bank read the same angular columns unless a roll
+  // publishes events. Keep the full (unwrapped) heading for the bank.
+  const body = _npcBody;
+  body.rot = entity.rot;
+  const input = npcDriveInput(entity, raw, runtime, state, pass, dt, body.rot);
+  const slot = driveSlot(entity, state, false, runtime);
+  // A committed diver aims at the well until the field takes over.
+  const run = state.run;
+  const dive = entity.data?.swarmDive;
+  if (dive && dive.life === (entity.occupantGeneration ?? null)
+    && state.entities?.get(entity.id) === entity && state.tick < dive.until
+    && (entity.data.swarmAffix === 'diver' || entity.data.swarmAffix2 === 'diver')
+    && run?.kind === 'survival' && run.ruleset === 'swarm'
+    && (run.phase === 'active' || run.phase === 'cleanup')
+    && entity.pos && Number.isFinite(dive.cx) && Number.isFinite(dive.cz)) {
+    const wellDx = dive.cx - entity.pos.x;
+    const wellDz = dive.cz - entity.pos.z;
+    if (Math.hypot(wellDx, wellDz) > dive.radius * SWARM_DIVE_GRIP_FRAC) {
+      const diveBearing = Math.atan2(wellDz, wellDx);
+      const diveErr = wrapAngle(diveBearing - body.rot);
+      input.turn = clampNumber(diveErr * SWARM_DIVE_TURN_GAIN, -1, 1);
+      if (input.throttle < SWARM_DIVE_THROTTLE_FLOOR) input.throttle = SWARM_DIVE_THROTTLE_FLOOR;
+      input.brake = false;
+    }
   }
-  const o = out || {};
-  o.throttle = throttle;
-  o.strafe = strafe;
-  o.turn = clamp(turn, -1, 1);
-  o.boost = boost && !gridHeld;
-  o.boostPressed = o.boost && !previousBoost;
-  o.boostReleased = !o.boost && previousBoost;
+  craftLoadInto(entity, profile, body);
+  body.vel = entity.vel;
+  body.angVel = entity.angVel;
+  // All ships in the pass see the same sector and hazard. Include the
+  // sail field in the shared packet even if the first hull is a tug.
+  const environment = pass ? (pass.environment ??= flightEnvironment(state)) : flightEnvironment(state, profile);
+  const result = stepCraftDrive(slot, dt, body, body, input, profile, environment, writeControl);
+  body.vel = null;
+  if (writeControl) {
+    const command = helmFor(result, input, slot.drive, helmControlScaleFromCombat(state, entity.id), 'npc-flight-v3');
+    writePhysicsControl(entity, command);
+    if (command.impulse) queuePhysicsImpulse(entity, command.impulse);
+  }
+  // Rush rolls use the additive impulse queue even under a maneuver helm.
+  const triggerDir = tryRushBreakDir(state, entity, state.playerId, pass);
+  const rolling = triggerDir || entity._breakRoll?.active;
+  if (rolling) {
+    const roll = stepBreakRoll(entity, null, dt, state, { bus: host.bus, gesture: false, triggerDir });
+    applyRoll(entity, body, state, roll);
+  }
+  // Rolls can break locks, and synchronous listeners can change the roster.
+  if (pass && (rolling || result.events.length)) pass.source = pass.environment = pass.assist = null;
+  // A roll can notify listeners and change the pose before banking.
+  finishDrive(entity, input, result, profile, dt, !!input.boost, rolling ? entity : body);
+  emitPropulsionEvents(host.bus, entity, result.events);
+}
+
+function npcInputSlew(dt) {
+  return NPC_INPUT_SLEW * Math.max(0, finite(dt, SG02_INPUT_DT));
+}
+
+// Bound the saved actuator only while it is catching up. A settled axis
+// returns the commanded value (including signed zero) just as the servo does.
+function npcAxis(current, command, maxDelta) {
+  const target = clampNumber(finite(command), -1, 1);
+  if (current === target) return target;
+  const start = clampNumber(finite(current), -1, 1);
+  const delta = target - start;
+  return Math.abs(delta) <= maxDelta ? target : start + Math.sign(delta) * maxDelta;
+}
+
+function npcDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, pass, dt, heading) {
+  const o = _stepInputNpc;
+  const slew = pass ? pass.slew : npcInputSlew(dt);
+  o.throttle = runtime.cmdThrottle = npcAxis(runtime.cmdThrottle, raw.moveZ ?? raw.throttle, slew);
+  o.strafe = runtime.cmdStrafe = npcAxis(runtime.cmdStrafe, raw.moveX ?? raw.strafe, slew);
+  const turn = Number.isFinite(raw.aimAngle)
+    ? wrapAngle(raw.aimAngle - finite(heading)) / 0.62 : finite(raw.turnIntent ?? raw.turn);
+  o.turn = clampNumber(turn, -1, 1);
+  o.boost = !!raw.boost;
+  o.boostReleased = !o.boost && !!runtime.previousBoost;
+  o.brake = !!(raw.brake || raw.fullStop || raw.flipBurn);
+  o.assistMode = resolveAssistMode(entity, state, raw, pass);
+  o.rendezvous = raw.rendezvous || undefined;
+  return o;
+}
+
+function playerDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, gridHeld) {
+  const o = _stepInputPlayer;
+  o.throttle = gridHeld ? 0 : clampNumber(finite(raw.moveZ ?? raw.throttle), -1, 1);
+  o.strafe = gridHeld ? 0 : clampNumber(finite(raw.moveX ?? raw.strafe), -1, 1);
+  o.turn = gridHeld ? 0 : clampNumber(finite(raw.turnIntent ?? raw.turn), -1, 1);
+  o.boost = !gridHeld && !!raw.boost;
+  o.boostReleased = !o.boost && !!runtime.previousBoost;
   o.brake = !gridHeld && !!(raw.brake || raw.fullStop || raw.flipBurn);
   o.assistMode = resolveAssistMode(entity, state, raw);
   // Reset every key downstream code may have written last tick: autopilot/orbit-assist
@@ -1769,25 +1746,18 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   // Aim-steered turns (pad twin-stick) come round as fast with thrust held as without. The
   // input owner marks an aim-steered turn; the kernel then skips the
   // nose-follows-path bound and the coast-helm bonus (mass and size alone set the turn rate).
-  o.aimSteered = isPlayer && raw.turnIntentFromAim === true;
+  o.aimSteered = raw.turnIntentFromAim === true;
   o.orbitYawRate = undefined;
   o.thrustHeading = undefined;
   o.orbitDrive = null;
   o.poweredBoost = false;
-  // Job guidance uses the existing bounded moving-frame controller, never a pose writer.
-  o.rendezvous = !isPlayer && raw.rendezvous ? raw.rendezvous : undefined;
+  o.rendezvous = undefined;
   o.manualReverse = false;
   o.physicsEarnedMomentum = undefined;
   o.earnedMomentumDecayTauS = undefined;
   o.earnedMomentumAssistScale = undefined;
   o.coastAssistScale = undefined;
   return o;
-}
-
-function approachScalar(current, target, maxDelta) {
-  const delta = target - current;
-  if (Math.abs(delta) <= maxDelta) return target;
-  return current + Math.sign(delta) * maxDelta;
 }
 
 /** The velocity a hull near a station should be carrying. The servo kills sideways drift too, which is
@@ -1801,7 +1771,7 @@ function stationApproachVelocity(target, guidance, straight, dist, brakeAccel) {
     if (Number.isFinite(guidance.trafficHold)) speed = Math.min(speed, Math.max(AUTOPILOT_LANE_TRAFFIC_SPEED, guidance.trafficHold - 30));
   } else {
     // The harder the course bends round a body, the slower it is flown: full pace on a clear line.
-    const clear = clamp((straight - Math.SQRT1_2) / (1 - Math.SQRT1_2), 0, 1);
+    const clear = clampNumber((straight - Math.SQRT1_2) / (1 - Math.SQRT1_2), 0, 1);
     speed = Math.min(30 + dist * 0.6, AUTOPILOT_STATION_DODGE_SPEED
       + (AUTOPILOT_STATION_MAX_SPEED - AUTOPILOT_STATION_DODGE_SPEED) * clear);
   }
@@ -1910,7 +1880,7 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   const guidance = computeAutopilotGuidance(state, entity, target, dist, arrivalRadius, autopilot);
   const desiredAngle = Math.atan2(guidance.z, guidance.x);
   const turnError = wrapAngle(desiredAngle - finite(entity.rot));
-  const turn = clamp(turnError / AUTOPILOT_TURN_SOFT_ANGLE, -1, 1);
+  const turn = clampNumber(turnError / AUTOPILOT_TURN_SOFT_ANGLE, -1, 1);
   const targetX = dist > 0.0001 ? dx / dist : Math.cos(finite(entity.rot));
   const targetZ = dist > 0.0001 ? dz / dist : Math.sin(finite(entity.rot));
   const closingSpeed = finite(vel.x) * targetX + finite(vel.z) * targetZ;
@@ -2040,8 +2010,8 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     const rightX = -Math.sin(rot);
     const rightZ = Math.cos(rot);
     const facingDot = Math.cos(turnError);
-    throttle = facingDot > -0.25 ? clamp(0.35 + facingDot * 0.78, -1, 1) : 0;
-    strafe = clamp((guidance.x * rightX + guidance.z * rightZ) * 0.72, -1, 1);
+    throttle = facingDot > -0.25 ? clampNumber(0.35 + facingDot * 0.78, -1, 1) : 0;
+    strafe = clampNumber((guidance.x * rightX + guidance.z * rightZ) * 0.72, -1, 1);
     // A settled hull creeps on a governed speed *under* its re-engage floor so the brake
     // never duty-cycles: the kernel caps assisted speed at commandFraction * combatSpeed,
     // so the command vector is scaled to ~0.8 * brakeFloor / combatSpeed. A flat damp
@@ -2053,8 +2023,8 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
       const commanded = Math.hypot(Math.max(0, throttle), strafe);
       if (commanded > settleFraction) {
         const k = settleFraction / commanded;
-        throttle = clamp(throttle * k, -1, 1);
-        strafe = clamp(strafe * k, -1, 1);
+        throttle = clampNumber(throttle * k, -1, 1);
+        strafe = clampNumber(strafe * k, -1, 1);
       }
     }
     const cruiseClear = !guidance.avoiding && Math.abs(turnError) < 0.34;
@@ -2256,7 +2226,7 @@ export function resolveAutopilotArrivalRadius(entity, autopilot, target) {
 }
 
 function autopilotObstacleStrength(projection, lateral, maxProjection, contactReach, clearance) {
-  const courseProjection = clamp(projection, 0, maxProjection);
+  const courseProjection = clampNumber(projection, 0, maxProjection);
   const endGap = projection - courseProjection;
   // A center outside the course contributes only when its physical reach overlaps an end.
   // The additional steering clearance applies within the course, where there is room to pass.
@@ -2281,7 +2251,8 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
   const baseZ = distance > 0.0001 ? (target.z - pz) / distance : Math.sin(finite(player.rot));
   const perpX = -baseZ;
   const perpZ = baseX;
-  const speed = Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
+  const vx = finite(player.vel?.x), vz = finite(player.vel?.z);
+  const speed = Math.hypot(vx, vz);
   const lookAhead = Math.max(AUTOPILOT_MIN_LOOKAHEAD, Math.min(AUTOPILOT_MAX_LOOKAHEAD, speed * 3.2 + distance * 0.24));
   let steerX = baseX;
   let steerZ = baseZ;
@@ -2318,23 +2289,50 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
   // `corridorInLane` gate released the lock as the hull crossed the berth — exactly where the park
   // now happens — which is how a terminal run could lap the station instead of stopping.
   const berthLaneLocked = !!(target && target.dockingProxyId && target.dockingStage === 'berth');
-  const maxProjection = berthLaneLocked ? 0 : Math.max(0, Math.min(distance - arrivalRadius, lookAhead));
+  const maxProjection = berthLaneLocked ? Math.min(lookAhead, Math.max(70, speed * 2.2))
+    : Math.max(0, Math.min(distance - arrivalRadius, lookAhead));
   let trafficHold = null;
   if (maxProjection > 0) {
-    const obstacles = autopilotObstacles(state, player, target, baseX, baseZ, maxProjection);
+    // The target station still blocks a course to its corridor mouth.
+    const ignore = target.dockingProxyId && target.dockingStage === 'corridor-mouth' ? null : target.entity;
     const hullRadius = positive(player.radius, 0);
+    const half = maxProjection * 0.5;
+    const obstacles = courseObstacles(state, player, px, pz, baseX, baseZ,
+      half, half + (hullRadius + 58 + 70), ignore);
     const clearanceSlack = 58 + Math.min(70, speed * 0.22);
-    let weightedLateral = 0;
-    let totalStrength = 0;
+    let weightedLateral = 0, totalStrength = 0;
+    let positiveDeflect = 0, negativeDeflect = 0;
     for (const obstacle of obstacles) {
       const ox = finite(obstacle.pos && obstacle.pos.x) - px;
       const oz = finite(obstacle.pos && obstacle.pos.z) - pz;
       const projection = ox * baseX + oz * baseZ;
       const lateral = ox * perpX + oz * perpZ;
       const contactReach = hullRadius + positive(obstacle.radius, 0);
+      if (berthLaneLocked) {
+        // Pace the nearest blocker instead of steering out of the berth lane.
+        if (projection > 0 && projection <= maxProjection && Math.abs(lateral) <= contactReach + 20
+            && projection < nearestBlockerProjection) {
+          trafficHold = nearestBlockerProjection = projection;
+          nearestBlockerLateral = lateral;
+        }
+        continue;
+      }
       const strength = autopilotObstacleStrength(projection, lateral, maxProjection, contactReach, contactReach + clearanceSlack);
       weightedLateral += lateral * strength;
       totalStrength += strength;
+
+      // The weighted centre selects the passing side only after the scan. Keep
+      // the largest required sine on either side while the projection is live.
+      // A tip reaching in from astern or a hull dead ahead constrains both.
+      const passReach = contactReach + AUTOPILOT_PASS_MARGIN;
+      const ahead = projection > 0;
+      const gap = ahead ? Math.abs(lateral) : Math.hypot(projection, lateral);
+      const needed = passReach - gap;
+      if (!(needed > 0)) continue;
+      const distanceToBody = ahead ? Math.hypot(projection, lateral) : gap;
+      const sine = needed / Math.max(distanceToBody, passReach, 1);
+      if ((!ahead || lateral <= AUTOPILOT_PASS_MARGIN) && sine > positiveDeflect) positiveDeflect = sine;
+      if ((!ahead || -lateral <= AUTOPILOT_PASS_MARGIN) && sine > negativeDeflect) negativeDeflect = sine;
     }
 
     if (totalStrength > 0) {
@@ -2346,85 +2344,24 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
           : deterministicAvoidanceSide(baseX, baseZ);
         if (autopilot) autopilot._avoidanceSide = side;
       }
-
-      // The sidestep is as large as the nearest body on the far side of the line actually needs,
-      // and no larger. A body 3 wu off the line 70 wu ahead demands a few degrees, not a hard
-      // turn: a fixed full-strength sum made the computer fly a permanent 45 degree offset that
-      // carried it past the corridor mouth and around the station again (DEMO-BERTH-1). Once the
-      // body passes, the demand falls to zero and the course closes on the aim by itself.
-      let deflect = 0;
-      for (const obstacle of obstacles) {
-        const ox = finite(obstacle.pos && obstacle.pos.x) - px;
-        const oz = finite(obstacle.pos && obstacle.pos.z) - pz;
-        const projection = ox * baseX + oz * baseZ;
-        const lateral = ox * perpX + oz * perpZ;
-        const contactReach = hullRadius + positive(obstacle.radius, 0) + AUTOPILOT_PASS_MARGIN;
-        // Distance from the body's centre to the course ray. A centre astern still matters when
-        // its physical reach crosses the line ahead of the hull — a truss tip over the nose —
-        // so the aft case measures from the hull itself rather than discarding the body.
-        const distanceToLine = projection > 0 ? Math.abs(lateral) : Math.hypot(projection, lateral);
-        const needed = contactReach - distanceToLine;
-        if (needed <= 0) continue;
-        // Steering to `side` only clears a body on the far side of the line. A second body on
-        // the dodge side is what the side choice above already weighed; adding more angle here
-        // would drive the hull into it. "On the line" counts as far side — a body dead ahead is
-        // the one case that must always be dodged, and a few wu of float noise either way must
-        // not decide it.
-        if (projection > 0 && lateral * side > AUTOPILOT_PASS_MARGIN) continue;
-        // Turning the course by theta swings the line sideways by (distance to the body) x sin
-        // theta at that body. Solving that for the missing clearance is what keeps the sidestep
-        // proportionate: a body 285 wu ahead needs ~8 degrees, while one already against the
-        // hull needs most of a right angle because there is no room left to walk it off.
-        const radius = Math.max(Math.hypot(projection, lateral), contactReach, 1);
-        const angle = Math.asin(clamp(needed / radius, 0, 1));
-        if (angle > deflect) deflect = angle;
-      }
-      deflect = Math.min(deflect, AUTOPILOT_MAX_DEFLECT);
+      const sine = side > 0 ? positiveDeflect : negativeDeflect;
+      const deflect = Math.min(Math.asin(clampNumber(sine, 0, 1)), AUTOPILOT_MAX_DEFLECT);
       if (deflect > 1e-4) {
         const push = Math.tan(deflect);
         steerX += perpX * side * push;
         steerZ += perpZ * side * push;
         avoiding = true;
-      } else {
-        clearAutopilotAvoidance(autopilot, false);
-      }
-    } else {
-      clearAutopilotAvoidance(autopilot, false);
-    }
-  } else {
-    clearAutopilotAvoidance(autopilot, false);
-    // Lane-locked berth runs hold the authored heading, but traffic still crosses the corridor.
-    // Pace behind a blocker squarely ahead — a virtual arrival point — rather than ram it; a
-    // sustained grind against hull or hull-adjacent contact is how a docked-loop soak ship gets
-    // expelled toward the void.
-    if (berthLaneLocked) {
-      const holdProjection = Math.min(lookAhead, Math.max(70, speed * 2.2));
-      const blockers = autopilotObstacles(state, player, target, baseX, baseZ, holdProjection);
-      for (const obstacle of blockers) {
-        const ox = finite(obstacle.pos && obstacle.pos.x) - px;
-        const oz = finite(obstacle.pos && obstacle.pos.z) - pz;
-        const projection = ox * baseX + oz * baseZ;
-        if (projection <= 0 || projection > holdProjection) continue;
-        const signedLateral = ox * perpX + oz * perpZ;
-        const lateral = Math.abs(signedLateral);
-        if (lateral <= positive(player.radius, 0) + positive(obstacle.radius, 0) + 20) {
-          trafficHold = trafficHold == null ? projection : Math.min(trafficHold, projection);
-          if (projection < nearestBlockerProjection) {
-            nearestBlockerProjection = projection;
-            nearestBlockerLateral = signedLateral;
-          }
-        }
       }
     }
   }
+  if (!avoiding) clearAutopilotAvoidance(autopilot, false);
   if (autopilot) {
     // Steer round a progress stall: straight course, no closing, no progress for
     // AUTOPILOT_PROGRESS_STALL_TICKS calls. Bend the course by the same quarter-turn bound the
     // obstacle sidestep uses, to the side away from the nearest lane blocker (or the other side
     // when a previous bend round the same body made no progress). The resolve-side speed stall
     // escape stays as the backstop for a hull fully pressed to a stop.
-    const closingSpeed = finite(player.vel && player.vel.x) * baseX
-      + finite(player.vel && player.vel.z) * baseZ;
+    const closingSpeed = vx * baseX + vz * baseZ;
     if (!(autopilot._steerRoundTicks > 0) && !avoiding && distance > arrivalRadius * 2
       && (autopilot._progressTicks | 0) >= AUTOPILOT_PROGRESS_STALL_TICKS
       && closingSpeed < AUTOPILOT_PROGRESS_CLOSING_MAX) {
@@ -2494,83 +2431,37 @@ function deterministicAvoidanceSide(baseX, baseZ) {
     : (baseZ >= 0 ? 1 : -1);
 }
 
-// Reused scratch buffer: this runs every sim tick while autopilot is steering, so a fresh
-// array per call was steady GC churn. Callers consume it before the next tick, and nothing
-// downstream retains the array or its entries.
-const AUTOPILOT_OBSTACLE_SCRATCH = [];
-const AUTOPILOT_OBSTACLE_QUERY_SCRATCH = [];
-const AUTOPILOT_OBSTACLE_QUERY_POS = { x: 0, z: 0 };
-const AUTOPILOT_DRESSING_BOUNDS = [];
+// Swept hull and autopilot consume their contacts synchronously. A circle
+// around the course covers the segment plus its clearance. The query adds
+// physical reach and always returns our scratch, so compact it in place.
+const COURSE_CONTACTS = [];
+const COURSE_MIDPOINT = { x: 0, z: 0 };
+const COURSE_DRESSING_BOUNDS = [];
 
-// One circle covers the lookahead segment and the widest lateral steering clearance.
-// The obstacle query also accounts for physical reach, including bodies near the segment ends.
-function autopilotObstacles(state, player, target, baseX, baseZ, maxProjection) {
-  const out = AUTOPILOT_OBSTACLE_SCRATCH;
-  out.length = 0;
-  const px = finite(player.pos && player.pos.x);
-  const pz = finite(player.pos && player.pos.z);
-  const halfProjection = Math.max(0, maxProjection) * 0.5;
-  const clearanceSlack = positive(player.radius, 0) + 58 + 70;
-  AUTOPILOT_OBSTACLE_QUERY_POS.x = px + baseX * halfProjection;
-  AUTOPILOT_OBSTACLE_QUERY_POS.z = pz + baseZ * halfProjection;
-  const list = queryNearbyPhysicalObstacles(
-    state,
-    AUTOPILOT_OBSTACLE_QUERY_POS,
-    halfProjection + clearanceSlack,
-    AUTOPILOT_OBSTACLE_QUERY_SCRATCH,
-  );
+function courseObstacles(state, player, px, pz, dx, dz, half, radius, ignore) {
+  COURSE_MIDPOINT.x = px + dx * half;
+  COURSE_MIDPOINT.z = pz + dz * half;
+  const list = queryNearbyPhysicalObstacles(state, COURSE_MIDPOINT, radius, COURSE_CONTACTS);
+  let count = 0;
   for (const e of list) {
-    // A public station course resolves to its authored corridor mouth. From the far bearing,
-    // the straight path to that point can cross the station itself, so keep the target station
-    // in obstacle guidance until the ship is aligned for the final berth lane.
-    const targetStationBlocksMouthApproach = e === target.entity
-      && !!target.dockingProxyId && target.dockingStage === 'corridor-mouth';
-    if (e === player || (e === target.entity && !targetStationBlocksMouthApproach)) continue;
-    const obstacle = physicalObstacleBody(e, AUTOPILOT_DRESSING_BOUNDS, out.length, player);
-    if (obstacle) out.push(obstacle);
+    if (e === player || e === ignore) continue;
+    const obstacle = physicalObstacleBody(e, COURSE_DRESSING_BOUNDS, count, player);
+    if (obstacle) list[count++] = obstacle;
   }
-  return out;
+  list.length = count;
+  return list;
 }
 
-// Reused scratch for the player's swept-hull advisory (same discipline as the autopilot obstacle
-// scratch above: consumed synchronously inside the tick, nothing downstream retains the array).
-const SWEPT_HULL_OBSTACLE_SCRATCH = [];
-const SWEPT_HULL_QUERY_SCRATCH = [];
-const SWEPT_HULL_QUERY_POS = { x: 0, z: 0 };
-const SWEPT_HULL_NO_CONTACTS = [];
-const SWEPT_HULL_DRESSING_BOUNDS = [];
-
-// The sweep capsule runs along the CURRENT velocity out to the advisory horizon. One circle
-// covering that capsule returns every possible contributor — the hash buckets entities by their
-// full radius coverage, so a large-radius hull whose center sits off-axis is still captured (the
-// same reasoning as autopilotObstacles; the fallback path returns the entity list and the
-// per-entity predicate below stays the authority either way). The predicate is deliberately
-// identical to the autopilot's: what counts as a hull must not depend on who is asking.
 function sweptHullContacts(state, entity) {
-  const vx = finite(entity.vel && entity.vel.x);
-  const vz = finite(entity.vel && entity.vel.z);
+  const vx = finite(entity.vel?.x), vz = finite(entity.vel?.z);
   const speed = Math.hypot(vx, vz);
-  if (!(speed > 0.001)) return SWEPT_HULL_NO_CONTACTS;
-  const hullRadius = positive(entity.radius, 0);
-  const halfProjection = (SWEPT_HULL_DEFAULTS.horizonS * speed) * 0.5;
-  const px = finite(entity.pos && entity.pos.x);
-  const pz = finite(entity.pos && entity.pos.z);
-  SWEPT_HULL_QUERY_POS.x = px + (vx / speed) * halfProjection;
-  SWEPT_HULL_QUERY_POS.z = pz + (vz / speed) * halfProjection;
-  const list = queryNearbyPhysicalObstacles(
-    state,
-    SWEPT_HULL_QUERY_POS,
-    halfProjection + hullRadius + SWEPT_HULL_DEFAULTS.grazeGapWU,
-    SWEPT_HULL_QUERY_SCRATCH,
-  );
-  const out = SWEPT_HULL_OBSTACLE_SCRATCH;
-  out.length = 0;
-  for (const e of list) {
-    if (e === entity) continue;
-    const obstacle = physicalObstacleBody(e, SWEPT_HULL_DRESSING_BOUNDS, out.length, entity);
-    if (obstacle) out.push(obstacle);
+  if (!(speed > 0.001)) {
+    COURSE_CONTACTS.length = 0;
+    return COURSE_CONTACTS;
   }
-  return out;
+  const half = (SWEPT_HULL_DEFAULTS.horizonS * speed) * 0.5;
+  return courseObstacles(state, entity, finite(entity.pos?.x), finite(entity.pos?.z),
+    vx / speed, vz / speed, half, half + positive(entity.radius, 0) + SWEPT_HULL_DEFAULTS.grazeGapWU);
 }
 
 // Retained emit payload — `flight:sweptHull` subscribers read synchronously during emit, mirroring
@@ -2623,8 +2514,8 @@ function counterVelocityInput(entity) {
   const cf = Math.cos(rot);
   const sf = Math.sin(rot);
   return {
-    throttle: clamp(nx * cf + nz * sf, -1, 1),
-    strafe: clamp(nx * -sf + nz * cf, -1, 1),
+    throttle: clampNumber(nx * cf + nz * sf, -1, 1),
+    strafe: clampNumber(nx * -sf + nz * cf, -1, 1),
   };
 }
 
@@ -2645,92 +2536,88 @@ function openingDriftGraceLive(entity, state, raw) {
   return true;
 }
 
-function resolveAssistMode(entity, state, raw) {
-  if (openingDriftGraceLive(entity, state, raw)) return 'drift';
+function resolveAssistMode(entity, state, raw, pass = null) {
+  if (!pass && openingDriftGraceLive(entity, state, raw)) return 'drift';
   const explicit = raw.assistMode || raw.flightMode || entity.flightAssistMode;
   if (explicit === 'assisted' || explicit === 'drift' || explicit === 'newtonian') return explicit;
-  const controls = state.settings && state.settings.controls;
-  return controls && ['assisted', 'drift', 'newtonian'].includes(controls.flightMode)
-    ? controls.flightMode
-    : 'assisted';
+  if (pass?.assist) return pass.assist;
+  const mode = state.settings?.controls?.flightMode;
+  const fallback = mode === 'drift' || mode === 'newtonian' ? mode : 'assisted';
+  if (pass) pass.assist = fallback;
+  return fallback;
 }
 
 function propulsionRuntime(entity, profile) {
-  entity.data = entity.data || {};
-  return entity.data.propulsionRuntime ||= createPropulsionRuntime(profile);
+  const data = entity.data ||= {};
+  return data.propulsionRuntime ||= createPropulsionRuntime(profile);
 }
 
-function bodySnapshotInto(entity, profile, out) {
-  const physicsBody = entity.physicsBody || {};
-  const derived = entity.data && entity.data.derived && entity.data.derived.flightModel;
-  const o = out || {};
+function bodySnapshotInto(entity, profile, o) {
   o.pos = entity.pos;
   o.vel = entity.vel;
   o.rot = entity.rot;
   o.angVel = entity.angVel;
+  o.radius = positive(entity.radius, positive(entity.physicsBody?.radius, 0));
+  return craftLoadInto(entity, profile, o);
+}
+
+function craftLoadInto(entity, profile, o) {
+  const physicsBody = entity.physicsBody;
   // A hull digging in or towing (src/combat/hullTricks.js) pushes as hard as it weighs.
-  o.mass = positive(physicsBody.mass, positive(entity.mass, positive(profile.mass, 1))) * heftOf(entity);
-  o.inertia = positive(physicsBody.inertiaY, positive(entity.flightModel && entity.flightModel.inertia, positive(derived && derived.inertia, 1)));
-  o.radius = positive(entity.radius, positive(physicsBody.radius, 0));
+  o.mass = (positive(physicsBody?.mass, 0) || positive(entity.mass, 0) || positive(profile.mass, 1)) * heftOf(entity);
+  o.inertia = positive(physicsBody?.inertiaY, 0) || positive(entity.flightModel?.inertia, 0)
+    || positive(entity.data?.derived?.flightModel?.inertia, 1);
   return o;
 }
 
-function resolveFlightEnvironmentInto(entity, state, out) {
-  const sector = state.world && state.world.currentSector;
-  const hazard = state.flightEnvironment || {};
-  const o = out || {};
-  o.particulateDensity = Math.max(0, finite(hazard.particulateDensity, sector && sector.particulateDensity || 0));
-  o.dragCoefficient = Math.max(0, finite(hazard.dragCoefficient, 0.00002));
+function flightEnvironment(state, profile) {
+  const o = _stepEnv;
+  const sector = state.world?.currentSector;
+  const hazard = state.flightEnvironment;
+  o.particulateDensity = Math.max(0, finite(hazard?.particulateDensity, sector && sector.particulateDensity || 0));
+  o.dragCoefficient = Math.max(0, finite(hazard?.dragCoefficient, 0.00002));
+  if (profile && profile.family !== DRIVE_FAMILIES.SAIL) return o;
   // Copy x/z rather than hand the shared hazard/sector object through — the scratch packet must
   // not let a live state object be mutated-or-retained through an alias. The kernel re-normalizes.
-  const dir = hazard.fieldDirection || (sector && sector.fieldDirection) || _envFieldDefault;
-  const dirOut = o.fieldDirection || (o.fieldDirection = {});
-  dirOut.x = dir.x;
-  dirOut.z = dir.z;
-  o.fieldDirection = dirOut;
-  o.fieldStrength = Math.max(0, finite(hazard.fieldStrength, sector && sector.fieldStrength || 0));
+  const dir = hazard?.fieldDirection || (sector && sector.fieldDirection) || _envFieldDefault;
+  o.fieldDirection.x = dir.x;
+  o.fieldDirection.z = dir.z;
+  o.fieldStrength = Math.max(0, finite(hazard?.fieldStrength, sector?.fieldStrength || 0));
   return o;
-}
-
-function applyResourceDelta(entity, delta) {
-  if (!delta) return;
-  // Integration seam: canonical ship energy/heat/fuel systems should consume these
-  // deltas. This fallback is save-safe and keeps the generated module testable.
-  entity.data = entity.data || {};
-  const ledger = entity.data.propulsionResources = entity.data.propulsionResources || { energySpent: 0, heat: 0, fuelSpent: 0 };
-  ledger.energySpent += Math.max(0, -finite(delta.energy));
-  ledger.heat = Math.max(0, ledger.heat + Math.max(0, finite(delta.heat)));
-  ledger.fuelSpent += Math.max(0, -finite(delta.fuel));
-  if (Number.isFinite(entity.energy)) entity.energy = Math.max(0, entity.energy + finite(delta.energy));
-  if (Number.isFinite(entity.heat)) entity.heat = Math.max(0, entity.heat + finite(delta.heat));
-  if (Number.isFinite(entity.fuel)) entity.fuel = Math.max(0, entity.fuel + finite(delta.fuel));
 }
 
 function emitPropulsionEvents(bus, entity, events) {
-  if (!bus || typeof bus.emit !== 'function') return;
-  for (const event of events || []) bus.emit(event.type, { ...event, shipId: entity.id });
+  if (!events.length || typeof bus?.emit !== 'function') return;
+  for (const event of events) bus.emit(event.type, { ...event, shipId: entity.id });
 }
 
-function updateBank(entity, dt, profile) {
+function updateBank(entity, dt, profile, motion, forwardSpeed) {
+  const wy = finite(motion.angVel);
+  if (!wy) return settleBank(entity, dt);
   const bankMax = positive(profile.bankMax, DEFAULT_BANK_MAX);
-  const wy = finite(entity.angVel);
-  const rot = finite(entity.rot);
-  const forwardSpeed = finite(entity.vel && entity.vel.x) * Math.cos(rot)
-    + finite(entity.vel && entity.vel.z) * Math.sin(rot);
+  const rot = finite(motion.rot);
+  // The kernel wraps yaw into (-pi, pi]. Preserve raw-angle trig outside that range.
+  if (forwardSpeed === undefined || rot <= -Math.PI || rot > Math.PI) {
+    forwardSpeed = finite(entity.vel?.x) * Math.cos(rot) + finite(entity.vel?.z) * Math.sin(rot);
+  }
   const authority = BANK_STANDSTILL
-    + (1 - BANK_STANDSTILL) * clamp(Math.abs(forwardSpeed) / BANK_SPEED_REF, 0, 1);
+    + (1 - BANK_STANDSTILL) * clampNumber(Math.abs(forwardSpeed) / BANK_SPEED_REF, 0, 1);
   const style = finite(entity.bankFactor, 0.6) / 0.6;   // authored bankFactor keeps its meaning
-  const target = clamp(wy * BANK_RATE_GAIN * authority * style, -bankMax, bankMax);
-  const rollingIn = Math.abs(target) > Math.abs(finite(entity.bank));
-  entity.bank = damp(finite(entity.bank), target, rollingIn ? BANK_RESPONSE : BANK_RETURN, dt);
-  if (Math.abs(entity.bank) < 0.0005 && Math.abs(target) < 0.0005) entity.bank = 0;
+  const target = clampNumber(wy * BANK_RATE_GAIN * authority * style, -bankMax, bankMax);
+  const bank = finite(entity.bank);
+  const rollingIn = Math.abs(target) > Math.abs(bank);
+  const next = damp(bank, target, rollingIn ? BANK_RESPONSE : BANK_RETURN, dt);
+  entity.bank = Math.abs(next) < 0.0005 && Math.abs(target) < 0.0005 ? 0 : next;
 }
 
 function settleBank(entity, dt) {
-  entity.bank = damp(finite(entity.bank), 0, BANK_RETURN, dt);
-  if (Math.abs(entity.bank) < 0.0005) entity.bank = 0;
+  const next = damp(finite(entity.bank), 0, BANK_RETURN, dt);
+  entity.bank = Math.abs(next) < 0.0005 ? 0 : next;
 }
-function neutralInput() { return NEUTRAL_INPUT; }
+function currentManeuver(request, entity, state) {
+  return request?.version === 1 && request.tick === state.tick
+    && request.playerId === entity.id && request.occupantGeneration === entity.occupantGeneration;
+}
 function playerFlightSimActive(state, player) {
   if (!player || player.alive === false) return false;
   if (player.flags && player.flags.defeated) return false;
@@ -2770,38 +2657,36 @@ function npcFlightHelmOwner(entity, state, helpers) {
 
 /** Still NPCs must not emit a zero-force command that would wake a sleeping Rapier island. */
 export function npcFlightNeedsCommand(entity) {
-  if (!entity || entity.alive === false) return false;
-  const intent = entity.data && entity.data.intent;
-  if (entity.physicsSleeping === true) return npcIntentIsLive(entity, intent);
-  const vx = entity.vel ? Number(entity.vel.x) || 0 : 0;
-  const vz = entity.vel ? Number(entity.vel.z) || 0 : 0;
-  if (vx * vx + vz * vz > 1e-8) return true;
-  const wy = Number(entity.angVel) || 0;
-  if (wy * wy > 1e-8) return true;
-  return npcIntentIsLive(entity, intent);
+  return !!entity && entity.alive !== false && npcDriveRequested(entity, entity.data?.intent);
 }
 
-function npcIntentIsLive(entity, intent) {
-  if (!intent || typeof intent !== 'object') return false;
-  if (intent.boost || intent.fire) return true;
-  const rendezvous = intent.rendezvous;
-  if (rendezvous && Number.isFinite(rendezvous.velocity?.x)
-    && Number.isFinite(rendezvous.velocity?.z) && Number.isFinite(rendezvous.heading)) {
-    const vx = rendezvous.velocity.x - finite(entity.vel?.x);
-    const vz = rendezvous.velocity.z - finite(entity.vel?.z);
-    if (vx * vx + vz * vz > 1e-8
-      || Math.abs(wrapAngle(rendezvous.heading - finite(entity.rot))) > 0.01) return true;
+// A live stick, weapon or boost already requires a drive solve. Leave column
+// reads to the solver in that case. Sleeping hulls wake only on live intent.
+function npcDriveRequested(entity, intent) {
+  if (typeof intent !== 'object') intent = null;
+  if (intent && (intent.boost || intent.fire || Number(intent.moveZ) || Number(intent.moveX)
+    || Number(intent.turnIntent))) return true;
+  const rendezvous = intent && rendezvousCommand(intent.rendezvous);
+  const sleeping = entity.physicsSleeping === true;
+  if (!sleeping || rendezvous) {
+    const vel = entity.vel, vx = vel?.x, vz = vel?.z;
+    if (!sleeping) {
+      const x = Number(vx) || 0, z = Number(vz) || 0;
+      if (x * x + z * z > 1e-8) return true;
+      const wy = Number(entity.angVel) || 0;
+      if (wy * wy > 1e-8) return true;
+    }
+    if (rendezvous) {
+      const dx = rendezvous.velocity.x - finite(vx);
+      const dz = rendezvous.velocity.z - finite(vz);
+      if (dx * dx + dz * dz > 1e-8
+        || Math.abs(wrapAngle(rendezvous.heading - finite(entity.rot))) > 0.01) return true;
+    }
   }
-  const mx = Number(intent.moveX) || 0;
-  const mz = Number(intent.moveZ) || 0;
-  const turn = Number(intent.turnIntent) || 0;
-  if (mx !== 0 || mz !== 0 || turn !== 0) return true;
-  if (Number.isFinite(intent.aimAngle)
-    && Math.abs(intent.aimAngle - (Number(entity.rot) || 0)) > 0.01) {
-    return true;
-  }
-  return false;
+  return Number.isFinite(intent?.aimAngle)
+    && Math.abs(intent.aimAngle - (Number(entity.rot) || 0)) > 0.01;
 }
+
 function normalizeFlightComputerMode(mode) {
   return mode === 'cruise' || mode === 'lane' ? mode : 'manual';
 }
@@ -2811,16 +2696,24 @@ function normalizeFlightComputerMode(mode) {
 const SWARM_DIVE_GRIP_FRAC = 0.55;
 const SWARM_DIVE_TURN_GAIN = 2.2;
 const SWARM_DIVE_THROTTLE_FLOOR = 0.6;
-function damp(cur, target, lambda, dt) { return cur + (target - cur) * (1 - Math.exp(-lambda * dt)); }
-function wrapAngle(v) { let x = finite(v) % (Math.PI * 2); if (x <= -Math.PI) x += Math.PI * 2; if (x > Math.PI) x -= Math.PI * 2; return x; }
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }
+function damp(cur, target, lambda, dt) {
+  const weight = dt === SG02_INPUT_DT
+    ? (lambda === BANK_RESPONSE ? BANK_IN_STEP : BANK_OUT_STEP)
+    : 1 - Math.exp(-lambda * dt);
+  return cur + (target - cur) * weight;
+}
+function wrapAngle(v) {
+  if (Number.isFinite(v) && v > -Math.PI && v <= Math.PI) return v;
+  let x = finite(v) % (Math.PI * 2);
+  if (x <= -Math.PI) x += Math.PI * 2;
+  if (x > Math.PI) x -= Math.PI * 2;
+  return x;
+}
 
 function emitThrustCue(bus, state, entity, input, frame) {
   if (!bus || typeof bus.emit !== 'function' || !state || !entity || entity.id !== state.playerId) return;
-  const throttle = clamp(finite(input && input.throttle, 0), -1, 1);
-  const strafe = clamp(finite(input && input.strafe, 0), -1, 1);
+  const throttle = clampNumber(finite(input && input.throttle, 0), -1, 1);
+  const strafe = clampNumber(finite(input && input.strafe, 0), -1, 1);
   const manual = Math.abs(throttle) > 0.025 || Math.abs(strafe) > 0.025;
   const speed = frame && Number.isFinite(frame.speed)
     ? frame.speed

@@ -17,7 +17,7 @@ import { capitalOrderKey } from '../ai/capitalBossOrders.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { stepCapitalBossField, onCapitalBossKnock, startCapitalBossField, enterCapitalBossAct } from '../combat/capitalBossFields.js';
 import { isPlayerOwnedActor, readPlayerAssistChain } from '../combat/impulseKernel.js';
-import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
+import { SUBSYSTEM_BY_ID } from '../data/combatDefs.js';
 import { bossOf, fightModeOf, fightWaveOf, stampBoss } from './capitalBossRecord.js';
 import { swarmGateFor, swarmLevel, SWARM_BREATH_TICKS, SWARM_RULESET } from '../data/swarmMode.js';
 import { SWARM_SPAWN_RETRY_TICKS } from './swarmSafety.js';
@@ -27,6 +27,7 @@ import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryCapitalSolidContact } from './foundryGate.js';
 import { KILN_BOSS_EVENT_LINES } from '../data/barks.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 // Same thrown-mass part tear missions.js applies to a contract capital. The router there is not
 // exported and writes mission params, so a swarm champion — no mission row — emits the same
@@ -37,7 +38,6 @@ const MAW_SOLID_CONTACT_SPEED = 55;
 const MAW_SWEEP_ORIGIN = Object.freeze({ x: 0, z: 0 });
 const MAW_SUPPLY_WAIT_TICKS = SWARM_BREATH_TICKS + SWARM_SPAWN_RETRY_TICKS + 1;
 const MAW_FOOD_PACKAGE_INDEX = 65;
-const CAPITAL_SUBSYSTEM_BY_ID = new Map(SUBSYSTEM_DEFS.map((def) => [def.id, def]));
 const MAW_FOOD_SKIP_TYPES = new Set(['projectile', 'fx', 'beacon', 'station', 'wall', 'obstacle']);
 const MAW_FOOD_TYPES = Object.freeze(['ship', 'drone']);
 const THROWN_MASS_ROLE_FALLBACK = Object.freeze([
@@ -60,7 +60,7 @@ function thrownMassSubsystemOrder(capital, encounterId) {
 }
 
 function capitalSubsystemWorldPos(entity, subsystemId) {
-  const def = CAPITAL_SUBSYSTEM_BY_ID.get(subsystemId);
+  const def = SUBSYSTEM_BY_ID.get(subsystemId);
   const center = def && def.volume && Array.isArray(def.volume.center) ? def.volume.center : [0, 0];
   const radius = Math.max(1, Number(entity && entity.radius) || 20);
   const lx = (Number(center[0]) || 0) * radius;
@@ -86,7 +86,6 @@ function swarmChampionMassHit(kind, payload, bossId) {
   return payload.aimTargetId === bossId || payload.payloadId === bossId;
 }
 
-const clone=v=>JSON.parse(JSON.stringify(v));
 const sort=(a,b)=>a<b?-1:a>b?1:0;
 const CAPABILITIES={drive:'drive',weapon:'weapon',sensor:'sensor',tether:'tether_spool',power:'power'};
 /** Converts the VERIFIED kernel.capabilities()/helpers.getCombatCapabilities result. */
@@ -1318,7 +1317,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       delete store.fights[String(fightId)];return true;
     },
     // Uninitialized owner (headless fixtures) serializes nothing — absent-owner semantics.
-    serialize() {return ctx?clone(root()):undefined;},
+    serialize() {return ctx?jsonClone(root()):undefined;},
     restore(data) {
       if(!data||data.version!==1||typeof data.fights!=='object'||!data.orders) throw new TypeError('Invalid capital system save');
       const fights={};
@@ -1330,7 +1329,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
         if(typeof fights[id].mode!=='string') fights[id].mode=fightModeOf(id);
         if(!Number.isInteger(fights[id].wave)) fights[id].wave=fightWaveOf(id);
       }
-      ctx.state.capitalBossEncounters={version:1,fights,orders:clone(data.orders)};
+      ctx.state.capitalBossEncounters={version:1,fights,orders:jsonClone(data.orders)};
       system._restampBosses();
     },
     rebind(fightId,roles) {

@@ -4,10 +4,7 @@
 // robot throws.
 
 import { BOUNCER } from '../data/bouncer.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** Inside the cordon is a strike — the ring reads the shooter's position, not the shot's. */
 export function bouncerInRing(pos, center = BOUNCER.center, radius = BOUNCER.ringRadius) {

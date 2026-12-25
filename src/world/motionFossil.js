@@ -3,6 +3,7 @@
 import { ALIEN_SITES } from '../data/alienEcology.js';
 import { faunaSpeciesById } from '../data/alienFauna.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
+import { distXZ } from '../core/math.js';
 
 export const MOTION_FOSSIL_SITE = 'warm_freighter';
 export const MOTION_FOSSIL_SIGNAL = 'warm-freighter-docking-fragment';
@@ -30,13 +31,12 @@ function localPoint(world, point) {
   const origin = globalPoint(world, site.center);
   return { x: point.x - origin.x + site.center.x, z: point.z - origin.z + site.center.z };
 }
-function distance(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 function playerAtSite(world) {
   const player = world.state.entities.get(world.state.playerId);
   const portable = fittedModuleDefs(world.state).some(def => def?.mods?.echoRecorder === true);
   return player?.alive !== false && player?.pos
     && world.state.world?.currentSectorId === site.sectorId
-    && distance(player.pos, globalPoint(world, site.center)) <= (portable ? site.arrivalBands.mid : site.arrivalBands.close);
+    && distXZ(player.pos, globalPoint(world, site.center)) <= (portable ? site.arrivalBands.mid : site.arrivalBands.close);
 }
 function log(world, text) { world.bus.emit('comms:log', { from: 'Motion fossil', kind: 'ecology', text }); }
 function hosts(world) {
@@ -175,7 +175,7 @@ export function handleMotionFossilAction(world, request = {}) {
     const pair = hosts(world);
     if (pair.some(e => !e)) return refuse('A sampled host is unavailable. No response can be attributed to a missing host.');
     const player = world.state.entities.get(world.state.playerId);
-    if (pair.some(e => distance(player.pos, e.pos) < 480)) return refuse('Hull proximity masks the signal. Hold at least 480 m clear of each strain control, south of the emitter.');
+    if (pair.some(e => distXZ(player.pos, e.pos) < 480)) return refuse('Hull proximity masks the signal. Hold at least 480 m clear of each strain control, south of the emitter.');
     rec.signalId = MOTION_FOSSIL_SIGNAL; rec.status = 'observing'; rec.observedFor = 0;
     rec.samples = pair.map(e => ({ faunaKey: e.data.ecology.faunaKey, strainId: e.data.strainId,
       pos: localPoint(world, e.pos), reaction: 'pending' }));
@@ -222,7 +222,7 @@ export function tickMotionFossil(world, dt) {
           // Incidental flight and alarm motion are not a recorded reaction. The native
           // migration owner must have carried this same sampled host toward the archive.
           sample.reaction = eco.driveState === 'migrate' && eco.migration?.route?.length === site.routeEcho.waypoints.length
-            && distance(globalPoint(world, sample.pos), first) - distance(host.pos, first) > 1 ? 'repeated-fragment' : 'no-response';
+            && distXZ(globalPoint(world, sample.pos), first) - distXZ(host.pos, first) > 1 ? 'repeated-fragment' : 'no-response';
         });
         if (rec.samples.every(sample => sample.reaction === 'repeated-fragment')) {
           rec.path = site.routeEcho.waypoints.map(p => ({ x: site.center.x + p.x, z: site.center.z + p.z }));
@@ -241,7 +241,7 @@ export function tickMotionFossil(world, dt) {
   if (rec.status !== 'following' || rec.outcome) return;
   const player = world.state.entities.get(world.state.playerId);
   if (!player?.pos || player.alive === false || !rec.path[rec.leg]) return;
-  if (distance(player.pos, globalPoint(world, rec.path[rec.leg])) > reach) return;
+  if (distXZ(player.pos, globalPoint(world, rec.path[rec.leg])) > reach) return;
   if (rec.leg === rec.path.length - 1 && (rec.destination.destroyed || !leases.get(rec)?.alive)) {
     log(world, 'The docking register was destroyed. The recorded path remains readable; no intact timing evidence can be filed.');
     rec.status = 'register-lost'; return;

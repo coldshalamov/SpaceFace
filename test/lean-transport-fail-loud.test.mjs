@@ -40,21 +40,21 @@ test('a ready without a lean block fails the lane loudly', (t) => {
 test('a ready whose lean transport is off names the worker-side cause', (t) => {
   const f = laneFixture(t);
   f.receive({ kind: 'ready', seq: f.posts[0].seq,
-    leanTransport: { enabled: false, ringMode: null, renderTable: false, initError: 'ring too small', tableError: null } });
+    leanTransport: { enabled: false, renderTable: false, initError: 'ring too small', tableError: null } });
   assert.equal(f.lane.runner.isClosed(), true);
   assert.match(f.lane.getDiagnostics().error ?? '', /lean transport unavailable.*ring too small/);
 });
 
 test('a ready with lean on keeps the lane open', (t) => {
   const f = laneFixture(t);
-  f.receive({ kind: 'ready', seq: f.posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  f.receive({ kind: 'ready', seq: f.posts[0].seq, leanTransport: { enabled: true, renderTable: false } });
   assert.equal(f.lane.runner.isClosed(), false);
   assert.equal(f.lane.getDiagnostics().error, null);
 });
 
 test('a worker error message closes the lane with its text', (t) => {
   const f = laneFixture(t);
-  f.receive({ kind: 'ready', seq: f.posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  f.receive({ kind: 'ready', seq: f.posts[0].seq, leanTransport: { enabled: true, renderTable: false } });
   f.receive({ kind: 'error', message: 'tick blew up', stack: null });
   assert.equal(f.lane.runner.isClosed(), true);
   assert.match(f.lane.getDiagnostics().error ?? '', /tick blew up/);

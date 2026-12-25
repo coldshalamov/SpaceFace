@@ -134,10 +134,6 @@ export const heroBeat = {
     this._lastBeatAtS = -Infinity;
   },
 
-  // Every beat is named by a receipt handler; the manifest declares the table clock so the
-  // combat-flight scope is explicit, but no per-tick pass is needed.
-  update() {},
-
   _onReleaseRated(payload) {
     if (!payload || payload.classification !== 'razor') return;
     const state = this.state;

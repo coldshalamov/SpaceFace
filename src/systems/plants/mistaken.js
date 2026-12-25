@@ -16,6 +16,7 @@
 // - Cooldowns per patrol key. All session state lives on `this`, never module-level.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_MISTAKEN_SWEEP_EVENT = 'plants:mistakenSweep';
@@ -44,21 +45,8 @@ export const MISTAKEN_TOW_LINE = 'Clamping on. Wreck protocol.';
  * Eligibility: a live lawful patrol hull (role patrol/police/security/customs or ai.lawful).
  */
 export function isMistakenPatrol(entity, rec = null, state = null) {
-  if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) return false;
-  if (state && entity.id === state.playerId) return false;
-  const data = entity.data || {};
-  if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-  if (data.disabled || data.derelict || data.surrendered) return false;
-  const role = String(
-    (rec && rec.role)
-    || data.trafficRole
-    || data.jobKind
-    || data.role
-    || (data.ai && (data.ai.role || data.ai.archetype))
-    || '',
-  ).toLowerCase();
-  const lawful = (data.ai && data.ai.lawful === true) || entity.team === 1;
-  return lawful || role.includes('patrol') || role.includes('police') || role.includes('security');
+  if (!reactionHull(entity, state) || entity.data?.surrendered) return false;
+  return entity.data?.ai?.lawful === true || entity.team === 1 || reactionRole(entity.data, rec, true).patrol;
 }
 
 /**

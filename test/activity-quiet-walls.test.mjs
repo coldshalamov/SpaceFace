@@ -6,6 +6,8 @@ import test from 'node:test';
 process.env.SF_CLASSIFY_VERIFY = '1';
 const { ensureActivityClassified, requestActivityReclassify } = await import('../src/world/activityRuntime.js');
 
+const { EntityRoster } = await import('../src/core/entity.js');
+
 const body = (id, type, x, z, extras = {}) => ({
   id, type, alive: true, collides: true, radius: 8, pos: { x, z }, vel: { x: 0, z: 0 },
   rot: 0, angVel: 0, data: {}, flags: {}, ...extras,
@@ -25,10 +27,15 @@ test('room walls sleep until the pilot can matter to them, and never keep a wron
   }
   const list = [player, ...walls];
   const state = { tick: 1, simTime: 1 / 60, playerId: 1, mode: 'flight', camera: { zoom: 144 },
-    settings: { video: { fov: 50 } }, entityList: list, entities: new Map(list.map(e => [e.id, e])),
+    settings: { video: { fov: 50 } }, entityList: list, entities: new EntityRoster(list.map(e => [e.id, e])),
+    entityIndex: { __spacefaceEntityIndexV1: true, ready: true, version: 1, aiShips: [], shipLike: [player], projectiles: [] },
     player: {}, combat: {} };
   const runtime = ensureActivityClassified(state);
-  let visits = 0, ticks = 0;
+  let visits = 0, ticks = 0, wallLookups = 0;
+  state.entities.get = function (id) {
+    if (id >= 10) wallLookups++;
+    return Map.prototype.get.call(this, id);
+  };
   const step = (vx, vz) => {
     state.tick++;
     state.simTime = state.tick / 60;
@@ -41,6 +48,16 @@ test('room walls sleep until the pilot can matter to them, and never keep a wron
   };
   for (let i = 0; i < 900; i++) step(Math.cos(i / 90) * 200, Math.sin(i / 60) * 200);
   assert.ok(visits / ticks < 45, `300 walls cost ${Math.round(visits / ticks)} visits a step`);
+  assert.ok(wallLookups / ticks < 50, `unexpected occupancy scan: ${wallLookups / ticks} wall lookups per tick`);
+
+  // Replace a wall in place without a spawn event or an index bump.
+  const old = walls[299], replacement = wall(old.id, 40, 10);
+  walls[299] = list[300] = replacement;
+  state.entities.set(old.id, replacement);
+  step(0, 0);
+  assert.equal(runtime.owner.records.has(old), false);
+  assert.ok(runtime.owner.records.has(replacement));
+
   // A dash far above the speed allowance, a jump across the hall, and a camera pull all wake them.
   for (let i = 0; i < 60; i++) step(1400, -900);
   player.pos.x = -700; player.pos.z = 300;

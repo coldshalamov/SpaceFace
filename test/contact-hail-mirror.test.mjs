@@ -5,30 +5,13 @@ import { scanner } from '../src/systems/scanner.js';
 import { snapshotSimState, canonicalStringify } from '../src/core/simSnapshot.js';
 import { save } from '../src/save/saveSystem.js';
 import { defaultPlayer } from '../src/core/gameState.js';
+import { entity } from './helpers/hailContact.mjs';
 
 // fh2-feel-frame-32: the scanner publishes who you are hailing as
 // `state.player.hailTargetId` (entity id or null) so render/UI readers never touch
 // the scanner's private `_contactHail`. The mirror is presentation-only: it follows
 // every hail write (request/choice/cancel/TTL/reset), is omitted from the sim
 // snapshot hash, and is never saved (rebuilt null on init/load).
-
-function entity(id, overrides = {}) {
-  const base = {
-    id,
-    type: 'ship',
-    alive: true,
-    team: 2,
-    pos: { x: 120, z: 0 },
-    vel: { x: 0, z: 0 },
-    data: {},
-  };
-  return {
-    ...base,
-    ...overrides,
-    pos: { ...base.pos, ...(overrides.pos || {}) },
-    data: { ...base.data, ...(overrides.data || {}) },
-  };
-}
 
 function patrol(id = 'patrol-1') {
   return entity(id, {

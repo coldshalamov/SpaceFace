@@ -29,27 +29,24 @@ import {
   MAP_SPAN_REFERENCE_WU,
 } from '../chart/chartInput.js';
 import { bandForZoom } from './chartLod.js';
+import { numberOr, clampNumber } from '../../core/math.js';
 
 export { MAP_SPAN_MIN_WU, MAP_SPAN_MAX_WU, MAP_SPAN_REFERENCE_WU };
 
 const DEFAULT_EASE_RATE = 7; // 1/s in log space: ~most of the move in 300 ms, settled by ~600 ms
 
-function finite(v, fallback = 0) {
-  return Number.isFinite(Number(v)) ? Number(v) : fallback;
-}
 function readXZ(p, fallbackX = 0, fallbackZ = 0) {
-  return { x: finite(p && p.x, fallbackX), z: finite(p && (p.z ?? p.y), fallbackZ) };
+  return { x: numberOr(p && p.x, fallbackX), z: numberOr(p && (p.z ?? p.y), fallbackZ) };
 }
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
 export class ChartCamera {
   constructor(init = {}) {
-    this.minSpanWU = Math.max(1, finite(init.minSpanWU, MAP_SPAN_MIN_WU) || MAP_SPAN_MIN_WU);
-    this.maxSpanWU = Math.max(this.minSpanWU, finite(init.maxSpanWU, MAP_SPAN_MAX_WU) || MAP_SPAN_MAX_WU);
+    this.minSpanWU = Math.max(1, numberOr(init.minSpanWU, MAP_SPAN_MIN_WU) || MAP_SPAN_MIN_WU);
+    this.maxSpanWU = Math.max(this.minSpanWU, numberOr(init.maxSpanWU, MAP_SPAN_MAX_WU) || MAP_SPAN_MAX_WU);
     this.reducedMotion = !!init.reducedMotion;
-    this.easeRate = Math.max(0.1, finite(init.easeRate, DEFAULT_EASE_RATE) || DEFAULT_EASE_RATE);
+    this.easeRate = Math.max(0.1, numberOr(init.easeRate, DEFAULT_EASE_RATE) || DEFAULT_EASE_RATE);
     const focus = readXZ(init.focusGlobal);
-    const span = clamp(finite(init.spanWU, MAP_SPAN_REFERENCE_WU) || MAP_SPAN_REFERENCE_WU, this.minSpanWU, this.maxSpanWU);
+    const span = clampNumber(numberOr(init.spanWU, MAP_SPAN_REFERENCE_WU) || MAP_SPAN_REFERENCE_WU, this.minSpanWU, this.maxSpanWU);
     this.current = { focus, logSpan: Math.log(span) };
     this.target = { focus: { ...focus }, logSpan: Math.log(span) };
   }
@@ -58,7 +55,7 @@ export class ChartCamera {
   syncFrom(cameraLike) {
     if (!cameraLike) return this;
     const focus = readXZ(cameraLike.focusGlobal || cameraLike.focus);
-    const span = clamp(finite(cameraLike.spanWU, Math.exp(this.current.logSpan)) || MAP_SPAN_REFERENCE_WU, this.minSpanWU, this.maxSpanWU);
+    const span = clampNumber(numberOr(cameraLike.spanWU, Math.exp(this.current.logSpan)) || MAP_SPAN_REFERENCE_WU, this.minSpanWU, this.maxSpanWU);
     this.current = { focus, logSpan: Math.log(span) };
     this.target = { focus: { ...focus }, logSpan: Math.log(span) };
     return this;
@@ -67,7 +64,7 @@ export class ChartCamera {
   /** Aim at a framing; eases unless reduced motion (then it is a cut). */
   aimAt(framing = {}) {
     const focus = readXZ(framing.focusGlobal || framing.focus, this.target.focus.x, this.target.focus.z);
-    const span = clamp(finite(framing.spanWU, Math.exp(this.target.logSpan)) || MAP_SPAN_REFERENCE_WU, this.minSpanWU, this.maxSpanWU);
+    const span = clampNumber(numberOr(framing.spanWU, Math.exp(this.target.logSpan)) || MAP_SPAN_REFERENCE_WU, this.minSpanWU, this.maxSpanWU);
     this.target = { focus, logSpan: Math.log(span) };
     if (this.reducedMotion) this.cutToTarget();
     return this;
@@ -120,7 +117,7 @@ export class ChartCamera {
 
   /** Log zoom about a fixed world point (the point under the cursor stays put in the target). */
   zoomAtWorld(cursorGlobal, factor) {
-    const f = finite(factor, 1);
+    const f = numberOr(factor, 1);
     if (!(f > 0)) return this;
     const cam = mapZoomAt(this.targetCamera(), readXZ(cursorGlobal, this.target.focus.x, this.target.focus.z), f);
     return this.aimAt({ focusGlobal: cam.focusGlobal, spanWU: cam.spanWU });
@@ -133,7 +130,7 @@ export class ChartCamera {
   }
 
   zoomBy(factor) {
-    const cam = mapSetSpan(this.targetCamera(), clamp(Math.exp(this.target.logSpan) / (finite(factor, 1) || 1), this.minSpanWU, this.maxSpanWU));
+    const cam = mapSetSpan(this.targetCamera(), clampNumber(Math.exp(this.target.logSpan) / (numberOr(factor, 1) || 1), this.minSpanWU, this.maxSpanWU));
     return this.aimAt({ focusGlobal: cam.focusGlobal, spanWU: cam.spanWU });
   }
 
@@ -145,11 +142,11 @@ export class ChartCamera {
   fitToFeature(feature, viewport, { pad = 2.4 } = {}) {
     if (!feature) return this;
     const centre = readXZ(feature, this.target.focus.x, this.target.focus.z);
-    const radius = Math.max(1, finite(feature.radius, 0));
-    const minorPx = Math.min(finite(viewport && viewport.width, 0), finite(viewport && viewport.height, 0));
+    const radius = Math.max(1, numberOr(feature.radius, 0));
+    const minorPx = Math.min(numberOr(viewport && viewport.width, 0), numberOr(viewport && viewport.height, 0));
     // Span is in WU across the minor axis; a feature must fit the minor axis,
     // with pad headroom on both sides.
-    const span = clamp(radius * 2 * Math.max(1, finite(pad, 2.4)), this.minSpanWU, this.maxSpanWU);
+    const span = clampNumber(radius * 2 * Math.max(1, numberOr(pad, 2.4)), this.minSpanWU, this.maxSpanWU);
     void minorPx;
     return this.aimAt({ focusGlobal: centre, spanWU: span });
   }
@@ -157,11 +154,11 @@ export class ChartCamera {
   /** Fit world bounds ({minX,maxX,minZ,maxZ}) with `pad` headroom. */
   fitToBounds(bounds, viewport, { pad = 1.3 } = {}) {
     if (!bounds) return this;
-    const w = Math.abs(finite(bounds.maxX) - finite(bounds.minX));
-    const h = Math.abs(finite(bounds.maxZ) - finite(bounds.minZ));
-    const span = clamp(Math.max(w, h) * Math.max(1, finite(pad, 1.3)), this.minSpanWU, this.maxSpanWU);
+    const w = Math.abs(numberOr(bounds.maxX) - numberOr(bounds.minX));
+    const h = Math.abs(numberOr(bounds.maxZ) - numberOr(bounds.minZ));
+    const span = clampNumber(Math.max(w, h) * Math.max(1, numberOr(pad, 1.3)), this.minSpanWU, this.maxSpanWU);
     return this.aimAt({
-      focusGlobal: { x: (finite(bounds.minX) + finite(bounds.maxX)) / 2, z: (finite(bounds.minZ) + finite(bounds.maxZ)) / 2 },
+      focusGlobal: { x: (numberOr(bounds.minX) + numberOr(bounds.maxX)) / 2, z: (numberOr(bounds.minZ) + numberOr(bounds.maxZ)) / 2 },
       spanWU: span,
     });
   }
@@ -173,7 +170,7 @@ export class ChartCamera {
    */
   tick(dtS) {
     if (this.reducedMotion) { this.cutToTarget(); return false; }
-    const dt = Math.max(0, finite(dtS, 0));
+    const dt = Math.max(0, numberOr(dtS, 0));
     if (!(dt > 0) || this.isSettled) return this.isSettled;
     const alpha = Math.min(1, 1 - Math.exp(-dt * this.easeRate));
     const dLog = this.target.logSpan - this.current.logSpan;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   commitDynamicBufferOwner,
+  createRowPublisher,
   markDynamicBufferItems,
   registerDynamicBufferOwner,
   unregisterDynamicBufferOwner,
@@ -8,6 +9,7 @@ import {
 
 import { resolveWeaponPresentationFamily } from '../vfxProfiles.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
+import { finiteOr } from '../../core/math.js';
 
 export const HULL_SCORCH_CAPACITY = 96;
 
@@ -339,11 +341,6 @@ function gatherFaces(slot, anchor, texture, row) {
   slot.faceGeometry = geometry;
   slot.faceX = slot.localX; slot.faceY = slot.localY; slot.faceZ = slot.localZ;
   slot.faceWidth = slot.width; slot.faceHeight = slot.height;
-  texture.needsUpdate = true;
-}
-
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 export class HullScorchPool {
@@ -386,6 +383,7 @@ export class HullScorchPool {
     // remaining triangles collapse to zero area for unattached instances.
     const plane = new THREE.PlaneGeometry(1, 1, 5, 5);
     this.geometry = new THREE.BufferGeometry();
+    this.cardVertices = plane.index.count;
     const uv = new THREE.BufferAttribute(new Float32Array(FACE_VERTICES * 2), 2);
     for (let i = 0; i < plane.index.count; i++) uv.copyAt(i, plane.attributes.uv, plane.index.getX(i));
     this.geometry.setAttribute('uv', uv);
@@ -394,6 +392,9 @@ export class HullScorchPool {
     this.faces = new THREE.DataTexture(new Float32Array(FACE_VERTICES * this.capacity * 4),
       FACE_VERTICES, this.capacity, THREE.RGBAFormat, THREE.FloatType);
     this.faces.needsUpdate = true;
+    this.faceRows = createRowPublisher(this.faces, 4);
+    this.updateSerial = 0;
+    this.partUpdates = new WeakMap();
     this.stream = new THREE.InstancedInterleavedBuffer(new Float32Array(this.capacity * SCORCH_STRIDE), SCORCH_STRIDE);
     this.stream.setUsage(THREE.DynamicDrawUsage);
     this.pos = new THREE.InterleavedBufferAttribute(this.stream, 3, 0);
@@ -429,8 +430,7 @@ export class HullScorchPool {
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
-    const identity = new THREE.Matrix4();
-    for (let i = 0; i < this.capacity; i++) this.mesh.setMatrixAt(i, identity);
+    this.plateRows = createRowPublisher(this.mesh.instanceMatrix);
     this._cursor = 0;
     this._spawnSerial = 0;
     this.live = 0;
@@ -604,7 +604,8 @@ export class HullScorchPool {
     // mesh already count=0/visible=false after the frame that retired the last slot.
     // Keep one idle publish when mesh.count>0 so a trailing clear still hides.
     if (!(this.live > 0) && !(this.mesh.count > 0)) return 0;
-    let projected = false;
+    this.updateSerial++;
+    let vertices = 0;
     let drawn = 0;
     let alive = 0;
     const step = Math.max(0, finiteOr(dt, 0));
@@ -667,23 +668,40 @@ export class HullScorchPool {
       if (s.part && pose?.anchor) {
         const part = s.part;
         if (!onVisiblePlate(part, pose.anchor)) continue;
-        part.updateWorldMatrix(true, false);
+        if (this.partUpdates.get(part) !== this.updateSerial) {
+          part.updateWorldMatrix(true, false);
+          this.partUpdates.set(part, this.updateSerial);
+        }
         if (s.faceGeometry !== part.geometry || s.faceX !== s.localX || s.faceY !== s.localY
           || s.faceZ !== s.localZ || s.faceWidth !== s.width || s.faceHeight !== s.height) {
           gatherFaces(s, pose.anchor, this.faces, i);
+          // The shader only samples the selected triangles in this slot's row.
+          this.faceRows.mark(i * FACE_VERTICES, s.faceCount);
         }
         if (!s.faceCount) continue;
-        projected = true;
-        this.mesh.setMatrixAt(drawn, part.matrixWorld);
+        vertices = Math.max(vertices, s.faceCount);
+        const packed = this.mesh.instanceMatrix.array;
+        const matrix = part.matrixWorld.elements;
+        for (let j = 0; j < 16; j++) {
+          if (packed[drawn * 16 + j] === Math.fround(matrix[j])) continue;
+          this.mesh.setMatrixAt(drawn, part.matrixWorld);
+          this.plateRows.mark(drawn);
+          break;
+        }
         this.surface.setXYZW(drawn, i, s.faceCount, 0, -1);
-      } else this.surface.setXYZW(drawn,
-        s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceX : 0,
-        s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceY : 0,
-        s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceZ : 0,
-        s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0 ? pose.surfaceRadius : 0);
+      } else {
+        vertices = Math.max(vertices, this.cardVertices);
+        if (s.surfaceSplash && Number.isFinite(pose?.surfaceRadius) && pose.surfaceRadius > 0) {
+          this.surface.setXYZW(drawn, pose.surfaceX, pose.surfaceY, pose.surfaceZ, pose.surfaceRadius);
+        } else this.surface.setXYZW(drawn, 0, 0, 0, 0);
+      }
       drawn++;
     }
-    if (projected) this.mesh.instanceMatrix.needsUpdate = true;
+    // Trim only the shared tail. Cards have degenerate triangles beyond the
+    // plane indices, and projected marks clip vertices past their face count.
+    if (drawn) this.geometry.setDrawRange(0, vertices);
+    this.faceRows.flush();
+    this.plateRows.flush();
     this.live = alive;
     if (this.dynamicBufferOwner) {
       if (drawn) markDynamicBufferItems(this.dynamicBufferOwner, 0, 0, drawn);
@@ -727,6 +745,7 @@ export class HullScorchPool {
     unregisterDynamicBufferOwner(this.dynamicBufferOwner);
     this.dynamicBufferOwner = null;
     if (this.mesh.parent) this.mesh.parent.remove(this.mesh);
+    this.mesh.dispose();
     this.faces.dispose();
     this.geometry.dispose();
     this.material.dispose();

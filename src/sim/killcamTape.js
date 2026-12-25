@@ -22,6 +22,7 @@
 //   - capacity: 48 ship tracks + 128 round tracks x 150 samples ≈ 240 KB resident,
 //     tape encode ~2x transiently for the few seconds the results screen is up.
 
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { createForceTapeRecorder } from './forceTape.js';
 
 export const KILLCAM_TAPE_SCHEMA = 'spaceface.killcamTape.v1';
@@ -39,6 +40,7 @@ export const KILLCAM_MAX_ROUNDS = 128;
 /** Ship deaths in the window (kill flashes). */
 export const KILLCAM_MAX_FLASHES = 96;
 
+const RECORDED_TYPES = ['ship', 'projectile'];
 const SHIP_STRIDE = 3; // x, z, rot per sample — the attract tape's channel order
 const ROUND_STRIDE = 2; // x, z per sample (heading is derived between neighbours)
 
@@ -105,6 +107,7 @@ export function createKillcamRecorder(options = {}) {
   for (let i = 0; i < maxShips; i++) ships[i] = createShipTrack(sampleCount);
   const rounds = new Array(maxRounds);
   for (let i = 0; i < maxRounds; i++) rounds[i] = createRoundTrack(sampleCount);
+  const sampled = [];
   const byId = new Map(); // entity id -> track (ship or round)
   // Stale tracks awaiting a liveness verdict, keyed by id in byId traversal order.
   // Recorder-local and reused: emptied by the verdict pass (and by clear()) so no
@@ -141,6 +144,15 @@ export function createKillcamRecorder(options = {}) {
     flashState.count = Math.min(maxFlashes, flashState.count + 1);
   }
 
+  function closeTrack(track) {
+    track.dead = true;
+    if (!isShipTrack(track)) return;
+    track.deathSample = track.lastSample;
+    const [x, z, , vx, vz, wz] = shipDeathMotion(track, sampleCount, recorder._sampleRate);
+    track.vx = vx; track.vz = vz; track.wz = wz;
+    pushFlash(track.lastSample, x, z, Math.max(2.5, (track.radius || 0) * 2.6));
+  }
+
   const recorder = {
     get sampleSeq() { return recorder._sampleSeq | 0; },
     _sampleSeq: 0,
@@ -154,11 +166,7 @@ export function createKillcamRecorder(options = {}) {
     closeShip(id) {
       const track = byId.get(id);
       if (!isShipTrack(track) || track.dead || track.lastSample < 0) return;
-      track.dead = true;
-      track.deathSample = track.lastSample;
-      const [x, z, , vx, vz, wz] = shipDeathMotion(track, sampleCount, recorder._sampleRate);
-      track.vx = vx; track.vz = vz; track.wz = wz;
-      pushFlash(track.lastSample, x, z, Math.max(2.5, (track.radius || 0) * 2.6));
+      closeTrack(track);
     },
 
     /** Wipe everything — the round boundary (run:started). */
@@ -186,9 +194,16 @@ export function createKillcamRecorder(options = {}) {
       forces.note(state, seq);
 
       const list = state.entityList;
+      const indexed = entityIndexFresh(state) && state.entities instanceof Map && state.entities.size === list.length;
       if (Array.isArray(list)) {
-        for (let i = 0; i < list.length; i++) {
-          const e = list[i];
+        // The two type lanes must be merged in list order: the track pools
+        // recycle on admission, so insertion order affects the sealed tape.
+        const lanes = state.entityIndex;
+        const sparse = indexed && ((lanes.ships?.length || 0) + (lanes.projectiles?.length || 0)) * 2 < list.length;
+        const rows = sparse ? queryTypes(state, RECORDED_TYPES, sampled) : list;
+        const slot = seq % sampleCount;
+        for (let i = 0; i < rows.length; i++) {
+          const e = rows[i];
           if (!e || !e.pos || e.alive === false) continue;
           if (e.type !== 'ship' && e.type !== 'projectile') continue;
           const isShip = e.type === 'ship';
@@ -224,7 +239,6 @@ export function createKillcamRecorder(options = {}) {
             }
             byId.set(e.id, track);
           }
-          const slot = seq % sampleCount;
           if (isShip) {
             const base = slot * SHIP_STRIDE;
             track.ring[base] = e.pos.x;
@@ -239,41 +253,26 @@ export function createKillcamRecorder(options = {}) {
         }
       }
 
-      // Close what died since the last accepted sample — alive flag dropped or entity
-      // swept. A closed ship leaves its samples in place (the wreck) and a death flash.
-      // Collect every stale track first, in byId traversal order (Map insertion
-      // order), then settle them all with ONE scan of the authoritative entityList:
-      // an entry still there and alive — any type, pose or not — deletes its track.
-      // Whatever is left pending is dead. forEach, not for-of over entries: no
-      // per-entry pair allocation on the tick path.
+      // A still-live actor can stop publishing poses or change type (e.g. a
+      // wreck). Preserve it. Close deaths in track order so tied flashes keep
+      // the original order. Bare playback fixtures have only the list.
+      sampled.length = 0;
+      const entities = indexed && state.entities;
       byId.forEach((track, id) => {
         if (track.dead || track.lastSample < 0 || track.lastSample >= seq) return;
-        missingTracks.set(id, track);
+        if (!entities) { missingTracks.set(id, track); return; }
+        const current = entities.get(id);
+        if (!current || current.id !== id || current.alive === false) closeTrack(track);
       });
       if (missingTracks.size) {
         if (Array.isArray(list)) {
-          const len = list.length;
-          for (let i = 0; i < len && missingTracks.size; i++) {
+          for (let i = 0; i < list.length && missingTracks.size; i++) {
             const e = list[i];
-            // Strict === id semantics, as the old per-track scan had: Map keys
-            // use SameValueZero, under which NaN would match a NaN track id, but ===
-            // never matches NaN — so a NaN id must never delete a pending track.
-            if (!e || e.alive === false || e.id !== e.id) continue;
-            missingTracks.delete(e.id);
+            // Map uses SameValueZero. Strict id equality cannot match NaN.
+            if (e && e.alive !== false && e.id === e.id) missingTracks.delete(e.id);
           }
         }
-        // Residuals close in insertion (byId traversal) order, ships only flashing.
-        missingTracks.forEach((track) => {
-          track.dead = true;
-          if (isShipTrack(track)) {
-            track.deathSample = track.lastSample;
-            const [x, z, rot, vx, vz, wz] = shipDeathMotion(track, sampleCount, recorder._sampleRate);
-            track.vx = vx; track.vz = vz; track.wz = wz;
-            pushFlash(track.lastSample, x, z, Math.max(2.5, (track.radius || 0) * 2.6));
-          }
-          // Dead tracks keep their ring until recycled — the wreck and its flash replay
-          // for as long as they stay inside the window.
-        });
+        missingTracks.forEach(closeTrack);
         missingTracks.clear();
       }
     },
@@ -501,7 +500,8 @@ export const killcamRecorder = {
 
   update(_dt, state) {
     const live = state || this.state;
-    const run = live && live.run;
+    if (!live || (Number.isInteger(live.tick) && live.tick % KILLCAM_SAMPLE_STRIDE !== 0)) return;
+    const run = live.run;
     const survival = run?.kind === 'survival' && run.phase && run.phase !== 'inactive';
     const adventure = live?.mode === 'flight' && (!run || run.phase === 'inactive');
     if (!survival && !adventure) return;

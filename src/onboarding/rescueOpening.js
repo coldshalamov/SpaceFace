@@ -14,6 +14,7 @@
 // construction: scenario harness boots (game:started with a scenario payload)
 // never stage this tableau, so their golden snapshots are untouched.
 
+import { numberOr as finite } from '../core/math.js';
 import { applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 
@@ -61,11 +62,6 @@ export function rescueRangeRungId(beatKey) {
   return Object.prototype.hasOwnProperty.call(RESCUE_RANGE_FALLBACK, beatKey)
     ? RESCUE_RANGE_FALLBACK[beatKey]
     : null;
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function dist2D(a, b) {

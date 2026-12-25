@@ -8,12 +8,12 @@ import { resolveCollisionProxyManifest, resolveDockAnchor, resolveCorridorAxisWo
 
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 const seenReceipts = new WeakSet();
 const persistenceLeases = new WeakMap();
 const verifiedDeathManifests = new WeakMap();
 const whole = v => Number.isSafeInteger(v) && v >= 0;
-const copy = v => JSON.parse(JSON.stringify(v));
 const living = (s, e) => e?.alive === true && s.entities.get(e.id) === e;
 const pose = e => [e?.pos?.x, e?.pos?.z, e?.vel?.x, e?.vel?.z].every(Number.isFinite);
 const root = s => s.traffic?.vestaWinnowRecovery;
@@ -38,7 +38,7 @@ export function normalizeWinnowRecovery(value) {
       pods.add(r.id);
     }
   }
-  const durable=copy(value);
+  const durable=jsonClone(value);
   for(const b of durable.batches) b.pods=b.pods.filter(r=>r.original>0);
   return durable;
 }
@@ -147,7 +147,7 @@ export function admitWinnowRecovery(owner, entity, rec, settledManifest = null) 
     if (owner._setTrafficManifest(entity, rec, manifestFor(entity, b, 0)) !== true) return false;
     return true;
   }
-  const saved = { persistent: entity.flags?.persistent === true, scanLabel: d.scanLabel ?? null, intent: d.intent ? copy(d.intent) : null };
+  const saved = { persistent: entity.flags?.persistent === true, scanLabel: d.scanLabel ?? null, intent: d.intent ? jsonClone(d.intent) : null };
   if (owner._setTrafficManifest(entity, rec, manifestFor(entity, b, 0)) !== true) return false;
   b.carrierId = d.worldRecordId; b.phase = 'collect';
   d.vestaWinnowRecovery = { batchId: b.id, saved };

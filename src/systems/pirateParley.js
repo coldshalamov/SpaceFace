@@ -3,6 +3,7 @@
 // Additive state machine for already-spawned pirate squads with the `toll` doctrine:
 // SCAN -> DEMAND -> comply/refuse/timeout. It never spawns ships, never writes credits/heat/rep,
 // and routes cargo loss through the cargo system's jettison API.
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { barkFor } from '../data/barks.js';
 import { COMMODITY_LEGALITY_BY_ID, COMMODITY_PARLEY_LABEL_BY_ID, COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 import { pirateParleyPlanForEntity } from '../data/pirateDoctrines.js';
@@ -12,7 +13,7 @@ import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctri
 import { protectedStationAt } from '../ai/engagementAuthority.js';
 import { effectiveLawSecurity } from './lawSecurity.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
-
+import { finite } from '../core/math.js';
 
 const SCAN_TO_DEMAND_S = 2.0;
 // Eight seconds is long enough to read a concrete demand and make one deliberate flight decision,
@@ -134,7 +135,7 @@ export const pirateParley = {
       rec.hailerId = hailerId != null ? hailerId : (memberIds[0] ?? null);
       rec.memberIds = memberIds;
       for (const field of ['startedAt', 'demandAt', 'deadlineAt', 'breakOffUntil', 'scoopUntil', 'bribeValue', 'bribeExtension']) {
-        rec[field] = finiteOrZero(rec[field]);
+        rec[field] = finite(rec[field]);
       }
       rec.bribeUnits = finiteNonNegativeInt(rec.bribeUnits);
       if (!Array.isArray(rec.bribeLots)) rec.bribeLots = [];
@@ -595,16 +596,8 @@ function freshState() {
   return { squads: {}, crews: {} };
 }
 
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
-
 function isPlainBag(value) {
   return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function finiteOrZero(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 function finiteOrNegInfinity(value) {

@@ -52,6 +52,8 @@ export const RAW_BOX_PAYLOAD_BYTE_OFFSET = 4;
 
 const REQUIRED_EXPORTS = [
   'memory',
+  'rawrigidbodyset_rbAddForce', 'rawrigidbodyset_rbAddTorque',
+  'rawrigidbodyset_rbApplyImpulse', 'rawrigidbodyset_rbApplyImpulseAtPoint', 'rawrigidbodyset_rbVelocityAtPoint',
   'rawrigidbodyset_rbTranslation', 'rawrigidbodyset_rbRotation',
   'rawrigidbodyset_rbLinvel', 'rawrigidbodyset_rbAngvel',
   'rawrigidbodyset_rbSetTranslation', 'rawrigidbodyset_rbSetRotation',
@@ -80,16 +82,14 @@ export function bindRapierBatchIO(exports) {
 
 /** Batch I/O for the wasm instance that owns `world`, or null when unavailable. */
 export function rapierBatchIOFor(world) {
-  const ctor = world && world.constructor;
-  if (!ctor) return null;
-  if (ctor === lastWorldClass) { if (lastIO && world.bodies?.raw) WORLD_BY_RAW_SET.set(world.bodies.raw, world); return lastIO; }
-  const io = bindRapierBatchIO(rapierRawWasmExports(ctor));
-  if (io) { lastWorldClass = ctor; lastIO = io; if (world.bodies?.raw) WORLD_BY_RAW_SET.set(world.bodies.raw, world); }
+  const raw = world?.bodies?.raw;
+  const binding = raw && BODY_SET.get(raw);
+  if (binding && binding.world === world) return binding.io;
+  const io = world?.constructor ? bindRapierBatchIO(rapierRawWasmExports(world.constructor)) : null;
+  if (raw && io) BODY_SET.set(raw, { world, io });
   return io;
 }
-const WORLD_BY_RAW_SET = new WeakMap();
-let lastWorldClass = null;
-let lastIO = null;
+const BODY_SET = new WeakMap();
 
 export function rapierBatchIOAvailable(world) { return rapierBatchIOFor(world) !== null; }
 
@@ -117,6 +117,66 @@ export function writePlanar(world, handles, n, data, mask = BODY_ALL, wake = tru
   io.writePlanar(world, handles, n, data, mask, wake, rows);
 }
 
+// A sustained contact needs only the first positive solver count. Impact
+// placement needs the first point of every solved manifold, last finite axis wins.
+export function querySolverPair(world, a, b, out = null) {
+  const ptr = world.narrowPhase?.raw?.__wbg_ptr;
+  const query = ptr && !Object.hasOwn(world, 'contactPair') && rapierBatchIOFor(world)?.queryPair;
+  if (query) return query(ptr, a.handle, b.handle, out);
+  let solved = false;
+  world.contactPair?.(a, b, m => {
+    if (!m.numSolverContacts()) return;
+    solved = true;
+    if (out) {
+      const p = m.solverContactPoint(0);
+      if (p) copyFinitePoint(out, p.x, p.y, p.z);
+    }
+  });
+  return solved;
+}
+
+// Collider.castShape builds five input wrappers and materializes both witnesses
+// and normals. Projectiles need just the time and second normal. Keep the
+// immutable inputs and current ball per pinned runtime, never a world handle.
+const BALL_CASTS = new WeakMap();
+
+export function castProjectileBall(R, collider, x, y, z, dx, dz, radius, out) {
+  let cast = BALL_CASTS.get(R);
+  if (!cast) {
+    const zero = { x: 0, y: 0, z: 0 };
+    cast = {
+      start: R.VectorOps.intoRaw(zero), delta: R.VectorOps.intoRaw(zero), still: R.VectorOps.intoRaw(zero),
+      identity: R.RotationOps.intoRaw({ x: 0, y: 0, z: 0, w: 1 }),
+      ball: null, radius: null,
+    };
+    BALL_CASTS.set(R, cast);
+  }
+  if (!cast.ball || cast.radius !== radius) {
+    const shape = new R.Ball(radius).intoRaw();
+    cast.ball?.free();
+    cast.ball = shape;
+    cast.radius = radius;
+  }
+  cast.start.x = x; cast.start.y = y; cast.start.z = z;
+  cast.delta.x = dx; cast.delta.z = dz;
+  const hit = collider.colliderSet.raw.coCastShape(collider.handle, cast.still, cast.ball,
+    cast.start, cast.identity, cast.delta, 0, 1, true);
+  if (!hit) return false;
+  try {
+    out.t = hit.time_of_impact();
+    const normal = hit.normal2();
+    try { out.nx = normal.x; out.nz = normal.z; }
+    finally { normal.free(); }
+    return true;
+  } finally { hit.free(); }
+}
+
+function copyFinitePoint(out, x, y, z) {
+  if (Number.isFinite(x)) out.x = x;
+  if (Number.isFinite(y)) out.y = y;
+  if (Number.isFinite(z)) out.z = z;
+}
+
 function rawBodySetPtr(world) {
   const raw = world && world.bodies && world.bodies.raw;
   const ptr = raw ? raw.__wbg_ptr >>> 0 : 0;
@@ -126,6 +186,8 @@ function rawBodySetPtr(world) {
 
 function createBatchIO(X) {
   const memory = X.memory;
+  const rbAddForce = X.rawrigidbodyset_rbAddForce;
+  const rbAddTorque = X.rawrigidbodyset_rbAddTorque;
   const rbTranslation = X.rawrigidbodyset_rbTranslation;
   const rbRotation = X.rawrigidbodyset_rbRotation;
   const rbLinvel = X.rawrigidbodyset_rbLinvel;
@@ -145,13 +207,124 @@ function createBatchIO(X) {
   const PAYLOAD = RAW_BOX_PAYLOAD_BYTE_OFFSET >>> 2;
   const direct = layoutMatches(X, view, PAYLOAD);
 
-  // One scratch RawVector per instance, borrowed by rbSetLinvel / rbSetAngvel (they take a
-  // reference; the class path frees its own temporary afterwards). Never freed: one per instance.
-  const scratch = X.rawvector_new(0, 0, 0) >>> 0;
-  const scratchAt = (scratch >>> 2) + PAYLOAD;
-  const setScratch = direct
-    ? (x, y, z) => { const f = view(); f[scratchAt] = x; f[scratchAt + 1] = y; f[scratchAt + 2] = z; }
-    : (x, y, z) => { X.rawvector_set_x(scratch, x); X.rawvector_set_y(scratch, y); X.rawvector_set_z(scratch, z); };
+  // Each call borrows its inputs synchronously. An off-centre impulse
+  // needs both vectors live at once. Both belong to the wasm instance.
+  function vectorSlot() {
+    const ptr = X.rawvector_new(0, 0, 0) >>> 0;
+    const at = (ptr >>> 2) + PAYLOAD;
+    const set = direct
+      ? (x, y, z) => { const f = view(); f[at] = x; f[at + 1] = y; f[at + 2] = z; }
+      : (x, y, z) => { X.rawvector_set_x(ptr, x); X.rawvector_set_y(ptr, y); X.rawvector_set_z(ptr, z); };
+    return { ptr, set };
+  }
+  const { ptr: scratch, set: setScratch } = vectorSlot();
+  const point = vectorSlot();
+  function impulse(world, handle, v, wake, at) {
+    const set = rawBodySetPtr(world);
+    setScratch(v.x, v.y, v.z);
+    if (at) {
+      point.set(at.x, at.y, at.z);
+      X.rawrigidbodyset_rbApplyImpulseAtPoint(set, handle, scratch, point.ptr, wake);
+    } else X.rawrigidbodyset_rbApplyImpulse(set, handle, scratch, wake);
+  }
+  // A wake test only consumes the boolean result of a unit-time cast.
+  // Skip turning a native hit into four witness/normal vectors and a collider.
+  function sweepHits(a, delta, b, still) {
+    const ptr = a.colliderSet?.raw?.__wbg_ptr;
+    if (!ptr || !X.rawcolliderset_coCastCollider || !X.__wbg_rawcollidershapecasthit_free) {
+      return !!a.castCollider(delta, b, still, 0, 1, false);
+    }
+    setScratch(delta.x, delta.y, delta.z);
+    point.set(still.x, still.y, still.z);
+    const hit = X.rawcolliderset_coCastCollider(ptr, a.handle, scratch, b.handle, point.ptr, 0, 1, false) >>> 0;
+    if (hit) X.__wbg_rawcollidershapecasthit_free(hit, 0);
+    return hit !== 0;
+  }
+
+  function translationInto(world, handle, out) {
+    return readVectorInto(rbTranslation(rawBodySetPtr(world), handle) >>> 0, out);
+  }
+
+  // One immutable shape and rotation for a whole fracture search. This is the
+  // same signed separation test as Collider.contactShape, without materializing
+  // a pair of witness points and normals at each blocked position.
+  function ballProbe(world, radius) {
+    const set = world.colliders?.raw?.__wbg_ptr;
+    if (!set || !X.rawshape_ball || !X.rawcolliderset_coContactShape || !X.rawshapecontact_distance
+      || !X.__wbg_rawshapecontact_free || !X.__wbg_rawshape_free) return null;
+    const shape = X.rawshape_ball(radius) >>> 0;
+    const rotation = X.rawrotation_new(0, 0, 0, 1) >>> 0;
+    return {
+      touches(collider, at) {
+        setScratch(at.x, at.y, at.z);
+        const hit = X.rawcolliderset_coContactShape(set, collider.handle, shape, scratch, rotation, 0) >>> 0;
+        if (!hit) return false;
+        try { return X.rawshapecontact_distance(hit) <= 0; }
+        finally { X.__wbg_rawshapecontact_free(hit, 0); }
+      },
+      free() { rotFree(rotation, 0); X.__wbg_rawshape_free(shape, 0); },
+    };
+  }
+
+  function velocityAtPoint(world, handle, at, out) {
+    setScratch(at.x, at.y, at.z);
+    const p = X.rawrigidbodyset_rbVelocityAtPoint(rawBodySetPtr(world), handle, scratch) >>> 0;
+    return readVectorInto(p, out);
+  }
+
+  // Contact callbacks borrow the event/manifold. Only the vector returned by
+  // its accessor is owned here and must be freed, just like a body getter.
+  function maxForceDirection(event, out) {
+    const ptr = event.raw?.__wbg_ptr;
+    if (!ptr || !X.rawcontactforceevent_max_force_direction) return event.maxForceDirection();
+    return readVectorInto(X.rawcontactforceevent_max_force_direction(ptr) >>> 0, out);
+  }
+
+  // Match NarrowPhase.contactPair without registering short-lived pair and
+  // manifold wrappers. The two owned handles nest, including on early exit.
+  const queryPair = X.rawnarrowphase_contact_pair && X.rawcontactpair_numContactManifolds
+    && X.rawcontactpair_contactManifold && X.rawcontactmanifold_num_solver_contacts
+    && X.rawcontactmanifold_solver_contact_point && X.__wbg_rawcontactmanifold_free
+    && X.__wbg_rawcontactpair_free && function (ptr, a, b, out) {
+      const pair = X.rawnarrowphase_contact_pair(ptr, a, b) >>> 0;
+      if (!pair) return false;
+      let solved = false;
+      try {
+        for (let i = 0, n = X.rawcontactpair_numContactManifolds(pair) >>> 0; i < n; i++) {
+          const manifold = X.rawcontactpair_contactManifold(pair, i) >>> 0;
+          if (!manifold) continue;
+          try {
+            if (!X.rawcontactmanifold_num_solver_contacts(manifold)) continue;
+            if (!out) return true;
+            solved = true;
+            const p = X.rawcontactmanifold_solver_contact_point(manifold, 0) >>> 0;
+            if (p) {
+              readVec(p, singleData, 0);
+              copyFinitePoint(out, singleData[0], singleData[1], singleData[2]);
+            }
+          } finally { X.__wbg_rawcontactmanifold_free(manifold, 0); }
+        }
+      } finally { X.__wbg_rawcontactpair_free(pair, 0); }
+      return solved;
+    };
+
+  function readVectorInto(p, out) {
+    readVec(p, singleData, 0);
+    out.x = singleData[0]; out.y = singleData[1]; out.z = singleData[2];
+    return out;
+  }
+
+  // Like the velocity setters, the control calls borrow a RawVector synchronously.
+  // Keep the same f32 boundary without allocating a vector and registry entry per axis.
+  function addPlaneForce(world, handle, x, z) {
+    setScratch(x, 0, z);
+    rbAddForce(rawBodySetPtr(world), handle, scratch, true);
+  }
+
+  function addYawTorque(world, handle, y) {
+    setScratch(0, y, 0);
+    rbAddTorque(rawBodySetPtr(world), handle, scratch, true);
+  }
 
   function readVec(ptr, out, o) {
     if (direct) {
@@ -222,13 +395,14 @@ function createBatchIO(X) {
     }
   }
 
-  function nextTranslation(world, handle, v) {
-    X.rawrigidbodyset_rbSetNextKinematicTranslation(rawBodySetPtr(world), handle, v.x, v.y, v.z);
+  function setVelocity(world, handle, x, y, z, wake, angular) {
+    setScratch(x, y, z);
+    const set = rawBodySetPtr(world);
+    if (angular) rbSetAngvel(set, handle, scratch, wake);
+    else rbSetLinvel(set, handle, scratch, wake);
   }
-  function nextRotation(world, handle, q) {
-    X.rawrigidbodyset_rbSetNextKinematicRotation(rawBodySetPtr(world), handle, q.x, q.y, q.z, q.w);
-  }
-  return Object.freeze({ readPlanar, readRow, writePlanar, nextTranslation, nextRotation, direct, scratchPtr: scratch });
+  return Object.freeze({ readPlanar, readRow, readBodyAt, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint,
+    maxForceDirection, queryPair, sweepHits, translationInto, ballProbe, setVelocity, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw
@@ -254,38 +428,58 @@ function layoutMatches(X, view, payload) {
 }
 
 // Single operations share the same raw boundary as the table passes.
-const singleHandle = new Float64Array(1);
 const singleData = new Float64Array(PLANAR_STRIDE);
 function singleIO(body) {
-  const world = WORLD_BY_RAW_SET.get(body.rawSet);
-  if (!world) throw new Error('rapierBodyIO: body has no registered world');
-  singleHandle[0] = body.handle;
-  return world;
+  const binding = BODY_SET.get(body.rawSet);
+  if (!binding) throw new Error('rapierBodyIO: body has no registered world');
+  return binding;
 }
-function singleRead(body, mask, offset, rotation = false) {
-  const world = singleIO(body);
-  rapierBatchIOFor(world).readRow(world, singleHandle, 0, singleData, mask);
-  const value = { x: singleData[offset], y: singleData[offset + 1], z: singleData[offset + 2] };
+// Solver temporaries can borrow a destination. Omit it for evidence, saves
+// and any value that leaves the immediate caller.
+function singleRead(body, mask, offset, value = {}, rotation = false) {
+  const { world, io } = singleIO(body);
+  io.readBodyAt(rawBodySetPtr(world), body.handle, singleData, 0, mask);
+  value.x = singleData[offset];
+  value.y = singleData[offset + 1];
+  value.z = singleData[offset + 2];
   if (rotation) value.w = singleData[offset + 3];
   return value;
 }
-function singleWrite(body, value, mask, offset, wake, rotation = false) {
-  const world = singleIO(body);
-  singleData[offset] = value.x; singleData[offset + 1] = value.y; singleData[offset + 2] = value.z;
-  if (rotation) singleData[offset + 3] = value.w;
-  rapierBatchIOFor(world).writePlanar(world, singleHandle, 1, singleData, mask, wake);
+export function bodyTranslation(body, out) { return singleRead(body, BODY_TRANSLATION, PLANAR_TX, out); }
+export function bodyRotation(body, out) { return singleRead(body, BODY_ROTATION, PLANAR_QX, out, true); }
+export function bodyLinvel(body, out) { return singleRead(body, BODY_LINVEL, PLANAR_VX, out); }
+export function bodyAngvel(body, out) { return singleRead(body, BODY_ANGVEL, PLANAR_WX, out); }
+// Pose setters take scalars already. Velocity setters borrow the same
+// scratch vector as batch writes. Neither needs a synthetic one-row batch.
+export function setBodyTranslationXYZ(body, x, y, z, wake = true) { body.rawSet.rbSetTranslation(body.handle, x, y, z, wake); }
+export function setBodyTranslation(body, v, wake) { setBodyTranslationXYZ(body, v.x, v.y, v.z, wake); }
+export function setBodyRotation(body, q, wake = true) { body.rawSet.rbSetRotation(body.handle, q.x, q.y, q.z, q.w, wake); }
+export function setBodyYaw(body, yaw) {
+  body.rawSet.rbSetRotation(body.handle, 0, -Math.sin(yaw / 2), 0, Math.cos(yaw / 2), true);
 }
-export function bodyTranslation(body) { return singleRead(body, BODY_TRANSLATION, PLANAR_TX); }
-export function bodyRotation(body) { return singleRead(body, BODY_ROTATION, PLANAR_QX, true); }
-export function bodyLinvel(body) { return singleRead(body, BODY_LINVEL, PLANAR_VX); }
-export function bodyAngvel(body) { return singleRead(body, BODY_ANGVEL, PLANAR_WX); }
-export function setBodyTranslation(body, v, wake) { singleWrite(body, v, BODY_TRANSLATION, PLANAR_TX, wake); }
-export function setBodyRotation(body, v, wake) { singleWrite(body, v, BODY_ROTATION, PLANAR_QX, wake, true); }
-export function setBodyLinvel(body, v, wake) { singleWrite(body, v, BODY_LINVEL, PLANAR_VX, wake); }
-export function setBodyAngvel(body, v, wake) { singleWrite(body, v, BODY_ANGVEL, PLANAR_WX, wake); }
-export function applyBodyImpulse(body, impulse, wake) { body.applyImpulse(impulse, wake); }
-export function applyBodyTorqueImpulse(body, torque, wake) { body.applyTorqueImpulse(torque, wake); }
-export function setBodyNextKinematicTranslation(body, v) { const world = singleIO(body); rapierBatchIOFor(world).nextTranslation(world, body.handle, v); }
+export function setBodyLinvelXYZ(body, x, y, z, wake = true) {
+  const { world, io } = singleIO(body);
+  io.setVelocity(world, body.handle, x, y, z, wake, false);
+}
+export function setBodyLinvel(body, v, wake) { setBodyLinvelXYZ(body, v.x, v.y, v.z, wake); }
+export function setBodyAngvelXYZ(body, x, y, z, wake = true) {
+  const { world, io } = singleIO(body);
+  io.setVelocity(world, body.handle, x, y, z, wake, true);
+}
+export function setBodyAngvel(body, v, wake) { setBodyAngvelXYZ(body, v.x, v.y, v.z, wake); }
+export function applyBodyImpulse(body, impulse, wake, point = null) {
+  const binding = BODY_SET.get(body.rawSet);
+  if (binding) binding.io.impulse(binding.world, body.handle, impulse, wake, point);
+  else if (point) body.applyImpulseAtPoint(impulse, point, wake);
+  else body.applyImpulse(impulse, wake);
+}
+export function bodyVelocityAtPoint(body, point, out) {
+  const binding = BODY_SET.get(body.rawSet);
+  return binding ? binding.io.velocityAtPoint(binding.world, body.handle, point, out) : body.velocityAtPoint(point);
+}
+export function setBodyNextKinematicTranslation(body, v) {
+  body.rawSet.rbSetNextKinematicTranslation(body.handle, v.x, v.y, v.z);
+}
 export function setBodyType(body, type, wake) { body.setBodyType(type, wake); }
 export function wakeBody(body) { body.wakeUp(); }
 export function sleepBody(body) { body.sleep(); }

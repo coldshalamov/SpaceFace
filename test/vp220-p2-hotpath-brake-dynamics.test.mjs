@@ -489,9 +489,7 @@ test('hadEntity snapshots priorEntityId for the frame; admit overwrite does not 
   fleet.dispose();
 });
 
-test('retain pass does not burn screen-check budget on newcomers; each candidate tier-resolved once', () => {
-  // Warm only historical owners first; inject offscreen newcomers on the probe frame so
-  // they are !hadEntity and must not consume retain-phase screen-check budget.
+test('one table classification per hull keeps the incumbent and rejects all distant newcomers', () => {
   const player = {
     id: 1, type: 'ship', alive: true,
     pos: { x: 0, z: 0 }, vel: { x: 10, z: 0 }, rot: 0, radius: 4,
@@ -517,7 +515,7 @@ test('retain pass does not burn screen-check budget on newcomers; each candidate
       id: 100 + i,
       type: 'ship',
       alive: true,
-      pos: { x: 2500 + i * 10, z: 0 },
+      pos: { x: 25000 + i * 10, z: 0 },
       vel: { x: 5, z: 0 },
       rot: 0,
       radius: 10,
@@ -531,79 +529,19 @@ test('retain pass does not burn screen-check budget on newcomers; each candidate
     e.mesh = state.render.scene.add(new THREE.Object3D());
   }
 
-  const fleetResolveCounts = Object.create(null);
-  let remainingAtAdmit = -1;
-  let remainingAtFleetBegin = -1;
-  let resolveDuringRetainOnNewcomer = 0;
-  let inFleetPlume = false;
-  const origBeginFrame = fleet.beginFrame.bind(fleet);
-  fleet.beginFrame = function (a11y) {
-    inFleetPlume = true;
-    return origBeginFrame(a11y);
+  const tierReads = new Map();
+  const classify = system._trailTierFor;
+  system._trailTierFor = function (e, context) {
+    tierReads.set(e.id, (tierReads.get(e.id) || 0) + 1);
+    return classify.call(this, e, context);
   };
-  const origEndFrame = fleet.endFrame.bind(fleet);
-  fleet.endFrame = function (dt) {
-    const out = origEndFrame(dt);
-    inFleetPlume = false;
-    return out;
-  };
-  const origResolve = system._resolveTrailTier.bind(system);
-  system._resolveTrailTier = function (e, ctx, screenChecks) {
-    const id = e && e.id;
-    if (inFleetPlume) {
-      fleetResolveCounts[id] = (fleetResolveCounts[id] || 0) + 1;
-      // Detect retain-phase evaluation of true newcomers (the budget regression).
-      if (id >= 100 && !fleet.hadEntity(id) && !fleet._admitOpen) {
-        resolveDuringRetainOnNewcomer += 1;
-      }
-    }
-    // Force screen-check only for far newcomers so near historical NPC still retains.
-    if (id >= 100) {
-      if (screenChecks.remaining <= 0) return 'reduced';
-      screenChecks.remaining--;
-      return 'skip'; // offscreen — culled only when budget remains for a real check
-    }
-    return origResolve(e, ctx, screenChecks);
-  };
-  const origScreenChecks = system._trailScreenChecks.bind(system);
-  system._trailScreenChecks = function () {
-    const sc = origScreenChecks();
-    if (inFleetPlume && remainingAtFleetBegin < 0) {
-      remainingAtFleetBegin = sc.remaining;
-    }
-    return sc;
-  };
-  const origBeginAdmit = fleet.beginAdmitPhase.bind(fleet);
-  fleet.beginAdmitPhase = function () {
-    remainingAtAdmit = system._trailScreenCheckScratch.remaining;
-    return origBeginAdmit();
-  };
-
   system.update(1 / 60);
-
-  assert.equal(remainingAtFleetBegin, 8, 'fleet path starts with full screen-check budget');
-  // Historical near NPC may consume at most one check; newcomers must not touch retain budget.
-  assert.ok(remainingAtFleetBegin - remainingAtAdmit <= 1,
-    `retain budget delta too large (begin=${remainingAtFleetBegin}, atAdmit=${remainingAtAdmit})`);
-  assert.ok(remainingAtAdmit >= 7,
-    `retain must leave screen budget for admit culling (remaining at admit=${remainingAtAdmit})`);
-  assert.equal(resolveDuringRetainOnNewcomer, 0,
-    'retain pass must not tier-resolve newcomers that fail hadEntity');
-
-  assert.equal(fleetResolveCounts[2] || 0, 1, 'historical near NPC tier-resolved once in fleet path');
-  for (let i = 0; i < newcomers.length; i++) {
-    const id = 100 + i;
-    assert.equal(fleetResolveCounts[id] || 0, 1, `newcomer ${id} tier-resolved exactly once in fleet path`);
-  }
+  assert.equal(tierReads.get(2), 1, 'incumbent classified once across the fleet and trail owners');
   assert.equal(fleet.hasEntity(2), true, 'near survivor retained');
-  // With budget 8, first 8 screen-checks return skip; only overflow (budget exhausted → reduced)
-  // may admit. Prove real checks happened: admitted newcomers must be fewer than total.
-  let admittedNewcomers = 0;
-  for (let i = 0; i < newcomers.length; i++) {
-    if (fleet.hasEntity(100 + i)) admittedNewcomers += 1;
+  for (const e of newcomers) {
+    assert.equal(tierReads.get(e.id), 1);
+    assert.equal(fleet.hasEntity(e.id), false, 'distant newcomers stay off the draw list');
   }
-  assert.ok(admittedNewcomers <= newcomers.length - 8,
-    `screen-check culling must skip at least 8 offscreen newcomers (admitted=${admittedNewcomers})`);
   assert.equal(fleet.hadEntity(2), true);
   assert.equal(fleet.hadEntity(100), false);
 
@@ -757,7 +695,7 @@ test('legacy overflow exhaust preserves faction tint with real palette delta', (
   system._disposeEnergy();
 });
 
-test('fleet path reuses trail context/screen-check scratch (no per-call object literals)', () => {
+test('fleet path reuses the trail context and its focus point', () => {
   const player = {
     id: 1, type: 'ship', alive: true,
     pos: { x: 0, z: 0 }, vel: { x: 10, z: 0 }, rot: 0, radius: 4,
@@ -775,10 +713,12 @@ test('fleet path reuses trail context/screen-check scratch (no per-call object l
   const ctx1 = system._trailContext();
   const ctx2 = system._trailContext();
   assert.equal(ctx1, ctx2, 'trail context is persistent scratch');
-  const sc1 = system._trailScreenChecks();
-  const sc2 = system._trailScreenChecks();
-  assert.equal(sc1, sc2, 'screen-check budget is persistent scratch');
-  assert.equal(sc2.remaining, 8); // TRAIL_SCREEN_CHECK_MAX
+  system.state.camera = { focus: { x: 30, z: -40 } };
+  system.state.world = { frameOrigin: { x: 100, z: 500 } };
+  const shifted = system._trailContext();
+  assert.equal(shifted, ctx1);
+  assert.equal(shifted.x, 130);
+  assert.equal(shifted.z, 460);
   system._disposeEnergy();
 });
 
@@ -874,7 +814,7 @@ test('hide/dispose clears production ownership so fallback is not suppressed', (
   assert.equal(system._usesProductionThruster(npc), false);
 });
 
-test('trail context and screen-check scratch exist before first live frame', () => {
+test('trail context is ready before the first live frame', () => {
   const player = {
     id: 1, type: 'ship', alive: true,
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 4,
@@ -883,11 +823,7 @@ test('trail context and screen-check scratch exist before first live frame', () 
   const { system } = makeHarness([player]);
   // Cold: no update() yet — scratch must already exist from init.
   assert.ok(system._trailContextScratch, 'trail context preallocated at init');
-  assert.ok(system._trailScreenCheckScratch, 'screen-check preallocated at init');
-  assert.equal(typeof system._trailScreenCheckScratch.remaining, 'number');
   const coldCtx = system._trailContext();
   assert.equal(coldCtx, system._trailContextScratch, 'cold first call reuses init scratch');
-  const coldSc = system._trailScreenChecks();
-  assert.equal(coldSc, system._trailScreenCheckScratch, 'cold first screen-check reuses init scratch');
   system._disposeEnergy();
 });

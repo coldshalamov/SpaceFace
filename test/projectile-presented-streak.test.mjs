@@ -9,11 +9,9 @@ import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { WeaponVfxPresenter, resolveWeaponRecipe } from '../src/render/weapons/index.js';
 import {
   COMBAT_DRAW_ROW as ROW,
-  COMBAT_DRAW_PACKET_SCHEMA,
-  createCombatDrawPacketWriter,
 } from '../src/runtime/combatDrawPacket.js';
+import { createCombatTable } from './helpers/combatTableFeed.mjs';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
-import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
 import {
   createProjectileDrawView,
   createProjectileDrawWriter,
@@ -23,7 +21,7 @@ import {
 function presenterHarness() {
   const scene = new THREE.Scene();
   const state = {
-    weaponVfxProjectiles: [],
+    simTime: 0, weaponVfxProjectiles: [],
     entities: new Map(),
     settings: { video: {}, accessibility: {} },
   };
@@ -32,6 +30,8 @@ function presenterHarness() {
   camera.position.set(0, 80, 80);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld(true);
+  // The presenter derives frame travel from the displayed clock, not its caller's dt.
+  presenter.update(0, { state, camera, viewportHeight: 720 });
   return { scene, state, presenter, camera };
 }
 
@@ -65,6 +65,7 @@ test('committed bolts use their presented position once and keep a fixed velocit
   const expectedSweep = 320 / 60 * 1.25;
 
   for (const alpha of [0, 0.37, 1]) {
+    state.simTime += 1 / 60;
     presenter.update(1 / 60, { state, camera, interpolationAlpha: alpha, viewportHeight: 720 });
     const { mesh, head, tail, size } = boltAttributes(scene);
     assert.equal(mesh.count, 1);
@@ -81,6 +82,7 @@ test('a fresh bolt streak is clamped to the distance travelled since spawn', () 
   const { scene, state, presenter, camera } = presenterHarness();
   const shot = committedPulse(1.5, { travel: 1.5 });
   state.weaponVfxProjectiles = [shot];
+  state.simTime += 1 / 60;
   presenter.update(1 / 60, { state, camera, interpolationAlpha: 1, viewportHeight: 720 });
   const { head, tail } = boltAttributes(scene);
   assert.equal(head.getX(0), 1.5);
@@ -90,6 +92,7 @@ test('a fresh bolt streak is clamped to the distance travelled since spawn', () 
 
   shot.travelDistance = 0;
   shot.pos.x = shot.latestPos.x = 0;
+  state.simTime += 1 / 60;
   presenter.update(1 / 60, { state, camera, interpolationAlpha: 1, viewportHeight: 720 });
   assert.equal(tail.getX(0), head.getX(0), 'zero travel leaves a zero-length streak');
 });
@@ -110,6 +113,7 @@ test('a displayed volley keeps launch sizes through reordering and retires them 
   presenter.distortion.spawn = spec => { haze.push(spec.x); return spawn(spec); };
   const present = (...shots) => {
     state.weaponVfxProjectiles = shots;
+    state.simTime += 0.05;
     presenter.update(0.05, { state, camera, interpolationAlpha: 0, viewportHeight: 720 });
   };
   present(big, small);
@@ -267,6 +271,7 @@ test('the enemy mesh and player bolt buffer use the same render-table pair and a
     const alpha = fence.sample(tick / 60);
     assert.ok(applySnapshotPoseToMesh(mesh, fence, enemy.id, null, alpha));
     bolts.presentAt(fence.presentedTimeS);
+    state.simTime += 1 / 60;
     presenter.update(1 / 60, { state, camera, interpolationAlpha: 0, viewportHeight: 720 });
     assert.equal(presenter.bolts.writeCount, 1);
     assert.equal(head.getY(0), 1.25);
@@ -315,11 +320,12 @@ test('a committed bolt reuses its projection only while the draw clocks and trac
   });
 
   publish(13, 180);
-  assert.equal(writes, 1, 'a new packet projects its updated track at the held draw clock');
+  assert.equal(writes, 0, 'a later endpoint leaves a held position untouched');
   view.presentAt(10 / 60);
-  assert.equal(writes, 1, 'same-clock host preparation does not rewrite the drawn position');
+  assert.equal(writes, 0, 'same-clock host preparation does not rewrite the drawn position');
   assert.equal(bolt.pos.x, 0);
   view.presentAt(12 / 60);
+  assert.equal(writes, 1, 'advancing the clock samples the extended track once');
   assert.ok(Math.abs(bolt.pos.x - 120) < 1e-9);
   view.presentAt(11 / 60);
   assert.ok(Math.abs(bolt.pos.x - 60) < 1e-9, 'an earlier draw clock still re-seats the same packet');
@@ -350,15 +356,14 @@ test('one swept card reaches the committed hit, then the same id starts without 
   const frame = createCommittedCombatFrameView();
   const view = frame.projectiles;
   state.weaponVfxProjectiles = view.entities;
-  const fill = createProjectileDrawWriter();
-  const columns = { rows: new Float64Array(ROW.STRIDE), capacity: 1 };
+  const table = createCombatTable();
   const shot = { ...committedPulse(-2000), vel: { x: 120000, y: 0, z: 0 },
     data: { weaponId: 'wpn_pulse_laser_m', damageType: 'energy' } };
   const show = (tick, entityList) => {
-    const counts = fill({ tick, entityList }, columns);
-    view.apply({ ...columns, ...counts, scope: REPRESENTATIVE_COMBAT_SCOPE,
-      epoch: 1, sequence: tick, coverageTick: tick, simTime: tick / 60 });
+    view.applyTable(table.publish({ tick, simTime: tick / 60, playerId: 9,
+      entities: new Map(), entityIndex: { ready: true, projectiles: entityList } }), 1);
     view.presentAt(tick / 60);
+    state.simTime += 1 / 60;
     presenter.update(1 / 60, { state, camera, interpolationAlpha: 1, viewportHeight: 720 });
     return presenter.bolts.writeCount;
   };

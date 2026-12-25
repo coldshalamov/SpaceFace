@@ -70,20 +70,13 @@ export const waveBackPlant = {
   name: 'plants212',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._beaconIds = [];        // benched rail section, spawned once per run
     this._shotTimes = [];        // bounded ring of shot simTimes inside the window
     this._flashedWindow = false;
     this._flashUntil = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('run:transitioned', (p) => this._onTransitioned(p));
     on('combat:fire', (p) => this._onShot(p));
     on('run:waveStarted', () => { this._shotTimes = []; this._flashedWindow = false; });
@@ -101,8 +94,7 @@ export const waveBackPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._despawnBeacons('destroy');
     this._shotTimes = [];
     this._flashedWindow = false;

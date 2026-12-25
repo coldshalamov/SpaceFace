@@ -3,7 +3,8 @@
 // Durable lifecycle owner: records named-ace outcomes, schedules director-owned first contacts,
 // spawns only its established promoted-return crews, and emits the station-news seam. It never
 // owns first-contact entities or changes hostility.
-import { WEAPONS } from '../data/weapons.js';
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
+import { WEAPONS, WEAPON_BY_ID } from '../data/weapons.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
   ACE_RAM_PASS_TELEGRAPH_BARK,
@@ -60,6 +61,7 @@ import { normalizeFactionBehaviorProfile } from '../ai/factionBehavior.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { queryLane } from '../core/entityQuery.js';
 import { firstHaulProtectionActive } from './firstHaulProtection.js';
+import { safeEmit } from '../core/eventBus.js';
 
 export const ACE_MEMORY_VERSION = 2;
 const _aceShipScratch = [];
@@ -206,7 +208,7 @@ export const aceMemory = {
       Object.assign(rec, returnPlanForAce(ace, seedOf(this.state), 0));
       applied += 1;
     }
-    emit(this.bus, 'aceMemory:newGamePlusApplied', { count: applied });
+    safeEmit(this.bus, 'aceMemory:newGamePlusApplied', { count: applied });
     return applied;
   },
 
@@ -267,7 +269,7 @@ export const aceMemory = {
         `aceMemory:${entry.aceId}:ram-pass:${entry.requestId}`,
         'ram',
       );
-      emit(this.bus, 'aceMemory:ramPass', {
+      safeEmit(this.bus, 'aceMemory:ramPass', {
         aceId: entry.aceId,
         entityId: boss.id,
         telegraphTick: pass.telegraphTick,
@@ -511,7 +513,7 @@ export const aceMemory = {
     data.callsign = identity.name;
     data.name = identity.name;
     data.promotedPilot = { id: pilotId, name: identity.name, grudgeKey: 'lost_captain', promotedAt: now };
-    emit(this.bus, 'aceMemory:heirNamed', {
+    safeEmit(this.bus, 'aceMemory:heirNamed', {
       aceId: pilotId,
       aceName: identity.name,
       predecessorId: ace.id,
@@ -523,7 +525,7 @@ export const aceMemory = {
       t: now,
     });
     const headline = `${identity.name} takes the ${identity.crew} on - ${ace.name} is dead, and the lane is not done.`;
-    emit(this.bus, 'news:headline', {
+    safeEmit(this.bus, 'news:headline', {
       headline,
       text: headline,
       kind: 'ace-heir',
@@ -590,7 +592,7 @@ export const aceMemory = {
       rec.loyalty = next;
       applied += 1;
     }
-    if (applied) emit(this.bus, 'aceMemory:helpedFaction', { factionId, amount, captainsTouched: applied });
+    if (applied) safeEmit(this.bus, 'aceMemory:helpedFaction', { factionId, amount, captainsTouched: applied });
   },
 
   /** Grudge receipt: the player crossed a faction, so its captains remember that instead. */
@@ -606,7 +608,7 @@ export const aceMemory = {
       rec.grudge = next;
       applied += 1;
     }
-    if (applied) emit(this.bus, 'aceMemory:crossedFaction', { factionId, amount, captainsTouched: applied });
+    if (applied) safeEmit(this.bus, 'aceMemory:crossedFaction', { factionId, amount, captainsTouched: applied });
   },
 
   /** Front actions bank loyalty with the side the kill favored and grudge with the side bled. */
@@ -751,7 +753,7 @@ export const aceMemory = {
         attempts: existing && Number.isFinite(existing.attempts) ? existing.attempts : 0,
       };
       memory.planetChallenges[ace.id] = record;
-      emit(this.bus, 'planetChallenge:scheduled', { ...record });
+      safeEmit(this.bus, 'planetChallenge:scheduled', { ...record });
     }
   },
 
@@ -795,7 +797,7 @@ export const aceMemory = {
         if (current.status !== 'complete') {
           current.status = 'live';
           current.firedAt = now;
-          emit(this.bus, 'planetChallenge:fired', { ...current });
+          safeEmit(this.bus, 'planetChallenge:fired', { ...current });
         }
       } else {
         current.status = 'pending';
@@ -822,7 +824,7 @@ export const aceMemory = {
     challenge.status = 'complete';
     challenge.completedAt = nowOf(this.state, payload);
     challenge.outcome = String(outcome || 'resolved');
-    emit(this.bus, 'planetChallenge:completed', { ...challenge });
+    safeEmit(this.bus, 'planetChallenge:completed', { ...challenge });
   },
 
   _flung(payload) {
@@ -890,7 +892,7 @@ export const aceMemory = {
     const mercy = Number.isInteger(debt.mercyOrdinal)
       ? `mercy no. ${debt.mercyOrdinal}` : 'a spared debt';
     const headline = `${ace.name} is back for blood — the lane remembers ${mercy}.`;
-    emit(this.bus, 'news:headline', {
+    safeEmit(this.bus, 'news:headline', {
       headline,
       text: headline,
       kind: 'ace-vengeful-return',
@@ -1095,7 +1097,7 @@ export const aceMemory = {
     data.callsign = identity.name;
     data.name = identity.name;
     data.promotedPilot = { id: pilotId, name: identity.name, grudgeKey, promotedAt: now };
-    emit(this.bus, 'aceMemory:pilotPromoted', {
+    safeEmit(this.bus, 'aceMemory:pilotPromoted', {
       aceId: pilotId,
       aceName: identity.name,
       crew: identity.crew,
@@ -1116,7 +1118,7 @@ export const aceMemory = {
     // toast would say they got away while they are still on the guns. The name, the record,
     // and the news line are the facts a later visit can read.
     if (payload.source !== 'opening_hauler_raid') {
-      emit(this.bus, 'toast', {
+      safeEmit(this.bus, 'toast', {
         text: `${identity.name} got away — that transponder will come back around.`,
         kind: 'info',
         ttl: 4,
@@ -1320,7 +1322,7 @@ export const aceMemory = {
     data.callsign = identity.name;
     data.name = identity.name;
     data.promotedPilot = { id: pilotId, name: identity.name, grudgeKey: 'downed_you', promotedAt: now };
-    emit(this.bus, 'aceMemory:pilotPromoted', {
+    safeEmit(this.bus, 'aceMemory:pilotPromoted', {
       aceId: pilotId,
       aceName: identity.name,
       crew: identity.crew,
@@ -1337,7 +1339,7 @@ export const aceMemory = {
       t: now,
     });
     this._emitTransition('downed', pseudoAce, rec);
-    emit(this.bus, 'toast', {
+    safeEmit(this.bus, 'toast', {
       text: `${identity.name} put you in the drift — that transponder is marked.`,
       kind: 'warn',
       ttl: 5,
@@ -1459,7 +1461,7 @@ export const aceMemory = {
     const crew = returnCrewForAce(ace, rec.returnTier || 1, style);
     const bands = returnLevelBandsForAce(ace, rec.returnTier || 1);
     const wanted = crew.length;
-    emit(this.bus, 'aceMemory:returnRequested', {
+    safeEmit(this.bus, 'aceMemory:returnRequested', {
       aceId: ace.id,
       aceName: ace.name,
       requestId,
@@ -1515,7 +1517,7 @@ export const aceMemory = {
     this._speakReturnTaunt(ace, rec, requestId, stance);
     // The fight that follows is the next one the record will name.
     rec.fightStartedAt = now;
-    emit(this.bus, 'aceMemory:returnSpawned', {
+    safeEmit(this.bus, 'aceMemory:returnSpawned', {
       aceId: ace.id,
       aceName: ace.name,
       requestId,
@@ -1629,7 +1631,7 @@ export const aceMemory = {
         || rememberedBarkFor(ace, rec, stance, hash32(seedOf(this.state), ace.id, requestId))
       : rememberedBarkFor(ace, rec, stance, hash32(seedOf(this.state), ace.id, requestId));
     if (text) this._speakAceLine(ace, text, 'work-offer', `aceMemory:${ace.id}:work-offer`);
-    emit(this.bus, 'aceMemory:workOffered', {
+    safeEmit(this.bus, 'aceMemory:workOffered', {
       aceId: ace.id,
       aceName: ace.name,
       requestId,
@@ -1799,7 +1801,7 @@ export const aceMemory = {
         ttl: 2,
       });
     }
-    emit(this.bus, 'aceMemory:voice', {
+    safeEmit(this.bus, 'aceMemory:voice', {
       aceId: ace.id,
       aceName: ace.name,
       situation,
@@ -1884,7 +1886,7 @@ export const aceMemory = {
   },
 
   _emitTransition(transition, ace, rec) {
-    emit(this.bus, 'aceMemory:transition', {
+    safeEmit(this.bus, 'aceMemory:transition', {
       aceId: ace.id,
       aceName: ace.name,
       crew: ace.crew,
@@ -1903,7 +1905,7 @@ export const aceMemory = {
     memory.news[key] = true;
     if (transition === 'defeated') {
       const sourceRef = `ace:defeated:${ace.id}:${rec.defeatedAt}`;
-      emit(this.bus, 'news:publish', {
+      safeEmit(this.bus, 'news:publish', {
         text: headline,
         kind: 'ace-defeated',
         source: 'aceMemory',
@@ -1915,7 +1917,7 @@ export const aceMemory = {
       });
       return;
     }
-    emit(this.bus, 'news:headline', {
+    safeEmit(this.bus, 'news:headline', {
       headline,
       text: headline,
       kind: `ace-${transition}`,
@@ -1937,7 +1939,7 @@ export const aceMemory = {
       ttl: 2,
     };
     if (voice && typeof voice.say === 'function') voice.say(payload);
-    emit(this.bus, 'aceMemory:voice', {
+    safeEmit(this.bus, 'aceMemory:voice', {
       aceId: ace.id,
       aceName: ace.name,
       situation: 'signature',
@@ -2088,7 +2090,7 @@ export function applyStyleLoadoutToSpec(spec, loadout) {
     const weapons = Array.isArray(spec.data.weapons) ? spec.data.weapons : (spec.data.weapons = []);
     for (const defId of loadout.weapons) {
       if (!defId || weapons.some((entry) => entry && entry.defId === defId)) continue;
-      const base = WEAPONS.find((entry) => entry.id === defId);
+      const base = WEAPON_BY_ID.get(defId);
       if (!base) continue;
       weapons.push({
         ...base,
@@ -2520,15 +2522,6 @@ function rememberActiveReturn(state, entityId, aceId, requestId, role = null) {
     aceId, requestId, role,
     generation: bound ? occupantGenerationOf(bound) : null,
   };
-}
-
-function emit(bus, evt, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(evt, payload);
-}
-
-function clonePlain(v) {
-  if (v == null) return v;
-  return JSON.parse(JSON.stringify(v));
 }
 
 export default aceMemory;

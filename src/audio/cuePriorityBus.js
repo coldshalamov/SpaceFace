@@ -1,6 +1,8 @@
 // Pure SG-08 audio-priority arbiter. It computes a short duck envelope for
 // high-importance presentation cues without importing Web Audio or runtime UI.
 
+import { finite } from '../core/math.js';
+
 export const PRIORITY_DUCK_THRESHOLD = 0.8;
 export const PRIORITY_DUCK_DURATION_MS = 250;
 export const PRIORITY_DUCK_DB = -8;
@@ -159,10 +161,6 @@ function keyForProbe(probe) {
 
 function normalizeTargetToken(value) {
   return String(value || '').replace(/[_\-\s]/g, '').toLowerCase();
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function clamp01(value) {

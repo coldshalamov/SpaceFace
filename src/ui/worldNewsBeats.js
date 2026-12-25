@@ -1,7 +1,7 @@
 // FB day / war / price / claim / worksite / wreck-ecology headlines.
 // Pure builders plus one registrar. Economy and claims stay the writers.
 
-import { starvedIndustryNeedFor } from '../systems/economy.js';
+import { starvedIndustryNeedFor } from '../systems/economyReadModel.js';
 import { yardClaimNumber } from '../systems/yardAlarm.js';
 import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';

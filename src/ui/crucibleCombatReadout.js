@@ -1,13 +1,11 @@
 // Read-only Crucible toy guidance. Fittings choose the toy; combat owns its readiness.
-import { WEAPONS } from '../data/weapons.js';
-import { MODULES } from '../data/modules.js';
+import { WEAPON_BY_ID as weapons } from '../data/weapons.js';
+import { MODULE_BY_ID as modules } from '../data/modules.js';
 import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
 import { getPromptDevice } from './bindings.js';
 
-const weapons = new Map(WEAPONS.map(def => [def.id, def]));
-const modules = new Map(MODULES.map(def => [def.id, def]));
 
 function binding(state, action) {
   const device = state?.input?.promptDevice || getPromptDevice();

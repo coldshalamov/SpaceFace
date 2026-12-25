@@ -1,3 +1,4 @@
+import { HudDocument } from './helpers/hud-fake-dom.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -12,253 +13,8 @@ import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 // Pin for the off-screen objective arrow (D135 seam). The edge cue must agree with the radar's
 // fixed north-up convention: world +Z is screen UP and world +X is screen LEFT, the chase camera
 // never yaws, and a goal behind the player must guide toward its true world bearing instead of the
-// perspective-mirrored one. Production DOM shim (mirrors test/hud-g-lag.test.mjs, which mirrors
-// test/hud-contact-roster-keyed-rows.test.mjs).
-class HudClassList {
-  constructor(owner) { this.owner = owner; this.values = new Set(); }
-  reset(value) { this.values = new Set(String(value || '').split(/\s+/).filter(Boolean)); }
-  add(...values) { values.forEach((value) => this.values.add(value)); }
-  remove(...values) { values.forEach((value) => this.values.delete(value)); }
-  contains(value) { return this.values.has(value); }
-  toggle(value, force) {
-    const active = force === undefined ? !this.values.has(value) : !!force;
-    if (active) this.values.add(value); else this.values.delete(value);
-    return active;
-  }
-}
+// perspective-mirrored one.
 
-class HudStyle {
-  setProperty(name, value) { this[name] = String(value); }
-  removeProperty(name) { delete this[name]; }
-}
-
-class HudText {
-  constructor(text) { this.nodeType = 3; this._text = text; this.parentNode = null; }
-  get textContent() { return this._text; }
-  set textContent(value) { this._text = String(value); }
-}
-
-class HudElement {
-  constructor(document, tagName) {
-    this.ownerDocument = document;
-    this.tagName = String(tagName).toUpperCase();
-    this.nodeType = 1;
-    this.children = [];
-    this.childNodes = this.children;
-    this.parentNode = null;
-    this.style = new HudStyle();
-    this.dataset = {};
-    this.attributes = new Map();
-    this.classList = new HudClassList(this);
-    this._className = '';
-    this._innerHTML = '';
-    this._listeners = new Map();
-    this.id = '';
-    this.hidden = false;
-    this.isConnected = true;
-    this.offsetWidth = 1;
-  }
-  get className() { return this._className; }
-  get parentElement() { return this.parentNode?.nodeType === 1 ? this.parentNode : null; }
-  set className(value) { this._className = String(value || ''); this.classList.reset(this._className); }
-  get innerHTML() { return this._innerHTML; }
-  set innerHTML(value) {
-    this._innerHTML = String(value || '');
-    this.children.length = 0;
-    parseMarkup(this, this._innerHTML);
-  }
-  get textContent() { return this.children.map((child) => child.textContent).join(''); }
-  set textContent(value) {
-    this._innerHTML = '';
-    this.children.length = 0;
-    if (value != null && String(value) !== '') this.appendChild(new HudText(String(value)));
-  }
-  appendChild(child) {
-    if (!child) return null;
-    if (child.parentNode) child.parentNode.removeChild(child);
-    child.parentNode = this;
-    this.children.push(child);
-    return child;
-  }
-  append(...children) { children.forEach((child) => this.appendChild(child)); }
-  // createHud places the objective-details disclosure with insertBefore (81df3d83c7).
-  insertBefore(child, reference) {
-    if (!child) return null;
-    if (reference == null) return this.appendChild(child);
-    let index = this.children.indexOf(reference);
-    if (index < 0) throw new Error('Reference node is not a child of this parent');
-    if (child === reference) return child;
-    if (child.parentNode) {
-      const oldParent = child.parentNode;
-      const oldIndex = oldParent.children.indexOf(child);
-      oldParent.removeChild(child);
-      if (oldParent === this && oldIndex < index) index -= 1;
-    }
-    child.parentNode = this;
-    this.children.splice(index, 0, child);
-    return child;
-  }
-  prepend(child) { child.parentNode = this; this.children.unshift(child); return child; }
-  removeChild(child) {
-    const i = this.children.indexOf(child);
-    if (i >= 0) this.children.splice(i, 1);
-    if (child.parentNode === this) child.parentNode = null;
-    return child;
-  }
-  remove() { if (this.parentNode) this.parentNode.removeChild(this); }
-  setAttribute(name, value) {
-    const text = String(value);
-    this.attributes.set(name, text);
-    if (name === 'id') this.id = text;
-    if (name === 'class') this.className = text;
-    if (name === 'style') parseStyle(this.style, text);
-    if (name.startsWith('data-')) this.dataset[dataKey(name.slice(5))] = text;
-  }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  removeAttribute(name) {
-    this.attributes.delete(name);
-    if (name.startsWith('data-')) delete this.dataset[dataKey(name.slice(5))];
-  }
-  addEventListener(type, fn) {
-    if (!this._listeners.has(type)) this._listeners.set(type, []);
-    this._listeners.get(type).push(fn);
-  }
-  removeEventListener(type, fn) {
-    const list = this._listeners.get(type) || [];
-    const i = list.indexOf(fn);
-    if (i >= 0) list.splice(i, 1);
-  }
-  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
-  querySelectorAll(selector) {
-    const result = [];
-    const token = String(selector).trim().split(/\s+/).at(-1);
-    const visit = (node) => {
-      for (const child of node.children || []) {
-        if (child.nodeType === 1 && matchesSelector(child, token)) result.push(child);
-        if (child.nodeType === 1) visit(child);
-      }
-    };
-    visit(this);
-    return result;
-  }
-  getBoundingClientRect() {
-    // The two plate stacks report honest production-anchor boxes; everything unmeasured reports a
-    // zero box, which plateBox() rejects — this fixture must not invent extra obstacles for the
-    // edge arrow to dodge.
-    if (this.classList.contains('sf-leftstack')) {
-      return { x: 0, y: 0, top: 0, left: 0, right: 300, bottom: 1020, width: 300, height: 1020 };
-    }
-    if (this.classList.contains('sf-rightdock')) {
-      return { x: 1620, y: 560, top: 560, left: 1620, right: 1920, bottom: 1080, width: 300, height: 520 };
-    }
-    return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
-  }
-  getTotalLength() { return 2 * Math.PI * 44; }
-  focus() { this.ownerDocument.activeElement = this; }
-  contains(node) { for (let p = node; p; p = p.parentNode) if (p === this) return true; return false; }
-  closest(selector) {
-    for (let node = this; node && node.nodeType === 1; node = node.parentNode) {
-      if (matchesSelector(node, selector)) return node;
-    }
-    return null;
-  }
-  getContext() { return canvasContext(); }
-}
-
-class HudDocument {
-  constructor() {
-    this.head = new HudElement(this, 'head');
-    this.body = new HudElement(this, 'body');
-    this.documentElement = this.body;
-    this.activeElement = this.body;
-  }
-  createElement(tagName) { return new HudElement(this, tagName); }
-  createElementNS(_ns, tagName) { return this.createElement(tagName); }
-  createTextNode(text) { return new HudText(String(text)); }
-  getElementById(id) { return findElement([this.head, this.body], (node) => node.id === id); }
-  querySelector(selector) { return this.head.querySelector(selector) || this.body.querySelector(selector); }
-  querySelectorAll(selector) { return [...this.head.querySelectorAll(selector), ...this.body.querySelectorAll(selector)]; }
-  addEventListener() {}
-  removeEventListener() {}
-}
-
-function parseMarkup(parent, markup) {
-  if (!markup) return;
-  const stack = [parent];
-  for (const token of markup.match(/<[^>]+>|[^<]+/g) || []) {
-    if (token.startsWith('</')) { if (stack.length > 1) stack.pop(); continue; }
-    if (!token.startsWith('<')) {
-      if (token) stack.at(-1).appendChild(new HudText(token.replace(/&times;/g, '×')));
-      continue;
-    }
-    if (token.startsWith('<!--') || token.startsWith('<!')) continue;
-    const match = token.match(/^<\s*([\w:-]+)/);
-    if (!match) continue;
-    const element = parent.ownerDocument.createElement(match[1]);
-    const attrs = token.slice(match[0].length, token.length - (token.endsWith('/>') ? 2 : 1));
-    for (const attr of attrs.matchAll(/([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
-      element.setAttribute(attr[1], attr[2] ?? attr[3] ?? attr[4] ?? '');
-    }
-    stack.at(-1).appendChild(element);
-    if (!token.endsWith('/>') && !['BR', 'HR', 'IMG', 'INPUT'].includes(element.tagName)) stack.push(element);
-  }
-}
-
-function parseStyle(style, value) {
-  for (const entry of String(value || '').split(';')) {
-    const i = entry.indexOf(':');
-    if (i > 0) style[entry.slice(0, i).trim()] = entry.slice(i + 1).trim();
-  }
-}
-
-function dataKey(value) { return value.replace(/-([a-z])/g, (_m, c) => c.toUpperCase()); }
-
-function matchesSelector(element, selector) {
-  if (!selector) return false;
-  if (selector.startsWith('.')) return element.classList.contains(selector.slice(1));
-  if (selector.startsWith('#')) return element.id === selector.slice(1);
-  if (selector.startsWith('[')) {
-    const match = selector.match(/^\[([^=\]]+)(?:=([^\]]+))?\]$/);
-    if (!match) return false;
-    const expected = match[2]?.replace(/^['"]|['"]$/g, '');
-    const actual = element.getAttribute(match[1]);
-    return expected === undefined ? actual != null : actual === expected;
-  }
-  return element.tagName.toLowerCase() === selector.toLowerCase();
-}
-
-function findElement(roots, predicate) {
-  const stack = [...roots];
-  while (stack.length) {
-    const node = stack.shift();
-    if (predicate(node)) return node;
-    stack.unshift(...(node.children || []).filter((child) => child.nodeType === 1));
-  }
-  return null;
-}
-
-function canvasContext() {
-  const gradient = () => ({ addColorStop() {} });
-  const target = {
-    measureText: (text) => ({ width: String(text).length * 5 }),
-    createLinearGradient: gradient,
-    createRadialGradient: gradient,
-    clearRect() {},
-    fillRect() {},
-    strokeRect() {},
-    beginPath() {},
-    arc() {},
-    fill() {},
-    stroke() {},
-    moveTo() {},
-    lineTo() {},
-    closePath() {},
-  };
-  return new Proxy(target, {
-    get(obj, key) { return key in obj ? obj[key] : () => {}; },
-    set(obj, key, value) { obj[key] = value; return true; },
-  });
-}
 
 // Mounts the real flight HUD at 1920x1080 with the player at the world origin. `worldToScreen`
 // stands in for the chase camera; the edge-math path (resolveObjectiveEdgePlacement) never reads
@@ -269,7 +25,7 @@ function mountArrowFixture({ worldToScreen, viewport = [1920, 1080] } = {}) {
   const prevPerf = globalThis.performance;
   const prevGetComputedStyle = globalThis.getComputedStyle;
 
-  const doc = new HudDocument();
+  const doc = new HudDocument({ layout: 'plates' });
   const hudRoot = doc.createElement('div');
   hudRoot.id = 'hud';
   doc.body.appendChild(hudRoot);
@@ -424,14 +180,14 @@ for (const [viewport, originX, originY, phone] of [
       return parts.slice(1).map(Number);
     };
     assert.equal(tell.hidden, false);
-    assert.match(tell.textContent, /INCOMING.*Sidestep or send it back/);
-    // dbe362bec1c0 replaced the old "38 px above the projected body" seat with an edge-pinned
-    // chip on desktop (the ship body never carries a callout); e81947f841a3 then reserved the
-    // phone chip's wrapped 76 px height, so its on-screen seat lifts clear of the right dock.
+    assert.equal(tell.textContent.trim(), 'Send it back', 'incoming mass teaches the Rope counter');
+    assert.equal(tell.classList.contains('is-on'), true);
     assert.equal(tell.classList.contains('is-edge'), !phone,
       'a desktop tell is pinned to the viewport edge; a phone tell rides the body seat');
-    assert.deepEqual(center(), phone ? [189, 370] : [772, 96],
-      'the chip takes its current normal seat while there is no crate');
+    // On a phone the 76px wrapped chip clears the pilot's 24px safety radius by 8px.
+    // Its centre stays aligned with the incoming body.
+    assert.deepEqual(center(), phone ? [originX + incoming.pos.x, originY - 24 - 8 - 76 / 2] : [772, 96],
+      'the chip clears the pilot and takes its normal seat while there is no crate');
 
     fx.state.entities.set(crate.id, crate);
     fx.state.entityList.push(crate);
@@ -664,13 +420,18 @@ test('a top-edge caption clears the tracker even when the chevron alone would fi
   }
 });
 
+// Feed both bearings through the same north-up view. The HUD uses the
+// committed camera projection when one exists, including for offscreen marks.
+function northUp(point) {
+  const x = 960 - point.x, y = 540 - point.z;
+  return { x, y, onScreen: x >= 0 && x < 1920 && y >= 0 && y < 1080 };
+}
+
 test('an off-screen objective seats the chevron on the true edge with the direction angle and the tracker label', () => {
   // Goal 600 WU north of the player (+Z). Radar and chase view draw +Z as screen UP, so the
   // chevron must sit on the TOP edge pointing up-screen (-pi/2), carrying the tracker's own
   // distance/ETA wording.
-  const fx = mountArrowFixture({
-    worldToScreen: () => ({ x: 960, y: -9999, onScreen: false }),
-  });
+  const fx = mountArrowFixture({ worldToScreen: northUp });
   try {
     fx.state.nav.waypoint = { kind: 'navigation', label: 'Ore Silo', pos: { x: 0, z: 600 } };
     fx.step();
@@ -703,9 +464,7 @@ test('D135 north-up: flying SOUTH toward the goal seats the chevron on the LOW e
   // The player heading does not steer the cue (the camera never yaws); the world bearing does.
   // A goal ahead while flying south (-Z) must seat at the bottom edge with a positive (down-screen)
   // angle — never mirrored to the top by heading or projection, which is how D135 broke.
-  const fx = mountArrowFixture({
-    worldToScreen: () => ({ x: 960, y: -9999, onScreen: false }),
-  });
+  const fx = mountArrowFixture({ worldToScreen: northUp });
   try {
     fx.player.vel.x = 0;
     fx.player.vel.z = -50;

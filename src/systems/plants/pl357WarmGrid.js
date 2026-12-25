@@ -37,16 +37,9 @@ export function createPl357WarmGrid() {
     name: 'plantsPl357',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._streaks = new Map();   // stationId -> { day, count }
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());
       on('save:loaded', () => this._reset());
@@ -60,9 +53,7 @@ export function createPl357WarmGrid() {
       if (this._streaks) this._streaks.clear();
     },
 
-    update(dt) {
-      // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
-    },
+    update: encounter.eventOnly,
 
     _now: encounter.simulationTime,
     _stationById: encounter.stationById,

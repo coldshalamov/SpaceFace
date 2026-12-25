@@ -2,6 +2,7 @@
 // prompt adapter read this; nothing here mutates state and nothing here holds
 // live entity references across a frame.
 
+import { finite } from '../../core/math.js';
 import {
   BREAKWATER_SITE_ID, BREAKWATER_SECTOR_ID, BREAKWATER_SITE_LOCAL, BREAKWATER_POCKET_LOCAL,
   BREAKWATER_POI_ID, BREAKWATER_CONTACT_ID, BREAKWATER_DISPATCHER,
@@ -14,8 +15,6 @@ import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { breakwaterServicePrice, affordableBreakwaterServiceUnits } from './services.js';
 
 const PH = BREAKWATER_PHASE;
-
-function finite(n, fallback = 0) { return Number.isFinite(n) ? n : fallback; }
 
 export function breakwaterSiteGlobal() {
   return sectorLocalToGlobalForSector(

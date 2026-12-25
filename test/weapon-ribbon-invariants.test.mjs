@@ -3,6 +3,8 @@ import test from 'node:test';
 
 // Actual pre-hoist buffers: preserve every Float32 attribute byte, topology and lifetime.
 import { createHash } from 'node:crypto';
+import { BufferAttribute } from 'three';
+import { createBufferPublisher } from '../src/render/dynamicBufferRanges.js';
 import { WeaponRibbonPool, RIBBON_PROFILE } from '../src/render/weapons/ribbonPool.js';
 
 const views = [
@@ -15,19 +17,53 @@ const views = [
 function ribbonWitness(profile, view) {
   const pool = new WeaponRibbonPool(null, { capacity: 4, segments: 24 });
   const hash = createHash('sha256');
+  // Original witnesses include upload metadata alongside the vertex bytes.
+  // Unpack into their original five arrays here to keep the goldens. The
+  // real single-stream upload is checked in weapon-source-identity.
+  const source = pool.geometry.attributes;
+  const plane = { position: source.position, color: source.color, alpha: source.aAlpha,
+    normal: source.aRibNormal, shape: source.aShape };
+  const data = {};
+  const attributes = Object.entries(plane).map(([key, attr]) => {
+    data[key] = new Float32Array(attr.count * attr.itemSize);
+    return new BufferAttribute(data[key], attr.itemSize);
+  });
+  const publishers = attributes.map(attr => createBufferPublisher(attr));
+  let previousLive = 0;
   const record = () => {
+    for (const [key, attr] of Object.entries(plane)) {
+      const input = new Uint32Array(attr.data.array.buffer);
+      const output = new Uint32Array(data[key].buffer);
+      let j = 0;
+      for (let i = attr.offset; i < input.length; i += attr.data.stride) {
+        for (let k = 0; k < attr.itemSize; ++k) output[j++] = input[i + k];
+      }
+    }
+    let uploadedBytes = 0;
+    if (pool.live || previousLive) {
+      for (const publish of publishers) uploadedBytes += publish(0, source.position.count);
+    }
+    previousLive = pool.live;
     for (const key of ['position', 'color', 'alpha', 'uv', 'normal', 'shape', 'hist', 'histLen',
       'age', 'phase', 'lingerAge', 'alive', 'entityIds', 'drawSlots']) {
-      const array = pool[key];
+      const array = data[key] ?? pool[key];
       hash.update(key);
       hash.update(Buffer.from(array.buffer, array.byteOffset, array.byteLength));
     }
     const index = pool.geometry.index.array;
     hash.update(Buffer.from(index.buffer, index.byteOffset, index.byteLength));
+    // The historical witness submitted the full final slot. Prove every
+    // index omitted today references zero coverage before replaying that
+    // submission count into the unchanged byte and topology witness.
+    const full = pool.live * (pool.segments - 1) * (pool.sectionVertices - 1) * 6;
+    const { start, count } = pool.geometry.drawRange;
+    assert.equal(start, 0);
+    assert.ok(count >= 0 && count <= full && count % 6 === 0);
+    for (let i = count; i < full; i++) assert.equal(data.alpha[index[i]], 0);
     hash.update(JSON.stringify({ live: pool.live, visible: pool.mesh.visible,
-      drawRange: pool.geometry.drawRange, modulation: pool.material.uniforms.uModulation.value,
-      uploadedBytes: pool.uploadedBytesLastFrame, byEntity: [...pool.byEntity],
-      attributes: pool._dynamicAttributes.map(attribute => ({ version: attribute.version, ranges: attribute.updateRanges })) }));
+      drawRange: { start, count: full }, modulation: pool.material.uniforms.uModulation.value,
+      uploadedBytes, byEntity: [...pool.byEntity],
+      attributes: attributes.map(attribute => ({ version: attribute.version, ranges: attribute.updateRanges })) }));
   };
   try {
     pool.setCamera({ fov: view.fov }, view.height);

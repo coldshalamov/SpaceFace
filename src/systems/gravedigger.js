@@ -55,17 +55,16 @@ import {
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
+import { isPlainObject } from '../core/jsonTree.js';
+import { numberOr, distSqXZ } from '../core/math.js';
 
 // ── Scalar hygiene + deterministic dice ────────────────────────────────────
 // The ledger is plain JSON; every read repairs a loaded or tampered slice, and
 // every roll is a content hash — no Math.random, no wall clocks, no Map/Set in
 // anything that serializes.
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
 const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 
 // The digger is an Understory machine (UG-4); its book is the faction's book.
 const FACTION_ID = 'faction_understory';
@@ -169,35 +168,35 @@ export function gravediggerDeadName(serial) {
 
 // ── The ledger: plain JSON, normalized on read, bounded ──────────────────────
 function normalizeClaimRow(c) {
-  if (!isObj(c) || typeof c.id !== 'string' || c.wreckId == null) return null;
+  if (!isPlainObject(c) || typeof c.id !== 'string' || c.wreckId == null) return null;
   c.wreckGen = c.wreckGen == null ? null : intOr(c.wreckGen, null);
-  if (!isObj(c.pos)) c.pos = { x: 0, z: 0 };
-  c.pos.x = num(c.pos.x); c.pos.z = num(c.pos.z);
-  c.postedAt = num(c.postedAt);
+  if (!isPlainObject(c.pos)) c.pos = { x: 0, z: 0 };
+  c.pos.x = numberOr(c.pos.x); c.pos.z = numberOr(c.pos.z);
+  c.postedAt = numberOr(c.postedAt);
   // A stake never runs longer than its own clock, and a contest never starts
   // partly held — a hostile row cannot park the one open slot or buy a yield.
-  c.expiresAt = Math.min(num(c.expiresAt), c.postedAt + GRAVEDIGGER_CLAIMS.ttlS);
-  c.settledAt = num(c.settledAt);
-  c.contestT = Math.min(Math.max(num(c.contestT), 0), GRAVEDIGGER_CLAIMS.contestHoldS);
+  c.expiresAt = Math.min(numberOr(c.expiresAt), c.postedAt + GRAVEDIGGER_CLAIMS.ttlS);
+  c.settledAt = numberOr(c.settledAt);
+  c.contestT = Math.min(Math.max(numberOr(c.contestT), 0), GRAVEDIGGER_CLAIMS.contestHoldS);
   c.state = CLAIM_STATES.has(c.state) ? c.state : 'lapsed';
   return c;
 }
 
 function normalizeVigilRow(v) {
-  if (!isObj(v) || typeof v.id !== 'string' || !Number.isFinite(v.serial)) return null;
+  if (!isPlainObject(v) || typeof v.id !== 'string' || !Number.isFinite(v.serial)) return null;
   v.serial = intOr(v.serial);
   v.name = str(v.name) || gravediggerDeadName(v.serial);
-  if (!isObj(v.pos)) v.pos = { x: 0, z: 0 };
-  v.pos.x = num(v.pos.x); v.pos.z = num(v.pos.z);
-  v.postedAt = num(v.postedAt);
+  if (!isPlainObject(v.pos)) v.pos = { x: 0, z: 0 };
+  v.pos.x = numberOr(v.pos.x); v.pos.z = numberOr(v.pos.z);
+  v.postedAt = numberOr(v.postedAt);
   // A posted watch never waits further out than its own arrival law, and the
   // company counter never starts pre-filled — a hostile row cannot park the
   // slot forever or buy the respect fee outright.
-  v.arrivesAt = Math.min(num(v.arrivesAt),
+  v.arrivesAt = Math.min(numberOr(v.arrivesAt),
     v.postedAt + GRAVEDIGGER_VIGILS.delayS + GRAVEDIGGER_VIGILS.delayJitterS);
-  v.holdUntil = num(v.holdUntil); v.settledAt = num(v.settledAt);
-  v.deadline = num(v.deadline);
-  v.presenceS = Math.min(Math.max(num(v.presenceS), 0), GRAVEDIGGER_VIGILS.holdS);
+  v.holdUntil = numberOr(v.holdUntil); v.settledAt = numberOr(v.settledAt);
+  v.deadline = numberOr(v.deadline);
+  v.presenceS = Math.min(Math.max(numberOr(v.presenceS), 0), GRAVEDIGGER_VIGILS.holdS);
   v.mournerId = v.mournerId == null ? null : v.mournerId;
   v.mournerGen = v.mournerGen == null ? null : intOr(v.mournerGen, null);
   v.state = VIGIL_STATES.has(v.state) ? v.state : 'lapsed';
@@ -205,12 +204,12 @@ function normalizeVigilRow(v) {
 }
 
 function normalizeGraveRow(r) {
-  if (!isObj(r) || !Number.isFinite(r.serial)) return null;
+  if (!isPlainObject(r) || !Number.isFinite(r.serial)) return null;
   r.serial = intOr(r.serial);
   r.name = str(r.name) || gravediggerDeadName(r.serial);
-  if (!isObj(r.pos)) r.pos = { x: 0, z: 0 };
-  r.pos.x = num(r.pos.x); r.pos.z = num(r.pos.z);
-  r.buriedAt = num(r.buriedAt);
+  if (!isPlainObject(r.pos)) r.pos = { x: 0, z: 0 };
+  r.pos.x = numberOr(r.pos.x); r.pos.z = numberOr(r.pos.z);
+  r.buriedAt = numberOr(r.buriedAt);
   r.buriedBy = r.buriedBy === 'player' ? 'player' : 'field';
   return r;
 }
@@ -244,7 +243,7 @@ export function ensureGravediggerLedger(state) {
       seq: 0, fed: 0, robbed: 0, keeper: 0, grudgeUntil: 0 };
   }
   const flagBag = (state.story && typeof state.story === 'object')
-    ? (isObj(state.story.flags) ? state.story.flags : (state.story.flags = {}))
+    ? (isPlainObject(state.story.flags) ? state.story.flags : (state.story.flags = {}))
     : null;
   const saved = flagBag ? flagBag[GRAVEDIGGER.ledgerFlag] : null;
   // The flag seam owns the book: a restored ledger replaces a stale session
@@ -252,9 +251,9 @@ export function ensureGravediggerLedger(state) {
   // key means the run was swapped under us (an older save, a new game), so
   // the book seeds fresh rather than leak this run's stamps into that run's
   // save. A story-less state keeps its slice: it has no seam to mirror to.
-  if (isObj(saved)) {
+  if (isPlainObject(saved)) {
     if (saved !== state.gravedigger) state.gravedigger = saved;
-  } else if (flagBag || !isObj(state.gravedigger)) {
+  } else if (flagBag || !isPlainObject(state.gravedigger)) {
     state.gravedigger = {};
   }
   const g = state.gravedigger;
@@ -262,7 +261,7 @@ export function ensureGravediggerLedger(state) {
   if (!Array.isArray(g.vigils)) g.vigils = [];
   if (!Array.isArray(g.verdicts)) g.verdicts = [];
   if (!Array.isArray(g.graves)) g.graves = [];
-  if (!isObj(g.paid)) g.paid = {};
+  if (!isPlainObject(g.paid)) g.paid = {};
   // Hostile scalars heal to the book's own bounds: the counters never go
   // below zero, keeper never above the tier fed could have earned (a
   // hostile 99 would silence every crossing the book still owes), and a
@@ -272,14 +271,14 @@ export function ensureGravediggerLedger(state) {
   g.fed = Math.max(0, intOr(g.fed));
   g.robbed = Math.max(0, intOr(g.robbed));
   g.keeper = Math.max(0, Math.min(intOr(g.keeper), gravediggerTierFor(g.fed).tier));
-  g.grudgeUntil = num(g.grudgeUntil);
+  g.grudgeUntil = numberOr(g.grudgeUntil);
   const simNow = Number(state.simTime);
   if (Number.isFinite(simNow)) {
     g.grudgeUntil = Math.min(g.grudgeUntil, simNow + GRAVEDIGGER_JUSTICE.kinSlainGrudgeS);
   }
   g.claims = g.claims.map(normalizeClaimRow).filter(Boolean);
   g.vigils = g.vigils.map(normalizeVigilRow).filter(Boolean);
-  g.verdicts = g.verdicts.filter((v) => isObj(v) && typeof v.id === 'string' && typeof v.kind === 'string');
+  g.verdicts = g.verdicts.filter((v) => isPlainObject(v) && typeof v.id === 'string' && typeof v.kind === 'string');
   g.graves = g.graves.map(normalizeGraveRow).filter(Boolean);
   // Loaded slices are untrusted too — a hostile or stale bag is re-capped on
   // every read, newest rows kept, so no storm of fabricated rows costs the
@@ -308,11 +307,11 @@ export function ensureGravediggerLedger(state) {
 export function gravediggerStanding(state) {
   const g = ensureGravediggerLedger(state);
   const row = gravediggerTierFor(g.fed);
-  const now = num(state && state.simTime);
+  const now = numberOr(state && state.simTime);
   return {
     tier: row.tier, id: row.id, label: row.label, payMult: row.payMult,
     fed: g.fed, robbed: g.robbed,
-    grudged: num(g.grudgeUntil) > now,
+    grudged: numberOr(g.grudgeUntil) > now,
     shunned: g.robbed >= GRAVEDIGGER_JUSTICE.shunAt && g.fed < g.robbed,
   };
 }
@@ -467,7 +466,7 @@ export function createGravedigger() {
       // A truthy non-object flags bag (a hostile save) is not a bag at all —
       // replace it the way the ledger's ensure does, before any caller writes
       // a flag key onto a string primitive and throws.
-      return isObj(story.flags) ? story.flags : (story.flags = {});
+      return isPlainObject(story.flags) ? story.flags : (story.flags = {});
     },
     _gardens() {
       const flags = this._flags();
@@ -541,7 +540,7 @@ export function createGravedigger() {
     },
     _playerNear(state, pos, radius) {
       const pp = this._playerPos(state);
-      return !!(pp && pos && dist2(pp, pos) <= radius * radius);
+      return !!(pp && pos && distSqXZ(pp, pos) <= radius * radius);
     },
     /** The client's hands on a hull: a live line or beam, or the thrower's mark. */
     _playerHandled(state, e) {
@@ -568,25 +567,25 @@ export function createGravedigger() {
      *  stamp is written BEFORE its grant flies — a replayed wire or a restored
      *  save finds the mark already there. */
     _paidOnce(g, key) {
-      if (!isObj(g.paid)) g.paid = {};
+      if (!isPlainObject(g.paid)) g.paid = {};
       if (g.paid[key] != null) return false;
-      g.paid[key] = num(this.state && this.state.simTime);
+      g.paid[key] = numberOr(this.state && this.state.simTime);
       const keys = Object.keys(g.paid);
       for (let i = 0; i <= keys.length - GRAVEDIGGER_JUSTICE.paidCap; i++) delete g.paid[keys[i]];
       return true;
     },
     _grant(state, amount, reason) {
-      const n = Math.round(num(amount));
+      const n = Math.round(numberOr(amount));
       if (!Number.isSafeInteger(n) || n <= 0) return;
       this.bus?.emit('economy:grantCredits', { amount: n, reason });
     },
     _charge(state, amount, reason) {
-      const n = Math.round(num(amount));
+      const n = Math.round(numberOr(amount));
       if (!Number.isSafeInteger(n) || n <= 0) return;
       this.bus?.emit('economy:chargeCredits', { amount: n, reason });
     },
     _rep(state, delta, reason) {
-      const d = num(delta);
+      const d = numberOr(delta);
       if (!Number.isFinite(d) || d === 0) return;
       this.bus?.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
     },
@@ -596,7 +595,7 @@ export function createGravedigger() {
       return this._grudged(state, g) ? 1 : gravediggerTierFor(g.fed).payMult;
     },
     _grudged(state, g) {
-      return num(g.grudgeUntil) > num(state?.simTime);
+      return numberOr(g.grudgeUntil) > numberOr(state?.simTime);
     },
     /** A verdict row on the digger's own ledger — the ground's record of what
      *  the field saw, capped and serializable. */
@@ -605,7 +604,7 @@ export function createGravedigger() {
       const rec = {
         id: `verdict:${g.seq++}`, kind,
         subject: subject ?? null, detail: detail ?? null,
-        at: num(state.simTime),
+        at: numberOr(state.simTime),
       };
       g.verdicts.push(rec);
       while (g.verdicts.length > GRAVEDIGGER_JUSTICE.verdictCap) g.verdicts.shift();
@@ -671,7 +670,7 @@ export function createGravedigger() {
       for (const v of g.vigils) if (this._vigilOpen(v)) open++;
       if (open >= GRAVEDIGGER_VIGILS.maxOpen) return null;
       if (frac('kin-come', grave.serial, grave.name) >= GRAVEDIGGER_VIGILS.kinChance) return null;
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       const v = {
         id: `vig:${grave.serial}:${g.seq++}`,
         serial: grave.serial, name: grave.name,
@@ -699,13 +698,13 @@ export function createGravedigger() {
     /** The vigil pass: posted → inbound → holding → leaving → kept/missed.
      *  Runs whether or not the digger lives — the kin keep graves without hands. */
     _tickVigils(state, g, dt) {
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       // A copy: _settleVigil's gc splices closed rows off this same array, and
       // iterating the live list through that splice skips open watches.
       for (const v of [...g.vigils]) {
         if (!this._vigilOpen(v)) continue;
         if (v.state === 'posted') {
-          if (now < num(v.arrivesAt)) continue;
+          if (now < numberOr(v.arrivesAt)) continue;
           if (!this.helpers?.spawnEntity) continue;
           const a = frac('kin-approach', v.id) * Math.PI * 2;
           const m = this.helpers.spawnEntity(gravediggerMournerSpec(v, {
@@ -741,7 +740,7 @@ export function createGravedigger() {
         if (v.state === 'inbound') {
           // Arrival beats the recall: a kin standing on the ring takes station
           // even on the day the travel budget runs out.
-          if (dist2(m.pos, v.pos) <= GRAVEDIGGER_VIGILS.holdR ** 2) {
+          if (distSqXZ(m.pos, v.pos) <= GRAVEDIGGER_VIGILS.holdR ** 2) {
             v.state = 'holding';
             v.holdUntil = now + GRAVEDIGGER_VIGILS.holdS;
             this.bus?.emit('gravedigger:vigilBegun', {
@@ -752,7 +751,7 @@ export function createGravedigger() {
           }
           // The travel budget ran out with the grave unreached — the stuck
           // hull is recalled and the watch re-arms; a live slot never parks.
-          if (num(v.deadline) > 0 && now >= num(v.deadline)) {
+          if (numberOr(v.deadline) > 0 && now >= numberOr(v.deadline)) {
             if (typeof this.helpers?.removeEntity === 'function') {
               this.helpers.removeEntity(m.id, { reason: 'gravedigger_vigil_lost_way' });
             }
@@ -767,22 +766,22 @@ export function createGravedigger() {
         if (v.state === 'holding') {
           // Witness: the client's hull inside the grave's ring is keeping company.
           const pp = this._playerPos(state);
-          if (pp && dist2(pp, v.pos) <= GRAVEDIGGER_VIGILS.witnessR ** 2) {
-            v.presenceS = num(v.presenceS) + num(dt);
+          if (pp && distSqXZ(pp, v.pos) <= GRAVEDIGGER_VIGILS.witnessR ** 2) {
+            v.presenceS = numberOr(v.presenceS) + numberOr(dt);
           }
           // Hold station over the grave: damp drift, pull back when sliding out.
           const vx = Number.isFinite(m.vel?.x) ? m.vel.x : 0;
           const vz = Number.isFinite(m.vel?.z) ? m.vel.z : 0;
           let dv = null;
           if (Math.hypot(vx, vz) > 2) dv = { x: -vx, z: -vz };
-          else if (dist2(m.pos, v.pos) > (GRAVEDIGGER_VIGILS.holdR * 0.6) ** 2) {
+          else if (distSqXZ(m.pos, v.pos) > (GRAVEDIGGER_VIGILS.holdR * 0.6) ** 2) {
             dv = gravediggerSteerDeltaV(m, v.pos, 12, 24);
           }
           this._steerMourner(state, m, dv);
           // A hostile holdUntil far out would park the watch — heal it to the
           // hold's own span before the clock reads it.
-          v.holdUntil = Math.min(num(v.holdUntil), now + GRAVEDIGGER_VIGILS.holdS);
-          if (now >= num(v.holdUntil)) {
+          v.holdUntil = Math.min(numberOr(v.holdUntil), now + GRAVEDIGGER_VIGILS.holdS);
+          if (now >= numberOr(v.holdUntil)) {
             v.state = 'leaving';
             // The slip-out is bounded too: a kin who can never reach departR
             // settles by the company it saw, never holds the slot forever.
@@ -805,7 +804,7 @@ export function createGravedigger() {
           this._steerMourner(state, m,
             gravediggerSteerDeltaV(m, target, GRAVEDIGGER_VIGILS.mournerSpeed * 1.5, 30));
           if (d > GRAVEDIGGER_VIGILS.departR
-            || (num(v.deadline) > 0 && now >= num(v.deadline))) {
+            || (numberOr(v.deadline) > 0 && now >= numberOr(v.deadline))) {
             if (typeof this.helpers?.removeEntity === 'function') {
               this.helpers.removeEntity(m.id, { reason: 'gravedigger_vigil_departed' });
             }
@@ -819,9 +818,9 @@ export function createGravedigger() {
      *  ledger files the watch either way. */
     _settleVigil(state, g, v) {
       if (!this._vigilOpen(v)) return;
-      const kept = num(v.presenceS) >= GRAVEDIGGER_VIGILS.witnessS;
+      const kept = numberOr(v.presenceS) >= GRAVEDIGGER_VIGILS.witnessS;
       v.state = kept ? 'kept' : 'missed';
-      v.settledAt = num(state.simTime);
+      v.settledAt = numberOr(state.simTime);
       let pay = 0;
       if (kept && this._paidOnce(g, `vigil:${v.id}`)) {
         pay = Math.round(GRAVEDIGGER_VIGILS.payCr * this._mult(state, g));
@@ -834,7 +833,7 @@ export function createGravedigger() {
           : `${v.name}'s kin kept the grave alone`);
       this.bus?.emit(kept ? 'gravedigger:vigilKept' : 'gravedigger:vigilMissed', {
         vigilId: v.id, serial: v.serial, name: v.name,
-        presenceS: num(v.presenceS), payCr: pay, tick: state.tick,
+        presenceS: numberOr(v.presenceS), payCr: pay, tick: state.tick,
       });
       this._say(`gravedigger_vigil_done_${v.id}`, kept ? LINES.vigilKept : LINES.vigilMissed, 8);
       this._gcClosed(g.vigils, GRAVEDIGGER_VIGILS.keepClosed);
@@ -865,8 +864,8 @@ export function createGravedigger() {
       }
       if (d.gravediggerYielded === true || d.gravediggerDisputed === true) return null;
       if (g.claims.some((c) => c.state === 'open')) return null;
-      const now = num(state.simTime);
-      if (num(d.gravediggerPassedUntil) > now) return null; // a quiet spell after a lapse
+      const now = numberOr(state.simTime);
+      if (numberOr(d.gravediggerPassedUntil) > now) return null; // a quiet spell after a lapse
       const id = `claim:${target.id}:${g.seq++}`;
       const claim = {
         id, wreckId: target.id, wreckGen: target.occupantGeneration ?? null,
@@ -891,7 +890,7 @@ export function createGravedigger() {
     _closeClaimQuiet(state, g, claim, outcome) {
       if (claim.state !== 'open') return;
       claim.state = outcome;
-      claim.settledAt = num(state.simTime);
+      claim.settledAt = numberOr(state.simTime);
       this._clearClaimTag(state, claim);
       this.bus?.emit('gravedigger:claimClosed', {
         claimId: claim.id, wreckId: claim.wreckId, outcome, tick: state.tick,
@@ -902,11 +901,11 @@ export function createGravedigger() {
       if (claim.state !== 'open') return;
       claim.state = 'lapsed';
       claim.lapseCause = cause;
-      claim.settledAt = num(state.simTime);
+      claim.settledAt = numberOr(state.simTime);
       // The released hull gets a quiet spell before the machine can stake it again.
       const w = this._entity(claim.wreckId);
       if (w && w.data && (cause === 'drifted' || cause === 'expired' || cause === 'released')) {
-        w.data.gravediggerPassedUntil = num(state.simTime) + GRAVEDIGGER_CLAIMS.repostCooldownS;
+        w.data.gravediggerPassedUntil = numberOr(state.simTime) + GRAVEDIGGER_CLAIMS.repostCooldownS;
       }
       this._clearClaimTag(state, claim);
       this.bus?.emit('gravedigger:claimClosed', {
@@ -922,7 +921,7 @@ export function createGravedigger() {
     _yieldClaim(state, g, claim, w) {
       if (claim.state !== 'open') return;
       claim.state = 'yielded';
-      claim.settledAt = num(state.simTime);
+      claim.settledAt = numberOr(state.simTime);
       if (w && w.data) {
         if (w.data.gravediggerClaimId === claim.id) w.data.gravediggerClaimId = null;
         w.data.gravediggerYielded = true; // the yielded hull is the client's, forever
@@ -947,7 +946,7 @@ export function createGravedigger() {
      *  latches write before the first event flies. */
     _robClaim(state, g, claim, how) {
       if (claim.state !== 'open') return;
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       claim.state = 'robbed';
       claim.how = how;
       claim.settledAt = now;
@@ -962,7 +961,7 @@ export function createGravedigger() {
       }
       g.robbed = (g.robbed | 0) + 1;
       const had = this._grudged(state, g);
-      g.grudgeUntil = Math.max(num(g.grudgeUntil), now + GRAVEDIGGER_CLAIMS.robGrudgeS);
+      g.grudgeUntil = Math.max(numberOr(g.grudgeUntil), now + GRAVEDIGGER_CLAIMS.robGrudgeS);
       if (this._paidOnce(g, `rob:${claim.id}`)) {
         this._rep(state, GRAVEDIGGER_CLAIMS.robRep, 'gravedigger_claim_robbed');
         this._charge(state, GRAVEDIGGER_CLAIMS.robFineCr, `gravedigger_fine:${claim.id}`);
@@ -1013,7 +1012,7 @@ export function createGravedigger() {
     /** The claim pass: contest, yield, robbery, lapse. Runs even with the
      *  machine down — a dead keeper's stakes lapse clean. */
     _tickClaims(state, g, dt) {
-      const now = num(state.simTime);
+      const now = numberOr(state.simTime);
       const robot = this._robot();
       const ring2 = GRAVEDIGGER_CLAIMS.ringRadius ** 2;
       const pitR2 = GRAVEDIGGER.pitRadius ** 2;
@@ -1022,10 +1021,10 @@ export function createGravedigger() {
         const w = this._claimEnt(state, claim);
         if (!w) { this._lapseClaim(state, g, claim, 'lost'); continue; }
         if (!robot) { this._lapseClaim(state, g, claim, 'keeper_gone'); continue; }
-        const inside = dist2(w.pos, claim.pos) <= ring2;
+        const inside = distSqXZ(w.pos, claim.pos) <= ring2;
         if (inside) {
           if (this._heldByPlayer(state, w)) {
-            claim.contestT = num(claim.contestT) + num(dt);
+            claim.contestT = numberOr(claim.contestT) + numberOr(dt);
             if (claim.contestT >= GRAVEDIGGER_CLAIMS.contestHoldS) {
               this._yieldClaim(state, g, claim, w);
               continue;
@@ -1033,16 +1032,16 @@ export function createGravedigger() {
           } else {
             claim.contestT = 0;
           }
-          if (now >= num(claim.expiresAt)) this._lapseClaim(state, g, claim, 'expired');
+          if (now >= numberOr(claim.expiresAt)) this._lapseClaim(state, g, claim, 'expired');
           continue;
         }
         // Out of the ring: the pit decides it, or the ledger files it.
         claim.contestT = 0;
-        if (dist2(w.pos, POST) <= pitR2) {
+        if (distSqXZ(w.pos, POST) <= pitR2) {
           // Pit-ward — the offering settles the claim. But the stake still
           // runs out: a hull parked beside the pit without settling cannot
           // hold the one open stake forever, or the race never resumes.
-          if (now >= num(claim.expiresAt)) this._lapseClaim(state, g, claim, 'expired');
+          if (now >= numberOr(claim.expiresAt)) this._lapseClaim(state, g, claim, 'expired');
           continue;
         }
         if (this._playerHandled(state, w)) this._robClaim(state, g, claim, 'hauled');
@@ -1051,9 +1050,9 @@ export function createGravedigger() {
     },
     /** The grudge clock: when it runs out the pit reopens — once, on the record. */
     _tickGrudge(state, g) {
-      const until = num(g.grudgeUntil);
+      const until = numberOr(g.grudgeUntil);
       if (!(until > 0)) return;
-      if (num(state.simTime) < until) return;
+      if (numberOr(state.simTime) < until) return;
       g.grudgeUntil = 0;
       this._grudgeBarked = false;
       this.bus?.emit('gravedigger:forgiven', { tick: state.tick });
@@ -1102,7 +1101,7 @@ export function createGravedigger() {
         this.helpers.spawnEntity(
           gravediggerGardenSpec(bed, bed.serial, this._graveFor(g, bed.serial)));
       }
-      const now = num(deferredEnterNow(state)); // this pass can run inside the deferred enter provider
+      const now = numberOr(deferredEnterNow(state)); // this pass can run inside the deferred enter provider
       for (const v of [...g.vigils]) {
         if (!this._vigilOpen(v) || v.state === 'posted') continue;
         if (!this._vigilEnt(state, v)) {
@@ -1136,7 +1135,7 @@ export function createGravedigger() {
       const g = ensureGravediggerLedger(state);
       // This pass can run inside the deferred enter provider: durable stamps
       // pin to the enter's clock, same as every other deferred materializer.
-      const now = num(deferredEnterNow(state));
+      const now = numberOr(deferredEnterNow(state));
       // A copy: _lapseClaim's gc splices closed rows off this same array.
       for (const claim of [...g.claims]) {
         if (claim.state === 'open') this._lapseClaim(state, g, claim, 'field_left');
@@ -1201,7 +1200,7 @@ export function createGravedigger() {
         serial,
         name: this._nameFor(wreck, serial),
         pos: { x: wreck.pos.x, z: wreck.pos.z },
-        buriedAt: num(state.simTime),
+        buriedAt: numberOr(state.simTime),
         buriedBy: pay ? 'player' : 'field',
       };
       g.graves.push(grave);
@@ -1291,16 +1290,16 @@ export function createGravedigger() {
           && (v.mournerGen == null || victim.occupantGeneration === v.mournerGen));
         if (vigil) {
           vigil.state = 'lapsed';
-          vigil.settledAt = num(state.simTime);
+          vigil.settledAt = numberOr(state.simTime);
           this._gcClosed(g.vigils, GRAVEDIGGER_VIGILS.keepClosed);
           // The once key reads the vigil row — a doubled kill wire after the
           // vigil already lapsed must not bill the ledger twice.
           if (byPlayer && this._paidOnce(g, `kinslain:${vigil.id}`)) {
             this._rep(state, GRAVEDIGGER_JUSTICE.kinSlainRep, 'gravedigger_kin_slain');
-            const now = num(state.simTime);
+            const now = numberOr(state.simTime);
             // A fresh grudge earns its own cold line (see _robClaim).
             if (!this._grudged(state, g)) this._grudgeBarked = false;
-            g.grudgeUntil = Math.max(num(g.grudgeUntil), now + GRAVEDIGGER_JUSTICE.kinSlainGrudgeS);
+            g.grudgeUntil = Math.max(numberOr(g.grudgeUntil), now + GRAVEDIGGER_JUSTICE.kinSlainGrudgeS);
             this._fileVerdict(state, 'kin_slain', p.id, 'a mourner was put in the ground');
             this.bus?.emit('gravedigger:kinSlain', {
               vigilId: vigil.id, killerId: p.killerId, tick: state.tick,
@@ -1315,9 +1314,9 @@ export function createGravedigger() {
         const serial = Number(vd.gravediggerGardenSerial);
         if (this._paidOnce(g, `desecrate:${serial}`)) {
           this._rep(state, GRAVEDIGGER_JUSTICE.desecrateRep, 'gravedigger_grave_desecrated');
-          const now = num(state.simTime);
+          const now = numberOr(state.simTime);
           if (!this._grudged(state, g)) this._grudgeBarked = false; // a fresh grudge barks
-          g.grudgeUntil = Math.max(num(g.grudgeUntil), now + GRAVEDIGGER_JUSTICE.desecrateGrudgeS);
+          g.grudgeUntil = Math.max(numberOr(g.grudgeUntil), now + GRAVEDIGGER_JUSTICE.desecrateGrudgeS);
           this._fileVerdict(state, 'grave_desecrated', serial,
             `bed ${serial} broke under the client's fire`);
           this.bus?.emit('gravedigger:graveDesecrated', { serial, tick: state.tick });
@@ -1394,12 +1393,12 @@ export function createGravedigger() {
       // it is chased. Towed and beamed hulls are the client's — the shared law
       // plus the live marks; a yielded hull stays the client's prize forever,
       // and a lapsed hull gets a quiet spell before it can be staked again.
-      const now = num(s.simTime);
+      const now = numberOr(s.simTime);
       const eligible = (e) => e && gravediggerBuryable(e, robot.pos)
         && !(engaged && engaged.has(e.id))
         && e.data?.gravediggerYielded !== true
         && e.data?.gravediggerDisputed !== true
-        && !(num(e.data?.gravediggerPassedUntil) > now);
+        && !(numberOr(e.data?.gravediggerPassedUntil) > now);
       const target = gravediggerTarget(robot.pos, s.entityList, eligible);
       if (target) {
         this._stakeClaim(s, g, target);

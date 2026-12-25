@@ -12,6 +12,25 @@ import {
 import { isEntityRenderRelevant } from '../src/render/renderer.js';
 import { residencyPrefetchRadius } from '../src/render/tabletopPolicy.js';
 
+import { itineraryTimeToGlassSeconds } from '../src/render/runtime/residencyAdmissionQueries.js';
+import { itineraryPositionInto } from '../src/world/worldCatchup.js';
+
+test('a ship can cross the glass between samples or stop short after a route edit', () => {
+  const intent = { kind: 'travel', startT: 0, endT: 1,
+    parameters: { from: { x: -1, z: 0 }, to: { x: 15, z: 0 } } };
+  const camera = { anchorX: 0, anchorZ: 0, pvx: 0, pvz: 0 };
+  const entry = () => itineraryTimeToGlassSeconds({ intent }, camera, 0, 0.25, 1);
+  assert.equal(entry(), 0.75 / 16);
+  assert.equal(itineraryPositionInto(intent, 1, {}).x, 15);
+  intent.endT = 32;
+  assert.equal(itineraryPositionInto(intent, 1, {}).x, -0.5);
+  assert.equal(entry(), Infinity);
+  intent.startT = intent.endT = 0.5;
+  assert.equal(entry(), Infinity, 'instant transfer has no flight path');
+  camera.pvx = 15;
+  assert.ok(Math.abs(entry() - 14.75 / 15) < 1e-12, 'camera reaches the stopped ship after arrival');
+});
+
 function makeState(entities) {
   const map = new Map();
   for (const entity of entities) map.set(entity.id, entity);

@@ -6,8 +6,8 @@ import { loadRapierCompatRuntime, rapierRawWasmExports } from '../src/core/rapie
 import {
   BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE,
   RAW_BOX_PAYLOAD_BYTE_OFFSET, bindRapierBatchIO, rapierBatchIOAvailable, rapierBatchIOFor,
-  readPlanar, writePlanar, bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
-  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
+  readPlanar, writePlanar, bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel, querySolverPair,
+  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel, applyBodyImpulse, bodyVelocityAtPoint, castProjectileBall,
 } from '../src/core/rapierBodyIO.js';
 
 const R = await loadRapierCompatRuntime();
@@ -318,5 +318,92 @@ test('single body reads and writes match the class boundary', () => {
     assert.deepEqual(bodyLinvel(right), { ...left.linvel() });
     assert.deepEqual(bodyAngvel(right), { ...left.angvel() });
     assert.deepEqual(snapshotBytes(b.world), snapshotBytes(a.world));
+    const at = { x: -3.2539, y: 1.754, z: 3.552 };
+    const read = {};
+    for (const wake of [false, true]) {
+      left.applyImpulse(v, wake); applyBodyImpulse(right, v, wake);
+      left.applyImpulseAtPoint(v, at, wake); applyBodyImpulse(right, v, wake, at);
+      assert.equal(bodyVelocityAtPoint(right, at, read), read);
+      assert.deepEqual(read, { ...left.velocityAtPoint(at) });
+      a.world.step(); b.world.step();
+      assert.ok(snapshotBytes(b.world).equals(snapshotBytes(a.world)), 'impulses keep the same native state');
+    }
   } finally { a.world.free(); b.world.free(); }
+});
+
+test('borrowed contact vectors match the public event and manifold without consuming them', () => {
+  const world = new R.World({ x: 0, y: 0, z: 0 });
+  const queue = new R.EventQueue(true);
+  try {
+    const io = rapierBatchIOFor(world), out = {};
+    const mover = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-1.8, 0.3, -0.4).setLinvel(7, 0, 1));
+    const a = world.createCollider(R.ColliderDesc.ball(1).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS), mover);
+    const b = world.createCollider(R.ColliderDesc.ball(1), world.createRigidBody(R.RigidBodyDesc.fixed()));
+    world.step(queue);
+    let direction, expectedDirection, expectedPoint;
+    queue.drainContactForceEvents((event) => {
+      direction = io.maxForceDirection(event, out);
+      expectedDirection = { ...event.maxForceDirection() };
+    });
+    assert.equal(direction, out);
+    assert.deepEqual(direction, expectedDirection);
+    assert.equal(typeof io.queryPair, 'function');
+    assert.equal(querySolverPair(world, a, b, out), true);
+    assert.equal(querySolverPair(world, b, a), true);
+    assert.equal(querySolverPair(world, a, a), false);
+    world.contactPair(a, b, (manifold) => {
+      if (!manifold.numSolverContacts()) return;
+      expectedPoint = { ...manifold.solverContactPoint(0) };
+    });
+    assert.deepEqual(out, expectedPoint);
+  } finally { queue.free(); world.free(); }
+});
+
+test('floor projectile casts match Rapier time and normal through misses, overlap and radius changes', () => {
+  const still = { x: 0, y: 0, z: 0 }, identity = { ...still, w: 1 };
+  const world = new R.World(still);
+  try {
+    const collider = world.createCollider(R.ColliderDesc.roundCuboid(2, 3, 4, 0.25));
+    const out = {};
+    for (const [x, y, z, dx, dz, radius] of [
+      [-8, 0, 2, 12, 0, 0.5], [-8, 8, 2, 12, 0, 0.5], [0, 0, 0, 1, 3, 0.5],
+      [-7, 1, -8, 10, 8, 2.75], [2, 0, 8, 0, -6, 0], [6, 2, 0, -4, -3, 0.5],
+    ]) {
+      const hit = collider.castShape(still, new R.Ball(radius), { x, y, z }, identity, { x: dx, y: 0, z: dz }, 0, 1, true);
+      assert.equal(castProjectileBall(R, collider, x, y, z, dx, dz, radius, out), !!hit);
+      if (hit) assert.deepEqual([out.t, out.nx, out.nz], [hit.time_of_impact, hit.normal2.x, hit.normal2.z]);
+    }
+  } finally { world.free(); }
+});
+
+test('swept wake predicate agrees with full Rapier casts on a hit, a miss and a short sweep', () => {
+  const world = new R.World({ x: 0, y: 0, z: 0 });
+  try {
+    const io = rapierBatchIOFor(world);
+    const a = world.createCollider(R.ColliderDesc.ball(1), world.createRigidBody(R.RigidBodyDesc.dynamic()));
+    const b = world.createCollider(R.ColliderDesc.cuboid(1, 1, 1), world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(5, 0, 0)));
+    const still = { x: 0, y: 0, z: 0 };
+    for (const [x, y, z, hit] of [[6, 0, 0, true], [6, -6, 2, false], [1, 0, 0, false]]) {
+      const delta = { x, y, z };
+      assert.equal(!!a.castCollider(delta, b, still, 0, 1, false), hit);
+      assert.equal(io.sweepHits(a, delta, b, still), hit);
+    }
+  } finally { world.free(); }
+});
+
+test('fracture probe keeps exact native separation with one reusable shape', () => {
+  const { world, bodies } = buildWorld(7, 12);
+  const io = rapierBatchIOFor(world), probe = io.ballProbe(world, 1.75);
+  const shape = new R.Ball(1.75), rotation = { x: 0, y: 0, z: 0, w: 1 };
+  try {
+    for (const body of bodies) {
+      const c = body.collider(0);
+      const pos = io.translationInto(world, body.handle, {});
+      assert.deepEqual(pos, { ...body.translation() });
+      for (const offset of [0, 1.75, 2.5, 8]) {
+        const at = { ...pos, x: pos.x + offset };
+        assert.equal(probe.touches(c, at), c.contactShape(shape, at, rotation, 0)?.distance <= 0);
+      }
+    }
+  } finally { probe.free(); world.free(); }
 });

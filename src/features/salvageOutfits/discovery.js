@@ -7,8 +7,7 @@ import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { trigger } from '../../data/encounters/8204-pro-salvage-outfits.js';
 import { SALVAGE_SITUATIONS } from './catalog.js';
 import { isSurvivalRunLive } from '../../combat/adventureAttackReaders.js';
-
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+import { distXZ } from '../../core/math.js';
 
 /** A fixed source identity per authored zone, never a timer-based refill of a worked wreck. */
 export function salvageOutfitsDiscoveryId(state, zoneId) {
@@ -38,8 +37,8 @@ export function discoverSalvageOutfits({ state, registry, helpers }) {
     // An ordinary random-deck meeting at this same work pocket also consumes the first
     // proximity visit. Coming back to that original must reveal its outcome, not refill it.
     if (state.salvageOutfits?.meetings?.[encounterId]
-      || local.some(m => distance(m.anchor, anchor) < 160)) continue;
-    const gap = distance(player.pos, anchor);
+      || local.some(m => distXZ(m.anchor, anchor) < 160)) continue;
+    const gap = distXZ(player.pos, anchor);
     if (gap > trigger.fireWithinWu || chosen && gap >= chosen.gap) continue;
     chosen = { zone, anchor, encounterId, gap, variant: SALVAGE_SITUATIONS[i % SALVAGE_SITUATIONS.length].id };
   }

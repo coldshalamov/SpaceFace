@@ -5,6 +5,7 @@
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_WARSHIP_COMPLETED = 'jobs13:warshipPlate:completed';
 
@@ -16,10 +17,6 @@ export const J13_WARSHIP_TUNING = Object.freeze({
   wantsLineClass: 5,
   payoutCr: 9500,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const heistWarshipPourPlate = {
   modes: ['flight'],
@@ -49,7 +46,7 @@ export const heistWarshipPourPlate = {
 
     if (!this._spawned) {
       if (state.world.warshipPlateFitted === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const plate = this.helpers.spawnEntity({
@@ -92,7 +89,7 @@ export const heistWarshipPourPlate = {
     plate.pos.x += plate.vel.x * dt;
     plate.pos.z += plate.vel.z * dt;
 
-    if (!this._alarmRaised && dist(plate.pos, T.anchor) >= 60) {
+    if (!this._alarmRaised && distXZDefaulted(plate.pos, T.anchor) >= 60) {
       this._alarmRaised = true;
       if (this.bus) {
         this.bus.emit('heat:add', { delta: 2, reason: 'warship_plate_heist' });
@@ -101,7 +98,7 @@ export const heistWarshipPourPlate = {
       }
     }
 
-    if (dist(plate.pos, T.anchor) >= T.clearWu) {
+    if (distXZDefaulted(plate.pos, T.anchor) >= T.clearWu) {
       this._done = true;
       state.world.warshipPlateFitted = true;
       if (this.bus) {

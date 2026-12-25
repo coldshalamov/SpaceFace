@@ -7,6 +7,7 @@ import {
   PROSPECTOR_GRADE_ORDER,
   PROSPECTOR_MIN_APPRAISAL_GRADE,
 } from './prospectorOriginDefs.js';
+import { numberOr } from '../../core/math.js';
 
 const ASTEROID_BY_ID = new Map(ASTEROIDS.map((a) => [a.id, a]));
 const ORE_BY_ID = new Map(ORES.map((o) => [o.id, o]));
@@ -15,11 +16,6 @@ const GRADE_INDEX = Object.freeze(
   Object.fromEntries(PROSPECTOR_GRADE_ORDER.map((g, i) => [g, i])),
 );
 
-function finiteOr(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 function sortIds(ids) {
   return ids.slice().sort((a, b) => String(a).localeCompare(String(b)));
 }
@@ -27,7 +23,7 @@ function sortIds(ids) {
 /** Expected base value of one unit of an ore id. */
 export function oreBaseValue(commodityId) {
   const ore = ORE_BY_ID.get(commodityId);
-  return Math.max(0, finiteOr(ore && ore.baseValue, 0));
+  return Math.max(0, numberOr(ore && ore.baseValue, 0));
 }
 
 /** Weighted expected unit value of an asteroid type's ore table. */
@@ -36,7 +32,7 @@ export function expectedUnitValueFromOreTable(oreTable) {
   let weightSum = 0;
   let valueSum = 0;
   for (const id of sortIds(Object.keys(oreTable))) {
-    const w = Math.max(0, finiteOr(oreTable[id], 0));
+    const w = Math.max(0, numberOr(oreTable[id], 0));
     if (!(w > 0)) continue;
     weightSum += w;
     valueSum += w * oreBaseValue(id);
@@ -50,8 +46,8 @@ export function expectedUnitValueFromOreTable(oreTable) {
  * Tuned to starter rocks (silicate/iron ≈ fair) vs exotic (prime).
  */
 export function gradeFromExpectedValue(expectedUnitValue, tierCap = 0) {
-  const v = finiteOr(expectedUnitValue, 0);
-  const tier = Math.max(0, Math.floor(finiteOr(tierCap, 0)));
+  const v = numberOr(expectedUnitValue, 0);
+  const tier = Math.max(0, Math.floor(numberOr(tierCap, 0)));
   if (v <= 0) return 'barren';
   if (v < 8 && tier <= 0) return 'poor';
   if (v < 25 || tier <= 1) return 'fair';
@@ -79,7 +75,7 @@ export function extractionRiskFromOreTable(oreTable) {
   let weightSum = 0;
   let riskSum = 0;
   for (const id of sortIds(Object.keys(oreTable))) {
-    const w = Math.max(0, finiteOr(oreTable[id], 0));
+    const w = Math.max(0, numberOr(oreTable[id], 0));
     if (!(w > 0)) continue;
     const ore = ORE_BY_ID.get(id);
     const tags = (ore && ore.tags) || [];
@@ -188,8 +184,8 @@ export function pickBestDepositAppraisal(entities) {
 export function cargoMassPressure(state) {
   const cargo = state && state.player && state.player.cargo;
   if (!cargo) return { usedMass: 0, capMass: 0, frac: 0, strained: false };
-  const usedMass = Math.max(0, finiteOr(cargo.usedMass, 0));
-  const capMass = Math.max(0, finiteOr(cargo.capMass, 0));
+  const usedMass = Math.max(0, numberOr(cargo.usedMass, 0));
+  const capMass = Math.max(0, numberOr(cargo.capMass, 0));
   const frac = capMass > 0 ? usedMass / capMass : 0;
   return {
     usedMass,

@@ -3,6 +3,7 @@
 // Anchor specialists already register wells via hull `fieldAnchor` (spawn-time).
 // This module never writes physics, HP, or a second field kernel.
 
+import { finite } from '../core/math.js';
 import { FIELD_DEFS } from '../data/fields.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 
@@ -27,10 +28,6 @@ const CIVILIAN_TRAFFIC_ROLES = new Set(['sweeper', 'sweepers', 'salvor', 'salvor
 const LOOSE_MASS_TYPES = new Set(['pickup', 'wreck', 'payload']);
 
 const EMPTY_AI = Object.freeze({});
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 export function npcFieldRole(entity) {
   if (!entity || entity.alive === false || entity.type !== 'ship') return null;

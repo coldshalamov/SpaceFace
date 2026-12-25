@@ -11,11 +11,7 @@ import {
   PROSPECTOR_STEP_STATUS,
   PROSPECTOR_STEPS,
 } from './prospectorOriginDefs.js';
-
-function finiteOr(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
+import { numberOr } from '../../core/math.js';
 
 function freshStep(stepId) {
   const def = PROSPECTOR_STEPS[stepId];
@@ -77,8 +73,8 @@ export function createProspectorOriginState(simTime = 0) {
     minedOre: {},
     // Ledger of deterministic recovery events (capped).
     recoveryLog: [],
-    createdAt: finiteOr(simTime, 0),
-    updatedAt: finiteOr(simTime, 0),
+    createdAt: numberOr(simTime, 0),
+    updatedAt: numberOr(simTime, 0),
   };
 }
 
@@ -91,19 +87,19 @@ function clampStep(step, stepId) {
     id: stepId,
     index: base.index,
     status: typeof step.status === 'string' ? step.status : base.status,
-    attempts: Math.max(0, Math.floor(finiteOr(step.attempts, 0))),
-    failCount: Math.max(0, Math.floor(finiteOr(step.failCount, 0))),
-    recoveryCount: Math.max(0, Math.floor(finiteOr(step.recoveryCount, 0))),
-    appraisals: Math.max(0, Math.floor(finiteOr(step.appraisals, 0))),
-    oreCollected: Math.max(0, Math.floor(finiteOr(step.oreCollected, 0))),
-    riskEvents: Math.max(0, Math.floor(finiteOr(step.riskEvents, 0))),
-    tetherLatches: Math.max(0, Math.floor(finiteOr(step.tetherLatches, 0))),
-    soldQty: Math.max(0, Math.floor(finiteOr(step.soldQty, 0))),
-    soldCredits: Math.max(0, Math.floor(finiteOr(step.soldCredits, 0))),
+    attempts: Math.max(0, Math.floor(numberOr(step.attempts, 0))),
+    failCount: Math.max(0, Math.floor(numberOr(step.failCount, 0))),
+    recoveryCount: Math.max(0, Math.floor(numberOr(step.recoveryCount, 0))),
+    appraisals: Math.max(0, Math.floor(numberOr(step.appraisals, 0))),
+    oreCollected: Math.max(0, Math.floor(numberOr(step.oreCollected, 0))),
+    riskEvents: Math.max(0, Math.floor(numberOr(step.riskEvents, 0))),
+    tetherLatches: Math.max(0, Math.floor(numberOr(step.tetherLatches, 0))),
+    soldQty: Math.max(0, Math.floor(numberOr(step.soldQty, 0))),
+    soldCredits: Math.max(0, Math.floor(numberOr(step.soldCredits, 0))),
     bestGrade: step.bestGrade == null ? null : String(step.bestGrade),
     depositId: step.depositId == null ? null : step.depositId,
-    startedAt: step.startedAt == null ? null : finiteOr(step.startedAt, null),
-    completedAt: step.completedAt == null ? null : finiteOr(step.completedAt, null),
+    startedAt: step.startedAt == null ? null : numberOr(step.startedAt, null),
+    completedAt: step.completedAt == null ? null : numberOr(step.completedAt, null),
     lastFailureId: step.lastFailureId == null ? null : String(step.lastFailureId),
     lastRecoveryId: step.lastRecoveryId == null ? null : String(step.lastRecoveryId),
   };
@@ -122,7 +118,7 @@ export function normalizeProspectorOriginState(raw, simTime = 0) {
     : [];
   const recoveryLog = Array.isArray(raw.recoveryLog)
     ? raw.recoveryLog.slice(-24).map((entry) => ({
-      at: finiteOr(entry && entry.at, 0),
+      at: numberOr(entry && entry.at, 0),
       stepId: entry && entry.stepId != null ? String(entry.stepId) : null,
       failureId: entry && entry.failureId != null ? String(entry.failureId) : null,
       recoveryId: entry && entry.recoveryId != null ? String(entry.recoveryId) : null,
@@ -131,7 +127,7 @@ export function normalizeProspectorOriginState(raw, simTime = 0) {
   const minedOre = {};
   if (raw.minedOre && typeof raw.minedOre === 'object' && !Array.isArray(raw.minedOre)) {
     for (const [commodityId, qty] of Object.entries(raw.minedOre)) {
-      const n = Math.max(0, Math.floor(finiteOr(qty, 0)));
+      const n = Math.max(0, Math.floor(numberOr(qty, 0)));
       if (commodityId && n > 0) minedOre[String(commodityId)] = n;
     }
   }
@@ -143,31 +139,31 @@ export function normalizeProspectorOriginState(raw, simTime = 0) {
     originId: PROSPECTOR_ORIGIN_ID,
     binding: false,
     status: typeof raw.status === 'string' ? raw.status : fresh.status,
-    stepIndex: Math.max(-1, Math.min(PROSPECTOR_STEP_IDS.length - 1, Math.floor(finiteOr(raw.stepIndex, -1)))),
+    stepIndex: Math.max(-1, Math.min(PROSPECTOR_STEP_IDS.length - 1, Math.floor(numberOr(raw.stepIndex, -1)))),
     activeStepId: raw.activeStepId == null ? null : String(raw.activeStepId),
     steps,
-    firstDockAt: raw.firstDockAt == null ? null : finiteOr(raw.firstDockAt, null),
+    firstDockAt: raw.firstDockAt == null ? null : numberOr(raw.firstDockAt, null),
     firstDockStationId: raw.firstDockStationId == null ? null : String(raw.firstDockStationId),
-    offerCount: Math.max(0, Math.floor(finiteOr(raw.offerCount, 0))),
-    lastOfferAt: raw.lastOfferAt == null ? null : finiteOr(raw.lastOfferAt, null),
-    lastDeclineAt: raw.lastDeclineAt == null ? null : finiteOr(raw.lastDeclineAt, null),
-    acceptedAt: raw.acceptedAt == null ? null : finiteOr(raw.acceptedAt, null),
-    completedAt: raw.completedAt == null ? null : finiteOr(raw.completedAt, null),
-    abandonedAt: raw.abandonedAt == null ? null : finiteOr(raw.abandonedAt, null),
+    offerCount: Math.max(0, Math.floor(numberOr(raw.offerCount, 0))),
+    lastOfferAt: raw.lastOfferAt == null ? null : numberOr(raw.lastOfferAt, null),
+    lastDeclineAt: raw.lastDeclineAt == null ? null : numberOr(raw.lastDeclineAt, null),
+    acceptedAt: raw.acceptedAt == null ? null : numberOr(raw.acceptedAt, null),
+    completedAt: raw.completedAt == null ? null : numberOr(raw.completedAt, null),
+    abandonedAt: raw.abandonedAt == null ? null : numberOr(raw.abandonedAt, null),
     rewardGranted: !!raw.rewardGranted,
     reward: {
       credits: PROSPECTOR_REWARD.credits,
       markId: PROSPECTOR_REWARD.markId,
       grossValueCr: PROSPECTOR_REWARD.grossValueCr,
       grantedAt: raw.reward && raw.reward.grantedAt != null
-        ? finiteOr(raw.reward.grantedAt, null)
+        ? numberOr(raw.reward.grantedAt, null)
         : null,
     },
     marks,
     minedOre,
     recoveryLog,
-    createdAt: finiteOr(raw.createdAt, fresh.createdAt),
-    updatedAt: finiteOr(raw.updatedAt, simTime),
+    createdAt: numberOr(raw.createdAt, fresh.createdAt),
+    updatedAt: numberOr(raw.updatedAt, simTime),
   };
 }
 
@@ -177,7 +173,7 @@ export function normalizeProspectorOriginState(raw, simTime = 0) {
  */
 export function migrateProspectorOriginState(raw, simTime = 0) {
   if (!raw || typeof raw !== 'object') return createProspectorOriginState(simTime);
-  const version = Math.floor(finiteOr(raw.schemaVersion, 0));
+  const version = Math.floor(numberOr(raw.schemaVersion, 0));
   // Future: if (version < 2) { ... }
   if (version > PROSPECTOR_ORIGIN_SCHEMA_VERSION) {
     // Forward-compat: clamp unknown future fields through normalize.
@@ -197,7 +193,7 @@ export function ensureProspectorOriginState(state, simTime) {
   if (!state.careers.origins || typeof state.careers.origins !== 'object') {
     state.careers.origins = {};
   }
-  const t = simTime != null ? simTime : finiteOr(state.simTime, 0);
+  const t = simTime != null ? simTime : numberOr(state.simTime, 0);
   const existing = state.careers.origins.prospector;
   if (!existing || typeof existing !== 'object') {
     state.careers.origins.prospector = createProspectorOriginState(t);
@@ -248,7 +244,7 @@ export function serializeProspectorOrigin(state) {
     ? state.careers.origins.prospector
     : null;
   if (!own) return null;
-  const normalized = normalizeProspectorOriginState(own, finiteOr(state && state.simTime, 0));
+  const normalized = normalizeProspectorOriginState(own, numberOr(state && state.simTime, 0));
   return JSON.parse(JSON.stringify(normalized));
 }
 
@@ -259,7 +255,7 @@ export function deserializeProspectorOrigin(state, data) {
   if (!state.careers.origins || typeof state.careers.origins !== 'object') {
     state.careers.origins = {};
   }
-  const t = finiteOr(state.simTime, 0);
+  const t = numberOr(state.simTime, 0);
   state.careers.origins.prospector = data
     ? migrateProspectorOriginState(data, t)
     : createProspectorOriginState(t);
@@ -268,14 +264,14 @@ export function deserializeProspectorOrigin(state, data) {
 
 export function touchProspectorOrigin(own, simTime) {
   if (!own) return;
-  own.updatedAt = finiteOr(simTime, own.updatedAt || 0);
+  own.updatedAt = numberOr(simTime, own.updatedAt || 0);
 }
 
 export function appendRecoveryLog(own, entry, simTime) {
   if (!own) return;
   if (!Array.isArray(own.recoveryLog)) own.recoveryLog = [];
   own.recoveryLog.push({
-    at: finiteOr(simTime, 0),
+    at: numberOr(simTime, 0),
     stepId: entry.stepId || null,
     failureId: entry.failureId || null,
     recoveryId: entry.recoveryId || null,

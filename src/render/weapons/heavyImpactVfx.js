@@ -3,9 +3,9 @@ import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from '../vfx/actionPrimitives.js';
 import { SURFACE_ROLE } from '../forceLanguage/weaponDischargePool.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
+import { finite } from '../../core/math.js';
 
 const clamp = (n, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, n));
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const smooth = n => { const t = clamp(n); return t * t * (3 - 2 * t); };
 const RECIPES = Object.freeze({
   'siege-lance': Object.freeze({ color: new THREE.Color('#efac63'), life: 1.65 }),

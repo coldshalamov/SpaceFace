@@ -16,17 +16,11 @@
 // The function takes the sim state explicitly plus the small ships-owned callbacks it must
 // not duplicate (instance take/mint, active-hull recompute, ship id, refusal sentence —
 // `_takeFittedInstance` is also used by fit/unfit paths that stay in ships.js).
-import { SHIPS } from '../data/ships.js';
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { defById } from '../data/fittings.js';
 import { buildSlotList, fits } from '../data/rigShelves.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
-// any fittable def (weapon OR module) by id
-function defById(id) { return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || null; }
 
 /**
  * Validate each owned hull's fittings against the hull's current slot list.

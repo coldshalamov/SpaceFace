@@ -867,13 +867,14 @@ function bombBar({ motionReduced = false, flashReduced = false } = {}) {
       assert.ok(socket.classList.contains('is-empty'));
       accents.length = 0; // the bombs before the last one came back off their own cooldowns
     },
-    /** Dock, buy and rearm at the yard, undock. */
+    /** Dock, buy and reload at the yard, undock. */
     rearm(units) {
       player.flags = { ...player.flags, docked: true };
       Object.assign(state.ui, { docked: true, dockedStationId: 'station_helios' });
       frame();
       bus.emit('ui:buyPayload', { payloadId: 'bomb_frag', units });
-      bus.emit('ui:restockBombRack', {});
+      const socketIndex = state.bombs.rack.cells.findIndex((cell) => cell?.id === 'bomb_frag');
+      bus.emit('ui:fitPayload', { socketIndex, payloadId: 'bomb_frag' });
       frame();
       assert.ok(socket.classList.contains('is-locked'), 'a docked bay is not usable yet');
       player.flags.docked = false;

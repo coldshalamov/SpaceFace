@@ -12,7 +12,7 @@ const G = '.k-screen.orr-gameover';
 const L = '.k-screen.orr-saveload';
 const Z = '.orr-pause.of-pause';
 
-const CSS = `
+const buildStyles = () => `
 @media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, html:not([data-sf-mobile="1"]) ${L}) > .sf-place { display:none !important; } }
 /* what a screen hides stays hidden, whatever a layout rule below says about its display */
 @layer base { @layer shut { :is(${N}, ${G}, ${L}, ${Z}) [hidden] { display:none !important; } } }
@@ -215,4 +215,4 @@ ${WIDE} {
 @keyframes sf-front-word { from { translate:-46px 0; opacity:0; } to { translate:0 0; } }
 `;
 
-export function injectFrontDoorLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-front-door-style', fitUnits(CSS) + roomScale(L)); }
+export function injectFrontDoorLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-front-door-style', () => fitUnits(buildStyles()) + roomScale(L)); }

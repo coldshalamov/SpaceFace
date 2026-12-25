@@ -1,7 +1,8 @@
+import { copyJsonTree, copyRecordValue as clonePlain } from '../core/jsonTree.js';
 import { isDetachedCapitalPlate, isCapitalPlateRecord, captureCapitalPlateSource, capitalPlateSpecFromRecord } from '../combat/capitalPlatePersistence.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { forEachLivingWorldActor, indexedTypeScan } from './livingWorldViews.js';
-import { TETHYS_BLACK_MARKET_RUN } from '../data/frontierRumors.js';
+import { TETHYS_BLACK_MARKET_RUN } from '../data/tethysBlackMarket.js';
 import { starterBuoyRecordMarker, starterBuoyFromRecord, isStarterBuoyRecord } from '../missions/starterWorkday.js';
 import { captureOrchardWorkDamage } from '../combat/orchardWorkDamage.js';
 import {claimsTallyAssessor} from './tallyThreeIdentity.js';
@@ -23,13 +24,15 @@ import { captureNinthMouthBody, isNinthMouthBody, isNinthMouthRecordIdentity,
 // galactic-global XZ (global_v1). Runtime-only liveEntityId is never serialized.
 
 import { hash32 } from '../core/rng.js';
+import { RECORD_KIND, quantizeGlobal, stableRecordId } from './worldRecordIdentity.js';
+export { RECORD_KIND, quantizeGlobal, stableRecordId };
 import { SIM_TIER } from './activityClassification.js';
 import { normalizeIntent } from './worldCatchup.js';
 import { SECTORS } from '../data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { PLANET_SITE } from '../data/planets.js';
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 
 export const WORLD_RECORDS_SCHEMA_ID = 'spaceface.worldRecords.v1';
 export const WORLD_RECORDS_SCHEMA_VERSION = 3;
@@ -42,15 +45,6 @@ export const RETENTION_CLASS = Object.freeze({
 });
 
 const RETENTION_CLASSES = new Set(Object.values(RETENTION_CLASS));
-
-/** Durable entity kinds persisted under world.records. */
-export const RECORD_KIND = Object.freeze({
-  CONVOY: 'convoy',
-  NPC: 'npc',
-  MISSION_TARGET: 'mission_target',
-  WRECK: 'wreck',
-  AFTERMATH: 'aftermath',
-});
 
 const DURABLE_KINDS = new Set(Object.values(RECORD_KIND));
 
@@ -213,24 +207,6 @@ export function gcExpiredRecentMemory(bag, simTime, windowS = RECENT_MEMORY_WIND
   return dropped;
 }
 
-/** Quantize global XZ for identity keys without floating noise. */
-export function quantizeGlobal(n, quantum = 4) {
-  if (!Number.isFinite(n)) return 0;
-  return Math.round(n / quantum) * quantum;
-}
-
-/**
- * Stable deterministic record id. Never depends on live entity ids.
- * @param {number|string} seed
- * @param {string} sectorId
- * @param {string} kind
- * @param {string|number} key
- */
-export function stableRecordId(seed, sectorId, kind, key) {
-  const h = hash32(seed >>> 0 || 1, 'wr', String(sectorId || ''), String(kind || ''), String(key || ''));
-  return `wr_${kind || 'npc'}_${(h >>> 0).toString(16)}`;
-}
-
 /** Empty durable bag (disk + runtime). */
 export function createEmptyRecordsBag() {
   return {
@@ -263,7 +239,7 @@ export function recordPlayerHullLoss(state) {
   const data = entity?.data || {};
   const owned = state.player?.ownedShips?.[state.player.activeShipIndex || 0];
   const shipDefId = data.defId || owned?.defId;
-  const def = SHIPS.find(ship => ship.id === shipDefId);
+  const def = SHIP_BY_ID.get(shipDefId);
   const sectorId = state.world?.currentSectorId;
   if (!entity || !def || !sectorId) return null;
   const bag = ensureWorldRecords(state.world);
@@ -296,12 +272,6 @@ function finiteXZ(value) {
 function cloneXZ(value) {
   if (!finiteXZ(value)) return { x: 0, z: 0 };
   return { x: value.x, z: value.z };
-}
-
-function clonePlain(value) {
-  if (value == null) return value;
-  if (typeof value !== 'object') return value;
-  try { return JSON.parse(JSON.stringify(value)); } catch (_) { return null; }
 }
 
 /**
@@ -348,13 +318,9 @@ export function* normalizeRecordsBagChunked(input) {
     if (rec) bag.byId[rec.recordId] = rec;
     if (++normalized % 32 === 0) yield 'world-record';
   }
-  const sectors = new Set();
-  for (const rec of Object.values(bag.byId)) {
-    if (rec && rec.sectorId) sectors.add(rec.sectorId);
-    if (rec && rec.homeSectorId) sectors.add(rec.homeSectorId);
-  }
-  for (const sectorId of [...sectors].sort()) {
-    enforceSectorBound(bag, sectorId, { source: 'normalize' });
+  const loads = sectorLoads(bag);
+  for (const sectorId of [...loads.keys()].sort()) {
+    enforceSectorBound(bag, sectorId, 'normalize', loads);
     yield 'world-records-bound';
   }
   return bag;
@@ -745,6 +711,7 @@ export function projectSectorRecords(state, sectorIds, reason) {
     if (entity?.type === 'payload') collect(entity);
   }
 
+  const loads = sectorLoads(records);
   const tick = state.tick | 0;
   const seed = state.meta?.seed || 1;
   const simTime = Number.isFinite(state.simTime) ? state.simTime : tick;
@@ -780,7 +747,7 @@ export function projectSectorRecords(state, sectorIds, reason) {
         record.vel = { x: 0, z: 0 };
         record.angVel = 0;
       }
-      upsertRecord(records, record);
+      upsertRecord(records, record, loads);
       bindings.push({ entity, recordId, refused: false });
     }
   }
@@ -793,11 +760,12 @@ export function serializeRecordsBag(bag) {
   const byId = {};
   for (const id of Object.keys(normalized.byId).sort()) {
     const rec = normalized.byId[id];
-    // Drop runtime-only fields if present. `durable` still shallow-aliases the live record's
-    // nested fields (pos/vel/itinerary/cargoManifest/ai/...) — clone so the saveSnapshotOwned
-    // contract holds: the serializer must own every byte it emits.
-    const { liveEntityId: _live, rematerializedTick: _rt, ...durable } = rec;
-    byId[id] = clonePlain(durable) || durable;
+    // Normalized rows can alias the live bag. Copy once, then remove the
+    // two optional live bindings without first spreading every durable field.
+    const durable = copyJsonTree(rec);
+    delete durable.liveEntityId;
+    delete durable.rematerializedTick;
+    byId[id] = durable;
   }
   const serialized = {
     schemaId: WORLD_RECORDS_SCHEMA_ID,
@@ -1164,7 +1132,7 @@ export function captureEntityRecord(entity, opts = {}) {
 /**
  * Upsert into bag; enforce per-sector bound. Returns the stored record.
  */
-export function upsertRecord(bag, record) {
+export function upsertRecord(bag, record, loads = null) {
   const b = bag && bag.byId ? bag : createEmptyRecordsBag();
   if (!b.byId) b.byId = {};
   const prior = record && record.recordId ? b.byId[record.recordId] : null;
@@ -1207,8 +1175,13 @@ export function upsertRecord(bag, record) {
     : record;
   const rec = normalizeRecord(merged);
   if (!rec) return null;
+  if (loads) {
+    const replaced = b.byId[rec.recordId];
+    if (replaced) adjustLoad(loads, replaced, -1);
+    adjustLoad(loads, rec, 1);
+  }
   b.byId[rec.recordId] = rec;
-  enforceSectorBound(b, rec.homeSectorId || rec.sectorId, { source: 'upsert' });
+  enforceSectorBound(b, rec.homeSectorId || rec.sectorId, 'upsert', loads);
   return rec;
 }
 
@@ -1218,14 +1191,35 @@ function recordAgeRank(a, b) {
   return a.recordId < b.recordId ? -1 : (a.recordId > b.recordId ? 1 : 0);
 }
 
-function enforceSectorBound(bag, sectorId, opts = {}) {
-  // Counting pass first: the sorted recordsForSector walk below is only needed once the sector
-  // is actually over cap, which is the rare path.
-  const byId = bag && bag.byId ? bag.byId : {};
+// Local to one projection or restore. An eviction can lower a second sector's
+// count, so these totals only prove a sector is safe. Overflow always consults
+// the surviving rows in the original order before issuing a receipt.
+function sectorLoads(bag) {
+  const loads = new Map();
+  for (const rec of Object.values(bag.byId)) if (rec) adjustLoad(loads, rec, 1);
+  return loads;
+}
+
+function adjustLoad(loads, rec, delta) {
+  const tombstones = isAmbientTombstoneWorldRecord(rec) ? delta : 0;
+  const add = id => {
+    let load = loads.get(id);
+    if (!load) loads.set(id, load = { total: 0, tombstones: 0 });
+    load.total += delta;
+    load.tombstones += tombstones;
+  };
+  if (rec.sectorId) add(rec.sectorId);
+  if (rec.homeSectorId && rec.homeSectorId !== rec.sectorId) add(rec.homeSectorId);
+}
+
+function enforceSectorBound(bag, sectorId, source, loads) {
+  const load = loads?.get(sectorId);
+  if (load && load.total <= MAX_RECORDS_PER_SECTOR
+      && load.tombstones <= MAX_AMBIENT_TOMBSTONE_RECORDS_PER_SECTOR) return;
   let sectorCount = 0;
   let ambientTombstones = 0;
-  for (const id of Object.keys(byId)) {
-    const rec = byId[id];
+  for (const id of Object.keys(bag.byId)) {
+    const rec = bag.byId[id];
     if (!rec || (rec.sectorId !== sectorId && rec.homeSectorId !== sectorId)) continue;
     sectorCount++;
     if (isAmbientTombstoneWorldRecord(rec)) ambientTombstones++;
@@ -1244,7 +1238,7 @@ function enforceSectorBound(bag, sectorId, opts = {}) {
     appendRetentionReceipt(bag, {
       receiptId: `wr-tomb:${sectorId}:${(hash32(1, 'wr-tomb', remainingIds.join(','), droppedIds.join(',')) >>> 0).toString(16)}`,
       event: 'world_records_tombstone_cap',
-      source: opts.source || 'runtime',
+      source,
       sectorId: sectorId || null,
       limit: MAX_AMBIENT_TOMBSTONE_RECORDS_PER_SECTOR,
       before: ambientTombstones,
@@ -1290,7 +1284,7 @@ function enforceSectorBound(bag, sectorId, opts = {}) {
   appendRetentionReceipt(bag, {
     receiptId: `wr-cap:${sectorId}:${(hash32(1, 'wr-cap', remainingIds.join(','), droppedIds.join(','), protectedOverflow) >>> 0).toString(16)}`,
     event: 'world_records_cap',
-    source: opts.source || 'runtime',
+    source,
     sectorId: sectorId || null,
     limit: MAX_RECORDS_PER_SECTOR,
     before: list.length,

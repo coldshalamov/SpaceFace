@@ -60,10 +60,10 @@ test('the nine parity keys default inside settings without changing the shipped 
 });
 
 test('every new key round-trips through the profile snapshot unchanged', () => {
-  globalThis.localStorage = makeStorage();
+  const storage = makeStorage();
   const state = createGameState(11);
   const bus = createBus();
-  save.init({ state, bus, helpers: {}, registry: { get: () => null } });
+  save.init({ state, bus, helpers: { playerProfile: storage }, registry: { get: () => null } });
 
   const edits = {
     'audio.voice': 0,
@@ -83,7 +83,7 @@ test('every new key round-trips through the profile snapshot unchanged', () => {
     bus.emit('settings:changed', { section, key, value });
   }
 
-  const stored = JSON.parse(localStorage.getItem(PROFILE_KEY));
+  const stored = JSON.parse(storage.getItem(PROFILE_KEY));
   assert.ok(stored && stored.settings, 'profile snapshot exists');
   for (const [path, value] of Object.entries(edits)) {
     const [section, key] = path.split('.');
@@ -132,7 +132,7 @@ test('every parity key has a live reader — no write-only settings', () => {
   const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
   const audioSystem = read('src/audio/audioSystem.js');
   for (const bus of ['engine', 'ambient', 'combat', 'ui', 'comms']) {
-    assert.match(audioSystem, new RegExp(`a\\.${bus}\\s*==\\s*null`),
+    assert.match(audioSystem, new RegExp(`fader\\(a\\.${bus},\\s*SLIDER_NORMAL\\.${bus}\\)`),
       `audioSystem mixes the ${bus} bus`);
   }
   const barkDirector = read('src/systems/barkDirector.js');
@@ -159,16 +159,11 @@ test('basic Video exposes the named Camera choice and its saved frame follows ma
   const basicVideo = source.slice(source.indexOf("refs.active === 'Video'"), source.indexOf('const advancedVideo'));
   assert.match(basicVideo, /build\.choice\('Camera', \[\['standard', 'Standard'\], \['close', 'Close'\]\]/);
 
-  const previousStorage = globalThis.localStorage;
-  globalThis.localStorage = makeStorage();
-  t.after(() => {
-    if (previousStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = previousStorage;
-  });
+  const storage = makeStorage();
   const fresh = () => {
     const state = createGameState(11);
     const bus = createBus();
-    Object.create(save).init({ state, bus, helpers: {}, registry: { get: () => null } });
+    Object.create(save).init({ state, bus, helpers: { playerProfile: storage }, registry: { get: () => null } });
     return { state, bus };
   };
   const settings = fresh();

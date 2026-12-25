@@ -75,6 +75,7 @@ class HudStyle {
 
 class HudText {
   constructor(text) { this.nodeType = 3; this._text = text; this.parentNode = null; }
+  cloneNode() { return new HudText(this._text); }
   get textContent() { return this._text; }
   set textContent(value) { recordWrite(this, 'text.textContent', String(value)); this._text = String(value); }
   get data() { return this._text; }
@@ -93,8 +94,17 @@ class HudElement {
     this.parentNode = null;
     this.style = new HudStyle(this);
     this.dataset = new Proxy({}, {
-      set: (target, prop, value) => { recordWrite(this, 'dataset', String(prop)); target[prop] = value; return true; },
-      deleteProperty: (target, prop) => { recordWrite(this, 'dataset:delete', String(prop)); return Reflect.deleteProperty(target, prop); },
+      set: (target, prop, value) => {
+        recordWrite(this, 'dataset', String(prop));
+        this.attributes.set(datasetAttr(prop), String(value));
+        target[prop] = String(value);
+        return true;
+      },
+      deleteProperty: (target, prop) => {
+        recordWrite(this, 'dataset:delete', String(prop));
+        this.attributes.delete(datasetAttr(prop));
+        return Reflect.deleteProperty(target, prop);
+      },
     });
     this.attributes = new Map();
     this.classList = new HudClassList(this);
@@ -105,7 +115,10 @@ class HudElement {
     this._hidden = false;
     this.disabled = false;
     this.isConnected = true;
-    this.offsetWidth = 1;
+    this.offsetWidth = document.offset;
+    if (document.offset !== 1) this.offsetHeight = document.offset;
+    this.namespaceURI = 'http://www.w3.org/1999/xhtml';
+    this.rebuildCount = 0;
     this.type = '';
   }
   get hidden() { return this._hidden; }
@@ -119,15 +132,43 @@ class HudElement {
   set innerHTML(value) {
     recordWrite(this, 'innerHTML', String(value || ''));
     this._innerHTML = String(value || '');
+    if (!this._innerHTML && this.classList.contains('sf-overview')) this.rebuildCount++;
     this.children.length = 0;
     quietly(this, () => parseMarkup(this, this._innerHTML));
   }
   get textContent() { return this.children.map((child) => child.textContent || '').join(''); }
   set textContent(value) {
+    const spy = this.ownerDocument.writeSpy;
+    if (spy?.root?.contains(this)) spy.count++;
     recordWrite(this, 'textContent', String(value ?? ''));
     this._innerHTML = '';
     this.children.length = 0;
     if (value != null && String(value) !== '') quietly(this, () => this.appendChild(new HudText(String(value))));
+  }
+  get childElementCount() { return this.children.filter(child => child.nodeType === 1).length; }
+  get firstElementChild() { return this.children.find(child => child.nodeType === 1) || null; }
+  get parentElement() { return this.parentNode?.nodeType === 1 ? this.parentNode : null; }
+  get nextElementSibling() {
+    const siblings = this.parentNode?.children;
+    if (siblings) for (let i = siblings.indexOf(this) + 1; i < siblings.length; i++) {
+      if (siblings[i].nodeType === 1) return siblings[i];
+    }
+    return null;
+  }
+  cloneNode(deep = false) {
+    const other = this.nodeType === 11 ? this.ownerDocument.createDocumentFragment()
+      : this.ownerDocument.createElementNS(this.namespaceURI, this.tagName);
+    for (const [k,v] of this.attributes) other.setAttribute(k,v);
+    other.id = this.id;
+    other.className = [...this.classList.values].join(' ');
+    other.hidden = this.hidden;
+    Object.assign(other.style, this.style);
+    Object.assign(other.dataset, this.dataset);
+    if (deep) {
+      other._innerHTML = this._innerHTML;
+      for (const child of this.children) other.appendChild(child.cloneNode(true));
+    }
+    return other;
   }
   get firstChild() { return this.childNodes[0] || null; }
   insertBefore(child, reference) {
@@ -135,6 +176,10 @@ class HudElement {
     recordWrite(this, 'structure:insertBefore', child && child.tagName || '');
     if (!this.childNodes.includes(reference)) throw new DOMException('Reference is not a child', 'NotFoundError');
     if (child === reference) return child;
+    if (child.nodeType === 11) {
+      for (const node of [...child.children]) this.insertBefore(node, reference);
+      return child;
+    }
     child.parentNode?.removeChild(child);
     this.childNodes.splice(this.childNodes.indexOf(reference), 0, child);
     child.parentNode = this;
@@ -142,9 +187,14 @@ class HudElement {
   }
   appendChild(child) {
     if (!child) return null;
+    if (child.nodeType === 11) {
+      for (const node of [...child.children]) this.appendChild(node);
+      return child;
+    }
     recordWrite(this, 'structure:appendChild', child.tagName || (child.nodeType === 3 ? '#text' : ''));
     if (child.parentNode && child.parentNode.removeChild) child.parentNode.removeChild(child);
     child.parentNode = this;
+    child.isConnected = this.isConnected;
     this.children.push(child);
     return child;
   }
@@ -161,11 +211,12 @@ class HudElement {
     if (child && child.parentNode === this) child.parentNode = null;
     return child;
   }
-  remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+  remove() { if (this.parentNode) this.parentNode.removeChild(this); this.isConnected = false; }
   replaceChildren(...nodes) {
     recordWrite(this, 'structure:replaceChildren', '');
+    for (const child of this.children) child.parentNode = null;
     this.children.length = 0;
-    for (const node of nodes) this.appendChild(node);
+    this.append(...nodes);
   }
   setAttribute(name, value) {
     const text = String(value);
@@ -215,10 +266,34 @@ class HudElement {
     return result;
   }
   getBoundingClientRect() {
+    if (this.ownerDocument.layout === 'flight') {
+      return { x: 0, y: 0, top: 0, left: 0, right: 220, bottom: 180, width: 220, height: 180 };
+    }
+    if (this.ownerDocument.layout === 'plates') {
+      if (this.classList.contains('sf-leftstack')) {
+        return { x: 0, y: 0, top: 0, left: 0, right: 300, bottom: 1020, width: 300, height: 1020 };
+      }
+      if (this.classList.contains('sf-rightdock')) {
+        return { x: 1620, y: 560, top: 560, left: 1620, right: 1920, bottom: 1080, width: 300, height: 520 };
+      }
+    }
     return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
   }
-  getTotalLength() { return 1; }
-  focus() {}
+  getTotalLength() { return this.ownerDocument.layout === 'none' ? 1 : 2 * Math.PI * 44; }
+  focus() { this.ownerDocument.activeElement = this; }
+  blur() {
+    if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = this.ownerDocument.body;
+    this.blurred = true;
+  }
+  dispatch(type, fields = {}) {
+    const event = { type, target: this, currentTarget: this, detail: 0, defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; }, ...fields };
+    for (const fn of this._listeners.get(type) || []) fn(event);
+    return event;
+  }
+  click(detail = 1) {
+    if (!this.disabled && !this.closest('[inert]')) this.dispatch('click', typeof detail === 'object' ? detail : { detail });
+  }
   contains(node) { for (let p = node; p; p = p.parentNode) if (p === this) return true; return false; }
   closest(selector) {
     for (let node = this; node && node.nodeType === 1; node = node.parentNode) {
@@ -229,8 +304,13 @@ class HudElement {
   getContext() { return canvasContext(); }
 }
 
-class HudDocument {
-  constructor() {
+// new HudDocument() models a visible HUD. installDom keeps its zero-layout
+// baseline. Arrow tests opt into just the two measured HUD plates.
+export class HudDocument {
+  constructor({ layout = 'flight', writeSpy = null, offset = 1 } = {}) {
+    this.layout = layout;
+    this.writeSpy = writeSpy;
+    this.offset = offset;
     this._writeCounter = { enabled: false, suspended: 0, entries: [] };
     this.head = new HudElement(this, 'head');
     this.body = new HudElement(this, 'body');
@@ -238,9 +318,11 @@ class HudDocument {
     this.activeElement = this.body;
   }
   createElement(tagName) { return new HudElement(this, tagName); }
-  createElementNS(_ns, tagName) { return this.createElement(tagName); }
+  createElementNS(namespaceURI, tagName) { return Object.assign(this.createElement(tagName), { namespaceURI }); }
   createTextNode(text) { return new HudText(String(text)); }
-  createDocumentFragment() { return this.createElement('fragment'); }
+  createDocumentFragment() {
+    return Object.assign(this.createElement('#document-fragment'), { nodeType: 11, namespaceURI: null });
+  }
   getElementById(id) { return findElement([this.head, this.body], (node) => node.id === id); }
   querySelector(selector) { return this.head.querySelector(selector) || this.body.querySelector(selector); }
   querySelectorAll(selector) { return [...this.head.querySelectorAll(selector), ...this.body.querySelectorAll(selector)]; }
@@ -277,11 +359,13 @@ function parseStyle(style, value) {
   }
 }
 
+function datasetAttr(key) { return 'data-' + String(key).replace(/[A-Z]/g, c => '-' + c.toLowerCase()); }
 function dataKey(value) { return value.replace(/-([a-z])/g, (_m, c) => c.toUpperCase()); }
 
 function matchesSelector(element, selector) {
   const raw = String(selector || '').trim();
   if (!raw) return false;
+  if (raw.includes(',')) return raw.split(',').some(part => matchesSelector(element, part));
   let rest = raw;
   let saw = false;
   while (rest) {
@@ -349,7 +433,7 @@ export function installDom(options = {}) {
     style: globalThis.getComputedStyle,
     resize: globalThis.ResizeObserver,
   };
-  const doc = new HudDocument();
+  const doc = new HudDocument({ layout: 'none' });
   doc._writeCounter.enabled = countWrites;
   const hudRoot = doc.createElement('div');
   hudRoot.id = 'hud';

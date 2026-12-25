@@ -2,9 +2,10 @@
 // Consumes the fields system's kernel. Does not fork a second field. Identity is
 // type + index + counter on the node records and on state.fields.orbit.
 
+import { finite } from '../core/math.js';
 import { attackModifiersFromFit, compileFittedAttackSpec } from '../combat/adventureAttackReaders.js';
 import { ATTACK_TRAITS } from '../data/attackTraits.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID as ORBIT_WEAPON_BY_ID } from '../data/weapons.js';
 import { createLineage } from '../combat/attackLineage.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import {
@@ -22,14 +23,10 @@ import {
 } from '../combat/orbitNodes.js';
 import { appendProximityHullSupplements, queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { hullPhysicsPartitionEpoch } from '../world/activityRuntime.js';
+import { hullPhysicsPartitionEpoch } from '../world/activityAdmission.js';
 import { collidesFlipEpoch, indexedShipLikeScan } from '../world/livingWorldViews.js';
 
 const HOST_TYPES = new Set(['ship', 'drone']);
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function nowOf(state) {
   return Number.isFinite(state && state.simTime) ? state.simTime : (state && state.tick ? state.tick / 60 : 0);
@@ -68,10 +65,6 @@ const ORBIT_TRAIT_IDS = new Set(
       && trait.stack.some((entry) => entry && String(entry.target || '').startsWith('propagation.orbit')))
     .map((trait) => trait.id),
 );
-
-// adventureMigration keeps its own private weapon map; mirror it rather than pass a bare id string,
-// because attackModifiersFromFit resolves the weapon's OWN traits by def and would skip them.
-const ORBIT_WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 
 function idOfModifier(entry) {
   if (typeof entry === 'string') return entry;

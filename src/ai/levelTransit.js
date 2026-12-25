@@ -6,9 +6,8 @@
 
 import { LEVEL_TRANSIT } from '../data/aiBehaviours.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
+import { clampNumber, wrapAngleAtan2 } from '../core/math.js';
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Cruise ceiling for a transit leg (WU/s): a capital moves with weight, not like a fighter. */
 export const LEVEL_TRANSIT_CRUISE_WU_S = LEVEL_TRANSIT.cruiseWuS;
 
@@ -21,12 +20,12 @@ export function shapeLevelTransitRequest(request, state, actor, point) {
   const dist = Math.hypot(dx, dz);
   const rot = Number(actor.rot) || 0;
   const heading = dist > 1e-6 ? Math.atan2(dz, dx) : rot;
-  const error = wrap(heading - rot);
+  const error = wrapAngleAtan2(heading - rot);
   const yaw = Number(actor.angVel) || 0;
   const angularAccel = Math.max(0.01, flight.angularAccel);
   const desiredYaw = Math.sign(error) * Math.min(flight.maxYawRate,
     Math.sqrt(2 * Math.max(0.01, flight.angularBrake) * Math.abs(error)), Math.abs(error) * 3);
-  const torqueYaw = clamp((desiredYaw - yaw) / (0.22 * angularAccel), -1, 1);
+  const torqueYaw = clampNumber((desiredYaw - yaw) / (0.22 * angularAccel), -1, 1);
   const cap = Number.isFinite(point.speed) ? Math.max(0, point.speed) : LEVEL_TRANSIT_CRUISE_WU_S;
   const cruise = Math.min(Math.max(20, Number(flight.maxSpeed) || LEVEL_TRANSIT_CRUISE_WU_S), LEVEL_TRANSIT_CRUISE_WU_S, cap);
   const decel = Math.max(1, (Number(flight.reverseAccel) || Number(flight.mainAccel) || 20) * LEVEL_TRANSIT.reverseFraction);
@@ -53,8 +52,8 @@ export function shapeLevelTransitRequest(request, state, actor, point) {
     torqueYaw,
     forceLocal: {
       ...(request.forceLocal || {}),
-      forward: clamp(forward / Math.max(0.01, forward >= 0 ? flight.mainAccel : flight.reverseAccel), -1, 1),
-      right: clamp(right / Math.max(0.01, flight.strafeAccel * 0.75), -1, 1),
+      forward: clampNumber(forward / Math.max(0.01, forward >= 0 ? flight.mainAccel : flight.reverseAccel), -1, 1),
+      right: clampNumber(right / Math.max(0.01, flight.strafeAccel * 0.75), -1, 1),
     },
   };
   // Preserve non-enumerable normalization markers used by the thrust owner.

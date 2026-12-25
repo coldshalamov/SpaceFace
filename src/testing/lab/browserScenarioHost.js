@@ -5,7 +5,7 @@
 
 import { createAuthoritativeRuntime } from '../../runtime/createAuthoritativeRuntime.js';
 import { loadModelTruthCensus } from '../../data/modelTruth.js';
-import { SIM_DT } from '../../core/sim.js';
+import { SIM_DT } from '../../core/clock.js';
 import { actions } from '../../systems/actions.js';
 import { flightV3 } from '../../systems/flightV3.js';
 import { weapons } from '../../systems/weapons.js';

@@ -74,39 +74,18 @@ export const convoyGodmotherPlant = {
   modes: ['flight'],
   name: 'plants292',
 
+  ...encounter.traffic,
+  _memoryCap: CONVOY_GODMOTHER_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('pickup:collected', (p) => this._onPickupCollected(p));
     on('gate:range', (p) => this._onGateRange(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const player = this._player();
     const lead = this._entity(enc.leadId);
     const wing = this._entity(enc.wingId);
@@ -151,22 +130,9 @@ export const convoyGodmotherPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
 
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
   _nearestGate: encounter.nearestGate,
-
-  _capMemory() {
-    while (this._memory.size >= CONVOY_GODMOTHER_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _steer(ent, point) {
     if (!ent || !point) return false;
@@ -289,17 +255,11 @@ export const convoyGodmotherPlant = {
     this.bus.emit(CONVOY_GODMOTHER_EVENT, { kind: 'left', reason, t: this._now() });
   },
 
-  _remove: encounter.removeOwned,
-
   _sweepExpired(now) {
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
     const enc = this._memory.get('enc');
     if (enc && this._entity(enc.leadId) == null) this._memory.delete('enc');
   },
-
-  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();
@@ -313,7 +273,4 @@ export const convoyGodmotherPlant = {
       this.bus.emit(CONVOY_GODMOTHER_EVENT, { kind: 'reset', reason, t: this._now() });
     }
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

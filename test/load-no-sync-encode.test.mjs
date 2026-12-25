@@ -118,6 +118,32 @@ test('Object3D subtree clone never serializes depth-mark/planet/retro resources 
   });
 });
 
+test('template copies drop owner graphs and keep independent plain metadata, even on clone failure', () => {
+  const root = new THREE.Group();
+  const child = new THREE.Group();
+  const texture = new THREE.Texture();
+  const tags = { role: 'wing' };
+  const owner = { root, user: child };
+  owner.cycle = owner;
+  const data = { owner, entries: [tags, texture, child, tags], values: [Infinity, undefined, -0] };
+  root.userData = data;
+  child.userData = { depth: texture };
+  root.add(child);
+
+  const template = cloneObjectPreservingUserData(root, true, { template: true, omit: new Set(['owner']) });
+  assert.deepEqual(template.userData, { entries: [tags, tags], values: [null, null, 0] });
+  assert.deepEqual(template.children[0].userData, {});
+  template.userData.entries[0].role = 'nose';
+  assert.equal(template.userData.entries[1].role, 'wing');
+  assert.equal(tags.role, 'wing');
+
+  assert.throws(() => cloneObjectPreservingUserData(root), /Circular/);
+  child.clone = () => { throw new Error('child failed'); };
+  assert.throws(() => cloneObjectPreservingUserData(root), /child failed/);
+  assert.equal(root.userData, data);
+  assert.equal(child.userData.depth, texture);
+});
+
 test('ready-body capture stores plain node data without serializing a depth mark material', () => {
   withCanvasElement(() => {
     const { canvas, texture } = canvasBackedTexture();

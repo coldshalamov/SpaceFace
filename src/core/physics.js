@@ -1,3 +1,4 @@
+import { clamp01, finite } from './math.js';
 import { entityIndexFresh, idKey } from './entityQuery.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
@@ -20,7 +21,7 @@ import {
   SG02_BODY_RECORDS_SCHEMA_VERSION,
 } from './sg02DynamicBodyOwner.js';
 import {
-  hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, queryStepColliders, STEP_MASK, syncStepSpatialQuery,
+  hasStepSpatialQuery, gatherPickupPartners, queryStepColliders, syncStepSpatialQuery,
 } from './spatialQuery.js';
 import {
   clearPickupAcceptanceRetry,
@@ -44,7 +45,7 @@ import {
   proxyScaleFor,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
-import { queuePhysicsImpulse, consumePhysicsCommand, consumeProjectileContinuation, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
+import { queuePhysicsImpulse, consumePhysicsCommand, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
 import { isAnchoredPhysicalBody, anchoredRecoilKey } from './physicalResponse.js';
 import { restoredCatalogStationAnchor } from '../save/catalogStationRestore.js';
 import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierCompatRuntime.js';
@@ -71,14 +72,14 @@ import {
   promoteFarActor,
   queryFarActorCorridor,
 } from '../world/farActorTable.js';
-import { dressingStaticLayerFor } from '../world/solidDressing.js';
-import { getDressingRow } from '../world/dressingTable.js';
+import { dressingStaticLayerFor, getDressingRow } from '../world/dressingTable.js';
 import { flyProjectiles, projectileStoreFor, projectileStoreOf, projectileRadius, projectileDamage, stampHitBolt } from './projectileFlight.js';
 import { preloadLaneCore } from './crowdCore/loader.js';
+import { observeAppliedImpulse } from '../combat/stuntEvidence.js';
 const projectileFlightDefaults = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null, store: null,
   consumeCommand: consumePhysicsCommand,
-  consumeContinuation: consumeProjectileContinuation,
+  observeImpulse: observeAppliedImpulse,
   massOf(e) { const spec = resolvePhysicsBodySpec(e); return spec && spec.mass > 0 ? spec.mass : 1; },
 };
 
@@ -212,6 +213,18 @@ export function removePhysicsChaosControlBody(owner) {
   return true;
 }
 
+const IDLE_BODY_DIAGNOSTICS = Object.freeze({
+  sg02Ready: false, sg02Bodies: 0, sg02DynamicBodies: 0, dynamicSleeping: 0, sg02Attachments: 0,
+  sg02SyncMode: 'none', sg02SyncFullEntities: 0, sg02SyncStaticEntities: 0, sg02SyncDynamicEntities: 0,
+});
+
+function unsubscribePhysics(host) {
+  const offs = host._unsubs;
+  if (!offs) return;
+  for (const off of offs) if (typeof off === 'function') off();
+  offs.length = 0;
+}
+
 export const physics = {
   name: 'physics',
   // The snapshot payload is a freshly allocated plain object (base64 string + handle map);
@@ -228,37 +241,16 @@ export const physics = {
     this._prevPosScratch = { x: 0, z: 0 };
     this._projectileSweepLimitScratch = { x: 0, z: 0, expired: false };
     this._projectileSweepEnd = { x: 0, z: 0 };
-    this._projectileFlightCtx = { ...projectileFlightDefaults };
+    this._projectileFlightCtx = { ...projectileFlightDefaults, inputs: { continuation: null, receipt: null } };
     this._projectileVisited = [];
-    this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0, projectile: null };
+    this._broodSweepRequestScratch = { from: this._prevPosScratch, to: this._projectileSweepLimitScratch, radius: 0, projectile: null };
     this._broodHitScratch = { ok: false, wave: 0, kind: '', slot: -1, life: 0, t: Infinity, x: 0, z: 0 };
     this._segmentHitScratch = createSegmentHitRecord();
     this._bestSegmentHitScratch = createSegmentHitRecord();
-    this._nearMissClosestScratch = { x: 0, z: 0, distance: 0 };
     this._nearMissEmitted = new WeakSet();
-    this._pairMaterialScratch = createPairMaterialRecord();
-    // Dedicated scratch for the SG-02 receipt emit path. emitPhysicsImpact copies every field into
-    // a fresh payload synchronously, so a reused record is safe as long as every option field is
-    // rewritten per receipt — including writing undefined over a prior receipt's measured fields.
-    // Kept separate from _impactOptionsScratch so the custom-backend path never inherits stale
-    // player-receipt fields if the backend flips on load.
     this._sg02FreshImpactEndpoints = [];
     this._impactContactWorld = null;
     this._impactContacts = new Map();
-    this._sg02ImpactOptionsScratch = {
-      backend: 'rapier-dynamic',
-      tick: 0,
-      normal: { x: 0, z: 0 },
-      causalActorId: null,
-      playerCaused: false,
-      preSolveClosingSpeed: 0,
-      appliedPlayerDeltaV: undefined,
-      solverPlayerHeadingRad: undefined,
-      solverPlayerYawRateKick: undefined,
-      solverPlayerCourseRad: undefined,
-      appliedPlayerHeadingRad: undefined,
-      appliedPlayerCourseRad: undefined,
-    };
     this._dockStationId = null;
     this._gateEntityId = null;
     this._sg02 = null;
@@ -268,7 +260,7 @@ export const physics = {
     this._authoritativeStepReceipt = null;
     // Test seam: replaces the authority factory (a rejecting stub reproduces a failed Rapier init).
     this._sg02OwnerFactory = null;
-    this._clearSg02Stall(true);
+    this._clearSg02Stall();
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreDeferred = false;
@@ -276,12 +268,10 @@ export const physics = {
     this._nativeRestoreLease = null;
     this._sg02CombatPhysics = createDeferredSg02CombatPhysicsPort(this);
     if (ctx.helpers && !ctx.helpers.combatPhysics) ctx.helpers.combatPhysics = this._sg02CombatPhysics;
+    // Reinitialization owns the same cleanup as destruction, including a switch to no bus.
+    unsubscribePhysics(this);
     if (this.bus && typeof this.bus.on === 'function') {
-      // Re-init on a live bus must drop the stale handlers first — otherwise every
-      // save:loaded / newGame / sector:exit fires once per past registration.
-      const offs = this._unsubs || (this._unsubs = []);
-      for (const off of offs) if (typeof off === 'function') off();
-      offs.length = 0;
+      const offs = this._unsubs ??= [];
       offs.push(this.bus.on('save:loaded', () => { clearPhysicalEffects(this.state); this._resetSg02AfterLoad(); }));
       offs.push(this.bus.on('game:newGame', () => {
         if (this._nativeRestoreLease) this.cancelRestore();
@@ -313,14 +303,7 @@ export const physics = {
       set ccdBodies(value) { ccdBodyCount = value; },
       rapierContacts: 0,
       rapierEvents: 0,
-      sg02Ready: false,
-      sg02Bodies: 0,
-      sg02DynamicBodies: 0,
-      sg02Attachments: 0,
-      sg02SyncMode: 'none',
-      sg02SyncFullEntities: 0,
-      sg02SyncStaticEntities: 0,
-      sg02SyncDynamicEntities: 0,
+      ...IDLE_BODY_DIAGNOSTICS,
       sweptShipContacts: 0,
       sweptProjectileHits: 0,
       nearMissReceipts: 0,
@@ -343,10 +326,7 @@ export const physics = {
   destroy() {
     if (this._nativeRestoreLease) this.cancelRestore();
     this._authoritativeStepReceipt = null;
-    if (Array.isArray(this._unsubs)) {
-      for (const off of this._unsubs) if (typeof off === 'function') off();
-      this._unsubs.length = 0;
-    }
+    unsubscribePhysics(this);
   },
 
   update(dt, state) {
@@ -461,7 +441,6 @@ export const physics = {
   hasCompletedAuthoritativeStep(state, tick) {
     const receipt = this._authoritativeStepReceipt;
     return !!receipt && receipt.state === state && receipt.tick === tick
-      && usesSg02DynamicAuthority(state)
       && this._nativeStepCurrent(state, receipt.owner, receipt.world, receipt.epoch, receipt.tail, tick);
   },
 
@@ -523,30 +502,21 @@ export const physics = {
       && owner.orchardAuthorityAvailable();
   },
 
-  readOrchardFramePose(entity) {
-    const state = this.state, owner = this._sg02, world = owner?.world;
-    const life = entity?.occupantGeneration, entities = state?.entities;
-    const current = () => this.state === state && this._sg02 === owner && owner?.world === world
-      && isCurrentOrchardPoseReader(state, this) && state.entities === entities && entities?.get(entity?.id) === entity
-      && entity?.occupantGeneration === life && !this._nativeRestorePending && !this._nativeRestoreDeferred
-      && !owner?._pendingNativeRebuilds?.size && owner?.orchardAuthorityAvailable() && this._diag.sg02Ready === true && usesSg02DynamicAuthority(state);
-    try {
-      if (!owner || !entity || !current()) return null;
-      const pose = owner.readOrchardFramePose(entity);
-      return current() ? pose : null;
-    } catch (_) { return null; }
-  },
+  readOrchardFramePose(entity) { return this._readOrchardBody(entity, false); },
+  readOrchardPodReady(entity) { return this._readOrchardBody(entity, true); },
 
-  readOrchardPodReady(entity) {
+  // A native read may cross a restore or entity replacement. Both readers
+  // must still own the same body on return.
+  _readOrchardBody(entity, pod) {
     const state = this.state, owner = this._sg02, world = owner?.world;
     const life = entity?.occupantGeneration, entities = state?.entities;
     const current = () => this.state === state && this._sg02 === owner && owner?.world === world
       && isCurrentOrchardPoseReader(state, this) && state.entities === entities && entities?.get(entity?.id) === entity
       && entity?.occupantGeneration === life && !this._nativeRestorePending && !this._nativeRestoreDeferred
-      && !owner?._pendingNativeRebuilds?.size && owner?.orchardAuthorityAvailable() && this._diag.sg02Ready === true && usesSg02DynamicAuthority(state);
+      && !owner?._pendingNativeRebuilds?.size && owner?.orchardAuthorityAvailable() && this._diag.sg02Ready === true;
     try {
       if (!owner || !entity || !current()) return null;
-      const pose = owner.readOrchardPodReady(entity,state);
+      const pose = pod ? owner.readOrchardPodReady(entity, state) : owner.readOrchardFramePose(entity);
       return current() ? pose : null;
     } catch (_) { return null; }
   },
@@ -594,12 +564,18 @@ export const physics = {
   // before autosave capture or visual admission. No clock/polling or second restore loop.
   completeRestore(options = {}) {
     if (this._nativeRestoreLease) return;
-    const boundary=ORCHARD_COLD_RESTORE_BOUNDARIES.get(this);ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
-    const cold=!!boundary && boundary.state===this.state && boundary.payload===this._pendingSg02Snapshot && this._nativeRestorePending && this._nativeRestoreDeferred;
-    this._nativeRestoreDeferred = false;
-    this._nativeRestoreContext = cold?options:null;
-    this._nativeRestorePending = true;
+    this._beginNativeRestore(options);
     if (this._sg02) this._finishNativeRestore();
+  },
+
+  _beginNativeRestore(options) {
+    const boundary = ORCHARD_COLD_RESTORE_BOUNDARIES.get(this);
+    ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
+    const cold = boundary && boundary.state === this.state && boundary.payload === this._pendingSg02Snapshot
+      && this._nativeRestorePending && this._nativeRestoreDeferred;
+    this._nativeRestoreDeferred = false;
+    this._nativeRestoreContext = cold ? options : null;
+    this._nativeRestorePending = true;
   },
 
   cancelRestore() {
@@ -618,11 +594,7 @@ export const physics = {
   // batches bodies under syncFromEntitiesSteps and commits atomically.
   *completeRestoreSteps(options = {}) {
     if (this._nativeRestoreLease) return 'superseded';
-    const boundary=ORCHARD_COLD_RESTORE_BOUNDARIES.get(this);ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
-    const cold=!!boundary && boundary.state===this.state && boundary.payload===this._pendingSg02Snapshot && this._nativeRestorePending && this._nativeRestoreDeferred;
-    this._nativeRestoreDeferred = false;
-    this._nativeRestoreContext = cold?options:null;
-    this._nativeRestorePending = true;
+    this._beginNativeRestore(options);
     if (!this._sg02) return false;
     return yield* this._driveNativeRestoreSteps();
   },
@@ -640,38 +612,57 @@ export const physics = {
     }
   },
 
-  *_finishNativeRestoreSteps(lease) {
+  // Reconcile and commit once for both callers. The immediate path never yields
+  // or takes a lease. The paced path verifies its lease after every pause.
+  *_finishNativeRestoreSteps(lease, paced = true) {
     const live = () => this._sg02 && this._nativeRestorePending && !this._nativeRestoreDeferred;
     if (!live()) return false;
     const state = this.state;
     const payload = this._pendingSg02Snapshot;
     const restoreTick = state.tick;
-    const restoreContext=this._nativeRestoreContext,context=restoreContext || {},owner=this._sg02,epoch=this._sg02Token;
+    const owner = this._sg02, restoreContext = this._nativeRestoreContext;
+    const context = restoreContext || {};
     const restoreIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
-    const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
-    const current=()=>this._nativeRestoreLease===lease && retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
-    if(restoreContext!==null && !bodyRestore.contextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
+    const retainedCells = [
+      ['state', state], ['_sg02', owner], ['_sg02Token', this._sg02Token],
+      ['_nativeRestoreContext', restoreContext], ['_pendingSg02Snapshot', payload],
+      ['_nativeRestorePending', true], ['_nativeRestoreDeferred', false],
+    ];
+    const current = () => (!paced || this._nativeRestoreLease === lease) && retainedCells.every(([key, value]) => {
+      const field = Object.getOwnPropertyDescriptor(this, key);
+      return field && 'value' in field && field.value === value;
+    });
+    if (restoreContext !== null && !bodyRestore.contextCurrent(restoreContext)) {
+      this._diag.rapierReady = this._diag.sg02Ready = false;
+      return false;
+    }
     resetActivityRuntimeForRestore(state);
-    yield 'native-restore-activity-reset';
-    if (!live() || !current()) return 'superseded';
+    if (paced) {
+      yield 'native-restore-activity-reset';
+      if (!live() || !current()) return 'superseded';
+    }
     reconcileMachineryBeforePhysics(state);
-    yield 'native-restore-machinery-reconciled';
-    if (!live() || !current()) return 'superseded';
+    if (paced) {
+      yield 'native-restore-machinery-reconciled';
+      if (!live() || !current()) return 'superseded';
+    }
     reconcileLatchBeforePhysics(state);
-    yield 'native-restore-latch-reconciled';
-    if (!live() || !current()) return 'superseded';
+    if (paced) {
+      yield 'native-restore-latch-reconciled';
+      if (!live() || !current()) return 'superseded';
+    }
     const activity = ensureActivityClassified(state);
     const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
-    if(!current())return 'superseded';
-    // Match the synchronous restore: recoil selects the body type and saved pose
+    if (!current()) return 'superseded';
+    // Recoil selects the body type and saved pose
     // before native adoption or fallback rebuild claims the regenerated entities.
     applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
     this._pendingAnchoredRecoil = null;
-    if(!current())return 'superseded';
+    if (!current()) return 'superseded';
     const orchardRestoreInputs = bodyRestore.capture(restoreContext, state, entities, this, ORCHARD_RESTORE_CAPABILITIES.get(this));
     if (orchardRestoreInputs === false) { this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
     // The one load path: Rapier is rebuilt from the entities and the saved body records are applied to it.
-    for (const step of owner.rebuildWorldFromEntitiesSteps(entities, {
+    const inputs = {
       frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
       floorLaw: resolveArenaFloorLaw(state),
       bodyRecords: payload, bodyRecordsTick: restoreTick,
@@ -681,12 +672,15 @@ export const physics = {
       orchardRestoreInputs,
       orchardColdRestore:this._nativeRestoreContext!==null,
       orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-    })) {
-      yield step;
-      // Closing the staged iterator disposes its scratch world before it can commit.
-      if (!current()) return 'superseded';
-    }
-    if(!current())return 'superseded';
+    };
+    if (paced) {
+      for (const step of owner.rebuildWorldFromEntitiesSteps(entities, inputs)) {
+        yield step;
+        // Closing the staged iterator disposes its scratch world before it can commit.
+        if (!current()) return 'superseded';
+      }
+    } else owner.rebuildWorldFromEntities(entities, inputs);
+    if (!current()) return 'superseded';
     owner.reseedWorldPoseBindings?.();
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
@@ -709,50 +703,7 @@ export const physics = {
       for (const step of this._driveNativeRestoreSteps()) onStage(step ?? 'roster-chunk');
       return !this._nativeRestorePending;
     }
-    const state = this.state;
-    const payload = this._pendingSg02Snapshot;
-    const restoreTick = state.tick;
-    const restoreContext=this._nativeRestoreContext,context=restoreContext || {},owner=this._sg02,epoch=this._sg02Token;
-    const restoreIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
-    const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
-    const current=()=>retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
-    if(restoreContext!==null && !bodyRestore.contextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
-    resetActivityRuntimeForRestore(state);
-    reconcileMachineryBeforePhysics(state);
-    reconcileLatchBeforePhysics(state);
-    const activity = ensureActivityClassified(state);
-    const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
-    if(!current())return false;
-    // Recoil must be on the body spec before adoption claims handles or a rebuild picks
-    // the kinematic body type; its rest pose is the regenerated spawn, not the saved pose.
-    applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
-    this._pendingAnchoredRecoil = null;
-    if(!current())return false;
-    const orchardRestoreInputs = bodyRestore.capture(restoreContext, state, entities, this, ORCHARD_RESTORE_CAPABILITIES.get(this));
-    if (orchardRestoreInputs === false) { this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
-    this._sg02.rebuildWorldFromEntities(entities, {
-      frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
-      floorLaw: resolveArenaFloorLaw(state),
-      bodyRecords: payload, bodyRecordsTick: restoreTick,
-      bodyRecordsCurrent: () => current() && state.tick === restoreTick
-        && (context.entityIdRemap || state.sessionEntityIdRemap) === restoreIdRemap,
-      entityIdRemap: restoreIdRemap,
-      orchardRestoreInputs,
-      orchardColdRestore:this._nativeRestoreContext!==null,
-      orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-    });
-    if(!current())return false;
-    this._sg02.reseedWorldPoseBindings?.();
-    this._pendingSg02Snapshot = null;
-    this._nativeRestorePending = false;
-    this._nativeRestoreContext = null;
-    // Same boundary promise as the stepped twin: a committed restore answers reads at the
-    // saved pose. Refusals above keep the pair fail-closed.
-    this._diag.rapierReady = true;
-    this._diag.sg02Ready = true;
-    if (!state.physicsRuntime) state.physicsRuntime = {};
-    state.physicsRuntime.nativeRestore = nativeRestoreReceipt(payload, context);
-    return true;
+    return this._finishNativeRestoreSteps(null, false).next().value === true;
   },
 
   async prepareBackend(state, options = {}) {
@@ -892,14 +843,12 @@ export const physics = {
     const targets = byCollector ? pickups : collectors;
     const sourceLive = byCollector ? isPickupCollector : isLivePickup;
     const targetLive = byCollector ? isLivePickup : isPickupCollector;
-    const craftOnly = !byCollector && hasStepSpatialQuery(state);
+    const spatial = hasStepSpatialQuery(state);
     const out = this._scratch ||= [];
     let compareOrder;
     for (const source of sources) {
       if (!sourceLive(source)) continue;
-      const nearby = craftOnly
-        ? queryStepCandidates(state, source.pos, source.radius || 0, out, STEP_MASK.CRAFT | STEP_MASK.FOOTPRINT)
-        : queryNearbyEntities(state, source.pos, source.radius || 0, out, targets);
+      const nearby = spatial ? gatherPickupPartners(state, source, byCollector, out) : targets;
       this._diag.pickupSpatialQueries++;
       if (nearby === out) {
         let count = 0;
@@ -1045,14 +994,7 @@ export const physics = {
 
     if (!this._sg02) {
       this._diag.rapierReady = false;
-      this._diag.sg02Ready = false;
-      this._diag.sg02Bodies = 0;
-      this._diag.sg02DynamicBodies = 0;
-      this._diag.sg02Attachments = 0;
-      this._diag.sg02SyncMode = 'none';
-      this._diag.sg02SyncFullEntities = 0;
-      this._diag.sg02SyncStaticEntities = 0;
-      this._diag.sg02SyncDynamicEntities = 0;
+      Object.assign(this._diag, IDLE_BODY_DIAGNOSTICS);
       this._noteSg02Unavailable(state);
       return;
     }
@@ -1137,6 +1079,7 @@ export const physics = {
     this._diag.rapierEvents = sg02ImpactCount;
     this._diag.sg02Bodies = sdiag.bodies;
     this._diag.sg02DynamicBodies = sdiag.dynamicBodies || 0;
+    this._diag.dynamicSleeping = sdiag.dynamicSleeping || 0;
     this._diag.sg02Attachments = sdiag.attachments || 0;
     this._diag.sg02SyncMode = sdiag.syncMode || 'none';
     this._diag.sg02SyncFullEntities = sdiag.syncFullEntities || 0;
@@ -1160,7 +1103,7 @@ export const physics = {
     const contacts = this._impactContacts || (this._impactContacts = new Map());
     for (const pair of contacts.values()) {
       const a = owner.records?.get(pair.aId), b = owner.records?.get(pair.bId);
-      if (a !== pair.a || b !== pair.b || !owner.hasSolverContact(a, b)) contacts.delete(pair.key);
+      if (a !== pair.a || b !== pair.b || !owner.hasSolverContact(a, b, pair)) contacts.delete(pair.key);
     }
     if (!fresh.length) {
       if (impactProfile) impactProfile.emitted = 0;
@@ -1200,7 +1143,10 @@ export const physics = {
           endpoints[i * 2], endpoints[i * 2 + 1], key)) {
           emitted++;
           const ra = owner.records?.get(receipt.aId), rb = owner.records?.get(receipt.bId);
-          if (ra && rb) contacts.set(key, { key, aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed, tick: state.tick });
+          if (ra && rb && (prior?.a !== ra || prior.b !== rb)) {
+            contacts.set(key, { key, aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed,
+              tick: state.tick, colliderA: null, colliderB: null });
+          }
         }
       }
     } finally { if (captured) endpoints.length = 0; }
@@ -1223,35 +1169,7 @@ export const physics = {
         b = capturedB;
       }
       const playerCaused = consequences?.hasPlayerContactCause?.(a, b, state.tick) === true;
-      const options = this._sg02ImpactOptionsScratch;
-      const material = pairMaterialInto(this._pairMaterialScratch, a, b);
-      // Every option field is rewritten per receipt; receipt fields absent on non-player
-      // receipts come through as undefined, matching the old literal's Number.isFinite checks.
-      options.backend = 'rapier-dynamic';
-      options.contactAdmitted = true;
-      options.pairKey = pairKey;
-      options.presentationOnly = presentationOnly;
-      options.impactProfile = impactProfile;
-      options.aGeneration = receipt.aGeneration;
-      options.bGeneration = receipt.bGeneration;
-      // Owner tick is lifetime-local and restarts whenever SG-02 is rebuilt. Consequence
-      // provenance/status expiry belongs to the canonical simulation tick.
-      options.tick = state.tick;
-      options.normal = receipt.normal;
-      options.causalActorId = receipt.causalActorId;
-      options.playerCaused = playerCaused;
-      options.preSolveClosingSpeed = receipt.preSolveClosingSpeed;
-      options.appliedPlayerDeltaV = receipt.appliedPlayerDeltaV;
-      // PQ-137.11: what the solver tried to do to the player's nose and course, beside what the
-      // structural-give rule let through. Per-tick angles — every receipt of a tick carries the
-      // whole tick's value, so a reader sums per unique tick, never across receipts.
-      options.solverPlayerHeadingRad = receipt.solverPlayerHeadingRad;
-      options.solverPlayerYawRateKick = receipt.solverPlayerYawRateKick;
-      options.solverPlayerCourseRad = receipt.solverPlayerCourseRad;
-      options.appliedPlayerHeadingRad = receipt.appliedPlayerHeadingRad;
-      options.appliedPlayerCourseRad = receipt.appliedPlayerCourseRad;
-      const dp = emitPhysicsImpact(this.bus, state, a, b, receipt.impulse, material, receipt.pos, options);
-      return dp > 0;
+      return emitPhysicsImpact(this.bus, state, a, b, receipt, playerCaused, presentationOnly, pairKey, impactProfile) > 0;
     }
   },
 
@@ -1290,9 +1208,7 @@ export const physics = {
 
   _resetSg02AfterLoad() {
     const state = this.state;
-    if (!usesSg02DynamicAuthority(state)) {
-      this._disableSg02DynamicAuthority();
-    } else if (!this._nativeRestoreDeferred) {
+    if (!this._nativeRestoreDeferred) {
       this.completeRestore({ entityIdRemap: state.sessionEntityIdRemap });
     }
     // Entity restore rebuilds station/gate objects while UI docking alerts were cleared by the
@@ -1343,7 +1259,7 @@ export const physics = {
     }
     if (this._sg02 && typeof this._sg02.syncFromEntityLayers === 'function' && activity) {
       // Solid dressing rows ride the static layer without entityList membership
-      // (solidDressing.js); the folded version reconciles on either membership change.
+      // (dressingTable.js); the folded version reconciles on either membership change.
       const layer = dressingStaticLayerFor(
         state,
         activity.physicsStatics,
@@ -1400,18 +1316,16 @@ export const physics = {
         stalledMs: Math.round(perfNow() - this._sg02StallNotifiedAt),
       });
     }
-    this._clearSg02Stall(true);
+    this._clearSg02Stall();
   },
 
-  _clearSg02Stall(includingLatch) {
+  _clearSg02Stall() {
     this._sg02StallSince = -1;
     this._sg02StallSeenAt = 0;
     this._sg02StallTicks = 0;
-    if (includingLatch) {
-      this._sg02StallNotified = false;
-      this._sg02StallNotifiedAt = 0;
-      this._sg02StallRejected = false;
-    }
+    this._sg02StallNotified = false;
+    this._sg02StallNotifiedAt = 0;
+    this._sg02StallRejected = false;
   },
 
   _disableSg02DynamicAuthority() {
@@ -1419,19 +1333,12 @@ export const physics = {
     if (this._sg02 || this._sg02Init) this._sg02Token++;
     this._sg02DiagnosticsOwner = null;
     // A teardown (load boundary, backend change) ends the episode being timed; a fresh one starts.
-    this._clearSg02Stall(true);
+    this._clearSg02Stall();
     if (this._sg02 && typeof this._sg02.dispose === 'function') this._sg02.dispose();
     this._sg02 = null;
     this._sg02Init = null;
     this._sg02InitArmedAt = 0;
-    this._diag.sg02Ready = false;
-    this._diag.sg02Bodies = 0;
-    this._diag.sg02DynamicBodies = 0;
-    this._diag.sg02Attachments = 0;
-    this._diag.sg02SyncMode = 'none';
-    this._diag.sg02SyncFullEntities = 0;
-    this._diag.sg02SyncStaticEntities = 0;
-    this._diag.sg02SyncDynamicEntities = 0;
+    Object.assign(this._diag, IDLE_BODY_DIAGNOSTICS);
   },
 
   _reconcileCombatPhysicsBeforeStep() {
@@ -1495,29 +1402,29 @@ export const physics = {
     const flightEnd = this._projectileSweepEnd;
     const limit = this._projectileSweepLimitScratch;
     const hasDormant = state.world?.asteroidField?.grid?.size > 0 || state.world?.farActors?.grid?.size > 0;
-    const prepared = this._sweepStateByProj ??= new Map();
-    prepared.clear();
-    this._sweepRockCells?.clear();
-    this._sweepActorCells?.clear();
-    if (!profile && (useOrdered ? store.active.length : projectiles.length) === 0) return;
-    if (hasDormant) {
-      this._sweepRockCells ??= new Map();
-      this._sweepActorCells ??= new Map();
-    }
+    let prepared = this._sweepStateByProj;
+    if (prepared?.size) prepared.clear();
+    const shotCount = useOrdered ? store.active.length : projectiles.length;
+    if (!profile && !shotCount) return;
+    const volley = shotCount > 1 ? (this._volley ??= { lo: {}, hi: {}, rows: [], radius: -1 }) : null;
+    if (volley) volley.radius = -1;
     // Before the first promotion or listener, a direct read is the volley-start
     // snapshot. Only a hit can change the field under the remaining shots.
     let frozen = false, current = null;
     const freezeRemainder = () => {
+      // Listeners can move a target, retire a hull, or launch another bolt.
+      if (volley) volley.radius = -1;
       if (!hasDormant || frozen) return;
       frozen = true;
+      prepared ??= this._sweepStateByProj = new Map();
       const pool = this._sweepStatePool ??= [];
       const a = this._snapshotStart ??= {}, b = this._snapshotEnd ??= {};
       const clipped = this._snapshotLimit ??= {};
       let count = 0, pastCurrent = false;
-      const prepare = proj => {
+      const prepare = (proj, boundSlot) => {
         if (!pastCurrent) { pastCurrent = proj === current; return; }
         if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
-        const slot = projectileSegmentInto(a, b, proj, dt, store);
+        const slot = projectileSegmentInto(a, b, proj, dt, store, boundSlot);
         if (!projectileSweepLimitInto(clipped, proj, a, b)) return;
         const radius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
         const row = pool[count++] ??= { rocks: [], actors: [] };
@@ -1534,7 +1441,6 @@ export const physics = {
     let broadphaseReady = false;
     const searchStart = profile ? nowNs() : 0;
     let publicationNs = 0;
-    const honorAuthored = false;
     // fh2-u-plate-orbit fix (D1): the pilot whose orbiting plates block hostile fire. Read
     // once per sweep from the state the sim owns; a stamp without this holder never blocks
     // (a stale flag from a dead hold must not turn loose wreckage into a shield).
@@ -1552,9 +1458,9 @@ export const physics = {
     const swarmArena = this.registry?.get?.('swarmArena');
     const swarmRoundIsLive = state?.mode === 'flight' && state.run?.kind === 'survival'
       && state.run.phase === 'active' && state.run.ruleset === 'swarm';
-    const sweepOne = (proj) => {
+    const sweepOne = (proj, boundSlot) => {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
-      const slot = projectileSegmentInto(start, flightEnd, proj, dt, store);
+      const slot = projectileSegmentInto(start, flightEnd, proj, dt, store, boundSlot);
       const generation = slot >= 0 ? store.generation[slot] : 0;
       const radius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
       if (slot >= 0) store.seen[slot] = 0;
@@ -1587,88 +1493,80 @@ export const physics = {
         }
         const ownerId = slot >= 0 ? store.owner[slot] : proj.ownerId;
         const end = limit;
-        const candidates = queryProxySweepCandidates(state, start, end, radius, this._projectileHullPadding, out);
+        const candidates = queryProxySweepCandidates(state, start, end, radius, this._projectileHullPadding, out, volley);
         if (hasDormant && this._sweepPromoteBudget > 0) {
           this._admitProjectileSweepBodies(state, corridor, start, end, radius, freezeRemainder);
           corridor = null; // banks and pierces have a new segment
         }
         let bestTarget = this._bestProjectileTarget(
-          proj, start, end, candidates, null, honorAuthored, this._projectileHullPadding, orbitHolder, radius, ownerId, visited);
+          proj, start, end, candidates, null, false, this._projectileHullPadding, orbitHolder, radius, ownerId, visited);
         // The target pass already rejects retired lives. Use the shared wake directly.
         if (wake.length) bestTarget = this._bestProjectileTarget(
-          proj, start, end, wake, bestTarget, honorAuthored, -1, orbitHolder, radius, ownerId, visited);
-        let broodOwner = null;
+          proj, start, end, wake, bestTarget, false, -1, orbitHolder, radius, ownerId, visited);
+        // An entity already overlapping at the start wins every Brood tie.
+        // Only the pilot and credited allies can strike the pack.
         let broodCandidate = null;
-        if (swarmRoundIsLive) {
-          broodOwner = swarmArena;
-          // The pilot's own rounds and his allies' strike the pack; an enemy's fly through it.
-          if (proj.ownerId !== state.playerId && !broodOwner?.creditsBroodHit?.(proj.ownerId)) broodOwner = null;
-        }
-        if (typeof broodOwner?.queryBroodProjectileHit === 'function') {
+        if (swarmRoundIsLive && (!bestTarget || this._bestSegmentHitScratch.t > 0)
+          && typeof swarmArena?.queryBroodProjectileHit === 'function'
+          && (proj.ownerId === state.playerId || swarmArena.creditsBroodHit?.(proj.ownerId))) {
           const request = this._broodSweepRequestScratch;
-          request.from.x = start.x; request.from.z = start.z;
-          request.to.x = end.x; request.to.z = end.z;
           request.radius = radius;
           request.projectile = proj;
-          broodCandidate = broodOwner.queryBroodProjectileHit(request, this._broodHitScratch);
+          broodCandidate = swarmArena.queryBroodProjectileHit(request, this._broodHitScratch);
         }
         // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
         // SAME path. The shared geometry read decides (relation-selective: the owner's and allies'
         // rounds pass), the round ends at the intercept and never also hits the target behind it, and
         // the accepted contact is only RECORDED here - the shieldPylons system debits it once.
-        if (hasBlockingPanels(state)) {
-          const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
-            start.x, start.z, end.x, end.z, radius, { fallbackTeam: proj.data?.attackSource?.team ?? proj.team, sourceLife: proj.data?.attackSource?.life ?? null });
-          // A held shield's disc sits exactly on its body's own collider, so the two contacts
-          // tie: the shield wins the tie or the round would hit the body without ever being
-          // recorded as intercepted (SIM-HELD-BODY-BLOCKS).
-          const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t
-            || (wall.t <= this._bestSegmentHitScratch.t && typeof wall.pairId === 'string' && wall.pairId.startsWith('held_')));
-          const wallBeatsBrood = wall && (!broodCandidate || wall.t <= broodCandidate.t);
-          if (wallBeatsEntity && wallBeatsBrood) {
-            freezeRemainder();
-            const publishStart = profile ? nowNs() : 0;
-            proj.pos.x = wall.cx;
-            proj.pos.z = wall.cz;
-            acceptIntercept(state, wall, PYLON_CONTACT.PROJECTILE, { damage: projectileDamageOf(proj) }, proj.ownerId);
-            this.bus.emit('shieldPylon:intercepted', {
-              projectileId: proj.id, ownerId: proj.ownerId, team: proj.team, pairId: wall.pairId,
-              x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
-            });
-            if (slot < 0 || store.generation[slot] === generation) retireContinuingProjectile(proj);
-            if (profile) publicationNs += nowNs() - publishStart;
-            break;
-          }
+        const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
+          start.x, start.z, end.x, end.z, radius, null, proj);
+        // A held disc coincides with its body and wins that tie. Other
+        // panels lose entity ties. All shields win ties with the Brood.
+        if (wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t
+          || (wall.t <= this._bestSegmentHitScratch.t && typeof wall.pairId === 'string' && wall.pairId.startsWith('held_')))
+          && (!broodCandidate || wall.t <= broodCandidate.t)) {
+          freezeRemainder();
+          const publishStart = profile ? nowNs() : 0;
+          proj.pos.x = wall.cx;
+          proj.pos.z = wall.cz;
+          acceptIntercept(state, wall, PYLON_CONTACT.PROJECTILE, { damage: projectileDamageOf(proj) }, proj.ownerId);
+          this.bus.emit('shieldPylon:intercepted', {
+            projectileId: proj.id, ownerId: proj.ownerId, team: proj.team, pairId: wall.pairId,
+            x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
+          });
+          if (slot < 0 || store.generation[slot] === generation) retireContinuingProjectile(proj);
+          if (profile) publicationNs += nowNs() - publishStart;
+          break;
         }
-        if (bestTarget || broodCandidate) freezeRemainder();
-        const vx = proj.vel?.x, vz = proj.vel?.z;
-        let hitPos = null, continuation = null, struck = null, publishStart = 0;
+        // Only hits can bank. Leave the velocity facade untouched on misses.
+        let vx, vz;
+        if (bestTarget || broodCandidate) {
+          freezeRemainder();
+          vx = proj.vel?.x;
+          vz = proj.vel?.z;
+        }
+        let receipt = null, struck = null, publishStart = 0;
         if (broodCandidate && (!bestTarget || broodCandidate.t < this._bestSegmentHitScratch.t)) {
-          publishStart = profile ? nowNs() : 0;
+          if (profile) publishStart = nowNs();
           const previousX = proj.pos.x, previousZ = proj.pos.z;
           proj.pos.x = broodCandidate.x;
           proj.pos.z = broodCandidate.z;
-          const broodReceipt = broodOwner.commitBroodProjectileHit(broodCandidate, {
+          const brood = swarmArena.commitBroodProjectileHit(broodCandidate, {
             projectileId: proj.id,
             ownerId: proj.ownerId,
             damage: projectileDamageOf(proj),
             sourceId: proj.data?.weaponId || null,
             damageType: proj.data?.damageType || null,
           });
-          if (broodReceipt?.ok === true) {
+          if (brood?.ok === true) {
             this._diag.sweptProjectileHits++;
-            // The ordinary contact path: pierce, chains, splits, bounces and splash all answer a mite.
-            // It has no entity, so nothing downstream can land the shot's own damage a second time;
-            // the pack already committed that through its owner above.
-            struck = broodReceipt.target;
-            hitPos = { x: broodReceipt.pos.x, z: broodReceipt.pos.z };
-            continuation = publishProjectileHit(this.bus, weapons, proj, struck, hitPos,
-              { ...broodReceipt, tick: state.tick }, start, dispatchProfile, publishStart);
+            struck = brood.target;
+            receipt = { ...brood, tick: state.tick };
           } else {
             proj.pos.x = previousX;
             proj.pos.z = previousZ;
+            if (profile) publicationNs += nowNs() - publishStart;
           }
-          if (profile) publicationNs += nowNs() - publishStart;
         }
         if (!struck && !bestTarget) {
           this._considerProjectileNearMiss(proj, start, end, state, freezeRemainder);
@@ -1679,26 +1577,25 @@ export const physics = {
           }
           break;
         }
+        // Both targets settle the same weapon continuation. The pack already
+        // applied its damage. Physics issues the trusted receipt for a hull.
         if (!struck) {
-          const bestHit = this._bestSegmentHitScratch;
-          publishStart = profile ? nowNs() : 0;
-          proj.pos.x = bestHit.x;
-          proj.pos.z = bestHit.z;
-          hitPos = { x: proj.pos.x, z: proj.pos.z };
-          // PQ-133.04: physics issues the trusted surface-contact receipt at the real seam. The
-          // receipt binds proj.id/target.id/tick and publishes exactly the payload's own values.
-          const receipt = surfaceContactFromBodies(proj, bestTarget, {
-            point: hitPos,
-            // The narrow phase already picked the exact face (or shield).
-            // Reconstructing from the centre turns long flat plates into spheres.
-            normal: { x: bestHit.nx, z: bestHit.nz },
-            velocity: proj.vel,
-        }, state && Number.isInteger(state.tick) ? state.tick : 0);
-        continuation = publishProjectileHit(this.bus, weapons, proj, bestTarget,
-          hitPos, receipt, start, dispatchProfile, publishStart, this._sg02);
-        this._diag.sweptProjectileHits++;
-        if (profile) publicationNs += nowNs() - publishStart;
+          if (profile) publishStart = nowNs();
+          const hit = this._bestSegmentHitScratch;
+          proj.pos.x = hit.x;
+          proj.pos.z = hit.z;
+          receipt = surfaceContactFromBodies(proj, bestTarget, {
+            point: proj.pos, normal: { x: hit.nx, z: hit.nz }, velocity: proj.vel,
+          }, state.tick);
         }
+        // Publication copies the hit. Keep the original landing coordinates
+        // across synchronous ricochets without allocating a third vector.
+        const hitPos = struck ? receipt.pos : proj.pos;
+        const hitX = hitPos.x, hitZ = hitPos.z;
+        const continuation = publishProjectileHit(this.bus, weapons, proj, struck || bestTarget,
+          hitPos, receipt, start, dispatchProfile, publishStart, struck ? undefined : this._sg02);
+        if (!struck) this._diag.sweptProjectileHits++;
+        if (profile) publicationNs += nowNs() - publishStart;
         // A hit callback may tear down the world or recycle the slot. Do not
         // retire a newly bound occupant or spend the old segment on its row.
         if (slot >= 0 && (this.state !== state || projectileStoreOf(proj) !== store
@@ -1720,7 +1617,7 @@ export const physics = {
           // before clipping, since the bank can also reset the travel limit.
           const speed = Math.hypot(vx, vz);
           if (!(speed > 0)) break;
-          const remaining = Math.hypot(flightEnd.x - hitPos.x, flightEnd.z - hitPos.z) / speed;
+          const remaining = Math.hypot(flightEnd.x - hitX, flightEnd.z - hitZ) / speed;
           flightEnd.x = start.x + proj.vel.x * remaining;
           flightEnd.z = start.z + proj.vel.z * remaining;
           // The picture can interpolate up to the bank, then away from it.
@@ -1740,6 +1637,7 @@ export const physics = {
     if (useOrdered) store.visitOrderedLive(sweepOne);
     else for (const proj of projectiles) sweepOne(proj);
     visited.length = 0;
+    if (volley) volley.rows.length = 0;
     if (profile) {
       const loopNs = nowNs() - searchStart;
       profile.record('physics.sweep.setup', searchStart - setupStart);
@@ -1765,6 +1663,7 @@ export const physics = {
     const holder = state.entities?.get(state.playerId);
     const end = this._laneEnd ||= { x: 0, z: 0 };
     const dx = -Math.sin(dir) * reach, dz = Math.cos(dir) * reach;
+    const panelSource = this._volleyPanelSource ??= {};
     let left = -Infinity, right = Infinity;
     for (let side = -1; side <= 1; side += 2) {
       end.x = muzzle.x + dx * side;
@@ -1772,8 +1671,10 @@ export const physics = {
       const target = this._bestProjectileTarget(shot, muzzle, end, near, null, false, pad, holder, radius, owner.id);
       let t = target ? this._bestSegmentHitScratch.t : Infinity;
       if (hasBlockingPanels(state)) {
+        panelSource.fallbackTeam = owner.team;
+        panelSource.sourceLife = owner.occupantGeneration;
         const panel = interceptSegment(state, PYLON_CONTACT.PROJECTILE, owner.id,
-          muzzle.x, muzzle.z, end.x, end.z, radius, { fallbackTeam: owner.team, sourceLife: owner.occupantGeneration });
+          muzzle.x, muzzle.z, end.x, end.z, radius, panelSource);
         if (panel) t = Math.min(t, panel.t);
       }
       if (side < 0) left = -t * reach;
@@ -1840,41 +1741,37 @@ export const physics = {
 
   _bestProjectileTarget(proj, start, end, list, bestTarget, honorAuthored, padReject = -1, orbitHolder = null,
       radius = projectileRadius(proj) || 0, ownerId = proj.ownerId, visited = EMPTY_SWEEP_LIST) {
-    if (!list || list.length === 0) return bestTarget;
+    // Entry times are nonnegative and ties stay with the first ordered
+    // target. A starting overlap also settles the later promotion list.
+    if (!list?.length || (bestTarget && this._bestSegmentHitScratch.t === 0)) return bestTarget;
     const hit = this._segmentHitScratch;
     const bestHit = this._bestSegmentHitScratch;
+    const sx = start.x, sz = start.z, dx = end.x - sx, dz = end.z - sz;
+    const len2 = dx * dx + dz * dz;
     for (let i = 0; i < list.length; i++) {
       const tgt = list[i];
       if (!tgt || !tgt.alive || tgt === proj || !tgt.collides || tgt.type === 'projectile' || !physicsBodyNativeReady(tgt)) continue;
       if (ownerId === tgt.id && !opticSplinterHitsOwner(proj)) continue;
       if (visited.length && visited.includes(tgt)) continue;
-      // A kinematic bomb proxy stands in for its owner's own ordnance: the owner's fire
-      // passes through it (PQ-205.02) exactly as if it had hit the owner ship itself.
       if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === ownerId) continue;
-      // fh2-u-plate-orbit fix (D1): a plate HELD IN ORBIT (the telekinesis stamp) is a
-      // projectile-blocking body for HOSTILE rounds only — the smallest admission change in
-      // this sweep, keyed on the flag, so no other body's behaviour moves. Enemy rounds meet
-      // the plate through this ordinary hit path whatever the type masks say (a seam wreck's
-      // WRECK mask and a boss plate's debris type both sit outside a round's mask); the
-      // holder's own rounds and same-team fire pass through by team, exactly as a shooter's
-      // own ordnance passes its owner above.
-      const orbitGate = orbitHolder && tgt.data && tgt.data.orbitHeld === true
-        && tgt.data.orbitHeldBy === orbitHolder.id
-        && (tgt.type === 'wreck' || tgt.type === 'debris');
-      const orbitBlocks = orbitGate && ownerId !== orbitHolder.id
-        && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
-      // The pilot's haul is a shield the same way, on the Rope or in flight, whatever its core is made
-      // of. The pilot's own side shoots through the pile and meets only a living ship in the middle.
+      const admittedRadius = padReject >= 0 ? radius + (tgt.radius || 0) + padReject : null;
+      const entry = admittedRadius === null ? undefined
+        : segmentCircleEntry(sx - tgt.pos.x, sz - tgt.pos.z, dx, dz, len2, admittedRadius);
+      if (entry < 0) continue;
+      // An orbiting plate or a haul blocks hostile rounds even when its
+      // underlying mask excludes them. Friendly rounds see the core alone.
       const isHaul = tgt._haul === 'core';
-      const haulBlocks = isHaul && orbitHolder && ownerId !== orbitHolder.id
+      const held = orbitHolder && (isHaul || ((tgt.type === 'wreck' || tgt.type === 'debris')
+        && tgt.data?.orbitHeld === true && tgt.data.orbitHeldBy === orbitHolder.id));
+      const blocks = held && ownerId !== orbitHolder.id
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
-      if (!orbitBlocks && !haulBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
-      if (padReject >= 0 && !segmentCircleHitInto(null, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
-      if (!(isHaul && !haulBlocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0))
-        : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02))) continue;
+      if (!blocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
+      if (!(isHaul && !blocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0), padReject === 0 ? entry : undefined)
+        : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02, undefined, admittedRadius, entry))) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
+        if (hit.t === 0) break;
       }
     }
     return bestTarget;
@@ -1884,8 +1781,8 @@ export const physics = {
     row.ax = start.x; row.az = start.z; row.bx = end.x; row.bz = end.z; row.radius = radius;
     const reach = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + radius + 120;
     const x = (start.x + end.x) * 0.5, z = (start.z + end.z) * 0.5;
-    queryAsteroidFieldCorridor(state, x, z, reach, row.rocks, this._sweepRockCells);
-    queryFarActorCorridor(state, x, z, reach, row.actors, this._sweepActorCells);
+    queryAsteroidFieldCorridor(state, x, z, reach, row.rocks);
+    queryFarActorCorridor(state, x, z, reach, row.actors);
   },
 
   _admitProjectileSweepBodies(state, row, start, end, radius, freezeRemainder) {
@@ -1906,11 +1803,14 @@ export const physics = {
     // shared budget on successful promotions in the original order.
     const ids = this._sweepAdmitIds ??= [];
     ids.length = 0;
+    const sx = start.x, sz = start.z, dx = end.x - sx, dz = end.z - sz;
+    const len2 = dx * dx + dz * dz;
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
       if (!rec || rec.alive === false || !rec.pos
           || (rocks ? rec.liveEntityId != null : rec.collides === false)) continue;
-      if (segmentCircleHitInto(null, start, end, rec.pos, radius + (rec.radius || 0))) ids.push(rec.id);
+      if (segmentCircleEntry(sx - rec.pos.x, sz - rec.pos.z, dx, dz, len2, radius + (rec.radius || 0)) < 0) continue;
+      ids.push(rec.id);
     }
     if (ids.length) freezeRemainder();
     for (let i = 0; i < ids.length && this._sweepPromoteBudget > 0; i++) {
@@ -1923,13 +1823,21 @@ export const physics = {
   },
 
   _considerProjectileNearMiss(proj, start, end, state, beforeEmit) {
-    if (!this.bus || this._nearMissEmitted.has(proj)) return;
-    const player = state && state.entities && state.entities.get(state.playerId);
+    if (!this.bus) return;
+    const player = state?.entities?.get(state.playerId);
     if (!player || !player.alive || !player.pos || proj.ownerId === player.id) return;
     if (proj.team != null && player.team != null && proj.team === player.team) return;
+    if (this._nearMissEmitted.has(proj)) return;
     const hitRadius = (projectileRadius(proj) || 0) + (player.radius || 0);
-    const closest = closestPointOnSegmentInto(this._nearMissClosestScratch, start, end, player.pos);
-    if (closest.distance <= hitRadius || closest.distance > hitRadius + PLAYER_PROJECTILE_NEAR_MISS_MARGIN) return;
+    const outer = hitRadius + PLAYER_PROJECTILE_NEAR_MISS_MARGIN;
+    const dx = end.x - start.x, dz = end.z - start.z;
+    const len2 = dx * dx + dz * dz;
+    const px = player.pos.x, pz = player.pos.z;
+    const t = len2 > 1e-9 ? clamp01(((px - start.x) * dx + (pz - start.z) * dz) / len2) : 0;
+    const x = start.x + dx * t, z = start.z + dz * t;
+    if (Math.abs(x - px) > outer || Math.abs(z - pz) > outer) return;
+    const distance = Math.hypot(x - px, z - pz);
+    if (distance <= hitRadius || distance > outer) return;
     beforeEmit?.();
     this._nearMissEmitted.add(proj);
     const pd = proj.data || {};
@@ -1939,26 +1847,24 @@ export const physics = {
     const pvz = Number(proj.vel && proj.vel.z) || 0;
     const plvx = Number(player.vel && player.vel.x) || 0;
     const plvz = Number(player.vel && player.vel.z) || 0;
+    // A zero-length birth segment uses the actual velocity for the cue.
+    const length = Math.hypot(dx, dz);
+    let direction = null;
+    if (length > 1e-9) direction = { x: dx / length, z: dz / length };
+    else {
+      const speed = Math.hypot(pvx, pvz);
+      if (speed > 1e-9) direction = { x: pvx / speed, z: pvz / speed };
+    }
     this.bus.emit('projectile:nearMiss', {
       projectileId: proj.id,
       ownerId: proj.ownerId == null ? null : proj.ownerId,
       targetId: player.id,
       weaponId: pd.weaponId || null,
       damageType: pd.damageType || 'kinetic',
-      distance: closest.distance,
+      distance,
       speed: Math.hypot(pvx - plvx, pvz - plvz),
-      pos: { x: closest.x, z: closest.z },
-      // A freshly spawned or stationary round sweeps a zero-length segment; its velocity is the
-      // truthful cue direction, and a dead stop reports none rather than a zero vector the schema
-      // rejects.
-      direction: (() => {
-        const seg = segmentDirection(start, end);
-        if (seg.x !== 0 || seg.z !== 0) return seg;
-        const vx = Number(proj.vel && proj.vel.x) || 0;
-        const vz = Number(proj.vel && proj.vel.z) || 0;
-        const vl = Math.hypot(vx, vz);
-        return vl > 1e-9 ? { x: vx / vl, z: vz / vl } : null;
-      })(),
+      pos: { x, z },
+      direction,
       tick: Number.isFinite(state.tick) ? state.tick | 0 : 0,
     });
     this._diag.nearMissReceipts++;
@@ -1999,8 +1905,6 @@ export const physics = {
   },
 
 };
-
-function usesSg02DynamicAuthority() { return true; }
 
 /**
  * Contact-receipt body resolution: solver bodies that are not entities (solid dressing rows)
@@ -2211,39 +2115,30 @@ function createDeferredSg02CombatPhysicsPort(host) {
   return Object.freeze({
     applyImpulse(input) {
       const runtime = owner();
-      return runtime ? runtime.applyImpulse(input) : false;
+      if (!runtime) return false;
+      // A bolt has no Rapier handle. Deliver combat pushes through the same
+      // command queue as field impulses, before its next swept flight segment.
+      const target = host.state?.entities?.get(input?.entityId);
+      if (target?.type === 'projectile') {
+        const impulse = input.impulse;
+        if (!target.alive || target.physicsBody === false || !target.vel
+          || !(finite(impulse?.x) || finite(impulse?.z))) return false;
+        return queuePhysicsImpulse(target, impulse, input.kind || !input.reason
+          ? input : { ...input, kind: input.reason });
+      }
+      return runtime.applyImpulse(input);
     },
-    settlePassiveBody(input) {
-      const runtime = owner();
-      return runtime ? runtime.settlePassiveBody(input) : false;
-    },
-    applyTorqueImpulse(input) {
-      const runtime = owner();
-      return runtime ? runtime.applyTorqueImpulse(input) : false;
-    },
-    createAttachment(input, targetToAdmit) {
-      const runtime = owner();
-      return runtime ? runtime.createAttachment(input, targetToAdmit) : false;
-    },
-    setAttachmentReel(input) {
-      const runtime = owner();
-      return runtime ? runtime.setAttachmentReel(input) : false;
-    },
-    cutAttachment(input) {
-      const runtime = owner();
-      return runtime ? runtime.cutAttachment(input) : false;
-    },
+    settlePassiveBody(input) { return owner()?.settlePassiveBody(input) ?? false; },
+    applyTorqueImpulse(input) { return owner()?.applyTorqueImpulse(input) ?? false; },
+    createAttachment(input, targetToAdmit) { return owner()?.createAttachment(input, targetToAdmit) ?? false; },
+    setAttachmentReel(input) { return owner()?.setAttachmentReel(input) ?? false; },
+    cutAttachment(input) { return owner()?.cutAttachment(input) ?? false; },
     sweepFloorBody(out, entity, start, end, radius) {
       return owner()?.sweepFloorBody(out, entity, start, end, radius) ?? false;
     },
-    sampleSolidContacts(entityId, options) {
-      const runtime = owner();
-      return runtime ? runtime.sampleSolidContacts(entityId, options) : [];
-    },
-    getAttachmentTelemetry(input) {
-      const runtime = owner();
-      return runtime ? runtime.getAttachmentTelemetry(input) : null;
-    },
+    sampleSolidContacts(entityId, options) { return owner()?.sampleSolidContacts(entityId, options) ?? []; },
+    hasAttachment(id) { return owner()?.attachments?.has(id) ?? false; },
+    getAttachmentTelemetry(input) { return owner()?.getAttachmentTelemetry(input) ?? null; },
   });
 }
 
@@ -2293,11 +2188,12 @@ function penetratingReceipt(proj, target, payload, owner) {
   const speed = Math.hypot(dx, dz);
   if (!(speed > 1e-6) || !Number.isFinite(speed) || (isFloorLawBody(target) && !owner)) return receipt;
   const radius = proj.radius || 0;
+  const exitHull = resolveCollisionProxyManifest(target);
   const reach = Math.hypot(pos.x - target.pos.x, pos.z - target.pos.z)
-    + projectileProxyRadius(target, resolveCollisionProxyManifest(target)) + radius + 1;
+    + projectileProxyRadius(target, exitHull) + radius + 1;
   const outside = { x: pos.x + dx * reach / speed, z: pos.z + dz * reach / speed };
   const far = {};
-  if (!projectileHullHit(far, proj, target, outside, pos, radius, owner, true)) return receipt;
+  if (!projectileHullHit(far, proj, target, outside, pos, radius, owner, exitHull)) return receipt;
   const dt = ((far.x - pos.x) * dx + (far.z - pos.z) * dz) / (speed * speed);
   if (!(dt > 0) || !Number.isFinite(dt) || (Number.isFinite(proj.ttl) && proj.ttl > 0 && dt > proj.ttl)) return receipt;
   const exitPoint = { x: pos.x + v.x * dt, z: pos.z + v.z * dt };
@@ -2316,7 +2212,7 @@ function penetratingReceipt(proj, target, payload, owner) {
   // bolt-radius clearance. Keep the live exit on a radius-only graze.
   const surface = {};
   const entryPoseExit = !radius ? far
-    : projectileHullHit(surface, proj, target, outside, pos, 0, owner, true) ? surface : null;
+    : projectileHullHit(surface, proj, target, outside, pos, 0, owner, exitHull) ? surface : null;
   return createSurfaceContactReceipt({ ...receipt, exitPoint, entryPoseExit });
 }
 
@@ -2441,25 +2337,6 @@ function materialFor(e) {
   return COLLISION_MATERIALS[e.type] || DEFAULT_MATERIAL;
 }
 
-function createPairMaterialRecord() {
-  return {
-    push: DEFAULT_MATERIAL.push,
-    restitution: DEFAULT_MATERIAL.restitution,
-    tangentDamping: DEFAULT_MATERIAL.tangentDamping,
-    impactScale: DEFAULT_MATERIAL.impactScale,
-  };
-}
-
-function pairMaterialInto(out, a, b) {
-  const ma = materialFor(a);
-  const mb = materialFor(b);
-  out.push = Math.min(ma.push, mb.push);
-  out.restitution = Math.min(ma.restitution, mb.restitution);
-  out.tangentDamping = Math.max(ma.tangentDamping, mb.tangentDamping);
-  out.impactScale = Math.min(ma.impactScale, mb.impactScale);
-  return out;
-}
-
 // emitPhysicsImpact is synchronous and non-reentrant — the trauma-call context literal it used
 // to allocate per contact lives here and never escapes the emit.
 const _impactTraumaCtx = {
@@ -2483,29 +2360,45 @@ function snapshotImpactPayload(p) {
 // Only the authority's own pooled receipt has this fixed, clone-safe shape.
 // Synthetic or future producer objects still go through the generic bridge.
 export function snapshotNativePhysicsImpact(payload) {
-  return payload === _impactPayload ? snapshotImpactPayload(payload) : undefined;
+  return nativeImpactPayloads.has(payload) ? snapshotImpactPayload(payload) : undefined;
 }
-// Optional measurement channels are deliberately NOT owned by the retained literal: an
-// unmeasured receipt field must stay a hole on the wire. `emitPhysicsImpact` writes the
-// key only when a finite value lands and deletes it otherwise, so neither a ghost key
-// nor a prior contact's measured value can leak into the emit.
-const _impactPayload = {
-  consequenceKernelVersion: 1,
-  backend: 'custom',
-  tick: 0,
-  aId: null,
-  bId: null,
-  pairKey: '',
-  dp: 0,
-  trauma: 0,
-  impulse: 0,
-  playerInvolved: false,
-  playerCaused: false,
-  playerDeltaV: 0,
-  causalActorId: null,
-  pos: { x: 0, z: 0 },
-  normal: { x: 0, z: 0 },
-};
+
+// Missing channels must be absent on the wire. Keep a record per combination
+// of measured fields (normally pilot or non-pilot) instead of deleting keys.
+const nativeImpactPayloads = new WeakSet();
+const impactShapes = [];
+function impactPayloadFor(r) {
+  const shape = (Number.isFinite(r.aGeneration) ? 1 : 0)
+    | (Number.isFinite(r.bGeneration) ? 2 : 0)
+    | (Number.isFinite(r.preSolveClosingSpeed) ? 4 : 0)
+    | (Number.isFinite(r.appliedPlayerDeltaV) ? 8 : 0)
+    | (Number.isFinite(r.solverPlayerHeadingRad) ? 16 : 0)
+    | (Number.isFinite(r.solverPlayerYawRateKick) ? 32 : 0)
+    | (Number.isFinite(r.solverPlayerCourseRad) ? 64 : 0)
+    | (Number.isFinite(r.appliedPlayerHeadingRad) ? 128 : 0)
+    | (Number.isFinite(r.appliedPlayerCourseRad) ? 256 : 0);
+  let p = impactShapes[shape];
+  if (!p) {
+    p = impactShapes[shape] = {
+      consequenceKernelVersion: 1, backend: 'rapier-dynamic', tick: 0,
+      aId: null, bId: null, pairKey: '', dp: 0, trauma: 0, impulse: 0,
+      playerInvolved: false, playerCaused: false, playerDeltaV: 0,
+      causalActorId: null, pos: { x: 0, z: 0 }, normal: { x: 0, z: 0 },
+      contactAdmitted: true,
+    };
+    nativeImpactPayloads.add(p);
+  }
+  if (shape & 1) p.aGeneration = r.aGeneration;
+  if (shape & 2) p.bGeneration = r.bGeneration;
+  if (shape & 4) p.preSolveClosingSpeed = r.preSolveClosingSpeed;
+  if (shape & 8) p.appliedPlayerDeltaV = r.appliedPlayerDeltaV;
+  if (shape & 16) p.solverPlayerHeadingRad = r.solverPlayerHeadingRad;
+  if (shape & 32) p.solverPlayerYawRateKick = r.solverPlayerYawRateKick;
+  if (shape & 64) p.solverPlayerCourseRad = r.solverPlayerCourseRad;
+  if (shape & 128) p.appliedPlayerHeadingRad = r.appliedPlayerHeadingRad;
+  if (shape & 256) p.appliedPlayerCourseRad = r.appliedPlayerCourseRad;
+  return p;
+}
 
 // Pair keys are interned per unordered id pair — the nested lookup allocates nothing, so a
 // contact storm pays the `${a}\0${b}` template once per pair instead of once per contact.
@@ -2545,48 +2438,49 @@ function impactPairKeyFor(aKey, bKey) {
 // module cannot observe it, so caching the armed bus here would leave a cleared-and-reused
 // bus permanently delivering the mutable pooled payload — not its emit-time clone — to
 // deferred presentation tails. Do not re-hoist this without a bus-side generation check.
-function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options = {}) {
+function emitPhysicsImpact(bus, state, a, b, receipt, playerCaused, presentationOnly, pairKey, impactProfile) {
   if (!bus || typeof bus.emit !== 'function') return 0;
   if (bus.setPayloadSnapshot) bus.setPayloadSnapshot('physics:impact', snapshotImpactPayload);
-  const dp = Math.max(0, finiteOrZero(impulseMag) * Math.max(0, finiteOrZero(material && material.impactScale) || 1));
+  const impactScale = Math.min(materialFor(a).impactScale, materialFor(b).impactScale);
+  const { impulse, pos, normal, preSolveClosingSpeed } = receipt;
+  const dp = Math.max(0, finite(impulse) * Math.max(0, finite(impactScale) || 1));
   if (!(dp > 0)) return 0;
   const playerId = state && state.playerId;
   const playerInvolved = playerId != null && (a.id === playerId || b.id === playerId);
   let playerDeltaV = 0;
   if (playerInvolved) {
     const player = a.id === playerId ? a : b;
-    playerDeltaV = dp / Math.max(0.1, finiteOrZero(player && player.mass) || 1);
+    playerDeltaV = dp / Math.max(0.1, finite(player && player.mass) || 1);
   }
   const ctx = _impactTraumaCtx;
   ctx.mode = state && state.mode || 'flight';
   ctx.playerDeltaV = playerDeltaV;
-  ctx.feelDeltaV = options.preSolveClosingSpeed;
-  ctx.preSolveClosingSpeed = options.preSolveClosingSpeed;
+  ctx.feelDeltaV = ctx.preSolveClosingSpeed = preSolveClosingSpeed;
   ctx.playerContact = playerInvolved;
   const trauma = traumaFromContact(dp, ctx);
   // audio/vfx/hud each used to re-derive the same `min\0max` pair string per emit to dedupe;
   // the interned key is allocated once per unordered pair and reused by every consumer.
-  const payload = _impactPayload;
-  payload.backend = String(options.backend || 'custom');
-  if (options.contactAdmitted === true) payload.contactAdmitted = true;
-  else delete payload.contactAdmitted;
-  payload.tick = Number.isFinite(options.tick) ? Math.max(0, Math.trunc(options.tick)) : Math.max(0, Math.trunc(state && state.tick || 0));
+  const payload = impactPayloadFor(receipt);
+  payload.backend = 'rapier-dynamic';
+  payload.contactAdmitted = true;
+  // Provenance and expiry follow the simulation clock, even after a world rebuild.
+  payload.tick = Math.max(0, Math.trunc(state.tick || 0));
   payload.aId = a.id;
   payload.bId = b.id;
-  payload.pairKey = options.pairKey ?? impactPairKeyFor(idKey(a.id), idKey(b.id));
+  payload.pairKey = pairKey ?? impactPairKeyFor(idKey(a.id), idKey(b.id));
   payload.dp = dp;
   payload.trauma = trauma;
-  payload.impulse = finiteOrZero(impulseMag);
+  payload.impulse = finite(impulse);
   payload.playerInvolved = playerInvolved;
-  payload.playerCaused = options.playerCaused === true;
+  payload.playerCaused = playerCaused;
   payload.playerDeltaV = playerDeltaV;
-  payload.causalActorId = options.causalActorId == null ? null : options.causalActorId;
+  payload.causalActorId = receipt.causalActorId ?? null;
   const payloadPos = payload.pos;
-  payloadPos.x = finiteOrZero(pos && pos.x);
-  payloadPos.z = finiteOrZero(pos && pos.z);
+  payloadPos.x = finite(pos && pos.x);
+  payloadPos.z = finite(pos && pos.z);
   const payloadNormal = payload.normal;
-  const normX = finiteOrZero(options.normal && options.normal.x);
-  const normZ = finiteOrZero(options.normal && options.normal.z);
+  const normX = finite(normal && normal.x);
+  const normZ = finite(normal && normal.z);
   const normLen = Math.hypot(normX, normZ);
   if (normLen > 1e-9) {
     payloadNormal.x = normX / normLen;
@@ -2595,21 +2489,7 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
     payloadNormal.x = 0;
     payloadNormal.z = 0;
   }
-  // Every receipt field is rewritten each emit — an unmeasured channel loses its key so a
-  // prior contact's measured value can leak neither as a stale number nor as a ghost field.
-  setOptionalImpactChannel(payload, 'aGeneration', options.aGeneration);
-  setOptionalImpactChannel(payload, 'bGeneration', options.bGeneration);
-  setOptionalImpactChannel(payload, 'preSolveClosingSpeed', options.preSolveClosingSpeed);
-  setOptionalImpactChannel(payload, 'appliedPlayerDeltaV', options.appliedPlayerDeltaV);
-  // PQ-137.11 owner receipts. Emitted only when the authority measured them, so a missing field
-  // stays a hole rather than becoming a confident zero.
-  setOptionalImpactChannel(payload, 'solverPlayerHeadingRad', options.solverPlayerHeadingRad);
-  setOptionalImpactChannel(payload, 'solverPlayerYawRateKick', options.solverPlayerYawRateKick);
-  setOptionalImpactChannel(payload, 'solverPlayerCourseRad', options.solverPlayerCourseRad);
-  setOptionalImpactChannel(payload, 'appliedPlayerHeadingRad', options.appliedPlayerHeadingRad);
-  setOptionalImpactChannel(payload, 'appliedPlayerCourseRad', options.appliedPlayerCourseRad);
-  const impactProfile = options.impactProfile;
-  if (options.presentationOnly === true) {
+  if (presentationOnly) {
     bus.emitPresentationOnly('physics:impact', payload);
   } else if (impactProfile) {
     const emitStarted = nowNs();
@@ -2635,18 +2515,6 @@ function emitProfiledProjectileHit(bus, payload, profile, receiptStart) {
   profile.emitNs += nowNs() - started;
 }
 
-// An unmeasured channel is a hole, not an undefined value: key presence on the wire is the
-// contract (`'solverPlayerHeadingRad' in payload` must be false when nothing was measured),
-// and deleting the leftover key is also what stops a prior emit's number leaking forward.
-function setOptionalImpactChannel(payload, key, value) {
-  if (Number.isFinite(value)) payload[key] = value;
-  else delete payload[key];
-}
-
-function finiteOrZero(value) {
-  return Number.isFinite(value) ? value : 0;
-}
-
 function createSegmentHitRecord() {
   return { hit: false, t: 0, x: 0, z: 0, nx: 0, nz: 0 };
 }
@@ -2661,10 +2529,9 @@ function copySegmentHit(out, hit) {
   return out;
 }
 
-function projectileSegmentInto(start, end, e, dt, store) {
-  const slot = e._slot;
-  if (store && slot != null && store.columnBound[slot] && store.flightReady[slot] && store.entities[slot] === e
-      && store.seen[slot] === store.epoch) {
+function projectileSegmentInto(start, end, e, dt, store, boundSlot) {
+  const slot = boundSlot >= 0 ? boundSlot : store.boundSlot(e);
+  if (slot >= 0 && store.flightReady[slot] && store.seen[slot] === store.epoch) {
     start.x = store.startX[slot]; start.z = store.startZ[slot];
     end.x = store.x[slot] + store.ox;
     end.z = store.z[slot] + store.oz;
@@ -2679,26 +2546,6 @@ function projectileSegmentInto(start, end, e, dt, store) {
     start.z = end.z - ((e.vel && e.vel.z) || 0) * dt;
   }
   return -1;
-}
-
-function closestPointOnSegmentInto(out, start, end, point) {
-  const dx = end.x - start.x;
-  const dz = end.z - start.z;
-  const len2 = dx * dx + dz * dz;
-  const t = len2 > 1e-9
-    ? clamp01(((point.x - start.x) * dx + (point.z - start.z) * dz) / len2)
-    : 0;
-  out.x = start.x + dx * t;
-  out.z = start.z + dz * t;
-  out.distance = Math.hypot(out.x - point.x, out.z - point.z);
-  return out;
-}
-
-function segmentDirection(start, end) {
-  const dx = end.x - start.x;
-  const dz = end.z - start.z;
-  const length = Math.hypot(dx, dz);
-  return length > 1e-9 ? { x: dx / length, z: dz / length } : { x: 0, z: 0 };
 }
 
 function projectileSweepLimitInto(out, projectile, start, end) {
@@ -2745,92 +2592,74 @@ function projectileSweepLimitInto(out, projectile, start, end) {
 // A point test for an ongoing crossing must use exactly the same solid
 // as the entry sweep. Shields and authored optic receivers use the sphere.
 // A proxy's broad circle can contain open mouths and corridors.
-function projectileHullHit(hit, proj, tgt, start, end, radius, owner, hullExit = false) {
+function projectileHullHit(hit, proj, tgt, start, end, radius, owner, exitHull, admittedRadius, entry) {
   if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
   // The shield of a living ship in a haul covers that ship, not the wrecks stuck to it.
-  const manifest = (!hullExit && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
-    ? null : resolveCollisionProxyManifest(tgt);
-  return segmentCircleHitInto(manifest ? null : hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
-    && (!manifest || sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius));
+  const manifest = (exitHull === undefined && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
+    ? null : exitHull === undefined ? resolveCollisionProxyManifest(tgt) : exitHull;
+  const reach = radius + projectileProxyRadius(tgt, manifest);
+  // Reuse an identical admission circle for both discs and compounds. Only
+  // real discs need the surface normal. A proxy keeps its exact narrow phase.
+  if (!manifest) return segmentCircleHitInto(hit, start, end, tgt.pos, reach, admittedRadius === reach ? entry : undefined);
+  if (admittedRadius !== reach && !segmentCircleHitInto(null, start, end, tgt.pos, reach)) return false;
+  return sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius);
 }
 
-// A null output requests overlap only. Build a contact normal only for a real circle hit.
-function segmentCircleHitInto(out, start, end, center, radius) {
-  const sx = start.x, sz = start.z;
-  const ex = end.x, ez = end.z;
-  const dx = ex - sx, dz = ez - sz;
-  const len2 = dx * dx + dz * dz;
-  if (len2 <= 0.000001) {
-    const ox = sx - center.x, oz = sz - center.z;
-    const d = Math.hypot(ox, oz) || 0.0001;
-    if (d > radius) {
-      if (out) out.hit = false;
-      return false;
-    }
-    if (!out) return true;
-    out.hit = true;
-    out.t = 0;
-    out.x = sx;
-    out.z = sz;
-    out.nx = ox / d;
-    out.nz = oz / d;
-    return true;
-  }
-  const relX = sx - center.x;
-  const relZ = sz - center.z;
+// Time only. A negative value is a miss. Keep the original root order and
+// near-stationary point convention for tangencies and continuing crossings.
+function segmentCircleEntry(x, z, dx, dz, len2, radius) {
+  if (len2 <= 0.000001) return (Math.hypot(x, z) || 0.0001) > radius ? -1 : 0;
   const r2 = radius * radius;
-  const startDist2 = relX * relX + relZ * relZ;
-  if (startDist2 <= r2) {
-    if (!out) return true;
-    const d = Math.sqrt(startDist2);
-    const len = Math.sqrt(len2);
-    const nx = d > 0.0001 ? relX / d : -dx / len;
-    const nz = d > 0.0001 ? relZ / d : -dz / len;
+  const d2 = x * x + z * z;
+  if (d2 <= r2) return 0;
+  const b = 2 * (x * dx + z * dz);
+  if (b >= 0) return -1;
+  const disc = b * b - 4 * len2 * (d2 - r2);
+  if (disc < 0) return -1;
+  const root = Math.sqrt(disc);
+  const invDenom = 1 / (2 * len2);
+  const t = (-b - root) * invDenom;
+  if (!(t < 0 || t > 1)) return t;
+  const far = (-b + root) * invDenom;
+  return far < 0 || far > 1 ? -1 : far;
+}
+
+function segmentCircleHitInto(out, start, end, center, radius, entry) {
+  const sx = start.x, sz = start.z, cx = center.x, cz = center.z;
+  const dx = end.x - sx, dz = end.z - sz;
+  const len2 = dx * dx + dz * dz;
+  const relX = sx - cx, relZ = sz - cz;
+  const t = entry ?? segmentCircleEntry(relX, relZ, dx, dz, len2, radius);
+  if (out) out.hit = false;
+  if (t < 0) return false;
+  if (!out) return true;
+  if (len2 <= 0.000001) {
+    const d = Math.hypot(relX, relZ) || 0.0001;
     out.hit = true;
     out.t = 0;
-    out.x = center.x + nx * radius;
-    out.z = center.z + nz * radius;
-    out.nx = nx;
-    out.nz = nz;
+    out.x = sx; out.z = sz;
+    out.nx = relX / d; out.nz = relZ / d;
     return true;
   }
-
-  const b = 2 * (relX * dx + relZ * dz);
-  const c = startDist2 - r2;
-  const disc = b * b - 4 * len2 * c;
-  if (disc < 0) {
-    if (out) out.hit = false;
-    return false;
-  }
-
-  const sqrtDisc = Math.sqrt(disc);
-  const invDenom = 1 / (2 * len2);
-  let t = (-b - sqrtDisc) * invDenom;
-  if (t < 0 || t > 1) {
-    t = (-b + sqrtDisc) * invDenom;
-    if (t < 0 || t > 1) {
-      if (out) out.hit = false;
-      return false;
+  let nx, nz;
+  if (t === 0 && relX * relX + relZ * relZ <= radius * radius) {
+    const d = Math.sqrt(relX * relX + relZ * relZ);
+    if (d > 0.0001) {
+      nx = relX / d; nz = relZ / d;
+    } else {
+      const len = Math.sqrt(len2);
+      nx = -dx / len; nz = -dz / len;
     }
+  } else {
+    const ox = sx + dx * t - cx, oz = sz + dz * t - cz;
+    const d = Math.hypot(ox, oz) || 0.0001;
+    nx = ox / d; nz = oz / d;
   }
-
-  if (!out) return true;
-  const x = sx + dx * t;
-  const z = sz + dz * t;
-  const ox = x - center.x, oz = z - center.z;
-  const d = Math.hypot(ox, oz) || 0.0001;
-  const nx = ox / d, nz = oz / d;
   out.hit = true;
   out.t = t;
-  out.x = center.x + nx * radius;
-  out.z = center.z + nz * radius;
-  out.nx = nx;
-  out.nz = nz;
+  out.x = cx + nx * radius; out.z = cz + nz * radius;
+  out.nx = nx; out.nz = nz;
   return true;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 // FLOOR-GRAVITY-1: the live arena's floor law with the hall's anchor and extents, or null. The

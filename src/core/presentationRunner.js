@@ -10,7 +10,7 @@ import { opaqueSortStats, opaqueSwitchCounts } from '../render/opaqueStateSort.j
 import { createRuntimeWitness, createInertRuntimeWitness, collectRuntimeWitnessSample } from './runtimeWitness.js';
 import { LOOP_FIXED_DT } from './simulationRunner.js';
 import { mustRescheduleAfterFrame } from './frameLiveness.js';
-import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/presentationSources.js';
+import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/journalEntities.js';
 import { normalizeFrameCap, resolveFrameCap } from './videoSettingsDefaults.js';
 import { readWorldRunState, shouldSkipFlightDraw, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { createCommittedCombatPictureHost } from '../runtime/committedCombatFrame.js';
@@ -1996,6 +1996,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           sample.presentationEpoch = frameGeneration;
           sample.paceActive = paceActive;
           sample.callbackMs = measureNow() - callbackStart;
+          sample.idleOrGpuWaitMs = Math.max(0, sample.rawFrameDtMs - sample.callbackMs);
+          sample.workerStepsMs = laneSample?.workerStepsMs ?? null;
+          sample.workerHeapMiB = laneSample?.workerHeapMiB ?? null;
           if (perf && typeof perf.readFrameSample === 'function') {
             perf.readFrameSample(frameTruthPerfScratch);
             sample.renderMs = frameTruthPerfScratch.renderMs;
@@ -2076,7 +2079,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             sample.simTimeS = state.simTime;
             sample.replyAgeMs = laneSample ? laneSample.replyAgeMs : null;
             sample.workerWorkMs = laneSample ? laneSample.workerWorkMs : null;
-            sample.workerStepsMs = laneSample ? laneSample.workerStepsMs : null;
             sample.workerPackMs = laneSample ? laneSample.workerPackMs : null;
             sample.playoutDelayMs = playout ? playout.delayMs : null;
             sample.extrapolateMs = playout ? playout.extrapolateMs : null;

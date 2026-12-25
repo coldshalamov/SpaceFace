@@ -26,8 +26,10 @@
 // salvage, pods under pickup embargo, pods on the player's tow line, and a pod the sweeping hull
 // jettisoned itself.
 
-import { hash32 } from '../core/rng.js';
-import { podHuntBarkFor } from '../data/barks.js';
+import { finite } from './contracts.js';
+import {
+  distanceSquared, dropPlayerTarget, entityById, fleeFrom, restorePosture, say, seekPod, snapshotPosture,
+} from './pirateErrand.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { ambientObjective } from './ambientPredation.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from './doctrine.js';
@@ -52,33 +54,6 @@ function book(state) {
     books.set(state, b);
   }
   return b;
-}
-
-function entityById(state, id) {
-  if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
-  return state.entities.get(id) || null;
-}
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
-
-function d2(a, b) {
-  const dx = finite(a && a.x) - finite(b && b.x);
-  const dz = finite(a && a.z) - finite(b && b.z);
-  return dx * dx + dz * dz;
-}
-
-function say(ctx, { id, key, kind, factionId, hunterId }) {
-  const seed = ctx.state.meta && ctx.state.meta.seed;
-  const text = podHuntBarkFor(key, factionId, hash32(seed == null ? 0 : seed, hunterId, key));
-  if (!text) return;
-  const voice = ctx.helpers && ctx.helpers.voice;
-  if (voice && typeof voice.say === 'function') {
-    voice.say({ channel: 'bark', text, kind, ttl: 4, id, key, factionId: factionId || 'faction_reach' });
-  } else if (ctx.bus && typeof ctx.bus.emit === 'function') {
-    ctx.bus.emit('toast', { text, kind, ttl: 4 });
-  }
 }
 
 /**
@@ -121,7 +96,7 @@ function nearestSweepPod(state, hunter, b, now, opts, snapshot = null) {
       const pod = list[i];
       if (!pod || pod.id == null || b.byPod[pod.id] != null) continue;
       if (!looseSweepPod(state, pod, hunter, now, opts)) continue;
-      const dist = d2(hunter.pos, pod.pos);
+      const dist = distanceSquared(hunter.pos, pod.pos);
       if (dist > reach2) continue;
       if (dist < bestD2 || (dist === bestD2 && best && pod.id < best.id)) {
         best = pod;
@@ -153,46 +128,11 @@ function eligibleSurvivor(state, live, entityId, factionId) {
   return e;
 }
 
-function contactRange(hunter, pod) {
-  return Math.max(1, finite(hunter.radius) + finite(pod.radius) - 4) + LOOT_SWEEP.contactPadWu;
-}
-
-function snapshotPosture(ai) {
-  return {
-    activity: ai.activity || null,
-    roe: ai.roe == null ? null : ai.roe,
-    forcePlayerTarget: ai.forcePlayerTarget === true,
-    huntPlayer: ai.huntPlayer === true,
-  };
-}
-
-function restorePosture(ai, snap) {
-  const s = snap || {};
-  if (s.activity) ai.activity = s.activity; else delete ai.activity;
-  if (s.roe != null) ai.roe = s.roe; else delete ai.roe;
-  if (s.forcePlayerTarget) ai.forcePlayerTarget = true;
-  if (s.huntPlayer) ai.huntPlayer = true;
-}
-
 function assertSeekDoctrine(state, hunter, pod, rec) {
-  setEntityDoctrine(hunter, {
-    activity: {
-      kind: ActivityKind.TRANSIT,
-      reason: 'loot_sweep:seek',
-      anchor: { x: pod.pos.x, z: pod.pos.z },
-      leashRadius: LOOT_SWEEP.seekRadiusWu * 2,
-      preferredRange: contactRange(hunter, pod),
-      startedTick: state.tick | 0,
-      deadlineTick: (state.tick | 0) + Math.ceil(LOOT_SWEEP.errandDeadlineS * 60),
-      targetId: pod.id,
-    },
-    roe: RulesOfEngagement.HOLD_FIRE,
-  });
-  const ai = hunter.data.ai;
-  ai.forcePlayerTarget = false;
-  ai.huntPlayer = false;
+  seekPod(state, hunter, pod, LOOT_SWEEP, 'loot_sweep:seek',
+    (state.tick | 0) + Math.ceil(LOOT_SWEEP.errandDeadlineS * 60));
   rec.phase = 'seek';
-  ai.lootSweep.phase = 'seek';
+  hunter.data.ai.lootSweep.phase = 'seek';
 }
 
 function assertScanDoctrine(state, hunter, rec) {
@@ -219,35 +159,12 @@ function startLeaving(ctx, b, rec, hunter, pod) {
   const player = entityById(state, state.playerId);
   const fromX = pod && pod.pos ? pod.pos.x : finite(player && player.pos && player.pos.x, hunter.pos.x);
   const fromZ = pod && pod.pos ? pod.pos.z : finite(player && player.pos && player.pos.z, hunter.pos.z);
-  let dx = hunter.pos.x - fromX;
-  let dz = hunter.pos.z - fromZ;
-  let len = Math.hypot(dx, dz);
-  if (!(len > 0.001)) {
-    dx = Math.cos(finite(hunter.rot));
-    dz = Math.sin(finite(hunter.rot));
-    len = 1;
-  }
-  const tick = state.tick | 0;
   rec.phase = 'leave';
   rec.leaveUntil = now + LOOT_SWEEP.leaveS;
   ai.lootSweep.phase = 'leave';
   ai.lootSweep.podId = null;
   if (pod && b.byPod[pod.id] === hunter.id) delete b.byPod[pod.id];
-  setEntityDoctrine(hunter, {
-    activity: {
-      kind: ActivityKind.FLEE,
-      reason: 'loot_sweep:leave',
-      anchor: {
-        x: hunter.pos.x + (dx / len) * LOOT_SWEEP.leaveRadiusWu,
-        z: hunter.pos.z + (dz / len) * LOOT_SWEEP.leaveRadiusWu,
-      },
-      leashRadius: LOOT_SWEEP.leaveRadiusWu * 1.5,
-      startedTick: tick,
-      deadlineTick: tick + Math.ceil(LOOT_SWEEP.leaveS * 60),
-      targetId: null,
-    },
-    roe: RulesOfEngagement.HOLD_FIRE,
-  });
+  fleeFrom(state, hunter, LOOT_SWEEP, 'loot_sweep:leave', fromX, fromZ);
 }
 
 /** Flip one survivor onto the sweep: park the fight posture, stamp the durable loot-sweep mark,
@@ -278,11 +195,7 @@ function startErrand(ctx, b, live, hunter, now, snapshot = null) {
     collected: 0,
     posture: rec.snapshot,
   };
-  // Aggro drops: the player is no longer this hull's business until the errand ends.
-  ai.forcePlayerTarget = false;
-  ai.huntPlayer = false;
-  if (combat.targetId === state.playerId) combat.targetId = null;
-  if (combat.lockTarget === state.playerId) combat.lockTarget = null;
+  dropPlayerTarget(ai, combat, state.playerId);
 
   const pod = nearestSweepPod(state, hunter, b, now, ctx, snapshot);
   if (pod) {

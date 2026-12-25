@@ -28,17 +28,19 @@ export function tumbleAxis(dx, dz, rot, hitSide, leverArm, out) {
 
 export function readTumbleStatus(state, entityOrId) {
   const id = entityOrId && typeof entityOrId === 'object' ? entityOrId.id : entityOrId;
-  if (id == null) return null;
-  const runtime = state && state.combat && state.combat.entities
-    ? state.combat.entities[String(id)]
-    : null;
-  if (!runtime) return null;
+  return id == null ? null : readRuntimeTumbleStatus(state?.combat?.entities?.[id]);
+}
 
-  const active = runtime.statuses && runtime.statuses[TUMBLE_STATUS_ID];
-  if (isTumbleStatus(active)) return active;
-
-  for (const pending of Array.isArray(runtime.pendingStatuses) ? runtime.pendingStatuses : []) {
-    if (pending && pending.id === TUMBLE_STATUS_ID && isTumbleStatus(pending)) return pending;
+// Sensors and warnings already have the combat row. Pending impacts count
+// immediately, before the combat owner promotes them to active statuses.
+export function readRuntimeTumbleStatus(runtime) {
+  const active = runtime?.statuses?.[TUMBLE_STATUS_ID];
+  if (active?.id === TUMBLE_STATUS_ID) return active;
+  const pending = runtime?.pendingStatuses;
+  if (Array.isArray(pending)) {
+    for (let i = 0; i < pending.length; i++) {
+      if (pending[i]?.id === TUMBLE_STATUS_ID) return pending[i];
+    }
   }
   return null;
 }
@@ -72,10 +74,6 @@ export function readMasslineTumbleStatus(state, entityOrId) {
 
 export function isMasslineTumbling(state, entityOrId) {
   return readMasslineTumbleStatus(state, entityOrId) !== null;
-}
-
-function isTumbleStatus(status) {
-  return !!(status && status.id === TUMBLE_STATUS_ID);
 }
 
 function isMasslineTumble(status) {

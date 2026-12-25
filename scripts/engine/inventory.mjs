@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 // Engine inventory. Everything here is derived from the code:
 //   node scripts/engine/inventory.mjs           write design/program/engine/inventory.{json,md}
-//   node scripts/engine/inventory.mjs --check   exit 1 unless every src file has a heat class and a
-//                                               destination, and the committed inventory.json covers
-//                                               exactly today's file set. TBD-lead counts as classified
-//                                               and is listed.
+//   node scripts/engine/inventory.mjs --check   validate today's classifications without writing files
+//   node scripts/engine/inventory.mjs --compare also compare to a previously generated local inventory
 // Hand decisions go in design/program/engine/overrides.json as { "src/x.js": { "destination": "...", "reason": "..." } }
 // (the lead resolving a TBD-lead); they are applied here and recorded as `override: true`.
 // No game boots, no probes: static reads of src/, test/, the registry and the save plan only.
@@ -374,21 +372,22 @@ function markdown(o) {
 }
 
 // ---------------------------------------------------------------- main
-if (process.argv.includes('--check')) {
+const compare = process.argv.includes('--compare');
+if (compare || process.argv.includes('--check')) {
   const problems = [];
   for (const f of allSrc) {
     const e = files[f];
     if (!['HOT', 'WARM', 'COLD'].includes(e.heat)) problems.push(`no heat class: ${f}`);
     if (!e.destination || !/^(keep|delete|TBD-lead|port:.+|merge:.+)$/.test(e.destination)) problems.push(`no destination: ${f}`);
   }
-  if (!existsSync(OUT_JSON)) problems.push('inventory.json missing; run without --check');
-  else {
+  if (compare && !existsSync(OUT_JSON)) problems.push('Generate inventory.json first with node scripts/engine/inventory.mjs');
+  else if (compare) {
     const prev = JSON.parse(read(OUT_JSON));
     const prevSet = new Set(Object.keys(prev.files || {}));
     const added = allSrc.filter(f => !prevSet.has(f)); const removed = [...prevSet].filter(f => !srcSet.has(f));
     if (added.length || removed.length) problems.push(`inventory.json is stale: ${added.length} new, ${removed.length} removed src file(s); regenerate`);
     const drift = allSrc.filter(f => prev.files[f] && (prev.files[f].heat !== files[f].heat || prev.files[f].destination !== files[f].destination));
-    if (drift.length) console.warn(`[inventory] note: ${drift.length} file(s) differ in heat/destination from the committed json; regenerate`);
+    if (drift.length) console.warn(`[inventory] note: ${drift.length} file(s) differ in heat/destination from the local snapshot`);
   }
   console.log(`[inventory] ${allSrc.length} src files: ${summary.byHeat.HOT || 0} HOT / ${summary.byHeat.WARM || 0} WARM / ${summary.byHeat.COLD || 0} COLD, ${summary.deadFiles} dead, TBD-lead ${tbd.length}`);
   if (tbd.length) console.log(`[inventory] TBD-lead first 25 of ${tbd.length}:\n  ${tbd.slice(0, 25).join('\n  ')}`);

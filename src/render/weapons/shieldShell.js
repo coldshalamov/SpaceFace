@@ -2,7 +2,7 @@
  * Shared shield-shell construction.
  *
  * Both shield lanes compose their fragment from these pure functions — the pooled instanced
- * material in `renderer.js` (what players actually see) and the per-ship fallback material in
+ * material in `shipEffectPools.js` (what players actually see) and the per-ship fallback material in
  * `ships/shipKit.js` — so the two cannot drift into different-looking shields. This module is the
  * single owner of that construction; `shipKit.js` re-exports `SHIELD_SHELL_GLSL` from here.
  *
@@ -40,7 +40,18 @@
  */
 
 /** Name of the clock uniform both shield materials must declare for the shell to be alive. */
+import { IcosahedronGeometry } from 'three';
 import { LIVING_NOISE_GLSL } from '../vfx/livingMaterial.glsl.js';
+
+// Both pooled and individual shells use this same process-wide template.
+let shell;
+export function shieldBubbleGeometry() {
+  if (!shell) {
+    shell = new IcosahedronGeometry(1, 2);
+    shell.dispose = () => {};
+  }
+  return shell;
+}
 
 // No quality uniform is required. The sparse-band flag travels per hit in
 // length, so pooled instances and fallback materials share the full default.

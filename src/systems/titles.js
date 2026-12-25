@@ -27,6 +27,7 @@ import { journalFor } from '../combat/stuntEvidence.js';
 import { adventureStunts, boundStuntNarrative, completeWitness, deliverWitnessReports, incidentIdentity, observeStuntWitnesses, qualifyStuntTitles, sampledStuntWitnesses, sendWitnessReports } from '../combat/stuntWitnesses.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { systemCadenceTicks } from '../sim/schedule.js';
+import { safeEmit } from '../core/eventBus.js';
 
 function witnessSweepDue(state) {
   const tick = state && state.tick;
@@ -533,10 +534,6 @@ function rememberReceipt(own, receiptId) {
   return true;
 }
 
-function emit(bus, event, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(event, payload);
-}
-
 function titleSeenRecordFor(def, own) {
   return {
     id: `${def.id}:${own.successionCount}:${own.holderKey}`,
@@ -682,7 +679,7 @@ export function createTitlesSystem() {
         applied += 1;
       }
       syncTitleStamp(this.state);
-      emit(this.bus, 'title:newGamePlusApplied', { count: applied });
+      safeEmit(this.bus, 'title:newGamePlusApplied', { count: applied });
       return applied;
     },
 
@@ -713,7 +710,7 @@ export function createTitlesSystem() {
           || hold.candidateKills < THUNDERCHILD.minHostileOutcomes) continue;
         delete own.activeHolds[holderKey];
         this._activeEntityIds.delete(holderKey);
-        emit(this.bus, 'title:holdResolved', {
+        safeEmit(this.bus, 'title:holdResolved', {
           receiptId: `title:natural-hold:${holderKey}:${hold.startedTick}`,
           entityId: entity.id,
           startedTick: hold.startedTick,
@@ -866,8 +863,8 @@ export function createTitlesSystem() {
       this._holderEntityId = transientEntityId;
       stampEntityTitle(this.state, entityFor(this.state, transientEntityId));
 
-      emit(this.bus, 'title:earned', earnedEvent(own, candidate.receiptId));
-      emit(this.bus, 'title:auraChanged', {
+      safeEmit(this.bus, 'title:earned', earnedEvent(own, candidate.receiptId));
+      safeEmit(this.bus, 'title:auraChanged', {
         titleId: THUNDERCHILD_TITLE_ID,
         title: THUNDERCHILD.title,
         previousHolderKey: null,
@@ -877,7 +874,7 @@ export function createTitlesSystem() {
         tick: own.earnedTick,
         reason: 'earned',
       });
-      emit(this.bus, 'news:publish', {
+      safeEmit(this.bus, 'news:publish', {
         text: `${own.holder.displayName}${THUNDERCHILD.news.earnedSuffix}`,
         kind: 'title_earned',
         titleId: THUNDERCHILD_TITLE_ID,
@@ -945,7 +942,7 @@ export function createTitlesSystem() {
         receiptId,
       };
       stampEntityTitle(this.state, killer);
-      emit(this.bus, 'title:killMarksChanged', event);
+      safeEmit(this.bus, 'title:killMarksChanged', event);
       return event;
     },
 
@@ -1009,8 +1006,8 @@ export function createTitlesSystem() {
         cause: 'holder_killed',
         receiptId,
       };
-      emit(this.bus, 'title:succession', succession);
-      emit(this.bus, 'title:auraChanged', {
+      safeEmit(this.bus, 'title:succession', succession);
+      safeEmit(this.bus, 'title:auraChanged', {
         titleId: def.id,
         title: def.title,
         previousHolderKey,
@@ -1020,7 +1017,7 @@ export function createTitlesSystem() {
         tick,
         reason: 'holder_killed',
       });
-      emit(this.bus, 'news:publish', successor ? {
+      safeEmit(this.bus, 'news:publish', successor ? {
         text: `${def.news.successionPrefix}${holderDisplayName(own)}${def.news.successionSuffix}`,
         kind: 'title_succession',
         titleId: def.id,
@@ -1111,8 +1108,8 @@ export function createTitlesSystem() {
         : entityForHolder(this.state, candidate.holderKey);
       stampEntityTitle(this.state, holderEntity);
 
-      emit(this.bus, 'title:earned', earnedEventFor(def, own, receiptId));
-      emit(this.bus, 'title:auraChanged', {
+      safeEmit(this.bus, 'title:earned', earnedEventFor(def, own, receiptId));
+      safeEmit(this.bus, 'title:auraChanged', {
         titleId: def.id,
         title: def.title,
         previousHolderKey: null,
@@ -1122,7 +1119,7 @@ export function createTitlesSystem() {
         tick: candidate.tick,
         reason: 'earned',
       });
-      emit(this.bus, 'news:publish', {
+      safeEmit(this.bus, 'news:publish', {
         text: `${holderDisplayName(own)}${def.news.earnedSuffix}`,
         kind: 'title_earned',
         titleId: def.id,
@@ -1277,7 +1274,7 @@ export function createTitlesSystem() {
       incident.visibility = incident.reportedNetworks.length ? 'reported' : incident.witnessIds.length ? 'witnessed' : 'black-box';
       const acquired = qualifyStuntTitles(state, incident, this.bus);
       sendWitnessReports(state, incident, this.bus);
-      emit(this.bus, fresh ? 'story:stuntIncidentRecorded' : 'story:stuntIncidentUpdated', { incident, trick, acquired });
+      safeEmit(this.bus, fresh ? 'story:stuntIncidentRecorded' : 'story:stuntIncidentUpdated', { incident, trick, acquired });
       boundStuntNarrative(state);
       return acquired[0] || null;
     },

@@ -13,6 +13,7 @@ import {
   onSlamImpact, applySympathyTransfer, tickLineHeadBehaviors, tieTensionImpulses,
 } from '../src/combat/lineHeadBehaviors.js';
 import { buildStepSpatialQuery, flushStepSpatialCounters } from '../src/core/spatialQuery.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 
 // ---------- shared fixtures -------------------------------------------------
 
@@ -242,6 +243,23 @@ test('head_bell rings on slam and damages shields in 160 WU', () => {
   assert.ok(near.shield < 100, 'near shield damaged');
   assert.equal(far.shield, 100, 'far shield untouched');
   assert.ok(bus.events.some(e => e.type === 'lineHead:bellRing'));
+});
+
+test('bell impact keeps roster order and shield-only targets at the radius edge', () => {
+  const { state } = makeState();
+  state.mode = 'flight';
+  const bus = makeBus();
+  const thrown = addBody(state, 11, { data: { thrownByLineHead: 'head_bell' } });
+  const edge = addBody(state, 9, { pos: { x: 210, z: 0 }, collides: false });
+  const other = addBody(state, 3, { pos: { x: -33, z: 0 } });
+  const far = addBody(state, 6, { pos: { x: 210.0000001, z: 0 } });
+  buildStepSpatialQuery(state);
+  collisionConsequences._onImpact.call({
+    state, bus, _contactProvenance() {}, _potentialWhipContact() {}, _tellLoadBank() {}, _resolveContact() {},
+  }, { consequenceKernelVersion: 1, aId: thrown.id, bId: other.id, impulse: 1000, contactAdmitted: true,
+    closingSpeed: 300, preSolveClosingSpeed: 300 });
+  assert.deepEqual(bus.events.find(e => e.type === 'lineHead:bellRing').payload.hits, [edge.id, other.id]);
+  assert.deepEqual([edge.shield, other.shield, far.shield, thrown.shield], [70, 70, 100, 100]);
 });
 
 test('head_hush hides held mass and the carrier, nothing else', () => {

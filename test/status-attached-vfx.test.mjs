@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import {
   collectStatusAttachedVictims,
+  statusAttachedCadence,
   planStatusAttachedEmit,
   statusAttachedAccessibility,
   statusRemainingSeconds,
@@ -44,6 +45,28 @@ test('attached victims come from the live status bag and die with expiresTick', 
   state.tick = 124;
   assert.equal(collectStatusAttachedVictims(state).some((r) => r.statusId === 'status_burning'), false);
   assert.equal(collectStatusAttachedVictims(state).length, 1);
+});
+
+test('nearest eight keep status order with vents last on a tie, including hulls without bags', () => {
+  const state = victimState();
+  state.entities.get(3).pos = { x: 1, z: 0 };
+  for (let id = 4; id <= 20; id++) {
+    state.entities.set(id, { id, pos: { x: 22 - id, z: 0 }, alive: true, hull: 3, hullMax: 10 });
+    state.combat.entities[id] = { hullVent: { side: -1, x: 0, z: 0 } };
+  }
+  Object.assign(state.entities.get(3), { hull: 4, hullMax: 10 });
+  state.combat.entities[3].hullVent = { x: 1, z: 0 };
+  const rows = collectStatusAttachedVictims(state);
+  assert.deepEqual(rows.map(row => row.entityId), [3, 3, 3, 20, 19, 18, 17, 16]);
+  assert.deepEqual(rows.slice(0, 3).map(row => row.kind), ['burn', 'goo', 'vent']);
+  for (const victim of rows) {
+    for (const age of [0, 0.06, 0.15]) {
+      const plan = planStatusAttachedEmit(victim, age, {}, 1 / 60);
+      const cadence = statusAttachedCadence(victim, age, 1 / 60);
+      assert.equal(cadence.emit, plan.emit);
+      assert.equal(cadence.nextCadenceAgeS, plan.nextCadenceAgeS);
+    }
+  }
 });
 
 test('sprite life never outruns the remaining status duration', () => {

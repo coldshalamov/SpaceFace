@@ -1,12 +1,13 @@
 // Shared force recipient discovery and arcade response. Rapier still owns motion.
 import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { resolvePhysicsBodySpec, queuePhysicsImpulse, prepareExternalPhysicsImpulse, prepareExternalPhysicsImpulseTransient } from '../core/physicsAuthority.js';
+import { resolvePhysicsBodySpec, queuePhysicsImpulse, prepareExternalPhysicsImpulse } from '../core/physicsAuthority.js';
 import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody, isPhysicalMissionBody, PHYSICAL_REFERENCE_MASS } from '../core/physicalResponse.js';
 import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
   asteroidFieldCollisionRadiusBound, physicalBodyCollisionRadius } from '../world/asteroidField.js';
 import { routeRecoilThroughWinchBrace } from './attachments.js';
 import { hasBlockingPanels, blastOccluded } from './pylonShieldQuery.js';
+import { numberOr } from '../core/math.js';
 
 // Recoil provenances whose along-line component a taut winch brace (build_map §30.1 RW-01)
 // converts into line load instead of hull velocity. Every other impulse kind is untouched.
@@ -22,7 +23,6 @@ function runtime(state) {
   if (rt.tick !== tick) { rt.tick = tick; rt.promoted = 0; }
   return rt;
 }
-const finite = v => Number.isFinite(Number(v)) ? Number(v) : 0;
 function eligible(entity, includeAnchored = true) {
   if (!entity || entity.alive === false || !entity.pos || entity.physicsBody === false || (entity.type === 'fx' && !isPhysicalMissionBody(entity))) return false;
   if (entity.type === 'planet') return false;
@@ -77,7 +77,7 @@ function physicalRecipient(e, options) {
 function admitCandidate(e, cx, cz, radius, options, seen, out) {
   if (!e || e.alive === false || !e.pos || e.id === options.excludeId || seen.has(e.id)) return;
   const reach = radius + (options.collisionRadii === true
-    ? physicalBodyCollisionRadius(e) : Math.max(0, finite(e.radius)));
+    ? physicalBodyCollisionRadius(e) : Math.max(0, numberOr(e.radius)));
   const dx = e.pos.x - cx;
   const dz = e.pos.z - cz;
   if (dx * dx + dz * dz > reach * reach) return;
@@ -158,9 +158,9 @@ export function resolvePhysicalImpulse(entity, impulse, options = {}) {
     scale = spec.mass / PHYSICAL_REFERENCE_MASS * environmentResponse(entity);
   }
   const reference = Number(options.referenceImpulse);
-  const length = Math.hypot(finite(impulse?.x), finite(impulse?.z));
+  const length = Math.hypot(numberOr(impulse?.x), numberOr(impulse?.z));
   if (Number.isFinite(reference) && reference >= 0 && length > 0 && isEnvironmentalBody(entity)) scale *= reference / length;
-  return { x: finite(impulse?.x) * scale, y: 0, z: finite(impulse?.z) * scale };
+  return { x: numberOr(impulse?.x) * scale, y: 0, z: numberOr(impulse?.z) * scale };
 }
 
 export function deliverPhysicalImpulseDetailed(state, entity, impulse, evidence = null, options = {}) {
@@ -195,20 +195,12 @@ export function deliverPhysicalImpulseDetailed(state, entity, impulse, evidence 
   return { accepted: accepted !== false, impulse: prepared, deltaV: Math.hypot(prepared.x, prepared.z) / mass };
 }
 
-// The continuous force-field write (fields' per-body pass, every body in a field, every step).
-// Same admission, player budget and queued command record as
-// deliverPhysicalImpulseDetailed(state, entity, impulse, evidence,
-// { scaleEnvironment: false, continuous: true, dt }) with no port, minus that path's per-call
-// garbage: the evidence copy is one retained scratch (prepareExternalPhysicsImpulse only reads
-// it, queuePhysicsImpulse copies the fields it keeps into its pooled command vector) and the
-// result is written into the caller's record. Scale is the identity here (no environment scale,
-// no reference impulse), so the resolved impulse is the finite input. `out` receives
-// { accepted, x, y, z } — the accepted impulse, zero when refused.
+// Continuous fields already supply planar momentum. The queue debits the player's
+// budget once and writes the admitted vector directly into the field's receipt.
 const CONTINUOUS_META = {
   kind: undefined, tick: 0, provenance: undefined, motionIntent: undefined,
-  externalEffect: true, continuous: true, dt: 1 / 60, isPlayerTarget: false, externalProtected: false,
+  externalEffect: true, continuous: true, dt: 1 / 60, isPlayerTarget: false,
 };
-const CONTINUOUS_RESOLVED = { x: 0, y: 0, z: 0 };
 export function deliverContinuousImpulseInto(state, entity, impulse, evidence, dt, out) {
   out.accepted = false; out.x = 0; out.y = 0; out.z = 0;
   if (!eligible(entity) || entity.flags?.docked || (entity.id === state?.playerId && state?.ui?.docked)) return out;
@@ -218,8 +210,6 @@ export function deliverContinuousImpulseInto(state, entity, impulse, evidence, d
     const braced = routeRecoilThroughWinchBrace(state, entity.id, impulse);
     if (braced) deliveredImpulse = { x: braced.appliedX, z: braced.appliedZ };
   }
-  const resolved = CONTINUOUS_RESOLVED;
-  resolved.x = finite(deliveredImpulse?.x); resolved.y = 0; resolved.z = finite(deliveredImpulse?.z);
   const meta = CONTINUOUS_META;
   const tick = evidence?.tick ?? state?.tick ?? 0;
   meta.kind = evidence?.kind;
@@ -227,20 +217,16 @@ export function deliverContinuousImpulseInto(state, entity, impulse, evidence, d
   meta.motionIntent = evidence?.motionIntent;
   meta.dt = dt ?? 1 / 60;
   meta.isPlayerTarget = entity.id === state?.playerId || entity.isPlayer === true;
-  meta.externalProtected = false;
   let provenance = evidence?.provenance;
   if (!provenance && (evidence?.actorId != null || evidence?.weaponId || evidence?.tag)) {
     provenance = { actorId: evidence.actorId ?? null, weaponId: evidence.weaponId ?? null,
       tag: evidence.tag || evidence.kind || 'physical_effect', tick };
   }
   meta.provenance = provenance;
-  const prepared = prepareExternalPhysicsImpulseTransient(entity, resolved, meta);
-  if (!prepared || Math.hypot(prepared.x, prepared.z) === 0) return out;
-  meta.externalProtected = true;
-  const accepted = queuePhysicsImpulse(entity, prepared, meta);
+  out.x = numberOr(deliveredImpulse?.x);
+  out.z = numberOr(deliveredImpulse?.z);
+  out.accepted = queuePhysicsImpulse(entity, out, meta, out);
   meta.provenance = undefined;
-  out.accepted = accepted !== false;
-  out.x = prepared.x; out.y = prepared.y; out.z = prepared.z;
   return out;
 }
 
@@ -254,8 +240,8 @@ export function deliverPhysicalAcceleration(state, entity, acceleration, dt, evi
   const coupling = isAnchoredPhysicalBody(entity) ? 0.08
     : options.coupleEnvironment !== false && isEnvironmentalBody(entity) ? environmentResponse(entity) : 1;
   const scale = spec.mass * dt * coupling;
-  return deliverPhysicalImpulse(state, entity, { x: finite(acceleration?.x ?? acceleration?.ax) * scale,
-    z: finite(acceleration?.z ?? acceleration?.az) * scale }, evidence,
+  return deliverPhysicalImpulse(state, entity, { x: numberOr(acceleration?.x ?? acceleration?.ax) * scale,
+    z: numberOr(acceleration?.z ?? acceleration?.az) * scale }, evidence,
   { scaleEnvironment: false, continuous: true, dt, ...options });
 }
 
@@ -267,7 +253,7 @@ const PACK_MAX_SHOVE = 90;
 function strikePack({ center, radius, payload, helpers }) {
   if (!payload || !helpers?.brood || PACK_HEARS_THE_DETONATION.has(payload.kind)) return;
   helpers.brood.strike({ pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId,
-    damage: finite(payload.damage), dv: Math.min(PACK_MAX_SHOVE, finite(payload.baseImpulse) / PACK_MASS) });
+    damage: numberOr(payload.damage), dv: Math.min(PACK_MAX_SHOVE, numberOr(payload.baseImpulse) / PACK_MASS) });
 }
 
 // Snapshot the recipients at detonation, not their positions on a later tick. Delayed

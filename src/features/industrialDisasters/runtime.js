@@ -8,12 +8,12 @@ import { SAVE_JOURNAL_EVENT } from '../../save/saveDirtyJournal.js';
 import { setPresentationAdmission } from '../../core/presentationAdmission.js';
 import { encodeIndustrialDisasterStatus, publishIndustrialDisasterPoses } from './workerAdapter.js';
 import { laneSetNavWaypoint } from '../../core/simLaneCommands.js';
+import { finite } from '../../core/math.js';
 
 export const INDUSTRIAL_DISASTERS_SCHEMA_VERSION = 1;
 const RETIRE_RADIUS = SITE.discoverRadius + 180;
 const MAX_HISTORY = 3;
 const clone = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const integer = (n, max = 1000000) => Math.max(0, Math.min(max, Math.floor(finite(n))));
 
 export function createIndustrialDisastersState() {

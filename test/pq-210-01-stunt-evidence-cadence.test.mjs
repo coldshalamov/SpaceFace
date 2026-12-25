@@ -66,3 +66,22 @@ test('cadence 1 (the default, and the serialize path) sweeps lives on every tick
     unbindStuntEvidence(state);
   }
 });
+
+test('contact expiry stays exact after a rewind, key replacement and deletion of the oldest', () => {
+  const { state, journal } = freshState();
+  try {
+    const contacts = journal.contacts;
+    contacts.set('recent', { tick: 200 });
+    contacts.set('expired', { tick: 8 });
+    contacts.set('boundary', { tick: 20 });
+    contacts.set('discarded', { tick: 1 });
+    contacts.delete('discarded');
+    pruneEvidence(state, 200);
+    assert.deepEqual([...contacts.keys()], ['recent', 'boundary']);
+    contacts.set('recent', { tick: 3 });
+    pruneEvidence(state, 200);
+    assert.deepEqual([...contacts.keys()], ['boundary']);
+    pruneEvidence(state, 201);
+    assert.equal(contacts.size, 0);
+  } finally { unbindStuntEvidence(state); }
+});

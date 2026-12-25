@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { staticMaterialKey, mergeStaticChunkGeometries } from './staticDeckGeometry.js';
+import { assembleDeckProps, coalesceMaterialBuckets, mergeStaticChunkGeometries } from './staticDeckGeometry.js';
 import { createStaticWorldCells } from '../staticWorldCells.js';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
@@ -15,7 +15,6 @@ import { hash32 } from '../../core/rng.js';
 import { DISC_BLACKOUT_S } from '../../data/saucer.js';
 import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuParticlePool.js';
 import { createHallShafts } from '../post/hallShafts.js';
-import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
   FOUNDRY_GRATE_TOP_Y, FOUNDRY_HEARTH_LANES, FOUNDRY_LEVEL_PLAN, FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS, buildFoundryLevelRows,
   foundryOccupancyBoxes,
@@ -26,7 +25,9 @@ import { machinedBoxGeometry } from '../arenaFinish.js';
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
-import { buildFoundryBillet, instantiatePackagedPrimitives } from '../visualFactory.js';
+import { buildFoundryBillet } from '../foundryBillet.js';
+export { recordAtLod } from '../packagedPrimitives.js';
+import { instantiatePackagedPrimitives, recordAtLod } from '../packagedPrimitives.js';
 import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { createFoundryStartPressMotion } from './foundryStartPressMotion.js';
 import {
@@ -51,7 +52,7 @@ import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.
 import { foundryBackdropForRound } from '../../data/swarmArenaLadder.js';
 import { FOUNDRY_LIVE_PRESS_IDS, FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, createFoundryBackdrop,
   foundryRamFootprint, bindFoundryRamPaint, machineFootprints } from './foundryStencils.js';
-import { circuitSignageRows } from './spaceArenaKit.js';
+import { circuitSignageRows } from './circuitSignage.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { crusherPhase } from '../../data/arenaModuleLibrary.js';
 import { FOUNDRY_ESCAPEMENT, foundryEscapementTurn } from '../../data/environmentalMachinery.js';
@@ -64,7 +65,9 @@ import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
 import { visitStandInBatchMeshes } from '../standInBatch.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
-import { preloadThemedRocks } from './spaceStageSet.js';
+import { freezeStaticMatrix, mountStaticChunksMerged, preloadThemedRocks, useDeckShadowFilter } from './stageDeckUtils.js';
+
+export { demoteStaticMaterialForIntegrated } from './staticDeckGeometry.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
 export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.9;
@@ -453,32 +456,6 @@ function doorTop(door) {
   return FOUNDRY_WALL_TOP_Y[side ? side.top : 'north'] ?? 44;
 }
 
-// The horizontal deck occupies almost the entire screen. Its fixed, tightly fitted
-// map needs one bilinear hardware comparison per fragment. The stock five-tap filter
-// remains on the ships, rocks and authored prop materials.
-function useDeckShadowFilter(material) {
-  material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', `
-      #if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF )
-        #define getShadow getDefaultShadow
-      #endif
-      #include <shadowmap_pars_fragment>
-      #if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF )
-        #undef getShadow
-        float getShadow( sampler2DShadow map, vec2 size, float intensity,
-            float bias, float radius, vec4 coord ) {
-          if (intensity <= 0.0) return 1.0;
-          vec3 sampleCoord = coord.xyz / coord.w;
-          sampleCoord.z += bias;
-          if (any(lessThan(sampleCoord.xy, vec2(0.0))) ||
-              any(greaterThan(sampleCoord, vec3(1.0)))) return 1.0;
-          return mix(1.0, texture(map, sampleCoord), intensity);
-        }
-      #endif
-    `);
-  };
-}
-
 export function isFoundrySetEntry(event, arenaId, runKind = null) {
   return arenaId === FOUNDRY_ARENA_ID
     && (event === 'swarm:arenaEntered' || (event === 'sector:enter' && runKind === 'survival'));
@@ -496,12 +473,6 @@ function useLampTint(material, tint) {
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= foundryLampTint;');
   };
   material.customProgramCacheKey = () => 'foundry-lamp-tint-v1';
-}
-
-function freezeStaticMatrix(object) {
-  object.updateMatrix();
-  object.matrixAutoUpdate = false;
-  return object;
 }
 
 /**
@@ -746,24 +717,25 @@ export function foundryProceduralMeshes() {
   }));
 }
 
-// Cut away the procedural wall/machine instances that cross the camera→player ray. Instanced
-// rows share one material, so alpha fade is unavailable; a near-zero-scale instance is the narrowest
-// cutaway this row batch supports. Rows reappear only through the wider exit corridor, avoiding
-// edge flicker while the camera swings.
-export function createMachinerySightlineCutaway(mesh, rows) {
+// Cut away procedural rows crossing the camera→player ray. Packed batches
+// omit them entirely; fixed-slot machinery keeps its near-zero-scale pose.
+// Check newly intersecting cells and previously cut cells (wider exit corridor).
+export function createMachinerySightlineCutaway(mesh, rows, cells = null) {
   const matrices = mesh.instanceMatrix;
-  const authored = matrices.array.slice();
+  const authored = cells ? null : matrices.array.slice();
   const hidden = new Uint8Array(rows.length);
-  const preparedRows = rows.map((row, index) => {
-    const radius = Math.hypot(row[3] * 0.5, row[5] * 0.5) + FOUNDRY_SIGHTLINE_ROW_TEST.exit.padWu;
-    return {
-      index,
-      row,
-      minX: row[0] - radius,
-      maxX: row[0] + radius,
-      minZ: row[2] - radius,
-      maxZ: row[2] + radius,
-    };
+  const radii = new Float64Array(rows.length);
+  const groups = (cells ? cells.rowGroups(mesh) : [[...rows.keys()]]).map(indices => {
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const i of indices) {
+      const [x, , z, w, , d] = rows[i];
+      const r = radii[i] = Math.hypot(w * 0.5, d * 0.5) + FOUNDRY_SIGHTLINE_ROW_TEST.exit.padWu;
+      minX = Math.min(minX, x - r);
+      minZ = Math.min(minZ, z - r);
+      maxX = Math.max(maxX, x + r);
+      maxZ = Math.max(maxZ, z + r);
+    }
+    return { minX, minZ, maxX, maxZ, indices, cut: false };
   });
   const inverse = new THREE.Matrix4();
   const tiny = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
@@ -774,10 +746,12 @@ export function createMachinerySightlineCutaway(mesh, rows) {
   let hiddenCount = 0;
   // Per-row cut flags, readable by anything painted on a row (the wall tag hides with its wall).
   mesh.userData.sightlineHidden = hidden;
+  mesh.userData.sightlineCutawayCount = 0;
   matrices.setUsage(THREE.DynamicDrawUsage);
 
   return (camera, focusWorld) => {
     const useCamera = !!(camera && focusWorld);
+    if (!useCamera && !hiddenCount) return false;
     if (useCamera) {
       camera.getWorldPosition(cameraWorld);
       inverse.copy(mesh.matrixWorld).invert();
@@ -790,30 +764,36 @@ export function createMachinerySightlineCutaway(mesh, rows) {
     const minZ = useCamera ? Math.min(cameraLocal.z, focusLocal.z) : 0;
     const maxZ = useCamera ? Math.max(cameraLocal.z, focusLocal.z) : 0;
     let changed = false;
-    for (let n = 0; n < preparedRows.length; n++) {
-      const prepared = preparedRows[n];
-      const i = prepared.index;
-      if (mesh.userData.shearedRows?.[i]) {
-        if (hidden[i]) { hidden[i] = 0; hiddenCount--; }
-        continue;
+    const sheared = mesh.userData.shearedRows;
+    for (const group of groups) {
+      const near = useCamera && group.maxX >= minX && group.minX <= maxX
+        && group.maxZ >= minZ && group.minZ <= maxZ;
+      if (!near && !group.cut) continue;
+      group.cut = false;
+      for (const i of group.indices) {
+        const wasHidden = hidden[i] === 1;
+        const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
+        const row = rows[i], r = radii[i];
+        const cut = near && !sheared?.[i]
+          && row[0] + r >= minX && row[0] - r <= maxX
+          && row[2] + r >= minZ && row[2] - r <= maxZ
+          && foundryRowBlocksSightline(row, cameraLocal, focusLocal, test);
+        if (cut) group.cut = true;
+        if (cut === wasHidden) continue;
+        hidden[i] = cut ? 1 : 0;
+        hiddenCount += cut ? 1 : -1;
+        changed = true;
+        if (cells || sheared?.[i]) continue;
+        const target = cut ? tiny.elements : authored;
+        const offset = cut ? 0 : i * matrices.itemSize;
+        for (let j = 0; j < matrices.itemSize; j++) matrices.array[i * matrices.itemSize + j] = target[offset + j];
+        matrices.addUpdateRange(i * matrices.itemSize, matrices.itemSize);
       }
-      const wasHidden = hidden[i] === 1;
-      const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
-      const inCorridorBounds = useCamera
-        && prepared.maxX >= minX && prepared.minX <= maxX
-        && prepared.maxZ >= minZ && prepared.minZ <= maxZ;
-      const blocksSightline = inCorridorBounds
-        && foundryRowBlocksSightline(prepared.row, cameraLocal, focusLocal, test);
-      if (blocksSightline === wasHidden) continue;
-      hidden[i] = blocksSightline ? 1 : 0;
-      hiddenCount += blocksSightline ? 1 : -1;
-      const target = blocksSightline ? tiny.elements : authored;
-      const offset = blocksSightline ? 0 : i * matrices.itemSize;
-      for (let j = 0; j < matrices.itemSize; j++) matrices.array[i * matrices.itemSize + j] = target[offset + j];
-      matrices.addUpdateRange(i * matrices.itemSize, matrices.itemSize);
-      changed = true;
     }
-    if (changed) matrices.needsUpdate = true;
+    if (changed) {
+      if (cells) cells.setHiddenRows(mesh, hidden);
+      else matrices.needsUpdate = true;
+    }
     mesh.userData.sightlineCutawayCount = hiddenCount;
     return changed;
   };
@@ -946,7 +926,6 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
 const SET_PIECE_LOD = 'lod1';
 const STATIC_PROP_LOD = 'lod2';
 
-
 /**
  * Every authored prop the set mounts: [glb stem, placements, mesh name, lod, instanced]. One table for
  * the set and for scripts/engine/triangle-budget.mjs, so the budget counts what is really mounted.
@@ -971,153 +950,9 @@ export function foundryPropJobs() {
   ];
 }
 
-function primitiveLod(primitive) {
-  const tag = primitive && primitive.tags && primitive.tags.lod;
-  if (tag) return String(tag).toLowerCase();
-  const match = /LOD([012])[_-]/i.exec(String(primitive && primitive.name || ''));
-  return match ? `lod${match[1]}` : null;
-}
-
-// One derived record per (source record, lod): the merged-geometry cache in visualFactory is keyed
-// by record identity, so re-entering the Foundry reuses the merged buffers instead of minting new ones.
-const lodRecords = new WeakMap();
-
-/** The record re-expressed at one authored LOD (presented as lod0 so the merge path applies). */
-export function recordAtLod(record, lod = SET_PIECE_LOD) {
-  const primitives = record && Array.isArray(record.primitives) ? record.primitives : null;
-  if (!primitives || !primitives.some((p) => primitiveLod(p) === lod)) return record;
-  let byLod = lodRecords.get(record);
-  if (!byLod) lodRecords.set(record, byLod = new Map());
-  if (byLod.has(lod)) return byLod.get(lod);
-  const picked = [];
-  for (const primitive of primitives) {
-    const level = primitiveLod(primitive);
-    if (level === null) { picked.push(primitive); continue; }
-    if (level !== lod) continue;
-    picked.push({
-      ...primitive,
-      name: String(primitive.name || '').replace(/LOD[012]([_-])/i, 'LOD0$1'),
-      tags: { ...(primitive.tags || {}), lod: 'lod0' },
-    });
-  }
-  const derived = { ...record, primitives: picked };
-  byLod.set(lod, derived);
-  return derived;
-}
-
 function recordAtPreferredLod(record, preferredLod = STATIC_PROP_LOD) {
   const picked = recordAtLod(record, preferredLod);
   return picked !== record ? picked : recordAtLod(record, SET_PIECE_LOD);
-}
-
-// The integrated/software tier draws the hall's authored props on Lambert (one light response,
-// no PBR IBL) instead of Standard. Lambert shades the same normal and AO maps as Standard, so
-// the authored surface detail — the racks' ribs and fasteners, the pods' panel seams — survives
-// the demotion; only roughness and metalness go, and these props are painted steel whose read is
-// their normal/colour detail, not a highlight.
-export function demoteStaticMaterialForIntegrated(material, own) {
-  if (!material || !material.isMeshStandardMaterial || material.transparent || material.alphaTest > 0
-      || material.userData?.spacefaceLampBusChannel || material.userData?.lampBus) {
-    return material;
-  }
-  const next = own(new THREE.MeshLambertMaterial({
-    color: material.color ? material.color.clone() : new THREE.Color(0xffffff),
-    map: material.map || null,
-    normalMap: material.normalMap || null,
-    aoMap: material.aoMap || null,
-    aoMapIntensity: Number.isFinite(material.aoMapIntensity) ? material.aoMapIntensity : 1,
-    emissive: material.emissive ? material.emissive.clone() : new THREE.Color(0x000000),
-    emissiveMap: material.emissiveMap || null,
-    emissiveIntensity: Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 1,
-    vertexColors: !!material.vertexColors,
-    side: material.side,
-    flatShading: !!material.flatShading,
-    fog: material.fog !== false,
-    dithering: !!material.dithering,
-    name: material.name || '',
-  }));
-  if (next.normalMap && material.normalScale && material.normalScale.isVector2) {
-    next.normalScale.copy(material.normalScale);
-  }
-  if (material.userData) next.userData = { ...material.userData };
-  return next;
-}
-
-function coalesceMaterialBuckets(chunks, own, keepSingleInFallback = false, integratedTier = false) {
-  const buckets = new Map();
-  const fallback = [];
-  const demoted = integratedTier ? new Map() : null;
-  const demote = (material) => {
-    if (!integratedTier || !material) return material;
-    let cached = demoted.get(material);
-    if (!cached) {
-      cached = demoteStaticMaterialForIntegrated(material, own);
-      demoted.set(material, cached);
-    }
-    return cached;
-  };
-  const mergePostDemote = integratedTier;
-  for (const chunk of chunks) {
-    const mat = mergePostDemote ? demote(chunk.material) : chunk.material;
-    const key = staticMaterialKey(mat);
-    if (!key || !chunk.geometry?.isBufferGeometry) {
-      fallback.push(integratedTier ? { ...chunk, material: demote(chunk.material) } : chunk);
-      continue;
-    }
-    let bucket = buckets.get(key);
-    if (!bucket) { bucket = []; buckets.set(key, bucket); }
-    bucket.push(mergePostDemote ? { ...chunk, material: mat } : chunk);
-  }
-  const merged = [];
-  for (const bucket of buckets.values()) {
-    const baseMaterial = bucket[0].material;
-    const baseColorHex = baseMaterial.color ? baseMaterial.color.getHex() : 0xffffff;
-    const hasDistinctColors = bucket.some((c) => (c.material.color ? c.material.color.getHex() : 0xffffff) !== baseColorHex);
-    const hasAnyVertexColors = bucket.some((c) => !!c.geometry.getAttribute('color'));
-    const bakeVertexColors = hasDistinctColors || hasAnyVertexColors;
-    if (keepSingleInFallback && bucket.length === 1 && !bakeVertexColors) {
-      const single = bucket[0];
-      fallback.push(integratedTier ? { ...single, material: demote(single.material) } : single);
-      continue;
-    }
-    const mergedGeometry = mergeStaticChunkGeometries(bucket, bakeVertexColors);
-    if (!mergedGeometry) {
-      for (const item of bucket) fallback.push(integratedTier ? { ...item, material: demote(item.material) } : item);
-      continue;
-    }
-    own(mergedGeometry);
-    let material = baseMaterial;
-    if (bakeVertexColors && typeof baseMaterial.clone === 'function') {
-      material = own(cloneMaterialPreservingShaderHooks(baseMaterial));
-      if (material.color) material.color.setHex(0xffffff);
-      material.vertexColors = true;
-      material.needsUpdate = true;
-    }
-    material = demote(material);
-    merged.push({ name: bucket[0].name, geometry: mergedGeometry, material });
-  }
-  return { merged, fallback };
-}
-
-function mountStaticChunksMerged(root, chunks, own, integratedTier = false) {
-  const { merged, fallback } = coalesceMaterialBuckets(chunks, own, false, integratedTier);
-  for (const item of merged) {
-    const mesh = new THREE.Mesh(item.geometry, item.material);
-    mesh.name = 'Foundry static props';
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    freezeStaticMatrix(mesh);
-    root.add(mesh);
-  }
-  for (const item of fallback) {
-    const mesh = new THREE.Mesh(item.geometry, item.material);
-    mesh.name = item.name || 'Foundry static prop';
-    mesh.applyMatrix4(item.matrix);
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    freezeStaticMatrix(mesh);
-    root.add(mesh);
-  }
 }
 
 function mountPart(root, record, placements, name, batches, own, staticChunks = null, preferredLod = STATIC_PROP_LOD, integratedTier = false) {
@@ -1125,37 +960,11 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
   model.name = name;
   const mountedRecord = recordAtPreferredLod(record, preferredLod);
   instantiatePackagedPrimitives(mountedRecord, model);
-  const bounds = new THREE.Box3().setFromObject(model);
-  if (bounds.isEmpty()) return false;
-  const centre = bounds.getCenter(new THREE.Vector3());
-  centre.y = bounds.min.y;
-  const size = bounds.getSize(new THREE.Vector3());
-  const pose = new THREE.Object3D();
-  const anchor = new THREE.Vector3();
-  const matrix = new THREE.Matrix4();
   const moving = name === 'Foundry cargo';
-  const poses = placements.map(({ x, y = FOUNDRY_DECK_Y, z, yaw = 0, fit, height }) => {
-    const scale = fit / Math.max(size.x, size.y, size.z);
-    pose.scale.set(scale, height && size.y > 0 ? height / size.y : scale, scale);
-    pose.rotation.y = yaw;
-    pose.position.set(x, y, z).sub(anchor.copy(centre).multiply(pose.scale).applyQuaternion(pose.quaternion));
-    pose.updateMatrix();
-    return pose.matrix.clone();
-  });
-  if (!moving && staticChunks) {
-    for (const mesh of model.children) {
-      mesh.updateMatrix();
-      for (const poseMatrix of poses) {
-        staticChunks.push({
-          name,
-          geometry: mesh.geometry,
-          material: mesh.material,
-          matrix: new THREE.Matrix4().multiplyMatrices(poseMatrix, mesh.matrix),
-        });
-      }
-    }
-    return model.children.length > 0 && poses.length > 0;
-  }
+  const poses = assembleDeckProps(model, placements, moving ? null : staticChunks, FOUNDRY_DECK_Y);
+  if (!poses.length || !model.children.length) return false;
+  if (!moving && staticChunks) return true;
+  const matrix = new THREE.Matrix4();
   const localChunks = model.children.map((mesh) => {
     mesh.updateMatrix();
     return {
@@ -1165,12 +974,8 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
       matrix: mesh.matrix.clone(),
     };
   });
-  const { merged, fallback } = coalesceMaterialBuckets(localChunks, own, true, integratedTier);
-  const entries = [
-    ...merged.map((item) => ({ ...item, primitive: null })),
-    ...fallback.map((item) => ({ ...item, primitive: item.matrix })),
-  ];
-  for (const { geometry, material, primitive } of entries) {
+  const entries = coalesceMaterialBuckets(localChunks, own, { integratedTier, keepSingle: true });
+  for (const { geometry, material, matrix: primitive = null } of entries) {
     const batch = own(new THREE.InstancedMesh(geometry, material, placements.length));
     batch.name = name;
     batch.receiveShadow = true;
@@ -1186,7 +991,7 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
     freezeStaticMatrix(batch);
     root.add(batch);
   }
-  return entries.length > 0 && placements.length > 0;
+  return entries.length > 0;
 }
 
 // The static placements are fixed for this module. The same four release files feed every
@@ -1273,8 +1078,8 @@ function* createFoundrySetSteps(scene, {
   function tintBody(mesh) {
     // Leave transient 2-frame hit-flash clones untouched so hullHitFlash.swapOut can restore the
     // existing Foundry-tinted material cleanly instead of baking the flash emissive into a new clone.
-    if (!mesh.isMesh || mesh.material?.userData?.sfHitFlashClone
-      || tintedMeshes.get(mesh)?.material === mesh.material) return;
+    if (!mesh.isMesh || tintedMeshes.get(mesh)?.material === mesh.material
+      || mesh.material?.userData?.sfHitFlashClone) return;
     releaseFoundryBodyTint(mesh);
     const source = mesh.material;
     if (!source || source.transparent || source.wireframe
@@ -1382,8 +1187,6 @@ function* createFoundrySetSteps(scene, {
   fixtures.paint = paint;
   yield 'materials';
   const { machinery, gateRoof, lenses, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
-  const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches);
-  const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows);
   yield 'machinery';
   const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
   // The die beds and smelter grates: one static draw of real slat faces, hidden until the slat strip lands.
@@ -1447,7 +1250,6 @@ function* createFoundrySetSteps(scene, {
   const stencilReady = loadSetTexture
     ? loadSetTexture(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
     : Promise.resolve();
-  let staticRows = createStaticWorldCells(root, [tiles, paintMesh, lenses]);
   // Architecture appends a housing for every lens in lamp order. Live
   // presses have their own warning bank, outside this packed work-light draw.
   const lampSeats = LEVEL_ROWS.lamps.map((row, i) => LIVE_PRESS_LAMP_ROWS.includes(row)
@@ -1637,7 +1439,10 @@ function* createFoundrySetSteps(scene, {
   const publishRamCutaway = createMovingRowSightlineCutaway(ramMesh, ramRows.length);
   // Static industrial press superstructure (yokes, collars, bolsters, slide guide channels).
   const frameMesh = own(steelBlocks(root, 'Foundry press frames', simpleBox, steel, PRESS_FRAME_ROWS, true, false));
-  const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS);
+  let staticRows = createStaticWorldCells(root, [tiles, paintMesh, lenses, machinery, frameMesh]);
+  const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches, staticRows.movingRows(machinery));
+  const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows, staticRows);
+  const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS, staticRows);
   // Moving 3D forged toothed jaws aligned with every live press's bed gaps, driven by each press's dropWu.
   const jawRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
     const { x, z } = foundryRamFootprint(press);
@@ -1799,6 +1604,53 @@ function* createFoundrySetSteps(scene, {
   // then: the sim holds it while the room is opening, and a stroke drawn then would bite nothing.
   const spokenPresses = new Set();
   const seenArrivals = new Set();
+  const doorBodies = [];
+  function updateDoors(wave, pilotAt) {
+    if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
+    const door = gateDoor?.door;
+    let busy = false, pilotOnly = true, openingPackInBay = false;
+    for (const entity of doorBodies) {
+      const lx = entity.pos.x - center.x, lz = entity.pos.z - center.z;
+      if (entity.type === 'ship' && entity.data?.runCohort === 'survival' && !seenArrivals.has(entity.id)) {
+        seenArrivals.add(entity.id);
+        let best = null, bestD = DOOR_ARRIVAL_REACH;
+        for (const d of doors) {
+          const dd = Math.hypot(lx - d.door.local.x, lz - d.door.local.z);
+          if (dd < bestD) { bestD = dd; best = d; }
+        }
+        if (best) {
+          if (best.target !== 1 && best.open < 0.001) best.lampsAt = elapsed;
+          best.target = 1;
+          best.closeAt = elapsed + DOOR_LAMP_S + DOOR_HOLD_S;
+        }
+      }
+      if (!door) continue;
+      // Hold the door through the last hull crossing, even for a slow boss.
+      const pilot = entity.isPlayer === true;
+      const r = Math.max(0, Number(entity.radius) || 0);
+      const x = lx - door.local.x, z = lz - door.local.z;
+      const s = x * door.normal.x + z * door.normal.z;
+      const a = x * door.along.x + z * door.along.z;
+      const reach = pilot ? GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
+      if (s > reach || s < -2 * FOUNDRY_GATEHOUSE.hx - r || Math.abs(a) > FOUNDRY_GATEHOUSE.hz + r) continue;
+      busy = true;
+      if (!pilot) {
+        pilotOnly = false;
+        if ((wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
+      }
+    }
+    if (busy) {
+      // Arriving enemies get the warning beat. The pilot opens the gate immediately.
+      if (gateDoor.target !== 1 && gateDoor.open < 0.001) gateDoor.lampsAt = pilotOnly ? elapsed - DOOR_LAMP_S : elapsed;
+      gateDoor.target = 1;
+      gateDoor.closeAt = Math.max(gateDoor.closeAt, elapsed + DOOR_HOLD_S);
+    }
+    const inBay = pilotAt && Math.abs(pilotAt.x - center.x - FOUNDRY_GATEHOUSE.x) <= FOUNDRY_GATEHOUSE.hx + 8
+      && Math.abs(pilotAt.z - center.z - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;
+    gateRoof.visible = !inBay && !openingPackInBay;
+    tallyBoard?.setVisible(gateRoof.visible);
+  }
+
   let arrivalWave = null;
   let hallAnchorEntity = null;
   let hallFound = false;
@@ -1865,7 +1717,9 @@ function* createFoundrySetSteps(scene, {
         && mountPart(root, record, placements, name, cargo, own, instanced ? null : staticChunks, preferredLod, cheapMat);
       if (requireAuthoredProps && !mounted) throw new Error(`${name} did not mount authored geometry`);
     }
-    if (staticChunks.length > 0) mountStaticChunksMerged(root, staticChunks, own, cheapMat);
+    if (staticChunks.length > 0) {
+      mountStaticChunksMerged(root, staticChunks, own, 'Foundry static prop', { integratedTier: cheapMat });
+    }
   }
   const propsReady = renderer ? mountProps() : Promise.resolve();
   // The hall's slag and scrap rocks are resident with its props, so none pops in at the reveal.
@@ -2144,7 +1998,13 @@ function* createFoundrySetSteps(scene, {
       if (!storedLight) return;
       if (scene) visitStandInBatchMeshes(scene, tintBody);
       for (const record of records ?? []) {
-        if (record.visible !== false && record.viewCulled !== true) record.mesh?.traverse(tintBody);
+        if (record.visible === false || record.viewCulled === true) continue;
+        // The instance owner drops this table on any graft. Include borrowed
+        // leaves too, since they can return to direct draw within the frame.
+        const nodes = record.mesh?.sfBody?.nodes;
+        if (nodes) {
+          for (let i = 0; i < nodes.length; i++) tintBody(nodes[i]);
+        } else record.mesh?.traverse(tintBody);
       }
       if (asteroidPool && !asteroidPool.disposed) {
         for (const bucket of asteroidPool.variants) {
@@ -2165,118 +2025,47 @@ function* createFoundrySetSteps(scene, {
       bossHulls = 0;
       pilotFlying = false;
       breaches.begin();
+      const banks = bankWave === wave ? null : [];
+      const bankPrefix = banks ? `survival-room-w${wave}-` : null;
+      if (hallAnchorEntity?.alive === false) hallFound = false;
+      let pilotAt = null;
+      // Read the room once. A ship can precede the piece that locates the
+      // hall, so resolve the short door list after the anchor is known.
+      doorBodies.length = 0;
       for (const entity of entities) {
-        if (!entity || entity.alive === false) continue;
+        if (!entity) continue;
+        const pilot = entity.isPlayer === true;
+        if (pilot && !pilotAt) pilotAt = entity.pos;
+        if (entity.alive === false) continue;
         if (entity.type === 'station' || entity.type === 'wreck') breaches.observe(entity);
-        if (entity.isPlayer === true) pilotFlying = true;
+        if (pilot) pilotFlying = true;
         else if (bossOf(entity)) bossHulls++;
-      }
-      // 1) The hall: find its centre once from any live hall piece (pos minus hall-local seat).
-      if (!hallFound || hallAnchorEntity?.alive === false) {
-        hallFound = false;
-        for (const entity of entities) {
-          const id = entity?.data?.foundryHallPiece ? entity.data.roomToyId : null;
-          const seat = id ? HALL_LOCAL.get(id) : null;
-          if (!seat || entity.alive === false || !entity.pos) continue;
-          center.x = entity.pos.x - seat.x;
-          center.z = entity.pos.z - seat.z;
-          hallAnchorEntity = entity;
-          hallFound = true;
-          // The level is the whole world in here: no sky, no space, nothing ducks into the floor.
-          setBackdropSuppressed(owner, true);
-          setCameraOccluderFloor(owner, FOUNDRY_DECK_Y);
-          break;
-        }
-      }
-      // 2) Blast doors: a pack arriving in a door's mouth grinds that door open.
-      let openingPackInBay = false;
-      if (hallFound) {
-        if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
-        for (const entity of entities) {
-          if (!entity || entity.type !== 'ship' || entity.alive === false || entity.data?.runCohort !== 'survival') continue;
-          if (seenArrivals.has(entity.id)) continue;
-          seenArrivals.add(entity.id);
-          const lx = entity.pos.x - center.x;
-          const lz = entity.pos.z - center.z;
-          let best = null;
-          let bestD = DOOR_ARRIVAL_REACH;
-          for (const d of doors) {
-            const dd = Math.hypot(lx - d.door.local.x, lz - d.door.local.z);
-            if (dd < bestD) { bestD = dd; best = d; }
-          }
-          if (best) {
-            if (best.target !== 1 && best.open < 0.001) best.lampsAt = elapsed;
-            best.target = 1;
-            best.closeAt = elapsed + DOOR_LAMP_S + DOOR_HOLD_S;
+        const data = entity.data;
+        if (!hallFound && data?.foundryHallPiece && entity.pos) {
+          const seat = HALL_LOCAL.get(data.roomToyId);
+          if (seat) {
+            center.x = entity.pos.x - seat.x;
+            center.z = entity.pos.z - seat.z;
+            hallAnchorEntity = entity;
+            hallFound = true;
+            setBackdropSuppressed(owner, true);
+            setCameraOccluderFloor(owner, FOUNDRY_DECK_Y);
           }
         }
-        // The gate door never shuts on a hull: it stands open while anything of the run is still in
-        // the gatehouse bay or across its door plane (a boss takes seconds to clear it), and it
-        // opens for the pilot flying up to it, so its leaves never close through a ship.
-        if (gateDoor) {
-          const door = gateDoor.door;
-          let busy = false;
-          let pilotOnly = true;
-          for (const entity of entities) {
-            if (!entity || entity.alive === false || !entity.pos) continue;
-            const pilot = entity.isPlayer === true;
-            if (!pilot && (entity.type !== 'ship' || entity.data?.runCohort !== 'survival')) continue;
-            const r = Math.max(0, Number(entity.radius) || 0);
-            const lx = entity.pos.x - center.x - door.local.x;
-            const lz = entity.pos.z - center.z - door.local.z;
-            const s = lx * door.normal.x + lz * door.normal.z;
-            const a = lx * door.along.x + lz * door.along.z;
-            const reach = pilot ? GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
-            if (s > reach || s < -2 * FOUNDRY_GATEHOUSE.hx - r || Math.abs(a) > FOUNDRY_GATEHOUSE.hz + r) continue;
-            busy = true;
-            if (!pilot) {
-              pilotOnly = false;
-              if ((wave === 1 || wave === 3) && s <= r) openingPackInBay = true;
-            }
-          }
-          if (busy) {
-            if (gateDoor.target !== 1 && gateDoor.open < 0.001) {
-              // A hull arriving gets the warning beat; the pilot's own approach opens at once.
-              gateDoor.lampsAt = pilotOnly ? elapsed - DOOR_LAMP_S : elapsed;
-            }
-            gateDoor.target = 1;
-            gateDoor.closeAt = Math.max(gateDoor.closeAt, elapsed + DOOR_HOLD_S);
-          }
-        }
+        if (entity.pos && (pilot || (entity.type === 'ship' && data?.runCohort === 'survival'))) doorBodies.push(entity);
+        if (banks && banks.length < BANK_CAPACITY && data?.roomKind === 'plate' && !data.foundryHallPiece
+            && (!data.roomSolidId || data.roomSolidId.startsWith(bankPrefix))
+            && data.roomToyId?.startsWith('foundry_plate_')) banks.push(entity);
       }
-      // 2b) The gatehouse roof lifts away while the pilot is inside the bay (the gate door opens
-      // for the pilot, so the bay is a dark alcove the pilot may enter).
-      if (hallFound) {
-        let inBay = false;
-        for (const entity of entities) {
-          if (!entity || entity.isPlayer !== true || !entity.pos) continue;
-          const lx = entity.pos.x - center.x;
-          const lz = entity.pos.z - center.z;
-          inBay = Math.abs(lx - FOUNDRY_GATEHOUSE.x) <= FOUNDRY_GATEHOUSE.hx + 8
-            && Math.abs(lz - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;
-          break;
-        }
-        // Cut away the roof, not the blast door. Show the first three waiting
-        // under the warning lights before the leaves start to grind apart.
-        gateRoof.visible = !inBay && !openingPackInBay;
-        tallyBoard?.setVisible(gateRoof.visible);
-      }
-      // 3) The round's own bank plates stand on foundations down to the floor.
-      if (bankWave === wave) return false;
-      const banks = [];
-      for (const entity of entities) {
-        if (!entity || entity.alive === false || entity.data?.roomKind !== 'plate' || entity.data.foundryHallPiece) continue;
-        const id = entity.data.roomToyId;
-        if (entity.data.roomSolidId && !entity.data.roomSolidId.startsWith(`survival-room-w${wave}-`)) continue;
-        if (!id?.startsWith('foundry_plate_')) continue;
-        banks.push(entity);
-      }
+      if (hallFound) updateDoors(wave, pilotAt);
+      doorBodies.length = 0;
+      if (!banks) return false;
       if (!hallFound && banks.length === 0) return false;
       bankWave = wave;
       const wallRows = [];
       let i = 0;
       let j = 0;
-      for (const bank of banks.slice(0, BANK_CAPACITY)) {
+      for (const bank of banks) {
         const shape = foundryPlateShape(bank);
         const { halfWidth: w, halfDepth: d, halfHeight: h } = shape;
         const height = -FOUNDRY_DECK_Y - h;
@@ -2290,7 +2079,7 @@ function* createFoundrySetSteps(scene, {
           setBankBlock(bankLenses, j++, bank, edge * w * 0.73, -h - 3, d, 4, 1.6, 1.2);
         }
       }
-      bankSolids = banks.slice(0, BANK_CAPACITY).map(bank => {
+      bankSolids = banks.map(bank => {
         const { halfWidth, halfDepth } = foundryPlateShape(bank);
         return { x: bank.pos.x - center.x, z: bank.pos.z - center.z, hx: halfWidth, hz: halfDepth, yaw: bank.rot };
       });
@@ -2501,7 +2290,6 @@ function* createFoundrySetSteps(scene, {
     },
   };
 }
-
 
 export function createFoundrySet(scene, options = {}) {
   const steps = createFoundrySetSteps(scene, options);

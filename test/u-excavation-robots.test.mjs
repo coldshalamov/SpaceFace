@@ -17,27 +17,11 @@ import { SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID } from '../src/data/sites.js';
 import { EXCAVATION_ROBOT } from '../src/data/automation.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { PALETTE_ITEMS, PALETTE_GLYPHS } from '../src/ui/asteroid/buildPalette.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
 const { COLS, ROWS } = DRILL_CONST;
 void COLS; void ROWS;
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 const ROBOT_INPUTS = SITE_RECIPE_BY_ID.get('sr_build_robot').inputs;
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
-}
 
 function makeHarness({ credits = 100000, seed = 7 } = {}) {
   const bus = makeBus();

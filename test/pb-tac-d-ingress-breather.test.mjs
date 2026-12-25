@@ -20,8 +20,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { aiEncounter } from '../src/systems/aiEncounter.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
+import { DT, makeShipSpec, step, eventsOf } from './helpers/tacticalIngress.mjs';
 
-const DT = 1 / 60;
 const CLEARANCE_WU = 420;
 
 function makeHarness(seed = 0x74acd001, { withBudget = true } = {}) {
@@ -62,32 +62,6 @@ function makeHarness(seed = 0x74acd001, { withBudget = true } = {}) {
   return h;
 }
 
-function makeShipSpec({ team, x, z, role }) {
-  return {
-    type: 'ship',
-    alive: true,
-    collides: true,
-    radius: 12,
-    mass: 32,
-    pos: { x, z },
-    vel: { x: 0, z: 0 },
-    rot: 0,
-    team,
-    factionId: team === 0 ? 'faction_free' : 'faction_vael',
-    hull: 150,
-    hullMax: 150,
-    armorHp: 40,
-    armorMax: 40,
-    armorFlat: 2,
-    shield: 60,
-    shieldMax: 60,
-    cap: 100,
-    capMax: 100,
-    capRegen: 8,
-    data: { role, combatProfileId: 'combat_profile_standard_ship' },
-  };
-}
-
 function makeRockSpec({ x, z, radius }) {
   return {
     type: 'asteroid',
@@ -100,17 +74,6 @@ function makeRockSpec({ x, z, radius }) {
     rot: 0,
     data: { role: 'obstruction' },
   };
-}
-
-function step(h, ticks = 1) {
-  for (let i = 0; i < ticks; i++) {
-    h.core.preStep(DT, h.state);
-    h.aiEncounter.update(DT, h.state);
-  }
-}
-
-function eventsOf(h, name) {
-  return h.busEvents.filter((e) => e.event === name);
 }
 
 function issueWing(h) {

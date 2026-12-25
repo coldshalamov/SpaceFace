@@ -15,19 +15,15 @@
 
 import { hash32 } from './rng.js';
 import { normalizeLivingHull } from './livingHull.js';
-import { SHIPS } from '../data/ships.js';
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
-import { SECTORS } from '../data/sectors.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { FITTING_BY_ID } from '../data/fittings.js';
+import { SECTOR_BY_ID } from '../data/sectors.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { isRetiredSwarmRoom, SWARM_LADDER_ARENA_ORDER, SWARM_RETIRED_RULESET } from '../data/swarmLadder.js';
 import { SWARM_STAKE_BY_ID } from '../data/swarmStakes.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { SURVIVAL_MUTATOR_BY_ID } from '../data/survivalMutators.js';
 
-const HULL_IDS = new Set(SHIPS.map((ship) => ship.id));
-const FIT_IDS = new Set([...MODULES, ...WEAPONS].map((item) => item.id));
-const SECTOR_IDS = new Set(SECTORS.map((sector) => sector.id));
 
 const BLACK_BOX_MAX_SAMPLES = 480;
 const roundDec = (v, places) => { const f = 10 ** places; return Math.round(v * f) / f; };
@@ -63,14 +59,14 @@ export function normalizeBlackBoxTape(input) {
 export function normalizeRunShareWreck(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || (input.v !== 1 && input.v !== 2)
-    || !HULL_IDS.has(input.hullId) || !SECTOR_IDS.has(input.sectorId)
+    || !SHIP_BY_ID.has(input.hullId) || !SECTOR_BY_ID.has(input.sectorId)
     || !Number.isFinite(input.pos?.x) || !Number.isFinite(input.pos?.z)
     || !Array.isArray(input.loadout) || input.loadout.length > 64) return null;
   const slots = new Set();
   const loadout = [];
   for (const entry of input.loadout) {
     if (!Number.isInteger(entry?.slotIndex) || entry.slotIndex < 0 || entry.slotIndex >= 64
-      || slots.has(entry.slotIndex) || !FIT_IDS.has(entry.defId)) return null;
+      || slots.has(entry.slotIndex) || !FITTING_BY_ID.has(entry.defId)) return null;
     slots.add(entry.slotIndex);
     loadout.push({ slotIndex: entry.slotIndex, defId: entry.defId });
   }
@@ -346,7 +342,7 @@ function normalizeOrdinarySwarmShare(src) {
   const threats = src.q ?? src.swarmThreats ?? [];
   const lesson = src.o ?? src.openingLesson ?? false;
   if (!Number.isInteger(seed) || seed < 1 || seed > 0xffffffff || ruleset !== 'swarm'
-    || !HULL_IDS.has(hullId) || starterId !== `hull:${hullId}` || !Object.hasOwn(SWARM_STAKE_BY_ID, stake)
+    || !SHIP_BY_ID.has(hullId) || starterId !== `hull:${hullId}` || !Object.hasOwn(SWARM_STAKE_BY_ID, stake)
     || !SWARM_LADDER_ARENA_ORDER.includes(arenaId)
     || !Array.isArray(mutators) || mutators.some(id => typeof id !== 'string' || !Object.hasOwn(SURVIVAL_MUTATOR_BY_ID, id))
     || !Array.isArray(threats) || threats.includes('thin_purse') || normalizeThreatIds(threats).length !== threats.length

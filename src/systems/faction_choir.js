@@ -43,16 +43,20 @@ import {
   CHOIR_SITES,
 } from '../data/factions/choir.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { queryTypes } from '../core/entityQuery.js';
+import {
+  ledgerNumber as _num, ledgerCount as _int, ledgerObject as _obj, ledgerString as _str,
+  capRows as _capArr, capKeyed as _capKeyed, keepKeys as _keepKeys,
+} from './factionLedger.js';
+import { entityIndexFresh, queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 import { isScanDue } from '../core/runReset.js';
 import { hash32 } from '../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { makeShipEntitySpec } from './ships.js';
 import { isSwarmGlass } from '../ui/swarmGlass.js';
+import { distSqXZ } from '../core/math.js';
 
 const FACTION_ID = 'faction_choir';
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-const touching = (a, b) => dist2(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
+const touching = (a, b) => distSqXZ(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
 // Frozen: velOf hands this out for velocity reads — a write through it must
 // throw loudly, never silently poison every later read of a missing `vel`.
 const SPEED_ZERO = Object.freeze({ x: 0, z: 0 });
@@ -177,6 +181,14 @@ const RITES_BARKS = Object.freeze({
   heresyLapsed: 'The dissenter slipped the liturgy. The mark stands open no more.',
 });
 
+// These markers travel with the body from spawn to retirement, even when
+// the relic leaves its original sector. A bell can be mounted on any type.
+const CHOIR_BODY = registerEntityTag('choirBody', e => {
+  const d = e.data;
+  return d && (d.choirShrine === true || d.choirBell === true || d.choirPilgrim === true || d.carriedRelic === true);
+});
+const choirBodies = state => queryTagged(state, CHOIR_BODY);
+
 /** Crystal is a material, not a type — any body stamped crystalline answers the bell. */
 export function isCrystal(e) {
   const d = e && e.data;
@@ -185,45 +197,8 @@ export function isCrystal(e) {
     || d.asteroidType === 'ast_crystalline' || d.typeId === 'ast_crystalline';
 }
 
-// ── Normalization helpers ─────────────────────────────────────────────────────
-const _num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const _int = (v, d = 0) => Math.max(0, Math.floor(_num(v, d)));
-// Only a plain object is JSON-safe ledger state: a Map/Set/class instance would
-// accept normalizer writes as invisible properties and serialize to {} on save.
-const _obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)
-  && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null) ? v : {});
-const _str = (v, d = null) => (typeof v === 'string' && v ? v : d);
 /** A visit row the pilgrim is standing in right now — unevictable (see _capKeyed). */
 const _insideRow = (row) => !!(row && row.inside === true);
-
-/** Keep at most `max` array rows — drop the oldest so the ledger stays bounded. */
-function _capArr(arr, max) {
-  while (arr.length > max) arr.shift();
-  return arr;
-}
-
-/** Keep at most `max` keys in a keyed record — evict the lowest `at` stamps.
- *  Scalar rows (a bare simTime value, like paidLegs) rank by their own value.
- *  `exempt` rows are unevictable — a shrine the pilgrim is still inside must not
- *  lose its `inside` flag, or the next tick re-fires the crossing edge (stamp,
- *  tithe, leg, and circuit) without a real crossing. */
-function _capKeyed(obj, max, stampKey = 'at', exempt = null) {
-  const keys = Object.keys(obj);
-  if (keys.length <= max) return obj;
-  const rank = (k) => {
-    const v = obj[k];
-    return v && typeof v === 'object' ? _num(v[stampKey], 0) : _num(v, 0);
-  };
-  const drop = keys.filter((k) => !(exempt && exempt(obj[k])));
-  drop.sort((a, b) => rank(a) - rank(b));
-  let overflow = keys.length - max;
-  for (const k of drop) {
-    if (overflow <= 0) break;
-    delete obj[k];
-    overflow -= 1;
-  }
-  return obj;
-}
 
 /** One normalized blessing record: `until` a simTime, `yieldLeft` a credit pool.
  *  Normalizes in place — a caller holding a blessing row must keep the live one. */
@@ -260,12 +235,6 @@ const CHOIR_KEYS = new Set(['shatters', 'tribute', 'alarms', 'sacrilege',
   'sanctuary', 'offerings', 'offeringUnits', 'blessings', 'pilgrimage',
   'tithe', 'pilgrims', 'heresy', 'sites']);
 const SITES_KEYS = new Set(['down', 'relics']);
-
-/** Strip non-whitelist keys in place — identity preserved so held refs stay live. */
-function _keepKeys(row, keys) {
-  for (const k of Object.keys(row)) if (!keys.has(k)) delete row[k];
-  return row;
-}
 
 /**
  * Fresh serializable Choir record: shatter count, shrine tribute, the sacrilege
@@ -528,7 +497,7 @@ export const choirResonance = {
   _pulse(state, sourceId, pos, radius, humS, kind) {
     for (const e of state.entityList) {
       if (!e || e.alive === false || !isCrystal(e)) continue;
-      if (dist2(e.pos, pos) <= radius * radius) this._hum(e, state.simTime, humS);
+      if (distSqXZ(e.pos, pos) <= radius * radius) this._hum(e, state.simTime, humS);
     }
     this.bus.emit('choir:bellPulse', {
       kind, sourceId, pos: { x: pos.x, z: pos.z }, radius,
@@ -545,9 +514,8 @@ export const choirResonance = {
     const list = state.entityList;
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i];
-      if (!e || e.alive === false || !isCrystal(e) || e.data.choirShattered === true) continue;
-      const humAt = e.data.choirHumAt;
-      if (!Number.isFinite(humAt)) continue;
+      const humAt = e?.data?.choirHumAt;
+      if (!Number.isFinite(humAt) || e.alive === false || e.data.choirShattered === true || !isCrystal(e)) continue;
       const dur = Number(e.data.choirHumDur) || CHOIR_BELLS.humDurationS;
       if (state.simTime < humAt + dur) continue;
       const c = ensureChoirState(state);
@@ -566,7 +534,7 @@ export const choirResonance = {
       // The chain: a shattering crystal hums any crystal close enough to hear it.
       for (const n of state.entityList) {
         if (!n || n.alive === false || n.id === e.id || !isCrystal(n)) continue;
-        if (dist2(n.pos, pos) <= CHOIR_BELLS.chainRadius * CHOIR_BELLS.chainRadius) {
+        if (distSqXZ(n.pos, pos) <= CHOIR_BELLS.chainRadius * CHOIR_BELLS.chainRadius) {
           this._hum(n, state.simTime, CHOIR_BELLS.chainHumS);
         }
       }
@@ -579,6 +547,8 @@ export const choirResonance = {
 
   // ── Bells (E-23) ───────────────────────────────────────────────────────────────
   _tickBells(state) {
+    if (!this._pulseAt.size && !this._bellSpoke.size && entityIndexFresh(state)
+        && state.entityIndex.byTag.get(CHOIR_BODY)?.size === 0) return;
     for (const e of state.entityList) {
       if (!e) continue;
       // A dead bell's throttle row is dead weight — prune it as it is seen, and
@@ -604,18 +574,12 @@ export const choirResonance = {
   },
 
   // ── The Carried Relic (E-22) ───────────────────────────────────────────────────
-  _tickRelics(state) {
-    const c = ensureChoirState(state);
+  _tickRelics(state, c = ensureChoirState(state)) {
     // The Vigil blessing and the sanctuary mark both still the report — a
     // consecrated casing does not tell the shrine where you are.
-    const muted = this._relicMuted(state);
-    // Type lanes (payloads outer, asteroid/wreck/debris crack, stations
-    // shrine) still filter by their original predicates inside. Ping/hunt
-    // keep the direct walk: no type lane supersets faction_choir stamps.
-    // Crack/station gathers inline per relic — at most one relic per run
-    // (one CHOIR_SITES row, latched), so counts match sharing them.
-    for (const relic of queryTypes(state, 'payload', [], 'list')) {
-      if (!relic || relic.alive === false || relic.data?.carriedRelic !== true) continue;
+    const muted = this._relicMuted(state, c);
+    for (const relic of choirBodies(state)) {
+      if (relic.type !== 'payload' || relic.data?.carriedRelic !== true) continue;
       const rd = relic.data;
       // Crack first: a hard enough meeting with a solid body opens the casing.
       if (rd.casingCracked !== true) {
@@ -631,7 +595,7 @@ export const choirResonance = {
       // Shrine reach: it pings the carrier's position to every Choir ship.
       const shrine = this._nearestShrine(state, relic.pos, queryTypes(state, 'station', [], 'list'));
       if (!shrine) continue;
-      const d2shrine = dist2(relic.pos, shrine.pos);
+      const d2shrine = distSqXZ(relic.pos, shrine.pos);
       if (rd.casingCracked !== true && !muted) {
         if (d2shrine <= CHOIR_CARRIED_RELIC.pingRadius ** 2
             && state.simTime >= (rd.lastPingAt ?? -Infinity) + CHOIR_CARRIED_RELIC.pingPeriodS) {
@@ -671,7 +635,7 @@ export const choirResonance = {
     let best = null, bestD = Infinity;
     for (const e of shrines || state.entityList) {
       if (!e || e.alive === false || e.data?.choirShrine !== true) continue;
-      const d = dist2(e.pos, pos);
+      const d = distSqXZ(e.pos, pos);
       if (d < bestD) { bestD = d; best = e; }
     }
     return best;
@@ -679,6 +643,7 @@ export const choirResonance = {
 
   // ── Bell Head: whatever your Line slams rings ──────────────────────────────────
   _bellHeads(state) {
+    if (!this._ringAt.size && entityIndexFresh(state) && state.entityIndex.byTag.get('lineHead')?.size === 0) return;
     for (const holder of state.entityList) {
       if (!holder) continue;
       if (holder.alive === false) { this._ringAt.delete(holder.id); continue; }
@@ -718,11 +683,7 @@ export const choirResonance = {
 
   /** Every live shrine body in the sector. */
   _shrines(state) {
-    const out = [];
-    for (const e of state.entityList) {
-      if (e && e.alive !== false && e.data?.choirShrine === true) out.push(e);
-    }
-    return out;
+    return choirBodies(state).filter(e => e.data?.choirShrine === true);
   },
 
   /**
@@ -738,18 +699,18 @@ export const choirResonance = {
 
   /** A standing in force right now, or 'none'. Lazy read: an expired standing
    *  counts as 'none' even before the decayed row is swept. */
-  _standing(state) {
-    const s = ensureChoirState(state).sanctuary;
+  _standing(state, c = ensureChoirState(state)) {
+    const s = c.sanctuary;
     return s.standing !== 'none' && state.simTime < s.until ? s.standing : 'none';
   },
 
   /** The relic is quiet while the Vigil or the sanctuary mark holds. */
-  _relicMuted(state) {
-    return this._blessingActive(state, 'vigil') || this._standing(state) === 'marked';
+  _relicMuted(state, c = ensureChoirState(state)) {
+    return this._blessingActive(state, 'vigil', c) || this._standing(state, c) === 'marked';
   },
 
-  _blessingActive(state, kind) {
-    const b = ensureChoirState(state).blessings[kind];
+  _blessingActive(state, kind, c = ensureChoirState(state)) {
+    const b = c.blessings[kind];
     return !!(b && state.simTime < b.until);
   },
 
@@ -767,8 +728,7 @@ export const choirResonance = {
   },
 
   /** Expire blessings whose `until` has passed — once each. */
-  _tickBlessings(state) {
-    const c = ensureChoirState(state);
+  _tickBlessings(state, c = ensureChoirState(state)) {
     for (const kind in c.blessings) {
       const b = c.blessings[kind];
       if (!b || state.simTime < b.until) continue;
@@ -809,8 +769,7 @@ export const choirResonance = {
 
   // ── Sanctuary: stamps, legs, circuits, tithe, the mend ───────────────────────
 
-  _tickSanctuary(state, dt) {
-    const c = ensureChoirState(state);
+  _tickSanctuary(state, dt, c = ensureChoirState(state)) {
     const s = c.sanctuary;
     // Standing decay: a spent mark or a served banishment returns to 'none'.
     if (s.standing !== 'none' && state.simTime >= s.until) {
@@ -824,7 +783,7 @@ export const choirResonance = {
       const key = this._shrineKey(shrine);
       const pg = c.pilgrimage;
       const v = pg.visits[key] || (pg.visits[key] = { at: -1, inside: false, n: 0 });
-      const inside = dist2(player.pos, shrine.pos) <= r2;
+      const inside = distSqXZ(player.pos, shrine.pos) <= r2;
       const crossing = inside && !v.inside;
       // The edge latches before it speaks: a listener that re-enters this tick
       // while the crossing events fly must already read `inside` true, or the
@@ -907,7 +866,7 @@ export const choirResonance = {
         pg.lastCircuitSeq = seq;
         for (const sh of shrines) {
           const k = this._shrineKey(sh);
-          if (player && dist2(player.pos, sh.pos) <= r2) {
+          if (player && distSqXZ(player.pos, sh.pos) <= r2) {
             // The closing stamp's seq, so this kept row cannot count toward
             // the circuit it just closed.
             pg.visits[k] = { at: state.simTime, inside: true, n: 1, seq };
@@ -993,18 +952,17 @@ export const choirResonance = {
    * Bell; the choir consumes them and answers with a blessing tiered by the
    * offering's size.
    */
-  _tickOfferings(state) {
-    const c = ensureChoirState(state);
+  _tickOfferings(state, c = ensureChoirState(state)) {
     const player = this._player(state);
     const r2shrine = CHOIR_RITES.offeringRadiusShrine ** 2;
     const r2bell = CHOIR_RITES.offeringRadiusBell ** 2;
     // Altars are scanned once per tick, not once per pod: the shrine list and the
     // live bell list are the same for every candidate.
-    const altars = this._shrines(state);
-    const bells = [];
-    for (const b of state.entityList) {
-      if (b && b.alive !== false && b.data?.choirBell === true) bells.push(b);
-    }
+    const sites = choirBodies(state);
+    if (!sites.length) return;
+    const altars = sites.filter(e => e.data?.choirShrine === true);
+    const bells = sites.filter(e => e.data?.choirBell === true);
+    if (!altars.length && !bells.length) return;
     let consumed = 0;
     for (const pod of state.entityList) {
       if (consumed >= CHOIR_RITES.offeringMaxPerTick) break;
@@ -1019,11 +977,11 @@ export const choirResonance = {
       // Near a shrine, or near a Bell — both are altars.
       let near = null;
       for (const sh of altars) {
-        if (dist2(pod.pos, sh.pos) <= r2shrine) { near = sh; break; }
+        if (distSqXZ(pod.pos, sh.pos) <= r2shrine) { near = sh; break; }
       }
       if (!near) {
         for (const b of bells) {
-          if (dist2(pod.pos, b.pos) <= r2bell) { near = b; break; }
+          if (distSqXZ(pod.pos, b.pos) <= r2bell) { near = b; break; }
         }
       }
       if (!near) continue;
@@ -1063,7 +1021,7 @@ export const choirResonance = {
     const c = ensureChoirState(state);
     const b = c.blessings.chorister;
     const player = this._player(state);
-    if (!player || dist2(player.pos, pos) > CHOIR_RITES.choristerRadius ** 2) return;
+    if (!player || distSqXZ(player.pos, pos) > CHOIR_RITES.choristerRadius ** 2) return;
     const grant = Math.min(CHOIR_RITES.choristerPerShatterCr, Math.max(0, b.yieldLeft || 0));
     if (grant <= 0) return;
     b.yieldLeft -= grant;
@@ -1161,8 +1119,7 @@ export const choirResonance = {
 
   // ── Pilgrims: the bounded procession ─────────────────────────────────────────
 
-  _tickPilgrims(state, dt) {
-    const c = ensureChoirState(state);
+  _tickPilgrims(state, dt, c = ensureChoirState(state)) {
     const pl = c.pilgrims;
     const sectorId = _str(state.world && state.world.currentSectorId);
     if (pl.sectorId !== sectorId) {
@@ -1179,8 +1136,8 @@ export const choirResonance = {
     // spawn-gated below pilgrimMaxLive, so membership is a short scan of the
     // bodies just collected — no per-tick Set or keys array while flying.
     const pilgrims = [];
-    for (const e of state.entityList) {
-      if (!e || e.alive === false || e.data?.choirPilgrim !== true) continue;
+    for (const e of choirBodies(state)) {
+      if (e.data?.choirPilgrim !== true) continue;
       pilgrims.push({ e, key: `${e.id}:${occupantGenerationOf(e) ?? 'x'}` });
     }
     for (const key in pl.live) {
@@ -1223,16 +1180,16 @@ export const choirResonance = {
         delete pl.live[key];
         continue;
       }
-      const d2dest = dist2(e.pos, dest.pos);
+      const d2dest = distSqXZ(e.pos, dest.pos);
       // The request: come close and the pilgrim asks you to walk the leg.
       if (!rec.requested && player
-          && dist2(e.pos, player.pos) <= CHOIR_RITES.pilgrimHailRadius ** 2) {
+          && distSqXZ(e.pos, player.pos) <= CHOIR_RITES.pilgrimHailRadius ** 2) {
         rec.requested = true;
         this.bus.emit('comms:log', { text: RITES_BARKS.pilgrimHail, speaker: rec.name });
       }
       // Escort accrues while you fly the last leg beside them.
       if (player && d2dest > CHOIR_RITES.pilgrimArriveRadius ** 2
-          && dist2(e.pos, player.pos) <= CHOIR_RITES.pilgrimEscortRadius ** 2) {
+          && distSqXZ(e.pos, player.pos) <= CHOIR_RITES.pilgrimEscortRadius ** 2) {
         rec.escortT += dt;
       }
       if (d2dest <= CHOIR_RITES.pilgrimArriveRadius ** 2) {
@@ -1395,8 +1352,7 @@ export const choirResonance = {
     return mark;
   },
 
-  _tickHeresy(state, dt) {
-    const c = ensureChoirState(state);
+  _tickHeresy(state, dt, c = ensureChoirState(state)) {
     const h = c.heresy;
     if (h.nextAt < 0) h.nextAt = state.simTime + CHOIR_RITES.heresyFirstMarkDelayS;
     const shrines = this._shrines(state);
@@ -1479,7 +1435,7 @@ export const choirResonance = {
   _marchHeretic(state, e, dt) {
     const d = e.data && e.data.hereticFlee;
     if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
-    if (dist2(e.pos, d) <= 100 * 100) {
+    if (distSqXZ(e.pos, d) <= 100 * 100) {
       // Re-extend the drift the same way out — it never stops running. A body
       // parked exactly on the point has no bearing to extend (len 0 re-extends
       // to the same spot forever): fall back to a stable per-id heading so the
@@ -1553,7 +1509,7 @@ export const choirResonance = {
    * next visit at the same seeded spot); a slain one stays down for `reraiseS`. The
    * relic is minted once per run and is persistent so it can be carried away.
    */
-  _tickSites(state) {
+  _tickSites(state, c = ensureChoirState(state)) {
     const sectorId = _str(state.world && state.world.currentSectorId);
     const table = sectorId && Object.prototype.hasOwnProperty.call(CHOIR_SITES.sectors, sectorId)
       ? CHOIR_SITES.sectors[sectorId] : null;
@@ -1561,7 +1517,6 @@ export const choirResonance = {
     if (this._siteSector === sectorId && !isScanDue(state.simTime, this._siteScanAt, CHOIR_SITES.scanGapS)) return;
     this._siteSector = sectorId;
     this._siteScanAt = state.simTime + CHOIR_SITES.scanGapS;
-    const c = ensureChoirState(state);
     const live = new Set();
     for (const e of state.entityList) {
       if (e && e.alive !== false && typeof e.data?.choirSiteId === 'string') live.add(e.data.choirSiteId);
@@ -1635,20 +1590,20 @@ export const choirResonance = {
   },
 
   update(dt, state) {
-    ensureChoirState(state);
-    if (state.mode === 'flight') this._tickSites(state);
+    const c = ensureChoirState(state);
+    if (state.mode === 'flight') this._tickSites(state, c);
     this._tickBells(state);
     this._shatterCrystal(state, dt);
     this._bellHeads(state);
-    this._tickBlessings(state);
+    this._tickBlessings(state, c);
     // Sector-scale rites only move while the player is flying: a heresy mark
     // must never lapse with zero player agency because the player was docked.
     if (state.mode !== 'flight') return;
-    this._tickRelics(state);
-    this._tickSanctuary(state, dt);
-    this._tickOfferings(state);
-    this._tickPilgrims(state, dt);
-    this._tickHeresy(state, dt);
+    this._tickRelics(state, c);
+    this._tickSanctuary(state, dt, c);
+    this._tickOfferings(state, c);
+    this._tickPilgrims(state, dt, c);
+    this._tickHeresy(state, dt, c);
   },
 };
 

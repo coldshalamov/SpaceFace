@@ -1,8 +1,7 @@
 import { OUTFITS, SALVAGE_PIECES, SALVAGE_SITUATIONS, SALVAGE_OUTFITS_LIMITS as L,
   bodyKey, crewKey, situation, SALVAGE_YARDS, distrustsPlayer } from './catalog.js';
+import { jsonClone, isPlainObject } from '../../core/jsonTree.js';
 
-const clone = value => JSON.parse(JSON.stringify(value));
-const plain = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const finite = (n, fallback = 0, max = 1e7) => Number.isFinite(n) ? Math.max(-max, Math.min(max, n)) : fallback;
 const positive = (n, max = 1e9) => Math.max(0, finite(n, 0, max));
 const integer = (n, max = 1e9) => Math.trunc(positive(n, max));
@@ -68,22 +67,22 @@ export function makeSalvageMeeting({ id, sectorId, anchor, variant, now = 0, mem
 /** Whitelist restore. Entity IDs are runtime-only; stable keys reconstruct/adopt originals. */
 export function normalizeSalvageOutfits(raw) {
   const out = freshSalvageOutfits();
-  if (!plain(raw) || raw.schema !== 1) return out;
+  if (!isPlainObject(raw) || raw.schema !== 1) return out;
   for (const crew of OUTFITS) {
     const src = raw.memory?.[crew.id];
-    if (!plain(src)) continue;
+    if (!isPlainObject(src)) continue;
     const mem = out.memory[crew.id];
     for (const k of ['helped', 'kept', 'cheated']) mem[k] = integer(src[k], 100000);
-    mem.events = (Array.isArray(src.events) ? src.events : []).filter(e => plain(e)
+    mem.events = (Array.isArray(src.events) ? src.events : []).filter(e => isPlainObject(e)
       && safeId(e.id, 240) && safeId(e.meetingId) && ['helped', 'kept', 'cheated'].includes(e.kind))
       .slice(-L.memoryEvents).map(e => ({ id: e.id, meetingId: e.meetingId, kind: e.kind,
         cause: ['player_damage', 'promise_broken', 'split_kept', 'three_way_kept', 'three_way_broken', 'cooperate', 'rescue'].includes(e.cause) ? e.cause : e.kind,
         at: positive(e.at) }));
     mem.lastEvent = mem.events.length ? mem.events[mem.events.length - 1] : null;
   }
-  if (!plain(raw.meetings)) return out;
+  if (!isPlainObject(raw.meetings)) return out;
   for (const [id, src] of Object.entries(raw.meetings).slice(0, L.meetings)) {
-    if (!safeId(id) || !plain(src) || src.id !== id || !safeId(src.sectorId) || !SALVAGE_YARDS[src.sectorId]
+    if (!safeId(id) || !isPlainObject(src) || src.id !== id || !safeId(src.sectorId) || !SALVAGE_YARDS[src.sectorId]
       || !SALVAGE_SITUATIONS.some(s => s.id === src.variant)) continue;
     const m = makeSalvageMeeting({ id, sectorId: src.sectorId, anchor: src.anchor,
       variant: src.variant, now: positive(src.createdAt), memory: out.memory });
@@ -92,7 +91,7 @@ export function normalizeSalvageOutfits(raw) {
     for (const def of SALVAGE_PIECES) {
       const b = src.bodies?.[def.id], row = m.bodies[def.id];
       // Missing or mismatched body records fail closed; they never refill a source.
-      if (!plain(b) || b.key !== row.key || !bodyStates.has(b.status)) { row.status = 'destroyed'; row.pool = {}; continue; }
+      if (!isPlainObject(b) || b.key !== row.key || !bodyStates.has(b.status)) { row.status = 'destroyed'; row.pool = {}; continue; }
       row.status = b.status; row.claim = claims.has(b.claim) ? b.claim : null;
       row.pos = point(b.pos, row.pos); row.vel = point(b.vel); row.rot = finite(b.rot);
       row.angVel = finite(b.angVel, 0, 20); row.hull = positive(b.hull, def.hull);
@@ -105,7 +104,7 @@ export function normalizeSalvageOutfits(raw) {
     }
     for (const def of OUTFITS) {
       const c = src.crews?.[def.id], row = m.crews[def.id];
-      if (!plain(c) || c.key !== row.key) { row.status = 'destroyed'; continue; }
+      if (!isPlainObject(c) || c.key !== row.key) { row.status = 'destroyed'; continue; }
       row.status = crewStates.has(c.status) ? c.status : 'idle';
       row.pos = point(c.pos, row.pos); row.vel = point(c.vel); row.rot = finite(c.rot);
       row.angVel = finite(c.angVel, 0, 20); row.hull = positive(c.hull, 10000);
@@ -118,14 +117,14 @@ export function normalizeSalvageOutfits(raw) {
       row.repairHold = c.repairHold === true;
       row.learnedMassLimit = c.learnedMassLimit === true;
     }
-    if (plain(src.receipts)) for (const [key, receipt] of Object.entries(src.receipts).slice(0, 24)) {
-      if (safeId(key, 240) && key.startsWith(`${id}:`) && plain(receipt)) {
+    if (isPlainObject(src.receipts)) for (const [key, receipt] of Object.entries(src.receipts).slice(0, 24)) {
+      if (safeId(key, 240) && key.startsWith(`${id}:`) && isPlainObject(receipt)) {
         m.receipts[key] = { id: key, amount: positive(receipt.amount, 10000), at: positive(receipt.at),
           kind: String(receipt.kind || 'delivery').slice(0, 32) };
       }
     }
     const a = src.agreement;
-    if (plain(a) && ['split', 'cooperate', 'rescue', 'three_way'].includes(a.type)
+    if (isPlainObject(a) && ['split', 'cooperate', 'rescue', 'three_way'].includes(a.type)
       && ['active', 'complete', 'broken'].includes(a.status)) {
       m.agreement = { type: a.type, status: a.status, crewId: a.type === 'rescue' ? 'latch' : 'keel',
         pieceId: a.type === 'rescue' ? 'core' : 'frame', acceptedAt: positive(a.acceptedAt),
@@ -149,4 +148,4 @@ export function restoreSalvageOutfits(data, registry) {
   return true;
 }
 
-export const cloneSalvageOutfits = clone;
+export const cloneSalvageOutfits = jsonClone;

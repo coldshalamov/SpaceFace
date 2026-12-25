@@ -10,10 +10,10 @@ import { hullEnvelopeWu, resolveCollisionProxyManifest, proxyOuterRadiusWu } fro
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
 import { worldRecordCandidates, entityIndexLaneVersion } from './livingWorldViews.js';
+import { jsonClone } from '../core/jsonTree.js';
 const C = CHARON_SUPPLY,
   CLAIM = 'charon_colony_supply';
 const whole = x => Number.isSafeInteger(x) && x >= 0;
-const clone = x => JSON.parse(JSON.stringify(x));
 const receipts = new WeakSet(),
   deathProof = new WeakMap(),
   leafLives = new WeakMap(),
@@ -206,7 +206,7 @@ export function normalizeCharonSupply(value) {
     ids.add(r.id);
     total += r.original;
   }
-  return total === C.quantity ? clone(value) : null;
+  return total === C.quantity ? jsonClone(value) : null;
 }
 function manifest(e, b, n) {
   return {

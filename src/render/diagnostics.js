@@ -23,6 +23,8 @@
 //
 // No THREE import: this module only reads a passed-in renderer and uses typed arrays.
 
+import { numberOr } from '../core/math.js';
+
 const RING_N = 180; // ~3s of history at 60fps; sized for a stable p95 without per-frame churn
 
 /**
@@ -160,10 +162,10 @@ export function installDiagnostics(renderer, opts = {}) {
     }
 
     // Pull optional gameplay counters (only if a getter was provided).
-    if (typeof opts.particles === 'function') counts.particles = num(opts.particles());
-    if (typeof opts.sprites === 'function') counts.sprites = num(opts.sprites());
-    if (typeof opts.entities === 'function') counts.entities = num(opts.entities());
-    if (typeof opts.lights === 'function') counts.lights = num(opts.lights());
+    if (typeof opts.particles === 'function') counts.particles = numberOr(opts.particles());
+    if (typeof opts.sprites === 'function') counts.sprites = numberOr(opts.sprites());
+    if (typeof opts.entities === 'function') counts.entities = numberOr(opts.entities());
+    if (typeof opts.lights === 'function') counts.lights = numberOr(opts.lights());
 
     // Overlay: throttled DOM write (~OVERLAY_HZ), only when visible.
     if (overlayOn) {
@@ -246,7 +248,6 @@ export function installDiagnostics(renderer, opts = {}) {
 }
 
 // coerce a getter result to a finite number (getters may return undefined before systems are up)
-function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
 function safeObject(v) { return v && typeof v === 'object' ? v : {}; }
 
 // ARCHITECTURE §9 naming convenience — keep a capitalized alias available too.

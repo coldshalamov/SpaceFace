@@ -76,6 +76,7 @@
 //      correction. `combat:tumbled` adds a precession wobble to the same child channel so a hull
 //      the solver IS turning over reads as a body rolling, never a static mannequin.
 
+import { clamp01, clamp } from '../core/math.js';
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
 import {
@@ -95,7 +96,7 @@ import { WINDUP_POSES, WINDUP_TAIL_S, windupCharge, windupPose } from './windupP
 import { SEAT_LEVEL_S, wreckIsSeated } from './haulPresentation.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { clampSlideAgainstHulls, deathSlideOffset, DEATH_SLIDE_S } from './deathSlide.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { gunFamilyOf } from '../data/gunFamilies.js';
 import { GOD_RANK_TOTAL, swarmRankTotal } from '../data/swarmRanks.js';
 import {
@@ -319,14 +320,6 @@ function wrapAngle(a) {
   let res = (a + Math.PI) % (Math.PI * 2);
   if (res < 0) res += Math.PI * 2;
   return res - Math.PI;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
 }
 
 /**
@@ -561,7 +554,6 @@ function hitReactionFor(weaponId, damageType) {
 // Weapon metadata is data-driven (no hardcoded ids): the reaction reads authored mass, damage
 // reference and delivered impulse from the same table the gun fires from. Uniques fall back to
 // their base hardware for any field they do not override.
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 function weaponEntry(weaponId) {
   return weaponId == null ? null : WEAPON_BY_ID.get(String(weaponId)) || null;

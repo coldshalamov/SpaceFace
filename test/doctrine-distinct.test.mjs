@@ -4,9 +4,11 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
-import { CombatDoctrineRuntime, IDENTITY_OWNED_RANGE_DOCTRINES } from '../src/ai/combatDoctrine.js';
+import { IDENTITY_OWNED_RANGE_DOCTRINES } from '../src/ai/combatDoctrine.js';
 import { normalizeFactionBehaviorProfile } from '../src/ai/factionBehavior.js';
-import { SquadCommander } from '../src/ai/squad.js';
+import {
+  summarize, axisDistances, exerciseProductionConsumers, writeDoctrineAudit,
+} from '../scripts/sim-doctrine-audit.mjs';
 import { hash32 } from '../src/core/rng.js';
 import { sampleFactionBehavior } from '../src/data/factionDoctrines.js';
 import { FACTION_KITS } from '../src/data/factions/index.js';
@@ -14,7 +16,6 @@ import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 
 const SEED = 0xd1_47a;
 const SAMPLE_COUNT = 64;
-const FORMATIONS = Object.freeze(['line', 'ring', 'wedge']);
 const TOLERANCE = Object.freeze({
   pursuit: 0.04,
   preferredRange: 0.04,
@@ -37,12 +38,12 @@ test('all 14 registered faction kits produce deterministic, complete doctrine sa
 });
 
 test('no live faction pair is within tolerance on pursuit, range, formation, and retreat', () => {
-  const profiles = FACTION_KITS.map((kit) => summarize(kit.id));
+  const profiles = FACTION_KITS.map(summarize);
   for (let leftIndex = 0; leftIndex < profiles.length; leftIndex++) {
     for (let rightIndex = leftIndex + 1; rightIndex < profiles.length; rightIndex++) {
       const left = profiles[leftIndex];
       const right = profiles[rightIndex];
-      const distance = distances(left, right);
+      const distance = axisDistances(left, right);
       assert.equal(Object.entries(TOLERANCE).every(([axis, tolerance]) => distance[axis] <= tolerance), false,
         `${left.factionId} and ${right.factionId} are indistinguishable: ${JSON.stringify(distance)}`);
     }
@@ -53,46 +54,17 @@ test('the production squad and combat-doctrine consumers expose each sampled pro
   for (const [index, kit] of FACTION_KITS.entries()) {
     const profile = normalizeFactionBehaviorProfile(sampleFactionBehavior(kit.id, SEED, 1)[0]);
     assert.ok(profile, `${kit.id} must expose a complete profile to tactical consumers`);
-    const entityId = index + 10;
-    const squadId = `doctrine_audit_${kit.id}`;
-    const commander = new SquadCommander({ seed: SEED });
-    commander.registerSquad({
-      id: squadId,
-      faction: kit.id,
-      doctrine: 'balanced',
-      formation: 'line',
-      factionBehavior: profile,
-      members: [{
-        id: entityId,
-        capabilities: ['drive', 'weapon', 'sensor', 'ranged', 'disable'],
-        combatDoctrineId: profile.combatDoctrineId,
-      }],
-    });
-
-    const ready = commander.update(squadId, 100, new Map([[entityId, perception(entityId, profile, 0.99)]]));
-    assert.equal(ready.directives.get(entityId).formation.kind, profile.liveFormation,
-      `${kit.id} live formation must reach the squad directive`);
-    const retreat = commander.update(squadId, 101, new Map([[
-      entityId,
-      perception(entityId, profile, Math.max(0, profile.retreatHullFraction - 0.01)),
-    ]]));
-    assert.equal(retreat.tactic, 'fighting_retreat', `${kit.id} retreat threshold must reach squad selection`);
-
-    const combat = new CombatDoctrineRuntime({ seed: SEED }).update({
-      tick: 100,
-      entityId,
-      doctrineId: profile.combatDoctrineId,
-      perception: perception(entityId, profile, 0.99),
-      directive: ready.directives.get(entityId),
-    });
+    const { squadFormation, squadRetreat, combatRange } = exerciseProductionConsumers(kit.id, profile, index + 10);
+    assert.equal(squadFormation, profile.liveFormation, `${kit.id} live formation must reach the squad directive`);
+    assert.equal(squadRetreat, 'fighting_retreat', `${kit.id} retreat threshold must reach squad selection`);
     // Identity doctrines own their engagement band (IDENTITY_OWNED_RANGE_DOCTRINES): the
     // doctrine's staged band intentionally replaces the faction's sampled range, so the wiring
     // check only applies to doctrines that consume the profile value.
     if (IDENTITY_OWNED_RANGE_DOCTRINES.has(profile.combatDoctrineId)) {
-      assert(Number.isFinite(combat.preferredRange) && combat.preferredRange > 0,
+      assert(Number.isFinite(combatRange) && combatRange > 0,
         `${kit.id} identity doctrine must still emit an authored engagement band`);
     } else {
-      assert.equal(combat.preferredRange, profile.preferredRange,
+      assert.equal(combatRange, profile.preferredRange,
         `${kit.id} preferred range must reach the combat doctrine runtime`);
     }
   }
@@ -150,89 +122,9 @@ test('the doctrine audit writes byte-identical durable evidence for the same see
   });
   assert.equal(existsSync(EVIDENCE_PATH), true, 'the audit must write its durable .devshots report');
   const first = readFileSync(EVIDENCE_PATH, 'utf8');
-  execFileSync(process.execPath, ['scripts/sim-doctrine-audit.mjs'], {
-    cwd: resolve('.'),
-    encoding: 'utf8',
-    maxBuffer: 4 * 1024 * 1024,
-  });
+  // Compare a fresh process with an in-process run after other AI tests.
+  rmSync(EVIDENCE_PATH);
+  writeDoctrineAudit();
   const replay = readFileSync(EVIDENCE_PATH, 'utf8');
   assert.equal(replay, first, 'same-seed audit reports must serialize byte-identically');
 });
-
-function summarize(factionId) {
-  const rows = sampleFactionBehavior(factionId, SEED, SAMPLE_COUNT)
-    .map((row) => normalizeFactionBehaviorProfile(row));
-  assert.equal(rows.length, SAMPLE_COUNT, `${factionId} must be auditable`);
-  assert.equal(rows.every(Boolean), true, `${factionId} must expose complete live fields`);
-  const formations = Object.fromEntries(FORMATIONS.map((formation) => [formation, 0]));
-  for (const row of rows) formations[row.liveFormation]++;
-  return {
-    factionId,
-    pursuit: mean(rows.map((row) => row.pursuitCommitment)),
-    preferredRange: mean(rows.map((row) => row.preferredRange)),
-    formations: Object.fromEntries(FORMATIONS.map((formation) => [formation, formations[formation] / rows.length])),
-    retreat: mean(rows.map((row) => row.retreatHullFraction)),
-  };
-}
-
-function distances(left, right) {
-  const formationDelta = FORMATIONS.reduce((sum, formation) => (
-    sum + Math.abs(left.formations[formation] - right.formations[formation])
-  ), 0) / 2;
-  return {
-    pursuit: Math.abs(left.pursuit - right.pursuit),
-    preferredRange: Math.abs(left.preferredRange - right.preferredRange) / 600,
-    liveFormation: formationDelta,
-    retreat: Math.abs(left.retreat - right.retreat),
-  };
-}
-
-function mean(values) {
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
-
-function perception(entityId, profile, hullFraction) {
-  return {
-    self: {
-      id: entityId,
-      team: 1,
-      pos: { x: 0, z: 0 },
-      vel: { x: 0, z: 0 },
-      rot: 0,
-      radius: 12,
-      hullFraction,
-      energyFraction: 1,
-      heatFraction: 0,
-      disabled: false,
-      tethered: false,
-      capabilities: ['drive', 'weapon', 'sensor', 'ranged', 'disable'],
-      activity: { kind: 'attack_run', reason: 'doctrine_audit', startedTick: 0 },
-      roe: 'weapons_free',
-      combatDoctrineId: profile.combatDoctrineId,
-      factionBehavior: profile,
-    },
-    contacts: [{
-      id: 1,
-      kind: 'ship',
-      team: 0,
-      classification: 'ship',
-      pos: { x: 700, z: 0 },
-      vel: { x: 0, z: 0 },
-      radius: 12,
-      alive: true,
-      valid: true,
-      visible: true,
-      confidence: 1,
-      threat: 0.9,
-      hostile: true,
-      tethered: false,
-      disabled: false,
-      operationalMassBand: 'medium',
-      mobilityBand: 'medium',
-      cargoBand: 'valuable',
-      tetherabilityBand: 'good',
-      tags: [],
-    }],
-    events: [],
-  };
-}

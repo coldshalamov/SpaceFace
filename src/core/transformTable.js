@@ -28,7 +28,7 @@
 // The solver's own writeback calls `notePoseWriteback`: it lists the slot for the pose-dirty pass
 // but does not add it to the world log, and a writeback that lands over a logged world write marks
 // that entry as writeback so the owner does not wake itself from its own solver pose.
-import { SimVector3, bindEntityLife, retireEntityLife } from './entity.js';
+import { SimVector3 } from './entity.js';
 
 export const FIELD_NAMES = ['pos', 'prevPos', 'vel'];
 const COLUMN_COUNT = FIELD_NAMES.length * 3 + 1; // + entityId column
@@ -55,11 +55,8 @@ export class TransformTable {
     this.poseLogOverflow = false;
     this.poseWriteback = new Uint8Array(capacity);
     this._slotGen = new Uint32Array(capacity);
-    this._bound = new WeakMap(); // entity -> slot generation * capacity + slot
+    this._bound = new WeakMap(); // entity -> last bound slot, checked against _owners
     this._owners = new Array(capacity);
-    // A body, not its recyclable id, identifies one generation. Only pending
-    // deaths are retained here, including a defeated pilot until respawn.
-    this.deaths = new Set();
     if (slots) {
       // Native tables already have an allocator and a spawn-order list.
       this._next = slots.next;
@@ -120,7 +117,6 @@ export class TransformTable {
   }
 
   // Reuse the JS columns after a load just as the native allocator does.
-  // A retained receipt must not hold the previous world's whole death set.
   clear() {
     for (const s of this) {
       this._retireSlot(s);
@@ -147,20 +143,18 @@ export class TransformTable {
   }
 
   /** Record that `entity` owns slot `s`, whatever vectors it holds later. */
-  bind(entity, s, entityId, alive = entity.alive) {
+  bind(entity, s, entityId) {
     if (this._owners[s] === entity) return;
     if (this._owners[s]) throw new Error('Transform slot already bound');
     this.entityIds[s] = entityId;
-    bindEntityLife(entity, this.deaths, alive);
     this._owners[s] = entity;
-    this._bound.set(entity, this._slotGen[s] * this.capacity + s);
+    this._bound.set(entity, s);
   }
   /** The slot bound to `entity`: undefined if never bound, -1 if that slot has since been freed. */
   slotOfEntity(entity) {
-    const key = this._bound.get(entity);
-    if (key === undefined) return undefined;
-    const s = key % this.capacity;
-    return key === this._slotGen[s] * this.capacity + s ? s : -1;
+    const s = this._bound.get(entity);
+    if (s === undefined) return undefined;
+    return this._owners[s] === entity ? s : -1;
   }
 
   /** List a slot whose pos/prevPos columns were written (the pose-dirty pass). A pos write also
@@ -186,31 +180,29 @@ export class TransformTable {
   /** Mark a non-world column write (prevPos) for the pose-dirty pass only. */
   notePoseStamp(s) { this.poseStamp[s] = this.poseEpoch; }
   /** Visit each world-written slot not superseded by a writeback, then open the next drain.
-   * Returns true when the bounded log overflowed and the consumer must reseed all bindings. */
-  drainPoseChanges(visit) {
+   * Request a reseed on overflow or if a still-listed entity lost its slot.
+   * A removed entity needs no work. A replacement has its own generation and mark. */
+  drainPoseChanges(visit, entities = null) {
     const log = this.poseLog, gens = this._poseLogGen, writeback = this.poseWriteback, count = this.poseLogCount;
-    let overflow = false;
+    let reseed = false;
     try {
       for (let i = 0; i < count; i++) {
         const slot = log[i];
-        if (gens[i] !== this._slotGen[slot]) continue; // predecessor's entry: slot freed since the append
+        if (gens[i] !== this._slotGen[slot]) {
+          if (!this._live[slot] && entities?.has?.(this.entityIds[slot])) reseed = true;
+          continue;
+        }
         if (writeback[slot] !== 0) continue;
         visit(slot);
       }
     } finally {
-      overflow = this.poseLogOverflow;
-      this.poseLogCount = 0;
-      this.poseLogOverflow = false;
-      let next = (this.poseLogEpoch + 1) >>> 0;
-      if (next === 0) { this._poseLogStamp.fill(0); next = 1; }
-      this.poseLogEpoch = next;
+      reseed ||= this.poseLogOverflow;
+      this._resetPoseJournal();
     }
-    return overflow;
+    return reseed;
   }
   _resetPoseJournal() {
-    // No capacity sweep: _retireSlot cleared every live slot's stamp on the way here, and the
-    // epoch bump stales any remaining stamp (e.g. an overflowed mark that never entered the
-    // packed log), so it cannot suppress the slot's next first mark. Wrap fill mirrors drain.
+    // Stale marks, including overflows, expire without a capacity sweep.
     this.poseLogCount = 0;
     this.poseLogOverflow = false;
     let next = (this.poseLogEpoch + 1) >>> 0;
@@ -223,11 +215,7 @@ export class TransformTable {
   }
 
   _retireSlot(s) {
-    const owner = this._owners[s];
-    if (owner) {
-      retireEntityLife(owner);
-      this._owners[s] = undefined;
-    }
+    this._owners[s] = undefined;
     const views = this._views;
     for (let i = s; i < views.length; i += this.capacity) {
       const view = views[i];
@@ -288,7 +276,11 @@ export class ColumnVec3 {
     this.#s = slot;
     this.#P = table !== null && columnSet !== table.vel ? table : null;
     this.#Pos = table !== null && columnSet === table.pos;
-    Object.defineProperties(this, ColumnVec3.#XYZ);
+    // Install the three shared descriptors directly, avoiding a key-list walk per view.
+    const xyz = ColumnVec3.#XYZ;
+    Object.defineProperty(this, 'x', xyz.x);
+    Object.defineProperty(this, 'y', xyz.y);
+    Object.defineProperty(this, 'z', xyz.z);
   }
 
   #note() {
@@ -308,20 +300,68 @@ export class ColumnVec3 {
     return pos.#P === table && prevPos.#P === table && prevPos.#s === s && table.poseStamp[s] !== table.poseEpoch;
   }
 
+  // Compare through each view's own columns. A replaced or retired vector may
+  // have a completely different slot from its neighbours, even on one entity.
+  static planarMotion(vel, prev, x, z) {
+    if (vel instanceof ColumnVec3 && prev instanceof ColumnVec3) {
+      const s = vel.#s, vx = vel.#X[s] || 0, vz = vel.#Z[s] || 0;
+      return vx * vx + vz * vz > 1e-8 || prev.#X[prev.#s] !== x || prev.#Z[prev.#s] !== z;
+    }
+    const vx = vel ? (+vel.x || 0) : 0, vz = vel ? (+vel.z || 0) : 0;
+    return vx * vx + vz * vz > 1e-8 || !prev || prev.x !== x || prev.z !== z;
+  }
+
   /** The table this view belongs to, or null for anything that is not a ColumnVec3. */
   static tableOf(v) { return v instanceof ColumnVec3 ? v.#T : null; }
-  static slotOf(v) { return v instanceof ColumnVec3 ? v.#s : -1; }
+  static slotOf(v) { return v instanceof ColumnVec3 ? (v.#T ? v.#s : 0) : -1; }
+  static atSlot(v, table, slot) {
+    return v instanceof ColumnVec3 && v.#T === table && v.#s === slot;
+  }
+
+  // The solver publishes planar motion without feeding its own pose log.
+  // Either view can be independently replaced or retired. Resolve its live
+  // slot exactly once and leave the altitude components untouched.
+  static publishPlanar(pos, vel, x, z, vx, vz) {
+    if (pos instanceof ColumnVec3 && pos.#T) {
+      const table = pos.#T, s = pos.#s;
+      table.pos.x[s] = x;
+      table.pos.z[s] = z;
+      table.notePoseWriteback(s);
+    } else {
+      pos.x = x;
+      pos.z = z;
+    }
+    if (vel instanceof ColumnVec3 && vel.#T) {
+      const columns = vel.#T.vel, s = vel.#s;
+      columns.x[s] = vx;
+      columns.z[s] = vz;
+    } else {
+      vel.x = vx;
+      vel.z = vz;
+    }
+  }
 
   /**
    * The slot is being handed back: this view keeps its last values in private storage of its own
    * and stops touching the table. Anything still holding the view (an event payload, a record
    * that aliased entity.pos) reads the final value forever, never the slot's next tenant.
    */
+  static #nextRetired = 64;
+  static #retiredX; static #retiredY; static #retiredZ;
+
   static retire(v) {
     const x = v.#X[v.#s], y = v.#Y[v.#s], z = v.#Z[v.#s];
-    v.#X = new Float64Array(1); v.#Y = new Float64Array(1); v.#Z = new Float64Array(1);
-    v.#X[0] = x; v.#Y[0] = y; v.#Z[0] = z;
-    v.#s = 0; v.#T = null; v.#P = null;
+    // A retired vector remains independently writable. Never recycle a page:
+    // the last retained receipt releases it, without pinning the whole world.
+    if (ColumnVec3.#nextRetired === 64) {
+      ColumnVec3.#retiredX = new Float64Array(64);
+      ColumnVec3.#retiredY = new Float64Array(64);
+      ColumnVec3.#retiredZ = new Float64Array(64);
+      ColumnVec3.#nextRetired = 0;
+    }
+    v.#X = ColumnVec3.#retiredX; v.#Y = ColumnVec3.#retiredY; v.#Z = ColumnVec3.#retiredZ;
+    v.#s = ColumnVec3.#nextRetired++; v.#T = null; v.#P = null;
+    v.#X[v.#s] = x; v.#Y[v.#s] = y; v.#Z[v.#s] = z;
   }
 
   set(x, y, z) { const s = this.#s; this.#X[s] = x; this.#Y[s] = y; this.#Z[s] = z; this.#note(); return this; }

@@ -1,10 +1,11 @@
 // Shared range query owned by core/physics.updateDockRange. This is geometry/range only;
 // station access refusals and the flight UI command fence remain separate gates.
 // Keep the nearest-station and gate selection identical for every consumer.
-import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
+import { resolveCollisionProxyManifest, resolveDockAnchor, berthSpeedGate } from '../data/collisionProxyManifests.js';
 import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { entityIndexFresh } from './entityQuery.js';
 import { entityIndexMarked } from './entityIndexRead.js';
+import { finite } from './math.js';
 
 // T6: exit hysteresis. A prompt that strobes at the range boundary reads as a broken control,
 // so a station/gate the pilot is already in range of stays live out to `exitFactor` times its
@@ -24,20 +25,23 @@ export function dockRadiusOf(station) {
 
 // Compare motion in the berth's frame. The total relative speed protects against
 // a sideways fly-through even when the radial closing component is small.
-const velocity = v => Number.isFinite(v) ? v : 0;
-export function dockApproachFor(manifest, station, player, out = {}, band = 1) {
+export function dockApproachFor(manifest, station, player, out = {}, band = 1, readyOnly = false) {
   if (!manifest?.docking || !player?.pos) return null;
+  const vx = finite(player.vel?.x) - finite(station.vel?.x);
+  const vz = finite(player.vel?.z) - finite(station.vel?.z);
+  const speed = Math.hypot(vx, vz);
+  // The range event wants only ready approaches. The HUD still needs the
+  // exact distance and closing speed on a fly-through.
+  if (readyOnly && speed > berthSpeedGate(manifest) * band) return null;
   const anchor = resolveDockAnchor(station, manifest, player);
   if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.z)) return null;
   const dx = player.pos.x - anchor.x, dz = player.pos.z - anchor.z;
-  const vx = velocity(player.vel?.x) - velocity(station.vel?.x);
-  const vz = velocity(player.vel?.z) - velocity(station.vel?.z);
   out.x = anchor.x;
   out.z = anchor.z;
   out.dist = Math.hypot(dx, dz);
   out.radius = anchor.dockRadius * band;
   out.gate = anchor.speedGate * band;
-  out.speed = Math.hypot(vx, vz);
+  out.speed = speed;
   out.closingSpeed = out.dist > 1e-6 ? Math.max(0, -(vx * dx + vz * dz) / out.dist) : 0;
   out.ready = out.dist <= out.radius && out.speed <= out.gate;
   out.overGate = out.dist <= out.radius && out.speed > out.gate;
@@ -45,7 +49,18 @@ export function dockApproachFor(manifest, station, player, out = {}, band = 1) {
 }
 
 export function resolveDockRange(state, out = {}, options = null) {
-  const player = state.entities.get(state.playerId);
+  return resolveEntityDockRange(state, state.playerId, out, options);
+}
+
+// Cargo and NPCs use the same berths as the player, with their own pose.
+export function resolveSlowReceiver(state, entity, { stationId, receiverSpeed }) {
+  if (!entity?.alive || Math.hypot(entity.vel.x, entity.vel.z) > receiverSpeed) return null;
+  const range = resolveEntityDockRange(state, entity.id);
+  return range.stationId === stationId ? range.station : null;
+}
+
+export function resolveEntityDockRange(state, entityId, out = {}, options = null) {
+  const player = state.entities.get(entityId);
   let nextStationId = null;
   let nextStation = null;
   let nextDist = Infinity;
@@ -70,16 +85,17 @@ export function resolveDockRange(state, out = {}, options = null) {
   }
 
   if (player && player.alive) {
-    // The published stations lane covers every row accepted below (gates and dockless
-    // stations included — the dockStations lane excludes both), but only while core's
-    // freshness stamp proves it still describes entityList. A marked index that cannot
-    // prove that (foreign push/splice, rebuild pending) takes the exact entityList walk
-    // instead of serving a stale lane; an unmarked hand-built lane keeps its contract.
+    // Swarm walls are stations too. Only a fresh core index can rule out
+    // every gate and named berth without visiting the walls one by one.
     const index = state.entityIndex;
-    const stations = (index && Array.isArray(index.stations)
-      && (!entityIndexMarked(index) || entityIndexFresh(state)))
-      ? index.stations
-      : state.entityList;
+    let stations = state.entityList;
+    if (Array.isArray(index?.stations)) {
+      if (!entityIndexMarked(index)) stations = index.stations;
+      else if (entityIndexFresh(state)) {
+        stations = index.byStationId?.size === 0 && index.gates?.length === 0
+          ? index.gates : index.stations;
+      }
+    }
     let scratch;
     for (const st of stations) {
       if (!st.alive || st.type !== 'station') continue;
@@ -105,7 +121,7 @@ export function resolveDockRange(state, out = {}, options = null) {
       const manifest = resolveCollisionProxyManifest(st);
       if (manifest && manifest.docking) {
         const isPrevStation = hysteresis && data.stationId === prevStationId;
-        const approach = dockApproachFor(manifest, st, player, scratch ||= {}, isPrevStation ? exitFactor : 1);
+        const approach = dockApproachFor(manifest, st, player, scratch ||= {}, isPrevStation ? exitFactor : 1, true);
         if (approach?.ready) {
           const dAnchor = approach.dist;
           if (isPrevStation) {

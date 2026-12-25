@@ -20,6 +20,7 @@ function setup(t, reduced = false) {
 
 test('combat shield break emits the radial shards into the live pool', t => {
   const { system, bus, target } = setup(t);
+  target.type = 'station'; // bulk radial discharge is reserved for non-craft shields (bc15703227)
   assert.ok(system._leanEffects, 'the ordinary renderer has a GPU particle pool');
 
   bus.emit('combat:damage', { targetId: target.id, attackerId: 1, amount: 20, brokeShield: true,
@@ -34,6 +35,7 @@ test('combat shield break emits the radial shards into the live pool', t => {
 
 test('reduced motion calms the shield break', t => {
   const { system, bus, target } = setup(t, true);
+  target.type = 'station'; // bulk radial discharge is reserved for non-craft shields (bc15703227)
   bus.emit('combat:damage', { targetId: target.id, attackerId: 1, amount: 20, brokeShield: true,
     shieldAbsorbed: true, pos: { x: 8, z: 3 }, normal: { x: -1, z: 0 } });
   const family = system._leanEffects.families.shard;
@@ -88,7 +90,9 @@ test('FX-38 non-projectile combat damage preserves the split and drains the outw
   assert.equal(seats.length, 1);
   const [seat] = seats;
   assert.ok(seat.origin.x < -.99 && seat.origin.z === 0);
-  assert.deepEqual(seat.incident, { x: 3, y: 0, z: 2 });
+  // incident is the unit approach (bc15703227 strikeAxes), not the raw {3,2} vector
+  assert.ok(Math.abs(seat.incident.x - 3 / Math.hypot(3, 2)) < 1e-9
+    && seat.incident.y === 0 && Math.abs(seat.incident.z - 2 / Math.hypot(3, 2)) < 1e-9);
   assert.equal(seat.fraction, 0);
   assert.ok(seat.broken && seat.gap === 1);
   assert.equal(seat.absorbed, 12);
@@ -105,7 +109,8 @@ test('FX-38 non-projectile combat damage preserves the split and drains the outw
   const [ordinary] = readShieldContactMeta(target.id, 7);
   assert.ok(ordinary.low && !ordinary.broken);
   assert.equal(ordinary.absorbed, 5);
-  assert.deepEqual(ordinary.incident, { x: 3, y: 0, z: 2 });
+  assert.ok(Math.abs(ordinary.incident.x - 3 / Math.hypot(3, 2)) < 1e-9
+    && ordinary.incident.y === 0 && Math.abs(ordinary.incident.z - 2 / Math.hypot(3, 2)) < 1e-9);
   const { x, y, z } = ordinary.tangent;
   assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-6 && z > .9);
   assert.ok(readShieldContacts(target.id)[3] < 1);

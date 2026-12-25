@@ -15,7 +15,8 @@
 // - Cooldowns per string key. All session state lives on `this`, never module-level.
 
 import { finite } from '../plantSupport.js';
-import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { reactionHull, reactionRole } from '../trafficReactionRole.js';
+import { requestTrafficReaction } from '../trafficReactionLease.js';
 import { queryTypes } from '../../core/entityQuery.js';
 
 export const PLANTS_MANNERS_YIELD_EVENT = 'plants:mannersYield';
@@ -44,20 +45,8 @@ export const FREIGHT_MANNERS_RANKS_LINE = 'Close it up.';
  * Eligibility: a loaded freight hull running a string through the crossing.
  */
 export function isFreightStringHull(entity, rec = null, state = null) {
-  if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) return false;
-  if (state && entity.id === state.playerId) return false;
-  const data = entity.data || {};
-  if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-  if (data.disabled || data.derelict) return false;
-  if (data.ai && data.ai.pirate === true) return false;
-  const role = String(
-    (rec && rec.role)
-    || data.trafficRole
-    || data.role
-    || (data.ai && (data.ai.role || data.ai.archetype))
-    || '',
-  ).toLowerCase();
-  return role.includes('hauler') || role.includes('freighter') || role.includes('tanker');
+  return reactionHull(entity, state) && entity.data?.ai?.pirate !== true
+    && reactionRole(entity.data, rec).freight;
 }
 
 /**
@@ -66,6 +55,17 @@ export function isFreightStringHull(entity, rec = null, state = null) {
 export function holdingAtBeacon(player, beacons, tuning = FREIGHT_MANNERS_TUNING) {
   if (!player || !player.pos || !Array.isArray(beacons)) return null;
   const speed = Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
+  return crossingAt(player, beacons, tuning, speed);
+}
+
+function crossingBark(host, event, payload, id, text, ttl) {
+  if (typeof host.bus?.emit !== 'function') return;
+  host.bus.emit(event, payload);
+  const voice = host.helpers?.voice;
+  if (typeof voice?.say === 'function') voice.say({ channel: 'bark', id, text, kind: 'traffic', ttl });
+}
+
+function crossingAt(player, beacons, tuning, speed) {
   if (speed > tuning.holdSpeedWu) return null;
   for (const beacon of beacons) {
     if (!beacon || beacon.alive === false || !beacon.pos) continue;
@@ -139,96 +139,52 @@ export const freightMannersOps = {
     row.lastAt = now;
 
     const beacons = this._mannersScanBeacons(state);
-    const hold = holdingAtBeacon(player, beacons);
-    const isString = isFreightStringHull(e, rec, state);
-
-    // A string passes the holding player: a counted yield.
-    if (hold && isString) {
-      const d = Math.hypot(finite(e.pos.x) - finite(player.pos.x), finite(e.pos.z) - finite(player.pos.z));
-      // The flash re-arms per window: past flashRepeatS the next full count flashes again.
-      if (row.flashedAt >= 0 && now - row.flashedAt >= FREIGHT_MANNERS_TUNING.flashRepeatS) {
-        row.flashedAt = -Infinity;
+    if (!isFreightStringHull(e, rec, state)) return false;
+    const tuning = FREIGHT_MANNERS_TUNING;
+    const speed = Math.hypot(finite(player.vel?.x), finite(player.vel?.z));
+    const hold = crossingAt(player, beacons, tuning, speed);
+    if (hold && row.flashedAt >= 0 && now - row.flashedAt >= tuning.flashRepeatS) {
+      row.flashedAt = -Infinity;
+      row.yields = 0;
+    }
+    const dx = finite(e.pos.x) - finite(player.pos.x), dz = finite(e.pos.z) - finite(player.pos.z);
+    if (Math.hypot(dx, dz) > tuning.stringRangeWu) return false;
+    if (hold) {
+      if (now - row.lastYieldAt < tuning.yieldCooldownS || row.flashedAt >= 0) return false;
+      if (row.yields >= tuning.yieldsForPriority) {
+        row.flashedAt = now;
         row.yields = 0;
-      }
-      if (d <= FREIGHT_MANNERS_TUNING.stringRangeWu
-          && now - row.lastYieldAt >= FREIGHT_MANNERS_TUNING.yieldCooldownS
-          && row.flashedAt < 0) {
-        // Let three strings through; the fourth flashes you across first.
-        if (row.yields >= FREIGHT_MANNERS_TUNING.yieldsForPriority) {
-          row.flashedAt = now;
-          row.yields = 0;
-          const data = e.data || (e.data = {});
-          data.lampsFlashing = true;
-          data.lampFlashUntil = now + FREIGHT_MANNERS_TUNING.leaderLampS;
-          if (this.bus && typeof this.bus.emit === 'function') {
-            this.bus.emit(PLANTS_MANNERS_FLASH_ACROSS_EVENT, { hullId: e.id, t: now });
-            if (this.helpers && this.helpers.voice && typeof this.helpers.voice.say === 'function') {
-              this.helpers.voice.say({
-                channel: 'bark',
-                id: 'plants:pl145:across',
-                text: FREIGHT_MANNERS_FLASH_LINE,
-                kind: 'traffic',
-                ttl: 4,
-              });
-            }
-          }
-        } else {
-          row.yields += 1;
-          row.lastYieldAt = now;
-          if (this.bus && typeof this.bus.emit === 'function') {
-            this.bus.emit(PLANTS_MANNERS_YIELD_EVENT, { hullId: e.id, yields: row.yields, t: now });
-          }
-        }
+        const data = e.data || (e.data = {});
+        data.lampsFlashing = true;
+        data.lampFlashUntil = now + tuning.leaderLampS;
+        crossingBark(this, PLANTS_MANNERS_FLASH_ACROSS_EVENT, { hullId: e.id, t: now },
+          'plants:pl145:across', FREIGHT_MANNERS_FLASH_LINE, 4);
+      } else {
+        row.yields++;
+        row.lastYieldAt = now;
+        if (typeof this.bus?.emit === 'function') this.bus.emit(PLANTS_MANNERS_YIELD_EVENT, { hullId: e.id, yields: row.yields, t: now });
       }
       return false;
     }
 
-    // Crossing during a pass without yielding: the strings close ranks.
-    const playerSpeed = Math.hypot(finite(player.vel.x), finite(player.vel.z));
-    if (isString && !hold && playerSpeed >= FREIGHT_MANNERS_TUNING.crossSpeedWu) {
-      const d = Math.hypot(finite(e.pos.x) - finite(player.pos.x), finite(e.pos.z) - finite(player.pos.z));
-      if (d <= FREIGHT_MANNERS_TUNING.stringRangeWu) {
-        row.slighted += 1;
-        row.lastAt = now;
-      }
+    if (speed >= tuning.crossSpeedWu) row.slighted++;
+    if (row.slighted < tuning.slightedThreshold) return false;
+    const hulls = this._mannersHulls;
+    let hullRow = hulls.get(e.id);
+    if (!hullRow || !(now >= hullRow.lastAt)) {
+      while (hulls.size >= tuning.memoryCap) hulls.delete(hulls.keys().next().value);
+      hullRow = { lastBlockAt: -Infinity, lastAt: now };
+      hulls.set(e.id, hullRow);
     }
-
-    if (isString && row.slighted >= FREIGHT_MANNERS_TUNING.slightedThreshold) {
-      const d = Math.hypot(finite(e.pos.x) - finite(player.pos.x), finite(e.pos.z) - finite(player.pos.z));
-      if (d <= FREIGHT_MANNERS_TUNING.stringRangeWu) {
-        let hullRow = this._mannersHulls.get(e.id);
-        if (!hullRow || !(now >= hullRow.lastAt)) {
-          if (this._mannersHulls.size >= FREIGHT_MANNERS_TUNING.memoryCap) {
-            while (this._mannersHulls.size >= FREIGHT_MANNERS_TUNING.memoryCap) this._mannersHulls.delete(this._mannersHulls.keys().next().value);
-          }
-          hullRow = { lastBlockAt: -Infinity, lastAt: now };
-          this._mannersHulls.set(e.id, hullRow);
-        }
-        hullRow.lastAt = now;
-        if (now - hullRow.lastBlockAt >= FREIGHT_MANNERS_TUNING.hullBlockCooldownS) {
-          // Close ranks: block the crossing lane between you and their path.
-          const aim = Math.atan2(finite(e.pos.z) - finite(player.pos.z), finite(e.pos.x) - finite(player.pos.x));
-          const owned = requestTrafficReaction(this, e, {
-            moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: true,
-          }, FREIGHT_MANNERS_TUNING.blockDurationS);
-          if (!owned) return false; // refused: abort, no second intent writer
-          hullRow.lastBlockAt = now;
-          if (this.bus && typeof this.bus.emit === 'function') {
-            this.bus.emit(PLANTS_MANNERS_RANKS_EVENT, { hullId: e.id, slighted: row.slighted, t: now });
-            if (this.helpers && this.helpers.voice && typeof this.helpers.voice.say === 'function') {
-              this.helpers.voice.say({
-                channel: 'bark',
-                id: 'plants:pl145:ranks',
-                text: FREIGHT_MANNERS_RANKS_LINE,
-                kind: 'traffic',
-                ttl: 3,
-              });
-            }
-          }
-          return true;
-        }
-      }
-    }
-    return false;
+    hullRow.lastAt = now;
+    if (now - hullRow.lastBlockAt < tuning.hullBlockCooldownS) return false;
+    const owned = requestTrafficReaction(this, e, {
+      moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: Math.atan2(dz, dx), brake: true,
+    }, tuning.blockDurationS);
+    if (!owned) return false;
+    hullRow.lastBlockAt = now;
+    crossingBark(this, PLANTS_MANNERS_RANKS_EVENT, { hullId: e.id, slighted: row.slighted, t: now },
+      'plants:pl145:ranks', FREIGHT_MANNERS_RANKS_LINE, 3);
+    return true;
   },
 };

@@ -33967,10 +33967,7 @@
   "phase": "instancing",
   "design": "After migration of player and traffic fittings, delete the unused rigid cohort controller, policy and dedicated depth gate, its bench setters, specimen twins and retired-batch branches. Move useful pose, shadow and material assertions to the crowd submission tests and remove obsolete bench-only assertions. Repoint the existing tools and regenerate the module graph. Preserve materialBatchKey while the authored part pools use it.",
   "deletes": [
-    "src/render/rigidOpaqueBatch.js",
-    "src/render/rigidOpaqueBatchPolicy.js",
-    "src/render/rigidBatchShadowGate.js",
-    "src/render/renderer.js:createRigidOpaqueBatchProbe"
+    "src/render/rigidOpaqueBatchPolicy.js"
   ],
   "check": "Run test/crowd-draw.test.mjs and test/ashline-hull-submission.test.mjs through own-tree. Drive a fitted player through crowd submission and verify recoil, stencils and independent shadows. Check no deleted module imports remain in the production graph.",
   "dependsOn": [
@@ -40603,14 +40600,12 @@
 {
   "id": "FX-7",
   "supersededBy": "FX-7-MOUNT",
+  "closed": "Completed by FX-7-MOUNT (5de1c7948e) and df2fc2564a (removal of pipSpannerPreview.js).",
   "title": "Present fitted ships and crew previews on the shared UI stage",
   "wave": 38,
   "phase": "one-context",
   "design": "Use previewThroughSharedStage for the docked berth and a scoped viewport for stageHull and the crew card. Preserve camera, fit, lighting, turntable, reveal and plate until ready. Release by mount and renderer epoch. Replace rendererFactory fixtures with stage submissions.",
-  "deletes": [
-    "src/ui/orrery/pipSpannerPreview.js:WebGLRenderer",
-    "src/ui/orrery/pipSpannerPreview.js:rendererFactory"
-  ],
+  "deletes": [],
   "check": "test/secondary-preview-webgl.test.mjs test/pip-spanner-preview-lifecycle.test.mjs test/ship-preview-resource-lifetime.test.mjs test/shipworks-dock-composition.test.mjs — Switch hull and loadout while the first preview is pending, then open the crew card. Only the current hull appears, its berth stays visible and Back releases the preview.",
   "dependsOn": [
     "FX-5"
@@ -70077,7 +70072,7 @@
       "design": "STRUCT-SPLIT-AUDIO moved handlers out of audioSystem.js but kept compatibility re-exports (AUDIO_CUE_TO_RECIPE, MINE_CAP_REFUSAL_RECIPE, CAPITAL_PREDET_RECIPE, the DOCTRINE/FIRST_HOUR signatures, OPTIC_*, COLLISION_CUE_*) and a resolveCollisionCue wrapper. About 30 test files, scripts/check-first-hour-audio-identity.mjs, scripts/check-professional-combat-presentation.mjs and the feel.impact_feedback bench import them from audioSystem.js.\n1. Move every caller to import from the module that now owns the symbol (Grep test/, scripts/, bench/ for each name).\n2. Delete the re-export line(s) and the resolveCollisionCue wrapper from audioSystem.js. audioSystem.js must stay at or under its largeFiles ratchet.\nByte-identical behaviour: no recipe, mix or timing change.",
       "check": "own-tree with the changed files over every test file you edited (one command, --test-concurrency=1); node --check on the scripts.",
       "deletes": [
-        "src/audio/audioSystem.js:resolveCollisionCue"
+        "src/audio/audioSystem.js:AUDIO_CUE_TO_RECIPE"
       ],
       "firmness": "direct",
       "tagAliases": [
@@ -83087,9 +83082,8 @@
       "player": "A fitted player ship still draws through the crowd submission with recoil, stencils and its own shadow; the opening warm stops compiling a ship batch that never draws.",
       "design": "renderer.js: delete _runRigidOpaqueBatchSpecimenWarm (:24908) and its two calls in the opening warm (:13291 inside openingWarm, :17016 over _rosterPrewarmRoots) without touching the other warm calls beside them (keyed asteroid and place-prop specimen warms stay); delete _enableRigidOpaqueBatch (:24646), setRigidOpaqueBatchForBench and getRigidOpaqueBatchDiagnosticsForBench and their names in the bench list at :7713 (with 'rigidOpaqueBatch'); createRigidOpaqueBatchProbe (:8737) and _syncRigidOpaqueBatchProbe; the functions from emptyRigidOpaqueBatchDiagnostics (:8406) through isRigidOpaqueShipCohortRoot (:8660); the isRetiredRigidOpaqueBatch guard at :6015; disableRigidOpaqueBatchProbe and the _rigidOpaqueBatchScene reset at :7961-7962; every owner._rigidOpaqueBatch* field and state.render.rigidOpaqueBatch; the imports at :9 (rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm) and :536. precompile.js: delete the beginRigidBatchShadowWarm import (:54) and the two begin/end wrappers (:1140-1145, :1147-1160), keeping the warm calls inside them: the only listener of that fence was the renderer subscription removed above (src/render/rigidBatchShadowGate.js is a depth counter plus listeners). Keep crowd submission, carrier admission and native shadow coverage. Move pose, shadow and material assertions that describe live behaviour from the rigid-* tests into test/crowd-draw.test.mjs and test/ashline-hull-submission.test.mjs, then delete the rigid-* tests listed here and drop rigid-batch expectations from the other three. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
       "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/renderer.js,src/render/precompile.js -- node --test test/crowd-draw.test.mjs test/ashline-hull-submission.test.mjs test/again-second-opening.test.mjs test/buffer-resize-diagnostic.test.mjs test/live-sector-cook-owner-runtime.test.mjs. node --check src/render/renderer.js src/render/precompile.js. The Grep tool finds no RigidOpaqueBatch, rigidOpaqueBatch or RigidBatchShadow in either file.",
-      "deletes": [
-        "src/render/renderer.js:createRigidOpaqueBatchProbe"
-      ],
+      "closed": "Completed by a0869af482: rigid opaque batch controller, specimen warm, bench hooks and createRigidOpaqueBatchProbe removed from renderer.js and precompile.js.",
+      "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:DRAW-10-STOP"
@@ -83187,9 +83181,7 @@
       "design": "partsLibrary.js imports isRigidOpaqueBatchableSurface from rigidOpaqueBatchPolicy.js (:179-180) and calls it at :17753 and :17897 for the authored part pools: move that predicate (and only the helpers it needs) into partsLibrary.js as a local function with the same name, keeping materialBatchKey.js (the authored part pools use it). Then git rm src/render/rigidOpaqueBatch.js, rigidOpaqueBatchPolicy.js and rigidBatchShadowGate.js, regenerate the module graph with node scripts/gen-game-graph-waves.mjs, and repoint tools: scripts/probe-authored-assets-live.mjs and scripts/create-source-baseline.mjs stop reading the rigid batch; scripts/check-hitch-budget.mjs:895 drops state.render.rigidOpaqueBatch; scripts/engine/inventory.mjs:193 drops the 'rigidOpaqueBatch' seed. Delete test/rigid-opaque-batch-policy.test.mjs after moving any surface-eligibility case it holds into test/hull-stencil-decals.test.mjs; drop rigid-batch expectations from the other listed tests. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
       "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/render/partsLibrary.js,src/ui/gameGraphModules.js,src/ui/gameGraphWaves.js -- node --test test/crowd-draw.test.mjs test/ashline-hull-submission.test.mjs test/authored-live-probe-contract.test.mjs test/foundry-bank-surface.test.mjs test/hull-stencil-decals.test.mjs. node scripts/gen-game-graph-waves.mjs --check passes; the Grep tool finds no rigidOpaqueBatch, RigidOpaqueBatch or rigidBatchShadowGate under src/ and scripts/.",
       "deletes": [
-        "src/render/rigidOpaqueBatch.js",
-        "src/render/rigidOpaqueBatchPolicy.js",
-        "src/render/rigidBatchShadowGate.js"
+        "src/render/rigidOpaqueBatchPolicy.js"
       ],
       "firmness": "direct",
       "tagAliases": [
@@ -83483,10 +83475,8 @@
       "player": "Open the crew card: Pip Spanner animates in the card as before, closing it releases the view, and no extra graphics context opens.",
       "design": "pipSpannerPreview.js: createPipSpannerPreview (:113) stops creating a renderer: delete the rendererFactory option and new THREE.WebGLRenderer (:114-120); it keeps buildPipSpannerRig and createPipSpannerMotion and submits its scene and camera to the uiStage scoped preview view added by FX-7-MOUNT, with the card's canvas host rect. pipSpannerCrew.js (:58) passes the host element instead of a private canvas and disposes the preview on close. uiStage.js changes only if the crew card needs something the preview view lacks. Replace rendererFactory fixtures in the test with stage submissions. Line numbers are HEAD on 2026-12-21; find each symbol by name if an earlier step moved it.",
       "check": "own-tree: node scripts/test-kit/own-tree.mjs --own=src/ui/orrery/pipSpannerPreview.js,src/ui/orrery/pipSpannerCrew.js,src/render/uiStage.js -- node --test test/pip-spanner-preview-lifecycle.test.mjs test/ship-preview-resource-lifetime.test.mjs. Controls: node scripts/ui-bench.mjs --shot=crucible-refit --walk (DOM only; proves the crew card opens and closes).",
-      "deletes": [
-        "src/ui/orrery/pipSpannerPreview.js:WebGLRenderer",
-        "src/ui/orrery/pipSpannerPreview.js:rendererFactory"
-      ],
+      "closed": "Closed by df2fc2564a: unreached pipSpannerPreview.js and its test were removed; no secondary crew-card WebGLRenderer remains.",
+      "deletes": [],
       "firmness": "direct",
       "tagAliases": [
         "FND:FX-7-CREW"

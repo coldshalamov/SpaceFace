@@ -26,7 +26,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantOwnsBody, plantStationById } from '../plantEntityViews.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 import { entityIndexFresh, queryTypes } from '../../core/entityQuery.js';
 import { queryStepRadius } from '../../core/spatialQuery.js';
 
@@ -108,11 +108,7 @@ export function createCoatRack() {
   return {
     name: 'plantsPl282',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._rackId = null;
       this._rackPoint = null;
       this._coatIds = [];
@@ -128,14 +124,7 @@ export function createCoatRack() {
       this._depositScratch = [];
       this._depositTypes = [];
       this._depositOrder = [];
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -218,12 +207,8 @@ export function createCoatRack() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== COAT_RACK_TUNING.sectorId) { this._drop(); return; }
-      const station = plantStationById(s, COAT_RACK_TUNING.stationId, true);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(COAT_RACK_TUNING, { portOnly: true }),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = COAT_RACK_TUNING;
       this._ensureRack(station);

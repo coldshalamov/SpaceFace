@@ -13,7 +13,7 @@
 import { createForceTapeRecorder } from '../sim/forceTape.js';
 import { projectileStoreFor } from '../core/projectileFlight.js';
 import { queryStepRadius } from '../core/spatialQuery.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 export const KILL_REPLAY_S = 5;
 export const KILL_REPLAY_DT = 1 / 60;
@@ -89,11 +89,8 @@ function nearestOther(state, player) {
   let bestD = Infinity;
   const px = player.pos.x;
   const pz = player.pos.z;
-  // Plain inlined loop: this runs every sim tick over live ships (the replay ring samples
-  // at 60 Hz). A closer wreck must not steal the body track — captureKillReplay stamps the
-  // death sample onto the victim. First strict minimum in iteration order wins. The entity
-  // index's ships bucket is the live-hull walk; the fat list is only used when the index
-  // is not ready.
+  // Keep ship-lane order for distance ties. A closer wreck cannot
+  // displace a live pilot in the black box.
   const consider = (ent) => {
     if (!ent || ent === player || ent.alive === false || !ent.pos) return;
     if (ent.type !== 'ship') return;
@@ -102,17 +99,11 @@ function nearestOther(state, player) {
     const d = dx * dx + dz * dz;
     if (d < bestD) { best = ent; bestD = d; }
   };
-  const index = state.entityIndex;
-  const indexed = entityIndexMarked(index) && index.ready === true
-    && Array.isArray(index.ships);
-  if (indexed) {
-    for (let i = 0; i < index.ships.length; i += 1) consider(index.ships[i]);
-    return best;
-  }
-  const list = state.entityList;
-  if (list && list.length) {
-    for (let i = 0; i < list.length; i += 1) consider(list[i]);
-  } else if (state.entities && typeof state.entities.forEach === 'function') {
+  const ships = entityIndexLane(state, 'ships');
+  const list = ships || state.entityList;
+  if (ships || list?.length) {
+    for (let i = 0; i < list.length; i++) consider(list[i]);
+  } else if (typeof state.entities?.forEach === 'function') {
     state.entities.forEach(consider);
   }
   return best;
@@ -183,12 +174,7 @@ function entityLabel(entity, fallback = 'Kill') {
   return text || fallback;
 }
 
-function recordTape(state) {
-  if (!state || state.mode !== 'flight') return;
-  const player = state.entities && state.playerId != null
-    ? state.entities.get(state.playerId)
-    : null;
-  if (!player) return;
+function recordTape(state, player) {
   const intent = player.data && player.data.intent || null;
   forceTape.note(state, tape.total);
   tape.boost[tape.head] = intent && intent.boost === true ? 1 : 0;
@@ -227,14 +213,15 @@ const poseScores = new Float64Array(ADVENTURE_POSE_ACTORS);
 function recordEntityPoses(state, player, recording) {
   // 10 Hz, 30 seconds, at most twelve nearby actors. Never retain live entities.
   let count = 0;
+  const px = player.pos?.x, pz = player.pos?.z;
   let poses;
   const consider = (entity) => {
     if (!entity || entity.alive === false || !entity.pos || entity.id == null) return;
-    const actualDistance = (entity.pos.x - player.pos.x) ** 2 + (entity.pos.z - player.pos.z) ** 2;
+    const actualDistance = (entity.pos.x - px) ** 2 + (entity.pos.z - pz) ** 2;
     if (entity !== player && actualDistance > 1400 ** 2) return;
-    const data = entity.data || {};
-    const authored = data.worldOneOff || data.storyPropKind
-      || (data.worldSiteId && (data.placeId || data.archetypeGlb));
+    const data = entity.data;
+    const authored = data && (data.worldOneOff || data.storyPropKind
+      || (data.worldSiteId && (data.placeId || data.archetypeGlb)));
     // A field of small rocks must not evict the visited landmark or the pilot.
     const distance = actualDistance - (entity === player ? 2e12 : authored ? 1e12 : 0);
     // A full tail this candidate cannot beat (equal counts as no better) is
@@ -327,6 +314,7 @@ const REPLAY_VISUAL_KEYS = ['placeId', 'archetypeGlb', 'landmarkGlb', 'assetId',
   'isWormhole', 'kilnback', 'name', 'scanLabel', 'kind', 'homeSectorId'];
 function replayVisualData(data) {
   const out = {};
+  if (!data) return out;
   for (const key of REPLAY_VISUAL_KEYS) {
     const value = data?.[key];
     if (typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) out[key] = value;
@@ -455,16 +443,14 @@ export const killReplay = {
 
   update(_dt, state) {
     const live = state || this.state;
-    recordTape(live);
-    if (liveRun(live)) {
-      const player = live.entities && live.playerId != null ? live.entities.get(live.playerId) : null;
-      if (!player || !player.pos) return;
-      const other = nearestOther(live, player);
-      const bx = other && other.pos ? other.pos.x : player.pos.x;
-      const bz = other && other.pos ? other.pos.z : player.pos.z;
-      pushSample(player.pos.x, player.pos.z, bx, bz);
-      return;
-    }
+    const survival = liveRun(live);
+    if (!survival && live?.mode !== 'flight') return;
+    const player = live.playerId == null ? null : live.entities?.get(live.playerId);
+    if (!player) return;
+    if (live.mode === 'flight') recordTape(live, player);
+    if (!survival || !player.pos) return;
+    const pos = nearestOther(live, player)?.pos || player.pos;
+    pushSample(player.pos.x, player.pos.z, pos.x, pos.z);
   },
   destroy() {
     for (const key of ['_offTapeNew', '_offTapeKill', '_offTapeTrick', '_offTapeDamage', '_offTapeChain']) {

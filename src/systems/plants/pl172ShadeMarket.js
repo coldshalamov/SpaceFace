@@ -47,10 +47,7 @@ export const SHADE_MARKET_TUNING = Object.freeze({
   memoryCap: 12,              // bounded stall ledger
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** X of the shade edge at simTime, sweeping across the Scar center on a fixed period. */
 export function shadeEdgeXAt(simTime, centerX, tuning = SHADE_MARKET_TUNING) {
@@ -70,27 +67,17 @@ export const pl172ShadeMarket = {
   modes: ['flight'],
   name: 'plantsPl172',
 
+  ...encounter.localVisit(SHADE_MARKET_TUNING, (plant) => plant._clear()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._stalls = new Map();      // rowId -> expireAt (bounded)
     this._riding = false;
     this._lastStallAt = -Infinity;
     this._sitHoldS = 0;
     this._lastRentAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === SHADE_MARKET_TUNING.sectorId) this._clear();
-    });
-    on('save:loaded', () => this._clear());
-    on('game:newGame', () => this._clear());
+    encounter.bindLocalVisit(this);
   },
 
   destroy: encounter.destroyAndClear,
@@ -142,11 +129,7 @@ export const pl172ShadeMarket = {
     return row;
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== SHADE_MARKET_TUNING.sectorId) { this._clear(); return; }
-
+  _visit(s, dt) {
     const now = this._now(s);
     // Stalls expire behind you (deterministic ttl sweep — cheap, bounded).
     for (const [rowId, expireAt] of this._stalls) {
@@ -156,9 +139,7 @@ export const pl172ShadeMarket = {
       }
     }
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     const center = this._scarCenter(s);
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;

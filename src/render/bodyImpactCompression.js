@@ -7,6 +7,8 @@
 //
 // Pure & clock-parameterized (`step(dt)` takes the WorldFrame delta from `feel.frame`).
 
+import { clamp } from '../core/math.js';
+
 export const BODY_IMPACT_COMPRESSION_CAP = 12;
 
 export const BODY_IMPACT_COMPRESSION_TIERS = Object.freeze({
@@ -24,14 +26,10 @@ export const CONTACT_SQUASH_DV_FLOOR = 10;
 export const CONTACT_SQUASH_DV_FULL = 34;
 export const CONTACT_SQUASH_REF_MASS = 280;
 
-function impactClamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-
 export function massYieldScale(massT) {
   const mass = Number(massT);
   const m = Number.isFinite(mass) && mass > 0 ? mass : CONTACT_SQUASH_REF_MASS;
-  return impactClamp(Math.sqrt(CONTACT_SQUASH_REF_MASS / m), 0.14, 1.4);
+  return clamp(Math.sqrt(CONTACT_SQUASH_REF_MASS / m), 0.14, 1.4);
 }
 
 // How fast a hull answers a load, as a multiplier on presentation time. Live hulls run from 11 t
@@ -42,14 +40,14 @@ const SETTLE_REF_MASS = 24;
 export function hullSettlePace(massT) {
   const mass = Number(massT);
   if (!Number.isFinite(mass) || mass <= 0) return 1;
-  return impactClamp(Math.pow(SETTLE_REF_MASS / mass, 0.25), 0.5, 1.2);
+  return clamp(Math.pow(SETTLE_REF_MASS / mass, 0.25), 0.5, 1.2);
 }
 
 export function contactSquashImpulse(dv, massT) {
   const v = Number(dv);
   if (!Number.isFinite(v) || v < CONTACT_SQUASH_DV_FLOOR) return 0;
   const span = CONTACT_SQUASH_DV_FULL - CONTACT_SQUASH_DV_FLOOR;
-  const u = impactClamp((v - CONTACT_SQUASH_DV_FLOOR) / span, 0, 1.35);
+  const u = clamp((v - CONTACT_SQUASH_DV_FLOOR) / span, 0, 1.35);
   return u * massYieldScale(massT);
 }
 

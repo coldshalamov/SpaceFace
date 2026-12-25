@@ -1,11 +1,13 @@
-// The first picture is the flight picture: close, the ship, a crate on its right and a flywheel on its left,
+// The first picture is the flight picture: close, the ship and a crate on its right,
 // on every screen shape, with no establishing shot between the pilot and the stick.
+// (b15776ec63 removed the establishing shot; the opening court carries no flywheel load,
+// so only the spill crate is checked here.)
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { createGameState } from '../src/core/gameState.js';
 import { planFoundryHall, foundryHallFieldSpot } from '../src/data/foundryHall.js';
-import { FOUNDRY_FLYWHEEL, FOUNDRY_SPILL_CRATE } from '../src/data/foundryArenaPlan.js';
+import { FOUNDRY_SPILL_CRATE } from '../src/data/foundryArenaPlan.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { createChaseCamera, SWARM_CHASE_ZOOM } from '../src/render/camera.js';
 
@@ -33,7 +35,7 @@ for (const [name, innerWidth, innerHeight] of [['wide', 1920, 1080], ['ultrawide
     const at = (x, z) => new Vector3(x - frameOrigin.x, 0, z - frameOrigin.z).project(camera.obj);
     const ship = at(player.pos.x, player.pos.z);
     assert.ok(Math.abs(ship.x) < 0.2 && Math.abs(ship.y) < 0.4, 'the ship is the middle of it');
-    for (const load of [FOUNDRY_SPILL_CRATE, FOUNDRY_FLYWHEEL]) {
+    for (const load of [FOUNDRY_SPILL_CRATE]) {
       // A squarer screen cuts the outer half of the crate until the first Wasp is near and the camera steps back.
       for (const side of innerWidth / innerHeight > 1.5 ? [-1, 1] : [0]) {
         const p = at(center.x + load.x + side * load.radius, center.z + load.z);

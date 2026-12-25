@@ -3,6 +3,7 @@
 // and records. Durable originals carry persistenceOwner + worldRecordId +
 // occupantGeneration identity; recycled numeric ids never alias them.
 
+import { finite } from '../../core/math.js';
 import {
   BREAKWATER_OWNER, BREAKWATER_SITE_ID, BREAKWATER_SECTOR_ID,
   BREAKWATER_SITE_LOCAL, BREAKWATER_STRUCTURE, BREAKWATER_SOCKETS,
@@ -19,8 +20,8 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { attachmentBindsOccupant } from '../../combat/attachments.js';
 import { makeEnemySpawnSpec } from '../../systems/enemySpawnSpec.js';
 import { makeShipEntitySpec } from '../../systems/ships.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../../world/activityRuntime.js';
-import { refreshEntityPhysicsIndex } from '../../core/coreSystem.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../../world/activityAdmission.js';
+import { refreshEntityPhysicsIndex } from '../../core/entityIndex.js';
 import { entityIndexFresh, queryTypes } from '../../core/entityQuery.js';
 import { fittedManifest } from '../counterweightCircuit/physical.js';
 import { cradleFit, receiverBackZ, receiverFootprint, crossedReceiverMouth } from '../counterweightCircuit/course.js';
@@ -28,7 +29,6 @@ import { cradleFit, receiverBackZ, receiverFootprint, crossedReceiverMouth } fro
 const TAU = Math.PI * 2;
 const OWNED_QUERY_TYPES = Object.freeze(['payload', 'ship']);
 
-function finite(n, fallback = 0) { return Number.isFinite(n) ? n : fallback; }
 function dist2XZ(a, b) {
   const dx = finite(a?.x) - finite(b?.x), dz = finite(a?.z) - finite(b?.z);
   return dx * dx + dz * dz;

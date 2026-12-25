@@ -25,7 +25,7 @@ test('production-host observer reads and validates a live environmental field so
     const entity = api.host.sim.spawn({ type: 'wreck', pos: { x: 40, z: 0 }, radius: 5, mass: 20,
       hull: 100, hullMax: 100, data: {} });
     assert.ok(entity && state.entities.get(entity.id) === entity, 'worker runtime owns the observed body');
-    const installed = observer({ action: 'install', maxReceipts: 256, maxTicks: 120 });
+    const installed = await observer({ action: 'install', maxReceipts: 256, maxTicks: 120 });
     assert.equal(installed.ok, true);
     assert.equal(installed.status, 'armed');
     const bornWhileObserved = api.host.sim.spawn({ type: 'wreck', pos: { x: 20, z: 0 },
@@ -38,10 +38,10 @@ test('production-host observer reads and validates a live environmental field so
         x: field.center.x, z: field.center.z, radius: field.radius },
     }, deliveryTick, 'field', state);
     state.tick = deliveryTick + 1;
-    const started = observer({ action: 'begin', tick: state.tick });
+    const started = await observer({ action: 'begin', tick: state.tick });
     assert.equal(started.ok, true);
     assert.equal(started.flightStartTick, deliveryTick, 'pre-active physical receipt starts the bounded proof window');
-    const capture = observer({ action: 'finalize' });
+    const capture = await observer({ action: 'finalize' });
     assert.equal(capture.ok, true);
     assert.equal(capture.status, 'complete');
     assert.equal(capture.receiptCount, 1);
@@ -62,7 +62,7 @@ test('production-host observer reads and validates a live environmental field so
     assert.equal(spawnedLineage.spawn.tags.persistenceOwner, 'aftermathWrecks');
     assert.equal(spawnedLineage.spawn.tags.markerId, 'marker-7');
 
-    const nextWave = observer({ action: 'install', maxReceipts: 256, maxTicks: 20,
+    const nextWave = await observer({ action: 'install', maxReceipts: 256, maxTicks: 20,
       maxSeriesPoints: 5120 });
     assert.equal(nextWave.ok, true, 'a finalized opening observer can be replaced for the next wave');
     const nextTick = state.tick;
@@ -71,8 +71,8 @@ test('production-host observer reads and validates a live environmental field so
         x: field.center.x, z: field.center.z, radius: field.radius },
     }, nextTick, 'field', state);
     state.tick = nextTick + 1;
-    assert.equal(observer({ action: 'begin', tick: state.tick }).ok, true);
-    const nextCapture = observer({ action: 'finalize' });
+    assert.equal((await observer({ action: 'begin', tick: state.tick })).ok, true);
+    const nextCapture = await observer({ action: 'finalize' });
     assert.equal(nextCapture.status, 'complete');
     assert.equal(nextCapture.flightStartTick, nextTick,
       'the next opening gets its own start boundary instead of extending wave one');

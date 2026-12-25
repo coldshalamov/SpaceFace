@@ -34,6 +34,7 @@ import {
   emergentWeaponDef,
 } from '../data/emergentPrimitives.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { numberOr } from '../core/math.js';
 
 const T = EMERGENT_TUNING;
 
@@ -68,11 +69,6 @@ function nearbyEntities(state, x, z, radius) {
   _nearbyPos.x = x;
   _nearbyPos.z = z;
   return queryPhysicalBodies(state, _nearbyPos, radius, boundHelpers, _nearbyScratch);
-}
-
-function num(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function blankProjectile() {
@@ -250,7 +246,7 @@ function hurt(sys, state, target, amount, damageType, attackerId) {
     route({ attackerId, targetId: target.id, packet, origin: { kind: 'emergent', x: pos.x, z: pos.z } });
     return;
   }
-  target.hull = num(target.hull, 0) - amount;
+  target.hull = numberOr(target.hull, 0) - amount;
 }
 
 function dataOf(entity) {
@@ -270,12 +266,12 @@ function addHeat(state, entity, amount, sys) {
     }
     return;
   }
-  entity.heat = num(entity.heat) + amount;
+  entity.heat = numberOr(entity.heat) + amount;
   const profile = physicalProfile(entity);
   const data = dataOf(entity);
   if (profile.fractures && entity.heat >= T.fractureHeat && data.fractured !== true) {
     data.fractured = true;
-    hurt(sys, state, entity, Math.max(num(entity.hull, 1), 1), 'thermal', null);
+    hurt(sys, state, entity, Math.max(numberOr(entity.hull, 1), 1), 'thermal', null);
     if (!(sys && sys.helpers && typeof sys.helpers.routeCombatDamage === 'function')) entity.hull = 0;
     cue(state, 'sfx_emergent_crumple', entity.pos.x, entity.pos.z, profile.mass * 4);
     flash(state.emergent, 'ring', entity.pos.x, entity.pos.z, entity.pos.x, entity.pos.z, profile.radius * 1.4);
@@ -283,8 +279,8 @@ function addHeat(state, entity, amount, sys) {
     give(state, entity, dir.x * profile.mass * 6, dir.z * profile.mass * 6, 'thermal_fracture', state.tick);
   }
   if (profile.reactor && entity.alive !== false && entity.type !== 'asteroid' && entity.type !== 'wreck'
-    && entity.heat >= T.reactorHeat && !(num(data.reactorLockoutUntil) > num(state.simTime))) {
-    data.reactorLockoutUntil = num(state.simTime) + T.reactorLockS;
+    && entity.heat >= T.reactorHeat && !(numberOr(data.reactorLockoutUntil) > numberOr(state.simTime))) {
+    data.reactorLockoutUntil = numberOr(state.simTime) + T.reactorLockS;
     const lockUntil = data.reactorLockoutUntil;
     const weapons = data.weapons || [];
     for (let i = 0; i < weapons.length; i++) {
@@ -302,7 +298,7 @@ function addHeat(state, entity, amount, sys) {
       }
     }
     const blast = profile.magazine * 1.5;
-    const yaw = num(entity.rot);
+    const yaw = numberOr(entity.rot);
     give(state, entity, Math.cos(yaw) * blast, Math.sin(yaw) * blast, 'magazine_cookoff', state.tick);
     hurt(sys, state, entity, profile.magazine * 0.15, 'explosive', null);
     cue(state, 'sfx_emergent_cook', entity.pos.x, entity.pos.z, blast);
@@ -372,7 +368,7 @@ function launchBolt(state, owner, angle, kind, speed, life, mass, weaponId) {
 export function launchEmergent(state, owner, def, angle) {
   if (!state || !owner || !owner.pos || !def) return false;
   const kind = def.emergentPrimitive;
-  const aim = Number.isFinite(angle) ? angle : num(owner.rot);
+  const aim = Number.isFinite(angle) ? angle : numberOr(owner.rot);
   const world = ensureEmergent(state);
   world.hot = true;
   if (kind === 'sticky') {
@@ -451,7 +447,7 @@ export function launchEmergent(state, owner, def, angle) {
         coatData.reflectNormal = { x: nx, z: nz };
         pushCap(world.coatings, {
           hostId: coatedBody.entity.id,
-          until: num(state.simTime) + T.prismLife,
+          until: numberOr(state.simTime) + T.prismLife,
           kind: 'reflect',
         }, EMERGENT_POOL.coatings);
       }
@@ -469,7 +465,7 @@ export function launchEmergent(state, owner, def, angle) {
 export function setEmergentRay(state, owner, def, angle) {
   if (!state || !owner) return;
   const world = ensureEmergent(state);
-  const aim = Number.isFinite(angle) ? angle : num(owner.rot);
+  const aim = Number.isFinite(angle) ? angle : numberOr(owner.rot);
   world.ray = {
     ownerId: owner.id,
     angle: aim,
@@ -630,9 +626,9 @@ function onHit(state, slot, target, sys) {
   if (kind === 'primer') {
     pushCap(state.emergent.coatings, {
       hostId: target.id,
-      until: num(state.simTime) + T.coatSeconds,
+      until: numberOr(state.simTime) + T.coatSeconds,
     }, EMERGENT_POOL.coatings);
-    target.conductivity = Math.max(num(target.conductivity, physicalProfile(target).conductivity), 1);
+    target.conductivity = Math.max(numberOr(target.conductivity, physicalProfile(target).conductivity), 1);
     cue(state, 'sfx_emergent_crackle', target.pos.x, target.pos.z, 18);
     return;
   }
@@ -643,9 +639,9 @@ function onHit(state, slot, target, sys) {
     const shooter = ent(state, slot.ownerId);
     world.arcLock = true;
     try {
-      hurt(sys, state, target, num(def.dmg), 'emp', slot.ownerId);
+      hurt(sys, state, target, numberOr(def.dmg), 'emp', slot.ownerId);
       const sp = Math.hypot(slot.vx, slot.vz) || 1;
-      const imp = num(def.impulsePerHit);
+      const imp = numberOr(def.impulsePerHit);
       give(state, target, (slot.vx / sp) * imp, (slot.vz / sp) * imp, 'arc_caster', state.tick);
       flash(world, 'arc', slot.x, slot.z, target.pos.x, target.pos.z, 1);
       cue(state, 'sfx_emergent_crackle', target.pos.x, target.pos.z, imp);
@@ -729,7 +725,7 @@ function onHit(state, slot, target, sys) {
     pushCap(state.emergent.hijacks, {
       hostId: target.id,
       ownerId: slot.ownerId,
-      until: num(state.simTime) + T.hijackLife,
+      until: numberOr(state.simTime) + T.hijackLife,
     }, EMERGENT_POOL.hijacks);
     cue(state, 'sfx_emergent_spin', target.pos.x, target.pos.z, 30);
     return;
@@ -739,7 +735,7 @@ function onHit(state, slot, target, sys) {
     pushCap(state.emergent.gongs, {
       hostId: target.id,
       mass: profile.mass,
-      next: num(state.simTime),
+      next: numberOr(state.simTime),
       left: T.gongWaves,
       ownerId: slot.ownerId,
     }, EMERGENT_POOL.gongs);
@@ -900,8 +896,8 @@ function casterArcSpec(def, shooter) {
   return {
     depth: chain.count,
     range: chain.range,
-    damage: (jump) => num(def.dmg) * Math.pow(0.75, jump),
-    impulse: num(def.impulsePerHit),
+    damage: (jump) => numberOr(def.dmg) * Math.pow(0.75, jump),
+    impulse: numberOr(def.impulsePerHit),
     heat: 0,
     provenance: 'arc_caster',
     attackerId: shooter ? shooter.id : null,
@@ -916,7 +912,7 @@ export function noteEmergentEnergyHit(state, target, amount, attackerId, sys) {
   if (!state || !target || !(amount > 0)) return false;
   const world = state.emergent;
   if (!world || world.arcLock) return false;
-  if (!coated(world, target.id, num(state.simTime))) return false;
+  if (!coated(world, target.id, numberOr(state.simTime))) return false;
   const compiled = compileEmergentAttack(emergentWeaponByKind('primer') || 'wpn_conductive_primer');
   if (!compiled.ok) return false;
   world.arcLock = true;
@@ -985,7 +981,7 @@ function reflectProjectile(state, slot) {
     if (!body || !body.pos || body.id === slot.ownerId || body.id === slot.ignoreId) continue;
     // Craft hulls are not mirrors: authored reflectivity only on craft; environmental
     // bodies also count their material (a bare metal rock still bounces the ray).
-    const reflectivity = num(body.reflectivity, num(body.data && body.data.reflectivity,
+    const reflectivity = numberOr(body.reflectivity, numberOr(body.data && body.data.reflectivity,
       isEnvironmentalBody(body) ? (physicalProfile(body) || {}).reflectivity : 0));
     if (reflectivity < 0.5) continue;
     const reach = (body.radius || 1) + 1.2;
@@ -993,7 +989,7 @@ function reflectProjectile(state, slot) {
     const normal = body.data && body.data.reflectNormal;
     const nx = normal && Number.isFinite(normal.x) ? normal.x : slot.x - body.pos.x;
     const nz = normal && Number.isFinite(normal.z) ? normal.z : slot.z - body.pos.z;
-    const svx = num(body.vel?.x), svz = num(body.vel?.z);
+    const svx = numberOr(body.vel?.x), svz = numberOr(body.vel?.z);
     const incomingX = slot.vx, incomingZ = slot.vz;
     const reflected = reflectVelocity(slot.vx - svx, slot.vz - svz, nx, nz, T.prismGain);
     reflected.x += svx; reflected.z += svz;
@@ -1034,8 +1030,8 @@ function tickSprings(state, dt, sys) {
     give(state, b, impulse.jbx, impulse.jbz, 'grav_anchor', state.tick);
     flash(state.emergent, 'arc', a.pos.x, a.pos.z, b.pos.x, b.pos.z, 1);
     if (impulse.dist <= (a.radius || 1) + (b.radius || 1)) {
-      const rvx = num(b.vel && b.vel.x) - num(a.vel && a.vel.x);
-      const rvz = num(b.vel && b.vel.z) - num(a.vel && a.vel.z);
+      const rvx = numberOr(b.vel && b.vel.x) - numberOr(a.vel && a.vel.x);
+      const rvz = numberOr(b.vel && b.vel.z) - numberOr(a.vel && a.vel.z);
       const nx = (b.pos.x - a.pos.x) / (impulse.dist || 1);
       const nz = (b.pos.z - a.pos.z) / (impulse.dist || 1);
       const closing = -((rvx * nx) + (rvz * nz));
@@ -1057,11 +1053,11 @@ function tickDipoles(state, dt, sys) {
   for (let i = 0; i < tags.length; i++) {
     const a = ent(state, tags[i].hostId);
     if (!a) continue;
-    const qa = num(a.magneticCharge, tags[i].charge);
+    const qa = numberOr(a.magneticCharge, tags[i].charge);
     for (let j = i + 1; j < tags.length; j++) {
       const b = ent(state, tags[j].hostId);
       if (!b) continue;
-      const qb = num(b.magneticCharge, tags[j].charge);
+      const qb = numberOr(b.magneticCharge, tags[j].charge);
       const impulse = dipoleImpulse(a.pos.x, a.pos.z, b.pos.x, b.pos.z, qa, qb, T.dipoleK, dt, T.dipoleEps);
       if (!impulse) continue;
       const scale = Math.min(1, T.dipoleMaxForce * dt / Math.max(1e-9, impulse.magnitude));
@@ -1094,7 +1090,7 @@ function tickFields(state, dt, sys) {
       if (!body || !body.pos || !body.vel || body.type === 'fx' || body.type === 'projectile') continue;
       if (dist2(body.pos.x, body.pos.z, field.x, field.z) > field.radius * field.radius) continue;
       const profile = physicalProfile(body);
-      const drag = viscousImpulse(num(body.vel.x), num(body.vel.z), field.axisX, field.axisZ, profile.mass, T.viscosityParallel, T.viscosityPerp, dt);
+      const drag = viscousImpulse(numberOr(body.vel.x), numberOr(body.vel.z), field.axisX, field.axisZ, profile.mass, T.viscosityParallel, T.viscosityPerp, dt);
       give(state, body, drag.jx, drag.jz, 'viscosity_drag', state.tick);
       if (drag.power > T.viscosityIgnitePower) {
         addHeat(state, body, dt * 18 * Math.min(4, drag.power / T.viscosityIgnitePower), sys);
@@ -1108,19 +1104,19 @@ function tickHijacks(state, dt) {
   for (let i = hijacks.length - 1; i >= 0; i--) {
     const dart = hijacks[i];
     const body = ent(state, dart.hostId);
-    if (!body || !body.pos || num(state.simTime) > num(dart.until, Infinity)) {
+    if (!body || !body.pos || numberOr(state.simTime) > numberOr(dart.until, Infinity)) {
       hijacks.splice(i, 1);
       continue;
     }
     const profile = physicalProfile(body);
     const target = T.hijackSpinScale * profile.turnRate;
     const inertia = profile.mass * profile.radius * profile.radius * 0.45;
-    const torque = inertia * (target - num(body.angVel));
+    const torque = inertia * (target - numberOr(body.angVel));
     let jx = 0;
     let jz = 0;
     if (profile.dead && (profile.thrust > 0 || profile.fuelVolatile > 0)) {
       const thrust = profile.thrust > 0 ? profile.thrust : T.hijackBurner;
-      const yaw = num(body.rot);
+      const yaw = numberOr(body.rot);
       jx = Math.cos(yaw) * thrust * dt * 60;
       jz = Math.sin(yaw) * thrust * dt * 60;
     }
@@ -1130,7 +1126,7 @@ function tickHijacks(state, dt) {
 
 function tickGongs(state, sys) {
   const gongs = state.emergent.gongs;
-  const now = num(state.simTime);
+  const now = numberOr(state.simTime);
   for (let i = gongs.length - 1; i >= 0; i--) {
     const gong = gongs[i];
     const host = ent(state, gong.hostId);
@@ -1152,7 +1148,7 @@ function tickGongs(state, sys) {
         give(state, body, -wave.jz, wave.jx, 'seismic_deflect', state.tick);
       } else if (body.type !== 'fx') {
         give(state, body, wave.jx, wave.jz, 'seismic_gong', state.tick);
-        if (num(body.shield) > 0) body.shield = Math.max(0, body.shield * (1 - T.gongShieldFraction));
+        if (numberOr(body.shield) > 0) body.shield = Math.max(0, body.shield * (1 - T.gongShieldFraction));
       }
     }
     const bolts = state.emergent.projectiles;
@@ -1192,14 +1188,14 @@ function tickRay(state, dt, sys) {
   addHeat(state, hit.entity, T.thermalHeatPerSec * dt, sys);
   const j = 6 * dt * 60;
   give(state, hit.entity, Math.cos(ray.angle) * j, Math.sin(ray.angle) * j, 'thermal_cooker', state.tick);
-  if ((hit.entity.conductivity || 0) > 0 && coated(state.emergent, hit.entity.id, num(state.simTime))) {
+  if ((hit.entity.conductivity || 0) > 0 && coated(state.emergent, hit.entity.id, numberOr(state.simTime))) {
     noteEmergentEnergyHit(state, hit.entity, T.thermalHeatPerSec * dt, owner.id, sys);
   }
 }
 
 function tickContactArcs(state, sys) {
   const world = state.emergent;
-  const now = num(state.simTime);
+  const now = numberOr(state.simTime);
   for (let i = world.coatings.length - 1; i >= 0; i--) {
     const coat = world.coatings[i];
     if (coat.until <= now) {
@@ -1305,7 +1301,7 @@ export const emergentPrimitives = {
     this._onDamage = (payload) => {
       if (!payload || !this.state || (this.state.emergent && this.state.emergent.arcLock)) return;
       const channels = payload.channels || {};
-      const thermal = num(channels.thermal) + num(channels.energy);
+      const thermal = numberOr(channels.thermal) + numberOr(channels.energy);
       const type = payload.type || payload.damageType;
       if (!(thermal > 0) && type !== 'thermal' && type !== 'energy') return;
       const target = ent(this.state, payload.targetId);
@@ -1322,6 +1318,8 @@ export const emergentPrimitives = {
       while (unsubs.length) unsubs.pop()();
     };
   },
+  hasWork(state) { return !!state.emergent?.hot || this.state !== state; },
+
   update(dt, state) {
     this.state = state;
     if (!state || state.mode !== 'flight') return;

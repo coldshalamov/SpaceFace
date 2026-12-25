@@ -10,13 +10,12 @@ import {
 } from '../data/economyDemandProfiles.js';
 import { conflictPairsForSector } from '../data/conflictZones.js';
 import { thresholdGate } from '../data/economyContractTemplates.js';
-import { sectorSignalFor } from '../systems/sectorSim.js';
+import { sectorSignalFor } from '../systems/sectorForecast.js';
 import { sectorDepletionPressure } from '../systems/fieldDepletion.js';
+import { clamp } from '../core/math.js';
 
 export { DEMAND_MULTIPLIER_BOUNDS } from '../data/economyDemandProfiles.js';
 export { DEMAND_DEPLETION_GATE } from '../data/economyDemandProfiles.js';
-
-const clamp = (value, lo, hi) => value < lo ? lo : value > hi ? hi : value;
 
 function categoryName(commodity) {
   return String(commodity && commodity.category || 'goods').replace(/\s+/g, ' ').trim();

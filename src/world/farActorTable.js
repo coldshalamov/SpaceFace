@@ -1,14 +1,14 @@
-import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc } from './fieldGridDisc.js';
-import { isTallyCourier, tallyPauseId } from '../data/tethysTallyPassage.js';
-import {claimsTallyAssessor,canPromoteTallyAssessor,decorateTallyAssessorSpec} from './tallyThreeIdentity.js';
-// LAST_ARGUMENT_INTEGRATION_V1
+import { finite } from '../core/math.js';
+import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, gridDiscFits, queryGridDisc, queryGridDiscSteps } from './fieldGridDisc.js';
+import { tallyPauseId } from '../data/tethysTallyPassage.js';
+import { claimsTallyAssessor, canPromoteTallyAssessor, decorateTallyAssessorSpec } from './tallyThreeIdentity.js';
 
 import { ceresWorkfleetRoleForEntity } from '../data/ceresWorkfleetIdentity.js';
 import { MORROW } from '../data/morrow.js';
 import { BORROWED_SUN } from '../data/borrowedSun.js';
 import { WORLD_SITE_MANIFESTS } from '../data/worldSiteManifests.js';
 import { PLANET_SITE } from '../data/planets.js';
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { convoyPhaseIntent } from '../systems/npcJobs.js';
 import { isRoutineConvoy } from './convoyResidency.js';
 // Far ships and wrecks beyond the combat table. They stay as compact records and
@@ -16,19 +16,16 @@ import { isRoutineConvoy } from './convoyResidency.js';
 // them. They are not GameState combat entities while shelved.
 
 import { clearEntityRuntime } from '../core/entity.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { authoredPrefetchRadius, farLedgerScanRadius, tableTravelSpeed } from '../render/tabletopPolicy.js';
 import { SIM_TIER, NEAR_ENTER_PAD_WU, NEAR_EXIT_PAD_WU } from './activityClassification.js';
 import {
   ensureActivityClassified,
-  getActivityFarBoundaryEntities,
-  getActivityInitialInactiveEntities,
-  getActivityTransitionEntities,
   physicsReachWuFromState,
 } from './activityRuntime.js';
 import { getAsteroidFieldRock } from './asteroidField.js';
 import { getDressingRow } from './dressingTable.js';
-import { advanceWorldRecordInto, itineraryPositionInto, itineraryVelocityInto, normalizeIntent } from './worldCatchup.js';
+import { advanceWorldRecordInto, advanceWorldRecordInDisc, itineraryVelocityInto, normalizeIntent } from './worldCatchup.js';
 import { normalizeRecord, recordShouldRematerialize, RECORD_KIND } from './worldRecords.js';
 import { resolveFarEncounters } from './farEncounterOutcomes.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
@@ -49,17 +46,22 @@ const staticSiteAnatomy = new Map(WORLD_SITE_MANIFESTS.flatMap(manifest => [
     [`${manifest.worldObjectId}/collision/${proxy.id}`, {siteId:manifest.id, role:'world_site_collision'}]),
 ]));
 export function isWorldSiteStaticAnatomy(entity) {
-  const data=entity?.data, identity=staticSiteAnatomy.get(data?.worldRecordId);
-  return !!identity && entity?.type==='wreck' && data?.persistenceOwner==='asteroidSites'
-    && identity?.siteId===data.worldSiteId && identity?.role===data.role;
+  const data = entity?.data;
+  if (entity?.type !== 'wreck' || data?.persistenceOwner !== 'asteroidSites') return false;
+  const identity = staticSiteAnatomy.get(data.worldRecordId);
+  return !!identity && identity.siteId === data.worldSiteId && identity.role === data.role;
 }
 
 export function discardWorldSiteStaticFarRows(state, siteId) {
   if (!state?.world?.farActors?.rows) return 0;
-  const table=ensureFarActorTable(state);
-  let removed=0;
-  for (const row of table.rows.slice()) if (row.data?.worldSiteId===siteId && isWorldSiteStaticAnatomy(row)) {
-    removeFarRecord(table,row); removed++;
+  const table = ensureFarActorTable(state);
+  let removed = 0;
+  for (let i = 0; i < table.rows.length;) {
+    const row = table.rows[i];
+    if (row.data?.worldSiteId === siteId && isWorldSiteStaticAnatomy(row)) {
+      removeFarRecord(table, row, i);
+      removed++;
+    } else i++;
   }
   return removed;
 }
@@ -95,7 +97,7 @@ export function isStrippedHullEchoTwin(candidate) {
   return data.persistenceOwner === 'alienEcology' && data.hullEchoLossId == null;
 }
 
-const _sweepPos = { x: 0, z: 0 };
+const FAR_ADVANCE_CONTEXT = Object.freeze({});
 
 // Per-world far-actor candidates, maintained across ticks instead of rebuilt from the
 // ship/wreck lanes every tick. Keyed by the state object (a WeakMap, the activity
@@ -122,7 +124,7 @@ function farCandidateStore(state) {
   if (!store) {
     store = {
       candidates: new Set(),
-      pending: [],
+      hits: [],
       seeded: false,
       sectorId: undefined,
       generation: -1,
@@ -144,55 +146,38 @@ export function farActorCandidateCount(state) {
   return store && store.seeded ? store.candidates.size : 0;
 }
 
+function addFarCandidate(store, entity) {
+  if (entity && entity.alive !== false && entity.id != null
+      && isFarCandidateType(entity.type) && isInactiveSimTier(entity.activity?.simTier)) {
+    store.candidates.add(entity);
+  }
+}
+
+function seedLane(store, lane) {
+  for (let i = (lane?.length ?? 0) - 1; i >= 0; i--) addFarCandidate(store, lane[i]);
+}
+
 function seedFarActorCandidates(state, store) {
   store.candidates.clear();
-  const add = (entity) => {
-    if (!entity || entity.alive === false || entity.id == null) return;
-    if (!isFarCandidateType(entity.type) || !isInactiveSimTier(entity.activity?.simTier)) return;
-    store.candidates.add(entity);
-  };
-  const index = state && state.entityIndex;
+  const index = state.entityIndex;
   if (entityIndexMarked(index)) {
-    // Established reverse lane order: wrecks lane newest-first, then shipLike newest-first.
-    const wrecks = index.wrecks || [];
-    for (let i = wrecks.length - 1; i >= 0; i--) add(wrecks[i]);
-    const ships = index.shipLike || [];
-    for (let i = ships.length - 1; i >= 0; i--) add(ships[i]);
-  } else {
-    const list = (state && state.entityList) || [];
-    for (let i = list.length - 1; i >= 0; i--) {
-      const entity = list[i];
-      if (entity && isFarCandidateType(entity.type)) add(entity);
-    }
-  }
+    // Newest wrecks first, then newest ships.
+    seedLane(store, index.wrecks);
+    seedLane(store, index.shipLike);
+  } else seedLane(store, state.entityList);
   store.seeded = true;
-  store.sectorId = state.world ? state.world.currentSectorId : undefined;
-  store.tick = state.tick | 0;
+  store.sectorId = state.world?.currentSectorId;
 }
-
-function absorbFarBoundaryEntities(state, store) {
-  const add = (entity) => {
-    if (!entity || entity.alive === false || entity.id == null) return;
-    if (!isFarCandidateType(entity.type) || !isInactiveSimTier(entity.activity?.simTier)) return;
-    store.candidates.add(entity);
-  };
-  for (const entity of getActivityTransitionEntities(state)) add(entity);
-  for (const entity of getActivityInitialInactiveEntities(state)) add(entity);
-  for (const entity of getActivityFarBoundaryEntities(state)) add(entity);
-}
-
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
-
 
 export function ensureFarActorTable(state) {
   if (!state || typeof state !== 'object') return null;
   const world = state.world || (state.world = {});
   let table = world.farActors;
   if (table && table.schema === FAR_ACTOR_SCHEMA && Array.isArray(table.rows)) {
-    if (!(table.byId instanceof Map)) table.byId = new Map(table.rows.map((row) => [row.id, row]));
+    if (!(table.byId instanceof Map)) {
+      table.byId = new Map();
+      for (const row of table.rows) table.byId.set(row.id, row);
+    }
     if (!table.byJobId) {
       table.byJobId = new Map();
       for (const row of table.rows) if (row.jobId) table.byJobId.set(row.jobId, row);
@@ -230,10 +215,13 @@ function cloneTree(value) {
   return out;
 }
 
-function snapshotPhysicsBodyDescriptor(entity) {
-  const authored = entity?.physicsBody;
-  if (!authored || typeof authored !== 'object' || Array.isArray(authored)) return null;
-  const resolved = resolvePhysicsBodySpec(entity);
+function snapshotPhysicsBodyDescriptor(entity, convoy) {
+  const authored = entity.physicsBody;
+  const resolved = authored && typeof authored === 'object' && !Array.isArray(authored)
+    ? resolvePhysicsBodySpec(entity) : null;
+  // A convoy carries the whole normalized body. Don't also clone the
+  // collision projection, thrusters and measured skin only to discard them.
+  if (convoy) return cloneTree(entity.physicsBody);
   if (!resolved) return null;
   const descriptor = cloneTree(resolved);
   const normalized = entity.physicsBody;
@@ -249,8 +237,7 @@ function snapshotPhysicsBodyDescriptor(entity) {
 // Shelved actors are part of the save. Without the rows, a save taken while an actor is
 // virtualized loses the shelve marker: on load the durable record rematerializes a live entity,
 // and the next serialize captures a fat record where the pre-save snapshot held a thin one
-// (save/reload hash equivalence). `rows` is plain data; byId/grid are rebuilt from it by
-// ensureFarActorTable on first touch.
+// (save/reload hash equivalence). Restore indexes the plain rows as it admits them.
 // Shelved rows double as presentation entities: resolveWorldPresentationEntity returns the row
 // itself, so the mesh loop stamps live runtime references onto it (`e.mesh = m`,
 // `e.view = { root: m }`, `_noMesh`, grid `_cell`). Those are live Object3D graphs — a recursive
@@ -286,29 +273,22 @@ export function serializeFarActorTable(table) {
 
 export function restoreFarActorTable(state, data) {
   if (!state || typeof state !== 'object') return null;
-  const world = state.world || (state.world = {});
-  if (!data || data.schema !== FAR_ACTOR_SCHEMA || !Array.isArray(data.rows) || !data.rows.length) {
-    resetFarActors(state);
-    return null;
-  }
+  state.world ||= {};
   resetFarActors(state);
-  // D189: drop pre-fix anonymous Morrow shells at restore (see isAnonymousMorrowTwin). The
-  // morrow system deterministically re-mints exactly one canonical body on save:loaded from
-  // state.morrow memory, so keeping these rows would promote markerless twins beside it.
-  // Idempotent: a healed save no longer carries them, and unrelated rows never match.
-  world.farActors = {
-    schema: FAR_ACTOR_SCHEMA,
-    version: Number.isSafeInteger(data.version) ? data.version : 0,
-    rows: data.rows.filter((row) => row && row.alive !== false && Number.isSafeInteger(row.id)
-      && !isWorldSiteStaticAnatomy(row) && !isAnonymousMorrowTwin(row)
-      && !isStrippedHullEchoTwin(row)
-      // These transient parts re-derive from their owner's bounded book. A legacy lean row
-      // has lost its sail/collector/glass identity and cannot rejoin that cohort on promotion.
-      && row.data?.persistenceOwner !== BORROWED_SUN.owner),
-  };
-  // Shelved ids stay reserved through allocateEntityId's ledger check — no counter bump needed
-  // here (bumping nextEntityId would shift the post-load spawn order and break save hash parity).
-  return ensureFarActorTable(state);
+  if (data?.schema !== FAR_ACTOR_SCHEMA || !Array.isArray(data.rows) || !data.rows.length) return null;
+  // Rebuild all lookup lanes in save order. Never advance the entity allocator:
+  // byId reserves these numbers even when a legacy save had gaps in the roster.
+  const table = ensureFarActorTable(state);
+  table.version = Number.isSafeInteger(data.version) ? data.version : 0;
+  for (const row of data.rows) {
+    if (!row || row.alive === false || !Number.isSafeInteger(row.id)) continue;
+    // These shell copies lack the canonical owner's binding or collision data.
+    // The original actor, site component or carrier part is restored by its owner.
+    if (isWorldSiteStaticAnatomy(row) || isAnonymousMorrowTwin(row)
+      || isStrippedHullEchoTwin(row) || row.data?.persistenceOwner === BORROWED_SUN.owner) continue;
+    appendFarRow(table, row);
+  }
+  return table;
 }
 
 // True when a durable record's live state is carried by a shelved far-actor row. The record
@@ -330,8 +310,14 @@ function cellKey(x, z) {
     + (Math.floor(z / FAR_ACTOR_CELL) + CELL_KEY_OFFSET);
 }
 
-function gridAdd(table, rec) {
-  const key = cellKey(finite(rec.pos && rec.pos.x), finite(rec.pos && rec.pos.z));
+function appendFarRow(table, rec) {
+  table.rows.push(rec);
+  table.byId.set(rec.id, rec);
+  if (rec.jobId) table.byJobId.set(rec.jobId, rec);
+  gridAdd(table, rec);
+}
+
+function gridAdd(table, rec, key = cellKey(finite(rec.pos?.x), finite(rec.pos?.z))) {
   rec._cell = key;
   let bucket = table.grid.get(key);
   if (!bucket) {
@@ -441,93 +427,35 @@ function survivalHold(state) {
 export function shouldVirtualizeFarActor(entity, state) {
   if (!entity || entity.alive === false) return false;
   if (entity.isPlayer === true || entity.id === state.playerId) return false;
-  // Exact and near actors cannot be shelved. Reject them before consulting the
-  // mission, encounter, dressing and worksite owners for every body in view.
   const activity = entity.activity;
-  const tier = activity?.simTier;
-  if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
-  if (activity.pinnedExact || survivalHold(state)) return false;
+  if (!isInactiveSimTier(activity?.simTier) || activity.pinnedExact || survivalHold(state)) return false;
   const type = entity.type;
-  if (type !== 'ship' && type !== 'drone' && type !== 'wreck') return false;
-  const flags = entity.flags || {};
+  if (!isFarCandidateType(type)) return false;
+  const flags = entity.flags;
   const data = entity.data || {};
-  // Exactly one encounter-local siege ark is retained until its capital owner retires it.
-  // Never pin its wreck or create a second far-ledger copy while its score is active.
+
+  // Reject site-owned anatomy before reading ship, job and encounter state.
+  if (type === 'wreck' && isWorldSiteStaticAnatomy(entity)) return false;
+  // Only routine convoys have a reversible projection for a persistent job.
+  if (flags?.persistent && !isRoutineConvoy(entity, state)) return false;
+
+  // These owners re-create a missing cast member, workpiece or wreck. A lean
+  // row would lose its binding and promote an anonymous duplicate later.
+  if (flags?.missionPinned || data.missionPinned || data.missionId || data.authoredCharacter
+    || data.onboarding === true || data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck
+    || data.markerId || data.hullEchoLossId != null || data.worldOneOff === true || data.berthConsign
+    || data.persistenceOwner === BORROWED_SUN.owner || data.worldSiteStructural === true
+    || data.activityActorSlotId || data.wingman || data.role === 'wingman' || data.nestEncounterId != null) return false;
+  if (flags?.tethered || data.tethered || (state.player?.tether && state.player.tether.targetId === entity.id)) return false;
+  if (state.encounterDirector?.squadMembership?.[entity.id] != null) return false;
+  // The siege ark's wreck can still be shelved. Authored field inhabitants
+  // stay live, but ordinary salvage points keep their binding on the row.
   if (type === 'ship' && data.lootTableId === 'last_argument' && data.lastArgumentKey) return false;
-  // Only the two current shift ships doing actual work need native flight
-  // beyond the player's local table. Their existing owner releases the pin
-  // when work is interrupted or the sector changes.
-  if (state.mode === 'flight' && state.world?.currentSectorId === PLANET_SITE.sectorId
-    && data.anvilWorkLiveness === true && data.transitCritical === true && isAnvilWorker(entity)) return false;
-  // The carrier owns a bounded physical cohort and reprints a missing part. The lean NPC row
-  // drops those part tags, so shelving four reflectors created four new durable rows every tick.
-  // Keep the parts resident under their owner; distant activity/physics tiers still sleep them.
-  if (data.persistenceOwner === BORROWED_SUN.owner) return false;
-  if (isWorldSiteStaticAnatomy(entity)) return false;
-  if (flags.missionPinned || data.missionPinned || data.missionId) return false;
-  // A job-owned persistence mark protects a worker through Continue. Its saved
-  // far row now carries that contract until the ordinary live-worker sweep resumes.
-  if (flags.persistent && !isRoutineConvoy(entity, state)) return false;
-  if (data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck) return false;
-  // A hand-built story character (Solstice, Ravel, Vesper, Bracket) is owned by its system's own
-  // census, which adopts bodies by a part stamp and mints any missing one every second. The lean far
-  // row drops that stamp, so shelving a body made the owner mint a replacement beside the shell, and
-  // approaching promoted an anonymous twin: a pilot arriving from a gate saw the character vanish
-  // within two ticks. Each is one small cohort in one sector, so it stays resident (the activity
-  // tiers still put it to sleep while the pilot is far).
-  if (data.authoredCharacter) return false;
-  // Onboarding's staged bodies (the rescue cast, the Claim Jumper raid wing/raider/hauler,
-  // missingThree, the claimed beat) are owner-keyed the same way: the lean far row drops
-  // data.onboarding/onboardingRaidWing/raidRole/rescueRole — and weapons/maxSpeed never ride
-  // the row — so a shelved-and-promoted shell returns anonymous, inert, and invisible to
-  // _raidActor/_rescueActor while raid.ids still points at it. X-02 round-5: a wing that
-  // walked out past the exit radius promoted as a flagless husk the latch could never
-  // re-arm. The tutorial cast is a handful of short-lived bodies; it stays resident.
-  if (data.onboarding === true) return false;
-  // A marker-bound wreck's body belongs to the aftermath marker (state.aftermathWrecks), which
-  // respawns the full hulk on sector entry. The lean far row drops markerId, so a shelved wreck
-  // would promote as an unbindable shell duplicating the marker's own respawn (D89).
-  if (data.markerId) return false;
-  // The player-hull echo (M11) is owner-keyed the same way: tickPlayerHullEcho re-mints a
-  // missing echo every tick, while the lean row drops hullEchoLossId/siteId/scanLabel — so a
-  // shelved echo minted one anonymous durable twin per tick, piling thousands of identical
-  // wreck rows on the site anchor. A single approach promotes the whole coincident heap
-  // inside the coincident-spawn ladder's cap and the solver detonates (Package D class).
-  // One small body in one sector; it stays resident.
-  if (data.hullEchoLossId != null) return false;
-  // A physical world one-off's body belongs to the dressing materializer the same way:
-  // _spawnWorldOneOffs re-mints/re-decorates by recordId on every sector materialize. The lean
-  // row drops worldOneOff/oneOffId/name/masslineTetherable, so shelving both degrades the
-  // promoted shell and hides the shelved copy from the materializer's live-entity dedup —
-  // every load minted a twin anchored to the same permanent record (D141).
-  if (data.worldOneOff === true) return false;
-  // A berth-consign hulk belongs to _spawnFactionBerths the same way (CR-BERTH-1): it
-  // re-mints/re-decorates by recordId on every materialize, and the lean row drops
-  // berthConsign/berthId/name/masslineTetherable — shelving degrades the promoted shell and
-  // mints a twin parked on the strip-line.
-  if (data.berthConsign) return false;
-  // The authored-field ecology (scavenger/squatter slots) stays live: the roster references the
-  // hull by id and the lean row drops wreckFieldId, so a shelved resident comes back unbound and
-  // the jobs runtime's scavenger adoption can never claim it (D143). Only `salvage:`-keyed
-  // authored fields pin — aftermath-marker ecology stays virtualizable by design. Salvage wrecks
-  // themselves shelf: salvagePointId travels on the lean row and promotes back onto the point.
   if (typeof data.wreckFieldId === 'string' && data.wreckFieldId.startsWith('salvage:')) return false;
-  // P03's three finite matched masses retain site-owned coupling, source-origin geometry and
-  // yaw/integrity. The lean far-actor row cannot reconstruct that contract; normal activity
-  // tiers still gate their physics, while asteroidSites remains their persistence owner.
-  if (data.worldSiteStructural === true || ceresWorkfleetRoleForEntity(entity)) return false;
-  if (data.activityActorSlotId || data.wingman || data.role === 'wingman') return false;
-  if (flags.tethered || data.tethered) return false;
-  if (state.player && state.player.tether && state.player.tether.targetId === entity.id) return false;
-  // A live encounter owns its cast: the lean far row drops the binding stamps
-  // (nestEncounterId/nestSlot/roles), the visit's own snapshot can never adopt a
-  // shelved hull back, and the encounter aborts 'unresolved_*' — orphaning the
-  // authored visit mid-conflict (run126: the nest carrier, both blast doors,
-  // and the wasps virtualized while the player was still in-sector, and the
-  // Book 2 visit sat in 'active' forever after).
-  const _farDir = state.encounterDirector;
-  if (_farDir && _farDir.squadMembership && _farDir.squadMembership[entity.id] != null) return false;
-  return data.nestEncounterId == null;
+  if (data.ceresWorkfleetRole && ceresWorkfleetRoleForEntity(entity)) return false;
+  if (data.anvilWorkLiveness === true && data.transitCritical === true && state.mode === 'flight'
+    && state.world?.currentSectorId === PLANET_SITE.sectorId && isAnvilWorker(entity)) return false;
+  return true;
 }
 
 function pickHullDefId(data) {
@@ -535,8 +463,7 @@ function pickHullDefId(data) {
   return data.hullDefId || data.shipDefId || data.defId || data.typeId || null;
 }
 
-function isAnvilWorker(entity) {
-  const d = entity?.data, route = d?.itinerary;
+function isAnvilWorker(entity, d = entity?.data, route = d?.itinerary) {
   return entity?.type === 'ship' && pickHullDefId(d) === 'ship_mule' && !!d.worldRecordId
     && (entity.homeSectorId || d.homeSectorId || d.sectorId) === PLANET_SITE.sectorId
     && route?.kind === 'anvil_work' && (route.role === 'collector' || route.role === 'receiver');
@@ -545,7 +472,7 @@ function isAnvilWorker(entity) {
 function hydrateLegacyAnvilData(state, row, data) {
   if (data.itinerary != null && data.cargoManifest != null) return;
   const route = row.route;
-  if (!isAnvilWorker({ ...row, data: { ...data, itinerary: route } })) return;
+  if (!route || !isAnvilWorker(row, data, route)) return;
   if (data.itinerary != null && (data.itinerary.kind !== route.kind || data.itinerary.role !== route.role)) return;
   const byId = state.world?.records?.byId;
   let candidate = null;
@@ -580,7 +507,26 @@ function hydrateLegacyAnvilData(state, row, data) {
   if (data.cargoManifest == null) data.cargoManifest = manifest;
 }
 
-function leanIdentityData(entity) {
+const SALVOR_FIELDS = ['cargoManifest', 'generalSalvor', 'salvageSource', 'salvagePointId',
+  'homeStationId', 'jobKind', 'jobPhase', 'jobProgress'];
+const SALVAGE_FIELDS = ['salvorTargetKey', 'salvorClaimedBy', 'salvagePool', 'salvageTimeLeft',
+  '_salvaged', 'parentType', 'payloadType', 'salvorNoticeAt'];
+const COURIER_FIELDS = ['itinerary', 'cargoManifest', 'freightDockSeq', 'namedLaneContactId',
+  'name', 'callsign', 'named', 'durable', 'trafficLabel', 'scanLabel', 'priorityCourierState',
+  'abstractIntent', 'jobKind', 'jobPhase', 'jobProgress'];
+const ANVIL_FIELDS = ['itinerary', 'cargoManifest', 'freightDockSeq', 'anvilSlingWitness',
+  'name', 'named', 'durable', 'propulsionRuntime'];
+const ASSESSOR_FIELDS = ['placeId', 'archetypeGlb', 'placeScale', 'callsign', 'name', 'transientSector',
+  'tallyThree', 'cargoManifest', 'route', 'itinerary', 'carrying', 'cargoDumped', 'freightDockSeq'];
+const CONVOY_FIELDS = ['cargoManifest', 'freightDockSeq', 'trafficLabel', 'scanLabel',
+  'homeStationId', 'captainId', 'captainName', 'pilotPersonality', 'durable',
+  'jobKind', 'jobPhase', 'jobProgress', 'propulsionRuntime', 'fittings', 'appearance'];
+
+function cloneOwnFields(target, source, keys) {
+  for (const key of keys) if (Object.hasOwn(source, key)) target[key] = cloneTree(source[key]);
+}
+
+function leanIdentityData(entity, courier, anvil, assessor) {
   const d = entity && entity.data && typeof entity.data === 'object' ? entity.data : {};
   const out = {};
   const hullDefId = pickHullDefId(d);
@@ -640,38 +586,23 @@ function leanIdentityData(entity) {
   // A promoted worker must rejoin the same finite shift, with its manifest still owned by
   // traffic. Losing these fields also overwrites the durable world record on its next capture.
   if (entity.type === 'ship' && d.trafficRole === 'salvor' && !d.activityActorSlotId && !d.ceresActivityCast) {
-    for (const key of ['cargoManifest', 'generalSalvor', 'salvageSource', 'salvagePointId',
-      'homeStationId', 'jobKind', 'jobPhase', 'jobProgress']) {
-      if (Object.hasOwn(d, key)) out[key] = cloneTree(d[key]);
-    }
+    cloneOwnFields(out, d, SALVOR_FIELDS);
   }
   // A commissioned ordinary wreck has no authored source ledger. Preserve its finite pool and
   // traffic-owned identity through the existing far-row projection, never from its recycled id.
   if ((entity.type === 'wreck' || entity.type === 'payload') && typeof d.salvorTargetKey === 'string') {
-    for (const key of ['salvorTargetKey', 'salvorClaimedBy', 'salvagePool', 'salvageTimeLeft',
-      '_salvaged', 'parentType', 'payloadType', 'salvorNoticeAt']) {
-      if (Object.hasOwn(d, key)) out[key] = cloneTree(d[key]);
-    }
+    cloneOwnFields(out, d, SALVAGE_FIELDS);
   }
   // Kess retains the same finite service, manifest and count-lane memory on promotion.
-  if (isTallyCourier(entity)) {
-    for (const key of ['itinerary', 'cargoManifest', 'freightDockSeq', 'namedLaneContactId',
-      'name', 'callsign', 'named', 'durable', 'trafficLabel', 'scanLabel', 'priorityCourierState',
-      'abstractIntent', 'jobKind', 'jobPhase', 'jobProgress']) {
-      if (Object.hasOwn(d, key)) out[key] = cloneTree(d[key]);
-    }
-  }
-  if (isAnvilWorker(entity)) {
-    for (const key of ['itinerary', 'cargoManifest', 'freightDockSeq', 'anvilSlingWitness',
-      'name', 'named', 'durable', 'propulsionRuntime']) {
-      if (Object.hasOwn(d, key)) out[key] = cloneTree(d[key]);
-    }
-  }
-  if(claimsTallyAssessor(entity))for(const key of ['placeId','archetypeGlb','placeScale','callsign','name','transientSector','tallyThree','cargoManifest','route','itinerary','carrying','cargoDumped','freightDockSeq'])if(Object.hasOwn(d,key))out[key]=cloneTree(d[key]);
+  if (courier) cloneOwnFields(out, d, COURIER_FIELDS);
+  if (anvil) cloneOwnFields(out, d, ANVIL_FIELDS);
+  if (assessor) cloneOwnFields(out, d, ASSESSOR_FIELDS);
   return out;
 }
 
-function snapshotActor(entity, simTime) {
+const SAVED_HARDWARE = ['armorHp', 'armorMax', 'armorFlat', 'cap', 'capMax', 'lastDamageT'];
+
+function snapshotActor(entity, simTime, identity) {
   const data = entity.data || {};
   const activity = entity.activity || {};
   const lastExactT = Number.isFinite(activity.lastExactT) ? activity.lastExactT : simTime;
@@ -680,7 +611,7 @@ function snapshotActor(entity, simTime) {
     : (Number.isFinite(data.nextEventAtT) ? data.nextEventAtT : -1);
   const intent = normalizeIntent(data.intent || entity.intent);
   const route = data.route && typeof data.route === 'object' ? data.route : (data.itinerary || null);
-  const rec = {
+  return {
     id: entity.id,
     type: entity.type,
     alive: true,
@@ -704,18 +635,14 @@ function snapshotActor(entity, simTime) {
     lastExactT,
     nextEventAtT,
     collides: entity.collides !== false && entity.type !== 'wreck' ? true : !!entity.collides,
-    data: leanIdentityData(entity),
+    data: identity,
     jobId: data.jobId || null,
     trafficRole: data.trafficRole || null,
     virtualizedAt: simTime,
   };
-  const physicsBody = isAnvilWorker(entity) || claimsTallyAssessor(entity)
-    ? null : snapshotPhysicsBodyDescriptor(entity);
-  if (physicsBody) rec.physicsBody = physicsBody;
-  return rec;
 }
 
-export function catchUpFarRecord(rec, simTime, table = null) {
+export function catchUpFarRecord(rec, simTime, table = null, projectedRoute = undefined) {
   if (!rec || typeof rec !== 'object') return rec;
   const toT = Number.isFinite(simTime) ? simTime : 0;
   const fromT = Number.isFinite(rec.lastExactT) ? rec.lastExactT : toT;
@@ -724,57 +651,42 @@ export function catchUpFarRecord(rec, simTime, table = null) {
     markAuxRowDirty(table, rec.id);
     return rec;
   }
-  // In-place advance: the per-tick sweep only needs the record's fields to land —
-  // advanceWorldRecordInto skips the {...record} spread + pos/vel/drift literals the
-  // allocating variant pays per row per tick. Field values are identical.
-  // The presentation collect memoizes its walk on table.version, which only a re-key
-  // bumps — a row advanced within one cell across the walked disc's rim would stay
-  // absent from the memoized scratch until its own next cell-cross. Capture the pre-step
-  // position so the disc-rim crossing below can stamp the bump the re-key path gives.
   const prevX = rec.pos ? finite(rec.pos.x) : NaN;
   const prevZ = rec.pos ? finite(rec.pos.z) : NaN;
-  const advanced = advanceWorldRecordInto(rec, fromT, toT);
-  if (!advanced) {
-    rec.lastExactT = toT;
-    markAuxRowDirty(table, rec.id);
-    return rec;
-  }
+  advanceWorldRecordInto(rec, fromT, toT, FAR_ADVANCE_CONTEXT, projectedRoute);
+  finishFarAdvance(table, rec, toT, prevX, prevZ);
+  return rec;
+}
+
+// The promotion sweep and explicit catch-up publish the same pose. A cell
+// crossing or entry into the previous presentation disc invalidates its walk.
+function finishFarAdvance(table, rec, toT, prevX, prevZ) {
   rec.lastExactT = toT;
   rec.lastObservedT = toT;
   markAuxRowDirty(table, rec.id);
-  // A moved row must re-key the spatial grid — otherwise query discs centred on the
-  // stale cell keep returning it beside ghosts while its true cell never sees it.
-  if (table && rec.pos) {
-    const key = cellKey(finite(rec.pos.x), finite(rec.pos.z));
-    if (key !== rec._cell) {
-      gridRemove(table, rec);
-      gridAdd(table, rec);
-      // The presentation collect memoizes its grid walk on table.version — a silent
-      // re-key would let a memoized disc keep returning a row at its old cell.
-      table.version++;
-    } else {
-      // Same cell: no re-key, so the memoized collect keeps its scratch — unless the
-      // advance just carried the row across the recorded disc's rim (outside → in).
-      const disc = table.collectDisc;
-      if (disc && disc.r > 0 && Number.isFinite(prevX)) {
-        const nx = finite(rec.pos.x) - disc.x;
-        const nz = finite(rec.pos.z) - disc.z;
-        if (nx * nx + nz * nz <= disc.r * disc.r
-          && (prevX - disc.x) * (prevX - disc.x) + (prevZ - disc.z) * (prevZ - disc.z) > disc.r * disc.r) {
-          table.version++;
-        }
-      }
-    }
+  if (!table || !rec.pos) return;
+  const x = finite(rec.pos.x), z = finite(rec.pos.z);
+  const key = cellKey(x, z);
+  if (key !== rec._cell) {
+    gridRemove(table, rec);
+    gridAdd(table, rec, key);
+    table.version++;
+    return;
   }
-  return rec;
+  const disc = table.collectDisc;
+  if (!disc || !(disc.r > 0) || !Number.isFinite(prevX) || (prevX === x && prevZ === z)) return;
+  const dx = x - disc.x, dz = z - disc.z, r2 = disc.r * disc.r;
+  if (dx * dx + dz * dz <= r2
+    && (prevX - disc.x) * (prevX - disc.x) + (prevZ - disc.z) * (prevZ - disc.z) > r2) table.version++;
 }
 
 export function insertFarActor(state, entity, simTime = 0, helpers = null) {
   const table = ensureFarActorTable(state);
-  const rec = snapshotActor(entity, simTime);
+  const pauseId = tallyPauseId(entity);
+  const anvil = isAnvilWorker(entity), assessor = claimsTallyAssessor(entity);
+  const rec = snapshotActor(entity, simTime, leanIdentityData(entity, pauseId, anvil, assessor));
   // Physics has exported the current pose before residency shelves this hull. Anchor the
   // owned pause to that snapshot, not last tick's producer position or the station chord.
-  const pauseId = tallyPauseId(entity);
   if (pauseId && entity.data.abstractIntent?.routeId === pauseId
     && Number.isFinite(entity.pos?.x) && Number.isFinite(entity.pos?.z)) {
     rec.intent = { kind: 'travel', routeId: pauseId, startT: simTime, endT: simTime + 1,
@@ -787,19 +699,15 @@ export function insertFarActor(state, entity, simTime = 0, helpers = null) {
   if (convoy) {
     rec.intent = convoyPhaseIntent(job, simTime, rec.pos);
     rec.lastExactT = simTime;
-    for (const key of ['cargoManifest', 'freightDockSeq', 'trafficLabel', 'scanLabel',
-      'homeStationId', 'captainId', 'captainName', 'pilotPersonality', 'durable',
-      'jobKind', 'jobPhase', 'jobProgress', 'propulsionRuntime', 'fittings', 'appearance']) {
-      if (Object.hasOwn(entity.data, key)) rec.data[key] = cloneTree(entity.data[key]);
-    }
+    cloneOwnFields(rec.data, entity.data, CONVOY_FIELDS);
   }
-  if (convoy || isAnvilWorker(entity)) {
-    rec.physicsBody = cloneTree(entity.physicsBody);
-    for (const key of ['armorHp', 'armorMax', 'armorFlat', 'cap', 'capMax', 'lastDamageT']) {
+  const body = anvil || assessor ? cloneTree(entity.physicsBody) : snapshotPhysicsBodyDescriptor(entity, convoy);
+  if (body || anvil || assessor || convoy) rec.physicsBody = body;
+  if (convoy || anvil) {
+    for (const key of SAVED_HARDWARE) {
       if (Number.isFinite(entity[key])) rec[key] = entity[key];
     }
   }
-  if(claimsTallyAssessor(entity))rec.physicsBody=cloneTree(entity.physicsBody);
   if (!rec.intent) {
     // The entity's live control intent ({moveX,moveZ,...}) carries no itinerary kind, so
     // snapshotActor normalizes it to null — resume the durable record's canonical intent
@@ -822,18 +730,15 @@ export function insertFarActor(state, entity, simTime = 0, helpers = null) {
     const requester = budget.ownerForEntity(entity.id);
     if (requester != null) rec.budgetRequester = requester;
   }
-  if (table.byId.has(rec.id)) {
-    const existing = table.byId.get(rec.id);
+  const existing = table.byId.get(rec.id);
+  if (existing) {
     if (table.byJobId.get(existing.jobId) === existing) table.byJobId.delete(existing.jobId);
     const idx = table.rows.indexOf(existing);
     if (idx >= 0) table.rows.splice(idx, 1);
     gridRemove(table, existing);
     clearEntityRuntime(existing);
   }
-  table.rows.push(rec);
-  table.byId.set(rec.id, rec);
-  if (rec.jobId) table.byJobId.set(rec.jobId, rec);
-  gridAdd(table, rec);
+  appendFarRow(table, rec);
   table.version++;
   markAuxRowDirty(table, rec.id);
   return rec;
@@ -854,13 +759,6 @@ export const FAR_ROW_BUDGET = 128;
 // records module into the far table.
 export const FAR_ROW_ORPHAN_GRACE_S = 180;
 
-function rowCarriesAnchorIds(rec, data) {
-  const jobId = rec.jobId != null ? rec.jobId : (data.jobId != null ? data.jobId : null);
-  const recordId = rec.worldRecordId != null ? rec.worldRecordId
-    : (data.worldRecordId != null ? data.worldRecordId : null);
-  return { jobId, recordId };
-}
-
 // A row is durable while it anchors something that still exists: the npcJobs bag relinks
 // jobs by worldRecordId against rematerialized hulls, and a live world record carries the
 // rematerialization contract — evicting those rows would orphan the job (the exact
@@ -876,35 +774,27 @@ function rowCarriesAnchorIds(rec, data) {
 //
 // When an owner bag is absent entirely (focused harnesses without that system), the anchor
 // cannot be verified and the conservative 9/19 exemption holds.
-function farRowIsDurable(rec, state) {
+function farRowIsDurable(rec, state, keepPlain = false) {
   if (!rec) return false;
   const data = rec.data && typeof rec.data === 'object' ? rec.data : {};
   if (data.persistenceOwner != null && data.persistenceOwner !== 'worldRecords') return true;
   if (data.worldSiteId != null || data.worldSiteComponentId != null) return true;
-  const { jobId, recordId } = rowCarriesAnchorIds(rec, data);
-  if (jobId == null && recordId == null) return false;
-  const jobs = state && state.npcJobs && state.npcJobs.byId;
-  const records = state && state.world && state.world.records && state.world.records.byId;
+  const jobId = rec.jobId ?? data.jobId;
+  const recordId = rec.worldRecordId ?? data.worldRecordId;
+  if (jobId == null && recordId == null) return keepPlain;
+  // An absent owner bag cannot disprove an anchor.
   if (jobId != null) {
-    if (!jobs) return true; // unverifiable: keep the exemption
-    if (Object.prototype.hasOwnProperty.call(jobs, jobId)) return true;
+    const jobs = state?.npcJobs?.byId;
+    if (!jobs || Object.hasOwn(jobs, jobId)) return true;
   }
-  if (recordId != null) {
-    if (!records) return true; // unverifiable: keep the exemption
-    if (Object.prototype.hasOwnProperty.call(records, recordId)) return true;
-  }
-  return false; // verifiably anchored to nothing
+  if (recordId == null) return false;
+  const records = state?.world?.records?.byId;
+  return !records || Object.hasOwn(records, recordId);
 }
 
-/** True only for an unanchored id-carrying row whose grace window has fully elapsed. */
-function farRowIsSpentOrphan(rec, state, now) {
-  const data = rec.data && typeof rec.data === 'object' ? rec.data : {};
-  if (farRowIsDurable(rec, state)) return false;
-  const { jobId, recordId } = rowCarriesAnchorIds(rec, data);
-  if (jobId == null && recordId == null) return false; // plain row: the budget walk decides
-  const shelfT = Number(rec.virtualizedAt);
-  if (!Number.isFinite(shelfT) || !(now - shelfT > FAR_ROW_ORPHAN_GRACE_S)) return false;
-  return true;
+function spentOrphan(rec, now, state) {
+  const at = Number(rec?.virtualizedAt);
+  return now - at > FAR_ROW_ORPHAN_GRACE_S && Number.isFinite(at) && !farRowIsDurable(rec, state, true);
 }
 
 /** Oldest-first, deterministic (rows is insertion-ordered and restore preserves the order). */
@@ -919,8 +809,8 @@ export function enforceFarRowBudget(state) {
   // walk, insertion order.
   for (let i = table.rows.length - 1; i >= 0; i--) {
     const rec = table.rows[i];
-    if (!farRowIsSpentOrphan(rec, state, now)) continue;
-    removeFarRecord(table, rec);
+    if (!spentOrphan(rec, now, state)) continue;
+    removeFarRecord(table, rec, i);
     evicted += 1;
   }
   if (table.rows.length <= FAR_ROW_BUDGET) return evicted;
@@ -931,15 +821,15 @@ export function enforceFarRowBudget(state) {
       i += 1;
       continue;
     }
-    removeFarRecord(table, rec);
+    removeFarRecord(table, rec, i);
     evicted += 1;
   }
   return evicted;
 }
 
-export function removeFarRecord(table, rec) {
+export function removeFarRecord(table, rec, index = -1) {
   if (!table || !rec) return false;
-  const idx = table.rows.indexOf(rec);
+  const idx = index >= 0 && table.rows[index] === rec ? index : table.rows.indexOf(rec);
   if (idx >= 0) table.rows.splice(idx, 1);
   table.byId.delete(rec.id);
   if (table.byJobId?.get(rec.jobId) === rec) table.byJobId.delete(rec.jobId);
@@ -959,7 +849,7 @@ export function dropFarActorSector(state, sectorId) {
     const rec = table.rows[i];
     const home = rec && (rec.homeSectorId || (rec.data && rec.data.homeSectorId));
     if (home !== sectorId) continue;
-    removeFarRecord(table, rec);
+    removeFarRecord(table, rec, i);
     dropped++;
   }
   return dropped;
@@ -972,73 +862,33 @@ function pushFarInRadius(out, rec, x, z, r2) {
   if (dx * dx + dz * dz <= r2) out.push(rec);
 }
 
-// Chunked twin: yields per grid column (cell path) or per `batchRows` rows
-// (linear-scan path) so a corridor-wide disc refill can ride a slice clock
-// across presented frames. `out` accumulates across suspensions — the caller
-// commits the memo key only when the walk completes, so a suspended refill
-// never serves a half-filled scratch as a stamped disc. Row order (therefore
-// `out` contents) is identical to the sync drain.
-export function* queryFarActorsSteps(state, pos, radius, out = [], batchRows = 1024) {
-  out.length = 0;
-  const table = state && state.world && state.world.farActors;
-  if (!table || !pos || !Number.isFinite(radius) || !(radius > 0)) return out;
-  const rows = table.rows;
-  const grid = table.grid;
-  if (!Array.isArray(rows) || rows.length === 0 || !grid || grid.size === 0) return out;
-  const x = finite(pos.x);
-  const z = finite(pos.z);
-  const r = radius;
+function farDiscTable(state) {
+  const table = state?.world?.farActors;
+  return Array.isArray(table?.rows) && table.rows.length ? table : null;
+}
+
+function collectFarBucket(bucket, x, z, r, out, start = 0, end = bucket.length) {
   const r2 = r * r;
-  const minC = Math.floor((x - r) / FAR_ACTOR_CELL);
-  const maxC = Math.floor((x + r) / FAR_ACTOR_CELL);
-  const minR = Math.floor((z - r) / FAR_ACTOR_CELL);
-  const maxR = Math.floor((z + r) / FAR_ACTOR_CELL);
-  const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
-  const safeRange = Number.isSafeInteger(minC) && Number.isSafeInteger(maxC)
-    && Number.isSafeInteger(minR) && Number.isSafeInteger(maxR)
-    && Number.isFinite(cellSpan);
-  const batch = Number.isFinite(batchRows) ? Math.max(1, batchRows | 0) : Infinity;
-  // Prefetch / enter discs are often thousands of WU while the far table stays ≤ FAR_ROW_BUDGET.
-  // Walking empty grid cells then dominates; a linear row scan is correct and cheaper whenever
-  // the disc covers more cells than live rows (typical quiet Ceres + decode runway).
-  if (!safeRange || cellSpan > rows.length) {
-    for (let i = 0; i < rows.length; i++) {
-      pushFarInRadius(out, rows[i], x, z, r2);
-      if ((i + 1) % batch === 0) yield;
-    }
-    return out;
-  }
-  for (let cx = minC; cx <= maxC; cx++) {
-    const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
-    for (let cz = minR; cz <= maxR; cz++) {
-      const bucket = grid.get(rowBase + cz);
-      if (!bucket) continue;
-      for (let i = 0; i < bucket.length; i++) pushFarInRadius(out, bucket[i], x, z, r2);
-    }
-    yield;
-  }
-  return out;
+  for (let i = start; i < end; i++) pushFarInRadius(out, bucket[i], x, z, r2);
+}
+
+export function* queryFarActorsSteps(state, pos, radius, out = [], batchRows = 1024) {
+  const table = farDiscTable(state);
+  if (!table || !pos) { out.length = 0; return out; }
+  return yield* queryGridDiscSteps(table.grid, FAR_ACTOR_CELL, finite(pos.x), finite(pos.z), radius,
+    out, collectFarBucket, batchRows, table.rows);
 }
 
 export function queryFarActors(state, pos, radius, out = []) {
-  const iterator = queryFarActorsSteps(state, pos, radius, out, Infinity);
-  for (;;) {
-    if (iterator.next().done) break;
-  }
-  return out;
+  const table = farDiscTable(state);
+  if (!table || !pos) { out.length = 0; return out; }
+  return queryGridDisc(table.grid, FAR_ACTOR_CELL, finite(pos.x), finite(pos.z), radius,
+    out, collectFarBucket, table.rows);
 }
 
-// Preserve numeric cell order for projectile ties even on the sparse-grid path.
-// The chunked streaming query above can visit rows in table order instead.
-function collectFarBucket(bucket, x, z, r, out) {
-  const r2 = r * r;
-  for (let i = 0; i < bucket.length; i++) pushFarInRadius(out, bucket[i], x, z, r2);
-}
-
-export function queryFarActorCorridor(state, x, z, r, out = [], cellCache = null) {
-  const table = state?.world?.farActors;
-  const grid = Array.isArray(table?.rows) && table.rows.length ? table.grid : null;
-  return queryGridDisc(grid, FAR_ACTOR_CELL, finite(x), finite(z), r, out, collectFarBucket, cellCache);
+// Projectile ties follow numeric cell order even when a wide stream would scan rows.
+export function queryFarActorCorridor(state, x, z, r, out = []) {
+  return queryGridDisc(farDiscTable(state)?.grid, FAR_ACTOR_CELL, finite(x), finite(z), r, out, collectFarBucket);
 }
 
 export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
@@ -1046,28 +896,24 @@ export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
   const live = state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(id)
     : null;
-  if (live && live.alive !== false && !expectedIdentity) {
-    // Core no longer recycles a shelved id, but an explicit-id spawn can still land on one. The
-    // live entity wins; evict the stale row now so it cannot remain an alias in the world ledger.
-    const table = state.world && state.world.farActors;
-    const stale = table && table.byId && table.byId.get(id);
-    if (stale) removeFarRecord(table, stale);
-    return live;
-  }
-  if (live && live.alive !== false && expectedIdentity
-    && matchesFarActorTargetIdentity(live, expectedIdentity)) {
-    const table = state.world && state.world.farActors;
-    const stale = table && table.byId && table.byId.get(id);
-    if (stale && matchesFarActorTargetIdentity(stale, expectedIdentity)) removeFarRecord(table, stale);
-    return live;
-  }
   const rec = getFarActor(state, id);
+  if (live && live.alive !== false && (!expectedIdentity || matchesFarActorTargetIdentity(live, expectedIdentity))) {
+    // A live explicit-ID spawn wins. A targeted promotion may only retire its own stale row.
+    if (rec && (!expectedIdentity || matchesFarActorTargetIdentity(rec, expectedIdentity))) {
+      removeFarRecord(state.world.farActors, rec);
+    }
+    return live;
+  }
   if (!rec || rec.alive === false) return live;
   if (expectedIdentity && !matchesFarActorTargetIdentity(rec, expectedIdentity)) return null;
   // A legacy shelf row can arrive before the site owner's restore/sync. Do not admit even
   // one native frame of generic geometry; that owner will discard the row and reauthor it.
   if (isWorldSiteStaticAnatomy(rec)) return null;
-  if(claimsTallyAssessor(rec)&&!canPromoteTallyAssessor(state,rec)){rec.restoreRefusal='tally_assessor_identity';return null;}
+  const assessor = claimsTallyAssessor(rec);
+  if (assessor && !canPromoteTallyAssessor(state, rec)) {
+    rec.restoreRefusal = 'tally_assessor_identity';
+    return null;
+  }
   const spawn = helpers && typeof helpers.spawnEntity === 'function' ? helpers.spawnEntity : null;
   if (!spawn) return null;
   // Re-acquire the slot this body released when it was shelved. A saturated cap defers the
@@ -1122,27 +968,27 @@ export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
     collides: rec.collides,
     data,
   };
-  if (rec.physicsBody != null) spec.physicsBody = cloneTree(rec.physicsBody);
+  if (!assessor && rec.physicsBody != null) spec.physicsBody = cloneTree(rec.physicsBody);
   if (convoy && itineraryVelocityInto(rec.intent, simTime, spec.vel)
       && (spec.vel.x || spec.vel.z)) {
     spec.rot = Math.atan2(spec.vel.z, spec.vel.x);
     spec.angVel = 0;
   }
-  if ((convoy && rec.hullDefId) || isAnvilWorker({ ...rec, data })) {
+  if ((convoy && rec.hullDefId) || isAnvilWorker(rec, data)) {
     const hardware = makeShipEntitySpec(rec.hullDefId, {
       team: spec.team, factionId: spec.factionId, pos: spec.pos, rot: spec.rot,
       fittings: data.fittings || [], appearance: data.appearance,
     });
     // The lean shell's saved motion and damage override fresh hardware. The canonical
     // drive/fittings keep this promotion equivalent to the worker's world-record restore.
-    const saved = {};
-    for (const key of ['armorHp', 'armorMax', 'armorFlat', 'cap', 'capMax', 'lastDamageT']) {
-      if (Number.isFinite(rec[key])) saved[key] = rec[key];
-    }
-    if (rec.physicsBody != null) saved.physicsBody = cloneTree(rec.physicsBody);
-    Object.assign(spec, { ...hardware, ...spec, ...saved, data: { ...hardware.data, ...data } });
+    for (const key of Object.keys(hardware)) if (!Object.hasOwn(spec, key)) spec[key] = hardware[key];
+    spec.data = { ...hardware.data, ...data };
+    for (const key of SAVED_HARDWARE) if (Number.isFinite(rec[key])) spec[key] = rec[key];
   }
-  if(claimsTallyAssessor(rec)){decorateTallyAssessorSpec(spec);spec.physicsBody=cloneTree(rec.physicsBody);}
+  if (assessor) {
+    decorateTallyAssessorSpec(spec);
+    spec.physicsBody = cloneTree(rec.physicsBody);
+  }
   const ent = spawn(spec);
   if (!ent) {
     if (granted) budget.releaseSome(requester, 1);
@@ -1177,15 +1023,11 @@ function tableRadii(state, player) {
   const rawSpeed = Math.min(MAX_FAR_TRAVEL_SPEED_WU, tableTravelSpeed(state));
   const decodeR = authoredPrefetchRadius(rawSpeed);
   let enter = Math.max(reach + NEAR_ENTER_PAD_WU, decodeR);
-  let exit = Math.max(
-    reach + NEAR_EXIT_PAD_WU,
-    decodeR + (NEAR_EXIT_PAD_WU - NEAR_ENTER_PAD_WU),
-  );
-  const table = state && state.world && state.world.farActors;
+  const table = state?.world?.farActors;
   if (table && Number.isFinite(table._smoothedEnter) && table._smoothedEnter > enter) {
     enter = Math.max(enter, table._smoothedEnter - FAR_RADII_DECAY_WU_PER_TICK);
   }
-  exit = Math.max(exit, enter + (NEAR_EXIT_PAD_WU - NEAR_ENTER_PAD_WU));
+  const exit = Math.max(reach + NEAR_EXIT_PAD_WU, enter + (NEAR_EXIT_PAD_WU - NEAR_ENTER_PAD_WU));
   if (table) table._smoothedEnter = enter;
   return { enter, exit };
 }
@@ -1209,15 +1051,8 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
   let shelved = 0;
   let restored = 0;
 
-  // Maintain this world's candidates at the classification boundary. Seed on first
-  // sight, after a sector replacement, a backwards clock, or a missed epoch (the
-  // activity output generation advanced by more than the one pass this tick consumed,
-  // so boundary rows were cleared before they could be absorbed); otherwise absorb
-  // this pass's transitions. Still-eligible actors carry forward across ticks —
-  // including ticks that reach the shelving cap — and proximity plus shouldRetain are
-  // re-evaluated on them every tick, so player-only motion shelves them with no
-  // classify transition of their own. Ballistic catch-up and promotion below always
-  // run while far rows exist.
+  // Rebuild only when a sector, clock or classification gap invalidates
+  // the transition stream. Player motion can change eligibility every tick.
   const store = farCandidateStore(state);
   const generation = runtime && Number.isFinite(runtime.outputGeneration)
     ? runtime.outputGeneration : -1;
@@ -1227,33 +1062,28 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
     || (state.tick | 0) < store.tick
     || (generation >= 0 && generation !== store.generation && generation !== store.generation + 1));
   if (!store.seeded || missedEpoch) seedFarActorCandidates(state, store);
-  else absorbFarBoundaryEntities(state, store);
+  else if (runtime) {
+    // Consume the three outputs of this classification in their published order.
+    for (const entity of runtime.activityTransitionAiEntities) addFarCandidate(store, entity);
+    for (const entity of runtime.initialInactiveAiEntities) addFarCandidate(store, entity);
+    for (const entity of runtime.farBoundaryEntities) addFarCandidate(store, entity);
+  }
   store.generation = generation;
   store.tick = state.tick | 0;
 
   const entities = state.entities;
-  // Snapshot: shelving removes the live entity mid-walk. Retirements and type changes
-  // surface here as dead entries, a changed occupant, or a non-candidate type.
-  const pending = store.pending;
-  pending.length = 0;
-  for (const entity of store.candidates) pending.push(entity);
-  for (let i = 0; i < pending.length; i++) {
-    const entity = pending[i];
-    if (!entity || entity.alive === false || entity.id == null
-      || !isFarCandidateType(entity.type)
-      || (entities && typeof entities.get === 'function' && entities.get(entity.id) !== entity)) {
-      store.candidates.delete(entity);
-      continue;
-    }
-    if (!isInactiveSimTier(entity.activity?.simTier)) {
-      // Back in an exact tier (the pilot approached): drop it. The next
-      // exact-to-inactive crossing re-enters it at that classification boundary.
+  // Only this pass writes the candidate Set. Removing the current member
+  // leaves the next insertion in order, even as the live roster compacts.
+  for (const entity of store.candidates) {
+    if (entity.alive === false || entity.id == null || !isFarCandidateType(entity.type)
+      || !isInactiveSimTier(entity.activity?.simTier)
+      || (typeof entities?.get === 'function' && entities.get(entity.id) !== entity)) {
       store.candidates.delete(entity);
       continue;
     }
     if (typeof shouldRetain === 'function' && shouldRetain(entity, state)) continue;
-    if (shelved >= MAX_FAR_SHELVE_PER_TICK || !shouldVirtualizeFarActor(entity, state)) continue;
-    if (dist2(entity.pos, player.pos) <= exit2) continue;
+    if (shelved >= MAX_FAR_SHELVE_PER_TICK || dist2(entity.pos, player.pos) <= exit2) continue;
+    if (!shouldVirtualizeFarActor(entity, state)) continue;
     const rec = insertFarActor(state, entity, simTime, helpers);
     const remove = helpers && typeof helpers.removeEntity === 'function' ? helpers.removeEntity : null;
     if (remove) remove(entity.id, { immediate: true, reason: 'virtualize' });
@@ -1270,47 +1100,46 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
     store.candidates.delete(entity);
     shelved++;
   }
-  pending.length = 0;
 
-  // Freshness sweep BEFORE the promote query: shelved rows keep moving, so a row whose
-  // frozen shelf pos sits outside `enter` can have drifted inside it — and every row the
-  // presentation collect can draw reads rec.pos directly. Advance any row whose ballistic
-  // projection lands inside the collect scan disc so promote checks and the draw both see
-  // the true position (catch-up also re-keys the grid). Rows outside the scan stay shelved
-  // and untouched — the sim side keeps them weightless until they matter.
+  // A shelf can drift into the presentation disc before its old cell does.
+  // Advance it first, maintaining the grid for the promotion query below.
   const table = ensureFarActorTable(state);
-  if (table && Array.isArray(table.rows) && table.rows.length) {
-    const scanR = farLedgerScanRadius(state);
-    const scan2 = scanR * scanR;
-    for (let i = 0; i < table.rows.length; i++) {
-      const rec = table.rows[i];
-      if (!rec || rec.alive === false || !rec.pos) continue;
-      const fromT = Number.isFinite(rec.lastExactT) ? rec.lastExactT : simTime;
-      const drift = simTime - fromT;
-      if (!(drift > 0)) continue;
-      // Itinerary intents hold the authoritative position (accelerating/decelerating
-      // routes diverge from pure ballistic), so mirror advanceWorldRecord's predictor.
-      // rec.intent is already normalized at insert — the memoized into-variant drops the
-      // triple re-normalization + {x,z} literal this test paid per row per tick.
-      const along = rec.intent ? itineraryPositionInto(rec.intent, simTime, _sweepPos) : null;
-      const px = along ? finite(along.x)
-        : rec.pos.x + finite(rec.vel && rec.vel.x) * drift;
-      const pz = along ? finite(along.z)
-        : rec.pos.z + finite(rec.vel && rec.vel.z) * drift;
-      const dx = px - player.pos.x;
-      const dz = pz - player.pos.z;
-      if (dx * dx + dz * dz <= scan2) catchUpFarRecord(rec, simTime, table);
+  const hits = store.hits;
+  hits.length = 0;
+  if (!table.rows.length) return { shelved, restored };
+  const budgetNow = finite(state.simTime);
+  let needsBudget = table.rows.length > FAR_ROW_BUDGET;
+  // A broad promotion query uses insertion order. Fuse it with the freshness
+  // pass and test the actual post-catch-up pose (custody can freeze a route).
+  // Small queries still visit grid buckets in their original tie-break order.
+  const playerX = player.pos.x, playerZ = player.pos.z;
+  const x = finite(playerX), z = finite(playerZ);
+  const linear = table.grid.size && radii.enter > 0 && Number.isFinite(radii.enter)
+    && !gridDiscFits(FAR_ACTOR_CELL, x, z, radii.enter, table.rows.length);
+  const scanR = farLedgerScanRadius(state);
+  const scan2 = scanR * scanR;
+  for (let i = 0; i < table.rows.length; i++) {
+    const rec = table.rows[i];
+    // An old durable row is normal on a long flight. Only run the separate
+    // eviction pass if there's an actual orphan or we're over budget.
+    if (!needsBudget && spentOrphan(rec, budgetNow, state)) needsBudget = true;
+    if (!rec || rec.alive === false || !rec.pos) continue;
+    const fromT = Number.isFinite(rec.lastExactT) ? rec.lastExactT : simTime;
+    const drift = simTime - fromT;
+    if (drift > 0) {
+      const prevX = rec.pos.x, prevZ = rec.pos.z;
+      if (advanceWorldRecordInDisc(rec, simTime, drift, playerX, playerZ, scan2)) {
+        finishFarAdvance(table, rec, simTime, finite(prevX), finite(prevZ));
+      }
     }
+    if (linear) pushFarInRadius(hits, rec, x, z, enter2);
   }
-
-  // Restore ALWAYS when rows may exist — query is cheap when empty.
-  const hits = queryFarActors(state, player.pos, radii.enter, tickFarActors._scratch || (tickFarActors._scratch = []));
+  if (!linear) queryFarActors(state, player.pos, radii.enter, hits);
   for (let i = 0; i < hits.length; i++) {
     if (restored >= MAX_FAR_PROMOTE_PER_TICK) break;
     const rec = hits[i];
     if (!rec || dist2(rec.pos, player.pos) > enter2) continue;
     const recId = rec.id;
-    const jobId = rec.jobId;
     const trafficRole = rec.trafficRole;
     const ent = promoteFarActor(state, recId, helpers);
     if (!ent) continue;
@@ -1325,8 +1154,12 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
       });
     }
   }
+  // A promotion callback (including a refused spawn) can replace rows or
+  // their owners. Recheck the live table in that case, after encounters.
+  needsBudget ||= hits.length > 0;
+  hits.length = 0;
   resolveFarEncounters(state, simTime);
-  enforceFarRowBudget(state);
+  if (needsBudget) enforceFarRowBudget(state);
 
   return { shelved, restored };
 }

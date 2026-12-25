@@ -10,7 +10,7 @@
 // energy (alpha 0, HDR colour that feeds the bloom) and alpha matter (dust, soot) in the same
 // buffer. Dead slots collapse to a degenerate quad, so they cost vertices, never fragments.
 //
-// Cost: one instanced draw, CAPACITY instances x 4 vertices; uploads only the slots written this
+// Cost: one instanced draw through the last living slot. Upload only the slots written this
 // frame (two update ranges at most). Fragment cost is the live particles' area only.
 import * as THREE from 'three';
 import { VFX_BUDGET } from '../vfxBudget.js';
@@ -229,7 +229,9 @@ export class SparkField {
     this.time = 0;
     this.dirty = false;
     this.emitted = 0;
-    this.endTimes = new Float32Array(capacity);
+    this.drawEnd = 0;
+    this.drawLimit = capacity;
+    this.drawTime = 0;
     this._budgetActive = false;
     this._framePuffs = 0;
     this._frameGlows = 0;
@@ -283,7 +285,7 @@ export class SparkField {
     else this.tail.count = Math.max(this.tail.count, start + STRIDE - this.tail.start);
     this.dirty = true;
     const end = p.birth + p.life;
-    this.endTimes[i] = end;
+    if (i >= this.drawEnd) this.drawEnd = i + 1;
     if (end > this.liveUntil) this.liveUntil = end;
     this.emitted++;
     return i;
@@ -298,15 +300,25 @@ export class SparkField {
     this.material.uniforms.uTime.value = time;
     this.material.uniforms.uFlash.value = reducedFlash ? 0.55 : 1;
     if (this.dirty) this._publish();
-    const live = time < this.liveUntil;
-    let drawCount = live ? this.highWater : 0;
-    if (live && this._budgetActive) {
-      // Trim trailing dead slots and stay within the iGPU active ring instead of submitting all
-      // 4096 instances (8192 triangles) every frame once highWater wraps.
-      if (drawCount > VFX_BUDGET.sparkMaxInstances) drawCount = VFX_BUDGET.sparkMaxInstances;
-      while (drawCount > 0 && this.endTimes[drawCount - 1] <= time) drawCount--;
+    // Once the ring wraps, its historical high water can stay at 4096 for a
+    // whole fight. Retire dead tails on every tier, without repacking or
+    // changing slot order. A rewind or a raised cap can reveal older records.
+    const limit = this._budgetActive ? Math.min(this.capacity, VFX_BUDGET.sparkMaxInstances) : this.capacity;
+    const now = Math.fround(time);
+    if (limit > this.drawLimit || now < this.drawTime) this.drawEnd = this.highWater;
+    this.drawLimit = limit;
+    this.drawTime = now;
+    let drawCount = time < this.liveUntil ? Math.min(limit, this.drawEnd) : 0;
+    const data = this.stream.array;
+    while (drawCount) {
+      const start = (drawCount - 1) * STRIDE;
+      // Use the shader's float32 birth, life floor and clock. A future
+      // birth must remain in the draw even though it is invisible today.
+      const age = Math.fround(now - data[start + 3]);
+      if (age < Math.max(Math.fround(1e-3), data[start + 7])) break;
+      drawCount--;
     }
-    this.geometry.instanceCount = drawCount;
+    this.geometry.instanceCount = this.drawEnd = drawCount;
     this.mesh.visible = drawCount > 0;
     return drawCount > 0;
   }
@@ -353,7 +365,7 @@ export class SparkField {
     this.dirty = false;
     this.head.count = this.tail.count = 0;
     this.stream.clearUpdateRanges();
-    this.endTimes.fill(0);
+    this.drawEnd = 0;
     this._framePuffs = 0;
     this._frameGlows = 0;
     this.geometry.instanceCount = 0;

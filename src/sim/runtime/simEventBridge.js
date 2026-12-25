@@ -68,15 +68,43 @@ export function isSimObjectRef(value) {
     && ('alive' in value || ('pos' in value && 'vel' in value)));
 }
 
-// A receipt can outlive its entity's numeric slot. Never turn an old-life reference into the
-// slot's new occupant after the reply applies its destroy/spawn journal ahead of its events.
+function sameOccupant(row, generation) {
+  return !Number.isSafeInteger(generation) || row.occupantGeneration === generation;
+}
+
+// A receipt can outlive the occupant of its numeric slot.
 export function resolveEventEntityRef(value, entities) {
   if (!value || typeof value !== 'object' || !Number.isFinite(value.entityRef)) return value;
-  const entity = entities && typeof entities.get === 'function' ? entities.get(value.entityRef) : null;
-  if (!entity) return value;
-  if (Number.isSafeInteger(value.occupantGeneration)
-    && entity.occupantGeneration !== value.occupantGeneration) return value;
-  return entity;
+  const row = typeof entities?.get === 'function' ? entities.get(value.entityRef) : null;
+  return row && sameOccupant(row, value.occupantGeneration) ? row : value;
+}
+
+// Both lanes bind direct fields and array members. Presentation receipts
+// can also name the subject at the root, either as a token or by entityId.
+// Resolve the latter last so we never walk the entity we just attached.
+export function restoreEventReferences(payload, entities, presentation = false) {
+  if (!payload || typeof payload !== 'object' || !entities) return payload;
+  if (presentation && Number.isFinite(payload.entityRef)) return resolveEventEntityRef(payload, entities);
+  for (const key in payload) {
+    if (!Object.hasOwn(payload, key)) continue;
+    const v = payload[key];
+    if (!v || typeof v !== 'object') continue;
+    if (Number.isFinite(v.entityRef)) payload[key] = resolveEventEntityRef(v, entities);
+    else if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) {
+        if (Number.isFinite(v[i]?.entityRef)) v[i] = resolveEventEntityRef(v[i], entities);
+      }
+    }
+  }
+  if (presentation && payload.entity === undefined && Number.isFinite(payload.entityId)) {
+    const row = entities.get(payload.entityId);
+    if (row) {
+      const generation = payload.occupantGeneration;
+      payload.entity = sameOccupant(row, generation) ? row
+        : { entityRef: payload.entityId, occupantGeneration: generation };
+    }
+  }
+  return payload;
 }
 
 function isPlainObject(value) {
@@ -172,58 +200,73 @@ function projectSurvivalWavePlan(raw) {
   };
 }
 
+// Build a diagnostic path only when a leaf rejects. A normal hit carries
+// many nested numbers and never needs a path string for any of them.
 export function flattenEventPayload(value, depth = 0, hits = null, path = '') {
+  const flat = flattenValue(value, depth, hits);
+  if (flat === REJECT && hits) hits.path = (path + (hits.path || '')).replace(/^\./, '') || '(root)';
+  return flat;
+}
+
+function flattenValue(value, depth, hits) {
   if (value === null || value === undefined) return value;
   const t = typeof value;
   if (t === 'number') return Number.isFinite(value) ? value : 0;
   if (t === 'string' || t === 'boolean' || t === 'bigint') return value;
-  if (isSimObjectRef(value)) return {
-    entityRef: value.id,
-    ...(Number.isSafeInteger(value.occupantGeneration) ? { occupantGeneration: value.occupantGeneration } : {}),
-  };
-  if (t === 'object' && depth >= EVENT_BRIDGE_DEPTH) {
-    if (hits) { hits.depth += 1; hits.path = hits.path || path || '(root)'; }
+  if (t !== 'object') {
+    if (hits) { hits.typed++; hits.ctor = `typeof:${t}`; }
+    return REJECT;
+  }
+  return flattenObject(value, depth, hits);
+}
+
+function flattenObject(value, depth, hits) {
+  if (isSimObjectRef(value)) {
+    const generation = value.occupantGeneration;
+    return Number.isSafeInteger(generation) ? { entityRef: value.id, occupantGeneration: generation } : { entityRef: value.id };
+  }
+  if (depth >= EVENT_BRIDGE_DEPTH) {
+    if (hits) hits.depth++;
     return REJECT;
   }
   if (Array.isArray(value)) {
     const out = new Array(value.length);
     for (let i = 0; i < value.length; i++) {
-      const flat = flattenEventPayload(value[i], depth + 1, hits, `${path}[${i}]`);
-      if (flat === REJECT) return REJECT;
+      const flat = flattenValue(value[i], depth + 1, hits);
+      if (flat === REJECT) {
+        if (hits) hits.path = `[${i}]${hits.path || ''}`;
+        return REJECT;
+      }
       out[i] = flat;
     }
     return out;
   }
-  if (t === 'object') {
-    if (!isPlainObject(value)) {
-      // Vector-like leaf (THREE.Vector2/3/4 and friends): a non-plain object
-      // whose only keys are numeric x/y/z/w — project to plain coords. The
-      // semantic is a point/quat, which is cloneable.
-      const keys = Object.keys(value);
-      const veclike = keys.length >= 2 && keys.length <= 4
-        && keys.every((k) => (k === 'x' || k === 'y' || k === 'z' || k === 'w') && Number.isFinite(value[k]));
-      if (veclike) {
-        const v = {};
-        for (const k of keys) v[k] = value[k];
-        return v;
-      }
-      if (hits) {
-        hits.typed += 1;
-        hits.path = hits.path || path || '(root)';
-        hits.ctor = value.constructor && value.constructor.name || '(anonymous)';
-      }
+  if (!isPlainObject(value)) {
+    // Renderer and simulation vectors both expose their coordinates as own keys.
+    const keys = Object.keys(value);
+    if (keys.length >= 2 && keys.length <= 4
+        && keys.every(k => (k === 'x' || k === 'y' || k === 'z' || k === 'w') && Number.isFinite(value[k]))) {
+      const vector = {};
+      for (const k of keys) vector[k] = value[k];
+      return vector;
+    }
+    if (hits) {
+      hits.typed++;
+      hits.ctor = value.constructor && value.constructor.name || '(anonymous)';
+    }
+    return REJECT;
+  }
+  const out = {};
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    const flat = flattenValue(value[key], depth + 1, hits);
+    if (flat === REJECT) {
+      if (hits) hits.path = '.' + key + (hits.path || '');
       return REJECT;
     }
-    const out = {};
-    for (const key of Object.keys(value)) {
-      const flat = flattenEventPayload(value[key], depth + 1, hits, path ? `${path}.${key}` : key);
-      if (flat === REJECT) return REJECT;
-      out[key] = flat;
-    }
-    return out;
+    out[key] = flat;
   }
-  if (hits) { hits.typed += 1; hits.path = hits.path || path || '(root)'; hits.ctor = `typeof:${t}`; }
-  return REJECT;
+  return out;
 }
 
 // Per-type adapters for payloads outside the generic projection's shape.
@@ -395,26 +438,20 @@ export const EVENT_BRIDGE_ADAPTERS = {
  * true when the payload rejected with no classified cause (or an adapter fell
  * back) — the stage-2 gate requires unintentional === 0 across a run.
  */
-export function projectBridgeEvent(type, payload) {
-  const lane = PRESENTATION_LANE_TYPES.has(type) ? 'presentation' : 'sim';
+export function projectBridgeEvent(type, payload, out = {}) {
   const adapter = EVENT_BRIDGE_ADAPTERS[type];
-  if (adapter) {
-    const adapted = adapter(payload);
-    if (adapted !== undefined) return { flat: adapted, lane, dropped: false, unintentional: false, reason: 'adapter', hits: null };
-  }
-  const hits = { depth: 0, typed: 0, path: null, ctor: null };
-  const flat = flattenEventPayload(payload, 0, hits);
-  if (flat === REJECT) {
-    // A drop is unintentional only when nothing explains it: an adapter that
-    // fell through to the generic path, or a rejection with no classified
-    // leaf (defensive — the flattener always stamps a cause on REJECT).
-    const unintentional = !!adapter || (hits.depth === 0 && hits.typed === 0);
-    return {
-      flat: null, lane, dropped: true,
-      unintentional,
-      reason: adapter ? 'adapter-fallback' : 'unflattenable',
-      hits,
-    };
-  }
-  return { flat: flat === undefined ? null : flat, lane, dropped: false, unintentional: false, reason: 'flat', hits };
+  const adapted = adapter ? adapter(payload) : undefined;
+  const generic = adapted === undefined;
+  // The worker lends the last successful result. Its diagnostics are pristine:
+  // rejection is the only path that writes them. Public calls get private data.
+  const hits = generic ? (!out.dropped && out.hits || { depth: 0, typed: 0, path: null, ctor: null }) : null;
+  const flat = generic ? flattenEventPayload(payload, 0, hits) : adapted;
+  const dropped = generic && flat === REJECT;
+  out.flat = dropped || flat === undefined ? null : flat;
+  out.lane = PRESENTATION_LANE_TYPES.has(type) ? 'presentation' : 'sim';
+  out.dropped = dropped;
+  out.unintentional = dropped && (!!adapter || (hits.depth === 0 && hits.typed === 0));
+  out.reason = dropped ? (adapter ? 'adapter-fallback' : 'unflattenable') : generic ? 'flat' : 'adapter';
+  out.hits = hits;
+  return out;
 }

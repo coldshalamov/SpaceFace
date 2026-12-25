@@ -19,9 +19,9 @@ import { SITE_MACHINE_BY_ID } from '../src/data/sites.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { formationLabel, surveySentences, placementReason } from '../src/ui/asteroid/inspector.js';
 import * as asteroidScreenPresentation from '../src/ui/asteroid/asteroidScreen.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
 const { COLS, ROWS } = DRILL_CONST;
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 const DIRT = () => ({ type: 'dirt', hp: 4, maxHp: 4, ore: null, hazard: false, tierReq: 1, hardness: 0.7 });
 const ROCK = () => ({ type: 'rock', hp: 8, maxHp: 8, ore: null, hazard: false, tierReq: 1, hardness: 1.2 });
 const VEIN = (ore) => ({ type: 'vein', hp: 5, maxHp: 5, ore, yieldU: 2, hazard: false, tierReq: 1, hardness: 1 });
@@ -40,22 +40,6 @@ function makeField(kind) {
 
 function put(field, cells, tile) {
   for (const [c, r] of cells) field[c][r] = { ...tile };
-}
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
 }
 
 function makeHarness({ spawnNull = false } = {}) {
@@ -495,7 +479,10 @@ test('legacy anchored site without a survey converges at its first real output',
   openSession(h, 42, POCKET);
   const { site } = buildCommittedSite(h);
   delete site.survey; // simulate a pre-PQ-024 save: anchored, producing-capable, no record
-  const runtimeField = generateDrillField(42);
+  // Reconstruction regenerates the rock from the seed AND the geology family the claim adopted
+  // from it (af2bafacb5), then repaints the cleared tiles. Built here independently of the system.
+  assert.ok(site.boreFamily, 'the claim adopted its rock family');
+  const runtimeField = generateDrillField(42, site.boreFamily);
   applyClearedTiles(runtimeField, site.cleared);
   const want = selectSurveyTarget(runtimeField, COLS, ROWS);
   h.state.drill = null;

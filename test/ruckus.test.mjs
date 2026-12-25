@@ -31,7 +31,7 @@ test('one production clock; browser, node, map, audio and every save path are co
   for(const list of [PRODUCTION_INIT_ORDER,PRODUCTION_UPDATE_ORDER,TABLE_CLOCK_IDS])assert.equal(list.filter(n=>n==='ruckus').length,1);
   assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('ruckus')<PRODUCTION_UPDATE_ORDER.indexOf('physics'));
   assert.ok(isWorkerLaneSystemId('ruckus'));
-  const code=await text('src/save/saveSystem.js');assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('ruckus', .*?save\._callSerialize\('ruckus'\)/);assert.match(code,/_callDeserialize\('ruckus', data\.ruckus\)/);
+  const code=await text('src/save/saveSystem.js');const sectionTable=process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8');assert.match(sectionTable, /def\('ruckus', .*?save\._callSerialize\('ruckus'\)/);assert.match(sectionTable, /restore = system\(key\)/, 'ruckus restore rides the section-table default');assert.match(sectionTable, /save\._callDeserialize\(name, value\)/, 'the default section restore deserializes by system name');assert.match(code,/_callDeserialize\(name, data, context\)/);
   const plan=save._saveCapturePlan.call({_callSerialize:n=>n==='ruckus'?{version:1,returns:3}:null});assert.equal(plan.find(p=>p[0]==='ruckus')[1]().returns,3);
   const poi=SECTORS.find(s=>s.id===C.sectorId).pois.find(p=>p.runtimeOwner==='ruckus');
   assert.deepEqual(poi.pos,{...C.anchor});

@@ -23,7 +23,7 @@ import { outpostInputCapacity, outpostInputIds, outpostInputUsed, outpostLevel, 
   outpostTransferAccess, outpostUpgradeCost } from '../../systems/outpostOperations.js';
 import { sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
 import { freeSlotCount } from '../../data/cargoSlots.js';
-import { shipworksStationAccess } from '../../systems/ships.js';
+import { shipworksStationAccess } from '../../systems/shipworksAccess.js';
 import { escapeHtml } from '../comms.js';
 import { pluralWord, counted } from '../numberFormat.js';
 import { entitySpanHtml } from '../entityResolver.js';

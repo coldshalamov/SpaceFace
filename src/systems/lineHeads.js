@@ -28,6 +28,7 @@
 // the per-step body work (train, drag, veil, staple, momentum) ticks beside
 // the massline owners on the table clock.
 
+import { finite } from '../core/math.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { PHYSICAL_BREAKUP_LAW } from './hullFracture.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -140,12 +141,6 @@ const candidateScratch = [];
 const wingScratch = [];
 const sweepScratch = [];
 const riderScratch = [];
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
-function num(value) { return Number.isFinite(value) ? value : 0; }
 
 function dist(a, b) {
   if (!a || !b || !a.pos || !b.pos) return Infinity;
@@ -600,8 +595,8 @@ export const lineHeads = {
         continue;
       }
       const off = e.data.stapleOffset || { dx: 0, dz: 0 };
-      e.pos.x = anchor.pos.x + num(off.dx);
-      e.pos.z = anchor.pos.z + num(off.dz);
+      e.pos.x = anchor.pos.x + finite(off.dx);
+      e.pos.z = anchor.pos.z + finite(off.dz);
       e.vel.x = anchor.vel.x; e.vel.z = anchor.vel.z;
     }
     riderScratch.length = 0;

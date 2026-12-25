@@ -268,11 +268,13 @@ test('a field edge is the real radius, a shot keeps its body, and a ricochet nee
   assert.equal(ricochetSecondPath(0.5, false), null);
   assert.equal(ricochetSecondPath(0.2, false).showOutgoing, true);
   const capped = createProjectileBodies();
+  capped[Symbol.iterator] = () => assert.fail('shot updates must not scan the live volley');
   for (let i = 0; i < 256; i++) {
     stepProjectileBody(capped, { id: i, alive: true, pos: { x: i, z: 0 }, vel: { x: 10, z: 0 } }, 0.016);
   }
   stepProjectileBody(capped, { id: 1000, alive: true, pos: { x: 0, z: 1 }, vel: { x: 10, z: 0 } }, 0.016);
   assert.equal(capped.size, 257);
+  assert.equal(stepProjectileBody(capped, { id: 1000, alive: true, pos: { x: 1, z: 1 } }, 0.016).span, 1);
   assert.equal(capped.has(0), true);
   assert.equal(capped.has(1000), true);
   stopProjectileBody(capped, 4);
@@ -300,11 +302,13 @@ test('a field edge is the real radius, a shot keeps its body, and a ricochet nee
     'FX-37: the inferred ricochet from approach geometry is retired');
   assert.doesNotMatch(impactVfx, /ricochetSecondPath\(/,
     'FX-37: the weapon impact path never infers a second ricochet path');
-  const grazeAt = impactVfx.indexOf('if (graze) {');
+  const grazeAt = impactVfx.indexOf('const graze = hit.graze');
   assert.ok(grazeAt >= 0, 'FX-37: the graze branch is present in _onProjectileHit');
-  const grazeBody = impactVfx.slice(grazeAt, impactVfx.indexOf('return;', grazeAt));
-  assert.match(grazeBody, /_impactParticleCone\(pos\.x, pos\.z, Math\.atan2\(hit\.tangentZ, hit\.tangentX\), \.42/,
-    'FX-37: a graze produces the tangent fan');
+  const grazeReturn = impactVfx.indexOf('if (graze ||', grazeAt);
+  assert.ok(grazeReturn > grazeAt, 'FX-37: graze returns right after the unified spark fan');
+  const grazeBody = impactVfx.slice(grazeAt, impactVfx.indexOf('return;', grazeReturn) + 7);
+  assert.match(grazeBody, /_impactParticleCone\(fan\.x, fan\.z, angle, graze \? \.42 : \.85/,
+    'FX-37: a graze produces the narrow .42 fan');
   assert.doesNotMatch(grazeBody, /_spawnProjectileTrailStreak/,
     'FX-37: the graze fan carries no approach-only ricochet leader streak');
 });

@@ -20,7 +20,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_200_VENT_EVENT = 'plants:pl200:vent';
 export const PL_200_KNOCK_EVENT = 'plants:pl200:knock';
@@ -88,11 +87,7 @@ export function createPl200TwoTaps() {
   return {
     name: 'plantsPl200',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._jointIds = [];          // parallel to the trench layout
       this._moreauId = null;
       this._targetIndex = 0;
@@ -105,15 +100,7 @@ export function createPl200TwoTaps() {
       this._announced = false;
       this._lastOffShift = null;
       this._taps = new Map();       // jointEntityId -> [t1] — bounded ledger
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -270,12 +257,8 @@ export function createPl200TwoTaps() {
       this._taps.set(joint.id, now);
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== TWO_TAPS_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, TWO_TAPS_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(TWO_TAPS_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = TWO_TAPS_TUNING;
       this._ensureJoints(station.pos);

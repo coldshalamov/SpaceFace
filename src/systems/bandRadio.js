@@ -4,6 +4,7 @@
 // arbiter and emits audio-bed intents. The numbers station cannot create a wreck rumor: it waits
 // for a matching, root-supplied canonical band:bearingResolved receipt.
 
+import { clamp01, finiteXZ, finiteOr } from '../core/math.js';
 import { isScanDue } from '../core/runReset.js';
 import { hash32 } from '../core/rng.js';
 import { weatherForecast } from '../data/seasonalWeather.js';
@@ -41,6 +42,7 @@ import {
   resolveTownRadioTownNearEntities, radioLedgerRecentTexts,
   TOWN_RADIO_EVENT_KINDS, TOWN_RADIO_RANGE_WU as TOWN_RADIO_RANGE_WU_DATA,
 } from '../data/townRadioVoice.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 export const BAND_STATE_VERSION = 1;
 export const BAND_PRIORITY = 5;
@@ -493,12 +495,12 @@ export function normalizeBandRadioState(value) {
     ...base,
     channelId: TUNABLE_BAND_CHANNEL_IDS.includes(input.channelId) ? input.channelId : null,
     sequence: nonNegativeInt(input.sequence),
-    nextLineAtS: Math.max(0, finite(input.nextLineAtS, 0)),
+    nextLineAtS: Math.max(0, finiteOr(input.nextLineAtS, 0)),
     identPending: !!input.identPending,
     effectiveKey: stringOrNull(input.effectiveKey),
     effectiveChannelId: stringOrNull(input.effectiveChannelId),
     effectiveSourceId: stringOrNull(input.effectiveSourceId),
-    signalStrength: clamp01(finite(input.signalStrength, 0)),
+    signalStrength: clamp01(finiteOr(input.signalStrength, 0)),
     eventKeys: copyTruthyMap(input.eventKeys),
     proximitySources: copyFiniteMap(input.proximitySources),
     lastLineIdByChannel: copyStringMap(input.lastLineIdByChannel),
@@ -523,7 +525,7 @@ function normalizeGhostState(value) {
       x: row.x, z: row.z,
       label: nonEmpty(row.label) || 'the far lane',
       memberIds: (Array.isArray(row.memberIds) ? row.memberIds : []).filter((id) => id != null).slice(0, 32),
-      atS: Math.max(0, finite(row.atS, 0)),
+      atS: Math.max(0, finiteOr(row.atS, 0)),
       sectorId: stringOrNull(row.sectorId),
       holding: row.holding === true,
       goalKind: nonEmpty(row.goalKind) || (row.holding === true ? 'holding' : 'travel'),
@@ -538,7 +540,7 @@ function normalizeGhostState(value) {
       x: row.x, z: row.z,
       label: nonEmpty(row.label) || 'the marked hazard',
       hazardId: stringOrNull(row.hazardId),
-      atS: Math.max(0, finite(row.atS, 0)),
+      atS: Math.max(0, finiteOr(row.atS, 0)),
       sectorId: stringOrNull(row.sectorId),
     };
   }
@@ -550,7 +552,7 @@ function normalizeGhostState(value) {
     if (!packId || !row || typeof row !== 'object') continue;
     if (Object.keys(ghost.spent).length >= 128) break;
     ghost.spent[packId] = {
-      atS: Math.max(0, finite(row.atS, 0)),
+      atS: Math.max(0, finiteOr(row.atS, 0)),
       sectorId: stringOrNull(row.sectorId),
     };
   }
@@ -712,7 +714,7 @@ export const bandRadio = {
   },
 
   serialize() {
-    const snapshot = clonePlain(normalizeBandRadioState(this._ensureState()));
+    const snapshot = jsonClone(normalizeBandRadioState(this._ensureState()));
     // Proximity and effective-carrier fields are derived from the live sector. Persisting them lets
     // a removed landmark follow the player across sector/load boundaries until some future emitter
     // happens to publish an explicit zero-strength sample.
@@ -745,7 +747,7 @@ export const bandRadio = {
     // watch) ahead of any tuner early-return, so deeds settle in every mode the band runs.
     if (this._mercyObserver) this._mercyObserver.update(_dt, state);
     const own = this._ensureState();
-    const now = Math.max(0, finite(this.state.simTime, 0));
+    const now = Math.max(0, finiteOr(this.state.simTime, 0));
     // Ghost eavesdrop runs on the cold cloak, not the tuner: scan before every tuned early-return.
     this._updateGhostEavesdrop(now);
     const tuned = own.channelId && BAND_CHANNEL_BY_ID[own.channelId];
@@ -979,20 +981,20 @@ export const bandRadio = {
     own.effectiveChannelId = next;
     own.effectiveSourceId = null;
     own.signalStrength = 0;
-    own.nextLineAtS = Math.max(0, finite(this.state.simTime, 0));
+    own.nextLineAtS = Math.max(0, finiteOr(this.state.simTime, 0));
     this._emitBed({ active: false, reason: next ? 'retune' : 'off' });
     this._emitStatus();
   },
 
   _sampleLiveLandmarkProximity(now) {
-    if (now < finite(this._nextLandmarkProximitySampleAtS, 0)) return false;
+    if (now < finiteOr(this._nextLandmarkProximitySampleAtS, 0)) return false;
     const entities = this.state && this.state.entities;
     if (!entities || typeof entities.get !== 'function' || typeof entities.values !== 'function') return false;
     const player = entities && typeof entities.get === 'function'
       ? entities.get(this.state.playerId)
       : null;
     this._nextLandmarkProximitySampleAtS = now + LANDMARK_PROXIMITY_SAMPLE_INTERVAL_S;
-    if (!player || !finitePoint(player.pos)) {
+    if (!player || !finiteXZ(player.pos)) {
       const own = this._ensureState();
       for (const [sourceId] of LIVE_LANDMARK_SOURCE_ENTRIES) setProximityValue(own.proximitySources, sourceId, 0);
       return true;
@@ -1014,12 +1016,12 @@ export const bandRadio = {
     for (const [sourceId] of LIVE_LANDMARK_SOURCE_ENTRIES) strengths[sourceId] = 0;
     for (const carrier of carriers) {
       const { entity, sourceId, source } = carrier;
-      if (!entity || entity.alive === false || !finitePoint(entity.pos)) continue;
+      if (!entity || entity.alive === false || !finiteXZ(entity.pos)) continue;
       const data = entity.data && typeof entity.data === 'object' ? entity.data : {};
-      const configuredRadius = finite(data.bandProximityRadius, source.falloffRadius);
+      const configuredRadius = finiteOr(data.bandProximityRadius, source.falloffRadius);
       const falloffRadius = configuredRadius > 0 ? configuredRadius : source.falloffRadius;
       const centerDistance = Math.hypot(entity.pos.x - player.pos.x, entity.pos.z - player.pos.z);
-      const surfaceDistance = Math.max(0, centerDistance - Math.max(0, finite(entity.radius, 0)));
+      const surfaceDistance = Math.max(0, centerDistance - Math.max(0, finiteOr(entity.radius, 0)));
       const strength = clamp01(1 - surfaceDistance / falloffRadius);
       strengths[sourceId] = Math.max(strengths[sourceId], strength);
     }
@@ -1041,7 +1043,7 @@ export const bandRadio = {
       return carriers;
     }
     for (const entity of queryTagged(this.state, LANDMARK_CARRIER_TAG, _landmarkCarrierScratch, 'map')) {
-      if (!entity || entity === player || entity.alive === false || !finitePoint(entity.pos)) continue;
+      if (!entity || entity === player || entity.alive === false || !finiteXZ(entity.pos)) continue;
       const data = entity.data && typeof entity.data === 'object' ? entity.data : {};
       const entitySectorId = stringOrNull(entity.sectorId) || stringOrNull(data.sectorId);
       if (entitySectorId && entitySectorId !== sectorId) continue;
@@ -1072,7 +1074,7 @@ export const bandRadio = {
     // silently dropping the new id (a stale hardcoded allowlist read as "applied" but no-oped).
     if (!payload || !Object.prototype.hasOwnProperty.call(LIVE_LANDMARK_SOURCES, payload.sourceId)) return;
     const own = this._ensureState();
-    const strength = clamp01(finite(payload.strength, 0));
+    const strength = clamp01(finiteOr(payload.strength, 0));
     if (strength <= 0) delete own.proximitySources[payload.sourceId];
     else own.proximitySources[payload.sourceId] = strength;
   },
@@ -1093,7 +1095,7 @@ export const bandRadio = {
     if (world.currentSectorId !== station.sectorId) return null;
     const pois = world.activeSector && Array.isArray(world.activeSector.pois) ? world.activeSector.pois : null;
     if (!pois) return null;
-    const broadcaster = pois.find((row) => row && row.poiId === station.broadcasterPoiId && finitePoint(row.pos));
+    const broadcaster = pois.find((row) => row && row.poiId === station.broadcasterPoiId && finiteXZ(row.pos));
     if (!broadcaster) return null;
     const occluder = shadowBody(this.state, station.occluderPoiId, station.sectorId);
     const reward = shadowBody(this.state, station.rewardPoiId, station.sectorId);
@@ -1102,7 +1104,7 @@ export const bandRadio = {
     if (!occluder || !reward || !occluderName || !rewardName) return null;
     const entities = this.state.entities;
     const player = entities && typeof entities.get === 'function' ? entities.get(this.state.playerId) : null;
-    if (!player || !finitePoint(player.pos)) return null;
+    if (!player || !finiteXZ(player.pos)) return null;
     if (!hullInSolidRadarShadow(occluder, broadcaster.pos, player.pos)) {
       return { id: 'numbers_shadow_noise', text: NUMBERS_SHADOW_NOISE };
     }
@@ -1131,8 +1133,8 @@ export const bandRadio = {
       factionId: sector.factionId || sector.owner || null,
       stationFactionIds: stations.map((station) => station && station.factionId).filter(Boolean),
       presenceFactionIds,
-      tier: finite(sector.tier, 0),
-      security: finite(sector.security, 0.35),
+      tier: finiteOr(sector.tier, 0),
+      security: finiteOr(sector.security, 0.35),
       reachRep: factionRep(this.state, 'faction_reach'),
       conflictPressure: conflictPressureForSector(this.state.conflicts, sectorId),
       proximitySources: this._ensureState().proximitySources,
@@ -1178,7 +1180,7 @@ export const bandRadio = {
     const entities = state && state.entities;
     if (!entities || typeof entities.get !== 'function' || typeof entities.values !== 'function') return null;
     const player = state.playerId != null ? entities.get(state.playerId) : null;
-    if (!player || !finitePoint(player.pos)) return null;
+    if (!player || !finiteXZ(player.pos)) return null;
     // The shared data-module resolver (traffic radio uses the same one,
     // keyed on the speaking freighter instead of the player).
     const resolved = resolveTownRadioTownNearEntities({
@@ -1269,7 +1271,7 @@ export const bandRadio = {
     own.pendingBearingRequest = {
       requestId,
       channelId: 'numbers_station',
-      requestedAtS: Math.max(0, finite(now, 0)),
+      requestedAtS: Math.max(0, finiteOr(now, 0)),
       sequence: own.sequence,
       contractVersion: 1,
     };
@@ -1281,7 +1283,7 @@ export const bandRadio = {
     const own = this._ensureState();
     if (!own.pendingBearingRequest || own.numbersReceipt || this._bearingRequestEmitted) return false;
     this._bearingRequestEmitted = true;
-    this.bus.emit('band:bearingRequest', clonePlain(own.pendingBearingRequest));
+    this.bus.emit('band:bearingRequest', jsonClone(own.pendingBearingRequest));
     return true;
   },
 
@@ -1300,15 +1302,15 @@ export const bandRadio = {
       sourceRef,
       bearingLabel,
       sectorId: nonEmpty(payload.sectorId),
-      resolvedAtS: Math.max(0, finite(this.state.simTime, pending.requestedAtS)),
+      resolvedAtS: Math.max(0, finiteOr(this.state.simTime, pending.requestedAtS)),
       canonical: true,
     };
     own.numbersReceipt = receipt;
     own.pendingBearingAnnouncement = receipt;
     own.pendingBearingRequest = null;
-    own.nextLineAtS = Math.min(own.nextLineAtS, Math.max(0, finite(this.state.simTime, 0)));
+    own.nextLineAtS = Math.min(own.nextLineAtS, Math.max(0, finiteOr(this.state.simTime, 0)));
     this._bearingRequestEmitted = false;
-    this.bus.emit('band:bearingReceipt', clonePlain(receipt));
+    this.bus.emit('band:bearingReceipt', jsonClone(receipt));
     return true;
   },
 
@@ -1427,7 +1429,7 @@ export const bandRadio = {
       && Array.isArray(this.state.world.activeSector.pois) ? this.state.world.activeSector.pois : [];
     let best = null; let bestD2 = Infinity;
     for (const row of pois) {
-      if (!row || !finitePoint(row.pos)) continue;
+      if (!row || !finiteXZ(row.pos)) continue;
       const d2 = (row.pos.x - x) ** 2 + (row.pos.z - z) ** 2;
       if (d2 < bestD2) { bestD2 = d2; best = row; }
     }
@@ -1440,7 +1442,7 @@ export const bandRadio = {
     const sectorId = state && state.world ? state.world.currentSectorId : null;
     const rows = [];
     const front = rockStreamFrontRow();
-    if (front && front.sectorId === sectorId && front.localCenter && finitePoint(front.localCenter)) {
+    if (front && front.sectorId === sectorId && front.localCenter && finiteXZ(front.localCenter)) {
       rows.push({
         id: `hazard:${front.id}`, kind: 'rock_stream',
         x: front.localCenter.x, z: front.localCenter.z,
@@ -1450,7 +1452,7 @@ export const bandRadio = {
     const pois = state && state.world && state.world.activeSector
       && Array.isArray(state.world.activeSector.pois) ? state.world.activeSector.pois : [];
     for (const row of pois) {
-      if (!row || !finitePoint(row.pos)) continue;
+      if (!row || !finiteXZ(row.pos)) continue;
       const tag = `${row.poiId || ''} ${row.role || ''} ${row.name || ''} ${row.label || ''}`;
       if (!/crusher|furnace|sinkhole/i.test(tag)) continue;
       rows.push({
@@ -1654,7 +1656,7 @@ export const bandRadio = {
     const own = this._ensureState();
     const ghost = own.ghost;
     if (!ghost.spent) ghost.spent = {};
-    const now = Math.max(0, finite(state && state.simTime, 0));
+    const now = Math.max(0, finiteOr(state && state.simTime, 0));
     if (this._ghostInSurvivalRun()) {
       return this._ghostRefuse('No pack orders to spoof in the arena.', payload.packId, 'wrong-run');
     }
@@ -1718,7 +1720,7 @@ export const bandRadio = {
       effectiveChannelId: own.effectiveChannelId,
       sourceId: own.effectiveSourceId,
       signalStrength: own.signalStrength,
-      bearingReceipt: own.numbersReceipt ? clonePlain(own.numbersReceipt) : null,
+      bearingReceipt: own.numbersReceipt ? jsonClone(own.numbersReceipt) : null,
       // fh2-u-ghost-eavesdrop chart marks: overheard destinations awaiting a spoof. destX/Z
       // is the pack's effective destination (the spoofed hazard once spoofed); spent marks
       // the order as ended so the chart clears it and the tuner stands down.
@@ -1751,7 +1753,7 @@ export const bandRadio = {
       channelId: payload && payload.channelId || null,
       effectiveChannelId: payload && payload.effectiveChannelId || null,
       sourceId: payload && payload.sourceId || null,
-      strength: clamp01(finite(payload && payload.strength, 0)),
+      strength: clamp01(finiteOr(payload && payload.strength, 0)),
       bed: payload && payload.bed || null,
       reason: payload && payload.reason || null,
     };
@@ -1761,8 +1763,6 @@ export const bandRadio = {
     this.bus.emit('band:bed', normalized);
   },
 };
-
-function finitePoint(value) { return !!value && Number.isFinite(value.x) && Number.isFinite(value.z); }
 
 function displayName(entity) {
   const name = entity && entity.data && entity.data.name;
@@ -1795,7 +1795,7 @@ function selectLandmarkLine(bleed, seed, sequence, sectorId, lastLineId) {
 function factionRep(state, factionId) {
   const factions = state && state.factions;
   const record = factions && factions[factionId];
-  return finite(record && record.rep, finite(record, 0));
+  return finiteOr(record && record.rep, finiteOr(record, 0));
 }
 
 function normalizeBearingRequest(value) {
@@ -1803,7 +1803,7 @@ function normalizeBearingRequest(value) {
   return {
     requestId: nonEmpty(value.requestId),
     channelId: 'numbers_station',
-    requestedAtS: Math.max(0, finite(value.requestedAtS, 0)),
+    requestedAtS: Math.max(0, finiteOr(value.requestedAtS, 0)),
     sequence: nonNegativeInt(value.sequence),
     contractVersion: 1,
   };
@@ -1819,15 +1819,12 @@ function normalizeBearingReceipt(value) {
   return {
     requestId, wreckId, sourceRef, bearingLabel,
     sectorId: nonEmpty(value.sectorId),
-    resolvedAtS: Math.max(0, finite(value.resolvedAtS, 0)),
+    resolvedAtS: Math.max(0, finiteOr(value.resolvedAtS, 0)),
     canonical: true,
   };
 }
 
-function clonePlain(value) { return JSON.parse(JSON.stringify(value)); }
 function nonNegativeInt(value) { return Math.max(0, Number.isInteger(value) ? value : 0); }
-function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
-function clamp01(value) { return value < 0 ? 0 : value > 1 ? 1 : value; }
 function stringOrNull(value) { return typeof value === 'string' && value ? value : null; }
 function nonEmpty(value) { return typeof value === 'string' && value.trim() ? value.trim() : null; }
 

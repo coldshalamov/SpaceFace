@@ -7,6 +7,7 @@ import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { hasExplicitPickupAcceptance, resolvePickupAcceptance } from '../core/pickupAcceptance.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { distXZOrInfinity } from '../core/math.js';
 
 const owners = new WeakMap();
 
@@ -18,7 +19,6 @@ const BIND_SCAN_RESCAN_TICKS = 30;
 // carrier can only appear via an indexed append/remove or a ship->wreck retype — the retype
 // bumps both of these lanes through remove+appendTypedLaneMembership.
 const BIND_SCAN_LANES = ['shipLike', 'wrecks'];
-const dist = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const keyFor = (key, id) => `${key}:${id}`;
 const pose = e => ({ x: e.pos.x, z: e.pos.z, vx: e.vel.x, vz: e.vel.z, rot: e.rot || 0, spin: e.angVel || 0 });
 
@@ -190,7 +190,7 @@ export const kilnback = {
     if (!p.pos || row.phase === 'lost') return;
     let hit = null, nearest = KILNBACK_CASK_RADIUS + 1;
     for (const cid of this._attached(row)) {
-      const d = dist(p.pos, kilnbackPointPose(e, kilnbackCaskSocket(cid)));
+      const d = distXZOrInfinity(p.pos, kilnbackPointPose(e, kilnbackCaskSocket(cid)));
       if (d < nearest) { hit = cid; nearest = d; }
     }
     if (hit) { const c = row.casks[hit]; c.collar = Math.max(0, c.collar - p.hullDamage); if (!c.collar) this.sever(row.key, hit); }
@@ -263,12 +263,12 @@ export const kilnback = {
   _drive(e, row) {
     if (row.phase === 'lost' || !this._ready(e)) return;
     const tick = this.state.tick, target = this.state.entities.get(row.targetId ?? this.state.playerId);
-    const visible = target?.alive && dist(e.pos, target.pos) <= C.sightRange
+    const visible = target?.alive && distXZOrInfinity(e.pos, target.pos) <= C.sightRange
       && witnessLineOfSight(this.state, e, target.pos, [target.id]);
     if (row.phase === 'approach') {
       if (visible) row.aimPoint = { ...target.pos };
       if (!kilnbackCoolant(row)) return this._phase(e, row, 'retreat');
-      if (!visible || dist(e.pos, target.pos) > C.acquireRange) return;
+      if (!visible || distXZOrInfinity(e.pos, target.pos) > C.acquireRange) return;
       const authority = authorizeAIEngagement({ state: this.state, self: e, target,
         objectiveReason: 'combat_doctrine:brawler_commit:commit' });
       if (!authority.ok) return;

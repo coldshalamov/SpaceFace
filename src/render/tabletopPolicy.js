@@ -12,7 +12,7 @@
 import { viewHalfExtents } from './entityViewSyncBand.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { PROJECTILE_DRAW_PAD_WU } from '../combat/projectileFlight.js';
-import { damp } from '../core/math.js';
+import { damp, finiteOr } from '../core/math.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
@@ -27,9 +27,6 @@ import { isSwarmControls } from '../data/swarmControls.js';
 // The shared chase-framing derivation below was lifted verbatim out of camera.js
 // (see the section header further down). These two locals mirror camera.js's own
 // 4-line helpers so the moved text is byte-identical, not subtly different math.
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, finiteOr(value, 0)));
@@ -386,8 +383,11 @@ const _lookAtOriginScratch = { x: 0, z: 0 };
  * every on-glass light when the camera is shoved.
  */
 export function tableLookAtDelta(state, fallbackPos, entityPos, out) {
+  return deltaFrom(tableLookAtOrigin(state, fallbackPos, _lookAtOriginScratch), entityPos, out);
+}
+
+function deltaFrom(origin, entityPos, out) {
   const target = out || { x: 0, z: 0 };
-  const origin = tableLookAtOrigin(state, fallbackPos, _lookAtOriginScratch);
   target.x = (Number.isFinite(entityPos && entityPos.x) ? entityPos.x : 0) - origin.x;
   target.z = (Number.isFinite(entityPos && entityPos.z) ? entityPos.z : 0) - origin.z;
   return target;
@@ -410,11 +410,17 @@ export const TABLE_TRAIL_TIER = Object.freeze({
 });
 
 export function tableNpcTrailTier(state, entity, playerId, targetId, fallbackPos, out, tableWu) {
+  const drawWu = Number.isFinite(tableWu) && tableWu > 0 ? tableWu : tableVfxDrawWuFromState(state);
+  return tableNpcTrailTierAt(entity, playerId, targetId,
+    tableLookAtOrigin(state, fallbackPos, _lookAtOriginScratch), drawWu, out);
+}
+
+// Fleet sampling already has the presented frame's world-space focus and radius.
+export function tableNpcTrailTierAt(entity, playerId, targetId, origin, drawWu, out) {
   if (!entity || entity.alive === false) return TABLE_TRAIL_TIER.SKIP;
   if (entity.id === playerId) return TABLE_TRAIL_TIER.FULL;
   if (targetId != null && entity.id === targetId) return TABLE_TRAIL_TIER.FULL;
-  const drawWu = Number.isFinite(tableWu) && tableWu > 0 ? tableWu : tableVfxDrawWuFromState(state);
-  const delta = tableLookAtDelta(state, fallbackPos, entity.pos, out);
+  const delta = deltaFrom(origin, entity.pos, out);
   if (shouldDrawTableVfx(delta.x, delta.z, drawWu)) return TABLE_TRAIL_TIER.NORMAL;
   return TABLE_TRAIL_TIER.SKIP;
 }

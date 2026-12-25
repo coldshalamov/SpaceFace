@@ -1,15 +1,14 @@
 // Crucible preparation is a presentation adapter, not another launch path. Existing controls are
 // moved intact; their handlers, unlocks, share codes and seed validation remain the screen owner's.
 import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
-import { SHIPS } from '../../data/ships.js';
-import { WEAPONS } from '../../data/weapons.js';
-import { MODULES } from '../../data/modules.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
+import { FITTING_BY_ID } from '../../data/fittings.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
 import { swarmStakeFor, swarmStakeYield } from '../../data/swarmStakes.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { SWARM_BOSS_EVERY, SWARM_REFIT_EVERY } from '../../data/swarmMode.js';
 import { applyWeaponsColdLoadout } from '../../systems/survivalMutators.js';
-import { buildSlotList } from '../../systems/ships.js';
+import { buildSlotList } from '../../data/rigShelves.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { equipmentSvg } from './equipmentGlyphs.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
@@ -26,13 +25,12 @@ import { seatPlace } from '../placeBackdrop.js';
 import { createDoorDemo } from './swarmDoorDemo.js';
 import { injectPitDoorLayouts } from './pitDoorLayouts.js';
 
-const defs = new Map([...WEAPONS, ...MODULES].map(d => [d.id, d]));
 const modeName = rules => ({ swarm: 'Swarm', scored: 'Gauntlet', block: 'Foundry Block' })[rules] || 'Swarm';
 const SLOT_SIZE_LABELS = { S: 'Small', M: 'Medium', L: 'Large' };
 
 /** One hull of each starter, for the stat ring's fractions against the largest of them. */
 const STARTER_HULLS = COMBAT_LAB_STARTER_PACKAGES
-  .map(s => SHIPS.find(h => h.id === s.hullId)).filter(Boolean);
+  .map(s => SHIP_BY_ID.get(s.hullId)).filter(Boolean);
 const RING_MAX = {
   mass: Math.max(1, ...STARTER_HULLS.map(h => h.mass || 0)),
   energyCap: Math.max(1, ...STARTER_HULLS.map(h => h.energyCap || 0)),
@@ -50,18 +48,24 @@ function hullRingStats(hull) {
   ];
 }
 
+const STARTERS = new Map(COMBAT_LAB_STARTER_PACKAGES.map(row => [row.id, row]));
+function preparationHull(starterId) {
+  const id = STARTERS.get(starterId)?.hullId
+    || (String(starterId).startsWith('hull:') ? starterId.slice(5) : null);
+  return SHIP_BY_ID.get(id);
+}
+
 /** Pure and shared by the preview and its tests; slot identity is the game's canonical identity. */
 export function preparationLoadout(starterId, weeklyMutatorId = null) {
-  const starter = COMBAT_LAB_STARTER_PACKAGES.find(s => s.id === starterId);
-  const hullId = starter?.hullId || (String(starterId).startsWith('hull:') ? starterId.slice(5) : null);
-  const hull = SHIPS.find(s => s.id === hullId);
+  const hull = preparationHull(starterId);
   if (!hull) return null;
+  const starter = STARTERS.get(starterId);
   const entries = (starter?.loadout || []).map(s => ({ ...s }));
   const effective = weeklyMutatorId === 'weapons_cold' ? applyWeaponsColdLoadout(entries) : entries;
   const fit = new Map(effective.map(s => [s.slotIndex, s.defId]));
   return { hull, name: starter?.label || `${hull.name} · bare hull`, slots: buildSlotList(hull).map(slot => {
     const defId = fit.get(slot.index) || null;
-    return { ...slot, defId, name: defs.get(defId)?.name || (defId ? defId : 'Empty') };
+    return { ...slot, defId, name: FITTING_BY_ID.get(defId)?.name || (defId ? defId : 'Empty') };
   }) };
 }
 
@@ -171,7 +175,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   const img = make('img', 'orr-prep-shipart'); img.alt = ''; img.decoding = 'async';
   const fallback = equipmentSvg({ kind: 'hull' }, doc); fallback.classList.add('orr-prep-fallback');
   const jigHost = make('div', 'orr-prep-shipjig');
-  const jig = createSlotJig({ host: jigHost });
+  let jig = null;
   const views = make('div', 'orr-prep-views'); views.setAttribute('role', 'group'); views.setAttribute('aria-label', 'Ship view');
   const viewButtons = ['Ship', 'Equipment slots'].map((label, i) => {
     const b = make('button', 'orr-prep-view', label); b.addEventListener('click', () => showView(i));
@@ -181,8 +185,8 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   img.addEventListener('error', () => { visibility(img, false); visibility(fallback, true); });
   // The weigh-in instrument: the chosen hull's numbers read AT the render, each filled against the
   // largest starter, the rest of the roster as ghost ticks. Redrawn when the render's box lands.
-  const ring = createHullRing({ host: visual, anchor: img });
-  img.addEventListener('load', () => ring.layout());
+  let ring = null;
+  img.addEventListener('load', () => ring?.layout());
   const manifest = make('div', 'orr-prep-manifest'); manifest.setAttribute('role', 'group');
   manifest.setAttribute('aria-label', 'Starting equipment. Select an item to see what it does and where it fits.');
   const fitNote = make('p', 'orr-prep-fitnote', ''); fitNote.setAttribute('role', 'status');
@@ -213,6 +217,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   }
   function paintJig() {
     if (!latest) return;
+    jig ??= createSlotJig({ host: jigHost });
     jig.show({ hullId: latest.hull.id, slots: latest.slots.map(s => s.type),
       filled: latest.slots.map(s => !!s.defId), target: lit,
       label: lit >= 0 ? `Hardpoint ${lit + 1}` : '', sub: latest.slots[lit]?.name || '',
@@ -224,6 +229,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     tabs.forEach((tab, i) => { tab.setAttribute('aria-selected', String(i === step)); tab.tabIndex = i === step ? 0 : -1; });
     if (arenaHero) visibility(arenaHero, step === 0);
     visibility(shipHero, step === 1); visibility(enterLi, step === 1); visibility(nextLi, step === 0);
+    if (step === 1) prepareHullTiles();
     stage.scrollTop = 0;
     if (hint) hint.textContent = step === 0 ? 'Your ship comes next.' : 'This setup uses no Adventure credits.';
     update();
@@ -245,14 +251,13 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
       node.hidden = startsAtZero;
       node.textContent = startsAtZero ? '' : `${credits.toLocaleString('en-US')} Scrap`;
     }
-    const loadout = preparationLoadout(state.starterId, state.weeklyMutatorId);
-    if (!loadout) return;
-    latest = loadout;
+    const hull = preparationHull(state.starterId);
+    if (!hull) return;
     // The run at a glance, always on screen: where, what, and what it costs. A pick that never
     // lands (a locked hull, a denied tile) reads here immediately — the summary is the receipt.
     const purseBits = startsAtZero ? ' · 0 Scrap to start'
       : isSwarm ? ` · ${purse.toLocaleString('en-US')} Scrap to spend` : '';
-    summary.textContent = `${state.daily ? 'Daily · ' : ''}${modeName(state.ruleset)} · ${state.arenaLabel || 'Arena'} · ${loadout.hull.name}${purseBits}`;
+    summary.textContent = `${state.daily ? 'Daily · ' : ''}${modeName(state.ruleset)} · ${state.arenaLabel || 'Arena'} · ${hull.name}${purseBits}`;
     nextStepLabel.textContent = isSwarm ? 'Review equipment' : 'Launch';
     if (isSwarm) enter.textContent = 'Review equipment →';
     // The purse is a mechanical counter: it rolls to the new stake and settles. Non-swarm terms
@@ -266,8 +271,12 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     cadence.textContent = isSwarm
       ? `Starting Scrap\nGuns on the floor · Boss every ${SWARM_BOSS_EVERY} rounds · Refit every ${SWARM_REFIT_EVERY} rounds`
       : 'Your starter kit is ready before launch.';
+    // The first step needs the summary, not the ship instrument or fittings.
+    if (step !== 1) return;
     const buildKey = `${state.starterId}:${state.weeklyMutatorId || ''}:${state.ruleset}:${state.hullFirst}`;
     if (lastBuild !== buildKey) {
+      const loadout = preparationLoadout(state.starterId, state.weeklyMutatorId);
+      latest = loadout;
       lastBuild = buildKey; lit = -1;
       name.textContent = loadout.hull.name;
       subtitle.textContent = state.hullFirst
@@ -275,6 +284,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
         : `${loadout.name} · ${loadout.slots.filter(s => s.defId).length} of ${loadout.slots.length} equipment slots filled`;
       const url = hullPosterUrl(loadout.hull.id);
       if (url) img.src = url; else img.removeAttribute('src');
+      ring ??= createHullRing({ host: visual, anchor: img });
       ring.paint(hullRingStats(loadout.hull));
       manifest.replaceChildren();
       let fitIndex = 0;
@@ -295,7 +305,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
         b.addEventListener('click', () => {
           lit = slot.index; showView(1);
           for (const sibling of manifest.children) sibling.setAttribute('aria-pressed', String(sibling === b));
-          const description = catalogBlurbFor(defs.get(slot.defId));
+          const description = catalogBlurbFor(FITTING_BY_ID.get(slot.defId));
           fitNote.textContent = [label, slot.name, description].filter(Boolean).join(' · ');
         });
         manifest.appendChild(b);
@@ -308,31 +318,36 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
       if (typeof requestAnimationFrame === 'function') {
         requestUiFrame(() => shipHero.classList.add('is-arriving'));
       } else shipHero.classList.add('is-arriving');
-    }
+    } else if (view === 1) paintJig();
     if (placeHand) placeHand();
-    if (step === 1 && view === 1) paintJig();
   }
   // Character-select faces: one authored sigil per build (seven of the ten starters share two
   // hulls, so a hull render cannot be their face) with the hull it rides as the sub-line.
-  for (const b of root.querySelectorAll('.sf-crd-hull')) {
-    const kit = preparationLoadout(b.dataset.starterId); const art = b.querySelector('.fh-tile-art');
-    if (!kit || !art) continue;
-    if (b.dataset.starterId.startsWith('hull:')) {
-      const image = hullPosterUrl(kit.hull.id, 'top');
-      if (image) {
-        const thumb = make('img', ''); thumb.src = image; thumb.alt = ''; thumb.loading = 'lazy';
-        art.replaceChildren(thumb);
+  const preparedTiles = new WeakSet();
+  function prepareHullTiles() {
+    for (const b of root.querySelectorAll('.sf-crd-hull')) {
+      if (preparedTiles.has(b)) continue;
+      preparedTiles.add(b);
+      const kit = preparationLoadout(b.dataset.starterId);
+      const art = b.querySelector('.fh-tile-art');
+      if (!kit || !art) continue;
+      if (b.dataset.starterId.startsWith('hull:')) {
+        const image = hullPosterUrl(kit.hull.id, 'top');
+        if (image) {
+          const thumb = make('img', ''); thumb.src = image; thumb.alt = ''; thumb.loading = 'lazy';
+          art.replaceChildren(thumb);
+        }
+        b.appendChild(make('span', 'orr-prep-hullsub', `${kit.slots.length} equipment slots`));
+        continue;
       }
-      b.appendChild(make('span', 'orr-prep-hullsub', `${kit.slots.length} equipment slots`));
-      continue;
+      if (b.dataset.locked === '1') b.appendChild(make('span', 'orr-prep-locknote', b.dataset.earn || 'Locked'));
+      const fitted = kit.slots.filter(s => s.defId).length;
+      b.appendChild(make('span', 'orr-prep-hullsub', `${kit.hull.name} · ${fitted}/${kit.slots.length} fitted`));
+      const sigil = sigilSvg(BUILD_SIGILS, b.dataset.starterId, doc) || equipmentSvg({ kind: 'hull' }, doc);
+      const hullThumb = itemThumbElement({ hullId: kit.hull.id, kind: 'hull', hullView: 'hero' }, { size: 'sm', className: 'orr-prep-hullbadge', showPips: false }, doc);
+      if (sigil && hullThumb) art.replaceChildren(sigil, hullThumb);
+      else if (sigil) art.replaceChildren(sigil);
     }
-    if (b.dataset.locked === '1') b.appendChild(make('span', 'orr-prep-locknote', b.dataset.earn || 'Locked'));
-    const fitted = kit.slots.filter(s => s.defId).length;
-    b.appendChild(make('span', 'orr-prep-hullsub', `${kit.hull.name} · ${fitted}/${kit.slots.length} fitted`));
-    const sigil = sigilSvg(BUILD_SIGILS, b.dataset.starterId, doc) || equipmentSvg({ kind: 'hull' }, doc);
-    const hullThumb = itemThumbElement({ hullId: kit.hull.id, kind: 'hull', hullView: 'hero' }, { size: 'sm', className: 'orr-prep-hullbadge', showPips: false }, doc);
-    if (sigil && hullThumb) art.replaceChildren(sigil, hullThumb);
-    else if (sigil) art.replaceChildren(sigil);
   }
   // The stake's mark: a service ladder of chevrons, lit when its run is the chosen contract.
   for (const b of root.querySelectorAll('.sf-crd-stake')) {
@@ -372,13 +387,13 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
       onUpdate: v => { hand.style.transform = `translateY(${Math.round(v * 10) / 10}px)`; },
     });
     placeHand = () => {
+      if (step !== 1) return;
       const on = hullsList.querySelector('.orr-tile[aria-pressed="true"]');
       if (!on) return;
       // offsetTop is relative to the nearest positioned ancestor; keep the answer inside the rail.
       const top = on.offsetTop + on.offsetHeight / 2 - 11;
       handSpring.set(Math.max(0, top));
     };
-    placeHand();
     if (typeof ResizeObserver === 'function') {
       const handRo = new ResizeObserver(placeHand);
       handRo.observe(hullsList);
@@ -389,7 +404,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   return { update, attractHost: arenaHero ? attractHost : null, show,
     get previewVisible() { return step === 0 && read().ruleset === 'swarm'; },
     focus() { tabs[step].focus({ preventScroll: true }); },
-    dispose() { onPreviewVisibility(false); jig.dispose(); ring.dispose(); for (const ro of roPool) ro.disconnect(); } };
+    dispose() { onPreviewVisibility(false); jig?.dispose(); ring?.dispose(); for (const ro of roPool) ro.disconnect(); } };
 }
 
 // One produced hull stands on the cradle. The rack carries every choice, in roster order.

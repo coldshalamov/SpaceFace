@@ -2,6 +2,7 @@ import { TOWJAW, TOWJAW_ATTACKS, TOWJAW_MECHANISMS, TOWJAW_SLOTS } from './catal
 import { attackGeometry, clamp, compareIds, distance, finite, grappleSweepShape,
   isMechanismCovered, limitVector, mechanismPosition, pointInAttack, slotPosition,
   sweptInAttack, validPoint, wrapAngle } from './geometry.js';
+import { jsonClone } from '../../core/jsonTree.js';
 
 const KEYS = Object.keys(TOWJAW_MECHANISMS);
 // Both catalogs are frozen constants, so their key tables are built once here
@@ -9,7 +10,6 @@ const KEYS = Object.keys(TOWJAW_MECHANISMS);
 const KEY_SET = new Set(KEYS);
 const ATTACK_KINDS = Object.keys(TOWJAW_ATTACKS);
 const PHASES = new Set(['approach', 'scavenge', 'commit', 'attack', 'exposed', 'recover', 'retreat', 'done']);
-const copy = value => JSON.parse(JSON.stringify(value));
 const live = body => !!body && body.alive !== false && validPoint(body.pos) && !(Number.isFinite(body.hull) && body.hull <= 0);
 const validId = id => typeof id === 'number' && Number.isSafeInteger(id) && id >= 0
   || typeof id === 'string' && id.length > 0 && id.length <= 160;
@@ -118,7 +118,7 @@ export function createTowjawController(options = {}) {
   function finish(outcome, reason) {
     if (model.outcomeEmitted) return;
     releaseAll(reason);
-    if (model.attack) event('telegraph-cancel', { ...copy(model.attack), reason });
+    if (model.attack) event('telegraph-cancel', { ...jsonClone(model.attack), reason });
     model.attack = null; model.outcome = outcome;
     model.coast = null;
     model.outcomeEmitted = true;
@@ -128,7 +128,7 @@ export function createTowjawController(options = {}) {
   }
   function cancelAttack(reason) {
     if (model.attack) {
-      event('telegraph-cancel', { ...copy(model.attack), reason });
+      event('telegraph-cancel', { ...jsonClone(model.attack), reason });
       retainRamCoast(model.attack, reason);
       model.cycles++;
     }
@@ -137,7 +137,7 @@ export function createTowjawController(options = {}) {
   }
   function startRetreat(reason) {
     if (model.phase === 'retreat' || model.phase === 'done') return;
-    if (model.attack) event('telegraph-cancel', { ...copy(model.attack), reason });
+    if (model.attack) event('telegraph-cancel', { ...jsonClone(model.attack), reason });
     model.attack = null; releaseAll(reason);
     setPhase('retreat', reason);
   }
@@ -146,7 +146,7 @@ export function createTowjawController(options = {}) {
     if (attack?.kind !== 'ram' || !live(currentWorld?.boss)) return;
     const vel = velocity(currentWorld.boss);
     if (Math.hypot(vel.x, vel.z) < 2) return;
-    model.coast = { ...copy(attack), cancelled: true, coasting: true, reason,
+    model.coast = { ...jsonClone(attack), cancelled: true, coasting: true, reason,
       endAt: finite(currentWorld.simTime, model.elapsed) + 3 };
   }
 
@@ -402,7 +402,7 @@ export function createTowjawController(options = {}) {
     }
     model.attack = attack;
     setPhase('commit', kind);
-    event('telegraph-start', copy(attack));
+    event('telegraph-start', jsonClone(attack));
   }
 
   function startAttack(world) {
@@ -431,7 +431,7 @@ export function createTowjawController(options = {}) {
     }
     attack.fired = true;
     setPhase('attack', attack.kind);
-    event('attack-start', copy(attack));
+    event('attack-start', jsonClone(attack));
   }
 
   function applyAttack(world, dt) {
@@ -483,7 +483,7 @@ export function createTowjawController(options = {}) {
       }
     }
     if (attack.activeTime >= def.activeS) {
-      event('attack-end', copy(attack));
+      event('attack-end', jsonClone(attack));
       retainRamCoast(attack);
       if (attack.kind !== 'shotgun') ventMechanism(attack.mechanism, world);
       model.attack = null; model.cycles++;
@@ -492,8 +492,8 @@ export function createTowjawController(options = {}) {
   }
 
   function getView() {
-    const result = copy(model);
-    result.telegraph = model.attack ? copy(model.attack) : null;
+    const result = jsonClone(model);
+    result.telegraph = model.attack ? jsonClone(model.attack) : null;
     result.armorCount = model.armor.filter(plate => plate.status === 'latched').length;
     result.disabledCount = KEYS.filter(key => model.mechanisms[key].disabled).length;
     return result;
@@ -671,5 +671,5 @@ export function createTowjawController(options = {}) {
     return { commands, events, state: getView() };
   }
 
-  return Object.freeze({ step, getView, snapshot: () => copy(model), restore, stop });
+  return Object.freeze({ step, getView, snapshot: () => jsonClone(model), restore, stop });
 }

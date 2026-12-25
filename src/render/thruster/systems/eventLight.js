@@ -5,12 +5,9 @@
  */
 
 import { sampleCurve } from '../recipes/validate.js';
+import { finiteOr } from '../../../core/math.js';
 
 const MAIN_EVENT_LIGHT_BOOST_GAIN = 0.35;
-
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 export class EventLightPool {
   constructor(recipe, opts = {}) {

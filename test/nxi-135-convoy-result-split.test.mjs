@@ -10,28 +10,12 @@ import { claims as claimsBase } from '../src/systems/claims.js';
 import { BODY_SPECIALIZATION_BY_ID } from '../src/data/claimableBodies.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { addCargo } from '../src/systems/cargo.js';
+import { alloyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const FRONTIER = 'sector_io_reach';
 const GOOD = 'cmdty_refined_metals';
 const UNIT = 80;
 const RELAY_DEF = BODY_SPECIALIZATION_BY_ID.get('spec_relay');
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off() {},
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeState({ seed = 47, sectorId = FRONTIER, credits = 200000 } = {}) {
   return {

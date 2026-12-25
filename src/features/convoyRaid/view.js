@@ -4,8 +4,7 @@ import { getConvoyRaidRuntime } from './runtime.js';
 import { createSwitchbackPresentationFrame, writeSwitchbackPresentationFrame,
   createSwitchbackPresentation } from './presentation.js';
 import { createSwitchbackInteractions } from './interactions.js';
-
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
+import { finite } from '../../core/math.js';
 
 /**
  * A complete, optional production view owner for the existing VFX frame lane.

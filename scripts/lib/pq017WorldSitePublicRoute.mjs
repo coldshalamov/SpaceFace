@@ -5,6 +5,7 @@
 // page.evaluate is observation-only apart from probe-local event listeners. Any unavailable player
 // route throws NORMAL_ROUTE_BLOCKED instead of substituting an internal event or state write.
 
+import { waypointControl } from '../player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import { readdir, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -7282,7 +7283,7 @@ async function travelThroughOrdinaryGate(page, {
   const map = page.locator('[data-screen="galaxyMap"]');
   await map.waitFor({ state: 'visible', timeout: 20_000 });
   await searchAndSelect(page, gate.name, /gate/i);
-  const waypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+  const waypoint = waypointControl(page);
   await waypoint.waitFor({ state: 'visible', timeout: 10_000 });
   await clickPersistentButton(page, waypoint);
   await page.waitForFunction((gateId) => {

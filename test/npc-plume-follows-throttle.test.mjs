@@ -12,7 +12,7 @@ import {
   createRenderTable, createRenderTableReader, createRenderTableWriter,
 } from '../src/core/renderTable.js';
 import { createLeanTransport } from '../src/core/leanTransport.js';
-import { SimEventRingConsumer } from '../src/core/simEventRing.js';
+import { createSimEventRing } from '../src/core/simEventRing.js';
 import { PRESENTATION_JOURNAL_KINDS } from '../src/core/presentationJournal.js';
 import { vfx } from '../src/render/vfx.js';
 import { resolveActuatorScale } from '../src/render/rcsJets.js';
@@ -67,7 +67,7 @@ function liveFacade(cmdThrottle, vel) {
   };
   const entities = new Map([[7, facade]]);
   const transport = createLeanTransport({
-    consumer: new SimEventRingConsumer(null), tableReader: reader, journal, entities,
+    consumer: createSimEventRing({ capacity: 1024, shared: false }).consumer, tableReader: reader, journal, entities,
     lane: stubLane(), now: () => 0,
   });
   transport.adoptJournalRange(0, 1);

@@ -12,13 +12,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ObjectiveKind } from '../src/ai/contracts.js';
 import { normalizeActivity } from '../src/ai/doctrine.js';
 import { appendCombatTrace, ensureCombatTrace } from '../src/combat/trace.js';
 import { createGameState } from '../src/core/gameState.js';
 import { applyAIFiringIntent, recheckStagedAIFiringIntent } from '../src/systems/aiFireIntent.js';
 import { clearIneligibleAIFiringIntents } from '../src/systems/aiPorts.js';
 import { capitalOrderKey } from '../src/ai/capitalBossOrders.js';
+import { firingDecision } from './helpers/pilotFireDecision.mjs';
 
 const SEED = 4242;
 const CAPACITY = 8;
@@ -73,21 +73,6 @@ function defensiveAI() {
       leashRadius: 2600,
       startedTick: 0,
     }),
-  };
-}
-
-function firingDecision(entityId, targetId) {
-  return {
-    entityId,
-    directive: {
-      objective: {
-        kind: ObjectiveKind.FOCUS,
-        targetId,
-        reason: 'combat_doctrine:interceptor_flyby:strike',
-      },
-    },
-    action: { actionId: 'action_burst' },
-    combatDoctrine: { fireWindow: true },
   };
 }
 

@@ -216,51 +216,46 @@ function sweepPair(pair, x0, z0, x1, z1, radius) {
  *   { pair, pairId, kind, t, x, z, cx, cz, nx, nz, side, part }
  * `t` is the fraction along the path; (x,z) is the contact on the panel surface; (nx,nz) points
  * back at the attacker's side. `opts`: { fallbackTeam, sourceLife, exemptId, ignoreStartInside }.
+ * A flying projectile can supply its delayed source stamp directly. Only
+ * read it if a live surface overlaps the segment's bounds.
  */
-export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius = 0, opts = null) {
+export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius = 0, opts = null, projectile = null) {
   const m = pylonMirror(state);
   const b = bellMirror(state);
   const h = heldMirror(state);
-  if (!isBlocking(m) && !isBlocking(b) && !isBlocking(h)) return null;
-  // The source subject is pair-independent, so one lazy resolution serves every candidate surface
-  // in both lists; each pair's owner and hostility are still read live per pair below.
-  const subjectBox = { done: false, subject: null };
-  let found = false;
-  if (isBlocking(m)) found = sweepSurfaces(state, m.pairs, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox);
-  if (isBlocking(b)) found = sweepSurfaces(state, b.bells, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox);
-  if (isBlocking(h)) found = sweepSurfaces(state, h.bells, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox);
-  return found ? HIT : null;
-}
-
-/**
- * The first blocking crossing along the path among `surfaces` (pylon pairs, or Shield Bell bubbles —
- * the same record). Keeps whichever crossing is nearest the attacker across every list it is handed.
- */
-function sweepSurfaces(state, surfaces, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox) {
-  for (let i = 0; i < surfaces.length; i++) {
-    const pair = surfaces[i];
-    if (!pairBlocking(state, pair)) continue;
-    if (!segmentMayTouchBounds(pair.bounds, x0, z0, x1, z1, radius)) continue;
-    if (opts && opts.exemptId != null && isPairEndpoint(pair, opts.exemptId)) continue;
-    if (!subjectBox.done) {
-      subjectBox.done = true;
-      subjectBox.subject = resolveSourceSubject(state, sourceId, opts ? opts.fallbackTeam : null, opts?.sourceLife);
+  if (!m && !b && !h) return null;
+  // Preserve the surface order for equal contact times. Reject distant paths
+  // before loading either endpoint. The attack's source is shared within this
+  // sweep only; panel owners, allegiance and pending debits remain live.
+  let subject, resolved = false, found = false;
+  for (let family = 0; family < 3; family++) {
+    const mirror = family === 0 ? m : family === 1 ? b : h;
+    if (!isBlocking(mirror)) continue;
+    const surfaces = family === 0 ? mirror.pairs : mirror.bells;
+    for (let i = 0; i < surfaces.length; i++) {
+      const pair = surfaces[i];
+      if (pair?.bounds && !segmentMayTouchBounds(pair.bounds, x0, z0, x1, z1, radius)) continue;
+      if (!pairBlocking(state, pair) || (opts?.exemptId != null && isPairEndpoint(pair, opts.exemptId))) continue;
+      if (!resolved) {
+        const stamp = projectile?.data?.attackSource;
+        subject = projectile
+          ? resolveSourceSubject(state, sourceId, stamp?.team ?? projectile.team, stamp?.life ?? null)
+          : resolveSourceSubject(state, sourceId, opts?.fallbackTeam, opts?.sourceLife);
+        resolved = true;
+      }
+      const owner = state.entities?.get(pair.ownerId);
+      const relation = !owner || owner.alive === false ? PYLON_RELATION.UNKNOWN
+        : relationForSubject(state, pair, owner, subject);
+      if (!blocksContact(kind, relation) || !sweepPair(pair, x0, z0, x1, z1, radius)) continue;
+      if ((SWEEP.startInside && opts?.ignoreStartInside) || (found && !(SWEEP.t < HIT.t))) continue;
+      found = true;
+      HIT.pair = pair; HIT.pairId = pair.id; HIT.kind = kind;
+      HIT.t = SWEEP.t; HIT.x = SWEEP.x; HIT.z = SWEEP.z; HIT.cx = SWEEP.cx; HIT.cz = SWEEP.cz;
+      HIT.nx = SWEEP.nx; HIT.nz = SWEEP.nz; HIT.side = SWEEP.side; HIT.part = SWEEP.part;
+      HIT.startInside = SWEEP.startInside;
     }
-    const owner = state.entities && state.entities.get(pair.ownerId);
-    const relation = !owner || owner.alive === false
-      ? PYLON_RELATION.UNKNOWN
-      : relationForSubject(state, pair, owner, subjectBox.subject);
-    if (!blocksContact(kind, relation)) continue;
-    if (!sweepPair(pair, x0, z0, x1, z1, radius)) continue;
-    if (SWEEP.startInside && opts && opts.ignoreStartInside) continue;
-    if (found && !(SWEEP.t < HIT.t)) continue;
-    found = true;
-    HIT.pair = pair; HIT.pairId = pair.id; HIT.kind = kind;
-    HIT.t = SWEEP.t; HIT.x = SWEEP.x; HIT.z = SWEEP.z; HIT.cx = SWEEP.cx; HIT.cz = SWEEP.cz;
-    HIT.nx = SWEEP.nx; HIT.nz = SWEEP.nz; HIT.side = SWEEP.side; HIT.part = SWEEP.part;
-    HIT.startInside = SWEEP.startInside;
   }
-  return found;
+  return found ? HIT : null;
 }
 
 /**
@@ -269,15 +264,13 @@ function sweepSurfaces(state, surfaces, kind, sourceId, x0, z0, x1, z1, radius, 
  * discrete contact pays at least the minimum so a chip shot is never free.
  */
 export function interceptEnergy(kind, info) {
-  const e = contactEnergy(kind, info, SHIELD_PYLON_DEF);
-  return e;
+  return contactEnergy(kind, info, SHIELD_PYLON_DEF);
 }
 
 /** A projectile-style interception: record the single debit and return the contact for the caller. */
 export function acceptIntercept(state, hit, kind, info, sourceId = null) {
   if (!hit || !hit.pair) return null;
-  recordPanelContact(state, hit.pair, kind, interceptEnergy(kind, info),
-    { x: hit.x, z: hit.z }, { nx: hit.nx, nz: hit.nz }, { sourceId });
+  recordPanelContact(state, hit.pair, kind, interceptEnergy(kind, info), hit, hit, { sourceId });
   return hit;
 }
 
@@ -297,9 +290,7 @@ export function blastOccluded(state, job, center, body, sourceId, damage = 0, ba
   const debited = job && (job.pylonDebited || (job.pylonDebited = new Set()));
   if (!debited || !debited.has(hit.pairId)) {
     if (debited) debited.add(hit.pairId);
-    recordPanelContact(state, hit.pair, PYLON_CONTACT.BLAST,
-      interceptEnergy(PYLON_CONTACT.BLAST, { damage, baseImpulse }),
-      { x: hit.x, z: hit.z }, { nx: hit.nx, nz: hit.nz }, { sourceId });
+    acceptIntercept(state, hit, PYLON_CONTACT.BLAST, { damage, baseImpulse }, sourceId);
   }
   return true;
 }

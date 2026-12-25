@@ -12,13 +12,7 @@ import {
 import { render } from '../src/render/renderer.js';
 import { bindResidencyDevice } from '../src/render/contextResourceLifecycle.js';
 import { createResidencyPlanTable } from '../src/render/residency/planTable.js';
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
+import { deferred } from './helpers/deferred.mjs';
 
 function flushMicrotasks(times = 12) {
   let chain = Promise.resolve();
@@ -102,7 +96,6 @@ test('one subject per measured effect family; families that do not link post-lif
   scene.add(mesh('d', 'SF_ActionPrimitiveMatter'));
   scene.add(mesh('e', 'Forge_ore_barge_paint'));
   scene.add(mesh('f', 'SF_FilteredForceParticleTransport'));
-  scene.add(mesh('SF_TrailStreakInstances', ''));
   scene.add(mesh('SF_RibbonTrail', ''));
   const jets = new THREE.Group(); jets.name = 'sf-overflow-jets'; jets.add(mesh('jet', ''));
   scene.add(jets);

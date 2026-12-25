@@ -1,13 +1,11 @@
-import { createCombatDrawPacketReader } from './combatDrawPacket.js';
 import { createCombatBeamDrawView } from './combatBeamFrames.js';
 import { createCombatLineAcquisitionView, createCommittedLineView } from './combatLineFrames.js';
 import { createProjectileDrawView } from './projectileDrawFrames.js';
 import { isAdventurePlayerRecipeKey, readAdventurePlayerRecipe } from './adventurePlayerPictureRecipe.js';
 import {
-  REPRESENTATIVE_COMBAT_SCOPE, createRepresentativeCombatActorView, representativeCombatActorRecipe,
+  createRepresentativeCombatActorView,
 } from './representativeCombatActors.js';
 
-const CONTENT_VERSION = 1;
 const TICK_SECONDS = 1 / 60;
 const TICK_MS = TICK_SECONDS * 1000;
 // A drawn clock is only adopted while it is plausibly about this stream's newest commit. The
@@ -23,18 +21,7 @@ const DRAWN_CLOCK_STEP_MAX_MS = 50;
 
 /** Retain the covered picture and its observation across all presentation adapters. */
 export function createCommittedCombatFrameView() {
-  const readerProofs = new WeakMap();
-  // Bolts, beams and the tether line are fed from the render table when a feeder is attached
-  // (setTableFed: the worker lane with a shared table). Otherwise (the in-process lane, or a page
-  // without a shared table) the committed packet feeds them, as before.
-  let tableFed = false;
-  let validatedProjectileFrame = null;
-  let validatedProjectileEnd;
-  const projectiles = createProjectileDrawView({
-    scope: REPRESENTATIVE_COMBAT_SCOPE,
-    isActorRecipe: key => isAdventurePlayerRecipeKey(key) || representativeCombatActorRecipe(key),
-    getValidatedProjectileEnd: frame => frame === validatedProjectileFrame ? validatedProjectileEnd : undefined,
-  });
+  const projectiles = createProjectileDrawView();
   const actors = createRepresentativeCombatActorView();
   const beams = createCombatBeamDrawView();
   const line = createCommittedLineView();
@@ -70,8 +57,7 @@ export function createCommittedCombatFrameView() {
     const accepted = acceptedPlayerRecipe;
     if (accepted?.epoch === frame.epoch && accepted.admission === frame.admissionGeneration
         && accepted.lifecycle === frame.lifecycleGeneration && accepted.playerId === frame.playerId) {
-      // A producer can only mint a greater key for another appearance. A torn
-      // sample may be validated before the shared-bank publication recheck.
+      // A producer can only mint a greater key for another appearance.
       if (key < accepted.recipe.key || (key === accepted.recipe.key && bytes !== accepted.bytes)) return false;
     }
     frame.playerRecipe = recipe;
@@ -86,77 +72,25 @@ export function createCommittedCombatFrameView() {
     projectileProjectionPending = false;
   }
 
-  function createReader(admissionGeneration, lifecycleGeneration) {
-    let validated = null;
-    const ranges = {};
-    const reader = createCombatDrawPacketReader({
-      validateSample(frame) {
-        if (frame.contentVersion !== CONTENT_VERSION || frame.admissionGeneration !== admissionGeneration()
-            || (lifecycleGeneration && frame.lifecycleGeneration !== lifecycleGeneration())
-            || (!tableFed && !beams.validate(frame)) || !validatePlayerRecipe(frame)
-            || !actors.validateRows(frame, ranges)) return false;
-        validated = frame;
-        return true;
-      },
-    });
-    const read = reader.read;
-    reader.read = () => {
-      const frame = read();
-      if (!frame || frame !== validated) return frame;
-      validated = null;
-      // Stamp only the accepted private sample, after the shared-bank race check.
-      let proof = readerProofs.get(frame);
-      if (!proof) {
-        proof = {};
-        readerProofs.set(frame, proof);
-      }
-      proof.rows = frame.rows;
-      proof.rowCount = frame.rowCount;
-      proof.epoch = frame.epoch;
-      proof.sequence = frame.sequence;
-      proof.actorStart = ranges.actorStart;
-      proof.projectileEnd = ranges.projectileEnd;
-      return frame;
-    };
-    return reader;
-  }
-
+  /** Accept the committed header and actors of one render-table slot (its `combat` frame). */
   function applyAccepted(frame, admissionGeneration) {
     if (!frame || frame.admissionGeneration !== admissionGeneration) return false;
-    if (frame.layout) {
-      // RTB2 owns the row, key and bytes under one validated slot. A recipe
-      // key is immutable for a given epoch, including a held Continue frame.
-      const prior = acceptedPlayerRecipe;
-      if (prior && prior.epoch === frame.epoch && prior.admission === admissionGeneration
-          && prior.lifecycle === frame.lifecycleGeneration && prior.playerId === frame.playerId
-          && prior.recipe.key === frame.playerRecipeKey) {
-        frame.playerRecipe = prior.recipe;
-        frame.playerRecipeBytes = prior.bytes;
-      } else if (!validatePlayerRecipe(frame)) return false;
-    } else if (frame.contentVersion !== CONTENT_VERSION) return false;
-    const proof = readerProofs.get(frame);
-    const verified = proof && proof.rows === frame.rows && proof.rowCount === frame.rowCount
-      && proof.epoch === frame.epoch && proof.sequence === frame.sequence;
-    if (!actors.applyAccepted(frame, verified ? proof.actorStart : undefined)) return false;
+    // The slot owns the row, key and bytes under one validated publish. A recipe
+    // key is immutable for a given epoch, including a held Continue frame.
+    const prior = acceptedPlayerRecipe;
+    if (prior && prior.epoch === frame.epoch && prior.admission === admissionGeneration
+        && prior.lifecycle === frame.lifecycleGeneration && prior.playerId === frame.playerId
+        && prior.recipe.key === frame.playerRecipeKey) {
+      frame.playerRecipe = prior.recipe;
+      frame.playerRecipeBytes = prior.bytes;
+    } else if (!validatePlayerRecipe(frame)) return false;
+    if (!actors.applyAccepted(frame)) return false;
     if (frame.playerRecipe && (acceptedPlayerRecipe?.bytes !== frame.playerRecipeBytes
         || acceptedPlayerRecipe?.epoch !== frame.epoch)) {
       acceptedPlayerRecipe = { bytes: frame.playerRecipeBytes, recipe: frame.playerRecipe, epoch: frame.epoch,
         admission: frame.admissionGeneration, lifecycle: frame.lifecycleGeneration, playerId: frame.playerId };
     } else if (acceptedPlayerRecipe && acceptedPlayerRecipe.epoch !== frame.epoch) {
       acceptedPlayerRecipe = null;
-    }
-    if (!tableFed) {
-      if (verified) {
-        validatedProjectileFrame = frame;
-        validatedProjectileEnd = proof.projectileEnd;
-      }
-      try {
-        projectiles.apply(frame);
-      } finally {
-        validatedProjectileFrame = null;
-      }
-      beams.apply(frame);
-      line.apply(frame);
     }
     projectileProjectionPending = false;
     acquisition.apply(frame, admissionGeneration);
@@ -168,7 +102,7 @@ export function createCommittedCombatFrameView() {
     previousSimTime = sourceSimTime;
     sourceWallMs = frame.timeOrigin + frame.monotonicMs;
     sourceSimTime = frame.simTime;
-    // Codec readers recycle their frame objects. Keep only the accepted header
+    // Table readers recycle their frame objects. Keep only the accepted header
     // fields here, so later wire traffic cannot advance credit or picture age.
     observation.admissionGeneration = frame.admissionGeneration;
     observation.lifecycleGeneration = frame.lifecycleGeneration;
@@ -189,9 +123,7 @@ export function createCommittedCombatFrameView() {
   }
 
   return {
-    projectiles, actors, beams, line, createReader, applyAccepted,
-    /** Attach (true) or detach the render-table feeder; the packet then stops feeding bolts, beams and the rope. */
-    setTableFed(value) { tableFed = value === true; },
+    projectiles, actors, beams, line, applyAccepted,
     get observation() { return shown ? observation : null; },
     get acquisition() { return shown ? acquisition.at(presentedSimTime) : null; },
     get presentedTimeS() { return shown ? presentedSimTime : NaN; },
@@ -215,7 +147,7 @@ export function createCommittedCombatFrameView() {
     },
     /**
      * See a required outcome as it arrives. A projectile contact names the tick its bolt stopped
-     * on, which a coalesced packet stream can only bound.
+     * on, which coalesced table reads can only bound.
      */
     noteOutcome(record) {
       if (record?.kind === 'projectile:hit' && record.payload?.projectileId != null) {
@@ -309,7 +241,7 @@ export function createCommittedCombatFrameView() {
   };
 }
 
-/** Bind an accepted packet identity to one actual world submission. */
+/** Bind an accepted picture identity to one actual world submission. */
 export function createCommittedCombatPictureHost() {
   let selected = null;
   let presentationSequence = 0;

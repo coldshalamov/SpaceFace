@@ -77,7 +77,7 @@ import { presentationOwnerAdmissionForWorldRecord } from '../core/presentationAd
 import { WORLD_SITE_MANIFESTS, worldSiteManifestById } from '../data/worldSiteManifests.js';
 import {
   createWorldSiteRecord, normalizeWorldSiteRecord, applyWorldSiteOperation,
-  applyWorldSiteFailure, operationForWorldSiteComponent, projectWorldSite, retainCeresWorkfleetPayload,
+  applyWorldSiteFailure, operationForWorldSiteComponent, projectWorldSite, projectWorldSiteTraffic, retainCeresWorkfleetPayload,
 } from './worldSiteKernel.js';
 import {
   syncWorldSiteMaterialization, removeWorldSiteMaterialization, captureWorldSitePayloadState,
@@ -125,6 +125,8 @@ import {
   stepBeltEmpireSector,
   autoBalanceSectorNetwork,
 } from './beltEmpireSystem.js';
+import { numberOr } from '../core/math.js';
+import { isPlainObject } from '../core/jsonTree.js';
 
 
 const WORLD_SITE_PAYLOAD_CAPTURE_TICKS = 15;
@@ -370,15 +372,6 @@ function drillAccountingStamp(site) {
 // "abandoned batch" rule already uses. Nothing here mints units, credits, or progress.
 // ---------------------------------------------------------------------------
 
-function isPlainObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function finiteNumber(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 /** The one good a pod carried, for the line that names its sale, or null when it was mixed. */
 function onlyGood(cargo) {
   const ids = Object.keys(cargo || {}).filter((id) => cargo[id] > 0);
@@ -456,7 +449,7 @@ function normalizeSiteMachines(site) {
     }
     // Stored heat rides the machine record (the thermal tick persists it there). An old save
     // predates the field and reads as cold; a corrupt one fails cold too — never NaN/negative.
-    m.storedHeat = Math.max(0, finiteNumber(m.storedHeat, 0));
+    m.storedHeat = Math.max(0, numberOr(m.storedHeat, 0));
     // A raid-switched-off machine rides the record until its sim-time ran out; the tick
     // clears the key and says so. An old save predates it; a corrupt one drops it —
     // never a written 0, which would move the sim hash.
@@ -547,9 +540,9 @@ function normalizeShuttleState(site) {
     return 0;
   }
   const counters = {
-    launches: Math.max(0, Math.trunc(finiteNumber(raw.launches, 0))),
-    delivered: Math.max(0, Math.trunc(finiteNumber(raw.delivered, 0))),
-    lost: Math.max(0, Math.trunc(finiteNumber(raw.lost, 0))),
+    launches: Math.max(0, Math.trunc(numberOr(raw.launches, 0))),
+    delivered: Math.max(0, Math.trunc(numberOr(raw.delivered, 0))),
+    lost: Math.max(0, Math.trunc(numberOr(raw.lost, 0))),
     lastLaunchT: Number.isFinite(Number(raw.lastLaunchT)) ? Number(raw.lastLaunchT) : -1e9,
   };
   let flight = null;
@@ -583,8 +576,8 @@ function normalizeShuttleState(site) {
         dockMachineId: typeof f.dockMachineId === 'string' && f.dockMachineId ? f.dockMachineId : null,
         outboundCargo,
         returnCargo,
-        returnSpentCr: Math.max(0, Math.trunc(finiteNumber(f.returnSpentCr, 0))),
-        creditedCr: Math.max(0, Math.trunc(finiteNumber(f.creditedCr, 0))),
+        returnSpentCr: Math.max(0, Math.trunc(numberOr(f.returnSpentCr, 0))),
+        creditedCr: Math.max(0, Math.trunc(numberOr(f.creditedCr, 0))),
         stationId: typeof f.stationId === 'string' && f.stationId ? f.stationId : null,
         stationName: typeof f.stationName === 'string' && f.stationName
           ? f.stationName
@@ -656,8 +649,8 @@ function normalizeExcavationRobots(site) {
     seen.add(id);
     const seqMatch = /_(\d+)$/.exec(id);
     if (seqMatch) maxSeq = Math.max(maxSeq, Number(seqMatch[1]));
-    const cargoU = finiteNumber(raw.cargoU, 0);
-    const wearU = Math.max(0, finiteNumber(raw.wearU, 0));
+    const cargoU = numberOr(raw.cargoU, 0);
+    const wearU = Math.max(0, numberOr(raw.wearU, 0));
     out.push({
       id,
       factoryMachineId: raw.factoryMachineId,
@@ -668,11 +661,11 @@ function normalizeExcavationRobots(site) {
       phase: ['seeking', 'digging', 'idle'].includes(raw.phase) ? raw.phase : 'seeking',
       cargoGood: typeof raw.cargoGood === 'string' && COMMODITY_BY_ID.has(raw.cargoGood) ? raw.cargoGood : null,
       cargoU: Math.max(0, Math.min(cargoU, 64)),
-      dugU: Math.max(0, Math.trunc(finiteNumber(raw.dugU, 0))),
+      dugU: Math.max(0, Math.trunc(numberOr(raw.dugU, 0))),
       wearU,
-      durabilityU: Math.max(1, Math.trunc(finiteNumber(raw.durabilityU, EXCAVATION_ROBOT.durabilityU))),
+      durabilityU: Math.max(1, Math.trunc(numberOr(raw.durabilityU, EXCAVATION_ROBOT.durabilityU))),
       stockFull: raw.stockFull === true,
-      builtT: Math.max(0, finiteNumber(raw.builtT, 0)),
+      builtT: Math.max(0, numberOr(raw.builtT, 0)),
       // A robot killed but not yet settled when the save lands stays lost: the step
       // delivers its cargo backlog, then splices the row — it never respawns.
       shotDown: raw.shotDown === true,
@@ -682,7 +675,7 @@ function normalizeExcavationRobots(site) {
       out[out.length - 1].callsign = `Robot-${seq}`;
     }
   }
-  site.robotSeq = Math.max(0, Math.trunc(finiteNumber(site.robotSeq, 0)), maxSeq);
+  site.robotSeq = Math.max(0, Math.trunc(numberOr(site.robotSeq, 0)), maxSeq);
   if (out.length) site.excavationRobots = out;
   else delete site.excavationRobots;
 }
@@ -720,8 +713,8 @@ function normalizeSiteCustody(site) {
       targetSiteId: rawLink.targetSiteId,
       kind,
       goodId,
-      transferredU: Math.max(0, finiteNumber(rawLink.transferredU, 0)),
-      ratePerMin: Math.max(0, finiteNumber(rawLink.ratePerMin, 0)),
+      transferredU: Math.max(0, numberOr(rawLink.transferredU, 0)),
+      ratePerMin: Math.max(0, numberOr(rawLink.ratePerMin, 0)),
       active: rawLink.active !== false,
     });
     if (links.length >= SITE_BALANCE.linkMaxPerSite) break;
@@ -738,7 +731,7 @@ function normalizeSiteCustody(site) {
       id: typeof rawDef.id === 'string' && rawDef.id ? rawDef.id : `def_${defenses.length + 1}_${kind}`,
       kind,
       slotIndex: Number.isInteger(Number(rawDef.slotIndex)) ? Math.max(0, Number(rawDef.slotIndex)) : defenses.length,
-      installedT: Math.max(0, finiteNumber(rawDef.installedT, 0)),
+      installedT: Math.max(0, numberOr(rawDef.installedT, 0)),
     });
     if (defenses.length >= maxDefs) break;
   }
@@ -747,7 +740,7 @@ function normalizeSiteCustody(site) {
     ? site.directive
     : 'standard';
   site.drones = normalizeSiteDrones(site.drones).slice(0, 12);
-  site.capacitorMwS = Math.max(0, Math.min(2000, finiteNumber(site.capacitorMwS, 0)));
+  site.capacitorMwS = Math.max(0, Math.min(2000, numberOr(site.capacitorMwS, 0)));
   if (isPlainObject(site.breachedAnomalies)) {
     const cleanAnom = {};
     for (const [k, v] of Object.entries(site.breachedAnomalies)) {
@@ -829,14 +822,14 @@ function normalizeSiteCustody(site) {
     console.warn(`[asteroidSites] save repaired: retired ${droppedPods} unrecoverable courier record(s) on ${site.id}`);
   }
   site.fleet = {
-    podsReady: Math.max(0, Math.trunc(finiteNumber(fleet.podsReady, 0))),
+    podsReady: Math.max(0, Math.trunc(numberOr(fleet.podsReady, 0))),
     podTarget: Number.isFinite(Number(fleet.podTarget))
       ? Math.max(0, Math.min(SITE_BALANCE.maxPodTarget, Math.trunc(Number(fleet.podTarget))))
       : SITE_BALANCE.defaultPodTarget,
     inFlight,
-    launches: Math.max(0, Math.trunc(finiteNumber(fleet.launches, 0))),
-    delivered: Math.max(0, Math.trunc(finiteNumber(fleet.delivered, 0))),
-    lost: Math.max(0, Math.trunc(finiteNumber(fleet.lost, 0))),
+    launches: Math.max(0, Math.trunc(numberOr(fleet.launches, 0))),
+    delivered: Math.max(0, Math.trunc(numberOr(fleet.delivered, 0))),
+    lost: Math.max(0, Math.trunc(numberOr(fleet.lost, 0))),
     lastLaunchT: Number.isFinite(Number(fleet.lastLaunchT)) ? Number(fleet.lastLaunchT) : -1e9,
   };
 
@@ -869,9 +862,9 @@ function normalizeSiteCustody(site) {
   delete site.pendingSale;
 
   site.stats = isPlainObject(site.stats) ? site.stats : {};
-  site.stats.grossCr = Math.max(0, finiteNumber(site.stats.grossCr, 0));
-  site.stats.creditedCr = Math.max(0, finiteNumber(site.stats.creditedCr, 0));
-  site.stats.exportedU = Math.max(0, finiteNumber(site.stats.exportedU, 0));
+  site.stats.grossCr = Math.max(0, numberOr(site.stats.grossCr, 0));
+  site.stats.creditedCr = Math.max(0, numberOr(site.stats.creditedCr, 0));
+  site.stats.exportedU = Math.max(0, numberOr(site.stats.exportedU, 0));
   site.ledger = (Array.isArray(site.ledger) ? site.ledger : [])
     .filter((entry) => isPlainObject(entry))
     .slice(0, SITE_BALANCE.ledgerMax);
@@ -1272,7 +1265,9 @@ export const asteroidSites = {
     this.state.sites = next;
     yield 'sites-assigned';
     this._normalize(next);
-    this._ensureWorldSiteRecords();
+    // The chunk loop has already rebuilt and validated every authored record.
+    // An absent save section alone needs the fresh-game defaults at this tick.
+    if (!data || typeof data !== 'object') this._ensureWorldSiteRecords();
     this._rt = new Map();
     this._surveyByAsteroid = new Map();
     this._repairSweepWanted = true;
@@ -1307,8 +1302,8 @@ export const asteroidSites = {
       site.overlays.power = normalizeClearedTiles(site.overlays.power);
       site.overlays.lane = normalizeClearedTiles(site.overlays.lane);
       if (!Array.isArray(site.machines)) site.machines = [];
-      site.productionStep = Math.max(0, Math.trunc(finiteNumber(site.productionStep))) % 1_000_000_000;
-      site.workbenchRemainderS = Math.max(0, Math.min(SITE_BALANCE.tickS, finiteNumber(site.workbenchRemainderS)));
+      site.productionStep = Math.max(0, Math.trunc(numberOr(site.productionStep))) % 1_000_000_000;
+      site.workbenchRemainderS = Math.max(0, Math.min(SITE_BALANCE.tickS, numberOr(site.workbenchRemainderS)));
       if (!Array.isArray(site.laneStores)) site.laneStores = [];
       if (!site.exportOff) site.exportOff = {};
       if (!site.reserves) site.reserves = {};
@@ -1450,7 +1445,7 @@ export const asteroidSites = {
       const record = sites.worldById[siteId];
       const manifest = record && worldSiteManifestById(record.manifestId);
       if (!manifest || record.sectorId !== sectorId || !manifest.trafficHook) continue;
-      hooks.push(projectWorldSite(manifest, record).traffic);
+      hooks.push(projectWorldSiteTraffic(manifest, record));
     }
     return Object.freeze(hooks);
   },
@@ -1460,19 +1455,17 @@ export const asteroidSites = {
     if (!sites || !sites.worldById) return;
     const tick = Math.max(0, Math.trunc(Number(deferredEnterTick(this.state)) || 0));
     const captureTicks = this._worldPayloadCaptureTicks || (this._worldPayloadCaptureTicks = new Map());
+    let batch;
     for (const siteId of sites.worldOrder || []) {
-      const manifest = worldSiteManifestById(siteId);
-      const record = sites.worldById[siteId];
-      if (!manifest || !record || sectorId && record.sectorId !== sectorId) continue;
       const lastTick = captureTicks.get(siteId);
       if (!force && lastTick != null && tick >= lastTick
         && tick - lastTick < WORLD_SITE_PAYLOAD_CAPTURE_TICKS) continue;
+      const record = sites.worldById[siteId];
+      if (!record || (sectorId && record.sectorId !== sectorId)) continue;
+      const manifest = worldSiteManifestById(siteId);
+      if (!manifest) continue;
       const captured = captureWorldSitePayloadState({
-        state: this.state,
-        manifest,
-        record,
-        tick,
-        force,
+        state: this.state, manifest, record, tick, force, batch: batch ??= {},
       });
       captureTicks.set(siteId, tick);
       if (captured.changed) sites.worldById[siteId] = captured.record;
@@ -4084,7 +4077,7 @@ export const asteroidSites = {
         // reset at every save boundary.
         if (powerRatio <= 0) { status.state = 'no-power'; status.limit = 'power'; }
         else {
-          m.biteS = Math.max(0, finiteNumber(m.biteS, 0)) + dtS * clamp01(powerRatio);
+          m.biteS = Math.max(0, numberOr(m.biteS, 0)) + dtS * clamp01(powerRatio);
           status.state = 'running';
           if (m.biteS >= SITE_BALANCE.autoDrillBiteS) {
             if (this._autoDrillBite(site, m, rt, state)) {
@@ -4651,10 +4644,10 @@ export const asteroidSites = {
       };
     }
     const shuttle = site.shuttle;
-    shuttle.hullsReady = Math.max(0, Math.trunc(finiteNumber(shuttle.hullsReady, 0)));
-    shuttle.launches = Math.max(0, Math.trunc(finiteNumber(shuttle.launches, 0)));
-    shuttle.delivered = Math.max(0, Math.trunc(finiteNumber(shuttle.delivered, 0)));
-    shuttle.lost = Math.max(0, Math.trunc(finiteNumber(shuttle.lost, 0)));
+    shuttle.hullsReady = Math.max(0, Math.trunc(numberOr(shuttle.hullsReady, 0)));
+    shuttle.launches = Math.max(0, Math.trunc(numberOr(shuttle.launches, 0)));
+    shuttle.delivered = Math.max(0, Math.trunc(numberOr(shuttle.delivered, 0)));
+    shuttle.lost = Math.max(0, Math.trunc(numberOr(shuttle.lost, 0)));
     if (!Number.isFinite(Number(shuttle.lastLaunchT))) shuttle.lastLaunchT = -1e9;
     if (!isPlainObject(shuttle.flight)) shuttle.flight = null;
     return shuttle;
@@ -4759,7 +4752,7 @@ export const asteroidSites = {
    */
   _completeExcavationRobot(site, machine, state) {
     if (!Array.isArray(site.excavationRobots)) site.excavationRobots = [];
-    site.robotSeq = Math.max(0, Math.trunc(finiteNumber(site.robotSeq, 0))) + 1;
+    site.robotSeq = Math.max(0, Math.trunc(numberOr(site.robotSeq, 0))) + 1;
     const robot = {
       id: `robot_${machine.id}_${site.robotSeq}`,
       callsign: `Robot-${site.robotSeq}`,

@@ -28,7 +28,8 @@ import {
   resolvePostSceneSampleCount,
   SPACE_POST_PRESENTATION_GLSL,
 } from './postPresentation.js';
-import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms } from '../cas.js';
+import { createCasMaterial, casSupportsScaling, drawCas } from '../cas.js';
+import { FULLSCREEN_VERT, FullscreenPass } from './fullscreenPass.js';
 import { planForPreset } from './postChainPlan.js';
 import { bindHallShafts, hallUniforms } from './hallShafts.js';
 import { recordPostRenderTargetAllocation } from '../postTelemetry.js';
@@ -39,6 +40,7 @@ import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
 } from '../nocturne/atmosphere.js';
+import { clampNumber, finiteOr } from '../../core/math.js';
 
 export const RETRY_WORLD_DRAW = Symbol('retry-world-draw');
 
@@ -49,14 +51,6 @@ const POST_DEFAULTS = Object.freeze({
   acesToneMapping: true,
   ...DEFAULT_POST_PRESENTATION,
 });
-
-const FULLSCREEN_VERT = /* glsl */`
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
 
 // The three authored looks. `id` order is the overlay's cycle order; camera.js's
 // PHOTO_FILTER_LOOK_DEFAULT names the first entry (keep the two in step).
@@ -100,6 +94,7 @@ const AO_FRAG = /* glsl */`
   uniform sampler2D tDepth;
   uniform vec2 uInvResolution;
   uniform mat4 uProjectionInv;
+  uniform bool uAxialProjection;
   uniform float uNear;
   uniform float uFar;
   uniform float uRadius;
@@ -113,7 +108,16 @@ const AO_FRAG = /* glsl */`
 
   vec3 viewPosition(vec2 uv, float depth) {
     vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-    vec4 view = uProjectionInv * clip;
+    // In both flight cameras only clip.x contributes through column 0
+    // and clip.y through column 1, each to its matching axis. Retain the
+    // full depth column for off-centre lenses and the general fallback.
+    vec4 view;
+    if (uAxialProjection) {
+      view = vec4(clip.xy * vec2(uProjectionInv[0].x, uProjectionInv[1].y), 0.0, 0.0)
+        + uProjectionInv[2] * clip.z + uProjectionInv[3];
+    } else {
+      view = uProjectionInv * clip;
+    }
     return view.xyz / max(view.w, 1e-6);
   }
 
@@ -190,14 +194,28 @@ const BILATERAL_FRAG = /* glsl */`
   uniform float uSharpness;
 
   void main() {
-    float centerDepth = texture2D(tDepth, vUv).x;
+    // In open space every tap is white. Its weighted sum equals its
+    // weight sum for any depth, so neither depths nor weights are needed.
+    vec2 strideUv = uDirection * uInvResolution;
+    float taps[7];
+    float darkest = 1.0;
+    for (int i = 0; i < 7; i++) {
+      float ao = texture2D(tAo, vUv + strideUv * float(i - 3)).r;
+      taps[i] = ao;
+      darkest = min(darkest, ao);
+    }
+    if (darkest == 1.0) { gl_FragColor = vec4(1.0); return; }
+
+    // Explicit level zero after the non-uniform exit. The depth target
+    // has no mip chain, and the original center and tap UVs are unchanged.
+    float centerDepth = textureLod(tDepth, vUv, 0.0).x;
     float sum = 0.0;
     float wsum = 0.0;
-    for (int i=-3; i<=3; i++) {
-      float fi = float(i);
-      vec2 uv = vUv + uDirection * uInvResolution * fi;
-      float d = texture2D(tDepth, uv).x;
-      float ao = texture2D(tAo, uv).r;
+    for (int i=0; i<7; i++) {
+      float fi = float(i - 3);
+      vec2 uv = vUv + strideUv * fi;
+      float d = i == 3 ? centerDepth : textureLod(tDepth, uv, 0.0).x;
+      float ao = taps[i];
       float spatial = exp(-fi * fi * 0.34);
       float depthW = exp(-abs(d - centerDepth) * uSharpness);
       float w = spatial * depthW;
@@ -217,6 +235,7 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform sampler2D tBloom0;
   uniform sampler2D tDistortion;
   uniform float uDistortion;
+  uniform vec4 uDistortionRect;
   uniform float uBloomWeight;
   uniform float uAoStrength;
   uniform float uExposure;
@@ -238,13 +257,16 @@ const COMPOSITE_FRAG = /* glsl */`
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
   void main() {
     vec2 uv = uSceneUvRect.xy + vUv * uSceneUvRect.zw;
-    if (uDistortion > 0.5) {
-      vec3 distortion = texture2D(tDistortion, uv).rgb;
+    if (uDistortion > 0.5 && all(greaterThanEqual(uv, uDistortionRect.xy))
+        && all(lessThanEqual(uv, uDistortionRect.zw))) {
+      // The offset field has only level zero. A pixel outside its padded
+      // footprint would sample a zero displacement from the clear color.
+      vec3 distortion = textureLod(tDistortion, uv, 0.0).rgb;
       uv = clamp(uv + distortion.xy * step(1e-5, distortion.z), vec2(0.0), vec2(1.0));
     }
     slowTimeMaskUv = uv;
     float edgeDetail;
-    vec3 scene = sampleSpaceIllustratedSceneBounded(tScene, uv, vec2(1.0), edgeDetail);
+    vec3 scene = sampleSpaceIllustratedSceneBounded(tScene, uv, edgeDetail);
     // The canonical chain has already tent-upsampled every level into tBloom0.
     vec3 bloom = vec3(0.0);
     if (uBloomWeight != 0.0) bloom = texture2D(tBloom0, uv).rgb * uBloomWeight;
@@ -277,6 +299,39 @@ export function scaleViewportRect(rect, from, to) {
   const width = edge(rect.x + rect.width, from.width, to.width) - x;
   const height = edge(rect.y + rect.height, from.height, to.height) - y;
   return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+// Round outward in physical texels. The filter radius belongs to the read,
+// so it is added after conversion to the source texture's dimensions.
+function filterClip(out, target, left, bottom, right, top, pad) {
+  const x = Math.max(0, Math.floor(left) - pad);
+  const y = Math.max(0, Math.floor(bottom) - pad);
+  return out.set(x, y, Math.min(target.width, Math.ceil(right) + pad) - x,
+    Math.min(target.height, Math.ceil(top) + pad) - y);
+}
+
+// Trace the visible part of the board backwards through the actual pyramid.
+// The final bilinear read needs one extra texel. Each earlier pass needs at
+// most two texels of filter support plus a linear-filter neighbour. Expanding
+// on the way back down also covers the values preserved by additive blending.
+// Use physical edge coordinates and round outwards, including on odd sizes.
+function scopeBloom(passes, area, sceneTarget) {
+  let from = sceneTarget;
+  let rect = area;
+  if (!(rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0
+      && rect.x + rect.width <= from.width && rect.y + rect.height <= from.height)
+      || (rect.width === from.width && rect.height === from.height)) return false;
+  for (let i = passes.length - 1; i >= 0; i--) {
+    const pass = passes[i];
+    const to = pass.target;
+    if (to.scissorTest || to.viewport.x || to.viewport.y
+        || to.viewport.z !== to.width || to.viewport.w !== to.height) return false;
+    rect = filterClip(pass.clip, to, rect.x * to.width / from.width, rect.y * to.height / from.height,
+      (rect.x + rect.width) * to.width / from.width, (rect.y + rect.height) * to.height / from.height,
+      i === passes.length - 1 ? 1 : 3);
+    from = to;
+  }
+  return true;
 }
 
 // Three stores the canvas viewport in logical units. Restore those before rebinding
@@ -330,14 +385,14 @@ export class SpaceRenderGraph {
       enabled: options.enabled !== false,
       ao: options.ao !== false,
       bloom: post.bloom !== false,
-      renderScale: clamp(finite(options.renderScale, 1), 0.2, 1),
-      aoScale: clamp(finite(options.aoScale, 0.5), 0.25, 1),
+      renderScale: clampNumber(finiteOr(options.renderScale, 1), 0.2, 1),
+      aoScale: clampNumber(finiteOr(options.aoScale, 0.5), 0.25, 1),
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
-      bloomKnee: finite(options.bloomKnee, BLOOM_KNEE),
-      bloomLevels: finite(options.bloomLevels, 2),
+      bloomKnee: finiteOr(options.bloomKnee, BLOOM_KNEE),
+      bloomLevels: finiteOr(options.bloomLevels, 2),
       compactBloom: options.compactBloom === true,
-      aoStrength: finite(options.aoStrength, 0.72),
+      aoStrength: finiteOr(options.aoStrength, 0.72),
       exposure: post.exposure,
       acesToneMapping: post.acesToneMapping,
       grade: post.grade,
@@ -361,10 +416,9 @@ export class SpaceRenderGraph {
     this.neutralAoTexture = solidTexture(255, 255, 255, 255);
     this.blackBloomTexture = solidTexture(0, 0, 0, 255);
 
-    this.quad = new FullscreenQuad();
     this.aoMaterial = shaderMaterial(AO_FRAG, {
       tDepth: null, uInvResolution: new THREE.Vector2(1,1),
-      uProjectionInv: new THREE.Matrix4(), uNear: 0.1, uFar: 4000,
+      uProjectionInv: new THREE.Matrix4(), uAxialProjection: false, uNear: 0.1, uFar: 4000,
       uRadius: 10, uIntensity: 1.2, uBias: 0.02,
     });
     this.blurMaterial = shaderMaterial(BILATERAL_FRAG, {
@@ -375,8 +429,6 @@ export class SpaceRenderGraph {
       ...hallUniforms(this.blackBloomTexture),
       tDiffuse: null,
       uTexel: new THREE.Vector2(1, 1),
-      uUvScale: new THREE.Vector2(1, 1),
-      uUvOffset: new THREE.Vector2(0, 0),
       uThreshold: this.options.bloomThreshold,
       uKnee: this.options.bloomKnee,
       uBright: 1,
@@ -384,7 +436,6 @@ export class SpaceRenderGraph {
     this.bloomUpsampleMaterial = shaderMaterial(BLOOM_UPSAMPLE_FRAG, {
       tDiffuse: null,
       uTexel: new THREE.Vector2(1, 1),
-      uUvScale: new THREE.Vector2(1, 1),
       uScatter: 1,
     });
     this.bloomUpsampleMaterial.blending = THREE.CustomBlending;
@@ -398,6 +449,7 @@ export class SpaceRenderGraph {
       uSceneUvRect: new THREE.Vector4(0, 0, 1, 1),
       tScene:null, tAo:null, tBloom0:null,
       tDistortion: this.blackBloomTexture, uDistortion: 0,
+      uDistortionRect: new THREE.Vector4(0, 0, 1, 1),
       uBloomWeight:0, uAoStrength:this.options.aoStrength,
       uExposure:this.options.exposure, uAces:this.options.acesToneMapping === false ? 0 : 1,
       uGrade:this.options.grade, uToe:this.options.toe,
@@ -410,10 +462,8 @@ export class SpaceRenderGraph {
     });
     // The illustrated scene resolve already handles edge coverage. At native
     // size composite straight to the destination, including offscreen exports.
-    this.casMaterial = new THREE.ShaderMaterial({
-      uniforms: createCasUniforms(), vertexShader: FULLSCREEN_VERT, fragmentShader: CAS_FRAG,
-      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false,
-    });
+    this.quad = new FullscreenPass(this.compositeMaterial);
+    this.casMaterial = createCasMaterial();
     this.casTarget = null;
     // Share the look and slow-time inputs. Each composite binds its own mask for the current frame.
     Object.assign(this.compositeMaterial.uniforms, LOOK_POST_UNIFORMS, {
@@ -422,9 +472,10 @@ export class SpaceRenderGraph {
     });
     Object.assign(this.compositeMaterial.uniforms, createAtmosphereCompositeUniforms());
     this._photoFilters = { enabled: false, look: null };
-    this.distortionField = null;
+    this._singleDistortion = [];
     this.distortionProducers = null;
     this.distortionTarget = null;
+    this._distortionClip = new THREE.Vector4();
     this._distortionLive = false;
     this._distortionProducerLiveCount = 0;
     // Runtime owns the shared pass; the graph owns only its binding and already-existing depth.
@@ -440,6 +491,9 @@ export class SpaceRenderGraph {
     this._atmosphereCamera = null;
     this._rendererClearColorScratch = new THREE.Color();
     this._distortionNeutralClear = new THREE.Color(0, 0, 0);
+    this.bloomTargets = [];
+    this._bloomPasses = [];
+    this._bloomWeight = 0;
     this.setOptions({});
     this._allocate();
   }
@@ -455,12 +509,16 @@ export class SpaceRenderGraph {
     }
     // Resolve the new display and world scale together. A capped world can
     // keep its color, depth and bloom targets across a fullscreen transition.
-    if (options) this.setOptions(options);
-    else if (resized) this._allocate();
-    if (this.casTarget && !this._casActive()) {
-      this.casTarget.dispose();
-      this.casTarget = null;
-    }
+    if (options || resized) this.setOptions(options || {});
+  }
+
+  // Nocturne animates this every relit frame. The composite reads the
+  // uniform and bloom reads options.exposure when it computes its knee.
+  // Neither the target layout nor the rest of the grade depends on it.
+  setExposure(value) {
+    const exposure = finiteOr(value, POST_DEFAULTS.exposure);
+    this.options.exposure = exposure;
+    this.compositeMaterial.uniforms.uExposure.value = exposure;
   }
 
   setOptions(patch = {}) {
@@ -473,27 +531,26 @@ export class SpaceRenderGraph {
     Object.assign(this.options, patch);
     this.postPlan = planForPreset(this.options.qualityPreset);
     this.options.ao = this.options.ao !== false;
-    this.options.renderScale = clamp(finite(this.options.renderScale, 1), 0.2, 1);
-    this.options.aoScale = clamp(finite(this.options.aoScale, 0.5), 0.25, 1);
+    this.options.renderScale = clampNumber(finiteOr(this.options.renderScale, 1), 0.2, 1);
+    this.options.aoScale = clampNumber(finiteOr(this.options.aoScale, 0.5), 0.25, 1);
     const post = resolveEffectiveSectorPost(this.options, null, POST_DEFAULTS);
     this.options.bloom = post.bloom !== false;
     this.options.bloomStrength = post.bloomStrength;
     this.options.bloomThreshold = post.bloomThreshold;
-    this.options.exposure = post.exposure;
+    this.setExposure(post.exposure);
     this.options.acesToneMapping = post.acesToneMapping;
     this.options.grade = post.grade;
     this.options.toe = post.toe;
     this.options.vignette = post.vignette;
     this.options.grain = post.grain;
     const u = this.compositeMaterial.uniforms;
-    u.uAoStrength.value = this.options.ao ? finite(this.options.aoStrength, 0.72) : 0;
-    u.uExposure.value = finite(this.options.exposure, 1);
+    u.uAoStrength.value = this.options.ao ? finiteOr(this.options.aoStrength, 0.72) : 0;
     u.uAces.value = this.options.acesToneMapping === false ? 0 : 1;
-    u.uGrade.value = finite(this.options.grade, 0);
-    u.uToe.value = finite(this.options.toe, 0);
-    u.uVignette.value = finite(this.options.vignette, 0);
-    u.uGrain.value = finite(this.options.grain, 0);
-    u.uSharpen.value = this.options.sharpen === true ? 0.35 : clamp(finite(this.options.sharpen, 0), 0, 1);
+    u.uGrade.value = finiteOr(this.options.grade, 0);
+    u.uToe.value = finiteOr(this.options.toe, 0);
+    u.uVignette.value = finiteOr(this.options.vignette, 0);
+    u.uGrain.value = finiteOr(this.options.grain, 0);
+    u.uSharpen.value = this.options.sharpen === true ? 0.35 : clampNumber(finiteOr(this.options.sharpen, 0), 0, 1);
     this._resolveTargetFormat();
     if (this.sceneTarget && (this.sceneTarget.width !== this._scaledWidth()
       || this.sceneTarget.height !== this._scaledHeight()
@@ -503,6 +560,10 @@ export class SpaceRenderGraph {
       this._allocate();
     } else if (this.sceneTarget) {
       this._syncBloomTargets();
+    }
+    if (this.casTarget && !this._casActive()) {
+      this.casTarget.dispose();
+      this.casTarget = null;
     }
   }
 
@@ -550,8 +611,8 @@ export class SpaceRenderGraph {
       const ao = u.uAoStrength.value;
       const photo = u.uPhotoGrade.value;
       try {
-        // Neutral padding for the resolve taps and bloom pyramid. Each downsample
-        // overwrites its whole level before the additive upsample reads it.
+        // Neutral padding for resolve taps and the first bloom downsample.
+        // Later passes read only the expanded regions written on this frame.
         target.scissorTest = false;
         renderer.setRenderTarget(target);
         renderer.setClearColor(0, 1);
@@ -561,7 +622,8 @@ export class SpaceRenderGraph {
         target.scissorTest = true;
         renderer.setRenderTarget(target);
         if (renderer.render(scene, camera) === false) return false;
-        if (this._bloomActive() && this._renderBloom() === false) return false;
+        this._discardUnusedDepth(camera, true);
+        if (this._bloomActive() && this._renderBloom(null, null, area) === false) return false;
         u.uSceneUvRect.value.set(area.x / target.width, area.y / target.height,
           area.width / target.width, area.height / target.height);
         u.uPresentationScale.value.set(1, 1);
@@ -622,7 +684,7 @@ export class SpaceRenderGraph {
         const timedBloom = gpu?.begin('graphBloom', gpuOrigin);
         try { if (this._renderBloom(scene, camera) === false) return false; }
         finally { if (timedBloom) gpu.end(); }
-      }
+      } else this._discardUnusedDepth(camera);
       this._renderDistortion(camera, gpu, gpuOrigin);
       let maskTexture = null;
       if (this.slowTimeMask && SLOW_TIME_POST_UNIFORMS.uSlowTime.value > SLOW_TIME_MASK_THRESHOLD) {
@@ -631,7 +693,7 @@ export class SpaceRenderGraph {
       }
       const timedComposite = gpu?.begin('graphComposite', gpuOrigin);
       try {
-        this.compositeMaterial.uniforms.uVignette.value = Math.min(1, this.options.vignette + finite(frame.combatVignette, 0));
+        this.compositeMaterial.uniforms.uVignette.value = Math.min(1, this.options.vignette + finiteOr(frame.combatVignette, 0));
         const finalTarget = frame.outputTarget || null;
         const present = this._casActive();
         const presented = present ? this._ensureCasTarget() : finalTarget;
@@ -689,6 +751,7 @@ export class SpaceRenderGraph {
   attachAtmosphere(pass) {
     if (pass === this.atmosphere) return;
     this.atmosphere = pass || null;
+    this._preparedReceipt = null;
     this._atmosphereCamera = null;
     if (this.atmosphere) {
       this.atmosphere.setScaleCap?.(this.postPlan.atmosphereScaleCap);
@@ -705,7 +768,8 @@ export class SpaceRenderGraph {
   // Compatibility: one DistortionField. Prefer attachDistortionProducers when the presenter
   // owns weapon haze plus well slots.
   attachDistortionField(field) {
-    this.distortionField = field || null;
+    if (field) this._singleDistortion[0] = field;
+    else this._singleDistortion.length = 0;
   }
 
   /** Photo filters grade the finished composite before presentation. */
@@ -747,16 +811,16 @@ export class SpaceRenderGraph {
       aoScale: this.options.aoScale,
       ao: !!this.options.ao,
       bloom: !!this.options.bloom,
-      bloomStrength: finite(this.options.bloomStrength, DEFAULT_BLOOM_STRENGTH),
-      bloomThreshold: finite(this.options.bloomThreshold, POST_DEFAULTS.bloomThreshold),
+      bloomStrength: finiteOr(this.options.bloomStrength, DEFAULT_BLOOM_STRENGTH),
+      bloomThreshold: finiteOr(this.options.bloomThreshold, POST_DEFAULTS.bloomThreshold),
       effectiveBloomStrength: this._effectiveBloomStrength(),
       postStyleScale: 1,
-      exposure: finite(this.options.exposure, 1),
+      exposure: finiteOr(this.options.exposure, 1),
       acesToneMapping: this.options.acesToneMapping !== false,
-      grade: finite(this.options.grade, 0),
-      toe: finite(this.options.toe, 0),
+      grade: finiteOr(this.options.grade, 0),
+      toe: finiteOr(this.options.toe, 0),
       vignette: this.compositeMaterial.uniforms.uVignette.value,
-      grain: finite(this.options.grain, 0),
+      grain: finiteOr(this.options.grain, 0),
       grainSource: 'quantized-interleaved-gradient',
       grainFps: POST_GRAIN_FPS,
       bloomLevels: this.bloomTargets.length,
@@ -839,52 +903,44 @@ export class SpaceRenderGraph {
       return { skipped: true, reason: 'initRenderTarget unavailable', targets: 0 };
     }
     assertActive();
-    // LOAD-21: reuse the verified warm receipt for unchanged bindings. The
-    // epoch is this renderer's own device stores — a context rebuild replaces
-    // info/properties, a resize changes the size key, an options change flips
-    // a pass flag — so a stale receipt can never prove a new device. Newly
-    // discovered distortion producers feed in as deltas (compile + link wait
-    // for those scenes only); everything else is already linked and allocated.
-    const distortionProducersNow = () => (Array.isArray(this.distortionProducers) && this.distortionProducers.length
-      ? this.distortionProducers
-      : (this.distortionField ? [this.distortionField] : null));
+    // An unchanged graph on the same device only needs to compile new
+    // distortion producers. A context rebuild replaces the device stores.
+    const compileProducer = (scene, programs) => {
+      if (!scene) return;
+      const restored = [];
+      const materials = [];
+      try {
+        scene.traverse((mesh) => {
+          if (!mesh?.isMesh) return;
+          if (mesh.material) materials.push(mesh.material);
+          const count = mesh.isInstancedMesh ? mesh.count : null;
+          if (!mesh.visible || (count !== null && count < 1)) {
+            restored.push([mesh, mesh.visible, count]);
+            mesh.visible = true;
+            if (count !== null && count < 1) mesh.count = 1;
+          }
+        });
+        options.onPreparationStep?.('compile-distortion-producer', scene.name);
+        renderer.compile(scene, options.camera || this.quad.camera);
+        for (const material of materials) {
+          const program = renderer.properties?.get(material)?.currentProgram;
+          if (program) programs.add(program);
+        }
+      } finally {
+        for (const [mesh, visible, count] of restored) {
+          mesh.visible = visible;
+          if (count !== null) mesh.count = count;
+        }
+      }
+    };
     const compileDistortionProducers = async (producers) => {
       const programs = new Set();
       if (!this.distortionTarget || !producers?.length || typeof renderer.compile !== 'function') return programs;
       const savedTarget = typeof renderer.getRenderTarget === 'function' ? renderer.getRenderTarget() : null;
-      const warmCam = options.camera || this.quad.camera;
       try {
         renderer.setRenderTarget(this.distortionTarget);
         for (const producer of producers) {
-          const pScene = producer && producer.scene;
-          if (!pScene) continue;
-          const restored = [];
-          pScene.traverse((obj) => {
-            if (!obj || !obj.isMesh) return;
-            const prevVis = obj.visible;
-            const prevCount = obj.isInstancedMesh ? obj.count : null;
-            if (!prevVis || (prevCount !== null && prevCount < 1)) {
-              restored.push([obj, prevVis, prevCount]);
-              obj.visible = true;
-              if (prevCount !== null && prevCount < 1) obj.count = 1;
-            }
-          });
-          try {
-            options.onPreparationStep?.('compile-distortion-producer', pScene.name);
-            renderer.compile(pScene, warmCam);
-            pScene.traverse((obj) => {
-              if (obj?.isMesh && obj.material && renderer.properties) {
-                const prog = renderer.properties.get(obj.material)?.currentProgram;
-                if (prog) programs.add(prog);
-              }
-            });
-          } finally {
-            for (let r = 0; r < restored.length; r++) {
-              const [obj, prevVis, prevCount] = restored[r];
-              obj.visible = prevVis;
-              if (prevCount !== null) obj.count = prevCount;
-            }
-          }
+          compileProducer(producer?.scene, programs);
           await yieldToMain();
           assertActive();
         }
@@ -898,30 +954,6 @@ export class SpaceRenderGraph {
       assertActive();
       return programs;
     };
-    const preparedKey = JSON.stringify([
-      this.width, this.height,
-      this.sceneTarget?.width, this.sceneTarget?.height, this.sceneTarget?.samples,
-      this.sceneTarget?.texture?.format, this.sceneTarget?.texture?.type,
-      this.sceneTarget?.texture?.colorSpace,
-      this.options.ao === true, this._bloomActive(), this._casActive(),
-      !!(options.camera && this.slowTimeMask),
-    ]);
-    const preparedInfo = renderer.info ?? null;
-    const preparedProperties = renderer.properties ?? null;
-    const preparedGl = typeof renderer.getContext === 'function' ? renderer.getContext() : null;
-    const priorReceipt = this._preparedReceipt;
-    if (priorReceipt && priorReceipt.info === preparedInfo
-        && priorReceipt.properties === preparedProperties && priorReceipt.gl === preparedGl
-        && priorReceipt.key === preparedKey) {
-      const freshProducers = (distortionProducersNow() || [])
-        .filter((producer) => producer?.scene && !priorReceipt.producers.has(producer.scene));
-      if (!freshProducers.length) {
-        return { skipped: false, targets: priorReceipt.targets, reused: true };
-      }
-      await compileDistortionProducers(freshProducers);
-      for (const producer of freshProducers) priorReceipt.producers.add(producer.scene);
-      return { skipped: false, targets: priorReceipt.targets, reused: true, producersCompiled: freshProducers.length };
-    }
     const targets = [
       this.sceneTarget,
       ...(this.options.ao ? [this.aoTarget, this.aoBlurTarget] : []),
@@ -930,6 +962,29 @@ export class SpaceRenderGraph {
       this.distortionTarget,
       ...(this._casActive() ? [this._ensureCasTarget()] : []),
     ].filter(Boolean);
+    // Resizing AO or changing the number of bloom levels can replace a
+    // target without changing the display size or any pass enable flag.
+    const preparedKey = JSON.stringify([
+      this.width, this.height, !!(options.camera && this.slowTimeMask),
+      this.atmosphere && this.postPlan.atmosphereScaleCap,
+      ...targets.map(target => target.texture.id),
+    ]);
+    const preparedInfo = renderer.info ?? null;
+    const preparedProperties = renderer.properties ?? null;
+    const preparedGl = typeof renderer.getContext === 'function' ? renderer.getContext() : null;
+    const priorReceipt = this._preparedReceipt;
+    if (priorReceipt && priorReceipt.info === preparedInfo
+        && priorReceipt.properties === preparedProperties && priorReceipt.gl === preparedGl
+        && priorReceipt.key === preparedKey) {
+      const freshProducers = this._distortions()
+        .filter((producer) => producer?.scene && !priorReceipt.producers.has(producer.scene));
+      if (!freshProducers.length) {
+        return { skipped: false, targets: priorReceipt.targets, reused: true };
+      }
+      await compileDistortionProducers(freshProducers);
+      for (const producer of freshProducers) priorReceipt.producers.add(producer.scene);
+      return { skipped: false, targets: priorReceipt.targets, reused: true, producersCompiled: freshProducers.length };
+    }
     const previousTarget = typeof renderer.getRenderTarget === 'function'
       ? renderer.getRenderTarget()
       : null;
@@ -989,44 +1044,10 @@ export class SpaceRenderGraph {
       this._renderComposite(this.distortionTarget);
       // Warm attached distortion producers directly against distortionTarget so the first power
       // or weapon distortion never compiles SF_PowerSceneRefraction mid-fight.
-      const distortionList = Array.isArray(this.distortionProducers) && this.distortionProducers.length
-        ? this.distortionProducers
-        : (this.distortionField ? [this.distortionField] : null);
-      if (this.distortionTarget && distortionList && typeof renderer.compile === 'function') {
+      const distortionList = this._distortions();
+      if (this.distortionTarget && distortionList.length && typeof renderer.compile === 'function') {
         renderer.setRenderTarget(this.distortionTarget);
-        const warmCam = options.camera || this.quad.camera;
-        for (let i = 0; i < distortionList.length; i++) {
-          const producer = distortionList[i];
-          const pScene = producer && producer.scene;
-          if (!pScene) continue;
-          const restored = [];
-          pScene.traverse((obj) => {
-            if (!obj || !obj.isMesh) return;
-            const prevVis = obj.visible;
-            const prevCount = obj.isInstancedMesh ? obj.count : null;
-            if (!prevVis || (prevCount !== null && prevCount < 1)) {
-              restored.push([obj, prevVis, prevCount]);
-              obj.visible = true;
-              if (prevCount !== null && prevCount < 1) obj.count = 1;
-            }
-          });
-          try {
-            onPreparationStep?.('compile-distortion-producer', pScene.name);
-            renderer.compile(pScene, warmCam);
-            pScene.traverse((obj) => {
-              if (obj?.isMesh && obj.material && renderer.properties) {
-                const prog = renderer.properties.get(obj.material)?.currentProgram;
-                if (prog) screenPrograms.add(prog);
-              }
-            });
-          } finally {
-            for (let r = 0; r < restored.length; r++) {
-              const [obj, prevVis, prevCount] = restored[r];
-              obj.visible = prevVis;
-              if (prevCount !== null) obj.count = prevCount;
-            }
-          }
-        }
+        for (const producer of distortionList) compileProducer(producer?.scene, screenPrograms);
       }
       renderer.setRenderTarget(null);
       if (typeof renderer.compile === 'function') {
@@ -1053,7 +1074,7 @@ export class SpaceRenderGraph {
     await yieldToMain();
     assertActive();
     const preparedProducers = new WeakSet();
-    for (const producer of distortionProducersNow() || []) {
+    for (const producer of this._distortions()) {
       if (producer?.scene) preparedProducers.add(producer.scene);
     }
     this._preparedReceipt = {
@@ -1097,7 +1118,9 @@ export class SpaceRenderGraph {
     const aoU = this.aoMaterial.uniforms;
     aoU.tDepth.value = this.sceneTarget.depthTexture;
     aoU.uInvResolution.value.set(1/this.aoTarget.width, 1/this.aoTarget.height);
-    aoU.uProjectionInv.value.copy(camera.projectionMatrixInverse);
+    const m = aoU.uProjectionInv.value.copy(camera.projectionMatrixInverse).elements;
+    aoU.uAxialProjection.value = m[1] === 0 && m[2] === 0 && m[3] === 0
+      && m[4] === 0 && m[6] === 0 && m[7] === 0;
     aoU.uNear.value = camera.near;
     aoU.uFar.value = camera.far;
     if (!this.quad.render(renderer, this.aoMaterial, this.aoTarget)) return false;
@@ -1117,43 +1140,60 @@ export class SpaceRenderGraph {
     return aoOk;
   }
 
-  _renderBloom(scene, camera) {
+  // At the last depth consumer, let a tiled GPU drop the world depth store
+  // before we switch framebuffers. Only the color survives presentation.
+  // The board clears the entire target per view and uses no depth effects.
+  // Flight must keep depth for the atmosphere composite even after its march.
+  _discardUnusedDepth(camera, board = false) {
+    const target = this.sceneTarget, renderer = this.renderer;
+    if (target.samples !== 0 || camera?.isArrayCamera || renderer.xr?.isPresenting) return;
+    if (!board && (target.scissorTest || this.options.ao
+        || (this.atmosphere && this.atmosphere.active !== false))) return;
+    if (renderer.getRenderTarget() !== target) return;
+    const gl = renderer.getContext?.();
+    if (gl?.invalidateFramebuffer) {
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, this._depthDiscard ??= [gl.DEPTH_ATTACHMENT]);
+    }
+  }
+
+  _renderBloom(scene, camera, area = null) {
     const renderer = this.renderer;
     const levels = this.bloomTargets.length;
+    const scoped = area && scopeBloom(this._bloomPasses, area, this.sceneTarget);
     const down = this.bloomDownsampleMaterial.uniforms;
     const shaftLevel = bindHallShafts(down, scene, camera, this.sceneTarget.depthTexture,
       this.blackBloomTexture, this._firstBloomDivisor(), levels);
+    if (scene && shaftLevel < 0) this._discardUnusedDepth(camera);
+    const hasDust = down.uHallDust.needsUpdate;
     const exposure = this.options.exposure;
     down.uThreshold.value = this.options.bloomThreshold / exposure;
     down.uKnee.value = this.options.bloomKnee / exposure;
-    let source = this.sceneTarget.texture;
-    let sourceW = this.sceneTarget.width;
-    let sourceH = this.sceneTarget.height;
-    for (let i = 0; i < levels; i++) {
-      const target = this.bloomTargets[i];
-      down.tDiffuse.value = source;
-      const spacing = i === 0 ? this._firstBloomDivisor() / 2 : 1;
-      down.uTexel.value.set(spacing / sourceW, spacing / sourceH);
-      down.uUvScale.value.set(1, 1);
-      down.uUvOffset.value.set(0, 0);
-      down.uBright.value = i === 0 ? 1 : 0;
-      // Level 1 contributes half as much as the compact and balanced first level.
-      down.uHallGain.value = i === shaftLevel ? (i === 1 ? 2 : 1) : 0;
-      if (!this.quad.render(renderer, this.bloomDownsampleMaterial, target)) return false;
-      if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
-      source = target.texture;
-      sourceW = target.width;
-      sourceH = target.height;
-    }
-    const up = this.bloomUpsampleMaterial.uniforms;
-    const { scatter } = bloomChainWeights(levels);
-    for (let i = levels - 2; i >= 0; i--) {
-      const sourceTarget = this.bloomTargets[i + 1];
-      up.tDiffuse.value = sourceTarget.texture;
-      up.uTexel.value.set(1 / sourceTarget.width, 1 / sourceTarget.height);
-      up.uUvScale.value.set(1, 1);
-      up.uScatter.value = scatter[i];
-      if (!this.quad.render(renderer, this.bloomUpsampleMaterial, this.bloomTargets[i])) return false;
+    for (let i = 0; i < this._bloomPasses.length; i++) {
+      const pass = this._bloomPasses[i];
+      const u = pass.material.uniforms;
+      u.tDiffuse.value = pass.source.texture;
+      u.uTexel.value.copy(pass.texel);
+      if (i < levels) {
+        down.uBright.value = i === 0 ? 1 : 0;
+        down.uHallDust.needsUpdate = hasDust && i === shaftLevel;
+        // Level 1 contributes half as much as the compact and balanced first level.
+        down.uHallGain.value = i === shaftLevel ? (i === 1 ? 2 : 1) : 0;
+      } else {
+        u.uScatter.value = pass.scatter;
+      }
+      const target = pass.target;
+      if (scoped && (pass.clip.width < target.width || pass.clip.height < target.height)) {
+        // A scissor preserves the original full-level UVs and filter footprint.
+        const previous = target.scissor;
+        target.scissor = pass.clip;
+        target.scissorTest = true;
+        try {
+          if (!this.quad.render(renderer, pass.material, target)) return false;
+        } finally {
+          target.scissor = previous;
+          target.scissorTest = false;
+        }
+      } else if (!this.quad.render(renderer, pass.material, target)) return false;
       if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
     }
     return true;
@@ -1176,7 +1216,7 @@ export class SpaceRenderGraph {
     const bloomActive = this._bloomActive();
     u.tBloom0.value = bloomActive ? this.bloomTargets[0].texture : this.blackBloomTexture;
     u.uBloomWeight.value = bloomActive
-      ? bloomChainWeights(this.bloomTargets.length).composite * this._effectiveBloomStrength() * BLOOM_PYRAMID_NORM : 0;
+      ? this._bloomWeight * this._effectiveBloomStrength() * BLOOM_PYRAMID_NORM : 0;
     u.tDistortion.value = !scoped && this._distortionLive && this.distortionTarget
       ? this.distortionTarget.texture
       : this.blackBloomTexture;
@@ -1193,7 +1233,7 @@ export class SpaceRenderGraph {
   _effectiveBloomStrength() {
     return this.options.bloom === false
       ? 0
-      : Math.max(0, finite(this.options.bloomStrength, DEFAULT_BLOOM_STRENGTH));
+      : Math.max(0, finiteOr(this.options.bloomStrength, DEFAULT_BLOOM_STRENGTH));
   }
 
   _bloomActive() {
@@ -1204,37 +1244,52 @@ export class SpaceRenderGraph {
     return this.options.compactBloom ? 4 : this.postPlan.bloomFirstLevelDivisor;
   }
 
-  _syncBloomTargets() {
+  _syncBloomTargets(reconfigure = false) {
     const levels = !this._bloomActive() ? 0 : this.options.compactBloom ? 1
       : bloomLevelCountForSize(this.width, this.height, this.options.bloomLevels);
+    if (!reconfigure && levels === this.bloomTargets.length) return;
     while (this.bloomTargets.length > levels) this.bloomTargets.pop().dispose();
     const divisor = this._firstBloomDivisor();
-    for (let i = this.bloomTargets.length; i < levels; i++) {
+    for (let i = 0; i < levels; i++) {
       const scale = divisor * (1 << i);
       const w = Math.max(1, Math.floor(this.sceneTarget.width / scale));
       const h = Math.max(1, Math.floor(this.sceneTarget.height / scale));
-      this.bloomTargets.push(hdrTarget(w, h, false, 0, this.packedHdrMode));
+      this.bloomTargets[i] = hdrTarget(w, h, false, 0, this.packedHdrMode, this.bloomTargets[i]);
+    }
+
+    // Rebuild the filter schedule only alongside the targets. Exposure,
+    // thresholds and hall lighting remain live inputs on every frame.
+    const { scatter, composite } = bloomChainWeights(levels);
+    this._bloomWeight = composite;
+    const passes = this._bloomPasses;
+    passes.length = 0;
+    const add = (material, source, target, spacing, gain) => passes.push({
+      material, source, target, scatter: gain, clip: new THREE.Vector4(),
+      texel: new THREE.Vector2(spacing / source.width, spacing / source.height),
+    });
+    for (let i = 0; i < levels; i++) {
+      add(this.bloomDownsampleMaterial, i ? this.bloomTargets[i - 1] : this.sceneTarget,
+        this.bloomTargets[i], i ? 1 : divisor / 2, 0);
+    }
+    for (let i = levels - 2; i >= 0; i--) {
+      add(this.bloomUpsampleMaterial, this.bloomTargets[i + 1], this.bloomTargets[i], 1, scatter[i]);
     }
   }
 
   _allocate() {
-    this._disposeTargets();
+    // Keep attachments whose storage contract still matches. In particular,
+    // changing a post effect must not discard the world color/depth pair.
     const rw = this._scaledWidth();
     const rh = this._scaledHeight();
-    this.sceneTarget = hdrTarget(rw, rh, true, this.sceneSamples, this._sceneMode);
-    this.aoTarget = null;
-    this.aoBlurTarget = null;
-    if (this.options.ao) {
-      const aw = Math.max(1, Math.floor(rw * this.options.aoScale));
-      const ah = Math.max(1, Math.floor(rh * this.options.aoScale));
-      this.aoTarget = ldrTarget(aw, ah);
-      this.aoBlurTarget = ldrTarget(aw, ah);
-    }
-    this.bloomTargets = [];
-    this._syncBloomTargets();
+    this.sceneTarget = hdrTarget(rw, rh, true, this.sceneSamples, this._sceneMode, this.sceneTarget);
+    const aw = this.options.ao ? Math.max(1, Math.floor(rw * this.options.aoScale)) : 0;
+    const ah = this.options.ao ? Math.max(1, Math.floor(rh * this.options.aoScale)) : 0;
+    this.aoTarget = aoTarget(aw, ah, this.aoTarget);
+    this.aoBlurTarget = aoTarget(aw, ah, this.aoBlurTarget);
+    this._syncBloomTargets(true);
     const dw = Math.max(1, Math.floor(rw / this.postPlan.distortionDivisor));
     const dh = Math.max(1, Math.floor(rh / this.postPlan.distortionDivisor));
-    this.distortionTarget = hdrTarget(dw, dh, false, 0);
+    this.distortionTarget = hdrTarget(dw, dh, false, 0, PACKED_HDR_MODE.OFF, this.distortionTarget);
     this.distortionTarget.texture.name = 'SpaceRenderGraph:Distortion';
     if (this.atmosphere) {
       this.atmosphere.setScaleCap?.(this.postPlan.atmosphereScaleCap);
@@ -1242,41 +1297,73 @@ export class SpaceRenderGraph {
     }
   }
 
-  _forEachDistortionProducer(fn) {
-    const collection = this.distortionProducers;
-    if (collection && collection.length) {
-      for (let i = 0; i < collection.length; i++) fn(collection[i]);
-      return;
-    }
-    if (this.distortionField) fn(this.distortionField);
+  _distortions() {
+    return this.distortionProducers?.length ? this.distortionProducers : this._singleDistortion;
   }
 
   _renderDistortion(camera, gpu, gpuOrigin) {
     this._distortionLive = false;
     this._distortionProducerLiveCount = 0;
     if (!this.distortionTarget || !camera) return;
+    const producers = this._distortions();
+    let first = 0;
+    while (first < producers.length && !(producers[first]?.hasLive && producers[first].scene)) first++;
+    if (first === producers.length) return;
     let liveCount = 0;
-    this._forEachDistortionProducer((producer) => {
-      if (producer && producer.hasLive && producer.scene) liveCount++;
-    });
-    if (liveCount === 0) return;
     const renderer = this.renderer;
+    const rect = this.compositeMaterial.uniforms.uDistortionRect.value;
+    rect.set(Infinity, Infinity, -Infinity, -Infinity);
+    let bounded = !renderer.xr?.isPresenting && !camera.isArrayCamera;
+    for (let i = first; bounded && i < producers.length; i++) {
+      const producer = producers[i];
+      if (producer?.hasLive && producer.scene) bounded = producer.extendDistortionBounds?.(camera, rect) === true;
+    }
+    if (bounded) {
+      // Cover both bilinear neighbours and rasterization rounding. This is
+      // the support of the offset texture, independent of the bend strength.
+      const dx = 2 / this.distortionTarget.width, dy = 2 / this.distortionTarget.height;
+      rect.set(rect.x - dx, rect.y - dy, rect.z + dx, rect.w + dy);
+      if (rect.x > 1 || rect.y > 1 || rect.z < 0 || rect.w < 0) return;
+    } else {
+      rect.set(0, 0, 1, 1);
+    }
+    const target = this.distortionTarget;
+    const quad = bounded && typeof renderer.renderQuadPass === 'function';
     const priorClearAlpha = renderer.getClearAlpha();
     renderer.getClearColor(this._rendererClearColorScratch);
     const priorAutoClear = renderer.autoClear;
     const timedDistortion = gpu?.begin('graphDistortion', gpuOrigin);
+    const scissor = target.scissor;
     renderer.autoClear = false;
     try {
-      renderer.setClearColor(this._distortionNeutralClear, 0);
-      renderer.setRenderTarget(this.distortionTarget);
-      renderer.clear(true, true, false);
-      this._forEachDistortionProducer((producer) => {
-        if (producer && producer.hasLive && producer.scene) {
-          renderer.render(producer.scene, camera);
-          if (this.drawCensus) this.drawCensus.lap(renderer, 'distortion');
+      // The composite only samples inside rect. Clear every texel a linear
+      // read at either inclusive UV edge can touch, including roundoff. Use
+      // the full viewport so projected quads and fragment coordinates match.
+      if (bounded && !target.scissorTest) {
+        const { width, height } = target;
+        const clip = filterClip(this._distortionClip, target, rect.x * width, rect.y * height,
+          rect.z * width, rect.w * height, 2);
+        if (clip.width < width || clip.height < height) {
+          target.scissor = clip;
+          target.scissorTest = true;
         }
-      });
+      }
+      renderer.setClearColor(this._distortionNeutralClear, 0);
+      renderer.setRenderTarget(target);
+      renderer.clear(true, false, false);
+      for (let i = first; i < producers.length; i++) {
+        const producer = producers[i];
+        if (!producer?.hasLive || !producer.scene) continue;
+        if (quad) renderer.renderQuadPass(producer.scene, camera);
+        else renderer.render(producer.scene, camera);
+        liveCount++;
+        if (this.drawCensus) this.drawCensus.lap(renderer, 'distortion');
+      }
     } finally {
+      if (target.scissor !== scissor) {
+        target.scissor = scissor;
+        target.scissorTest = false;
+      }
       if (timedDistortion) gpu.end();
       renderer.autoClear = priorAutoClear;
       renderer.setClearColor(this._rendererClearColorScratch, priorClearAlpha);
@@ -1319,11 +1406,8 @@ export class SpaceRenderGraph {
   }
 
   _renderCas(outputTarget) {
-    const u = this.casMaterial.uniforms;
-    u.tSrc.value = this.casTarget.texture;
-    applyCasSetup(u, CAS_SHARPNESS, this.casTarget.width, this.casTarget.height, this.width, this.height);
-    const ok = this.quad.render(this.renderer, this.casMaterial, outputTarget);
-    u.tSrc.value = null;
+    const ok = drawCas(this.renderer, this.quad, this.casMaterial, this.casTarget.texture,
+      this.casTarget.width, this.casTarget.height, this.width, this.height, outputTarget);
     if (ok && this.drawCensus) this.drawCensus.lap(this.renderer, 'cas');
     return ok;
   }
@@ -1334,6 +1418,8 @@ export class SpaceRenderGraph {
     }
     this.sceneTarget = this.aoTarget = this.aoBlurTarget = this.distortionTarget = null;
     this.bloomTargets = [];
+    this._bloomPasses = [];
+    this._bloomWeight = 0;
     if (this.casTarget) this.casTarget.dispose();
     this.casTarget = null;
   }
@@ -1406,44 +1492,6 @@ function renderWithoutAutoClear(renderer, draw) {
   }
 }
 
-// W140 F-A: vendored renderQuadPass draws the fixed quad scene without the
-// scene-graph prelude; mock/alternate renderers without it take the identical
-// upstream pass through render().
-function renderQuadScene(renderer, scene, camera) {
-  const info = renderer.info;
-  const previousFrame = info?.render?.frame;
-  const previousCalls = info?.render?.calls;
-  const result = typeof renderer.renderQuadPass === 'function'
-    ? renderer.renderQuadPass(scene, camera)
-    : renderer.render(scene, camera);
-  if (result === false) return false;
-  // Three can decline the only draw in this scene without throwing or clearing the
-  // destination. A prior pass's calls cannot prove a fresh fullscreen result.
-  if (!Number.isFinite(previousFrame) || !Number.isFinite(previousCalls)) return true;
-  return info.render.frame > previousFrame
-    && info.render.calls > (info.autoReset === true ? 0 : previousCalls);
-}
-
-class FullscreenQuad {
-  constructor() {
-    this.camera = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-    this.scene = new THREE.Scene();
-    this.scene.userData.spacefaceFullscreenPass = true;
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.MeshBasicMaterial());
-    this.mesh.frustumCulled = false;
-    this.scene.add(this.mesh);
-  }
-  render(renderer, material, target) {
-    this.mesh.material = material;
-    renderer.setRenderTarget(target || null);
-    // No clear: the 2x2 quad covers the whole target and the materials used here are
-    // all NoBlending/depthTest:false/depthWrite:false with no discard, so every texel
-    // is unconditionally overwritten — a prior clear can never be observed.
-    return renderWithoutAutoClear(renderer, () => renderQuadScene(renderer, this.scene, this.camera));
-  }
-  dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
-}
-
 function shaderMaterial(fragmentShader, values) {
   const uniforms = {};
   for (const [key,value] of Object.entries(values)) uniforms[key] = { value };
@@ -1464,11 +1512,13 @@ function solidTexture(r, g, b, a) {
   return texture;
 }
 
-function hdrTarget(width, height, depth = false, samples = 0, packedMode = PACKED_HDR_MODE.OFF) {
+function hdrTarget(width, height, depth, samples, packedMode, previous) {
+  const options = packedHdrTargetOptions(packedMode, depth);
+  if (previous?.width === width && previous.height === height && previous.samples === samples
+      && previous.texture.type === options.type && previous.texture.format === options.format) return previous;
+  previous?.dispose();
   recordPostRenderTargetAllocation('renderGraph:hdr');
-  const target = new THREE.WebGLRenderTarget(width, height, {
-    ...packedHdrTargetOptions(packedMode, depth), samples,
-  });
+  const target = new THREE.WebGLRenderTarget(width, height, { ...options, samples });
   target.texture.name = 'SpaceRenderGraph:HDR';
   if (depth) {
     target.depthTexture = new THREE.DepthTexture(width,height,THREE.UnsignedIntType);
@@ -1478,14 +1528,17 @@ function hdrTarget(width, height, depth = false, samples = 0, packedMode = PACKE
   return target;
 }
 
-function ldrTarget(width,height) {
+// The two bilateral passes and the composite sample only .r. WebGL2 R8
+// stores the same normalized byte as RGBA8 without three redundant channels.
+function aoTarget(width, height, previous) {
+  if (previous?.width === width && previous.height === height) return previous;
+  previous?.dispose();
+  if (!width) return null;
   recordPostRenderTargetAllocation('renderGraph:ldr');
   return new THREE.WebGLRenderTarget(width,height,{
-    type:THREE.UnsignedByteType, format:THREE.RGBAFormat,
+    type:THREE.UnsignedByteType, format:THREE.RedFormat,
     minFilter:THREE.LinearFilter, magFilter:THREE.LinearFilter,
     depthBuffer:false, stencilBuffer:false,
   });
 }
 
-function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
-function finite(v,fallback){return Number.isFinite(v)?v:fallback;}

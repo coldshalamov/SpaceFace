@@ -9,6 +9,7 @@
 // are occupancy markers for the coolant tank and heat manifold (strength 0), so the freeze cannot
 // be a damping well. Boss role is data; no hull.
 
+import { finite } from '../core/math.js';
 import {
   CRYO_LOCK_STATUS_ID,
   applyCryoLock,
@@ -115,10 +116,6 @@ function placeCryoToys(props) {
     ...(coolant ? [propToy('coolant_tank', 'coolant', coolant)] : []),
     ...(heat ? [propToy('heat_manifold', 'heat', heat)] : []),
   ];
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function statusList(value) {

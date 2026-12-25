@@ -2,6 +2,7 @@
 // only banked style joins personal score. Every clock is a simulation tick.
 import { allocateStyle, candidateStyle, executionFactor, PRIMARY_SCORING, threatReward } from '../combat/stuntScoring.js';
 import { TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
+import { numberOr } from '../core/math.js';
 
 export const GUN_KILL_SCORE = 100;
 export const PULSE_KILL_SCORE = GUN_KILL_SCORE;
@@ -13,8 +14,7 @@ export const STUNT_PAY_FACTION_ID = 'faction_pitborn';
 // worth a small contract's standing, a legendary chit redeems near a heavy kill's chip line.
 export const STUNT_REP_BY_RARITY = Object.freeze({ common: 3, uncommon: 7, rare: 12, legendary: 20 });
 export const STUNT_SALVAGE_RIGHTS_BY_RARITY = Object.freeze({ common: 1, uncommon: 1, rare: 2, legendary: 4 });
-const num = (x, fallback = 0) => Number.isFinite(Number(x)) ? Number(x) : fallback;
-const tickOf = x => Math.max(0, Math.floor(num(x)));
+const tickOf = x => Math.max(0, Math.floor(numberOr(x)));
 const keyOf = x => x == null ? null : String(x);
 export const isPulseWeapon = id => PULSE_WEAPON_IDS.includes(id);
 export const killPoints = (_weaponId, threatClass = 'fodder') => threatReward(threatClass).baseScore;
@@ -62,10 +62,10 @@ function ensureCombo(combo) {
     && combo.victimBudgets && combo.escapeBudgets && combo.finalizedEpisodes && combo.repetition) return combo;
   if (combo.schemaVersion !== 2) {
     // Historical score is retained; missing provenance never becomes a spendable budget.
-    const oldBanked = Math.max(0, num(combo.banked));
+    const oldBanked = Math.max(0, numberOr(combo.banked));
     const old = { ...combo };
     Object.assign(combo, createComboState(), { banked: oldBanked, baseScore: oldBanked,
-      gunKills: num(old.gunKills), pulseKills: num(old.pulseKills), trickKills: num(old.trickKills) });
+      gunKills: numberOr(old.gunKills), pulseKills: numberOr(old.pulseKills), trickKills: numberOr(old.trickKills) });
   }
   const fresh = createComboState();
   for (const [key, value] of Object.entries(fresh)) if (combo[key] == null) combo[key] = value;
@@ -73,15 +73,28 @@ function ensureCombo(combo) {
 }
 export function styleMultiplier(combo) { return multiplier(ensureCombo(combo)); }
 function multiplier(combo) {
-  const combat = combo.acts.filter(a => !a.pureEscape && a.points > 0);
-  if (!combat.length) return 1;
-  const paid = [...combat, ...combo.acts.filter(a => a.pureEscape && a.points > 0).slice(0, 1)];
-  return chainFactor(new Set(paid.map(a => a.trickId)).size, new Set(paid.map(a => a.family)).size, combo.activeCarry || 0);
+  if (!combo.acts.length) return 1;
+  const tricks = new Set(), families = new Set();
+  let escape;
+  for (const act of combo.acts) {
+    if (!(act.points > 0)) continue;
+    if (act.pureEscape) { escape ??= act; continue; }
+    tricks.add(act.trickId);
+    families.add(act.family);
+  }
+  if (!tricks.size) return 1;
+  if (escape) { tricks.add(escape.trickId); families.add(escape.family); }
+  return chainFactor(tricks.size, families.size, combo.activeCarry || 0);
 }
 function recalc(combo) {
-  combo.activePoints = combo.acts.reduce((n, a) => n + a.points, 0);
-  combo.activeCount = combo.acts.filter(a => a.points > 0).length;
-  combo.bestChain = Math.max(combo.bestChain, combo.activeCount);
+  let points = 0, count = 0;
+  for (const act of combo.acts) {
+    points += act.points;
+    if (act.points > 0) count++;
+  }
+  combo.activePoints = points;
+  combo.activeCount = count;
+  combo.bestChain = Math.max(combo.bestChain, count);
 }
 function repetitionFor(combo, id) {
   const row = combo.repetition[id] || { uses: 0, others: [] };
@@ -130,7 +143,7 @@ export function recordTrick(comboState, trick) {
   const episodeId = keyOf(trick?.episodeId);
   if (!spec || episodeId == null || combo.finalizedEpisodes[episodeId]) return 0;
   const tick = tickOf(trick.tick);
-  if (combo.postmortem && (tick > combo.postmortemUntilTick || num(trick.rootTick, Infinity) > combo.deathTick)) return 0;
+  if (combo.postmortem && (tick > combo.postmortemUntilTick || numberOr(trick.rootTick, Infinity) > combo.deathTick)) return 0;
   if (combo.activeCount > 0 && tick > combo.deadlineTick) bankActive(combo, { tick, reason: 'deadline' });
   if (combo.acts.length >= 32 && !combo.acts.some(a => a.episodeId === episodeId)) bankActive(combo, { tick, reason: 'capacity' });
   advanceCombo(combo, tick);
@@ -158,7 +171,7 @@ export function recordTrick(comboState, trick) {
     act = { episodeId, trickId: trick.trickId, name: trick.variantName || trick.name || trick.trickId, family: spec[0],
       pureEscape, points: 0, tick, repetitionFactor: factor, allocation: [],
       rootId: trick.rootId ?? null, rootTick: trick.rootTick ?? tick,
-      amendmentDeadlineTick: Math.min(tick + 180, num(trick.rootTick, tick) + 480),
+      amendmentDeadlineTick: Math.min(tick + 180, numberOr(trick.rootTick, tick) + 480),
       evidence: (trick.causeChain || []).slice(0, 8), modifiers: trick.modifiers || {} };
     combo.acts.push(act);
     commitRepetition(combo, trick.trickId);
@@ -214,14 +227,14 @@ export function attributeTrickKill(comboState, lifeId) {
   if (key == null) return false;
   const prior = combo.settledDeaths[key];
   if (prior === 'gun') {
-    combo.gunKills = Math.max(0, num(combo.gunKills) - 1);
-    combo.trickKills = num(combo.trickKills) + 1;
+    combo.gunKills = Math.max(0, numberOr(combo.gunKills) - 1);
+    combo.trickKills = numberOr(combo.trickKills) + 1;
     combo.settledDeaths[key] = 'trick';
     return true;
   }
   if (prior === 'pulse') {
-    combo.pulseKills = Math.max(0, num(combo.pulseKills) - 1);
-    combo.trickKills = num(combo.trickKills) + 1;
+    combo.pulseKills = Math.max(0, numberOr(combo.pulseKills) - 1);
+    combo.trickKills = numberOr(combo.trickKills) + 1;
     combo.settledDeaths[key] = 'trick';
     return true;
   }
@@ -232,11 +245,14 @@ export function attributeTrickKill(comboState, lifeId) {
   return false;
 }
 
+export function canBridge(combo, tick) {
+  return !!combo.activeCount && !(tick > combo.deadlineTick || combo.bridges?.length >= 2);
+}
 export function recordBridge(comboState, bridge = {}) {
   const combo = ensureCombo(comboState);
   const tick = tickOf(bridge.tick);
   const id = keyOf(bridge.setupId ?? bridge.threatEpisodeId);
-  if (!combo.activeCount || tick > combo.deadlineTick || id == null || combo.bridges.includes(id) || combo.bridges.length >= 2) return false;
+  if (!canBridge(combo, tick) || id == null || combo.bridges.includes(id)) return false;
   const valid = bridge.kind === 'close_shave' && bridge.preventedInterception === true
     || bridge.kind === 'loaded_constraint' && bridge.liveHostile === true && (bridge.displacementLengths >= 1 || bridge.usefulDeltaVCruise >= .15)
     || bridge.kind === 'bank_contact' && bridge.liveDescendant === true && bridge.validTarget === true;
@@ -250,8 +266,11 @@ export function bankActive(comboState, { tick = undefined, reason = 'safe', mult
   const combo = ensureCombo(comboState);
   if (!combo.activeCount) return 0;
   const now = tickOf(tick ?? combo.lastTrickTick);
-  const combat = combo.acts.filter(a => !a.pureEscape).reduce((n, a) => n + a.points, 0);
-  const escape = combo.acts.filter(a => a.pureEscape).reduce((n, a) => n + a.points, 0);
+  let combat = 0, escape = 0;
+  for (const act of combo.acts) {
+    if (act.pureEscape) escape += act.points;
+    else combat += act.points;
+  }
   const raw = combat + Math.min(escape, combat > 0 ? combat * .25 : 40);
   const mult = combo.postmortem ? 1 : multiplierOverride ?? multiplier(combo);
   const amount = Math.floor(raw * mult + 1e-9);
@@ -280,15 +299,16 @@ export function bankIfQuiet(comboState, nowTick, context = {}) {
   if (!combo.activeCount || context.paused || context.intermission) return 0;
   // Every provisional act gets its specified three-second amendment window. A known
   // descendant can additionally wait up to the enclosing eight-second root horizon.
-  const amendmentUntil = Math.max(...combo.acts.map(a => a.amendmentDeadlineTick));
-  const rootUntil = Math.max(...combo.acts.map(a => a.rootTick + 480));
-  const pendingUntil = Math.max(amendmentUntil, Math.min(num(context.pendingUntilTick, -1), rootUntil));
-  const pending = pendingUntil > now;
+  let amendmentUntil = -Infinity, rootUntil = -Infinity;
+  for (const act of combo.acts) {
+    amendmentUntil = Math.max(amendmentUntil, act.amendmentDeadlineTick);
+    rootUntil = Math.max(rootUntil, act.rootTick + 480);
+  }
+  const pending = Math.max(amendmentUntil, Math.min(numberOr(context.pendingUntilTick, -1), rootUntil)) > now;
   const pressured = context.incomingInterception !== false || context.loadedManipulation !== false;
   if (pressured || pending) combo.quietSinceTick = -1;
   else if (combo.quietSinceTick < 0) combo.quietSinceTick = now;
   if (now >= combo.deadlineTick && !pending) return bankActive(combo, { tick: now, reason: 'deadline' });
-  if (now >= Math.max(combo.deadlineTick, pendingUntil)) return bankActive(combo, { tick: now, reason: 'deadline' });
   if (combo.quietSinceTick >= 0 && now - combo.quietSinceTick >= 120) return bankActive(combo, { tick: now, reason: 'quiet' });
   return 0;
 }

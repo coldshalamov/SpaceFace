@@ -7,6 +7,7 @@ import { WEAPONS } from '../src/data/weapons.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
+import { createKillcamRecorder, encodeKillcamTape } from '../src/sim/killcamTape.js';
 import { killReplay, ADVENTURE_POSE_STRIDE } from '../src/systems/killReplay.js';
 import { bindStuntEvidence, unbindStuntEvidence } from '../src/combat/stuntEvidence.js';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
@@ -20,6 +21,33 @@ import {
 import { COMBAT_DRAW_ROW as ROW } from '../src/runtime/combatDrawPacket.js';
 
 const DT = 1 / 60;
+
+test('indexed death tape keeps list order across swap removal, oversubscribed rounds and a vanished hull', t => {
+  const sim = createSimulation({ seed: 47, systems: [], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const ship = x => sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 }, radius: 8 });
+  const pilot = ship(0);
+  state.playerId = pilot.id;
+  const victim = ship(10);
+  for (let x = 0; x < 32; x++) sim.spawn({ type: 'asteroid', pos: { x, z: 1 }, radius: 1 });
+  const recorders = [0, 1].map(() => createKillcamRecorder({ sampleCount: 5, maxRounds: 2 }));
+  const capture = tick => {
+    state.tick = tick;
+    recorders[0].note(state);
+    recorders[1].note({ tick, playerId: state.playerId, entityList: state.entityList });
+  };
+  for (let x = 0; x < 4; x++) sim.spawn({ type: 'projectile', pos: { x, z: 2 }, radius: 1 });
+  capture(0);
+  victim.pos.x += 1;
+  capture(2);
+  sim.helpers.removeEntity(victim.id, { immediate: true });
+  capture(4);
+  const [indexed, walked] = recorders.map(rec => encodeKillcamTape(rec));
+  assert.equal(indexed.flashes.length, 1);
+  assert.equal(indexed.rounds.length, 2);
+  assert.deepEqual(indexed, walked);
+});
 
 test('perception, tape and stunt history distinguish two shots that reused both id and flight row', t => {
   const sim = createSimulation({ seed: 47, systems: [aiPorts, weapons, killReplay], updateOrder: [] });

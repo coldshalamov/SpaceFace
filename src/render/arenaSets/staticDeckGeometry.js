@@ -1,4 +1,127 @@
 import * as THREE from 'three';
+import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+
+// Fit a kit once to its feet. Foundry cargo retains the poses, while static
+// scenery folds the same transforms into its per-material geometry batches.
+export function assembleDeckProps(model, placements, chunks, deckY, heightLimit = Infinity) {
+  const bounds = new THREE.Box3().setFromObject(model);
+  if (bounds.isEmpty()) return [];
+  const centre = bounds.getCenter(new THREE.Vector3());
+  centre.y = bounds.min.y;
+  const size = bounds.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
+  const pose = new THREE.Object3D();
+  const anchor = new THREE.Vector3();
+  const poses = placements.map(({ x, y = deckY, z, yaw = 0, fit = 48, maxHeight = heightLimit, height }) => {
+    let scale = fit / maxDim;
+    let sy = height && size.y > 0 ? height / size.y : scale;
+    if (size.y * sy > maxHeight && size.y > 0) {
+      const ratio = maxHeight / (size.y * sy);
+      sy *= ratio;
+      if (!height) scale *= ratio;
+    }
+    pose.scale.set(scale, sy, scale);
+    pose.rotation.set(0, yaw, 0);
+    pose.position.set(x, y, z).sub(anchor.copy(centre).multiply(pose.scale).applyQuaternion(pose.quaternion));
+    pose.updateMatrix();
+    return pose.matrix.clone();
+  });
+  if (chunks) {
+    for (const child of model.children) {
+      if (!child.geometry || !child.material) continue;
+      child.updateMatrix();
+      for (const matrix of poses) {
+        chunks.push({
+          name: model.name, geometry: child.geometry, material: child.material,
+          matrix: new THREE.Matrix4().multiplyMatrices(matrix, child.matrix),
+        });
+      }
+    }
+  }
+  return poses;
+}
+
+// The hall uses its normal and AO sheets on integrated GPUs. The other arena
+// decks use their original color and emissive maps only.
+export function demoteStaticMaterialForIntegrated(material, own, retainSurfaceMaps = true) {
+  if (!material || !material.isMeshStandardMaterial || material.transparent || material.alphaTest > 0
+      || material.userData?.spacefaceLampBusChannel || material.userData?.lampBus) {
+    return material;
+  }
+  const next = own(new THREE.MeshLambertMaterial({
+    color: material.color ? material.color.clone() : new THREE.Color(0xffffff),
+    map: material.map || null,
+    normalMap: retainSurfaceMaps && material.normalMap || null,
+    aoMap: retainSurfaceMaps && material.aoMap || null,
+    aoMapIntensity: retainSurfaceMaps && Number.isFinite(material.aoMapIntensity) ? material.aoMapIntensity : 1,
+    emissive: material.emissive ? material.emissive.clone() : new THREE.Color(0x000000),
+    emissiveMap: material.emissiveMap || null,
+    emissiveIntensity: Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 1,
+    vertexColors: !!material.vertexColors,
+    side: material.side,
+    flatShading: !!material.flatShading,
+    fog: material.fog !== false,
+    dithering: !!material.dithering,
+    name: material.name || '',
+  }));
+  if (next.normalMap && material.normalScale && material.normalScale.isVector2) {
+    next.normalScale.copy(material.normalScale);
+  }
+  if (material.userData) next.userData = { ...material.userData };
+  return next;
+}
+
+// A kit's placements share materials. Resolve the GPU variant and its texture
+// and program key once per source material, only for the lifetime of this mount.
+export function coalesceMaterialBuckets(chunks, own, {
+  integratedTier = false, retainSurfaceMaps = true, keepSingle = false, vertexLimit,
+} = {}) {
+  const variants = new Map();
+  const buckets = new Map();
+  const fallback = [];
+  for (const chunk of chunks) {
+    const source = chunk.material;
+    let variant = variants.get(source);
+    if (!variant) {
+      const material = integratedTier ? demoteStaticMaterialForIntegrated(source, own, retainSurfaceMaps) : source;
+      variant = { material, key: staticMaterialKey(material) };
+      variants.set(source, variant);
+    }
+    const { material, key } = variant;
+    const item = source === material ? chunk : { ...chunk, material };
+    if (!key || !chunk.geometry?.isBufferGeometry) {
+      fallback.push(item);
+      continue;
+    }
+    let bucket = buckets.get(key);
+    if (!bucket) { bucket = []; buckets.set(key, bucket); }
+    bucket.push(item);
+  }
+  const merged = [];
+  for (const bucket of buckets.values()) {
+    const base = bucket[0].material;
+    const color = base.color?.getHex() ?? 0xffffff;
+    const bake = bucket.some(item => item.geometry.hasAttribute('color')
+      || (item.material !== base && (item.material.color?.getHex() ?? 0xffffff) !== color));
+    const geometry = keepSingle && bucket.length === 1 && !bake
+      ? null : mergeStaticChunkGeometries(bucket, bake, false, vertexLimit);
+    if (!geometry) {
+      for (const item of bucket) fallback.push(item);
+      continue;
+    }
+    own(geometry);
+    let material = base;
+    if (bake && typeof base.clone === 'function') {
+      material = own(cloneMaterialPreservingShaderHooks(base));
+      if (material.color) material.color.setHex(0xffffff);
+      material.vertexColors = true;
+      material.needsUpdate = true;
+    }
+    merged.push({ geometry, material });
+  }
+  // Only unmerged chunks still need their original model transform.
+  return merged.concat(fallback);
+}
 
 function textureIdentityKey(texture) {
   if (!texture) return 'none';

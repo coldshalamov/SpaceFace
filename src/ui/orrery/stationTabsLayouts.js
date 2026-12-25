@@ -57,7 +57,7 @@ ${T} ${sel}::after { display:none !important; }
 ${T} ${sel}::before { all:unset !important; content:"›  " !important; color:rgb(${BONE} / .55) !important; }
 ${T} ${sel}:is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }`;
 
-const CSS = `
+const buildStyles = () => `
 /* ================================ MISSIONS ================================================== */
 /* the hang: the posted jobs on their rail first, the dispatch's choice folded under them, yours last */
 /* one ruled scale runs the whole column, minor ticks every 8px; the rows hang their major ticks on it */
@@ -2774,5 +2774,5 @@ ${T} .sx-ct .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge {
 export function injectOrreryStationTabs(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

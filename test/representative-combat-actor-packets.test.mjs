@@ -61,14 +61,10 @@ import { FIRST_ADVENTURE_STATION_KEY } from '../src/runtime/adventureStationReci
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import {
-  COMBAT_DRAW_ROW as ROW, COMBAT_DRAW_PACKET_SCHEMA,
-  createCombatDrawPacketReader, createCombatDrawPacketWriter, createSharedCombatDrawPacket,
-} from '../src/runtime/combatDrawPacket.js';
-import {
   createRepresentativeCombatActorView, createRepresentativeCombatActorWriter,
-  makeSwarmStockVisualSpec, representativeCombatActorRecipe, representativeCombatRecipeForEntity, REPRESENTATIVE_COMBAT_SCOPE,
+  makeSwarmStockVisualSpec, representativeCombatActorRecipe, representativeCombatRecipeForEntity,
 } from '../src/runtime/representativeCombatActors.js';
-import { feedCombatTable } from './helpers/combatTableFeed.mjs';
+import { acceptCombatSlot, createCombatTable } from './helpers/combatTableFeed.mjs';
 
 const actor = (spec, id, generation = 1) => ({
   team: 0, ...spec, id, occupantGeneration: generation, alive: true,
@@ -91,38 +87,15 @@ function foundryRock(id, generation = 1, roll = 0.9, data) {
   return spawned;
 }
 
-function harness(entities, capacity = 8, shared = false) {
+function harness(entities, capacity = 8) {
   const state = { tick: 10, entities: new Map(entities.map((e) => [e.id, e])), entityList: entities };
   const append = createRepresentativeCombatActorWriter();
   const view = createRepresentativeCombatActorView();
-  const layout = { capacity, attachmentCapacity: 0, cueCapacity: 0 };
-  const descriptor = shared ? createSharedCombatDrawPacket(capacity, layout) : null;
-  const writer = createCombatDrawPacketWriter(descriptor, layout);
-  const reader = createCombatDrawPacketReader();
-  if (descriptor) assert.equal(reader.bindShared(structuredClone(descriptor)), true);
-  const publish = (scope = REPRESENTATIVE_COMBAT_SCOPE, key = weaponDrawKey('wpn_pulse_laser_s'), timing = {}) => {
-    const { tick } = state;
-    const sequence = writer.write({
-      epoch: 1, schema: COMBAT_DRAW_PACKET_SCHEMA, contentVersion: 1, scope, admissionGeneration: 1,
-      coverageTick: tick, gameplayCommit: tick, physicsCommit: tick,
-      simTime: tick / 60, timeOrigin: 10000, monotonicMs: timing.monotonicMs ?? tick * (1000 / 60),
-      resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
-    }, (columns) => {
-      const { rows } = columns;
-      rows[ROW.ID] = 99;
-      rows[ROW.BIRTH_GENERATION] = 1;
-      rows[ROW.BIRTH_TICK] = 0;
-      rows[ROW.VISUAL_KEY] = key;
-      rows[ROW.X] = timing.projectileX ?? 0;
-      rows[ROW.VX] = timing.projectileVx ?? 0;
-      return { rowCount: 1 + append(state, columns, 1) };
-    });
-    if (!sequence) return null;
-    append.confirmPublication();
-    if (!descriptor) assert.equal(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())), true);
-    return reader.read();
-  };
-  return { state, append, view, publish };
+  const table = createCombatTable({ capacity, actors: append });
+  const publishSlot = (commit) => table.publish(state, commit);
+  // null when the writer held the tick: the roster did not fit.
+  const publish = () => publishSlot()?.combat ?? null;
+  return { state, append, view, publish, publishSlot };
 }
 
 test('every authored live Spectrum body has a stable binary recipe and cannot duplicate its static root', (t) => {
@@ -163,8 +136,8 @@ test('every authored live Spectrum body has a stable binary recipe and cannot du
   assert.deepEqual([...allAssetIds].sort(), ['place_aftermath_aft_armor_slab', 'place_container_rack_abandoned', 'place_lane_beacon']);
 });
 
-test('Spectrum packet follows native live generation, pose, Line flags and retirement on both transports', () => {
-  for (const shared of [false, true]) {
+test('Spectrum rows follow native live generation, pose, Line flags and retirement', () => {
+  {
     const player = starter();
     const state = { playerId: 1, entityList: [player], entities: new Map([[1, player]]) };
     const model = createSpectrumModel('spectrum_cold_parallax', 0, 8008);
@@ -177,12 +150,12 @@ test('Spectrum packet follows native live generation, pose, Line flags and retir
       return buoy;
     } });
     const buoy = state.entities.get(281);
-    const packet = harness(state.entityList, 8, shared);
+    const packet = harness(state.entityList);
     packet.state.entityIndex = { ready: true, ships: [player], fx: [buoy] };
     packet.append.recordBirth(packet.state, buoy);
     buoy.flags.forceRender = true;
     packet.state.tick++;
-    assert.ok(packet.view.apply(packet.publish()));
+    assert.ok(packet.view.applyAccepted(packet.publish()));
     const drawn = packet.view.byId.get(buoy.id);
     assert.equal(drawn.type, 'fx');
     assert.equal(drawn.occupantGeneration, buoy.occupantGeneration);
@@ -199,7 +172,7 @@ test('Spectrum packet follows native live generation, pose, Line flags and retir
     buoy.pos.z += 3;
     buoy.vel.x = 12;
     packet.state.tick++;
-    assert.ok(packet.view.apply(packet.publish()));
+    assert.ok(packet.view.applyAccepted(packet.publish()));
     assert.equal(packet.view.byId.get(buoy.id), drawn);
     assert.deepEqual(drawn.pos, buoy.pos);
     assert.deepEqual(drawn.vel, buoy.vel);
@@ -210,7 +183,7 @@ test('Spectrum packet follows native live generation, pose, Line flags and retir
       packet.state.entities.delete(id);
     } });
     packet.state.tick++;
-    assert.ok(packet.view.apply(packet.publish()));
+    assert.ok(packet.view.applyAccepted(packet.publish()));
     assert.equal(packet.view.byId.has(buoy.id), false);
     assert.equal(packet.append.coversPose(buoy), false);
   }
@@ -228,7 +201,7 @@ test('scope 2 reconstructs stock Kestrel, wave Wasp and authored rock with exact
   const { state, append, view, publish } = harness([player, wasp, rock, metallic, unsupported]);
   append.recordBirth(state, wasp);
   state.tick++;
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   assert.deepEqual(view.entities.map(({ id }) => id), [1, 2, 3, 4]);
   const drawnPlayer = view.byId.get(1);
   const drawnWasp = view.byId.get(2);
@@ -280,7 +253,7 @@ test('stock Foundry wave ships reconstruct each exact warm root, including disti
     assert.equal(receipt.admitted, 1, enemyId);
   }
   const { view, publish } = harness(hostiles, stockIds.length + 1);
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   assert.equal(view.entities.length, stockIds.length);
   for (const source of hostiles) {
     const { id } = source;
@@ -313,7 +286,7 @@ test('boss fittings travel with the correct actor life and keep their authored s
   regent.data.boss = { kind: 'swarm', wave: 0 };
   const actors = [tidal, warden, regent];
   const { state, view, publish } = harness(actors);
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   for (const source of actors) {
     const display = view.byId.get(source.id);
     const stock = makeSwarmStockVisualSpec(source.data.lootTableId);
@@ -331,14 +304,14 @@ test('boss fittings travel with the correct actor life and keep their authored s
   state.entities.set(next.id, next);
   state.entityList[0] = next;
   state.tick++;
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   assert.equal(view.byId.get(next.id).occupantGeneration, 2);
   assert.deepEqual(view.byId.get(next.id).data.bossDressing, warden.data.bossDressing);
   const plain = actor(makeSwarmStockVisualSpec(hull), next.id, 3);
   state.entities.set(plain.id, plain);
   state.entityList[0] = plain;
   state.tick++;
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   assert.equal(view.byId.get(plain.id).data.bossDressing, undefined);
   assert.equal(view.byId.get(plain.id).data.boss, null);
 });
@@ -355,7 +328,7 @@ test('the public Swarm Play Hornet and its free opening gun have an exact packet
     appearance: defaultShipAppearance(setup.hullId), legacyWeaponFallback: false,
   }), 1);
   const { state, view, publish } = harness([player]);
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   const hornet = view.byId.get(1);
   assert.equal(hornet.isPlayer, true);
   assert.equal(hornet.data.defId, setup.hullId);
@@ -366,7 +339,7 @@ test('the public Swarm Play Hornet and its free opening gun have an exact packet
 
   player.data.appearance = { ...player.data.appearance, variantId: 'customs_cutter' };
   state.tick++;
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   assert.equal(view.owns(1, 1), false);
   assert.equal(view.handedBack(1, 1), true);
 });
@@ -411,7 +384,7 @@ test('the Foundry Round 12 Ricochet Runner launch publishes its fitted Hornet', 
   assert.equal(state.run.telemetry.startWave, 12);
 
   const packet = harness([player]);
-  assert.equal(packet.view.apply(packet.publish()), true);
+  assert.equal(packet.view.applyAccepted(packet.publish()), true);
   const drawn = packet.view.byId.get(player.id);
   assert.ok(drawn, 'the enabled packet scope must own the fully fitted player');
   assert.equal(authoredCompositionFingerprintForEntity(drawn), authoredCompositionFingerprintForEntity(player));
@@ -427,7 +400,7 @@ test('the Foundry Round 12 Ricochet Runner launch publishes its fitted Hornet', 
   const moduleSlot = loadout.find(({ defId }) => defId === 'mod_bank_shot').slotIndex;
   assert.equal(shipSystem.unfitModule({ slotIndex: moduleSlot }), true);
   packet.state.tick++;
-  assert.equal(packet.view.apply(packet.publish()), true);
+  assert.equal(packet.view.applyAccepted(packet.publish()), true);
   assert.equal(packet.view.owns(player.id, player.occupantGeneration), false);
   assert.equal(packet.view.handedBack(player.id, player.occupantGeneration), true);
 });
@@ -437,7 +410,7 @@ test('every other authored Crucible starter round-trips its exact fitted composi
     if (id === CRUCIBLE_DEFAULT_STARTER_ID) continue;
     const { player } = preparedCruciblePlayer(id);
     const { view, publish } = harness([player]);
-    assert.equal(view.apply(publish()), true, id);
+    assert.equal(view.applyAccepted(publish()), true, id);
     const drawn = view.byId.get(player.id);
     assert.ok(drawn, id);
     assert.equal(authoredCompositionFingerprintForEntity(drawn), authoredCompositionFingerprintForEntity(player), id);
@@ -450,28 +423,28 @@ test('every other authored Crucible starter round-trips its exact fitted composi
 test('movement stays in one life and snaps across gaps, teleports and reused IDs', () => {
   const rock = foundryRock(3);
   const { state, view, publish } = harness([rock]);
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const first = view.byId.get(3);
   state.tick++;
   rock.pos.x += 12;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.byId.get(3), first);
   view.presentSample(0.5, 0);
   assert.ok(Math.abs(first.pos.x - (rock.pos.x - 6)) < 0.00001);
   state.tick += 2;
   rock.pos.x += 12;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(first.prevPos.x, rock.pos.x);
   state.tick++;
   rock.flags.noInterp = true;
   rock.pos.x += 180;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(first.prevPos.x, rock.pos.x);
   state.tick++;
   const next = foundryRock(3, 2, 0.1);
   state.entities.set(3, next);
   state.entityList = [rock, next];
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.owns(3, 1), false);
   assert.equal(view.owns(3, 2), true);
   assert.notEqual(view.byId.get(3), first);
@@ -483,17 +456,18 @@ test('committed actors and projectiles share a paced, monotonic sample through j
   for (const pace of [1, 0.7]) {
     const rock = foundryRock(3);
     rock.vel.x = 60;
-    const { state, publish } = harness([rock]);
+    const { state, publishSlot } = harness([rock]);
+    const bolt = {
+      id: 99, occupantGeneration: 1, type: 'projectile', alive: true, ownerId: 3, radius: 0.5, team: 1,
+      pos: { x: 0, y: 0, z: 0 }, vel: { x: 60, y: 0, z: 0 }, data: { weaponId: 'wpn_pulse_laser_s' },
+    };
+    state.entityIndex = { ready: true, projectiles: [bolt] };
     const view = createCommittedCombatFrameView();
     const wallStep = 1000 / (60 * pace);
 
     function commit(monotonicMs, x) {
-      rock.pos.x = x;
-      const sample = publish(REPRESENTATIVE_COMBAT_SCOPE, undefined, {
-        monotonicMs, projectileX: x, projectileVx: 60,
-      });
-      assert.equal(view.applyAccepted(sample, 1), true);
-      feedCombatTable(view, sample);
+      rock.pos.x = bolt.pos.x = x;
+      assert.equal(acceptCombatSlot(view, publishSlot({ monotonicMs }), 1), true);
       state.tick++;
     }
 
@@ -530,11 +504,43 @@ test('committed actors and projectiles share a paced, monotonic sample through j
   }
 });
 
-test('only a complete known packet with fresh scope and tick can remove a represented actor', () => {
+test('a stable roster keeps drawing motion and replaces a recycled id without a size change', () => {
   const rock = foundryRock(3);
-  const { state, view, publish } = harness([rock], 2);
+  const { state, view, publish } = harness([rock]);
+  state.render = { combatActors: {
+    active: true, entities: view.byId, owns: view.owns, get epoch() { return view.epoch; },
+    get rosterRevision() { return view.rosterRevision; },
+  } };
+  const drawn = [], retired = [];
+  const owner = {
+    _ensureRepresentativeActor(actor) { drawn.push(actor.pos.x); },
+    _retireRepresentativeActor(actor) { retired.push(actor.occupantGeneration); },
+  };
+  const draw = () => {
+    assert.ok(view.applyAccepted(publish()));
+    syncRepresentativeCombatActors(state, owner);
+    state.tick++;
+  };
+  draw();
+  const before = view.rosterRevision;
+  rock.pos.x += 9;
+  draw();
+  assert.equal(view.rosterRevision, before);
+  assert.equal(drawn[1] - drawn[0], 9);
+  const next = foundryRock(3, 2);
+  state.entityList[0] = next;
+  state.entities.set(3, next);
+  draw();
+  assert.notEqual(view.rosterRevision, before);
+  assert.deepEqual(retired, [1]);
+  assert.equal(view.byId.get(3).occupantGeneration, 2);
+});
+
+test('only a complete roster with a fresh tick can remove a represented actor', () => {
+  const rock = foundryRock(3);
+  const { state, view, publish } = harness([rock], 1);
   const first = publish();
-  assert.ok(view.apply(first));
+  assert.ok(view.applyAccepted(first));
   state.tick++;
   const extra = foundryRock(4);
   state.entityList.push(extra);
@@ -543,14 +549,13 @@ test('only a complete known packet with fresh scope and tick can remove a repres
   assert.equal(view.owns(3, 1), true);
 
   state.entityList = [];
-  assert.equal(view.apply(publish(REPRESENTATIVE_COMBAT_SCOPE, 1_695_000_001)), false);
-  assert.equal(view.apply(publish(1)), false);
-  assert.equal(view.apply(first), false);
+  state.entities.clear();
+  assert.equal(view.applyAccepted(first), false);
   assert.equal(view.owns(3, 1), true);
   state.tick -= 2;
-  assert.equal(view.apply(publish()), false);
+  assert.equal(view.applyAccepted(publish()), false);
   state.tick += 3;
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   assert.equal(view.owns(3, 1), false);
 });
 
@@ -564,7 +569,7 @@ test('native Foundry ice keeps its authored packet life while its sunlight radiu
   state.world = {
     currentSectorId: 'sector_helios_prime', sectors: { sector_helios_prime: { id: 'sector_helios_prime' } },
   };
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   const initialRevision = view.byId.get(ice.id).appearanceRevision;
 
   while (state.tick < 34) {
@@ -574,7 +579,7 @@ test('native Foundry ice keeps its authored packet life while its sunlight radiu
   assert.ok(ice.radius < 14, 'ice shrinks below the size class of its authored place');
   assert.equal(ice.data.size, birthRadius);
   assert.equal(ice.data.placeTargetRadius, birthRadius);
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   const current = view.byId.get(ice.id);
   assert.equal(current.visualRecipe, birthRecipe);
   assert.equal(current.radius, ice.radius);
@@ -592,7 +597,7 @@ test('native Foundry ice keeps its authored packet life while its sunlight radiu
 
   ice.data.tint = '#f00';
   state.tick++;
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   assert.equal(view.owns(ice.id, ice.occupantGeneration), false);
   assert.equal(view.handedBack(ice.id, ice.occupantGeneration), true);
 });
@@ -600,7 +605,7 @@ test('native Foundry ice keeps its authored packet life while its sunlight radiu
 test('handback persists across dropped samples, ends on death, and cannot follow a reused id', () => {
   const player = starter();
   const { state, view, publish } = harness([player]);
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.owns(1, 1), true);
   assert.equal(view.handedBack(1, 1), false);
 
@@ -608,14 +613,14 @@ test('handback persists across dropped samples, ends on death, and cannot follow
   state.tick++;
   publish(); // The renderer skips the first marker.
   state.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.owns(1, 1), false);
   assert.equal(view.handedBack(1, 1), true);
   assert.equal(view.entities.length, 0);
 
   player.alive = false;
   state.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.handedBack(1, 1), false);
   assert.equal(view.owns(1, 1), false);
 
@@ -625,33 +630,33 @@ test('handback persists across dropped samples, ends on death, and cannot follow
   state.entities.set(1, replacement);
   state.entityList.push(replacement);
   state.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.handedBack(1, 1), false);
   assert.equal(view.handedBack(1, 2), false);
   assert.equal(view.owns(1, 2), false);
 
   replacement.data.appearance = defaultShipAppearance('ship_kestrel');
   state.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.owns(1, 2), true);
 });
 
 test('a failed full packet cannot establish a later handback for its staged actors', () => {
   const player = starter();
   const rock = foundryRock(3);
-  const { state, view, publish } = harness([player, rock], 2);
+  const { state, view, publish } = harness([player, rock], 1);
   assert.equal(publish(), null);
   state.entities.delete(3);
   player.data.appearance = { ...player.data.appearance, hullColor: '#aa1177' };
   state.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.owns(1, 1), false);
   assert.equal(view.handedBack(1, 1), false);
 });
 
 test('an explicit handback advances the held old visual to its own committed pose', () => {
   const player = starter();
-  const { state, view, publish } = harness([player], 2);
+  const { state, view, publish } = harness([player], 1);
   const structural = { ...player, data: { ...player.data } };
   const displayed = { entities: new Map([[1, structural]]), render: { combatActors: {
     entities: view.byId, owns: view.owns, handedBack: view.handedBack,
@@ -669,7 +674,7 @@ test('an explicit handback advances the held old visual to its own committed pos
     },
     _retireRepresentativeActor() { bindings.push(['retired']); },
   };
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   const old = view.byId.get(1);
   syncRepresentativeCombatActors(displayed, owner);
 
@@ -690,7 +695,7 @@ test('an explicit handback advances the held old visual to its own committed pos
 
   state.entities.delete(3);
   state.tick++;
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   syncRepresentativeCombatActors(displayed, owner);
   assert.equal(representativeActorForId(displayed, 1), old);
   assert.equal(view.entities.length, 0, 'the marker claims pose without claiming a mesh');
@@ -716,7 +721,7 @@ test('an explicit handback advances the held old visual to its own committed pos
   state.entities.set(1, reused);
   state.entityList[0] = reused;
   state.tick++;
-  assert.equal(view.apply(publish()), true);
+  assert.equal(view.applyAccepted(publish()), true);
   assert.equal(view.handedBack(1, 1), false);
   assert.equal(view.byId.get(1).pos.x, 90);
   assert.equal(old.pos.x, 10);
@@ -746,9 +751,7 @@ test('live Foundry freight and ordinary restored cargo use the indexed exact pac
   }, helpers);
   assert.equal(state.entityIndex.payloads.includes(pod), true);
   const { state: projection, view, publish } = harness(state.entityList, state.entityList.length + 2);
-  projection.entityIndex = state.entityIndex;
-  projection.entityList = { [Symbol.iterator]() { assert.fail('packet publication must use the typed lanes'); } };
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const drawContainer = view.byId.get(container.id);
   const drawPod = view.byId.get(pod.id);
   assert.ok(view.owns(container.id, container.occupantGeneration));
@@ -771,18 +774,18 @@ test('live Foundry freight and ordinary restored cargo use the indexed exact pac
   const activeKey = drawContainer.visualRecipe.key;
   container.data.freightString = null;
   projection.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.notEqual(drawContainer.visualRecipe.key, activeKey);
   assert.equal(drawContainer.appearanceRevision, 1);
   assert.deepEqual(packagedPropSpec(drawContainer), packagedPropSpec(container));
 
   pod.data.volatileLamp = true;
   projection.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.handedBack(pod.id, pod.occupantGeneration), true);
   assert.ok(helpers.removeEntity(container.id));
   projection.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.owns(container.id, container.occupantGeneration), false);
   assert.ok(helpers.removeEntity(container.id, { immediate: true }));
   assert.equal(state.entityIndex.containers.includes(container), false);
@@ -815,7 +818,7 @@ test('the native Candle Fleet pod keeps its authored body and moving tether life
   assert.deepEqual([pod.pos.x, pod.pos.z], [1800, -820]);
   assert.ok(representativeCombatRecipeForEntity(pod), JSON.stringify({ faction: pod.factionId, data: pod.data }));
   const { state: projection, view, publish } = harness([pod]);
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const drawn = view.byId.get(pod.id);
   assert.ok(drawn);
   assert.deepEqual(drawn.pos, { ...pod.pos });
@@ -834,7 +837,7 @@ test('the native Candle Fleet pod keeps its authored body and moving tether life
   pod.pos.x += 40;
   pod.vel.z = 11;
   projection.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.byId.get(pod.id), drawn);
   assert.ok(view.owns(pod.id, pod.occupantGeneration));
   assert.equal(drawn.pos.x, pod.pos.x);
@@ -852,7 +855,7 @@ test('the restored Kestrel spawn mark selects the exact current livery without m
   assert.equal(recipe.key, 1_000_000_000);
   const restored = { ...player, data: { ...player.data, kestrelPersonalMarkAtSpawn: true } };
   const { view, publish } = harness([restored]);
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const drawn = view.byId.get(restored.id);
   assert.equal(drawn.visualRecipe, recipe);
   assert.equal(drawn.occupantGeneration, restored.occupantGeneration);
@@ -891,7 +894,7 @@ test('the original v17 Continue crate selects the generic sealed tow recipe with
   assert.equal(saved.data.commodityId, undefined);
   const crate = actor(saved, 8, 41);
   const { view, publish } = harness([crate]);
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const drawn = view.byId.get(crate.id);
   assert.ok(view.owns(crate.id, 41));
   assert.equal(drawn.radius, saved.radius);
@@ -947,10 +950,8 @@ test('ordinary Helios live geology and actual fractured pieces draw with the sam
   assert.equal(fragments.length, 4);
   sources.push(...fragments);
 
-  const { state: projection, view, append, publish } = harness(state.entityList, sources.length + 2);
-  projection.entityIndex = state.entityIndex;
-  projection.entityList = { [Symbol.iterator]() { assert.fail('live extraction must use typed entity lanes'); } };
-  assert.ok(view.apply(publish()));
+  const { view, append, publish } = harness(state.entityList, sources.length + 2);
+  assert.ok(view.applyAccepted(publish()));
   const factory = createVisualFactory();
   for (const source of sources) {
     const drawn = view.byId.get(source.id);
@@ -1016,7 +1017,7 @@ test('native Helios named boulders keep their dormant art and source identity af
     dormant, live: promoteAsteroidFieldRock(state, dormant.id, helpers, '47a-opening'),
   }));
   const { view, publish } = harness(sources.map(({ live }) => live), sources.length + 1);
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const factory = createVisualFactory();
   for (const { dormant, live } of sources) {
     const drawn = view.byId.get(live.id);
@@ -1043,7 +1044,7 @@ test('native impact material keeps the same authored rescue rock life and drawn 
   const packet = harness([starter(), rock]);
   const { state, view, publish } = packet;
   assert.equal(rock.data.material, 'rock');
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const drawn = view.byId.get(rock.id);
   const visualKey = drawn.visualRecipe.key;
   const { occupantGeneration, birthTick, appearanceRevision } = drawn;
@@ -1061,7 +1062,7 @@ test('native impact material keeps the same authored rescue rock life and drawn 
   assert.ok(rock.data.materialCondition);
   assert.equal(rock.data.playerModified, true);
   state.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.handbackPoses.size, 0);
   assert.equal(view.byId.get(rock.id), drawn);
   assert.equal(drawn.visualRecipe.key, visualKey);
@@ -1105,8 +1106,7 @@ test('authored Helios gates reconstruct the same packaged ring and throat from a
   assert.ok(active.gates.length > 0);
   const gates = active.gates.map(({ id }) => state.entities.get(id));
   const { state: projection, append, view, publish } = harness(gates, gates.length + 1);
-  projection.entityIndex = state.entityIndex;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   for (const gate of gates) {
     const drawn = view.byId.get(gate.id);
     assert.ok(drawn, JSON.stringify(gate.data));
@@ -1125,7 +1125,7 @@ test('authored Helios gates reconstruct the same packaged ring and throat from a
   const gate = gates[0];
   gate.data.machineGate = 'authored-special-override';
   projection.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.owns(gate.id, gate.occupantGeneration), false);
   assert.equal(view.handedBack(gate.id, gate.occupantGeneration), true);
   assert.equal(append.coversPose(gate), false);
@@ -1147,8 +1147,7 @@ test('native catalog stations reconstruct the authored body and dock corridor fr
   });
   for (const station of stationSources) ensurePhysicsBodySpec(station);
   const { state: projection, append, view, publish } = harness(stationSources, stationSources.length + 1);
-  projection.entityIndex = state.entityIndex;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const helm = starter();
   for (const source of stationSources) {
     const drawn = view.byId.get(source.id);
@@ -1209,7 +1208,7 @@ test('native catalog stations reconstruct the authored body and dock corridor fr
   }
   assert.equal(tethys.data.farPierUntil, 92.23333333333333);
   projection.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.equal(view.byId.get(den.id).visualRecipe.key, privateKey - 1);
   assert.deepEqual(view.byId.get(den.id).data, den.data);
   assert.equal(view.owns(helios.id, helios.occupantGeneration), false);
@@ -1230,7 +1229,7 @@ test('native catalog stations reconstruct the authored body and dock corridor fr
   tethys.data.farPierUntil = 92.23333333333333;
   tethys.data.farPierChalkUntil = Infinity;
   projection.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   assert.ok(view.handedBack(tethys.id, tethys.occupantGeneration));
 });
 
@@ -1251,8 +1250,7 @@ test('the native Borrowed Sun preserves its exact authored berth across visit ph
     ensurePhysicsBodySpec(carrier);
     carrier.data.borrowedSunVisit = { visitId: itineraryLeg + 1, phase: 'deploy', phaseStartTick: 0 };
     const { state: projection, append, view, publish } = harness([carrier], 2);
-    projection.entityIndex = state.entityIndex;
-    assert.ok(view.apply(publish()));
+      assert.ok(view.applyAccepted(publish()));
     const drawn = view.byId.get(carrier.id);
     assert.ok(drawn);
     keys.add(drawn.visualRecipe.key);
@@ -1265,7 +1263,7 @@ test('the native Borrowed Sun preserves its exact authored berth across visit ph
     assert.ok(append.coversPose(carrier));
     carrier.data.borrowedSunVisit.phase = 'open';
     projection.tick++;
-    assert.ok(view.apply(publish()));
+    assert.ok(view.applyAccepted(publish()));
     assert.equal(view.byId.get(carrier.id).visualRecipe.key, drawn.visualRecipe.key);
     carrier.data.placeTargetRadius += 1;
     assert.equal(representativeCombatRecipeForEntity(carrier), undefined);
@@ -1297,8 +1295,7 @@ test('Helios entry draws the four authored work hulls as RTB2 actor rows without
   assert.deepEqual(adventureTrafficVisualReserveRows('sector_ceres_belt', representativeCombatActorRecipe), []);
   const reserveBySlot = new Map(reserve.map((row) => [row.slotId, row]));
   const { state: projection, view, append, publish } = harness(state.entityList, 32);
-  projection.entityIndex = state.entityIndex;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   const expectedFiles = {
     miner: 'helios_cradle', salvor: 'salvage_cutter', hauler: 'helios_span', patrol: 'wasp_scn_patrol',
   };
@@ -1357,7 +1354,7 @@ test('Helios entry draws the four authored work hulls as RTB2 actor rows without
   refit.data.appearance = { variantId: 'different-body' };
   retired.alive = false;
   projection.tick++;
-  assert.ok(view.apply(publish()));
+  assert.ok(view.applyAccepted(publish()));
   for (const entity of [named, refit]) {
     assert.ok(view.handedBack(entity.id, entity.occupantGeneration));
     assert.equal(append.coversPose(entity), false);

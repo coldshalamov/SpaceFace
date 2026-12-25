@@ -1,10 +1,7 @@
 // FB-102 / FB-103 — the statistics read model. Plain data in, plain rows out.
 // This module does not subscribe, emit, or write a counter.
 
-function num(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
+import { numberOr } from './math.js';
 
 function wordsFromId(id) {
   return String(id || '')
@@ -16,13 +13,13 @@ function wordsFromId(id) {
 }
 
 export function formatStat(value, unit) {
-  const n = num(value);
+  const n = numberOr(value);
   const text = Math.round(n).toLocaleString('en-US');
   return unit ? text + ' ' + unit : text;
 }
 
 function formatDuration(seconds) {
-  const n = Math.max(0, Math.round(num(seconds)));
+  const n = Math.max(0, Math.round(numberOr(seconds)));
   const h = Math.floor(n / 3600);
   const m = Math.floor((n % 3600) / 60);
   const s = n % 60;
@@ -35,11 +32,11 @@ function formatDuration(seconds) {
 function counter(career, key) {
   const bag = career && career.counters;
   if (!bag || typeof bag !== 'object') return 0;
-  return num(bag[key]);
+  return numberOr(bag[key]);
 }
 
 function counted(label, value, unit) {
-  const n = num(value);
+  const n = numberOr(value);
   if (n <= 0) return null;
   return [label, formatStat(n, unit)];
 }
@@ -72,7 +69,7 @@ export function statisticsModel({ career = {}, playerStats = {}, law = null } = 
     counted('Crushing impacts', counter(career, 'crushingImpacts')),
   ].filter(Boolean);
   const fight = [
-    ['Kills', formatStat(Object.values(career.killsByWeapon || {}).reduce((sum, value) => sum + num(value), 0))],
+    ['Kills', formatStat(Object.values(career.killsByWeapon || {}).reduce((sum, value) => sum + numberOr(value), 0))],
     ...pairs(career.killsByWeapon).map(([name, value]) => [name + ' kills', value]),
     ['Ships lost', formatStat(career.shipsLost)],
   ];

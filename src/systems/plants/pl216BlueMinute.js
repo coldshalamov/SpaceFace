@@ -40,10 +40,7 @@ export const BLUE_MINUTE_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 const LOT_SALT = hash32('plantsPl216lots', BLUE_MINUTE_TUNING.sectorId);
 
@@ -74,33 +71,20 @@ export const pl216BlueMinute = {
   modes: ['flight'],
   name: 'plantsPl216',
 
+  ...encounter.localVisit(BLUE_MINUTE_TUNING, (plant) => plant._reset()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._watchHoldS = 0;
     this._notedNight = -1;
     this._blueNight = -1;
     this._lookedAwayTonight = false;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === BLUE_MINUTE_TUNING.sectorId) this._reset();
-    });
-    on('save:loaded', () => this._reset());
-    on('game:newGame', () => this._reset());
+    encounter.bindLocalVisit(this);
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._reset();
     this.state = null;
     this.bus = null;
@@ -120,11 +104,7 @@ export const pl216BlueMinute = {
     return plantStationById(s, BLUE_MINUTE_TUNING.stationId);
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== BLUE_MINUTE_TUNING.sectorId) { this._reset(); return; }
-
+  _visit(s, dt) {
     const station = this._station(s);
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!station?.pos || !player || player.alive === false || !player.pos) return;
@@ -154,9 +134,7 @@ export const pl216BlueMinute = {
       this.bus?.emit(PL_216_BLUE_EVENT, { stationId: t.stationId, night, until: data.lampFlashUntil, t: now });
     }
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     const dist = Math.hypot(player.pos.x - station.pos.x, player.pos.z - station.pos.z);
     const watching = dist <= t.watchRangeWu

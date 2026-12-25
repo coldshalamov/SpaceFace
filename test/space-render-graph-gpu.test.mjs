@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HalfFloatType, OneFactor, PerspectiveCamera, Scene, UnsignedInt101111Type } from 'three';
+import { HalfFloatType, OneFactor, PerspectiveCamera, RedFormat, Scene, UnsignedByteType, UnsignedInt101111Type } from 'three';
+import { createHallShafts } from '../src/render/post/hallShafts.js';
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/post/postPresentation.js';
 
@@ -28,6 +29,140 @@ test('fullscreen changes resize the final world once and retain an unchanged cap
     graph.setSize(1920, 1200, { renderScale: 1 });
     assert.deepEqual(changes.at(-1), [1920, 1200]);
   } finally { graph.dispose(); }
+});
+
+test('animated exposure matches a full options update without rechecking post storage', () => {
+  const graph = new SpaceRenderGraph({
+    isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },
+  }, { qualityPreset: 'medium', packedHdr: 'off' });
+  try {
+    graph.setSize(1280, 720);
+    graph.setOptions({ exposure: 0.923 });
+    const reference = { ...graph.options };
+    const uniform = graph.compositeMaterial.uniforms.uExposure;
+    graph._resolveTargetFormat = () => assert.fail('target format probe during adaptation');
+    graph._syncBloomTargets = () => assert.fail('bloom reconfiguration during adaptation');
+    graph.setExposure(1.125);
+    assert.equal(uniform.value, 1.125);
+    assert.equal(graph.options.exposure, 1.125);
+    graph.setExposure(0.923);
+    assert.equal(uniform.value, reference.exposure);
+    assert.deepEqual(graph.options, reference);
+  } finally { graph.dispose(); }
+});
+
+test('post options keep compatible storage and prepare every new attachment at unchanged display size', async () => {
+  const initialized = new Set();
+  const graph = new SpaceRenderGraph({
+    isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },
+    setRenderTarget() {}, initRenderTarget(target) { initialized.add(target); }, render() {},
+  }, { ao: true, qualityPreset: 'high', bloomLevels: 1, packedHdr: 'off' });
+  try {
+    graph.setSize(1280, 720);
+    const { sceneTarget, distortionTarget, aoTarget } = graph;
+    const first = graph.bloomTargets[0];
+    const options = { camera: new PerspectiveCamera() };
+    await graph.prepareResources(options);
+    assert.equal((await graph.prepareResources(options)).reused, true);
+    let disposed = 0;
+    aoTarget.addEventListener('dispose', () => disposed++);
+    graph.setOptions({ aoScale: 0.25 });
+    assert.equal(disposed, 1);
+    assert.equal(graph.bloomTargets[0] === first, true);
+    await graph.prepareResources(options);
+    assert.ok(initialized.has(graph.aoTarget) && initialized.has(graph.aoBlurTarget));
+    graph.setOptions({ bloomLevels: 2 });
+    await graph.prepareResources(options);
+    assert.equal(graph.bloomTargets.length, 4);
+    assert.ok(initialized.has(graph.bloomTargets[3]));
+    graph.setOptions({ compactBloom: true, ao: false });
+    assert.equal(graph.aoTarget, null);
+    assert.equal(graph.bloomTargets[0].width, 320);
+    assert.equal(graph._bloomPasses[0].target === graph.bloomTargets[0], true);
+    assert.equal(graph.sceneTarget === sceneTarget && graph.distortionTarget === distortionTarget, true);
+  } finally { graph.dispose(); }
+});
+
+test('one static triangle covers all post draws and follows the active bloom targets', () => {
+  let target, source, draws = 0;
+  const renderer = {
+    isWebGLRenderer: true, capabilities: { isWebGL2: true }, autoClear: true,
+    setRenderTarget(next) { target = next; },
+    renderQuadPass(scene, camera) {
+      assert.equal(scene.matrixWorldAutoUpdate || camera.matrixWorldAutoUpdate || renderer.autoClear, false);
+      const { material, geometry } = scene.children[0];
+      assert.equal(geometry.index, null);
+      assert.deepEqual([...geometry.attributes.position.array], [-1,-1,0, 3,-1,0, -1,3,0]);
+      assert.deepEqual([...geometry.attributes.uv.array], [0,0, 2,0, 0,2]);
+      const u = material.uniforms;
+      assert.equal(u.tDiffuse.value === source.texture, true);
+      const spacing = source === graph.sceneTarget ? graph._firstBloomDivisor() / 2 : 1;
+      assert.deepEqual(u.uTexel.value.toArray(), [spacing / source.width, spacing / source.height]);
+      source = target;
+      draws++;
+    },
+  };
+  const graph = new SpaceRenderGraph(renderer, { ao: false, bloom: true, bloomStrength: 1 });
+  try {
+    for (const [w, h, bloomLevels] of [[1365, 767, 4], [1365, 767, 1], [1920, 1080, 3]]) {
+      graph.setSize(w, h, { bloomLevels });
+      draws = 0;
+      source = graph.sceneTarget;
+      assert.ok(graph._renderBloom());
+      assert.equal(draws, graph.bloomTargets.length * 2 - 1);
+      assert.equal(target === graph.bloomTargets[0], true);
+      assert.equal(renderer.autoClear, true);
+    }
+    let disposed = 0;
+    graph.quad.mesh.material.addEventListener('dispose', () => disposed++);
+    graph.dispose();
+    assert.equal(disposed, 1);
+  } finally {
+    if (graph.sceneTarget) graph.dispose();
+  }
+});
+
+test('only discard world depth when no later pass reads it', () => {
+  let bound, discards = 0;
+  const gl = {
+    FRAMEBUFFER: 0x8d40, DEPTH_ATTACHMENT: 0x8d00,
+    invalidateFramebuffer(buffer, attachments) {
+      assert.ok(bound === graph.sceneTarget);
+      assert.equal(buffer, this.FRAMEBUFFER);
+      assert.deepEqual(attachments, [this.DEPTH_ATTACHMENT]);
+      discards++;
+    },
+  };
+  const renderer = {
+    isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },
+    getRenderTarget: () => bound, setRenderTarget(next) { bound = next; },
+    getContext: () => gl, clear() {}, render() {},
+  };
+  const graph = new SpaceRenderGraph(renderer, { ao: false, packedHdr: 'off', bloomStrength: 1 });
+  const camera = new PerspectiveCamera(), scene = new Scene(), room = new Scene();
+  scene.add(room);
+  const hall = createHallShafts(scene, room, { x: 0, dir: 1, hx: 60, z: 0, doorHalfWidth: 8 }, 0, []);
+  const draw = expected => {
+    assert.ok(graph.render(scene, camera));
+    assert.equal(discards, expected);
+  };
+  try {
+    graph.setSize(801, 603);
+    draw(1);
+    hall.frame(0, camera, null, 0, 1, 1, false);
+    draw(1);
+    assert.ok(graph.bloomDownsampleMaterial.uniforms.tHallDepth.value === graph.depthTexture);
+    room.visible = false;
+    graph.setOptions({ ao: true });
+    draw(1);
+    graph.setOptions({ ao: false, bloom: false });
+    graph.attachAtmosphere({ active: true, setSize() {}, invalidateHistory() {}, render() {}, bindComposite() {} });
+    draw(1);
+    graph.atmosphere.active = false;
+    draw(2);
+    graph.sceneTarget.samples = 4;
+    draw(2);
+  } finally { hall.dispose(); graph.dispose(); }
 });
 
 function fixture({ ao, shadows, fail = false } = {}) {
@@ -311,7 +446,7 @@ test('native composite resolves edges once on Balanced and on High with or witho
     assert.equal(graph.casTarget, null);
     const { fragmentShader, uniforms } = graph.compositeMaterial;
     const main = fragmentShader.slice(fragmentShader.lastIndexOf('void main()'));
-    assert.match(main, /scene = sampleSpaceIllustratedSceneBounded\(tScene, uv, vec2\(1\.0\), edgeDetail\)/);
+    assert.match(main, /scene = sampleSpaceIllustratedSceneBounded\(tScene, uv, edgeDetail\)/);
     assert.equal(main.match(/\btScene\b/g).length, 1, 'only the illustrated resolve reads scene colour');
     assert.equal(main.match(/composeSpacePostPresentation\(/g).length, 1);
     const sharpen = main.indexOf('color + edgeDetail * uSharpen');
@@ -319,7 +454,12 @@ test('native composite resolves edges once on Balanced and on High with or witho
       'apply the shared detail after the colour transform and before photo grading');
     assert.ok(!('uSceneTexel' in uniforms));
 
-    graph.setOptions({ qualityPreset: 'high', packedHdr: 'off' });
+    graph.setOptions({ qualityPreset: 'high', packedHdr: 'off', ao: true });
+    for (const target of [graph.aoTarget, graph.aoBlurTarget]) {
+      assert.equal(target.texture.format, RedFormat);
+      assert.equal(target.texture.type, UnsignedByteType);
+      assert.deepEqual([target.width, target.height], [960, 540]);
+    }
     assert.equal(graph.render(scene, camera), true);
     assert.equal(graph.sceneTarget.texture.type, HalfFloatType);
     assert.equal(graph.sceneTarget.samples, 0);

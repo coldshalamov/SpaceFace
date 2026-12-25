@@ -177,9 +177,10 @@ function spawnLiveEntity(state, spec, helpers = null) {
   return entity;
 }
 
-function syncBodies(world, list) {
+function syncBodies(world, list, includeMachines = false) {
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
+    if (includeMachines && entity?.data?.reactiveMachine) syncMachine(world, entity, entity.data.reactiveMachine);
     const stamp = entity?.data?.reactiveMatter;
     if (!stamp || entity.alive === false) continue;
     const key = stamp.key ?? entity.id;
@@ -213,55 +214,53 @@ function syncBodies(world, list) {
   }
 }
 
-function syncMachines(world, list) {
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    const machine = entity?.data?.reactiveMachine;
-    if (!machine) continue;
-    const existing = world.machines.get(machine.key ?? entity.id);
-    if (!existing) {
-      addMachine(world, {
-        id: machine.key ?? entity.id,
-        bodyId: machine.key ?? entity.id,
-        x: entity.pos.x,
-        z: entity.pos.z,
-        strength: machine.strength,
-        fieldRadius: machine.fieldRadius,
-        polarity: machine.polarity,
-        anchored: true,
-        flipEvery: machine.flipEvery || 0,
-        enabled: machine.enabled !== false,
-      });
-    } else {
-      existing.x = entity.pos.x;
-      existing.z = entity.pos.z;
-    }
+function syncMachine(world, entity, machine) {
+  const existing = world.machines.get(machine.key ?? entity.id);
+  if (!existing) {
+    addMachine(world, {
+      id: machine.key ?? entity.id,
+      bodyId: machine.key ?? entity.id,
+      x: entity.pos.x,
+      z: entity.pos.z,
+      strength: machine.strength,
+      fieldRadius: machine.fieldRadius,
+      polarity: machine.polarity,
+      anchored: true,
+      flipEvery: machine.flipEvery || 0,
+      enabled: machine.enabled !== false,
+    });
+  } else {
+    existing.x = entity.pos.x;
+    existing.z = entity.pos.z;
   }
+}
+
+function ensureHitchBody(world, entity) {
+  if (!entity || entity.alive === false) return;
+  const key = entity.data?.reactiveMatter?.key ?? entity.id;
+  if (world.bodies.has(key)) return;
+  const body = spawnReactiveBody(world, { id: key, modelId: 'hauler', role: 'observer',
+    x: entity.pos.x, z: entity.pos.z, mass: entity.mass, radius: entity.radius, isPlayer: entity.isPlayer });
+  if (body) { body.mass = entity.mass; body.radius = entity.radius; }
 }
 
 function syncHitches(world, state) {
   const byId = attachmentMap(state);
-  for (const id of Object.keys(byId)) {
+  for (const id in byId) {
+    if (!Object.hasOwn(byId, id)) continue;
     const attachment = byId[id];
     if (!attachment) continue;
-    for (const entityId of [attachment.ownerId, attachment.targetId]) {
-      const entity = state.entities.get(entityId);
-      if (!entity || entity.alive === false) continue;
-      const key = entity.data?.reactiveMatter?.key ?? entity.id;
-      if (!world.bodies.has(key)) {
-        const body = spawnReactiveBody(world, { id: key, modelId: 'hauler', role: 'observer',
-          x: entity.pos.x, z: entity.pos.z, mass: entity.mass, radius: entity.radius, isPlayer: entity.isPlayer });
-        if (body) { body.mass = entity.mass; body.radius = entity.radius; }
-      }
-    }
+    const owner = state.entities.get(attachment.ownerId);
     const target = state.entities.get(attachment.targetId);
+    ensureHitchBody(world, owner);
+    ensureHitchBody(world, target);
     const lug = target && attachment.targetAnchorLocal && entityLocalPointToWorld(target, attachment.targetAnchorLocal);
     let hitch = world.hitches.get(id);
     if (!hitch) {
       hitch = addHitch(world, {
         id,
-        ownerId: state.entities.get(attachment.ownerId)?.data?.reactiveMatter?.key ?? attachment.ownerId,
-        targetId: state.entities.get(attachment.targetId)?.data?.reactiveMatter?.key ?? attachment.targetId,
+        ownerId: owner?.data?.reactiveMatter?.key ?? attachment.ownerId,
+        targetId: target?.data?.reactiveMatter?.key ?? attachment.targetId,
         rest: attachment.restLength,
         lugLocalX: attachment.lugLocalX || 0,
         lugLocalZ: attachment.lugLocalZ || 0,
@@ -280,23 +279,22 @@ function syncHitches(world, state) {
 
 function syncFields(world, fieldsPort) {
   const list = fieldsPort?.kernelList?.() || fieldsPort?.list?.() || [];
-  // Reuse the world's own array — applyHeat only reads it during the step, and the save
-  // snapshot copies row-by-row, so a fresh array per tick was pure GC churn.
+  // Material fields are scratch. The save snapshot copies them row by row.
   const fields = world.fields || (world.fields = []);
-  fields.length = 0;
+  let count = 0;
   for (let i = 0; i < list.length; i++) {
     const field = list[i];
     const thermal = field && field.thermal;
     if (!thermal || thermal.kind !== 'burn') continue;
-    fields.push({
-      id: field.id,
-      kind: 'thermal',
-      x: field.center ? field.center.x : 0,
-      z: field.center ? field.center.z : 0,
-      radius: field.radius,
-      heatPerSec: thermal.heatPerSecond || 0,
-    });
+    const row = fields[count++] ||= {};
+    row.id = field.id;
+    row.kind = 'thermal';
+    row.x = field.center ? field.center.x : 0;
+    row.z = field.center ? field.center.z : 0;
+    row.radius = field.radius;
+    row.heatPerSec = thermal.heatPerSecond || 0;
   }
+  fields.length = count;
 }
 
 function applyDemo(state, world, dt, owner) {
@@ -422,9 +420,14 @@ function ensureCounterpart(world, entity) {
   if (!body) body = spawnReactiveBody(world, { id: key, modelId: 'hauler', role: 'observer',
     x: entity.pos.x, z: entity.pos.z, isPlayer: entity.isPlayer });
   if (body && !entity.data?.reactiveMatter) {
-    Object.assign(body, { x: entity.pos.x, z: entity.pos.z, vx: entity.vel?.x || 0, vz: entity.vel?.z || 0,
-      mass: Math.max(0.25, entity.mass || 1), radius: entity.radius || 1,
-      anchored: entity.physicsBody?.dynamic === false, isPlayer: entity.isPlayer === true });
+    body.x = entity.pos.x;
+    body.z = entity.pos.z;
+    body.vx = entity.vel?.x || 0;
+    body.vz = entity.vel?.z || 0;
+    body.mass = Math.max(0.25, entity.mass || 1);
+    body.radius = entity.radius || 1;
+    body.anchored = entity.physicsBody?.dynamic === false;
+    body.isPlayer = entity.isPlayer === true;
   }
   return key;
 }
@@ -570,6 +573,7 @@ function adhesiveOrder(a, b) {
 // A gentle contact while polymers are aboard is the spray. A hard strike, a
 // distant contact, or an empty hold leaves the hull bare — a miss is not a status.
 function commitAdhesive(state, world, deposits, dt) {
+  if (!deposits.length) return stepAdhesive(world, dt);
   const notices = [];
   const rows = deposits.sort(adhesiveOrder);
   const seen = new Set();
@@ -627,10 +631,10 @@ export const reactiveMatter = {
     this._off = [];
     if (ctx.bus && typeof ctx.bus.on === 'function') {
       this._off.push(ctx.bus.on('physics:impact', (payload) => {
-      // Unrelated hull contacts must never evict a real fracture from the bounded queue.
-      const entities = this.state.entities;
-      if (!entities.get(payload?.aId)?.data?.reactiveMatter
-          && !entities.get(payload?.bId)?.data?.reactiveMatter) return;
+        // Unrelated hull contacts must never evict a real fracture from the bounded queue.
+        const entities = this.state.entities;
+        if (!entities.get(payload?.aId)?.data?.reactiveMatter
+            && !entities.get(payload?.bId)?.data?.reactiveMatter) return;
         const copy = copyImpact(payload);
         if (!copy) return;
         this.pending.push(copy);
@@ -661,7 +665,7 @@ export const reactiveMatter = {
       || state.entities.get(state.playerId)?.flags?.docked)) return null;
     this._place();
     const live = this._live.sync(state);
-    const world = ensureWorld(state || this.state);
+    const world = ensureWorld(state);
     const stepDt = dt > 0 ? dt : REACTIVE_DT;
     const owner = this.physicsPort || this.helpers.combatPhysics || this.registry?.physics || this.registry?.get?.('physics');
     if (this.helpers.reactiveMatterLab && owner && typeof owner.drainContactImpacts === 'function') {
@@ -671,8 +675,7 @@ export const reactiveMatter = {
         if (copy) this.pending.push(copy);
       }
     }
-    syncBodies(world, live.rows);
-    syncMachines(world, live.rows);
+    syncBodies(world, live.rows, true);
     syncHitches(world, state);
     syncFields(world, this.fieldsPort || this.registry?.fields || this.registry?.get?.('fields'));
     if (this.helpers.reactiveMatterLab) applyDemo(state, world, stepDt, owner);
@@ -685,7 +688,7 @@ export const reactiveMatter = {
       const row = pending[i];
       const a = state.entities.get(row.aId), b = state.entities.get(row.bId);
       if (!a?.data?.reactiveMatter && !b?.data?.reactiveMatter) continue;
-      if (!firstImpact(seen, row)) continue;
+      if (pendingCount > 1 && !firstImpact(seen, row)) continue;
       // copyImpact already made this private to the material step.
       row.aId = ensureCounterpart(world, a);
       row.bId = ensureCounterpart(world, b);
@@ -702,19 +705,26 @@ export const reactiveMatter = {
     if (pending.length === pendingCount) pending.length = 0;
     else pending.splice(0, pendingCount);
     const stepInput = this._stepInput;
-    stepInput.dt = stepDt; stepInput.contacts = contacts;
+    stepInput.dt = stepDt;
     const result = stepReactiveMatter(world, stepInput);
-    const adhesive = commitAdhesive(state, world, deposits, result.dt);
-    for (let i = 0; i < adhesive.impulses.length; i++) result.impulses.push(adhesive.impulses[i]);
-    for (let i = 0; i < adhesive.notices.length; i++) {
-      const notice = adhesive.notices[i];
-      this.bus?.emit?.('toast', { text: notice.text, kind: notice.kind, ttl: 4 });
+    const bag = world.adhesive;
+    if (deposits.length || bag?.coatings.size || bag?.bridges.size) {
+      const adhesive = commitAdhesive(state, world, deposits, result.dt);
+      for (let i = 0; i < adhesive.impulses.length; i++) result.impulses.push(adhesive.impulses[i]);
+      for (let i = 0; i < adhesive.notices.length; i++) {
+        const notice = adhesive.notices[i];
+        this.bus?.emit?.('toast', { text: notice.text, kind: notice.kind, ttl: 4 });
+      }
     }
     for (let i = 0; i < result.impulses.length; i++) queuePair(state, live, world, result.impulses[i], result.dt);
-    commitBodies(state, live, world);
-    const attachments = result.retargets.length && this.registry ? getCombatKernel(this.ctx).attachments : null;
-    commitRetargets(state, live, world, result, owner, attachments);
-    for (const key of result.reaped || []) {
+    // A sector can have saved material bodies without any live material actors.
+    // Split settlement adds all newborn shards to byKey before this write-back.
+    if (live.byKey.size || contacts.length) commitBodies(state, live, world);
+    if (result.retargets.length || result.towClears.length) {
+      const attachments = result.retargets.length && this.registry ? getCombatKernel(this.ctx).attachments : null;
+      commitRetargets(state, live, world, result, owner, attachments);
+    }
+    if (result.reaped?.length) for (const key of result.reaped) {
       const e = live.get(state, key);
       if (e?.data?.reactiveMatter?.runtime) this.helpers.removeEntity?.(e.id);
     }
@@ -735,8 +745,9 @@ export const reactiveMatter = {
     if (this.helpers.reactiveMatterLab || !this.helpers.spawnEntity || !sectorId) return;
     const kind = state.run?.kind;
     if (kind && kind !== 'adventure' && kind !== 'campaign') return;
+    if (this._sceneSector === sectorId) return;
     const habitat = reactiveHabitatFor(sectorId);
-    if (!habitat || this._sceneSector === sectorId) return;
+    if (!habitat) return;
     const live = this._live.sync(state);
     const world = ensureWorld(state);
     for (const row of habitat.bodies) {

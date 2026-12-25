@@ -6,11 +6,10 @@ import { attachmentBindsOccupant } from '../../combat/attachments.js';
 import { physicsBodyNativeReady } from '../../core/physicsAuthority.js';
 import { resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../../data/wreckClasses.js';
+import { finite, distXZOrInfinity } from '../../core/math.js';
 
 const OWNER = 'salvageOutfits';
 const TERMINAL = new Set(['delivered', 'extracted', 'destroyed', 'lost', 'mined', 'salvaged', 'departed', 'dead']);
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const speed = e => Math.hypot(finite(e?.vel?.x), finite(e?.vel?.z));
 const poolOf = value => Object.fromEntries(Object.entries(value || {}).filter(([id, n]) =>
   /^cmdty_[a-z0-9_]+$/.test(id) && Number.isSafeInteger(n) && n > 0));
@@ -364,7 +363,7 @@ export function createSalvageOutfitsPhysical(ctx) {
           z: target.pos.z + ux * (separation + 70) * side }
         : { x: target.pos.x + ux * separation, z: target.pos.z + uz * separation };
       steer(actor, aimPoint, target.vel, 10);
-      if (!detour && distance(actor.pos, target.pos) <= separation + 40
+      if (!detour && distXZOrInfinity(actor.pos, target.pos) <= separation + 40
         && Math.hypot(finite(actor.vel?.x) - finite(target.vel?.x), finite(actor.vel?.z) - finite(target.vel?.z)) <= 12) {
         const made = attachments().create({ defId: 'tether_standard', ownerId: actor.id,
           targetId: target.id, controlMode: 'npc_tow',
@@ -399,7 +398,7 @@ export function createSalvageOutfitsPhysical(ctx) {
     const prior = tows.get(actor);
     if (prior) {
       return prior.claimId === claimId && prior.target === target && prior.targetLife === target.occupantGeneration
-        && distance(prior.dest, dest) < 0.001
+        && distXZOrInfinity(prior.dest, dest) < 0.001
         ? { granted: true, duplicate: true, jobId: entry.job.id, claimId, targetId: target.id }
         : { granted: false, reason: 'crew_already_committed' };
     }
@@ -463,17 +462,17 @@ export function createSalvageOutfitsPhysical(ctx) {
     // The empty workboat takes the same thrust/brake path as its approach. Departure is
     // witnessed at the actual destination; distance or elapsed time never moves a body.
     steer(actor, dest, null, 24);
-    return { arrived: distance(actor.pos, dest) <= 42 && speed(actor) <= 8 };
+    return { arrived: distXZOrInfinity(actor.pos, dest) <= 42 && speed(actor) <= 8 };
   }
   function withinDelivery(actor, target, dest, radius = 65) {
     const reach = Math.max(1, finite(radius, 65));
-    return !!line(actor, target) && distance(actor.pos, dest) <= reach
-      && distance(target.pos, dest) <= reach && speed(actor) <= 12 && speed(target) <= 12;
+    return !!line(actor, target) && distXZOrInfinity(actor.pos, dest) <= reach
+      && distXZOrInfinity(target.pos, dest) <= reach && speed(actor) <= 12 && speed(target) <= 12;
   }
   function intake(meeting, record, entity) {
     if (!live(entity) || !owns(entity) || entity.data.worldRecordId !== record?.key
       || find(record.key) !== entity || entity.data.salvageOutfitMeetingId !== meeting?.id || !nativeReady(entity)
-      || distance(entity.pos, meeting.receiver) > 65 || speed(entity) > 12) {
+      || distXZOrInfinity(entity.pos, meeting.receiver) > 65 || speed(entity) > 12) {
       return { ok: false, reason: 'original_not_at_receiver' };
     }
     const pool = constrainPool(entity, record);

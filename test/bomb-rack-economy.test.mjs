@@ -202,24 +202,12 @@ test('a drop consumes one loaded unit; a dry rack refuses the verb and toasts on
   } finally { t.close(); }
 });
 
-test('dock-side restock refills fitted magazines for the yard fee; the socket weld extends once', () => {
+test('the socket weld is a one-time yard service', () => {
   const t = rackScenario({ credits: 10000 });
   try {
     t.dock();
     const rt = t.state.bombs;
-    rt.rack.cells[0].count = 1;
-    rt.stock.bomb_frag = 10;
-    const before = t.state.player.credits;
-    t.bus.emit('ui:restockBombRack', {});
-    assert.equal(rt.rack.cells[0].count, BOMB_DEFS.bomb_frag.magazine);
-    assert.equal(rt.stock.bomb_frag, 10 - (BOMB_DEFS.bomb_frag.magazine - 1));
-    assert.equal(t.state.player.credits, before - BOMB_RACK.restockFeeCr);
-    assert.ok(t.charges.some((c) => c.reason === 'service:ordnance_restock' && c.amount === BOMB_RACK.restockFeeCr));
-    // Full rack → no fee, no charge.
     const beforeFull = t.state.player.credits;
-    t.bus.emit('ui:restockBombRack', {});
-    assert.equal(t.state.player.credits, beforeFull);
-    // The socket weld is a one-time yard service.
     t.bus.emit('ui:upgradeBombRack', {});
     assert.equal(rt.rack.sockets, BOMB_RACK.socketsMax);
     assert.equal(rt.rack.cells.length, BOMB_RACK.socketsMax);

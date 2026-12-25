@@ -14,6 +14,7 @@
 // the COUPLING term (couplingScale scales a_effective DOWN with mass), never in the acceleration
 // cap. The cap (FIELD_MAX_ACCEL) is a separate safety bound on the summed total.
 
+import { finite, positive, clampNumber } from '../math.js';
 import {
   FIELD_KINDS,
   FIELD_COUPLING,
@@ -22,16 +23,6 @@ import {
 } from '../../data/fields.js';
 import { environmentResponse, isEnvironmentalBody } from '../physicalResponse.js';
 import { normalizeKilnbackThermalRecipe } from '../../data/kilnback.js';
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}
 
 function isKnownKind(kind) {
   return kind === FIELD_KINDS.WELL
@@ -127,7 +118,7 @@ function outerFalloff(field, r) {
   const R = field.radius;
   if (!(R > 0) || r >= R) return 0;
   const t = 1 - r / R; // 1 at center → 0 at edge
-  return Math.pow(clamp(t, 0, 1), field.falloff);
+  return Math.pow(clampNumber(t, 0, 1), field.falloff);
 }
 
 // Radial falloff scalar in [0,1]: 1 at the center, 0 at (and beyond) the radius. The exponent
@@ -143,7 +134,7 @@ export function fieldFalloff(field, r) {
   if (!(rIn > 0)) return outer;
   if (r <= rIn) return 0;
   const soft = field.innerSoft;
-  const gate = soft > 0 ? clamp((r - rIn) / soft, 0, 1) : 1;
+  const gate = soft > 0 ? clampNumber((r - rIn) / soft, 0, 1) : 1;
   return outer * gate;
 }
 
@@ -155,7 +146,7 @@ export function coneAngularGate(field, angleFromAxis) {
   if (a <= inner) return 1;
   if (soft <= 0 || a >= inner + soft) return 0;
   const t = 1 - (a - inner) / soft;
-  return clamp(t, 0, 1);
+  return clampNumber(t, 0, 1);
 }
 
 // Coupling scalar — the heavy-shrug contract. bodyProfile: { mass, type, fieldResponseMult }.
@@ -168,7 +159,7 @@ export function couplingScale(bodyProfile) {
   if (type === 'pickup') return FIELD_COUPLING.pickupCouple;
   const mass = positive(bodyProfile && bodyProfile.mass, 1);
   // Base mass-couple: 1 at/under refMass, falling off with mass, floored so a heavy still drifts.
-  const base = bodyProfile?.anchored ? 0.08 : isEnvironmentalBody(bodyProfile) ? environmentResponse(bodyProfile) : clamp(FIELD_COUPLING.refMass / Math.max(mass, FIELD_COUPLING.refMass), FIELD_COUPLING.minShipCouple, 1);
+  const base = bodyProfile?.anchored ? 0.08 : isEnvironmentalBody(bodyProfile) ? environmentResponse(bodyProfile) : clampNumber(FIELD_COUPLING.refMass / Math.max(mass, FIELD_COUPLING.refMass), FIELD_COUPLING.minShipCouple, 1);
   const response = Number.isFinite(bodyProfile && bodyProfile.fieldResponseMult)
     ? Math.max(0, bodyProfile.fieldResponseMult)
     : 1;
@@ -278,12 +269,13 @@ function hitchLockAcceleration(field, x, z, out) {
 // Power against that relative velocity is -c|u|^2, so a stationary medium cannot
 // add kinetic energy through drag alone. Pull and push stay the positional term.
 // `coefficient` overrides field.damping for the annular hold's interior snare.
-function viscosityAccel(field, vel, fall, coefficient = null) {
+function applyViscosity(out, field, vel, fall, coefficient, add) {
   const frame = field && field.frame;
   const ux = finite(vel && vel.x) - finite(frame && frame.x);
   const uz = finite(vel && vel.z) - finite(frame && frame.z);
-  const c = coefficient != null ? coefficient : field.damping;
-  return { x: -ux * c * fall, z: -uz * c * fall };
+  const x = -ux * coefficient * fall, z = -uz * coefficient * fall;
+  out.ax = add ? out.ax + x : x;
+  out.az = add ? out.az + z : z;
 }
 
 // Raw (pre-coupling) acceleration vector a single field applies at a world point. Writes into
@@ -352,7 +344,7 @@ export function fieldRawAcceleration(field, x, z, out, vel = null) {
     if (lat > halfW) return o;
     const alongFall = 1 - along / field.radius;
     const latFall = 1 - lat / halfW;
-    const sheetFall = Math.pow(clamp(alongFall * latFall, 0, 1), field.falloff);
+    const sheetFall = Math.pow(clampNumber(alongFall * latFall, 0, 1), field.falloff);
     if (sheetFall <= 0) return o;
     const a = field.strength * sheetFall;
     if (lat > 1e-4) {
@@ -371,9 +363,7 @@ export function fieldRawAcceleration(field, x, z, out, vel = null) {
     // settle on the ring instead of coasting through the hole onto the source collider.
     if (field.innerDamping > 0 && vel
         && (field.kind === FIELD_KINDS.WELL || field.kind === FIELD_KINDS.REPULSOR)) {
-      const drag = viscosityAccel(field, vel, outerFalloff(field, r), field.innerDamping);
-      o.ax = drag.x;
-      o.az = drag.z;
+      applyViscosity(o, field, vel, outerFalloff(field, r), field.innerDamping, false);
     }
     return o;
   }
@@ -396,29 +386,24 @@ export function fieldRawAcceleration(field, x, z, out, vel = null) {
     return o;
   }
 
-  // Radial well/repulsor. inward = toward center (well), outward = away (repulsor).
-  if (r < 1e-4) {
-    // At the exact center the radial bearing is undefined, but an authored snare's velocity drag is
-    // still well-defined. Plain wells/repulsors keep the old zero-force behavior.
-    if (field.damping > 0 && vel) {
-      const drag = viscosityAccel(field, vel, fall);
-      o.ax = drag.x;
-      o.az = drag.z;
-    }
-    return o;
+  return radialAccelerationInto(field, dx, dz, r, fall, vel, o);
+}
+
+// Both live force sampling and prediction use the same radial law. At the
+// center there is no radial bearing, but velocity damping still applies.
+export function radialAccelerationInto(field, dx, dz, r, fall, vel, out) {
+  const center = r < 1e-4;
+  if (center) {
+    out.ax = out.az = 0;
+  } else {
+    const inv = 1 / r;
+    const a = field.strength * fall;
+    const sign = field.kind === FIELD_KINDS.WELL ? -1 : 1;
+    out.ax = dx * inv * a * sign;
+    out.az = dz * inv * a * sign;
   }
-  const inv = 1 / r;
-  const ux = dx * inv, uz = dz * inv; // unit vector center → body
-  const a = field.strength * fall;
-  const sign = field.kind === FIELD_KINDS.WELL ? -1 : 1; // well pulls in, repulsor pushes out
-  o.ax = ux * a * sign;
-  o.az = uz * a * sign;
-  if (field.damping > 0 && vel) {
-    const drag = viscosityAccel(field, vel, fall);
-    o.ax += drag.x;
-    o.az += drag.z;
-  }
-  return o;
+  if (field.damping > 0 && vel) applyViscosity(out, field, vel, fall, field.damping, !center);
+  return out;
 }
 
 // ── Predictor corridor relevance (RELEASE-TRUTH C4) ─────────────────────────────────────────
@@ -447,7 +432,7 @@ export function fieldInfluenceRadius(field) {
 function segmentPointDistance(ax, az, bx, bz, px, pz) {
   const dx = bx - ax, dz = bz - az;
   const len2 = dx * dx + dz * dz;
-  const t = len2 > 1e-14 ? clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1) : 0;
+  const t = len2 > 1e-14 ? clampNumber(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1) : 0;
   const cx = ax + dx * t, cz = az + dz * t;
   return Math.hypot(px - cx, pz - cz);
 }
@@ -587,10 +572,10 @@ export function boundaryAcceleration(field, x, z, vel, profile, out) {
   if (!field || field.kind !== FIELD_KINDS.BOUNDARY || !(field.radius > 0)) return o;
   const dx = x - field.center.x;
   const dz = z - field.center.z;
-  if (Math.hypot(dx, dz) >= field.radius) return o;
+  const r = Math.hypot(dx, dz);
+  if (r >= field.radius) return o;
   const type = profile && profile.type;
   if (type === 'fauna' && field.strength > 0) {
-    const r = Math.hypot(dx, dz);
     if (r < 1e-4) return o;
     o.ax = (-dz / r) * field.strength;
     o.az = (dx / r) * field.strength;
@@ -606,51 +591,54 @@ export function boundaryAcceleration(field, x, z, vel, profile, out) {
   return o;
 }
 
-export function sampleFieldAcceleration(pos, vel, fields, simTime, bodyProfile, out, receipts) {
+// An optional subset collects a second, independently capped sum for
+// attribution. It contains field references selected at the start of a pass.
+export function sampleFieldAcceleration(pos, vel, fields, simTime, bodyProfile, out, receipts, subset) {
   const o = out || { ax: 0, az: 0 };
-  o.ax = 0; o.az = 0;
-  if (receipts) receipts.count = 0;
-  if (!pos || !Array.isArray(fields) || fields.length === 0) return o;
-  const profile = bodyProfile || DEFAULT_PROFILE;
-  const couple = couplingScale(profile);
-  const order = fieldSumOrder(fields);
-  const count = fields.length;
-  if (receipts) {
-    for (let n = 0; n < count; n++) {
-      const row = receipts.entries[n] || (receipts.entries[n] = {});
-      row.field = fields[order === null ? n : order[n]]; row.ax = 0; row.az = 0;
-    }
-    receipts.count = count;
-    // Do not retain retired fields in the scratch pool after the active set shrinks.
-    receipts.entries.length = count;
+  if (!pos || !Array.isArray(fields) || !fields.length) {
+    o.ax = o.az = 0;
+    if (receipts) receipts.count = 0;
+    if (subset) sampleFieldAcceleration(pos, vel, subset.fields, simTime, bodyProfile, subset);
+    return o;
   }
-  let sx = 0, sz = 0;
-  if (couple > 0) {
-    for (let n = 0; n < count; n++) {
-      const field = fields[order === null ? n : order[n]];
-      if (!fieldAffectsBody(field, profile)) continue;
+  const profile = bodyProfile || DEFAULT_PROFILE;
+  return sumFields(pos, vel, fields, fieldSumOrder(fields), profile, couplingScale(profile), o, receipts, subset);
+}
+
+function sumFields(pos, vel, fields, order, profile, couple, out, receipts, subset) {
+  const count = fields.length;
+  let sx = 0, sz = 0, cx = 0, cz = 0, matched = 0;
+  for (let n = 0; n < count; n++) {
+    const field = fields[order === null ? n : order[n]];
+    let ax = 0, az = 0;
+    if (couple > 0 && fieldAffectsBody(field, profile)) {
       if (field.kind === FIELD_KINDS.BOUNDARY) {
         boundaryAcceleration(field, pos.x, pos.z, vel, profile, _rawScratch);
-        sx += _rawScratch.ax;
-        sz += _rawScratch.az;
-        if (receipts) {
-          receipts.entries[n].ax = _rawScratch.ax;
-          receipts.entries[n].az = _rawScratch.az;
-        }
-        continue;
+        ax = _rawScratch.ax;
+        az = _rawScratch.az;
+      } else {
+        fieldRawAcceleration(field, pos.x, pos.z, _rawScratch, vel);
+        // Conveyors push every mass equally. Other fields keep the mass shrug.
+        const scale = field.kind === FIELD_KINDS.LANE ? 1 : couple;
+        ax = _rawScratch.ax * scale;
+        az = _rawScratch.az * scale;
       }
-      fieldRawAcceleration(field, pos.x, pos.z, _rawScratch, vel);
-      // A lane hands the same push to cargo and a pilot. Other fields keep the
-      // mass shrug. Multiplying here is the same sum as scaling the total.
-      const scale = field.kind === FIELD_KINDS.LANE ? 1 : couple;
-      sx += _rawScratch.ax * scale;
-      sz += _rawScratch.az * scale;
-      if (receipts) {
-        receipts.entries[n].ax = _rawScratch.ax * scale;
-        receipts.entries[n].az = _rawScratch.az * scale;
-      }
+      sx += ax;
+      sz += az;
+    }
+    if (subset && matched < subset.fields.length && field === subset.fields[matched]) {
+      matched++;
+      cx += ax;
+      cz += az;
+    }
+    if (receipts) {
+      const row = receipts.entries[n] ||= {};
+      row.field = field;
+      row.ax = ax;
+      row.az = az;
     }
   }
+  if (receipts) receipts.count = receipts.entries.length = count;
   // PQ-147.02 — hitch lock is a frame lock. It does not shrug with boost or mass.
   if (profile.hitchedTo != null) {
     const hitchId = String(profile.hitchedTo);
@@ -667,12 +655,25 @@ export function sampleFieldAcceleration(pos, vel, fields, simTime, bodyProfile, 
       }
     }
   }
-  const mag = Math.hypot(sx, sz);
-  if (mag > FIELD_MAX_ACCEL) {
-    const k = FIELD_MAX_ACCEL / mag;
-    sx *= k; sz *= k;
-    if (receipts) for (let n = 0; n < receipts.count; n++) {
-      receipts.entries[n].ax *= k; receipts.entries[n].az *= k;
+  if (subset) {
+    // Registry order also orders every subsequence. For unsorted external
+    // callers, changed membership or a frame lock, take the independent path.
+    if (matched === subset.fields.length && profile.hitchedTo == null) clampFieldSum(subset, cx, cz);
+    else sampleFieldAcceleration(pos, vel, subset.fields, 0, profile, subset);
+  }
+  return clampFieldSum(out, sx, sz, receipts);
+}
+
+export function clampFieldSum(o, sx, sz, receipts) {
+  // Reject only sums safely below the cap. Preserve hypot at the boundary.
+  if (!(sx * sx + sz * sz < FIELD_MAX_ACCEL * FIELD_MAX_ACCEL * 0.999999)) {
+    const mag = Math.hypot(sx, sz);
+    if (mag > FIELD_MAX_ACCEL) {
+      const k = FIELD_MAX_ACCEL / mag;
+      sx *= k; sz *= k;
+      if (receipts) for (let n = 0; n < receipts.count; n++) {
+        receipts.entries[n].ax *= k; receipts.entries[n].az *= k;
+      }
     }
   }
   o.ax = sx; o.az = sz;
@@ -710,15 +711,16 @@ export function projectFieldTrajectory(pos, vel, fields, bodyProfile, opts = {})
   const aimVx = finite(opts.aimVel && opts.aimVel.x);
   const aimVz = finite(opts.aimVel && opts.aimVel.z);
   const hitRadius = Math.max(0, finite(opts.hitRadius, 0));
-  const simTime = finite(opts.simTime, 0);
+  const list = Array.isArray(fields) ? fields : [];
   const profile = bodyProfile || DEFAULT_PROFILE;
+  const order = fieldSumOrder(list), couple = couplingScale(profile);
   let px = finite(pos && pos.x), pz = finite(pos && pos.z);
   let vx = finite(vel && vel.x), vz = finite(vel && vel.z);
   const points = [{ x: px, z: pz }];
   let cX = px, cZ = pz, cDist = Infinity, cT = 0, hit = false, hitT = -1;
   for (let i = 1; i <= steps; i++) {
     _projP.x = px; _projP.z = pz; _projV.x = vx; _projV.z = vz;
-    sampleFieldAcceleration(_projP, _projV, fields, simTime, profile, _projA);
+    sumFields(_projP, _projV, list, order, profile, couple, _projA);
     vx += _projA.ax * dt; vz += _projA.az * dt;
     px += vx * dt; pz += vz * dt;
     points.push({ x: px, z: pz });
@@ -749,6 +751,7 @@ export function integrateFieldEscape(pos, vel, fields, bodyProfile, opts = {}) {
   const steps = Math.max(1, Math.min(1200, Math.ceil(maxTimeS / dt)));
   const list = Array.isArray(fields) ? fields : [];
   const profile = bodyProfile || DEFAULT_PROFILE;
+  const order = fieldSumOrder(list), couple = couplingScale(profile);
   let px = finite(pos && pos.x);
   let pz = finite(pos && pos.z);
   let vx = finite(vel && vel.x);
@@ -758,7 +761,7 @@ export function integrateFieldEscape(pos, vel, fields, bodyProfile, opts = {}) {
     _escP.z = pz;
     _escV.x = vx;
     _escV.z = vz;
-    sampleFieldAcceleration(_escP, _escV, list, 0, profile, _escA);
+    sumFields(_escP, _escV, list, order, profile, couple, _escA);
     vx += (_escA.ax + extraX) * dt;
     vz += (_escA.az + extraZ) * dt;
     px += vx * dt;

@@ -6,6 +6,7 @@ import { resolvePersona } from './personas.js';
 import { readIronMawMouth } from '../../combat/capitalBossGeometry.js';
 import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
+import { clampNumber, distXZDefaulted } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
 const HOSTILE_TYPES = new Set(['ship', 'drone']);
@@ -22,14 +23,6 @@ function wrapAngle(a) {
   while (a > Math.PI) a -= TAU;
   while (a < -Math.PI) a += TAU;
   return a;
-}
-
-function clamp(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
 }
 
 function speedOf(e) {
@@ -71,7 +64,7 @@ function liveDetonator(snapshot, player) {
   let bestScore = Infinity;
   for (const hostile of snapshot.hostiles || []) {
     if (hostile?.detonator !== true || !hostile.pos) continue;
-    const d = dist(hostile.pos, player.pos);
+    const d = distXZDefaulted(hostile.pos, player.pos);
     const score = d + Math.min(240, speedOf(hostile)) * 2;
     if (score < bestScore) { bestScore = score; best = hostile; }
   }
@@ -159,7 +152,7 @@ function nearest(list, from, filter = null) {
   let bestD = Infinity;
   for (const e of list || []) {
     if (filter && !filter(e)) continue;
-    const d = dist(e.pos, from);
+    const d = distXZDefaulted(e.pos, from);
     if (d < bestD) { bestD = d; best = e; }
   }
   return best ? { entity: best, distance: bestD } : null;
@@ -176,7 +169,7 @@ function incomingThreat(player, projectiles) {
     const vz = (shot.vel.z || 0) - (player.vel.z || 0);
     const vv = vx * vx + vz * vz;
     if (vv <= 1) continue;
-    const t = clamp(-(rx * vx + rz * vz) / vv, 0, 2.2);
+    const t = clampNumber(-(rx * vx + rz * vz) / vv, 0, 2.2);
     if (t <= 0 || t > 2.2) continue;
     const miss = Math.hypot(rx + vx * t, rz + vz * t);
     const dangerRadius = (player.radius || 12) + 30;
@@ -230,7 +223,7 @@ function throwableRock(snapshot, player) {
   let bestScore = -Infinity;
   for (const rock of snapshot.rocks || []) {
     if (!rock?.pos) continue;
-    const d = dist(rock.pos, player.pos);
+    const d = distXZDefaulted(rock.pos, player.pos);
     if (d > LATCH_REACH_WU) continue;
     const typeBias = rock.type === 'wreck' ? 180 : rock.type === 'payload' ? 150 : rock.type === 'asteroid' ? 80 : -60;
     const sizeBias = (Number.isFinite(rock.radius) ? rock.radius : 8) * 5;
@@ -246,7 +239,7 @@ function throwableRock(snapshot, player) {
  * `target` is inside throw reach of the pilot. Otherwise the pilot fights.
  */
 function hammerBillet(snapshot, player, target) {
-  if (!target?.pos || dist(target.pos, player.pos) - (target.radius || 0) > HAMMER_THROW_REACH_WU) return null;
+  if (!target?.pos || distXZDefaulted(target.pos, player.pos) - (target.radius || 0) > HAMMER_THROW_REACH_WU) return null;
   const near = nearest(snapshot.billets, player.pos);
   return near && near.distance <= LATCH_REACH_WU ? near.entity : null;
 }
@@ -256,10 +249,10 @@ function navRock(snapshot, player) {
   let body = visibleBody(snapshot, snapshot.nav.targetEntityId);
   if (!body?.pos || !ROCK_TYPES.has(body.type)) {
     body = nearest(snapshot.rocks, { x: snapshot.nav.x, z: snapshot.nav.z })?.entity || null;
-    if (!body?.pos || dist(body.pos, snapshot.nav) > 90) return null;
+    if (!body?.pos || distXZDefaulted(body.pos, snapshot.nav) > 90) return null;
   }
   if (!ROCK_TYPES.has(body.type)) return null;
-  return dist(body.pos, player.pos) <= 420 ? body : null;
+  return distXZDefaulted(body.pos, player.pos) <= 420 ? body : null;
 }
 
 export class PilotBot {
@@ -318,7 +311,7 @@ export class PilotBot {
     let best = null;
     let bestScore = -Infinity;
     for (const h of snapshot.hostiles) {
-      const d = dist(h.pos, player.pos);
+      const d = distXZDefaulted(h.pos, player.pos);
       const hullFrac = h.hull != null && h.hullMax ? h.hull / Math.max(1, h.hullMax) : 1;
       const closeScore = 1 / Math.max(40, d);
       const finishScore = (1 - hullFrac) * woundedBias * 0.012;
@@ -407,7 +400,7 @@ export class PilotBot {
     else if (Math.abs(err) > 2.55) keys.add('KeyS');
     const speed = speedOf(p);
     if (!target && speed < 8) keys.add('KeyW');
-    if (target && dist(target.pos, p.pos) < 85 && speed > 80 && persona.id !== 'bruiser') keys.add('KeyX');
+    if (target && distXZDefaulted(target.pos, p.pos) < 85 && speed > 80 && persona.id !== 'bruiser') keys.add('KeyX');
     return { keys, moveNote, desiredAngle, angleError: err };
   }
 
@@ -415,7 +408,7 @@ export class PilotBot {
     const p = this.persona;
     if (!target || snapshot.tick < this.nextPowerTick) return null;
     if (this.rng() > p.powerUse) return null;
-    const d = dist(target.pos, snapshot.player.pos);
+    const d = distXZDefaulted(target.pos, snapshot.player.pos);
     const choices = [];
     if (d < 390) choices.push(['Digit2', 'casting SHOVE at', 'shove']);
     if (d < 460) choices.push(['Digit1', 'casting PULL on', 'pull']);
@@ -529,7 +522,7 @@ export class PilotBot {
         this.ropeManualThrowTick = snapshot.tick + (capitalTarget ? 270 : 170);
       }
       const payloadName = payload ? entityName(payload) : 'the line payload';
-      const payloadDistance = payload?.pos ? dist(payload.pos, player.pos) : Infinity;
+      const payloadDistance = payload?.pos ? distXZDefaulted(payload.pos, player.pos) : Infinity;
       const holdForSwing = !feedingMaw || payloadDistance > 100;
       const aim = feedingMaw && mouth
         ? { x: mouth.x, z: mouth.z }
@@ -556,7 +549,7 @@ export class PilotBot {
       }
       this.ropePhase = 'ready';
       const { throwAimPoint, throwImpactTime } = snapshot.hud;
-      const mouthReady = mouth?.bossId === target.id && throwAimPoint && dist(throwAimPoint, mouth) <= mouth.radius
+      const mouthReady = mouth?.bossId === target.id && throwAimPoint && distXZDefaulted(throwAimPoint, mouth) <= mouth.radius
         && (mouth.remainingS == null || (Number.isFinite(throwImpactTime) && throwImpactTime < mouth.remainingS));
       const windowOpen = snapshot.hud.throwWindowOpen === true && (ironMaw && !hammer ? mouthReady
         : snapshot.hud.throwAimTargetId == null || snapshot.hud.throwAimTargetId === struck.id);

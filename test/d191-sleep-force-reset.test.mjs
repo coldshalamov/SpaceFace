@@ -4,6 +4,7 @@ import test from 'node:test';
 import { queuePhysicsImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
+import { CONTROL_FORCE } from '../src/core/physics/bodyRecord.js';
 import { POST_P_DIRTY } from '../src/core/physicsBodyTable.js';
 
 const DT = 1 / 60;
@@ -52,7 +53,7 @@ test('D191: idle can-sleep bodies actually reach island sleep and stay asleep', 
     // the deferred clear must not wake it (the flag survives until the body is awake
     // and reaches the reset line again).
     rec.body.addForce({ x: 40, y: 0, z: 0 }, false);
-    rec._forcesDirty = true;
+    rec._forcesDirty = CONTROL_FORCE;
     owner.step(DT, sleptTick + 62);
     assert.equal(rec.body.isSleeping(), true, 'pending accumulator clearing never wakes');
 
@@ -112,24 +113,41 @@ test('D191: clean accumulators no longer pay two WASM resets per eligible record
     const rock = dormantRock(1, 0);
     const entities = [rock];
     owner.syncFromEntities(entities);
-    owner.step(DT, 0); // first step clears the post-creation _forcesDirty marker
+    owner.step(DT, 0);
     const rec = owner.records.get(rock.id);
-    let resets = 0;
+    const resets = [];
     const resetForces = rec.body.resetForces.bind(rec.body);
     const resetTorques = rec.body.resetTorques.bind(rec.body);
-    rec.body.resetForces = wake => { resets++; return resetForces(wake); };
-    rec.body.resetTorques = wake => { resets++; return resetTorques(wake); };
+    rec.body.resetForces = wake => { resets.push(['force', wake]); return resetForces(wake); };
+    rec.body.resetTorques = wake => { resets.push(['torque', wake]); return resetTorques(wake); };
 
     // Old code called both every tick for every sleep-eligible body; the narrowed check
     // only calls them when a real addForce/addTorque landed since the last reset.
     for (let t = 1; t <= 60; t++) owner.step(DT, t);
-    assert.equal(resets, 0, 'an idle body with zeroed accumulators performs zero resets');
+    assert.equal(resets.length, 0, 'an idle body with zeroed accumulators performs zero resets');
 
     // A real force write re-arms exactly one clear on the following tick.
     writePhysicsControl(rock, { force: { x: 480, z: 0 }, maxSpeed: 100 });
     owner.step(DT, 61);
     owner.step(DT, 62);
-    assert.equal(resets, 2, 'a dirtied accumulator is cleared exactly once');
+    assert.deepEqual(resets, [['force', false]]);
+    assert.equal(rec.body.userForce().x, 0);
+
+    resets.length = 0;
+    writePhysicsControl(rock, { torque: { y: 96 }, maxSpeed: 100 });
+    owner.step(DT, 63);
+    assert.equal(rec.body.userTorque().y, -96);
+    owner.step(DT, 64);
+    assert.deepEqual(resets, [['torque', false]]);
+    assert.equal(rec.body.userTorque().y, 0);
+
+    resets.length = 0;
+    writePhysicsControl(rock, { force: { x: 480, z: 0 }, torque: { y: 96 }, maxSpeed: 100 });
+    owner.step(DT, 65);
+    owner.step(DT, 66);
+    assert.deepEqual(resets, [['force', false], ['torque', false]]);
+    assert.equal(rec.body.userForce().x, 0);
+    assert.equal(rec.body.userTorque().y, 0);
   } finally { owner.dispose(); }
 });
 

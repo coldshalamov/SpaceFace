@@ -28,6 +28,7 @@ import { stackEvenly } from './hullSchematic.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { loadHullPosterManifest } from '../ship/hullPoster.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-help-rig-style';
 let rigSeq = 0;
@@ -37,7 +38,6 @@ const BONE = '236 230 216';
 const HOT = '248 244 234';
 const ICE = '143 203 255';
 const LABEL = 'font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650; font-weight:650; text-transform:uppercase;';
-const f = (n) => Math.round(n * 100) / 100;
 
 // Plan-render marks (normalised in the published 1024² top image, nose up) when the manifest is not
 // loaded yet or a hull has no entry: the Kestrel's, the starter every new pilot flies.
@@ -98,7 +98,7 @@ export function rigParts(marks, hullId = 'ship_kestrel') {
   };
 }
 
-const CSS = `
+const buildStyles = () => `
 .orr-hrig { position:relative; width:100%; height:100%; min-height:260px; isolation:isolate; user-select:none; -webkit-user-select:none; }
 .orr-hrig.is-off > :not(.orr-hrig__foot) { display:none; }
 .orr-hrig__pool { position:absolute; pointer-events:none; border-radius:50%; z-index:0;
@@ -337,7 +337,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
   };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-hrig', 'is-off');
 
   const pool = doc.createElement('i'); pool.className = 'orr-hrig__pool';
@@ -519,7 +519,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
     pad.root.setAttribute('width', padW);
     pad.root.setAttribute('height', padH);
     // the pad's lettering stays at 12px on screen whatever the drawing's scale
-    pad.root.style.setProperty('--orr-pad-fs', `${f(12.5 * 308 / padW)}px`);
+    pad.root.style.setProperty('--orr-pad-fs', `${round2(12.5 * 308 / padW)}px`);
     const footH = device === 'pad' && !hosted ? padH + 6 : 42;
     const top = small ? 4 : 10;
     const availH = H - footH - top - (small ? 8 : 18);
@@ -555,18 +555,18 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
 
     // pool, floor, hull
     const poolD = S * 1.52;
-    Object.assign(pool.style, { left: `${f(cx - poolD / 2)}px`, top: `${f(cy - poolD / 2)}px`, width: `${f(poolD)}px`, height: `${f(poolD)}px` });
+    Object.assign(pool.style, { left: `${round2(cx - poolD / 2)}px`, top: `${round2(cy - poolD / 2)}px`, width: `${round2(poolD)}px`, height: `${round2(poolD)}px` });
     const floorD = S * 0.9;
-    Object.assign(floor.style, { left: `${f(cx - floorD / 2)}px`, top: `${f(cy - floorD / 2)}px`, width: `${f(floorD)}px`, height: `${f(floorD)}px` });
+    Object.assign(floor.style, { left: `${round2(cx - floorD / 2)}px`, top: `${round2(cy - floorD / 2)}px`, width: `${round2(floorD)}px`, height: `${round2(floorD)}px` });
     const url = hullPosterUrl(hullId, 'top');
     if (hull.getAttribute('src') !== url) hull.src = url;
-    Object.assign(hull.style, { left: `${f(x0)}px`, top: `${f(y0)}px`, width: `${f(S)}px`, height: `${f(S)}px` });
+    Object.assign(hull.style, { left: `${round2(x0)}px`, top: `${round2(y0)}px`, width: `${round2(S)}px`, height: `${round2(S)}px` });
     // the ghost that swings through a turn is the hull's rim of light (cut from the render's own alpha,
     // assets/ui/generated/help/rim), in the render's frame; the hull's texture is never lightened
     const rim = RIM_HULLS.has(hullId) ? `${RIM_ROOT}${hullId}.rim.webp` : '';
     if (rim && ghost.getAttribute('src') !== rim) ghost.src = rim;
     ghost.hidden = !rim;
-    Object.assign(ghost.style, { left: `${f(x0)}px`, top: `${f(y0)}px`, width: `${f(S)}px`, height: `${f(S)}px` });
+    Object.assign(ghost.style, { left: `${round2(x0)}px`, top: `${round2(y0)}px`, width: `${round2(S)}px`, height: `${round2(S)}px` });
     const arriveNow = !arrived && !reducedMotion();
     const rise = (node, delay) => { if (arriveNow) { node.classList.add('orr-hrig__rise'); node.style.setProperty('--orr-delay', `${delay}ms`); } return node; };
 
@@ -574,7 +574,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
     under.setAttribute('viewBox', `0 0 ${W} ${H}`);
     over.setAttribute('viewBox', `0 0 ${W} ${H}`);
     under.textContent = '';
-    const berth = svg('g', { class: arriveNow ? 'orr-hrig__spin' : '', style: `transform-origin:${f(cx)}px ${f(cy)}px` });
+    const berth = svg('g', { class: arriveNow ? 'orr-hrig__spin' : '', style: `transform-origin:${round2(cx)}px ${round2(cy)}px` });
     berth.appendChild(svg('path', { d: arcD(cx, cy, Rb, 0, 360), class: 'orr-hrig__band', 'stroke-width': bandW }));
     // ticks cut through the band (dark notches), majors every 30 degrees also lit outside it
     berth.appendChild(svg('path', { d: ticksD(cx, cy, Rout, 72, { len: bandW, inward: true }), class: 'orr-hrig__notch', 'stroke-width': 1.6 }));
@@ -594,7 +594,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
     berth.appendChild(bandText);
     under.appendChild(berth);
     // an outer scale that drifts, and the berth's inner cradle ticks
-    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${f(cx)}px ${f(cy)}px; --orr-drift-s:840s` });
+    const drift = svg('g', { class: 'orr-drift', style: `transform-origin:${round2(cx)}px ${round2(cy)}px; --orr-drift-s:840s` });
     drift.appendChild(svg('path', { d: ticksD(cx, cy, Rout + (small ? 14 : 20), 120, { len: 3, major: 10, majorLen: 7, inward: true }), class: 'orr-hrig__tick', style: 'stroke:rgb(236 230 216 / .34)' }));
     under.appendChild(rise(drift, 120));
     under.appendChild(svg('path', { d: ticksD(cx, cy, Rin - 3, 36, { len: 4, major: 3, majorLen: 8, inward: true }), class: 'orr-hrig__tick', style: 'stroke:rgb(236 230 216 / .3)' }));
@@ -627,8 +627,8 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
         const dyNear = Math.max(0, Math.abs(y + heights[i] / 2 - cy) - heights[i] / 2);
         const reach = Math.sqrt(Math.max(0, Rst * Rst - Math.min(dyNear, Rst * 0.98) ** 2));
         const left = side === 'L' ? cx - reach - w : cx + reach;
-        el.style.left = `${f(left)}px`;
-        el.style.top = `${f(y)}px`;
+        el.style.left = `${round2(left)}px`;
+        el.style.top = `${round2(y)}px`;
         rise(el, 240 + i * 34);
         // the leader leaves the station at its glyph's inner edge
         const glyph = el.querySelector(device === 'pad' ? '.orr-hrig__pad' : '.orr-hrig__kb');
@@ -690,8 +690,8 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       const dy = Math.max(-lim, Math.min(lim, a.ay - cy));
       const rx = cx + a.side * Math.sqrt(Math.max(0, (Rout + 6) * (Rout + 6) - dy * dy));
       const ry = cy + dy;
-      const d = `M ${f(a.ax)} ${f(a.ay)} L ${f(rx)} ${f(ry)} L ${f(px)} ${f(py)}`;
-      const inner = `M ${f(rx)} ${f(ry)} L ${f(px)} ${f(py)}`;
+      const d = `M ${round2(a.ax)} ${round2(a.ay)} L ${round2(rx)} ${round2(ry)} L ${round2(px)} ${round2(py)}`;
+      const inner = `M ${round2(rx)} ${round2(ry)} L ${round2(px)} ${round2(py)}`;
       halos.appendChild(svg('path', { d: inner, class: 'orr-hrig__halo' }));
       const band = svg('path', { d, class: 'orr-hrig__lead-band' });
       const core = svg('path', { d, class: 'orr-hrig__lead' });
@@ -707,8 +707,8 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       leads.set(a.spec.id, { band, core, beam, bloom, gate });
       const g = svg('g', { class: 'orr-hrig__mark' });
       const r = small ? 3.5 : 5.4;
-      g.appendChild(svg('circle', { cx: f(px), cy: f(py), r, class: 'orr-hrig__mark-ring' }));
-      g.appendChild(svg('circle', { cx: f(px), cy: f(py), r: r * 0.42, class: 'orr-hrig__mark-core' }));
+      g.appendChild(svg('circle', { cx: round2(px), cy: round2(py), r, class: 'orr-hrig__mark-ring' }));
+      g.appendChild(svg('circle', { cx: round2(px), cy: round2(py), r: r * 0.42, class: 'orr-hrig__mark-core' }));
       marksG.appendChild(rise(g, 420));
       markEls.set(a.spec.id, g);
     }
@@ -723,7 +723,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
     const plume = (g, x, y, deg, len, half, { core = true } = {}) => {
       const id = `orr-hrig-pl-${uid}-${++plumeSeq}`;
       const [tx, ty] = polar(x, y, len, deg);
-      const grad = svg('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: f(x), y1: f(y), x2: f(tx), y2: f(ty) });
+      const grad = svg('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: round2(x), y1: round2(y), x2: round2(tx), y2: round2(ty) });
       grad.appendChild(svg('stop', { offset: '0', 'stop-color': 'rgb(248 252 255)', 'stop-opacity': '.95' }));
       grad.appendChild(svg('stop', { offset: '.22', 'stop-color': `rgb(${ICE})`, 'stop-opacity': '.62' }));
       grad.appendChild(svg('stop', { offset: '.7', 'stop-color': `rgb(${ICE})`, 'stop-opacity': '.2' }));
@@ -733,10 +733,10 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       const [bx, by] = polar(x, y, half, deg + 90);
       const [m1x, m1y] = polar(ax, ay, len * 0.42, deg);
       const [m2x, m2y] = polar(bx, by, len * 0.42, deg);
-      g.appendChild(svg('path', { d: `M ${f(ax)} ${f(ay)} Q ${f(m1x)} ${f(m1y)} ${f(tx)} ${f(ty)} Q ${f(m2x)} ${f(m2y)} ${f(bx)} ${f(by)} Z`, fill: `url(#${id})` }));
+      g.appendChild(svg('path', { d: `M ${round2(ax)} ${round2(ay)} Q ${round2(m1x)} ${round2(m1y)} ${round2(tx)} ${round2(ty)} Q ${round2(m2x)} ${round2(m2y)} ${round2(bx)} ${round2(by)} Z`, fill: `url(#${id})` }));
       if (core) {
         const [cx2, cy2] = polar(x, y, len * 0.62, deg);
-        g.appendChild(svg('path', { d: `M ${f(x)} ${f(y)} L ${f(cx2)} ${f(cy2)}`, stroke: `url(#${id})`, 'stroke-width': Math.max(2, half * 0.24), 'stroke-linecap': 'round', fill: 'none' }));
+        g.appendChild(svg('path', { d: `M ${round2(x)} ${round2(y)} L ${round2(cx2)} ${round2(cy2)}`, stroke: `url(#${id})`, 'stroke-width': Math.max(2, half * 0.24), 'stroke-linecap': 'round', fill: 'none' }));
       }
       return g;
     };
@@ -749,7 +749,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       const [bx, by] = at(P.bloom);
       plume(fxGroup('bloom', plumeLayer), bx, by, 180, S * 0.44, S * 0.046);
       const ring = fxGroup('bloom');
-      ring.appendChild(svg('circle', { cx: f(bx), cy: f(by), r: S * 0.05, class: 'orr-hrig__fx-ring orr-hrig__pulse' }));
+      ring.appendChild(svg('circle', { cx: round2(bx), cy: round2(by), r: S * 0.05, class: 'orr-hrig__fx-ring orr-hrig__pulse' }));
       // brake: the drive clamps -- two arcs close round the nozzle
       const b = fxGroup('brake');
       const rr = S * 0.06;
@@ -774,7 +774,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       const [hx, hy] = polar(cx, cy, r, a1);
       const [bx1, by1] = polar(cx, cy, r - 7, a1 - sign * 5);
       const [bx2, by2] = polar(cx, cy, r + 7, a1 - sign * 5);
-      g.appendChild(svg('path', { d: `M ${f(bx1)} ${f(by1)} L ${f(hx)} ${f(hy)} L ${f(bx2)} ${f(by2)}`, class: 'orr-hrig__fx-line' }));
+      g.appendChild(svg('path', { d: `M ${round2(bx1)} ${round2(by1)} L ${round2(hx)} ${round2(hy)} L ${round2(bx2)} ${round2(by2)}`, class: 'orr-hrig__fx-line' }));
     }
     // lateral: the flank thruster fires outward
     {
@@ -791,7 +791,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       const stop = cy - Rin + 8;
       const reach = Math.max(0, Math.min(S * 0.11, wy - 8 - stop));
       for (const off of reach < 6 ? [] : [-S * 0.014, S * 0.014]) {
-        const d = `M ${f(wx + off)} ${f(wy - 8)} L ${f(wx + off)} ${f(wy - 8 - reach)}`;
+        const d = `M ${round2(wx + off)} ${round2(wy - 8)} L ${round2(wx + off)} ${round2(wy - 8 - reach)}`;
         g.appendChild(svg('path', { d, class: 'orr-hrig__fx-bloom', style: 'stroke-width:6px' }));
         g.appendChild(svg('path', { d, class: 'orr-hrig__fx-line orr-hrig__fx-draw', pathLength: 1, style: 'stroke-width:2px' }));
       }
@@ -802,8 +802,8 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       const g = fxGroup('mine');
       const reach = my - (cy - Rin) + 2;
       const spread = S * 0.05;
-      g.appendChild(svg('path', { d: `M ${f(mx)} ${f(my)} L ${f(mx - spread)} ${f(my - reach)} L ${f(mx + spread)} ${f(my - reach)} Z`, class: 'orr-hrig__fx-fill' }));
-      const d = `M ${f(mx)} ${f(my)} L ${f(mx)} ${f(my - reach)}`;
+      g.appendChild(svg('path', { d: `M ${round2(mx)} ${round2(my)} L ${round2(mx - spread)} ${round2(my - reach)} L ${round2(mx + spread)} ${round2(my - reach)} Z`, class: 'orr-hrig__fx-fill' }));
+      const d = `M ${round2(mx)} ${round2(my)} L ${round2(mx)} ${round2(my - reach)}`;
       g.appendChild(svg('path', { d, class: 'orr-hrig__fx-bloom' }));
       g.appendChild(svg('path', { d, class: 'orr-hrig__fx-line orr-hrig__fx-draw', pathLength: 1, style: 'stroke-dasharray:4 5' }));
     }
@@ -814,11 +814,11 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       const [ex, ey] = polar(cx, cy, Rout + (small ? 24 : 40), 318);
       const mx = (tx + ex) / 2 - S * 0.085;
       const my = (ty + ey) / 2;
-      const d = `M ${f(tx)} ${f(ty)} Q ${f(mx)} ${f(my)} ${f(ex)} ${f(ey)}`;
+      const d = `M ${round2(tx)} ${round2(ty)} Q ${round2(mx)} ${round2(my)} ${round2(ex)} ${round2(ey)}`;
       g.appendChild(svg('path', { d, class: 'orr-hrig__fx-bloom' }));
       g.appendChild(svg('path', { d, class: 'orr-hrig__fx-line orr-hrig__fx-draw', pathLength: 1 }));
-      g.appendChild(svg('circle', { cx: f(ex), cy: f(ey), r: small ? 7 : 10, class: 'orr-hrig__fx-ring' }));
-      g.appendChild(svg('circle', { cx: f(ex), cy: f(ey), r: small ? 2.5 : 3.5, class: 'orr-hrig__fx-dot' }));
+      g.appendChild(svg('circle', { cx: round2(ex), cy: round2(ey), r: small ? 7 : 10, class: 'orr-hrig__fx-ring' }));
+      g.appendChild(svg('circle', { cx: round2(ex), cy: round2(ey), r: small ? 2.5 : 3.5, class: 'orr-hrig__fx-dot' }));
     }
     // countermeasure: chaff scatters from the belly
     {
@@ -829,9 +829,9 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
         const deg = (360 * i) / n + 12;
         const rr = S * (0.085 + (i % 3) * 0.03);
         const [dx, dy] = polar(kx, ky, rr, deg);
-        const c = svg('circle', { cx: f(dx), cy: f(dy), r: 2.6, class: 'orr-hrig__fx-dot orr-hrig__chaff' });
-        c.style.setProperty('--cx0', `${f(kx - dx)}px`);
-        c.style.setProperty('--cy0', `${f(ky - dy)}px`);
+        const c = svg('circle', { cx: round2(dx), cy: round2(dy), r: 2.6, class: 'orr-hrig__fx-dot orr-hrig__chaff' });
+        c.style.setProperty('--cx0', `${round2(kx - dx)}px`);
+        c.style.setProperty('--cy0', `${round2(ky - dy)}px`);
         g.appendChild(c);
       }
     }
@@ -840,10 +840,10 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
       const [hx, hy] = at(P.helm);
       const g = fxGroup('helm');
       const [ex, ey] = polar(cx, cy, Rin - 6, 36);
-      const d = `M ${f(hx)} ${f(hy)} C ${f(hx)} ${f(hy - S * 0.29)}, ${f(ex - S * 0.19)} ${f(ey + S * 0.05)}, ${f(ex)} ${f(ey)}`;
+      const d = `M ${round2(hx)} ${round2(hy)} C ${round2(hx)} ${round2(hy - S * 0.29)}, ${round2(ex - S * 0.19)} ${round2(ey + S * 0.05)}, ${round2(ex)} ${round2(ey)}`;
       g.appendChild(svg('path', { d, class: 'orr-hrig__fx-bloom' }));
       g.appendChild(svg('path', { d, class: 'orr-hrig__fx-line', style: 'stroke-dasharray:5 6' }));
-      g.appendChild(svg('circle', { cx: f(ex), cy: f(ey), r: 3.5, class: 'orr-hrig__fx-dot' }));
+      g.appendChild(svg('circle', { cx: round2(ex), cy: round2(ey), r: 3.5, class: 'orr-hrig__fx-dot' }));
     }
 
     // the foot sits under the berth
@@ -949,8 +949,8 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
     const vh = (doc.defaultView && doc.defaultView.innerHeight) || 1080;
     const px = Math.max(8, Math.min(vw - 300, Number.isFinite(x) ? x : vw / 2));
     const py = Math.max(60, Math.min(vh - 20, Number.isFinite(y) ? y : vh / 2));
-    whisperEl.style.left = `${f(px)}px`;
-    whisperEl.style.top = `${f(py)}px`;
+    whisperEl.style.left = `${round2(px)}px`;
+    whisperEl.style.top = `${round2(py)}px`;
     whisperEl.classList.add('is-on');
     if (whisperTimer) clearTimeout(whisperTimer);
     whisperTimer = setTimeout(() => { whisperTimer = 0; whisperEl.classList.remove('is-on'); }, 1500);

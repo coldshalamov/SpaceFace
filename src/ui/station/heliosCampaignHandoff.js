@@ -2,6 +2,7 @@
 // This presenter reads receipts; missions, world and stationContacts remain the writers.
 import { stationContactMemoryFor } from '../../data/stationContacts.js';
 import { kesslerScaleWaypoint } from '../../systems/kesslerScaleWorksite.js';
+import { finiteXZ } from '../../core/math.js';
 
 const HOME = 'station_helios';
 const SECTOR = 'sector_helios_prime';
@@ -12,7 +13,6 @@ const ORIGINAL = 'helios_47a_original';
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const nonNegInt = n => Number.isSafeInteger(n) && n >= 0;
 const SETTLED_OUTCOMES = new Set(['completed', 'failed', 'expired', 'abandoned']);
-const finitePoint = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 
 function atDesk(s, stationId) {
   return stationId === HOME && s?.ui?.docked === true && s.ui.dockedStationId === HOME
@@ -98,7 +98,7 @@ export function heliosCampaignStage(s, stationId) {
   }
   if (!steps.includes('scale_4')) {
     const course = kesslerScaleWaypoint(s);
-    return course && finitePoint(course.pos) ? { stage: 'scale_outbound', course } : null;
+    return course && finiteXZ(course.pos) ? { stage: 'scale_outbound', course } : null;
   }
   const reading = scaleRead(s);
   return reading ? { stage: 'scale_return', reading } : { stage: 'scale_recorded' };

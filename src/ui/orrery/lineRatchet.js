@@ -73,7 +73,7 @@ export function lineRatchetValueText(read) {
   return read.nextLabel ? `${head}; ${groupT(read.toNextT)} tonnes held to class ${read.nextLabel}` : `${head}; the last class`;
 }
 
-const CSS = `
+const buildStyles = () => `
 .orr-ratchet { position:absolute; width:${SIZE}px; height:${SIZE}px; pointer-events:none; isolation:isolate;
   --orr-ratchet-neon:var(--flight-paper,#e5edf0); --orr-lab:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }
 .orr-ratchet__face { position:absolute; inset:0; width:100%; height:100%; overflow:visible; shape-rendering:geometricPrecision; }
@@ -119,7 +119,7 @@ function toothD(i) {
  * @returns {{ el: HTMLElement, size: number, update(d: {line?: object, boost?: number, boosting?: boolean, drive?: boolean}): void, arrive(): void, dispose(): void }}
  */
 export function createLineRatchet({ visor = false } = {}) {
-  ensureStyle(globalThis.document, STYLE_ID, CSS);
+  ensureStyle(globalThis.document, STYLE_ID, buildStyles);
   const root = el('div', 'orr-ratchet orr-cluster__fade');
   if (visor) root.classList.add('orr-ratchet--visor');
   root.setAttribute('role', 'meter');

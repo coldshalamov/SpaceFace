@@ -4,10 +4,7 @@
 // printer steers to keep pace with its client.
 
 import { RECEIPT } from '../data/receipt.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** A kill prints when the player's id signed it — faction, range, and weapon don't matter
  *  to the printer. The printer refuses to file its own body or the client's. */

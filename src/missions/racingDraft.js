@@ -3,11 +3,11 @@ import { queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuth
 import { witnessLineOfSight, segmentHitsProxy } from '../combat/lineOfSight.js';
 import { queryAsteroidField } from '../world/asteroidField.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
+import { clamp01Number } from '../core/math.js';
 
 export const RACING_DRAFT = Object.freeze({ minSpeed: 70, length: 300, widthNear: 34,
   widthFar: 54, alignment: 0.94, buildS: 0.65, acceleration: 18, speedAdvantage: 28 });
 const runtimes = new WeakMap();
-const clamp = value => Math.max(0, Math.min(1, value));
 
 function fieldBlocksWake(state, follower, leader, rt) {
   const a = follower.pos, b = leader.pos, dx = b.x - a.x, dz = b.z - a.z;
@@ -15,7 +15,7 @@ function fieldBlocksWake(state, follower, leader, rt) {
   rt.middle.x = (a.x + b.x) / 2; rt.middle.z = (a.z + b.z) / 2;
   queryAsteroidField(state, rt.middle, Math.sqrt(squared) / 2, rt.rocks);
   for (const rock of rt.rocks) {
-    const fraction = clamp(((rock.pos.x - a.x) * dx + (rock.pos.z - a.z) * dz) / squared);
+    const fraction = clamp01Number(((rock.pos.x - a.x) * dx + (rock.pos.z - a.z) * dz) / squared);
     const radius = asteroidColliderRadius(rock.data?.typeId, rock.radius);
     if (Math.hypot(rock.pos.x - a.x - dx * fraction, rock.pos.z - a.z - dz * fraction) < radius) return true;
   }
@@ -39,13 +39,13 @@ export function racingWake(follower, leader, out = {}) {
   const near = Math.max(35, (leader.radius || 16) + (follower.radius || 16) + 20);
   const far = near + RACING_DRAFT.length;
   const fraction = (gap - near) / RACING_DRAFT.length;
-  const width = RACING_DRAFT.widthNear + clamp(fraction) * (RACING_DRAFT.widthFar - RACING_DRAFT.widthNear);
+  const width = RACING_DRAFT.widthNear + clamp01Number(fraction) * (RACING_DRAFT.widthFar - RACING_DRAFT.widthNear);
   const alignment = (follower.vel.x * nx + follower.vel.z * nz) / followingSpeed;
   const heading = Math.cos(follower.rot || 0) * nx + Math.sin(follower.rot || 0) * nz;
   const inside = gap > near && gap < far && side < width
     && alignment >= RACING_DRAFT.alignment && heading >= RACING_DRAFT.alignment;
-  const edge = Math.min(clamp((gap - near) / 25), clamp((far - gap) / 45));
-  const gain = inside ? edge * clamp(1 - side / width) * clamp((speed + RACING_DRAFT.speedAdvantage - followingSpeed) / 20) : 0;
+  const edge = Math.min(clamp01Number((gap - near) / 25), clamp01Number((far - gap) / 45));
+  const gain = inside ? edge * clamp01Number(1 - side / width) * clamp01Number((speed + RACING_DRAFT.speedAdvantage - followingSpeed) / 20) : 0;
   Object.assign(out, { nx, nz, near, far, widthNear: RACING_DRAFT.widthNear,
     widthFar: RACING_DRAFT.widthFar, gain });
   return out;

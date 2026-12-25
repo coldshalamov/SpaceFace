@@ -1,6 +1,7 @@
 // GLASSWAKE sample custody. This module owns only the expedition's plain receipt ledger.
 // Cargo/economy/lifetime stay with their existing production owners, supplied as bound ports.
 import { COMMODITY_BY_ID as DEFINITIONS } from '../../data/commodities.js';
+import { clampNumber, finite, finiteXZ } from '../../core/math.js';
 
 export const SAMPLE_LIMITS = Object.freeze({
   count: 6, quantity: 8, bonusCr: 2000, chargeStepS: 0.25,
@@ -9,12 +10,9 @@ export const SAMPLE_LIMITS = Object.freeze({
 
 const STATUSES = new Set(['pending', 'drifting', 'charged', 'settling', 'extracted', 'lost']);
 const TERMINAL = new Set(['extracted', 'lost']);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 const text = (v, fallback = '') => typeof v === 'string' ? v.slice(0, 160) : fallback;
 const validId = (v) => Number.isSafeInteger(v) && v > 0;
 const generationOf = (body) => Number.isSafeInteger(body?.occupantGeneration) ? body.occupantGeneration : null;
-const planar = (v) => !!v && Number.isFinite(v.x) && Number.isFinite(v.z);
 const rowOf = (ledger, id) => ledger?.samples?.find((row) => row.id === id) || null;
 
 function sampleSpec(spec, index) {
@@ -23,9 +21,9 @@ function sampleSpec(spec, index) {
   if (!id || !DEFINITIONS.has(commodityId)) throw new TypeError('GLASSWAKE sample requires a known commodity and stable ID');
   return {
     id, commodityId,
-    quantity: clamp(Math.floor(finite(spec?.quantity, 1)), 1, SAMPLE_LIMITS.quantity),
-    bonusCr: clamp(Math.floor(finite(spec?.bonusCr)), 0, SAMPLE_LIMITS.bonusCr),
-    chargeSeconds: clamp(finite(spec?.chargeSeconds, 6), 0.5, 60),
+    quantity: clampNumber(Math.floor(finite(spec?.quantity, 1)), 1, SAMPLE_LIMITS.quantity),
+    bonusCr: clampNumber(Math.floor(finite(spec?.bonusCr)), 0, SAMPLE_LIMITS.bonusCr),
+    chargeSeconds: clampNumber(finite(spec?.chargeSeconds, 6), 0.5, 60),
     bodyId: null, bodyGeneration: null, status: 'pending', charge: 0,
     lastChargeAt: null, extractedAt: null, lostReason: '', grantedCr: 0,
   };
@@ -97,9 +95,9 @@ export function chargeSample(ledger, sampleId, { dt = 0, exposure = 0, simTime }
   if (!row || ledger.closed || row.status !== 'drifting' || !Number.isFinite(simTime) || simTime < 0) return row;
   if (row.lastChargeAt !== null && simTime <= row.lastChargeAt) return row;
   const elapsed = row.lastChargeAt === null ? dt : Math.min(dt, simTime - row.lastChargeAt);
-  const step = clamp(finite(elapsed), 0, SAMPLE_LIMITS.chargeStepS);
+  const step = clampNumber(finite(elapsed), 0, SAMPLE_LIMITS.chargeStepS);
   row.lastChargeAt = simTime;
-  row.charge = clamp(row.charge + clamp(finite(exposure), 0, 1) * step / row.chargeSeconds, 0, 1);
+  row.charge = clampNumber(row.charge + clampNumber(finite(exposure), 0, 1) * step / row.chargeSeconds, 0, 1);
   if (row.charge >= 1 - 1e-10) { row.charge = 1; row.status = 'charged'; }
   return row;
 }
@@ -134,15 +132,15 @@ export function extractionQuote(ledger, sampleId, {
   if (!body) return fail('body_missing_or_replaced');
   if (!player || player.id !== state?.playerId || state.entities.get(player.id) !== player || player.alive === false
       || player.flags?.docked || state.ui?.docked || (Number.isFinite(player.hull) && player.hull <= 0)) return fail('pilot_unavailable');
-  if (!planar(body.pos) || !planar(body.vel) || !planar(player.pos) || !planar(receiver)
+  if (!finiteXZ(body.pos) || !finiteXZ(body.vel) || !finiteXZ(player.pos) || !finiteXZ(receiver)
       || !Number.isFinite(receiver.radius) || receiver.radius <= 0) return fail('invalid_geometry');
   const bodyRadius = Math.max(0, finite(body.radius));
   const distance = Math.hypot(body.pos.x - receiver.x, body.pos.z - receiver.z);
   if (distance + bodyRadius > receiver.radius) return fail('pod_outside_receiver');
   if (Math.hypot(player.pos.x - receiver.x, player.pos.z - receiver.z)
-      > receiver.radius + clamp(finite(playerRange), 0, SAMPLE_LIMITS.playerRange)) return fail('pilot_outside_receiver');
+      > receiver.radius + clampNumber(finite(playerRange), 0, SAMPLE_LIMITS.playerRange)) return fail('pilot_outside_receiver');
   const relativeSpeed = Math.hypot(body.vel.x - finite(receiver.vx), body.vel.z - finite(receiver.vz));
-  if (relativeSpeed > clamp(finite(maxRelativeSpeed), 0, SAMPLE_LIMITS.maxRelativeSpeed)) return fail('relative_speed_too_high');
+  if (relativeSpeed > clampNumber(finite(maxRelativeSpeed), 0, SAMPLE_LIMITS.maxRelativeSpeed)) return fail('relative_speed_too_high');
   const cargo = state?.player?.cargo;
   const def = commodityOf(state, row.commodityId);
   const volume = def?.volPerU > 0 ? def.volPerU : 1;
@@ -245,11 +243,11 @@ export function restoreSampleLedger(raw, { state, expeditionId = raw?.expedition
     row.bodyId = validId(source.bodyId) ? source.bodyId : null;
     row.bodyGeneration = Number.isSafeInteger(source.bodyGeneration) ? source.bodyGeneration : null;
     row.status = STATUSES.has(source.status) ? source.status : 'lost';
-    row.charge = clamp(finite(source.charge), 0, 1);
+    row.charge = clampNumber(finite(source.charge), 0, 1);
     row.lastChargeAt = Number.isFinite(source.lastChargeAt) ? Math.max(0, source.lastChargeAt) : null;
     row.extractedAt = Number.isFinite(source.extractedAt) ? Math.max(0, source.extractedAt) : null;
     row.lostReason = text(source.lostReason);
-    row.grantedCr = clamp(Math.floor(finite(source.grantedCr)), 0, row.bonusCr);
+    row.grantedCr = clampNumber(Math.floor(finite(source.grantedCr)), 0, row.bonusCr);
     // No completion can be inferred from charge alone, and no interrupted commit can be retried.
     if (row.status === 'settling' || (row.status === 'charged' && row.charge < 1)
         || (row.status === 'pending' && row.bodyId !== null)) {

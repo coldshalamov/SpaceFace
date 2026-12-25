@@ -3,7 +3,7 @@ import { createInputEdgeBuffer, BUFFERED_FLIGHT_VERBS } from './inputEdgeBuffer.
 import { projectSaucerControls } from '../core/flight/saucerControl.js';
 import { createFlightActionLedger } from '../runtime/flightActionLedger.js';
 import {
-  DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme, binding,
+  DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme, binding, flightBindingTable,
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
@@ -81,7 +81,7 @@ import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { displayedFlightYaw, flightViewYaw, resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
 import { FLIGHT_CORE_KEYS, isSwarmControls } from '../data/swarmControls.js';
-import { canResumeFlightHold, contextActionAllowed, contextStockBindings } from '../data/inputContexts.js';
+import { canResumeFlightHold, contextActionAllowed } from '../data/inputContexts.js';
 import { armedOrdnanceCounts } from '../data/impulseChargeReadModel.js';
 import {
   POWER_VERBS, bombUsesCharge, powerVerbFor, powerUsesReleasePreview, savedCodesForPower, setHeldPower,
@@ -90,6 +90,7 @@ import { applyAimAssist, coneAimAssistTarget } from '../combat/aimAssist.js';
 import { isSelectableHostile } from '../combat/targetSelect.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queryLane } from '../core/entityQuery.js';
+import { finiteOr } from '../core/math.js';
 
 // Deterministic pure-flight gate shared with autoTargetAssist. Reads state and the lane's
 // modal latch only; page visibility and window focus are page facts and stay on the page
@@ -188,8 +189,6 @@ function clearTravelDisruptRequest(state) {
     drive.disruptReason = null;
   }
 }
-
-function finiteOr(v, fallback) { return Number.isFinite(v) ? v : fallback; }
 
 /**
  * Advance the travel-drive latch one tick and publish `state.input.travelDrive` for the kernel.
@@ -1347,6 +1346,15 @@ export function domMouseUpEvent(host, d = {}) {
   }
 }
 
+function heldKey(host, state, action, except) {
+  const codes = host._sampleBindings?.[action] || binding(state, action);
+  for (let i = 0; i < codes.length; i++) {
+    const code = codes[i];
+    if (code !== except && host._keys[code]) return contextActionAllowed(state, action);
+  }
+  return false;
+}
+
 export const input = {
   name: 'input',
   init(ctx) {
@@ -1992,7 +2000,7 @@ export const input = {
 
   // Resolve each power's interaction. Aimed grips live here, input-owned and
   // never on state; the preview reads the newest live grip through powerVerbs.heldPower(state).
-  _resolvePowerFire(state, gp, presses) {
+  _resolvePowerFire(state, gp, acts, edge) {
     const fire = this._powerFire || (this._powerFire = { pull: false, shove: false, pin: false, bomb: false, rig: false });
     const holds = this._powerHolds || (this._powerHolds = Object.create(null));
     // OVH-01c2 conjurer_deep_cast — the measured hold of the grip a release fires, in integer
@@ -2005,10 +2013,16 @@ export const input = {
     for (const power of POWER_VERBS) {
       fire[power] = false;
       holdTicks[power] = 0;
-      const press = presses[power] === true;
+      const keyboardPress = edge(power);
+      const padPress = this._padEdge(gp, power);
+      const press = keyboardPress || padPress;
       const keyHeld = this._held(state, power);
       const padHeld = this._padHeld(gp, power);
       const held = keyHeld || padHeld;
+      // Publish one sample for preview and firing. A transition gets a fresh
+      // row so readers of the previous sample never see its values change.
+      const prev = acts[power];
+      if (prev?.held !== held || prev.pressed !== press) acts[power] = { held, pressed: press };
       let hold = holds[power];
       // The context moved under the grip — a new sector, a pad grip fenced on resume (its fenced button
       // reads as not held), or a pad that vanished with the button down (no release will ever come, and
@@ -2024,7 +2038,7 @@ export const input = {
       // or that has another press of the same power still queued behind it, was let go before
       // that next press: one press then counts as one use however the updates were spaced
       // (NXB-003). Pad edges are read fresh each update, so a repeated pad edge is the same press.
-      const keyPress = press && !this._padEdge(gp, power);
+      const keyPress = press && !padPress;
       let pressNow = press;
       if (pressNow && hold) {
         if (!keyPress) {
@@ -2071,16 +2085,14 @@ export const input = {
 
   /** Quarantine-gated pad action edge — FB-003 chord verbs merge through the same seam as stock. */
   _padEdge(gp, action) {
-    return !!(gp && gp.isConnected() && contextActionAllowed(this.state, action)
-      && this._gamepadLifecycleActionAllowed(action)
-      && gp.actions[action] && gp.actions[action].pressed);
+    return !!(gp && gp.isConnected() && gp.actions[action]?.pressed
+      && this._gamepadLifecycleActionAllowed(action) && contextActionAllowed(this.state, action));
   },
 
   /** Quarantine-gated pad action hold — same seam for level verbs (siteBeam). */
   _padHeld(gp, action) {
-    return !!(gp && gp.isConnected() && contextActionAllowed(this.state, action)
-      && this._gamepadLifecycleActionAllowed(action)
-      && gp.actions[action] && gp.actions[action].held);
+    return !!(gp && gp.isConnected() && gp.actions[action]?.held
+      && this._gamepadLifecycleActionAllowed(action) && contextActionAllowed(this.state, action));
   },
 
   /** One press is one roll. The side is the turn key held (on a pad, the way the move stick is
@@ -2243,21 +2255,9 @@ export const input = {
     this._cmHeld = !!held;
   },
 
-  // True if any of the bound codes for `action` is currently held. The CONTEXT gate lives here
-  // (the tick), never in `binding()` — see the label comment on `binding`.
-  _held(state, action) {
-    if (!contextActionAllowed(state, action)) return false;
-    const k = this._keys;
-    for (const code of binding(state, action)) if (k[code]) return true;
-    return false;
-  },
-
-  _heldExcept(state, action, exceptCode) {
-    if (!contextActionAllowed(state, action)) return false;
-    const k = this._keys;
-    for (const code of binding(state, action)) if (code !== exceptCode && k[code]) return true;
-    return false;
-  },
+  // Keep the raw keyboard path separate from touch's merged hold wrappers.
+  _held(state, action) { return heldKey(this, state, action); },
+  _heldExcept(state, action, exceptCode) { return heldKey(this, state, action, exceptCode); },
 
   /**
    * G9: bump the shared activity sequence and return the new stamp for this device event.
@@ -2356,7 +2356,15 @@ export const input = {
     const gp = cargoCapturesPad ? null : sampledGamepad;
     const tp = this.touch;
     if (tp) tp.tick(dt, state, this);
+    this._sampleBindings = flightBindingTable(state);
+    try {
+      return this._sampleControls(dt, state, gp, tp, sampledGamepad, combatStickPilotRun, combatStickPilotWave);
+    } finally {
+      this._sampleBindings = null;
+    }
+  },
 
+  _sampleControls(dt, state, gp, tp, sampledGamepad, combatStickPilotRun, combatStickPilotWave) {
     const inp = state.input;
     // Transient, input-owned provenance for consumers that need to distinguish deliberate
     // precision aim from continuously derived/stale aimWorld coordinates. Stamp every tick so
@@ -2934,40 +2942,8 @@ export const input = {
     // The Line key never reels: the dedicated reel keys (and the wheel) do.
     const wheelNotch = this._spendReelNotch(state, dt);
     const dedicatedLineLength = (reelOutHeld ? 1 : 0) - (reelInHeld ? 1 : 0) || wheelNotch;
-    // FB-003: every verb below also listens on its pad binding (stock chords or a player remap)
-    // through the same quarantine gate the stock pad verbs already used. `_padEdge`/`_padHeld`
-    // read gp.actions.<name>, which the chord layer resolves before this merge runs.
-    // THE FIVE POWERS (owner 2026-10-22, powerVerbs.js). Each power press becomes the internal
-    // flags the owners already consume, so fields/massSeed/bombs/impulseCharges/planetRuntime are
-    // unchanged:
-    //   PULL  → deployWell
-    //   SHOVE → deployRepulsor (a pulse; it detonates nothing by key rule — R17)
-    //   PIN   → deployMassSeed
-    //   BOMB  → with your own ordnance armed out there: chargeDetonate (every armed charge, drift
-    //           bomb and sticky plant goes off — "press 4 again to blow it"). Otherwise chargeThrow
-    //           while an impulse charge is aboard (unless the ordnance cycle chose a drift bomb),
-    //           else dropBomb. Swarm call-ins live on the wheel's Call-in slice, not on 4 (R17).
-    //   RIG   → toggleClearingCone: the Plow, always (R17: no silent flip to the skim scoop)
-    const pullEdge = edge('pull') || this._padEdge(gp, 'pull');
-    const shoveEdge = edge('shove') || this._padEdge(gp, 'shove');
-    const pinEdge = edge('pin') || this._padEdge(gp, 'pin');
-    const bombEdge = edge('bomb') || this._padEdge(gp, 'bomb');
-    const rigEdge = edge('rig') || this._padEdge(gp, 'rig');
-    // Row 546: the merged hold lands on each power's own action slot so the held-key preview
-    // (data/powerPreview.powerHeld) and the first-ten-minute situations can see which power the
-    // pilot is gripping. The internal flags below stay the fire contract; these are the read
-    // surface only — { held, pressed }, same shape a touch/pad action publishes.
-    acts.pull = { held: this._held(state, 'pull') || this._padHeld(gp, 'pull'), pressed: pullEdge };
-    acts.shove = { held: this._held(state, 'shove') || this._padHeld(gp, 'shove'), pressed: shoveEdge };
-    acts.pin = { held: this._held(state, 'pin') || this._padHeld(gp, 'pin'), pressed: pinEdge };
-    acts.bomb = { held: this._held(state, 'bomb') || this._padHeld(gp, 'bomb'), pressed: bombEdge };
-    acts.rig = { held: this._held(state, 'rig') || this._padHeld(gp, 'rig'), pressed: rigEdge };
-    // Pull, Pin and Bomb can hold to preview then release to use, or use on press per the saved
-    // aiming preference. Shove is a reaction pulse; Rig toggles a persistent tool. Both answer
-    // the press immediately, with no use on release and no repeat while held. A screen, focus
-    // loss, sector change or fenced pad cancels aimed grips without firing. Bomb's charge-or-bomb
-    // choice and Rig's cone-or-scoop target are read at the moment the power fires.
-    const fire = this._resolvePowerFire(state, gp, { pull: pullEdge, shove: shoveEdge, pin: pinEdge, bomb: bombEdge, rig: rigEdge });
+    // Pull, Pin and Bomb may hold for an aimed release. Shove and Rig act on press.
+    const fire = this._resolvePowerFire(state, gp, acts, edge);
     // R17: the second press of 4 blows what the first press threw. Read at the moment the power
     // fires, from the same armed count the Bomb tile shows ("Detonate — press again").
     const bombDetonates = fire.bomb && armedOrdnanceCounts(state).total > 0;

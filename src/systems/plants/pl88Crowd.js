@@ -1,6 +1,7 @@
 // PL-88 A crowd — fight within sight of a town and hulls drift out to watch from a
 // safe ring. Win and the dock lamps flash. Lose and they are already eyeing your wreck.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PL88_GATHERED_EVENT = 'plants:pl88:gathered';
 export const PL88_WIN_EVENT = 'plants:pl88:crowdWin';
 export const PL88_LOSE_EVENT = 'plants:pl88:crowdLose';
@@ -23,11 +24,7 @@ export const pl88Crowd = {
   name: 'plants88',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._gathered = false;
     this._spectatorIds = [];
     this._outcome = null;

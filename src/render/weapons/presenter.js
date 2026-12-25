@@ -42,6 +42,7 @@ import { boltHeadCap, boltPixelFloor, boltWorldWidth, worldSizeForPixels } from 
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
 import { seekerTellHuntsPlayer, seekerTellOfProjectile } from '../seekerTell.js';
+import { finiteOr } from '../../core/math.js';
 
 export function projectileRecipe(entity) {
   if (entity.data?.weaponId) return resolveWeaponRecipe(entity.data.weaponId, entity.data);
@@ -202,10 +203,6 @@ function interpolate(prev, curr, alpha, key) {
   return p + (c - p) * a;
 }
 
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 // Keep rows in the incoming draw order. A stable slot needs no map operation.
 // Move a displaced survivor to the incoming row's old slot (or append it for
 // a birth). Only retired rows remain above the live prefix after the walk.
@@ -292,7 +289,8 @@ export class WeaponVfxPresenter {
     // discharge pool can keep every muzzle and contact strip at a readable on-screen thickness.
     this._pxCamera = null;
     this._pxViewportHeight = 1000;
-    this._scorchPoseCallback = (slot) => this._resolveScorchPose(slot);
+    this._scorchAnchors = new WeakMap();
+    this._scorchPoseCallback = (slot) => this._resolveScorchPose(slot, this.scorches.updateSerial);
     this._graph = null;
     this._disposed = false;
     this._nearMissAcc = 0;
@@ -323,6 +321,8 @@ export class WeaponVfxPresenter {
       rows: [],
       spare: [],
       byId: new Map(),
+      bodies: options.projectileBodies,
+      trails: [],
       pursuingPlayer: [],
       otherSeekers: [],
     };
@@ -658,6 +658,7 @@ export class WeaponVfxPresenter {
     if (this.state?.render) this.state.render.projectilePressure = false;
     this.bolts.beginFrame();
     this._publishProjectileSample(0);
+    this.projectileSample.bodies?.clear();
     this.bolts.commit();
     this.discharges.clear();
     this.heavyImpacts.clear();
@@ -679,13 +680,15 @@ export class WeaponVfxPresenter {
     this._presenterQuietEmpty = false;
   }
 
-  _publishProjectileSample(count, pursuing = 0, other = 0) {
+  _publishProjectileSample(count, pursuing = 0, other = 0, trails = 0) {
     const sample = this.projectileSample;
+    sample.trails.length = trails;
     sample.pursuingPlayer.length = pursuing;
     sample.otherSeekers.length = other;
     while (sample.rows.length > count) {
       const row = sample.rows.pop();
       sample.byId.delete(row.id);
+      sample.bodies?.delete(row.id);
       row.entity = row.recipe = row.guidance = null;
       row.firerRadius = undefined;
       sample.spare.push(row);
@@ -737,7 +740,7 @@ export class WeaponVfxPresenter {
       context.depthWidth,
       context.depthHeight,
     );
-    this._syncBolts(entities, alpha, camera, dt, accessibilityProfile, context.heldShots);
+    this._syncBolts(entities, alpha, camera, dt, accessibilityProfile, context.heldShots, context.tableDrawWu);
     this.scorches.update(dt, this._scorchPoseCallback);
     this._syncWellDistortion();
     if (reducedMotionProfile(accessibilityProfile)) {
@@ -809,7 +812,7 @@ export class WeaponVfxPresenter {
     return false;
   }
 
-  _syncBolts(entities, alpha, camera, dt = 0, accessibilityProfile = this._a11y(), heldShots = null) {
+  _syncBolts(entities, alpha, camera, dt = 0, accessibilityProfile = this._a11y(), heldShots = null, tableDrawWu) {
     // Rank width (fh2-feel-swarm-curve-08): one uniform, set from the live run record each
     // sync so the first shot after a rank-up already draws fatter. Hostile bolts ignore it.
     this.bolts.setTotalRanks(this._rankTotal());
@@ -819,7 +822,7 @@ export class WeaponVfxPresenter {
     const player = state && state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId)
       : null;
-    const ribbonDrawWu = tableVfxDrawWuFromState(state);
+    const ribbonDrawWu = tableDrawWu ?? tableVfxDrawWuFromState(state);
     const budget = POOL_CAPS.bolts;
     const busyAt = budget.cap * budget.busyFraction;
     const crowded = entities.length > busyAt;
@@ -839,7 +842,7 @@ export class WeaponVfxPresenter {
     const nearPlayer = checkNearMiss && this.toLocalXZ(player.pos.x, player.pos.z, this._nearMissPlayerLocal);
     const playerX = nearPlayer && nearPlayer.x, playerZ = nearPlayer && nearPlayer.z;
     const sample = this.projectileSample;
-    let count = 0, pursuing = 0, other = 0;
+    let count = 0, pursuing = 0, other = 0, trails = 0;
     // Continue the terminal segment in the same bolt batch once the worker's
     // one-frame contact leaves it. A piercing round still in flight wins.
     const end = entities.length + (heldShots?.length || 0);
@@ -870,8 +873,12 @@ export class WeaponVfxPresenter {
         from,
       );
       const threaded = entity.goldThread === true || entity.data?.goldThread === true;
-      const ribbon = !entity.terminal && (threaded || recipeUsesRibbonWake(recipe));
+      const ribbonWake = recipeUsesRibbonWake(recipe);
+      const ribbon = !entity.terminal && (threaded || ribbonWake);
       const sampleRow = seatProjectile(sample, count++, entity.id);
+      // Particle wakes alone need body history. Keep offscreen positions in
+      // sequence, but never walk ribbon-only shots again in the trail pass.
+      if (!ribbon && !ribbonWake && recipe.trail) sample.trails[trails++] = sampleRow;
       const generation = entity.occupantGeneration ?? 0;
       const worldEpoch = entity.worldEpoch ?? 0;
       // Core clears ownerId when the firing hull retires (null locally, 0 on the draw
@@ -882,6 +889,7 @@ export class WeaponVfxPresenter {
       if (sampleRow.life !== generation || sampleRow.worldEpoch !== worldEpoch || ownerChanged
           || (entity.occupantGeneration == null && sampleRow.entity !== entity)) {
         this.ribbons.release(entity.id);
+        if (sampleRow.entity) sample.bodies?.delete(entity.id);
         sampleRow.firerRadius = undefined;
       }
       // Leave the old wake to fade where it was cut. Only the continuing shot sews gold.
@@ -1057,7 +1065,7 @@ export class WeaponVfxPresenter {
       this.bolts.writeBolt(bolt);
     }
     if (state?.render) state.render.projectilePressure = hostileCount > busyAt;
-    this._publishProjectileSample(count, pursuing, other);
+    this._publishProjectileSample(count, pursuing, other, trails);
     for (const entityId of this.ribbons.byEntity.keys()) {
       if (!sample.byId.get(entityId)?.ribbon) this.ribbons.release(entityId);
     }
@@ -1219,21 +1227,34 @@ export class WeaponVfxPresenter {
   }
 
   /** Hull-local mark. A missing anchor returns null so the local offset is never drawn as a world card. */
-  _worldFromTargetLocal(slot) {
-    const mesh = slot.targetId != null ? this._mesh(slot.targetId) : null;
-    const out = this._scorchPoseScratch;
+  _worldFromTargetLocal(slot, mesh = this._mesh(slot.targetId), serial = 0) {
     if (!mesh) return null;
+    const out = this._scorchPoseScratch;
     const anchor = markAnchor(mesh);
-    _offset.set(slot.localX, slot.localY, slot.localZ);
-    anchor.localToWorld(_offset);
-    anchor.getWorldQuaternion(_worldQuat);
-    _axis.set(slot.nx, slot.ny, slot.nz).applyQuaternion(_worldQuat);
+    // getWorldQuaternion also updates matrixWorld. All scars on this hull
+    // share that transform within this synchronous pool update only.
+    let rotation = _worldQuat;
+    if (serial) {
+      let cached = this._scorchAnchors.get(anchor);
+      if (!cached) {
+        cached = { serial: 0, rotation: new THREE.Quaternion() };
+        this._scorchAnchors.set(anchor, cached);
+      }
+      if (cached.serial !== serial) {
+        anchor.getWorldQuaternion(cached.rotation);
+        cached.serial = serial;
+      }
+      rotation = cached.rotation;
+    } else anchor.getWorldQuaternion(rotation);
+    _offset.set(slot.localX, slot.localY, slot.localZ).applyMatrix4(anchor.matrixWorld);
+    _axis.set(slot.nx, slot.ny, slot.nz).applyQuaternion(rotation);
+    out.anchor = anchor;
     out.x = _offset.x; out.y = _offset.y; out.z = _offset.z;
     out.nx = _axis.x; out.ny = _axis.y; out.nz = _axis.z;
     if (slot.skidX !== 0 || slot.skidY !== 0 || slot.skidZ !== 0) {
       // The skid rides the hull: rotate it with the same quaternion as the seat normal
       // (inf-scar-skid) so a scarred hull turning away still shows the hit's true bearing.
-      _axis.set(slot.skidX, slot.skidY, slot.skidZ).applyQuaternion(_worldQuat);
+      _axis.set(slot.skidX, slot.skidY, slot.skidZ).applyQuaternion(rotation);
       out.skidX = _axis.x; out.skidY = _axis.y; out.skidZ = _axis.z;
     } else {
       out.skidX = 0; out.skidY = 0; out.skidZ = 0;
@@ -1287,9 +1308,8 @@ export class WeaponVfxPresenter {
         return out;
       }
       const anchor = markAnchor(mesh);
-      _offset.set(slot.x, slot.y, slot.z);
-      anchor.localToWorld(_offset);
       anchor.getWorldQuaternion(_worldQuat);
+      _offset.set(slot.x, slot.y, slot.z).applyMatrix4(anchor.matrixWorld);
       _axis.set(nx, ny, nz).applyQuaternion(_worldQuat);
       out.x = _offset.x; out.y = _offset.y; out.z = _offset.z;
       out.ax = _axis.x; out.ay = _axis.y; out.az = _axis.z;
@@ -1318,7 +1338,7 @@ export class WeaponVfxPresenter {
     return out;
   }
 
-  _resolveScorchPose(slot) {
+  _resolveScorchPose(slot, serial = 0) {
     if (!slot.attached || slot.targetId == null) {
       const out = this._scorchPoseScratch;
       out.anchor = null; out.surfaceRadius = 0;
@@ -1335,13 +1355,12 @@ export class WeaponVfxPresenter {
       const drop = !slot.persistent && (foreign || this._markEntityGone(slot.targetId));
       return drop ? false : null;
     }
-    const pose = this._worldFromTargetLocal(slot);
-    pose.anchor = markAnchor(mesh);
+    const pose = this._worldFromTargetLocal(slot, mesh, serial);
     pose.surfaceRadius = 0;
     if (slot.surfaceSplash) {
       const target = this.state?.entities?.get?.(slot.targetId);
       if (target?.type === 'asteroid' && Number.isFinite(target.radius) && target.radius > 0) {
-        mesh.getWorldPosition(_receiverCentre);
+        _receiverCentre.setFromMatrixPosition(mesh.matrixWorld);
         pose.surfaceX = _receiverCentre.x;
         pose.surfaceY = _receiverCentre.y;
         pose.surfaceZ = _receiverCentre.z;
@@ -1576,6 +1595,7 @@ export class WeaponVfxPresenter {
     if (this._disposed) return;
     this._disposed = true;
     this._publishProjectileSample(0);
+    this.projectileSample.bodies?.clear();
     this.projectileSample.spare.length = 0;
     this._wellDistortionQuietEmpty = false;
     this._wellDistortionQuietActiveLen = -1;

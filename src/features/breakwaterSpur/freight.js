@@ -3,13 +3,13 @@
 // one loose service load exist at a time. Stock changes only on an accepted
 // actual delivery — never on a timer pretending a ship arrived.
 
+import { finite } from '../../core/math.js';
 import {
   BREAKWATER_CONSIGNMENT, BREAKWATER_ACTION_RADIUS,
   BREAKWATER_CHARTER, BREAKWATER_SITE_ID, BREAKWATER_STOCK, breakwaterRecordId,
 } from './definition.js';
 import { logItinerary, pushReceipt } from './project.js';
 
-function finite(n, fallback = 0) { return Number.isFinite(n) ? n : fallback; }
 function dist2XZ(a, b) {
   const dx = finite(a?.x) - finite(b?.x), dz = finite(a?.z) - finite(b?.z);
   return dx * dx + dz * dz;

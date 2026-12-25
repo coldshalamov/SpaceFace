@@ -9,6 +9,7 @@ import { ActionVfx } from '../src/render/actionVfx.js';
 import { StatusMatterVfx, collectHeatedMaterialBodies } from '../src/render/vfx/statusMatterVfx.js';
 import { collectStatusAttachedVictims, planStatusAttachedEmit } from '../src/render/statusAttachedVfx.js';
 import { vfx } from '../src/render/vfx.js';
+import { asteroidCellKey } from '../src/world/fieldGridDisc.js';
 import { prepareExternalPhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 
@@ -75,6 +76,26 @@ test('gravity marks show body-seated contracting jaws for the real status then u
   owner.update(state);assert.equal(owner.stats.powered,0);assert.equal(owner.live,1);
   state.simTime=2;state.tick=120;owner.update(state);assert.equal(owner.live,0);assert.equal(owner.mesh.visible,false);
   owner.dispose();
+});
+
+test('heated material seats keep live-first ties, active identity and the closest eight across the field', () => {
+  const rock = (id, x) => ({ id, pos: { x, z: 0 }, radius: 10, type: 'asteroid', data: { heat: 1 } });
+  const player = { id: 1, pos: { x: 0, z: 0 } };
+  const live = rock(2, 40);
+  const middle = Array.from({ length: 8 }, (_, i) => rock(10 + i, 90 - i * 5));
+  const grid = new Map([[asteroidCellKey(0, 0), [
+    { ...rock(5, 1), liveEntityId: live.id }, { ...rock(6, 2), data: { heat: 0 } },
+    { ...rock(7, 3), data: { materialCondition: { heat: 2, reacted: true } } },
+    live, rock(3, 40), rock(4, 20), ...middle,
+  ]]]);
+  const state = { playerId: 1, entities: new Map([[1, player]]), entityList: [player, live],
+    world: { asteroidField: { grid } } };
+  const bodies = [], scratch = [];
+  assert.deepEqual(collectHeatedMaterialBodies(state, bodies, scratch).map(body => body.id),
+    [4, 2, 3, 17, 16, 15, 14, 13]);
+  grid.clear();
+  grid.set(asteroidCellKey(655, 0), [{ ...rock(8, 655), radius: 5 }, { ...rock(9, 655.01), radius: 5 }]);
+  assert.deepEqual(collectHeatedMaterialBodies(state, bodies, scratch).map(body => body.id), [2, 8]);
 });
 
 test('material heat advertises approaching fracture/ignition on the actual body and ends with reaction',()=>{

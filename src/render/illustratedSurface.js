@@ -8,12 +8,18 @@
 import { Color, Material, ShaderChunk, Vector3, Vector4 } from 'three';
 import { DIRECT_LIGHT_CALL, LOCAL_LIGHT_CHUNK } from './localLightShader.js';
 import { HULL_LAYOUT_GLSL } from './illustratedHullLayout.js';
+import { canonicalizeSurfaceProgramFamilyKey } from './surfaceProgramKeys.js';
+export {
+  canonicalizeSurfaceProgramFamilyKey, canonicalizeInstalledSurfaceProgramKey,
+  canonicalizeObjectSurfaceProgramKeys, canonicalizeObjectSurfaceProgramKeysSteps,
+} from './surfaceProgramKeys.js';
 import { STENCIL_GLSL, stencilFallbackTexture } from './illustratedStencils.js';
 import { WEAR_GLSL } from './illustratedWear.js';
 import { LOOK_SURFACE_UNIFORMS } from './look.js';
-import { installNocturneProbeShader } from './nocturne/probes.js';
-import { SHADE_REGION_GAIN_GLSL, installShadeRegionShader } from './nocturne/shadeRegions.js';
-import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+import { installNocturneProbeShader, NOCTURNE_PROBE_UNIFORMS } from './nocturne/probes.js';
+import { SHADE_REGION_GAIN_GLSL, SHADE_REGION_UNIFORMS, installShadeRegionShader } from './nocturne/shadeRegions.js';
+import { registerIllustratedRimHook, registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+export { hasAttestedIllustratedPlowRimHook } from './shaderPoseProvenance.js';
 import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLanguage/plowRim.js';
 // Hostile hulls read against black space: a linear albedo floor on the paint and a warm
 // fresnel rim on the key side. The hull builder flags the hostile clone (userData.sfHostile =
@@ -32,15 +38,14 @@ export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v23-noctur
 const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
 const OUTPUT_NEEDLE = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
-const rimOnlyRenderHooks = new WeakSet();
+// All values are numeric and owned by the pass. Samplers and per-object
+// uniforms must always go through the ordinary draw bindings.
+const PASS_UNIFORMS = Object.freeze({
+  ...LOOK_SURFACE_UNIFORMS, ...NOCTURNE_PROBE_UNIFORMS, ...SHADE_REGION_UNIFORMS,
+});
 // Values the draw hook writes for each ship. The renderer sends these on every draw: two ships that
 // share one paint are otherwise drawn with the first one's.
 const PER_SHIP_UNIFORMS = Object.freeze(['sfPlowRim', 'sfFrost']);
-
-export function hasAttestedIllustratedPlowRimHook(material) {
-  return rimOnlyRenderHooks.has(material.onBeforeRender)
-    && isKnownGeometryPreservingShaderHook(material.onBeforeCompile);
-}
 
 // Capture local RGB after Three has evaluated point/spot attenuation, material response and
 // real shadow visibility. Reuse the existing directional loop for the smooth geometric term;
@@ -174,13 +179,6 @@ export const ILLUSTRATED_SURFACE_GLSL = /* glsl */`
     * pow(sfGrazing, sfLookRimPower) * (1.0 - 0.55 * sfBodyLight));
   // Claimed rock shade regions keep zero gain outside their bounds; inside, derive flat facet
   // normals and step the key response into distinct LOOK-04 bands for cut wall readability.
-  vec3 sfFacetCross = cross(dFdx(-vViewPosition), dFdy(-vViewPosition));
-  float sfFacetLen = length(sfFacetCross);
-  vec3 sfFacetNormal = sfFacetLen > 1e-6 ? (sfFacetCross / sfFacetLen) : nonPerturbedNormal;
-  if (dot(sfFacetNormal, nonPerturbedNormal) < 0.0) sfFacetNormal = -sfFacetNormal;
-  vec3 sfWorldNormalRaw = mat3(sfNocturneViewToWorld) * sfFacetNormal;
-  float sfWorldNormalLen = length(sfWorldNormalRaw);
-  vec3 sfFacetWorldNormal = sfWorldNormalLen > 1e-5 ? (sfWorldNormalRaw / sfWorldNormalLen) : vec3(0.0, 1.0, 0.0);
   ${SHADE_REGION_GAIN_GLSL}
   float sfCutS2 = 0.0;
   float sfCutStepLevel = 1.0;
@@ -208,217 +206,6 @@ export const ILLUSTRATED_SURFACE_GLSL = /* glsl */`
     sfRimLight = max(sfRimLight, sfCutRimTint * (sfLookRimStrength * sfLookRockRim * sfCutEdge * 1.45 * sfShadeRegionGain));
   }
 `;
-
-const THREE_DEFAULT_PROGRAM_KEY_PARTS = new Set([
-  '',
-  'MeshStandardMaterial',
-  'MeshPhysicalMaterial',
-  'MeshBasicMaterial',
-  'standard',
-  'physical',
-  'basic',
-]);
-const PACKED_ORM_FAMILY_TOKEN = 'spaceface-packed-orm-single-sample-v1';
-const ROUGHNESS_BREAKUP_FAMILY_TOKEN = 'spaceface-surface-breakup-v4-file-scope';
-const COMMON_ROCK_FAMILY_TOKEN = 'spaceface-common-rock-geology-pbr-v5';
-const FAMILY_TOKEN_MAX_LENGTH = 96;
-
-function isLeftoverProgramKeyNoise(token) {
-  if (!token || THREE_DEFAULT_PROGRAM_KEY_PARTS.has(token)) return true;
-  if (token.length > FAMILY_TOKEN_MAX_LENGTH) return true;
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)) return true;
-  // Packed-ORM compose concatenates onBeforeCompile.toString(), which embeds GLSL `|` and quotes.
-  // Those fragments mint a program per clone if they survive as family tokens.
-  return !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(token);
-}
-
-function receiptFamilyTokens(material) {
-  const data = material && material.userData;
-  if (!data) return [];
-  const tokens = [];
-  if (data.spacefacePackedOrmSingleSample === true) tokens.push(PACKED_ORM_FAMILY_TOKEN);
-  if (data.spacefaceRoughnessBreakup === true) tokens.push(ROUGHNESS_BREAKUP_FAMILY_TOKEN);
-  // Cloning preserves userData even when a legacy path drops the own-property cache-key
-  // function. The geology hook is part of this material identity, so recover its family token
-  // instead of splitting one shader into keyed and keyless spellings.
-  if (data.spacefacePbrAttribute === 'sfGeologyPbr') tokens.push(COMMON_ROCK_FAMILY_TOKEN);
-  if (data.spacefaceIllustratedSurface) tokens.push(String(data.spacefaceIllustratedSurface));
-  if (data.spacefaceTriplanarRock) tokens.push('spaceface-rock-triplanar-v1');
-  return tokens;
-}
-
-/**
- * Keep shader-family tokens (packed-ORM, breakup, illustration). Drop Three type names,
- * UUID uniqueness, and onBeforeCompile source so a new hull paint binds textures without
- * minting a program.
- */
-export function canonicalizeSurfaceProgramFamilyKey(previousKey, extraToken) {
-  const seen = new Set();
-  const parts = [];
-  const push = (value) => {
-    const token = String(value || '').trim();
-    if (isLeftoverProgramKeyNoise(token) || seen.has(token)) return;
-    seen.add(token);
-    parts.push(token);
-  };
-  for (const piece of String(previousKey || '').split('|')) push(piece);
-  push(extraToken);
-  // Family membership is a set, not a sequence. Compose order used to leak into the cache key
-  // (packed-ORM before illustration on one clone, after it on another), minting a second program
-  // for byte-identical shader features. Sort the surviving tokens so every installation order
-  // settles on one spelling.
-  parts.sort();
-  return parts.join('|');
-}
-
-/**
- * PERF-HOT-04: the family key already installed on an unchanged material.
- *
- * This walk runs on every presentation bind, authored-upgrade settle and warm re-stamp, so a
- * subtree that is already canonical still paid the full split/regex canonicalize plus an
- * `onBeforeCompile.toString()` per material — four family passes each once packed-ORM, breakup and
- * illustration tokens are present (2.1–2.4 ms a frame over 700 live materials in Adventure,
- * INV-13).
- *
- * The canonical key is a pure function of the inputs this walk reads: the string the material's key
- * function returns, that function's identity, the compile hook's identity (only its source text is
- * read, and a function object's source text never changes), and the three family flags on userData.
- * Memoize that set per material. A WeakMap key dies with the material, and a memo only ever
- * describes a state this function already settled, so a hit can only answer "unchanged".
- *
- * `constant` marks a memo whose key function is the closure this function installed: that closure
- * ignores its receiver and returns the memoized string, so a matching identity settles the key
- * without calling it. Every other memo re-reads the string (the material's own key function may
- * answer differently over time), which is the only case that pays a call.
- */
-const CANONICAL_SURFACE_PROGRAM_KEYS = new WeakMap();
-
-function surfaceFamilyFlags(material) {
-  const data = material.userData;
-  return {
-    packedOrm: !!data && data.spacefacePackedOrmSingleSample === true,
-    breakup: !!data && data.spacefaceRoughnessBreakup === true,
-    triplanar: !!data && !!data.spacefaceTriplanarRock,
-    commonRock: !!data && data.spacefacePbrAttribute === 'sfGeologyPbr',
-    // receiptFamilyTokens stringifies the version, so compare what it would push.
-    illustrated: data && data.spacefaceIllustratedSurface ? String(data.spacefaceIllustratedSurface) : '',
-  };
-}
-
-function memoDescribes(memo, material, keyFunction, compileHook) {
-  if (memo.compileHook !== compileHook) return false;
-  const flags = surfaceFamilyFlags(material);
-  if (memo.packedOrm !== flags.packedOrm || memo.breakup !== flags.breakup
-      || memo.triplanar !== flags.triplanar || memo.commonRock !== flags.commonRock
-      || memo.illustrated !== flags.illustrated) return false;
-  if (memo.keyFunction !== keyFunction) return false;
-  // The installed closure is a constant: it answers `memo.current` for any receiver.
-  if (memo.constant === true) return true;
-  return memo.current === String(keyFunction.call(material) || '');
-}
-
-/**
- * Rewrite leftover unique keys on Standard/Physical materials after compose clones.
- * ShaderMaterial identities stay untouched. Does not force needsUpdate — first bind
- * happens before first compile so the family key is the one that compiles.
- */
-export function canonicalizeInstalledSurfaceProgramKey(material) {
-  if (!material || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)) return false;
-  const keyFunction = typeof material.customProgramCacheKey === 'function' ? material.customProgramCacheKey : null;
-  const compileHook = material.onBeforeCompile;
-  const memo = CANONICAL_SURFACE_PROGRAM_KEYS.get(material);
-  if (memo && memoDescribes(memo, material, keyFunction, compileHook)) return false;
-  const current = keyFunction ? String(keyFunction.call(material) || '') : '';
-  const compileSource = typeof compileHook === 'function'
-    ? String(compileHook.toString() || '')
-    : '';
-  const source = current && current === compileSource ? '' : current;
-  let next = canonicalizeSurfaceProgramFamilyKey(source);
-  const tokens = receiptFamilyTokens(material);
-  for (const token of tokens) {
-    next = canonicalizeSurfaceProgramFamilyKey(next, token);
-  }
-  const flags = surfaceFamilyFlags(material);
-  if (keyFunction && next === current) {
-    // The material already answers its own canonical key — nothing to install, but the settled
-    // state is worth remembering so the next walk skips the derivation.
-    CANONICAL_SURFACE_PROGRAM_KEYS.set(material, {
-      keyFunction, compileHook, current, constant: false, ...flags,
-    });
-    return false;
-  }
-  material.customProgramCacheKey = () => next;
-  // Record the settled state: the canonical key the installed closure returns plus every input
-  // that decides it. A later call with the same key function, compile hook, returned string and
-  // family flags answers false without re-deriving; any changed input — a re-wrapped hook, a new
-  // key function, a new family flag, a different returned string — misses and canonicalizes anew.
-  CANONICAL_SURFACE_PROGRAM_KEYS.set(material, {
-    keyFunction: material.customProgramCacheKey,
-    compileHook,
-    current: next,
-    constant: true,
-    ...flags,
-  });
-  return true;
-}
-
-export function canonicalizeObjectSurfaceProgramKeys(root) {
-  if (!root) return 0;
-  let changed = 0;
-  const visit = (material) => {
-    if (canonicalizeInstalledSurfaceProgramKey(material)) changed += 1;
-  };
-  if (typeof root.traverse === 'function') {
-    root.traverse((object) => {
-      // One visit per drawable slot, without minting a wrapper array per node — this walk runs on
-      // every bind and settle, and a scene is thousands of nodes.
-      const material = object.material;
-      if (!material) return;
-      if (Array.isArray(material)) {
-        for (let i = 0; i < material.length; i += 1) visit(material[i]);
-        return;
-      }
-      visit(material);
-    });
-    return changed;
-  }
-  visit(root);
-  return changed;
-}
-
-// Stepped twin: explicit-stack pre-order DFS identical to traverse, yielding per
-// 512 nodes so the packaged-commit leg paces instead of landing as one span.
-export function* canonicalizeObjectSurfaceProgramKeysSteps(root) {
-  if (!root) return 0;
-  const visitObject = (object) => {
-    let changed = 0;
-    const material = object.material;
-    if (!material) return 0;
-    if (Array.isArray(material)) {
-      for (let i = 0; i < material.length; i += 1) {
-        if (canonicalizeInstalledSurfaceProgramKey(material[i])) changed += 1;
-      }
-      return changed;
-    }
-    if (canonicalizeInstalledSurfaceProgramKey(material)) changed += 1;
-    return changed;
-  };
-  if (typeof root.traverse !== 'function') return visitObject(root);
-  let changed = 0;
-  const stack = [root];
-  let visited = 0;
-  while (stack.length > 0) {
-    const object = stack.pop();
-    if ((++visited % 512) === 0) yield;
-    changed += visitObject(object);
-    const children = object && object.children;
-    if (!Array.isArray(children)) continue;
-    for (let i = children.length - 1; i >= 0; i -= 1) {
-      if (children[i]) stack.push(children[i]);
-    }
-  }
-  return changed;
-}
 
 // Advance the player hull's frost from the combat status published by the simulation.
 export function updateCryoFrost(state, mesh, previous, dt) {
@@ -730,7 +517,7 @@ export function installIllustratedSurface(material) {
     installShadeRegionShader(shader);
   }
   Object.assign(illustratedSurfaceShader, previousHook);
-  registerGeometryPreservingShaderHook(illustratedSurfaceShader, previousHook);
+  const known = registerGeometryPreservingShaderHook(illustratedSurfaceShader, previousHook);
   illustratedSurfaceShader[TAG] = ILLUSTRATED_SURFACE_KEY;
   material.onBeforeCompile = illustratedSurfaceShader;
   material.onBeforeRender = function illustratedPlowRimBeforeRender(renderer, scene, camera, geometry, object, group) {
@@ -738,11 +525,21 @@ export function installIllustratedSurface(material) {
     // A rigid group's one draw stands in for its parts and wears their mark.
     let hull = object?.sfMarkedBy || object;
     plowRimUniform.value = Number(hull?.userData?.powerPlowRim) || 0;
+    if (scene?.sfFrostActive === false) {
+      frostUniform.value = 0;
+      return;
+    }
     while (hull && hull.userData?.cryoFrost === undefined) hull = hull.parent;
     frostUniform.value = Number(hull?.userData?.cryoFrost) || 0;
   };
   material.onBeforeRender.sfObjectUniforms = PER_SHIP_UNIFORMS;
-  if (rimOnly) rimOnlyRenderHooks.add(material.onBeforeRender);
+  if (rimOnly) registerIllustratedRimHook(material.onBeforeRender);
+  // Pair the actual compile and draw hooks. A replacement or an unknown
+  // predecessor keeps Three's full refresh, even if it copied userData.
+  if (rimOnly && known) Object.defineProperties(illustratedSurfaceShader, {
+    sfFlightBeforeRender: { value: material.onBeforeRender },
+    sfPassUniforms: { value: PASS_UNIFORMS },
+  });
   const familyKey = canonicalizeSurfaceProgramFamilyKey(previousKey, ILLUSTRATED_SURFACE_KEY);
   material.customProgramCacheKey = () => familyKey;
   material.userData.spacefaceIllustratedSurface = ILLUSTRATED_SURFACE_KEY;

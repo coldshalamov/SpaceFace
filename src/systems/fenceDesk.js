@@ -11,7 +11,8 @@
 //   heat         -> heat:scrubRequested                            (heat.js is the only heat writer)
 // It never writes credits, rep, cargo or heat. Receipts (all schemaVersion 1): fence:met,
 // fence:trustChanged, fence:routeOpened, fence:routeLegDue, fence:routeCompleted, fence:scrubbed,
-// fence:ransomed, law:fenceTip (the hunters subscribe later; this file only emits).
+// fence:scrubAnswered, fence:ransomed, law:fenceTip (the hunters subscribe later; this file only
+// emits). Every scrub ask is answered: the bar lives on the page and hears the outcome there.
 // A survivor pod ransomed at a fence who wants pods pays the lawful rescue fee times that
 // fence's pay scale and earns a point of trust. Any other station changes nothing.
 import { SECTORS } from '../data/sectors.js';
@@ -321,19 +322,20 @@ export class FenceDesk {
   onTalk(p) {
     if (!p || p.choiceId !== 'fence_scrub' || typeof p.contactId !== 'string') return;
     const fence = FENCES.find((f) => fenceContactId(f) === p.contactId);
-    if (fence) this.scrub(fence, p.stationId || fence.stationId);
+    if (fence) this.scrub(fence, p.stationId || fence.stationId, p.requestId);
   }
 
   /** Ask the fixer for a scrub. The heat owner decides whether (and how much) heat cools; the
    *  wallet is charged by intent only once it did. Returns true when the scrub landed. */
-  scrub(fence, stationId) {
+  scrub(fence, stationId, requestId = null) {
     const state = this.state;
     const row = this.row(fence.id, true);
     const epoch = this.epoch();
-    const refuse = (reason) => {
-      row.lastAsk = { kind: 'scrub', ok: false, reason };
-      return false;
+    const answer = (ok, reason) => {
+      this.receipt('fence:scrubAnswered', { requestId, fenceId: fence.id, ok, reason });
+      return ok;
     };
+    const refuse = (reason) => answer(false, reason);
     if (!fenceAppearsAt(state, fence)) return refuse('not_yet');
     if (!fence.quirk.fixer) return refuse('not_a_fixer');
     if (stationId !== fence.stationId) return refuse('wrong_station');
@@ -353,13 +355,12 @@ export class FenceDesk {
     if (!res || res.ok !== true) return refuse((res && res.reason) || 'refused');
     this.bus.emit('economy:chargeCredits', { amount: costCr, reason: 'service:fence_scrub' });
     row.met = true;
-    row.lastAsk = { kind: 'scrub', ok: true, reason: null };
     this.receipt('fence:scrubbed', {
       fenceId: fence.id, stationId: fence.stationId,
       factionId: fence.factionId, fenceName: fence.name, costCr,
       cooled: res.cooled, before: res.before, after: res.after,
     });
-    return true;
+    return answer(true, null);
   }
 }
 

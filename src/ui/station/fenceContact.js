@@ -135,6 +135,16 @@ function boardJobFor(state, stationId) {
   return slots.find((o) => o && o.cause && (o.cause.tag === 'wanted_deniable' || o.cause.tag === 'fence_route')) || null;
 }
 
+/** What the fence says while the desk has not answered the scrub yet. */
+export const FENCE_SCRUB_WAITING = 'Give me a moment with the ledger.';
+
+/** What the fence says to the desk's answer (`fence:scrubAnswered`). */
+export function fenceScrubAnswerText(contact, answer) {
+  const fence = contact && FENCE_BY_ID.get(contact.fenceId);
+  if (fence && answer?.ok) return `Done. Your hull is a little colder than it was. ${fenceLine(fence, 'thanks')}`;
+  return SCRUB_REFUSALS[answer?.reason] || 'Not today.';
+}
+
 /** { text, missionOffer? } for one of the fence contact's choices. */
 export function fenceBarReply(contact, choiceId, state, stationId) {
   const fence = contact && FENCE_BY_ID.get(contact.fenceId);
@@ -156,13 +166,8 @@ export function fenceBarReply(contact, choiceId, state, stationId) {
     const choice = contact.choices?.find((c) => c.id === choiceId);
     return { text: choice ? choice.refusal || QUIET_DONE[choiceId] : 'Nothing owed. Nothing to sell you today.' };
   }
-  if (choiceId === 'fence_scrub') {
-    const ask = row.lastAsk;
-    if (ask && ask.kind === 'scrub' && ask.ok) {
-      return { text: `Done. Your hull is a little colder than it was. ${fenceLine(fence, 'thanks')}` };
-    }
-    return { text: (ask && SCRUB_REFUSALS[ask.reason]) || 'Not today.' };
-  }
+  // The desk decides in the simulation; the bar swaps this line for its answer.
+  if (choiceId === 'fence_scrub') return { text: FENCE_SCRUB_WAITING };
   if (choiceId === 'fence_word') {
     const record = row.jobsDone || row.jobsLost
       ? ` Jobs run for me: ${row.jobsDone}. Lost: ${row.jobsLost}.` : '';

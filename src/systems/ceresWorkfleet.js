@@ -16,9 +16,9 @@ export const CERES_WORKFLEET_PACE=Object.freeze({extractSpeed:1,reelSpeed:1});
 // The transport clamp proves its seat under load for 1.5 seconds before the
 // section tow binds; docked-but-unsettled is never a tow anchor.
 export const CERES_WORKFLEET_MOUNT_SETTLE_TICKS=90;
-const wrap = v => Math.atan2(Math.sin(v), Math.cos(v));
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const bounded = (v,max,fallback) => Number.isFinite(v)?clamp(v,0,max):fallback;
+// How long a head resting on its seat may settle before its dock route is certified again.
+const CERES_WORKFLEET_SEAT_SETTLE_TICKS=600;
+const bounded = (v,max,fallback) => Number.isFinite(v)?clampNumber(v,0,max):fallback;
 export function ceresWorkfleetWorldPose(local) {
   return ceresWorkfleetPose({ ...C.sitePlacement.pos, rot:C.sitePlacement.rot },local);
 }
@@ -35,7 +35,7 @@ function headInsideCarrierBounds(breaker,head){
 }
 export function ceresWorkfleetHeadReturnReady(carrier,head,target,safeCorridor){
  if(!safeCorridor)return false;const velocity=ceresWorkfleetCarrierPointVelocity(carrier,head.pos);
- return Math.hypot(head.pos.x-target.x,head.pos.z-target.z)<=.2&&Math.abs(wrap(head.rot-target.rot))<=.006
+ return Math.hypot(head.pos.x-target.x,head.pos.z-target.z)<=.2&&Math.abs(wrapAngleAtan2(head.rot-target.rot))<=.006
   &&Math.hypot(head.vel.x-velocity.x,head.vel.z-velocity.z)<=.12&&Math.abs((head.angVel||0)-(carrier.angVel||0))<=.003;
 }
 /** A bounded reversible-thruster PD controller; no pose writes or endpoint impulses. */
@@ -47,8 +47,8 @@ export function ceresWorkfleetThrust(entity,target,{speed=10,accel=3,angularSpee
   let ax=(vx-(entity.vel?.x||0))*1.8;
   let az=(vz-(entity.vel?.z||0))*1.8;
   const magnitude=Math.hypot(ax,az);if(magnitude>accel){ax*=accel/magnitude;az*=accel/magnitude;}
-  const yaw=clamp(wrap(target.rot-(entity.rot||0))*.9+referenceAngularVelocity,-angularSpeed,angularSpeed);
-  const angular=clamp((yaw-(entity.angVel||0))*2,-angularAccel,angularAccel);
+  const yaw=clampNumber(wrapAngleAtan2(target.rot-(entity.rot||0))*.9+referenceAngularVelocity,-angularSpeed,angularSpeed);
+  const angular=clampNumber((yaw-(entity.angVel||0))*2,-angularAccel,angularAccel);
   return {mode:'newtonian',source:'ceres-workfleet',maxSpeed:Infinity,
     force:{x:ax*entity.mass,y:0,z:az*entity.mass},
     torque:{x:0,y:angular*entity.physicsBody.inertiaY,z:0}};
@@ -93,7 +93,7 @@ export function publishCeresWorkfleetActuation(entity,control,tick,state=null) {
 }
 export function ceresWorkfleetAtPose(entity,target,{position=.2,angle=.006,speed=.12,spin=.003,referenceVelocity=null,referenceAngularVelocity=0}={}) {
   return Math.hypot(entity.pos.x-target.x,entity.pos.z-target.z)<=position
-    && Math.abs(wrap((entity.rot||0)-target.rot))<=angle
+    && Math.abs(wrapAngleAtan2((entity.rot||0)-target.rot))<=angle
     && Math.hypot((entity.vel?.x||0)-(referenceVelocity?.x||0),(entity.vel?.z||0)-(referenceVelocity?.z||0))<=speed
     &&Math.abs((entity.angVel||0)-referenceAngularVelocity)<=spin;
 }
@@ -110,11 +110,13 @@ import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexReady, entityIndexLane } from '../core/entityIndexRead.js';
 import { queryTypes } from '../core/entityQuery.js';
+import { findActiveAttachment } from '../combat/attachments.js';
 import { hasPendingCeresWorkfleetAttachments } from '../combat/persistence.js';
 import { CERES_WORKFLEET_SLIDE_SECONDS } from '../data/ceresWorkfleetArticulation.js';
-import { SIM_DT } from '../core/sim.js';
-import { requestActivityReclassify } from '../world/activityRuntime.js';
+import { SIM_DT } from '../core/clock.js';
+import { requestActivityReclassify } from '../world/activityAdmission.js';
 import { recordCeresWorkfleetActuation, clearCeresWorkfleetActuation, recordCeresWorkfleetCutWork } from '../core/ceresWorkfleetActuation.js';
+import { wrapAngleAtan2, clampNumber } from '../core/math.js';
 
 const CONTROL = new WeakMap();
 const ACTIVITY_PINS = new WeakMap();
@@ -170,8 +172,9 @@ function liveBodies(state) {
       &&(role==='section'?exactSection(e):ceresWorkfleetRoleForEntity(e)===role)))return prior.found;
   const found={},contenders=[];
   const index=state.entityIndex;
-  const byRecord=entityIndexReady(state)&&index?.byWorldRecordId instanceof Map?index.byWorldRecordId:null;
-  const counts=entityIndexReady(state)&&index?.byWorldRecordIdCount instanceof Map?index.byWorldRecordIdCount:null;
+  const ready=entityIndexReady(state);
+  const byRecord=ready&&index?.byWorldRecordId instanceof Map?index.byWorldRecordId:null;
+  const counts=ready&&index?.byWorldRecordIdCount instanceof Map?index.byWorldRecordIdCount:null;
   let indexed=false;
   if(byRecord&&counts){
     let ambiguous=false;
@@ -265,7 +268,7 @@ function recoveryMotionClear(native,state,b,target,options,phase,headTarget=null
   const {breaker,section}=b;
   const dx=target.x-breaker.pos.x,dz=target.z-breaker.pos.z,d=Math.hypot(dx,dz),speed=Math.hypot(breaker.vel.x,breaker.vel.z);
   const reach=Math.max(.1,speed*speed/(2*options.accel)+speed*SIM_DT+.5),t=Math.min(1,reach/(d||1));
-  const a=wrap(target.rot-breaker.rot),angleReach=(breaker.angVel||0)**2/(2*(options.angularAccel||.025))+Math.abs(breaker.angVel||0)*SIM_DT+.006;
+  const a=wrapAngleAtan2(target.rot-breaker.rot),angleReach=(breaker.angVel||0)**2/(2*(options.angularAccel||.025))+Math.abs(breaker.angVel||0)*SIM_DT+.006;
   const ahead={x:breaker.pos.x+dx*t,z:breaker.pos.z+dz*t,rot:breaker.rot+Math.sign(a)*Math.min(Math.abs(a),angleReach)};
   const loaded=phase.startsWith('recover_return');
   if((phase==='reacquire'||options.rendezvous)&&speed>.001){
@@ -296,20 +299,22 @@ function recoveryCommandClear(state,job,target,options,headReturnPoint=null){
   if(!native||!p||state.tick<p.startedTick||state.tick>p.deadlineTick||!b.breaker||!b.cutterHead||!b.section)return false;
   if(!ceresWorkfleetAtPose(b.cutterHead,mountedPose(b.breaker),{position:1,angle:.04,speed:12,spin:.1}))return false;
   if(job.phase.startsWith('recover_return')){const held=sectionLoadPose(b.breaker);
-    if(Math.hypot(b.section.pos.x-held.x,b.section.pos.z-held.z)>1||Math.abs(wrap(b.section.rot-held.rot))>.006)return false;
+    if(Math.hypot(b.section.pos.x-held.x,b.section.pos.z-held.z)>1||Math.abs(wrapAngleAtan2(b.section.rot-held.rot))>.006)return false;
   }
   if(!finitePose(target)||!options||!(options.accel>0)||options.accel>.5)return false;
   if(options.rendezvous){
     const capture=ceresWorkfleetRendezvous(b,p,job.phase,state.tick);
     if(p.schemaVersion!==2||job.phase.startsWith('recover_return')||capture.reason
       ||Math.hypot(target.x-capture.target.x,target.z-capture.target.z)>(job.phase==='recover_seat'?4:.5)
-      ||Math.abs(wrap(target.rot-capture.target.rot))>(job.phase==='recover_seat'?.04:.006))return false;
+      ||Math.abs(wrapAngleAtan2(target.rot-capture.target.rot))>(job.phase==='recover_seat'?.04:.006))return false;
   }
   return recoveryMotionClear(native,state,b,target,options,job.phase).ok;
 }
+function foreignLine(line, e, job) {
+  return line.id !== job.mountId && line.id !== job.towId && line.id !== job.receiverId;
+}
 function hasForeignAttachment(service,e,job) {
-  return (service?.listForEntity(e.id)||[]).some(a=>a.state==='active'
-    &&![job.mountId,job.towId,job.receiverId].includes(a.id));
+  return !!findActiveAttachment(service, e, foreignLine, job);
 }
 // A stopped recovery never resumes its work, but the player can still take its
 // original bodies. Only an accepted same-life player line grants this handoff;
@@ -320,8 +325,7 @@ function terminalPlayerClaims(state,job,b,service) {
   for(const [role,e] of Object.entries(b)) {
     if(!e||e.alive===false||!(e.hull>0)||!Number.isSafeInteger(e.occupantGeneration))continue;
     if(playerCustody(state,e)){claims.add(role);continue;}
-    if(playerLive&&(service?.listForEntity(e.id)||[]).some(line=>line.state==='active'
-      &&service.get(line.id)===line&&![job.mountId,job.towId,job.receiverId].includes(line.id)
+    if(playerLive&&findActiveAttachment(service,e,line=>service.get(line.id)===line&&foreignLine(line,e,job)
       &&line.controlMode!=='ceres_workfleet'&&(line.controllerId==null
         ||line.controllerId===player.id&&line.controllerGeneration===player.occupantGeneration)
       &&line.ownerId===player.id&&line.ownerGeneration===player.occupantGeneration
@@ -388,7 +392,7 @@ function pauseForForeignCustody(owner,job,b,reason='foreign-custody') {
   captureCeresWorkfleetHardware(owner);
 }
 function onSegment(e,a,b,tolerance=1) {
-  const dx=b.x-a.x,dz=b.z-a.z,t=clamp(((e.pos.x-a.x)*dx+(e.pos.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
+  const dx=b.x-a.x,dz=b.z-a.z,t=clampNumber(((e.pos.x-a.x)*dx+(e.pos.z-a.z)*dz)/(dx*dx+dz*dz||1),0,1);
   return Math.hypot(e.pos.x-a.x-t*dx,e.pos.z-a.z-t*dz)<=tolerance;
 }
 /** A transient snare may release; only measured geometry inside the authored route can resume. */
@@ -414,18 +418,18 @@ export function ceresWorkfleetCanResume(job,b) {
   }
   if(['extract','seat'].includes(job.phase))return onSegment(breaker,work,extracted)
     &&onSegment(section,ceresWorkfleetWorldPose(C.existing.section.mountedPose),ceresWorkfleetWorldPose(C.route.seating.sectionTo))
-    &&Math.abs(wrap(breaker.rot-work.rot))<=.006&&Math.abs(wrap(section.rot))<=.006
+    &&Math.abs(wrapAngleAtan2(breaker.rot-work.rot))<=.006&&Math.abs(wrapAngleAtan2(section.rot))<=.006
     &&Math.hypot(breaker.vel.x,breaker.vel.z)<=3&&Math.hypot(section.vel.x,section.vel.z)<=3;
   if(job.phase==='loaded') {
     const leg=C.route.loadedLegs[job.index];if(!leg)return false;
     const a=ceresWorkfleetWorldPose(leg.from),z=ceresWorkfleetWorldPose(leg.to);
     return onSegment(breaker,a,z)&&ceresWorkfleetAtPose(section,sectionLoadPose(breaker),{position:2,angle:.04,speed:3,spin:.1})
-      &&(leg.kind==='rotate'||Math.abs(wrap(breaker.rot-z.rot))<=.006);
+      &&(leg.kind==='rotate'||Math.abs(wrapAngleAtan2(breaker.rot-z.rot))<=.006);
   }
   const receiver=ceresWorkfleetWorldPose(C.route.receiverPose),withdraw=ceresWorkfleetWorldPose(C.route.carrierWithdrawalTo);
   return ceresWorkfleetAtPose(section,receiver,{position:2,angle:.04,speed:.5,spin:.03})
     &&onSegment(breaker,ceresWorkfleetWorldPose(C.route.loadedLegs.at(-1).to),withdraw)
-    &&Math.abs(wrap(breaker.rot-withdraw.rot))<=.006&&Math.hypot(breaker.vel.x,breaker.vel.z)<=3;
+    &&Math.abs(wrapAngleAtan2(breaker.rot-withdraw.rot))<=.006&&Math.hypot(breaker.vel.x,breaker.vel.z)<=3;
 }
 function change(job,phase,state) {job.phase=phase;job.phaseTick=state.tick;job.updatedTick=state.tick;job.blockedReason=null;}
 
@@ -435,11 +439,15 @@ function clearActivityPins(state) {
   ACTIVITY_PINS.delete(state);
 }
 /** Existing activity fact, leased to three exact live bodies; never serialized as a durable job pin. */
-export function syncCeresWorkfleetActivity(owner) {
-  const state=owner.state,job=jobOf(state),b=liveBodies(state),service=attachmentsOf(owner);
-  const valid=state.mode==='flight'&&state.world?.currentSectorId===C.sectorId&&siteRecord(state)?.completedOperations?.brace_long_plate
-    &&job?.id===CERES_WORKFLEET_JOB_ID&&job.worker===C.identities.worker&&job.head===C.identities.cutterHead
-    &&job.cradle===C.identities.cradle&&job.section===C.identities.payload&&!TERMINAL.has(job.phase)&&exactSection(b.section)
+export function syncCeresWorkfleetActivity(owner, bodies) {
+  const state=owner.state,job=jobOf(state);
+  if(state.mode!=='flight'||state.world?.currentSectorId!==C.sectorId||!siteRecord(state)?.completedOperations?.brace_long_plate
+    ||job?.id!==CERES_WORKFLEET_JOB_ID||job.worker!==C.identities.worker||job.head!==C.identities.cutterHead
+    ||job.cradle!==C.identities.cradle||job.section!==C.identities.payload||TERMINAL.has(job.phase)){
+    clearActivityPins(state);return;
+  }
+  const b=bodies||liveBodies(state),service=attachmentsOf(owner);
+  const valid=exactSection(b.section)
     &&b.section.alive!==false&&b.section.hull>0&&!controlled(state,b.section)
     &&ROLES.every(role=>{const e=b[role];return e&&e.alive!==false&&e.hull>0&&Number.isSafeInteger(e.occupantGeneration)
       &&e.data.persistenceOwner==='worldRecords'&&ceresWorkfleetRoleForEntity(e)===role;})
@@ -543,8 +551,15 @@ export function authorizeCeresBreakerControl(entity,state,job,target,options={})
   }
   return true;
 }
+/** Continue restores the job but not its transient thrust sample: until the jobs pilot steps again the
+ * carrier keeps its momentum, rather than taking the generic NPC brake (twelve times its own thrust). */
+export function ceresWorkfleetCarrierResuming(entity,state) {
+  const job=jobOf(state);
+  return job?.restorePending===true&&(!TERMINAL.has(job.phase)||job.phase==='secured')&&ceresWorkfleetRoleForEntity(entity)==='breaker';
+}
 export function consumeCeresBreakerControl(entity,state) {
-  const r=CONTROL.get(entity);CONTROL.delete(entity);
+  const r=CONTROL.get(entity);
+  if(r)CONTROL.delete(entity);
   if(!r||r.state!==state||r.render!==state.render||r.scene!==state.render?.scene||state.render?.contextRecovery?.pending
     ||state.tick<r.tick||state.tick>r.tick+1||r.life!==entity.occupantGeneration
     ||jobOf(state)!==r.job||r.job.phase!==r.phase||(entity.data&&entity.data.intent)!==r.input||!healthy(state,entity)
@@ -657,8 +672,8 @@ function reconcileCeresWorkfleetEntity(e,state,owner) {
   markMachineryEffective(e,state,place);
 }
 export function reconcileCeresWorkfleetPresentation(owner) {
-  syncCeresWorkfleetActivity(owner);
   const state=owner.state,bodies=liveBodies(state);
+  syncCeresWorkfleetActivity(owner,bodies);
   for(const {role,e} of LIVE.get(state)?.contenders||[]) {
     if(role==='section')continue;
     if(bodies[role]===e)reconcileCeresWorkfleetEntity(e,state,owner);
@@ -700,7 +715,7 @@ export function restoreCeresWorkfleetJob(raw) {
   return {reacquire,reacquireReturnBudget,reacquireRetryTick:Number.isSafeInteger(raw.reacquireRetryTick)?Math.max(0,raw.reacquireRetryTick):0,id:raw.id,worker:raw.worker,section:raw.section,head:raw.head,cradle:raw.cradle,phase:invalidRecovery||invalidReturnBudget?'recovery-interrupted':raw.phase,recovery,
     extractionMisalignedSince:Number.isSafeInteger(raw.extractionMisalignedSince)&&raw.extractionMisalignedSince>=0?raw.extractionMisalignedSince:null,
     phaseTick:Math.max(0,Math.trunc(raw.phaseTick||0)),updatedTick:Math.max(0,Math.trunc(raw.updatedTick||0)),
-    index:clamp(Math.trunc(raw.index||0),raw.phase==='head_out'?1:0,raw.phase==='head_out'?3:raw.phase==='head_retract'?2:raw.phase==='loaded'?4:5),sequence:Math.max(0,Math.trunc(raw.sequence||0)),
+    index:clampNumber(Math.trunc(raw.index||0),raw.phase==='head_out'?1:0,raw.phase==='head_out'?3:raw.phase==='head_retract'?2:raw.phase==='loaded'?4:5),sequence:Math.max(0,Math.trunc(raw.sequence||0)),
     mountId:typeof raw.mountId==='string'?raw.mountId:null,towId:typeof raw.towId==='string'?raw.towId:null,
     receiverId:typeof raw.receiverId==='string'?raw.receiverId:null,reason:invalidRecovery?'recovery-plan-invalid':invalidReturnBudget?'reacquire-budget-invalid':typeof raw.reason==='string'?raw.reason:null,
     blockedReason:['foreign-custody','recovery-pose-outside-route'].includes(raw.blockedReason)?raw.blockedReason:null,
@@ -733,14 +748,14 @@ export function validateCeresWorkfleetOperation(state,request) {
   const work=ceresWorkfleetWorldPose(C.route.breakerWorkPose),target=ceresWorkfleetPose(work,C.route.headPosesInBreaker.at(-1));
   if(!ceresWorkfleetAtPose(head,target,{position:.4,angle:.02,speed:.2,spin:.02}))return false;
   const focus=ceresWorkfleetSocket(head,'cutterHead','SOCKET_Cut'),cut=ceresWorkfleetSocket(b.section,'section',C.route.targetCutSocket);
-  if(Math.hypot(focus.x-cut.x,focus.z-cut.z)>3||Math.abs(wrap(head.rot-b.section.rot-Math.PI/2))>.02)return false;
+  if(Math.hypot(focus.x-cut.x,focus.z-cut.z)>3||Math.abs(wrapAngleAtan2(head.rot-b.section.rot-Math.PI/2))>.02)return false;
   const emitter=ceresWorkfleetPoint({...head.pos,rot:head.rot},C.assets.cutterHead.cutFocus.emitter),hit={};
   const collidables=entityIndexLane(state,'collidables');
   const candidates=collidables||(state.entities&&typeof state.entities.values==='function'?state.entities.values():[]);
   for(const e of candidates) {
     if(e===head||e===b.section||e.alive===false||e.collides===false||!e.physicsBody||e.physicsBody.material==='massline_sensor')continue;
     const proxy=resolveCollisionProxyManifest(e);if(proxy&&sweepCollisionProxyInto(hit,e,proxy,emitter,cut,0))return false;
-    if(!proxy&&e.radius>0){const dx=cut.x-emitter.x,dz=cut.z-emitter.z,t=clamp(((e.pos.x-emitter.x)*dx+(e.pos.z-emitter.z)*dz)/(dx*dx+dz*dz||1),0,1);
+    if(!proxy&&e.radius>0){const dx=cut.x-emitter.x,dz=cut.z-emitter.z,t=clampNumber(((e.pos.x-emitter.x)*dx+(e.pos.z-emitter.z)*dz)/(dx*dx+dz*dz||1),0,1);
       if(Math.hypot(e.pos.x-emitter.x-t*dx,e.pos.z-emitter.z-t*dz)<=e.radius)return false;}
   }
   return true;
@@ -774,12 +789,12 @@ function seatAlignmentAt(breaker,section,stage) {
   if(!ceresWorkfleetSectionInOpenWell(breaker,section)
     ||Math.hypot(section.vel.x-breaker.vel.x,section.vel.z-breaker.vel.z)>.5
     ||Math.abs((section.angVel||0)-(breaker.angVel||0))>.03)return null;
-  const load=C.assets.breaker.loadPose,rot=wrap(section.rot-load.rot),c=Math.cos(rot),sn=Math.sin(rot);
+  const load=C.assets.breaker.loadPose,rot=wrapAngleAtan2(section.rot-load.rot),c=Math.cos(rot),sn=Math.sin(rot);
   const target={x:section.pos.x-c*load.x+sn*load.z,z:section.pos.z-sn*load.x-c*load.z,rot};
   const well=C.assets.breaker.clearVolumes.open[0];
   const clearance=Math.min(well.x[1]-well.x[0]-C.existing.section.dimensions.z,
     well.z[1]-well.z[0]-C.existing.section.dimensions.x);
-  return Math.hypot(target.x-stage.x,target.z-stage.z)<=clearance&&Math.abs(wrap(rot-stage.rot))<=.04?target:null;
+  return Math.hypot(target.x-stage.x,target.z-stage.z)<=clearance&&Math.abs(wrapAngleAtan2(rot-stage.rot))<=.04?target:null;
 }
 export function ceresWorkfleetExtractionReady(breaker,section,{relative=false}={}) {
   const reference=relative?ceresWorkfleetCarrierPointVelocity(breaker,section.pos):{x:0,z:0};
@@ -869,6 +884,7 @@ export function stepCeresWorkfleet(owner,dt) {
     releaseRetention:()=>registryOf(owner)?.get('asteroidSites')?.releaseCeresWorkfleetRetention?.(job.id),
     stop:(phase,reason)=>stop(owner,job,phase,reason),change:phase=>change(job,phase,state),
   })) {
+    delete job.restorePending; // Winching never drives the carrier, so it returns to the ordinary brake.
     syncCeresWorkfleetActivity(owner);
     if(job.phaseTick===state.tick||state.tick%60===0)captureCeresWorkfleetHardware(owner);
     return;
@@ -909,17 +925,26 @@ export function stepCeresWorkfleet(owner,dt) {
   if(head.hull<head.hullMax){stop(owner,job,'head-disabled');return;}
   if([breaker,cradle,head].some(e=>!healthy(state,e))||!admitted(section,state))return;
   const service=attachmentsOf(owner);if(!service)return;
+  delete job.restorePending; // The pilot is back: every path below commands the carrier or ends the job.
   if(['extract','seat','loaded','receiver','unshoe',...RECOVERY_PHASES].includes(job.phase)&&!currentLine(service,job.towId,breaker,section)) {
     stop(owner,job,'worker-disabled',`tow-coupling-${service.get(job.towId)?.breakReason||'missing'}`);return;
   }
   if(['reacquire','extract','seat','loaded','receiver','unshoe','withdraw','pads','secured',...RECOVERY_PHASES].includes(job.phase)&&!currentLine(service,job.mountId,head,breaker)) {
     stop(owner,job,'head-disabled',`head-coupling-${service.get(job.mountId)?.breakReason||'missing'}`);return;
   }
-  const foreign=[breaker,cradle,section,head].flatMap(e=>service.listForEntity(e.id)||[]).filter(a=>a.state==='active'&&![job.mountId,job.towId,job.receiverId].includes(a.id));
-  if(foreign.length) {
-    const playerClaim=foreign.some(a=>playerCustody(state,state.entities.get(a.ownerId)));
-    if(playerClaim)stop(owner,job,'player-retained');else pauseForForeignCustody(owner,job,b);return;
+  // Any pilot claim outranks another line, even when it is not the first
+  // attachment on that endpoint. Keep looking until a pilot claim is found.
+  let foreign = false;
+  function pilotClaim(line, body) {
+    if (!foreignLine(line, body, job)) return false;
+    foreign = true;
+    return playerCustody(state, state.entities.get(line.ownerId));
   }
+  if (findActiveAttachment(service, breaker, pilotClaim) || findActiveAttachment(service, cradle, pilotClaim)
+      || findActiveAttachment(service, section, pilotClaim) || findActiveAttachment(service, head, pilotClaim)) {
+    stop(owner, job, 'player-retained'); return;
+  }
+  if (foreign) { pauseForForeignCustody(owner, job, b); return; }
   if(['foreign-custody','recovery-pose-outside-route'].includes(job.blockedReason)) {
     if(!ceresWorkfleetCanResume(job,b)){pauseForForeignCustody(owner,job,b,'recovery-pose-outside-route');return;}
     job.blockedReason=null;for(const role of ROLES)b[role].data.ceresWorkfleetSlideDisabled=false;
@@ -940,9 +965,16 @@ export function stepCeresWorkfleet(owner,dt) {
     let headTarget=mountedPose(breaker),headDrive={...headOptions,speed:10};
     if(job.phase==='tow_attach'&&!job.mountId){
       const native=registryOf(owner)?.get('physics')?._sg02;RECOVERY_NATIVE.set(job,native);
-      const clear=ceresWorkfleetHeadClearPrefix(native,state,b,{...head.pos,rot:head.rot},headTarget);
-      pendingDockBlocked=!clear.ok;headTarget=clear.ok?clear.pose:{...head.pos,rot:head.rot};
-      headDrive={...headDrive,carrierVelocity:true,returnGuard:clear.ok?'advance':'hold'};
+      // A head within docking tolerance of its flush seat has no route left to certify: the sweep
+      // onto a touching face reports blocked on rounding noise, and holding its own pose would keep
+      // any hair of yaw overlap for good. Drive it onto the seat; after a long settle, certify again.
+      if(ceresWorkfleetAtPose(head,headTarget,{speed:Infinity,spin:Infinity})&&state.tick-job.phaseTick<=CERES_WORKFLEET_SEAT_SETTLE_TICKS){
+        headDrive={...headDrive,carrierVelocity:true};
+      }else{
+        const clear=ceresWorkfleetHeadClearPrefix(native,state,b,{...head.pos,rot:head.rot},headTarget);
+        pendingDockBlocked=!clear.ok;headTarget=clear.ok?clear.pose:{...head.pos,rot:head.rot};
+        headDrive={...headDrive,carrierVelocity:true,returnGuard:clear.ok?'advance':'hold'};
+      }
     }
     driveCeresWorkfleetBody(head,headTarget,headDrive,state);
   }
@@ -1079,7 +1111,7 @@ export function stepCeresWorkfleet(owner,dt) {
     if(p&&!ceresWorkfleetAtPose(head,mountedPose(breaker),{position:1,angle:.04,speed:12,spin:.1})){hold('head-settling');p=null;}
     if(p){
       const stage=p.kind==='return-to-work'?work:ceresWorkfleetReacquireStage(section);
-      if(Math.hypot(stage.x-p.stage.x,stage.z-p.stage.z)>1||Math.abs(wrap(stage.rot-p.stage.rot))>.006)hold('cargo-moved');
+      if(Math.hypot(stage.x-p.stage.x,stage.z-p.stage.z)>1||Math.abs(wrapAngleAtan2(stage.rot-p.stage.rot))>.006)hold('cargo-moved');
       else {
         const approach=p.leg==='turn'?p.turn:p.stage,limits={...CERES_REACQUIRE_LIMITS};
         const clear=recoveryMotionClear(native,state,b,approach,limits,'reacquire');
@@ -1136,7 +1168,7 @@ export function stepCeresWorkfleet(owner,dt) {
     if(!p||state.tick<p.startedTick||state.tick>p.deadlineTick){stop(owner,job,'recovery-interrupted',p?'recovery-timeout':'recovery-plan-invalid');return;}
     if(job.phase.startsWith('recover_return')){
       const held=sectionLoadPose(breaker);
-      if(Math.hypot(section.pos.x-held.x,section.pos.z-held.z)>1||Math.abs(wrap(section.rot-held.rot))>.006){
+      if(Math.hypot(section.pos.x-held.x,section.pos.z-held.z)>1||Math.abs(wrapAngleAtan2(section.rot-held.rot))>.006){
         stop(owner,job,'recovery-interrupted','recovery-load-tracking');return;
       }
     }

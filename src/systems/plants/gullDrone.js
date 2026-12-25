@@ -24,7 +24,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_283_GIFT_EVENT = 'plants:pl283:gift';
 export const PL_283_KEPT_EVENT = 'plants:pl283:kept';
@@ -70,11 +69,7 @@ export function createGullDrone() {
   return {
     name: 'plantsPl283',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._gullIds = [];
       this._giftId = null;
       this._giftSince = null;
@@ -84,15 +79,8 @@ export function createGullDrone() {
       this._shotMemory = new Map(); // hullId -> true, capped
       this._circuitRadius = null;
       this._noted = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.bindVisit(this);
       on('combat:fire', (p = {}) => this._onFire(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,
@@ -201,12 +189,8 @@ export function createGullDrone() {
       return null;
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== GULL_DRONE_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, GULL_DRONE_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(GULL_DRONE_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = GULL_DRONE_TUNING;
       this._ensureGulls(station.pos);

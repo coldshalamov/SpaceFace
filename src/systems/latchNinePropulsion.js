@@ -2,9 +2,9 @@
 import {LATCH_GEOMETRY as G} from '../data/latchNineGeometry.js';
 import {readLatchNative,requestLatchPaddles} from '../core/latchNineNative.js';
 import {writeOwnedPhysicsControl,cancelOwnedPhysicsControl,physicsBodyNativeReady} from '../core/physicsAuthority.js';
+import { clampNumber } from '../core/math.js';
 const live=new WeakMap();
 const mirroredFrames=new WeakMap();
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // The authored sockets and the yaw weighting are fixed for all solver passes.
 const YAW_WEIGHT = 0.06;
 const columns = G.thrusters.map(({ exhaust, position, maxForce }) => {
@@ -17,8 +17,8 @@ export function stepLatchPropulsion(state,entity,dt){
  if(!frame||state.entities?.get(entity.id)!==entity||!physicsBodyNativeReady(entity)||!Number.isFinite(entity.pos?.x)||!Number.isFinite(entity.pos?.z)||state.mode!=='flight'||state.world?.currentSectorId!==service?.sectorId||!Number.isFinite(dt)||dt<=0||!box||!['minX','maxX','minZ','maxZ'].every(k=>Number.isFinite(box[k]))||box.minX>box.maxX||box.minZ>box.maxZ){forgetLatchPropulsion(entity);return false;}
  const yaw=Number.isFinite(entity.rot)?Math.atan2(Math.sin(entity.rot),Math.cos(entity.rot)):0,c=Math.cos(yaw),s=Math.sin(yaw),x=entity.pos.x,z=entity.pos.z;
  const anchor={x:(box.minX+box.maxX)/2,z:(box.minZ+box.maxZ)/2};
- const fx=clamp((anchor.x-x)*34-(entity.vel?.x||0)*160,-1600,1600),fz=clamp((anchor.z-z)*34-(entity.vel?.z||0)*160,-1600,1600);
- const desire=[c*fx+s*fz,-s*fx+c*fz,clamp(-yaw*600-(entity.angVel||0)*650,-1400,1400)];
+ const fx=clampNumber((anchor.x-x)*34-(entity.vel?.x||0)*160,-1600,1600),fz=clampNumber((anchor.z-z)*34-(entity.vel?.z||0)*160,-1600,1600);
+ const desire=[c*fx+s*fz,-s*fx+c*fz,clampNumber(-yaw*600-(entity.angVel||0)*650,-1400,1400)];
  const values=new Array(columns.length).fill(0);
  // Fixed bounded coordinate descent, deterministic and nonnegative; yaw is dimensionally
  // weighted so translation is not sacrificed merely to match a long moment arm.
@@ -27,7 +27,7 @@ export function stepLatchPropulsion(state,entity,dt){
   const { x, z, yaw: moment, maxForce, denominator } = columns[i];
   const delta = (x*residual[0] + z*residual[1] + moment*residual[2]*YAW_WEIGHT) / denominator;
   const capacity = x !== 0 && x*desire[0] <= 0 ? 0 : maxForce;
-  const next=clamp(values[i]+delta,0,capacity),change=next-values[i];values[i]=next;
+  const next=clampNumber(values[i]+delta,0,capacity),change=next-values[i];values[i]=next;
   residual[0] -= x*change; residual[1] -= z*change; residual[2] -= moment*change;
  }
  const actual=desire.map((v,k)=>v-residual[k]);

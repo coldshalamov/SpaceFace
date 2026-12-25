@@ -6,7 +6,7 @@
  *            spine is integrated from the bell's heading history (ribbon/exhaustLag.js), so a turn
  *            bends the jet — it flows back onto the bell instead of swinging rigidly with the hull.
  *   contrail Immutable history of positions the ship actually occupied: the long bright wake.
- *   forge    The collar at the mouth of the recorded line, with its own band flash.
+ *   forge    The steady collar aligned to the current nozzle axis.
  *   throat   Small billboarded discs at each bell for the searing over-range hot spot.
  *   path     Live-head sampler kept for diagnostics and the cold-drive sleep gate. Its legacy
  *            hidden "snake" strip mesh was dead weight (force-hidden, no consumers) and is deleted.
@@ -27,6 +27,7 @@ import {
   integrateDriveEnvelope,
   plumeBornRamp,
   resolvePlumeShape,
+  resolveJetHandoff,
 } from '../ribbon/driveEnvelope.js';
 import { createPlumeSlug, resetPlumeSlug, stepPlumeSlug } from '../ribbon/plumeSlug.js';
 import { PLAYER_PLASMA_STREAM_RECIPE } from '../recipes/plasmaStreamRecipe.js';
@@ -159,7 +160,6 @@ export class PlasmaStreamSystem {
     // filament strip it once rendered was force-hidden dead weight and is deleted, not benched.
     this.sampler = createPathSampler(this.pathCap);
 
-    this._cam = { x: 0, y: 8, z: 12 };
     this._camObj = null;
     this.group = null;
     // Every bell's throat lamp is one instance of one draw.
@@ -230,6 +230,10 @@ export class PlasmaStreamSystem {
       this._trailNozzles.push({ x: 0, y: 0, z: 0, aftX: -1, aftY: 0, aftZ: 0 });
     }
     this._forge = new DriveForge(this.THREE, { count: this._trails.length });
+    // All four histories, the collars and the live jet share a camera.
+    const cam = this._ribbons.material.uniforms.uCamPos;
+    for (const trail of this._trails) trail.material.uniforms.uCamPos = cam;
+    this._forge.material.uniforms.uCamPos = cam;
     this._contrail = this._trails[0];
     this._env = createDriveEnvelope();
     // The visible gas of the live jet (head/tail), nozzle-local. See ribbon/plumeSlug.js: the
@@ -245,6 +249,9 @@ export class PlasmaStreamSystem {
     this._plumeShape = { live: false, drive: 0, boost: 0, dash: 0, jetLength: 0, throatRadius: 0,
       spread: 0, radiance: 0, opacity: 0, centerData: null, centerCount: 0, shock: null, clump: 0 };
     this._ribbonShape = {};
+    this._driveInputs = { alive: true };
+    this._damage = {};
+    this._lagInputs = { out: this._centerData, count: this._centerCount };
     const jet = this.recipe.jet || {};
     this._ribbonBase = {
       jetLength: rib.jetLength != null ? rib.jetLength : (jet.lengthWU != null ? jet.lengthWU : 17),
@@ -257,30 +264,13 @@ export class PlasmaStreamSystem {
 
   setCamera(camera) {
     if (!camera || !camera.position) return;
-    this._cam.x = camera.position.x;
-    this._cam.y = camera.position.y;
-    this._cam.z = camera.position.z;
     this._camObj = camera;
-    if (this._ribbons) this._ribbons.setCamera(camera);
-    this._setTrailCameras(camera);
+    this._ribbons?.setCamera(camera);
   }
 
   setCameraPosition(x, y, z) {
-    this._cam.x = x;
-    this._cam.y = y;
-    this._cam.z = z;
     this._camObj = null;
-    if (this._ribbons) this._ribbons.material.uniforms.uCamPos.value.set(x, y, z);
-    if (this._trails) {
-      for (let i = 0; i < this._trails.length; i++) {
-        this._trails[i].material.uniforms.uCamPos.value.set(x, y, z);
-      }
-    }
-  }
-
-  _setTrailCameras(camera) {
-    if (!this._trails) return;
-    for (let i = 0; i < this._trails.length; i++) this._trails[i].setCamera(camera);
+    this._ribbons?.material.uniforms.uCamPos.value.set(x, y, z);
   }
 
   _trailLiveCount() {
@@ -305,7 +295,6 @@ export class PlasmaStreamSystem {
     this._forge.attach(this.group);
     this._ribbons.attach(this.group);
     if (this._camObj) {
-      this._setTrailCameras(this._camObj);
       this._ribbons.setCamera(this._camObj);
     }
 
@@ -387,6 +376,7 @@ export class PlasmaStreamSystem {
     this._forge = null;
     this._lag = null;
     this._centerData = null;
+    this._lagInputs = null;
     if (this.group && this.group.parent) this.group.parent.remove(this.group);
     if (this._throat) {
       this._throat.geometry.dispose();
@@ -421,14 +411,13 @@ export class PlasmaStreamSystem {
     // Everything the plume shows is driven off the smoothed envelope, including the throat glow. The
     // previous raw `Math.max` of live inputs is what made pressing forward a one-frame jump from
     // idle to full — the "clips from small to big instantly" this construction exists to fix.
-    integrateDriveEnvelope(this._env, {
-      throttle: Math.max(throttle, drive),
-      speedNorm: Math.max(0, Math.min(1, driveInfo && driveInfo.speedDrive || 0)),
-      boosting: boost > 0.5,
-      dashFired: !!(driveInfo && driveInfo.dashFired),
-      coasting,
-      alive: true,
-    }, frameDt);
+    const input = this._driveInputs;
+    input.throttle = Math.max(throttle, drive);
+    input.speedNorm = Math.max(0, Math.min(1, driveInfo && driveInfo.speedDrive || 0));
+    input.boosting = boost > 0.5;
+    input.dashFired = !!driveInfo?.dashFired;
+    input.coasting = coasting;
+    integrateDriveEnvelope(this._env, input, frameDt);
     const activeDrive = this._env.spool;
     // Chamber heat: follows the spool up, cools on its own (slower) clock. The throat lamp and the
     // hull light read THIS, so neither is a boolean that flips at a third of its brightness.
@@ -568,7 +557,7 @@ export class PlasmaStreamSystem {
     const low = !!(a11y && (a11y.lowQuality || a11y.qualityTier === 'low'));
     const motionScroll = a11y && a11y.reducedMotion ? 0.12 : 1;
     const hullFrac = owner?.hullMax > 0 && Number.isFinite(owner.hull) ? owner.hull / owner.hullMax : 1;
-    const dying = resolveDyingDrive(hullFrac, simTime, entityPhaseOffset(owner?.id), a11y, driveSubsystem);
+    const dying = resolveDyingDrive(hullFrac, simTime, entityPhaseOffset(owner?.id), a11y, driveSubsystem, this._damage);
 
     // Boost is LENGTH and HEAT, not width. Width barely moves, so a boost reads as the plume
     // spearing out and going white rather than the whole cone inflating in place.
@@ -683,28 +672,18 @@ export class PlasmaStreamSystem {
     const rankReach = (trailScale - 1) / 1.5;
     this._ribbonShape.maxVisibleSpanWU = hullLength * (3.9 + 2.1 * boostSm + rankReach);
 
+    // Multiple bells meet the same hot jet boundary. Consume its scratch
+    // immediately, keeping each trail's own birth phase and seam age.
+    const shape = this._ribbonShape;
+    shape.jetHandoff = nSock > 1 && (emitting || drifting) ? resolveJetHandoff(this.recipe, shape) : null;
     let trailLive = 0;
     for (let ti = 0; ti < this._trails.length; ti++) {
       const trail = this._trails[ti];
-      const forge = this._forge;
-      if (ti >= nSock) {
-        trail.update(frameDt, null, this._ribbonShape);
-        forge.update(null, null, this._ribbonShape, ti);
-        continue;
-      }
-      const nz = this._trailNozzles[ti];
-      trail.setCamera(this._camObj);
-      trail.update(frameDt, nz, this._ribbonShape);
-      const live = trail.liveSampleCount();
-      if (live > trailLive) trailLive = live;
-
-      // The mouth rides the line's own heading and fires on the line's own pulse, so the flash at
-      // the bell and the band leaving it are one event rather than two effects near each other.
-      // The forge takes its aim from the nozzle axis; the legacy `aft` fallback is never needed
-      // here, so no dead aim vector is maintained.
-      forge.setCamera(this._camObj);
-      forge.update(nz, null, this._ribbonShape, ti);
+      trail.update(frameDt, ti < nSock ? this._trailNozzles[ti] : null, shape);
+      if (ti < nSock) trailLive = Math.max(trailLive, trail.liveSampleCount());
     }
+    shape.jetHandoff = null;
+    this._forge.updateNozzles(this._trailNozzles, nSock, shape);
     const lagCfg = jetCfg.lag || {};
     const refSpeed = lagCfg.exhaustRefSpeedWU || 20;
     const tipAge = Math.max(
@@ -726,18 +705,16 @@ export class PlasmaStreamSystem {
         }
       }
     } else {
-      this._lagTipBend = this._lag.buildCenterline({
-        out: this._centerData,
-        count: this._centerCount,
-        x: nx, y: ny, z: nz,
-        aftY: ey,
-        heading: Math.atan2(ez, ex),
-        nowS: this._time,
-        tipAgeS: tipAge,
-        jetLength: jetLen,
-        rootOffset: slug.rootOffset,
-        maxBendRad: lagCfg.maxBendRad != null ? lagCfg.maxBendRad : 1.4,
-      });
+      const lag = this._lagInputs;
+      lag.x = nx; lag.y = ny; lag.z = nz;
+      lag.aftY = ey;
+      lag.heading = Math.atan2(ez, ex);
+      lag.nowS = this._time;
+      lag.tipAgeS = tipAge;
+      lag.jetLength = jetLen;
+      lag.rootOffset = slug.rootOffset;
+      lag.maxBendRad = lagCfg.maxBendRad ?? 1.4;
+      this._lagTipBend = this._lag.buildCenterline(lag);
     }
     this._ribbonShape.shock = this._shock;
     const clump = low ? this._clump * LOW_CLUMP : this._clump;
@@ -807,7 +784,6 @@ export class PlasmaStreamSystem {
       tu.uRadiance.value = throatRadiance;
     }
 
-    const ribbonInfo = this._ribbons.inspect();
     this._pointCount = trailLive;
     return {
       live: this._pointCount,
@@ -816,9 +792,9 @@ export class PlasmaStreamSystem {
       pointCount: this._pointCount,
       construction: 'swept-ribbon-sheets',
       jetLengthWU: jetLen,
-      ribbons: ribbonInfo.ribbons,
-      ribbonStations: ribbonInfo.stations,
-      plumeSeconds: ribbonInfo.plumeSeconds,
+      ribbons: this._ribbons.ribbons,
+      ribbonStations: this._ribbons.stations,
+      plumeSeconds: this._ribbons.plumeSeconds,
       spool: this._env.spool,
       dash: this._env.dash,
       ignition,

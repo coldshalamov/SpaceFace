@@ -18,8 +18,7 @@
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { grownRadius, makeBody, mergeBodies, mergeImpulse } from './aggregateMass.js';
 import { matterMass, matterRadius } from './aggregateEligibility.js';
-
-const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
+import { finite } from '../core/math.js';
 
 /**
  * What merging `meal` into `core` does, as numbers. `agg` = { mass, radius } is the aggregate BEFORE

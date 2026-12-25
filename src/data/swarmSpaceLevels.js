@@ -12,6 +12,7 @@
 // Pure data + pure geometry: no Three.js, no state, no bus. `swarmSpaceLevelRuntime.js` owns the
 // once-per-run lock; `survivalArena.js` owns the bodies.
 
+import { finite } from '../core/math.js';
 import { LAGRANGE_SPACE_LEVEL } from './lagrangeLevel.js';
 import { CRYO_SPACE_LEVEL } from './cryoLevel.js';
 import { solidsForSetpiece } from './spaceSetpieceCatalog.js';
@@ -28,10 +29,6 @@ const LEVEL_FACTORIES = Object.freeze({
 
 export function isSpaceLevelArena(arenaId) {
   return Object.prototype.hasOwnProperty.call(LEVEL_FACTORIES, arenaId);
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function translate(point, at) {

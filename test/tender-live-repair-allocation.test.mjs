@@ -13,7 +13,7 @@ function boot(){
  s.mode='flight';s.player.credits=1000;
  const p=sim.spawn(makeShipEntitySpec('ship_pelican',{isPlayer:true,player:s.player}));s.playerId=p.id;
  p.hull=80;p.hullMax=100;p.armorHp=100;p.armorMax=100;p.shield=0;p.shieldMax=0;
- const row={owned:true,stage:2,revision:0,emergencyAvailable:true},ctx={state:s,bus:sim.bus};
+ const row={owned:true,stage:2,revision:0,emergencyAvailable:true},ctx={state:s,bus:sim.bus,registry:sim.registry};
  const receipts=[];sim.bus.on('service:completed',r=>receipts.push(r));addCargo(s,'cmdty_scrap_metal',1);
  const step=(dt=1,gate={ok:true})=>stepTenderService(ctx,row,dt,gate);
  const fixHull=()=>stationServices._applyJobDelta(s,{type:'repair',meta:{shares:{hull:1,armor:0}}},100);

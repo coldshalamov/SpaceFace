@@ -182,9 +182,9 @@ test('runtime owners actually inherit ambient flow, not only a detached kernel t
 test('saturation is bounded, arrays are reused, pause is exact, and idle uploads sleep',()=>withFlow(f=>{
   assert.equal(f.emit({...event(),count:100}),4);assert.equal(f.stats.dropped,96);
   const states=f.system.particles.map(p=>p.forceKinematics);f.update(.1);
-  const before=states.map(s=>Array.from(s)),version=f.flowShapeAttribute.version;
-  f.update(0);assert.deepEqual(states.map(s=>Array.from(s)),before);assert.equal(f.flowShapeAttribute.version,version);
-  f.update(3);assert.equal(f.live,0);const idle=f.flowShapeAttribute.version;f.update(.1);assert.equal(f.flowShapeAttribute.version,idle);
+  const before=states.map(s=>Array.from(s)),version=f.flowStream.version;
+  f.update(0);assert.deepEqual(states.map(s=>Array.from(s)),before);assert.equal(f.flowStream.version,version);
+  f.update(3);assert.equal(f.live,0);const idle=f.flowStream.version;f.update(.1);assert.equal(f.flowStream.version,idle);
   f.emit({...event(),count:4});for(let i=0;i<4;i++)assert.ok(states.includes(f.system.particles[i].forceKinematics));
   assert.equal(f.renderer.batches.length,1);
 },4));

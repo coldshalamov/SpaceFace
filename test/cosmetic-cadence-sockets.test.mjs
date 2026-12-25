@@ -145,7 +145,8 @@ test('the socket pose cache is the only path: a reread of an unchanged view does
 // cap) - the "pumps like a lower frame rate" the owner saw - gated by a craftCombatHot helper.
 test('settled craft micro-motion runs every presented frame: no cosmetic cadence remains', () => {
   const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(renderer, /COSMETIC_SYNC_PERIOD|cosmeticDue|_mmDtCarry/);
-  assert.match(renderer, /globalShipMicroMotion\.updateCraftMicroMotion\(entity, mesh, simTime, frameDt,/);
+  const motion = readFileSync(new URL('../src/render/entityViewMotion.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(renderer + motion, /COSMETIC_SYNC_PERIOD|cosmeticDue|_mmDtCarry/);
+  assert.match(motion, /globalShipMicroMotion\.updateCraftMicroMotion\(entity, mesh, simTime, frameDt,/);
   assert.equal('craftCombatHot' in createShipMicroMotionTracker(), false);
 });

@@ -73,7 +73,7 @@ import { bootShellPacingActive, startupPictureRetired } from '../core/bootShellP
 import { PaintedPlanets } from './paintedPlanets.js';
 import { readWorldRasterSize } from './worldRaster.js';
 import { applyBackdropSuppression, backdropSuppressed } from './backdropSuppression.js';
-import { noteShadowCensusLightMutation } from './residencyManager.js';
+import { noteShadowCensusLightMutation } from './shadowAdmission.js';
 
 const PAINTED_PLANET_DISC_GLSL = /* glsl */`
   uniform float uPBandPhase;

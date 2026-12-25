@@ -17,28 +17,12 @@ import { COMMODITIES } from '../src/data/commodities.js';
 import {
   shuttleLossChance, shuttleTravelS, shuttleReturnLoad, shuttlePositionAt, podLossChance,
 } from '../src/systems/siteLogistics.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
 const { COLS, ROWS } = DRILL_CONST;
 void COLS; void ROWS;
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 
 // ------------------------------------------------------------------ harness
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
-}
 
 function makeHarness({ credits = 100000, seed = 7 } = {}) {
   // Seed 7's first shuttle draw survives the seeded-loss roll; seed 4242's does not (see the

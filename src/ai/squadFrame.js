@@ -2,7 +2,7 @@
 // Planning state only: no position/velocity writes. Members track slots through
 // the canonical desired-state actuator (§21A.9–.13).
 
-import { compareId, formationPose, copyHull, updateIntegrity, memberPlan, liveHull } from './formationMembers.js';
+import { FormationDirector, formationTarget, compareId, formationPose, copyHull, measureFormation, formationSettled, memberPlan, liveHull } from './formationMembers.js';
 import {
   clamp,
   distance2,
@@ -20,6 +20,7 @@ import {
   getFormationShape,
   getSquadRecipe,
   hullClearanceSpacing,
+  spacingForLargestHull,
 } from '../data/squadChoreography.js';
 
 export {
@@ -81,17 +82,12 @@ export function createSquadFrameDirector({ seed = 1 } = {}) {
   return new SquadFrameDirector(seed);
 }
 
-export class SquadFrameDirector {
+export class SquadFrameDirector extends FormationDirector {
   constructor(seed = 1) {
-    this.seed = seed >>> 0;
-    this.frames = new Map();
-    this.byEntity = new Map();
+    super(seed, snapshotFrame, 'squadId');
     this.cohorts = null;
-    this.lastTick = -1;
-    this.scratchMembers = [];
-    this.activeSquads = new Set();
-    this.seenMembers = new Set();
     this.claimedSockets = new Set();
+    this.liveSlots = [];
   }
 
   attachCohorts(director) {
@@ -116,55 +112,12 @@ export class SquadFrameDirector {
       : null;
   }
 
-  inspect(squadId = null) {
-    if (squadId != null) {
-      const frame = this.frames.get(squadId);
-      return frame ? snapshotFrame(frame) : null;
-    }
-    const out = {};
-    for (const [id, frame] of this.frames) out[String(id)] = snapshotFrame(frame);
-    return out;
-  }
-
   forget(entityId) {
-    const link = this.byEntity.get(entityId);
-    if (!link) {
-      if (this.cohorts && typeof this.cohorts.forget === 'function') this.cohorts.forget(entityId);
-      return;
-    }
-    this.byEntity.delete(entityId);
-    const frame = this.frames.get(link.squadId);
-    if (!frame) return;
-    const rec = frame.members.get(entityId);
-    if (rec) rec.alive = false;
+    if (this.byEntity.has(entityId)) super.forget(entityId);
+    else if (typeof this.cohorts?.forget === 'function') this.cohorts.forget(entityId);
   }
 
-  stepAll(tick, dt, squads, targetLookup, pinnedOf = null) {
-    this.lastTick = tick | 0;
-    const live = this.activeSquads;
-    live.clear();
-    for (const squad of squads) {
-      if (!squad || squad.id == null) continue;
-      live.add(squad.id);
-      this._stepSquad(tick | 0, dt, squad, targetLookup, pinnedOf);
-    }
-    for (const squadId of this.frames.keys()) {
-      if (live.has(squadId)) continue;
-      this._retire(squadId);
-    }
-  }
-
-  _retire(squadId) {
-    const frame = this.frames.get(squadId);
-    if (!frame) return;
-    // A survivor can join a new flight before its previous one retires.
-    for (const id of frame.members.keys()) {
-      if (this.byEntity.get(id)?.squadId === squadId) this.byEntity.delete(id);
-    }
-    this.frames.delete(squadId);
-  }
-
-  _stepSquad(tick, dt, squad, targetLookup, pinnedOf = null) {
+  stepGroup(tick, dt, squad, targetLookup, pinnedOf = null) {
     const recipeId = squad.recipeId || SQUAD_RECIPE_INTERCEPTOR_SCISSORS;
     const recipe = getSquadRecipe(recipeId);
     if (!recipe) return;
@@ -175,9 +128,8 @@ export class SquadFrameDirector {
       this.frames.set(squad.id, frame);
     }
     syncMembers(this, frame, members, recipe, tick, pinnedOf);
-    const target = resolveTarget(squad, members, targetLookup, frame);
-    stepFrame(frame, recipe, target, tick, dt);
-    publishPlans(this, frame, recipe, tick);
+    const target = formationTarget(squad, members, targetLookup, frame);
+    stepFrame(this, frame, recipe, target, tick, dt);
   }
 }
 
@@ -229,22 +181,11 @@ function seedFrame(id, recipeId, recipe, members, tick, seed) {
   };
 }
 
-function byMemberId(a, b) {
-  return compareId(a && a.id, b && b.id);
-}
-
 function syncMembers(director, frame, members, recipe, tick, pinnedOf) {
   const seen = director.seenMembers;
   const claimed = director.claimedSockets;
-  seen.clear();
   claimed.clear();
-  const ordered = director.scratchMembers;
-  let sorted = true;
-  for (const member of members) {
-    if (sorted && ordered.length && byMemberId(ordered[ordered.length - 1], member) > 0) sorted = false;
-    ordered.push(member);
-  }
-  if (!sorted) ordered.sort(byMemberId);
+  const ordered = director.orderedMembers(members);
   for (let i = 0; i < ordered.length; i++) {
     const entity = ordered[i];
     if (!entity || entity.id == null) continue;
@@ -439,46 +380,21 @@ function memberPinned(frame, id) {
   return !!(rec && rec.alive && rec.pinned);
 }
 
-function resolveTarget(squad, members, targetLookup, frame) {
-  let id = squad.targetId;
-  if (id == null && typeof targetLookup === 'function') {
-    for (const entity of members) {
-      const combat = entity && entity.data && entity.data.combat;
-      if (combat && combat.targetId != null) {
-        id = combat.targetId;
-        break;
-      }
-    }
-  }
-  const entity = id != null && typeof targetLookup === 'function' ? targetLookup(id) : null;
-  if (entity && entity.pos) {
-    frame.lastTarget.id = entity.id;
-    frame.lastTarget.x = finite(entity.pos.x);
-    frame.lastTarget.z = finite(entity.pos.z);
-    frame.lastTarget.vx = finite(entity.vel && entity.vel.x);
-    frame.lastTarget.vz = finite(entity.vel && entity.vel.z);
-    frame.lastTarget.radius = Math.max(4, finite(entity.radius, 8));
-    return frame.lastTarget;
-  }
-  if (frame.lastTarget.id != null) return frame.lastTarget;
-  return null;
-}
-
-function stepFrame(frame, recipe, target, tick, dt) {
+function stepFrame(director, frame, recipe, target, tick, dt) {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
   const inCommand = memberAlive(frame, frame.commandId) && !memberPinned(frame, frame.commandId);
-  updateIntegrity(frame, 0.28, inCommand ? 1 : 0.62);
-  detectDisruption(frame, recipe, tick, step);
+  const radius = measureFormation(frame, 0.28, inCommand ? 1 : 0.62);
+  detectDisruption(frame, recipe, tick, step, currentSpacing(frame, radius));
   maybeAbortMorph(frame, recipe, tick);
-  advancePhase(frame, recipe, target, tick, step);
-  assignTokensAndLanes(frame, recipe, target, tick);
+  advancePhase(frame, recipe, target, tick, step, radius);
+  assignTokensAndLanes(frame, recipe, target);
   integrateFrame(frame, recipe, target, tick, step);
-  writeSlots(frame, recipe, target, tick);
-  tagFireAndCommitment(frame, recipe, target);
+  const spacing = currentSpacing(frame, radius);
+  writeSlots(frame, recipe, target, spacing, director.liveSlots);
+  publishPlans(director, frame, tick, spacing);
 }
 
-function detectDisruption(frame, recipe, tick, dt) {
-  const spacing = currentSpacing(frame);
+function detectDisruption(frame, recipe, tick, dt, spacing) {
   const deform = Math.max(48, spacing * recipe.deformRadiusMult);
   for (const rec of frame.members.values()) {
     if (!rec.alive) {
@@ -584,7 +500,7 @@ function maybeAbortMorph(frame, recipe, tick) {
   }
 }
 
-function advancePhase(frame, recipe, target, tick, dt) {
+function advancePhase(frame, recipe, target, tick, dt, radius) {
   if (!target) return;
   const dist = Math.hypot(target.x - frame.position.x, target.z - frame.position.z);
   const age = (tick - frame.phaseStartedTick) * dt;
@@ -660,7 +576,7 @@ function advancePhase(frame, recipe, target, tick, dt) {
     // recede tick (M6 reform lane conflicts). The next INGRESS tightens to wedge spacing at
     // entry, outside the band, where the tighten transit belongs.
     frame.spacingScale = 1.85;
-    const settled = formationSettled(frame);
+    const settled = formationSettled(frame, currentSpacing(frame, radius) * 1.15);
     if ((frame.morphU >= 1 && settled) || age >= recipe.morphReformS + 1.6) {
       frame.cycle += 1;
       frame.morphAborted = false;
@@ -751,71 +667,47 @@ function passParameter(frame, target) {
   return (frame.position.x - target.x) * frame.railDirX + (frame.position.z - target.z) * frame.railDirZ;
 }
 
-function formationSettled(frame) {
-  const spacing = currentSpacing(frame);
-  let n = 0;
-  let ok = 0;
-  for (const rec of frame.members.values()) {
-    if (!rec.alive || rec.coast) continue;
-    n++;
-    if (rec.slotError <= spacing * 1.15) ok++;
-  }
-  return n >= 2 && ok >= Math.max(2, n - 1);
-}
+// Close slots are filled in this order. Other sockets retain the recipe's
+// first token, including ranged-fire roles in volley formations.
+const CLOSE_RANK = Object.freeze({
+  [SQUAD_SOCKET.LEFT]: 1, [SQUAD_SOCKET.RIGHT]: 2,
+  [SQUAD_SOCKET.LEAD]: 3, [SQUAD_SOCKET.REAR]: 4,
+});
 
-function assignTokensAndLanes(frame, recipe, target, tick) {
-  const closeBudget = recipe.tokens.close_attack;
-  // Socket→token defaults come from the recipe so a gunline author can declare
-  // ranged_fire squads without the engine re-arming them as close attackers.
-  const defaultMap = {};
-  for (const socket of SOCKET_ORDER) {
-    const spec = recipe.sockets && recipe.sockets[socket];
-    defaultMap[socket] = (spec && Array.isArray(spec.tokens) && spec.tokens[0]) || SQUAD_TOKEN.RESERVE;
-  }
-  const closeSockets = [];
-  if (closeBudget >= 1) closeSockets.push(SQUAD_SOCKET.LEFT);
-  if (closeBudget >= 2) closeSockets.push(SQUAD_SOCKET.RIGHT);
-  if (closeBudget >= 3) closeSockets.push(SQUAD_SOCKET.LEAD);
-  if (closeBudget >= 4) closeSockets.push(SQUAD_SOCKET.REAR);
-
+function assignTokensAndLanes(frame, recipe, target) {
+  const budget = recipe.tokens.close_attack;
+  const attacking = frame.phase === PHASE.COMMIT || frame.phase === PHASE.STRIKE || frame.phase === PHASE.EXTEND;
+  let first = null, second = null, left = false, right = false, committed = 0;
   for (const rec of frame.members.values()) {
     if (!rec.alive) {
       rec.token = SQUAD_TOKEN.RESERVE;
       continue;
     }
-    if (closeSockets.includes(rec.socket)) rec.token = SQUAD_TOKEN.CLOSE_ATTACK;
-    else rec.token = defaultMap[rec.socket] || SQUAD_TOKEN.RESERVE;
-    if (closeBudget >= 4) rec.token = SQUAD_TOKEN.CLOSE_ATTACK;
-  }
-
-  const attacking = frame.phase === PHASE.COMMIT
-    || frame.phase === PHASE.STRIKE
-    || frame.phase === PHASE.EXTEND;
-  if (!attacking || !target) return;
-
-  const holders = [];
-  for (const rec of frame.members.values()) {
-    if (rec.alive && rec.token === SQUAD_TOKEN.CLOSE_ATTACK) holders.push(rec);
-  }
-  holders.sort((a, b) => compareId(a.id, b.id));
-  for (const rec of holders) {
+    const tokens = recipe.sockets?.[rec.socket]?.tokens;
+    rec.token = budget >= 4 || budget >= CLOSE_RANK[rec.socket]
+      ? SQUAD_TOKEN.CLOSE_ATTACK : (Array.isArray(tokens) && tokens[0]) || SQUAD_TOKEN.RESERVE;
+    if (!attacking || rec.token !== SQUAD_TOKEN.CLOSE_ATTACK) continue;
+    committed++;
+    if (!target) continue;
     if (rec.laneSide === 0) {
       rec.laneSide = rec.socket === SQUAD_SOCKET.RIGHT || rec.socket === SQUAD_SOCKET.REAR ? 1 : -1;
     }
     rec.laneId = rec.laneSide < 0 ? 'strike_left' : 'strike_right';
+    if (rec.laneSide < 0) left = true;
+    if (rec.laneSide > 0) right = true;
+    // A collapsed lane only needs the first two holders in stable id order.
+    if (left && right) continue;
+    if (!first || compareId(rec.id, first.id) < 0) {
+      second = first;
+      first = rec;
+    } else if (!second || compareId(rec.id, second.id) < 0) second = rec;
   }
-  enforceDistinctLanes(holders);
-}
-
-function enforceDistinctLanes(holders) {
-  if (holders.length < 2) return;
-  const leftish = holders.filter((h) => h.laneSide < 0);
-  const rightish = holders.filter((h) => h.laneSide > 0);
-  if (leftish.length && rightish.length) return;
-  holders[0].laneSide = -1;
-  holders[0].laneId = 'strike_left';
-  holders[1].laneSide = 1;
-  holders[1].laneId = 'strike_right';
+  if (committed > frame.committedPeak) frame.committedPeak = committed;
+  if (!second || (left && right)) return;
+  first.laneSide = -1;
+  first.laneId = 'strike_left';
+  second.laneSide = 1;
+  second.laneId = 'strike_right';
 }
 
 function integrateFrame(frame, recipe, target, tick, dt) {
@@ -919,19 +811,15 @@ function speedFractionFor(phase, recipe) {
   return recipe.reformSpeedFraction;
 }
 
-function currentSpacing(frame) {
-  const radii = [];
-  for (const rec of frame.members.values()) {
-    if (rec.alive) radii.push(rec.radius);
-  }
+function currentSpacing(frame, radius) {
   const scale = frame.hasPinnedMember === true
     ? frame.spacingScale * LEADER_PINNED_SPACING_MULT
     : frame.spacingScale;
-  return hullClearanceSpacing(radii, scale);
+  return spacingForLargestHull(radius, scale);
 }
 
-function writeSlots(frame, recipe, target, tick) {
-  const spacing = currentSpacing(frame);
+const ORIGIN = Object.freeze({ right: 0, forward: 0 });
+function writeSlots(frame, recipe, target, spacing, liveSlots) {
   const shapeA = getFormationShape(frame.morphFromId) || FORMATION_SHAPE_WEDGE_4;
   const shapeB = getFormationShape(frame.morphToId) || shapeA;
   const u = saturate(frame.morphU);
@@ -955,10 +843,18 @@ function writeSlots(frame, recipe, target, tick) {
     ? Math.max(CASUALTY_FOLD_MIN, 1 - frame.casualties * CASUALTY_FOLD_PER_SLOT)
     : 1;
 
+  const authored = speedFractionFor(frame.phase, recipe);
+  const speed = frame.approach
+    ? Math.max(authored, (frame.pursuitFloorSpeed || INTERCEPT_SPEED) / INTERCEPT_SPEED) : authored;
+  const morph = frame.phase === PHASE.TELEGRAPH || (frame.phase === PHASE.REFORM && u < 1);
+  const duration = frame.phase === PHASE.TELEGRAPH ? recipe.morphTelegraphS : recipe.morphReformS;
+  const dU = morph ? 1 / Math.max(duration, 0.05) : 0;
+  const dSp = frame.phase === PHASE.TELEGRAPH ? 0.85 * dU * (spacing / Math.max(frame.spacingScale, 0.05)) : 0;
   for (const rec of frame.members.values()) {
-    const local = blendedLocal(shapeA, shapeB, rec.socket, u);
-    let right = local.right;
-    let forward = local.forward;
+    const a = shapeA.slots?.[rec.socket] || ORIGIN;
+    const b = shapeB.slots?.[rec.socket] || a;
+    let right = a.right + (b.right - a.right) * u;
+    let forward = a.forward + (b.forward - a.forward) * u;
     if (attacking && !strikeHold && rec.token === SQUAD_TOKEN.CLOSE_ATTACK && rec.laneSide !== 0) {
       const cross = saturate((passU + 160 - rec.laneSide * 96) / 260);
       const start = rec.laneSide * 1.55;
@@ -986,16 +882,9 @@ function writeSlots(frame, recipe, target, tick) {
     rec.slot.z = frame.position.z + oz;
     let morphVx = 0;
     let morphVz = 0;
-    if (frame.phase === PHASE.TELEGRAPH || (frame.phase === PHASE.REFORM && u < 1)) {
-      const dur = frame.phase === PHASE.TELEGRAPH ? recipe.morphTelegraphS : recipe.morphReformS;
-      const dU = 1 / Math.max(dur, 0.05);
-      const a = (shapeA.slots && shapeA.slots[rec.socket]) || { right: 0, forward: 0 };
-      const b = (shapeB.slots && shapeB.slots[rec.socket]) || a;
+    if (morph) {
       const dRight = (b.right - a.right) * dU * spacing * foldScale;
       const dForward = (b.forward - a.forward) * dU * spacing;
-      const scaleRate = frame.phase === PHASE.TELEGRAPH ? 0.85 * dU : 0;
-      const base = spacing / Math.max(frame.spacingScale, 0.05);
-      const dSp = scaleRate * base;
       morphVx = fwdX * (dForward + forward * dSp) + rightX * (dRight + right * dSp);
       morphVz = fwdZ * (dForward + forward * dSp) + rightZ * (dRight + right * dSp);
     } else if (attacking && rec.token === SQUAD_TOKEN.CLOSE_ATTACK && rec.laneSide !== 0) {
@@ -1008,13 +897,9 @@ function writeSlots(frame, recipe, target, tick) {
     rec.slot.vx = frame.velocity.x - oz * omega + morphVx;
     rec.slot.vz = frame.velocity.z + ox * omega + morphVz;
     rec.slot.heading = frame.heading;
-    rec.slotError = distance2(rec.pos, rec.slot);
     rec.slotReady = true;
-    // Approach phases ride the frame's raised catch cap; strike/extend keep the authored
-    // fractions the crossing sweep is calibrated on; reform re-forms at wing speed.
-    rec.speedFraction = frame.approach
-      ? Math.max(speedFractionFor(frame.phase, recipe), (frame.pursuitFloorSpeed || INTERCEPT_SPEED) / INTERCEPT_SPEED)
-      : speedFractionFor(frame.phase, recipe);
+    rec.speedFraction = speed;
+    if (rec.alive) liveSlots.push(rec.slot);
     if (strikeHold) {
       // The hold IS the firing pose: every living member faces the threat, and the
       // recipe's volley token list decides which guns are cleared hot this window.
@@ -1032,21 +917,14 @@ function writeSlots(frame, recipe, target, tick) {
         && !rec.coast;
     }
   }
-  separateSlots(frame, Math.max(72, spacing * 1.2));
-  for (const rec of frame.members.values()) {
-    rec.slotError = distance2(rec.pos, rec.slot);
-  }
+  separateSlots(liveSlots, Math.max(72, spacing * 1.2));
+  liveSlots.length = 0;
 }
 
-function separateSlots(frame, minDist) {
-  const recs = [];
-  for (const rec of frame.members.values()) {
-    if (rec.alive) recs.push(rec);
-  }
+function separateSlots(recs, minDist) {
   for (let i = 0; i < recs.length; i++) {
     for (let j = i + 1; j < recs.length; j++) {
-      const a = recs[i].slot;
-      const b = recs[j].slot;
+      const a = recs[i], b = recs[j];
       const dx = a.x - b.x;
       const dz = a.z - b.z;
       const dist = Math.hypot(dx, dz);
@@ -1062,37 +940,13 @@ function separateSlots(frame, minDist) {
   }
 }
 
-function blendedLocal(shapeA, shapeB, socket, u) {
-  const a = (shapeA.slots && shapeA.slots[socket]) || { right: 0, forward: 0 };
-  const b = (shapeB.slots && shapeB.slots[socket]) || a;
-  return {
-    right: a.right + (b.right - a.right) * u,
-    forward: a.forward + (b.forward - a.forward) * u,
-  };
-}
-
-function tagFireAndCommitment(frame, recipe, target) {
-  let committed = 0;
-  for (const rec of frame.members.values()) {
-    if (!rec.alive || rec.token !== SQUAD_TOKEN.CLOSE_ATTACK) continue;
-    const attacking = frame.phase === PHASE.COMMIT || frame.phase === PHASE.STRIKE || frame.phase === PHASE.EXTEND;
-    if (!attacking) continue;
-    committed++;
-  }
-  if (committed > frame.committedPeak) frame.committedPeak = committed;
-}
-
-function publishPlans(director, frame, recipe, tick) {
-  const bound = Math.max(90, currentSpacing(frame) * 2.4);
+function publishPlans(director, frame, tick, spacing) {
+  const bound = Math.max(90, spacing * 2.4);
   const reason = `squad_frame:${frame.recipeId}:${frame.phase}`;
   for (const rec of frame.members.values()) {
-    const previous = director.byEntity.get(rec.id);
-    // Vacant sockets still shape the wing, but they must not issue steering or fire orders.
-    if (!rec.alive) {
-      if (previous?.squadId === frame.id) director.byEntity.delete(rec.id);
-      continue;
-    }
-    const plan = memberPlan(frame, rec, tick, bound, frame.lastTarget.id, reason);
+    rec.slotError = distance2(rec.pos, rec.slot);
+    const plan = memberPlan(director, frame, rec, tick, bound, reason);
+    if (!plan) continue;
     plan.role = rec.role;
     plan.socket = rec.socket;
     plan.token = rec.token;
@@ -1101,7 +955,6 @@ function publishPlans(director, frame, recipe, tick) {
     plan.morphAborted = frame.morphAborted;
     plan.fireAuthorized = rec.fireAuthorized;
     plan.rejoinTick = rec.rejoinTick;
-    if (previous?.plan !== plan) director.byEntity.set(rec.id, { squadId: frame.id, plan });
   }
 }
 

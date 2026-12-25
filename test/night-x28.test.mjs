@@ -19,6 +19,7 @@ import { compileCeresPrismGallery } from '../src/data/opticStructures.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { firingDecision } from './helpers/pilotFireDecision.mjs';
 
 function spawnThreat(sim, x, z, team = 0) {
   return sim.spawn({
@@ -189,21 +190,6 @@ function flightState() {
 function install(state, entities) {
   state.entities = new Map(entities.map((entity) => [entity.id, entity]));
   state.entityList = entities.slice();
-}
-
-function firingDecision(entityId, targetId) {
-  return {
-    entityId,
-    directive: {
-      objective: {
-        kind: ObjectiveKind.FOCUS,
-        targetId,
-        reason: 'combat_doctrine:interceptor_flyby:strike',
-      },
-    },
-    action: { actionId: 'action_burst' },
-    combatDoctrine: { fireWindow: true },
-  };
 }
 
 function opticRock(id, body) {

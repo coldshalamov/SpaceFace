@@ -201,7 +201,9 @@ function brokenSeatState() {
 test('a boss resting on steel while ordered on backs off 1.5 radii and refuses the failed seat', () => {
   const { state, player, boss, hall, pillar } = brokenSeatState();
   const p = { x: pillar.pos.x, z: pillar.pos.z };
-  player.pos.x = p.x; player.pos.z = p.z + 450;
+  // The old +450 pose put both clear approaches on the freight strip
+  // (z=743, inside 800 ± (36 + 60 + 12)). Leave the outer ring a legal diagonal.
+  player.pos.x = p.x; player.pos.z = p.z + 380;
   boss.pos.x = p.x; boss.pos.z = p.z - 82; // 60 WU of hull clears the 22 WU half face
   boss.rot = Math.PI / 2;
   const failed = { x: player.pos.x, z: player.pos.z - 275 };
@@ -225,6 +227,11 @@ test('a boss resting on steel while ordered on backs off 1.5 radii and refuses t
     'the back-off is one and a half hull radii');
   // Fly the back-off (the port's leg): a reached target hands the level back to a new seat.
   boss.pos.x = backoff.x; boss.pos.z = backoff.z;
+  const diagonal = 420 * Math.SQRT1_2;
+  const x = player.pos.x - diagonal, z = player.pos.z - diagonal;
+  assert.ok(foundryHallFieldSpot(hall, x, z, boss.radius)
+    && runClear(hall, boss.pos.x, boss.pos.z, x, z, boss.radius),
+    'the fixture must offer a legal, directly reachable seat around the pillar');
   state.simTime = backoff.at + DT;
   foundryCapitalSeat(state, boss, out);
   const leg = boss.data.foundryCapitalLeg;

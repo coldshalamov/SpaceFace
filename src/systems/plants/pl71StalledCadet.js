@@ -1,6 +1,7 @@
 // PL-71 The stalled cadet — one skiff out of the formation line in Dione, and Baig is counting.
 // Get them back in the slot before four.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL71_COUNT_EVENT = 'plants:pl71:count';
@@ -24,21 +25,14 @@ export const pl71StalledCadet = {
   name: 'plants71',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._cadetId = null;
     this._count = 0;
     this._nextCountAt = 0;
     this._resolved = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
   },
 
@@ -120,8 +114,7 @@ export const pl71StalledCadet = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

@@ -24,15 +24,14 @@
 // every fittable part. A slot type is a fitting constraint, so the chooser has no cross-slot
 // browse today; do not describe this as a catalogue-wide sort.
 
-import { MODULES } from '../../data/modules.js';
-import { WEAPONS } from '../../data/weapons.js';
+import { numberOr as finite } from '../../core/math.js';
+import { MODULE_BY_ID } from '../../data/modules.js';
+import { WEAPON_BY_ID } from '../../data/weapons.js';
 import { BOMB_DEFS, BOMB_IDS } from '../../data/bombs.js';
 import { ATTACK_TRAIT_BY_ID } from '../../data/attackTraits.js';
 import { arsenalSentence, arsenalIdentity } from '../../data/arsenalIdentity.js';
 import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 
-const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 const BOMB_BY_ID = new Map(BOMB_IDS.map((id) => [id, BOMB_DEFS[id]]).filter(([, def]) => def));
 
 /**
@@ -82,11 +81,6 @@ export const PART_DISPLAY_NAMES = Object.freeze({
   mod_cloak_mk1: 'Shroud Cloak',
   mod_cloak_mk2: 'Shroud Cloak',
 });
-
-function finite(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-}
 
 /** Mk I / Mk II / Mk III for a numeric tier. Unknown tiers read as Mk I — never a bare digit. */
 export function tierWordFor(tier) {

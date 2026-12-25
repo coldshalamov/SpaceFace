@@ -95,15 +95,9 @@ import {
   listDecodedAuthoredParts,
   loadAuthoredPart,
 } from '../src/render/assetLoader.js';
+import { deferred } from './helpers/deferred.mjs';
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
-
-function deferred() {
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
-  return { promise, resolve, reject };
-}
 
 function fakeKtx2Loader(label) {
   return {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createShipAuxPool, shouldPresentShieldBubble, syncShipAuxPools } from '../src/render/renderer.js';
+import { createShipAuxPool, shouldPresentShieldBubble, syncShipAuxPools } from '../src/render/shipEffectPools.js';
 import { addShieldContact, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
 
 assert.equal(shouldPresentShieldBubble(100, 0), false, 'an idle charged shield is not a permanent sphere');
@@ -109,6 +109,14 @@ assert.deepEqual({
   navMatrix: pool.nav.mesh.instanceMatrix.version,
   navColor: pool.nav.mesh.instanceColor.version,
 }, staticVersions, 'unchanged auxiliary instances must not re-upload GPU buffers');
+
+const secondHit = pool.shield.mesh.geometry.getAttribute('instanceHit1');
+const hitVersion = secondHit.version;
+addShieldContact(1, 0, 0, 1, 1);
+syncShipAuxPools(pool, entities, meshes);
+assert.equal(secondHit.version, hitVersion + 1, 'standalone draws upload the changed strike binding');
+assert.equal(pool.shield.mesh.geometry.getAttribute('instanceBase').version, staticVersions.shieldBase,
+  'a strike never masquerades as a base intensity change');
 
 clearShieldContacts();
 bubbleMaterial.uniforms.uFlash.value = 0;

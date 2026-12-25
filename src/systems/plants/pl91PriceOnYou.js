@@ -1,6 +1,7 @@
 // PL-91 A price on you — enough chaos and a named hunter takes the contract.
 // Static gives the arrival time. Be ready, be elsewhere, or be waiting with something heavy.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 
 export const PL91_ANNOUNCED_EVENT = 'plants:pl91:contractAnnounced';
@@ -21,11 +22,7 @@ export const pl91PriceOnYou = {
   name: 'plants91',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._announced = false;
     this._arrived = false;
     this._arrivalAt = -1;

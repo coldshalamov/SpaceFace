@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { acquireSharedKtx2Loader } from './assetLoader.js';
-import { decodeOpeningImages } from './textureBank.js';
+import { decodeOpeningImages } from './openingImages.js';
 
 export const ROCK_SURFACE_ASSETS = Object.freeze({
   baseColor: '/assets/ships/release/surfaces/common-rock/rock_basecolor.png',

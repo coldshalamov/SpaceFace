@@ -60,7 +60,7 @@ function makeFixture(t, { helpers, sab = false, onInputCommandSnapshot } = {}) {
     helpers,
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, renderTable: false } });
   return { lane, posts, state, receive, bus };
 }
 
@@ -210,11 +210,11 @@ test('ready and tick own their columns while live births, visuals and retirement
 
 // Drive the worker's own handlers at controlled wake times. Only the world
 // step is synthetic so the same three ships stay in range across both runs.
-for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer' : 'shared'} pace and deadlines follow committed flight`, async t => {
+test('worker-local pace and deadlines follow committed flight', async t => {
   const previousSelf = globalThis.self;
   const previousPerformance = Object.getOwnPropertyDescriptor(globalThis, 'performance');
-  const table = transfer ? null : createRenderTable({ capacity: 8 });
-  const reader = createRenderTableReader(table, { transfer });
+  const table = createRenderTable({ capacity: 8 });
+  const reader = createRenderTableReader(table);
   const posts = [];
   globalThis.self = { postMessage: msg => posts.push(msg) };
   t.after(() => {
@@ -222,7 +222,7 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
     if (previousSelf === undefined) delete globalThis.self;
     else globalThis.self = previousSelf;
   });
-  const url = new URL('../src/core/wholeSimBrowserWorker.js?pace-' + transfer, import.meta.url);
+  const url = new URL('../src/core/wholeSimBrowserWorker.js?pace', import.meta.url);
   const hook = registerHooks({ load(id, context, next) {
     const loaded = next(id, context);
     if (id !== url.href) return loaded;
@@ -245,7 +245,7 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
     assert.equal(posts.find(p => p.kind === 'error')?.message, undefined);
   };
   await send({ kind: 'init', profile: 'production', seed: 4242, clockMode: 'worker-local',
-    timeScale: 1, renderTable: table, combatDrawTransport: transfer ? 'transfer' : 'shared',
+    timeScale: 1, renderTable: table, combatDrawTransport: true, eventRing: createSimEventRingBuffer(),
     scenarioContract: structuredClone(scenario47a) });
   try {
     const { host } = worker;
@@ -270,32 +270,10 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
       currentTick: () => state.tick, nativeCompleted: () => true,
       publish: commits => worker.publishCombatDraw(state, commits),
     });
-    // Transfer-mode ack control for the lost-ack regression below: 'ack'
-    // is the ordinary one-transfer-per-ack cadence, 'drop-next' accepts one
-    // transfer and loses its ack, 'hold' accepts without acking.
-    let poseAckMode = 'ack';
-    let lastPoseSequence = 0;
-    let lastPoseBuffer = null;
-    let droppedPoseSequence = 0;
-    let droppedPoseBuffer = null;
     const wake = async ms => {
       now += ms;
       await worker.runLocalClockTick();
-      for (const msg of posts.splice(0)) {
-        if (msg.kind !== 'poseTable') continue;
-        assert.ok(reader.acceptTransfer(msg.buffer));
-        assert.equal(msg.sequence, lastPoseSequence + 1, 'pose transfers post once per sequence, no duplicates');
-        lastPoseSequence = msg.sequence;
-        lastPoseBuffer = msg.buffer;
-        if (poseAckMode === 'hold') continue;
-        if (poseAckMode === 'drop-next') {
-          poseAckMode = 'ack';
-          droppedPoseSequence = msg.sequence;
-          droppedPoseBuffer = msg.buffer;
-          continue;
-        }
-        self.onmessage({ data: { kind: 'poseTableAck', sequence: msg.sequence, buffer: msg.buffer } });
-      }
+      posts.length = 0;
       worker.effectiveTimeScale();
       worker.effectiveTimeScale();
       assert.equal(scans, state.tick - startTick, 'one crowd scan per commit including catch-up, none per query');
@@ -377,37 +355,6 @@ for (const transfer of [false, true]) test(`worker-local ${transfer ? 'transfer'
       close(pair.slotB.deadlineMs - pair.slotA.deadlineMs, SIM_DT * 1000, 0.001);
       assert.equal(pair.slotB.tick, newest.tick - i);
     }
-
-    if (transfer) {
-      // Lost-ack recovery: accept one transfer, drop its ack, keep stepping.
-      // Poses freeze inside the bounded budget (single-flight preserved, no
-      // per-tick repost spam), then resume on a newest-suffix repost under a
-      // fresh sequence; a stale ack must not clear the replacement flight.
-      poseAckMode = 'drop-next';
-      for (let i = 0; i < 50 && !droppedPoseSequence; i++) await wake(17);
-      assert.ok(droppedPoseSequence > 0, 'a pose transfer posted whose ack could be dropped');
-      const droppedTick = reader.latest().slot.tick;
-      poseAckMode = 'hold';
-      for (let i = 0; i < 3; i++) await wake(17);
-      assert.equal(reader.latest().slot.tick, droppedTick,
-        'poses stay frozen while the lost ack is inside its budget');
-      assert.equal(lastPoseSequence, droppedPoseSequence,
-        'no repost before the bounded step budget expires');
-      for (let i = 0; i < 400 && lastPoseSequence <= droppedPoseSequence; i++) await wake(17);
-      assert.ok(lastPoseSequence > droppedPoseSequence,
-        'poses resume within the bounded step budget after a lost ack');
-      assert.ok(reader.latest().slot.tick > droppedTick, 'reader advanced on the reposted suffix');
-      assert.ok(state.tick - droppedTick <= 40,
-        `recovery landed within budget (resumed ${state.tick - droppedTick} steps after the lost ack)`);
-      self.onmessage({ data: { kind: 'poseTableAck', sequence: droppedPoseSequence, buffer: droppedPoseBuffer } });
-      const heldSequence = lastPoseSequence;
-      for (let i = 0; i < 3; i++) await wake(17);
-      assert.equal(lastPoseSequence, heldSequence, 'stale ack did not clear the replacement flight');
-      poseAckMode = 'ack';
-      self.onmessage({ data: { kind: 'poseTableAck', sequence: heldSequence, buffer: lastPoseBuffer } });
-      for (let i = 0; i < 10; i++) await wake(17);
-      assert.ok(lastPoseSequence > heldSequence, 'normal ack cadence resumed after recovery');
-    }
   } finally {
     await worker.dispatchDirective({ kind: 'shutdown' });
   }
@@ -458,7 +405,7 @@ test('worker-local deadline scheduling keeps cadence across async tick work', as
 
 
 
-test('a production transferable worker acknowledges its combat packet schema at boot', async () => {
+test('a production flight worker acknowledges its combat frame schema at boot', async () => {
   const previousSelf = globalThis.self;
   const replies = [];
   globalThis.self = { postMessage: reply => replies.push(reply) };
@@ -467,7 +414,9 @@ test('a production transferable worker acknowledges its combat packet schema at 
     await import(`../src/core/wholeSimBrowserWorker.js?combat-ready-${Date.now()}`);
     send({
       kind: 'init', seq: 'combat-ready', profile: 'production', clockMode: 'worker-local',
-      combatDrawTransport: 'transfer', timeScale: 0, seed: 4242, settings: {},
+      renderTable: createRenderTable({ capacity: 64 }), combatDrawTransport: true,
+      eventRing: createSimEventRingBuffer(),
+      timeScale: 0, seed: 4242, settings: {},
       scenarioContract: structuredClone(scenario47a),
     });
     await waitFor(() => replies.some(reply => reply.seq === 'combat-ready'));
@@ -661,7 +610,7 @@ test('TX01 local-clock worker applies camera/timeEffects without discarded recei
   };
   try {
     await send({ kind: 'init', profile: 'production', seed: 4242, clockMode: 'worker-local',
-      timeScale: 1, scenarioContract: structuredClone(scenario47a) });
+      timeScale: 1, scenarioContract: structuredClone(scenario47a), eventRing: createSimEventRingBuffer() });
     const state = worker.simulation.host.state;
 
     const handPosts = await send({ kind: 'clockCommand', commandSequence: 1, commands: envelopes });

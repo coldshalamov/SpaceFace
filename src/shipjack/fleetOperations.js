@@ -1,18 +1,17 @@
 // Paid recovery dispatch. This owner moves custody/location records, never inventory or money.
 // automation owns its purchased drone/trader groups; it has no owned-hull tow-service seam.
 import { SECTORS } from '../data/sectors.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../data/ships.js';
 import { hash32 } from '../core/rng.js';
 import { ensureShipjack, isBlackFlagAdventure, peekShipjack, vesselHistory } from './model.js';
 
 import { FLEET_OPERATION_LIMITS, recoveryRoute } from './fleetPersistence.js';
+import { finite } from '../core/math.js';
 export { FLEET_OPERATION_LIMITS, recoveryRoute, normalizeFleetPersistence } from './fleetPersistence.js';
 const STATIONS = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, { ...st, sectorId: s.id }])));
-const HULLS = new Map(SHIPS.map(s => [s.id, s]));
 const FINAL = new Set(['destroyed', 'returned', 'sold', 'impounded', 'missing']);
 const LOCK = new WeakSet();
 const fail = reason => ({ ok: false, reason });
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const safeId = value => typeof value === 'string' && /^[a-zA-Z0-9_:.-]{3,120}$/.test(value);
 
 function sourceFacts(state, payload) {

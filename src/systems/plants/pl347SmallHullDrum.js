@@ -24,7 +24,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
-import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_347_ENTERED_EVENT = 'plants:pl347:entered';
 export const PL_347_DRAWN_EVENT = 'plants:pl347:drawn';
@@ -57,10 +56,7 @@ export const SMALL_HULL_DRUM_TUNING = Object.freeze({
   memoryCap: 8,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the honest smallness metric — mass at or under the tuning cap. */
 export function isSmallHull(ent, tuning = SMALL_HULL_DRUM_TUNING) {
@@ -99,11 +95,7 @@ export const pl347SmallHullDrum = {
   name: 'plantsPl347',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._drumId = null;
     this._drumWeek = -1;
@@ -112,37 +104,19 @@ export const pl347SmallHullDrum = {
     this._skippedUntil = new Map(); // hullKey -> simTime (bounded)
     this._inRing = false;
     this._toldSkipAt = new Map();
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._entries.clear();
     this._approaches.clear();
     this._skippedUntil.clear();
     this._toldSkipAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._entries.clear();
-    this._approaches.clear();
-    this._skippedUntil.clear();
-    this._toldSkipAt.clear();
+    this._clearLedger();
     this._drop();
   },
 
@@ -157,10 +131,6 @@ export const pl347SmallHullDrum = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, SMALL_HULL_DRUM_TUNING.stationId, true);
-  },
 
   _ensureDrum(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
@@ -240,16 +210,8 @@ export const pl347SmallHullDrum = {
     }
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== SMALL_HULL_DRUM_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(SMALL_HULL_DRUM_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const pos = this._ensureDrum(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;

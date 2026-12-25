@@ -15,9 +15,9 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { impoundPayPrompt } from '../src/ui/impoundPayPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
+import { SECTOR, killLawman } from './helpers/impoundCrime.mjs';
 
 const SEED = 15130;
-const SECTOR = 'sector_helios_prime';
 
 function boot(seed = SEED) {
   const sim = createSimulation({
@@ -41,28 +41,6 @@ function boot(seed = SEED) {
   bus.on('law:impoundPayOffer', (p) => offers.push(p));
   bus.on('law:impoundRecovered', (p) => recovered.push(p));
   return { sim, state, bus, player, offers, recovered };
-}
-
-function killLawman(sim, state, id) {
-  const player = state.entities && state.entities.get(state.playerId);
-  const pos = player && player.pos ? player.pos : { x: 0, z: 0 };
-  const eye = sim.spawn({
-    type: 'ship', team: 2, factionId: 'faction_scn',
-    pos: { x: pos.x + 30, z: pos.z },
-    hull: 80, hullMax: 80, radius: 8,
-    data: { ai: { lawful: true }, witnessEye: true },
-  });
-  sim.bus.emit('entity:killed', {
-    id,
-    killerId: state.playerId,
-    type: 'ship',
-    victimClass: 'ship',
-    factionId: 'faction_scn',
-    factionLawful: true,
-    targetHostileToPlayer: false,
-  });
-  eye.alive = false;
-  eye.hull = 0;
 }
 
 function raiseToImpound(sim, state) {

@@ -7,14 +7,7 @@
 //
 // Pure: no THREE, no clock, no RNG, no allocation.
 
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
-function clamp(value, lo, hi) {
-  return value < lo ? lo : value > hi ? hi : value;
-}
+import { numberOr, clamp } from '../../core/math.js';
 
 function clamp01(value) {
   return clamp(value, 0, 1);
@@ -63,9 +56,9 @@ function variantForce(profile) {
  * weapon cannot become a screen-filling explosion; family identity stays visible at every value.
  */
 export function impactForceScale(amount, profile) {
-  const dmg = Math.max(0, finite(amount, 18));
+  const dmg = Math.max(0, numberOr(amount, 18));
   const amount01 = clamp01(dmg / 80);
-  const scale = finite(profile && profile.scale, 1) || 1;
+  const scale = numberOr(profile && profile.scale, 1) || 1;
   return clamp(variantForce(profile) * scale * (0.62 + amount01 * 0.76), 0.24, 1.65);
 }
 
@@ -82,7 +75,7 @@ export function impactSeverityForAmount(amount, profile) {
  * tick cannot blow a Bastion-sized wound and a heavy hit on a small Wasp still reads as heavy.
  */
 export function impactRadiusWU(targetRadius, amount, profile) {
-  const body = Math.max(1.5, finite(targetRadius, 6));
+  const body = Math.max(1.5, numberOr(targetRadius, 6));
   const force = impactForceScale(amount, profile);
   return clamp(body * 0.16 * (0.62 + force * 0.72), 0.65, 5.8);
 }

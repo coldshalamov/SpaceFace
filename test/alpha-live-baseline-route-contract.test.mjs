@@ -1,3 +1,4 @@
+import { waypointControl } from '../scripts/player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -33,8 +34,8 @@ assert.equal(
 );
 assert.equal(
   pkg.scripts['check:cinematic-input-fence'],
-  'node test/cinematic-input-fence.test.mjs',
-  'cinematic release-fence behavior has a direct non-headed gate',
+  'node --test test/input-lifecycle.test.mjs',
+  'the live input fence and control releases have a direct headless check',
 );
 assert.equal(
   pkg.scripts['check:alpha:baseline:browser'],
@@ -120,10 +121,15 @@ assert.doesNotMatch(combined, /document\.querySelector[^\n;]*\.click\s*\(/, 'DOM
 assert.doesNotMatch(combined, /\.evaluate\s*\([^)]*=>[^;{}]*\.click\s*\(/s, 'page evaluation cannot synthesize UI clicks');
 assert.doesNotMatch(routeSource, /\.player\.speed\s*>\s*1\b/, 'ambient momentum alone cannot certify input response');
 
+// Exercise the same accessible selector the browser pilot uses for both target types.
+const waypoint = waypointControl({ getByRole: (role, options) => ({ role, ...options }) });
+assert.equal(waypoint.role, 'button');
+for (const label of ['Set Waypoint', 'Fly to berth']) assert.match(label, waypoint.name);
+assert.doesNotMatch('Set Waypoint preview', waypoint.name);
+
 for (const required of [
   /getByRole\(['"]button['"],\s*\{\s*name:\s*['"]New Game['"],\s*exact:\s*true\s*\}\)/,
   /getByRole\(['"]button['"],\s*\{\s*name:\s*['"]Launch['"],\s*exact:\s*true\s*\}\)/,
-  /getByRole\(['"]button['"],\s*\{\s*name:\s*['"]Set Waypoint['"],\s*exact:\s*true\s*\}\)/,
   /await press\(['"]KeyW['"]\)/,
   /await press\(['"]Shift['"]\)/,
   /keyboard\.press\(['"]KeyN['"]\)/,

@@ -2,6 +2,7 @@
 // Aggregate belt memory stays in fieldDepletion. This answers "is this the
 // same rock and what remains in it?"
 
+import { copyRecordValue as clonePlain } from '../core/jsonTree.js';
 import { hash32 } from '../core/rng.js';
 
 export const RESOURCE_BODY_SCHEMA_ID = 'spaceface.resourceBodyRecords.v2';
@@ -40,12 +41,6 @@ function finiteXZ(value) {
 function cloneXZ(value) {
   if (!finiteXZ(value)) return { x: 0, z: 0 };
   return { x: value.x, z: value.z };
-}
-
-function clonePlain(value) {
-  if (value == null) return value;
-  if (typeof value !== 'object') return value;
-  try { return JSON.parse(JSON.stringify(value)); } catch (_) { return null; }
 }
 
 function finiteNumber(value) {
@@ -174,7 +169,7 @@ export function restockResourceBody(bag, recordId, opts = {}) {
     MAX_RESOURCE_RETIREMENT_RECEIPTS,
   );
   delete bag.byId[record.recordId];
-  sortedBodyIdKeysCache.delete(bag.byId);
+  resourceIndices.delete(bag.byId);
   return { restocked: true, record, receipt };
 }
 
@@ -568,26 +563,21 @@ export function upsertResourceBody(bag, record, opts = {}) {
     : record;
   const rec = normalizeResourceBodyRecord(merged);
   if (!rec) return null;
-  // Only a NEW key changes the sorted set — overwriting an existing recordId leaves both the
-  // key order and the find index valid (its entries resolve rec through byId at read time).
-  if (!Object.prototype.hasOwnProperty.call(b.byId, rec.recordId)) {
-    sortedBodyIdKeysCache.delete(b.byId);
-  }
+  const index = resourceIndex(b.byId);
+  const old = b.byId[rec.recordId];
+  if (!Object.hasOwn(b.byId, rec.recordId)) index.size++;
+  if (!old || old.identityKey !== rec.identityKey || old.sectorId !== rec.sectorId
+      || old.fieldId !== rec.fieldId || old.slotId !== rec.slotId) index.find = null;
   b.byId[rec.recordId] = rec;
   enforceBound(b, opts);
   return rec;
 }
 
 function enforceBound(bag, opts = {}) {
-  // Cached key list: count is an upper bound on live records (falsy slots can't exist past
-  // normalize), so an under-bound early-out costs nothing when the bag is unchanged.
-  if (sortedBodyIdKeys(bag.byId).length <= MAX_RESOURCE_BODIES) return;
-  let liveCount = 0;
-  for (const id of Object.keys(bag.byId)) if (bag.byId[id]) liveCount++;
-  if (liveCount <= MAX_RESOURCE_BODIES) return;
+  if (resourceIndex(bag.byId).size <= MAX_RESOURCE_BODIES) return;
+  const before = Object.values(bag.byId).filter(Boolean);
+  if (before.length <= MAX_RESOURCE_BODIES) return;
   opts = resourceRetentionOptions(bag, opts);
-  const ids = Object.keys(bag.byId);
-  const before = ids.map((id) => bag.byId[id]).filter(Boolean);
   const ranked = before.filter((record) => isReclaimableResourceBody(record, {
     fieldMayRegenerate: opts.fieldMayRegenerate !== false,
     activeResourceBodyIds: opts.activeResourceBodyIds,
@@ -764,7 +754,7 @@ export function retireResourceBody(bag, recordId, opts = {}) {
     MAX_RESOURCE_RETIREMENT_RECEIPTS,
   );
   delete bag.byId[record.recordId];
-  sortedBodyIdKeysCache.delete(bag.byId);
+  resourceIndices.delete(bag.byId);
   return { retired: true, record, receipt };
 }
 
@@ -808,49 +798,37 @@ export function compactResourceBodyRecords(bag, opts = {}) {
   return { retired, protected: report.protected, receipts };
 }
 
-// Sorted-id iteration order in findResourceBodyForEntity is load-bearing (sorted-first match
-// wins), but the bag only changes through upsert/retire below, so the sorted key array is cached
-// per byId object and invalidated at those two mutation points. The same cache entry carries the
-// entity-lookup index — field entry rematerializes O(rocks) times against an unchanged bag, and
-// the per-rock linear scan is the largest brick in a mature save's chunked enter.
-const sortedBodyIdKeysCache = new WeakMap();
-function sortedBodyIdKeys(byId) {
-  let entry = sortedBodyIdKeysCache.get(byId);
-  if (!entry || !entry.keys) {
-    entry = entry || {};
-    entry.keys = Object.keys(byId).sort();
-    sortedBodyIdKeysCache.set(byId, entry);
+// Retention needs only a count. Build the field-entry lookup on demand,
+// keeping the first ID in lexical order even for numeric-looking keys.
+const resourceIndices = new WeakMap();
+function resourceIndex(byId) {
+  let index = resourceIndices.get(byId);
+  if (!index) {
+    index = { size: Object.keys(byId).length, find: null };
+    resourceIndices.set(byId, index);
   }
-  return entry.keys;
+  return index;
+}
+
+function firstId(a, b) {
+  return b == null || (a != null && a < b) ? a : b;
 }
 
 function resourceBodyFindIndex(byId) {
-  let entry = sortedBodyIdKeysCache.get(byId);
-  if (!entry || !entry.find) {
-    entry = entry || {};
-    const byIdentity = new Map();
-    const byTriple = new Map();
-    const ids = sortedBodyIdKeys(byId);
-    for (let order = 0; order < ids.length; order++) {
-      const rec = byId[ids[order]];
-      if (!rec) continue;
-      // Entries store the sorted position only — rec resolution reads byId[id] live so a
-      // same-recordId overwrite (which does not invalidate this cache) never returns a stale
-      // record object.
-      if (rec.identityKey != null && !byIdentity.has(rec.identityKey)) {
-        byIdentity.set(rec.identityKey, { id: ids[order], order });
-      }
-      // The scan's triple match is strict `===` against String(entityField) — a non-string rec
-      // field can never match, so it must not enter the index.
-      if (typeof rec.sectorId === 'string' && typeof rec.fieldId === 'string' && typeof rec.slotId === 'string') {
-        const triple = `${rec.sectorId}|${rec.fieldId}|${rec.slotId}`;
-        if (!byTriple.has(triple)) byTriple.set(triple, { id: ids[order], order });
-      }
+  const index = resourceIndex(byId);
+  if (index.find) return index.find;
+  const byIdentity = new Map(), byTriple = new Map();
+  for (const id of Object.keys(byId)) {
+    const rec = byId[id];
+    if (!rec) continue;
+    const { identityKey, sectorId, fieldId, slotId } = rec;
+    if (identityKey != null) byIdentity.set(identityKey, firstId(byIdentity.get(identityKey), id));
+    if (typeof sectorId === 'string' && typeof fieldId === 'string' && typeof slotId === 'string') {
+      const triple = `${sectorId}|${fieldId}|${slotId}`;
+      byTriple.set(triple, firstId(byTriple.get(triple), id));
     }
-    entry.find = { byIdentity, byTriple };
-    sortedBodyIdKeysCache.set(byId, entry);
   }
-  return entry.find;
+  return index.find = { byIdentity, byTriple };
 }
 
 export function findResourceBodyForEntity(bag, entity) {
@@ -863,13 +841,8 @@ export function findResourceBodyForEntity(bag, entity) {
   const index = resourceBodyFindIndex(bag.byId);
   const identityHit = index.byIdentity.get(key);
   const tripleHit = index.byTriple.get(`${String(sectorId)}|${String(fieldId)}|${String(slotId)}`);
-  // The linear scan returns the first sorted-id record matching EITHER predicate — when both
-  // kinds exist the earlier sorted position wins.
-  if (identityHit && tripleHit) {
-    return bag.byId[(identityHit.order <= tripleHit.order ? identityHit : tripleHit).id] || null;
-  }
-  const hit = identityHit || tripleHit;
-  return hit ? bag.byId[hit.id] || null : null;
+  const id = firstId(identityHit, tripleHit);
+  return id == null ? null : bag.byId[id] || null;
 }
 
 export function applyResourceBodyMaterial(entity, record) {

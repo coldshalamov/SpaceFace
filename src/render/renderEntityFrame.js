@@ -52,6 +52,7 @@ export function createRenderEntityFrame() {
     records: [],
     _nextOrder: 1,
     _dirtyRecords: [],
+    _asteroidChanges: [],
     contactShadows: [],
     shipAux: [],
     authored: [],
@@ -85,26 +86,31 @@ function setMembership(frame, record, flag, next) {
   }
   if (next) list.splice(lo, 0, record);
   else list.splice(lo, 1);
-  if (flag === 'authored') {
-    if (next) {
-      frame.authoredChanges.add(record);
-    } else {
-      if (record.mesh) frame.authoredRemovals.add(record.mesh);
-      frame.authoredChanges.delete(record);
-      frame.authoredAnimated.delete(record);
-    }
-  }
 }
 
-function updateAuthoredAnimated(frame, record) {
-  const damage = record.observedDamageState;
-  const animated = record.authored === true && record._signalObserved === true
-    && (damage === 'damaged' || damage === 'critical');
-  if (animated) frame.authoredAnimated.add(record);
-  else frame.authoredAnimated.delete(record);
+// Only transitions touch the animation set. The closure after classify can
+// change the signal again before the draw, so both writers use this path.
+function observeOwnerSignal(frame, record, data, entered = false) {
+  const damage = data.damageState, rim = data.powerPlowRim;
+  const changed = record.observedDamageState !== damage || record.observedPlowRim !== rim;
+  if (!entered && !changed) return false;
+  record.observedDamageState = damage;
+  record.observedPlowRim = rim;
+  if (record.authored) {
+    if (damage === 'damaged' || damage === 'critical') frame.authoredAnimated.add(record);
+    else frame.authoredAnimated.delete(record);
+  }
+  return changed;
+}
+
+function leaveAuthored(frame, record) {
+  frame.authoredRemovals.add(record.mesh);
+  frame.authoredChanges.delete(record);
+  frame.authoredAnimated.delete(record);
 }
 
 function clearMemberships(frame, record) {
+  if (record.authored) leaveAuthored(frame, record);
   for (const flag of CATEGORY_FLAGS) setMembership(frame, record, flag, false);
 }
 
@@ -182,6 +188,7 @@ export function rebuildRenderEntityFrame(frame) {
   frame.authoredAnimated.clear();
   for (const name of CATEGORY_FLAGS) frame[CATEGORY_ARRAYS[name]].length = 0;
   frame._dirtyRecords.length = 0;
+  frame._asteroidChanges.length = 0;
   frame.entitiesVisited = 0;
   for (const record of frame.byId.values()) {
     for (const flag of CATEGORY_FLAGS) record[flag] = false;
@@ -243,10 +250,9 @@ export function classifyRenderEntity(frame, entity, mesh, options = false) {
     record = attachRenderEntity(frame, entity, mesh, record?.run);
   }
   record.entity = entity;
+  record.contactOnly = typeof options === 'object' && options?.contactOnly === true;
   if (entity.alive === false) {
     clearMemberships(frame, record);
-    frame.authoredChanges.delete(record);
-    frame.authoredAnimated.delete(record);
     record.visible = false;
     record.viewCulled = true;
     record.initialized = false;
@@ -259,16 +265,6 @@ export function classifyRenderEntity(frame, entity, mesh, options = false) {
   const visible = mesh.visible !== false;
   const userData = mesh.userData || EMPTY_OBJECT;
   const lodLevel = userData.lod && userData.lod.level || null;
-  const damageState = userData.damageState;
-  const plowRim = userData.powerPlowRim;
-  const signalObserved = record._signalObserved === true;
-  const signalChanged = signalObserved
-    && (record.observedDamageState !== damageState || record.observedPlowRim !== plowRim);
-  if (!signalObserved || signalChanged) {
-    record._signalObserved = true;
-    record.observedDamageState = damageState;
-    record.observedPlowRim = plowRim;
-  }
   const transformDirty = !record.initialized
     || record.x !== position.x || record.y !== position.y || record.z !== position.z
     || record.rx !== rotation.x || record.ry !== rotation.y || record.rz !== rotation.z
@@ -280,31 +276,51 @@ export function classifyRenderEntity(frame, entity, mesh, options = false) {
   const renderDirty = transformDirty || visibilityDirty || detailDirty;
 
   record.seenFrame = frame.frameId;
-  record.viewCulled = viewCulled;
-  record.visible = visible;
-  record.transformDirty = transformDirty;
-  record.visibilityDirty = visibilityDirty;
-  record.detailDirty = detailDirty;
-  record.renderDirty = renderDirty;
-  record.lodLevel = lodLevel;
-  record.x = position.x; record.y = position.y; record.z = position.z;
-  record.rx = rotation.x; record.ry = rotation.y; record.rz = rotation.z;
-  record.sx = scale.x; record.sy = scale.y; record.sz = scale.z;
-  record.initialized = true;
-  if (renderDirty && !record._dirtyQueued) {
-    record._dirtyQueued = true;
-    frame._dirtyRecords.push(record);
+  if (transformDirty) {
+    record.x = position.x; record.y = position.y; record.z = position.z;
+    record.rx = rotation.x; record.ry = rotation.y; record.rz = rotation.z;
+    record.sx = scale.x; record.sy = scale.y; record.sz = scale.z;
   }
-  setMembership(frame, record, 'inView', !viewCulled);
+  if (visibilityDirty) {
+    record.viewCulled = viewCulled;
+    record.visible = visible;
+    setMembership(frame, record, 'inView', !viewCulled);
+  }
+  if (detailDirty) record.lodLevel = lodLevel;
+  // beginRenderEntityFrame already cleared the previous frame's changes.
+  // A second classification in this frame still replaces its first result.
+  if (renderDirty || record.renderDirty) {
+    record.transformDirty = transformDirty;
+    record.visibilityDirty = visibilityDirty;
+    record.detailDirty = detailDirty;
+    record.renderDirty = renderDirty;
+    record.initialized = true;
+    if (!record._dirtyQueued) {
+      record._dirtyQueued = true;
+      frame._dirtyRecords.push(record);
+    }
+  }
 
-  setMembership(frame, record, 'contactShadow', contactShadowEligible(entity, userData));
-  setMembership(frame, record, 'shipAuxiliary', visible && !viewCulled && entity.type === 'ship');
-  setMembership(frame, record, 'authored', visible && !viewCulled && authoredEligible(userData));
-  setMembership(frame, record, 'asteroidInstance', asteroidEligible(entity, mesh));
-  setMembership(frame, record, 'occluderCandidate',
-    visible && !viewCulled && occluderDuckCandidate(entity));
-  if (record.authored && (renderDirty || signalChanged)) frame.authoredChanges.add(record);
-  updateAuthoredAnimated(frame, record);
+  // Async mounts, owner handoffs and flags can change on an otherwise
+  // stationary mesh. Keep the common comparisons on named properties and
+  // touch the ordered membership lists only on actual transitions.
+  const live = visible && !viewCulled;
+  const shadow = contactShadowEligible(entity, userData);
+  const auxiliary = live && entity.type === 'ship';
+  const asteroid = asteroidEligible(entity, mesh);
+  const occluder = live && occluderDuckCandidate(entity);
+  const authored = live && authoredEligible(userData);
+  const entered = authored && !record.authored;
+  if (record.contactShadow !== shadow) setMembership(frame, record, 'contactShadow', shadow);
+  if (record.shipAuxiliary !== auxiliary) setMembership(frame, record, 'shipAuxiliary', auxiliary);
+  if (record.asteroidInstance !== asteroid) setMembership(frame, record, 'asteroidInstance', asteroid);
+  if (record.occluderCandidate !== occluder) setMembership(frame, record, 'occluderCandidate', occluder);
+  if (record.authored !== authored) {
+    setMembership(frame, record, 'authored', authored);
+    if (!authored) leaveAuthored(frame, record);
+  }
+  const signalChanged = observeOwnerSignal(frame, record, userData, entered);
+  if (authored && (entered || renderDirty || signalChanged)) frame.authoredChanges.add(record);
 
   frame.entitiesVisited++;
   return record;
@@ -319,24 +335,30 @@ export function noteRenderEntityOwnerSignal(frame, entityId, mesh) {
   if (!frame || entityId == null || !mesh) return false;
   const record = frame.byId.get(entityId);
   if (!record || record.mesh !== mesh) return false;
-  const userData = mesh.userData || EMPTY_OBJECT;
-  const damageState = userData.damageState;
-  const plowRim = userData.powerPlowRim;
-  const hadSignal = record._signalObserved === true;
-  let changed = false;
-  if (record.observedDamageState !== damageState || record.observedPlowRim !== plowRim) {
-    changed = hadSignal;
-    record._signalObserved = true;
-    record.observedDamageState = damageState;
-    record.observedPlowRim = plowRim;
+  if (!observeOwnerSignal(frame, record, mesh.userData || EMPTY_OBJECT)) return false;
+  if (record.authored) frame.authoredChanges.add(record);
+  return true;
+}
+
+// The instance pool retains its own roster. Feed it only changes when
+// sparse, in the same order as the shadow-caster list so newly visible
+// rocks take identical picking slots. A cut or reordered visit uses that
+// list directly instead of sorting or copying a second dense array.
+export function asteroidChanges(frame) {
+  const changes = frame._asteroidChanges;
+  const dirty = frame._dirtyRecords;
+  if (!dirty) return frame.asteroids;
+  changes.length = 0;
+  if (dirty.length >= frame.asteroids.length) return frame.asteroids;
+  let previous = 0;
+  for (let i = 0; i < dirty.length; i++) {
+    const record = dirty[i];
+    if (!record.asteroidInstance) continue;
+    if (record.order < previous) return frame.asteroids;
+    changes.push(record);
+    previous = record.order;
   }
-  if (record.authored) {
-    if (changed) frame.authoredChanges.add(record);
-    updateAuthoredAnimated(frame, record);
-  } else {
-    frame.authoredAnimated.delete(record);
-  }
-  return changed;
+  return changes;
 }
 
 export function endRenderEntityFrame(frame) {
@@ -359,6 +381,7 @@ function createRecord(id) {
     initialized: false,
     visible: false,
     viewCulled: true,
+    contactOnly: false,
     transformDirty: false,
     visibilityDirty: false,
     detailDirty: false,
@@ -372,7 +395,6 @@ function createRecord(id) {
     occluderCandidate: false,
     observedDamageState: null,
     observedPlowRim: null,
-    _signalObserved: false,
     x: 0, y: 0, z: 0,
     rx: 0, ry: 0, rz: 0,
     sx: 1, sy: 1, sz: 1,

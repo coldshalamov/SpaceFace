@@ -44,19 +44,12 @@ export function createPl360RainCheck() {
     name: 'plantsPl360',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._memory = new Map();
       this._lastSaveAt = new Map();    // stationId -> simTime
       this._tow = null;
       this._chalkId = null;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('entity:killed', (p = {}) => this._onKilled(p));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());

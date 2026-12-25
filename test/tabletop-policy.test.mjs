@@ -594,7 +594,6 @@ test('VFX station-side and seam ranges use the table helper', async () => {
   assert.match(source, /shouldDrawTableVfx/);
   assert.match(source, /tableLookAtDelta/);
   assert.match(source, /_updateNpcJobSignatures/);
-  assert.match(source, /_lootMagnetRelevant/);
   assert.match(source, /_updateLootMagnet/);
   assert.match(source, /shouldDrawLootMagnetTrail/);
   assert.match(source, /lootMagnetFocusDelta/);

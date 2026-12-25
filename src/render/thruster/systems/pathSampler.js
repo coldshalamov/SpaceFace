@@ -7,6 +7,27 @@
 export const PATH_SAMPLER_INTERPOLATION_CAP = 24;
 
 /**
+ * Walk from a committed pose toward (targetX, targetZ, targetRot) in equal `spacing` steps,
+ * emitting each intermediate pose (excluding the live endpoint). If `maxInserts` is exhausted
+ * while more than `spacing` remains, emits one final snap pose one `spacing` short of the target
+ * so the first chord (live -> newest history sample) stays bounded by `spacing`.
+ * Pure CPU, allocation-free.
+ */
+export function sampleEqualSpacingPath(x, z, rot, targetX, targetZ, targetRot, spacing, length, cap, emit) {
+  const dx = targetX - x, dz = targetZ - z;
+  let turn = targetRot - rot;
+  if (turn > Math.PI) turn -= Math.PI * 2;
+  else if (turn < -Math.PI) turn += Math.PI * 2;
+
+  // The chord is straight. Walk distance once, avoiding two hypotenuse
+  // calculations per sample and cumulative drift when the origin is far away.
+  for (let i = 1; i <= cap + 1 && i * spacing < length; i++) {
+    const t = (i <= cap ? i * spacing : length - spacing) / length;
+    emit(x + dx * t, z + dz * t, rot + turn * t);
+  }
+}
+
+/**
  * @param {number} capacity max retained samples including live head
  */
 export function createPathSampler(capacity = 40) {
@@ -51,12 +72,15 @@ export function createPathSampler(capacity = 40) {
     rots[0] = rot;
   }
 
-  function appendHistory(x, z, rot) {
+  function commitHistory(x, z, rot) {
     head = (head + 1) % n;
     xs[head] = x;
     zs[head] = z;
     rots[head] = rot;
     if (count < n - 1) count++;
+    committedX = x;
+    committedZ = z;
+    committedRot = rot;
   }
 
   /**
@@ -98,52 +122,11 @@ export function createPathSampler(capacity = 40) {
 
     if (distance > spacing) {
       const maxInserts = Math.min(PATH_SAMPLER_INTERPOLATION_CAP, Math.max(1, n - 1));
-      const startX = committedX;
-      const startZ = committedZ;
-      const startRot = committedRot;
-      let deltaRot = rot - startRot;
-      if (deltaRot > Math.PI) deltaRot -= Math.PI * 2;
-      else if (deltaRot < -Math.PI) deltaRot += Math.PI * 2;
-      const totalDist = distance;
-      let inserts = 0;
-      while (inserts < maxInserts) {
-        const remX = x - committedX;
-        const remZ = z - committedZ;
-        const remaining = Math.hypot(remX, remZ);
-        if (!(remaining > spacing)) break;
-        const inv = spacing / remaining;
-        const ix = committedX + remX * inv;
-        const iz = committedZ + remZ * inv;
-        const traveled = Math.hypot(ix - startX, iz - startZ);
-        const pathT = totalDist > 0 ? Math.min(1, traveled / totalDist) : 1;
-        const ir = startRot + deltaRot * pathT;
-        appendHistory(ix, iz, ir);
-        committedX = ix;
-        committedZ = iz;
-        committedRot = ir;
-        inserts++;
-      }
-      const remX = x - committedX;
-      const remZ = z - committedZ;
-      const remaining = Math.hypot(remX, remZ);
-      if (remaining > spacing + 1e-6) {
-        const snapT = 1 - spacing / remaining;
-        const sx = committedX + remX * snapT;
-        const sz = committedZ + remZ * snapT;
-        const traveled = Math.hypot(sx - startX, sz - startZ);
-        const pathT = totalDist > 0 ? Math.min(1, traveled / totalDist) : 1;
-        appendHistory(sx, sz, startRot + deltaRot * pathT);
-        committedX = sx;
-        committedZ = sz;
-        committedRot = startRot + deltaRot * pathT;
-      }
+      sampleEqualSpacingPath(committedX, committedZ, committedRot, x, z, rot, spacing, distance, maxInserts, commitHistory);
       sampleElapsed = 0;
     } else if (sampleElapsed >= period && distance > spacing * 0.15) {
       // Slow flight still records on the clock, at the place the nozzle is now.
-      appendHistory(x, z, rot);
-      committedX = x;
-      committedZ = z;
-      committedRot = rot;
+      commitHistory(x, z, rot);
       sampleElapsed = 0;
     }
 

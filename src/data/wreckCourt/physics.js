@@ -5,7 +5,7 @@
 // this stepper produces. Y is up and unused. Heading 0 points +X, positive toward +Z.
 
 import { hash32, mulberry32 } from '../../core/rng.js';
-import { SIM_DT } from '../../core/sim.js';
+import { SIM_DT } from '../../core/clock.js';
 
 // One sim clock. Live court bodies are Rapier; this incident step uses the same dt.
 export const DT = SIM_DT;

@@ -24,19 +24,6 @@ function quad(id, a, b, c, d, color, glow) {
   };
 }
 
-function tri(id, a, b, c, color, glow) {
-  return {
-    id,
-    color,
-    tissue: !glow,
-    glow: !!glow,
-    doubleSided: true,
-    indices: null,
-    positions: [a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]],
-    ...(!glow ? { uvs: [0, 0, 1, 0, 0.5, 1] } : {}),
-  };
-}
-
 function clonePart(part) {
   return {
     id: part.id,
@@ -50,17 +37,6 @@ function clonePart(part) {
     ...(part.uvs ? { uvs: part.uvs.slice() } : {}),
     ...(part.normals ? { normals: part.normals.slice() } : {}),
   };
-}
-
-function bulb(id, color, r, x) {
-  return quad(
-    id,
-    [x - r, r * 0.35, -r * 0.4],
-    [x + r, r * 0.2, -r * 0.2],
-    [x + r * 0.8, -r * 0.15, r * 0.45],
-    [x - r * 0.7, -r * 0.3, r * 0.2],
-    color,
-  );
 }
 
 // Low-resolution closed tissue volumes. Radial ripples give each sac its own

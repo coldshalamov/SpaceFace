@@ -112,6 +112,107 @@ function visitSolidAnchorCandidates(state, fn) {
   for (let i = 0; i < list.length; i++) fn(list[i]);
 }
 
+function hasFiniteXZ(pos) {
+  return !!(pos && Number.isFinite(pos.x) && Number.isFinite(pos.z));
+}
+
+function simTimeOf(state) {
+  return Number.isFinite(state && state.simTime) ? state.simTime : 0;
+}
+
+function canSpawn(helpers) {
+  return !!(helpers && typeof helpers.spawnEntity === 'function');
+}
+
+function isSolidAnchorWithin(e, x, z, minRadius, maxDistSq) {
+  if (!e || e.alive === false || !e.pos || !SOLID_TYPES.has(e.type)) return false;
+  if (!(Number.isFinite(e.radius) && e.radius >= minRadius)) return false;
+  const dx = e.pos.x - x, dz = e.pos.z - z;
+  return dx * dx + dz * dz <= maxDistSq;
+}
+
+function anchorRockData(size) {
+  const oreHP = Math.round(360 + size * 14);
+  return {
+    typeId: ANCHOR_TYPE_ID,
+    tier: 0,
+    tierCap: 0,
+    oreHP,
+    oreHPMax: oreHP,
+    yieldU: Math.round(6 + size * 0.4),
+    size,
+  };
+}
+
+function spawnAnchorAsteroid(helpers, ownership, { x, z, radius, physicsBody, mass, angVel, hull, data }) {
+  return helpers.spawnEntity({
+    type: 'asteroid',
+    homeSectorId: ownership.homeSectorId,
+    pos: { x, z },
+    vel: { x: 0, z: 0 },
+    radius,
+    physicsBody,
+    mass,
+    angVel,
+    hull,
+    hullMax: hull,
+    collides: true,
+    data,
+  });
+}
+
+function emitReplenished(bus, payload, spawned, alreadyPresent) {
+  if (spawned > 0 && bus && typeof bus.emit === 'function') {
+    bus.emit('terrainAnchors:replenished', {
+      encounterId: payload.encounterId || null,
+      kind: payload.kind || null,
+      spawned,
+      alreadyPresent,
+    });
+  }
+}
+
+function ensureStaticAnchor(system, spec, idKey, defaultRadius, extraData) {
+  const id = spec && spec.id;
+  const pos = spec && spec.pos;
+  if (!id || !hasFiniteXZ(pos)) return null;
+  for (const entity of indexedTypeScan(system.state, 'asteroids')) {
+    if (entity && entity.alive !== false && entity.data && entity.data[idKey] === id) {
+      return entity;
+    }
+  }
+  if (!canSpawn(system.helpers)) return null;
+  const radius = Number.isFinite(spec.radius) && spec.radius > 0 ? spec.radius : defaultRadius;
+  const mass = Number.isFinite(spec.mass) && spec.mass > 0 ? spec.mass : Math.round(radius * radius * 40);
+  const ownership = sectorOwnershipFor(pos);
+  const stats = anchorRockData(radius);
+  return spawnAnchorAsteroid(system.helpers, ownership, {
+    x: pos.x,
+    z: pos.z,
+    radius,
+    mass,
+    angVel: 0,
+    hull: stats.oreHP,
+    physicsBody: {
+      schemaVersion: 1,
+      radius: asteroidColliderRadius(ANCHOR_TYPE_ID, radius),
+      mass,
+      inertiaY: Math.max(120, Math.round(mass * 0.08)),
+      dynamic: false,
+      ccd: false,
+      material: 'asteroid',
+      revision: 0,
+    },
+    data: {
+      ...stats,
+      terrainAnchor: true,
+      [idKey]: id,
+      ...(extraData ? extraData() : null),
+      ...ownership.dataExtras,
+    },
+  });
+}
+
 export const terrainAnchors = {
   id: 'terrainAnchors',
   name: 'terrainAnchors',
@@ -157,8 +258,8 @@ export const terrainAnchors = {
   _onTelegraph(payload) {
     const state = this.state;
     const pos = payload.pos;
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-    if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
+    if (!hasFiniteXZ(pos)) return;
+    if (!canSpawn(this.helpers)) return;
     const arcade = payload.arcadeLayout === true && state.run?.ruleset === 'swarm';
     const initialSwarm = arcade && payload.encounterId === 'survival-arena-w1';
     const openingCrate = initialSwarm && state.run.arenaId === 'helios_core'
@@ -172,31 +273,28 @@ export const terrainAnchors = {
 
     // Count existing large solids in the bubble — stations and big rocks both count as anchors.
     let present = 0;
+    const bubbleRadiusSq = bubbleRadius * bubbleRadius;
     visitSolidAnchorCandidates(state, (e) => {
       if (present >= required) return;
-      if (!e || e.alive === false || !e.pos || !SOLID_TYPES.has(e.type)) return;
-      if (!(Number.isFinite(e.radius) && e.radius >= ANCHOR_SIZE_MIN * 0.6)) return;
-      const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z;
-      if (dx * dx + dz * dz <= bubbleRadius * bubbleRadius) {
-        present++;
-        if (payload.encounterId && e.data && e.data.terrainAnchor) {
-          const owners = Array.isArray(e.data.terrainAnchorEncounterIds)
-            ? e.data.terrainAnchorEncounterIds
-            : (e.data.terrainAnchorEncounterIds = []);
-          if (!owners.includes(payload.encounterId)) owners.push(payload.encounterId);
-          // VERB-07 — a rock the raid adopts gets the same neighbourhood mark as the ones it
-          // drops: it must still be standing after a later, unrelated owner resolves.
-          if (openingFight) e.data.neighbourhoodAnchor = true;
-        }
+      if (!isSolidAnchorWithin(e, pos.x, pos.z, ANCHOR_SIZE_MIN * 0.6, bubbleRadiusSq)) return;
+      present++;
+      if (payload.encounterId && e.data && e.data.terrainAnchor) {
+        const owners = Array.isArray(e.data.terrainAnchorEncounterIds)
+          ? e.data.terrainAnchorEncounterIds
+          : (e.data.terrainAnchorEncounterIds = []);
+        if (!owners.includes(payload.encounterId)) owners.push(payload.encounterId);
+        // VERB-07 — a rock the raid adopts gets the same neighbourhood mark as the ones it
+        // drops: it must still be standing after a later, unrelated owner resolves.
+        if (openingFight) e.data.neighbourhoodAnchor = true;
       }
     });
+    const now = simTimeOf(state);
     if (present >= required) {
-      this._armTeachingThrowables(payload, Number.isFinite(state.simTime) ? state.simTime : 0);
+      this._armTeachingThrowables(payload, now);
       return;
     }
 
     const want = (arcade ? required : Math.min(ANCHOR_MAX, ANCHOR_MIN + 1)) - present;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     // Two staggered lanes leave a broad central escape and narrower bank-shot gaps. The
     // whole layout rotates with the run seed; it stays readable from the opening camera.
     const layout = [[-116, -160], [116, -115], [-142, 80], [148, 140], [-35, 292], [48, -302]];
@@ -212,13 +310,9 @@ export const terrainAnchors = {
         ? seatClearOfStartingCrate(state, pos, openingCrate, dx, dz, radius, openingLane)
         : { x: dx, z: dz };
       if (!seat) return null;
-      const oreHP = Math.round(360 + size * 14);
+      const stats = anchorRockData(size);
       const data = {
-        typeId: ANCHOR_TYPE_ID,
-        tier: 0, tierCap: 0,
-        oreHP, oreHPMax: oreHP,
-        yieldU: Math.round(6 + size * 0.4),
-        size,
+        ...stats,
         terrainAnchor: true,
         terrainAnchorEncounterIds: payload.encounterId ? [payload.encounterId] : [],
         neighbourhoodAnchor: openingFight === true ? true : undefined,
@@ -236,18 +330,15 @@ export const terrainAnchors = {
         data.placeId = anchorPlaceId;
         data.placeTargetRadius = size;
       }
-      markFieldRockAtRest(this.helpers.spawnEntity({
-        type: 'asteroid',
-        homeSectorId: ownership.homeSectorId,
-        pos: { x: pos.x + seat.x, z: pos.z + seat.z },
-        vel: { x: 0, z: 0 },
+      markFieldRockAtRest(spawnAnchorAsteroid(this.helpers, ownership, {
+        x: pos.x + seat.x,
+        z: pos.z + seat.z,
         radius: size,
         physicsBody: { radius },
         // 2D-area-ish density scaling: these read (and sling, §4.1 anchor-mass bonus) as monoliths.
         mass: Math.round(size * size * 40 * anchorDensity),
         angVel,
-        hull: oreHP, hullMax: oreHP,
-        collides: true,
+        hull: stats.oreHP,
         data: survivalCover ? withBankStone(data) : data,
       }), { simTime: now });
       spawned++;
@@ -263,10 +354,10 @@ export const terrainAnchors = {
       const dz = Math.sin(bearing) * OPENING_ANCHOR_DIST;
       let occupied = false;
       visitSolidAnchorCandidates(state, (e) => {
-        if (occupied || !e || e.alive === false || !e.pos || !SOLID_TYPES.has(e.type)) return;
-        if (!(Number.isFinite(e.radius) && e.radius >= OPENING_ANCHOR_SIZE * 0.9)) return;
-        const ex = e.pos.x - (pos.x + dx), ez = e.pos.z - (pos.z + dz);
-        if (ex * ex + ez * ez <= 130 * 130) occupied = true;
+        if (occupied) return;
+        if (isSolidAnchorWithin(e, pos.x + dx, pos.z + dz, OPENING_ANCHOR_SIZE * 0.9, 130 * 130)) {
+          occupied = true;
+        }
       });
       if (!occupied) opening = { dx, dz };
     }
@@ -295,14 +386,7 @@ export const terrainAnchors = {
     // NXI-076 — replenishment is explained only when a real replacement is admitted: adopting
     // surviving in-bubble anchors is ownership bookkeeping, not new geometry, so the receipt
     // fires on `spawned > 0` alone and carries how much was already standing.
-    if (spawned > 0 && this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('terrainAnchors:replenished', {
-        encounterId: payload.encounterId || null,
-        kind: payload.kind || null,
-        spawned,
-        alreadyPresent: present,
-      });
-    }
+    emitReplenished(this.bus, payload, spawned, present);
   },
 
   /**
@@ -328,7 +412,7 @@ export const terrainAnchors = {
       throwable += 1;
     }
     const pocket = teaching.throwableRocks;
-    if (!pocket || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
+    if (!pocket || !canSpawn(this.helpers)) return;
     const min = Math.max(0, Math.round(Number(pocket.min) || 0));
     if (throwable >= min) return;
     const want = min - throwable;
@@ -350,51 +434,34 @@ export const terrainAnchors = {
         attempts: 20,
       });
       if (!seat) continue;
-      const oreHP = Math.round(360 + size * 14);
+      const stats = anchorRockData(size);
       const data = {
-        typeId: ANCHOR_TYPE_ID,
-        tier: 0,
-        tierCap: 0,
-        oreHP,
-        oreHPMax: oreHP,
-        yieldU: Math.round(6 + size * 0.4),
-        size,
+        ...stats,
         isChunk: true,
         terrainAnchor: true,
         terrainAnchorEncounterIds: payload.encounterId ? [payload.encounterId] : [],
         despawnAt: now + ANCHOR_TTL_S,
         ...ownership.dataExtras,
       };
-      markFieldRockAtRest(this.helpers.spawnEntity({
-        type: 'asteroid',
-        homeSectorId: ownership.homeSectorId,
-        pos: { x: seat.x, z: seat.z },
-        vel: { x: 0, z: 0 },
+      markFieldRockAtRest(spawnAnchorAsteroid(this.helpers, ownership, {
+        x: seat.x,
+        z: seat.z,
         radius: size,
         physicsBody: { radius: collider, mass },
         mass,
         angVel: (this._rng() - 0.5) * 0.08,
-        hull: oreHP,
-        hullMax: oreHP,
-        collides: true,
+        hull: stats.oreHP,
         data,
       }), { simTime: now });
       spawned += 1;
     }
-    if (spawned > 0 && this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('terrainAnchors:replenished', {
-        encounterId: payload.encounterId || null,
-        kind: payload.kind || null,
-        spawned,
-        alreadyPresent: throwable,
-      });
-    }
+    emitReplenished(this.bus, payload, spawned, throwable);
   },
 
   _onResolved(payload) {
     const encounterId = payload && payload.encounterId;
     if (!encounterId) return;
-    const now = Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : 0;
+    const now = simTimeOf(this.state);
     for (const entity of indexedTypeScan(this.state, 'asteroids')) {
       const data = entity && entity.data;
       if (!data || !data.terrainAnchor || !Array.isArray(data.terrainAnchorEncounterIds)) continue;
@@ -422,55 +489,8 @@ export const terrainAnchors = {
   },
 
   _ensureKillMachineAnvil(spec) {
-    const id = spec && spec.id;
-    const pos = spec && spec.pos;
-    if (!id || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
-    const list = indexedTypeScan(this.state, 'asteroids');
-    for (const entity of list) {
-      if (entity && entity.alive !== false && entity.data && entity.data.killMachineAnvilId === id) {
-        return entity;
-      }
-    }
-    if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
-    const radius = Number.isFinite(spec.radius) && spec.radius > 0 ? spec.radius : 22;
-    const mass = Number.isFinite(spec.mass) && spec.mass > 0 ? spec.mass : Math.round(radius * radius * 40);
-    const oreHP = Math.round(360 + radius * 14);
-    const ownership = sectorOwnershipFor(pos);
-    return this.helpers.spawnEntity({
-      type: 'asteroid',
-      homeSectorId: ownership.homeSectorId,
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      radius,
-      mass,
-      angVel: 0,
-      hull: oreHP,
-      hullMax: oreHP,
-      collides: true,
-      physicsBody: {
-        schemaVersion: 1,
-        radius: asteroidColliderRadius(ANCHOR_TYPE_ID, radius),
-        mass,
-        inertiaY: Math.max(120, Math.round(mass * 0.08)),
-        dynamic: false,
-        ccd: false,
-        material: 'asteroid',
-        revision: 0,
-      },
-      data: {
-        typeId: ANCHOR_TYPE_ID,
-        tier: 0,
-        tierCap: 0,
-        oreHP,
-        oreHPMax: oreHP,
-        yieldU: Math.round(6 + radius * 0.4),
-        size: radius,
-        terrainAnchor: true,
-        killMachineAnvilId: id,
-        killMachineId: spec.machineId || null,
-        ...ownership.dataExtras,
-      },
-    });
+    return ensureStaticAnchor(this, spec, 'killMachineAnvilId', 22,
+      () => ({ killMachineId: spec.machineId || null }));
   },
 
   _ensurePallasReef(_spec) {
@@ -481,7 +501,7 @@ export const terrainAnchors = {
         existing.add(entity.data.reefMineSlot);
       }
     }
-    if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
+    if (!canSpawn(this.helpers)) return null;
     const radius = PALLAS_REEF_MINE_BODY.radius;
     const mass = PALLAS_REEF_MINE_BODY.mass;
     const hull = Math.round(80 + radius * 4);
@@ -526,53 +546,7 @@ export const terrainAnchors = {
   },
 
   _ensureAperturePlug(spec) {
-    const id = spec && spec.id;
-    const pos = spec && spec.pos;
-    if (!id || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
-    for (const entity of indexedTypeScan(this.state, 'asteroids')) {
-      if (entity && entity.alive !== false && entity.data && entity.data.aperturePlugId === id) {
-        return entity;
-      }
-    }
-    if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
-    const radius = Number.isFinite(spec.radius) && spec.radius > 0 ? spec.radius : 30;
-    const mass = Number.isFinite(spec.mass) && spec.mass > 0 ? spec.mass : Math.round(radius * radius * 40);
-    const oreHP = Math.round(360 + radius * 14);
-    const ownership = sectorOwnershipFor(pos);
-    return this.helpers.spawnEntity({
-      type: 'asteroid',
-      homeSectorId: ownership.homeSectorId,
-      pos: { x: pos.x, z: pos.z },
-      vel: { x: 0, z: 0 },
-      radius,
-      mass,
-      angVel: 0,
-      hull: oreHP,
-      hullMax: oreHP,
-      collides: true,
-      physicsBody: {
-        schemaVersion: 1,
-        radius: asteroidColliderRadius(ANCHOR_TYPE_ID, radius),
-        mass,
-        inertiaY: Math.max(120, Math.round(mass * 0.08)),
-        dynamic: false,
-        ccd: false,
-        material: 'asteroid',
-        revision: 0,
-      },
-      data: {
-        typeId: ANCHOR_TYPE_ID,
-        tier: 0,
-        tierCap: 0,
-        oreHP,
-        oreHPMax: oreHP,
-        yieldU: Math.round(6 + radius * 0.4),
-        size: radius,
-        terrainAnchor: true,
-        aperturePlugId: id,
-        ...ownership.dataExtras,
-      },
-    });
+    return ensureStaticAnchor(this, spec, 'aperturePlugId', 30);
   },
 
   _releaseAperturePlug(spec) {

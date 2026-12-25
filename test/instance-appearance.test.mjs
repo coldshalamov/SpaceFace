@@ -12,9 +12,10 @@ import { createAsteroidMotionTracker } from '../src/render/asteroidMotionPresent
 import { hullHitFlashBook, syncHullHitFlash } from '../src/render/hullHitFlash.js';
 import { vfx } from '../src/render/vfx.js';
 import { StatusMatterVfx } from '../src/render/vfx/statusMatterVfx.js';
-import { createSurfaceMaterial } from '../src/render/instanceLayer/instanceAppearance.js';
+import { createSurfaceMaterial } from '../src/render/materials/registry.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { writeSurface } from '../src/render/instanceLayer/instanceAppearance.js';
+import { instanceLampPhase } from '../src/render/lampBus.js';
 import { createHitFlashBook, HIT_TONE_HULL } from '../src/render/vfx/bodyHitRead.js';
 
 test('DRAW11 a fully absorbed damage receipt reaches the shield without lighting the hull', t => {
@@ -155,6 +156,34 @@ test('only moving members reproject, while flash, frost and shoves reach the dra
   submitAsteroidPose(pool, pose.body, pose);
   assert.equal(sync().matrixEvaluations, 1, 'local tumble remains independently live');
   assert.notEqual(batch.instanceMatrix.array[1], 0);
+});
+
+test('a shared trim keeps each ship’s lamp timing through edits and reassignment', () => {
+  const source = new THREE.MeshStandardMaterial();
+  const data = source.userData;
+  data.spacefaceSharedAsset = true;
+  data.spacefaceLampChannel = 'nav_port';
+  const values = new Float32Array(40);
+  const rows = [15, 64].map(id => ({ source, leaf: new THREE.Object3D(), actor: { root: new THREE.Group(), id } }));
+  const sync = changed => rows.forEach((row, i) => {
+    assert.equal(writeSurface(values, i, row), changed);
+    const phase = instanceLampPhase(source, data.spacefaceSharedAsset ? row.actor.id : source.uuid);
+    assert.equal(values[20 * i + 11], Math.fround(phase ?? data.spacefaceHullLayout.strength));
+  });
+  sync(true);
+  assert.notEqual(values[11], values[31]);
+  sync(false);
+  rows.reverse();
+  sync(true);
+  data.spacefaceLampChannel = 'nav_starboard';
+  sync(true);
+  data.spacefaceSharedAsset = false;
+  sync(true);
+  delete data.spacefaceLampChannel;
+  data.spacefaceHullLayout = { strength: 0.32 };
+  sync(true);
+  data.spacefaceHullLayout.strength = 0.5;
+  sync(true);
 });
 
 test('a hit lights the side it landed on: the struck spot rides the wear row and leaves the wear alone', () => {

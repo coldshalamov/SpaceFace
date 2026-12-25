@@ -10,14 +10,11 @@
 import * as THREE from 'three';
 import {
   loadArenaAuthoredProps,
-  PROP_ROOT,
-  RELEASE_PROP_ROOT,
+  preloadThemedRocks,
   releaseArenaPropResidency,
 } from './stageDeckUtils.js';
 import { setpiecePropJob } from '../../data/spaceSetpieceCatalog.js';
-import { rockBodyIdsFor } from '../../data/swarmArenaLadder.js';
-import { loadAuthoredPart } from '../assetLoader.js';
-import { isReleaseAssetMode } from '../releaseMode.js';
+export { preloadThemedRocks } from './stageDeckUtils.js';
 import {
   mountBelowPlanePlanet,
   mountPerimeterGatesAndBuoys,
@@ -28,15 +25,6 @@ import { mountLagrangeWell } from './lagrangeWell.js';
 
 /** What Lagrange's light turns to as its star fills. */
 const FED_STAR = new THREE.Color(0xff6a52);
-
-export function preloadThemedRocks({ arenaId, renderer, isActive, signal, loadPart = loadAuthoredPart, owner = `arena-stage-set:${arenaId}` }) {
-  if (!renderer) return Promise.resolve();
-  const root = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
-  return Promise.all(rockBodyIdsFor(arenaId).map((id) => Promise.resolve(loadPart(`${root}place_${id}.glb`, {
-    renderer, slot: 'place', optional: true, signal,
-    residencyOwner: owner, isResidencyOwnerActive: isActive,
-  })).catch(() => null))).then(() => undefined);
-}
 
 export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
   const root = new THREE.Group();

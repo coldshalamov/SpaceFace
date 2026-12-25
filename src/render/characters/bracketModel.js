@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { BRACKET as C } from '../../data/bracket.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { clamp01Number, clampNumber } from '../../core/math.js';
 const TAU = Math.PI * 2;
-const sat = n => Math.max(0, Math.min(1, n));
-const smooth = n => { n = sat(n); return n * n * (3 - 2 * n); };
+const smooth = n => { n = clamp01Number(n); return n * n * (3 - 2 * n); };
 
 function palette() {
   const paint = color => new THREE.MeshPhysicalMaterial({ color, metalness: 0.25, roughness: 0.31, clearcoat: 0.8, clearcoatRoughness: 0.24 });
@@ -155,10 +155,10 @@ function buildKeeper(root, m) {
     body.rotation.z=reduce?0:(tell?-direction*.12*(p.tell||0):dash?direction*.10:0);
     const bow=(p.gesture==='bow'||p.gesture==='concede')&&age>=0&&age<2.4;
     body.rotation.x=bow&&!reduce?Math.sin(Math.min(1,age/2.4)*Math.PI)*.20:0;
-    head.rotation.y=clampVisual(p.gaze||0,-.7,.7)*.24;
+    head.rotation.y=clampNumber(p.gaze||0,-.7,.7)*.24;
     const blink=reduce?0:Math.pow(Math.max(0,Math.cos(t*.57)),60)*.85;
     iris.scale.z=closed?.14:Math.max(.15,1-blink);
-    iris.position.x=clampVisual(Math.sin(p.gaze||0)*1.1,-1.1,1.1);
+    iris.position.x=clampNumber(Math.sin(p.gaze||0)*1.1,-1.1,1.1);
     m.eye.emissiveIntensity=closed?.18:p.awake?(flash?1.1:1.6):.35;
     const noHands=p.gesture==='no-hands'&&age>=0&&age<7;
     for(let i=0;i<2;i++) {
@@ -172,7 +172,6 @@ function buildKeeper(root, m) {
     updatePips(rows,p.results);
   };
 }
-function clampVisual(x,a,b){return Math.max(a,Math.min(b,x));}
 function buildBall(root,m) {
   const shell=group(root,'stitched_scrapball',[0,0,0],true);
   add(shell,new THREE.DodecahedronGeometry(3.95,0),m.oxide,'twelve_cast_panels');
@@ -189,7 +188,7 @@ function buildBall(root,m) {
     const speed=Math.hypot(e.vel?.x||0,e.vel?.z||0);
     shell.rotation.y=a11y.reducedMotion?0:t*.24;
     shell.rotation.x=a11y.reducedMotion?0:t*.13;
-    m.eye.emissiveIntensity=a11y.reducedFlash?1.0:1.2+sat(speed/140)*.7;
+    m.eye.emissiveIntensity=a11y.reducedFlash?1.0:1.2+clamp01Number(speed/140)*.7;
   };
 }
 function buildHardware(root,m,part) {

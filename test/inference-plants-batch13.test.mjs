@@ -15,29 +15,7 @@ import { pl80ScaleCheater, PL80_CLEARED_EVENT, PL80_TUNING as T80 } from '../src
 import { pl81WarmBuoy, PL81_SHOOED_EVENT, PL81_SPARE_EVENT, PL81_TUNING as T81 } from '../src/systems/plants/pl81WarmBuoy.js';
 import { pl82VigilLight, PL82_BLOWN_EVENT, PL82_RELIT_EVENT, PL82_TUNING as T82 } from '../src/systems/plants/pl82VigilLight.js';
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function boot(plant, sectorId) {
   const state = {

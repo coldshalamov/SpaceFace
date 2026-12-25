@@ -1,6 +1,6 @@
 import { formatScenarioIssue, validateScenarioDocument } from '../contracts/scenarioSchemas.js';
 import { FIGURES } from '../data/narrative.js';
-import { CombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId } from '../data/aiPhaseTable.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 

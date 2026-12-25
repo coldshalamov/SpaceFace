@@ -11,6 +11,7 @@
 // - Reads the player's hold manifest (state.player.cargo.items) read-only; writes nothing
 //   to the cargo owner.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { plantStationById } from '../plantEntityViews.js';
 
 export const PLANTS_MAGPIE_EVENT = 'plants:magpieReads';
@@ -56,20 +57,13 @@ export const magpieReadsPlant = {
   name: 'plants117',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._armed = true;          // one read per approach; re-armed by leaving the sector
     this._passTimes = new Map(); // approachKey -> simTime (bounded)
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('sector:exit', () => { this._armed = true; this._passTimes = new Map(); });
   },
 

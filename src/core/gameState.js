@@ -1,10 +1,12 @@
 // createGameState() — the single flat state tree (ARCHITECTURE §3). Every field has one
 // owning system. Systems populate their own subtrees in init()/newGame(); here we provide
 // safe empty defaults so any system can read any field at boot without hitting `undefined`.
+import { EntityRoster } from './entity.js';
 import { mulberry32 } from './rng.js';
 import { createEntityTransforms } from './transformTable.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
+import { createRunUiState } from './runUiState.js';
 import { createRunState } from './runState.js';
 import { defaultSettings } from './defaultSettings.js';
 import { OVERHEAD_TILT_DEG } from '../data/cameraFraming.js';
@@ -101,7 +103,7 @@ export function createGameState(seed, transforms = createEntityTransforms()) {
     timeScale: 1,          // transient derived scalar; only core/timeEffects.js mutates after init
 
     // --- core sim runtime ---
-    entities: new Map(),
+    entities: new EntityRoster(),
     transforms,
     entityList: [],
     // Built by core init for full stepping states (ready on an empty list, reconciled once from
@@ -181,17 +183,7 @@ export function createGameState(seed, transforms = createEntityTransforms()) {
     drill: null,
     claims: { bodies: [] },
     traffic: { freighters: [] },
-    ui: {
-      // Dock session fields are declared here so run resets that Object.assign(fresh.ui) clear
-      // them like `docked` — a quit-while-docked New Game must not leak the last berth's id or
-      // range latch into the fresh run (capitalBossRuntime reads dockedStationId!=null as docked).
-      screenStack: [], docked: false, dockedStationId: null, dockInRange: false, dockInRangeStationId: null,
-      activeStationTab: 'market', radarRange: 4000, toasts: [], alerts: [],
-      trackedMissionId: null,
-      // One-shot map-authority open payload (mapAuthority.js → galaxyMap.onShow). Not gameplay-critical;
-      // cleared on consume. Defaults null so saves without the field hydrate cleanly.
-      mapOpenIntent: null,
-    },
+    ui: createRunUiState(),
 
     // --- static catalogs (filled from src/data/* at boot; NOT serialized) ---
     content: {},

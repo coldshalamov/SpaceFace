@@ -1,5 +1,5 @@
-import { fittingsFromDefaultModules, makeShipEntitySpec } from '../../systems/ships.js';
-import { CombatDoctrineId } from '../../ai/combatDoctrine.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../../systems/shipSpec.js';
+import { CombatDoctrineId } from '../aiPhaseTable.js';
 
 export const SCENARIO_47A_CONTRACT_PATH = 'src/data/scenarios/47a.scenario.json';
 

@@ -1,4 +1,4 @@
-import { gunnerPressed } from '../combatDoctrine.js';
+import { CombatDoctrineId, gunnerPressed } from '../combatDoctrine.js';
 
 // Borrow the sensor owner's ephemeral batch. It carries ship, tether,
 // objective and hazard contacts together. No contact object may escape this
@@ -22,7 +22,7 @@ export function sensorRow() {
   return {
     candidates, contacts: [], contactRecords: [],
     frame: { revision: 0, self: null, events: null }, dressingBatch: null,
-    request: { id: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
+    request: { targetsOnly: false, id: null, entity: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
     requestActive: false, sensorFraction: 1,
   };
 }
@@ -89,24 +89,37 @@ function observerArea(width, depth, padding) {
   return padding ? (Math.max(width, depth) + 2 * padding) ** 2 : width * width + depth * depth;
 }
 
-// Parallel to the wing's sorted spatial gather. Only numeric scratch survives
-// release. A synchronous cloak listener invalidates projections for all wings.
+// Keep admitted candidates dense even when most of a station field is out
+// of reach. The original index lets a synchronous cloak listener resume its
+// ordered scan against live bodies after invalidating the whole wing.
 class SensorWing {
   constructor() {
-    this.x = [];
-    this.z = [];
-    this.radius = [];
-    this.cloaked = [];
-    this.kind = [];
-    this.base = [];
-    this.indices = [];
+    this.pool = [];
+    this.sightings = [];
+    this.targets = [];
+    this.targetsOnly = false;
     this.center = null;
     this.obstacles = [];
     this.reach = 0;
   }
 
+  admit(index, id, kind, x, z, cloaked, radius, team) {
+    const entry = this.pool[this.sightings.length] ??= { base: null };
+    entry.index = index;
+    entry.id = id;
+    entry.kind = kind;
+    entry.x = x;
+    entry.z = z;
+    entry.cloaked = cloaked;
+    entry.radius = radius;
+    entry.neutralTeam = team;
+    entry.vx = entry.threat = undefined;
+    this.sightings.push(entry);
+  }
+
   clear() {
-    this.indices.length = this.kind.length = this.base.length = this.obstacles.length = 0;
+    for (const entry of this.sightings) entry.base = null;
+    this.sightings.length = this.targets.length = this.obstacles.length = 0;
     this.center = null;
     this.reach = 0;
   }
@@ -163,6 +176,7 @@ export class SensorRows {
       if (shared.length && !Object.isFrozen(shared)) shared.length = 0;
       entry.request.out = entry.candidates;
       entry.request.wing = null;
+      entry.request.entity = null;
       entry.candidates.length = 0;
       entry.requestActive = false;
     }
@@ -183,28 +197,41 @@ export class SensorRows {
 export function samplePilotFrames(brain, sensors, tick, squadIds, namedIds) {
   const { doctrineRows: rows, sensorIds: ids, records } = brain;
   ids.length = 0;
-  // Admission slots never depend on recycled entity IDs. Service carried
-  // work before new requests in the same stable row order.
+  // One roster walk. Fill carried slots immediately and queue only the
+  // first fresh requests that could still fit, in the same stable order.
+  const fresh = brain.freshPilotIds ??= [];
+  fresh.length = 0;
+  const phase = tick % SENSOR_PERIOD;
   for (const r of rows) {
     r.frame = null;
-    if (r.pendingThink && ids.length < THINKS_PER_TICK) ids.push(r.id);
-  }
-  for (const r of rows) {
     const e = r.entity;
     const hurt = e.hull < r.lastHull || e.shield < r.lastShield;
     r.lastHull = e.hull;
     r.lastShield = e.shield;
-    // Closing under a charged Lancer's nose beats the shot even between its normal turns.
-    // Reuse the bounded observation queue, so only the doctrine can release or abort a shot.
-    if (r.pendingThink || (!hurt && tick % SENSOR_PERIOD !== r.thinkSlot && !pressedOnPost(r))) continue;
-    r.pendingThink = true;
-    if (ids.length < THINKS_PER_TICK) ids.push(r.id);
+    if (r.pendingThink) {
+      if (ids.length < THINKS_PER_TICK) ids.push(r.id);
+    } else if (hurt || phase === r.thinkSlot || pressedOnPost(r)) {
+      r.pendingThink = true;
+      if (ids.length + fresh.length < THINKS_PER_TICK) fresh.push(r.id);
+    }
   }
+  for (let i = 0; i < fresh.length && ids.length < THINKS_PER_TICK; i++) ids.push(fresh[i]);
   const count = brain.lastStats.sensorRows = ids.length;
   if (namedIds) for (const id of namedIds) ids.push(id);
   if (squadIds) for (const id of squadIds) ids.push(id);
   if (!ids.length || !sensors?.liveFramesFor) return null;
-  const frames = sensors.liveFramesFor(ids, tick, namedIds?.size ? { ephemeral: true, namedIds } : EPHEMERAL);
+  // At most twelve doctrine turns. The pack motor observes its own incoming
+  // rounds and obstacles. Escorts still need wards and pursuit needs cover.
+  // Every named pilot and every subsequent squad slot uses the full picture.
+  let targetMask = 0;
+  for (let i = 0; i < count; i++) {
+    const actor = records.get(ids[i]);
+    const doctrine = actor.arch.doctrineId;
+    if (doctrine && doctrine !== CombatDoctrineId.ESCORT_SCREEN && doctrine !== CombatDoctrineId.PACK_PURSUIT
+        && !actor.entity.data?.nemesis && !namedIds?.has(ids[i])) targetMask |= 1 << i;
+  }
+  const frames = sensors.liveFramesFor(ids, tick, targetMask || namedIds?.size
+    ? { ephemeral: true, namedIds, targetMask } : EPHEMERAL);
   for (let i = 0; i < count; i++) {
     const r = records.get(ids[i]);
     r.frame = frames.get(r.id);

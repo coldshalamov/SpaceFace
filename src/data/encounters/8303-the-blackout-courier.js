@@ -28,6 +28,7 @@ import { deepFreeze, defineEncounter } from './catalog.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
 import { getCombatKernel } from '../../combat/kernel.js';
 import { SWARM_LIGHTS_OUT_INTENSITY, SWARM_LIGHTS_OUT_RAMP_S } from '../swarmTwists.js';
+import { isAlive } from '../../core/entityIndexRead.js';
 
 export const encounterOrder = 8303;
 export const trigger = deepFreeze({
@@ -77,12 +78,8 @@ function entityById(state, id) {
   return state.entities.get(id) || null;
 }
 
-function alive(ent) {
-  return !!ent && ent.alive !== false;
-}
-
 function label(ent, text) {
-  if (!alive(ent)) return;
+  if (!isAlive(ent)) return;
   ent.data = ent.data || {};
   ent.data.scanLabel = text;
 }
@@ -171,7 +168,7 @@ function transitToWaypoint(ent, live, now, leg, reason) {
 
 /** A hull on a tow line has no helm of its own: activity released, thrust zeroed. */
 function releaseHelm(ent) {
-  if (!alive(ent)) return;
+  if (!isAlive(ent)) return;
   ent.data = ent.data || {};
   if (ent.data.ai) {
     ent.data.ai.activity = null;
@@ -205,11 +202,11 @@ function settle(d, live, state, outcome) {
     d.rep(DESK_FACTION, BLACKOUT_COURIER.repDeliveredMts, 'the_blackout_courier_delivered');
     d.rep(RUNNER_FACTION, BLACKOUT_COURIER.repDeliveredDmc, 'the_blackout_courier_delivered');
     label(courier, 'COURIER — DELIVERED AT THE RECEIPT BEACON');
-    if (alive(courier)) releaseShip(live, w.courierId);
+    if (isAlive(courier)) releaseShip(live, w.courierId);
     releaseProp(live, w.receiptBeaconId);
   } else if (outcome === 'escaped') {
     d.rep(DESK_FACTION, BLACKOUT_COURIER.repEscapedMts, 'the_blackout_courier_escaped');
-    if (alive(courier)) {
+    if (isAlive(courier)) {
       // Gone into the dark: she keeps her exit transit past the resolve, lamps out.
       label(courier, 'COURIER — GONE DARK OUT OF THE BLACKOUT');
       transitToWaypoint(courier, live, d.now(),
@@ -240,7 +237,7 @@ function catchCourier(d, live, state, w, route, now) {
   live.phase = 'caught';
   const courier = entityById(state, w.courierId);
   const player = d.player();
-  if (alive(courier)) {
+  if (isAlive(courier)) {
     courier.data = courier.data || {};
     courier.data.intent = { moveX: 0, moveZ: 0, fire: false };
     setEntityDoctrine(courier, {
@@ -494,7 +491,7 @@ export const runtime = Object.freeze({
     w.lastTickAt = now;
 
     const courier = entityById(state, w.courierId);
-    if (!alive(courier)) return settle(d, live, state, 'courier_lost');
+    if (!isAlive(courier)) return settle(d, live, state, 'courier_lost');
     const player = d.player();
 
     // The chase, banked tick by tick: flee distance only accrues untethered and uncaught.

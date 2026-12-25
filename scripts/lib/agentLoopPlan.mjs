@@ -1,6 +1,5 @@
 // Read-only routing advice, not an impact-analysis oracle or an acceptance receipt.
-import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 
 export function parseOptions(argv, allowed) {
@@ -44,20 +43,6 @@ export function insideRoot(root, file) {
 export function scenarioPath(root, ref) {
   const name = /[\\/]|\.json$/.test(ref) ? ref : `src/testing/scenarios/${ref}.scenario.json`;
   return insideRoot(root, name);
-}
-
-// Failure suppression only, NEVER a cache of passing acceptance. Hash bytes, not mtimes.
-export function failureKey(root, files, invocation, environment = {}) {
-  const hash = createHash('sha256');
-  const part = value => { const b = Buffer.from(value); hash.update(String(b.length) + ':'); hash.update(b); };
-  part(realpathSync(root)); part(JSON.stringify(invocation));
-  part(JSON.stringify({ node: process.version, platform: process.platform, arch: process.arch, ...environment }));
-  for (const file of [...new Set(files)].sort()) {
-    part(file);
-    try { part(readFileSync(insideRoot(root, file))); }
-    catch (error) { if (error.code === 'ENOENT') part('<absent>'); else throw error; }
-  }
-  return hash.digest('hex');
 }
 
 export function aggregateRows(rows, expected) {

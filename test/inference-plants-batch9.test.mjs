@@ -14,29 +14,7 @@ import { pl07Witness, PL07_WITNESSED_EVENT, PL07_STOPPED_EVENT, PL07_REPORTED_EV
 import { pl09RecoveryTug, PL09_DISPATCHED_EVENT, PL09_BEAT_EVENT, PL09_CUT_EVENT } from '../src/systems/plants/pl09RecoveryTug.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import plantsRuntime, { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = null, registryGet = null } = {}) {
   const state = {

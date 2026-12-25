@@ -22,34 +22,7 @@ import { survivalWave } from '../src/systems/survivalWave.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SURVIVAL_COHORT_TAG, levelForWave } from '../src/systems/waveMaterialization.js';
-import {
-  SWARM_CONCURRENT_MAX,
-  SWARM_CONCURRENT_MIN,
-  SWARM_DRAFT_EVERY,
-  SWARM_REFIT_EVERY,
-  SWARM_RULESET,
-  SWARM_WAVE_MAX,
-  isSwarmBossWave,
-  pickSwarmArchetype,
-  swarmArenaPhase,
-  swarmActFor,
-  SWARM_BOSS_ROTATION,
-  SWARM_QUOTA_CAP,
-  SWARM_WAVE_DURATION_TICKS,
-  SWARM_ROSTER,
-  bossPackagesFor,
-  swarmBossFor,
-  swarmConcurrent,
-  swarmCurveIsSane,
-  swarmLevel,
-  swarmGateFor,
-  swarmOpeningCount,
-  swarmQuota,
-  swarmCourseQuota,
-  swarmRosterFor,
-  bindSwarmPressureContext,
-  resetSwarmPressureState,
-} from '../src/data/swarmMode.js';
+import { SWARM_CONCURRENT_MAX, SWARM_CONCURRENT_MIN, SWARM_DRAFT_EVERY, SWARM_RULESET, SWARM_WAVE_MAX, isSwarmBossWave, pickSwarmArchetype, swarmArenaPhase, swarmActFor, SWARM_QUOTA_CAP, SWARM_ROSTER, bossPackagesFor, swarmBossFor, swarmConcurrent, swarmCurveIsSane, swarmLevel, swarmGateFor, swarmOpeningCount, swarmQuota, swarmCourseQuota, swarmRosterFor, bindSwarmPressureContext, resetSwarmPressureState } from '../src/data/swarmMode.js';
 import { swarmTwistFor } from '../src/data/swarmTwists.js';
 import { SWARM_EVENT_BY_ID } from '../src/data/swarmEvents.js';
 import { isSwarmRuleset, swarmWaveEndsInMenu } from '../src/systems/survivalSwarm.js';
@@ -64,8 +37,8 @@ import { MODULES } from '../src/data/modules.js';
 import { buildSlotList, fits, outfitBudgetForFittings } from '../src/systems/ships.js';
 import { SURVIVAL_DRAFT_OFFERS, offerDraft } from '../src/data/survivalDraft.js';
 import { SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
+import { DT, liveHostiles, killOne } from './helpers/swarmHostiles.mjs';
 
-const DT = 1 / 60;
 const ARENA = 'helios_core';
 const SEED = 4242;
 const ENEMY_IDS = new Set(ENEMY_TYPES.map((e) => e.id));
@@ -127,28 +100,8 @@ function tick(h, n = 1) {
  * player" — swarmArena puts a dozen asteroids in the entity list, and counting those as hostiles
  * made a kill loop shoot the scenery and a pressure sample read the walls.
  */
-function liveHostiles(h) {
-  const out = [];
-  for (const entity of h.state.entities.values()) {
-    if (entity.id === h.player.id) continue;
-    if (entity.alive === false) continue;
-    if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
-    if (!(entity.data && entity.data.runCohort === SURVIVAL_COHORT_TAG)) continue;
-    out.push(entity);
-  }
-  return out;
-}
 
 /** Kill one live hostile the way the core sweep does: mark dead, drop it, then receipt. */
-function killOne(h) {
-  const live = liveHostiles(h);
-  if (live.length === 0) return false;
-  const victim = live[0];
-  victim.alive = false;
-  h.state.entities.delete(victim.id);
-  h.bus.emit('entity:destroyed', { id: victim.id });
-  return true;
-}
 
 function beginSwarm(h, { startWave = null } = {}) {
   resetSwarmPressureState();

@@ -3,9 +3,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createBus } from '../src/core/eventBus.js';
-import { createSimulation } from '../src/core/sim.js';
-import { physics } from '../src/core/physics.js';
 import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { FIELD_KINDS } from '../src/data/fields.js';
 import { COMMODITIES } from '../src/data/commodities.js';
@@ -13,17 +10,8 @@ import {
   VOLATILE_BY_COMMODITY,
   volatileClassOf,
 } from '../src/data/commodityVolatileClasses.js';
-import { combat } from '../src/systems/combat.js';
-import { addCargo, cargo } from '../src/systems/cargo.js';
-import {
-  CORROSIVE_HULL_TICK,
-  EXPLOSIVE_BLAST_RADIUS,
-  JETTISONED_CARGO_PAYLOAD_TYPE,
-  SUPERDENSE_FIELD_RESPONSE,
-  fieldProfileForVolatilePod,
-  lootShards,
-  volatileThrowSpeedScale,
-} from '../src/systems/lootShards.js';
+import { CORROSIVE_HULL_TICK, EXPLOSIVE_BLAST_RADIUS, SUPERDENSE_FIELD_RESPONSE, fieldProfileForVolatilePod, volatileThrowSpeedScale } from '../src/systems/lootShards.js';
+import { shipSpec, bootPhysics, jettisonPod } from './helpers/jettisonPhysics.mjs';
 
 const EXPLOSIVE_ID = 'cmdty_fuel_cells';
 const CORROSIVE_ID = 'cmdty_volatiles';
@@ -41,88 +29,6 @@ function speed(entity) {
   return Math.hypot(Number(vel && vel.x) || 0, Number(vel && vel.z) || 0);
 }
 
-function findPods(state) {
-  const list = state.entityList || [];
-  return list.filter((entity) => entity
-    && entity.alive !== false
-    && entity.type === 'payload'
-    && entity.data
-    && entity.data.payloadType === JETTISONED_CARGO_PAYLOAD_TYPE);
-}
-
-function shipSpec(extra = {}) {
-  return {
-    type: 'ship',
-    team: extra.team != null ? extra.team : 0,
-    pos: extra.pos || { x: 0, z: 0 },
-    vel: extra.vel || { x: 0, z: 0 },
-    rot: extra.rot || 0,
-    angVel: 0,
-    radius: extra.radius || 12,
-    mass: extra.mass || 16,
-    hull: extra.hull != null ? extra.hull : 80,
-    hullMax: extra.hullMax != null ? extra.hullMax : 80,
-    shield: 0,
-    shieldMax: 0,
-    armorHp: 0,
-    armorMax: 0,
-    collides: true,
-    flags: {},
-    physicsBody: {
-      schemaVersion: 1,
-      radius: extra.radius || 12,
-      mass: extra.mass || 16,
-      inertiaY: 40,
-      dynamic: true,
-      ccd: true,
-      material: 'ship',
-      revision: 0,
-    },
-    data: { defId: extra.defId || 'ship_wasp', combatProfileId: 'combat_profile_standard_ship' },
-  };
-}
-
-function boot(seed, systems = [cargo, lootShards, combat, physics]) {
-  const sim = createSimulation({ seed, bus: createBus(), systems });
-  const { state, helpers } = sim;
-  state.mode = 'flight';
-  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-  const player = sim.spawn(shipSpec({
-    defId: 'ship_kestrel',
-    mass: 18,
-    hull: 120,
-    hullMax: 120,
-    radius: 14,
-  }));
-  state.playerId = player.id;
-  state.player.cargo.capVolume = 80;
-  state.player.cargo.capMass = 80;
-  return {
-    sim,
-    state,
-    helpers,
-    player,
-    cargoSys: sim.registry.get('cargo'),
-    lootSys: sim.registry.get('lootShards'),
-    combatSys: sim.registry.get('combat'),
-    physicsSys: sim.registry.get('physics'),
-    cleanup() {
-      const physicsSys = sim.registry.get('physics');
-      if (physicsSys && typeof physicsSys._disableSg02DynamicAuthority === 'function') {
-        physicsSys._disableSg02DynamicAuthority();
-      }
-      sim.dispose();
-    },
-  };
-}
-
-async function bootPhysics(seed) {
-  const t = boot(seed);
-  const ready = await t.physicsSys.prepareBackend(t.state);
-  assert.equal(ready, true, 'rapier-dynamic should initialize headless');
-  return t;
-}
-
 function teleport(entity, x, z) {
   entity.pos.x = x;
   entity.pos.z = z;
@@ -138,14 +44,6 @@ function teleport(entity, x, z) {
       revision: (entity.physicsBody.revision || 0) + 1,
     };
   }
-}
-
-function jettisonPod(t, commodityId, amount = 8) {
-  assert.equal(addCargo(t.state, commodityId, amount), amount);
-  assert.equal(t.cargoSys.jettison(commodityId, amount), amount);
-  const pods = findPods(t.state).filter((pod) => pod.data.commodityId === commodityId);
-  assert.equal(pods.length, 1, `one ${commodityId} pod`);
-  return pods[0];
 }
 
 test('agy catalog maps three real commodities to three classes and lamps', () => {

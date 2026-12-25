@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { createAuthoritativeRuntime, bindRuntimeToState } from '../../runtime/createAuthoritativeRuntime.js';
 import { loadModelTruthCensus } from '../../data/modelTruth.js';
-import { SIM_DT } from '../../core/sim.js';
+import { SIM_DT } from '../../core/clock.js';
 import { canonicalStringify } from '../../core/simSnapshot.js';
 import { observeMasslineOrbit } from './masslineOrbitTelemetry.js';
 import {

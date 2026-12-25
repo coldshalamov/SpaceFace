@@ -250,7 +250,8 @@ function hallBoxes(hall) {
       hx = alongX ? w : d;
       hz = alongX ? d : w;
     }
-    const box = { x: piece.pos.x, z: piece.pos.z, hx, hz };
+    const { x, z } = piece.pos;
+    const box = { x, z, hx, hz, left: x - hx, right: x + hx, top: z - hz, bottom: z + hz };
     boxes.solids.push(box);
     if (piece.hallPiece === 'obstacle' || piece.hallPiece === 'gatehouse') boxes.machines.push(box);
   }
@@ -263,33 +264,6 @@ function onMachine(boxes, x, z, pad) {
     if (Math.abs(x - b.x) <= b.hx + pad && Math.abs(z - b.z) <= b.hz + pad) return true;
   }
   return false;
-}
-
-/**
- * True when the straight run from (ax, az) to (bx, bz) enters a hall solid's footprint grown by
- * the hull radius. A solid the body already rests against at the start does not block the run: it
- * is the surface the body is leaving, not an obstacle in front of it.
- */
-function segmentHitsBox(ax, az, bx, bz, loX, hiX, loZ, hiZ) {
-  let t0 = 0;
-  let t1 = 1;
-  for (const [origin, delta, lo, hi] of [
-    [ax, bx - ax, loX, hiX],
-    [az, bz - az, loZ, hiZ],
-  ]) {
-    if (Math.abs(delta) < 1e-9) {
-      if (origin < lo || origin > hi) return false;
-      continue;
-    }
-    const inv = 1 / delta;
-    let ta = (lo - origin) * inv;
-    let tb = (hi - origin) * inv;
-    if (ta > tb) { const swap = ta; ta = tb; tb = swap; }
-    if (ta > t0) t0 = ta;
-    if (tb < t1) t1 = tb;
-    if (t0 > t1) return false;
-  }
-  return t1 > t0 + 1e-6;
 }
 
 // ---- no free parking ---------------------------------------------------------------------------
@@ -348,7 +322,7 @@ function parkingPocket(hall, px, pz) {
     }
     stops.push(...reached);
   }
-  cache.pocket = { near, stops };
+  cache.pocket = { near, stops, lastStop: new WeakMap() };
   return cache.pocket;
 }
 
@@ -364,29 +338,77 @@ export function foundryParkingLine(state, entity, pilot, ready, out) {
   if (!pocket) return false;
   const { x, z } = entity.pos;
   if (ready && segmentClearOfSolids(x, z, pilot.pos.x, pilot.pos.z, PARK_HULL_WU - 4, pocket.near)) return false;
-  let best = Infinity;
-  for (const s of pocket.stops) {
-    const gap = Math.hypot(s.x - x, s.z - z);
+  // Try the last winning stop first to bound the search. Never reuse the
+  // path itself. A moving ship can lose its sight line, and an earlier stop
+  // in the original construction order must still win an exact tie.
+  const { stops, lastStop, near } = pocket;
+  const hint = lastStop.get(entity);
+  let best = Infinity, winner = -1;
+  for (let k = hint == null ? 0 : -1; k < stops.length; k++) {
+    if (k === hint) continue;
+    const i = k < 0 ? hint : k;
+    const s = stops[i], dx = s.x - x, dz = s.z - z;
+    // Axis and diagonal projections are lower bounds on Euclidean length.
+    const ax = Math.abs(dx), az = Math.abs(dz);
+    const bound = Math.max(ax, az, (ax + az) * 0.707) + s.left;
+    if (bound > best || (bound === best && i > winner)) continue;
+    const gap = Math.hypot(dx, dz);
     if (gap < 24 && s.left > 0) continue;
     const length = gap + s.left;
-    if (length < best && segmentClearOfSolids(x, z, s.x, s.z, PARK_HULL_WU - 2, pocket.near)) {
-      best = length; out.x = s.x; out.z = s.z;
+    if ((length < best || (length === best && i < winner))
+        && segmentClearOfSolids(x, z, s.x, s.z, PARK_HULL_WU - 2, near)) {
+      best = length;
+      winner = i;
     }
   }
-  return best < Infinity;
+  if (winner < 0) return false;
+  if (winner !== hint) lastStop.set(entity, winner);
+  out.x = stops[winner].x;
+  out.z = stops[winner].z;
+  return true;
 }
 
 /** A hull pressed this far into a face is still only touching it. */
 const SOLID_SKIN_WU = 4;
 
+// Clip a run against the two slabs of each nearby machine. Solve the
+// direction once per run, preserving the parallel and end-touch tolerances.
 function segmentClearOfSolids(ax, az, bx, bz, radius, boxes) {
-  for (const b of boxes) {
-    const nx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, ax));
-    const nz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, az));
-    // Touching a solid does not block a run along or away from it; a run through its body is blocked.
-    const grow = Math.hypot(ax - nx, az - nz) <= radius + CAPITAL_CONTACT_PAD ? -SOLID_SKIN_WU : radius;
-    if (segmentHitsBox(ax, az, bx, bz,
-      b.x - b.hx - grow, b.x + b.hx + grow, b.z - b.hz - grow, b.z + b.hz + grow)) return false;
+  const dx = bx - ax, dz = bz - az;
+  const invX = Math.abs(dx) < 1e-9 ? 0 : 1 / dx;
+  const invZ = Math.abs(dz) < 1e-9 ? 0 : 1 / dz;
+  const minX = Math.min(ax, bx), maxX = Math.max(ax, bx);
+  const minZ = Math.min(az, bz), maxZ = Math.max(az, bz);
+  const pad = Math.max(radius, SOLID_SKIN_WU);
+  const touch = radius + CAPITAL_CONTACT_PAD;
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (maxX < b.left - pad || minX > b.right + pad
+        || maxZ < b.top - pad || minZ > b.bottom + pad) continue;
+    // A hull touching a face may leave or skim it, but may not cross it.
+    const gapX = ax - Math.max(b.left, Math.min(b.right, ax));
+    const gapZ = az - Math.max(b.top, Math.min(b.bottom, az));
+    const grow = Math.abs(gapX) <= touch && Math.abs(gapZ) <= touch
+      && Math.hypot(gapX, gapZ) <= touch ? -SOLID_SKIN_WU : radius;
+    let enter = 0, exit = 1;
+    const left = b.left - grow, right = b.right + grow;
+    if (!invX) {
+      if (ax < left || ax > right) continue;
+    } else {
+      const t0 = (left - ax) * invX, t1 = (right - ax) * invX;
+      enter = Math.max(enter, Math.min(t0, t1));
+      exit = Math.min(exit, Math.max(t0, t1));
+      if (enter > exit) continue;
+    }
+    const top = b.top - grow, bottom = b.bottom + grow;
+    if (!invZ) {
+      if (az < top || az > bottom) continue;
+    } else {
+      const t0 = (top - az) * invZ, t1 = (bottom - az) * invZ;
+      enter = Math.max(enter, Math.min(t0, t1));
+      exit = Math.min(exit, Math.max(t0, t1));
+    }
+    if (exit > enter + 1e-6) return false;
   }
   return true;
 }

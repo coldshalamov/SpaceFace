@@ -1,6 +1,8 @@
 // Bounded fixed-tick snapshots of the raw input command surface. Slots and readers are allocated
 // once; normal reserve/capture/consume traffic retains no state.input object graphs.
 
+import { finite } from './math.js';
+
 const EMPTY_OBJECT = Object.freeze({});
 
 const ACTION_KEYS = Object.freeze([
@@ -106,10 +108,6 @@ const SLOT_FREE = 0;
 const SLOT_RESERVED = 1;
 const SLOT_CAPTURED = 2;
 const SLOT_CONSUMING = 3;
-
-function finite(value) {
-  return Number.isFinite(value) ? value : 0;
-}
 
 function commandValue(value) {
   if (value == null || typeof value === 'string' || typeof value === 'boolean') return value;

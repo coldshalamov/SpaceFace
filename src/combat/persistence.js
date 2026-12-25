@@ -1,3 +1,5 @@
+import { pendingCeresAttachments } from './pendingCeresAttachments.js';
+export { hasPendingCeresWorkfleetAttachments, cancelPendingCeresWorkfleetAttachments } from './pendingCeresAttachments.js';
 import { hasOrchardWorkDamage, isCanonicalOrchardDamageActor } from './orchardWorkDamage.js';
 import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { COMBAT_SCHEMA_VERSION } from '../data/combatDefs.js';
@@ -11,9 +13,6 @@ import { CINDER_TAG, cinderPlayerTow, isCinderObjectiveContact } from '../missio
 
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 
-// Detached custody only: pose/health remain with worldRecords and asteroidSites.
-// A combat replacement invalidates this batch without retaining any prior run's objects.
-const pendingCeresAttachments = new WeakMap();
 const incomingConstraintLives = new WeakMap();
 const orchardRestoreScratch = [];
 const attachmentRefScratch = [];
@@ -591,14 +590,6 @@ function isCeresSavedAttachment(saved, id) {
       && saved.sourceSocketId === 'SOCKET_Service_Head' && saved.targetSocketId === 'socket_tether_anchor');
 }
 
-export function hasPendingCeresWorkfleetAttachments(state, attachmentId = null) {
-  const pending = pendingCeresAttachments.get(state?.combat);
-  return attachmentId == null ? !!pending?.size : !!pending?.has(String(attachmentId));
-}
-
-export function cancelPendingCeresWorkfleetAttachments(state) {
-  if (state?.combat) pendingCeresAttachments.delete(state.combat);
-}
 
 // Called only after incoming durable owners have deserialized. Missing live bodies may wait for
 // their normal materialization event; invalid durable ownership or a replaced life is terminal.

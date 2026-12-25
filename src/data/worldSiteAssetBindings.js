@@ -4,6 +4,8 @@
 // (partIds, roles, visual centers, comments) stays authored; test/world-site-assets.test.mjs
 // verifies the pins against both GLBs and the manifest. Simulation never parses renderer assets.
 
+import { finiteXZ } from '../core/math.js';
+
 // <generated:world-site-bindings>
 // Generated from assets/ships/release/release_manifest.json and the bound source/release GLBs
 // by scripts/gen-world-site-bindings.mjs. Do not hand-edit; run `node scripts/gen-world-site-bindings.mjs`.
@@ -430,10 +432,6 @@ function validTransform(value) {
 
 function finiteArray(value, length) {
   return Array.isArray(value) && value.length === length && value.every(Number.isFinite);
-}
-
-function finiteXZ(value) {
-  return !!value && Number.isFinite(value.x) && Number.isFinite(value.z);
 }
 
 export default WORLD_SITE_ASSET_BINDINGS;

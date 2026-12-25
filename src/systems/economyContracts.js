@@ -55,8 +55,9 @@ import {
 import {
   massDeclarationForTarget, massDiscrepancy, normalizeMassScaleState, physicalMassT,
 } from './cargoCustody.js';
-import { slotFitFor } from './cargo.js';
+import { slotFitFor } from './cargoHold.js';
 import { openingTicketSettled } from '../data/starterJobs.js';
+import { clamp } from '../core/math.js';
 
 const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 
@@ -130,7 +131,6 @@ const FUEL_CMDTY = 'cmdty_fuel_cells';
 
 const DENIABLE_MIN_REP = -1000; // below any reachable standing: a deniable job asks for none
 const FENCE_CLEAN_CLAUSE = 'Clean paper, short pay. I do not set up my own carriers.'; // mercy fence's card
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const round = Math.round;
 
 /** True while the staged first-hour tutorial owns the voice channel (spec2/00 one-voice). */

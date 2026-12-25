@@ -100,7 +100,13 @@ export const KINETIC_CATALYSTS = frozen([
 
 export const CATALYST_MODULES = Object.freeze(KINETIC_CATALYSTS.map(record => record.module));
 
+const BY_ID = new Map();
+for (const catalyst of KINETIC_CATALYSTS) {
+  BY_ID.set(catalyst.id, catalyst);
+  BY_ID.set(catalyst.moduleId, catalyst);
+}
+
 /** Unknown values stay unknown; an absent/invalid fitting never selects a default relic. */
 export function resolveCatalyst(id) {
-  return KINETIC_CATALYSTS.find(record => record.id === id || record.moduleId === id) || null;
+  return BY_ID.get(id) || null;
 }

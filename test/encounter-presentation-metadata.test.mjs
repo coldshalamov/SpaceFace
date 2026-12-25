@@ -131,9 +131,11 @@ test('authored and unique-wreck presentation plans match their canonical sim own
 
 test('renderer presentation imports do not pull the full encounter systems or catalogue', () => {
   const renderer = fs.readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /data\/encounters\/presentation\.generated\.js/);
-  assert.match(renderer, /data\/encounters\/planning\.js/);
-  assert.doesNotMatch(renderer, /systems\/encounterDirector\.js/);
-  assert.doesNotMatch(renderer, /systems\/uniqueWrecks\.js/);
-  assert.doesNotMatch(renderer, /data\/encounters\/index\.generated\.js/);
+  const manifest = fs.readFileSync(new URL('../src/render/contentManifest.js', import.meta.url), 'utf8');
+  assert.match(manifest, /data\/encounters\/presentation\.generated\.js/);
+  for (const src of [renderer, manifest]) {
+    assert.doesNotMatch(src, /systems\/encounterDirector\.js/);
+    assert.doesNotMatch(src, /systems\/uniqueWrecks\.js/);
+    assert.doesNotMatch(src, /data\/encounters\/index\.generated\.js/);
+  }
 });

@@ -1,5 +1,7 @@
 // The receiver paints two short strokes on the target shoulders. The cable
 // owns a simple hold. No target geometry is needed until a shot is lined up.
+import { finite } from '../core/math.js';
+
 const aim = [0.49, 0.89, 1];
 const ratings = Object.freeze({
   messy: [1, 0.42, 0.36],
@@ -111,10 +113,6 @@ function fail(out, reason) {
 
 function finitePoint(point) {
   return !!(point && Number.isFinite(point.x) && Number.isFinite(point.z));
-}
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function positive(value, fallback = 0) {

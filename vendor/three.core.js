@@ -10398,6 +10398,30 @@ class Matrix4 {
 		const b31 = be[ 2 ], b32 = be[ 6 ], b33 = be[ 10 ], b34 = be[ 14 ];
 		const b41 = be[ 3 ], b42 = be[ 7 ], b43 = be[ 11 ], b44 = be[ 15 ];
 
+		// SpaceFace: affine model, parent and view products never mix the
+		// translation into the basis. Keep projective matrices on the full path.
+		// Both operands are already in locals, including for multiply(this, m).
+		if ( a41 === 0 && a42 === 0 && a43 === 0 && a44 === 1 &&
+			b41 === 0 && b42 === 0 && b43 === 0 && b44 === 1 ) {
+
+			te[ 0 ] = a11 * b11 + a12 * b21 + a13 * b31;
+			te[ 1 ] = a21 * b11 + a22 * b21 + a23 * b31;
+			te[ 2 ] = a31 * b11 + a32 * b21 + a33 * b31;
+			te[ 4 ] = a11 * b12 + a12 * b22 + a13 * b32;
+			te[ 5 ] = a21 * b12 + a22 * b22 + a23 * b32;
+			te[ 6 ] = a31 * b12 + a32 * b22 + a33 * b32;
+			te[ 8 ] = a11 * b13 + a12 * b23 + a13 * b33;
+			te[ 9 ] = a21 * b13 + a22 * b23 + a23 * b33;
+			te[ 10 ] = a31 * b13 + a32 * b23 + a33 * b33;
+			te[ 12 ] = a11 * b14 + a12 * b24 + a13 * b34 + a14;
+			te[ 13 ] = a21 * b14 + a22 * b24 + a23 * b34 + a24;
+			te[ 14 ] = a31 * b14 + a32 * b24 + a33 * b34 + a34;
+			te[ 3 ] = te[ 7 ] = te[ 11 ] = 0;
+			te[ 15 ] = 1;
+			return this;
+
+		}
+
 		te[ 0 ] = a11 * b11 + a12 * b21 + a13 * b31 + a14 * b41;
 		te[ 4 ] = a11 * b12 + a12 * b22 + a13 * b32 + a14 * b42;
 		te[ 8 ] = a11 * b13 + a12 * b23 + a13 * b33 + a14 * b43;
@@ -10456,6 +10480,16 @@ class Matrix4 {
 		const n21 = te[ 1 ], n22 = te[ 5 ], n23 = te[ 9 ], n24 = te[ 13 ];
 		const n31 = te[ 2 ], n32 = te[ 6 ], n33 = te[ 10 ], n34 = te[ 14 ];
 		const n41 = te[ 3 ], n42 = te[ 7 ], n43 = te[ 11 ], n44 = te[ 15 ];
+
+		// SpaceFace: every mesh submission checks winding. The upper
+		// three columns suffice when the bottom row is affine.
+		if ( n41 === 0 && n42 === 0 && n43 === 0 && n44 === 1 ) {
+
+			return n11 * ( n22 * n33 - n23 * n32 ) -
+				n12 * ( n21 * n33 - n23 * n31 ) +
+				n13 * ( n21 * n32 - n22 * n31 );
+
+		}
 
 		const t11 = n23 * n34 - n24 * n33;
 		const t12 = n22 * n34 - n24 * n32;
@@ -11924,6 +11958,9 @@ class Object3D extends EventDispatcher {
 		 */
 		this.matrix = new Matrix4();
 
+		// SpaceFace: local transform cache, separate from authored userData.
+		this.sfTransformSig = null;
+
 		/**
 		 * Represents the object's transformation matrix in world space.
 		 * If the 3D object has no parent, then it's identical to the local transformation matrix
@@ -12460,6 +12497,8 @@ class Object3D extends EventDispatcher {
 
 			object.removeFromParent();
 			object.parent = this;
+			// SpaceFace: the local pose may be unchanged under a new parent.
+			if ( object.matrixAutoUpdate && object.userData.sfTransformSig ) object.matrixWorldNeedsUpdate = true;
 			this.children.push( object );
 			this._noteLightingOrLodChild( object, 1 );
 
@@ -12507,6 +12546,8 @@ class Object3D extends EventDispatcher {
 		if ( index !== -1 ) {
 
 			object.parent = null;
+			// SpaceFace: detached descendants inherit the unparented world pose.
+			if ( object.matrixAutoUpdate && object.userData.sfTransformSig ) object.matrixWorldNeedsUpdate = true;
 			this.children.splice( index, 1 );
 			this._noteLightingOrLodChild( object, - 1 );
 
@@ -12938,7 +12979,9 @@ class Object3D extends EventDispatcher {
 
 		}
 
-		if ( this.matrixAutoUpdate ) this.updateMatrix();
+		// SpaceFace: a read of a parked socket must not force its whole
+		// hull through the next scene update. Always resolve the world product.
+		if ( this.matrixAutoUpdate && ! this.sfQueryLocalClean?.() ) this.updateMatrix();
 
 		if ( this.matrixWorldAutoUpdate === true ) {
 
@@ -13320,6 +13363,7 @@ class Object3D extends EventDispatcher {
 
 		this.matrixWorldAutoUpdate = source.matrixWorldAutoUpdate;
 		this.matrixWorldNeedsUpdate = source.matrixWorldNeedsUpdate;
+		this.sfTransformSig = null;
 
 		this.layers.mask = source.layers.mask;
 		this.visible = source.visible;
@@ -26318,6 +26362,7 @@ class BatchedMesh extends Mesh {
 
 		}
 
+		if ( this._sfBatchBounds ) this._sfBatchBounds[ drawId ] = undefined;
 		const matricesTexture = this._matricesTexture;
 		_matrix$1.identity().toArray( matricesTexture.image.data, drawId * 16 );
 		matricesTexture.needsUpdate = true;
@@ -26805,6 +26850,8 @@ class BatchedMesh extends Mesh {
 		const matricesTexture = this._matricesTexture;
 		const matricesArray = this._matricesTexture.image.data;
 		matrix.toArray( matricesArray, instanceId * 16 );
+		const bound = this._sfBatchBounds?.[ instanceId ];
+		if ( bound ) bound.source = null;
 		matricesTexture.needsUpdate = true;
 
 		return this;
@@ -26930,6 +26977,7 @@ class BatchedMesh extends Mesh {
 		this.validateGeometryId( geometryId );
 
 		this._instanceInfo[ instanceId ].geometryIndex = geometryId;
+		this._visibilityChanged = true;
 
 		return this;
 
@@ -27185,6 +27233,8 @@ class BatchedMesh extends Mesh {
 			boundingSphere: info.boundingSphere !== null ? info.boundingSphere.clone() : null,
 		} ) );
 		this._instanceInfo = source._instanceInfo.map( info => ( { ...info } ) );
+		this._sfBatchBounds = undefined;
+		this._visibilityChanged = true;
 
 		this._availableInstanceIds = source._availableInstanceIds.slice();
 		this._availableGeometryIds = source._availableGeometryIds.slice();
@@ -27303,36 +27353,73 @@ class BatchedMesh extends Mesh {
 			_vector$5.setFromMatrixPosition( camera.matrixWorld ).applyMatrix4( _matrix$1 );
 			_forward$1.set( 0, 0, -1 ).transformDirection( camera.matrixWorld ).transformDirection( _matrix$1 );
 
-			for ( let i = 0, l = instanceInfo.length; i < l; i ++ ) {
+		}
 
-				if ( instanceInfo[ i ].visible && instanceInfo[ i ].active ) {
+		// SpaceFace crowd carriers publish sparse poses. Retain each sphere in
+		// batch space across cameras, shadow passes and unchanged frames. Pose
+		// writers clear source; native geometry edits replace the source sphere.
+		const bounds = this._sfBatchBounds;
+		const sort = this.sortObjects;
+		// SpaceFace grows carriers geometrically and retains their high-water
+		// capacity. Trim inactive seats only on visibility edits, never on
+		// camera or pose changes. The native visibility flag covers ID reuse.
+		if ( this._visibilityChanged ) {
 
-					const geometryId = instanceInfo[ i ].geometryIndex;
+			let end = instanceInfo.length;
+			while ( end && ! ( instanceInfo[ end - 1 ].visible && instanceInfo[ end - 1 ].active ) ) end --;
+			this._sfVisibleEnd = end;
 
-					// get the bounds in world space
+		}
+
+		let poseEnd = 0;
+		for ( let i = 0, l = this._sfVisibleEnd; i < l; i ++ ) {
+
+			const instance = instanceInfo[ i ];
+			if ( ! instance.visible || ! instance.active ) continue;
+
+			const geometryId = instance.geometryIndex;
+			const info = geometryInfoList[ geometryId ];
+			let sphere;
+			if ( perObjectFrustumCulled || sort ) {
+
+				sphere = bounds ? ( bounds[ i ] ??= new Sphere() ) : _sphere$2;
+				if ( ! bounds || ! sphere.source || sphere.source !== info.boundingSphere ) {
+
 					this.getMatrixAt( i, _matrix$1 );
-					this.getBoundingSphereAt( geometryId, _sphere$2 ).applyMatrix4( _matrix$1 );
-
-					// determine whether the batched geometry is within the frustum
-					let culled = false;
-					if ( perObjectFrustumCulled ) {
-
-						culled = ! frustum.intersectsSphere( _sphere$2, camera );
-
-					}
-
-					if ( ! culled ) {
-
-						// get the distance from camera used for sorting
-						const geometryInfo = geometryInfoList[ geometryId ];
-						const z = _temp.subVectors( _sphere$2.center, _vector$5 ).dot( _forward$1 );
-						_renderList.push( geometryInfo.start, geometryInfo.count, z, i );
-
-					}
+					this.getBoundingSphereAt( geometryId, sphere ).applyMatrix4( _matrix$1 );
+					if ( bounds ) sphere.source = info.boundingSphere;
 
 				}
 
+				if ( perObjectFrustumCulled && ! frustum.intersectsSphere( sphere, camera ) ) continue;
+
 			}
+
+			// Keep native IDs (also used by colour and finish textures). Only
+			// the matrix prefix ending at the highest surviving ID is sampled.
+			poseEnd = i + 1;
+			if ( sort ) {
+
+				const z = _temp.subVectors( sphere.center, _vector$5 ).dot( _forward$1 );
+				_renderList.push( info.start, info.count, z, i );
+				continue;
+
+			}
+
+			multiDrawStarts[ multiDrawCount ] = info.start * bytesPerElement * multiDrawMultiplier;
+			multiDrawCounts[ multiDrawCount ] = info.count * multiDrawMultiplier;
+			if ( indirectArray[ multiDrawCount ] !== i ) {
+
+				indirectArray[ multiDrawCount ] = i;
+				indirectChanged = true;
+
+			}
+
+			multiDrawCount ++;
+
+		}
+
+		if ( sort ) {
 
 			// Sort the draw ranges and prep for rendering
 			const list = _renderList.list;
@@ -27365,49 +27452,11 @@ class BatchedMesh extends Mesh {
 
 			_renderList.reset();
 
-		} else {
-
-			for ( let i = 0, l = instanceInfo.length; i < l; i ++ ) {
-
-				if ( instanceInfo[ i ].visible && instanceInfo[ i ].active ) {
-
-					const geometryId = instanceInfo[ i ].geometryIndex;
-
-					// determine whether the batched geometry is within the frustum
-					let culled = false;
-					if ( perObjectFrustumCulled ) {
-
-						// get the bounds in world space
-						this.getMatrixAt( i, _matrix$1 );
-						this.getBoundingSphereAt( geometryId, _sphere$2 ).applyMatrix4( _matrix$1 );
-						culled = ! frustum.intersectsSphere( _sphere$2, camera );
-
-					}
-
-					if ( ! culled ) {
-
-						const geometryInfo = geometryInfoList[ geometryId ];
-						multiDrawStarts[ multiDrawCount ] = geometryInfo.start * bytesPerElement * multiDrawMultiplier;
-						multiDrawCounts[ multiDrawCount ] = geometryInfo.count * multiDrawMultiplier;
-						if ( indirectArray[ multiDrawCount ] !== i ) {
-
-							indirectArray[ multiDrawCount ] = i;
-							indirectChanged = true;
-
-						}
-
-						multiDrawCount ++;
-
-					}
-
-				}
-
-			}
-
 		}
 
 		// A later pass with the same lookup can reuse the upload.
 		if ( indirectChanged ) indirectTexture.needsUpdate = true;
+		this._sfPoseEnd = sort && this.customSort !== null ? undefined : poseEnd;
 		this._multiDrawCount = multiDrawCount;
 		this._visibilityChanged = false;
 

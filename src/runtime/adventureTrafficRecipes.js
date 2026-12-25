@@ -1,28 +1,23 @@
-import { HELIOS_ACTIVITY_POCKETS, HELIOS_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
+import { HELIOS_SLOTS, HELIOS_ACTIVITY_SECTOR_ID } from '../data/openingTrafficSlots.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { claimJumperSpec } from '../onboarding/claimJumper.js';
-import { FLEET_BY_FACTION, TRAFFIC_ROLES } from '../data/trafficPresentationReads.js';
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { factionTrafficHulls, TRAFFIC_ROLES } from '../data/trafficRoles.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 
 export const FIRST_ADVENTURE_TRAFFIC_KEY = 1_140_000_000;
 const helios = SECTOR_BY_ID.get(HELIOS_ACTIVITY_SECTOR_ID);
-const stockSlots = new Set([
-  'helios_seam_miner', 'helios_seam_fence', 'helios_freight_hauler', 'helios_customs_patrol',
-]);
-const heliosStockSlots = HELIOS_ACTIVITY_POCKETS.flatMap(({ actorSlots }) =>
-  actorSlots.filter(({ id }) => stockSlots.has(id)));
 const starterShiftSlots = [
   { id: 'helios_starter_cutter', presentationRole: 'miner' },
   { id: 'helios_starter_ore_carrier', presentationRole: 'ore_carrier' },
 ];
 const stockLayouts = [
-  ...heliosStockSlots.map(slot => ({ slot, hullId: TRAFFIC_ROLES[slot.presentationRole].ship, authored: true })),
+  ...Object.values(HELIOS_SLOTS).map(slot => ({ slot, hullId: TRAFFIC_ROLES[slot.presentationRole].ship, authored: true })),
   ...starterShiftSlots.flatMap(slot => {
     // Ordinary apron traffic picks a hull from the first faction group that
     // contains the role's anchor. The role still selects the packaged body.
     const anchor = TRAFFIC_ROLES[slot.presentationRole].ship;
-    const fleet = FLEET_BY_FACTION.get(helios.factionId)?.find(group => group.hullIds.includes(anchor));
-    return (fleet?.hullIds ?? [anchor]).map(hullId => ({ slot, hullId, authored: false }));
+    const hulls = factionTrafficHulls(helios.factionId, anchor);
+    return (hulls ?? [anchor]).map(hullId => ({ slot, hullId, authored: false }));
   }),
 ];
 const emptyReserve = Object.freeze([]);

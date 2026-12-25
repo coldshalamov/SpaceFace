@@ -34,14 +34,14 @@ export function combatDriveScale(runtime) {
   if (drive.effectiveDisabled === true) return DAMAGED_DRIVE_AUTHORITY_FLOOR;
   const max = Number(drive.maxHealth);
   const health = Number(drive.health);
-  if (!(max > 0) || !Number.isFinite(health)) return 1;
+  if (health === max || !(max > 0) || !Number.isFinite(health)) return 1;
   return Math.max(DAMAGED_DRIVE_AUTHORITY_FLOOR, clamp01(health / max, 1));
 }
 
 function thrustersAreUndamaged(thrusters) {
   for (let i = 0; i < thrusters.length; i += 1) {
-    const thruster = thrusters[i];
-    if (thruster && clamp01(thruster.health, 1) < 1) return false;
+    const health = thrusters[i]?.health;
+    if (health !== 1 && clamp01(health, 1) < 1) return false;
   }
   return true;
 }
@@ -119,7 +119,8 @@ export function composePlayerDriveAuthority(thrusters, runtime, tick = null, out
 
 /** True when every channel is at full authority. Undefined authority is full. */
 export function channelAuthorityIsFull(authority) {
-  if (!authority) return true;
+  if (!authority || (authority.forward === 1 && authority.reverse === 1
+    && authority.strafe === 1 && authority.yaw === 1)) return true;
   return clamp01(authority.forward, 1) >= 1
     && clamp01(authority.reverse, 1) >= 1
     && clamp01(authority.strafe, 1) >= 1
@@ -147,21 +148,21 @@ export function composeEntityDriveAuthority(entity, state, tick = null, out = {}
     return out;
   }
   if (entity.id === (state && state.playerId)) return out;
+  const data = entity.data;
+  const ride = data?.swarmRide, cover = data?.swarmCover;
+  if (!ride && !cover) return out;
   const entities = state && state.entities;
   const live = !entities || typeof entities.get !== 'function' || entities.get(entity.id) === entity;
   if (!live) return out;
   const life = entity.occupantGeneration === undefined ? null : entity.occupantGeneration;
   const now = Number.isFinite(state && state.tick) ? state.tick : 0;
-  const data = entity.data || {};
   const run = state && state.run;
-  const ride = data.swarmRide;
   if (ride && ride.life === life && now < ride.until
     && (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
     && run && run.kind === 'survival' && run.ruleset === 'swarm'
     && (run.phase === 'active' || run.phase === 'cleanup')) {
     out.forward = out.reverse = out.strafe = 0;
   }
-  const cover = data.swarmCover;
   if (cover && cover.life === life && now < Number(cover.until)) {
     out.forward = out.reverse = 0;
   }
@@ -177,6 +178,14 @@ const UNAVAILABLE_AUTHORITY = {};
 
 /** True when no drive channel can answer a maneuver (safe shutdown or a removed drive). */
 export function driveAuthorityUnavailable(entity, state) {
+  // A healthy yaw channel alone is sufficient to accept the helm. Ionization,
+  // cover and riding only reduce translation. On damaged rigs, use the full
+  // weighted mix, including zero-weight axes and partial drive removal.
+  const thrusters = entity?.physicsBody?.thrusters;
+  if (Array.isArray(thrusters) && thrustersAreUndamaged(thrusters)) {
+    return !!(entity.data?.shipjackDriveRemoved
+      || state?.combat?.entities?.[entity.id]?.statuses?.[SHIPJACK_SHUTDOWN_STATUS_ID]);
+  }
   return !hasDriveChannel(composeEntityDriveAuthority(
     entity, state, state && state.tick, UNAVAILABLE_AUTHORITY,
   ));

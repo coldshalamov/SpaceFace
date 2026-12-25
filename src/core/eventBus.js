@@ -1188,3 +1188,8 @@ export function createBus() {
 }
 
 export const EventBus = createBus; // alias per manifest
+
+/** Emit on anything that can, and stay quiet when it cannot. */
+export function safeEmit(bus, name, payload) {
+  if (bus && typeof bus.emit === 'function') bus.emit(name, payload);
+}

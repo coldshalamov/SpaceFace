@@ -27,7 +27,6 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById } from '../plantEntityViews.js';
 import { queryLane } from '../../core/entityQuery.js';
 
 export const PL_289_PLATED_EVENT = 'plants:pl289:plated';
@@ -96,11 +95,7 @@ export function createCoveredWindow() {
   return {
     name: 'plantsPl289',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._berthId = null;
       this._walkerId = null;
       this._plateId = null;
@@ -113,14 +108,7 @@ export function createCoveredWindow() {
       this._trashed = false;
       this._thanked = false;
       this._lastNight = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -231,12 +219,8 @@ export function createCoveredWindow() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== COVERED_WINDOW_TUNING.sectorId) { this._drop(); return; }
-      const station = plantStationById(s, COVERED_WINDOW_TUNING.stationId, true);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(COVERED_WINDOW_TUNING, { portOnly: true }),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = COVERED_WINDOW_TUNING;
       this._ensureBerth(station);

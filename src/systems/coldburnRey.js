@@ -2,15 +2,15 @@
 // supplied-load contract; its first-arrival bonus is settled only by the missions owner.
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { makeShipEntitySpec } from './ships.js';
+import { jsonClone } from '../core/jsonTree.js';
 export const REY_CAPTAIN_ID = 'captain:coldburn-rey';
 const SPEED = 44;
 const ARRIVE_RANGE = 140;
 const BONUS_CR = 180;
-const copy = value => JSON.parse(JSON.stringify(value));
 
 export function normalizeColdburnRey(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  return { ...copy(raw), nextBidAtS: Math.max(0, Number(raw.nextBidAtS) || 0),
+  return { ...jsonClone(raw), nextBidAtS: Math.max(0, Number(raw.nextBidAtS) || 0),
     races: Array.isArray(raw.races) ? raw.races.filter(row => row?.missionId).slice(-12) : [] };
 }
 

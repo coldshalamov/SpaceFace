@@ -3,6 +3,7 @@
 // J.C. + you. Get to the third site before she does and the tag is yours to leave.
 // Invariants: plaques are real physical props; the upgrade fires once off a real completion
 // receipt or the world stamp; nothing here writes a wallet or a hull.
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL20_SEEN_EVENT = 'plants:pl20:markSeen';
@@ -70,10 +71,7 @@ export const pl20JC = {
     this._markIds = new Map();
     this._seenThisSector = new Set();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('mission:completed', (p) => this._onCompletion(p));
     on('contract:completed', (p) => this._onCompletion(p));
     on('juno:jobCompleted', (p) => this._onCompletion(p || {}));
@@ -206,8 +204,7 @@ export const pl20JC = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.registry = null;
     this.bus = null;

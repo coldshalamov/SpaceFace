@@ -2,7 +2,7 @@
 // npcJobs flies the ships and combat owns every damaged/repaired component.
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { makeShipEntitySpec } from './ships.js';
-import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
+import { SUBSYSTEM_BY_ID } from '../data/combatDefs.js';
 import { isSurvivalRunLive } from './adventureMigration.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
@@ -108,7 +108,7 @@ export function createChoirReliefBerth(owner) {
   };
   const wound = (entity, id, fraction) => {
     const part = component(entity, id);
-    const def = SUBSYSTEM_DEFS.find((entry) => entry.id === id);
+    const def = SUBSYSTEM_BY_ID.get(id);
     if (!part || !def) return false;
     // Ion routing leaves hull untouched; this is the same component damage path as a shot.
     const result = kernel().routeDamage({ attackerId: null, targetId: entity.id,

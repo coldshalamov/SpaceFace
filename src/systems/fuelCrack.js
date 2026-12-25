@@ -2,7 +2,7 @@
 // Plans only. World applies the fuel write, cargo.removeCargo applies the hold,
 // and the combat kernel applies the cook. No Three.js, no Math.random, no clock.
 
-import { sellableCargoQty } from './cargo.js';
+import { sellableCargoQty } from './cargoReservations.js';
 
 export const FUEL_CELL_ID = 'cmdty_fuel_cells';
 export const FUEL_CELL_SIP = 8;

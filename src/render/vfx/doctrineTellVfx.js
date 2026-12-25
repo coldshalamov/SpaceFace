@@ -5,6 +5,7 @@ import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vf
 import { modelTruthShotOrigin } from '../../data/modelTruth.js';
 import { attackTellTransition } from '../../presentation/combatChoreography.js';
 import { telegraphAdmissionPriority } from '../../presentation/telegraphPriority.js';
+import { wrapAngleAtan2 } from '../../core/math.js';
 
 const _enemyDrawn = { pos: { x: 0, z: 0 } };
 const _targetDrawn = { pos: { x: 0, z: 0 } };
@@ -21,7 +22,6 @@ const FUSE_LANE_MIN_WU = 60;
 const FUSE_LANE_MAX_WU = 280;
 const WITHDRAWN = '#8aa0b4';
 
-const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const sameLife = (held, stated) => held == null || stated == null || held === stated;
 const flashReduced = (settings) => resolveVfxAccessibilityProfile(settings).id.includes('flash');
 
@@ -79,7 +79,7 @@ function placePath(slot, body, targetPos) {
     const pos = body?.pos || slot.sourcePoint;
     if (pos) { path.x = pos.x; path.z = pos.z; }
     if (path.follow !== 'bearing' && Number.isFinite(body?.rot)
-      && Math.abs(wrapPi(body.rot - path.heading)) > AIM_STEP_RAD) path.heading = body.rot;
+      && Math.abs(wrapAngleAtan2(body.rot - path.heading)) > AIM_STEP_RAD) path.heading = body.rot;
     if (path.follow === 'fuse' && !slot.launched && targetPos) {
       path.range = Math.max(FUSE_LANE_MIN_WU, Math.min(FUSE_LANE_MAX_WU,
         Math.hypot(targetPos.x - path.x, targetPos.z - path.z)));

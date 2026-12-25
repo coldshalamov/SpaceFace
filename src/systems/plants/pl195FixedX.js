@@ -64,19 +64,12 @@ export function createPl195FixedX() {
   return {
     name: 'plantsPl195',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._xId = null;
       this._placedFor = null;      // sectorId the X stands in
       this._wasLooking = false;
       this._lastLookAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => { this._wasLooking = false; });
       on('save:loaded', () => { this._wasLooking = false; });
       on('game:new', () => this._resetSession());

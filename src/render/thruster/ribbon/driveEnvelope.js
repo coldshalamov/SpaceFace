@@ -17,6 +17,8 @@
  * cools more slowly than it lights.
  */
 
+import { finiteOr } from '../../../core/math.js';
+
 /** Faint bell glow when the drive is alive but making no thrust. */
 export const IDLE_FLOOR = 0.06;
 
@@ -336,10 +338,6 @@ function smoothstep01(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 /**
  * The single reused result record.
  *
@@ -383,16 +381,16 @@ export function resolveJetHandoff(recipe, jetState) {
   const T = HANDOFF_TERMS;
 
   // ---- geometry of the boundary ------------------------------------------------------------
-  const recipeThroat = finite(
+  const recipeThroat = finiteOr(
     rib && rib.throatRadius,
-    finite(r && r.exitRadiusWU, finite(jet && jet.exitRadiusWU, finite(geo && geo.baseWidth, 1.32))),
+    finiteOr(r && r.exitRadiusWU, finiteOr(jet && jet.exitRadiusWU, finiteOr(geo && geo.baseWidth, 1.32))),
   );
-  const recipeSpread = finite(rib && rib.spread, finite(r && r.spread, 1.7));
-  const throat = Math.max(0, finite(s && s.throatRadius, recipeThroat));
-  const spread = Math.max(0, finite(s && s.spread, recipeSpread));
-  const drive = Math.max(0, Math.min(1.4, finite(s && s.drive, 1)));
-  const boost = Math.max(0, finite(s && s.boost, 0));
-  const dash = Math.max(0, finite(s && s.dash, 0));
+  const recipeSpread = finiteOr(rib && rib.spread, finiteOr(r && r.spread, 1.7));
+  const throat = Math.max(0, finiteOr(s && s.throatRadius, recipeThroat));
+  const spread = Math.max(0, finiteOr(s && s.spread, recipeSpread));
+  const drive = Math.max(0, Math.min(1.4, finiteOr(s && s.drive, 1)));
+  const boost = Math.max(0, finiteOr(s && s.boost, 0));
+  const dash = Math.max(0, finiteOr(s && s.dash, 0));
 
   // The column at the boundary: the collimated core, plus the billow the shear layer has opened
   // by this station, plus the far half-width of the sheets riding on it. Boost collimates rather
@@ -404,9 +402,9 @@ export function resolveJetHandoff(recipe, jetState) {
 
   // ---- how hot it still is -----------------------------------------------------------------
   const emit = T.burn * T.burnWeight * T.alight;
-  const baseRadiance = Math.max(0, finite(
+  const baseRadiance = Math.max(0, finiteOr(
     s && s.radiance,
-    finite(rib && rib.radiance, finite(r && r.radiance, 1.55)),
+    finiteOr(rib && rib.radiance, finiteOr(r && r.radiance, 1.55)),
   ));
   HANDOFF_SCRATCH.radiance = baseRadiance
     * (emit + T.grazeMean * T.grazeWeight + boost * T.boostWeight + dash * T.dashWeight);
@@ -421,9 +419,9 @@ export function resolveJetHandoff(recipe, jetState) {
   const toCore = Math.max(0, Math.min(1, dash * 0.8));
   const tintMix = Math.max(0, Math.min(1, T.foldMean * 0.65 + T.sear * 0.35));
   for (let i = 0; i < 3; i++) {
-    const e = finite(edge[i], 0);
-    const m = finite(mid[i], 0);
-    const c = finite(core[i], 1);
+    const e = finiteOr(edge[i], 0);
+    const m = finiteOr(mid[i], 0);
+    const c = finiteOr(core[i], 1);
     const ramp = e + (m - e) * toMid;
     const withDash = ramp + (c - ramp) * toCore;
     const floorC = T.foldTintFloor[i];
@@ -433,12 +431,12 @@ export function resolveJetHandoff(recipe, jetState) {
   // ---- where the travelling wave is --------------------------------------------------------
   // `flow = s * axialFreq - time * flowRate`, wrapped to [0,1). A consumer that wants its own
   // structure to line up with the jet's advances from this, rather than inventing a second clock.
-  const time = Math.max(0, finite(s && s.time, 0));
+  const time = Math.max(0, finiteOr(s && s.time, 0));
   const raw = HANDOFF_STATION * T.axialFreq - time * T.flowRate;
   HANDOFF_SCRATCH.flowPhase = raw - Math.floor(raw);
 
   // ---- how many folds cross the seam -------------------------------------------------------
-  const folds = finite(rib && rib.ribbons, finite(r && r.ribbons, T.foldCount));
+  const folds = finiteOr(rib && rib.ribbons, finiteOr(r && r.ribbons, T.foldCount));
   HANDOFF_SCRATCH.foldCount = Math.max(1, Math.round(folds));
 
   // A drive that is not firing hands over nothing to blend with. Width and fold count stay

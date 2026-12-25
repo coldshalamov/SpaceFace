@@ -4,6 +4,7 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { ensureCombatant } from './runtime.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from './cryoLock.js';
 import { BURNING_STATUS_ID, resolveThermalShock } from './thermalShock.js';
+import { finite } from '../core/math.js';
 // Snarl projectiles stitch enemy hulls into short physical chains. The attachment service owns
 // sockets, spring forces, breakage and rendering receipts; this owner only chooses endpoints.
 export const WEB_WEAPON_ID = 'wpn_snarl_s';
@@ -267,10 +268,6 @@ export function createTetherWebs({ state, bus, registry }) {
   }
 }
 
-function num(value) {
-  return Number.isFinite(value) ? value : 0;
-}
-
 function compareArcIds(a, b) {
   if (Number.isFinite(a) && Number.isFinite(b)) return a - b;
   const left = String(a);
@@ -301,8 +298,8 @@ export function noteArcWireShot(state, target, shot, chords) {
   const list = chords && chords.length ? chords : activeWebChords(state, target && target.id);
   if (!state || !list.length) return null;
   const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const sx = shot && Number.isFinite(shot.x) ? shot.x : num(target && target.pos && target.pos.x);
-  const sz = shot && Number.isFinite(shot.z) ? shot.z : num(target && target.pos && target.pos.z);
+  const sx = shot && Number.isFinite(shot.x) ? shot.x : finite(target && target.pos && target.pos.x);
+  const sz = shot && Number.isFinite(shot.z) ? shot.z : finite(target && target.pos && target.pos.z);
   let armed = 0;
   for (let i = 0; i < list.length; i++) {
     const chord = list[i];
@@ -338,15 +335,15 @@ export function arcWireLive(link, simTime) {
 /** Thickness multiplier along the chord. 1 when the chord is dark. Peak marks the shot. */
 export function arcWireWidthScale(link, simTime, ax, az, bx, bz, t) {
   if (!arcWireLive(link, simTime)) return 1;
-  const dx = num(bx) - num(ax);
-  const dz = num(bz) - num(az);
+  const dx = finite(bx) - finite(ax);
+  const dz = finite(bz) - finite(az);
   const lenSq = dx * dx + dz * dz;
   let peak = 0;
   if (lenSq > 1e-6 && Number.isFinite(link.arcWire.shotX) && Number.isFinite(link.arcWire.shotZ)) {
-    let shotT = ((link.arcWire.shotX - num(ax)) * dx + (link.arcWire.shotZ - num(az)) * dz) / lenSq;
+    let shotT = ((link.arcWire.shotX - finite(ax)) * dx + (link.arcWire.shotZ - finite(az)) * dz) / lenSq;
     if (shotT < 0) shotT = 0;
     else if (shotT > 1) shotT = 1;
-    const along = Math.abs(num(t) - shotT);
+    const along = Math.abs(finite(t) - shotT);
     peak = along >= 0.35 ? 0 : 1 - along / 0.35;
   }
   return ARC_WIRE.width + ARC_WIRE.widthPeak * peak;
@@ -356,20 +353,20 @@ function sweptChord(a, b, hull, dt) {
   if (!hull || hull.alive === false || !hull.pos || !a || !b || !a.pos || !b.pos) return false;
   if (hull.type !== 'ship' && hull.type !== 'drone') return false;
   if (hull.id === a.id || hull.id === b.id) return false;
-  const ax = num(a.pos.x);
-  const az = num(a.pos.z);
-  const dx = num(b.pos.x) - ax;
-  const dz = num(b.pos.z) - az;
+  const ax = finite(a.pos.x);
+  const az = finite(a.pos.z);
+  const dx = finite(b.pos.x) - ax;
+  const dz = finite(b.pos.z) - az;
   const lenSq = dx * dx + dz * dz;
   if (lenSq < 1e-6) return false;
   const len = Math.sqrt(lenSq);
   const nx = -dz / len;
   const nz = dx / len;
   const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
-  const cx = num(hull.pos.x);
-  const cz = num(hull.pos.z);
-  const px = cx - num(hull.vel && hull.vel.x) * step;
-  const pz = cz - num(hull.vel && hull.vel.z) * step;
+  const cx = finite(hull.pos.x);
+  const cz = finite(hull.pos.z);
+  const px = cx - finite(hull.vel && hull.vel.x) * step;
+  const pz = cz - finite(hull.vel && hull.vel.z) * step;
   const signedNow = (cx - ax) * nx + (cz - az) * nz;
   const signedPrev = (px - ax) * nx + (pz - az) * nz;
   if (Math.abs(signedNow - signedPrev) < 0.2) return false;
@@ -429,14 +426,14 @@ function applyArcCrossing(state, registry, chord, hull, a, b) {
   if (burning) {
     const shock = resolveThermalShock({
       id: hull.id,
-      pos: { x: num(hull.pos && hull.pos.x), z: num(hull.pos && hull.pos.z) },
-      vx: num(hull.vel && hull.vel.x),
-      vz: num(hull.vel && hull.vel.z),
+      pos: { x: finite(hull.pos && hull.pos.x), z: finite(hull.pos && hull.pos.z) },
+      vx: finite(hull.vel && hull.vel.x),
+      vz: finite(hull.vel && hull.vel.z),
       statuses: [CRYO_LOCK_STATUS_ID, BURNING_STATUS_ID],
     }, {
       sourcePos: {
-        x: (num(a.pos.x) + num(b.pos.x)) * 0.5,
-        z: (num(a.pos.z) + num(b.pos.z)) * 0.5,
+        x: (finite(a.pos.x) + finite(b.pos.x)) * 0.5,
+        z: (finite(a.pos.z) + finite(b.pos.z)) * 0.5,
       },
     });
     if (shock.ok) {

@@ -5,8 +5,8 @@
 // simulation. The live input tick stays in systems/input.js.
 
 import { powerVerbFor, POWER_VERBS, savedCodesForPower } from './powerVerbBindings.js';
-import { isSwarmControls, FLIGHT_CORE_KEYS } from './swarmControls.js';
-import { contextActionAllowed, contextStockBindings } from './inputContexts.js';
+import { isSwarmControls, FLIGHT_CORE_KEYS, SWARM_FLIGHT_ACTIONS } from './swarmControls.js';
+import { contextActionAllowed, contextStockBindings, FLIGHT_ACTIONS } from './inputContexts.js';
 
 /** The fixed mouse seat of telekinesis. Callers print it through resolveActionLabel(state, 'telekinesis'). */
 export const TELEKINESIS_MOUSE_LABEL = 'RMB';
@@ -110,29 +110,35 @@ export function activeScheme(state) {
   return SCHEME_BINDINGS[s] ? s : 'pilot';
 }
 
-// Explicit owners of saved custom codes, keyed by the resolved power (legacy aliases fold onto
-// their power). Cached per bindings object — `binding()` runs every tick — and revalidated by
-// entry identity/length, because the Settings screen mutates this same object in place when a
-// player rebinds on the main lane (a fresh identity alone would serve the pre-rebind map there).
+// A player can edit a binding in place, including a same-length code swap.
+// Snapshot the short custom list, never the stock keys, and invalidate both
+// ownership and the compiled flight table together.
 const explicitOwnerCache = new WeakMap();
+const NO_REBINDS = Object.freeze({});
+const SAMPLE_ACTIONS = new Set([...FLIGHT_ACTIONS, ...SWARM_FLIGHT_ACTIONS]);
 
 function explicitSnapshotMatches(cfg, snapshot) {
-  if (Object.keys(cfg).length !== snapshot.length) return false;
-  for (const [owner, codes, length] of snapshot) {
-    if (!Object.prototype.hasOwnProperty.call(cfg, owner) || cfg[owner] !== codes) return false;
-    if (length >= 0 && cfg[owner].length !== length) return false;
+  let i = 0;
+  for (const owner in cfg) {
+    if (!Object.hasOwn(cfg, owner)) continue;
+    const row = snapshot[i++];
+    const codes = cfg[owner];
+    if (!row || row.owner !== owner || row.codes !== codes) return false;
+    if (!row.keys) continue;
+    if (codes.length !== row.keys.length) return false;
+    for (let k = 0; k < codes.length; k++) if (codes[k] !== row.keys[k]) return false;
   }
-  return true;
+  return i === snapshot.length;
 }
 
-function explicitOwnersByCode(cfg) {
-  if (!cfg || typeof cfg !== 'object') return null;
+function bindingCache(cfg) {
+  if (!cfg || typeof cfg !== 'object') cfg = NO_REBINDS;
   const cached = explicitOwnerCache.get(cfg);
-  if (cached && explicitSnapshotMatches(cfg, cached.snapshot)) return cached.byCode;
+  if (cached && explicitSnapshotMatches(cfg, cached.snapshot)) return cached;
   const byCode = new Map();
   const snapshot = [];
   for (const [owner, codes] of Object.entries(cfg)) {
-    snapshot.push([owner, codes, Array.isArray(codes) ? codes.length : -1]);
+    snapshot.push({ owner, codes, keys: Array.isArray(codes) ? codes.slice() : null });
     const powerOwner = powerVerbFor(owner);
     for (const code of Array.isArray(codes) ? codes : (codes ? [codes] : [])) {
       if (!code) continue;
@@ -141,8 +147,9 @@ function explicitOwnersByCode(cfg) {
       owners.add(powerOwner);
     }
   }
-  explicitOwnerCache.set(cfg, { byCode, snapshot });
-  return byCode;
+  const entry = { byCode, snapshot, scheme: null, stock: null, table: null };
+  explicitOwnerCache.set(cfg, entry);
+  return entry;
 }
 
 // Resolve the live binding for an action: player rebinds (settings) win, then the active scheme's
@@ -153,34 +160,41 @@ function explicitOwnersByCode(cfg) {
 // custom code a player saved under an old name keeps driving its power (powerVerbs.js); settings
 // only ever stores the actions a player changed, so an untouched save simply reads the new row.
 export function binding(state, action) {
-  const cfg = state.settings && state.settings.controls && state.settings.controls.bindings;
-  const scheme = SCHEME_BINDINGS[activeScheme(state)];
+  const cfg = state.settings?.controls?.bindings;
   const power = powerVerbFor(action);
-  // X5 P0 — LABELS STAY HONEST. This resolver feeds the Help sheet, HUD prompts and the tick.
-  // Gating it by CONTEXT blanked every verb the player's current place refuses (a docked pilot
-  // read "-" for the whole flight sheet, a fighter lost Travel burn), so the Adventure contexts
-  // resolve the full binding here and the TICK gates in `_held` / `_heldExcept` / `_padEdge` /
-  // `_padHeld`. Swarm is the one exception: S5's compact arcade set IS the run's published
-  // contract, and `test/swarm-controls.test.mjs` pins that every Adventure-only verb is inert.
+  // Adventure labels remain visible even at dock. Swarm publishes only its arcade set.
   if (isSwarmControls(state) && !contextActionAllowed(state, power)) return [];
+  return resolveCodes(cfg, action, power, SCHEME_BINDINGS[activeScheme(state)], contextStockBindings(state));
+}
+
+// Sample once after device polling. Context and physical key state are live
+// reads on the host. Only the key assignments survive across samples.
+export function flightBindingTable(state) {
+  const cfg = state.settings?.controls?.bindings;
+  const cache = bindingCache(cfg);
+  const scheme = SCHEME_BINDINGS[activeScheme(state)];
+  const stock = contextStockBindings(state);
+  if (cache.table && scheme === cache.scheme && stock === cache.stock) return cache.table;
+  const table = Object.create(null);
+  for (const action of SAMPLE_ACTIONS) table[action] = resolveCodes(cfg, action, action, scheme, stock, cache);
+  cache.scheme = scheme;
+  cache.stock = stock;
+  return cache.table = table;
+}
+
+function resolveCodes(cfg, action, power, scheme, stock, cache) {
   const saved = power === action ? (cfg && cfg[action]) : undefined;
   const custom = saved || (POWER_VERBS.includes(power) ? savedCodesForPower(cfg, power) : undefined);
-  const list = custom
-    || (contextStockBindings(state)?.[power] || undefined)
-    || scheme[power] || DEFAULT_BINDINGS[power];
+  const list = custom || stock?.[power] || scheme[power] || DEFAULT_BINDINGS[power];
   // A code another action explicitly owns never also fires its stock seat (was boost/tether
   // only): a saved Comma cycleBomb must not strafe, a saved Digit2 pull must not shove.
-  if (!custom && cfg) {
-    const ownersByCode = explicitOwnersByCode(cfg);
-    if (ownersByCode && ownersByCode.size) {
-      const stock = Array.isArray(list) ? list : (list ? [list] : []);
-      return stock.filter((code) => {
-        const owners = ownersByCode.get(code);
-        return !owners || (owners.size === 1 && owners.has(power));
-      });
-    }
-  }
-  return Array.isArray(list) ? list : (list ? [list] : []);
+  const codes = Array.isArray(list) ? list : (list ? [list] : []);
+  if (custom || !cfg) return codes;
+  const byCode = (cache || bindingCache(cfg)).byCode;
+  return byCode.size ? codes.filter(code => {
+    const owners = byCode.get(code);
+    return !owners || (owners.size === 1 && owners.has(power));
+  }) : codes;
 }
 
 export const DEFAULTS = { BINDINGS: DEFAULT_BINDINGS, SCHEMES: SCHEME_BINDINGS };
@@ -284,6 +298,7 @@ export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph',
     if (action === 'fire') return MOUSE_ACTION_LABELS.fire;
     return empty;
   }
+  if (codes.length === 1) return formatBindingCode(codes[0], { arrows });
   if (codes.length === 2 && codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return 'Shift';
   // Two codes that print the same glyph (Backslash / IntlBackslash) are one label, not "\/\\".
   const keyboard = Array.from(new Set(codes.map((c) => formatBindingCode(c, { arrows })).filter(Boolean))).join(sep);

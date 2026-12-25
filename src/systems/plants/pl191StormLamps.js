@@ -36,10 +36,7 @@ export const STORM_LAMPS_TUNING = Object.freeze({
   memoryCap: 8,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 const PYLON_SALT = hash32('plantsPl191pylons', STORM_LAMPS_TUNING.sectorId);
 
@@ -67,25 +64,15 @@ export const pl191StormLamps = {
   modes: ['flight'],
   name: 'plantsPl191',
 
+  ...encounter.localVisit(STORM_LAMPS_TUNING, (plant) => plant._clear()),
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._strikeTimer = 0;
     this._pylonRows = new Map();   // rowId -> pylonIndex (bounded)
     this._pylonPos = new Map();    // pylonIndex -> {x, z}
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === STORM_LAMPS_TUNING.sectorId) this._clear();
-    });
-    on('save:loaded', () => this._clear());
-    on('game:newGame', () => this._clear());
+    encounter.bindLocalVisit(this);
   },
 
   destroy: encounter.destroyAndClear,
@@ -135,20 +122,14 @@ export const pl191StormLamps = {
     });
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== STORM_LAMPS_TUNING.sectorId) { this._clear(); return; }
-
+  _visit(s, dt) {
     const now = this._now(s);
     const t = STORM_LAMPS_TUNING;
     const center = this._station(s)?.pos;
     if (!center) return;
     this._ensurePylons(s);
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!player || player.alive === false || !player.pos) return;

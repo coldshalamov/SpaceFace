@@ -25,6 +25,7 @@ import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { resolveBoreFamily } from '../src/systems/drillFieldModel.js';
 import { contactProfile, machineCapability } from '../src/systems/siteProduction.js';
 import { SITE_BALANCE, SITE_MACHINE_BY_ID } from '../src/data/sites.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
 // Independent hard-coded field shape. Do NOT assert expected dimensions from DRILL_CONST alone —
 // a production COLS drift would then stay green. Runtime COLS/ROWS are used only for traversal
@@ -61,7 +62,6 @@ const LOCAL_COMMODITIES = Object.freeze([
   { id: 'cmdty_silicate', volPerU: 1, massPerU: 1 },
 ]);
 
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 const SOLID = () => ({ type: 'dirt', hp: 4, maxHp: 4, ore: null, hazard: false, tierReq: 1, hardness: 0.7 });
 
 // The fixture pocket from test/asteroid-sites.test.mjs: a hand-drilled chamber around the entry
@@ -77,22 +77,6 @@ function makeSolidField(cols = EXPECTED_COLS, rows = EXPECTED_ROWS) {
     for (let r = 0; r < rows; r++) field[c][r] = SOLID();
   }
   return field;
-}
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
 }
 
 /** asteroidSites + (optionally) the REAL drill system sharing one ctx, one bus, one state. */

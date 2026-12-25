@@ -8,7 +8,7 @@ import { mulberry32 } from '../src/core/rng.js';
 import { addRestoredSleepRow, buildRestoredSleepGrid, buildStepSpatialQuery,
   createNearestEntityQueryService, createRestoredSleepGrid, queryNearbyEntities,
   queryRestoredSleepGrid, queryStepColliders, queryStepRadius, queryStepCandidates,
-  STEP_MASK, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
+  STEP_MASK, flushStepSpatialCounters, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { queryProxySweepCandidates } from '../src/core/collisionProxySweep.js';
 import { setEntityType } from '../src/core/entityQuery.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -21,6 +21,25 @@ import { rookPadPosition } from '../src/characters/rookRules.js';
 import { rookReceivingBeamClear } from '../src/systems/rookReceivingBrake.js';
 import { APERTURE_PLUG } from '../src/data/environmentalMachinery.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
+
+test('shared sweep ranges survive overlap and miss but never a new grid build', () => {
+  const grid = createCsrGrid({ cellSize: 10 });
+  const out = new Int32Array(10);
+  const range = x => {
+    const count = grid.queryRanges(x, 0, x + 4, 5, out, true);
+    return [...out.subarray(0, count)];
+  };
+  for (const far of [30, 90000]) {
+    grid.build([1, 2, far], [1, 2, 3], 3);
+    assert.deepEqual(range(0), [0, 2]);
+    assert.deepEqual(range(1), [0, 2]);
+    assert.deepEqual(range(-20), []);
+    assert.deepEqual(range(2), [0, 2]);
+    grid.build([1, 11, far], [1, 2, 3], 3);
+    assert.deepEqual(range(2), [0, 1]);
+    assert.deepEqual(range(10), [1, 2]);
+  }
+});
 
 test('CSR radius queries match a seeded brute-force scan', () => {
   const rng = mulberry32(1365);
@@ -403,6 +422,35 @@ test('a long live sweep finds both hulls in ID order and hits the nearer hull fi
   assert.deepEqual(candidates.map(b => b.id), [far.id, near.id]);
   sim.registry.get('physics').sweepProjectiles(1 / 60, state);
   assert.deepEqual(hits, [near.id]);
+});
+
+test('nearby bolts share the grid until a hit listener changes the hulls', t => {
+  const sim = createSimulation({ seed: 111, systems: [physics] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const hull = x => sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 }, radius: 5,
+    hull: 100, hullMax: 100, collides: true });
+  const first = hull(10);
+  const shot = z => sim.spawn({ type: 'projectile', ownerId: 999, team: 0, pos: { x: -30, z },
+    vel: { x: 3600, z: 0 }, radius: 1, ttl: 2, collides: true, data: { kind: 'bullet', damage: 5 } });
+  const miss = shot(18);
+  shot(0);
+  shot(0);
+  const hits = [];
+  let nearer;
+  sim.bus.on('projectile:hit', e => {
+    hits.push(e.targetId);
+    if (!nearer) nearer = hull(-10);
+  });
+  buildStepSpatialQuery(state);
+  flyProjectiles(state.entityIndex.projectiles, flightContext());
+  sim.registry.get('physics').sweepProjectiles(1 / 60, state);
+  assert.ok(miss.alive);
+  assert.deepEqual(hits, [first.id, nearer.id]);
+  let scans;
+  flushStepSpatialCounters(state, { recordSpatialQuery(counts) { scans = counts.queries; } });
+  assert.equal(scans, 2);
 });
 
 test('dense same-tick shots stay visible to radius queries without being visited by proxy sweeps', t => {

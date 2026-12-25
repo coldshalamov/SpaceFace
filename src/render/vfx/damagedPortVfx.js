@@ -4,13 +4,14 @@
 // that live state to a measured port release for the existing ActionVfx and gas-volume owners.
 // It creates no Three.js objects, subscribes to no events, and never changes combat state.
 
-import { SUBSYSTEM_DEFS } from '../../data/combatDefs.js';
+import { SUBSYSTEM_BY_ID } from '../../data/combatDefs.js';
 import { modelTruthHitVolume } from '../../data/modelTruth.js';
 
 import { seed01, sleepingHull, tierEmitRates } from './bodyHitRead.js';
 import { resolveDyingDrive } from '../thruster/systems/dyingDrive.js';
 import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
 import { globalShipMicroMotion } from '../shipMicroMotion.js';
+import { finite } from '../../core/math.js';
 
 const TICK_HZ = 60;
 const DEFAULT_CADENCE_TICKS = 9;
@@ -23,12 +24,6 @@ const PORT_SOCKET_BY_SUBSYSTEM = Object.freeze({
   subsystem_tether_spool: 'socket_tether_spool',
   subsystem_transport_clamp: 'socket_transport_clamp',
 });
-
-const SUBSYSTEM_ROW_BY_ID = new Map(SUBSYSTEM_DEFS.map((row) => [row.id, row]));
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function clamp(value, lo = 0, hi = 1) {
   return Math.max(lo, Math.min(hi, finite(value, lo)));
@@ -92,7 +87,7 @@ function normalizedPortFromSocket(runtime, subsystemId) {
 }
 
 function normalizedPortFromCombatDef(subsystemId) {
-  const row = SUBSYSTEM_ROW_BY_ID.get(subsystemId);
+  const row = SUBSYSTEM_BY_ID.get(subsystemId);
   const volume = row && row.volume;
   if (!volume || !Array.isArray(volume.center)) return null;
   const port = normalizedPortFromVolume(volume);

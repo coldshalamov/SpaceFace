@@ -5,7 +5,7 @@ import { SECTORS } from '../../data/sectors.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { SHIPS } from '../../data/ships.js';
-import { WEAPONS } from '../../data/weapons.js';
+import { WEAPONS, WEAPON_BY_ID as WEAPON_DEF_BY_ID } from '../../data/weapons.js';
 import { MODULES } from '../../data/modules.js';
 import { stationInfoFor } from '../../systems/missions.js';
 import { activeJobs, trackedJob } from '../trackedJob.js';
@@ -25,7 +25,6 @@ import { isChoiceECourierReady } from '../../story/endings/eligibility.js';
 import { decantQuote } from '../../systems/stationServices.js';
 import { counted } from '../numberFormat.js';
 
-const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 const STATION_BY_ID = new Map();
 for (const sector of SECTORS) {

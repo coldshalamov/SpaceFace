@@ -4,11 +4,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { pl13NumberStation, PL13_PATTERN_EVENT, PL13_CACHE_EVENT, PL13_SEDNA_CACHE_POS, PL13_TUNING } from '../src/systems/plants/pl13NumberStation.js';
-import { pl14DoNotTilt, PL14_TILTED_EVENT, PL14_BELL_EVENT, PL14_TILTED_DELIVERY_EVENT, PL14_TUNING } from '../src/systems/plants/pl14DoNotTilt.js';
+import { pl14DoNotTilt, PL14_TILTED_EVENT, PL14_BELL_EVENT, PL14_TILTED_DELIVERY_EVENT } from '../src/systems/plants/pl14DoNotTilt.js';
 import { pl16TwelvePointFour, PL16_FOUND_EVENT, PL16_KESSLER_EVENT, PL16_MARKS } from '../src/systems/plants/pl16TwelvePointFour.js';
 import { pl17OldRacer, PL17_PACING_EVENT, PL17_BEATEN_EVENT, PL17_TUNING as PL17T } from '../src/systems/plants/pl17OldRacer.js';
 import { pl18LostStop, PL18_BENNY_EVENT, PL18_DEPARTED_EVENT, PL18_TUNING as PL18T } from '../src/systems/plants/pl18LostStop.js';
-import { pl19BellsTwin, PL19_RUNG_EVENT, PL19_LIT_EVENT, PL135_CRACKED_EVENT, PL19_TUNING as PL19T } from '../src/systems/plants/pl19BellsTwin.js';
+import { pl19BellsTwin, PL19_RUNG_EVENT, PL19_LIT_EVENT, PL135_CRACKED_EVENT } from '../src/systems/plants/pl19BellsTwin.js';
 import { pl20JC, PL20_SEEN_EVENT, PL20_UPDATED_EVENT, PL20_FIRST_EVENT, PL20_MARKS } from '../src/systems/plants/pl20JC.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
@@ -16,29 +16,7 @@ import { pl181HotCargo, PL_181_HEATED_EVENT, PL_181_QUENCHED_EVENT, coolantPoint
 import { FURNACE_INTAKE } from '../src/data/furnace.js';
 import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
-
-function makeBus() {
-  const handlers = new Map();
-  const events = [];
-  return {
-    events,
-    on(event, handler) {
-      const list = handlers.get(event) || [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const arr = handlers.get(event) || [];
-        const i = arr.indexOf(handler);
-        if (i >= 0) arr.splice(i, 1);
-      };
-    },
-    emit(event, payload) {
-      events.push({ name: event, payload });
-      for (const handler of [...(handlers.get(event) || [])]) handler(payload);
-    },
-    find(name) { return events.filter((e) => e.name === name); },
-  };
-}
+import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function boot(plant, { sectorId = 'sector_helios_prime', run = null, registryGet = null } = {}) {
   const state = {

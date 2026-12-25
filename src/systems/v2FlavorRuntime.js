@@ -9,6 +9,7 @@ import { SHARD_SPHERE_SONG, shardSphereSongProgress } from '../data/landmarkMiss
 import { hash32 } from '../core/rng.js';
 import { FLAVOR_PACKS } from '../data/flavor/index.generated.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 const SCHEMA_VERSION = 1;
 const RECEIPT_CAP = 256;
@@ -100,7 +101,7 @@ export const v2FlavorRuntime = {
   },
 
   serialize() {
-    return clonePlain(normalizeState(this._ensureState()));
+    return jsonClone(normalizeState(this._ensureState()));
   },
 
   deserialize(data) {
@@ -543,10 +544,6 @@ function quiessenceSurveyedIndices(own) {
 
 function finitePos(pos) {
   return !!pos && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.z));
-}
-
-function clonePlain(value) {
-  return JSON.parse(JSON.stringify(value));
 }
 
 export default v2FlavorRuntime;

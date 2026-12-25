@@ -12,7 +12,7 @@
 import { ContactKind, distance2, finite, stableId } from './contracts.js';
 import { pairRadius } from '../data/aiBehaviours.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
-import { isHostileForAI } from './engagementAuthority.js';
+import { isHostileForAI } from './hostility.js';
 
 export const PD_SCREEN_DEFAULT_RADIUS = 320;
 export const PD_SCREEN_MAX_INTERCEPTS = 2;

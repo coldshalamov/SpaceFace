@@ -5,8 +5,8 @@ import { prepareOpeningActors } from '../src/render/openingAdmission.js';
 import { compilePipelinesContextSafe } from '../src/render/pipelineReadiness.js';
 import { touchSubjectOnExactTarget, invalidateResidencyContextGeneration } from '../src/render/residencyManager.js';
 import {
-  canonicalProgramsLinked, clearCanonicalProgramSpecimens, mountCanonicalProgramSpecimens,
-  noteCanonicalProgramsLinked, settleCanonicalProgramSpecimens,
+  canonicalProgramsLinked, clearCanonicalProgramSpecimens, canonicalizeAuthoredProgramState,
+  noteCanonicalProgramsLinked,
 } from '../src/render/programCanon.js';
 
 test('an observed exact draw still needs the selected map version and a successful link', () => {
@@ -53,9 +53,8 @@ test('a compile completing after loss cannot publish its actor or re-pin old lin
     width: 1, scene, meshes, requiresExactLife: () => true, resolve: () => actor, active: () => true,
     request: async () => {}, retryable: () => false,
     async admit() {
-      const mount = mountCanonicalProgramSpecimens(root);
+      canonicalizeAuthoredProgramState(root, { retainPrograms: true });
       receipt = await compilePipelinesContextSafe(renderer, root, null, scene);
-      settleCanonicalProgramSpecimens(root, mount);
       noteCanonicalProgramsLinked(root);
     },
     publish() { shows++; return true; },

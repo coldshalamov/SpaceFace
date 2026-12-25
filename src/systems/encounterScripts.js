@@ -36,7 +36,7 @@ import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../ai/doctri
 import { isPdScreenActor } from '../ai/pdScreen.js';
 import { buildEncounterCausality } from '../world/encounterCausality.js';
 import { bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
-import { syncEntityCollisionIndexMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership } from '../core/entityIndex.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { queryTypes } from '../core/entityQuery.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';

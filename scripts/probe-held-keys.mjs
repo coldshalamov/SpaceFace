@@ -1,10 +1,10 @@
-// Owner bug 2026-11-21: "as soon as you accelerate it bogs down, and when you hold the turn key and
-// the accelerate button… the game just locks up completely… a blip of new locations, usually when
-// you take your fingers off of the controls". This probe plays a Swarm round in the real game and
-// holds keys the way a hand does (including the operating system's key auto-repeat), and measures
-// whether the WORLD keeps moving: simulation time against the wall clock, the longest stretch with
-// no new simulation time, and what the main-to-worker lane says during it.
-//   node scripts/fleet/game-lock.mjs run -- node scripts/probe-held-keys.mjs [--round=2] [--phase-ms=8000] [--out=<dir>] [--query=a=b&c=d]
+// Measure whether the world keeps moving while a player holds thrust and turn.
+// node scripts/fleet/game-lock.mjs run -- node scripts/probe-held-keys.mjs [--electron] [--route=swarm|adventure] [--phase-ms=8000] [--out=<dir>]
+// Browser only: --round=2 --query=a=b&c=d. Electron uses the ordinary title screen.
+import { loadPlaywright } from './lib/load-playwright.mjs';
+import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
+import { createIsolatedElectronLaunch, assertIsolatedElectronRootUrl } from './lib/electronTestIsolation.mjs';
+import { createElectronCanonicalUrlTracker, closeOwnedElectronRuntime, createElectronProcessMonitor } from './lib/alphaLiveBaselineElectronContracts.mjs';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -13,21 +13,44 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = Object.fromEntries(process.argv.slice(2).map((a) => { const m = a.match(/^--([^=]+)(?:=(.*))?$/); return m ? [m[1], m[2] ?? true] : [a, true]; }));
-const ROUND = String(argv.round || '2');
+const desktop = !!argv.electron;
+if (desktop && (argv.query || argv.round)) throw new Error('Electron starts from the title screen. Use --route to choose the mode.');
+const ROUND = desktop ? null : String(argv.round || '2');
 const PHASE_MS = Number(argv['phase-ms'] || 8000);
-const OUT = resolve(ROOT, String(argv.out || '.devshots/director/fable/freeze/run'));
+const OUT = resolve(ROOT, String(argv.out || (desktop ? '.devshots/director/fable/freeze/erun' : '.devshots/director/fable/freeze/run')));
 const EXTRA = String(argv.query || '');
 const ROUTE = String(argv.route || 'swarm');
 mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((res) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 
-const { chromium } = await import('playwright');
-const port = await freePort();
-const server = spawn(process.execPath, ['server.js', String(port)], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '', SPACEFACE_USER_CONTENT_DIR: '' } });
-let browser;
-const report = { round: ROUND, phaseMs: PHASE_MS, query: EXTRA, errors: [], phases: [] };
-try {
+const { chromium, _electron } = await loadPlaywright();
+const report = { round: ROUND, phaseMs: PHASE_MS, query: EXTRA, electron: desktop, errors: [], phases: [] };
+let browser, server, page, launch;
+const owned = {};
+function watchErrors(e) {
+  if (report.errors.length < 30) report.errors.push(String(e.message || e).slice(0, 300));
+}
+
+async function openDesktop() {
+  launch = createIsolatedElectronLaunch({ root: ROOT, taskId: 'held-keys-probe', timeout: 180000 });
+  const app = owned.electronApp = await _electron.launch(launch.options);
+  owned.processMonitor = createElectronProcessMonitor({ electronApp: app, childProcess: app.process() });
+  owned.childProcess = owned.processMonitor.childProcess;
+  page = owned.page = await app.firstWindow({ timeout: 180000 });
+  page.on('pageerror', watchErrors);
+  owned.canonicalUrlTracker = createElectronCanonicalUrlTracker(page, { bootstrapTimeoutMs: 10000, pollIntervalMs: 75, allowAnyLoopbackPort: true });
+  owned.rootUrl = assertIsolatedElectronRootUrl(await owned.canonicalUrlTracker.waitForCanonicalRoot(30000));
+  await page.waitForLoadState('domcontentloaded', { timeout: 180000 });
+  report.isolated = await page.evaluate(() => ({ coi: crossOriginIsolated, sab: typeof SharedArrayBuffer === 'function', ua: navigator.userAgent.slice(0, 80) }));
+}
+
+async function openBrowser() {
+  const port = await freePort();
+  server = spawn(process.execPath, ['server.js', String(port)], {
+    cwd: ROOT, stdio: 'ignore', windowsHide: true,
+    env: { ...process.env, SPACEFACE_PLAYER_STORE_DIR: '', SPACEFACE_USER_CONTENT_DIR: '' },
+  });
   const q = new URLSearchParams();
   if (ROUTE === 'swarm') q.set('swarmRound', ROUND); else { q.set('sector', 'sector_helios_prime'); q.set('seed', '4242'); }
   for (const [k, v] of new URLSearchParams(EXTRA)) q.set(k, v);
@@ -35,15 +58,26 @@ try {
   for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/`)).ok) break; } catch { /* not up yet */ } await sleep(150); }
   browser = await chromium.launch({ headless: false, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] });
   const ctx = await browser.newContext({ viewport: { width: 1536, height: 864 }, deviceScaleFactor: 1.25 });
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => { if (report.errors.length < 30) report.errors.push(String(e.message || e).slice(0, 300)); });
+  page = await ctx.newPage();
+  page.on('pageerror', watchErrors);
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch { /* private mode */ } });
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
+}
+
+try {
+  if (desktop) await openDesktop();
+  else await openBrowser();
+  installCspSafePlaywrightPolling(page);
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
+  let pressedDoor = !desktop;
   const t0 = Date.now();
   for (;;) {
     const st = await page.evaluate(() => { const s = window.SF.state; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt), mode: s.mode }; }).catch(() => ({}));
     if (st.flight) break;
+    if (!pressedDoor) {
+      const name = ROUTE === 'swarm' ? /^Swarm\b/i : /^New Game$/i;
+      pressedDoor = await page.getByRole('button', { name }).first().click({ timeout: 3000 }).then(() => true, () => false);
+    }
     await page.evaluate(() => {
       const n = (s) => String(s || '').replace(/\s+/g, ' ').trim();
       const b = [...document.querySelectorAll('#screens button')].find((x) => x.offsetParent && !x.disabled && /^(Launch round \d+|Launch|Keep current loadout|Continue|Start run)/.test(n(x.textContent)));
@@ -53,7 +87,7 @@ try {
     await sleep(1000);
   }
   report.loadS = +((Date.now() - t0) / 1000).toFixed(1);
-  await page.bringToFront();
+  await page.bringToFront().catch(() => {});
   await page.mouse.move(1100, 380);
   await sleep(4000);
 
@@ -183,7 +217,7 @@ try {
   report.rows = rows;
   writeFileSync(join(OUT, 'samples.json'), JSON.stringify(data));
   writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
-  console.log(`held-keys probe (${ROUTE} round ${ROUND}${EXTRA ? `, ${EXTRA}` : ''}) load ${report.loadS}s, page errors ${report.errors.length}`);
+  console.log(`held-keys probe (${ROUTE} ${desktop ? 'Electron' : 'round ' + ROUND}${EXTRA ? `, ${EXTRA}` : ''}) load ${report.loadS}s, page errors ${report.errors.length}`);
   for (const r of rows) console.log(`${r.phase.padEnd(28)} world x${String(r.worldSpeed).padEnd(5)} fps ${String(r.fps).padEnd(3)} longest freeze ${String(r.longestFreezeMs).padStart(5)} ms  freezes>250ms ${r.freezesOver250ms}  maxReplyGap ${r.maxReplyGapMs}  cmds ${r.commands} steps ${r.steps} shed ${r.shed} hbHolds ${r.hbHolds}/${r.hbHeldSamples} bp ${r.backpressuredSamples} unacked<=${r.maxUnacked} stepP95 ${r.stepP95} workP95 ${r.workP95} speed ${r.speedEnd} ents ${r.ents}`);
   for (const r of rows) console.log(`   ${r.phase.padEnd(26)} maxWork ${r.maxWorkMs} ms  maxSpeed ${r.maxSpeed}  hull ${r.hullEnd}  mode ${r.modeEnd}${r.overEnd ? ' RUN-OVER' : ''}`);
   const fl = report.freezeLog || [];
@@ -196,6 +230,10 @@ try {
   console.log('PROBE FAILED', String(e && e.stack || e).slice(0, 600));
   process.exitCode = 1;
 } finally {
-  try { if (browser) await browser.close(); } catch { /* already gone */ }
-  try { server.kill(); } catch { /* already gone */ }
+  if (owned.electronApp) {
+    const cleanup = await closeOwnedElectronRuntime(owned);
+    if (!cleanup.pass) throw new Error('Electron cleanup failed: ' + cleanup.failures.join(', '));
+    launch.cleanup({ runtimeClosed: true });
+  }
+  try { await browser?.close(); } finally { server?.kill(); }
 }

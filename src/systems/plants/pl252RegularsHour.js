@@ -50,18 +50,11 @@ export function createPl252RegularsHour() {
   return {
     name: 'plantsPl252',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._regularHour = null;   // the hour of the FIRST call, kept
       this._lastVisit = null;     // { visit, at }
       this._misses = 0;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('plants:pl146:call', (p = {}) => this._onCall(p));
       on('sector:exit', () => { this._lastVisit = null; });
       on('save:loaded', () => { this._lastVisit = null; });

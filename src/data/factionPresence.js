@@ -2,7 +2,7 @@
 // previously-absent kits (Choir procession, Helix rim audit, Free homestead watch).
 // Map/UI consumers may read this module without importing a system. It never mutates GameState.
 
-import { SHIPS } from './ships.js';
+import { SHIP_BY_ID } from './ships.js';
 import { SECTORS } from './sectors.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { sampleFactionBehavior } from './factionDoctrines.js';
@@ -18,7 +18,6 @@ function freeze(value) {
   return Object.freeze(value);
 }
 
-const SHIP_IDS = new Set(SHIPS.map((ship) => ship.id));
 const STATION_SERVICES = new Map();
 for (const sector of SECTORS) {
   for (const station of sector.stations || []) {
@@ -315,7 +314,7 @@ export function planFactionPresence({
   const plans = [];
 
   if (sectorId === 'sector_charon_expanse') {
-    const loss = (Array.isArray(losses) ? losses : []).find((row) => row && SHIP_IDS.has(row.shipDefId));
+    const loss = (Array.isArray(losses) ? losses : []).find((row) => row && SHIP_BY_ID.has(row.shipDefId));
     if (loss) {
       plans.push(plan({
         factionId: 'faction_understory',
@@ -474,7 +473,7 @@ export function planBerthKeepers({ sectorId, seed = 1 } = {}) {
   const plans = [];
   for (const berth of factionBerthsInSector(sectorId)) {
     if (!berth.keeper) continue;
-    const hulls = shipRoleHulls(berth.factionId, berth.keeper.role).filter((id) => SHIP_IDS.has(id));
+    const hulls = shipRoleHulls(berth.factionId, berth.keeper.role).filter((id) => SHIP_BY_ID.has(id));
     const pos = factionBerthKeeperPos(berth);
     if (!hulls.length || !pos) continue;
     plans.push(plan({

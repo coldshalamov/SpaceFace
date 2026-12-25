@@ -4,6 +4,7 @@
 // down. Deliberately completable with guns alone: no power is required, so no build is locked
 // out of the owner's favourite image delivered small and early.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 8300;
 export const trigger = deepFreeze({
@@ -34,13 +35,6 @@ export const ROCK_JAM = Object.freeze({
 });
 
 // Same contract as the sweep/wedge set: resolving must not stamp the cast it releases.
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 export const runtime = Object.freeze({
   fire(d, live, state) {
@@ -139,7 +133,7 @@ export const runtime = Object.freeze({
     }
     if (now >= live.deadlineAt) {
       jam.settled = true;
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'picket_holds', { speak: true });
     }
   },

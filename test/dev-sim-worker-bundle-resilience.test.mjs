@@ -110,6 +110,27 @@ test('unchanged inputs serve an identical bundle and digest', async (t) => {
   assert.deepEqual(second.bytes, first.bytes);
 });
 
+test('a new server reuses compiled bytes, but replaces corrupted or obsolete cache entries', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-worker-restart-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFixture(root);
+  const restart = () => createDevSimWorkerBundleProvider({ root }).getBundle();
+  const first = await restart();
+  const second = await restart();
+  assert.equal(second.fromDisk, true);
+  assert.deepEqual(second.bytes, first.bytes);
+  assert.equal(second.digest, first.digest);
+  await writeFile(join(root, 'src/core/dep.js'), `export const dep = 'dep-v2';\n`);
+  const edited = await restart();
+  assert.equal(edited.fromDisk, false);
+  assert.match(edited.code, /dep-v2/);
+  await writeFile(join(root, 'node_modules/.cache/spaceface/dev-sim.bin'), 'truncated');
+  const repaired = await restart();
+  assert.equal(repaired.fromDisk, false);
+  assert.equal(repaired.digest, edited.digest);
+  assert.equal((await restart()).fromDisk, true);
+});
+
 test('the builder process leaves when the last build in this process is done, and comes back for the next', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'spaceface-worker-bundle-stop-'));
   t.after(() => rm(root, { recursive: true, force: true }));

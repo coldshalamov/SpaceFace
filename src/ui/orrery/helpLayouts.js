@@ -32,7 +32,7 @@ const SPINE = `linear-gradient(90deg, transparent 7px, rgb(${BONE} / .55) 7px, r
     linear-gradient(90deg, transparent 4.5px, rgb(${BONE} / .3) 4.5px, rgb(${BONE} / .3) 11.5px, transparent 11.5px) 0 0 / 100% 100% no-repeat,
     repeating-linear-gradient(180deg, rgb(${BONE} / .34) 0 1.5px, transparent 1.5px 8px) 2px 0 / 5px 100% no-repeat`;
 
-const CSS = `
+const buildStyles = () => `
 /* ------------------------------------------------ the frame ------------------------------------ */
 ${H} { grid-template-columns:clamp(172px, 12.2vw, 300px) minmax(0, 1fr) !important; grid-template-rows:auto minmax(0, 1fr) auto !important;
   grid-template-areas:"title title" "hang stage" "foot stage" !important;
@@ -825,5 +825,5 @@ export function injectHelpLayouts(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || doc.getElementById(STYLE_ID)) return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

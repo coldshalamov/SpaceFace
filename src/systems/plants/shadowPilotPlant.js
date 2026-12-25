@@ -58,39 +58,18 @@ export const shadowPilotPlant = {
   modes: ['flight'],
   name: 'plants133',
 
+  ...encounter.traffic,
+  _memoryCap: SHADOW_PILOT_TUNING.memoryCap,
+
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._resetSector());
-    on('save:loaded', () => this._resetAll('save_loaded'));
-    on('game:new', () => this._resetAll('game_new'));
-    on('game:newGame', () => this._resetAll('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('physics:impact', (p) => this._onImpact(p));
     on('dock:range', (p) => this._onDockRange(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const rookie = this._entity(enc.rookieId);
     const player = this._player();
     if (!rookie || rookie.alive === false || !player || !player.pos) return;
@@ -115,21 +94,7 @@ export const shadowPilotPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= SHADOW_PILOT_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _spawnRookie(pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -232,10 +197,6 @@ export const shadowPilotPlant = {
     this._memory.delete('style');
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
-
   // Sector-scoped reset: the shadow dies, the style record (a session row — the echo is
   // towns later) survives.
   _resetSector() {
@@ -258,7 +219,4 @@ export const shadowPilotPlant = {
     if (this._memory) this._memory.clear();
     if (this.bus) this.bus.emit(SHADOW_PILOT_EVENT, { kind: 'reset', reason, t: this._now() });
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

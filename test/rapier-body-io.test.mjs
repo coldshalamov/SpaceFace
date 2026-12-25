@@ -7,7 +7,7 @@ import test from 'node:test';
 import { loadRapierCompatRuntime } from '../src/core/rapierCompatRuntime.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE,
-  readRows, writeRows,
+  readRow, writeRows,
 } from '../src/core/rapierBodyIO.js';
 import {
   PhysicsBodyTable, RowKinematics, POST_HAS, POST_P_DIRTY, POST_STRIDE,
@@ -64,10 +64,10 @@ function sameBits(a, b, label) {
   }
 }
 
-test('readRows fills each row block with exactly the class accessor values', () => {
+test('readRow fills each row block with exactly the class accessor values', () => {
   const { world, table, rows, count } = buildWorld(7);
   for (let s = 0; s < 20; s++) world.step();
-  readRows(world, table, rows, count, ALL);
+  for (const row of rows) readRow(world, table, row, ALL);
   for (let i = 0; i < count; i++) {
     const row = rows[i];
     const body = table.records[row].body;
@@ -80,11 +80,11 @@ test('readRows fills each row block with exactly the class accessor values', () 
 });
 
 test('per-row masks read only the picked fields', () => {
-  const { world, table, rows, count } = buildWorld(11, 6);
+  const { world, table, rows } = buildWorld(11, 6);
   world.step();
   table.post.fill(1234.5);
   const masks = Uint8Array.from([BODY_TRANSLATION, BODY_ROTATION, BODY_LINVEL, BODY_ANGVEL, 0, ALL]);
-  readRows(world, table, rows, count, masks);
+  for (let i = 0; i < rows.length; i++) readRow(world, table, rows[i], masks[i]);
   const untouched = (row, from, to) => {
     for (let k = from; k < to; k++) assert.equal(table.post[row * PLANAR_STRIDE + k], 1234.5);
   };

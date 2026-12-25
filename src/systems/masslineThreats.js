@@ -23,6 +23,7 @@
 //     the commit window. Carries `position` = the bite point on the player's rope so the cue is a
 //     located warning on the threatened segment, not a general enemy alarm. Re-arms only after
 //     the cutter leaves the window for ~0.5 s.
+import { clamp01, finiteOr } from '../core/math.js';
 import { isHostileToPlayer } from './scanner.js';
 import { readTautHostileSweepCrossing, readHostileSweepCommit } from './tetherGameplay.js';
 import { hasStepSpatialQuery, queryStepRadius } from '../core/spatialQuery.js';
@@ -110,7 +111,7 @@ export const masslineThreats = {
     // 1. line-near-break — only a genuinely breakable attachment may turn load into a failure
     // warning. The observer consumes tetherGameplay's authority mirror and does not reimplement
     // endpoint/attachment policy.
-    const strain = finite(tether.strain, 0);
+    const strain = finiteOr(tether.strain, 0);
     if (tether.automaticBreakAllowed === true
         && !this._nearBreakFired
         && strain >= THREAT_NEAR_BREAK_STRAIN) {
@@ -122,7 +123,7 @@ export const masslineThreats = {
     // us in UPDATE_ORDER, so tangentialSpeed is this tick's settled read).
     const telemetry = playerState.masslineTelemetry;
     const swinging = !!(telemetry && telemetry.active)
-      && Math.abs(finite(telemetry.tangentialSpeed, 0)) >= THREAT_SWING_MIN_TANGENTIAL;
+      && Math.abs(finiteOr(telemetry.tangentialSpeed, 0)) >= THREAT_SWING_MIN_TANGENTIAL;
 
     // One disc covers both the closing-hostile and impact horizons, including
     // scripted ships without colliders. Keep hostile events ahead of impacts.
@@ -165,7 +166,7 @@ export const masslineThreats = {
     // the sim's 60 Hz so a tick-less harness still re-arms instead of latching at 0 forever.
     const tick = Number.isFinite(state.tick)
       ? state.tick
-      : Math.floor(finite(state.simTime, 0) * 60);
+      : Math.floor(finiteOr(state.simTime, 0) * 60);
     const commit = readHostileSweepCommit(state, player, this._commitScratch);
     if (commit && commit.active) {
       const lastSeen = this._commitHeld.get(commit.cutterId);
@@ -258,12 +259,12 @@ export const masslineThreats = {
 // Closing read for a hostile: positive range-rate toward the player inside the contest radius.
 // Severity maps the closing eta onto [floor..1] — a hostile 2 s out reads hotter than one 7 s out.
 function hostileClosingSeverity(player, hostile) {
-  const hx = finite(hostile.pos.x, 0) - finite(player.pos.x, 0);
-  const hz = finite(hostile.pos.z, 0) - finite(player.pos.z, 0);
+  const hx = finiteOr(hostile.pos.x, 0) - finiteOr(player.pos.x, 0);
+  const hz = finiteOr(hostile.pos.z, 0) - finiteOr(player.pos.z, 0);
   const dist = Math.hypot(hx, hz);
   if (dist > THREAT_HOSTILE_RADIUS || dist < 1e-6) return null;
-  const rvx = finite(hostile.vel && hostile.vel.x, 0) - finite(player.vel.x, 0);
-  const rvz = finite(hostile.vel && hostile.vel.z, 0) - finite(player.vel.z, 0);
+  const rvx = finiteOr(hostile.vel && hostile.vel.x, 0) - finiteOr(player.vel.x, 0);
+  const rvz = finiteOr(hostile.vel && hostile.vel.z, 0) - finiteOr(player.vel.z, 0);
   // Range rate d|h|/dt = (h·rv)/|h|; negative = the gap is shrinking. closing = -(range rate).
   const closing = -((hx * rvx + hz * rvz) / dist);
   if (closing < THREAT_HOSTILE_CLOSING_MIN) return null;
@@ -276,15 +277,15 @@ function hostileClosingSeverity(player, hostile) {
 // combined radius. null = no predicted impact (diverging, missing, or already overlapping —
 // an overlap is a collision, not a course; combat owns that).
 function timeToImpact(player, e) {
-  const rx = finite(e.pos.x, 0) - finite(player.pos.x, 0);
-  const rz = finite(e.pos.z, 0) - finite(player.pos.z, 0);
+  const rx = finiteOr(e.pos.x, 0) - finiteOr(player.pos.x, 0);
+  const rz = finiteOr(e.pos.z, 0) - finiteOr(player.pos.z, 0);
   const rr = rx * rx + rz * rz;
   if (rr > THREAT_SCAN_RADIUS * THREAT_SCAN_RADIUS) return null;
-  const wx = finite(player.vel.x, 0) - finite(e.vel && e.vel.x, 0);
-  const wz = finite(player.vel.z, 0) - finite(e.vel && e.vel.z, 0);
+  const wx = finiteOr(player.vel.x, 0) - finiteOr(e.vel && e.vel.x, 0);
+  const wz = finiteOr(player.vel.z, 0) - finiteOr(e.vel && e.vel.z, 0);
   const ww = wx * wx + wz * wz;
   if (ww < 1e-9) return null;
-  const R = Math.max(0, finite(e.radius, 0)) + Math.max(0, finite(player.radius, 6));
+  const R = Math.max(0, finiteOr(e.radius, 0)) + Math.max(0, finiteOr(player.radius, 6));
   if (rr <= R * R) return null;
   const rw = rx * wx + rz * wz;
   if (rw <= 0) return null;                    // moving apart or tangent — never closes
@@ -314,12 +315,6 @@ function writeInactive(runtime) {
   runtime.threats.length = 0;
   runtime.latest = null;
   runtime.sweepCommit = null;
-}
-
-function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 export { FALLBACK };

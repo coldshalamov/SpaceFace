@@ -27,6 +27,7 @@
 import { activeFrontForFaction } from '../data/conflictZones.js';
 import { marketDayMults } from '../data/worldCalendar.js';
 import { STATION_PART_DEFS, fuelTankDown, stationPartRow } from '../data/stationLife.js';
+import { numberOr } from '../core/math.js';
 
 export const STATION_CONDITION_LAW = Object.freeze({
   // One "day" in sim seconds — the same clock the rumor/fuel-reserve day latches use.
@@ -247,8 +248,6 @@ export function stationConditionChips(live, service) {
 
 // ---- save -----------------------------------------------------------------------------------
 
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-
 /**
  * Split the live conditions into the two save shapes: `outages` keeps the C6 chunk shape
  * ({ [stationId]: { repairUntil, cause, atT } }) byte-for-byte, `conditions` carries everything
@@ -276,29 +275,29 @@ export function splitStationConditionsForSave(state, now, { checkDebt = true } =
       outages[id] = {
         repairUntil,
         cause: (rec && rec.outageCause) || (legacy && legacy.cause) || 'dock_slam',
-        atT: num((rec && rec.outageAtT) ?? (legacy && legacy.atT)),
+        atT: numberOr((rec && rec.outageAtT) ?? (legacy && legacy.atT)),
       };
       anyOutage = true;
     }
     if (!rec || typeof rec !== 'object') continue;
     const row = {};
     const strikeUntil = liveUntil(rec.strikeUntil, now);
-    if (strikeUntil != null) { row.strikeUntil = strikeUntil; row.strikeKills = num(rec.strikeKills); }
+    if (strikeUntil != null) { row.strikeUntil = strikeUntil; row.strikeKills = numberOr(rec.strikeKills); }
     const boomUntil = liveUntil(rec.boomUntil, now);
-    if (boomUntil != null) { row.boomUntil = boomUntil; row.boomYieldU = num(rec.boomYieldU); }
+    if (boomUntil != null) { row.boomUntil = boomUntil; row.boomYieldU = numberOr(rec.boomYieldU); }
     const g = rec.grudge;
     if (g && typeof g === 'object' && (!checkDebt || grudgeLive(state, g))) {
       row.grudge = {
-        slams: Math.max(1, Math.round(num(g.slams, 1))),
-        untilPaidCr: Math.max(0, Math.round(num(g.untilPaidCr))),
-        fineCr: Math.max(0, Math.round(num(g.fineCr))),
-        since: num(g.since),
+        slams: Math.max(1, Math.round(numberOr(g.slams, 1))),
+        untilPaidCr: Math.max(0, Math.round(numberOr(g.untilPaidCr))),
+        fineCr: Math.max(0, Math.round(numberOr(g.fineCr))),
+        since: numberOr(g.since),
       };
     }
     const win = STATION_CONDITION_LAW;
     const slamLog = Array.isArray(rec.slamLog)
-      ? rec.slamLog.filter((e) => e && now - num(e.t) < win.grudge.windowS)
-        .map((e) => ({ t: num(e.t), fineCr: Math.round(num(e.fineCr)), debtBefore: Math.round(num(e.debtBefore)) }))
+      ? rec.slamLog.filter((e) => e && now - numberOr(e.t) < win.grudge.windowS)
+        .map((e) => ({ t: numberOr(e.t), fineCr: Math.round(numberOr(e.fineCr)), debtBefore: Math.round(numberOr(e.debtBefore)) }))
       : [];
     if (slamLog.length && !row.grudge) row.slamLog = slamLog;
     const killLog = Array.isArray(rec.killLog)
@@ -307,7 +306,7 @@ export function splitStationConditionsForSave(state, now, { checkDebt = true } =
     if (killLog.length) row.killLog = killLog;
     if (Object.keys(row).length) {
       row.cause = typeof rec.cause === 'string' ? rec.cause : null;
-      row.atT = num(rec.atT);
+      row.atT = numberOr(rec.atT);
       conditions[id] = row;
       anyCondition = true;
     }

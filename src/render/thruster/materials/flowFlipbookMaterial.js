@@ -787,42 +787,6 @@ export function bindEnvelopeFromRecipe(material, recipe) {
   return p;
 }
 
-/**
- * Direct uniform mutation — no object allocation. Prefer over object-state API on hot path.
- */
-export function setMaterialUniforms(material, values) {
-  if (!material || !material.uniforms) return;
-  const u = material.uniforms;
-  if (values.time != null && u.uTime) u.uTime.value = values.time;
-  if (values.foldTime != null && u.uFoldTime) u.uFoldTime.value = values.foldTime;
-  if (values.shellArc != null && u.uShellArc) u.uShellArc.value = values.shellArc;
-  if (values.flowSpeed != null && u.uFlowSpeed) u.uFlowSpeed.value = values.flowSpeed;
-  if (values.noiseScale != null && u.uNoiseScale) u.uNoiseScale.value = values.noiseScale;
-  if (values.softEdge != null && u.uSoftEdge) u.uSoftEdge.value = values.softEdge;
-  if (values.intensity != null && u.uIntensity) u.uIntensity.value = values.intensity;
-  if (values.opacity != null && u.uOpacity) u.uOpacity.value = values.opacity;
-  if (values.turbulence != null && u.uTurbulence) u.uTurbulence.value = values.turbulence;
-  if (values.coreSheath != null && u.uCoreSheath) u.uCoreSheath.value = values.coreSheath;
-  if (values.dissipation != null && u.uDissipation) u.uDissipation.value = values.dissipation;
-  if (values.boostBlend != null && u.uBoostBlend) u.uBoostBlend.value = values.boostBlend;
-  if (values.swirl != null && u.uSwirl) u.uSwirl.value = values.swirl;
-  if (values.fork != null && u.uFork) u.uFork.value = values.fork;
-  if (values.reducedMotion != null && u.uReducedMotion) u.uReducedMotion.value = values.reducedMotion ? 1 : 0;
-  if (values.reducedFlash != null && u.uReducedFlash) u.uReducedFlash.value = values.reducedFlash ? 1 : 0;
-  if (values.map != null && u.uMap) u.uMap.value = values.map;
-  if (values.distortEnabled != null && u.uDistortEnabled) u.uDistortEnabled.value = values.distortEnabled ? 1 : 0;
-  if (values.distortStrength != null && u.uDistortStrength) u.uDistortStrength.value = values.distortStrength;
-  if (values.useFlipbook != null && u.uUseFlipbook) u.uUseFlipbook.value = values.useFlipbook ? 1 : 0;
-  if (values.flipbookCols != null && u.uFlipbookCols) u.uFlipbookCols.value = values.flipbookCols;
-  if (values.flipbookRows != null && u.uFlipbookRows) u.uFlipbookRows.value = values.flipbookRows;
-  if (values.flipbookFps != null && u.uFlipbookFps) u.uFlipbookFps.value = values.flipbookFps;
-  if (values.envelopeTaper != null && u.uEnvelopeTaper) u.uEnvelopeTaper.value = values.envelopeTaper;
-  if (values.envelopeMouthBreak != null && u.uEnvelopeMouthBreak) u.uEnvelopeMouthBreak.value = values.envelopeMouthBreak;
-  if (values.envelopeThroat != null && u.uEnvelopeThroat) u.uEnvelopeThroat.value = values.envelopeThroat;
-  if (values.envelopePeak != null && u.uEnvelopePeak) u.uEnvelopePeak.value = values.envelopePeak;
-  if (values.envelopeExpandU != null && u.uEnvelopeExpandU) u.uEnvelopeExpandU.value = values.envelopeExpandU;
-}
-
 function num(v, d) {
   return typeof v === 'number' && Number.isFinite(v) ? v : d;
 }

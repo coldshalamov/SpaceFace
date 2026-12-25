@@ -9,6 +9,7 @@ import { findHeliosClaimFace, stepHeliosClaimOpening } from './heliosClaimOpenin
 import { forEachJobInteractable, forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { CERES_ACTIVITY_SECTOR_ID, TETHYS_ACTIVITY_SECTOR_ID, activityActorSlotById, activityPocketsForSector } from '../data/sectorActivityPockets.js';
 import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { missReservedRichSeamOpportunity, openRichSeamOpportunity } from './fieldDepletion.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
@@ -25,7 +26,81 @@ import { normalizeCaptainRoster } from './captainMemory.js';
 import { normalizeColdburnRey } from './coldburnRey.js';
 import { BREAKER_FEED_CHUNK_RADIUS_HI_WU, BREAKER_FEED_CHUNK_RADIUS_LO_WU, BREAKER_FEED_DRIFT_WU_S, BREAKER_FEED_MEAN_INTERVAL_S, BREAKER_FEED_PRODUCTS_HI, BREAKER_FEED_PRODUCTS_LO, BREAKER_FEED_PRODUCT_SPIT_WU_S, BREAKER_FEED_PRODUCT_TTL_S, BREAKER_FEED_RIM_PAD_WU, BREAKER_FEED_TTL_S, BREAKER_FEED_TYPE_ID, CERES_ACTIVITY_CAST_BY_SLOT_ID, CERES_ACTIVITY_JOB_KINDS, CERES_CALVED_SEAM_BONUS_U, CERES_CAPSULE_BATCH_U, CERES_CAPSULE_COAST_SPEED_WU_S, CERES_CAPSULE_LAUNCH_CLEARANCE_WU, CERES_CAPSULE_TTL_S, CERES_CATHEDRAL_SALVOR_SLOT_ID, CERES_CAUSAL_CHAIN_CYCLE_GAP_S, CERES_CAUSAL_CHAIN_EVENT, CERES_CAUSAL_CHAIN_SCHEMA, CERES_CAUSAL_STAMP_KEYS, CERES_CLAMP_POD_CLEARANCE_WU, CERES_CLAMP_POD_DRIFT_WU_S, CERES_CLAMP_POD_TTL_S, CERES_CLAMP_POD_U, CERES_CUTTER_SPILL_PICKUPS, CERES_CUTTER_SPILL_QTY, CERES_CUTTER_SPILL_TTL_S, CERES_DISABLED_HAULER_LAW_KIND, CERES_DISABLED_HAULER_OFFENDER_STABLE_ID, CERES_DISABLED_HAULER_TERMINAL_STATES, CERES_MINER_HAULER_SAVE_SCHEMA, CERES_PROBE_DROP_COUNT, CERES_PROBE_SPACING_WU, CERES_PROBE_TTL_S, CERES_RICH_SEAM_OBJECT_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, CERES_SEAM_SURVEYOR_SLOT_ID, CERES_TENDER_SLOT_ID, DEBRIS_FIELD_DRIFT_JITTER_WU_S, DEBRIS_FIELD_EXIT_PAD_S, DEBRIS_FIELD_MEAN_INTERVAL_S, DEBRIS_FIELD_MISS_MAX_WU, DEBRIS_FIELD_PIECES_HI, DEBRIS_FIELD_PIECES_LO, DEBRIS_FIELD_SPAWN_RADIUS_WU, DEBRIS_FIELD_SPEED_HI_WU_S, DEBRIS_FIELD_SPEED_LO_WU_S, DEBRIS_FIELD_SPREAD_WU, DEBRIS_STREAM_EXIT_PAD_S, DEBRIS_STREAM_HEADING_JITTER_RAD, DEBRIS_STREAM_MEAN_INTERVAL_S, DEBRIS_STREAM_MISS_MAX_WU, DEBRIS_STREAM_PIECES_HI, DEBRIS_STREAM_PIECES_LO, DEBRIS_STREAM_RADIUS_HI_WU, DEBRIS_STREAM_RADIUS_LO_WU, DEBRIS_STREAM_RIBBON_WU, DEBRIS_STREAM_SPAWN_RADIUS_WU, DEBRIS_STREAM_SPEED_HI_WU_S, DEBRIS_STREAM_SPEED_LO_WU_S, DEBRIS_STREAM_TYPE_ID, HITCH_SHED_AMOUNT_HI, HITCH_SHED_AMOUNT_LO, HITCH_SHED_BACK_OFF_WU, HITCH_SHED_BACK_VEL_WU_S, HITCH_SHED_MEAN_INTERVAL_S, HITCH_SHED_MIN_SPEED_WU_S, METEOR_PASS_EXIT_PAD_S, METEOR_PASS_MEAN_INTERVAL_S, METEOR_PASS_MISS_MAX_WU, METEOR_PASS_RADIUS_HI_WU, METEOR_PASS_RADIUS_LO_WU, METEOR_PASS_SPAWN_RADIUS_WU, METEOR_PASS_SPEED_HI_WU_S, METEOR_PASS_SPEED_LO_WU_S, METEOR_PASS_TYPE_ID, PASSENGER_LINER_INVALIDATED_CAP, PASSENGER_LINER_RECEIPT_CAP, PASSENGER_LINER_SUSPENSION_CAP, SECTOR_CAUSAL_CHAINS, SMUGGLER_CACHE_AMOUNT_HI, SMUGGLER_CACHE_AMOUNT_LO, SMUGGLER_CACHE_DRIFT_WU_S, SMUGGLER_CACHE_LANDMARK_MAX_WU, SMUGGLER_CACHE_LANDMARK_MIN_WU, SMUGGLER_CACHE_MEAN_INTERVAL_S, SMUGGLER_CACHE_OFFSET_HI_WU, SMUGGLER_CACHE_OFFSET_LO_WU, SMUGGLER_CACHE_TTL_S, TETHYS_HANDOFF_DRIFT_WU_S, TETHYS_HANDOFF_PICKUPS, TETHYS_HANDOFF_TTL_S, TETHYS_JETTISON_PICKUPS, TETHYS_JETTISON_SPREAD_WU_S, TETHYS_JETTISON_TTL_S, TRAFFIC_LAW_LOSS_CAUSE, VOLATILE_SLOUGH_AMOUNT, VOLATILE_SLOUGH_BACK_OFF_WU, VOLATILE_SLOUGH_BACK_VEL_WU_S, VOLATILE_SLOUGH_MEAN_INTERVAL_S, VOLATILE_SLOUGH_MIN_SPEED_WU_S, WEIR_TILL_AMOUNT, WEIR_TILL_COMMODITY, WEIR_TILL_CROSS_MIN_SPEED_WU_S, WEIR_TILL_DRIFT_SCALE, WEIR_TILL_EMBARGO_S, WEIR_TILL_MAX_PODS, _CERES_CAUSAL_ACTOR_SCRATCH, ceresActivityActorWorldRecordId, ceresSeamMinerOwnerIdentity, compactStableIds, entityWithWorldRecord, heliosFreightTallies, lawPresenceRole, leftoverHaulerSlot, leftoverNormalizeDisruptedStationIds, leftoverSlotTargetsStation, liveEntity, normalizeCeresDisabledHaulerIncident, normalizeCeresMinerHaulerHandoff, normalizeCeresTenderServiceIncident, normalizeDepotServices, normalizeHeliosFreightTallyList, stationIdentity, terminalWorldRecord } from './traffic.js';
 
+// The deadlines live in saves. Handles to this visit's bodies never do.
+// Registration order matches dispatch and save field order. A due event rolls
+// its next interval even when an older body is still crossing the sector.
+const pocketClocks = [];
+
+function pocketEvent(slot, deadline, idField, meanSeconds, spawn, drive) {
+  pocketClocks.push({ slot, deadline });
+  return function stepPocketEvent(dt, state) {
+    const bag = state?.traffic;
+    if (!bag) return;
+    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const live = this[slot];
+    if (live) {
+      const ids = live[idField];
+      const entities = state.entities;
+      let body;
+      if (typeof entities?.get === 'function') {
+        if (Array.isArray(ids)) {
+          for (const id of ids) {
+            body = entities.get(id);
+            if (body && body.alive !== false) break;
+          }
+        } else if (ids != null) body = entities.get(ids);
+      }
+      if (!body || body.alive === false) this[slot] = null;
+      else if (drive) this[drive](body, live, now, state);
+    }
+    const at = bag[deadline], armed = Number.isFinite(at);
+    if (armed && now < at) return;
+    bag[deadline] = now + meanSeconds() * (0.6 + this._rng() * 0.8);
+    if (armed && !this[slot]) this[spawn](state);
+  };
+}
+
+function pocketDeadlines(bag) {
+  const out = {};
+  for (const { deadline } of pocketClocks) {
+    if (Number.isFinite(bag[deadline])) out[deadline] = bag[deadline];
+  }
+  return out;
+}
+
+function resetPocketEvents(owner) {
+  for (const { slot } of pocketClocks) owner[slot] = null;
+  if (owner._weirInside) owner._weirInside.clear();
+  if (owner._weirTill) owner._weirTill.length = 0;
+}
+
+// Continue can restore a crossing without the transient handle above.
+function pocketSpawnPlayer(owner, state, marker) {
+  if (!state || typeof owner.helpers?.spawnEntity !== 'function') return null;
+  const player = state.entities?.get?.(state.playerId);
+  if (!player?.pos || player.alive === false) return null;
+  for (const body of state.entityList || []) {
+    if (body && body.alive !== false && body.data?.[marker] === true) return null;
+  }
+  return player;
+}
+
 export const trafficCausalChainOps = {
+  _stepPocketMeteorPass: pocketEvent('_meteorPass', 'nextMeteorPassAt', 'rockId',
+    () => METEOR_PASS_MEAN_INTERVAL_S, '_spawnPocketMeteor'),
+  _stepPocketDebrisField: pocketEvent('_debrisField', 'nextDebrisFieldAt', 'pieceIds',
+    () => DEBRIS_FIELD_MEAN_INTERVAL_S, '_spawnPocketDebrisField'),
+  _stepSmugglerDeadDrop: pocketEvent('_smugglerCache', 'nextSmugglerCacheAt', 'cacheId',
+    () => SMUGGLER_CACHE_MEAN_INTERVAL_S, '_spawnSmugglerDeadDrop'),
+  _stepPocketDebrisStream: pocketEvent('_debrisStream', 'nextDebrisStreamAt', 'rockIds',
+    () => DEBRIS_STREAM_MEAN_INTERVAL_S, '_spawnPocketDebrisStream'),
+  _stepHitchShed: pocketEvent('_hitchShed', 'nextHitchShedAt', 'podId',
+    () => HITCH_SHED_MEAN_INTERVAL_S, '_shedHaulerHitch'),
+  _stepVolatileSlough: pocketEvent('_volatileSlough', 'nextVolatileSloughAt', 'podId',
+    () => VOLATILE_SLOUGH_MEAN_INTERVAL_S, '_sloughVolatilePod'),
+  _stepBreakerFeed: pocketEvent('_breakerFeed', 'nextBreakerFeedAt', 'chunkId',
+    () => BREAKER_FEED_MEAN_INTERVAL_S, '_spawnBreakerFeed', '_driveBreakerFeed'),
+
   // Authored once on a genuinely fresh hull, never inferred from an absent/empty hold.
   _initializeTethysShipment(entity, entry, wasFresh, record) {
     if (wasFresh !== true || record || entity?.alive === false
@@ -45,7 +120,7 @@ export const trafficCausalChainOps = {
   },
 
   _tethysShipmentActor(slotId = 'tethys_quiet_runner') {
-    if (!['tethys_quiet_runner', 'tethys_quiet_keeper'].includes(slotId)) return null;
+    if (slotId !== 'tethys_quiet_runner' && slotId !== 'tethys_quiet_keeper') return null;
     const bound = this._ceresCausalActorBySlot(slotId);
     const entity = bound && bound.entity, rec = bound && bound.rec;
     const slot = activityActorSlotById(slotId);
@@ -57,8 +132,15 @@ export const trafficCausalChainOps = {
       || rec.activityActorSlotId !== slotId || entity.data.activityActorSlotId !== slotId
       || entity.homeSectorId !== TETHYS_ACTIVITY_SECTOR_ID
       || entity.data.manifestPayloadDropped === true) return null;
-    if (this.state.entityList.some(other => other !== entity && other.alive !== false
-      && other.data?.worldRecordId === worldRecordId)) return null;
+    // Preflight and commit both recheck the live carrier. The count includes
+    // pending deaths. A duplicate key still needs the original live-body test.
+    const index = this.state.entityIndex;
+    if (!entityIndexFresh(this.state) || index.byWorldRecordIdCount?.get(worldRecordId) !== 1
+      || index.byWorldRecordId?.get(worldRecordId) !== entity) {
+      for (const other of this.state.entityList) {
+        if (other !== entity && other.alive !== false && other.data?.worldRecordId === worldRecordId) return null;
+      }
+    }
     return { entity, rec, worldRecordId };
   },
 
@@ -901,36 +983,6 @@ export const trafficCausalChainOps = {
   },
 
   /**
-   * ev_meteor_passage cadence: one pass per roll, ~1-2 per hour class (the catalog's rarity).
-   * The clock lives in the persisted traffic bag so a Continue keeps the schedule instead of
-   * re-rolling it; the live-pass record stays instance-local — a restored rock re-derives the
-   * "one at a time" guard through the live-entity scan in _spawnPocketMeteor.
-   */
-  _stepPocketMeteorPass(dt, state) {
-    const bag = state && state.traffic;
-    if (!bag) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const pass = this._meteorPass;
-    if (pass) {
-      const rock = pass.rockId != null && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(pass.rockId) : null;
-      if (!rock || rock.alive === false) this._meteorPass = null;
-    }
-    if (!Number.isFinite(bag.nextMeteorPassAt)) {
-      bag.nextMeteorPassAt = now + this._meteorPassIntervalS();
-      return;
-    }
-    if (now < bag.nextMeteorPassAt) return;
-    bag.nextMeteorPassAt = now + this._meteorPassIntervalS();
-    if (this._meteorPass) return;
-    this._spawnPocketMeteor(state);
-  },
-
-  _meteorPassIntervalS() {
-    return METEOR_PASS_MEAN_INTERVAL_S * (0.6 + this._rng() * 0.8);
-  },
-
-  /**
    * The catalog's arrangement: one large rock on a straight chord across the pocket at 3-4x
    * traffic speed, entering and leaving at the speed-revealed band. Ballistic by physicsBody —
    * dynamic membership puts it on the movables/spatial lanes so radar, the despawn sweep and
@@ -941,17 +993,9 @@ export const trafficCausalChainOps = {
    * ordinary mining path owns the ore spray and the fracture debris.
    */
   _spawnPocketMeteor(state) {
-    const helpers = this.helpers;
-    const spawn = helpers && typeof helpers.spawnEntity === 'function' ? helpers.spawnEntity : null;
-    if (!state || !spawn) return null;
-    const player = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId) : null;
-    if (!player || player.alive === false || !player.pos) return null;
-    const list = state.entityList || [];
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (e && e.alive !== false && e.data && e.data.meteorPassage === true) return null;
-    }
+    const player = pocketSpawnPlayer(this, state, 'meteorPassage');
+    if (!player) return null;
+    const spawn = this.helpers.spawnEntity;
     const bearing = this._rng() * Math.PI * 2;
     const dirX = Math.cos(bearing);
     const dirZ = Math.sin(bearing);
@@ -1010,42 +1054,6 @@ export const trafficCausalChainOps = {
   },
 
   /**
-   * ev_debris_on_route cadence: one field per roll on a schedule that survives a Continue
-   * (same persisted-bag pattern as the meteor pass). The live-field record stays
-   * instance-local — a restored field re-derives the "one at a time" guard through the
-   * live-entity scan in _spawnPocketDebrisField.
-   */
-  _stepPocketDebrisField(dt, state) {
-    const bag = state && state.traffic;
-    if (!bag) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const field = this._debrisField;
-    if (field) {
-      let anyAlive = false;
-      const byId = state.entities && typeof state.entities.get === 'function' ? state.entities : null;
-      if (byId) {
-        for (let i = 0; i < field.pieceIds.length; i++) {
-          const piece = byId.get(field.pieceIds[i]);
-          if (piece && piece.alive !== false) { anyAlive = true; break; }
-        }
-      }
-      if (!anyAlive) this._debrisField = null;
-    }
-    if (!Number.isFinite(bag.nextDebrisFieldAt)) {
-      bag.nextDebrisFieldAt = now + this._debrisFieldIntervalS();
-      return;
-    }
-    if (now < bag.nextDebrisFieldAt) return;
-    bag.nextDebrisFieldAt = now + this._debrisFieldIntervalS();
-    if (this._debrisField) return;
-    this._spawnPocketDebrisField(state);
-  },
-
-  _debrisFieldIntervalS() {
-    return DEBRIS_FIELD_MEAN_INTERVAL_S * (0.6 + this._rng() * 0.8);
-  },
-
-  /**
    * The catalog's arrangement: 8-12 small pieces on parallel tracks entering at the pocket
    * edge on one shared slow vector — a ribbon crossing the player's route over about two
    * minutes, not a cloud parked on it. Every piece is a standard scrap pickup (collides,
@@ -1054,17 +1062,9 @@ export const trafficCausalChainOps = {
    * leaves the constellation early; the rest exit at the far edge under despawnAt.
    */
   _spawnPocketDebrisField(state) {
-    const helpers = this.helpers;
-    const spawn = helpers && typeof helpers.spawnEntity === 'function' ? helpers.spawnEntity : null;
-    if (!state || !spawn) return null;
-    const player = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId) : null;
-    if (!player || player.alive === false || !player.pos) return null;
-    const list = state.entityList || [];
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (e && e.alive !== false && e.data && e.data.debrisOnRoute === true) return null;
-    }
+    const player = pocketSpawnPlayer(this, state, 'debrisOnRoute');
+    if (!player) return null;
+    const spawn = this.helpers.spawnEntity;
     const bearing = this._rng() * Math.PI * 2;
     const dirX = Math.cos(bearing);
     const dirZ = Math.sin(bearing);
@@ -1116,36 +1116,6 @@ export const trafficCausalChainOps = {
   },
 
   /**
-   * ev_smuggler_dumps_cache cadence: one live cache per roll on a persisted clock (same
-   * saved-bag pattern as the meteor and debris field). The live record is instance-local;
-   * a restored cache re-derives the guard through the live-entity scan in
-   * _spawnSmugglerDeadDrop.
-   */
-  _stepSmugglerDeadDrop(dt, state) {
-    const bag = state && state.traffic;
-    if (!bag) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const cache = this._smugglerCache;
-    if (cache) {
-      const e = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(cache.cacheId) : null;
-      if (!e || e.alive === false) this._smugglerCache = null;
-    }
-    if (!Number.isFinite(bag.nextSmugglerCacheAt)) {
-      bag.nextSmugglerCacheAt = now + this._smugglerCacheIntervalS();
-      return;
-    }
-    if (now < bag.nextSmugglerCacheAt) return;
-    bag.nextSmugglerCacheAt = now + this._smugglerCacheIntervalS();
-    if (this._smugglerCache) return;
-    this._spawnSmugglerDeadDrop(state);
-  },
-
-  _smugglerCacheIntervalS() {
-    return SMUGGLER_CACHE_MEAN_INTERVAL_S * (0.6 + this._rng() * 0.8);
-  },
-
-  /**
    * The catalog's arrangement: the dead-drop lands BESIDE a landmark — a real rock off the
    * lane — where "catch it by silhouette occlusion or not at all" is honest geometry. The
    * cache is a standard cargo pickup carrying hot contraband (cmdty_stolen_goods legality
@@ -1155,17 +1125,10 @@ export const trafficCausalChainOps = {
    * the despawn sweep clears an unclaimed drop.
    */
   _spawnSmugglerDeadDrop(state) {
-    const helpers = this.helpers;
-    const spawn = helpers && typeof helpers.spawnEntity === 'function' ? helpers.spawnEntity : null;
-    if (!state || !spawn) return null;
-    const player = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId) : null;
-    if (!player || player.alive === false || !player.pos) return null;
+    const player = pocketSpawnPlayer(this, state, 'smugglerCache');
+    if (!player) return null;
+    const spawn = this.helpers.spawnEntity;
     const list = state.entityList || [];
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (e && e.alive !== false && e.data && e.data.smugglerCache === true) return null;
-    }
     // Landmark: a real pocket rock near the player's route — the catalog's "distinctive rock
     // marker away from lanes". Nearest qualifying asteroid inside the band wins; with no rock
     // in reach the drop still happens on a hashed bearing off the player's route (the
@@ -1225,42 +1188,6 @@ export const trafficCausalChainOps = {
   },
 
   /**
-   * ev_debris_stream_crossing cadence: one rake per roll on a persisted clock (the same
-   * saved-bag pattern as the meteor pass). The live-stream record is instance-local — a
-   * restored stream re-derives the "one at a time" guard through the live-entity scan in
-   * _spawnPocketDebrisStream.
-   */
-  _stepPocketDebrisStream(dt, state) {
-    const bag = state && state.traffic;
-    if (!bag) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const stream = this._debrisStream;
-    if (stream) {
-      let anyAlive = false;
-      const byId = state.entities && typeof state.entities.get === 'function' ? state.entities : null;
-      if (byId) {
-        for (let i = 0; i < stream.rockIds.length; i++) {
-          const rock = byId.get(stream.rockIds[i]);
-          if (rock && rock.alive !== false) { anyAlive = true; break; }
-        }
-      }
-      if (!anyAlive) this._debrisStream = null;
-    }
-    if (!Number.isFinite(bag.nextDebrisStreamAt)) {
-      bag.nextDebrisStreamAt = now + this._debrisStreamIntervalS();
-      return;
-    }
-    if (now < bag.nextDebrisStreamAt) return;
-    bag.nextDebrisStreamAt = now + this._debrisStreamIntervalS();
-    if (this._debrisStream) return;
-    this._spawnPocketDebrisStream(state);
-  },
-
-  _debrisStreamIntervalS() {
-    return DEBRIS_STREAM_MEAN_INTERVAL_S * (0.6 + this._rng() * 0.8);
-  },
-
-  /**
    * The catalog's arrangement: 8-10 small rocks on parallel vectors crossing the corridor
    * diagonally — a rake, not a cloud. Every rock is a real collidable dynamic body on the
    * shared ballistic heading (heading jitter ≤ ~4° keeps the ribbon parallel, spacing across
@@ -1270,17 +1197,9 @@ export const trafficCausalChainOps = {
    * through is the authored counter-play; the despawn sweep owns every exit.
    */
   _spawnPocketDebrisStream(state) {
-    const helpers = this.helpers;
-    const spawn = helpers && typeof helpers.spawnEntity === 'function' ? helpers.spawnEntity : null;
-    if (!state || !spawn) return null;
-    const player = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId) : null;
-    if (!player || player.alive === false || !player.pos) return null;
-    const list = state.entityList || [];
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (e && e.alive !== false && e.data && e.data.debrisStream === true) return null;
-    }
+    const player = pocketSpawnPlayer(this, state, 'debrisStream');
+    if (!player) return null;
+    const spawn = this.helpers.spawnEntity;
     const bearing = this._rng() * Math.PI * 2;
     const miss = (this._rng() - 0.5) * 2 * DEBRIS_STREAM_MISS_MAX_WU;
     const baseSpeed = DEBRIS_STREAM_SPEED_LO_WU_S
@@ -1349,35 +1268,6 @@ export const trafficCausalChainOps = {
   },
 
   /**
-   * CR-CHAIN hitch cadence: one shed per roll on a persisted clock. The pod is real owned
-   * freight (spawnJettisonedCargoPod caps and persists it); the live record only suppresses
-   * a second shed while the last hitch is still loose in the pocket.
-   */
-  _stepHitchShed(dt, state) {
-    const bag = state && state.traffic;
-    if (!bag) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const shed = this._hitchShed;
-    if (shed) {
-      const e = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(shed.podId) : null;
-      if (!e || e.alive === false) this._hitchShed = null;
-    }
-    if (!Number.isFinite(bag.nextHitchShedAt)) {
-      bag.nextHitchShedAt = now + this._hitchShedIntervalS();
-      return;
-    }
-    if (now < bag.nextHitchShedAt) return;
-    bag.nextHitchShedAt = now + this._hitchShedIntervalS();
-    if (this._hitchShed) return;
-    this._shedHaulerHitch(state);
-  },
-
-  _hitchShedIntervalS() {
-    return HITCH_SHED_MEAN_INTERVAL_S * (0.6 + this._rng() * 0.8);
-  },
-
-  /**
    * The braid: pick a loaded hauler actually under way (job-bound, above the drift line,
    * carrying manifest lines) and let one piece of its own freight slip off the stern. The
    * pod spawns behind the hull on the hauler's own velocity minus a small back-off, so it
@@ -1433,35 +1323,6 @@ export const trafficCausalChainOps = {
       return pod;
     }
     return null;
-  },
-
-  /**
-   * Volatile-slough cadence: one pressurized pod per roll on a persisted clock, and only
-   * while the last one is not still loose in the pocket. Rarer than the freight hitch —
-   * this is a hazard read, not a cargo beat.
-   */
-  _stepVolatileSlough(dt, state) {
-    const bag = state && state.traffic;
-    if (!bag) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const slough = this._volatileSlough;
-    if (slough) {
-      const e = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(slough.podId) : null;
-      if (!e || e.alive === false) this._volatileSlough = null;
-    }
-    if (!Number.isFinite(bag.nextVolatileSloughAt)) {
-      bag.nextVolatileSloughAt = now + this._volatileSloughIntervalS();
-      return;
-    }
-    if (now < bag.nextVolatileSloughAt) return;
-    bag.nextVolatileSloughAt = now + this._volatileSloughIntervalS();
-    if (this._volatileSlough) return;
-    this._sloughVolatilePod(state);
-  },
-
-  _volatileSloughIntervalS() {
-    return VOLATILE_SLOUGH_MEAN_INTERVAL_S * (0.6 + this._rng() * 0.8);
   },
 
   /**
@@ -1525,37 +1386,6 @@ export const trafficCausalChainOps = {
       return pod;
     }
     return null;
-  },
-
-  /**
-   * CR-FEED cadence + the chew. One live feed chunk at a time on a persisted clock. While
-   * a chunk is live the stepper also owns its last metres: it holds at the mouth rim
-   * through warning/calm and bursts on the machine's own surge tick, so the bite the
-   * player watches is the machine's authored rhythm, not the feed's arrival.
-   */
-  _stepBreakerFeed(dt, state) {
-    const bag = state && state.traffic;
-    if (!bag) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const feed = this._breakerFeed;
-    if (feed) {
-      const e = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(feed.chunkId) : null;
-      if (!e || e.alive === false) this._breakerFeed = null;
-      else this._driveBreakerFeed(e, feed, now, state);
-    }
-    if (!Number.isFinite(bag.nextBreakerFeedAt)) {
-      bag.nextBreakerFeedAt = now + this._breakerFeedIntervalS();
-      return;
-    }
-    if (now < bag.nextBreakerFeedAt) return;
-    bag.nextBreakerFeedAt = now + this._breakerFeedIntervalS();
-    if (this._breakerFeed) return;
-    this._spawnBreakerFeed(state);
-  },
-
-  _breakerFeedIntervalS() {
-    return BREAKER_FEED_MEAN_INTERVAL_S * (0.6 + this._rng() * 0.8);
   },
 
   /**
@@ -1722,7 +1552,7 @@ export const trafficCausalChainOps = {
       ? customsWeirForSector(sectorId) : null;
     if (!weir) {
       if (this._weirInside) this._weirInside.clear();
-      if (this._weirTill) this._weirTill.length = 0;
+      resetPocketEvents(this);
       return;
     }
     if (!this._weirInside) this._weirInside = new Set();
@@ -3135,20 +2965,7 @@ export const trafficCausalChainOps = {
         this.state.traffic.disruptedStationIds,
       ),
       ...(heliosFreightTallies.length ? { heliosFreightTallies } : {}),
-      ...(Number.isFinite(this.state.traffic.nextMeteorPassAt)
-        ? { nextMeteorPassAt: this.state.traffic.nextMeteorPassAt } : {}),
-      ...(Number.isFinite(this.state.traffic.nextDebrisFieldAt)
-        ? { nextDebrisFieldAt: this.state.traffic.nextDebrisFieldAt } : {}),
-      ...(Number.isFinite(this.state.traffic.nextSmugglerCacheAt)
-        ? { nextSmugglerCacheAt: this.state.traffic.nextSmugglerCacheAt } : {}),
-      ...(Number.isFinite(this.state.traffic.nextDebrisStreamAt)
-        ? { nextDebrisStreamAt: this.state.traffic.nextDebrisStreamAt } : {}),
-      ...(Number.isFinite(this.state.traffic.nextHitchShedAt)
-        ? { nextHitchShedAt: this.state.traffic.nextHitchShedAt } : {}),
-      ...(Number.isFinite(this.state.traffic.nextVolatileSloughAt)
-        ? { nextVolatileSloughAt: this.state.traffic.nextVolatileSloughAt } : {}),
-      ...(Number.isFinite(this.state.traffic.nextBreakerFeedAt)
-        ? { nextBreakerFeedAt: this.state.traffic.nextBreakerFeedAt } : {}),
+      ...pocketDeadlines(this.state.traffic),
     };
   },
 
@@ -3228,29 +3045,10 @@ export const trafficCausalChainOps = {
     if (tallies.length) this.state.traffic.heliosFreightTallies = tallies;
     else delete this.state.traffic.heliosFreightTallies;
     // The sky clock survives a Continue; a save without it re-rolls on the next step.
-    this.state.traffic.nextMeteorPassAt = validTrafficSave && Number.isFinite(data.nextMeteorPassAt)
-      ? data.nextMeteorPassAt : undefined;
-    this.state.traffic.nextDebrisFieldAt = validTrafficSave && Number.isFinite(data.nextDebrisFieldAt)
-      ? data.nextDebrisFieldAt : undefined;
-    this.state.traffic.nextSmugglerCacheAt = validTrafficSave && Number.isFinite(data.nextSmugglerCacheAt)
-      ? data.nextSmugglerCacheAt : undefined;
-    this.state.traffic.nextDebrisStreamAt = validTrafficSave && Number.isFinite(data.nextDebrisStreamAt)
-      ? data.nextDebrisStreamAt : undefined;
-    this.state.traffic.nextHitchShedAt = validTrafficSave && Number.isFinite(data.nextHitchShedAt)
-      ? data.nextHitchShedAt : undefined;
-    this.state.traffic.nextVolatileSloughAt = validTrafficSave && Number.isFinite(data.nextVolatileSloughAt)
-      ? data.nextVolatileSloughAt : undefined;
-    this.state.traffic.nextBreakerFeedAt = validTrafficSave && Number.isFinite(data.nextBreakerFeedAt)
-      ? data.nextBreakerFeedAt : undefined;
-    this._meteorPass = null;
-    this._debrisField = null;
-    this._smugglerCache = null;
-    this._debrisStream = null;
-    this._hitchShed = null;
-    this._volatileSlough = null;
-    this._breakerFeed = null;
-    if (this._weirInside) this._weirInside.clear();
-    if (this._weirTill) this._weirTill.length = 0;
+    for (const { deadline } of pocketClocks) {
+      this.state.traffic[deadline] = validTrafficSave && Number.isFinite(data[deadline]) ? data[deadline] : undefined;
+    }
+    resetPocketEvents(this);
   },
 
   newGame() {
@@ -3270,14 +3068,6 @@ export const trafficCausalChainOps = {
     this._resetCeresDisabledHaulerRuntime();
     this._invalidateCausalRunEpoch();
     this._restoreEpochPending = false;
-    this._meteorPass = null;
-    this._debrisField = null;
-    this._smugglerCache = null;
-    this._debrisStream = null;
-    this._hitchShed = null;
-    this._volatileSlough = null;
-    this._breakerFeed = null;
-    if (this._weirInside) this._weirInside.clear();
     if (this._weirTill) this._weirTill.length = 0;
     this._active = [];
     // Enter-dedupe stamps: sector-object identity already makes a stale match impossible,

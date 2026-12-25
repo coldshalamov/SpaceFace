@@ -24,8 +24,8 @@ import {
   recordFieldRegrowth, planUsedUpFieldOpportunity, recordNextFieldOpportunity,
   nextFieldOpportunityRecord, releaseNextFieldOpportunity,
 } from '../src/systems/fieldDepletion.js';
+import { EMPTY, makeBus } from './helpers/asteroidLogBus.mjs';
 
-const EMPTY = () => ({ type: 'empty', hp: 0, maxHp: 0, ore: null, hazard: false, tierReq: 1, hardness: 0 });
 const DIRT = () => ({ type: 'dirt', hp: 4, maxHp: 4, ore: null, hazard: false, tierReq: 1, hardness: 0.7 });
 const ROCK = (hp = 8) => ({ type: 'rock', hp, maxHp: hp, ore: null, hazard: false, tierReq: 1, hardness: 1.2 });
 
@@ -36,22 +36,6 @@ function makeField(fill) {
     for (let r = 0; r < 45; r++) field[c][r] = fill();
   }
   return field;
-}
-
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload);
-    },
-  };
 }
 
 function makeHarness() {

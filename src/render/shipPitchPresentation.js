@@ -3,6 +3,7 @@
 //
 // Massline UVP: when combat reports status_tumbling or drive-disabled, bank/pitch are driven by
 // pure tumble body language (multi-axis thrash) instead of thrust lean. Physics is not written here.
+import { finite } from '../core/math.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
   readControlLossPresentation,
@@ -551,8 +552,4 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
 
   if (anyActiveBodyLanguage) bumpPitchPresentationEpoch();
   return updated;
-}
-
-function finite(v, fb = 0) {
-  return Number.isFinite(v) ? v : fb;
 }

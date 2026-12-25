@@ -12,7 +12,7 @@ import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { insertDressingRow } from '../src/world/dressingTable.js';
 import { insertFarActor } from '../src/world/farActorTable.js';
 import {
-  collectMeshPresentationEntities,
+  collectMeshPresentationEntities, collectMeshPresentationEntitiesChunked,
   requestDecodeRunwayPromote,
 } from '../src/world/presentationSources.js';
 
@@ -65,6 +65,23 @@ function insertFar(state, id, x, z) {
 function ids(list) {
   return new Set(list.map((row) => row && row.id));
 }
+
+test('a paused scene retains its own rocks and traffic when another sector fills the cache', () => {
+  const first = boot(25).state;
+  const second = boot(26).state;
+  for (const [state, id] of [[first, 710], [second, 720]]) {
+    insertFar(state, id, 40, 0);
+    insertAsteroidFieldRock(state, { id: id + 1, pos: { x: 60, z: 0 }, radius: 8, mass: 120 });
+  }
+  const expected = collectMeshPresentationEntities(first).map(row => row.id);
+  assert.ok(expected.includes(710) && expected.includes(711));
+  const out = [];
+  const walk = collectMeshPresentationEntitiesChunked(first, out);
+  assert.equal(walk.next().done, false);
+  assert.ok(ids(collectMeshPresentationEntities(second)).has(720));
+  for (const _ of walk) { /* finish the first scene */ }
+  assert.deepEqual(out.map(row => row.id), expected);
+});
 
 test('mesh collect takes the prefetch circle, not the whole belt', () => {
   const { state, player } = boot();

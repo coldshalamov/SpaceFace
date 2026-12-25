@@ -30,6 +30,7 @@
 // heat/stage in their existing persistent entity envelope; ordinary ship heat/stage — seconds-lived,
 // escape-window-forgiving scalars — reset. No save version bump, no golden hash movement.
 
+import { finite } from '../core/math.js';
 import { PLANET_SITE, planetSitesForSector, classifyPlanetRegion, PLANET_REGION_RANK, ANVIL_SLING_WITNESS, anvilSlingWitnessPose, anvilOrchardFramePosition } from '../data/planets.js';
 import { SECTOR_ZONES } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
@@ -41,7 +42,8 @@ import { ORCHARD_GEOMETRY, orchardFrameBodySpec } from '../data/anvilOrchardBody
 import { createOrchardMotorState } from '../core/anvilOrchardNative.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
-import { beamRangeFor, isBeamTargetEligible } from './miningBeamTargetingRead.js';
+import { readPlayerOrchardFeed } from './orchardSocketProjection.js';
+export { readPlayerOrchardFeed };
 import { queryLane } from '../core/entityQuery.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { anvilWorkerRecordId } from './anvilWork.js';
@@ -61,34 +63,14 @@ export function consumePlayerOrchardFeedReceipt(receipt, state, player, frame, s
   return true;
 }
 
-// Public, bounded facts for the socket UI and the simulation gate. Native frame/body authority
-// remains with environmentalMachinery; this readout never grants a pod by itself.
-export function readPlayerOrchardFeed(state, frame, socket) {
-  const row = normalizeOrchardRecord(state?.sites?.anvilOrchard);
-  const slot = row?.sockets?.[socket], lot = slot?.lotId && row.lots.find(l => l.id === slot.lotId);
-  if (!row || !isOrchardFrame(frame) || row.frameStatus !== 'intact' || !slot) return { eligible: false, reason: 'frame-unavailable' };
-  if (row.sourceRemaining <= 0) return { eligible: false, reason: 'reserve-empty' };
-  const available = ['empty', 'delivered', 'lost'].includes(slot.status) && slot.operation === 'closed' && slot.progress === 0 && slot.cycle < ANVIL_ORCHARD.cyclesPerSocket;
-  const partial = slot.status === 'stowed' && slot.operation === 'closed' && slot.progress === 0 && slot.handoff === 'fixed' && lot?.contributor === 'player' && lot.units < ANVIL_ORCHARD.unitsPerPod;
-  if (!available && !partial) return { eligible: false, reason: slot.status === 'stowed' && lot?.contributor !== 'player' ? 'worker-pod' : 'socket-unavailable' };
-  if (orchardPhase(row, state.tick)?.phase !== 'calm') return { eligible: false, reason: 'wait-calm' };
-  const rt = state.planet, player = state.entities?.get?.(state.playerId);
-  if (state.mode !== 'flight' || state.world?.currentSectorId !== ANVIL_ORCHARD.sectorId
-    || state.entities?.get?.(frame.id) !== frame || !rt?.active || rt.siteId !== ANVIL_ORCHARD.planetId || !rt.center || !player || !player.pos || player.alive === false) return { eligible: false, reason: 'site-unavailable' };
-  if (!rt.player?.collectorOn) return { eligible: false, reason: 'open-scoop' };
-  const radius = Math.hypot(player.pos.x - rt.center.x, player.pos.z - rt.center.z);
-  if (!Number.isFinite(radius) || radius < PLANET_SITE.bands.danger || radius >= PLANET_SITE.bands.skim) return { eligible: false, reason: 'enter-skim' };
-  if (Math.hypot(player.vel?.x || 0, player.vel?.z || 0) < PLANET_SITE.harvest.minSpeed) return { eligible: false, reason: 'increase-speed' };
-  const range = beamRangeFor(player, state);
-  if (!Number.isFinite(range) || !isBeamTargetEligible(frame, state) || Math.hypot(player.pos.x-frame.pos.x, player.pos.z-frame.pos.z) > range + (frame.radius || 0)) return { eligible: false, reason: 'beam-reach' };
-  return { eligible: true, reason: null };
-}
-
-function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }
 function nowOf(state) { return Number.isFinite(state.simTime) ? state.simTime : state.tick / 60; }
 function boundLife(entity, id, generation) {
   return !!entity && entity.id === id && Number.isSafeInteger(generation) && generation > 0
     && occupantGenerationOf(entity) === generation;
+}
+
+function orchardLandmark(frame) {
+  return isOrchardFrame(frame) && frame.data.isLandmark === true && frame.data.worldSiteTargetable === true;
 }
 
 function defaultRuntime() {
@@ -256,7 +238,7 @@ export const planetRuntime = {
     // keep their existing authority, while this adapter admits one authored fixed landmark.
     if (site && rt.active && site.id === ANVIL_ORCHARD.planetId
       && sectorId === ANVIL_ORCHARD.sectorId) {
-      this._ensureOrchardFrame(state, rt, site);
+      this._ensureOrchardFrame(state, rt, site, true);
     }
 
     if (state.mode !== 'flight' || dt <= 0) { this._orchardFeedHeld = false; this._orchardFeedGesture = null; return; }
@@ -382,7 +364,7 @@ export const planetRuntime = {
     });
   },
 
-  _ensureOrchardFrame(state, rt, site) {
+  _ensureOrchardFrame(state, rt, site, placementOnly = false) {
     const machinery = this.registry?.get?.('environmentalMachinery');
     const worldOwner = this.registry?.get?.('world');
     const sites = state && state.sites;
@@ -407,14 +389,15 @@ export const planetRuntime = {
       } catch (_) { return null; }
     }
     if (!rowDescriptor || !('value' in rowDescriptor)) return null;
+    const resident = state.entities?.get?.(rt.orchardFrameId);
+    const placed = boundLife(resident, rt.orchardFrameId, rt.orchardFrameGeneration) && orchardLandmark(resident);
+    // A normal update only needs to place a missing landmark. An exact resident
+    // needs no placement and grants no custody. Any admission or explicit read
+    // still validates the entire finite ledger, including in-place changes.
+    if (placed && placementOnly) return;
     const row = normalizeOrchardRecord(rowDescriptor.value);
     if (!row || !orchardHistoryFitsTick(row, state.tick) || row.frameStatus !== 'intact') return null;
-
-    const resident = state.entities?.get?.(rt.orchardFrameId);
-    if (boundLife(resident, rt.orchardFrameId, rt.orchardFrameGeneration)
-      && resident.data?.worldRecordId === ORCHARD_GEOMETRY.worldRecordId
-      && isOrchardFrame(resident) && resident.data?.isLandmark === true
-      && resident.data?.worldSiteTargetable === true) return resident;
+    if (placed) return resident;
 
     // The world-record index is the existing residency lane. Reuse a live exact frame rather
     // than minting a second owner when save/load or sector residency already materialized it.
@@ -422,8 +405,7 @@ export const planetRuntime = {
     if (frame && (frame.alive === false
       || (typeof state.entities?.get === 'function' && state.entities.get(frame.id) !== frame))) frame = null;
     if (frame) {
-      if (!isOrchardFrame(frame) || frame.data?.isLandmark !== true
-        || frame.data?.worldSiteTargetable !== true) return null;
+      if (!orchardLandmark(frame)) return null;
       rt.orchardFrameId = frame.id;
       rt.orchardFrameGeneration = occupantGenerationOf(frame);
       return frame;
@@ -465,8 +447,7 @@ export const planetRuntime = {
         },
       });
     } catch (_) { return null; }
-    if (!frame || !isOrchardFrame(frame) || frame.data?.isLandmark !== true
-      || frame.data?.worldSiteTargetable !== true) return null;
+    if (!orchardLandmark(frame)) return null;
 
     // Register the already-spawned authored body through the existing world-record owner.
     // Persistent entity serialization remains the canonical body snapshot; this record is its
@@ -506,7 +487,7 @@ export const planetRuntime = {
 
   _tickShips(dt, state, rt, site) {
     const now = nowOf(state);
-    for (const rec of Object.values(rt.ships)) rec.collectorOn = false;
+    for (const id in rt.ships) rt.ships[id].collectorOn = false;
     const tel = rt.telemetry;
     tel.tracked = 0; tel.inBands = 0;
 
@@ -515,7 +496,7 @@ export const planetRuntime = {
     const player = state.entities.get(state.playerId);
     const candidates = this._queryOut;
     candidates.length = 0;
-    if (typeof queryRadius === 'function') queryRadius(rt.center, site.bands.influence, candidates);
+    if (typeof queryRadius === 'function') queryRadius(rt.center, site.bands.influence, candidates, 'craftAndPayloads');
 
     // Track the player always (if in influence) + the nearest ships, bounded.
     const seen = this._scratchIds;
@@ -535,7 +516,7 @@ export const planetRuntime = {
       && state.world?.currentSectorId === ANVIL_ORCHARD.sectorId) {
       for (const e of candidates) {
         if (pods >= ANVIL_ORCHARD.socketCount) break;
-        if (!e || seen.includes(e.id) || state.entities.get(e.id) !== e
+        if (e?.type !== 'payload' || seen.includes(e.id) || state.entities.get(e.id) !== e
           || !isOrchardPod(e) || !isDynamicPhysicsBodyEntity(e)) continue;
         const life = occupantGenerationOf(e);
         // A ready read observes the native world. Untouched cold cargo outside every
@@ -560,9 +541,8 @@ export const planetRuntime = {
     let tracked = 0;
     for (let i = 0; i < candidates.length && tracked < MAX_TRACKED_SHIPS - 1; i++) {
       const e = candidates[i];
-      if (!e || e.alive === false || e === player || state.entities.get(e.id) !== e) continue;
-      if (e.type !== 'ship' && e.type !== 'drone') continue;
-      if (!isDynamicPhysicsBodyEntity(e)) continue;
+      if (!e || (e.type !== 'ship' && e.type !== 'drone') || e === player || e.alive === false) continue;
+      if (state.entities.get(e.id) !== e || !isDynamicPhysicsBodyEntity(e)) continue;
       const life = occupantGenerationOf(e);
       const rec = rt.ships[e.id]?.occupantGeneration === life
         ? rt.ships[e.id] : (rt.ships[e.id] = newShipRecord(e));
@@ -886,29 +866,25 @@ export const planetRuntime = {
     // Retain only already-flown fractional yield, never heat or off-budget progress.
     // This transient carry deliberately resets on Continue/sector teardown, like the
     // pre-existing fractional accumulator; it is not inventory or a hidden whole-unit reserve.
-    const recordId = worker?.data?.worldRecordId;
-    const regionNow = worker?.pos && classifyPlanetRegion(site,
+    // Numeric ids recycle. Only touch the flag on the exact bound life.
+    if (!boundLife(worker, rt.witnessId, rt.witnessGeneration) || worker.data?.anvilSlingWitness !== true) {
+      rt.workerHarvestCarry = null;
+      return;
+    }
+    worker.data.stormshiftCollectorOn = false;
+    const { itinerary, worldRecordId: recordId } = worker.data;
+    if (worker.alive === false || !(worker.hull > 0) || itinerary?.kind !== 'anvil_work' || itinerary.phase !== 'collect') {
+      rt.workerHarvestCarry = null;
+      return;
+    }
+    const regionNow = worker.pos && classifyPlanetRegion(site,
       Math.hypot(worker.pos.x - rt.center.x, worker.pos.z - rt.center.z));
-    const carryEligible = boundLife(worker, rt.witnessId, rt.witnessGeneration)
-      && worker.alive !== false && worker.hull > 0
-      && worker.data?.anvilSlingWitness === true
-      && worker.data?.itinerary?.kind === 'anvil_work'
-      && worker.data.itinerary.role === 'collector' && worker.data.itinerary.phase === 'collect'
-      && typeof recordId === 'string' && recordId.length > 0
+    const carryEligible = itinerary.role === 'collector' && typeof recordId === 'string' && recordId.length > 0
       && (regionNow === 'skim' || regionNow === 'danger');
     const carry = rt.workerHarvestCarry;
     if (!carryEligible || (carry && (carry.id !== worker.id
-      || carry.generation !== occupantGenerationOf(worker)
+      || carry.generation !== rt.witnessGeneration
       || carry.recordId !== recordId || carry.siteId !== site.id))) rt.workerHarvestCarry = null;
-    // Numeric ids recycle during restore/residency. Validate the bound life before even
-    // clearing the presentation flag on what may now be a different occupant.
-    if (!boundLife(worker, rt.witnessId, rt.witnessGeneration)
-      || worker.data?.anvilSlingWitness !== true) return;
-    worker.data.stormshiftCollectorOn = false;
-    if (!worker || worker.alive === false || !(worker.hull > 0)
-      || worker.data?.anvilSlingWitness !== true
-      || worker.data?.itinerary?.kind !== 'anvil_work'
-      || worker.data.itinerary.phase !== 'collect') return;
     const rec = rt.ships[worker.id];
     if (!rec || !this._scratchIds.includes(worker.id)) return;
     const traffic = this.registry?.get?.('traffic');

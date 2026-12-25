@@ -47,8 +47,8 @@ import { activeFoundryHall } from './foundryHallRuntime.js';
 import { applySwarmRepair } from './swarmSupply.js';
 import { swarmPlacementIsClear } from './swarmSafety.js';
 import { buildSlotList, fits } from './ships.js';
-import { SHIPS } from '../data/ships.js';
-import { WEAPONS } from '../data/weapons.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { WEAPONS, WEAPON_BY_ID } from '../data/weapons.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import {
   SWARM_FLOOR_PAD_KIND,
@@ -107,8 +107,6 @@ const LIFT_CUE = 'sfx_dock_clunk';
 const SETTLE_CUE = 'sfx_dock_clunk';
 const FLOOR_GUN_NAME = 'Kinetic Turret';
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
 function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)

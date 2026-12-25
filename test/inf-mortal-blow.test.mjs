@@ -97,15 +97,15 @@ test('the mortal light severity sits between an ordinary hull hit and a shield t
 test('the live owner is wired: the damage handler reads the mortal blow and names its severity', () => {
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
   assert.match(vfx, /import \{ isMortalBlowContact, resolveMortalBlowPlan \} from '\.\/vfx\/mortalBlowRead\.js';/);
-  assert.match(vfx, /MORTAL BLOW — the strike that emptied the hull/);
+  assert.match(vfx, /const mortal = isMortalBlowContact\(p\);/);
   assert.match(
     vfx,
-    /if \(isMortalBlowContact\(p\)\) \{[\s\S]{0,1400}?_spawnProjectileTrailStreak/,
-    'the killing blow draws its blow-through streak',
+    /if \(reported\) \{[\s\S]{0,400}?_spawnProjectileTrailStreak/,
+    'a reported exit point draws the blow-through streak',
   );
   assert.match(
     vfx,
-    /severity: isMortalBlowContact\(p\) \? 'mortal' : 'hull'/,
+    /severity: mortal \? 'mortal' : 'hull'/,
     'the contact light wears the mortal severity on the killing strike only',
   );
 });

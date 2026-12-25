@@ -65,20 +65,13 @@ export function createPl181HotCargo() {
   return {
     name: 'plantsPl181',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._accum = 0;
       this._fallId = null;
       this._warnings = new WeakMap();
       this._lastRoasted = -Infinity;
       this._roastedDeliveries = 0;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('dock:docked', (p = {}) => this._onDocked(p));
       on('sector:exit', () => this._reset());
       on('save:loaded', () => this._reset());

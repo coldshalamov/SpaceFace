@@ -48,6 +48,7 @@ import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
 import { counted } from '../core/numberFormat.js';
+import { finiteXZ } from '../core/math.js';
 
 
 // ── THE LEDGER ───────────────────────────────────────────────────────────────
@@ -225,9 +226,6 @@ const BUYERS = Object.freeze([
 ]);
 
 // ── pure rules (module scope; the adapter below reads them per census) ────────
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
 
 // A log is what a scanner READ. Aftermath stamps a markerId on every wreck at
 // birth, so marker stamps alone never make a log (same gate as quillCopyable).

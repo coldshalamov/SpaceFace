@@ -10,7 +10,7 @@ import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { resolveCollisionProxyManifest, proxyOuterRadiusWu, proxyScaleFor } from '../data/collisionProxyManifests.js';
-import { articulatedColliderRadius } from '../core/articulatedColliderBounds.js';
+import { articulatedColliderRadius, colliderOuterReach } from '../core/articulatedColliderBounds.js';
 import { queryLane } from '../core/entityQuery.js';
 import { restoreLifetime } from '../matter/aggregateLifetime.js';
 import { trainingWheelsOn } from '../onboarding/trainingWheels.js';
@@ -67,89 +67,92 @@ function fracturePositions(state, registry, parent, pose, child, parentInertia) 
   const radius = Math.max(num(parent.radius) + num(child.radius), Math.SQRT2 * reach + gap);
   if (!Number.isFinite(reach) || !(reach > 0) || !Number.isFinite(radius)) return null;
   const origin = native?._frameOrigin || { x: 0, z: 0 };
-  const shape = native ? new native.RAPIER.Ball(reach + gap) : null;
   const childBody = resolvePhysicsBodySpec(child);
-  const peers = [];
-  const liveShapes = [];
+  const peers = [], shapes = [];
   const searchReach = radius + reach * 2 + gap;
-  let shapes = 0;
-  const entities = native ? new Set([...native.records.values()].map(r => r.entity).concat(state.entityList || [])) : state.entityList || [];
-  for (const entity of entities) {
-    if (entity === parent || entity.alive === false || entity.physicsBody === false || entity.collides === false) continue;
-    const record = native?.records.get(entity.id);
-    if (record?.entity === entity && record.body.isEnabled()) {
-      // Reach first: the distance gate reads only the body pose and its whole-record bound, so
-      // the per-collider native enable/sensor reads are paid for nearby peers alone. Scanning
-      // every collider in the world on each fracture made one split cost tens of milliseconds.
-      const at = record.body.translation();
-      if (Math.hypot(at.x + origin.x - pose.pos.x, at.z + origin.z - pose.pos.z) > searchReach + articulatedColliderRadius(record)) continue;
-      const colliders = record.colliders.filter(c => c.isEnabled() && !c.isSensor());
-      shapes += colliders.length;
-      // Fresh per-call geometry: the additional rejection must not trust a stale
-      // collector radius. Local offsets/rotations fit the compound sphere; skin
-      // is included even when the exact geometric query does not inflate by it.
-      // Collider.shape is itself a JS cache: native dimension setters do not
-      // refresh it. The pinned SDK's fromRaw reads geometry without that cache.
-      const raw = native.world.colliders.raw;
-      // Call-owned scratch for the fresh-geometry read below: entries are rebuilt per peer
-      // (fromRaw shapes must stay fresh), only the container is reused across peers in this
-      // search. articulatedColliderRadius consumes it immediately and retains nothing on
-      // the array itself (its collectorSweepRadius stamp lands on the fresh wrapper).
-      liveShapes.length = 0;
-      for (const collider of colliders) {
-        liveShapes.push({
-          shape: native.RAPIER.Shape.fromRaw(raw, collider.handle),
-          translationWrtParent: () => collider.translationWrtParent(),
-        });
-      }
-      let bound = articulatedColliderRadius({ colliders: liveShapes });
-      let skin = 0;
-      for (const collider of colliders) {
+  const scratch = {};
+  function admit(entity, record) {
+    if (entity === parent || entity.alive === false || entity.physicsBody === false || entity.collides === false) return true;
+    if (record?.body.isEnabled()) {
+      const at = native._batchIO?.translationInto
+        ? native._batchIO.translationInto(native.world, record.body.handle, scratch)
+        : record.body.translation();
+      if (Math.hypot(at.x + origin.x - pose.pos.x, at.z + origin.z - pose.pos.z) > searchReach + articulatedColliderRadius(record)) return true;
+      const first = shapes.length;
+      let bound = 0, skin = 0;
+      for (const collider of record.colliders) {
+        if (!collider.isEnabled() || collider.isSensor()) continue;
+        shapes.push(collider);
+        // Dimension setters can leave Collider.shape stale. Keep the native
+        // geometry read, without proxy wrappers or one closure per collider.
+        const fresh = native.RAPIER.Shape.fromRaw(native.world.colliders.raw, collider.handle);
+        bound = Math.max(bound, colliderOuterReach(collider, fresh));
         const value = collider.contactSkin?.();
-        if (!Number.isFinite(value) || value < 0) { bound = Infinity; break; }
-        skin = Math.max(skin, value);
+        skin = Number.isFinite(value) && value >= 0 ? Math.max(skin, value) : Infinity;
       }
-      bound += skin;
-      peers.push({ colliders, x: at.x, z: at.z, bound });
-    }
-    else {
+      peers.push({ first, end: shapes.length, x: at.x, z: at.z, extent: bound + 1e-4 + skin + Math.fround(reach + gap) });
+    } else {
       const spec = resolvePhysicsBodySpec(entity);
       if (spec && spec.material !== 'projectile' && spec.shape !== 'sensor') {
         const outer = fragmentReach(entity);
         if (Math.hypot(entity.pos.x - pose.pos.x, entity.pos.z - pose.pos.z) <= searchReach + outer) peers.push({ entity, reach: outer });
       }
     }
-    if (peers.length > 64 || shapes > 256) return null;
+    return peers.length <= 64 && shapes.length <= 256;
   }
-  // Keep the quartet symmetric: equal pieces retain the parent's center of mass and
-  // translational momentum. Search at most three local rings, never relocate terrain.
-  for (let ring = 0; ring < 3; ring++) for (let turn = 0; turn < 16; turn++) {
-    const distance = radius + ring * reach * 0.5;
-    // A larger represented inertia can absorb fracture energy. A smaller one would
-    // gain passive kinetic energy at conserved angular momentum: choose another ring.
-    if (pose.angVel && 4 * (childBody.inertiaY + childBody.mass * distance * distance) < parentInertia) continue;
-    const positions = [];
-    for (let i = 0; i < 4; i++) {
-      const angle = pose.rot + (i + 0.5) * Math.PI / 2 + turn * Math.PI / 32;
-      const pos = { x: pose.pos.x + Math.cos(angle) * distance, z: pose.pos.z + Math.sin(angle) * distance };
-      const at = { x: pos.x - origin.x, y: 0, z: pos.z - origin.z };
-      const x = Math.fround(at.x), z = Math.fround(at.z);
-      const blocked = peers.some(peer => {
-        if (!peer.colliders) return Math.hypot(pos.x - peer.entity.pos.x, pos.z - peer.entity.pos.z) <= reach + gap + peer.reach;
-        // Query inputs round to f32 at the native boundary. Keep a generous
-        // roundoff envelope in native-local coordinates, including large frames.
-        const extent = peer.bound + Math.fround(reach + gap);
-        const margin = 1e-4 + Math.max(Math.abs(x), Math.abs(z), Math.abs(peer.x), Math.abs(peer.z), extent) * 8 * 2 ** -23;
-        if (Number.isFinite(extent) && Number.isFinite(margin)
-            && Math.hypot(x - peer.x, z - peer.z) > extent + margin) return false;
-        return peer.colliders.some(c => c.contactShape(shape, at, { x: 0, y: 0, z: 0, w: 1 }, 0)?.distance <= 0);
-      });
-      if (blocked || positions.some(p => Math.hypot(p.x - pos.x, p.z - pos.z) <= 2 * reach + gap)) break;
-      positions.push(pos);
+  // The native map includes solid cover absent from entityList. Its identity
+  // lookup also distinguishes a new occupant waiting on its first body mint.
+  if (native) for (const record of native.records.values()) {
+    if (!admit(record.entity, record)) return null;
+  }
+  for (const entity of state.entityList || []) {
+    if (native?.records.get(entity.id)?.entity !== entity && !admit(entity, null)) return null;
+  }
+
+  const probe = native?._batchIO?.ballProbe?.(native.world, reach + gap);
+  const shape = native && !probe ? new native.RAPIER.Ball(reach + gap) : null;
+  const rotation = { x: 0, y: 0, z: 0, w: 1 };
+  const at = { x: 0, y: 0, z: 0 };
+  // Reuse one quartet for rejected placements. The winning positions belong
+  // to the children and never become shared scratch across fracture events.
+  const positions = [{}, {}, {}, {}];
+  try {
+    for (let ring = 0; ring < 3; ring++) {
+      const distance = radius + ring * reach * 0.5;
+      // A smaller represented inertia would gain energy at conserved momentum.
+      if (pose.angVel && 4 * (childBody.inertiaY + childBody.mass * distance * distance) < parentInertia) continue;
+      turn: for (let turn = 0; turn < 16; turn++) {
+        for (let i = 0; i < 4; i++) {
+          const angle = pose.rot + (i + 0.5) * Math.PI / 2 + turn * Math.PI / 32;
+          const pos = positions[i];
+          pos.x = pose.pos.x + Math.cos(angle) * distance;
+          pos.z = pose.pos.z + Math.sin(angle) * distance;
+          at.x = pos.x - origin.x;
+          at.z = pos.z - origin.z;
+          const x = Math.fround(at.x), z = Math.fround(at.z);
+          for (const peer of peers) {
+            if (peer.entity) {
+              if (Math.hypot(pos.x - peer.entity.pos.x, pos.z - peer.entity.pos.z) <= reach + gap + peer.reach) continue turn;
+              continue;
+            }
+            // Keep the f32 envelope in native-local coordinates, even in large frames.
+            const margin = 1e-4 + Math.max(Math.abs(x), Math.abs(z), Math.abs(peer.x), Math.abs(peer.z), peer.extent) * 8 * 2 ** -23;
+            if (Number.isFinite(peer.extent) && Number.isFinite(margin)
+              && Math.hypot(x - peer.x, z - peer.z) > peer.extent + margin) continue;
+            for (let j = peer.first; j < peer.end; j++) {
+              const c = shapes[j];
+              if (probe ? probe.touches(c, at) : c.contactShape(shape, at, rotation, 0)?.distance <= 0) continue turn;
+            }
+          }
+          for (let j = 0; j < i; j++) {
+            if (Math.hypot(positions[j].x - pos.x, positions[j].z - pos.z) <= 2 * reach + gap) continue turn;
+          }
+        }
+        return positions;
+      }
     }
-    if (positions.length === 4) return positions;
-  }
-  return null;
+    return null;
+  } finally { probe?.free(); }
 }
 
 const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));

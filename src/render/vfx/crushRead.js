@@ -24,6 +24,8 @@
 // Sprites spawn through vfx.js's normal admission and its flash accessibility pass; no new
 // pool, no clock, no randomness — the fan is fixed off the contact bearing.
 
+import { clamp01 } from '../../core/math.js';
+
 /** Sprite admission priority — combat band, below the break/detonation reads. */
 export const CRUSH_PRIORITY = 0.65;
 
@@ -32,10 +34,6 @@ export const CRUSH_SPEED_FLOOR_WU = 20;
 export const CRUSH_SPEED_FULL_WU = 80;
 
 const CRUSH_RGB = Object.freeze([0.74, 0.85, 1.0]);   // the collision row's pale steel
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 function css(rgb) {
   const c = (v) => Math.round(clamp01(Number(v) || 0) * 255);

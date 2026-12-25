@@ -10,6 +10,8 @@
 
 import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan } from '../../world/livingWorldViews.js';
 import { getEngineProfileBase } from '../vfxProfiles.js';
+import { isCeresWorkfleetPropulsion } from '../ceresWorkfleetVisuals.js';
+import { TABLE_TRAIL_TIER } from '../tabletopPolicy.js';
 import { resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
 import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
 import {
@@ -18,6 +20,7 @@ import {
 } from '../thruster/bodySockets.js';
 
 const PLUME_SOCKET_CAPACITY = 4;
+const COLD_DRIVE = Object.freeze({ drive: 0, throttle: 0, speed: 0, boost: 0, reverse: 0, retroOnly: false });
 const RCS_ROLE_KEYS = Object.freeze([
   BODY_SOCKET_ROLES.RCS_BOW_PORT,
   BODY_SOCKET_ROLES.RCS_BOW_STARBOARD,
@@ -27,19 +30,14 @@ const RCS_ROLE_KEYS = Object.freeze([
   BODY_SOCKET_ROLES.RETRO_STARBOARD,
 ]);
 
-function newPose(addAxes = true) {
-  const pose = { present: false, x: 0, y: 0, z: 0 };
-  if (addAxes) { pose.ax = 1; pose.ay = 0; pose.az = 0; }
-  return pose;
-}
-
-function newPlumePose() {
-  return { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
+function newPose() {
+  return { present: false, x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 };
 }
 
 const presentedRow = {
   get plume() {
     if (this.plumeFrame !== this.seen) {
+      this._plume ??= { count: 0, poses: [], local: { x: 0, z: 0 } };
       readPlumeSockets(this.host, this, this.entity);
       this.plumeFrame = this.seen;
     }
@@ -47,27 +45,40 @@ const presentedRow = {
   },
   get wake() {
     if (this.wakeFrame !== this.seen) {
+      this._wake ??= newPose();
       readWakeSocket(this.host, this, this.entity);
       this.wakeFrame = this.seen;
     }
     return this._wake;
   },
-  get rcs() {
-    if (this.rcsFrame !== this.seen) {
-      readRcsSockets(this.host, this, this.entity);
-      this.rcsFrame = this.seen;
+  // RCS and brake writers ask only for the roles that actually fire.
+  controlPose(role) {
+    const controls = this._rcs ??= {};
+    const pose = controls[role] ??= newPose();
+    if (pose.seen !== this.seen) {
+      readControlSocket(this, role, pose);
+      pose.seen = this.seen;
     }
+    return pose;
+  },
+  get rcs() {
+    for (const role of RCS_ROLE_KEYS) this.controlPose(role);
     return this._rcs;
   },
 };
 
+function newDriveScratch() {
+  return {
+    actuators: undefined,
+    actuatorScratch: { main: 0, reverse: 0, lateral: 0, yaw: 0 },
+    pull: { active: false, pullX: 0, pullZ: 0, strength: 0, source: 'none' },
+    fightingPull: false, drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
+    cruise: 0, reverse: 0, retroOnly: false, brake: 0, simTime: 0, hullFrac: 1,
+    paceStretch: 1, trailScale: 1, dashFired: false,
+  };
+}
+
 function newRow(host) {
-  const rcsPoses = {};
-  for (let i = 0; i < RCS_ROLE_KEYS.length; i++) {
-    const pose = newPose();
-    pose.retroIris = undefined;
-    rcsPoses[RCS_ROLE_KEYS[i]] = pose;
-  }
   return {
     __proto__: presentedRow, host,
     id: null,
@@ -81,28 +92,19 @@ function newRow(host) {
     radius: 0,
     throttle: 0,
     driveValue: 0,
-    drive: {
-      fightingPull: false, drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
-      cruise: 0, reverse: 0, retroOnly: false, brake: 0, simTime: 0, hullFrac: 1,
-      paceStretch: 1, trailScale: 1, dashFired: false,
-    },
+    trailTier: null,
+    propulsionVisible: undefined,
+    drive: null,
+    driveScratch: null,
+    workfleet: false,
     look: null,
     profileId: 'engine_ion_small',
     engineHex: '#88AAFF',
     activity: false,
     trailWork: false,
     damaged: false,
-    _plume: {
-      count: 0,
-      poses: Array.from({ length: PLUME_SOCKET_CAPACITY }, newPlumePose),
-      view: [],
-    },
-    _wake: newPose(),
-    _rcs: rcsPoses,
+    _plume: null, _wake: null, _rcs: null, _rcsOrigin: null, _rcsAxis: null,
     damage: [],
-    _localScratch: { x: 0, z: 0 },
-    _rcsOrigin: [0, 0, 0],
-    _rcsAxis: [1, 0, 0],
   };
 }
 
@@ -112,13 +114,14 @@ export function createPresentedSockets() {
   const spare = [];
   const table = {
     frame: -1,
-    memberEpoch: 0,
     rows,
     count: 0,
     byId, spare,
     anyThrusting: false,
     anyTrailWork: false,
     anyPlayerShip: false,
+    damagedHulls: [],
+    fleetRows: [], ribbonRows: [], trailRows: [], skippedTrails: 0,
     damageRows: [],
     damageCount: 0,
     builds: 0,
@@ -129,6 +132,9 @@ export function createPresentedSockets() {
       table.anyThrusting = false;
       table.anyTrailWork = false;
       table.anyPlayerShip = false;
+      table.damagedHulls.length = 0;
+      table.fleetRows.length = table.ribbonRows.length = table.trailRows.length = 0;
+      table.skippedTrails = 0;
       table.damageRows.length = 0;
       table.damageCount = 0;
       for (const row of byId.values()) {
@@ -136,7 +142,6 @@ export function createPresentedSockets() {
         row.look = null;
       }
       byId.clear();
-      table.memberEpoch++;
     },
   };
   return table;
@@ -205,12 +210,9 @@ function readPlumeSockets(host, row, entity) {
   const view = queried ? null : (source && source.view);
   const count = Math.min(PLUME_SOCKET_CAPACITY, Math.max(1, authored ? authored.length : 0));
   row._plume.count = count;
-  const viewList = row._plume.view;
-  viewList.length = count;
-  const local = row._localScratch;
+  const local = row._plume.local;
   for (let i = 0; i < count; i++) {
-    const out = row._plume.poses[i];
-    viewList[i] = out;
+    const out = row._plume.poses[i] ??= newPose();
     let pose = null;
     if (authored && authored[i] && typeof host._trailSocketPoseFromObject === 'function') {
       pose = host._trailSocketPoseFromObject(authored[i], view);
@@ -265,40 +267,24 @@ function readWakeSocket(host, row, entity) {
   wake.angle = pose.angle;
 }
 
-function readRcsSockets(host, row, entity) {
-  let legacyCache = null;
-  let legacyRead = false;
-  const origin = row._rcsOrigin;
-  const axis = row._rcsAxis;
-  for (let i = 0; i < RCS_ROLE_KEYS.length; i++) {
-    const role = RCS_ROLE_KEYS[i];
-    const pose = row._rcs[role];
-    // An empty reply is authoritative. Only an unavailable query can
-    // fall back to a mesh (instanced hulls need not own one).
-    const list = host._queryBodySockets?.(entity, role);
-    let socket = list?.[0] ?? null;
-    if (list == null) {
-      if (!legacyRead) {
-        legacyRead = true;
-        legacyCache = typeof host._rcsSocketObjects === 'function' ? host._rcsSocketObjects(entity) : null;
-      }
-      const key = LEGACY_RCS_SOCKET_KEY[role];
-      socket = (key && legacyCache && legacyCache[key]) || null;
-    }
-    pose.present = false;
-    if (!socket) continue;
-    const view = socket.isBodySocketPose === true ? null : (entity && entity.view);
-    if (role === 'retro-port' || role === 'retro-starboard') {
-      if (typeof host._writeRetroSocketPose !== 'function') continue;
-      pose.present = !!host._writeRetroSocketPose(socket, pose, view);
-    } else {
-      if (typeof host._writeRcsSocketPose !== 'function') continue;
-      if (host._writeRcsSocketPose(socket, origin, axis, view)) {
-        pose.present = true;
-        pose.x = origin[0]; pose.y = origin[1]; pose.z = origin[2];
-        pose.ax = axis[0]; pose.ay = axis[1]; pose.az = axis[2];
-      }
-    }
+function readControlSocket(row, role, pose) {
+  const { host, entity } = row;
+  // Empty is authoritative. Only unavailable queries fall back to a mesh.
+  const list = host._queryBodySockets?.(entity, role);
+  const socket = list == null ? host._rcsSocketObjects?.(entity)?.[LEGACY_RCS_SOCKET_KEY[role]] : list[0];
+  pose.present = false;
+  if (!socket) return;
+  const view = socket.isBodySocketPose === true ? null : entity?.view;
+  if (role === BODY_SOCKET_ROLES.RETRO_PORT || role === BODY_SOCKET_ROLES.RETRO_STARBOARD) {
+    pose.present = !!host._writeRetroSocketPose?.(socket, pose, view);
+    return;
+  }
+  const origin = row._rcsOrigin ??= [0, 0, 0];
+  const axis = row._rcsAxis ??= [1, 0, 0];
+  if (host._writeRcsSocketPose?.(socket, origin, axis, view)) {
+    pose.present = true;
+    pose.x = origin[0]; pose.y = origin[1]; pose.z = origin[2];
+    pose.ax = axis[0]; pose.ay = axis[1]; pose.az = axis[2];
   }
 }
 
@@ -315,8 +301,8 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
   table.anyPlayerShip = false;
   const rows = table.rows;
   const buildSerial = table.builds;
-  let membershipChanged = false;
-  rows.length = 0;
+  const context = host._trailContextScratch ? host._trailContext() : null;
+  let count = 0, damaged = 0, fleet = 0, ribbons = 0, trails = 0, skipped = 0;
 
   const list = state.entityList ? indexedShipLikeScan(state) : indexedShipLikeOrEntitiesScan(state);
   for (const e of list) {
@@ -324,21 +310,20 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
     const id = e.id != null ? e.id : null;
     if (id == null) continue;
     const life = e.occupantGeneration ?? 0;
-    let row = table.byId.get(id);
+    // Reuse the ordered prefix when membership is stable. The map remains
+    // authoritative for a displaced row, a birth or a reordering.
+    let row = rows[count];
+    if (row?.id !== id) row = table.byId.get(id);
     if (!row) {
       row = table.spare.pop() || newRow(host);
       row.id = id;
       table.byId.set(id, row);
-      membershipChanged = true;
     }
     if (row.entity !== e || row.life !== life) {
       row.entity = e;
       row.life = life;
-      row.damage.length = 0;
       row.look = null;
-      membershipChanged = true;
     }
-    if (row.alive === false) membershipChanged = true;
     row.alive = true;
     row.seen = buildSerial;
     row.damage.length = 0;
@@ -347,7 +332,33 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
     row.z = e.pos && Number.isFinite(e.pos.z) ? e.pos.z : 0;
     row.rot = Number.isFinite(e.rot) ? e.rot : 0;
     row.radius = Number.isFinite(e.radius) ? e.radius : 0;
-    const drive = host._engineDriveFor(e, row.drive);
+    rows[count++] = row;
+    row.damaged = !!(e.hullMax && Number.isFinite(e.hull) && e.hull < e.hullMax);
+    if (row.damaged) table.damagedHulls[damaged++] = row;
+    row.propulsionVisible = undefined;
+    row.trailTier = context ? host._trailTierFor(e, context) : TABLE_TRAIL_TIER.NORMAL;
+    // Preserve encounter order, including releases before a later strip can
+    // take the slot. Even a docked or off-table large hull may owe a release.
+    const flying = e.alive && !e.flags?.docked;
+    const inRange = row.trailTier !== TABLE_TRAIL_TIER.SKIP;
+    if (e.alive && (row.player || row.radius >= 22)) table.ribbonRows[ribbons++] = row;
+    if (flying && !inRange) skipped++;
+    // Keep the damage and lifetime row even when there is no propulsion
+    // consumer. A mounted off-table hull can still cast engine wash. A
+    // pending dash must be consumed in the same order as a normal frame.
+    if (!inRange && !e.mesh && !host._plumeDashPending) {
+      row.workfleet = false;
+      row.drive = COLD_DRIVE;
+      row.throttle = row.driveValue = 0;
+      row.activity = row.trailWork = false;
+      row.propulsionVisible = false;
+      row.look = row.profileId = row.engineHex = null;
+      continue;
+    }
+    row.workfleet = isCeresWorkfleetPropulsion(e);
+    if (flying && inRange && e.type === 'ship' && !row.workfleet) table.fleetRows[fleet++] = row;
+    row.driveScratch ??= newDriveScratch();
+    const drive = host._engineDriveFor(e, row.driveScratch, row.workfleet);
     row.drive = drive;
     row.driveValue = drive.drive || 0;
     row.throttle = drive.throttle || 0;
@@ -366,36 +377,40 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
       if (e.flags && e.flags.boosting) activity = true;
     }
     if (!activity) {
-      const actuators = typeof host._actuatorsFor === 'function' ? host._actuatorsFor(e) : null;
+      const actuators = drive.actuators === undefined ? host._actuatorsFor?.(e) : drive.actuators;
       if (actuators && (Math.abs(actuators.lateral || 0) > 0.001
         || Math.abs(actuators.yaw || 0) > 0.001 || (actuators.reverse || 0) > 0.001)
         || (actuators && (actuators.main || 0) > 0.03)) activity = true;
     }
     row.activity = activity;
-    row.damaged = !!(e.hullMax && Number.isFinite(e.hull) && e.hull < e.hullMax);
     const braking = !!(drive.retroOnly || (drive.reverse || 0) > 0.05);
     row.trailWork = drive.drive >= 0.055 || braking
       || (row.damaged && e.hullMax > 0 && Number.isFinite(e.hull));
-    table.anyThrusting = table.anyThrusting || activity;
+    if (flying && inRange && row.trailWork) table.trailRows[trails++] = row;
+    if (activity && !row.workfleet) table.anyThrusting = true;
     table.anyTrailWork = table.anyTrailWork || row.trailWork;
     if (row.player) table.anyPlayerShip = true;
-
-    rows.push(row);
   }
-  table.count = rows.length;
+  table.count = rows.length = count;
+  table.damagedHulls.length = damaged;
+  table.trailRows.length = trails;
+  table.fleetRows.length = fleet;
+  table.ribbonRows.length = ribbons;
+  table.skippedTrails = skipped;
 
-  // Retire rows that were not live this frame. Their objects stay in the pool for reuse.
-  for (const [id, row] of table.byId) {
-    if (row.seen === buildSerial) continue;
-    row.alive = false;
-    row.entity = null;
-    row.look = null;
-    row.damage.length = 0;
-    table.byId.delete(id);
-    table.spare.push(row);
-    membershipChanged = true;
+  // The map contains the union of the previous and current unique ids.
+  // Only a retirement can leave it larger than the dense live prefix.
+  if (table.byId.size > count) {
+    for (const row of table.byId.values()) {
+      if (row.seen === buildSerial) continue;
+      row.alive = false;
+      row.entity = null;
+      row.look = null;
+      row.damage.length = 0;
+      table.byId.delete(row.id);
+      table.spare.push(row);
+    }
   }
-  if (membershipChanged) table.memberEpoch++;
 
   if (typeof host._collectPresentedDamageSockets === 'function') {
     host._collectPresentedDamageSockets(table, dt);

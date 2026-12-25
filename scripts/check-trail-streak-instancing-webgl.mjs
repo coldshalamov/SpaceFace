@@ -34,9 +34,6 @@ try {
     const {
       createRibbonTrail,
       createRibbonTrailBatch,
-      initTrailStreakPool,
-      updateTrailStreakInstance,
-      commitTrailStreakInstances,
     } = await import('/src/render/engineTrailSurfaces.js');
     const {
       commitInstancedSpriteBuckets,
@@ -57,7 +54,7 @@ try {
     camera.updateMatrixWorld(true);
 
     const structuralSalvo = createVfxPrecompileSalvo();
-    const staged = structuralSalvo.getObjectByName('SF_Precompile_TrailStreak');
+    const staged = structuralSalvo.getObjectByName('SF_Precompile_SF_VFX_gpu_streak_sprite_instances');
     const stagedSeams = structuralSalvo.getObjectByName('SF_Precompile_SeamMarkers');
     await precompileGlobalPipelines(renderer, scene, camera, {
       video: { particleQuality: 'high' },
@@ -71,35 +68,6 @@ try {
     }
 
     const dynamicBuffers = createDynamicBufferCoordinator(scene);
-    const pool = initTrailStreakPool(scene, 96);
-    updateTrailStreakInstance(pool, 0, {
-      x: 0, y: 0, z: 0, vx: 1, vz: 0,
-      width: 5, length: 12, opacity: 1,
-      color: { r: 1, g: 0.6, b: 0.2 },
-    });
-    commitTrailStreakInstances(pool, 1, { scroll: 0.17, time: 0.8 });
-    renderer.clear();
-    let epoch = dynamicBuffers.arm();
-    try {
-      renderer.render(scene, camera);
-    } finally {
-      dynamicBuffers.disarm(epoch);
-    }
-
-    updateTrailStreakInstance(pool, 0, {
-      x: 1, y: 0, z: 0, vx: 1, vz: 0,
-      width: 5, length: 12, opacity: 0.9,
-      color: { r: 1, g: 0.5, b: 0.2 },
-    });
-    commitTrailStreakInstances(pool, 1, { scroll: 0.2, time: 1.0 });
-    epoch = dynamicBuffers.arm();
-    try {
-      renderer.render(scene, camera);
-    } finally {
-      dynamicBuffers.disarm(epoch);
-    }
-
-    const programsAfterFirstLiveTrail = renderer.info.programs.length;
     const liveSeams = createSeamMarkerPipelineMesh({ visibleInstances: 1 }).mesh;
     scene.add(liveSeams);
     renderer.render(scene, camera);
@@ -140,7 +108,7 @@ try {
       x: 1, y: 0.5, z: 0, scale: 2, opacity: 0.5, roll: 0, r: 0.4, g: 0.4, b: 0.4,
     });
     commitInstancedSpriteBuckets(sprites);
-    epoch = dynamicBuffers.arm();
+    const epoch = dynamicBuffers.arm();
     try {
       renderer.render(scene, camera);
     } finally {
@@ -148,14 +116,8 @@ try {
     }
     const programsAfterFirstLiveSprites = renderer.info.programs.length;
     const gl = renderer.getContext();
-    const requiredTrailAttributes = ['instanceMatrix', 'aTrailColor', 'aTrailOpacity'];
     // Three's private material.currentProgram pointer can be transiently absent even after a
     // successful draw. The renderer program cache is the durable linked-program evidence.
-    const activeAttributes = findLinkedProgramActiveAttributes(
-      gl,
-      renderer.info.programs,
-      requiredTrailAttributes,
-    );
     const batchAttributes = findLinkedProgramActiveAttributes(
       gl,
       renderer.info.programs,
@@ -201,49 +163,37 @@ try {
         || Math.abs(batchPixels[i + 3] - soloPixels[i + 3]) > 4) divergentPixels++;
     }
     const glError = gl.getError();
-    const dynamicDiagnostics = dynamicBuffers.getDiagnostics().owners[0];
 
     target.dispose();
     renderer.dispose();
     return {
       stagedIsInstancedMesh: !!(staged && staged.isInstancedMesh),
       stagedCount: staged && staged.count,
-      stagedColorAttribute: !!(staged && staged.geometry.getAttribute('aTrailColor')),
-      stagedOpacityAttribute: !!(staged && staged.geometry.getAttribute('aTrailOpacity')),
       stagedSeamIsInstancedMesh: !!(stagedSeams && stagedSeams.isInstancedMesh),
       stagedSeamCount: stagedSeams && stagedSeams.count,
       programsAfterPrecompile,
       retainedPipelines,
-      programsAfterFirstLiveTrail,
       programsAfterFirstLiveSeam,
       programsAfterFirstLiveRibbon,
       programsAfterFirstLiveRibbonBatch,
       programsAfterFirstLiveSprites,
-      activeAttributes,
       batchAttributes,
       ribbonBatchDivergentPixels: divergentPixels,
       ribbonBatchLitPixels: batchLit,
       litPixels,
       glError,
-      dynamicForceFullUploads: dynamicDiagnostics.forceFullUploads,
-      dynamicPartialUploads: dynamicDiagnostics.partialUploads,
-      dynamicAcknowledgements: dynamicDiagnostics.acknowledgements,
     };
   });
 
   assert.equal(report.stagedIsInstancedMesh, true,
-    'precompile WebGL scene must contain the live InstancedMesh');
+    'precompile WebGL scene must contain the GPU streak InstancedMesh');
   assert.equal(report.stagedCount, 1, 'precompile must compile one initialized trail instance');
-  assert.equal(report.stagedColorAttribute, true);
-  assert.equal(report.stagedOpacityAttribute, true);
   assert.equal(report.stagedSeamIsInstancedMesh, true,
     'precompile WebGL scene must contain the exact seam-marker InstancedMesh');
   assert.equal(report.stagedSeamCount, 1,
     'precompile must compile one initialized seam-marker instance');
   assert(report.retainedPipelines.includes('vfx-salvo'),
     'the production precompile lifecycle must retain the off-scene VFX material owners');
-  assert.equal(report.programsAfterFirstLiveTrail, report.programsAfterPrecompile,
-    'the first live trail must reuse the precompiled program');
   assert.equal(report.programsAfterFirstLiveSeam, report.programsAfterPrecompile,
     'the first nearby asteroid seam must reuse the precompiled program');
   assert.equal(report.programsAfterFirstLiveRibbon, report.programsAfterPrecompile,
@@ -262,18 +212,8 @@ try {
     `${report.ribbonBatchDivergentPixels} divergent pixels`);
   assert.equal(report.programsAfterFirstLiveSprites, report.programsAfterPrecompile,
     'the first pooled glow/smoke sprites must reuse retained precompiled programs');
-  for (const name of ['instanceMatrix', 'aTrailColor', 'aTrailOpacity']) {
-    assert(report.activeAttributes.includes(name),
-      `linked WebGL trail program must consume ${name}; active=${report.activeAttributes.join(',')}`);
-  }
-  assert(report.litPixels > 0, 'the instanced trail must produce visible render-target pixels');
-  assert.equal(report.glError, 0, 'instanced trail draw must complete without a WebGL error');
-  assert.equal(report.dynamicForceFullUploads, 3,
-    'first processing must publish the complete matrix/color/opacity generation');
-  assert.equal(report.dynamicPartialUploads, 3,
-    'the next draw must publish one packed prefix per changed trail attribute');
-  assert.equal(report.dynamicAcknowledgements, 6,
-    'Three upload callbacks must acknowledge both trail generations');
+  assert(report.litPixels > 0, 'the pooled sprites must produce visible render-target pixels');
+  assert.equal(report.glError, 0, 'the draws must complete without a WebGL error');
 
   console.log('trail-streak-instancing-webgl PASS', JSON.stringify(report));
 } finally {

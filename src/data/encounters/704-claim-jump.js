@@ -11,6 +11,7 @@
 // Killing the saboteur picks the miners' side; killing a miner picks the betrayer's.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { faction as DMC } from '../factions/dmc.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 704;
 export const trigger = deepFreeze({
@@ -34,14 +35,6 @@ const FLING_WU = Math.max(100, Number(CFG.chargeFlingWu) || 700);
 const CHARGE_FLIGHT_S = Math.max(4, Number(CFG.chargeFlightS) || 14);
 const BLAST_WU = 46;             // the charge is "on" the keystone inside this
 const DEADLINE_S = 120;
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 export const runtime = Object.freeze({
   fire(d, live, state) {
@@ -150,12 +143,12 @@ export const runtime = Object.freeze({
     if ((name === 'entityGone' || name === 'squadKill') && payload) {
       if (payload.id === rec.saboteurId) {
         d.rep('faction_dmc', 3, 'claim_jump_saboteur_downed');
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'saboteur_downed', { speak: true });
       }
       if (rec.minerIds.includes(payload.id) && payload.byPlayer === true) {
         d.rep('faction_dmc', -4, 'claim_jump_miner_downed');
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'side_picked', { speak: true });
       }
     }
@@ -179,14 +172,14 @@ export const runtime = Object.freeze({
         rec.braceS += dt;
         if (rec.braceS >= BRACE_HOLD_S) {
           d.rep('faction_dmc', 4, 'claim_jump_shaft_braced');
-          releaseCast(live);
+          releaseSquadToWorld(live);
           return d.resolve(live, 'shaft_braced', { speak: true });
         }
       }
 
       // The vent: latched and flung — the charge is dead space junk now.
       if (rec.ventedBy === 'player' && dist2 > FLING_WU * FLING_WU) {
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'charge_vented', { speak: true });
       }
 
@@ -199,13 +192,13 @@ export const runtime = Object.freeze({
         }
         if (keystone.data) { keystone.data.collapsed = true; keystone.data.braceBy = null; }
         d.rep('faction_dmc', -4, 'claim_jump_shaft_collapsed');
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'shaft_collapsed', { speak: true });
       }
     }
 
     if (now >= live.deadlineAt) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'walked_away', { speak: false });
     }
   },

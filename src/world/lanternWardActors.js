@@ -1,13 +1,13 @@
 // The three ordinary work craft keep their canonical ship hardware across
 // sector demotion and Continue. These are spawn recipes, never motion writers.
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { LANTERN_WARD_ID, LANTERN_WARD_SECTOR, lanternWardPoint } from '../data/lanternWardLayout.js';
 import { LANTERN_WARD_RECORD_IDS as IDS } from '../data/lanternWardHardware.js';
+import { finiteXZ } from '../core/math.js';
 
 export const LANTERN_WARD_ACTOR_ROLES = Object.freeze(['tug', 'commuter', 'maintenance']);
 const clone = value => value == null ? null : JSON.parse(JSON.stringify(value));
 const shipId = role => role === 'tug' ? 'ship_mule' : 'ship_drifter';
-const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
 export function isLanternWardActorRecord(record) {
   return LANTERN_WARD_ACTOR_ROLES.some(role => record?.recordId === IDS[role]);
@@ -22,7 +22,7 @@ export function lanternWardActorRoleForRecord(record) {
       || ['destroyed', 'defeated'].includes(record.outcome)
       || record.itinerary?.kind !== 'lantern_ward_actor' || recipe?.version !== 1
       || recipe.role !== role || recipe.identity !== IDS[role]
-      || !finitePoint(record.pos) || !finitePoint(record.vel)
+      || !finiteXZ(record.pos) || !finiteXZ(record.vel)
       || !Number.isFinite(record.rot) || !Number.isFinite(record.angVel)
       || !Number.isFinite(record.hull) || !(record.hull > 0)
       || !Number.isFinite(record.hullMax) || !(record.hullMax > 0)) return null;
@@ -35,7 +35,7 @@ export function lanternWardActorSpec(role, anchor, record = null) {
   const key = role === 'tug' ? 'cradle' : role === 'commuter' ? 'bypassEast' : 'maintenanceSource';
   const offset = role === 'tug' ? [-40, 28] : role === 'commuter' ? [65, -38] : [55, 73];
   const base = record?.pos || lanternWardPoint(anchor, key);
-  if (!finitePoint(base)) return null;
+  if (!finiteXZ(base)) return null;
   const pos = record ? { ...base } : { x: base.x + offset[0], z: base.z + offset[1] };
   const spec = makeShipEntitySpec(shipId(role), {
     team: record?.team ?? 2, factionId: record?.factionId || 'faction_free', pos,

@@ -13,10 +13,10 @@
 //   • It pulls back and lifts with speed. The course ahead spreads out exactly when there is less
 //     time to read it, and the widening view is the sense of speed.
 // Reduced motion keeps the plain rig: nose-locked, fixed distance, no lead.
+import { lerp, clamp } from '../core/math.js';
+
 const TAU = Math.PI * 2;
 const angleDelta = (a, b) => ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI;
-const lerp = (a, b, t) => a + (b - a) * t;
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const smooth = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 
 export const RACING_CAMERA = Object.freeze({

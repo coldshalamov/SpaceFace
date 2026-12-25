@@ -8,7 +8,6 @@ import {
   isPlayerFacingVfxAdmission,
 } from '../../presentation/vfxAdmissionPriority.js';
 import {
-  createProjectileBodies,
   stopProjectileBody,
 } from './effectsCause.js';
 import { resolveImpactPresentationProfile } from '../vfxProfiles.js';
@@ -374,10 +373,7 @@ export function createWeaponImpactVfxMethods({
   },
 
   _onProjectileHit(p) {
-    if (p && p.projectileId != null) {
-      if (!this._projectileBodies) this._projectileBodies = createProjectileBodies();
-      stopProjectileBody(this._projectileBodies, p.projectileId);
-    }
+    stopProjectileBody(this._projectileBodies, p?.projectileId);
     if (!this._scene || !p) return;
     const live = this._ent(p.targetId);
     const hit = this._weaponContact = readWeaponContact(p, live, this._weaponContact);

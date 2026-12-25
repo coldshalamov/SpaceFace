@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 import {
   AFTER_LAYOUT_BUDGET_MS, afterLayout, createAvoidRects, frameInsetsFromRects,
-  invalidateAvoidRects, pullAfterLayout, setHudGeometry,
+  invalidateAvoidRects, pullAfterLayout, setHudGeometry, writeHudPlacement,
 } from '../src/ui/hudAvoidRects.js';
 import { createHudGeometry } from '../src/ui/hudGeometry.js';
 import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
@@ -132,14 +132,17 @@ test('a pass over its budget carries the rest to the next frame instead of loopi
   pullAfterLayout(doc);
   const runs = [];
   const slow = (name) => () => { runs.push(name); clock.t += AFTER_LAYOUT_BUDGET_MS + 3; };
-  afterLayout(doc, slow('first'));
+  afterLayout(doc, () => {
+    slow('first')();
+    writeHudPlacement(doc, () => runs.push('place'));
+  });
   afterLayout(doc, slow('second'));
 
   pullAfterLayout(doc);
-  assert.deepEqual(runs, ['first'], 'the budget stops the pass after the job that spent it');
+  assert.deepEqual(runs, ['first', 'place'], 'finish a measured seat before deferring the next read');
   clock.t += 16;
   pullAfterLayout(doc);
-  assert.deepEqual(runs, ['first', 'second'], 'the carried job rides the next frame, in order');
+  assert.deepEqual(runs, ['first', 'place', 'second'], 'the carried job rides the next frame, in order');
   void stats;
 });
 

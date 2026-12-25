@@ -10,11 +10,11 @@
 //        [--budget]             the exact counters the budget gate reads (run with node --expose-gc and a large
 //                               semi-space; scripts/engine/budget-check.mjs does that): bytes allocated, entity-list
 //                               walks, systems stepped, AI thinks and projectile hits per tick; prints BUDGET_ROWS <json>
-//        [--source-baseline=<ref> --source-modules=src/a.js,src/b.js]
-//                               compare the named Git files against their working-tree versions
+//        [--source-baseline=<ref> [--source-modules=src/a.js,src/b.js]]
+//                               compare all changed src JS (or just named modules) against Git
 //                               with identical flags. All other files come from the working tree.
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
-//        [--full-replies]       the old bench shape: full vitals and domain detail on every reply (A/B only)
+//        [--full-replies]       full vitals, domains and per-tick input snapshots for diagnostics
 //        [--mortal]             let the player die (default: the hull is refilled so the fight lasts)
 //        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
 //        [--emit-result]        source comparison child output, result JSON last line
@@ -45,7 +45,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
-import { parseLoadArgs, rankNodesFor, createGodLoadHolder } from './lib/simBenchGodLoad.mjs';
+import { deserialize } from 'node:v8';
 import { loadBenchRows } from './lib/bench-rows/index.mjs';
 
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
@@ -58,7 +58,7 @@ if (argv.help === true) {
   console.log(`Usage: node scripts/bench-sim-fight.mjs [options]
   --scene=swarm6|swarm12|adventure  Scene (default swarm6)
   --crowd=N                     Top the Swarm room to N AI ships (1–60, bench only)
-  --steps=3600 --warm=900          Measured and warm-up steps
+  --steps=3600 --warm=900          Measured and warm-up steps (Adventure warms 1200)
   --soak=20min                   Swarm 12 retention check (node --expose-gc, no profiler)
   --weapon=<id>                   Fit one weapon using the existing ships owner
   --status-stats                  Burning stack/spread bounds and kills by cause
@@ -66,13 +66,17 @@ if (argv.help === true) {
   --profile --tail --hash         Existing diagnostic reports
   --gc                            Long steps (>16.7/>33 ms), 10 worst steps with top 3 buckets,
                                   and GC pauses mapped to the steps they landed in
-  --full-replies                 Full detail on every reply (old bench shape); default is the player build's cadence
+  --full-replies                 Capture all inputs, vitals and domains. Default matches live play.
   --arena=<id> --mortal           Arena selection and player mortality
   --parity                        Aimed player hit ratio and first contact of each round
   --reference-tape=<json>         Recorded public input tape
-  --rounds=2                      Alternating revision pairs
-  --source-baseline=<ref> --source-modules=src/a.js,src/b.js
-                                  Matched Git-versus-working-tree comparison of those modules
+  --rounds=3 --cooldown-ms=2000   Balanced revision pairs with randomized first arm
+  --save-profile                  Measure atomic save captures and their section costs
+  --alloc-by-system               Heap deltas by update (diagnostic, affects timings)
+  --alloc-profile                 V8 sampled allocation sites, including garbage
+  --walks                         Trace direct entity list sweeps (diagnostic)
+  --source-baseline=<ref> [--source-modules=src/a.js,src/b.js]
+                                  Compare changed src JS against Git. Optionally restrict to named modules.
   --out=<file> --label=<name>     Report destination and label
   --emit-result                  Print machine-readable result`);
   process.exit(0);
@@ -82,6 +86,19 @@ if (SOAK && (argv.soak !== '20min' || typeof global.gc !== 'function'
     || Object.keys(argv).some(k => !['soak', 'out', 'label'].includes(k)))) {
   throw new Error('Use node --expose-gc scripts/bench-sim-fight.mjs --soak=20min [--out=file]');
 }
+const SOURCE_ARM = argv['source-arm'] === true;
+const SOURCE_AB = argv['source-baseline'] != null || argv['source-modules'] != null;
+const EMIT_RESULT = argv['emit-result'] === true;
+if (SOURCE_AB && (EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
+    || (argv['source-modules'] != null && typeof argv['source-modules'] !== 'string'))) {
+  throw new Error('Source comparison requires --source-baseline=<ref> without --emit-result');
+}
+if (SOURCE_ARM && (SOURCE_AB || !EMIT_RESULT)) throw new Error('--source-arm is reserved for source comparison children');
+const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSourceOverlay.mjs') : null;
+const installedSources = SOURCE_ARM
+  ? sourceOverlay.installBenchSourceSnapshot(ROOT, deserialize(readFileSync(0)))
+  : null;
+const { parseLoadArgs, rankNodesFor, createGodLoadHolder } = await import('./lib/simBenchGodLoad.mjs');
 const LOAD = parseLoadArgs(argv);
 const SCENE = SOAK ? 'swarm12' : String(argv.scene || (LOAD.god ? 'swarm12' : 'swarm6'));
 const TAPE_PATH = typeof argv['reference-tape'] === 'string' ? resolve(ROOT, argv['reference-tape']) : null;
@@ -92,19 +109,17 @@ if (TAPE_PATH && (TAPE?.schema !== 'spaceface.reference-input-tape.v1'
   throw new Error('Reference tape must match the requested Swarm round');
 }
 const STEPS = SOAK ? 72000 : TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
-const WARM = SOAK ? 0 : TAPE ? 0 : Number(argv.warm || 900);
+const WARM = SOAK ? 0 : TAPE ? 0 : Number(argv.warm ?? (SCENE === 'adventure' ? 1200 : 900));
 const TAIL = argv.tail === true;
 const PROFILE = argv.profile === true || TAIL || LOAD.god || argv.budget === true;
-const GC = argv.gc === true;
-const SOURCE_ARM = argv['source-arm'] === true;
 const HASH = argv.hash === true || SOURCE_ARM;
 // Production-shaped by default: scheduled vitals, detail about every sixth step, flight-step host.
 const ORDINARY_REPLIES = argv['full-replies'] !== true;
 const MORTAL = argv.mortal === true;
-const ROUNDS = Number(argv.rounds || 2);
-if (argv.ab != null || argv.on != null || argv.off != null) throw new Error('Use --source-baseline and --source-modules to compare simulation changes');
-const SOURCE_AB = argv['source-baseline'] != null || argv['source-modules'] != null;
-const EMIT_RESULT = argv['emit-result'] === true;
+const ROUNDS = Number(argv.rounds ?? 3);
+const COOLDOWN = Number(argv['cooldown-ms'] ?? 2000);
+const DIAGNOSTICS = ['budget', 'alloc-by-system', 'alloc-profile', 'walks', 'save-profile'].filter(flag => argv[flag] === true);
+if (argv.ab != null || argv.on != null || argv.off != null) throw new Error('Use --source-baseline=<ref> to compare simulation changes');
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
 const PARITY = argv.parity === true || (ARENA && Object.keys(argv).every(k => ['arena', 'out'].includes(k)));
@@ -117,24 +132,16 @@ const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOAK ? "-soak" : ""}${SOURCE_AB ? '-source-ab' : ''}${ORDINARY_REPLIES ? '' : '-full-replies'}.json`);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
-if (SOURCE_AB && (EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
-    || typeof argv['source-modules'] !== 'string' || !argv['source-modules'])) {
-  throw new Error('Source comparison requires both --source-baseline and --source-modules without --emit-result');
-}
 if (SOURCE_AB && (!Number.isSafeInteger(ROUNDS) || ROUNDS < 1 || !Number.isSafeInteger(STEPS) || STEPS < 1
-    || !Number.isSafeInteger(WARM) || WARM < 0)) {
-  throw new Error('Source comparison requires positive integer rounds and measured steps, and nonnegative integer warm-up');
+    || !Number.isSafeInteger(COOLDOWN) || COOLDOWN < 0 || !Number.isSafeInteger(WARM) || WARM < 0)) {
+  throw new Error('Source comparison requires positive integer rounds and measured steps, and nonnegative integer warm-up and cooldown');
 }
-if (SOURCE_ARM && (SOURCE_AB || !EMIT_RESULT)) throw new Error('--source-arm is reserved for source comparison children');
-const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSourceOverlay.mjs') : null;
-const installedSources = SOURCE_ARM
-  ? sourceOverlay.installBenchSourceSnapshot(ROOT, JSON.parse(readFileSync(0, 'utf8')))
-  : null;
 const benchRows = SOAK ? [] : await loadBenchRows();
 
 // Only an arm imports the simulation graph, after installing its exact source snapshot.
 const loadArmModule = (specifier) => SOURCE_AB ? {} : import(specifier);
 const { bootSimHost } = await loadArmModule('./test-kit/simHost.mjs');
+const { createDomainMirroringProfile } = await loadArmModule('../src/sim/runtime/simReadModel.js');
 const { createBus } = await loadArmModule('../src/core/eventBus.js');
 const { SWARM_RULESET } = await loadArmModule('../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await loadArmModule('../src/ui/crucibleLaunch.js');
@@ -620,6 +627,9 @@ const CROWD_MIX = Object.freeze(['wasp_swarmer', 'wasp_swarmer', 'reaver_pirate'
   'mine_layer_jackal', 'choir_zealot', 'detonator_dart', 'lancer_sniper']);
 const CROWD_GATES = Object.freeze(['nw', 'ne', 'se', 'sw']);
 
+const { activeFoundryHall } = await loadArmModule('../src/systems/foundryHallRuntime.js');
+const { rankFoundryDoors } = await loadArmModule('../src/data/foundryHall.js');
+
 function crowdAiShips(state) {
   let n = 0;
   for (const e of state.entityIndex?.ships || state.entityList) {
@@ -631,16 +641,24 @@ function crowdAiShips(state) {
 function topUpCrowd(h, target) {
   // Stress the real wave materializer without changing ordinary run density
   // or the per-step mint allowance. Only this in-memory room can exceed 40.
-  const effective = target;
   const state = h.state;
   if (state.spawnBudget) state.spawnBudget.max = Math.max(40, target, state.spawnBudget.max || 0);
   const ctx = { state, registry: h.registry, bus: h.bus, helpers: h.runtime.getHelpers() };
   let admitted = 0;
   let aiShips = crowdAiShips(state);
-  for (let batch = 0; aiShips < effective && batch < 16 && ctx.helpers.spawnBudget.available() > 0; batch++) {
+  // A pack still in the gatehouse makes normal arrivals wait, regardless
+  // of seed or bearing. For the over-cap stress scene, try the usual pack
+  // first, then the four closest ranked door mouths. The real materializer
+  // still checks swept clearance, occupancy and pilot distance at each door.
+  const hall = target > 40 && aiShips < target ? activeFoundryHall(state) : null;
+  const doors = hall ? rankFoundryDoors(hall, state.entities.get(state.playerId)?.pos).slice(0, 4) : null;
+  for (let attempt = 0; aiShips < target && attempt < 16 && ctx.helpers.spawnBudget.available() > 0; attempt++) {
+    const batch = target > 40 ? state.tick * 17 + attempt : attempt;
+    const door = attempt && doors?.length ? doors[(attempt - 1) % doors.length] : null;
     const receipt = materializeWaveBatch(ctx, {
-      swarm: true, enemyId: CROWD_MIX[batch % CROWD_MIX.length], count: Math.min(4, effective - aiShips),
+      swarm: true, enemyId: CROWD_MIX[batch % CROWD_MIX.length], count: Math.min(4, target - aiShips),
       wave: state.run.wave, seed: 73311, gateGroup: CROWD_GATES[batch % CROWD_GATES.length],
+      foundryDoorId: door?.id,
       ownerId: 'survival-wave:bench-crowd-topup', packageIndex: 90, batchIndex: batch,
     });
     if (receipt.admitted > 0) {
@@ -648,7 +666,15 @@ function topUpCrowd(h, target) {
       aiShips = crowdAiShips(state);
     }
   }
-  return { requested: target, effective, admitted, aiShips };
+  return { requested: target, effective: target, admitted, aiShips };
+}
+
+// The browser worker writes every committed step into the render table; so does the bench.
+async function tablePublisher(h) {
+  const { createRenderTable, createRenderTableWriter } = await import('../src/core/renderTable.js');
+  const { needsRoomPose } = await import('../src/core/entityQuery.js');
+  const writer = createRenderTableWriter(createRenderTable({ shared: false }), { vitals: h.host.tableVitals, include: needsRoomPose });
+  return () => writer.writeTick(h.state, h.state.tick, h.state.simTime, now(), h.host.journal);
 }
 
 // Keep no timing history during the long run. Otherwise the harness itself
@@ -749,9 +775,10 @@ function aimedShotTally(bus, state) {
 async function runArm(label) {
   let soak;
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
-  const out = { label, scene: SCENE };
+  const out = { label, scene: SCENE, replyMode: ORDINARY_REPLIES ? 'station' : 'full' };
   let ordinaryReplyPolicy = null;
   let h = null;
+  let publish = null;
   const rowCollectors = [];
   try {
     const opts = swarmRound ? swarmOptions(swarmRound) : { seed: 4242 };
@@ -763,10 +790,17 @@ async function runArm(label) {
       systemProfile: PROFILE,
       // The browser worker always sends combatDrawTransport and hosts the flight step with a commit
       // callback; without both the bench runs a different reply path (and collects weapon VFX rows).
-      initExtra: { combatDrawTransport: 'transfer', ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}) },
-      hostOptions: { onFlightCommit() { soak?.publish(); } },
+      // It also forwards every event to the page (bridgeAll) and publishes body poses to the shared
+      // table instead of the journal. Change either and the bench stops measuring the game's work.
+      initExtra: {
+        combatDrawTransport: 'transfer', bridgeAll: true, shipInputSnapshots: !ORDINARY_REPLIES,
+        domainMirroring: ORDINARY_REPLIES ? createDomainMirroringProfile() : null,
+        ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}),
+      },
+      hostOptions: { onFlightCommit() { publish?.(); }, poseTableOwnsTransforms: () => true },
     });
     if (SOAK) soak = await soakSampler(h);
+    publish = soak ? soak.publish : await tablePublisher(h);
     const lane = h.lane;
     const state = h.state;
     const send = h.send;
@@ -881,7 +915,7 @@ async function runArm(label) {
       });
       gcObserver.observe({ entryTypes: ['gc'] });
     }
-    let measuredFrom = null;
+    let measuredFrom = null, simFrom = 0, topUpMs = 0;
     // --load=god: hold 30 hulls (topped up through materializeWaveBatch, the wave owner's own door)
     // and 400 live bolts (by firing faster: the player's mounts' rate and heat, never spawned rows).
     const god = LOAD.god ? createGodLoadHolder() : null;
@@ -936,7 +970,8 @@ async function runArm(label) {
     for (let i = 0; i < total; i++) {
       if (i === WARM) {
         if (PROFILE) profiler.reset();
-        for (const row of rowCollectors) row.start?.();
+        for (const row of rowCollectors) if (row.start) await row.start();
+        simFrom = state.simTime || 0;
         measuredFrom = now();
         deaths = 0;
         spawned = 0;
@@ -953,7 +988,12 @@ async function runArm(label) {
         if (sub === 6) { if (turn) commands.push(key('keyup', turn)); if (beat % 3 === 0) commands.push(key('keyup', power)); }
         keepAlive();
       }
-      if (out.crowd && state.run?.phase === 'active') topUpCrowd(h, crowdTarget);
+      if (out.crowd && state.run?.phase === 'active') {
+        // The stress rig fills the room before each timed worker command.
+        const start = now();
+        topUpCrowd(h, crowdTarget);
+        if (i >= WARM) topUpMs += now() - start;
+      }
       if (god) await holdGodLoad();
       if (i >= WARM) for (const row of stepCollectors) row.beforeStep?.(i - WARM);
       const t0 = now();
@@ -1036,8 +1076,12 @@ async function runArm(label) {
       if (i % 60 === 59) await new Promise((ok) => setImmediate(ok));
     }
     if (soak) return { ...out, soak: soak.samples, ticks: total, deaths, spawned };
+    // Use matching endpoints. Setup and warmup already advanced the world clock.
+    out.wallS = r2((now() - measuredFrom) / 1000);
+    out.measuredSimS = r2((state.simTime || 0) - simFrom);
+    if (out.crowd) out.crowd.topUpMs = r2(topUpMs);
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
-    for (const row of rowCollectors) row.afterRun?.(out, times);
+    for (const row of rowCollectors) if (row.afterRun) await row.afterRun(out, times);
     const sorted = times.slice().sort((a, b) => a - b);
     out.ticks = times.length;
     if (out.crowd) out.crowd.meanAiShips = crowdTotal / Math.max(1, out.ticks);
@@ -1188,7 +1232,6 @@ async function runArm(label) {
       out.crowd.aiProfile = Object.fromEntries(['tacticalAI', 'tacticalAI.pack'].map((id) =>
         [id, rows.find((row) => row.id === id)?.meanMsPerTick ?? 0]));
     }
-    out.wallS = r2((now() - measuredFrom) / 1000);
     if (parity) {
       // Release the trigger after the timed span. Give outstanding rounds their
       // actual remaining flight, so the window never turns a late hit into a miss.
@@ -1239,19 +1282,23 @@ function printRows(section, result) {
 if (SOURCE_AB) {
   // Give each revision a fresh Rapier heap.
   const self = fileURLToPath(import.meta.url);
-  const snapshots = sourceOverlay.captureBenchSourceSnapshots(ROOT, argv['source-baseline'], argv['source-modules']);
+  const snapshots = await sourceOverlay.captureBenchSourceSnapshots(ROOT, argv['source-baseline'], argv['source-modules']);
   const [baseline, candidate] = ['BASE', 'WORKTREE'];
   const armArgs = (label) => {
-    const args = [self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
+    // Forward memory controls, never inherited inspectors or main-module loaders.
+    const heap = process.execArgv.filter(flag => /^--(?:(?:max-old|max-semi|min-semi)-space-size=|expose-gc$)/.test(flag));
+    const args = [...heap, self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
-    if (CROWD > 0) args.push(`--crowd=${CROWD}`);
+    args.push(`--crowd=${CROWD}`);
+    if (LOAD.god) args.push('--load=god', '--ranks=' + LOAD.ranks);
+    if (LOAD.gateMs) args.push('--gate=' + LOAD.gateMs);
     args.push('--hash', '--source-arm');
     if (!ORDINARY_REPLIES) args.push('--full-replies');
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
     if (TAIL) args.push('--tail');
-    if (GC) args.push('--gc');
+    args.push('--gc', ...DIAGNOSTICS.map(flag => '--' + flag));
     if (FLOOR_STATS) args.push('--floor-stats');
     if (PAY) args.push('--pay');
     if (WEAPON_ID) args.push(`--weapon=${WEAPON_ID}`);
@@ -1259,14 +1306,16 @@ if (SOURCE_AB) {
     args.push(`--label=${label}`);
     return args;
   };
+  const first = (await import('node:crypto')).randomInt(2);
   for (let r = 0; r < ROUNDS; r++) {
-    for (const on of r % 2 === 0 ? [false, true] : [true, false]) {
+    for (const on of r % 2 === first ? [false, true] : [true, false]) {
+      if (results.length && COOLDOWN) await new Promise(done => setTimeout(done, COOLDOWN));
       const label = on ? candidate : baseline;
       const arm = spawnSync(process.execPath, armArgs(label), {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
         cwd: ROOT,
-        input: JSON.stringify(on ? snapshots.candidate : snapshots.baseline),
+        input: on ? snapshots.candidate.input : snapshots.baseline.input,
       });
       if (arm.error) throw arm.error;
       if (arm.stderr) process.stderr.write(arm.stderr);
@@ -1281,23 +1330,38 @@ if (SOURCE_AB) {
         throw new Error('bench arm produced no result row');
       }
       const res = JSON.parse(sentinel.slice(RESULT_SENTINEL.length));
+      res.pair = r + 1;
       results.push(res);
     }
   }
-  const med = (arr) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  const med = (arr) => {
+    if (!arr.length) return null;
+    arr.sort((a, b) => a - b);
+    return r2((arr[(arr.length - 1) >> 1] + arr[arr.length >> 1]) / 2);
+  };
   const firstFight = TAPE && referenceFightKey(results[0]);
   const tapeMismatch = TAPE && (!firstFight || !results.every(result => referenceFightKey(result) === firstFight));
-  const mismatch = sourceOverlay.benchSourceMismatch(results, STEPS)
+  const mismatch = (!results.some(row => row.sourceOverlay.files.length) && 'No changed module loaded in this scene')
+    || sourceOverlay.benchSourceMismatch(results, STEPS)
     || (tapeMismatch && 'Reference fight state or census diverged');
   console.log(`Source comparison: ${baseline} ${snapshots.baseline.revision}, ${candidate} at ${snapshots.candidate.revision}`);
   for (const res of results) res.sourceComparison = { matched: !mismatch, reason: mismatch || null };
   if (mismatch) {
     console.log(`${mismatch}. Timing comparison withheld.`);
+    for (const row of results) console.log(row.label, row.hash, row.deaths, 'deaths,', row.spawned, 'spawns');
     exitCode = 1;
   } else {
     const baselineResults = results.filter((x) => x.label === baseline);
     const candidateResults = results.filter((x) => x.label === candidate);
     for (const res of results) console.log(line(res));
+    for (let i = 0; i < ROUNDS; i++) {
+      const a = baselineResults[i], b = candidateResults[i];
+      const gc = x => x.gcHitch ? x.gcHitch.pauseCount + '/' + x.gcHitch.totalMs + 'ms' : 'unavailable';
+      console.log(`Pair ${i+1} (${results[i * 2].label} first): ${a.meanMs} → ${b.meanMs} ms; Δ ${r2(b.meanMs-a.meanMs)} ms; GC count/ms ${gc(a)} → ${gc(b)}`);
+    }
+    const step = x => x.meanMs;
+    if (DIAGNOSTICS.length) console.log('Instrumented comparison (' + DIAGNOSTICS.join(', ') + '), timing includes probe overhead.');
+    else console.log('Worker throughput ratio: ' + r2(med(baselineResults.map(step)) / med(candidateResults.map(step))) + 'x');
     for (const k of ['meanMs', 'cpuMeanMs', 'p50', 'p95', 'p99', 'worst10sMeanMs']) {
       const off = med(baselineResults.map((x) => x[k]));
       const on = med(candidateResults.map((x) => x[k]));
@@ -1336,10 +1400,11 @@ if (SOURCE_AB) {
   const res = await runArm(LABEL);
   if (SOURCE_ARM) res.sourceOverlay = installedSources.finish();
   results.push(res);
-  if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.simTime} s sim)`);
+  if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.measuredSimS} s sim)`);
   console.log(line(res));
   printRows('summary', res);
   if (res.crowd) {
+    console.log(`crowd refill outside step timing: ${res.crowd.topUpMs} ms total`);
     console.log(`crowd mean AI ships per step: ${r2(res.crowd.meanAiShips)} (target ${res.crowd.effective})`);
     if (res.crowd.aiProfile) for (const [id, ms] of Object.entries(res.crowd.aiProfile)) {
       console.log(`  ${id} ${ms} ms/step`);

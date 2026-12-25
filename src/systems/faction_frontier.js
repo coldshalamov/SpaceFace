@@ -44,6 +44,10 @@
 // entity .data (enumerable → serialized) where a body carries the truth.
 
 import {
+  ledgerNumber as num, intOr, str, isObj, markPaid, trimClosed,
+  boundKeyedLedger, dropMalformed, playerHandled, grantCredits, repFor, logFrom,
+} from './factionLedger.js';
+import {
   FRONTIER_MODULES,
   FRONTIER_FRAME,
   FRONTIER_BARN_RAISING,
@@ -63,7 +67,8 @@ import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { counted } from '../core/numberFormat.js';
 import { queryAsteroidField } from '../world/asteroidField.js';
 import { COMMODITIES } from '../data/commodities.js';
-import { queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+import { entityListPosition, queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+import { distSqXZ } from '../core/math.js';
 
 // Dormant-arena gate: any live body carrying a frontier marker. Spawn literals stamp
 // homesteadFrame / frontierRaider; ships.js (syncs) stamps lineHeadId; this file re-tags after it
@@ -73,15 +78,23 @@ export const FRONTIER_LIVE_TAG = registerEntityTag('frontierLive', (e) => !!(e &
     || e.data?.homesteadFrame === true || e.data?.homestead === true
     || e.data?.frontierRaider === true)));
 const frontierLiveRows = [];
+const constructionRows = [];
+// Module identity is assigned at spawn. Whether it is snapped, in range or
+// belongs to a particular mission stays a live decision at the frame.
+const MODULE_TAG = registerEntityTag('homesteadModule', e => typeof e?.data?.homesteadModule === 'string');
+// Only spawn/type identity belongs in the index. A wreck can gain or lose
+// protection or a mission owner at any time, so check those at the claim.
+function salvageBody(e) {
+  return e.type === 'wreck' || e.type === 'derelict'
+    || e.data?.derelict === true || e.data?.salvageClaimable === true || e.data?.frontierClaim === true;
+}
+const SALVAGE_TAG = registerEntityTag('frontierSalvage', salvageBody);
+const disputeRows = [];
+const moduleRows = [];
+const raidRows = [];
 
-
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-const touching = (a, b) => dist2(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+const touching = (a, b) => distSqXZ(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
-const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
 
 const FACTION_ID = 'faction_free';
 const MAX_STEADS = 24;
@@ -249,8 +262,6 @@ const STEAD_NAMES = Object.freeze([
   'The Ballast', 'Rill', 'Harrow Stead',
 ]);
 
-const PAID_STAMPS_CAP = 96;
-
 function steadNameFor(entityId) {
   return STEAD_NAMES[hash32('stead-name', entityId) % STEAD_NAMES.length];
 }
@@ -293,7 +304,19 @@ const VALID_DISPUTE = (r) => isObj(r) && typeof r.id === 'string' && r.wreckId !
 const VALID_CALL = (r) => isObj(r) && typeof r.id === 'string' && r.steadId != null;
 const VALID_VENDETTA = (r) => isObj(r) && typeof r.id === 'string' && r.targetId != null;
 const VALID_JUSTICE = (r) => isObj(r) && typeof r.id === 'string' && typeof r.kind === 'string';
-const dropMalformed = (rows, valid) => (rows.some((r) => !valid(r)) ? rows.filter(valid) : rows);
+
+const VALID_SUPPLY = r => isObj(r) && r.homesteadId != null;
+
+// A damaged save must not wedge a board slot with a far-future deadline.
+// Deadlines are bounded by the same window the writer used at posting.
+function boardRows(rows, valid, cap, latest) {
+  const kept = dropMalformed(rows, valid);
+  if (latest != null) {
+    for (const r of kept) if (r.state === 'open') r.expiresAt = Math.min(num(r.expiresAt), latest);
+  }
+  if (kept.length > cap) kept.splice(0, kept.length - cap);
+  return kept;
+}
 
 /** Fresh serializable Frontier record: homesteads, supply runs, and the board. */
 export function ensureFrontierState(state) {
@@ -316,14 +339,7 @@ export function ensureFrontierState(state) {
     if (!isObj(f.barnAttempt.moduleGens)) f.barnAttempt.moduleGens = {};
   }
   if (!isObj(f.paid)) f.paid = {};
-  // Writers cap stamps at PAID_STAMPS_CAP; a hostile bag can carry any size —
-  // bound it at normalize like every other ledger (insertion order = evict order).
-  {
-    const paidKeys = Object.keys(f.paid);
-    if (paidKeys.length > PAID_STAMPS_CAP) {
-      for (const k of paidKeys.slice(0, paidKeys.length - PAID_STAMPS_CAP)) delete f.paid[k];
-    }
-  }
+  boundKeyedLedger(f.paid);
   f.seq = intOr(f.seq);
   f.siteSeq = intOr(f.siteSeq);
   f.deeds = intOr(f.deeds);
@@ -331,30 +347,21 @@ export function ensureFrontierState(state) {
   f.raidsSpawned = intOr(f.raidsSpawned);
   f.nextDebtAt = num(f.nextDebtAt);
   const now = num(state.simTime);
-  // Drop malformed rows outright — a corrupt row must not sink the tick.
-  f.homesteads = dropMalformed(f.homesteads, (r) => isObj(r) && r.entityId != null);
-  for (const rec of f.homesteads) normalizeSteadRec(rec, now);
-  // One live rec per entity id — a second non-gone row on the same id can only be
-  // corruption (a recycled id's stale rec is already marked gone), and it would
-  // double every per-stead beat on the shared body.
-  if (f.homesteads.length > 1) {
-    const seen = new Set();
-    let dupes = false;
-    for (const r of f.homesteads) {
-      if (r.gone === true) continue;
-      if (seen.has(r.entityId)) { dupes = true; break; }
-      seen.add(r.entityId);
+  // Keep one live row per id. Retain graves (ids are recycled), and preserve
+  // the array itself on the ordinary clean path through a nested board read.
+  let kept = null;
+  const seen = f.homesteads.length > 1 ? new Set() : null;
+  for (let i = 0; i < f.homesteads.length; i++) {
+    const rec = f.homesteads[i];
+    if (!isObj(rec) || rec.entityId == null || (rec.gone !== true && seen?.has(rec.entityId))) {
+      kept ??= f.homesteads.slice(0, i);
+      continue;
     }
-    if (dupes) {
-      const keep = new Set();
-      f.homesteads = f.homesteads.filter((r) => {
-        if (r.gone === true) return true;
-        if (keep.has(r.entityId)) return false;
-        keep.add(r.entityId);
-        return true;
-      });
-    }
+    normalizeSteadRec(rec, now);
+    if (rec.gone !== true) seen?.add(rec.entityId);
+    if (kept) kept.push(rec);
   }
+  if (kept) f.homesteads = kept;
   // Writers cap the ledger at MAX_STEADS; a hostile bag can carry any size. Gone
   // rows are chart history — evict the oldest graves first, then the oldest recs.
   if (f.homesteads.length > MAX_STEADS * 8) {
@@ -388,41 +395,23 @@ export function ensureFrontierState(state) {
     siteKeys.sort((a, b) => f.sites[a].plantedAt - f.sites[b].plantedAt);
     for (const sid of siteKeys.slice(0, siteKeys.length - 8)) delete f.sites[sid];
   }
-  // Board deadlines are latched at post-time + ttl — a further value is corruption
-  // and would wedge a wire slot (leads), a marker slot (debts), a claim slot
-  // (disputes), or a bounty slot (vendettas) forever.
-  const clampRows = (rows, horizonS) => {
-    for (const r of rows) {
-      if (r.state === 'open') r.expiresAt = Math.min(num(r.expiresAt), now + horizonS);
-    }
-  };
-  f.supplyRuns = dropMalformed(f.supplyRuns, (r) => isObj(r) && r.homesteadId != null);
-  if (f.supplyRuns.length > 32) f.supplyRuns.splice(0, f.supplyRuns.length - 32);
+  f.supplyRuns = boardRows(f.supplyRuns, VALID_SUPPLY, 32);
   f.nextDebtAt = Math.min(f.nextDebtAt, now + FRONTIER_MUTUAL_AID.offerPeriodS);
-  f.leads = dropMalformed(f.leads, VALID_LEAD);
-  f.debts = dropMalformed(f.debts, VALID_DEBT);
-  f.disputes = dropMalformed(f.disputes, VALID_DISPUTE);
-  f.calls = dropMalformed(f.calls, VALID_CALL);
-  f.vendettas = dropMalformed(f.vendettas, VALID_VENDETTA);
-  f.justice = dropMalformed(f.justice, VALID_JUSTICE);
-  clampRows(f.leads, FRONTIER_BOARD.leadTtlS);
-  clampRows(f.debts, FRONTIER_MUTUAL_AID.markerTtlS);
-  clampRows(f.disputes, FRONTIER_SALVAGE_CLAIMS.windowS);
-  clampRows(f.vendettas, FRONTIER_JUSTICE.vendettaWindowS);
-  // Writers keep every ledger bounded; a hostile bag can carry any size — cap the
-  // totals so per-tick scans stay flat. Oldest rows evict first.
-  if (f.leads.length > 96) f.leads.splice(0, f.leads.length - 96);
-  if (f.debts.length > 64) f.debts.splice(0, f.debts.length - 64);
-  if (f.disputes.length > 64) f.disputes.splice(0, f.disputes.length - 64);
-  if (f.calls.length > 96) f.calls.splice(0, f.calls.length - 96);
-  if (f.vendettas.length > 64) f.vendettas.splice(0, f.vendettas.length - 64);
-  if (f.justice.length > 64) f.justice.splice(0, f.justice.length - 64);
+  f.leads = boardRows(f.leads, VALID_LEAD, 96, now + FRONTIER_BOARD.leadTtlS);
+  f.debts = boardRows(f.debts, VALID_DEBT, 64, now + FRONTIER_MUTUAL_AID.markerTtlS);
+  f.disputes = boardRows(f.disputes, VALID_DISPUTE, 64, now + FRONTIER_SALVAGE_CLAIMS.windowS);
+  f.calls = boardRows(f.calls, VALID_CALL, 96);
+  f.vendettas = boardRows(f.vendettas, VALID_VENDETTA, 64, now + FRONTIER_JUSTICE.vendettaWindowS);
+  f.justice = boardRows(f.justice, VALID_JUSTICE, 64);
   return f;
 }
 
 /** The player's frontier standing: current tier row plus the deed count behind it. */
 export function frontierJobTier(state) {
-  const f = ensureFrontierState(state);
+  return jobTier(ensureFrontierState(state));
+}
+
+function jobTier(f) {
   const row = frontierTierFor(f.deeds);
   return { tier: row.tier, id: row.id, label: row.label, payMult: row.payMult, deeds: f.deeds };
 }
@@ -431,7 +420,7 @@ export function frontierJobTier(state) {
 export function frontierBoard(state) {
   const f = ensureFrontierState(state);
   return {
-    tier: frontierJobTier(state),
+    tier: jobTier(f),
     deeds: f.deeds,
     raidsSpawned: f.raidsSpawned,
     supplyRuns: f.supplyRuns.map((r) => ({ ...r })),
@@ -467,8 +456,7 @@ function isClaimableWreck(e) {
       || d.persistent === true || d.missionPinned === true
       || d.missionId != null || d.missionTag != null
       || d.missionTargetSlot != null || d.wreckMissionId != null) return false;
-  return e.type === 'wreck' || e.type === 'derelict'
-    || d.derelict === true || d.salvageClaimable === true || d.frontierClaim === true;
+  return salvageBody(e);
 }
 
 function isShip(e) { return !!e && e.type === 'ship'; }
@@ -716,11 +704,11 @@ export const frontierHomesteads = {
         if (!e || e.alive === false || e.collides === false) continue;
         if (e.type === 'fx' || e.type === 'projectile' || e.type === 'pickup') continue;
         if (!Number.isFinite(e.pos?.x) || !Number.isFinite(e.pos?.z)) continue;
-        if (dist2(e.pos, p) < ((Number(e.radius) || 0) + pad) ** 2) return false;
+        if (distSqXZ(e.pos, p) < ((Number(e.radius) || 0) + pad) ** 2) return false;
       }
       for (const rock of queryAsteroidField(state, p, 100, [])) {
         if (rock && rock.alive !== false && Number.isFinite(rock.pos?.x)
-            && dist2(rock.pos, p) < ((Number(rock.radius) || 0) + pad) ** 2) return false;
+            && distSqXZ(rock.pos, p) < ((Number(rock.radius) || 0) + pad) ** 2) return false;
       }
       return true;
     };
@@ -735,8 +723,8 @@ export const frontierHomesteads = {
     return null;
   },
 
-  _tickBarnAttempt(state) {
-    const attempt = ensureFrontierState(state).barnAttempt;
+  _tickBarnAttempt(state, f = ensureFrontierState(state)) {
+    const attempt = f.barnAttempt;
     if (!attempt || attempt.status !== 'active') return;
     const mission = (state.missions?.active || []).find((m) => m.id === attempt.missionId);
     if (!this._isBarnMission(mission)) {
@@ -751,7 +739,7 @@ export const frontierHomesteads = {
       if (attempt.said?.bringModules !== true) {
         const player = state.entities.get(state.playerId);
         if (player && player.alive !== false
-            && dist2(player.pos, frame.pos) <= HOUSEHOLD_HELLO_R * HOUSEHOLD_HELLO_R) {
+            && distSqXZ(player.pos, frame.pos) <= HOUSEHOLD_HELLO_R * HOUSEHOLD_HELLO_R) {
           if (!isObj(attempt.said)) attempt.said = {};
           attempt.said.bringModules = true;
           this._log(state, FRONTIER_HOUSEHOLD_LINES.bringModules, 'E-21 weld crew');
@@ -1085,10 +1073,9 @@ export const frontierHomesteads = {
   // module re-stocks on a slow clock; a destroyed frame re-plants after the
   // cooldown. `flags.persistent` keeps the frame through sector hops — a culled
   // frame would orphan snapped modules and read as a wrecked site.
-  _tickSiteSeeding(state) {
+  _tickSiteSeeding(state, f = ensureFrontierState(state)) {
     const sectorId = state.world && state.world.currentSectorId;
     if (!FRONTIER_BARN_RAISING.sectors.includes(sectorId)) return;
-    const f = ensureFrontierState(state);
     let frame = null;
     const completedAttempt = f.barnAttempt?.status === 'completed' ? f.barnAttempt : null;
     // One pass finds the ordinary frame and releases orphaned snap bonds.
@@ -1266,9 +1253,9 @@ export const frontierHomesteads = {
   },
 
   // ── E-21 Barn Raising: modules snap on, welders run, the window looms ──────────
-  _tickRaising(state, dt) {
-    const attempt = ensureFrontierState(state).barnAttempt;
-    for (const frame of state.entityList) {
+  _tickRaising(state, dt, f = ensureFrontierState(state)) {
+    const attempt = f.barnAttempt;
+    for (const frame of queryTagged(state, FRONTIER_LIVE_TAG, constructionRows)) {
       if (!frame || frame.alive === false || frame.data?.homesteadFrame !== true) continue;
       const fd = frame.data;
       // A truthy primitive slots bag survives `|| {}` and then throws on the
@@ -1282,8 +1269,11 @@ export const frontierHomesteads = {
         && attempt.siteId === fd.frontierSite
         && attempt.frameGen === (frame.occupantGeneration ?? null);
       if (missionFrame && !boundAttempt) continue;
-      // Snap: an unsnapped module inside range locks to the next open slot.
-      for (const e of state.entityList) {
+      // Keep entity-list priority among pods competing for the same slot.
+      const roster = state.entityList;
+      let candidates = queryTagged(state, MODULE_TAG, moduleRows);
+      for (let i = 0; i < candidates.length; i++) {
+        const e = candidates[i];
         if (!e || e.alive === false || e.data?.snapped === true) continue;
         if (typeof e.data?.homesteadModule !== 'string') continue;
         if (missionFrame) {
@@ -1293,7 +1283,7 @@ export const frontierHomesteads = {
               || attempt.moduleIds[e.data.homesteadModule] !== e.id
               || attempt.moduleGens[e.data.homesteadModule] !== e.occupantGeneration) continue;
         } else if (e.data.frontierMissionId != null) continue;
-        if (dist2(e.pos, frame.pos) > FRONTIER_FRAME.snapRange ** 2) continue;
+        if (distSqXZ(e.pos, frame.pos) > FRONTIER_FRAME.snapRange ** 2) continue;
         const kind = e.data.homesteadModule;
         if (fd.slots[kind]) continue; // one of each
         fd.slots[kind] = e.id;
@@ -1308,7 +1298,14 @@ export const frontierHomesteads = {
           dx: Math.cos(a) * (frame.radius + e.radius + 4),
           dz: Math.sin(a) * (frame.radius + e.radius + 4),
         };
-        const snappedNow = Object.keys(fd.slots).length;
+        // A snap listener can spawn or remove modules synchronously. Continue
+        // from the original live cursor after the first callback, just as an
+        // array iterator would. No whole-roster walk while awaiting deliveries.
+        if (candidates !== roster) {
+          i = roster.indexOf(e);
+          candidates = roster;
+        }
+        const snappedNow = idx + 1;
         this.bus.emit('frontier:moduleSnapped', {
           frameId: frame.id, moduleId: e.id, kind,
           count: snappedNow, tick: state.tick,
@@ -1449,8 +1446,8 @@ export const frontierHomesteads = {
     });
   },
 
-  _steadRec(state, entityId) {
-    const f = ensureFrontierState(state);
+  _steadRec(state, entityId, board) {
+    const f = board && state.frontier === board ? board : ensureFrontierState(state);
     // Skip gone rows: a recycled entity id can raise a second rec on the same
     // number, and every caller wants the live stead — the dead one's verdict
     // is already written.
@@ -1472,8 +1469,9 @@ export const frontierHomesteads = {
     return ent;
   },
 
-  _liveSteads(state) {
-    const f = ensureFrontierState(state);
+  _liveSteads(state, board) {
+    if (state.frontier?.homesteads?.length === 0) return [];
+    const f = board && state.frontier === board ? board : ensureFrontierState(state);
     const out = [];
     for (const rec of f.homesteads) {
       const ent = this._steadEnt(state, rec);
@@ -1483,22 +1481,11 @@ export const frontierHomesteads = {
   },
 
   /** Once-only stamp for money/rep side-effects keyed by a content id. */
-  _paidOnce(f, key) {
-    if (!isObj(f.paid)) f.paid = {};
-    if (f.paid[key] != null) return false;
-    f.paid[key] = num(this.state && this.state.simTime);
-    const keys = Object.keys(f.paid);
-    // Insertion order is the eviction order — the stamp bag stays bounded at the cap.
-    for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete f.paid[keys[i]];
-    return true;
-  },
+  _paidOnce: markPaid,
 
   _tierMult(f) { return frontierTierFor(f.deeds).payMult; },
 
-  _log(state, text, speaker = 'Frontier board') {
-    if (typeof text !== 'string' || !text) return;
-    this.bus.emit('comms:log', { text, speaker });
-  },
+  _log: logFrom('Frontier board'),
 
   _pickLine(state, lines, steadName, salt = 0) {
     if (!Array.isArray(lines) || !lines.length) return '';
@@ -1528,17 +1515,8 @@ export const frontierHomesteads = {
     }
   },
 
-  _grant(state, amount, reason) {
-    const n = Math.round(num(amount));
-    if (!Number.isSafeInteger(n) || n <= 0) return;
-    this.bus.emit('economy:grantCredits', { amount: n, reason });
-  },
-
-  _rep(state, delta, reason) {
-    const d = num(delta);
-    if (!Number.isFinite(d) || d === 0) return;
-    this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
-  },
+  _grant: grantCredits,
+  _rep: repFor(FACTION_ID),
 
   /** File a frontier-justice verdict. The ledger is bounded and serializable. */
   _fileJustice(state, kind, steadId, subject, detail) {
@@ -1637,8 +1615,7 @@ export const frontierHomesteads = {
   },
 
   // ── Raised homesteads persist: traffic on a beat, supply asks when stranded ────
-  _tickHomesteads(state, dt) {
-    const f = ensureFrontierState(state);
+  _tickHomesteads(state, dt, f = ensureFrontierState(state)) {
     let supplyPods = null;
     const playerEnt = state.entities.get(state.playerId);
     // The player's own towed food pod — one body, resolved once for all steads.
@@ -1647,11 +1624,8 @@ export const frontierHomesteads = {
     let foodDwelt = false;
     for (const rec of f.homesteads) {
       if (rec.gone === true) continue;
-      const ent = state.entities.get(rec.entityId);
-      const sameBody = ent && ent.alive !== false
-        && ent.data?.homestead === true
-        && (rec.gen == null || ent.occupantGeneration === rec.gen);
-      if (!sameBody) {
+      const ent = this._steadEnt(state, rec);
+      if (!ent) {
         // A stead can fall without a kill event (despawn, sector cull) — and a
         // recycled id is not the stead at all. The board writes the verdict once.
         this._markSteadGone(state, rec, null, false);
@@ -1661,7 +1635,7 @@ export const frontierHomesteads = {
       rec.pos.x = ent.pos.x; rec.pos.z = ent.pos.z;
       // The welders are gone; the stead is a home. First close pass says so once.
       if (playerEnt && playerEnt.alive !== false && rec.said?.household !== true
-          && dist2(playerEnt.pos, ent.pos) <= HOUSEHOLD_HELLO_R * HOUSEHOLD_HELLO_R) {
+          && distSqXZ(playerEnt.pos, ent.pos) <= HOUSEHOLD_HELLO_R * HOUSEHOLD_HELLO_R) {
         if (!isObj(rec.said)) rec.said = {};
         rec.said.household = true;
         this._log(state, FRONTIER_HOUSEHOLD_LINES.household, rec.name);
@@ -1669,7 +1643,7 @@ export const frontierHomesteads = {
       // A player-towed food pod unloads slowly: it must ride the supply ring a
       // full beat at hauling pace before the stead takes it aboard.
       if (foodOk && foodOk.alive !== false
-          && dist2(foodOk.pos, ent.pos) <= FRONTIER_HOMESTEAD.supplyRadius ** 2
+          && distSqXZ(foodOk.pos, ent.pos) <= FRONTIER_HOMESTEAD.supplyRadius ** 2
           && Math.hypot((foodOk.vel?.x || 0) - (ent.vel?.x || 0),
             (foodOk.vel?.z || 0) - (ent.vel?.z || 0)) < FOOD_MAX_SPEED) {
         foodDwelt = true;
@@ -1714,7 +1688,7 @@ export const frontierHomesteads = {
       for (const e of supplyPods) {
         // A pod consumed by the first stead in reach is gone for the next one.
         if (!e || e.alive === false || e.data?.supplyCargo !== true) continue;
-        if (dist2(e.pos, ent.pos) > FRONTIER_HOMESTEAD.supplyRadius ** 2) continue;
+        if (distSqXZ(e.pos, ent.pos) > FRONTIER_HOMESTEAD.supplyRadius ** 2) continue;
         e.data.supplyCargo = false;
         rec.supplies += 1;
         rec.stranded = false;
@@ -1739,8 +1713,7 @@ export const frontierHomesteads = {
   },
 
   // ── The lead wire: rumor that verifies or sours ──────────────────────────────
-  _tickLeads(state) {
-    const f = ensureFrontierState(state);
+  _tickLeads(state, f = ensureFrontierState(state)) {
     const steads = this._liveSteads(state);
     // Post on each stead's own clock — one open lead per stead, a bounded wire.
     for (const { rec, ent } of steads) {
@@ -1821,16 +1794,15 @@ export const frontierHomesteads = {
       if (lead.state !== 'open' || lead.kind !== kind) continue;
       const stead = this._steadEnt(state, this._steadRec(state, lead.steadId));
       if (!stead) continue;
-      if (dist2(pos, stead.pos) > FRONTIER_DEFENSE.watchRadius ** 2) continue;
+      if (distSqXZ(pos, stead.pos) > FRONTIER_DEFENSE.watchRadius ** 2) continue;
       return this._verifyLeads(state, kind, { steadId: lead.steadId }, how);
     }
     return false;
   },
 
   // ── Mutual aid: carried markers between the stead that has and the one that doesn't
-  _tickDebts(state) {
-    const f = ensureFrontierState(state);
-    const steads = this._liveSteads(state);
+  _tickDebts(state, f = ensureFrontierState(state)) {
+    const steads = this._liveSteads(state, f);
     // Post: a stranded stead owes; a provisioned one carries it. The board pairs them.
     const openDebts = f.debts.filter((d) => d.state === 'open');
     if (openDebts.length < FRONTIER_MUTUAL_AID.maxOpen
@@ -1849,7 +1821,7 @@ export const frontierHomesteads = {
     // list — a lapse garbage-collects closed rows and must not skip siblings.
     for (const debt of [...f.debts]) {
       if (debt.state !== 'open') continue;
-      const debtorRec = this._steadRec(state, debt.debtorId);
+      const debtorRec = this._steadRec(state, debt.debtorId, f);
       const debtorEnt = debtorRec && this._steadEnt(state, debtorRec);
       if (!debtorEnt) { this._lapseDebt(state, debt, 'stead_lost'); continue; }
       const marker = state.entities.get(debt.markerId);
@@ -1859,7 +1831,7 @@ export const frontierHomesteads = {
       if (!markerOk) { this._lapseDebt(state, debt, 'marker_lost'); continue; }
       if (state.simTime >= num(debt.expiresAt)) { this._lapseDebt(state, debt, 'expired'); continue; }
       const reach = FRONTIER_MUTUAL_AID.settleR + (Number(debtorEnt.radius) || 0);
-      if (dist2(marker.pos, debtorEnt.pos) <= reach * reach) {
+      if (distSqXZ(marker.pos, debtorEnt.pos) <= reach * reach) {
         this._settleDebt(state, debt, 'carried');
       }
     }
@@ -1972,14 +1944,15 @@ export const frontierHomesteads = {
   },
 
   // ── Salvage-rights disputes: contested derelicts on a stead's claim ring ──────
-  _tickDisputes(state) {
-    const f = ensureFrontierState(state);
-    const steads = this._liveSteads(state);
+  _tickDisputes(state, f = ensureFrontierState(state)) {
+    const steads = this._liveSteads(state, f);
     const openCount = () => f.disputes.reduce((n, d) => n + (d.state === 'open' ? 1 : 0), 0);
     // Post: a claimable wreck on a stead's ring becomes contested ground.
     if (steads.length && openCount() < FRONTIER_SALVAGE_CLAIMS.maxOpen) {
-      for (const w of state.entityList) {
-        if (openCount() >= FRONTIER_SALVAGE_CLAIMS.maxOpen) break;
+      const list = state.entityList;
+      let candidates = queryTagged(state, SALVAGE_TAG, disputeRows);
+      for (let i = 0; i < candidates.length; i++) {
+        const w = candidates[i];
         if (!isClaimableWreck(w)) continue;
         // A truthy primitive data bag throws on the tag write below (strict
         // mode): heal it to a real object before the dispute stamp lands.
@@ -1995,7 +1968,7 @@ export const frontierHomesteads = {
         const claimants = [];
         for (const { rec, ent } of steads) {
           if (claimants.length >= 2) break;
-          if (dist2(w.pos, ent.pos) <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) claimants.push({ rec, ent });
+          if (distSqXZ(w.pos, ent.pos) <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) claimants.push({ rec, ent });
         }
         if (!claimants.length) continue;
         const id = `dsp:${w.id}:${f.seq++}`;
@@ -2017,12 +1990,20 @@ export const frontierHomesteads = {
           wd.persistenceOwner = 'frontierClaim';
         }
         f.disputes.push(dispute);
+        // A listener can change the roster or claims. Resume the original
+        // list walk at its next slot after the first event, even on swap-pop.
+        if (candidates !== list) {
+          i = entityListPosition(list, w);
+          candidates = list;
+        }
         this.bus.emit('frontier:disputePosted', {
           disputeId: id, wreckId: w.id, steadIds: [...dispute.steadIds],
           steadNames: [...dispute.steadNames], pos: { x: w.pos.x, z: w.pos.z }, tick: state.tick,
         });
         this._log(state, `Salvage rights filed — ${dispute.steadNames.join(' and ')} claim a drifting hulk against the drift.`);
+        if (openCount() >= FRONTIER_SALVAGE_CLAIMS.maxOpen) break;
       }
+      disputeRows.length = 0;
     }
     // Resolve each open dispute. Snapshot — a close garbage-collects closed
     // rows and must not skip the siblings behind them.
@@ -2043,8 +2024,8 @@ export const frontierHomesteads = {
       if (d.twoRingsSaid !== true && d.steadIds.length >= 2 && this._playerHandled(state, w)) {
         let near = 0;
         for (const sid of d.steadIds) {
-          const ent = this._steadEnt(state, this._steadRec(state, sid));
-          if (ent && dist2(w.pos, ent.pos)
+          const ent = this._steadEnt(state, this._steadRec(state, sid, f));
+          if (ent && distSqXZ(w.pos, ent.pos)
               <= (FRONTIER_SALVAGE_CLAIMS.settleRadius + (Number(ent.radius) || 0)) ** 2) near++;
         }
         if (near >= 2) {
@@ -2059,12 +2040,13 @@ export const frontierHomesteads = {
       let settled = false;
       let inside = false;
       for (const sid of d.steadIds) {
-        const rec = this._steadRec(state, sid);
+        const rec = this._steadRec(state, sid, f);
         const ent = this._steadEnt(state, rec);
         if (!rec || !ent) continue;
-        if (!inside && dist2(w.pos, ent.pos) <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) inside = true;
+        const d2 = distSqXZ(w.pos, ent.pos);
+        if (d2 <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) inside = true;
         const reach = FRONTIER_SALVAGE_CLAIMS.settleRadius + (Number(ent.radius) || 0);
-        if (dist2(w.pos, ent.pos) > reach * reach) continue;
+        if (d2 > reach * reach) continue;
         if (!this._playerHandled(state, w)) continue; // it has to be the player's haul
         this._settleDispute(state, d, rec, w);
         settled = true;
@@ -2081,16 +2063,7 @@ export const frontierHomesteads = {
     }
   },
 
-  _playerHandled(state, e) {
-    const d = e && e.data;
-    if (d && (d.lastThrowerId === state.playerId
-        || d.thrownBy === state.playerId || d.thrownBy === 'player')) return true;
-    const pTether = state.player && state.player.tether;
-    if (pTether && pTether.active !== false && pTether.targetId === e.id) return true;
-    const pEnt = state.entities.get(state.playerId);
-    if (pEnt && pEnt.tether && pEnt.tether.active !== false && pEnt.tether.targetId === e.id) return true;
-    return false;
-  },
+  _playerHandled: playerHandled,
 
   _settleDispute(state, d, rec, wreck) {
     const f = ensureFrontierState(state);
@@ -2213,21 +2186,21 @@ export const frontierHomesteads = {
     return ids;
   },
 
-  _tickRaids(state, dt) {
-    const f = ensureFrontierState(state);
+  _tickRaids(state, dt, f = ensureFrontierState(state)) {
     const watch2 = FRONTIER_DEFENSE.watchRadius ** 2;
-    // One entity pass per tick: count live raid hulls, collect every hostile
-    // the stead rings can see, and steer the spawned raiders on their errands.
     const threats = [];
     let liveRaiders = 0;
     // ── Steer spawned raiders: close, strip the stead's stores, slip off. ──
-    for (const e of state.entityList) {
-      const d = e && e.data;
-      if (!e || e.alive === false) continue;
-      if (this._isRaiderThreat(state, e)) threats.push(e);
+    // Only a ship can threaten a stead. Even without a stead, live raiders
+    // on the tag lane must still steer off and retire on their original clock.
+    const lane = f.homesteads.length ? 'shipLike' : null;
+    for (const e of queryTagged(state, FRONTIER_LIVE_TAG, raidRows, 'list', lane)) {
+      if (e.alive === false) continue;
+      const d = e.data;
+      if (lane && this._isRaiderThreat(state, e)) threats.push(e);
       if (d?.frontierRaider !== true) continue;
       liveRaiders += 1;
-      const rec = this._steadRec(state, d.raidSteadId);
+      const rec = this._steadRec(state, d.raidSteadId, f);
       const stead = this._steadEnt(state, rec);
       if (!stead) {
         // Orphaned by the stead falling — the crew slips back to the rocks.
@@ -2301,7 +2274,7 @@ export const frontierHomesteads = {
       }
       let near = 0;
       for (const t of threats) {
-        if (dist2(t.pos, ent.pos) <= watch2) near++;
+        if (distSqXZ(t.pos, ent.pos) <= watch2) near++;
       }
       const call = f.calls.find((c) => c.state === 'open' && c.steadId === rec.entityId)
         || null;
@@ -2428,8 +2401,7 @@ export const frontierHomesteads = {
     return v;
   },
 
-  _tickVendettas(state) {
-    const f = ensureFrontierState(state);
+  _tickVendettas(state, f = ensureFrontierState(state)) {
     for (const v of f.vendettas) {
       if (v.state !== 'open') continue;
       const target = state.entities.get(v.targetId);
@@ -2530,7 +2502,7 @@ export const frontierHomesteads = {
     } else if (byPlayer && victim && pos && isRaiderBody(victim, { includeDead: true })) {
       // Any hostile repelled on a stead's ring counts — not only spawned raiders.
       const near = this._liveSteads(state).find(({ ent }) =>
-        dist2(pos, ent.pos) <= FRONTIER_DEFENSE.watchRadius ** 2);
+        distSqXZ(pos, ent.pos) <= FRONTIER_DEFENSE.watchRadius ** 2);
       if (near) {
         this._fileJustice(state, 'repelled', near.rec.entityId, p.id, 'Repelled by a free captain');
         let bounty = 0;
@@ -2566,7 +2538,7 @@ export const frontierHomesteads = {
     if (byPlayer && victim && isShip(victim)
         && !isRaiderBody(victim, { includeDead: true }) && pos) {
       const near = this._liveSteads(state).find(({ ent }) =>
-        dist2(pos, ent.pos) <= FRONTIER_JUSTICE.watchRadius ** 2);
+        distSqXZ(pos, ent.pos) <= FRONTIER_JUSTICE.watchRadius ** 2);
       if (near) {
         const isSettler = victim.factionId === FACTION_ID;
         const unprovoked = p.targetHostileToPlayer === false;
@@ -2582,20 +2554,14 @@ export const frontierHomesteads = {
   },
 
   /** Drop the oldest closed rows past the keep count — bounded ledger discipline. */
-  _gcClosed(rows, keepClosed) {
-    let closed = 0;
-    for (const r of rows) if (r && r.state !== 'open') closed++;
-    let excess = closed - keepClosed;
-    if (excess <= 0) return;
-    for (let i = 0; i < rows.length && excess > 0; i++) {
-      const r = rows[i];
-      if (r && r.state !== 'open') { rows.splice(i, 1); i--; excess--; }
-    }
-  },
+  _gcClosed: trimClosed,
 
   // ── Weld Head: the held object welds wherever it touches ───────────────────────
   _tickWeldHeads(state, dt) {
-    for (const holder of state.entityList) {
+    const rows = queryTagged(state, FRONTIER_LIVE_TAG, constructionRows);
+    if (!rows.length) return;
+    let welded = false;
+    for (const holder of rows) {
       if (!holder || holder.alive === false || holder.data?.lineHeadId !== FRONTIER_WELD_HEAD.id) continue;
       const tether = holder.tether || (holder.id === state.playerId ? state.player?.tether : null);
       const held = tether && tether.active ? state.entities.get(tether.targetId) : null;
@@ -2619,6 +2585,7 @@ export const frontierHomesteads = {
       hd.weldTargetId = joint.id;
       hd.weldT = (Number(hd.weldT) || 0) + dt;
       if (hd.weldT >= FRONTIER_WELD_HEAD.weldTimeS) {
+        welded = true;
         hd.weldedTo = joint.id;
         syncEntityTags(state, held);
         // The bond binds THIS occupant: entity ids recycle, so a bare id could
@@ -2634,8 +2601,9 @@ export const frontierHomesteads = {
         if (holder.id === state.playerId) this._verifyLeads(state, 'hands', null, 'welded');
       }
     }
-    // Welded objects ride their joint — the bond outlives the Line.
-    for (const e of state.entityList) {
+    // The only membership changes above come from finished welds.
+    if (welded) queryTagged(state, FRONTIER_LIVE_TAG, rows);
+    for (const e of rows) {
       if (!e || e.alive === false || e.data?.weldedTo == null) continue;
       const joint = state.entities.get(e.data.weldedTo);
       // A recycled joint id is a different body — the recorded occupant
@@ -2699,17 +2667,17 @@ export const frontierHomesteads = {
     // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
     // call has none and probes for itself.
     if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
-    ensureFrontierState(state);
-    this._tickBarnAttempt(state);
-    this._tickSiteSeeding(state);
-    this._tickRaising(state, dt);
-    this._tickHomesteads(state, dt);
+    const f = ensureFrontierState(state);
+    this._tickBarnAttempt(state, f);
+    this._tickSiteSeeding(state, f);
+    this._tickRaising(state, dt, f);
+    this._tickHomesteads(state, dt, f);
     this._tickWeldHeads(state, dt);
-    this._tickLeads(state);
-    this._tickDebts(state);
-    this._tickDisputes(state);
-    this._tickRaids(state, dt);
-    this._tickVendettas(state);
+    if (f.homesteads.length || f.leads.length) this._tickLeads(state, f);
+    if (f.homesteads.length || f.debts.length) this._tickDebts(state, f);
+    if (f.homesteads.length || f.disputes.length) this._tickDisputes(state, f);
+    this._tickRaids(state, dt, f);
+    this._tickVendettas(state, f);
     // Board events dirtied the wanted tag set — reconcile once, on the
     // transition, then ride each tag onto its body. Neither scans entities.
     if (this._tagsDirty === true) {

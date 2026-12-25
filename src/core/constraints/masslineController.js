@@ -12,6 +12,7 @@
 //      near-break warning for a full window. The attachment authority
 //      (combat/attachments.js) is the only caller that acts on the verdict.
 
+import { finite, positive, clampNumber } from '../math.js';
 import { LINE_CLASS_BUDGET_MULT } from '../../data/lineProgression.js';
 
 export const MASSLINE_SCHEMA_VERSION = 2;
@@ -82,7 +83,7 @@ export function createMasslineRuntime(defLike = DEFAULT_MASSLINE_DEF) {
  * @param {Object} args.targetBody optional mass/velocity data
  */
 export function stepMassline(args = {}) {
-  const dt = clamp(finite(args.dt), 0, 0.25);
+  const dt = clampNumber(finite(args.dt), 0, 0.25);
   const def = normalizeDef(args.def);
   const prev = normalizeRuntime(args.runtime, def);
   const t = normalizeTelemetry(args.telemetry, prev.restLength);
@@ -94,13 +95,13 @@ export function stepMassline(args = {}) {
   const overdriveMult = command.overdrive ? 1.45 : 1;
   const desiredReelVelocity = requestedReel * reelMax * overdriveMult;
   const reelVelocity = approach(prev.reelVelocity, desiredReelVelocity, def.reelAcceleration * dt);
-  let targetLength = clamp(prev.targetLength + reelVelocity * dt, def.minLength, def.maxLength);
+  let targetLength = clampNumber(prev.targetLength + reelVelocity * dt, def.minLength, def.maxLength);
 
   // The joint length is smoothed rather than teleported. Under high tension, the
   // winch also loses authority; this is what makes a heavy target feel heavy without
   // writing ad-hoc velocity corrections.
   const tensionRatio = t.tension / Math.max(def.maxTension, 1);
-  const stall = clamp(1 - Math.max(0, tensionRatio - 0.65) / 0.75, 0.08, 1);
+  const stall = clampNumber(1 - Math.max(0, tensionRatio - 0.65) / 0.75, 0.08, 1);
   const lengthRate = Math.abs(reelVelocity) * stall;
   let restLength = moveToward(prev.restLength, targetLength, lengthRate * dt);
 
@@ -217,7 +218,7 @@ export function estimateMasslineResponse(ownerMass, targetMass) {
 
 function buildResult(runtime, def, telemetry, ownerBody = null, targetBody = null) {
   const slack = Math.max(0, runtime.restLength - telemetry.distance);
-  const tensionFraction = clamp(telemetry.tension / Math.max(def.maxTension, 1), 0, 2);
+  const tensionFraction = clampNumber(telemetry.tension / Math.max(def.maxTension, 1), 0, 2);
   const relative = estimateMasslineResponse(ownerBody && ownerBody.mass, targetBody && targetBody.mass);
   return {
     schemaVersion: MASSLINE_SCHEMA_VERSION,
@@ -244,8 +245,8 @@ function buildResult(runtime, def, telemetry, ownerBody = null, targetBody = nul
       coreRadius: def.visual.coreRadius * (1 + 0.45 * tensionFraction),
       haloRadius: def.visual.haloRadius * (1 + 0.75 * tensionFraction),
       pulseSpeed: def.visual.pulseSpeed * (1 + 1.2 * tensionFraction),
-      noiseAmplitude: def.visual.noiseAmplitude * (1 - clamp(tensionFraction, 0, 1) * 0.72),
-      sag: def.visual.slackSag * clamp(slack / Math.max(runtime.restLength, 1), 0, 1),
+      noiseAmplitude: def.visual.noiseAmplitude * (1 - clampNumber(tensionFraction, 0, 1) * 0.72),
+      sag: def.visual.slackSag * clampNumber(slack / Math.max(runtime.restLength, 1), 0, 1),
       overload: tensionFraction > 1,
     },
   };
@@ -258,7 +259,7 @@ function normalizeDef(defLike = {}) {
   const d = { ...DEFAULT_MASSLINE_DEF, ...(defLike || {}), visual: { ...DEFAULT_MASSLINE_DEF.visual, ...((defLike && defLike.visual) || {}) } };
   d.minLength = positive(d.minLength, DEFAULT_MASSLINE_DEF.minLength);
   d.maxLength = Math.max(d.minLength, positive(d.maxLength, DEFAULT_MASSLINE_DEF.maxLength));
-  d.defaultLength = clamp(positive(d.defaultLength, DEFAULT_MASSLINE_DEF.defaultLength), d.minLength, d.maxLength);
+  d.defaultLength = clampNumber(positive(d.defaultLength, DEFAULT_MASSLINE_DEF.defaultLength), d.minLength, d.maxLength);
   return d;
 }
 
@@ -292,8 +293,8 @@ function normalizeRuntime(runtime, def) {
   return {
     schemaVersion: MASSLINE_SCHEMA_VERSION,
     state: String(r.state || 'idle'),
-    restLength: clamp(finite(r.restLength, def.defaultLength), def.minLength, def.maxLength),
-    targetLength: clamp(finite(r.targetLength, def.defaultLength), def.minLength, def.maxLength),
+    restLength: clampNumber(finite(r.restLength, def.defaultLength), def.minLength, def.maxLength),
+    targetLength: clampNumber(finite(r.targetLength, def.defaultLength), def.minLength, def.maxLength),
     reelVelocity: finite(r.reelVelocity),
     lastTension: Math.max(0, finite(r.lastTension)),
   };
@@ -310,13 +311,10 @@ function normalizeTelemetry(t = {}, fallbackLength) {
 
 function normalizeCommand(command = {}) {
   return {
-    reel: clamp(finite(command.reel), -1, 1),
+    reel: clampNumber(finite(command.reel), -1, 1),
     overdrive: !!command.overdrive,
   };
 }
 
 function approach(cur, target, amount) { return moveToward(cur, target, Math.abs(amount)); }
 function moveToward(cur, target, amount) { const d = target - cur; return Math.abs(d) <= amount ? target : cur + Math.sign(d) * amount; }
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

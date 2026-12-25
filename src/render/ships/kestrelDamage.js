@@ -1,28 +1,6 @@
-// SF-K0 Kestrel damage-state system (spec §9.11).
-//
-// Named states, driven by the entity's live hull fraction so the damage is readable without only
-// reading the HUD hull bar (spec §22 acceptance bullet). The thresholds are NOT owned here: they are
-// the one body ladder (bodyDamageTier in ../vfx/bodyHitRead.js, 60/30/10 %), folded to names by
-// shipDamage.js's damageStateFor, re-exported below so the Kestrel and every shipKit hull present
-// the identical states:
-//
-//   1. Operational — stable drive, all navigation lights, intact silhouette.        (hull > 0.60)
-//   2. Damaged    — displaced armor, one failed light group, exposed substructure. (0.30–0.60)
-//   3. Critical   — unstable axial drive, intermittent sensors, debris shedding.   (<= 0.30)
-//   4. Destruction— authored breakup at engine, shoulder, hull, utility zones.     (hull <= 0)
-//
-// The ship must remain RECOGNIZABLE through the critical state; random fragmentation begins only at
-// destruction (spec §9.11). We therefore never hide the core hull/canopy/drive-ring silhouette — we
-// modulate emissive light groups, displace armor panels, destabilize the drive plume, and shed named
-// secondary parts (utility pod, a shoulder plate, the antenna). All visual change is reversible when
-// hull recovers, except destruction which is terminal and handled by the entity-death path.
-//
-// The builder (kestrelHero.js) marks the addressable parts with userData.role tags and keeps them out
-// of static batching (keepSeparate). This module attaches a per-frame update closure to the mesh that
-// the renderer calls from syncEntityViews; it holds no global state and allocates nothing per frame.
-import { DAMAGE_STATES, damageStateFor } from './shipDamage.js';
-
-export { DAMAGE_STATES, damageStateFor };
+// The hero uses the fleet's damage pose but has its own lighting pattern.
+import { createDamagePose } from './shipDamage.js';
+export { DAMAGE_STATES, damageStateFor } from './shipDamage.js';
 
 // Cache a cheap deterministic RNG per-mesh so flicker/shedding looks stable-ish, not white-noise.
 function makeShedRng(seed) {
@@ -52,100 +30,36 @@ function collectDamageParts(hullGroup) {
   return parts;
 }
 
-/**
- * Attach a per-frame damage-state driver to a Kestrel mesh. Returns the mesh; the update closure is
- * stored on mesh.userData.updateDamageState(entity, nowSec) for the renderer to call each frame.
- *
- * The closure is cheap: it reads hull fraction, resolves the state, and applies only the deltas that
- * differ from the previous frame's state (so steady Operational is essentially free). It never hides
- * the core silhouette — only modulates emissive groups, displaces armor, and toggles secondary parts.
- */
+function flicker(now, period, depth) {
+  return 1 - depth * (0.5 + 0.5 * Math.sin(now * period));
+}
+
 export function attachDamageStateDriver(root, hullGroup, baseDriveGlowOpacity) {
   const parts = collectDamageParts(hullGroup);
-  // Snapshot original transforms/material states so we can restore them on hull recovery (states are
-  // reversible through Critical; only Destruction is terminal).
-  const original = {
-    navEmissive: parts.navLights.map((m) => m.material.emissiveIntensity),
-    sensorEmissive: parts.sensorSlits.map((m) => m.material.emissiveIntensity),
-    armorPos: parts.armor.map((m) => m.position.clone()),
-    secondaryVisible: parts.secondary.map((m) => m.visible),
-    plumeOpacity: baseDriveGlowOpacity != null ? baseDriveGlowOpacity : 0.30,
-  };
+  const applyPose = createDamagePose(root, parts);
+  const { navLights, sensorSlits, plume } = parts;
+  const navBase = navLights.map(m => m.material.emissiveIntensity);
+  const sensorBase = sensorSlits.map(m => m.material.emissiveIntensity);
+  const opacity = baseDriveGlowOpacity ?? 0.30;
   const rng = makeShedRng((root.uuid.charCodeAt(0) * 97) | 0);
-  let lastState = 'operational';
-
-  function setStateVisuals(stateId, frac, now) {
-    // ----- emissive light groups (failed lights are the most readable damage cue) -----
-    // Operational: all on. Stressed: all on (steady). Damaged: one nav group fails (port) + flicker.
-    // Critical: sensors intermittent, both nav groups stutter. The drive core is destabilized.
-    const flicker = (period, depth) => 1 - depth * (0.5 + 0.5 * Math.sin(now * period)); // 1→(1-depth)
-    if (stateId === 'operational') {
-      for (let i = 0; i < parts.navLights.length; i++) parts.navLights[i].material.emissiveIntensity = original.navEmissive[i];
-      for (let i = 0; i < parts.sensorSlits.length; i++) parts.sensorSlits[i].material.emissiveIntensity = original.sensorEmissive[i];
-    } else if (stateId === 'damaged') {
-      // A navigation light group fails (dimmed) — the most readable non-HUD damage cue (§9.11 #3). The
-      // nav lights share one cyan emissive material, so the whole group dims together, which reads as
-      // "a system has failed" rather than a symmetric power-down.
-      for (let i = 0; i < parts.navLights.length; i++) parts.navLights[i].material.emissiveIntensity = original.navEmissive[i] * 0.10;
-      for (let i = 0; i < parts.sensorSlits.length; i++) parts.sensorSlits[i].material.emissiveIntensity = original.sensorEmissive[i];
-    } else { // critical
-      for (let i = 0; i < parts.navLights.length; i++) {
-        parts.navLights[i].material.emissiveIntensity = original.navEmissive[i] * flicker(11 + i * 3, 0.85);
-      }
-      for (let i = 0; i < parts.sensorSlits.length; i++) {
-        parts.sensorSlits[i].material.emissiveIntensity = original.sensorEmissive[i] * flicker(7 + i * 2, 0.7);
-      }
-    }
-
-    // ----- displaced armor / exposed substructure (Damaged+, spec §9.11 #3) -----
-    // Shift one armor panel outward + tilt so a gap opens, revealing the darker mechanical substructure
-    // beneath. Recovered fully below the Damaged threshold. Subtle in Damaged, pronounced in Critical.
-    const armorShift = stateId === 'damaged' ? 0.18 : stateId === 'critical' ? 0.34 : 0;
-    for (let i = 0; i < parts.armor.length; i++) {
-      const base = original.armorPos[i];
-      // shift along the panel's local +Z (outboard) so the gap reads as a displaced plate
-      parts.armor[i].position.set(base.x, base.y + armorShift * 0.2, base.z + armorShift);
-      parts.armor[i].rotation.z = armorShift * 0.12 * (i % 2 ? -1 : 1);
-    }
-
-    // ----- secondary parts: shed the utility pod / a shoulder / the antenna (Critical) -----
-    // Spec §9.11 #4 "asymmetric debris shedding". Hide them at Critical so the silhouette reads as a
-    // ship that has lost hardware — the actual debris particles are spawned by the VFX entity-death
-    // path; here we only clear the part so the live ship shows the loss. Restored below Critical.
-    const shedSecondary = stateId === 'critical';
-    for (let i = 0; i < parts.secondary.length; i++) {
-      parts.secondary[i].visible = shedSecondary ? false : original.secondaryVisible[i];
-    }
-
-    // ----- unstable axial drive (Critical): plume flickers and dims irregularly -----
-    if (parts.plume && parts.plume.material) {
-      if (stateId === 'critical') {
-        parts.plume.material.opacity = original.plumeOpacity * (0.5 + 0.4 * rng()) * flicker(13, 0.4);
-      } else {
-        // The drive-fan onBeforeRender in kestrelHero.js re-asserts plume opacity from speed each
-        // frame, so for non-critical states we leave it to that path (don't fight it).
-      }
-    }
-  }
 
   root.userData.updateDamageState = function updateDamageState(entity, now) {
-    if (!entity || !Number.isFinite(entity.hull) || !Number.isFinite(entity.hullMax) || entity.hullMax <= 0) return;
-    const frac = Math.max(0, Math.min(1, entity.hull / entity.hullMax));
-    const stateId = damageStateFor(frac);
-    // Destruction (frac<=0) is terminal: the entity-death path disposes the mesh; we only need to
-    // ensure the last visible frame still reads as "this ship". Skip the breakup here — the VFX
-    // system owns the authored fragmentation at entity:killed (spec §9.11 #5, §15.3).
-    if (stateId === 'destruction') return;
-    if (stateId !== lastState) {
-      lastState = stateId;
-      root.userData.damageState = stateId;
-      root.userData.hullFrac = frac;
+    const state = applyPose(entity);
+    if (!state) return;
+    const critical = state === 'critical';
+    const t = now ?? (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0);
+    for (let i = 0; i < navLights.length; i++) {
+      const factor = critical ? flicker(t, 11 + i * 3, 0.85) : state === 'damaged' ? 0.10 : 1;
+      navLights[i].material.emissiveIntensity = navBase[i] * factor;
     }
-    setStateVisuals(stateId, frac, now != null ? now : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0));
+    for (let i = 0; i < sensorSlits.length; i++) {
+      sensorSlits[i].material.emissiveIntensity = critical
+        ? sensorBase[i] * flicker(t, 7 + i * 2, 0.7) : sensorBase[i];
+    }
+    // Outside critical the fan owns the speed-linked plume.
+    if (critical && plume?.material) {
+      plume.material.opacity = opacity * (0.5 + 0.4 * rng()) * flicker(t, 13, 0.4);
+    }
   };
-
-  // Stash the resolved parts + state for inspection/diagnostics.
-  root.userData.damageParts = parts;
-  root.userData.damageState = 'operational';
   return root;
 }

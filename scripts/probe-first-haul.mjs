@@ -15,6 +15,7 @@
 // Measurement only: it never sets invulnerability, never edits state to make the beat pass, and
 // never changes the frame cap. The one control it pins is the New Game seed, typed into the New
 // Game screen's own seed field, so a before and after capture deal the same encounter roster.
+import { waypointControl } from './player-truth/controls.mjs';
 import { readSettings, seedSettings, probeStore } from './lib/probeSaves.mjs';
 import { tmpdir } from 'node:os';
 import { appendFileSync, mkdtempSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -975,7 +976,7 @@ try {
     await page.keyboard.press('KeyN').catch(() => {});
     if (!await TRAVEL_PUBLIC_HELPERS.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 8000)) return false;
     await TRAVEL_PUBLIC_HELPERS.searchAndSelect(page, gate.name, /gate/i).catch(() => {});
-    const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ }).first();
+    const setWaypoint = waypointControl(page).first();
     if (!await setWaypoint.isVisible().catch(() => false)) return false;
     await TRAVEL_PUBLIC_HELPERS.clickPersistentButton(page, setWaypoint).catch(() => {});
     const armed = await page.waitForFunction(() => {

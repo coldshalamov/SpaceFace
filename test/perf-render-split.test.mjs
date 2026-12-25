@@ -196,7 +196,7 @@ function makeLane(t) {
   t.after(() => {
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
   });
-  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, renderTable: false } });
   const pump = () => lane.runner.prepareWithoutAdvance();
   const finish = () => {
     let guard = 0;

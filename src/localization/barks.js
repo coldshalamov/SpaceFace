@@ -1,5 +1,5 @@
 // Bark corpus translations. Agent register pass — not a machine dump.
-// Registers (from src/data/barks.js): Concord bureaucratic / Meridian mercantile / Drift tired
+// Registers (from src/data/contactBarks.js): Concord bureaucratic / Meridian mercantile / Drift tired
 // / Reach salvage-math / Quiet terse / Choir liturgy / Frontier plain / Vael clause-language.
 // Arrays are index-aligned with the English corpus. Placeholders {ship} {class} stay intact.
 // Translation rows live in the sibling JSON asset as [es, fr, de, pt]; browser callers wait for
@@ -10,7 +10,7 @@ import {
   BARK_FACTIONS,
   BARK_SITUATIONS,
   HULL_RECOGNITION,
-} from '../data/barks.js';
+} from '../data/contactBarks.js';
 
 const BARK_TRANSLATION_SCHEMA = 'spaceface.localizedBarkCatalog.v1';
 const BARK_TRANSLATION_LOCALES = Object.freeze(['es', 'fr', 'de', 'pt']);

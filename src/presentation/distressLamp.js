@@ -1,5 +1,6 @@
 // The distress lamp across the simulation and display cue handlers.
-const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
+import { finiteXZ } from '../core/math.js';
+
 const body=(state,id)=>id==null?null:state.entities?.get?.(id);
 const copy=p=>({x:p.x,y:Number.isFinite(p.y)?p.y:0,z:p.z});
 
@@ -21,7 +22,7 @@ export function admitDistressLamp(state, payload = {}) {
   const prev = lamps[encounterId];
   if (prev && prev.ended !== true) return prev;
   const victim = body(state, payload.targetId);
-  if (!victim || victim.alive === false || !point(victim.pos)) return null;
+  if (!victim || victim.alive === false || !finiteXZ(victim.pos)) return null;
   const record = {
     id: 'distress-lamp',
     kind: 'lamp',

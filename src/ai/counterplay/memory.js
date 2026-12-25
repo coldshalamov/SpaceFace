@@ -1,6 +1,8 @@
 // Serializable counterplay mind. Plain data only: a reload is JSON in, JSON out.
 // The live tactical adapter preserves this object with its hull's ordinary data.ai save record.
 
+import { finite } from '../../core/math.js';
+
 const MEMORY_VERSION = 1;
 
 export function createCounterplayMemory(doctrineId) {
@@ -37,7 +39,7 @@ export function restoreCounterplayMemory(snapshot, doctrineId) {
     ? JSON.parse(JSON.stringify(snapshot.commit))
     : null;
   restored.delay = Array.isArray(snapshot.delay) ? JSON.parse(JSON.stringify(snapshot.delay)) : [];
-  restored.best = num(snapshot.best);
+  restored.best = finite(snapshot.best);
   restored.stallSince = int(snapshot.stallSince);
   restored.disengage = snapshot.disengage === true;
   restored.done = snapshot.done === true;
@@ -49,10 +51,6 @@ export function restoreCounterplayMemory(snapshot, doctrineId) {
     ? JSON.parse(JSON.stringify(snapshot.notes))
     : {};
   return restored;
-}
-
-function num(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 function int(value) {

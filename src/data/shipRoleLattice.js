@@ -12,8 +12,7 @@
 //   catalog numbers (slots/mass/handling/tank/cargo) so declared identity cannot lie.
 
 import { SHIPS, SHIP_BY_ID, validateShipDefinitions } from './ships.js';
-import { MODULES } from './modules.js';
-import { WEAPONS } from './weapons.js';
+import { FITTING_BY_ID } from './fittings.js';
 import { TECH_NODES } from './tech.js';
 
 
@@ -107,7 +106,6 @@ export const SHIP_ROLE_LATTICE = Object.freeze(Object.fromEntries(
 
 export const LATTICE_SHIP_IDS = Object.freeze(LATTICE_ROWS.map((row) => row.shipId));
 
-const FITTABLE_BY_ID = new Map([...MODULES, ...WEAPONS].map((entry) => [entry.id, entry]));
 const TECH_BY_ID = new Map(TECH_NODES.map((entry) => [entry.id, entry]));
 
 function techClosure(ids) {
@@ -132,7 +130,7 @@ export function planHullRolePath(shipId, researchedNodes = []) {
   if (!def || !path) return null;
   const researched = researchedNodes instanceof Set ? researchedNodes : new Set(researchedNodes || []);
   const items = path.kit.map((entry) => {
-    const fitDef = FITTABLE_BY_ID.get(entry.defId);
+    const fitDef = FITTING_BY_ID.get(entry.defId);
     const count = Math.max(1, Math.floor(Number(entry.count) || 1));
     return Object.freeze({
       defId: entry.defId,
@@ -317,7 +315,7 @@ export function validateRoleLattice(ships = SHIPS) {
       if (!(v >= 0.8 && v <= 1.2)) errors.push(def.id + ' ' + biasKey + ' outside safe band');
     }
 
-    if (!FITTABLE_BY_ID.has(def.thrusterId)) {
+    if (!FITTING_BY_ID.has(def.thrusterId)) {
       errors.push(def.id + ' references unknown thruster ' + def.thrusterId);
     }
     if (typeof def.driveId !== 'string' || !def.driveId) {
@@ -334,7 +332,7 @@ export function validateRoleLattice(ships = SHIPS) {
       }
     }
     for (const item of (path && path.items) || []) {
-      const fitDef = FITTABLE_BY_ID.get(item.defId);
+      const fitDef = FITTING_BY_ID.get(item.defId);
       if (!fitDef) {
         errors.push(def.id + ' role path references unknown fitting ' + item.defId);
         continue;
@@ -349,7 +347,7 @@ export function validateRoleLattice(ships = SHIPS) {
     // Massline heads are mutually exclusive fittings (findMasslineHeadConflict in systems/ships.js):
     // a kit is a simultaneous loadout, so it can carry at most one head.
     const headCount = ((path && path.items) || []).reduce((sum, item) => {
-      const fitDef = FITTABLE_BY_ID.get(item.defId);
+      const fitDef = FITTING_BY_ID.get(item.defId);
       const isHead = fitDef && fitDef.mods && fitDef.mods.masslineHeadId;
       return sum + (isHead ? item.count : 0);
     }, 0);

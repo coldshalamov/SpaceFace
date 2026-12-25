@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 import {
+  applyRenderVitals,
   RENDER_FLAG,
   RENDER_ROW,
   RENDER_ROW_STRIDE,
@@ -18,6 +19,8 @@ import {
   poseSpanAlpha,
   resolveExtrapolationAlpha,
 } from '../src/core/renderTable.js';
+import { getRenderActivityFrame, registerActivityPresentationMirror } from '../src/core/worldActivityManager.js';
+import { entityNeedsExactAudio } from '../src/audio/audioActiveSet.js';
 import { readDying } from '../src/combat/lifecycle.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +56,39 @@ function advance(state, writer, ticks = 1, move = 1) {
 }
 
 const rowField = (slot, row, field) => slot.rows[row * RENDER_ROW_STRIDE + field];
+
+test('a detached frame uses the local camera and worker sound pins, even between ticks', () => {
+  const table = createRenderTable({ capacity: 8, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const bodies = [ship(1, 0, 0, { isPlayer: true }), ship(2, 200, 0), ship(3, 8000, 0)];
+  const sim = makeState(bodies);
+  const mirror = makeState(structuredClone(bodies));
+  mirror.entityList = [...mirror.entities.values()];
+  mirror.camera = { zoom: 44, tilt: 60 };
+  registerActivityPresentationMirror(mirror.entities);
+  const remote = mirror.entities.get(3);
+  function publish(pinned) {
+    for (const e of bodies) e.activity = { pinnedExact: e.id === 3 && pinned };
+    advance(sim, writer, 1, 0);
+    const { rows, rowCount: count } = reader.latest({}).slot;
+    assert.equal(count, 3);
+    for (let i = 0; i < count; i++) {
+      const offset = i * RENDER_ROW_STRIDE;
+      assert.ok(applyRenderVitals(mirror.entities.get(rows[offset]), rows, offset));
+    }
+    return getRenderActivityFrame(mirror);
+  }
+  const frame = publish(true);
+  assert.equal(frame.renderGlassIds.has(2), false);
+  assert.ok(entityNeedsExactAudio(remote));
+  mirror.camera.zoom = 144;
+  assert.ok(getRenderActivityFrame(mirror).renderGlassIds.has(2));
+  assert.equal(mirror.activityRuntime, undefined, 'no physics or AI owner on the detached frame');
+  frame.renderRunwayIds.add(3);
+  assert.equal(publish(false).renderRunwayIds.has(3), false);
+  assert.equal(entityNeedsExactAudio(remote), false);
+});
 
 for (const shared of [false, true]) {
   test(`round trip writes every render field (${shared ? 'shared' : 'plain'} buffer)`, () => {
@@ -447,22 +483,31 @@ test('the kept result survives a lap that lands on its own ring slot (8k ticks n
   }
 });
 
-test('overflow is counted, never silent; the rows that fit are intact', () => {
+test('first-tick overflow withholds the partial roster and resumes at the first complete frame', () => {
   const table = createRenderTable({ capacity: 4, shared: false });
   const writer = createRenderTableWriter(table);
   const reader = createRenderTableReader(table);
   const state = makeState([1, 2, 3, 4, 5, 6].map((id) => ship(id, id, 0)), 0);
   advance(state, writer, 1, 0);
   const out = reader.latest({});
-  assert.equal(out.slot.rowCount, 4);
+  assert.equal(out.slot, null);
+  assert.equal(out.advanced, false);
   assert.equal(out.rowsOverflowed, 2);
-  assert.equal(reader.rowOf(out.slot, 4), 3);
-  assert.equal(reader.rowOf(out.slot, 5), -1, 'a body that does not fit stays on the legacy feed');
   const stats = writer.getStats();
   assert.equal(stats.overflowTicks, 1);
   assert.equal(stats.overflowRows, 2);
   advance(state, writer, 1, 0);
   assert.equal(reader.latest({}).rowsOverflowed, 4, 'cumulative');
+  assert.equal(writer.getStats().overflowHeld, 2);
+  state.entities.delete(5);
+  state.entities.delete(6);
+  advance(state, writer, 1, 0);
+  const complete = reader.latest({});
+  assert.equal(complete.advanced, true);
+  assert.equal(complete.slot.tick, state.tick);
+  assert.equal(complete.slot.rowCount, 4);
+  assert.equal(reader.rowOf(complete.slot, 4), 3);
+  assert.equal(complete.rowsOverflowed, 4);
 });
 
 test('a run reset starts a new epoch and the bracket never spans it', () => {

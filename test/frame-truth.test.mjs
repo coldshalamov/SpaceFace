@@ -37,7 +37,7 @@ test('frame truth recorder ingests frames, replies and exports a complete trace'
     simTimeS: 1.0, tick: 60,
     playerRow: { pos: { x: 0, z: 0 }, vx: 10, vz: 0 } });
   recorder.ingestFrame({ frameDtMs: 16.7, callbackMs: 5, presentMs: 4, steps: 0,
-    simTimeS: 1.167, tick: 70,
+    simTimeS: 1.167, tick: 70, applyMs: 6.75,
     playerRow: { pos: { x: 2.8, z: 0 }, vx: 10, vz: 0 } });
   assert.equal(recorder.lastFrame.heldPoseFrames, 0, 'the jump frame is not a held frame');
   assert.ok(recorder.lastFrame.poseJumpWu > 2.7, 'the reply-boundary jump is recorded');
@@ -46,7 +46,7 @@ test('frame truth recorder ingests frames, replies and exports a complete trace'
   recorder.noteWorkerReply({ wallMs: 100, workMs: 8, stepsMs: 6, packMs: 0.02,
     applyMs: 1.2, steps: 1, journalRecords: 40, events: 3 });
   recorder.noteWorkerReply({ wallMs: 250, workMs: 58, stepsMs: 55, packMs: 0.02,
-    applyMs: 3.4, steps: 4, journalRecords: 160, events: 12 });
+    stepsExecuted: 4, journalRecords: 160, events: 12 });
   const intervals = recorder.exportJSON({ download: false }).replies.intervalMs;
   assert.equal(intervals.length, 1);
   assert.equal(intervals[0], 150);
@@ -59,6 +59,8 @@ test('frame truth recorder ingests frames, replies and exports a complete trace'
     assert.equal(trace.columns[field].length, 3, `${field} column complete`);
   }
   assert.equal(trace.summary.workerWork.max, 58);
+  assert.deepEqual(trace.replies.steps, [1, 4]);
+  assert.equal(trace.summary.workerApply.max, 6.75);
   assert.ok(trace.summary.poseJump.max > 2.7);
 
   // Ring wrap: capacity is bounded and the oldest rows fall off.

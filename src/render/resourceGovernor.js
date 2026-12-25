@@ -425,9 +425,22 @@ export function selectEvictions(entries, options = {}) {
 }
 
 // Named ceilings. Callers and the residency registry use these instead of a
-// null that used to mean "no cap". Do not lower them.
+// null that used to mean "no cap". Owners of visible assets still pin them.
 export const GOVERNOR_RESIDENCY_BYTE_CEILING = 384 * 1024 * 1024;
 export const GOVERNOR_CPU_RESIDENCY_BYTE_CEILING = 512 * 1024 * 1024;
+
+// GPU allocations on integrated adapters compete with both JS heaps for RAM.
+// Scale the evictable working set, never the texture resolution or live roster.
+export function residencyLimits(gpu, memoryGiB = globalThis.navigator?.deviceMemory) {
+  if (gpu?.tier === 'integrated' || gpu?.software || (memoryGiB > 0 && memoryGiB <= 8)) {
+    const mib = 1024 * 1024;
+    return {
+      maxGpuBytes: 128 * mib, maxCpuBytes: 160 * mib,
+      maxPackageCacheOnlyBytes: 64 * mib, maxSoftResidentBytes: 64 * mib,
+    };
+  }
+  return { maxGpuBytes: GOVERNOR_RESIDENCY_BYTE_CEILING, maxCpuBytes: GOVERNOR_CPU_RESIDENCY_BYTE_CEILING };
+}
 
 /** A missing caller cap is the named ceiling. It is never "no limit". */
 export function residencyEvictionCeiling(maxBytes) {

@@ -3,8 +3,8 @@
 //      game:started once on the worker (probeState.gameStartedEmits===1) and
 //      the bridged replay fires main-side subscribers exactly once.
 //  (b) bus.emit + bus.queue both forward (probeState.lastBusEmit observes).
-//  (c) unforwardedEmitCount stays 0 for census-covered emits incl. KNOWN dead
-//      subs (ui:restockBombRack) and INCREMENTS on a type outside both sets.
+//  (c) unforwardedEmitCount stays 0 for census-covered emits incl. a KNOWN unforwarded one
+//      (ui:navigate) and INCREMENTS on a type outside both sets.
 import { createServer as createNetServer } from 'node:net';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -100,7 +100,7 @@ try {
   check('queue() forward reaches worker', queueFwd.lastBusEmit === 'settings:changed', `lastBusEmit=${queueFwd.lastBusEmit}`);
 
   // ---- c: coverage accounting ---------------------------------------------
-  await page.evaluate(() => window.SF.bus.emit('ui:restockBombRack', { reason: 'laneFwdProbe' }));
+  await page.evaluate(() => window.SF.bus.emit('ui:navigate', { reason: 'laneFwdProbe' }));
   await page.waitForTimeout(900);
   const known = await page.evaluate(async () => {
     const probe = await window.SF.laneRpc('probeState', {});

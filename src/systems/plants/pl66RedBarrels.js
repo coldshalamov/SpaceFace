@@ -4,6 +4,7 @@
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
 // radial shove through queuePhysicsImpulse only.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { activeFoundryHall, swarmArenaCenter } from '../foundryHallRuntime.js';
@@ -61,19 +62,12 @@ export const pl66RedBarrels = {
   name: 'plants66',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._armedWave = -1;
     this._pendingChains = []; // { at, barrelId }
     this._barrels = []; // the bodies the latest round set out
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('run:ended', () => { this._armedWave = -1; this._pendingChains.length = 0; });
   },
@@ -111,8 +105,7 @@ export const pl66RedBarrels = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this._pendingChains = [];
     this._barrels = [];
     this.state = null;

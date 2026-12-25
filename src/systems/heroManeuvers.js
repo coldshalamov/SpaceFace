@@ -1,5 +1,6 @@
 // M-02 Boomerang Bomb Run. The system owns only the temporary flight-control lease and
 // choreography clock. V3/Rapier move the hull; bombs creates ordnance; phaseBlink adopts return.
+import { numberOr as finite, clampNumber } from '../core/math.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { BOOMERANG_BOMB_RUN as T, PINBALL_RUSH as P } from '../data/heroManeuvers.js';
@@ -22,13 +23,6 @@ const _approachScratch = [];
 const APPROACH_TYPES = Object.freeze(['asteroid', 'station', 'wreck', 'planet']);
 const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 const START_CUE = 'sfx_massline_release';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
-function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 
 function playerFittings(state) {
   const p = state && state.player;
@@ -106,7 +100,7 @@ function predictedReturnEnvelope(player, target, distance) {
   const rearDelta = signedAngleDelta(startAngle, finite(target.rot) + Math.PI);
   const direction = rearDelta < 0 ? -1 : 1;
   const arcRadians = Math.max(Math.PI, Math.abs(rearDelta)) + 0.3;
-  const startRadius = clamp(distance, T.endOrbitRadiusWu, T.startOrbitRadiusWu);
+  const startRadius = clampNumber(distance, T.endOrbitRadiusWu, T.startOrbitRadiusWu);
   let max = 0;
   for (let i = 0; i <= 12; i++) {
     const p = i / 12;
@@ -346,7 +340,7 @@ function publishIntent(state, run, dt, target) {
   const centerZ = finite(target?.pos?.z, run.targetZ);
   const targetVX = finite(target?.vel?.x);
   const targetVZ = finite(target?.vel?.z);
-  const progress = clamp(elapsed / T.bankDurationS, 0, 1);
+  const progress = clampNumber(elapsed / T.bankDurationS, 0, 1);
   const eased = progress * progress * (3 - 2 * progress);
   const radius = run.startRadius + (T.endOrbitRadiusWu - run.startRadius) * eased;
   const angle = run.startAngle + run.direction * run.arcRadians * progress;
@@ -358,9 +352,9 @@ function publishIntent(state, run, dt, target) {
   const radialRate = (T.endOrbitRadiusWu - run.startRadius) * 6 * progress * (1 - progress) / T.bankDurationS;
   const desiredVX = targetVX + tangentX * radius * angularRate + radialX * radialRate;
   const desiredVZ = targetVZ + tangentZ * radius * angularRate + radialZ * radialRate;
-  const worldX = clamp((desiredX - finite(player.pos?.x)) * T.positionGain
+  const worldX = clampNumber((desiredX - finite(player.pos?.x)) * T.positionGain
     + (desiredVX - finite(player.vel?.x)) * T.velocityGain, -1, 1);
-  const worldZ = clamp((desiredZ - finite(player.pos?.z)) * T.positionGain
+  const worldZ = clampNumber((desiredZ - finite(player.pos?.z)) * T.positionGain
     + (desiredVZ - finite(player.vel?.z)) * T.velocityGain, -1, 1);
   const rot = finite(player.rot);
   const noseX = Math.cos(rot), noseZ = Math.sin(rot);
@@ -371,8 +365,8 @@ function publishIntent(state, run, dt, target) {
     tick: state.tick,
     playerId: player.id,
     occupantGeneration: player.occupantGeneration,
-    throttle: clamp(worldX * noseX + worldZ * noseZ, -T.maxFlightControl, T.maxFlightControl),
-    strafe: clamp(worldX * rightX + worldZ * rightZ, -T.maxFlightControl, T.maxFlightControl),
+    throttle: clampNumber(worldX * noseX + worldZ * noseZ, -T.maxFlightControl, T.maxFlightControl),
+    strafe: clampNumber(worldX * rightX + worldZ * rightZ, -T.maxFlightControl, T.maxFlightControl),
     phase: 'bank',
     boost: elapsed >= T.bankBoostStartS
       && elapsed <= T.bankBoostStartS + T.bankBoostDurationS,
@@ -473,7 +467,7 @@ export const heroManeuvers = {
         reservationCost: readiness.cost,
         bankBoostCost: readiness.bankBoostCost,
         energyRequired: readiness.energyRequired,
-        startRadius: clamp(readiness.distance, T.endOrbitRadiusWu, T.startOrbitRadiusWu),
+        startRadius: clampNumber(readiness.distance, T.endOrbitRadiusWu, T.startOrbitRadiusWu),
         startAngle: Math.atan2(finite(readiness.player.pos?.z) - finite(readiness.target.pos?.z), finite(readiness.player.pos?.x) - finite(readiness.target.pos?.x)),
         targetX: finite(readiness.target.pos?.x),
         targetZ: finite(readiness.target.pos?.z),
@@ -674,7 +668,7 @@ export const heroManeuvers = {
           run.phase = 'pending';
           run.releaseTick = state.tick;
           run.requestId = `pinball:${run.playerId}:${run.playerLife}:${state.tick}`;
-          run.dashScale = 1 + 0.5 * clamp(run.chargeElapsed / P.maxChargeS, 0, 1);
+          run.dashScale = 1 + 0.5 * clampNumber(run.chargeElapsed / P.maxChargeS, 0, 1);
           runtime.heroManeuverBoost = { version: 1, tick: state.tick, playerId: player.id,
             occupantGeneration: player.occupantGeneration, suppressBoost: true,
             dashRequestId: run.requestId, dashScale: run.dashScale };

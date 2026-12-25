@@ -3,8 +3,8 @@
 import { BRACKET as C, BRACKET_LINES, freshBracketMemory, normalizeBracketMemory } from '../data/bracket.js';
 import { clamp, finiteXZ, goalCrossing, predictKeeperTarget, legalShot, keeperControl } from '../characters/bracketRules.js';
 import { writePhysicsControl, queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { distXZ } from '../core/math.js';
 
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const ACTIVE = new Set(['serve', 'play', 'result']);
 const STATIC_PARTS = ['post-left', 'post-right', 'bumper-left', 'bumper-right'];
 export function bracketEntitySpec(part, center = C.anchor, memory = freshBracketMemory(), offset = 0) {
@@ -128,10 +128,10 @@ export function createBracket() {
       const player = this._player();
       if (!p || p.source !== 'player-scanner' || p.scannerId !== player.id
         || !Number.isSafeInteger(p.seq) || p.seq < 1 || !finiteXZ(p.pos)
-        || distance(p.pos, player.pos) > 2 || !Number.isFinite(p.radius) || p.radius <= 0) return;
+        || distXZ(p.pos, player.pos) > 2 || !Number.isFinite(p.radius) || p.radius <= 0) return;
       if (this._scanSource === player && p.seq <= this._seq) return;
       this._scanSource = player; this._seq = p.seq;
-      if (distance(player.pos, this._center) > Math.min(p.radius, C.hailRadius)) return;
+      if (distXZ(player.pos, this._center) > Math.min(p.radius, C.hailRadius)) return;
       if (this.state.simTime < this._closedUntil) { this._say('hurt'); return; }
       if (ACTIVE.has(this._phase)) { this._cancel(true); return; }
       const first = !this.state.bracket.met;
@@ -252,7 +252,7 @@ export function createBracket() {
       const keeper = this._entity('keeper'); if (!keeper) return;
       if (!finiteXZ(player.pos) || !finiteXZ(player.vel) || !finiteXZ(keeper.pos) || !finiteXZ(keeper.vel)) return;
       this.state.bracket.hull = clamp(keeper.hull, 0, C.hull);
-      const range = distance(player.pos, this._center);
+      const range = distXZ(player.pos, this._center);
       if (range > C.leaveRadius && ACTIVE.has(this._phase)) this._cancel(true);
       if (range < C.discoverRadius && !this._discovered) {
         this._discovered = true;
@@ -273,7 +273,7 @@ export function createBracket() {
           // Live tether occupancy refreshes the physical player's authorship, not an arbitrary event.
           const tether = state.player?.tether;
           if (tether?.active && tether.targetId === ball.id) this._touchAt = now;
-          if (legalShot(this._touchAt, now, distance(ball.pos, this._servePos), speed)) this._launched = true;
+          if (legalShot(this._touchAt, now, distXZ(ball.pos, this._servePos), speed)) this._launched = true;
           const crossing = goalCrossing(this._previousBall, relative, C.ballRadius, dt);
           if (crossing && this._launched && now - this._touchAt <= C.playerTouchSeconds) this._finishShot(true);
           else if (now >= this._until) this._finishShot(false, 'timeout');

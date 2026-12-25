@@ -4,7 +4,7 @@ import { createDamageRouter } from './damage.js';
 import { cloneData, combatantRuntimeForEntity, createCombatCatalog, ensureCombatant, ensureCombatState, entityKey, markCombatEnvironment, removeCombatantRuntime, resolveCombatProfile, syncCombatantBounds } from './runtime.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isSimStepProfilerEnabled } from '../core/simStepProfiler.js';
-import { activeCombatants, bindEntityTypeChange, entityIndexFresh, idKey, isCombatRosterMember, isFixedRoomSolid, tagVersionKey, COMBAT_ACTIVE_TAG } from '../core/entityQuery.js';
+import { activeCombatants, bindEntityTypeChange, entityIndexFresh, idKey, isCombatRosterMember, isFixedRoomSolid, isFixedRoomWall, tagVersionKey, COMBAT_ACTIVE_TAG } from '../core/entityQuery.js';
 import { createStatusService } from './statuses.js';
 import { applyMomentumSink } from './momentumSink.js';
 import { MOMENTUM_SINK_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_DEF } from '../data/combatDefs.js';
@@ -189,7 +189,7 @@ export function createCombatKernel(ctx, options = {}) {
     publishCombatPostPhysicsQuiet(state, false);
   }
 
-  // Fixed room solids keep their attachment/damage profiles without joining the tick roster.
+  // Attachments and damage can still materialize a fixed wall's profile on demand.
   syncRoster();
   forEachLivingWorldActor(state, (entity) => { sourceScratch.push(entity); });
   sourceScratch.sort((a, b) => compareIds(a.id, b.id));
@@ -243,7 +243,7 @@ export function createCombatKernel(ctx, options = {}) {
     repairCombatHulls: (repairs, source) => repairHulls(repairs, source),
     prepareRepairCombatHulls: (repairs, source) => prepareRepairHulls(repairs, source),
     getCombatCapabilities: (entityId) => capabilities(entityId),
-    reconcileCombatPhysicsAttachments: () => reconcilePhysicsAttachments(),
+    reconcileCombatPhysicsAttachments: () => attachments.reconcilePhysics(true),
     describeCombatPhysicsAttachment: (attachmentId) => attachments.physicsContract(attachmentId),
     requestShipjackPulse,
     requestShipjackShutdown,
@@ -360,7 +360,10 @@ export function createCombatKernel(ctx, options = {}) {
   }
 
   function registerSpawn(entity) {
-    if (!entity.alive || !isCombatantType(entity.type)) return;
+    // Static wall proxies have no weapons, AI or tether sockets of their own.
+    // Building a station runtime for each one fills both the trace and every
+    // cold combat snapshot. Real damage enters through routeDamageNow.
+    if (!entity.alive || !isCombatantType(entity.type) || isFixedRoomWall(entity)) return;
     pendingInitialization.set(entity, true);
     // Spawn notifications can arrive in reverse id order when slots are recycled.
     // The pre-physics walk admits the roster in order after the player and held hits.

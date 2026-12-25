@@ -274,7 +274,7 @@ const noop = Object.freeze({
  * Mount the hub onto the chart's root. `adapter` is the chart's own verbs (see chartScreen.js
  * `_hubAdapter`). Returns the hub; a headless or failed mount returns an inert one.
  */
-export function mountChartHub(root, adapter, { searchInput = null, searchResults = null } = {}) {
+export function mountChartHub(root, adapter, search = {}) {
   const doc = root && root.ownerDocument;
   if (!doc || typeof doc.createElement !== 'function' || typeof root.appendChild !== 'function' || !adapter) return noop;
   let layer;
@@ -498,80 +498,9 @@ export function mountChartHub(root, adapter, { searchInput = null, searchResults
     wireList.innerHTML = html;
   };
 
-  // ── the palette (the search, opened) ──
-  let paletteItems = [];
-  let paletteIndex = 0;
-  // The place finder retains this same rows node for typed results. Swapping the popup's
-  // children would leave its input handler writing to a detached list.
-  const searchRows = searchResults?.querySelector('#gm-place-results') || searchResults;
-  const paletteOpen = () => !!(searchResults && searchResults.dataset && searchResults.dataset.palette === '1' && !searchResults.hidden);
-  const closePalette = () => {
-    if (!searchResults) return false;
-    const was = paletteOpen();
-    if (searchResults.dataset) delete searchResults.dataset.palette;
-    if (was) { searchResults.hidden = true; searchRows.innerHTML = ''; }
-    paletteItems = [];
-    return was;
-  };
-  const markPalette = () => {
-    const rows = searchRows.querySelectorAll('.gm-search-item');
-    rows.forEach((r, i) => { const on1 = i === paletteIndex; r.classList.toggle('selected', on1); if (on1) r.setAttribute('aria-selected', 'true'); else r.removeAttribute('aria-selected'); });
-  };
-  const openPalette = () => {
-    if (!searchInput || !searchResults) return;
-    if (searchInput.value.trim()) return;
-    let items = [];
-    try { items = adapter.palette() || []; } catch (_) { items = []; }
-    if (!items.length) return;
-    paletteItems = items;
-    paletteIndex = 0;
-    let html = '';
-    let group = null;
-    items.forEach((it, i) => {
-      if (it.group !== group) { html += `<div class="gmh-pal-group">${esc(it.group)}</div>`; group = it.group; }
-      html += `<div class="gm-search-item k-row" data-pal="${i}"><span class="gm-search-item-name">${esc(it.label)}</span><span class="gm-search-item-detail">${esc(it.sub || '')}</span>${it.key ? `<span class="gmh-pal-key">${esc(it.key)}</span>` : ''}</div>`;
-    });
-    searchRows.innerHTML = html;
-    searchResults.dataset.palette = '1';
-    searchResults.hidden = false;
-    markPalette();
-  };
-  const runPalette = (i) => {
-    const it = paletteItems[i];
-    if (!it) return;
-    closePalette();
-    if (searchInput && typeof searchInput.blur === 'function') searchInput.blur();
-    try { it.run(); } catch (_) { /* refused */ }
-  };
-  if (searchInput && searchResults) {
-    const releasePalette = () => {
-      delete searchResults.dataset.palette;
-      paletteItems = [];
-    };
-    on(searchInput, 'focus', openPalette);
-    on(searchInput, 'click', openPalette);
-    // Typing hands the list to the chart's own results. Clearing the field closes it:
-    // a blank query must not leave a suggestion Enter can still run.
-    on(searchInput, 'input', () => {
-      if (searchInput.value.trim()) releasePalette();
-      else closePalette();
-    });
-    const browse = root.querySelector('.gm-places-btn');
-    if (browse) on(browse, 'click', releasePalette);
-    on(searchInput, 'blur', () => { setTimeout(() => { if (paletteOpen() && !(doc.activeElement === searchInput)) closePalette(); }, 160); });
-    on(searchInput, 'keydown', (ev) => {
-      if (!paletteOpen()) return;
-      if (ev.key === 'ArrowDown') { ev.preventDefault(); paletteIndex = (paletteIndex + 1) % paletteItems.length; markPalette(); }
-      else if (ev.key === 'ArrowUp') { ev.preventDefault(); paletteIndex = (paletteIndex - 1 + paletteItems.length) % paletteItems.length; markPalette(); }
-      else if (ev.key === 'Enter') { ev.preventDefault(); runPalette(paletteIndex); }
-    });
-    on(searchResults, 'mousedown', (ev) => { if (paletteOpen()) ev.preventDefault(); });
-    on(searchResults, 'click', (ev) => {
-      if (!paletteOpen()) return;
-      const row = ev.target && ev.target.closest ? ev.target.closest('.gm-search-item') : null;
-      if (row) runPalette(Number(row.getAttribute('data-pal')));
-    });
-  }
+  const { searchInput, paletteOpen = () => false, closePalette = () => false } = search;
+  search.bindPalette?.(() => adapter.palette());
+  cleanups.push(() => search.bindPalette?.(null));
 
   // ── the hub ──
   return {

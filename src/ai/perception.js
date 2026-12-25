@@ -1,4 +1,14 @@
-import { TraceLayer, distance2, normalizeSensorFrame, saturate, stableId } from './contracts.js';
+import { ContactKind, TraceLayer, distance2, normalizeSensorFrame, saturate, stableId, resultFreezer } from './contracts.js';
+
+// Reports, squad orders and doctrines all ask for ships, tethers and objectives.
+// Publish that ordered view alongside a live snapshot. Copies, restored or
+// hand-built frames fall back to their own list and the same reader predicates.
+const commands = new WeakMap();
+
+export function commandContacts(perception) {
+  const contacts = perception?.contacts;
+  return commands.get(contacts) ?? contacts;
+}
 
 export const POOLED_SENSOR_CONTACT = Symbol('pooled sensor contact');
 
@@ -42,7 +52,7 @@ export class PerceptionMemory {
     this.memoryTicks = memoryTicks;
     this.confidenceFloor = confidenceFloor;
     this.trace = trace;
-    this.freeze = freezeResults === false ? identity : Object.freeze;
+    this.freeze = resultFreezer(freezeResults);
     this.freezeResults = this.freeze === Object.freeze;
     this.byEntity = new Map();
     this.seenScratch = new Set();
@@ -73,58 +83,36 @@ export class PerceptionMemory {
     // A new high-water tick uniquely marks rows seen in this batch. Repeated
     // or rewound ticks still need explicit membership, as do restored rows
     // until we have read their last-seen stamps once.
-    if (!this.freezeResults && memory.observedThroughTick === undefined) {
+    if (memory.observedThroughTick === undefined) {
       memory.observedThroughTick = memory.tick;
       for (const contact of memory.contacts.values()) {
         memory.observedThroughTick = Math.max(memory.observedThroughTick, contact.lastSeenTick);
       }
     }
-    const useTick = !this.freezeResults && normalized.tick > memory.observedThroughTick;
-    const seen = this.seenScratch;
-    if (!useTick) seen.clear();
-    let seenCount = 0;
+    const seen = normalized.tick > memory.observedThroughTick ? null : this.seenScratch;
     for (const contact of normalized.contacts) {
       const key = contactKey(contact);
-      if (!useTick) seen.add(key);
       let record = memory.contacts.get(key);
-      if (!record) {
-        if (useTick) seenCount++;
-        record = { ...contact, firstSeenTick: normalized.tick };
+      const fresh = !record;
+      if (fresh) record = {};
+      // The same fixed layout handles first sightings and refreshes. Keep
+      // extension fields on public and attachment contacts.
+      if (contact[POOLED_SENSOR_CONTACT]) copySensorContactFields(record, contact);
+      else Object.assign(record, contact);
+      if (fresh) {
+        record.firstSeenTick = normalized.tick;
         memory.contacts.set(key, record);
-      } else {
-        if (useTick && record.lastSeenTick !== normalized.tick) seenCount++;
-        // Scratch rows are immediately reused by the next sensor frame. Preserve the owned
-        // memory record and use fixed fields only for rows produced by that canonical pool.
-        if (contact[POOLED_SENSOR_CONTACT]) {
-          copySensorContactFields(record, contact);
-        } else {
-          Object.assign(record, contact);
-        }
       }
+      seen?.add(record);
       record.lastSeenTick = normalized.tick;
       record.observedConfidence = contact.confidence;
     }
 
-    // The current rows have all been inserted/updated above. If the map has no additional keys
-    // beyond this frame's unique keys, every remembered contact was seen and there is nothing to
-    // age out; avoid a second full contact walk on the common stable-frame path.
-    if (memory.contacts.size > (useTick ? seenCount : seen.size)) {
-      for (const [key, contact] of memory.contacts) {
-        if (useTick ? contact.lastSeenTick === normalized.tick : seen.has(key)) continue;
-        // Cold dressing is a current physical obstacle, not a last-known target.
-        // Absence also includes leaving the current query; the next live frame
-        // will add it again if it returns within range.
-        if (contact.tags?.includes('cold_dressing')) { memory.contacts.delete(key); continue; }
-        const age = normalized.tick - contact.lastSeenTick;
-        const confidence = contact.observedConfidence * Math.max(0, 1 - age / this.memoryTicks);
-        if (age > this.memoryTicks || confidence < this.confidenceFloor) memory.contacts.delete(key);
-      }
-    }
-
     memory.tick = normalized.tick;
-    if (useTick) memory.observedThroughTick = normalized.tick;
+    if (!seen) memory.observedThroughTick = normalized.tick;
     memory.revision++;
-    const snapshot = this.snapshot(entityId, normalized.tick);
+    const snapshot = this._read(memory, normalized.tick, true, seen);
+    seen?.clear();
     if (this.trace) {
       this.trace.emit({
         tick: normalized.tick,
@@ -142,14 +130,46 @@ export class PerceptionMemory {
     const memory = this.byEntity.get(entityId);
     const freeze = this.freeze;
     if (!memory) return freeze({ tick: tick || 0, self: null, contacts: freeze([]), events: freeze([]), revision: 0 });
-    const now = tick == null ? memory.tick : tick;
-    if (!this.freezeResults) return liveSnapshot(memory, now, this.memoryTicks, this.confidenceFloor);
-    const contacts = [];
+    return this._read(memory, tick ?? memory.tick, false, null);
+  }
+
+  // Expire and publish in one insertion-order pass. Only observe can retire a
+  // contact. Inspection at another tick must not remove the pilot's memories.
+  _read(memory, now, observing, seen) {
+    const live = !this.freezeResults;
+    const contacts = live ? memory.snapshotContacts : [];
+    let orders;
+    if (live) {
+      contacts.length = 0;
+      orders = commands.get(contacts);
+      if (!orders) commands.set(contacts, orders = []);
+      orders.length = 0;
+    }
     for (const contact of memory.contacts.values()) {
-      const ageTicks = Math.max(0, now - contact.lastSeenTick);
-      const confidence = saturate(contact.observedConfidence * Math.max(0, 1 - ageTicks / this.memoryTicks));
+      const age = now - contact.lastSeenTick;
+      const raw = age === 0 ? contact.observedConfidence
+        : contact.observedConfidence * Math.max(0, 1 - age / this.memoryTicks);
+      // A rewound snapshot clamps age at zero, but the retention test uses
+      // the actual observation stamp, including a future sighting on restore.
+      if (observing && (seen ? !seen.has(contact) : age !== 0)
+          && (age > this.memoryTicks || raw < this.confidenceFloor || contact.tags?.includes('cold_dressing'))) {
+        memory.contacts.delete(contactKey(contact));
+        continue;
+      }
+      const ageTicks = Math.max(0, age);
+      const confidence = saturate(age < 0 ? contact.observedConfidence : raw);
       if (confidence < this.confidenceFloor) continue;
-      contacts.push(freeze({
+      const visible = contact.visible !== false && ageTicks === 0;
+      if (live) {
+        contact.confidence = confidence;
+        contact.ageTicks = ageTicks;
+        contact.visible = visible;
+        contacts.push(contact);
+        const kind = contact.kind;
+        if (kind === ContactKind.SHIP || kind === ContactKind.OBJECTIVE || kind === ContactKind.TETHER) orders.push(contact);
+        continue;
+      }
+      contacts.push(Object.freeze({
         id: contact.id,
         kind: contact.kind,
         team: contact.team,
@@ -181,25 +201,22 @@ export class PerceptionMemory {
         firstSeenTick: contact.firstSeenTick,
         lastSeenTick: contact.lastSeenTick,
         ageTicks,
-        visible: contact.visible !== false && ageTicks === 0,
+        visible,
       }));
     }
-    if (freeze === Object.freeze) {
-      // contactKey returns exactly `${kind}|${stableId(id)}` for every input shape (see its
-      // dense branch), minted once during observe() and cached module-wide. Reusing it here
-      // keeps the sort order identical without rebuilding both key strings per comparison.
-      contacts.sort((a, b) => {
-        const ak = contactKey(a);
-        const bk = contactKey(b);
-        return ak < bk ? -1 : (ak > bk ? 1 : 0);
-      });
+    if (live) {
+      const snapshot = memory.snapshot;
+      snapshot.tick = now;
+      snapshot.self = memory.self;
+      snapshot.contacts = contacts;
+      snapshot.events = memory.events;
+      snapshot.revision = memory.revision;
+      return snapshot;
     }
-    return freeze({
-      tick: now,
-      self: memory.self,
-      contacts: freeze(contacts),
-      events: freeze === Object.freeze ? freeze(memory.events.slice()) : memory.events,
-      revision: memory.revision,
+    contacts.sort(compareContacts);
+    return Object.freeze({
+      tick: now, self: memory.self, contacts: Object.freeze(contacts),
+      events: Object.freeze(memory.events.slice()), revision: memory.revision,
     });
   }
 
@@ -215,27 +232,9 @@ export class PerceptionMemory {
   }
 }
 
-function liveSnapshot(memory, now, memoryTicks, confidenceFloor) {
-  const contacts = memory.snapshotContacts || (memory.snapshotContacts = []);
-  contacts.length = 0;
-  for (const contact of memory.contacts.values()) {
-    const ageTicks = now > contact.lastSeenTick ? now - contact.lastSeenTick : 0;
-    const confidence = ageTicks === 0
-      ? saturate(contact.observedConfidence)
-      : saturate(contact.observedConfidence * Math.max(0, 1 - ageTicks / memoryTicks));
-    if (confidence < confidenceFloor) continue;
-    contact.confidence = confidence;
-    contact.ageTicks = ageTicks;
-    contact.visible = contact.visible !== false && ageTicks === 0;
-    contacts.push(contact);
-  }
-  const snapshot = memory.snapshot || (memory.snapshot = { tick: now, self: null, contacts, events: [], revision: 0 });
-  snapshot.tick = now;
-  snapshot.self = memory.self;
-  snapshot.contacts = contacts;
-  snapshot.events = memory.events;
-  snapshot.revision = memory.revision;
-  return snapshot;
+function compareContacts(a, b) {
+  const ak = contactKey(a), bk = contactKey(b);
+  return ak < bk ? -1 : ak > bk ? 1 : 0;
 }
 
 // SF-054: an "actionable" contact is one that can hurt the opposition now — near a squad member or
@@ -286,7 +285,7 @@ export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze,
     reports++;
     if (perception.self.disabled) friendlyDisabled++;
     if (perception.self.hullFraction < 0.35) friendlyLowHull++;
-    for (const contact of perception.contacts) {
+    for (const contact of commandContacts(perception)) {
       if (contact.kind === 'tether' && contact.confidence >= 0.4) tetherThreats++;
       if (contact.kind === 'ship' && contact.hostile === true) {
         hostileContacts++;
@@ -327,64 +326,25 @@ export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze,
   });
 }
 
-// Every observe keys every contact (16 hulls x ~140 contacts per think in a Swarm round). The key
-// is a pure function of (kind, id), so it is built once per pair and reused: the same string, so
-// the same Map row, without two string builds and a fresh hash per contact per think. Bounded:
-// entity ids recycle below a few thousand, and the table is dropped if it ever grows past that.
-const CONTACT_KEY_CACHE_LIMIT = 8192;
-const CONTACT_KEY_DENSE_LIMIT = 4096;
-const contactKeysByKind = new Map();
-const contactKeysDenseByKind = new Map();
-let contactKeyCount = 0;
+// Numeric hull ids recycle. Keep just the last kind at each id. A different
+// kind gets a new string without disturbing any observer's existing Map key.
+const DENSE_KEYS = new Array(4096);
+const OTHER_KEYS = new Map();
 
-function contactKey(contact) {
-  const kind = contact.kind;
-  const id = contact.id;
-  const idType = typeof id;
-  if ((idType !== 'number' && idType !== 'string') || typeof kind !== 'string') {
+function contactKey({ kind, id }) {
+  if (typeof kind !== 'string' || (typeof id !== 'number' && typeof id !== 'string')) {
     return `${kind}|${stableId(id)}`;
   }
-  if (idType === 'number' && id >= 0 && id < CONTACT_KEY_DENSE_LIMIT && (id | 0) === id) {
-    let dense = contactKeysDenseByKind.get(kind);
-    if (dense) {
-      const key = dense[id];
-      if (key !== undefined) return key;
-    } else {
-      dense = new Array(CONTACT_KEY_DENSE_LIMIT);
-      contactKeysDenseByKind.set(kind, dense);
-    }
-    if (contactKeyCount >= CONTACT_KEY_CACHE_LIMIT) {
-      contactKeysByKind.clear();
-      contactKeysDenseByKind.clear();
-      contactKeyCount = 0;
-      dense = new Array(CONTACT_KEY_DENSE_LIMIT);
-      contactKeysDenseByKind.set(kind, dense);
-    }
-    // Stable-id form, not bare `${id}`: every other branch of this function returns
-    // `${kind}|${stableId(id)}`, and snapshot()'s sort key is that same string. One key
-    // form for all shapes is what lets the sort reuse the cached key with identical order
-    // (bare-id keys would sort dense ids before non-dense ids regardless of value).
-    const key = `${kind}|n:${id}`;
-    dense[id] = key;
-    contactKeyCount++;
-    return key;
+  const dense = Number.isInteger(id) && id >= 0 && id < DENSE_KEYS.length;
+  const row = dense ? DENSE_KEYS[id] : OTHER_KEYS.get(id);
+  if (row?.kind === kind) return row.key;
+  const entry = { kind, key: `${kind}|${stableId(id)}` };
+  if (dense) DENSE_KEYS[id] = entry;
+  else {
+    if (OTHER_KEYS.size === 4096) OTHER_KEYS.clear();
+    OTHER_KEYS.set(id, entry);
   }
-  let byId = contactKeysByKind.get(kind);
-  if (!byId) { byId = new Map(); contactKeysByKind.set(kind, byId); }
-  let key = byId.get(id);
-  if (key === undefined) {
-    if (contactKeyCount >= CONTACT_KEY_CACHE_LIMIT) {
-      contactKeysByKind.clear();
-      contactKeysDenseByKind.clear();
-      contactKeyCount = 0;
-      byId = new Map();
-      contactKeysByKind.set(kind, byId);
-    }
-    key = `${kind}|${stableId(id)}`;
-    byId.set(id, key);
-    contactKeyCount++;
-  }
-  return key;
+  return entry.key;
 }
 
 /** Body token a lock or missile must match. A reused entity id with a new token is not the old target. */
@@ -425,8 +385,4 @@ export function suppressDefeatedLock(contacts, lineage) {
 function idSort(a, b) {
   const ak = stableId(a), bk = stableId(b);
   return ak < bk ? -1 : (ak > bk ? 1 : 0);
-}
-
-function identity(value) {
-  return value;
 }

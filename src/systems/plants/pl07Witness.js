@@ -6,6 +6,7 @@
 // (this plant never spawns one); the fine settles only through economy:chargeCredits on the
 // player's next dock — never a direct wallet write.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PL07_WITNESSED_EVENT = 'plants:pl07:witnessed';
 export const PL07_STOPPED_EVENT = 'plants:pl07:stopped';
 export const PL07_REPORTED_EVENT = 'plants:pl07:reported';
@@ -55,10 +56,7 @@ export const pl07Witness = {
     this._unsubs = [];
     this._pending = null; // { busId, reportAtS }
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('crime:recorded', (p) => this._onCrime(p));
     on('law:offense', (p) => this._onCrime(p));
     on('law:crimeWitnessed', (p) => this._onCrime(p));
@@ -157,8 +155,7 @@ export const pl07Witness = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._pending = null;

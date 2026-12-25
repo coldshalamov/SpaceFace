@@ -13,22 +13,8 @@ import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { CERES_SHIPBREAK_MANIFEST as manifest, CERES_SHIPBREAK_SITE_ID as SITE_ID } from '../src/data/ceresShipbreak.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
 import { expandProxyPrimitives, resolveCollisionProxyManifest, proxyScaleFor } from '../src/data/collisionProxyManifests.js';
+import { routeLogBus as makeBus } from './helpers/eventBuses.mjs';
 const DT = 1/60;
-function makeBus() {
-  const handlers = new Map();
-  return {
-    events: [],
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-      return () => {};
-    },
-    emit(name, payload) {
-      this.events.push({ name, payload });
-      for (const fn of handlers.get(name) || []) fn(payload || {});
-    },
-  };
-}
 
 function harness({ near = true } = {}) {
   const bus = makeBus();
@@ -98,7 +84,6 @@ function component(h, componentId) {
     && entity.data && entity.data.worldSiteId === SITE_ID
     && entity.data.worldSiteComponentId === componentId);
 }
-
 
 function work(h, componentId, ticks) {
   const target = component(h, componentId);
@@ -183,7 +168,6 @@ test('Mk1 brace/cut/release through mining preserves body and has no uncommanded
   } finally {owner.dispose();}
 });
 
-
 test('normal Ceres world generation reserves authored structure and approach without lowering field counts',()=>{
   const sector=SECTORS.find(s=>s.id==='sector_ceres_belt');
   const poi=sector.pois.find(p=>p.id===SITE_ID);
@@ -195,7 +179,6 @@ test('normal Ceres world generation reserves authored structure and approach wit
   assert.equal(clearsKeepouts(manifest.placement.pos,16,[reservation]),false);
   assert.equal(clearsKeepouts(manifest.mapAnnotation.coursePos,16,[reservation]),false);
 });
-
 
 for (const id of ['long_plate', 'crossbeam', 'keel']) {
   test(`normal-owner extraction and Continue preserve independent ${id}`, async () => {
@@ -280,7 +263,6 @@ for (const id of ['long_plate', 'crossbeam']) {
     } finally { owner.dispose(); }
   });
 }
-
 
 test('each separately rendered structural mass fails closed until its own appearance is ready', () => {
   const h = harness(), section = component(h, 'long_plate');

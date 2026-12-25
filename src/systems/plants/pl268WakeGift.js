@@ -19,6 +19,7 @@
 //   sector:exit / save:loaded / game:new / game:newGame.
 
 import { finite } from '../plantSupport.js';
+import { reactionRole } from '../trafficReactionRole.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_WAKE_EVENT = 'plants:pl268:wake';
@@ -108,10 +109,7 @@ export const wakeOps = {
     if (e.id === state.playerId) return false;
     const data = e.data || {};
     if (data.isGate || data.isWormhole || data.disabled || data.derelict) return false;
-    const role = String(
-      (rec && rec.role) || data.trafficRole || data.role || (data.ai && (data.ai.role || data.ai.archetype)) || '',
-    ).toLowerCase();
-    if (!role.includes('hauler') && !role.includes('freighter') && !role.includes('tanker')) return false;
+    if (!reactionRole(data, rec).freight) return false;
     const mass = finite(e.mass, 0) || finite(data.physicsBody && data.physicsBody.mass, 0);
     if (mass < WAKE_TUNING.superMass) return false;
     const now = finite(state.simTime, 0);

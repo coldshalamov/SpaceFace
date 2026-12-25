@@ -1,7 +1,7 @@
 import { svg, lightPath, arcD } from './svg.js';
 import { dressLampKey } from './lampKey.js';
 import { measureSableDemo } from '../../core/sableDemo.js';
-import { getDerivedStats } from '../../systems/ships.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import { hullNameForOwnedShip } from '../../data/hullIdentity.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 

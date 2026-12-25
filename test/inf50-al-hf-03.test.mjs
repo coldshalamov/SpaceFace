@@ -8,6 +8,7 @@ import { raceRecordKey } from '../src/systems/racingSteer.js';
 import { formatRaceTime } from '../src/ui/chart/chartLayers.js';
 import { raceBoardScreen } from '../src/ui/screens/raceBoard.js';
 import { rememberRacingResult } from '../src/ui/racingControls.js';
+import { installRacingProfile, racingStorage } from '../src/save/store/racingStorage.js';
 import { fakeDom, textLines } from './helpers/fake-dom.mjs';
 
 const LEVEL_ID = 'level_junction_return';
@@ -88,6 +89,9 @@ test('seed 4242: the Tethys time-trial board shows the three medal times, not th
   const previousDocument = globalThis.document;
   const previousStorage = globalThis.localStorage;
   const previousFit = raceBoardScreen._fit;
+  const previousProfile = racingStorage();
+  // The board reads bests from the installed racing profile (c1a78df8f5), not localStorage.
+  installRacingProfile(storage);
   globalThis.document = boardDocument();
   globalThis.localStorage = storage;
   raceBoardScreen._fit = { starter: 'ship_kestrel', drive: 'standard', raceMode: 'time-trial', raceDifficulty: 'club' };
@@ -113,16 +117,20 @@ test('seed 4242: the Tethys time-trial board shows the three medal times, not th
   try {
     raceBoardScreen.mount(root, ctx);
     const lines = textLines(root);
-    const medal = lines.find((line) => line.startsWith('Tally Circuit medal times'));
-    assert.equal(medal, `Tally Circuit medal times · Gold ${formatRaceTime(times.gold)} · Silver ${formatRaceTime(times.silver)} · Bronze ${formatRaceTime(times.bronze)}`);
+    // b61f482387 made the board one card per circuit: the course name is the card heading and
+    // the medal line is bare "Medal times · …"; the pilot's time now reads "best 1.25s" (was
+    // "best across fits 1.25s") on the event row.
+    const medal = lines.find((line) => line === `Medal times · Gold ${formatRaceTime(times.gold)} · Silver ${formatRaceTime(times.silver)} · Bronze ${formatRaceTime(times.bronze)}`);
+    assert.ok(medal, 'the Tally card shows its three medal times');
     assert.equal(medal.includes('1.25'), false);
-    assert.ok(lines.some((line) => line.includes('best across fits 1.25s')));
+    assert.ok(lines.some((line) => line.includes('best 1.25s')), 'the board still shows the pilot best time');
     assert.ok(lines.includes('Your medal: Silver'));
     assert.equal(readRacingCareer(storage).medals[LEVEL_ID].medal, 'Silver');
     const again = JSON.parse(storage.getItem(CAREER_KEY));
     assert.equal(again.medals[LEVEL_ID].medal, 'Silver');
     assert.equal(again.credits, undefined);
   } finally {
+    installRacingProfile(previousProfile);
     raceBoardScreen.unmount();
     raceBoardScreen._fit = previousFit;
     rememberRacingResult({

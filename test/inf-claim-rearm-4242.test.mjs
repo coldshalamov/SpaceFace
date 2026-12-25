@@ -2,25 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { claims as claimsBase, CLAIM_DEFENSE_REPRIEVE_S } from '../src/systems/claims.js';
+import { claimLogBus as busHarness } from './helpers/eventBuses.mjs';
 
 const SECTOR = 'sector_io_reach';
-
-function busHarness() {
-  const handlers = new Map();
-  const log = [];
-  return {
-    log,
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, []);
-      handlers.get(name).push(fn);
-    },
-    off() {},
-    emit(name, payload) {
-      log.push({ name, payload });
-      for (const fn of (handlers.get(name) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function boot(director = null) {
   const body = {

@@ -7,9 +7,9 @@
 // Determinism: state.rng / own rngSeed + state.simTime only. No unseeded PRNG or wall clock.
 
 import { stepMulberry32 } from '../../core/rng.js';
-import { normalizeCombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../../ai/combatDoctrine.js';
+import { normalizeCombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../../data/aiPhaseTable.js';
 import { isPlayerWanted, THRESHOLD as WANTED_THRESHOLD } from '../../systems/heat.js';
-import { contactStateWord, isHostileToPlayer } from '../../systems/scanner.js';
+import { contactStateWord, isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import {
   HUNTER_FORBIDDEN_MARK_WORDS,
   HUNTER_LEGAL_MARK_WORDS,
@@ -34,6 +34,7 @@ import {
   deserializeHunterOrigin,
   hunterOriginSaveSchema,
 } from './hunterOriginSave.js';
+import { safeEmit } from '../../core/eventBus.js';
 
 export {
   HUNTER_ORIGIN_ID,
@@ -144,10 +145,6 @@ function pushHistory(own, simTime, kind, detail = '') {
   if (own.history.length > 32) own.history.splice(0, own.history.length - 32);
 }
 
-function emit(bus, event, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(event, payload);
-}
-
 // ── Offer lifecycle (first dock, non-binding) ────────────────────────────────
 
 /**
@@ -186,7 +183,7 @@ export function offerHunterOrigin(state, { simTime = 0, stationId = null } = {},
   if (stationId != null) own.offer.firstDockStationId = String(stationId);
   own.phase = HUNTER_PHASE.IDLE;
   pushHistory(own, t, 'offered');
-  emit(bus, HUNTER_ORIGIN_EVENTS.OFFERED, {
+  safeEmit(bus, HUNTER_ORIGIN_EVENTS.OFFERED, {
     careerId: HUNTER_ORIGIN_ID,
     exclusive: false,
     stationId: own.offer.firstDockStationId,
@@ -212,7 +209,7 @@ export function declineHunterOrigin(state, { simTime = 0 } = {}, bus = null) {
   own.phase = HUNTER_PHASE.IDLE;
   own.stepId = null;
   pushHistory(own, t, 'declined', String(own.offer.declineCount));
-  emit(bus, HUNTER_ORIGIN_EVENTS.DECLINED, {
+  safeEmit(bus, HUNTER_ORIGIN_EVENTS.DECLINED, {
     careerId: HUNTER_ORIGIN_ID,
     declineCount: own.offer.declineCount,
     reofferAllowed: true,
@@ -239,7 +236,7 @@ export function acceptHunterOrigin(state, { simTime = 0 } = {}, bus = null) {
   own.offer.acceptAtSimTime = t;
   own.exclusive = false;
   pushHistory(own, t, 'accepted');
-  emit(bus, HUNTER_ORIGIN_EVENTS.ACCEPTED, {
+  safeEmit(bus, HUNTER_ORIGIN_EVENTS.ACCEPTED, {
     careerId: HUNTER_ORIGIN_ID,
     exclusive: false,
     mutualNonExclusion: true,
@@ -313,7 +310,7 @@ function enterStep(state, stepIndex, { simTime = 0 } = {}, bus = null) {
     own.progress.cleanFinish = false;
   }
   pushHistory(own, t, 'step_enter', step.id);
-  emit(bus, HUNTER_ORIGIN_EVENTS.STEP_ENTER, {
+  safeEmit(bus, HUNTER_ORIGIN_EVENTS.STEP_ENTER, {
     careerId: HUNTER_ORIGIN_ID,
     stepId: step.id,
     stepIndex,
@@ -364,7 +361,7 @@ export function confirmHunterMark(state, entity, { simTime = 0 } = {}, bus = nul
   own.phase = HUNTER_PHASE.ACTIVE;
   own.failure = null;
   pushHistory(own, t, 'identified', String(entity.id));
-  emit(bus, 'hunterOrigin:identified', {
+  safeEmit(bus, 'hunterOrigin:identified', {
     careerId: HUNTER_ORIGIN_ID,
     entityId: entity.id,
     contactWord: cls.contactWord,
@@ -401,7 +398,7 @@ export function tickHunterPursuit(state, { inContact = false, simTime = 0, dtTic
     own.progress.pursuitHeld = true;
     own.progress.counterplayReady = true;
     const t = Number.isFinite(simTime) ? simTime : (state.simTime || 0);
-    emit(bus, 'hunterOrigin:pursuitHeld', {
+    safeEmit(bus, 'hunterOrigin:pursuitHeld', {
       careerId: HUNTER_ORIGIN_ID,
       entityId: own.target.entityId,
       doctrineId: own.target.doctrineId,
@@ -439,7 +436,7 @@ export function resolveHunterCounterplay(state, { simTime = 0, success = true } 
   }
   own.progress.counterplayResolved = true;
   own.progress.cleanFinish = true;
-  emit(bus, 'hunterOrigin:counterplayDone', {
+  safeEmit(bus, 'hunterOrigin:counterplayDone', {
     careerId: HUNTER_ORIGIN_ID,
     mode: 'counter',
     entityId: own.target.entityId,
@@ -475,7 +472,7 @@ export function resolveHunterCleanKill(state, killPayload, { simTime = 0 } = {},
   }
   own.progress.counterplayResolved = true;
   own.progress.cleanFinish = true;
-  emit(bus, 'hunterOrigin:counterplayDone', {
+  safeEmit(bus, 'hunterOrigin:counterplayDone', {
     careerId: HUNTER_ORIGIN_ID,
     mode: 'clean_kill',
     entityId: victimId,
@@ -513,7 +510,7 @@ export function failStep(state, code, { simTime = 0, detail = '' } = {}, bus = n
     recoveryHint: hint,
   };
   pushHistory(own, t, 'step_failed', own.failure.reason);
-  emit(bus, HUNTER_ORIGIN_EVENTS.STEP_FAILED, {
+  safeEmit(bus, HUNTER_ORIGIN_EVENTS.STEP_FAILED, {
     careerId: HUNTER_ORIGIN_ID,
     stepId: own.stepId,
     stepIndex: own.stepIndex,
@@ -562,7 +559,7 @@ export function recoverHunterStep(state, { simTime = 0 } = {}, bus = null) {
   own.failure = null;
   own.phase = HUNTER_PHASE.ACTIVE;
   pushHistory(own, t, 'recovered', own.stepId || '');
-  emit(bus, HUNTER_ORIGIN_EVENTS.RECOVERED, {
+  safeEmit(bus, HUNTER_ORIGIN_EVENTS.RECOVERED, {
     careerId: HUNTER_ORIGIN_ID,
     stepId: own.stepId,
     stepIndex: own.stepIndex,
@@ -575,7 +572,7 @@ function completeStep(state, { simTime = 0 } = {}, bus = null) {
   const t = Number.isFinite(simTime) ? simTime : (state.simTime || 0);
   const step = stepDefAt(own.stepIndex);
   pushHistory(own, t, 'step_complete', step ? step.id : String(own.stepIndex));
-  emit(bus, HUNTER_ORIGIN_EVENTS.STEP_COMPLETE, {
+  safeEmit(bus, HUNTER_ORIGIN_EVENTS.STEP_COMPLETE, {
     careerId: HUNTER_ORIGIN_ID,
     stepId: step && step.id,
     stepIndex: own.stepIndex,
@@ -604,11 +601,11 @@ function completeChain(state, { simTime = 0 } = {}, bus = null) {
     own.reward.granted = true;
     own.reward.grantedAtSimTime = t;
     // Economy single-writer: emit intent only.
-    emit(bus, HUNTER_ORIGIN_EVENTS.GRANT_CREDITS, {
+    safeEmit(bus, HUNTER_ORIGIN_EVENTS.GRANT_CREDITS, {
       amount: own.reward.credits,
       reason: HUNTER_ORIGIN_REWARD.reason,
     });
-    emit(bus, HUNTER_ORIGIN_EVENTS.REWARD, {
+    safeEmit(bus, HUNTER_ORIGIN_EVENTS.REWARD, {
       careerId: HUNTER_ORIGIN_ID,
       credits: own.reward.credits,
       unlockId: own.reward.unlockId,
@@ -619,7 +616,7 @@ function completeChain(state, { simTime = 0 } = {}, bus = null) {
   }
 
   pushHistory(own, t, 'completed');
-  emit(bus, HUNTER_ORIGIN_EVENTS.COMPLETED, {
+  safeEmit(bus, HUNTER_ORIGIN_EVENTS.COMPLETED, {
     careerId: HUNTER_ORIGIN_ID,
     exclusive: false,
     reward: {

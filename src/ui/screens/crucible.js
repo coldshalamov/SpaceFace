@@ -15,8 +15,8 @@ import { isTextEntryTarget } from '../../input/textEntry.js';
 import { COMBAT_LAB_ARENAS, COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { todayRankedRuns } from '../../chronicler/recordsWall.js';
-import { SHIPS } from '../../data/ships.js';
-import { WEAPONS } from '../../data/weapons.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
+import { WEAPON_BY_ID } from '../../data/weapons.js';
 
 import {
   CRUCIBLE_ARENA_ID,
@@ -793,8 +793,6 @@ export const crucibleScreen = {
     let enterButton = null;
     let preparation = null;
     let syncTrainingChoice = () => {};
-    // syncMode also runs before the foot row mounts.
-    let paintResumeFoot = () => {};
     ensurePhysicsLabRoute(ctx);
     // PQ-146 Phase 3: the Crucible play view's trick callouts mount with the door — this screen
     // family owns the layer (its own fixed overlay in src/ui/stuntCallout.js); the flight HUD is
@@ -838,7 +836,7 @@ export const crucibleScreen = {
     // PQ-146: a Best Line's "Practice this line" stages the same seed, the recorded ruleset and
     // your own ghost — flagged so the launch files under the 'practice' record mode.
     let practiceQueued = false;
-    const readChoices = profile => doorHullChoices(crucibleHullChoices(profile), profile);
+    const readChoices = (profile, hullId) => doorHullChoices(crucibleHullChoices(profile, hullId), profile);
     let hullChoices = readChoices(doorProfile);
     const priorSwarmHull = previous && lastCrucibleRuleset() === SWARM_RULESET ? previous.hullId : null;
     let swarmShipId = (hullChoices.find(choice => choice.earned && choice.hullId === priorSwarmHull)
@@ -1155,8 +1153,6 @@ export const crucibleScreen = {
       raceGhost = true;
       practiceQueued = true;
       syncMode();
-      syncArena();
-      syncGhost();
       const offer = currentGhostOffer();
       sub.textContent = `Practice — seed ${launch.seed}. ${offer.available ? 'Your ghost for this seed is loaded.' : 'No ghost was recorded for this seed.'}`;
       cue('confirm');
@@ -1166,14 +1162,15 @@ export const crucibleScreen = {
       }
     }
 
-    function syncMode() {
-      syncTrainingChoice();
-      syncHull();
+    // Arena settles ladder, stake, threat and training together. Update the
+    // preview and arm the warm launch only after that final selection.
+    function syncMode({ profileReady = false, speculate = true } = {}) {
+      syncHull(false);
       // The presentation is refreshed after the mode's own labels have settled below.
       const week = weeklyDoorCard();
       // SWARM-05 §7.2: the hangar reads the mode before every early return — a Daily or a
       // mode switch must never leave a stale swarm workshop on the door.
-      syncHangar();
+      syncHangar(profileReady);
       paintResumeFoot();
       if (daily) {
         sub.textContent = DAILY_CARD.blurb;
@@ -1192,9 +1189,8 @@ export const crucibleScreen = {
         if (typeof reroll._fhSync === 'function') reroll._fhSync();
         for (const other of modeButtons) syncChoice(other, false);
         if (dailyButton) syncChoice(dailyButton, true);
-        syncStake();
-        syncThreat();
-        syncLadder();
+        if (blockButton) syncChoice(blockButton, false);
+        syncArena(speculate);
         syncGhost();
         return;
       }
@@ -1226,10 +1222,7 @@ export const crucibleScreen = {
       for (const other of modeButtons) syncChoice(other, !daily && other.dataset.ruleset === ruleset);
       if (dailyButton) syncChoice(dailyButton, false);
       if (blockButton) syncChoice(blockButton, !daily && ruleset === BLOCK_RULESET);
-      syncStake();
-      syncThreat();
-      // The arena card's event line is a swarm sentence — it re-renders with the mode.
-      syncArena();
+      syncArena(speculate);
       syncGhost();
     }
 
@@ -1335,7 +1328,7 @@ export const crucibleScreen = {
     // Hull words pressed the same as kit tiles but stay word-shaped — not `syncChoice` tiles.
     const hullButtons = [];
     const swarmShipButtons = [];
-    function syncHull() {
+    function syncHull(refresh = true) {
       const starterId = currentStarterId();
       const shipsOnly = hullFirstSwarm();
       const heading = shipsOnly ? 'Ship or starting kit' : 'Starter build';
@@ -1357,7 +1350,7 @@ export const crucibleScreen = {
       const hullPick = typeof starterId === 'string' && starterId.startsWith('hull:')
         ? starterId.slice(5)
         : null;
-      const hullShip = hullPick ? SHIPS.find((s) => s.id === hullPick) : null;
+      const hullShip = hullPick ? SHIP_BY_ID.get(hullPick) : null;
       if (hullShip) {
         delete hullSentence.dataset.kind;
         const name = entityLabel('hull:' + hullShip.id) || hullShip.name;
@@ -1378,14 +1371,14 @@ export const crucibleScreen = {
         hullSentence.textContent = starter ? hullBlurb(starter) : '';
       }
       }
-      if (preparation) preparation.update();
+      if (refresh) preparation?.update();
       for (const other of buttons) syncChoice(other, other.dataset.starterId === starterId);
       for (const other of hullButtons) {
         const on = other.dataset.starterId === starterId;
         other.setAttribute('aria-pressed', String(on));
         if (other.classList && typeof other.classList.toggle === 'function') other.classList.toggle('is-on', on);
       }
-      armEmbarkSpec();
+      if (refresh) armEmbarkSpec();
     }
     // Picker dwell is real warm lead: the launch's sector + hull are knowable the moment a
     // tile flips, so arm the same embark speculation the sandbox picker posts on hover. The
@@ -1399,10 +1392,7 @@ export const crucibleScreen = {
       const hullPick = typeof starterId === 'string' && starterId.startsWith('hull:')
         ? starterId.slice(5)
         : ((COMBAT_LAB_STARTER_PACKAGES.find((s) => s.id === starterId) || {}).hullId || null);
-      // The seed row's const is declared after the first syncArena paint, so a TDZ read
-      // there just means the input isn't mounted yet — freeSeed already covers restores.
-      let seed = normalizeSeed(freeSeed);
-      try { seed = normalizeSeed(seedInput && seedInput.value); } catch { /* pre-mount */ }
+      const seed = normalizeSeed(seedInput.value);
       emitSandboxEmbarkSpeculation(ctx.bus, {
         arenaId: arena && arena.id,
         sectorId: arena && arena.sectorId,
@@ -1466,8 +1456,7 @@ export const crucibleScreen = {
       buttons.push(card);
       addWord(hulls, card);
     }
-    for (const choice of hullChoices) {
-      if (!choice.earned) continue;
+    function addEarnedHull(choice, before) {
       const card = choiceTile(choice.name, 'sf-crd-hull', '', 'hull');
       card.dataset.starterId = choice.id;
       card.dataset.tileFit = 'fill';
@@ -1479,8 +1468,13 @@ export const crucibleScreen = {
         syncGhost();
       });
       swarmShipButtons.push(card);
-      addWord(hulls, card);
+      const li = el('li');
+      li.appendChild(card);
+      if (before) hulls.insertBefore(li, before);
+      else hulls.appendChild(li);
+      return li;
     }
+    for (const choice of hullChoices) if (choice.earned) addEarnedHull(choice);
     hullBody.appendChild(hulls);
     const anyHull = el('div', 'sf-crd-anyhull');
     function paintHullList() {
@@ -1546,12 +1540,11 @@ export const crucibleScreen = {
     hullBody.appendChild(anyHull);
     hullBody.appendChild(hullSentence);
 
-    const earnedDoor = availableOptions(doorProfile);
     // The Pact row is reconciled on every entry (_refreshDoorState): a mutator earned
     // under another pilot must leave both the row and selectedModifiers — the set is
     // what doorChallengeTerms feeds the launch payload, with no downstream earned gate.
     let pactRowItem = null;
-    let pactListEl = null;
+    let pactIds = [];
     const pactChoicesFor = (earned) => {
       const choices = [];
       for (const id of earned.mutators) {
@@ -1562,18 +1555,19 @@ export const crucibleScreen = {
       if (earned.trials.includes('trial_one_weapon')) choices.push({ id: 'one_weapon', label: 'One weapon' });
       return choices;
     };
+    function paintPact(button) {
+      const on = selectedModifiers.has(button.dataset.modifierId);
+      button.setAttribute('aria-pressed', String(on));
+      button.classList?.toggle?.('is-on', on);
+    }
     const pactButtonFor = (choice) => {
       const button = word(choice.label, 'k-word--fine sf-crd-modifier');
       button.dataset.modifierId = choice.id;
-      button.setAttribute('aria-pressed', String(selectedModifiers.has(choice.id)));
+      paintPact(button);
       button.addEventListener('click', () => {
         if (selectedModifiers.has(choice.id)) selectedModifiers.delete(choice.id);
         else selectedModifiers.add(choice.id);
-        const on = selectedModifiers.has(choice.id);
-        button.setAttribute('aria-pressed', String(on));
-        if (button.classList && typeof button.classList.toggle === 'function') {
-          button.classList.toggle('is-on', on);
-        }
+        paintPact(button);
         // SWARM-04: a mutator contract is a side door — the Zone row and the authored
         // seed's meaning change the moment one is picked.
         syncLadder();
@@ -1581,17 +1575,35 @@ export const crucibleScreen = {
       });
       return button;
     };
-    const modifierChoices = pactChoicesFor(earnedDoor);
-    if (modifierChoices.length) {
-      const modBody = settingRow('Pact', 'sf-crd-row--modifiers');
-      pactRowItem = modBody.parentNode;
-      const modList = el('ul', 'k-words k-words--row sf-crd-modifiers');
-      pactListEl = modList;
-      modList.setAttribute('aria-label', 'Pact: stack earned rule changes');
-      modBody.appendChild(el('p', 'k-sentence', 'Stack the rules you want to face. Copy code carries the whole pact.'));
-      for (const choice of modifierChoices) addWord(modList, pactButtonFor(choice));
-      modBody.appendChild(modList);
+    // The setup sheet moves Hull and Pact together into the ship panel. Insert
+    // after the live hull row even if the user first earned Pact on a later visit.
+    function syncPact() {
+      const choices = pactChoicesFor(availableOptions(doorProfile));
+      const ids = choices.map(choice => choice.id);
+      for (const id of selectedModifiers) if (!ids.includes(id)) selectedModifiers.delete(id);
+      if (ids.length === pactIds.length && ids.every((id, i) => id === pactIds[i])) {
+        if (pactRowItem) for (const button of pactRowItem.querySelectorAll('.sf-crd-modifier')) {
+          paintPact(button);
+        }
+        return;
+      }
+      if (pactRowItem?.parentNode) pactRowItem.parentNode.removeChild(pactRowItem);
+      pactRowItem = null;
+      pactIds = ids;
+      if (!choices.length) return;
+      const body = settingRow('Pact', 'sf-crd-row--modifiers');
+      pactRowItem = body.parentNode;
+      const list = el('ul', 'k-words k-words--row sf-crd-modifiers');
+      list.setAttribute('aria-label', 'Pact: stack earned rule changes');
+      body.appendChild(el('p', 'k-sentence', 'Stack the rules you want to face. Copy code carries the whole pact.'));
+      for (const choice of choices) addWord(list, pactButtonFor(choice));
+      body.appendChild(list);
+      const hullRow = hullBody.parentNode;
+      if (hullRow.parentNode !== pactRowItem.parentNode || (hullRow.nextSibling && hullRow.nextSibling !== pactRowItem)) {
+        hullRow.parentNode.insertBefore(pactRowItem, hullRow.nextSibling || null);
+      }
     }
+    syncPact();
 
     const arenaBody = settingRow('Arena', 'sf-crd-row--arena');
     const arenas = el('ul', 'k-words k-words--row sf-crd-arenas fh-cluster');
@@ -1602,8 +1614,7 @@ export const crucibleScreen = {
     const arenaDescriptions = ARENA_DESCRIPTIONS;
     const doorArenaIds = crucibleDoorArenaIds();
     const arenaSentence = el('p', 'k-sentence sf-crd-arena', '');
-    const syncArena = () => {
-      if (preparation) preparation.update();
+    const syncArena = (speculate = true) => {
       // Rooms are earned (FND-PLAY-BETWEEN-RUNS): under the swarm ruleset Lagrange waits
       // on the first Iron Maw kill and Cryo on the first clear of round 15, each beside
       // its picture; the Daily is exempt — a shared challenge is a side door, not the
@@ -1647,7 +1658,7 @@ export const crucibleScreen = {
         syncChoice(button, button.dataset.arenaId === arenaId);
       }
       syncLadder();
-      armEmbarkSpec();
+      if (speculate) armEmbarkSpec();
     };
     for (const arena of COMBAT_LAB_ARENAS.filter(entry => doorArenaIds.includes(entry.id))) {
       const button = choiceTile(arenaDescriptions[arena.id][0], 'sf-crd-arena-choice',
@@ -1669,7 +1680,6 @@ export const crucibleScreen = {
     }
     arenaBody.appendChild(arenas);
     arenaBody.appendChild(arenaSentence);
-    syncArena();
 
     // SWARM-04 — THE ZONE ROW (the ladder's entry point). Round 1 is always open; each zone
     // boss cleared unlocks the next zone's checkpoint — "from Round 11" — and the star marks
@@ -1795,21 +1805,16 @@ export const crucibleScreen = {
         && selectedModifiers.size === 0 && swarmArcadeSeedFor(arenaId) != null;
     }
     function syncLadder() {
-      // The first arena paint runs before these rows exist (declared below it); the post-mount
-      // syncMode re-runs this with every element in place.
-      let els = null;
-      try { els = { zoneLi, zoneWords, zoneSentence, seedNote, seedInput }; }
-      catch { return; /* pre-mount */ }
       const arcadeSeed = swarmArcadeSeedFor(arenaId);
       const onPlay = ladderPlayOn();
-      if (onPlay && !seedCustom) els.seedInput.value = String(arcadeSeed);
-      const seedNow = normalizeSeed(els.seedInput.value);
+      if (onPlay && !seedCustom) seedInput.value = String(arcadeSeed);
+      const seedNow = normalizeSeed(seedInput.value);
       const onLadder = onPlay && seedNow === arcadeSeed;
-      els.seedNote.textContent = !onPlay ? ''
+      seedNote.textContent = !onPlay ? ''
         : onLadder
           ? 'The authored climb — this seed banks stars and checkpoints.'
           : 'Custom seed — the room still plays; the ladder does not count it.';
-      els.zoneLi.hidden = !onLadder;
+      zoneLi.hidden = !onLadder;
       if (!onLadder) {
         startWave = 1;
         syncTrainingChoice();
@@ -1824,7 +1829,7 @@ export const crucibleScreen = {
         || swarmZoneIndexFor(startWave) > checkpoint) {
         startWave = swarmCheckpointStartWave(checkpoint);
       }
-      els.zoneWords.innerHTML = '';
+      zoneWords.innerHTML = '';
       for (let z = 0; z <= checkpoint; z += 1) {
         const wave = swarmCheckpointStartWave(z);
         const zone = swarmZoneFor(wave);
@@ -1854,11 +1859,11 @@ export const crucibleScreen = {
           syncLadder();
         });
         syncChoice(button, startWave === wave);
-        addWord(els.zoneWords, button);
+        addWord(zoneWords, button);
       }
       // One zone is not a choice: a lone, already-picked button answered no press, so it reads as the
       // sentence alone until a checkpoint opens a second start.
-      els.zoneWords.hidden = checkpoint === 0;
+      zoneWords.hidden = checkpoint === 0;
       const picked = swarmZoneFor(startWave);
       // The picked zone's own open asks ride the sentence — the read line, not just the hover.
       const pickedRec = zones[String(swarmZoneIndexFor(startWave))];
@@ -1870,7 +1875,7 @@ export const crucibleScreen = {
       const pickedAsk = pickedOpen.length
         ? ` ${pluralWord(pickedOpen.length, 'The next star wants', 'The next stars want')} ${pickedOpen.join(' and ')}.`
         : '';
-      els.zoneSentence.textContent = (startWave > 1
+      zoneSentence.textContent = (startWave > 1
         ? `${picked.name} — checkpoint start at Round ${startWave}, with `
           + `${swarmCheckpointPurseFor(swarmZoneIndexFor(startWave))} Scrap like every run.`
         : `${picked.name} — from Round 1. Clear each zone's boss for stars and the next checkpoint.`)
@@ -1888,19 +1893,18 @@ export const crucibleScreen = {
     }
 
     // Reread hull ownership after every purchase. The records system owns the wallet.
-    function syncHangar() {
-      let els = null;
-      try { els = { hangarLi, hangarNote, hangarHulls, hangarHint }; }
-      catch { return; /* pre-mount */ }
+    function syncHangar(profileReady = false) {
       const on = ruleset === SWARM_RULESET;
-      els.hangarLi.hidden = !on;
+      hangarLi.hidden = !on;
       if (!on) return;
-      try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
+      if (!profileReady) {
+        try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
+      }
       const hangar = (doorProfile && doorProfile.hangar) || emptyHangar();
       const hulls = Array.isArray(hangar.ownedHulls) ? hangar.ownedHulls : [];
-      els.hangarNote.textContent = `Banked across runs. Buys permanent bay hulls; every run starts on an even footing.`
+      hangarNote.textContent = `Banked across runs. Buys permanent bay hulls; every run starts on an even footing.`
         + (hulls.length ? ` ${counted(hulls.length, 'hull', 'hulls')} in the bay.` : '');
-      els.hangarHulls.innerHTML = '';
+      hangarHulls.innerHTML = '';
       for (const row of hangarHullRackView(hangar)) {
         const button = word(row.owned
           ? `${row.name} · in the bay`
@@ -1914,11 +1918,10 @@ export const crucibleScreen = {
         button.addEventListener('click', () => {
           const res = buyCrucibleHangarHull(row.hullId, row.price);
           if (res && res.ok) {
-            els.hangarHint.textContent = `${row.name} is in the bay — the armory switches to it free, every run.`;
-            try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
+            hangarHint.textContent = `${row.name} is in the bay — the armory switches to it free, every run.`;
             cue('confirm');
           } else {
-            els.hangarHint.textContent = res && res.reason === 'short'
+            hangarHint.textContent = res && res.reason === 'short'
               ? 'Not yet — bank more in the arena.'
               : res && res.reason === 'owned'
                 ? `${row.name} is already in the bay.`
@@ -1927,7 +1930,7 @@ export const crucibleScreen = {
           }
           syncHangar();
         });
-        addWord(els.hangarHulls, button);
+        addWord(hangarHulls, button);
       }
       // W3: Tried in the Pit — the read-only shop window catalog. Guns and hulls the pilot
       // has flown or met in Swarm, each with where Adventure hands it over.
@@ -1937,18 +1940,18 @@ export const crucibleScreen = {
         head.className = 'k-word k-word--fine';
         head.textContent = 'Tried in the Pit';
         head.setAttribute('aria-hidden', 'true');
-        els.hangarHulls.appendChild(head);
+        hangarHulls.appendChild(head);
         if (!entries.length) {
           const empty = document.createElement('div');
           empty.className = 'k-word k-word--fine';
           empty.textContent = 'Fly guns and hulls in Swarm to log where to find them in Adventure.';
-          els.hangarHulls.appendChild(empty);
+          hangarHulls.appendChild(empty);
         }
         for (const row of entries) {
           const line = document.createElement('div');
           line.className = 'k-word k-word--fine';
           line.textContent = `${row.name} — ${row.clue}`;
-          els.hangarHulls.appendChild(line);
+          hangarHulls.appendChild(line);
         }
       } catch (_) { /* the drawer never breaks on a missing profile */ }
     }
@@ -2092,10 +2095,7 @@ export const crucibleScreen = {
         + (res.zeroScrapOpening ? ' · 0 Scrap' : '')
         + '.';
       cue('confirm');
-      syncHull();
-      syncArena();
-      syncMode();
-      syncStake();
+      syncMode({ profileReady: true });
     });
     codeRow.appendChild(codeInput);
     codeRow.appendChild(useCode);
@@ -2251,107 +2251,52 @@ export const crucibleScreen = {
       }
     }
 
-    // The record goes last, below the three settings: the door's job is to start a run, and the
-    // reason to start another one is context for that, not a competitor for it. Reading the
-    // profile must never be able to stop the door opening, so a broken or absent profile just
-    // omits the record.
-    let corner = null;
-    try {
-      if (doorProfile) {
-        const records = el('details', 'sf-crd-records');
-        const recSum = el('summary', 'k-t-fine fh-legend', 'Records & challenges');
-        paintLegend(recSum, false);
-        records.appendChild(recSum);
-        let todayBoard = renderTodayBoard(doorProfile, dailySnapshot.dateKey);
-        records.appendChild(todayBoard);
-        let recordRows = renderRecordRows(doorProfile, { onPractice: practiceFromLine });
-        records.appendChild(recordRows);
-        let localBoard = renderCabinetBoard(rootEl.ownerDocument || document, doorProfile);
-        records.appendChild(localBoard);
-        // RC-CRUCIBLE-DOOR (row 481): Case Files of beaten champions and the Grudge Ledger of
-        // top causes of death — both read the same filed history the board above does.
-        // Built through one builder each so the entry refresh below can swap them whole
-        // when the authoritative profile changed while this door stayed cached.
-        const buildCaseBlock = (profile) => {
-          const cases = caseFilesFor(profile);
-          if (!cases.length) return null;
-          const block = el('div', 'sf-crd-casefiles');
-          block.appendChild(el('p', 'k-t-fine fh-legend', 'Case Files'));
-          for (const row of cases) {
-            block.appendChild(el('p', 'k-t-fine k-38',
-              `${row.label} — beaten ${row.count === 1 ? 'once' : `${row.count} times`}.`));
-          }
-          return block;
-        };
-        const buildGrudgeBlock = (profile) => {
-          const grudges = grudgeLedgerFor(profile);
-          if (!grudges.length) return null;
-          const block = el('div', 'sf-crd-grudges');
-          block.appendChild(el('p', 'k-t-fine fh-legend', 'Grudge Ledger'));
-          for (const row of grudges) {
-            block.appendChild(el('p', 'k-t-fine k-38',
-              `${row.attacker}${row.weapon ? ` · ${row.weapon}` : ''} ×${row.count}`));
-          }
-          return block;
-        };
-        // Row 475 — the Trick Book: all seventeen named tricks, proven ones marked by the
-        // filed Best Lines. The book always lists the full menu; proof is the margin note.
-        const buildTrickBookBlock = (profile) => {
-          const book = trickBookFor(profile);
-          if (!book.length) return null;
-          const block = el('div', 'sf-crd-trickbook');
-          const provenCount = book.filter((row) => row.proven).length;
-          block.appendChild(el('p', 'k-t-fine fh-legend',
-            `Trick Book — ${provenCount} of ${book.length} proven`));
-          for (const row of book) {
-            const marks = row.variants.length ? ` · ${row.variants.join(', ')}` : '';
-            block.appendChild(el('p', 'k-t-fine k-38',
-              `${row.proven ? '✓' : '·'} ${row.name}${row.family ? ` (${row.family})` : ''}${marks}`));
-          }
-          return block;
-        };
-        let caseBlock = buildCaseBlock(doorProfile);
-        if (caseBlock) records.appendChild(caseBlock);
-        let grudgeBlock = buildGrudgeBlock(doorProfile);
-        if (grudgeBlock) records.appendChild(grudgeBlock);
-        let bookBlock = buildTrickBookBlock(doorProfile);
-        if (bookBlock) records.appendChild(bookBlock);
-        this._refreshCabinetBoard = () => {
-          const profile = loadCrucibleMeta();
-          const nextToday = renderTodayBoard(profile, dailySnapshot.dateKey);
-          records.replaceChild(nextToday, todayBoard); todayBoard = nextToday;
-          const nextRows = renderRecordRows(profile, { onPractice: practiceFromLine });
-          records.replaceChild(nextRows, recordRows); recordRows = nextRows;
-          const next = renderCabinetBoard(rootEl.ownerDocument || document, profile);
-          records.removeChild(localBoard); localBoard = next; records.appendChild(localBoard);
-          const swapBlock = (current, nextBlock) => {
-            if (current && nextBlock) { records.replaceChild(nextBlock, current); return nextBlock; }
-            if (current) { records.removeChild(current); return null; }
-            if (nextBlock) { records.appendChild(nextBlock); return nextBlock; }
-            return null;
-          };
-          caseBlock = swapBlock(caseBlock, buildCaseBlock(profile));
-          grudgeBlock = swapBlock(grudgeBlock, buildGrudgeBlock(profile));
-          bookBlock = swapBlock(bookBlock, buildTrickBookBlock(profile));
-        };
-        stage.appendChild(records);
-        // r2: a short plate shortens the caption so the row stays above the fold.
-        if (typeof matchMedia === 'function') {
-          try {
-            const shortMq = matchMedia('(max-height: 800px)');
-            const applyRecSum = () => { recSum.textContent = shortMq.matches ? 'Records \u203a' : 'Records & challenges'; };
-            applyRecSum();
-            if (typeof shortMq.addEventListener === 'function') shortMq.addEventListener('change', applyRecSum);
-          } catch { /* the full caption stands */ }
+    // The menu can prewarm the door before a pilot arrives. Build the record
+    // rows once on entry with the same snapshot as the choices, never while warming.
+    const records = el('details', 'sf-crd-records');
+    const recSum = el('summary', 'k-t-fine fh-legend', 'Records & challenges');
+    paintLegend(recSum, false);
+    records.appendChild(recSum);
+    stage.appendChild(records);
+    this._refreshCabinetBoard = (profile) => {
+      try {
+        const sections = [
+          renderTodayBoard(profile, dailySnapshot.dateKey),
+          renderRecordRows(profile, { onPractice: practiceFromLine }),
+        ];
+        function addSection(cls, title, rows, format) {
+          if (!rows.length) return;
+          const block = el('div', cls);
+          block.appendChild(el('p', 'k-t-fine fh-legend', title));
+          for (const row of rows) block.appendChild(el('p', 'k-t-fine k-38', format(row)));
+          sections.push(block);
         }
+        addSection('sf-crd-casefiles', 'Case Files', caseFilesFor(profile),
+          row => `${row.label} — beaten ${row.count === 1 ? 'once' : `${row.count} times`}.`);
+        addSection('sf-crd-grudges', 'Grudge Ledger', grudgeLedgerFor(profile),
+          row => `${row.attacker}${row.weapon ? ` · ${row.weapon}` : ''} ×${row.count}`);
+        const book = trickBookFor(profile);
+        const proven = book.filter(row => row.proven).length;
+        addSection('sf-crd-trickbook', `Trick Book — ${proven} of ${book.length} proven`, book, row => {
+          const marks = row.variants.length ? ` · ${row.variants.join(', ')}` : '';
+          return `${row.proven ? '✓' : '·'} ${row.name}${row.family ? ` (${row.family})` : ''}${marks}`;
+        });
+        sections.push(renderCabinetBoard(rootEl.ownerDocument || document, profile));
+        records.replaceChildren(recSum, ...sections);
+        records.hidden = false;
+      } catch (err) {
+        records.hidden = true;
+        console.warn('[crucible] record band skipped:', err?.message || err);
       }
-    } catch (err) {
-      if (typeof console !== 'undefined' && console.warn) {
-        console.warn('[crucible] record band skipped:', err && err.message ? err.message : err);
-      }
-    }
+    };
+    try {
+      const short = matchMedia('(max-height: 800px)');
+      const caption = () => { recSum.textContent = short.matches ? 'Records ›' : 'Records & challenges'; };
+      caption();
+      short.addEventListener?.('change', caption);
+      this._releaseCaption = () => short.removeEventListener?.('change', caption);
+    } catch { /* the full caption stands */ }
     rootEl.appendChild(stage);
-    if (corner) rootEl.appendChild(corner);
 
     // r2: Left/Right orbit a tile row, wrapping at its ends. The arena carousel selects as
     // it orbits (each room cross-fades the hero); mode and build only move focus — their tiles
@@ -2397,7 +2342,7 @@ export const crucibleScreen = {
         return;
       }
       if (bareHull) {
-        const pick = readChoices(loadCrucibleMeta()).find(choice => choice.id === chosenStarterId);
+        const [pick] = readChoices(loadCrucibleMeta(), chosenStarterId.slice(5));
         if (!pick || pick.earned === false) {
           hullSentence.dataset.kind = 'earn';
           hullSentence.textContent = doorHullRefusal(pick) || 'Ship unavailable.';
@@ -2535,21 +2480,17 @@ export const crucibleScreen = {
     // while a Swarm record survives and only on Swarm's own door: the record replays the
     // round it names — seed, room, hull and kit, purse and pilot — through the ordinary
     // launch route, beside starting a fresh run.
-    let resumeRec = (() => {
-      try { return swarmResumeFor(loadCrucibleMeta()); } catch { return null; }
-    })();
+    let resumeRec = null;
     let resumeFootWord = null;
     let backFootItem = null;
-    // The slot is authoritative storage, not this mount's snapshot: every read below goes
-    // back to it, so a checkpoint consumed, completed or replaced since mount can neither
-    // be offered nor launched from a word built in an earlier entry.
-    const readResumeNow = () => {
-      let fresh = null;
-      try { fresh = swarmResumeFor(loadCrucibleMeta()); } catch { fresh = null; }
-      resumeRec = fresh;
-      return fresh;
+    // The entry reads the current slot with its profile snapshot. Launch
+    // always reads storage again in case the slot was replaced while open.
+    const readResumeNow = (profile) => {
+      try { resumeRec = swarmResumeFor(profile ?? loadCrucibleMeta()); } catch { resumeRec = null; }
+      return resumeRec;
     };
-    paintResumeFoot = () => {
+    readResumeNow(doorProfile);
+    const paintResumeFoot = () => {
       const show = !!resumeRec && ruleset === SWARM_RULESET;
       if (show && !resumeFootWord) {
         resumeFootWord = word(`Resume run — Round ${resumeRec.wave}`, 'k-word--emph k-word--primary');
@@ -2614,7 +2555,6 @@ export const crucibleScreen = {
       cue('confirm');
       launchFromBay(setup);
     };
-    paintResumeFoot();
     // The one way back, drawn by the deckplate sheet like every screen's (keycap + ESC chip).
     const back = word('Back', 'k-word--emph sf-back');
     back.setAttribute('aria-label', back.textContent);
@@ -2631,7 +2571,7 @@ export const crucibleScreen = {
     foot.appendChild(el('p', 'k-t-fine orr-door-hint', '\u2190 \u2192 choose \u00b7 Enter launch'));
     rootEl.appendChild(foot);
 
-    syncMode();
+    syncMode({ profileReady: true });
     preparation = createCruciblePreparation({ root: rootEl, stage, title, foot, enter,
       onPreviewVisibility: visible => this._cabinetAttract?.setVisible(visible && door._doorView !== 'play'),
       read: () => ({ starterId: currentStarterId(), hullFirst: hullFirstSwarm(), zeroScrapOpening: zeroScrapOpening(), arenaId, arenaLabel: (arenaDescriptions[arenaId] || [])[0] || arenaId, ruleset, daily, dailySnapshot, weekly, stake, weeklyMutatorId: doorChallengeTerms().weeklyMutatorId, seed: seedInput.value }) });
@@ -2665,7 +2605,7 @@ export const crucibleScreen = {
       const playSwarm = (practice = false) => {
         if (launching) return;
         const hullId = playHullId();
-        const choice = readChoices(loadCrucibleMeta()).find(row => row.hullId === hullId);
+        const [choice] = readChoices(loadCrucibleMeta(), hullId);
         if (!choice?.earned) {
           cue('deny');
           ctx.bus.emit('toast', { text: doorHullRefusal(choice) || 'Ship unavailable.', kind: 'error', ttl: 4 });
@@ -2751,7 +2691,6 @@ export const crucibleScreen = {
         // read fresh from the profile on every arrival at the front.
         const doorGoal = el('div', 'sf-door-goal');
         const paintDoorGoal = () => {
-          try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
           // Nothing to chase is named until a run is in the book.
           const lines = swarmDoorIsFirst(doorProfile) ? [] : doorGoalLines(doorProfile, doorProfile && doorProfile.ladder);
           doorGoal.textContent = '';
@@ -2774,7 +2713,10 @@ export const crucibleScreen = {
           else if (view !== 'more') { this._wall?.dispose(); this._wall = null; }
           this._cabinetAttract?.setVisible(view !== 'play' && !!preparation.previewVisible);
         };
-        this._showFront = () => {
+        this._showFront = (profileReady = false) => {
+          if (!profileReady) {
+            try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
+          }
           // The front always plays Swarm: coming back from More drops any other mode's pick.
           setView('play');
           paintDoorGoal();
@@ -2796,8 +2738,7 @@ export const crucibleScreen = {
           this._showFront();
         });
         setView('play');
-        syncArena(); syncHull(); syncStake();
-        front.update();
+        syncArena(); syncHull(false);
       }
     }
     // The door unit's composition sheet lands after the prep sheet so its fixes win the cascade
@@ -2806,7 +2747,10 @@ export const crucibleScreen = {
     this._cabinetAttract = createCabinetAttract({ host: preparation?.attractHost,
       tape: SWARM_CABINET_ATTRACT_TAPE, reducedMotion: () => !canAnimate() || orreryMotionReduced() });
     this._cabinetAttract.setVisible(!!preparation?.previewVisible && door._doorView !== 'play');
-    this._refreshDaily = () => { dailySnapshot = cabinetDailySnapshot(); syncMode(); preparation?.update(); };
+    this._refreshDaily = (repaint = true) => {
+      dailySnapshot = cabinetDailySnapshot();
+      if (repaint) syncMode();
+    };
     // Every entry re-reads the authoritative profile: the door stays cached across menu
     // visits (Back, a save load, a prewarm), and none of those paths remounts it. A run
     // boundary still remounts fresh via releaseScreen on exit-to-menu; this covers the rest.
@@ -2818,13 +2762,27 @@ export const crucibleScreen = {
       pendingShare = null;
       try {
         try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
-        hullChoices = readChoices(doorProfile);
-        paintHullList();
-        for (let i = swarmShipButtons.length - 1; i >= 0; i--) {
-          const card = swarmShipButtons[i];
-          if (hullChoices.some(c => c.id === card.dataset.starterId && c.earned)) continue;
-          card.parentNode?.remove();
-          swarmShipButtons.splice(i, 1);
+        const choices = readChoices(doorProfile);
+        // Hull definitions are static. Only visibility and earned state can change by pilot.
+        if (choices.length !== hullChoices.length || choices.some((choice, i) =>
+          choice.id !== hullChoices[i].id || choice.earned !== hullChoices[i].earned)) {
+          hullChoices = choices;
+          paintHullList();
+          const earned = new Map(hullChoices.filter(c => c.earned).map(c => [c.id, null]));
+          for (let i = swarmShipButtons.length - 1; i >= 0; i--) {
+            const card = swarmShipButtons[i];
+            if (earned.has(card.dataset.starterId)) earned.set(card.dataset.starterId, card.parentNode);
+            else {
+              card.parentNode?.remove();
+              swarmShipButtons.splice(i, 1);
+            }
+          }
+          let before = null;
+          for (let i = hullChoices.length - 1; i >= 0; i--) {
+            const choice = hullChoices[i];
+            if (!choice.earned) continue;
+            before = earned.get(choice.id) || addEarnedHull(choice, before);
+          }
         }
         if (!String(starterId).startsWith('hull:') && !isStarterAvailable(doorProfile, starterId)) {
           starterId = 'ricochet_runner';
@@ -2840,99 +2798,11 @@ export const crucibleScreen = {
             playGun = swarmDoorGunFor(fallback.hullId)?.defId || null;
           }
         }
-        // Hulls earned since mount join the ship row; the Any-hull locks repaint from the
-        // live ledger (their clicks already re-read choice.earned).
-        for (const choice of hullChoices) {
-          if (!choice.earned) continue;
-          if (swarmShipButtons.some((c) => c.dataset.starterId === choice.id)) continue;
-          const card = choiceTile(choice.name, 'sf-crd-hull', '', 'hull');
-          card.dataset.starterId = choice.id;
-          card.dataset.tileFit = 'fill';
-          card.addEventListener('click', () => {
-            swarmShipId = choice.id;
-            kitPicked = false;
-            cue('confirm');
-            syncHull();
-            syncGhost();
-          });
-          swarmShipButtons.push(card);
-          const nextChoice = hullChoices.slice(hullChoices.indexOf(choice) + 1).find((c) => c.earned);
-          const nextCard = nextChoice && swarmShipButtons.find((c) => c.dataset.starterId === nextChoice.id);
-          if (nextCard && nextCard.parentNode && nextCard.parentNode.parentNode) {
-            const li = el('li');
-            li.appendChild(card);
-            nextCard.parentNode.parentNode.insertBefore(li, nextCard.parentNode);
-          } else {
-            addWord(hulls, card);
-          }
-        }
-        // The Pact reconciles BEFORE syncLadder/syncMode read the selection: prune
-        // unearned ids from the set the launch payload is built from, drop their
-        // words, add newly earned ones, and repaint pressed state.
-        const earnedNow = availableOptions(doorProfile);
-        const earnedChoices = pactChoicesFor(earnedNow);
-        const earnedIds = new Set(earnedChoices.map((c) => c.id));
-        for (const id of [...selectedModifiers]) {
-          if (!earnedIds.has(id)) selectedModifiers.delete(id);
-        }
-        if (pactListEl) {
-          const present = new Set();
-          for (const button of pactListEl.querySelectorAll('.sf-crd-modifier')) {
-            const id = button.dataset.modifierId;
-            present.add(id);
-            if (!earnedIds.has(id)) {
-              const li = button.parentNode;
-              if (li && li.parentNode === pactListEl) pactListEl.removeChild(li);
-              else if (button.parentNode) button.parentNode.removeChild(button);
-              continue;
-            }
-            const on = selectedModifiers.has(id);
-            button.setAttribute('aria-pressed', String(on));
-            if (button.classList && typeof button.classList.toggle === 'function') {
-              button.classList.toggle('is-on', on);
-            }
-          }
-          for (const choice of earnedChoices) {
-            if (!present.has(choice.id)) addWord(pactListEl, pactButtonFor(choice));
-          }
-          if (pactRowItem) {
-            pactRowItem.hidden = earnedIds.size === 0;
-            if (pactRowItem.style) pactRowItem.style.display = earnedIds.size === 0 ? 'none' : '';
-          }
-        } else if (earnedIds.size) {
-          const modBody = settingRow('Pact', 'sf-crd-row--modifiers');
-          pactRowItem = modBody.parentNode;
-          pactListEl = el('ul', 'k-words k-words--row sf-crd-modifiers');
-          pactListEl.setAttribute('aria-label', 'Pact: stack earned rule changes');
-          modBody.appendChild(el('p', 'k-sentence', 'Stack the rules you want to face. Copy code carries the whole pact.'));
-          for (const choice of earnedChoices) addWord(pactListEl, pactButtonFor(choice));
-          modBody.appendChild(pactListEl);
-          // settingRow() appended the row to the mount-time settings list, which the
-          // preparation sheet has since emptied into its panels (stage.replaceChildren
-          // detaches it) — anchoring there strands the row in detached DOM. Anchor on
-          // the hull row in its LIVE parent instead (preparation keeps hull+pact in
-          // panels[1]); the Pact row's mount position was right after Hull.
-          let anchored = false;
-          const hullLi = rootEl.querySelector && rootEl.querySelector('.sf-crd-row--hull');
-          if (hullLi && hullLi.parentNode) {
-            try {
-              hullLi.parentNode.insertBefore(pactRowItem, hullLi.nextSibling);
-              anchored = pactRowItem.parentNode === hullLi.parentNode;
-            } catch { anchored = false; }
-          }
-          if (!anchored) {
-            // Fail closed: no live anchor means the row would sit in the detached
-            // settings list looking built but unreachable. Drop the refs so the next
-            // entry retries creation; the selection prune above already ran, so no
-            // unearned term can ride a payload meanwhile.
-            pactListEl = null;
-            pactRowItem = null;
-          }
-        }
-        readResumeNow();
+        syncPact();
+        readResumeNow(doorProfile);
         refreshFrontProfile();
-        syncLadder();
-        syncMode();
+        this._refreshCabinetBoard?.(doorProfile);
+        syncMode({ profileReady: true, speculate: false });
       } catch (err) {
         if (typeof console !== 'undefined' && console.warn) {
           console.warn('[crucible] entry refresh skipped:', err && err.message ? err.message : err);
@@ -2977,14 +2847,13 @@ export const crucibleScreen = {
 
   onShow() {
     this._embarkSpecActive = true;
-    this._refreshDaily?.();
-    this._armEmbarkSpec?.();
-    this._refreshCabinetBoard?.();
+    this._refreshDaily?.(false);
     this._cabinetDoc?.addEventListener?.('visibilitychange', this._dailyVisibility);
     this._cabinetAttract?.start();
     this._resetLaunching?.();
     this._refreshDoorState?.();
-    if (this._front) this._showFront?.();
+    this._armEmbarkSpec?.();
+    if (this._front) this._showFront?.(true);
     const r = this._regions;
     if (!r || !canAnimate()) return;
     cue('open');
@@ -3023,6 +2892,8 @@ export const crucibleScreen = {
     this._cabinetAttract = null;
     this._cabinetDoc?.removeEventListener?.('visibilitychange', this._dailyVisibility);
     this._cabinetDoc = null;
+    this._releaseCaption?.();
+    this._releaseCaption = this._paintDoorGoal = null;
     this._refreshDaily = this._dailyVisibility = this._refreshCabinetBoard = this._refreshDoorState = null;
     this._preparation?.dispose();
     this._preparation = null;
@@ -3121,7 +2992,6 @@ function plainRevision(value, known) {
  * take the copy handed back by lastResult() and never touch a system.
  * --------------------------------------------------------------------------------------------- */
 
-const WEAPON_NAME_BY_ID = new Map(WEAPONS.map((def) => [def.id, def.name]));
 
 /**
  * The bearings a defeat receipt actually carries (impactDirection in src/combat/playerDefeat.js
@@ -3158,7 +3028,7 @@ export function breachPhrase(layer) {
  */
 export function weaponDisplayName(weaponId) {
   if (!weaponId) return 'Direct fire';
-  const known = WEAPON_NAME_BY_ID.get(weaponId);
+  const known = WEAPON_BY_ID.get(weaponId)?.name;
   if (known) return known;
   const words = String(weaponId).replace(/^(wpn|unique)_/, '').split('_').filter(Boolean);
   if (!words.length) return 'Direct fire';
@@ -3861,10 +3731,9 @@ export function causalKindsFromPicks(picks) {
     if (pick && typeof pick.defId === 'string' && pick.defId) ids.push(pick.defId);
   }
   if (!ids.length) return [];
-  const weaponIds = new Set(WEAPONS.map((w) => w && w.id).filter(Boolean));
-  const weaponId = ids.find((id) => weaponIds.has(id)) || null;
+  const weaponId = ids.find((id) => WEAPON_BY_ID.has(id)) || null;
   if (!weaponId) return [];
-  const modifiers = ids.filter((id) => id !== weaponId && !weaponIds.has(id));
+  const modifiers = ids.filter((id) => id !== weaponId && !WEAPON_BY_ID.has(id));
   const compile = (mods) => {
     try {
       const out = compileAttackSpec({ weapon: weaponId, modifiers: mods });
@@ -4015,7 +3884,7 @@ function revealInLedger(node) {
 export function swarmBuildReceipt(result) {
   if (result?.ruleset !== SWARM_RULESET || !result.outcome || !result.swarmBuild) return null;
   const { hullId, nodes } = result.swarmBuild;
-  const hull = SHIPS.find(ship => ship.id === hullId)?.name;
+  const hull = SHIP_BY_ID.get(hullId)?.name;
   const room = survivalArenaById(result.arenaId)?.label;
   const round = runOverRound(result);
   if (!hull || !room || !Number.isInteger(round) || round < 1 || !Array.isArray(nodes)) return null;
@@ -4316,7 +4185,7 @@ function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
 function appendAgainFace(button, result) {
   const setup = lastCrucibleSetup();
   const arenaName = ARENA_DESCRIPTIONS[result?.arenaId]?.[0] || ARENA_DESCRIPTIONS[setup?.arenaId]?.[0];
-  const hull = SHIPS.find(ship => ship.id === setup?.hullId)?.name;
+  const hull = SHIP_BY_ID.get(setup?.hullId)?.name;
   const difficulty = setup?.swarmStake && swarmStakeFor(setup.swarmStake).label;
   const threats = normalizeThreatIds(setup?.swarmThreats).map(id => SWARM_THREAT_BY_ID[id].name);
   const info = [arenaName, hull, difficulty, ...threats].filter(Boolean);
@@ -4388,7 +4257,7 @@ function exitRunOver(screen, root, ctx, button, hangar = false) {
 const repairPick = new WeakMap();
 function unavailableSwarmPick(setup) {
   if (!setup?.zeroScrapOpening) return null;
-  if (!crucibleHullChoices().some(hull => hull.hullId === setup.hullId && hull.earned)) return 'ship';
+  if (!setup.hullId || !crucibleHullChoices(loadCrucibleMeta(), setup.hullId)[0]?.earned) return 'ship';
   if (!COMBAT_LAB_ARENAS.some(room => room.id === setup.arenaId)) return 'arena';
   const gun = setup.loadout?.[0];
   if (gun && !swarmOpeningGuns(setup.hullId).some(row =>
@@ -4990,7 +4859,7 @@ export const crucibleResultsScreen = {
     const player = ctx?.state?.player;
     const ship = Array.isArray(player?.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
     const hullId = result.swarmBuild?.hullId || result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
-    const hullName = (SHIPS.find((s) => s.id === hullId) || {}).name || null;
+    const hullName = (SHIP_BY_ID.get(hullId) || {}).name || null;
     // The build, as ONE sentence (fh2-x-title-and-run-over): the ranked commitment's name,
     // when one is held, ahead of the hull, its gun and the branches — each said once. It is
     // a sentence to read, not a button (FND-PLAY-BETWEEN-RUNS deleted the read-only tree
@@ -5869,8 +5738,8 @@ export function runOverFinalGunId(result, ship) {
   if (fittings) {
     const slot = opening && Number.isInteger(opening.slotIndex) ? opening.slotIndex : null;
     const atSlot = slot != null ? fittings[slot] : null;
-    if (atSlot && WEAPON_NAME_BY_ID.has(atSlot)) return atSlot;
-    return fittings.find((defId) => defId && WEAPON_NAME_BY_ID.has(defId)) || null;
+    if (atSlot && WEAPON_BY_ID.has(atSlot)) return atSlot;
+    return fittings.find((defId) => defId && WEAPON_BY_ID.has(defId)) || null;
   }
   return (opening && opening.defId) || null;
 }

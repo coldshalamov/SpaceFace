@@ -42,11 +42,15 @@
 // docket state is plain JSON under state.helix; save:loaded re-normalizes and
 // grants nothing for free. Manifest id 'faction_helix'.
 
+import {
+  ledgerNumber as num, intOr, str, isObj, markPaid, trimClosed,
+  boundKeyedLedger, capRows, hasKeys, ledgerRows, normalizeRecords,
+} from './factionLedger.js';
 import { faction as HELIX } from '../data/factions/helix.js';
 import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { queryLane, queryTagged, queryTypes, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
-
+import { distSqXZ } from '../core/math.js';
 
 const FLAG = (HELIX.custom && HELIX.custom.falseFlag) || {};
 const LIEN = (HELIX.custom && HELIX.custom.lienDrone) || {};
@@ -58,14 +62,8 @@ const LIEN_MASS_T = Math.max(0, Number(LIEN.lienMassT) || 6);
 
 const FACTION_ID = 'faction_helix';
 const TAU = Math.PI * 2;
-const PAID_STAMPS_CAP = 96;
 
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
-const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 
 function entityListOf(state) {
   if (Array.isArray(state.entityList)) return state.entityList;
@@ -86,7 +84,6 @@ export const HELIX_TAG = registerEntityTag('helixLien', (e) => {
   const d = e.data;
   return !!(d && (d.lienDrone === true || d.helixAudit === true || d.lienStuck != null));
 });
-const stuckRows = [];
 const droneRows = [];
 const huntRows = [];
 const deskRows = [];
@@ -398,6 +395,16 @@ function normalizeAssessorRow(r) {
   return r;
 }
 
+const validFiling = r => isObj(r) && typeof r.id === 'string';
+const validNotice = n => validFiling(n) && NOTICE_KINDS.includes(n.kind);
+const validAssessor = r => isObj(r) && r.entityId != null;
+const validCrew = r => validAssessor(r) && typeof r.warrantId === 'string';
+
+function restoreDesk(rec, key, now) {
+  rec.key = key;
+  normalizeDeskRec(rec, now);
+}
+
 /** Fresh serializable Helix record: the legacy packs/liens plus the whole docket.
  *  Malformed rows are dropped outright — a corrupt row must not sink the tick. */
 export function ensureHelixState(state) {
@@ -432,47 +439,26 @@ export function ensureHelixState(state) {
     // same repair every other clock in this bag gets.
     else m.expiresAt = Math.min(m.expiresAt, now + HELIX_FINES.manifestValidS);
   }
-  for (const k of Object.keys(hx.desks)) {
-    const r = hx.desks[k];
-    if (!isObj(r)) { delete hx.desks[k]; continue; }
-    r.key = k;
-    normalizeDeskRec(r, now);
-  }
-  const deskKeys = Object.keys(hx.desks);
-  if (deskKeys.length > HELIX_DESKS.deskCap) {
+  if (normalizeRecords(hx.desks, restoreDesk, now) > HELIX_DESKS.deskCap) {
+    const deskKeys = Object.keys(hx.desks);
     deskKeys.sort((a, b) =>
       (hx.desks[a].gone === true ? 0 : 1) - (hx.desks[b].gone === true ? 0 : 1)
       || hx.desks[a].lastSeenAt - hx.desks[b].lastSeenAt);
     for (let i = 0; i < deskKeys.length - HELIX_DESKS.deskCap; i++) delete hx.desks[deskKeys[i]];
   }
-  const rows = (arr, ok, fix) => arr.filter(ok).map(fix);
-  hx.notices = rows(hx.notices,
-    (n) => isObj(n) && typeof n.id === 'string' && NOTICE_KINDS.includes(n.kind),
-    (n) => normalizeNotice(n, now));
-  // Open filings are gated by maxOpen and closed rows by keepClosed — a bag
-  // bigger than both cannot be legitimate, and a hostile one must not wedge.
-  const noticeCap = HELIX_NOTICES.maxOpen + HELIX_NOTICES.keepClosed;
-  if (hx.notices.length > noticeCap) hx.notices.splice(0, hx.notices.length - noticeCap);
-  hx.fines = rows(hx.fines, (f) => isObj(f) && typeof f.id === 'string', (f) => normalizeFine(f, now));
-  if (hx.fines.length > HELIX_FINES.maxRows) hx.fines.splice(0, hx.fines.length - HELIX_FINES.maxRows);
-  hx.warrants = rows(hx.warrants, (w) => isObj(w) && typeof w.id === 'string', (w) => normalizeWarrant(w, now));
-  if (hx.warrants.length > 8) hx.warrants.splice(0, hx.warrants.length - 8);
-  hx.assessors = rows(hx.assessors, (r) => isObj(r) && r.entityId != null, normalizeAssessorRow);
-  // The audit cap is the ceiling on live assessors — a bag beyond it is
-  // hostile filler that would otherwise take O(n²) splicing to reap.
-  if (hx.assessors.length > HELIX_AUDIT.cap) hx.assessors.splice(0, hx.assessors.length - HELIX_AUDIT.cap);
-  hx.writCrew = hx.writCrew.filter((r) => isObj(r) && r.entityId != null && typeof r.warrantId === 'string');
-  // Crew rows belong to open warrants — one serves at a time in production.
-  if (hx.writCrew.length > (HELIX_WARRANT.writMax + 1) * 2) {
-    hx.writCrew.splice(0, hx.writCrew.length - (HELIX_WARRANT.writMax + 1) * 2);
-  }
+  // Normalize before capping. Ordinary empty books need no snapshot.
+  hx.notices = capRows(ledgerRows(hx.notices, validNotice, normalizeNotice, now),
+    HELIX_NOTICES.maxOpen + HELIX_NOTICES.keepClosed);
+  hx.fines = capRows(ledgerRows(hx.fines, validFiling, normalizeFine, now), HELIX_FINES.maxRows);
+  hx.warrants = capRows(ledgerRows(hx.warrants, validFiling, normalizeWarrant, now), 8);
+  hx.assessors = capRows(ledgerRows(hx.assessors, validAssessor, normalizeAssessorRow), HELIX_AUDIT.cap);
+  hx.writCrew = capRows(ledgerRows(hx.writCrew, validCrew), (HELIX_WARRANT.writMax + 1) * 2);
   delete hx.ledger; // an old save's verdict log, never shown anywhere
   // droppedPacks gates re-drops and liensFiled only carries historical totals —
   // evicting surplus keys harms nothing, and a hostile save cannot be allowed to
   // carry an unbounded stamp bag into every serialize.
   for (const bag of ['paid', 'precedents', 'droppedPacks', 'liensFiled']) {
-    const keys = Object.keys(hx[bag]);
-    for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete hx[bag][keys[i]];
+    boundKeyedLedger(hx[bag]);
   }
   // Every minted id ends in the serial it spent — a hostile low seq re-mints
   // 'ntc:0' over a live filing, and the paid/verdict/tag latches all key on
@@ -486,10 +472,10 @@ export function ensureHelixState(state) {
   for (const f of hx.fines) lift(f.id);
   for (const w of hx.warrants) lift(w.id);
   for (const r of hx.assessors) lift(r.auditId);
-  for (const k of Object.keys(hx.desks)) lift(k);
+  for (const k in hx.desks) if (Object.hasOwn(hx.desks, k)) lift(k);
   // Paid stamps embed the instrument id they spent ('jumped:ntc:7') — a stale
   // stamp must not mute the consequence of a fresh filing that re-mints it.
-  for (const k of Object.keys(hx.paid)) lift(k);
+  for (const k in hx.paid) if (Object.hasOwn(hx.paid, k)) lift(k);
   return hx;
 }
 
@@ -587,14 +573,7 @@ export const factionHelix = {
   },
 
   /** Once-only stamp for money/rep side-effects keyed by a content id. */
-  _paidOnce(hx, key) {
-    if (!isObj(hx.paid)) hx.paid = {};
-    if (hx.paid[key] != null) return false;
-    hx.paid[key] = num(this.state && this.state.simTime);
-    const keys = Object.keys(hx.paid);
-    for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete hx.paid[keys[i]];
-    return true;
-  },
+  _paidOnce: markPaid,
 
   _credits(state) { return num(state.player && state.player.credits); },
 
@@ -672,11 +651,7 @@ export const factionHelix = {
   /** Drop the oldest closed rows past the keep count — bounded ledger discipline.
    *  Rows use `state` (notices/warrants) or `status` (fines); either spelling works. */
   _gcClosed(rows, keepClosed) {
-    const isOpen = (r) => r && (r.state === 'open' || r.status === 'open');
-    let excess = rows.reduce((c, r) => c + (isOpen(r) ? 0 : 1), 0) - keepClosed;
-    for (let i = 0; i < rows.length && excess > 0; i++) {
-      if (!isOpen(rows[i])) { rows.splice(i, 1); i--; excess--; }
-    }
+    trimClosed(rows, keepClosed, r => !r || (r.state !== 'open' && r.status !== 'open'));
   },
 
   /** Did the pilot's hands move this body — a throw, a tether, a tow? */
@@ -724,7 +699,7 @@ export const factionHelix = {
       pack.push(e);
     }
     if (packRows === helixPackScratch) helixPackScratch.length = 0;
-    if (!packs) return;
+    if (!packs) return false;
 
     for (const [packId, members] of packs) {
       if (hx.droppedPacks[packId] || members.length < 2) continue;
@@ -768,6 +743,7 @@ export const factionHelix = {
       });
       this._onFlagsDropped(state, hx, packId, breaker, members);
     }
+    return true;
   },
 
   /** The docket reads an unmasking: a verdict, a precedent, a verified notice. */
@@ -786,9 +762,12 @@ export const factionHelix = {
     // Stale stamps first: a lienStuck naming a dead or absent drone is dead
     // paperwork — the mass frees and the hull can be liened again. A scrape that
     // kills the stuck drone inside the dwell lands here too.
-    const stamped = helixTagged(state, entities, stuckRows);
-    for (let si = 0; si < stamped.length; si++) {
-      const ship = stamped[si];
+    // Removing a stale stamp cannot add a drone. Both passes can use the
+    // same ordered snapshot, checking the current stamps on each body.
+    const drones = helixTagged(state, entities, droneRows);
+    if (!drones.length) return false;
+    for (let si = 0; si < drones.length; si++) {
+      const ship = drones[si];
       const sd = ship && ship.data;
       if (!ship || ship.alive === false || !sd || sd.lienStuck == null) continue;
       const drone = ent(state, sd.lienStuck);
@@ -800,12 +779,10 @@ export const factionHelix = {
       delete sd.lienMassT;
       syncEntityTags(state, ship);
     }
-    if (stamped === stuckRows) stuckRows.length = 0;
 
     // Candidate hulls for the hunt, read once per pass (alive, stamps and poses stay read per
     // row, so a hull stuck or a drone spent earlier in the pass reads as the walk did).
     let hunt = null;
-    const drones = helixTagged(state, entities, droneRows);
     for (let di = 0; di < drones.length; di++) {
       const drone = drones[di];
       if (!drone || drone.alive === false || !drone.pos) continue;
@@ -875,6 +852,7 @@ export const factionHelix = {
     }
     if (drones === droneRows) droneRows.length = 0;
     if (hunt === huntRows) huntRows.length = 0;
+    return true;
   },
 
   /**
@@ -1033,11 +1011,11 @@ export const factionHelix = {
     // Service proximity + field-desk recall.
     for (const { rec, ent: desk } of live) {
       if (!player || player.alive === false || !player.pos) break;
-      if (dist2(player.pos, desk.pos) <= HELIX_DESKS.serveR * HELIX_DESKS.serveR) {
+      if (distSqXZ(player.pos, desk.pos) <= HELIX_DESKS.serveR * HELIX_DESKS.serveR) {
         this._precedent(state, 'desk_met');
       }
       if (rec.authored !== true) {
-        if (dist2(player.pos, desk.pos) > HELIX_DESKS.leaveR * HELIX_DESKS.leaveR) {
+        if (distSqXZ(player.pos, desk.pos) > HELIX_DESKS.leaveR * HELIX_DESKS.leaveR) {
           rec.awayT += dt;
           if (rec.awayT >= HELIX_DESKS.orphanS) {
             desk.data.helixAudit = false;
@@ -1056,13 +1034,13 @@ export const factionHelix = {
     if (!pos) return null;
     let best = null, bestD2 = HELIX_DESKS.serveR * HELIX_DESKS.serveR;
     for (const { rec, ent: desk } of this._liveDesks(state, hx)) {
-      const d2 = dist2(pos, desk.pos);
+      const d2 = distSqXZ(pos, desk.pos);
       if (d2 <= bestD2) { bestD2 = d2; best = { kind: 'desk', rec, ent: desk, clerkId: rec.clerkId }; }
     }
     for (const row of hx.assessors) {
       const e = this._assessorEnt(state, row);
       if (!e || !e.pos) continue;
-      const d2 = dist2(pos, e.pos);
+      const d2 = distSqXZ(pos, e.pos);
       if (d2 <= bestD2) {
         const rec = hx.desks[row.deskKey];
         bestD2 = d2;
@@ -1139,7 +1117,7 @@ export const factionHelix = {
         }
         const claimable = e.type === 'wreck' || e.type === 'derelict'
           || d.derelict === true || d.salvageClaimable === true;
-        if (claimable && dist2(e.pos, desk.pos) <= HELIX_NOTICES.salvageClaimR ** 2) {
+        if (claimable && distSqXZ(e.pos, desk.pos) <= HELIX_NOTICES.salvageClaimR ** 2) {
           return { kind: 'salvage', wreck: e };
         }
       }
@@ -1157,7 +1135,7 @@ export const factionHelix = {
           if (live) continue;
           sd.helixCollectId = null;
         }
-        if (dist2(e.pos, desk.pos) <= HELIX_NOTICES.collectScanR ** 2) {
+        if (distSqXZ(e.pos, desk.pos) <= HELIX_NOTICES.collectScanR ** 2) {
           return { kind: 'collect', target: e, owedCr: owed };
         }
       }
@@ -1233,7 +1211,7 @@ export const factionHelix = {
       if (n.kind === 'manifest') {
         n.pos.x = desk.pos.x; n.pos.z = desk.pos.z;
         if (player && player.alive !== false && player.pos
-            && dist2(player.pos, desk.pos) <= HELIX_DESKS.serveR ** 2) {
+            && distSqXZ(player.pos, desk.pos) <= HELIX_DESKS.serveR ** 2) {
           const speed = Math.hypot(num(player.vel && player.vel.x), num(player.vel && player.vel.z));
           if (speed <= HELIX_NOTICES.fileSpeedMax) {
             n.dwellT += dt;
@@ -1269,7 +1247,7 @@ export const factionHelix = {
         }
         n.pos.x = w.pos.x; n.pos.z = w.pos.z;
         const reach = HELIX_DESKS.serveR + (Number(desk.radius) || 0);
-        if (dist2(w.pos, desk.pos) <= reach * reach && this._playerHandled(state, w)) {
+        if (distSqXZ(w.pos, desk.pos) <= reach * reach && this._playerHandled(state, w)) {
           if (w.data) w.data.helixNoticeId = null;
           this.helpers.removeEntity && this.helpers.removeEntity(w.id, { reason: 'helix_claim_titled' });
           this._verifyNotice(state, hx, n, 'salvage_titled');
@@ -1910,15 +1888,22 @@ export const factionHelix = {
     const hx = ensureHelixState(state);
     const step = Math.max(0, num(dt, 1 / 60));
     const entities = entityListOf(state);
-    if ((scans?.packs ?? step) > 0) this._tickPacks(state, hx, entities, now);
-    this._tickLienDrones(state, hx, entities, now);
-    const deskStep = (scans?.desks ?? step);
-    if (deskStep > 0) this._tickDesks(state, hx, entities, now, deskStep);
-    this._tickNotices(state, hx, entities, now, step);
-    this._tickFines(state, hx, now);
-    this._tickAudits(state, hx, entities, now, step);
-    this._tickWarrants(state, hx, entities, now, step);
-    this._tickServiceOffer(state, hx);
+    const packs = (scans?.packs ?? step) > 0 && this._tickPacks(state, hx, entities, now);
+    const tagged = this._tickLienDrones(state, hx, entities, now);
+    const deskStep = scans?.desks ?? step;
+    // Desk discovery uses the same tags as liens. With no bodies, timers or
+    // open paperwork, only the variance clock can move. Keep the service edge
+    // live for a just-removed counter and re-read after pack/lien callbacks.
+    if (tagged || packs || hasKeys(hx.desks) || (deskStep > 0 && now >= hx.nextDeskAt)
+        || hx.notices.length || hx.fines.length || hx.assessors.length
+        || hx.warrants.length || hx.writCrew.length || this._svcSig != null) {
+      if (deskStep > 0) this._tickDesks(state, hx, entities, now, deskStep);
+      this._tickNotices(state, hx, entities, now, step);
+      this._tickFines(state, hx, now);
+      this._tickAudits(state, hx, entities, now, step);
+      this._tickWarrants(state, hx, entities, now, step);
+      this._tickServiceOffer(state);
+    }
     if (hx.variance > 0) hx.variance = Math.max(0, hx.variance - HELIX_VARIANCE.decayPerS * step);
   },
 

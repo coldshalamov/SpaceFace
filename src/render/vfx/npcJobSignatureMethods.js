@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';

@@ -1,21 +1,19 @@
-// Moved whole out of audioSystem.js (FND-STRUCT-SPLIT-AUDIO): engineBeds handlers/passes.
-// Zero behaviour change — bodies are verbatim with the host passed in as `host`
-// (this -> host); audioSystem keeps one-line delegating methods and the subscribe
-// table below is what those delegations call.
-
-import { combatPressureThreat, pressureBedGainForThreat, PRESSURE_MIX, resolveBreachState, HULL_BREACH_MIX, resolveDryFireReadiness, DRY_FIRE } from './audioSystem.js';
+import { clamp } from '../core/math.js';
+import {
+  combatPressureThreat, pressureBedGainForThreat, PRESSURE_MIX, resolveBreachState,
+  HULL_BREACH_MIX, resolveDryFireReadiness, DRY_FIRE,
+} from './bedMixPolicy.js';
 import { captionRefusal } from './combatVerbCues.js';
 import { readPublishedThrottle } from './elementaryVoices.js';
 import { getNoiseBuffer } from './synth.js';
 import { stepCueGain, CUE_GAIN } from '../presentation/throttleAnswer.js';
 import { fuelReserveWarning, FUEL_LOW_FRACTION } from '../ui/fuelReserveWarning.js';
 
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-export function updatePressureLayer(host) {
-    const rt = host.rt, ctx = rt && rt.ctx;
+export const engineBedUpdates = {
+  _updatePressureLayer() {
+    const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._paused || !rt._pressureGain) return;
-    const docked = !!(rt._docked || (host.state && host.state.ui && host.state.ui.docked));
+    const docked = !!(rt._docked || (this.state && this.state.ui && this.state.ui.docked));
     const threat = combatPressureThreat(rt.threatContext, docked);
     const now = ctx.currentTime;
     const gain = pressureBedGainForThreat(threat);
@@ -40,32 +38,38 @@ export function updatePressureLayer(host) {
       rt._pressureSubGain.gain.setTargetAtTime(sub, now, 0.18);
     }
     rt._pressureSubGain.gainValue = sub;
-  }
+  },
 
-export function updateHullBreach(host, now, dt) {
-    const rt = host.rt, ctx = rt && rt.ctx;
+  /**
+   * Per-frame hull-breach acoustics. Reads the player hull each frame (pure read), keeps the
+   * engage/release hysteresis, smooths the muffle intensity, and writes at most one
+   * setTargetAtTime per bus filter when the target has moved ~2%. No per-frame allocation —
+   * the bed nodes and the filter list are built once with the graph.
+   */
+  _updateHullBreach(now, dt) {
+    const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || ctx.state !== 'running') return;
-    const player = host.state && host.state.entities && typeof host.state.entities.get === 'function'
-      ? host.state.entities.get(host.state.playerId)
+    const player = this.state && this.state.entities && typeof this.state.entities.get === 'function'
+      ? this.state.entities.get(this.state.playerId)
       : null;
     const hullPct = player && player.hullMax > 0 ? clamp(player.hull / player.hullMax, 0, 1) : 1;
     const alive = !!(player && player.alive);
     const docked = !!((player && player.flags && player.flags.docked)
       || rt._docked
-      || (host.state && host.state.ui && host.state.ui.docked));
+      || (this.state && this.state.ui && this.state.ui.docked));
     const input = rt._breachInput || (rt._breachInput = {});
     input.hullPct = hullPct; input.alive = alive; input.docked = docked; input.active = rt._breachActive;
     const st = resolveBreachState(input, rt._breachScratch || (rt._breachScratch = {}));
     rt._breachActive = st.active;
     if (st.edge === 'enter') {
-      host._ensureBreachBed();
-      host.play('sfx_hull_decompress', { gain: 0.75 });
+      this._ensureBreachBed();
+      this.play('sfx_hull_decompress', { gain: 0.75 });
       rt._breachNextGroanS = now + 1.4;
     } else if (st.edge === 'exit' && !st.exitSilent) {
-      host.play('sfx_hull_repressurize', { gain: 0.5 });
+      this.play('sfx_hull_repressurize', { gain: 0.5 });
     }
     // A rebuilt AudioContext drops the bed without a new enter edge — rebuild while breached.
-    if (st.active && !rt._breachBed) host._ensureBreachBed();
+    if (st.active && !rt._breachBed) this._ensureBreachBed();
 
     const k = 1 - Math.exp(-(Number.isFinite(dt) && dt > 0 ? dt : 0.016) / HULL_BREACH_MIX.intensityTauS);
     rt._breachIntensity += (st.intensity - rt._breachIntensity) * k;
@@ -98,13 +102,14 @@ export function updateHullBreach(host, now, dt) {
 
     // The frame arguing with the vacuum — randomized spacing is cosmetic only.
     if (st.active && now >= rt._breachNextGroanS) {
-      host.play('sfx_hull_stress_groan', { gain: 0.28 + 0.3 * intensity });
+      this.play('sfx_hull_stress_groan', { gain: 0.28 + 0.3 * intensity });
       rt._breachNextGroanS = now + HULL_BREACH_MIX.groanMinS + Math.random() * HULL_BREACH_MIX.groanVarS;
     }
-  }
+  },
 
-export function ensureBreachBed(host) {
-    const rt = host.rt, ctx = rt && rt.ctx;
+  /** Lazily build the conducted-rumble bed (slowed noise through a deep low-pass + a 34 Hz sub). */
+  _ensureBreachBed() {
+    const rt = this.rt, ctx = rt && rt.ctx;
     const out = rt && (rt.breachBus || rt.sfxBus);
     if (!ctx || rt._breachBed || !out) return;
     try {
@@ -136,39 +141,44 @@ export function ensureBreachBed(host) {
       rt._breachBedGainW = 0.0001;
       rt._breachSubGainW = 0.0001;
     } catch (_) {}
-  }
+  },
 
-export function updateDryFire(host) {
-    const rt = host.rt;
-    const input = host.state && host.state.input;
+  /**
+   * Dead trigger: a fire press that cannot produce a shot (every mount cooling down, capacitor
+   * dry, overheated, venting, unarmed, or docked) gets one solenoid clack on the press edge.
+   * Held fire does not repeat it — the edge is the complaint.
+   */
+  _updateDryFire() {
+    const rt = this.rt;
+    const input = this.state && this.state.input;
     const held = !!(input && input.fire);
     const was = rt._fireHeldPrev;
     rt._fireHeldPrev = held;
     if (!held || was) return;
-    const player = host.state && host.state.entities && typeof host.state.entities.get === 'function'
-      ? host.state.entities.get(host.state.playerId)
+    const player = this.state && this.state.entities && typeof this.state.entities.get === 'function'
+      ? this.state.entities.get(this.state.playerId)
       : null;
     if (!player || player.alive === false) return;
     if ((player.flags && player.flags.docked) || rt._docked
-      || (host.state.ui && host.state.ui.docked)) return;
-    const readiness = resolveDryFireReadiness(player, host.state);
+      || (this.state.ui && this.state.ui.docked)) return;
+    const readiness = resolveDryFireReadiness(player, this.state);
     if (!readiness.clack) return;
-    if (readiness.needsLock) captionRefusal(host, 'no_target');
-    host.play(readiness.needsLock ? 'sfx_refusal_target' : 'sfx_wpn_dry_fire', {
+    if (readiness.needsLock) captionRefusal(this, 'no_target');
+    this.play(readiness.needsLock ? 'sfx_refusal_target' : 'sfx_wpn_dry_fire', {
       gain: DRY_FIRE.gain, captionOwned: readiness.needsLock,
     });
     // A dry press on a spooling player railgun sags the charge flat instead of letting the
     // scheduled spool crest into a ready tick for a shot that never released.
-    host._sagRailgunSpool({ ownerId: host.state.playerId, weaponId: rt._railgunSpoolWeaponId, phase: 'dry' });
-  }
+    this._sagRailgunSpool({ ownerId: this.state.playerId, weaponId: rt._railgunSpoolWeaponId, phase: 'dry' });
+  },
 
-export function updateCruiseLoop(host, dt) {
-    const rt = host.rt;
+  _updateCruiseLoop(dt) {
+    const rt = this.rt;
     const voice = rt && rt.loops && rt.loops.cruise;
     if (!voice || !voice.gain || !rt.ctx) return;
-    const entities = host.state && host.state.entities;
-    const player = entities && typeof entities.get === 'function' ? entities.get(host.state.playerId) : null;
-    const input = (host.state && host.state.input) || {};
+    const entities = this.state && this.state.entities;
+    const player = entities && typeof entities.get === 'function' ? entities.get(this.state.playerId) : null;
+    const input = (this.state && this.state.input) || {};
     const throttle = readPublishedThrottle({
       frame: player && player._flightFrame,
       moveZ: input.moveZ,
@@ -179,12 +189,12 @@ export function updateCruiseLoop(host, dt) {
     const loud = CUE_GAIN.loud || 1;
     const scale = loud > 0 ? stepped.gain / loud : 0;
     const base = voice._baseGain != null ? voice._baseGain : 0.35;
-    host._setParam(voice.gain.gain, Math.max(0.0001, base * scale), rt.ctx.currentTime, 0.05);
-  }
+    this._setParam(voice.gain.gain, Math.max(0.0001, base * scale), rt.ctx.currentTime, 0.05);
+  },
 
-export function updateFuelVoice(host) {
-    const rt = host.rt;
-    const fuel = host.state && host.state.fuel;
+  _updateFuelVoice() {
+    const rt = this.rt;
+    const fuel = this.state && this.state.fuel;
     if (!rt || !fuel) return;
     const max = Number(fuel.max) || 0;
     const current = Number(fuel.current);
@@ -193,40 +203,40 @@ export function updateFuelVoice(host) {
     const edge = fuelReserveWarning(rt._fuelPrevWarn, fraction, armed);
     rt._fuelPrevWarn = edge;
     rt._fuelVoiceArmed = true;
-    if (edge.speak) host._startFuelReserve();
+    if (edge.speak) this._startFuelReserve();
     if (edge.clear || (rt._fuelThin != null && rt._fuelThin < 1 && fraction >= FUEL_LOW_FRACTION)) {
-      host._stopFuelReserve();
+      this._stopFuelReserve();
       rt._fuelThin = 1;
       rt._fuelEmptyStung = false;
     }
-  }
+  },
 
-export function startFuelReserve(host) {
-    const rt = host.rt;
+  _startFuelReserve() {
+    const rt = this.rt;
     if (!rt || !rt.loops || rt.loops.fuelReserve) return;
-    const voice = host._startLoopVoice('sfx_fuel_reserve', null, 0.4);
+    const voice = this._startLoopVoice('sfx_fuel_reserve', null, 0.4);
     if (!voice) return;
     rt.loops.fuelReserve = voice;
-    host._emitPresentationCaption('Fuel reserve.', { channel: 'fuel' });
-  }
+    this._emitPresentationCaption('Fuel reserve.', { channel: 'fuel' });
+  },
 
-export function stopFuelReserve(host) {
-    const rt = host.rt;
+  _stopFuelReserve() {
+    const rt = this.rt;
     const voice = rt && rt.loops && rt.loops.fuelReserve;
     if (!voice) return;
-    host._endLoopVoice(voice);
+    this._endLoopVoice(voice);
     delete rt.loops.fuelReserve;
-  }
+  },
 
-export function updateSlipstreamHiss(host) {
-    const rt = host.rt;
+  _updateSlipstreamHiss() {
+    const rt = this.rt;
     if (!rt || !rt.loops) return;
-    const slip = host.state && host.state.render && host.state.render.slipstream;
+    const slip = this.state && this.state.render && this.state.render.slipstream;
     const active = !!(slip && slip.active) && !rt._paused;
     if (!active) {
       const current = rt.loops.slipstream;
       if (current) {
-        host._endLoopVoice(current);
+        this._endLoopVoice(current);
         delete rt.loops.slipstream;
       }
       return;
@@ -235,7 +245,7 @@ export function updateSlipstreamHiss(host) {
     if (!ctx || ctx.state !== 'running') return;
     let voice = rt.loops.slipstream;
     if (!voice) {
-      voice = host._startLoopVoice('sfx_rcs_hiss', null, 0.12);
+      voice = this._startLoopVoice('sfx_rcs_hiss', null, 0.12);
       if (!voice) return;
       voice.role = 'engineLoop';
       voice.busName = 'engine';
@@ -244,24 +254,24 @@ export function updateSlipstreamHiss(host) {
     const intensity = Math.max(0, Math.min(1, Number(slip.intensity) || 0));
     const targetGain = 0.03 + 0.1 * intensity;
     if (voice.gain && voice.gain.gain) {
-      host._setParam(voice.gain.gain, targetGain, ctx.currentTime, 0.06);
+      this._setParam(voice.gain.gain, targetGain, ctx.currentTime, 0.06);
     }
-  }
+  },
 
-export function updateBrakeHiss(host, dt) {
-    const rt = host.rt, ctx = rt.ctx;
+  _updateBrakeHiss(dt) {
+    const rt = this.rt, ctx = rt.ctx;
     if (!ctx || rt._paused) return;
-    if (!rt.brakeGain) host._ensureBrakeHiss();
+    if (!rt.brakeGain) this._ensureBrakeHiss();
     if (!rt.brakeGain) return;
 
-    const player = host.state.entities.get(host.state.playerId);
+    const player = this.state.entities.get(this.state.playerId);
     const speed = player && player.vel ? Math.hypot(player.vel.x, player.vel.z) : 0;
-    const actions = host.state.input && host.state.input.actions;
-    const braking = !!(actions && actions.brake) || !!(host.state.input && host.state.input.brake);
+    const actions = this.state.input && this.state.input.actions;
+    const braking = !!(actions && actions.brake) || !!(this.state.input && this.state.input.brake);
     // U7: the brake's rising edge gets a one-shot bite — the bed below is the sustain, this is
     // the onset. Exactly one cue per press.
     if (braking && !rt._brakeWasHeld) {
-      host.play('sfx_brake_bite', { gain: 0.7 });
+      this.play('sfx_brake_bite', { gain: 0.7 });
     }
     rt._brakeWasHeld = braking;
 
@@ -295,17 +305,5 @@ export function updateBrakeHiss(host, dt) {
       cache.brakeGain = targetGain;
       rt.brakeGain.gain.setTargetAtTime(targetGain, now, 0.05);
     }
-  }
-
-export const engineBedUpdates = {
-  _updatePressureLayer: updatePressureLayer,
-  _updateHullBreach: updateHullBreach,
-  _ensureBreachBed: ensureBreachBed,
-  _updateDryFire: updateDryFire,
-  _updateCruiseLoop: updateCruiseLoop,
-  _updateFuelVoice: updateFuelVoice,
-  _startFuelReserve: startFuelReserve,
-  _stopFuelReserve: stopFuelReserve,
-  _updateSlipstreamHiss: updateSlipstreamHiss,
-  _updateBrakeHiss: updateBrakeHiss,
+  },
 };

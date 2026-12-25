@@ -6,12 +6,12 @@ import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { distXZOrInfinity } from '../core/math.js';
 
 const owners=new WeakMap(), terminal=new Set(['destroyed','lost']);
 const instrumentIds=['ring',...RECORDERS.map(r=>r.id)];
 // Authored constants stay sector-local. Runtime/default and saved body poses are world XZ.
 const WORLD_CENTER=Object.freeze(sectorLocalToGlobalForSector(C.center,C.sectorId));
-const distance=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.z-b.z):Infinity;
 const pose=e=>({x:e.pos.x,z:e.pos.z,vx:e.vel?.x||0,vz:e.vel?.z||0,rot:e.rot||0,spin:e.angVel||0});
 const clone=v=>structuredClone(v);
 const worldPoint=p=>p&&['x','z'].every(k=>Number.isFinite(p[k])&&Math.abs(p[k])<1e7)
@@ -92,7 +92,7 @@ _spawn(id){if(this._find(id)||this._bindings.has(id))return;
       salvagePool:{},authoredSalvagePool:{},debrisCache:{resolved:true},signalIsolated:this._row.disposition==='quarantine'}});
   if(!e)return;this._bindings.set(id,{e,life:e.occupantGeneration});if(saved)saved.status='live';else this._row.ringOutcome='live';
 },
-_sample(){const player=this._player(),ring=this._find('ring');if(!player||!ring||distance(player.pos,ring.pos)>600){this._signals.clear();return;}
+_sample(){const player=this._player(),ring=this._find('ring');if(!player||!ring||distXZOrInfinity(player.pos,ring.pos)>600){this._signals.clear();return;}
   const receiver={x:ring.pos.x+C.receiver.x,z:ring.pos.z+C.receiver.z};
   for(const r of RECORDERS){const e=this._find(r.id);if(!e)continue;
     const prior=this._signals.get(r.id),ready=this.state.settings?.gameplay?.physicsBackend!=='rapier-dynamic'||(!!this._native(e)&&!!this._native(ring));
@@ -107,7 +107,7 @@ _sample(){const player=this._player(),ring=this._find('ring');if(!player||!ring|
 },
 inspect(entityId){if(!this._active())return {ok:false,reason:'unreadable'};
   const player=this._player(),e=this.state.entities.get(entityId),id=e?.data?.borrowedVoiceRecorderId;
-  if(!player||(!id&&e!==this._find('ring'))||(id&&e!==this._find(id))||distance(player.pos,e?.pos)>C.scanRange
+  if(!player||(!id&&e!==this._find('ring'))||(id&&e!==this._find(id))||distXZOrInfinity(player.pos,e?.pos)>C.scanRange
     ||!presentationAllowsPlayerFacingAction(e,this.state))return {ok:false,reason:'source_range'};
   if(!this._row.located){this._row.located=true;this._row.evidenceRevision++;}
   const r=RECORDERS.find(r=>r.id===id),signal=this._signals.get(id);
@@ -131,12 +131,12 @@ _offer(id=null){const physical=borrowedVoiceRecoveryProjection(this.state),r=REC
     text:borrowedVoiceJournalPlate(this.state)?.body||'Three original recorder housings carried this damaged signal. Unknown words remain unknown.',
     guidance:guidance.text,dismissLabel:guidance.dismissLabel,
     canChoose:this._active()&&this.state.ui?.docked!==true
-      &&distance(this._player()?.pos,this._center())<=C.siteRange
+      &&distXZOrInfinity(this._player()?.pos,this._center())<=C.siteRange
       &&this._row.recoveredFragmentIds.length>0&&['open','leave'].includes(this._row.disposition)});
 },
 _refreshStaleDecision(disposition){const player=this._player();
   if(!['archive','quarantine','leave'].includes(disposition)||!this._active()||this.state.ui?.docked===true||!player
-    ||!(distance(player.pos,this._center())<=C.siteRange)||!this._row.recoveredFragmentIds.length
+    ||!(distXZOrInfinity(player.pos,this._center())<=C.siteRange)||!this._row.recoveredFragmentIds.length
     ||!['open','leave'].includes(this._row.disposition))return;
   this.bus.emit('toast',{text:'The record changed while you were reviewing it. Check the updated evidence before choosing.',
     kind:'info',ttl:6});
@@ -145,7 +145,7 @@ _refreshStaleDecision(disposition){const player=this._player();
 choose(disposition,revision){if(this._busy)return {ok:false,reason:'record_changed'};
   if(revision!==this._row.evidenceRevision){this._refreshStaleDecision(disposition);return {ok:false,reason:'record_changed'};}
   if(!this._active()||this.state.ui?.docked===true||!['archive','quarantine','leave'].includes(disposition)||!this._row.recoveredFragmentIds.length
-  ||!['open','leave'].includes(this._row.disposition)||!(distance(this._player()?.pos,this._center())<=C.siteRange))return {ok:false,reason:'record_changed'};
+  ||!['open','leave'].includes(this._row.disposition)||!(distXZOrInfinity(this._player()?.pos,this._center())<=C.siteRange))return {ok:false,reason:'record_changed'};
   if(disposition===this._row.disposition)return {ok:true,duplicate:true};
   const economy=this.ctx.registry?.get('economy');
   if(disposition==='archive'&&!this._row.archiveReceipt&&typeof economy?.grantCredits!=='function')return {ok:false,reason:'credit_owner_missing'};

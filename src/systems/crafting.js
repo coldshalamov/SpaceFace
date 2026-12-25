@@ -13,7 +13,7 @@
 // backward compatibility (basic refining).
 import { BLUEPRINTS, BLUEPRINT_BY_ID, LEGACY_MATERIAL_OUTPUTS } from '../data/blueprints.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
-import { MODULES } from '../data/modules.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { techDisplayName } from '../data/tech.js';
 import { packItemsIntoSlots, slotCountForCargoCap } from '../data/cargoSlots.js';
 import { addCargo, ensureSlots, removeCargo, sellableCargoQuantity, slotFitFor, unitsPerSlotFor } from './cargo.js';
@@ -29,7 +29,6 @@ const DEFAULT_TIME_S = {
   augment: 35,     // augmenting a module up a tier is a delicate job
   ship: 120,       // manufacturing a whole ship is a serious commitment — the empire-building beat
 };
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 function registryName(map, id) {
   const entry = map.get(id);

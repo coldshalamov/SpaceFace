@@ -1,7 +1,7 @@
 // The sole writer of state.nemesis. Entity, damage, budget, UI and faction owners remain separate.
 import { NEMESIS_RIVAL as RIVAL, NEMESIS_KITS, NEMESIS_CHAPTERS, NEMESIS_LINES,
   NEMESIS_STYLES } from '../data/nemesisRival.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { GYRE_EVENTS } from '../data/gyreSnare.js';
 import { namedFrameFor } from '../ai/core/worldView.js';
 import { LIMITS, clone, finite, integer, freshNemesis, freshEpisode, normalizeNemesis,
@@ -13,7 +13,6 @@ import {
   LIVING_HULL_SCAR_MAX, livingHullScars, livingHullWithScar, normalizeHullScar,
 } from '../core/livingHull.js';
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 // Homing and deployed hardpoint loads are ordnance; every other fire profile is gunnery.
 const ORDNANCE_TRACKING = new Set(['homing', 'deploy']);
 

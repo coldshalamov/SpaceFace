@@ -15,31 +15,11 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { missions as missionsProto } from '../src/systems/missions.js';
 import { isPlayerWanted } from '../src/systems/heat.js';
 import { createGameState } from '../src/core/gameState.js';
+import { economyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 const BLACKMARKET_STATION = 'station_smuggler'; // sector_pallas_drift · faction_quiet · type blackmarket
 const BLACKMARKET_SECTOR = 'sector_pallas_drift';
 const SEEDS = [4242, 8008];
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      const i = list.indexOf(fn);
-      if (i >= 0) list.splice(i, 1);
-    },
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function makeHarness({ seed = 4242, heat = 0.5, sectorId = BLACKMARKET_SECTOR } = {}) {
   const state = createGameState(seed);

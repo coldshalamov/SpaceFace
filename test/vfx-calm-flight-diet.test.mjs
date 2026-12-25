@@ -21,7 +21,7 @@ import { FieldForcePresentation } from '../src/render/forceLanguage/fieldForcePr
 
 function calmOwner() {
   const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
-  const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex() };
+  const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex(), motion: tex() };
   const scene = new THREE.Scene();
   const player = {
     id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,

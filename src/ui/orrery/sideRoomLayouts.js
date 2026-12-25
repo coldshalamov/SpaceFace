@@ -22,7 +22,7 @@ const RNG = room('drill-board');
 const BIG = 'font-size:clamp(56px, 6vw, 120px) !important; line-height:.86 !important; color:#f6f1e4 !important; text-shadow:0 3px 34px rgb(4 6 9 / .85) !important;';
 const CHOSEN = 'background:#f7b83d !important; border-color:#f7b83d !important; color:#110f0a !important;';
 
-const CSS = `
+const buildStyles = () => `
 @layer base {
 ${WIDE} {
   /* Automation and Outposts were cards in the middle of the window: here they have the whole room. */
@@ -221,4 +221,4 @@ ${WIDE} {
 }
 `;
 
-export function injectSideRoomLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-side-room-style', fitUnits(CSS) + roomScale(`:is(${[AUT, TBL, CLM].join(', ')})`) + roomScale(RAC, 1)); }
+export function injectSideRoomLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-side-room-style', () => fitUnits(buildStyles()) + roomScale(`:is(${[AUT, TBL, CLM].join(', ')})`) + roomScale(RAC, 1)); }

@@ -15,6 +15,7 @@ import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativ
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { slotCardFromEnvelopeData } from '../../src/save/saveSystem.js';
 import { createSaveFileStore } from '../../src/save/store/saveFileStore.js';
+import { getLoadSession } from '../../src/core/loadSession.js';
 
 // Same source-execution seam as worker-continue-finalizer/continue-gpu-handover.
 // The save owner, main's routing/finalizer/mode functions, native physics and all
@@ -31,6 +32,9 @@ function section(first, next) {
 const finalizerBody = section('async function finalizeLoadedGame(', '\nconst _loadingClearColor = ');
 const modeSource = section('function enterLoadingMode(', '\nasync function waitForAuthoredPartLibrary');
 const flightMarkSource = section('let flightFrameMarkPending = false;', '\nfunction noteFlightFrameMarks(');
+// 635c7809a1 ([FND:LIFE-35]) made finalizeLoadedGame await nextRunFrame, defined far above
+// the extracted slice in main.js; include the real function and port only the frame source.
+const nextRunFrameSource = section('function nextRunFrame(', '\nasync function startNewGame(');
 const routingSource = section('    helpers.deferLoadedGameRestore =', '    helpers.finalizeLoadedGame =');
 // The campaign the title's Continue card names. Saves address `<campaign>:<slot>`; the
 // localStorage `sf.save.<slot>` keys this fixture used to seed are no longer read by anything.
@@ -66,7 +70,7 @@ export async function productionContinueFixture({
   const bootHost = { performance };
   const testConsole = { ...console, error: (...args) => errors.push(args) };
   const deps = {
-    resetCombatInputMode, createTimeEffects, laneCommandSink, laneSetMode,
+    resetCombatInputMode, createTimeEffects, laneCommandSink, laneSetMode, getLoadSession,
     bootMark: (name, detail) => bootMark(name, detail, bootHost),
     GameStartReadinessError, describeGameStartFailure, holdOpeningPresentationUntilPaint,
     // Production imports captured by the extracted finalizer. Locale preparation and accessibility
@@ -79,12 +83,35 @@ export async function productionContinueFixture({
     waitForAuthoredPartLibrary: async () => true,
     authoredCriticalVisualReadiness: () => ({ openingPending: [] }),
     waitForInitialAuthoredVisualsWithRetry: async () => true,
-    waitForRequiredOpeningPicture: picture, SF_DEBUG: false, console: testConsole,
+    // The real wait completes the load requirement enterFlightMode checks via
+    // preparedForRun (fe5cf962d5 [FND:LOAD-17]); the picture port only gates the
+    // wait, so prepare the requirement under the live admission key on resolve.
+    waitForRequiredOpeningPicture: async (state, isActive) => {
+      const ready = await picture(state, isActive);
+      const generation = state.render?.admissionRunGeneration;
+      if (ready === false || !Number.isSafeInteger(generation)) return ready;
+      const key = { generation, arrival: state.world?.currentSectorId, contextEpoch: state.contextRestoreSeq };
+      const session = getLoadSession(state.render);
+      if (session.aborted || session.disposed) return ready;
+      let requirement = session.currentRequirement?.();
+      if (!requirement?.matchesKey?.(key)) {
+        requirement = session.beginRequirement({ ...key, units: [{ id: 'picture' }], frozen: true });
+      }
+      for (const unit of requirement.pendingUnitIds?.() || []) {
+        const id = typeof unit === 'string' ? unit.replace(/:(pending|failed)$/, '') : unit.id;
+        requirement.completeUnit(id, key);
+      }
+      requirement.markAttached(key);
+      requirement.noteGpuReceipt(key);
+      return ready;
+    }, SF_DEBUG: false, console: testConsole,
     // Keep main's authored deadline; its losing timer must not retain Node.
     setTimeout: (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; },
+    requestAnimationFrame: (fn) => setImmediate(fn),
+    cancelAnimationFrame: (ticket) => clearImmediate(ticket),
   };
   const finalize = new Function(...Object.keys(deps),
-    `${flightMarkSource}\n${modeSource}\n${finalizerBody}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
+    `${flightMarkSource}\n${modeSource}\n${nextRunFrameSource}\n${finalizerBody}\nreturn finalizeLoadedGame;`)(...Object.values(deps));
   const close = () => {
     guard.begin('headless-fixture-close');
     runtime?.state.render?.cancelOpeningPresentationHold?.();

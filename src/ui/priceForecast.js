@@ -18,7 +18,7 @@
 // noTouch honored: sectorSim.js / economy.js / chartScreen.js are imported read-only (the exported
 // sectorSignalFor contract) or not at all. Budget: spawn:none · voice:none · draw:none.
 
-import { sectorSignalFor } from '../systems/sectorSim.js';
+import { sectorSignalFor } from '../systems/sectorForecast.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 
 

@@ -39,6 +39,18 @@ test('finite Tethys: actual staged publication preserves authored six-unit 3+3',
   assert.equal(f.emit(),0);assert.equal(f.emit('jettison'),0);f.sim.dispose();
 });
 
+test('finite Tethys: a second live carrier blocks publication until it leaves', () => {
+  const f = fixture();
+  try {
+    const other = f.sim.spawn({ type: 'ship', data: { worldRecordId: f.rec.worldRecordId } });
+    assert.equal(f.emit(), 0);
+    assert.equal(f.rec.manifest.totalQty, 6);
+    other.alive = false;
+    assert.equal(f.emit(), 3);
+    assert.equal(f.rec.manifest.totalQty, 3);
+  } finally { f.sim.dispose(); }
+});
+
 test('finite Tethys: refused stage leaves stock aboard; phase replay never spends reserve',()=>{
   const f=fixture(),stage=f.owner.helpers.stageEntitySpawn;let attempts=0;
   f.owner.helpers={...f.owner.helpers,stageEntitySpawn:s=>++attempts===2?null:stage(s)};

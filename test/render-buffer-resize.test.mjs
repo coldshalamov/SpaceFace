@@ -18,6 +18,46 @@ function webgl(name) {
   return new Function(`return ${vendor.slice(start, vendor.indexOf('\n}\n', start) + 2)}`)();
 }
 
+test('geometry uploads once per frame and interleaved page, until invalidated or disposed', () => {
+  const info = { memory: { geometries: 0 } };
+  const visits = [];
+  const owners = webgl('WebGLGeometries')({ ARRAY_BUFFER: 1 },
+    { update: page => visits.push(page), remove() {} }, info,
+    { releaseStatesOfGeometry() {} }, { geometries: new Set() });
+  const geometry = new THREE.BufferGeometry();
+  const page = new THREE.InterleavedBuffer(new Float32Array(18), 6);
+  geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(page, 3, 0));
+  geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(page, 3, 3));
+  owners.update(geometry, 0);
+  owners.update(geometry, 0);
+  assert.deepEqual(visits, [page]);
+  owners.update(geometry, 1);
+  owners.invalidate(geometry);
+  owners.update(geometry, 1);
+  owners.update(geometry); // Out-of-frame upload must not suppress the next projection.
+  owners.update(geometry, 1);
+  assert.equal(visits.length, 5);
+  assert.equal(info.memory.geometries, 1);
+  geometry.dispose();
+  assert.equal(info.memory.geometries, 0);
+  owners.update(geometry, 1);
+  assert.equal(visits.length, 6);
+  geometry.dispose();
+});
+
+test('the index binding follows a replaced native buffer without changing attribute identity', () => {
+  const owners = webgl('WebGLAttributes')({});
+  const index = new THREE.GLBufferAttribute({}, 0x1403, 1, 2, 3);
+  const first = owners.update(index, 0x8893);
+  assert.equal(first.buffer, index.buffer);
+  assert.equal(first.bytesPerElement, 2);
+  assert.equal(owners.update(index, 0x8893), first);
+  index.setBuffer({});
+  index.needsUpdate = true;
+  assert.equal(owners.update(index, 0x8893).buffer, index.buffer);
+  assert.notEqual(owners.get(index), first);
+});
+
 function context() {
   const gl = {
     ARRAY_BUFFER: 0x8892, FLOAT: 0x1406, STATIC_DRAW: THREE.StaticDrawUsage,

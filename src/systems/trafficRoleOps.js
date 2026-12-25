@@ -5,7 +5,7 @@ import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { isScrapSweeperJob } from './scrapSweeperOps.js';
 // Row 413 extraction — methods moved verbatim out of traffic.js;
 // spread back onto the traffic object, so `this` still binds to the system at call time.
-import { forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor, indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { hash32 } from '../core/rng.js';
 import { getAsteroidFieldRock, promoteAsteroidFieldRock } from '../world/asteroidField.js';
@@ -23,8 +23,61 @@ import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { FREIGHT_MARKET_KEYS_FALLBACK, buildCargoManifest } from '../economy/freightCausality.js';
 import { makeShipEntitySpec } from './ships.js';
 import { AMBUSH_LOADED_HAULER_COMMODITY_ID, AMBUSH_LOADED_HAULER_QTY, CERES_AMBUSH_HAULER_SLOT_ID, CIVILIAN_ALARM_FLEE_ROLES, CIVILIAN_ALARM_HOLD_ROLES, CIVILIAN_ALARM_TTL_S, CIVILIAN_DISTRESS_COOLDOWN_S, CIVILIAN_DISTRESS_RADIUS_WU, CIVILIAN_HAULER_DUMP_ROLES, CIVILIAN_MANIFEST_PAYLOAD_TYPE, CIVILIAN_VIOLENCE_RADIUS_SQ, CIVILIAN_VIOLENCE_RING_CAP, DOCK_RANGE, HAULER_SPILL_POD_RADIUS, HAULER_SPILL_VEL_FRACTION, HELIOS_BERTH_MAX_DRIFT, HELIOS_TALLY_COUNT_S, HELIOS_TALLY_LEDGER_CAP, HELIOS_TALLY_REACH, HELIOS_TALLY_STILL, MINER_FIELD_SPREAD_CAP, RESCUE_CALLER_STANDDOWN_S, SALVOR_NOTICE_DELAY_MIN_S, SALVOR_NOTICE_DELAY_SPAN_S, SALVOR_WORK_LEDGER_CAP, SPILL_ANNOUNCE_NOTICE_S, SPILL_POD_CARRIER_RADIUS, STATION_TO_SECTOR, TRAFFIC_ROLES, WELL_DRAG_DANGER, WELL_DRAG_ESCORT_CAP, WELL_DRAG_FULL_HOLD_QTY, WELL_DRAG_PRESSURE_MAX, WELL_DRAG_PRESSURE_MIN, WELL_DRAG_RECOVER_S, WELL_DRAG_REGROUP_S, WELL_DRAG_SEEN_CAP, entityPos, factionHullFor, heliosFreightDisposition, isShipDisabled, isSurvivalCohort, normalizeHeliosFreightTally, pointInHeliosMemorial, stationIdentity, validCausalManifest } from './traffic.js';
+import { numberOr } from '../core/math.js';
 
 const SALVOR_INTAKE_QUOTE_INTERVAL_S = 1;
+
+// A source row is authoritative for authored supply. A loose workpiece
+// must be unique in its live type lane, even when an allocator ID recycles.
+function salvageSource(api, sourceKey, pointId) {
+  if (typeof sourceKey !== 'string' || !sourceKey) return null;
+  const source = typeof api?.source === 'function' ? api.source(sourceKey) : null;
+  const salvagePointId = typeof pointId === 'string' ? pointId : source?.salvagePointId || null;
+  return { sourceKey, salvagePointId, source };
+}
+
+function salvageIdentity(owner, target) {
+  const data = target.data || {};
+  if (data.markerId) return { kind: 'marker', markerId: data.markerId };
+  const source = owner._salvageSourceBinding(target);
+  if (source?.sourceKey && source.salvagePointId) {
+    return { kind: 'salvagePoint', sourceKey: source.sourceKey, salvagePointId: source.salvagePointId };
+  }
+  if (data.worldRecordId) return { kind: 'worldRecord', worldRecordId: data.worldRecordId };
+  if (typeof data.salvorTargetKey === 'string') return { kind: 'salvorTarget', key: data.salvorTargetKey };
+  return null;
+}
+
+function matchesSalvageIdentity(target, identity) {
+  const data = target.data || {};
+  switch (identity.kind) {
+    case 'marker': return data.markerId === identity.markerId;
+    case 'worldRecord': return data.worldRecordId === identity.worldRecordId;
+    case 'salvorTarget': return data.salvorTargetKey === identity.key;
+    case 'salvagePoint': return data.salvagePointId === identity.salvagePointId
+      && data.salvageSourceKey === identity.sourceKey;
+    default: return false;
+  }
+}
+
+function uniqueSalvageBody(state, type, identity) {
+  const lane = type === 'wreck' ? 'wrecks' : type === 'payload' ? 'payloads'
+    : type === 'pickup' ? 'pickups' : type === 'station' ? 'stations'
+      : type === 'ship' || type === 'drone' ? 'shipLike' : null;
+  if (!lane) return null;
+  let found = null;
+  for (const body of indexedTypeScan(state, lane)) {
+    if (body?.type !== type || body.alive === false || !matchesSalvageIdentity(body, identity)) continue;
+    if (found) return null;
+    found = body;
+  }
+  return found;
+}
+
+function salvorSettled(w, t, reach) {
+  return !!w && !!t && Math.hypot(w.pos.x - t.pos.x, (w.pos.y || 0) - (t.pos.y || 0), w.pos.z - t.pos.z) <= reach
+    && Math.hypot(w.vel.x - t.vel.x, (w.vel.y || 0) - (t.vel.y || 0), w.vel.z - t.vel.z) <= 8;
+}
 
 function isTrafficRescuePod(entity) {
   const data = entity && entity.data;
@@ -49,13 +102,8 @@ const REAR_APPROACH_YIELD_LATERAL_MARGIN_WU = 28;
 const REAR_APPROACH_YIELD_MIN_STRAFE = 0.65;
 const REAR_APPROACH_YIELD_MAX_STRAFE = 1;
 
-function trafficFinite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 function trafficRadius(entity) {
-  return Math.max(0, trafficFinite(entity && (entity.radius || entity.physicsBody?.radius), 0));
+  return Math.max(0, numberOr(entity && (entity.radius || entity.physicsBody?.radius), 0));
 }
 
 function ordinaryTrafficYieldCandidate(entity, allowUnstamped) {
@@ -83,10 +131,10 @@ export function applyRearApproachYield(entity, approacher, intent, options = {})
   if (!ordinaryTrafficYieldCandidate(entity, options.allowUnstamped === true)) return false;
   if (approacher.isPlayer !== true && approacher.team !== entity.team) return false;
 
-  const dx = trafficFinite(approacher.pos.x) - trafficFinite(entity.pos.x);
-  const dz = trafficFinite(approacher.pos.z) - trafficFinite(entity.pos.z);
+  const dx = numberOr(approacher.pos.x) - numberOr(entity.pos.x);
+  const dz = numberOr(approacher.pos.z) - numberOr(entity.pos.z);
   if (Math.abs(dx) > REAR_APPROACH_YIELD_LOOKAHEAD_WU || Math.abs(dz) > REAR_APPROACH_YIELD_LOOKAHEAD_WU) return false;
-  const rot = trafficFinite(entity.rot, 0);
+  const rot = numberOr(entity.rot, 0);
   const fx = Math.cos(rot), fz = Math.sin(rot);
   const rx = -fz, rz = fx;
   const ahead = dx * fx + dz * fz;
@@ -100,9 +148,9 @@ export function applyRearApproachYield(entity, approacher, intent, options = {})
 
   const entityVelocity = entity.vel || {};
   const approacherVelocity = approacher.vel || {};
-  const entityForwardSpeed = trafficFinite(entityVelocity.x) * fx + trafficFinite(entityVelocity.z) * fz;
-  const approacherForwardSpeed = trafficFinite(approacherVelocity.x) * fx
-    + trafficFinite(approacherVelocity.z) * fz;
+  const entityForwardSpeed = numberOr(entityVelocity.x) * fx + numberOr(entityVelocity.z) * fz;
+  const approacherForwardSpeed = numberOr(approacherVelocity.x) * fx
+    + numberOr(approacherVelocity.z) * fz;
   const closing = approacherForwardSpeed - entityForwardSpeed;
   if (!(closing > REAR_APPROACH_YIELD_MIN_CLOSING_WU_S)) return false;
 
@@ -120,7 +168,7 @@ export function applyRearApproachYield(entity, approacher, intent, options = {})
   const strength = Math.max(REAR_APPROACH_YIELD_MIN_STRAFE,
     Math.min(REAR_APPROACH_YIELD_MAX_STRAFE,
       REAR_APPROACH_YIELD_MIN_STRAFE + (closing - REAR_APPROACH_YIELD_MIN_CLOSING_WU_S) / 80));
-  const currentMoveX = trafficFinite(intent.moveX);
+  const currentMoveX = numberOr(intent.moveX);
   // An existing evasive controller owns a deliberate opposite shoulder; do not fight it. A
   // neutral or same-side ambient route can borrow only the greater of its current and yield axes.
   if (Math.abs(currentMoveX) > 0.05 && Math.sign(currentMoveX) !== side) return false;
@@ -1264,8 +1312,7 @@ export const trafficRoleOps = {
     const p = payload || {};
     const rescuerId = p.rescueHullId;
     if (rescuerId == null) return;
-    const rec = this.state.traffic && this.state.traffic.freighters &&
-      this.state.traffic.freighters.find((f) => f && f.id === rescuerId);
+    const rec = this._trafficRecordById(rescuerId);
     const rescuer = this.state.entities && this.state.entities.get(rescuerId);
     if (!rec || rec.role !== 'rescue' || rec.carryingSurvivor || !rescuer
       || rescuer.alive === false || rescuer.type !== 'ship'
@@ -1672,12 +1719,12 @@ export const trafficRoleOps = {
    * endpoint because an express liner's whole point is crossing the map. Local trades need the
    * opposite: the berth you can actually be at before the seal fails.
    */
-  _nearestStationTo(stations, home) {
+  _nearestStationTo(stations, home, accept = null) {
     if (!Array.isArray(stations) || !home || !home.pos) return null;
     let best = null;
     let bestD2 = Infinity;
     for (const st of stations) {
-      if (!st || st === home || !st.pos) continue;
+      if (!st || st === home || !st.pos || (accept && !accept(st))) continue;
       const dx = st.pos.x - home.pos.x;
       const dz = st.pos.z - home.pos.z;
       const d2 = dx * dx + dz * dz;
@@ -1735,30 +1782,12 @@ export const trafficRoleOps = {
   },
 
   _salvageSourceBinding(entity) {
-    const data = entity && entity.data;
-    const sourceKey = data && typeof data.salvageSourceKey === 'string' ? data.salvageSourceKey : null;
-    if (!sourceKey) return null;
-    const salvageApi = this.helpers && this.helpers.salvage;
-    const source = salvageApi && typeof salvageApi.source === 'function' ? salvageApi.source(sourceKey) : null;
-    return {
-      sourceKey,
-      salvagePointId: typeof data.salvagePointId === 'string' ? data.salvagePointId : (source && source.salvagePointId) || null,
-      source,
-    };
+    const data = entity?.data;
+    return salvageSource(this.helpers?.salvage, data?.salvageSourceKey, data?.salvagePointId);
   },
 
   _salvageSourceBindingFromPayload(payload) {
-    const sourceKey = payload && typeof payload.salvageSource === 'string' ? payload.salvageSource : null;
-    if (!sourceKey) return null;
-    const salvageApi = this.helpers && this.helpers.salvage;
-    const source = salvageApi && typeof salvageApi.source === 'function' ? salvageApi.source(sourceKey) : null;
-    return {
-      sourceKey,
-      salvagePointId: typeof payload.salvagePointId === 'string'
-        ? payload.salvagePointId
-        : (source && source.salvagePointId) || null,
-      source,
-    };
+    return salvageSource(this.helpers?.salvage, payload?.salvageSource, payload?.salvagePointId);
   },
 
   _releaseSalvageSourceClaim(binding, worldRecordId) {
@@ -1941,7 +1970,7 @@ export const trafficRoleOps = {
   _isSalvageableBody(entity) {
     if (!entity || entity.alive === false || !entity.pos) return false;
     const data = entity.data || {};
-    const source = this._salvageSourceBinding(entity);
+    const source = data.salvageSourceKey && this._salvageSourceBinding(entity);
     if (source) return !!(source.source && !source.source.extracted && source.source.remainingQty > 0);
     if (entity.type === 'wreck') {
       return this._salvagePoolTotal(data.salvagePool) > 0;
@@ -2067,61 +2096,59 @@ export const trafficRoleOps = {
     return out;
   },
 
-  _countGeneralSalvors() {
-    let n = 0;
-    for (const rec of this.state.traffic.freighters || []) {
-      if (!rec || rec.role !== 'salvor') continue;
-      const ent = this.state.entities && this.state.entities.get && this.state.entities.get(rec.id);
-      if (!ent || ent.alive === false || !ent.data) continue;
-      if (ent.data.ceresActivityCast === true || ent.data.activityActorSlotId) continue;
-      if (ent.data.jobId) n += 1;
-    }
-    return n;
+  _cleanupCandidateReady(target, now, tow = false) {
+    // Once a delay is running, the answer is always no until it expires.
+    // Before starting it or dispatching, re-read live player and crew claims.
+    const notice = target.data?.salvorNoticeAt;
+    if (Number.isFinite(notice) && now < notice) return false;
+    if (tow ? !this._isTowableBody(target) : this._salvorClaimantOf(target)) return false;
+    return !this._deferOrdinaryCleanupClaim(target) && this._salvorNoticeReady(target, now);
   },
 
-  _pickUnclaimedSalvageTarget(anchor) {
-    const ax = anchor && anchor.pos && Number.isFinite(anchor.pos.x) ? anchor.pos.x : 0;
-    const az = anchor && anchor.pos && Number.isFinite(anchor.pos.z) ? anchor.pos.z : 0;
-    let best = null;
-    let bestD2 = Infinity;
+  _pickUnclaimedSalvageTarget(anchor, tow = false) {
+    const x = Number.isFinite(anchor?.pos?.x) ? anchor.pos.x : 0;
+    const z = Number.isFinite(anchor?.pos?.z) ? anchor.pos.z : 0;
+    const now = deferredEnterNow(this.state) || 0;
+    let best = null, bestD2 = Infinity;
     for (const target of this._listSalvageTargets()) {
-      const claim = this._salvorClaimantOf(target);
-      if (claim || this._deferOrdinaryCleanupClaim(target)) continue;
-      if (!this._salvorNoticeReady(target, deferredEnterNow(this.state) || 0)) continue;
-      const dx = target.pos.x - ax;
-      const dz = target.pos.z - az;
+      if (!this._cleanupCandidateReady(target, now, tow)) continue;
+      const dx = target.pos.x - x, dz = target.pos.z - z;
       const d2 = dx * dx + dz * dz;
-      if (d2 < bestD2) { bestD2 = d2; best = target; }
+      // Cutters keep census order. Tugs resolve ties by string ID alone.
+      if (d2 < bestD2 || (tow && best && d2 === bestD2 && String(target.id) < String(best.id))) {
+        best = target;
+        bestD2 = d2;
+      }
     }
     return best;
   },
 
+  _salvorBooking(target, source, deferTargetKey = false) {
+    const kind = target.type === 'payload' ? 'payload' : 'hulk';
+    const payload = { targetId: target.id, targetType: target.type };
+    if (source) {
+      payload.salvageSource = source.sourceKey;
+      payload.salvagePointId = source.salvagePointId;
+    } else if (!deferTargetKey) payload.targetKey = this._salvorTargetKey(target);
+    payload.extracted = false;
+    return {
+      site: { id: `${kind}:${target.id}`, pos: { x: target.pos.x, z: target.pos.z },
+        label: kind === 'payload' ? 'Loose Cargo' : 'Hulk' },
+      payload,
+    };
+  },
+
   _buildSalvorJobSpec(home, target, sectorId, { deferTargetKey = false } = {}) {
-    if (!home || !home.pos || !target || !target.pos) return null;
-    const targetKind = target.type === 'payload' ? 'payload' : 'hulk';
-    const source = this._salvageSourceBinding(target);
+    if (!home?.pos || !target?.pos) return null;
+    const { site, payload } = this._salvorBooking(target, this._salvageSourceBinding(target), deferTargetKey);
     return {
       kind: 'salvor',
       sectorId,
       route: [
         { id: 'yard:' + stationIdentity(home), pos: { x: home.pos.x, z: home.pos.z }, label: 'Scrap Yard' },
-        {
-          id: `${targetKind}:${target.id}`,
-          pos: { x: target.pos.x, z: target.pos.z },
-          label: targetKind === 'payload' ? 'Loose Cargo' : 'Hulk',
-        },
+        site,
       ],
-      // Planning only: points at the live body. Extracted value is stamped onto cargoManifest later.
-      payload: {
-        targetId: target.id,
-        targetType: target.type,
-        ...(!source && !deferTargetKey ? { targetKey: this._salvorTargetKey(target) } : {}),
-        ...(source ? {
-          salvageSource: source.sourceKey,
-          salvagePointId: source.salvagePointId,
-        } : {}),
-        extracted: false,
-      },
+      payload,
     };
   },
 
@@ -2139,140 +2166,71 @@ export const trafficRoleOps = {
 
   _retainedAdoptedSalvageTarget(entry) {
     if (!this._isAdoptedScavengerJob(entry)) return undefined;
-    const payload = entry.job.payload;
-    const targetId = payload.targetId;
-    const entities = this.state?.entities;
+    const { payload, route } = entry.job;
+    const { targetId, targetType } = payload;
+    const entities = this.state.entities;
+    const booked = entry._salvorBookedTarget;
     let identity = payload.targetIdentity;
-    if (!identity) {
-      // An early FLEE can begin before the first traffic work probe has persisted the booked
-      // wreck's stable key. Preserve that key from the exact retained booking object even after
-      // the residency owner shelves it; the world owner still verifies the matching live row and
-      // durable record before exposing a pose or promoting a physical target.
-      const booked = entry._salvorBookedTarget;
-      const target = booked?.entity;
-      if (booked?.id === targetId && target?.id === targetId
-        && target.type === payload.targetType) {
-        const data = target.data || {};
-        if (data.markerId) identity = { kind: 'marker', markerId: data.markerId };
-        else {
-          const source = this._salvageSourceBinding(target);
-          if (source?.sourceKey && source.salvagePointId) {
-            identity = { kind: 'salvagePoint', sourceKey: source.sourceKey,
-              salvagePointId: source.salvagePointId };
-          } else if (data.worldRecordId) {
-            identity = { kind: 'worldRecord', worldRecordId: data.worldRecordId };
-          } else if (typeof data.salvorTargetKey === 'string') {
-            identity = { kind: 'salvorTarget', key: data.salvorTargetKey };
-          }
-        }
-        if (identity) payload.targetIdentity = identity;
-      }
-    }
-    if (identity) {
-      const matchesIdentity = (target) => {
-        const data = target?.data || {};
-        if (identity.kind === 'marker') return data.markerId === identity.markerId;
-        if (identity.kind === 'worldRecord') return data.worldRecordId === identity.worldRecordId;
-        if (identity.kind === 'salvorTarget') return data.salvorTargetKey === identity.key;
-        if (identity.kind === 'salvagePoint') {
-          return data.salvagePointId === identity.salvagePointId
-            && data.salvageSourceKey === identity.sourceKey;
-        }
-        return false;
-      };
-      const cached = [entry._salvorBookedTarget?.entity, entry.towTargetRef].find((target) =>
-        target && target.alive !== false && target.type === payload.targetType
-        && entities?.get(target.id) === target && matchesIdentity(target));
-      if (cached && cached.id === targetId && entry.job.route[1]?.id === `hulk:${targetId}`) {
-        // Stable keys are immutable for the lifetime of a live body. The normal work/FLEE path
-        // keeps its route pose and retained refs without rescanning all interactables each tick.
-        return cached;
-      }
-      let found = null, matches = 0;
-      if (identity.kind === 'salvagePoint') {
-        const source = this._salvageSourceBindingFromPayload({
-          salvageSource: identity.sourceKey,
-          salvagePointId: identity.salvagePointId,
-        });
-        found = source && this.helpers?.salvage?.entityForPoint?.(source.salvagePointId, source.sourceKey);
-        matches = found ? 1 : 0;
-      } else {
-        forEachJobInteractable(this.state, (entity) => {
-          if (!entity || entity.alive === false || entity.type !== payload.targetType) return;
-          const data = entity.data || {};
-          const matchesIdentity = identity.kind === 'marker'
-            ? data.markerId === identity.markerId
-            : identity.kind === 'worldRecord'
-              ? data.worldRecordId === identity.worldRecordId
-              : identity.kind === 'salvorTarget'
-                ? data.salvorTargetKey === identity.key
-                : false;
-          if (!matchesIdentity) return;
-          found = entity;
-          matches++;
-        });
-      }
-      if (matches !== 1 || !found || !entities || entities.get(found.id) !== found) return null;
-      const previous = entry._salvorBookedTarget?.entity || entry.towTargetRef || null;
-      const rebound = found !== previous || payload.targetId !== found.id
-        || entry.job.route[1]?.id !== `hulk:${found.id}`;
-      if (rebound) {
-        // Numeric ids are runtime slots. Only a restored/replaced body or stale slot triggers
-        // route repair; ordinary physics drift must not rewrite its authored waypoint pose.
-        payload.targetId = found.id;
-        entry.job.route[1].id = `hulk:${found.id}`;
-        entry.job.route[1].pos = { x: found.pos.x, z: found.pos.z };
-        entry._salvorBookedTarget = { id: found.id, entity: found };
-        entry.towTargetRef = found;
-      }
-      return found.type === payload.targetType ? found : null;
+    // FLEE can shelve a body before the first cut. Recover its stable key
+    // only from the original booking, even if the slot has already changed.
+    if (!identity && booked?.id === targetId && booked.entity?.id === targetId
+      && booked.entity.type === targetType) {
+      identity = salvageIdentity(this, booked.entity);
+      if (identity) payload.targetIdentity = identity;
     }
 
-    const candidates = [entry._salvorBookedTarget?.entity, entry.towTargetRef];
-    for (const target of candidates) {
-      if (!target || target.id !== targetId || target.alive === false
-        || !entities || entities.get(targetId) !== target
-        || target.type !== entry.job.payload.targetType) continue;
-      const data = target.data || {};
-      const source = this._salvageSourceBinding(target);
-      let targetIdentity = null;
-      if (data.markerId) targetIdentity = { kind: 'marker', markerId: data.markerId };
-      else if (source?.sourceKey && source.salvagePointId) {
-        targetIdentity = { kind: 'salvagePoint', sourceKey: source.sourceKey,
-          salvagePointId: source.salvagePointId };
-      } else if (data.worldRecordId) targetIdentity = { kind: 'worldRecord', worldRecordId: data.worldRecordId };
-      else if (typeof data.salvorTargetKey === 'string') {
-        targetIdentity = { kind: 'salvorTarget', key: data.salvorTargetKey };
-      } else {
-        const authoredWorldSite = data.worldSiteStructural || data.worldSiteId || data.worldSitePayloadId
-          || data.worldObjectId || data.siteId || data.poiId || data.authored === true
-          || data.authoredWreckId || data.uniqueWreckId;
-        if ((data.persistenceOwner != null && data.persistenceOwner !== 'worldRecords')
-          || authoredWorldSite) return null;
-        // Truly ownerless targets need the existing world owner's durable stamp so a saved job
-        // can rejoin the same workpiece. Authored marker and salvage-point targets never receive
-        // a second persistence identity here.
-        const sectorId = target.homeSectorId || data.homeSectorId || data.sectorId
-          || entry.sectorId || this.state.world?.currentSectorId;
-        const world = this._registry?.get?.('world');
-        const active = this.state.world?.sectorContents?.[sectorId]
-          || (this.state.world?.currentSectorId === sectorId ? this.state.world?.activeSector : null);
-        const worldRecordId = sectorId && active && typeof world?._assignDurableRecordId === 'function'
-          ? world._assignDurableRecordId(target, sectorId, RECORD_KIND.WRECK,
-            `npc-salvor-target:${entry.job.id}`, active)
-          : null;
-        if (worldRecordId) targetIdentity = { kind: 'worldRecord', worldRecordId };
+    // Most work stays on the same exact live body. A fresh map read is
+    // enough to check its retained reference, without allocating candidates.
+    const live = entities?.get(targetId);
+    if (live?.id === targetId && live.alive !== false && live.type === targetType
+      && (live === booked?.entity || live === entry.towTargetRef)) {
+      if (identity && matchesSalvageIdentity(live, identity)) return live;
+      if (!identity) {
+        const key = salvageIdentity(this, live) || this._adoptSalvageRecord(entry, live);
+        if (!key) return null;
+        payload.targetIdentity = key;
+        entry._salvorBookedTarget = { id: targetId, entity: live };
+        return live;
       }
-      if (!targetIdentity) return null;
-      entry.job.payload.targetIdentity = targetIdentity;
-      entry._salvorBookedTarget = { id: target.id, entity: target };
-      return target;
     }
-    return null;
+    if (!identity) return null;
+    let found;
+    if (identity.kind === 'salvagePoint') {
+      const source = salvageSource(this.helpers?.salvage, identity.sourceKey, identity.salvagePointId);
+      found = source && this.helpers?.salvage?.entityForPoint?.(source.salvagePointId, source.sourceKey);
+    } else found = uniqueSalvageBody(this.state, targetType, identity);
+    if (!found || entities?.get(found.id) !== found) return null;
+    // Only a rebind repairs the volatile waypoint. Ordinary physics drift
+    // must leave the authored work pose alone.
+    if (found !== (booked?.entity || entry.towTargetRef) || targetId !== found.id) {
+      payload.targetId = found.id;
+      route[1].id = `hulk:${found.id}`;
+      route[1].pos = { x: found.pos.x, z: found.pos.z };
+      entry._salvorBookedTarget = { id: found.id, entity: found };
+      entry.towTargetRef = found;
+    }
+    return found.type === targetType ? found : null;
   },
 
-  _salvorRoleContext(entry, entity, job) {
-    if (this._isAdoptedScavengerJob(entry, entity)) {
+  _adoptSalvageRecord(entry, target) {
+    const data = target.data || {};
+    const site = data.worldSiteStructural || data.worldSiteId || data.worldSitePayloadId
+      || data.worldObjectId || data.siteId || data.poiId || data.authored === true
+      || data.authoredWreckId || data.uniqueWreckId;
+    if (site || (data.persistenceOwner != null && data.persistenceOwner !== 'worldRecords')) return null;
+    const sectorId = target.homeSectorId || data.homeSectorId || data.sectorId
+      || entry.sectorId || this.state.world?.currentSectorId;
+    const world = this._registry?.get?.('world');
+    const active = this.state.world?.sectorContents?.[sectorId]
+      || (this.state.world?.currentSectorId === sectorId ? this.state.world?.activeSector : null);
+    const worldRecordId = sectorId && active && typeof world?._assignDurableRecordId === 'function'
+      ? world._assignDurableRecordId(target, sectorId, RECORD_KIND.WRECK, `npc-salvor-target:${entry.job.id}`, active)
+      : null;
+    return worldRecordId ? { kind: 'worldRecord', worldRecordId } : null;
+  },
+
+  _salvorRoleContext(entry, entity, job, adopted = this._isAdoptedScavengerJob(entry, entity)) {
+    if (adopted) {
       const worldRecordId = entry.worldRecordId;
       return worldRecordId != null && entity.data?.worldRecordId === worldRecordId
         && entity.data?.jobId === job.id && this.state.entities?.get(entity.id) === entity
@@ -2370,14 +2328,7 @@ export const trafficRoleOps = {
         ? salvageApi.entityForPoint(source.salvagePointId, source.sourceKey) : null;
     }
     if (typeof payload?.targetKey === 'string') {
-      let found = null, matches = 0;
-      forEachJobInteractable(this.state, (entity) => {
-        if (entity.alive !== false && entity.type === payload.targetType
-          && entity.data?.salvorTargetKey === payload.targetKey) {
-          found = entity; matches++;
-        }
-      });
-      return matches === 1 ? found : null;
+      return uniqueSalvageBody(this.state, payload.targetType, { kind: 'salvorTarget', key: payload.targetKey });
     }
     // Old ordinary jobs cannot prove which occupant they commissioned. Maintenance may
     // commission a newly observed takeable body, but old WORK/LOAD cannot consume one.
@@ -2601,19 +2552,30 @@ export const trafficRoleOps = {
     return { entity: ent, rec };
   },
   _salvorTargetDescriptor(worker, target, reach) {
-    const workPose = this._salvorBodyState(worker), targetPose = this._salvorBodyState(target);
-    if (!workPose || !targetPose) return { blocked: true };
-    return { ...targetPose, workPose, reach, salvorPhysical: true, settled: this._salvorAtTarget(worker, target, reach) };
+    const workPose = this._salvorBodyState(worker);
+    const pose = target === worker ? workPose : this._salvorBodyState(target);
+    if (!workPose || !pose) return { blocked: true };
+    return { pos: pose.pos, vel: pose.vel, workPose, reach, salvorPhysical: true,
+      settled: salvorSettled(workPose, pose, reach) };
+  },
+
+  // Undefined delegates to another occupation, null is a failed binding.
+  // A valid adopted worker has no traffic roster record.
+  _activeSalvorContext(entry, entity) {
+    const job = entry?.job;
+    if (job?.kind !== 'salvor' || entity?.data?.ceresActivityCast || entity?.data?.activityActorSlotId) return undefined;
+    const adopted = this._isAdoptedScavengerJob(entry, entity);
+    if (!adopted && !job.route?.[0]?.id?.startsWith('yard:')) return undefined;
+    const context = this._salvorRoleContext(entry, entity, job, adopted);
+    return context && context.entity === entity && entry.entityId === entity.id
+      && this.helpers.npcJobs?.get(job.id) === entry ? context : null;
   },
 
   _salvorWorkTarget(entry, entity) {
-    const job = entry?.job;
-    const adoptedScavenger = this._isAdoptedScavengerJob(entry, entity);
-    if (job?.kind !== 'salvor' || entity?.data?.ceresActivityCast || entity?.data?.activityActorSlotId
-      || (!adoptedScavenger && !job.route?.[0]?.id?.startsWith('yard:'))) return null;
-    const context = this._salvorRoleContext(entry, entity, job);
-    if (!context || context.entity !== entity || entry.entityId !== entity.id
-      || this.helpers.npcJobs?.get(job.id) !== entry) return { blocked: true };
+    const context = this._activeSalvorContext(entry, entity);
+    if (!context) return context === undefined ? null : { blocked: true };
+    const job = entry.job;
+    const adoptedScavenger = context.rec === null;
     // Commission is the yard's dispatch paperwork, not a delivery manoeuvre. The cutter
     // already spawned near the yard; forcing it back to the berth delays urgent spill work.
     // Source work and the loaded return still require the native arrival gates below.
@@ -2699,13 +2661,12 @@ export const trafficRoleOps = {
         };
       }
     }
-    const stationId = job.route[0].id.slice(5);
-    const home = this._sectorStations().find(station => stationIdentity(station) === stationId);
-    const manifest = entity.data.cargoManifest || context.rec?.manifest;
-    const carried = manifest?.totalQty > 0;
+    const carried = ownedManifest?.totalQty > 0;
     const homeLeg = job.payload?.sourceUnavailable === true || (carried && job.phase !== NPC_JOB_PHASE.LOAD) || job.phase === NPC_JOB_PHASE.RETURN
       || (job.routeIndex === 0 && job.phase !== NPC_JOB_PHASE.TRANSIT);
     if (homeLeg) {
+      const stationId = job.route[0].id.slice(5);
+      const home = this._sectorStations().find(station => stationIdentity(station) === stationId);
       if (!home) return { blocked: true };
       return this._salvorTargetDescriptor(entity, home, Math.max(this._salvorReach(entity, home), home.data?.dockRadius || 0));
     }
@@ -2723,14 +2684,10 @@ export const trafficRoleOps = {
   },
 
   _salvorSourceTarget(entry, entity) {
-    const job = entry?.job;
-    const adoptedScavenger = this._isAdoptedScavengerJob(entry, entity);
-    if (job?.kind !== 'salvor' || entity?.data?.ceresActivityCast || entity?.data?.activityActorSlotId
-      || (!adoptedScavenger && !job.route?.[0]?.id?.startsWith('yard:'))) return undefined;
-    const context = this._salvorRoleContext(entry, entity, job);
-    if (!context || context.entity !== entity || entry.entityId !== entity.id
-      || this.helpers.npcJobs?.get(job.id) !== entry) return null;
-    if (adoptedScavenger) {
+    const context = this._activeSalvorContext(entry, entity);
+    if (!context) return context;
+    const job = entry.job;
+    if (context.rec === null) {
       // Undefined is the existing opt-in sentinel for the first exact booking lookup. Once the
       // tractor probe retains the object, null means that exact object is unavailable. A saved
       // stable identity may rebind after Continue; otherwise do not search for a replacement.
@@ -2746,9 +2703,7 @@ export const trafficRoleOps = {
   },
 
   _salvorAtTarget(worker, target, reach = this._salvorReach(worker, target)) {
-    const w = this._salvorBodyState(worker), t = this._salvorBodyState(target);
-    return !!w && !!t && Math.hypot(w.pos.x - t.pos.x, (w.pos.y || 0) - (t.pos.y || 0), w.pos.z - t.pos.z) <= reach
-      && Math.hypot(w.vel.x - t.vel.x, (w.vel.y || 0) - (t.vel.y || 0), w.vel.z - t.vel.z) <= 8;
+    return salvorSettled(this._salvorBodyState(worker), this._salvorBodyState(target), reach);
   },
 
   _salvorReach(worker, target) {

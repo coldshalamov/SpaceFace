@@ -4,21 +4,18 @@
 
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { FACTION_BY_ID } from '../data/factions.js';
-import { MODULES } from '../data/modules.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
-import { SHIPS } from '../data/ships.js';
-import { WEAPONS } from '../data/weapons.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { formatCount, formatNumber, resolveNumberLocale } from '../core/numberFormat.js';
-import { INSURANCE_DEFAULTS } from '../systems/economy.js';
+import { INSURANCE_DEFAULTS } from '../systems/economyReadModel.js';
 import { sellableCargoQuantity } from '../systems/cargoReservations.js';
 import { WRECK_LOSS_FRAC } from '../data/wreckMissions.js';
 import { ONE_LOAD_CARGO_TYPES } from '../data/missionsData.js';
 import { RANGE_RAIL_ROWS, rangeRungIndex, sentenceCase } from '../data/rangeRails.js';
 
-const MODULE_BY_ID = new Map(MODULES.map((entry) => [entry.id, entry]));
-const SHIP_BY_ID = new Map(SHIPS.map((entry) => [entry.id, entry]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((entry) => [entry.id, entry]));
 const STATION_DEFEAT_BY_ID = new Map();
 
 for (const sector of SECTORS) {

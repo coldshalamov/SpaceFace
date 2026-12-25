@@ -18,6 +18,7 @@
 //   sector:exit / save:loaded / game:new / game:newGame.
 
 import { finite } from '../plantSupport.js';
+import { reactionRole } from '../trafficReactionRole.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_UMBRELLA_EVENT = 'plants:pl265:umbrella';
@@ -41,10 +42,7 @@ export function isWorkingTender(e, rec = null, state = null, stations = []) {
   if (state && e.id === state.playerId) return false;
   const data = e.data || {};
   if (data.isGate || data.isWormhole || data.disabled || data.derelict) return false;
-  const role = String(
-    (rec && rec.role) || data.trafficRole || data.role || (data.ai && (data.ai.role || data.ai.archetype)) || '',
-  ).toLowerCase();
-  if (!role.includes('tug')) return false;
+  if (!reactionRole(data, rec).tug) return false;
   for (const st of stations) {
     if (!st || !st.pos || (st.data && (st.data.isGate || st.data.isWormhole))) continue;
     const d = Math.hypot(st.pos.x - e.pos.x, st.pos.z - e.pos.z);

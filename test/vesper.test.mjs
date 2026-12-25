@@ -137,8 +137,11 @@ test('malformed saves normalize to finite bounded whitelist; both capture and re
  assert.deepEqual(normalizeVesperMemory({version:99}),freshVesperMemory());
  const f=fixture();f.scan();const expected=f.system.serialize(),saver=Object.create(save);saver.state=f.state;saver._callSerialize=id=>id==='vesper'?expected:null;
  assert.deepEqual(saver._saveCapturePlan().find(([key])=>key==='vesper')[1](),expected);
- const source=await readFile(new URL('../src/save/saveSystem.js',import.meta.url),'utf8');assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('vesper', .*?save\._callSerialize\('vesper'\)/);
- assert.match(source,/this\._callDeserialize\('vesper', data\.vesper\)/);
+ const { bindSectionRestore } = await import('../src/save/registry.js');
+ let restored;
+ saver._callDeserialize = (id, value) => { restored = [id, value]; };
+ bindSectionRestore(saver, { data: { vesper: expected } }).restore('vesper');
+ assert.deepEqual(restored, ['vesper', expected]);
 });
 test('audio is spatial, finite, unique and follows existing mixer recipes',()=>{
  assert.equal(new Set(VESPER_AUDIO_RECIPES.map(r=>r.id)).size,3);const f=fixture();f.scan();f.pluck(0);
@@ -266,4 +269,23 @@ test('solver-owned LOW HIGH MIDDLE pulls earn the later remembered return withou
   depart(f);const saved=reload(f);assert.deepEqual(f.hub().pos.x,saved.hub.x);returnToVesper(f);
   assert.equal(welcomes(f),1);assert.equal(f.state.vesper.returnHeard,true);
  } finally {owner.dispose();f.system.destroy();}
+});
+
+test('an absent cast stays asleep through shots and removes every stray part on a roster change', async () => {
+  const { createSimulation } = await import('../src/core/sim.js');
+  const sim = createSimulation({ seed: 21, systems: [] });
+  const { state, bus, helpers } = sim;
+  state.world = { currentSectorId: 'other' };
+  let cancellations = 0;
+  const system = createVesper();
+  system.init({ state, bus, helpers: { ...helpers, removeEntity: id => helpers.removeEntity(id, { immediate: true }), voice: { cancel() { cancellations++; } } } });
+  system.update(1 / 60);
+  const before = cancellations;
+  sim.spawn({ type: 'projectile' });
+  for (let i = 0; i < 10; i++) system.update(1 / 60);
+  assert.equal(cancellations, before, 'no repeated departure or voice cancellation');
+  const ids = Array.from({ length: 4 }, () => sim.spawn({ type: 'drone', data: { vesper: true } }).id);
+  system.update(1 / 60);
+  assert.ok(ids.every(id => !state.entities.has(id)), 'swap-pop removal did not strand a bell');
+  system.destroy();
 });

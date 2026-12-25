@@ -4,8 +4,7 @@
 import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
-import { entityIndexFresh, queryTypes, queryVersion, typeVersionKey } from '../core/entityQuery.js';
-import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import {
   FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
@@ -15,36 +14,34 @@ import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceGateForBearing, spaceGateSeat, spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { gateBearing } from '../data/swarmArenaLayout.js';
+import { finite } from '../core/math.js';
 
 export const SWARM_SPAWN_LOOKAHEAD_S = 0.75;
 export const SWARM_SPAWN_RETRY_TICKS = 30;
 const SOLIDS = new Set(['asteroid', 'wreck', 'station', 'ship', 'drone']);
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const _placementScratch = [];
 const _debutRockScratch = [];
 
 /** Closest approach of two discs over the next horizon seconds (XZ world units). */
 export function sweptDiscsOverlap(pos, radius, other, {
   horizon = SWARM_SPAWN_LOOKAHEAD_S, clearance = 8, velocity = null,
-} = {}, footprints = null) {
+} = {}) {
   if (!other || other.alive === false || other.collides === false || !other.pos) return false;
   const rx = finite(other.pos.x) - pos.x;
   const rz = finite(other.pos.z) - pos.z;
   const vx = finite(other.vel?.x) - finite(velocity?.x);
   const vz = finite(other.vel?.z) - finite(velocity?.z);
+  const reach = Math.max(0, finite(radius)) + clearanceFootprint(other) + Math.max(0, finite(clearance));
+  return overlap(rx, rz, vx, vz, Math.max(0, finite(horizon)), reach * reach);
+}
+
+function overlap(rx, rz, vx, vz, horizon, reach2) {
   const speed2 = vx * vx + vz * vz;
   const t = speed2 > 1e-12
-    ? Math.max(0, Math.min(Math.max(0, finite(horizon)), -(rx * vx + rz * vz) / speed2)) : 0;
+    ? Math.max(0, Math.min(horizon, -(rx * vx + rz * vz) / speed2)) : 0;
   const dx = rx + vx * t;
   const dz = rz + vz * t;
-  let otherRadius = footprints?.get(other);
-  if (otherRadius === undefined) {
-    otherRadius = clearanceFootprint(other);
-    footprints?.set(other, otherRadius);
-  }
-  const reach = Math.max(0, finite(radius)) + otherRadius
-    + Math.max(0, finite(clearance));
-  return dx * dx + dz * dz < reach * reach;
+  return dx * dx + dz * dz < reach2;
 }
 
 /**
@@ -64,23 +61,33 @@ export function clearanceFootprint(other) {
 
 /** All live solid occupants, including the pilot and same-tick arrivals, are obstacles. */
 export function swarmPlacementIsClear(state, pos, radius, options = {}) {
-  return placementIsClear(state, pos, radius, options, null);
-}
-
-function placementIsClear(state, pos, radius, options, footprints, occupantsIn = null) {
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)
     || !Number.isFinite(radius) || radius < 0) return false;
-  const useMapOrder = !!(state?.entities && typeof state.entities.values === 'function');
-  const occupants = occupantsIn ?? queryPlacementObstacles(state, _placementScratch, useMapOrder ? 'map' : 'list',
-    () => (useMapOrder ? state.entities.values() : (state?.entityList || [])));
+  return placementIsClear(pos, radius, options, seatOccupants(state, options));
+}
+
+function seatOccupants(state, options) {
+  // Most of the Foundry is wall. A boolean test can skip those pieces
+  // directly, without gathering and sorting 300 stations into Map order.
+  if (options.skipHallPieces && entityIndexFresh(state)
+    && state.entityList?.length === state.entities?.size) return state.entityList;
+  const map = typeof state?.entities?.values === 'function';
+  return queryPlacementObstacles(state, _placementScratch, map ? 'map' : 'list',
+    () => map ? state.entities.values() : state?.entityList || []);
+}
+
+function solidForSeat(e, skipHall) {
+  if (!e || e.alive === false || e.collides === false || !e.pos) return false;
+  const part = skipHall && e.data?.foundryHallPiece;
+  return (!part || part === 'obstacle') && (SOLIDS.has(e.type)
+    || (e.physicsBody?.schemaVersion === 1 && e.physicsBody.material !== 'massline_sensor'));
+}
+
+function placementIsClear(pos, radius, options, occupants) {
   const skipHall = options.skipHallPieces === true;
   const useSpaceLevelBoxes = options.useSpaceLevelBoxes === true && options.velocity == null;
   for (const entity of occupants) {
-    if (!entity || (!SOLIDS.has(entity.type)
-      && !(entity.physicsBody?.schemaVersion === 1 && entity.physicsBody.material !== 'massline_sensor'))) continue;
-    // The hall's walls, seals and tunnels all stand outside its interior; a caller that has
-    // already proven the disc inside the interior skips their (much coarser) bounding discs.
-    if (skipHall && entity.data && entity.data.foundryHallPiece && entity.data.foundryHallPiece !== 'obstacle') continue;
+    if (!solidForSeat(entity, skipHall)) continue;
     // Fixed space plates install a native box and its conservative world AABB.
     // Their circumscribed radius can cover a neighbouring debris pocket.
     const box = useSpaceLevelBoxes && entity.data?.roomKind === 'plate'
@@ -94,63 +101,69 @@ function placementIsClear(state, pos, radius, options, footprints, occupantsIn =
       if (Math.hypot(dx, dz) < radius + Math.max(0, finite(options.clearance, 8))) return false;
       continue;
     }
-    if (sweptDiscsOverlap(pos, radius, entity, options, footprints)) return false;
+    if (sweptDiscsOverlap(pos, radius, entity, options)) return false;
   }
-  for (const entity of options.reserved || []) {
-    if (sweptDiscsOverlap(pos, radius, entity, options, footprints)) return false;
+  return clearsReserved(pos, radius, options);
+}
+
+function clearsReserved(pos, radius, options) {
+  if (options.reserved) for (const e of options.reserved) {
+    if (sweptDiscsOverlap(pos, radius, e, options)) return false;
   }
   return true;
 }
 
-// One occupants roster per seat search, reused only while the index's own
-// membership epoch is proven unchanged — the same latch spawnClearance's
-// snapshot cache reads (global membership version, solid lane versions,
-// collides-flip epoch). Pose, velocity, alive and spec reads stay live per
-// probe off the same entity objects. No latch (stale/absent index) enumerates
-// exactly as before.
-const SWARM_PLACEMENT_LANE_KEYS = Object.freeze([...SOLIDS].map(typeVersionKey));
-
-function placementEpoch(state) {
-  if (!entityIndexFresh(state)) return null;
-  const version = entityIndexVersion(state);
-  if (version == null) return null;
-  const lanes = queryVersion(state, SWARM_PLACEMENT_LANE_KEYS);
-  if (lanes < 0) return null;
-  return { version, lanes, collides: collidesFlipEpoch() };
+// A blocked door can try 192 seats with identical relative motion. Resolve the
+// moving discs once on the first retry, then read packed x,z,vx,vz,reach².
+// No user callback runs while a slab is borrowed. A rejected recipe can move,
+// add or resize a body (or run a nested search), so discard it before resuming.
+const STRIDE = 5;
+let slab = new Float64Array(256 * STRIDE);
+function prepareDiscs(occupants, radius, options) {
+  const vx = finite(options.velocity?.x), vz = finite(options.velocity?.z);
+  const gap = options.clearance === undefined ? 8 : Math.max(0, finite(options.clearance));
+  let n = 0;
+  for (const e of occupants) {
+    if (!solidForSeat(e, options.skipHallPieces === true)) continue;
+    if (n === slab.length) {
+      const larger = new Float64Array(n * 2);
+      larger.set(slab);
+      slab = larger;
+    }
+    const reach = radius + clearanceFootprint(e) + gap;
+    slab[n++] = finite(e.pos.x);
+    slab[n++] = finite(e.pos.z);
+    slab[n++] = finite(e.vel?.x) - vx;
+    slab[n++] = finite(e.vel?.z) - vz;
+    slab[n++] = reach * reach;
+  }
+  return n;
 }
 
-function samePlacementEpoch(a, b) {
-  return !!a && !!b && a.version === b.version && a.lanes === b.lanes && a.collides === b.collides;
+function clearsDiscs(pos, n, options) {
+  const horizon = options.horizon === undefined ? SWARM_SPAWN_LOOKAHEAD_S : Math.max(0, finite(options.horizon));
+  for (let i = 0; i < n; i += STRIDE) {
+    if (overlap(slab[i] - pos.x, slab[i + 1] - pos.z, slab[i + 2], slab[i + 3], horizon, slab[i + 4])) return false;
+  }
+  return true;
 }
 
 function makeSeatTest(state, radius, options, requireSeat = null) {
-  let checked = false;
-  let footprints = null;
-  let occupantsEpoch = null;
-  const ownOccupants = [];
+  const reusable = !options.inside && !options.useSpaceLevelBoxes;
+  let occupants, count = -1;
   return pos => {
-    // Reject out-of-room positions before testing any moving footprints.
     if (options.inside && !options.inside(pos)) return false;
-    // The usual clear first seat needs no cache. Blocked gates reuse footprints
-    // while probing alternatives against the same occupants.
-    if (checked) footprints ??= new Map();
-    checked = true;
-    const epoch = placementEpoch(state);
-    let useOccupants = null;
-    if (epoch && samePlacementEpoch(epoch, occupantsEpoch)) {
-      useOccupants = ownOccupants;
-    } else if (epoch) {
-      const useMapOrder = !!(state?.entities && typeof state.entities.values === 'function');
-      queryPlacementObstacles(state, ownOccupants, useMapOrder ? 'map' : 'list',
-        () => (useMapOrder ? state.entities.values() : (state?.entityList || [])));
-      occupantsEpoch = epoch;
-      useOccupants = ownOccupants;
+    if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z) || !Number.isFinite(radius) || radius < 0) return false;
+    if (reusable && occupants) {
+      if (count < 0) count = prepareDiscs(occupants, radius, options);
+      if (!clearsDiscs(pos, count, options) || !clearsReserved(pos, radius, options)) return false;
+    } else {
+      occupants = seatOccupants(state, options);
+      if (!placementIsClear(pos, radius, options, occupants)) return false;
     }
-    if (!placementIsClear(state, pos, radius, options, footprints, useOccupants)) return false;
     if (!requireSeat || requireSeat(pos)) return true;
-    // A caller's geometric predicate is the only outside work between probes.
-    footprints?.clear();
-    if (!samePlacementEpoch(placementEpoch(state), occupantsEpoch)) occupantsEpoch = null;
+    occupants = null;
+    count = -1;
     return false;
   };
 }
@@ -355,6 +368,8 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // radius can be under the stock capital radius), every other body by its radius.
   const capital = options.capital === true || r >= FOUNDRY_CAPITAL_ARRIVAL_RADIUS;
   const canSeat = makeSeatTest(state, r, clearOptions, predicate);
+  // Only callbacks can retain a rejected sample. Ordinary doors need one point per search.
+  const probe = predicate || options.inside ? null : { x: 0, z: 0 };
   if (hall.gateDoor && Number.isInteger(options.fileIndex)) {
     const door = hall.gateDoor;
     // The lone Dart is already outside the door. Its targets wait behind it,
@@ -368,7 +383,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // Round one opens at the gatehouse beside the start pocket: its three are seated inside the bay,
   // behind the closed door, so the door opens on camera. The seven behind them take the nearest door.
   if (hall.gateDoor && options.openingBay) {
-    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, true);
+    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe, true);
     if (seat) return seat;
   }
   // A capital-class hull (a round-five boss) holds its broadside where it arrives, so it comes in
@@ -378,7 +393,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // big door opens again for something much bigger.
   if (capital && pilot && hall.gateDoor
     && Math.hypot(hall.gateDoor.pos.x - pilot.x, hall.gateDoor.pos.z - pilot.z) <= FOUNDRY_CAPITAL_GATE_REACH_WU) {
-    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat);
+    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe);
     if (seat) return seat;
   }
   const doors = options.foundryDoorId
@@ -391,7 +406,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     // The gatehouse opens from its bay: the pack is lifted in behind the shut door and bursts out
     // together. Full bay, mates still in it: wait half a second and follow them, never a far door.
     if (door.opening === true && !capital && !options.foundryDoorId) {
-      const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat);
+      const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe);
       if (seat) return seat;
       if (packInGatehouseBay(state, hall)) return null;
       continue;
@@ -409,10 +424,9 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
       const across = Math.max(0, knot ? FOUNDRY_DOOR_KNOT_WU / 2 - r : door.halfWidth + 30 - r);
       const depth = (knot ? Math.max(0, FOUNDRY_DOOR_KNOT_WU - 2 * r) : FOUNDRY_DOOR_SEAT_DEPTH_WU) * t * t;
       const lane = ((k * 0.6180339887498949) % 1) * 2 - 1;
-      const pos = {
-        x: mouthX + door.normal.x * depth + door.along.x * lane * across,
-        z: mouthZ + door.normal.z * depth + door.along.z * lane * across,
-      };
+      const pos = probe ?? {};
+      pos.x = mouthX + door.normal.x * depth + door.along.x * lane * across;
+      pos.z = mouthZ + door.normal.z * depth + door.along.z * lane * across;
       if (!foundryHallContains(hall, pos.x, pos.z, r, 4) || foundryHallOnFreightStrip(hall, pos.z, r)
         || foundryHallOnPartition(hall, pos.x, pos.z, r + 4)) continue;
       if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
@@ -431,10 +445,10 @@ function packInGatehouseBay(state, hall) {
   return false;
 }
 
-function findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, openingBay = false) {
+function findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, probe, openingBay = false) {
   const door = hall.gateDoor;
   const g = FOUNDRY_GATEHOUSE;
-  const inward = { x: -door.normal.x, z: -door.normal.z };
+
   const depthSpan = Math.max(0, 2 * (g.hx - g.wall) - 2 * r - 8);
   const across = Math.max(0, g.hz - g.wall - r - 4);
   // Readable silhouettes across the opening, away from the near wall and back
@@ -443,10 +457,9 @@ function findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, openingBay = 
     const t = sample < 0 ? 0 : (sample * 0.7548776662466927) % 1;
     const lane = sample < 0 ? (sample + 2) * 0.58 : ((sample * 0.5698402909980532) % 1) * 2 - 1;
     const depth = g.wall + r + 4 + depthSpan * t;
-    const pos = {
-      x: door.pos.x + inward.x * depth + door.along.x * lane * across,
-      z: door.pos.z + inward.z * depth + door.along.z * lane * across,
-    };
+    const pos = probe ?? {};
+    pos.x = door.pos.x - door.normal.x * depth + door.along.x * lane * across;
+    pos.z = door.pos.z - door.normal.z * depth + door.along.z * lane * across;
     if (!foundryGatehouseBay(hall, pos.x, pos.z, r)) continue;
     if (pilot && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) < pilotFloor + r) continue;
     if (canSeat(pos)) return pos;

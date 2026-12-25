@@ -92,7 +92,7 @@ test('a held worker reply cannot eat quick analog trigger taps, touch edges or f
     channelFactory: () => ({ post(msg) { posts.push(msg); }, onMessage(h) { receive = h; }, terminate() {} }),
   });
   t.after(() => lane.close());
-  receive({ kind:'ready', seq:posts[0].seq, leanTransport:{ enabled:true, ringMode:'spill', renderTable:false } });
+  receive({ kind:'ready', seq:posts[0].seq, leanTransport:{ enabled:true, renderTable:false } });
   lane.runner.setClockActive(true);
   for (const value of [0, 0.65, 0.75, 0.19, 0.83, 0]) {
     buttons[7].value = value;
@@ -133,18 +133,8 @@ test('the worker accepts each flight edge once and only from the active run', ()
   assert.deepEqual(worker.drain(), []);
 });
 
-function transportParts(shared) {
-  if (shared) return buildSimInitParts({ sab: true });
-  const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
-  Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: false });
-  try { return buildSimInitParts({ sab: false }); } finally {
-    if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
-    else delete globalThis.crossOriginIsolated;
-  }
-}
-
-function liveTransportLane(t, shared) {
-  const parts = transportParts(shared);
+function liveTransportLane(t) {
+  const parts = buildSimInitParts();
   const posts = [];
   let receive = null;
   const state = {
@@ -153,7 +143,7 @@ function liveTransportLane(t, shared) {
   };
   const lane = createSimLaneRuntime({
     state, registry: {}, bus: createBus(), clockMode: 'worker-local', helpers: {},
-    flags: { lane: 'worker', warnings: [], sab: shared, sabEnvelope: shared },
+    flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
     channelFactory: () => ({
       simInitParts: parts, terminate() {},
       post(message) { posts.push(message); },
@@ -176,7 +166,7 @@ test('a pad tap between two draws survives a pending worker reply', t => {
   const pad = { connected: true, index: 0, id: 'test', mapping: 'standard', axes: [0,0,0,0], buttons };
   Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
   t.after(() => { if (before) Object.defineProperty(navigator, 'getGamepads', before); else delete navigator.getGamepads; });
-  const f = liveTransportLane(t, false);
+  const f = liveTransportLane(t);
   f.state.timeScale = 0;
   f.lane.runner.prepareWithoutAdvance();
   for (const value of [1, 0]) {
@@ -194,58 +184,56 @@ test('a pad tap between two draws survives a pending worker reply', t => {
   assert.deepEqual(samples.map(d => d.frame.pads[0].buttons[7].value), [0, 1, 0]);
 });
 
-for (const shared of [false, true]) {
-  test(`down and up survive back pressure and a pose through the ${shared ? 'shared' : 'transfer'} transport`, async t => {
-    const f = liveTransportLane(t, shared);
-    f.state.timeScale = 0;
-    laneDomEvent({ type: 'mousedown', button: 0, timeStamp: 1 });
-    assert.equal(f.commands().length, 1);
-    laneDomEvent({ type: 'cursorProjection', x: 9, z: -4 });
-    laneDomEvent({ type: 'mouseup', button: 0, timeStamp: 2 });
-    assert.equal(f.commands().length, 1, 'the release waits under the in-flight command');
-    assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
-    const first = f.commands()[0];
-    f.worker.publish({
-      commandSequence: first.commandSequence,
-      stateTick: 0, simTime: 0, lifecycleGeneration: 0,
-      clockDiagnostics: { appliedCommandSequence: first.commandSequence, steps: 0 },
-    }, { deliver: f.receive });
-    assert.equal(f.commands().length, 2, 'the reply releases the held pose and release together');
-    assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true, 'the released batch is now in flight');
-    const wire = f.commands().flatMap(message => message.commands);
-    assert.deepEqual(wire.map(env => env.p.d.type), ['mousedown', 'cursorProjection', 'mouseup']);
-    for (const env of wire) {
-      assert.equal(env.run, 0);
-      assert.ok(env.seq > 0);
-    }
-    for (let i = 1; i < wire.length; i++) assert.ok(wire[i].seq > wire[i - 1].seq);
+test('down and up survive back pressure and a pose', async t => {
+  const f = liveTransportLane(t);
+  f.state.timeScale = 0;
+  laneDomEvent({ type: 'mousedown', button: 0, timeStamp: 1 });
+  assert.equal(f.commands().length, 1);
+  laneDomEvent({ type: 'cursorProjection', x: 9, z: -4 });
+  laneDomEvent({ type: 'mouseup', button: 0, timeStamp: 2 });
+  assert.equal(f.commands().length, 1, 'the release waits under the in-flight command');
+  assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
+  const first = f.commands()[0];
+  f.worker.publish({
+    commandSequence: first.commandSequence,
+    stateTick: 0, simTime: 0, lifecycleGeneration: 0,
+    clockDiagnostics: { appliedCommandSequence: first.commandSequence, steps: 0 },
+  }, { deliver: f.receive });
+  assert.equal(f.commands().length, 2, 'the reply releases the held pose and release together');
+  assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true, 'the released batch is now in flight');
+  const wire = f.commands().flatMap(message => message.commands);
+  assert.deepEqual(wire.map(env => env.p.d.type), ['mousedown', 'cursorProjection', 'mouseup']);
+  for (const env of wire) {
+    assert.equal(env.run, 0);
+    assert.ok(env.seq > 0);
+  }
+  for (let i = 1; i < wire.length; i++) assert.ok(wire[i].seq > wire[i - 1].seq);
 
-    const sim = createSimHost();
-    t.after(() => { try { sim.shutdown(); } catch (_) { /* teardown */ } });
-    const init = await sim.init({ profile: 'production', seed: 4242, bridgeAll: true, scenarioContract });
-    const { state, runtime } = sim.host;
-    state.mode = 'flight';
-    state.playerId = runtime.spawn({
-      type: 'ship', isPlayer: true, team: 0, pos: { x: 0, z: 0 }, radius: 4, mass: 12, hull: 100, hullMax: 100,
-    }).id;
-    let tick = 0;
-    const step = (steps, commands, generation = 0) => sim.tick({
-      tick: ++tick, steps, ackJournalEnd: init.initRebuild?.end ?? 0, commands, generation,
-    });
-    await step(1, [wire[0]]);
-    assert.equal(state.input.fire, true, 'the down edge reached the simulation');
-    await step(1, [wire[1]]);
-    assert.equal(state.input.fire, true, 'the intervening pose kept the hold');
-    await step(1, [wire[2]]);
-    assert.equal(state.input.fire, false, 'the release arrived after the pose');
-    const frames = sim.host.inputHistory.toFrames().slice(-3);
-    assert.deepEqual(frames.map(frame => frame.input.fire), [true, true, false]);
-    assert.ok(frames.every(frame => frame.tick > 0));
+  const sim = createSimHost();
+  t.after(() => { try { sim.shutdown(); } catch (_) { /* teardown */ } });
+  const init = await sim.init({ profile: 'production', seed: 4242, bridgeAll: true, scenarioContract });
+  const { state, runtime } = sim.host;
+  state.mode = 'flight';
+  state.playerId = runtime.spawn({
+    type: 'ship', isPlayer: true, team: 0, pos: { x: 0, z: 0 }, radius: 4, mass: 12, hull: 100, hullMax: 100,
+  }).id;
+  let tick = 0;
+  const step = (steps, commands, generation = 0) => sim.tick({
+    tick: ++tick, steps, ackJournalEnd: init.initRebuild?.end ?? 0, commands, generation,
   });
-}
+  await step(1, [wire[0]]);
+  assert.equal(state.input.fire, true, 'the down edge reached the simulation');
+  await step(1, [wire[1]]);
+  assert.equal(state.input.fire, true, 'the intervening pose kept the hold');
+  await step(1, [wire[2]]);
+  assert.equal(state.input.fire, false, 'the release arrived after the pose');
+  const frames = sim.host.inputHistory.toFrames().slice(-3);
+  assert.deepEqual(frames.map(frame => frame.input.fire), [true, true, false]);
+  assert.ok(frames.every(frame => frame.tick > 0));
+});
 
 test('a run boundary discards queued flight edges and stamps the new run', t => {
-  const f = liveTransportLane(t, true);
+  const f = liveTransportLane(t);
   f.state.timeScale = 0;
   laneDomEvent({ type: 'mousedown', button: 0, timeStamp: 1 });
   laneDomEvent({ type: 'cursorProjection', x: 4, z: 2 });

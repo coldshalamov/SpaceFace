@@ -2,6 +2,7 @@ import { entityIndexReady } from '../../core/entityIndexRead.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
 import { presentedAnchorFrameEpoch, presentedAnchorXZ } from '../presentedAnchor.js';
 import { worldNowFor } from '../worldFrame.js';
+import { finite, clampNumber } from '../../core/math.js';
 
 export const FLOW_ENVIRONMENT_CAPACITY = 3;
 // Props do not enter the solid-body buckets. The gravity presenter supplies
@@ -32,8 +33,6 @@ export function retainGravityBend(state, bend, x, z, reach, strength) {
 const BUCKETS = Object.freeze(['ships', 'asteroids', 'stations', 'wrecks']);
 const MAX_SCAN = 1024;
 const CADENCE = 0.08;
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 // One shared neighbourhood read per drawn frame. Every field emitter that refreshes in the same
 // frame asks about largely the same bodies (fields cluster round the fight), so the solid/identity
@@ -135,7 +134,7 @@ export class FlowEnvironment {
     }
     readFrameOrigin(state, this._origin);
     this._x = x; this._z = z; this._radius = radius;
-    this._alpha = clamp(finite(alpha, 1), 0, 1);
+    this._alpha = clampNumber(finite(alpha, 1), 0, 1);
     const time = finite(worldNowFor(state));
     const originChanged = this._origin.x !== this._lastOriginX || this._origin.z !== this._lastOriginZ;
     const movement = Math.hypot(x - this._lastX, z - this._lastZ);
@@ -268,7 +267,7 @@ export class FlowEnvironment {
     if (!selected) return out;
     const contact = Math.pow(Math.max(0, 1 - Math.abs(gap) / (gap < 0 ? reach * 1.5 : reach)), 2) * selected.strength;
     const tx = -nz, tz = nx;
-    const shear = clamp(selected.vx * tx + selected.vz * tz, -60, 60) * 0.018 * contact;
+    const shear = clampNumber(selected.vx * tx + selected.vz * tz, -60, 60) * 0.018 * contact;
     const outward = (Math.max(0, -gap) + reach * 0.18) * contact;
     out.dx += nx * outward + tx * shear; out.dz += nz * outward + tz * shear;
     out.lift = Math.min(4, selected.radius * (selected.material === 1 ? 0.18 : 0.11)) * contact;

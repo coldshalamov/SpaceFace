@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 // The binding layouts read the expanded Three shader chunks. Use the player's build even when
 // running this file directly with node --test.
 import '../scripts/test-kit/register.mjs';
@@ -68,6 +67,68 @@ function slicedPace(clock, order, afterConsultation = () => {}) {
   pace.restart = () => { counts.restarts += 1; sliced.restart(); };
   return { pace, counts };
 }
+
+test('streamed compilation budgets distinct links after a long run of cached materials', async () => {
+  const scene = bindingScene(80);
+  const expected = flightBindings([scene]).draws;
+  const { renderer, issued } = issueRenderer([], () => {});
+  const shared = { program: {}, isReady: () => true, getUniforms() {} };
+  const turns = [];
+  let active = 0, max = 0;
+  renderer.compile = (view, camera, lights, selected) => {
+    const before = issued.length;
+    view.traverse(draw => {
+      issued.push(draw);
+      if (issued.length <= 68) selected.add(shared);
+      else {
+        max = Math.max(max, ++active);
+        let linked = false;
+        selected.add({ program: {}, isReady() {
+          if (!linked) { active--; linked = true; }
+          return true;
+        }, getUniforms() {} });
+      }
+    });
+    turns.push(issued.length - before);
+  };
+  renderer.compile.collectsPrograms = renderer.compile.selectsDuringTraversal = true;
+  const receipt = await prepareFlightPrograms(renderer, 'flight', {}, scene, [scene]);
+  assert.equal(receipt.table, 13);
+  assert.ok(issued.length === expected.length && issued.every((draw, i) => draw === expected[i]));
+  assert.ok(Math.max(...turns) > 8, 'cached materials amortize device turns');
+  assert.ok(max > 0 && max <= 3, 'a cache-hit streak cannot oversubscribe the compiler');
+  assert.equal(renderer.getRenderTarget(), 'screen');
+});
+
+test('a material array is split before the driver reserves each single or double face', async () => {
+  const scene = bindingScene(1);
+  const mesh = scene.children[0];
+  const materials = mesh.material = [true, false, true, true, false].map(double =>
+    new THREE.MeshBasicMaterial(double ? { transparent: true, side: THREE.DoubleSide, forceSinglePass: false } : {}));
+  const { renderer, issued } = issueRenderer([], () => {});
+  let active = 0, peak = 0;
+  renderer.compile = (view, camera, lights, selected) => view.traverse(draw => {
+    assert.equal(draw.geometry === mesh.geometry, true);
+    assert.equal(Array.isArray(draw.material), false);
+    issued.push(draw.material);
+    const faces = draw.material.side === THREE.DoubleSide ? 2 : 1;
+    for (let i = 0; i < faces; ++i) {
+      peak = Math.max(peak, ++active);
+      let linked = false;
+      selected.add({ program: {}, getUniforms() {}, isReady() {
+        if (!linked) { active--; linked = true; }
+        return true;
+      } });
+    }
+  });
+  renderer.compile.collectsPrograms = renderer.compile.selectsDuringTraversal = true;
+  const receipt = await prepareFlightPrograms(renderer, 'flight', {}, scene, [scene]);
+  assert.equal(receipt.table, 8);
+  assert.equal(issued.length, materials.length);
+  assert.ok(issued.every((material, i) => material === materials[i]));
+  assert.ok(peak > 0 && peak <= 3);
+  assert.equal(mesh.material === materials, true);
+});
 
 test('a program-table issue no longer buys a presented-frame yield for the device turn it already waited for', async () => {
   // Forty bindings: three a turn while a new program is linking, then eight: seven turns, six idle 4 ms hops
@@ -164,20 +225,20 @@ test('the opening plan capture still checks its owner before every census leg', 
     'the seventh leg retired the owner and no eighth leg ran, though the slice had spent far less than 6 ms');
 });
 
-test('the residency receipt shares a frame across its census legs instead of yielding per leg', () => {
-  // The receipt walker is driven inside the renderer, so this reads its source the way
-  // startup-geometry-residency.test.mjs reads the same admission.
-  const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const start = source.indexOf('state.render.prepareOpeningGpuResources = async');
-  const end = source.indexOf('// Collision/socket/landing debug toggle', start);
-  assert.ok(start >= 0 && end > start, 'the opening GPU resource boundary must remain present');
-  const openingAdmission = source.slice(start, end);
-  const receipt = openingAdmission.indexOf('const receiptIter = createOpeningSubmissionReceiptSteps(');
-  assert.ok(receipt >= 0, 'the receipt walker must be driven from the opening admission');
-  const loop = openingAdmission.slice(receipt, openingAdmission.indexOf("'opening.receipt'", receipt));
-  assert.match(loop, /await receiptYield\(\);/, 'the receipt legs wait on the shared-frame slice clock');
-  assert.doesNotMatch(loop, /await yieldToBrowser\(\)/, 'no leg pays a whole frame on its own');
-  assert.match(openingAdmission.slice(receipt - 500, receipt),
-    /const receiptYield = createSlicedYield\(yieldToBrowser, \{\s*sliceMs: OPENING_CENSUS_SLICE_MS,/,
-    'the receipt rides the opening census slice');
+test('the GPU plan and receipt runner spends the slice and closes a superseded census', async t => {
+  const { createOpeningCensusRunner } = await import('../src/render/openingGpuResources.js');
+  let clock = 0, visited = 0, closed = 0;
+  const waits = [];
+  t.mock.method(performance, 'now', () => clock);
+  const run = createOpeningCensusRunner({ mode: 'loading' }, () => visited === 200,
+    async () => waits.push(visited));
+  function* census() {
+    try {
+      for (; ;) { ++visited; clock += 0.07; yield; }
+    } finally { ++closed; }
+  }
+  await run('openingReceipt', census(), () => assert.fail('a cancelled census cannot retry'));
+  assert.deepEqual(waits, [86, 172]);
+  assert.equal(visited, 200);
+  assert.equal(closed, 1);
 });

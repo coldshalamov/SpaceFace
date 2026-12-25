@@ -8,6 +8,8 @@
 //
 // This module owns only intent geometry. The propulsion kernel still owns acceleration, turn rate,
 // drag, cargo penalties, boost, and every other piece of ship physics.
+import { finite, finiteXZ, clampNumber } from '../core/math.js';
+
 export const DYNAMIC_FLIGHT_STICK_TUNING = Object.freeze({
   radiusViewportFraction: 0.17,
   minRadiusPx: 118,
@@ -25,13 +27,10 @@ export const DYNAMIC_FLIGHT_STICK_TUNING = Object.freeze({
   corruptPacketViewportMult: 4,
 });
 
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
-const validPoint = (point) => Number.isFinite(point?.x) && Number.isFinite(point?.z);
-const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 
 export function dynamicFlightStickRadius(width, height) {
   const shortSide = Math.max(1, Math.min(finite(width, 1), finite(height, 1)));
-  return clamp(
+  return clampNumber(
     shortSide * DYNAMIC_FLIGHT_STICK_TUNING.radiusViewportFraction,
     DYNAMIC_FLIGHT_STICK_TUNING.minRadiusPx,
     DYNAMIC_FLIGHT_STICK_TUNING.maxRadiusPx,
@@ -117,7 +116,7 @@ export function effectiveDeadzonePx(radiusPx) {
 
 function shapedMagnitude(rawMagnitude, deadzoneFraction) {
   if (!(rawMagnitude > deadzoneFraction)) return 0;
-  const t = clamp((rawMagnitude - deadzoneFraction) / Math.max(1e-6, 1 - deadzoneFraction), 0, 1);
+  const t = clampNumber((rawMagnitude - deadzoneFraction) / Math.max(1e-6, 1 - deadzoneFraction), 0, 1);
   return Math.pow(t, DYNAMIC_FLIGHT_STICK_TUNING.responseExponent);
 }
 
@@ -139,8 +138,8 @@ export function projectDynamicFlightStick(host, width, height) {
   }
 
   const radiusPx = Math.max(1, adoptRadius(stick, width, height));
-  const sx = clamp(finite(stick.xPx) / radiusPx, -1, 1);
-  const sy = clamp(finite(stick.yPx) / radiusPx, -1, 1);
+  const sx = clampNumber(finite(stick.xPx) / radiusPx, -1, 1);
+  const sy = clampNumber(finite(stick.yPx) / radiusPx, -1, 1);
   const rawMagnitude = Math.min(1, Math.hypot(sx, sy));
   const deadzoneFraction = effectiveDeadzonePx(radiusPx) / radiusPx;
   const magnitude = shapedMagnitude(rawMagnitude, deadzoneFraction);
@@ -151,7 +150,7 @@ export function projectDynamicFlightStick(host, width, height) {
   const player = state.entities?.get?.(state.playerId);
   const raycast = host.helpers?.raycastToPlane;
   const worldToScreen = host.helpers?.worldToScreen;
-  if (!validPoint(player?.pos) || typeof raycast !== 'function') {
+  if (!finiteXZ(player?.pos) || typeof raycast !== 'function') {
     // Fallback preserves the intuitive screen axes when a headless harness has no renderer basis.
     const length = Math.hypot(sx, sy) || 1;
     return {
@@ -175,17 +174,17 @@ export function projectDynamicFlightStick(host, width, height) {
 
   // Snapshot scalars because the renderer may recycle one scratch ray result.
   const center = at(centerX, centerY);
-  if (!validPoint(center)) {
+  if (!finiteXZ(center)) {
     return { active: false, screenX: sx, screenY: sy, worldX: 0, worldZ: 0, magnitude: 0 };
   }
   const cx = center.x, cz = center.z;
   const right = at(centerX + 1, centerY);
-  if (!validPoint(right)) {
+  if (!finiteXZ(right)) {
     return { active: false, screenX: sx, screenY: sy, worldX: 0, worldZ: 0, magnitude: 0 };
   }
   const rx = right.x - cx, rz = right.z - cz;
   const down = at(centerX, centerY + 1);
-  if (!validPoint(down)) {
+  if (!finiteXZ(down)) {
     return { active: false, screenX: sx, screenY: sy, worldX: 0, worldZ: 0, magnitude: 0 };
   }
 

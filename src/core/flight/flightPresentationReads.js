@@ -10,6 +10,7 @@ import {
 } from '../../data/collisionProxyManifests.js';
 import { resolveEntitySelection } from '../../ui/sim/stableSelection.js';
 import { resolveContract47aRecoveryTarget } from '../../ui/navigationWaypoint.js';
+import { finite, positive } from '../math.js';
 
 export const AUTOPILOT_ARRIVAL_RADIUS = 38;
 const AUTO_TARGET_HELM_MULT = 1.5;
@@ -66,6 +67,15 @@ export function resolveAutopilotTarget(state, autopilot) {
   if (autopilot.recoverySource) {
     const source = resolveContract47aRecoveryTarget(state, autopilot.missionId, autopilot.recoverySource);
     if (!source || entity !== source) return null;
+  }
+  if (autopilot.contract47aSample === true) {
+    const mission = state.missions?.active?.find((m) => m && String(m.id) === String(autopilot.missionId)
+      && m.status === 'active' && m.storyTag === 'campaign47a:b0:recovery'
+      && m.params?.sampleRecovered === false && m.params?.blackLineTug?.phase !== 'lost');
+    const sectorId = state.world?.currentSectorId;
+    if (!mission || (mission.destSectorId && mission.destSectorId !== sectorId)) return null;
+    if (!entity || entity.alive === false || entity.data?.contract47aSample !== true
+      || entity.data.missionTag !== mission.id) return null;
   }
   if (entity && entity.alive !== false && entity.pos
       && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
@@ -178,20 +188,16 @@ export function resolveAutopilotTarget(state, autopilot) {
   return { x: target.x, z: target.z, radius: 0, entity: null, label: autopilot.label || 'Autopilot target' };
 }
 
+const AUTO_HELM_PROFILES = new WeakMap();
 export function applyAutoTargetHelmProfile(profile) {
-  return {
-    ...profile,
-    maxYawRate: Number.isFinite(profile.maxYawRate)
-      ? profile.maxYawRate * AUTO_TARGET_HELM_MULT
-      : profile.maxYawRate,
-    yawAccel: Number.isFinite(profile.yawAccel)
-      ? profile.yawAccel * AUTO_TARGET_HELM_MULT
-      : profile.yawAccel,
-    yawBrake: Number.isFinite(profile.yawBrake)
-      ? profile.yawBrake * AUTO_TARGET_HELM_MULT
-      : profile.yawBrake,
-  };
+  const previous = AUTO_HELM_PROFILES.get(profile);
+  if (previous) return previous;
+  const helm = { ...profile };
+  for (const key of ['maxYawRate', 'yawAccel', 'yawBrake']) {
+    const value = profile[key];
+    helm[key] = Number.isFinite(value) ? value * AUTO_TARGET_HELM_MULT : value;
+  }
+  if (typeof profile === 'object' && Object.isFrozen(profile)) AUTO_HELM_PROFILES.set(profile, Object.freeze(helm));
+  return helm;
 }
 
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

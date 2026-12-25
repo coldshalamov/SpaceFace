@@ -16,6 +16,7 @@
 // Pure DOM + event listeners. Reads ctx.state only for the backlog; never mutates sim state (§0.6).
 // CSS lives in styles/ui.css (G16-02 retired the injected sheet there).
 
+import { finite } from '../core/math.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
@@ -1216,10 +1217,6 @@ export function escapeHtml(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 function clamp01(value) {
   const n = finite(value, 0);
   return n < 0 ? 0 : n > 1 ? 1 : n;
@@ -1330,4 +1327,3 @@ function sampleCommsTraceState({
     factionId: resolveCommsFactionId(null, state, fallbackFactionId),
   };
 }
-

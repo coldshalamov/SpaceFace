@@ -19,6 +19,7 @@
 // instance, feeds it observations, and reads remembered contacts back through
 // `projectTrack`. No DOM code; it can feed canvas, WebGL or accessibility views.
 
+import { finite, clampNumber } from '../../core/math.js';
 import {
   sectorGlobalOrigin,
   sectorLocalToGlobalForSector,
@@ -87,7 +88,7 @@ export class ChartWorldModel {
     const timeS = finite(observation.timeS, this.timeS);
     this.timeS = Math.max(this.timeS, timeS);
     const previous = this.tracks.get(id);
-    const confidence = clamp(finite(observation.confidence, 1), 0, 1);
+    const confidence = clampNumber(finite(observation.confidence, 1), 0, 1);
     const track = {
       id,
       kind: classify(contact),
@@ -116,7 +117,7 @@ export class ChartWorldModel {
       firstSeenS: previous ? previous.firstSeenS : timeS,
       source: String(observation.source || 'active-sensor'),
       signature: Math.max(0, finite(observation.signature, contact.signature || 1)),
-      threat: clamp(finite(observation.threat, contact.threat || 0), 0, 1),
+      threat: clampNumber(finite(observation.threat, contact.threat || 0), 0, 1),
       targetable: contact.targetable !== false,
       dockable: !!contact.dockable,
       static: isStaticKind(classify(contact)),
@@ -177,7 +178,7 @@ export class ChartWorldModel {
       capturedAtS,
       receivedAtS,
       latencyS: Math.max(0, receivedAtS - capturedAtS),
-      reliability: clamp(finite(observation.reliability, 0.92), 0, 1),
+      reliability: clampNumber(finite(observation.reliability, 0.92), 0, 1),
       source: String(observation.source || 'player-beacon'),
       compromised: !!observation.compromised,
       quotes,
@@ -450,7 +451,7 @@ export function rankTradeRoutes({
         stationId: String(heldCargo.stationId || '__hold_here__'),
         quotes: holdQuotes,
         capturedAtS: finite(heldCargo.capturedAtS, nowS),
-        reliability: clamp(finite(heldCargo.reliability, 1), 0, 1),
+        reliability: clampNumber(finite(heldCargo.reliability, 1), 0, 1),
         source: 'held',
         synthetic: true,
       });
@@ -475,7 +476,7 @@ export function rankTradeRoutes({
         const units = Math.max(0, Math.min(cargoCapacity, stockLimit, demandLimit));
         if (!(units > 0)) continue;
         const travel = typeof travelEstimator === 'function' ? travelEstimator(origin.stationId, destination.stationId) : { timeS: 1, fuel: 0 };
-        const risk = typeof riskEstimator === 'function' ? clamp(riskEstimator(origin.stationId, destination.stationId), 0, 1) : 0;
+        const risk = typeof riskEstimator === 'function' ? clampNumber(riskEstimator(origin.stationId, destination.stationId), 0, 1) : 0;
         const ageS = Math.max(nowS - origin.capturedAtS, nowS - destination.capturedAtS, 0);
         const reliability = Math.min(origin.reliability ?? 1, destination.reliability ?? 1) * Math.exp(-ageS / 1800);
         const gross = unitProfit * units;
@@ -552,7 +553,7 @@ export function projectTrack(track, now, options = DEFAULTS) {
     ...copyTrack(track),
     position: { x:track.position.x+track.velocity.x*dt, z:track.position.z+track.velocity.z*dt },
     ageS:dt,
-    confidence:clamp(track.confidence*Math.pow(0.5,dt/Math.max(halfLife,0.001)),0,1),
+    confidence:clampNumber(track.confidence*Math.pow(0.5,dt/Math.max(halfLife,0.001)),0,1),
     stale:dt>(track.static?180:12),
   };
 }
@@ -991,5 +992,3 @@ function quantize(v,q){return q>0?Math.round(v/q)*q:v;}
 function distance(a,b){return Math.hypot(finite(a&&a.x)-finite(b&&b.x),finite(a&&a.z)-finite(b&&b.z));}
 function structuredCloneSafe(value){return value==null?value:JSON.parse(JSON.stringify(value));}
 function nonNegative(v,fallback){return Number.isFinite(v)?Math.max(0,v):fallback;}
-function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
-function finite(v,fallback=0){return Number.isFinite(v)?v:fallback;}

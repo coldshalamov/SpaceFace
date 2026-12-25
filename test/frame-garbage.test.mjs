@@ -48,7 +48,7 @@ test('a fault in one stage leaves the rest of the frame live and retries on reco
   const state = { render: {}, contextRestoreSeq: 0 };
   const owner = { get state() { epochReads++; return state; } };
   const warn = t.mock.method(console, 'warn', () => {});
-  t.mock.method(Date, 'now', () => now);
+  t.mock.method(performance, 'now', () => now);
   function stage(x, y, z, w) {
     calls++;
     if (!x) throw Error('missing effect');

@@ -30,7 +30,6 @@ import {
   pushReaction,
   reapReactiveWorld,
   spawnReactiveBody,
-  worldHasLaws,
 } from './world.js';
 
 const BUDGET = REACTIVE_BUDGETS;
@@ -40,14 +39,6 @@ export function sanitizeDt(dt) {
   if (dt < BUDGET.dtMin) return { dt: BUDGET.dtMin, clamped: true };
   if (dt > BUDGET.dtMax) return { dt: BUDGET.dtMax, clamped: true };
   return { dt, clamped: false };
-}
-
-function sortedBodies(world) {
-  return [...world.bodies.values()].sort(byId);
-}
-
-function sortedMachines(world) {
-  return [...world.machines.values()].sort(byId);
 }
 
 function emptyResult(world, dt, clamped) {
@@ -68,6 +59,11 @@ function emptyResult(world, dt, clamped) {
     chemicalInjected: 0,
     dissipatedImpulse: 0,
     droppedContacts: 0,
+    spawnedThisTick: 0,
+    reactionsThisTick: 0,
+    droppedReactions: 0,
+    chain: [],
+    brittle: [],
   };
 }
 
@@ -89,51 +85,61 @@ function pushCue(out, world, cue) {
   });
 }
 
-function maxClosing(contacts, id) {
-  let best = 0;
-  for (let i = 0; i < contacts.length; i++) {
-    const contact = contacts[i];
-    if (contact.aId !== id && contact.bId !== id) continue;
-    const closing = Math.min(BUDGET.speedCap, Math.max(0, finite(contact.closingSpeed)));
-    if (closing > best) best = closing;
-  }
-  return best;
+// Keep impact order for both heat accumulation and the first fracture normal.
+// A lone contact goes straight to the body loop without building an index.
+function addContact(index, id, contact) {
+  const rows = index.get(id);
+  if (rows) rows.push(contact);
+  else index.set(id, [contact]);
 }
 
-function contactNormal(contacts, id) {
-  for (let i = 0; i < contacts.length; i++) {
-    const contact = contacts[i];
-    if (contact.aId !== id && contact.bId !== id) continue;
-    if (contact.aId === id) return { nx: contact.nx, nz: contact.nz };
-    return { nx: -contact.nx, nz: -contact.nz };
+function heatAndQueueReactions(world, bodies, contacts, dt, out) {
+  const byBody = contacts.length > 1 ? new Map() : null;
+  if (byBody) {
+    for (const contact of contacts) {
+      addContact(byBody, contact.aId, contact);
+      if (contact.bId !== contact.aId) addContact(byBody, contact.bId, contact);
+    }
   }
-  return { nx: 1, nz: 0 };
-}
-
-function applyHeat(world, bodies, contacts, dt) {
-  for (let i = 0; i < bodies.length; i++) {
-    const body = bodies[i];
+  for (const body of bodies) {
     if (body.phase === 'fractured') continue;
     let add = 0;
-    for (let f = 0; f < world.fields.length; f++) {
-      const field = world.fields[f];
+    for (const field of world.fields) {
       if (field.kind !== 'thermal') continue;
       const dx = body.x - field.x;
       const dz = body.z - field.z;
       if (dx * dx + dz * dz <= field.radius * field.radius) add += finite(field.heatPerSec) * dt;
     }
-    for (let c = 0; c < contacts.length; c++) {
-      const contact = contacts[c];
+    const hits = byBody ? byBody.get(body.id) : contacts;
+    let first = null, impact = 0;
+    if (hits) for (const contact of hits) {
       if (contact.aId !== body.id && contact.bId !== body.id) continue;
+      first ??= contact;
       const closing = Math.min(BUDGET.speedCap, Math.max(0, finite(contact.closingSpeed)));
       add += Math.min(BUDGET.impactHeatCap, closing * BUDGET.impactHeatScale);
+      if (closing > impact) impact = closing;
     }
     if (add > 0) body.heat = Math.min(BUDGET.heatCap, body.heat + add);
+
+    // Pair forces and spring storage never alter these inputs. Stage the two
+    // queues now, but resolve them only after both impulse planners have run.
+    if (body.phase !== 'intact') continue;
+    const { volatile, brittle } = body.laws;
+    if (volatile && (body.heat >= VOLATILE_HEAT_THRESHOLD || impact >= BUDGET.volatileImpactSpeed)) {
+      out.chain.push({ id: body.id, depth: 1, cause: impact >= BUDGET.volatileImpactSpeed ? 'impact' : 'heat' });
+    } else if (brittle && (body.heat >= BRITTLE_HEAT_THRESHOLD || impact >= BUDGET.brittleImpactSpeed)) {
+      const reverse = first && first.aId !== body.id;
+      out.brittle.push({
+        id: body.id,
+        nx: !first ? 1 : reverse ? -first.nx : first.nx,
+        nz: !first ? 0 : reverse ? -first.nz : first.nz,
+      });
+    }
   }
 }
 
 function planFerro(world, bodies, dt, out) {
-  const machines = sortedMachines(world).filter((machine) => machine.enabled);
+  const machines = [...world.machines.values()].sort(byId).filter(machine => machine.enabled);
   for (let i = 0; i < bodies.length; i++) {
     const body = bodies[i];
     if (!body.laws.ferromagnetic || body.phase !== 'intact' || body.anchored || body.isPlayer) continue;
@@ -183,43 +189,34 @@ function planFerro(world, bodies, dt, out) {
   }
 }
 
-function elasticContacts(contacts) {
-  if (contacts.length < 2) return contacts;
-  // Body IDs include both numbers and authored names. Keep the lexical
-  // ordering of the old pair key, including 10 before 2 and stable ties.
-  const keys = new Map();
-  for (const c of contacts) {
-    if (!keys.has(c.aId)) keys.set(c.aId, String(c.aId));
-    if (!keys.has(c.bId)) keys.set(c.bId, String(c.bId));
-  }
-  return contacts.slice().sort((a, b) => {
-    const ax = keys.get(a.aId), bx = keys.get(b.aId);
-    if (ax !== bx) return ax < bx ? -1 : 1;
-    const az = keys.get(a.bId), bz = keys.get(b.bId);
-    return az < bz ? -1 : az > bz ? 1 : 0;
-  });
-}
-
 function canCompress(body) {
   return body.laws.elastic && (body.phase === 'intact' || body.phase === 'shard');
 }
 
-function planElastic(world, bodies, contacts, dt, out) {
+// Retain lexical pair order (including "10" before "2") and stable ties.
+// Only pairs that can actually store energy have to enter the sort.
+function byPair(a, b) {
+  if (a.left !== b.left) return a.left < b.left ? -1 : 1;
+  return a.right < b.right ? -1 : a.right > b.right ? 1 : 0;
+}
+
+function planElastic(world, bodies, contacts, dt, out, release) {
   const map = world.bodies;
-  const compressed = new Set();
-  const ordered = elasticContacts(contacts);
-  for (let i = 0; i < ordered.length; i++) {
-    const contact = ordered[i];
-    const a = map.get(contact.aId);
-    const b = map.get(contact.bId);
+  const compressed = release && contacts.length ? new Set() : null;
+  const ordered = [];
+  for (const contact of contacts) {
+    const a = map.get(contact.aId), b = map.get(contact.bId);
     if (!a || !b) continue;
     const aElastic = canCompress(a), bElastic = canCompress(b);
     if (!aElastic && !bElastic) continue;
     out.lawEvals += 1;
-    const elastic = aElastic && (!bElastic || byId(a, b) <= 0) ? a : b;
-    const other = elastic === a ? b : a;
     const closing = Math.min(BUDGET.speedCap, Math.max(0, finite(contact.closingSpeed)));
     if (!(closing > 0.05)) continue;
+    const elastic = aElastic && (!bElastic || byId(a, b) <= 0) ? a : b;
+    ordered.push({ elastic, other: elastic === a ? b : a, closing, left: String(contact.aId), right: String(contact.bId) });
+  }
+  if (ordered.length > 1) ordered.sort(byPair);
+  for (const { elastic, other, closing } of ordered) {
     const dx = elastic.x - other.x;
     const dz = elastic.z - other.z;
     const dist = Math.hypot(dx, dz) || 1;
@@ -237,7 +234,7 @@ function planElastic(world, bodies, contacts, dt, out) {
     elastic.pressNx = nx;
     elastic.pressNz = nz;
     elastic.partnerId = other.id;
-    compressed.add(elastic.id);
+    compressed?.add(elastic.id);
     if (jWant - jStore > 0) out.dissipatedImpulse += jWant - jStore;
     out.impulses.push({
       bodyId: elastic.id,
@@ -252,9 +249,10 @@ function planElastic(world, bodies, contacts, dt, out) {
       storeJ: jStore,
     });
   }
-  for (let i = 0; i < bodies.length; i++) {
-    const body = bodies[i];
-    if (!body.laws.elastic || compressed.has(body.id)) continue;
+  // Every spring that gained charge this tick is compressed and cannot release.
+  if (!release) return;
+  for (const body of bodies) {
+    if (!body.laws.elastic || compressed?.has(body.id)) continue;
     if (!(body.stored > BUDGET.elasticReleaseMin)) continue;
     out.lawEvals += 1;
     const stored = Math.min(body.stored, BUDGET.elasticMaxStored);
@@ -515,33 +513,6 @@ function fractureBrittle(world, body, nx, nz, out, publishSplit) {
   return true;
 }
 
-function considerVolatile(world, bodies, contacts, out) {
-  for (let i = 0; i < bodies.length; i++) {
-    const body = bodies[i];
-    if (!body.laws.volatile || body.phase !== 'intact') continue;
-    out.lawEvals += 1;
-    const impact = maxClosing(contacts, body.id);
-    if (body.heat >= VOLATILE_HEAT_THRESHOLD || impact >= BUDGET.volatileImpactSpeed) {
-      out.chain.push({ id: body.id, depth: 1, cause: impact >= BUDGET.volatileImpactSpeed ? 'impact' : 'heat' });
-    }
-  }
-}
-
-function considerBrittle(world, bodies, contacts, out) {
-  for (let i = 0; i < bodies.length; i++) {
-    const body = bodies[i];
-    if (!body.laws.brittle || body.phase !== 'intact') continue;
-    out.lawEvals += 1;
-    const impact = maxClosing(contacts, body.id);
-    if (body.heat >= BRITTLE_HEAT_THRESHOLD || impact >= BUDGET.brittleImpactSpeed) {
-      if (body.laws.volatile && body.phase === 'intact' && (body.heat >= VOLATILE_HEAT_THRESHOLD || impact >= BUDGET.volatileImpactSpeed)) {
-        continue;
-      }
-      out.brittle.push({ id: body.id, ...contactNormal(contacts, body.id) });
-    }
-  }
-}
-
 function drainQueue(world, out, publishSplit) {
   const reacted = new Set();
   let guard = 0;
@@ -603,40 +574,65 @@ export function stepReactiveMatter(world, input = {}) {
   for (const machine of world.machines.values()) {
     if (machine.flipEvery > 0 && world.tick % machine.flipEvery === 0) machine.polarity *= -1;
   }
-  for (const body of world.bodies.values()) body.age += 1;
+  // Age even dormant bodies, and discover active laws in the same walk.
+  let ferro = false, elastic = false, reactive = false, release = false;
+  let reactionChecks = 0, hot = false, fragments = 0, reap = false;
+  for (const body of world.bodies.values()) {
+    body.age += 1;
+    const laws = body.laws;
+    if (laws.ferromagnetic) ferro = true;
+    const fragment = body.role === 'debris' || body.role === 'shard';
+    if (fragment && ++fragments > BUDGET.maxDebrisAlive) reap = true;
+    if ((fragment || body.phase === 'spent') && body.age >= BUDGET.reapAge) reap = true;
+    if (laws.volatile || laws.brittle) {
+      reactive = true;
+      if (body.phase === 'intact') {
+        reactionChecks += laws.volatile && laws.brittle ? 2 : 1;
+        if ((laws.volatile && body.heat >= VOLATILE_HEAT_THRESHOLD)
+            || (laws.brittle && body.heat >= BRITTLE_HEAT_THRESHOLD)) hot = true;
+      }
+    }
+    if (laws.elastic) {
+      elastic = true;
+      if (body.stored > BUDGET.elasticReleaseMin) release = true;
+    }
+  }
 
   const out = emptyResult(world, dt, sanitized.clamped);
   out.droppedContacts = Math.max(0, contactsIn.length - contacts.length);
-  out.spawnedThisTick = 0;
-  out.reactionsThisTick = 0;
-  out.droppedReactions = 0;
-  out.chain = [];
-  out.brittle = [];
-
-  if (!worldHasLaws(world)) {
-    reapReactiveWorld(world);
+  if (!(ferro || elastic || reactive)) {
+    if (reap) reapReactiveWorld(world);
     return out;
   }
 
-  const bodies = sortedBodies(world);
-  applyHeat(world, bodies, contacts, dt);
-  planFerro(world, bodies, dt, out);
-  planElastic(world, bodies, contacts, dt, out);
-
-  for (let i = 0; i < world.deferred.length; i++) {
-    const item = world.deferred[i];
-    if (item.law === 'brittle') out.brittle.push(item);
-    else out.chain.push(item);
+  const magnets = ferro && world.machines.size;
+  const springs = release || (elastic && contacts.length);
+  const heat = hot || world.fields.length || contacts.length;
+  out.lawEvals = reactionChecks;
+  if (world.deferred.length) {
+    for (const item of world.deferred) {
+      if (item.law === 'brittle') out.brittle.push(item);
+      else out.chain.push(item);
+    }
+    world.deferred = [];
   }
-  world.deferred = [];
+  if (magnets || springs || heat) {
+    // Heat alone is independent per body. Only ordered queues and impulses
+    // observe the body order, including stable ties between mixed id types.
+    const bodies = magnets || release || reactive
+      ? [...world.bodies.values()].sort(byId) : world.bodies.values();
+    if (heat) heatAndQueueReactions(world, bodies, contacts, dt, out);
+    if (magnets) planFerro(world, bodies, dt, out);
+    if (springs) planElastic(world, bodies, contacts, dt, out, release);
+  }
   // The drain below is the first point where reactions can replace bodies.
-  considerVolatile(world, bodies, contacts, out);
-  considerBrittle(world, bodies, contacts, out);
-  drainQueue(world, out, input.publishSplit);
+  if (out.chain.length || out.brittle.length) {
+    drainQueue(world, out, input.publishSplit);
+    reap = true;
+  }
   world.dissipatedImpulse += out.dissipatedImpulse;
 
-  const reaped = reapReactiveWorld(world);
-  out.reaped = reaped;
+  out.reaped = reap ? reapReactiveWorld(world) : [];
   return out;
 }
 

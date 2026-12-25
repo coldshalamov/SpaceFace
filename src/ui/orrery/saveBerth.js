@@ -7,6 +7,8 @@
 // slot. It is an image (a data URI), so the sheet places it with `background` and nothing is laid out
 // per frame. Strokes do not scale with the box: the band keeps its weight at every size.
 
+import { round2 } from '../../core/math.js';
+
 const BONE = '236,230,216';
 const CX = 200;
 const CY = 50;
@@ -20,8 +22,6 @@ const WEIGHTS = {
   station: { floor: [0.2, 0.1, 0.03], far: [1.4, 0.46], band: [4.5, 0.3], core: [2, 0.78], bloom: [9, 0.12], inner: [1.2, 0.26], tick: [1.2, 0.46], shadow: 0, shade: 0.6 },
 };
 
-const n2 = (v) => Math.round(v * 100) / 100;
-
 /** The berth as an SVG document string. `hull` adds the contact shadow a standing hull throws. */
 export function berthSvg({ size = 'hero', hull = false } = {}) {
   const w = WEIGHTS[size] || WEIGHTS.hero;
@@ -33,16 +33,16 @@ export function berthSvg({ size = 'hero', hull = false } = {}) {
     + `<radialGradient id='f'><stop offset='0' stop-color='rgb(${BONE})' stop-opacity='${w.floor[0]}'/>`
     + `<stop offset='.62' stop-color='rgb(${BONE})' stop-opacity='${w.floor[1]}'/>`
     + `<stop offset='1' stop-color='rgb(${BONE})' stop-opacity='${w.floor[2]}'/></radialGradient>`
-    + `<radialGradient id='s'><stop offset='0' stop-color='#000' stop-opacity='${w.shadow}'/><stop offset='.7' stop-color='#000' stop-opacity='${n2(w.shadow * 0.45)}'/>`
+    + `<radialGradient id='s'><stop offset='0' stop-color='#000' stop-opacity='${w.shadow}'/><stop offset='.7' stop-color='#000' stop-opacity='${round2(w.shadow * 0.45)}'/>`
     + "<stop offset='1' stop-color='#000' stop-opacity='0'/></radialGradient>"
     + '</defs>');
   // the floor: a shade that holds the world back, then the light on it
-  parts.push(`<ellipse cx='${CX}' cy='${CY}' rx='${n2(RX * 0.98)}' ry='${n2(RY * 0.98)}' fill='rgb(4,6,9)' fill-opacity='${w.shade}'/>`);
+  parts.push(`<ellipse cx='${CX}' cy='${CY}' rx='${round2(RX * 0.98)}' ry='${round2(RY * 0.98)}' fill='rgb(4,6,9)' fill-opacity='${w.shade}'/>`);
   parts.push(`<ellipse cx='${CX}' cy='${CY}' rx='${RX}' ry='${RY}' fill='url(#f)'/>`);
   // the inner ring on the floor
-  parts.push(`<ellipse cx='${CX}' cy='${CY}' rx='${n2(RX * 0.8)}' ry='${n2(RY * 0.8)}' ${stroke(w.inner[1], w.inner[0])}/>`);
+  parts.push(`<ellipse cx='${CX}' cy='${CY}' rx='${round2(RX * 0.8)}' ry='${round2(RY * 0.8)}' ${stroke(w.inner[1], w.inner[0])}/>`);
   // the contact shadow under a hull
-  if (hull && w.shadow > 0) parts.push(`<ellipse cx='${CX}' cy='${CY - 3}' rx='${n2(RX * 0.44)}' ry='${n2(RY * 0.36)}' fill='url(#s)'/>`);
+  if (hull && w.shadow > 0) parts.push(`<ellipse cx='${CX}' cy='${CY - 3}' rx='${round2(RX * 0.44)}' ry='${round2(RY * 0.36)}' fill='url(#s)'/>`);
   // the far rim: light
   parts.push(`<path d='M ${CX - RX} ${CY} A ${RX} ${RY} 0 0 1 ${CX + RX} ${CY}' ${stroke(w.far[1], w.far[0])}/>`);
   // the near rim: bloom, band, core
@@ -61,7 +61,7 @@ export function berthSvg({ size = 'hero', hull = false } = {}) {
     const y0 = CY + RY * Math.sin(a);
     const x1 = CX + RX * k * Math.cos(a);
     const y1 = CY + RY * k * Math.sin(a);
-    ticks.push(`M ${n2(x0)} ${n2(y0)} L ${n2(x1)} ${n2(y1)}`);
+    ticks.push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
   }
   parts.push(`<path d='${ticks.join(' ')}' ${stroke(w.tick[1], w.tick[0])}/>`);
   parts.push('</svg>');

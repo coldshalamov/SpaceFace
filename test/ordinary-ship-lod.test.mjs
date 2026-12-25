@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { projectedShipDiameterPx, createShipLodState } from '../src/render/lod.js';
+import { projectedShipDiameterPx, createShipLodState, shipLodMatrixSnapshot } from '../src/render/lod.js';
 import { shipMayStepDown, resolveLiveWholeShipLodTransition } from '../src/render/wholeShipLodPolicy.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { wholeShipVisualForEntity, wholeShipLodFileForEntity, initialWholeShipLodForBoundary,
@@ -88,8 +88,9 @@ test('first admission and prewarm use a fresh exact-family projection, and rejec
   const camera = cameraAtOrigin(new THREE.PerspectiveCamera(90, 2, 1, 1000));
   const viewport = { width: 1600, height: 800 };
   const sample = { entity, px: 24, at: 1000, protectedBody: false, camera, viewport,
-    width: viewport.width, height: viewport.height, view: camera.matrixWorldInverse.elements.slice(),
-    projection: camera.projectionMatrix.elements.slice() };
+    width: viewport.width, height: viewport.height, view: shipLodMatrixSnapshot(camera.matrixWorldInverse),
+    projection: shipLodMatrixSnapshot(camera.projectionMatrix) };
+  assert.equal(shipLodMatrixSnapshot(camera.projectionMatrix, sample.projection), sample.projection);
   const boundary = { userData: { initialShipLodSample: sample } };
   const file = 'wholeships/wasp_production_v1_lod2.glb';
   assert.equal(initialWholeShipLodForBoundary(entity, boundary, 1100), 'lod2');
@@ -125,6 +126,7 @@ test('first admission and prewarm use a fresh exact-family projection, and rejec
   assert.equal(initialWholeShipLodForBoundary({ ...entity }, boundary, 1100), 'lod0');
   assert.equal(initialWholeShipLodPublicationSafe(entity, boundary, 'lod2', 'wholeships/other.glb', 1100), false);
   camera.fov = 70; camera.updateProjectionMatrix();
+  assert.notEqual(shipLodMatrixSnapshot(camera.projectionMatrix, sample.projection), sample.projection);
   assert.equal(initialWholeShipLodPublicationSafe(entity, boundary, 'lod2', file, 1100), false);
   entity.data.boss = { kind: 'sector' };
   assert.equal(initialWholeShipLodForBoundary(entity, boundary, 1100), 'lod0');

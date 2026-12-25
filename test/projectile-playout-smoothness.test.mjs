@@ -3,11 +3,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { WeaponVfxPresenter, resolveWeaponRecipe } from '../src/render/weapons/index.js';
-import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
-import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
-import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
-import { feedCombatTable } from './helpers/combatTableFeed.mjs';
+import { acceptCombatSlot, createCombatTable } from './helpers/combatTableFeed.mjs';
 
 for (const hz of [60, 90, 144]) {
   test(`constant-velocity bolt playout is even at ${hz} Hz despite jittered 60 Hz commits`, () => {
@@ -17,24 +14,12 @@ for (const hz of [60, 90, 144]) {
       pos: { x: 0, y: 0, z: 8 }, vel: { x: speed, y: 0, z: 0 }, data: { weaponId: 'wpn_pulse_laser_m' },
     };
     const source = { tick: 10, entityIndex: { ready: true, projectiles: [projectile] } };
-    const writer = createCombatDrawPacketWriter(null, { capacity: 4 });
-    const fill = createProjectileDrawWriter();
+    const table = createCombatTable();
     const view = createCommittedCombatFrameView();
-    const reader = view.createReader(() => 2, () => 0);
     const commit = (tick) => {
       source.tick = tick;
       projectile.pos.x = (tick - 10) * speed / 60;
-      assert.ok(writer.write({
-        schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1,
-        scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2, lifecycleGeneration: 0,
-        adventureSceneRevision: 0, coverageTick: tick, gameplayCommit: tick, physicsCommit: tick,
-        simTime: tick / 60, timeOrigin: 10000, monotonicMs: tick * 1000 / 60,
-        resolvedInputSequence: tick, outcomeSequence: tick, playerId: 2,
-      }, columns => fill(source, columns)));
-      assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
-      const accepted = reader.read();
-      assert.equal(view.applyAccepted(accepted, 2), true);
-      feedCombatTable(view, accepted);
+      assert.equal(acceptCombatSlot(view, table.publish(source, { admissionGeneration: 2 }), 2), true);
     };
     for (let tick = 10; tick <= 20; tick++) commit(tick);
 
@@ -58,6 +43,9 @@ for (const hz of [60, 90, 144]) {
     const expectedSweep = speed * Math.min(dt, 1 / 15) * 1.25;
     // The drawing surface's clock trails the newest commit, as the snapshot fence's does.
     let clock = 17 / 60;
+    state.simTime = clock;
+    view.presentOnClock(clock);
+    presenter.update(0, { state, camera, viewportHeight: 720 });
     let nextTick = 21;
     const positions = [];
     const streaks = [];
@@ -69,6 +57,7 @@ for (const hz of [60, 90, 144]) {
         commit(nextTick++);
       }
       clock += dt;
+      state.simTime = clock;
       assert.equal(view.presentOnClock(clock), true);
       presenter.update(dt, { state, camera, interpolationAlpha: (frame % 5) / 4, viewportHeight: 720 });
       positions.push(view.projectiles.entities[0].pos.x);

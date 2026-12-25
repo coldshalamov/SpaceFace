@@ -12,6 +12,8 @@
 // restores the machine; the cracked one works at reduced output, and the Custodian remembers which.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { isAlive } from '../../core/entityIndexRead.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 1102;
 export const trigger = deepFreeze({
@@ -57,14 +59,12 @@ const RESTORED_PAY = 420;
 const PATCHED_PAY = 220;
 const MACHINE_FACTION = 'faction_archive';
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -89,7 +89,7 @@ function findLayout(state, center, rng) {
     };
     let blocked = 0;
     for (const p of [layout.custodian, layout.genuine, layout.substitute]) {
-      for (const r of blockers) if (dist(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
+      for (const r of blockers) if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
     }
     if (blocked === 0) return layout;
     if (!best || blocked < best.blocked) best = { layout, blocked };
@@ -100,8 +100,6 @@ function findLayout(state, center, rng) {
 function entityById(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-
-function alive(e) { return !!e && e.alive !== false; }
 
 function speedOf(e) { return Math.hypot((e.vel && e.vel.x) || 0, (e.vel && e.vel.z) || 0); }
 
@@ -181,7 +179,7 @@ export const runtime = Object.freeze({
       p.lastPulseSeq = payload.seq;
     }
     const custodian = entityById(state, p.custodianId);
-    if (!alive(custodian) || dist(payload.pos, custodian.pos) > WAKE_SCAN_WU) return;
+    if (!isAlive(custodian) || distXZ(payload.pos, custodian.pos) > WAKE_SCAN_WU) return;
     const fresh = p.fieldUntil == null || d.now() >= p.fieldUntil;
     p.fieldUntil = d.now() + FIELD_S;
     if (fresh) {
@@ -193,10 +191,10 @@ export const runtime = Object.freeze({
     const p = live.data && live.data.piece;
     if (!p || live.phase === 'done' || p.settled) return;
     const player = d.player();
-    if (!alive(player)) return this._settle(d, live, p, 'lost');
+    if (!isAlive(player)) return this._settle(d, live, p, 'lost');
     const genuine = entityById(state, p.genuineId);
     const substitute = entityById(state, p.substituteId);
-    if (!alive(genuine) && !alive(substitute)) return this._settle(d, live, p, 'lost');
+    if (!isAlive(genuine) && !isAlive(substitute)) return this._settle(d, live, p, 'lost');
     // The director calls scripts on its ~1 Hz calendar: every rate here uses real elapsed sim time.
     const step = Math.min(MAX_STEP_S, Math.max(0, now - (p.lastTickAt == null ? now : p.lastTickAt)));
     p.lastTickAt = now;
@@ -204,7 +202,7 @@ export const runtime = Object.freeze({
 
     if (p.seatedId != null) {
       const piece = entityById(state, p.seatedId);
-      if (!alive(piece) || dist(piece.pos, p.socketPos) > SEAT_WU * 1.5) {
+      if (!isAlive(piece) || distXZ(piece.pos, p.socketPos) > SEAT_WU * 1.5) {
         p.seatedId = null;
         p.weldS = 0;
         live.phase = 'stalled';
@@ -212,7 +210,7 @@ export const runtime = Object.freeze({
         // The Custodian clamps the seated part: damp it and hold it on the socket.
         const tx = p.socketPos.x - piece.pos.x, tz = p.socketPos.z - piece.pos.z;
         kick(state, piece, tx * CLAMP_GAIN - (piece.vel?.x || 0), tz * CLAMP_GAIN - (piece.vel?.z || 0), 'custodian_clamp');
-        if (dist(player.pos, p.socketPos) < WORK_CLEAR_WU) {
+        if (distXZ(player.pos, p.socketPos) < WORK_CLEAR_WU) {
           if (!p.clearHinted) {
             p.clearHinted = true;
             d.say(live, 'alert', 'CUSTODIAN: WORK REACH OCCUPIED. WELD HELD.', null, { literal: true });
@@ -226,8 +224,8 @@ export const runtime = Object.freeze({
     }
 
     for (const piece of [genuine, substitute]) {
-      if (!alive(piece)) continue;
-      const dSock = dist(piece.pos, p.socketPos);
+      if (!isAlive(piece)) continue;
+      const dSock = distXZ(piece.pos, p.socketPos);
       if (dSock <= SEAT_WU) {
         if (speedOf(piece) <= SEAT_SPEED) {
           p.seatedId = piece.id;
@@ -270,13 +268,13 @@ export const runtime = Object.freeze({
     if (outcome === 'restored') {
       d.grant(RESTORED_PAY, 'missing_piece:restored');
       d.rep(MACHINE_FACTION, 4, 'missing_piece_restored');
-      if (alive(custodian)) custodian.data.scanLabel = 'CUSTODIAN — REPAIR COMPLETE, SERVICE RESTORED';
+      if (isAlive(custodian)) custodian.data.scanLabel = 'CUSTODIAN — REPAIR COMPLETE, SERVICE RESTORED';
     } else if (outcome === 'patched') {
       d.grant(PATCHED_PAY, 'missing_piece:patched');
       d.rep(MACHINE_FACTION, 2, 'missing_piece_patched');
-      if (alive(custodian)) custodian.data.scanLabel = 'CUSTODIAN — RUNNING ON A CRACKED INSERT (REDUCED OUTPUT)';
+      if (isAlive(custodian)) custodian.data.scanLabel = 'CUSTODIAN — RUNNING ON A CRACKED INSERT (REDUCED OUTPUT)';
     }
-    if (alive(seated) && seated.data) {
+    if (isAlive(seated) && seated.data) {
       seated.data.masslineTetherable = false;
       seated.data.scanLabel = outcome === 'restored' ? 'RIB INSERT — WELDED IN' : 'CRACKED INSERT — WELDED IN, UNDER TOLERANCE';
     }

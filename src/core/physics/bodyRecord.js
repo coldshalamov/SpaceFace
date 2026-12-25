@@ -1,5 +1,7 @@
 // Body record layout and native operations shared by the owner, springs and sleep policy.
-import { bodyTranslation, bodyLinvel } from '../rapierBodyIO.js';
+import { positive } from '../math.js';
+export { positive };
+import { PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_QW, bodyTranslation, bodyLinvel, bodyVelocityAtPoint } from '../rapierBodyIO.js';
 import { occupantGenerationOf } from '../entity.js';
 
 export const SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION = 1;
@@ -14,6 +16,22 @@ export const STEP_SAUCER = 32;
 export const STEP_DEFER_TELEMETRY = 128;
 export const SNAPSHOT_SCALARS = Symbol('snapshotScalars');
 
+// Publish one complete diagnostic sample. Teleports and restores use the
+// same field order as normal step output, even when global coordinates do
+// not round-trip through the current local frame.
+export function stampBodySnapshot(rec, id, x, z, yaw, vx, vz, wy) {
+  const snapshot = rec.snapshot;
+  const pose = snapshot[SNAPSHOT_SCALARS];
+  snapshot.id = id;
+  pose.x = x;
+  pose.z = z;
+  pose.yaw = yaw;
+  pose.vx = vx;
+  pose.vz = vz;
+  pose.wy = wy;
+  snapshot.revision = rec.revision;
+}
+
 export function boundedYawRate(value) {
   return clamp(finite(value), -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
 }
@@ -25,12 +43,15 @@ export function recordBelongsToPriorLife(rec, entity) {
   return currentLife != null && recordedLife != null && currentLife !== recordedLife;
 }
 
-export function resetBodyForces(body) {
-  if (!body) return;
-  // Clearing the user-force accumulators is bookkeeping, not work — the writes that fill
-  // those channels already carry their own wake=true, so the clear never needs to wake a body.
-  if (typeof body.resetForces === 'function') body.resetForces(false);
-  if (typeof body.resetTorques === 'function') body.resetTorques(false);
+// Rapier retains linear and angular user forces independently across solves.
+// Clearing either accumulator is bookkeeping and must not wake a sleeper.
+export const CONTROL_FORCE = 1, CONTROL_TORQUE = 2;
+
+export function resetBodyForces(rec) {
+  const mask = rec._forcesDirty;
+  if (mask & CONTROL_FORCE) rec.body.resetForces?.(false);
+  if (mask & CONTROL_TORQUE) rec.body.resetTorques?.(false);
+  rec._forcesDirty = 0;
 }
 
 export function effectiveMass(rec) {
@@ -40,14 +61,8 @@ export function effectiveMass(rec) {
 }
 
 export function velocityAtPointInto(out, rec, point) {
-  if (rec.body && typeof rec.body.velocityAtPoint === 'function') {
-    const v = rec.body.velocityAtPoint(point);
-    out.x = finite(v.x);
-    out.y = rec.floorBody ? finite(v.y) : 0;
-    out.z = finite(v.z);
-    return out;
-  }
-  const v = bodyLinvel(rec.body);
+  const v = typeof rec.body?.velocityAtPoint === 'function'
+    ? bodyVelocityAtPoint(rec.body, point, out) : bodyLinvel(rec.body, out);
   out.x = finite(v.x);
   out.y = rec.floorBody ? finite(v.y) : 0;
   out.z = finite(v.z);
@@ -56,7 +71,7 @@ export function velocityAtPointInto(out, rec, point) {
 
 export function writeEntityVelFromBody(rec) {
   if (!rec || !rec.body || !rec.entity) return;
-  const v = bodyLinvel(rec.body);
+  const v = bodyLinvel(rec.body, _vecReadScratch);
   const vel = rec.entity.vel || (rec.entity.vel = { x: 0, z: 0 });
   vel.x = finite(v.x);
   vel.z = finite(v.z);
@@ -79,24 +94,32 @@ export function recordTakesOffCentreImpulse(rec) {
 // Foundry: wrecks climbing to y 1270). Take the point at the body's own height: a hit spins it
 // about the vertical exactly as it does in open space; the bounded floor lift is its up-kick.
 const _floorPointScratch = { x: 0, y: 0, z: 0 };
-export function floorBodyPointAtHeight(rec, point) {
+export function floorBodyPointAtHeight(rec, point, height) {
   if (!point || !rec || rec.floorBody !== true || !rec.body) return point;
   _floorPointScratch.x = finite(point.x);
-  _floorPointScratch.y = finite(bodyTranslation(rec.body).y);
+  _floorPointScratch.y = finite(height ?? bodyTranslation(rec.body, _vecReadScratch).y);
   _floorPointScratch.z = finite(point.z);
   return _floorPointScratch;
 }
 
-export function yawFromQuat(q) {
-  return -Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
+function heading(x, y, z, w) {
+  return -Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + z * z));
+}
+
+export function yawFromQuat(q) { return heading(q.x, q.y, q.z, q.w); }
+
+export function yawFromRow(data, o) {
+  return heading(data[o + PLANAR_QX], data[o + PLANAR_QY], data[o + PLANAR_QZ], data[o + PLANAR_QW]);
+}
+
+export function stageYaw(data, o, yaw) {
+  data[o + PLANAR_QX] = data[o + PLANAR_QZ] = 0;
+  data[o + PLANAR_QY] = -Math.sin(yaw / 2);
+  data[o + PLANAR_QW] = Math.cos(yaw / 2);
 }
 
 export function zero3() {
   return { x: 0, y: 0, z: 0 };
-}
-
-export function positive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 export function clamp(value, lo, hi) {
@@ -109,17 +132,10 @@ export function finite(value, fallback = 0) {
 
 export const SANE_MAX_YAW_RATE = 6.0;   // absolute yaw-rate ceiling, above every legit tether clamp
 
+// Keep the read source distinct from any write or hit point being staged.
+// Neither vector can cross a gameplay callback or escape as an observation.
+export const _vecReadScratch = { x: 0, y: 0, z: 0 };
 export const _vecWriteScratch = { x: 0, y: 0, z: 0 };
-export const _quatWriteScratch = { x: 0, y: 0, z: 0, w: 1 };
-export const _quatReadScratch = { x: 0, y: 0, z: 0, w: 1 };
-
-export function quatFromYawInto(yaw, out) {
-  out.x = 0;
-  out.y = -Math.sin(yaw / 2);
-  out.z = 0;
-  out.w = Math.cos(yaw / 2);
-  return out;
-}
 
 export function cachePreStepAngular(rec, x, y, z) {
   if (!rec || rec._preStepAngularCaptureOpen !== true) return;
@@ -132,61 +148,33 @@ export function cachePreStepAngular(rec, x, y, z) {
   rec._preStepAngularValid = true;
 }
 
-export function closePreStepAngular(rec) {
-  if (!rec) return;
-  rec._preStepAngularCaptureOpen = false;
-  rec._preStepAngularValid = false;
-}
-
-export function openPreStepYaw(rec, publishedYaw) {
-  if (!rec) return;
+// Open one sampling interval per active row. Floor motion always reads the
+// complete native attitude. The first solve and a wake also need a fresh yaw.
+export function openPreStepSamples(rec, table, row) {
+  rec._preStepAngularCaptureOpen = true;
+  if (!rec._preStepYawTrusted || rec.floorBody) return;
   rec._preStepYawCaptureOpen = true;
-  rec._preStepYawValid = false;
-  // A sleeping body can be written by a native caller between owner turns. Its mirrored yaw is
-  // therefore never a safe source when the previous turn skipped kinematics or the record was
-  // explicitly marked dirty by an owner-side setRotation/rebind.
-  if (rec._preStepYawDirty === true
-      || rec._preStepYawTrusted !== true
-      || rec._postStepSleepSkip === true
-      || rec._skippedSleepKinematics === true
-      || rec.entity?.physicsSleeping === true) return;
-  const yaw = publishedYaw;
-  if (Number.isFinite(yaw)) {
-    rec._preStepYaw = yaw;
-    rec._preStepYawValid = true;
-  } else {
-    rec._preStepYawDirty = true;
-  }
-}
-
-export function cachePreStepYaw(rec, yaw) {
-  if (!rec || rec._preStepYawCaptureOpen !== true || !Number.isFinite(yaw)) return;
-  // yawFromQuat() has already crossed Rapier's f32 quaternion boundary. Keep its JS value as-is;
-  // Math.fround here would introduce a second quantization and could move fractional headings.
+  if (rec._postStepSleepSkip || rec._skippedSleepKinematics || rec.entity.physicsSleeping === true) return;
+  const yaw = table.kinYaw[row];
+  if (!table.kinKnown(row) || !Number.isFinite(yaw)) return invalidatePreStepYaw(rec);
   rec._preStepYaw = yaw;
   rec._preStepYawValid = true;
-  rec._preStepYawDirty = false;
 }
 
-export function closePreStepYaw(rec) {
+export function closePreStepSamples(rec) {
   if (!rec) return;
-  rec._preStepYawCaptureOpen = false;
-  rec._preStepYawValid = false;
+  rec._preStepAngularCaptureOpen = rec._preStepAngularValid = false;
+  rec._preStepYawCaptureOpen = rec._preStepYawValid = false;
 }
 
 export function invalidatePreStepYaw(rec) {
-  if (!rec) return;
-  rec._preStepYawValid = false;
-  rec._preStepYawTrusted = false;
-  rec._preStepYawDirty = true;
+  if (rec) rec._preStepYawValid = rec._preStepYawTrusted = false;
 }
 
 export function markPreStepYawAuthoritative(rec, yaw) {
   if (!rec || !Number.isFinite(yaw)) return;
   rec._preStepYaw = yaw;
   rec._preStepYawTrusted = true;
-  rec._preStepYawDirty = false;
-  rec._preStepYawValid = false;
 }
 
 export function vector3(source) {

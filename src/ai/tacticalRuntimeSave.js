@@ -17,6 +17,7 @@ const COMPONENTS = Object.freeze({
   combatDoctrine: ['byEntity'],
 });
 const HELD_FIELDS = ['memberCursor', 'lastTick', 'lastResult', 'lastDecisionByEntity', 'entitySquad'];
+const MEMORY_FIELDS = ['self', 'contacts', 'events', 'tick', 'revision'];
 const FRAME_FIELDS = ['frames', 'byEntity', 'lastTick'];
 const COHORT_FIELDS = ['cohorts', 'byEntity', 'lastTick'];
 const CADENCE_FIELDS = ['lastDecisionTick', 'lastOwnershipRefreshTick', 'lastManeuverRequests', 'bodyLaunches'];
@@ -121,35 +122,62 @@ function rebindData(value, bindings) {
 
 // A bounded tree of data records, with explicit representations for Maps/Sets and sentinel
 // clocks. Repeated values are copied; there are no graph references or executable constructors.
-function encode(value, budget = { nodes: 0 }, depth = 0) {
+// Collect the identities rebindData can translate as we copy. Unseen scenery,
+// projectiles and other unrelated lives need no binding or restore receipt.
+function encode(value, budget, depth = 0, field = '') {
   if (++budget.nodes > MAX_NODES || depth > 32) throw new RangeError('Tactical runtime exceeds data bound');
+  // Upper bound the JSON length in the same pass. 32 covers the longest
+  // double or clock token and delimiters (including map pairs). A string
+  // code unit can require six characters when escaped.
+  budget.units += 32;
   if (value === undefined) return { $clock: 'undefined' };
   if (typeof value === 'number' && !Number.isFinite(value)) return { $clock: String(value) };
   if (value == null || typeof value === 'boolean' || typeof value === 'number') return value;
   if (typeof value === 'string') {
     if (value.length > 2048) throw new RangeError('Tactical runtime string exceeds bound');
+    budget.units += 6 * value.length;
     return value;
   }
-  const next = (item) => encode(item, budget, depth + 1);
+  const { ids } = budget;
   if (value instanceof Map) {
     if (value.size > MAX_ITEMS) throw new RangeError('Tactical map exceeds bound');
-    return { $map: [...value].map(([key, item]) => [next(key), next(item)]) };
+    const rows = [];
+    for (const [key, item] of value) {
+      ids.add(key);
+      if (field === 'lastAssignedTargets') ids.add(item);
+      rows.push([encode(key, budget, depth + 1), encode(item, budget, depth + 1)]);
+    }
+    return { $map: rows };
   }
   if (value instanceof Set) {
     if (value.size > MAX_ITEMS) throw new RangeError('Tactical set exceeds bound');
-    return { $set: [...value].map(next) };
+    const rows = [];
+    for (const item of value) {
+      ids.add(item);
+      rows.push(encode(item, budget, depth + 1));
+    }
+    return { $set: rows };
   }
   if (Array.isArray(value)) {
     if (value.length > MAX_ITEMS) throw new RangeError('Tactical list exceeds bound');
-    return value.map(next);
+    const rows = new Array(value.length);
+    for (let i = 0; i < value.length; i++) {
+      if (i in value) rows[i] = encode(value[i], budget, depth + 1);
+      else budget.units += 5; // JSON emits null for a hole.
+    }
+    return rows;
   }
   if (typeof value !== 'object') throw new TypeError('Tactical runtime must contain data only');
   const output = {};
-  for (const [key, item] of Object.entries(value)) {
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw new TypeError('Unsafe tactical key');
     // Commander work buffers are rebuilt per decision; they are not retained planning memory.
     if (key.endsWith('Scratch') || key === 'scratchMembers') continue;
-    output[key] = next(item);
+    budget.units += 6 * key.length;
+    const item = value[key];
+    if (item != null && ID_FIELDS.has(key)) ids.add(item);
+    output[key] = encode(item, budget, depth + 1, key);
   }
   return output;
 }
@@ -190,7 +218,9 @@ function decode(value, budget = { nodes: 0 }, depth = 0) {
 }
 
 function pick(source, fields) {
-  return Object.fromEntries(fields.map((key) => [key, source[key]]));
+  const row = {};
+  for (const key of fields) row[key] = source[key];
+  return row;
 }
 
 function apply(target, source, fields) {
@@ -207,15 +237,21 @@ function validClock(value, tick) {
 
 export function captureTacticalRuntime(brain, state, cadence, pending = null) {
   if (!brain?.lastResult) return null;
-  const actors = [...brain.memory.byEntity];
-  if (actors.length > MAX_ACTORS) return null;
+  if (brain.memory.byEntity.size > MAX_ACTORS) return null;
+  const ids = new Set(), memory = [], perceptionTicks = [];
   let maxContacts = 0;
   try {
-    const memory = actors.map(([id, row]) => {
+    // The first columns of these two tuple lists are also rebased on load.
+    for (const [id, row] of brain.memory.byEntity) {
       maxContacts = Math.max(maxContacts, row.contacts.size);
-      if (row.contacts.size > MAX_CONTACTS || row.events.length > MAX_CONTACTS) throw new RangeError('Tactical sensor memory exceeds bound');
-      return [id, pick(row, ['self', 'contacts', 'events', 'tick', 'revision'])];
-    });
+      if (maxContacts > MAX_CONTACTS || row.events.length > MAX_CONTACTS) return null;
+      ids.add(id);
+      memory.push([id, pick(row, MEMORY_FIELDS)]);
+    }
+    for (const [id, row] of brain.perceptionCache) {
+      ids.add(id);
+      perceptionTicks.push([id, row.tick]);
+    }
     const fighters = captureFighterRows(brain, state, pending);
     if (fighters.length > MAX_ACTORS) return null;
     const runtime = {
@@ -225,18 +261,29 @@ export function captureTacticalRuntime(brain, state, cadence, pending = null) {
       stack: pick(brain, HELD_FIELDS),
       director: brain.director.state,
       memory,
-      perceptionTicks: [...brain.perceptionCache].map(([id, row]) => [id, row.tick]),
+      perceptionTicks,
       components: Object.fromEntries(Object.entries(COMPONENTS).map(([key, fields]) => [key, pick(brain[key], fields)])),
       frames: brain.maneuver.squadFrames ? pick(brain.maneuver.squadFrames, FRAME_FIELDS) : null,
       cohorts: brain.fodderCohorts ? pick(brain.fodderCohorts, COHORT_FIELDS) : null,
     };
+    const budget = { nodes: 0, units: 0, ids };
+    const data = encode(runtime, budget);
+    const bindings = [];
+    for (const id of ids) {
+      const entity = state.entities.get(id);
+      if (!entity || entity.alive === false) continue;
+      if (bindings.length >= MAX_ITEMS) return null;
+      bindings.push({ id, generation: occupantGenerationOf(entity), type: entity.type });
+    }
     const payload = {
       version: VERSION, tick: state.tick, seed: brain.seed,
-      bindings: [...state.entities.values()].filter((entity) => entity.alive !== false)
-        .map((entity) => ({ id: entity.id, generation: occupantGenerationOf(entity), type: entity.type })),
-      actors: actors.length, maxContacts, data: encode(runtime),
+      bindings, actors: memory.length, maxContacts, data: null,
     };
-    return payload.bindings.length <= MAX_ITEMS && JSON.stringify(payload).length <= MAX_BYTES ? payload : null;
+    // Leave serialization of the full tree to the save owner unless this
+    // record is close enough to the cap to need an exact measurement.
+    const fits = budget.units < MAX_BYTES && JSON.stringify(payload).length + budget.units <= MAX_BYTES;
+    payload.data = data;
+    return fits || JSON.stringify(payload).length <= MAX_BYTES ? payload : null;
   } catch { return null; }
 }
 

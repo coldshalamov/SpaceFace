@@ -59,13 +59,12 @@ import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
 import { sellableCargoQty, removeCargo } from './cargo.js';
+import { isPlainObject } from '../core/jsonTree.js';
+import { numberOr, finiteXZ } from '../core/math.js';
 
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
-const distXZ = (a, b) => Math.hypot(num(a && a.x) - num(b && b.x), num(a && a.z) - num(b && b.z));
-const finiteXZ = (v) => Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
+const distXZ = (a, b) => Math.hypot(numberOr(a && a.x) - numberOr(b && b.x), numberOr(a && a.z) - numberOr(b && b.z));
 /** A seat claim must name a real lane slot. A forged or hand-cut stamp past the
  *  end would still pass a Number.isInteger check — and JS shifts are mod-32, so
  *  slot 99 silently aliases bit 3 of the lit record. Reads bound it to -1. */
@@ -240,7 +239,7 @@ function capRows(rows, cap) {
 }
 
 function normalizeAsk(a) {
-  a.postedAt = num(a.postedAt); a.expiresAt = num(a.expiresAt); a.settledAt = num(a.settledAt);
+  a.postedAt = numberOr(a.postedAt); a.expiresAt = numberOr(a.expiresAt); a.settledAt = numberOr(a.settledAt);
   a.state = typeof a.state === 'string' && a.state ? a.state : 'open';
   a.how = a.how == null ? null : String(a.how);
   return a;
@@ -253,18 +252,18 @@ function normalizeAsk(a) {
  * visit re-derives. Anything malformed normalizes or drops.
  */
 export function ensureLamplighterState(state) {
-  if (!isObj(state.lamplighter)) state.lamplighter = {};
+  if (!isPlainObject(state.lamplighter)) state.lamplighter = {};
   const t = state.lamplighter;
   if (!Array.isArray(t.asks)) t.asks = [];
-  t.nextPodAt = num(t.nextPodAt);
-  t.nextWayfarerAt = num(t.nextWayfarerAt);
-  t.nextSnufferAt = num(t.nextSnufferAt);
-  t.cellNextAt = num(t.cellNextAt);
-  t.tendNextAt = num(t.tendNextAt);
+  t.nextPodAt = numberOr(t.nextPodAt);
+  t.nextWayfarerAt = numberOr(t.nextWayfarerAt);
+  t.nextSnufferAt = numberOr(t.nextSnufferAt);
+  t.cellNextAt = numberOr(t.cellNextAt);
+  t.tendNextAt = numberOr(t.tendNextAt);
   // The soured-lead suppression is durable (flags.lamplighter_oilBan for the tank,
   // flags.lamplighter_snufferBan for the bounty) — a session flag would forget the
   // snub across a save boundary and bleed regard again.
-  t.asks = t.asks.filter((a) => isObj(a) && typeof a.id === 'string' && typeof a.kind === 'string');
+  t.asks = t.asks.filter((a) => isPlainObject(a) && typeof a.id === 'string' && typeof a.kind === 'string');
   for (const a of t.asks) normalizeAsk(a);
   capRows(t.asks, ASK_CAP);
   return t;
@@ -292,7 +291,7 @@ function lampOil(flags) {
 
 function lampOilAdd(flags, amt) {
   const cur = lampOil(flags);
-  const next = Math.max(0, Math.min(LAMPLIGHTER_UPKEEP.oilCap, cur + num(amt)));
+  const next = Math.max(0, Math.min(LAMPLIGHTER_UPKEEP.oilCap, cur + numberOr(amt)));
   if (flags) flags.lamplighter_oil = next;
   return next - cur;
 }
@@ -333,7 +332,7 @@ function lampSeq(flags) {
 
 function lampStats(flags) {
   if (!flags) return { planted: 0, guttered: 0, pods: 0, cells: 0, tended: 0, downs: 0, ways: 0, lost: 0 };
-  if (!isObj(flags.lamplighter_stats)) flags.lamplighter_stats = {};
+  if (!isPlainObject(flags.lamplighter_stats)) flags.lamplighter_stats = {};
   const s = flags.lamplighter_stats;
   for (const k of ['planted', 'guttered', 'pods', 'cells', 'tended', 'downs', 'ways', 'lost']) s[k] = intOr(s[k]);
   return s;
@@ -593,20 +592,20 @@ export function createLamplighter() {
      *  across re-entry, replay, or a save boundary. Insertion order evicts. */
     _paidOnce(flags, key) {
       if (!flags) return false;
-      if (!isObj(flags.lamplighter_paid)) flags.lamplighter_paid = {};
+      if (!isPlainObject(flags.lamplighter_paid)) flags.lamplighter_paid = {};
       if (flags.lamplighter_paid[key] != null) return false;
-      flags.lamplighter_paid[key] = num(this.state?.simTime);
+      flags.lamplighter_paid[key] = numberOr(this.state?.simTime);
       const keys = Object.keys(flags.lamplighter_paid);
       for (let i = 0; i < keys.length - PAID_STAMPS_CAP; i++) delete flags.lamplighter_paid[keys[i]];
       return true;
     },
     _grant(state, amount, reason) {
-      const n = Math.round(num(amount));
+      const n = Math.round(numberOr(amount));
       if (!Number.isSafeInteger(n) || n <= 0) return;
       this.bus?.emit('economy:grantCredits', { amount: n, reason });
     },
     _rep(state, delta, reason) {
-      const d = num(delta);
+      const d = numberOr(delta);
       if (!Number.isFinite(d) || d === 0) return;
       this.bus?.emit('faction:repDelta', { factionId: RIM_FACTION, delta: d, reason });
     },
@@ -664,20 +663,20 @@ export function createLamplighter() {
     /** Steer a live dynamic body toward a desired velocity — mass·dv through the
      *  impulse membrane, never a vel write. */
     _steer(state, e, desired) {
-      const mass = num(e && e.mass, 0);
+      const mass = numberOr(e && e.mass, 0);
       if (!e || e.alive === false || !(mass > 0) || !desired) return false;
       const vx = finiteXZ(e.vel) ? e.vel.x : 0;
       const vz = finiteXZ(e.vel) ? e.vel.z : 0;
-      const jx = (num(desired.x) - vx) * mass;
-      const jz = (num(desired.z) - vz) * mass;
+      const jx = (numberOr(desired.x) - vx) * mass;
+      const jz = (numberOr(desired.z) - vz) * mass;
       if (!Number.isFinite(jx) || !Number.isFinite(jz)) return false;
-      return queuePhysicsImpulse(e, { x: jx, z: jz }, { tick: num(state.tick) }) === true;
+      return queuePhysicsImpulse(e, { x: jx, z: jz }, { tick: numberOr(state.tick) }) === true;
     },
     _seek(from, to, speed) {
-      const dx = num(to && to.x) - num(from && from.x);
-      const dz = num(to && to.z) - num(from && from.z);
+      const dx = numberOr(to && to.x) - numberOr(from && from.x);
+      const dz = numberOr(to && to.z) - numberOr(from && from.z);
       const d = Math.hypot(dx, dz) || 1;
-      const s = num(speed);
+      const s = numberOr(speed);
       return { x: (dx / d) * s, z: (dz / d) * s };
     },
     /** The two housekeeping passes that keep the rim honest: materialize a lamp on
@@ -741,8 +740,8 @@ export function createLamplighter() {
     _postAsk(state, t, flags, kind) {
       const id = `ask:${kind}:${lampSeq(flags)}`;
       const ask = {
-        id, kind, postedAt: num(state.simTime),
-        expiresAt: num(state.simTime) + LAMPLIGHTER_WORK.askTtlS, state: 'open',
+        id, kind, postedAt: numberOr(state.simTime),
+        expiresAt: numberOr(state.simTime) + LAMPLIGHTER_WORK.askTtlS, state: 'open',
       };
       t.asks.push(ask);
       const lines = kind === 'oil' ? OIL_ASK_LINES : SNUFFER_ASK_LINES;
@@ -755,7 +754,7 @@ export function createLamplighter() {
     _verifyAsk(state, t, flags, kind, how) {
       const a = this._openAsk(t, kind);
       if (!a) return false;
-      a.state = 'verified'; a.how = how; a.settledAt = num(state.simTime);
+      a.state = 'verified'; a.how = how; a.settledAt = numberOr(state.simTime);
       this._favor(state, flags, `ask_${kind}`, a.id,
         { payCr: LAMPLIGHTER_WORK.verifyPayCr, rep: LAMPLIGHTER_WORK.verifyRep, deed: true });
       this._say(`lamplighter_verified_${a.id}`, this._pick(VERIFY_LINES, lampSeq(flags)), 6);
@@ -765,7 +764,7 @@ export function createLamplighter() {
     _lapseAsks(state, t, flags, cause) {
       for (const a of t.asks) {
         if (!a || a.state !== 'open') continue;
-        a.state = 'lapsed'; a.settledAt = num(state.simTime);
+        a.state = 'lapsed'; a.settledAt = numberOr(state.simTime);
       }
       this._gcClosed(t.asks, LAMPLIGHTER_WORK.askKeep);
     },
@@ -798,12 +797,12 @@ export function createLamplighter() {
         if (!a || a.state !== 'open') continue;
         // A bounty with nothing left to hunt stands down clean — no sour.
         if (a.kind === 'snuffers' && moths === 0) {
-          a.state = 'lapsed'; a.settledAt = num(state.simTime);
+          a.state = 'lapsed'; a.settledAt = numberOr(state.simTime);
           this._say(`lamplighter_lapse_${a.id}`, ASK_LAPSED_LINE, 5);
           continue;
         }
-        if (num(state.simTime) < num(a.expiresAt)) continue;
-        a.state = 'soured'; a.settledAt = num(state.simTime);
+        if (numberOr(state.simTime) < numberOr(a.expiresAt)) continue;
+        a.state = 'soured'; a.settledAt = numberOr(state.simTime);
         if (a.kind === 'oil') flags.lamplighter_oilBan = true; // durable — survives the save
         if (a.kind === 'snuffers') flags.lamplighter_snufferBan = true; // the same durable snub
         if (this._paidOnce(flags, `sour:${a.id}`)) {
@@ -842,7 +841,7 @@ export function createLamplighter() {
         if ((mask & (1 << i)) === 0) continue;
         const lamp = seats.get(i);
         if (!lamp) continue; // a lit seat still materializing burns nothing yet
-        charge[i] = num(charge[i]) - LAMPLIGHTER_UPKEEP.burnPerLampPerS * dt;
+        charge[i] = numberOr(charge[i]) - LAMPLIGHTER_UPKEEP.burnPerLampPerS * dt;
         if (lamp.data) lamp.data.lampCharge = Math.max(0, charge[i]); // scanner readout
         if (charge[i] <= 0) this._gutterSlot(state, t, flags, i, 'burned');
       }
@@ -859,9 +858,9 @@ export function createLamplighter() {
       const pods = this._ambient('lamplighterOil');
       if (lampOil(flags) <= LAMPLIGHTER_UPKEEP.oilCap * LAMPLIGHTER_UPKEEP.podBelowFrac
           && pods.length < LAMPLIGHTER_UPKEEP.podCap
-          && num(state.simTime) >= num(t.nextPodAt)) {
+          && numberOr(state.simTime) >= numberOr(t.nextPodAt)) {
         const n = lampSeq(flags);
-        t.nextPodAt = num(state.simTime) + LAMPLIGHTER_UPKEEP.podPeriodS
+        t.nextPodAt = numberOr(state.simTime) + LAMPLIGHTER_UPKEEP.podPeriodS
           + frac('lamp-pod-gap', n) * LAMPLIGHTER_UPKEEP.podJitterS;
         const pod = this.helpers.spawnEntity ? this.helpers.spawnEntity(lamplighterOilPodSpec(n)) : null;
         if (pod) {
@@ -872,13 +871,13 @@ export function createLamplighter() {
       // The lit route: wayfarers come down the lane while any lamp stands.
       const ways = this._ambient('lamplighterWayfarer');
       if (lit >= LAMPLIGHTER_TRAFFIC.litMin && ways.length < LAMPLIGHTER_TRAFFIC.cap
-          && num(state.simTime) >= num(t.nextWayfarerAt)) {
+          && numberOr(state.simTime) >= numberOr(t.nextWayfarerAt)) {
         let topLit = -1;
         for (let i = LAMPLIGHTER.slotCount - 1; i >= 0; i -= 1) {
           if ((mask & (1 << i)) !== 0) { topLit = i; break; }
         }
         const n = lampSeq(flags);
-        t.nextWayfarerAt = num(state.simTime) + LAMPLIGHTER_TRAFFIC.basePeriodS / Math.max(1, lit)
+        t.nextWayfarerAt = numberOr(state.simTime) + LAMPLIGHTER_TRAFFIC.basePeriodS / Math.max(1, lit)
           + frac('lamp-way-gap', n) * LAMPLIGHTER_TRAFFIC.jitterS;
         const w = this.helpers.spawnEntity
           ? this.helpers.spawnEntity(lamplighterWayfarerSpec(topLit, n)) : null;
@@ -891,9 +890,9 @@ export function createLamplighter() {
       // The dark pushes back: snuffers hunt the light past the threshold.
       const snuffs = this._ambient('lamplighterSnuffer');
       if (lit >= LAMPLIGHTER_SNUFFERS.litMin && snuffs.length < LAMPLIGHTER_SNUFFERS.cap
-          && num(state.simTime) >= num(t.nextSnufferAt)) {
+          && numberOr(state.simTime) >= numberOr(t.nextSnufferAt)) {
         const n = lampSeq(flags);
-        t.nextSnufferAt = num(state.simTime)
+        t.nextSnufferAt = numberOr(state.simTime)
           + LAMPLIGHTER_SNUFFERS.periodS / Math.max(1, lit - LAMPLIGHTER_SNUFFERS.litMin + 1)
           + frac('lamp-snuf-gap', n) * LAMPLIGHTER_SNUFFERS.jitterS;
         const e = this.helpers.spawnEntity ? this.helpers.spawnEntity(lamplighterSnufferSpec(n)) : null;
@@ -943,7 +942,7 @@ export function createLamplighter() {
       let target = null, best = Infinity;
       for (const lamp of seats.values()) {
         if (!lamp || lamp.alive === false) continue; // a stale seat map can hold a corpse
-        const dx = num(lamp.pos.x) - num(e.pos.x), dz = num(lamp.pos.z) - num(e.pos.z);
+        const dx = numberOr(lamp.pos.x) - numberOr(e.pos.x), dz = numberOr(lamp.pos.z) - numberOr(e.pos.z);
         const d2 = dx * dx + dz * dz;
         if (d2 < best) { best = d2; target = lamp; }
       }
@@ -963,10 +962,10 @@ export function createLamplighter() {
       this._steer(state, e, { x: 0, z: 0 }); // latched: damp against the lamp
       if (slot < 0) return;
       const charge = lampCharges(flags);
-      charge[slot] = num(charge[slot]) - LAMPLIGHTER_SNUFFERS.siphonPerS * dt;
+      charge[slot] = numberOr(charge[slot]) - LAMPLIGHTER_SNUFFERS.siphonPerS * dt;
       if (target.data) target.data.lampCharge = Math.max(0, charge[slot]);
-      if (num(state.simTime) >= num(ed.lampSipAt, -Infinity)) {
-        ed.lampSipAt = num(state.simTime) + LAMPLIGHTER_SNUFFERS.siphonBeatS;
+      if (numberOr(state.simTime) >= numberOr(ed.lampSipAt, -Infinity)) {
+        ed.lampSipAt = numberOr(state.simTime) + LAMPLIGHTER_SNUFFERS.siphonBeatS;
       }
       if (charge[slot] <= 0) this._gutterSlot(state, t, flags, slot, 'siphoned');
     },
@@ -976,7 +975,7 @@ export function createLamplighter() {
      *  fixture without a hold simply sells nothing. */
     _takeCell(state) {
       const cargo = state && state.player && state.player.cargo;
-      if (!isObj(cargo) || !isObj(cargo.items)) return 0;
+      if (!isPlainObject(cargo) || !isPlainObject(cargo.items)) return 0;
       if (sellableCargoQty(state, FUEL_CELL) < 1) return 0;
       return removeCargo(state, FUEL_CELL, 1);
     },
@@ -987,13 +986,13 @@ export function createLamplighter() {
       if (!player || player.alive === false || !finiteXZ(player.pos)) return;
       // The purse stays shut while a name sits in the dark column — no fuel, no tips.
       if (this._spurned(flags)) return;
-      const playerR = num(player.radius);
+      const playerR = numberOr(player.radius);
       // Parked in the arm ring: the machine draws a cell a beat and pays for it.
-      if (num(state.simTime) >= num(t.cellNextAt)
+      if (numberOr(state.simTime) >= numberOr(t.cellNextAt)
           && distXZ(player.pos, robot.pos) <= LAMPLIGHTER.armRadius + playerR
           && lampOil(flags) <= LAMPLIGHTER_UPKEEP.oilCap - 1
           && this._takeCell(state) > 0) {
-        t.cellNextAt = num(state.simTime) + LAMPLIGHTER_UPKEEP.cellBeatS;
+        t.cellNextAt = numberOr(state.simTime) + LAMPLIGHTER_UPKEEP.cellBeatS;
         lampOilAdd(flags, LAMPLIGHTER_UPKEEP.cellOilEach);
         const stats = lampStats(flags); stats.cells += 1;
         const deed = stats.cells % LAMPLIGHTER_UPKEEP.cellsPerDeed === 0;
@@ -1003,14 +1002,14 @@ export function createLamplighter() {
         this._verifyAsk(state, t, flags, 'oil', 'cells');
       }
       // Beside a low lamp: a cell straight to the wick, on the same beat.
-      if (num(state.simTime) < num(t.tendNextAt)) return;
+      if (numberOr(state.simTime) < numberOr(t.tendNextAt)) return;
       const charge = lampCharges(flags);
       const seats = this._lampsBySlot();
       for (const [slot, lamp] of seats) {
         if (charge[slot] >= LAMPLIGHTER_UPKEEP.chargePerLamp * LAMPLIGHTER_TEND.lowFrac) continue;
         if (distXZ(player.pos, lamp.pos) > LAMPLIGHTER_TEND.tendR + playerR) continue;
         if (this._takeCell(state) <= 0) break;
-        t.tendNextAt = num(state.simTime) + LAMPLIGHTER_TEND.tendBeatS;
+        t.tendNextAt = numberOr(state.simTime) + LAMPLIGHTER_TEND.tendBeatS;
         charge[slot] = Math.min(LAMPLIGHTER_UPKEEP.chargePerLamp,
           charge[slot] + LAMPLIGHTER_TEND.cellLampCharge);
         const stats = lampStats(flags); stats.tended += 1;

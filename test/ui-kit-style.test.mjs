@@ -33,6 +33,16 @@ test('ensureStyle injects a sheet once per document and never duplicates its id'
   assert.equal(byId.get('sf-one').textContent, '.one{}');
 });
 
+test('a sheet factory only runs when the document needs its first copy', () => {
+  const { doc } = fakeDocument();
+  let builds = 0;
+  const build = () => { builds++; return '.station{}'; };
+  assert.equal(ensureStyle(null, 'station', build), null);
+  assert.equal(ensureStyle(doc, 'station', build).textContent, '.station{}');
+  assert.equal(ensureStyle(doc, 'station', build), null);
+  assert.equal(builds, 1);
+});
+
 test('ensureStyle is inert without a head or a document (worker-safe)', () => {
   assert.equal(ensureStyle(null, 'sf-none', '.x{}'), null);
   assert.equal(ensureStyle({}, 'sf-none', '.x{}'), null);

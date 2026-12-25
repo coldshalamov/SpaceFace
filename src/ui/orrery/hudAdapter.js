@@ -11,16 +11,17 @@
 //   boost               p.boost.energy / p.boost.max · p.flags.boosting (the afterburner is burning)
 //   drift               atan2(vel) − p.rot                 (same frame as playerDefeat.impactDirection)
 //   ordnance            readRailModel(state, simTime)     (slots 1..9, states ready/armed/cooling/…)
-//   tether              masslineInstrumentReadout(tether) + the attached body's mass — for a
+//   tether              masslineInstrumentLoad(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
+import { finite } from '../../core/math.js';
 import { ensureStyle } from '../kit/style.js';
 import { pluralWord } from '../numberFormat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
 import { controlPrompt, telekinesisPrompt } from '../controlPrompts.js';
-import { createArsenalPresentation, readArsenalBindings } from '../../data/arsenalPresentation.js';
-import { masslineEnvelopeReading, masslineInstrumentReadout } from '../hudAttention.js';
+import { arsenalUnboundHint, travelWords } from '../../data/arsenalWords.js';
+import { masslineEnvelopeReading, masslineInstrumentVisible, masslineInstrumentLoad } from '../hudAttention.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { fightGlassOn } from '../fightGlass.js';
@@ -29,7 +30,7 @@ import { SWARM_TEACH_MECHANIC } from '../../data/swarmTeaching.js';
 import { bindToolDiscoveries, loadCrucibleMeta } from '../../systems/survivalRecords.js';
 import { SWARM_TOOL_ROUNDS, swarmToolShown } from '../../data/pilotRecord.js';
 import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCustody.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
 import { displayedPlayerLine } from '../../core/inputCapture.js';
@@ -46,7 +47,6 @@ import { digitIndex, getPromptDeck } from '../promptDeck.js';
 // adapter chain in); re-exported here so the read adapter supplies it, per the brief.
 export { championNameplateFor, liveChampionNameplate } from '../hudBrackets.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
 // The six flight powers: one name per power everywhere on the flight HUD.
 const GROUP_NAME = Object.freeze({ TELEKINESIS: 'Telekinesis', PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', ROPE: 'Rope' });
@@ -57,7 +57,9 @@ const GROUP_POWER = Object.freeze({ TELEKINESIS: 'telekinesis', PULL: 'pull', SH
 const SLOT_ICON = Object.freeze({ munitions: 'munitions', blast: 'fire', tether: 'line', seed: 'seed', well: 'well', repel: 'repel', cone: 'cone', skim: 'skim', weapon: 'munitions' });
 const SLOT_ARSENAL = Object.freeze({ 0: 'power_travel_burn', 1: 'field_well_standard', 2: 'field_repulsor_standard',
   3: 'field_seed_standard', 4: 'power_charge', 5: 'field_cone_standard', 6: 'power_massline' });
-const PRESENTED_ID = Object.freeze({ 0: 'travel', 1: 'pull', 2: 'shove', 3: 'pin', 4: 'bomb', 5: 'rig', 6: 'line' });
+const travel = travelWords();
+const TRAVEL_SUMMARY = travel.sentence.match(/^.*?[.!?](?=\s+[A-Z]|$)/)?.[0] || travel.sentence;
+const TRAVEL_TITLE = `${travel.name} · ${travel.verb}`;
 const VERB_TO_SLOT = Object.freeze({
   travel: 0, travelBurn: 0,
   pull: 1, deployWell: 1,
@@ -117,7 +119,7 @@ export function consumePowerCaption(state, slotIndex, { profile = null } = {}) {
 /** The rail's slots grouped by band, each with a stable id (its rail index) and its live key label. */
 export function buildOrdnanceGroups(bindings) {
   const labels = resolveSlotLabels(bindings);
-  const keys = resolveSlotKeys(bindings);
+  const keys = resolveSlotKeys(bindings, labels);
   const groups = [];
   const byName = new Map();
   for (const slot of ALL_SLOTS) {
@@ -168,18 +170,10 @@ function readClusterBindings(state) {
   return bindings;
 }
 
-// One presentation reader per game state: its static part (text, glyphs, key labels) is cached on the
-// fitting / mode / binding signature, so the slow HUD clock only recomputes readiness.
-const PRESENTATION = new WeakMap();
-function presentationFor(state) {
-  let reader = PRESENTATION.get(state);
-  if (!reader) { reader = createArsenalPresentation(); PRESENTATION.set(state, reader); }
-  return reader;
-}
-
-/** The words under a socket: what it does now, its most relevant limit, and any hint (cycle key, denial). */
-function presentedDescription(pe) {
-  return [pe.sentence, pe.limits[0], ...(pe.hints || [])].filter(Boolean).join(' ');
+// A partial binding override inherits the pilot's own table for missing actions.
+function unboundHint(state, bindings, slot) {
+  const codes = Object.hasOwn(bindings, slot.action) ? bindings[slot.action] : resolveActionCodes(state, slot.action);
+  return (Array.isArray(codes) ? codes.some(Boolean) : codes) ? '' : arsenalUnboundHint(slot.action, slot.name);
 }
 
 function availableCodes(codes, claimedDigits) {
@@ -188,7 +182,6 @@ function availableCodes(codes, claimedDigits) {
 }
 
 function activeLineControlHint(state, claimedDigits, device) {
-  if (!displayedPlayerLine(state)) return '';
   if (device === 'touch') return 'Slide Rope up to reel in · Down to pay out · Tap Rope to let go';
   if (device === 'gamepad') {
     const key = controlPrompt('tether', device, state);
@@ -260,24 +253,20 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     ? Object.fromEntries(Object.entries(bindings).map(([action, codes]) => [action, availableCodes(codes, claimedDigits)]))
     : bindings;
   const labels = device === 'kbm' ? resolveSlotLabels(displayBindings) : null;
-  const keys = device === 'kbm' ? resolveSlotKeys(displayBindings) : null;
+  const keys = device === 'kbm' ? resolveSlotKeys(displayBindings, labels) : null;
   const held = options.held !== undefined ? options.held : heldPower(state);
   const firingUntil = options.firingUntil;
   const nowWall = options.nowWall || (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
   const acts = state && state.input && state.input.actions;
-  // The presentation reads the same remappable binding table; a caller's override wins per action.
-  const presented = presentationFor(state).read(state, {
-    rail, nowS, bindings: { ...readArsenalBindings(state), ...displayBindings },
-    // the owner's latest refusal ("Too big to take whole"), quoted while it still explains the dead net
-    denial: currentDenial(options.denial, Number(state && state.tick)),
-  });
+  // All live stock and readiness are already on the rail. Only the collector's
+  // refusal reaches a flight socket. The Gyre belongs to the context wheel.
+  const denial = currentDenial(options.denial, Number(state?.tick));
   const out = {};
   out[String(TK_SLOT_INDEX)] = readTelekinesisEntry(state, device);
   for (const slot of RAIL_SLOTS) {
     // S5: the Swarm bar is six icons — the five powers and the Line; travel stays off it.
     if (!swarmRailSlotAllowed(state, slot.index)) continue;
     const r = rail[slot.index] || {};
-    const pe = presented.entries[PRESENTED_ID[slot.index]];
     const copy = FLIGHT_POWER_COPY[slot.index] || null;
     const st = RAIL_STATE[r.state] || 'ready';
     const isBomb = slot.index === BOMB_SLOT_INDEX;
@@ -334,25 +323,20 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       } else {
         entry.label = slot.action === 'tether' ? r.name : copy.name;
       }
-    } else if (pe && slot.index >= 1) {
-      entry.label = pe.label;
     }
 
     if (Number.isFinite(r.stock)) entry.count = r.stock;
-    else if (pe && pe.charges && Number.isFinite(pe.charges.count)) entry.count = pe.charges.count;
+    else if (isBomb && Array.isArray(state?.bombs?.rack?.cells)) entry.count = 0;
     else {
       const count = /×(\d+)/.exec(String(r.name || ''));
       if (count) entry.count = Number(count[1]);
     }
 
-    const cleanWhy = (st !== 'ready' && st !== 'armed') ? (r.why || '') : (pe?.denial?.text || '');
+    const cleanWhy = st !== 'ready' && st !== 'armed' ? (r.why || '')
+      : slot.action === 'pull' && denial?.tool === 'collector' ? denial.text || '' : '';
     const tipKeyLine = slot.index === 6 ? entry.key : keys?.[slot.index] || entry.key;
     if (copy) {
-      // An unbound socket has no keycap to aim at; surface the presentation's bind guidance on the
-      // reason line so the tip still tells the player where the key is set.
-      const bindHint = !tipKeyLine && pe
-        ? ((pe.hints || []).find((h) => /^Bind /.test(h)) || '')
-        : '';
+      const bindHint = !tipKeyLine && !cleanWhy ? unboundHint(state, displayBindings, slot) : '';
       const caption = slot.action === 'tether' ? r.description : copy.caption;
       entry.tip = railSlotTip({
         name: entry.label,
@@ -360,30 +344,18 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
         description: caption,
         why: cleanWhy || bindHint,
       });
-      if (slot.action === 'tether') {
+      if (slot.action === 'tether' && r.running) {
         const hint = activeLineControlHint(state, claimedDigits, device);
         if (hint) entry.tip += `\n${hint}`;
       }
       entry.briefTip = [entry.key ? `${entry.label} · ${entry.key}` : entry.label, caption].filter(Boolean).join('\n');
     } else {
-      entry.tip = pe && slot.index !== 0
-        ? railSlotTip({
-          name: pe.label, keys: tipKeyLine,
-          description: presentedDescription(pe),
-          why: [r.why, pe.denial && pe.denial.text].filter(Boolean).join(' — '),
-        })
-        : railSlotTip({
-          name: r.name || slot.name,
-          keys: tipKeyLine,
-          description: r.description || slotDescription(slot.index),
-          why: r.why || '',
-        });
-      const title = pe?.label || r.name || slot.name;
-      const binding = entry.key;
-      const description = pe?.sentence || r.description || slotDescription(slot.index);
-      const summary = pe?.denial?.text || (st !== 'ready' && st !== 'armed' ? r.why : '')
-        || description.match(/^.*?[.!?](?=\s+[A-Z]|$)/)?.[0] || description;
-      entry.briefTip = [binding ? `${title} · ${binding}` : title, summary].filter(Boolean).join('\n');
+      // Only the travel socket uses the longer arsenal sentence.
+      entry.tip = railSlotTip({
+        name: slot.name, keys: tipKeyLine, description: slot.description, why: r.why || '',
+      });
+      const summary = cleanWhy || TRAVEL_SUMMARY;
+      entry.briefTip = [entry.key ? `${TRAVEL_TITLE} · ${entry.key}` : TRAVEL_TITLE, summary].filter(Boolean).join('\n');
     }
     if (claimedDigits?.length && !kbLabel && bindings[slot.action]?.length && slot.index !== 6) {
       const notice = 'Use this button while the number key answers the call.';
@@ -401,19 +373,78 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
   return out;
 }
 
-function finite(n, d = 0) { return Number.isFinite(n) ? n : d; }
-
 /** The travel drive as the sim publishes it, or null when the drive axis is off. */
 function travelDriveOf(state) {
   const drive = state && state.input ? state.input.travelDrive : null;
   return drive && typeof drive === 'object' ? drive : null;
 }
 
-/** The Cluster's model. Only the caller's tracker is updated. Player gun heat no longer
- *  exists (Wave B, fh2-refvid-01), so the model carries no heat reading to display empty. */
+// A measured load is for the Adventure gauge and the public read model. Swarm
+// paints only live strain, so it need not resolve a payload or a contract slip.
+function readPayload(model, state, p, tether) {
+  // tether.attachmentId is an attachment identity (`att_000001`), never an entity id —
+  // the body it names lives in the attachment ledger. tether.targetId/payloadId are
+  // already entity ids, so they resolve directly as the fallback.
+  const ledger = state.combat && state.combat.attachments && state.combat.attachments.byId;
+  const attachment = tether.attachmentId != null && ledger ? ledger[String(tether.attachmentId)] : null;
+  const attachedId = attachment && attachment.targetId != null
+    ? attachment.targetId
+    : (tether.targetId ?? tether.payloadId);
+  const body = attachedId != null && state.entities && typeof state.entities.get === 'function' ? state.entities.get(attachedId) : null;
+  let mass = physicalMassT(body);
+  const decl = mass != null ? massDeclarationForTarget(state, body) : null;
+  if (decl) {
+    // The rope is a scale: for a declared manifest the only honest tonnage is the
+    // measurement the loaded line earned — the durable slip is the record of it, and
+    // the live telemetry projection mirrors the same slipId while the latch holds.
+    // Before the dwell completes the readout is honestly unknown; the body's hidden
+    // stamp and the manifest's claim are both kept off the glass.
+    mass = null;
+    const slipId = `mass-slip:${decl.sourceOfferId}:${decl.targetSlot}`;
+    const slips = state.economyContracts && state.economyContracts.massScale
+      ? state.economyContracts.massScale.slips : null;
+    const slip = slips && slips[slipId];
+    const slipMass = slip && Number(slip.measuredMassT);
+    const mw = state.player?.masslineTelemetry?.massWeighing;
+    const mwMass = mw && mw.slipId === slipId && mw.targetId === body.id
+      ? Number(mw.measuredMassT) : NaN;
+    if (Number.isFinite(slipMass) && slipMass > 0) mass = slipMass;
+    else if (Number.isFinite(mwMass) && mwMass > 0) mass = mwMass;
+  }
+  const shownMass = mass != null && mass > 0 ? Math.round(mass) : null;
+  model.mass = shownMass;
+  model.weight = lineWeightWord(shownMass, lineBodyMassT(p), !decl && lineBodyFixed(body));
+}
+
+// The mounted cluster reuses its own record. Never retain sim-owned rows in a
+// snapshot cache: the worker mirror can update any of these inputs in place.
+function fillCluster(model, state, p, ordnance, tether, full) {
+  const drive = travelDriveOf(state);
+  model.hull = finite(p.hull);
+  model.hullMax = finite(p.hullMax, 1);
+  model.shield = finite(p.shield);
+  model.shieldMax = finite(p.shieldMax, 0);
+  model.line = state?.lineProgression || null;
+  model.boost = boostReady(p.boost);
+  model.boosting = !!p.flags?.boosting;
+  model.driveActive = drive?.state === 'spooling' || drive?.state === 'engaged';
+  model.quietTelemetry = model.swarm = isSwarmGlass(state);
+  model.ordnance = ordnance;
+  if (!masslineInstrumentVisible(tether)) {
+    model.tether = null;
+    return;
+  }
+  const payload = model.tether ??= { state: 'Payload' };
+  payload.strain = masslineInstrumentLoad(tether);
+  payload.limit = masslineEnvelopeReading(tether);
+  payload.nearLimit = payload.limit >= LINE_ENVELOPE.warnRatio;
+  if (full || !model.swarm) readPayload(payload, state, p, tether);
+  else payload.mass = payload.weight = null;
+}
+
+/** Full snapshot for settings and other readers. Live flight only needs the gauges above. */
 export function readClusterModel(state, p, { tracker = null, ordnance = null, bindings = null } = {}) {
   if (!p) return null;
-  const drive = travelDriveOf(state);
   const vx = finite(p.vel && p.vel.x);
   const vz = finite(p.vel && p.vel.z);
   const speed = Math.hypot(vx, vz);
@@ -424,74 +455,13 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     while (rel <= -180) rel += 360;
     drift = rel;
   }
-  const player = (state && state.player) || {};
-  const tether = displayedPlayerLine(state);
-  const ml = masslineInstrumentReadout(tether);
-  let tetherModel = null;
-  if (ml) {
-    // tether.attachmentId is an attachment identity (`att_000001`), never an entity id —
-    // the body it names lives in the attachment ledger. tether.targetId/payloadId are
-    // already entity ids, so they resolve directly as the fallback.
-    const ledger = state.combat && state.combat.attachments && state.combat.attachments.byId;
-    const attachment = tether.attachmentId != null && ledger ? ledger[String(tether.attachmentId)] : null;
-    const attachedId = attachment && attachment.targetId != null
-      ? attachment.targetId
-      : (tether.targetId ?? tether.payloadId);
-    const body = attachedId != null && state.entities && typeof state.entities.get === 'function' ? state.entities.get(attachedId) : null;
-    let mass = physicalMassT(body);
-    const decl = mass != null ? massDeclarationForTarget(state, body) : null;
-    if (decl) {
-      // The rope is a scale: for a declared manifest the only honest tonnage is the
-      // measurement the loaded line earned — the durable slip is the record of it, and
-      // the live telemetry projection mirrors the same slipId while the latch holds.
-      // Before the dwell completes the readout is honestly unknown; the body's hidden
-      // stamp and the manifest's claim are both kept off the glass.
-      mass = null;
-      const slipId = `mass-slip:${decl.sourceOfferId}:${decl.targetSlot}`;
-      const slips = state.economyContracts && state.economyContracts.massScale
-        ? state.economyContracts.massScale.slips : null;
-      const slip = slips && slips[slipId];
-      const slipMass = slip && Number(slip.measuredMassT);
-      const mw = player.masslineTelemetry && player.masslineTelemetry.massWeighing;
-      const mwMass = mw && mw.slipId === slipId && mw.targetId === body.id
-        ? Number(mw.measuredMassT) : NaN;
-      if (Number.isFinite(slipMass) && slipMass > 0) mass = slipMass;
-      else if (Number.isFinite(mwMass) && mwMass > 0) mass = mwMass;
-    }
-    const shownMass = mass != null && mass > 0 ? Math.round(mass) : null;
-    // `strain` is the working load; `limit` is the share of the rating the line parts at. Both the
-    // rope ring and this gauge call it near where the rope itself sings (LINE_ENVELOPE.warnRatio).
-    const limit = masslineEnvelopeReading(tether);
-    tetherModel = {
-      state: 'Payload',
-      mass: shownMass,
-      strain: ml.load,
-      limit,
-      nearLimit: limit >= LINE_ENVELOPE.warnRatio,
-      // One plain word. A declared load stays blank until the rope has actually weighed it.
-      weight: lineWeightWord(shownMass, lineBodyMassT(p), !decl && lineBodyFixed(body)),
-    };
-  }
-  return {
-    hull: finite(p.hull), hullMax: finite(p.hullMax, 1),
-    shield: finite(p.shield), shieldMax: finite(p.shieldMax, 0),
+  const model = {
     armor: finite(p.armorHp), armorMax: finite(p.armorMax, 0),
     energy: finite(p.cap), energyMax: finite(p.capMax, 0),
-    // Field Hardware: progress is the Line Ratchet's teeth, wound from the progression owner's bag
-    // (systems/lineProgression.js; the worker view mirrors it). The ratchet reads it, never writes it.
-    line: (state && state.lineProgression) || null,
-    boost: boostReady(p.boost),
-    boosting: !!(p.flags && p.flags.boosting),
-    // burning, not recovering: the ratchet's DRIVE tag belongs to a spooling or engaged drive only
-    driveActive: !!(drive && (drive.state === 'spooling' || drive.state === 'engaged')),
     speed, drift,
-    // Swarm hides the weight word. Adventure (and a docked or mapped cluster) may show Light
-    // or Heavy. Tonnes and strain percent are not part of this readout.
-    quietTelemetry: isSwarmGlass(state),
-    swarm: isSwarmGlass(state),
-    ordnance: ordnance || readOrdnanceModel(state, tracker, bindings),
-    tether: tetherModel,
   };
+  fillCluster(model, state, p, ordnance || readOrdnanceModel(state, tracker, bindings), displayedPlayerLine(state), true);
+  return model;
 }
 
 /** The boost still to be had, 0-1. A hull with a burner runs it down while lit and winds it back while it cools. */
@@ -617,12 +587,16 @@ export function unseenToolSlots(wave, seen, met, unmet = new Set()) {
   return unmet;
 }
 
+function moreKey(state) {
+  const device = state?.input?.promptDevice || getPromptDevice();
+  return device === 'touch' ? 'TAP' : device === 'gamepad'
+    ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(state, 'contextWheel') || 'Q';
+}
+
 export function readFlightDisplay(state, player, ordnance, root) {
   const model = readClusterModel(state, player, { ordnance });
   if (!model) return null;
-  const device = state?.input?.promptDevice || getPromptDevice();
-  model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
-    ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(state, 'contextWheel') || 'Q';
+  model.moreKey = moreKey(state);
   if (fightGlassOn(state, root)) model.speed = null;
   return model;
 }
@@ -665,7 +639,8 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
     cluster.rebase();
     return 1; // longer than any trail: hullIntegrity settles instead of replaying a stale hit
   };
-  let lastActiveSig = '';
+  const model = {};
+  let lastPhase, lastDevice, lastHeld, lastLineHeld, lastHooked;
   // First-use power caption strip: 2.5 s one-shot timer (no rAF loop).
   let activeCaption = null;
   let captionUntilWall = 0;
@@ -811,7 +786,11 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   // The game time the soonest cooldown on the glass ends: its socket reads ready on that frame
   // instead of waiting for the next slow pass.
   let nextReadyAt = Infinity;
-  const noteNextReady = () => {
+  const refreshOrdnance = (liveState, held, nowWall, claimedDigits) => {
+    ordnance = readOrdnanceModel(liveState, tracker, undefined,
+      { unmet: readUnmet(liveState), denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
+    lastOrdnanceWall = nowWall;
+    lastClaimedDigits = claimedDigits;
     nextReadyAt = Infinity;
     for (const id in ordnance) {
       const at = ordnance[id].readyAt;
@@ -881,13 +860,13 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       }
 
       let firingExpired = false;
-      for (const [idx, until] of firingUntil.entries()) {
+      if (firingUntil.size) for (const [idx, until] of firingUntil) {
         if (nowWall >= until) {
           firingUntil.delete(idx);
           firingExpired = true;
         }
       }
-      for (const [idx, until] of refusedUntil) {
+      if (refusedUntil.size) for (const [idx, until] of refusedUntil) {
         if (liveState.simTime >= until) {
           refusedUntil.delete(idx);
           firingExpired = true;
@@ -895,50 +874,53 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       }
 
       const lineHeld = acts?.massline?.held === true || acts?.massline?.source != null;
-      const activeSig = `${liveState.player?.telekinesis?.phase || ''}|${liveState.input?.promptDevice || ''}|${held || ''}|${lineHeld}|${!!displayedPlayerLine(liveState)}`;
-      const activeChanged = activeSig !== lastActiveSig;
-      lastActiveSig = activeSig;
+      const tether = displayedPlayerLine(liveState);
+      const phase = liveState.player?.telekinesis?.phase || '';
+      const device = liveState.input?.promptDevice || '';
+      const activeChanged = phase !== lastPhase || device !== lastDevice || held !== lastHeld
+        || lineHeld !== lastLineHeld || !!tether !== lastHooked;
+      lastPhase = phase;
+      lastDevice = device;
+      lastHeld = held;
+      lastLineHeld = lineHeld;
+      lastHooked = !!tether;
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
 
       const liveDue = (firingUntil.size > 0 || held != null) && nowWall - lastOrdnanceWall >= ORDNANCE_LIVE_MS;
       if (slow || !ordnance || activeChanged || firingEdge || firingExpired || liveDue || lastWave !== teachingWave(liveState)
         || claimedDigits !== lastClaimedDigits || liveState.simTime >= nextReadyAt) {
-        ordnance = readOrdnanceModel(liveState, tracker, undefined,
-          { unmet: readUnmet(liveState), denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
-        noteNextReady();
-        lastOrdnanceWall = nowWall;
-        lastClaimedDigits = claimedDigits;
+        refreshOrdnance(liveState, held, nowWall, claimedDigits);
       }
-      const model = readFlightDisplay(liveState, p, ordnance, root);
-      if (model) {
-        model.simTime = liveState.simTime;
-        if (painted !== ordnance) {
-          if (painted && lastWave !== null) {
-            for (const id of arrivalSlots) {
-              const entry = ordnance[id];
-              if (!entry || entry.hidden) continue;
-              const prior = painted[id];
-              const at = prior?.hidden ? model.simTime : prior?.arrivedAt;
-              if (at != null && model.simTime < at + .2) {
-                entry.arrivedAt = at;
-                arrivingUntil = Math.max(arrivingUntil, at + .2);
-              }
+      fillCluster(model, liveState, p, ordnance, tether, false);
+      model.speed = fightGlassOn(liveState, root) ? null : Math.hypot(finite(p.vel?.x), finite(p.vel?.z));
+      model.moreKey = moreKey(liveState);
+      model.simTime = liveState.simTime;
+      if (painted !== ordnance) {
+        if (painted && lastWave !== null) {
+          for (const id of arrivalSlots) {
+            const entry = ordnance[id];
+            if (!entry || entry.hidden) continue;
+            const prior = painted[id];
+            const at = prior?.hidden ? model.simTime : prior?.arrivedAt;
+            if (at != null && model.simTime < at + .2) {
+              entry.arrivedAt = at;
+              arrivingUntil = Math.max(arrivingUntil, at + .2);
             }
           }
-          painted = ordnance;
         }
-        model.arrivalLive = arrivingUntil !== -Infinity;
-        if (model.simTime >= arrivingUntil) arrivingUntil = -Infinity;
-        model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
-        model.struck = liveState.simTime - struckAt < STRUCK_S ? struck : 0;
-        cluster.update(model, p, step, motionReduced, flashReduced);
-        if (document.documentElement?.dataset?.sfMobileFlight === '1') {
-          if (!touch || touch.root.isConnected === false) {
-            touch?.dispose();
-            touch = bindTouchInstruments(document.getElementById('sf-touch-overlay'));
-          }
-          touch?.update(model, motionReduced, flashReduced);
+        painted = ordnance;
+      }
+      model.arrivalLive = arrivingUntil !== -Infinity;
+      if (model.simTime >= arrivingUntil) arrivingUntil = -Infinity;
+      model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
+      model.struck = liveState.simTime - struckAt < STRUCK_S ? struck : 0;
+      cluster.update(model, p, step, motionReduced, flashReduced);
+      if (document.documentElement?.dataset?.sfMobileFlight === '1') {
+        if (!touch || touch.root.isConnected === false) {
+          touch?.dispose();
+          touch = bindTouchInstruments(document.getElementById('sf-touch-overlay'));
         }
+        touch?.update(model, motionReduced, flashReduced);
       }
     },
     // HUD-FRAME-BREADTH: the scheduler job calls exactly the reads the old `slow` flag armed —
@@ -951,11 +933,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function'
         ? performance.now() : Date.now();
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
-      ordnance = readOrdnanceModel(liveState, tracker, undefined,
-        { unmet: readUnmet(liveState), denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
-      noteNextReady();
-      lastOrdnanceWall = nowWall;
-      lastClaimedDigits = claimedDigits;
+      refreshOrdnance(liveState, held, nowWall, claimedDigits);
     },
     dispose() {
       if (captionTimer) { clearTimeout(captionTimer); captionTimer = null; }

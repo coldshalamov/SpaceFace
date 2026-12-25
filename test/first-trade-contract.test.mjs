@@ -30,12 +30,12 @@ import {
 } from '../src/systems/missions.js';
 import { addCargo, removeCargo, cargo as cargoSystem } from '../src/systems/cargo.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createBus } from '../src/core/eventBus.js';
 import { resolveDockRange } from '../src/core/dockRange.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../src/data/collisionProxyManifests.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { resolveObjectiveGatePresentation, resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
+import { economyLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 // Independent hard-coded payout / cargo footprint bounds (not derived from the live template
 // object for bound checks — kills Number.MAX_VALUE payout + cargo-cache desync mutants).
@@ -50,27 +50,6 @@ const EXPECTED_VOL_PER_U = 0.8;
 const EXPECTED_MASS_PER_U = 0.6;
 const EXPECTED_LOAD_VOLUME = EXPECTED_QTY * EXPECTED_VOL_PER_U; // 6.4
 const EXPECTED_LOAD_MASS = EXPECTED_QTY * EXPECTED_MASS_PER_U;   // 4.8
-
-function makeBus() {
-  const handlers = new Map();
-  const emitLog = [];
-  return {
-    emitLog,
-    on(evt, fn) {
-      if (!handlers.has(evt)) handlers.set(evt, []);
-      handlers.get(evt).push(fn);
-    },
-    off(evt, fn) {
-      const list = handlers.get(evt) || [];
-      const i = list.indexOf(fn);
-      if (i >= 0) list.splice(i, 1);
-    },
-    emit(evt, payload) {
-      emitLog.push({ evt, payload });
-      for (const fn of (handlers.get(evt) || []).slice()) fn(payload);
-    },
-  };
-}
 
 function attachSingleWriterEconomy(state, bus) {
   // Minimal economy single-writer stand-in for headless mission settlement.

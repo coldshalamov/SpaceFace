@@ -9,6 +9,7 @@
 // site, or exterior state. Default and Electron modes produce functional H1 evidence; the explicit
 // H3 mode measures a matched Core-only/producing-relay pair without replacing that retained H1.
 
+import { waypointControl } from './player-truth/controls.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -1483,7 +1484,7 @@ async function dockAtHelios(page) {
   await page.getByRole('button', { name: 'Browse', exact: true }).click();
   const station = page.locator('#gm-place-results .gm-search-item').filter({ hasText: 'Helios Station' }).first();
   await station.click();
-  const waypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
+  const waypoint = waypointControl(page);
   await waypoint.waitFor({ state: 'visible' });
   await waypoint.click();
   const prompt = await waitForPq024DockPrompt(page, { timeoutMs: 120_000 });

@@ -3,9 +3,9 @@
 // Decides which mission to surface when the player docks and whether the Missions tab
 // should pulse / auto-open so they are not hunting for "Contracts".
 
-import { releasableContractUnits, sellableCargoQuantity } from '../systems/cargo.js';
+import { releasableContractUnits, sellableCargoQuantity } from '../systems/cargoReservations.js';
 import { unsatisfiedRequiredConditions } from '../data/contractClauses.js';
-import { partialDeliverySettlement, isMutationRecovery, mutationPartialSettlement, CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
+import { partialDeliverySettlement, isMutationRecovery, mutationPartialSettlement, CONTRACT_47A_B0_TAG } from './contractSettlement.js';
 
 export const MISSION_ATTENTION_KIND = Object.freeze({
   TURN_IN: 'turn_in',

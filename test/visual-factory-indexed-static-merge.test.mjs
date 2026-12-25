@@ -146,6 +146,30 @@ test('mixed indexed and unindexed station meshes keep their transformed triangle
   assertSameTriangles(expandedTriangles(root, other), otherBefore);
 });
 
+test('repeated fittings share their index remap and the two batching stages share a transform walk', () => {
+  const root = new THREE.Group(), branch = new THREE.Group();
+  const fixture = new THREE.CylinderGeometry(1, 2, 4, 12);
+  const metal = new THREE.MeshStandardMaterial();
+  branch.rotation.y = 0.4;
+  root.add(branch);
+  for (let i = 0; i < 8; i++) {
+    const mesh = new THREE.Mesh(fixture, metal);
+    mesh.position.x = i * 2;
+    branch.add(mesh);
+  }
+  const expected = expandedTriangles(root, metal);
+  let reads = 0, walks = 0;
+  const read = fixture.index.getX.bind(fixture.index);
+  const walk = branch.updateMatrixWorld.bind(branch);
+  fixture.index.getX = i => { reads++; return read(i); };
+  branch.updateMatrixWorld = force => { walks++; walk(force); };
+  optimizeStaticBatchesForRoot(root);
+  assert.equal(walks, 1);
+  assert.ok(reads <= 2 * fixture.index.count);
+  assert.equal(branch.children.length, 1);
+  assertSameTriangles(expandedTriangles(root, metal), expected);
+});
+
 test('unreferenced source vertices do not enlarge the merged bounds', () => {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([

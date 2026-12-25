@@ -14,6 +14,7 @@
 // zero normal velocity it left them, nothing is flung. All motion is impulses through the authority.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 1106;
 export const trigger = deepFreeze({
@@ -60,14 +61,12 @@ const DIRTY_PAY = 220;
 const CONVOY_FACTION = 'faction_pitborn';
 const SPORE_KIND = 'm33_reactive_spore';
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -96,7 +95,7 @@ function findLayout(state, center, rng) {
     };
     let blocked = 0;
     for (const p of [...layout.walkers, layout.routeStart, layout.routeEnd, layout.mid]) {
-      for (const r of blockers) if (dist(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
+      for (const r of blockers) if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
     }
     if (blocked === 0) return layout;
     if (!best || blocked < best.blocked) best = { layout, blocked };
@@ -248,7 +247,7 @@ export const runtime = Object.freeze({
         kick(state, spore, -vn * o.n.x, -vn * o.n.z, 'plane_arrest');
         if (!spore.data.planeHeld) { spore.data.planeHeld = true; o.arrested++; }
       }
-      if (!o.fouled && dist(spore.pos, barge.pos) <= BARGE_RADIUS + SPORE_RADIUS + STICK_SLACK_WU) {
+      if (!o.fouled && distXZ(spore.pos, barge.pos) <= BARGE_RADIUS + SPORE_RADIUS + STICK_SLACK_WU) {
         spore.data.sporeStuck = true;
         spore.data.despawnAt = now;
         o.stuck++;
@@ -263,7 +262,7 @@ export const runtime = Object.freeze({
     if (o.fouled) return this._settle(d, live, o, 'fouled');
 
     const pc = planeCoords(o, barge.pos);
-    if (dist(barge.pos, o.routeEnd) <= EXIT_WU || pc.s > ROUTE_HALF_WU + EXIT_WU || (o.inTow && dist(barge.pos, o.mid) > ROUTE_HALF_WU + 2 * EXIT_WU)) {
+    if (distXZ(barge.pos, o.routeEnd) <= EXIT_WU || pc.s > ROUTE_HALF_WU + EXIT_WU || (o.inTow && distXZ(barge.pos, o.mid) > ROUTE_HALF_WU + 2 * EXIT_WU)) {
       return this._settle(d, live, o, o.stuck === 0 ? 'crossed' : 'crossed_fouled');
     }
     if (!o.inTow && step > 0) {

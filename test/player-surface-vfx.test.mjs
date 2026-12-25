@@ -103,3 +103,43 @@ test('optional splash never evicts permanent retained scars',()=>{
     assert.equal(pool.slots.filter(s=>s.alive&&s.persistent).length,2);
   } finally {pool.dispose();}
 });
+
+test('shared hull marks upload only their plate triangles and follow the next hull pose together', () => {
+  const root = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 4), new THREE.MeshBasicMaterial());
+  root.add(plate);
+  const state = { entities: new Map([[2, { id: 2, type: 'ship', alive: true }]]),
+    render: { meshes: new Map([[2, root]]) }, settings: { video: {} }, simTime: 1 };
+  const p = new WeaponVfxPresenter({ scene: new THREE.Scene(), state });
+  try {
+    const pool = p.scorches;
+    // A fresh texture must upload in full. Acknowledge that first allocation.
+    pool.faces.onUpdate(pool.faces);
+    for (const localY of [0, 0.3]) {
+      pool.spawn({ targetId: 2, attached: true, part: plate, localX: 2, localY,
+        nx: 1, ny: 0, nz: 0, width: 2, height: 2 });
+    }
+    const step = () => pool.update(1 / 60, p._scorchPoseCallback);
+    assert.equal(step(), 2);
+    const width = pool.faces.image.width;
+    assert.equal(pool.geometry.drawRange.count, 6, 'two triangles on the receiving side');
+    assert.deepEqual(pool.faces.updateRanges, [{ start: 0, count: 24 }, { start: width * 4, count: 24 }]);
+    pool.faces.onUpdate(pool.faces);
+    const version = pool.faces.version;
+    root.position.x = 9;
+    assert.equal(step(), 2);
+    assert.equal(pool.pos.getX(0), 11);
+    assert.equal(pool.pos.getX(1), 11);
+    assert.equal(pool.faces.version, version, 'moving a hull must not re-upload its local triangles');
+    plate.visible = false;
+    assert.equal(step(), 0);
+    plate.visible = true;
+    pool.spawn({ targetId: 2, attached: true, surfaceSplash: true });
+    assert.equal(step(), 3);
+    assert.equal(pool.geometry.drawRange.count, 150, 'a mixed batch keeps the full splash grid');
+  } finally {
+    p.dispose();
+    plate.geometry.dispose();
+    plate.material.dispose();
+  }
+});

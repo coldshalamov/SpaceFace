@@ -11,6 +11,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { tableSimAuthorityWuFromState } from '../src/render/tabletopPolicy.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
+import { firingDecision } from './helpers/pilotFireDecision.mjs';
 
 test('the real arena roster commits its whole pack instead of reserving all but two firing lanes', () => {
   const h = squadHarness();
@@ -368,21 +369,6 @@ function assignmentSummary(result) {
     rows,
     targetCounts: [...counts.entries()].sort((a, b) => a[0] - b[0]),
     screenCount,
-  };
-}
-
-function firingDecision(entityId, targetId) {
-  return {
-    entityId,
-    directive: {
-      objective: {
-        kind: ObjectiveKind.FOCUS,
-        targetId,
-        reason: 'combat_doctrine:interceptor_flyby:strike',
-      },
-    },
-    action: { actionId: 'action_burst' },
-    combatDoctrine: { fireWindow: true },
   };
 }
 
