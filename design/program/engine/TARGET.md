@@ -166,6 +166,9 @@ What the calls must carry:
   (`objectHoverFeedback.js`), frost (`statusMatterVfx.js`) and scorch marks (`contactMarks.js`)
   read every part's geometry and drawn matrix. They use `parts` and `drawn`, not a child walk.
 - **Hidden parts.** `hlod.js` drops fine detail at range through `poolLeafVisible`; that is `show`.
+- **Draw-time drivers.** Some `visualFactory.js` parts set their own glow or uniforms in
+  `onBeforeRender`. A pooled draw never runs it, so they stay direct draws until that number has
+  a place in a row.
 - **Textures.** Flipbook sprites, `vfx.js`, painted planets, deep sky plates and stage decks bind
   a texture before it decodes, so a texture record carries its `THREE.Texture` from the request.
 - **Glass.** Transparent draws are never pooled: one draw each, sorted, with the order set at
@@ -220,14 +223,16 @@ The only answer about a whole picture is the requirement verdict: `pending`, `re
 `retry` or `back`. Launch and Continue block on it. A sector jump asks in the background
 and draws nothing unready. Do not add another flag. Slices retire `picture.ready`,
 `picture.prepared`, `census.requiredPackageAdmission`, `sessionLiveSectorCookedId` and
-`_firstPresentGpuReady`. Some steer live branches: `picture.prepared` gates mesh streaming, so
-it moves onto the verdict, and `sessionLiveSectorCookedId` picks the keep-GPU route, so it
-becomes the sector lease (slice 6).
+`_firstPresentGpuReady`. Some steer live branches. `picture.prepared` freezes mesh streaming and
+holds the first pose while the verdict is still `pending`, so it moves onto the publication hold
+beside `graphPublicationFrozen`, not onto the verdict. `sessionLiveSectorCookedId` picks the
+keep-GPU route, so it becomes the sector lease (slice 6).
 
 `pipelinesPending`, `geometryPending` and `RESIDENCY_HELD` become one core-owned hold that
 counts and keeps each reason. Compile holds are ref-counted (`createAppearanceHolds`), a
 residency hold restores the visibility it found, and late uploads and late compiles are
-reported apart.
+reported apart. `sfAdmittedOnce`, the stamp that lets an already shown mesh skip a compile
+hold, belongs to the same hold.
 
 ### 5.4 Master materials
 
@@ -276,25 +281,27 @@ adding or removing a module, rebuild the startup graph (`node scripts/gen-game-g
    program bake and `scripts/lib/renderProbes.mjs` register rocks too, so they change in the
    same commit. `asteroidInstanceAdopted` is not only a rock flag: `bodyArchetypes.js` writes
    it on pooled pickup and hardware leaves, which `readAsteroidDraw` does not know. So `drawn`
-   answers for crowd leaves too, then `bodyArchetypes.js` stops writing the flag and the reads
-   outside the pools go. Geometry and instance upload proof (`spacefaceGpuResident`,
+   answers for crowd leaves too (also the ones hidden with `layers.mask = 0`), then
+   `bodyArchetypes.js` stops writing the flag and the reads outside the pools go. Geometry and instance upload proof (`spacefaceGpuResident`,
    `spacefaceGeometryResident`, the `__sfInstanceResident*` fields) moves to the core's
    `WeakMap`. Needs 1a, 1b and 3.
 5. **One seal and publish.** `prepareMobileOpeningFirstPicture` (the desktop Adventure path
    despite its name) repeats `prepareExactPicture`. After 2, `waitForOpeningFirstPicture` is
    the only caller of `prepareLiveSectorBeforeFlight`, so the sector body never seals and the
    outer wait seals once. The nested function, `exactOpeningReceipts`, `deferPublication` and
-   `nestedUnderOuterWait` go; its graphics health check moves to the one seal. Swarm seals twice because its body calls
-   `prepareOpeningFirstPicture` and returns no receipt; that call also attaches the pools its
-   later sweep compiles, so move the sweep after the one seal or keep only the attach. The
-   three hide flags become one hold (5.3). Needs 2, and a real launch of each door before and
-   after.
+   `nestedUnderOuterWait` go; its graphics health check moves to the one seal. The Adventure
+   body stages meshes and warms effects, roster and places after its own seal: that work moves
+   ahead of the one seal. Keep-GPU's rehearsal draw moves after it. Swarm's body does not run
+   the whole seal. It calls `prepareOpeningFirstPicture` so its sweep can compile what that
+   attaches, and the outer call returns early while publication stays frozen. So read a Swarm
+   launch's cook ledger for a second seal before changing that call. The three hide flags become
+   one hold (5.3). Needs 2, and a real launch of each door before and after.
 6. **One sector preparation body**, blocking or background, with one owner of sector leases
    (LOAD-34 is nearest). Replaces the three bodies in `prepareLiveSectorBeforeFlight` and the
    copy in `sectorArrival.js`. Page-side arrival providers never run: every
    `sectorCookProviders` registration is in `src/systems/` and `presentationRegistry.js` loads
-   none of those systems, so delete the provider loops and the `!laneCommandSink()` rock
-   promotion. Keep the rest of `createSectorEnterMaterializer`: a hard jump runs it for its
+   none of those systems, so delete the provider loops, the deferred queue they drain and the
+   `!laneCommandSink()` rock promotion (the worker still uses `sectorEnterDefer.js`). Keep the rest of `createSectorEnterMaterializer`: a hard jump runs it for its
    mesh teardown and builds, GPU cook and pool seal.
 7. **Warm-up from the program table only.** Delete the stand-in groups
    (`createCanonicalShaderWarmupGroup`, `createLateCombatPipelineWarmupGroup`,
@@ -346,6 +353,7 @@ adding or removing a module, rebuild the startup graph (`node scripts/gen-game-g
     decal, plume and animated parts; they have no `spacefacePoolStatus` lamp colour either.
     Seat these first (drawing them one by one would add draw calls) and move frost off
     `visitAuthoredInstancePoolOwnerSlots` onto `parts`. Then delete `allocateInstance`,
-    `createInstanceChunk`, `releaseInstanceSlot`, `retireInstancePoolIfEmpty` and the pool
-    probes (`authoredInstancePoolProbes.js`). `standInBatch.js` marks proxies too, so their
+    `createInstanceChunk`, `releaseInstanceSlot`, `retireInstancePoolIfEmpty`, its frame sync and
+    warm (`syncAuthoredInstancePools`, `warmRenderPackageShipPool`, `poolWitnessPalettesForState`,
+    `admitRenderPackageShipPoolCandidate`) and its probes (`authoredInstancePoolProbes.js`). `standInBatch.js` marks proxies too, so their
     readers stay. Needs 3 and 4.
