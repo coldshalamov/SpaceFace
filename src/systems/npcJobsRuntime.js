@@ -2950,7 +2950,7 @@ export const npcJobsRuntime = {
 
   _occupationalLinePlan(entry, entity) {
     const job = entry?.job;
-    if (!job) return null;
+    if (!job || job.payload?.pallasWorkShift) return null; // the Sker pair fly their passage; a net on a passer dragged the escort off
     if (job.kind === NPC_JOB_KIND.SALVOR) return SALVOR_LINE;
     const role = occupationalRole(entity, entry);
     if (role === 'tug' && job.kind === NPC_JOB_KIND.HAULER) return TUG_LINE;
