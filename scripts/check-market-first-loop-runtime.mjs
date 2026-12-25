@@ -2,7 +2,7 @@
 // check-market-first-loop-runtime.mjs — browser smoke for first-session economy readability.
 //
 // DESIGN TRUTH (src/ui/station/screens/market.js): the Market is an instrument, not a table — a
-// commodity list with live price + trend, a central price chart, a BUY/SELL console, and a Trade
+// commodity list with live buy and sell prices, a central price chart, a BUY/SELL console, and a Trade
 // Routes panel that shows the best known runs (profit) with one-click "Set Course". First-loop bar:
 // a new player can read prices, actually trade (credits move), and plot a profitable route.
 import { pressNewGame } from './lib/titleRoute.mjs';
@@ -112,7 +112,7 @@ try {
   await domClick(page, '[data-screen="station"] .sx-dock [data-nav="market"]');
   await page.waitForTimeout(200);
 
-  // ---- readability: list rows with prices + trend, a price chart, stats ----
+  // ---- readability: list rows with buy and sell prices, a price chart, stats ----
   const readable = await page.evaluate(() => {
     const text = (el) => (el && el.textContent || '').replace(/\s+/g, ' ').trim();
     const rows = [...document.querySelectorAll('[data-screen="station"] .sx-mkt-row[data-cmdty]')];
@@ -122,7 +122,7 @@ try {
         id: r.getAttribute('data-cmdty'),
         name: text(r.querySelector('.sx-mkt-row__name')),
         price: text(r.querySelector('.sx-mkt-row__price')),
-        trend: text(r.querySelector('.sx-mkt-row__tr')),
+        sell: text(r.querySelector('.sx-mkt-row__sell')),
       })),
       chart: !!document.querySelector('[data-screen="station"] .sx-mkt-chart'),
       // the four readings under the price trace (marketPresentation.js readoutsHtml): Buy, Sell,
@@ -141,7 +141,7 @@ try {
     assert.ok(row.name, 'commodity row should show a name: ' + JSON.stringify(row));
     assert.match(row.price, /\d/, 'commodity row should show a numeric price: ' + JSON.stringify(row));
     assert.notEqual(row.price.replace(/[^\d]/g, ''), '0', 'commodity price should not read as zero: ' + JSON.stringify(row));
-    assert.match(row.trend, /%/, 'commodity row should show a trend %: ' + JSON.stringify(row));
+    assert.ok(row.sell, 'commodity row should show what the station pays (or a dash): ' + JSON.stringify(row));
   }
   assert.equal(readable.chart, true, 'Market should render a price chart for the selected commodity');
   for (const stat of ['Buy', 'Sell', 'Demand']) {
