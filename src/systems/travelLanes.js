@@ -63,6 +63,7 @@ import { finite } from '../core/math.js';
 import { resolveTravelCeiling } from '../core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { entityNeedsPhysics } from '../world/activityAdmission.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
@@ -928,6 +929,8 @@ export const travelLanes = {
 
   _boostSlingBody(entity, dt, cruise, ring = CERES_SLING_RING, crossed = false) {
     if (!entity || !entity.pos || !(dt > 0)) return false;
+    // A ship physics is not stepping keeps every impulse queued for it, and takes them all at once on waking.
+    if (!entityNeedsPhysics(entity)) return false;
     if (!crossed && !pointInsideSlingRing(entity.pos, ring)) return false;
     if (alignmentDot(entity.vel, ring.axis) < SLING_ALIGN_DOT_MIN) return false;
     const target = Math.max(0, finite(cruise, 0)) * SLING_EXIT_MULT;
@@ -984,6 +987,8 @@ export const travelLanes = {
    */
   _flingSlingBody(entity, dt, cruise, ring = CERES_SLING_RING) {
     if (!entity || !entity.pos || !(dt > 0)) return false;
+    // Same rule as the boost: an unstepped ship is not on the ride yet, and its one catch-up is kept for later.
+    if (!entityNeedsPhysics(entity)) return false;
     if (!pointInsideSlingRing(entity.pos, ring)) return false;
     if (alignmentDot(entity.vel, ring.axis) >= SLING_ALIGN_DOT_MIN) return false;
     const target = Math.max(0, finite(cruise, 0)) * SLING_THROW_EXIT_MULT;
