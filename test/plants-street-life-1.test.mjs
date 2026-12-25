@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 import { pl105Standoff, PL_105_PARTED_EVENT, PL_105_RANK_CLOSED_EVENT, STANDOFF_TUNING, mergePointFor } from '../src/systems/plants/pl105Standoff.js';
 import { pl106PartsSled, PL_106_FED_EVENT, PL_106_SHADOWED_EVENT, PL_106_MARKET_NIGHT_EVENT, PARTS_SLED_TUNING, nextNightStartAt } from '../src/systems/plants/pl106PartsSled.js';
+import { consumePhysicsCommand, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { pl107EmptySlot, PL_107_HOME_EVENT, PL_107_BARGE_NINE_EVENT, PL_107_RIGHT_OF_WAY_EVENT, mouthPointFor } from '../src/systems/plants/pl107EmptySlot.js';
 import { pl128TheSurge, PL_128_SURGE_EVENT, PL_128_PARTED_EVENT, PL_128_BOXED_EVENT, SURGE_TUNING, surgeLaneFor, berthPointFor } from '../src/systems/plants/pl128TheSurge.js';
 import { pl129SomebodysCrate, PL_129_BRIGHT_POUR_EVENT, PL_129_CRATE_EVENT, PL_129_BILL_EVENT, PL_129_PA_LINE, isOnBeat } from '../src/systems/plants/pl129SomebodysCrate.js';
@@ -369,6 +370,21 @@ test('PL-107: a barge misses its number; led home, the mouth flashes thanks', ()
   assert.ok(station.data.plantsMouthFlashUntil > h.state.simTime, 'the mouth flashes thanks');
   assert.ok(popups(h.bus).some((p) => p.text.includes('The mouth flashes twice')));
   assert.equal([...h.state.entities.values()].filter((e) => e.data && e.data.plantsPl107Barge).length, 0);
+  pl107EmptySlot.destroy();
+});
+
+test('PL-107: a barge flung by a sling or a ram is braked on its next board pass', () => {
+  const { h } = pl107Harness();
+  pl107EmptySlot.init({ state: h.state, bus: h.bus, helpers: h.helpers });
+  advance(h.state, pl107EmptySlot, 1.5);
+  const barge = [...h.state.entities.values()].find((e) => e.data && e.data.plantsPl107Barge);
+  consumePhysicsCommand(barge);
+  barge.vel = { x: 300, z: -40 };
+  advance(h.state, pl107EmptySlot, 1);
+  const { impulses } = consumePhysicsCommand(barge);
+  const mass = resolvePhysicsBodySpec(barge).mass;
+  assert.equal(impulses.length, 1);
+  assert.ok(Math.abs(impulses[0].x + 300 * mass) < 1e-6 && Math.abs(impulses[0].z - 40 * mass) < 1e-6);
   pl107EmptySlot.destroy();
 });
 
