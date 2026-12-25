@@ -3484,6 +3484,7 @@ export const traffic = {
         cargoDumped,
         civilianReaction: d.civilianReaction || null,
       };
+      this._keepActivityCast(rec, d);
       if (role === 'express') {
         this._stampTrafficDurableIdentity(e, sectorId, role, TRAFFIC_ROLES.express, adoptIdx);
         if (passengerItinerary) this._stampPassengerLinerService(e, rec, stations);

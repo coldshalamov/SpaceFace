@@ -1197,6 +1197,20 @@ export const trafficJobOps = {
     }
   },
 
+  // An authored actor that comes back under a new number is still that actor: its job's effects
+  // (ore mined, cargo delivered) are only accepted from a record carrying these tags.
+  _keepActivityCast(rec, data) {
+    if (!data.activityActorSlotId || !(data.ceresActivityCast || data.authoredActivityCast)) return;
+    rec.activityActorSlotId = data.activityActorSlotId;
+    rec.worldRecordId = data.worldRecordId;
+    rec.targetId = null; // a station picked for it would pull it off its own route
+    rec.nextTradeT = Number.POSITIVE_INFINITY;
+    if (data.ceresActivityCast) {
+      rec.ceresActivityCast = true;
+      rec.ceresActivityJobOwned = data.ceresActivityJobOwned === true;
+    } else rec.authoredActivityCast = true;
+  },
+
   _ensureNamedLaneContact(sectorId, sector, stations) {
     this._ensureState();
     const list = this.state.traffic.freighters || [];
