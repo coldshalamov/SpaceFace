@@ -316,3 +316,30 @@ function saveHarness(seed) {
   saveRuntime.init(ctx);
   return { state, bus, helpers, presence, saveRuntime };
 }
+
+// Helios thins the line to one hauler, which sits off the route centre; after Continue the hull
+// still in the sector has to be recognised as that plan's ship, not joined by a second one.
+for (const [sectorId, convoy] of [['sector_helios_prime', 1], ['sector_tethys_junction', 3], ['sector_vesta_forge', 2]]) {
+  test(`Continue keeps one hull per planned route slot in ${sectorId}`, () => {
+    const state = createGameState(0x47a);
+    state.world.currentSectorId = sectorId;
+    const bus = createBus();
+    const helpers = {
+      spawnEntity(spec) {
+        const entity = entityFrom(spec, state.nextEntityId++ + 10);
+        state.entities.set(entity.id, entity);
+        state.entityList.push(entity);
+        return entity;
+      },
+    };
+    const presence = Object.create(factionPresence);
+    presence.init({ state, bus, helpers, registry: { get() { return null; } } });
+    const routeHulls = () => state.entityList.filter((entity) => entity.data.factionPresence?.fixedRoute);
+    bus.emit('sector:enter', { sectorId });
+    assert.equal(routeHulls().length, convoy);
+    presence.deserialize(structuredClone(presence.serialize()));
+    bus.emit('save:loaded', {});
+    bus.emit('sector:enter', { sectorId });
+    assert.equal(routeHulls().length, convoy, 'the census re-owns the surviving hulls instead of minting twins');
+  });
+}

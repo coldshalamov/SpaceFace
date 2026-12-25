@@ -172,9 +172,17 @@ function factionReps(state) {
   return reps;
 }
 
+// One key per planned hull, read off a plan or off the marker its hull carries. A route ship
+// moves, so its slot on the line names it; the others loiter where they were planned.
+function presenceKey(sectorId, factionId, row, anchor) {
+  const tag = row.lossId || row.routeId || row.vergePhase || 'presence';
+  if (row.fixedRoute) return [sectorId, factionId, tag, 'slot', Number(row.formationIndex) || 0].join(':');
+  if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.z)) return null;
+  return [sectorId, factionId, tag, anchor.x, anchor.z].join(':');
+}
+
 function spawnKey(plan) {
-  const pos = plan.pos || { x: 0, z: 0 };
-  return [plan.sectorId, plan.factionId, plan.lossId || plan.routeId || plan.vergePhase || 'presence', pos.x, pos.z].join(':');
+  return presenceKey(plan.sectorId, plan.factionId, plan, plan.pos || { x: 0, z: 0 });
 }
 
 function teamFor(plan, profile) {
@@ -632,10 +640,9 @@ export const factionPresence = {
   },
 
   // Every presence plan key is re-derivable off an existing carrier — live or shelved — because
-  // the carrier retains the authored marker plus either its loiter anchor (= plan.pos) or the
-  // fixed-route frame + formation slot that produced plan.pos. deserialize() clears own.active,
-  // so without this census the first sector:enter after load mints a twin beside every shelved
-  // hull; the shelved rows then pile up one plan set per visit (D141).
+  // the carrier retains the authored marker plus its route slot or loiter anchor (= plan.pos).
+  // deserialize() clears own.active, so without this census the first sector:enter after load
+  // mints a twin beside every shelved hull; the shelved rows then pile up one set per visit (D141).
   _presenceCarrierIndex(sectorId) {
     const carriers = new Map();
     const collect = (carrier) => {
@@ -645,38 +652,10 @@ export const factionPresence = {
       const data = carrier.data && typeof carrier.data === 'object' ? carrier.data : null;
       const marker = data && data.factionPresence;
       if (!marker || typeof marker !== 'object' || marker.source !== 'depth-program-k1') return;
-      let px = null;
-      let pz = null;
-      if (marker.fixedRoute && marker.routeStart && marker.routeEnd) {
-        // _updateFulfillmentRoutes rewrites activity.anchor to the moving route point each
-        // tick, so the plan key must be rebuilt from the stored frame the same way
-        // planFactionPresence built plan.pos.
-        const dx = marker.routeEnd.x - marker.routeStart.x;
-        const dz = marker.routeEnd.z - marker.routeStart.z;
-        const length = Math.hypot(dx, dz) || 1;
-        const offset = ((Number(marker.formationIndex) || 0)
-          - ((Number(marker.formationCount) || 1) - 1) / 2)
-          * (Number(marker.formationSpacing) || 52);
-        px = marker.routeStart.x + (-dz / length) * offset;
-        pz = marker.routeStart.z + (dx / length) * offset;
-      } else {
-        const ai = (carrier.ai && typeof carrier.ai === 'object' ? carrier.ai : null)
-          || (data.ai && typeof data.ai === 'object' ? data.ai : null);
-        const anchor = ai && ai.activity && ai.activity.anchor;
-        if (anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.z)) {
-          px = anchor.x;
-          pz = anchor.z;
-        }
-      }
-      if (px == null || pz == null) return;
-      const key = [
-        sectorId,
-        marker.factionId || carrier.factionId,
-        marker.lossId || marker.routeId || marker.vergePhase || 'presence',
-        px,
-        pz,
-      ].join(':');
-      if (!carriers.has(key)) carriers.set(key, carrier.id != null ? carrier.id : null);
+      const ai = (carrier.ai && typeof carrier.ai === 'object' ? carrier.ai : null)
+        || (data.ai && typeof data.ai === 'object' ? data.ai : null);
+      const key = presenceKey(sectorId, marker.factionId || carrier.factionId, marker, ai?.activity?.anchor);
+      if (key && !carriers.has(key)) carriers.set(key, carrier.id != null ? carrier.id : null);
     };
     for (const entity of indexedShipLikeScan(this.state)) collect(entity);
     const rows = this.state && this.state.world && this.state.world.farActors
