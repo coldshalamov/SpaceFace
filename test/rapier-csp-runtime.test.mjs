@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
-import { compilePhysicsModules, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
+import { acceptWorkerIntent, compilePhysicsModules, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { PHYSICS_BUILD } from '../src/core/physicsModules.js';
 import scenario from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 
@@ -32,9 +32,10 @@ class PhysicsWorker extends Worker {
 }
 
 function startWorker(host, physicsModules, WorkerImpl = PhysicsWorker) {
-  const channel = host.start({
-    WorkerImpl, physicsModules,
-    contractPromise: Promise.resolve({ document: scenario }),
+  const contractPromise = Promise.resolve({ document: scenario });
+  const channel = host.start({ WorkerImpl, physicsModules, contractPromise });
+  acceptWorkerIntent(channel, {
+    contractPromise,
     initFields: { seed: 47, withPoseChannel: false, clockMode: 'manual' },
   });
   return new Promise((resolve, reject) => {
