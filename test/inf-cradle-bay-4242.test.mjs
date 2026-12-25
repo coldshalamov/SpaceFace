@@ -78,7 +78,7 @@ test('a short bay keeps the overflow on the live core until there is room, seed 
   const toast = log.find((event) => event.name === 'toast');
   assert.match(
     toast.payload.text,
-    /^Cradle held the core — the bay took 1 units? and 4 units are still on it\.$/,
+    /^Cradle held the core — the bay took 1 unit and 4 units are still on it\.$/,
   );
 
   state.player.salvageBay.items = {};

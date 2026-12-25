@@ -28,6 +28,10 @@ import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { COMMODITY_NAME_BY_ID, COMMODITY_VALUE_BY_ID } from '../data/commodities.js';
 
 
+function spokenUnits(n) {
+  return `${n} unit${n === 1 ? '' : 's'}`;
+}
+
 function spokenCommodity(id) {
   const name = COMMODITY_NAME_BY_ID.get(id);
   if (typeof name === 'string' && name.trim()) return name.trim();
@@ -1322,14 +1326,14 @@ export const salvage = {
       if (!this.bus) return;
       this.bus.emit('toast', {
         text: accepted > 0
-          ? `Cradle held the core — the bay took ${accepted} units and ${refused} units are still on it.`
-          : `Cradle held the core — no room in the bay. ${refused} units stay on the core.`,
+          ? `Cradle held the core — the bay took ${spokenUnits(accepted)} and ${spokenUnits(refused)} ${refused === 1 ? 'is' : 'are'} still on it.`
+          : `Cradle held the core — no room in the bay. ${spokenUnits(refused)} ${refused === 1 ? 'stays' : 'stay'} on the core.`,
         kind: 'warn', ttl: 4,
       });
       if (lost > 0) {
         this.bus.emit('comms:log', {
           from: 'SALVAGE CRADLE',
-          text: `Delivery short: ${lost} units scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
+          text: `Delivery short: ${spokenUnits(lost)} scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
           kind: 'salvage',
         });
       }
@@ -1362,14 +1366,14 @@ export const salvage = {
     const pct = Math.round(pocket.integrity * 100);
     this.bus.emit('toast', {
       text: accepted > 0
-        ? `Cradle took the core — ${accepted} units ${spokenCommodity(pocket.commodityId)} to the bay (${pct}% integrity).`
+        ? `Cradle took the core — ${spokenUnits(accepted)} ${spokenCommodity(pocket.commodityId)} to the bay (${pct}% integrity).`
         : 'Cradle took the core — the salvage bay could not take one more unit.',
       kind: accepted > 0 ? 'info' : 'warn', ttl: 4,
     });
     if (lost > 0) {
       this.bus.emit('comms:log', {
         from: 'SALVAGE CRADLE',
-        text: `Delivery short: ${lost} units scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
+        text: `Delivery short: ${spokenUnits(lost)} scored. That is ${repairEstimateCr} cr of core repair you are eating.`,
         kind: 'salvage',
       });
     }
