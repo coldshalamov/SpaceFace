@@ -11,7 +11,7 @@ import { createLaneProgressPublisher } from '../src/runtime/laneSimulationServic
 import { createSimTestHost } from '../src/testing/simTestHost.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
-import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 
 function fixture(t, mode = 'flight', sab = false) {
@@ -23,7 +23,10 @@ function fixture(t, mode = 'flight', sab = false) {
     accumulator: 0, timeScale: mode === 'paused' ? 0 : 1 };
   const lane = createSimLaneRuntime({ state, bus, registry: {},
     helpers: {
-      reserveWorkerContinueTransition() {
+      reserveWorkerContinueTransition(identity) {
+        // The staged replacement lane refuses its bind here, as on a page with no write-lease word,
+        // so Continue takes the in-place route on the lane under test (d6502b20d6).
+        if (identity.attemptId !== posts[0].attemptId) throw new Error('candidate bind refused');
         const token = guard.begin('load');
         state.render.admissionRunGeneration = token.generation;
         return token.generation;
@@ -31,7 +34,7 @@ function fixture(t, mode = 'flight', sab = false) {
     },
     flags: { lane: 'worker', warnings: [], sab }, clockMode: 'worker-local',
     channelFactory: () => ({ post: message => posts.push(structuredClone(message)),
-      onMessage: handler => { receive = handler; }, terminate() {} }),
+      onMessage: handler => { receive ??= handler; }, terminate() {} }),
   });
   t.after(() => lane.close());
   const worker = createLeanWorkerHarness({ init: posts[0], host: null });
@@ -45,7 +48,13 @@ function fixture(t, mode = 'flight', sab = false) {
       receive({ kind: 'lanePong', id: ping.id, progress });
     },
     reply(fields = {}) {
-      worker.publish({ commandSequence: commands().at(-1)?.commandSequence, stateTick: 0, ...fields }, { deliver: receive });
+      // The worker stamps its identity on save receipts and RPC replies; the channel drops any other.
+      const native = { attemptId: posts[0].attemptId, incarnation: posts[0].incarnation };
+      const events = fields.events?.map(ev => ({ ...ev, p: { ...ev.p, ...native } }));
+      const rpcAcks = fields.rpcAcks?.map(ack => (ack.nativeReceipt ? { ...ack, nativeReceipt: native } : ack));
+      worker.publish({ commandSequence: commands().at(-1)?.commandSequence, stateTick: 0, ...fields,
+        ...(events && { events }), ...(rpcAcks && { rpcAcks }) }, { deliver: receive });
+      pumpLane(lane, 8); // replies and events cross in the shared ring and apply at the frame drain
     },
   };
 }
@@ -85,7 +94,7 @@ for (const sab of [false, true]) {
     });
     const host = await createSimTestHost({ boot: null, hostOptions: {
       onOperationSlice(slice) {
-        if (slice) stages.push(slice);
+        if (slice?.name) stages.push(slice); // a settled RPC also reports a bare receipt
         publisher.complete(slice);
       },
     } });
@@ -266,7 +275,7 @@ test('Continue waiting behind a silent menu command gets a deadline before dispa
 test('a queued RPC gets its own reply deadline when it ships', async t => {
   const f = timedFixture(t);
   f.lane.runner.setClockActive(false);
-  const first = laneRpc('saveLoad', { slot: 'quick' });
+  const first = laneRpc('noop', {});
   const second = laneRpc('physicsPrep', {});
   assert.equal(f.commands().length, 1);
   f.dispatch(9000);
