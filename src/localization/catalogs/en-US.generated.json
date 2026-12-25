@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "8f8f4fe418085dfa1703ad154bfd468e8246ea81a7e89a66ea42017fca386e4c",
+  "inventoryDigest": "55ef3d03fc526f87e7a02dc581a6da7b68b73f778cacb5e0ced264046d41cb30",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -14781,7 +14781,6 @@
     "loc.src.ui.chart.chartscreen.attr.aria.label.dd83de178af9": "Objective {pct} percent complete",
     "loc.src.ui.chart.chartscreen.attr.aria.label.f1855dde1362": "Recent World Site activity",
     "loc.src.ui.chart.chartscreen.attr.placeholder.7644de7053ce": "A line only you will read…",
-    "loc.src.ui.chart.chartscreen.attr.title.79fb2d0a496c": "{lens_label} layer",
     "loc.src.ui.chart.chartscreen.field.detail.6797853664b2": "Active objective · Navigation fix",
     "loc.src.ui.chart.chartscreen.field.detail.84d03262ed32": "Active objective · {sector_name_sector_id}",
     "loc.src.ui.chart.chartscreen.field.detail.a914ef07aade": "Owned base · {marker_statusLine}",
@@ -14925,6 +14924,7 @@
     "loc.src.ui.chart.chartscreen.template.text.33cde1f65be5": "{escapeMapHtml_leg_hazardLabel}",
     "loc.src.ui.chart.chartscreen.template.text.33d0be5f098b": "{Number_offer_sell_toLocaleString_en_US} cr · {ageText_offer_ageS}",
     "loc.src.ui.chart.chartscreen.template.text.33f4fd979476": "{SERVICE_WORDS_svc_svc}",
+    "loc.src.ui.chart.chartscreen.template.text.34331a43b3f6": "{lens_label}",
     "loc.src.ui.chart.chartscreen.template.text.34e86e6678ca": "{label}",
     "loc.src.ui.chart.chartscreen.template.text.34f07eb3b830": "{activity}",
     "loc.src.ui.chart.chartscreen.template.text.34fd8c199adf": "{workLoad_escapeMapHtml_workLoad_classLine_t_kind_t_kind_toUpperCase_UNKNOWN}",
@@ -15075,7 +15075,6 @@
     "loc.src.ui.chart.chartscreen.template.text.d389eb54a148": "{lens_icon}",
     "loc.src.ui.chart.chartscreen.template.text.d47fb381e292": "{credits} cr",
     "loc.src.ui.chart.chartscreen.template.text.d8be7680ef4a": "{escapeMapHtml_cache_name_2}",
-    "loc.src.ui.chart.chartscreen.template.text.da12cbafb2de": "{lens_label_2}",
     "loc.src.ui.chart.chartscreen.template.text.dc58be589119": "{formatSpeed_contactSpeed}",
     "loc.src.ui.chart.chartscreen.template.text.df1a4fda7b2c": "{leg_state_RIBBON_LEG_STATE_ACTIVE_b}{escapeMapHtml_leg_fromName} → {escapeMapHtml_leg_toName}{leg_state_RIBBON_LEG_STATE_ACTIVE_b_2}",
     "loc.src.ui.chart.chartscreen.template.text.df441d2c2ccb": "RESPONSE:",
