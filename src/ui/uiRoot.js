@@ -59,7 +59,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
 import { concealedFromPlayer, selectionIsRecycled, selectionRetired } from '../combat/targetIdentity.js';
 import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
-import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
+import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError, skippedSaveText } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
 import { createUiDoors } from './uiDoors.js';
 import { installStationExitGate } from './station/stationHubModel.js';
@@ -837,10 +837,9 @@ export function wireSaveFeedback(bus, { isTitleMenuActive, isLoadCoverVisible, r
   });
   bus.on('save:loaded', ({ slot, visualGatePending, recovered, skippedNewer } = {}) => {
     if (recovered) return;
-    // INF-091: when Continue resolves past a dead newer slot, the receipt says so out loud.
-    const skip = skippedNewer && skippedNewer.slot
-      ? `. Newest save (${saveSlotLabel(skippedNewer.slot)}) was damaged — loaded the newest playable instead.`
-      : '';
+    // INF-091: when Continue passes over a save it cannot open, the receipt says so out loud.
+    const skipped = skippedSaveText(skippedNewer);
+    const skip = skipped ? `. ${skipped} — loaded the newest playable instead.` : '';
     bus.emit('toast', {
       text: (visualGatePending ? 'Restoring ' : 'Loaded ') + saveSlotLabel(slot) + skip,
       kind: visualGatePending ? 'info' : 'good',

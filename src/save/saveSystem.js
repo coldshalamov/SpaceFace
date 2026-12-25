@@ -2139,11 +2139,12 @@ export const save = {
         // settles handled without publishing its stale receipt over it. With no
         // press since entry the sequence still matches and the receipt publishes.
         if (this._successorLoadPressed(pressSeq, true)) return true;
-        // A future campaign is deliberately excluded from Continue. Keep the
-        // same explanation the player gets when opening its card directly.
-        const unavailable = Object.values(cards).some(card => card.reason === 'newer_version');
+        // A future or damaged campaign is excluded from Continue. Say which it is,
+        // rather than telling the player no save exists.
+        const reasons = new Set(Object.values(cards).map(card => card.reason));
         this._handBackDisplacedMode();
-        this.bus.emit('save:error', { slot: 'latest', reason: unavailable ? 'newer_version' : 'no_save' });
+        this.bus.emit('save:error', { slot: 'latest', reason: reasons.has('newer_version') ? 'newer_version'
+          : reasons.has('damaged') ? 'damaged' : 'no_save' });
         return false;
       }
       const address = slotAddress(slot, this._campaignId);
@@ -2170,8 +2171,10 @@ export const save = {
           reason = 'save_changed';
         } else {
           if (this._successorLoadPressed(pressSeq, true)) return true;
-          const skipped = latest && Object.values(cards).filter(row => row.reason
-            && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0];
+          // A damaged file has no date to compare, so name one from the campaign being continued.
+          const skipped = latest && (Object.values(cards).filter(row => row.reason
+            && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0]
+            || Object.values(cards).find(row => row.reason === 'damaged' && row.campaignId === address.campaignId));
           this.bus.emit('save:envelopePrepared', { slot, data: prepared.data });
           const ok = await this._restorePreparedEnvelopeAsync(prepared, slot, {
             ...request, campaignId: address.campaignId, recovered: prepared.recovery,

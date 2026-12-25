@@ -1,180 +1,88 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
-import { save } from '../src/save/saveSystem.js';
+import { saveErrorText, skippedSaveText } from '../src/ui/saveFeedback.js';
+import { campaignFlight } from './helpers/campaignStore.mjs';
 
-// INF-091: Continue resolving past a dead newest slot must say so explicitly. The downgrade to
-// the newest playable slot recovers the valid state; the receipt names the dead slot instead of
-// silently downgrading — and never starts a fresh campaign under the old slot name, never
-// overwrites (or deletes) the dead bytes, and preserves migrations on the loaded data.
-function makeEnvelope({ slot = 'quick', savedAt, playtimeS = 60 } = {}) {
-  const when = savedAt || '2026-07-12T00:00:00.000Z';
-  const data = {
-    meta: { seed: 47, playtimeS, createdAt: when, lastSavedAt: when },
-    player: {
-      credits: 1200,
-      activeShipIndex: 0,
-      ownedShips: [{ defId: 'ship_kestrel', fittings: [] }],
-    },
-    cargo: { items: {}, capVolume: 40, capMass: 40 },
-    economy: {},
-    factions: {},
-    world: {
-      currentSectorId: 'sector_helios_prime',
-      sectors: { sector_helios_prime: { id: 'sector_helios_prime', name: 'Helios Prime' } },
-    },
-    entities: {
-      player: {
-        id: 'saved-player', type: 'ship', defId: 'ship_kestrel',
-        pos: { x: 10, z: 20 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0,
-        hull: 100, shield: 100, cap: 100, flags: {}, data: {},
-      },
-      persistent: [],
-      simTime: playtimeS,
-      tick: playtimeS * 60,
-    },
-    missions: { active: [], completed: [], story: { beatIndex: 0, branch: null, flags: {}, chainProgress: 0 } },
-    automation: {},
-    settings: { gameplay: {}, video: {}, audio: {}, controls: {} },
+// INF-091: when Continue passes over a save it cannot open, the receipt says so, loads the newest
+// playable one, and leaves the unreadable bytes on disk.
+
+async function flightWithSaves(t) {
+  const flight = await campaignFlight(t);
+  const base = JSON.parse(JSON.stringify(flight.save.serialize('quick')));
+  // Credits tell the two saves apart after a load.
+  const envelope = (credits, savedAt, version = base.version) => {
+    const env = structuredClone(base);
+    env.savedAt = savedAt;
+    env.version = version;
+    env.data.player.credits = env.data.economy.credits = credits;
+    env.checksum = fnv1a(JSON.stringify(env.data));
+    return env;
   };
-  return {
-    fmt: 'spaceface-save', version: CURRENT_VERSION, savedAt: when, playtimeS, slot,
-    checksum: fnv1a(JSON.stringify(data)), data,
-  };
+  const file = (slot, ext) => join(flight.root, 'campaigns', 'camp1', `${slot}.${ext}`);
+  return { ...flight, envelope, file };
 }
 
-function makeStorage() {
-  const values = new Map();
-  return {
-    get length() { return values.size; },
-    key(index) { return Array.from(values.keys())[index] ?? null; },
-    getItem(key) { key = String(key); return values.has(key) ? values.get(key) : null; },
-    setItem(key, value) { values.set(String(key), String(value)); },
-    removeItem(key) { values.delete(String(key)); },
-    clear() { values.clear(); },
-  };
-}
+const OLDER = '2026-07-12T00:10:00.000Z';
+const NEWER = '2026-07-12T00:20:00.000Z';
 
-function installHarness(storage) {
-  const previousStorage = globalThis.localStorage;
-  const original = {
-    state: save.state, bus: save.bus, restore: save._restore, hasPlayer: save._hasPlayerEntity,
-  };
-  const events = [];
-  const restores = [];
-  globalThis.localStorage = storage;
-  save.state = { ui: {}, mode: 'menu' };
-  save.bus = { emit(name, payload) { events.push({ name, payload }); } };
-  save._hasPlayerEntity = () => false;
-  save._restore = (data, slot, options) => {
-    restores.push({ data, slot, options });
-    return { restored: true, slot };
-  };
-  return {
-    events,
-    restores,
-    restore() {
-      save.state = original.state;
-      save.bus = original.bus;
-      save._restore = original.restore;
-      save._hasPlayerEntity = original.hasPlayer;
-      if (previousStorage === undefined) delete globalThis.localStorage;
-      else globalThis.localStorage = previousStorage;
-    },
-  };
-}
+test('INF-091 Continue past a damaged autosave loads the playable save and names the damaged one', async (t) => {
+  const f = await flightWithSaves(t);
+  await f.seed('camp1', 'quick', f.envelope(1111, OLDER));
+  await f.seed('camp1', 'auto', f.envelope(2222, NEWER));
+  await writeFile(f.file('auto', 'sfs'), 'torn');
 
-function seedIndex(storage, entries) {
-  storage.setItem('sf.save.index', JSON.stringify(entries));
-}
-
-test('INF-091 Continue past a dead newest slot loads the playable one and names the skip', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  try {
-    const quickRaw = JSON.stringify(makeEnvelope({ slot: 'quick', savedAt: '2026-07-12T00:10:00.000Z', playtimeS: 600 }));
-    storage.setItem('sf.save.quick', quickRaw);
-    storage.setItem('sf.save.auto', '{newest-but-truncated');
-    storage.setItem('sf.recovery.auto', '{"fmt":"spaceface-save","data":');
-    seedIndex(storage, {
-      quick: { slot: 'quick', savedAt: '2026-07-12T00:10:00.000Z', playtimeS: 600 },
-      auto: { slot: 'auto', savedAt: '2026-07-12T00:20:00.000Z', playtimeS: 1200 },
-    });
-    assert.equal(save.load('latest'), true);
-    assert.equal(h.restores.length, 1);
-    assert.equal(h.restores[0].slot, 'quick');
-    // the valid state arrives with migrations applied, under its own slot — never a fresh
-    // campaign masquerading as the dead newest slot.
-    assert.equal(h.restores[0].data.meta.playtimeS, 600);
-    const skip = h.restores[0].options && h.restores[0].options.skippedNewer;
-    assert.deepEqual(skip, { slot: 'auto', reason: 'parse_failed', recoveryReason: 'parse_failed' });
-    // dead bytes are quarantined in place, valid bytes untouched.
-    assert.equal(storage.getItem('sf.save.auto'), '{newest-but-truncated');
-    assert.equal(storage.getItem('sf.recovery.auto'), '{"fmt":"spaceface-save","data":');
-    assert.equal(storage.getItem('sf.save.quick'), quickRaw);
-  } finally { h.restore(); }
+  assert.equal(await f.save.load('latest'), true);
+  assert.equal(f.state.player.credits, 1111);
+  const loaded = f.events.find((event) => event.name === 'save:loaded');
+  assert.deepEqual(loaded.payload.skippedNewer, { slot: 'camp1:auto', reason: 'damaged' });
+  assert.equal(skippedSaveText(loaded.payload.skippedNewer), 'A damaged save (Autosave) could not be read');
+  assert.equal(await readFile(f.file('auto', 'sfs'), 'utf8'), 'torn');
 });
 
-test('INF-091 no skip is claimed when the newest slot is healthy', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  try {
-    storage.setItem('sf.save.quick', JSON.stringify(makeEnvelope({ slot: 'quick', savedAt: '2026-07-12T00:10:00.000Z', playtimeS: 600 })));
-    storage.setItem('sf.save.auto', JSON.stringify(makeEnvelope({ slot: 'auto', savedAt: '2026-07-12T00:20:00.000Z', playtimeS: 1200 })));
-    seedIndex(storage, {
-      quick: { slot: 'quick', savedAt: '2026-07-12T00:10:00.000Z', playtimeS: 600 },
-      auto: { slot: 'auto', savedAt: '2026-07-12T00:20:00.000Z', playtimeS: 1200 },
-    });
-    assert.equal(save.load('latest'), true);
-    assert.equal(h.restores[0].slot, 'auto');
-    assert.equal(h.restores[0].options && h.restores[0].options.skippedNewer, undefined);
-  } finally { h.restore(); }
+test('INF-091 Continue past a newer build\'s save says why it was passed over', async (t) => {
+  const f = await flightWithSaves(t);
+  await f.seed('camp1', 'quick', f.envelope(1111, OLDER));
+  await f.seed('camp1', 'auto', f.envelope(2222, NEWER, CURRENT_VERSION + 1));
+
+  assert.equal(await f.save.load('latest'), true);
+  assert.equal(f.state.player.credits, 1111);
+  const loaded = f.events.find((event) => event.name === 'save:loaded');
+  assert.deepEqual(loaded.payload.skippedNewer, { slot: 'camp1:auto', reason: 'newer_version' });
+  assert.equal(skippedSaveText(loaded.payload.skippedNewer),
+    'Newest save (Autosave) is from a newer version of SpaceFace');
 });
 
-test('INF-091 named loads never carry a skip verdict', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  try {
-    storage.setItem('sf.save.quick', JSON.stringify(makeEnvelope({ slot: 'quick', playtimeS: 600 })));
-    storage.setItem('sf.save.auto', '{newest-but-truncated');
-    storage.setItem('sf.recovery.auto', '{also-corrupt');
-    assert.equal(save.load('quick'), true);
-    assert.equal(h.restores[0].options && h.restores[0].options.skippedNewer, undefined);
-  } finally { h.restore(); }
+test('INF-091 no skip is claimed for a healthy newest save or a named load', async (t) => {
+  const f = await flightWithSaves(t);
+  await f.seed('camp1', 'quick', f.envelope(1111, OLDER));
+  await f.seed('camp1', 'auto', f.envelope(2222, NEWER));
+
+  assert.equal(await f.save.load('latest'), true);
+  assert.equal(f.state.player.credits, 2222);
+  await writeFile(f.file('auto', 'sfs'), 'torn');
+  assert.equal(await f.save.load('camp1:quick'), true);
+  assert.equal(f.state.player.credits, 1111);
+  const receipts = f.events.filter((event) => event.name === 'save:loaded');
+  assert.equal(receipts.length, 2);
+  for (const receipt of receipts) assert.equal(receipt.payload.skippedNewer, undefined);
 });
 
-test('INF-091 total failure names the dead newest slot and touches nothing live', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  try {
-    storage.setItem('sf.save.quick', '{corrupt');
-    storage.setItem('sf.recovery.quick', '{also-corrupt');
-    storage.setItem('sf.save.auto', '{newest-but-truncated');
-    storage.setItem('sf.recovery.auto', '{also-corrupt');
-    seedIndex(storage, {
-      quick: { slot: 'quick', savedAt: '2026-07-12T00:10:00.000Z', playtimeS: 600 },
-      auto: { slot: 'auto', savedAt: '2026-07-12T00:20:00.000Z', playtimeS: 1200 },
-    });
-    assert.equal(save.load('latest'), false);
-    assert.equal(h.restores.length, 0, 'no restore starts, so the running world is untouched');
-    const error = h.events.find((event) => event.name === 'save:error');
-    assert.deepEqual(error && error.payload.skippedNewer,
-      { slot: 'auto', reason: 'parse_failed', recoveryReason: 'parse_failed' });
-    assert.equal(storage.getItem('sf.save.auto'), '{newest-but-truncated');
-  } finally { h.restore(); }
-});
+test('INF-091 with nothing readable Continue reports damage and leaves the flight alone', async (t) => {
+  const f = await flightWithSaves(t);
+  await f.seed('camp1', 'auto', f.envelope(2222, NEWER));
+  await writeFile(f.file('auto', 'sfs'), 'torn');
 
-test('INF-091 transient storage failure yields no skip verdict', () => {
-  const storage = makeStorage();
-  const h = installHarness(storage);
-  const throwing = {
-    ...storage,
-    getItem() { throw new Error('transient read failure'); },
-  };
-  globalThis.localStorage = throwing;
-  try {
-    assert.equal(save._newerUnplayableSkip(), null);
-  } finally { h.restore(); }
+  assert.equal(await f.save.load('latest'), false);
+  assert.equal(f.state.player.credits, 2000, 'the running flight is untouched');
+  assert.equal(f.state.mode, 'flight');
+  assert.equal(f.events.some((event) => event.name === 'save:loaded'), false);
+  const error = f.events.find((event) => event.name === 'save:error');
+  assert.equal(error.payload.reason, 'damaged');
+  assert.equal(saveErrorText(error.payload), 'A save is damaged. Export or delete it from Load.');
+  assert.equal(await readFile(f.file('auto', 'sfs'), 'utf8'), 'torn');
 });
