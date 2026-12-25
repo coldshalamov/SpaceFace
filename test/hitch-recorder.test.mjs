@@ -472,6 +472,9 @@ test('the proof uses fixed storage across 600 frames in a quiet process', () => 
     drive(warm, 2400);
     warm.destroy();
     const recorder = ensureHitchRecorder({ frameTruth }, opts);
+    // Twice: the first pass frees dead buffers (the imported source text among them) on a
+    // background thread, and only the next pass is sure to have finished counting that.
+    global.gc();
     global.gc();
     const before = process.memoryUsage();
     drive(recorder, 600);
