@@ -68,6 +68,15 @@ export function resolveAutopilotTarget(state, autopilot) {
     const source = resolveContract47aRecoveryTarget(state, autopilot.missionId, autopilot.recoverySource);
     if (!source || entity !== source) return null;
   }
+  if (autopilot.contract47aSample === true) {
+    const mission = state.missions?.active?.find((m) => m && String(m.id) === String(autopilot.missionId)
+      && m.status === 'active' && m.storyTag === 'campaign47a:b0:recovery'
+      && m.params?.sampleRecovered === false && m.params?.blackLineTug?.phase !== 'lost');
+    const sectorId = state.world?.currentSectorId;
+    if (!mission || (mission.destSectorId && mission.destSectorId !== sectorId)) return null;
+    if (!entity || entity.alive === false || entity.data?.contract47aSample !== true
+      || entity.data.missionTag !== mission.id) return null;
+  }
   if (entity && entity.alive !== false && entity.pos
       && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
     // PQ-008 stations with truthful collision geometry dock at an authored berth, not at the
