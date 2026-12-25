@@ -27,13 +27,13 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | swarmElites | [systems/swarmElites.js](../src/systems/swarmElites.js) | worker | 198 | table | 0 | 8 |
 | swarmCourseTwists | [systems/swarmCourseTwists.js](../src/systems/swarmCourseTwists.js) | worker | 190 | table | 11 | 25 |
 | survivalRun | [systems/survivalRun.js](../src/systems/survivalRun.js) | worker | 191 | table | 1 | 20 |
-| voiceArbiter | [ui/voiceArbiter.js](../src/ui/voiceArbiter.js) | worker | 229 | glass | 7 | 8 |
+| voiceArbiter | [ui/voiceArbiter.js](../src/ui/voiceArbiter.js) | worker | 229 | glass | 7 | 10 |
 | input | [systems/input.js](../src/systems/input.js) | worker | 1 | table | 1 | 6 |
 | autoTargetAssist | [systems/autoTargetAssist.js](../src/systems/autoTargetAssist.js) | worker | 2 | table | 0 | 4 |
 | flybyFocus | [systems/flybyFocus.js](../src/systems/flybyFocus.js) | worker | 3 | near | 4 | 7 |
 | telekinesis | [systems/telekinesis.js](../src/systems/telekinesis.js) | worker | 4 | table | 15 | 1 |
 | cloak | [systems/cloak.js](../src/systems/cloak.js) | worker | 5 | table | 7 | 11 |
-| scanner | [systems/scanner.js](../src/systems/scanner.js) | worker | 7 | near | 38 | 17 |
+| scanner | [systems/scanner.js](../src/systems/scanner.js) | worker | 7 | near | 36 | 17 |
 | spectrum | [systems/spectrum/index.js](../src/systems/spectrum/index.js) | worker | 8 | near | 4 | 0 |
 | scanReveal | [systems/scanReveal.js](../src/systems/scanReveal.js) | worker | 9 | near | 9 | 3 |
 | buildIdentity | [systems/buildIdentity.js](../src/systems/buildIdentity.js) | worker | 10 | calendar / 30 | 1 | 2 |
@@ -157,7 +157,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | bracket | [systems/bracket.js](../src/systems/bracket.js) | worker | 60 | table | 7 | 10 |
 | ravel | [systems/ravel.js](../src/systems/ravel.js) | worker | 61 | table | 8 | 0 |
 | solstice | [systems/solstice.js](../src/systems/solstice.js) | worker | 62 | table | 5 | 0 |
-| rubric | [systems/rubric.js](../src/systems/rubric.js) | worker | 63 | table | 6 | 0 |
+| rubric | [systems/rubric.js](../src/systems/rubric.js) | worker | 63 | table | 5 | 0 |
 | ruckus | [systems/ruckus.js](../src/systems/ruckus.js) | worker | 64 | table | 6 | 9 |
 | ruud | [systems/ruud.js](../src/systems/ruud.js) | worker | 65 | table | 7 | 8 |
 | docket | [systems/docket.js](../src/systems/docket.js) | worker | 66 | table | 7 | 0 |
@@ -218,7 +218,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | salvageTenderPrompt | [features/salvageTender/prompts.js](../src/features/salvageTender/prompts.js) | presentation | — | — | 1 | 1 |
 | cinderglassJob | [features/cinderglassJob/runtime.js](../src/features/cinderglassJob/runtime.js) | worker | 181 | table | 10 | 10 |
 | cinderglassJobPrompt | [features/cinderglassJob/presentation.js](../src/features/cinderglassJob/presentation.js) | presentation | — | — | 0 | 6 |
-| counterweightCircuit | [features/counterweightCircuit/runtime.js](../src/features/counterweightCircuit/runtime.js) | worker | 175 | table | 7 | 9 |
+| counterweightCircuit | [features/counterweightCircuit/runtime.js](../src/features/counterweightCircuit/runtime.js) | worker | 175 | table | 5 | 9 |
 | counterweightCircuitPrompt | [features/counterweightCircuit/prompts.js](../src/features/counterweightCircuit/prompts.js) | presentation | — | — | 1 | 1 |
 | breakwaterSpur | [features/breakwaterSpur/runtime.js](../src/features/breakwaterSpur/runtime.js) | worker | 176 | table | 21 | 15 |
 | breakwaterSpurPrompt | [features/breakwaterSpur/presentation.js](../src/features/breakwaterSpur/presentation.js) | presentation | — | — | 3 | 9 |
@@ -306,6 +306,6 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | vfx | [render/vfx.js](../src/render/vfx.js) | presentation | — | — | 9 | 140 |
 | feel | [render/feel.js](../src/render/feel.js) | presentation | — | — | 2 | 28 |
 | audio | [audio/audioSystem.js](../src/audio/audioSystem.js) | presentation | — | — | 3 | 182 |
-| ui | [ui/uiRoot.js](../src/ui/uiRoot.js) | presentation | — | — | 4 | 43 |
+| ui | [ui/uiRoot.js](../src/ui/uiRoot.js) | presentation | — | — | 4 | 44 |
 | save | [save/saveSystem.js](../src/save/saveSystem.js) | worker | 234 | calendar / 30 | 50 | 29 |
 | haul | [systems/haul.js](../src/systems/haul.js) | worker | 83 | table | 12 | 8 |
