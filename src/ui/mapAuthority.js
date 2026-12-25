@@ -1,3 +1,5 @@
+import { presentReceipt } from '../core/receiptPresenter.js';
+
 // src/ui/mapAuthority.js — single normal-player map open path.
 //
 // All player-facing map openers (keyboard N/M, gamepad View, touch Local/Star, Mission Log,
@@ -157,10 +159,7 @@ function failMapOpen(ctx, error) {
   setMapOpen(ctx.state, false);
   if (ctx.state && ctx.state.ui) ctx.state.ui.mapOpenIntent = null;
   console.error('[mapAuthority] chart failed to open', error || '(screen could not be built)');
-  const voice = ctx.helpers && ctx.helpers.voice;
-  if (voice && typeof voice.say === 'function') {
-    try { voice.say({ channel: 'comms', text: MAP_OPEN_FAILED_LINE, kind: 'info' }); } catch (_) { /* the log line above is the record */ }
-  }
+  presentReceipt({ text: MAP_OPEN_FAILED_LINE, kind: 'error' });
   return false;
 }
 

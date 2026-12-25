@@ -32,6 +32,7 @@ import {
 } from '../data/newsTemplates.js';
 import { isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
 import { playerCallsign } from './playerIdentity.js';
+import { laneUiFold } from '../core/simLaneCommands.js';
 import { claimDeliveryNote, claimLegFirstSeen, ensureWorldNews, registerWorldBeats } from './worldNewsBeats.js';
 import { counted } from './numberFormat.js';
 
@@ -340,6 +341,14 @@ export function createMarketNews(ctx) {
 
   // Authored narrative copy must arrive verbatim. Do not pass it through generateHeadline: doing so
   // would replace the authored line with a commodity template and discard provenance metadata.
+  // Send page-owned memory in command order, including changes that print no headline.
+  // pendingDay is a live event payload and does not belong in a save.
+  function syncNews() {
+    if (!state.worldNews) return;
+    const { pendingDay, markers, ...memory } = state.worldNews;
+    laneUiFold({ worldNews: { ...memory, markers: markers?.slice(-48) } });
+  }
+
   function surfacePublished(ev) {
     if (!ev || typeof ev.text !== 'string' || !ev.text.trim()) return null;
     if (ev.source === 'chronicler') {
@@ -348,6 +357,7 @@ export function createMarketNews(ctx) {
         const day = Math.floor((state.simTime || 0) / 600);
         if (bag.legendDay === day) return null;
         bag.legendDay = day;
+        syncNews();
       } else {
         const evidence = Array.isArray(ev.evidence) ? ev.evidence : [];
         // An achievement already owns its unlock moment. When the chronicler files that deed as a
@@ -575,6 +585,7 @@ export function createMarketNews(ctx) {
   registerWorldBeats((evt, fn) => {
     on(evt, (payload) => {
       const headline = fn(payload);
+      syncNews();
       if (!headline || !headline.text || !headline.sourceRef) return null;
       return surfacePublished({
         text: headline.text,
@@ -591,6 +602,7 @@ export function createMarketNews(ctx) {
   on('claim:freightDelivered', (p) => {
     const note = claimDeliveryNote(state, p);
     if (!note || !note.inSector || !claimLegFirstSeen(state, 'receipt', note.legKey)) return null;
+    syncNews();
     if (bus && typeof bus.emit === 'function') bus.emit('toast', { text: note.text, kind: 'good', ttl: 4 });
     return null;
   });
