@@ -9,7 +9,7 @@
 > emits through a helper such as `this._emit`, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2175 events · 9412 routing sites.
+> 2170 events · 9407 routing sites.
 
 ## By event (alphabetical)
 
@@ -1753,10 +1753,6 @@
 | `survivalArena:plateTheft` | `systems/foundryPlateTheft.js` | `systems/survivalAnnounce.js` |
 | `survivalArena:released` | — | `render/renderer.js`, `systems/swarmArena.js` |
 | `survivalArena:rosterPrewarm` | — | `render/renderer.js` |
-| `survivalArena:stormCancel` | — | `render/renderer.js` |
-| `survivalArena:stormPresented` | `render/renderer.js` | — |
-| `survivalArena:stormResolve` | — | `render/renderer.js` |
-| `survivalArena:stormWarning` | — | `render/renderer.js` |
 | `survivalWave:cohortJoined` | `systems/capitalBossRuntime.js` | `systems/survivalWave.js` |
 | `survivorPod:abandoned` | — | `systems/deedRecord.js` |
 | `survivorPod:boarded` | `systems/survivorPod.js` ×2 | `systems/traffic.js` |
@@ -1820,7 +1816,6 @@
 | `swarm:floorPadBought` | — | `systems/survivalArena.js`, `systems/swarmCourseTwists.js`, `systems/swarmDares.js`, `ui/floatingText.js` |
 | `swarm:floorSaleRequested` | `systems/swarmCourseTwists.js` | `systems/swarmFloor.js` |
 | `swarm:freightRiders` | — | `systems/swarmCourseTwists.js` |
-| `swarm:hiveSacKilled` | — | `systems/survivalAnnounce.js` |
 | `swarm:hunt` | — | `ui/threatHalo.js` |
 | `swarm:killPopup` | — | `ui/swarmJuiceHud.js` |
 | `swarm:lastThree` | — | `ui/threatHalo.js` |

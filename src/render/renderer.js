@@ -7557,7 +7557,6 @@ export const render = {
         contextRecovery.terminal = false;
         contextRecovery.lastError = null;
         pauseSimForContextLoss(state);
-        globalLawArenaDressing.invalidateStormPresentation();
         this._contextRestoreReceipt?.cancel?.();
         this._contextRestoreReceipt = null;
         publishContextLostState(this, true);
@@ -12639,12 +12638,6 @@ export const render = {
       if (p?.arenaId === FOUNDRY_ARENA_ID) clearFoundryArenaToys();
     });
     onBus('save:restoring', clearFoundryArenaToys);
-    onBus('survivalArena:stormWarning', (p) => globalLawArenaDressing.handleStormWarning(p, this.scene,
-      receipt => this.bus.emit('survivalArena:stormPresented', receipt), this._frameMembrane?.origin));
-    onBus('survivalArena:stormResolve', (p) => globalLawArenaDressing.handleStormResolve(p));
-    onBus('survivalArena:stormCancel', (p) => globalLawArenaDressing.handleStormEnd(p));
-    onBus('save:loaded', () => globalLawArenaDressing.resetStormPresentation());
-    onBus('game:started', () => globalLawArenaDressing.resetStormPresentation());
     onBus('run:wavePlanned', (p) => {
       this._kickWaveHullDecodeRunway(p);
       this._advanceFoundryRoster(p);

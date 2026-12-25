@@ -57,7 +57,6 @@ export const PRESENTATION_LANE_TYPES = new Set([
   'presentation:powerOutcome', 'presentation:cue', 'presentation:cueApplied', 'presentation:cueSuppressed',
   'presentation:vfxCue', 'presentation:audioCue', 'presentation:uiCue',
   'presentation:cameraCue', 'presentation:caption', 'audio:cue', 'alert',
-  'survivalArena:stormWarning', 'survivalArena:stormResolve', 'survivalArena:stormCancel',
 ]);
 
 const REJECT = Symbol('sf.bridge.reject');
@@ -317,7 +316,7 @@ export const EVENT_BRIDGE_ADAPTERS = {
       tick: Number.isSafeInteger(p.tick) ? p.tick : null,
     };
   },
-  // Cryo's prop points and Storm's pylon/relay poses are authored room geometry.
+  // Cryo's prop points are authored room geometry.
   // Project the room view as its own bounded subtree so those points survive
   // while the rest of the install receipt keeps the ordinary depth limit.
   'survivalArena:installed': (p) => {

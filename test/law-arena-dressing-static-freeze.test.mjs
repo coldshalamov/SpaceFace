@@ -159,18 +159,3 @@ test('boss and affix binds pin their statics, keep drums/ticks live, and survive
   assert.equal(trough.matrixAutoUpdate, false, 'statics stay pinned after re-seat');
   assert.equal(wheel.matrixAutoUpdate, true, 'drums stay live after re-seat');
 });
-
-test('the storm warning cue is never frozen — its resolve pass rewrites segment poses', () => {
-  const reader = createLawArenaDressing();
-  const scene = new THREE.Scene();
-  reader.handleStormWarning({
-    wave: 5, roomGeneration: 3, serial: 7, atSim: 20, expiresAtSim: 40, warningS: 1.25,
-    segments: [{ ax: 0, az: 0, bx: 80, bz: 0 }],
-    nodes: [{ x: 0, z: 0, radius: 30 }],
-  }, scene, () => {});
-  const root = scene.getObjectByName('storm_discharge_warning');
-  assert.ok(root);
-  for (const child of root.children) {
-    assert.equal(child.matrixAutoUpdate, true, `${child.name || 'unnamed'} stays live`);
-  }
-});

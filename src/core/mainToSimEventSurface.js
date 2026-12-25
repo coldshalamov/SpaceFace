@@ -327,7 +327,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'station:marketTradeReceiptRecovered',
   'station:navigate',
   'storage:health',
-  'survivalArena:stormPresented',
   'swarm:bossMove',
   'swarm:scoreboardToggle',
   'swarm:teachRetired',
