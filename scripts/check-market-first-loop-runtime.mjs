@@ -182,9 +182,11 @@ try {
   const c1 = await page.evaluate(() => window.SF.state.player.credits);
   assert.ok(c1 < c0, 'buying should spend credits: ' + c0 + ' -> ' + c1);
 
-  // ---- cargo handoff: the common "sell what I hauled" action must open the same Market in
-  // sell mode and focus its list on what is actually in the hold, even when Market is already open.
-  await domClick(page, '[data-screen="station"] .sxb-next[data-handoff="market"][data-handoff-mode="sell"]');
+  // ---- cargo handoff: the common "sell what I hauled" action (Hold on the door head, then the good in
+  // the manifest) must open the same Market in sell mode and focus its list on what is actually in the
+  // hold, even when Market is already open.
+  await domClick(page, '[data-screen="station"] .sx-dh [data-hold]');
+  await domClick(page, '[data-screen="station"] .sx-pop--hold [data-hold-item]');
   await page.waitForFunction(() => {
     const active = document.querySelector('[data-screen="station"] .sx-seg__btn.is-on');
     return active && active.getAttribute('data-mode') === 'sell';
