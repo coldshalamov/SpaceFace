@@ -37,9 +37,6 @@ const TRANSFORMS = {
   hull_corvette: { offset: [0, -1.8], scale: [2.8, 2.8] },
 };
 
-// The December asset bank (3cb987de46) gave these two real panel relief instead of the flat normal.
-const FORGE_RELIEF = new Set(['hull_fighter', 'hull_miner']);
-
 const partsManifest = JSON.parse(readFileSync(
   resolve(ROOT, 'assets/ships/parts/parts_manifest.json'),
   'utf8',
@@ -64,9 +61,11 @@ test('all ten published modular hull pairs are hash-bound, compressed, and role-
     assert.ok(partRow, `${id} parts-manifest row`);
     assert.equal(partRow.file, `hulls/${id}.glb`);
     assert.equal(partRow.bytes, sourceBytes.length, `${id} source byte count`);
-    assert.match(partRow.note, FORGE_RELIEF.has(id)
-      ? /shared Forge panel relief supplies the normal map/
-      : /neutral OpenGL normal/);
+    // The December asset bank gave every core the shared panel relief as its normal map.
+    for (const material of parsed.gltf.materials) {
+      const normal = parsed.gltf.textures[material.normalTexture?.index];
+      assert.equal(parsed.gltf.images[normal?.source]?.name, 'forge_panel_normal', `${id} ${material.name} relief`);
+    }
     assert.match(partRow.note, /Blender AO bake on untransformed UV0 when valid/);
     // The graphics review (d3da4017e9) re-exported the hulls, so glTF-Transform is the last writer;
     // the repair script's record of where they came from stays in the extras below.
