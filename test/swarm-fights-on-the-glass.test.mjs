@@ -143,10 +143,11 @@ test('only a Swarm fighter gets the glass rows, and rounds one and two wait insi
 });
 
 // Round seven also flies the harmless Gold Wasp through the room: the Lancers' business is with the pilot.
-for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 6], [8, 'mine_layer_jackal', 4, 8], [13, 'quiet_ghost', 6, 6],
-  [11, 'warden_escort', 3, 20], [14, 'field_anchor_controller', 3, 1], [17, 'pd_screen_escort', 8, 60]]) {
-  test(`round ${round}, a pilot who sits still: every ${kind} winds up and fires from inside the picture`, { timeout: 300_000 }, async (t) => {
-    const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: round });
+// Seed 7 is a round eight whose Jackals sweep out of the picture in the middle of their drop runs.
+for (const [round, kind, runs, shotsAtLeast, seed = 4242] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 6], [8, 'mine_layer_jackal', 4, 8], [8, 'mine_layer_jackal', 4, 8, 7],
+  [13, 'quiet_ghost', 6, 6], [11, 'warden_escort', 3, 20], [14, 'field_anchor_controller', 3, 1], [17, 'pd_screen_escort', 8, 60]]) {
+  test(`round ${round}${seed === 4242 ? '' : ` (seed ${seed})`}, a pilot who sits still: every ${kind} winds up and fires from inside the picture`, { timeout: 300_000 }, async (t) => {
+    const { runtime, state, bus, player } = await bootFoundrySwarm({ seed, startWave: round });
     t.after(() => runtime.dispose());
     const reach = (at, pair) => pairReach(at.x - player.pos.x, at.z - player.pos.z, pair);
     const lit = [], shots = [], strangers = [];
@@ -164,7 +165,7 @@ for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [
     assert.ok(lit.length >= runs && shots.length >= shotsAtLeast, `they wind up and fire (${lit.length} runs, ${shots.length} shots)`);
     assert.deepEqual(strangers, [], 'every attack is aimed at the pilot');
     assert.ok(Math.max(...lit) <= 1.1, `lit at ${Math.max(...lit).toFixed(2)}`);
-    // A Jackal lays its line across the picture and may drop the last mine on the way out.
+    // A Jackal's gun shuts at the line; its muzzle can still sit a few units past it as the hull sweeps out.
     const off = shots.filter((r) => r > 1.05).length;
     assert.ok(off <= (kind === 'mine_layer_jackal' ? shots.length * 0.15 : 0), `${off} of ${shots.length} from outside`);
   });
