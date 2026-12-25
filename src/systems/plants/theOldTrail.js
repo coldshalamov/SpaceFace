@@ -234,7 +234,8 @@ export const theOldTrailPlant = {
     const anchor = this._poi() || this._station();
     if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     const player = s.entities && s.entities.get(s.playerId);
-    const from = p.pos || (player && player.pos);
+    const thrown = p.payloadId != null && s.entities ? s.entities.get(p.payloadId) : null;
+    const from = p.pos || (thrown && thrown.pos) || (player && player.pos);
     if (!from) return;
     const line = trailLine(anchor.pos, s.meta && s.meta.seed, OLD_TRAIL_TUNING.sectorId);
     const nearTrail = line.pts.some((pt) => Math.hypot(from.x - pt.x, from.z - pt.z) <= OLD_TRAIL_TUNING.ploughRangeWu);
