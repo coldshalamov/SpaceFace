@@ -160,19 +160,21 @@ export const theShelfPlant = {
 
   _onTakenBack(p) {
     const s = this.state;
-    if (!s || !p || p.id == null) return;
-    const rec = this._ledger.get(p.id);
+    if (!s || !p) return;
+    const id = p.pickupId != null ? p.pickupId : (p.targetId != null ? p.targetId : p.id);
+    if (id == null) return;
+    const rec = this._ledger.get(id);
     if (!rec) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const onExhale = bolusIrisOpen(now);
-    this._ledger.delete(p.id);
-    const e = s.entities && s.entities.get(p.id);
+    this._ledger.delete(id);
+    const e = s.entities && s.entities.get(id);
     if (e && e.data && e.data.swarmFloorPad && e.data.swarmFloorPad.label === 'THE SHELF — KEPT') {
       delete e.data.swarmFloorPad;
     }
     if (onExhale) {
       this.bus.emit('audio:cue', { id: 'confirm', position: null, gain: 0.6, rate: 1.0 });
-      this.bus.emit(PLANTS_SHELF_EVENT, { kind: 'takenBack', entityId: p.id, t: now });
+      this.bus.emit(PLANTS_SHELF_EVENT, { kind: 'takenBack', entityId: id, t: now });
     }
   },
 

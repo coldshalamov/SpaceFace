@@ -677,10 +677,18 @@ test('PL-139 the shelf: left on the inhale, kept flush on the exhale, road if to
   assert.equal(eventsOf(rec, PLANTS_SHELF_EVENT, 'kept').length, 1);
   assert.equal(item.data.swarmFloorPad.label, 'THE SHELF — KEPT');
 
-  // take it back on the exhale, on the Line
-  bus.emit('pickup:collected', { id: 'pl1' });
+  // take it back on the exhale via live pickup:collected (pickupId) and tether:snapCatch (targetId)
+  bus.emit('pickup:collected', { pickupId: 'pl1' });
   assert.equal(eventsOf(rec, PLANTS_SHELF_EVENT, 'takenBack').length, 1);
   assert.equal(item.data.swarmFloorPad, undefined, 'pad cleared when taken');
+
+  const itemSnap = fixtureEntity(state, 'plSnap', 'payload', { x: -700, z: 140 }, { commodityId: 'cmdty_ore_iron' });
+  state.simTime = 30; // next inhale (30 % 20 === 10 -> inhale)
+  sweep(theShelfPlant, state, 1, 1);
+  sweep(theShelfPlant, state, 12, 1); // exhale edge (43 % 20 === 3 -> exhale)
+  bus.emit('tether:snapCatch', { targetId: 'plSnap' });
+  assert.equal(eventsOf(rec, PLANTS_SHELF_EVENT, 'takenBack').length, 2, 'tether:snapCatch targetId takes item back');
+  assert.equal(itemSnap.data.swarmFloorPad, undefined, 'pad cleared on snapCatch');
   theShelfPlant.destroy();
 
   // leave it too long: part of the road
