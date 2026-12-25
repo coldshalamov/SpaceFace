@@ -292,6 +292,7 @@ test('a machine with no power makes nothing, and the card says so instead of its
   // This Core runs hot with no radiator and throttles; since 2775f42c40 it says so instead of
   // reporting itself as running, so the one thing holding this cabled rock back is heat.
   assert.deepEqual(report(h.sys).limit, { kind: 'thermal', goodId: null });
+  assert.equal(rockReportLines(report(h.sys)).find(l => l.id === 'limit').value, 'Overheating');
   // Pull the cable and stand the extractor off on its own: nothing feeds it now.
   mine.overlays.power = [];
   mine.overlays.lane = [];
