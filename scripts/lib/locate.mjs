@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { init, parse } from 'es-module-lexer';
-import { scanEvents, systemLocations } from '../build-code-index.mjs';
+import { closingBracket, scanEvents, systemLocations } from '../build-code-index.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 function matches(terms, paths, word = false) {
@@ -15,6 +15,31 @@ function matches(terms, paths, word = false) {
     if (error.status === 1) return [];
     throw error;
   }
+}
+
+// Lines where a class or object declares `name`: `name(a) {`, `async *name(`,
+// `name: function`, `name = (a) =>`, at a line start or after `{` `,` `;`.
+// A call such as `name(function () {` is not one.
+export function memberLines(source, name) {
+  const found = new Set();
+  const add = index => {
+    const start = source.lastIndexOf('\n', index - 1) + 1;
+    // Comment text is not a declaration. `*name(` without a space is a generator.
+    if (/^[ \t]*(?:\/\/|\/\*|\*[ \t/])/.test(source.slice(start, start + 200))) return;
+    found.add(source.slice(0, index).split('\n').length);
+  };
+  const followedBy = (match, next) => {
+    const close = closingBracket(source, match.index + match[0].length - 1);
+    next.lastIndex = close + 1;
+    return close >= 0 && next.test(source);
+  };
+  const lead = '(?:^|[{},;])[ \\t]*';
+  const method = new RegExp(`${lead}(?:(?:static|async|get|set)[ \\t]+)*\\*?${name}[ \\t]*\\(`, 'gm');
+  for (const match of source.matchAll(method)) if (followedBy(match, /[ \t]*\{/y)) add(match.index);
+  const value = new RegExp(`${lead}(?:static[ \\t]+|(?:[\\w$]+\\.)+)?${name}[ \\t]*(?::|=(?!=))\\s*`
+    + '(?:async\\s+)?(function\\b|[\\w$]+\\s*=>|\\()', 'gm');
+  for (const match of source.matchAll(value)) if (match[1] !== '(' || followedBy(match, /\s*=>/y)) add(match.index);
+  return found;
 }
 
 // A binding name can cross several barrels. Keep its usage sites separate from
@@ -35,11 +60,13 @@ async function symbolSites(name) {
         sites.add(line);
       }
     } catch { /* still locate literals in a file being edited */ }
+    const members = memberLines(source, name);
     const lines = source.split('\n');
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      if (sites.has(i + 1) || !word.test(line) || /^\s*(?:\/\/|\/\*|\*)/.test(line)) continue;
-      (local.test(line) ? defined : references).push(file + ':' + (i + 1));
+      const line = lines[i], member = members.has(i + 1);
+      // A member line may open with `*` (a generator), which otherwise reads as a comment.
+      if (sites.has(i + 1) || !word.test(line) || (!member && /^\s*(?:\/\/|\/\*|\*)/.test(line))) continue;
+      (member || local.test(line) ? defined : references).push(file + ':' + (i + 1));
     }
   }
   if (defined.length || forwarded.length) return { symbol: name, defined, forwarded, references, tests };
@@ -71,8 +98,13 @@ export async function locate(query) {
     return { query, suggestions: systemLocations.filter(d => d.file.toLowerCase().includes(name.toLowerCase()))
       .slice(0, 12).map(d => d.id) };
   }
-  const systems = systemLocations.filter(d => d.file === file).map(({ id, binding, lane, order, update }) => ({
-    id, entry: binding.exportName, lane, step: order || undefined, clock: update?.clock, modes: update?.modes,
+  // `modes` is when update runs. `boot` is which door builds the system at all, and
+  // `eventModes` limits its init-time listeners on the bus's hot events. The page calls
+  // presentation updates every frame and ignores their declared modes, so those say 'any'.
+  const systems = systemLocations.filter(d => d.file === file).map(({ id, binding, lane, order, update, door, events }) => ({
+    id, entry: binding.exportName, lane, step: order || undefined, clock: update?.clock,
+    modes: lane === 'presentation' ? 'any' : update?.modes,
+    boot: door ? [door] : ['flight', 'swarm'], eventModes: events ? [...events] : 'any',
   }));
   const { callers, tests, unparsed, viaFixture } = (await incoming([file], true)).get(file);
   return { file, systems, callers, tests, ...(viaFixture && { viaFixture }), ...(unparsed.length ? { unparsed } : {}) };
