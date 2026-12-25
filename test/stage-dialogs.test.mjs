@@ -169,7 +169,10 @@ test('the logbook recap card waits behind a held dialog seat and shows on releas
   try {
     const stage = createStage({ document: dom.doc });
     const bus = createBus();
-    const state = { mode: 'flight', paused: false, ui: { screenStack: [] }, simTime: 5, meta: { seed: 1 }, chronicler: { stories: [] } };
+    // A run with no history gets no card, so this one has a recorded story to replay.
+    const fact = { id: 'fact:1', stage: 'note', seq: 1, t: 4, actor: { key: '' }, subject: {}, details: {}, parent: null };
+    const story = { id: 'story:1', revision: 1, createdAt: 4, updatedAt: 4, edges: [], nodes: [fact] };
+    const state = { mode: 'flight', paused: false, ui: { screenStack: [] }, simTime: 5, meta: { seed: 1 }, chronicler: { stories: [story] } };
     const recap = createLogbookRecap({ state, bus }, { document: dom.doc, now: () => 0, media: { urlApi: null } });
     const screen = stage.hold('dialog');
     bus.emit('save:loaded', {});
