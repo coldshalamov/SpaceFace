@@ -1833,6 +1833,31 @@ test('PL-174 route change and id reuse keep the next witness in stable Map order
   assert.equal(chalk[1].stationId, 'st_route');
 });
 
+test('PL-174 a crowded floor does not hide the civilian who saw it', t => {
+  const sim = createSimulation({ systems: [] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  const bus = createBus();
+  const chalk = [];
+  bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalk.push(p));
+  state.mode = 'flight';
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, hull: 100, data: {} });
+  state.playerId = player.id;
+  sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, hull: 100, data: { stationId: 'st_crowd' } });
+  // A real sector: rocks, a distant bystander and far traffic all come before the nearest civilian.
+  sim.spawn({ type: 'ship', pos: { x: 250, z: 0 }, hull: 100, data: { trafficRole: 'hauler' } });
+  for (let i = 0; i < 70; i += 1) {
+    sim.spawn({ type: 'asteroid', pos: { x: 900, z: 900 }, hull: 100 });
+    sim.spawn({ type: 'ship', pos: { x: 2000 + i, z: 2000 }, hull: 100, data: { trafficRole: 'hauler' } });
+  }
+  const seen = sim.spawn({ type: 'ship', pos: { x: 40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
+  const host = { bus, state, helpers, ...witnessOps };
+  host._initWitness();
+
+  bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 999, victimAnchor: { x: 0, z: 0 } });
+  assert.deepEqual(chalk.map((c) => c.witnessId), [seen.id], 'the nearest civilian is the witness');
+});
+
 test('PL-194 an unrelated removal does not clear an active crew cooldown', () => {
   const bus = createBus();
   const scatterEvents = [];

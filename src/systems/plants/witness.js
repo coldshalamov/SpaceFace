@@ -15,7 +15,8 @@
 
 import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
-import { plantMapOrder, plantOwnsBody, plantStationById, plantStations } from '../plantEntityViews.js';
+import { queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById, plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_WITNESS_CHALK_EVENT = 'plants:witnessChalk';
 export const PLANTS_WITNESS_CORRECTED_EVENT = 'plants:witnessCorrected';
@@ -24,7 +25,6 @@ export const PLANTS_WITNESS_FADED_EVENT = 'plants:witnessFaded';
 export const WITNESS_TUNING = Object.freeze({
   witnessRangeWu: 300,        // a civilian within this of the incident saw it
   boardRangeWu: 600,          // the nearest station inside this gets the chalk
-  scanCap: 64,                // bounded witness scan
   memoryCap: 8,               // one board entry per sector; bounded anyway
 });
 
@@ -114,15 +114,11 @@ export const witnessOps = {
     if (!row || row.corrected) return;
     row.lastAt = now;
 
-    // Nearest witnessing civilian, bounded scan in stable Map order.
+    // Nearest witnessing civilian; a tie goes to the earlier in Map order. Every ship on the floor
+    // is looked at: civilians arrive after the sector's rocks and structures, far down that order.
     let witness = null;
     let witnessD = Infinity;
-    let scanned = 0;
-    const entities = plantMapOrder(this.state);
-    for (let i = 0; i < entities.length; i++) {
-      if (scanned >= WITNESS_TUNING.scanCap) break;
-      scanned += 1;
-      const ent = entities[i];
+    for (const ent of queryTypes(this.state, 'ship', [], 'map')) {
       if (!plantOwnsBody(this.state, ent)) continue;
       if (!isWitnessCandidate(ent, this.state)) continue;
       const d = Math.hypot(finite(ent.pos.x) - finite(pos.x), finite(ent.pos.z) - finite(pos.z));
