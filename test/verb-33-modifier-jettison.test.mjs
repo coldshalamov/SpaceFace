@@ -1,15 +1,14 @@
 // VERB-33: a held modifier dumps the whole selected lot as one payload (INFERENCE_IDEAS.md).
 //
 // The modifier is the boost grip — ShiftLeft on the keyboard, the pad's boost button — held
-// through the jettison edge. The chord reads the bound codes, so rebinding either verb moves
-// the chord with it, and it reads the RAW physical hold, never the hold-to-toggle latch, so a
-// player cruising on a toggled boost cannot turn an ordinary tap into a full-hold dump.
+// through the jettison edge. Jettison has no default key (b931aac851 put it on the context wheel),
+// though one can be bound. The chord reads the RAW physical boost hold, never the hold-to-toggle
+// latch, so a player cruising on a toggled boost cannot turn an ordinary tap into a full-hold dump.
 // Editing input.js needs focused input/rebind validation:
 //   1. the modifier split: chord -> jettisonLotAll only, tap -> jettisonLot only;
 //   2. a toggled boost latch never leaks into the modifier;
 //   3. a rebind moves the chord and the old modifier stops meaning it;
-//   4. jettisonLot resolves non-empty in every scheme (the chord's base verb);
-//   5. on seed 4242 the modified edge emits ONE cargo:jettisoned carrying the full lot as a
+//   4. on seed 4242 the modified edge emits ONE cargo:jettisoned carrying the full lot as a
 //      single payload body, and the tap still releases one unit.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -17,8 +16,9 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { input } from '../src/systems/input.js';
-import { DEFAULTS, PILOT_BINDINGS, resolveActionCodes } from '../src/data/inputBindingLabels.js';
-import { cargo as cargoSystem } from '../src/systems/cargo.js';
+import { addCargo, cargo as cargoSystem } from '../src/systems/cargo.js';
+
+const WHEEL_JETTISON = Object.freeze({ action: 'jettisonLot', phase: 'tap' });
 
 class FakeEventTarget {
   constructor() { this.listeners = new Map(); }
@@ -70,25 +70,23 @@ function withInput(bindings, fn, scheme = 'pilot') {
 }
 
 test('the modifier splits the edge: chord fires jettisonLotAll only, tap fires jettisonLot only', () => {
-  withInput(null, ({ win, state, tick }) => {
+  withInput(null, ({ win, state, tick, host }) => {
     tick();
-    // Plain tap: one unit, the VERB-13 behavior.
-    win.dispatch('keydown', { code: 'Period', target: null });
+    // Plain tap off the context wheel: one unit, the VERB-13 behavior.
+    assert.equal(host.applyWheelVerb(WHEEL_JETTISON), true);
     tick();
     assert.equal(state.input.actions.jettisonLot, true, 'tap: the one-unit release fires');
     assert.equal(state.input.actions.jettisonLotAll, false, 'tap: the whole-lot dump does not');
-    win.dispatch('keyup', { code: 'Period', target: null });
     tick();
     assert.equal(state.input.actions.jettisonLot, false, 'the edge is consumed');
 
     // Chord: boost grip held through the edge.
     win.dispatch('keydown', { code: 'ShiftLeft', target: null });
     tick();
-    win.dispatch('keydown', { code: 'Period', target: null });
+    host.applyWheelVerb(WHEEL_JETTISON);
     tick();
     assert.equal(state.input.actions.jettisonLotAll, true, 'chord: the whole-lot dump fires');
     assert.equal(state.input.actions.jettisonLot, false, 'chord: the one-unit release does not double-fire');
-    win.dispatch('keyup', { code: 'Period', target: null });
     win.dispatch('keyup', { code: 'ShiftLeft', target: null });
     tick();
     assert.equal(state.input.actions.jettisonLotAll, false, 'the edge is consumed');
@@ -96,7 +94,7 @@ test('the modifier splits the edge: chord fires jettisonLotAll only, tap fires j
 });
 
 test('a toggled boost latch never leaks into the modifier', () => {
-  withInput(null, ({ win, state, tick }) => {
+  withInput(null, ({ win, state, tick, host }) => {
     state.settings.accessibility = { holdToToggle: { boost: true } };
     tick();
     // Toggle boost on with a press+release: acts.boost stays true, the physical key is up.
@@ -105,12 +103,10 @@ test('a toggled boost latch never leaks into the modifier', () => {
     win.dispatch('keyup', { code: 'ShiftLeft', target: null });
     tick();
     assert.equal(state.input.boost, true, 'the boost latch is on');
-    win.dispatch('keydown', { code: 'Period', target: null });
+    host.applyWheelVerb(WHEEL_JETTISON);
     tick();
     assert.equal(state.input.actions.jettisonLot, true, 'a latched boost does not turn the tap into a dump');
     assert.equal(state.input.actions.jettisonLotAll, false);
-    win.dispatch('keyup', { code: 'Period', target: null });
-    tick();
   });
 });
 
@@ -141,22 +137,6 @@ test('a rebind moves the chord and the old modifier stops meaning it', () => {
   });
 });
 
-test('jettisonLot resolves non-empty in every scheme', () => {
-  const tables = {
-    classic: DEFAULTS.BINDINGS,
-    pilot: PILOT_BINDINGS,
-  };
-  for (const scheme of Object.keys(tables)) {
-    assert.ok(tables[scheme].jettisonLot && tables[scheme].jettisonLot.length > 0,
-      `${scheme}: the chord's base verb stays bound`);
-  }
-  for (const scheme of ['pilot', 'classic']) {
-    withInput(null, ({ state }) => {
-      assert.ok(resolveActionCodes(state, 'jettisonLot').length > 0, `${scheme}: jettisonLot resolves codes`);
-    }, scheme);
-  }
-});
-
 test('seed 4242: the modified edge emits one cargo:jettisoned carrying the whole lot as one payload body', () => {
   const receipts = [];
   const sim = createSimulation({ seed: 4242, systems: [cargoSystem] });
@@ -167,7 +147,7 @@ test('seed 4242: the modified edge emits one cargo:jettisoned carrying the whole
     radius: 8, hull: 100, hullMax: 100, data: { intent: {}, ai: {} },
   });
   state.playerId = player.id;
-  state.player.cargo.items.cmdty_ore_iron = 7;
+  addCargo(state, 'cmdty_ore_iron', 7);
   bus.on('cargo:jettisoned', (p) => receipts.push(structuredClone(p)));
   const pods = () => [...state.entities.values()].filter(
     (e) => e && e.type === 'payload' && e.data && e.data.jettisonedCargo === true && e.alive !== false,
