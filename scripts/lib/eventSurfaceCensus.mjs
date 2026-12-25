@@ -430,7 +430,10 @@ const DYNAMIC_FORWARD = [
 // rediscover stay here — everything else the scan now finds on its own, so
 // listing it again would be a second owner of the same fact.
 const LEGACY_FORWARD = [
-  'world:playerRelocated', 'ship:appearanceChanged', 'entity:kill',
+  // twoShipsOneMistakeRuntime.watchFilm subscribes only during the encounter, so the forward-set
+  // scan (which does not read worker files statically) cannot see it.
+  'toast',
+  'world:playerRelocated','ship:appearanceChanged', 'entity:kill',
   'entity:spawnRequest', 'save:restoring', 'scenario:branchChoice',
 ];
 
