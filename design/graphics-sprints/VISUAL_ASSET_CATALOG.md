@@ -1,4 +1,4 @@
-<!-- LIFETIME: GENERATED -->
+<!-- LIFETIME: HISTORICAL -->
 # SpaceFace visual-asset catalog
 
 **Snapshot:** 2026-08-08 census; **hull-triage appendix 2026-08-24 (PQ-136.03)**
@@ -234,16 +234,6 @@ Incubator `npc_activity_pack` donors remain source-only (2026-08-08 KEEP). Re-au
 do not copy. Construction rig and the three `_b` / damaged siblings have no re-authored
 body yet.
 
-Do not regenerate this appendix from `build_visual_asset_catalog.mjs` — the generator
-does not own PQ-136.03 rows. Refresh facts from manifests and `partsLibrary.js` maps
-before promoting anything.
-
-Regenerate after a manifest/runtime-map change:
-
-```powershell
-node tools/art/build_visual_asset_catalog.mjs
-node --test test/visual-asset-catalog.test.mjs
-```
-
-The generator intentionally does not inspect or mutate foreign worktrees. Branch/worktree
-archaeology is a dated, hash-pinned snapshot and must be refreshed by a coordinated read-only audit.
+This catalog is a dated record and is no longer generated: its generator read source art kept
+only on one machine. Refresh facts from manifests and `partsLibrary.js` maps before promoting
+anything.
