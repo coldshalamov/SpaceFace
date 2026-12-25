@@ -290,7 +290,12 @@ test('Chain Gang: a refused odd-member bind chains once the service answers agai
     // The opening cast pairs off through the live attachments service first.
     h.helpers.combatPhysics = workingTetherStub();
     h.tickUntil(4);
-    assert.ok(h.attachments().filter((a) => a.defId === 'attachment_snarl').length >= 7,
+    // Every opening hull is chained, however many the round's plan opens with: pairs, plus one
+    // tail link when the count is odd.
+    const cast = h.entities().filter((e) => e.data && e.data.runCohort === 'survival' && e.type === 'ship');
+    assert.ok(cast.length >= 4, `the opening cast arrived (${cast.length})`);
+    assert.ok(cast.every((e) => e.data.swarmGangPartner != null), 'no hull flies free');
+    assert.equal(h.attachments().filter((a) => a.defId === 'attachment_snarl').length, Math.ceil(cast.length / 2),
       'the gang is chained — a previous tail exists for the odd man');
     // The physics port goes down — the real refusal the service returns while Rapier
     // is unavailable ({ ok: false, reason: 'physics_port_unavailable' }).
@@ -308,5 +313,9 @@ test('Chain Gang: a refused odd-member bind chains once the service answers agai
     const link = h.attachments().find((a) => a.defId === 'attachment_snarl'
       && a.ownerId === odd.id && a.targetId === odd.data.swarmGangPartner);
     assert.ok(link, 'one real snarl binds the odd hull');
+    // And the next late arrival chains too: the chain's free end moved to the newest hull.
+    const later = h.helpers.spawnEntity(cohortShipSpec(h, 'wasp_swarmer', { x: -30, z: 40 }, 22));
+    h.tickN(40);
+    assert.equal(later.data.swarmGangPartner != null, true, 'a second odd man does not fly free');
   } finally { h.destroy(); }
 });

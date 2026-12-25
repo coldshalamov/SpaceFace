@@ -711,8 +711,9 @@ function createChainGangModule(host) {
         && Number.isInteger(host.state && host.state.tick)
         && host.state.tick - (queued.tick || 0) >= SWARM_GANG_ODD_GRACE_TICKS;
       // Same refusal contract as the paired branch: a declined bind keeps the
-      // odd hull queued — the next tick's drain asks again.
-      if (waited && bind(odd, tail)) dequeue(odd.id);
+      // odd hull queued — the next tick's drain asks again. The odd hull is then the
+      // free end: the old tail's hull socket is full and would refuse every later odd man.
+      if (waited && bind(odd, tail)) { lastTail = { id: odd.id, gen: occupantGenerationOf(odd) }; dequeue(odd.id); }
     }
   }
 
