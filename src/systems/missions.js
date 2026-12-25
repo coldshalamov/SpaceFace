@@ -2885,7 +2885,8 @@ export const missions = {
         && existing.missionId === tracked.id && !existing.stationId;
       const resumeRecovery = restoredRecovery && nav.autopilot?.active === true;
       this._refreshNavigation({ silent: true });
-      if (restoredRecovery) {
+      // A detour the pilot plotted before saving outranks the recovery mark: keep the route.
+      if (restoredRecovery && !nav.route?.legs?.length) {
         const waypoint = nav.waypoint;
         const sampleBody = waypoint?.contract47aSample === true ? this._contract47aSampleBody(tracked) : null;
         const hasSampleBody = !!(sampleBody && waypoint.targetEntityId === sampleBody.id && waypoint.stable);
