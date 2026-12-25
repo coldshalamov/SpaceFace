@@ -129,7 +129,7 @@ test('real save slot and production Continue action preserve measured original a
     // Continue now reads the menu's latest-save record (f736857731); supply it, then flush
     // the async load it kicks off.
     mainMenuScreen._pick.call({ _render() {}, _showContinueFade() {}, _latestSave: { slot: 'quick', meta: {} } }, { state: s, bus: sim.bus, registry: sim.registry }, 'continue');
-    for (const deadline = Date.now() + 10000; s.mode !== 'flight' && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 10));
+    for (const deadline = Date.now() + 10000; (s.mode !== 'flight' || saver._restoring) && Date.now() < deadline;) await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(loads.length, 1); assert.equal(loads[0].slot, 'quick'); assert.equal(s.mode, 'flight');
     const originals = s.entityList.filter(e => e.alive && e.data?.playerJettisonOrigin && e.data.commodityId === 'cmdty_silicate');
     assert.equal(originals.length, 1); pod = originals[0];
