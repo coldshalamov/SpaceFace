@@ -56,56 +56,10 @@ function channel(state) {
   } };
 }
 
-test('worker throw producer reaches the mounted release mark and cadence, refreshes, then clears on loss/reset', () => {
-  const h = harness(), view = channel(h.state), dom = installDom();
-  const hud = Object.create(masslineHud);
-  try {
-    h.tick();
-    const solution = h.state.massline2.throw.solution;
-    assert.equal(solution.valid, true, 'the registered throw producer solved a real payload/target pair');
-    solution.privateScratch = { entity: h.payload, native: () => {}, huge: 'private'.repeat(10000) };
-    const updates = view.sync(), initial = updates.find(update => update.segs[0] === 'massline2');
-    assert.ok(initial && initial.bytes < 12_000, 'the wire contains the bounded view, not solver scratch');
-    assert.equal(view.main.massline2.throw.solution.privateScratch, undefined);
-    assert.notEqual(view.main.massline2.throw.solution, solution);
-    assert.equal(view.main.massline2.throw.payloadId, h.payload.id);
-    assert.equal(view.main.massline2.throw.aimTargetId, h.target.id);
-    assert.equal(view.main.massline2.throw.releaseTarget.targetId, h.target.id);
-    assert.equal(view.main.massline2.throw.solution.sampleTick, solution.sampleTick);
-    hud.init({ state: view.main, bus: createBus(), helpers: { worldToScreen } });
-    hud.update(DT, view.main);
-    const mark = dom.document.querySelector('.ml2-throw');
-    assert.equal(mark.style.display, 'block', 'the actual main-lane HUD paints the transported throw');
-    // The mark above is the whole player-facing read of the transported solution: no release card exists.
-    assert.equal(dom.document.querySelector('.ml-cadence'), null, 'no release instrument card mounts');
-    const before = mark.style.transform, decidedAt = solution.decisionTick;
-    h.target.pos.x += 80; h.target.pos.z += 80;
-    h.tick();
-    assert.ok(view.sync().some(update => update.segs[0] === 'massline2'), 'fresh decisions travel on the next reply');
-    assert.ok(view.main.massline2.throw.solution.decisionTick > decidedAt,
-      'the decision is current even when the producer reuses its bounded preview sample');
-    assert.equal(view.main.massline2.throw.solution.decisionTick, h.state.tick);
-    assert.equal(view.main.massline2.throw.solution.sampleTick, h.state.massline2.throw.solution.sampleTick);
-    hud.update(DT, view.main);
-    assert.notEqual(mark.style.transform, before, 'the existing HUD signature notices the fresh target/solution');
-    h.payload.alive = false; h.tick(); view.sync(); hud.update(DT, view.main);
-    assert.equal(view.main.massline2.throw.solution, null);
-    assert.equal(mark.style.display, 'none', 'lost payload cannot leave a stale release mark');
-    h.payload.alive = true; h.tick(); view.sync(); hud.update(DT, view.main);
-    assert.equal(mark.style.display, 'block');
-    h.bus.emit('save:loaded', {}); h.state.tick++; view.sync(); hud.update(DT, view.main);
-    assert.equal(view.main.massline2.throw.armed, false);
-    assert.equal(mark.style.display, 'none');
-    delete h.state.massline2; h.state.tick++; view.sync(); hud.update(DT, view.main);
-    assert.equal(view.main.massline2, null, 'a new owner without the root removes the old view');
-    assert.equal(mark.style.display, 'none');
-  } finally { hud.destroy(); dom.restore(); h.destroy(); }
-});
-
-test('worker self-sling and ability producers reach their existing main HUD surfaces', () => {
+// Letting go of the Rope stopped throwing (6e2ec037b5), so this producer path now shows only the cloak ring.
+test('worker cloak producer reaches the visible cloak ring and clears on restore', () => {
   const h = harness(), view = channel(h.state), dom = installDom(), hud = Object.create(masslineHud);
   try {
-    h.payload.mass = 5000;
     h.state.player.ownedShips = [{ fittings: ['mod_cloak_mk1'] }]; h.state.player.activeShipIndex = 0;
     const shroud = h.start(cloak);
     h.state.input.actions.cloakToggle = true;
@@ -113,10 +67,7 @@ test('worker self-sling and ability producers reach their existing main HUD surf
     h.state.input.actions.cloakToggle = false;
     h.tick(); view.sync();
     assert.equal(h.state.massline2.cloak.active, true);
-    assert.ok(h.state.massline2.throw.selfSolution, 'the real producer publishes the player-as-payload read');
     hud.init({ state: view.main, bus: createBus(), helpers: { worldToScreen } }); hud.update(DT, view.main);
-    assert.equal(dom.document.querySelector('.ml2-self').style.display, 'block');
-    assert.equal(dom.document.querySelector('.ml2-throw').style.display, 'none', 'a heavy anchor uses self-sling ownership');
     // The visible cloak ring is the lean world mark the flight HUD's canvas paints every frame;
     // the old DOM svg is retired on this glass.
     assert.equal(masslineMarkRecord.cloak.show, true, 'the live cloak ring reaches the marker canvas');
@@ -126,6 +77,7 @@ test('worker self-sling and ability producers reach their existing main HUD surf
     h.bus.emit('save:restoring', {}); h.state.tick++; view.sync(); hud.update(DT, view.main);
     assert.equal(view.main.massline2.cloak.active, false);
     assert.equal(hud._dom.ckPill.classList.contains('ml2-on'), false);
+    assert.equal(masslineMarkRecord.cloak.show, false, 'the ring goes when the cloak does');
   } finally { hud.destroy(); dom.restore(); h.destroy(); }
 });
 
