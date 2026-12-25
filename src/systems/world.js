@@ -6609,10 +6609,11 @@ export const world = {
 
   _liveRockWithin(state, center, radius, ignoreFieldId) {
     if (!center) return false;
-    const r2 = radius * radius;
+    const r2 = radius * radius, sectorId = state.world && state.world.currentSectorId;
     const within = (pos, data) => {
       if (!pos) return false;
-      if (ignoreFieldId && data && data.fieldId === ignoreFieldId) return false;
+      // A neighbour sector's rocks are live in continuous space but are the long haul, not nearby work.
+      if (data && ((ignoreFieldId && data.fieldId === ignoreFieldId) || (sectorId && data.homeSectorId && data.homeSectorId !== sectorId))) return false;
       const dx = pos.x - center.x;
       const dz = pos.z - center.z;
       return dx * dx + dz * dz <= r2 && !!(data && data.yieldU > 0);
@@ -6620,7 +6621,6 @@ export const world = {
     // Authored field rocks idle as dormant records, not entities — a stocked field must still
     // count here or the "nothing minable nearby" check reads a full belt as empty. The bag is
     // cross-sector and positions are sector-local, so only the current sector's records count.
-    const sectorId = state.world && state.world.currentSectorId;
     const bag = state.world && state.world.asteroidField;
     if (bag && Array.isArray(bag.rocks)) {
       for (const rec of bag.rocks) {

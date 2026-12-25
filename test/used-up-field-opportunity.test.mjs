@@ -15,6 +15,7 @@ import {
   NEXT_FIELD_HOP_WU,
   NEXT_FIELD_MAX_WU,
   fieldDepletion,
+  nextFieldOpportunityRecord,
   planUsedUpFieldOpportunity,
   recordFieldExtraction,
 } from '../src/systems/fieldDepletion.js';
@@ -201,13 +202,19 @@ test('the onward seam re-materializes after sector eviction; a mined rock stays 
     const back = liveRocks(h.state)
       .filter((e) => e.data.opportunity === true)
       .sort((a, b) => String(a.data.asteroidSlotId).localeCompare(String(b.data.asteroidSlotId)));
-    assert.equal(back.length, first.length - 1,
-      `seed ${seed}: the seam returns minus the rock that was mined out`);
     assert.ok(!back.some((e) => e.data.asteroidSlotId === minedSlot),
       `seed ${seed}: the mined rock stays mined`);
+    // A spot occupied at first placement may fill on return, always at its recorded position.
     const slotPos = (rocks) => rocks.map((e) => ({ slot: e.data.asteroidSlotId, x: e.pos.x, z: e.pos.z }));
-    assert.deepEqual(slotPos(back), slotPos(first).filter((p) => p.slot !== minedSlot),
-      `seed ${seed}: the same deterministic rocks re-place`);
+    const spots = nextFieldOpportunityRecord(h.state, HELIOS).rockSpots;
+    for (const rock of slotPos(back)) {
+      const spot = spots[Number(rock.slot.split(':').at(-1))];
+      assert.deepEqual([rock.x, rock.z], [spot.x, spot.z], `seed ${seed}: ${rock.slot} sits on its recorded spot`);
+    }
+    for (const placed of slotPos(first).filter((p) => p.slot !== minedSlot)) {
+      assert.deepEqual(slotPos(back).find((p) => p.slot === placed.slot), placed,
+        `seed ${seed}: the same deterministic rocks re-place`);
+    }
 
     // And the planner stays suppressed — no second opportunity, no duplicate rocks.
     const events = [];
