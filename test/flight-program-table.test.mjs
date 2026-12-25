@@ -1708,3 +1708,54 @@ test('emergent combat effects, gate discs and spent crystal chips are already in
   }
   assert.deepEqual(missing, [], 'links left for mid-fight: run node scripts/engine/world-stills.mjs programs --bake');
 });
+
+test('instanced shadow casters need no depth program of their own', async t => {
+  // The renderer switches instancing with a uniform, so the plain casters' depth programs serve instanced
+  // ones too: the bake has no instanced depth row, and loading needs no instanced stand-in to add one.
+  const { createCaptureRenderer, lightingScene } = await import('../scripts/engine/flight-programs.mjs');
+  const profile = resolveFlightCapabilityProfile('desktop');
+  const { renderer, state } = createCaptureRenderer(THREE, profile, flightProgramFactory);
+  t.after(() => renderer.dispose());
+  renderer.compileFlightPrograms(flightProgramFactory.declaredPrograms(profile));
+  const declared = new Set(renderer.info.programs);
+  const drawDirect = renderer.renderBufferDirect;
+  // Draw one caster through Three's real shadow pass and report the program its depth used.
+  const shadowDraw = caster => {
+    const { scene, camera } = lightingScene(THREE, profile);
+    caster.position.set(0, 0, -5);
+    caster.castShadow = true;
+    caster.frustumCulled = false;
+    scene.add(caster);
+    const depth = [];
+    renderer.renderBufferDirect = (...args) => {
+      const [, , , material, object] = args;
+      const links = state.links;
+      drawDirect.apply(renderer, args);
+      if (object === caster && material.isMeshDepthMaterial) {
+        depth.push({ links: state.links - links, program: renderer.properties.get(material).currentProgram });
+      }
+    };
+    renderer.render(scene, camera);
+    assert.equal(depth.length, 1, 'the shadow pass drew the caster once');
+    return depth[0];
+  };
+  const geometry = new THREE.BoxGeometry(), map = new THREE.Texture();
+  for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
+    for (const cutout of [{}, { map, alphaTest: 0.5 }]) {
+      for (const tinted of [false, true]) {
+        const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ side, ...cutout }), 1);
+        mesh.setMatrixAt(0, new THREE.Matrix4());
+        if (tinted) mesh.setColorAt(0, new THREE.Color());
+        const label = `instanced side=${side} cutout=${!!cutout.map} tinted=${tinted}`;
+        const { links, program } = shadowDraw(mesh);
+        assert.equal(links, 0, `${label} links its shadow mid-fight`);
+        assert.ok(declared.has(program), `${label} draws its shadow with a table program`);
+        assert.equal(program.spacefaceCanonicalVertexFeatures, true, `${label} takes instancing from a uniform`);
+      }
+    }
+  }
+  // Control: a morphing caster is in no table row. If this does not link, the checks above prove nothing.
+  const morphing = new THREE.BoxGeometry();
+  morphing.morphAttributes.position = [morphing.attributes.position.clone()];
+  assert.equal(shadowDraw(new THREE.Mesh(morphing, new THREE.MeshStandardMaterial())).links, 1);
+});
