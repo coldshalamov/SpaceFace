@@ -263,7 +263,7 @@ for (const result of [
     assert.ok(gantry.position.x > 0, 'the existing station gantry follows the inspection envelope');
     motion.updateStationMotion(station, mesh, RECEIPT_AT + 101, 1 / 60);
     assert.equal(gantry.position.x, 0, 'the temporary presentation settles back to its authored pose');
-    assert.equal(motion.stationArmRecord(station.id).settledS, RECEIPT_AT + 101);
+    assert.equal(motion.stationArmRecord(station.id), null, 'the finished inspection closes its record');
     motion.unbindEvents();
 
     director.update(1, state);
