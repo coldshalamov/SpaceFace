@@ -10,6 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { admitReceipt } from '../src/ui/hudAttention.js';
 import { crew } from '../src/systems/crew.js';
 import { CREW_CANDIDATES, CREW_CAP, CREW_LAW, CREW_ROLES } from '../src/data/crew.js';
 import { LONG_BERTH_STATION_ID } from '../src/data/longBerth.js';
@@ -108,7 +109,9 @@ test('a short purse cannot sign — hire denies with a reason and no roster or s
   bus.emit('crew:hire', { candidateId: 'crew_bram' }); // 550 to sign
   assert.equal(state.crew.members.length, 0);
   assert.equal(state.player.efficiencyMods.shieldRegenMult, 1);
-  const denied = bus.emitted.find((e) => e.evt === 'crew:hireDenied');
+  const denied = bus.emitted.find((e) => e.evt === 'toast');
+  assert.equal(admitReceipt({ ...denied.p, state }).admit, true);
+  assert.match(denied.p.text, /550 cr/);
   assert.equal(denied.p.reason, 'credits');
   assert.equal(charges(bus).length, 0);
 });
@@ -297,7 +300,9 @@ test('nobody signs onto a picket line — hire denies while the strike is on', (
   state.player.credits = 50000;
   bus.emit('crew:hire', { candidateId: 'crew_marko' });
   assert.equal(member(state, 'crew_marko'), null);
-  const denied = bus.emitted.filter((e) => e.evt === 'crew:hireDenied').at(-1);
+  const denied = bus.emitted.filter((e) => e.evt === 'toast').at(-1);
+  assert.equal(admitReceipt({ ...denied.p, state }).admit, true);
+  assert.match(denied.p.text, /strike/);
   assert.equal(denied.p.reason, 'strike');
 });
 

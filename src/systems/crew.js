@@ -360,19 +360,15 @@ export const crew = {
     const c = ensureSlice(this.state);
     if (!cand || !this._berthCrewReady() || c.members.length >= CREW_CAP) return;
     if (c.members.some((m) => m.id === cand.id) || c.lostIds.includes(cand.id)) return;
-    // Nobody signs onto a picket line.
-    if (c.strikeSince != null) {
-      this.bus.emit('crew:hireDenied', { id: cand.id, reason: 'strike' });
-      return;
-    }
     const fee = Number.isFinite(cand.signOnCr) ? Math.max(0, Math.round(cand.signOnCr)) : 0;
     const credits = Number(this.state.player && this.state.player.credits);
-    if (fee > 0 && (!Number.isFinite(credits) || credits < fee)) {
-      this.bus.emit('comms:popup', {
-        sender: cand.name, text: `${fee} cr to sign, and I do not barter the asking. Come back with it.`,
-        category: 'ambient', ttl: 5,
+    const strike = c.strikeSince != null;
+    if (strike || (fee > 0 && (!Number.isFinite(credits) || credits < fee))) {
+      this.bus.emit('toast', {
+        kind: 'error', ttl: 4,
+        reason: strike ? 'strike' : 'credits',
+        text: strike ? 'Crew on strike.' : `${fee} cr required to sign.`,
       });
-      this.bus.emit('crew:hireDenied', { id: cand.id, reason: 'credits' });
       return;
     }
     const job = LOYALTY_JOB_KINDS[cand.loyaltyJob.kind];
