@@ -426,20 +426,12 @@ const DYNAMIC_FORWARD = [
 
 // Stage-8's hand-maintained forward set carried these on purpose: replayed
 // worker→main types that are also emitted main-side during boot/restore, or
-// kept for symmetric coverage. Unioned in so closing the hand-maintained list
-// does not regress them.
+// kept for symmetric coverage. Only the entries the census still cannot
+// rediscover stay here — everything else the scan now finds on its own, so
+// listing it again would be a second owner of the same fact.
 const LEGACY_FORWARD = [
-  // Preserve these existing public bridge contracts while current literal scanning
-  // does not rediscover their dynamic or symmetric call sites. No new actions.
-  // twoShipsOneMistakeRuntime.watchFilm subscribes only during the encounter.
-  'toast',
-  'encounter:resolved', 'industrialDisasters:command',
-  'industrialDisasters:presentationReady', 'industrialDisasters:requirePresentation',
-  'ledger:evidenceLinked', 'race:restart', 'rigWorkshop:choose',
-  'salvageOutfits:choose', 'salvageTender:action', 'salvageTender:inspect',
-  'shipbreakingYard:action',
   'world:playerRelocated', 'ship:appearanceChanged', 'entity:kill',
-  'entity:spawnRequest', 'save:restoring', 'save:loaded', 'scenario:branchChoice',
+  'entity:spawnRequest', 'save:restoring', 'scenario:branchChoice',
 ];
 
 // Payload adapter classification: every forwarded type goes through the generic
