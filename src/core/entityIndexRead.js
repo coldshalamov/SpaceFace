@@ -86,3 +86,6 @@ export function entityIndexLane(state, lane) {
   const list = index[lane];
   return Array.isArray(list) ? list : null;
 }
+
+/** A thing that exists and has not been marked dead. */
+export const isAlive = (entity) => !!entity && entity.alive !== false;

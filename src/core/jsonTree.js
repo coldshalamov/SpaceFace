@@ -46,3 +46,6 @@ export function copyRecordValue(value) {
   if (value === null || typeof value !== 'object') return value;
   try { return copyJsonTree(value); } catch { return null; }
 }
+
+export const jsonClone = (value) => JSON.parse(JSON.stringify(value));
+export const isPlainObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
