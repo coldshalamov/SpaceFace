@@ -103,7 +103,7 @@ export async function locate(query) {
   // presentation updates every frame and ignores their declared modes, so those say 'any'.
   const systems = systemLocations.filter(d => d.file === file).map(({ id, binding, lane, order, update, door, events }) => ({
     id, entry: binding.exportName, lane, step: order || undefined, clock: update?.clock,
-    modes: lane === 'presentation' ? 'any' : update?.modes,
+    modes: update && lane === 'presentation' ? 'any' : update?.modes,
     boot: door ? [door] : ['flight', 'swarm'], eventModes: events ? [...events] : 'any',
   }));
   const { callers, tests, unparsed, viaFixture } = (await incoming([file], true)).get(file);

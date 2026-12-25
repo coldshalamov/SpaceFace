@@ -73,4 +73,6 @@ test('where reports the boot door and event scope of a system', async () => {
   assert.deepEqual([unrestricted.boot, unrestricted.eventModes], [['flight', 'swarm'], 'any']);
   // The schedule leaves Swarm out of this HUD, but the page updates it there too.
   assert.equal((await row('fieldHud')).modes, 'any');
+  // A prompt on the page with no scheduled update is not ticked at all.
+  assert.equal((await row('redKitePrompt')).modes, undefined);
 });
