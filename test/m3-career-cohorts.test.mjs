@@ -111,6 +111,8 @@ test('a save round trip preserves the captured authority slice and simplified co
   assert.deepEqual(proof.mismatchKeys, []);
   assert.equal(proof.continueEqual, true);
   assert.equal(proof.ok, true, proof.error);
+  // The proof must go through the real save owner, not a copy of the books.
+  assert.match(proof.seam, /save\.serialize\b.*save\.loadEnvelope/i);
 });
 
 test('constraint: unaffordable toll denies travel; action time advances; hunter owns weapons; damage persists', () => {
