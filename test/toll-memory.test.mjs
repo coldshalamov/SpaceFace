@@ -54,7 +54,6 @@ function boot({ cargoItems = { cmdty_refined_metals: 18 }, credits = 50000 } = {
   const events = [];
   bus.on('pirateParley:demand', (payload) => events.push({ type: 'demand', payload: structuredClone(payload) }));
   bus.on('pirateParley:resolved', (payload) => events.push({ type: 'resolved', payload: structuredClone(payload) }));
-  bus.on('pirateParley:voice', (payload) => events.push({ type: 'voice', payload: structuredClone(payload) }));
   return { sim, state, bus, player, events, voices };
 }
 
@@ -90,8 +89,7 @@ function comply(ctx, squadId) {
 }
 
 function demandVoice(ctx, squadId) {
-  return ctx.events.find((e) => e.type === 'voice'
-    && e.payload.squadId === squadId && e.payload.situation === 'demand-cargo');
+  return ctx.events.find(e => e.type === 'demand' && e.payload.squadId === squadId);
 }
 
 test('the second stop from a paid crew is recognized at half price', () => {
@@ -132,9 +130,8 @@ test('two consecutive pays wave the third stop through', () => {
   assert.ok(!ctx.events.some((e) => e.type === 'demand' && e.payload.squadId === sqC), 'no price named');
   const resolved = ctx.events.find((e) => e.type === 'resolved' && e.payload.squadId === sqC);
   assert.equal(resolved.payload.waived, true);
-  const voice = ctx.events.find((e) => e.type === 'voice'
-    && e.payload.squadId === sqC && e.payload.situation === 'waived');
-  assert.ok(voice && /move along/.test(String(voice.payload.text)), 'waved through out loud');
+  const voice = ctx.voices.find(p => p.id === `pirateParley:${sqC}:waived`);
+  assert.match(voice.text, /move along/i);
 });
 
 test('running prices the next demand up with interest', () => {

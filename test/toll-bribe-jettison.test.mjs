@@ -5,6 +5,7 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { economy } from '../src/systems/economy.js';
 import { cargo, addCargo } from '../src/systems/cargo.js';
 import { pirateParley } from '../src/systems/pirateParley.js';
+import { parleyReceiptText } from '../src/ui/pirateParleyPrompt.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 
 const VALUE = new Map(COMMODITIES.map((c) => [c.id, Number(c.basePrice) || 1]));
@@ -57,7 +58,6 @@ function bootBribe({ cargoItems = { cmdty_refined_metals: 18 }, seed = 4701, pir
   const events = [];
   bus.on('pirateParley:demand', (payload) => events.push({ type: 'demand', payload: structuredClone(payload) }));
   bus.on('pirateParley:resolved', (payload) => events.push({ type: 'resolved', payload: structuredClone(payload) }));
-  bus.on('pirateParley:voice', (payload) => events.push({ type: 'voice', payload: structuredClone(payload) }));
   return { sim, state, bus, player, pirate: crew[0], crew, events, voices };
 }
 
@@ -94,8 +94,8 @@ test('dumping enough value during demand bribes the toll without braking', () =>
   assert.equal(resolved?.payment?.kind, 'cargo');
   assert.equal(ctx.pirate.data.ai.passive, true);
   assert.equal(ctx.pirate.data.combat.targetId, null);
-  const voice = ctx.events.find((event) => event.type === 'voice' && event.payload.situation === 'bribe-taken');
-  assert.ok(voice, 'bribe speaks on the voice seam');
+  assert.match(resolved.bribeLine, /Clear the lane|Move along/);
+  assert.ok(parleyReceiptText(resolved).endsWith(resolved.bribeLine));
   stepSeconds(ctx.sim, 11);
   assert.equal(rec.phase, 'break-off');
   assert.equal(rec.resolved, true);

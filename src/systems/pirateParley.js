@@ -207,10 +207,10 @@ export const pirateParley = {
           continue;
         }
         holdFire(state, rec, members);
-        this._speak(rec, 'demand-cargo');
+        const text = demandInstruction(rec);
+        pushSaid(rec, { situation: 'demand-cargo', text });
         this._emit('pirateParley:demand', {
-          ...publicRecord(rec),
-          demand: { ...rec.demand },
+          ...publicRecord(rec), text,
           tithe: { ...rec.tithe },
           recognized: rec.recognized === true,
           grudged: rec.grudged === true,
@@ -319,14 +319,7 @@ export const pirateParley = {
     const text = String(rec.factionId || '').includes('vael')
       ? 'VAEL: Your record is clean. Move along.'
       : 'REACH: You keep paying — move along.';
-    pushSaid(rec, { situation: 'waived', text });
-    this._emit('pirateParley:voice', {
-      squadId: rec.squadId,
-      doctrineId: rec.doctrineId,
-      situation: 'waived',
-      text,
-      factionId: rec.factionId,
-    });
+    this._speak(rec, 'waived', text);
     this._emit('pirateParley:resolved', {
       ...publicRecord(rec),
       outcome: 'waived',
@@ -512,18 +505,11 @@ export const pirateParley = {
       ? 'VAEL: Customs accepts your contribution. Move along.'
       : 'REACH: That covers it. Clear the lane.';
     pushSaid(rec, { situation: 'bribe-taken', text });
-    this._emit('pirateParley:voice', {
-      squadId: rec.squadId,
-      doctrineId: rec.doctrineId,
-      situation: 'bribe-taken',
-      text,
-      factionId: rec.factionId,
-    });
     this._emit('pirateParley:resolved', {
       ...publicRecord(rec),
       outcome: 'complied',
       next: 'break-off',
-      payment: { ...payment },
+      bribeLine: text, payment: { ...payment },
       tithe: rec.tithe ? { ...rec.tithe } : null,
     });
     return true;
@@ -542,16 +528,9 @@ export const pirateParley = {
     return true;
   },
 
-  _speak(rec, situation) {
-    const text = situation === 'demand-cargo'
-      ? demandInstruction(rec)
-      : barkFor(rec.factionId, situation, rec.voiceIndex[situation] || 0);
-    // The scan is a transient hail and may own the arbiter floor. Demand and attack are already
-    // represented by the actionable parley strip / outcome receipt; surfacing the same sentence on
-    // the global floor would violate one-voice. Their pirateParley:voice events still feed telemetry
-    // and any future audio-only presenter without creating a second text surface.
-    const ownsActionSurface = situation === 'demand-cargo' || situation === 'attack';
-    if (!ownsActionSurface) {
+  _speak(rec, situation, text = barkFor(rec.factionId, situation, rec.voiceIndex[situation] || 0)) {
+    // The escalation receipt already covers the attack.
+    if (situation !== 'attack') {
       const voice = this.helpers && this.helpers.voice;
       if (voice && typeof voice.say === 'function') {
         voice.say({
@@ -567,13 +546,6 @@ export const pirateParley = {
       }
     }
     pushSaid(rec, { situation, text });
-    this._emit('pirateParley:voice', {
-      squadId: rec.squadId,
-      doctrineId: rec.doctrineId,
-      situation,
-      text,
-      factionId: rec.factionId,
-    });
   },
 
   _emit(evt, payload) {
@@ -1050,13 +1022,7 @@ function demandInstruction(rec) {
     : rec.grudged === true
       ? 'You ran last time — interest. '
       : '';
-  if (rec.demand && rec.demand.kind === 'credits') {
-    return `REACH: ${memory}Brake to transfer ${rec.demand.amount | 0} credits. Clear 1200 to run.`;
-  }
-  const tithe = rec.tithe || {};
-  const qty = Math.max(0, Math.floor(Number(tithe.qty) || 0));
-  const label = COMMODITY_PARLEY_LABEL_BY_ID.get(tithe.commodityId) || 'cargo';
-  return `REACH: ${memory}Brake to yield ${qty} ${label}. Clear 1200 to run.`;
+  return `${memory}Hold brake to pay. Clear 1.2 km to run.`;
 }
 
 // INF-U20: the crew ledger. Paying stamps the faction and clears any grudge;

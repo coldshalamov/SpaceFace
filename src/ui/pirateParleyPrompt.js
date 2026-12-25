@@ -75,7 +75,7 @@ function paymentText(payload) {
 
 export function parleyReceiptText(payload) {
   const outcome = String(payload && payload.outcome || 'resolved');
-  if (outcome === 'complied') return `PAID · ${paymentText(payload) || 'toll settled'} · raiders disengaging`;
+  if (outcome === 'complied') return `PAID · ${paymentText(payload) || 'toll settled'} · ${payload.bribeLine || 'raiders disengaging'}`;
   if (outcome === 'unprofitable') return 'NO PAYMENT · hold had no collectible toll · raiders disengaging';
   if (outcome === 'evaded') return 'EVADED · clear of intercept radius · raiders disengaging';
   if (outcome === 'player_attack') return 'ESCALATED · you fired during parley · raiders weapons free';
@@ -129,7 +129,7 @@ export function createPirateParleyPrompt(ctx = {}) {
       sender: parleyHailerText(payload, state).toUpperCase(),
       statusFlag: 'TOLL HAIL',
       headline: parleyDemandText(payload.demand),
-      detail: 'Cargo toll. Profit motive; weapons held during response.',
+      detail: payload.text,
       deadlineAt: Number(payload.deadlineAt),
       choices: [
         { id: 'comply', label: 'COMPLY' },
