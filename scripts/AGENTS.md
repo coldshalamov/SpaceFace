@@ -3,6 +3,9 @@
 Checks, probes, index builders, launch helpers and agent tools. Find the public command in `package.json`;
 [`SCRIPT_TIERS.md`](./SCRIPT_TIERS.md) sorts the scripts by prefix. How heavy commands run is in the root `AGENTS.md`.
 
+**CLAIMED 12-25:** one builder owns the Continue stall (`post-opening-pipelines`) seen by `.github/workflows/boot.yml`.
+Others: leave that stall, `scripts/ci/title-to-flight.mjs` and `boot.yml` alone. The builder removes this note.
+
 ## Handing work to other models
 
 - Grunt work: `node scripts/fleet/oc.mjs "<exact task and files>"` (DeepSeek on the owner's OpenCode accounts). `--ember` sends the
