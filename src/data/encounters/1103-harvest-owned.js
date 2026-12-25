@@ -10,6 +10,8 @@
 // is not deleted: it comes out of the discharge as a lesser, recoverable lot of scrap and alloys.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { isAlive } from '../../core/entityIndexRead.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 1103;
 export const trigger = deepFreeze({
@@ -48,14 +50,12 @@ const MACHINE_FACTION = 'faction_archive';
 const REDUCED_OUTPUT = Object.freeze({ cmdty_scrap_metal: 4, cmdty_alloys: 1 });
 const OUTPUT_TTL_S = 600;
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -81,7 +81,7 @@ function findLayout(state, center, rng) {
     let blocked = 0;
     for (let k = 0; k <= 6; k++) {
       const q = { x: sorter.x + dir.x * CORE_START_WU * (k / 6), z: sorter.z + dir.z * CORE_START_WU * (k / 6) };
-      for (const r of blockers) if (dist(r.pos, q) < (r.radius || 0) + CLEAR_WU) blocked++;
+      for (const r of blockers) if (distXZ(r.pos, q) < (r.radius || 0) + CLEAR_WU) blocked++;
     }
     if (blocked === 0) return layout;
     if (!best || blocked < best.blocked) best = { layout, blocked };
@@ -92,8 +92,6 @@ function findLayout(state, center, rng) {
 function entityById(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-
-function alive(e) { return !!e && e.alive !== false; }
 
 function kick(state, e, dvx, dvz, kind) {
   const m = Number(e.mass) || CORE_MASS;
@@ -153,14 +151,14 @@ export const runtime = Object.freeze({
     }
     const core = entityById(state, h.coreId);
     const sorter = entityById(state, h.sorterId);
-    if (!alive(core) || !alive(sorter)) return;
-    if (!h.tagged && dist(payload.pos, core.pos) <= TAG_SCAN_WU) {
+    if (!isAlive(core) || !isAlive(sorter)) return;
+    if (!h.tagged && distXZ(payload.pos, core.pos) <= TAG_SCAN_WU) {
       h.tagged = true;
       core.data.scanLabel = 'SURVEY CORE — CLAIM LOGGED, PRESENT TO THE SORTER';
       d.say(live, 'alert', 'SCAN: Claim and provenance logged on the core. Show the Sorter.', null, { literal: true });
       return;
     }
-    if (h.tagged && dist(payload.pos, sorter.pos) <= PRESENT_SCAN_WU) {
+    if (h.tagged && distXZ(payload.pos, sorter.pos) <= PRESENT_SCAN_WU) {
       h.preserved = true;
       kick(state, core, -(core.vel?.x || 0), -(core.vel?.z || 0), 'sorter_set_aside');
       d.say(live, 'alert', 'SORTER: CUSTODY RECOGNIZED. RECLASSIFIED — PRESERVE.', null, { literal: true });
@@ -174,12 +172,12 @@ export const runtime = Object.freeze({
     const step = Math.min(MAX_STEP_S, Math.max(0, now - (h.lastTickAt == null ? now : h.lastTickAt)));
     h.lastTickAt = now;
     const player = d.player();
-    if (!alive(player)) return this._settle(d, live, h, 'lost');
+    if (!isAlive(player)) return this._settle(d, live, h, 'lost');
     const core = entityById(state, h.coreId);
     const sorter = entityById(state, h.sorterId);
-    if (!alive(core)) return this._settle(d, live, h, 'destroyed');
-    if (!alive(sorter)) return this._settle(d, live, h, 'lost');
-    const r = dist(core.pos, sorter.pos);
+    if (!isAlive(core)) return this._settle(d, live, h, 'destroyed');
+    if (!isAlive(sorter)) return this._settle(d, live, h, 'lost');
+    const r = distXZ(core.pos, sorter.pos);
     if (r <= SORTER_RADIUS + CORE_RADIUS + INTAKE_PAD_WU) return this._settle(d, live, h, 'processed');
     if (r >= ESCAPE_WU) return this._settle(d, live, h, 'recovered');
     if (r <= DRAW_WU && step > 0) {
@@ -197,14 +195,14 @@ export const runtime = Object.freeze({
     if (outcome === 'recovered') {
       d.grant(CLAIM_PAY, 'harvest_owned:recovered');
       d.rep(CLAIM_FACTION, 2, 'harvest_owned_recovered');
-      if (alive(core)) core.data.scanLabel = 'SURVEY CORE — RECOVERED UNDER CLAIM';
+      if (isAlive(core)) core.data.scanLabel = 'SURVEY CORE — RECOVERED UNDER CLAIM';
     } else if (outcome === 'preserved') {
       d.grant(CLAIM_PAY, 'harvest_owned:preserved');
       d.rep(MACHINE_FACTION, 3, 'harvest_owned_preserved');
-      if (alive(core)) core.data.scanLabel = 'PRESERVED — THE SORTER SET IT ASIDE';
+      if (isAlive(core)) core.data.scanLabel = 'PRESERVED — THE SORTER SET IT ASIDE';
     } else if (outcome === 'processed') {
       // The prize is reduced, not erased: the core becomes the lots the discharge throws out.
-      if (alive(core)) core.alive = false;
+      if (isAlive(core)) core.alive = false;
       for (const [commodityId, qty] of Object.entries(REDUCED_OUTPUT)) {
         const lot = d.spawnFreightPickup(live, { pos: { ...h.discharge }, commodityId, qty, ttlS: OUTPUT_TTL_S });
         if (lot && lot.data) lot.data.scanLabel = 'SORTER OUTPUT — REDUCED FROM YOUR CORE';

@@ -19,6 +19,7 @@ import {
   lanternWardHardwareSpec, isLanternWardHardwareEntity,
   isLanternWardWorkpieceEligible,
 } from '../data/lanternWardHardware.js';
+import { finite, clampNumber, distXZOrInfinity } from '../core/math.js';
 
 const STORY = 'lw_helios_empty_plinth';
 const RECEIPT = 'lantern-ward:venn-family-lamp:service:01';
@@ -30,9 +31,6 @@ const _wardEntityScratch = [];
 const WARD_ENTITY_QUERY_TYPES = Object.freeze([
   'ship', 'payload', 'wreck', 'drone', 'station', 'fx', 'pickup', 'container', 'asteroid', 'fauna', 'machine',
 ]);
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const speed = e => Math.hypot(finite(e?.vel?.x), finite(e?.vel?.z));
 const clone = value => value == null ? null : JSON.parse(JSON.stringify(value));
 const now = owner => finite(owner.state?.simTime);
@@ -188,7 +186,7 @@ function lineBetween(owner, key, a, b, source, target, defId = 'attachment_trans
 }
 function playerNear(owner, at, radius = 220) {
   const p = owner.state.entities?.get(owner.state.playerId);
-  return !!p && p.alive !== false && distance(p.pos, at) <= radius;
+  return !!p && p.alive !== false && distXZOrInfinity(p.pos, at) <= radius;
 }
 function isPlayerLine(line, e, playerId) {
   return line.controlMode !== CONTROL && (line.ownerId === playerId || line.controllerId === playerId)
@@ -255,8 +253,8 @@ function fly(owner, e, target, maxSpeed = 9, radius = 3, pose = nativePose(owner
   const dvx = dx * scale - pose.vel.x, dvz = dz * scale - pose.vel.z;
   const c = Math.cos(pose.rot), s = Math.sin(pose.rot);
   const main = Math.max(4, finite(e.thrust, 150) / Math.max(1, finite(e.mass, 50)));
-  owner._writeIntent?.(e, clamp((-dvx * s + dvz * c) / (main * .65), -1, 1),
-    clamp((dvx * c + dvz * s) / main, -1, 1), false,
+  owner._writeIntent?.(e, clampNumber((-dvx * s + dvz * c) / (main * .65), -1, 1),
+    clampNumber((dvx * c + dvz * s) / main, -1, 1), false,
     d > 4 ? Math.atan2(dz, dx) : pose.rot, d <= radius && speed(e) > .6, CONTROL);
   return d <= radius && Math.hypot(pose.vel.x, pose.vel.z) < 1.1;
 }
@@ -268,13 +266,13 @@ function workForce(owner, e, target, maxSpeed = 4, maxAccel = 5) {
   const p = nativePose(owner, e); if (!p || playerLine(owner, e)) return false;
   const dx = target.x - p.pos.x, dz = target.z - p.pos.z, d = Math.hypot(dx, dz);
   const v = Math.min(maxSpeed, d * 1.2), a = v / Math.max(d, 1e-9);
-  const ax = clamp((dx * a - p.vel.x) * 2.2, -maxAccel, maxAccel), az = clamp((dz * a - p.vel.z) * 2.2, -maxAccel, maxAccel);
+  const ax = clampNumber((dx * a - p.vel.x) * 2.2, -maxAccel, maxAccel), az = clampNumber((dz * a - p.vel.z) * 2.2, -maxAccel, maxAccel);
   const mass = e.physicsBody?.mass || e.mass || 1;
   const inertia = e.physicsBody?.inertiaY || mass * 100;
   const yawError = Math.atan2(Math.sin(-p.rot), Math.cos(-p.rot));
   const receipt = writeOwnedPhysicsControl(e, { source: CONTROL, mode: 'attended_work',
     force: { x: mass * ax, z: mass * az },
-    torque: { y: inertia * clamp(yawError * 2 - finite(e.angVel) * 3, -.35, .35) }, maxSpeed });
+    torque: { y: inertia * clampNumber(yawError * 2 - finite(e.angVel) * 3, -.35, .35) }, maxSpeed });
   runtime(owner).controls.set(e, receipt);
   return d < 1 && Math.hypot(p.vel.x, p.vel.z) < .2 && Math.abs(yawError) < .08 && Math.abs(finite(e.angVel)) < .03;
 }
@@ -291,7 +289,7 @@ function stopPreviousWorkForces(owner) {
 
 function pointSegmentDistance(p, a, b) {
   const dx = b.x - a.x, dz = b.z - a.z, den = dx * dx + dz * dz;
-  const t = den ? clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / den, 0, 1) : 0;
+  const t = den ? clampNumber(((p.x - a.x) * dx + (p.z - a.z) * dz) / den, 0, 1) : 0;
   return Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t));
 }
 
@@ -339,7 +337,7 @@ function currentLane(routes, w) {
 /** Clearance measures the current fallen mast, including arbitrary rotations. */
 function clearCutLane(owner, routes, obstacle) {
   const pose = nativePose(owner, obstacle);
-  if (!pose) return obstacle && distance(obstacle.pos, routes.cut) <= 200 ? null : 0;
+  if (!pose) return obstacle && distXZOrInfinity(obstacle.pos, routes.cut) <= 200 ? null : 0;
   const c = Math.cos(pose.rot), s = Math.sin(pose.rot);
   const a = { x: pose.pos.x - 29 * c, z: pose.pos.z - 29 * s };
   const b = { x: pose.pos.x + 29 * c, z: pose.pos.z + 29 * s };
@@ -355,7 +353,7 @@ function flyTugToWork(owner, tug, routes, w, blocked, pose) {
   const points = blocked ? routes.bypass : currentLane(routes, w).tug;
   const index = Math.min(w.tugRouteStage, points.length - 1);
   const load = entityFor(owner, 'cradle');
-  const following = w.phase === 'transit' && load && distance(load.pos, tug.pos) < 70;
+  const following = w.phase === 'transit' && load && distXZOrInfinity(load.pos, tug.pos) < 70;
   const at = fly(owner, tug, points[index], following ? 4 : 8, 3, pose);
   if (at && index < points.length - 1) w.tugRouteStage = index + 1;
   return at && index === points.length - 1;
@@ -396,7 +394,7 @@ export function noteLanternWardInteraction(owner, payload, kind) {
 function setPhase(entity, phase, progress = 0, worker = false) {
   if (!entity?.data) return;
   entity.data.lanternWardPhase = phase;
-  entity.data.lanternWardProgress01 = clamp(progress, 0, 1);
+  entity.data.lanternWardProgress01 = clampNumber(progress, 0, 1);
   entity.data.lanternWardWorkerPresent = worker;
 }
 // Keep the physical holder, finite manifest and clamp identity in sync.
@@ -417,7 +415,7 @@ function theft(owner, role, e, routes) {
   if (!e || !playerLine(owner, e)) return;
   const w = ward(owner);
   if (role === 'cradle') w.history.borrowed = true;
-  if (distance(e.pos, routes.cradle) <= 280) return;
+  if (distXZOrInfinity(e.pos, routes.cradle) <= 280) return;
   if (role === 'cradle' && w.firstCompletionReceipt?.playerHelped) return;
   const key = role === 'lamp' ? 'lampStolen' : 'cradleStolen';
   if (w.history[key]) return;
@@ -451,7 +449,7 @@ function updateMaintenance(owner, dt, routes, tender, face, part) {
   }
   if (w.history.maintenanceServices === 1) {
     const seat = lanternWardSocketWorld(face, 'service_approach');
-    if (distance(part.pos, seat) < 5) {
+    if (distXZOrInfinity(part.pos, seat) < 5) {
       const held = lineBetween(owner, 'maintenance-seat', face, part, seat, part.pos);
       if (held) custody(part, 'service_face', held);
       if (held && hasWorkPower(owner, face)) workForce(owner, part, seat, .5, 30);
@@ -459,7 +457,7 @@ function updateMaintenance(owner, dt, routes, tender, face, part) {
   }
   let capture = activeLine(owner, 'maintenance-seat', face, part);
   const alreadyDone = w.history.maintenanceServices === 1 && !!capture
-    && distance(part.pos, lanternWardSocketWorld(face, 'service_approach')) < 5;
+    && distXZOrInfinity(part.pos, lanternWardSocketWorld(face, 'service_approach')) < 5;
   face.data.lanternWardRepaired = alreadyDone;
   if (!alreadyDone && (w.maintenancePhase === 'retreat' || w.maintenancePhase === 'inspection')) {
     w.maintenancePhase = 'approach'; w.maintenanceS = 0;
@@ -488,7 +486,7 @@ function updateMaintenance(owner, dt, routes, tender, face, part) {
       custody(part, 'maintenance', line);
       tender.data.lanternWardCarrying = IDS.maintenance_part;
     }
-    if (!fly(owner, tender, stand, 5, 3) || distance(part.pos, face.pos) > 75) { setPhase(face, 'approach'); return; }
+    if (!fly(owner, tender, stand, 5, 3) || distXZOrInfinity(part.pos, face.pos) > 75) { setPhase(face, 'approach'); return; }
     w.maintenancePickupS += dt;
     if (w.maintenancePickupS < 2) { setPhase(tender, 'brace', w.maintenancePickupS / 2); return; }
     const socket = lanternWardSocketWorld(face, 'service_approach');
@@ -503,8 +501,8 @@ function updateMaintenance(owner, dt, routes, tender, face, part) {
   if (!alreadyDone) {
     const socket = lanternWardSocketWorld(face, 'service_approach');
     if (capture.restLength > .5) attachments(owner)?.reel?.(capture.id, -2 * dt, .5);
-    if (distance(part.pos, socket) < 12) workForce(owner, part, socket, .5, 30);
-    if (distance(part.pos, socket) > 2 || speed(part) > .8) { setPhase(face, 'brace', 0, true); w.maintenanceS = 0; return; }
+    if (distXZOrInfinity(part.pos, socket) < 12) workForce(owner, part, socket, .5, 30);
+    if (distXZOrInfinity(part.pos, socket) > 2 || speed(part) > .8) { setPhase(face, 'brace', 0, true); w.maintenanceS = 0; return; }
   }
   w.maintenanceS += dt;
   const phase = w.maintenanceS < 2 ? 'brace' : w.maintenanceS < 9 ? 'connect' : 'finish';
@@ -523,7 +521,7 @@ function updateMaintenance(owner, dt, routes, tender, face, part) {
 }
 
 function blocksCommuter(owner, body, from, target, checkRange) {
-  return body && body.pos && from && (!checkRange || distance(body.pos, from) < 170)
+  return body && body.pos && from && (!checkRange || distXZOrInfinity(body.pos, from) < 170)
     && pointSegmentDistance(body.pos, from, target) < 40 && !!nativePose(owner, body);
 }
 
@@ -560,7 +558,7 @@ function commitService(owner, lamp, receiver, method) {
   if (!isLanternWardWorkpieceEligible(lamp) || entityFor(owner, 'lamp') !== lamp
       || entityFor(owner, 'receiver') !== receiver || !mounted || w.workS < 18
       || !nativePose(owner, lamp) || !nativePose(owner, receiver)
-      || distance(lamp.pos, lanternWardSocketWorld(receiver, 'lamp_seat')) > 2
+      || distXZOrInfinity(lamp.pos, lanternWardSocketWorld(receiver, 'lamp_seat')) > 2
       || speed(lamp) > .8 || lamp.hull < lamp.hullMax * .65) return;
   if (w.firstCompletionReceipt) {
     w.phase = 'installed'; w.needsReinstall = false; w.history.recovered = true;
@@ -580,7 +578,7 @@ function commitService(owner, lamp, receiver, method) {
   runtime(owner).completionMint = { receipt: w.firstCompletionReceipt, lamp, receiver,
     lampGeneration: lamp.occupantGeneration, receiverGeneration: receiver.occupantGeneration };
   const cradle = entityFor(owner, 'cradle'), pose = nativePose(owner, cradle);
-  if (pose && !playerLine(owner, cradle) && distance(cradle.pos, position(lanternWardCanonicalAnchor(), 'receiver', 0, 45)) < 8
+  if (pose && !playerLine(owner, cradle) && distXZOrInfinity(cradle.pos, position(lanternWardCanonicalAnchor(), 'receiver', 0, 45)) < 8
       && Math.hypot(pose.vel.x, pose.vel.z) < .3) {
     const mass = cradle.physicsBody?.mass || cradle.mass;
     queuePhysicsImpulse(cradle, { x: -mass * pose.vel.x, z: -mass * pose.vel.z },
@@ -610,7 +608,7 @@ export function stepLanternWard(owner, dt) {
   w.lampMissing = !lamp || !eligibleLamp;
   w.receiverMissing = !receiver;
   const routes = districtRoutes(owner, anchor), cradleHome = routes.cradle;
-  w.cradleAway = !cradle || distance(cradle.pos, cradleHome) > 280;
+  w.cradleAway = !cradle || distXZOrInfinity(cradle.pos, cradleHome) > 280;
   if (playerNear(owner, cradleHome, 240)) {
     w.observedS += dt; if (w.firstSeenAtS == null) w.firstSeenAtS = now(owner);
   }
@@ -642,7 +640,7 @@ export function stepLanternWard(owner, dt) {
     if (tug) fly(owner, tug, routes.home, 7, 4);
     return;
   }
-  for (const e of [cradle, lamp]) if (e) e.data.lanternWardDamage01 = clamp(1 - finite(e.hull) / Math.max(1, finite(e.hullMax, 1)), 0, 1);
+  for (const e of [cradle, lamp]) if (e) e.data.lanternWardDamage01 = clampNumber(1 - finite(e.hull) / Math.max(1, finite(e.hullMax, 1)), 0, 1);
   const damaged = lamp.hull < lamp.hullMax * .65;
   if (damaged) {
     w.history.damaged = true; w.phase = 'damaged'; w.workS = 0;
@@ -658,7 +656,7 @@ export function stepLanternWard(owner, dt) {
     if (!nativePose(owner, lamp) || !nativePose(owner, receiver)) return;
     const seat = lanternWardSocketWorld(receiver, 'lamp_seat');
     const taken = playerLine(owner, lamp);
-    const seated = distance(lamp.pos, seat) < 5 && !taken;
+    const seated = distXZOrInfinity(lamp.pos, seat) < 5 && !taken;
     if (taken) dropLine(owner, 'installed', 'lantern_lamp_taken');
     if (seated && !w.needsReinstall) lineBetween(owner, 'installed', receiver, lamp, seat, lamp.pos);
     const installed = seated && !w.needsReinstall && !!activeLine(owner, 'installed', receiver, lamp);
@@ -684,18 +682,18 @@ export function stepLanternWard(owner, dt) {
   w.blocked = blocked;
   if (blocked) w.blockedS += dt;
   if (playerLine(owner, lamp) || playerLine(owner, cradle)) {
-    if (distance(lamp.pos, routes.lamp) > 18) w.history.playerCarried = true;
+    if (distXZOrInfinity(lamp.pos, routes.lamp) > 18) w.history.playerCarried = true;
     dropLine(owner, 'tow', 'lantern_player_borrow');
   }
   if (!blocked && w.blockedS > 0 && !w.history.ignored && w.obstructionTouchedAtS != null
       && now(owner) - w.obstructionTouchedAtS <= 30) w.history.playerCleared = true;
   const seat = lanternWardSocketWorld(receiver, 'lamp_seat');
-  const atService = distance(lamp.pos, seat) <= 48;
+  const atService = distXZOrInfinity(lamp.pos, seat) <= 48;
   if (!atService) {
     w.workS = 0; setPhase(receiver, 'waiting');
     if (!cradle) { w.phase = 'missing'; fly(owner, tug, routes.home, 7, 4); return; }
     const originalSeat = lanternWardSocketWorld(cradle, 'lamp_seat');
-    const loadLine = distance(lamp.pos, originalSeat) <= 6 && !playerLine(owner, lamp)
+    const loadLine = distXZOrInfinity(lamp.pos, originalSeat) <= 6 && !playerLine(owner, lamp)
       ? lineBetween(owner, 'load', cradle, lamp, originalSeat, lamp.pos) : null;
     const loaded = !!loadLine;
     cradle.data.lanternWardClamp01 = loaded ? 1 : 0;
@@ -709,13 +707,13 @@ export function stepLanternWard(owner, dt) {
       // Far from the player, native payload residency may not yet admit the
       // clamp. The operator waits beside the real load; an unavailable clamp
       // is not a completed pickup or permission to fly an empty service route.
-      if (!loaded && distance(lamp.pos, originalSeat) <= 6
+      if (!loaded && distXZOrInfinity(lamp.pos, originalSeat) <= 6
           && !playerLine(owner, lamp) && !playerLine(owner, cradle)) {
         fly(owner, tug, { x: cradle.pos.x - 40, z: cradle.pos.z + 28 }, 7, 4);
       } else flyTugToWork(owner, tug, routes, w, blocked);
       return;
     }
-    const tugDistance = distance(tug.pos, cradle.pos);
+    const tugDistance = distXZOrInfinity(tug.pos, cradle.pos);
     if (tugDistance >= 90) {
       w.phase = 'recovering'; setPhase(cradle, 'waiting');
       // A traffic strike does not abandon the original loaded platform. The
@@ -724,7 +722,7 @@ export function stepLanternWard(owner, dt) {
       return;
     }
     const cut = routes.cut, loadTarget = routes.loadTarget;
-    const deliveredPastCut = cradle.pos.x >= cut.x + 35 && distance(cradle.pos, loadTarget) < 120;
+    const deliveredPastCut = cradle.pos.x >= cut.x + 35 && distXZOrInfinity(cradle.pos, loadTarget) < 120;
     if (blocked && !deliveredPastCut) {
       w.phase = 'blocked'; setPhase(cradle, 'waiting');
       const tugPose = nativePose(owner, tug);
@@ -734,7 +732,7 @@ export function stepLanternWard(owner, dt) {
       fly(owner, tug, late ? routes.clearing : routes.home, late ? 5 : 7, 3, tugPose);
       // The watch deadline belongs to world simTime. A return after leaving
       // meets an injured schedule and a real clearing crew, never a timer-minted lamp.
-      if (late && obstruction && distance(tug.pos, obstruction.pos) < 180) {
+      if (late && obstruction && distXZOrInfinity(tug.pos, obstruction.pos) < 180) {
         w.history.ignored = true;
         const line = lineBetween(owner, 'clearing', tug, obstruction, tug.pos, obstruction.pos, 'tether_standard');
         if (line) attachments(owner)?.reel?.(line.id, -1.5 * dt, 32);
@@ -749,21 +747,21 @@ export function stepLanternWard(owner, dt) {
     if (deliveredPastCut) w.cradleRouteStage = 2;
     const loadIndex = Math.min(w.cradleRouteStage, 2);
     const routeTarget = loadPoints[loadIndex];
-    if (loadIndex < 2 && distance(cradle.pos, routeTarget) < 4) w.cradleRouteStage = loadIndex + 1;
+    if (loadIndex < 2 && distXZOrInfinity(cradle.pos, routeTarget) < 4) w.cradleRouteStage = loadIndex + 1;
     const tugPose = nativePose(owner, tug);
-    const attending = distance(tug.pos, cradle.pos) < 90 && !!tugPose;
+    const attending = distXZOrInfinity(tug.pos, cradle.pos) < 90 && !!tugPose;
     flyTugToWork(owner, tug, routes, w, blocked, tugPose);
     if (attending) workForce(owner, cradle, routeTarget, 5, 2);
     return;
   }
   let cradleParked = true;
   const tugPose = nativePose(owner, tug);
-  if (cradle && !playerLine(owner, cradle) && tugPose && distance(tug.pos, cradle.pos) < 90
-      && (activeLine(owner, 'load', cradle, lamp) || distance(cradle.pos, routes.loadTarget) < 12)) {
+  if (cradle && !playerLine(owner, cradle) && tugPose && distXZOrInfinity(tug.pos, cradle.pos) < 90
+      && (activeLine(owner, 'load', cradle, lamp) || distXZOrInfinity(cradle.pos, routes.loadTarget) < 12)) {
     cradleParked = workForce(owner, cradle, routes.loadTarget, 3, 4);
   }
   const attended = flyTugToWork(owner, tug, routes, w, blocked, tugPose) && hasWorkPower(owner, tug) && nativePose(owner, receiver)
-    && nativePose(owner, lamp) && distance(lamp.pos, seat) <= 48;
+    && nativePose(owner, lamp) && distXZOrInfinity(lamp.pos, seat) <= 48;
   if (!attended || playerLine(owner, lamp)) { w.workS = 0; w.phase = 'brace'; setPhase(receiver, 'brace', 0, false); return; }
   // Brake the powered cradle in the turning court before releasing its actual
   // load. Its unloading face points through the native rail opening.
@@ -779,8 +777,8 @@ export function stepLanternWard(owner, dt) {
   // Once inside the actual receiver frame, the attended power head damps the
   // passive lamp's lateral swing. The accepted native capture line must exist;
   // outside this 12 WU work envelope only its real winch can move the lamp.
-  if (distance(lamp.pos, seat) <= 12) workForce(owner, lamp, seat, .5, 30);
-  if (distance(lamp.pos, seat) > 2 || speed(lamp) > .8) { w.workS = 0; return; }
+  if (distXZOrInfinity(lamp.pos, seat) <= 12) workForce(owner, lamp, seat, .5, 30);
+  if (distXZOrInfinity(lamp.pos, seat) > 2 || speed(lamp) > .8) { w.workS = 0; return; }
   if (!isLanternWardWorkpieceEligible(lamp)) {
     w.workS = 0; return;
   }
@@ -831,12 +829,12 @@ export function restoreLanternWard(owner, saved) {
   if (!saved || saved.version !== 1) { w.phase = 'missing'; return; }
   for (const key of Object.keys(w.history)) {
     if (typeof w.history[key] === 'boolean') w.history[key] = saved.history?.[key] === true;
-    else w.history[key] = clamp(Math.trunc(finite(saved.history?.[key])), 0, key === 'departures' ? 100000 : 1);
+    else w.history[key] = clampNumber(Math.trunc(finite(saved.history?.[key])), 0, key === 'departures' ? 100000 : 1);
   }
-  for (const key of ['observedS', 'blockedS', 'workS', 'maintenanceS', 'commuterDwellS', 'commuterWaitS']) w[key] = clamp(finite(saved[key]), 0, 86400);
+  for (const key of ['observedS', 'blockedS', 'workS', 'maintenanceS', 'commuterDwellS', 'commuterWaitS']) w[key] = clampNumber(finite(saved[key]), 0, 86400);
   w.workS = 0; // attendance/native clamp must be proven again after Continue.
   w.maintenanceS = 0;
-  w.commuterLeg = clamp(Math.trunc(finite(saved.commuterLeg)), 0, 5);
+  w.commuterLeg = clampNumber(Math.trunc(finite(saved.commuterLeg)), 0, 5);
   w.maintenancePhase = ['approach', 'retreat', 'inspection'].includes(saved.maintenancePhase) ? saved.maintenancePhase : 'approach';
   w.firstSeenAtS = Number.isFinite(saved.firstSeenAtS) ? saved.firstSeenAtS : null;
   w.repairConsumed = saved.repairConsumed === true;
@@ -846,9 +844,9 @@ export function restoreLanternWard(owner, saved) {
   w.obstructionTouchedAtS = Number.isFinite(saved.obstructionTouchedAtS) ? saved.obstructionTouchedAtS : null;
   w.clearanceLane = [-22, 0, 22].includes(saved.clearanceLane) ? saved.clearanceLane : 0;
   w.tugRouteMode = ['cut', 'bypass'].includes(saved.tugRouteMode) ? saved.tugRouteMode : null;
-  w.tugRouteStage = clamp(Math.trunc(finite(saved.tugRouteStage)), 0, 3);
-  w.cradleRouteStage = clamp(Math.trunc(finite(saved.cradleRouteStage)), 0, 2);
-  w.tugReturnStage = clamp(Math.trunc(finite(saved.tugReturnStage)), 0, 3);
+  w.tugRouteStage = clampNumber(Math.trunc(finite(saved.tugRouteStage)), 0, 3);
+  w.cradleRouteStage = clampNumber(Math.trunc(finite(saved.cradleRouteStage)), 0, 2);
+  w.tugReturnStage = clampNumber(Math.trunc(finite(saved.tugReturnStage)), 0, 3);
   const receipt = saved.firstCompletionReceipt;
   if (receipt?.receiptId === RECEIPT && receipt.storyId === STORY && receipt.lampRecordId === IDS.lamp
       && receipt.lampSerial === SERIAL && receipt.receiverRecordId === IDS.receiver
@@ -891,7 +889,7 @@ export function repairLanternWardLamp(owner, target = null) {
   const w = ward(owner), lamp = entityFor(owner, 'lamp'), tug = entityFor(owner, 'tug');
   if ((target != null && target !== tug) || !isLanternWardWorkpieceEligible(lamp) || !tug || !nativePose(owner, lamp) || !nativePose(owner, tug)
       || lamp.data?.lanternWardSerial !== SERIAL || lamp.hull >= lamp.hullMax * .65
-      || distance(lamp.pos, tug.pos) > 65 || !playerNear(owner, lamp.pos, 80)
+      || distXZOrInfinity(lamp.pos, tug.pos) > 65 || !playerNear(owner, lamp.pos, 80)
       || speed(lamp) > 2 || speed(tug) > 2) return { ok: false, reason: 'attended_lamp_required' };
   if (sellableCargoQty(owner.state, 'cmdty_electronics') < 1) return { ok: false, reason: 'one_electronics_required' };
   const prepared = kernel(owner)?.prepareRepairHulls?.([{ entityId: lamp.id, amount: lamp.hullMax - lamp.hull }], 'lantern_ward_electronics');

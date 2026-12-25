@@ -51,6 +51,7 @@ import { entityNeedsFlightStep } from '../world/activityAdmission.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { breakHomingLocks } from './countermeasures.js';
 import { enemyTellJobFor } from '../data/enemyJobs.js';
+import { clampNumber, finite, positive } from '../core/math.js';
 
 // Coordinated banking: roll follows the ACTUAL turn state (yaw rate × forward speed), not the
 // stick. A ship carving at speed rolls into the turn like an aircraft; the same ship pivoting
@@ -209,7 +210,7 @@ function ensureBreakRoll(entity) {
 export function breakRollDistance(entity) {
   const width = finite(entity && entity.radius, 0) * 2;
   const wanted = width > 0 ? width * BREAK_ROLL_TUNING.distanceHullWidths : BREAK_ROLL_TUNING.distanceMinWu;
-  return clamp(wanted, BREAK_ROLL_TUNING.distanceMinWu, BREAK_ROLL_TUNING.distanceMaxWu);
+  return clampNumber(wanted, BREAK_ROLL_TUNING.distanceMinWu, BREAK_ROLL_TUNING.distanceMaxWu);
 }
 
 /**
@@ -235,7 +236,7 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
     // the helm's owning device (the move stick's raw sideways travel or the touch thumb), so a full sideways flick crosses 0.9 whatever the hull angle. Never the
     // blended turnIntent: aim-steering, autopilots, assists and bots write that, and a
     // controller flickering across the threshold would roll the ship by accident.
-    const side = clamp(finite(rawInput.breakStickX, 0), -1, 1);
+    const side = clampNumber(finite(rawInput.breakStickX, 0), -1, 1);
     if (Math.abs(side) < BREAK_ROLL_TUNING.rearmThreshold) bag.armed = false;
     if (!bag.armed && Math.abs(side) >= BREAK_ROLL_TUNING.flickThreshold) {
       bag.armed = true;
@@ -631,8 +632,8 @@ export const flightV3 = {
     const pinballBoostActive = currentManeuver(pinballBoostRequest, entity, state)
       && pinballBoostRequest.suppressBoost === true;
     if (heroManeuverActive) {
-      input.throttle = clamp(finite(maneuverIntent.throttle), -1, 1);
-      input.strafe = clamp(finite(maneuverIntent.strafe), -1, 1);
+      input.throttle = clampNumber(finite(maneuverIntent.throttle), -1, 1);
+      input.strafe = clampNumber(finite(maneuverIntent.strafe), -1, 1);
       // HARMONY-FIX 7 (R23): the maneuver owns throttle, strafe and boost; the nose stays the
       // pilot's (input.turn is left exactly as the pilot's own stick made it).
       input.boost = maneuverIntent.boost === true;
@@ -855,7 +856,7 @@ export const flightV3 = {
       ? {
         active: !!breakBag.active, dir: breakBag.dir || 0,
         progress: breakBag.active
-          ? clamp((finite(state.simTime, 0) - breakBag.t0) / BREAK_ROLL_TUNING.durationS, 0, 1) : 0,
+          ? clampNumber((finite(state.simTime, 0) - breakBag.t0) / BREAK_ROLL_TUNING.durationS, 0, 1) : 0,
         cooldownReadyIn: Math.max(0, breakBag.cooldownUntil - finite(state.simTime, 0)),
       }
       : { active: false, reason: 'unavailable' };
@@ -1051,7 +1052,7 @@ export const flightV3 = {
       return false;
     }
     const cf = Math.cos(heading ?? finite(e.rot)), sf = Math.sin(heading ?? finite(e.rot));
-    let imp = boost.dashImpulse * clamp(finite(impulseScale, 1), 1, 1.5);
+    let imp = boost.dashImpulse * clampNumber(finite(impulseScale, 1), 1, 1.5);
     let dirX = cf, dirZ = sf;
     let swung = false;
     let swingSign = 1;
@@ -1561,7 +1562,7 @@ function publishSwingCommit(commit, state) {
  * swing coordinator caps demand against the same ceiling the kernel will actually hold.
  */
 function commandedTranslationSpeed(input, profile) {
-  const fraction = clamp(
+  const fraction = clampNumber(
     Math.hypot(Math.max(0, finite(input && input.throttle)), finite(input && input.strafe)), 0, 1,
   );
   const governed = positive(profile && profile.combatSpeed, 0);
@@ -1663,7 +1664,7 @@ function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
     if (Math.hypot(wellDx, wellDz) > dive.radius * SWARM_DIVE_GRIP_FRAC) {
       const diveBearing = Math.atan2(wellDz, wellDx);
       const diveErr = wrapAngle(diveBearing - body.rot);
-      input.turn = clamp(diveErr * SWARM_DIVE_TURN_GAIN, -1, 1);
+      input.turn = clampNumber(diveErr * SWARM_DIVE_TURN_GAIN, -1, 1);
       if (input.throttle < SWARM_DIVE_THROTTLE_FLOOR) input.throttle = SWARM_DIVE_THROTTLE_FLOOR;
       input.brake = false;
     }
@@ -1702,9 +1703,9 @@ function npcInputSlew(dt) {
 // Bound the saved actuator only while it is catching up. A settled axis
 // returns the commanded value (including signed zero) just as the servo does.
 function npcAxis(current, command, maxDelta) {
-  const target = clamp(finite(command), -1, 1);
+  const target = clampNumber(finite(command), -1, 1);
   if (current === target) return target;
-  const start = clamp(finite(current), -1, 1);
+  const start = clampNumber(finite(current), -1, 1);
   const delta = target - start;
   return Math.abs(delta) <= maxDelta ? target : start + Math.sign(delta) * maxDelta;
 }
@@ -1716,7 +1717,7 @@ function npcDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, pass, dt, he
   o.strafe = runtime.cmdStrafe = npcAxis(runtime.cmdStrafe, raw.moveX ?? raw.strafe, slew);
   const turn = Number.isFinite(raw.aimAngle)
     ? wrapAngle(raw.aimAngle - finite(heading)) / 0.62 : finite(raw.turnIntent ?? raw.turn);
-  o.turn = clamp(turn, -1, 1);
+  o.turn = clampNumber(turn, -1, 1);
   o.boost = !!raw.boost;
   o.boostReleased = !o.boost && !!runtime.previousBoost;
   o.brake = !!(raw.brake || raw.fullStop || raw.flipBurn);
@@ -1727,9 +1728,9 @@ function npcDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, pass, dt, he
 
 function playerDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, gridHeld) {
   const o = _stepInputPlayer;
-  o.throttle = gridHeld ? 0 : clamp(finite(raw.moveZ ?? raw.throttle), -1, 1);
-  o.strafe = gridHeld ? 0 : clamp(finite(raw.moveX ?? raw.strafe), -1, 1);
-  o.turn = gridHeld ? 0 : clamp(finite(raw.turnIntent ?? raw.turn), -1, 1);
+  o.throttle = gridHeld ? 0 : clampNumber(finite(raw.moveZ ?? raw.throttle), -1, 1);
+  o.strafe = gridHeld ? 0 : clampNumber(finite(raw.moveX ?? raw.strafe), -1, 1);
+  o.turn = gridHeld ? 0 : clampNumber(finite(raw.turnIntent ?? raw.turn), -1, 1);
   o.boost = !gridHeld && !!raw.boost;
   o.boostReleased = !o.boost && !!runtime.previousBoost;
   o.brake = !gridHeld && !!(raw.brake || raw.fullStop || raw.flipBurn);
@@ -1769,7 +1770,7 @@ function stationApproachVelocity(target, guidance, straight, dist, brakeAccel) {
     if (Number.isFinite(guidance.trafficHold)) speed = Math.min(speed, Math.max(AUTOPILOT_LANE_TRAFFIC_SPEED, guidance.trafficHold - 30));
   } else {
     // The harder the course bends round a body, the slower it is flown: full pace on a clear line.
-    const clear = clamp((straight - Math.SQRT1_2) / (1 - Math.SQRT1_2), 0, 1);
+    const clear = clampNumber((straight - Math.SQRT1_2) / (1 - Math.SQRT1_2), 0, 1);
     speed = Math.min(30 + dist * 0.6, AUTOPILOT_STATION_DODGE_SPEED
       + (AUTOPILOT_STATION_MAX_SPEED - AUTOPILOT_STATION_DODGE_SPEED) * clear);
   }
@@ -1878,7 +1879,7 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   const guidance = computeAutopilotGuidance(state, entity, target, dist, arrivalRadius, autopilot);
   const desiredAngle = Math.atan2(guidance.z, guidance.x);
   const turnError = wrapAngle(desiredAngle - finite(entity.rot));
-  const turn = clamp(turnError / AUTOPILOT_TURN_SOFT_ANGLE, -1, 1);
+  const turn = clampNumber(turnError / AUTOPILOT_TURN_SOFT_ANGLE, -1, 1);
   const targetX = dist > 0.0001 ? dx / dist : Math.cos(finite(entity.rot));
   const targetZ = dist > 0.0001 ? dz / dist : Math.sin(finite(entity.rot));
   const closingSpeed = finite(vel.x) * targetX + finite(vel.z) * targetZ;
@@ -2008,8 +2009,8 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     const rightX = -Math.sin(rot);
     const rightZ = Math.cos(rot);
     const facingDot = Math.cos(turnError);
-    throttle = facingDot > -0.25 ? clamp(0.35 + facingDot * 0.78, -1, 1) : 0;
-    strafe = clamp((guidance.x * rightX + guidance.z * rightZ) * 0.72, -1, 1);
+    throttle = facingDot > -0.25 ? clampNumber(0.35 + facingDot * 0.78, -1, 1) : 0;
+    strafe = clampNumber((guidance.x * rightX + guidance.z * rightZ) * 0.72, -1, 1);
     // A settled hull creeps on a governed speed *under* its re-engage floor so the brake
     // never duty-cycles: the kernel caps assisted speed at commandFraction * combatSpeed,
     // so the command vector is scaled to ~0.8 * brakeFloor / combatSpeed. A flat damp
@@ -2021,8 +2022,8 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
       const commanded = Math.hypot(Math.max(0, throttle), strafe);
       if (commanded > settleFraction) {
         const k = settleFraction / commanded;
-        throttle = clamp(throttle * k, -1, 1);
-        strafe = clamp(strafe * k, -1, 1);
+        throttle = clampNumber(throttle * k, -1, 1);
+        strafe = clampNumber(strafe * k, -1, 1);
       }
     }
     const cruiseClear = !guidance.avoiding && Math.abs(turnError) < 0.34;
@@ -2224,7 +2225,7 @@ export function resolveAutopilotArrivalRadius(entity, autopilot, target) {
 }
 
 function autopilotObstacleStrength(projection, lateral, maxProjection, contactReach, clearance) {
-  const courseProjection = clamp(projection, 0, maxProjection);
+  const courseProjection = clampNumber(projection, 0, maxProjection);
   const endGap = projection - courseProjection;
   // A center outside the course contributes only when its physical reach overlaps an end.
   // The additional steering clearance applies within the course, where there is room to pass.
@@ -2343,7 +2344,7 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
         if (autopilot) autopilot._avoidanceSide = side;
       }
       const sine = side > 0 ? positiveDeflect : negativeDeflect;
-      const deflect = Math.min(Math.asin(clamp(sine, 0, 1)), AUTOPILOT_MAX_DEFLECT);
+      const deflect = Math.min(Math.asin(clampNumber(sine, 0, 1)), AUTOPILOT_MAX_DEFLECT);
       if (deflect > 1e-4) {
         const push = Math.tan(deflect);
         steerX += perpX * side * push;
@@ -2512,8 +2513,8 @@ function counterVelocityInput(entity) {
   const cf = Math.cos(rot);
   const sf = Math.sin(rot);
   return {
-    throttle: clamp(nx * cf + nz * sf, -1, 1),
-    strafe: clamp(nx * -sf + nz * cf, -1, 1),
+    throttle: clampNumber(nx * cf + nz * sf, -1, 1),
+    strafe: clampNumber(nx * -sf + nz * cf, -1, 1),
   };
 }
 
@@ -2599,9 +2600,9 @@ function updateBank(entity, dt, profile, motion, forwardSpeed) {
     forwardSpeed = finite(entity.vel?.x) * Math.cos(rot) + finite(entity.vel?.z) * Math.sin(rot);
   }
   const authority = BANK_STANDSTILL
-    + (1 - BANK_STANDSTILL) * clamp(Math.abs(forwardSpeed) / BANK_SPEED_REF, 0, 1);
+    + (1 - BANK_STANDSTILL) * clampNumber(Math.abs(forwardSpeed) / BANK_SPEED_REF, 0, 1);
   const style = finite(entity.bankFactor, 0.6) / 0.6;   // authored bankFactor keeps its meaning
-  const target = clamp(wy * BANK_RATE_GAIN * authority * style, -bankMax, bankMax);
+  const target = clampNumber(wy * BANK_RATE_GAIN * authority * style, -bankMax, bankMax);
   const bank = finite(entity.bank);
   const rollingIn = Math.abs(target) > Math.abs(bank);
   const next = damp(bank, target, rollingIn ? BANK_RESPONSE : BANK_RETURN, dt);
@@ -2707,14 +2708,11 @@ function wrapAngle(v) {
   if (x > Math.PI) x -= Math.PI * 2;
   return x;
 }
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }
 
 function emitThrustCue(bus, state, entity, input, frame) {
   if (!bus || typeof bus.emit !== 'function' || !state || !entity || entity.id !== state.playerId) return;
-  const throttle = clamp(finite(input && input.throttle, 0), -1, 1);
-  const strafe = clamp(finite(input && input.strafe, 0), -1, 1);
+  const throttle = clampNumber(finite(input && input.throttle, 0), -1, 1);
+  const strafe = clampNumber(finite(input && input.strafe, 0), -1, 1);
   const manual = Math.abs(throttle) > 0.025 || Math.abs(strafe) > 0.025;
   const speed = frame && Number.isFinite(frame.speed)
     ? frame.speed

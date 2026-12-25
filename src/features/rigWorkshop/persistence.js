@@ -4,10 +4,11 @@ import { worldLedgerHoldsId } from '../../core/entity.js';
 import { ensureCombatState, noteAttachmentRosterChanged } from '../../combat/runtime.js';
 import { RIG_LIMITS, PARTS, RIG_ATTACHMENT_DEF, RIG_CAPTURE_DEF } from './parts.js';
 import { entityIndexFresh, queryLane } from '../../core/entityQuery.js';
+import { finiteXZ } from '../../core/math.js';
+import { jsonClone } from '../../core/jsonTree.js';
 
 export const RIG_WORKSHOP_SAVE_VERSION = 1;
 const MAX_SAVE_BYTES = 750000;
-const clone = value => JSON.parse(JSON.stringify(value));
 const owns = (e, ownerId) => !!e && (e.data?.rigWorkshopOwner === ownerId || e.data?.rigWorkshop?.ownerId === ownerId || e.data?.rigWorkshopCargo?.ownerId === ownerId);
 // Save, remap, body limits and reset all own the same payloads. A pending
 // destruction still occupies its lease until the corpse sweep removes it.
@@ -26,7 +27,6 @@ export function ownedWorkshopBodies(state, ownerId, scratch = []) {
 }
 
 const stableToken = e => e?.data?.rigWorkshop?.token || e?.data?.rigWorkshopCargo?.token || e?.data?.worldRecordId || null;
-const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const validId = n => Number.isSafeInteger(n) && n > 0;
 const allowedDefs = new Set([RIG_ATTACHMENT_DEF.id, RIG_CAPTURE_DEF.id, 'tether_standard']);
 
@@ -34,7 +34,7 @@ function serializeBody(e) {
   const row = {};
   for (const key of ['id', 'type', 'alive', 'factionId', 'ownerId', 'team', 'radius', 'mass', 'hull', 'hullMax', 'armorHp', 'armorMax', 'armorFlat',
     'shield', 'shieldMax', 'rot', 'angVel', 'collides', 'collisionMask', 'flags', 'data', 'physicsBody']) {
-    if (e[key] !== undefined) row[key] = clone(e[key]);
+    if (e[key] !== undefined) row[key] = jsonClone(e[key]);
   }
   if (Number.isFinite(row.hull)) row.hull = Math.max(0, Math.min(row.hullMax, row.hull));
   row.pos = { x: e.pos.x, z: e.pos.z };
@@ -46,7 +46,7 @@ function serializeBody(e) {
  * identity and the existing combat serializer's real spring state travel together. */
 export function captureRigWorkshop(state, workshop = state.rigWorkshop) {
   if (!workshop) return null;
-  const copy = clone(workshop);
+  const copy = jsonClone(workshop);
   // Ghost previews and an open card are input presentation, not an unpaid edit.
   delete copy.preview; delete copy.ui; delete copy.prompt; delete copy.pendingPrompt;
   const bodies = [];
@@ -88,14 +88,14 @@ function validateJobs(w) {
       || !Array.isArray(job.cargoIds) || job.cargoIds.length !== def.count
       || !Array.isArray(job.obstacleIds) || job.obstacleIds.length > 4
       || !Array.isArray(job.delivered) || job.delivered.length > def.count
-      || !finitePoint(job.pickup) || !finitePoint(job.destination)
+      || !finiteXZ(job.pickup) || !finiteXZ(job.destination)
       || !Number.isFinite(job.paid) || job.paid < 0 || job.paid > def.count * def.pay + 100) return 'invalid_saved_job';
     if (job.signatureAwarded) signatures++;
     const delivered = new Set(job.delivered);
     if (delivered.size !== job.delivered.length) return 'duplicate_job_delivery';
     for (const cargo of job.cargo) {
       if (!validId(cargo.id) || allIds.has(cargo.id) || typeof cargo.token !== 'string' || !cargo.token || allTokens.has(cargo.token)
-        || !finitePoint(cargo.origin) || !Number.isFinite(cargo.travelled) || cargo.travelled < 0
+        || !finiteXZ(cargo.origin) || !Number.isFinite(cargo.travelled) || cargo.travelled < 0
         || (cargo.modifiedTravel != null && (!Number.isFinite(cargo.modifiedTravel) || cargo.modifiedTravel < 0))
         || !job.cargoIds.includes(cargo.id) || Boolean(cargo.paid) !== delivered.has(cargo.id)) return 'invalid_saved_original_cargo';
       allIds.add(cargo.id); allTokens.add(cargo.token);
@@ -126,7 +126,7 @@ function validateSnapshot(raw) {
   if (JSON.stringify(raw).length > MAX_SAVE_BYTES) return 'workshop_save_too_large';
   const w = raw.workshop;
   if (raw.playerId != null && !validId(raw.playerId)) return 'invalid_saved_player';
-  if (typeof w.ownerId !== 'string' || !w.ownerId || w.ownerId.length > 160 || (w.bench != null && !finitePoint(w.bench?.pos))) return 'invalid_workshop_owner';
+  if (typeof w.ownerId !== 'string' || !w.ownerId || w.ownerId.length > 160 || (w.bench != null && !finiteXZ(w.bench?.pos))) return 'invalid_workshop_owner';
   if (!Array.isArray(w.rigs) || w.rigs.length > RIG_LIMITS.rigs || raw.bodies.length > RIG_LIMITS.bodyRecords) return 'workshop_save_bounds';
   if (!Number.isFinite(w.stock) || w.stock < 0 || w.stock > 1000) return 'invalid_workshop_stock';
   if (!w.bench && (w.rigs.length || raw.bodies.length || Object.keys(w.jobs || {}).length)) return 'missing_workshop_bench';
@@ -135,7 +135,7 @@ function validateSnapshot(raw) {
   for (const e of raw.bodies) {
     const token = stableToken(e);
     if (!validId(e.id) || e.id === raw.playerId || bodyIds.has(e.id) || !token || tokens.has(token) || !owns(e, w.ownerId)) return 'duplicate_or_foreign_workshop_body';
-    if (!finitePoint(e.pos) || !finitePoint(e.vel) || !Number.isFinite(e.rot) || !Number.isFinite(e.hull) || !Number.isFinite(e.hullMax)
+    if (!finiteXZ(e.pos) || !finiteXZ(e.vel) || !Number.isFinite(e.rot) || !Number.isFinite(e.hull) || !Number.isFinite(e.hullMax)
       || !(e.hullMax > 0) || e.hull < 0 || e.hull > e.hullMax || !Number.isFinite(e.radius) || e.radius <= 0 || e.radius > 1000
       || !Number.isFinite(e.mass) || e.mass <= 0 || e.mass > 1e9) return 'invalid_workshop_body';
     if (e.data?.rigWorkshop && !PARTS[e.data.rigWorkshop.partType]) return 'unknown_saved_part';
@@ -174,7 +174,7 @@ function validateSnapshot(raw) {
         || edge.parentId === edge.childId || !['structure', 'cargo'].includes(edge.kind)
         || !['pending', 'active', 'broken'].includes(edge.state) || !Array.isArray(edge.attachmentIds) || edge.attachmentIds.length > 3
         || !Array.isArray(edge.anchors) || edge.anchors.length > 3
-        || edge.anchors.some(a => !finitePoint(a.source) || !finitePoint(a.target))) return 'invalid_saved_connection';
+        || edge.anchors.some(a => !finiteXZ(a.source) || !finiteXZ(a.target))) return 'invalid_saved_connection';
       edgeIds.add(edge.id);
       if (!rig.partIds.includes(edge.parentId) || (edge.kind === 'structure' && !rig.partIds.includes(edge.childId))) return 'foreign_saved_connection';
       if (edge.parentToken !== rig.partTokens[edge.parentId] || (edge.kind === 'structure' && edge.childToken !== rig.partTokens[edge.childId])
@@ -199,7 +199,7 @@ function validateSnapshot(raw) {
   const allowedIds = new Set(w.rigs.flatMap(r => [...r.connections.flatMap(e => e.attachmentIds), ...(r.towAttachmentId ? [r.towAttachmentId] : [])]));
   for (const [id, a] of Object.entries(attachments)) {
     if (!allowedIds.has(id) || !/^att_\d+$/.test(id) || a.id !== id || !allowedDefs.has(a.defId) || a.state !== 'active'
-      || !finitePoint(a.sourceAnchorLocal) || !finitePoint(a.targetAnchorLocal) || !Number.isFinite(a.restLength) || a.restLength < 0 || a.restLength > 1000) return 'invalid_saved_attachment';
+      || !finiteXZ(a.sourceAnchorLocal) || !finiteXZ(a.targetAnchorLocal) || !Number.isFinite(a.restLength) || a.restLength < 0 || a.restLength > 1000) return 'invalid_saved_attachment';
     for (const ref of [a.ownerRef, a.targetRef]) if (!(ref?.kind === 'player' || ref?.kind === 'persistent' && bodyIds.has(Number(ref.saveId)))) return 'foreign_saved_attachment';
   }
   return null;
@@ -273,7 +273,7 @@ function remapSnapshot(state, snapshot, provided) {
 export function restoreRigWorkshop(state, raw, adapter, { entityIdRemap = state.sessionEntityIdRemap } = {}) {
   if (raw == null) { state.rigWorkshop = null; return { ok: true, workshop: null, restored: 0 }; }
   let checked, snapshot;
-  try { checked = validateSnapshot(raw); if (!checked) snapshot = clone(raw); }
+  try { checked = validateSnapshot(raw); if (!checked) snapshot = jsonClone(raw); }
   catch { return { ok: false, reason: 'invalid_workshop_save' }; }
   if (checked) return { ok: false, reason: checked };
   if (!adapter?.spawnBody || !adapter?.removeBody) return { ok: false, reason: 'workshop_lifecycle_unavailable' };

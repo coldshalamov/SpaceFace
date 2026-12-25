@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { drawFullscreen, fullscreenTriangle } from '../post/fullscreenPass.js';
+import { clampNumber } from '../../core/math.js';
 
 export const FOUNDRY_EVENT_WIDTH = 96;
 export const FOUNDRY_EVENT_HEIGHT = 78;
@@ -8,14 +9,13 @@ export const FOUNDRY_EVENT_SPAN_X = FOUNDRY_EVENT_WIDTH * FOUNDRY_EVENT_TEXEL_WU
 export const FOUNDRY_EVENT_SPAN_Z = FOUNDRY_EVENT_HEIGHT * FOUNDRY_EVENT_TEXEL_WU;
 export const FOUNDRY_EVENT_CAP = 48;
 
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const channel = (hex, shift) => ((hex >> shift) & 255) / 255;
 
 export function foundryGroundEventSpec(kind, severity, { distance = 100, intensityScale = 1, groundSize = null } = {}) {
   const eventKind = typeof kind === 'string' ? kind.toLowerCase() : '';
   const eventSeverity = typeof severity === 'string' ? severity.toLowerCase() : '';
   let spec = null;
-  let radius = clamp(distance * 0.5, 16, 110);
+  let radius = clampNumber(distance * 0.5, 16, 110);
   if (eventKind === 'explosion') {
     const smallKill = groundSize === 'small-kill';
     const large = groundSize === 'large-kill'
@@ -32,23 +32,23 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
   } else if (eventKind === 'muzzle') {
     // A gun's flash: short and small, lighting the deck and nearby walls for a few frames.
     spec = { colorHex: 0xffe8c8, intensity: 0.35, ttl: 0.12 };
-    radius = clamp(distance * 0.4, 16, 56);
+    radius = clampNumber(distance * 0.4, 16, 56);
   } else if (eventKind === 'player_key') {
     spec = { colorHex: 0xffd9a0, intensity: 0.5, ttl: Infinity };
     radius = 44;
   } else if (eventKind === 'slag') {
     // Slag landing: a hot orange splash that lingers a little.
     spec = { colorHex: 0xff7a2a, intensity: 0.9, ttl: 0.4 };
-    radius = clamp(distance * 0.5, 24, 70);
+    radius = clampNumber(distance * 0.5, 24, 70);
   } else if (eventKind === 'slagspit') {
     // A furnace mouth spitting a gob of slag across the deck: orange, half a second.
     spec = { colorHex: 0xff7a2a, intensity: 0.7, ttl: 0.5 };
-    radius = clamp(distance * 0.5, 30, 80);
+    radius = clampNumber(distance * 0.5, 30, 80);
   } else if (eventKind === 'machine_warning') {
     // A machine about to cycle: an amber work-light pooled over its footprint. `distance` is the footprint's
     // reach; the pool lasts the machine's warning phase (the set feeds its level, ttl is only the cap).
     spec = { colorHex: 0xffa13b, intensity: 1.1, ttl: Infinity };
-    radius = clamp(distance, 40, 110);
+    radius = clampNumber(distance, 40, 110);
   } else if (eventKind === 'collision' && eventSeverity === 'crush') {
     spec = { colorHex: 0xffb070, intensity: 1.4, ttl: 0.2 };
     radius = 80;
@@ -65,7 +65,7 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
   return {
     ...spec,
     radius,
-    intensity: spec.intensity * clamp(intensityScale, 0, 1),
+    intensity: spec.intensity * clampNumber(intensityScale, 0, 1),
   };
 }
 
@@ -183,7 +183,7 @@ export function createFoundryEventLight(renderer) {
           splat = {
             x: 0, z: 0, age: 0,
             ttl: Math.max(0.02, spec.ttl),
-            radius: clamp(spec.radius, 16, 110),
+            radius: clampNumber(spec.radius, 16, 110),
             intensity: Math.max(0, spec.intensity),
             r: channel(spec.colorHex, 16),
             g: channel(spec.colorHex, 8),
@@ -288,7 +288,7 @@ export function createFoundryEventLight(renderer) {
     setSustained(list) {
       sustained = list.map(item => ({
         x: item.x, z: item.z, age: 0, ttl: Infinity,
-        radius: clamp(item.radius, 16, 110), base: Math.max(0, item.intensity), intensity: Math.max(0, item.intensity),
+        radius: clampNumber(item.radius, 16, 110), base: Math.max(0, item.intensity), intensity: Math.max(0, item.intensity),
         r: channel(item.colorHex, 16), g: channel(item.colorHex, 8), b: channel(item.colorHex, 0),
       }));
     },
@@ -296,7 +296,7 @@ export function createFoundryEventLight(renderer) {
     pulse(x, z, spec) {
       if (!spec || pulses.length >= 12) return;
       pulses.push({
-        x, z, age: 0, ttl: Math.max(0.02, spec.ttl), radius: clamp(spec.radius, 16, 110), intensity: Math.max(0, spec.intensity),
+        x, z, age: 0, ttl: Math.max(0.02, spec.ttl), radius: clampNumber(spec.radius, 16, 110), intensity: Math.max(0, spec.intensity),
         r: channel(spec.colorHex, 16), g: channel(spec.colorHex, 8), b: channel(spec.colorHex, 0),
       });
     },
@@ -311,7 +311,7 @@ export function createFoundryEventLight(renderer) {
       });
     },
     /** Raise or drop one machine's work-light (0 = dark, 1 = full amber). */
-    setMachineWarning(index, level) { if (warnings[index]) warnings[index].level = clamp(level, 0, 1); },
+    setMachineWarning(index, level) { if (warnings[index]) warnings[index].level = clampNumber(level, 0, 1); },
     /** The live flare: the set feeds its dial (flicker and hearth swell) here once per frame. */
     setSustainedGain(gain) { sustainedGain = Math.max(0, gain); },
     get activeCount() { return lit ? frameSplats.length : 0; },

@@ -20,6 +20,7 @@ import { entityIndexReady } from '../core/entityIndexRead.js';
 import { indexedWorldRecordEntity, indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { resolveCollisionProxyManifest, resolveCorridorAxisWorld, proxyScaleFor, proxyOuterRadiusWu, hullEnvelopeWu } from '../data/collisionProxyManifests.js';
+import { finite } from '../core/math.js';
 // Match Flight V3's authored docking orbit, without importing its runtime owner
 // into contact-hail data (which would cycle back through scanner). Parity is tested.
 const BUYER_ORBIT_RADIUS_MULT = 1.3;
@@ -27,7 +28,6 @@ const BUYER_ORBIT_RADIUS_MULT = 1.3;
 export const ANVIL_WORK = Object.freeze({ kind: 'anvil_work', capacity: 12, receiverCapacity: 48,
   serviceEntryHull: 0.5, serviceReleaseHull: 0.75, radius: 980, berthRadius: 2800, speed: 70, transferRange: 72, transferSpeed: 8, buyerId: 'station_tethys' });
 const KIND = ANVIL_WORK.kind;
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 const live = (state, e) => !!e && e.alive !== false && e.hull > 0 && state.entities.get(e.id) === e;
 const itinerary = (e) => e?.data?.itinerary;
 const used = (e) => Math.max(0, finite(e?.data?.cargoManifest?.totalQty));

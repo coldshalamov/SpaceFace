@@ -4,11 +4,11 @@ import { globalToSectorLocalForSector } from '../../data/sectorCoordinates.js';
 import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { captureEntitySelection } from '../../ui/sim/stableSelection.js';
 import { TENDER_CONFIG, TENDER_STAGES } from './model.js';
+import { finite } from '../../core/math.js';
 export { salvageTenderWholeShipVisual, salvageTenderRequiresAuthoredHull } from './visualIdentity.js';
 
 const SUPPLIES = Object.freeze(['cmdty_scrap_metal', 'cmdty_salvage_electronics', 'cmdty_fuel_cells']);
 const EMPTY = Object.freeze([]);
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const count = (value) => Math.max(0, Math.floor(finite(value)));
 
 function actualBody(state, id) {

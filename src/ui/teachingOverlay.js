@@ -1,5 +1,6 @@
 // PQ-161.03 — trajectory and force ribbons. Teaching ink only: the Range. Ordinary flight stays clean.
 import { getForcePaletteHex } from '../data/palettes.js';
+import { finiteOr } from '../core/math.js';
 
 export const TEACHING_OVERLAY_SURFACES = Object.freeze({
   RANGE: 'range',
@@ -102,15 +103,15 @@ function forceRibbon(channel, points) {
 
 function headingGhost(player) {
   if (!player) return [];
-  const origin = { x: finite(player.x, 0), z: finite(player.z, 0) };
-  const speed = Math.hypot(finite(player.vx, 0), finite(player.vz, 0));
+  const origin = { x: finiteOr(player.x, 0), z: finiteOr(player.z, 0) };
+  const speed = Math.hypot(finiteOr(player.vx, 0), finiteOr(player.vz, 0));
   let dx;
   let dz;
   if (speed >= HEADING_FLOOR_SPEED) {
     dx = player.vx * TRAJECTORY_LOOKAHEAD_S;
     dz = player.vz * TRAJECTORY_LOOKAHEAD_S;
   } else {
-    const rot = finite(player.rot, 0);
+    const rot = finiteOr(player.rot, 0);
     dx = Math.cos(rot) * TRAJECTORY_REST_GHOST_WU;
     dz = Math.sin(rot) * TRAJECTORY_REST_GHOST_WU;
   }
@@ -124,8 +125,8 @@ function ropeRibbon(sim) {
   const player = sim.player;
   if (!hitch || !player) return null;
   return forceRibbon('rope', [
-    { x: finite(hitch.x, 0), z: finite(hitch.z, 0) },
-    { x: finite(player.x, 0), z: finite(player.z, 0) },
+    { x: finiteOr(hitch.x, 0), z: finiteOr(hitch.z, 0) },
+    { x: finiteOr(player.x, 0), z: finiteOr(player.z, 0) },
   ]);
 }
 
@@ -137,8 +138,8 @@ function ropeHitch(sim) {
 }
 
 function wellRibbons(well, scrap) {
-  const center = { x: finite(well.x, 0), z: finite(well.z, 0) };
-  const radius = Math.max(24, finite(well.radius, 80));
+  const center = { x: finiteOr(well.x, 0), z: finiteOr(well.z, 0) };
+  const radius = Math.max(24, finiteOr(well.radius, 80));
   const ribbons = [];
   for (let i = 0; i < FORCE_SPOKE_COUNT; i += 1) {
     const angle = (Math.PI * 2 * i) / FORCE_SPOKE_COUNT;
@@ -154,7 +155,7 @@ function wellRibbons(well, scrap) {
   }
   if (scrap) {
     ribbons.push(forceRibbon('wells', [
-      { x: finite(scrap.x, 0), z: finite(scrap.z, 0) },
+      { x: finiteOr(scrap.x, 0), z: finiteOr(scrap.z, 0) },
       center,
     ]));
   }
@@ -164,14 +165,14 @@ function wellRibbons(well, scrap) {
 function impulseRibbon(sim) {
   if (!sim.boosted || !sim.player) return null;
   const player = sim.player;
-  const speed = Math.hypot(finite(player.vx, 0), finite(player.vz, 0));
-  const rot = finite(player.rot, 0);
+  const speed = Math.hypot(finiteOr(player.vx, 0), finiteOr(player.vz, 0));
+  const rot = finiteOr(player.rot, 0);
   const dx = speed >= HEADING_FLOOR_SPEED ? player.vx : Math.cos(rot);
   const dz = speed >= HEADING_FLOOR_SPEED ? player.vz : Math.sin(rot);
   const len = Math.hypot(dx, dz) || 1;
   const reach = 110;
   return forceRibbon('impulses', [
-    { x: finite(player.x, 0), z: finite(player.z, 0) },
+    { x: finiteOr(player.x, 0), z: finiteOr(player.z, 0) },
     { x: player.x + (dx / len) * reach, z: player.z + (dz / len) * reach },
   ]);
 }
@@ -209,7 +210,7 @@ function projectRibbon(ribbon, project) {
   for (let i = 0; i < points.length; i += 1) {
     const point = points[i];
     if (screen) {
-      out.push({ x: finite(point.x, 0), y: finite(point.y != null ? point.y : point.z, 0) });
+      out.push({ x: finiteOr(point.x, 0), y: finiteOr(point.y != null ? point.y : point.z, 0) });
       continue;
     }
     if (project) {
@@ -217,7 +218,7 @@ function projectRibbon(ribbon, project) {
       if (mapped && Number.isFinite(mapped.x) && Number.isFinite(mapped.y)) out.push(mapped);
       continue;
     }
-    out.push({ x: finite(point.x, 0), y: finite(point.z, 0) });
+    out.push({ x: finiteOr(point.x, 0), y: finiteOr(point.z, 0) });
   }
   return out;
 }
@@ -237,6 +238,3 @@ function drawChevron(ctx2d, from, to) {
   ctx2d.stroke();
 }
 
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}

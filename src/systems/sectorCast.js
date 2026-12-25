@@ -1,6 +1,7 @@
 import { farActorTableRadius } from '../world/farActorTable.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queryVersion } from '../core/entityQuery.js';
+import { finiteXZ } from '../core/math.js';
 
 // Both casts consist of persistent drones. The character owns its memory,
 // dialogue, individual parts and reconstruction. The sector owns when to sync.
@@ -166,8 +167,6 @@ export function sectorResident(name, sectorId, fresh, normalize) {
     },
   };
 }
-
-const finiteXZ = p => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
 // Multi-part casts share the same far-actor boundary and hysteresis. Leave
 // room inside the exit radius for their servos before a part can be shelved.

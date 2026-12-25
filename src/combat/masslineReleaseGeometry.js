@@ -1,13 +1,12 @@
+import { finite, clampNumber, finiteXZ } from '../core/math.js';
+
 /**
  * Exact free-flight contact and a bounded, explicitly conditional COAST-window forecast.
  * A window is evidence about the current exit vector, never permission to steer a payload.
  * Radii are physical world radii; no minimum angle or inflated aim-assist hitbox is used.
  */
 const TAU = Math.PI * 2;
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const radius = v => Math.max(0, finite(v));
-const validPoint = p => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const invalid = () => ({ valid: false, onSolution: false, hit: false, errorRad: Math.PI,
   tolRad: 0, interceptAngle: 0, payloadSpeed: 0, relativeSpeed: 0,
@@ -22,7 +21,7 @@ export function sweptDiskContact(px, pz, vx, vz, contactRadius, horizon = 6) {
   }
   const vv = vx * vx + vz * vz, dot = px * vx + pz * vz;
   if (!Number.isFinite(vv) || !Number.isFinite(dot)) return { valid: false, hit: false, impactTime: null, closestTime: 0, distance: null };
-  const closestTime = vv > 1e-14 ? clamp(-dot / vv, 0, horizon) : 0;
+  const closestTime = vv > 1e-14 ? clampNumber(-dot / vv, 0, horizon) : 0;
   const distance = Math.hypot(px + vx * closestTime, pz + vz * closestTime);
   const c = px * px + pz * pz - contactRadius * contactRadius;
   if (!Number.isFinite(c) || !Number.isFinite(distance)) return { valid: false, hit: false, impactTime: null, closestTime: 0, distance: null };
@@ -63,14 +62,14 @@ export function lineLaunchDv(x, z, vx, vz, loadVx, loadVz, mult = 1) {
 
 /** Current exit vector. Translation/velocity-frame invariant for a moving target. */
 export function solveCadenceRelease(payload, aim, opts = {}) {
-  if (!validPoint(payload?.pos) || !validPoint(payload?.vel) || !validPoint(aim?.pos)
-      || aim.vel != null && !validPoint(aim.vel)) return invalid();
+  if (!finiteXZ(payload?.pos) || !finiteXZ(payload?.vel) || !finiteXZ(aim?.pos)
+      || aim.vel != null && !finiteXZ(aim.vel)) return invalid();
   const av = aim.vel || { x: 0, z: 0 };
   const px = aim.pos.x - payload.pos.x, pz = aim.pos.z - payload.pos.z;
   const vx = av.x - payload.vel.x, vz = av.z - payload.vel.z;
   const relativeSpeed = Math.hypot(vx, vz), payloadSpeed = Math.hypot(payload.vel.x, payload.vel.z);
   const combinedRadius = radius(payload.radius) + radius(aim.radius);
-  const horizon = clamp(finite(opts.horizon, 6), 0, 6);
+  const horizon = clampNumber(finite(opts.horizon, 6), 0, 6);
   const contact = sweptDiskContact(px, pz, vx, vz, combinedRadius, horizon);
   if (!contact.valid) return invalid();
   // The disk sweep also reports existing overlaps. A payload already leaving
@@ -102,8 +101,8 @@ export function solveCadenceRelease(payload, aim, opts = {}) {
   // Field-assisted prediction uses the same semi-implicit shape as the existing predictor,
   // but sweeps relative segments instead of testing vertices (thin targets cannot tunnel).
   // The sampler is a snapshot; this is not a promise about a manoeuvring target or future fields.
-  const dt = clamp(finite(opts.fieldDt, 1 / 60), 1 / 240, 1 / 15);
-  const steps = clamp(Math.ceil(finite(opts.fieldSteps, 90)), 1, 360);
+  const dt = clampNumber(finite(opts.fieldDt, 1 / 60), 1 / 240, 1 / 15);
+  const steps = clampNumber(Math.ceil(finite(opts.fieldSteps, 90)), 1, 360);
   let x = payload.pos.x, z = payload.pos.z, ux = payload.vel.x, uz = payload.vel.z;
   let closest = Infinity, closestTime = 0, closestX = x, closestZ = z, impactTime = null;
   let impactPosition = null, impactPathIndex = null;
@@ -167,8 +166,8 @@ export const THROW_COLLATERAL_PAD = 6; // wu — corridor readability tolerance,
  */
 export function forecastCadenceWindow(owner, payload, aim, opts = {}) {
   const none = reason => ({ model: 'coast', reliable: false, reason, enterS: null, exitS: null, widthS: null });
-  if (!validPoint(owner?.pos) || !validPoint(owner?.vel) || !validPoint(payload?.pos)
-      || !validPoint(payload?.vel) || !validPoint(aim?.pos)) return none('missing_state');
+  if (!finiteXZ(owner?.pos) || !finiteXZ(owner?.vel) || !finiteXZ(payload?.pos)
+      || !finiteXZ(payload?.vel) || !finiteXZ(aim?.pos)) return none('missing_state');
   const rx = payload.pos.x - owner.pos.x, rz = payload.pos.z - owner.pos.z;
   const vx = payload.vel.x - owner.vel.x, vz = payload.vel.z - owner.vel.z;
   const rr = rx * rx + rz * rz, distance = Math.sqrt(rr);
@@ -184,7 +183,7 @@ export function forecastCadenceWindow(owner, payload, aim, opts = {}) {
   const cx = owner.pos.x + rx * (1 - share), cz = owner.pos.z + rz * (1 - share);
   const cvx = owner.vel.x + vx * (1 - share), cvz = owner.vel.z + vz * (1 - share);
   const av = aim.vel || { x: 0, z: 0 };
-  const dt = 1 / 60, ticks = clamp(Math.floor(finite(opts.horizon, 1.5) / dt), 1, 120);
+  const dt = 1 / 60, ticks = clampNumber(Math.floor(finite(opts.horizon, 1.5) / dt), 1, 120);
   const p = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: radius(payload.radius) };
   const a = { pos: { x: 0, z: 0 }, vel: av, radius: radius(aim.radius) };
   const releaseOpts = { horizon: finite(opts.flightHorizon, 6) };

@@ -12,6 +12,7 @@ import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from './lootShards.js';
 import { rememberMoralDebt } from './moralMemory.js';
+import { finite } from '../core/math.js';
 
 const PATROL_RADIUS = 900;
 const NERVE_DELAY_S = 1.0;
@@ -99,7 +100,7 @@ export const pirateDisengage = {
       rec.memberIds = memberIds;
       rec.patrolId = rec.patrolId == null ? null : remappedEntityId(entityIdRemap, rec.patrolId);
       for (const field of ['firstSeenAt', 'triggerAt', 'disengagedAt', 'until', 'offerUntil']) {
-        rec[field] = finiteOrZero(rec[field]);
+        rec[field] = finite(rec[field]);
       }
       out.squads[squadId] = rec;
       restampDisengageOutcome(state, rec, members);
@@ -468,10 +469,6 @@ function freshState() {
 
 function isPlainBag(value) {
   return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function finiteOrZero(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 // Session remap keys are strings; saved ids may be numbers. String key first, then

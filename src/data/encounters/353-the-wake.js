@@ -7,6 +7,7 @@
 // line is what exposes the tail. Never hitch and the leg runs quiet; the shadow peels
 // off unfought and nobody ever knows it was there.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 353;
 export const trigger = deepFreeze({
@@ -36,13 +37,6 @@ const ARRIVAL_RADIUS_WU = 140;  // reaching the drop pocket resolves the leg
 const LEG_DEADLINE_S = 130;
 
 // Same contract as 344/350/351/352: resolving must not stamp the cast for despawn.
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 // Is the player physically hitched to the mule? The ordinary attachment table is the
 // truth — a live rope edge with the player as owner and the mule as target.
@@ -181,7 +175,7 @@ export const runtime = Object.freeze({
     }
 
     if (!mule) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'wake_down', { speak: true });
     }
 
@@ -191,11 +185,11 @@ export const runtime = Object.freeze({
       if (dx * dx + dz * dz <= ARRIVAL_RADIUS_WU * ARRIVAL_RADIUS_WU) {
         if (wake.sprung && d.aliveCount(live, 'raider') > 0) {
           // It limped in under fire — arrival still resolves, tighter receipt.
-          releaseCast(live);
+          releaseSquadToWorld(live);
           return d.resolve(live, 'made_leg', { speak: true });
         }
         d.rep('faction_mts', 2, 'leg_made');
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'made_leg', { speak: true });
       }
     }
@@ -208,12 +202,12 @@ export const runtime = Object.freeze({
         text: 'The tail is gone. Whatever you were doing back there — it worked. The drop owes you.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'wake_cleared', { speak: true });
     }
 
     if (now >= live.deadlineAt) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, wake && wake.sprung ? 'press_over' : 'quiet_leg', { speak: false });
     }
   },

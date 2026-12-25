@@ -2,11 +2,11 @@
 // holds its existing clock; this helper never moves a hull or extracts material.
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { heliosCuttingTow } from './heliosCuttingTow.js';
+import { finiteXZ } from '../core/math.js';
 
 const holds = new WeakMap();
 const pausedTows = new WeakMap();
 const heard = new WeakMap();
-const finite = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 const generation = e => Number.isSafeInteger(e?.occupantGeneration) && e.occupantGeneration > 0;
 const radius = e => Math.max(0, Number(e?.radius) || 0, hullEnvelopeWu(e) || 0);
 
@@ -16,15 +16,15 @@ function available(s, entry, worker, rock) {
     && !s.save?.restoring && !s.physicsVenue?.active
     && (!s.run?.kind || ['adventure', 'campaign'].includes(s.run.kind))
     && s.world?.currentSectorId === 'sector_helios_prime'
-    && player?.alive && player !== worker && generation(player) && finite(player.pos)
+    && player?.alive && player !== worker && generation(player) && finiteXZ(player.pos)
     && worker?.alive && worker.type === 'ship' && worker.team === 2
-    && generation(worker) && finite(worker.pos) && s.entities.get(worker.id) === worker
+    && generation(worker) && finiteXZ(worker.pos) && s.entities.get(worker.id) === worker
     && ['helios_seam_miner', 'helios_starter_cutter'].includes(worker.data?.activityActorSlotId)
     && worker.data.worldRecordId === entry?.worldRecordId && entry.entityId === worker.id
     && s.npcJobs?.byId?.[worker.data.jobId] === entry && job?.id === worker.data.jobId
     && job.kind === 'miner' && job.phase === 'work' && job.materialized && !job.corrupt
     && !entry.control && !entry.towAssist && !entry.heliosShiftStopped
-    && rock?.alive && rock.type === 'asteroid' && finite(rock.pos) && generation(rock)
+    && rock?.alive && rock.type === 'asteroid' && finiteXZ(rock.pos) && generation(rock)
     && s.entities.get(rock.id) === rock && rock.data?.oreHP > 0
     && worker.data.minerShiftRockId === rock.id
     && ![worker, player, rock].some(e => [e.homeSectorId, e.sectorId, e.data?.homeSectorId, e.data?.sectorId]

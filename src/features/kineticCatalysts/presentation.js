@@ -2,13 +2,13 @@
 // bodies, never substitute hulls, pickups, colliders or force sources.
 // The injected batch is the production SweptSurfaceBatch (begin/add/end/dispose).
 import { KINETIC_LIMITS } from './catalog.js';
+import { finite } from '../../core/math.js';
 
 export const CATALYST_PRESENTATION_LIMITS = Object.freeze({
   activeSurfaces: 56, residueSurfaces: 24, maxSurfaces: 80,
   residueSeconds: 0.38, descriptorFloats: 36,
 });
 const TAU = Math.PI * 2;
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, finite(v, lo)));
 const boundedPoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z)
   && Math.abs(p.x) <= KINETIC_LIMITS.maxCoordinate && Math.abs(p.z) <= KINETIC_LIMITS.maxCoordinate;

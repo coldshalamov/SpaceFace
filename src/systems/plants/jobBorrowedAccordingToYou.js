@@ -6,6 +6,8 @@
 // Standalone plant discipline: deterministic, lazy-spawned far off the 47-A corridor,
 // single-writer credits/heat, no job required.
 
+import { distXZDefaulted } from '../../core/math.js';
+
 export const J13_BORROWED_SETTLED = 'jobs13:borrowed:settled';
 
 export const J13_BORROWED_TUNING = Object.freeze({
@@ -21,10 +23,6 @@ export const J13_BORROWED_TUNING = Object.freeze({
   towSpeedWuS: 24,
   cutSeparationWu: 120,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const jobBorrowedAccordingToYou = {
   modes: ['flight'],
@@ -94,7 +92,7 @@ export const jobBorrowedAccordingToYou = {
 
     if (!this._spawned) {
       if (state.world.cradleReturned === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const tug = this.helpers.spawnEntity({
@@ -119,7 +117,7 @@ export const jobBorrowedAccordingToYou = {
     if (!cradle.vel) cradle.vel = { x: 0, z: 0 };
 
     // The exact hail, once, when the player first comes close enough to hear it.
-    if (!this._hailed && dist(player.pos, cradle.pos) <= 320) {
+    if (!this._hailed && distXZDefaulted(player.pos, cradle.pos) <= 320) {
       this._hailed = true;
       if (this.bus) {
         this.bus.emit('jobs13:borrowed:hailed', { t: now });
@@ -143,13 +141,13 @@ export const jobBorrowedAccordingToYou = {
         cradle.vel.x = tug.vel.x;
         cradle.vel.z = tug.vel.z;
         // A hard player bump that separates tug and cradle breaks the line the violent way.
-        if (dist(player.pos, cradle.pos) <= 30) {
+        if (distXZDefaulted(player.pos, cradle.pos) <= 30) {
           const playerSpeed = Math.hypot(player.vel ? player.vel.x || 0 : 0, player.vel ? player.vel.z || 0 : 0);
           if (playerSpeed >= 42) this._onLineCut();
         }
       }
       // Untouched, the cradle rides into the Tower lane and is impounded.
-      if (dist(cradle.pos, T.towerLane) <= T.towerLaneRadiusWu * 0.4) {
+      if (distXZDefaulted(cradle.pos, T.towerLane) <= T.towerLaneRadiusWu * 0.4) {
         this._done = true;
         if (this.bus) {
           this.bus.emit(J13_BORROWED_SETTLED, { method: 'impounded', t: now });
@@ -174,7 +172,7 @@ export const jobBorrowedAccordingToYou = {
       cradle.vel.x = (dx / d) * 26;
       cradle.vel.z = (dz / d) * 26;
     }
-    if (dist(cradle.pos, T.crescent) <= T.crescentRadiusWu) {
+    if (distXZDefaulted(cradle.pos, T.crescent) <= T.crescentRadiusWu) {
       this._done = true;
       state.world.cradleReturned = true;
       state.world.tolliverRemembers = 'cut';
@@ -186,7 +184,7 @@ export const jobBorrowedAccordingToYou = {
       return;
     }
     // Too late: drifting into the Tower lane untouched impounds it anyway.
-    if (!latched && dist(cradle.pos, T.towerLane) <= T.towerLaneRadiusWu * 0.4) {
+    if (!latched && distXZDefaulted(cradle.pos, T.towerLane) <= T.towerLaneRadiusWu * 0.4) {
       this._done = true;
       if (this.bus) {
         this.bus.emit(J13_BORROWED_SETTLED, { method: 'impounded', t: now });

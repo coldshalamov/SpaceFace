@@ -10,12 +10,12 @@ import { queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthori
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { segmentDistanceSquared } from '../world/arranger.js';
+import { clampNumber } from '../core/math.js';
 
 const ROCK = ASTEROIDS.find(row => row.id === 'ast_common_rock');
 const anchorRadius = 24;
 const rockSize = 8;
 const NO_CUES = Object.freeze([]);
-const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 function lateralPoint(frame, lateral) {
   // A non-finite authored lateral reads as on-line, never as NaN geometry.
@@ -48,7 +48,7 @@ function driveShutter(entity, frame, def, closed) {
   const maxAccel = Number.isFinite(def.maxAccelWU) && def.maxAccelWU > 0 ? def.maxAccelWU : 8;
   if (accel > maxAccel) { ax *= maxAccel / accel; az *= maxAccel / accel; }
   const error = Math.atan2(frame.nx, -frame.nz) - (entity.rot || 0);
-  const angularAccel = clamp(Math.atan2(Math.sin(error), Math.cos(error)) * 3 - (entity.angVel || 0) * 3, -0.8, 0.8);
+  const angularAccel = clampNumber(Math.atan2(Math.sin(error), Math.cos(error)) * 3 - (entity.angVel || 0) * 3, -0.8, 0.8);
   const mass = Number.isFinite(def.mass) && def.mass > 0 ? def.mass : 400;
   const inertia = Number.isFinite(entity.physicsBody?.inertiaY) && entity.physicsBody.inertiaY > 0
     ? entity.physicsBody.inertiaY : 1;

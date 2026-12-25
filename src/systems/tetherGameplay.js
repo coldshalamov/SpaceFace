@@ -9,7 +9,7 @@
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
-import { positive } from '../core/math.js';
+import { positive, clampNumber } from '../core/math.js';
 import {
   TWIN_BRIDLE_SETUP_S, playerTetherSpoolOut, buildAcquisitionSnapshot, lessonRockForPress,
   liveTetherPointer, pointerAcquisitionSnapshot, lineTarget, acquireCandidates,
@@ -1869,12 +1869,12 @@ export const tetherGameplay = {
       // The authored drill-approach operation requests world-unit DELTAS, not a player axis.
       // Keep its exact service contract and do not reshape it into a second approach controller.
       runtime.winch.velocity = 0;
-      requested = clamp(reelDelta, -maxStep, maxStep);
+      requested = clampNumber(reelDelta, -maxStep, maxStep);
       if (automaticBreakAllowed && requested < 0 && finite(attachment.lastTension) >= maxTension * 0.9) {
         return { changed: false, reason: 'load_limit', attachment, before, after: before };
       }
     }
-    const delta = clamp(before + requested, minLength, maxLength) - before;
+    const delta = clampNumber(before + requested, minLength, maxLength) - before;
     if (Math.abs(delta) <= 1e-6) return { changed: false,
       reason: requested < 0 ? 'minimum_length' : 'maximum_length', attachment, before, after: before };
     const result = attachments.reel(attachment.id, delta, minLength);
@@ -3038,7 +3038,7 @@ export const tetherGameplay = {
     t.restLength = restLength || 0;
     t.phase = t.active ? normalizePhase(phase) : 'slack';
     t.load = t.active ? Math.max(computeTetherLoad(t.phase, t.strain),
-      t.phase === 'slack' ? 0 : clamp(finite(telemetry?.overloadRatio), 0, 1)) : 0;
+      t.phase === 'slack' ? 0 : clampNumber(finite(telemetry?.overloadRatio), 0, 1)) : 0;
     // SFQ-B026 — the smoothed display read of real constraint load vs break threshold. A gone line
     // clears it with the rest of its mirror; consumers degrade to strain when the field is absent.
     t.tensionEstimate = t.active ? Math.min(2, Math.max(0, finite(this._tensionEstimate, 0))) : 0;
@@ -3292,7 +3292,7 @@ function distanceToSegmentSq(point, start, end) {
   const dz = bz - az;
   const lengthSq = dx * dx + dz * dz;
   const projection = lengthSq > 1e-9
-    ? clamp(((px - ax) * dx + (pz - az) * dz) / lengthSq, 0, 1)
+    ? clampNumber(((px - ax) * dx + (pz - az) * dz) / lengthSq, 0, 1)
     : 0;
   const nearestX = ax + dx * projection;
   const nearestZ = az + dz * projection;
@@ -3332,9 +3332,9 @@ function rememberAcquisitionIntent(host, state, player, now) {
   // In twin-stick, input.js derives turnIntent from nose-to-aim lag
   // (turnIntentFromAim: true). That is the nose slewing behind the aim, never a manual turn
   // asking for a sideways orbit anchor — only genuine hand yaw drives turn-side bias and reversals.
-  const turn = inp.turnIntentFromAim === true ? 0 : clamp(finite(inp.turnIntent), -1, 1);
-  const moveX = clamp(finite(inp.moveX), -1, 1);
-  const moveZ = clamp(finite(inp.moveZ), -1, 1);
+  const turn = inp.turnIntentFromAim === true ? 0 : clampNumber(finite(inp.turnIntent), -1, 1);
+  const moveX = clampNumber(finite(inp.moveX), -1, 1);
+  const moveZ = clampNumber(finite(inp.moveZ), -1, 1);
   const active = Math.abs(turn) > 0.06 || Math.abs(moveX) > 0.06 || Math.abs(moveZ) > 0.06;
   if (active) {
     host._recentIntent.turn = turn;
@@ -3638,13 +3638,13 @@ export function whipStrainGlow(stretch, restLength, readableStretchRatio = ELAST
     ? readableStretchRatio
     : ELASTIC_WHIP_GLOW_STRETCH_RATIO;
   if (!(rest > 0)) return 0;
-  return clamp(s / (rest * ratio), 0, 1);
+  return clampNumber(s / (rest * ratio), 0, 1);
 }
 
 export function computeTetherLoad(phase, strain) {
   const base = LOAD_BASE_BY_PHASE[normalizePhase(phase)] || 0;
   const s = Number.isFinite(strain) && strain > 0 ? strain : 0;
-  return clamp(Math.max(s * LOAD_STRAIN_GAIN, base), 0, 1);
+  return clampNumber(Math.max(s * LOAD_STRAIN_GAIN, base), 0, 1);
 }
 
 // SFQ-B026 — display smoothing ONLY. Fast attack (a climb toward the envelope is readable inside
@@ -3789,8 +3789,8 @@ export function cursorAimScore(entity, aim, player, ux, uz, rayLength, state = n
   const rayGrace = Math.min(AIM_RAY_GRACE_MAX * scale, (AIM_RAY_GRACE + radius * 0.7) * scale);
   if (Math.max(0, perp - radius) > rayGrace) return { score: Infinity, targetWorld: null };
   const closest = {
-    x: player.pos.x + ux * clamp(along, 0, rayLength),
-    z: player.pos.z + uz * clamp(along, 0, rayLength),
+    x: player.pos.x + ux * clampNumber(along, 0, rayLength),
+    z: player.pos.z + uz * clampNumber(along, 0, rayLength),
   };
   return {
     score: 1000 + Math.max(0, perp - radius) * 12 + along * 0.04,
@@ -3834,7 +3834,7 @@ function drillApproachGeometry(def, attachment, player, asteroid, state = null) 
   return {
     desiredCenterDistance,
     desiredPlayerCenter,
-    desiredRestLength: clamp(desiredEndpointDistance, minLength, maxLength),
+    desiredRestLength: clampNumber(desiredEndpointDistance, minLength, maxLength),
     // The parked gap is shorter than the Line can be: it will hang slack at its minimum.
     restClamped: desiredEndpointDistance < minLength,
     currentCenterDistance,
@@ -3846,10 +3846,6 @@ function finitePoint(point) {
   return point && Number.isFinite(point.x) && Number.isFinite(point.z)
     ? { x: point.x, z: point.z }
     : null;
-}
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
 }
 
 function segmentsProperlyCross(a, b, c, d) {
@@ -4146,21 +4142,21 @@ function closestSegmentPoints(a, b, c, d, out) {
   if (A <= 1e-9 && E <= 1e-9) return null;
   if (A <= 1e-9) {
     s = 0;
-    t = clamp(F / E, 0, 1);
+    t = clampNumber(F / E, 0, 1);
   } else if (E <= 1e-9) {
     t = 0;
-    s = clamp(-C / A, 0, 1);
+    s = clampNumber(-C / A, 0, 1);
   } else {
     const B = d1x * d2x + d1z * d2z;
     const denom = A * E - B * B;
-    s = denom > 1e-9 ? clamp((B * F - C * E) / denom, 0, 1) : 0;
+    s = denom > 1e-9 ? clampNumber((B * F - C * E) / denom, 0, 1) : 0;
     t = (B * s + F) / E;
     if (t < 0) {
       t = 0;
-      s = clamp(-C / A, 0, 1);
+      s = clampNumber(-C / A, 0, 1);
     } else if (t > 1) {
       t = 1;
-      s = clamp((B - C) / A, 0, 1);
+      s = clampNumber((B - C) / A, 0, 1);
     }
   }
   out.s = s;
@@ -4223,7 +4219,7 @@ function computeSweepCommit(blades, lines, out) {
       out.bladeId = row.blade.id;
       out.playerLineId = other.id;
       out.etaS = etaS;
-      out.severity = clamp(1 - etaS / SWEEP_COMMIT_WINDOW_S, 0, 1);
+      out.severity = clampNumber(1 - etaS / SWEEP_COMMIT_WINDOW_S, 0, 1);
       out.x = p.cx;
       out.z = p.cz;
     }
@@ -4282,6 +4278,6 @@ function closestPointOnSegment(px, pz, ax, az, bx, bz) {
   const dz = bz - az;
   const len2 = dx * dx + dz * dz;
   if (len2 <= 1e-9) return { x: ax, z: az, t: 0 };
-  const t = clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1);
+  const t = clampNumber(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1);
   return { x: ax + dx * t, z: az + dz * t, t };
 }

@@ -8,6 +8,7 @@ import {
   hasAmbushSignature,
 } from '../data/ambushSignatures.js';
 import { zonesForSector } from '../data/sectorZones.js';
+import { safeEmit } from '../core/eventBus.js';
 
 export { ambushSignatureForShape } from '../data/ambushSignatures.js';
 
@@ -78,7 +79,7 @@ export const ambushSignatures = {
         pos: { x: tell.pos.x, z: tell.pos.z },
       };
       own.lastScan = event;
-      emit(this.bus, 'ambushSignature:scanned', event);
+      safeEmit(this.bus, 'ambushSignature:scanned', event);
       // The authored warning is the payoff of the investigation verb — route it through the
       // comms feed so the read reaches the player. The choice it enables is physical: the
       // proximity-gated shapes (snare, toll, anchor) spring only inside the killbox, so
@@ -86,7 +87,7 @@ export const ambushSignatures = {
       // A pilot who never scans keeps the tell as an unresolved traffic blip and walks into
       // the authored risk.
       if (tell.hint) {
-        emit(this.bus, 'comms:log', { from: 'SCOPE', text: tell.hint, kind: 'scan' });
+        safeEmit(this.bus, 'comms:log', { from: 'SCOPE', text: tell.hint, kind: 'scan' });
       }
     }
   },
@@ -226,10 +227,6 @@ function cloneTell(tell) {
     ...tell,
     pos: tell && tell.pos ? { x: tell.pos.x, z: tell.pos.z } : { x: 0, z: 0 },
   };
-}
-
-function emit(bus, evt, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(evt, payload);
 }
 
 export default ambushSignatures;

@@ -5,6 +5,7 @@ import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { resolveCollisionConsequence } from './impulseKernel.js';
 import { isHostileForAI } from '../ai/hostility.js';
 import { witnessLineOfSight } from './lineOfSight.js';
+import { finite } from '../core/math.js';
 export const EVIDENCE_REVISION = 2;
 export const EVIDENCE_LIMITS = Object.freeze({ episodes: 32, nodes: 32, terminals: 8, edges: 4, horizon: 480, gap: 180 });
 const JOURNALS = new WeakMap();
@@ -16,7 +17,6 @@ export function registerStuntImpulseObserver(state, fn, entityType = null) {
   return () => listeners.delete(fn);
 }
 let activeState = null;
-const finite = (n) => Number.isFinite(n) ? n : 0;
 const point = (v) => ({ x: finite(v?.x), z: finite(v?.z) });
 const idKey = (id) => `${typeof id}:${String(id)}`;
 const REFERENCE_HULL = SHIP_BY_ID.get('ship_kestrel');

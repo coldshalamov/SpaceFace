@@ -36,6 +36,7 @@
  */
 
 import { resolveFamilyConstruction } from '../recipes/familyConstruction.js';
+import { lerp } from '../../../core/math.js';
 
 const TAU = 6.283185307179586;
 const PI = 3.141592653589793;
@@ -44,10 +45,6 @@ function smoothstep(edge0, edge1, x) {
   if (!(edge1 > edge0)) return x >= edge1 ? 1 : 0;
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
-}
-
-function mix(a, b, t) {
-  return a + (b - a) * t;
 }
 
 function step(edge, x) {
@@ -138,7 +135,7 @@ export function plumeInstanceReach(seed, reachSpread) {
 export function plumeThroatAttach(along, side, c) {
   const mouthZone = 1 - smoothstep(0, 0.22, along);
   const lobe = 0.5 + 0.5 * Math.cos(side * c.mouthLobes * PI);
-  const broken = mix(1, 0.42 + 0.72 * lobe, (1 - c.throatBite) * mouthZone);
+  const broken = lerp(1, 0.42 + 0.72 * lobe, (1 - c.throatBite) * mouthZone);
   const weld = 1 + c.throatBite * 0.55 * mouthZone;
   return broken * weld;
 }
@@ -182,7 +179,7 @@ export function plumeFoldField(along, side, axialNoise, drive, boost, foldTime, 
   // the ridges off the centreline, so the plume has an inner edge as well as an outer one.
   const ringD = (Math.abs(side) - c.foldAnnulus) * 2.6;
   const ringBand = Math.exp(-(ringD * ringD));
-  const ring = mix(1, 0.35 + 1.35 * ringBand, step(0.001, c.foldAnnulus));
+  const ring = lerp(1, 0.35 + 1.35 * ringBand, step(0.001, c.foldAnnulus));
 
   // Travelling wave: position minus time, so ridges are born at the lip and run aft. The beat
   // term rocks the whole arrangement in place instead, which is what a field drive does — it is
@@ -205,7 +202,7 @@ export function plumeFoldField(along, side, axialNoise, drive, boost, foldTime, 
 
   // Downstream the arrangement stops being an arrangement. Each ridge is shredded by the axial
   // field at its own rate, so the cooling reaches break off individually rather than together.
-  crease *= mix(1, 0.3 + 1.35 * axialNoise, c.foldBreak * smoothstep(0.22, 0.92, along));
+  crease *= lerp(1, 0.3 + 1.35 * axialNoise, c.foldBreak * smoothstep(0.22, 0.92, along));
 
   const depth = c.creaseDepth * (1 + 0.45 * beat * beatOn);
   const amount = Math.max(0, Math.min(0.78, depth));

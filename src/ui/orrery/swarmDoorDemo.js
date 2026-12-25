@@ -6,6 +6,7 @@ import { pictureSound } from '../kit/sound.js';
 import { onUiAnimation } from '../uiFrameClock.js';
 import { reducedMotion } from './motion.js';
 import { DOOR_MOVES } from './swarmDoorMoves.js';
+import { clamp01Number, lerp } from '../../core/math.js';
 
 const REST = 2, MOVE = 4, STAND = 2;
 const HIT_STOP = .085;
@@ -13,8 +14,6 @@ const WIDE = 900, TALL = 460;
 const TILT = .86; // the deck is seen from a little in front, as the game's camera sees it
 const WASP = 122;
 const TAU = Math.PI * 2;
-const clamp = value => Math.max(0, Math.min(1, value));
-const lerp = (a, b, k) => a + (b - a) * k;
 const rad = degrees => degrees * Math.PI / 180;
 
 // These tracks are sparse, with extra samples on the tight part of a turn.
@@ -22,7 +21,7 @@ function pose(track, t) {
   let i = 1;
   while (i < track.length - 1 && track[i][0] < t) i++;
   const a = track[i - 1], b = track[i];
-  const k = clamp((t - a[0]) / (b[0] - a[0]));
+  const k = clamp01Number((t - a[0]) / (b[0] - a[0]));
   return [lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k)];
 }
 
@@ -144,7 +143,7 @@ function hangMove(yard, hull, move) {
     if (!art || alpha <= 0) return;
     for (const [face, drop] of [[art.shade, 20], [art.lit, 0]]) {
       ctx.save();
-      ctx.globalAlpha *= clamp(alpha) * (drop ? .7 : 1);
+      ctx.globalAlpha *= clamp01Number(alpha) * (drop ? .7 : 1);
       ctx.translate(x, y + drop); ctx.rotate(rad(yaw));
       ctx.drawImage(face, -art.size / 2, -art.size / 2, art.size, art.size);
       ctx.restore();
@@ -178,9 +177,9 @@ function hangMove(yard, hull, move) {
 
   function wasp([wx, wy, hit, vx = 0, vy = 0], index, t) {
     const age = hit ? Math.max(0, t - hit) : 0;
-    const approach = 1 - clamp(t / (hit || MOVE));
+    const approach = 1 - clamp01Number(t / (hit || MOVE));
     const drift = age / (1 + .31 * age);
-    const yaw = hull === 'ship_wasp' ? 270 + 180 * clamp((t - 1) / .79) : 180 + 90 * side;
+    const yaw = hull === 'ship_wasp' ? 270 + 180 * clamp01Number((t - 1) / .79) : 180 + 90 * side;
     return { age, at: [wx + 149 * side * approach + vx * drift, wy + (index - 1) * 38 * approach + vy * drift,
       yaw + (index === 1 ? -430 : 380) * drift] };
   }
@@ -188,8 +187,8 @@ function hangMove(yard, hull, move) {
     if (!move.rope) return;
     const [start, release] = move.rope;
     if (t < start || t > release + .2) return;
-    const stress = clamp((t - start) / (release - start));
-    const gone = clamp((t - release) / .2);
+    const stress = clamp01Number((t - start) / (release - start));
+    const gone = clamp01Number((t - release) / .2);
     const ex = lerp(cx, x, gone), ey = lerp(cy, y, gone);
     const dx = ex - x, dy = ey - y, n = Math.hypot(dx, dy) || 1;
     // slack until it takes the load, then it rings; let go, it whips home
@@ -197,7 +196,7 @@ function hangMove(yard, hull, move) {
     const bow = ring + (gone ? Math.sin(gone * 9) * 34 * (1 - gone) : 0);
     const sag = gone ? 0 : 94 * Math.max(0, 1 - stress * 2.2);
     const mx = (x + ex) / 2 - dy / n * bow, my = (y + ey) / 2 + dx / n * bow + sag;
-    const hot = gone ? 1 : clamp((stress - .55) * 2.6) ** 1.5;
+    const hot = gone ? 1 : clamp01Number((stress - .55) * 2.6) ** 1.5;
     const color = `${51 + 204 * hot | 0},${194 - 140 * hot | 0},${255 - 215 * hot | 0}`;
     ctx.globalCompositeOperation = 'lighter';
     for (const [width, ink] of [[13, `rgba(${color},.2)`], [5, `rgba(${color},.95)`], [1.4, `rgba(255,255,255,${.75 - .35 * hot})`]]) {
@@ -211,8 +210,8 @@ function hangMove(yard, hull, move) {
     if (!hit || age < 0 || age > .8) return;
     const push = Math.atan2(vy, vx);
     ctx.globalCompositeOperation = 'lighter';
-    glow(x, y, 60 + 230 * Math.sqrt(age), ['rgba(255,240,205,1)', 'rgba(255,150,40,.62)', 'rgba(255,70,0,0)'], flash * clamp(1 - age / .34));
-    ctx.lineWidth = 12 * clamp(1 - age / .26); ctx.strokeStyle = `rgba(255,150,50,${.5 * clamp(1 - age / .26)})`;
+    glow(x, y, 60 + 230 * Math.sqrt(age), ['rgba(255,240,205,1)', 'rgba(255,150,40,.62)', 'rgba(255,70,0,0)'], flash * clamp01Number(1 - age / .34));
+    ctx.lineWidth = 12 * clamp01Number(1 - age / .26); ctx.strokeStyle = `rgba(255,150,50,${.5 * clamp01Number(1 - age / .26)})`;
     ctx.beginPath(); ctx.arc(x, y, 34 + 480 * age / (1 + age), 0, TAU); ctx.stroke();
     // most of it leaves the way the ship was thrown
     for (let i = 0; i < 26; i++) {
@@ -242,7 +241,7 @@ function hangMove(yard, hull, move) {
     const phase = seconds % (MOVE + STAND);
     if (!ctx) return;
     if (!scale || phase < .05) measure();
-    const blend = Math.min(clamp(phase / .22), clamp((MOVE - phase) / .31));
+    const blend = Math.min(clamp01Number(phase / .22), clamp01Number((MOVE - phase) / .31));
     canvas.style.opacity = String(blend);
     hero.style.opacity = String(1 - blend);
     if (!blend || !scale) return;
@@ -270,7 +269,7 @@ function hangMove(yard, hull, move) {
     pack.forEach(({ age, at: [x, y] }, i) => {
       if (!age) ribbon([[x + 34 * side, y], [x + 62 * side, y], [x + (92 + 9 * Math.sin(t * 50 + i)) * side, y]], hull === 'ship_wasp' ? 0 : 15, '255,120,40', .8);
       else ribbon(Array.from({ length: 6 }, (_, k) => wasp(move.wasps[i], i, Math.max(move.wasps[i][2], t - k * .05)).at),
-        30, '255,96,24', .8 * clamp(1.3 - age));
+        30, '255,96,24', .8 * clamp01Number(1.3 - age));
     });
     ctx.globalCompositeOperation = 'source-over';
 

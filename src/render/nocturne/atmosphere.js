@@ -4,6 +4,7 @@
 // has exactly zero optical depth. All GPU/storage budgets are fixed at construction/preset time.
 import * as THREE from 'three';
 import { extendProjectedBox, FullscreenPass } from '../post/fullscreenPass.js';
+import { finite, clampNumber } from '../../core/math.js';
 
 export const NOCTURNE_MEDIA_CAP = 4;
 export const NOCTURNE_SCATTER_LIGHT_CAP = 6;
@@ -14,8 +15,6 @@ export const NOCTURNE_ATMOSPHERE_QUALITY = Object.freeze({
 });
 
 const MAX_STEPS = 28;
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const component = (v, key, index, fallback = 0) => finite(v?.[key] ?? v?.[index], fallback);
 
 /** CPU reference used by validation and authoring tools; density is extinction per world unit. */
@@ -493,15 +492,15 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     if (media) for (let i = 0; i < media.length && count < NOCTURNE_MEDIA_CAP; i++) {
       const m = media[i];
       if (!m || m.enabled === false) continue;
-      const density = clamp(finite(m.density) * Math.max(0, finite(m.extinction, 1)), 0, 1);
+      const density = clampNumber(finite(m.density) * Math.max(0, finite(m.extinction, 1)), 0, 1);
       const rx = component(m.radii, 'x', 0), ry = component(m.radii, 'y', 1), rz = component(m.radii, 'z', 2);
       if (!(density > 0 && rx > 0 && ry > 0 && rz > 0)) continue;
       const c = uniforms.uMediumCenter.value[count], r = uniforms.uMediumRadii.value[count], a = uniforms.uMediumAlbedo.value[count];
       c.set(saveValue(component(m.center, 'x', 0), 0.01), saveValue(component(m.center, 'y', 1), 0.01),
         saveValue(component(m.center, 'z', 2), 0.01), saveValue(density));
-      r.set(saveValue(rx), saveValue(ry), saveValue(rz), saveValue(clamp(finite(m.noise), 0, 1)));
-      a.set(saveValue(clamp(component(m.color, 'r', 0, 1), 0, 1)), saveValue(clamp(component(m.color, 'g', 1, 1), 0, 1)),
-        saveValue(clamp(component(m.color, 'b', 2, 1), 0, 1)), saveValue(clamp(finite(m.anisotropy, 0.25), -0.7, 0.7)));
+      r.set(saveValue(rx), saveValue(ry), saveValue(rz), saveValue(clampNumber(finite(m.noise), 0, 1)));
+      a.set(saveValue(clampNumber(component(m.color, 'r', 0, 1), 0, 1)), saveValue(clampNumber(component(m.color, 'g', 1, 1), 0, 1)),
+        saveValue(clampNumber(component(m.color, 'b', 2, 1), 0, 1)), saveValue(clampNumber(finite(m.anisotropy, 0.25), -0.7, 0.7)));
       count++;
     }
     if (count !== lastMediaCount) sourcesChanged = true;
@@ -592,7 +591,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     for (let i = 0; i < media.length; i++) {
       const m = media[i];
       if (!m || m.enabled === false) continue;
-      const density = clamp(finite(m.density) * Math.max(0, finite(m.extinction, 1)), 0, 1);
+      const density = clampNumber(finite(m.density) * Math.max(0, finite(m.extinction, 1)), 0, 1);
       const rx = component(m.radii, 'x', 0), ry = component(m.radii, 'y', 1), rz = component(m.radii, 'z', 2);
       if (density > 0 && rx > 0 && ry > 0 && rz > 0) return true;
     }

@@ -8,9 +8,9 @@ import { WORLD_SITE_MANIFESTS } from '../../data/worldSiteManifests.js';
 import { asteroidColliderRadius } from '../../data/asteroidColliders.js';
 import { forEachFieldRock } from '../../world/livingWorldViews.js';
 import { counted } from '../../core/numberFormat.js';
+import { distXZOrInfinity } from '../../core/math.js';
 
 
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const now = state => Number.isFinite(state.simTime) ? state.simTime : 0;
 const position = entity => entity?.pos ? { x: entity.pos.x, z: entity.pos.z } : null;
 const WHY = Object.freeze({
@@ -62,7 +62,7 @@ export const shipbreakingYard = {
       if (!entity && this._row.discovered) {
         let nearest = SITE.workRange;
         for (const job of Object.values(this._row.jobs)) for (const m of this._layout(job).modules) {
-          const candidate = this.physics.body(job, m.id), d = distance(candidate?.pos, this._player()?.pos);
+          const candidate = this.physics.body(job, m.id), d = distXZOrInfinity(candidate?.pos, this._player()?.pos);
           if (d < nearest) { entity = candidate; nearest = d; }
         }
       }
@@ -73,7 +73,7 @@ export const shipbreakingYard = {
       } else if (entity?.data?.stationId === SITE.stationId) {
         const known = this._row.discovered || this.discover({ source: 'station-scan' }).ok;
         if (known && !this.offerCatalog()) this.offerDirections();
-      } else if (this._row.discovered && distance(this._player()?.pos, this.receiver()) < 180) this.offerCatalog();
+      } else if (this._row.discovered && distXZOrInfinity(this._player()?.pos, this.receiver()) < 180) this.offerCatalog();
     });
     on('sector:exit', () => this._leaveSector());
     on('sector:enter', () => { this._needsHydrate = true; this._nextRead = 0; this._inside = false; });
@@ -108,8 +108,8 @@ export const shipbreakingYard = {
   _near(job = null) {
     if (!this._local()) return false;
     const p = this._player();
-    if (distance(p.pos, this._row.anchor) <= 800 || distance(p.pos, this.receiver()) <= 200) return true;
-    return !!job && this._layout(job).modules.some(m => distance(p.pos, this.physics.body(job, m.id)?.pos) <= SITE.workRange);
+    if (distXZOrInfinity(p.pos, this._row.anchor) <= 800 || distXZOrInfinity(p.pos, this.receiver()) <= 200) return true;
+    return !!job && this._layout(job).modules.some(m => distXZOrInfinity(p.pos, this.physics.body(job, m.id)?.pos) <= SITE.workRange);
   },
   _gate(revision, job = null, claimed = false) {
     if (this._busy || revision !== this._row.revision) return 'stale_offer';
@@ -161,8 +161,8 @@ export const shipbreakingYard = {
         z: station.pos.z + Math.sin(angle) * (outer + 620) };
       const blocked = [...SITE.berthOffsets, SITE.receiverOffset].some(o => {
         const point = { x: anchor.x + o.x, z: anchor.z + o.z };
-        return reservations.some(site => distance(point, site.pos) < site.radius + 100)
-          || obstacles.some(obstacle => distance(point, obstacle.pos) < obstacle.radius + 100);
+        return reservations.some(site => distXZOrInfinity(point, site.pos) < site.radius + 100)
+          || obstacles.some(obstacle => distXZOrInfinity(point, obstacle.pos) < obstacle.radius + 100);
       });
       if (!blocked) { this._row.anchor = anchor; return true; }
     }
@@ -211,7 +211,7 @@ export const shipbreakingYard = {
   offerDirections() {
     if (!this._local() || !this._row.discovered || !this._row.anchor) return false;
     this._selectedModuleId = null; this._selectedJobId = null;
-    const range = Math.round(distance(this._player().pos, this.receiver()));
+    const range = Math.round(distXZOrInfinity(this._player().pos, this.receiver()));
     this.bus.emit('shipbreakingYard:offer', { kind: 'catalog', revision: this._row.revision,
       title: 'CERES SHIPBREAKERS · OPEN FOR WORK',
       detail: `The receiving scale is ${range} m away, off Ceres station’s working apron. Three retired hulls await inspection. You can look before paying.`,
@@ -342,7 +342,7 @@ export const shipbreakingYard = {
       const blocker = this.physics.body(job, id);
       if (!blocker) continue;
       const endpoints = [a, b].filter(e => e && e !== blocker);
-      if (endpoints.some(e => distance(e.pos, blocker.pos) < e.radius + blocker.radius + 24)) {
+      if (endpoints.some(e => distXZOrInfinity(e.pos, blocker.pos) < e.radius + blocker.radius + 24)) {
         return `Tow ${layout.modules.find(m => m.id === id)?.label || id} clear of the extraction lane.`;
       }
     }
@@ -395,7 +395,7 @@ export const shipbreakingYard = {
     const spec = this._layout(job).modules.find(m => m.id === moduleId);
     if (!spec?.hazardous || job.hazard.vented || job.hazard.burst) return this._result(false, 'component_changed');
     const entity = this.physics.body(job, moduleId), pilot = this._player();
-    if (distance(entity?.pos, pilot.pos) > SITE.workRange) return this._result(false, 'move_closer_to_coupling');
+    if (distXZOrInfinity(entity?.pos, pilot.pos) > SITE.workRange) return this._result(false, 'move_closer_to_coupling');
     if (!entity || Math.hypot(entity.vel.x - pilot.vel.x, entity.vel.z - pilot.vel.z) > 18) return this._result(false, 'match_wreck_velocity');
     this._busy = true;
     try {
@@ -675,7 +675,7 @@ export const shipbreakingYard = {
   update(_dt, state) {
     if (!this._local()) return;
     if (!this._ensureAnchor()) return;
-    const near = distance(this._player().pos, this._row.anchor) <= SITE.discoveryRange;
+    const near = distXZOrInfinity(this._player().pos, this._row.anchor) <= SITE.discoveryRange;
     if (!this._row.discovered && near) this.discover();
     if (!this._row.discovered) return;
     if (this._needsHydrate) this._materialize();

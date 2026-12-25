@@ -24,7 +24,7 @@
 // it never teleports, never writes velocity directly, and never seizes control (player input always
 // blends). Stations WITHOUT a manifest keep the legacy center-radius dock behavior untouched.
 
-import { finite, positive } from '../core/math.js';
+import { finite, positive, clampNumber } from '../core/math.js';
 import { ceresWorkfleetSlide, ceresWorkfleetSlideRole, poseCeresWorkfleetPrimitive } from './ceresWorkfleetArticulation.js';
 import {
   modelTruthPlanarRadius,
@@ -960,7 +960,7 @@ export function computeCaptureAssist(manifest, entity, pos, vel, inputMag = 0, c
   }
   // Parked on the mark: no residual tug, no jitter around the settle point.
   if (dist <= 0.35 && state.speed <= 0.5) return null;
-  const blend = 1 - clamp(finite(inputMag), 0, 1) * tune.inputBlend;
+  const blend = 1 - clampNumber(finite(inputMag), 0, 1) * tune.inputBlend;
   ax *= blend;
   az *= blend;
   if (!Number.isFinite(ax) || !Number.isFinite(az)) return null;
@@ -1245,7 +1245,7 @@ function distanceToSegment(p, a, b) {
   const abx = b.x - a.x;
   const abz = b.z - a.z;
   const len2 = abx * abx + abz * abz;
-  const t = len2 > 0 ? clamp(((p.x - a.x) * abx + (p.z - a.z) * abz) / len2, 0, 1) : 0;
+  const t = len2 > 0 ? clampNumber(((p.x - a.x) * abx + (p.z - a.z) * abz) / len2, 0, 1) : 0;
   const cx = a.x + abx * t;
   const cz = a.z + abz * t;
   return Math.hypot(p.x - cx, p.z - cz);
@@ -1411,6 +1411,3 @@ function wrapDeg180(deg) {
   return out;
 }
 
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}

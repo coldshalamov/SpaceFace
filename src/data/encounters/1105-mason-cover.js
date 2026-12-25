@@ -12,6 +12,8 @@
 // The Mason drives the section with impulses through the physics authority; Rapier integrates them.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { isAlive } from '../../core/entityIndexRead.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 1105;
 export const trigger = deepFreeze({
@@ -56,14 +58,12 @@ const WITNESSED_PAY = 380;
 const OBLIGATION_PAY = 300;
 const MACHINE_FACTION = 'faction_archive';
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup' || e.type === 'ship') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -95,7 +95,7 @@ function findLayout(state, center, rng) {
     };
     let blocked = 0;
     for (const p of [...layout.waypoints, layout.mason, layout.cover]) {
-      for (const r of blockers) if (dist(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
+      for (const r of blockers) if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
     }
     if (blocked === 0) return layout;
     if (!best || blocked < best.blocked) best = { layout, blocked };
@@ -106,8 +106,6 @@ function findLayout(state, center, rng) {
 function entityById(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-
-function alive(e) { return !!e && e.alive !== false; }
 
 function speedOf(e) { return Math.hypot((e.vel && e.vel.x) || 0, (e.vel && e.vel.z) || 0); }
 
@@ -196,7 +194,7 @@ export const runtime = Object.freeze({
     if (y.obligation) return;
     y.obligation = kind;
     const mason = entityById(d.state, y.masonId);
-    if (alive(mason)) {
+    if (isAlive(mason)) {
       mason.data.scanLabel = kind === 'workpiece_diverted'
         ? 'MASON — WORKPIECE DIVERTED; OBLIGATION UNRESOLVED'
         : 'MASON — DRIVE ISOLATED; OBLIGATION UNRESOLVED';
@@ -210,27 +208,27 @@ export const runtime = Object.freeze({
     const y = live.data && live.data.yard;
     if (!y || live.phase === 'done' || y.settled) return;
     const player = d.player();
-    if (!alive(player)) return this._settle(d, live, y, 'lost');
+    if (!isAlive(player)) return this._settle(d, live, y, 'lost');
     const step = Math.min(MAX_STEP_S, Math.max(0, now - (y.lastTickAt == null ? now : y.lastTickAt)));
     y.lastTickAt = now;
     const section = entityById(state, y.sectionId);
     const cell = entityById(state, y.cellId);
 
-    if (!y.driveIsolated && (!alive(cell) || dist(cell.pos, y.cradlePos) > DRIVE_WU)) {
+    if (!y.driveIsolated && (!isAlive(cell) || distXZ(cell.pos, y.cradlePos) > DRIVE_WU)) {
       y.driveIsolated = true;
       if (!y.relocated) this._oblige(d, live, y, 'drive_isolated');
     }
 
     // The Mason keeps its schedule while its lift is fed and its workpiece is its own.
-    if (alive(section) && !y.relocated && !y.diverted && !y.driveIsolated && step > 0) {
+    if (isAlive(section) && !y.relocated && !y.diverted && !y.driveIsolated && step > 0) {
       const target = y.waypoints[y.leg];
-      const dT = dist(section.pos, target);
+      const dT = distXZ(section.pos, target);
       if (dT <= ARRIVE_WU && speedOf(section) <= ARRIVE_SPEED) {
         if (y.heldSince == null) y.heldSince = now;
         if (y.leg === y.waypoints.length - 1) {
           y.relocated = true;
           const mason = entityById(state, y.masonId);
-          if (alive(mason)) mason.data.scanLabel = 'MASON — RELOCATION COMPLETE';
+          if (isAlive(mason)) mason.data.scanLabel = 'MASON — RELOCATION COMPLETE';
           section.data.scanLabel = 'RIB SECTION — SET IN PLACE BY THE MASON';
           d.say(live, 'alert', 'MASON: WORKPIECE SET. SCHEDULE COMPLETE.', null, { literal: true });
         } else if (now - y.heldSince >= HOLD_S) {
@@ -263,7 +261,7 @@ export const runtime = Object.freeze({
     if (y.raidersCleared) {
       if (y.obligation === 'workpiece_diverted') return this._settle(d, live, y, 'exploited');
       if (y.obligation === 'drive_isolated') return this._settle(d, live, y, 'isolated');
-      if (y.relocated || !alive(section)) return this._settle(d, live, y, y.relocated ? 'witnessed' : 'exploited');
+      if (y.relocated || !isAlive(section)) return this._settle(d, live, y, y.relocated ? 'witnessed' : 'exploited');
     }
     if (now >= live.deadlineAt) return this._settle(d, live, y, 'lapsed');
   },
@@ -279,7 +277,7 @@ export const runtime = Object.freeze({
       d.grant(OBLIGATION_PAY, `mason_cover:${outcome}`);
       d.rep(MACHINE_FACTION, -1, `mason_cover_${outcome}`);
       const section = entityById(d.state, y.sectionId);
-      if (alive(section) && section.data && !y.relocated) {
+      if (isAlive(section) && section.data && !y.relocated) {
         section.data.scanLabel = outcome === 'exploited'
           ? 'RIB SECTION — PULLED OFF THE MASON\'S SCHEDULE'
           : 'RIB SECTION — STRANDED WHEN THE LIFT LOST POWER';

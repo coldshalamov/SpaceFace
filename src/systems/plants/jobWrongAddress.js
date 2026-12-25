@@ -6,6 +6,7 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_WRONG_DELIVERED = 'jobs13:wrongAddress:delivered';
 
@@ -24,10 +25,6 @@ export const J13_WRONG_TUNING = Object.freeze({
   trainSpeedWuS: 55,
   carryDurationS: 8,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const jobWrongAddress = {
   modes: ['flight'],
@@ -77,7 +74,7 @@ export const jobWrongAddress = {
 
     if (!this._spawned) {
       if (state.world.tethysClinicLight === 'green') return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const crate = this.helpers.spawnEntity({
@@ -110,7 +107,7 @@ export const jobWrongAddress = {
     if (!crate || crate.alive === false || !crate.pos) return;
     if (!crate.vel) crate.vel = { x: 0, z: 0 };
 
-    if (!this._hailed && dist(player.pos, crate.pos) <= 360) {
+    if (!this._hailed && distXZDefaulted(player.pos, crate.pos) <= 360) {
       this._hailed = true;
       if (this.bus) {
         this.bus.emit('jobs13:wrongAddress:hailed', { t: now });
@@ -125,7 +122,7 @@ export const jobWrongAddress = {
       car.pos.x += car.vel.x * dt;
       if (car.pos.x < T.clinic.x - 260) car.pos.x = T.crateDock.x + 420 + i * 120;
       // A train strike on the crate: hard contact while the crate is on the tracks.
-      if (!this._damaged && dist(car.pos, crate.pos) <= car.radius + (crate.radius || 8) + 6) {
+      if (!this._damaged && distXZDefaulted(car.pos, crate.pos) <= car.radius + (crate.radius || 8) + 6) {
         this._damaged = true;
         this._clinicLight(state, 'amber');
         if (this.bus) {
@@ -139,7 +136,7 @@ export const jobWrongAddress = {
     // Way 1: the switch paddle. A bump nudges it; the next string carries the crate across.
     if (!this._switched) {
       const paddle = this._paddleId != null && state.entities.get(this._paddleId);
-      if (paddle && paddle.pos && dist(player.pos, paddle.pos) <= T.paddleBumpRadiusWu) {
+      if (paddle && paddle.pos && distXZDefaulted(player.pos, paddle.pos) <= T.paddleBumpRadiusWu) {
         const playerSpeed = Math.hypot(player.vel ? player.vel.x || 0 : 0, player.vel ? player.vel.z || 0 : 0);
         if (playerSpeed >= 8) {
           this._switched = true;
@@ -178,7 +175,7 @@ export const jobWrongAddress = {
         crate.pos.x += crate.vel.x * dt;
         crate.pos.z += crate.vel.z * dt;
       }
-      if (dist(crate.pos, T.clinic) <= T.clinicRadiusWu) {
+      if (distXZDefaulted(crate.pos, T.clinic) <= T.clinicRadiusWu) {
         if (!this._damaged) {
           if (this.bus) {
             this.bus.emit('toast', { text: "Points Dunmore: 'The instruction was valid.'", kind: 'info', ttl: 4 });

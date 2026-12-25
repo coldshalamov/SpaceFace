@@ -52,15 +52,15 @@ import {
 } from '../world/livingWorldViews.js';
 import { hash32 } from '../core/rng.js';
 import { counted } from '../core/numberFormat.js';
+import { isPlainObject } from '../core/jsonTree.js';
+import { numberOr, finiteXZ } from '../core/math.js';
 
 
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
 const dist2 = (a, b) => { const dx = (a.x || 0) - (b.x || 0); const dz = (a.z || 0) - (b.z || 0); return dx * dx + dz * dz; };
-const seedOf = (state) => num(state && state.meta && state.meta.seed);
+const seedOf = (state) => numberOr(state && state.meta && state.meta.seed);
 
 const COVER_STATE_KEY = 'pirateCover';
 const PAID_STAMPS_CAP = 128;
@@ -197,9 +197,9 @@ function pickLine(lines, seed, key) {
 // ── The book ──────────────────────────────────────────────────────────────────
 // Row validators — a malformed row drops on ensure; a clean ledger keeps its array
 // identity (replacing it every normalize orphans rows filed mid-expression).
-const VALID_WITNESS = (r) => isObj(r) && typeof r.id === 'string'
+const VALID_WITNESS = (r) => isPlainObject(r) && typeof r.id === 'string'
   && (r.entityId != null || r.stationId != null) && typeof r.kind === 'string';
-const VALID_OFFER = (r) => isObj(r) && typeof r.id === 'string' && BARGAIN_KINDS.includes(r.kind);
+const VALID_OFFER = (r) => isPlainObject(r) && typeof r.id === 'string' && BARGAIN_KINDS.includes(r.kind);
 const VALID_PAID = (r) => typeof r === 'string' && r.length > 0;
 const dropMalformed = (rows, valid) => (rows.some((r) => !valid(r)) ? rows.filter(valid) : rows);
 
@@ -220,38 +220,38 @@ function untagWitnessRow(state, row) {
  * Normalizes on every read — a corrupt or partial save lands back in shape.
  */
 export function ensureCoverState(state) {
-  const host = isObj(state.player) ? state.player : state;
-  if (!isObj(host[COVER_STATE_KEY])) {
+  const host = isPlainObject(state.player) ? state.player : state;
+  if (!isPlainObject(host[COVER_STATE_KEY])) {
     host[COVER_STATE_KEY] = {
       quality: COVER_QUALITY.max, suspicion: {}, witnesses: [],
       offers: [], burned: {}, paid: [], seq: 0, checkSeq: 0,
     };
   }
   const c = host[COVER_STATE_KEY];
-  c.quality = Math.max(0, Math.min(COVER_QUALITY.max, num(c.quality, COVER_QUALITY.max)));
-  if (!isObj(c.suspicion)) c.suspicion = {};
+  c.quality = Math.max(0, Math.min(COVER_QUALITY.max, numberOr(c.quality, COVER_QUALITY.max)));
+  if (!isPlainObject(c.suspicion)) c.suspicion = {};
   for (const fid of Object.keys(c.suspicion)) {
     const rec = c.suspicion[fid];
-    if (!isObj(rec) || typeof fid !== 'string' || !fid) { delete c.suspicion[fid]; continue; }
-    rec.score = Math.max(0, Math.min(COVER_SUSPICION.maxScore, num(rec.score)));
+    if (!isPlainObject(rec) || typeof fid !== 'string' || !fid) { delete c.suspicion[fid]; continue; }
+    rec.score = Math.max(0, Math.min(COVER_SUSPICION.maxScore, numberOr(rec.score)));
     rec.stage = Math.max(0, Math.min(3, intOr(rec.stage)));
-    rec.lastAt = num(rec.lastAt);
-    rec.nextCheckAt = num(rec.nextCheckAt);
-    rec.nextFineAt = num(rec.nextFineAt);
+    rec.lastAt = numberOr(rec.lastAt);
+    rec.nextCheckAt = numberOr(rec.nextCheckAt);
+    rec.nextFineAt = numberOr(rec.nextFineAt);
   }
-  if (!isObj(c.burned)) c.burned = {};
+  if (!isPlainObject(c.burned)) c.burned = {};
   for (const fid of Object.keys(c.burned)) {
     const b = c.burned[fid];
-    if (!isObj(b) || !Number.isFinite(Number(b.until))) { delete c.burned[fid]; continue; }
-    b.until = num(b.until);
-    b.filedAt = num(b.filedAt);
+    if (!isPlainObject(b) || !Number.isFinite(Number(b.until))) { delete c.burned[fid]; continue; }
+    b.until = numberOr(b.until);
+    b.filedAt = numberOr(b.filedAt);
     b.by = str(b.by, 'checks');
   }
   if (!Array.isArray(c.witnesses)) c.witnesses = [];
   c.witnesses = dropMalformed(c.witnesses, VALID_WITNESS);
   for (const row of c.witnesses) {
-    row.filedAt = num(row.filedAt);
-    row.staleAt = num(row.staleAt, row.filedAt + COVER_WITNESS.ttlS);
+    row.filedAt = numberOr(row.filedAt);
+    row.staleAt = numberOr(row.staleAt, row.filedAt + COVER_WITNESS.ttlS);
     row.closed = row.closed === true;
     row.gen = row.gen == null ? null : intOr(row.gen, null);
   }
@@ -262,10 +262,10 @@ export function ensureCoverState(state) {
   if (!Array.isArray(c.offers)) c.offers = [];
   c.offers = dropMalformed(c.offers, VALID_OFFER);
   for (const offer of c.offers) {
-    offer.costCr = Math.max(0, Math.round(num(offer.costCr)));
-    offer.qty = Math.max(0, num(offer.qty));
-    offer.postedAt = num(offer.postedAt);
-    offer.expiresAt = num(offer.expiresAt, offer.postedAt + COVER_BARGAIN.ttlS);
+    offer.costCr = Math.max(0, Math.round(numberOr(offer.costCr)));
+    offer.qty = Math.max(0, numberOr(offer.qty));
+    offer.postedAt = numberOr(offer.postedAt);
+    offer.expiresAt = numberOr(offer.expiresAt, offer.postedAt + COVER_BARGAIN.ttlS);
     offer.state = str(offer.state, 'open');
     if (offer.state !== 'open' && offer.state !== 'taken' && offer.state !== 'expired') offer.state = 'open';
   }
@@ -280,10 +280,10 @@ export function ensureCoverState(state) {
   // so hopping A→B→A inside one window cannot re-file or re-fine a stop it already read.
   for (const key of ['seenHotAt', 'papersAt']) {
     const bag = c[key];
-    if (!isObj(bag)) { c[key] = {}; continue; }
+    if (!isPlainObject(bag)) { c[key] = {}; continue; }
     for (const sid of Object.keys(bag)) {
       if (typeof sid !== 'string' || !sid || !Number.isFinite(Number(bag[sid]))) delete bag[sid];
-      else bag[sid] = num(bag[sid]);
+      else bag[sid] = numberOr(bag[sid]);
     }
     const ids = Object.keys(bag);
     if (ids.length > COVER_CHECK.visitStampCap) {
@@ -292,7 +292,7 @@ export function ensureCoverState(state) {
     }
   }
   c.offerStampStation = c.offerStampStation == null ? null : str(c.offerStampStation);
-  c.offerStampAt = num(c.offerStampAt, -1e9);
+  c.offerStampAt = numberOr(c.offerStampAt, -1e9);
   return c;
 }
 
@@ -319,7 +319,7 @@ function playerEntity(state) {
 /** A witness row is live while the mouth is alive, unrecycled, and still wearing the tag. */
 function witnessRowLive(state, row) {
   if (!row || row.closed === true) return false;
-  if (num(state && state.simTime) > num(row.staleAt)) return false;
+  if (numberOr(state && state.simTime) > numberOr(row.staleAt)) return false;
   if (row.stationId != null) return true; // the manifest office is its own witness
   const entities = state && state.entities;
   const e = entities && typeof entities.get === 'function' ? entities.get(row.entityId) : null;
@@ -375,7 +375,7 @@ export const pirateDisguise = {
   update(dt, state) {
     const s = state || this.state;
     if (!s) return;
-    const now = num(s.simTime);
+    const now = numberOr(s.simTime);
     if (!Number.isFinite(this._lastBeatAt)) this._lastBeatAt = now;
     const elapsed = now - this._lastBeatAt;
     if (elapsed < 0) { this._lastBeatAt = now; return; } // a rewound clock reseats, never backfills
@@ -431,11 +431,11 @@ export const pirateDisguise = {
     if (!shouldRevealOnScan(entity, pos, COVER_SPOOK.spookRadius)) return;
     const pulseKey = Number.isFinite(payload && payload.seq)
       ? payload.seq
-      : Math.floor(num(state.simTime) * 4);
+      : Math.floor(numberOr(state.simTime) * 4);
     if (d.lastPulseKey === pulseKey) return;
     d.lastPulseKey = pulseKey;
     disguiseQualityOf(state, entity, d);
-    d.exposure = num(d.exposure) + COVER_SPOOK.nearMissExposure;
+    d.exposure = numberOr(d.exposure) + COVER_SPOOK.nearMissExposure;
     this._spookCheck(state, entity, d, 'scan');
   },
 
@@ -453,8 +453,8 @@ export const pirateDisguise = {
     }
     if (d.exposure >= spookAt && d.spookAnnounced !== true) {
       d.spookAnnounced = true;
-      const data = isObj(entity.data) ? entity.data : (entity.data = {});
-      const ai = isObj(data.ai) ? data.ai : (data.ai = {});
+      const data = isPlainObject(entity.data) ? entity.data : (entity.data = {});
+      const ai = isPlainObject(data.ai) ? data.ai : (data.ai = {});
       ai.spooked = true;
       data.trafficLabel = `Erratic ${d.disguiseLabel || 'Hauler'}`;
       const text = pickLine(SPOOK_LINES, seedOf(state), entity.id);
@@ -497,7 +497,7 @@ export const pirateDisguise = {
     if (cover.paid.includes(tipKey)) return;
     cover.paid.push(tipKey); // the latch lands before the grant — a replay never re-pays
     if (cover.paid.length > PAID_STAMPS_CAP) cover.paid.splice(0, cover.paid.length - PAID_STAMPS_CAP);
-    const amount = COVER_TIP.baseCr + Math.round(num(reveal.quality) * COVER_TIP.qualityCr);
+    const amount = COVER_TIP.baseCr + Math.round(numberOr(reveal.quality) * COVER_TIP.qualityCr);
     this._emit('economy:grantCredits', { amount, reason: `cover_tip:${entity.id}` });
     this._emit('faction:repDelta', { factionId: tipper.factionId, delta: COVER_TIP.rep, reason: 'cover_tip' });
   },
@@ -514,7 +514,7 @@ export const pirateDisguise = {
 
   /** Stamp each body with the row's tag and file rows on the book. */
   _tagWitnesses(state, cover, found, kind, actId) {
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
     const rows = [];
     for (const e of found) {
       // One row per act per mouth per kind — a doubled commit never double-files.
@@ -533,8 +533,8 @@ export const pirateDisguise = {
         staleAt: now + COVER_WITNESS.ttlS,
         closed: false,
       };
-      const data = isObj(e.data) ? e.data : (e.data = {});
-      const book = isObj(data.coverWitness) ? data.coverWitness : (data.coverWitness = {});
+      const data = isPlainObject(e.data) ? e.data : (e.data = {});
+      const book = isPlainObject(data.coverWitness) ? data.coverWitness : (data.coverWitness = {});
       book[row.id] = true; // the ownership tag rides the body — a recycled id fails the check
       cover.witnesses.push(row);
       rows.push(row);
@@ -554,14 +554,14 @@ export const pirateDisguise = {
   _fileSuspicion(state, cover, factionId, kind, amount) {
     if (!factionId || !(amount > 0)) return null;
     let rec = cover.suspicion[factionId];
-    if (!isObj(rec)) {
+    if (!isPlainObject(rec)) {
       const ids = Object.keys(cover.suspicion);
       if (ids.length >= COVER_SUSPICION.bookCap) {
         // The book is bounded — the coldest quiet file gives up its slot.
         let coldest = null;
         for (const fid of ids) {
           const other = cover.suspicion[fid];
-          if (isObj(other) && other.stage <= 0 && !cover.burned[fid]
+          if (isPlainObject(other) && other.stage <= 0 && !cover.burned[fid]
             && (!coldest || other.score < cover.suspicion[coldest].score)) coldest = fid;
         }
         if (!coldest) return null;
@@ -569,7 +569,7 @@ export const pirateDisguise = {
       }
       rec = cover.suspicion[factionId] = { score: 0, stage: 0, lastAt: 0, nextCheckAt: 0, nextFineAt: 0 };
     }
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
     rec.score = Math.min(COVER_SUSPICION.maxScore, rec.score + amount);
     rec.lastAt = now;
     cover.quality = Math.max(0, cover.quality - amount * COVER_TICK.qualityHitFrac);
@@ -603,8 +603,8 @@ export const pirateDisguise = {
       for (const row of cover.witnesses) {
         if (row.entityId === victim.id && row.closed !== true) {
           if ((row.gen == null || row.gen === victim.occupantGeneration)
-            && num(state.simTime) <= num(row.staleAt)
-            && isObj(tags) && tags[row.id] === true) silenced = true;
+            && numberOr(state.simTime) <= numberOr(row.staleAt)
+            && isPlainObject(tags) && tags[row.id] === true) silenced = true;
           row.closed = true;
           this._untagWitness(state, row);
         }
@@ -705,7 +705,7 @@ export const pirateDisguise = {
     const cutFrac = launderCutFrac(reputation);
     const cover = ensureCoverState(state);
     // A burned file at this faction reprices the wash; the quote and the confirm read the same flag.
-    const flagged = isObj(cover.burned[factionId]) && num(state.simTime) < num(cover.burned[factionId].until);
+    const flagged = isPlainObject(cover.burned[factionId]) && numberOr(state.simTime) < numberOr(cover.burned[factionId].until);
     const cutFor = (pod) => {
       const base = launderCutCredits(pod.data.commodityId, pod.data.amount, reputation);
       return flagged ? Math.ceil(base * COVER_BURN.flaggedCutMult) : base;
@@ -750,7 +750,7 @@ export const pirateDisguise = {
         || !isJettisonedCargoPod(pod) || pod.data.laundered
         || !isHotLaunderCargo(pod.data.commodityId, pod.data.legality)
         || launderFingerprint(pod) !== quote.fingerprint) return fail('cargo_changed');
-    if (!finiteLaunderPoint(player.pos) || !finiteLaunderPoint(pod.pos)
+    if (!finiteXZ(player.pos) || !finiteXZ(pod.pos)
         || Math.hypot(pod.pos.x-player.pos.x, pod.pos.z-player.pos.z) > LAUNDER_DOCK_RANGE) return fail('out_of_range');
     const cut = cutFor(pod);
     if (cut !== quote.cut || cutFrac !== quote.cutFrac || reputation !== quote.reputation) return fail('price_changed');
@@ -823,11 +823,11 @@ export const pirateDisguise = {
     const factionId = station.factionId || payload.factionId || null;
     if (!factionId || !origin) return;
     const pods = nearbyHotPods(state, origin, LAUNDER_DOCK_RANGE);
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
     if (pods.length > 0) {
       // One filing per berth per visit window — a berth-hopping dock cannot re-file
       // a stop the office already read inside the gap.
-      if (now - num(cover.seenHotAt[stationId], -1e9) >= COVER_CHECK.dockPapersGapS) {
+      if (now - numberOr(cover.seenHotAt[stationId], -1e9) >= COVER_CHECK.dockPapersGapS) {
         cover.seenHotAt[stationId] = now;
         const actId = `act:${(cover.seq += 1).toString(36)}`;
         cover.witnesses.push({
@@ -852,11 +852,11 @@ export const pirateDisguise = {
    */
   _papersCheck(state, cover, stationId, factionId) {
     const rec = cover.suspicion[factionId];
-    if (!isObj(rec) || rec.score < profileFor(factionId).warnAt) return;
-    const now = num(state.simTime);
+    if (!isPlainObject(rec) || rec.score < profileFor(factionId).warnAt) return;
+    const now = numberOr(state.simTime);
     // One read per berth per visit window — the latch lands before the roll so a
     // doubled dock, or a berth-hop back inside the gap, never double-fines.
-    if (now - num(cover.papersAt[stationId], -1e9) < COVER_CHECK.dockPapersGapS) return;
+    if (now - numberOr(cover.papersAt[stationId], -1e9) < COVER_CHECK.dockPapersGapS) return;
     cover.papersAt[stationId] = now;
     const roll = frac(seedOf(state), 'papersCheck', factionId, cover.checkSeq);
     cover.checkSeq += 1;
@@ -883,7 +883,7 @@ export const pirateDisguise = {
    */
   _offerBargains(state, cover, stationId, portFaction) {
     if (!stationId) return [];
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
     if (cover.offerStampStation === stationId && now - cover.offerStampAt < COVER_BARGAIN.repostGapS) {
       return cover.offers.filter((o) => o.state === 'open');
     }
@@ -925,7 +925,7 @@ export const pirateDisguise = {
     let hottest = null;
     for (const fid of Object.keys(cover.suspicion)) {
       const rec = cover.suspicion[fid];
-      if (isObj(rec) && rec.score >= COVER_BARGAIN.minOfferScore
+      if (isPlainObject(rec) && rec.score >= COVER_BARGAIN.minOfferScore
         && (!hottest || rec.score > cover.suspicion[hottest].score)) hottest = fid;
     }
     if (hottest) {
@@ -949,13 +949,13 @@ export const pirateDisguise = {
 
   /** The People screen block at an outlaw berth: what your papers look like, and the fixer's price. */
   berthDesk(state, stationId) {
-    const cover = ensureCoverState(state), now = num(state.simTime);
+    const cover = ensureCoverState(state), now = numberOr(state.simTime);
     const offer = cover.offers.find((o) => o.state === 'open' && o.stationId === stationId && now <= o.expiresAt);
     if (!offer) return null;
     return {
       line: `Your papers read ${Math.round(cover.quality)} out of ${COVER_QUALITY.max}. ${BARGAIN_TOAST}`,
       action: { id: 'bargain', label: `${BARGAIN_LABELS[offer.kind]} · ${offer.costCr} cr`,
-        reason: num(state.player && state.player.credits) < offer.costCr ? 'Come back with the credits.' : null },
+        reason: numberOr(state.player && state.player.credits) < offer.costCr ? 'Come back with the credits.' : null },
     };
   },
   berthAct(state, actionId, stationId) {
@@ -972,7 +972,7 @@ export const pirateDisguise = {
     const cover = ensureCoverState(state);
     const offer = cover.offers.find((o) => o.id === offerId);
     if (!offer || offer.state !== 'open') return null;
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
     if (now > offer.expiresAt) {
       offer.state = 'expired';
       return { accepted: false, reason: 'expired', offerId };
@@ -1004,7 +1004,7 @@ export const pirateDisguise = {
   },
 
   _bargainEffect(state, cover, offer) {
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
     switch (offer.kind) {
       case 'new_papers': {
         cover.quality = Math.min(COVER_QUALITY.max, cover.quality + offer.qty);
@@ -1012,7 +1012,7 @@ export const pirateDisguise = {
       }
       case 'burn_record': {
         const rec = cover.suspicion[offer.factionId];
-        if (isObj(rec)) {
+        if (isPlainObject(rec)) {
           rec.score = Math.max(0, rec.score * COVER_BARGAIN.burnKeepFrac);
           rec.stage = 0;
           rec.nextCheckAt = now + COVER_CHECK.periodS;
@@ -1032,10 +1032,10 @@ export const pirateDisguise = {
       }
       case 'cool_marks': {
         const burned = cover.burned[offer.factionId];
-        if (isObj(burned)) {
+        if (isPlainObject(burned)) {
           delete cover.burned[offer.factionId];
           const rec = cover.suspicion[offer.factionId];
-          if (isObj(rec)) rec.stage = 0;
+          if (isPlainObject(rec)) rec.stage = 0;
         }
         return { kind: offer.kind, factionId: offer.factionId, toast: 'The mark cools — your face fades off their board.' };
       }
@@ -1049,13 +1049,13 @@ export const pirateDisguise = {
    * under a loitering hull, burned marks turn their page, and hot files re-check.
    */
   _coverBeat(state, cover, step) {
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
 
     // Word of mouth cools on its own clock; quiet stretches let the cover breathe.
     let maxScore = 0;
     for (const fid of Object.keys(cover.suspicion)) {
       const rec = cover.suspicion[fid];
-      if (!isObj(rec)) continue;
+      if (!isPlainObject(rec)) continue;
       if (rec.score > 0) rec.score = Math.max(0, rec.score - COVER_TICK.suspicionCoolPerS * step);
       if (rec.score > maxScore) maxScore = rec.score;
     }
@@ -1080,10 +1080,10 @@ export const pirateDisguise = {
     // Burned pages turn — the consequence was persistent, not permanent.
     for (const fid of Object.keys(cover.burned)) {
       const b = cover.burned[fid];
-      if (!isObj(b) || now >= b.until) {
+      if (!isPlainObject(b) || now >= b.until) {
         delete cover.burned[fid];
         const rec = cover.suspicion[fid];
-        if (isObj(rec)) rec.stage = 0;
+        if (isPlainObject(rec)) rec.stage = 0;
         this._emit('comms:log', {
           text: pickLine(COOLED_LINES, seedOf(state), `cool:${fid}`).replace('{faction}', profileFor(fid).label),
           speaker: 'The wire',
@@ -1095,8 +1095,8 @@ export const pirateDisguise = {
     const live = liveWitnessRows(state, cover).length;
     for (const fid of Object.keys(cover.suspicion)) {
       const rec = cover.suspicion[fid];
-      if (!isObj(rec) || rec.score < profileFor(fid).warnAt) continue;
-      if (now < num(rec.nextCheckAt)) continue;
+      if (!isPlainObject(rec) || rec.score < profileFor(fid).warnAt) continue;
+      if (now < numberOr(rec.nextCheckAt)) continue;
       rec.nextCheckAt = now + COVER_CHECK.periodS; // the next read is scheduled before the roll
       const roll = frac(seedOf(state), 'coverCheck', fid, cover.checkSeq);
       cover.checkSeq += 1;
@@ -1130,7 +1130,7 @@ export const pirateDisguise = {
     if (rec.stage === 3) {
       // The burn is already paid for; a hot file merely extends the mark's clock.
       const burned = cover.burned[factionId];
-      if (isObj(burned)) burned.until = Math.max(burned.until, now + COVER_BURN.windowS * 0.5);
+      if (isPlainObject(burned)) burned.until = Math.max(burned.until, now + COVER_BURN.windowS * 0.5);
       return;
     }
     if (rec.stage === 0) {
@@ -1163,8 +1163,8 @@ export const pirateDisguise = {
     if (!player || !player.pos) return;
     const frayR2 = COVER_SPOOK.frayRadius * COVER_SPOOK.frayRadius;
     const markR2 = COVER_BURN.markAmbushR * COVER_BURN.markAmbushR;
-    const reachBurned = isObj(cover.burned[TRUE_FACTION])
-      && num(state.simTime) < num(cover.burned[TRUE_FACTION].until);
+    const reachBurned = isPlainObject(cover.burned[TRUE_FACTION])
+      && numberOr(state.simTime) < numberOr(cover.burned[TRUE_FACTION].until);
     const list = indexedShipLikeScan(state);
     for (const entity of list) {
       const data = entity && entity.data;
@@ -1178,7 +1178,7 @@ export const pirateDisguise = {
       }
       if (dd <= frayR2) {
         disguiseQualityOf(state, entity, d);
-        d.exposure = num(d.exposure) + COVER_SPOOK.frayPerS * step;
+        d.exposure = numberOr(d.exposure) + COVER_SPOOK.frayPerS * step;
         this._spookCheck(state, entity, d, 'proximity');
       } else if (d.exposure > 0) {
         d.exposure = Math.max(0, d.exposure - COVER_SPOOK.coolPerS * step);
@@ -1190,7 +1190,7 @@ export const pirateDisguise = {
     const state = this.state;
     if (!state) return;
     const cover = ensureCoverState(state);
-    const graceEnd = num(state.simTime) + COVER_BARGAIN.undockGraceS;
+    const graceEnd = numberOr(state.simTime) + COVER_BARGAIN.undockGraceS;
     for (const offer of cover.offers) {
       if (offer.state === 'open' && offer.expiresAt > graceEnd) offer.expiresAt = graceEnd;
     }
@@ -1250,10 +1250,6 @@ export const pirateDisguise = {
   },
 };
 
-function finiteLaunderPoint(pos) {
-  return !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.z);
-}
-
 function launderFingerprint(pod) {
   const data = pod.data;
   return JSON.stringify([cargoIdentityOf(pod), pod.name, data.commodityId, data.amount, data.legality, data.laundered,
@@ -1266,9 +1262,9 @@ function launderFingerprint(pod) {
  */
 function checkChance(score, quality, liveWitnessCount, factionId) {
   const profile = profileFor(factionId);
-  const over = Math.max(0, num(score) - profile.warnAt);
+  const over = Math.max(0, numberOr(score) - profile.warnAt);
   let p = COVER_CHECK.base + over * COVER_CHECK.perPoint;
-  p *= COVER_CHECK.qualityFloorMult + (1 - COVER_CHECK.qualityFloorMult) * (1 - Math.max(0, Math.min(100, num(quality, 100))) / 100);
+  p *= COVER_CHECK.qualityFloorMult + (1 - COVER_CHECK.qualityFloorMult) * (1 - Math.max(0, Math.min(100, numberOr(quality, 100))) / 100);
   p *= Math.min(1, COVER_WITNESS.baseMult + liveWitnessCount * COVER_WITNESS.perRowMult);
   return Math.min(COVER_CHECK.cap, Math.max(0, p));
 }
@@ -1282,14 +1278,14 @@ function launderOrigin(state) {
 }
 
 function nearbyHotPods(state, origin, range) {
-  if (!finiteLaunderPoint(origin)) return [];
+  if (!finiteXZ(origin)) return [];
   const list = indexedTypeScan(state, 'payloads');
   const reach = Number(range);
   const reach2 = reach * reach;
   const out = [];
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
-    if (!isJettisonedCargoPod(entity) || !finiteLaunderPoint(entity.pos) || !entity.data
+    if (!isJettisonedCargoPod(entity) || !finiteXZ(entity.pos) || !entity.data
         || !Number.isSafeInteger(entity.data.amount) || entity.data.amount <= 0) continue;
     if (entity.data.laundered) continue;
     if (!isHotLaunderCargo(entity.data.commodityId, entity.data.legality)) continue;

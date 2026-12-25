@@ -1,8 +1,9 @@
 // Pure pressure rules layered onto missions' ordered plane crossings. No movement, payout,
 // spawning, clock, or bus owner lives here. The caller applies the returned JSON-safe patch.
 
+import { round2 } from '../core/math.js';
+
 const finite = value => Number.isFinite(value);
-const round = value => Math.round(value * 100) / 100;
 const empty = () => ({ patch: {}, outcome: 'active', reason: null, finishedEvent: null });
 
 function hintFor(config, state, elapsed, nextGate, count) {
@@ -71,7 +72,7 @@ export function stepAdventureSpeed(params, { events = [], player, simTime, setPi
           fail('speed_handoff_too_fast', event.elapsedS); break;
         }
         state.outcome = 'complete'; state.terminalElapsedS = event.elapsedS;
-        state.runElapsedS = round(event.elapsedS - state.startElapsedS);
+        state.runElapsedS = round2(event.elapsedS - state.startElapsedS);
         finishedEvent = { ...event, elapsedS: state.runElapsedS };
         break;
       }
@@ -110,7 +111,7 @@ export function stepAdventureSpeed(params, { events = [], player, simTime, setPi
   if (state) {
     patch.adventureSpeedState = state;
     patch.adventureSpeedStartSimS = params.raceStartSimS + state.startElapsedS;
-    patch.adventureSpeedRemainingS = round(Math.max(0, state.deadlineElapsedS - currentElapsed));
+    patch.adventureSpeedRemainingS = round2(Math.max(0, state.deadlineElapsedS - currentElapsed));
   }
   return { patch, outcome: state?.outcome || 'active', reason: state?.reason || null, finishedEvent };
 }
@@ -170,7 +171,7 @@ function stepCargoPassage(params, { events, player, simTime, setPiece }) {
       else if (!thermal && (!(setPiece.podSpeed <= config.finishSpeedLimit) || !(setPiece.playerSpeed <= config.finishSpeedLimit))) fail('speed_handoff_too_fast');
       else {
         state.outcome = 'complete'; state.terminalElapsedS = candidate.elapsedS;
-        state.runElapsedS = round(candidate.elapsedS - state.startElapsedS);
+        state.runElapsedS = round2(candidate.elapsedS - state.startElapsedS);
         finishedEvent = { ...candidate, elapsedS: state.runElapsedS };
       }
     }
@@ -192,9 +193,9 @@ function stepCargoPassage(params, { events, player, simTime, setPiece }) {
     hint = reasons[state.reason] || config.failureText;
   }
   const patch = { adventureSpeedState: state, adventureSpeedHint: hint, raceLease: running,
-    adventureSpeedRemainingS: round(left || 0) };
+    adventureSpeedRemainingS: round2(left || 0) };
   if (state.startElapsedS != null) patch.adventureSpeedStartSimS = params.raceStartSimS + state.startElapsedS;
-  if (thermal) { patch.payloadTemperature = round(state.temperature); patch.payloadQuality = round(state.quality); }
+  if (thermal) { patch.payloadTemperature = round2(state.temperature); patch.payloadQuality = round2(state.quality); }
   return { patch, outcome: state.outcome, reason: state.reason, finishedEvent, cargoLoss,
     rewardScale: thermal ? 0.5 + state.quality / 200 : 1 };
 }

@@ -7,6 +7,7 @@
  * ornament reads simTime, so pausing or replaying the simulation freezes the picture too.
  */
 import { STORM_LIMITS } from './catalog.js';
+import { finite, finiteXZ } from '../../core/math.js';
 
 export const STORM_CUE_LIMITS = Object.freeze({ fronts: 2, samples: 12, pockets: 3, covers: 8, arrows: 16, path: 8 });
 export const STORM_CUE_PALETTE = Object.freeze({
@@ -24,8 +25,6 @@ export const STORM_CUE_PALETTE = Object.freeze({
 const TAU = Math.PI * 2;
 const EMPTY = Object.freeze([]);
 const bounded = (n, low, high, fallback = low) => Number.isFinite(n) ? Math.max(low, Math.min(high, n)) : fallback;
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const pointIsFinite = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const angle = (v) => Math.atan2(Math.sin(finite(v)), Math.cos(finite(v)));
 const string = (s, fallback = '') => typeof s === 'string' ? s.slice(0, 220) : fallback;
 
@@ -112,7 +111,7 @@ export function buildStormCueFrame(frame, options = {}, out = createStormCueBuff
   out.frontCount = out.futureFrontCount = out.arrowCount = out.pathCount = out.sampleCount = out.pocketCount = out.coverCount = 0;
   out.extraction.active = false;
   const returning = frame?.phase === 'finished' && options.expeditionActive === true;
-  if (!frame || !pointIsFinite(frame.eye) || !Number.isFinite(frame.simTime) ||
+  if (!frame || !finiteXZ(frame.eye) || !Number.isFinite(frame.simTime) ||
       options.expeditionActive === false || (frame.phase === 'finished' && !returning) || frame.phase === 'cancelled') {
     out.phase = 'finished';
     out.hud.phase = 'finished';
@@ -154,11 +153,11 @@ export function buildStormCueFrame(frame, options = {}, out = createStormCueBuff
   if (Array.isArray(sourceForecast)) {
     for (let i = 0; i < Math.min(sourceForecast.length, STORM_CUE_LIMITS.path - 1); i++) {
       const f = sourceForecast[i];
-      if (!pointIsFinite(f?.eye) || !Number.isFinite(f.simTime) || f.simTime <= (future?.simTime ?? frame.simTime)) continue;
+      if (!finiteXZ(f?.eye) || !Number.isFinite(f.simTime) || f.simTime <= (future?.simTime ?? frame.simTime)) continue;
       const p = out.path[out.pathCount++]; p.x = f.eye.x; p.z = f.eye.z;
       future = f;
     }
-  } else if (pointIsFinite(sourceForecast?.eye) && Number.isFinite(sourceForecast.simTime) && sourceForecast.simTime > frame.simTime) {
+  } else if (finiteXZ(sourceForecast?.eye) && Number.isFinite(sourceForecast.simTime) && sourceForecast.simTime > frame.simTime) {
     future = sourceForecast;
     out.path[1].x = future.eye.x; out.path[1].z = future.eye.z; out.pathCount = 2;
   }
@@ -195,7 +194,7 @@ export function buildStormCueFrame(frame, options = {}, out = createStormCueBuff
   let activePocket = null, nextPocket = null;
   for (let i = 0; i < Math.min(pockets.length, STORM_CUE_LIMITS.pockets); i++) {
     const pocket = pockets[i];
-    if (!pointIsFinite(pocket) || !(pocket.radius > 0)) continue;
+    if (!finiteXZ(pocket) || !(pocket.radius > 0)) continue;
     const opensInS = Math.max(0, finite(pocket.opensAtS) - out.elapsed);
     const closesInS = Math.max(0, finite(pocket.closesAtS) - out.elapsed);
     if (closesInS <= 0 || (!pocket.open && opensInS > 18)) continue;
@@ -213,7 +212,7 @@ export function buildStormCueFrame(frame, options = {}, out = createStormCueBuff
   const covers = !returning && Array.isArray(options.covers) ? options.covers : EMPTY;
   for (let i = 0; i < Math.min(covers.length, STORM_CUE_LIMITS.covers); i++) {
     const cover = covers[i];
-    if (!pointIsFinite(cover?.position) || !pointIsFinite(cover.flow) ||
+    if (!finiteXZ(cover?.position) || !finiteXZ(cover.flow) ||
         Math.hypot(cover.flow.x, cover.flow.z) < 0.1 || !(cover.radius > 0)) continue;
     const cue = out.covers[out.coverCount++];
     cue.id = cover.id ?? null; cue.x = cover.position.x; cue.z = cover.position.z;
@@ -224,7 +223,7 @@ export function buildStormCueFrame(frame, options = {}, out = createStormCueBuff
   }
 
   const extraction = options.extraction || frame.extraction;
-  if (pointIsFinite(extraction) && extraction.active !== false && extraction.radius > 0) {
+  if (finiteXZ(extraction) && extraction.active !== false && extraction.radius > 0) {
     out.extraction.x = extraction.x; out.extraction.z = extraction.z;
     out.extraction.radius = bounded(extraction.radius, 1, 500);
     out.extraction.speedLimit = bounded(extraction.relativeSpeedLimit, 0, 500);
@@ -237,7 +236,7 @@ export function buildStormCueFrame(frame, options = {}, out = createStormCueBuff
     if (!sample) continue;
     if (sample.status === 'settled' || sample.status === 'extracted') { settledCount++; continue; }
     if (sample.status === 'lost' || sample.status === 'destroyed') { lostCount++; continue; }
-    if (!pointIsFinite(sample.position) || out.sampleCount >= STORM_CUE_LIMITS.samples) continue;
+    if (!finiteXZ(sample.position) || out.sampleCount >= STORM_CUE_LIMITS.samples) continue;
     const cue = out.samples[out.sampleCount++];
     cue.id = string(sample.id); cue.bodyId = sample.bodyId ?? null;
     cue.x = sample.position.x; cue.z = sample.position.z;

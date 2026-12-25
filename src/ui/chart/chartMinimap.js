@@ -1,4 +1,4 @@
-import { clamp } from '../../core/math.js';
+import { clamp, distXZDefaulted } from '../../core/math.js';
 import { ChartCamera } from './chartCamera.js';
 import { collectChartMarks } from './chartLayers.js';
 
@@ -259,10 +259,6 @@ export const MINIMAP_SIGIL_LEGEND = Object.freeze([
 
 export { isRockRecord };
 
-
-function distance2d(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 function chamferSize(width) {
   return width > 320 ? 15 : 11;
@@ -2101,7 +2097,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const entity = offRangeHostiles[i];
       if (!entity || !entity.pos) continue;
       const at = project(entity.pos.x, entity.pos.z);
-      const distW = distance2d(player.pos, entity.pos);
+      const distW = distXZDefaulted(player.pos, entity.pos);
       rimHostileCandidates.push({ entity, at, distW, selected: entity.id === targetId });
     }
 

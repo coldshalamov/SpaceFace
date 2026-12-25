@@ -1,3 +1,5 @@
+import { finite, distXZ, finiteXZ } from '../../core/math.js';
+
 /**
  * BLACKBOX RUNS persistent rules. This module has no engine, bus, wall clock,
  * renderer or economy dependency. Its record is owned by derelictExpedition.
@@ -36,7 +38,6 @@ const TERMINAL_CARGO = new Set(['lost', 'delivered']);
 
 const own = (object, key) => !!object && Object.prototype.hasOwnProperty.call(object, key);
 const object = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : null;
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const bounded = (value, min, max, fallback = min) => Math.max(min, Math.min(max, finite(value, fallback)));
 const token = (value, fallback) => typeof value === 'string' && !['__proto__', 'constructor', 'prototype'].includes(value)
   && /^[a-zA-Z0-9_:.\/-]{1,128}$/.test(value) ? value : fallback;
@@ -44,8 +45,6 @@ const planar = (value, fallback = { x: 0, z: 0 }, bound = EXPEDITION_LIMITS.maxC
   x: bounded(value?.x, -bound, bound, fallback.x),
   z: bounded(value?.z, -bound, bound, fallback.z),
 });
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const validPoint = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 const rewardId = (record, kind) => `${record.siteId}:${kind}`;
 const clonePoint = (p) => ({ x: p.x, z: p.z });
 
@@ -157,7 +156,7 @@ export function isExpeditionTerminal(record) {
 
 function readBodySnapshot(body, snapshot) {
   if (!object(snapshot) || snapshot.alive === false || !(finite(snapshot.hull, body.hull) > 0)
-      || !validPoint(snapshot.pos || snapshot.position)) return null;
+      || !finiteXZ(snapshot.pos || snapshot.position)) return null;
   const hull = bounded(snapshot.hull, 0, body.hullMax, body.hull);
   return {
     pos: planar(snapshot.pos || snapshot.position, body.pos),
@@ -352,7 +351,7 @@ export function stepExpedition(record, observation = {}, dt = 0) {
       const fact = observation.cargo?.[kind];
       // A synthetic cargo report cannot create custody. Root must materialize and
       // observe a live body through the real entity owner before advancing this.
-      if (body.lifecycle !== 'live' || !fact || !validPoint(fact.pos || fact.position)) {
+      if (body.lifecycle !== 'live' || !fact || !finiteXZ(fact.pos || fact.position)) {
         item.dwellS = 0;
         continue;
       }
@@ -364,7 +363,7 @@ export function stepExpedition(record, observation = {}, dt = 0) {
       }
       Object.assign(body, snapshot);
       if (item.status === 'locked') { item.dwellS = 0; continue; }
-      if (item.status === 'available' && distance(body.pos, item.sourcePos) >= item.recoveryRadius) {
+      if (item.status === 'available' && distXZ(body.pos, item.sourcePos) >= item.recoveryRadius) {
         item.status = 'recovered';
         item.recoveredAt = record.elapsedS;
         addPressure(record, RECOVERY_PRESSURE[kind]);
@@ -373,11 +372,11 @@ export function stepExpedition(record, observation = {}, dt = 0) {
       const receiver = record.receiver;
       // Require the ship nearby as well as the cargo; NPC drift into the cradle
       // cannot finish an expedition the player never returned from.
-      const playerNearby = validPoint(observation.playerPos)
-        && distance(observation.playerPos, receiver.position) <= receiver.radius + 90;
+      const playerNearby = finiteXZ(observation.playerPos)
+        && distXZ(observation.playerPos, receiver.position) <= receiver.radius + 90;
       const measuredVelocity = fact.vel || fact.velocity;
-      const settling = item.status === 'recovered' && playerNearby && validPoint(measuredVelocity)
-        && distance(body.pos, receiver.position) <= receiver.radius
+      const settling = item.status === 'recovered' && playerNearby && finiteXZ(measuredVelocity)
+        && distXZ(body.pos, receiver.position) <= receiver.radius
         && Math.hypot(body.vel.x, body.vel.z) <= receiver.maxSpeed
         && body.hull > 0 && body.integrity > 0;
       item.dwellS = settling ? item.dwellS + Math.min(elapsed, EXPEDITION_LIMITS.maxDwellSampleS) : 0;
@@ -447,7 +446,7 @@ export function normalizeExpeditionRecord(raw, options = {}) {
     }
     // A save is durable custody evidence, not a partial observation. Never heal
     // an incomplete/corrupt live snapshot from the authored spawn template.
-    const validSavedSnapshot = validPoint(row.pos) && validPoint(row.vel)
+    const validSavedSnapshot = finiteXZ(row.pos) && finiteXZ(row.vel)
       && Number.isFinite(row.hull) && row.hull > 0
       && Number.isFinite(row.integrity) && row.integrity > 0 && row.integrity <= 1
       && Number.isFinite(row.rot) && Number.isFinite(row.angVel);

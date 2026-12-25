@@ -55,6 +55,7 @@ import {
   telekinesisEligible,
 } from '../data/telekinesis.js';
 import { hasRelic } from '../data/relics.js';
+import { clamp01 } from '../core/math.js';
 
 export { SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY };
 
@@ -104,8 +105,6 @@ const MAX_WALL_DT = 0.1;
 const CREAM = [0.98, 0.94, 0.82];
 const UNDER_STROKE = [0.10, 0.09, 0.07];
 const MUTED = [0.56, 0.59, 0.65];
-
-function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 
 // The boxes this pilot may hold: the sim publishes it on the cast record (Wide Mind adds two).
 function boxLimit(tk) {

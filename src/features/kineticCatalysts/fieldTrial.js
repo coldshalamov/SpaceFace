@@ -6,6 +6,7 @@ import { WRECK_COLLIDER_PROPORTIONS } from '../../data/wreckClasses.js';
 import {
   claimCatalystTrial, readCatalystTrialReceipt, completeCatalystTrial,
 } from './fitting.js';
+import { finite, finiteXZ } from '../../core/math.js';
 
 export const TRIAL_CONFIG = Object.freeze({
   id: 'kinetic_catalysts_trial',
@@ -43,8 +44,6 @@ const SPECS = Object.freeze([
   Object.freeze({ role: 'medium', x: 22, z: -6, mass: 18, radius: 4.5, label: 'Test mass III · 18 t' }),
   Object.freeze({ role: 'heavy', x: 48, z: 25, mass: 60, radius: 6, label: 'Test mass IV · 60 t' }),
 ]);
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
 function service(d, id) {
   return d && d.registry && typeof d.registry.get === 'function' ? d.registry.get(id) : null;
@@ -53,7 +52,7 @@ function runtime(d) { return service(d, 'kineticCatalysts'); }
 function existingReceipt(state) { return readCatalystTrialReceipt(state, TRIAL_CONFIG.receiptId); }
 function say(d, live, text) { d.say(live, 'info', text, null, { literal: true }); }
 function noLongerHere(state, live, player) {
-  return !player || player.alive === false || !point(player.pos)
+  return !player || player.alive === false || !finiteXZ(player.pos)
     || state.world?.currentSectorId !== live.sectorId;
 }
 function latestSequence(receipts) {
@@ -113,7 +112,7 @@ function settle(d, live, state, outcome, proof = null) {
 function spawnTrialMasses(d, live, state) {
   if (typeof d.helpers?.spawnEntity !== 'function') return false;
   const anchor = sectorLocalToGlobalForSector(TRIAL_CONFIG.localAnchor, TRIAL_CONFIG.sectorId);
-  if (!point(anchor)) return false;
+  if (!finiteXZ(anchor)) return false;
   live.vars.anchor = { x: anchor.x, z: anchor.z };
   live.vars.bodyIds = [];
   live.vars.bodyGenerations = {};
@@ -246,7 +245,7 @@ export const KINETIC_CATALYST_TRIAL_RUNTIME = Object.freeze({
     });
     if (!remaining) { settle(d, live, state, 'spent'); return; }
     const anchor = live.vars.anchor;
-    if (point(anchor) && Math.hypot(player.pos.x - anchor.x, player.pos.z - anchor.z) > TRIAL_CONFIG.leaveRadius) {
+    if (finiteXZ(anchor) && Math.hypot(player.pos.x - anchor.x, player.pos.z - anchor.z) > TRIAL_CONFIG.leaveRadius) {
       settle(d, live, state, 'retained');
       return;
     }

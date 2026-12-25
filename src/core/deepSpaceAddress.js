@@ -27,6 +27,7 @@ import {
   sectorGlobalOrigin,
   sectorMembershipAtGlobal,
 } from '../data/sectorCoordinates.js';
+import { finiteXZ } from './math.js';
 
 const DEEP_SPACE_ADDRESS_SCHEMA = 'deep_space_address_v1';
 
@@ -50,10 +51,6 @@ const DEFAULT_SECTOR_RADIUS_WU = 4000;
 
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
-function hasXZ(p) {
-  return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
 }
 
 function round2(value) {
@@ -173,8 +170,8 @@ function rankSectors(px, pz, candidates) {
  */
 export function resolveDeepSpaceAddress(globalPos, options = {}) {
   const atlas = atlasOf(options);
-  const px = hasXZ(globalPos) ? globalPos.x : 0;
-  const pz = hasXZ(globalPos) ? globalPos.z : 0;
+  const px = finiteXZ(globalPos) ? globalPos.x : 0;
+  const pz = finiteXZ(globalPos) ? globalPos.z : 0;
   const candidates = options && options.candidates;
 
   const ranked = rankSectors(px, pz, candidates);

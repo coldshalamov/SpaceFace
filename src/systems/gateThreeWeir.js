@@ -56,6 +56,7 @@ import { hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { rankForState } from './factions.js';
+import { finite } from '../core/math.js';
 
 const W = GATE_THREE_WEIR;
 const BASE_SCAN_LABEL = 'Gate 3 customs weir — Concord weigh cordon';
@@ -63,7 +64,6 @@ const VERDICT_KINDS = new Set(['clean', 'waived', 'fined']);
 const LOG_OUTCOMES = new Set(['clean', 'waived', 'fined', 'blind', 'evaded']);
 const REBATE_CAP = 8;
 
-function finiteNum(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
 function safeInt(v, fallback = 0) { return Number.isSafeInteger(v) && v >= 0 ? v : fallback; }
 
 /** The bureau clock: deferredEnterNow stamps the enter emit's own time inside provider
@@ -123,10 +123,10 @@ export function ensureGateThreeWeir(state) {
       ins.seq = safeInt(ins.seq);
       // A hostile deadline can never hold the hull past one real walk.
       ins.dueAt = Number.isFinite(ins.dueAt) ? Math.min(Math.max(ins.dueAt, 0), now + W.inspectS) : now;
-      ins.overT = Math.max(0, finiteNum(ins.overT));
-      ins.fine = Math.max(0, finiteNum(ins.fine));
-      ins.readMassT = finiteNum(ins.readMassT);
-      ins.manifestMassT = finiteNum(ins.manifestMassT);
+      ins.overT = Math.max(0, finite(ins.overT));
+      ins.fine = Math.max(0, finite(ins.fine));
+      ins.readMassT = finite(ins.readMassT);
+      ins.manifestMassT = finite(ins.manifestMassT);
       ins.deskSpoken = ins.deskSpoken === true;
     }
   }
@@ -140,7 +140,7 @@ export function ensureGateThreeWeir(state) {
     } else {
       // An absurd expiry heals inside the longest honest window.
       b.expiresAt = Math.min(Math.max(b.expiresAt, 0), now + W.bondValidS);
-      b.fee = Math.max(0, finiteNum(b.fee));
+      b.fee = Math.max(0, finite(b.fee));
       b.finesDuring = safeInt(b.finesDuring);
     }
   }
@@ -171,11 +171,11 @@ export function ensureGateThreeWeir(state) {
     .map((r) => ({ ...r })); // heal-writes below need mutable slips
   for (const r of rec.log) {
     r.seq = safeInt(r.seq);
-    r.at = finiteNum(r.at);
-    r.readMassT = finiteNum(r.readMassT);
-    r.manifestMassT = finiteNum(r.manifestMassT);
-    r.overT = Math.max(0, finiteNum(r.overT));
-    r.fine = Math.max(0, finiteNum(r.fine));
+    r.at = finite(r.at);
+    r.readMassT = finite(r.readMassT);
+    r.manifestMassT = finite(r.manifestMassT);
+    r.overT = Math.max(0, finite(r.overT));
+    r.fine = Math.max(0, finite(r.fine));
     if (r.contested !== 'overturned' && r.contested !== 'upheld') delete r.contested;
     if (typeof r.receipt !== 'string') delete r.receipt;
     r.inspected = r.inspected === true;
@@ -189,8 +189,8 @@ export function ensureGateThreeWeir(state) {
     .map((r) => ({ ...r }));
   for (const r of rec.lane) {
     r.gen = safeInt(r.gen);
-    r.overT = Math.max(0, finiteNum(r.overT));
-    r.at = finiteNum(r.at);
+    r.overT = Math.max(0, finite(r.overT));
+    r.at = finite(r.at);
   }
   return rec;
 }
@@ -565,7 +565,7 @@ export function createGateThreeWeir() {
       if (docked) { rec.deskDwell = 0; rec.deskLatched = false; return; }
       const dx = pos.x - W.post.x, dz = pos.z - W.post.z;
       const inside = dx * dx + dz * dz <= W.counterRadius * W.counterRadius;
-      const speed = Math.hypot(finiteNum(player.vel && player.vel.x), finiteNum(player.vel && player.vel.z));
+      const speed = Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
       const still = inside && speed <= W.deskSpeedMax;
       if (!still) { rec.deskDwell = 0; rec.deskLatched = false; return; }
       if (rec.deskLatched) return;
@@ -688,8 +688,8 @@ export function createGateThreeWeir() {
         kind: outcome.kind,
         overT: Math.max(0, outcome.overT || 0),
         fine: Math.max(0, outcome.fine || 0),
-        readMassT: finiteNum(verdict.readMassT),
-        manifestMassT: finiteNum(manifestMassT),
+        readMassT: finite(verdict.readMassT),
+        manifestMassT: finite(manifestMassT),
       };
       if (this._ordersHold(s, rec, now)) {
         rec.seq += 1;

@@ -42,6 +42,7 @@ import { boltHeadCap, boltPixelFloor, boltWorldWidth, worldSizeForPixels } from 
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
 import { seekerTellHuntsPlayer, seekerTellOfProjectile } from '../seekerTell.js';
+import { finiteOr } from '../../core/math.js';
 
 export function projectileRecipe(entity) {
   if (entity.data?.weaponId) return resolveWeaponRecipe(entity.data.weaponId, entity.data);
@@ -200,10 +201,6 @@ function interpolate(prev, curr, alpha, key) {
   const c = curr && Number.isFinite(curr[key]) ? curr[key] : 0;
   const p = prev && Number.isFinite(prev[key]) ? prev[key] : c;
   return p + (c - p) * a;
-}
-
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 // Keep rows in the incoming draw order. A stable slot needs no map operation.

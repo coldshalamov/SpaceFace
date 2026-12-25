@@ -8,7 +8,7 @@
 // draws. Presentation only: reads sim state, writes nothing. A wreck with no kill stamp is
 // authored set dressing and stays cold — only the sim's own dead burn.
 
-const num = (v) => (Number.isFinite(v) ? v : 0);
+import { finite } from '../../core/math.js';
 
 /** Seconds after death with open flame at the breach. */
 export const WRECK_BURN_S = 38;
@@ -21,7 +21,7 @@ export const WRECK_COOL_S = 150;
  * treats that as authored set dressing and keeps it cold. Never mutates `data`.
  */
 export function resolveWreckAgeS(data, nowS) {
-  const now = num(nowS);
+  const now = finite(nowS);
   const d = data || null;
   if (!d) return -1;
   let birth = -Infinity;
@@ -63,7 +63,7 @@ export const FRACTURE_TRAVEL_RATE = 0.65;
 
 export function fractureTravel(ageS, reducedMotion) {
   if (reducedMotion) return 0;
-  const age = num(ageS);
+  const age = finite(ageS);
   if (!(age > 0)) return 0;
   return -Math.expm1(-age * FRACTURE_TRAVEL_RATE) / FRACTURE_TRAVEL_RATE;
 }
@@ -86,17 +86,17 @@ export function resolveFracturePose(visual, ageS, reducedMotion, out) {
     out.active = false;
     return out;
   }
-  const bank = Number.isFinite(out.bank) ? out.bank : num(visual.bank);
-  const pitch = Number.isFinite(out.pitch) ? out.pitch : num(visual.pitch);
+  const bank = Number.isFinite(out.bank) ? out.bank : finite(visual.bank);
+  const pitch = Number.isFinite(out.pitch) ? out.pitch : finite(visual.pitch);
   const travel = fractureTravel(ageS, reducedMotion);
-  out.rx = bank + num(visual.rollVel) * travel;
-  out.rz = pitch + num(visual.pitchVel) * travel;
+  out.rx = bank + finite(visual.rollVel) * travel;
+  out.rz = pitch + finite(visual.pitchVel) * travel;
   out.active = true;
   return out;
 }
 
 export function wreckBurnPicture(ageS, out) {
-  const age = num(ageS);
+  const age = finite(ageS);
   if (age < 0) {
     out.burn = 0;
     out.smoke = 0;

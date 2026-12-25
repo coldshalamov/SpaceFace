@@ -6,6 +6,7 @@ import { refreshEntityPhysicsIndex } from '../../core/entityIndex.js';
 import { entityIndexFresh, queryLane } from '../../core/entityQuery.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../../world/activityAdmission.js';
 import { SITE, getScenario, sitePoint } from './scenarios.js';
+import { finite, clampNumber } from '../../core/math.js';
 
 // This adapter authors bodies and submits commands. Rapier remains the only writer of live
 // position, velocity and rotation; combat remains the only writer of hull damage. Numeric ids are
@@ -22,18 +23,16 @@ const MAX_CONTACTS = 24;
 const STATUSES = new Set(['intact', 'damaged', 'disabled', 'rescued', 'secured', 'lost']);
 const PLAYER_LINE_DEFS = new Set(['tether_standard', 'attachment_massline']);
 
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
-const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const point = (value, fallback) => ({ x: finite(value?.x, fallback.x), z: finite(value?.z, fallback.z) });
 const yaw = (value) => ((finite(value) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
 const live = (entity) => !!entity && entity.alive !== false && Number(entity.hull) > 0;
 const identity = (scenarioId, cycle, role) => `${SITE.id}/${scenarioId}/${cycle}/${role}`;
-const cycleOf = (record) => clamp(Math.floor(finite(record?.cycle)), 0, 1_000_000);
+const cycleOf = (record) => clampNumber(Math.floor(finite(record?.cycle)), 0, 1_000_000);
 
 function normalizedPlayerTether(raw, scenario) {
   const spec = scenario?.bodies.find(body => body.role === raw?.role);
   if (!spec || !PLAYER_LINE_DEFS.has(raw?.defId) || !Number.isFinite(raw.restLength)) return null;
-  const result = { role: spec.role, defId: raw.defId, restLength: clamp(raw.restLength, 0, 480) };
+  const result = { role: spec.role, defId: raw.defId, restLength: clampNumber(raw.restLength, 0, 480) };
   for (const key of ['sourceSocketId', 'targetSocketId']) {
     if (typeof raw[key] === 'string' && /^[A-Za-z0-9_:-]{1,96}$/.test(raw[key])) result[key] = raw[key];
   }
@@ -51,17 +50,17 @@ export function normalizeIndustrialPhysicalSnapshot(raw, scenario, anchor = SITE
   const input = raw && typeof raw === 'object' ? raw : {};
   const out = { version: INDUSTRIAL_PHYSICAL_VERSION, started: input.started === true,
     powerConnected: !!scenario?.connection && input.powerConnected !== false,
-    powerRestLength: clamp(finite(input.powerRestLength, 44), 0, 80),
+    powerRestLength: clampNumber(finite(input.powerRestLength, 44), 0, 80),
     playerTether: normalizedPlayerTether(input.playerTether, scenario), rows: {} };
   if (!scenario) return out;
-  cycle = clamp(Math.floor(finite(cycle)), 0, 1_000_000);
+  cycle = clampNumber(Math.floor(finite(cycle)), 0, 1_000_000);
   for (const spec of scenario.bodies) {
     const saved = input.rows?.[spec.role];
     if (!saved || typeof saved !== 'object') continue;
     const initial = sitePoint(spec.offset, anchor);
     const pos = point(saved.pos, initial);
-    pos.x = clamp(pos.x, anchor.x - MAX_COORDINATE_DELTA, anchor.x + MAX_COORDINATE_DELTA);
-    pos.z = clamp(pos.z, anchor.z - MAX_COORDINATE_DELTA, anchor.z + MAX_COORDINATE_DELTA);
+    pos.x = clampNumber(pos.x, anchor.x - MAX_COORDINATE_DELTA, anchor.x + MAX_COORDINATE_DELTA);
+    pos.z = clampNumber(pos.z, anchor.z - MAX_COORDINATE_DELTA, anchor.z + MAX_COORDINATE_DELTA);
     const vel = point(saved.vel, { x: 0, z: 0 });
     const speed = Math.hypot(vel.x, vel.z);
     if (speed > MAX_SPEED) { vel.x *= MAX_SPEED / speed; vel.z *= MAX_SPEED / speed; }
@@ -69,8 +68,8 @@ export function normalizeIndustrialPhysicalSnapshot(raw, scenario, anchor = SITE
     out.rows[spec.role] = {
       worldRecordId: identity(scenario.id, cycle, spec.role), pos, vel,
       rot: yaw(saved.rot),
-      angVel: clamp(finite(saved.angVel), -MAX_ANGULAR_SPEED, MAX_ANGULAR_SPEED),
-      hull: tombstone ? 0 : clamp(finite(saved.hull, spec.hull), 1, spec.hull),
+      angVel: clampNumber(finite(saved.angVel), -MAX_ANGULAR_SPEED, MAX_ANGULAR_SPEED),
+      hull: tombstone ? 0 : clampNumber(finite(saved.hull, spec.hull), 1, spec.hull),
       alive: !tombstone, tombstone,
       status: tombstone ? 'lost' : (STATUSES.has(saved.status) ? saved.status : 'intact'),
     };
@@ -409,13 +408,13 @@ export function createIndustrialPhysicalSite(ctx) {
     if (!live(entity) || !Number.isFinite(intent.goal?.x) || !Number.isFinite(intent.goal?.z)) return;
     const dx = intent.goal.x - entity.pos.x, dz = intent.goal.z - entity.pos.z;
     const distance = Math.hypot(dx, dz);
-    const speed = Math.min(clamp(finite(intent.speed), 0, 12), distance * 2);
+    const speed = Math.min(clampNumber(finite(intent.speed), 0, 12), distance * 2);
     const desiredX = distance > 1e-6 ? dx / distance * speed : 0;
     const desiredZ = distance > 1e-6 ? dz / distance * speed : 0;
     let jx = (desiredX - entity.vel.x) * entity.mass;
     let jz = (desiredZ - entity.vel.z) * entity.mass;
     const length = Math.hypot(jx, jz);
-    const budget = clamp(finite(intent.maxForce, 100), 0, 400) * dt;
+    const budget = clampNumber(finite(intent.maxForce, 100), 0, 400) * dt;
     if (length > budget && length > 0) { jx *= budget / length; jz *= budget / length; }
     queuePhysicsImpulse(entity, { x: jx, z: jz }, { source: OWNER,
       reason: 'evacuation-thruster', tick: state.tick, continuous: true, dt });
@@ -475,7 +474,7 @@ export function createIndustrialPhysicalSite(ctx) {
         pos: point(entity.pos, sitePoint(spec.offset, anchor)),
         vel: velocity,
         rot: finite(entity.rot), angVel: finite(entity.angVel) + finite(pending?.angVel),
-        hull: present ? clamp(entity.hull, 1, spec.hull) : 0,
+        hull: present ? clampNumber(entity.hull, 1, spec.hull) : 0,
         alive: present, tombstone: !present || prior?.tombstone === true,
         status: present ? entity.data.industrialDisasterStatus || 'intact' : 'lost',
       };

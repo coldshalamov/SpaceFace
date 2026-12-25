@@ -15,6 +15,7 @@
 // and runScan consumes that — only exposed illicit stacks are scanned. This module stays pure.
 
 import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
+import { clamp } from '../core/math.js';
 
 
 // ── tunables mirrored from economy.js:46-50 (projection only; engine remains authority) ──────
@@ -33,7 +34,6 @@ export const BRIBE_FRAC = 0.30;
 export const HOT_SCAN_BONUS = 0.15;
 export const HOT_DURATION_S = 600;
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const round = Math.round;
 
 export function clamp01(value, fallback = 0) {

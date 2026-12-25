@@ -3,7 +3,7 @@
 // Pure math + state steppers: no Three.js, no DOM, no simulation writes, allocation-free per frame.
 // Reads all tuning from src/data/cameraFraming.js.
 
-import { clamp } from '../core/math.js';
+import { clamp, finiteOr } from '../core/math.js';
 import {
   CAMERA_FRAMING_CONFIG,
   resolveCameraFramingOptions,
@@ -36,10 +36,6 @@ const DEFAULT_FOV = 50;
 const DEFAULT_ASPECT = 16 / 9;
 const DEFAULT_TILT_DEG = 60;
 // The chase distances (default 144, floor 45, ceiling CAMERA_ZOOM_MAX) are tabletopPolicy's: one table, not a copy.
-
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function ascending(a, b) {
   return a - b;

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { VESPER as C } from '../../data/vesper.js';
+import { wrapAngleAtan2 } from '../../core/math.js';
 const TAU = Math.PI * 2, sat = x => Math.max(0, Math.min(1, x));
 const ease = x => { x = sat(x); return x * x * (3 - 2 * x); };
 function materials(pitch = -1) {
@@ -174,7 +175,7 @@ export function buildVesperVisual(entity) {
       w.joint.rotation.x=w.side*((1-open)*1.13+flutter);
       w.joint.rotation.y=w.side*(w.rear?-.06:.08)*(sing?1.9:1);
     }
-    head.rotation.y=clampAngle(-(p.gaze||0)+(e?.rot||0))*.28;
+    head.rotation.y=wrapAngleAtan2(-(p.gaze||0)+(e?.rot||0))*.28;
     const blink=reduced?0:Math.pow(Math.max(0,Math.cos(t*.49)),42)*.7;
     for(const lens of pupils) lens.scale.y=shy?.06:awake?.28*(1-blink):.08;
     for(let i=0;i<3;i++) {
@@ -198,7 +199,6 @@ export function buildVesperVisual(entity) {
   root.userData.authoredVisualRoot='authored-root';
   return root;
 }
-function clampAngle(a) { return Math.atan2(Math.sin(a),Math.cos(a)); }
 
 export function buildVesperBellVisual(entity) {
   const i=entity?.data?.vesperBell; if(!Number.isInteger(i)||i<0||i>2) throw new RangeError('SV-3 visual bell index');

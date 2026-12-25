@@ -19,9 +19,9 @@ import { ASTEROID_FIELD_CELL, queryGridDisc } from '../../world/fieldGridDisc.js
 import { worldNowFor } from '../worldFrame.js';
 import { visitAuthoredInstancePoolOwnerSlots } from '../partsLibrary.js';
 import { setRockFrost } from '../forceLanguage/plowRim.js';
+import { finite } from '../../core/math.js';
 
 const TAU=Math.PI*2, STATUS_CAP=8, SINK_CAP=6;
-const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
 const valid=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);

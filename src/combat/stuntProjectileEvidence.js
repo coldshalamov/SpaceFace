@@ -8,6 +8,7 @@ import { isSurfaceContactReceipt, surfaceResponseFor, SURFACE_RESPONSE } from '.
 import { witnessLineOfSight } from './stuntWitnesses.js';
 import { readTumbleStatus } from './tumbleStatus.js';
 import { COMBAT_ACTIVE_TAG, entityIndexFresh, queryTagged, queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
+import { finiteXZ, distXZ } from '../core/math.js';
 const LIMITS={shots:64,contacts:32,surfaces:8,history:121};
 const reflectionTargetScratch=[];
 const SURFACE_SAMPLE_RADIUS = 600;
@@ -17,13 +18,11 @@ const REFLECTOR_TAG = registerEntityTag('projectileReflector', materialSurface);
 const surfaceCandidates=[];
 const STATES=new WeakMap();
 const point=p=>({x:p.x,z:p.z});
-const valid=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z);
 const length=v=>Math.hypot(v.x,v.z);
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function same(a, b) {
-  if (!valid(a) || !valid(b)) return false;
+  if (!finiteXZ(a) || !finiteXZ(b)) return false;
   // Most flight rows have never been redirected.
-  return (a.x === b.x && a.z === b.z) || distance(a, b) <= 1e-4 * Math.max(1, length(a), length(b));
+  return (a.x === b.x && a.z === b.z) || distXZ(a, b) <= 1e-4 * Math.max(1, length(a), length(b));
 }
 const clone=v=>structuredClone(v);
 function materialSurface(e) {
@@ -118,7 +117,7 @@ function findFlightSolution(state, history, player, life) {
     // 0.4 is below tan(25°), leaving the actual threshold to angleBetween.
     const { x, z } = frame.velocity ?? {};
     if (Math.abs(x * vz - z * vx) < 0.4 * (x * vx + z * vz)) continue;
-    const displacement = distance(frame.pos, position);
+    const displacement = distXZ(frame.pos, position);
     if (!(displacement >= life.length)) continue;
     const turn = angleBetween(frame.velocity, velocity);
     if (turn >= 25) return { solutionTick: frame.tick, playerDisplacement: displacement, playerTurn: turn };
@@ -134,7 +133,7 @@ function surfaceSolution(state, entity, life, record) {
   if (!linear && !angular) return null;
   const startTick = linear ? root.tick : torque.tick;
   const width = Math.max(0, 2 * (entity.radius ?? 0));
-  const displacement = linear ? distance(root.pos, entity.pos) : 0;
+  const displacement = linear ? distXZ(root.pos, entity.pos) : 0;
   let turn = 0;
   if (angular) {
     const angle = (entity.rot || 0) - torque.rot;
@@ -158,7 +157,7 @@ function nearbyReflectors(state, origin) {
   else bodies = gatherStepNeighbors(state, origin, SURFACE_SAMPLE_RADIUS + 1e-9, hits);
   let count = 0;
   for (const e of bodies) {
-    if (!e?.alive || !e.collides || !materialSurface(e) || !valid(e.pos)) continue;
+    if (!e?.alive || !e.collides || !materialSurface(e) || !finiteXZ(e.pos)) continue;
     if (spatial && e.type === 'projectile' && isPlainBoundBullet(e)) continue;
     const dx = e.pos.x - origin.x, dz = e.pos.z - origin.z;
     if (Math.abs(dx) <= SURFACE_SAMPLE_RADIUS && Math.abs(dz) <= SURFACE_SAMPLE_RADIUS
@@ -240,7 +239,7 @@ export function sampleProjectileEvidence(state, bus) {
   if (!record || state.mode !== 'flight' || record.lastTick === tick) return;
   record.lastTick = tick;
   const player = state.entities.get(state.playerId);
-  if (player?.alive && valid(player.pos) && valid(player.vel)) sampleFlight(record, state, player);
+  if (player?.alive && finiteXZ(player.pos) && finiteXZ(player.vel)) sampleFlight(record, state, player);
   updateSurfaces(record, state);
 
   let pending, consequences;
@@ -275,7 +274,7 @@ export function sampleProjectileEvidence(state, bus) {
     }
     ids[kept++] = id;
     if (!shot.invalid && body?.alive && tick > (shot.velocitySyncTick ?? -1)
-        && valid(body.vel) && !same(body.vel, shot.expectedVelocity)) shot.invalid = true;
+        && finiteXZ(body.vel) && !same(body.vel, shot.expectedVelocity)) shot.invalid = true;
   }
   ids.length = kept;
   // Events can re-enter the journal. Publish after the snapshot is complete.
@@ -284,7 +283,7 @@ export function sampleProjectileEvidence(state, bus) {
 /** Called only after a real weapon spawned this exact body. No root is allocated for ordinary fire. */
 export function observeProjectileEmission(state, projectile, owner, { parent = null } = {}) {
   const record = own(state);
-  if (!record || !projectile || !owner || !valid(projectile.pos) || !valid(projectile.vel)) return null;
+  if (!record || !projectile || !owner || !finiteXZ(projectile.pos) || !finiteXZ(projectile.vel)) return null;
   const playerShot = owner.id === state.playerId;
   const ownerHostile = !playerShot && isHostile(state, owner);
   if (!playerShot && !ownerHostile) return null;
@@ -322,7 +321,7 @@ export function observeProjectileEmission(state, projectile, owner, { parent = n
   return shot;
 }
 /** Called from the actual applied-impulse observer, never from action/hitstun notifications. */
-export function observeProjectileRedirect(state,{entity,before,after,provenance,tick,kind,root}){if(entity?.type!=='projectile'||!valid(before)||!valid(after)||same(before,after))return;
+export function observeProjectileRedirect(state,{entity,before,after,provenance,tick,kind,root}){if(entity?.type!=='projectile'||!finiteXZ(before)||!finiteXZ(after)||same(before,after))return;
 const shot=shotFor(state,entity);if(!shot||shot.invalid||tick<shot.tick||tick-shot.tick>480)return;
 const actorId=provenance?.actorId??provenance?.field?.ownerId;
 if(kind==='collision'||actorId!==state.playerId){shot.invalid=true;return;}
@@ -361,7 +360,7 @@ if(!root&&shot.ownerId===state.playerId&&solution&&angle>=25){root=createRoot(st
 if(!recent(root,state.tick)||shot.reflections.length>=4)return null;
 const reflection={kind:'reflection',tick:state.tick,entityId:body.id,lifeId:shot.lifeId,surfaceId:surface.id,surfaceLife:surfaceLife.id,normal:point(receipt.normal),pos:point(receipt.point),before:point(receipt.velocity),after:point(outgoing),angle,
 solutionTick:solution?.solutionTick??null,playerDisplacement:solution?.playerDisplacement??0,playerTurn:solution?.playerTurn??0,surfaceDisplacement:solution?.surfaceDisplacement??0,surfaceTurn:receipt.orientationSensitive===true?(solution?.surfaceTurn??0):0,surfaceWidth:solution?.surfaceWidth??0,targets:[]};
-for(const target of queryTagged(state,COMBAT_ACTIVE_TAG,reflectionTargetScratch,'map')){if(reflection.targets.length>=8)break;if(!target.alive||target.id===body.id||!valid(target.pos)||!valid(target.vel)||!isHostile(state,target))continue;const radius=(body.radius||0)+(target.radius||0),snapshot={pos:point(target.pos),vel:point(target.vel)};
+for(const target of queryTagged(state,COMBAT_ACTIVE_TAG,reflectionTargetScratch,'map')){if(reflection.targets.length>=8)break;if(!target.alive||target.id===body.id||!finiteXZ(target.pos)||!finiteXZ(target.vel)||!isHostile(state,target))continue;const radius=(body.radius||0)+(target.radius||0),snapshot={pos:point(target.pos),vel:point(target.vel)};
 if(approach(receipt.point,outgoing,snapshot,radius).clearance>0)continue;const miss=approach(receipt.point,receipt.velocity,snapshot,radius).clearance;
 const directOccluded=!witnessLineOfSight(state,{id:shot.ownerId,pos:shot.pos},target.pos,[target.id,body.id]);
 reflection.targets.push({lifeId:bodyLife(target,state).id,id:target.id,pos:snapshot.pos,velocity:snapshot.vel,unreflectedMiss:miss>=.25*radius,directOccluded,combinedRadius:radius});}
@@ -369,10 +368,10 @@ if(!addNode(j,root,reflection))return null;shot.reflections.push(reflection);sho
 const influence=j.bodies.get(shot.lifeId);if(influence){influence.lastTick=state.tick;influence.edges=shot.reflections.length;}
 return reflection;}
 /** Bind physical target contact to the later routed damage. No actor/weapon/position guessing. */
-export function prepareProjectileContact(state,payload){const record=own(state),body=projectileAtContact(state,payload),target=state.entities?.get(payload?.targetId);if(!record||!body||!target||!valid(payload.projectileVelocity)||!valid(payload.targetVelocity)||!valid(payload.pos)||!valid(payload.normal))return null;
+export function prepareProjectileContact(state,payload){const record=own(state),body=projectileAtContact(state,payload),target=state.entities?.get(payload?.targetId);if(!record||!body||!target||!finiteXZ(payload.projectileVelocity)||!finiteXZ(payload.targetVelocity)||!finiteXZ(payload.pos)||!finiteXZ(payload.normal))return null;
 const shot=shotFor(state,body),root=shot?.rootId&&journalFor(state).roots.get(shot.rootId);if(!shot||shot.invalid||!recent(root,state.tick)||!isHostile(state,target)||!same(payload.projectileVelocity,shot.expectedVelocity)||Object.keys(record.contacts).length>=32)return null;
 const targetLife=bodyLife(target,state),id=`projectile-contact:${shot.lifeId}:${targetLife.id}:${state.tick}`;if(record.contacts[id])return record.contacts[id];
-const radius=(body.radius||0)+(target.radius||0);if(distance(payload.pos,target.pos)>radius+.1)return null;
+const radius=(body.radius||0)+(target.radius||0);if(distXZ(payload.pos,target.pos)>radius+.1)return null;
 const contact={id,tick:state.tick,projectileId:body.id,projectileLife:shot.lifeId,targetId:target.id,targetLife:targetLife.id,rootId:root.id,point:point(payload.pos),normal:point(payload.normal),beforeA:point(payload.projectileVelocity),beforeB:point(payload.targetVelocity),aPos:point(body.pos),bPos:point(target.pos),aRef:{...bodyLife(body,state),entity:undefined},bRef:{...targetLife,entity:undefined},hostile:true,damage:null,death:null,emitted:false};
 record.contacts[id]=contact;
 addNode(journalFor(state),root,{kind:'contact',tick:contact.tick,sourceId:shot.id,sourceLife:shot.lifeId,targetId:contact.targetId,targetLife:contact.targetLife,pos:point(contact.point),normal:point(contact.normal),beforeA:point(contact.beforeA),beforeB:point(contact.beforeB)});
@@ -387,7 +386,7 @@ function publishConsequence(state,contact,bus){if(!contact.damage||contact.emitt
 if(!contact.death&&(contact.damage.hullDamage<.25*contact.bRef.hull))return null;
 const reflected=shot.reflections.at(-1),proof=reflected?.targets.find(t=>t.lifeId===contact.targetLife);
 if(reflected){if(contact.tick-reflected.tick>120||contact.tick-reflected.tick<0)return null;
-if(proof){const seconds=(contact.tick-reflected.tick)/60,predicted={x:proof.pos.x+proof.velocity.x*seconds,z:proof.pos.z+proof.velocity.z*seconds};if(distance(predicted,contact.bPos)>.25*proof.combinedRadius)return null;}}
+if(proof){const seconds=(contact.tick-reflected.tick)/60,predicted={x:proof.pos.x+proof.velocity.x*seconds,z:proof.pos.z+proof.velocity.z*seconds};if(distXZ(predicted,contact.bPos)>.25*proof.combinedRadius)return null;}}
 if(root.projectileOwnerId!=null&&(root.projectileOwnerId!==contact.targetId||root.projectileOwnerLife!==contact.targetLife||contact.tick-root.tick>120))return null;
 const edges=shot.reflections.length+1;if(edges>4||root.terminals.length>=8&&!root.terminals.includes(contact.targetLife))return null;
 if(!root.terminals.includes(contact.targetLife))root.terminals.push(contact.targetLife);

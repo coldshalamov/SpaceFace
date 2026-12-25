@@ -8,6 +8,7 @@
 // asteroid endpoints. stuntRecognition pays the 'clothesline' grade for the intercept.
 // The player supplies the rope; the world supplies the gate, the chase, and the pressure.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 352;
 export const trigger = deepFreeze({
@@ -69,13 +70,6 @@ function findGate(state, center) {
 }
 
 // Same contract as 344/350/351: resolving must not stamp the cast for despawn.
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 export const runtime = Object.freeze({
   fire(d, live, state) {
@@ -165,7 +159,7 @@ export const runtime = Object.freeze({
     const raidersAlive = d.aliveCount(live, 'raider') > 0;
 
     if (!runner) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'runner_down', { speak: true });
     }
 
@@ -177,7 +171,7 @@ export const runtime = Object.freeze({
         text: 'Press broke. That gap owes you one — I owe you two.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'runner_saved', { speak: true });
     }
 
@@ -187,13 +181,13 @@ export const runtime = Object.freeze({
       const dx = runner.pos.x - player.pos.x;
       const dz = runner.pos.z - player.pos.z;
       if (dx * dx + dz * dz > ESCAPE_RANGE_WU * ESCAPE_RANGE_WU) {
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'runner_escaped', { speak: true });
       }
     }
 
     if (now >= live.deadlineAt) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'press_over', { speak: false });
     }
   },

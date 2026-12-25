@@ -8,6 +8,7 @@
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { heavyHaulPace } from '../../data/lineProgression.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_STRING_COMPLETED = 'jobs13:wholeString:completed';
 
@@ -20,10 +21,6 @@ export const J13_STRING_TUNING = Object.freeze({
   wantsLineClass: 3,
   payoutCr: 5500,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const heistWholeString = {
   modes: ['flight'],
@@ -53,7 +50,7 @@ export const heistWholeString = {
 
     if (!this._spawned) {
       if (state.world.wholeStringHeistDone === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const string = this.helpers.spawnEntity({
@@ -96,7 +93,7 @@ export const heistWholeString = {
     string.pos.x += string.vel.x * dt;
     string.pos.z += string.vel.z * dt;
 
-    const offTrack = dist(string.pos, T.anchor);
+    const offTrack = distXZDefaulted(string.pos, T.anchor);
     if (!this._pursuitRaised && offTrack >= T.trackBreakWu) {
       this._pursuitRaised = true;
       if (string.data) string.data.trackLocked = false;

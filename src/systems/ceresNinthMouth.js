@@ -11,6 +11,8 @@ import { hullEnvelopeWu, proxyOuterRadiusWu } from '../data/collisionProxyManife
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { asteroidMass } from '../data/sectorPhysical.js';
 import { findClearSpawnPoint, markFieldRockAtRest } from './spawnClearance.js';
+import { distXZOrInfinity } from '../core/math.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 const ROLES = [...CUT.definitions.map(d => d.role), 'barge'];
 const ID = role => `${CUT.id}:${role}`;
@@ -31,8 +33,6 @@ const LINES = Object.freeze({
 const LOOSE_ROCK_MAX = 6;
 const runs = new WeakMap();
 const finite = n => typeof n === 'number' && Number.isFinite(n);
-const copy = value => JSON.parse(JSON.stringify(value));
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const speed = e => Math.hypot(e?.vel?.x ?? Infinity, e?.vel?.z ?? Infinity);
 const scratchPose = () => ({ pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, spin: 0 });
 
@@ -139,7 +139,7 @@ function sound(owner, text) {
   if (body(owner, 'receiver')) owner.bus.emit('comms:message', { sender: 'DESSA KROLL · NINTH MOUTH', channel: 'machine', text });
 }
 function near(owner, point, radius) {
-  return distance(owner.state.entities?.get(owner.state.playerId)?.pos, point) <= radius;
+  return distXZOrInfinity(owner.state.entities?.get(owner.state.playerId)?.pos, point) <= radius;
 }
 function admissionClear(s, spec) {
   const radius = Math.max(spec.radius || 0, hullEnvelopeWu(spec), spec.physicsBody?.collisionProxyManifest
@@ -148,7 +148,7 @@ function admissionClear(s, spec) {
     if (e.alive === false || e.data?.ninthMouthIdentity?.startsWith(`${CUT.id}:`) || !shouldSyncPhysicsBodyEntity(e)) continue;
     const other = Math.max(e.radius || 0, hullEnvelopeWu(e), e.physicsBody?.collisionProxyManifest
       ? proxyOuterRadiusWu(e.physicsBody.collisionProxyManifest, e) : 0);
-    if (!finite(radius) || !finite(other) || distance(e.pos, spec.pos) < radius + other + 12) return false;
+    if (!finite(radius) || !finite(other) || distXZOrInfinity(e.pos, spec.pos) < radius + other + 12) return false;
   }
   return true;
 }
@@ -186,7 +186,7 @@ function lampIssue(owner, index, unseat = false) {
   if (attached(owner.state, lamp)) return 'RELEASE LINE';
   if (unseat) return lamp.data.ninthMouthInstalled === true ? null : 'ALREADY LOOSE';
   if (lamp.data.ninthMouthInstalled) return 'SEATED';
-  if (distance(p.pos, LAMP_AT[index]) > def.seatRadius) return 'TOW · MARK';
+  if (distXZOrInfinity(p.pos, LAMP_AT[index]) > def.seatRadius) return 'TOW · MARK';
   if (speed(p) > def.maxSpeed || p.spin > def.maxSpin) return 'SETTLE FIRST';
   return null;
 }
@@ -195,7 +195,7 @@ function litCount(owner) {
   for (let i = 0; i < CUT.lamps.length; i++) {
     const e = body(owner, `lamp:${i}`);
     if (e?.data.ninthMouthInstalled === true && e.data.ninthMouthLight === true
-      && e.physicsBody?.dynamic === false && distance(e.pos, LAMP_AT[i]) <= CUT.lamps[i].seatRadius) n++;
+      && e.physicsBody?.dynamic === false && distXZOrInfinity(e.pos, LAMP_AT[i]) <= CUT.lamps[i].seatRadius) n++;
   }
   return n;
 }
@@ -209,7 +209,7 @@ export function ceresNinthMouthStatus(owner) {
     // of eight offscreen departures. General PL-25 traffic accounting is separate.
     rescuedBarges: r.rescue ? 1 : 0, awaitingBarges: !r.rescue && barge ? 1 : 0,
     board: receiver?.data.ninthMouthBoard || (r.rescue ? CUT.board.rescued : CUT.board.waiting),
-    lights, rockShifted: r.rockShifted, tag: r.tag ?? null, receipt: r.rescue ? copy(r.rescue) : null };
+    lights, rockShifted: r.rockShifted, tag: r.tag ?? null, receipt: r.rescue ? jsonClone(r.rescue) : null };
 }
 // Guidance reads the same bound original and fresh native pose as settlement.
 // Selecting a route changes only the radio/HUD focus, never the target, body or Line.
@@ -235,14 +235,14 @@ function routeGuidance(owner) {
   if (towing) r.guide = towing.data.ninthMouthRole;
   const explicit = originals.find(e => e.data.ninthMouthRole === r.guide);
   const closest = originals.filter(e => e.data.ninthMouthRole.startsWith('lamp:')
-    && !e.data.ninthMouthInstalled && distance(p.pos, e.pos) <= 100)
-    .sort((a,b) => distance(p.pos,a.pos) - distance(p.pos,b.pos))[0];
+    && !e.data.ninthMouthInstalled && distXZOrInfinity(p.pos, e.pos) <= 100)
+    .sort((a,b) => distXZOrInfinity(p.pos,a.pos) - distXZOrInfinity(p.pos,b.pos))[0];
   const e = towing || explicit || selected || closest || (!r.rescue && body(owner, 'barge'));
   const pose = nativePose(owner, e, rt.poseD);
   if (!e || !pose || e.playerOwned || e.data.playerOwned || e.data.controlLease) return null;
   const role = e.data.ninthMouthRole, isLamp = role.startsWith('lamp:'), index = isLamp ? Number(role.slice(5)) : -1;
   const def = isLamp ? CUT.lamps[index] : CUT.berth, target = isLamp ? LAMP_AT[index] : BERTH_AT;
-  const remaining = distance(pose.pos, target), velocity = speed(pose), linked = attached(s,e), ours = !!playerAttached(s,e);
+  const remaining = distXZOrInfinity(pose.pos, target), velocity = speed(pose), linked = attached(s,e), ours = !!playerAttached(s,e);
   const radius = isLamp ? def.seatRadius : def.radius;
   const label = isLamp ? `LAMP ${index+1} · ${def.label.toUpperCase()}` : 'BARGE';
   // Constant-velocity intercept is advice, never a predicted arrival receipt.
@@ -449,14 +449,14 @@ export function stepCeresNinthMouth(owner, dt) {
     sound(owner, LINES.ribs);
   }
   const rock = body(owner, 'fallen_rock'), rockPose = nativePose(owner, rock, rt.poseB);
-  if (rockPose && distance(rock.pos, ROCK_AT) > 8 && !r.rockShifted) {
+  if (rockPose && distXZOrInfinity(rock.pos, ROCK_AT) > 8 && !r.rockShifted) {
     r.rockShifted = true;
     sound(owner, LINES.wrong);
     releaseLooseRock(owner, rock.pos, r);
   }
   const ready = !r.rescue && pose && nativePose(owner, receiver, rt.poseC)
     && !barge.playerOwned && !barge.data.playerOwned && !barge.data.controlLease
-    && distance(pose.pos, BERTH_AT) <= CUT.berth.radius
+    && distXZOrInfinity(pose.pos, BERTH_AT) <= CUT.berth.radius
     && speed(pose) <= CUT.berth.maxSpeed && pose.spin <= CUT.berth.maxSpin && !attached(s, barge);
   rt.receivedDwell = ready ? rt.receivedDwell + Math.min(dt, 1 / 30) : 0;
   if (ready && rt.receivedDwell >= CUT.berth.dwellS) {
@@ -467,7 +467,7 @@ export function stepCeresNinthMouth(owner, dt) {
     rt.page = 'full';
     receiver.data.ninthMouthBoard = CUT.board.rescued;
     sound(owner, LINES.home);
-    if (record(owner) === r) owner.bus.emit('ceresNinthMouth:rescueCommitted', copy(r.rescue));
+    if (record(owner) === r) owner.bus.emit('ceresNinthMouth:rescueCommitted', jsonClone(r.rescue));
   }
   // The lip keeps the pilot's tag as a durable world mark. Kroll says nothing
   // for it; the receiver mast carries it.
@@ -483,7 +483,7 @@ export function stepCeresNinthMouth(owner, dt) {
   if (rt.accumulator >= .25) { rt.accumulator %= .25; publish(owner); }
 }
 
-export function serializeCeresNinthMouth(owner) { const r = record(owner); return r ? copy(r) : null; }
+export function serializeCeresNinthMouth(owner) { const r = record(owner); return r ? jsonClone(r) : null; }
 export function restoreCeresNinthMouth(owner, saved) {
   const rt = runs.get(owner);
   if (rt) { rt.bindings.clear(); rt.receivedDwell = 0; rt.lastTick = null; rt.offer = null; rt.signature = ''; }
@@ -508,6 +508,6 @@ export function restoreCeresNinthMouth(owner, saved) {
   if (q?.receiptId === RECEIPT && q.storyId === CUT.id && q.bargeIdentity === ID('barge')
     && q.receiverIdentity === ID('receiver') && q.count === 1 && q.committed === true
     && Number.isSafeInteger(q.tick) && q.tick >= 0 && finite(q.simTime) && q.simTime >= 0
-    && ['lamps_seated', 'lamps_unseated', 'unobserved'].includes(q.approach)) r.rescue = copy(q);
+    && ['lamps_seated', 'lamps_unseated', 'unobserved'].includes(q.approach)) r.rescue = jsonClone(q);
   r.tag = !!r.rescue && typeof saved.tag === 'string' && saved.tag.length > 0 && saved.tag.length <= 40 ? saved.tag : null;
 }

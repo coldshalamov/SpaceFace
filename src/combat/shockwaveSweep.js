@@ -19,6 +19,8 @@
 // deltaV falls with radius: light debris flies, close rocks visibly tumble, far and
 // heavy matter sways — the force decides the animation, not a die roll.
 
+import { clamp01Number, finite } from '../core/math.js';
+
 export const SHOCKWAVE_SWEEP_LAW = Object.freeze({
   // Front travel speed. A 150 WU concussion blast sweeps its full radius in ~0.5 s —
   // slow enough to read as a passing wave, fast enough to never outrun the eye's follow.
@@ -158,7 +160,7 @@ export function resolveSweepPass(sweep, entity, frontRadius) {
   );
   const surfaceDist = Math.max(0, dist - bodyRadius);
   const life = Math.pow(
-    clamp01(1 - surfaceDist / Math.max(1, sweep.maxRadius)),
+    clamp01Number(1 - surfaceDist / Math.max(1, sweep.maxRadius)),
     SHOCKWAVE_SWEEP_LAW.lifeCurve,
   );
   const deltaV = Math.min(
@@ -212,14 +214,6 @@ export function resolveSweepPass(sweep, entity, frontRadius) {
 function numericParity(value) {
   if (!Number.isFinite(value)) return 0;
   return Math.abs(Math.trunc(value)) % 2;
-}
-
-function clamp01(v) {
-  return Math.max(0, Math.min(1, v));
-}
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
 }
 
 function positive(v, fallback = 0) {

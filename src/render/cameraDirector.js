@@ -14,6 +14,7 @@ import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmiss
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { CERES_WORKFLEET_CONTRACT as CERES_WORKFLEET } from '../data/ceresWorkfleet.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { finiteOr, clampNumber } from '../core/math.js';
 
 // The combat zoom ceiling is defined in tabletopPolicy.js (the shared, Three-free
 // framing policy the sim-lane projector also reads) and re-exported here so the
@@ -159,21 +160,13 @@ const _entityLocalB = { x: 0, z: 0 };
 const _entityLocalThreat = { x: 0, z: 0 };
 const _gateMetricsByVisualRoot = new WeakMap();
 
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 /** Photo mode owns the look-at; pair/gate modes must not steal a store still. */
 export function photoModeHoldsDirector(state) {
   return !!(state && state.render && state.render.photoMode && state.render.photoMode.active);
 }
 
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
 function smoothstep01(value) {
-  const t = clamp(finiteOr(value, 0), 0, 1);
+  const t = clampNumber(finiteOr(value, 0), 0, 1);
   return t * t * (3 - 2 * t);
 }
 
@@ -396,9 +389,9 @@ export function frameTwoBodyLine(a, b, view = {}, out = null) {
   const maxZ = Math.max(pa.z + ar, pb.z + br);
   const focusX = (minX + maxX) * 0.5;
   const focusZ = (minZ + maxZ) * 0.5;
-  const fov = clamp(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
+  const fov = clampNumber(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
   const aspect = Math.max(0.25, finiteOr(view.aspect, DEFAULT_ASPECT));
-  const tilt = clamp(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
+  const tilt = clampNumber(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
   const tanHalfFov = Math.tan(fov * Math.PI / 360);
   const sinTilt = Math.sin(tilt);
   const cosTilt = Math.cos(tilt);
@@ -416,7 +409,7 @@ export function frameTwoBodyLine(a, b, view = {}, out = null) {
   result.focusZ = focusZ;
   result.requiredZoom = required;
   result.overflow = required > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9;
-  result.zoom = clamp(required, CAMERA_DIRECTOR_MIN_ZOOM, zoomMax);
+  result.zoom = clampNumber(required, CAMERA_DIRECTOR_MIN_ZOOM, zoomMax);
   return result;
 }
 
@@ -424,9 +417,9 @@ export function frameTwoBodyLine(a, b, view = {}, out = null) {
 export function projectBodyNdc(body, frame, view = {}) {
   const pos = readBodyXZ(body);
   if (!pos || !frame) return { x: Infinity, y: Infinity, depth: 0 };
-  const fov = clamp(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
+  const fov = clampNumber(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
   const aspect = Math.max(0.25, finiteOr(view.aspect, DEFAULT_ASPECT));
-  const tilt = clamp(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
+  const tilt = clampNumber(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
   const tanHalf = Math.tan(fov * Math.PI / 360);
   const radius = Math.max(0, finiteOr(body && body.radius, DEFAULT_RADIUS));
   const dx = pos.x - finiteOr(frame.focusX, 0);
@@ -471,7 +464,7 @@ function resolvePairPrediction(worldRate, player, target, playerX, playerZ, targ
   const tvz = finiteOr(target && target.vel && target.vel.z, 0);
   const relativeSpeed = Math.hypot(tvx - pvx, tvz - pvz);
   const horizonS = relativeSpeed >= CAMERA_DIRECTOR_PREDICT_MIN_REL_SPEED
-    ? CAMERA_DIRECTOR_PREDICT_S * clamp(finiteOr(worldRate, 1), 0, 1)
+    ? CAMERA_DIRECTOR_PREDICT_S * clampNumber(finiteOr(worldRate, 1), 0, 1)
     : 0;
   boundedPredictionOffset(player, horizonS, out.playerOffset);
   boundedPredictionOffset(target, horizonS, out.targetOffset);
@@ -575,14 +568,14 @@ export function resolveGateApproachTarget(state, player, activeGateId = null) {
   const distance = Math.hypot(gate.pos.x - player.pos.x, gate.pos.z - player.pos.z);
   // Acquire early enough to reveal the aperture before the oversized shell reaches the camera.
   // A modest hysteresis band prevents steering/avoidance corrections from chattering at the edge.
-  const acquireRange = clamp(metrics.apertureRadius * 2, 280, 520);
+  const acquireRange = clampNumber(metrics.apertureRadius * 2, 280, 520);
   const releaseRange = acquireRange * 1.18;
   const sameLease = activeGateId != null && String(activeGateId) === String(gate.id);
   if (distance > (sameLease ? releaseRange : acquireRange)) return null;
-  const zoomMax = clamp(metrics.apertureRadius * 3.4, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM, CAMERA_DIRECTOR_GATE_MAX_ZOOM);
-  const rangeT = clamp(distance / acquireRange, 0, 1);
-  const visualFloor = clamp(metrics.apertureRadius * (1.15 + rangeT * 0.48), 120, zoomMax);
-  const nearPlane = clamp(metrics.depthHalf * 0.9, 1, Math.min(160, visualFloor * 0.34));
+  const zoomMax = clampNumber(metrics.apertureRadius * 3.4, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM, CAMERA_DIRECTOR_GATE_MAX_ZOOM);
+  const rangeT = clampNumber(distance / acquireRange, 0, 1);
+  const visualFloor = clampNumber(metrics.apertureRadius * (1.15 + rangeT * 0.48), 120, zoomMax);
+  const nearPlane = clampNumber(metrics.depthHalf * 0.9, 1, Math.min(160, visualFloor * 0.34));
   return { gate, targetId: gate.id, metrics, distance, acquireRange, releaseRange, zoomMax, visualFloor, nearPlane };
 }
 
@@ -804,7 +797,7 @@ export function createCameraDirector() {
     // Every live producer names its kind; a kindless request takes the hero-beat row.
     const kind = typeof req.kind === 'string' && req.kind ? req.kind : 'heroBeat';
     const spec = CAMERA_LOOK_KINDS[kind] || null;
-    const priority = clamp(finiteOr(Number(req.priority), spec ? spec.priority : 1), 0, 3);
+    const priority = clampNumber(finiteOr(Number(req.priority), spec ? spec.priority : 1), 0, 3);
     const holdS = Math.max(0, finiteOr(Number(req.holdS), spec ? spec.holdS : 0.8));
     const returnS = Math.max(0, finiteOr(Number(req.returnS), spec ? spec.returnS : LOOK_FOLLOW_SETTLE_S));
     const zoomFactor = finiteOr(Number(req.zoomFactor), spec ? spec.zoomFactor : 0);
@@ -1135,7 +1128,7 @@ export function createCameraDirector() {
         }
       }
       const followZoom = finiteOr(view.followZoom, DEFAULT_ZOOM);
-      const frameDt = clamp(finiteOr(dt, 0), 0, 0.1);
+      const frameDt = clampNumber(finiteOr(dt, 0), 0, 0.1);
       if (!initialized) reset(followX, followZ, followZoom);
       clockS += frameDt;
 
@@ -1372,9 +1365,9 @@ export function createCameraDirector() {
       );
       if (lookRenderable && requestedMode === CameraDirectorMode.FOLLOW && lookActiveIdx >= 0) {
         const rec = lookSlots[lookActiveIdx];
-        const fov = clamp(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
+        const fov = clampNumber(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
         const aspect = Math.max(0.25, finiteOr(view.aspect, DEFAULT_ASPECT));
-        const tilt = clamp(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
+        const tilt = clampNumber(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
         const tanHalfFov = Math.tan(fov * Math.PI / 360);
         const sinTilt = Math.sin(tilt);
         const cosTilt = Math.cos(tilt);
@@ -1396,7 +1389,7 @@ export function createCameraDirector() {
           const { pos, screenX, focusZOffset, distance } = rec.subjectRef;
           globalToFrame(pos, frameOrigin, lookB);
           // The chase camera looks down +Z, so screen-right is world -X.
-          desiredZoom = clamp(distance * Math.tan(DEFAULT_FOV * Math.PI / 360) / tanHalfFov,
+          desiredZoom = clampNumber(distance * Math.tan(DEFAULT_FOV * Math.PI / 360) / tanHalfFov,
             CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_GATE_MAX_ZOOM);
           const depth = desiredZoom - focusZOffset * cosTilt;
           desiredX = lookB.x + (2 * screenX - 1) * depth * tanHalfFov * aspect;
@@ -1420,13 +1413,13 @@ export function createCameraDirector() {
               player, subject, desiredX, desiredZ, tanHalfFov, aspect, sinTilt, cosTilt,
               frameOrigin, CAMERA_DIRECTOR_SAFE_NDC, null,
             );
-            desiredZoom = clamp(required, CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
+            desiredZoom = clampNumber(required, CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
             lookTargetId = rec.subjectId != null ? rec.subjectId
               : (subject.id != null ? subject.id : null);
           } else {
             // No resolvable subject (e.g. a null-subject break beat): widen by the
             // kind's authored factor over the follow frame, then return.
-            desiredZoom = clamp(followZoom * (1 + rec.zoomFactor), CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
+            desiredZoom = clampNumber(followZoom * (1 + rec.zoomFactor), CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
             required = desiredZoom;
             lookTargetId = rec.subjectId;
           }
@@ -1455,7 +1448,7 @@ export function createCameraDirector() {
         output.mode = CameraDirectorMode.LOOK;
         output.focusX = poseX;
         output.focusZ = poseZ;
-        output.zoom = clamp(poseZoom, CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_GATE_MAX_ZOOM);
+        output.zoom = clampNumber(poseZoom, CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_GATE_MAX_ZOOM);
         output.targetId = lookTargetId;
         output.requiredZoom = required;
         output.overflow = required > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9;
@@ -1472,9 +1465,9 @@ export function createCameraDirector() {
       if (requestedMode === CameraDirectorMode.INDUSTRIAL && playerValid && work) {
         const same = output.mode === CameraDirectorMode.INDUSTRIAL && output.targetId === targetId && !workChanged;
         if (!same) beginTransition();
-        const fov = clamp(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
+        const fov = clampNumber(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
         const aspect = Math.max(0.25, finiteOr(view.aspect, DEFAULT_ASPECT));
-        const tilt = clamp(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
+        const tilt = clampNumber(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
         const tanHalf = Math.tan(fov * Math.PI / 360), sinTilt = Math.sin(tilt), cosTilt = Math.cos(tilt);
         const px = Number.isFinite(view.playerLocalX) ? view.playerLocalX : player.pos.x - frameOrigin.x;
         const pz = Number.isFinite(view.playerLocalZ) ? view.playerLocalZ : player.pos.z - frameOrigin.z;
@@ -1551,7 +1544,7 @@ export function createCameraDirector() {
           }
         }
         const impossible = required > CAMERA_DIRECTOR_ENGINE_MAX_ZOOM;
-        const desiredZoom = clamp(Math.max(followZoom, required), CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
+        const desiredZoom = clampNumber(Math.max(followZoom, required), CAMERA_DIRECTOR_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
         transitionElapsed = Math.min(INDUSTRIAL_EASE_S, transitionElapsed + frameDt);
         const ease = smoothstep01(transitionElapsed / INDUSTRIAL_EASE_S);
         const alpha = 1 - Math.exp(-frameDt / INDUSTRIAL_EASE_S);
@@ -1562,14 +1555,14 @@ export function createCameraDirector() {
         // remote point. The normal target cue remains honest when the work point cannot fit.
         const safeTan = safeNdc * tanHalf, depth = Math.max(0, zoom - pr);
         const maxDz = Math.max(0, (safeTan * depth - pr) / (sinTilt + safeTan * cosTilt));
-        fz = clamp(fz, pz - maxDz, pz + maxDz);
+        fz = clampNumber(fz, pz - maxDz, pz + maxDz);
         const remain = Math.max(0, depth - cosTilt * Math.abs(fz - pz));
         const maxDx = Math.max(0, safeTan * aspect * remain - pr);
-        fx = clamp(fx, px - maxDx, px + maxDx);
+        fx = clampNumber(fx, px - maxDx, px + maxDx);
         output.mode = CameraDirectorMode.INDUSTRIAL; output.targetId = targetId;
         output.focusX = fx; output.focusZ = fz;
         // A wider pre-existing view eases down; acquiring a work target never cuts it to 330.
-        output.zoom = clamp(zoom, CAMERA_DIRECTOR_MIN_ZOOM, Math.max(CAMERA_DIRECTOR_ENGINE_MAX_ZOOM, transitionStartZoom));
+        output.zoom = clampNumber(zoom, CAMERA_DIRECTOR_MIN_ZOOM, Math.max(CAMERA_DIRECTOR_ENGINE_MAX_ZOOM, transitionStartZoom));
         output.requiredZoom = Math.min(CAMERA_DIRECTOR_ENGINE_MAX_ZOOM, Math.max(followZoom, required));
         output.overflow = impossible; output.preferredBandExceeded = output.zoom > CAMERA_DIRECTOR_MAX_ZOOM;
         output.nearPlane = 1; output.gateBoundsRadius = 0; output.gateApertureRadius = 0;
@@ -1580,9 +1573,9 @@ export function createCameraDirector() {
         const wasSameGate = output.mode === CameraDirectorMode.GATE_APPROACH && output.targetId === targetId;
         if (!wasSameGate) beginTransition();
 
-        const fov = clamp(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
+        const fov = clampNumber(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
         const aspect = Math.max(0.25, finiteOr(view.aspect, DEFAULT_ASPECT));
-        const tilt = clamp(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
+        const tilt = clampNumber(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
         const tanHalfFov = Math.tan(fov * Math.PI / 360);
         const sinTilt = Math.sin(tilt);
         const cosTilt = Math.cos(tilt);
@@ -1597,7 +1590,7 @@ export function createCameraDirector() {
         const focusWeight = 0.45;
         const desiredX = pLx + (tLx - pLx) * focusWeight;
         const desiredZ = pLz + (tLz - pLz) * focusWeight;
-        const apertureMarkerRadius = Math.ceil(clamp(gateApproach.metrics.apertureRadius * 0.08, 8, 24));
+        const apertureMarkerRadius = Math.ceil(clampNumber(gateApproach.metrics.apertureRadius * 0.08, 8, 24));
         const pointRequired = Math.max(
           requiredZoomForLocal(
             pLx, pLz, entityRadius(player), desiredX, desiredZ,
@@ -1613,7 +1606,7 @@ export function createCameraDirector() {
           tanHalfFov, aspect, sinTilt, cosTilt, frameOrigin,
         );
         const desiredRequired = Math.max(pointRequired, threatRequired, gateApproach.visualFloor);
-        const desiredZoom = clamp(desiredRequired, CAMERA_DIRECTOR_MIN_ZOOM, gateApproach.zoomMax);
+        const desiredZoom = clampNumber(desiredRequired, CAMERA_DIRECTOR_MIN_ZOOM, gateApproach.zoomMax);
         const desiredNear = Math.min(gateApproach.nearPlane, desiredZoom * 0.34);
         const impossible = desiredRequired > gateApproach.zoomMax + 1e-9;
 
@@ -1642,12 +1635,12 @@ export function createCameraDirector() {
         // Unlike combat framing, approach acquisition may reveal context over the authored 0.35 s
         // ease instead of snapping immediately to the final fit. The gate is acquired early enough
         // that this transition completes before the shell reaches the camera.
-        output.zoom = clamp(candidateZoom, CAMERA_DIRECTOR_MIN_ZOOM, gateApproach.zoomMax);
+        output.zoom = clampNumber(candidateZoom, CAMERA_DIRECTOR_MIN_ZOOM, gateApproach.zoomMax);
         output.targetId = targetId;
         output.overflow = impossible;
         output.preferredBandExceeded = output.zoom > CAMERA_DIRECTOR_MAX_ZOOM + 1e-9;
         output.requiredZoom = desiredRequired;
-        output.nearPlane = clamp(candidateNear, 1, 160);
+        output.nearPlane = clampNumber(candidateNear, 1, 160);
         output.gateBoundsRadius = gateApproach.metrics.boundsRadius;
         output.gateApertureRadius = gateApproach.metrics.apertureRadius;
         output.predictiveHorizonS = 0;
@@ -1663,9 +1656,9 @@ export function createCameraDirector() {
           && output.targetId === targetId;
         if (!wasSamePair) beginTransition();
 
-        const fov = clamp(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
+        const fov = clampNumber(finiteOr(view.fov, DEFAULT_FOV), 10, 140);
         const aspect = Math.max(0.25, finiteOr(view.aspect, DEFAULT_ASPECT));
-        const tilt = clamp(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
+        const tilt = clampNumber(finiteOr(view.tiltDeg, DEFAULT_TILT_DEG), 1, 89) * Math.PI / 180;
         const tanHalfFov = Math.tan(fov * Math.PI / 360);
         const sinTilt = Math.sin(tilt);
         const cosTilt = Math.cos(tilt);
@@ -1806,13 +1799,13 @@ export function createCameraDirector() {
           const ease = smoothstep01(transitionElapsed / CAMERA_DIRECTOR_EASE_S);
           candidateX = transitionStartX + (desiredX - transitionStartX) * ease;
           candidateZ = transitionStartZ + (desiredZ - transitionStartZ) * ease;
-          const desiredZoom = clamp(desiredRequired, CAMERA_DIRECTOR_MIN_ZOOM, pairZoomMax);
+          const desiredZoom = clampNumber(desiredRequired, CAMERA_DIRECTOR_MIN_ZOOM, pairZoomMax);
           candidateZoom = transitionStartZoom + (desiredZoom - transitionStartZoom) * ease;
         } else {
           const followAlpha = 1 - Math.exp(-frameDt / CAMERA_DIRECTOR_EASE_S);
           candidateX = output.focusX + (desiredX - output.focusX) * followAlpha;
           candidateZ = output.focusZ + (desiredZ - output.focusZ) * followAlpha;
-          candidateZoom = output.zoom + (clamp(desiredRequired, CAMERA_DIRECTOR_MIN_ZOOM, pairZoomMax) - output.zoom) * followAlpha;
+          candidateZoom = output.zoom + (clampNumber(desiredRequired, CAMERA_DIRECTOR_MIN_ZOOM, pairZoomMax) - output.zoom) * followAlpha;
         }
 
         let required = pairOnlyZoom
@@ -1888,7 +1881,7 @@ export function createCameraDirector() {
           : requestedMode === CameraDirectorMode.TWO_BODY
             ? Math.max(pairZoomMax, output.zoom)
             : pairZoomMax;
-        output.zoom = clamp(appliedZoom, CAMERA_DIRECTOR_MIN_ZOOM, transitionZoomMax);
+        output.zoom = clampNumber(appliedZoom, CAMERA_DIRECTOR_MIN_ZOOM, transitionZoomMax);
         if (requestedMode === CameraDirectorMode.TETHER_PAIR) {
           // An overlong rope cannot fit both ends below the zoom ceiling. Acquisition
           // can also move focus faster than zoom opens. Constrain only that unfitted
@@ -1898,11 +1891,11 @@ export function createCameraDirector() {
           const safeDepth = Math.max(0, output.zoom - playerRadius);
           const maxDz = Math.max(0, (safeTan * safeDepth - playerRadius)
             / (sinTilt + safeTan * cosTilt));
-          output.focusZ = clamp(output.focusZ, pLz - maxDz, pLz + maxDz);
+          output.focusZ = clampNumber(output.focusZ, pLz - maxDz, pLz + maxDz);
           const remainingDepth = Math.max(0,
             safeDepth - cosTilt * Math.abs(output.focusZ - pLz));
           const maxDx = Math.max(0, safeTan * aspect * remainingDepth - playerRadius);
-          output.focusX = clamp(output.focusX, pLx - maxDx, pLx + maxDx);
+          output.focusX = clampNumber(output.focusX, pLx - maxDx, pLx + maxDx);
         }
         output.targetId = targetId;
         output.overflow = impossible;
@@ -1933,7 +1926,7 @@ export function createCameraDirector() {
           : CameraDirectorMode.RECOVER;
         output.focusX = transitionStartX + (followX - transitionStartX) * ease;
         output.focusZ = transitionStartZ + (followZ - transitionStartZ) * ease;
-        output.zoom = clamp(
+        output.zoom = clampNumber(
           transitionStartZoom + (followZoom - transitionStartZoom) * ease,
           FOLLOW_MIN_ZOOM,
           CAMERA_DIRECTOR_GATE_MAX_ZOOM,
@@ -1955,7 +1948,7 @@ export function createCameraDirector() {
       output.mode = CameraDirectorMode.FOLLOW;
       output.focusX = followX;
       output.focusZ = followZ;
-      output.zoom = clamp(followZoom, FOLLOW_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
+      output.zoom = clampNumber(followZoom, FOLLOW_MIN_ZOOM, CAMERA_DIRECTOR_ENGINE_MAX_ZOOM);
       output.targetId = null;
       output.overflow = false;
       output.preferredBandExceeded = false;

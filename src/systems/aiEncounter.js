@@ -8,6 +8,7 @@ import { indexedShipLikeScan, entityIndexVersion, entityIndexLaneVersion } from 
 import { ENCOUNTER_COMMAND_RING_CAPACITY } from './aiPorts.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { clearanceFootprint } from './swarmSafety.js';
+import { safeEmit } from '../core/eventBus.js';
 
 
 /** Quiet latch: skips shipLike reinforcement-author scans when no unrecalled
@@ -341,13 +342,13 @@ export const aiEncounter = {
         encounter.commands.splice(0, encounter.commands.length - ENCOUNTER_COMMAND_RING_CAPACITY);
       }
       ai._calledReinforcements = true;
-      emit(this.bus, 'ai:encounterCommand', command);
-      emit(this.bus, 'alert', {
+      safeEmit(this.bus, 'ai:encounterCommand', command);
+      safeEmit(this.bus, 'alert', {
         key: 'reinforcements', sev: 'danger',
         text: `${data.name || 'ENEMY CAPITAL'} CALLING REINFORCEMENTS`, ttl: 3,
       });
-      emit(this.bus, 'toast', { text: 'Hostile screen ships inbound!', kind: 'danger', ttl: 3 });
-      emit(this.bus, 'audio:cue', { id: 'ui_alert' });
+      safeEmit(this.bus, 'toast', { text: 'Hostile screen ships inbound!', kind: 'danger', ttl: 3 });
+      safeEmit(this.bus, 'audio:cue', { id: 'ui_alert' });
     }
   },
 
@@ -356,19 +357,19 @@ export const aiEncounter = {
     if (command.type === 'phase') {
       owner.phase = String(command.phase || 'unknown');
       pushCapped(owner.phaseHistory, { seq: command.seq, tick: command.tick, phase: owner.phase });
-      emit(this.bus, 'ai:encounterPhase', { seq: command.seq, tick: command.tick, phase: owner.phase });
+      safeEmit(this.bus, 'ai:encounterPhase', { seq: command.seq, tick: command.tick, phase: owner.phase });
       return;
     }
     if (command.type === 'order_retreat') {
       const record = { seq: command.seq, tick: command.tick, reason: String(command.reason || 'unspecified') };
       pushCapped(owner.retreatOrders, record);
-      emit(this.bus, 'ai:encounterRetreat', record);
+      safeEmit(this.bus, 'ai:encounterRetreat', record);
       return;
     }
     if (command.type === 'narrative_beat') {
       const record = { seq: command.seq, tick: command.tick, beatIndex: Math.max(0, finiteInt(command.beatIndex)) };
       pushCapped(owner.narrativeBeats, record);
-      emit(this.bus, 'ai:encounterNarrativeBeat', record);
+      safeEmit(this.bus, 'ai:encounterNarrativeBeat', record);
       return;
     }
     if (command.type === 'request_reinforcement') {
@@ -384,7 +385,7 @@ export const aiEncounter = {
       pos: { x: finite(pos?.x), z: finite(pos?.z) },
     };
     pushCapped(owner.spawned, record);
-    emit(this.bus, 'ai:reinforcementSpawned', record);
+    safeEmit(this.bus, 'ai:reinforcementSpawned', record);
   },
 
   _scheduleReinforcement(command, owner, state) {
@@ -400,7 +401,7 @@ export const aiEncounter = {
           budgetRemaining: command.budgetRemaining,
         };
         pushCapped(owner.scheduled, record);
-        emit(this.bus, 'ai:reinforcementScheduled', { ...record, entityId: callerId });
+        safeEmit(this.bus, 'ai:reinforcementScheduled', { ...record, entityId: callerId });
       });
       if (!ids) return reject(owner, command, 'screen_unavailable');
       for (const id of ids) {
@@ -469,7 +470,7 @@ export const aiEncounter = {
       budgetRemaining: Math.max(0, finiteInt(command.budgetRemaining)),
       callerId: command.callerId == null ? null : command.callerId,
     });
-    emit(this.bus, 'ai:reinforcementScheduled', {
+    safeEmit(this.bus, 'ai:reinforcementScheduled', {
       seq: command.seq,
       tick: command.tick,
       packageId: pkg.id,
@@ -627,7 +628,7 @@ export const aiEncounter = {
       // takes the one-voice floor through voiceArbiter. The "Reinforcements have arrived."
       // toast that used to ride beside it spoke the same fact in a second voice;
       // `ai:reinforcementSpawned` above is the log record for anything else that wants it.
-      emit(this.bus, 'alert', {
+      safeEmit(this.bus, 'alert', {
         key: `reinforcements_arrived_${pending.commandSeq}`,
         sev: 'warn',
         text: 'REINFORCEMENTS ON FIELD',
@@ -827,7 +828,7 @@ function cancelReinforcement(helpers, owner, pending, reason, state, bus) {
     tick: finiteInt(state && state.tick),
     reason: String(reason),
   });
-  emit(bus, 'ai:reinforcementCancelled', {
+  safeEmit(bus, 'ai:reinforcementCancelled', {
     seq: pending.commandSeq,
     tick: finiteInt(state && state.tick),
     packageId: pending.packageId,
@@ -857,10 +858,6 @@ function reject(owner, command, reason) {
 function pushCapped(list, value) {
   list.push(value);
   while (list.length > HISTORY_CAPACITY) list.shift();
-}
-
-function emit(bus, event, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(event, payload);
 }
 
 function unitHash(...args) {

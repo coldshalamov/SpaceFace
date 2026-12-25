@@ -1,3 +1,5 @@
+import { distXZ } from '../../core/math.js';
+
 /** Pure bounded machinery plans. Only runtime.js submits them to physicsAuthority. */
 export const EXPEDITION_CHOREOGRAPHY = Object.freeze({
   maxStepS: 0.1,
@@ -13,7 +15,6 @@ export const EXPEDITION_CHOREOGRAPHY = Object.freeze({
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
 const vec = (v) => ({ x: Number.isFinite(v?.x) ? v.x : 0, z: Number.isFinite(v?.z) ? v.z : 0 });
-const pointDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /**
  * Quiet windows never shrink below eight seconds, even at maximum pressure.
@@ -81,9 +82,9 @@ export function distanceToPolyline(position, points) {
     const a = points[i - 1], b = points[i];
     const dx = b.x - a.x, dz = b.z - a.z, den = dx * dx + dz * dz;
     const t = den > 0 ? clamp(((position.x - a.x) * dx + (position.z - a.z) * dz) / den, 0, 1) : 0;
-    best = Math.min(best, pointDistance(position, { x: a.x + t * dx, z: a.z + t * dz }));
+    best = Math.min(best, distXZ(position, { x: a.x + t * dx, z: a.z + t * dz }));
   }
-  return points.length === 1 ? pointDistance(position, points[0]) : best;
+  return points.length === 1 ? distXZ(position, points[0]) : best;
 }
 
 /** Mass-scaled impulse with a delta-v budget. Does not write entity motion. */

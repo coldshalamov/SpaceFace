@@ -1,4 +1,4 @@
-import { numberOr as finite } from '../../core/math.js';
+import { numberOr as finite, clampNumber } from '../../core/math.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { MODULES, MODULE_BY_ID } from '../../data/modules.js';
 import { TECH_NODES } from '../../data/tech.js';
@@ -82,10 +82,6 @@ function shortestNodeForModule(moduleId) {
   return best;
 }
 
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
 function round1(value) {
   return Math.round(finite(value, 0) * 10) / 10;
 }
@@ -129,7 +125,7 @@ export function conditionFromEntity(entity) {
     };
   }
   const hullMax = Math.max(0, finite(entity.hullMax, 0));
-  const hullNow = clamp(finite(entity.hull, 0), 0, hullMax);
+  const hullNow = clampNumber(finite(entity.hull, 0), 0, hullMax);
   const ratio = hullMax > 0 ? hullNow / hullMax : 0;
   let verb = 'WRECKED';
   if (ratio >= 0.95) verb = 'SOUND';
@@ -437,7 +433,7 @@ export function scarCalloutsForHull({ shipId, livingHull, simTime }) {
     : '';
   const record = normalizeLivingHull(livingHull, simTime);
   const rows = [];
-  const killTally = clamp(Math.floor(finite(record.killTally, 0)), 0, LIVING_HULL_KILL_TALLY_MAX);
+  const killTally = clampNumber(Math.floor(finite(record.killTally, 0)), 0, LIVING_HULL_KILL_TALLY_MAX);
   if (killTally > 0) {
     rows.push({
       id: 'kills',
@@ -450,7 +446,7 @@ export function scarCalloutsForHull({ shipId, livingHull, simTime }) {
         : `${killTally} confirmed kills painted on the nose.${approxSuffix}`,
     });
   }
-  const weldCount = clamp(Math.floor(finite(record.repairPatches, 0)), 0, LIVING_HULL_REPAIR_PATCH_MAX);
+  const weldCount = clampNumber(Math.floor(finite(record.repairPatches, 0)), 0, LIVING_HULL_REPAIR_PATCH_MAX);
   for (let i = 0; i < weldCount; i += 1) {
     rows.push({
       id: `weld:${i}`,
@@ -461,7 +457,7 @@ export function scarCalloutsForHull({ shipId, livingHull, simTime }) {
       why: `A heavy repair left this plate.${approxSuffix}`,
     });
   }
-  const scorchCount = clamp(Math.floor(finite(record.heatScorch, 0)), 0, LIVING_HULL_HEAT_SCORCH_MAX);
+  const scorchCount = clampNumber(Math.floor(finite(record.heatScorch, 0)), 0, LIVING_HULL_HEAT_SCORCH_MAX);
   for (let i = 0; i < scorchCount; i += 1) {
     rows.push({
       id: `scorch:${i}`,

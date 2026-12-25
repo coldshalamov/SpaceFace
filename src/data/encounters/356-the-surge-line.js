@@ -10,6 +10,7 @@
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { WEATHER_VOLUMES, weatherPhase, pointInsideWeatherVolume } from '../environmentalMachinery.js';
 import { setEntityDoctrine } from '../../ai/doctrine.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 356;
 export const trigger = deepFreeze({
@@ -43,14 +44,6 @@ const CATCHER_LATERAL_WU = 46;
 const EXIT_LINE_WU = 520;           // riding past this counts as clearing the lane
 const RIDE_DEADLINE_S = 160;
 const SITE_DRIFT_WU = 900;
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 function setCatchersHold(catchers, exitPoint, courierId, encounterId) {
   for (const c of catchers) {
@@ -220,7 +213,7 @@ export const runtime = Object.freeze({
     }
 
     if (!courier) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'rider_down', { speak: true });
     }
 
@@ -232,7 +225,7 @@ export const runtime = Object.freeze({
         text: 'Lane\u2019s clear. The wave owes you \u2014 next surge is free freight.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'line_held', { speak: true });
     }
 
@@ -240,13 +233,13 @@ export const runtime = Object.freeze({
     if (courier.pos) {
       const along = (courier.pos.x - lane.x) * lane.dx + (courier.pos.z - lane.z) * lane.dz;
       if (along >= EXIT_LINE_WU) {
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'rode_the_surge', { speak: true });
       }
     }
 
     if (now >= live.deadlineAt) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'storm_passed', { speak: false });
     }
   },

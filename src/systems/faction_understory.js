@@ -73,6 +73,7 @@ import { hullEnvelopeWu, proxyOuterRadiusWu, COLLISION_PROXY_MANIFESTS } from '.
 import { modelTruthProxyManifest } from '../data/modelTruth.js';
 import { shouldSyncPhysicsBodyEntity, substanceFor } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
+import { distSqXZ } from '../core/math.js';
 
 const FACTION_ID = 'faction_understory';
 const EDIBLE = new Set(UNDERSTORY_GARDENS.edibleTypes);
@@ -86,8 +87,6 @@ const GENERIC_MEAL_FOREIGN_KEYS = Object.freeze(['persistenceOwner', 'runtimeOwn
   'protected', 'durable', 'anchored', 'living', 'playerOwned', 'persistent', 'claimable',
   'markerId', 'physicalCustodyOnly', 'orchardId', 'alienSiteId', 'arenaShardOf', 'reefMineId', 'reefMine',
   'originId', 'destinationId', 'originStationId', 'destStationId', 'cargoIdentity', 'ownership']);
-
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 
 // Normalization helpers — every record field is coerced, never trusted.
 const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(Number(v)) ? Number(v) : 0));
@@ -913,7 +912,7 @@ export const understoryGardens = {
         COLLISION_PROXY_MANIFESTS[body.data?.collisionProxy], modelTruthProxyManifest(body)]) {
         if (manifest) radius = Math.max(radius, proxyOuterRadiusWu(manifest, body));
       }
-      if (!Number.isFinite(radius) || dist2(body.pos, pos) <= (coreRadius + radius) ** 2) {
+      if (!Number.isFinite(radius) || distSqXZ(body.pos, pos) <= (coreRadius + radius) ** 2) {
         if (!this._receiverClearanceWait) this.bus.emit('comms:log', { speaker: 'The Understory',
           text: 'The receiving bed is occupied. Move clear of the old hull footprint; no delivered material is consumed while it waits for space.' });
         this._receiverClearanceWait = true;
@@ -972,7 +971,7 @@ export const understoryGardens = {
     for (const prey of this.state.entityList) {
       if (!this._playerFed(prey) || !(this._feedMassAvailable(prey) > 0)) continue;
       const reach = mouth + (Number(prey.radius) || 0);
-      if (dist2(prey.pos, pos) > reach * reach) continue;
+      if (distSqXZ(prey.pos, pos) > reach * reach) continue;
       if (!this._receiverSiteClear(pos, prey)) return null;
       // A real admissible load, not time/re-entry, regrows the old rooted site. No starting biomass subsidy.
       const garden = spawnGarden(this.state, this.helpers, { ...pos, sectorId: UNDERSTORY_RECEIVER.sectorId,
@@ -1095,7 +1094,7 @@ export const understoryGardens = {
       // This authored intake accepts deliveries, not ambient drift that could fill it before Rook.
       if (e.data.authoredUnderstoryReceiver === true && !byPlayer) continue;
       const reach = gardenGrowthRadius(e) * UNDERSTORY_GARDENS.absorbPadding + (Number(prey.radius) || 0);
-      if (dist2(prey.pos, e.pos) > reach * reach) continue;
+      if (distSqXZ(prey.pos, e.pos) > reach * reach) continue;
       const fedMass = this._consumeMaterial(prey, e);
       if (!(Number.isFinite(fedMass) && fedMass > 0)) continue;
       const gained = fedMass * UNDERSTORY_GARDENS.digestionYield;
@@ -1194,7 +1193,7 @@ export const understoryGardens = {
       if (e.data?.role !== 'gardener-skiff' && e.data?.shipRole !== 'gardener-skiff') continue;
       let best = null, bestD2 = Infinity;
       for (const g of gardens) {
-        const d2 = dist2(e.pos, g.pos);
+        const d2 = distSqXZ(e.pos, g.pos);
         if (d2 < bestD2) { bestD2 = d2; best = g; }
       }
       if (!best) continue;
@@ -1780,7 +1779,7 @@ export const understoryGardens = {
     if (!pos) return;
     for (const g of gardenEntities(state)) {
       const reach = UNDERSTORY_QUIET.watchRadius + (Number(g.radius) || 0);
-      if (dist2(pos, g.pos) <= reach * reach) {
+      if (distSqXZ(pos, g.pos) <= reach * reach) {
         this._raiseNotice(state, u, UNDERSTORY_QUIET.killNearGarden, 'watched_kill');
         return;
       }
@@ -2004,7 +2003,7 @@ export const understoryGardens = {
     if (!garden || !normalizePlayerGardenGrowth(garden.data.gardenFirstPlayerGrowth, UNDERSTORY_RECEIVER.gardenId)
       || !Number.isFinite(pilot.pos?.x) || !Number.isFinite(pilot.pos?.z)
       || !Number.isFinite(garden.pos?.x) || !Number.isFinite(garden.pos?.z)
-      || dist2(pilot.pos, garden.pos) > 800 * 800) return;
+      || distSqXZ(pilot.pos, garden.pos) > 800 * 800) return;
     const outcome = {
       carrier_down: 'The carrier is down — one hull, not the whole Reach.',
       carrier_gutted: 'Its own Wasps through the couplings; the carrier is down.',

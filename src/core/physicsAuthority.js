@@ -4,7 +4,7 @@
 // physics system should consume those commands and mutate body/entity motion. WeakMaps keep transient
 // commands and measured telemetry out of saves, replays, and renderer-facing entity graphs.
 
-import { finite, positive } from './math.js';
+import { finite, positive, clampNumber } from './math.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { rockSubstanceFor } from '../data/rockSubstances.js';
 import { PLAYER_EXTERNAL_RESPONSE, isAnchoredPhysicalBody } from './physicalResponse.js';
@@ -640,9 +640,9 @@ function buildNormalizedPhysicsBody(entity) {
   const contact = normalizeContactOverride(authored.contact);
   if (contact) body.contact = contact;
   else delete body.contact;
-  if (Number.isFinite(authored.impactDamageScale)) body.impactDamageScale = clamp(authored.impactDamageScale, 0, 8);
+  if (Number.isFinite(authored.impactDamageScale)) body.impactDamageScale = clampNumber(authored.impactDamageScale, 0, 8);
   else delete body.impactDamageScale;
-  if (Number.isFinite(authored.fieldResponseMult)) body.fieldResponseMult = clamp(authored.fieldResponseMult, 0, 8);
+  if (Number.isFinite(authored.fieldResponseMult)) body.fieldResponseMult = clampNumber(authored.fieldResponseMult, 0, 8);
   else delete body.fieldResponseMult;
   return body;
 }
@@ -744,7 +744,7 @@ export function measureThrusterAuthority(entity) {
   let forward = 0, reverse = 0, strafe = 0, yaw = 0;
   let forwardMax = 0, reverseMax = 0, strafeMax = 0, yawMax = 0;
   for (const thruster of body.thrusters) {
-    const health = clamp(finite(thruster.health, 1), 0, 1);
+    const health = clampNumber(finite(thruster.health, 1), 0, 1);
     forward += health * thruster.forward; forwardMax += thruster.forward;
     reverse += health * thruster.reverse; reverseMax += thruster.reverse;
     strafe += health * thruster.strafe; strafeMax += thruster.strafe;
@@ -769,7 +769,7 @@ export function setThrusterHealth(entity, thrusterId, health) {
   if (!thruster) return null;
   const entry = TELEMETRY.get(entity);
   if (entry && entry.lazy === true) materializeLazyTelemetry(entity, entry);
-  thruster.health = clamp(finite(health, thruster.health), 0, 1);
+  thruster.health = clampNumber(finite(health, thruster.health), 0, 1);
   body.revision++;
   return { id: thruster.id, health: thruster.health, authority: measureThrusterAuthority(entity) };
 }
@@ -831,9 +831,9 @@ function normalizedContactFor(contact, revision) {
 function normalizeContactOverride(contact) {
   if (!contact || typeof contact !== 'object') return null;
   const out = {};
-  if (contact.friction != null) out.friction = clamp(finite(contact.friction), 0, 1);
-  if (contact.restitution != null) out.restitution = clamp(finite(contact.restitution), 0, 1);
-  if (contact.angularDamping != null) out.angularDamping = clamp(finite(contact.angularDamping), 0, 8);
+  if (contact.friction != null) out.friction = clampNumber(finite(contact.friction), 0, 1);
+  if (contact.restitution != null) out.restitution = clampNumber(finite(contact.restitution), 0, 1);
+  if (contact.angularDamping != null) out.angularDamping = clampNumber(finite(contact.angularDamping), 0, 8);
   if (contact.restitutionCombine === 'min' || contact.restitutionCombine === 'average'
     || contact.restitutionCombine === 'max') {
     out.restitutionCombine = contact.restitutionCombine;
@@ -860,8 +860,8 @@ export function normalizePhysicsBodyResponse(response = {}) {
 function normalizePhysicsBodyResponseInto(out, response = {}) {
   const min = PHYSICS_BODY_RESPONSE_LIMITS.minScale;
   const max = PHYSICS_BODY_RESPONSE_LIMITS.maxScale;
-  const massScale = clamp(positive(response.massScale, 1), min, max);
-  const inertiaScale = clamp(positive(response.inertiaScale, massScale), min, max);
+  const massScale = clampNumber(positive(response.massScale, 1), min, max);
+  const inertiaScale = clampNumber(positive(response.inertiaScale, massScale), min, max);
   out.massScale = massScale;
   out.inertiaScale = inertiaScale;
   return out;
@@ -922,10 +922,10 @@ function sharedFrozenVector3(previous, source) {
 }
 
 function sharedFrozenAuthority(previous, authority = {}) {
-  const forward = clamp(finite(authority && authority.forward, 1), 0, 1);
-  const reverse = clamp(finite(authority && authority.reverse, 1), 0, 1);
-  const strafe = clamp(finite(authority && authority.strafe, 1), 0, 1);
-  const yaw = clamp(finite(authority && authority.yaw, 1), 0, 1);
+  const forward = clampNumber(finite(authority && authority.forward, 1), 0, 1);
+  const reverse = clampNumber(finite(authority && authority.reverse, 1), 0, 1);
+  const strafe = clampNumber(finite(authority && authority.strafe, 1), 0, 1);
+  const yaw = clampNumber(finite(authority && authority.yaw, 1), 0, 1);
   if (previous && previous.forward === forward && previous.reverse === reverse
     && previous.strafe === strafe && previous.yaw === yaw) return previous;
   return Object.freeze({ forward, reverse, strafe, yaw });
@@ -938,17 +938,17 @@ function normalizeAuthority(authority = {}) {
 }
 
 function normalizeAuthorityInto(out, authority = {}) {
-  out.forward = clamp(finite(authority.forward, 1), 0, 1);
-  out.reverse = clamp(finite(authority.reverse, 1), 0, 1);
-  out.strafe = clamp(finite(authority.strafe, 1), 0, 1);
-  out.yaw = clamp(finite(authority.yaw, 1), 0, 1);
+  out.forward = clampNumber(finite(authority.forward, 1), 0, 1);
+  out.reverse = clampNumber(finite(authority.reverse, 1), 0, 1);
+  out.strafe = clampNumber(finite(authority.strafe, 1), 0, 1);
+  out.yaw = clampNumber(finite(authority.yaw, 1), 0, 1);
   return out;
 }
 
 function normalizeThruster(source, index = 0) {
   return {
     id: String(source && source.id || `thruster-${index}`),
-    health: clamp(finite(source && source.health, 1), 0, 1),
+    health: clampNumber(finite(source && source.health, 1), 0, 1),
     forward: Math.max(0, finite(source && source.forward, 1)),
     reverse: Math.max(0, finite(source && source.reverse, 1)),
     strafe: Math.max(0, finite(source && source.strafe, 1)),
@@ -1080,10 +1080,6 @@ export function substanceFor(entity) {
   const shape = (authored && authored.shape) ? String(authored.shape) : (isCraft ? 'capsule' : 'ball');
   const dynamic = bodyIsDynamic(entity, authored);
   return { shape, material, dynamic, sensor: material === 'sensor' };
-}
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
 }
 
 export {

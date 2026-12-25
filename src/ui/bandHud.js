@@ -1,6 +1,6 @@
 // Radio controls read tuning receipts and send channel requests to the radio system.
 
-import { clamp01 } from '../core/math.js';
+import { clamp01, finiteOr } from '../core/math.js';
 import { BAND_CHANNEL_BY_ID, TUNABLE_BAND_CHANNELS } from '../data/bandRadio.js';
 import QUIESSENCE_PACK from '../data/flavor/060-quiessence.js';
 import { createHudDragController } from './hudLayout.js';
@@ -311,7 +311,7 @@ export function createBandHud(ctx, options = {}) {
     const channelId = status && status.channelId !== undefined ? status.channelId : own.channelId;
     const effectiveId = status && status.effectiveChannelId || own.effectiveChannelId;
     const sourceId = status && status.sourceId || own.effectiveSourceId;
-    const strength = clamp01(finite(status && status.signalStrength, finite(own.signalStrength, 0)));
+    const strength = clamp01(finiteOr(status && status.signalStrength, finiteOr(own.signalStrength, 0)));
     const silence = !!(status && status.silence) || sourceId === 'planet_hush';
 
 
@@ -397,4 +397,3 @@ function signalLabel(strength) {
 function inertBandHud() {
   return { root: null, button: null, update() {}, destroy() {} };
 }
-function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }

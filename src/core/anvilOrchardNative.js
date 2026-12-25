@@ -10,6 +10,7 @@ import { ContactResponse } from './physics/contactResponse.js';
 import { createOrchardNativeLane, prepareOrchardNativeObservation, orchardPairClearance, observeOrchardNativeObjects, observeOrchardWorld, orchardPlacementClearance } from './anvilOrchardCollarQuery.js';
 import { planarProxyPrismHalfHeight } from './planarProxyGeometry.js';
 import { ColumnVec3 } from './transformTable.js';
+import { isPlainObject } from './jsonTree.js';
 
 const COLUMN_AXIS_ACCESSORS = (() => {
   const columns = { x: new Float64Array(1), y: new Float64Array(1), z: new Float64Array(1) };
@@ -29,7 +30,6 @@ const rigByPart = new Map(G.rigs.map(r => [r.partId, r]));
 const partIndexById = new Map();
 for (let i = 0; i < G.parts.length; i++) if (!partIndexById.has(G.parts[i].id)) partIndexById.set(G.parts[i].id, i);
 let nextRevision = 1;
-const plain = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const same = (a, b) => {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
@@ -101,7 +101,7 @@ function authored(entity, normalizedBody = null) {
     && Number.isSafeInteger(entity.occupantGeneration) && entity.occupantGeneration > 0
     && Number.isFinite(entity.pos?.x) && Number.isFinite(entity.pos?.z) && Number.isFinite(entity.rot)
     && entity.radius === G.radius && same(normalizedBody || entity.physicsBody, canonical)
-    && plain(s) && Object.keys(s).length === 5 && s.schemaVersion === 1
+    && isPlainObject(s) && Object.keys(s).length === 5 && s.schemaVersion === 1
     && s.sourceSha === G.sourceSha && s.sourceRevision === G.sourceRevision
     && ints(s.progress, 30) && ints(s.cycles, 4) ? s : null;
 }

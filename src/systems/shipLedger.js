@@ -33,6 +33,8 @@ import {
   WRECK_CATHEDRAL_EVIDENCE_PAGE_IDS,
   wreckCathedralEvidenceCatalogEntry,
 } from '../data/wreckCathedralEvidenceCatalog.js';
+import { isPlainObject } from '../core/jsonTree.js';
+import { numberOr } from '../core/math.js';
 
 export const SHIP_LEDGER_SCHEMA_VERSION = 1;
 export const SHIP_LEDGER_PAGE_SIZE = 12;
@@ -82,17 +84,9 @@ const PREVIOUS_CREW_ENCOUNTERS = new Set([
   'depth_h3_wreck_that_knows_you',
 ]);
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(Number(value)) ? Number(value) : fallback;
-}
-
 function finiteInt(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) && Number.isInteger(n) && n >= 0 ? n : fallback;
-}
-
-function isRecord(value) {
-  return value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function boundedInt(value, min, max, fallback = min) {
@@ -153,7 +147,7 @@ function shipName(entry) {
 }
 
 function cycleOf(t) {
-  return Math.max(0, Math.floor(finite(t, 0) / SHIP_LEDGER_CYCLE_SECONDS) + 1);
+  return Math.max(0, Math.floor(numberOr(t, 0) / SHIP_LEDGER_CYCLE_SECONDS) + 1);
 }
 
 export function formatLedgerCycle(t) {
@@ -204,7 +198,7 @@ function evidenceCandidateKey(receipt) {
     pageId: text(receipt.pageId, ''),
     revision: finiteInt(receipt.revision),
     earnedTick: finiteInt(receipt.earnedTick),
-    earnedAtS: finite(receipt.earnedAtS, 0),
+    earnedAtS: numberOr(receipt.earnedAtS, 0),
     siteRecordId: text(receipt.siteRecordId, ''),
     componentId: text(receipt.componentId, ''),
     operationId: text(receipt.operationId, ''),
@@ -217,7 +211,7 @@ function evidenceCandidateKey(receipt) {
 }
 
 function validEvidenceCandidate(receipt) {
-  if (!isRecord(receipt)) return null;
+  if (!isPlainObject(receipt)) return null;
   if (!Number.isFinite(Number(receipt.revision)) || Number(receipt.revision) < 0) return null;
   if (!Number.isFinite(Number(receipt.earnedTick)) || Number(receipt.earnedTick) < 0) return null;
   if (!Number.isFinite(Number(receipt.earnedAtS)) || Number(receipt.earnedAtS) < 0) return null;
@@ -271,10 +265,10 @@ export function selectEvidenceWinner(candidates) {
  */
 export function collectWreckCathedralEvidence(state) {
   const sites = state && state.sites;
-  const worldById = sites && isRecord(sites.worldById) ? sites.worldById : null;
-  const site = worldById && isRecord(worldById[SHIP_LEDGER_EVIDENCE_SITE_ID])
+  const worldById = sites && isPlainObject(sites.worldById) ? sites.worldById : null;
+  const site = worldById && isPlainObject(worldById[SHIP_LEDGER_EVIDENCE_SITE_ID])
     ? worldById[SHIP_LEDGER_EVIDENCE_SITE_ID] : null;
-  const map = site && isRecord(site.evidenceReceiptsByPageId) ? site.evidenceReceiptsByPageId : {};
+  const map = site && isPlainObject(site.evidenceReceiptsByPageId) ? site.evidenceReceiptsByPageId : {};
   const winners = [];
   const conflicts = [];
   for (const pageId of WRECK_CATHEDRAL_EVIDENCE_PAGE_IDS) {
@@ -293,7 +287,7 @@ export function collectWreckCathedralEvidence(state) {
 export function volsLedgerGateOpen(state) {
   const story = state && state.story || {};
   const flags = story.flags && typeof story.flags === 'object' ? story.flags : {};
-  const beatOpen = finite(story.beatIndex, 0) >= VOLS_ANNOTATION_BEAT_GATE;
+  const beatOpen = numberOr(story.beatIndex, 0) >= VOLS_ANNOTATION_BEAT_GATE;
   if (!beatOpen) return false;
   if (flags.volsEchoUnlocked || flags.volsBlackBoxRecovered || flags.volsMaydayGhost
     || flags.volsLetterRead || flags.volsLetterCarried || flags.volsHandGraffiti) return true;
@@ -325,7 +319,7 @@ function titleRecords(state) {
   // projector must not infer a sighting from ad-hoc flags or a similarly named player property.
   return [...sourceArray(story.titlesSeen)].sort((a, b) => {
     const at = (record) => typeof record === 'object' && record
-      ? finite(record.seenAt == null ? record.at : record.seenAt, 0)
+      ? numberOr(record.seenAt == null ? record.at : record.seenAt, 0)
       : 0;
     return at(b) - at(a);
   });
@@ -342,7 +336,7 @@ function makeCandidate(seed, input, gateOpen) {
   const annotationTemplate = gateOpen && input.aboutPreviousCrew
     ? volsAnnotationFor(seed, sourceId)
     : null;
-  const at = Math.max(0, finite(input.at, 0));
+  const at = Math.max(0, numberOr(input.at, 0));
   const candidate = {
     id: `ledger_${hash32(seed, input.type, sourceId).toString(36)}`,
     schemaVersion: SHIP_LEDGER_SCHEMA_VERSION,
@@ -377,7 +371,7 @@ function collectCandidates(state, options = {}) {
   const probe = options.probe && options.probe.exclude instanceof Set
     ? { exclude: options.probe.exclude, hit: false, done: false }
     : null;
-  const seed = finite(state && state.meta && state.meta.seed, 1) >>> 0 || 1;
+  const seed = numberOr(state && state.meta && state.meta.seed, 1) >>> 0 || 1;
   const gateOpen = volsLedgerGateOpen(state);
   let observed = 0;
   const add = (input) => {
@@ -443,7 +437,7 @@ function collectCandidates(state, options = {}) {
     const base = tradeReceiptBase(entry, side);
     const receiptIdentity = text(entry.receiptId, '')
       || (probe ? base : `${base}:occurrence-${tradeOccurrenceByIndex.get(index) || 1}`);
-    const qty = Math.max(0, Math.floor(finite(entry.qty, 0)));
+    const qty = Math.max(0, Math.floor(numberOr(entry.qty, 0)));
     add({
       type: 'trade',
       sourceId: receiptIdentity,
@@ -456,7 +450,7 @@ function collectCandidates(state, options = {}) {
         units: pluralWord(qty, 'unit'),
         commodity: commodityName(entry.commodityId),
         station: stationName(entry.stationId),
-        credits: Math.round(Math.abs(finite(entry.total, 0))).toLocaleString('en-US'),
+        credits: Math.round(Math.abs(numberOr(entry.total, 0))).toLocaleString('en-US'),
       },
     });
     if (probe && probe.done) return probeResult();
@@ -481,8 +475,8 @@ function collectCandidates(state, options = {}) {
       continue;
     }
     const sourceId = text(record.id, `sink:${kind}:${record.at || 0}:${record.reason || ''}`);
-    const at = Math.max(0, finite(record.at, 0));
-    const credits = Math.round(Math.abs(finite(record.amount, 0))).toLocaleString('en-US');
+    const at = Math.max(0, numberOr(record.at, 0));
+    const credits = Math.round(Math.abs(numberOr(record.amount, 0))).toLocaleString('en-US');
     const event = sessionSinkEventPhrase(kind);
     const candidate = {
       id: `ledger_${hash32(seed, 'witness', sourceId).toString(36)}`,
@@ -587,7 +581,7 @@ function collectCandidates(state, options = {}) {
         at: record.at,
         tokens: {
           ship: salvageShip,
-          rights: Math.max(0, Math.floor(finite(record.amount, 0))),
+          rights: Math.max(0, Math.floor(numberOr(record.amount, 0))),
           trick: text(record.name || record.trickId, 'a stunt'),
           verb: claimed ? 'redeemed' : 'minted',
           verbPast: claimed ? 'redeemed' : 'minted',
@@ -616,7 +610,7 @@ function collectCandidates(state, options = {}) {
         sourceId: `bearing:${record.wreckId}`,
         sourceKind: 'uniqueWreck.bearing',
         at: record.fixedAtS == null ? record.heardAtS : record.fixedAtS,
-        tokens: { wreck, sector, radius: Math.max(0, Math.round(finite(record.radius, 0))) },
+        tokens: { wreck, sector, radius: Math.max(0, Math.round(numberOr(record.radius, 0))) },
       });
     }
     if (record.phase === 'salvaged' || record.salvagedAtS != null || record.rewardReceipt) {
@@ -858,7 +852,7 @@ function collectCandidates(state, options = {}) {
   // same row. The collector reads the durable receipt map and the catalog; it writes neither.
   const evidence = collectWreckCathedralEvidence(state);
   for (const item of evidence.winners) {
-    const at = Math.max(0, finite(item.receipt.earnedAtS, 0));
+    const at = Math.max(0, numberOr(item.receipt.earnedAtS, 0));
     const pageId = item.pageId;
     if (probe) {
       observed++;
@@ -907,7 +901,7 @@ function collectCandidates(state, options = {}) {
     if (!vergeEvidenceEarned(state, page.vergeKey)) continue;
     const facts = sourceArray(state.story && state.story.facts);
     const fact = facts.find((row) => row && row.id === `verge:${page.vergeKey}`);
-    const at = Math.max(0, finite(fact && fact.atS, 0));
+    const at = Math.max(0, numberOr(fact && fact.atS, 0));
     if (probe) {
       observed++;
       if (observed <= SHIP_LEDGER_MAX_SOURCE_RECORDS && !probe.exclude.has('witness')) {
@@ -951,7 +945,7 @@ function collectCandidates(state, options = {}) {
   // real history carries a 'contradicted' superseded reading. A filed claim alone stays a lead.
   for (const { subjectId, subject, contradicted } of contradictedClueSubjects(state)) {
     const pageId = `${SHIP_LEDGER_CLUE_PAGE_PREFIX}${subjectId}`;
-    const at = Math.max(0, finite(subject.observedAt, 0));
+    const at = Math.max(0, numberOr(subject.observedAt, 0));
     if (probe) {
       observed++;
       if (observed <= SHIP_LEDGER_MAX_SOURCE_RECORDS && !probe.exclude.has('witness')) {
@@ -1010,9 +1004,9 @@ function quoteCandidates(entries, enabled) {
 }
 
 function rhythmPhaseOf(state) {
-  if (!isRecord(state)) return '';
-  const direct = isRecord(state.sessionRhythm) ? state.sessionRhythm : null;
-  const nested = isRecord(state.encounterDirector) && isRecord(state.encounterDirector.sessionRhythm)
+  if (!isPlainObject(state)) return '';
+  const direct = isPlainObject(state.sessionRhythm) ? state.sessionRhythm : null;
+  const nested = isPlainObject(state.encounterDirector) && isPlainObject(state.encounterDirector.sessionRhythm)
     ? state.encounterDirector.sessionRhythm
     : null;
   if (direct && storyPhaseName(direct.phase)) return direct.phase;
@@ -1025,9 +1019,9 @@ function rhythmPhaseOf(state) {
  * Does not read `state` or the sim.
  */
 export function readStorySoFar(ledgerOrStory) {
-  const story = isRecord(ledgerOrStory) && isRecord(ledgerOrStory.storySoFar)
+  const story = isPlainObject(ledgerOrStory) && isPlainObject(ledgerOrStory.storySoFar)
     ? ledgerOrStory.storySoFar
-    : (isRecord(ledgerOrStory) ? ledgerOrStory : null);
+    : (isPlainObject(ledgerOrStory) ? ledgerOrStory : null);
   if (!story) return { doing: '', then: '', so: '' };
   return {
     doing: text(story.doing, ''),
@@ -1137,7 +1131,7 @@ export function sessionSinkRollup(state) {
   for (const record of sinks) {
     if (!record) continue;
     const kind = text(record.kind, '');
-    const amount = Math.round(Math.abs(finite(record.amount, 0)));
+    const amount = Math.round(Math.abs(numberOr(record.amount, 0)));
     if (!kind || !(amount > 0)) continue;
     const bucket = byKind.get(kind) || { kind, label: SINK_ROLLUP_LABEL[kind] || sessionSinkEventPhrase(kind), amount: 0, count: 0 };
     bucket.amount += amount;
@@ -1167,9 +1161,9 @@ export function frenzyCycle(state) {
   for (const record of sourceArray(state && state.player && state.player.sessionSinks)) {
     if (!record) continue;
     const kind = text(record.kind, '');
-    const amount = Math.round(Math.abs(finite(record.amount, 0)));
+    const amount = Math.round(Math.abs(numberOr(record.amount, 0)));
     if (!FRENZY_COST_KINDS.has(kind) || !(amount > 0)) continue;
-    const at = Math.max(0, finite(record.at, 0));
+    const at = Math.max(0, numberOr(record.at, 0));
     const cycle = cycleOf(at);
     const bucket = sinksByCycle.get(cycle) || { costCr: 0, kinds: new Map(), at: 0 };
     bucket.costCr += amount;
@@ -1181,9 +1175,9 @@ export function frenzyCycle(state) {
   const sellsByCycle = new Map();
   for (const entry of sourceArray(state && state.player && state.player.tradeLedger)) {
     if (!entry || entry.side !== 'sell') continue;
-    const total = Math.round(Math.abs(finite(entry.total, 0)));
+    const total = Math.round(Math.abs(numberOr(entry.total, 0)));
     if (!(total > 0)) continue;
-    const at = Math.max(0, finite(entry.seenAt, 0));
+    const at = Math.max(0, numberOr(entry.seenAt, 0));
     const cycle = cycleOf(at);
     const bucket = sellsByCycle.get(cycle) || { total: 0, count: 0, at: 0 };
     bucket.total += total;
@@ -1194,7 +1188,7 @@ export function frenzyCycle(state) {
   const latest = [...sinksByCycle.keys()].sort((a, b) => b - a)[0];
   const cost = sinksByCycle.get(latest);
   const sells = sellsByCycle.get(latest) || { total: 0, count: 0, at: 0 };
-  const bountyCr = Math.max(0, Math.round(finite(state && state.player && state.player.bounty, 0)));
+  const bountyCr = Math.max(0, Math.round(numberOr(state && state.player && state.player.bounty, 0)));
   return {
     cycle: latest,
     at: Math.max(cost.at, sells.at),
@@ -1323,13 +1317,13 @@ function boardPageId(value) {
 
 function vergeEvidenceEarned(state, vergeKey) {
   const verge = state && state.story && state.story.verge;
-  const evidence = verge && isRecord(verge.evidence) ? verge.evidence : {};
+  const evidence = verge && isPlainObject(verge.evidence) ? verge.evidence : {};
   return evidence[vergeKey] === true;
 }
 
 function clueBookSubjects(state) {
   const clues = state && state.signalInvestigation && state.signalInvestigation.clues;
-  const subjects = clues && isRecord(clues.subjects) ? clues.subjects : {};
+  const subjects = clues && isPlainObject(clues.subjects) ? clues.subjects : {};
   return subjects;
 }
 
@@ -1409,7 +1403,7 @@ export function ledgerEvidenceDetail(state, pageId) {
       mapRef: item.catalog.mapRef,
       media: item.catalog.media,
       earnedTick: finiteInt(item.receipt.earnedTick),
-      earnedAtS: Math.max(0, finite(item.receipt.earnedAtS, 0)),
+      earnedAtS: Math.max(0, numberOr(item.receipt.earnedAtS, 0)),
     };
   }
   const vergePage = SHIP_LEDGER_VERGE_EVIDENCE_PAGES.find((page) => page.pageId === id);
@@ -1417,7 +1411,7 @@ export function ledgerEvidenceDetail(state, pageId) {
     // The durable timestamp is the recorded story fact (`verge:<key>`), not the flag itself.
     const facts = sourceArray(state && state.story && state.story.facts);
     const fact = facts.find((row) => row && row.id === `verge:${vergePage.vergeKey}`);
-    const at = Math.max(0, finite(fact && fact.atS, 0));
+    const at = Math.max(0, numberOr(fact && fact.atS, 0));
     return {
       pageId: vergePage.pageId,
       revision: 1,
@@ -1438,7 +1432,7 @@ export function ledgerEvidenceDetail(state, pageId) {
     const contradicted = sourceArray(subject.history)
       .filter((entry) => entry && entry.status === 'contradicted' && text(entry.claim, ''));
     if (!contradicted.length) return null;
-    const at = Math.max(0, finite(subject.observedAt, 0));
+    const at = Math.max(0, numberOr(subject.observedAt, 0));
     const superseded = contradicted.map((entry) => `“${text(entry.claim, 'unfiled claim')}”`).join('; ');
     return {
       pageId: id,
@@ -1471,7 +1465,7 @@ export function ledgerEvidencePageTitle(state, pageId) {
 /** Live board read — never creates the key. Returns null on untouched runs. */
 export function shipLedgerBoard(state) {
   const own = state && state.shipLedger;
-  const board = own && isRecord(own.board) ? own.board : null;
+  const board = own && isPlainObject(own.board) ? own.board : null;
   if (!board) return null;
   const pins = Array.isArray(board.pins) ? board.pins : [];
   const links = Array.isArray(board.links) ? board.links : [];
@@ -1479,8 +1473,8 @@ export function shipLedgerBoard(state) {
 }
 
 function ensureLedgerBoard(state) {
-  if (!isRecord(state.shipLedger)) state.shipLedger = {};
-  if (!isRecord(state.shipLedger.board)) state.shipLedger.board = { pins: [], links: [] };
+  if (!isPlainObject(state.shipLedger)) state.shipLedger = {};
+  if (!isPlainObject(state.shipLedger.board)) state.shipLedger.board = { pins: [], links: [] };
   if (!Array.isArray(state.shipLedger.board.pins)) state.shipLedger.board.pins = [];
   if (!Array.isArray(state.shipLedger.board.links)) state.shipLedger.board.links = [];
   return state.shipLedger.board;
@@ -1637,17 +1631,17 @@ export function serializeShipLedgerBoard(state) {
  * `revalidateShipLedgerBoard` once the restored evidence sources are live.
  */
 export function deserializeShipLedgerBoard(data, state) {
-  if (!isRecord(state)) return false;
-  if (!isRecord(data) || !Object.hasOwn(data, 'board')) {
+  if (!isPlainObject(state)) return false;
+  if (!isPlainObject(data) || !Object.hasOwn(data, 'board')) {
     // An envelope without a board is a run that never pinned — the outgoing run's in-memory
     // board must not survive a same-session load into it. A never-touched state stays keyless.
-    if (isRecord(state.shipLedger) && Object.hasOwn(state.shipLedger, 'board')) {
+    if (isPlainObject(state.shipLedger) && Object.hasOwn(state.shipLedger, 'board')) {
       delete state.shipLedger.board;
       if (Object.keys(state.shipLedger).length === 0) delete state.shipLedger;
     }
     return false;
   }
-  const raw = isRecord(data.board) ? data.board : {};
+  const raw = isPlainObject(data.board) ? data.board : {};
   const pins = [];
   for (const candidate of sourceArray(raw.pins)) {
     const id = boardPageId(candidate);
@@ -1660,7 +1654,7 @@ export function deserializeShipLedgerBoard(data, state) {
   for (const candidate of sourceArray(raw.links)) {
     const pair = Array.isArray(candidate)
       ? canonicalLinkPair(candidate[0], candidate[1])
-      : isRecord(candidate)
+      : isPlainObject(candidate)
         ? canonicalLinkPair(candidate.a, candidate.b)
         : null;
     if (!pair) continue;
@@ -1683,7 +1677,7 @@ export function deserializeShipLedgerBoard(data, state) {
  * pure shape round trip.
  */
 export function revalidateShipLedgerBoard(state) {
-  const board = state && state.shipLedger && isRecord(state.shipLedger.board)
+  const board = state && state.shipLedger && isPlainObject(state.shipLedger.board)
     ? state.shipLedger.board : null;
   if (!board) return false;
   const pins = Array.isArray(board.pins) ? board.pins : [];

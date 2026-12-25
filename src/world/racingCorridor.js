@@ -11,6 +11,7 @@ import {
   APERTURE_SECTOR_ID, APERTURE_PLUG,
 } from '../data/environmentalMachinery.js';
 import { hash32 } from '../core/rng.js';
+import { clampNumber } from '../core/math.js';
 
 const sessions = new WeakMap();
 const registeredSectors = new WeakMap();
@@ -18,7 +19,6 @@ const registeredSectors = new WeakMap();
 // original three. One circuit lives in each sector, so sectorId still keys the map.
 const levels = new Map(RACING_CIRCUITS.map(level => [level.sectorId, level]));
 const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 export function isRacingCorridorSession(state) {
   const session = state && sessions.get(state);
@@ -45,7 +45,7 @@ export function configureRacingCorridorSession(state, enabled) {
 function closestOnSegment(pos, a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const length2 = dx * dx + dz * dz;
-  const t = length2 > 0 ? clamp(((pos.x - a.x) * dx + (pos.z - a.z) * dz) / length2, 0, 1) : 0;
+  const t = length2 > 0 ? clampNumber(((pos.x - a.x) * dx + (pos.z - a.z) * dz) / length2, 0, 1) : 0;
   const x = a.x + dx * t, z = a.z + dz * t;
   return { x, z, distance: Math.hypot(pos.x - x, pos.z - z) };
 }

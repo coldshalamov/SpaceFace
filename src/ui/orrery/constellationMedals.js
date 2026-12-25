@@ -24,11 +24,11 @@ import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { solveLabels } from './constellation.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-medal-orrery-style';
 const BONE = '236 230 216';
 const WARM = '248 244 234';
-const f = (n) => Math.round(n * 100) / 100;
 /** Orbits from the gauge outward; a category not named here takes an orbit beyond them. */
 export const MEDAL_ORBITS = Object.freeze(['career', 'massline', 'adventure', 'crucible']);
 /** The Hand points here (east, toward the reading beside the orrery). */
@@ -220,9 +220,9 @@ export function medalDialSvg(k, { focusRing = true } = {}) {
   const p = Math.max(0, Math.min(1, Number(k) || 0));
   const [hx, hy] = polar(0, 0, r, 360 * p);
   const arc = p > 0
-    ? `<circle class="con-medal__bloom" r="${r}" pathLength="1" stroke-dasharray="${f(p)} 1" transform="rotate(-90)"></circle>`
-      + `<circle class="con-medal__arc" r="${r}" pathLength="1" stroke-dasharray="${f(p)} 1" transform="rotate(-90)"></circle>`
-      + (p < 1 ? `<circle class="con-medal__head-bloom" cx="${f(hx)}" cy="${f(hy)}" r="6"></circle><circle class="con-medal__head" cx="${f(hx)}" cy="${f(hy)}" r="3"></circle>` : '')
+    ? `<circle class="con-medal__bloom" r="${r}" pathLength="1" stroke-dasharray="${round2(p)} 1" transform="rotate(-90)"></circle>`
+      + `<circle class="con-medal__arc" r="${r}" pathLength="1" stroke-dasharray="${round2(p)} 1" transform="rotate(-90)"></circle>`
+      + (p < 1 ? `<circle class="con-medal__head-bloom" cx="${round2(hx)}" cy="${round2(hy)}" r="6"></circle><circle class="con-medal__head" cx="${round2(hx)}" cy="${round2(hy)}" r="3"></circle>` : '')
     : '';
   return `<svg class="orr-svg con-medal__dial" viewBox="-50 -50 100 100" aria-hidden="true" focusable="false">`
     + `<circle class="con-medal__ghostband" r="${r}"></circle><circle class="con-medal__ghost" r="${r}"></circle>`
@@ -318,11 +318,11 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
     const r1 = Math.max(r0 + 6, reach);
     const [x0, y0] = polar(cx, cy, r0, HAND_BEARING);
     const [x1, y1] = polar(cx, cy, r1, HAND_BEARING);
-    const d = `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`;
+    const d = `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`;
     arm.setAttribute('d', d);
     armBloom.setAttribute('d', d);
     // the chevron points out, at the medal
-    tip.setAttribute('d', `M ${f(x1 - 7)} ${f(y1 - 5.5)} L ${f(x1 + 0.5)} ${f(y1)} L ${f(x1 - 7)} ${f(y1 + 5.5)}`);
+    tip.setAttribute('d', `M ${round2(x1 - 7)} ${round2(y1 - 5.5)} L ${round2(x1 + 0.5)} ${round2(y1)} L ${round2(x1 - 7)} ${round2(y1 + 5.5)}`);
   }
 
   function paintRing(ring) {
@@ -332,7 +332,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       const b = buttons.get(id);
       if (!b) return;
       const [x, y] = polar(geo.cx, geo.cy, ring.r, ring.off + step * i);
-      b.style.transform = `translate(${f(x)}px, ${f(y)}px)`;
+      b.style.transform = `translate(${round2(x)}px, ${round2(y)}px)`;
     });
   }
 
@@ -416,8 +416,8 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       el.dataset.state = medalState(rowOf(id));
       // anchored on the side it stands: a W name by its right edge, an N or S name by its middle
       const ax = /w/.test(k) ? sol.rect.x + sol.rect.w : (k === 'n' || k === 's') ? sol.rect.x + sol.rect.w / 2 : sol.rect.x;
-      el.style.left = `${f(ax)}px`;
-      el.style.top = `${f(sol.rect.y)}px`;
+      el.style.left = `${round2(ax)}px`;
+      el.style.top = `${round2(sol.rect.y)}px`;
       el.style.setProperty('--mo-ld', instant ? '0ms' : '460ms');
       el.classList.toggle('is-peek', !!sol.dropped);
       if (sol.dropped) continue;
@@ -432,7 +432,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
         const d = Math.hypot(nx - mx, ny - my) || 1;
         const ux = (nx - mx) / d;
         const uy = (ny - my) / d;
-        const t = svg('path', { class: 'con-morr__leader', d: `M ${f(mx + ux * hr)} ${f(my + uy * hr)} L ${f(mx + ux * Math.max(hr + 4, d - 3))} ${f(my + uy * Math.max(hr + 4, d - 3))}` });
+        const t = svg('path', { class: 'con-morr__leader', d: `M ${round2(mx + ux * hr)} ${round2(my + uy * hr)} L ${round2(mx + ux * Math.max(hr + 4, d - 3))} ${round2(my + uy * Math.max(hr + 4, d - 3))}` });
         t.style.setProperty('--mo-ld', instant ? '0ms' : '460ms');
         leaderG.appendChild(t);
       }
@@ -503,7 +503,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       const start = lower ? best.mid + ring.nameSpan / 2 : best.mid - ring.nameSpan / 2;
       const [x0, y0] = polar(cx, cy, r, start);
       const [x1, y1] = polar(cx, cy, r, lower ? start - 179 : start + 179);
-      ring.namePath.setAttribute('d', `M ${f(x0)} ${f(y0)} A ${f(r)} ${f(r)} 0 0 ${lower ? 0 : 1} ${f(x1)} ${f(y1)}`);
+      ring.namePath.setAttribute('d', `M ${round2(x0)} ${round2(y0)} A ${round2(r)} ${round2(r)} 0 0 ${lower ? 0 : 1} ${round2(x1)} ${round2(y1)}`);
       ring.nameText.style.setProperty('--mo-ld', instant ? '0ms' : '460ms');
       ring.nameText.classList.add('is-on');
       ring.nameArc = { mid: best.mid, span: ring.nameSpan, r: lower ? r : r + ring.namePx * 0.72 };
@@ -595,9 +595,9 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
     const R = radii[radii.length - 1];
     geo = { W, H, cx, cy, R, gaugeR, avoid: avoidRects };
     host.classList.remove('is-off');
-    host.style.setProperty('--mo-cx', `${f(cx)}px`);
-    host.style.setProperty('--mo-cy', `${f(cy)}px`);
-    host.style.setProperty('--mo-pool', `${f((R + sizes[sizes.length - 1] / 2 + LM) * 2 + 120)}px`);
+    host.style.setProperty('--mo-cx', `${round2(cx)}px`);
+    host.style.setProperty('--mo-cy', `${round2(cy)}px`);
+    host.style.setProperty('--mo-pool', `${round2((R + sizes[sizes.length - 1] / 2 + LM) * 2 + 120)}px`);
     // a gauge too small to hold its numeral over "of N" holds the numeral alone (the head already reads "N of M held")
     const lone = gaugeR < 36;
     host.classList.toggle('is-lone-count', lone);
@@ -628,16 +628,16 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       const gr = geo.gaugeR;
       const gauge = svg('g', { class: 'con-morr__gauge' });
       gauge.append(
-        svg('circle', { cx: f(cx), cy: f(cy), r: f(gr), class: 'con-morr__gtrack' }),
-        svg('path', { d: arcD(cx, cy, gr, 0, 359.99), class: 'con-morr__gbloom', pathLength: 1, 'stroke-dasharray': `${f(earned / total)} 1` }),
-        svg('path', { d: arcD(cx, cy, gr, 0, 359.99), class: 'con-morr__gfill', pathLength: 1, 'stroke-dasharray': `${f(earned / total)} 1` }),
+        svg('circle', { cx: round2(cx), cy: round2(cy), r: round2(gr), class: 'con-morr__gtrack' }),
+        svg('path', { d: arcD(cx, cy, gr, 0, 359.99), class: 'con-morr__gbloom', pathLength: 1, 'stroke-dasharray': `${round2(earned / total)} 1` }),
+        svg('path', { d: arcD(cx, cy, gr, 0, 359.99), class: 'con-morr__gfill', pathLength: 1, 'stroke-dasharray': `${round2(earned / total)} 1` }),
         svg('path', { d: ticksD(cx, cy, gr - 9, 64, { len: 2, major: 8, majorLen: 4 }), class: 'con-morr__gscale' }),
       );
       rows.forEach((r, i) => {
         const a = (360 * (i + 0.5)) / total;
         const [x0, y0] = polar(cx, cy, gr + 7, a);
         const [x1, y1] = polar(cx, cy, gr + 13, a);
-        gauge.appendChild(svg('path', { d: `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`, class: `con-morr__gtick${r.unlocked ? ' is-on' : ''}` }));
+        gauge.appendChild(svg('path', { d: `M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`, class: `con-morr__gtick${r.unlocked ? ' is-on' : ''}` }));
       });
       layer.appendChild(gauge);
       // the orbits
@@ -647,8 +647,8 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
         // one unbroken orbit: nothing is masked out of it (a label stands on its own plate above)
         const body = svg('g', { class: 'con-morr__body' });
         body.append(
-          svg('circle', { cx: f(cx), cy: f(cy), r: f(ring.r), class: 'con-morr__trackbloom', pathLength: 1 }),
-          svg('circle', { cx: f(cx), cy: f(cy), r: f(ring.r), class: 'con-morr__track', pathLength: 1 }),
+          svg('circle', { cx: round2(cx), cy: round2(cy), r: round2(ring.r), class: 'con-morr__trackbloom', pathLength: 1 }),
+          svg('circle', { cx: round2(cx), cy: round2(cy), r: round2(ring.r), class: 'con-morr__track', pathLength: 1 }),
         );
         g.appendChild(body);
         // the category engraved at the foot of its orbit, reading upright
@@ -690,7 +690,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       arm = svg('path', { class: 'con-morr__arm', d: 'M 0 0' });
       tip = svg('path', { class: 'con-morr__tip', d: 'M 0 0' });
       const [hx, hy] = polar(cx, cy, geo.gaugeR + 11, HAND_BEARING);
-      armG.append(armBloom, arm, tip, svg('circle', { cx: f(hx), cy: f(hy), r: 6.5, class: 'con-morr__hubring' }), svg('circle', { cx: f(hx), cy: f(hy), r: 3.4, class: 'con-morr__hub' }));
+      armG.append(armBloom, arm, tip, svg('circle', { cx: round2(hx), cy: round2(hy), r: 6.5, class: 'con-morr__hubring' }), svg('circle', { cx: round2(hx), cy: round2(hy), r: 3.4, class: 'con-morr__hub' }));
       layer.appendChild(armG);
     }
     countN.textContent = String(rows.filter((r) => r.unlocked).length);
@@ -902,7 +902,7 @@ export function createWordScale(wrap, list, { counts = null } = {}) {
   const tick = svg('path', { d: `M 0 ${ruleY - 8} L 0 ${ruleY}`, class: 'con-wordscale__cursor' });
   cursor.append(bloom, tick, bead);
   face.append(gBase, cursor);
-  const spring = createSpring({ value: 0, preset: { k: 300, c: 25 }, onUpdate: (v) => cursor.setAttribute('transform', `translate(${f(v)} 0)`) });
+  const spring = createSpring({ value: 0, preset: { k: 300, c: 25 }, onUpdate: (v) => cursor.setAttribute('transform', `translate(${round2(v)} 0)`) });
   let placed = false;
   let ro = null;
   function layout({ instant = false } = {}) {
@@ -918,21 +918,21 @@ export function createWordScale(wrap, list, { counts = null } = {}) {
     bloom.setAttribute('cy', ruleY);
     bead.setAttribute('cy', ruleY);
     tick.setAttribute('d', `M 0 ${ruleY - 8} L 0 ${ruleY}`);
-    face.setAttribute('viewBox', `0 0 ${f(wr.width)} ${f(fh)}`);
+    face.setAttribute('viewBox', `0 0 ${round2(wr.width)} ${round2(fh)}`);
     gBase.textContent = '';
     const xs = words.map((b) => { const r = b.getBoundingClientRect(); return r.left - wr.left + r.width / 2; });
     const x0 = Math.max(0, xs[0] - 22);
     const x1 = Math.min(wr.width, xs[xs.length - 1] + 22);
-    gBase.appendChild(svg('path', { d: `M ${f(x0)} ${ruleY} L ${f(x1)} ${ruleY}`, class: 'con-wordscale__rule' }));
+    gBase.appendChild(svg('path', { d: `M ${round2(x0)} ${ruleY} L ${round2(x1)} ${ruleY}`, class: 'con-wordscale__rule' }));
     const fine = [];
-    for (let px = x0 + 4; px < x1; px += 8) fine.push(`M ${f(px)} ${ruleY} L ${f(px)} ${ruleY + 3}`);
+    for (let px = x0 + 4; px < x1; px += 8) fine.push(`M ${round2(px)} ${ruleY} L ${round2(px)} ${ruleY + 3}`);
     gBase.appendChild(svg('path', { d: fine.join(' '), class: 'con-wordscale__fine' }));
     const current = words.findIndex((b) => b.getAttribute('aria-current') === 'true');
     words.forEach((b, i) => {
-      gBase.appendChild(svg('path', { d: `M ${f(xs[i])} ${ruleY} L ${f(xs[i])} ${ruleY + 7}`, class: 'con-wordscale__stop' }));
+      gBase.appendChild(svg('path', { d: `M ${round2(xs[i])} ${ruleY} L ${round2(xs[i])} ${ruleY + 7}`, class: 'con-wordscale__stop' }));
       const n = typeof counts === 'function' ? counts(b.dataset.action) : '';
       if (n) {
-        const t = svg('text', { x: f(xs[i]), y: numY, class: `con-wordscale__n${i === current ? ' is-now' : ''}` });
+        const t = svg('text', { x: round2(xs[i]), y: numY, class: `con-wordscale__n${i === current ? ' is-now' : ''}` });
         t.textContent = n;
         gBase.appendChild(t);
       }

@@ -33,7 +33,7 @@
 // WAVES / RUNS NEVER STALL: the successor is a `wreck`, not a combatant. Every run owner counted the
 // kill on the kill tick; a dying wreck is not in any hostile census, so no wave waits on it.
 //
-import { numberOr as finite } from '../core/math.js';
+import { numberOr as finite, clampNumber } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import {
   ensurePhysicsBodySpec,
@@ -80,7 +80,7 @@ export const DYING_POSE_LAW = Object.freeze({ pitch: 0.55, bank: 1.0, ease: 1.7 
 /** Pure: the tilt added to the pose the hull died in, at progress 0..1 through its window. */
 export function dyingPose(progress, side, reduced = false) {
   if (reduced) return { pitch: 0, bank: 0 };
-  const t = clamp(finite(progress), 0, 1);
+  const t = clampNumber(finite(progress), 0, 1);
   const k = Math.pow(t * t * (3 - 2 * t), DYING_POSE_LAW.ease);
   return { pitch: DYING_POSE_LAW.pitch * k, bank: (side < 0 ? -1 : 1) * DYING_POSE_LAW.bank * k };
 }
@@ -99,10 +99,6 @@ const KILL_NOTE_TTL_TICKS = 4;
 const KILL_NOTE_CAP = 64;
 const RECORD_CAP = 24; // simultaneous dying hulls; the oldest ruptures early rather than pile up
 const LATE_RUPTURE_S = 1.5; // resumed from a long pause/dock: skip the staged beat, still rupture once
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}
 
 export function ensureDyingRuntime(state) {
   if (!state) return null;
@@ -138,7 +134,7 @@ function isTetherHeld(state, id) {
 export function dyingForces({ mass, speed, rot, seed, markerId, spinNow = 0, inertia = 1 }) {
   const law = DYING_FORCE_LAW;
   const m = Math.max(0.1, finite(mass, law.refMass));
-  const massScale = clamp(Math.sqrt(law.refMass / m), law.massScaleFloor, 1);
+  const massScale = clampNumber(Math.sqrt(law.refMass / m), law.massScaleFloor, 1);
   const h1 = hash32(seed, markerId, 'dyingNozzleSide');
   const h2 = hash32(seed, markerId, 'dyingNozzleSwing');
   const h3 = hash32(seed, markerId, 'dyingTumble');
@@ -146,9 +142,9 @@ export function dyingForces({ mass, speed, rot, seed, markerId, spinNow = 0, ine
   // lateral off the heading, with a hash swing of +-25 degrees so a fleet of kills never fans alike
   const swing = (((h2 % 51) - 25) * Math.PI) / 180;
   const angle = finite(rot) + side * (Math.PI / 2) + swing;
-  const dv = clamp(law.nozzleBaseDv + law.nozzlePerSpeed * Math.max(0, finite(speed)), law.nozzleMinDv, law.nozzleMaxDv) * massScale;
+  const dv = clampNumber(law.nozzleBaseDv + law.nozzlePerSpeed * Math.max(0, finite(speed)), law.nozzleMinDv, law.nozzleMaxDv) * massScale;
   const tumble = (law.tumbleMin + ((h3 % 1001) / 1000) * (law.tumbleMax - law.tumbleMin)) * massScale;
-  const spinTarget = clamp(finite(spinNow) + side * tumble, -law.maxSpin, law.maxSpin);
+  const spinTarget = clampNumber(finite(spinNow) + side * tumble, -law.maxSpin, law.maxSpin);
   return {
     impulse: { x: Math.cos(angle) * dv * m, y: 0, z: Math.sin(angle) * dv * m },
     torque: { x: 0, y: Math.max(0.1, finite(inertia, 1)) * (spinTarget - finite(spinNow)), z: 0 },

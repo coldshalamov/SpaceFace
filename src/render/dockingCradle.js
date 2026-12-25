@@ -10,6 +10,8 @@
 // Same contract as masslineSwingTrace.js: no Three.js objects, no GameState reads, typed-array
 // geometry written into caller-owned buffers. The VFX adapter binds them to one additive mesh.
 
+import { finite } from '../core/math.js';
+
 const MAX_INDEXED_QUADS = 16383; // 4 vertices each, the Uint16 index ceiling.
 
 export const DOCKING_CRADLE_QUADS = 16;      // settle diamond + release arrows (budget retained)
@@ -270,9 +272,6 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   return out;
 }
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 function clamp01(value) {
   return clamp(value, 0, 1);
 }

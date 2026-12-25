@@ -89,9 +89,9 @@ import {
 import { counted } from '../core/numberFormat.js';
 import { resolveDockRange } from '../core/dockRange.js';
 import { seedCharterOffer, normalizeSeedCharter, SEED_CHARTER_DEF, SEED_CHARTER_STATION } from './seedCharter.js';
+import { clamp } from '../core/math.js';
 
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const compareStableId = (left, right) => {
   const a = String(left && left.id != null ? left.id : left);
   const b = String(right && right.id != null ? right.id : right);

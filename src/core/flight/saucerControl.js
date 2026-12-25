@@ -1,8 +1,7 @@
 // A bounded velocity-command drive. Only the native physics owner applies this command,
 // BEFORE its collision solve. Never write entity velocity/position or rotate the disc to steer.
 import { SAUCER_DRIVE } from '../../data/saucer.js';
-
-const finite = (v) => Number.isFinite(v) ? v : 0;
+import { finite } from '../math.js';
 
 /** Keyboard diagonals have unit speed; analogue stick magnitude below one is preserved. */
 export function saucerDirection(x, z) {

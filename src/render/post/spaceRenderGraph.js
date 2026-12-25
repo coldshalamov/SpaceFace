@@ -40,6 +40,7 @@ import {
   createAtmosphereCompositeUniforms,
   NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL,
 } from '../nocturne/atmosphere.js';
+import { clampNumber, finiteOr } from '../../core/math.js';
 
 export const RETRY_WORLD_DRAW = Symbol('retry-world-draw');
 
@@ -384,14 +385,14 @@ export class SpaceRenderGraph {
       enabled: options.enabled !== false,
       ao: options.ao !== false,
       bloom: post.bloom !== false,
-      renderScale: clamp(finite(options.renderScale, 1), 0.2, 1),
-      aoScale: clamp(finite(options.aoScale, 0.5), 0.25, 1),
+      renderScale: clampNumber(finiteOr(options.renderScale, 1), 0.2, 1),
+      aoScale: clampNumber(finiteOr(options.aoScale, 0.5), 0.25, 1),
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
-      bloomKnee: finite(options.bloomKnee, BLOOM_KNEE),
-      bloomLevels: finite(options.bloomLevels, 2),
+      bloomKnee: finiteOr(options.bloomKnee, BLOOM_KNEE),
+      bloomLevels: finiteOr(options.bloomLevels, 2),
       compactBloom: options.compactBloom === true,
-      aoStrength: finite(options.aoStrength, 0.72),
+      aoStrength: finiteOr(options.aoStrength, 0.72),
       exposure: post.exposure,
       acesToneMapping: post.acesToneMapping,
       grade: post.grade,
@@ -515,7 +516,7 @@ export class SpaceRenderGraph {
   // uniform and bloom reads options.exposure when it computes its knee.
   // Neither the target layout nor the rest of the grade depends on it.
   setExposure(value) {
-    const exposure = finite(value, POST_DEFAULTS.exposure);
+    const exposure = finiteOr(value, POST_DEFAULTS.exposure);
     this.options.exposure = exposure;
     this.compositeMaterial.uniforms.uExposure.value = exposure;
   }
@@ -530,8 +531,8 @@ export class SpaceRenderGraph {
     Object.assign(this.options, patch);
     this.postPlan = planForPreset(this.options.qualityPreset);
     this.options.ao = this.options.ao !== false;
-    this.options.renderScale = clamp(finite(this.options.renderScale, 1), 0.2, 1);
-    this.options.aoScale = clamp(finite(this.options.aoScale, 0.5), 0.25, 1);
+    this.options.renderScale = clampNumber(finiteOr(this.options.renderScale, 1), 0.2, 1);
+    this.options.aoScale = clampNumber(finiteOr(this.options.aoScale, 0.5), 0.25, 1);
     const post = resolveEffectiveSectorPost(this.options, null, POST_DEFAULTS);
     this.options.bloom = post.bloom !== false;
     this.options.bloomStrength = post.bloomStrength;
@@ -543,13 +544,13 @@ export class SpaceRenderGraph {
     this.options.vignette = post.vignette;
     this.options.grain = post.grain;
     const u = this.compositeMaterial.uniforms;
-    u.uAoStrength.value = this.options.ao ? finite(this.options.aoStrength, 0.72) : 0;
+    u.uAoStrength.value = this.options.ao ? finiteOr(this.options.aoStrength, 0.72) : 0;
     u.uAces.value = this.options.acesToneMapping === false ? 0 : 1;
-    u.uGrade.value = finite(this.options.grade, 0);
-    u.uToe.value = finite(this.options.toe, 0);
-    u.uVignette.value = finite(this.options.vignette, 0);
-    u.uGrain.value = finite(this.options.grain, 0);
-    u.uSharpen.value = this.options.sharpen === true ? 0.35 : clamp(finite(this.options.sharpen, 0), 0, 1);
+    u.uGrade.value = finiteOr(this.options.grade, 0);
+    u.uToe.value = finiteOr(this.options.toe, 0);
+    u.uVignette.value = finiteOr(this.options.vignette, 0);
+    u.uGrain.value = finiteOr(this.options.grain, 0);
+    u.uSharpen.value = this.options.sharpen === true ? 0.35 : clampNumber(finiteOr(this.options.sharpen, 0), 0, 1);
     this._resolveTargetFormat();
     if (this.sceneTarget && (this.sceneTarget.width !== this._scaledWidth()
       || this.sceneTarget.height !== this._scaledHeight()
@@ -692,7 +693,7 @@ export class SpaceRenderGraph {
       }
       const timedComposite = gpu?.begin('graphComposite', gpuOrigin);
       try {
-        this.compositeMaterial.uniforms.uVignette.value = Math.min(1, this.options.vignette + finite(frame.combatVignette, 0));
+        this.compositeMaterial.uniforms.uVignette.value = Math.min(1, this.options.vignette + finiteOr(frame.combatVignette, 0));
         const finalTarget = frame.outputTarget || null;
         const present = this._casActive();
         const presented = present ? this._ensureCasTarget() : finalTarget;
@@ -810,16 +811,16 @@ export class SpaceRenderGraph {
       aoScale: this.options.aoScale,
       ao: !!this.options.ao,
       bloom: !!this.options.bloom,
-      bloomStrength: finite(this.options.bloomStrength, DEFAULT_BLOOM_STRENGTH),
-      bloomThreshold: finite(this.options.bloomThreshold, POST_DEFAULTS.bloomThreshold),
+      bloomStrength: finiteOr(this.options.bloomStrength, DEFAULT_BLOOM_STRENGTH),
+      bloomThreshold: finiteOr(this.options.bloomThreshold, POST_DEFAULTS.bloomThreshold),
       effectiveBloomStrength: this._effectiveBloomStrength(),
       postStyleScale: 1,
-      exposure: finite(this.options.exposure, 1),
+      exposure: finiteOr(this.options.exposure, 1),
       acesToneMapping: this.options.acesToneMapping !== false,
-      grade: finite(this.options.grade, 0),
-      toe: finite(this.options.toe, 0),
+      grade: finiteOr(this.options.grade, 0),
+      toe: finiteOr(this.options.toe, 0),
       vignette: this.compositeMaterial.uniforms.uVignette.value,
-      grain: finite(this.options.grain, 0),
+      grain: finiteOr(this.options.grain, 0),
       grainSource: 'quantized-interleaved-gradient',
       grainFps: POST_GRAIN_FPS,
       bloomLevels: this.bloomTargets.length,
@@ -1232,7 +1233,7 @@ export class SpaceRenderGraph {
   _effectiveBloomStrength() {
     return this.options.bloom === false
       ? 0
-      : Math.max(0, finite(this.options.bloomStrength, DEFAULT_BLOOM_STRENGTH));
+      : Math.max(0, finiteOr(this.options.bloomStrength, DEFAULT_BLOOM_STRENGTH));
   }
 
   _bloomActive() {
@@ -1541,5 +1542,3 @@ function aoTarget(width, height, previous) {
   });
 }
 
-function clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
-function finite(v,fallback){return Number.isFinite(v)?v:fallback;}

@@ -9,6 +9,7 @@ import {
 
 import { resolveWeaponPresentationFamily } from '../vfxProfiles.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
+import { finiteOr } from '../../core/math.js';
 
 export const HULL_SCORCH_CAPACITY = 96;
 
@@ -340,10 +341,6 @@ function gatherFaces(slot, anchor, texture, row) {
   slot.faceGeometry = geometry;
   slot.faceX = slot.localX; slot.faceY = slot.localY; slot.faceZ = slot.localZ;
   slot.faceWidth = slot.width; slot.faceHeight = slot.height;
-}
-
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 export class HullScorchPool {

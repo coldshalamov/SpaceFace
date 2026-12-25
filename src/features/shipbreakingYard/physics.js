@@ -6,12 +6,11 @@ import { createYardLayout, SHIPBREAKING_YARD_SITE } from './layouts.js';
 import { DEFAULT_MASK, Masks } from '../../core/entity.js';
 import { entityIndexFresh, entityListPosition } from '../../core/entityQuery.js';
 import { queryStepRadius } from '../../core/spatialQuery.js';
+import { finite, distXZOrInfinity } from '../../core/math.js';
 
 const OWNER = 'shipbreakingYard';
 const CLAMP = 'attachment_salvage_clamp';
 const TERMINAL = new Set(['delivered', 'lost']);
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const clone = value => value == null ? value : structuredClone(value);
 const bindingKey = (jobId, moduleId) => `${jobId}/${moduleId}`;
 export const yardBodyIdentity = (jobId, moduleId) => `shipbreaking:${jobId}:${moduleId}`;
@@ -336,11 +335,11 @@ export function createYardPhysics(ctx) {
       || actorId !== state.playerId || !live(actor) || !nativeReady(a) || !nativeReady(b)) {
       return { ok: false, reason: 'Return in flight to the same living originals and wait for native admission.' };
     }
-    const span = distance(a.pos, b.pos);
+    const span = distXZOrInfinity(a.pos, b.pos);
     if (span > 40 || span < a.radius + b.radius + 2) {
       return { ok: false, reason: 'Bring the originals within 40 WU, hulls not overlapping.' };
     }
-    if (distance(actor.pos, b.pos) > SHIPBREAKING_YARD_SITE.workRange
+    if (distXZOrInfinity(actor.pos, b.pos) > SHIPBREAKING_YARD_SITE.workRange
       || Math.hypot(a.vel.x - b.vel.x, a.vel.z - b.vel.z) > 2
       || Math.max(Math.abs(a.angVel || 0), Math.abs(b.angVel || 0)) > .4
       || Math.hypot(actor.vel.x - b.vel.x, actor.vel.z - b.vel.z) > 8) {
@@ -413,7 +412,7 @@ export function createYardPhysics(ctx) {
       return { ok: false, reason: 'native_coupling_not_ready' };
     }
     const midpoint = { x: (a.pos.x + b.pos.x) / 2, z: (a.pos.z + b.pos.z) / 2 };
-    if (distance(actor.pos, midpoint) > SHIPBREAKING_YARD_SITE.workRange) {
+    if (distXZOrInfinity(actor.pos, midpoint) > SHIPBREAKING_YARD_SITE.workRange) {
       return { ok: false, reason: 'move_closer_to_coupling' };
     }
     const relativeSpeed = Math.max(Math.hypot(actor.vel.x - a.vel.x, actor.vel.z - a.vel.z),
@@ -454,7 +453,7 @@ export function createYardPhysics(ctx) {
     if (!nativeReady(entity) || !nativeReady(actor) || actorId !== state.playerId) {
       return { ok: false, reason: 'original_body_not_ready' };
     }
-    if (distance(actor.pos, entity.pos) > SHIPBREAKING_YARD_SITE.workRange) {
+    if (distXZOrInfinity(actor.pos, entity.pos) > SHIPBREAKING_YARD_SITE.workRange) {
       return { ok: false, reason: 'move_closer_to_service_port' };
     }
     if (Math.hypot(actor.vel.x - entity.vel.x, actor.vel.z - entity.vel.z) > 18) {
@@ -491,7 +490,7 @@ export function createYardPhysics(ctx) {
     const targets = [];
     for (const entity of candidates) {
       if (entity !== source && nativeReady(entity) && entity.physicsBody?.dynamic !== false
-        && distance(entity.pos, source.pos) <= radius) targets.push(entity);
+        && distXZOrInfinity(entity.pos, source.pos) <= radius) targets.push(entity);
     }
     burstScratch.length = 0;
     if (indexed && targets.length > 1) {
@@ -539,13 +538,13 @@ export function createYardPhysics(ctx) {
     const radius = finite(receiver?.radius, SHIPBREAKING_YARD_SITE.receiverRadius);
     const manifest = entity.physicsBody?.collisionProxyManifest;
     const envelope = Math.max(hullEnvelopeWu(entity), manifest ? proxyOuterRadiusWu(manifest, entity) : 0);
-    if (distance(entity.pos, position) + envelope > radius) return { ok: false, reason: 'bring_original_inside_receiver' };
+    if (distXZOrInfinity(entity.pos, position) + envelope > radius) return { ok: false, reason: 'bring_original_inside_receiver' };
     const maxSpeed = finite(receiver?.maxSpeed, SHIPBREAKING_YARD_SITE.receiverSpeed);
     if (Math.hypot(entity.vel.x, entity.vel.z) > maxSpeed || Math.abs(entity.angVel) > .8) {
       return { ok: false, reason: 'slow_and_steady_for_weighing' };
     }
     const actor = state.entities?.get(state.playerId);
-    if (!live(actor) || distance(actor.pos, position) > 150) return { ok: false, reason: 'pilot_outside_receiver' };
+    if (!live(actor) || distXZOrInfinity(actor.pos, position) > 150) return { ok: false, reason: 'pilot_outside_receiver' };
     const tow = towLine(entity);
     if (!tow) return { ok: false, reason: 'original_requires_your_massline' };
     const foreign = attachments().listForEntity(entity.id).some(line => line.state === 'active' && line.id !== tow.id);

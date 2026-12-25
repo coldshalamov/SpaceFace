@@ -26,6 +26,7 @@ import {
   getSiteDroneCapacity,
   computeSectorSupplyMatrix,
 } from './beltEmpireSystem.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 export function getAsteroidSiteFromState(state, siteId) {
   const byId = state && state.sites && state.sites.byId;
@@ -46,14 +47,6 @@ export function findAsteroidSiteFromState(state, asteroidId) {
   return null;
 }
 
-function cloneAsteroidSiteForRead(site) {
-  // Site records are save-safe plain data.  JSON cloning deliberately keeps
-  // this boundary independent of structured-clone availability in probes and
-  // browser builds while ensuring the projection's lane-store reconciliation
-  // cannot mutate the mirrored record.
-  return JSON.parse(JSON.stringify(site));
-}
-
 function isolatedAsteroidSitesView(state, siteId) {
   const site = getAsteroidSiteFromState(state, siteId);
   if (!site) return null;
@@ -63,7 +56,7 @@ function isolatedAsteroidSitesView(state, siteId) {
     ...(state || {}),
     sites: {
       ...sites,
-      byId: { ...(sites.byId || {}), [siteId]: cloneAsteroidSiteForRead(site) },
+      byId: { ...(sites.byId || {}), [siteId]: jsonClone(site) },
     },
   };
   const view = Object.create(asteroidSiteReadMethods);

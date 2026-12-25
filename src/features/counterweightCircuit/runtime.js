@@ -29,8 +29,8 @@ import {
   freshCounterweightCircuitState, restoreCounterweightCircuitState,
   installCounterweightCircuitSaveAdapter,
 } from './persistence.js';
+import { finite } from '../../core/math.js';
 
-const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
 const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
 export function createCounterweightCircuitSystem() {

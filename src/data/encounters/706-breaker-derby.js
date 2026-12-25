@@ -5,6 +5,7 @@
 // split lot; the loser keeps the chunks either way.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { faction as DMC } from '../factions/dmc.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 706;
 export const trigger = deepFreeze({
@@ -32,14 +33,6 @@ const CREW_SLAM = 8;             // a breaker's hit on its rhythm
 const SLAM_RANGE_WU = 150;       // a breaker works inside this ring
 const CONTACT_PAD_WU = 18;       // a fast body this close to the rock's skin is a slam
 const DEADLINE_S = 150;
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 function speed(e) {
   const v = e && e.vel;
@@ -125,7 +118,7 @@ export const runtime = Object.freeze({
     const rock = state.entities.get(rec.rockId);
     const player = d.player();
     if (!player || player.alive === false) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'subject_gone', { speak: false });
     }
     if (!rock || rock.alive === false) return finishDerby(d, live, rec);
@@ -211,7 +204,7 @@ function finishDerby(d, live, rec) {
   if (winner === 'player') d.rep('faction_dmc', 4, 'breaker_derby_win');
   else if (winner) d.rep('faction_dmc', 1, 'breaker_derby_ran');
   d.emit('derby:finished', { winner, scores, t: d.now() });
-  releaseCast(live);
+  releaseSquadToWorld(live);
   return d.resolve(live, outcome, { speak: true });
 }
 

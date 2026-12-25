@@ -2,6 +2,8 @@
 //
 // Coordinate convention: gameplay lies on XZ, +Y is up, +X is ship-forward at yaw 0.
 
+import { positive } from '../math.js';
+
 export const PROPULSION_SCHEMA_VERSION = 1;
 
 export const DRIVE_FAMILIES = Object.freeze({
@@ -583,7 +585,7 @@ function inferProfile(entity) {
     }
     if (match) return match;
   }
-  const mass = finitePositive(entity && entity.mass, 18);
+  const mass = positive(entity && entity.mass, 18);
   if (mass < 24) return PROPULSION_PROFILES.drive_reaction_s;
   if (mass > 85) return PROPULSION_PROFILES.drive_reaction_l;
   return PROPULSION_PROFILES.drive_reaction_m;
@@ -635,6 +637,3 @@ export function applyTranslationResponsiveness(profile, scale = PLAYER_TRANSLATI
   return next;
 }
 
-function finitePositive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
-}

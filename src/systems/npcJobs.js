@@ -42,7 +42,7 @@
 // materialize, and routePosition then fail safe (no-op / null) so a bad save can never move an NPC
 // to an unrelated origin or spawn a convoy from nowhere.
 
-import { finite } from '../core/math.js';
+import { finite, finiteXZ } from '../core/math.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
 
 export const NPC_JOB_SCHEMA = 'npc_jobs_v1';
@@ -344,10 +344,6 @@ function sanitizePayload(input, healed = null) {
   return cloneJSON(input);
 }
 
-function isPlainPos(p) {
-  return !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-}
-
 // Optional route target references are durable symbolic identities, never live entity ids. Keep the
 // grammar deliberately small: a lower-case namespace plus one or more symbolic segments. Numeric
 // entity ids, coordinates, whitespace, placeholders, and coercible objects therefore fail closed at
@@ -370,7 +366,7 @@ function normalizeRoute(input) {
   for (let i = 0; i < input.length; i++) {
     const w = input[i];
     const pos = w && typeof w === 'object' ? w.pos : null;
-    if (!isPlainPos(pos)) return null;
+    if (!finiteXZ(pos)) return null;
     const id = typeof w.id === 'string' && w.id.length ? w.id : `wp${i}`;
     const waypoint = {
       id,
@@ -623,7 +619,7 @@ export function transitTargetId(job) {
 }
 
 function headingToward(job, from, to) {
-  if (!isPlainPos(from) || !isPlainPos(to)) return finite(job.heading, 0);
+  if (!finiteXZ(from) || !finiteXZ(to)) return finite(job.heading, 0);
   return Math.atan2(to.z - from.z, to.x - from.x);
 }
 

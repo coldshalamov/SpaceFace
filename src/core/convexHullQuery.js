@@ -1,7 +1,8 @@
 // Exact planar convex-polygon queries. The swept disc is the polygon plus its
 // edge capsules, not intersecting offset planes (which invent square corners).
+import { clampNumber } from './math.js';
+
 const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** Either winding is accepted; malformed/non-convex data uses the owner's primitive fallback. */
 export function convexHullWinding(hull) {
@@ -118,7 +119,7 @@ export function sweepConvexHullInto(out, hull, start, end, radius = 0) {
   let nearest = Infinity, nx = 0, nz = 0;
   for (let i = 0; i < edges.length; i++) {
     const a = edges[i], { ex, ez, square } = a;
-    const u = clamp(((out.x - a.x) * ex + (out.z - a.z) * ez) / square, 0, 1);
+    const u = clampNumber(((out.x - a.x) * ex + (out.z - a.z) * ez) / square, 0, 1);
     const ox = out.x - a.x - u * ex, oz = out.z - a.z - u * ez;
     const distance = ox * ox + oz * oz;
     if (distance < nearest) {

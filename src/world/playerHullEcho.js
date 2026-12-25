@@ -2,6 +2,7 @@
 // World owns these calls; navigation, scanning and pickup custody keep their normal owners.
 import { ensureWorldRecords } from './worldRecords.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
+import { distXZ } from '../core/math.js';
 
 const liveEchoes = new WeakMap();
 const RECORDER = 'cmdty_dmc_black_box';
@@ -32,8 +33,6 @@ function position(world, site, loss, distance = 0) {
     z: site.center.z - Math.sin(rot) * distance,
   }, site.sectorId);
 }
-
-function range(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 
 function bearingDistance(site, leg) {
   return leg === 0 ? site.arrivalBands.mid : site.arrivalBands.close;
@@ -95,7 +94,7 @@ export function handlePlayerHullEchoEvent(world, site, type, payload) {
     loss.echo.wreckPos = payload.pos || position(world, site, loss);
   }
   if (type === 'scan:pulse' && !loss.echo.observed
-      && range(player.pos, position(world, site, loss)) <= site.arrivalBands.long) {
+      && distXZ(player.pos, position(world, site, loss)) <= site.arrivalBands.long) {
     loss.echo.observed = true;
     world.bus.emit('comms:log', { from: 'Flight recorder', kind: 'ecology', text: playerHullEchoReadout(loss) });
     publishReadout(world, site, loss, world.active || world.state.world.activeSector);
@@ -128,7 +127,7 @@ export function tickPlayerHullEcho(world, site) {
   }
   const echo = loss.echo;
   if (!echo.observed || echo.recovered) return;
-  if (echo.leg < 2 && range(player.pos, position(world, site, loss, bearingDistance(site, echo.leg))) < 160) {
+  if (echo.leg < 2 && distXZ(player.pos, position(world, site, loss, bearingDistance(site, echo.leg))) < 160) {
     echo.leg++;
     world.bus.emit('comms:log', { from: loss.name, kind: 'ecology',
       text: echo.leg < 2 ? 'First bearing matched. Follow the second return.'
@@ -146,7 +145,7 @@ export function tickPlayerHullEcho(world, site) {
   }
   const headingError = Math.abs(Math.atan2(Math.sin(player.rot - loss.rot), Math.cos(player.rot - loss.rot)));
   if (!echo.aligned && echo.leg === 2
-      && range(player.pos, wreckPos) < Math.max(120, (loss.radius || 14) * 2)
+      && distXZ(player.pos, wreckPos) < Math.max(120, (loss.radius || 14) * 2)
       && headingError < 0.3 && Math.hypot(player.vel?.x || 0, player.vel?.z || 0) < 24) {
     echo.aligned = true;
   }

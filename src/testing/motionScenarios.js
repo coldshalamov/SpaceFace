@@ -50,6 +50,7 @@ import {
   slalomCourseMetrics,
   slotErrors,
 } from './motionTelemetry.js';
+import { clampNumber } from '../core/math.js';
 
 export const MOTION_LAB_DT = SIM_DT;
 export const MOTION_LAB_SEED = 13502;
@@ -879,11 +880,11 @@ async function runM3Hull(seed, hull) {
       if (step.phase === 'turnBurn') {
         if (turnBurnHeading0 == null) turnBurnHeading0 = player.rot || 0;
         const err = wrapAngle((turnBurnHeading0 + Math.PI) - (player.rot || 0));
-        input.turnIntent = Math.abs(err) < 0.06 ? 0 : clamp(err / 0.32, -1, 1);
+        input.turnIntent = Math.abs(err) < 0.06 ? 0 : clampNumber(err / 0.32, -1, 1);
         input.moveZ = 0;
       } else if (step.phase === 'burn' && turnBurnHeading0 != null) {
         const err = wrapAngle((turnBurnHeading0 + Math.PI) - (player.rot || 0));
-        input.turnIntent = clamp(err / 0.40, -1, 1);
+        input.turnIntent = clampNumber(err / 0.40, -1, 1);
         input.moveZ = 1;
       }
       writePlayerInput(host.state, input);
@@ -1616,9 +1617,9 @@ function seekSlotCommand(entity, slot) {
   const relVz = slot.vz - (entity.vel.z || 0);
   const fwdRel = relVx * c + relVz * s;
   const rightRel = -relVx * s + relVz * c;
-  const moveZ = clamp(fwd / 70 + fwdRel / 45, -1, 1);
-  const moveX = clamp(right / 55 + rightRel / 40, -1, 1);
-  const turnIntent = clamp(err / 0.42, -1, 1);
+  const moveZ = clampNumber(fwd / 70 + fwdRel / 45, -1, 1);
+  const moveX = clampNumber(right / 55 + rightRel / 40, -1, 1);
+  const turnIntent = clampNumber(err / 0.42, -1, 1);
   const brake = dist < 22 && Math.hypot(relVx, relVz) > 16;
   const boost = dist > 160 && Math.abs(err) < 0.45;
   return {
@@ -1840,11 +1841,7 @@ function mergeDense(map) {
 }
 
 function finiteAxis(value) {
-  return Number.isFinite(value) ? clamp(value, -1, 1) : 0;
-}
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
+  return Number.isFinite(value) ? clampNumber(value, -1, 1) : 0;
 }
 
 function num(value) {

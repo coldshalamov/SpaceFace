@@ -24,6 +24,7 @@ import { NocturneRegistry } from './nocturne/registry.js';
 import { NocturneDirector } from './nocturne/director.js';
 import { NOCTURNE_GPU_POINTS, eventPriorityClass, bindNocturneScene, unbindNocturneScene, nocturneForScene } from './nocturne/bridge.js';
 import { noteShadowCensusLightMutation } from './shadowAdmission.js';
+import { finiteOr } from '../core/math.js';
 
 export const DYNAMIC_LIGHT_POOL_SIZE = NOCTURNE_GPU_POINTS;
 // Six logical VFX requests compete with weapons and fixtures for the two GPU seats.
@@ -35,8 +36,6 @@ const DEFAULT_TTL = 0.12;
 const HOLD_SHARE = 0.15;
 const FADE_TO_ONE_PERCENT = Math.log(100);
 const REQUEST_ID_WRAP = 1 << 20;
-
-const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
 
 export class DynamicLightPool {
   constructor(scene, { registry = new NocturneRegistry({ capacity: 512 }), renderer = null,
@@ -104,8 +103,8 @@ export class DynamicLightPool {
   /** Admit or refresh one local light. Returns the logical source, or null when the registry is full. */
   requestLight(request) {
     if (!request) return null;
-    const ttl = Math.max(0.02, finite(request.ttl, DEFAULT_TTL));
-    const normalized = Math.max(0, Math.min(1, finite(request.priority, 0.5)));
+    const ttl = Math.max(0.02, finiteOr(request.ttl, DEFAULT_TTL));
+    const normalized = Math.max(0, Math.min(1, finiteOr(request.priority, 0.5)));
     const sustained = request.id != null;
     const id = sustained ? request.id : `dyn:${this._seq = (this._seq + 1) % REQUEST_ID_WRAP}`;
     const existing = sustained ? this.registry.get(id) : null;
@@ -117,11 +116,11 @@ export class DynamicLightPool {
     const hold = ttl * HOLD_SHARE;
     const patch = {
       type: request.type || (request.tx !== undefined ? 'spot' : 'point'),
-      position: { x: finite(request.x, 0), y: finite(request.y, 0.4), z: finite(request.z, 0) },
+      position: { x: finiteOr(request.x, 0), y: finiteOr(request.y, 0.4), z: finiteOr(request.z, 0) },
       color: request.color == null ? 0xffffff : request.color,
-      intensity: Math.max(0, finite(request.intensity, 0)),
-      range: Math.max(1, finite(request.range, 14)),
-      decay: finite(request.decay, 2),
+      intensity: Math.max(0, finiteOr(request.intensity, 0)),
+      range: Math.max(1, finiteOr(request.range, 14)),
+      decay: finiteOr(request.decay, 2),
       priority: eventPriorityClass(normalized),
       importance: 1 + normalized,
       ttl, age: 0,
@@ -129,7 +128,7 @@ export class DynamicLightPool {
       enabled: true,
     };
     if (request.tx !== undefined) {
-      patch.target = { x: finite(request.tx, 0), y: finite(request.ty, 0), z: finite(request.tz, 0) };
+      patch.target = { x: finiteOr(request.tx, 0), y: finiteOr(request.ty, 0), z: finiteOr(request.tz, 0) };
     }
     const source = this.registry.register(id, patch);
     if (source && request.effectOwner) {
@@ -154,13 +153,13 @@ export class DynamicLightPool {
     source.hold = ttl * HOLD_SHARE;
     source.envelopeDecay = FADE_TO_ONE_PERCENT / Math.max(0.01, ttl - source.hold);
     source.gain = 1;
-    const intensity = Math.max(0, finite(request.intensity, 0));
+    const intensity = Math.max(0, finiteOr(request.intensity, 0));
     if ((intensity > 0) !== (source.intensity > 0)) this.registry.invalidate();
     source.intensity = intensity;
-    source.position.set(finite(request.x, 0), finite(request.y, 0.4), finite(request.z, 0));
-    if (request.tx !== undefined) source.target.set(finite(request.tx, 0), finite(request.ty, 0), finite(request.tz, 0));
+    source.position.set(finiteOr(request.x, 0), finiteOr(request.y, 0.4), finiteOr(request.z, 0));
+    if (request.tx !== undefined) source.target.set(finiteOr(request.tx, 0), finiteOr(request.ty, 0), finiteOr(request.tz, 0));
     if (request.color != null) source.color.set(request.color);
-    source.range = Math.max(1, finite(request.range, source.range));
+    source.range = Math.max(1, finiteOr(request.range, source.range));
     source.ttl = ttl;
     source.age = 0;
     this.requested++;

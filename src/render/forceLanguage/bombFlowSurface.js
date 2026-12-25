@@ -3,6 +3,7 @@ import {
   registerDynamicBufferOwner, unregisterDynamicBufferOwner,
   assertDynamicBufferOwnerWritable, markDynamicBufferItems, commitDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
+import { finite } from '../../core/math.js';
 
 // Fixed topology: long accretion bends remain smooth without CPU tessellation or a
 // camera-dependent quality tier. A Mesh + InstancedBufferGeometry needs no matrix attributes.
@@ -11,7 +12,6 @@ export const BOMB_FLOW_ACROSS = 10;
 export const BOMB_FLOW_CAPACITY = 24 * 3;
 const NAMES = ['bfOrigin', 'bfShape', 'bfLife', 'bfTint',
   'bfBody0', 'bfBody1', 'bfBody2', 'bfVelocity0', 'bfVelocity1', 'bfVelocity2'];
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 
 const FLOW_GLSL = /* glsl */`
 attribute vec4 bfOrigin; // local XZ, radius, motion age (zero in reduced motion)

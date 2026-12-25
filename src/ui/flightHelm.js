@@ -23,6 +23,7 @@ import { berthAutopilotStation, berthOfferStation, projectFlightGuidance, statio
 import { openingHoldsBerthOffer } from '../onboarding/openingQuiet.js';
 import { promptLabel } from './bindings.js';
 import { inSwarmRun } from './swarmGlass.js';
+import { numberOr } from '../core/math.js';
 
 const STYLE_ID = 'sf-helm-css';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -48,8 +49,6 @@ const HERO_WORDS = Object.freeze({
   return: { title: 'Boomerang run', detail: 'swinging back' },
   pinball_dash: { title: 'Pinball rush', detail: 'dashing through' },
 });
-
-function finite(n, d = 0) { const v = Number(n); return Number.isFinite(v) ? v : d; }
 
 /**
  * Who is steering the ship that is not the player, in plain words, or null when the pilot has the
@@ -519,7 +518,7 @@ export function createFlightHelm(root, state, hooks = {}) {
       updateMode(shared);
       if (!berths) return;
       updateOffer(view, w, h, shared);
-      updateLane(view, finite(dt, 1 / 30), w, h);
+      updateLane(view, numberOr(dt, 1 / 30), w, h);
     },
     suspend: hideOffer,
     /** The viewport changed: re-measure the chip on its next show. */

@@ -13,6 +13,7 @@ import { isTumbling } from '../combat/tumbleStatus.js';
 import { chooseActionSlotVictim } from '../presentation/telegraphPriority.js';
 import { worldNowFor } from './worldFrame.js';
 import { accessFlags } from './phaseBlinkLifecycle.js';
+import { finite } from '../core/math.js';
 
 const recipe=(verb,color,life=.65,extra={})=>Object.freeze({verb,life,
   primitive:actionPrimitiveForVerb(verb),continuous:verb==='repair'||verb==='transfer',...extra,
@@ -70,7 +71,6 @@ export const ACTION_VFX_RECIPES=Object.freeze({
   ...additional,
 });
 export const ACTION_VFX_EVENTS=Object.freeze(Object.keys(ACTION_VFX_RECIPES));
-const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 // attackRun / alphaStrike are the legacy attack tactic's aim line. The tactic deletes
 // _attackTelegraph when it aborts (target gone, retreat, state change). Recipe life would
 // keep that line after the intent is gone. A live-path startup tell has no such record:

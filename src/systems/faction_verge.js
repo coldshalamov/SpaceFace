@@ -23,8 +23,7 @@ import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 import { MACHINE_SITES } from '../data/precursorMachines.js';
 import { rankForState } from './factions.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
-
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
+import { distSqXZ } from '../core/math.js';
 
 // The faction id the standing record and every repDelta intent uses.
 const VERGE_FACTION_ID = 'faction_verge_layers';
@@ -595,7 +594,7 @@ export const vergeCourt = {
       if (!cp && !isPassiveSurvey(m)) continue;
       const d = m.data;
       const radius = cp?.radius ?? VERGE_BORDER.checkpointRadius;
-      const inside = m.pos && dist2(player.pos, m.pos) <= radius * radius;
+      const inside = m.pos && distSqXZ(player.pos, m.pos) <= radius * radius;
       const wasInside = d.cpInside === true;
       if (inside && !wasInside) {
         d.cpInside = true;
@@ -823,7 +822,7 @@ export const vergeCourt = {
       const issuer = this._permitIssuer(m);
       if (!issuer) continue;
       const d = m.data;
-      const inside = dist2(player.pos, m.pos) <= issuer.radius * issuer.radius;
+      const inside = distSqXZ(player.pos, m.pos) <= issuer.radius * issuer.radius;
       if (!inside) {
         if (d.permitDwell) d.permitDwell = 0;
         if (d.permitGreeted) d.permitGreeted = false;
@@ -964,7 +963,7 @@ export const vergeCourt = {
       if (Number.isFinite(esc.untilAt)) esc.untilAt += dt;
       return;
     }
-    const inside = dist2(player.pos, machine.pos) <= esc.holdR * esc.holdR;
+    const inside = distSqXZ(player.pos, machine.pos) <= esc.holdR * esc.holdR;
     if (!inside) {
       esc.graceUsed += dt;
       if (esc.graceUsed >= VERGE_BORDER.escortGraceS) {
@@ -1163,7 +1162,7 @@ export const vergeCourt = {
           rank = 1;                                          // same site, same kind
         } else {
           if (!r.kind || kind !== r.kind) continue;
-          if (dist2(m.pos, r) > VERGE_BORDER.returnClaimR * VERGE_BORDER.returnClaimR) continue;
+          if (distSqXZ(m.pos, r) > VERGE_BORDER.returnClaimR * VERGE_BORDER.returnClaimR) continue;
           rank = 2;                                          // a nameless warden at the post
         }
       }
@@ -1276,7 +1275,7 @@ export const vergeCourt = {
         if (!m || m.alive === false) continue;
         const cp = vergeCheckpointFor(m);
         if (!cp) continue;
-        if (dist2(player.pos, m.pos) > cp.radius * cp.radius) continue;
+        if (distSqXZ(player.pos, m.pos) > cp.radius * cp.radius) continue;
         // The file moves to the warden that re-acquired — sector and mark both,
         // so a stale claim never rides a ring this pursuit no longer names.
         const prev = vergeEntityCurrent(state, p.machineId, p.gen);
@@ -1376,7 +1375,7 @@ export const vergeCourt = {
       if (!m || m.alive === false) continue;
       const cp = vergeCheckpointFor(m);
       if (!cp) continue;
-      if (dist2(player.pos, m.pos) > VERGE_BORDER.pursuitSubmitR * VERGE_BORDER.pursuitSubmitR) continue;
+      if (distSqXZ(player.pos, m.pos) > VERGE_BORDER.pursuitSubmitR * VERGE_BORDER.pursuitSubmitR) continue;
       nearRing = true;
       const speed2 = player.vel ? player.vel.x * player.vel.x + player.vel.z * player.vel.z : 0;
       if (speed2 > 4) { p.submitS = 0; break; }
@@ -1560,7 +1559,7 @@ export const vergeCourt = {
         if (!e || e.alive === false || e.id === m.id) continue;
         if (vergeMachineKind(e) != null) continue; // machines do not weigh machines
         if (!Number.isFinite(e.mass) || !e.pos || !m.pos) continue;
-        if (dist2(e.pos, m.pos) > readR * readR) continue;
+        if (distSqXZ(e.pos, m.pos) > readR * readR) continue;
         e.data = e.data || {};
         // The record already says the truth — re-stamping would only trade the
         // stamp back and forth between engines and every other reader of the

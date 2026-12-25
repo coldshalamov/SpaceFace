@@ -3,7 +3,7 @@
 // The deterministic radio system emits presentation intent; this module owns only cosmetic Web
 // Audio nodes. A retune replaces one small graph, while signal-strength changes reuse that graph.
 
-import { clamp01 } from '../core/math.js';
+import { clamp01, finiteOr } from '../core/math.js';
 import { createScoreDirector } from './scoreDirector.js';
 import { createRoomToneRuntime } from './roomTone.js';
 import { peekComposedBedPcm, primeComposedSectorBeds, requestComposedBedPcm } from './sectorScoreBeds.js';
@@ -41,7 +41,7 @@ export function createBandBedRuntime(ctx, destination, options = {}) {
   const random = typeof options.random === 'function' ? options.random : Math.random;
   // A retune crossfades the outgoing carrier into the new one instead of hard-replacing the
   // graph. At most one graph may be fading at a time — a faster retune hard-stops the oldest.
-  const crossfadeS = Math.min(4, Math.max(0.15, finite(options.crossfadeS, 1.2)));
+  const crossfadeS = Math.min(4, Math.max(0.15, finiteOr(options.crossfadeS, 1.2)));
   const runtime = {
     ctx,
     destination,
@@ -73,7 +73,7 @@ export function createBandBedRuntime(ctx, destination, options = {}) {
         }
         return this._applyCarrier(value);
       }
-      const radioOn = !!(value && value.active && !value.silence && finite(value.strength, 0) > 0);
+      const radioOn = !!(value && value.active && !value.silence && finiteOr(value.strength, 0) > 0);
       this.radioIntent = radioOn ? value : null;
       return this._applyCarrier(value);
     },
@@ -87,7 +87,7 @@ export function createBandBedRuntime(ctx, destination, options = {}) {
     },
 
     _updatePlace(value) {
-      const now = finite(ctx.currentTime, 0);
+      const now = finiteOr(ctx.currentTime, 0);
       if (this._lastPlaceAt != null && now - this._lastPlaceAt > PLACE_GAP_RESET_S) this.resetScore();
       this._lastPlaceAt = now;
       if (!value.active || !value.place) {
@@ -133,7 +133,7 @@ export function createBandBedRuntime(ctx, destination, options = {}) {
       if (!graph) return;
       if (this.fadingGraph && this.fadingGraph !== graph) stopGraph(this.fadingGraph);
       this.fadingGraph = graph;
-      const now = finite(ctx.currentTime, 0);
+      const now = finiteOr(ctx.currentTime, 0);
       setTarget(graph.output.gain, SILENCE_GAIN, now, Math.max(0.05, crossfadeS / 3));
       const stopAt = now + crossfadeS;
       for (const source of graph.sources || []) {
@@ -200,7 +200,7 @@ function normalizeIntent(value) {
   return {
     active: !!(value && value.active),
     silence: !!(value && value.silence),
-    strength: clamp01(finite(value && value.strength, 0)),
+    strength: clamp01(finiteOr(value && value.strength, 0)),
     channelId: value && value.channelId || null,
     sourceId: value && value.sourceId || null,
     profileKey,
@@ -288,7 +288,7 @@ function updateGraph(ctx, graph, intent, fadeTc) {
   // Carriers remain restrained under the existing ambient mix and become noisier, not simply
   // louder, at weak reception. The sim chooses the copy; this curve is cosmetic only.
   const target = Math.max(SILENCE_GAIN, (0.008 + strength * 0.034) * graph.cfg.level);
-  setTarget(graph.output.gain, target, ctx.currentTime, finite(fadeTc, 0.08));
+  setTarget(graph.output.gain, target, ctx.currentTime, finiteOr(fadeTc, 0.08));
   setTarget(graph.filter.frequency, graph.cfg.tone * (0.72 + strength * 0.38), ctx.currentTime, 0.12);
   if (graph.panner && graph.panner.pan) {
     setTarget(graph.panner.pan, graph.cfg.pan * (0.5 + strength * 0.5), ctx.currentTime, 0.15);
@@ -309,7 +309,7 @@ function stopGraph(graph) {
 
 function makeNoiseBuffer(ctx, random) {
   if (typeof ctx.createBuffer !== 'function') return null;
-  const rate = Math.max(8000, finite(ctx.sampleRate, 48000));
+  const rate = Math.max(8000, finiteOr(ctx.sampleRate, 48000));
   const buffer = ctx.createBuffer(1, rate, rate);
   const channel = buffer && typeof buffer.getChannelData === 'function' ? buffer.getChannelData(0) : null;
   if (!channel) return buffer;
@@ -323,7 +323,6 @@ function makeNoiseBuffer(ctx, random) {
 }
 
 function profile(value) { return Object.freeze({ ...value }); }
-function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
 function setTarget(param, value, now, timeConstant) {
   if (!param) return;
   try {

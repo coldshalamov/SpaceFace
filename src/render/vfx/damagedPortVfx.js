@@ -11,6 +11,7 @@ import { seed01, sleepingHull, tierEmitRates } from './bodyHitRead.js';
 import { resolveDyingDrive } from '../thruster/systems/dyingDrive.js';
 import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
 import { globalShipMicroMotion } from '../shipMicroMotion.js';
+import { finite } from '../../core/math.js';
 
 const TICK_HZ = 60;
 const DEFAULT_CADENCE_TICKS = 9;
@@ -23,10 +24,6 @@ const PORT_SOCKET_BY_SUBSYSTEM = Object.freeze({
   subsystem_tether_spool: 'socket_tether_spool',
   subsystem_transport_clamp: 'socket_transport_clamp',
 });
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function clamp(value, lo = 0, hi = 1) {
   return Math.max(lo, Math.min(hi, finite(value, lo)));

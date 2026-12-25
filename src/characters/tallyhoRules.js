@@ -3,10 +3,7 @@
 // the scoreboard see it, what does the streak rate, and where the next spectator parks.
 
 import { TALLYHO } from '../data/tallyho.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** In sight: the kill's position inside the crowd ring — the scoreboard rates what it
  *  can see, not what it merely heard about. */

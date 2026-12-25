@@ -71,6 +71,7 @@ import {
 } from './factionLedger.js';
 import { entityIndexFresh, queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 import { LINE_HEAD_TAG } from './lineHeads.js';
+import { distSqXZ } from '../core/math.js';
 
 const FACTION_ID = 'faction_archive';
 
@@ -102,7 +103,6 @@ const courierRows = [];
 const fieldRows = [];
 const gateRows = [];
 const PULSE_CLEAR_AT = 512;
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 
 // ── THE STACKS: tuning, all frozen ────────────────────────────────────────────
 const STACKS = Object.freeze({
@@ -680,7 +680,7 @@ export const archiveRedaction = {
       if (!kind) continue;
       const reach = (kind === 'courier' ? ARCHIVE_COURIERS.deskRadius : ARCHIVE_DESK.radius)
         + (Number(e.radius) || 0);
-      out.push({ e, kind, reach, d2: player ? dist2(player.pos, e.pos) : Infinity });
+      out.push({ e, kind, reach, d2: player ? distSqXZ(player.pos, e.pos) : Infinity });
     }
     rows.length = 0;
     out.sort((x, y) => x.d2 - y.d2);
@@ -806,7 +806,7 @@ export const archiveRedaction = {
         || (censor != null && occupantGenerationOf(censor) === red.censorGen);
       const gone = !censor || censor.alive === false || !genOk;
       const escaped = !gone
-        && dist2(player.pos, censor.pos) > (ARCHIVE_REDACTION.pulseRadius + ARCHIVE_REDACTION.escapeRadiusBonus) ** 2;
+        && distSqXZ(player.pos, censor.pos) > (ARCHIVE_REDACTION.pulseRadius + ARCHIVE_REDACTION.escapeRadiusBonus) ** 2;
       if (gone || escaped || state.simTime >= red.untilSimTime) {
         this._lift(state, escaped && state.simTime < red.untilSimTime);
       }
@@ -828,7 +828,7 @@ export const archiveRedaction = {
   _pulseCensor(state, player, e, key, period) {
     if (this._pulseAt.size > PULSE_CLEAR_AT) { this._pulseAt.clear(); this._pulseBody.clear(); }
     const at = this._pulseAt.get(key) ?? -1;
-    const d2 = dist2(e.pos, player.pos);
+    const d2 = distSqXZ(e.pos, player.pos);
     const r = ARCHIVE_REDACTION.pulseRadius;
     if (state.simTime >= at && d2 <= r * r) {
       this._pulseAt.set(key, state.simTime + period);
@@ -956,7 +956,7 @@ export const archiveRedaction = {
     for (let i = 0; i < rows.length; i++) {
       const e = rows[i];
       if (!e || e.alive === false || !e.data?.pageDrone) continue;
-      const d = Math.sqrt(dist2(e.pos, player.pos)) || 1;
+      const d = Math.sqrt(distSqXZ(e.pos, player.pos)) || 1;
       // Expunged: the Archive has no use for your story — the drones leave.
       if (expunged && !e.data.departing) {
         e.data.departing = true;
@@ -1358,7 +1358,7 @@ export const archiveRedaction = {
         if (!player) continue;
         const tether = player.tether || state.player?.tether;
         const tethered = !!(tether && tether.active && tether.targetId === folio.id);
-        const close = dist2(player.pos, folio.pos) <= ARCHIVE_ERRANDS.collectRadius ** 2;
+        const close = distSqXZ(player.pos, folio.pos) <= ARCHIVE_ERRANDS.collectRadius ** 2;
         if (tethered || close) {
           // Taken up: the page rides the hold; the body leaves the field.
           row.phase = 'return';
@@ -1731,12 +1731,12 @@ export const archiveRedaction = {
       }
       // The hail: come close once and the skiff speaks for its desk.
       if (!rec.hailed && player
-          && dist2(e.pos, player.pos) <= ARCHIVE_COURIERS.hailRadius ** 2) {
+          && distSqXZ(e.pos, player.pos) <= ARCHIVE_COURIERS.hailRadius ** 2) {
         rec.hailed = true;
         this.bus.emit('archive:courierHail', { entityId: e.id, name: rec.name, tick: state.tick });
         this._log(state, STACK_BARKS.courierHail, rec.name);
       }
-      const d = Math.sqrt(dist2(e.pos, dest.pos));
+      const d = Math.sqrt(distSqXZ(e.pos, dest.pos));
       if (d <= ARCHIVE_COURIERS.arriveRadius) {
         // Docked: the page changes hands, the skiff leaves the cast.
         this.helpers.removeEntity(e.id, { reason: 'courier_arrived' });

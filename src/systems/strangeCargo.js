@@ -11,12 +11,11 @@ import {
   STRANGE_KINDS, STRANGE_SPOTS, STRANGE_REGROW_S, STRANGE_WAKE_WU, STRANGE_SLEEP_WU, STRANGE_BUY_WU,
   heartstoneHome, strangeBuyerPos, strangeMouths,
 } from '../data/strangeCargo.js';
+import { distXZ, finite } from '../core/math.js';
 
 const HOLD_OMEGA = 18, HOLD_MAX_ACCEL = 12000; // a rooted seed: as stiff as a Pin stake
 const REST_OMEGA = 5, REST_MAX_ACCEL = 60;     // one nobody has roped yet stays about where it lies
 const CATCH_S = 1.4;                           // how long the dock hands take to pull one in
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const num = (v) => (Number.isFinite(v) ? v : 0);
 
 export const freshStrange = () => ({ rows: {}, told: {}, held: null, lit: null, deafUntil: 0, bodies: [] });
 
@@ -66,7 +65,7 @@ export function createStrangeCargo() {
       const k = STRANGE_KINDS[spot.kind], sectorId = this.state.world.currentSectorId;
       const entity = this.helpers.spawnEntity?.({
         type: 'payload', name: k.name, team: 2,
-        pos: { x: pos.x, z: pos.z }, vel: { x: num(vel?.x), z: num(vel?.z) },
+        pos: { x: pos.x, z: pos.z }, vel: { x: finite(vel?.x), z: finite(vel?.z) },
         radius: k.radius, mass: k.mass, hull: 1, hullMax: 1, collides: true, homeSectorId: sectorId,
         physicsBody: { dynamic: true, radius: k.radius, mass: k.mass },
         flags: { invuln: true },
@@ -128,9 +127,9 @@ export function createStrangeCargo() {
         if (a.targetId === old) lines.breakAttachment?.(a, 'sector_exit', ship.id);
       }
       this._remove(spot);
-      const k = STRANGE_KINDS[spot.kind], v = ship.vel || { x: 0, z: 0 }, speed = Math.hypot(num(v.x), num(v.z));
-      const dx = speed > 1 ? -v.x / speed : -Math.cos(num(ship.rot)), dz = speed > 1 ? -v.z / speed : -Math.sin(num(ship.rot));
-      const gap = num(ship.radius) + k.radius + 22;
+      const k = STRANGE_KINDS[spot.kind], v = ship.vel || { x: 0, z: 0 }, speed = Math.hypot(finite(v.x), finite(v.z));
+      const dx = speed > 1 ? -v.x / speed : -Math.cos(finite(ship.rot)), dz = speed > 1 ? -v.z / speed : -Math.sin(finite(ship.rot));
+      const gap = finite(ship.radius) + k.radius + 22;
       this._spawn(spot, { x: ship.pos.x + dx * gap, z: ship.pos.z + dz * gap }, v);
     },
     _lines() {
@@ -169,7 +168,7 @@ export function createStrangeCargo() {
       }
       let live = this._body(spot.id);
       const wasHeld = strange.held === spot.id;
-      if (wasHeld && (!live || dist(live.entity.pos, ship.pos) > STRANGE_SLEEP_WU)) {
+      if (wasHeld && (!live || distXZ(live.entity.pos, ship.pos) > STRANGE_SLEEP_WU)) {
         this._bring(spot, ship);
         live = this._body(spot.id);
         if (!live) return;
@@ -179,14 +178,14 @@ export function createStrangeCargo() {
       const lies = row ? row : spot;
       if (!live) {
         const at = row || spot.pos;
-        if (lies.sectorId !== sectorId || dist(at, ship.pos) > STRANGE_WAKE_WU) return;
+        if (lies.sectorId !== sectorId || distXZ(at, ship.pos) > STRANGE_WAKE_WU) return;
         this._dress(spot);
         this._spawn(spot, at);
         return;
       }
       const e = live.entity, k = STRANGE_KINDS[spot.kind];
       const held = !!line?.active && line.targetId === e.id;
-      if (!held && !wasHeld && (dist(e.pos, ship.pos) > STRANGE_SLEEP_WU || e.data.homeSectorId !== sectorId)) {
+      if (!held && !wasHeld && (distXZ(e.pos, ship.pos) > STRANGE_SLEEP_WU || e.data.homeSectorId !== sectorId)) {
         this._leave(spot, live, strange, e.data.homeSectorId);
         return;
       }
@@ -221,7 +220,7 @@ export function createStrangeCargo() {
         const home = spot.kind === 'heartstone' ? heartstoneHome(sectorId) : null;
         let x = e.pos.x, z = e.pos.z;
         if (home) {
-          const d = dist(home, e.pos), w = STRANGE_KINDS.heartstone.waitsFrom;
+          const d = distXZ(home, e.pos), w = STRANGE_KINDS.heartstone.waitsFrom;
           if (d > w) { x = home.x + (x - home.x) / d * w; z = home.z + (z - home.z) / d * w; }
         }
         Object.assign(row, { sectorId, x, z });
@@ -230,12 +229,12 @@ export function createStrangeCargo() {
       this._remove(spot);
     },
     _push(e, ax, az, dt, s, why) {
-      const m = num(e.physicsBody?.mass) || num(e.mass) || 1;
+      const m = finite(e.physicsBody?.mass) || finite(e.mass) || 1;
       queuePhysicsImpulse(e, { x: ax * m * dt, z: az * m * dt }, { tick: s.tick, provenance: why });
     },
     _hold(e, at, omega, cap, dt, s, vx = 0, vz = 0) {
-      let ax = omega * omega * (at.x - e.pos.x) + 2 * omega * (vx - num(e.vel?.x));
-      let az = omega * omega * (at.z - e.pos.z) + 2 * omega * (vz - num(e.vel?.z));
+      let ax = omega * omega * (at.x - e.pos.x) + 2 * omega * (vx - finite(e.vel?.x));
+      let az = omega * omega * (at.z - e.pos.z) + 2 * omega * (vz - finite(e.vel?.z));
       const a = Math.hypot(ax, az);
       if (a > cap) { ax *= cap / a; az *= cap / a; }
       this._push(e, ax, az, dt, s, 'strange_hold');
@@ -253,7 +252,7 @@ export function createStrangeCargo() {
       const ux = dx / d, uz = dz / d;
       if (onLine) { this._push(e, ux * accel, uz * accel, dt, s, 'strange_pull'); return; }
       // Thrown fast it flies as thrown; slow, it turns and goes.
-      const vx = num(e.vel?.x), vz = num(e.vel?.z);
+      const vx = finite(e.vel?.x), vz = finite(e.vel?.z);
       if (Math.hypot(vx, vz) > k.homeSpeed * 1.15) return;
       const ex = ux * k.homeSpeed - vx, ez = uz * k.homeSpeed - vz, err = Math.hypot(ex, ez);
       if (err < 0.5) return;
@@ -292,20 +291,20 @@ export function createStrangeCargo() {
           this.bus?.emit?.('audio:cue', { id: 'sfx_undock_release', position: { x: e.pos.x, z: e.pos.z }, gain: 0.5 });
           return;
         }
-        this._hold(e, host ? gripPoint(live.grip, host) : live.root, HOLD_OMEGA, HOLD_MAX_ACCEL, dt, s, num(host?.vel?.x), num(host?.vel?.z));
+        this._hold(e, host ? gripPoint(live.grip, host) : live.root, HOLD_OMEGA, HOLD_MAX_ACCEL, dt, s, finite(host?.vel?.x), finite(host?.vel?.z));
         return;
       }
       if (held) { live.grip = null; live.tired = false; return; }
       if (live.tired) return;
-      if (strangeMouths(sectorId).some((m) => dist(m, e.pos) < k.clearOf)) { live.still = 0; live.grip = null; return; }
+      if (strangeMouths(sectorId).some((m) => distXZ(m, e.pos) < k.clearOf)) { live.still = 0; live.grip = null; return; }
       if (!live.grip) live.grip = this._feelForHull(e, k, s);
       const host = live.grip && s.entities.get(live.grip.id);
       if (host && host === live.grip.entity && host.alive !== false) {
-        this._hold(e, gripPoint(live.grip, host), 8, 900, dt, s, num(host.vel?.x), num(host.vel?.z));
+        this._hold(e, gripPoint(live.grip, host), 8, 900, dt, s, finite(host.vel?.x), finite(host.vel?.z));
         live.still += dt;
       } else {
         live.grip = null;
-        live.still = Math.hypot(num(e.vel?.x), num(e.vel?.z)) < k.stillSpeed ? live.still + dt : 0;
+        live.still = Math.hypot(finite(e.vel?.x), finite(e.vel?.z)) < k.stillSpeed ? live.still + dt : 0;
       }
       if (live.still < k.rootAfterS) return;
       for (const other of this._live.values()) if (other !== live && other.root) this._loose(other); // one post at a time
@@ -319,9 +318,9 @@ export function createStrangeCargo() {
       for (const h of s.entityList || []) {
         if (!h || h === e || h.alive === false || !h.pos || !(h.radius >= k.hostRadius) || h.id === s.playerId || h.data?.isGate) continue;
         if (h.type !== 'ship' && h.type !== 'wreck' && h.type !== 'asteroid') continue;
-        if (dist(h.pos, e.pos) > h.radius + e.radius + k.gripGap) continue;
-        if (Math.hypot(num(h.vel?.x) - num(e.vel?.x), num(h.vel?.z) - num(e.vel?.z)) > k.gripSpeed) continue;
-        const c = Math.cos(num(h.rot)), n = Math.sin(num(h.rot)), dx = e.pos.x - h.pos.x, dz = e.pos.z - h.pos.z;
+        if (distXZ(h.pos, e.pos) > h.radius + e.radius + k.gripGap) continue;
+        if (Math.hypot(finite(h.vel?.x) - finite(e.vel?.x), finite(h.vel?.z) - finite(e.vel?.z)) > k.gripSpeed) continue;
+        const c = Math.cos(finite(h.rot)), n = Math.sin(finite(h.rot)), dx = e.pos.x - h.pos.x, dz = e.pos.z - h.pos.z;
         return { id: h.id, entity: h, x: dx * c + dz * n, z: -dx * n + dz * c };
       }
       return null;
@@ -331,13 +330,13 @@ export function createStrangeCargo() {
       if (!at || at.sectorId !== sectorId) return false;
       const buyer = STRANGE_KINDS[spot.kind].buyer;
       let r = 90;
-      for (const st of this.state.entityList || []) if (st.type === 'station' && st.data?.stationId === buyer) { r = num(st.radius) || r; break; }
-      return dist(at, e.pos) < r + STRANGE_BUY_WU;
+      for (const st of this.state.entityList || []) if (st.type === 'station' && st.data?.stationId === buyer) { r = finite(st.radius) || r; break; }
+      return distXZ(at, e.pos) < r + STRANGE_BUY_WU;
     },
     _catch(spot, live, strange, now, dt, s) {
       const e = live.entity, k = STRANGE_KINDS[spot.kind];
       if (now < live.catchAt) {
-        const at = strangeBuyerPos(spot.kind), d = dist(at, e.pos) || 1;
+        const at = strangeBuyerPos(spot.kind), d = distXZ(at, e.pos) || 1;
         this._hold(e, e.pos, 4, 400, dt, s, (at.x - e.pos.x) / d * 90, (at.z - e.pos.z) / d * 90);
         return;
       }
@@ -349,7 +348,7 @@ export function createStrangeCargo() {
 }
 
 function gripPoint(grip, host) {
-  const c = Math.cos(num(host.rot)), n = Math.sin(num(host.rot));
+  const c = Math.cos(finite(host.rot)), n = Math.sin(finite(host.rot));
   return { x: host.pos.x + grip.x * c - grip.z * n, z: host.pos.z + grip.x * n + grip.z * c };
 }
 

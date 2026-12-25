@@ -21,6 +21,7 @@ import {
   normalizePostEndingContinuity,
 } from '../story/endings/resolve.js';
 import { pluralWord } from './numberFormat.js';
+import { numberOr } from './math.js';
 
 
 export const NEW_GAME_PLUS_SCHEMA = 'spaceface.newGamePlus.v1';
@@ -282,7 +283,7 @@ function ownedKeepsakeOptions(player) {
   return [...owned]
     .map((defId) => FITTING_BY_ID.get(defId))
     .sort((a, b) => Number(b.unique === true) - Number(a.unique === true)
-      || finite(b.tier) - finite(a.tier)
+      || numberOr(b.tier) - numberOr(a.tier)
       || String(a.name || a.id).localeCompare(String(b.name || b.id)))
     .map((def) => ({
       defId: def.id,
@@ -537,12 +538,7 @@ function clean(value) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
 }
 
-function finite(value) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
 function clampInt(value, min, max) {
-  const n = Math.floor(finite(value));
+  const n = Math.floor(numberOr(value));
   return Math.max(min, Math.min(max, n));
 }

@@ -103,6 +103,7 @@ import { injectChartSheet } from './chartSheet.js';
 import { mountChartHub, enhanceInspectorSections } from './chartHub.js';
 import { svg } from '../orrery/svg.js';
 import { createSpring } from '../orrery/motion.js';
+import { round2 } from '../../core/math.js';
 export { ASTEROID_GLYPH_CACHE_LIMIT, LEVEL_LOCAL_AT, LEVEL_SYSTEM_AT, clampMapLabelX, clusterMapPlaces, commodityMapLabel, drawAsteroidMark, drawObjectiveEdge, drawSurveyStation, factionColorOf, factionNameOf, levelForZoom, localMemoryBand, mapLabelPriority, mapOperatorLabel, memoryTint, setMapCanvasAriaLabel, surveyGridStep, visibleGalaxyPresence } from './chartMarks.js';
 // src/ui/chart/chartScreen.js — the full-screen Map: the one continuous chart (GDD pillar 2), the host
 // over the chart stack in this folder (chartWorldModel, chartView, chartCamera, chartInput,
@@ -9398,8 +9399,6 @@ function waypointClickTarget(wp, pos, sx, sy, state, sectorId = null) {
 
 // ─── DOM instruments ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-const f2 = (n) => Math.round(n * 100) / 100;
-
 /**
  * THE ZOOM LEVER: the three scale words stand on one ruled scale; a lit bone needle rides it at the chart's
  * continuous zoom (it follows the wheel between the words, and eases when a word is pressed).
@@ -9434,7 +9433,7 @@ function createZoomLever(group) {
     const x = centers[i] + (centers[i + 1] - centers[i]) * t;
     return Math.max(x0 + 4, Math.min(x1 - 4, x));
   };
-  const spring = createSpring({ value: 0, preset: { k: 190, c: 20 }, onUpdate: (x) => hand.setAttribute('transform', `translate(${f2(x)} ${f2(ruleY)})`) });
+  const spring = createSpring({ value: 0, preset: { k: 190, c: 20 }, onUpdate: (x) => hand.setAttribute('transform', `translate(${round2(x)} ${round2(ruleY)})`) });
   let placed = false;
   function layout() {
     const gr = group.getBoundingClientRect();
@@ -9445,7 +9444,7 @@ function createZoomLever(group) {
     // a grown locale keeps the same cradle, but the svg's own box and its right tail stay inside
     // the group's box — a drawn bleed past the box is exactly what a horizontal-overflow gate sees
     const tight = doc.documentElement.getAttribute('data-locale') !== 'en-US';
-    face.setAttribute('viewBox', `${-pad} 0 ${f2(gr.width + (tight ? pad : pad * 2))} ${f2(H)}`);
+    face.setAttribute('viewBox', `${-pad} 0 ${round2(gr.width + (tight ? pad : pad * 2))} ${round2(H)}`);
     face.style.left = `${-pad}px`;
     face.style.width = `${gr.width + (tight ? pad : pad * 2)}px`;
     face.style.height = `${H}px`;
@@ -9454,12 +9453,12 @@ function createZoomLever(group) {
     x0 = -pad + 2;
     x1 = tight ? gr.width - 2 : gr.width + pad - 2;
     base.textContent = '';
-    base.appendChild(svg('path', { d: `M ${f2(x0)} ${f2(ruleY)} L ${f2(x1)} ${f2(ruleY)}`, class: 'orr-band', style: '--orr-w-band:8px; --orr-band-a:.34' }));
-    base.appendChild(svg('path', { d: `M ${f2(x0)} ${f2(ruleY)} L ${f2(x1)} ${f2(ruleY)}`, class: 'orr-edge', style: '--orr-edge-a:.62' }));
+    base.appendChild(svg('path', { d: `M ${round2(x0)} ${round2(ruleY)} L ${round2(x1)} ${round2(ruleY)}`, class: 'orr-band', style: '--orr-w-band:8px; --orr-band-a:.34' }));
+    base.appendChild(svg('path', { d: `M ${round2(x0)} ${round2(ruleY)} L ${round2(x1)} ${round2(ruleY)}`, class: 'orr-edge', style: '--orr-edge-a:.62' }));
     const fine = [];
-    for (let x = x0 + 5; x < x1 - 2; x += 6) fine.push(`M ${f2(x)} ${f2(ruleY + 2)} L ${f2(x)} ${f2(ruleY + 5)}`);
+    for (let x = x0 + 5; x < x1 - 2; x += 6) fine.push(`M ${round2(x)} ${round2(ruleY + 2)} L ${round2(x)} ${round2(ruleY + 5)}`);
     base.appendChild(svg('path', { d: fine.join(' '), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .34)' }));
-    const majors = centers.map((x) => `M ${f2(x)} ${f2(ruleY - 1)} L ${f2(x)} ${f2(ruleY + 8)}`);
+    const majors = centers.map((x) => `M ${round2(x)} ${round2(ruleY - 1)} L ${round2(x)} ${round2(ruleY + 8)}`);
     base.appendChild(svg('path', { d: majors.join(' '), class: 'orr-tick orr-tick--major' }));
     spring.set(xFor(pos), { instant: true });
     placed = true;
@@ -9502,13 +9501,13 @@ function createTabScale(host) {
   host.appendChild(face);
   const xs = createSpring({ value: 0, preset: { k: 240, c: 24 }, onUpdate: () => place() });
   const ys = createSpring({ value: 0, preset: { k: 240, c: 26 }, onUpdate: () => place() });
-  function place() { hand.setAttribute('transform', `translate(${f2(xs.value)} ${f2(ys.value)})`); }
+  function place() { hand.setAttribute('transform', `translate(${round2(xs.value)} ${round2(ys.value)})`); }
   let placed = false;
   function sync({ instant = false } = {}) {
     const hr = host.getBoundingClientRect();
     const words = [...host.querySelectorAll('[role="tab"]')];
     if (!(hr.width > 0) || !words.length) return;
-    face.setAttribute('viewBox', `0 0 ${f2(hr.width)} ${f2(hr.height)}`);
+    face.setAttribute('viewBox', `0 0 ${round2(hr.width)} ${round2(hr.height)}`);
     base.textContent = '';
     const rows = new Map();
     for (const b of words) {
@@ -9522,16 +9521,16 @@ function createTabScale(host) {
       const y = bottom - 2;
       const a = 0;
       const b = hr.width;
-      base.appendChild(svg('path', { d: `M ${a} ${f2(y)} L ${f2(b)} ${f2(y)}`, class: 'orr-band', style: '--orr-w-band:6px; --orr-band-a:.34' }));
-      base.appendChild(svg('path', { d: `M ${a} ${f2(y)} L ${f2(b)} ${f2(y)}`, class: 'orr-edge', style: '--orr-edge-a:.42' }));
+      base.appendChild(svg('path', { d: `M ${a} ${round2(y)} L ${round2(b)} ${round2(y)}`, class: 'orr-band', style: '--orr-w-band:6px; --orr-band-a:.34' }));
+      base.appendChild(svg('path', { d: `M ${a} ${round2(y)} L ${round2(b)} ${round2(y)}`, class: 'orr-edge', style: '--orr-edge-a:.42' }));
       const fine = [];
-      for (let x = 3; x < b; x += 7) fine.push(`M ${f2(x)} ${f2(y + 2)} L ${f2(x)} ${f2(y + 4.5)}`);
+      for (let x = 3; x < b; x += 7) fine.push(`M ${round2(x)} ${round2(y + 2)} L ${round2(x)} ${round2(y + 4.5)}`);
       base.appendChild(svg('path', { d: fine.join(' '), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .26)' }));
       for (const it of items) {
         const lit = it.b.getAttribute('aria-selected') === 'true';
         const empty = it.b.getAttribute('aria-disabled') === 'true';
         base.appendChild(svg('path', {
-          d: `M ${f2(it.cx)} ${f2(y - 1)} L ${f2(it.cx)} ${f2(y + 7)}`,
+          d: `M ${round2(it.cx)} ${round2(y - 1)} L ${round2(it.cx)} ${round2(y + 7)}`,
           class: 'orr-tick orr-tick--major',
           style: empty ? 'stroke:rgb(236 230 216 / .36)' : lit ? 'stroke:rgb(248 244 234)' : null,
         }));

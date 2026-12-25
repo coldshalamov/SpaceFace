@@ -13,6 +13,7 @@ import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctri
 import { protectedStationAt } from '../ai/engagementAuthority.js';
 import { effectiveLawSecurity } from './lawSecurity.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { finite } from '../core/math.js';
 
 const SCAN_TO_DEMAND_S = 2.0;
 // Eight seconds is long enough to read a concrete demand and make one deliberate flight decision,
@@ -134,7 +135,7 @@ export const pirateParley = {
       rec.hailerId = hailerId != null ? hailerId : (memberIds[0] ?? null);
       rec.memberIds = memberIds;
       for (const field of ['startedAt', 'demandAt', 'deadlineAt', 'breakOffUntil', 'scoopUntil', 'bribeValue', 'bribeExtension']) {
-        rec[field] = finiteOrZero(rec[field]);
+        rec[field] = finite(rec[field]);
       }
       rec.bribeUnits = finiteNonNegativeInt(rec.bribeUnits);
       if (!Array.isArray(rec.bribeLots)) rec.bribeLots = [];
@@ -597,10 +598,6 @@ function freshState() {
 
 function isPlainBag(value) {
   return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function finiteOrZero(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 function finiteOrNegInfinity(value) {

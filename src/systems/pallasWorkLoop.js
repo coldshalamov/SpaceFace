@@ -3,10 +3,10 @@
 import { PALLAS_SHIFT as C, freshPallasShift, normalizePallasShift, pallasShiftActors as actors, pallasShiftRecordId, pallasShiftMarks, pallasShiftSlot } from '../data/pallasWorkShift.js';
 import { nativeJobPose } from './jobBodyPose.js';
 import { resolveDockAnchor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
+import { distXZOrInfinity } from '../core/math.js';
 // Retained export for callers; these are measured passage stages, not the obsolete cargo claims.
 export const PALLAS_HANDOFF_ORDER = Object.freeze(['escort_join', 'sker_marks', 'hollow_hub']);
 const terminal = new Set(['arrived', 'lost']);
-const dist = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const copy = p => ({
   x: p.x,
   z: p.z
@@ -18,7 +18,7 @@ function bodyPose(owner, entity) {
     || !Number.isFinite(entity.vel?.x) || !Number.isFinite(entity.vel.z)) return null;
   if (owner.state.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') return { pos: entity.pos, vel: entity.vel };
   const pose = nativeJobPose(owner.state, owner._registry, entity);
-  if (!pose || dist(pose.pos, entity.pos) > .1 || dist(pose.vel, entity.vel) > .1) return null;
+  if (!pose || distXZOrInfinity(pose.pos, entity.pos) > .1 || distXZOrInfinity(pose.vel, entity.vel) > .1) return null;
   return pose;
 }
 function rowOf(state) {
@@ -87,7 +87,7 @@ function notify(owner, row) {
   if (row.notices.includes(row.phase) || row.phase === 'waiting') return;
   const cast = actors(owner.state),
     p = owner.state.entities.get(owner.state.playerId);
-  if (!p || Math.min(dist(p.pos, cast.hauler?.pos), dist(p.pos, cast.escort?.pos)) > 1800) return;
+  if (!p || Math.min(distXZOrInfinity(p.pos, cast.hauler?.pos), distXZOrInfinity(p.pos, cast.escort?.pos)) > 1800) return;
   row.notices.push(row.phase);
   const text = {
     joining: 'SKER RUN — Hauler holding. Patrol, come alongside before we pass the wreck. You can fly with us if you like.',
@@ -149,12 +149,12 @@ export function pallasWorkTarget(owner, entry, entity) {
       blocked: true
     };
     const companion = job(owner, cast.escort),
-      guard = dist(h.pos, e.pos) <= C.guardRange && companion && !companion.control && !companion.towAssist && companion.job.phase !== 'flee';
+      guard = distXZOrInfinity(h.pos, e.pos) <= C.guardRange && companion && !companion.control && !companion.towAssist && companion.job.phase !== 'flee';
     row.holding = !guard;
     if (role === 'hauler') {
       pos = guard ? dest : h.pos;
     } else {
-      const d = dist(h.pos, dest),
+      const d = distXZOrInfinity(h.pos, dest),
         dx = (dest.x - h.pos.x) / Math.max(d, 1),
         dz = (dest.z - h.pos.z) / Math.max(d, 1);
       pos = {
@@ -172,7 +172,7 @@ export function pallasWorkTarget(owner, entry, entity) {
     vel,
     reach,
     workPose: work,
-    settled: dist(pos, work.pos) <= reach && dist(vel, work.vel) <= 8
+    settled: distXZOrInfinity(pos, work.pos) <= reach && distXZOrInfinity(vel, work.vel) <= 8
   };
 }
 export function stepPallasWorkLoop(state, dt, owner = null) {
@@ -218,10 +218,10 @@ export function stepPallasWorkLoop(state, dt, owner = null) {
     row.dwell = 0;
     return row;
   }
-  row.holding = row.phase === 'running' && dist(h.pos, e.pos) > C.guardRange;
-  const close = dist(h.pos, e.pos) <= C.joinRange && stopped(h) && stopped(e);
+  row.holding = row.phase === 'running' && distXZOrInfinity(h.pos, e.pos) > C.guardRange;
+  const close = distXZOrInfinity(h.pos, e.pos) <= C.joinRange && stopped(h) && stopped(e);
   const target = row.phase === 'joining' ? row.origin : destination(state, row, cast.hauler);
-  const arrived = close && dist(h.pos, target) <= C.reach + 1;
+  const arrived = close && distXZOrInfinity(h.pos, target) <= C.reach + 1;
   row.dwell = arrived ? row.dwell + Math.max(0, Math.min(.1, Number(dt) || 0)) : 0;
   if (row.dwell < 1.5) return row;
   row.dwell = 0;

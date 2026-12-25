@@ -315,6 +315,7 @@ import {
   recordFromEmbodimentIntent,
   serializeEmbodimentCache,
 } from '../world/embodimentRecipes.js';
+import { clamp } from '../core/math.js';
 
 function applySameSectorPlayerRelocation(state, entryPoint) {
   const player = state && state.entities && state.entities.get
@@ -487,8 +488,6 @@ const STATION_SECTOR_ID = new Map();
 for (const sector of SECTORS) {
   for (const station of sector.stations || []) STATION_SECTOR_ID.set(station.id, sector.id);
 }
-
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 // Screen-space compass for scan text. Player north is +z, screen up (playerCompass.js).
 function compassLabel(dx, dz) {

@@ -10,6 +10,7 @@
 // One reusable record, updated in place: the presentation copies values into its own slots, and a per-frame
 // allocation in the render loop is exactly what the field code avoids.
 import { resolveHullBurst } from '../../data/hullBurst.js';
+import { finite } from '../../core/math.js';
 
 const record = {
   id: 'hullburst',
@@ -22,8 +23,6 @@ const record = {
   engaged: false,
   ownerId: null,
 };
-
-const finite = (v, f = 0) => (Number.isFinite(v) ? v : f);
 
 /** The wedge record while a burst is live, else null. The returned object is reused across calls. */
 export function hullBurstFieldRecord(state) {

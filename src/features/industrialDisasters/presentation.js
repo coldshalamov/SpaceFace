@@ -1,9 +1,9 @@
 import { SITE, SCENARIOS, SCENARIO_IDS } from './scenarios.js';
 import { decodeIndustrialDisasterStatus, sendIndustrialDisasterRequest } from './workerAdapter.js';
+import { finite } from '../../core/math.js';
 
 const PROMPT_PREFIX = 'industrial-disasters:';
 const TITLES = Object.freeze({ drift: 'Runaway consignment', corridor: 'The closed lane', cascade: 'Live feed' });
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 
 /** Presentation-only summary: counts are explicit; no grade disguises what happened. */
 export function industrialOutcomeLine(model = {}) {

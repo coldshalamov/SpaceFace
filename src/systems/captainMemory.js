@@ -2,18 +2,18 @@
 // bounded save roster. Numeric entity ids are never a remembered captain's identity.
 import { hash32 } from '../core/rng.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 export const CAPTAIN_ROSTER_CAP = 24;
 const NAMES = ['Dessa Venn', 'Ivo Pell', 'Sana Rook', 'Mika Vale', 'Oren Doss', 'Tavi Sen',
   'Lenn Arca', 'Jessa Mott', 'Niko Hale', 'Rian Kesh', 'Mara Tern', 'Pavel Nix'];
 const ROLES = new Set(['hauler', 'courier', 'ore_carrier', 'tanker', 'arclight']);
-const copy = value => JSON.parse(JSON.stringify(value));
 
 export function normalizeCaptainRoster(raw) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
   return raw.filter(row => row && typeof row.id === 'string' && row.id && !seen.has(row.id) && seen.add(row.id))
-    .slice(-CAPTAIN_ROSTER_CAP).map(row => ({ ...copy(row), name: String(row.name || 'Unknown captain').slice(0, 80),
+    .slice(-CAPTAIN_ROSTER_CAP).map(row => ({ ...jsonClone(row), name: String(row.name || 'Unknown captain').slice(0, 80),
       outcomes: { rescued: 0, robbed: 0, killed: 0, ...row.outcomes },
       receiptIds: Array.isArray(row.receiptIds) ? row.receiptIds.map(String).slice(-8) : [] }));
 }

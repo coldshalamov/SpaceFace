@@ -12,6 +12,8 @@
 // An anchor lost in setup is not replaced. Preparation pays 150 more; no stunt does.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { removeCargo } from '../../systems/cargo.js';
+import { isAlive } from '../../core/entityIndexRead.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 569;
 export const trigger = deepFreeze({
@@ -54,14 +56,12 @@ const CLEAR_WU = 60;
 const LAYOUT_TRIES = 36;
 const LAYOUT_STEP_WU = 140;
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -70,7 +70,7 @@ function blockedCount(blockers, points) {
   let n = 0;
   for (const p of points) {
     for (const r of blockers) {
-      if (dist(r.pos, p) < (r.radius || 0) + CLEAR_WU) n++;
+      if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) n++;
     }
   }
   return n;
@@ -112,8 +112,6 @@ function findLayout(state, center, rng) {
 function entityById(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-
-function alive(e) { return !!e && e.alive !== false; }
 
 function holdOf(state, commodityId) {
   const items = state && state.player && state.player.cargo && state.player.cargo.items;
@@ -243,12 +241,12 @@ export const runtime = Object.freeze({
     const esc = live.data && live.data.escape;
     if (!esc || live.phase === 'done' || esc.settled) return;
     const player = d.player();
-    if (!alive(player)) return this._settle(d, live, esc, 'lost');
+    if (!isAlive(player)) return this._settle(d, live, esc, 'lost');
     const commodityHeld = holdOf(state, CACHE_COMMODITY);
 
     if (esc.takenAt == null) {
       const cache = entityById(state, esc.cacheId);
-      if (alive(cache)) {
+      if (isAlive(cache)) {
         // The hold's stock of this commodity, tracked while the cache is still on the field: the
         // pickup is the jump from this number, wherever the pilot's own trading left it.
         esc.lastStock = commodityHeld;
@@ -262,7 +260,7 @@ export const runtime = Object.freeze({
         esc.preStock = Math.max(0, esc.lastStock);
         live.phase = 'escape';
         const hulk = entityById(state, esc.hulkId);
-        esc.prepMoved = alive(hulk) && dist(hulk.pos, esc.hulkSpawn) >= PREP_MOVED_WU;
+        esc.prepMoved = isAlive(hulk) && distXZ(hulk.pos, esc.hulkSpawn) >= PREP_MOVED_WU;
         this._spawnRaiders(d, live, esc);
         return;
       }
@@ -279,7 +277,7 @@ export const runtime = Object.freeze({
     const lot = Math.max(0, commodityHeld - esc.preStock);
     if (lot <= CACHE_QTY * 0.5) return this._settle(d, live, esc, 'bait');
     const broker = d.entsOf(live, 'broker')[0];
-    if (broker && lot >= CACHE_QTY && dist(player.pos, broker.pos) <= DELIVER_WU) return this._settle(d, live, esc, 'delivered');
+    if (broker && lot >= CACHE_QTY && distXZ(player.pos, broker.pos) <= DELIVER_WU) return this._settle(d, live, esc, 'delivered');
     if (now >= esc.escapeEndsAt) return this._settle(d, live, esc, 'lapsed');
     if (!broker && now >= live.deadlineAt) return this._settle(d, live, esc, 'lost');
   },

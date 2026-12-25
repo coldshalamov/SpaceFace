@@ -5,8 +5,8 @@ import { freshSalvageOutfits, makeSalvageMeeting, normalizeSalvageOutfits,
   cloneSalvageOutfits } from './persistence.js';
 import { createSalvageOutfitsPhysical } from './physical.js';
 import { discoverSalvageOutfits } from './discovery.js';
+import { distXZOrInfinity } from '../../core/math.js';
 
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const activeBody = b => b?.status === 'live';
 const activeCrew = c => c && !['destroyed', 'departed'].includes(c.status);
 const safeId = id => typeof id === 'string' && /^[\w:./-]{1,120}$/.test(id)
@@ -61,7 +61,7 @@ export const salvageOutfits = {
   },
   _reachable(m) {
     return (m.sectorId === this.state.world?.currentSectorId || this._present(m))
-      && distance(this._player()?.pos, m.anchor) <= L.offerRange;
+      && distXZOrInfinity(this._player()?.pos, m.anchor) <= L.offerRange;
   },
   _say(id, text, kind = 'info') {
     const crew = outfit(id);
@@ -214,7 +214,7 @@ export const salvageOutfits = {
         this.bus.emit('salvageOutfits:completed', { meetingId: m.id });
       }
       if (!m.offer && !m.agreement && this._now() - this._lastOfferAt > 45
-        && distance(this._player()?.pos, m.anchor) <= L.offerRange) this.offer(m.id);
+        && distXZOrInfinity(this._player()?.pos, m.anchor) <= L.offerRange) this.offer(m.id);
     }
   },
 
@@ -232,7 +232,7 @@ export const salvageOutfits = {
       }
       const destination = { x: m.receiver.x + 900, z: m.receiver.z + (c.id === 'keel' ? -120 : 120) };
       const result = this.physical.navigate(actor, destination);
-      if (result.arrived && distance(this._player()?.pos, actor.pos) > 700
+      if (result.arrived && distXZOrInfinity(this._player()?.pos, actor.pos) > 700
         && !this.physical.hasActiveLines?.(actor)) {
         const { pool, ...pose } = this.physical.capture(actor); Object.assign(c, pose);
         c.status = 'departed'; c.entityId = null; this._retired.add(actor);
@@ -340,8 +340,8 @@ export const salvageOutfits = {
     for (const b of Object.values(m.bodies)) {
       const e = activeBody(b) && this.physical.find(b.key);
       if (e && this.physical.playerLine(e) && this.physical.nativeReady(e)
-        && this.physical.nativeReady(player) && distance(player.pos, m.receiver) <= 220
-        && distance(e.pos, m.receiver) <= 260) {
+        && this.physical.nativeReady(player) && distXZOrInfinity(player.pos, m.receiver) <= 220
+        && distXZOrInfinity(e.pos, m.receiver) <= 260) {
         const callId = `${m.id}:receiving-call:${b.id}`;
         const speaker = ['keel', 'latch'].find(id => activeCrew(m.crews[id])
           && this.physical.find(m.crews[id].key));
@@ -608,7 +608,7 @@ export const salvageOutfits = {
       if (m.sectorId !== this.state.world?.currentSectorId && !this._present(m)) continue;
       for (const b of Object.values(m.bodies)) {
         const e = activeBody(b) && this.physical.find(b.key);
-        if (e && distance(e.pos, p.pos) < 0.01 && poolTotal(e.data.salvagePool) < poolTotal(b.pool)) {
+        if (e && distXZOrInfinity(e.pos, p.pos) < 0.01 && poolTotal(e.data.salvagePool) < poolTotal(b.pool)) {
           candidates.push({ m, b });
         }
       }
@@ -667,7 +667,7 @@ export const salvageOutfits = {
     const e = this.state.entities.get(entityId);
     let m = e?.data?.persistenceOwner === 'salvageOutfits' && this._row.meetings[e.data.salvageOutfitMeetingId];
     if (!m) m = Object.values(this._row.meetings).find(row => row.sectorId === this.state.world?.currentSectorId
-      && distance(this._player()?.pos, row.anchor) <= L.offerRange);
+      && distXZOrInfinity(this._player()?.pos, row.anchor) <= L.offerRange);
     if (!m) return;
     const stopped = Object.values(m.crews).find(c => c.repairHold && activeCrew(c) && this.physical.find(c.key) === e);
     if (stopped) {

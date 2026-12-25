@@ -16,6 +16,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../../data/sectorActivityPockets.js';
+import { clamp } from '../../core/math.js';
 
 export const EMBODIMENT_SCHEMA_ID = 'spaceface.sectorEmbodimentIntent.v1';
 export const EMBODIMENT_SCHEMA_VERSION = 1;
@@ -67,8 +68,6 @@ export function shouldSuppressStochasticEmbodimentIntent(sectorId, kind) {
   return AUTHORED_ACTIVITY_EMBODIMENT_SECTORS.has(sectorId)
     && STOCHASTIC_EMBODIMENT_RECORD_KINDS.has(kind);
 }
-
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 /**
  * Same identity contract as worldRecords.stableRecordId — kept local so sectorSim can

@@ -1,7 +1,7 @@
 // Render-only bridge from world entities / authored model sockets into NOCTURNE.
 // Census is bounded and runs at 4 Hz. Hierarchies are inspected only when a model is admitted or
 // replaced; frame updates touch admitted sources and their socket parent chains, never the scene.
-import { finite } from '../../core/math.js';
+import { finite, clamp01Number } from '../../core/math.js';
 import { Box3, Color, Object3D, Vector3 } from 'three';
 
 const _mastBox = new Box3(), _mastSize = new Vector3();
@@ -18,7 +18,6 @@ const EMPTY = Object.freeze({});
 const ZERO3 = Object.freeze([0, 0, 0]);
 const TAU = Math.PI * 2;
 const DARK_POWER = new Set(['off', 'offline', 'failed', 'destroyed', 'unpowered']);
-function clamp01(value) { return Math.max(0, Math.min(1, value)); }
 function idHash(id) {
   const text = String(id); let hash = 2166136261;
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
@@ -365,7 +364,7 @@ export class NocturneContent {
   _power(entity) {
     const data = entity.data || EMPTY;
     if (entity.alive === false || data.disabled === true || data.powered === false || DARK_POWER.has(data.powerState)) return 0;
-    return clamp01(finite(data.lightPower, finite(data.powerLevel, 1)));
+    return clamp01Number(finite(data.lightPower, finite(data.powerLevel, 1)));
   }
 
   _pose(record, entry, membrane) {
@@ -427,7 +426,7 @@ export class NocturneContent {
       if (!worldRecordAlive(state, entity)) { this._remove(record); continue; }
       const data = entity.data || EMPTY;
       const power = this._power(entity);
-      const damage = entity.hullMax > 0 ? clamp01(1 - finite(entity.hull, entity.hullMax) / entity.hullMax) : 0;
+      const damage = entity.hullMax > 0 ? clamp01Number(1 - finite(entity.hull, entity.hullMax) / entity.hullMax) : 0;
       const visible = !record.root || record.root.visible !== false && record.root.parent != null;
       for (const entry of record.lights) {
         const source = entry.source;
@@ -447,10 +446,10 @@ export class NocturneContent {
         if (response === 'cooling') active &&= finite(data.cooledAt, Infinity) > time;
         if (response === 'thrust') {
           const thrust = finite(data.thrust, finite(entity.thrust, Math.hypot(finite(entity.vel?.x), finite(entity.vel?.z)) / 120));
-          level = 0.2 + 0.8 * clamp01(thrust);
-        } else if (response === 'growth') level = 0.35 + 0.65 * clamp01(finite(data.growth, finite(data.biomassFraction, 1)));
+          level = 0.2 + 0.8 * clamp01Number(thrust);
+        } else if (response === 'growth') level = 0.35 + 0.65 * clamp01Number(finite(data.growth, finite(data.biomassFraction, 1)));
         else if (response === 'process') level = data.productionPaused === true || data.operational === false ? 0 : 1;
-        const heat = clamp01(finite(data.heatFraction, entity.heatMax > 0 ? finite(entity.heat) / entity.heatMax : data.overheating === true ? 1 : 0));
+        const heat = clamp01Number(finite(data.heatFraction, entity.heatMax > 0 ? finite(entity.heat) / entity.heatMax : data.overheating === true ? 1 : 0));
         if (response === 'heat') level *= 0.75 + 0.65 * heat;
         const phase = record.phase + finite(definition.phase, finite(profile.phase));
         if (!reduced && profile.rhythm === 'emergency') level *= 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(TAU * (time * 0.8 + phase)), 4);
@@ -488,11 +487,11 @@ export class NocturneContent {
         medium.center.copy(this._center);
         if (mediumProfile.radii) medium.radii.fromArray(mediumProfile.radii).multiplyScalar(record.radius);
         else medium.radii.setScalar(record.radius);
-        medium.density = Math.max(0, finite(mediumProfile.density)) * (record.archetype === 'alien' ? 0.5 + 0.5 * clamp01(finite(data.growth, 1)) : 1);
+        medium.density = Math.max(0, finite(mediumProfile.density)) * (record.archetype === 'alien' ? 0.5 + 0.5 * clamp01Number(finite(data.growth, 1)) : 1);
         medium.color.set(mediumProfile.color ?? 0xffffff);
         medium.anisotropy = Math.max(-0.5, Math.min(0.7, finite(mediumProfile.anisotropy)));
         medium.extinction = Math.max(0, finite(mediumProfile.extinction, 1));
-        medium.noise = clamp01(finite(mediumProfile.noise));
+        medium.noise = clamp01Number(finite(mediumProfile.noise));
         this.media.push(medium);
       }
       const probe = composition.probe;

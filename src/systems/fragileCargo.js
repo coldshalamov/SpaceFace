@@ -8,6 +8,7 @@ import { ORES } from '../data/mining.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { WARM_CARGO_CONTRACT } from '../data/economyContractTemplates.js';
 import { removeCargo } from './cargo.js';
+import { numberOr, clampNumber } from '../core/math.js';
 
 export const FRAGILE_CARGO_HARD_DELTA_V = 18;
 export const FRAGILE_CARGO_MAX_LOSS_FRACTION = 0.22;
@@ -55,14 +56,6 @@ function freshState() {
   };
 }
 
-function finiteOrZero(value) {
-  return Number.isFinite(Number(value)) ? Number(value) : 0;
-}
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}
-
 function round4(value) {
   return Math.round((Number(value) || 0) * 1e4) / 1e4;
 }
@@ -76,7 +69,7 @@ function commodityName(commodityId) {
 function commodityValue(commodityId) {
   const commodity = COMMODITY_BY_ID.get(commodityId);
   const ore = ORE_BY_ID.get(commodityId);
-  return Math.max(0, finiteOrZero((commodity && commodity.basePrice) ?? (ore && ore.baseValue)));
+  return Math.max(0, numberOr((commodity && commodity.basePrice) ?? (ore && ore.baseValue)));
 }
 
 function sortIds(ids) {
@@ -236,14 +229,14 @@ export function fragileCargoReadout(state) {
 // Rapier publishes the change that reached the hull after contact limits.
 // Older producers only supply an impulse estimate. A measured zero is real.
 function cargoDeltaV(payload) {
-  return Math.max(0, finiteOrZero(payload.appliedPlayerDeltaV ?? payload.playerDeltaV));
+  return Math.max(0, numberOr(payload.appliedPlayerDeltaV ?? payload.playerDeltaV));
 }
 
 export function fragileImpactLossFraction(payload = {}) {
   const deltaV = cargoDeltaV(payload);
   if (deltaV < FRAGILE_CARGO_HARD_DELTA_V) return 0;
   const over = (deltaV - FRAGILE_CARGO_HARD_DELTA_V) / FRAGILE_CARGO_HARD_DELTA_V;
-  return round4(clamp(0.05 + over * 0.08, 0.05, FRAGILE_CARGO_MAX_LOSS_FRACTION));
+  return round4(clampNumber(0.05 + over * 0.08, 0.05, FRAGILE_CARGO_MAX_LOSS_FRACTION));
 }
 
 export function planFragileCargoLoss(state, payload = {}) {
@@ -291,7 +284,7 @@ export function applyFragileCargoImpact(state, payload = {}, options = {}) {
     return null;
   }
 
-  const tick = Math.max(0, Math.floor(finiteOrZero(payload.tick != null ? payload.tick : state && state.tick)));
+  const tick = Math.max(0, Math.floor(numberOr(payload.tick != null ? payload.tick : state && state.tick)));
   const spilled = spillCrackedCargo(state, options, payload, items, simTime, tick);
   for (const item of items) {
     if (!Number.isInteger(item.spilled)) { item.spilled = 0; item.shattered = item.qty; }
@@ -364,8 +357,8 @@ function spillCrackedCargo(state, options, payload, items, simTime, tick) {
   if (!player || !player.pos) return out;
   const seed = (state.meta && state.meta.seed) || 1;
   const deltaV = cargoDeltaV(payload);
-  const px = finiteOrZero(player.vel && player.vel.x);
-  const pz = finiteOrZero(player.vel && player.vel.z);
+  const px = numberOr(player.vel && player.vel.x);
+  const pz = numberOr(player.vel && player.vel.z);
   const base = ((hash32(seed, tick, 'fragile-spill') >>> 0) / 4294967296) * Math.PI * 2;
   let spawned = 0;
   for (let i = 0; i < items.length && spawned < FRAGILE_CARGO_SPILL_MAX_PODS; i++) {

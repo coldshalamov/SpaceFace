@@ -27,6 +27,7 @@ import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doc
 import { occupantGenerationOf } from '../../core/entity.js';
 import { WEAPON_BY_ID } from '../weapons.js';
 import { solveLeadAngle } from '../../combat/leadAngle.js';
+import { isAlive } from '../../core/entityIndexRead.js';
 
 export const encounterOrder = 8305;
 
@@ -88,12 +89,8 @@ function gunById(state, w) { return castById(state, w.gunId, w.gunGen); }
 function crewById(state, w, id) { return castById(state, id, w.crewGen && w.crewGen[id]); }
 function keyById(state, w) { return castById(state, w.keyId, w.keyGen); }
 
-function alive(ent) {
-  return !!ent && ent.alive !== false;
-}
-
 function label(ent, text) {
-  if (!alive(ent)) return;
+  if (!isAlive(ent)) return;
   ent.data = ent.data || {};
   ent.data.scanLabel = text;
 }
@@ -206,7 +203,7 @@ function transitBeat(ent, live, now, anchor, reason) {
  * crew's team-2 neutrality), so the shots that land are real combat, not set dressing. */
 function turnGunOn(d, live, state, w, target, now) {
   const gun = gunById(state, w);
-  if (!alive(gun) || !alive(target)) return false;
+  if (!isAlive(gun) || !isAlive(target)) return false;
   setEntityDoctrine(gun, {
     activity: {
       kind: ActivityKind.ATTACK_RUN,
@@ -239,7 +236,7 @@ function turnGunOn(d, live, state, w, target, now) {
   // transit away from the gun, held until the gun safes or the scene settles.
   for (const id of w.crewIds) {
     const crew = crewById(state, w, id);
-    if (!alive(crew)) continue;
+    if (!isAlive(crew)) continue;
     let dx = crew.pos.x - gun.pos.x;
     let dz = crew.pos.z - gun.pos.z;
     const len = Math.hypot(dx, dz);
@@ -270,7 +267,7 @@ function turnGunOn(d, live, state, w, target, now) {
 /** The key leaves the line: the gun safes itself in the world and resumes its beat. */
 function safeGun(d, live, state, w, now, reason) {
   const gun = gunById(state, w);
-  if (!alive(gun)) return;
+  if (!isAlive(gun)) return;
   const ai = gun.data && gun.data.ai;
   if (ai) {
     ai.passive = true;
@@ -302,7 +299,7 @@ function safeGun(d, live, state, w, now, reason) {
   // running (it left the checkpoint — that fact survives the safing).
   for (const id of w.crewIds) {
     const crew = crewById(state, w, id);
-    if (!alive(crew)) continue;
+    if (!isAlive(crew)) continue;
     label(crew, dist(crew.pos, w.post) >= COUNTERSIGN.fleeWu
       ? 'CHECKPOINT CREW — DRIVEN OFF, STILL RUNNING'
       : 'CHECKPOINT CREW — BACK ON THE BEAT');
@@ -325,25 +322,25 @@ function finishCast(d, live, state, w, mode) {
   const gun = gunById(state, w);
   const crews = w.crewIds.map((id) => crewById(state, w, id)).filter(Boolean);
   if (mode === 'turned') {
-    if (w.flipped && alive(gun)) {
+    if (w.flipped && isAlive(gun)) {
       const ai = gun.data && gun.data.ai;
       if (ai) { ai.passive = true; delete ai.retaliationTargetId; }
       label(gun, 'CHECKPOINT GUN — CREW DOWN, HOLDING THE POST SAFED');
       transitBeat(gun, live, now, w.beatEnds[w.gunEnd], 'the_countersign:gun_holding_post');
     }
     for (const crew of crews) {
-      if (!alive(crew)) continue;
+      if (!isAlive(crew)) continue;
       label(crew, 'CHECKPOINT CREW — DRIVEN OFF THE POST');
       // Survivors keep their fleeing transit out of the checkpoint.
     }
   } else if (mode === 'gun_lost') {
     for (const crew of crews) {
-      if (!alive(crew)) continue;
+      if (!isAlive(crew)) continue;
       label(crew, 'CHECKPOINT CREW — GUN WRECKED, RESUMING THE BEAT');
       transitBeat(crew, live, now, w.postSideEnds(crew, w.crewEnd[crew.id] || 0), 'the_countersign:crew_beat_resumed');
     }
   } else { // left / key_lost / crew_down / cut_loose — whoever is left goes back to ordinary work
-    if (alive(gun)) {
+    if (isAlive(gun)) {
       const ai = gun.data && gun.data.ai;
       if (ai) { ai.passive = true; delete ai.retaliationTargetId; }
       label(gun, mode === 'crew_down'
@@ -352,7 +349,7 @@ function finishCast(d, live, state, w, mode) {
       transitBeat(gun, live, now, w.beatEnds[w.gunEnd], 'the_countersign:gun_beat');
     }
     for (const crew of crews) {
-      if (!alive(crew)) continue;
+      if (!isAlive(crew)) continue;
       const drivenOff = dist(crew.pos, w.post) >= COUNTERSIGN.fleeWu;
       label(crew, drivenOff ? 'CHECKPOINT CREW — DRIVEN OFF, STILL RUNNING' : 'CHECKPOINT CREW — BACK ON THE BEAT');
       if (!drivenOff) {
@@ -441,7 +438,7 @@ function settle(d, live, state, outcome) {
   if (outcome === 'turned') {
     d.grant(COUNTERSIGN.salvageCr, 'the_countersign:checkpoint_cleared');
     d.rep(CREW_FACTION, COUNTERSIGN.repTurnedMts, 'the_countersign_turned');
-    if (alive(key)) label(key, 'COUNTERSIGN KEY — THE GUN ANSWERED IT');
+    if (isAlive(key)) label(key, 'COUNTERSIGN KEY — THE GUN ANSWERED IT');
     finishCast(d, live, state, w, 'turned');
   } else if (outcome === 'crew_down') {
     d.rep(CREW_FACTION, COUNTERSIGN.repCrewDownMts, 'the_countersign_crew_down');
@@ -666,12 +663,12 @@ export const runtime = Object.freeze({
     if (!w || w.settled || live.phase === 'done') return;
 
     const gun = gunById(state, w);
-    if (!alive(gun)) return settle(d, live, state, 'gun_lost');
+    if (!isAlive(gun)) return settle(d, live, state, 'gun_lost');
 
     // The key body: gone while not carried ends the window of control for good.
     const key = keyById(state, w);
-    const carried = keyCarried(state, w) && alive(key);
-    if (!alive(key) && !carried) {
+    const carried = keyCarried(state, w) && isAlive(key);
+    if (!isAlive(key) && !carried) {
       if (w.flipped) safeGun(d, live, state, w, now, 'key_lost');
       return settle(d, live, state, 'key_lost');
     }
@@ -683,7 +680,7 @@ export const runtime = Object.freeze({
       let bestD = Infinity;
       for (const id of w.crewIds) {
         const crew = crewById(state, w, id);
-        if (!alive(crew)) continue;
+        if (!isAlive(crew)) continue;
         const dd = dist(gun.pos, crew.pos);
         if (dd < bestD) { bestD = dd; target = crew; }
       }
@@ -699,19 +696,19 @@ export const runtime = Object.freeze({
 
     // The turned gun works its target: volleys through the kernel while a crew hull
     // is in range, re-pointing at the nearest living crew hull when one dies.
-    if (w.flipped && alive(gun)) {
+    if (w.flipped && isAlive(gun)) {
       let target = crewById(state, w, w.gunTargetId);
-      if (!alive(target)) {
+      if (!isAlive(target)) {
         let bestD = Infinity;
         for (const id of w.crewIds) {
           const crew = crewById(state, w, id);
-          if (!alive(crew)) continue;
+          if (!isAlive(crew)) continue;
           const dd = dist(gun.pos, crew.pos);
           if (dd < bestD) { bestD = dd; target = crew; }
         }
         if (target) retargetGun(d, live, state, w, gun, target, now);
       }
-      if (alive(target) && dist(gun.pos, target.pos) <= COUNTERSIGN.gunRangeWu
+      if (isAlive(target) && dist(gun.pos, target.pos) <= COUNTERSIGN.gunRangeWu
         && (w.nextVolleyAt == null || now >= w.nextVolleyAt)) {
         fireVolley(d, live, state, w, gun, target, now);
         if (w.settled || live.phase === 'done') return;
@@ -730,14 +727,14 @@ export const runtime = Object.freeze({
     // The crew all dead without the gun clearing them — shot down by the pilot
     // (key or no key), or a mix the gun only partly had a hand in: its own
     // outcome, no salvage wired.
-    if (crews.length > 0 && crews.every((c) => !alive(c))) {
+    if (crews.length > 0 && crews.every((c) => !isAlive(c))) {
       return settle(d, live, state, 'crew_down');
     }
 
     // Beats: everybody on an ordinary job flies it. The gun beats between its
     // pylons while safed; each crew hull beats its own segment while it is not
     // running from the gun. Families re-issue only at a leg's end.
-    if (!w.flipped && alive(gun)) {
+    if (!w.flipped && isAlive(gun)) {
       const end = w.beatEnds[w.gunEnd];
       if (dist(gun.pos, end) < 70) {
         w.gunEnd = 1 - w.gunEnd;
@@ -745,7 +742,7 @@ export const runtime = Object.freeze({
       }
     }
     for (const crew of crews) {
-      if (!alive(crew) || w.flipped) continue;
+      if (!isAlive(crew) || w.flipped) continue;
       if (dist(crew.pos, w.post) >= COUNTERSIGN.fleeWu) continue; // driven off: keeps running
       const idx = w.crewEnd[crew.id] || 0;
       const end = (w.crewEnds[crew.id] || [])[idx];

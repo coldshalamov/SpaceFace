@@ -2,12 +2,10 @@
 // released only after the doctrine's reaction delay. The doctrine's own objective points
 // are orders, not sensor contacts, and are not passed through here.
 
-function num(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
+import { finite } from '../../core/math.js';
 
 function copyPos(pos) {
-  return { x: num(pos && pos.x), z: num(pos && pos.z) };
+  return { x: finite(pos && pos.x), z: finite(pos && pos.z) };
 }
 
 function copyContact(contact) {
@@ -21,11 +19,11 @@ function copyContact(contact) {
     team: contact.team == null ? null : contact.team,
     pos: copyPos(contact.pos),
     vel: copyPos(contact.vel),
-    rot: num(contact.rot),
-    radius: Math.max(0, num(contact.radius, 8)),
+    rot: finite(contact.rot),
+    radius: Math.max(0, finite(contact.radius, 8)),
     alive: contact.alive !== false,
-    hull: num(contact.hull),
-    shield: num(contact.shield),
+    hull: finite(contact.hull),
+    shield: finite(contact.shield),
   };
 }
 
@@ -46,9 +44,9 @@ export function segmentBlocked(from, to, obstacles, pad = 0, ignoreId = null) {
   for (const obstacle of obstacles) {
     if (!obstacle || !obstacle.pos || obstacle.alive === false
       || (ignoreId != null && obstacle.id === ignoreId)) continue;
-    const radius = num(obstacle.radius, 8) + pad;
-    if (segmentPointDistance(num(obstacle.pos.x), num(obstacle.pos.z),
-      num(from.x), num(from.z), num(to.x), num(to.z)) <= radius) return true;
+    const radius = finite(obstacle.radius, 8) + pad;
+    if (segmentPointDistance(finite(obstacle.pos.x), finite(obstacle.pos.z),
+      finite(from.x), finite(from.z), finite(to.x), finite(to.z)) <= radius) return true;
   }
   return false;
 }
@@ -67,8 +65,8 @@ export function emptySensed() {
  * Mutates `memory.delay` only. The caller keeps its live self pose; external poses are snapshots.
  */
 export function limitKnowledge(world, doctrine, memory, tick) {
-  const range = Math.max(0, num(doctrine && doctrine.sensorRange, 0));
-  const delayTicks = Math.max(0, Math.ceil(num(doctrine && doctrine.reactionDelayTicks, 0)));
+  const range = Math.max(0, finite(doctrine && doctrine.sensorRange, 0));
+  const delayTicks = Math.max(0, Math.ceil(finite(doctrine && doctrine.reactionDelayTicks, 0)));
   const self = world && world.self;
   if (!Number.isSafeInteger(tick) || tick < 0 || !Number.isFinite(self?.pos?.x)
     || !Number.isFinite(self?.pos?.z)) return emptySensed();
@@ -135,7 +133,7 @@ export function limitKnowledge(world, doctrine, memory, tick) {
       ownerId: tether.ownerId,
       targetId: tether.targetId,
       length,
-      restLength: num(tether.restLength, length),
+      restLength: finite(tether.restLength, length),
     });
   }
   const visible = { tick, contacts, obstacles, tethers };
@@ -216,11 +214,11 @@ export function predictReleasePoint(anchor, body, ticksAhead) {
   if (radius < 1) return { x: anchor.pos.x, z: anchor.pos.z };
   const tx = -rz / radius;
   const tz = rx / radius;
-  const tangential = num(body.vel && body.vel.x) * tx + num(body.vel && body.vel.z) * tz;
+  const tangential = finite(body.vel && body.vel.x) * tx + finite(body.vel && body.vel.z) * tz;
   // The live massline and hull drag bleed orbital speed. A constant-omega coast
   // over-runs the body the hunter is trying to meet.
   const omega = (tangential / radius) * 0.62;
-  const angle = Math.atan2(rz, rx) + omega * (num(ticksAhead) / 60);
+  const angle = Math.atan2(rz, rx) + omega * (finite(ticksAhead) / 60);
   return {
     x: anchor.pos.x + Math.cos(angle) * radius,
     z: anchor.pos.z + Math.sin(angle) * radius,

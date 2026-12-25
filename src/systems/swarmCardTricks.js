@@ -35,6 +35,7 @@ import { closingSpeedFromImpact } from './hullFracture.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { isStaked } from './massSeed.js';
+import { finite } from '../core/math.js';
 
 /** The numbers a hand feels. Radii in world units, speeds in wu/s, times in seconds or ticks. */
 export const CARD_TRICKS = Object.freeze({
@@ -56,7 +57,6 @@ export const CARD_TRICKS = Object.freeze({
 });
 
 const QUEUE_MAX = 16;
-const num = (value) => (Number.isFinite(value) ? value : 0);
 const isShip = (body) => !!body && body.alive !== false && !!body.pos && (body.type === 'ship' || body.type === 'drone');
 
 /** Squared distance from a point to a segment, and the share along it: written into `out`. */
@@ -134,8 +134,8 @@ export function createSwarmCardTricks(ctx) {
         if (body.id === state.playerId) return;
         const dx = body.pos.x - center.x, dz = body.pos.z - center.z;
         const d = Math.hypot(dx, dz) || 1;
-        const fall = share * Math.max(0.3, 1 - Math.max(0, d - num(body.radius)) / radius);
-        const push = spec.speed * fall * (resolvePhysicsBodySpec(body)?.mass || num(body.mass));
+        const fall = share * Math.max(0.3, 1 - Math.max(0, d - finite(body.radius)) / radius);
+        const push = spec.speed * fall * (resolvePhysicsBodySpec(body)?.mass || finite(body.mass));
         deliverPhysicalImpulse(state, body, { x: dx / d * push, z: dz / d * push },
           { actorId: state.playerId, weaponId: null, tag: kind, appliedTick: state.tick }, { port: helpers.combatPhysics });
         if (!hostile(body)) return;
@@ -149,7 +149,7 @@ export function createSwarmCardTricks(ctx) {
   function shieldBack(run, amount) {
     const ship = pilot();
     if (!ship || rank(run, SWARM_RANK_SHIELD_ID) < 2 || !(ship.shieldMax > 0) || ship.shield >= ship.shieldMax) return;
-    ship.shield = Math.min(ship.shieldMax, num(ship.shield) + amount);
+    ship.shield = Math.min(ship.shieldMax, finite(ship.shield) + amount);
   }
 
   function onKilled(payload) {
@@ -165,7 +165,7 @@ export function createSwarmCardTricks(ctx) {
     // The blast's own dead never set off the next one, or one mite would clear the room.
     if (ownBlast || !(rank(run, SWARM_CHAIN_REACTOR_ID) > 0) || state.tick - lastChain < CARD_TRICKS.chainTicks) return;
     lastChain = state.tick;
-    put({ kind: 'chain', x: num(payload.pos?.x), z: num(payload.pos?.z) });
+    put({ kind: 'chain', x: finite(payload.pos?.x), z: finite(payload.pos?.z) });
   }
 
   function onShieldDown(payload) {
@@ -190,7 +190,7 @@ export function createSwarmCardTricks(ctx) {
     if (ramming && ship && (a === ship || b === ship) && closing >= CARD_TRICKS.ram.closing) {
       const other = a === ship ? b : a;
       if (hostile(other) && ship.shieldMax > 0 && ship.shield >= CARD_TRICKS.ram.minShield * ship.shieldMax) {
-        put({ kind: 'ram', x: num(payload.pos?.x) || other.pos.x, z: num(payload.pos?.z) || other.pos.z });
+        put({ kind: 'ram', x: finite(payload.pos?.x) || other.pos.x, z: finite(payload.pos?.z) || other.pos.z });
       }
     }
     if (!storm || closing < CARD_TRICKS.firestormClosing) return;
@@ -265,10 +265,10 @@ export function createSwarmCardTricks(ctx) {
     const mine = payload && state.entities.get(payload.sourceId)?.ownerId === state.playerId;
     if (!run || !mine || !payload.center) return;
     if (payload.kind === 'well' && rank(run, SWARM_PULL_CARD_ID) > 0) {
-      pull = { x: payload.center.x, z: payload.center.z, radius: num(payload.radius),
-        until: Math.min(num(payload.expireAt) || Infinity, num(state.simTime) + CARD_TRICKS.shots.holdS) };
+      pull = { x: payload.center.x, z: payload.center.z, radius: finite(payload.radius),
+        until: Math.min(finite(payload.expireAt) || Infinity, finite(state.simTime) + CARD_TRICKS.shots.holdS) };
     } else if (payload.kind === 'repulsor' && rank(run, SWARM_SHOVE_CARD_ID) > 0) {
-      put({ kind: 'bat', x: payload.center.x, z: payload.center.z, radius: num(payload.radius) * CARD_TRICKS.shots.batReach });
+      put({ kind: 'bat', x: payload.center.x, z: payload.center.z, radius: finite(payload.radius) * CARD_TRICKS.shots.batReach });
     }
   }
 
@@ -304,7 +304,7 @@ export function createSwarmCardTricks(ctx) {
       if (body.id === job.skip || !hostile(body)) continue;
       const dx = body.pos.x - job.x, dz = body.pos.z - job.z;
       const d = Math.hypot(dx, dz);
-      if (d > spec.reach + num(body.radius) || dx * job.dir.x + dz * job.dir.z < cos * d) continue;
+      if (d > spec.reach + finite(body.radius) || dx * job.dir.x + dz * job.dir.z < cos * d) continue;
       ignite(body, spec.burn);
       hurt(body, spec.damage, 'thermal', job, 'burn_through');
       lit = true;
@@ -337,7 +337,7 @@ export function createSwarmCardTricks(ctx) {
     const dx = to.x - body.pos.x, dz = to.z - body.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < 1) return;
-    const push = speed * (resolvePhysicsBodySpec(body)?.mass || num(body.mass));
+    const push = speed * (resolvePhysicsBodySpec(body)?.mass || finite(body.mass));
     deliverPhysicalImpulse(state, body, { x: dx / d * push, z: dz / d * push },
       { actorId: state.playerId, weaponId: null, tag: 'massline', appliedTick: state.tick }, { port: helpers.combatPhysics });
     stampPlayerThrow(state, body);
@@ -447,14 +447,14 @@ export function createSwarmCardTricks(ctx) {
     const length = Math.hypot(seg.to.x - seg.from.x, seg.to.z - seg.from.z);
     if (length < 20) return;
     const nx = -(seg.to.z - seg.from.z) / length, nz = (seg.to.x - seg.from.x) / length;
-    const shipAcross = num(ship.vel?.x) * nx + num(ship.vel?.z) * nz;
-    const loadAcross = num(load.vel?.x) * nx + num(load.vel?.z) * nz;
+    const shipAcross = finite(ship.vel?.x) * nx + finite(ship.vel?.z) * nz;
+    const loadAcross = finite(load.vel?.x) * nx + finite(load.vel?.z) * nz;
     let touched = null;
     for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
       if (body === load || !hostile(body)) continue;
       toSegment(body.pos, seg.from, seg.to, near);
-      if (near.d2 > (spec.width + num(body.radius)) ** 2) continue;
-      const sweep = Math.abs(shipAcross + (loadAcross - shipAcross) * near.t - num(body.vel?.x) * nx - num(body.vel?.z) * nz);
+      if (near.d2 > (spec.width + finite(body.radius)) ** 2) continue;
+      const sweep = Math.abs(shipAcross + (loadAcross - shipAcross) * near.t - finite(body.vel?.x) * nx - finite(body.vel?.z) * nz);
       const cut = cuts && sweep >= spec.sweep;
       if ((!cut && !burns) || cooling(body.id, spec.againTicks)) continue;
       if (burns) { ignite(body, spec.burn); touched = body.pos; }
@@ -497,18 +497,18 @@ export function createSwarmCardTricks(ctx) {
     const data = shot.data || (shot.data = {});
     data.attackSource = { id: state.playerId, team: ship.team, life: occupantGenerationOf(ship) };
     data.targetId = null;
-    data.damage = num(data.damage) * CARD_TRICKS.shots.damage;
+    data.damage = finite(data.damage) * CARD_TRICKS.shots.damage;
     const packet = data.damagePacket || data.packet;
     if (packet?.channels) {
       const channels = {};
-      for (const [id, value] of Object.entries(packet.channels)) channels[id] = num(value) * CARD_TRICKS.shots.damage;
+      for (const [id, value] of Object.entries(packet.channels)) channels[id] = finite(value) * CARD_TRICKS.shots.damage;
       data.damagePacket = { ...packet, channels };
       if (data.packet) data.packet = data.damagePacket;
     }
   }
 
   function freshFlight(shot, seconds, speed) {
-    shot.ttl = Math.max(num(shot.ttl), seconds);
+    shot.ttl = Math.max(finite(shot.ttl), seconds);
     shot.data.spawnPos = { x: shot.pos.x, z: shot.pos.z };
     shot.data.flightDistance = seconds * speed;
   }

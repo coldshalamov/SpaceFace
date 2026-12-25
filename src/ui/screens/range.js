@@ -1,4 +1,4 @@
-import { numberOr as finite } from '../../core/math.js';
+import { numberOr as finite, clampNumber } from '../../core/math.js';
 import { ensureStyle } from '../kit/style.js';
 import { fitCanvas } from '../kit/canvas.js';
 import { dressLampKey } from '../orrery/lampKey.js';
@@ -102,7 +102,7 @@ const RANGE_ICE = 'rgb(223 238 255)';
  *  to the given alpha for the under-stroke. */
 export function withAlpha(color, alpha) {
   const raw = String(color || '').trim();
-  const a = clamp(Number(alpha), 0, 1);
+  const a = clampNumber(Number(alpha), 0, 1);
   let m = /^#([0-9a-f]{6})$/i.exec(raw);
   if (m) {
     const n = parseInt(m[1], 16);
@@ -646,10 +646,6 @@ const TETHER_STANDARD = ATTACHMENT_DEFS.find((def) => def && def.id === 'tether_
 const BASE_TETHER_LEN = Math.max(90, finite(TETHER_STANDARD && TETHER_STANDARD.maxLength, 390));
 const DEFAULT_DRONE = ENEMY_TYPES.find((row) => row && WEAK_POINTS_BY_CLASS[row.shipClass]) || ENEMY_TYPES[0] || null;
 
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
 function wrapAngle(angle) {
   let out = finite(angle, 0);
   const tau = Math.PI * 2;
@@ -774,7 +770,7 @@ function resolveSubject(state) {
   const owned = state && state.player && Array.isArray(state.player.ownedShips)
     ? state.player.ownedShips
     : [];
-  const activeIndex = clamp(Math.trunc(finite(state && state.player && state.player.activeShipIndex, 0)), 0, Math.max(0, owned.length - 1));
+  const activeIndex = clampNumber(Math.trunc(finite(state && state.player && state.player.activeShipIndex, 0)), 0, Math.max(0, owned.length - 1));
   const active = owned[activeIndex] || owned[0];
   if (!active || !active.defId || !SHIP_BY_ID.has(active.defId)) return null;
   return {
@@ -834,7 +830,7 @@ function drivePlayerStep(player, model, input, stepS) {
     else player.yawRate -= Math.sign(player.yawRate) * brake;
   }
   const maxYaw = Math.max(0, finite(model && model.maxYawRate, 0));
-  player.yawRate = clamp(player.yawRate, -maxYaw, maxYaw);
+  player.yawRate = clampNumber(player.yawRate, -maxYaw, maxYaw);
   player.rot = wrapAngle(player.rot + player.yawRate * stepS);
 
   const fwdX = Math.cos(player.rot);
@@ -2191,13 +2187,13 @@ export function tickSkimBandDrill(sim, stepS, { input = {}, toggleSkim = false, 
       // A hooked mote is dragged onto the flight LINE — the sheet pulls at the point the
       // hull is about to reach, so the harvest lands on the path instead of chasing it.
       const dist = Math.max(0.001, Math.hypot(dx, dz));
-      const leadS = clamp(dist / scoop.pull, 0, 1.1);
+      const leadS = clampNumber(dist / scoop.pull, 0, 1.1);
       const tx = sim.player.x + sim.player.vx * leadS;
       const tz = sim.player.z + sim.player.vz * leadS;
       const tdx = tx - mote.x;
       const tdz = tz - mote.z;
       const tdist = Math.max(0.001, Math.hypot(tdx, tdz));
-      const fall = clamp(1.15 - dist / scoop.radius, 0.35, 1);
+      const fall = clampNumber(1.15 - dist / scoop.radius, 0.35, 1);
       mote.vx += (tdx / tdist) * scoop.pull * fall * stepS;
       mote.vz += (tdz / tdist) * scoop.pull * fall * stepS;
       // The sheet grips: bleed only the slip perpendicular to the pull, keeping the
@@ -2253,8 +2249,8 @@ function mapPoint(bounds, width, height, x, z) {
   const nx = (x - bounds.minX) / Math.max(0.0001, bounds.maxX - bounds.minX);
   const nz = (z - bounds.minZ) / Math.max(0.0001, bounds.maxZ - bounds.minZ);
   return {
-    x: BOX_INSET + clamp(nx, 0, 1) * mapW,
-    y: BOX_INSET + clamp(nz, 0, 1) * mapH,
+    x: BOX_INSET + clampNumber(nx, 0, 1) * mapW,
+    y: BOX_INSET + clampNumber(nz, 0, 1) * mapH,
   };
 }
 
@@ -2526,7 +2522,7 @@ function strokeScaleH(ctx2d, y, x0, x1, { core, bloom, tick, coreWidth = 3, forc
 function pointAlongPolyline(points, t) {
   if (!Array.isArray(points) || points.length === 0) return null;
   if (points.length === 1) return { x: points[0].x, y: points[0].y };
-  const target = clamp(t, 0, 1);
+  const target = clampNumber(t, 0, 1);
   let total = 0;
   const segs = [];
   for (let i = 1; i < points.length; i += 1) {
@@ -3364,7 +3360,7 @@ export const rangeScreen = {
   },
 
   _setRung(index, variantOverride = null, ghostTrail = []) {
-    const row = RAIL_ROWS[clamp(index, 0, RAIL_ROWS.length - 1)];
+    const row = RAIL_ROWS[clampNumber(index, 0, RAIL_ROWS.length - 1)];
     this._rungIndex = RAIL_INDEX_BY_ID.get(row.id);
     this._rungVariant = variantOverride || null;
     this._sim = this._buildRung(row, this._rungVariant, ghostTrail);
@@ -3840,7 +3836,7 @@ export const rangeScreen = {
       return { passed, total: 1, fraction: passed };
     }
     if (sim.id === ORBIT_RELEASE_DRILL_ID) {
-      const arc = clamp(finite(sim.orbit && sim.orbit.swept, 0) / Math.max(0.0001, finite(sim.orbit && sim.orbit.needed, Math.PI)), 0, 1);
+      const arc = clampNumber(finite(sim.orbit && sim.orbit.swept, 0) / Math.max(0.0001, finite(sim.orbit && sim.orbit.needed, Math.PI)), 0, 1);
       const crossed = sim.exitGate && sim.exitGate.crossed ? 1 : 0;
       const passed = sim.verdict && sim.verdict.kind === 'clear' ? 1 : 0;
       return { passed, total: 1, fraction: Math.max(crossed * 0.5, passed) || arc * 0.5 };
@@ -3849,11 +3845,11 @@ export const rangeScreen = {
       const passed = sim.verdict && sim.verdict.kind === 'clear' ? 1 : 0;
       const fraction = sim.verdict
         ? passed
-        : clamp(finite(sim.hold, 0) / Math.max(0.001, finite(sim.holdS, 2.5)), 0, 1);
+        : clampNumber(finite(sim.hold, 0) / Math.max(0.001, finite(sim.holdS, 2.5)), 0, 1);
       return { passed, total: 1, fraction };
     }
     if (sim.id === 'you_can_run_dry' && sim.energy) {
-      const done = clamp(1 - finite(sim.energy.holdRemaining, 20) / 20, 0, 1);
+      const done = clampNumber(1 - finite(sim.energy.holdRemaining, 20) / 20, 0, 1);
       const passed = sim.verdict && sim.verdict.kind === 'clear' ? 1 : 0;
       return { passed, total: 1, fraction: sim.verdict ? passed : done };
     }
@@ -3900,7 +3896,7 @@ export const rangeScreen = {
         if (line.getAttribute('stroke-width') !== width) line.setAttribute('stroke-width', width);
       });
     }
-    const f = clamp(fraction, 0, 1);
+    const f = clampNumber(fraction, 0, 1);
     let arc = '';
     if (f > 0.001) {
       const end = (-120 + 240 * f) * (Math.PI / 180);
@@ -4371,7 +4367,7 @@ export const rangeScreen = {
     const e = sim.energy;
     const draw = finite(e.continuousDrain, 0) + (input.fire ? finite(e.fireDrain, 0) : 0);
     e.cap += (finite(e.capRegen, 0) - draw) * stepS;
-    e.cap = clamp(e.cap, 0, e.capMax);
+    e.cap = clampNumber(e.cap, 0, e.capMax);
     if (input.fire && e.cap > 0) e.holdRemaining -= stepS;
 
     const triggerS = draw > finite(e.capRegen, 0)
@@ -4598,7 +4594,7 @@ export const rangeScreen = {
     if (sim.id === ELASTIC_WHIP_DRILL_ID && sim.tether && sim.tether.active && sim.hostile) {
       const a = mapPoint(sim.bounds, width, height, sim.hostile.x, sim.hostile.z);
       const p = mapPoint(sim.bounds, width, height, sim.player.x, sim.player.z);
-      const glow = clamp(finite(sim.tether.strainGlow, 0), 0, 1);
+      const glow = clampNumber(finite(sim.tether.strainGlow, 0), 0, 1);
       ctx2d.save();
       ctx2d.strokeStyle = forced ? 'CanvasText' : (glow >= 0.35 ? roles.foe : roles.you);
       ctx2d.lineWidth = forced ? 2 : 2.2 + glow * 3.4;
@@ -4998,7 +4994,7 @@ export const rangeScreen = {
     const speed = speedOf(player);
     const yaw = Math.abs(player.yawRate);
     if (speed < 0.2 || yaw < 0.02) return;
-    const radiusWorld = clamp(speed / yaw, 20, 500);
+    const radiusWorld = clampNumber(speed / yaw, 20, 500);
     const side = player.yawRate > 0 ? 1 : -1;
     const centerWorld = {
       x: player.x - Math.sin(player.rot) * radiusWorld * side,
@@ -5021,7 +5017,7 @@ export const rangeScreen = {
   _drawEnergyReadout(ctx2d, sim, width, height, forced, roles) {
     if (!sim.energy) return;
     const ink = roles || canvasRoles();
-    const pct = clamp(sim.energy.cap / Math.max(1, sim.energy.capMax), 0, 1);
+    const pct = clampNumber(sim.energy.cap / Math.max(1, sim.energy.capMax), 0, 1);
     const x = width - BOX_INSET - 18;
     const y = BOX_INSET + 26;
     const h = Math.max(120, height * 0.35);

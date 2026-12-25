@@ -7,6 +7,7 @@
 // Drag it through clean and the fence pays; get burned and it becomes a fight with the
 // law, or you cut the prize loose and walk.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 354;
 export const trigger = deepFreeze({
@@ -39,13 +40,6 @@ const CLEAR_WU = 300;           // wreck this far out the near side is lifted cl
 const SWEEP_DEADLINE_S = 150;
 
 // Same contract as the rest of the braid set: resolving must not stamp the cast.
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 function sideOf(corridor, p) {
   // Signed distance along the corridor normal: positive = the prize's far side.
@@ -165,7 +159,7 @@ export const runtime = Object.freeze({
     if (!wreck || wreck.alive === false) {
       // The prize is gone — collected by the player is the honest clean end; destroyed
       // under the sweep reads the same to the cutters.
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'prize_gone', { speak: false });
     }
 
@@ -217,24 +211,24 @@ export const runtime = Object.freeze({
           text: 'Clean pull. The sweep never even logged the line. Manifest says the hull was always here.',
           kind: 'encounter',
         });
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'lifted', { speak: true });
       }
       if (d.aliveCount(live, 'squad') === 0) {
-        releaseCast(live);
+        releaseSquadToWorld(live);
         return d.resolve(live, 'fought_through', { speak: true });
       }
     }
 
     if (sweep.burned && d.aliveCount(live, 'squad') === 0) {
       // The sweep pair is down — the law lost this one. Prize stays where it lies.
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'fought_through', { speak: true });
     }
 
     if (now >= live.deadlineAt) {
       // The sweep ships out on schedule — burned or not, the corridor opens.
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, sweep.burned ? 'burned_gone' : 'sweep_ends', { speak: false });
     }
   },

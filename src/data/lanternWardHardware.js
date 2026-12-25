@@ -6,6 +6,7 @@ import {
   LANTERN_WARD_ID, LANTERN_WARD_SECTOR, LANTERN_WARD_ANCHOR,
   LANTERN_WARD_BODY_CONTRACTS, lanternWardPoint,
 } from './lanternWardLayout.js';
+import { finite } from '../core/math.js';
 
 export const LANTERN_WARD_RECORD_IDS = Object.freeze(Object.fromEntries(
   ['cradle', 'lamp', 'receiver', 'obstruction', 'service_face', 'maintenance_part', 'tug', 'commuter', 'maintenance']
@@ -20,7 +21,6 @@ const partContract = Object.freeze({ radius: 5, size: [6.25, 5, 5],
 const contract = role => role === 'maintenance_part' ? partContract : LANTERN_WARD_BODY_CONTRACTS[role];
 const roleById = new Map(LANTERN_WARD_HARDWARE_ROLES.map(role => [LANTERN_WARD_RECORD_IDS[role], role]));
 const phases = new Set(['waiting', 'approach', 'brace', 'connect', 'finish', 'retreat', 'damaged']);
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const unit = n => Math.max(0, Math.min(1, finite(n)));
 const copy = value => value == null ? null : JSON.parse(JSON.stringify(value));
 const names = Object.freeze({

@@ -2,6 +2,7 @@
 import { finite, clamp } from '../core/math.js';
 export { finite, clamp };
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
+import { isPlainObject } from '../core/jsonTree.js';
 
 export const AI_CONTRACT_VERSION = 1;
 export const NORMALIZED_SENSOR_FRAME_FLAG = '__spacefaceNormalizedSensorFrame';
@@ -487,6 +488,3 @@ export function contactOrder(a, b) {
   return ak < bk ? -1 : (ak > bk ? 1 : 0);
 }
 
-function isPlainObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}

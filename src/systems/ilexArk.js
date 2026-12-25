@@ -20,10 +20,10 @@ const carrierPlannerConfig=Object.freeze({desiredMaxForwardAccel:carrierAccelera
   desiredMaxLateralAccel:carrierAcceleration.strafeAccel*0.75*0.42});
 
 const terminal=new Set(['delivered','destroyed','lost']);
-const dist=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.z-b.z):Infinity;
 const pose=e=>({x:e.pos.x,z:e.pos.z,vx:e.vel.x,vz:e.vel.z,rot:e.rot||0,spin:e.angVel||0});
 const clone=v=>structuredClone(v);
 import { ilexArkOwners as owners, ilexArkPresentation } from './convoyMotionRead.js';
+import { distXZOrInfinity } from '../core/math.js';
 export { ilexArkPresentation };
 const nativeVaultMotionRevisions = new WeakMap();
 const key=id=>`${C.id}:${id}`;
@@ -203,7 +203,7 @@ _lost(entityId,entity){
 _damage(p){const e=this.state.entities.get(p?.targetId);if(!e||e.data?.ilexId!==C.id||!(p.hullDamage>0))return;
   if(e.data.ilexVaultId){this._row.vaults[e.data.ilexVaultId].hull=e.hull;return;}
   if(this._row.carrierStatus!=='live'||!p.pos)return;
-  let hit=null,best=7;for(const id of this._attached()){const q=ilexReleasePose(e,ilexVaultSocket(id)),d=dist(p.pos,q);if(d<best){hit=id;best=d;}}
+  let hit=null,best=7;for(const id of this._attached()){const q=ilexReleasePose(e,ilexVaultSocket(id)),d=distXZOrInfinity(p.pos,q);if(d<best){hit=id;best=d;}}
   if(hit){const v=this._row.vaults[hit];v.collar=Math.max(0,v.collar-p.hullDamage);if(v.collar===0)this.sever(hit);}
 },
 _impact(p){if(!(p?.preSolveClosingSpeed>18))return;
@@ -218,7 +218,7 @@ _player(){const p=this.state.entities.get(this.state.playerId);return p?.alive?p
 _nearbyOriginal(player){
   if(!player)return null;
   let nearest=null,best=C.offerRange;
-  const consider=e=>{const distance=dist(player.pos,e?.pos);if(e&&distance<=best){nearest=e;best=distance;}};
+  const consider=e=>{const distance=distXZOrInfinity(player.pos,e?.pos);if(e&&distance<=best){nearest=e;best=distance;}};
   consider(this._find('carrier'));
   for(const id of ILEX_VAULT_IDS)if(this._row.vaults[id].status==='drifting')consider(this._find(id));
   return nearest;
@@ -285,7 +285,7 @@ _routePoint(e){if(this._row.routeIndex<ILEX_ROUTE.length-1)return ILEX_ROUTE[thi
   const manifest=station&&resolveCollisionProxyManifest(station);return station&&resolveDockAnchor(station,manifest,e)||ILEX_ROUTE.at(-1);},
 _motor(){const e=this._find('carrier');if(!e||!physicsBodyNativeReady(e)||!this.helpers.aiManeuver?.request)return;
   const active=this._row.phase==='active',target=active?this._routePoint(e):ILEX_START;
-  if(active&&this._row.routeIndex<ILEX_ROUTE.length-1&&dist(e.pos,target)<140){this._row.routeIndex++;this._row.revision++;}
+  if(active&&this._row.routeIndex<ILEX_ROUTE.length-1&&distXZOrInfinity(e.pos,target)<140){this._row.routeIndex++;this._row.revision++;}
   const perception=this.helpers.aiSensors?.liveFrameFor?.(e.id,this.state.tick)||{self:{id:e.id,pos:{...e.pos},vel:{...e.vel},rot:e.rot,radius:e.radius},contacts:[],events:[]};
   const behavior={maneuver:{kind:active?ManeuverKind.FORMATION:ManeuverKind.HOLD,enemyMindOwned:true,
     formationSlot:target,formationVelocity:{x:0,z:0},formationBound:0,breakFormation:true,reason:'ilex-seed-voyage'}};
@@ -294,7 +294,7 @@ _motor(){const e=this._find('carrier');if(!e||!physicsBodyNativeReady(e)||!this.
   this.helpers.aiManeuver.request({...request,boost:false});
 },
 _incident(){if(this._row.phase!=='active'||this._row.incident||this._row.routeIndex<1)return;
-  const carrier=this._find('carrier');if(!carrier||dist(this._player()?.pos,carrier.pos)>1200)return;
+  const carrier=this._find('carrier');if(!carrier||distXZOrInfinity(this._player()?.pos,carrier.pos)>1200)return;
   const owner=`${C.id}:incident`,budget=this.helpers.spawnBudget;const grant=budget?.request(2,owner)||0;if(!grant)return;
   this._row.incident=true;
   for(let i=0;i<grant;i++){const e=this.helpers.spawnEntity(makeShipEntitySpec('ship_hornet',{team:1,factionId:'faction_reach',

@@ -31,6 +31,7 @@ import {
 } from './masslineInstrument.js';
 import { readLineReleaseSpeed } from './massAwareSound.js';
 import { createVoiceGraph } from './voiceGraphs.js';
+import { finiteOr } from '../core/math.js';
 
 // Same-origin worklet module generated from @elemaudio/web-renderer (scripts/gen-audio-worklet.mjs).
 // The desktop CSP refuses blob: scripts, so WebRenderer's own Blob addModule route cannot run there.
@@ -244,10 +245,6 @@ export function stepElementaryVoices(state, input = {}) {
   out.heardRope = out.ropeGain * duck;
   out.engineTarget = engineTarget;
   return out;
-}
-
-function finiteOr(v, fallback) {
-  return Number.isFinite(v) ? v : fallback;
 }
 
 /** One voice as a graph, for a caller that wants the picture and not the running mount. */

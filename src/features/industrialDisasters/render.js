@@ -7,12 +7,12 @@ import { setPresentationAdmission } from '../../core/presentationAdmission.js';
 import { SITE } from './scenarios.js';
 import { decodeIndustrialDisasterStatus, installIndustrialDisasterWorkerView,
   sendIndustrialDisasterRequest } from './workerAdapter.js';
+import { finiteXZ } from '../../core/math.js';
 
 const CAPACITY = 3072; // fixed vertices per category; no growing particle pool or object per frame
 const LIFT = 1.2;
 const PALETTE = Object.freeze({ danger: 0xf1a34d, route: 0xb5dfcf, safe: 0xf1e6bd, broken: 0x948a83 });
 const BATCH_NAMES = Object.freeze(Object.keys(PALETTE));
-const pointValid = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
 /** The stock picker reads the public mesh map; the stock renderer retains its private map and
  * ownership. A read-only Map union exposes exact feature bodies to picking/hover without letting
@@ -243,7 +243,7 @@ export function createIndustrialDisasterView({
     }
     const time = a11y.reducedMotion || a11y.reducedFlash ? 0 : gameT;
     for (const path of model.paths || []) {
-      if (!pointValid(path.from) || !pointValid(path.to)) continue;
+      if (!finiteXZ(path.from) || !finiteXZ(path.to)) continue;
       const batch = path.blocked ? batches.danger : batches.route;
       const dx = path.to.x - path.from.x, dz = path.to.z - path.from.z, length = Math.hypot(dx, dz) || 1;
       const half = Number(path.halfWidth) || 9, nx = -dz / length * half, nz = dx / length * half;
@@ -260,7 +260,7 @@ export function createIndustrialDisasterView({
       }
     }
     for (const connection of model.connections || []) {
-      if (!connection.connected || !pointValid(connection.from) || !pointValid(connection.to)) continue;
+      if (!connection.connected || !finiteXZ(connection.from) || !finiteXZ(connection.to)) continue;
       // Parallel conductors show a live physical relationship. Disconnection removes the span;
       // an isolated skid never retains a cosmetic arc implying that it still feeds machinery.
       const from = roles.get(connection.fromRole), to = roles.get(connection.toRole);

@@ -19,6 +19,7 @@ import { LAUNCH_TOTEM as TUNE, LAUNCH_TOTEM_ROOMS } from '../data/launchTotems.j
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { clamp01Number } from '../core/math.js';
 
 const TURN = Math.PI * 2;
 const FLIES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'payload']);
@@ -42,12 +43,11 @@ const SWING = 2.8;
 const EARSHOT = 1400;
 
 const lerp = ([a, b], k) => a + (b - a) * k;
-const clamp01 = v => Math.max(0, Math.min(1, v));
 const placeOf = state => activeFoundryHall(state) || activeSwarmSpaceLevel(state);
 
 /** How wound up a pilot is `t` seconds after the catch: up to 1, held, then run down to 0. Pure. */
 export function launchCharge(t) {
-  return clamp01(t / TUNE.chargeS) * clamp01(1 - (t - TUNE.holdS) / TUNE.fadeS);
+  return clamp01Number(t / TUNE.chargeS) * clamp01Number(1 - (t - TUNE.holdS) / TUNE.fadeS);
 }
 
 /** Everything a shot cannot go through: the room's walls and machines, and the other posts. */
@@ -340,7 +340,7 @@ export function createLaunchTotemDirector(ctx) {
       emit('audio:cue', { id: 'sfx_launch_totem_tooth', captionOwned: true, rate: 0.6 + 1.5 * charge, gain: 0.24 + 0.3 * charge });
     }
     const near = Math.min(spin.r0, TUNE.sweep);
-    const k = clamp01((t - spin.reel) / (TUNE.chargeS - spin.reel));
+    const k = clamp01Number((t - spin.reel) / (TUNE.chargeS - spin.reel));
     const r = t < spin.reel ? spin.r0 + (near - spin.r0) * (t / spin.reel) : near * (1 - k * k);
     const wx = x + Math.cos(spin.angle) * r - pilot.pos.x, wz = z + Math.sin(spin.angle) * r - pilot.pos.z;
     const want = Math.min(1, 1400 * dt / (Math.hypot(wx, wz) || 1)) / dt;
@@ -395,7 +395,7 @@ export function createLaunchTotemDirector(ctx) {
     noteHaulScrap(state, shot.post.body, pilot);
     // Where he is is what counts. A nudge moves the line, and never through a wall.
     fly.x = pilot.pos.x; fly.z = pilot.pos.z;
-    const easing = clamp01(fly.left / TUNE.easeOver);
+    const easing = clamp01Number(fly.left / TUNE.easeOver);
     const speed = TUNE.exitSpeed + (shot.speed - TUNE.exitSpeed) * easing;
     const off = Math.atan2(fly.dz, fly.dx) - (pilot.rot || 0);
     turn(pilot, Math.atan2(Math.sin(off), Math.cos(off)) / 0.08); // nose first

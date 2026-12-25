@@ -17,6 +17,7 @@ import { injectOrrery } from './tokens.js';
 import { reducedMotion } from './motion.js';
 import { rollTo } from './text.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'orr-chain-beam-style';
 const BONE = '236 230 216';
@@ -134,7 +135,6 @@ html.sf-reduce-motion .orr-svg :is(.orr-chain__upulse, .orr-chain__outpulse) { d
 html.sf-reduce-motion .orr-chain__rise { animation:none; opacity:1; }
 `;
 
-const f = (n) => Math.round(n * 100) / 100;
 let pathSeq = 0;
 
 export function createChainBeam(host, { onLayout = null } = {}) {
@@ -173,8 +173,8 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     const el = doc.createElement('div');
     el.className = `orr-chain__label ${cls}`;
     el.innerHTML = html;
-    el.style.left = `${f(x)}px`;
-    el.style.top = `${f(y)}px`;
+    el.style.left = `${round2(x)}px`;
+    el.style.top = `${round2(y)}px`;
     host.appendChild(el);
     labels.push(el);
     return el;
@@ -231,7 +231,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
         try { pt = inp.beam.getPointAtLength(q * inp.len); } catch (_) { pt = null; }
         if (!pt) { g.style.display = 'none'; continue; }
         g.style.display = '';
-        g.setAttribute('transform', `translate(${f(pt.x)} ${f(pt.y)})`);
+        g.setAttribute('transform', `translate(${round2(pt.x)} ${round2(pt.y)})`);
       }
       if (ghost) continue;
       // each unit leaves its gauge as its pulse sets out; units past the drawn pulses leave with the last one
@@ -268,7 +268,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       if (q >= 1 || !rig) { finish(); return; }
       let pt = null;
       try { pt = out.path.getPointAtLength(q * len); } catch (_) { pt = null; }
-      if (pt) { out.pulse.style.display = ''; out.pulse.setAttribute('transform', `translate(${f(pt.x)} ${f(pt.y)})`); }
+      if (pt) { out.pulse.style.display = ''; out.pulse.setAttribute('transform', `translate(${round2(pt.x)} ${round2(pt.y)})`); }
       anim = raf(step);
     };
     anim = raf(step);
@@ -357,7 +357,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     const glyphAt = (markup, x, y, r, cls) => {
       const filled = /class="is-(lit|mid|shade)"/.test(String(markup));
       const gs = filled ? Math.max(18, Math.min(22, r * 0.8)) : Math.max(10, Math.min(30, r * 0.95));
-      const g = svg('g', { class: `${filled ? 'orr-chain__pict' : 'orr-chain__glyph'}${cls ? ' ' + cls : ''}`, transform: `translate(${f(x - gs / 2)} ${f(y - gs / 2)}) scale(${f(gs / 24)})` });
+      const g = svg('g', { class: `${filled ? 'orr-chain__pict' : 'orr-chain__glyph'}${cls ? ' ' + cls : ''}`, transform: `translate(${round2(x - gs / 2)} ${round2(y - gs / 2)}) scale(${round2(gs / 24)})` });
       g.innerHTML = markup;
       return g;
     };
@@ -375,7 +375,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       const endY = cy + (rT + 1) * Math.sin(toward);
       const x0 = xIn + rIn;
       const run = Math.max(24, Math.min(60 * scL, (endX - x0) * 0.35));
-      const d = `M ${f(x0)} ${f(y)} C ${f(x0 + (endX - x0) * 0.45)} ${f(y)}, ${f(endX - run)} ${f(endY)}, ${f(endX)} ${f(endY)}`;
+      const d = `M ${round2(x0)} ${round2(y)} C ${round2(x0 + (endX - x0) * 0.45)} ${round2(y)}, ${round2(endX - run)} ${round2(endY)}, ${round2(endX)} ${round2(endY)}`;
       layer.appendChild(riseG(svg('path', { d, class: 'orr-bloom orr-chain__beam-bloom', 'stroke-width': 9, opacity: short ? '.08' : '.2' }), 80 + i * 40));
       const beam = svg('path', { d, class: `orr-core orr-chain__beam${short ? ' orr-chain__beam--short' : live ? ' orr-chain__beam--live' : ''}`, 'stroke-width': 2 });
       layer.appendChild(rise(beam, 80 + i * 40));
@@ -387,11 +387,11 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       const frac = have / need;
       const gauge = svg('g', { class: `orr-chain__stock${frac >= 1 ? ' is-full' : frac > 0 ? ' is-part' : ' is-empty'}` });
       const bandW = Math.max(4, Math.min(7, rIn * 0.42));
-      gauge.appendChild(svg('circle', { cx: f(xIn), cy: f(y), r: rIn, class: 'orr-band orr-chain__stock-track', style: `--orr-w-band:${f(bandW)}px` }));
-      gauge.appendChild(svg('circle', { cx: f(xIn), cy: f(y), r: rIn, class: 'orr-edge orr-chain__stock-track' }));
+      gauge.appendChild(svg('circle', { cx: round2(xIn), cy: round2(y), r: rIn, class: 'orr-band orr-chain__stock-track', style: `--orr-w-band:${round2(bandW)}px` }));
+      gauge.appendChild(svg('circle', { cx: round2(xIn), cy: round2(y), r: rIn, class: 'orr-edge orr-chain__stock-track' }));
       if (need <= 12) gauge.appendChild(svg('path', { d: ticksD(xIn, y, rIn, need, { len: 6, major: need + 1, majorLen: 6, inward: true }), class: 'orr-core orr-chain__stock-div', 'stroke-width': 1.5 }));
       // the fill, its bloom and its bead are always there, so a run can drain them
-      const fillBloom = svg('path', { d: '', class: 'orr-lit-bloom orr-chain__stock-bloom', style: `--orr-w-lit-bloom:${f(Math.min(11, bandW * 1.7))}px; stroke-linecap:butt` });
+      const fillBloom = svg('path', { d: '', class: 'orr-lit-bloom orr-chain__stock-bloom', style: `--orr-w-lit-bloom:${round2(Math.min(11, bandW * 1.7))}px; stroke-linecap:butt` });
       const fill = svg('path', { d: '', class: 'orr-lit orr-chain__stock-fill', style: '--orr-w-lit:3px; stroke-linecap:butt' });
       const beadBloom = svg('circle', { r: 5.5, class: 'orr-bead-bloom' });
       const bead = svg('circle', { r: 2.8, class: 'orr-bead' });
@@ -403,7 +403,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
         const dA = arcD(xIn, y, rIn, 0, endDeg);
         for (const p of [fillBloom, fill]) p.setAttribute('d', dA);
         const [ex, ey] = polar(xIn, y, rIn, endDeg);
-        for (const b of [beadBloom, bead]) { b.setAttribute('cx', f(ex)); b.setAttribute('cy', f(ey)); b.style.display = ''; }
+        for (const b of [beadBloom, bead]) { b.setAttribute('cx', round2(ex)); b.setAttribute('cy', round2(ey)); b.style.display = ''; }
       };
       paintStock(held);
       layer.appendChild(rise(gauge, 60 + i * 40));
@@ -417,9 +417,9 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       }
       rig.ins.push({ beam, need, held, units, paintStock, len: null });
       if (inp.glyph) layer.appendChild(rise(glyphAt(inp.glyph, xIn, y, rIn, short ? 'is-short' : ''), 60 + i * 40));
-      else if (!short) layer.appendChild(rise(svg('circle', { cx: f(xIn), cy: f(y), r: 2 * gIn, class: 'orr-chain__core' }), 60 + i * 40));
+      else if (!short) layer.appendChild(rise(svg('circle', { cx: round2(xIn), cy: round2(y), r: 2 * gIn, class: 'orr-chain__core' }), 60 + i * 40));
       const l = label(`is-left${short ? ' is-short' : ''}${blocked ? ' is-after-block' : ''}`, 0, y - 16 * scL, `<span class="orr-chain__name">${inp.nameHtml || ''}</span><span class="orr-chain__count"><b>${inp.have}</b> / ${inp.need}${short ? ' · short' : ''}</span>${inp.noteHtml ? `<span class="orr-chain__yard">${inp.noteHtml}</span>` : ''}${inp.verbHtml ? `<span class="orr-chain__verb">${inp.verbHtml}</span>` : ''}`);
-      l.style.width = `${f(xIn - rIn - 10 * scL)}px`;
+      l.style.width = `${round2(xIn - rIn - 10 * scL)}px`;
       if (arriveNow) { l.classList.add('orr-chain__rise'); l.style.setProperty('--orr-delay', `${100 + i * 40}ms`); }
     });
     // the process: a ring with the word in it. Its bezel is a band of light inward from the ring with the ring's own
@@ -452,7 +452,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       const len = k % everyMajor === 0 ? aw - 1 : Math.round(aw * 0.45);
       const [nx0, ny0] = polar(xProc, cy, rProc - 2, a);
       const [nx1, ny1] = polar(xProc, cy, rProc - 2 - len, a);
-      notchD += `M ${f(nx0)} ${f(ny0)} L ${f(nx1)} ${f(ny1)} `;
+      notchD += `M ${round2(nx0)} ${round2(ny0)} L ${round2(nx1)} ${round2(ny1)} `;
     }
     proc.append(
       svg('path', { d: notchD, class: 'orr-chain__scale orr-chain__notch', 'stroke-width': 1.5 }),
@@ -463,17 +463,17 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     const rT = rProc + 8 * scL;
     const gapDeg = (7 / (2 * Math.PI * rT)) * 360;
     const trackW = Math.max(4, Math.min(6, 6 * scL - 1));
-    proc.appendChild(svg('path', { d: arcD(xProc, cy, rT, gapDeg, 360 - gapDeg), class: 'orr-band orr-chain__track', style: `--orr-w-band:${f(trackW)}px; stroke-linecap:butt` }));
+    proc.appendChild(svg('path', { d: arcD(xProc, cy, rT, gapDeg, 360 - gapDeg), class: 'orr-band orr-chain__track', style: `--orr-w-band:${round2(trackW)}px; stroke-linecap:butt` }));
     proc.appendChild(svg('path', { d: arcD(xProc, cy, rT, gapDeg, 360 - gapDeg), class: 'orr-edge orr-chain__track' }));
-    for (const a of [gapDeg, 360 - gapDeg]) { const [tx, ty] = polar(xProc, cy, rT, a); proc.appendChild(svg('circle', { cx: f(tx), cy: f(ty), r: 2.4, class: 'orr-chain__track-cap' })); }
+    for (const a of [gapDeg, 360 - gapDeg]) { const [tx, ty] = polar(xProc, cy, rT, a); proc.appendChild(svg('circle', { cx: round2(tx), cy: round2(ty), r: 2.4, class: 'orr-chain__track-cap' })); }
     const progress = Number.isFinite(data.progress) ? Math.max(0, Math.min(1, data.progress)) : null;
     if (progress != null && progress > 0.005) {
       const dP = arcD(xProc, cy, rT, gapDeg, gapDeg + (360 - 2 * gapDeg) * progress);
       proc.appendChild(svg('path', { d: dP, class: 'orr-lit-bloom orr-chain__progress-bloom', style: '--orr-w-lit-bloom:10px' }));
       proc.appendChild(svg('path', { d: dP, class: 'orr-lit orr-chain__progress', style: '--orr-w-lit:3px' }));
       const [px2, py2] = polar(xProc, cy, rT, gapDeg + (360 - 2 * gapDeg) * progress);
-      proc.appendChild(svg('circle', { cx: f(px2), cy: f(py2), r: 7, class: 'orr-bead-bloom' }));
-      proc.appendChild(svg('circle', { cx: f(px2), cy: f(py2), r: 3.4, class: 'orr-bead' }));
+      proc.appendChild(svg('circle', { cx: round2(px2), cy: round2(py2), r: 7, class: 'orr-bead-bloom' }));
+      proc.appendChild(svg('circle', { cx: round2(px2), cy: round2(py2), r: 3.4, class: 'orr-bead' }));
     }
     // the process name rides the top of the ring's inner scale
     const arcId = `orr-chain-arc-${++pathSeq}`;
@@ -490,8 +490,8 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     const tnum = blocked ? '\u2014' : tm ? tm[1] : instant ? '0' : String(data.timeLabel || '');
     const tunit = blocked ? '' : tm ? 'S' : instant ? 'S \u00b7 INSTANT' : '';
     const pl = label('is-centre', xProc - rProc, cy - 22 * scL, `<span class="orr-chain__tnum${blocked ? ' is-blocked' : ''}">${tnum}</span>${tunit ? `<span class="orr-chain__tunit">${tunit}</span>` : ''}`);
-    pl.style.width = `${f(rProc * 2)}px`;
-    pl.style.setProperty('--orr-chain-t', f(Math.max(0.55, Math.min(1, rProc / 130))));
+    pl.style.width = `${round2(rProc * 2)}px`;
+    pl.style.setProperty('--orr-chain-t', round2(Math.max(0.55, Math.min(1, rProc / 130))));
     const tl = null;
     if (blocked) {
       // the reason takes the twelve o'clock slot alone, at label weight in ink; a way out hangs under it when there is one
@@ -499,15 +499,15 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       const rl = label(compactW ? 'is-left' : 'is-centre', compactW ? xProc : xProc - 150, cy - rProc - (compactW ? 58 : 74) * scL, `<span class="orr-chain__reason${compactW ? ' is-compact' : ''}">${blocked.reason}</span>${blocked.verbHtml ? `<span class="orr-chain__verb">${blocked.verbHtml}</span>` : ''}`);
       rl.style.width = compactW ? '320px' : '300px';
       // the block's last line (the way out) clears the leader: seat the block's foot 26px above the ring
-      if (rl.offsetHeight) rl.style.top = `${f(cy - rProc - 26 * scL - rl.offsetHeight)}px`;
-      proc.appendChild(svg('path', { d: `M ${f(xProc)} ${f(cy - rProc - 2)} L ${f(xProc)} ${f(cy - rProc - 20 * scL)}`, class: 'orr-core orr-chain__reason-leader', 'stroke-width': 2 }));
+      if (rl.offsetHeight) rl.style.top = `${round2(cy - rProc - 26 * scL - rl.offsetHeight)}px`;
+      proc.appendChild(svg('path', { d: `M ${round2(xProc)} ${round2(cy - rProc - 2)} L ${round2(xProc)} ${round2(cy - rProc - 20 * scL)}`, class: 'orr-core orr-chain__reason-leader', 'stroke-width': 2 }));
       rig.reason = rl.querySelector('.orr-chain__reason');
       if (arriveNow) { rl.classList.add('orr-chain__rise'); rl.style.setProperty('--orr-delay', '260ms'); }
     }
     if (arriveNow && tl) { tl.classList.add('orr-chain__rise'); tl.style.setProperty('--orr-delay', '240ms'); }
     if (arriveNow) { pl.classList.add('orr-chain__rise'); pl.style.setProperty('--orr-delay', '220ms'); }
     // out: one beam to the product
-    const dOut = `M ${f(xProc + rProc - 1)} ${f(cy)} L ${f(xOut - rOut - 2)} ${f(cy)}`;
+    const dOut = `M ${round2(xProc + rProc - 1)} ${round2(cy)} L ${round2(xOut - rOut - 2)} ${round2(cy)}`;
     layer.appendChild(riseG(svg('path', { d: dOut, class: 'orr-bloom orr-chain__beam-bloom', 'stroke-width': 10, opacity: blocked ? '.05' : live ? '.2' : '.14' }), 260));
     const outBeam = svg('path', { d: dOut, class: `orr-core orr-chain__beam${blocked ? ' orr-chain__beam--short' : live ? ' orr-chain__beam--live' : ''}`, 'stroke-width': 2.4 });
     layer.appendChild(rise(outBeam, 260));
@@ -518,16 +518,16 @@ export function createChainBeam(host, { onLayout = null } = {}) {
     // the product has the inputs' build: a band of body under its core, a faint disc; a run lights the ring and seats
     // a bead at its top. Blocked, only its edge is dashed; the band stays whole under it
     const prod = svg('g', { class: 'orr-chain__prod' });
-    const pc = { cx: f(xOut), cy: f(cy) };
+    const pc = { cx: round2(xOut), cy: round2(cy) };
     prod.append(
       svg('circle', { ...pc, r: rOut, class: 'orr-bloom orr-chain__node-bloom', 'stroke-width': 7, opacity: blocked ? '.05' : '.16', fill: 'none' }),
-      svg('circle', { ...pc, r: f(Math.max(2, rOut - 2.5)), class: 'orr-chain__prod-disc' }),
+      svg('circle', { ...pc, r: round2(Math.max(2, rOut - 2.5)), class: 'orr-chain__prod-disc' }),
       svg('circle', { ...pc, r: rOut, class: 'orr-band orr-chain__prod-band' }),
       svg('circle', { ...pc, r: rOut, class: `orr-chain__node orr-chain__node--out${blocked ? ' orr-chain__node--short' : ''}` }),
       svg('circle', { ...pc, r: rOut, class: 'orr-lit-bloom orr-chain__prod-litbloom' }),
       svg('circle', { ...pc, r: rOut, class: 'orr-lit orr-chain__prod-lit' }),
-      svg('circle', { cx: f(xOut), cy: f(cy - rOut), r: 8, class: 'orr-bead-bloom orr-chain__prod-beadbloom' }),
-      svg('circle', { cx: f(xOut), cy: f(cy - rOut), r: 3.8, class: 'orr-bead orr-chain__prod-bead' }),
+      svg('circle', { cx: round2(xOut), cy: round2(cy - rOut), r: 8, class: 'orr-bead-bloom orr-chain__prod-beadbloom' }),
+      svg('circle', { cx: round2(xOut), cy: round2(cy - rOut), r: 3.8, class: 'orr-bead orr-chain__prod-bead' }),
     );
     layer.appendChild(rise(prod, 300));
     if (data.output && data.output.glyph) layer.appendChild(rise(glyphAt(data.output.glyph, xOut, cy, rOut, blocked ? 'is-short' : ''), 300));
@@ -547,7 +547,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
       hit.addEventListener('focus', () => preview());
       hit.addEventListener('blur', () => { if (previewing) reset(); });
     }
-    Object.assign(hit.style, { left: `${f(xProc - rProc)}px`, top: `${f(cy - rProc)}px`, width: `${f(rProc * 2)}px`, height: `${f(rProc * 2)}px` });
+    Object.assign(hit.style, { left: `${round2(xProc - rProc)}px`, top: `${round2(cy - rProc)}px`, width: `${round2(rProc * 2)}px`, height: `${round2(rProc * 2)}px` });
     hit.addEventListener('pointerenter', () => preview());
     hit.addEventListener('pointerdown', () => preview());
     hit.addEventListener('pointerleave', () => { if (previewing) reset(); });

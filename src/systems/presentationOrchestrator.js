@@ -31,6 +31,7 @@ import { bindAttackCausalBus } from '../combat/attackHit.js';
 import { endRichSeamGlint } from '../presentation/richSeamGlint.js';
 import { telegraphAdmissionPriority } from '../presentation/telegraphPriority.js';
 import { isSwarmGlass } from '../ui/swarmGlass.js';
+import { finite } from '../core/math.js';
 
 export const PRESENTATION_ORCHESTRATOR_SCHEMA_VERSION = 1;
 
@@ -140,7 +141,7 @@ export const presentationOrchestrator = {
         sourceEvent: 'massline:threat',
         targetId: payload && payload.targetId,
         material: 'massline',
-        magnitude: Math.max(1, finiteScore(payload && payload.severity) * 100),
+        magnitude: Math.max(1, finite(payload && payload.severity) * 100),
         tags: ['threat', payload && payload.kind].filter(Boolean),
         playerRelevanceFloor: MASSLINE_OBSERVER_PLAYER_RELEVANCE_FLOOR,
       })),
@@ -153,7 +154,7 @@ export const presentationOrchestrator = {
         sourceId: payload && payload.targetId,
         targetId: payload && payload.victimId,
         material: 'massline',
-        magnitude: Math.max(1, finiteScore(payload && payload.severity) * 100),
+        magnitude: Math.max(1, finite(payload && payload.severity) * 100),
         tags: ['whip', payload && payload.rating, payload && payload.slung ? 'slung' : 'latched'].filter(Boolean),
         playerRelevanceFloor: MASSLINE_OBSERVER_PLAYER_RELEVANCE_FLOOR,
       })),
@@ -165,7 +166,7 @@ export const presentationOrchestrator = {
         sourceId: payload && payload.targetId,
         targetId: payload && payload.victimId,
         material: 'massline',
-        magnitude: Math.max(1, finiteScore(payload && payload.severity) * 100),
+        magnitude: Math.max(1, finite(payload && payload.severity) * 100),
         tags: ['monofilament', 'sweep', payload && payload.rating].filter(Boolean),
         playerRelevanceFloor: MASSLINE_OBSERVER_PLAYER_RELEVANCE_FLOOR,
       })),
@@ -1582,7 +1583,7 @@ export const presentationOrchestrator = {
       sourceEvent: 'tether:releaseRated',
       targetId: payload && payload.targetId,
       material: 'massline',
-      magnitude: Math.max(1, finiteScore(payload && payload.releaseScore) * 100),
+      magnitude: Math.max(1, finite(payload && payload.releaseScore) * 100),
       tags: ['release', payload && payload.classification],
     });
   },
@@ -1591,7 +1592,7 @@ export const presentationOrchestrator = {
     const cueId = payload && payload.tier === 'cascade'
       ? 'fields.cluster_detonate.cascade'
       : 'fields.cluster_detonate';
-    const count = Math.max(0, finiteScore(payload && payload.count));
+    const count = Math.max(0, finite(payload && payload.count));
     return this._emitCue(cueId, payload, {
       sourceEvent: 'fields:clusterDetonate',
       sourceId: payload ? (payload.ownerId ?? payload.sourceId ?? null) : null,
@@ -1917,10 +1918,6 @@ const RELEASE_CUE_BY_CLASSIFICATION = Object.freeze({
 // cut on the line, while the generic kinds keep the umbrella swing-threat voice.
 export function masslineThreatCueId(kind) {
   return kind === 'hostile-sweep-commit' ? 'massline.threat.sweep_commit' : 'massline.threat';
-}
-
-function finiteScore(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 /**

@@ -10,10 +10,7 @@ import {
   HUNTER_PHASE,
   stepDefAt,
 } from './hunterOriginData.js';
-
-function finiteNumber(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
+import { finite } from '../../core/math.js';
 
 /** Fresh runtime + save blob shape. */
 export function createHunterOriginState(seed = 1) {
@@ -125,11 +122,11 @@ export function migrateHunterOrigin(blob, seed = 1) {
     exclusive: false,
     offer: {
       status: offerStatus,
-      offeredAtSimTime: offer.offeredAtSimTime == null ? null : finiteNumber(offer.offeredAtSimTime, null),
+      offeredAtSimTime: offer.offeredAtSimTime == null ? null : finite(offer.offeredAtSimTime, null),
       firstDockStationId: offer.firstDockStationId == null ? null : String(offer.firstDockStationId),
       firstDockSeen: !!offer.firstDockSeen,
-      declineCount: Math.max(0, finiteNumber(offer.declineCount, 0) | 0),
-      acceptAtSimTime: offer.acceptAtSimTime == null ? null : finiteNumber(offer.acceptAtSimTime, null),
+      declineCount: Math.max(0, finite(offer.declineCount, 0) | 0),
+      acceptAtSimTime: offer.acceptAtSimTime == null ? null : finite(offer.acceptAtSimTime, null),
     },
     stepIndex,
     stepId,
@@ -137,7 +134,7 @@ export function migrateHunterOrigin(blob, seed = 1) {
     failure: failure ? {
       code: String(failure.code || 'unknown'),
       reason: String(failure.reason || ''),
-      atSimTime: finiteNumber(failure.atSimTime, 0),
+      atSimTime: finite(failure.atSimTime, 0),
       recoveryHint: String(failure.recoveryHint || ''),
     } : null,
     target: {
@@ -151,7 +148,7 @@ export function migrateHunterOrigin(blob, seed = 1) {
     },
     progress: {
       identifyConfirmed: !!progress.identifyConfirmed,
-      pursuitContactTicks: Math.max(0, finiteNumber(progress.pursuitContactTicks, 0) | 0),
+      pursuitContactTicks: Math.max(0, finite(progress.pursuitContactTicks, 0) | 0),
       pursuitHeld: !!progress.pursuitHeld,
       counterplayReady: !!progress.counterplayReady,
       counterplayResolved: !!progress.counterplayResolved,
@@ -159,25 +156,25 @@ export function migrateHunterOrigin(blob, seed = 1) {
     },
     reward: {
       granted: !!reward.granted,
-      credits: Math.max(0, finiteNumber(reward.credits, HUNTER_ORIGIN_REWARD.credits) | 0),
+      credits: Math.max(0, finite(reward.credits, HUNTER_ORIGIN_REWARD.credits) | 0),
       unlockId: String(reward.unlockId || HUNTER_ORIGIN_REWARD.unlockId),
       unlockLabel: String(reward.unlockLabel || HUNTER_ORIGIN_REWARD.unlockLabel),
       boardBias: {
-        bounty_hunt: finiteNumber(
+        bounty_hunt: finite(
           reward.boardBias && reward.boardBias.bounty_hunt,
           HUNTER_ORIGIN_REWARD.boardBias.bounty_hunt,
         ),
-        patrol_clear: finiteNumber(
+        patrol_clear: finite(
           reward.boardBias && reward.boardBias.patrol_clear,
           HUNTER_ORIGIN_REWARD.boardBias.patrol_clear,
         ),
       },
-      grantedAtSimTime: reward.grantedAtSimTime == null ? null : finiteNumber(reward.grantedAtSimTime, null),
+      grantedAtSimTime: reward.grantedAtSimTime == null ? null : finite(reward.grantedAtSimTime, null),
     },
-    rngSeed: ((finiteNumber(src.rngSeed, base.rngSeed) >>> 0) || base.rngSeed) >>> 0,
+    rngSeed: ((finite(src.rngSeed, base.rngSeed) >>> 0) || base.rngSeed) >>> 0,
     history: Array.isArray(src.history)
       ? src.history.slice(-32).map((h) => ({
-        at: finiteNumber(h && h.at, 0),
+        at: finite(h && h.at, 0),
         kind: String((h && h.kind) || ''),
         detail: h && h.detail != null ? String(h.detail) : '',
       }))

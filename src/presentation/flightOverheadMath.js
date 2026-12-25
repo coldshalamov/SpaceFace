@@ -7,6 +7,8 @@
  */
 
 // The worker projects the same chase view without loading wake, region or particle code.
+import { finite } from '../core/math.js';
+
 export const VL_EXCEPTIONAL_SPEED_RATIO_MAX = 3;
 
 export function resolveExceptionalSpeed(speed, maxSpeed, physicsEarned = false) {
@@ -51,10 +53,6 @@ function clamp01(v) {
   const n = Number(v);
   if (!(n > 0)) return 0;
   return n > 1 ? 1 : n;
-}
-
-function finite(v) {
-  return Number.isFinite(v) ? v : 0;
 }
 
 function damp(current, target, lambda, dt) {

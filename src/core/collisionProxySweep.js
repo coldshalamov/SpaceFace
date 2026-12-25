@@ -4,6 +4,7 @@ import { queryStepCandidates, queryStepVolley, STEP_MASK } from './spatialQuery.
 // This is a query only: the projectile owner retains filtering, ordering and damage receipts.
 import { boxEntry, sweepConvexHullInto } from './convexHullQuery.js';
 import { proxyScaleFor, borrowProxyWorldPrimitives } from '../data/collisionProxyManifests.js';
+import { clampNumber } from './math.js';
 
 // Bound the whole flight segment, including the measured hull overhang. The
 // projectile owner still selects the earliest exact contact and resolves ties.
@@ -12,7 +13,6 @@ export function queryProxySweepCandidates(state, start, end, radius, hullPadding
   return queryStepCandidates(state, start, radius + hullPadding, out, STEP_MASK.COLLIDERS, end);
 }
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function circleEntry(sx, sz, dx, dz, cx, cz, r) {
   const x = sx - cx, z = sz - cz;
   const c = x * x + z * z - r * r;
@@ -136,7 +136,7 @@ export function sweepCollisionProxyInto(out, entity, manifest, start, end, radiu
   } else {
     const f = winner, x = out.x - f.x, z = out.z - f.z;
     const lx = x * f.c + z * f.s, lz = -x * f.s + z * f.c;
-    const ox = lx - clamp(lx, -f.hx, f.hx), oz = lz - clamp(lz, -f.hz, f.hz);
+    const ox = lx - clampNumber(lx, -f.hx, f.hx), oz = lz - clampNumber(lz, -f.hz, f.hz);
     nx = ox * f.c - oz * f.s; nz = ox * f.s + oz * f.c;
   }
   let length = Math.hypot(nx, nz);

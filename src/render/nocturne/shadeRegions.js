@@ -4,6 +4,7 @@
 // pocket weights feed per-facet LOOK-04 shade steps while local lamps and emissives stay untouched.
 import { Vector3, Vector4 } from 'three';
 import { NOCTURNE_PROBE_UNIFORMS } from './probes.js';
+import { finiteOr } from '../../core/math.js';
 
 export const MAX_SHADE_REGIONS = 8;
 
@@ -19,10 +20,6 @@ export const SHADE_REGION_UNIFORMS = Object.freeze({
 });
 
 const claims = new Map();
-
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function normalizeNormal(spec) {
   const src = spec?.normal;

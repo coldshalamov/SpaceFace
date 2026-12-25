@@ -17,10 +17,10 @@ import { COUNTERWEIGHT_EVENTS, COUNTERWEIGHT_EVENT_BY_ID } from './definition.js
 import { normalizeGhost } from './ghost.js';
 import { freshEventRecord } from './scoring.js';
 import { registerSaveSection } from '../../save/registry.js';
+import { finite } from '../../core/math.js';
 
 export const COUNTERWEIGHT_SAVE_KEY = 'counterweightCircuit';
 const SCHEMA = 1;
-const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
 // Old receipts may not have a comparison. Keep that distinct from a known
 // first finish (null), and never trust an unbounded or non-finite saved value.

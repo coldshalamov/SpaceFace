@@ -28,12 +28,12 @@ import {
 import { matterRefusal, matterRadius, matterMass, matterIsDynamic, hasProtectedContent } from './aggregateEligibility.js';
 import { planMeal, applyMeal } from './aggregateCapture.js';
 import { stashLifetime, restoreLifetime } from './aggregateLifetime.js';
+import { finite } from '../core/math.js';
 
 const RULES = Object.freeze({ types: new Set(GYRE_ABSORBABLE_TYPES), maxRadius: K.maxKnotRadius });
 const REFUSE_KEYS = Object.freeze(['protected', 'too-heavy', 'anchored', 'collectible', 'claimed', 'saturated']);
 const REFUSE_PRIORITY = Object.freeze(['saturated', 'too-heavy', 'anchored', 'protected', 'collectible', 'claimed']);
 const WEAPON_ID = 'wpn_pull_collector';
-const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
 function freshRefuse() {
   return { protected: 0, 'too-heavy': 0, anchored: 0, collectible: 0, claimed: 0, saturated: 0 };

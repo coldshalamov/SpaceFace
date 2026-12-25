@@ -7,6 +7,7 @@ import { pickVariant } from '../core/rng.js';
 import { zoneAt, zonesForSector } from '../data/sectorZones.js';
 import { hash32 } from '../core/rng.js';
 import { globalToSectorLocalForSector } from '../data/sectorCoordinates.js';
+import { safeEmit } from '../core/eventBus.js';
 
 export const PIRATE_RUMOR_THRESHOLD = 3;
 export const PIRATE_RUMOR_DECAY_PER_S = 0.003;
@@ -249,7 +250,7 @@ export const pirateRumor = {
     own.lastRouteFeedbackPlanKey = null;
     this._applyPendingFeedback(this.state);
 
-    emit(this.bus, 'pirateRumor:counterIntelApplied', {
+    safeEmit(this.bus, 'pirateRumor:counterIntelApplied', {
       profileId,
       networkName: payload.networkName || null,
       factionId: payload.factionId || null,
@@ -316,9 +317,9 @@ export const pirateRumor = {
       zoneName: rec.zoneName,
     };
     rememberCard(this.state, card);
-    emit(this.bus, 'news:headline', payload);
-    emit(this.bus, 'pirateRumor:headline', payload);
-    emit(this.bus, 'pirateRumor:card', card);
+    safeEmit(this.bus, 'news:headline', payload);
+    safeEmit(this.bus, 'pirateRumor:headline', payload);
+    safeEmit(this.bus, 'pirateRumor:card', card);
   },
 
   _maybeRaiseRouteDanger(rec) {
@@ -347,8 +348,8 @@ export const pirateRumor = {
     if (!rec || rec.pirateBaseCandidate || (rec.ambushEventCount | 0) < PIRATE_BASE_CANDIDATE_EVENTS) return;
     const candidate = pirateBaseCandidateFromRecord(rec, this.state, now);
     rec.pirateBaseCandidate = candidate;
-    emit(this.bus, 'pirateRumor:baseCandidate', clonePlain(candidate));
-    emit(this.bus, 'poi:candidate', clonePlain(candidate));
+    safeEmit(this.bus, 'pirateRumor:baseCandidate', clonePlain(candidate));
+    safeEmit(this.bus, 'poi:candidate', clonePlain(candidate));
   },
 
   _emitRouteFeedbackNews(rec, reason, now) {
@@ -360,7 +361,7 @@ export const pirateRumor = {
     const headline = template.replace('{zone}', rec.zoneName || rec.zoneId || 'the lane');
     rec.lastRouteFeedbackNewsAt = now;
     rec.routeShiftCount = (rec.routeShiftCount | 0) + 1;
-    emit(this.bus, 'news:headline', {
+    safeEmit(this.bus, 'news:headline', {
       headline,
       text: headline,
       kind: 'route-feedback',
@@ -703,10 +704,6 @@ function rememberCard(state, card) {
   model.lastCard = card;
   model.cards.unshift(card);
   if (model.cards.length > 6) model.cards.length = 6;
-}
-
-function emit(bus, evt, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(evt, payload);
 }
 
 function round(n) {

@@ -102,6 +102,7 @@ import {
   SMALL_PICKUP_MAGNET_RANGE_WU,
   isSmallMagnetPickup,
 } from '../core/pickupKind.js';
+import { finite } from '../core/math.js';
 export { isSmallMagnetPickup } from '../core/pickupKind.js';
 
 export const PILOT_DEEP_BITE_MULT = 1.5;
@@ -1787,8 +1788,8 @@ export const mining = {
     this._diag.pickupCandidates = pickups.length;
     this._diag.pickupsMagnetized = 0;
     this._diag.pickupsCollected = 0;
-    const pvx = finiteNum(player.vel && player.vel.x);
-    const pvz = finiteNum(player.vel && player.vel.z);
+    const pvx = finite(player.vel && player.vel.x);
+    const pvz = finite(player.vel && player.vel.z);
     for (const e of pickups) {
       if (!e.alive || (e.type !== 'pickup' && e.type !== 'payload')) continue;
       const pickupData = e.data || {};
@@ -1798,7 +1799,7 @@ export const mining = {
       // Combat loot (the player's own kill burst) waits out its beat, then homes from ANY distance;
       // everything else keeps the ordinary magnet range.
       const combatLoot = e.type === 'pickup' && pickupData.combatLoot === true;
-      const beatPending = combatLoot && state.simTime < finiteNum(pickupData.homeAt);
+      const beatPending = combatLoot && state.simTime < finite(pickupData.homeAt);
       if (pickupData.anchored) continue;
       if (e.type === 'payload' && !payloadHasCollectibleContent(pickupData)) continue;
       // A towable body (47-A evidence spindle, rescue pods, the swing-lesson rock) is moved by the
@@ -1858,8 +1859,8 @@ export const mining = {
         const closeBoost = dist < collectRadius * 2.5 ? 1.4 : 1;
         const desiredVx = pvx + nx * approach * closeBoost;
         const desiredVz = pvz + nz * approach * closeBoost;
-        const dvx = desiredVx - finiteNum(e.vel && e.vel.x);
-        const dvz = desiredVz - finiteNum(e.vel && e.vel.z);
+        const dvx = desiredVx - finite(e.vel && e.vel.x);
+        const dvz = desiredVz - finite(e.vel && e.vel.z);
         const need = Math.hypot(dvx, dvz);
         const maxDv = MAGNET_ACCEL * dt * (closeBoost > 1 ? 1.8 : 1);
         if (!(e.vel)) e.vel = { x: 0, z: 0 };
@@ -1873,8 +1874,8 @@ export const mining = {
           const s = maxDv / need;
           appliedDvx = dvx * s;
           appliedDvz = dvz * s;
-          e.vel.x = finiteNum(e.vel.x) + appliedDvx;
-          e.vel.z = finiteNum(e.vel.z) + appliedDvz;
+          e.vel.x = finite(e.vel.x) + appliedDvx;
+          e.vel.z = finite(e.vel.z) + appliedDvz;
         }
         // Pickups/payloads are dynamic Rapier bodies: a bare entity.vel write only reaches the
         // solver through a teleport-class pose resync, so the vacuum "pulled" forever while
@@ -1895,8 +1896,8 @@ export const mining = {
         // would move it twice: the owner resyncs the stepped pose and integrates it again).
         let impulseMass = 0;
         if (e.physicsBody && typeof e.physicsBody === 'object' && isDynamicPhysicsBodyEntity(e)) {
-          const specMass = finiteNum(e.physicsBody.mass, 0);
-          const entityMass = finiteNum(e.mass, 0);
+          const specMass = finite(e.physicsBody.mass, 0);
+          const entityMass = finite(e.mass, 0);
           const baseMass = specMass > 0 ? specMass : entityMass > 0 ? entityMass : 1;
           const scale = Number(state.combat && state.combat.entities
             && state.combat.entities[String(e.id)]
@@ -1918,8 +1919,8 @@ export const mining = {
           bodyless = !accepted;
         }
         if (bodyless) {
-          e.pos.x += finiteNum(e.vel.x) * dt;
-          e.pos.z += finiteNum(e.vel.z) * dt;
+          e.pos.x += finite(e.vel.x) * dt;
+          e.pos.z += finite(e.vel.z) * dt;
         } else if (!combatLoot && impulseMass > 0) {
           const impulse = this._magnetImpulse;
           impulse.x = appliedDvx * impulseMass;
@@ -3695,10 +3696,6 @@ function clamp(n, lo, hi) {
 
 function clamp01(n) {
   return clamp(n, 0, 1);
-}
-
-function finiteNum(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
 }
 
 function beamLineFor(player, target) {

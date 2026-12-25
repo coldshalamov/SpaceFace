@@ -13,15 +13,14 @@ import {
   sampleExpeditionHazards, pointInExpeditionJet, distanceToPolyline,
   expeditionImpulse, expeditionMachineAcceleration, EXPEDITION_CHOREOGRAPHY,
 } from './choreography.js';
+import { jsonClone } from '../../core/jsonTree.js';
+import { finite, distXZOrInfinity } from '../../core/math.js';
 
 const OWNER = 'derelictExpedition';
 const SITE_ID = BLACKBOX_RUNS_SITE.id;
 const KINDS = ['blackbox', 'core'];
 const MATERIALIZE_BUDGET = 8;
 const MAX_NOTICE_KEYS = 24;
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
-const clone = (value) => JSON.parse(JSON.stringify(value));
 const angleDelta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const entityAlive = (e) => !!e && e.alive !== false && e.hull > 0;
 const owned = (e, key = null) => e?.data?.persistenceOwner === OWNER
@@ -189,7 +188,7 @@ export class DerelictExpeditionSystem {
     if (this._site()) return this.resume(siteId);
     const layout = getExpeditionSiteLayout(this.state.meta?.seed ?? this.state.seed ?? 0);
     const player = this._player();
-    if (!entityAlive(player) || distance(player.pos, layout.entry) > BLACKBOX_RUNS_SITE.invitationRadius) {
+    if (!entityAlive(player) || distXZOrInfinity(player.pos, layout.entry) > BLACKBOX_RUNS_SITE.invitationRadius) {
       return { ok: false, reason: 'approach_derelict' };
     }
     if (typeof this.helpers.spawnEntity !== 'function' || typeof this.helpers.removeEntity !== 'function') {
@@ -198,7 +197,7 @@ export class DerelictExpeditionSystem {
     const validation = validateExpeditionLayout(layout);
     if (!validation.ok) return { ok: false, reason: 'layout_invalid' };
     // No machine may materialize on top of the ship that accepted the offer.
-    if (layout.bodies.some((b) => distance(b.position, player.pos) < b.radius + (player.radius || 12) + 8)) {
+    if (layout.bodies.some((b) => distXZOrInfinity(b.position, player.pos) < b.radius + (player.radius || 12) + 8)) {
       return { ok: false, reason: 'clear_spawn_area' };
     }
     const record = createExpeditionRecord({ seed: layout.seed, siteId, sectorId: BLACKBOX_RUNS_SITE.sectorId, layout, now: this.state.simTime });
@@ -216,7 +215,7 @@ export class DerelictExpeditionSystem {
     if (isExpeditionTerminal(site.record)) return { ok: false, reason: 'site_spent' };
     if (!this._inSector() || this._restoring) return { ok: false, reason: 'wrong_sector' };
     const layout = this._layout();
-    if (distance(this._player()?.pos, layout.bounds.center) > BLACKBOX_RUNS_SITE.resumeRadius) return { ok: false, reason: 'approach_derelict' };
+    if (distXZOrInfinity(this._player()?.pos, layout.bounds.center) > BLACKBOX_RUNS_SITE.resumeRadius) return { ok: false, reason: 'approach_derelict' };
     resumeExpedition(site.record);
     this._materialize();
     this._say(null, 'Same wreck, same cargo. The reactor has kept heating. Your cleared access and any lost cargo remain as you left them.');
@@ -389,10 +388,10 @@ export class DerelictExpeditionSystem {
     const g = layout.obstacles.shutter, v = layout.obstacles.vent, r = layout.obstacles.relay;
     const initial = (key) => layout.bodies.find((body) => body.key === key);
     const gone = (key) => record.bodies[key]?.lifecycle === 'lost';
-    const shutterClear = entityAlive(gate) && (distance(gate.pos, g.pivot) >= g.clearDisplacement
+    const shutterClear = entityAlive(gate) && (distXZOrInfinity(gate.pos, g.pivot) >= g.clearDisplacement
       || Math.abs(angleDelta(gate.rot, initial('shutter').rot)) >= g.openAngle);
-    const ventClear = entityAlive(valve) && distance(valve.pos, initial('vent_baffle').position) >= v.clearDisplacement;
-    const relayClear = entityAlive(relay) && distance(relay.pos, r.origin) >= r.displacementToCut;
+    const ventClear = entityAlive(valve) && distXZOrInfinity(valve.pos, initial('vent_baffle').position) >= v.clearDisplacement;
+    const relayClear = entityAlive(relay) && distXZOrInfinity(relay.pos, r.origin) >= r.displacementToCut;
     const facts = {
       shutter: { opened: gone('shutter') || shutterClear, method: gone('shutter') ? 'destroyed' : 'displaced' },
       vent: { opened: gone('vent_baffle') || ventClear, method: gone('vent_baffle') ? 'destroyed' : 'displaced' },
@@ -404,7 +403,7 @@ export class DerelictExpeditionSystem {
     for (const kind of KINDS) {
       const cargo = this._entity(kind), item = record.cargo[kind];
       if (!mechanics.clamps[kind].released || !entityAlive(cargo)
-        || distance(cargo.pos, item.sourcePos) < item.recoveryRadius) continue;
+        || distXZOrInfinity(cargo.pos, item.sourcePos) < item.recoveryRadius) continue;
       if (!facts.shutter.opened) facts.shutter = { opened: true, method: record.obstacles.shutter.method || 'bypass' };
       if (!facts.vent.opened) facts.vent = { opened: true, method: record.obstacles.vent.method || 'bypass' };
       if (kind === 'core' && !facts.relay.opened) facts.relay = { opened: true, method: record.obstacles.relay.method || 'bypass' };
@@ -427,7 +426,7 @@ export class DerelictExpeditionSystem {
     const physicallyOpened = (key) => record.obstacles[key].opened
       && !['bypass', 'timed'].includes(record.obstacles[key].method);
     if (!physicallyOpened('shutter') && entityAlive(gate)) {
-      const offset = distance(weight?.pos, layout.obstacles.shutter.counterweightOrigin);
+      const offset = distXZOrInfinity(weight?.pos, layout.obstacles.shutter.counterweightOrigin);
       const assist = entityAlive(weight) ? Math.min(1.55, offset / 25) : 1.55;
       const target = bodySpec('shutter').rot + hazards.shutterAngle + assist;
       const acceleration = Math.max(-0.45, Math.min(0.45, angleDelta(target, gate.rot) * 0.8 - finite(gate.angVel) * 1.2));
@@ -628,7 +627,7 @@ export class DerelictExpeditionSystem {
     const site = this._site();
     if (!site) return { schemaVersion: 1, sites: {}, ...(this._ensure().quarantined ? { quarantined: true } : {}) };
     return { schemaVersion: 1, sites: { [SITE_ID]: {
-      record: serializeExpeditionRecord(site.record), mechanics: clone(site.mechanics),
+      record: serializeExpeditionRecord(site.record), mechanics: jsonClone(site.mechanics),
     } } };
   }
 
@@ -648,7 +647,7 @@ export class DerelictExpeditionSystem {
       // A malformed save cannot relocate the mission into Helios or arbitrary coordinates.
       const canonical = getExpeditionSiteLayout(descriptor.seed);
       if (!Number.isSafeInteger(descriptor.seed) || descriptor.seed < 0 || descriptor.seed > 0xffffffff
-        || descriptor.variant !== canonical.variant || distance(expected.origin, canonical.origin) > 0.01
+        || descriptor.variant !== canonical.variant || distXZOrInfinity(expected.origin, canonical.origin) > 0.01
         || Math.abs(angleDelta(expected.rotation, canonical.rotation)) > 0.0001) { quarantine(); return; }
       const record = normalizeExpeditionRecord(raw.record, { layout: expected, siteId: SITE_ID, sectorId: BLACKBOX_RUNS_SITE.sectorId, rehydrate: true });
       if (!record) { quarantine(); return; }
@@ -680,8 +679,8 @@ export class DerelictExpeditionSystem {
     const record = this._site().record;
     const layout = this._restoring ? getExpeditionSiteLayout(record.seed, record) : this._layout();
     const ids = this._restoring ? {} : Object.fromEntries(Object.entries(this._rt.ids).map(([key, value]) => [key, value.id]));
-    return { record: clone(this._site().record), layout: clone(layout), entityIds: ids,
-      mechanics: clone(this._site().mechanics), presentation: this.presentation() };
+    return { record: jsonClone(this._site().record), layout: jsonClone(layout), entityIds: ids,
+      mechanics: jsonClone(this._site().mechanics), presentation: this.presentation() };
   }
 }
 

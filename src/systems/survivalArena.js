@@ -143,6 +143,7 @@ import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_CRANE_LINE, KILN_SHOP_PRESS_LINE } from '../data/barks.js';
+import { finite } from '../core/math.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
 const BURNING_STATUS_DURATION_TICKS = 120;
@@ -153,10 +154,6 @@ const CRUSH_RECEIPT_COOLDOWN_TICKS = 30;
 // R13-6: ids found qualifying in the start press bed this tick (reused, no per-tick allocation).
 const _pressTrapSeenScratch = new Set();
 
-
-function finiteOf(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 export { CRYO_ARENA_ID, LAGRANGE_ARENA_ID };
 export {
@@ -1030,8 +1027,8 @@ function toyVelocity(entity, native = false) {
     out.x = vel.x;
     out.z = vel.z;
   } else {
-    out.x = finiteOf(entity.vx, finiteOf(vel?.x));
-    out.z = finiteOf(entity.vz, finiteOf(vel?.z));
+    out.x = finite(entity.vx, finite(vel?.x));
+    out.z = finite(entity.vz, finite(vel?.z));
   }
   return out;
 }
@@ -1055,8 +1052,8 @@ function writeVel(entity, vx, vz) {
 function toyBodyOf(entity, spec) {
   toyBody.pos.x = entity.pos?.x;
   toyBody.pos.z = entity.pos?.z;
-  toyBody.mass = spec ? spec.mass : finiteOf(entity.mass, ARENA_TOY_LIGHT_MASS);
-  toyBody.radius = finiteOf(entity.radius, ARENA_TOY_LIGHT_RADIUS);
+  toyBody.mass = spec ? spec.mass : finite(entity.mass, ARENA_TOY_LIGHT_MASS);
+  toyBody.radius = finite(entity.radius, ARENA_TOY_LIGHT_RADIUS);
   toyVelocity(entity, !!spec);
   return toyBody;
 }
@@ -2239,8 +2236,8 @@ export const survivalArena = {
     const playerId = state.playerId;
     const team = playerTeam(state);
     const tick = state.tick | 0;
-    const anvilX = finiteOf(toy.anvil && toy.anvil.x, 0);
-    const anvilZ = finiteOf(toy.anvil && toy.anvil.z, 0);
+    const anvilX = finite(toy.anvil && toy.anvil.x, 0);
+    const anvilZ = finite(toy.anvil && toy.anvil.z, 0);
     const minSpeedSq = trap.minSpeedWuS * trap.minSpeedWuS;
     const trapRun = liveSurvivalRun(state);
     const swarmRoom = !!(trapRun && isSwarmRuleset(trapRun.ruleset));
@@ -2255,8 +2252,8 @@ export const survivalArena = {
       // The native velocity first, as the ram's own pull reads it; `vx/vz` can be a stale mirror.
       const vel = entity.vel;
       const nativeVel = Number.isFinite(vel?.x) && Number.isFinite(vel.z);
-      const vx = nativeVel ? vel.x : finiteOf(entity.vx, 0);
-      const vz = nativeVel ? vel.z : finiteOf(entity.vz, 0);
+      const vx = nativeVel ? vel.x : finite(entity.vx, 0);
+      const vz = nativeVel ? vel.z : finite(entity.vz, 0);
       if (vx * vx + vz * vz < minSpeedSq) continue;
       const provenance = playerId != null
         ? readRecentImpulseProvenance(entity, tick, trap.provenanceTicks, true) : null;
@@ -2436,7 +2433,7 @@ export const survivalArena = {
     for (const entity of queryTypes(state, ARENA_HULL_TYPES, _arenaTypeScratch, hullOrder)) {
       if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone') || !entity.pos) continue;
       const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
-      const reach = billet.radius + finiteOf(entity.radius, 0);
+      const reach = billet.radius + finite(entity.radius, 0);
       if (dx * dx + dz * dz <= reach * reach && this._billetBlow(billet, entity, state.playerId)) landed = true;
     }
     if (landed) this._spendBillet(billet);
@@ -2472,9 +2469,9 @@ export const survivalArena = {
       || !(entity.data?.runCohort === 'survival' || isHostileToPlayer(entity, player.team ?? 0, state))) return false;
     const kernel = getCombatKernel(this.ctx);
     if (!kernel || typeof kernel.routeDamage !== 'function') return false;
-    const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
+    const life = finite(entity.hull, 0) + finite(entity.armorHp, 0) + finite(entity.shield, 0);
     const damage = entity.data?.boss != null
-      ? finiteOf(entity.hullMax, 0) * FOUNDRY_BILLET.bossHullShare : life * 2 + 25;
+      ? finite(entity.hullMax, 0) * FOUNDRY_BILLET.bossHullShare : life * 2 + 25;
     const packet = scalarHitToDamagePacket({ damage, damageType: 'kinetic', pos: { x: entity.pos.x, z: entity.pos.z },
       approach: Number.isFinite(approach?.x) && Number.isFinite(approach?.z) ? { x: approach.x, z: approach.z } : { x: 1, z: 0 },
       source: { kind: 'foundry_machine', hullId: String(billet.id) } });
@@ -2523,7 +2520,7 @@ export const survivalArena = {
     const last = Number(data.crusherCrushAt);
     const swallow = crush && crush.swallow === true;
     const cooldown = swallow ? 0 : toy?.ram ? Math.max(CRUSH_RECEIPT_COOLDOWN_TICKS,
-      Math.ceil(finiteOf(toy.cycle?.surgeS, 0) / ARENA_TOY_DT)) : CRUSH_RECEIPT_COOLDOWN_TICKS;
+      Math.ceil(finite(toy.cycle?.surgeS, 0) / ARENA_TOY_DT)) : CRUSH_RECEIPT_COOLDOWN_TICKS;
     if (Number.isFinite(last) && tick - last < cooldown) return;
     const bodySpec = resolvePhysicsBodySpec(entity);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
@@ -2552,7 +2549,7 @@ export const survivalArena = {
     const lawCap = crumpleHit ? crumpleHit.cap : 0;
     if (entity.id !== state.playerId && entity.data.boss == null && (swallow
       || (mass < HEAVY_HULL_MASS && (toy?.ram === true || damage >= lawCap * 0.5)))) {
-      const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
+      const life = finite(entity.hull, 0) + finite(entity.armorHp, 0) + finite(entity.shield, 0);
       damage = Math.max(damage, life * 2 + 25);
     }
     const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
@@ -2563,18 +2560,18 @@ export const survivalArena = {
     data.crusherCrushAt = tick;
     const attackerId = victimPlayerCaused || trapPlayerCaused ? state.playerId
       : (state.run && state.run.arenaId) || 'survival_arena';
-    const anvilX = finiteOf(toy && toy.anvil && toy.anvil.x, 0);
-    const anvilZ = finiteOf(toy && toy.anvil && toy.anvil.z, 0);
-    const dx = anvilX - finiteOf(entity.pos && entity.pos.x, 0);
-    const dz = anvilZ - finiteOf(entity.pos && entity.pos.z, 0);
+    const anvilX = finite(toy && toy.anvil && toy.anvil.x, 0);
+    const anvilZ = finite(toy && toy.anvil && toy.anvil.z, 0);
+    const dx = anvilX - finite(entity.pos && entity.pos.x, 0);
+    const dz = anvilZ - finite(entity.pos && entity.pos.z, 0);
     const len = Math.hypot(dx, dz);
     const approach = len > 1e-6
       ? { x: dx / len, z: dz / len }
-      : { x: finiteOf(crush.vel && crush.vel.x, 1), z: finiteOf(crush.vel && crush.vel.z, 0) };
+      : { x: finite(crush.vel && crush.vel.x, 1), z: finite(crush.vel && crush.vel.z, 0) };
     const packet = scalarHitToDamagePacket({
       damage,
       damageType: 'kinetic',
-      pos: { x: finiteOf(entity.pos && entity.pos.x, 0), z: finiteOf(entity.pos && entity.pos.z, 0) },
+      pos: { x: finite(entity.pos && entity.pos.x, 0), z: finite(entity.pos && entity.pos.z, 0) },
       approach,
       source: { kind: 'crusher_jaws', hullId: toy && toy.id != null ? String(toy.id) : 'crusher' },
     });
@@ -2593,7 +2590,7 @@ export const survivalArena = {
       machineId: toy && toy.id != null ? toy.id : null,
       lethal: entity.alive === false,
       deferred: routed?.deferred === true,
-      pos: { x: finiteOf(entity.pos && entity.pos.x, 0), z: finiteOf(entity.pos && entity.pos.z, 0) },
+      pos: { x: finite(entity.pos && entity.pos.x, 0), z: finite(entity.pos && entity.pos.z, 0) },
       damage,
       speed: crush.speed,
       attackerId,
@@ -2635,11 +2632,11 @@ export const survivalArena = {
     }
     if (entity.id === state.playerId) {
       const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
-      const hullMax = finiteOf(entity.hullMax, 0);
+      const hullMax = finite(entity.hullMax, 0);
       if (!kernel || typeof kernel.routeDamage !== 'function' || !(hullMax > 0)) return;
       // One pulse every THROAT_DRAIN_PULSE_S (same hull per second): one hit voice and one flash per
       // pulse instead of one per tick, and flat armour is paid once per pulse.
-      const owed = finiteOf(data.throatDrainS, 0) + dt;
+      const owed = finite(data.throatDrainS, 0) + dt;
       if (owed < THROAT_DRAIN_PULSE_S - 1e-9) { data.throatDrainS = owed; return; }
       data.throatDrainS = owed - THROAT_DRAIN_PULSE_S;
       kernel.routeDamage({
@@ -2658,7 +2655,7 @@ export const survivalArena = {
     }
     const star = this._lagrangeStar(), thrown = star.takesNow(state, entity);
     if (entity.type === 'payload' && !star.byPilot(state, entity)) return;
-    const dwell = finiteOf(data.throatDwellS, 0) + dt;
+    const dwell = finite(data.throatDwellS, 0) + dt;
     data.throatDwellS = dwell;
     if (dwell < THROAT_DWELL_S && !thrown) return;
     if (entity.type === 'asteroid' || entity.type === 'wreck' || entity.type === 'payload') {
@@ -2670,7 +2667,7 @@ export const survivalArena = {
     if (!player || entity.team === player.team || data.swallowedTick >= state.tick - 30) return;
     star.swallowHaul(state, entity);
     const his = star.drags(state, entity);
-    const swallowAt = { x: finiteOf(entity.pos.x, 0), z: finiteOf(entity.pos.z, 0), scale: finiteOf(entity.radius, 1) };
+    const swallowAt = { x: finite(entity.pos.x, 0), z: finite(entity.pos.z, 0), scale: finite(entity.radius, 1) };
     if (this._crushBody(entity, toy, { speed: 0, vel: entity.vel, swallow: true }, state)) {
       data.swallowedTick = state.tick;
       star.hullTaken(state, entity, his);
@@ -2727,8 +2724,8 @@ export const survivalArena = {
     this._pendingRoomImpact = {
       run, player, solid, playerLife, solidLife, toyId, tick: impact.tick,
       closing: impact.preSolveClosingSpeed,
-      pos: { x: finiteOf(impact.pos?.x, player.pos.x), z: finiteOf(impact.pos?.z, player.pos.z) },
-      approach: { x: direction * finiteOf(impact.normal?.x, 0), z: direction * finiteOf(impact.normal?.z, 0) },
+      pos: { x: finite(impact.pos?.x, player.pos.x), z: finite(impact.pos?.z, player.pos.z) },
+      approach: { x: direction * finite(impact.normal?.x, 0), z: direction * finite(impact.normal?.z, 0) },
     };
   },
 
@@ -2896,22 +2893,22 @@ export const survivalArena = {
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId) : null;
     if (!player || player.alive === false || !player.pos || !player.vel) return;
-    const vx = finiteOf(player.vel.x, 0), vz = finiteOf(player.vel.z, 0);
+    const vx = finite(player.vel.x, 0), vz = finite(player.vel.z, 0);
     for (const [toyId, solid] of solids) {
       if (!solid || solid.alive === false || !solid.pos) continue;
       if (!solid.data || solid.data.roomDynamic === true) continue;
       if (solid.data.roomKind === 'toll'
-        && Math.abs(player.pos.z - solid.pos.z) < solid.radius * 0.71 - Math.max(1, finiteOf(player.radius, 8))) continue;
+        && Math.abs(player.pos.z - solid.pos.z) < solid.radius * 0.71 - Math.max(1, finite(player.radius, 8))) continue;
       const dx = solid.pos.x - player.pos.x;
       const dz = solid.pos.z - player.pos.z;
-      const reach = Math.max(4, finiteOf(solid.radius, 8)) + Math.max(1, finiteOf(player.radius, 8)) + 2;
+      const reach = Math.max(4, finite(solid.radius, 8)) + Math.max(1, finite(player.radius, 8)) + 2;
       if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
       const dist = Math.hypot(dx, dz);
       if (dist > reach) continue;
       const closing = dist > 1e-6 ? (vx * dx + vz * dz) / dist : 0;
       if (closing <= PLAYER_TERRAIN_CRUMPLE_LAW.threshold) continue;
       this._applyPlayerSlam(state, run, player, toyId, closing,
-        { x: finiteOf(player.pos.x, 0), z: finiteOf(player.pos.z, 0) }, { x: dx / dist, z: dz / dist });
+        { x: finite(player.pos.x, 0), z: finite(player.pos.z, 0) }, { x: dx / dist, z: dz / dist });
       return;
     }
   },
@@ -2956,8 +2953,8 @@ export const survivalArena = {
     }
     if (bounce > 0) {
       this._emit('combat:wallBank', { entityId: player.id, surfaceId: toyId ?? null,
-        pos: { x: finiteOf(pos && pos.x, 0), z: finiteOf(pos && pos.z, 0) },
-        normal: { x: -finiteOf(approach && approach.x, 0), z: -finiteOf(approach && approach.z, 0) },
+        pos: { x: finite(pos && pos.x, 0), z: finite(pos && pos.z, 0) },
+        normal: { x: -finite(approach && approach.x, 0), z: -finite(approach && approach.z, 0) },
         speed: closing, bounceSpeed: bounce, mass, tick });
     }
     const provenance = readRecentImpulseProvenance(player, tick);
@@ -2977,10 +2974,10 @@ export const survivalArena = {
     // surface and the bank speed. No `lethal`, `deferred` or `machineId` for the pilot:
     // those score a machine KILL (kill word, crusher tally), and this hull is the player's.
     this._emit('combat:crushed', { entityId: player.id, toyId: toyId ?? null,
-      pos: { x: finiteOf(pos && pos.x, 0), z: finiteOf(pos && pos.z, 0) },
+      pos: { x: finite(pos && pos.x, 0), z: finite(pos && pos.z, 0) },
       // `normal` is the away-from-surface bearing (the bank direction), matching the
       // Adventure pilot emit in collisionConsequences; `approach` points into the wall.
-      normal: { x: -finiteOf(approach && approach.x, 0), z: -finiteOf(approach && approach.z, 0) },
+      normal: { x: -finite(approach && approach.x, 0), z: -finite(approach && approach.z, 0) },
       bounceSpeed: bounce,
       damage, speed: closing, attackerId, t: simTimeOf(state), tick });
   },

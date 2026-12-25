@@ -7,8 +7,7 @@ import { ROOK_BOOTH } from '../data/rook.js';
 import { rookPadPosition } from '../characters/rookRules.js';
 import { isPlayerWanted } from '../systems/heat.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-const finite = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+import { finiteXZ, distXZ } from '../core/math.js';
 const _quietGlobal = { x: 0, z: 0 };
 
 export function syncCinderReceivingScene(state, bus, quietStand) {
@@ -16,17 +15,17 @@ export function syncCinderReceivingScene(state, bus, quietStand) {
     || state.world?.currentSectorId !== ROOK_BOOTH.sectorId
     || (state.run?.kind && !['adventure', 'campaign'].includes(state.run.kind))) return;
   const player = state.entities?.get(state.playerId), flags = state.story?.flags;
-  if (!flags || !player?.alive || !finite(player.pos)) return;
+  if (!flags || !player?.alive || !finiteXZ(player.pos)) return;
   const jobs = (state.missions?.active || []).filter(m => m?.status === 'active' && authoredCinderRoute(m));
   if (jobs.length !== 1) return;
   const job = jobs[0], hull = cinderPlayerTow(job, state);
-  if (!hull || !finite(hull.pos) || distance(player.pos, hull.pos) > 450) return;
-  const quiet = finite(quietStand?.pad) ? sectorLocalToGlobalForSector(quietStand.pad, ROOK_BOOTH.sectorId, _quietGlobal) : null;
+  if (!hull || !finiteXZ(hull.pos) || distXZ(player.pos, hull.pos) > 450) return;
+  const quiet = finiteXZ(quietStand?.pad) ? sectorLocalToGlobalForSector(quietStand.pad, ROOK_BOOTH.sectorId, _quietGlobal) : null;
   let kind, text, sender;
-  if (quiet && distance(hull.pos, quiet) <= quietStand.padRadius + 260) {
+  if (quiet && distXZ(hull.pos, quiet) <= quietStand.padRadius + 260) {
     kind = 'quiet'; sender = 'THE QUIET LINE';
     text = 'We buy the hull — never his slip.';
-  } else if (distance(hull.pos, rookPadPosition()) <= ROOK_BOOTH.padRadius + 400) {
+  } else if (distXZ(hull.pos, rookPadPosition()) <= ROOK_BOOTH.padRadius + 400) {
     kind = isPlayerWanted(state) ? 'wanted' : 'rook'; sender = ROOK_BOOTH.sender;
     text = kind === 'wanted'
       ? "Pad's dark while a warrant rides you."
@@ -41,8 +40,8 @@ export function syncCinderReceivingScene(state, bus, quietStand) {
   // Speak before a fast tow reaches the crowded apron. A later swing deserves its
   // own warning even when this hull already heard the stand's ordinary terms.
   // The existing saved contact memory prevents chatter after Continue.
-  const nearMarket = Math.min(distance(hull.pos, rookPadPosition()),
-    quiet ? distance(hull.pos, quiet) : Infinity) <= 1000;
+  const nearMarket = Math.min(distXZ(hull.pos, rookPadPosition()),
+    quiet ? distXZ(hull.pos, quiet) : Infinity) <= 1000;
   const handlingKey = handling && `${markerId}:handling_${handling.kind}`;
   if (!kind || heard[`${markerId}:${kind}`] === true) {
     if (!nearMarket || !handling || heard[handlingKey] === true) return;

@@ -11,6 +11,7 @@ import { makeShipEntitySpec } from './ships.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
+import { numberOr } from '../core/math.js';
 
 const BERTH_SIDES = Object.freeze([1, -1, 0.75, -0.75]);
 const CLEARANCE_TYPES = new Set(['ship', 'asteroid', 'wreck', 'station']);
@@ -23,8 +24,6 @@ const _clearanceScratch = [];
 const _stationScratch = [];
 const _claimScratch = [];
 const _shipScratch = [];
-
-const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 
 function entityOrder(state) {
   return state?.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
@@ -108,14 +107,14 @@ export function varianceAdjustmentBerthPosition(state, station, outBlocked = [])
   const outer = proxyOuterRadiusWu(manifest, station);
   if (!(outer > 0)) return null;
   const distance = outer + VA.hullRadiusWu + VA.berthSlackWu;
-  const stationRadius = finite(station.radius, outer);
+  const stationRadius = numberOr(station.radius, outer);
   if (distance > stationRadius + 250 - VA.hullRadiusWu) return null;
 
   const docking = manifest.docking || {};
   const corridor = docking.corridor || {};
-  const corridorHalfWidth = Math.max(0, finite(corridor.halfWidthDeg, 22)) * DEG;
-  const mouthRadius = Math.max(0, finite(corridor.mouthRadius, 1.35)) * outer;
-  const axis = finite(station.rot) + effectiveCorridorBearingDeg(manifest, station) * DEG;
+  const corridorHalfWidth = Math.max(0, numberOr(corridor.halfWidthDeg, 22)) * DEG;
+  const mouthRadius = Math.max(0, numberOr(corridor.mouthRadius, 1.35)) * outer;
+  const axis = numberOr(station.rot) + effectiveCorridorBearingDeg(manifest, station) * DEG;
   const hullAngularRadius = Math.asin(Math.min(1, VA.hullRadiusWu / distance));
   const columnCenter = sectorLocalToGlobalForSector(SLATE_COLUMN.pos, SLATE_COLUMN.sectorId, {});
   const minColumnDistance = SLATE_COLUMN.readRadius + VA.hullRadiusWu + VA.slateColumnMarginWu;
@@ -139,9 +138,9 @@ export function varianceAdjustmentBerthPosition(state, station, outBlocked = [])
       if (!entity || entity === station || entity.alive === false || entity.collides === false
         || hasIdentityTags(entity) || !CLEARANCE_TYPES.has(entity.type) || !entity.pos) continue;
       const required = VA.hullRadiusWu + hullEnvelopeWu(entity) + VA.nearbyBodyMarginWu;
-      const separation = Math.hypot(finite(entity.pos.x) - pos.x, finite(entity.pos.z) - pos.z);
+      const separation = Math.hypot(numberOr(entity.pos.x) - pos.x, numberOr(entity.pos.z) - pos.z);
       if (separation < required) {
-        outBlocked.push({ pos: { x: finite(entity.pos.x), z: finite(entity.pos.z) }, required });
+        outBlocked.push({ pos: { x: numberOr(entity.pos.x), z: numberOr(entity.pos.z) }, required });
         blocked = true;
       }
     }
@@ -264,8 +263,8 @@ export const varianceAdjustmentBerth = {
       }
       const clearedCandidate = this._blockedCandidates.some((candidate) => {
         if (!entity?.pos) return false;
-        return Math.hypot(finite(entity.pos.x) - candidate.pos.x,
-          finite(entity.pos.z) - candidate.pos.z) < candidate.required + hullEnvelopeWu(entity);
+        return Math.hypot(numberOr(entity.pos.x) - candidate.pos.x,
+          numberOr(entity.pos.z) - candidate.pos.z) < candidate.required + hullEnvelopeWu(entity);
       });
       const budgetAvailable = this.helpers.spawnBudget?.available?.() > 0;
       if ((clearedCandidate || (this._waitingForBudget && budgetAvailable))

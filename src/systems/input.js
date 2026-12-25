@@ -90,6 +90,7 @@ import { applyAimAssist, coneAimAssistTarget } from '../combat/aimAssist.js';
 import { isSelectableHostile } from '../combat/targetSelect.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queryLane } from '../core/entityQuery.js';
+import { finiteOr } from '../core/math.js';
 
 // Deterministic pure-flight gate shared with autoTargetAssist. Reads state and the lane's
 // modal latch only; page visibility and window focus are page facts and stay on the page
@@ -188,8 +189,6 @@ function clearTravelDisruptRequest(state) {
     drive.disruptReason = null;
   }
 }
-
-function finiteOr(v, fallback) { return Number.isFinite(v) ? v : fallback; }
 
 /**
  * Advance the travel-drive latch one tick and publish `state.input.travelDrive` for the kernel.

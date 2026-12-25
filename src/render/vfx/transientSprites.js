@@ -13,10 +13,9 @@ import {
 import { createGpuParticlePool, hullSmokeOpacity, PuffOrder, spritePuffGrowth } from './gpuParticlePool.js';
 import { indexMembershipEpoch } from './vfxWakeRegistry.js';
 import { isVfxBudgetActive, VFX_BUDGET } from './vfxBudget.js';
+import { easeOutCubic } from '../../core/math.js';
 
 export const SPRITE_CAP = 256;
-
-function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
 
 export function createTransientSpriteMethods({
   SPR_FLASH, SPR_RING, SPR_PUFF, SPR_FRESNEL, SPR_COMBUSTION, richEngineTrailsEnabled, random,

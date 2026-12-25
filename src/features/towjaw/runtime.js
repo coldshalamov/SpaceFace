@@ -12,6 +12,7 @@ import { armorIntercept, encounterLayout, finite, limitVector, mechanismPosition
 import { interceptTowjawDamage, registerTowjawDamageRoute } from './damageBridge.js';
 import { createTowjawPresentation } from './presentation.js';
 import { entityIndexFresh, queryTypes } from '../../core/entityQuery.js';
+import { jsonClone } from '../../core/jsonTree.js';
 
 const SCHEMA = 1;
 const MAX_BODIES = 16;
@@ -20,7 +21,6 @@ const MAX_SHOT_S = 3.4;
 const ACTIVE = new WeakMap();
 const CLOCKS = new WeakMap();
 const KEYS = Object.freeze(['jaw', 'winch', 'drive']);
-const clone = value => JSON.parse(JSON.stringify(value));
 const keyFor = (encounterId, slot) => `${encounterId}/${slot}`;
 const activeBody = entity => !!entity && entity.alive !== false && Number(entity.hull) > 0 && validPoint(entity.pos);
 const sectorOf = state => state.world?.currentSectorId ?? null;
@@ -34,7 +34,7 @@ function remapControllerIds(snapshot, before, after) {
     ids.set(before[i].id, after[i].id ?? `towjaw-lost:${before[i].key}`);
   }
   const map = id => ids.has(id) ? ids.get(id) : id;
-  const result = clone(snapshot);
+  const result = jsonClone(snapshot);
   result.bossId = map(result.bossId);
   result.mechanismIds = Object.fromEntries(KEYS.map(key => [key, map(result.mechanismIds?.[key])]));
   for (const field of ['eligibleIds', 'spentIds', 'lostIds']) {
@@ -402,7 +402,7 @@ export function createTowjawRuntime(ctx = {}) {
         const lane = ammoIndex >= 0 ? attack?.shapes?.[ammoIndex] : null;
         launched.set(entity.id, { generation: occupantGenerationOf(entity),
           until: Math.min(finite(state.simTime) + MAX_SHOT_S, finite(command.expiresAt, finite(state.simTime))),
-          hit: false, lane: lane ? clone(lane) : null });
+          hit: false, lane: lane ? jsonClone(lane) : null });
         break;
       }
       case 'release':
@@ -487,7 +487,7 @@ export function createTowjawRuntime(ctx = {}) {
     const bindings = record.bindings.map(row => activeBody(entityFor(row)) ? { ...row }
       : { ...row, id: null, tombstone: true, generation: -1 });
     const controllerSave = controller?.snapshot() || null;
-    return { ...clone(record), bindings,
+    return { ...jsonClone(record), bindings,
       // Combat settles after our pre-physics tick. Preserve a proven kill if the
       // save owner captures that same frame before the controller sees it.
       outcome: record.outcome || (record.bossKilled ? 'defeat' : null),
@@ -519,7 +519,7 @@ export function createTowjawRuntime(ctx = {}) {
     if (saved.controller.schemaVersion !== SCHEMA || saved.controller.encounterId !== saved.encounterId
       || saved.controller.sectorId !== saved.sectorId
       || savedBoss.id != null && saved.controller.bossId !== savedBoss.id) return { ok: false, reason: 'invalid_controller_snapshot' };
-    record = clone({ ...saved, controller: undefined, launched: undefined });
+    record = jsonClone({ ...saved, controller: undefined, launched: undefined });
     const matchesByKey = new Map();
     // The normal type query omits dead bodies. A second carrier of a pending
     // tombstone is still a duplicate slot, so include it in the repair pass.
@@ -657,7 +657,7 @@ export function createTowjawSystem() {
     deserialize(saved) {
       if (!ctx) return;
       ACTIVE.get(ctx.state)?.dispose('save_rebind', { retireBodies: false });
-      pending = saved && typeof saved === 'object' ? clone(saved) : null;
+      pending = saved && typeof saved === 'object' ? jsonClone(saved) : null;
       this.updateActive = true; // Rebind, or clear a prior encounter's view.
     },
     newGame() {

@@ -3,6 +3,7 @@
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
+import { finiteXZ } from '../core/math.js';
 
 export const WEIGHING_WORKSITE = Object.freeze({
   version: 1, sectorId: 'sector_charon_expanse', archetype: 'wasp_swarmer',
@@ -18,7 +19,6 @@ export const WEIGHING_OPENING = 'Break the pattern — pull one hull out before 
 const WEIGHING_EXPOSED = 'The pattern broke — all three resolved to Helix.';
 const WEIGHING_BROKEN = 'The pattern is gone; no verified registry exposure.';
 const HOLD = 'weighing_masked_hold';
-const finitePos = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 export function isWeighingOperation(m) {
   return !!m && m.storyTag === 'campaign47a:b4:operation'
     && (m.storyBranch ?? m.branch) === 'patrol' && m.type === 'patrol_clear'
@@ -41,7 +41,7 @@ function targetSlot(m, e) {
 }
 function exactWeighingBody(state, m, e, slot = targetSlot(m, e)) {
   if (!isWeighingOperation(m) || !m.id || !Number.isInteger(slot) || slot < 0 || slot >= 3
-    || !e || e.type !== 'ship' || !finitePos(e.pos)
+    || !e || e.type !== 'ship' || !finiteXZ(e.pos)
     || state.entities?.get(e.id) !== e || !e.data?.ai) return false;
   const d = e.data, key = `mission:${m.id}:${slot}`;
   return d.missionId === m.id && d.missionTag === m.id && (d.missionTargetSlot == null || d.missionTargetSlot === slot)
@@ -251,7 +251,7 @@ export function observeWeighingScene(owner, m, state = owner.state) {
   if (r.phase === 'combat') return false;
   const all = members.length === 3 && ids.length === 3 && new Set(ids).size === 3;
   const player = state.entities?.get(state.playerId), center = sectorLocalToGlobalForSector(WEIGHING_WORKSITE.center, m.destSectorId);
-  if (!r.arrivalSaid && members.length && player?.alive !== false && finitePos(player?.pos)
+  if (!r.arrivalSaid && members.length && player?.alive !== false && finiteXZ(player?.pos)
     && Math.hypot(player.pos.x - center.x, player.pos.z - center.z) <= WEIGHING_WORKSITE.arrivalRange) {
     r.arrivalSaid = true; say(owner, m, 'arrival', WEIGHING_OPENING);
   }

@@ -11,6 +11,7 @@ import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '.
 import { machineryPicture } from './effectsCause.js';
 import { worldNowFor } from '../worldFrame.js';
 import { motionReducedFromSettings } from '../vfxAccessibility.js';
+import { finite } from '../../core/math.js';
 
 const STATIONS=6,JOBS=8,TAU=Math.PI*2;
 const JOB_PROFILES=[CERES_JOB_ACTION_VFX_PROFILES.oreCut,CERES_JOB_ACTION_VFX_PROFILES.transfer,
@@ -20,7 +21,6 @@ const COLORS={hauler_dock:0xffbb72,patrol_launch:0x83caff,repair_drone:0x83e9ce,
   cargo_tractor:0x9ddfd0,sensor_sweep:0x8cbcf0,quiet_dock:0x799bae,slag_pour:0xff6a20};
 const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v));
 const smooth=v=>{const t=clamp(v);return t*t*(3-2*t);};
-const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const point=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z);
 const hash=id=>{let h=2166136261;for(const c of String(id))h=Math.imul(h^c.charCodeAt(0),16777619);return(h>>>0)/4294967296;};
 const bounds=()=>({body:null,x:0,z:0,cx:0,cz:0,hx:1,hz:1,y:0,rot:0,measured:false});

@@ -1,3 +1,5 @@
+import { isPlainObject } from '../core/jsonTree.js';
+
 export const SCENARIO_CONTRACT_SCHEMA = 'spaceface.scenarioContract.v1';
 export const SCENARIO_VALIDATION_RESULT_SCHEMA = 'spaceface.scenarioValidationResult.v1';
 
@@ -562,6 +564,3 @@ function normalizePath(path) {
   return String(path || '').replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
-function isPlainObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}

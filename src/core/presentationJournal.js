@@ -1,6 +1,8 @@
 // Bounded derived publication from authoritative entity owners to presentation.
 // Records retain stable IDs and scalars only; the simulation entity graph remains the sole authority.
 
+import { finite } from './math.js';
+
 export const PRESENTATION_JOURNAL_KINDS = Object.freeze({
   SPAWN: 'spawn',
   DESTROY: 'destroy',
@@ -11,10 +13,6 @@ export const PRESENTATION_JOURNAL_KINDS = Object.freeze({
 const DEFAULT_RECORD_CAPACITY = 16384;
 const DEFAULT_ENTITY_CAPACITY = 65536;
 const EMPTY_OBJECT = Object.freeze({});
-
-function finite(value) {
-  return Number.isFinite(value) ? value : 0;
-}
 
 function nextCounter(value) {
   const next = (value + 1) >>> 0;

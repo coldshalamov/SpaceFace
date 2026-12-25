@@ -3,7 +3,7 @@
 // Copy stays authored in data/flavor/040-band.js. This module adds tuner/signal policy and pure
 // deterministic selectors; it does not publish unique-wreck rumors or consume the shared sim RNG.
 
-import { clamp01 } from '../core/math.js';
+import { clamp01, finiteOr } from '../core/math.js';
 import { hash32 } from '../core/rng.js';
 import { FLAVOR_PACKS } from './flavor/index.generated.js';
 import { pickTownRadioLine } from './townRadioVoice.js';
@@ -82,9 +82,9 @@ export function bandSignalStrength(channelOrId, context = {}) {
     ...(Array.isArray(context.stationFactionIds) ? context.stationFactionIds : []),
     ...(Array.isArray(context.presenceFactionIds) ? context.presenceFactionIds : []),
   ].filter(Boolean));
-  const security = clamp01(finite(context.security, 0.35));
-  const tier = Math.max(0, finite(context.tier, 0));
-  const conflictPressure = clamp01(finite(context.conflictPressure, 0));
+  const security = clamp01(finiteOr(context.security, 0.35));
+  const tier = Math.max(0, finiteOr(context.tier, 0));
+  const conflictPressure = clamp01(finiteOr(context.conflictPressure, 0));
   let strength = rule.base;
   if (rule.homeSectors.includes(context.sectorId)) strength += 0.34;
   if (rule.homeFactions.some((id) => factionIds.has(id))) strength += 0.34;
@@ -96,7 +96,7 @@ export function bandSignalStrength(channelOrId, context = {}) {
 }
 
 export function reachRepBand(rep) {
-  const value = finite(rep, 0);
+  const value = finiteOr(rep, 0);
   if (value <= -250) return 'hostile';
   if (value >= 250) return 'allied';
   return 'neutral';
@@ -169,12 +169,12 @@ export function resolveLandmarkBleed(proximitySources = {}) {
   const channel = BAND_CHANNEL_BY_ID.landmark_bleed;
   if (!channel) return null;
   const strengthBySource = {
-    planet_hush: clamp01(finite(proximitySources.planet_hush, 0)),
-    landmark_quiessence: clamp01(finite(proximitySources.landmark_quiessence, 0)),
-    resonance_obelisk: clamp01(finite(proximitySources.resonance_obelisk, 0)),
-    wreck_cathedral: clamp01(finite(proximitySources.wreck_cathedral, 0)),
-    candle_fleet: clamp01(finite(proximitySources.candle_fleet, 0)),
-    lung_of_charon: clamp01(finite(proximitySources.lung_of_charon, 0)),
+    planet_hush: clamp01(finiteOr(proximitySources.planet_hush, 0)),
+    landmark_quiessence: clamp01(finiteOr(proximitySources.landmark_quiessence, 0)),
+    resonance_obelisk: clamp01(finiteOr(proximitySources.resonance_obelisk, 0)),
+    wreck_cathedral: clamp01(finiteOr(proximitySources.wreck_cathedral, 0)),
+    candle_fleet: clamp01(finiteOr(proximitySources.candle_fleet, 0)),
+    lung_of_charon: clamp01(finiteOr(proximitySources.lung_of_charon, 0)),
   };
   // Fixed deterministic precedence: the Hush's silence outranks any ident carrier; the idents
   // live in different sectors, so their order never actually competes.
@@ -200,15 +200,14 @@ export function resolveLandmarkBleed(proximitySources = {}) {
 
 function freezeRule(rule) {
   return Object.freeze({
-    base: finite(rule.base, 0),
+    base: finiteOr(rule.base, 0),
     homeSectors: Object.freeze([...(rule.homeSectors || [])]),
     homeFactions: Object.freeze([...(rule.homeFactions || [])]),
-    securityBias: finite(rule.securityBias, 0),
-    dangerBias: finite(rule.dangerBias, 0),
-    tierBias: finite(rule.tierBias, 0),
-    conflictBias: finite(rule.conflictBias, 0),
+    securityBias: finiteOr(rule.securityBias, 0),
+    dangerBias: finiteOr(rule.dangerBias, 0),
+    tierBias: finiteOr(rule.tierBias, 0),
+    conflictBias: finiteOr(rule.conflictBias, 0),
   });
 }
 
-function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }
 function rounded(value) { return Math.round(value * 1000) / 1000; }

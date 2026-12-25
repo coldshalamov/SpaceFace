@@ -75,6 +75,7 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hasExplicitPickupAcceptance, finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { counted } from '../core/numberFormat.js';
 import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
+import { distSqXZ } from '../core/math.js';
 
 
 const SPINE = (MTS.custom && MTS.custom.cargoSpine) || {};
@@ -156,7 +157,6 @@ export const MERIDIAN_TIERS = Object.freeze([
 const num = (v, d = 0) => (Number.isFinite(v) ? v : Number.isFinite(Number(v)) ? Number(v) : d);
 const isObj = (v) => v !== null && typeof v === 'object';
 const str = (v, d = null) => (typeof v === 'string' && v ? v : d);
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 const frac = (...a) => (hash32(...a) >>> 0) / 4294967296;
 const entOf = (state, id) => (id != null && state && state.entities
   && typeof state.entities.get === 'function' ? state.entities.get(id) : null);
@@ -793,9 +793,9 @@ export const factionMeridian = {
       && (c.consignmentGen == null || pod.occupantGeneration === c.consignmentGen);
     if (!podOk) { this._defaultContract(state, mer, c, 'lost', now); return; }
     const rr = MERIDIAN_CONTRACTS.deliverR + num(pod.radius, 12);
-    if (dist2(pod.pos, c.destPos) <= rr * rr) {
+    if (distSqXZ(pod.pos, c.destPos) <= rr * rr) {
       const pEnt = entOf(state, state.playerId);
-      const playerNear = !!(pEnt && pEnt.pos && dist2(pEnt.pos, c.destPos) <= rr * rr);
+      const playerNear = !!(pEnt && pEnt.pos && distSqXZ(pEnt.pos, c.destPos) <= rr * rr);
       if (this._playerHandled(state, pod) || playerNear) {
         this._deliverContract(state, mer, c, pod, now);
         return;
@@ -915,7 +915,7 @@ export const factionMeridian = {
       let settled = false;
       for (const desk of desks) {
         const rr = R.returnR + num(desk.radius, 60);
-        if (dist2(box.pos, desk.pos) <= rr * rr && this._playerHandled(state, box)) {
+        if (distSqXZ(box.pos, desk.pos) <= rr * rr && this._playerHandled(state, box)) {
           this._settleClaim(state, mer, cl, box, 'delivered', now);
           settled = true;
           break;
@@ -1106,7 +1106,7 @@ export const factionMeridian = {
 
     // Escort accrues — the pilot flies the lane, the wire is not the job.
     const pEnt = entOf(state, state.playerId);
-    if (pEnt && pEnt.pos && dist2(pEnt.pos, tug.pos) <= C.escortHailR * C.escortHailR) {
+    if (pEnt && pEnt.pos && distSqXZ(pEnt.pos, tug.pos) <= C.escortHailR * C.escortHailR) {
       if (!cv.signed) {
         cv.signed = true;
         this._log(state, 'MTS CONVOY', 'Company logged — ride the lane, the purse pays at the dock.', 'machine');
@@ -1208,7 +1208,7 @@ export const factionMeridian = {
         const ad = Math.hypot(ax, az) || 1;
         this._steerTo(state, e,
           { x: e.pos.x + (ax / ad) * 4000, z: e.pos.z + (az / ad) * 4000 }, C.raiderSpeed);
-        if (dist2(e.pos, tug.pos) >= C.raiderLeaveR * C.raiderLeaveR) {
+        if (distSqXZ(e.pos, tug.pos) >= C.raiderLeaveR * C.raiderLeaveR) {
           this._despawn(state, e, 'meridian_raider_left');
           r.dead = true;
         }
@@ -1224,7 +1224,7 @@ export const factionMeridian = {
       const b = entOf(state, row.id);
       if (b && b.alive !== false && b.data && b.data.meridianConvoy === cv.id
         && b.data.spineLoose !== true && b.pos) {
-        const dd = dist2(b.pos, e.pos);
+        const dd = distSqXZ(b.pos, e.pos);
         if (dd < bestD2) { bestD2 = dd; best = b; }
       }
     }
@@ -1330,7 +1330,7 @@ export const factionMeridian = {
       if (!pEnt || !pEnt.pos) continue;
       this._steerTo(state, e, pEnt.pos, A.cutterSpeed);
       const rr = A.levyR + num(e.radius, 0) + num(pEnt.radius, 0);
-      if (dist2(e.pos, pEnt.pos) <= rr * rr && now >= num(r.nextLevyAt)) {
+      if (distSqXZ(e.pos, pEnt.pos) <= rr * rr && now >= num(r.nextLevyAt)) {
         const levy = Math.min(A.levyCapCr, this._credits(state), Math.round(mer.accountOwed));
         if (levy > 0) {
           r.nextLevyAt = now + A.levyBeatS;

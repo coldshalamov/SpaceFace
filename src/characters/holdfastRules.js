@@ -4,10 +4,7 @@
 // parked spire seats, and how the crack meter moves.
 
 import { HOLDFAST } from '../data/holdfast.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** Clamp socket i on the fissure lip: one bearing out from the post at even
  *  spacing — the sockets are seats, keyed on index never entity id. */

@@ -12,7 +12,7 @@ import { primeDrawnCullStamps } from '../visualCullRadius.js';
 import { getWorldFrame } from '../worldFrame.js';
 import { decodeGlbBuffer } from '../renderPackageLoader.js';
 import { cloneObjectPreservingUserData, cloneMaterialPreservingUserData } from '../userDataClone.js';
-const sat = v => Math.max(0, Math.min(1, v));
+import { clamp01Number } from '../../core/math.js';
 const templates = new Map();
 // The decoded GLB documents per key — one decode per authored file, reused by every template
 // build and instance. Populated only by warmRuckusModel() through the shared GLB decode path.
@@ -198,7 +198,7 @@ function populateRuckusVisual(root, entity, part) {
     }
     const reduced = !!a11y.reducedMotion, flash = !!a11y.reducedFlash;
     const dead = part === 'memorial', sleep = p.phase === 'sleep' || dead, excited = ['chase','carry','present'].includes(p.phase);
-    const pace = sat((p.speed || 0) / C.maxSpeed), carry = p.phase === 'carry';
+    const pace = clamp01Number((p.speed || 0) / C.maxSpeed), carry = p.phase === 'carry';
     stance.position.y = dead ? -1 : reduced ? 0 : Math.sin(t * (excited ? 4 : 1.6)) * (excited ? .28 : .12);
     stance.rotation.z = reduced ? 0 : -pace * .065;
     for (const rig of rigs) {
@@ -218,14 +218,14 @@ function populateRuckusVisual(root, entity, part) {
     if (warning) {
       warning.visible = !!p.charge && !p.waiting; dial.visible = !!p.charge;
       warning.material.opacity = flash || reduced || p.held ? .22 : .19 + .10 * Math.sin(t * 4);
-      for (let i = 0; i < 3; i++) dial.children[i].visible = i < Math.ceil(sat(p.countdown || 0) * 3);
+      for (let i = 0; i < 3; i++) dial.children[i].visible = i < Math.ceil(clamp01Number(p.countdown || 0) * 3);
       // The safety envelope is horizontal even when the loose core tumbles in yaw.
       dial.rotation.y = reduced ? 0 : -t * .15;
     }
     if (sparks) {
       const pulseAge = p.workerClock ? t - p.pulseAt : (p.pulseAge || 0);
       for (let i = 0; i < sparks.length; i++) {
-        const age = pulseAge - i * .09, n = sat(age / .85), h = sparks[i];
+        const age = pulseAge - i * .09, n = clamp01Number(age / .85), h = sparks[i];
         h.visible = age >= 0 && age < .85;
         h.scale.setScalar(reduced ? C.pulseRadius : 3 + n * (C.pulseRadius - 3));
         h.position.y = i * .5;

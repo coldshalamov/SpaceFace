@@ -23,6 +23,7 @@ import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { FREIGHT_MARKET_KEYS_FALLBACK, buildCargoManifest } from '../economy/freightCausality.js';
 import { makeShipEntitySpec } from './ships.js';
 import { AMBUSH_LOADED_HAULER_COMMODITY_ID, AMBUSH_LOADED_HAULER_QTY, CERES_AMBUSH_HAULER_SLOT_ID, CIVILIAN_ALARM_FLEE_ROLES, CIVILIAN_ALARM_HOLD_ROLES, CIVILIAN_ALARM_TTL_S, CIVILIAN_DISTRESS_COOLDOWN_S, CIVILIAN_DISTRESS_RADIUS_WU, CIVILIAN_HAULER_DUMP_ROLES, CIVILIAN_MANIFEST_PAYLOAD_TYPE, CIVILIAN_VIOLENCE_RADIUS_SQ, CIVILIAN_VIOLENCE_RING_CAP, DOCK_RANGE, HAULER_SPILL_POD_RADIUS, HAULER_SPILL_VEL_FRACTION, HELIOS_BERTH_MAX_DRIFT, HELIOS_TALLY_COUNT_S, HELIOS_TALLY_LEDGER_CAP, HELIOS_TALLY_REACH, HELIOS_TALLY_STILL, MINER_FIELD_SPREAD_CAP, RESCUE_CALLER_STANDDOWN_S, SALVOR_NOTICE_DELAY_MIN_S, SALVOR_NOTICE_DELAY_SPAN_S, SALVOR_WORK_LEDGER_CAP, SPILL_ANNOUNCE_NOTICE_S, SPILL_POD_CARRIER_RADIUS, STATION_TO_SECTOR, TRAFFIC_ROLES, WELL_DRAG_DANGER, WELL_DRAG_ESCORT_CAP, WELL_DRAG_FULL_HOLD_QTY, WELL_DRAG_PRESSURE_MAX, WELL_DRAG_PRESSURE_MIN, WELL_DRAG_RECOVER_S, WELL_DRAG_REGROUP_S, WELL_DRAG_SEEN_CAP, entityPos, factionHullFor, heliosFreightDisposition, isShipDisabled, isSurvivalCohort, normalizeHeliosFreightTally, pointInHeliosMemorial, stationIdentity, validCausalManifest } from './traffic.js';
+import { numberOr } from '../core/math.js';
 
 const SALVOR_INTAKE_QUOTE_INTERVAL_S = 1;
 
@@ -101,13 +102,8 @@ const REAR_APPROACH_YIELD_LATERAL_MARGIN_WU = 28;
 const REAR_APPROACH_YIELD_MIN_STRAFE = 0.65;
 const REAR_APPROACH_YIELD_MAX_STRAFE = 1;
 
-function trafficFinite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 function trafficRadius(entity) {
-  return Math.max(0, trafficFinite(entity && (entity.radius || entity.physicsBody?.radius), 0));
+  return Math.max(0, numberOr(entity && (entity.radius || entity.physicsBody?.radius), 0));
 }
 
 function ordinaryTrafficYieldCandidate(entity, allowUnstamped) {
@@ -135,10 +131,10 @@ export function applyRearApproachYield(entity, approacher, intent, options = {})
   if (!ordinaryTrafficYieldCandidate(entity, options.allowUnstamped === true)) return false;
   if (approacher.isPlayer !== true && approacher.team !== entity.team) return false;
 
-  const dx = trafficFinite(approacher.pos.x) - trafficFinite(entity.pos.x);
-  const dz = trafficFinite(approacher.pos.z) - trafficFinite(entity.pos.z);
+  const dx = numberOr(approacher.pos.x) - numberOr(entity.pos.x);
+  const dz = numberOr(approacher.pos.z) - numberOr(entity.pos.z);
   if (Math.abs(dx) > REAR_APPROACH_YIELD_LOOKAHEAD_WU || Math.abs(dz) > REAR_APPROACH_YIELD_LOOKAHEAD_WU) return false;
-  const rot = trafficFinite(entity.rot, 0);
+  const rot = numberOr(entity.rot, 0);
   const fx = Math.cos(rot), fz = Math.sin(rot);
   const rx = -fz, rz = fx;
   const ahead = dx * fx + dz * fz;
@@ -152,9 +148,9 @@ export function applyRearApproachYield(entity, approacher, intent, options = {})
 
   const entityVelocity = entity.vel || {};
   const approacherVelocity = approacher.vel || {};
-  const entityForwardSpeed = trafficFinite(entityVelocity.x) * fx + trafficFinite(entityVelocity.z) * fz;
-  const approacherForwardSpeed = trafficFinite(approacherVelocity.x) * fx
-    + trafficFinite(approacherVelocity.z) * fz;
+  const entityForwardSpeed = numberOr(entityVelocity.x) * fx + numberOr(entityVelocity.z) * fz;
+  const approacherForwardSpeed = numberOr(approacherVelocity.x) * fx
+    + numberOr(approacherVelocity.z) * fz;
   const closing = approacherForwardSpeed - entityForwardSpeed;
   if (!(closing > REAR_APPROACH_YIELD_MIN_CLOSING_WU_S)) return false;
 
@@ -172,7 +168,7 @@ export function applyRearApproachYield(entity, approacher, intent, options = {})
   const strength = Math.max(REAR_APPROACH_YIELD_MIN_STRAFE,
     Math.min(REAR_APPROACH_YIELD_MAX_STRAFE,
       REAR_APPROACH_YIELD_MIN_STRAFE + (closing - REAR_APPROACH_YIELD_MIN_CLOSING_WU_S) / 80));
-  const currentMoveX = trafficFinite(intent.moveX);
+  const currentMoveX = numberOr(intent.moveX);
   // An existing evasive controller owns a deliberate opposite shoulder; do not fight it. A
   // neutral or same-side ambient route can borrow only the greater of its current and yield axes.
   if (Math.abs(currentMoveX) > 0.05 && Math.sign(currentMoveX) !== side) return false;

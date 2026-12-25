@@ -17,6 +17,7 @@
 // Pure: no state, no bus, no rng, no Three.js.
 
 import { sweptDiskContact } from '../combat/masslineReleaseGeometry.js';
+import { finite } from '../core/math.js';
 
 export const TRAJECTORY_BUDGET = Object.freeze({
   horizonS: 2.4,        // seconds forecast ahead — short on purpose
@@ -25,8 +26,6 @@ export const TRAJECTORY_BUDGET = Object.freeze({
   maxBodies: 14,        // candidate bodies swept per step
   maxPoints: 40,        // polyline capacity (2.4 s / 0.1 s + the start + slack)
 });
-
-const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
 /** Reusable output. Create once per consumer; `predictTrajectory` rewrites it in place. */
 export function createTrajectoryBuffer(maxPoints = TRAJECTORY_BUDGET.maxPoints) {

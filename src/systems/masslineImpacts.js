@@ -23,7 +23,7 @@
 // whip feedback/damage consumer (rung 14) read after the fact; each record carries tick/time so
 // consumers can window them. Only the log cap trims them.
 
-import { clamp01 } from '../core/math.js';
+import { clamp01, finiteOr } from '../core/math.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { bodyMassT } from '../data/lineProgression.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -124,10 +124,10 @@ export const masslineImpacts = {
     const bodies = this.registry?.get?.('physics')?._sg02?.records;
     const m = bodies?.get(massId), v = bodies?.get(victimId);
     if (!m || m.entity.type === 'mine' || !v || !COLLIDABLE_TYPES.has(v.entity.type)) return;
-    const mx = finite(m.expected?.vx, 0), mz = finite(m.expected?.vz, 0);
+    const mx = finiteOr(m.expected?.vx, 0), mz = finiteOr(m.expected?.vz, 0);
     const speed = Math.hypot(mx, mz);
     if (speed < WHIP_IMPACT_MIN_SPEED) return;
-    const vx = mx - finite(v.expected?.vx, 0), vz = mz - finite(v.expected?.vz, 0);
+    const vx = mx - finiteOr(v.expected?.vx, 0), vz = mz - finiteOr(v.expected?.vz, 0);
     const len = Math.hypot(vx, vz);
     const sign = first ? -1 : 1;
     this._solved.push({
@@ -241,7 +241,7 @@ export const masslineImpacts = {
     if (now == null) return;
     const mass = getEntity(state, endedLatch.massId);
     if (!mass || !mass.alive || !mass.pos || !mass.vel || mass.occupantGeneration !== endedLatch.massGeneration) return;
-    const speed = Math.hypot(finite(mass.vel.x, 0), finite(mass.vel.z, 0));
+    const speed = Math.hypot(finiteOr(mass.vel.x, 0), finiteOr(mass.vel.z, 0));
     if (speed < WHIP_IMPACT_MIN_SPEED && !this._solved.some(h => h.mass === mass && h.tick === state.tick)) return;
     if (mass.type === 'mine') {
       // The mine owns its contact, blast and kill. Do not also arm a whip
@@ -287,11 +287,11 @@ export const masslineImpacts = {
     const playerTeam = player.team;
     const source = sweepCandidateSource(state);
     const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
-    const dx = finite(mass.pos.x, 0) - finite(player.pos.x, 0);
-    const dz = finite(mass.pos.z, 0) - finite(player.pos.z, 0);
+    const dx = finiteOr(mass.pos.x, 0) - finiteOr(player.pos.x, 0);
+    const dz = finiteOr(mass.pos.z, 0) - finiteOr(player.pos.z, 0);
     const center = this._sweepQueryCenter || (this._sweepQueryCenter = { x: 0, z: 0 });
-    center.x = finite(player.pos.x, 0) + dx * 0.5;
-    center.z = finite(player.pos.z, 0) + dz * 0.5;
+    center.x = finiteOr(player.pos.x, 0) + dx * 0.5;
+    center.z = finiteOr(player.pos.z, 0) + dz * 0.5;
     const endpointTravel = Math.max(bodySpeed(player), bodySpeed(mass)) * step;
     const queryRadius = Math.hypot(dx, dz) * 0.5
       + SWEEP_CONTACT_PAD + endpointTravel + SWEEP_VICTIM_TRAVEL_PAD;
@@ -333,11 +333,11 @@ export const masslineImpacts = {
   // One entity pass for one whipped mass. The world-speed gate is per-mass (outside the loop);
   // the relative-speed gate and contact test are per-victim.
   _scanForImpacts(runtime, state, dt, now, mass, warned, slung) {
-    const massSpeed = Math.hypot(finite(mass.vel.x, 0), finite(mass.vel.z, 0));
+    const massSpeed = Math.hypot(finiteOr(mass.vel.x, 0), finiteOr(mass.vel.z, 0));
     if (massSpeed < WHIP_IMPACT_MIN_SPEED) return;
     const source = impactCandidateSource(state);
     const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
-    const queryRadius = Math.max(0, finite(mass.radius, 0)) + WHIP_CONTACT_PAD
+    const queryRadius = Math.max(0, finiteOr(mass.radius, 0)) + WHIP_CONTACT_PAD
       + massSpeed * step + WHIP_VICTIM_TRAVEL_PAD;
     const candidates = queryNearbyEntities(
       state,
@@ -365,8 +365,8 @@ export const masslineImpacts = {
       if (e.id === state.playerId) continue;
       if (!COLLIDABLE_TYPES.has(e.type) || !Number.isFinite(e.radius)) continue;
 
-      const rvx = finite(mass.vel.x, 0) - finite(e.vel && e.vel.x, 0);
-      const rvz = finite(mass.vel.z, 0) - finite(e.vel && e.vel.z, 0);
+      const rvx = finiteOr(mass.vel.x, 0) - finiteOr(e.vel && e.vel.x, 0);
+      const rvz = finiteOr(mass.vel.z, 0) - finiteOr(e.vel && e.vel.z, 0);
       const closing = contactClosing(mass, e, rvx, rvz, dt);
       if (closing < 0) continue;
       const previous = warned.get(e);
@@ -495,11 +495,11 @@ export function whipContactRadius(e) {
   const raidRock = e.type === 'asteroid' && e.data?.onboarding === true
     && e.data.raidRole === 'throwRock' && e.data.typeId === 'ast_raid_throw_rock';
   return Math.max(0, (raidRock || isIntactMawWorksiteBody(e)) && Number.isFinite(e.physicsBody?.radius)
-    ? e.physicsBody.radius : finite(e.radius, 0));
+    ? e.physicsBody.radius : finiteOr(e.radius, 0));
 }
 function contactClosing(mass, e, rvx, rvz, dt) {
-  const rx = finite(e.pos.x, 0) - finite(mass.pos.x, 0);
-  const rz = finite(e.pos.z, 0) - finite(mass.pos.z, 0);
+  const rx = finiteOr(e.pos.x, 0) - finiteOr(mass.pos.x, 0);
+  const rz = finiteOr(e.pos.z, 0) - finiteOr(mass.pos.z, 0);
   const R = whipContactRadius(e) + whipContactRadius(mass);
   const rr = rx * rx + rz * rz;
   const Rpad = R + WHIP_CONTACT_PAD;
@@ -528,33 +528,33 @@ function activeAttachment(state, attachmentId) {
 // supplies the nearest interior point. Signed perpendicular motion is rewound one dt so a fast
 // crossing cannot tunnel from one side of a narrow filament to the other between samples.
 function lineSweepContact(owner, target, victim, dt) {
-  const ax = finite(owner.pos.x, 0);
-  const az = finite(owner.pos.z, 0);
-  const dx = finite(target.pos.x, 0) - ax;
-  const dz = finite(target.pos.z, 0) - az;
+  const ax = finiteOr(owner.pos.x, 0);
+  const az = finiteOr(owner.pos.z, 0);
+  const dx = finiteOr(target.pos.x, 0) - ax;
+  const dz = finiteOr(target.pos.z, 0) - az;
   const lengthSq = dx * dx + dz * dz;
   if (lengthSq < 1e-9) return null;
   const length = Math.sqrt(lengthSq);
-  const rx = finite(victim.pos.x, 0) - ax;
-  const rz = finite(victim.pos.z, 0) - az;
+  const rx = finiteOr(victim.pos.x, 0) - ax;
+  const rz = finiteOr(victim.pos.z, 0) - az;
   const t = (rx * dx + rz * dz) / lengthSq;
   if (t <= SWEEP_ENDPOINT_MARGIN || t >= 1 - SWEEP_ENDPOINT_MARGIN) return null;
 
   const nx = -dz / length;
   const nz = dx / length;
   const signedDistance = rx * nx + rz * nz;
-  const lineVx = finite(owner.vel.x, 0)
-    + (finite(target.vel.x, 0) - finite(owner.vel.x, 0)) * t;
-  const lineVz = finite(owner.vel.z, 0)
-    + (finite(target.vel.z, 0) - finite(owner.vel.z, 0)) * t;
-  const signedTransverseSpeed = (finite(victim.vel.x, 0) - lineVx) * nx
-    + (finite(victim.vel.z, 0) - lineVz) * nz;
+  const lineVx = finiteOr(owner.vel.x, 0)
+    + (finiteOr(target.vel.x, 0) - finiteOr(owner.vel.x, 0)) * t;
+  const lineVz = finiteOr(owner.vel.z, 0)
+    + (finiteOr(target.vel.z, 0) - finiteOr(owner.vel.z, 0)) * t;
+  const signedTransverseSpeed = (finiteOr(victim.vel.x, 0) - lineVx) * nx
+    + (finiteOr(victim.vel.z, 0) - lineVz) * nz;
   const transverseSpeed = Math.abs(signedTransverseSpeed);
   if (transverseSpeed < WHIP_IMPACT_MIN_SPEED) return null;
 
   const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
   const previousSignedDistance = signedDistance - signedTransverseSpeed * step;
-  const radius = Math.max(0, finite(victim.radius, 0)) + SWEEP_CONTACT_PAD;
+  const radius = Math.max(0, finiteOr(victim.radius, 0)) + SWEEP_CONTACT_PAD;
   if (Math.min(signedDistance, previousSignedDistance) > radius
     || Math.max(signedDistance, previousSignedDistance) < -radius) return null;
 
@@ -571,7 +571,7 @@ function twoBodyReducedMass(a, b) {
 }
 
 function bodySpeed(entity) {
-  return Math.hypot(finite(entity && entity.vel && entity.vel.x, 0), finite(entity && entity.vel && entity.vel.z, 0));
+  return Math.hypot(finiteOr(entity && entity.vel && entity.vel.x, 0), finiteOr(entity && entity.vel && entity.vel.z, 0));
 }
 
 function sweepCandidateSource(state) {
@@ -628,12 +628,12 @@ function freshRuntime() {
 // mass is on IS the contact side. Pure, allocation-light (one small object per emit, not per
 // tick), deterministic.
 function whipContactGeometry(mass, victim) {
-  const mvx = finite(mass && mass.pos && mass.pos.x, 0);
-  const mvz = finite(mass && mass.pos && mass.pos.z, 0);
-  const vvx = finite(victim && victim.pos && victim.pos.x, 0);
-  const vvz = finite(victim && victim.pos && victim.pos.z, 0);
-  const rvx = finite(mass && mass.vel && mass.vel.x, 0) - finite(victim && victim.vel && victim.vel.x, 0);
-  const rvz = finite(mass && mass.vel && mass.vel.z, 0) - finite(victim && victim.vel && victim.vel.z, 0);
+  const mvx = finiteOr(mass && mass.pos && mass.pos.x, 0);
+  const mvz = finiteOr(mass && mass.pos && mass.pos.z, 0);
+  const vvx = finiteOr(victim && victim.pos && victim.pos.x, 0);
+  const vvz = finiteOr(victim && victim.pos && victim.pos.z, 0);
+  const rvx = finiteOr(mass && mass.vel && mass.vel.x, 0) - finiteOr(victim && victim.vel && victim.vel.x, 0);
+  const rvz = finiteOr(mass && mass.vel && mass.vel.z, 0) - finiteOr(victim && victim.vel && victim.vel.z, 0);
   // Outward normal: victim center -> mass. Degenerate (coincident centers) falls back to the
   // side the energy came from, i.e. against the relative motion; a true zero stays +X.
   let nx = mvx - vvx;
@@ -660,10 +660,6 @@ function whipContactGeometry(mass, victim) {
     vel: { x: rvx, z: rvz },
     approach,
   };
-}
-
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 export { FALLBACK, lineSweepContact };

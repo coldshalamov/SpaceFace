@@ -10,6 +10,7 @@ import {
 } from '../../data/collisionProxyManifests.js';
 import { resolveEntitySelection } from '../../ui/sim/stableSelection.js';
 import { resolveContract47aRecoveryTarget } from '../../ui/navigationWaypoint.js';
+import { finite, positive } from '../math.js';
 
 export const AUTOPILOT_ARRIVAL_RADIUS = 38;
 const AUTO_TARGET_HELM_MULT = 1.5;
@@ -191,5 +192,3 @@ export function applyAutoTargetHelmProfile(profile) {
   return helm;
 }
 
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

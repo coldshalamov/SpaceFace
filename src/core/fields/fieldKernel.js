@@ -14,7 +14,7 @@
 // the COUPLING term (couplingScale scales a_effective DOWN with mass), never in the acceleration
 // cap. The cap (FIELD_MAX_ACCEL) is a separate safety bound on the summed total.
 
-import { finite, positive } from '../math.js';
+import { finite, positive, clampNumber } from '../math.js';
 import {
   FIELD_KINDS,
   FIELD_COUPLING,
@@ -23,10 +23,6 @@ import {
 } from '../../data/fields.js';
 import { environmentResponse, isEnvironmentalBody } from '../physicalResponse.js';
 import { normalizeKilnbackThermalRecipe } from '../../data/kilnback.js';
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}
 
 function isKnownKind(kind) {
   return kind === FIELD_KINDS.WELL
@@ -122,7 +118,7 @@ function outerFalloff(field, r) {
   const R = field.radius;
   if (!(R > 0) || r >= R) return 0;
   const t = 1 - r / R; // 1 at center → 0 at edge
-  return Math.pow(clamp(t, 0, 1), field.falloff);
+  return Math.pow(clampNumber(t, 0, 1), field.falloff);
 }
 
 // Radial falloff scalar in [0,1]: 1 at the center, 0 at (and beyond) the radius. The exponent
@@ -138,7 +134,7 @@ export function fieldFalloff(field, r) {
   if (!(rIn > 0)) return outer;
   if (r <= rIn) return 0;
   const soft = field.innerSoft;
-  const gate = soft > 0 ? clamp((r - rIn) / soft, 0, 1) : 1;
+  const gate = soft > 0 ? clampNumber((r - rIn) / soft, 0, 1) : 1;
   return outer * gate;
 }
 
@@ -150,7 +146,7 @@ export function coneAngularGate(field, angleFromAxis) {
   if (a <= inner) return 1;
   if (soft <= 0 || a >= inner + soft) return 0;
   const t = 1 - (a - inner) / soft;
-  return clamp(t, 0, 1);
+  return clampNumber(t, 0, 1);
 }
 
 // Coupling scalar — the heavy-shrug contract. bodyProfile: { mass, type, fieldResponseMult }.
@@ -163,7 +159,7 @@ export function couplingScale(bodyProfile) {
   if (type === 'pickup') return FIELD_COUPLING.pickupCouple;
   const mass = positive(bodyProfile && bodyProfile.mass, 1);
   // Base mass-couple: 1 at/under refMass, falling off with mass, floored so a heavy still drifts.
-  const base = bodyProfile?.anchored ? 0.08 : isEnvironmentalBody(bodyProfile) ? environmentResponse(bodyProfile) : clamp(FIELD_COUPLING.refMass / Math.max(mass, FIELD_COUPLING.refMass), FIELD_COUPLING.minShipCouple, 1);
+  const base = bodyProfile?.anchored ? 0.08 : isEnvironmentalBody(bodyProfile) ? environmentResponse(bodyProfile) : clampNumber(FIELD_COUPLING.refMass / Math.max(mass, FIELD_COUPLING.refMass), FIELD_COUPLING.minShipCouple, 1);
   const response = Number.isFinite(bodyProfile && bodyProfile.fieldResponseMult)
     ? Math.max(0, bodyProfile.fieldResponseMult)
     : 1;
@@ -348,7 +344,7 @@ export function fieldRawAcceleration(field, x, z, out, vel = null) {
     if (lat > halfW) return o;
     const alongFall = 1 - along / field.radius;
     const latFall = 1 - lat / halfW;
-    const sheetFall = Math.pow(clamp(alongFall * latFall, 0, 1), field.falloff);
+    const sheetFall = Math.pow(clampNumber(alongFall * latFall, 0, 1), field.falloff);
     if (sheetFall <= 0) return o;
     const a = field.strength * sheetFall;
     if (lat > 1e-4) {
@@ -436,7 +432,7 @@ export function fieldInfluenceRadius(field) {
 function segmentPointDistance(ax, az, bx, bz, px, pz) {
   const dx = bx - ax, dz = bz - az;
   const len2 = dx * dx + dz * dz;
-  const t = len2 > 1e-14 ? clamp(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1) : 0;
+  const t = len2 > 1e-14 ? clampNumber(((px - ax) * dx + (pz - az) * dz) / len2, 0, 1) : 0;
   const cx = ax + dx * t, cz = az + dz * t;
   return Math.hypot(px - cx, pz - cz);
 }

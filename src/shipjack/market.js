@@ -3,13 +3,13 @@ import { SHIP_BY_ID as HULLS } from '../data/ships.js';
 import { FITTING_BY_ID } from '../data/fittings.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { hash32 } from '../core/rng.js';
+import { numberOr } from '../core/math.js';
 
-const finite = (n, fallback = 0) => Number.isFinite(Number(n)) ? Number(n) : fallback;
-const money = (n) => Math.max(0, Math.floor(finite(n)));
+const money = (n) => Math.max(0, Math.floor(numberOr(n)));
 export function componentCondition(value) {
   if (value === 'damaged') return 0.5;
   if (value === 'scarred') return 0.8;
-  return Math.max(0, Math.min(1, finite(value, 1)));
+  return Math.max(0, Math.min(1, numberOr(value, 1)));
 }
 export function componentDefinition(defId) { return FITTING_BY_ID.get(defId) || null; }
 /** Canonical combat groups; shield emitters have no separate combat subsystem. */
@@ -108,12 +108,12 @@ export function createYardQuote({ vessel, owned, stationId, action, slotIndex, s
     repaint: -Math.max(150, money(value.hullBase * 0.025)), settle_lien: -value.lien };
   return { version: 1, vesselId: vessel?.vesselId, stationId, action, slotIndex: slotIndex ?? null,
     fingerprint: quoteFingerprint(vessel, owned, stationId, action, slotIndex, saturation),
-    expiresAt: finite(simTime) + 45, amount: amounts[action] ?? 0, value };
+    expiresAt: numberOr(simTime) + 45, amount: amounts[action] ?? 0, value };
 }
 
 export function validateYardQuote(quote, factors) {
   if (!quote || quote.version !== 1 || !Number.isFinite(quote.expiresAt)
-    || finite(factors.simTime) > quote.expiresAt) return { ok: false, reason: 'Quote expired — request a fresh appraisal' };
+    || numberOr(factors.simTime) > quote.expiresAt) return { ok: false, reason: 'Quote expired — request a fresh appraisal' };
   const fresh = createYardQuote(factors);
   if (quote.vesselId !== fresh.vesselId || quote.stationId !== fresh.stationId
     || quote.action !== fresh.action || quote.slotIndex !== fresh.slotIndex
@@ -149,7 +149,7 @@ export function sanitizeYardPersistence(input, vesselsById = {}) {
     result.yardReceipts.push({ operationId: str(raw.operationId), vesselId: str(raw.vesselId),
       action: str(raw.action, 30), status: str(raw.status, 20), ok: raw.ok === true,
       stationId: str(raw.stationId),
-      amount: Math.max(-1e8, Math.min(1e8, finite(raw.amount))), at: Math.max(0, finite(raw.at)),
+      amount: Math.max(-1e8, Math.min(1e8, numberOr(raw.amount))), at: Math.max(0, numberOr(raw.at)),
       reason: str(raw.reason, 180), instanceId: str(raw.instanceId), defId: str(raw.defId), subsystemId: str(raw.subsystemId, 60) });
   }
   for (const [key, amount] of Object.entries(plain(input?.yardDemand) ? input.yardDemand : {}).slice(0, 512)) {

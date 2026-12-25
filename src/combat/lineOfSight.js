@@ -9,7 +9,7 @@ import { modelTruthProxyRowForEntity } from '../data/modelTruth.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
 import { sweepCompactHullInto } from '../core/collisionProxySweep.js';
-const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
+import { finiteXZ } from '../core/math.js';
 // Scalar, allocation-free geometry (ENGINE spikes): these run thousands of times per tick under
 // the law/witness and AI line-of-sight queries; the old object/closure/array forms were the
 // single largest allocator in the Adventure step (~1.1 MB per tick). Verdicts are unchanged.
@@ -62,7 +62,7 @@ export function primitiveBlocksSegment(a, b, p) {
 
 /** True when the segment crosses the entity's measured skin, or its gameplay ball when it has none. */
 export function segmentHitsProxy(entity, a, b) {
-  if (!entity || !physicsBodyNativeReady(entity) || !point(entity.pos) || !point(a) || !point(b)) return false;
+  if (!entity || !physicsBodyNativeReady(entity) || !finiteXZ(entity.pos) || !finiteXZ(a) || !finiteXZ(b)) return false;
   const manifest = resolveCollisionProxyManifest(entity);
   if (!manifest) {
     const radius = entity.physicsBody?.radius ?? entity.radius ?? entity.r ?? 0;
@@ -100,7 +100,7 @@ function occluderReach(entity, manifest) {
   // Keep the upstream broadphase conservative for the exact query owner.
   let reach = 0;
   for (const vertex of manifest.compactHull || []) {
-    if (point(vertex)) reach = Math.max(reach, Math.hypot(vertex.x, vertex.z));
+    if (finiteXZ(vertex)) reach = Math.max(reach, Math.hypot(vertex.x, vertex.z));
   }
   for (const p of local) {
     let extent = 0;
@@ -287,7 +287,7 @@ function witnessOccluderPlan(state) {
 // enclosing ball cannot intersect — identical verdict, no segment math (law twin).
 function witnessRowBlocks(rec, observer, ignored, observerPos, destination, mx, mz, halfLen) {
   const entity = rec.occ;
-  if(!entity?.alive||!entity.collides||entity.id===observer.id||ignored.includes(entity.id)||!point(entity.pos))return false;
+  if(!entity?.alive||!entity.collides||entity.id===observer.id||ignored.includes(entity.id)||!finiteXZ(entity.pos))return false;
   if (ceresWorkfleetSlideRole(entity)) rec.reach = occluderBodyView(entity).reach;
   const dxm = entity.pos.x - mx, dzm = entity.pos.z - mz;
   const bound = halfLen + rec.reach;
@@ -298,7 +298,7 @@ function witnessRowBlocks(rec, observer, ignored, observerPos, destination, mx, 
 
 /** Uses the same station primitives as physics, preserving real gaps through compound geometry. */
 export function witnessLineOfSight(state, observer, destination, ignored = []) {
-  if (!point(observer?.pos)||!point(destination))return false;
+  if (!finiteXZ(observer?.pos)||!finiteXZ(destination))return false;
   const ax = observer.pos.x, az = observer.pos.z, bx = destination.x, bz = destination.z;
   const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
   const halfLen = Math.hypot(bx - ax, bz - az) * 0.5;
@@ -308,7 +308,7 @@ export function witnessLineOfSight(state, observer, destination, ignored = []) {
   const dressing = witnessDressingCohort(state);
   for (let di = 0; di < dressing.rows.length; di++) {
     const row = dressing.rows[di];
-    if (row.id === observer.id || ignored.includes(row.id) || !point(row.pos)) continue;
+    if (row.id === observer.id || ignored.includes(row.id) || !finiteXZ(row.pos)) continue;
     const reach = dressing.reach[di];
     if (!(reach > 0)) continue;
     const dx = row.pos.x - mx, dz = row.pos.z - mz, bound = halfLen + reach;

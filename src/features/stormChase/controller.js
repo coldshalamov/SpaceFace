@@ -1,11 +1,9 @@
 import { hash32, mulberry32 } from '../../core/rng.js';
 import { STORM_LIMITS, STORM_PATTERNS, STORM_PATTERN_BY_ID } from './catalog.js';
+import { clampNumber, finite, lerp } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const smooth = (v) => { const t = clamp(v, 0, 1); return t * t * (3 - 2 * t); };
-const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (v) => { const t = clampNumber(v, 0, 1); return t * t * (3 - 2 * t); };
 export const stormAngleDelta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 function transform(point, origin, heading) {
@@ -60,7 +58,7 @@ export function normalizeStormPlan(saved) {
 
 function routePose(plan, pattern, elapsed) {
   const travelS = pattern.durationS - pattern.forecastS - pattern.fadeS;
-  const rawT = clamp((elapsed - pattern.forecastS) / travelS, 0, 1);
+  const rawT = clampNumber((elapsed - pattern.forecastS) / travelS, 0, 1);
   // Smooth the time parameter as well as the curve: no kickoff/fade velocity discontinuity.
   const t = smooth(rawT), u = 1 - t;
   const dtds = rawT > 0 && rawT < 1 ? 6 * rawT * (1 - rawT) / travelS : 0;
@@ -101,7 +99,7 @@ export function sampleStorm(plan, simTime) {
     || plan.route.some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.z))) return null;
   // A completed finite route freezes its last geometry. Even an extremely late restored clock
   // cannot feed unbounded trigonometric arguments or let a dead storm resume rotating forever.
-  const elapsed = clamp(simTime - plan.startedAt, 0, pattern.durationS);
+  const elapsed = clampNumber(simTime - plan.startedAt, 0, pattern.durationS);
   const activeTime = Math.max(0, elapsed - pattern.forecastS);
   const remainingS = Math.max(0, pattern.durationS - elapsed);
   const phase = elapsed < pattern.forecastS ? 'forecast' : elapsed >= pattern.durationS ? 'finished'
@@ -147,7 +145,7 @@ export function sampleStorm(plan, simTime) {
 }
 
 export function forecastStorm(plan, simTime, horizon = 8) {
-  return sampleStorm(plan, finite(simTime) + clamp(finite(horizon), 0, STORM_LIMITS.maxForecastHorizon));
+  return sampleStorm(plan, finite(simTime) + clampNumber(finite(horizon), 0, STORM_LIMITS.maxForecastHorizon));
 }
 
 function angularExposure(angle, front) {
@@ -168,7 +166,7 @@ export function sampleStormAtPoint(frame, position) {
   if (frame.phase === 'finished' || frame.intensity <= 0 || r <= frame.eye.radius || r >= frame.outerRadius) return zero;
   const eyeGate = smooth((r - frame.eye.radius) / 18);
   const outerGate = smooth((frame.outerRadius - r) / 24);
-  const between = clamp((r - frame.fronts[0].radius) / (frame.fronts[1].radius - frame.fronts[0].radius), 0, 1);
+  const between = clampNumber((r - frame.fronts[0].radius) / (frame.fronts[1].radius - frame.fronts[0].radius), 0, 1);
   const a = frame.fronts[0], b = frame.fronts[1];
   const corridorAngle = a.gapAngle + stormAngleDelta(b.gapAngle, a.gapAngle) * between;
   const corridorGate = smooth((Math.abs(stormAngleDelta(angle, corridorAngle)) - frame.gap.halfAngle) / 0.1);
@@ -177,7 +175,7 @@ export function sampleStormAtPoint(frame, position) {
     return radial * angularExposure(angle, front) * eyeGate * outerGate * frame.intensity;
   });
   const band = Math.max(...frontExposure);
-  const exposure = clamp((0.24 * corridorGate + 0.76 * band) * eyeGate * outerGate * frame.intensity, 0, 1);
+  const exposure = clampNumber((0.24 * corridorGate + 0.76 * band) * eyeGate * outerGate * frame.intensity, 0, 1);
   const rotationSign = lerp(a.direction, b.direction, smooth(between));
   const speed = frame.flowSpeed * (0.72 + 0.28 * between) * rotationSign;
   // Radial flow returns loose matter toward a moving rim through ordinary moving-frame drag.
@@ -187,7 +185,7 @@ export function sampleStormAtPoint(frame, position) {
   const rimBlend = smooth((r - midRadius + 24) / 48);
   const preferredRadius = lerp(a.radius, b.radius, rimBlend);
   const radialSpeed = lerp(a.advectVelocity, b.advectVelocity, between)
-    + clamp((preferredRadius - r) * 0.8, -26, 26);
+    + clampNumber((preferredRadius - r) * 0.8, -26, 26);
   // A curved stream needs an inward pressure gradient even when debris matches its tangent
   // speed. The existing WELL kernel supplies this centripetal component (v²/r); viscosity
   // alone would let every body fly straight out of a supposedly circulating rim.

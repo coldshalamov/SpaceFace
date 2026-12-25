@@ -4,8 +4,8 @@ import { BEAMS } from '../data/mining.js';
 import { nativeJobPose } from './jobBodyPose.js';
 import { forEachFieldRock } from '../world/livingWorldViews.js';
 import { promoteAsteroidFieldRock } from '../world/asteroidField.js';
+import { distXZ } from '../core/math.js';
 const beam = BEAMS.find(b => b.id === 'beam_mk1');
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const lives = new WeakMap(), sources = new WeakMap();
 export function forgetPallasSeamLife(entry) { lives.delete(entry); sources.delete(entry); }
 function actor(owner, entry, entity) {
@@ -49,7 +49,7 @@ function source(owner, entry) {
     if (rock?.alive === false || rock?.data?.fieldId !== C.field || rock.data.siteAnchored || rock.data.opticStructureId
       || rock.data.isChunk || rock.data.respawnAt != null || sourceSlot(rock) == null) return;
     if (saved && (String(sourceSlot(rock)) !== saved.slotId || (rock.data.sourceSeed ?? null) !== payload.pallasSeamSourceSeed)) return;
-    const d = distance(rock.pos, center);
+    const d = distXZ(rock.pos, center);
     if (d < best) { found = rock; best = d; }
   });
   if (!found) { if (saved) payload.pallasSeamUnavailable = true; else payload.pallasSeamWaiting = true; return null; }
@@ -76,7 +76,7 @@ function targetForRole(owner, entry, entity, role) {
     // A saved crew can be far from the field now. Navigation may approach an observed
     // resource position, but only a current native source can advance or authorize a cut.
     const reach = Math.min((rock.radius || 0) + beam.range * .75, (rock.radius || 0) + (entity.radius || 0) + 26);
-    entity.data.pallasSeamStandbyTick = !target && distance(workPose.pos, rock.pos) <= reach ? owner.state.tick : null;
+    entity.data.pallasSeamStandbyTick = !target && distXZ(workPose.pos, rock.pos) <= reach ? owner.state.tick : null;
     return { ...(target || { pos: rock.pos, vel: { x: 0, z: 0 } }), ready: !!target, workPose, reach };
   }
   // Saved timetables may still contain the old zone center. Repoint the itinerary only;
@@ -91,7 +91,7 @@ function targetForRole(owner, entry, entity, role) {
 export function pallasSeamMeasurement(owner, entry, entity) {
   if (actor(owner, entry, entity) !== 'surveyor') return null;
   const target = targetForRole(owner, entry, entity, 'surveyor');
-  return target && !target.blocked && distance(target.workPose.pos, target.pos) <= target.reach
+  return target && !target.blocked && distXZ(target.workPose.pos, target.pos) <= target.reach
     && Math.hypot(target.workPose.vel.x, target.workPose.vel.z) <= 8 ? target.workPose.pos : null;
 }
 export function stepPallasSeamCut(owner, entry, entity, dt) {
@@ -100,8 +100,8 @@ export function stepPallasSeamCut(owner, entry, entity, dt) {
   if (entry.job.phase !== 'work' || !(dt > 0) || entry.berthHold
     || owner.state.simTime < (entry.closeCallUntil || 0)) return;
   const rock = source(owner, entry), target = pallasSeamTarget(owner, entry, entity);
-  if (!rock || !target || target.blocked || target.ready === false || distance(target.workPose.pos, target.pos) > target.reach
-    || distance(target.workPose.vel, target.vel) > 8) return;
+  if (!rock || !target || target.blocked || target.ready === false || distXZ(target.workPose.pos, target.pos) > target.reach
+    || distXZ(target.workPose.vel, target.vel) > 8) return;
   const mining = owner.registry?.get('mining');
   if (!mining?.applyMining) return;
   entity.data.miningBeam = { ...beam, tierId: 'beam_mk1', directToCargo: false };

@@ -10,21 +10,20 @@ import { fieldAffectsBody, fieldContainsPoint } from '../../core/fields/fieldKer
 import { KINETIC_LIMITS } from './catalog.js';
 import { createKineticCatalystKernel } from './kernel.js';
 import { normalizeCatalystReceipts, readFittedCatalyst } from './fitting.js';
+import { finite, finiteXZ } from '../../core/math.js';
 
 const RUNTIMES = new WeakMap();
 const MAX_SCAN = 512;
 const MAX_EVENTS_PER_TICK = 32;
 const MAX_RECEIPTS = 64;
 const MAX_QUERY_RADIUS = 540;
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const copyPoint = p => ({ x: p.x, z: p.z });
 const compareId = (a, b) => typeof a === 'number' && typeof b === 'number' ? a - b
   : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0;
 
 function liveEntity(state, id) {
   const e = state?.entities?.get?.(id);
-  return e && e.alive !== false && point(e.pos) ? e : null;
+  return e && e.alive !== false && finiteXZ(e.pos) ? e : null;
 }
 function isHitched(state, entity) {
   const hitch = state.fields?.hitches?.[entity.id];
@@ -43,7 +42,7 @@ function isPinned(state, entity) {
 }
 function projectBody(state, e, delta = null) {
   if (!e || e.alive === false || !shouldSyncPhysicsBodyEntity(e) || !physicsBodyNativeReady(e)
-    || !point(e.pos) || !point(e.vel) || e.flags?.docked || e.flags?.defeated) return null;
+    || !finiteXZ(e.pos) || !finiteXZ(e.vel) || e.flags?.docked || e.flags?.defeated) return null;
   const spec = resolvePhysicsBodySpec(e);
   if (!spec?.dynamic || spec.material === 'sensor' || e.type === 'planet' || e.type === 'massSeed') return null;
   const scale = state.combat?.entities?.[String(e.id)]?.physicsResponse?.massScale;
@@ -152,7 +151,7 @@ export function createKineticCatalystsRuntime() {
     kernel.collectBindings(addId);
     if (discover) {
       addId(state.player?.targetId);
-      gatherNearby(point(center) ? center : owner.pos, add);
+      gatherNearby(finiteXZ(center) ? center : owner.pos, add);
     }
     return { now: finite(state.simTime), dt: Math.max(0, Math.min(KINETIC_LIMITS.maxStep, finite(dt))),
       tick: Math.max(0, state.tick | 0), player: p,
@@ -171,7 +170,7 @@ export function createKineticCatalystsRuntime() {
     const distance2 = e => (e.pos.x - anchor.x) ** 2 + (e.pos.z - anchor.z) ** 2;
     let n = 0;
     for (const e of nearby) {
-      if (point(e?.pos) && distance2(e) <= MAX_QUERY_RADIUS ** 2) query[n++] = e;
+      if (finiteXZ(e?.pos) && distance2(e) <= MAX_QUERY_RADIUS ** 2) query[n++] = e;
     }
     query.length = n;
     query.sort((a, b) => distance2(a) - distance2(b) || compareId(a.id, b.id));
@@ -288,7 +287,7 @@ export function createKineticCatalystsRuntime() {
       || source?.ownerId === state.playerId || source?.data?.ownerId === state.playerId;
   }
   function onField(payload) {
-    if (!payload || !fieldOwned(payload) || !point(payload.center)) return;
+    if (!payload || !fieldOwned(payload) || !finiteXZ(payload.center)) return;
     const power = payload.kind === 'well' ? 'pull' : payload.kind === 'repulsor' ? 'shove' : null;
     if (!power) return; // cone has its own toggle confirmation; never double charge it.
     cast({ power, sourceId: state.playerId, center: copyPoint(payload.center),
@@ -311,7 +310,7 @@ export function createKineticCatalystsRuntime() {
       center: copyPoint(payload.pos || seed.pos), eventId: `seed:${payload.seedId}:locked` });
   }
   function onBomb(payload, kind) {
-    if (payload?.ownerId !== state.playerId || !point(payload.pos)) return;
+    if (payload?.ownerId !== state.playerId || !finiteXZ(payload.pos)) return;
     const bodyId = payload.chargeId ?? payload.bombId;
     cast({ power: 'bomb', sourceId: state.playerId, bodyId, center: copyPoint(payload.pos),
       radius: finite(payload.radius), eventId: `${kind}:${bodyId}:thrown` });
@@ -341,7 +340,7 @@ export function createKineticCatalystsRuntime() {
   function onImpact(payload) {
     if (Number.isInteger(payload?.tick) && payload.tick === state.tick) markPostPhysics(payload.tick);
     if (!payload || !Number.isFinite(payload.impulse) || payload.impulse <= 0
-      || !point(payload.normal) || !flightReady() || !eventBudget()) return;
+      || !finiteXZ(payload.normal) || !flightReady() || !eventBudget()) return;
     const length = Math.hypot(payload.normal.x, payload.normal.z);
     if (length < 0.99 || length > 1.01) return;
     const tick = payload.tick;
@@ -453,7 +452,7 @@ export function createKineticCatalystsRuntime() {
      * Quiet solver ticks have no impact event and cannot be inferred from wall/telemetry time.
      */
     routeImpulse(entity, impulse, inputEvidence = {}, options = {}) {
-      if (!entity || !point(impulse)) return false;
+      if (!entity || !finiteXZ(impulse)) return false;
       if (!disposed && (state.entities?.get?.(entity.id) !== entity || entity.alive === false)) return false;
       if (!disposed && options.phase === 'afterPhysics') markPostPhysics(state.tick);
       if (disposed || processing || inputEvidence?.provenance?.source === 'kineticCatalysts'

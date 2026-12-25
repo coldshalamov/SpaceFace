@@ -25,6 +25,8 @@ import { queryLane, queryTagged, registerEntityTag } from '../core/entityQuery.j
 
 import { queuePlayerImpulse } from './plants/playerImpulse.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { isPlainObject } from '../core/jsonTree.js';
+import { distSqXZ } from '../core/math.js';
 
 // The entire train scene shares a lane. All three markers are stamped at
 // spawn. Which trains count for route respawn is a separate, stricter test.
@@ -44,9 +46,7 @@ function looseOrderOneCrate(state) {
 }
 
 const FACTION_ID = 'faction_fulfillment';
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 const speedOf = (e) => Math.hypot(e.vel?.x || 0, e.vel?.z || 0);
-const isPlainObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // Route service cadence: one re-router hauler rides each route while its sector is the
 // one the player is flying. A lost or culled hauler is replaced after this gap.
@@ -71,17 +71,17 @@ export function routeDisplayName(routeId) {
 
 /** Fresh serializable Fulfillment record: trains, derailments, the open-order ledger. */
 export function ensureFulfillmentState(state) {
-  if (!isPlainObj(state.fulfillment)) {
+  if (!isPlainObject(state.fulfillment)) {
     state.fulfillment = {
       trains: {}, orders: {}, nextOrderSeq: 2, hitchedTrainId: null,
     };
   }
   const f = state.fulfillment;
-  if (!isPlainObj(f.trains)) f.trains = {};
-  if (!isPlainObj(f.orders)) f.orders = {};
+  if (!isPlainObject(f.trains)) f.trains = {};
+  if (!isPlainObject(f.orders)) f.orders = {};
   if (!Number.isInteger(f.nextOrderSeq) || f.nextOrderSeq < 2) f.nextOrderSeq = 2;
   // Per-route respawn clock (simTime). Additive: older saves heal to "due now".
-  if (!isPlainObj(f.nextSpawnAt)) f.nextSpawnAt = {};
+  if (!isPlainObject(f.nextSpawnAt)) f.nextSpawnAt = {};
   if (f.hitchedTrainId === undefined) f.hitchedTrainId = null;
   // Order #0000001 is always on the ledger until it closes (E-20).
   if (!f.orders[FULFILLMENT_ORDER_ONE.seq]) {
@@ -233,7 +233,7 @@ export const fulfillmentRoutes = {
       const mass = Number(body.mass) || 0;
       if (mass < FULFILLMENT_DERAIL.impactMassMin) continue;
       const rr = e.radius + (Number(body.radius) || 0) + 4;
-      if (dist2(body.pos, e.pos) > rr * rr) continue;
+      if (distSqXZ(body.pos, e.pos) > rr * rr) continue;
       const rel = Math.hypot((body.vel?.x || 0) - (e.vel?.x || 0), (body.vel?.z || 0) - (e.vel?.z || 0));
       if (rel < FULFILLMENT_DERAIL.impactSpeedMin) continue;
       this._derail(state, e, rec, body);
@@ -288,7 +288,7 @@ export const fulfillmentRoutes = {
     const r2 = FULFILLMENT_DERAIL.escortScanR * FULFILLMENT_DERAIL.escortScanR;
     for (const s of state.entityList) {
       if (s === e || !s || s.alive === false || s.factionId !== FACTION_ID) continue;
-      if (dist2(s.pos, e.pos) <= r2) return true;
+      if (distSqXZ(s.pos, e.pos) <= r2) return true;
     }
     return false;
   },
@@ -463,13 +463,13 @@ export const fulfillmentRoutes = {
     const hullR = Number(station.radius) > 0 ? Number(station.radius) : 0;
     const dockR = Number(station.data.dockRadius) > 0 ? Number(station.data.dockRadius) : 0;
     const limit = Math.max(hullR, dockR) + (Number(crate.radius) || 0) + O.deliverySlackWU;
-    if (dist2(crate.pos, station.pos) > limit * limit) return;
+    if (distSqXZ(crate.pos, station.pos) > limit * limit) return;
     // By hand: the player brought it — towing it, or flying close beside it.
     const player = state.entities.get(state.playerId);
     const tether = state.player?.tether;
     const towing = !!(tether && tether.active && tether.targetId === crate.id);
     const near = !!(player && player.alive !== false && player.pos
-      && dist2(player.pos, station.pos) <= O.deliverPlayerR * O.deliverPlayerR);
+      && distSqXZ(player.pos, station.pos) <= O.deliverPlayerR * O.deliverPlayerR);
     if (!towing && !near) return;
     if (!this.deliverOrderOne(state)) return;
     order.deliveredAt = station.data.stationId;
@@ -485,7 +485,7 @@ export const fulfillmentRoutes = {
 
   deserialize(data) {
     if (!this.state) return undefined;
-    this.state.fulfillment = isPlainObj(data) ? JSON.parse(JSON.stringify(data)) : null;
+    this.state.fulfillment = isPlainObject(data) ? JSON.parse(JSON.stringify(data)) : null;
     return ensureFulfillmentState(this.state);
   },
 

@@ -6,6 +6,8 @@ import {
   createTensionWindow, addTensionSignal, summarizeTensionWindow, validateTensionWindow,
 } from './tensionWindow.js';
 import { TENSION_POLICY_SCHEMA } from './tensionPolicy.js';
+import { jsonClone } from '../core/jsonTree.js';
+import { clampNumber, finite } from '../core/math.js';
 
 export const TENSION_STATE_SCHEMA = 'spaceface.tension-director.v1';
 export const TENSION_PHASES = Object.freeze(['quiet', 'opportunity', 'build', 'peak', 'aftermath', 'recovery']);
@@ -25,13 +27,10 @@ const TARGETS = Object.freeze({ quiet: 0.08, opportunity: 0.23, build: 0.46, pea
 const PHASE_SET = new Set(TENSION_PHASES);
 const FACTS = new Set(['incoming', 'combat', 'mining', 'trade', 'tether', 'exploration',
   'salvage', 'mission', 'offered', 'delivered', 'resolved', 'defeat', 'kill']);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const unit = (v, fallback = 0) => clamp(finite(v, fallback), 0, 1);
+const unit = (v, fallback = 0) => clampNumber(finite(v, fallback), 0, 1);
 const count = (v) => Math.min(Number.MAX_SAFE_INTEGER, v + 1);
-const clone = (v) => JSON.parse(JSON.stringify(v));
 const shortString = (v) => typeof v === 'string' ? v.slice(0, 96) : '';
-const approach = (v, target, rise, fall) => v + clamp(target - v, -fall, rise);
+const approach = (v, target, rise, fall) => v + clampNumber(target - v, -fall, rise);
 
 function freshState(now) {
   return {
@@ -92,10 +91,10 @@ function normalizeSensors(input) {
     eligible: s.eligible !== false,
     suspension: shortString(s.suspension) || 'inactive',
     hull: unit(s.hull, 1), shield: unit(s.shield, 1),
-    nearbyCombat: clamp(finite(s.nearbyCombat), 0, 16),
-    liveCombat: clamp(finite(s.liveCombat), 0, 16),
-    pendingCombat: clamp(finite(s.pendingCombat), 0, 64),
-    pendingCivilian: clamp(finite(s.pendingCivilian), 0, 64),
+    nearbyCombat: clampNumber(finite(s.nearbyCombat), 0, 16),
+    liveCombat: clampNumber(finite(s.liveCombat), 0, 16),
+    pendingCombat: clampNumber(finite(s.pendingCombat), 0, 64),
+    pendingCivilian: clampNumber(finite(s.pendingCivilian), 0, 64),
     scanTruncated: s.scanTruncated === true,
     profile: Object.hasOwn(PROFILE_CAP, s.profile) ? s.profile : 'standard',
     recoveryStance: s.recoveryStance === true,
@@ -214,7 +213,7 @@ export class TensionDirector {
     const measured = unit((combat ? 0.36 : 0) + 0.42 * recentDamage
       + 0.14 * Math.min(1, s.nearbyCombat / 3) + 0.08 * (1 - s.hull));
     m.observed = approach(m.observed, measured, 0.065, 0.028);
-    m.fatigue = clamp(m.fatigue + (combat ? (0.35 + danger) / 200 : -1 / 110), 0, 1);
+    m.fatigue = clampNumber(m.fatigue + (combat ? (0.35 + danger) / 200 : -1 / 110), 0, 1);
     const emergency = s.hull <= 0.25 || now - m.lastSpikeAt <= 5 || now - m.lastDefeatAt <= 90;
     const needsRecovery = emergency || s.recoveryStance || danger >= 0.64 || m.fatigue >= 0.88;
     const previous = m.phase;
@@ -279,13 +278,13 @@ export class TensionDirector {
     const profileCap = PROFILE_CAP[s.profile];
     let target = TARGETS[m.phase];
     if (m.phase === 'build' || m.phase === 'peak') target += m.confidence * 0.10 + m.act * 0.025;
-    target = clamp(target - m.fatigue * 0.12, 0.02, profileCap);
+    target = clampNumber(target - m.fatigue * 0.12, 0.02, profileCap);
     if (!ready) target = Math.min(target, 0.08);
     m.command = approach(m.command, target, 0.018, 0.05);
-    const preference = clamp((m.motif === 'discovery' ? 0.65 : m.motif === 'hunt' ? -0.60 : 0.15)
+    const preference = clampNumber((m.motif === 'discovery' ? 0.65 : m.motif === 'hunt' ? -0.60 : 0.15)
       + history.dominance * (history.medium.combat > 0 ? 0.10 : 0.25), -1, 1);
-    const combatRate = allowCombat ? clamp(0.50 + m.command + (m.command - m.observed) * 0.25, 0.45, 1.25) : 0.15;
-    const civilianRate = m.phase === 'peak' ? 0.65 : clamp(1.05 + preference * 0.25, 0.8, 1.3);
+    const combatRate = allowCombat ? clampNumber(0.50 + m.command + (m.command - m.observed) * 0.25, 0.45, 1.25) : 0.15;
+    const civilianRate = m.phase === 'peak' ? 0.65 : clampNumber(1.05 + preference * 0.25, 0.8, 1.3);
     // The existing tactical director also reads the published rhythm. Every
     // readiness veto must therefore hold respite there, not only at our spawn gate.
     const rhythmPhase = !ready || m.phase === 'recovery' ? 'quiet' : m.phase === 'opportunity' ? 'curiosity'
@@ -342,7 +341,7 @@ export class TensionDirector {
       for (let i = 0; i < m.traceCount; i++) rows.push(m.trace[(start + i) % TENSION_LIMITS.traceCapacity]);
     }
     // Callers cannot mutate the controller through a debug inspector.
-    return clone({ schema: m.schema, phase: m.phase, phaseAgeS: m.activeS - m.phaseEnteredS,
+    return jsonClone({ schema: m.schema, phase: m.phase, phaseAgeS: m.activeS - m.phaseEnteredS,
       phaseGoalS: m.phaseGoalS, activeS: m.activeS, arc: m.arc, chapter: m.chapter, motif: m.motif,
       policy: m.policy, metrics: m.metrics, counters: {
         decisions: m.sequence, facts: m.factCount, ignoredFacts: m.ignoredFacts,
@@ -350,13 +349,13 @@ export class TensionDirector {
       }, trace: rows });
   }
 
-  snapshot() { return clone(this.state); }
+  snapshot() { return jsonClone(this.state); }
 
   restore(snapshot) {
     validateSnapshot(snapshot);
     // Canonical field allow-list: hostile/unknown top-level properties are not retained.
     const fresh = freshState(snapshot.lastUpdateAt);
-    for (const key of Object.keys(fresh)) fresh[key] = clone(snapshot[key]);
+    for (const key of Object.keys(fresh)) fresh[key] = jsonClone(snapshot[key]);
     this.state = fresh;
     return this;
   }

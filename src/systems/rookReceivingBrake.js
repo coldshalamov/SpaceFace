@@ -14,10 +14,9 @@ import { isMasslineObstructed } from '../world/asteroidField.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isPlayerWanted } from './heat.js';
+import { finiteXZ, distXZ } from '../core/math.js';
 
 export const ROOK_RECEIVING_BRAKE = Object.freeze({ reach: 280, maxForce: 1200, maxAccel: 30, gain: 4 });
-const finite = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const radius = e => Math.max(Number(e.radius) || 0, Number(e.physicsBody?.radius) || 0, hullEnvelopeWu(e) || 0);
 const live = (s, e) => !!e?.alive && e.hull > 0 && s.entities?.get(e.id) === e
   && Number.isSafeInteger(e.occupantGeneration) && e.occupantGeneration > 0;
@@ -36,7 +35,7 @@ const _padIndex = new WeakMap(); // state -> entity id
 
 function padIsLive(e) {
   return !!e && e.alive !== false && e.data?.rookBooth === true && e.physicsBody === false
-    && finite(e.pos) && distance(e.pos, rookPadPosition()) < 1;
+    && finiteXZ(e.pos) && distXZ(e.pos, rookPadPosition()) < 1;
 }
 
 /** The pad beacon just materialized — keep its id, no scan needed. */
@@ -86,18 +85,18 @@ const BEAM_QUERY_MARGIN = 300;
 
 export function rookReceivingBeamClear(state, beacon, hull) {
   const pad = rookPadPosition();
-  if (!finite(hull?.pos) || isMasslineObstructed({ state, player: beacon, target: hull,
+  if (!finiteXZ(hull?.pos) || isMasslineObstructed({ state, player: beacon, target: hull,
     sourceWorld: pad, targetWorld: hull.pos })) return false;
   _beamMid.x = (pad.x + hull.pos.x) * 0.5;
   _beamMid.z = (pad.z + hull.pos.z) * 0.5;
-  const span = distance(pad, hull.pos);
+  const span = distXZ(pad, hull.pos);
   const near = queryNearbyEntities(state, _beamMid, span * 0.5 + BEAM_QUERY_MARGIN, _beamQueryOut);
   // Include ships and other movers as well as the canonical terrain query. A
   // half-second velocity margin conservatively pauses for crossing traffic.
   for (const body of near) {
     if (body === hull || body === beacon || body?.alive === false || body?.collides === false
-      || body?.physicsBody === false || !finite(body?.pos)) continue;
-    const padding = finite(body.vel) ? Math.hypot(body.vel.x, body.vel.z) * .5 : 0;
+      || body?.physicsBody === false || !finiteXZ(body?.pos)) continue;
+    const padding = finiteXZ(body.vel) ? Math.hypot(body.vel.x, body.vel.z) * .5 : 0;
     if (segmentDistance(body.pos, pad, hull.pos) <= radius(body) + padding + 2) return false;
   }
   const dressing = state.world?.dressing;
@@ -105,7 +104,7 @@ export function rookReceivingBeamClear(state, beacon, hull) {
   if (rows) {
     for (const row of rows) {
       if (!row || row === hull || row === beacon || row.alive === false
-        || row.collides !== true || row.physicsBody === false || !finite(row.pos)) continue;
+        || row.collides !== true || row.physicsBody === false || !finiteXZ(row.pos)) continue;
       if (segmentDistance(row.pos, pad, hull.pos) <= radius(row) + 2) return false;
     }
   }
@@ -120,15 +119,15 @@ export function rookReceivingTow(state, beacon = rookPadEntity(state)) {
     || state.world?.currentSectorId !== ROOK_BOOTH.sectorId
     || (state.run?.kind && !['adventure', 'campaign'].includes(state.run.kind))) return null;
   const player = state.entities?.get(state.playerId), t = state.player?.tether;
-  if (!live(state, player) || player.flags?.docked || !finite(player.pos) || !t?.active) return null;
+  if (!live(state, player) || player.flags?.docked || !finiteXZ(player.pos) || !t?.active) return null;
   const hull = state.entities.get(t.targetId), a = state.combat?.attachments?.byId?.[t.attachmentId];
-  if (!live(state, hull) || !rookBoothEligible(hull) || !finite(hull.pos) || !finite(hull.vel)
+  if (!live(state, hull) || !rookBoothEligible(hull) || !finiteXZ(hull.pos) || !finiteXZ(hull.vel)
     || hull.physicsBody?.dynamic !== true || !(hull.physicsBody.mass > 0) || !Number.isFinite(hull.physicsBody.mass)
     || !fieldBodyProfile(hull, state, _brakeProfile).dynamic || !a || a.id !== t.attachmentId || a.state !== 'active'
     || a.ownerId !== player.id || a.targetId !== hull.id || a.ownerGeneration !== player.occupantGeneration
     || a.targetGeneration !== hull.occupantGeneration || a.controllerId != null || a.controlMode === 'ceres_workfleet') return null;
   const pad = rookPadPosition(), reach = ROOK_RECEIVING_BRAKE.reach;
-  if (distance(hull.pos, pad) > reach || distance(player.pos, pad) > reach + 220) return null;
+  if (distXZ(hull.pos, pad) > reach || distXZ(player.pos, pad) > reach + 220) return null;
   return padIsLive(beacon) ? { player, hull, beacon } : null;
 }
 
@@ -149,7 +148,7 @@ export function rookReceivingBrakeReadout(state, beacon = rookPadEntity(state)) 
 }
 
 export function rookReceivingBrakeImpulse(state, hull, dt) {
-  if (!(dt > 0) || !Number.isFinite(dt) || !finite(hull?.vel)) return null;
+  if (!(dt > 0) || !Number.isFinite(dt) || !finiteXZ(hull?.vel)) return null;
   const profile = fieldBodyProfile(hull, state, _brakeProfile), baseMass = hull.physicsBody?.mass;
   if (!profile.dynamic || !(baseMass > 0) || !Number.isFinite(baseMass)) return null;
   const mass = baseMass * Math.max(.25, Math.min(8, profile.physicsMassScale));

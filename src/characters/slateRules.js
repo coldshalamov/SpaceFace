@@ -4,10 +4,7 @@
 // reading range, and what does the column say for a hull with N spikes.
 
 import { SLATE_COLUMN } from '../data/slate.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** A weld rings the column when a repair service actually put hull back — a patch under
  *  the threshold is a weld too small to stress the seam. Refuel, wash, and everything

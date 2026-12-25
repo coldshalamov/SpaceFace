@@ -68,6 +68,7 @@ import { counted } from '../core/numberFormat.js';
 import { queryAsteroidField } from '../world/asteroidField.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { entityListPosition, queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+import { distSqXZ } from '../core/math.js';
 
 // Dormant-arena gate: any live body carrying a frontier marker. Spawn literals stamp
 // homesteadFrame / frontierRaider; ships.js (syncs) stamps lineHeadId; this file re-tags after it
@@ -92,8 +93,7 @@ const disputeRows = [];
 const moduleRows = [];
 const raidRows = [];
 
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-const touching = (a, b) => dist2(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
+const touching = (a, b) => distSqXZ(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
 
 const FACTION_ID = 'faction_free';
@@ -704,11 +704,11 @@ export const frontierHomesteads = {
         if (!e || e.alive === false || e.collides === false) continue;
         if (e.type === 'fx' || e.type === 'projectile' || e.type === 'pickup') continue;
         if (!Number.isFinite(e.pos?.x) || !Number.isFinite(e.pos?.z)) continue;
-        if (dist2(e.pos, p) < ((Number(e.radius) || 0) + pad) ** 2) return false;
+        if (distSqXZ(e.pos, p) < ((Number(e.radius) || 0) + pad) ** 2) return false;
       }
       for (const rock of queryAsteroidField(state, p, 100, [])) {
         if (rock && rock.alive !== false && Number.isFinite(rock.pos?.x)
-            && dist2(rock.pos, p) < ((Number(rock.radius) || 0) + pad) ** 2) return false;
+            && distSqXZ(rock.pos, p) < ((Number(rock.radius) || 0) + pad) ** 2) return false;
       }
       return true;
     };
@@ -739,7 +739,7 @@ export const frontierHomesteads = {
       if (attempt.said?.bringModules !== true) {
         const player = state.entities.get(state.playerId);
         if (player && player.alive !== false
-            && dist2(player.pos, frame.pos) <= HOUSEHOLD_HELLO_R * HOUSEHOLD_HELLO_R) {
+            && distSqXZ(player.pos, frame.pos) <= HOUSEHOLD_HELLO_R * HOUSEHOLD_HELLO_R) {
           if (!isObj(attempt.said)) attempt.said = {};
           attempt.said.bringModules = true;
           this._log(state, FRONTIER_HOUSEHOLD_LINES.bringModules, 'E-21 weld crew');
@@ -1283,7 +1283,7 @@ export const frontierHomesteads = {
               || attempt.moduleIds[e.data.homesteadModule] !== e.id
               || attempt.moduleGens[e.data.homesteadModule] !== e.occupantGeneration) continue;
         } else if (e.data.frontierMissionId != null) continue;
-        if (dist2(e.pos, frame.pos) > FRONTIER_FRAME.snapRange ** 2) continue;
+        if (distSqXZ(e.pos, frame.pos) > FRONTIER_FRAME.snapRange ** 2) continue;
         const kind = e.data.homesteadModule;
         if (fd.slots[kind]) continue; // one of each
         fd.slots[kind] = e.id;
@@ -1635,7 +1635,7 @@ export const frontierHomesteads = {
       rec.pos.x = ent.pos.x; rec.pos.z = ent.pos.z;
       // The welders are gone; the stead is a home. First close pass says so once.
       if (playerEnt && playerEnt.alive !== false && rec.said?.household !== true
-          && dist2(playerEnt.pos, ent.pos) <= HOUSEHOLD_HELLO_R * HOUSEHOLD_HELLO_R) {
+          && distSqXZ(playerEnt.pos, ent.pos) <= HOUSEHOLD_HELLO_R * HOUSEHOLD_HELLO_R) {
         if (!isObj(rec.said)) rec.said = {};
         rec.said.household = true;
         this._log(state, FRONTIER_HOUSEHOLD_LINES.household, rec.name);
@@ -1643,7 +1643,7 @@ export const frontierHomesteads = {
       // A player-towed food pod unloads slowly: it must ride the supply ring a
       // full beat at hauling pace before the stead takes it aboard.
       if (foodOk && foodOk.alive !== false
-          && dist2(foodOk.pos, ent.pos) <= FRONTIER_HOMESTEAD.supplyRadius ** 2
+          && distSqXZ(foodOk.pos, ent.pos) <= FRONTIER_HOMESTEAD.supplyRadius ** 2
           && Math.hypot((foodOk.vel?.x || 0) - (ent.vel?.x || 0),
             (foodOk.vel?.z || 0) - (ent.vel?.z || 0)) < FOOD_MAX_SPEED) {
         foodDwelt = true;
@@ -1688,7 +1688,7 @@ export const frontierHomesteads = {
       for (const e of supplyPods) {
         // A pod consumed by the first stead in reach is gone for the next one.
         if (!e || e.alive === false || e.data?.supplyCargo !== true) continue;
-        if (dist2(e.pos, ent.pos) > FRONTIER_HOMESTEAD.supplyRadius ** 2) continue;
+        if (distSqXZ(e.pos, ent.pos) > FRONTIER_HOMESTEAD.supplyRadius ** 2) continue;
         e.data.supplyCargo = false;
         rec.supplies += 1;
         rec.stranded = false;
@@ -1794,7 +1794,7 @@ export const frontierHomesteads = {
       if (lead.state !== 'open' || lead.kind !== kind) continue;
       const stead = this._steadEnt(state, this._steadRec(state, lead.steadId));
       if (!stead) continue;
-      if (dist2(pos, stead.pos) > FRONTIER_DEFENSE.watchRadius ** 2) continue;
+      if (distSqXZ(pos, stead.pos) > FRONTIER_DEFENSE.watchRadius ** 2) continue;
       return this._verifyLeads(state, kind, { steadId: lead.steadId }, how);
     }
     return false;
@@ -1831,7 +1831,7 @@ export const frontierHomesteads = {
       if (!markerOk) { this._lapseDebt(state, debt, 'marker_lost'); continue; }
       if (state.simTime >= num(debt.expiresAt)) { this._lapseDebt(state, debt, 'expired'); continue; }
       const reach = FRONTIER_MUTUAL_AID.settleR + (Number(debtorEnt.radius) || 0);
-      if (dist2(marker.pos, debtorEnt.pos) <= reach * reach) {
+      if (distSqXZ(marker.pos, debtorEnt.pos) <= reach * reach) {
         this._settleDebt(state, debt, 'carried');
       }
     }
@@ -1968,7 +1968,7 @@ export const frontierHomesteads = {
         const claimants = [];
         for (const { rec, ent } of steads) {
           if (claimants.length >= 2) break;
-          if (dist2(w.pos, ent.pos) <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) claimants.push({ rec, ent });
+          if (distSqXZ(w.pos, ent.pos) <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) claimants.push({ rec, ent });
         }
         if (!claimants.length) continue;
         const id = `dsp:${w.id}:${f.seq++}`;
@@ -2025,7 +2025,7 @@ export const frontierHomesteads = {
         let near = 0;
         for (const sid of d.steadIds) {
           const ent = this._steadEnt(state, this._steadRec(state, sid, f));
-          if (ent && dist2(w.pos, ent.pos)
+          if (ent && distSqXZ(w.pos, ent.pos)
               <= (FRONTIER_SALVAGE_CLAIMS.settleRadius + (Number(ent.radius) || 0)) ** 2) near++;
         }
         if (near >= 2) {
@@ -2043,7 +2043,7 @@ export const frontierHomesteads = {
         const rec = this._steadRec(state, sid, f);
         const ent = this._steadEnt(state, rec);
         if (!rec || !ent) continue;
-        const d2 = dist2(w.pos, ent.pos);
+        const d2 = distSqXZ(w.pos, ent.pos);
         if (d2 <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) inside = true;
         const reach = FRONTIER_SALVAGE_CLAIMS.settleRadius + (Number(ent.radius) || 0);
         if (d2 > reach * reach) continue;
@@ -2274,7 +2274,7 @@ export const frontierHomesteads = {
       }
       let near = 0;
       for (const t of threats) {
-        if (dist2(t.pos, ent.pos) <= watch2) near++;
+        if (distSqXZ(t.pos, ent.pos) <= watch2) near++;
       }
       const call = f.calls.find((c) => c.state === 'open' && c.steadId === rec.entityId)
         || null;
@@ -2502,7 +2502,7 @@ export const frontierHomesteads = {
     } else if (byPlayer && victim && pos && isRaiderBody(victim, { includeDead: true })) {
       // Any hostile repelled on a stead's ring counts — not only spawned raiders.
       const near = this._liveSteads(state).find(({ ent }) =>
-        dist2(pos, ent.pos) <= FRONTIER_DEFENSE.watchRadius ** 2);
+        distSqXZ(pos, ent.pos) <= FRONTIER_DEFENSE.watchRadius ** 2);
       if (near) {
         this._fileJustice(state, 'repelled', near.rec.entityId, p.id, 'Repelled by a free captain');
         let bounty = 0;
@@ -2538,7 +2538,7 @@ export const frontierHomesteads = {
     if (byPlayer && victim && isShip(victim)
         && !isRaiderBody(victim, { includeDead: true }) && pos) {
       const near = this._liveSteads(state).find(({ ent }) =>
-        dist2(pos, ent.pos) <= FRONTIER_JUSTICE.watchRadius ** 2);
+        distSqXZ(pos, ent.pos) <= FRONTIER_JUSTICE.watchRadius ** 2);
       if (near) {
         const isSettler = victim.factionId === FACTION_ID;
         const unprovoked = p.targetHostileToPlayer === false;

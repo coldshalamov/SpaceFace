@@ -157,6 +157,7 @@ import { SWARM_BROOD_FAMILIES, swarmBroodFamily } from '../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, swarmBroodLateFamily } from '../data/swarmBroodLate.js';
 import { ROCK_SIZE_CLASSES } from '../data/rockSubstances.js';
 import { foundryGeologyRecipes } from '../runtime/representativeCombatActors.js';
+import { round2 } from '../core/math.js';
 
 // ---------------------------------------------------------------------------------------------
 // Lookups + palette resolution
@@ -1005,7 +1006,7 @@ const FACING_YAW = { front: 0, right: -Math.PI / 2, rear: Math.PI, left: Math.PI
 // Beveled hull slab: an aerospace plate with its vertical edges chamfered and beveled — reads as
 // real plating rather than a flat box because the chamfers and bevels catch light and starlight reflections.
 function hullSlabGeo(lx, ly, lz) {
-  const key = `slab:${q(lx)}:${q(ly)}:${q(lz)}`;
+  const key = `slab:${round2(lx)}:${round2(ly)}:${round2(lz)}`;
   return getGeometry(key, () => {
     const c = Math.min(lx, lz) * 0.12;
     const b = Math.min(c * 0.4, ly * 0.2);
@@ -1035,11 +1036,10 @@ function hullSlabGeo(lx, ly, lz) {
     return geo;
   });
 }
-function q(v) { return Math.round(v * 100) / 100; }
 
 // Tapered nose cone along +X (apex forward). radius at base, length forward.
 function noseConeGeo(rBase, len, seg = 8) {
-  const key = `nose:${q(rBase)}:${q(len)}:${seg}`;
+  const key = `nose:${round2(rBase)}:${round2(len)}:${seg}`;
   return getGeometry(key, () => new THREE.ConeGeometry(rBase, len, seg).rotateZ(-Math.PI / 2));
 }
 
@@ -1472,7 +1472,7 @@ function applyPaintProfile(ctx, e, chromeMaterials) {
   //     shared material untouched and isolates the mirror look to authority ships.
   if (profile.chrome > 0.3) {
     const chromeMaterial = chromeMaterials?.get ?? getMaterial;
-    const foilMat = chromeMaterial(`chrome:${q(profile.chrome)}`, () => {
+    const foilMat = chromeMaterial(`chrome:${round2(profile.chrome)}`, () => {
       const m = new THREE.MeshStandardMaterial({
         color: 0xffffff, metalness: 1.0, roughness: 0.12 - profile.chrome * 0.08,
         envMap: chromeMaterials ? chromeMaterials.environment : SHIP_ENV_MAP, envMapIntensity: profile.chrome,
@@ -1487,8 +1487,8 @@ function applyPaintProfile(ctx, e, chromeMaterials) {
 
   // --- GRIME: transparent overlay with oil/rust/soot/dust. Skipped entirely for clean authority.
   if (profile.grime > 0.15) {
-    const grimeMat = getMaterial(`grime:${q(profile.grime)}:${pal.hull}`, () => {
-      const tex = getTexture(`grime:${pal.hull}:${q(profile.grime)}`, () =>
+    const grimeMat = getMaterial(`grime:${round2(profile.grime)}:${pal.hull}`, () => {
+      const tex = getTexture(`grime:${pal.hull}:${round2(profile.grime)}`, () =>
         makeGrimeTexture({ size: 256, seed: (seed ^ 0x51) & 0xffff, intensity: profile.grime }));
       return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
         map: tex, transparent: true, depthWrite: false,
@@ -1501,8 +1501,8 @@ function applyPaintProfile(ctx, e, chromeMaterials) {
 
   // --- REPAIR PATCHES: bolted plates over old battle damage (scarred veterans).
   if (profile.patches > 0.15) {
-    const patchMat = getMaterial(`patch:${q(profile.patches)}:${pal.hull}`, () => {
-      const tex = getTexture(`patch:${pal.hull}:${q(profile.patches)}`, () =>
+    const patchMat = getMaterial(`patch:${round2(profile.patches)}:${pal.hull}`, () => {
+      const tex = getTexture(`patch:${pal.hull}:${round2(profile.patches)}`, () =>
         makePatchTexture({ size: 256, seed: (seed ^ 0x73) & 0xffff, density: profile.patches }));
       return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
         map: tex, transparent: true, depthWrite: false,
@@ -1770,7 +1770,7 @@ function buildCapital(ctx) {
   const top = Math.max(0, towerTiers - 1);
   const collar = Math.max(0.06, W * (0.42 - top * 0.1) * 0.62);
   const ring = new THREE.Mesh(
-    getGeometry(`cap:ring:${q(collar)}`, () => new THREE.TorusGeometry(collar, Math.max(0.008, collar * 0.12), 6, 28)),
+    getGeometry(`cap:ring:${round2(collar)}`, () => new THREE.TorusGeometry(collar, Math.max(0.008, collar * 0.12), 6, 28)),
     getMaterial(`cap:ring-mat:${pal.accent}:soft`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
       color: new THREE.Color(pal.accent).multiplyScalar(0.35),
       emissive: new THREE.Color(pal.accent),

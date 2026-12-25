@@ -55,12 +55,11 @@ import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.j
 import { hash32 } from '../core/rng.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { pluralWord } from '../core/numberFormat.js';
+import { isPlainObject } from '../core/jsonTree.js';
+import { distXZ, numberOr } from '../core/math.js';
 
 
 const clone = v => structuredClone(v);
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
-const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const intOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n | 0 : d; };
 const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
@@ -183,19 +182,19 @@ const VIG_BACKLOG_CAP = 240;
 
 /** Bounded normalize-on-read for the lender's book (the frontier/pitborn rule). */
 export function ensureSunBook(state) {
-  if (!isObj(state[SUN_BOOK_KEY])) state[SUN_BOOK_KEY] = freshSunBook();
+  if (!isPlainObject(state[SUN_BOOK_KEY])) state[SUN_BOOK_KEY] = freshSunBook();
   const b = state[SUN_BOOK_KEY];
   b.seq = Math.max(0, intOr(b.seq)); b.deeds = Math.max(0, intOr(b.deeds));
   b.tier = Math.max(0, intOr(b.tier));
-  b.nextShadowAt = num(b.nextShadowAt);
+  b.nextShadowAt = numberOr(b.nextShadowAt);
   // A far-future market clock starves the shade for the rest of the visit —
   // the posted window is never further than period+jitter+ttl out (the same
   // bound the open edge applies), so a bigger gap is not a genuine schedule.
-  if (num(state.simTime) > 0) b.nextShadowAt = Math.min(b.nextShadowAt,
-    num(state.simTime) + SUN_SHADOW.periodS + SUN_SHADOW.jitterS + SUN_SHADOW.ttlS);
+  if (numberOr(state.simTime) > 0) b.nextShadowAt = Math.min(b.nextShadowAt,
+    numberOr(state.simTime) + SUN_SHADOW.periodS + SUN_SHADOW.jitterS + SUN_SHADOW.ttlS);
   b.washNoticeVisit = Math.max(0, intOr(b.washNoticeVisit));
   b.visitLosses = Math.max(0, intOr(b.visitLosses)); b.lossVisitId = intOr(b.lossVisitId);
-  if (!isObj(b.paid)) b.paid = {};
+  if (!isPlainObject(b.paid)) b.paid = {};
   {
     const keys = Object.keys(b.paid);
     if (keys.length > PAID_STAMPS_CAP) for (let i = 0; i <= keys.length - PAID_STAMPS_CAP; i++) delete b.paid[keys[i]];
@@ -213,7 +212,7 @@ export function ensureSunBook(state) {
     const kept = [];
     for (const r of (Array.isArray(b.mirrors) ? b.mirrors : [])) {
       if (kept.length >= SUN_MIRRORS.count) break;
-      if (!isObj(r) || !Number.isInteger(intOr(r.slot, -1)) || intOr(r.slot, -1) < 0
+      if (!isPlainObject(r) || !Number.isInteger(intOr(r.slot, -1)) || intOr(r.slot, -1) < 0
         || intOr(r.slot) >= SUN_MIRRORS.count || (r.state !== 'live' && r.state !== 'lost')) continue;
       const k = `${intOr(r.slot)}:${intOr(r.visitId, 1)}`;
       if (seen.has(k)) continue;
@@ -225,13 +224,13 @@ export function ensureSunBook(state) {
   for (const r of b.mirrors) {
     r.slot = intOr(r.slot); r.entityId = r.entityId == null ? null : intOr(r.entityId, null);
     r.gen = r.gen == null ? null : intOr(r.gen, null); r.visitId = intOr(r.visitId, 1);
-    r.lostAt = num(r.lostAt); r.respawnAt = num(r.respawnAt);
+    r.lostAt = numberOr(r.lostAt); r.respawnAt = numberOr(r.respawnAt);
     // A re-print clock epochs out starves the slot for the whole visit — re-arm
     // it on the authored delay. simTime-aware reads only (same rule as expiresAt).
-    if (num(state.simTime) > 0) r.respawnAt = Math.min(r.respawnAt, num(state.simTime) + SUN_MIRRORS.respawnS);
+    if (numberOr(state.simTime) > 0) r.respawnAt = Math.min(r.respawnAt, numberOr(state.simTime) + SUN_MIRRORS.respawnS);
   }
   b.leases = (Array.isArray(b.leases) ? b.leases : [])
-    .filter(r => isObj(r) && typeof r.id === 'string' && LEASE_STATES.includes(r.state))
+    .filter(r => isPlainObject(r) && typeof r.id === 'string' && LEASE_STATES.includes(r.state))
     .slice(0, 8);
   for (const l of b.leases) {
     l.visitId = intOr(l.visitId, 1); l.costCr = Math.max(0, intOr(l.costCr));
@@ -240,19 +239,19 @@ export function ensureSunBook(state) {
     l.beatsTotal = Math.min(SUN_LEASES.beats, Math.max(0, intOr(l.beatsTotal)));
     l.beatsPaid = Math.min(l.beatsTotal, Math.max(0, intOr(l.beatsPaid)));
     l.beatsMissed = Math.min(Math.max(0, l.beatsTotal - l.beatsPaid), Math.max(0, intOr(l.beatsMissed)));
-    l.nextBeatAt = num(l.nextBeatAt);
+    l.nextBeatAt = numberOr(l.nextBeatAt);
     // A far-future beat clock squats an open slot forever without ever paying or
     // lapsing — re-arm it at the authored cadence; a genuine nextBeatAt is never
     // more than beatEveryS ahead of the read clock.
-    if (num(state.simTime) > 0) l.nextBeatAt = Math.min(l.nextBeatAt, num(state.simTime) + SUN_LEASES.beatEveryS);
-    l.openedAt = num(l.openedAt);
+    if (numberOr(state.simTime) > 0) l.nextBeatAt = Math.min(l.nextBeatAt, numberOr(state.simTime) + SUN_LEASES.beatEveryS);
+    l.openedAt = numberOr(l.openedAt);
     // A paper row whose beats are all spent is terminal; left 'open' with a
     // future beat clock it would squat a maxOpen slot forever.
     if (l.state === 'open' && l.beatsPaid + l.beatsMissed >= l.beatsTotal)
       l.state = l.beatsPaid >= l.beatsTotal ? 'filled' : 'closed';
   }
   b.shadowLots = (Array.isArray(b.shadowLots) ? b.shadowLots : [])
-    .filter(r => isObj(r) && typeof r.id === 'string' && typeof r.commodityId === 'string'
+    .filter(r => isPlainObject(r) && typeof r.id === 'string' && typeof r.commodityId === 'string'
       && LOT_STATES.includes(r.state))
     .slice(0, 12);
   for (const l of b.shadowLots) {
@@ -263,35 +262,35 @@ export function ensureSunBook(state) {
     l.gotQty = Math.max(0, intOr(l.gotQty));
     l.premiumCr = Math.min(SUN_SHADOW.premiumMaxCr, Math.max(SUN_SHADOW.premiumMinCr,
       intOr(l.premiumCr, SUN_SHADOW.premiumMinCr)));
-    l.postedAt = num(l.postedAt);
+    l.postedAt = numberOr(l.postedAt);
     // expiresAt is authored as postedAt + ttl — heal overshoot against that
     // relation first (self-contained, safe on a restore envelope that carries
     // no simTime), then against the read clock so a far-future expiry cannot
     // squat the single open-lot slot forever.
-    l.expiresAt = Math.min(num(l.expiresAt), num(l.postedAt) + SUN_SHADOW.ttlS);
-    if (num(state.simTime) > 0) l.expiresAt = Math.min(l.expiresAt, num(state.simTime) + SUN_SHADOW.ttlS);
+    l.expiresAt = Math.min(numberOr(l.expiresAt), numberOr(l.postedAt) + SUN_SHADOW.ttlS);
+    if (numberOr(state.simTime) > 0) l.expiresAt = Math.min(l.expiresAt, numberOr(state.simTime) + SUN_SHADOW.ttlS);
   }
-  if (b.debt != null && !(isObj(b.debt) && typeof b.debt.id === 'string')) b.debt = null;
+  if (b.debt != null && !(isPlainObject(b.debt) && typeof b.debt.id === 'string')) b.debt = null;
   if (b.debt) {
     const d = b.debt;
     d.postedVisitId = intOr(d.postedVisitId, 1); d.cause = str(d.cause, 'ledger');
     d.principal = Math.max(0, intOr(d.principal)); d.balance = Math.max(0, intOr(d.balance));
-    d.postedAt = num(d.postedAt); d.vigApplied = Math.max(0, intOr(d.vigApplied));
+    d.postedAt = numberOr(d.postedAt); d.vigApplied = Math.max(0, intOr(d.vigApplied));
     if (d.state !== 'open' && d.state !== 'settled') d.state = 'open';
     if (d.state === 'open' && d.balance <= 0) { d.state = 'settled'; d.settledHow = 'normalized'; }
     const maxBacklog = (d.vigApplied + VIG_BACKLOG_CAP) * SUN_DEBT.vigPeriodS;
-    if (d.state === 'open' && d.postedAt < num(state.simTime) - maxBacklog)
-      d.postedAt = num(state.simTime) - maxBacklog;
+    if (d.state === 'open' && d.postedAt < numberOr(state.simTime) - maxBacklog)
+      d.postedAt = numberOr(state.simTime) - maxBacklog;
   }
   b.collectors = (Array.isArray(b.collectors) ? b.collectors : [])
-    .filter(r => isObj(r) && r.entityId != null && Number.isFinite(Number(r.entityId))
+    .filter(r => isPlainObject(r) && r.entityId != null && Number.isFinite(Number(r.entityId))
       && typeof r.debtId === 'string')
     .slice(0, SUN_COLLECTORS.max);
   for (const r of b.collectors) {
     r.entityId = intOr(r.entityId, null);
     r.gen = r.gen == null ? null : intOr(r.gen, null);
   }
-  if (b.charter != null && !(isObj(b.charter) && typeof b.charter.id === 'string'
+  if (b.charter != null && !(isPlainObject(b.charter) && typeof b.charter.id === 'string'
     && CHARTER_KINDS.includes(b.charter.kind) && CHARTER_STATES.includes(b.charter.state))) b.charter = null;
   if (b.charter) {
     const ch = b.charter;
@@ -312,7 +311,7 @@ export function ensureSunBook(state) {
     }
     ch.gotQty = Math.max(0, intOr(ch.gotQty));
     ch.podId = ch.podId == null ? null : intOr(ch.podId, null); ch.podGen = ch.podGen == null ? null : intOr(ch.podGen, null);
-    ch.postedAt = num(ch.postedAt); ch.acceptedAt = num(ch.acceptedAt, null);
+    ch.postedAt = numberOr(ch.postedAt); ch.acceptedAt = numberOr(ch.acceptedAt, null);
   }
   delete b.records; delete b.stats; // an old save's ledger strip and tallies, never shown anywhere
   return b;
@@ -400,8 +399,8 @@ export const borrowedSun = {
     // Static records intentionally have no dynamic post-solve telemetry. Their actual fixed
     // native pose, current solved owner tick and source revision are the authority.
     const anchor = this._pos(), k = rec.kinematics, frame = n._frameOrigin || { x: 0, z: 0 };
-    if (!k || distance({ x: k.x + frame.x, z: k.z + frame.z }, anchor) > .05
-      || distance(entity.pos, anchor) > .01 || Math.abs(k.yaw) > .001) return null;
+    if (!k || distXZ({ x: k.x + frame.x, z: k.z + frame.z }, anchor) > .05
+      || distXZ(entity.pos, anchor) > .01 || Math.abs(k.yaw) > .001) return null;
     return rec;
   },
   _player() { const p = this.state.entities.get(this.state.playerId); return p?.alive && p.hull > 0 ? p : null; },
@@ -420,12 +419,12 @@ export const borrowedSun = {
     return this.state.entityList.some(e => e !== entity && e.alive && e.physicsBody !== false
       && e.physicsBody?.dynamic !== false && SUN_BODY_TYPES.includes(e.type)
       && e.data?.persistenceOwner !== C.owner
-      && distance(e.pos, entity.pos) < C.radius + Math.max(0, e.radius || 0) + 30);
+      && distXZ(e.pos, entity.pos) < C.radius + Math.max(0, e.radius || 0) + 30);
   },
   _clearBerth() {
     const pos = this._pos();
     return !this.state.entityList.some(e => e.alive && e.collides !== false && e.physicsBody !== false
-      && distance(e.pos, pos) < C.radius + Math.max(0, e.radius || 0) + 30);
+      && distXZ(e.pos, pos) < C.radius + Math.max(0, e.radius || 0) + 30);
   },
   _materialize() {
     if (this._row.lost || this._row.phase === 'transit' || this._restoring
@@ -516,7 +515,7 @@ export const borrowedSun = {
       canAcceptCharter: this._bookOpen() && this._hailing() && !hold
         && book.charter?.visitId === r.visitId && book.charter.state === 'posted',
       canSettleDebt: this._hailing() && book.debt?.state === 'open'
-        && num(this.state.player?.credits) >= num(book.debt.balance),
+        && numberOr(this.state.player?.credits) >= numberOr(book.debt.balance),
     };
     const status = hold ? 'LEDGER HOLD'
       : r.phase === 'close_pending' ? 'FINISHING CURRENT VISITS'
@@ -535,7 +534,7 @@ export const borrowedSun = {
   berthDesk(state) {
     const { ledger, visitId } = this.readout();
     if (!visitId || this._row.lost) return null;
-    const credits = num(state.player && state.player.credits);
+    const credits = numberOr(state.player && state.player.credits);
     const line = sunTierFor(this._book().deeds).line;
     if (ledger.hold) {
       const cr = ledger.debt.balance;
@@ -557,7 +556,7 @@ export const borrowedSun = {
   offer() {
     const e = this._find(), p = this._player();
     if (!this._adventureContextAllowed() || this._restoring || this.state.mode !== 'flight' || !p || !e
-      || this.state.player.targetId !== e.id || distance(p.pos, e.pos) > C.hailRange) return false;
+      || this.state.player.targetId !== e.id || distXZ(p.pos, e.pos) > C.hailRange) return false;
     this.bus.emit('borrowedSun:offer', this.readout()); return true;
   },
   plotBerth() {
@@ -588,23 +587,23 @@ export const borrowedSun = {
     if (!this._adventureContextAllowed()) return false;
     const p = this._player(), e = this._find();
     if (!p || !e) return false;
-    return this._docked() || distance(p.pos, e.pos) <= C.hailRange;
+    return this._docked() || distXZ(p.pos, e.pos) <= C.hailRange;
   },
   _grant(state, amount, reason) {
-    const n = Math.round(num(amount));
+    const n = Math.round(numberOr(amount));
     if (!Number.isSafeInteger(n) || n <= 0) return;
     this.bus.emit('economy:grantCredits', { amount: n, reason });
   },
   _rep(state, delta, reason) {
-    const d = num(delta);
+    const d = numberOr(delta);
     if (!Number.isFinite(d) || d === 0) return;
     this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
   },
   /** Once-only stamp for money/rep side-effects keyed by a content id. Latch before emit. */
   _paidOnce(b, key) {
-    if (!isObj(b.paid)) b.paid = {};
+    if (!isPlainObject(b.paid)) b.paid = {};
     if (b.paid[key] != null) return false;
-    b.paid[key] = num(this.state && this.state.simTime);
+    b.paid[key] = numberOr(this.state && this.state.simTime);
     const keys = Object.keys(b.paid);
     for (let i = 0; i <= keys.length - PAID_STAMPS_CAP; i++) delete b.paid[keys[i]];
     return true;
@@ -629,7 +628,7 @@ export const borrowedSun = {
    *  NXB-009 envelope — the charge only lands if the sole writer validates the balance. */
   _chargeExact(state, amount, reason, commit) {
     const charge = { amount: Math.round(amount), reason, requireFull: true,
-      expectedCredits: Math.max(0, Math.round(num(state.player?.credits))), commit };
+      expectedCredits: Math.max(0, Math.round(numberOr(state.player?.credits))), commit };
     this.bus.emit('economy:chargeCredits', charge);
     return charge.result === true;
   },
@@ -642,8 +641,8 @@ export const borrowedSun = {
       // A far-future clock in a hand-cut book would starve the market across
       // every visit — the posted window is never further than period+jitter+ttl
       // out, so a bigger gap is not a genuine schedule and the visit reseeds.
-      || b.nextShadowAt > num(state.simTime) + SUN_SHADOW.periodS + SUN_SHADOW.jitterS + SUN_SHADOW.ttlS)
-      b.nextShadowAt = num(state.simTime) + SUN_SHADOW.firstLotS + frac('sun-shadow-first', this._row.visitId) * SUN_SHADOW.jitterS;
+      || b.nextShadowAt > numberOr(state.simTime) + SUN_SHADOW.periodS + SUN_SHADOW.jitterS + SUN_SHADOW.ttlS)
+      b.nextShadowAt = numberOr(state.simTime) + SUN_SHADOW.firstLotS + frac('sun-shadow-first', this._row.visitId) * SUN_SHADOW.jitterS;
     } else if (phase === 'fold' || phase === 'transit' || phase === 'lost') {
       this._resolveCharter(state, phase === 'fold' || phase === 'transit' ? 'visit_end' : 'carrier_lost');
       this._closeLeasesForVisit(state, phase === 'lost' ? 'void' : 'curtailed');
@@ -659,7 +658,7 @@ export const borrowedSun = {
   _ringRadius() { return C.radius + SUN_MIRRORS.ringGap; },
   _mirrorAngle(visitId, slot, at) {
     const base = frac('sun-ring', visitId) * TAU + (slot / SUN_MIRRORS.count) * TAU;
-    return base + num(at) * SUN_MIRRORS.precessRadPerS;
+    return base + numberOr(at) * SUN_MIRRORS.precessRadPerS;
   },
   /** The live body behind a mirror row — id + generation + tag, or it is not the sail. */
   _mirrorEnt(row) {
@@ -704,14 +703,14 @@ export const borrowedSun = {
       const live = this._mirrorEnt(row);
       if (row.state === 'live' && !live) {
         // No bound body: spawn one — unless the sail was just broken and is re-printing.
-        if (row.entityId == null || num(state.simTime) >= num(row.respawnAt)) {
+        if (row.entityId == null || numberOr(state.simTime) >= numberOr(row.respawnAt)) {
           const e = this._spawnMirror(state, carrier, row);
           if (!e) continue;
           // Latch the binding before the announce — a listener that kills the
           // sail inside its own sailDeployed emit files on the row, not a corpse.
           row.entityId = e.id; row.gen = e.occupantGeneration ?? null;
         }
-      } else if (row.state === 'lost' && num(state.simTime) >= num(row.respawnAt)) {
+      } else if (row.state === 'lost' && numberOr(state.simTime) >= numberOr(row.respawnAt)) {
         row.state = 'live'; row.entityId = null; row.gen = null;
       }
       const e = this._mirrorEnt(row);
@@ -749,17 +748,17 @@ export const borrowedSun = {
   /** The sail-ring wash: crossing the band takes a solar-wind shove. Physics
    *  enters ONLY through queuePhysicsImpulse, throttled per ship per beat. */
   _tickWash(state, carrier) {
-    const b = this._book(), ringR = this._ringRadius(), now = num(state.simTime);
+    const b = this._book(), ringR = this._ringRadius(), now = numberOr(state.simTime);
     const liveMirrors = b.mirrors.filter(m => m.state === 'live' && this._mirrorEnt(m));
     if (!liveMirrors.length) return;
     for (const e of state.entityList) {
       if (!e || e.alive === false || e === carrier || e.data?.sunMirror === true) continue;
       if (!SUN_BODY_TYPES.includes(e.type)) continue;
-      const d = distance(e.pos, carrier.pos);
+      const d = distXZ(e.pos, carrier.pos);
       if (Math.abs(d - ringR) > SUN_MIRRORS.washPad + Math.max(0, e.radius || 0)) continue;
-      if (now - num(e.data?.sunWashAt, -Infinity) < SUN_MIRRORS.washBeatS) continue;
+      if (now - numberOr(e.data?.sunWashAt, -Infinity) < SUN_MIRRORS.washBeatS) continue;
       const dx = e.pos.x - carrier.pos.x, dz = e.pos.z - carrier.pos.z;
-      const len = Math.hypot(dx, dz) || 1, mass = Math.max(1, num(e.mass, 1));
+      const len = Math.hypot(dx, dz) || 1, mass = Math.max(1, numberOr(e.mass, 1));
       const impulse = { x: (dx / len) * SUN_MIRRORS.washPushSpeed * mass,
         z: (dz / len) * SUN_MIRRORS.washPushSpeed * mass };
       (e.data || (e.data = {})).sunWashAt = now; // throttle stamp rides the body
@@ -797,17 +796,17 @@ export const borrowedSun = {
         pos: { x: pos.x, z: pos.z },
         vel: { x: Math.cos(a) * SUN_MIRRORS.shardSpeed, z: Math.sin(a) * SUN_MIRRORS.shardSpeed },
         radius: 4, mass: 6, hull: 10, hullMax: 10, collides: true,
-        data: { sunGlass: { visitId: this._row.visitId, expiresAt: num(state.simTime) + SUN_MIRRORS.shardTtlS },
+        data: { sunGlass: { visitId: this._row.visitId, expiresAt: numberOr(state.simTime) + SUN_MIRRORS.shardTtlS },
           persistenceOwner: C.owner, name: 'Mirror glass', scanLabel: 'Broken reflector glass — avoid' },
       });
     }
   },
   _tickGlass(state) {
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
     for (const e of state.entityList) {
       const g = e && e.data && e.data.sunGlass;
       if (!g || e.alive === false) continue;
-      if (now >= num(g.expiresAt)) this.helpers.removeEntity(e.id, { reason: 'sun_glass_swept' });
+      if (now >= numberOr(g.expiresAt)) this.helpers.removeEntity(e.id, { reason: 'sun_glass_swept' });
     }
   },
 
@@ -822,7 +821,7 @@ export const borrowedSun = {
     const cost = SUN_LEASES.costCr;
     const lease = { id: `ls:${this._row.visitId}:${b.seq++}`, visitId: this._row.visitId, costCr: cost,
       beatsTotal: SUN_LEASES.beats, beatsPaid: 0, beatsMissed: 0,
-      nextBeatAt: num(state.simTime) + SUN_LEASES.beatEveryS, state: 'open', openedAt: num(state.simTime) };
+      nextBeatAt: numberOr(state.simTime) + SUN_LEASES.beatEveryS, state: 'open', openedAt: numberOr(state.simTime) };
     // Latch before emit: the row exists only if the exact charge lands.
     if (!this._chargeExact(state, cost, `sun_lease:${lease.id}`, () => { b.leases.push(lease); return true; })) return null;
     this._rep(state, SUN_LEASES.repBought, 'sun_lease_bought');
@@ -833,19 +832,19 @@ export const borrowedSun = {
     const b = this._book();
     const open = b.leases.filter(l => l.state === 'open');
     if (!open.length) return;
-    const p = this._player(), now = num(state.simTime);
+    const p = this._player(), now = numberOr(state.simTime);
     const held = this._bookHold();
     // The light is out while the sails are: 'open' and the close_pending finish
     // both collect; beats stop only when the array folds.
     const collecting = (this._row.phase === 'open' || this._row.phase === 'close_pending')
-      && carrier && p && distance(p.pos, carrier.pos) <= SUN_LEASES.collectRadius;
+      && carrier && p && distXZ(p.pos, carrier.pos) <= SUN_LEASES.collectRadius;
     for (const l of open) {
       if (l.visitId !== this._row.visitId) { this._closeLease(state, l, 'void'); continue; }
       // The ledger holds the paper: a due beat is pinned to now so the grace
       // clock never runs while the book is held — beats wait, they do not burn.
-      if (held) { if (now >= num(l.nextBeatAt)) l.nextBeatAt = now; continue; }
-      while (l.state === 'open' && now >= num(l.nextBeatAt)) {
-        if (now >= num(l.nextBeatAt) + SUN_LEASES.missGraceS) {
+      if (held) { if (now >= numberOr(l.nextBeatAt)) l.nextBeatAt = now; continue; }
+      while (l.state === 'open' && now >= numberOr(l.nextBeatAt)) {
+        if (now >= numberOr(l.nextBeatAt) + SUN_LEASES.missGraceS) {
           l.beatsMissed += 1; // overdue past grace — light uncollected is light spent
         } else if (collecting) {
           l.beatsPaid += 1;
@@ -853,7 +852,7 @@ export const borrowedSun = {
           // The beat counter IS the latch: stamped before the grant emits.
           this._grant(state, pay, `sun_lease:${l.id}:${l.beatsPaid}`);
         } else break; // due, inside grace, out of the light — the beat waits
-        l.nextBeatAt = num(l.nextBeatAt) + SUN_LEASES.beatEveryS;
+        l.nextBeatAt = numberOr(l.nextBeatAt) + SUN_LEASES.beatEveryS;
         if (l.beatsPaid + l.beatsMissed >= l.beatsTotal) {
           this._closeLease(state, l, l.beatsPaid >= l.beatsTotal ? 'filled' : 'closed');
           break;
@@ -864,7 +863,7 @@ export const borrowedSun = {
   _closeLease(state, l, how) {
     if (l.state !== 'open') return;
     const b = this._book();
-    l.state = how; l.closedAt = num(state.simTime);
+    l.state = how; l.closedAt = numberOr(state.simTime);
     let rebate = 0;
     if (how === 'curtailed') {
       const remaining = Math.max(0, l.beatsTotal - l.beatsPaid - l.beatsMissed);
@@ -882,7 +881,7 @@ export const borrowedSun = {
         if (applied > 0) {
           d.balance -= applied;
           if (d.balance <= 0) {
-            d.state = 'settled'; d.settledHow = 'net'; d.settledAt = num(state.simTime); // latch before emits
+            d.state = 'settled'; d.settledHow = 'net'; d.settledAt = numberOr(state.simTime); // latch before emits
             this._rep(state, SUN_DEBT.repSettled, 'sun_debt_settled');
             this._deed(state, 'debt', d.id);
             this._retireCollectors(state, 'settled');
@@ -910,8 +909,8 @@ export const borrowedSun = {
   // ── Shadow market: the dark side buys what the light can't grow ──────────────
 
   _tickShadows(state, carrier) {
-    const b = this._book(), now = num(state.simTime);
-    if (this._row.phase === 'open' && carrier && now >= num(b.nextShadowAt)) {
+    const b = this._book(), now = numberOr(state.simTime);
+    if (this._row.phase === 'open' && carrier && now >= numberOr(b.nextShadowAt)) {
       b.nextShadowAt = now + SUN_SHADOW.periodS + frac('sun-shadow-gap', this._row.visitId, b.seq) * SUN_SHADOW.jitterS;
       if (!b.shadowLots.some(l => l.state === 'open')) this._postShadowLot(state);
     }
@@ -919,7 +918,7 @@ export const borrowedSun = {
       if (lot.state !== 'open') continue;
       // A lot outlives its visit only in a hand-cut book — it lapses like any
       // other shade that moved on, instead of squatting the open-lot slot.
-      if (lot.visitId !== this._row.visitId || now >= num(lot.expiresAt)) {
+      if (lot.visitId !== this._row.visitId || now >= numberOr(lot.expiresAt)) {
         lot.state = 'lapsed'; lot.closedAt = now;
       }
     }
@@ -933,8 +932,8 @@ export const borrowedSun = {
     const premiumCr = SUN_SHADOW.premiumMinCr + hash32('sun-lot-pay', this._row.visitId, seq)
       % (SUN_SHADOW.premiumMaxCr - SUN_SHADOW.premiumMinCr + 1);
     const lot = { id: `lot:${this._row.visitId}:${seq}`, visitId: this._row.visitId, commodityId,
-      wantQty, gotQty: 0, premiumCr, postedAt: num(state.simTime),
-      expiresAt: num(state.simTime) + SUN_SHADOW.ttlS, state: 'open' };
+      wantQty, gotQty: 0, premiumCr, postedAt: numberOr(state.simTime),
+      expiresAt: numberOr(state.simTime) + SUN_SHADOW.ttlS, state: 'open' };
     b.shadowLots.push(lot);
     this._log(state, `The shade is buying — ${wantQty}u ${COMMODITY_NAME_BY_ID.get(commodityId) || commodityId}, +${premiumCr} cr a unit over the quote. Sell across the counter.`);
     return lot;
@@ -952,7 +951,7 @@ export const borrowedSun = {
     const kind = CHARTER_KINDS[hash32('sun-charter', visitId) % CHARTER_KINDS.length];
     const ch = { id: `ch:${visitId}:${seq}`, visitId, kind, commodityId: null,
       wantQty: 0, gotQty: 0, podId: null, podGen: null,
-      payCr: 0, rep: 0, postedAt: num(state.simTime), acceptedAt: null, state: 'posted' };
+      payCr: 0, rep: 0, postedAt: numberOr(state.simTime), acceptedAt: null, state: 'posted' };
     if (kind === 'light_tithe') {
       ch.commodityId = SHADOW_POOL[hash32('sun-tithe-kind', visitId, seq) % SHADOW_POOL.length];
       ch.wantQty = SUN_CHARTERS.titheQtyMin
@@ -979,7 +978,7 @@ export const borrowedSun = {
     // The ledger writes no new business while a note is open — same hold the
     // counter applies to fresh leases and the shadow market's premium.
     if (!this._bookOpen() || !this._hailing() || this._bookHold()) return false;
-    ch.state = 'active'; ch.acceptedAt = num(state.simTime); // latch before emits
+    ch.state = 'active'; ch.acceptedAt = numberOr(state.simTime); // latch before emits
     this._log(state, `${this._charterLine(ch)}. Accepted.`);
     if (ch.kind === 'last_light') this._spawnFreightPod(state, ch);
     return true;
@@ -1028,8 +1027,8 @@ export const borrowedSun = {
     if (!pod && ch.podId != null) { ch.podId = null; ch.podGen = null; }
     if (!pod) { this._spawnFreightPod(state, ch); pod = this._podEnt(ch); }
     if (!pod) return;
-    const reach = SUN_CHARTERS.freightRadius + num(carrier.radius, C.radius);
-    if (distance(pod.pos, carrier.pos) <= reach && this._playerHandled(pod))
+    const reach = SUN_CHARTERS.freightRadius + numberOr(carrier.radius, C.radius);
+    if (distXZ(pod.pos, carrier.pos) <= reach && this._playerHandled(pod))
       this._keepCharter(state, 'delivered');
   },
   _resolveCharter(state, cause) {
@@ -1049,7 +1048,7 @@ export const borrowedSun = {
     // does not burn (the same hold the tithe charter reads through _fillTrade).
     if (this._bookHold()) return;
     if (!this._paidOnce(b, `charter:${ch.id}`)) return;
-    ch.state = 'done'; ch.how = how; ch.closedAt = num(state.simTime); // latch before emits
+    ch.state = 'done'; ch.how = how; ch.closedAt = numberOr(state.simTime); // latch before emits
     if (ch.podId != null) {
       const pod = this._podEnt(ch);
       if (pod) { pod.data.sunFreight = null; this.helpers.removeEntity(pod.id, { reason: 'sun_freight_aboard' }); }
@@ -1065,7 +1064,7 @@ export const borrowedSun = {
     const b = this._book(), ch = b.charter;
     if (!ch || ch.state === 'done' || ch.state === 'void') return;
     const accepted = ch.state === 'active';
-    ch.state = 'void'; ch.cause = cause; ch.closedAt = num(state.simTime);
+    ch.state = 'void'; ch.cause = cause; ch.closedAt = numberOr(state.simTime);
     if (ch.podId != null) {
       const pod = this._podEnt(ch);
       if (pod) { pod.data.sunFreight = null; this.helpers.removeEntity(pod.id, { reason: 'sun_freight_voided' }); }
@@ -1078,13 +1077,13 @@ export const borrowedSun = {
 
   _postDebt(state, amountCr, cause) {
     const b = this._book();
-    const amount = Math.max(1, Math.round(num(amountCr)));
+    const amount = Math.max(1, Math.round(numberOr(amountCr)));
     if (b.debt && b.debt.state === 'open') {
       b.debt.balance += amount;
       b.debt.cause = 'multiple';
     } else {
       b.debt = { id: `debt:${b.seq++}`, postedVisitId: this._row.visitId, cause,
-        principal: amount, balance: amount, postedAt: num(state.simTime), vigApplied: 0, state: 'open' };
+        principal: amount, balance: amount, postedAt: numberOr(state.simTime), vigApplied: 0, state: 'open' };
     }
     const d = b.debt;
     this._log(state, `The ledger opens — ${d.balance} cr against your name. Service holds until the book balances.`);
@@ -1096,7 +1095,7 @@ export const borrowedSun = {
     if (!d || d.state !== 'open' || this._restoring || !this._hailing()) return 0;
     const due = d.balance;
     if (!this._chargeExact(state, due, `sun_debt:${d.id}`, () => true)) return 0;
-    d.state = 'settled'; d.settledHow = 'paid'; d.settledAt = num(state.simTime); // latch before emits
+    d.state = 'settled'; d.settledHow = 'paid'; d.settledAt = numberOr(state.simTime); // latch before emits
     this._rep(state, SUN_DEBT.repSettled, 'sun_debt_settled');
     this._deed(state, 'debt', d.id);
     this._log(state, `The book balances. The light forgives; the ledger does not forget.`);
@@ -1105,9 +1104,9 @@ export const borrowedSun = {
   _tickDebt(state, carrier) {
     const b = this._book(), d = b.debt;
     if (!d || d.state !== 'open') { this._retireCollectors(state); return; }
-    const now = num(state.simTime);
+    const now = numberOr(state.simTime);
     // Vig: one growth per crossed period — recomputed from the clock, never twice.
-    const periods = Math.floor((now - num(d.postedAt)) / SUN_DEBT.vigPeriodS);
+    const periods = Math.floor((now - numberOr(d.postedAt)) / SUN_DEBT.vigPeriodS);
     while (d.vigApplied < periods && d.state === 'open') {
       d.vigApplied += 1;
       const vig = Math.ceil(d.principal * SUN_DEBT.vigFrac);
@@ -1155,7 +1154,7 @@ export const borrowedSun = {
       b.collectors.push({ entityId: e.id, gen: e.occupantGeneration ?? null, debtId: d.id });
       this._log(state, 'A hull detaches from the array — the ledger sends a collector.');
     }
-    const p = this._player(), now = num(state.simTime);
+    const p = this._player(), now = numberOr(state.simTime);
     for (const row of [...b.collectors]) {
       if (d.state !== 'open') return; // a re-entrant settle inside the charge ends the levy
       const e = state.entities.get(row.entityId);
@@ -1165,15 +1164,15 @@ export const borrowedSun = {
       const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z;
       const dist = Math.hypot(dx, dz) || 1;
       const want = Math.min(SUN_COLLECTORS.speed, dist * SUN_COLLECTORS.steerGain);
-      const dvx = (dx / dist) * want - num(e.vel?.x), dvz = (dz / dist) * want - num(e.vel?.z);
-      const mass = Math.max(1, num(e.mass, 1));
+      const dvx = (dx / dist) * want - numberOr(e.vel?.x), dvz = (dz / dist) * want - numberOr(e.vel?.z);
+      const mass = Math.max(1, numberOr(e.mass, 1));
       queuePhysicsImpulse(e, { x: dvx * mass, z: dvz * mass },
         { tick: state.tick, provenance: 'borrowed_sun_collector' });
       if (dist > SUN_COLLECTORS.collectR) continue;
-      if (now - num(e.data?.sunLevyAt, -Infinity) < SUN_COLLECTORS.collectBeatS) continue;
+      if (now - numberOr(e.data?.sunLevyAt, -Infinity) < SUN_COLLECTORS.collectBeatS) continue;
       const levy = Math.min(d.balance, Math.max(SUN_COLLECTORS.levyMinCr,
         Math.ceil(d.balance * SUN_COLLECTORS.levyFrac)), SUN_COLLECTORS.levyMaxCr,
-        Math.max(0, Math.round(num(state.player?.credits))));
+        Math.max(0, Math.round(numberOr(state.player?.credits))));
       if (!(levy > 0)) continue; // an empty hold pays no levy — the note stays open
       (e.data || (e.data = {})).sunLevyAt = now; // the beat throttle rides the body, like the wash
       // Latch before emit: the note reads the levy the moment it is taken, so a
@@ -1250,7 +1249,7 @@ export const borrowedSun = {
   _closeShadowForVisit(state, how) {
     for (const lot of this._book().shadowLots) {
       if (lot.state !== 'open') continue;
-      lot.state = how; lot.closedAt = num(state.simTime);
+      lot.state = how; lot.closedAt = numberOr(state.simTime);
     }
   },
   /** Real receipts fill the book — shadow lots and the tithe charter. The
@@ -1260,14 +1259,14 @@ export const borrowedSun = {
     if (p.side !== 'sell' || this._bookHold()) return;
     const key = `rcpt:${String(p.receiptId)}`;
     if (!this._paidOnce(b, key)) return;
-    const qty = Math.max(0, Math.floor(num(p.qty)));
+    const qty = Math.max(0, Math.floor(numberOr(p.qty)));
     if (!(qty > 0)) return;
     for (const lot of b.shadowLots) {
       if (lot.state !== 'open' || lot.visitId !== this._row.visitId
         || lot.commodityId !== p.commodityId) continue;
       lot.gotQty += qty;
       if (lot.gotQty >= lot.wantQty) {
-        lot.state = 'filled'; lot.closedAt = num(state.simTime);
+        lot.state = 'filled'; lot.closedAt = numberOr(state.simTime);
         const pay = Math.round(lot.wantQty * lot.premiumCr * this._tierMult(b));
         this._grant(state, pay, `sun_shadow:${lot.id}`);
         this._rep(state, SUN_SHADOW.repFill, 'sun_shadow_filled');
@@ -1308,8 +1307,8 @@ export const borrowedSun = {
           && m.visitId === vd.sunMirrorVisit && m.slot === vd.sunMirrorSlot)
       : null;
     if (row && row.state === 'live') {
-      row.state = 'lost'; row.lostAt = num(state.simTime);
-      row.respawnAt = num(state.simTime) + SUN_MIRRORS.respawnS;
+      row.state = 'lost'; row.lostAt = numberOr(state.simTime);
+      row.respawnAt = numberOr(state.simTime) + SUN_MIRRORS.respawnS;
       if (b.lossVisitId !== this._row.visitId) { b.lossVisitId = this._row.visitId; b.visitLosses = 0; }
       b.visitLosses += 1;
       this._spawnGlass(state, { x: victim.pos.x, z: victim.pos.z });

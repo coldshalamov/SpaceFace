@@ -32,6 +32,7 @@
 import { ORBIT_ON_LINE_ACCEL_MULT, orbitDriveHeadroom } from './orbitAssist.js';
 import { channelAuthorityIsFull } from './driveAuthority.js';
 import { DRIVE_FAMILIES, normalizeProfile } from './propulsionCatalog.js';
+import { clampNumber, finite, positive } from '../math.js';
 
 export const PROPULSION_RUNTIME_SCHEMA_VERSION = 1;
 export const FLIGHT_ASSIST_MODES = Object.freeze(['assisted', 'drift', 'newtonian']);
@@ -199,7 +200,7 @@ const SAMPLE_LAYOUT = Symbol('propulsion telemetry layout');
 function channelScale(channel) {
   const authority = stepAuthority;
   if (!authority) return 1;
-  return clamp(finite(authority[channel], 1), 0, 1);
+  return clampNumber(finite(authority[channel], 1), 0, 1);
 }
 
 function scaleTranslationLimits(limits) {
@@ -249,7 +250,7 @@ function reactionPreset(profile) {
 }
 
 function runDrive(dt, body, input, profile, source, environment, authority, out, maneuverOwned, preset) {
-  dt = clamp(finite(dt, 0), 0, 0.25);
+  dt = clampNumber(finite(dt, 0), 0, 0.25);
   if (!preset) profile = normalizeProfile(profile);
   stepAuthority = channelAuthorityIsFull(authority) ? null : authority;
   stepResult = out;
@@ -304,7 +305,7 @@ export function previewCounterThrust(bodyLike, profileLike, assistMode = 'assist
     assistMode: mode,
   }, profile, true);
   const world = localToWorld(assist.local, axes);
-  return scale2(world, clamp(finite(scale, 1), 0, 1), world);
+  return scale2(world, clampNumber(finite(scale, 1), 0, 1), world);
 }
 
 /**
@@ -434,7 +435,7 @@ function advanceTravelDrive(drive, profile, baseCap, forwardSpeed, dt, out = nul
     const seed = drive.cap > 0 ? drive.cap : Math.max(baseCap, finite(forwardSpeed, 0));
     const from = Math.min(Math.max(seed, baseCap), ceiling);
     const span = Math.max(EPS, ceiling - Math.min(baseCap, ceiling));
-    const remaining = clamp((ceiling - from) / span, 0, 1);
+    const remaining = clampNumber((ceiling - from) / span, 0, 1);
     const nominal = drive.rampRate > 0 ? drive.rampRate : ceiling / TRAVEL_RAMP_FULL_S;
     const rate = nominal * drive.rampMult * (TRAVEL_RAMP_TAPER_FLOOR + (1 - TRAVEL_RAMP_TAPER_FLOOR) * remaining);
     const cap = Math.min(ceiling, from + rate * step);
@@ -495,8 +496,8 @@ function stepRendezvous(body, input, profile, environment, dt, preset) {
     limits = reactionLimits(reaction, 1);
   }
   const local = _localClampScratch;
-  local.forward = clamp(forwardError * 1.8, -limits.reverse, limits.forward);
-  local.lateral = clamp(lateralError * 1.8, -limits.strafe, limits.strafe);
+  local.forward = clampNumber(forwardError * 1.8, -limits.reverse, limits.forward);
+  local.lateral = clampNumber(lateralError * 1.8, -limits.strafe, limits.strafe);
   const environmental = environmentalDragAcceleration(body, environment, stepResult.telemetry.environmentalAcceleration);
   localToWorld(local, axes, _worldVecScratch);
   add2(_worldVecScratch, environmental, _accelVecScratch);
@@ -580,8 +581,8 @@ function stepReaction(hull, input, profile, environment, dt, preset) {
   const assist = reactionAssistAcceleration(body, input, profile, false,
     input.brake || boostMult === 1 ? controlLimits : full?.cruise);
   const combined = _reactionCombined;
-  combined.forward = clamp(finite(manualLocal.forward + assist.local.forward, 0), -controlLimits.reverse, controlLimits.forward);
-  combined.lateral = clamp(finite(manualLocal.lateral + assist.local.lateral, 0), -controlLimits.strafe, controlLimits.strafe);
+  combined.forward = clampNumber(finite(manualLocal.forward + assist.local.forward, 0), -controlLimits.reverse, controlLimits.forward);
+  combined.lateral = clampNumber(finite(manualLocal.lateral + assist.local.lateral, 0), -controlLimits.strafe, controlLimits.strafe);
 
   const accel = localToWorld(combined, axes, _reactionAcceleration);
   if (orbit) {
@@ -596,8 +597,8 @@ function stepReaction(hull, input, profile, environment, dt, preset) {
     const alignment = Math.max(0, Math.cos(orbit.headingError));
     const thrust = drive * alignment;
     const tangent = orbit.tangent;
-    const outward = clamp(-orbit.radialSpeed * .8, -limits.strafe, limits.strafe);
-    const lateral = clamp(manualLocal.lateral - orbit.direction * outward, -limits.strafe, limits.strafe);
+    const outward = clampNumber(-orbit.radialSpeed * .8, -limits.strafe, limits.strafe);
+    const lateral = clampNumber(manualLocal.lateral - orbit.direction * outward, -limits.strafe, limits.strafe);
     accel.x = Math.cos(tangent) * thrust - Math.sin(tangent) * lateral;
     accel.z = Math.sin(tangent) * thrust + Math.cos(tangent) * lateral;
   }
@@ -649,7 +650,7 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
       ? Math.max(reverseCap, localVelocity.forward)
       : reverseCap - speed;
     const requested = Math.max(0, -manualLocal.forward);
-    const governed = clamp(err / positive(profile.assist?.governorResponseS, 0.9), 0, requested);
+    const governed = clampNumber(err / positive(profile.assist?.governorResponseS, 0.9), 0, requested);
     manualLocal.forward = -governed;
     return { cap: reverseCap, baseCap: reverseCap, engaged: governed < requested - EPS,
       overspeed: err < 0, physicsEarned: !!input.physicsEarnedMomentum };
@@ -707,7 +708,7 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   // if strafe caused the governor to engage.
   let engaged = false;
   if (manualLocal.forward > EPS) {
-    const governed = clamp(err / spendResponseS, brakeFloor, manualLocal.forward);
+    const governed = clampNumber(err / spendResponseS, brakeFloor, manualLocal.forward);
     engaged = governed < manualLocal.forward - EPS;
     manualLocal.forward = governed;
   }
@@ -733,7 +734,7 @@ function manualReverseCap(input, profile) {
   if (!input.manualReverse || input.brake || !(input.throttle < -positive(profile.assist?.deadInput, 0.025))) return 0;
   const forward = positive(profile.combatSpeed, positive(profile.maxSpeed, positive(profile.precisionSpeed, 150)));
   const reverse = positive(profile.reverseMaxSpeed, forward * 0.35);
-  return reverse * clamp(Math.hypot(input.throttle, input.strafe), 0, 1);
+  return reverse * clampNumber(Math.hypot(input.throttle, input.strafe), 0, 1);
 }
 
 /**
@@ -759,10 +760,10 @@ function poweredTurnLead(body, input, profile, dt) {
     || input.orbitYawRate != null) return 0;
   const demand = input.turn * profile.maxYawRate;
   const step = profile.yawAccel * channelScale('yaw') * dt;
-  const rate = body.angVel + clamp(demand - body.angVel, -step, step);
+  const rate = body.angVel + clampNumber(demand - body.angVel, -step, step);
   // Never lead the old turn through a reversal or amplify a collision spin.
   if (rate * demand <= 0) return 0;
-  return clamp(Math.sign(rate) * Math.min(Math.abs(rate), Math.abs(demand)) * profile.turnLeadS, -0.2, 0.2);
+  return clampNumber(Math.sign(rate) * Math.min(Math.abs(rate), Math.abs(demand)) * profile.turnLeadS, -0.2, 0.2);
 }
 
 function stepGravimetric(body, input, profile, environment, dt) {
@@ -910,7 +911,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
     && cooldown <= 0;
 
   if ((manualRelease || autoRelease) && cooldown <= 0) {
-    const fraction = clamp(chargeS / positive(profile.maxChargeS, 2), 0, 1);
+    const fraction = clampNumber(chargeS / positive(profile.maxChargeS, 2), 0, 1);
     const curve = positive(profile.chargeCurve, 1.7);
     firedDv = lerp(
       positive(profile.baseImpulseDv, 25),
@@ -941,7 +942,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
   const telemetry = stepResult.telemetry;
   telemetry.driveState = firedDv > 0 ? 'pulse' : charging ? 'charging' : autoFlipBurn ? 'flip-burn' : 'rcs';
   telemetry.chargeS = chargeS;
-  telemetry.chargeFraction = clamp(chargeS / positive(profile.maxChargeS, 2), 0, 1);
+  telemetry.chargeFraction = clampNumber(chargeS / positive(profile.maxChargeS, 2), 0, 1);
   telemetry.pulseCooldownS = runtime.pulseCooldownS;
   telemetry.firedDeltaV = firedDv;
   telemetry.desiredHeading = desiredHeading;
@@ -952,7 +953,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
 }
 
 function stepTorch(body, input, profile, runtime, environment, dt) {
-  const desiredSpool = clamp(Math.max(Math.abs(input.throttle), input.boost ? 1 : 0), 0, 1);
+  const desiredSpool = clampNumber(Math.max(Math.abs(input.throttle), input.boost ? 1 : 0), 0, 1);
   const spool = approach(
     runtime.spool,
     desiredSpool,
@@ -984,7 +985,7 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   add2(_worldVecScratch, _envVecScratch, _accelVecScratch);
   const accel = _accelVecScratch;
   settleDrive(profile, input, accel, dt, input.boost, spool > 0 ? positive(profile.resources?.idleFuelPerS, 0) : 0);
-  runtime.spool = clamp(finite(spool), 0, 1);
+  runtime.spool = clampNumber(finite(spool), 0, 1);
   const yaw = thrustYaw(body, input, profile, dt, effective, limits, governor, accel, effective.boostAccelMult, false);
 
   const telemetry = stepResult.telemetry;
@@ -1035,8 +1036,8 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
     ? applySpeedGovernor(trimLocal, input, limits, localVelocity, profile, dt) : null;
   if (input.brake) {
     const horizon = positive(profile.assist?.pilotBrakeHorizonS, 0.72);
-    trimLocal.forward = clamp(-localVelocity.forward / horizon, -limits.reverse, limits.forward);
-    trimLocal.lateral = clamp(-localVelocity.lateral / horizon, -limits.strafe, limits.strafe);
+    trimLocal.forward = clampNumber(-localVelocity.forward / horizon, -limits.reverse, limits.forward);
+    trimLocal.lateral = clampNumber(-localVelocity.lateral / horizon, -limits.strafe, limits.strafe);
   }
   localToWorld(trimLocal, axes, _worldVecScratch);
   environmentalDragAcceleration(body, environment, _envVecScratch);
@@ -1046,7 +1047,7 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
 
   const yaw = computeYawControl(body, input, profile, dt);
   settleDrive(profile, input, accel, dt, false, deployed > 0 ? positive(profile.resources?.idleEnergyPerS, 0) : 0);
-  runtime.deployed = clamp(finite(deployed), 0, 1);
+  runtime.deployed = clampNumber(finite(deployed), 0, 1);
 
   const telemetry = stepResult.telemetry;
   telemetry.driveState = deployed > 0.01 ? 'deployed' : 'stowed';
@@ -1084,7 +1085,7 @@ function reactionAssistAcceleration(body, input, profile, forceBrake, available 
   const localVelocity = body.localVelocity;
   const limits = available || (braking ? reactionBrakeLimits(profile) : reactionLimits(profile, 1, _assistLimits));
   const earnedAssistScale = input.physicsEarnedMomentum && !braking
-    ? clamp(finite(input.earnedMomentumAssistScale, 1), 0, 1)
+    ? clampNumber(finite(input.earnedMomentumAssistScale, 1), 0, 1)
     : 1;
   // Above the governed cap the assist lets go (OVERCAP_ASSIST_BLEND_WU_S). The pilot brake is
   // exempt: braking is always the pilot spending speed on purpose.
@@ -1110,7 +1111,7 @@ function reactionAssistAcceleration(body, input, profile, forceBrake, available 
     const baseTau = positive(settings.settleTimeConstantS, 12);
     const tau = mode === 'drift' ? positive(settings.driftSettleTimeConstantS, baseTau * 2.5) : baseTau;
     const floor = (mode === 'drift' ? 0.5 : 1) * positive(settings.settleFloorAccel, 1.5);
-    const scale = Math.min(clamp(finite(input.coastAssistScale, 1), 0, 1), earnedAssistScale) * overCapScale;
+    const scale = Math.min(clampNumber(finite(input.coastAssistScale, 1), 0, 1), earnedAssistScale) * overCapScale;
     forward = settleAxis(localVelocity.forward, tau, floor, scale);
     lateral = settleAxis(localVelocity.lateral, tau, floor, scale);
     reason = 'neutral-counterthrust';
@@ -1132,8 +1133,8 @@ function reactionAssistAcceleration(body, input, profile, forceBrake, available 
   if (Math.abs(localVelocity.lateral) < deadSpeed && Math.abs(input.strafe) <= deadInput) lateral = 0;
 
   const local = _assistScratch.local;
-  local.forward = clamp(finite(forward, 0), -limits.reverse, limits.forward);
-  local.lateral = clamp(finite(lateral, 0), -limits.strafe, limits.strafe);
+  local.forward = clampNumber(finite(forward, 0), -limits.reverse, limits.forward);
+  local.lateral = clampNumber(finite(lateral, 0), -limits.strafe, limits.strafe);
   _assistScratch.reason = reason;
   return _assistScratch;
 }
@@ -1180,12 +1181,12 @@ function velocityVectoringAcceleration(body, input, profile, limits, governor, d
   const alignScale = 1 - smoothstep(tuning.fadeStartRad, tuning.fadeEndRad, absError);
   const legacy = tuning.rateLowRadS != null || tuning.rateCapRadS != null;
   const rate = (legacy
-    ? lerp(nonNegative(tuning.rateLowRadS, 0), nonNegative(tuning.rateCapRadS, 0), clamp(speed / cap, 0, 1))
+    ? lerp(nonNegative(tuning.rateLowRadS, 0), nonNegative(tuning.rateCapRadS, 0), clampNumber(speed / cap, 0, 1))
     : vectoringYawFracRate(speed, profile, tuning, limits, nominalForward, cap, dt)) * alignScale;
   if (!(rate > 0)) return vectoringIdle('faded');
   const requested = Math.min(absError, rate * dt);
   const authority = positive(limits && limits.forward, 0);
-  const maxDelta = legacy ? 2 * Math.asin(clamp(authority * dt / (2 * speed), 0, 1)) : requested;
+  const maxDelta = legacy ? 2 * Math.asin(clampNumber(authority * dt / (2 * speed), 0, 1)) : requested;
   const delta = Math.min(requested, maxDelta);
   const signed = error < 0 ? -delta : delta;
   const c = Math.cos(signed);
@@ -1220,17 +1221,17 @@ function vectoringYawFracRate(speed, profile, tuning, limits, nominalForward, ca
   const cruise = nonNegative(tuning.cruiseYawFrac, VELOCITY_VECTORING_DEFAULTS.cruiseYawFrac);
   const boost = nonNegative(tuning.boostYawFrac, VELOCITY_VECTORING_DEFAULTS.boostYawFrac);
   let frac;
-  if (speed <= combat) frac = lerp(rest, cruise, clamp(speed / combat, 0, 1));
-  else if (speed <= boostCap) frac = lerp(cruise, boost, clamp((speed - combat) / (boostCap - combat), 0, 1));
+  if (speed <= combat) frac = lerp(rest, cruise, clampNumber(speed / combat, 0, 1));
+  else if (speed <= boostCap) frac = lerp(cruise, boost, clampNumber((speed - combat) / (boostCap - combat), 0, 1));
   else frac = boost * boostCap / speed;
-  const drive = nominalForward > 0 ? clamp(positive(limits && limits.forward, 0) / nominalForward, 0, 1) : 1;
+  const drive = nominalForward > 0 ? clampNumber(positive(limits && limits.forward, 0) / nominalForward, 0, 1) : 1;
   const rate = maxYaw * frac * drive;
   if (tuning.legacyFloor === false) return rate;
   // The pre-#3 rate this hull had, so the fractions only ever raise a turn (see legacyFloor).
   const authority = positive(limits && limits.forward, 0);
   const legacy = Math.min(
-    lerp(LEGACY_VECTORING_RATE_LOW_RAD_S, LEGACY_VECTORING_RATE_CAP_RAD_S, clamp(speed / cap, 0, 1)),
-    2 * Math.asin(clamp(authority * dt / (2 * speed), 0, 1)) / dt);
+    lerp(LEGACY_VECTORING_RATE_LOW_RAD_S, LEGACY_VECTORING_RATE_CAP_RAD_S, clampNumber(speed / cap, 0, 1)),
+    2 * Math.asin(clampNumber(authority * dt / (2 * speed), 0, 1)) / dt);
   return Math.max(rate, legacy);
 }
 
@@ -1329,8 +1330,8 @@ function normalizeVelocityVectoring(raw, out = null) {
   o.legacyFloor = raw.legacyFloor === undefined ? d.legacyFloor : raw.legacyFloor !== false;
   o.rateLowRadS = nonNegative(raw.rateLowRadS, d.rateLowRadS);
   o.rateCapRadS = nonNegative(raw.rateCapRadS, d.rateCapRadS);
-  o.fadeStartRad = clamp(finite(raw.fadeStartRad, d.fadeStartRad), 0, Math.PI);
-  o.fadeEndRad = clamp(finite(raw.fadeEndRad, d.fadeEndRad), 0, Math.PI);
+  o.fadeStartRad = clampNumber(finite(raw.fadeStartRad, d.fadeStartRad), 0, Math.PI);
+  o.fadeEndRad = clampNumber(finite(raw.fadeEndRad, d.fadeEndRad), 0, Math.PI);
   return o;
 }
 
@@ -1360,7 +1361,7 @@ function yawResponse(rate, acceleration, coast, bounded = false) {
 
 function computeYawControl(body, input, profile, dt, turnBound = null) {
   const mode = input.assistMode;
-  const turn = clamp(finite(input.turn, 0), -1, 1);
+  const turn = clampNumber(finite(input.turn, 0), -1, 1);
   const orbitYawRate = input.orbitYawRate;
   if (mode === 'newtonian' && orbitYawRate == null && Math.abs(turn) < 0.001) {
     return yawResponse(body.angVel, 0, false);
@@ -1370,7 +1371,7 @@ function computeYawControl(body, input, profile, dt, turnBound = null) {
   const maxYaw = baseYaw * helm;
   // The Line already specifies a physical yaw rate. The helm multiplier still applies to
   // torque authority, while the target rate stays matched to the swing.
-  let targetYawRate = orbitYawRate == null ? turn * maxYaw : clamp(orbitYawRate, -baseYaw, baseYaw);
+  let targetYawRate = orbitYawRate == null ? turn * maxYaw : clampNumber(orbitYawRate, -baseYaw, baseYaw);
   let leadBounded = false;
   // Nose-vs-path lead. Same-sign yaw eases from full rate at zero slip onto the rate the path
   // is actually turning, and caps there. Excess lead is pulled back. Opposite-sign yaw (turning
@@ -1391,7 +1392,7 @@ function computeYawControl(body, input, profile, dt, turnBound = null) {
       bound = boundSlip > 0 ? Math.min(targetYawRate, eased) : Math.max(targetYawRate, eased);
     }
     if (bound !== targetYawRate) {
-      targetYawRate = clamp(bound, -Math.abs(maxYaw), Math.abs(maxYaw));
+      targetYawRate = clampNumber(bound, -Math.abs(maxYaw), Math.abs(maxYaw));
       leadBounded = true;
     }
   }
@@ -1400,7 +1401,7 @@ function computeYawControl(body, input, profile, dt, turnBound = null) {
   const maxAlpha = (accelerating
     ? positive(profile.yawAccel, 8) * helm
     : positive(profile.yawBrake, positive(profile.yawAccel, 8) * 1.4) * helm) * channelScale('yaw');
-  const angularAcceleration = clamp(error / Math.max(dt, 1 / 120), -maxAlpha, maxAlpha);
+  const angularAcceleration = clampNumber(error / Math.max(dt, 1 / 120), -maxAlpha, maxAlpha);
   return yawResponse(targetYawRate, angularAcceleration, helm > 1, leadBounded);
 }
 
@@ -1408,10 +1409,10 @@ function computeHeadingControl(body, desiredHeading, profile, dt, input = null) 
   const helm = input ? coastHelmYawMultiplier(input, profile) : COAST_HELM_YAW_MULT;
   const error = wrapAngle(desiredHeading - body.rot);
   const maxRate = positive(profile.maxYawRate, 2) * helm;
-  const targetYawRate = clamp(error * 3.8, -maxRate, maxRate);
+  const targetYawRate = clampNumber(error * 3.8, -maxRate, maxRate);
   const rateError = targetYawRate - body.angVel;
   const yawScale = channelScale('yaw');
-  const angularAcceleration = clamp(
+  const angularAcceleration = clampNumber(
     rateError / Math.max(dt, 1 / 120),
     -positive(profile.yawBrake, 9) * helm * yawScale,
     positive(profile.yawAccel, 7) * helm * yawScale
@@ -1470,8 +1471,8 @@ function unscaledBrakeLimits(profile, out) {
 }
 
 function clampLocalInto(forward, lateral, limits, out) {
-  out.forward = clamp(finite(forward, 0), -limits.reverse, limits.forward);
-  out.lateral = clamp(finite(lateral, 0), -limits.strafe, limits.strafe);
+  out.forward = clampNumber(finite(forward, 0), -limits.reverse, limits.forward);
+  out.lateral = clampNumber(finite(lateral, 0), -limits.strafe, limits.strafe);
   return out;
 }
 
@@ -1621,8 +1622,8 @@ function normalizeRuntime(runtime, profile, out = null) {
   o.chargeS = Math.max(0, finite(r.chargeS, 0));
   o.pulseCooldownS = Math.max(0, finite(r.pulseCooldownS, 0));
   o.autoFlipBurn = !!r.autoFlipBurn;
-  o.spool = clamp(finite(r.spool, 0), 0, 1);
-  o.deployed = clamp(finite(r.deployed, 0), 0, 1);
+  o.spool = clampNumber(finite(r.spool, 0), 0, 1);
+  o.deployed = clampNumber(finite(r.deployed, 0), 0, 1);
   return o;
 }
 
@@ -1655,17 +1656,17 @@ export function rendezvousCommand(value) {
 function normalizeInput(input = {}, out = null, subs = null) {
   const o = out || {};
   o.rendezvous = rendezvousCommand(input.rendezvous);
-  o.throttle = clamp(finite(input.throttle ?? input.moveZ, 0), -1, 1);
-  o.strafe = clamp(finite(input.strafe ?? input.moveX, 0), -1, 1);
-  o.turn = clamp(finite(input.turn ?? input.turnIntent, 0), -1, 1);
+  o.throttle = clampNumber(finite(input.throttle ?? input.moveZ, 0), -1, 1);
+  o.strafe = clampNumber(finite(input.strafe ?? input.moveX, 0), -1, 1);
+  o.turn = clampNumber(finite(input.turn ?? input.turnIntent, 0), -1, 1);
   o.boost = !!input.boost;
   o.brake = !!input.brake;
   o.manualReverse = input.manualReverse === true;
   o.boostReleased = !!input.boostReleased;
   o.physicsEarnedMomentum = !!input.physicsEarnedMomentum;
   o.earnedMomentumDecayTauS = positive(input.earnedMomentumDecayTauS, 6);
-  o.earnedMomentumAssistScale = clamp(finite(input.earnedMomentumAssistScale, 1), 0, 1);
-  o.coastAssistScale = clamp(finite(input.coastAssistScale, 1), 0, 1);
+  o.earnedMomentumAssistScale = clampNumber(finite(input.earnedMomentumAssistScale, 1), 0, 1);
+  o.coastAssistScale = clampNumber(finite(input.coastAssistScale, 1), 0, 1);
   o.assistMode = normalizeAssistMode(input.assistMode || input.flightMode);
   // Travel lives on the input and telemetry, outside the saved runtime.
   o.travelDrive = normalizeTravelDrive(input.travelDrive, subs && subs.travelDrive);
@@ -1747,13 +1748,10 @@ function approach(current, target, maxDelta) {
   return current + Math.sign(delta) * Math.abs(maxDelta);
 }
 
-function lerp(a, b, t) { return a + (b - a) * clamp(t, 0, 1); }
-function clamp(value, lo, hi) { return Math.max(lo, Math.min(hi, value)); }
+function lerp(a, b, t) { return a + (b - a) * clampNumber(t, 0, 1); }
 function smoothstep(edge0, edge1, x) {
   if (!(edge1 > edge0)) return x >= edge1 ? 1 : 0;
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  const t = clampNumber((x - edge0) / (edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
 }
-function finite(value, fallback = 0) { return Number.isFinite(value) ? value : fallback; }
-function positive(value, fallback) { return Number.isFinite(value) && value > 0 ? value : fallback; }
 function finiteOrInfinity(value) { return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY; }

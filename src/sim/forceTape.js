@@ -1,12 +1,12 @@
 // Read-only, bounded force channels shared by the adventure tape and the death camera.
 // Tick writes reuse typed arrays and primitive identity slots; only sealing/reading allocates.
 import { ROPE_OF, ropeOwner } from '../systems/scannerReadModel.js';
+import { finite } from '../core/math.js';
 
 export const FORCE_TAPE_MAX_LINES = 6;
 export const FORCE_TAPE_MAX_FIELDS = 7;
 const LINE_STRIDE = 7; // ax, az, bx, bz, tension, load, restLength
 const FIELD_STRIDE = 8; // x, z, dx, dz, radius, halfAngle, halfWidth, engaged
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 
 export function createForceTapeRecorder(sampleCount) {
   const capacity = Math.max(2, sampleCount | 0);

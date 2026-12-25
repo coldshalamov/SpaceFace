@@ -5,6 +5,7 @@ import { resolveCollisionProxyManifest, resolveDockAnchor, berthSpeedGate } from
 import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { entityIndexFresh } from './entityQuery.js';
 import { entityIndexMarked } from './entityIndexRead.js';
+import { finite } from './math.js';
 
 // T6: exit hysteresis. A prompt that strobes at the range boundary reads as a broken control,
 // so a station/gate the pilot is already in range of stays live out to `exitFactor` times its
@@ -24,11 +25,10 @@ export function dockRadiusOf(station) {
 
 // Compare motion in the berth's frame. The total relative speed protects against
 // a sideways fly-through even when the radial closing component is small.
-const velocity = v => Number.isFinite(v) ? v : 0;
 export function dockApproachFor(manifest, station, player, out = {}, band = 1, readyOnly = false) {
   if (!manifest?.docking || !player?.pos) return null;
-  const vx = velocity(player.vel?.x) - velocity(station.vel?.x);
-  const vz = velocity(player.vel?.z) - velocity(station.vel?.z);
+  const vx = finite(player.vel?.x) - finite(station.vel?.x);
+  const vz = finite(player.vel?.z) - finite(station.vel?.z);
   const speed = Math.hypot(vx, vz);
   // The range event wants only ready approaches. The HUD still needs the
   // exact distance and closing speed on a fly-through.

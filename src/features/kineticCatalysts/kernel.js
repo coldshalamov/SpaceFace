@@ -1,10 +1,9 @@
 // Pure, bounded XZ effect kernel. This module never moves an entity, creates loot, or
 // writes a capacitor. Its adapter pays capCost and submits impulses to physicsAuthority.
 import { KINETIC_LIMITS as L, resolveCatalyst } from './catalog.js';
+import { finite, clampNumber, distXZ } from '../../core/math.js';
 
 const DEBRIS = new Set(['debris', 'wreck', 'wreckage', 'cargo', 'pickup', 'pod', 'salvage', 'asteroidChunk', 'fragment']);
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const length = (v) => Math.hypot(v.x, v.z);
 const validId = (id) => (Number.isSafeInteger(id) && id >= 0) || (typeof id === 'string' && id.length > 0 && id.length <= 128);
 const generationOf = (body) => {
@@ -14,7 +13,6 @@ const generationOf = (body) => {
 const identity = (body) => ({ id: body.id, generation: generationOf(body) });
 const matches = (ref, body) => !!ref && !!body && ref.id === body.id && ref.generation === generationOf(body);
 const compareId = (a, b) => typeof a.id === 'number' && typeof b.id === 'number' ? a.id - b.id : String(a.id).localeCompare(String(b.id), 'en');
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function point(raw) {
   if (!raw || !Number.isFinite(raw.x) || !Number.isFinite(raw.z)
@@ -32,12 +30,12 @@ function bodyView(raw) {
   if (mass < L.minMass || mass > L.maxMass) return null;
   return {
     id: raw.id, generation: generationOf(raw), pos, vel: { x: velocity.x, z: velocity.z },
-    mass, baseMass: clamp(finite(raw.baseMass, mass), L.minMass, L.maxMass),
-    radius: clamp(finite(raw.radius, 4), 0.1, 1000), kind: raw.kind || raw.type || 'debris',
+    mass, baseMass: clampNumber(finite(raw.baseMass, mass), L.minMass, L.maxMass),
+    radius: clampNumber(finite(raw.radius, 4), 0.1, 1000), kind: raw.kind || raw.type || 'debris',
     pinned: raw.pinned === true, hitched: typeof raw.hitched === 'boolean' ? raw.hitched : raw.pinned === true,
     dynamic: true, alive: true,
     ownPullAcceleration: point(raw.ownPullAcceleration) || { x: 0, z: 0 },
-    cap: clamp(finite(raw.cap), 0, 1e6), rot: finite(raw.rot),
+    cap: clampNumber(finite(raw.cap), 0, 1e6), rot: finite(raw.rot),
   };
 }
 
@@ -52,8 +50,8 @@ function frameView(frame = {}) {
     bodies.push(body); index.set(body.id, body);
   }
   if (player) index.set(player.id, player);
-  return { now: clamp(finite(frame.now), 0, 1e12), tick: clamp(Math.trunc(finite(frame.tick)), 0, Number.MAX_SAFE_INTEGER),
-    dt: clamp(finite(frame.dt, 1 / 60), 0, L.maxStep), player, bodies, index };
+  return { now: clampNumber(finite(frame.now), 0, 1e12), tick: clampNumber(Math.trunc(finite(frame.tick)), 0, Number.MAX_SAFE_INTEGER),
+    dt: clampNumber(finite(frame.dt, 1 / 60), 0, L.maxStep), player, bodies, index };
 }
 
 function empty(seed = 1) {
@@ -89,7 +87,7 @@ function workScale(a, b, work) {
   const root = Math.sqrt(Math.max(0, b * b + 4 * a * work));
   // Stable positive root: avoid catastrophic subtraction when b is large and positive.
   const scale = b >= 0 ? (work > 0 ? 2 * work / (b + root) : 0) : (root - b) / (2 * a);
-  return clamp(finite(scale), 0, 1);
+  return clampNumber(finite(scale), 0, 1);
 }
 
 function pushImpulse(state, out, body, impulse, reason, chainId = null) {
@@ -170,7 +168,7 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     state.orbit = state.orbit.filter(ref => {
       const body = frame.index.get(ref.id);
       const ok = matches(ref, body) && orbitalEligible(body, frame.player)
-        && distance(body.pos, frame.player.pos) <= L.orbit.maxDistance
+        && distXZ(body.pos, frame.player.pos) <= L.orbit.maxDistance
         && frame.now - ref.acquiredAt < L.orbit.maxLifetime;
       if (!ok) addCue(out, state.fittedId, 'orbit_lost', { bodyIds: [ref.id], reason: body?.hitched ? 'pinned' : 'body_lost_or_out_of_range' });
       return ok;
@@ -180,7 +178,7 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     if (state.bridge) {
       const a = frame.index.get(state.bridge.a.id), b = frame.index.get(state.bridge.b.id);
       if (!matches(state.bridge.a, a) || !matches(state.bridge.b, b) || !a.pinned
-        || distance(a.pos, b.pos) > L.bridge.maxDistance || frame.now >= state.bridge.expiresAt) {
+        || distXZ(a.pos, b.pos) > L.bridge.maxDistance || frame.now >= state.bridge.expiresAt) {
         addCue(out, state.fittedId, 'bridge_broken', { bodyIds: [state.bridge.a.id, state.bridge.b.id], reason: 'pin_body_range_or_lifetime' });
         state.bridge = null;
       }
@@ -190,14 +188,14 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
   function capture(event, frame, out) {
     if (state.rigActive || state.orbit.length >= L.orbit.capacity) return;
     const center = point(event.center) || frame.player.pos;
-    const radius = clamp(finite(event.radius, 190), 1, 520);
+    const radius = clampNumber(finite(event.radius, 190), 1, 520);
     const already = new Set(state.orbit.map(r => r.id));
     let mass = state.orbit.reduce((sum, ref) => sum + (frame.index.get(ref.id)?.baseMass || 0), 0);
     const candidates = frame.bodies.filter(body => !already.has(body.id) && orbitalEligible(body, frame.player)
-      && distance(body.pos, frame.player.pos) <= L.orbit.captureDistance
-      && distance(body.pos, center) <= radius);
+      && distXZ(body.pos, frame.player.pos) <= L.orbit.captureDistance
+      && distXZ(body.pos, center) <= radius);
     candidates.sort((a, b) => Number(b.id === event.targetId) - Number(a.id === event.targetId)
-      || distance(a.pos, frame.player.pos) - distance(b.pos, frame.player.pos) || compareId(a, b));
+      || distXZ(a.pos, frame.player.pos) - distXZ(b.pos, frame.player.pos) || compareId(a, b));
     for (const body of candidates) {
       if (state.orbit.length >= L.orbit.capacity) break;
       if (mass + body.baseMass > L.orbit.maxTotalMass || !pay(out, frame, L.orbit.captureCost)) continue;
@@ -298,7 +296,7 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     if (state.echo || frame.now < state.cooldowns.echoUntil || !pay(out, frame, L.echo.cost)) return;
     const center = point(event.center) || { ...frame.player.pos };
     state.echo = { id: ++state.sequence, center, radius: Math.min(L.echo.radius,
-      clamp(finite(event.radius, 170), 1, 520) * L.echo.radiusScale),
+      clampNumber(finite(event.radius, 170), 1, 520) * L.echo.radiusScale),
     createdAt: frame.now, dueAt: frame.now + L.echo.delay, strength: L.echo.impulse,
     extended: false, grounded: false, payloadBled: false, vented: false };
     state.cooldowns.echoUntil = frame.now + L.echo.cooldown;
@@ -313,12 +311,12 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
       echo.extended = true; echo.dueAt += L.echo.pullDelay; echo.strength *= 0.92;
       addCue(out, state.fittedId, 'echo_delayed', echoTell(echo));
     } else if (event.power === 'pin' && !echo.grounded && validId(event.seedId)
-      && point(event.center) && distance(event.center, echo.center) <= echo.radius) {
+      && point(event.center) && distXZ(event.center, echo.center) <= echo.radius) {
       echo.grounded = true; echo.radius *= L.echo.pinRadiusScale; echo.strength *= 0.85;
       addCue(out, state.fittedId, 'echo_grounded', echoTell(echo));
     } else if (event.power === 'bomb' && !echo.payloadBled) {
       const body = frame.index.get(event.bodyId);
-      if (!body || body.id === frame.player.id || distance(body.pos, echo.center) > echo.radius
+      if (!body || body.id === frame.player.id || distXZ(body.pos, echo.center) > echo.radius
         || !pay(out, frame, L.echo.payloadCost)) return;
       const dx = body.pos.x - echo.center.x, dz = body.pos.z - echo.center.z;
       const r = Math.hypot(dx, dz), nx = r > 1e-6 ? dx / r : Math.cos(frame.player.rot), nz = r > 1e-6 ? dz / r : Math.sin(frame.player.rot);
@@ -342,8 +340,8 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     const echo = state.echo;
     state.echo = null; // retire before effects: a synchronous callback cannot echo the echo.
     const candidates = [...frame.bodies.filter(b => b.id !== frame.player.id), frame.player]
-      .filter(body => distance(body.pos, echo.center) < echo.radius)
-      .sort((a, b) => distance(a.pos, echo.center) - distance(b.pos, echo.center) || compareId(a, b))
+      .filter(body => distXZ(body.pos, echo.center) < echo.radius)
+      .sort((a, b) => distXZ(a.pos, echo.center) - distXZ(b.pos, echo.center) || compareId(a, b))
       .slice(0, L.echo.maxTargets);
     let remainingImpulse = L.echo.maxTotalImpulse;
     let remainingWork = L.echo.cost * L.workPerCap * Math.pow(echo.strength / L.echo.impulse, 2);
@@ -377,15 +375,15 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     if (!b && !thrown) {
       const center = point(event.center) || frame.player.pos;
       b = frame.bodies.filter(body => body.id !== a.id && bridgeEligible(body, frame.player)
-        && distance(body.pos, a.pos) <= L.bridge.maxDistance
-        && distance(body.pos, center) <= clamp(finite(event.radius, 190), 1, 520))
-        .sort((x, y) => distance(x.pos, center) - distance(y.pos, center) || compareId(x, y))[0];
+        && distXZ(body.pos, a.pos) <= L.bridge.maxDistance
+        && distXZ(body.pos, center) <= clampNumber(finite(event.radius, 190), 1, 520))
+        .sort((x, y) => distXZ(x.pos, center) - distXZ(y.pos, center) || compareId(x, y))[0];
     }
     if (!b || b.id === a.id || !bridgeEligible(b, frame.player)
-      || distance(a.pos, b.pos) > L.bridge.maxDistance
+      || distXZ(a.pos, b.pos) > L.bridge.maxDistance
       || (state.bridge && matches(state.bridge.b, b)) || !pay(out, frame, L.bridge.linkCost)) return;
     state.bridge = { a: identity(a), b: identity(b), seedId: state.bridgeAnchor.seedId ?? null,
-      restLength: Math.max(a.radius + b.radius + 4, distance(a.pos, b.pos)),
+      restLength: Math.max(a.radius + b.radius + 4, distXZ(a.pos, b.pos)),
       createdAt: frame.now, expiresAt: frame.now + L.bridge.maxLifetime,
       braced: state.rigActive, lastTransferAt: -1, lastSourceId: null };
     addCue(out, state.fittedId, 'bridge_linked', { bodyIds: [a.id, b.id], restLength: state.bridge.restLength,
@@ -424,7 +422,7 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     if (dist <= rest || dist <= 1e-6) return;
     const nx = dx / dist, nz = dz / dist;
     const separating = (b.vel.x - a.vel.x) * nx + (b.vel.z - a.vel.z) * nz;
-    const force = clamp((dist - rest) * L.bridge.spring + separating * L.bridge.damping, 0, L.bridge.maxForce);
+    const force = clampNumber((dist - rest) * L.bridge.spring + separating * L.bridge.damping, 0, L.bridge.maxForce);
     pairImpulse(state, out, a, b, nx * force * frame.dt, nz * force * frame.dt,
       cost * L.workPerCap, 'bridge_tension');
   }
@@ -533,10 +531,10 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     state = empty(raw?.seed ?? state.seed);
     if (!raw || raw.schemaVersion !== 1) { state.fittedId = oldFit; owner(frame, out); return out; }
     state.fittedId = resolveCatalyst(raw.fittedId)?.id || null;
-    state.sequence = clamp(Math.trunc(finite(raw.sequence)), 0, 1e12);
+    state.sequence = clampNumber(Math.trunc(finite(raw.sequence)), 0, 1e12);
     state.ownerId = validId(raw.ownerId) ? raw.ownerId : null;
     state.ownerGeneration = raw.ownerGeneration ?? null;
-    state.cooldowns.echoUntil = clamp(finite(raw.cooldowns?.echoUntil), 0, frame.now + L.echo.cooldown);
+    state.cooldowns.echoUntil = clampNumber(finite(raw.cooldowns?.echoUntil), 0, frame.now + L.echo.cooldown);
     state.seen = (Array.isArray(raw.seen) ? raw.seen : []).filter(k => typeof k === 'string' && k.length <= 180).slice(-L.maxEventHistory);
     state.rigActive = raw.rigActive === true;
     if (!frame.player || state.ownerId !== frame.player.id || state.ownerGeneration !== frame.player.generation) {
@@ -549,16 +547,16 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
         if (seen.has(ref?.id) || !matches(ref, body) || !orbitalEligible(body, frame.player)
           || mass + body.baseMass > L.orbit.maxTotalMass) continue;
         seen.add(body.id); mass += body.baseMass;
-        state.orbit.push({ ...identity(body), radius: clamp(finite(ref.radius, L.orbit.radius), 16, 160),
-          sign: ref.sign === -1 ? -1 : 1, acquiredAt: clamp(finite(ref.acquiredAt, frame.now), Math.max(0, frame.now - L.orbit.maxLifetime), frame.now) });
+        state.orbit.push({ ...identity(body), radius: clampNumber(finite(ref.radius, L.orbit.radius), 16, 160),
+          sign: ref.sign === -1 ? -1 : 1, acquiredAt: clampNumber(finite(ref.acquiredAt, frame.now), Math.max(0, frame.now - L.orbit.maxLifetime), frame.now) });
       }
     } else if (state.fittedId === 'aftershock_core' && raw.echo) {
       const echo = raw.echo, center = point(echo.center);
       if (center && Number.isFinite(echo.dueAt) && echo.dueAt >= frame.now
         && echo.dueAt <= frame.now + L.echo.delay + L.echo.pullDelay
         && Number.isFinite(echo.createdAt) && echo.createdAt <= frame.now && echo.createdAt >= frame.now - L.echo.delay - L.echo.pullDelay) {
-        state.echo = { id: clamp(Math.trunc(finite(echo.id)), 0, 1e12), center,
-          radius: clamp(finite(echo.radius), 1, L.echo.radius), strength: clamp(finite(echo.strength), 0, L.echo.impulse),
+        state.echo = { id: clampNumber(Math.trunc(finite(echo.id)), 0, 1e12), center,
+          radius: clampNumber(finite(echo.radius), 1, L.echo.radius), strength: clampNumber(finite(echo.strength), 0, L.echo.impulse),
           createdAt: echo.createdAt, dueAt: echo.dueAt, extended: echo.extended === true,
           grounded: echo.grounded === true, payloadBled: echo.payloadBled === true, vented: echo.vented === true };
       }
@@ -571,8 +569,8 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
         && bridgeEligible(a, frame.player) && bridgeEligible(b, frame.player)
         && Number.isFinite(bridge.expiresAt) && bridge.expiresAt > frame.now && bridge.expiresAt <= frame.now + L.bridge.maxLifetime) {
         state.bridge = { a: identity(a), b: identity(b), seedId: validId(bridge.seedId) ? bridge.seedId : null,
-          restLength: clamp(finite(bridge.restLength), a.radius + b.radius + 4, L.bridge.maxDistance),
-          createdAt: clamp(finite(bridge.createdAt), Math.max(0, frame.now - L.bridge.maxLifetime), frame.now),
+          restLength: clampNumber(finite(bridge.restLength), a.radius + b.radius + 4, L.bridge.maxDistance),
+          createdAt: clampNumber(finite(bridge.createdAt), Math.max(0, frame.now - L.bridge.maxLifetime), frame.now),
           expiresAt: bridge.expiresAt, braced: bridge.braced === true, lastTransferAt: finite(bridge.lastTransferAt, -1),
           lastSourceId: validId(bridge.lastSourceId) ? bridge.lastSourceId : null };
       }
@@ -622,7 +620,7 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     if (state.bridgeAnchor) add(state.bridgeAnchor.id);
   }
   function echoCenterDue(now) {
-    return echoReady(clamp(finite(now), 0, 1e12)) ? { ...state.echo.center } : null;
+    return echoReady(clampNumber(finite(now), 0, 1e12)) ? { ...state.echo.center } : null;
   }
   function matchesFit(id, player) {
     return id === state.fittedId && (!player || (state.ownerId === player.id

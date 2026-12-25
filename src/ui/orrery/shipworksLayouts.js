@@ -8,8 +8,8 @@ import { injectOrrery } from './tokens.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
 import { arcD, polar, ticksD } from './svg.js';
+import { round2 } from '../../core/math.js';
 
-const f2 = (n) => Math.round(n * 100) / 100;
 /**
  * The power circuit as one dial: the core's capacity is the arc, the continuous draw is lit along
  * it system by system with a notch between each, and the quarter ticks read the scale. The hull's
@@ -32,7 +32,7 @@ export function powerDialSvg({ cap = 0, draws = [], ghost = null, systems = [] }
     litBloom += `<path class="orr-power__lit-bloom" d="${arcD(cx, cy, r, at, end)}"/>`;
     const [nx0, ny0] = polar(cx, cy, r - 5, end);
     const [nx1, ny1] = polar(cx, cy, r + 5, end);
-    notches += `M ${f2(nx0)} ${f2(ny0)} L ${f2(nx1)} ${f2(ny1)} `;
+    notches += `M ${round2(nx0)} ${round2(ny0)} L ${round2(nx1)} ${round2(ny1)} `;
     at = end;
   }
   const over = draws.reduce((s, [, d]) => s + Math.max(0, Number(d) || 0), 0) > capacity;
@@ -66,8 +66,8 @@ export function powerDialSvg({ cap = 0, draws = [], ghost = null, systems = [] }
     const state = s.stock ? 'is-stock' : (s.fitted > 0 ? 'is-fitted' : 'is-empty');
     const word = String(s.label || s.type || '').toUpperCase();
     const count = s.available > 1 ? ` ${s.fitted}/${s.available}` : '';
-    sys += `<path class="orr-power__sys ${state}${segLit}" d="M ${f2(tx0)} ${f2(ty0)} L ${f2(tx1)} ${f2(ty1)}"/>`
-      + `<text class="orr-power__syslabel ${state}" x="${f2(lx + padX)}" y="${f2(ly + 3)}" text-anchor="${anchor}">${escapeXml(word)}${escapeXml(count)}</text>`;
+    sys += `<path class="orr-power__sys ${state}${segLit}" d="M ${round2(tx0)} ${round2(ty0)} L ${round2(tx1)} ${round2(ty1)}"/>`
+      + `<text class="orr-power__syslabel ${state}" x="${round2(lx + padX)}" y="${round2(ly + 3)}" text-anchor="${anchor}">${escapeXml(word)}${escapeXml(count)}</text>`;
   });
   // the words ride outside the arc, so the ink box is wider than the drawing: the viewBox carries
   // their reach so side labels never clip or crowd radial ticks
@@ -76,7 +76,7 @@ export function powerDialSvg({ cap = 0, draws = [], ghost = null, systems = [] }
     + `<path class="orr-power__track" d="${arcD(cx, cy, r, from, to)}"/>`
     + `<path class="orr-power__ticks" d="${ticksD(cx, cy, r + 4, 4, { len: 5, from, to, inward: false })}"/>`
     + litBloom + lit + (notches ? `<path class="orr-power__notch" d="${notches}"/>` : '')
-    + (at > from ? (() => { const [bx, by] = polar(cx, cy, r, at); return `<circle class="orr-power__bead-bloom" cx="${f2(bx)}" cy="${f2(by)}" r="7.5"/><circle class="orr-power__bead" cx="${f2(bx)}" cy="${f2(by)}" r="3.8"/>`; })() : '')
+    + (at > from ? (() => { const [bx, by] = polar(cx, cy, r, at); return `<circle class="orr-power__bead-bloom" cx="${round2(bx)}" cy="${round2(by)}" r="7.5"/><circle class="orr-power__bead" cx="${round2(bx)}" cy="${round2(by)}" r="3.8"/>`; })() : '')
     + ghostArc + sys
     + `</svg>`;
 }

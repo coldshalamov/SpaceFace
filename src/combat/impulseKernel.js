@@ -3,7 +3,7 @@
 // This module computes identity and receipts only. It never mutates entity motion, health, combat
 // state, or presentation. Runtime consumers must route its outputs through the physics/combat
 // owners. Recent impulse attribution is held in WeakMaps so save/replay entity graphs stay clean.
-import { finite, positive } from '../core/math.js';
+import { finite, positive, clampNumber } from '../core/math.js';
 import { isTumbling } from './tumbleStatus.js';
 
 const RECENT_IMPULSES = new WeakMap();
@@ -307,7 +307,7 @@ export function hitstunMassFactor(attackerMass, victimMass, opts = {}) {
   const min = Number.isFinite(opts.min) ? opts.min : HITSTUN_LAW.massFactorMin;
   const max = Number.isFinite(opts.max) ? opts.max : HITSTUN_LAW.massFactorMax;
   const ratio = Math.max(0.1, positive(attackerMass, 1)) / Math.max(0.1, positive(victimMass, 1));
-  return clamp(Math.sqrt(ratio), min, max);
+  return clampNumber(Math.sqrt(ratio), min, max);
 }
 
 export function isWorldHitstunBody(entity) {
@@ -356,23 +356,23 @@ export function resolveHitstunLaw(input = {}) {
     }
   }
   const rawSpin = durationS > 0
-    ? clamp(HITSTUN_LAW.spinPerExcessU * (u - HITSTUN_LAW.uFloor), HITSTUN_LAW.spinMin, HITSTUN_LAW.spinMax)
+    ? clampNumber(HITSTUN_LAW.spinPerExcessU * (u - HITSTUN_LAW.uFloor), HITSTUN_LAW.spinMin, HITSTUN_LAW.spinMax)
     : 0;
   // TUMBLE-ANIM-1: a real lever arm separates glancing hits (high torque about CoM -> brisk spin)
   // from centred hits (line of action through CoM -> straight shove with low yaw twist and a
   // slower, heavier end-over-end turnover). Unmeasured callers (leverArm null/undefined) keep
   // the raw spin unchanged.
   const hasLeverArm = Number.isFinite(input.leverArm);
-  const leverArm = hasLeverArm ? clamp(input.leverArm, -1, 1) : null;
+  const leverArm = hasLeverArm ? clampNumber(input.leverArm, -1, 1) : null;
   const armAbs = hasLeverArm ? Math.abs(leverArm) : 0;
   const entrySpin = durationS > 0
     ? (hasLeverArm
-      ? clamp(rawSpin * (0.15 + 0.95 * Math.pow(armAbs, 0.85)), 0, HITSTUN_LAW.spinMax)
+      ? clampNumber(rawSpin * (0.15 + 0.95 * Math.pow(armAbs, 0.85)), 0, HITSTUN_LAW.spinMax)
       : rawSpin)
     : 0;
   const flipSpin = durationS > 0
     ? (hasLeverArm
-      ? clamp(rawSpin * (0.58 + 0.62 * armAbs), HITSTUN_LAW.spinMin, HITSTUN_LAW.spinMax * 1.25)
+      ? clampNumber(rawSpin * (0.58 + 0.62 * armAbs), HITSTUN_LAW.spinMin, HITSTUN_LAW.spinMax * 1.25)
       : rawSpin)
     : 0;
   // SFQ-B036 — a stabilizing ship shrugs sub-shove grazes instead of re-tumbling: the
@@ -423,7 +423,7 @@ export function measureHitLeverArm(target, impulse, hit) {
   const rx = hx - tx;
   const rz = hz - tz;
   const radius = Math.max(2, positive(target.radius, 12));
-  return clamp((rz * (ix / mag) - rx * (iz / mag)) / radius, -1, 1);
+  return clampNumber((rz * (ix / mag) - rx * (iz / mag)) / radius, -1, 1);
 }
 
 // For a measured contact, angular impulse = signed perpendicular distance ×
@@ -432,7 +432,7 @@ export function measureHitLeverArm(target, impulse, hit) {
 export function tumbleYawKick(arm, radius, momentum, inertia, currentSpin, entrySpin) {
   // measureHitLeverArm returns physical +Y. Game yaw is minus Rapier Y.
   const delta = -arm * Math.max(2, positive(radius, 12)) * momentum / inertia;
-  return boundedYawKick(clamp(delta, -entrySpin, entrySpin), currentSpin);
+  return boundedYawKick(clampNumber(delta, -entrySpin, entrySpin), currentSpin);
 }
 
 // Limit only the new contact. A hull already above the limit keeps its momentum.
@@ -497,7 +497,7 @@ export function publishHitstunImpulse(bus, payload = {}) {
   const dirX = finite(payload.dirX);
   const dirZ = finite(payload.dirZ);
   const length = Math.hypot(dirX, dirZ);
-  const leverArm = Number.isFinite(payload.leverArm) ? clamp(payload.leverArm, -1, 1) : null;
+  const leverArm = Number.isFinite(payload.leverArm) ? clampNumber(payload.leverArm, -1, 1) : null;
   bus.emit(HITSTUN_IMPULSE_EVENT, Object.freeze({
     schemaVersion: 1,
     source: stableTag(payload.source) || 'unknown',
@@ -749,7 +749,7 @@ export function resolveWallImpact(input = {}) {
     const over = speed - threshold;
     if (!(over > 0)) return Object.freeze(empty);
     const span = Math.max(1, law.fullSpeed - law.threshold);
-    const t = clamp(over / span, 0, 1);
+    const t = clampNumber(over / span, 0, 1);
     const stake = input.stake;
     const share = targetClass === 'pilot' && stake && Object.hasOwn(law.hullShare, stake)
       ? law.hullShare[stake]
@@ -774,7 +774,7 @@ export function resolveWallImpact(input = {}) {
   const surfaceMultiplier = input && Number.isFinite(input.surfaceMultiplier)
     ? Math.max(0, input.surfaceMultiplier) : SURFACE_DAMAGE_MULTIPLIER.terrain;
   const uncapped = 0.5 * crumple * crumple * massScale * surfaceMultiplier;
-  const cap = TERRAIN_CRUMPLE_LAW.maxDamage * clamp(massScale, TERRAIN_CRUMPLE_LAW.massFloor, 1);
+  const cap = TERRAIN_CRUMPLE_LAW.maxDamage * clampNumber(massScale, TERRAIN_CRUMPLE_LAW.massFloor, 1);
   return Object.freeze({
     targetClass: 'hostile',
     threshold,
@@ -802,7 +802,7 @@ export function resolveWeaponImpulseForHit(weapon, damage) {
   const authoredDamage = positive(weapon.dmg, 0);
   const actualDamage = nonNegative(damage);
   // A pure-kick gun (the Tumbler, 03 §10) authors no damage: a landed hit carries its full impulse.
-  const fraction = authoredDamage > 0 ? clamp(actualDamage / authoredDamage, 0, 4) : (weapon.pureImpulse === true ? 1 : 0);
+  const fraction = authoredDamage > 0 ? clampNumber(actualDamage / authoredDamage, 0, 4) : (weapon.pureImpulse === true ? 1 : 0);
   const magnitude = nonNegative(weapon.impulsePerHit) * fraction;
   const tumbleTorque = nonNegative(weapon.tumbleTorque) * fraction;
   const provenance = stableTag(weapon.impulseProvenance);
@@ -1073,7 +1073,7 @@ export function resolveCollisionConsequence(input = {}) {
   const uncaused = input.uncaused === true;
   if (uncaused) control = 'none';
   const staggerRange = COLLISION_CONSEQUENCE_LIMITS.tumbleDeltaV - COLLISION_CONSEQUENCE_LIMITS.staggerDeltaV;
-  const stagger01 = clamp((deltaV - COLLISION_CONSEQUENCE_LIMITS.staggerDeltaV) / staggerRange, 0, 1);
+  const stagger01 = clampNumber((deltaV - COLLISION_CONSEQUENCE_LIMITS.staggerDeltaV) / staggerRange, 0, 1);
   const staggerTicks = control === 'none'
     ? 0
     : Math.max(1, Math.round(stagger01 * COLLISION_CONSEQUENCE_LIMITS.maxStaggerTicks));
@@ -1098,7 +1098,7 @@ export function resolveCollisionConsequence(input = {}) {
   // Mass-relative ceiling: thin light hulls can crumple under a committed slam; mass-anchored
   // hulls keep the universal medium-class cap (or lower). The player never consumes this path —
   // collisionConsequences skips state.playerId before routing impactDamage.
-  const massRelativeCap = COLLISION_CONSEQUENCE_LIMITS.maxDamage * clamp(
+  const massRelativeCap = COLLISION_CONSEQUENCE_LIMITS.maxDamage * clampNumber(
     COLLISION_CONSEQUENCE_LIMITS.damageMassRef / mass,
     COLLISION_CONSEQUENCE_LIMITS.maxDamageMassFloor,
     COLLISION_CONSEQUENCE_LIMITS.maxDamageMassBoost,
@@ -1123,7 +1123,7 @@ export function resolveCollisionConsequence(input = {}) {
   } else {
     const overDamageSpeed = Math.max(0, deltaV - COLLISION_CONSEQUENCE_LIMITS.damageDeltaV);
     const energyProxy = 0.5 * mass * overDamageSpeed * overDamageSpeed;
-    impactDamage = clamp(
+    impactDamage = clampNumber(
       energyProxy * COLLISION_CONSEQUENCE_LIMITS.energyDamageScale * surfaceDamageMultiplier,
       0,
       massRelativeCap,
@@ -1148,7 +1148,7 @@ export function resolveCollisionConsequence(input = {}) {
       );
       if (share > deltaV && share >= CRAFT_RAM_LAW.minShare) {
         const overRamSpeed = Math.max(0, share - COLLISION_CONSEQUENCE_LIMITS.damageDeltaV);
-        const ramDamage = clamp(
+        const ramDamage = clampNumber(
           0.5 * mass * overRamSpeed * overRamSpeed
             * COLLISION_CONSEQUENCE_LIMITS.energyDamageScale * surfaceDamageMultiplier,
           0,
@@ -1177,7 +1177,7 @@ export function resolveCollisionConsequence(input = {}) {
   // terrain hull damage. The energy axis shares the feel/audio 8→150 ramp; material surfaces
   // only ('other' has nothing to chip off, and a sub-threshold brush still throws nothing).
   const energy01 = Number.isFinite(input.preSolveClosingSpeed)
-    ? clamp(
+    ? clampNumber(
       (input.preSolveClosingSpeed - COLLISION_DEBRIS_SPEED_TOUCH)
         / (COLLISION_DEBRIS_SPEED_SLAM - COLLISION_DEBRIS_SPEED_TOUCH),
       0, 1)
@@ -1185,7 +1185,7 @@ export function resolveCollisionConsequence(input = {}) {
   const materialSurface = (SURFACE_DAMAGE_MULTIPLIER[surface] || 0) > 0;
   const spall01 = Math.max(damage01, energy01);
   const debrisCount = materialSurface && (impactDamage > 0 || energy01 > COLLISION_DEBRIS_MIN_SEVERITY)
-    ? clamp(Math.ceil(3 + spall01 * (COLLISION_CONSEQUENCE_LIMITS.maxDebris - 3)), 0, COLLISION_CONSEQUENCE_LIMITS.maxDebris)
+    ? clampNumber(Math.ceil(3 + spall01 * (COLLISION_CONSEQUENCE_LIMITS.maxDebris - 3)), 0, COLLISION_CONSEQUENCE_LIMITS.maxDebris)
     : 0;
 
   return Object.freeze({
@@ -1340,10 +1340,6 @@ function nonNegative(value) {
 
 function nonNegativeInteger(value) {
   return Math.max(0, Math.trunc(finite(value)));
-}
-
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
 }
 
 function numericParity(value) {

@@ -1,3 +1,5 @@
+import { clampNumber } from '../../core/math.js';
+
 /**
  * SWITCHBACK's physical-readability layer. This module never owns an entity,
  * applies an impulse, advances a timer, or changes a mission result.
@@ -19,8 +21,7 @@ const COLOR = Object.freeze({
   rail: 0xa8b9be, target: 0x7ef4db, warning: 0xffb955, danger: 0xff715c,
   quiet: 0xe8e3cf, lawful: 0xb4dcff, illicit: 0x7ef4db, broken: 0x898c94,
 });
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-const finite = (v, fallback = 0) => Number.isFinite(v) ? clamp(v, -FINITE_LIMIT, FINITE_LIMIT) : fallback;
+const finite = (v, fallback = 0) => Number.isFinite(v) ? clampNumber(v, -FINITE_LIMIT, FINITE_LIMIT) : fallback;
 const idOf = v => typeof v === 'string' || Number.isSafeInteger(v) ? v : null;
 const boundedText = (v, fallback = '') => typeof v === 'string' ? v.slice(0, 96) : fallback;
 
@@ -71,7 +72,7 @@ function copyReceiver(out, source, selected) {
   out.valid = !!source && Number.isFinite(source.x) && Number.isFinite(source.z)
     && Number.isFinite(source.radius) && source.radius > 0;
   out.x = finite(source?.x); out.z = finite(source?.z);
-  out.radius = clamp(finite(source?.radius), 0, 180); out.selected = selected;
+  out.radius = clampNumber(finite(source?.radius), 0, 180); out.selected = selected;
 }
 
 /**
@@ -103,9 +104,9 @@ export function writeSwitchbackPresentationFrame(out, raid, train, options = {})
     dest.id = idOf(src.id); dest.role = src.role === 'tug' ? 'tug' : 'carriage';
     dest.target = src.id === out.targetId; dest.lost = src.lost === true || !(src.hp > 0);
     dest.x = finite(src.x); dest.z = finite(src.z); dest.vx = finite(src.vx); dest.vz = finite(src.vz);
-    dest.angle = finite(src.angle); dest.radius = clamp(finite(src.radius, 3), .25, 60);
-    dest.halfLength = clamp(finite(src.halfLength, dest.radius), .25, 80);
-    dest.halfWidth = clamp(finite(src.halfWidth, dest.radius), .25, 60);
+    dest.angle = finite(src.angle); dest.radius = clampNumber(finite(src.radius, 3), .25, 60);
+    dest.halfLength = clampNumber(finite(src.halfLength, dest.radius), .25, 80);
+    dest.halfWidth = clampNumber(finite(src.halfWidth, dest.radius), .25, 60);
     if (dest.target) { out.targetIndex = i; out.targetLost = dest.lost; out.targetSpeed = Math.hypot(dest.vx, dest.vz); }
   }
   const couplers = Array.isArray(train.couplers) ? train.couplers : EMPTY;
@@ -115,10 +116,10 @@ export function writeSwitchbackPresentationFrame(out, raid, train, options = {})
     const ai = bodyIndex(out, src.aId), bi = bodyIndex(out, src.bId);
     dest.id = idOf(src.id); dest.valid = ai >= 0 && bi >= 0;
     dest.quietProgress = raid.quietLatch?.couplerId === src.id
-      ? clamp(finite(raid.quietLatch.heldS) / Math.max(.01, finite(raid.quietLatch.requiredS, 1)), 0, 1) : 0;
+      ? clampNumber(finite(raid.quietLatch.heldS) / Math.max(.01, finite(raid.quietLatch.requiredS, 1)), 0, 1) : 0;
     dest.severed = src.severed === true; dest.braced = finite(src.braceUntil) > out.simTime;
-    dest.integrity = clamp(finite(src.integrity, 1), 0, 1);
-    dest.strain = clamp(finite(src.strain), 0, 1);
+    dest.integrity = clampNumber(finite(src.integrity, 1), 0, 1);
+    dest.strain = clampNumber(finite(src.strain), 0, 1);
     dest.targetBoundary = src.aId === out.targetId || src.bId === out.targetId;
     if (!dest.valid) continue;
     const a = out.bodies[ai], b = out.bodies[bi];
@@ -159,7 +160,7 @@ export function writeSwitchbackPresentationFrame(out, raid, train, options = {})
     out.fork.x = finite(fork.x); out.fork.z = finite(fork.z);
     const n = Math.hypot(finite(fork.nx), finite(fork.nz));
     out.fork.nx = n > .001 ? fork.nx / n : 1; out.fork.nz = n > .001 ? fork.nz / n : 0;
-    out.fork.halfWidth = clamp(fork.halfWidth, 1, 180);
+    out.fork.halfWidth = clampNumber(fork.halfWidth, 1, 180);
   }
   copyReceiver(out.lawful, train.route?.receivers?.lawful, out.mode === 'escort');
   copyReceiver(out.illicit, train.route?.receivers?.illicit, out.mode === 'theft');

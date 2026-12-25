@@ -24,15 +24,12 @@ import { HELIOS_PRACTICE_YARD, practiceYardMouthCenter, practiceYardSlotPos } fr
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { finiteXZ } from '../core/math.js';
 
 const YARD = HELIOS_PRACTICE_YARD;
 const ROCK_TYPE_ID = 'ast_common_rock';
 const ROCK_HULL = 500;
 const CRATE_HULL = 260;
-
-function finitePos(p) {
-  return p && Number.isFinite(p.x) && Number.isFinite(p.z);
-}
 
 /** One rack body, spawned fresh at its slot home. Real bodies, no fake hit volume. */
 export function practiceYardThrowableSpec(slotDef) {
@@ -170,7 +167,7 @@ export function createPracticeYard() {
     _player(state) {
       const s = state || this.state;
       const p = s?.entities?.get?.(s.playerId);
-      return p && p.alive !== false && finitePos(p.pos) ? p : null;
+      return p && p.alive !== false && finiteXZ(p.pos) ? p : null;
     },
     _nearYard(state) {
       const p = this._player(state);
@@ -195,7 +192,7 @@ export function createPracticeYard() {
     },
     _live(slot) {
       const e = slot.entity;
-      if (!e || e.alive === false || !finitePos(e.pos)) return null;
+      if (!e || e.alive === false || !finiteXZ(e.pos)) return null;
       const s = this.state;
       if (s?.entities && typeof s.entities.get === 'function' && s.entities.get(e.id) !== e) return null;
       if (slot.generation != null && occupantGenerationOf(e) !== slot.generation) return null;

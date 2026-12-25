@@ -89,6 +89,7 @@ import {
 } from '../ui/sim/stableSelection.js';
 import { counted } from '../core/numberFormat.js';
 import { queryLane } from '../core/entityQuery.js';
+import { distXZDefaulted } from '../core/math.js';
 
 const _nonCollidingWreckScratch = [];
 const _nearestStationScratch = [];
@@ -741,7 +742,7 @@ export function recordAnomalyBearing(previous, origin, targetPos, options = {}, 
   const target = pos2(targetPos);
   const nextBearingDeg = bearingDeg(from, target);
   const last = samples[samples.length - 1] || null;
-  const baselineWu = last ? dist(from, last.origin) : Infinity;
+  const baselineWu = last ? distXZDefaulted(from, last.origin) : Infinity;
   const angleDeltaDeg = last ? bearingDeltaDeg(nextBearingDeg, last.bearingDeg) : Infinity;
 
   let accepted = true;
@@ -784,10 +785,6 @@ export function recordAnomalyBearing(previous, origin, targetPos, options = {}, 
     baselineWu: Number.isFinite(baselineWu) ? Number(baselineWu.toFixed(3)) : null,
     angleDeltaDeg: Number.isFinite(angleDeltaDeg) ? Number(angleDeltaDeg.toFixed(3)) : null,
   };
-}
-
-function dist(posA, posB) {
-  return Math.hypot((posA.x || 0) - (posB.x || 0), (posA.z || 0) - (posB.z || 0));
 }
 
 
@@ -1068,7 +1065,7 @@ function collectSignalCandidates(state, sectorId, origin, nearby = [], profile =
   const byId = new Map();
   const add = (candidate) => {
     if (!candidate || !candidate.id || !candidate.pos || !candidate.kind) return;
-    const distance = dist(origin, candidate.pos);
+    const distance = distXZDefaulted(origin, candidate.pos);
     const range = Math.max(1, Number(candidate.range) || NEAR_SCAN_RADIUS);
     if (distance > range) return;
     const row = { ...candidate, distance, range, pos: pos2(candidate.pos) };
@@ -1185,7 +1182,7 @@ function collectSignalCandidates(state, sectorId, origin, nearby = [], profile =
     if (!site?.anchored || site.sectorId !== sectorId || !site.machines?.length) continue;
     const rock = state.entities?.get(site.asteroidId);
     const pos = rock?.alive ? rock.pos : site.anchor;
-    if (!pos || dist(origin, pos) > profile.nearRadius) continue;
+    if (!pos || distXZDefaulted(origin, pos) > profile.nearRadius) continue;
     const reading = siteProjectionSource.project(state, siteId);
     if (!reading) continue;
     add({
@@ -1691,7 +1688,7 @@ export const scanner = {
 
     for (const entity of candidates) {
       if (!entity || !entity.alive || entity.id === player.id || !entity.pos) continue;
-      const distance = dist(origin, entity.pos);
+      const distance = distXZDefaulted(origin, entity.pos);
       if (distance > profile.nearRadius) continue;
       const data = entity.data || (entity.data = {});
       if (entity.type === 'asteroid') {
@@ -1758,7 +1755,7 @@ export const scanner = {
     for (const entity of candidates) {
       if (!entity || !entity.alive || entity.id === player.id || !entity.pos) continue;
       if (entity.type !== 'ship' && entity.type !== 'drone') continue;
-      if (dist(origin, entity.pos) > profile.nearRadius) continue;
+      if (distXZDefaulted(origin, entity.pos) > profile.nearRadius) continue;
       if (!isHostileToPlayer(entity, playerTeam, state)) continue;
       const wp = weakPointForEntity(entity);
       if (wp) this.bus.emit('scan:weakPoint', {
@@ -1798,7 +1795,7 @@ export const scanner = {
       if (!vestaOreCacheSignalAvailable(state, poi.poiId || poi.id)
         || !pallasHiddenCacheSignalAvailable(state, poi.poiId || poi.id)) continue;
       const pos = entity && entity.pos || poi.pos;
-      if (!pos || dist(origin, pos) > scanRadius) continue;
+      if (!pos || distXZDefaulted(origin, pos) > scanRadius) continue;
       upsertUnknownPing(state, sectorId, {
         id: poi.poiId || `poi_${poi.id}`,
         pos,
@@ -2772,7 +2769,7 @@ export const scanner = {
     const pos = target && target.pos || record.pos;
     if (!pos) return;
     record.pos = pos2(pos);
-    const distance = dist(player.pos, pos);
+    const distance = distXZDefaulted(player.pos, pos);
     record.distance = Math.round(distance);
     if (distance > SIGNAL_INVESTIGATE_RADIUS) return;
     this._finishSignalRecord(record);

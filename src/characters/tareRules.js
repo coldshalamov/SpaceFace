@@ -4,10 +4,7 @@
 // request, what the robot says, and where the paid fragment lands.
 
 import { TARE } from '../data/tare.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** A weighable body on the plate: finite mass and position, settled (the plate does
  *  not read flybys), and not TARE's own machinery — the robot, its paid fragments,

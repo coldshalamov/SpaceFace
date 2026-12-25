@@ -27,7 +27,7 @@
 //
 // Planning only: motion leaves as normalized thruster requests through the maneuver port.
 
-import { finite, clamp } from '../../core/math.js';
+import { finite, clamp, positive } from '../../core/math.js';
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit, TraceLayer, assertAIPorts, stableId, resultFreezer } from '../contracts.js';
 import { createCsrGrid } from '../../core/csrGrid.js';
 import { queryStepObstacles, stepSpatialCellSize } from '../../core/spatialQuery.js';
@@ -2666,7 +2666,7 @@ function normalizeRoster(value, freezeResults = true) {
         playerId: normalized.playerId,
         playerTeam: normalized.playerTeam,
         authorityOrigin: normalized.authorityOrigin || null,
-        authorityRadius: finitePositive(normalized.authorityRadius, TABLE_AI_AUTHORITY_WU),
+        authorityRadius: positive(normalized.authorityRadius, TABLE_AI_AUTHORITY_WU),
         activity: normalized.activity || null,
       });
     });
@@ -2675,17 +2675,13 @@ function normalizeRoster(value, freezeResults = true) {
       doctrine: squad.doctrine || 'balanced',
       faction: squad.faction || 'unknown',
       formation: squad.formation || 'wedge',
-      formationSpacing: finitePositive(squad.formationSpacing, 72),
-      formationBound: finitePositive(squad.formationBound, 170),
+      formationSpacing: positive(squad.formationSpacing, 72),
+      formationBound: positive(squad.formationBound, 170),
       factionBehavior: normalizeFactionBehaviorProfile(squad.factionBehavior),
       members: freeze(members),
     });
   });
   return sortRosterRows(squads);
-}
-
-function finitePositive(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function sortRosterRows(rows, decisions = false, keys = null) {
@@ -2775,7 +2771,7 @@ function memberRefreshDue(gate, member, tick, activeMembers, player, farOrigin, 
   options.playerId = member.playerId ?? player?.id;
   options.playerTeam = member.playerTeam ?? player?.team;
   options.origin = member.authorityOrigin || player?.pos || null;
-  options.authorityRadius = finitePositive(member.authorityRadius, TABLE_AI_AUTHORITY_WU);
+  options.authorityRadius = positive(member.authorityRadius, TABLE_AI_AUTHORITY_WU);
   return shouldOwnerThink(tick, owner, options);
 }
 

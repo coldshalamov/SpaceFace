@@ -5,14 +5,11 @@
 
 import { GATE_THREE_WEIR } from '../data/gateThree.js';
 import { SWEEP_SCANNER_PROFILES, weighingRead, weighingVerdict, castsMassShadow } from '../data/massSignature.js';
+import { finiteXZ } from '../core/math.js';
 
 const BARGE_PROFILE = SWEEP_SCANNER_PROFILES.scale_barge;
 // Loose freight this close to the hull reads as YOUR mass — the encounter's same radius.
 const CARGO_NEAR_WU = 260;
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
 
 /** Inside the cordon ring — crossing it is submitting, whatever the speed. */
 export function gateThreeInWeir(pos, post = GATE_THREE_WEIR.post, radius = GATE_THREE_WEIR.weirRadius) {

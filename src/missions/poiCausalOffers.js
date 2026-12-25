@@ -5,6 +5,7 @@
 import { hash32 } from '../core/rng.js';
 import { sectorLocalToGlobalForSector, sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
+import { finiteXZ } from '../core/math.js';
 
 export const POI_CAUSAL_BOARD_CAP = 4;
 
@@ -20,10 +21,6 @@ function choose(list, key) {
 
 function stableToken(...parts) {
   return hash32(...parts).toString(36);
-}
-
-function finitePos(pos) {
-  return !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.z);
 }
 
 /**
@@ -139,7 +136,7 @@ export function validatePoiCausalOffer(offer) {
   if (!follow || !follow.targetRecordId || !['wreck', 'anomaly'].includes(follow.targetType)) {
     return { ok: false, reason: 'bad_signal_target' };
   }
-  if (follow.destSectorId !== offer.destSectorId || follow.team !== 2 || !finitePos(follow.targetPos)) {
+  if (follow.destSectorId !== offer.destSectorId || follow.team !== 2 || !finiteXZ(follow.targetPos)) {
     return { ok: false, reason: 'bad_signal_identity' };
   }
   if (offer.params.scanTargets !== 1 || Number(offer.minRep) !== -1000

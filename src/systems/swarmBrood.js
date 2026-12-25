@@ -46,7 +46,7 @@
 // sample scratch and the kill receipt scratch are all retained; a step allocates nothing. The
 // renderer consumes the same retained buffers through the published view.
 
-import { finite } from '../core/math.js';
+import { finite, finiteXZ } from '../core/math.js';
 import { mulberry32 } from '../core/rng.js';
 import { broodPowerPass } from './powerVerbs.js';
 import { sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
@@ -3416,7 +3416,7 @@ export function createBroodEngine(deps = {}) {
     if (aliveCount <= 0 && segAliveCount <= 0) return null;
     const state = getState();
     if (state?.mode !== 'flight' || state.run?.phase !== 'active' || state.run.wave !== liveWave
-      || !finitePoint(from) || !finitePoint(to)) return null;
+      || !finiteXZ(from) || !finiteXZ(to)) return null;
     // A miss cannot publish or consume a life. Validate the live run before
     // returning a candidate, without re-reading its entire schema for misses.
     const struck = projectile ? projectileHitObjects.get(projectile) : null;
@@ -3439,7 +3439,7 @@ export function createBroodEngine(deps = {}) {
     const run = liveSwarmRun(state);
     const reach = Number(range);
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
-      || !finitePoint(from) || !Number.isFinite(reach) || reach < 0 || !gridReady) return null;
+      || !finiteXZ(from) || !Number.isFinite(reach) || reach < 0 || !gridReady) return null;
 
     let bestDistanceSq = reach * reach;
     let bestKind = 2;
@@ -3558,7 +3558,7 @@ export function createBroodEngine(deps = {}) {
     const state = getState();
     const run = liveSwarmRun(state);
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
-      || !finitePoint(from) || !finitePoint(to)) return { hits: 0, reason: 'brood_inactive' };
+      || !finiteXZ(from) || !finiteXZ(to)) return { hits: 0, reason: 'brood_inactive' };
     const amount = Number(damage);
     if (!Number.isFinite(amount) || amount <= 0) return { hits: 0, reason: 'invalid_damage' };
     const limit = Math.max(1, Math.min(DIRECT_HIT_MAX, Math.trunc(Number(maxTargets) || DIRECT_HIT_MAX)));
@@ -3611,7 +3611,7 @@ export function createBroodEngine(deps = {}) {
     if (aliveCount <= 0 && segAliveCount <= 0) return NO_STRIKE;
     const run = liveSwarmRun(state);
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
-      || !finitePoint(pos) || !(radius > 0) || !isCreditedDirectSource(ownerId, state)) return NO_STRIKE;
+      || !finiteXZ(pos) || !(radius > 0) || !isCreditedDirectSource(ownerId, state)) return NO_STRIKE;
     const x = pos.x, z = pos.z;
     const strikeHits = [];
     const consider = (kind, slot, bx, bz, r) => {
@@ -3670,7 +3670,7 @@ export function createBroodEngine(deps = {}) {
     const state = getState();
     const run = liveSwarmRun(state);
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
-      || !finitePoint(pos) || !(range > 0)) return out;
+      || !finiteXZ(pos) || !(range > 0)) return out;
     for (let i = 0; i < CAP; i++) {
       if (!alive[i]) continue;
       const dx = px[i] - pos.x, dz = pz[i] - pos.z;
@@ -4720,10 +4720,6 @@ export function createBroodEngine(deps = {}) {
 }
 
 const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
-
-function finitePoint(point) {
-  return !!point && Number.isFinite(point.x) && Number.isFinite(point.z);
-}
 
 function segmentCircleT(from, to, x, z, radius) {
   const dx = to.x - from.x, dz = to.z - from.z;

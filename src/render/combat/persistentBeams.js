@@ -6,6 +6,7 @@ import {
   registerDynamicBufferOwner,
   unregisterDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
+import { finiteOr } from '../../core/math.js';
 
 const DEFAULT_MAX_BEAMS = 16;
 const DEFAULT_TIMEOUT_S = 0.14;
@@ -29,10 +30,6 @@ export const BEAM_COOLING_S = 0.26;
 export function beamBirthGlow(ageS) {
   const t = Math.max(0, Math.min(1, (Number.isFinite(ageS) ? ageS : 0) / BEAM_BIRTH_S));
   return t * t * (3 - 2 * t);
-}
-
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
 }
 
 function colorValue(value, fallback) {
@@ -386,7 +383,7 @@ export class PersistentCombatBeamPool {
     if (entry?.packetSequence && !packetWrite && payload.tick <= entry.packetTick) return true;
     if (!entry) {
       entry = this._claimEntry(key);
-      entry.bornAt = finite(timeS, 0);
+      entry.bornAt = finiteOr(timeS, 0);
       this.startCount++;
     } else if (entry.stopping) {
       if (entry.explicitStop) {
@@ -395,7 +392,7 @@ export class PersistentCombatBeamPool {
         // update receipts use the non-explicit drain below and keep their original lifecycle.
         this._release(entry);
         entry = this._claimEntry(key);
-        entry.bornAt = finite(timeS, 0);
+        entry.bornAt = finiteOr(timeS, 0);
         this.startCount++;
       } else {
         // A receipt arriving during a timeout drain re-latches the same loaded volume. It does not
@@ -404,15 +401,15 @@ export class PersistentCombatBeamPool {
         entry.stopAt = -Infinity;
       }
     }
-    entry.fromX = finite(from.x, entry.fromX);
-    entry.fromZ = finite(from.z, entry.fromZ);
-    entry.toX = finite(to.x, entry.toX);
-    entry.toZ = finite(to.z, entry.toZ);
+    entry.fromX = finiteOr(from.x, entry.fromX);
+    entry.fromZ = finiteOr(from.z, entry.fromZ);
+    entry.toX = finiteOr(to.x, entry.toX);
+    entry.toZ = finiteOr(to.z, entry.toZ);
     // The receipt's own line. The drawn origin moves between receipts; its bearing does not.
     entry.bearing = Math.atan2(entry.toZ - entry.fromZ, entry.toX - entry.fromX);
     entry.slotIdx = payload.hardpointIdx ?? entry.slotIdx;
-    entry.y = finite(from.y, finite(payload.y, 0.35));
-    entry.widthMul = Math.max(0.5, finite(profile && profile.sizeMul, 1))
+    entry.y = finiteOr(from.y, finiteOr(payload.y, 0.35));
+    entry.widthMul = Math.max(0.5, finiteOr(profile && profile.sizeMul, 1))
       * (Number.isFinite(payload.beamWidthMult) && payload.beamWidthMult > 0 ? payload.beamWidthMult : 1);
     entry.ownerId = payload.ownerId == null ? entry.ownerId : payload.ownerId;
     entry.ownerGeneration = payload.ownerGeneration ?? entry.ownerGeneration;
@@ -428,14 +425,14 @@ export class PersistentCombatBeamPool {
     entry.contactLife = payload.contactLife ?? null;
     entry.contactLocalX = payload.contactLocalX ?? null;
     entry.contactLocalZ = payload.contactLocalZ ?? null;
-    entry.lastSeen = finite(timeS, 0);
+    entry.lastSeen = finiteOr(timeS, 0);
     const birth = beamBirthGlow(entry.lastSeen - entry.bornAt);
     // Shader arrival supplies the directional load, but the source lip needs enough authored
     // material on frame zero to avoid the black first-frame failure in a normal-speed capture.
     const birthIntensity = (0.24 + 0.76 * birth)
       * (entry.thermalClass && entry.quadValid && entry.quadReduced ? 0.42 : 1);
     this._color.set(colorValue(profile && profile.coreColor, 0xffffff));
-    const radiance = Math.max(1, finite(profile && profile.beamRadiance, 1));
+    const radiance = Math.max(1, finiteOr(profile && profile.beamRadiance, 1));
     entry.radiance = radiance;
     entry.coreR = this._color.r * radiance;
     entry.coreG = this._color.g * radiance;
@@ -490,9 +487,9 @@ export class PersistentCombatBeamPool {
       if (payload.beamKey != null && entry.key !== String(payload.beamKey)) continue;
       // Incinerator fire receipts already carry independently resolved endpoints.
       if (entry.weaponId === 'wpn_incinerator_m' && payload.beamKey == null) continue;
-      entry.toX = finite(payload.pos.x, entry.toX);
-      entry.toZ = finite(payload.pos.z, entry.toZ);
-      entry.lastSeen = finite(timeS, entry.lastSeen);
+      entry.toX = finiteOr(payload.pos.x, entry.toX);
+      entry.toZ = finiteOr(payload.pos.z, entry.toZ);
+      entry.lastSeen = finiteOr(timeS, entry.lastSeen);
       updated++;
     }
     return updated;
@@ -506,7 +503,7 @@ export class PersistentCombatBeamPool {
         && entry.ownerGeneration !== payload.ownerGeneration) return false;
     if (entry.beamBurst != null && payload.beamBurst != null && entry.beamBurst !== payload.beamBurst) return false;
     if (entry.packetSequence && payload.tick < entry.packetTick) return false;
-    this._beginRelease(entry, finite(timeS, entry.lastSeen), true);
+    this._beginRelease(entry, finiteOr(timeS, entry.lastSeen), true);
     return true;
   }
 
@@ -526,7 +523,7 @@ export class PersistentCombatBeamPool {
     }
     const localize = typeof toLocal === 'function' ? toLocal : identityLocal;
     const socketOf = typeof resolveOrigin === 'function' ? resolveOrigin : null;
-    const now = finite(timeS, 0);
+    const now = finiteOr(timeS, 0);
     const reducedFlash = !!(accessibility && (
       accessibility.reducedFlash || accessibility.flashOpacityScale < 1
     ));
@@ -562,10 +559,10 @@ export class PersistentCombatBeamPool {
       // Keep the authoritative receipt intact for repeated updates and rebases.
       const thermalPose = entry.thermalClass && !entry.stopping && socketOf
         && Number.isFinite(entry.sourceLocalForward) ? socketOf(entry) : null;
-      localize(finite(thermalPose?.x, entry.fromX), finite(thermalPose?.z, entry.fromZ), this._localA);
+      localize(finiteOr(thermalPose?.x, entry.fromX), finiteOr(thermalPose?.z, entry.fromZ), this._localA);
       const ax = this._localA.x;
       const az = this._localA.z;
-      localize(finite(thermalPose?.toX, entry.toX), finite(thermalPose?.toZ, entry.toZ), this._localB);
+      localize(finiteOr(thermalPose?.toX, entry.toX), finiteOr(thermalPose?.toZ, entry.toZ), this._localB);
       const bx = this._localB.x;
       const bz = this._localB.z;
       // Preserve a stable core through the normal route's video downscale as well as fixed stills.
@@ -691,7 +688,7 @@ export class PersistentCombatBeamPool {
     if (!entry || !entry.active || entry.stopping) return;
     entry.stopping = true;
     entry.explicitStop = explicitStop;
-    entry.stopAt = finite(timeS, entry.lastSeen);
+    entry.stopAt = finiteOr(timeS, entry.lastSeen);
     this._writeStyle(entry);
     this._commit();
   }
@@ -705,8 +702,8 @@ export class PersistentCombatBeamPool {
     const hr = gain === null ? data[start + 3] : Math.fround(entry.haloR * gain);
     const hg = gain === null ? data[start + 4] : Math.fround(entry.haloG * gain);
     const hb = gain === null ? data[start + 5] : Math.fround(entry.haloB * gain);
-    const born = Math.fround(finite(entry.bornAt, 0));
-    const stop = Math.fround(finite(entry.stopAt, -1));
+    const born = Math.fround(finiteOr(entry.bornAt, 0));
+    const stop = Math.fround(finiteOr(entry.stopAt, -1));
     if (data[start] === cr && data[start + 1] === cg && data[start + 2] === cb
         && data[start + 3] === hr && data[start + 4] === hg && data[start + 5] === hb
         && data[start + 6] === born && data[start + 7] === stop && data[start + 8] === entry.thermalClass) return;

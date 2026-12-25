@@ -14,11 +14,11 @@ import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceGateForBearing, spaceGateSeat, spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { gateBearing } from '../data/swarmArenaLayout.js';
+import { finite } from '../core/math.js';
 
 export const SWARM_SPAWN_LOOKAHEAD_S = 0.75;
 export const SWARM_SPAWN_RETRY_TICKS = 30;
 const SOLIDS = new Set(['asteroid', 'wreck', 'station', 'ship', 'drone']);
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const _placementScratch = [];
 const _debutRockScratch = [];
 

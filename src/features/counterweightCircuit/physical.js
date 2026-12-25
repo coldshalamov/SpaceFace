@@ -20,12 +20,12 @@ import { DEFAULT_MASK, Masks } from '../../core/entity.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { entityIndexFresh } from '../../core/entityQuery.js';
 import { VENUE_SECTOR_ID, VENUE_LOCAL, VENUE_STRUCTURES, OFFER_RANGE_WU, COMMIT_RADIUS_WU } from './definition.js';
+import { finite } from '../../core/math.js';
 
 export const CIRCUIT_OWNER = 'counterweightCircuit';
 export const VENUE_BODY_PREFIX = 'pro:counterweightCircuit:venue:';
 const ATTACH_DEFS = new Set(['attachment_massline', 'tether_standard']);
 
-const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const clone = (value) => (value == null ? value : JSON.parse(JSON.stringify(value)));
 

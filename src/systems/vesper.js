@@ -4,10 +4,8 @@
 import { VESPER as C, VESPER_LINES, freshVesperMemory, normalizeVesperMemory } from '../data/vesper.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { sectorCast } from './sectorCast.js';
+import { finiteXZ, distXZ, clampNumber } from '../core/math.js';
 
-const finiteXZ = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const belongs = e => e?.data?.vesper === true;
 const bellIndex = e => belongs(e) && Number.isInteger(e.data.vesperBell) ? e.data.vesperBell : -1;
 
@@ -77,7 +75,7 @@ export function createVesper() {
       const m = this.state?.vesper, hub = this._get(this._hubId), player = this._player();
       return this._live() && !!hub && m.met && m.performances > 0 && (surfaced || (m.returnPending && !m.returnHeard))
         && m.visitPresence === 'inside' && m.mutedUntil <= (this.state.simTime || 0)
-        && dist(player.pos, hub.pos) < C.scanRadius;
+        && distXZ(player.pos, hub.pos) < C.scanRadius;
     },
     _welcomeSurfaced(p) {
       if (!this._welcomeOffer || p?.id !== 'vesper:welcome' || p.text !== VESPER_LINES.welcome || !this._welcomeValid()) return;
@@ -154,11 +152,11 @@ export function createVesper() {
     _scan(p) {
       if (!this._live()) return; const player = this._player(), hub = this._get(this._hubId);
       if (!hub || !p || p.source !== 'player-scanner' || p.scannerId !== player.id
-        || !Number.isSafeInteger(p.seq) || p.seq < 1 || !finiteXZ(p.pos) || dist(p.pos, player.pos) > 2
+        || !Number.isSafeInteger(p.seq) || p.seq < 1 || !finiteXZ(p.pos) || distXZ(p.pos, player.pos) > 2
         || !Number.isFinite(p.radius) || p.radius <= 0) return;
       if (this._scanSource === player && p.seq <= this._scanSeq) return;
       this._scanSource = player; this._scanSeq = p.seq;
-      if (dist(player.pos, hub.pos) > Math.min(C.scanRadius, p.radius)) return;
+      if (distXZ(player.pos, hub.pos) > Math.min(C.scanRadius, p.radius)) return;
       const m = this.state.vesper;
       if (m.mutedUntil > this.state.simTime) { this._say('shy'); return; }
       if (!m.met) { m.met = true; this._say('hello', true); this._demonstrate(); this.bus?.emit('vesper:met', { id: hub.id }); return; }
@@ -180,9 +178,9 @@ export function createVesper() {
       const held = this._held; if (p?.targetId !== held.id) return;
       this._held = null; const e = this._get(held.id); if (!e || !finiteXZ(e.vel)) return;
       const now = this.state.simTime || 0; this._ballistic[held.index] = now + C.ballisticSeconds;
-      const speed = Math.hypot(e.vel.x, e.vel.z), travel = dist(e.pos, held);
+      const speed = Math.hypot(e.vel.x, e.vel.z), travel = distXZ(e.pos, held);
       const earned = speed >= C.pluckSpeed && travel >= C.pluckTravel;
-      this._ring(held.index, clamp(speed / 28, 0.2, 1), earned, 'massline');
+      this._ring(held.index, clampNumber(speed / 28, 0.2, 1), earned, 'massline');
       if (!earned && this.state.vesper.met) this._say('soft');
     },
     _impact(p) {
@@ -193,19 +191,19 @@ export function createVesper() {
         if (speed < 2) continue;
         const direct = p.aId === this.state.playerId || p.bId === this.state.playerId || p.causalActorId === this.state.playerId;
         this._ballistic[i] = (this.state.simTime || 0) + C.ballisticSeconds;
-        this._ring(i, clamp(speed / 30, 0.15, 1), direct && speed >= C.pluckSpeed, 'contact');
+        this._ring(i, clampNumber(speed / 30, 0.15, 1), direct && speed >= C.pluckSpeed, 'contact');
       }
     },
     _ring(i, power, playerPlayed = false, source = 'answer') {
       const now = this.state.simTime || 0, bell = this._get(this._bellIds[i]);
       if (!bell || now - this._lastRing[i] < C.noteCooldown) return false;
       this._lastRing[i] = now; bell.data.vesperPose.noteAt = now; bell.data.vesperPose.notePower = power;
-      const player = this._player(), audible = player?.alive && dist(player.pos, bell.pos) <= C.hearRadius;
+      const player = this._player(), audible = player?.alive && distXZ(player.pos, bell.pos) <= C.hearRadius;
       if (audible) this.bus?.emit('audio:cue', { id: `sfx_vesper_resonator_${i}`,
         position: { x: bell.pos.x, z: bell.pos.z }, gain: 0.35 + power * 0.4, rate: 1 });
       this.bus?.emit('vesper:note', { index: i, entityId: bell.id, power, source, playerPlayed, simTime: now });
       const hub = this._get(this._hubId), m = this.state.vesper;
-      if (!m.met || !hub || m.mutedUntil > now || !audible || dist(player.pos, hub.pos) > C.hearRadius) return true;
+      if (!m.met || !hub || m.mutedUntil > now || !audible || distXZ(player.pos, hub.pos) > C.hearRadius) return true;
       if (source !== 'answer') {
         this._physicalRings[i] = now;
         if (this._physicalRings.every(t => now - t < 1.35) && !m.unisonHeard) this._celebrate('unison');
@@ -266,7 +264,7 @@ export function createVesper() {
         for (const id of this._bellIds) { const bell = this._get(id); if (bell) bell.data.vesperPose.simTime = now; }
         this._capture(); return;
       }
-      const distance = dist(player.pos, hub.pos), shy = m.mutedUntil > now;
+      const distance = distXZ(player.pos, hub.pos), shy = m.mutedUntil > now;
       if (distance < C.discoverRadius && !this._discovered) { this._discovered = true; if (!m.met) this._say('discover'); }
       if (distance < C.scanRadius && m.visitPresence !== 'inside') {
         // Unknown legacy presence is reconciled, never mistaken for a new return.
@@ -304,7 +302,7 @@ export function createVesper() {
       if (phase !== pose.phase) { pose.previousPhase = pose.phase; pose.phaseAt = now; pose.phase = phase; }
       const desiredGaze = Math.atan2(player.pos.z - hub.pos.z, player.pos.x - hub.pos.x),
         gazeDelta = Math.atan2(Math.sin(desiredGaze - pose.gaze), Math.cos(desiredGaze - pose.gaze));
-      pose.gaze += clamp(gazeDelta, -1.8 * dt, 1.8 * dt); pose.bloomAt = this._bloomAt;
+      pose.gaze += clampNumber(gazeDelta, -1.8 * dt, 1.8 * dt); pose.bloomAt = this._bloomAt;
       pose.progress = this._progress; pose.following = this._following; pose.quiet = this._idle > C.quietSeconds;
       for (let i = 0; i < 3; i++) pose.bellAlive[i] = !m.bells[i].dead;
       this._capture();

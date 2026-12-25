@@ -2,9 +2,9 @@
 // flight and physics owners retain all control of the line and both bodies.
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
+import { finiteXZ } from '../core/math.js';
 
 const SECTOR = 'sector_helios_prime';
-const finite = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 const radius = e => Math.max(0, Number(e?.radius) || 0, hullEnvelopeWu(e) || 0);
 
 function pointSegment(p, a, b) {
@@ -21,7 +21,7 @@ function liveLoad(s, load, generation, player, worker, rock) {
   return load?.alive && s.entities?.get(load.id) === load && load !== player && load !== worker && load !== rock
     && Number.isSafeInteger(generation) && generation > 0 && load.occupantGeneration === generation
     && ['payload', 'wreck', 'asteroid', 'ship'].includes(load.type)
-    && load.collides !== false && load.physicsBody !== false && finite(load.pos)
+    && load.collides !== false && load.physicsBody !== false && finiteXZ(load.pos)
     && ![load.homeSectorId, load.sectorId, load.data?.homeSectorId, load.data?.sectorId].some(id => id && id !== SECTOR);
 }
 
@@ -35,7 +35,7 @@ export function heliosCuttingTow(s, player, worker, rock, margin = 0, prior = []
   const live = t?.active && a?.state === 'active' && a.id === t.attachmentId && a.defId === 'tether_standard'
     && a.ownerId === player.id && a.ownerGeneration === player.occupantGeneration
     && a.targetId === load?.id && liveLoad(s, load, a.targetGeneration, player, worker, rock)
-    && finite(a.sourceAnchorLocal) && finite(a.targetAnchorLocal)
+    && finiteXZ(a.sourceAnchorLocal) && finiteXZ(a.targetAnchorLocal)
     && Number.isFinite(player.rot) && Number.isFinite(load.rot);
   const clearance = 8 + margin;
   const loads = prior.filter(row => liveLoad(s, row.load, row.generation, player, worker, rock));

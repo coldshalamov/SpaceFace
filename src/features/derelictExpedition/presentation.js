@@ -1,10 +1,10 @@
 // Read-only presentation for BLACKBOX RUNS. These descriptors compose existing
 // authored hardware and existing comms/caption/toast surfaces. They own no rules.
 
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
+import { finite, distXZ } from '../../core/math.js';
+
 const point = value => value && Number.isFinite(value.x) && Number.isFinite(value.z)
   ? { x: value.x, z: value.z } : null;
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 const PRESSURE_LABELS = Object.freeze(['QUIET', 'WARMING', 'VENTING', 'SHEARING']);
 const PRESSURE_COPY = Object.freeze([
@@ -144,7 +144,7 @@ export function buildExpeditionPresentation(record, layout, { settings = {}, bod
     if (!position) return;
     markers.push({ id, position, label, shape, optional, entityKey,
       emphasis: objective.target === id || objective.target === entityKey ? 'primary' : 'secondary',
-      distance: point(playerPosition) ? distance(playerPosition, position) : null });
+      distance: point(playerPosition) ? distXZ(playerPosition, position) : null });
   };
   addMarker('entry', point(layout.entry), 'ENTRY / 3 connected holds', 'open_bracket');
   addMarker('receiver', point(layout.receiver?.position), 'RECEIVER / tow and brake', 'double_bracket');
@@ -166,7 +166,7 @@ export function buildExpeditionPresentation(record, layout, { settings = {}, bod
   const player = point(playerPosition);
   if (player) {
     for (const room of layout.compartments || []) {
-      const d = distance(player, room.center);
+      const d = distXZ(player, room.center);
       if (d <= room.radius + 45 && (!nearestRoom || d < nearestRoom.distance)) nearestRoom = { room, distance: d };
     }
   }

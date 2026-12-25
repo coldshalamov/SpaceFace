@@ -53,10 +53,10 @@ import { hash32 } from '../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { makeShipEntitySpec } from './ships.js';
 import { isSwarmGlass } from '../ui/swarmGlass.js';
+import { distSqXZ } from '../core/math.js';
 
 const FACTION_ID = 'faction_choir';
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
-const touching = (a, b) => dist2(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
+const touching = (a, b) => distSqXZ(a.pos, b.pos) <= (a.radius + b.radius + 2) ** 2;
 // Frozen: velOf hands this out for velocity reads — a write through it must
 // throw loudly, never silently poison every later read of a missing `vel`.
 const SPEED_ZERO = Object.freeze({ x: 0, z: 0 });
@@ -497,7 +497,7 @@ export const choirResonance = {
   _pulse(state, sourceId, pos, radius, humS, kind) {
     for (const e of state.entityList) {
       if (!e || e.alive === false || !isCrystal(e)) continue;
-      if (dist2(e.pos, pos) <= radius * radius) this._hum(e, state.simTime, humS);
+      if (distSqXZ(e.pos, pos) <= radius * radius) this._hum(e, state.simTime, humS);
     }
     this.bus.emit('choir:bellPulse', {
       kind, sourceId, pos: { x: pos.x, z: pos.z }, radius,
@@ -534,7 +534,7 @@ export const choirResonance = {
       // The chain: a shattering crystal hums any crystal close enough to hear it.
       for (const n of state.entityList) {
         if (!n || n.alive === false || n.id === e.id || !isCrystal(n)) continue;
-        if (dist2(n.pos, pos) <= CHOIR_BELLS.chainRadius * CHOIR_BELLS.chainRadius) {
+        if (distSqXZ(n.pos, pos) <= CHOIR_BELLS.chainRadius * CHOIR_BELLS.chainRadius) {
           this._hum(n, state.simTime, CHOIR_BELLS.chainHumS);
         }
       }
@@ -595,7 +595,7 @@ export const choirResonance = {
       // Shrine reach: it pings the carrier's position to every Choir ship.
       const shrine = this._nearestShrine(state, relic.pos, queryTypes(state, 'station', [], 'list'));
       if (!shrine) continue;
-      const d2shrine = dist2(relic.pos, shrine.pos);
+      const d2shrine = distSqXZ(relic.pos, shrine.pos);
       if (rd.casingCracked !== true && !muted) {
         if (d2shrine <= CHOIR_CARRIED_RELIC.pingRadius ** 2
             && state.simTime >= (rd.lastPingAt ?? -Infinity) + CHOIR_CARRIED_RELIC.pingPeriodS) {
@@ -635,7 +635,7 @@ export const choirResonance = {
     let best = null, bestD = Infinity;
     for (const e of shrines || state.entityList) {
       if (!e || e.alive === false || e.data?.choirShrine !== true) continue;
-      const d = dist2(e.pos, pos);
+      const d = distSqXZ(e.pos, pos);
       if (d < bestD) { bestD = d; best = e; }
     }
     return best;
@@ -783,7 +783,7 @@ export const choirResonance = {
       const key = this._shrineKey(shrine);
       const pg = c.pilgrimage;
       const v = pg.visits[key] || (pg.visits[key] = { at: -1, inside: false, n: 0 });
-      const inside = dist2(player.pos, shrine.pos) <= r2;
+      const inside = distSqXZ(player.pos, shrine.pos) <= r2;
       const crossing = inside && !v.inside;
       // The edge latches before it speaks: a listener that re-enters this tick
       // while the crossing events fly must already read `inside` true, or the
@@ -866,7 +866,7 @@ export const choirResonance = {
         pg.lastCircuitSeq = seq;
         for (const sh of shrines) {
           const k = this._shrineKey(sh);
-          if (player && dist2(player.pos, sh.pos) <= r2) {
+          if (player && distSqXZ(player.pos, sh.pos) <= r2) {
             // The closing stamp's seq, so this kept row cannot count toward
             // the circuit it just closed.
             pg.visits[k] = { at: state.simTime, inside: true, n: 1, seq };
@@ -977,11 +977,11 @@ export const choirResonance = {
       // Near a shrine, or near a Bell — both are altars.
       let near = null;
       for (const sh of altars) {
-        if (dist2(pod.pos, sh.pos) <= r2shrine) { near = sh; break; }
+        if (distSqXZ(pod.pos, sh.pos) <= r2shrine) { near = sh; break; }
       }
       if (!near) {
         for (const b of bells) {
-          if (dist2(pod.pos, b.pos) <= r2bell) { near = b; break; }
+          if (distSqXZ(pod.pos, b.pos) <= r2bell) { near = b; break; }
         }
       }
       if (!near) continue;
@@ -1021,7 +1021,7 @@ export const choirResonance = {
     const c = ensureChoirState(state);
     const b = c.blessings.chorister;
     const player = this._player(state);
-    if (!player || dist2(player.pos, pos) > CHOIR_RITES.choristerRadius ** 2) return;
+    if (!player || distSqXZ(player.pos, pos) > CHOIR_RITES.choristerRadius ** 2) return;
     const grant = Math.min(CHOIR_RITES.choristerPerShatterCr, Math.max(0, b.yieldLeft || 0));
     if (grant <= 0) return;
     b.yieldLeft -= grant;
@@ -1180,16 +1180,16 @@ export const choirResonance = {
         delete pl.live[key];
         continue;
       }
-      const d2dest = dist2(e.pos, dest.pos);
+      const d2dest = distSqXZ(e.pos, dest.pos);
       // The request: come close and the pilgrim asks you to walk the leg.
       if (!rec.requested && player
-          && dist2(e.pos, player.pos) <= CHOIR_RITES.pilgrimHailRadius ** 2) {
+          && distSqXZ(e.pos, player.pos) <= CHOIR_RITES.pilgrimHailRadius ** 2) {
         rec.requested = true;
         this.bus.emit('comms:log', { text: RITES_BARKS.pilgrimHail, speaker: rec.name });
       }
       // Escort accrues while you fly the last leg beside them.
       if (player && d2dest > CHOIR_RITES.pilgrimArriveRadius ** 2
-          && dist2(e.pos, player.pos) <= CHOIR_RITES.pilgrimEscortRadius ** 2) {
+          && distSqXZ(e.pos, player.pos) <= CHOIR_RITES.pilgrimEscortRadius ** 2) {
         rec.escortT += dt;
       }
       if (d2dest <= CHOIR_RITES.pilgrimArriveRadius ** 2) {
@@ -1435,7 +1435,7 @@ export const choirResonance = {
   _marchHeretic(state, e, dt) {
     const d = e.data && e.data.hereticFlee;
     if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
-    if (dist2(e.pos, d) <= 100 * 100) {
+    if (distSqXZ(e.pos, d) <= 100 * 100) {
       // Re-extend the drift the same way out — it never stops running. A body
       // parked exactly on the point has no bearing to extend (len 0 re-extends
       // to the same spot forever): fall back to a stable per-id heading so the

@@ -15,6 +15,7 @@ import { buildPoiCausalOffer } from '../missions/poiCausalOffers.js';
 import { stationBerthAdmits } from '../data/frontierRumors.js';
 import { hasContractsDesk } from '../data/missions.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
+import { finite } from '../core/math.js';
 
 const AUTHORED_INTERACTIONS = [TRITON_FIELD_LAB_INTERACTION, VEIL_FAR_SOUNDING_INTERACTION];
 const DAY_SECONDS = 600;
@@ -1138,15 +1139,11 @@ function migrateSavedState(source) {
 }
 
 function compareAftermathAge(a, b) {
-  const dayDelta = finiteNumber(a && a.resolvedDay) - finiteNumber(b && b.resolvedDay);
+  const dayDelta = finite(a && a.resolvedDay) - finite(b && b.resolvedDay);
   if (dayDelta) return dayDelta;
-  const timeDelta = finiteNumber(a && a.resolvedAt) - finiteNumber(b && b.resolvedAt);
+  const timeDelta = finite(a && a.resolvedAt) - finite(b && b.resolvedAt);
   if (timeDelta) return timeDelta;
-  return finiteNumber(a && a._migrationOrdinal) - finiteNumber(b && b._migrationOrdinal);
-}
-
-function finiteNumber(value) {
-  return Number.isFinite(value) ? value : 0;
+  return finite(a && a._migrationOrdinal) - finite(b && b._migrationOrdinal);
 }
 
 function plainObject(value) {

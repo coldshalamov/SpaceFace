@@ -3,8 +3,8 @@
 import { AUTO_BALANCE, DRONES } from '../data/automation.js';
 import { TECH_NODES } from '../data/tech.js';
 import { droneBayCompatibleSlotCount, droneBayCountForFittings } from './shipSpec.js';
+import { clamp } from '../core/math.js';
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const AUTOMATION_RECORD_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/;
 const DRONE_BY_ID = new Map(DRONES.map((d) => [d.id, d]));
 const TECH_BY_ID = new Map(TECH_NODES.map((node) => [node.id, node]));

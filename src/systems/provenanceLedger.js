@@ -1,5 +1,7 @@
 import { hash32 } from '../core/rng.js';
 import { REASON_TO_CAUSE } from '../data/repReasons.js';
+import { numberOr } from '../core/math.js';
+import { isPlainObject } from '../core/jsonTree.js';
 
 export const PROVENANCE_VERSION = 1;
 export const PROVENANCE_CHAIN_CAP = 48;
@@ -28,17 +30,8 @@ const OUTCOME_TYPES = new Set([
 
 const MERGE_NOTE = 'Older incidents in this sector folded together.';
 
-function isObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function asNumber(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 function asInteger(value, fallback = 0) {
-  return Math.trunc(asNumber(value, fallback));
+  return Math.trunc(numberOr(value, fallback));
 }
 
 function asString(value) {
@@ -57,7 +50,7 @@ function nowTick(state) {
 }
 
 function nowTime(state) {
-  return asNumber(state && state.simTime, 0);
+  return numberOr(state && state.simTime, 0);
 }
 
 function currentSectorId(state) {
@@ -75,11 +68,11 @@ function freshState() {
 
 export function ensureState(state) {
   if (!state) return null;
-  if (!isObject(state.provenance)) state.provenance = freshState();
+  if (!isPlainObject(state.provenance)) state.provenance = freshState();
   const own = state.provenance;
   if (own.v !== PROVENANCE_VERSION) own.v = PROVENANCE_VERSION;
   if (!Array.isArray(own.chains)) own.chains = [];
-  if (!isObject(own.openIncidents)) own.openIncidents = {};
+  if (!isPlainObject(own.openIncidents)) own.openIncidents = {};
   if (!Number.isFinite(Number(own.nextSeq)) || Number(own.nextSeq) < 0) own.nextSeq = 0;
   return own;
 }
@@ -100,9 +93,9 @@ function latestNodeTick(chain) {
 }
 
 function latestNodeTime(chain) {
-  if (!chain || !Array.isArray(chain.nodes) || chain.nodes.length === 0) return asNumber(chain && chain.t, 0);
-  let best = asNumber(chain.t, 0);
-  for (const node of chain.nodes) best = Math.max(best, asNumber(node && node.t, best));
+  if (!chain || !Array.isArray(chain.nodes) || chain.nodes.length === 0) return numberOr(chain && chain.t, 0);
+  let best = numberOr(chain.t, 0);
+  for (const node of chain.nodes) best = Math.max(best, numberOr(node && node.t, best));
   return best;
 }
 
@@ -154,7 +147,7 @@ function sanitizeEvidenceClass(value) {
 function serializeNode(node) {
   return {
     k: node.k,
-    t: asNumber(node.t, 0),
+    t: numberOr(node.t, 0),
     tick: asInteger(node.tick, 0),
     factionId: asString(node.factionId),
     delta: Number.isFinite(Number(node.delta)) ? Number(node.delta) : null,
@@ -178,7 +171,7 @@ function serializeNode(node) {
 }
 
 function sanitizeNode(raw) {
-  if (!isObject(raw)) return null;
+  if (!isPlainObject(raw)) return null;
   const kind = asString(raw.k);
   if (!kind || !NODE_KINDS.has(kind)) return null;
   return serializeNode({ ...raw, k: kind });
@@ -201,7 +194,7 @@ function sanitizeEdge(raw, nodeCount) {
 }
 
 function sanitizeChain(raw) {
-  if (!isObject(raw)) return null;
+  if (!isPlainObject(raw)) return null;
   const nodesRaw = Array.isArray(raw.nodes) ? raw.nodes : [];
   const nodes = [];
   for (const entry of nodesRaw) {
@@ -218,7 +211,7 @@ function sanitizeChain(raw) {
   }
   return {
     id: asString(raw.id),
-    t: asNumber(raw.t, asNumber(nodes[0].t, 0)),
+    t: numberOr(raw.t, numberOr(nodes[0].t, 0)),
     tick: asInteger(raw.tick, asInteger(nodes[0].tick, 0)),
     sectorId: asString(raw.sectorId),
     rootKind: sanitizeRootKind(raw.rootKind),
@@ -233,10 +226,10 @@ function sanitizeChain(raw) {
 }
 
 function sanitizeOpenIncidents(raw, validIds) {
-  if (!isObject(raw)) return {};
+  if (!isPlainObject(raw)) return {};
   const entries = [];
   for (const [incidentId, info] of Object.entries(raw)) {
-    if (!isObject(info)) continue;
+    if (!isPlainObject(info)) continue;
     const chainId = asString(info.chainId);
     if (!chainId || !validIds.has(chainId)) continue;
     entries.push([
@@ -347,7 +340,7 @@ function recomputeOpen(chain, state) {
       break;
     }
   }
-  const hasBounty = chain.bountyPending === true && asNumber(state && state.player && state.player.bounty, 0) > 0;
+  const hasBounty = chain.bountyPending === true && numberOr(state && state.player && state.player.bounty, 0) > 0;
   const open = hasAggro || hasBounty || chain.amendsActive === true;
   chain.open = open;
   if (open) chain.settledAt = null;
@@ -395,7 +388,7 @@ function mergedNodesFrom(a, b, state) {
     .sort((left, right) => {
       const tickDelta = asInteger(left.tick, 0) - asInteger(right.tick, 0);
       if (tickDelta !== 0) return tickDelta;
-      return asNumber(left.t, 0) - asNumber(right.t, 0);
+      return numberOr(left.t, 0) - numberOr(right.t, 0);
     });
   if (all.length === 0) return [];
   const first = all[0];
@@ -461,7 +454,7 @@ function mergeOpenPair(state, own) {
   const newer = older === first ? second : first;
   const merged = {
     id: older.chain.id,
-    t: asNumber(older.chain.t, nowTime(state)),
+    t: numberOr(older.chain.t, nowTime(state)),
     tick: asInteger(older.chain.tick, nowTick(state)),
     sectorId: asString(older.chain.sectorId) || asString(newer.chain.sectorId) || currentSectorId(state),
     rootKind: 'merged',
@@ -559,7 +552,7 @@ function createChain(state, own, rootKind, rootNode) {
     || String(own.nextSeq || 0);
   const chain = {
     id: nextChainId(state, own, asInteger(rootNode.tick, nowTick(state)), rootKind, actorKey),
-    t: asNumber(rootNode.t, nowTime(state)),
+    t: numberOr(rootNode.t, nowTime(state)),
     tick: asInteger(rootNode.tick, nowTick(state)),
     sectorId: asString(rootNode.sectorId) || currentSectorId(state),
     rootKind: sanitizeRootKind(rootKind),
@@ -807,7 +800,7 @@ export const provenanceLedger = {
   *deserializeChunked(data) {
     if (!this.state) return;
     const own = ensureState(this.state);
-    const incoming = isObject(data) ? data : freshState();
+    const incoming = isPlainObject(data) ? data : freshState();
     own.v = PROVENANCE_VERSION;
     own.nextSeq = Math.max(0, asInteger(incoming.nextSeq, 0));
     own.chains = [];
@@ -931,7 +924,7 @@ export const provenanceLedger = {
     }
     chain.sectorId = chain.sectorId || sectorId;
     chain.outcome = 'destroyed';
-    if (asNumber(this.state.player && this.state.player.bounty, 0) > 0) chain.bountyPending = true;
+    if (numberOr(this.state.player && this.state.player.bounty, 0) > 0) chain.bountyPending = true;
     recomputeOpen(chain, this.state);
   },
 
@@ -946,7 +939,7 @@ export const provenanceLedger = {
     const sectorId = asString(payload.sectorId) || currentSectorId(this.state);
     const node = {
       k: 'incident',
-      t: asNumber(payload.t, time),
+      t: numberOr(payload.t, time),
       tick: Number.isFinite(Number(payload.tick)) ? asInteger(payload.tick, tick) : tick,
       targetId: victimId,
       factionId,
@@ -997,7 +990,7 @@ export const provenanceLedger = {
     const actIndex = newestNodeIndex(chain, (n) => n.k === 'act' && victimId && asString(n.targetId) === victimId);
     if (actIndex >= 0) addEdge(chain, actIndex, incidentIndex, 'caused');
 
-    if (asNumber(this.state.player && this.state.player.bounty, 0) > 0) chain.bountyPending = true;
+    if (numberOr(this.state.player && this.state.player.bounty, 0) > 0) chain.bountyPending = true;
     chain.sectorId = chain.sectorId || sectorId;
     updateChainOutcome(chain, node.outcome);
     registerIncident(own, node, chain.id);
@@ -1101,7 +1094,7 @@ export const provenanceLedger = {
 
     const nodeIndex = addNode(join.chain, standingNode);
     addEdge(join.chain, join.fromIndex, nodeIndex, 'caused');
-    if (asNumber(this.state.player && this.state.player.bounty, 0) > 0 && reason && CONTRABAND_REASONS.has(reason)) {
+    if (numberOr(this.state.player && this.state.player.bounty, 0) > 0 && reason && CONTRABAND_REASONS.has(reason)) {
       join.chain.bountyPending = true;
     }
     updateChainOutcome(join.chain, standingNode.outcome);
@@ -1251,7 +1244,7 @@ export const provenanceLedger = {
     }
     const node = {
       k: 'act',
-      t: asNumber(payload.t, nowTime(this.state)),
+      t: numberOr(payload.t, nowTime(this.state)),
       tick: Number.isFinite(Number(payload.tick)) ? asInteger(payload.tick, nowTick(this.state)) : nowTick(this.state),
       targetId,
       factionId,
@@ -1352,7 +1345,7 @@ export const provenanceLedger = {
     let chain = latestChainForSector(own, sectorId);
     const node = {
       k: 'consequence',
-      t: asNumber(payload.t, nowTime(this.state)),
+      t: numberOr(payload.t, nowTime(this.state)),
       tick: asInteger(payload.tick, nowTick(this.state)),
       lossId: asString(payload.lossId),
       factionId: asString(payload.factionId),
@@ -1394,7 +1387,7 @@ export const provenanceLedger = {
     };
     const node = {
       k: 'consequence',
-      t: asNumber(payload.t, nowTime(this.state)),
+      t: numberOr(payload.t, nowTime(this.state)),
       tick: asInteger(payload.tick, nowTick(this.state)),
       aceId,
       sectorId,
@@ -1438,7 +1431,7 @@ export const provenanceLedger = {
 
   _onBountyCleared(payload) {
     const own = ensureState(this.state);
-    const amount = asNumber(payload.amount, 0);
+    const amount = numberOr(payload.amount, 0);
     for (const chain of own.chains) {
       if (chain.bountyPending !== true) continue;
       chain.bountyPending = false;

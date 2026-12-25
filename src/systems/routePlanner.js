@@ -13,6 +13,7 @@ import { SECTOR_BY_ID } from '../data/sectors.js';
 import { MACHINE_PROTOCOL_FAULTS } from '../data/precursorMachines.js';
 import { FREIGHT_SPINE, gateTollFor, spineFix } from '../data/travelChoices.js';
 import { gateTransitClosed } from '../data/worldPressure.js';
+import { clamp } from '../core/math.js';
 
 export const ROUTE_BASE_FUEL = 4;            // fuel units per lightyear
 export const ROUTE_GATE_CHARGE = 3;          // seconds a gate takes to align
@@ -26,8 +27,6 @@ export const DRIVE_TIERS = {
 };
 export const DEFAULT_DRIVE = DRIVE_TIERS.jump_t1;
 
-
-const clampRoute = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 /** A wormhole hop is a gate, not an open-space jump, unless the chart also lists it as a neighbor. */
 function routeLegVia(fromSector, toId) {
@@ -43,16 +42,16 @@ export function routeEdgeDist(a, b) {
   if (a && b && a.position && b.position) {
     const dx = b.position.x - a.position.x, dy = b.position.y - a.position.y;
     const raw = Math.hypot(dx, dy);
-    return clampRoute(raw * 1.4 + 1.5, 2, 9);
+    return clamp(raw * 1.4 + 1.5, 2, 9);
   }
   return 4;
 }
 
 export function routeInterdictChance(sector, via, drive) {
   if (!sector) return 0;
-  if (via === 'gate') return clampRoute(0.02 + 0.06 * sector.tier - 0.10, 0, 0.15);
+  if (via === 'gate') return clamp(0.02 + 0.06 * sector.tier - 0.10, 0, 0.15);
   const sec = sector.security != null ? sector.security : 0.5;
-  return clampRoute(ROUTE_BASE_INTERDICT * (1 - sec) * (1 - (drive.driveStealth || 0)), 0, 0.6);
+  return clamp(ROUTE_BASE_INTERDICT * (1 - sec) * (1 - (drive.driveStealth || 0)), 0, 0.6);
 }
 
 /**

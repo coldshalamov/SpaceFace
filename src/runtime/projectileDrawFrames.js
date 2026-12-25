@@ -2,9 +2,9 @@ import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import { weaponDrawKey, isWeaponDrawKey } from '../data/vfxProfiles.js';
 import { orderedProjectileStoreFor } from '../core/projectileFlight.js';
+import { finite } from '../core/math.js';
 
 export const PROJECTILE_DRAW_SCOPE = 1;
-const finite = (value) => Number.isFinite(value) ? value : 0;
 // Projectile rows carry no hull, so the HULL column carries the row's fold count: how many past-cap
 // shots the sim folded into this bolt. The presenter draws a folded bolt fatter (damage conserved).
 const FOLD_COUNT = ROW.HULL;

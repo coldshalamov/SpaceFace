@@ -26,6 +26,7 @@ import { createAuthoritativeRuntime } from '../../runtime/createAuthoritativeRun
 import { getNodeSystemFactoryTable } from '../../runtime/nodeSystemFactoryTable.js';
 import { createInputTapeDriver } from './inputTape.js';
 import { counted } from '../../core/numberFormat.js';
+import { numberOr } from '../../core/math.js';
 
 
 export const PROOF_SCENARIO_ID = 'proof.sixty_seconds';
@@ -153,16 +154,12 @@ const WATCHED_EVENTS = Object.freeze([
   'massline:tumbled',
 ]);
 
-function finite(n, fallback = 0) {
-  return Number.isFinite(Number(n)) ? Number(n) : fallback;
-}
-
 function dist(a, b) {
-  return Math.hypot(finite(a && a.x) - finite(b && b.x), finite(a && a.z) - finite(b && b.z));
+  return Math.hypot(numberOr(a && a.x) - numberOr(b && b.x), numberOr(a && a.z) - numberOr(b && b.z));
 }
 
 function speedOf(entity) {
-  return Math.hypot(finite(entity && entity.vel && entity.vel.x), finite(entity && entity.vel && entity.vel.z));
+  return Math.hypot(numberOr(entity && entity.vel && entity.vel.x), numberOr(entity && entity.vel && entity.vel.z));
 }
 
 function live(state) {
@@ -273,8 +270,8 @@ export function pocketEntryGlobal(pocketId = PROOF_REFINERY_POCKET_ID) {
     ? (CERES_REFERENCE_ACCEPTANCE_ENTRY.entryOffset || { x: 0, z: 0 })
     : { x: 0, z: 0 };
   const local = {
-    x: finite(pocket.activityAnchor.localPos.x) + finite(offset.x),
-    z: finite(pocket.activityAnchor.localPos.z) + finite(offset.z),
+    x: numberOr(pocket.activityAnchor.localPos.x) + numberOr(offset.x),
+    z: numberOr(pocket.activityAnchor.localPos.z) + numberOr(offset.z),
   };
   return sectorLocalToGlobalForSector(local, CERES_ACTIVITY_SECTOR_ID);
 }
@@ -446,7 +443,7 @@ function padPress(pad, name, down) {
 
 /** Left-stick drive along the hull nose (dir +1 fwd / -1 rev), written as raw stick axes. */
 function padDriveHullAxis(player, pad, dir) {
-  const rot = finite(player && player.rot);
+  const rot = numberOr(player && player.rot);
   pad.axes[0] = Math.cos(rot) * dir;
   pad.axes[1] = -Math.sin(rot) * dir;
 }
@@ -473,8 +470,8 @@ function padDriveSwing(state, player, pad) {
 /** Right stick = aim — point it at the tape's live aim target each tick. */
 function padAimAt(state, player, pad, target) {
   if (!target || !target.pos || !player || !player.pos) return;
-  const dx = finite(target.pos.x) - finite(player.pos.x);
-  const dz = finite(target.pos.z) - finite(player.pos.z);
+  const dx = numberOr(target.pos.x) - numberOr(player.pos.x);
+  const dz = numberOr(target.pos.z) - numberOr(player.pos.z);
   const m = Math.hypot(dx, dz);
   if (m < 1e-6) return;
   pad.axes[2] = dx / m;
@@ -492,7 +489,7 @@ function padFeatherSwingPump(state, tape, pad, tick) {
   const self = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
   const selfRing = payload && self && payload.pos && self.pos
     && Math.hypot(payload.pos.x - self.pos.x, payload.pos.z - self.pos.z)
-      < Math.max(34, finite(self.radius, 12) * 2.5);
+      < Math.max(34, numberOr(self.radius, 12) * 2.5);
   if (selfRing) feather.payTicks = 18;
   else if (feather.payTicks > 0) feather.payTicks -= 1;
   if (tether.phase === 'overload' || selfRing) feather.easeTicks = 12;
@@ -532,19 +529,19 @@ function padManualSwingCut(state, tape, pad, tick) {
   const victim = aimTargetForTick(state, self, tick);
   if (!victim || !victim.pos || !victim.vel || victim.id === payload.id) return;
   if (st.vid !== victim.id) { st.vid = victim.id; st.hist.length = 0; }
-  st.hist.push({ t: state.simTime, vx: finite(victim.vel.x), vz: finite(victim.vel.z) });
+  st.hist.push({ t: state.simTime, vx: numberOr(victim.vel.x), vz: numberOr(victim.vel.z) });
   while (st.hist.length && state.simTime - st.hist[0].t > SWING_CUT_TRACK_S) st.hist.shift();
   const d = Math.hypot(victim.pos.x - payload.pos.x, victim.pos.z - payload.pos.z);
   const payV = Math.hypot(payload.vel.x, payload.vel.z);
   if (payV < SWING_CUT_MIN_SPEED || d > SWING_CUT_MAX_RANGE_WU || d < SWING_CUT_MIN_RANGE_WU) return;
   const oldest = st.hist[0];
   const spanS = oldest ? Math.max(1 / 60, state.simTime - oldest.t) : 0;
-  const ax = oldest ? (finite(victim.vel.x) - oldest.vx) / spanS : 0;
-  const az = oldest ? (finite(victim.vel.z) - oldest.vz) / spanS : 0;
+  const ax = oldest ? (numberOr(victim.vel.x) - oldest.vx) / spanS : 0;
+  const az = oldest ? (numberOr(victim.vel.z) - oldest.vz) / spanS : 0;
   let hx = payload.pos.x, hz = payload.pos.z;
   let hvx = payload.vel.x, hvz = payload.vel.z;
   let vx = victim.pos.x, vz = victim.pos.z;
-  let vvx = finite(victim.vel.x), vvz = finite(victim.vel.z);
+  let vvx = numberOr(victim.vel.x), vvz = numberOr(victim.vel.z);
   let best = Infinity;
   const stepS = 1 / 15, horizonS = Math.min(4, d / payV + 1.5);
   for (let t = stepS; t <= horizonS; t += stepS) {
@@ -617,7 +614,7 @@ function padGateLineReleaseByRange(state, pad, tick) {
   const aim = aimTargetForTick(state, self, tick);
   if (!aim || !aim.pos) return;
   const d = Math.hypot(aim.pos.x - payload.pos.x, aim.pos.z - payload.pos.z);
-  const v = Math.hypot(finite(payload.vel && payload.vel.x), finite(payload.vel && payload.vel.z));
+  const v = Math.hypot(numberOr(payload.vel && payload.vel.x), numberOr(payload.vel && payload.vel.z));
   if (d > THROW_ARM_GATE_RANGE_WU || v < THROW_ARM_GATE_SPEED_WU) padPress(pad, 'l2', false);
 }
 
@@ -745,8 +742,8 @@ export function aimTargetForTick(state, player, tick) {
 
 function pointAt(state, player, target) {
   if (!target || !target.pos || !player || !player.pos) return;
-  const dx = finite(target.pos.x) - finite(player.pos.x);
-  const dz = finite(target.pos.z) - finite(player.pos.z);
+  const dx = numberOr(target.pos.x) - numberOr(player.pos.x);
+  const dz = numberOr(target.pos.z) - numberOr(player.pos.z);
   const angle = Math.atan2(dz, dx);
   state.input = state.input || {};
   state.input.aimAngle = angle;
@@ -927,8 +924,8 @@ export function classifyReceipt(name, payload, ctx) {
     const victim = entity(payload && payload.victimId);
     const attackerIsPlayer = (payload && payload.attackerId) === playerId;
     const source = String((payload && payload.source) || '');
-    const duration = finite(payload && payload.durationS);
-    const spin = finite(payload && payload.spin);
+    const duration = numberOr(payload && payload.durationS);
+    const spin = numberOr(payload && payload.spin);
     const massline = source.includes('massline') || name === 'massline:tumbled';
     if (attackerIsPlayer && victim && victim.id !== playerId && !massline
       && (duration > 0 || spin > 0)) {
@@ -976,7 +973,7 @@ export function classifyReceipt(name, payload, ctx) {
     const bId = payload && (payload.otherId || payload.bId);
     const a = entity(aId);
     const b = entity(bId);
-    const deltaV = finite(payload && payload.deltaV);
+    const deltaV = numberOr(payload && payload.deltaV);
     const causal = (id) => ctx.spunIds.has(id) || ctx.projectileIds.has(id);
     const shipShip = a && b && a.type === 'ship' && b.type === 'ship';
     const playerInPair = aId === playerId || bId === playerId;
@@ -993,7 +990,7 @@ export function classifyReceipt(name, payload, ctx) {
     // a real ship (asteroids/stations are scenery, not collateral) and the hit energetic.
     const mass = entity(payload && payload.targetId);
     const victim = entity(payload && payload.victimId);
-    const relSpeed = finite(payload && payload.relSpeed);
+    const relSpeed = numberOr(payload && payload.relSpeed);
     if (payload && payload.slung === true && mass && victim
       && victim.type === 'ship' && victim.id !== playerId
       && relSpeed >= COLLATERAL_DELTA_V) {
@@ -1304,7 +1301,7 @@ export function featherSwingPump(state, driver, inputSys, tick) {
   const self = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
   const selfRing = payload && self && payload.pos && self.pos
     && Math.hypot(payload.pos.x - self.pos.x, payload.pos.z - self.pos.z)
-      < Math.max(34, finite(self.radius, 12) * 2.5);
+      < Math.max(34, numberOr(self.radius, 12) * 2.5);
   if (selfRing) feather.payTicks = 18;
   else if (feather.payTicks > 0) feather.payTicks -= 1;
   if (tether.phase === 'overload' || selfRing) feather.easeTicks = 12;
@@ -1337,7 +1334,7 @@ export function gateThrowArmByRange(state, driver, inputSys, tick) {
   const aim = aimTargetForTick(state, self, tick);
   if (!aim || !aim.pos) return;
   const d = Math.hypot(aim.pos.x - payload.pos.x, aim.pos.z - payload.pos.z);
-  const v = Math.hypot(finite(payload.vel && payload.vel.x), finite(payload.vel && payload.vel.z));
+  const v = Math.hypot(numberOr(payload.vel && payload.vel.x), numberOr(payload.vel && payload.vel.z));
   if (d > THROW_ARM_GATE_RANGE_WU || v < THROW_ARM_GATE_SPEED_WU) {
     // Drop the Line hold the Mouse2 tape key added; the tape's own F presses stay as recorded.
     inputSys._keys.KeyF = !!(driver && driver.snapshotKeys && driver.snapshotKeys().KeyF);
@@ -1431,15 +1428,15 @@ export function manualSwingCut(state, driver, inputSys, tick) {
   // Track the victim's real velocity to measure braking/curving instead of trusting a
   // constant-velocity lead.
   if (st.vid !== victim.id) { st.vid = victim.id; st.hist.length = 0; }
-  st.hist.push({ t: state.simTime, vx: finite(victim.vel.x), vz: finite(victim.vel.z) });
+  st.hist.push({ t: state.simTime, vx: numberOr(victim.vel.x), vz: numberOr(victim.vel.z) });
   while (st.hist.length && state.simTime - st.hist[0].t > SWING_CUT_TRACK_S) st.hist.shift();
   const d = Math.hypot(victim.pos.x - payload.pos.x, victim.pos.z - payload.pos.z);
   const payV = Math.hypot(payload.vel.x, payload.vel.z);
   if (payV < SWING_CUT_MIN_SPEED || d > SWING_CUT_MAX_RANGE_WU || d < SWING_CUT_MIN_RANGE_WU) return;
   const oldest = st.hist[0];
   const spanS = oldest ? Math.max(1 / 60, state.simTime - oldest.t) : 0;
-  const ax = oldest ? (finite(victim.vel.x) - oldest.vx) / spanS : 0;
-  const az = oldest ? (finite(victim.vel.z) - oldest.vz) / spanS : 0;
+  const ax = oldest ? (numberOr(victim.vel.x) - oldest.vx) / spanS : 0;
+  const az = oldest ? (numberOr(victim.vel.z) - oldest.vz) / spanS : 0;
   // Walk the intercept forward instead of trusting an angle read: the freed hull is a live
   // ship that brakes to recover (measured bleed ≈ SWING_CUT_HULL_DRAG), and the victim keeps
   // its measured acceleration. The cut only goes when the two trajectories actually meet —
@@ -1447,7 +1444,7 @@ export function manualSwingCut(state, driver, inputSys, tick) {
   let hx = payload.pos.x, hz = payload.pos.z;
   let hvx = payload.vel.x, hvz = payload.vel.z;
   let vx = victim.pos.x, vz = victim.pos.z;
-  let vvx = finite(victim.vel.x), vvz = finite(victim.vel.z);
+  let vvx = numberOr(victim.vel.x), vvz = numberOr(victim.vel.z);
   let best = Infinity;
   const stepS = 1 / 15, horizonS = Math.min(4, d / payV + 1.5);
   for (let t = stepS; t <= horizonS; t += stepS) {
@@ -1625,7 +1622,7 @@ export async function runProofSixtySeconds(seed, options = {}) {
   const off = [];
   for (const name of WATCHED_EVENTS) {
     off.push(bus.on(name, (payload) => {
-      const t = finite(state.simTime);
+      const t = numberOr(state.simTime);
       receipts.push({ t, name });
       if (receipts.length > 4000) receipts.splice(0, receipts.length - 4000);
       const hit = classifyReceipt(name, payload || {}, ctx);
@@ -1656,11 +1653,11 @@ export async function runProofSixtySeconds(seed, options = {}) {
       if (typeof options.tickProbe === 'function') options.tickProbe(state, ticks, runtime);
       if (ticks === PROOF_CENSUS_SETTLE_TICKS) setup = takeSetupCensus(state, player, censusPocketIds);
       if (countDetected(times) >= SIXTY_SECOND_BEATS.length) break;
-      if (finite(state.simTime) >= PROOF_HARD_CAP_S) break;
+      if (numberOr(state.simTime) >= PROOF_HARD_CAP_S) break;
     }
     if (!setup) setup = takeSetupCensus(state, player, censusPocketIds);
 
-    const simS = finite(state.simTime);
+    const simS = numberOr(state.simTime);
     const detected = countDetected(times);
     const missing = missingBeats(times).map((beat) => ({
       id: beat.id,

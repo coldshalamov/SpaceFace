@@ -44,6 +44,7 @@ import {
 } from './prospectorOriginState.js';
 import { COMMODITIES } from '../../data/commodities.js';
 import { forEachFieldRock } from '../../world/livingWorldViews.js';
+import { safeEmit } from '../../core/eventBus.js';
 
 const ORE_COMMODITY_IDS = new Set(
   COMMODITIES.filter((commodity) => commodity && commodity.category === 'raw ore')
@@ -81,10 +82,6 @@ function simNow(state) {
   return Number.isFinite(state && state.simTime) ? state.simTime : 0;
 }
 
-function emit(bus, event, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(event, payload);
-}
-
 function ownOf(state) {
   return ensureProspectorOriginState(state, simNow(state));
 }
@@ -107,14 +104,14 @@ function activateStep(own, stepId, simTime, bus) {
   step.attempts += 1;
   if (step.startedAt == null) step.startedAt = simTime;
   touchProspectorOrigin(own, simTime);
-  emit(bus, PROSPECTOR_EVENTS.STEP_ACTIVE, {
+  safeEmit(bus, PROSPECTOR_EVENTS.STEP_ACTIVE, {
     originId: PROSPECTOR_ORIGIN_ID,
     stepId,
     index: own.stepIndex,
     objective: PROSPECTOR_STEPS[stepId].objective,
     simTime,
   });
-  emit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
+  safeEmit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
 }
 
 function completeStep(own, stepId, simTime, bus, detail = {}) {
@@ -123,7 +120,7 @@ function completeStep(own, stepId, simTime, bus, detail = {}) {
   setStepStatus(step, PROSPECTOR_STEP_STATUS.DONE);
   step.completedAt = simTime;
   touchProspectorOrigin(own, simTime);
-  emit(bus, PROSPECTOR_EVENTS.STEP_DONE, {
+  safeEmit(bus, PROSPECTOR_EVENTS.STEP_DONE, {
     originId: PROSPECTOR_ORIGIN_ID,
     stepId,
     index: step.index,
@@ -146,7 +143,7 @@ function failStep(own, stepId, simTime, bus, failureId, copy) {
   step.failCount += 1;
   step.lastFailureId = failureId || def.failure.id;
   touchProspectorOrigin(own, simTime);
-  emit(bus, PROSPECTOR_EVENTS.STEP_FAILED, {
+  safeEmit(bus, PROSPECTOR_EVENTS.STEP_FAILED, {
     originId: PROSPECTOR_ORIGIN_ID,
     stepId,
     failureId: step.lastFailureId,
@@ -168,7 +165,7 @@ function recoverStep(own, stepId, simTime, bus, recoveryId) {
     failureId: step.lastFailureId,
     recoveryId: step.lastRecoveryId,
   }, simTime);
-  emit(bus, PROSPECTOR_EVENTS.STEP_RECOVERED, {
+  safeEmit(bus, PROSPECTOR_EVENTS.STEP_RECOVERED, {
     originId: PROSPECTOR_ORIGIN_ID,
     stepId,
     recoveryId: step.lastRecoveryId,
@@ -179,7 +176,7 @@ function recoverStep(own, stepId, simTime, bus, recoveryId) {
   own.activeStepId = stepId;
   own.stepIndex = step.index;
   touchProspectorOrigin(own, simTime);
-  emit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
+  safeEmit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
 }
 
 function completeOrigin(own, simTime, bus) {
@@ -189,13 +186,13 @@ function completeOrigin(own, simTime, bus) {
   own.stepIndex = PROSPECTOR_STEP_IDS.length - 1;
   touchProspectorOrigin(own, simTime);
   grantReward(own, simTime, bus);
-  emit(bus, PROSPECTOR_EVENTS.COMPLETED, {
+  safeEmit(bus, PROSPECTOR_EVENTS.COMPLETED, {
     originId: PROSPECTOR_ORIGIN_ID,
     binding: false,
     reward: { ...own.reward, granted: own.rewardGranted },
     simTime,
   });
-  emit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
+  safeEmit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
 }
 
 function grantReward(own, simTime, bus) {
@@ -207,11 +204,11 @@ function grantReward(own, simTime, bus) {
   }
   touchProspectorOrigin(own, simTime);
   // Single-writer: credits only via economy intent.
-  emit(bus, 'economy:grantCredits', {
+  safeEmit(bus, 'economy:grantCredits', {
     amount: PROSPECTOR_REWARD.credits,
     reason: PROSPECTOR_REWARD.reason,
   });
-  emit(bus, PROSPECTOR_EVENTS.REWARD, {
+  safeEmit(bus, PROSPECTOR_EVENTS.REWARD, {
     originId: PROSPECTOR_ORIGIN_ID,
     credits: PROSPECTOR_REWARD.credits,
     markId: PROSPECTOR_REWARD.markId,
@@ -285,7 +282,7 @@ export function offerProspectorOrigin(state, payload = {}, bus = null) {
   touchProspectorOrigin(own, simTime);
 
   const offer = getOfferView(state);
-  emit(bus, PROSPECTOR_EVENTS.OFFERED, {
+  safeEmit(bus, PROSPECTOR_EVENTS.OFFERED, {
     originId: PROSPECTOR_ORIGIN_ID,
     binding: false,
     offerCount: own.offerCount,
@@ -325,7 +322,7 @@ export function acceptProspectorOrigin(state, bus = null) {
   own.acceptedAt = simTime;
   own.binding = false;
   touchProspectorOrigin(own, simTime);
-  emit(bus, PROSPECTOR_EVENTS.ACCEPTED, {
+  safeEmit(bus, PROSPECTOR_EVENTS.ACCEPTED, {
     originId: PROSPECTOR_ORIGIN_ID,
     binding: false,
     excludesOtherOrigins: false,
@@ -346,7 +343,7 @@ export function declineProspectorOrigin(state, bus = null) {
   own.activeStepId = null;
   own.stepIndex = -1;
   touchProspectorOrigin(own, simTime);
-  emit(bus, PROSPECTOR_EVENTS.DECLINED, {
+  safeEmit(bus, PROSPECTOR_EVENTS.DECLINED, {
     originId: PROSPECTOR_ORIGIN_ID,
     binding: false,
     reofferAfterS: PROSPECTOR_REOFFER_COOLDOWN_S,
@@ -409,7 +406,7 @@ export function handleScanCompleted(state, payload = {}, bus = null) {
   step.depositId = appraisal.depositId;
   touchProspectorOrigin(own, simTime);
 
-  emit(bus, PROSPECTOR_EVENTS.APPRAISAL, {
+  safeEmit(bus, PROSPECTOR_EVENTS.APPRAISAL, {
     originId: PROSPECTOR_ORIGIN_ID,
     appraisal,
     simTime,
@@ -448,7 +445,7 @@ export function handleMiningYield(state, payload = {}, bus = null) {
   const pressure = cargoMassPressure(state);
   if (pressure.strained) {
     step.riskEvents += 1;
-    emit(bus, PROSPECTOR_EVENTS.RISK, {
+    safeEmit(bus, PROSPECTOR_EVENTS.RISK, {
       originId: PROSPECTOR_ORIGIN_ID,
       kind: 'mass_strain',
       pressure,
@@ -456,7 +453,7 @@ export function handleMiningYield(state, payload = {}, bus = null) {
     });
   }
 
-  emit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
+  safeEmit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
 
   if (step.oreCollected >= PROSPECTOR_EXTRACT_TARGET_U) {
     completeStep(own, 'extract', simTime, bus, {
@@ -478,7 +475,7 @@ export function handleCargoFull(state, payload = {}, bus = null) {
   step.riskEvents += 1;
   failStep(own, 'extract', simTime, bus, 'hold_jammed');
   recoverStep(own, 'extract', simTime, bus, 'free_cargo_then_resume');
-  emit(bus, PROSPECTOR_EVENTS.RISK, {
+  safeEmit(bus, PROSPECTOR_EVENTS.RISK, {
     originId: PROSPECTOR_ORIGIN_ID,
     kind: 'cargo_full',
     commodityId: payload.commodityId || null,
@@ -495,7 +492,7 @@ export function handleTetherLatched(state, payload = {}, bus = null) {
   const simTime = simNow(state);
   step.tetherLatches += 1;
   touchProspectorOrigin(own, simTime);
-  emit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
+  safeEmit(bus, PROSPECTOR_EVENTS.PROGRESS, progressSnapshot(own, simTime));
   return { ok: true, tetherLatches: step.tetherLatches, targetId: payload.targetId };
 }
 
@@ -508,7 +505,7 @@ export function handleTetherBroke(state, payload = {}, bus = null) {
   step.riskEvents += 1;
   failStep(own, 'extract', simTime, bus, 'line_parted');
   recoverStep(own, 'extract', simTime, bus, 'reattach');
-  emit(bus, PROSPECTOR_EVENTS.RISK, {
+  safeEmit(bus, PROSPECTOR_EVENTS.RISK, {
     originId: PROSPECTOR_ORIGIN_ID,
     kind: 'tether_broke',
     targetId: payload.targetId || null,

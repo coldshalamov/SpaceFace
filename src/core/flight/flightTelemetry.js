@@ -6,6 +6,7 @@
 // HUD, AI, replay probes and automated balance tests.
 
 import { COAST_HELM_YAW_MULT, resolveTravelCeiling, TRAVEL_DRIVE_STATES } from './propulsionKernel.js';
+import { clampNumber, finite, positive } from '../math.js';
 
 const EPS = 1e-9;
 const INF = Number.POSITIVE_INFINITY;
@@ -77,7 +78,7 @@ function resolveTravelReadout(control, profile) {
     ceiling,
     // Fraction of the ceiling the ramp has currently unlocked. The tape draws the earned span with
     // this; it is NOT speed/ceiling, which is a different question the tape answers separately.
-    capRatio: ceiling > EPS ? clamp(cap / ceiling, 0, 1) : 0,
+    capRatio: ceiling > EPS ? clampNumber(cap / ceiling, 0, 1) : 0,
     active: published !== 'off',
   };
 }
@@ -184,7 +185,7 @@ export function computeSweptHullAdvisory(body, profile = {}, contacts = [], opti
     const hit = Number.isFinite(entry) && entry <= horizonS ? entry : null;
     // Any direct hit beats a graze. Keep the first equal-time contact.
     if (firstHit != null && (hit == null || hit >= firstHit)) continue;
-    const tClosest = clamp(relSpeed2 > EPS ? -dot / relSpeed2 : 0, 0, horizonS);
+    const tClosest = clampNumber(relSpeed2 > EPS ? -dot / relSpeed2 : 0, 0, horizonS);
     const dx = relX + relVelX * tClosest, dz = relZ + relVelZ * tClosest;
     if (hit == null && (Math.abs(dx) - sumR > grazeGapWU || Math.abs(dz) - sumR > grazeGapWU)) continue;
     const gap = Math.hypot(dx, dz) - sumR;
@@ -317,7 +318,7 @@ function relativeTargetTelemetry(b, target, horizonS, safeStop) {
   const distance = Math.hypot(relPos.x, relPos.z);
   const relSpeed2 = relVel.x * relVel.x + relVel.z * relVel.z;
   const dot = relPos.x * relVel.x + relPos.z * relVel.z;
-  const closestTimeS = clamp(relSpeed2 > EPS ? -dot / relSpeed2 : 0, 0, Math.max(0, horizonS));
+  const closestTimeS = clampNumber(relSpeed2 > EPS ? -dot / relSpeed2 : 0, 0, Math.max(0, horizonS));
   const closestDistance = Math.hypot(relPos.x + relVel.x * closestTimeS, relPos.z + relVel.z * closestTimeS);
   const closingSpeed = -(distance > EPS ? dot / distance : 0);
   const timeToContact = solveCircleContact(relSpeed2, dot, relPos.x, relPos.z, t.radius + b.radius);
@@ -416,7 +417,7 @@ function computeActuatorDemand(control, axes, world, forwardSpeed, lateralSpeed,
   const pilotBrake = reason === 'pilot-brake' || publishedDriveState === 'flip-burn';
   const governorEngaged = !!(governor && governor.engaged);
   const overspeed = !!(governor && governor.overspeed);
-  const boostFraction = clamp(finite(t && t.boostFraction), 0, 1);
+  const boostFraction = clampNumber(finite(t && t.boostFraction), 0, 1);
   const manualForward = restoreCatalogRequest(finite(manual && manual.forward), authority, 'forward', 'reverse');
   const manualLateral = restoreCatalogRequest(finite(manual && manual.lateral), authority, 'strafe', 'strafe');
   const requested = Math.hypot(manualForward, manualLateral);
@@ -530,6 +531,3 @@ function vec(v) { return { x: finite(v && v.x), z: finite(v && v.z) }; }
 function localAxes(rot) { const c = Math.cos(rot), s = Math.sin(rot); return { fx: c, fz: s, rx: -s, rz: c }; }
 function ratio(value, limit) { return Number.isFinite(limit) && limit > 0 ? value / limit : 0; }
 function wrapAngle(v) { let x = finite(v) % (Math.PI * 2); if (x <= -Math.PI) x += Math.PI * 2; if (x > Math.PI) x -= Math.PI * 2; return x; }
-function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function finite(v, fallback = 0) { return Number.isFinite(v) ? v : fallback; }
-function positive(v, fallback) { return Number.isFinite(v) && v > 0 ? v : fallback; }

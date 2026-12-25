@@ -1,3 +1,5 @@
+import { finite, clampNumber, positive } from '../core/math.js';
+
 /**
  * MASSLINE / CADENCE — radius control, not a second body solver.
  *
@@ -23,17 +25,14 @@ export const MASSLINE_CADENCE = Object.freeze({
   strainGlowDangerThreshold: STRAIN_GLOW_DANGER_THRESHOLD,
 });
 
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const positive = (v, fallback) => Number.isFinite(v) && v > 0 ? v : fallback;
-const smooth = (lo, hi, v) => { const t = clamp((v - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t); };
+const smooth = (lo, hi, v) => { const t = clampNumber((v - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t); };
 
 export function createCadenceWinch() {
   return { version: CADENCE_VERSION, velocity: 0, appliedWork: 0, lastDelta: 0 };
 }
 
 export function cadenceAxis(value) {
-  const a = clamp(finite(value), -1, 1);
+  const a = clampNumber(finite(value), -1, 1);
   const u = Math.max(0, (Math.abs(a) - MASSLINE_CADENCE.deadzone) / (1 - MASSLINE_CADENCE.deadzone));
   return Math.sign(a) * (MASSLINE_CADENCE.precisionLinear * u + (1 - MASSLINE_CADENCE.precisionLinear) * u ** 3);
 }
@@ -74,7 +73,7 @@ export function stepCadenceWinch(previous, input = {}) {
   const prev = previous || createCadenceWinch();
   const runtime = { version: CADENCE_VERSION, velocity: finite(prev.velocity),
     appliedWork: Math.max(0, finite(prev.appliedWork)), lastDelta: 0 };
-  const dt = clamp(finite(input.dt), 0, 0.25);
+  const dt = clampNumber(finite(input.dt), 0, 0.25);
   const rest = Math.max(0, finite(input.restLength));
   const min = Math.max(0, finite(input.minLength));
   const max = Math.max(min, positive(input.maxLength, Number.MAX_VALUE));
@@ -120,10 +119,10 @@ export function stepCadenceWinch(previous, input = {}) {
     // in the now-forbidden direction. Acceleration resumes through zero on the next tick.
     runtime.velocity = 0;
   } else {
-    runtime.velocity += clamp(desiredVelocity - runtime.velocity, -accel * dt, accel * dt);
+    runtime.velocity += clampNumber(desiredVelocity - runtime.velocity, -accel * dt, accel * dt);
     // Falling operator authority is a hard ceiling, like neutral HOLD; only spin-up ramps.
     runtime.velocity = Math.sign(runtime.velocity) * Math.min(Math.abs(runtime.velocity), Math.abs(desiredVelocity));
-    delta = clamp(rest + runtime.velocity * dt, min, max) - rest;
+    delta = clampNumber(rest + runtime.velocity * dt, min, max) - rest;
   }
   runtime.lastDelta = delta;
   if (Math.abs(delta) < 1e-9) runtime.velocity = 0;
@@ -142,7 +141,7 @@ export function rateCadenceTechnique(pair, { phase = 'slack' } = {}) {
   const speedReadiness = smooth(15, MASSLINE_CADENCE.razorSpeed, vt);
   const geometricGrip = pair.slack <= Math.max(0.5, pair.distance * 0.025);
   const grip = phase !== 'slack' || geometricGrip ? 1 : 0.35;
-  const releaseScore = clamp(pair.tangency * speedReadiness * grip, 0, 1);
+  const releaseScore = clampNumber(pair.tangency * speedReadiness * grip, 0, 1);
   const classification = releaseScore >= 0.85 ? 'razor' : releaseScore >= 0.65 ? 'clean'
     : releaseScore >= 0.35 ? 'good' : 'messy';
   return { releaseScore, classification, speedReadiness,

@@ -1,7 +1,7 @@
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
+import { clampNumber } from '../core/math.js';
 
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-const ease = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+const ease = v => { v = clampNumber(v, 0, 1); return v * v * (3 - 2 * v); };
 
 /**
  * A bounded swimming intent for the score's harmless intervals. World velocity is a request,
@@ -34,7 +34,7 @@ export function ironKrakenTransitMotion(record, observation, tuning) {
   const distance = Math.hypot(dx, dz);
   const aim = distance > 1e-6 ? Math.atan2(dz, dx) : heading;
   const desiredRange = Math.max(tuning.preferredRange, (boss.radius + (target.radius || 0)) * 1.8);
-  const radial = clamp((distance - desiredRange) / (desiredRange * .7), -.6, 1) * tuning.approachSpeed;
+  const radial = clampNumber((distance - desiredRange) / (desiredRange * .7), -.6, 1) * tuning.approachSpeed;
   // The broad lateral swim fades out on a distant approach and changes handedness by act,
   // not every frame. Even when the pilot holds still, the body explores a readable arc.
   const orbit = tuning.orbitSpeed * Math.max(0, 1 - Math.abs(distance - desiredRange) / (desiredRange * 1.5))

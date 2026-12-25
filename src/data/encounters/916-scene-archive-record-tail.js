@@ -1,13 +1,13 @@
 import { defineEncounter } from './catalog.js';
 import { compileVignette, applyMotion } from '../../systems/vignetteInterpreter.js';
 import { customAmbientScene } from '../ambientScenes.js';
+import { distXZ } from '../../core/math.js';
 
 const { spec, encounterOrder, trigger, body } = customAmbientScene('archive_record_tail');
 // Only this scene observes evidence. Shared choreography and consequence writers stay unchanged.
 const archiveBase = compileVignette(spec);
 const archiveSessions = new WeakMap();
 const archiveFinitePos = e => e && e.alive === true && Number.isFinite(e.pos?.x) && Number.isFinite(e.pos?.z);
-const archiveDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function archiveValid(d, live, state, session) {
   return session && state.world?.currentSectorId === session.sector
     && d.player() === session.player
@@ -70,10 +70,10 @@ export const runtime = Object.freeze({
     }
     applyMotion(d, live, 'chase', now);
     if (session.choice === 'b'
-      && archiveDistance(session.player.pos, session.start) >= 400
-      && archiveDistance(session.player.pos, session.anchor) >= 600
-      && archiveDistance(session.player.pos, session.runner.pos) >= 400
-      && archiveDistance(session.player.pos, session.warden.pos) >= 400) {
+      && distXZ(session.player.pos, session.start) >= 400
+      && distXZ(session.player.pos, session.anchor) >= 600
+      && distXZ(session.player.pos, session.runner.pos) >= 400
+      && distXZ(session.player.pos, session.warden.pos) >= 400) {
       archiveSettle(d, live, state, session);
     }
   },
@@ -90,16 +90,16 @@ export const runtime = Object.freeze({
       || !Number.isSafeInteger(payload.seq) || payload.seq <= session.lastSeq
       || !Number.isFinite(payload.simTime) || payload.simTime !== now
       || !Number.isFinite(payload.pos?.x) || !Number.isFinite(payload.pos?.z)
-      || archiveDistance(payload.pos, session.player.pos) > 1e-6
+      || distXZ(payload.pos, session.player.pos) > 1e-6
       || !Number.isFinite(payload.radius) || payload.radius <= 0) return;
     session.lastSeq = payload.seq;
     if (!session.choice) {
-      if (archiveDistance(payload.pos, session.runner.pos) <= payload.radius) session.readBeforeChoice = true;
+      if (distXZ(payload.pos, session.runner.pos) <= payload.radius) session.readBeforeChoice = true;
       return;
     }
     if (now < session.chosenAt) return;
     if (now >= live.deadlineAt) return archiveAbort(d, live, 'record_evidence_timeout');
-    if (archiveDistance(payload.pos, session.runner.pos) > payload.radius) return;
+    if (distXZ(payload.pos, session.runner.pos) > payload.radius) return;
     if (session.choice === 'b') return archiveAbort(d, live, 'record_discretion_broken',
       'Your pulse read the runner. No discretion was witnessed; the file remains aboard.');
     archiveSettle(d, live, state, session);

@@ -7,6 +7,8 @@ import { activeHullIdentity } from '../data/hullIdentity.js';
 import { isHostileForAI } from '../ai/hostility.js';
 import { entityIndexVersion } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
+import { jsonClone } from '../core/jsonTree.js';
+import { finiteXZ, distXZ } from '../core/math.js';
 
 export { witnessLineOfSight } from './lineOfSight.js';
 const LIMITS = { episodes: 32, witnesses: 8, terminals: 8, reportQueue: 8 };
@@ -17,9 +19,6 @@ const MAX_WITNESS_RANGE_SQ = MAX_WITNESS_RANGE * MAX_WITNESS_RANGE;
 export const MAX_LOS_CHECKS_PER_PASS = 16;
 // Cheap counters of the last sweep, so a test can see the prefilter and the cap work.
 export const witnessPassStats = { profiles: 0, losChecks: 0 };
-const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
-const copy = value => JSON.parse(JSON.stringify(value));
 export function adventureStunts(state) { return !state.run || state.run.phase === 'inactive' || state.run.kind === 'adventure'; }
 export function witnessState(state) {
   // The hops to the bag are restored-state too: a truthy primitive at story/titles survives
@@ -66,7 +65,7 @@ function witnessTargetsFor(state) {
     cache.version = version;
     cache.source = state.entities;
     cache.list.length = 0;
-    for (const t of state.entities.values()) if (t && t.alive && point(t.pos)) cache.list.push(t);
+    for (const t of state.entities.values()) if (t && t.alive && finiteXZ(t.pos)) cache.list.push(t);
   }
   return cache.list;
 }
@@ -80,7 +79,7 @@ function witnessTargetsForRoot(state, root, source, player) {
   const flightIds = [...(root.threatIds || []), ...(root.needle?.boundaryIds || [])];
   const take = (target, forced) => {
     if (out.length >= MAX_TRACKED_TARGETS) return;
-    if (!target || !target.alive || (!target.collides && !forced) || target.id === source.id || target.id === player.id || !point(target.pos)) return;
+    if (!target || !target.alive || (!target.collides && !forced) || target.id === source.id || target.id === player.id || !finiteXZ(target.pos)) return;
     if (!forced) {
       const dx = source.pos.x - target.pos.x, dz = source.pos.z - target.pos.z;
       const reach = Math.max(120, speedReach + (target.radius || 0));
@@ -104,7 +103,7 @@ function witnessTargetsForRoot(state, root, source, player) {
   return out;
 }
 export function observerProfile(state, entity) {
-  if (!entity || entity.alive !== true || entity.id === state.playerId || !point(entity.pos)) return null;
+  if (!entity || entity.alive !== true || entity.id === state.playerId || !finiteXZ(entity.pos)) return null;
   const d = entity.data || {};
   if (entity.ownerId === state.playerId || d.ownerId === state.playerId || d.playerOwned || d.runCohort) return null;
   if (!['ship','station','sensor','camera'].includes(entity.type)) return null;
@@ -161,8 +160,8 @@ function sweepStuntWitnesses(state) {
   const stats=witnessPassStats;stats.profiles=0;stats.losChecks=0;
   const near=_witnessNearEntities;
   near.length=0;
-  if(point(player.pos)) for(const entity of witnessCandidatesFor(state)) {
-    if(!entity||entity.alive!==true||entity.id===state.playerId||!point(entity.pos))continue;
+  if(finiteXZ(player.pos)) for(const entity of witnessCandidatesFor(state)) {
+    if(!entity||entity.alive!==true||entity.id===state.playerId||!finiteXZ(entity.pos))continue;
     const dx=entity.pos.x-player.pos.x,dz=entity.pos.z-player.pos.z,d2=dx*dx+dz*dz;
     if(d2<=MAX_WITNESS_RANGE_SQ)near.push(entity);
   }
@@ -179,7 +178,7 @@ function sweepStuntWitnesses(state) {
   let losRemaining=MAX_LOS_CHECKS_PER_PASS;
   const losMemo=new Map();
   const see=(observer,profile,target,ignoredId)=>{
-    if(target?.id===observer.id||!point(target?.pos))return false;
+    if(target?.id===observer.id||!finiteXZ(target?.pos))return false;
     const dx=observer.pos.x-target.pos.x,dz=observer.pos.z-target.pos.z;
     if(dx*dx+dz*dz>profile.range*profile.range)return false;
     const key=`${observer.id}|${target.id}|${ignoredId}`;
@@ -272,7 +271,7 @@ export function sampledStuntWitnesses(state,trick,{partial=false}={}) {
       const live=state.entities.get(target?.id);
       const terminal=root?.nodes?.findLast?.(n=>n.kind==='contact'&&(n.targetLife===life.lifeId||n.sourceLife===life.lifeId));
       const pos=live&&bodyLife(live,state)?.id===life.lifeId?live.pos:terminal?.pos;
-      if(target?.count>=6&&target.last<=tick&&tick-target.last<=1&&point(pos)&&distance(entity.pos,pos)<=profile.range
+      if(target?.count>=6&&target.last<=tick&&tick-target.last<=1&&finiteXZ(pos)&&distXZ(entity.pos,pos)<=profile.range
         &&witnessLineOfSight(state,entity,pos,[target.id,root?.sourceId]))observed.push(life.lifeId);
     }
     if(!observed.length && !trick.pureEscape && !partial)continue;
@@ -417,7 +416,7 @@ export function stuntDossierForNetwork(state, networkIds) {
 }
 function citationEvidence(incident) {
   return { revision:incident.evidenceRevision,consequence:{...incident.consequence},
-    chain:copy((Array.isArray(incident.chain)?incident.chain:[]).slice(0,32)),
+    chain:jsonClone((Array.isArray(incident.chain)?incident.chain:[]).slice(0,32)),
     witnesses:(Array.isArray(incident.witnesses)?incident.witnesses:[]).filter(completeWitness).map(w=>({identity:w.identity,lifeId:w.lifeId,
       sourceTicks:w.sourceTicks,transferTicks:w.transferTicks,payoffTicks:w.payoffTicks,terminalLives:w.terminalLives})).slice(0,8),
     deliveredReports:(Array.isArray(incident.reports)?incident.reports:[]).filter(r=>r&&typeof r==='object')
@@ -486,7 +485,7 @@ export function qualifyStuntTitles(state,incident,bus) {
     if(rule.trickId==='bank_job'&&new Set(progress.map(p=>p?.bankCorridorId).filter(v=>v!=null)).size<2)continue;
     titles.byId[rule.id]={titleId:rule.id,title:rule.title,trickId:rule.trickId,status:'held',scope:rule.scope,
       holderKey:incident.pilotId,pilotId:incident.pilotId,shipIds:rule.scope==='pilot_ship'?[incident.shipId]:[],earnedTick:incident.tick,
-      citations:copy(progress.slice(-rule.count)),knownWitnesses:witnesses.map(w=>w.identity),knownNetworks:[...(Array.isArray(incident.reportedNetworks)?incident.reportedNetworks:[])]};
+      citations:jsonClone(progress.slice(-rule.count)),knownWitnesses:witnesses.map(w=>w.identity),knownNetworks:[...(Array.isArray(incident.reportedNetworks)?incident.reportedNetworks:[])]};
     delete titles.stuntProgress[rule.id];
     if(!Array.isArray(state.story.titlesSeen))state.story.titlesSeen=[];
     state.story.titlesSeen.push({id:`${rule.id}:${incident.pilotId}`,title:rule.title,seenAt:incident.tick,holderKey:incident.pilotId,trickId:rule.trickId});
@@ -516,15 +515,15 @@ export function sendWitnessReports(state,incident,bus) {
       if(entity.id===sender.id||entity.type!=='station')continue;
       const target=observerProfile(state,entity);
       if(!target?.comms||target.factionId!==profile.factionId)continue;
-      const d=distance(sender.pos,entity.pos),limit=Math.min(sender.data?.commsRange??450,entity.data?.commsRange??450);
+      const d=distXZ(sender.pos,entity.pos),limit=Math.min(sender.data?.commsRange??450,entity.data?.commsRange??450);
       if(d<=limit&&d<range){receiver=entity;range=d;}
     }
     if(!receiver)continue;
     const packet={id:`report:${++own.sequence}`,incidentId:incident.id,rootId:incident.rootId,senderId:sender.id,
-      receiverId:receiver.id,receiverLife:bodyLife(receiver,state)?.id,networkId:receiver.data?.networkId??profile.factionId,source:copy(witness),sentTick:state.tick,
+      receiverId:receiver.id,receiverLife:bodyLife(receiver,state)?.id,networkId:receiver.data?.networkId??profile.factionId,source:jsonClone(witness),sentTick:state.tick,
       deliveryTick:state.tick+Math.max(1,Math.ceil(range/1000*60))};
     own.reports.push(packet);if(!Array.isArray(incident.reportSources))incident.reportSources=[];incident.reportSources.push(coverageKey);if(incident.reportSources.length>8)incident.reportSources.shift();
-    bus?.emit?.('stunt:reportSent',copy(packet));
+    bus?.emit?.('stunt:reportSent',jsonClone(packet));
   }
 }
 export function deliverWitnessReports(state,bus) {
@@ -562,7 +561,7 @@ export function deliverWitnessReports(state,bus) {
         if(!Array.isArray(title.knownNetworks))title.knownNetworks=[];if(!title.knownNetworks.includes(packet.networkId))title.knownNetworks.push(packet.networkId);
       }
     }
-    bus?.emit?.('stunt:reportDelivered',{...copy(packet),receivedTick:tick});
+    bus?.emit?.('stunt:reportDelivered',{...jsonClone(packet),receivedTick:tick});
     bus?.emit?.('story:stuntIncidentUpdated',{incident});
   }
   if(changed)boundStuntNarrative(state);

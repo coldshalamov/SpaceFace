@@ -30,6 +30,7 @@ import { bouncerInRing, bouncerStrikeDecision, bouncerEjectImpulse, bouncerCanEj
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { finiteXZ } from '../core/math.js';
 
 // ── The ladder's numbers ────────────────────────────────────────────────────────
 // These live in the adapter, not the data file: BOUNCER is the stable authored surface
@@ -76,10 +77,6 @@ const DOOR_LINES = Object.freeze({
 });
 
 // ── Pure helpers (no state, no bus, no Math.random) ─────────────────────────────
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
 
 /** A stored offender row, or null when the slot holds hostile/corrupt data — a
  *  restored mirror can carry any JSON shape, and writes onto a primitive throw. */

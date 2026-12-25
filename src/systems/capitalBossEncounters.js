@@ -27,6 +27,7 @@ import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryCapitalSolidContact } from './foundryGate.js';
 import { KILN_BOSS_EVENT_LINES } from '../data/barks.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 // Same thrown-mass part tear missions.js applies to a contract capital. The router there is not
 // exported and writes mission params, so a swarm champion — no mission row — emits the same
@@ -85,7 +86,6 @@ function swarmChampionMassHit(kind, payload, bossId) {
   return payload.aimTargetId === bossId || payload.payloadId === bossId;
 }
 
-const clone=v=>JSON.parse(JSON.stringify(v));
 const sort=(a,b)=>a<b?-1:a>b?1:0;
 const CAPABILITIES={drive:'drive',weapon:'weapon',sensor:'sensor',tether:'tether_spool',power:'power'};
 /** Converts the VERIFIED kernel.capabilities()/helpers.getCombatCapabilities result. */
@@ -1317,7 +1317,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       delete store.fights[String(fightId)];return true;
     },
     // Uninitialized owner (headless fixtures) serializes nothing — absent-owner semantics.
-    serialize() {return ctx?clone(root()):undefined;},
+    serialize() {return ctx?jsonClone(root()):undefined;},
     restore(data) {
       if(!data||data.version!==1||typeof data.fights!=='object'||!data.orders) throw new TypeError('Invalid capital system save');
       const fights={};
@@ -1329,7 +1329,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
         if(typeof fights[id].mode!=='string') fights[id].mode=fightModeOf(id);
         if(!Number.isInteger(fights[id].wave)) fights[id].wave=fightWaveOf(id);
       }
-      ctx.state.capitalBossEncounters={version:1,fights,orders:clone(data.orders)};
+      ctx.state.capitalBossEncounters={version:1,fights,orders:jsonClone(data.orders)};
       system._restampBosses();
     },
     rebind(fightId,roles) {

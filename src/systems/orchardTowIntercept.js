@@ -1,6 +1,5 @@
 import { previewBrakeStop } from '../core/flight/propulsionKernel.js';
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+import { clampNumber, wrapAngleAtan2 } from '../core/math.js';
 /** Intent only. The existing job/lease and attachment owners retain every mutation. */
 export function orchardTowIntercept(hull,target,destination,profile,reach){
  const hold={moveX:0,moveZ:0,boost:false,aimAngle:Number.isFinite(hull?.rot)?hull.rot:0,brake:true,ready:false};
@@ -30,7 +29,7 @@ export function orchardTowIntercept(hull,target,destination,profile,reach){
  const cap=profile.combatSpeed,decel=Math.min(profile.mainAccel,profile.reverseAccel,profile.strafeAccel);
  const guidance=Math.atan2(dz,dx);
  const boost=Number.isFinite(profile.boostSpeedMult)&&profile.boostSpeedMult>1
-  && Math.abs(wrap(guidance-(hull.rot||0)))<.34 && dist>Math.max(reach,stop.stopDistance*1.25+220);
+  && Math.abs(wrapAngleAtan2(guidance-(hull.rot||0)))<.34 && dist>Math.max(reach,stop.stopDistance*1.25+220);
  const limit=cap*(boost?profile.boostSpeedMult:1);
  const desiredClosing=Math.min(limit,Math.sqrt(2*decel*Math.max(0,dist-15)));
  let desiredX=tvx+dx/Math.max(.001,dist)*desiredClosing,desiredZ=tvz+dz/Math.max(.001,dist)*desiredClosing;
@@ -40,11 +39,11 @@ export function orchardTowIntercept(hull,target,destination,profile,reach){
  const c=Math.cos(hull.rot||0),s=Math.sin(hull.rot||0);
  const forward=desiredX*c+desiredZ*s,side=-desiredX*s+desiredZ*c;
  const currentForward=vx*c+vz*s,currentSide=-vx*s+vz*c;
- let moveZ=forward>=0?forward/limit:clamp((forward-currentForward)/profile.reverseAccel,-1,0);
- let moveX=clamp((side-currentSide)/profile.strafeAccel,-1,1);
+ let moveZ=forward>=0?forward/limit:clampNumber((forward-currentForward)/profile.reverseAccel,-1,0);
+ let moveX=clampNumber((side-currentSide)/profile.strafeAccel,-1,1);
  // Positive translation is a speed fraction, not acceleration. Scale the combined
  // forward/side command to that speed; negative throttle remains actual reverse thrust.
  const demand=Math.hypot(Math.max(0,moveZ),moveX),fraction=speed/limit;
  if(demand>fraction&&demand>0){const k=fraction/demand;moveZ=moveZ<0?moveZ:moveZ*k;moveX*=k;}
- return {moveX,moveZ:clamp(moveZ,-1,1),boost,aimAngle:aim,brake:false,ready:capture&&relative<=8};
+ return {moveX,moveZ:clampNumber(moveZ,-1,1),boost,aimAngle:aim,brake:false,ready:capture&&relative<=8};
 }

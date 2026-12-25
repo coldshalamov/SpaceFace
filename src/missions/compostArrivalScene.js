@@ -8,8 +8,8 @@
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { UNDERSTORY_RECEIVER, receiverApproach, gardenGrowthRadius, firstPlayerGardenGrowth } from '../data/understoryReceiver.js';
 import { UNDERSTORY_GARDENS, UNDERSTORY_GARDEN_STAGES, UNDERSTORY_COMPOST_RUN } from '../data/factions/understory.js';
+import { finiteXZ } from '../core/math.js';
 
-const finite = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 const amount = n => Number(n.toFixed(1)).toString();
 const TAG = 'compostArrivalMouth';
 const VOICE_RANGE2 = 1000 * 1000;
@@ -29,7 +29,7 @@ export function heldFeed(state, gardenOwner) {
   const a = state.combat?.attachments?.byId?.[line.attachmentId];
   const e = state.entities?.get(line.targetId);
   if (!a || a.state !== 'active' || a.defId !== 'tether_standard' || a.id !== line.attachmentId || a.ownerId !== player.id
-    || a.targetId !== e?.id || e?.alive !== true || !finite(e.pos)
+    || a.targetId !== e?.id || e?.alive !== true || !finiteXZ(e.pos)
     || sectorMembershipAtGlobal(e.pos) !== UNDERSTORY_RECEIVER.sectorId
     || !Number.isSafeInteger(player.occupantGeneration) || !Number.isSafeInteger(e.occupantGeneration)
     || a.ownerGeneration !== player.occupantGeneration || a.targetGeneration !== e.occupantGeneration) return null;
@@ -43,7 +43,7 @@ let shell;
 export const quietSpeed = 48;
 const inShell = body => {
   shell ??= receiverApproach();
-  return finite(body?.pos) && Math.hypot(body.pos.x - shell.x, body.pos.z - shell.z) <= 640;
+  return finiteXZ(body?.pos) && Math.hypot(body.pos.x - shell.x, body.pos.z - shell.z) <= 640;
 };
 export const loadSpeed = body => Math.hypot(body.vel?.x || 0, body.vel?.z || 0);
 
@@ -103,10 +103,10 @@ export function syncCompostArrival(owner, gardens) {
     || s.physicsVenue?.active || (s.run?.kind && s.run.kind !== 'adventure')
     || s.world?.currentSectorId !== UNDERSTORY_RECEIVER.sectorId || s.story?.beatIndex !== 2
     || !Array.isArray(steps) || !steps.includes('cinder_board') || !s.story.flags
-    || !p?.alive || !finite(p.pos) || !garden?.alive || s.entities.get(garden.id) !== garden
+    || !p?.alive || !finiteXZ(p.pos) || !garden?.alive || s.entities.get(garden.id) !== garden
     || garden.type !== 'garden' || garden.factionId !== 'faction_understory' || !garden.flags?.persistent
     || garden.data.authoredUnderstoryReceiver !== true || garden.data.gardenDestroyed === true || !(garden.hull > 0)
-    || !finite(garden.pos) || !Number.isFinite(garden.data.gardenBiomass) || !Number.isFinite(s.simTime)
+    || !finiteXZ(garden.pos) || !Number.isFinite(garden.data.gardenBiomass) || !Number.isFinite(s.simTime)
     || Math.hypot(p.pos.x - garden.pos.x, p.pos.z - garden.pos.z) > 1000) {
     clearCompostArrival(owner); return;
   }
@@ -205,9 +205,9 @@ export function syncCompostArrival(owner, gardens) {
 export function tickCompostArrival(owner, gardens) {
   const s = owner.state, mark = owner._compostArrivalMark;
   const garden = gardens?.find?.(g => g?.data?.gardenId === UNDERSTORY_RECEIVER.gardenId);
-  if (mark && garden?.alive && finite(garden.pos)) { mark.pos.x = garden.pos.x; mark.pos.z = garden.pos.z; }
+  if (mark && garden?.alive && finiteXZ(garden.pos)) { mark.pos.x = garden.pos.x; mark.pos.z = garden.pos.z; }
   const p = s?.entities?.get(s.playerId);
-  const near = !!(p?.alive && finite(p.pos) && garden?.alive && finite(garden.pos)
+  const near = !!(p?.alive && finiteXZ(p.pos) && garden?.alive && finiteXZ(garden.pos)
     && (p.pos.x - garden.pos.x) * (p.pos.x - garden.pos.x)
     + (p.pos.z - garden.pos.z) * (p.pos.z - garden.pos.z) <= VOICE_RANGE2);
   if (near !== owner._compostArrivalNear) {

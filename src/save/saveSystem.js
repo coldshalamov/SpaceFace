@@ -131,6 +131,7 @@ import { saveProjection, prepareSaveSections, bindSectionRestore } from './regis
 import { registerBaseSaveSections, validSalvage, salvageCloneRoutePresent } from './sectionTable.js';
 import { afterContinueShipbreakingYard } from '../features/shipbreakingYard/save.js';
 import { wallNowMs as nowMs } from '../core/wallNow.js';
+import { positive } from '../core/math.js';
 
 const LS_PREFIX = STORAGE_KEYS.savePrefix;
 const AUTOSAVE_SLOT = 'auto';
@@ -5570,8 +5571,8 @@ export function normalizePlayerEntitySave(saved, player) {
   out.rot = Number.isFinite(saved.rot) ? saved.rot : base.rot;
   out.team = Number.isFinite(saved.team) ? saved.team : base.team;
   out.factionId = saved.factionId || base.factionId;
-  out.radius = positiveNumber(saved.radius, base.radius);
-  out.mass = positiveNumber(saved.mass, base.mass);
+  out.radius = positive(saved.radius, base.radius);
+  out.mass = positive(saved.mass, base.mass);
   normalizePlayerEntityData(out.data, base.data, defId, fittings);
   // A coherent save keeps its death-moment wreck (hull 0 stays 0). A garbage entity
   // (no defId/weapons, zero maxima) is not a wreck — it is repaired into the starter
@@ -5596,9 +5597,9 @@ function normalizePlayerEntityData(data, baseData, defId, fittings) {
 }
 
 function normalizeVitals(out, base, repairGarbage = false) {
-  out.hullMax = positiveNumber(out.hullMax, base.hullMax);
+  out.hullMax = positive(out.hullMax, base.hullMax);
   out.shieldMax = nonNegativeNumber(out.shieldMax, base.shieldMax);
-  out.capMax = positiveNumber(out.capMax, base.capMax);
+  out.capMax = positive(out.capMax, base.capMax);
   out.armorMax = nonNegativeNumber(out.armorMax, base.armorMax);
   out.armorFlat = nonNegativeNumber(out.armorFlat, base.armorFlat);
   // repairGarbage: the saved entity was incoherent (no defId/weapons, zero maxima), so its
@@ -5607,10 +5608,10 @@ function normalizeVitals(out, base, repairGarbage = false) {
   out.shield = boundedVital(repairGarbage ? NaN : out.shield, out.shieldMax, base.shield, true);
   out.cap = boundedVital(repairGarbage ? NaN : out.cap, out.capMax, base.cap, true);
   out.armorHp = boundedVital(repairGarbage ? NaN : out.armorHp, out.armorMax, base.armorHp, true);
-  out.thrust = positiveNumber(out.thrust, base.thrust);
-  out.turnRate = positiveNumber(out.turnRate, base.turnRate);
-  out.maxSpeed = positiveNumber(out.maxSpeed, base.maxSpeed);
-  out.drag = positiveNumber(out.drag, base.drag);
+  out.thrust = positive(out.thrust, base.thrust);
+  out.turnRate = positive(out.turnRate, base.turnRate);
+  out.maxSpeed = positive(out.maxSpeed, base.maxSpeed);
+  out.drag = positive(out.drag, base.drag);
   if (!out.boost || typeof out.boost !== 'object' || Array.isArray(out.boost)) out.boost = clonePlain(base.boost || {});
   else {
     // The ship definition owns the meter size. Rebase an older save's charge by its fill
@@ -5661,10 +5662,6 @@ function normalizedPos(pos) {
     y: finiteY(pos),
     z: Number.isFinite(pos && pos.z) ? pos.z : 0,
   };
-}
-
-function positiveNumber(value, fallback) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
 function nonNegativeNumber(value, fallback = 0) {

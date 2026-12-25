@@ -1,6 +1,7 @@
 // Morrowlight owns progression and remembered work, never the player's wallet or hold.
 // Physical records are a sidecar to real persistent bodies, not a second inventory.
 import { freshTenderPhysical, normalizeTenderPhysical } from './physicalState.js';
+import { finite } from '../../core/math.js';
 
 export const TENDER_CONFIG = Object.freeze({
   id: 'personal-salvage-tender:v1', owner: 'salvageTender', name: 'Morrowlight',
@@ -19,7 +20,6 @@ export const TENDER_STAGES = Object.freeze([
     cost: Object.freeze({ credits: 320, items: Object.freeze({ cmdty_scrap_metal: 6, cmdty_salvage_electronics: 3 }) }) }),
 ]);
 
-const finite = (v, d = 0) => Number.isFinite(v) ? v : d;
 const count = (v, max = 1e6) => Math.max(0, Math.min(max, Math.floor(finite(v))));
 const text = (v, max = 220) => typeof v === 'string' ? v.slice(0, max) : '';
 

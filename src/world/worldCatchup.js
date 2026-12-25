@@ -1,4 +1,4 @@
-import { finite } from '../core/math.js';
+import { finite, clampNumber } from '../core/math.js';
 import { ninthMouthRecordHasCustody } from './ceresNinthMouthBodies.js';
 import { ceresWorkfleetRecordHasCustody } from '../data/ceresWorkfleetHardware.js';
 import { lanternWardRecordHasCustody } from '../data/lanternWardHardware.js';
@@ -17,10 +17,6 @@ export const INTENT_KIND = Object.freeze({
 });
 
 const INTENT_KINDS = new Set(Object.values(INTENT_KIND));
-
-function clamp(n, lo, hi) {
-  return Math.max(lo, Math.min(hi, n));
-}
 
 function wrapAngle(a) {
   let r = finite(a);
@@ -69,7 +65,7 @@ export function itineraryProgressFromSpec(spec, simTime) {
   if (!spec) return 0;
   const start = finite(spec.startT), end = finite(spec.endT);
   if (end <= start) return simTime >= end ? 1 : 0;
-  return clamp((finite(simTime) - start) / (end - start), 0, 1);
+  return clampNumber((finite(simTime) - start) / (end - start), 0, 1);
 }
 
 function validIntent(intent) {
@@ -126,7 +122,7 @@ export function regenerateVital(current, max, rate, dt) {
   if (!Number.isFinite(current) || !Number.isFinite(max)) return current;
   const t = Math.max(0, finite(dt));
   const r = finite(rate);
-  return clamp(current + r * t, 0, max);
+  return clampNumber(current + r * t, 0, max);
 }
 
 // A hardware owner can hold a pose only through its saved itinerary.
@@ -272,7 +268,7 @@ export function advanceResourceBody(record, fromT, toT, context = {}) {
     oreHp,
     yieldRemainingU,
     pctEjected: Number.isFinite(oreMax) && oreMax > 0
-      ? clamp(1 - oreHp / oreMax, 0, 1)
+      ? clampNumber(1 - oreHp / oreMax, 0, 1)
       : record.pctEjected,
     // A healed rock has no fractional ore owed from the cut that worked it.
     _oreCarry: regrowth && Number.isFinite(oreMax) && oreHp >= oreMax ? 0

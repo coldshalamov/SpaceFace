@@ -24,6 +24,7 @@ import {
   MAX_LINES_PER_SIDE,
   getRegionalEconomyProfile,
 } from '../data/regionalEconomyProfiles.js';
+import { clamp } from '../core/math.js';
 
 export {
   REGIONAL_ECONOMY_PROFILES,
@@ -56,8 +57,6 @@ export const REGIONAL_CAUSE_AXIS = 'pricePressure';
 export const MAX_RECIPES_PER_REGION = MAX_LINES_PER_SIDE * 2;
 
 const STATION_ROLE_SET = new Set(STATION_ROLES);
-
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 function round6(n) {
   return Math.round(n * 1e6) / 1e6;

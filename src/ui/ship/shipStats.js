@@ -28,7 +28,7 @@
 // headline number stays a whole 1–10. That is deliberate: a part that moves a bar by 0.4 must be
 // visible, and "+0.4" is still a number on a scale the player can see the end of.
 
-import { numberOr as finite } from '../../core/math.js';
+import { numberOr as finite, clampNumber } from '../../core/math.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { getDerivedStats } from '../../systems/shipSpec.js';
 import {
@@ -144,10 +144,6 @@ export function generalistGlossForMean(mean) {
 /** How flat the stat spread has to be before the sheet calls a hull an All-Rounder. */
 export const GENERALIST_SPREAD = 2;
 
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}
-
 /**
  * Log-linear position between the stat's documented floor and ceiling, as a 1–10 score with two
  * decimals of internal precision. A reading at or below `floor` is 1; at or above `ceiling` is 10.
@@ -157,12 +153,12 @@ export function statScoreFor(def, raw) {
   if (!(value > 0)) return 1;
   if (!(def.ceiling > def.floor)) return 1;
   const t = Math.log(value / def.floor) / Math.log(def.ceiling / def.floor);
-  return clamp(1 + 9 * t, 1, 10);
+  return clampNumber(1 + 9 * t, 1, 10);
 }
 
 /** The same score in tenths, the unit every delta is reported in. */
 export function statTenthsFor(score) {
-  return clamp(Math.round(finite(score, 1) * 10), 10, 100);
+  return clampNumber(Math.round(finite(score, 1) * 10), 10, 100);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -186,7 +182,7 @@ export function firepowerRawFor(shipDef, fittings, player, derived) {
  */
 export function toughnessRawFor(derived) {
   if (!derived) return 0;
-  const reduction = clamp(finite(derived.damageReductionMult, 1), 0.05, 1);
+  const reduction = clampNumber(finite(derived.damageReductionMult, 1), 0.05, 1);
   const hull = finite(derived.hullMax, finite(derived.hull, 0));
   const armor = finite(derived.armorMax, 0);
   const shield = finite(derived.shieldMax, finite(derived.shield, 0));
@@ -325,7 +321,7 @@ export function shipStatSheetFromDerived(shipDef, fit, derived) {
     const score = statScoreFor(def, raw);
     // One rounding path: the tenths are authoritative, the headline is those tenths read whole.
     const tenths = statTenthsFor(score);
-    const value = clamp(Math.round(tenths / 10), 1, 10);
+    const value = clampNumber(Math.round(tenths / 10), 1, 10);
     let meaning = def.meaning;
     let note = null;
     if (def.id === 'firepower' && !(raw > 0)) {
@@ -450,7 +446,7 @@ export function shipStatDelta(beforeSheet, afterSheet) {
       id: after.id,
       label: after.label,
       meaning: after.meaning,
-      beforeValue: clamp(Math.round(fromTenths / 10), 1, 10),
+      beforeValue: clampNumber(Math.round(fromTenths / 10), 1, 10),
       afterValue: after.value,
       beforeTenths: fromTenths,
       afterTenths: after.tenths,
@@ -552,7 +548,7 @@ export function shipSheetComparedWith(sheet, others = []) {
     if (level) levels.push(stat.id);
     const shownTenths = level
       ? COMPARISON_MID_TENTHS
-      : clamp(
+      : clampNumber(
         Math.round(COMPARISON_SCALE.min * 10 + (band * (absoluteTenths - range.lowTenths)) / span),
         COMPARISON_SCALE.min * 10,
         COMPARISON_SCALE.max * 10,
@@ -561,7 +557,7 @@ export function shipSheetComparedWith(sheet, others = []) {
       ...stat,
       absoluteValue: stat.value,
       absoluteTenths,
-      value: level ? Math.round(COMPARISON_MID_TENTHS / 10) : clamp(Math.round(shownTenths / 10), COMPARISON_SCALE.min, COMPARISON_SCALE.max),
+      value: level ? Math.round(COMPARISON_MID_TENTHS / 10) : clampNumber(Math.round(shownTenths / 10), COMPARISON_SCALE.min, COMPARISON_SCALE.max),
       tenths: shownTenths,
       level,
       compared: true,

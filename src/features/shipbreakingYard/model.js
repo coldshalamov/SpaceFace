@@ -1,5 +1,7 @@
 import { hash32 } from '../../core/rng.js';
 import { createYardLayout, YARD_LAYOUT_IDS, SHIPBREAKING_YARD_SITE as SITE } from './layouts.js';
+import { jsonClone } from '../../core/jsonTree.js';
+import { finite } from '../../core/math.js';
 
 export const YARD_SCHEMA = 1;
 export const TERMINAL_PARTS = new Set(['delivered', 'lost']);
@@ -7,10 +9,8 @@ export const TERMINAL_JOBS = new Set(['complete', 'abandoned']);
 const JOB_STATES = new Set(['offered', 'working', 'parked', 'complete', 'abandoned']);
 const PART_STATES = new Set(['attached', 'free', 'delivered', 'lost']);
 const LINK_STATES = new Set(['connected', 'released', 'broken']);
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 const bounded = (v, lo, hi, fallback = lo) => Math.max(lo, Math.min(hi, finite(v, fallback)));
 const integer = (v, hi = 1e9) => Math.floor(bounded(v, 0, hi));
-const clone = value => JSON.parse(JSON.stringify(value));
 const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z)
   && Math.abs(p.x) <= 1e8 && Math.abs(p.z) <= 1e8 ? { x: p.x, z: p.z } : null;
 
@@ -128,7 +128,7 @@ export function normalizeYardState(raw, seed = 1) {
   return out;
 }
 
-export function snapshotYardState(row) { return clone(normalizeYardState(row, row.seed)); }
+export function snapshotYardState(row) { return jsonClone(normalizeYardState(row, row.seed)); }
 
 export function isYardAdventure(state) {
   return !!state && (!state.run || state.run.kind === 'adventure') && !state.survival?.active

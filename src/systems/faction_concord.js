@@ -24,6 +24,8 @@
 
 import { faction as SCN } from '../data/factions/scn.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
+import { distSqXZ } from '../core/math.js';
+import { isPlainObject } from '../core/jsonTree.js';
 
 const CFG = (SCN.custom && SCN.custom.commander) || {};
 const TENDER = (SCN.custom && SCN.custom.clampTender) || {};
@@ -44,16 +46,14 @@ function entityListOf(state) {
   return [];
 }
 
-const isPlainObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-
 function ensureState(state) {
-  if (!isPlainObj(state.concord)) state.concord = {};
+  if (!isPlainObject(state.concord)) state.concord = {};
   const s = state.concord;
-  if (!isPlainObj(s.lockedFormations)) s.lockedFormations = {};
-  if (!isPlainObj(s.clamps)) s.clamps = {};
+  if (!isPlainObject(s.lockedFormations)) s.lockedFormations = {};
+  if (!isPlainObject(s.clamps)) s.clamps = {};
   // Squads that have flown under a living mast. Only a wing that HAD a commander can
   // lose one — a commanderless squad is an ordinary Concord group, never a locked wing.
-  if (!isPlainObj(s.mastSeen)) s.mastSeen = {};
+  if (!isPlainObject(s.mastSeen)) s.mastSeen = {};
   return s;
 }
 
@@ -106,11 +106,6 @@ function isClampableBody(e) {
     || e.type === 'container';
 }
 
-function dist2(a, b) {
-  const dx = a.x - b.x, dz = a.z - b.z;
-  return dx * dx + dz * dz;
-}
-
 export const factionConcord = {
   name: 'faction_concord',
 
@@ -129,7 +124,7 @@ export const factionConcord = {
 
   deserialize(data) {
     if (!this.state) return undefined;
-    this.state.concord = isPlainObj(data) ? JSON.parse(JSON.stringify(data)) : null;
+    this.state.concord = isPlainObject(data) ? JSON.parse(JSON.stringify(data)) : null;
     return ensureState(this.state);
   },
 
@@ -193,7 +188,7 @@ export const factionConcord = {
       let commanderPresent = false;
       for (const c of squad.commanders) {
         if (c.alive === false) continue;
-        if (dist2(c.pos, { x: cx, z: cz }) <= LOCK_RADIUS_WU * LOCK_RADIUS_WU) {
+        if (distSqXZ(c.pos, { x: cx, z: cz }) <= LOCK_RADIUS_WU * LOCK_RADIUS_WU) {
           commanderPresent = true;
           break;
         }
@@ -252,7 +247,7 @@ export const factionConcord = {
       // A clamped body that died, despawned, or was out-pulled comes loose.
       if (held) {
         const gone = held.alive === false || !held.pos;
-        const torn = !gone && dist2(held.pos, tender.pos) > BREAK_RADIUS_WU * BREAK_RADIUS_WU;
+        const torn = !gone && distSqXZ(held.pos, tender.pos) > BREAK_RADIUS_WU * BREAK_RADIUS_WU;
         if (gone || torn) {
           const hd = held.data || (held.data = {});
           if (hd.clampedBy === tender.id) delete hd.clampedBy;
@@ -273,7 +268,7 @@ export const factionConcord = {
           const body = clampRows[i];
           if (body === tender || !isClampableBody(body)) continue;
           if (body.data && body.data.clampedBy && body.data.clampedBy !== tender.id) continue;
-          const d2 = dist2(body.pos, tender.pos);
+          const d2 = distSqXZ(body.pos, tender.pos);
           if (d2 < bestD2) { bestD2 = d2; best = body; }
         }
         concordClampScratch.length = 0;

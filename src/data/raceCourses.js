@@ -13,6 +13,7 @@ import { TRAVEL_LANES, buildLaneGeometry } from './travelLaneRoutes.js';
 import { SECTOR_BY_ID } from './sectors.js';
 import { globalToSectorLocalForSector } from './sectorCoordinates.js';
 import { hash32 } from '../core/rng.js';
+import { round2 } from '../core/math.js';
 
 export const RACE_COURSE_KIND = Object.freeze({ LANE: 'lane', RING: 'ring' });
 
@@ -34,8 +35,6 @@ const STANDARD_CAP_MULT = 1.9;
 /** Lane chord inside-playable span: keep gates clear of the sector origin and the far cell. */
 const LANE_COURSE_MIN_ALONG_WU = 700;
 const LANE_COURSE_MAX_LOCAL_WU = 3900;
-
-function round2(v) { return Math.round(v * 100) / 100; }
 
 /**
  * Evenly spaced sector-local gate chain along a lane chord's inside-segment for `sectorId`.

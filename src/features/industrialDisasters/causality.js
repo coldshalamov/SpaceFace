@@ -1,4 +1,5 @@
 import { SITE, getScenario, sitePoint } from './scenarios.js';
+import { finiteXZ, distXZ } from '../../core/math.js';
 
 // Feature-owned state only. All motion and hull changes are intents for the existing physics /
 // combat owners. In particular, a route becoming clear is never a receipt that a pod arrived.
@@ -7,8 +8,6 @@ const PHASES = new Set(['preview', 'active', 'recovery', 'settled']);
 const STATUSES = new Set(['at-risk', 'safe', 'stranded', 'lost', 'recovered']);
 const MAX_HISTORY = 40;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : lo));
-const point = (p) => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const speed = (b) => Math.hypot(b?.vel?.x || 0, b?.vel?.z || 0);
 const readBody = (bodies, role) => bodies instanceof Map ? bodies.get(role) : bodies?.[role];
 
@@ -39,7 +38,7 @@ export function normalizeCrisisRecord(value) {
     result.exposure[role] = clamp(value.exposure?.[role], 0, 120);
     if (value.losses?.[role] === true) result.losses[role] = true;
     const motion = value.lastMotion?.[role];
-    if (point(motion?.pos) && point(motion?.vel)) result.lastMotion[role] = {
+    if (finiteXZ(motion?.pos) && finiteXZ(motion?.vel)) result.lastMotion[role] = {
       pos: { x: motion.pos.x, z: motion.pos.z }, vel: { x: motion.vel.x, z: motion.vel.z },
     };
   }
@@ -91,8 +90,8 @@ function damageCrew(record, out, def, sourceRole) {
   if (exposure >= 11) markLoss(record, out, def.role, `${def.label}: the survival compartment was breached.`, 'industrial-thermal', sourceRole);
 }
 
-function inSite(body, anchor) { return point(body?.pos) && distance(body.pos, anchor) <= SITE.radius; }
-function alive(body) { return !!body && body.alive !== false && point(body.pos); }
+function inSite(body, anchor) { return finiteXZ(body?.pos) && distXZ(body.pos, anchor) <= SITE.radius; }
+function alive(body) { return !!body && body.alive !== false && finiteXZ(body.pos); }
 function bodyDef(scenario, role) { return scenario.bodies.find((b) => b.role === role); }
 
 function closestApproach(moving, fixed) {
@@ -117,7 +116,7 @@ function contactSpeed(record, a, b, aRole, bRole, contacts) {
     }
   }
   const maxDistance = (a.radius || 8) + (b.radius || 8) + 0.6;
-  if (distance(a.pos, b.pos) > maxDistance) return 0;
+  if (distXZ(a.pos, b.pos) > maxDistance) return 0;
   // Native collision resolution may already have stopped the pair. Previous admitted-body
   // velocity is retained across save, so the physical impact still has its pre-contact energy.
   const av = record.lastMotion[aRole]?.vel || a.vel || { x: 0, z: 0 };
@@ -135,7 +134,7 @@ function thermalExposure(record, scenario, bodies, anchor, sources, dt, out) {
     for (const candidate of sources) {
       if (candidate.role === def.role) continue;
       const body = readBody(bodies, candidate.role);
-      if (alive(body) && inSite(body, anchor) && distance(target.pos, body.pos) < candidate.radius + def.radius) {
+      if (alive(body) && inSite(body, anchor) && distXZ(target.pos, body.pos) < candidate.radius + def.radius) {
         source = candidate; break;
       }
     }
@@ -172,12 +171,12 @@ function stepDrift(record, scenario, context, out) {
     const began = record.flags[`leak:${role}`];
     const source = readBody(bodies, role);
     if (began && record.elapsed - began < 22 && alive(source) && inSite(source, anchor)
-      && distance(source.pos, sitePoint(SITE.safeBerth, anchor)) > SITE.safeRadius) {
+      && distXZ(source.pos, sitePoint(SITE.safeBerth, anchor)) > SITE.safeRadius) {
       sources.push({ role, radius: 30 });
       for (const otherRole of storageRoles) {
         if (otherRole === role || record.losses[otherRole]) continue;
         const other = readBody(bodies, otherRole);
-        if (alive(other) && distance(source.pos, other.pos) < 38) {
+        if (alive(other) && distXZ(source.pos, other.pos) < 38) {
           record.heat[otherRole] = Math.min(2, (record.heat[otherRole] || 0) + dt / 6);
           if (record.heat[otherRole] >= 1) {
             markLoss(record, out, otherRole, `${bodyDef(scenario, otherRole).label} ruptured in the first tank’s hot spill.`, 'industrial-spill', role);
@@ -240,9 +239,9 @@ function stepCascade(record, scenario, context, out) {
   const coupler = readBody(bodies, 'coupler');
   const machineA = readBody(bodies, 'machineA');
   const initialCoupler = sitePoint(bodyDef(scenario, 'coupler').offset, anchor);
-  const separated = alive(coupler) && distance(coupler.pos, initialCoupler) > scenario.connection.detachDistance;
+  const separated = alive(coupler) && distXZ(coupler.pos, initialCoupler) > scenario.connection.detachDistance;
   const isolated = alive(reactor) && alive(machineA)
-    && distance(reactor.pos, machineA.pos) > scenario.connection.isolationDistance;
+    && distXZ(reactor.pos, machineA.pos) > scenario.connection.isolationDistance;
   // false is meaningful; absent owner data is not proof of a severed cable.
   if (!record.flags.disconnected && (links?.powerConnected === false || separated || isolated)) {
     record.flags.disconnected = true;
@@ -253,7 +252,7 @@ function stepCascade(record, scenario, context, out) {
   const connected = !record.flags.disconnected;
   for (const role of ['machineA', 'machineB']) {
     const machine = readBody(bodies, role);
-    const feedReaches = connected && alive(coupler) && alive(machine) && distance(machine.pos, coupler.pos) < 70;
+    const feedReaches = connected && alive(coupler) && alive(machine) && distXZ(machine.pos, coupler.pos) < 70;
     const rate = role === 'machineA' ? 1 / 22 : 1 / 38;
     record.heat[role] = clamp((record.heat[role] || 0) + (feedReaches ? dt * rate : -dt * 0.12), 0, 2);
     if (record.heat[role] >= 0.45) emit(record, out, `heat:${role}`,
@@ -290,7 +289,7 @@ function stepRescue(record, scenario, { bodies, anchor, links }, out, blockers) 
   for (const def of scenario.bodies) {
     const b = readBody(bodies, def.role);
     if (!alive(b)) continue;
-    const atRefuge = distance(b.pos, refuge) <= SITE.safeRadius + def.radius && speed(b) <= 12;
+    const atRefuge = distXZ(b.pos, refuge) <= SITE.safeRadius + def.radius && speed(b) <= 12;
     if (atRefuge && record.status[def.role] !== 'safe' && record.status[def.role] !== 'recovered') {
       if (def.kind === 'crew' && record.losses[def.role]) continue;
       record.status[def.role] = record.losses[def.role] ? 'recovered' : 'safe';
@@ -332,7 +331,7 @@ export function stepIndustrialCrisis(record, input = {}) {
   if (!scenario || !PHASES.has(record.phase) || record.phase === 'preview') return out;
   const dt = clamp(input.dt, 0, 0.25);
   if (dt <= 0) return out;
-  const context = { bodies: input.bodies || {}, anchor: point(input.anchor) ? input.anchor : SITE.anchor,
+  const context = { bodies: input.bodies || {}, anchor: finiteXZ(input.anchor) ? input.anchor : SITE.anchor,
     dt, links: input.links || {} };
   const missingRoles = Array.isArray(context.links.missingRoles) ? context.links.missingRoles : [];
   let anyMissing = missingRoles.length > 0;
@@ -422,7 +421,7 @@ export function summarizeIndustrialCrisis(record) {
 export function projectIndustrialCrisis(record, input = {}) {
   const scenario = getScenario(record?.scenarioId);
   if (!scenario) return null;
-  const bodies = input.bodies || {}, anchor = point(input.anchor) ? input.anchor : SITE.anchor;
+  const bodies = input.bodies || {}, anchor = finiteXZ(input.anchor) ? input.anchor : SITE.anchor;
   const summary = summarizeIndustrialCrisis(record);
   const motion = (role) => readBody(bodies, role) || record.lastMotion[role]
     || { pos: sitePoint(bodyDef(scenario, role).offset, anchor), vel: bodyDef(scenario, role).velocity };
@@ -455,7 +454,7 @@ export function projectIndustrialCrisis(record, input = {}) {
     connections.push({ fromRole: 'reactor', toRole: 'coupler', from: { ...motion('reactor').pos }, to: { ...motion('coupler').pos }, connected });
     for (const role of ['machineA', 'machineB']) {
       connections.push({ fromRole: 'coupler', toRole: role, from: { ...motion('coupler').pos }, to: { ...motion(role).pos },
-        connected: connected && distance(motion(role).pos, motion('coupler').pos) < 70 });
+        connected: connected && distXZ(motion(role).pos, motion('coupler').pos) < 70 });
       if ((record.heat[role] || 0) > 0.4) hazards.push({ role, pos: { ...motion(role).pos }, radius: 14,
         intensity: clamp(record.heat[role], 0, 1) });
     }

@@ -4,10 +4,7 @@
 // and where the broken shepherd walks next on its patrol edge.
 
 import { SHEPHERD12 } from '../data/shepherd12.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** Stray seq's drift spot: deterministic bearing + wobble radius out past the
  *  ring. The serial is the spot — authored strays take 0..strayCount-1 and every

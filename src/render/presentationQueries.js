@@ -2,6 +2,7 @@
 // Results are deterministic by stable entity ID and carry slot-generation snapshots.
 import { PRESENTATION_FLAGS, PRESENTATION_DIRTY, cellInCoverage } from './presentationWorld.js';
 import { segmentTouchesView } from './entityViewSyncBand.js';
+import { finite } from '../core/math.js';
 
 const INVALID_SLOT = -1;
 
@@ -21,10 +22,6 @@ export function createContactSlots(world) {
     },
     has(id) { return this.marks[world.getSlotForEntityId(id)] === 1; },
   };
-}
-
-function finite(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 /**

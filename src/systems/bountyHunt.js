@@ -22,6 +22,8 @@ import { LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { mineLayerWakePoint } from '../ai/mineLayerVerb.js';
 import { chaffDecoyPoint } from './countermeasures.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { finiteOr } from '../core/math.js';
+import { safeEmit } from '../core/eventBus.js';
 
 /** Quiet latch skips the bountyHunt shipLike census when no live bounty hunters remain. */
 
@@ -122,7 +124,7 @@ export const bountyHunt = {
     const hunt = target.data.bountyHunt || (target.data.bountyHunt = { role: 'quarry' });
     if (hunt.done || hunt.gratitudeVoid === true) return;
     hunt.gratitudeVoid = true;
-    emit(this.bus, 'toast', {
+    safeEmit(this.bus, 'toast', {
       text: `${hunt.name || 'The quarry'} saw that — friendly fire voids any gratitude.`,
       kind: 'warn', ttl: 4,
     });
@@ -236,10 +238,10 @@ export const bountyHunt = {
         || distance2(hunter.pos, target.pos) > TOW_CONTEST_RANGE ** 2
         || protectedStationAt(state, player) || protectedStationAt(state, target) || protectedStationAt(state, hunter)) return false;
       tow = hunt.towContest = { recoveryId: record.id, phase: 'declined',
-        readyAt: finite(state.simTime, 0) + TOW_RESPONSE_S, wasPassive: ai.passive === true };
+        readyAt: finiteOr(state.simTime, 0) + TOW_RESPONSE_S, wasPassive: ai.passive === true };
       if (typeof state.rng !== 'function' || state.rng() < 0.5) return false;
       tow.phase = 'approach';
-      emit(this.bus, 'toast', { kind: 'warn', ttl: 4,
+      safeEmit(this.bus, 'toast', { kind: 'warn', ttl: 4,
         text: `${data.name || 'A rival hunter'} is closing on your prize. Keep clear of their line.` });
     }
     // Flight V3 consumes these navigation axes. Passive excludes this temporarily
@@ -248,7 +250,7 @@ export const bountyHunt = {
     hunt.pursuing = false;
     let dx = target.pos.x - hunter.pos.x;
     let dz = target.pos.z - hunter.pos.z;
-    if (tow.phase === 'approach' && finite(state.simTime, 0) >= tow.readyAt
+    if (tow.phase === 'approach' && finiteOr(state.simTime, 0) >= tow.readyAt
       && dx * dx + dz * dz <= TOW_LATCH_RANGE ** 2) {
       const created = lines.create({ defId: 'tether_standard', ownerId: hunter.id,
         targetId: target.id, controlMode: 'bounty_contest',
@@ -281,7 +283,7 @@ export const bountyHunt = {
     // hunters still update below; only ambient Adventure staging is excluded here.
     if (state.run?.kind === 'survival' && state.run.phase !== 'inactive') return;
     const own = ensureState(state);
-    const now = finite(state && state.simTime, 0);
+    const now = finiteOr(state && state.simTime, 0);
     if (own.nextStageAt == null) own.nextStageAt = now + QT.firstStageDelayS;
     if (now < own.nextStageAt) return;
     if (own.activeStaged && now - own.activeStaged.stagedAt < QT.contractTimeoutS) {
@@ -345,7 +347,7 @@ export const bountyHunt = {
     own.nextStageAt = now + QT.stageCooldownMinS
       + quarryHash01(seed, contractId, 'stage-gap') * QT.stageCooldownSpanS;
     this.noteHunterWake();
-    emit(this.bus, 'bountyHunt:staged', {
+    safeEmit(this.bus, 'bountyHunt:staged', {
       contractId, quarryId: quarry.id, hunterId: hunter.id,
       name: quarry.data && quarry.data.name, at: now,
     });
@@ -367,7 +369,7 @@ export const bountyHunt = {
       standDownQuarry(quarry);
       return false;
     }
-    const now = finite(state && state.simTime, 0);
+    const now = finiteOr(state && state.simTime, 0);
     const refuge = nearestRefugeStation(state, quarry.pos, QT.refugeScan);
     if (refuge && refuge.pos && distance2(quarry.pos, refuge.pos) < QT.refugeRange * QT.refugeRange) {
       escapeQuarryToRefuge(state, this.bus, quarry, hunter, refuge, contractId, now, this.helpers);
@@ -390,8 +392,8 @@ export const bountyHunt = {
       hunt.squawked = true;
       const text = `${hunt.name} squawks distress — a contract hunter is running them down!`;
       sayQuarry(this.helpers, quarry, text, 'bounty_quarry_distress');
-      emit(this.bus, 'toast', { text: 'DISTRESS: ' + text, kind: 'warn', ttl: 5 });
-      emit(this.bus, 'bountyHunt:quarryDistress', {
+      safeEmit(this.bus, 'toast', { text: 'DISTRESS: ' + text, kind: 'warn', ttl: 5 });
+      safeEmit(this.bus, 'bountyHunt:quarryDistress', {
         contractId, quarryId: quarry.id, hunterId: hunter.id, at: now,
       });
     }
@@ -422,7 +424,7 @@ export const bountyHunt = {
       hunt.guardSince = now;
       if (!Number.isFinite(hunt.lastGuardToastT) || now - hunt.lastGuardToastT > 5) {
         hunt.lastGuardToastT = now;
-        emit(this.bus, 'toast', {
+        safeEmit(this.bus, 'toast', {
           text: `Standing guard over ${hunt.name || 'the quarry'} — hold position.`,
           kind: 'info', ttl: 3,
         });
@@ -549,24 +551,24 @@ function tickHunterTrick(entity, state, host) {
   const hunt = data.bountyHunt;
   if (!hunt || hunt.role !== 'hunter' || !hunt.pursuing) return;
   const { trick, rt } = ensureHunterTrick(entity, state);
-  const now = finite(state && state.simTime, 0);
+  const now = finiteOr(state && state.simTime, 0);
 
   // A wake-mine trail keeps seeding after activation, on the mine-layer cadence.
   if ((rt.mineDropsLeft || 0) > 0) {
-    if (now > finite(rt.mineUntil, now)) {
+    if (now > finiteOr(rt.mineUntil, now)) {
       rt.mineDropsLeft = 0;
-    } else if (now + 1e-6 >= finite(rt.nextMineAt, now)) {
+    } else if (now + 1e-6 >= finiteOr(rt.nextMineAt, now)) {
       if (dropTrickMine(entity, host)) rt.mineDropsLeft -= 1;
-      rt.nextMineAt = now + finite(rt.mineCadenceS, 0.7);
+      rt.nextMineAt = now + finiteOr(rt.mineCadenceS, 0.7);
     }
   }
 
-  if (rt.phase === 'cooldown' && now >= finite(rt.readyAt, 0)) {
+  if (rt.phase === 'cooldown' && now >= finiteOr(rt.readyAt, 0)) {
     rt.phase = 'idle';
   }
 
   if (rt.phase === 'telegraphing') {
-    if (now + 1e-6 < finite(rt.activatesAt, now)) return;
+    if (now + 1e-6 < finiteOr(rt.activatesAt, now)) return;
     if (trick.interruptsOnDamage && telegraphInterrupted(entity, rt)) {
       fizzleHunterTrick(entity, state, trick, rt, host.bus);
       return;
@@ -576,7 +578,7 @@ function tickHunterTrick(entity, state, host) {
   }
 
   if (rt.phase !== 'idle') return;
-  if (now < finite(rt.readyAt, 0)) return;
+  if (now < finiteOr(rt.readyAt, 0)) return;
   startHunterTrickTelegraph(entity, state, trick, rt, host.bus, host.helpers);
 }
 
@@ -599,16 +601,16 @@ function dropTrickMine(entity, host) {
 // Damage during the telegraph fizzles tricks whose telegraph says so (the jump spool's
 // "interrupt before the flash" is a real counter, not flavor text).
 function telegraphInterrupted(entity, rt) {
-  return finite(entity.hull, 0) < finite(rt.telegraphHull, 0)
-    || finite(entity.shield, 0) < finite(rt.telegraphShield, 0);
+  return finiteOr(entity.hull, 0) < finiteOr(rt.telegraphHull, 0)
+    || finiteOr(entity.shield, 0) < finiteOr(rt.telegraphShield, 0);
 }
 
 function fizzleHunterTrick(entity, state, trick, rt, bus) {
-  const now = finite(state && state.simTime, 0);
+  const now = finiteOr(state && state.simTime, 0);
   rt.phase = 'cooldown';
   rt.activatedAt = null;
   rt.readyAt = now + trick.cooldownS * 0.5;
-  emit(bus, 'bountyHunt:trickFizzled', {
+  safeEmit(bus, 'bountyHunt:trickFizzled', {
     entityId: entity.id,
     contractId: contractIdForHunter(entity),
     trickId: trick.id,
@@ -617,18 +619,18 @@ function fizzleHunterTrick(entity, state, trick, rt, bus) {
   });
   // The telegraph already promised the counter. A silent fizzle reads as a miss.
   const label = trick && trick.label ? trick.label : 'The trick';
-  emit(bus, 'toast', { text: `${label} interrupted.`, kind: 'good', ttl: 3 });
+  safeEmit(bus, 'toast', { text: `${label} interrupted.`, kind: 'good', ttl: 3 });
 }
 
 function startHunterTrickTelegraph(entity, state, trick, rt, bus, helpers) {
-  const now = finite(state && state.simTime, 0);
+  const now = finiteOr(state && state.simTime, 0);
   rt.phase = 'telegraphing';
   rt.counterWindowS = trick.counterWindowS;
   rt.telegraphedAt = now;
   rt.activatesAt = now + trick.counterWindowS;
   rt.activatedAt = null;
-  rt.telegraphHull = finite(entity.hull, 0);
-  rt.telegraphShield = finite(entity.shield, 0);
+  rt.telegraphHull = finiteOr(entity.hull, 0);
+  rt.telegraphShield = finiteOr(entity.shield, 0);
   rt.lastVerb = clonePlain(trick.verb);
   const payload = {
     entityId: entity.id,
@@ -640,7 +642,7 @@ function startHunterTrickTelegraph(entity, state, trick, rt, bus, helpers) {
     counterWindowS: trick.counterWindowS,
     verb: clonePlain(trick.verb),
   };
-  emit(bus, 'bountyHunt:trickTelegraph', payload);
+  safeEmit(bus, 'bountyHunt:trickTelegraph', payload);
   const voice = helpers && helpers.voice;
   if (voice && typeof voice.say === 'function') {
     voice.say({
@@ -653,7 +655,7 @@ function startHunterTrickTelegraph(entity, state, trick, rt, bus, helpers) {
 }
 
 function activateHunterTrick(entity, state, trick, rt, host) {
-  const now = finite(state && state.simTime, 0);
+  const now = finiteOr(state && state.simTime, 0);
   const payload = {
     entityId: entity.id,
     contractId: contractIdForHunter(entity),
@@ -667,7 +669,7 @@ function activateHunterTrick(entity, state, trick, rt, host) {
   rt.readyAt = now + trick.cooldownS;
   rt.activationCount = (rt.activationCount || 0) + 1;
   rt.lastVerb = clonePlain(trick.verb);
-  emit(host.bus, 'bountyHunt:trickActivated', payload);
+  safeEmit(host.bus, 'bountyHunt:trickActivated', payload);
 }
 
 function applyHunterTrick(entity, state, trick, payload, rt) {
@@ -680,10 +682,10 @@ function applyHunterTrick(entity, state, trick, payload, rt) {
   // A mine trick's payload is the seeded trail: tickHunterTrick drops one mine per
   // `mineCadenceS` beat until the count or the window runs out — `mineUntil` bounds a
   // capped rack's retries so it stops instead of echoing capReached for the whole hunt.
-  const mineCount = Math.floor(finite(trick.effect && trick.effect.mineCount, 0));
+  const mineCount = Math.floor(finiteOr(trick.effect && trick.effect.mineCount, 0));
   if (rt && mineCount > 0) {
     rt.mineDropsLeft = mineCount;
-    rt.mineCadenceS = finite(trick.effect.mineCadenceS, 0.7);
+    rt.mineCadenceS = finiteOr(trick.effect.mineCadenceS, 0.7);
     rt.nextMineAt = payload.at;
     rt.mineUntil = payload.at + (mineCount + 3) * rt.mineCadenceS;
   }
@@ -702,7 +704,7 @@ function applyHunterTrick(entity, state, trick, payload, rt) {
       data.cm = { ...(data.cm || {}), effectT: 1.4, effect: { cfg: { kind: 'ecm', radius: 520, turnRateMult: 0 } } };
       break;
     case 'shield-turtle':
-      entity.shield = Math.min(finite(entity.shieldMax, 0), finite(entity.shield, 0) + Math.max(10, finite(entity.shieldMax, 0) * 0.35));
+      entity.shield = Math.min(finiteOr(entity.shieldMax, 0), finiteOr(entity.shield, 0) + Math.max(10, finiteOr(entity.shieldMax, 0) * 0.35));
       break;
     case 'ram-plate':
       intent.ramPlate = true;
@@ -861,11 +863,11 @@ function escapeQuarryToRefuge(state, bus, quarry, hunter, refuge, contractId, no
   hh.pursuing = false;
   const stationName = (refuge.data && (refuge.data.stationName || refuge.data.stationId)) || 'the station';
   recordOutcome(state, bus, contractId, 'quarry_escaped', { id: quarry.id, killerId: null });
-  emit(bus, 'toast', {
+  safeEmit(bus, 'toast', {
     text: `${hunt.name || 'The quarry'} reached ${stationName} — the contract went cold.`,
     kind: 'info', ttl: 4,
   });
-  emit(bus, 'bountyHunt:quarryEscaped', {
+  safeEmit(bus, 'bountyHunt:quarryEscaped', {
     contractId, quarryId: quarry.id, hunterId: hunter.id,
     stationId: (refuge.data && refuge.data.stationId) || null, at: now,
   });
@@ -883,20 +885,20 @@ function settleEscapeAssist(state, bus, helpers, quarry, hunter, contractId, now
   const assist = hh.assistContractId === contractId ? (hh.playerAssistDmg || 0) : 0;
   if (!(assist >= QT.escapeAssistDmg)) return null;
   const paid = QT.escapeGratitudeCr;
-  emit(bus, 'economy:grantCredits', { amount: paid, reason: 'bounty_escape_gratitude', contractId });
+  safeEmit(bus, 'economy:grantCredits', { amount: paid, reason: 'bounty_escape_gratitude', contractId });
   if (quarry.factionId) {
-    emit(bus, 'faction:repDelta', {
+    safeEmit(bus, 'faction:repDelta', {
       factionId: quarry.factionId, delta: QT.escapeGratitudeRep,
       reason: 'bounty_bought_escape', contractId,
     });
   }
   if (hunter && hunter.factionId) {
-    emit(bus, 'faction:repDelta', {
+    safeEmit(bus, 'faction:repDelta', {
       factionId: hunter.factionId, delta: QT.escapeGuildCostRep,
       reason: 'bounty_cost_contract', contractId,
     });
   }
-  emit(bus, 'toast', {
+  safeEmit(bus, 'toast', {
     text: `${hunt.name || 'The quarry'} wires ${paid} cr — you bought their escape.`,
     kind: 'good', ttl: 5,
   });
@@ -909,7 +911,7 @@ function settleEscapeAssist(state, bus, helpers, quarry, hunter, contractId, now
       text: 'You cost me that contract. The guild keeps a list, and so do I.',
     });
   }
-  emit(bus, 'bountyHunt:escapeAssisted', {
+  safeEmit(bus, 'bountyHunt:escapeAssisted', {
     contractId, quarryId: quarry.id, hunterId: hunter && hunter.id,
     assist: Math.round(assist), paid, at: now,
   });
@@ -930,11 +932,11 @@ function surrenderQuarry(state, helpers, bus, quarry, hunter, contractId, now) {
   sayQuarry(helpers, quarry,
     `${hunt.name || 'Quarry'} cuts engines — "${QT.surrenderBountyCr} credits to whoever kills this hunter!"`,
     'bounty_quarry_surrender');
-  emit(bus, 'toast', {
+  safeEmit(bus, 'toast', {
     text: `SURRENDER: ${hunt.name || 'The quarry'} posts ${QT.surrenderBountyCr} cr for the hunter's head.`,
     kind: 'warn', ttl: 6,
   });
-  emit(bus, 'bountyHunt:quarrySurrendered', {
+  safeEmit(bus, 'bountyHunt:quarrySurrendered', {
     contractId, quarryId: quarry.id, hunterId: hunter.id,
     payoff: QT.surrenderBountyCr, at: now,
   });
@@ -962,7 +964,7 @@ function warnOffHunter(state, bus, helpers, quarry, hunter, contractId, now) {
   intent.boost = false;
   intent.fire = false;
   recordOutcome(state, bus, contractId, 'hunter_warned_off', { id: quarry.id, killerId: null });
-  emit(bus, 'toast', {
+  safeEmit(bus, 'toast', {
     text: `The hunter breaks off — ${hunt.name || 'the quarry'} limps clear under your guns.`,
     kind: 'good', ttl: 5,
   });
@@ -979,17 +981,17 @@ function warnOffHunter(state, bus, helpers, quarry, hunter, contractId, now) {
   // INF-U17 v3: mercy pays in relationship, never in cash — and never when the
   // player also shot the mark.
   if (hunt.gratitudeVoid !== true && quarry.factionId) {
-    emit(bus, 'faction:repDelta', {
+    safeEmit(bus, 'faction:repDelta', {
       factionId: quarry.factionId, delta: QT.guardGratitudeRep,
       reason: 'bounty_guard_mercy', contractId,
     });
   } else if (hunt.gratitudeVoid === true) {
-    emit(bus, 'toast', {
+    safeEmit(bus, 'toast', {
       text: `${hunt.name || 'The quarry'} limps clear — no thanks for the one who shot them too.`,
       kind: 'info', ttl: 4,
     });
   }
-  emit(bus, 'bountyHunt:hunterWarnedOff', {
+  safeEmit(bus, 'bountyHunt:hunterWarnedOff', {
     contractId, quarryId: quarry.id, hunterId: hunter.id, at: now,
   });
 }
@@ -1004,7 +1006,7 @@ function turnHunterOnPlayer(state, bus, helpers, quarry, hunter, contractId, now
   const hdata = hunter.data || (hunter.data = {});
   hdata.contractTargetId = state.playerId;
   recordOutcome(state, bus, contractId, 'hunter_turned', { id: quarry.id, killerId: null });
-  emit(bus, 'toast', {
+  safeEmit(bus, 'toast', {
     text: 'The hunter laughs off your guard — the contract just changed targets.',
     kind: 'warn', ttl: 5,
   });
@@ -1017,7 +1019,7 @@ function turnHunterOnPlayer(state, bus, helpers, quarry, hunter, contractId, now
       text: 'You look half-dead already. Come and take the contract off me.',
     });
   }
-  emit(bus, 'bountyHunt:hunterTurned', {
+  safeEmit(bus, 'bountyHunt:hunterTurned', {
     contractId, quarryId: quarry.id, hunterId: hunter.id, at: now,
   });
 }
@@ -1075,8 +1077,8 @@ function dumpQuarryManifest(state, helpers, bus, quarry, contractId, seed, now) 
   const data = quarry.data || (quarry.data = {});
   const hunt = data.bountyHunt || (data.bountyHunt = { role: 'quarry' });
   sayQuarry(helpers, quarry, `${hunt.name || 'Quarry'} is dumping cargo — lightening the hull!`, 'bounty_quarry_dump');
-  emit(bus, 'toast', { text: 'Cargo in the water — the quarry is dumping its hold!', kind: 'warn', ttl: 4 });
-  emit(bus, 'bountyHunt:quarryDump', { contractId, quarryId: quarry.id, lots: dropped, at: now });
+  safeEmit(bus, 'toast', { text: 'Cargo in the water — the quarry is dumping its hold!', kind: 'warn', ttl: 4 });
+  safeEmit(bus, 'bountyHunt:quarryDump', { contractId, quarryId: quarry.id, lots: dropped, at: now });
 }
 
 // A dead hunter frees its quarry. Killed by the player, the quarry pays gratitude
@@ -1092,29 +1094,29 @@ function settleHunterDown(state, bus, hunter, byPlayer) {
   standDownQuarry(quarry);
   if (!byPlayer) return;
   if (qhunt.gratitudeVoid === true) {
-    emit(bus, 'toast', {
+    safeEmit(bus, 'toast', {
       text: `${qhunt.name || 'The quarry'} limps clear — no thanks for the one who shot them too.`,
       kind: 'info', ttl: 4,
     });
-    emit(bus, 'bountyHunt:quarrySaved', {
-      contractId, quarryId: quarry.id, hunterId: hunter.id, paid: 0, at: finite(state.simTime, 0),
+    safeEmit(bus, 'bountyHunt:quarrySaved', {
+      contractId, quarryId: quarry.id, hunterId: hunter.id, paid: 0, at: finiteOr(state.simTime, 0),
     });
     return;
   }
   const payoff = qhunt.surrendered ? QT.surrenderBountyCr : QT.gratitudeCr;
-  emit(bus, 'economy:grantCredits', { amount: payoff, reason: 'bounty_quarry_gratitude', contractId });
+  safeEmit(bus, 'economy:grantCredits', { amount: payoff, reason: 'bounty_quarry_gratitude', contractId });
   if (quarry.factionId) {
-    emit(bus, 'faction:repDelta', {
+    safeEmit(bus, 'faction:repDelta', {
       factionId: quarry.factionId, delta: QT.gratitudeRep,
       reason: 'bounty_quarry_saved', contractId,
     });
   }
-  emit(bus, 'toast', {
+  safeEmit(bus, 'toast', {
     text: `${qhunt.name || 'The quarry'} transfers ${payoff} cr — gratitude for the save.`,
     kind: 'good', ttl: 5,
   });
-  emit(bus, 'bountyHunt:quarrySaved', {
-    contractId, quarryId: quarry.id, hunterId: hunter.id, paid: payoff, at: finite(state.simTime, 0),
+  safeEmit(bus, 'bountyHunt:quarrySaved', {
+    contractId, quarryId: quarry.id, hunterId: hunter.id, paid: payoff, at: finiteOr(state.simTime, 0),
   });
 }
 
@@ -1128,29 +1130,29 @@ function settleQuarryDown(state, bus, killed, contractId, quarryId, byPlayer) {
     // Resolve the paying guild before release clears the quarry links used by that lookup.
     const hunterFaction = hunterFactionForQuarry(state, quarryId);
     releaseHunterFor(state, quarryId);
-    emit(bus, 'economy:grantCredits', { amount: QT.hunterCutCr, reason: 'bounty_collectors_cut', contractId });
+    safeEmit(bus, 'economy:grantCredits', { amount: QT.hunterCutCr, reason: 'bounty_collectors_cut', contractId });
     if (hunterFaction) {
-      emit(bus, 'faction:repDelta', {
+      safeEmit(bus, 'faction:repDelta', {
         factionId: hunterFaction, delta: QT.cutRep, reason: 'bounty_helped_hunter', contractId,
       });
     }
-    emit(bus, 'toast', {
+    safeEmit(bus, 'toast', {
       text: `The guild pays a ${QT.hunterCutCr} cr collector's cut for the assist.`,
       kind: 'good', ttl: 4,
     });
-    emit(bus, 'bountyHunt:cutPaid', { contractId, quarryId, paid: QT.hunterCutCr, at: finite(state.simTime, 0) });
+    safeEmit(bus, 'bountyHunt:cutPaid', { contractId, quarryId, paid: QT.hunterCutCr, at: finiteOr(state.simTime, 0) });
     return;
   }
   if (qhunt.surrendered === true) {
     recordOutcome(state, bus, contractId, 'quarry_executed_surrendered', { id: quarryId, killerId: null });
     const hunterFaction = hunterFactionForQuarry(state, quarryId);
     if (hunterFaction) {
-      emit(bus, 'faction:repDelta', {
+      safeEmit(bus, 'faction:repDelta', {
         factionId: hunterFaction, delta: QT.executionRep,
         reason: 'bounty_executed_surrendered', contractId,
       });
     }
-    emit(bus, 'toast', {
+    safeEmit(bus, 'toast', {
       text: 'The hunter executed a surrendered mark. The guild will hear of it.',
       kind: 'warn', ttl: 5,
     });
@@ -1220,7 +1222,7 @@ function recordOutcome(state, bus, contractId, outcome, payload) {
     killerId: payload.killerId == null ? null : payload.killerId,
   };
   own.outcomes[contractId] = rec;
-  emit(bus, 'bountyHunt:outcome', clonePlain(rec));
+  safeEmit(bus, 'bountyHunt:outcome', clonePlain(rec));
 }
 
 function freshState() {
@@ -1244,18 +1246,10 @@ function ensureState(state) {
   return state.bountyHunt;
 }
 
-function emit(bus, evt, payload) {
-  if (bus && typeof bus.emit === 'function') bus.emit(evt, payload);
-}
-
-function finite(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 function roundPos(pos) {
   return {
-    x: Math.round(finite(pos && pos.x, 0) * 1000) / 1000,
-    z: Math.round(finite(pos && pos.z, 0) * 1000) / 1000,
+    x: Math.round(finiteOr(pos && pos.x, 0) * 1000) / 1000,
+    z: Math.round(finiteOr(pos && pos.z, 0) * 1000) / 1000,
   };
 }
 

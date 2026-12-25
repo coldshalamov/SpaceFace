@@ -8,6 +8,7 @@ import { zonesForSector, zoneThreat } from '../sectorZones.js';
 import { SECTOR_BY_ID } from '../sectors.js';
 import { ENEMY_BY_ID } from '../enemies.js';
 import { effectiveRegionalSecurity } from '../../systems/regionalEcology.js';
+import { numberOr } from '../../core/math.js';
 
 const DAY_SECONDS = 600;
 
@@ -119,7 +120,7 @@ export function planUniqueWreckEncounter({
     shape,
     zone,
     sectorId,
-    Math.floor(Math.max(0, finite(simTime, 0)) / DAY_SECONDS),
+    Math.floor(Math.max(0, numberOr(simTime, 0)) / DAY_SECONDS),
     0,
     rng,
     { selfRegisteredEncounterIds, namedCaptains },
@@ -317,6 +318,3 @@ function copyPoint(value, fallback = { x: 0, z: 0 }) {
   };
 }
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(Number(value)) ? Number(value) : fallback;
-}

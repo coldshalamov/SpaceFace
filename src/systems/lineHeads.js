@@ -142,8 +142,6 @@ const wingScratch = [];
 const sweepScratch = [];
 const riderScratch = [];
 
-function num(value) { return Number.isFinite(value) ? value : 0; }
-
 function dist(a, b) {
   if (!a || !b || !a.pos || !b.pos) return Infinity;
   return Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
@@ -597,8 +595,8 @@ export const lineHeads = {
         continue;
       }
       const off = e.data.stapleOffset || { dx: 0, dz: 0 };
-      e.pos.x = anchor.pos.x + num(off.dx);
-      e.pos.z = anchor.pos.z + num(off.dz);
+      e.pos.x = anchor.pos.x + finite(off.dx);
+      e.pos.z = anchor.pos.z + finite(off.dz);
       e.vel.x = anchor.vel.x; e.vel.z = anchor.vel.z;
     }
     riderScratch.length = 0;

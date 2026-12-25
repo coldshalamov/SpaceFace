@@ -2,12 +2,12 @@
 // No entity writes, target-position omniscience, damage shortcuts or new executor.
 import { NEMESIS_KITS } from '../data/nemesisRival.js';
 import { clamp, finite } from '../nemesis/model.js';
+import { wrapAngleAtan2 } from '../core/math.js';
 
 // Public flag from ai/contracts.js. Kept as a literal here so the pure acceptance harness does
 // not import the entire tactical stack. Same non-enumerable marker and request schema.
 const NORMALIZED_FLAG = '__spacefaceNormalizedThrusterRequest';
 const SHAPABLE = new Set(['intercept', 'orbit', 'screen', 'formation', 'approach_socket']);
-const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const usablePosition = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
 function context(ship, state) {
@@ -99,12 +99,12 @@ export function shapeNemesisManeuverRequest(request, state, sensorFrame = null) 
     }
     heading = Math.atan2(vz, vx);
   }
-  const error = wrap(heading - finite(ship.rot));
+  const error = wrapAngleAtan2(heading - finite(ship.rot));
   const forward = clamp(Math.cos(error), 0.08, retiring ? 1 : 0.82);
   const right = clamp(Math.sin(error) * 0.65, -0.65, 0.65);
   return shaped(request, {
     kind: retiring ? 'retreat' : request.kind,
-    targetHeading: wrap(heading), torqueYaw: clamp(error * 1.5, -1, 1),
+    targetHeading: wrapAngleAtan2(heading), torqueYaw: clamp(error * 1.5, -1, 1),
     forceLocal: { forward, right }, boost: false,
     trajectory: [], reason: retiring ? 'nemesis:learn_and_leave' : 'nemesis:committed_counter',
   });

@@ -1,4 +1,5 @@
 import { shieldTangent } from '../weapons/shieldContacts.js';
+import { finite, clamp01 } from '../../core/math.js';
 
 // The Line bites a shielded hull and the membrane answers (inf-line-shield-bite).
 //
@@ -38,14 +39,6 @@ export const LINE_SHIELD_BREAK_STRENGTH = 1.0;
 // Reduced-flash presentation still gets the sustained read — the lattice carrying load is
 // information, not spectacle — at half gain, matching how flash-scale treats other contacts.
 export const REDUCED_LINE_SHIELD_GAIN = 0.5;
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 /**
  * Unit bite direction from a target's centre toward the hull biting it. Writes {x, z} into

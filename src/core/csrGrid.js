@@ -1,8 +1,8 @@
 // One stable counting sort for moving bodies, resident cover and the AI ship view.
+import { finite } from './math.js';
+
 export const CSR_COORD_LIMIT = 1e8;
 const INVALID_CELL = -2147483648; // below any signed cell coordinate
-
-function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 
 export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
   const cell = Math.max(1, finite(cellSize, 160));

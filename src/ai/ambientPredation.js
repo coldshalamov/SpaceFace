@@ -47,6 +47,8 @@ import {
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../systems/lootShards.js';
 import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
+import { safeEmit } from '../core/eventBus.js';
+import { finiteXZ } from '../core/math.js';
 
 export const AMBIENT_PREDATION = Object.freeze({
   evalPeriodS: 2,            // pairing cadence inside the director's 1 Hz tick
@@ -218,7 +220,7 @@ export function maintainAmbientPredationRaids(state, ambient, ctx = {}) {
         activity: ai.activity,
         roe: RulesOfEngagement.WEAPONS_FREE,
       });
-      emit(ctx, 'encounter:ambientPredationEngaged', {
+      safeEmit(ctx, 'encounter:ambientPredationEngaged', {
         raidId,
         raiderId: raider.id,
         targetId: victim.id,
@@ -356,7 +358,7 @@ function secureAmbientPod(state, raider, pod, objective, raidId, now, ctx) {
   }
   if (typeof ctx.removeEntity === 'function') ctx.removeEntity(pod.id, { reason: 'ambient_cargo_secured' });
   else pod.alive = false;
-  emit(ctx, 'encounter:ambientCargoSecured', {
+  safeEmit(ctx, 'encounter:ambientCargoSecured', {
     raidId,
     raiderId: raider.id,
     podId: pod.id,
@@ -516,7 +518,7 @@ export function ambientJettisonUnderPressure(state, entity, attackerId, ctx = {}
     loot.lines = loot.lines.filter((row) => row && (Number(row.qty) | 0) > 0);
     if (!loot.lines.length) delete ai.stolenLoot;
   }
-  emit(ctx, 'encounter:ambientCargoJettisoned', {
+  safeEmit(ctx, 'encounter:ambientCargoJettisoned', {
     raidId: (objective && objective.raidId)
       || (data && isAmbientRaidId(data.predationEncounterId) ? data.predationEncounterId : null),
     raiderId: entity.id,
@@ -604,7 +606,7 @@ export function releaseAmbientRaid(state, raidId, reason, ctx = {}, opts = {}) {
     if (ai) ai.ambientRaidCooldownUntil = now + AMBIENT_PREDATION.raiderCooldownS;
     clearAmbientPredationBinding(state, raider, raidId, reason);
   }
-  emit(ctx, 'encounter:ambientPredationCleared', {
+  safeEmit(ctx, 'encounter:ambientPredationCleared', {
     raidId,
     raiderId: raider ? raider.id : (objective && objective.raiderId) || null,
     targetId: victim ? victim.id : (objective && objective.targetId) || null,
@@ -763,7 +765,7 @@ export function releaseBoundRaiderForRetaliation(state, entity, ctx = {}) {
   });
   const combat = data.combat || (data.combat = {});
   combat.targetId = state.playerId;
-  emit(ctx, 'encounter:predationRetaliation', {
+  safeEmit(ctx, 'encounter:predationRetaliation', {
     raiderId: entity.id,
     targetId: state.playerId,
     encounterId: typeof raidId === 'string' ? raidId : null,
@@ -838,7 +840,7 @@ export function accelerateBoundRaiderEscape(state, entity, attackerId, ctx = {})
     reaimed = true;
   }
   if (reaimed) {
-    emit(ctx, 'encounter:ambientEscapeAccelerated', {
+    safeEmit(ctx, 'encounter:ambientEscapeAccelerated', {
       raidId: typeof raidId === 'string' ? raidId : null,
       raiderId: entity.id,
       attackerId: attackerId != null ? attackerId : null,
@@ -999,7 +1001,7 @@ function bindAmbientRaid(state, ambient, raider, victim, zone, ctx) {
     roe: RulesOfEngagement.HOLD_FIRE,
   });
 
-  emit(ctx, 'encounter:ambientPredationTelegraph', {
+  safeEmit(ctx, 'encounter:ambientPredationTelegraph', {
     raidId,
     raiderId: raider.id,
     raiderIdentityKey: data.predationIdentityKey,
@@ -1013,7 +1015,7 @@ function bindAmbientRaid(state, ambient, raider, victim, zone, ctx) {
     deadlineAt,
     t: now,
   });
-  emit(ctx, 'ai:telegraph', {
+  safeEmit(ctx, 'ai:telegraph', {
     entityId: raider.id,
     targetId: victim.id,
     encounterId: raidId,
@@ -1051,7 +1053,7 @@ function isAmbientPredatorCandidate(state, entity, now) {
   if (data.activityActorSlotId != null || ai.ceresActivityAmbushPhase != null) return false;
   if (ai.parleySquadId != null || data.runCohort != null || data.playerOwned === true) return false;
   if (Number.isFinite(ai.ambientRaidCooldownUntil) && ai.ambientRaidCooldownUntil > now) return false;
-  if (!posFinite(entity.pos)) return false;
+  if (!finiteXZ(entity.pos)) return false;
   if (!Array.isArray(data.weapons) || !data.weapons.length) return false;
   if (!normalizeCombatDoctrineId(ai.combatDoctrineId)) return false;
   return true;
@@ -1077,7 +1079,7 @@ function isAmbientVictimCandidate(state, sectorId, zones, entity, now) {
   if (ai.ceresActivityAmbushPhase != null || data.runCohort != null) return false;
   if (data.playerOwned === true || data.playerCollectOnly === true) return false;
   if (Number.isFinite(data.ambientVictimCooldownUntil) && data.ambientVictimCooldownUntil > now) return false;
-  if (!posFinite(entity.pos)) return false;
+  if (!finiteXZ(entity.pos)) return false;
   // Lane-adjacent: inside (or just off) a trade/patrol/ambush lane disc. Zone centers are
   // authored sector-local; live entity poses are corridor-global — convert before comparing,
   // the same seam encounterDirector uses for every other zonesForSector read.
@@ -1240,17 +1242,10 @@ function tickNow(state) {
   return Number.isInteger(state && state.tick) ? state.tick : 0;
 }
 
-function posFinite(pos) {
-  return !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.z);
-}
-
 function separated2(a, b) {
-  if (!posFinite(a) || !posFinite(b)) return Infinity;
+  if (!finiteXZ(a) || !finiteXZ(b)) return Infinity;
   const dx = a.x - b.x;
   const dz = a.z - b.z;
   return dx * dx + dz * dz;
 }
 
-function emit(ctx, name, payload) {
-  if (ctx && typeof ctx.emit === 'function') ctx.emit(name, payload);
-}

@@ -13,6 +13,8 @@
 // owns the ship/surface walk and feeds the pooled gas field (dust family); it never owns the
 // contact law, so the picture stays testable headless.
 
+import { finite, clamp01 } from '../core/math.js';
+
 /** Main-drive power below which the plume cannot stir anything (the plume's own idle band). */
 export const ENGINE_WASH_DRIVE_FLOOR = 0.35;
 /** At and above this drive the wash pulses every cadence slot; below it, every second slot. */
@@ -30,14 +32,6 @@ export const ENGINE_WASH_TINTS = Object.freeze({
   station: Object.freeze({ r: 0.60, g: 0.60, b: 0.66 }),
   wreck: Object.freeze({ r: 0.52, g: 0.50, b: 0.48 }),
 });
-
-function finite(v, fallback = 0) {
-  return Number.isFinite(v) ? v : fallback;
-}
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 /** Deterministic per-entity phase in [0,1) — the house hash habit, no RNG anywhere. */
 export function engineWashPhase(entityId) {

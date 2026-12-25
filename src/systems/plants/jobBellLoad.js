@@ -5,6 +5,7 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_BELL_SETTLED = 'jobs13:bellLoad:settled';
 
@@ -22,10 +23,6 @@ export const J13_BELL_TUNING = Object.freeze({
   caughtPayCr: 1100,
   softRingPayCr: 850,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 function speed(e) {
   return Math.hypot(e.vel ? e.vel.x || 0 : 0, e.vel ? e.vel.z || 0 : 0);
@@ -74,7 +71,7 @@ export const jobBellLoad = {
 
     if (!this._spawned) {
       if (state.world.ceresBellTrue === true || state.world.ceresBellCracked === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const bell = this.helpers.spawnEntity({
@@ -104,7 +101,7 @@ export const jobBellLoad = {
 
     // Way 2: ring the Bell softly first — a low-speed tap before the load arrives.
     const bell = this._bellId != null && state.entities.get(this._bellId);
-    if (bell && bell.pos && dist(player.pos, bell.pos) <= T.softRingWu && speed(player) < T.softRingMaxSpeedWuS && speed(player) >= 4) {
+    if (bell && bell.pos && distXZDefaulted(player.pos, bell.pos) <= T.softRingWu && speed(player) < T.softRingMaxSpeedWuS && speed(player) >= 4) {
       state.world.ceresBellTrue = true;
       this._settle(state, 'soft_ring_cleared', T.softRingPayCr, 'Soft ring clears the lane before the load arrives.');
       return;
@@ -125,7 +122,7 @@ export const jobBellLoad = {
     load.pos.z += load.vel.z * dt;
 
     // Untouched: the load slams the Bell and cracks it.
-    if (dist(load.pos, bellPos) <= T.crackWu) {
+    if (distXZDefaulted(load.pos, bellPos) <= T.crackWu) {
       state.world.ceresBellCracked = true;
       if (this.bus) {
         this.bus.emit('plants:pl135:bellCracked', { t: Number(state.simTime) || 0 });
@@ -136,7 +133,7 @@ export const jobBellLoad = {
     }
 
     // Way 1: caught clear of the Bell and slowed.
-    if (latched && dist(load.pos, bellPos) >= T.caughtClearWu && speed(load) <= T.caughtSpeedWuS + 24) {
+    if (latched && distXZDefaulted(load.pos, bellPos) >= T.caughtClearWu && speed(load) <= T.caughtSpeedWuS + 24) {
       state.world.ceresBellTrue = true;
       this._settle(state, 'caught', T.caughtPayCr, 'Runaway load caught — the Ceres Bell rings true.');
     }

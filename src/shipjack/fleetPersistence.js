@@ -1,8 +1,8 @@
 // Pure recovery-route and save boundary; no system imports.
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
+import { finite } from '../core/math.js';
 export const FLEET_OPERATION_LIMITS = Object.freeze({ active: 8, receipts: 96, dispatchDelay: 8, quoteLife: 45 });
 const STATIONS = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, { ...st, sectorId: s.id }])));
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const safeId = value => typeof value === 'string' && /^[a-zA-Z0-9_:.-]{3,120}$/.test(value);
 
 /** Ordered breadth-first route over the actual canonical jump graph. */

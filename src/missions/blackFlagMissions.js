@@ -4,6 +4,7 @@ import { SECTORS } from '../data/sectors.js';
 import { isBlackFlagAdventure, peekShipjack } from '../shipjack/model.js';
 import { componentDefinition, componentCondition } from '../shipjack/market.js';
 import { fenceAppearedAt } from '../data/fences.js';
+import { finite } from '../core/math.js';
 
 const STATIONS = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, { ...st, sectorId: s.id }])));
 const LIMIT = 96;
@@ -26,7 +27,6 @@ const PATTERNS = new Map(BLACK_FLAG_JOB_PATTERNS.map(p => [p.id,p]));
 const PRIMARY = { black_flag_empty_seat:'intact_return', black_flag_second_measure:'crew_return', black_flag_blackbird:'blackbird_prize', black_flag_cold_logic:'cold_controller', black_flag_writ_of_return:'warrant_return', black_flag_claim_war:'claim_resolution' };
 const terminal = v => ['destroyed','sold','returned'].includes(v?.location?.kind);
 const offerId = (id, pattern) => `blackflag:${id}:${pattern}`;
-const finite = n => Number.isFinite(n) ? n : 0;
 
 export function normalizeBlackFlagJobs(input) {
   if (!input || input.version !== 1 || !input.byVessel || typeof input.byVessel !== 'object' || Array.isArray(input.byVessel)) return null;

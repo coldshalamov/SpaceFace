@@ -16,6 +16,7 @@ import { svg } from './svg.js';
 import { createSpring, onFrame, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { requestUiFrame } from '../uiFrameClock.js';
+import { clampNumber } from '../../core/math.js';
 
 const STYLE_ID = 'sf-orrery-yard-style';
 const CSS = `
@@ -47,7 +48,6 @@ export function yardRingPose(thetaRad) {
 }
 
 const wrapDeg = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // on the yard while it seats the name row: the screen's tray look hangs on this, never on a device flag
 const NAME_ROW_CLASS = 'orr-yard--name-row';
 
@@ -195,7 +195,7 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
         return;
       }
       const [x, y] = pt(t);
-      const fade = at > 128 ? clamp(1 - (at - 128) / 36, 0, 1) : 1;
+      const fade = at > 128 ? clampNumber(1 - (at - 128) / 36, 0, 1) : 1;
       li.classList.toggle('is-front', at < 12);
       placeArt(i, x, y, at, fade);
       if (nameRow) return;
@@ -411,7 +411,7 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     settleTarget = target;
     if (instant || reducedMotion() || typeof requestAnimationFrame !== 'function') { settle = null; settling = false; rot = target; place(rot); return; }
     const light = lightest();
-    const k = 170 * clamp(light / m, 0.55, 1.3);
+    const k = 170 * clampNumber(light / m, 0.55, 1.3);
     const c = 2 * Math.sqrt(k) * 0.74;
     settling = true;
     settle = createSpring({ value: rot, preset: { k, c }, onUpdate: (x) => { rot = x; place(rot); if (x === settleTarget) settling = false; } });
@@ -435,7 +435,7 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     const i0 = Math.floor(p) % count;
     const f = p - Math.floor(p);
     const m = massOf(i0) + (massOf((i0 + 1) % count) - massOf(i0)) * f;
-    return clamp(lightest() / m, 0.55, 1.2);
+    return clampNumber(lightest() / m, 0.55, 1.2);
   };
   const inGrab = (lx, ly) => !!(g && g.grab && lx >= g.grab.l && lx <= g.grab.r && ly >= g.grab.t && ly <= g.grab.b);
   const hitModel = (lx, ly) => {
@@ -540,9 +540,9 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
       settleTo(rot + wrapDeg(idx * step - rot), 0, massOf(idx));
     } else {
       // a light hull glides on; a heavy one stops short
-      const glide = reducedMotion() ? 0 : 0.2 * clamp(lightest() / massOf(frontIndex()), 0.5, 1.4);
+      const glide = reducedMotion() ? 0 : 0.2 * clampNumber(lightest() / massOf(frontIndex()), 0.5, 1.4);
       const k0 = Math.round(intent / step);
-      const k = k0 + clamp(Math.round((intent + v * glide) / step) - k0, -1, 1);
+      const k = k0 + clampNumber(Math.round((intent + v * glide) / step) - k0, -1, 1);
       idx = ((k % c) + c) % c;
       settleTo(rot + wrapDeg(k * step - rot), rotVel, massOf(idx));
     }

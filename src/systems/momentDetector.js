@@ -7,6 +7,7 @@ import { createTimeEffects } from '../core/timeEffects.js';
 import { stuntAssistProfile } from '../combat/stuntRunRules.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryMapCandidates } from '../core/entityQuery.js';
+import { numberOr } from '../core/math.js';
 
 const _framingSafeScratch = [];
 
@@ -46,11 +47,6 @@ function gradeFromRarityWeight(weight) {
   return '';
 }
 
-function finiteNum(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 /**
  * Rate one `stunt:trickDetected` receipt as a potential holy-shit moment.
  * Pure and deterministic: no RNG, no wall clock, no allocation beyond the result.
@@ -60,7 +56,7 @@ export function rateMoment(trick) {
   if (!trick || typeof trick !== 'object') {
     return { score: 0, rarityWeight: 0, momentumFactor: 1, collateralFactor: 1, qualifies: false };
   }
-  const count=finiteNum(trick.modifiers?.collateralCount,1);
+  const count=numberOr(trick.modifiers?.collateralCount,1);
   const rarityWeight = Math.max(RARITY_WEIGHT[trick.rarity] || 0,
     trick.modifiers?.razorRelease==='razor'?1.8:0,count>=5?2.2:count>=3?1.8:count>=2?1.4:0);
   const metrics = (trick.metrics && typeof trick.metrics === 'object') ? trick.metrics : {};
@@ -72,10 +68,10 @@ export function rateMoment(trick) {
     return { score: 0, rarityWeight, momentumFactor: 1, collateralFactor: 1, qualifies: false };
   }
 
-  const momentum = Math.max(0,finiteNum(metrics.availableMomentum));
-  const reference=finiteNum(metrics.referenceMomentum);
+  const momentum = Math.max(0,numberOr(metrics.availableMomentum));
+  const reference=numberOr(metrics.referenceMomentum);
   const momentumFactor = reference>0?Math.min(3,momentum/reference):0;
-  const terminals=Math.max(1,finiteNum(trick.modifiers?.collateralCount,1));
+  const terminals=Math.max(1,numberOr(trick.modifiers?.collateralCount,1));
   const collateralFactor = 1 + .25 * Math.min(terminals-1,3);
   const score = rarityWeight * momentumFactor * collateralFactor;
   return {
@@ -142,7 +138,7 @@ export const momentDetector = {
           && consequence.helmLossSeconds >= 1));
     if (!material) return;
     if (!Number.isFinite(trick.rootTick)) return;
-    const now = Math.max(0, finiteNum(state.simTime));
+    const now = Math.max(0, numberOr(state.simTime));
     const tick = Number.isFinite(Number(trick.tick)) ? Number(trick.tick) : Math.floor(now * 60);
     if (tick < trick.rootTick || tick - trick.rootTick > MOMENT_EPISODE_AGE_TICKS) return;
     const stateTick = Number.isInteger(state.tick) ? state.tick : Math.floor(now * 60);
@@ -252,7 +248,7 @@ export const momentDetector = {
   // builds still expose the moment; min-wins composition with every other source is automatic.
   _updateMomentPulse(state) {
     const moment = ensureMoment(state);
-    const now = Math.max(0, finiteNum(state && state.simTime));
+    const now = Math.max(0, numberOr(state && state.simTime));
     const live = !!(state && state.mode === 'flight' && now < moment.pulseUntil
       && !motionReduced(state) && stuntAssistProfile(state)==='cinematic');
     // Edge-triggered: set/clear once per transition — per-tick clear() was a Map delete +

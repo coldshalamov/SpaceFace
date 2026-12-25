@@ -1,5 +1,6 @@
 import { advectMaterialEnvironment } from './materialEnvironment.js';
 import { MATERIAL_FLOW_RECIPES } from './livingVfxCatalog.js';
+import { clampNumber } from '../../core/math.js';
 
 // Presentation-only Lagrangian transport: parcels carry velocity and remember deflections.
 // The vector field is the curl of three smooth scalar potentials. Unlike a sine trajectory,
@@ -12,7 +13,6 @@ export const MATERIAL_HISTORY_COUNT = 10;
 const TAU = Math.PI * 2;
 const RADIAL_VELOCITY = MATERIAL_FLOW_RECIPES.map(({ transport }) =>
   transport === 'sink' || transport === 'pressure' || transport === 'converge' || transport === 'creep');
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function hash(x, y, seed) {
   let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ seed;
   n = Math.imul(n ^ n >>> 13, 1274126177);
@@ -128,13 +128,13 @@ function materialVelocity(m, s, life, out, scratch) {
 function contain(m, s) {
   const kind = m[0];
   if (kind === 2) {
-    s[0] = clamp(s[0], .001, .998);
+    s[0] = clampNumber(s[0], .001, .998);
     const side = Math.min(Math.tan(m[13]) * s[0] * .97, Math.sqrt(Math.max(0, .998 ** 2 - s[0] ** 2)));
-    if (Math.abs(s[2]) > side) { s[2] = clamp(s[2], -side, side); s[5] *= .35; }
+    if (Math.abs(s[2]) > side) { s[2] = clampNumber(s[2], -side, side); s[5] *= .35; }
   } else if (kind === 3) {
-    s[0] = clamp(s[0], .001, .998);
+    s[0] = clampNumber(s[0], .001, .998);
     const side = m[14] / m[6] * .97;
-    if (Math.abs(s[2]) > side) { s[2] = clamp(s[2], -side, side); s[5] *= .35; }
+    if (Math.abs(s[2]) > side) { s[2] = clampNumber(s[2], -side, side); s[5] *= .35; }
   } else if (kind === 0 || kind === 1 || kind === 4) {
     const d = Math.hypot(s[0], s[2]);
     if (d > .998) { s[0] *= .998 / d; s[2] *= .998 / d; }
@@ -239,7 +239,7 @@ export function advanceMaterialParcel(m, s, life, dt, contacts, count, velocity,
     // Connected goo has an authored substrate height, but planar creep and collision velocity
     // remain integrated. This prevents a disconnected luminous mote after the neck rejoins.
     if (m[0] === 9) s[1] = .055 * Math.sin(Math.PI * s[6] / life) ** 2 * (.65 + m[8] * .35);
-    s[12] = clamp((vx * s[5] - vz * s[3]) / Math.max(.01, vx * vx + vz * vz) / Math.max(h, .001), -3, 3);
+    s[12] = clampNumber((vx * s[5] - vz * s[3]) / Math.max(.01, vx * vx + vz * vz) / Math.max(h, .001), -3, 3);
     // Ten actual advected poses, sampled at 60 Hz, fit inside the particle's warmed state.
     // They are not rebuilt from current velocity: impact bends remain visible in the wake.
     if (s[6] + 1e-9 >= (s[16] + 1) / 60) {

@@ -13,6 +13,8 @@
 // centred on the placement point, and its lowest point sits at `y`. `solidsForSetpiece`
 // therefore emits collider footprints 1:1 with the drawn model instead of a guessed disc.
 
+import { finite } from '../core/math.js';
+
 export const SPACE_SETPIECES = Object.freeze({
   place_ceres_second_measure_keel: Object.freeze({
     label: 'ship-breaker keel',
@@ -205,10 +207,6 @@ export const SPACE_SETPIECES = Object.freeze({
     role: 'light',
   }),
 });
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 /**
  * Reproduce `loadArenaAuthoredProps`'s placement scale exactly.

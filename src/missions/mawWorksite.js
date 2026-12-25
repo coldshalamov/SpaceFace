@@ -3,6 +3,7 @@ export { MAW_WORKSITE_VERSION, isIntactMawWorksiteBody, isMawWorksiteBody } from
 import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { lineRelationWord, linePlayerMassT, lineHandlingAdvice } from '../ui/lineRelation.js';
+import { finiteXZ } from '../core/math.js';
 // A finite Ceres worksite owned by missions, using existing massline bodies and visuals.
 // No ecology AI, inventory, rewards, or second world-record writer.
 const SECTOR = 'sector_ceres_belt';
@@ -36,7 +37,6 @@ function belongs(e, m, slot) {
     && e.data.mawSlot === slot && (slot === 0 ? isIntactMawWorksiteBody(e)
       : e.type === 'payload' && e.data.materialFragment !== true);
 }
-const finitePoint = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
 export function restoreMawWorksite(m) {
   if (!isMawWorksite(m)) return;
   // deserialize spreads the mission row, not its params. Detach before normalization
@@ -50,7 +50,7 @@ export function restoreMawWorksite(m) {
   }
   const rows = m.params.mawBodies;
   const valid = Array.isArray(rows) && rows.length === 4 && rows.every((row, slot) =>
-    row?.slot === slot && finitePoint(row.pos) && finitePoint(row.vel)
+    row?.slot === slot && finiteXZ(row.pos) && finiteXZ(row.vel)
     && Number.isFinite(row.hull) && row.hull >= 0 && row.hull <= 220
     && Number.isFinite(row.rot) && Number.isFinite(row.angVel)
     && typeof row.spent === 'boolean' && typeof row.lost === 'boolean'
@@ -316,7 +316,7 @@ export function mawAtReceiver(owner, m, e) {
       || e.mass !== 120 || e.physicsBody?.mass !== 120
       || e.id !== m.params.mawBodies[0].entityId || owner.state.world?.currentSectorId !== SECTOR) return false;
   const l = mawReceivingLayout();
-  return finitePoint(e.pos) && finitePoint(e.vel) && Math.hypot(e.pos.x-l.receiver.x, e.pos.z-l.receiver.z) <= l.radius
+  return finiteXZ(e.pos) && finiteXZ(e.vel) && Math.hypot(e.pos.x-l.receiver.x, e.pos.z-l.receiver.z) <= l.radius
     && Math.hypot(e.vel.x, e.vel.z) <= l.maxSpeed;
 }
 export function prepareMawReceipt(owner, m, method) {
@@ -333,13 +333,13 @@ export function validMawAftermath(m) {
   const p = m?.params, receipt = p?.mawReceipt, rows = p?.mawBodies, l = mawReceivingLayout();
   return hasMawReceiving(m) && m.status === 'completed' && !p.mawLedgerInvalid
     && p.mawHandledAfterStun === true && p.mawStuns === 3 && Array.isArray(rows) && rows.length === 4
-    && rows.every((row, slot) => row?.slot === slot && finitePoint(row.pos) && finitePoint(row.vel)
+    && rows.every((row, slot) => row?.slot === slot && finiteXZ(row.pos) && finiteXZ(row.vel)
       && Number.isFinite(row.hull) && row.hull >= 0 && row.hull <= 220
       && Number.isFinite(row.rot) && Number.isFinite(row.angVel)
       && typeof row.spent === 'boolean' && typeof row.lost === 'boolean'
       && (slot === 0 ? !row.spent : row.spent && !row.lost))
     && receipt?.version === 1 && receipt.missionId === m.id && receipt.mass === 120 && receipt.sectorId === SECTOR
-    && ['tow_in', 'sling_in'].includes(receipt.method) && finitePoint(receipt.pos) && finitePoint(receipt.receiver)
+    && ['tow_in', 'sling_in'].includes(receipt.method) && finiteXZ(receipt.pos) && finiteXZ(receipt.receiver)
     && receipt.receiver.x === l.receiver.x && receipt.receiver.z === l.receiver.z
     && Number.isFinite(receipt.speed) && receipt.speed >= 0 && receipt.speed <= l.maxSpeed && Number.isFinite(receipt.atS)
     && Math.hypot(receipt.pos.x-l.receiver.x, receipt.pos.z-l.receiver.z) <= l.radius;

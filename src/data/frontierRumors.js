@@ -17,6 +17,7 @@ import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 import { DOCK_DENY_REASONS, dockDenyReason, stationMinRepFor } from './dockDeny.js';
 import { SECTORS, SECTOR_BY_ID } from './sectors.js';
 import { stationGrudge, stationGrudgeRefusal } from '../economy/stationConditions.js';
+import { numberOr } from '../core/math.js';
 
 export const FRONTIER_RUMOR_DAY_SECONDS = 600;
 export const FRONTIER_RUMOR_SCHEMA_VERSION = 1;
@@ -130,13 +131,13 @@ function normalizeEntranceRun(value) {
   const parcel = row.parcel && finitePoint(row.parcel.pos) ? {
     pos: finitePoint(row.parcel.pos),
     vel: finitePoint(row.parcel.vel) || { x: 0, z: 0 },
-    hull: Math.max(0, finite(row.parcel.hull, 100)),
+    hull: Math.max(0, numberOr(row.parcel.hull, 100)),
     data: clonePlain(row.parcel.data || {}),
   } : null;
   return {
     ...TETHYS_BLACK_MARKET_RUN, phase, parcel,
-    suppliedAt: Math.max(0, finite(row.suppliedAt)),
-    deliveredAt: Math.max(0, finite(row.deliveredAt)),
+    suppliedAt: Math.max(0, numberOr(row.suppliedAt)),
+    deliveredAt: Math.max(0, numberOr(row.deliveredAt)),
   };
 }
 
@@ -164,17 +165,13 @@ const FIELD_LABELS = Object.freeze({
   ast_gas_cloud: 'gas-cloud',
 });
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(Number(value)) ? Number(value) : fallback;
-}
-
 function finitePoint(value) {
   if (!value || !Number.isFinite(Number(value.x)) || !Number.isFinite(Number(value.z))) return null;
   return { x: Number(value.x), z: Number(value.z) };
 }
 
 function dayIndexFor(state) {
-  return Math.max(0, Math.floor(finite(state && state.simTime, 0) / FRONTIER_RUMOR_DAY_SECONDS));
+  return Math.max(0, Math.floor(numberOr(state && state.simTime, 0) / FRONTIER_RUMOR_DAY_SECONDS));
 }
 
 function regionalSectors(sourceSectorId, hops = 2) {
@@ -207,7 +204,7 @@ function candidatesForKind(kind, sectors, seed) {
   const candidates = [];
   for (const sector of sectors) {
     if (kind === 'hunter') {
-      if (finite(sector.security, 1) >= 0.7) continue;
+      if (numberOr(sector.security, 1) >= 0.7) continue;
       candidates.push({
         kind,
         sector,
@@ -228,7 +225,7 @@ function candidatesForKind(kind, sectors, seed) {
           targetId: field.id,
           targetName: `${FIELD_LABELS[field.type] || 'ore'} vein`,
           localPos,
-          targetRadius: Math.max(120, finite(field.clusterRadius, 260)),
+          targetRadius: Math.max(120, numberOr(field.clusterRadius, 260)),
           fieldType: field.type || null,
         });
       }
@@ -256,7 +253,7 @@ function candidateStillUnknown(state, candidate) {
   const sector = discovery && discovery[candidate.sector.id];
   if (!sector) return true;
   if (candidate.kind === 'vein') {
-    return !(sector.fieldsDepleted && finite(sector.fieldsDepleted[candidate.targetId], 0) > 0);
+    return !(sector.fieldsDepleted && numberOr(sector.fieldsDepleted[candidate.targetId], 0) > 0);
   }
   if (candidate.kind === 'anomaly' || candidate.kind === 'cache') {
     const poi = sector.pois && sector.pois[candidate.targetId];
@@ -267,7 +264,7 @@ function candidateStillUnknown(state, candidate) {
 
 function octantFor(point) {
   // Player compass: +z is north, same function as the scan line and the chart.
-  return playerBearingLetter(finite(point && point.x), finite(point && point.z));
+  return playerBearingLetter(numberOr(point && point.x), numberOr(point && point.z));
 }
 
 function offerCopy(candidate, radius) {
@@ -303,7 +300,7 @@ export function normalizeFrontierRumorState(value) {
     const kind = String(row.kind || '').trim();
     const sectorId = String(row.sectorId || '').trim();
     const center = finitePoint(row.bearingCenter);
-    const radius = finite(row.radius, 0);
+    const radius = numberOr(row.radius, 0);
     if (!id || !KIND_BY_ID.has(kind) || !SECTOR_BY_ID.has(sectorId) || !center || radius <= 0) continue;
     out.byId[id] = {
       ...clonePlain(row),
@@ -342,7 +339,7 @@ export function frontierRumorOwned(state, rumorId) {
 
 function buildRumorOffer(state, source) {
   const dayIndex = dayIndexFor(state);
-  const seed = finite(state && state.meta && state.meta.seed, 1) >>> 0;
+  const seed = numberOr(state && state.meta && state.meta.seed, 1) >>> 0;
   const regional = regionalSectors(source.sourceSectorId, source.hops);
   const firstKind = hash32(seed, source.sourceKey, dayIndex, 'frontier-rumor-kind') % FRONTIER_RUMOR_KINDS.length;
   let kindDef = null;
@@ -375,7 +372,7 @@ function buildRumorOffer(state, source) {
   const id = `${source.idPrefix}:${dayIndex}:${kindDef.id}:${candidate.targetId}`;
   if (frontierRumorOwned(state, id)) return null;
 
-  const tier = Math.max(0, finite(candidate.sector.tier, 0));
+  const tier = Math.max(0, numberOr(candidate.sector.tier, 0));
   const price = source.free ? 0 : kindDef.price + tier * 35;
   return {
     id,
@@ -412,7 +409,7 @@ function tethysBlackMarketOffer(state, stationSource) {
     kind: 'cache', sector, targetId: poi.id,
   })) return null;
 
-  const seed = finite(state && state.meta && state.meta.seed, 1) >>> 0;
+  const seed = numberOr(state && state.meta && state.meta.seed, 1) >>> 0;
   const targetGlobal = sectorLocalToGlobalForSector(localPos, sector.id);
   const offsetAngle = (hash32(seed, discovery.rumorId, 'bearing-offset-angle') / 0x100000000) * Math.PI * 2;
   const offsetDistance = 360 + (hash32(seed, discovery.rumorId, 'bearing-offset-distance') % 241);
@@ -438,7 +435,7 @@ function tethysBlackMarketOffer(state, stationSource) {
       z: targetGlobal.z + Math.sin(offsetAngle) * offsetDistance,
     },
     radius,
-    price: KIND_BY_ID.get('cache').price + Math.max(0, finite(sector.tier, 0)) * 35,
+    price: KIND_BY_ID.get('cache').price + Math.max(0, numberOr(sector.tier, 0)) * 35,
     phase: 'rumored',
     text: 'A sealed Tethys tally catches unresolved drive echoes inside a broad amber search. It is not a transponder or a waypoint; pulse from inside the ring and decide what the traffic return really is.',
   };

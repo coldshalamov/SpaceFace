@@ -1,11 +1,11 @@
 import { SWITCHBACK } from './catalog.js';
 import { getTrainComponents, getCouplerGeometry } from './train.js';
+import { clampNumber } from '../../core/math.js';
 
 const FINITE_LIMIT = 1e7;
 const TERMINAL = new Set(['lawful_delivery', 'lawful_defense', 'lawful_partial', 'stolen_escape', 'stolen_collateral',
   'failed_theft', 'convoy_lost', 'abandoned', 'declined', 'invalid_restore']);
 const finite = (value, fallback = 0) => Number.isFinite(value) ? Math.max(-FINITE_LIMIT, Math.min(FINITE_LIMIT, value)) : fallback;
-const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const textId = (id) => (typeof id === 'string' || typeof id === 'number') ? String(id).slice(0, 120) : '';
 const distance = (a, b) => a && b ? Math.hypot(finite(a.x) - finite(b.x), finite(a.z) - finite(b.z)) : Infinity;
 const liveBody = (body) => !!body && body.lost !== true && body.alive !== false && (!(Number.isFinite(body.hp)) || body.hp > 0);
@@ -117,7 +117,7 @@ function settle(raid, effects, outcome, train) {
   if (raid.phase === 'settled' || raid.settlement) return;
   const target = bodyById(train, raid.targetId);
   const maxHp = Math.max(1, finite(target?.maxHp, finite(target?.hullMax, finite(target?.initialHp, 100))));
-  const condition = target ? clamp(finite(target.hp, maxHp) / maxHp, 0.25, 1) : 0;
+  const condition = target ? clampNumber(finite(target.hp, maxHp) / maxHp, 0.25, 1) : 0;
   const count = raid.lostIds.filter((id) => id !== raid.targetId).length;
   let credits = 0, reputation = 0, consumeTarget = false;
   if (outcome === 'lawful_delivery' || outcome === 'lawful_defense' || outcome === 'lawful_partial') {
@@ -247,7 +247,7 @@ export function advanceRaid(raid, frame = {}, commands = []) {
   }
   const simTime = finite(frame.simTime, raid.lastSimTime);
   const elapsed = Math.max(0, simTime - raid.lastSimTime);
-  const dt = clamp(finite(frame.dt, elapsed), 0, 0.25);
+  const dt = clampNumber(finite(frame.dt, elapsed), 0, 0.25);
   // Duplicate same-time updates cannot accumulate service/delivery hold or escort commands.
   const step = simTime > raid.lastSimTime ? Math.min(dt, elapsed) : 0;
   raid.lastSimTime = Math.max(raid.lastSimTime, simTime);
@@ -279,7 +279,7 @@ export function advanceRaid(raid, frame = {}, commands = []) {
       raid.quietLatch = { couplerId: null, heldS: 0, requiredS: SWITCHBACK.latchHoldS };
     } else if (command.type === 'damageCoupler') {
       const coupler = firstById(train.couplers, command.couplerId, 5);
-      const amount = clamp(finite(command.amount), 0, 1);
+      const amount = clampNumber(finite(command.amount), 0, 1);
       if (!coupler || coupler.severed || !(amount > 0)) continue;
       if (command.actor === 'player') recordCrime(raid, effects, 'assault', coupler.aId);
       raid.noise = Math.min(100, raid.noise + amount * 25);
@@ -467,10 +467,10 @@ export function restoreRaid(saved, { train, simTime = finite(saved?.lastSimTime)
   fresh.elapsed = Math.max(0, finite(saved.elapsed));
   fresh.crimeCommitted = saved.crimeCommitted === true;
   fresh.crimeReason = ['theft', 'assault', 'destruction'].includes(saved.crimeReason) ? saved.crimeReason : null;
-  fresh.noise = clamp(finite(saved.noise), 0, 100);
+  fresh.noise = clampNumber(finite(saved.noise), 0, 100);
   fresh.defended = saved.defended === true;
   fresh.underAttack = saved.underAttack === true;
-  fresh.coverS = clamp(finite(saved.coverS), 0, SWITCHBACK.durationS);
+  fresh.coverS = clampNumber(finite(saved.coverS), 0, SWITCHBACK.durationS);
   fresh.raiderWaveRequested = saved.raiderWaveRequested === true;
   fresh.collateralIds = ids(saved.collateralIds);
   const lostIds = ids(saved.lostIds, 6);
@@ -483,7 +483,7 @@ export function restoreRaid(saved, { train, simTime = finite(saved?.lastSimTime)
   fresh.forkCrossed = saved.forkCrossed === true;
   fresh.forkCrossedAt = fresh.forkCrossed ? finite(saved.forkCrossedAt) : null;
   fresh.braceUntil = finite(saved.braceUntil);
-  fresh.awayS = clamp(finite(saved.awayS), 0, SWITCHBACK.abandonGraceS);
+  fresh.awayS = clampNumber(finite(saved.awayS), 0, SWITCHBACK.abandonGraceS);
   fresh.targetEverDetached = saved.targetEverDetached === true;
   fresh.targetHandled = saved.targetHandled === true;
   fresh.targetRecovered = saved.targetRecovered === true;
@@ -493,8 +493,8 @@ export function restoreRaid(saved, { train, simTime = finite(saved?.lastSimTime)
     fresh.outcome = TERMINAL.has(saved.outcome) ? saved.outcome : 'invalid_restore';
     // It is a receipt, never a replay queue. A restored receipt cannot emit economy intents.
     fresh.settlement = { id: `${fresh.runId}:settlement`, outcome: fresh.outcome, emitted: true,
-      credits: clamp(finite(saved.settlement?.credits), 0, SWITCHBACK.theftReward),
-      reputation: clamp(finite(saved.settlement?.reputation), -40, 10),
+      credits: clampNumber(finite(saved.settlement?.credits), 0, SWITCHBACK.theftReward),
+      reputation: clampNumber(finite(saved.settlement?.reputation), -40, 10),
       consumeTarget: saved.settlement?.consumeTarget === true, targetId: fresh.targetId,
       factionId: SWITCHBACK.factionId, at: finite(saved.settlement?.at, fresh.lastSimTime) };
   }

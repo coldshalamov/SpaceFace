@@ -6,9 +6,8 @@ import * as THREE from 'three';
 import { NocturneRegistry } from './registry.js';
 import { NocturneShadowBudget } from './shadows.js';
 import { noteShadowCensusLightMutation } from '../shadowAdmission.js';
+import { finiteOr, clampNumber } from '../../core/math.js';
 
-const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
-const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 // One GPU kind carries every local source. Spots/areas become points (see _poseSlot).
 const kindFor = (source) => source.type === 'directional' ? 'directional' : 'point';
 // A beam's point stand-in sits this share of the way from the lamp to where the beam lands.
@@ -37,10 +36,10 @@ export class NocturneDirector {
     this.group = new THREE.Group();
     this.group.name = 'SF_NOCTURNE';
     this.slots = [];
-    this.selectionInterval = 1 / Math.max(1, finite(selectionHz, 8));
-    this.hysteresis = Math.max(0, finite(hysteresis, 0.3));
-    this.maxDistance = Math.max(1, finite(maxDistance, 1400));
-    this.fadeSeconds = Math.max(0.001, finite(fadeSeconds, 0.18));
+    this.selectionInterval = 1 / Math.max(1, finiteOr(selectionHz, 8));
+    this.hysteresis = Math.max(0, finiteOr(hysteresis, 0.3));
+    this.maxDistance = Math.max(1, finiteOr(maxDistance, 1400));
+    this.fadeSeconds = Math.max(0.001, finiteOr(fadeSeconds, 0.18));
     this.profile = profile;
     this._clock = Infinity;
     this._registryVersion = -1;
@@ -111,10 +110,10 @@ export class NocturneDirector {
     const p = source.position;
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return 0;
     const distance2 = p.distanceToSquared(this._cameraPosition);
-    const range = Math.max(1, finite(source.range, 1));
+    const range = Math.max(1, finiteOr(source.range, 1));
     // A spot illuminates a patch around its aim point. Its cutoff only bounds the beam's length.
     const footprint = source.type === 'spot'
-      ? clamp(p.distanceTo(source.target) * Math.tan(clamp(source.angle, 0.025, Math.PI / 2 - 0.01)), 1, range)
+      ? clampNumber(p.distanceTo(source.target) * Math.tan(clampNumber(source.angle, 0.025, Math.PI / 2 - 0.01)), 1, range)
       : range;
     if (kindFor(source) !== 'directional') {
       if (!source.critical && source.priority < 4 && distance2 > (this.maxDistance + range) ** 2) return 0;
@@ -127,9 +126,9 @@ export class NocturneDirector {
       this._viewPosition.copy(p).applyMatrix4(camera.matrixWorldInverse);
       projected = footprint * Math.abs(camera.projectionMatrix.elements[5]);
       if (camera.isPerspectiveCamera) projected /= Math.max(footprint * 0.25, -this._viewPosition.z);
-      projected = clamp(projected * projected, 0.015, 6);
+      projected = clampNumber(projected * projected, 0.015, 6);
     }
-    const priority = clamp(finite(source.priority, 2), 0, 4);
+    const priority = clampNumber(finiteOr(source.priority, 2), 0, 4);
     const luminance = Math.max(0.001, source.color.r * 0.2126 + source.color.g * 0.7152 + source.color.b * 0.0722);
     const energy = Math.log2(1 + source.intensity * source.gain * luminance);
     // Near the action a source's own reach is the yardstick: a pool of light a hull-length from the
@@ -137,7 +136,7 @@ export class NocturneDirector {
     const falloff = this._hasFocus
       ? 1 + (p.distanceTo(this._focus) / (footprint * 1.5)) ** 2
       : 1 + Math.sqrt(distance2) / (footprint * 4);
-    let score = projected * energy * (2 ** priority) * Math.max(0.001, finite(source.importance, 1)) / falloff;
+    let score = projected * energy * (2 ** priority) * Math.max(0.001, finiteOr(source.importance, 1)) / falloff;
     if (source.critical || priority >= 4) score = 1e6 + score * 4;
     for (const slot of this.slots) if (slot.source === source || slot.pending === source) { score *= 1 + this.hysteresis; break; }
     return score;
@@ -204,7 +203,7 @@ export class NocturneDirector {
 
   update(dt, camera, options = DEFAULT_FRAME_OPTIONS) {
     const start = this.profile && typeof performance !== 'undefined' ? performance.now() : 0;
-    const step = Math.max(0, finite(dt, 0));
+    const step = Math.max(0, finiteOr(dt, 0));
     const enabled = options.enabled !== false;
     const shadowEnabled = options.shadowEnabled !== false;
     this.registry.tick(step);
@@ -242,8 +241,8 @@ export class NocturneDirector {
       // An unrendered map must never darken the lit surface: mute its comparison, not the lamp.
       if (slot.shadow) light.shadow.intensity = shadowEnabled ? 1 : 0;
       light.color.copy(source.color);
-      light.decay = Math.max(0, finite(source.decay, 2));
-      light.distance = Math.max(1, finite(source.range, 1));
+      light.decay = Math.max(0, finiteOr(source.decay, 2));
+      light.distance = Math.max(1, finiteOr(source.range, 1));
       let beamScale = 1;
       if (source.type === 'point' || source.type === 'directional') light.position.copy(source.position);
       else beamScale = this._poseBeamPoint(light, source);
@@ -253,11 +252,11 @@ export class NocturneDirector {
       }
       if (slot.kind === 'spot') {
         // Area-like fixtures use one wide, soft spot; this is not a rectangular-area BRDF.
-        light.angle = clamp(source.type === 'area' ? Math.max(0.8, source.angle) : source.angle, 0.025, Math.PI / 2 - 0.01);
-        light.penumbra = source.type === 'area' ? 1 : clamp(source.penumbra, 0, 1);
+        light.angle = clampNumber(source.type === 'area' ? Math.max(0.8, source.angle) : source.angle, 0.025, Math.PI / 2 - 0.01);
+        light.penumbra = source.type === 'area' ? 1 : clampNumber(source.penumbra, 0, 1);
       }
       const eased = slot.level * slot.level * (3 - 2 * slot.level);
-      light.intensity = Math.max(0, finite(source.intensity, 0)) * source.gain * eased * beamScale;
+      light.intensity = Math.max(0, finiteOr(source.intensity, 0)) * source.gain * eased * beamScale;
       if (light.intensity > 0) active++;
     }
     this._shadowOptions.enabled = enabled && shadowEnabled;
@@ -294,8 +293,8 @@ export class NocturneDirector {
     light.position.set(p.x + dx * share, y, p.z + dz * share);
     const rest = Math.hypot(t.x - light.position.x, t.y - light.position.y, t.z - light.position.z);
     // Irradiance at the aim point is I / d^decay; keep it equal to the cone's I / D^decay.
-    const decay = Math.max(0, finite(source.decay, 2));
-    return clamp((Math.max(1, rest) / full) ** decay, 0.02, 1);
+    const decay = Math.max(0, finiteOr(source.decay, 2));
+    return clampNumber((Math.max(1, rest) / full) ** decay, 0.02, 1);
   }
 
   clear() {

@@ -1,4 +1,5 @@
 import { SCENARIO_CONTRACT_SCHEMA, validateScenarioDocument } from './scenarioSchemas.js';
+import { isPlainObject } from '../core/jsonTree.js';
 
 export const GOLDEN_INPUT_TAPE_SCHEMA = 'spaceface.goldenInputTape.v1';
 export const TELEMETRY_ENVELOPE_SCHEMA = 'spaceface.telemetryEnvelope.v1';
@@ -598,6 +599,3 @@ function normalizePath(path) {
   return String(path || '').replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
-function isPlainObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}

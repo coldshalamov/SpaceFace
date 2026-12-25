@@ -13,6 +13,7 @@ import {
   extractSample, finishSampleLedger, snapshotSampleLedger, restoreSampleLedger,
   sampleBody, sampleLedgerSummary,
 } from './ownership.js';
+import { finite, clampNumber, finiteXZ, distXZ } from '../../core/math.js';
 
 export const STORM_CHASE_SITE = Object.freeze({
   sectorId: 'sector_vesta_forge', zoneId: 'zone_vesta_derelict',
@@ -24,15 +25,11 @@ export const STORM_CHASE_ENCOUNTER_ID = 'glasswake_storm_chase';
 const RUNTIMES = new WeakMap();
 const SAMPLE_IDS = Object.freeze(['lee_a', 'lee_b', 'middle_a', 'middle_b', 'deep_a', 'deep_b']);
 const TERMINAL = new Set(['extracted', 'lost']);
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
-const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
-const planar = point => !!point && Number.isFinite(point.x) && Number.isFinite(point.z);
 const generation = entity => Number.isSafeInteger(entity?.occupantGeneration) ? entity.occupantGeneration : null;
 const currentSector = state => state?.world?.currentSectorId ?? null;
 const nowOf = state => Math.max(0, finite(state?.simTime));
 const playerOf = state => state?.entities?.get(state.playerId) || null;
 const recordOf = state => state?.stormChase?.active || null;
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const siteOrigin = () => sectorLocalToGlobalForSector(STORM_CHASE_SITE.origin, STORM_CHASE_SITE.sectorId);
 
 function freshState() { return { schemaVersion: 1, nextSerial: 1, active: null, history: [] }; }
@@ -71,9 +68,9 @@ export function stormChaseEntry(state) {
   if (currentSector(state) !== STORM_CHASE_SITE.sectorId) return { ok: false, reason: 'wrong_sector' };
   if (state.mode && state.mode !== 'flight') return { ok: false, reason: 'not_flying' };
   if (state.physicsVenue?.active || (state.run?.kind && state.run.kind !== 'adventure' && state.run.phase !== 'inactive')) return { ok: false, reason: 'dedicated_mode' };
-  if (!player || player.alive === false || !planar(player.pos) || player.flags?.docked || state.ui?.docked
+  if (!player || player.alive === false || !finiteXZ(player.pos) || player.flags?.docked || state.ui?.docked
       || (Number.isFinite(player.hull) && player.hull <= 0)) return { ok: false, reason: 'pilot_unavailable' };
-  if (dist(player.pos, siteOrigin()) > STORM_CHASE_SITE.offerRange) return { ok: false, reason: 'outside_approach' };
+  if (distXZ(player.pos, siteOrigin()) > STORM_CHASE_SITE.offerRange) return { ok: false, reason: 'outside_approach' };
   return { ok: true, reason: 'ready' };
 }
 
@@ -162,7 +159,7 @@ export function createStormChaseRuntime(ctx = {}) {
       if (!current() || run.bodies.length >= STORM_CHASE_SITE.maxOwnedBodies) return false;
       const player = playerOf(state);
       const clearance = role === 'sample' ? 12 : role === 'receiver' ? 40 : STORM_CHASE_SITE.playerSpawnClearance;
-      return !player?.pos || dist(player.pos, spec.pos) >= Math.max(0, finite(player.radius)) + spec.radius + clearance;
+      return !player?.pos || distXZ(player.pos, spec.pos) >= Math.max(0, finite(player.radius)) + spec.radius + clearance;
     };
     if (!canAdmit()) return null;
     const sampleId = role === 'sample' ? spec.data?.stormChase?.sampleId : null;
@@ -253,7 +250,7 @@ export function createStormChaseRuntime(ctx = {}) {
       // A pilot already riding this pocket is never overlapped by a new collider. Keep the
       // slot pending until there is clearance, instead of consuming its one spawn admission.
       const player = playerOf(state);
-      if (player?.pos && dist(player.pos, p) < finite(player.radius) + 5 + Math.floor(index / 2) + 12) continue;
+      if (player?.pos && distXZ(player.pos, p) < finite(player.radius) + 5 + Math.floor(index / 2) + 12) continue;
       // Reserve before a canonical spawn callback can synchronously reenter or trigger a save.
       run.attemptedSamples.push(row.id);
       const nextPocket = sampleStorm(run.plan, frame.simTime + 0.1).pockets[Math.floor(index / 2)];
@@ -281,8 +278,8 @@ export function createStormChaseRuntime(ctx = {}) {
       if (!body || TERMINAL.has(row.status)) continue;
       const pocket = frame.pockets[Math.floor(index / 2)];
       if (row.status === 'drifting') {
-        const range = dist(body.pos, pocket);
-        const exposure = pocket.open && frame.intensity > 0 ? clamp(1 - (range / pocket.radius) ** 2, 0, 1) : 0;
+        const range = distXZ(body.pos, pocket);
+        const exposure = pocket.open && frame.intensity > 0 ? clampNumber(1 - (range / pocket.radius) ** 2, 0, 1) : 0;
         chargeSample(run.ledger, row.id, { dt, exposure, simTime: frame.simTime });
       }
       if (row.status !== 'charged') continue;
@@ -310,7 +307,7 @@ export function createStormChaseRuntime(ctx = {}) {
       }
       if (recordOf(state) !== run) return;
       if (result.ok) notice(`GLASSWAKE: sample banked. ${result.quantity} Phosphor Crystal + ${result.bonusCr} credits. Next pocket is optional.`, 'good', true);
-      else if (result.reason === 'hold_full' && dist(body.pos, frame.extraction) < frame.extraction.radius + 40)
+      else if (result.reason === 'hold_full' && distXZ(body.pos, frame.extraction) < frame.extraction.radius + 40)
         notice('GLASSWAKE: receiver is ready; free cargo space before handing over this pod.', 'warn');
     }
   }
@@ -323,8 +320,8 @@ export function createStormChaseRuntime(ctx = {}) {
     const candidates = [], seen = new Set();
     const admit = body => {
       if (!body || body.alive === false || seen.has(body.id) || candidates.length >= STORM_LIMITS.maxBodies
-        || state.entities.get(body.id) !== body || !planar(body.pos)
-        || dist(body.pos, frame.eye) > queryRadius + Math.max(0, finite(body.radius))) return;
+        || state.entities.get(body.id) !== body || !finiteXZ(body.pos)
+        || distXZ(body.pos, frame.eye) > queryRadius + Math.max(0, finite(body.radius))) return;
       candidates.push(body); seen.add(body.id);
     };
     // The host owns spatial gathering. Our work after that query remains bounded even in a
@@ -397,7 +394,7 @@ export function createStormChaseRuntime(ctx = {}) {
         ...STORM_CHASE_SITE, origin: siteOrigin(), startedAt: now, id });
       const frame = sampleStorm(plan, now);
       // Starting from inside the future weather is refused. Forecast never materializes into a hull.
-      if (dist(playerOf(state).pos, frame.eye) < frame.outerRadius + STORM_CHASE_SITE.playerSpawnClearance)
+      if (distXZ(playerOf(state).pos, frame.eye) < frame.outerRadius + STORM_CHASE_SITE.playerSpawnClearance)
         return { ok: false, reason: 'move_outside_front' };
       data.nextSerial = serial + 1;
       const run = {
@@ -430,7 +427,7 @@ export function createStormChaseRuntime(ctx = {}) {
       if (lastTime !== null && now < lastTime) { api.finish('clock_reversed'); return currentView; }
       if (now >= run.returnDeadline) { api.finish('return_window_closed'); return currentView; }
       if (tick === lastTick || (lastTime !== null && now === lastTime)) return currentView;
-      const step = clamp(Math.min(finite(dt), lastTime === null ? finite(dt) : now - lastTime), 0, STORM_LIMITS.maxDt);
+      const step = clampNumber(Math.min(finite(dt), lastTime === null ? finite(dt) : now - lastTime), 0, STORM_LIMITS.maxDt);
       lastTick = tick; lastTime = now;
       if (!(step > 0)) return currentView;
       const frame = sampleStorm(run.plan, now);
@@ -442,7 +439,7 @@ export function createStormChaseRuntime(ctx = {}) {
       chargeAndReceive(run, frame, step);
       if (recordOf(state) !== run || run.phase === 'finished' || restoring) return currentView;
       if (run.ledger.samples.every(row => TERMINAL.has(row.status))) api.finish('samples_accounted');
-      else if (dist(player.pos, frame.eye) > 2200 && dist(player.pos, frame.extraction) > 1800) api.finish('departed');
+      else if (distXZ(player.pos, frame.eye) > 2200 && distXZ(player.pos, frame.extraction) > 1800) api.finish('departed');
       if (recordOf(state) === run && !restoring) publishView(buildView(run, frame));
       return currentView;
     },
@@ -524,18 +521,18 @@ export function createStormChaseRuntime(ctx = {}) {
         state.stormChase = freshState(); retireRejectedIncoming(); retireUnbound(); return false;
       }
       const data = freshState();
-      data.nextSerial = clamp(Math.floor(finite(raw.nextSerial, 1)), 1, 1000000000);
+      data.nextSerial = clampNumber(Math.floor(finite(raw.nextSerial, 1)), 1, 1000000000);
       data.history = Array.isArray(raw.history) ? raw.history.slice(-STORM_CHASE_SITE.maxHistory).map(row => ({
         id: String(row?.id || '').slice(0, 120), patternId: String(row?.patternId || '').slice(0, 40),
         sectorId: String(row?.sectorId || '').slice(0, 80), startedAt: finite(row?.startedAt), endedAt: finite(row?.endedAt),
-        outcome: String(row?.outcome || '').slice(0, 80), total: clamp(finite(row?.total), 0, 6),
-        extracted: clamp(finite(row?.extracted), 0, 6), lost: clamp(finite(row?.lost), 0, 6),
-        charged: 0, bonusCr: clamp(finite(row?.bonusCr), 0, 12000),
+        outcome: String(row?.outcome || '').slice(0, 80), total: clampNumber(finite(row?.total), 0, 6),
+        extracted: clampNumber(finite(row?.extracted), 0, 6), lost: clampNumber(finite(row?.lost), 0, 6),
+        charged: 0, bonusCr: clampNumber(finite(row?.bonusCr), 0, 12000),
       })) : [];
       const plan = normalizeStormPlan(source?.plan);
       state.stormChase = data;
       if (!source || !plan || source.id !== plan.id || plan.sectorId !== STORM_CHASE_SITE.sectorId
-        || plan.startedAt > nowOf(state) + 1e-8 || dist(plan.origin, siteOrigin()) > 0.01
+        || plan.startedAt > nowOf(state) + 1e-8 || distXZ(plan.origin, siteOrigin()) > 0.01
         || Math.abs(plan.heading - STORM_CHASE_SITE.heading) > 1e-8) {
         retireRejectedIncoming(); retireUnbound(); return !source;
       }

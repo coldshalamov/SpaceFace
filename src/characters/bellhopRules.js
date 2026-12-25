@@ -4,10 +4,7 @@
 // which note the song wants next, and what a strike does to the progress.
 
 import { BELLHOP } from '../data/bellhop.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** Crystal i's hang spot: an arc of even steps centered on arcBearing out from
  *  the post — the chime floor is authored, not scattered, so the floor is the

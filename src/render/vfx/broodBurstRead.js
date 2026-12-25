@@ -25,6 +25,7 @@
 import { SWARM_BROOD_FAMILIES } from '../../data/swarmBrood.js';
 import { SWARM_BROOD_LATE_FAMILIES, SWARM_BROOD_STRAINS } from '../../data/swarmBroodLate.js';
 import { SWARM_MACHINE_FAMILIES } from '../../data/swarmMachine.js';
+import { clamp01, clamp } from '../../core/math.js';
 
 /** True when the payload is a real blast receipt: finite position, positive reach. */
 export function isBroodBurstMoment(payload) {
@@ -46,10 +47,6 @@ const STRAIN_BY_ID = new Map(SWARM_BROOD_STRAINS.map((s) => [s.id, s]));
 
 /** The brood's default vent voice when a receipt names no family we know. */
 const FALLBACK_VENT_RGB = Object.freeze([0.42, 0.86, 0.56]);
-
-function clamp01(v) {
-  return v < 0 ? 0 : v > 1 ? 1 : v;
-}
 
 /**
  * The burst's two hues as [r,g,b] in 0..1: `ventRgb` is the family's body colour (or the
@@ -84,10 +81,6 @@ export function broodBurstColorCss(rgb) {
 
 /** Sprite admission priority — above scenery, below hull collisions. */
 export const BROOD_BURST_PRIORITY = 0.6;
-
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
 
 /**
  * The blast's sprite + light plan, keyed to the receipt's actual blast radius (the live

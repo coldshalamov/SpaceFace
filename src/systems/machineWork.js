@@ -5,6 +5,7 @@ import { MACHINE_SITES, machineKindById } from '../data/precursorMachines.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { markDressingRowVisualDirty } from '../world/dressingTable.js';
+import { distXZ } from '../core/math.js';
 
 function siteRecord(state, siteId) {
   const ae = ensureAlienEcologyState(state);
@@ -13,7 +14,6 @@ function siteRecord(state, siteId) {
 }
 
 function log(world, from, text) { world.bus.emit('comms:log', { from, text, kind: 'machine' }); }
-function distance(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 const workpieceBodies = new WeakMap();
 const protocolOffers = new WeakMap();
 const _machineScratch = [];
@@ -92,7 +92,7 @@ function foundryChoice(body, center, site) {
   if (!body?.pos || body.alive === false || body.hull <= 0
       || Math.hypot(body.vel?.x || 0, body.vel?.z || 0) >= 5) return null;
   for (const [choice, dx] of [['preservation', site.workCycle.preserveDx], ['construction', site.workCycle.cradleDx]]) {
-    if (distance(body.pos, { x: center.x + dx, z: center.z }) < site.workCycle.intakeRadius) return choice;
+    if (distXZ(body.pos, { x: center.x + dx, z: center.z }) < site.workCycle.intakeRadius) return choice;
   }
   return null;
 }
@@ -103,7 +103,7 @@ export function offerFoundryProtocol(world, force = false) {
   const rec = siteRecord(state, site.siteId), protocol = foundryProtocol(rec);
   const player = state.entities.get(state.playerId), center = world._toGlobal(site.center, site.sectorId);
   const body = siteWorkpiece(state, site.siteId, true);
-  if (!player?.pos || player.alive === false || distance(player.pos, center) > site.radius + 400
+  if (!player?.pos || player.alive === false || distXZ(player.pos, center) > site.radius + 400
       || !body || rec.jurisdiction?.status === 'resolved') {
     if (protocolOffers.has(rec)) { world.bus.emit('siteEvidence:closed', { siteId: site.siteId }); protocolOffers.delete(rec); }
     return false;
@@ -144,7 +144,7 @@ export function handleFoundryProtocolAction(world, request = {}) {
   };
   if (state.world?.currentSectorId !== site.sectorId) return refuse('Return to the Empty Foundry.');
   const player = state.entities.get(state.playerId), center = world._toGlobal(site.center, site.sectorId);
-  if (!player?.pos || player.alive === false || distance(player.pos, center) > site.radius + 400) return refuse('Outside the machine work volume.');
+  if (!player?.pos || player.alive === false || distXZ(player.pos, center) > site.radius + 400) return refuse('Outside the machine work volume.');
   if (rec.jurisdiction?.status === 'resolved') return { ok: true, settled: true, choice: rec.jurisdiction.choice };
   if (protocol.confirmed) return { ok: true, pending: true, choice: protocol.approach };
   if (request.verb === 'abort') {
@@ -211,7 +211,7 @@ function tickFoundryRepair(world, entity, dt, site, rec) {
     return true;
   }
   cycle.status = 'repairing';
-  const faceDistance = distance(entity.pos, component.pos);
+  const faceDistance = distXZ(entity.pos, component.pos);
   entity.rot = Math.atan2(component.pos.z - entity.pos.z, component.pos.x - entity.pos.x);
   if (faceDistance > 90) {
     markRepairing(false);
@@ -221,7 +221,7 @@ function tickFoundryRepair(world, entity, dt, site, rec) {
     return true;
   }
   const player = world.state.entities.get(world.state.playerId);
-  if (player?.alive !== false && player?.pos && distance(player.pos, component.pos) < (player.radius || 10) + 38) {
+  if (player?.alive !== false && player?.pos && distXZ(player.pos, component.pos) < (player.radius || 10) + 38) {
     markRepairing(false);
     if (!job.paused) log(world, site.name, 'GANTRY REPAIR PAUSED. CLEAR THE WORK FACE; USED CHARGES AND PARTIAL WORK ARE RETAINED.');
     job.paused = true;
@@ -329,8 +329,8 @@ export function tickCustodianWork(world, entity, dt) {
   if (!job.started) { job.started = true; log(world, site.name, 'PYLON FRACTURE. THREE REPAIR CHARGES RESERVED. KEEP THE WORK FACE CLEAR.'); }
   const player = state.entities.get(state.playerId);
   const obstructed = player?.alive !== false && player?.pos
-    && distance(player.pos, component.pos) < (player.radius || 10) + 38;
-  if (obstructed || distance(entity.pos, component.pos) > 100) {
+    && distXZ(player.pos, component.pos) < (player.radius || 10) + 38;
+  if (obstructed || distXZ(entity.pos, component.pos) > 100) {
     markRepairing(false);
     if (!job.paused) log(world, site.name, 'REPAIR PAUSED. CLEAR THE PYLON FACE; COMPLETED WORK IS RETAINED.');
     job.paused = true;
@@ -411,7 +411,7 @@ export function tickMasonWork(world, entity, dt) {
     job.announced = true;
     log(world, site.name, 'BALLAST TRANSFER TO EAST CRADLE. FIELD CAN BE OVERRIDDEN; CLEAR THE WORKPIECE TO RESUME.');
   }
-  const aligned = distance(body.pos, destination) < 25 && Math.hypot(body.vel?.x || 0, body.vel?.z || 0) < 5;
+  const aligned = distXZ(body.pos, destination) < 25 && Math.hypot(body.vel?.x || 0, body.vel?.z || 0) < 5;
   job.settled = aligned ? job.settled + dt : 0;
   if (job.settled >= 3) {
     job.status = 'placed';
@@ -465,7 +465,7 @@ export function tickSorterWork(world, entity, dt, targets) {
   if (job.completed >= 3) return;
   let target = m.collectId != null ? state.entities.get(m.collectId) : null;
   if (target && (target.alive === false || target.occupantGeneration !== m.collectGeneration
-    || protectedMaterial(state, target) || distance(target.pos, entity.pos) > 2800
+    || protectedMaterial(state, target) || distXZ(target.pos, entity.pos) > 2800
     || (target.homeSectorId != null && target.homeSectorId !== state.world?.currentSectorId))) {
     if (target.data?.machineClaimedBy === entity.id) releaseSorterClaim(target);
     target = null; m.collectId = null; m.collectAt = 0;
@@ -482,7 +482,7 @@ export function tickSorterWork(world, entity, dt, targets) {
         releaseSorterClaim(candidate);
       }
       if (candidate.physicsBody?.dynamic === false || candidate.physicsBody === false) continue;
-      const d = distance(entity.pos, candidate.pos);
+      const d = distXZ(entity.pos, candidate.pos);
       if (d < nearest) { target = candidate; nearest = d; }
     }
     if (!target) return;
@@ -494,7 +494,7 @@ export function tickSorterWork(world, entity, dt, targets) {
   }
   // A physical draw carries the selected body home; no deletion at the search radius.
   drawWorkpiece(world, target, m.anchor, dt, 22);
-  const staged = distance(target.pos, m.anchor) < 70 && Math.hypot(target.vel?.x || 0, target.vel?.z || 0) < 15;
+  const staged = distXZ(target.pos, m.anchor) < 70 && Math.hypot(target.vel?.x || 0, target.vel?.z || 0) < 15;
   if (!staged) { m.collectAt = 0; return; }
   const now = Number(state.simTime) || 0;
   if (!m.collectAt) m.collectAt = now + 20;

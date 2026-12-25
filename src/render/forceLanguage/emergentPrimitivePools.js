@@ -5,13 +5,13 @@ import { EMERGENT_TUNING } from '../../data/emergentPrimitives.js';
 import { sampleDischargeLifecycle, sampleFieldLifecycle } from './effectLifecycle.js';
 import { ForceParticleFlow } from '../vfx/forceParticleFlow.js';
 import { worldNowFor } from '../worldFrame.js';
+import { finite } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
 const CAPS = [64, 24, 16, 16];
 const KINDS = ['arc', 'ring', 'gel', 'prism'];
 const DEPOSIT_CYCLE = Object.freeze({ attack: 0.24, release: 0.34, code: 0 });
 const PRISM_CYCLE = Object.freeze({ attack: 0.18, release: 0.28, code: 0 });
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 
 // Both geometry and material use these fronts. Birth supplies local material; retirement is a
 // different traversal, so an intact deposit/crystal never just reverses its spawn animation.

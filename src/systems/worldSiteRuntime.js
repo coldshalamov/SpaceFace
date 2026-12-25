@@ -25,6 +25,7 @@ import {
   presentationOwnerAdmissionForWorldRecord,
   presentationOwnerIsAdmitted,
 } from '../core/presentationAdmission.js';
+import { finiteXZ } from '../core/math.js';
 
 export const WORLD_SITE_PAYLOAD_CAPTURE_EPSILON = 0.25;
 
@@ -388,7 +389,7 @@ export function captureWorldSitePayloadState({
       ? durable.remainingPool : null;
     const poolChanged = sawContents
       && (!stored || !sameCommodityPool(stored, mergedPool));
-    if (!live || !finitePoint(live.pos) || !finitePoint(live.vel)) {
+    if (!live || !finiteXZ(live.pos) || !finiteXZ(live.vel)) {
       if (!poolChanged) continue;
       writablePayload(payload.id, durable).remainingPool = mergedPool;
       changed = true;
@@ -521,7 +522,7 @@ function rebindWorldSiteEntityReferences(state, siteId, tracked) {
     if (reference.kind !== 'player-target') {
       reference.holder.targetWorldRecordId = reference.worldRecordId;
     }
-    if (reference.pointKey && finitePoint(replacement.pos)) {
+    if (reference.pointKey && finiteXZ(replacement.pos)) {
       reference.holder[reference.pointKey] = { x: replacement.pos.x, z: replacement.pos.z };
     }
     if (replacement.id !== reference.priorEntityId) rebound += 1;
@@ -751,7 +752,7 @@ function staticProxyNeedsReplacement(entity, wanted, componentAdmitted, manifest
     && body.mass === canonical.mass && body.radius === canonical.radius
     && body.inertiaY === canonical.inertiaY && body.material === canonical.material
     && JSON.stringify(body.collisionProxyManifest || null) === JSON.stringify(canonical.collisionProxyManifest || null);
-  return !finitePoint(entity.pos)
+  return !finiteXZ(entity.pos)
     || entity.pos.x !== wanted.pos.x
     || entity.pos.z !== wanted.pos.z
     || entity.radius !== wanted.radius
@@ -795,10 +796,6 @@ function stableEntityId(entity) {
   return Number.isFinite(id) ? id : Number.MAX_SAFE_INTEGER;
 }
 
-function finitePoint(value) {
-  return !!value && Number.isFinite(value.x) && Number.isFinite(value.z);
-}
-
 function sameCommodityPool(a, b) {
   const aKeys = Object.keys(a), bKeys = Object.keys(b);
   if (aKeys.length !== bKeys.length) return false;
@@ -810,7 +807,7 @@ function sameCommodityPool(a, b) {
 
 function sameMotion(a, b, epsilon = 0) {
   const tolerance = Math.max(0, Number(epsilon) || 0);
-  return finitePoint(a && a.pos) && finitePoint(a && a.vel)
+  return finiteXZ(a && a.pos) && finiteXZ(a && a.vel)
     && Math.abs(a.pos.x - b.pos.x) <= tolerance
     && Math.abs(a.pos.z - b.pos.z) <= tolerance
     && Math.abs(a.vel.x - b.vel.x) <= tolerance
@@ -831,7 +828,7 @@ function wholeUnits(value) {
 const LOT_LINEAGE_CAP = 4;
 
 function copyPoint(point) {
-  return finitePoint(point) ? { x: point.x, z: point.z } : null;
+  return finiteXZ(point) ? { x: point.x, z: point.z } : null;
 }
 
 function receiverSentence({ reason, successCredit, acceptedQty, remainderQty, commodityId }) {

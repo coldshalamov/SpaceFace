@@ -7,9 +7,9 @@
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { arcD, polar } from './svg.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'sf-orrery-market';
-const f = (n) => Math.round(n * 100) / 100;
 
 // The dial: 270 degrees open at the foot, a tick every 5 degrees (majors every 45), the fill as a
 // unit-length dash, the Hand (a bead on a short needle) turning about the centre to the amount.
@@ -34,7 +34,7 @@ function qdialTickPaths() {
     const len = isMajor ? 7 : 3;
     const [x0, y0] = polar(c, c, r + 5, a);
     const [x1, y1] = polar(c, c, r + 5 + len, a);
-    (isMajor ? major : minor).push(`M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)}`);
+    (isMajor ? major : minor).push(`M ${round2(x0)} ${round2(y0)} L ${round2(x1)} ${round2(y1)}`);
   }
   return { minor: minor.join(' '), major: major.join(' ') };
 }
@@ -52,13 +52,13 @@ export function qtyDialSvg({ qty = 0, limit = 0 } = {}) {
     + `<path class="orr-qdial__track" d="${d}"/>`
     + `<path class="orr-qdial__ticks-min" d="${ticks.minor}"/>`
     + `<path class="orr-qdial__ticks-maj" d="${ticks.major}"/>`
-    + `<path class="orr-qdial__fillbloom" d="${d}" pathLength="1" stroke-dasharray="${f(v)} 1"/>`
-    + `<path class="orr-qdial__fill" d="${d}" pathLength="1" stroke-dasharray="${f(v)} 1"/>`
-    + `<g class="orr-qdial__hand" style="transform:rotate(${f(from + (to - from) * v)}deg)">`
+    + `<path class="orr-qdial__fillbloom" d="${d}" pathLength="1" stroke-dasharray="${round2(v)} 1"/>`
+    + `<path class="orr-qdial__fill" d="${d}" pathLength="1" stroke-dasharray="${round2(v)} 1"/>`
+    + `<g class="orr-qdial__hand" style="transform:rotate(${round2(from + (to - from) * v)}deg)">`
     + `<path class="orr-qdial__needle" d="M ${c} ${c - r + 7} L ${c} ${c - r - 9}"/>`
     + `<circle class="orr-qdial__bead" cx="${c}" cy="${c - r}" r="3"/></g>`
-    + `<text class="orr-qdial__end" x="${f(x0)}" y="${f(y0 + 3)}" text-anchor="middle">0</text>`
-    + `<text class="orr-qdial__end orr-qdial__end--max" x="${f(x1)}" y="${f(y1 + 3)}" text-anchor="middle">${lim}</text>`
+    + `<text class="orr-qdial__end" x="${round2(x0)}" y="${round2(y0 + 3)}" text-anchor="middle">0</text>`
+    + `<text class="orr-qdial__end orr-qdial__end--max" x="${round2(x1)}" y="${round2(y1 + 3)}" text-anchor="middle">${lim}</text>`
     + `</svg>`;
 }
 
@@ -70,9 +70,9 @@ export function setQtyDial(root, qty, limit) {
   const fill = svgEl.querySelector('.orr-qdial__fill');
   const bloom = svgEl.querySelector('.orr-qdial__fillbloom');
   const hand = svgEl.querySelector('.orr-qdial__hand');
-  if (fill) fill.style.strokeDasharray = `${f(v)} 1`;
-  if (bloom) bloom.style.strokeDasharray = `${f(v)} 1`;
-  if (hand) hand.style.transform = `rotate(${f(QD.from + (QD.to - QD.from) * v)}deg)`;
+  if (fill) fill.style.strokeDasharray = `${round2(v)} 1`;
+  if (bloom) bloom.style.strokeDasharray = `${round2(v)} 1`;
+  if (hand) hand.style.transform = `rotate(${round2(QD.from + (QD.to - QD.from) * v)}deg)`;
   const max = svgEl.querySelector('.orr-qdial__end--max');
   const lim = String(Math.max(0, Math.floor(Number(limit) || 0)));
   if (max && max.textContent !== lim) max.textContent = lim;

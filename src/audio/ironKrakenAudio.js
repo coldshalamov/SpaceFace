@@ -1,4 +1,5 @@
 import { ironKrakenPresentationFightById } from '../data/ironKrakenPresentation.js';
+import { finiteXZ } from '../core/math.js';
 
 // Score receipts own the timing. This adapter only asks the existing audio owner for a voice.
 // Finite phrases, bounded dedupe, no scheduler, context, gameplay mutation or catch-up playback.
@@ -6,7 +7,6 @@ const SCORES = new Set(['capital_boss_iron_kraken', 'capital_boss_iron_kraken_co
 const ATTACKS = Object.freeze({ arm_rake: 'sfx_kraken_rake', mantle_trawl: 'sfx_kraken_rake', siphon_jet: 'sfx_kraken_jet', ink_ring: 'sfx_kraken_ink' });
 const CHARGE_RATE = Object.freeze({ arm_rake: .95, mantle_trawl: .68, siphon_jet: .78, ink_ring: 1.18 });
 export const IRON_KRAKEN_AUDIO_MEMORY_LIMIT = 64;
-const finitePosition = pos => Number.isFinite(pos?.x) && Number.isFinite(pos?.z);
 
 /** Pure routing. A stale producer receipt cannot restart a removed cast or announce a fake hit. */
 export function resolveIronKrakenAudioCue(state, event, payload) {
@@ -14,7 +14,7 @@ export function resolveIronKrakenAudioCue(state, event, payload) {
   const fight = ironKrakenPresentationFightById(state, payload.fightId);
   if (!fight || fight.encounterId !== payload.encounterId || fight.suspended || fight.terminal) return null;
   const boss = state.entities?.get?.(fight.bossId);
-  if (!boss || boss.alive === false || (Number.isFinite(boss.hull) && boss.hull <= 0) || !finitePosition(boss.pos)) return null;
+  if (!boss || boss.alive === false || (Number.isFinite(boss.hull) && boss.hull <= 0) || !finiteXZ(boss.pos)) return null;
   if (!Object.hasOwn(ATTACKS, payload.beatId)) return null;
   let stage, recipeId, gain, rate = 1, warning = false;
   if (event === 'capitalBoss:telegraph' || event === 'capitalBoss:attack') {

@@ -7,6 +7,7 @@ import {
   assertDynamicBufferOwnerWritable, commitDynamicBufferOwner, markDynamicBufferItems,
   registerDynamicBufferOwner, unregisterDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
+import { finite } from '../../core/math.js';
 
 // These are different material constructions, not palettes on the same radial blast.
 export const RUPTURE_FAMILY = Object.freeze({ mineral: 0, armor: 1, reactor: 2, fuel: 3 });
@@ -14,7 +15,6 @@ const HANDLED_PHASES = new Set([
   'ignition', 'contact-compression', 'terrain-spall', 'collision-shear', 'kinetic-tear',
   'internal', 'internal-secondary', 'breakup', 'rupture', 'pressure', 'residue',
 ]);
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 
 export function explosionRuptureFamily(entry) {
   if (entry.materialId === 'fuel' || entry.cause === 'fuel') return 'fuel';

@@ -4,12 +4,12 @@
  */
 import { ECONOMY_BALANCE as B } from '../data/economyDerived.js';
 import { recoverStock, finite, clamp } from './economyMath.js';
+import { jsonClone } from '../core/jsonTree.js';
 const C = B.resource;
 const validKey = (key) => typeof key === 'string' && key.length > 0 && key.length <= 160
   && !['__proto__', 'constructor', 'prototype'].includes(key);
 const validSeq = (seq) => Number.isSafeInteger(seq) && seq > 0;
 const held = (pool) => Object.values(pool.leases).reduce((sum, lease) => sum + lease.workS, 0);
-const copy = (value) => JSON.parse(JSON.stringify(value));
 
 function newPool(now) {
   return { availableWorkS: C.capacityWorkS, updatedAt: now, highWater: 0, leases: {} };
@@ -54,7 +54,7 @@ export function resourceIntent(state, action, request, {maxTier=0} = {}) {
     if (active.leases[id]) {
       const prior = active.leases[id];
       return prior.commodityId === request.commodityId && prior.requestedQty === request.qty
-        ? {ok:true,duplicate:true,...copy(prior)} : reject('sequence_conflict');
+        ? {ok:true,duplicate:true,...jsonClone(prior)} : reject('sequence_conflict');
     }
     if (request.seq <= active.highWater) return reject('stale_sequence');
     if (Object.keys(active.leases).length >= C.maxLeasesPerSector) return reject('lease_capacity');
@@ -67,7 +67,7 @@ export function resourceIntent(state, action, request, {maxTier=0} = {}) {
     active.availableWorkS = Math.max(0,active.availableWorkS-workS);
     active.highWater = request.seq;
     active.leases[id] = lease;
-    return {ok:true,duplicate:false,...copy(lease)};
+    return {ok:true,duplicate:false,...jsonClone(lease)};
   }
   if (!pool) return reject('no_pool');
   const lease = typeof request.leaseId === 'string' && Object.hasOwn(pool.leases,request.leaseId)
@@ -82,7 +82,7 @@ export function resourceIntent(state, action, request, {maxTier=0} = {}) {
 }
 
 /** Read-only snapshot. This does not tick budgets or mint resources on save. */
-export function serializeResourceWork(bag) { return copy(bag || {}); }
+export function serializeResourceWork(bag) { return jsonClone(bag || {}); }
 
 /** Bound hostile/old saves; only caller-supplied canonical sector IDs survive. */
 export function restoreResourceWork(data, sectorIds) {

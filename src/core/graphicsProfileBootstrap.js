@@ -10,6 +10,7 @@ import { migrateSettings } from '../save/settingsMigrations.js';
 import { playerProfile } from '../save/store/playerProfile.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
+import { isPlainObject } from './jsonTree.js';
 
 export const PROFILE_SETTINGS_KEY = STORAGE_KEYS.profileKey;
 export const MASSLINE_BINDING_PROFILE_SPACE = 'space-v1';
@@ -325,10 +326,6 @@ function clonePlain(value) {
     if (cloned !== undefined) out[key] = cloned;
   }
   return out;
-}
-
-function isPlainObject(value) {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function isUnsafeKey(key) {

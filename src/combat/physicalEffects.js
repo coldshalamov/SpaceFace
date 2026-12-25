@@ -7,6 +7,7 @@ import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
   asteroidFieldCollisionRadiusBound, physicalBodyCollisionRadius } from '../world/asteroidField.js';
 import { routeRecoilThroughWinchBrace } from './attachments.js';
 import { hasBlockingPanels, blastOccluded } from './pylonShieldQuery.js';
+import { numberOr } from '../core/math.js';
 
 // Recoil provenances whose along-line component a taut winch brace (build_map §30.1 RW-01)
 // converts into line load instead of hull velocity. Every other impulse kind is untouched.
@@ -22,7 +23,6 @@ function runtime(state) {
   if (rt.tick !== tick) { rt.tick = tick; rt.promoted = 0; }
   return rt;
 }
-const finite = v => Number.isFinite(Number(v)) ? Number(v) : 0;
 function eligible(entity, includeAnchored = true) {
   if (!entity || entity.alive === false || !entity.pos || entity.physicsBody === false || (entity.type === 'fx' && !isPhysicalMissionBody(entity))) return false;
   if (entity.type === 'planet') return false;
@@ -77,7 +77,7 @@ function physicalRecipient(e, options) {
 function admitCandidate(e, cx, cz, radius, options, seen, out) {
   if (!e || e.alive === false || !e.pos || e.id === options.excludeId || seen.has(e.id)) return;
   const reach = radius + (options.collisionRadii === true
-    ? physicalBodyCollisionRadius(e) : Math.max(0, finite(e.radius)));
+    ? physicalBodyCollisionRadius(e) : Math.max(0, numberOr(e.radius)));
   const dx = e.pos.x - cx;
   const dz = e.pos.z - cz;
   if (dx * dx + dz * dz > reach * reach) return;
@@ -158,9 +158,9 @@ export function resolvePhysicalImpulse(entity, impulse, options = {}) {
     scale = spec.mass / PHYSICAL_REFERENCE_MASS * environmentResponse(entity);
   }
   const reference = Number(options.referenceImpulse);
-  const length = Math.hypot(finite(impulse?.x), finite(impulse?.z));
+  const length = Math.hypot(numberOr(impulse?.x), numberOr(impulse?.z));
   if (Number.isFinite(reference) && reference >= 0 && length > 0 && isEnvironmentalBody(entity)) scale *= reference / length;
-  return { x: finite(impulse?.x) * scale, y: 0, z: finite(impulse?.z) * scale };
+  return { x: numberOr(impulse?.x) * scale, y: 0, z: numberOr(impulse?.z) * scale };
 }
 
 export function deliverPhysicalImpulseDetailed(state, entity, impulse, evidence = null, options = {}) {
@@ -223,8 +223,8 @@ export function deliverContinuousImpulseInto(state, entity, impulse, evidence, d
       tag: evidence.tag || evidence.kind || 'physical_effect', tick };
   }
   meta.provenance = provenance;
-  out.x = finite(deliveredImpulse?.x);
-  out.z = finite(deliveredImpulse?.z);
+  out.x = numberOr(deliveredImpulse?.x);
+  out.z = numberOr(deliveredImpulse?.z);
   out.accepted = queuePhysicsImpulse(entity, out, meta, out);
   meta.provenance = undefined;
   return out;
@@ -240,8 +240,8 @@ export function deliverPhysicalAcceleration(state, entity, acceleration, dt, evi
   const coupling = isAnchoredPhysicalBody(entity) ? 0.08
     : options.coupleEnvironment !== false && isEnvironmentalBody(entity) ? environmentResponse(entity) : 1;
   const scale = spec.mass * dt * coupling;
-  return deliverPhysicalImpulse(state, entity, { x: finite(acceleration?.x ?? acceleration?.ax) * scale,
-    z: finite(acceleration?.z ?? acceleration?.az) * scale }, evidence,
+  return deliverPhysicalImpulse(state, entity, { x: numberOr(acceleration?.x ?? acceleration?.ax) * scale,
+    z: numberOr(acceleration?.z ?? acceleration?.az) * scale }, evidence,
   { scaleEnvironment: false, continuous: true, dt, ...options });
 }
 
@@ -253,7 +253,7 @@ const PACK_MAX_SHOVE = 90;
 function strikePack({ center, radius, payload, helpers }) {
   if (!payload || !helpers?.brood || PACK_HEARS_THE_DETONATION.has(payload.kind)) return;
   helpers.brood.strike({ pos: center, radius, edge: 0, cause: 'explosive', ownerId: payload.sourceId,
-    damage: finite(payload.damage), dv: Math.min(PACK_MAX_SHOVE, finite(payload.baseImpulse) / PACK_MASS) });
+    damage: numberOr(payload.damage), dv: Math.min(PACK_MAX_SHOVE, numberOr(payload.baseImpulse) / PACK_MASS) });
 }
 
 // Snapshot the recipients at detonation, not their positions on a later tick. Delayed

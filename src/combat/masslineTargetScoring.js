@@ -32,6 +32,8 @@
 // must never steer massline target choice — pinned by the contract suite.
 
 // Defaults mirror the live tether def (src/data/combatDefs.js: tether_standard.maxLength = 390).
+import { clamp, finiteOr, positive } from '../core/math.js';
+
 const DEFAULT_MAX_RANGE = 390;
 // Rating bands (mirror the release/snap-catch quality tiers).
 const RATING_CLEAN = 0.80;
@@ -218,7 +220,7 @@ const CONTEXT_LABELS = Object.freeze({
  * 'immovable' | 'out') so every ranker explains a refusal the same way.
  */
 export function gateMasslineTarget(player, target, opts = {}) {
-  const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
+  const maxRange = positive(opts.maxRange, DEFAULT_MAX_RANGE);
   const reachAllowance = nonNegativeFinite(opts.reachAllowance, 0);
   const id = target && target.id != null ? target.id : null;
 
@@ -252,8 +254,8 @@ export function gateMasslineTarget(player, target, opts = {}) {
     }
   }
 
-  const dx = finite(target.pos.x, 0) - finite(player.pos.x, 0);
-  const dz = finite(target.pos.z, 0) - finite(player.pos.z, 0);
+  const dx = finiteOr(target.pos.x, 0) - finiteOr(player.pos.x, 0);
+  const dz = finiteOr(target.pos.z, 0) - finiteOr(player.pos.z, 0);
   const distance = Math.hypot(dx, dz);
 
   // Reachability gate: outside latch range (+ optional surface allowance) is not a candidate.
@@ -270,7 +272,7 @@ export function isMassiveAnchor(target) {
   if (!target) return false;
   const anchorType = target.type === 'asteroid' || target.type === 'station'
     || target.data?.masslineAnchor === true;
-  return anchorType && positiveFinite(target.mass, 0) >= MASSIVE_ANCHOR_MIN_MASS;
+  return anchorType && positive(target.mass, 0) >= MASSIVE_ANCHOR_MIN_MASS;
 }
 
 /** A wreck, payload, pickup or flagged salvage body: something you tow rather than orbit. */
@@ -306,10 +308,10 @@ export function createAimField(player, aim, out = null) {
 
   const src = aim || null;
   const scale = src && Number.isFinite(src.scale) && src.scale > 0 ? src.scale : 1;
-  const px = finite(player && player.pos && player.pos.x, 0);
-  const pz = finite(player && player.pos && player.pos.z, 0);
-  const pvx = finite(player && player.vel && player.vel.x, 0);
-  const pvz = finite(player && player.vel && player.vel.z, 0);
+  const px = finiteOr(player && player.pos && player.pos.x, 0);
+  const pz = finiteOr(player && player.pos && player.pos.z, 0);
+  const pvx = finiteOr(player && player.vel && player.vel.x, 0);
+  const pvz = finiteOr(player && player.vel && player.vel.z, 0);
   const shipSpeed = Math.hypot(pvx, pvz);
 
   const hasPoint = !!(src && src.point && Number.isFinite(src.point.x) && Number.isFinite(src.point.z));
@@ -401,8 +403,8 @@ function wingPassLift(field, dx, dz, distance, angleRad, surfaceDist, fastFactor
   if (angleRad <= AIM_CONE_MAX_RAD || angleRad > FLYBY_WING_MAX_RAD) return 0;
   const closeFactor = clamp01(1 - surfaceDist / FLYBY_WING_CLOSE_RANGE);
   if (!(closeFactor > 0)) return 0;
-  const vx = finite(field.shipVelX, 0);
-  const vz = finite(field.shipVelZ, 0);
+  const vx = finiteOr(field.shipVelX, 0);
+  const vz = finiteOr(field.shipVelZ, 0);
   const speed = Math.hypot(vx, vz);
   if (speed > 1e-6) {
     const toX = dx / distance;
@@ -433,11 +435,11 @@ function wingPassLift(field, dx, dz, distance, angleRad, surfaceDist, fastFactor
  * Writes directly into `out` and returns `out`.
  */
 function evaluateAimMetrics(field, player, target, maxRange, out) {
-  const px = finite(player && player.pos && player.pos.x, 0);
-  const pz = finite(player && player.pos && player.pos.z, 0);
-  const tx = finite(target && target.pos && target.pos.x, 0);
-  const tz = finite(target && target.pos && target.pos.z, 0);
-  const radius = Math.max(0, finite(target && target.radius, 0));
+  const px = finiteOr(player && player.pos && player.pos.x, 0);
+  const pz = finiteOr(player && player.pos && player.pos.z, 0);
+  const tx = finiteOr(target && target.pos && target.pos.x, 0);
+  const tz = finiteOr(target && target.pos && target.pos.z, 0);
+  const radius = Math.max(0, finiteOr(target && target.radius, 0));
   const dx = tx - px;
   const dz = tz - pz;
   const distance = Math.hypot(dx, dz);
@@ -662,8 +664,8 @@ function checkPhysicalGate(player, target, maxRange, reachAllowance, ownership, 
       return out;
     }
   }
-  const dx = finite(target.pos.x, 0) - finite(player.pos.x, 0);
-  const dz = finite(target.pos.z, 0) - finite(player.pos.z, 0);
+  const dx = finiteOr(target.pos.x, 0) - finiteOr(player.pos.x, 0);
+  const dz = finiteOr(target.pos.z, 0) - finiteOr(player.pos.z, 0);
   const distance = Math.hypot(dx, dz);
   const reachLimit = maxRange + reachAllowance;
   out.dx = dx;
@@ -679,8 +681,8 @@ function checkPhysicalGate(player, target, maxRange, reachAllowance, ownership, 
 
 /** Surface-distance affinity: 1 touching, 0.5 at NEAR_SCALE of reach, smooth long tail. */
 export function proximityAffinity(distance, radius, maxRange) {
-  const surface = Math.max(0, finite(distance, 0) - Math.max(0, finite(radius, 0)));
-  const scale = Math.max(1, NEAR_SCALE * positiveFinite(maxRange, DEFAULT_MAX_RANGE));
+  const surface = Math.max(0, finiteOr(distance, 0) - Math.max(0, finiteOr(radius, 0)));
+  const scale = Math.max(1, NEAR_SCALE * positive(maxRange, DEFAULT_MAX_RANGE));
   return 1 / (1 + Math.pow(surface / scale, 1.4));
 }
 
@@ -694,7 +696,7 @@ function substanceOf(target) {
   if (target.type === 'ship' || target.type === 'drone' || target.type === 'station' || isTowCandidate(target)) {
     return 1;
   }
-  const mass = positiveFinite(target.mass, 0);
+  const mass = positive(target.mass, 0);
   if (!(mass > 0) || mass >= SUBSTANCE_FULL_MASS) return 1;
   return SUBSTANCE_FLOOR + (1 - SUBSTANCE_FLOOR) * clamp01(mass / SUBSTANCE_FULL_MASS);
 }
@@ -875,7 +877,7 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
   const out = scratch ? scratch.ranked : [];
   out.length = 0;
   if (!Array.isArray(candidates) || !candidates.length) return out;
-  const maxRange = positiveFinite(opts.maxRange, DEFAULT_MAX_RANGE);
+  const maxRange = positive(opts.maxRange, DEFAULT_MAX_RANGE);
   const field = opts.aimField || createAimField(player, opts.aim, _defaultFieldScratch);
   const isHostile = typeof opts.isHostile === 'function' ? opts.isHostile : null;
   const isObstructed = typeof opts.isObstructed === 'function' ? opts.isObstructed : null;
@@ -883,7 +885,7 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
   const reachAllowanceOf = typeof opts.reachAllowanceOf === 'function' ? opts.reachAllowanceOf : null;
   const lineTier = Number.isFinite(opts.lineTier) ? opts.lineTier : null;
   const throwTierOf = typeof opts.throwTierOf === 'function' ? opts.throwTierOf : null;
-  const turnIntent = finite(opts.turnIntent, 0);
+  const turnIntent = finiteOr(opts.turnIntent, 0);
   const omitOutOfCone = opts.omitOutOfCone === true;
   let used = 0;
 
@@ -987,7 +989,7 @@ export function rankMasslineIntent(player, candidates, opts = {}) {
   }
 
   out.sort((a, b) => (b.score - a.score)
-    || (finite(b.reasons.shadowScore, 0) - finite(a.reasons.shadowScore, 0))
+    || (finiteOr(b.reasons.shadowScore, 0) - finiteOr(a.reasons.shadowScore, 0))
     || compareId(a.id, b.id));
   return out;
 }
@@ -1087,7 +1089,7 @@ function selectNow(record, time) {
  */
 export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {}) {
   if (!Array.isArray(ranked) || !ranked.length) return { selected: null, memory: null };
-  const time = finite(now, 0);
+  const time = finiteOr(now, 0);
   const forceId = opts.forceId;
   let firstEligible = null;
   let forced = null;
@@ -1116,7 +1118,7 @@ export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {
       selected: previous,
       memory: {
         selectedId: previous.id,
-        selectedSince: finite(previousMemory.selectedSince, time),
+        selectedSince: finiteOr(previousMemory.selectedSince, time),
         challengerId: null,
         challengerSince: null,
       },
@@ -1136,7 +1138,7 @@ export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {
       selected: previous,
       memory: {
         selectedId: previous.id,
-        selectedSince: finite(previousMemory.selectedSince, time),
+        selectedSince: finiteOr(previousMemory.selectedSince, time),
         challengerId: null,
         challengerSince: null,
       },
@@ -1151,14 +1153,14 @@ export function stabilizeMasslineSelection(ranked, previousMemory, now, opts = {
 
   const sameChallenger = previousMemory.challengerId === best.id;
   const challengerSince = sameChallenger
-    ? finite(previousMemory.challengerSince, time)
+    ? finiteOr(previousMemory.challengerSince, time)
     : time;
   if (time - challengerSince >= effectiveHoldS) return selectNow(best, time);
   return {
     selected: previous,
     memory: {
       selectedId: previous.id,
-      selectedSince: finite(previousMemory.selectedSince, time),
+      selectedSince: finiteOr(previousMemory.selectedSince, time),
       challengerId: best.id,
       challengerSince,
     },
@@ -1185,17 +1187,9 @@ function gated(id, rating, reason) {
   return { id, score: 0, rating, reasons: { gate: reason } };
 }
 
-function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-
 function clamp01(v) { return Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : 0; }
 
 function lerp(a, b, t) { return a + (b - a) * clamp01(t); }
-
-function finite(v, fb) { return Number.isFinite(v) ? v : fb; }
-
-function positiveFinite(v, fb) {
-  return Number.isFinite(v) && v > 0 ? v : fb;
-}
 
 function nonNegativeFinite(v, fb) {
   return Number.isFinite(v) && v >= 0 ? v : fb;

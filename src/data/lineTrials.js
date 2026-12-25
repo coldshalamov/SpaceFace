@@ -13,10 +13,9 @@
 // it is reachable by swinging them. Anchor points sit 240 WU inside the gate
 // on the corner bisector, inside the Pin's 416 WU reach from the racing line.
 import { courseForLevel, practiceContractForLevel, raceLevelById } from './raceLevels.js';
+import { round2 } from '../core/math.js';
 
 const ANCHOR_OFFSET_WU = 240;
-
-const round2 = (v) => Math.round(v * 100) / 100;
 
 function anchorForGate(gates, gateIndex) {
   const gate = gates[gateIndex];

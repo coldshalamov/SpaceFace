@@ -4,6 +4,7 @@ import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { gateApproach } from '../systems/racingGeometry.js';
 
 import { RACING_PERSONALITIES, RACING_DIFFICULTIES } from '../data/aiBehaviours.js';
+import { clampNumber, wrapAngleAtan2 } from '../core/math.js';
 export { RACING_PERSONALITIES, RACING_DIFFICULTIES };
 
 const QUARRY_HOOK_LATCH_WU = 160;
@@ -12,7 +13,6 @@ const QUARRY_HOOK_SEEK_WU = 340;
 // and the rejoin window can never run longer — both on the sim clock the receipt reads.
 const RECOVERY_MIN_COST_S = 2;
 const RECOVERY_MAX_S = 6;
-const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 function quarryHookBody(nearby) {
   for (const body of nearby) {
     if (!body || body.alive === false || !body.pos) continue;
@@ -22,7 +22,6 @@ function quarryHookBody(nearby) {
   }
   return null;
 }
-const angle = x => Math.atan2(Math.sin(x), Math.cos(x));
 const idle = () => ({ moveX: 0, moveZ: 0, turnIntent: 0, brake: true, boost: false, fire: false, assistMode: 'newtonian' });
 
 export function createRacingDriver(personality, difficulty = 'club') {
@@ -40,7 +39,7 @@ export function racingCornerSpeed(gates, index, aperture, profile, personality) 
   const next = gates[index + 1] || gates[1];
   if (!from || !next) return 30;
   const dx = next.x - gate.x, dz = next.z - gate.z, length = Math.hypot(dx, dz) || 1;
-  const turn = Math.acos(clamp((dx * from.nx + dz * from.nz) / length, -1, 1));
+  const turn = Math.acos(clampNumber((dx * from.nx + dz * from.nz) / length, -1, 1));
   if (turn < 0.1) return Number(profile.combatSpeed || profile.maxSpeed) || 180;
   const lateral = Number(profile.strafeAccel || profile.maxAccel) || 60;
   const radius = Math.max(18, aperture * 0.65) / Math.max(0.2, Math.tan(Math.min(2.8, turn) / 2));
@@ -92,7 +91,7 @@ export function racingAnchorIntent(driver, { params, gates, aperture = 80, laneW
     const outGate = gates[(anchor.gateIndex + 1) % gates.length] || gate;
     if (!gate || !from || !outGate) return null;
     const anchorLateral = (anchor.pos.x - gate.x) * -from.nz + (anchor.pos.z - gate.z) * from.nx;
-    const lat = clamp(anchorLateral, -aperture * 0.55, aperture * 0.55);
+    const lat = clampNumber(anchorLateral, -aperture * 0.55, aperture * 0.55);
     // The tether owns the redirect: aim THROUGH the served checkpoint onto its outgoing leg —
     // the hull carries momentum through the apex and the rope converts it, instead of
     // decelerating into a braking point parked in front of the gate.
@@ -105,7 +104,7 @@ export function racingAnchorIntent(driver, { params, gates, aperture = 80, laneW
       // A sharp turn can put the outgoing target sideways of the legal gate even
       // with the anchor bias clamped. Bound the combined aim until it crosses.
       const forward = Math.max(approachLead, outX * from.nx + outZ * from.nz);
-      const lateral = clamp(outZ * from.nx - outX * from.nz + lat, -aperture * 0.55, aperture * 0.55);
+      const lateral = clampNumber(outZ * from.nx - outX * from.nz + lat, -aperture * 0.55, aperture * 0.55);
       return { phase: 'approach',
         x: gate.x + from.nx * forward - from.nz * lateral,
         z: gate.z + from.nz * forward + from.nx * lateral };
@@ -207,7 +206,7 @@ export function racingDriverIntent(driver, { entity, params, gates, nearby = [],
     }
   }
   const laneStep = 42 * Math.max(0, dt);
-  driver.laneWU += clamp(targetLane - driver.laneWU, -laneStep, laneStep);
+  driver.laneWU += clampNumber(targetLane - driver.laneWU, -laneStep, laneStep);
   const top = (Number(profile.combatSpeed || profile.maxSpeed) || 180)
     * RACING_DIFFICULTIES[driver.difficulty] * personality.pace;
   const approachOffset = driver.recovering ? -Math.max(125, radius * 5) : 30;
@@ -229,7 +228,7 @@ export function racingDriverIntent(driver, { entity, params, gates, nearby = [],
     const b = gates[next];
     const legX = b.x - a.x, legZ = b.z - a.z, legLength = Math.hypot(legX, legZ) || 1;
     const ux = legX / legLength, uz = legZ / legLength;
-    const along = clamp(((entity.pos.x - a.x) * ux + (entity.pos.z - a.z) * uz) / legLength, 0, 1);
+    const along = clampNumber(((entity.pos.x - a.x) * ux + (entity.pos.z - a.z) * uz) / legLength, 0, 1);
     const offLine = Math.hypot(entity.pos.x - (a.x + legX * along), entity.pos.z - (a.z + legZ * along));
     const corridorWU = Math.max(30, aperture - 14);
     const legAligned = speed > 8 ? (velocity.x * ux + velocity.z * uz) / speed : 0;
@@ -256,7 +255,7 @@ export function racingDriverIntent(driver, { entity, params, gates, nearby = [],
     // at a modest speed until hull and velocity line up for a short settle.
     const { a, b, legLength, along } = contactLeg;
     const aheadWU = Math.min(160, Math.max(70, speed * 0.9));
-    const t2 = clamp(along + aheadWU / legLength, 0, 1);
+    const t2 = clampNumber(along + aheadWU / legLength, 0, 1);
     if (t2 < 1) {
       const legX = b.x - a.x, legZ = b.z - a.z;
       target.x = a.x + legX * t2; target.z = a.z + legZ * t2;
@@ -276,7 +275,7 @@ export function racingDriverIntent(driver, { entity, params, gates, nearby = [],
     const from2 = gateApproach(gates, anchorCandidate.gateIndex), gate2 = gates[anchorCandidate.gateIndex];
     if (from2 && gate2 && anchorCandidate.gateIndex === next) {
       const anchorLateral = (anchorCandidate.pos.x - gate2.x) * -from2.nz + (anchorCandidate.pos.z - gate2.z) * from2.nx;
-      const lat = clamp(anchorLateral, -aperture * 0.55, aperture * 0.55);
+      const lat = clampNumber(anchorLateral, -aperture * 0.55, aperture * 0.55);
       target.x = gate2.x + from2.nx * approachOffset - from2.nz * lat;
       target.z = gate2.z + from2.nz * approachOffset + from2.nx * lat;
     }
@@ -322,9 +321,9 @@ export function racingDriverIntent(driver, { entity, params, gates, nearby = [],
   const reverse = Number(profile.reverseAccel || profile.maxBrakeAccel) || 78;
   const strafe = Number(profile.strafeAccel || profile.maxAccel) || 68;
   const heading = Math.atan2(dz, dx);
-  const intent = { moveZ: clamp(forward / (forward >= 0 ? main : reverse), -1, 1),
-    moveX: clamp(lateral / strafe, -1, 1),
-    turnIntent: clamp(angle(heading - rot) * 1.8 - (Number(entity.angVel) || 0) * 0.35, -1, 1),
+  const intent = { moveZ: clampNumber(forward / (forward >= 0 ? main : reverse), -1, 1),
+    moveX: clampNumber(lateral / strafe, -1, 1),
+    turnIntent: clampNumber(wrapAngleAtan2(heading - rot) * 1.8 - (Number(entity.angVel) || 0) * 0.35, -1, 1),
     brake: false, boost: false, fire: false, assistMode: 'newtonian' };
   if (anchor) intent.anchor = anchor;
   return intent;

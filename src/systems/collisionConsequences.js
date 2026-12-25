@@ -1,4 +1,4 @@
-import { finite } from '../core/math.js';
+import { finite, clampNumber } from '../core/math.js';
 import { isLagrangeSlingshot } from './lagrangeCrucible.js';
 // PQ-009 / SF-09: contact momentum -> combat and control consequences.
 //
@@ -2302,7 +2302,7 @@ export function playerRamPlateImpact(entity, playerId, tick, provenance, state) 
       };
     }
   }
-  const damageMultiplier = clamp(finite(derived?.ramDamageDealtMult), 0, 4);
+  const damageMultiplier = clampNumber(finite(derived?.ramDamageDealtMult), 0, 4);
   if (!(damageMultiplier > 0)) return null;
   return {
     damageMultiplier,
@@ -2392,6 +2392,3 @@ function nonNegativeFinite(value) {
   return Math.max(0, finite(value));
 }
 
-function clamp(value, lo, hi) {
-  return Math.max(lo, Math.min(hi, value));
-}

@@ -2,6 +2,7 @@ import { SECTORS } from './sectors.js';
 import { FACTION_NAME_BY_ID } from './factions.js';
 import { COMMODITY_NAME_BY_ID } from './commodities.js';
 import { stationShiftAt, barPressureAt } from './worldCalendar.js';
+import { numberOr } from '../core/math.js';
 
 const STATIONS = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, st])));
 const TYPE = Object.freeze({
@@ -206,8 +207,6 @@ export function stationPartRow(state, stationId, partId = 'fuelTank') {
   return row && typeof row === 'object' ? row : null;
 }
 
-const partNum = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-
 /** Shape one hostile/corrupt saved row into the live row, or null when it carries nothing live. */
 export function normalizeStationPartRow(raw, def = STATION_PART_DEFS.fuelTank) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -216,11 +215,11 @@ export function normalizeStationPartRow(raw, def = STATION_PART_DEFS.fuelTank) {
   const state = raw.state === 'repairing' || raw.state === 'destroyed' ? 'repairing'
     : raw.state === 'damaged' ? 'damaged' : null;
   if (!state) return null;
-  const hpMax = Math.max(1, partNum(def && def.hp, 220));
+  const hpMax = Math.max(1, numberOr(def && def.hp, 220));
   // Number(null) is 0, which is finite — a null field must read as absent, never as simTime 0.
   const fin = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
   const row = {
-    hp: Math.min(hpMax, Math.max(0, partNum(raw.hp, state === 'damaged' ? hpMax : 0))),
+    hp: Math.min(hpMax, Math.max(0, numberOr(raw.hp, state === 'damaged' ? hpMax : 0))),
     state,
     destroyedAt: fin(raw.destroyedAt),
     repairUntil: fin(raw.repairUntil),

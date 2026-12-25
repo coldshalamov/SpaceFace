@@ -17,6 +17,7 @@ import { aceById } from '../data/namedAces.js';
 import { marketQuoteValue } from './marketDriverPresenter.js';
 import { findContractRecord } from './entityResolver.js';
 import { WATCHLIST_MAX, cleanPin, pinKindForRef } from '../save/watchlist.js';
+import { numberOr } from '../core/math.js';
 export { WATCHLIST_SCHEMA_VERSION, WATCHLIST_MAX, WATCH_KIND_FOR_TYPE, WATCH_KINDS, pinKindForRef, normalizeWatchlist } from '../save/watchlist.js';
 
 const KIND_WORD = Object.freeze({
@@ -25,10 +26,6 @@ const KIND_WORD = Object.freeze({
   deadline: 'Due',
   standing: 'Standing',
 });
-
-function finite(value, fallback = 0) {
-  return Number.isFinite(Number(value)) ? Number(value) : fallback;
-}
 
 /** Live pin array. Lazily creates state.ui.watchlist — the same lazy-root pattern screenMemory uses. */
 export function watchlistPins(state) {
@@ -64,7 +61,7 @@ export function toggleWatchPin(state, ref, { label = '', stationId = null, targe
     stationId: kind === 'price' ? stationId : null,
     target,
     direction,
-    createdAt: finite(state && state.simTime),
+    createdAt: numberOr(state && state.simTime),
   });
   if (!pin) return { pinned: false, reason: 'unpinnable' };
   if (kind === 'price' && pin.stationId) {
@@ -133,7 +130,7 @@ export function resolveWatchPin(state, pin) {
     const rec = findContractRecord(state, pin.ref.slice(pin.ref.indexOf(':') + 1));
     if (!rec) return { ...base, detail: 'off the board' };
     if (!Number.isFinite(Number(rec.deadline_s))) return { ...base, detail: 'open contract' };
-    const left = Number(rec.deadline_s) - finite(state.simTime);
+    const left = Number(rec.deadline_s) - numberOr(state.simTime);
     if (left <= 0) return { ...base, detail: 'expired', tone: 'foe' };
     return { ...base, detail: `${fmtClock(left)} left`, tone: left < 120 ? 'foe' : 'calm' };
   }

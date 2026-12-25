@@ -1,12 +1,12 @@
 // Presentation-only articulation. Every arm is a fixed-length manufactured chain seated in its
 // hull socket; poses are sampled from simulation time into caller-owned buffers. +Y is mantle
 // up, +X is the optical/prow direction. No Three.js, ambient clock, RNG, or per-frame allocation.
+import { wrapAngleAtan2, finite } from '../core/math.js';
+
 const TAU = Math.PI * 2;
 const EMPTY_POSE = Object.freeze({});
-const wrapPi = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 const smooth = value => { const t = clamp01(value); return t * t * (3 - 2 * t); };
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 // Reduced motion keeps every attack pose but steps between a few held ones: rest, loading, loaded,
 // committed. Full motion passes through untouched.
 const held = (value, still) => still ? Math.round(value * 3) / 3 : value;
@@ -95,7 +95,7 @@ export function sampleIronKrakenArm(arm, pose = EMPTY_POSE, points, pointOffset 
     ? 2 * smooth(held(clamp01(pose.rakeProgress), still)) - 1 : -.5;
   const yaw = angle + (quiet * .025 * Math.sin(time * .83 + phase)
     + .20 * rake * activeSweep) * (1 - jet)
-    + wrapPi(angle - Math.PI) * trawlWeight * .4;
+    + wrapAngleAtan2(angle - Math.PI) * trawlWeight * .4;
   const coilTurns = (6.22 + .20 * Math.sin(index) + curl * .32 + inkCurl * .36)
     * (1 - trawlWeight * .5);
   const ventRelax = 1 - mantle * .72;

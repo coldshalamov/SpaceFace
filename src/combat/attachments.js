@@ -16,6 +16,7 @@ import {
 } from '../data/swarmRanks.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { trainingWheelsHold } from '../onboarding/trainingWheels.js';
+import { finite } from '../core/math.js';
 
 const STANDARD_TETHER_STRENGTH_REVISION = 2;
 const STANDARD_TETHER_PAYOUT_REVISION = 1;
@@ -197,8 +198,8 @@ export function routeRecoilThroughWinchBrace(state, hullId, impulse) {
 // braced recoil, a blade cut. It is graded on the same envelope as tension (WINCH_BRACE.snapLoad
 // is its rating), can part any line after the warning, and bleeds at decayPerTick.
 function addStoredLineLoad(attachment, load) {
-  if (!attachment || !(load > 0)) return finiteOrZero(attachment && attachment.braceLoadN);
-  attachment.braceLoadN = Math.min(WINCH_BRACE.snapLoad * 2, finiteOrZero(attachment.braceLoadN) + load);
+  if (!attachment || !(load > 0)) return finite(attachment && attachment.braceLoadN);
+  attachment.braceLoadN = Math.min(WINCH_BRACE.snapLoad * 2, finite(attachment.braceLoadN) + load);
   return attachment.braceLoadN;
 }
 
@@ -250,7 +251,7 @@ export function effectiveTetherMaxLength(def, owner, state = null) {
 // Aim grace belongs to the catch, never to the paid-out length of the joint.
 // The scorer, candidate collection and the submitted picture measure the same surface.
 export function latchReachAllowance(target, maxLength) {
-  return Math.max(0, finiteOrZero(target?.radius)) + maxLength * INPUT_WINDOWS.rangeMarginFrac;
+  return Math.max(0, finite(target?.radius)) + maxLength * INPUT_WINDOWS.rangeMarginFrac;
 }
 
 export function withinLatchReach(from, to, target, maxLength) {
@@ -754,9 +755,9 @@ export function createAttachmentService(context) {
     attachment.brokenTick = state.tick;
     attachment.breakReason = reason;
     if (telemetry) {
-      attachment.lastTension = finiteOrZero(telemetry.tension);
-      attachment.lastImpulse = finiteOrZero(telemetry.impulse);
-      attachment.lastYank = Math.abs(finiteOrZero(telemetry.yank));
+      attachment.lastTension = finite(telemetry.tension);
+      attachment.lastImpulse = finite(telemetry.impulse);
+      attachment.lastYank = Math.abs(finite(telemetry.yank));
     }
     const def = catalog.attachments.get(attachment.defId);
     appendCombatTrace(state.combat, state.tick, 'attachment.broken', {
@@ -1159,9 +1160,9 @@ export function createAttachmentService(context) {
         }
         tickTelemetry.set(attachment.id, telemetry);
       }
-      attachment.lastTension = finiteOrZero(telemetry.tension);
-      attachment.lastImpulse = finiteOrZero(telemetry.impulse);
-      attachment.lastYank = Math.abs(finiteOrZero(telemetry.yank));
+      attachment.lastTension = finite(telemetry.tension);
+      attachment.lastImpulse = finite(telemetry.impulse);
+      attachment.lastYank = Math.abs(finite(telemetry.yank));
       attachment.physicsSpringState = telemetry.springState && typeof telemetry.springState === 'object'
         ? { ...telemetry.springState }
         : null;
@@ -1201,7 +1202,7 @@ export function createAttachmentService(context) {
         tension: attachment.lastTension,
         ratedTension,
         tensionCanBreak: automaticBreak && pastCreationGrace,
-        storedLoad: finiteOrZero(attachment.braceLoadN),
+        storedLoad: finite(attachment.braceLoadN),
         storedRating: WINCH_BRACE.snapLoad,
         graceTicks: timing.graceTicks,
         catastrophicRatio: timing.catastrophicRatio,
@@ -1293,7 +1294,7 @@ export function createAttachmentService(context) {
   function addStoredLoad(attachmentOrId, fraction) {
     const attachment = typeof attachmentOrId === 'string' ? get(attachmentOrId) : attachmentOrId;
     if (!attachment || attachment.state !== 'active') return 0;
-    const load = Math.max(0, finiteOrZero(fraction)) * WINCH_BRACE.snapLoad;
+    const load = Math.max(0, finite(fraction)) * WINCH_BRACE.snapLoad;
     return addStoredLineLoad(attachment, load) / WINCH_BRACE.snapLoad;
   }
 
@@ -1584,10 +1585,6 @@ function pruneBrokenAttachmentHistory(byId) {
   const remove = broken.length - BROKEN_ATTACHMENT_HISTORY_LIMIT;
   for (let i = 0; i < remove; i++) delete byId[broken[i].id];
   return true;
-}
-
-function finiteOrZero(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 /**

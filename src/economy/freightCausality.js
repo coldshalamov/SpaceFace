@@ -13,6 +13,7 @@
 // Determinism: hash32 + mulberry32 only. No Math.random, no Date/wall-clock, no DOM.
 
 import { hash32, mulberry32 } from '../core/rng.js';
+import { clamp } from '../core/math.js';
 
 export const FREIGHT_SCHEMA_ID = 'spaceface.freightCausality.v1';
 export const FREIGHT_SCHEMA_VERSION = 1;
@@ -73,8 +74,6 @@ const ROLE_CAPACITY = Object.freeze({
   pirate: 0,
   rescue: 0,
 });
-
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 // ── identity ────────────────────────────────────────────────────────────────────────────────
 

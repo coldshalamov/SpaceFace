@@ -4,10 +4,7 @@
 // accept, and where the next lit lamp stands on the old lane path.
 
 import { LAMPLIGHTER } from '../data/lamplighter.js';
-
-function finiteXZ(v) {
-  return Number.isFinite(v && v.x) && Number.isFinite(v && v.z);
-}
+import { finiteXZ } from '../core/math.js';
 
 /** Dead-buoy i's drift spot: a deterministic bearing out from the post — the dead
  *  stock is authored scatter, not rng, so the rim is the same rim on every visit. */

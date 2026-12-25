@@ -6,6 +6,7 @@
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_OWNER_SETTLED = 'jobs13:secondOwner:settled';
 
@@ -20,10 +21,6 @@ export const J13_OWNER_TUNING = Object.freeze({
   boughtPayCr: 1400,
   snatchedPayCr: 1600,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const jobSecondOwnerHull = {
   modes: ['flight'],
@@ -73,7 +70,7 @@ export const jobSecondOwnerHull = {
 
     if (!this._spawned) {
       if (state.world.skerPilotOwesYou === true || state.world.owesVaneFavor === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const hull = this.helpers.spawnEntity({
@@ -97,7 +94,7 @@ export const jobSecondOwnerHull = {
     if (!hull || hull.alive === false || !hull.pos) return;
     if (!hull.vel) hull.vel = { x: 0, z: 0 };
 
-    holdPlantOffer(this, 'secondOwner', dist(player.pos, hull.pos) <= T.callRadiusWu, {
+    holdPlantOffer(this, 'secondOwner', distXZDefaulted(player.pos, hull.pos) <= T.callRadiusWu, {
       sender: 'TINKER ZELL', headline: 'HALF A SHIP', detail: 'Its pilot wants the parts back.',
       choices: [{ id: 'buyParts', label: `BUY THE PARTS · ${T.buyCostCr} CR` }, { id: 'leave', label: 'LEAVE THEM', cancel: true }],
     });
@@ -119,7 +116,7 @@ export const jobSecondOwnerHull = {
     hull.pos.z += hull.vel.z * dt;
 
     // Snatched off the Line and towed out past the Door.
-    if (dist(hull.pos, T.anchor) >= T.snatchWu) {
+    if (distXZDefaulted(hull.pos, T.anchor) >= T.snatchWu) {
       this._done = true;
       holdPlantOffer(this, 'secondOwner', false);
       state.world.owesVaneFavor = true;

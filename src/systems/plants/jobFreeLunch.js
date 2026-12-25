@@ -7,6 +7,7 @@
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_LUNCH_SERVED = 'jobs13:freeLunch:served';
 
@@ -25,10 +26,6 @@ export const J13_LUNCH_TUNING = Object.freeze({
   trainSpeedWuS: 34,
   pullFreeSeparationWu: 75,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const jobFreeLunch = {
   modes: ['flight'],
@@ -94,7 +91,7 @@ export const jobFreeLunch = {
 
     if (!this._spawned) {
       if (state.world.anselDishChalked === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       // The moving string: two freight cars with Ansel's crate riding third behind them.
@@ -139,11 +136,11 @@ export const jobFreeLunch = {
     // Bump the siding switch the physical way.
     if (!this._stopped) {
       const sw = this._switchId != null && state.entities.get(this._switchId);
-      holdPlantOffer(this, 'freeLunch', !!(sw && sw.pos) && dist(player.pos, sw.pos) <= T.switchCallRadiusWu, {
+      holdPlantOffer(this, 'freeLunch', !!(sw && sw.pos) && distXZDefaulted(player.pos, sw.pos) <= T.switchCallRadiusWu, {
         sender: 'PITBORN SIDING', headline: 'STOP THE STRING?', detail: "Ansel's crate rides third.",
         choices: [{ id: 'useSiding', label: `THROW THE SIDING · ${T.sidingFeeCr} CR` }, { id: 'leave', label: 'LET IT ROLL', cancel: true }],
       });
-      if (sw && sw.pos && dist(player.pos, sw.pos) <= T.switchBumpRadiusWu) {
+      if (sw && sw.pos && distXZDefaulted(player.pos, sw.pos) <= T.switchBumpRadiusWu) {
         const playerSpeed = Math.hypot(player.vel ? player.vel.x || 0 : 0, player.vel ? player.vel.z || 0 : 0);
         if (playerSpeed >= 8) this._useSiding();
       }
@@ -193,7 +190,7 @@ export const jobFreeLunch = {
       crate.pos.z += crate.vel.z * dt;
     }
 
-    if (this._pulledFree && dist(crate.pos, T.shutter) <= T.shutterRadiusWu) {
+    if (this._pulledFree && distXZDefaulted(crate.pos, T.shutter) <= T.shutterRadiusWu) {
       this._serve(state, this._stopped ? 'siding' : 'pulled_live');
     }
   },

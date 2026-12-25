@@ -9,12 +9,11 @@ import { installSalvageTenderSaveAdapter } from './saveAdapter.js';
 import { getSalvageTenderReadModel } from './readModel.js';
 import { openingQuiet } from '../../onboarding/openingQuiet.js';
 import { playerInHostileFight } from '../../systems/playerFight.js';
+import { distXZOrInfinity, finite } from '../../core/math.js';
 
 const owners = new WeakMap();
-const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
 const speed = e => Math.hypot(e?.vel?.x || 0, e?.vel?.z || 0);
 const fail = reason => ({ ok: false, reason });
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const commodityName = id => ({ cmdty_scrap_metal: 'scrap metal', cmdty_salvage_electronics: 'salvage electronics', cmdty_fuel_cells: 'fuel cells' })[id] || id;
 const partsLabel = cost => Object.entries(cost.items).map(([id, n]) => `${n} ${commodityName(id)}`).join(' + ');
 const availableLabel = quote => `Available unsealed: ${quote.items.map(i => `${i.available}/${i.qty} ${commodityName(i.id)}`).join(' · ')}. Credits: ${quote.balance}/${quote.credits}.`;
@@ -79,13 +78,13 @@ export const salvageTender = {
   _eligible() { return isBlackFlagAdventure(this.state) && this.state.mode === 'flight' && !this._restoring && !openingQuiet(this.state); },
   _sameSector() { return this.state.world?.currentSectorId === this._row.physical?.sectorId; },
   _near(range = C.offerRange) {
-    return this._sameSector() && distance(this._player()?.pos, this.physical.find(this._row)?.pos) <= range;
+    return this._sameSector() && distXZOrInfinity(this._player()?.pos, this.physical.find(this._row)?.pos) <= range;
   },
   _serviceGate({ allowDisabled = false } = {}) {
     const body = this.physical.find(this._row), player = this._player();
     if (!this._eligible() || !player || this.state.ui?.docked) return fail('Services need a live ship in flight.');
     if (!this._row.owned) return fail('Recover and claim Morrowlight first.');
-    if (!this._sameSector() || !body || distance(player.pos, body.pos) > C.serviceRange) return fail('Come within 100 m of Morrowlight.');
+    if (!this._sameSector() || !body || distXZOrInfinity(player.pos, body.pos) > C.serviceRange) return fail('Come within 100 m of Morrowlight.');
     if (!this.physical.nativeReady(body) || !this.physical.nativeReady(player)) return fail('Waiting for the physical berth to reconnect.');
     if (this._row.physical.mode !== 'secured') return fail('Secure Morrowlight before using the workshop.');
     if (!allowDisabled && (this._row.physical.disabled || body.hull < C.serviceHullFloor)) return fail('Morrowlight needs a hull patch before its machinery can work.');
@@ -120,7 +119,7 @@ export const salvageTender = {
   _discoveryAnchor() {
     const player = this._player();
     if (!player) return null;
-    const station = (this.state.entityList || []).find(e => e?.alive && e.type === 'station' && distance(e.pos, player.pos) < 1200);
+    const station = (this.state.entityList || []).find(e => e?.alive && e.type === 'station' && distXZOrInfinity(e.pos, player.pos) < 1200);
     if (!station) return null;
     const ring = Math.max(100, finite(station.radius, 100)) + 260;
     for (const angle of [0.6, 1.8, 3.0, 4.2, 5.4]) {
@@ -132,12 +131,12 @@ export const salvageTender = {
   _clearRecoveryCorridor(point) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return false;
     const pilot = this._player();
-    if (distance(pilot?.pos, point) < (pilot?.radius || 0) + TENDER_PHYSICAL.radius + 15) return false;
+    if (distXZOrInfinity(pilot?.pos, point) < (pilot?.radius || 0) + TENDER_PHYSICAL.radius + 15) return false;
     // Director anchors are zone centers, not collision-cleared spawn sites. Test
     // the complete 110 m rescue corridor before publishing the original body.
     return !(this.state.entityList || []).some(e => e?.alive && e !== pilot && e.collides !== false && e.pos
       && (e.physicsBody || ['station', 'asteroid', 'ship', 'payload', 'wreck', 'prop'].includes(e.type))
-      && distance(e.pos, { x: Math.max(point.x, Math.min(point.x + 110, e.pos.x)), z: point.z })
+      && distXZOrInfinity(e.pos, { x: Math.max(point.x, Math.min(point.x + 110, e.pos.x)), z: point.z })
         < Math.max(e.radius || 0, e.data?.collisionRadius || 0) + TENDER_PHYSICAL.radius + 45);
   },
   _encounterAnchor(origin) {
@@ -162,7 +161,7 @@ export const salvageTender = {
     if (!row.discovered) return;
     this.physical.ensure(row); this.physical.spawnRecovery(row, null); this.physical.step(dt, row);
     const body = this.physical.find(row), player = this._player();
-    const d = this._sameSector() ? distance(body?.pos, player?.pos) : Infinity;
+    const d = this._sameSector() ? distXZOrInfinity(body?.pos, player?.pos) : Infinity;
     if (row.owned && d > C.departureRange && !row.away) {
       row.away = true; row.everDeparted = true; row.departures++;
       recordTenderHistory(row, this.state.simTime, 'departed', 'The lamp stays behind. Bring something home.');
@@ -205,7 +204,7 @@ export const salvageTender = {
       && (!inside || this._page === 'cargo')) this.inspect('cargo');
     const movingHome = row.owned && row.physical.mode === 'released';
     const ready = (row.rescueAccepted || movingHome)
-      && (!movingHome || distance(body?.pos, row.physical.anchor) >= 25)
+      && (!movingHome || distXZOrInfinity(body?.pos, row.physical.anchor) >= 25)
       && this.physical.canSecure(row).ok;
     // Closing the card lets the pilot fly. The next actual safe stop brings the
     // claim/secure action back without requiring a hidden scan or a range re-entry.
@@ -317,7 +316,7 @@ export const salvageTender = {
       detail = `Match a pod’s speed within 75 m to take supplies${row.owned ? '; empty pods can be repacked' : ''}.`;
       const bodies = this.physical.recoveryBodies(row);
       const nearby = bodies.filter(e => this.physical.canUnload(row, e.id).ok)
-        .sort((a, b) => distance(this._player()?.pos, a.pos) - distance(this._player()?.pos, b.pos) || a.id - b.id)[0];
+        .sort((a, b) => distXZOrInfinity(this._player()?.pos, a.pos) - distXZOrInfinity(this._player()?.pos, b.pos) || a.id - b.id)[0];
       // The pod that yields take-one buttons needs no second row of the deck.
       const crates = row.physical.recovery.filter(r => r.status !== 'lost' && r.manifest.totalQty > 0
         && r.id !== nearby?.data?.worldRecordId);
@@ -392,7 +391,7 @@ export const salvageTender = {
     const home = this.physical.find(this._row);
     if (this._row.physical.rackId) return bodies.find(e => e.data.worldRecordId === this._row.physical.rackId) || null;
     return bodies.filter(e => e.data.cargoManifest?.totalQty > 0)
-      .sort((a, b) => distance(a.pos, home?.pos) - distance(b.pos, home?.pos) || a.id - b.id)[0] || null;
+      .sort((a, b) => distXZOrInfinity(a.pos, home?.pos) - distXZOrInfinity(b.pos, home?.pos) || a.id - b.id)[0] || null;
   },
   _course(destination = 'home', sourceId) {
     const p = this._row.physical;

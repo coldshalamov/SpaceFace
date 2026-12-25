@@ -4,11 +4,11 @@
 import { CERES_WORKFLEET_CONTRACT as C } from '../data/ceresWorkfleet.js';
 import { findActiveAttachment as findActive } from '../combat/attachments.js';
 import { hasPendingCeresWorkfleetAttachments } from '../combat/persistence.js';
+import { wrapAngleAtan2 } from '../core/math.js';
 
 const offers = new WeakMap();
 const steps = new WeakMap();
 const creating = new WeakMap();
-const wrap = n => Math.atan2(Math.sin(n), Math.cos(n));
 const live = (s, e) => e?.alive !== false && e?.hull > 0 && s.entities.get(e.id) === e
   && Number.isSafeInteger(e.occupantGeneration) && e.occupantGeneration > 0;
 const someActive = (service, e, fn) => !!findActive(service, e, fn);
@@ -21,7 +21,7 @@ export function ceresPlayerWinchApproach(cradle, section) {
   const dx = section.pos.x - cradle.pos.x, dz = section.pos.z - cradle.pos.z;
   const x = dx * c + dz * sn, z = -dx * sn + dz * c;
   return Math.abs(x) <= 4 && z >= -170 && z <= 0
-    && Math.abs(wrap(section.rot - (cradle.rot || 0))) <= .025
+    && Math.abs(wrapAngleAtan2(section.rot - (cradle.rot || 0))) <= .025
     && Math.hypot(section.vel.x, section.vel.z) <= .35
     && Math.abs(section.vel.x * c + section.vel.z * sn) <= .03 && Math.abs(section.angVel || 0) <= .002;
 }

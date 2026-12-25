@@ -11,6 +11,7 @@ import { deepFreeze, defineEncounter } from './catalog.js';
 import { VESTA_ORE_WINNOW, vestaWinnowPhase } from '../environmentalMachinery.js';
 import { beginWinnowBatch, trackWinnowThreats, registerWinnowPod, finishWinnowBatch } from '../../world/vestaWinnowRecovery.js';
 import { setEntityDoctrine } from '../../ai/doctrine.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 355;
 export const trigger = deepFreeze({
@@ -42,14 +43,6 @@ const JUMPER_STAGE_WU = 820;        // jumpers inbound up the discharge lane
 const JUMPER_SPEED = 62;
 const SHIFT_DEADLINE_S = 140;
 const SITE_DRIFT_WU = 900;          // relocated anchors this far off the machine abort honest
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 export const runtime = Object.freeze({
   fire(d, live, state) {
@@ -175,7 +168,7 @@ export const runtime = Object.freeze({
     }
 
     if (!loadersAlive) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       finishWinnowBatch(state, live.data.winnowRecoveryBatchId, 'crew_down');
       return d.resolve(live, 'crew_down', { speak: true });
     }
@@ -188,7 +181,7 @@ export const runtime = Object.freeze({
         text: 'Claim\u2019s clear. The throw owes you a pod or two \u2014 take what the cone left.',
         kind: 'encounter',
       });
-      releaseCast(live);
+      releaseSquadToWorld(live);
       finishWinnowBatch(state, live.data.winnowRecoveryBatchId, 'claim_broken');
       return d.resolve(live, 'claim_broken', { speak: true });
     }
@@ -209,14 +202,14 @@ export const runtime = Object.freeze({
       }
       gone += podIds.size - found.size; // despawned/collected pods are gone from the throat
       if (gone >= Math.max(1, Math.ceil(podIds.size * 0.6))) {
-        releaseCast(live);
+        releaseSquadToWorld(live);
         finishWinnowBatch(state, live.data.winnowRecoveryBatchId, 'batch_away');
       return d.resolve(live, 'batch_away', { speak: true });
       }
     }
 
     if (now >= live.deadlineAt) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       finishWinnowBatch(state, live.data.winnowRecoveryBatchId, 'shift_ended');
       return d.resolve(live, 'shift_ended', { speak: false });
     }

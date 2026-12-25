@@ -6,6 +6,7 @@
 // single-writer credits/events, no job required.
 
 import { holdPlantOffer } from './plantOffer.js';
+import { distXZDefaulted } from '../../core/math.js';
 
 export const J13_LATE_COMPLETED = 'jobs13:fiveMinutesLate:completed';
 
@@ -21,10 +22,6 @@ export const J13_LATE_TUNING = Object.freeze({
   soloPayCr: 1100,
   tugCutPayCr: 750,
 });
-
-function dist(a, b) {
-  return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
 
 export const jobFiveMinutesLate = {
   modes: ['flight'],
@@ -75,7 +72,7 @@ export const jobFiveMinutesLate = {
 
     if (!this._spawned) {
       if (state.world.bennyOwesFreeStop === true) return;
-      if (dist(player.pos, T.anchor) > T.activationRadiusWu) return;
+      if (distXZDefaulted(player.pos, T.anchor) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       this._hornAt = now + T.hornAfterS;
@@ -136,7 +133,7 @@ export const jobFiveMinutesLate = {
     }
 
     holdPlantOffer(this, 'lateBus', !this._tugHired && !!(tug && tug.alive !== false && tug.pos)
-      && dist(player.pos, bus.pos) <= T.callRadiusWu, {
+      && distXZDefaulted(player.pos, bus.pos) <= T.callRadiusWu, {
       sender: 'LATE BENNY', headline: 'FORTY LATE FOR SHIFT', detail: `Push it in yourself for ${T.soloPayCr} cr.`,
       choices: [{ id: 'hireTug', label: `FLAG THE TUG · ${T.tugCutPayCr} CR` }, { id: 'leave', label: "I'LL PUSH", cancel: true }],
     });
@@ -164,7 +161,7 @@ export const jobFiveMinutesLate = {
       bus.pos.z += bus.vel.z * dt;
       bus.vel.x *= (1 - 0.2 * dt);
       bus.vel.z *= (1 - 0.2 * dt);
-      if (dist(bus.pos, T.dock) <= T.dockRadiusWu) {
+      if (distXZDefaulted(bus.pos, T.dock) <= T.dockRadiusWu) {
         this._complete(state, 'pushed', T.soloPayCr);
         return;
       }

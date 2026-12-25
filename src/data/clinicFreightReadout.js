@@ -1,12 +1,12 @@
 // Recent clinic knowledge, not a second ledger. All authoritative state is read-only.
 import { SECTORS } from './sectors.js';
 import { COMMODITY_BY_ID as goods } from './commodities.js';
+import { isPlainObject } from '../core/jsonTree.js';
 const NYX = 'station_nyx_march';
 const LEGS = ['station_hyperion_cut', 'station_ceres', 'station_tethys'];
 const stations = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.id, st])));
 const unavailable = 'Nothing on my desk confirms that drop yet. Bring me a receipt and I will read it to you.';
 const number = n => new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(n);
-const object = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const positive = x => Number.isSafeInteger(x) && x > 0 && x <= 1000000;
 const time = (x, now) => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= now;
 function kind(r) {
@@ -17,7 +17,7 @@ function kind(r) {
   return null;
 }
 function provenance(r, k) {
-  if (!object(r) || r.type !== 'cargo_delivery' || typeof r.missionId !== 'string' || !r.missionId
+  if (!isPlainObject(r) || r.type !== 'cargo_delivery' || typeof r.missionId !== 'string' || !r.missionId
     || r.id !== `${r.missionId}:${r.outcome}` || !stations.has(r.destStationId)) return false;
   if (k === 'ordinary') return /^eco_station_nyx_march_(0|[1-9]\d*)_deniable$/.test(r.sourceOfferId)
     && Number.isSafeInteger(Number(r.sourceOfferId.slice('eco_station_nyx_march_'.length, -'_deniable'.length)))
@@ -47,7 +47,7 @@ export function clinicFreightReadout(state) {
   const receiptId = `mission-delivery:${r.missionId}`;
   const committed = state?.economy?.committedIntents?.[`freight:${receiptId}`];
   const f = committed?.receipt;
-  if (!object(f) || f.receiptId !== receiptId || f.stationId !== r.destStationId
+  if (!isPlainObject(f) || f.receiptId !== receiptId || f.stationId !== r.destStationId
     || f.source !== 'mission_delivery' || !positive(f.qty)
     || committed?.result?.ok !== true || committed.result.qty !== f.qty
     || !['cmdty_medical', 'cmdty_food'].includes(f.commodityId)
@@ -57,7 +57,7 @@ export function clinicFreightReadout(state) {
   const commodity = goods.get(f.commodityId)?.name;
   if (typeof commodity !== 'string' || !commodity) return { status: 'unverified', text: unavailable };
   const entry = state?.economy?.markets?.[f.stationId]?.[f.commodityId];
-  const stockKnown = object(entry) && typeof entry.stock === 'number' && Number.isFinite(entry.stock) && entry.stock >= 0;
+  const stockKnown = isPlainObject(entry) && typeof entry.stock === 'number' && Number.isFinite(entry.stock) && entry.stock >= 0;
   const referenceKnown = stockKnown && typeof entry.baseEq === 'number' && Number.isFinite(entry.baseEq) && entry.baseEq > 0;
   let stockText = 'It arrived. I just do not have their shelf count.';
   let inventory = 'unknown';

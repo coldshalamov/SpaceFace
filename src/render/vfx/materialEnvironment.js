@@ -1,11 +1,11 @@
 import { fieldRawAcceleration } from '../../core/fields/fieldKernel.js';
 import { FIELD_MAX_ACCEL } from '../../data/fields.js';
+import { finite } from '../../core/math.js';
 
 // Read-only scene snapshots, never field registration or a second force implementation.
 const environments = new WeakMap();
 const KINDS = ['well', 'repulsor', 'cone', 'sheet'];
 const LIMIT = 8;
-const finite = (v, fallback=0) => Number.isFinite(v) ? v : fallback;
 function createRecord() {
   return {kind:'well',center:{x:0,z:0},dir:{x:1,z:0},radius:0,strength:0,falloff:1.5,
     halfAngleRad:.56,edgeSoftRad:.12,halfWidth:48,innerRadius:0,innerSoft:0,damping:0};

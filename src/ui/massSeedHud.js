@@ -27,6 +27,7 @@ import {
   claimBottomLaneSeat,
   releaseBottomLaneClaim,
 } from './hudLayout.js';
+import { clampNumber } from '../core/math.js';
 
 export const MASS_SEED_HUD_CSS = `
 .sf-mseed-root { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
@@ -74,10 +75,6 @@ function viewportExtent(primary, fallback, dflt) {
   if (typeof window === 'undefined') return dflt;
   const v = window[primary] || (document.documentElement && document.documentElement[fallback]) || dflt;
   return Number.isFinite(v) ? v : dflt;
-}
-
-function clampRange(v, lo, hi) {
-  return Math.max(lo, Math.min(hi, v));
 }
 
 function projectedDirection(dx, dy) {
@@ -146,8 +143,8 @@ export function resolveMassSeedLockCue(projection, options = {}) {
     : projectedDirection(rawX - viewportWidth / 2, rawY - viewportHeight / 2);
   return {
     visible: true,
-    x: worldEdge ? worldEdge.x : clampRange(rawX, margin, viewportWidth - margin),
-    y: worldEdge ? worldEdge.y : clampRange(rawY, margin, viewportHeight - margin),
+    x: worldEdge ? worldEdge.x : clampNumber(rawX, margin, viewportWidth - margin),
+    y: worldEdge ? worldEdge.y : clampNumber(rawY, margin, viewportHeight - margin),
     offscreen: true,
     direction,
     ariaLabel: `Pin lock point offscreen ${direction}`,

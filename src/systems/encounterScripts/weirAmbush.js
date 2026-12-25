@@ -27,6 +27,8 @@ import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doc
 import { customsWeirForSector } from '../../world/customsWeir.js';
 import { SECTOR_GLOBAL_ORIGINS } from '../../data/sectorCoordinates.js';
 import { MINE_TELEGRAPH_CUE, mineCorridorLayout } from '../mines.js';
+import { distXZ, distSqXZ } from '../../core/math.js';
+import { isAlive } from '../../core/entityIndexRead.js';
 
 // ── tuning ────────────────────────────────────────────────────────────────────────────────
 const APPROACH_S = 2;               // hail beat before the offer deck opens
@@ -132,7 +134,6 @@ function releaseActors(live, state) {
 function entOf(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-function alive(e) { return !!e && e.alive !== false; }
 function finitePos(e) {
   return e && e.pos && Number.isFinite(e.pos.x) && Number.isFinite(e.pos.z) ? e.pos : null;
 }
@@ -142,8 +143,6 @@ function speedOf(e) {
   const x = Number(v.x), z = Number(v.z);
   return (Number.isFinite(x) && Number.isFinite(z)) ? Math.hypot(x, z) : NaN;
 }
-function dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
-function dist2(a, b) { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; }
 function offsetOf(anchor, dir, wu) { return { x: anchor.x + dir.x * wu, z: anchor.z + dir.z * wu }; }
 
 /**
@@ -211,7 +210,7 @@ function playerTetheredTo(state, id) {
 function departed(live, player) {
   if (!live.anchor || !finitePos(player)) return false;
   const r = (live.zoneRadius || 400) + LEAVE_PAD_WU;
-  return dist2(player.pos, live.anchor) > r * r;
+  return distSqXZ(player.pos, live.anchor) > r * r;
 }
 
 function recordGens(d, live, state) {
@@ -317,24 +316,24 @@ function fleeSalvors(d, live, afterS) {
 }
 
 function lawfulDeliveryComplete(d, live, state, hulk) {
-  if (!alive(hulk) || !finitePos(hulk)) return false;
+  if (!isAlive(hulk) || !finitePos(hulk)) return false;
   if (playerTetheredTo(state, hulk.id)) return false;
   if (!(speedOf(hulk) < SETTLE_SPEED)) return false;
   // Custody transfers to a living lawful eye: a dead cordon accepts nothing.
   for (const p of membersOf(d, live, state, 'patrol')) {
-    if (dist(hulk.pos, p.pos) <= PATROL_HOLD_WU) return true;
+    if (distXZ(hulk.pos, p.pos) <= PATROL_HOLD_WU) return true;
   }
   return false;
 }
 
 function theftComplete(d, live, state, hulk) {
-  if (!alive(hulk) || !finitePos(hulk)) return false;
+  if (!isAlive(hulk) || !finitePos(hulk)) return false;
   if (playerTetheredTo(state, hulk.id)) return false;
   if (!(speedOf(hulk) < SETTLE_SPEED)) return false;
   if (outboundDisp(live, hulk) < TASK_OUTBOUND_WU) return false;
   // The cordon must not be on top of the lot — a patrol that followed the tow spoils the run.
   for (const p of membersOf(d, live, state, 'patrol')) {
-    if (dist(hulk.pos, p.pos) < PATROL_CLEAR_WU) return false;
+    if (distXZ(hulk.pos, p.pos) < PATROL_CLEAR_WU) return false;
   }
   return true;
 }
@@ -412,7 +411,7 @@ export const weirAmbush = {
     // Binding requires the exact stable slot AND the scene's physical ownership. Never
     // spawn missing cargo/cast, and never adopt an unrelated occupant of an old numeric id.
     for (const ref of saved.actorRefs) {
-      const matches = state.entityList.filter(e => alive(e) && e.type === ref.type
+      const matches = state.entityList.filter(e => isAlive(e) && e.type === ref.type
         && e.data?.persistenceOwner === OWNER && e.data.weirVisitId === saved.encounterId
         && e.data.weirSlot === ref.slot && e.data.stableId === ref.stableId);
       if (matches.length !== 1) continue;
@@ -596,7 +595,7 @@ export const weirAmbush = {
     if (!b || b.settled || live.phase === 'done') return;
     releaseAcquiredActors(live, state);
     const player = d.player();
-    if (!alive(player)) return;
+    if (!isAlive(player)) return;
     const hulk = hulkOf(live, state);
     if (!hulk) return settle(d, live, state, 'weir_hulk_lost');
     if (departed(live, player)) return settle(d, live, state, 'weir_abandoned');
@@ -673,8 +672,8 @@ export const weirAmbush = {
 
     if (live.phase === 'conflict') {
       const lead = memberOf(d, live, state, 'thief');
-      if (!alive(lead)) return settle(d, live, state, b.conflictOutcome || 'weir_refused');
-      if (dist2(player.pos, lead.pos) >= ESCAPE_R * ESCAPE_R) {
+      if (!isAlive(lead)) return settle(d, live, state, b.conflictOutcome || 'weir_refused');
+      if (distSqXZ(player.pos, lead.pos) >= ESCAPE_R * ESCAPE_R) {
         return settle(d, live, state, b.conflictOutcome || 'weir_refused');
       }
     }

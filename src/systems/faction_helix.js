@@ -50,6 +50,7 @@ import { faction as HELIX } from '../data/factions/helix.js';
 import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { queryLane, queryTagged, queryTypes, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+import { distSqXZ } from '../core/math.js';
 
 const FLAG = (HELIX.custom && HELIX.custom.falseFlag) || {};
 const LIEN = (HELIX.custom && HELIX.custom.lienDrone) || {};
@@ -63,7 +64,6 @@ const FACTION_ID = 'faction_helix';
 const TAU = Math.PI * 2;
 
 const frac = (...args) => (hash32(...args) >>> 0) / 4294967296; // deterministic [0,1)
-const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 
 function entityListOf(state) {
   if (Array.isArray(state.entityList)) return state.entityList;
@@ -1011,11 +1011,11 @@ export const factionHelix = {
     // Service proximity + field-desk recall.
     for (const { rec, ent: desk } of live) {
       if (!player || player.alive === false || !player.pos) break;
-      if (dist2(player.pos, desk.pos) <= HELIX_DESKS.serveR * HELIX_DESKS.serveR) {
+      if (distSqXZ(player.pos, desk.pos) <= HELIX_DESKS.serveR * HELIX_DESKS.serveR) {
         this._precedent(state, 'desk_met');
       }
       if (rec.authored !== true) {
-        if (dist2(player.pos, desk.pos) > HELIX_DESKS.leaveR * HELIX_DESKS.leaveR) {
+        if (distSqXZ(player.pos, desk.pos) > HELIX_DESKS.leaveR * HELIX_DESKS.leaveR) {
           rec.awayT += dt;
           if (rec.awayT >= HELIX_DESKS.orphanS) {
             desk.data.helixAudit = false;
@@ -1034,13 +1034,13 @@ export const factionHelix = {
     if (!pos) return null;
     let best = null, bestD2 = HELIX_DESKS.serveR * HELIX_DESKS.serveR;
     for (const { rec, ent: desk } of this._liveDesks(state, hx)) {
-      const d2 = dist2(pos, desk.pos);
+      const d2 = distSqXZ(pos, desk.pos);
       if (d2 <= bestD2) { bestD2 = d2; best = { kind: 'desk', rec, ent: desk, clerkId: rec.clerkId }; }
     }
     for (const row of hx.assessors) {
       const e = this._assessorEnt(state, row);
       if (!e || !e.pos) continue;
-      const d2 = dist2(pos, e.pos);
+      const d2 = distSqXZ(pos, e.pos);
       if (d2 <= bestD2) {
         const rec = hx.desks[row.deskKey];
         bestD2 = d2;
@@ -1117,7 +1117,7 @@ export const factionHelix = {
         }
         const claimable = e.type === 'wreck' || e.type === 'derelict'
           || d.derelict === true || d.salvageClaimable === true;
-        if (claimable && dist2(e.pos, desk.pos) <= HELIX_NOTICES.salvageClaimR ** 2) {
+        if (claimable && distSqXZ(e.pos, desk.pos) <= HELIX_NOTICES.salvageClaimR ** 2) {
           return { kind: 'salvage', wreck: e };
         }
       }
@@ -1135,7 +1135,7 @@ export const factionHelix = {
           if (live) continue;
           sd.helixCollectId = null;
         }
-        if (dist2(e.pos, desk.pos) <= HELIX_NOTICES.collectScanR ** 2) {
+        if (distSqXZ(e.pos, desk.pos) <= HELIX_NOTICES.collectScanR ** 2) {
           return { kind: 'collect', target: e, owedCr: owed };
         }
       }
@@ -1211,7 +1211,7 @@ export const factionHelix = {
       if (n.kind === 'manifest') {
         n.pos.x = desk.pos.x; n.pos.z = desk.pos.z;
         if (player && player.alive !== false && player.pos
-            && dist2(player.pos, desk.pos) <= HELIX_DESKS.serveR ** 2) {
+            && distSqXZ(player.pos, desk.pos) <= HELIX_DESKS.serveR ** 2) {
           const speed = Math.hypot(num(player.vel && player.vel.x), num(player.vel && player.vel.z));
           if (speed <= HELIX_NOTICES.fileSpeedMax) {
             n.dwellT += dt;
@@ -1247,7 +1247,7 @@ export const factionHelix = {
         }
         n.pos.x = w.pos.x; n.pos.z = w.pos.z;
         const reach = HELIX_DESKS.serveR + (Number(desk.radius) || 0);
-        if (dist2(w.pos, desk.pos) <= reach * reach && this._playerHandled(state, w)) {
+        if (distSqXZ(w.pos, desk.pos) <= reach * reach && this._playerHandled(state, w)) {
           if (w.data) w.data.helixNoticeId = null;
           this.helpers.removeEntity && this.helpers.removeEntity(w.id, { reason: 'helix_claim_titled' });
           this._verifyNotice(state, hx, n, 'salvage_titled');

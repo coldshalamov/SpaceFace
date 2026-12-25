@@ -7,12 +7,9 @@ import { isAnonymousMorrowTwin } from '../world/farActorTable.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { sectorResident } from './sectorCast.js';
 import { deferredEnterNow } from '../core/sectorEnterDefer.js';
+import { clampNumber, wrapAngleAtan2, distXZ, finiteXZ } from '../core/math.js';
 
 const TAU = Math.PI * 2;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const wrap = (v) => Math.atan2(Math.sin(v), Math.cos(v));
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const finitePos = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 
 export function morrowEntitySpec(memory = freshMorrowMemory()) {
   return {
@@ -39,7 +36,7 @@ export function advanceMorrowOrbit(track, angle, radius, speed, dt) {
     track.angle = null; track.sweep = 0; track.sign = 0; return false;
   }
   if (track.angle === null) { track.angle = angle; return false; }
-  const delta = wrap(angle - track.angle);
+  const delta = wrapAngleAtan2(angle - track.angle);
   track.angle = angle;
   // Reject teleports and low-cadence jumps rather than mistaking them for a flown arc.
   const maxArc = Math.min(0.3, (speed * dt / Math.max(radius, 1)) * 2.5 + 0.01);
@@ -55,7 +52,7 @@ export function advanceMorrowOrbit(track, angle, radius, speed, dt) {
 
 /** Proposed bounded delta-v along actual momentum; never rotates or overwrites velocity. */
 export function morrowLaunchDelta(velocity) {
-  if (!finitePos(velocity)) return null;
+  if (!finiteXZ(velocity)) return null;
   const speed = Math.hypot(velocity.x, velocity.z);
   if (speed < MORROW.minimumSpeed || speed >= MORROW.maximumSpeed) return null;
   const dv = Math.min(MORROW.deltaSpeed, MORROW.maximumSpeed - speed);
@@ -138,14 +135,14 @@ export function createMorrow() {
     _scan(p) {
       if (this.state.mode !== 'flight' || !(this.state.timeScale > 0) || !this._adventure()) return;
       const player = this._player(), e = this._entity();
-      if (!player?.alive || player.flags?.docked || !e || !finitePos(player.pos)) return;
+      if (!player?.alive || player.flags?.docked || !e || !finiteXZ(player.pos)) return;
       // Scanner-issued pulse only. Duplicate deliveries cannot arm/cancel twice.
       if (!p || p.source !== 'player-scanner' || p.scannerId !== player.id
-        || !Number.isSafeInteger(p.seq) || p.seq < 1 || !finitePos(p.pos)
-        || distance(p.pos, player.pos) > 2 || !Number.isFinite(p.radius) || p.radius <= 0) return;
+        || !Number.isSafeInteger(p.seq) || p.seq < 1 || !finiteXZ(p.pos)
+        || distXZ(p.pos, player.pos) > 2 || !Number.isFinite(p.radius) || p.radius <= 0) return;
       if (this._scanSource === player && p.seq <= this._scanSeq) return;
       this._scanSource = player; this._scanSeq = p.seq;
-      if (distance(e.pos, player.pos) > Math.min(p.radius, MORROW.scanRadius)) return;
+      if (distXZ(e.pos, player.pos) > Math.min(p.radius, MORROW.scanRadius)) return;
       const now = this.state.simTime || 0, m = this.state.morrow;
       if (m.shyUntil > now) { this._say('shy'); return; }
       if (!m.met) {
@@ -189,7 +186,7 @@ export function createMorrow() {
       // One scan at commitment, never each frame. Refuse to knowingly sling into a solid.
       for (const e of this.state.entityList || []) {
         if (!e?.alive || e === player || e.collides === false
-          || !['station', 'asteroid', 'wreck', 'machine', 'ship', 'drone', 'planet'].includes(e.type) || !finitePos(e.pos)) continue;
+          || !['station', 'asteroid', 'wreck', 'machine', 'ship', 'drone', 'planet'].includes(e.type) || !finiteXZ(e.pos)) continue;
         const x = e.pos.x - player.pos.x, z = e.pos.z - player.pos.z;
         const along = x * dirX + z * dirZ;
         if (along > 0 && along < length && Math.abs(x * dirZ - z * dirX) < (e.radius || 1) + (player.radius || 4) + 7) return false;
@@ -227,12 +224,12 @@ export function createMorrow() {
       const now = state.simTime || 0;
       if (now >= this._nextSync) { this._syncEntity(); this._nextSync = now + 2; }
       const e = this._entity(), player = this._player();
-      if (!e || !player?.alive || !finitePos(player.pos) || !finitePos(player.vel)) return;
+      if (!e || !player?.alive || !finiteXZ(player.pos) || !finiteXZ(player.vel)) return;
       if (!this._adventure() || player.flags?.docked) { this._cancel(false); return; }
-      const m = state.morrow, r = distance(e.pos, player.pos);
+      const m = state.morrow, r = distXZ(e.pos, player.pos);
       // Its station-keeping is also physical. Tethering/bombs can move Morrow; no teleport home.
       const dx = MORROW.anchor.x - e.pos.x, dz = MORROW.anchor.z - e.pos.z;
-      const ax = clamp(dx * 0.09 - e.vel.x * 0.65, -5, 5), az = clamp(dz * 0.09 - e.vel.z * 0.65, -5, 5);
+      const ax = clampNumber(dx * 0.09 - e.vel.x * 0.65, -5, 5), az = clampNumber(dz * 0.09 - e.vel.z * 0.65, -5, 5);
       queuePhysicsImpulse(e, { x: ax * MORROW.mass * dt, y: 0, z: az * MORROW.mass * dt });
       while (this._notes.length && this._notes[0].at <= now) this._sound(`sfx_morrow_bell_${this._notes.shift().note}`);
       if (r < MORROW.discoverRadius && !this._discoverySaid) {
@@ -263,7 +260,7 @@ export function createMorrow() {
       } else if (this._phase === 'windup') {
         if (r < MORROW.orbitInner || r > MORROW.orbitOuter || speed < MORROW.minimumSpeed) this._cancel(true);
         else {
-          this._charge = clamp(1 - (this._releaseAt - now) / MORROW.windupSeconds, 0, 1);
+          this._charge = clampNumber(1 - (this._releaseAt - now) / MORROW.windupSeconds, 0, 1);
           if (now >= this._releaseAt) this._launch(player, e);
         }
       } else if (this._phase === 'release') {
@@ -285,7 +282,7 @@ export function createMorrow() {
           m.quietHeard = true; this._poseGesture = 'quiet'; this._poseGestureAt = now;
           this._song(); this._say('quiet', true);
         }
-        if (this._previousRot !== null) this._spin += wrap((player.rot || 0) - this._previousRot);
+        if (this._previousRot !== null) this._spin += wrapAngleAtan2((player.rot || 0) - this._previousRot);
         if (!m.danced && Math.abs(this._spin) > TAU * 1.75) {
           m.danced = true; this._poseGesture = 'dance'; this._poseGestureAt = now;
           this._song(); this._say('dance', true);
@@ -295,7 +292,7 @@ export function createMorrow() {
       const pose = e.data.morrowPose;
       pose.simTime = now; // Renderer authored clock advances through pause; our physical ritual must not.
       pose.phase = this._phase; pose.awake = m.met; pose.charge = this._charge;
-      pose.sweep = clamp(this._orbit.sweep / MORROW.orbitSweep, 0, 1);
+      pose.sweep = clampNumber(this._orbit.sweep / MORROW.orbitSweep, 0, 1);
       pose.gaze = angle; pose.gesture = this._poseGesture; pose.gestureAt = this._poseGestureAt;
       pose.launchAt = this._launchAt; pose.launchYaw = this._launchYaw;
       m.hull = e.hull;

@@ -1,5 +1,6 @@
+import { finiteXZ } from '../core/math.js';
+
 const exactGeneration = (value) => Number.isSafeInteger(value) && value > 0;
-const finitePoint = (value) => Number.isFinite(value?.x) && Number.isFinite(value?.z);
 
 export function isRequiredWeaponOutcome(kind, receipt, playerId) {
   if (playerId == null || receipt?.ownerId !== playerId || !exactGeneration(receipt.ownerGeneration)
@@ -7,8 +8,8 @@ export function isRequiredWeaponOutcome(kind, receipt, playerId) {
       || typeof receipt.weaponId !== 'string' || !receipt.weaponId) return false;
   const beam = receipt.continuous === true && typeof receipt.beamKey === 'string' && receipt.beamKey.length > 0;
   if (kind === 'combat:beamStop') return beam && receipt.phase === 'end';
-  if (kind !== 'combat:fire' || !finitePoint(receipt.origin) || !Number.isFinite(receipt.dir)) return false;
-  if (receipt.continuous === true) return beam && receipt.phase === 'begin' && finitePoint(receipt.to);
+  if (kind !== 'combat:fire' || !finiteXZ(receipt.origin) || !Number.isFinite(receipt.dir)) return false;
+  if (receipt.continuous === true) return beam && receipt.phase === 'begin' && finiteXZ(receipt.to);
   return receipt.deploy !== true || (receipt.deployId != null && exactGeneration(receipt.deployGeneration));
 }
 

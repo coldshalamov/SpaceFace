@@ -17,6 +17,7 @@
 
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
+import { numberOr } from '../../core/math.js';
 
 export const PL_192_MAYBE_EVENT = 'plants:pl192:maybe';
 export const PL_192_BLOODY_EVENT = 'plants:pl192:bloody';
@@ -29,11 +30,6 @@ export const AGAIN_MAYBE_TUNING = Object.freeze({
   blameRadiusWu: 400,          // a death this close to you dirties the exit
   memoryCap: 4,
 });
-
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
 
 export const AGAIN_MAYBE_SALT = hash32('plantsPl192', AGAIN_MAYBE_TUNING.sectorId);
 

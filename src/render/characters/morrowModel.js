@@ -4,10 +4,10 @@
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { MORROW } from '../../data/morrow.js';
+import { clamp01Number } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
-const sat = (x) => Math.max(0, Math.min(1, x));
-const smooth = (x) => { x = sat(x); return x * x * (3 - 2 * x); };
+const smooth = (x) => { x = clamp01Number(x); return x * x * (3 - 2 * x); };
 
 function finishes() {
   const paint = (color) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.3,
@@ -226,7 +226,7 @@ export function buildMorrowVisual(entity = { radius: MORROW.radius, data: {} }) 
     const p=e?.data?.morrowPose || {};
     const t=Number.isFinite(p.simTime)?p.simTime:(Number.isFinite(time)?time:0), reduce=!!a11y.reducedMotion, flash=!!a11y.reducedFlash;
     const awake=p.awake === true, active=p.phase==='armed'||p.phase==='windup';
-    const shy=p.phase==='shy', charge=sat(p.charge||0);
+    const shy=p.phase==='shy', charge=clamp01Number(p.charge||0);
     const drift=reduce?0:Math.sin(t*0.63)*0.075;
     body.position.y=reduce?0:Math.sin(t*0.72)*0.25;
     body.rotation.x=drift*0.20; body.rotation.z=drift*0.24;
@@ -251,12 +251,12 @@ export function buildMorrowVisual(entity = { radius: MORROW.radius, data: {} }) 
     mat.gold.emissiveIntensity=awake?(flash?1.0:1.4+charge*0.5):0.28;
     field.visible=active;
     fieldMat.uniforms.uTime.value=t; fieldMat.uniforms.uQuiet.value=reduce?1:0;
-    fieldMat.uniforms.uEnergy.value=0.25+sat(p.sweep||0)*0.45+charge*(flash?0.2:0.5);
+    fieldMat.uniforms.uEnergy.value=0.25+clamp01Number(p.sweep||0)*0.45+charge*(flash?0.2:0.5);
     fieldMat.uniforms.uPulse.value=charge;
     const launchAge=t-(p.launchAt??-100), live=launchAge>=0&&launchAge<1.3;
     pulse.visible=live;
     if(live) {
-      const progress=sat(launchAge/1.3), radius=18+progress*110;
+      const progress=clamp01Number(launchAge/1.3), radius=18+progress*110;
       pulse.scale.set(radius,1,radius);
       pulse.rotation.y=-(p.launchYaw||0)+(e?.rot||0);
       pulse.position.y=-1;

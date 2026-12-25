@@ -1,6 +1,7 @@
 // Station-board speed jobs reuse the authored gate/crossing owner. They are ordinary campaign
 // missions, not temporary circuit launches; the trip from the berth to the start is unscored.
 import { courseForLevel, raceLevelById } from './raceLevels.js';
+import { round2 } from '../core/math.js';
 
 export const ADVENTURE_SPEED_SOURCE = 'adventureSpeed';
 
@@ -56,7 +57,6 @@ export const ADVENTURE_SPEED_CONTRACTS = Object.freeze([
 ]);
 
 const BY_ID = new Map(ADVENTURE_SPEED_CONTRACTS.map(row => [row.id, row]));
-const round = value => Math.round(value * 100) / 100;
 
 /** Fresh mission payload each time: mutable race/pressure state never leaks back into the catalog. */
 export function adventureSpeedOfferFor(id) {
@@ -73,15 +73,15 @@ export function adventureSpeedOfferFor(id) {
     const distance = Math.hypot(gates[i].x - gates[i - 1].x, gates[i].z - gates[i - 1].z);
     length += distance;
     const budget = distance / row.referenceSpeed + row.gateGraceS;
-    legBudgetsS.push(round(budget));
+    legBudgetsS.push(round2(budget));
     time += budget;
-    gateDeadlinesS.push(round(time));
+    gateDeadlinesS.push(round2(time));
   }
   const params = {
     adventureSpeedId: row.id,
     adventureSpeed: {
       kind: row.kind, initialWindowS: row.initialWindowS, maxBankS: row.maxBankS || 0,
-      legBudgetsS, gateDeadlinesS, totalWindowS: round(time),
+      legBudgetsS, gateDeadlinesS, totalWindowS: round2(time),
       finishSpeedLimit: row.finishSpeedLimit || 0,
       failureReason: row.failureReason, failureText: row.failureText,
     },
@@ -90,7 +90,7 @@ export function adventureSpeedOfferFor(id) {
     levelId: level.id, terrain: level.terrain, courseId: `adventure_${row.id}`, courseName: row.title,
     courseKind: 'sprint', courseRevision: 1, courseSectorId: level.sectorId,
     closedCircuit: false, laps: 1, gates, gateRadiusWU: course.gateRadiusWU,
-    courseLengthWU: round(length), recordS: Math.max(12, Math.round(length / 360)),
+    courseLengthWU: round2(length), recordS: Math.max(12, Math.round(length / 360)),
     bandCapsS: [Math.max(14, Math.round(time * 0.65)), Math.round(time)],
     nextGate: 0, gridHoldS: 0, raceLease: true,
     gridLine: 'Fly to the start marker. Crossing it begins the timed passage.',

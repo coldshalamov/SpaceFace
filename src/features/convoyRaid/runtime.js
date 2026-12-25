@@ -9,13 +9,13 @@ import { createTrain, synchronizeTrain, planTrainStep, severCoupler, damageCoupl
 import { createRaid, advanceRaid, serializeRaid, restoreRaid } from './controller.js';
 import { SWITCHBACK, SWITCHBACK_RECEIPTS } from './catalog.js';
 import { isSurvivalRunLive } from '../../combat/adventureAttackReaders.js';
+import { jsonClone } from '../../core/jsonTree.js';
+import { finite } from '../../core/math.js';
 
 const RUNTIMES = new WeakMap();
 const MAX_COMMANDS = 16;
-const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const point = e => ({ x: finite(e?.pos?.x), z: finite(e?.pos?.z), vx: finite(e?.vel?.x), vz: finite(e?.vel?.z) });
 const live = e => !!e && e.alive !== false && finite(e.hull, 1) > 0;
-const plain = value => JSON.parse(JSON.stringify(value));
 const ownTag = e => e?.data?.convoyRaid;
 const stable = value => typeof value === 'string' && value.length > 0 && value.length <= 120 ? value : null;
 const validRunId = value => typeof value === 'string' && /^[A-Za-z0-9_:-]{1,100}$/.test(value);
@@ -564,11 +564,11 @@ export function createConvoyRaidSystem({ makeShipEntitySpec, makeEnemySpawnSpec 
 export function serializeConvoyRaid(state) {
   const store = storeOf(state), r = store.active;
   return { schemaVersion: 1, offered: store.offered === true, nextOfferAt: finite(store.nextOfferAt),
-    receipts: plain(store.receipts.slice(-8)), active: r ? {
+    receipts: jsonClone(store.receipts.slice(-8)), active: r ? {
       schemaVersion: 1, id: r.id, seed: r.seed, sectorId: r.sectorId, encounterId: r.encounterId,
-      train: serializeTrain(r.train), raid: serializeRaid(r.raid), bindings: plain(r.bindings),
-      escortBindings: plain(r.escortBindings.slice(0, 2)), raiderBindings: plain(r.raiderBindings.slice(0, 2)),
-      receiverBindings: plain(r.receiverBindings), effects: plain(r.effects), lastAttacker: {}, recovery: {}, startedAt: r.startedAt,
+      train: serializeTrain(r.train), raid: serializeRaid(r.raid), bindings: jsonClone(r.bindings),
+      escortBindings: jsonClone(r.escortBindings.slice(0, 2)), raiderBindings: jsonClone(r.raiderBindings.slice(0, 2)),
+      receiverBindings: jsonClone(r.receiverBindings), effects: jsonClone(r.effects), lastAttacker: {}, recovery: {}, startedAt: r.startedAt,
     } : null };
 }
 

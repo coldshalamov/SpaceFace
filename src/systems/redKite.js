@@ -9,9 +9,9 @@ import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { redKitePhysicalBody } from '../data/redKiteBody.js';
 
 import { redKiteOwners as owners, redKitePresentation } from './convoyMotionRead.js';
+import { distXZ } from '../core/math.js';
 export { redKitePresentation };
 const pose = e => ({ x: e.pos.x, z: e.pos.z });
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const ACTIVE = new Set(['countdown', 'race']);
 export const RED_KITE_LAUNCH = Object.freeze({ x: RED_KITE_START.x + 75, z: RED_KITE_START.z });
 
@@ -122,10 +122,10 @@ export const redKite = {
   _scan(p) {
     const player = this._player();
     if (this._restoring || this.state.mode !== 'flight' || !player || p?.source !== 'player-scanner'
-      || p.scannerId !== player.id || !p.pos || distance(p.pos, player.pos) > 2) return;
+      || p.scannerId !== player.id || !p.pos || distXZ(p.pos, player.pos) > 2) return;
     const target = this.state.entities.get(this.state.player.targetId);
     if (!target?.alive || (target !== this._currentCourier() && target !== this._marks.get('poi_red_kite_start'))
-      || distance(player.pos, target.pos) > C.hailRange) return;
+      || distXZ(player.pos, target.pos) > C.hailRange) return;
     this.offer();
   },
   _obstruction(radius = C.gateRadius) {
@@ -136,7 +136,7 @@ export const redKite = {
     const ids = new Set([this.state.playerId, this._currentCourier()?.id].filter(id => id != null));
     return this.state.entityList.some(e => e.alive && e.type === 'ship' && !ids.has(e.id)
       && ids.has(e.data?.combat?.targetId) && e.data?.ai?.passive !== true
-      && distance(e.pos, this._player()?.pos || RED_KITE_START) < 1800);
+      && distXZ(e.pos, this._player()?.pos || RED_KITE_START) < 1800);
   },
   readiness() {
     const player = this._player(), courier = this._currentCourier();
@@ -144,8 +144,8 @@ export const redKite = {
     if (!this._memory.lineUsed) return { ok: false, reason: 'try your MassLine first' };
     if (ACTIVE.has(this._phase)) return { ok: false, reason: 'a relay is already running' };
     if (this._combatActive()) return { ok: false, reason: 'combat in the course' };
-    if (distance(player.pos, RED_KITE_START) > C.startRange || Math.hypot(player.vel.x, player.vel.z) > 12) return { ok: false, reason: 'slow at the timing buoy to start' };
-    if (!this._memory.courierDestroyed && (!courier || distance(courier.pos, RED_KITE_LAUNCH) > C.startRange || Math.hypot(courier.vel.x, courier.vel.z) > 12)) return { ok: false, reason: 'the courier is physically returning to the start' };
+    if (distXZ(player.pos, RED_KITE_START) > C.startRange || Math.hypot(player.vel.x, player.vel.z) > 12) return { ok: false, reason: 'slow at the timing buoy to start' };
+    if (!this._memory.courierDestroyed && (!courier || distXZ(courier.pos, RED_KITE_LAUNCH) > C.startRange || Math.hypot(courier.vel.x, courier.vel.z) > 12)) return { ok: false, reason: 'the courier is physically returning to the start' };
     const radius = Math.min(145, Math.max(C.gateRadius, (player.radius || 1) * 3));
     if (this._obstruction(radius)) return { ok: false, reason: 'a heavy body obstructs the surveyed corridor' };
     return { ok: true, player, courier, radius, hullClass: redKiteClass(player), solo: this._memory.courierDestroyed };
@@ -153,7 +153,7 @@ export const redKite = {
   offer() {
     if (this._restoring || this.state.world?.currentSectorId !== C.sectorId) return false;
     const player = this._player(), selected = this.state.entities.get(this.state.player?.targetId);
-    if (!player || distance(player.pos, selected?.pos || RED_KITE_START) > C.hailRange || ACTIVE.has(this._phase)) return false;
+    if (!player || distXZ(player.pos, selected?.pos || RED_KITE_START) > C.hailRange || ACTIVE.has(this._phase)) return false;
     if (!this._memory.met) { this._memory.met = true; this._say('offer'); }
     const ready = this.readiness();
     this.bus.emit('redKite:offer', { revision: this._revision, canStart: ready.ok, reason: ready.reason || 'READY', solo: this._memory.courierDestroyed,
@@ -226,7 +226,7 @@ export const redKite = {
       }
       const sidewaysSpeed = e.vel.x * -frame.nz + e.vel.z * frame.nx;
       const aligned = Math.cos(e.rot) * frame.nx + Math.sin(e.rot) * frame.nz;
-      if (!run.courierCrossing && distance(e.pos, approach) < 120 && Math.abs(across) < run.radius * .6
+      if (!run.courierCrossing && distXZ(e.pos, approach) < 120 && Math.abs(across) < run.radius * .6
         && Math.abs(sidewaysSpeed) < 8 && aligned > .95 && before < -75)
         run.courierCrossing = true;
       courseBrake = !run.courierCrossing && Math.hypot(e.vel.x, e.vel.z) > 12
@@ -267,7 +267,7 @@ export const redKite = {
       else if (this._combatActive()) this.abort('combat');
       else if (state.tick >= this._nextSafety && this._obstruction(run.radius)) this.abort('obstruction');
       else if (this._phase === 'countdown') {
-        if (distance(player.pos, RED_KITE_START) > C.startRange || Math.hypot(player.vel.x, player.vel.z) > 12) this.abort('left_start_early');
+        if (distXZ(player.pos, RED_KITE_START) > C.startRange || Math.hypot(player.vel.x, player.vel.z) > 12) this.abort('left_start_early');
         else if (state.tick >= run.countdownEnd) {
           this._phase = 'race'; run.startedTick = state.tick; run.previousPlayer = pose(player);
           run.previousCourier = run.courier ? pose(run.courier) : null; this._toast('Clock live — falling corner first. Choose your route.');

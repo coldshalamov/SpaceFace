@@ -1,4 +1,5 @@
 import { resolveSurfaceDescriptor } from './materials/registry.js';
+import { clampNumber } from '../core/math.js';
 // Shared Lacquer & Starlight finishes. Roles cover the fleet; exact material names
 // refine special machinery, markings and light sources. Authored maps remain intact.
 // Response factors are applied once at admission from an immutable baseline, with no
@@ -388,10 +389,10 @@ function applyMaterialFamily(material, familyId) {
   material.userData.sfIndustrialSubstance = substance;
 
   if (Number.isFinite(family.roughness) && base.roughness !== null) {
-    material.roughness = clamp(base.roughness * family.roughness, 0.02, 1);
+    material.roughness = clampNumber(base.roughness * family.roughness, 0.02, 1);
   }
   if (Number.isFinite(family.metalness) && base.metalness !== null) {
-    material.metalness = clamp(base.metalness * family.metalness, 0, 1);
+    material.metalness = clampNumber(base.metalness * family.metalness, 0, 1);
   }
   if (Number.isFinite(family.env) && 'envMapIntensity' in material) {
     material.envMapIntensity = family.env;
@@ -507,6 +508,3 @@ export function restoreAuthoredMaterialResponse(material) {
 export const INDUSTRIAL_MATERIAL_BASE_STAMP = BASE_STAMP;
 export const INDUSTRIAL_MATERIAL_FAMILY_STAMP = FAMILY_STAMP;
 
-function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
-}

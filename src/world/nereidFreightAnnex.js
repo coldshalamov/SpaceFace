@@ -6,6 +6,7 @@ import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { modelTruthPlanarRadius } from '../data/modelTruth.js';
 import { solidDressingPlanFor } from './solidDressing.js';
 import { dropDressingRow } from './dressingTable.js';
+import { finiteXZ, distXZ } from '../core/math.js';
 
 export const NEREID_ANNEX = Object.freeze({
   sectorId: 'sector_nereid_shoal', stationId: 'station_nereid',
@@ -16,8 +17,6 @@ export const NEREID_ANNEX = Object.freeze({
     Object.freeze({ id: 'rack', placeId: 'place_container_rack', x: 1098, z: -180, rot: 0, radius: 16 }),
   ]),
 });
-const finitePos = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const owned = row => row?.data?.nereidFreightAnnex?.receiptId === NEREID_ANNEX.receiptId;
 function segmentDistance(p, a, b) {
   const dx = b.x - a.x, dz = b.z - a.z, d = dx * dx + dz * dz;
@@ -30,9 +29,9 @@ export function nereidAnnexLayout(rec, station, sector) {
   if (!rec || rec.stationId !== NEREID_ANNEX.stationId || rec.sectorId !== NEREID_ANNEX.sectorId
     || !Array.isArray(rec.modules) || !rec.modules.some(m => m?.id === NEREID_ANNEX.moduleId
       && m.receiptId === NEREID_ANNEX.receiptId) || sector?.id !== NEREID_ANNEX.sectorId
-    || station?.alive === false || station?.data?.stationId !== NEREID_ANNEX.stationId || !finitePos(station.pos)) return null;
+    || station?.alive === false || station?.data?.stationId !== NEREID_ANNEX.stationId || !finiteXZ(station.pos)) return null;
   const origin = sectorGlobalOrigin(sector.id);
-  if (!finitePos(origin) || distance(station.pos, { x: origin.x + 960, z: origin.z - 380 }) > 0.01) return null;
+  if (!finiteXZ(origin) || distXZ(station.pos, { x: origin.x + 960, z: origin.z - 380 }) > 0.01) return null;
   return NEREID_ANNEX.parts.map(part => {
     const solid = solidDressingPlanFor(part.placeId, { radius: part.radius });
     return solid ? { ...part, pos: { x: origin.x + part.x, z: origin.z + part.z }, solid } : null;
@@ -65,7 +64,7 @@ export function reconcileNereidFreightAnnex(ctx, rec, station) {
   const existing = rows.filter(r => r.alive !== false && owned(r));
   // Never adopt a foreign object or silently move an existing physical body.
   if (existing.some(r => !layout.some(p => p.id === r.data.nereidFreightAnnex.partId
-    && p.placeId === r.data.placeId && distance(p.pos, r.pos) < 0.01
+    && p.placeId === r.data.placeId && distXZ(p.pos, r.pos) < 0.01
     && r.homeSectorId === NEREID_ANNEX.sectorId))) return false;
   if (new Set(existing.map(r => r.data.nereidFreightAnnex.partId)).size !== existing.length) return false;
   if (existing.length === layout.length) return true;
@@ -73,15 +72,15 @@ export function reconcileNereidFreightAnnex(ctx, rec, station) {
   const obstacles = [...(state.entityList || []), ...rows];
   for (const p of missing) {
     const clearance = p.solid.silhouetteWu + NEREID_ANNEX.margin;
-    if (distance(p.pos, station.pos)
+    if (distXZ(p.pos, station.pos)
       < Math.max(NEREID_ANNEX.apronRadius, Number(station.data.dockRadius) || 0) + clearance) return false;
     const angle = Number(station.data.corridorBearingDeg) * Math.PI / 180;
     if (!Number.isFinite(angle)) return false;
     const mouth = { x: station.pos.x + Math.cos(angle) * 500, z: station.pos.z + Math.sin(angle) * 500 };
     if (segmentDistance(p.pos, station.pos, mouth) < 72 + clearance) return false;
     for (const body of obstacles) {
-      if (body?.alive === false || body?.collides !== true || !finitePos(body.pos) || owned(body)) continue;
-      if (distance(body.pos, p.pos)
+      if (body?.alive === false || body?.collides !== true || !finiteXZ(body.pos) || owned(body)) continue;
+      if (distXZ(body.pos, p.pos)
         < Math.max(Number(body.radius) || 0, modelTruthPlanarRadius(body)) + clearance) return false;
     }
   }

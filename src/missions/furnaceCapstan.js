@@ -6,8 +6,7 @@ import { FURNACE_INTAKE } from '../data/furnace.js';
 import { furnaceReceivingJob, furnaceMiteClearance, furnaceMouthGlobal,
   isFurnaceOwnedLot } from './furnaceWorksite.js';
 import { occupantGenerationOf } from '../core/entity.js';
-
-const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+import { distXZ } from '../core/math.js';
 
 export const FURNACE_CAPSTAN = Object.freeze({
   id: 'furnace_gantry_0',
@@ -115,7 +114,7 @@ function nextWinchPod(state, anchor, pending) {
   for (const lot of pending) {
     const pod = state.entities?.get(lot.entityId);
     if (!pod?.alive || !isFurnaceOwnedLot(pod, state)) continue;
-    const inReach = distance(anchor.pos, pod.pos) <= FURNACE_CAPSTAN.reach;
+    const inReach = distXZ(anchor.pos, pod.pos) <= FURNACE_CAPSTAN.reach;
     const playerHeld = inReach && manualPlayerLine(state, pod);
     const candidate = { slot: lot.slot, pod, inReach, playerHeld };
     if (inReach && !playerHeld) return candidate;
@@ -147,7 +146,7 @@ export function furnaceCapstanRead(state, entity) {
     pending: pending.length, cleared: furnaceMiteClearance(state).length,
     mode: held ? cable.mode : null, winding: held && cable.mode === 'winding', held,
     podId: pod?.id ?? null, podGeneration: pod ? occupantGenerationOf(pod) : null,
-    inReach: held ? distance(entity.pos, pod.pos) <= FURNACE_CAPSTAN.reach : next?.inReach === true,
+    inReach: held ? distXZ(entity.pos, pod.pos) <= FURNACE_CAPSTAN.reach : next?.inReach === true,
     playerHeld: held ? manualPlayerLine(state, pod) : next?.playerHeld === true,
     lineId: held ? cable.linkId : null,
   };
@@ -157,7 +156,7 @@ export function furnaceCapstanRead(state, entity) {
 export function furnaceCapstanAvailability(state, target) {
   const read = furnaceCapstanRead(state, target);
   const player = state?.entities?.get(state.playerId);
-  const gap = player && target ? distance(player.pos, target.pos) : Infinity;
+  const gap = player && target ? distXZ(player.pos, target.pos) : Infinity;
   if (!read || state.mode !== 'flight' || state.ui?.docked || state.player?.flags?.docked
     || !player?.alive
     || state.world?.currentSectorId !== FURNACE_INTAKE.sectorId
@@ -293,7 +292,7 @@ export function stepFurnaceCapstan(owner, dt = 0) {
     record.cable = null;
     return;
   }
-  if (distance(anchor.pos, validPod.pos) > FURNACE_CAPSTAN.reach) {
+  if (distXZ(anchor.pos, validPod.pos) > FURNACE_CAPSTAN.reach) {
     service.cut(line.id, anchor.id, 'furnace_cable_reach');
     record.cable = null;
     owner.bus?.emit('comms:popup', {
@@ -306,7 +305,7 @@ export function stepFurnaceCapstan(owner, dt = 0) {
   const player = state.entities?.get(state.playerId);
   const attended = state.mode === 'flight' && !state.ui?.docked && !state.player?.flags?.docked
     && player?.alive && Number.isFinite(player.pos?.x)
-    && distance(player.pos, anchor.pos) <= FURNACE_CAPSTAN.hailRange;
+    && distXZ(player.pos, anchor.pos) <= FURNACE_CAPSTAN.hailRange;
   if (cable.mode === 'winding' && !attended) cable.mode = 'held';
   if (cable.mode === 'winding' && dt > 0) {
     service.reel(line.id, -FURNACE_CAPSTAN.reelRate * Math.min(dt, 1), FURNACE_CAPSTAN.minLength);

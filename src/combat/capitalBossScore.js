@@ -3,8 +3,8 @@
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { resolveBossShapes, bodyIntersectsBossShapes, sweptCircleIntersectsBossShape } from './capitalBossGeometry.js';
 import { ironKrakenTransitMotion } from './ironKraken.js';
+import { jsonClone } from '../core/jsonTree.js';
 
-const copy = value => JSON.parse(JSON.stringify(value));
 const key = id => `${typeof id}:${String(id)}`;
 const compareIds=(a,b)=>key(a)<key(b)?-1:key(a)>key(b)?1:0;
 const requireTick=t=>{if(!Number.isSafeInteger(t)||t<0) throw new TypeError('A nonnegative fixed simulation tick is required');};
@@ -73,7 +73,7 @@ export function restoreCapitalBossFight(saved) {
     !Number.isSafeInteger(saved.nextAt)||saved.nextAt<0||
     (saved.cast && (!getBeat(requireCapitalBossEncounter(saved.encounterId).score,saved.cast.beatId)||
       !Array.isArray(saved.cast.hitKeys)||!Array.isArray(saved.cast.shapes)))) throw new TypeError('Malformed capital fight save');
-  const restored = copy(saved);
+  const restored = jsonClone(saved);
   if(restored.recovery!=null) {
     const p=restored.recovery;
     if(!getBeat(requireCapitalBossEncounter(saved.encounterId).score,p.beatId)
@@ -108,7 +108,7 @@ export function requestCapitalBossWing(r, wing, tick, simTime) {
   if (r.wings[wing.id] || r.terminal || r.suspended) return null;
   r.wings[wing.id] = { ids: [], bound: false, readyAt: r.clock + wing.ingressTicks };
   return { type: 'wingRequested', fightId: r.fightId, encounterId: r.encounterId, tick, simTime,
-    wing: copy(wing), bossId: r.bossId, targetId: r.targetId };
+    wing: jsonClone(wing), bossId: r.bossId, targetId: r.targetId };
 }
 
 export function bindCapitalBossWing(r, wingId, entityIds) {
@@ -163,7 +163,7 @@ export function stepCapitalBossFight(r,o) {
   const finish=outcome=>{
     cancel(outcome);r.terminal=outcome;r.phase='terminal';order('terminal');wingGate(false);
     voice(outcome==='victory'?s.victory:outcome==='mutual'?'Both hulls lost. No victory is declared by the score.':s.lossLesson,'objective',true);
-    emit('ended',{outcome,telemetry:copy(r.telemetry)});
+    emit('ended',{outcome,telemetry:jsonClone(r.telemetry)});
   };
   if(r.terminal) return out;
   // Absence is not destruction: sector unload/save rematerialization must not invent a kill.
@@ -256,7 +256,7 @@ export function stepCapitalBossFight(r,o) {
           // chooses which authored packet it carries.
           const fired = b.packetSource === 'mirror' && r.mirrorEcho && r.mirrorEcho.packet
             ? r.mirrorEcho.packet : b.packet;
-          emit('damage',{attackerId:boss.id,targetId:body.id,packet:copy(fired),origin:{kind:'capital_score',id:c.id}});
+          emit('damage',{attackerId:boss.id,targetId:body.id,packet:jsonClone(fired),origin:{kind:'capital_score',id:c.id}});
           emit('hit',{castId:c.id,beatId:b.id,targetId:body.id,title:b.title,counter:b.counter});
         }
       }
@@ -313,5 +313,5 @@ function telegraph(r,c,b) {
   const counter = b.id === 'feed_pull' && r.mode !== 'swarm' ? 'Cross the locked furnace jets.' : b.counter;
   return {castId:c.id,beatId:b.id,title:b.title,cue:b.cue,counter,locked:c.locked,
     clock:r.clock,startedAt:c.startedAt,fireAt:c.startedAt+b.tellTicks,
-    endAt:c.startedAt+b.tellTicks+b.activeTicks,shapes:copy(c.shapes)};
+    endAt:c.startedAt+b.tellTicks+b.activeTicks,shapes:jsonClone(c.shapes)};
 }

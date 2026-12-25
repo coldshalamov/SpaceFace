@@ -187,7 +187,8 @@ import { admitDistressLamp, endDistressLamp } from '../presentation/distressLamp
 import {
   craftCadenceEnsure, cadenceLiveCombat, cadencePendingCombat, cadenceVerdict,
   cadenceTravelShare, CADENCE_BACKSTOP_SHAPE_ID, CADENCE_CONTACT_GAP_MIN_S,
-} from '../data/craftCadence.js'; // row 497 CRAFT-CADENCE: first contact ≤2 min, recur ≤5
+} from '../data/craftCadence.js';
+import { numberOr } from '../core/math.js'; // row 497 CRAFT-CADENCE: first contact ≤2 min, recur ≤5
 
 const SELF_REGISTERED_RUNTIME_BY_ID = new Map(
   ENCOUNTER_MODULES
@@ -4716,7 +4717,7 @@ function normalizePersistedFreightCustodyEnvelope(raw) {
     version: FREIGHT_CUSTODY_SAVE_VERSION,
     custodyId,
     encounterId,
-    savedAt: finiteFreightNumber(raw.savedAt, 0),
+    savedAt: numberOr(raw.savedAt, 0),
     live: {
       shapeId,
       script,
@@ -4726,10 +4727,10 @@ function normalizePersistedFreightCustodyEnvelope(raw) {
       factionId: boundedFreightString(liveRaw.factionId),
       squadId: boundedFreightString(liveRaw.squadId) || `${encounterId}:squad`,
       anchor: finiteFreightVec(liveRaw.anchor),
-      zoneRadius: Math.max(1, finiteFreightNumber(liveRaw.zoneRadius, 400)),
+      zoneRadius: Math.max(1, numberOr(liveRaw.zoneRadius, 400)),
       phase: boundedFreightString(liveRaw.phase) || 'transit',
-      startedAt: finiteFreightNumber(liveRaw.startedAt, 0),
-      deadlineAt: finiteFreightNumber(liveRaw.deadlineAt, 0),
+      startedAt: numberOr(liveRaw.startedAt, 0),
+      deadlineAt: numberOr(liveRaw.deadlineAt, 0),
       vars: normalizeFreightVars(liveRaw.vars),
       plan: {
         variantKind: boundedFreightString(liveRaw.plan && liveRaw.plan.variantKind) || shapeId,
@@ -4755,7 +4756,7 @@ function normalizePersistedFreightCustodyEnvelope(raw) {
         predationTargetIdentityKey: boundedFreightString(dataRaw.predationTargetIdentityKey) || carrierIdentityKey,
         predationRaiderIdentityKey: boundedFreightString(dataRaw.predationRaiderIdentityKey) || raiderIdentityKey,
         convoyStance: ['defend', 'raid', 'pass'].includes(dataRaw.convoyStance) ? dataRaw.convoyStance : null,
-        offerDeadlineAt: finiteFreightNumber(dataRaw.offerDeadlineAt, 0),
+        offerDeadlineAt: numberOr(dataRaw.offerDeadlineAt, 0),
       },
     },
     record: {
@@ -4805,11 +4806,11 @@ function normalizePersistedFreightCustodyEnvelope(raw) {
       terminal: false,
       receiptEmitted: false,
       lossAccountedQty: nonnegativeFreightInt(recordRaw.lossAccountedQty),
-      startedAt: finiteFreightNumber(recordRaw.startedAt, 0),
-      deadlineAt: finiteFreightNumber(recordRaw.deadlineAt, 0),
+      startedAt: numberOr(recordRaw.startedAt, 0),
+      deadlineAt: numberOr(recordRaw.deadlineAt, 0),
       escapeStartedAt: nullableFreightNumber(recordRaw.escapeStartedAt),
       escapeDeadlineAt: nullableFreightNumber(recordRaw.escapeDeadlineAt),
-      escapeRadius: Math.max(1, finiteFreightNumber(recordRaw.escapeRadius, FREIGHT_CUSTODY_ESCAPE_RADIUS_DEFAULT)),
+      escapeRadius: Math.max(1, numberOr(recordRaw.escapeRadius, FREIGHT_CUSTODY_ESCAPE_RADIUS_DEFAULT)),
       escapeOrigin: finiteFreightVec(recordRaw.escapeOrigin),
       escapeTarget: finiteFreightVec(recordRaw.escapeTarget),
       raiderLastPos: finiteFreightVec(recordRaw.raiderLastPos),
@@ -4829,10 +4830,10 @@ function normalizeFreightPredation(raw) {
     engagementTrigger: boundedFreightString(raw.engagementTrigger) || 'manifest_predation',
     attackerDoctrineId: boundedFreightString(raw.attackerDoctrineId),
     approachTelegraph: boundedFreightString(raw.approachTelegraph),
-    responseWindowS: Math.max(1, finiteFreightNumber(raw.responseWindowS, 1)),
-    objectiveS: Math.max(1, finiteFreightNumber(raw.objectiveS, 90)),
-    leashRadius: Math.max(400, finiteFreightNumber(raw.leashRadius, 2600)),
-    escapeHoldS: Math.max(1, finiteFreightNumber(raw.escapeHoldS, 3)),
+    responseWindowS: Math.max(1, numberOr(raw.responseWindowS, 1)),
+    objectiveS: Math.max(1, numberOr(raw.objectiveS, 90)),
+    leashRadius: Math.max(400, numberOr(raw.leashRadius, 2600)),
+    escapeHoldS: Math.max(1, numberOr(raw.escapeHoldS, 3)),
   };
 }
 
@@ -4867,7 +4868,7 @@ function normalizeFreightVars(raw) {
     const safeKey = boundedFreightString(key, 48);
     const value = raw[key];
     if (!safeKey || !['string', 'number', 'boolean'].includes(typeof value)) continue;
-    out[safeKey] = typeof value === 'number' ? finiteFreightNumber(value, 0) : value;
+    out[safeKey] = typeof value === 'number' ? numberOr(value, 0) : value;
   }
   return out;
 }
@@ -4876,11 +4877,6 @@ function boundedFreightString(value, max = 160) {
   if (typeof value !== 'string') return null;
   const text = value.trim();
   return text ? text.slice(0, max) : null;
-}
-
-function finiteFreightNumber(value, fallback = 0) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
 }
 
 function nullableFreightNumber(value) {

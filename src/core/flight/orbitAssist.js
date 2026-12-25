@@ -2,6 +2,8 @@
 // tangential thrust in the direction of angular momentum builds spin fastest.
 // Radial thrust goes into tension. Inward thrust can lose the constraint
 // entirely, so lean slightly outward, especially while the radius is shrinking.
+import { numberOr } from '../math.js';
+
 const DEG = Math.PI / 180;
 const MIN_TANGENTIAL_SPEED = 1; // m/s relative to the anchor
 const OUTWARD_BASE = 4 * DEG;
@@ -39,7 +41,7 @@ export function orbitSwingThrottleScale(telemetry, commandedSpeed) {
   const t = telemetry || {};
   const share = Math.min(positive(t.armShare, 1), 1);
   const trackable = positive(t.yawCeiling) * positive(t.radius) * ORBIT_LINE_YAW_LOCK.governorMargin * share;
-  const demand = Math.max(Math.abs(finite(t.tangentialSpeed)) * share, finite(commandedSpeed));
+  const demand = Math.max(Math.abs(numberOr(t.tangentialSpeed)) * share, numberOr(commandedSpeed));
   return trackable > 0 && demand > trackable ? trackable / demand : 1;
 }
 
@@ -51,7 +53,7 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
 
   if (!scale) return inactive('assist-off');
   if (!tether?.active || tether.targetId == null) return inactive('not-tethered');
-  const heldTurn = Math.sign(finite(input.turn) || finite(flightIntent?.lateral));
+  const heldTurn = Math.sign(numberOr(input.turn) || numberOr(flightIntent?.lateral));
   // A brief loss of tension during a turn must not hand yaw back to free flight.
   const winding = heldTurn && tether.phase === 'slack' && tether.restLength > 0;
   if (!winding && tether.phase !== 'capture' && tether.phase !== 'loaded' && tether.phase !== 'overload') {
@@ -60,7 +62,7 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   if (options.controlsBlocked || input.brake || (input.aimSteered && heldTurn)) {
     return inactive('manual-override');
   }
-  if (!(finite(flightIntent?.forward ?? input.throttle) > 0)) return inactive('no-thrust');
+  if (!(numberOr(flightIntent?.forward ?? input.throttle) > 0)) return inactive('no-thrust');
   if (!finiteBody(host) || !finiteBody(anchor) || anchor.alive === false) return inactive('invalid-body');
 
   const anchorMass = positive(anchor.mass, positive(anchor.physicsBody?.mass));
@@ -87,9 +89,9 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   // Countersteer freely until thrust points into the requested swing. Then
   // track that tangent through zero speed, even if the enemy still drifts against it.
   if (heldTurn && swinging && heldTurn !== Math.sign(signedSpeed)
-      && Math.cos(tangent - finite(host.rot)) <= 0) return inactive('manual-override');
+      && Math.cos(tangent - numberOr(host.rot)) <= 0) return inactive('manual-override');
   const desiredHeading = wrapAngle(tangent - direction * tilt);
-  const headingError = wrapAngle(desiredHeading - finite(host.rot));
+  const headingError = wrapAngle(desiredHeading - numberOr(host.rot));
   const hullMaxYawRate = positive(options.profile?.maxYawRate, 2.5);
   const yawCeiling = Math.min(hullMaxYawRate, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
 
@@ -132,22 +134,17 @@ function finiteBody(body) {
     && Number.isFinite(Number(body.vel.x)) && Number.isFinite(Number(body.vel.z)));
 }
 
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
-
 function positive(value, fallback = 0) {
-  const n = finite(value, fallback);
+  const n = numberOr(value, fallback);
   return n > 0 ? n : fallback;
 }
 
 function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, finite(value)));
+  return Math.max(min, Math.min(max, numberOr(value)));
 }
 
 function wrapAngle(value) {
-  let angle = finite(value) % (Math.PI * 2);
+  let angle = numberOr(value) % (Math.PI * 2);
   if (angle <= -Math.PI) angle += Math.PI * 2;
   if (angle > Math.PI) angle -= Math.PI * 2;
   return angle;

@@ -1,8 +1,8 @@
 import { SWITCHBACK } from './catalog.js';
 import { getCouplerGeometry } from './train.js';
+import { finite } from '../../core/math.js';
 
 const NONE = Object.freeze([]);
-const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const alive = body => !!body && body.lost !== true && body.alive !== false && (!(Number.isFinite(body.hp)) || body.hp > 0);
 const textId = id => typeof id === 'string' || Number.isSafeInteger(id) ? String(id).slice(0, 120) : '';
 

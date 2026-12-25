@@ -3,9 +3,9 @@ import { isHostileForAI } from '../ai/hostility.js';
 import { orderedProjectileStoreFor } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
 import { entityIndexFresh, queryMapCandidates } from '../core/entityQuery.js';
+import { distXZ } from '../core/math.js';
 
 const pt=p=>({x:p.x,z:p.z});
-const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function interceptSecondsScalar(dx, dz, rvx, rvz, radius) {
   const c = dx * dx + dz * dz - radius * radius;
   if (c <= 0) return 0;
@@ -96,7 +96,7 @@ function* crossingPairs(frame, state, player, life, bodies) {
   for (const row of rows) {
     const e = row.e;
     row.old = oldById.get(e.id);
-    row.moving = row.old && !(distance(e.vel, player.vel) < 0.1 * life.cruise);
+    row.moving = row.old && !(distXZ(e.vel, player.vel) < 0.1 * life.cruise);
   }
   for (let i = 0; i < rows.length - 1; i++) {
     const ra = rows[i], a = ra.e;
@@ -112,9 +112,9 @@ function* crossingPairs(frame, state, player, life, bodies) {
       if (side * oldSide > 0) continue;
       const along = (px * x + pz * z) / (x * x + z * z);
       if (along <= 0 || along >= 1) continue;
-      const width = distance(a.pos, b.pos) - (a.radius ?? 0) - (b.radius ?? 0);
+      const width = distXZ(a.pos, b.pos) - (a.radius ?? 0) - (b.radius ?? 0);
       if (width < 1.1 * diameter || width > 1.6 * diameter) continue;
-      const priorWidth = distance(ra.old.pos, rb.old.pos) - ra.old.radius - rb.old.radius;
+      const priorWidth = distXZ(ra.old.pos, rb.old.pos) - ra.old.radius - rb.old.radius;
       if (Math.abs(priorWidth - width) < 0.2 * diameter) continue;
       yield { ra, rb, width, priorWidth };
     }
@@ -237,7 +237,7 @@ export class StuntFlightObserver {
       }
       if (!(tick-root.tick>=60 && this.lastDamageTick<root.tick && this.lastContactTick<root.tick
           && track.minClearance>0 && track.maxSeparation-track.initialSeparation>=2*L)) continue;
-      const displacement = distance(player.pos,track.playerPos);
+      const displacement = distXZ(player.pos,track.playerPos);
       if (!(displacement>=3*L)) continue;
       turn ??= angleBetween(track.playerVel, player.vel);
       dv ??= Math.hypot(pvx-track.playerVel.x, pvz-track.playerVel.z);

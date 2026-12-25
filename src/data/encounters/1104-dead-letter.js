@@ -13,6 +13,8 @@
 // Every motion is an impulse through the physics authority; Rapier integrates it.
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { isAlive } from '../../core/entityIndexRead.js';
+import { distXZ } from '../../core/math.js';
 
 export const encounterOrder = 1104;
 export const trigger = deepFreeze({
@@ -68,14 +70,12 @@ const CARRY_PAY = 300;
 const MACHINE_FACTION = 'faction_archive';
 const TOKEN_LABEL = 'DEAD LETTER — SEALED, ADDRESSED, UNDELIVERED';
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
 function blockersNear(state, center, radius) {
   const out = [];
   for (const e of state.entityList || []) {
     if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
     if (!(Number(e.radius) > 0) || e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup') continue;
-    if (dist(e.pos, center) <= radius) out.push(e);
+    if (distXZ(e.pos, center) <= radius) out.push(e);
   }
   return out;
 }
@@ -107,7 +107,7 @@ function findLayout(state, center, rng) {
     };
     let blocked = 0;
     for (const p of [layout.courier, layout.recipient, layout.bale, layout.witness]) {
-      for (const r of blockers) if (dist(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
+      for (const r of blockers) if (distXZ(r.pos, p) < (r.radius || 0) + CLEAR_WU) blocked++;
     }
     if (blocked === 0) return layout;
     if (!best || blocked < best.blocked) best = { layout, blocked };
@@ -118,8 +118,6 @@ function findLayout(state, center, rng) {
 function entityById(state, id) {
   return id != null && state.entities ? state.entities.get(id) || null : null;
 }
-
-function alive(e) { return !!e && e.alive !== false; }
 
 function speedOf(e) { return Math.hypot((e.vel && e.vel.x) || 0, (e.vel && e.vel.z) || 0); }
 
@@ -225,7 +223,7 @@ export const runtime = Object.freeze({
       if (payload.targetId === p.tokenId && !p.inCustody) {
         p.inCustody = true;
         const courier = entityById(state, p.courierId);
-        if (alive(courier)) courier.data.scanLabel = 'COURIER FRAME — ITS LETTER IS IN YOUR CUSTODY';
+        if (isAlive(courier)) courier.data.scanLabel = 'COURIER FRAME — ITS LETTER IS IN YOUR CUSTODY';
         d.say(live, 'alert', 'COURIER: CUSTODY TRANSFERRED. CYCLE SUSPENDED.', null, { literal: true });
       }
       return;
@@ -238,13 +236,13 @@ export const runtime = Object.freeze({
       p.lastPulseSeq = payload.seq;
     }
     const token = entityById(state, p.tokenId);
-    if (!p.addressRead && alive(token) && dist(payload.pos, token.pos) <= READ_SCAN_WU) {
+    if (!p.addressRead && isAlive(token) && distXZ(payload.pos, token.pos) <= READ_SCAN_WU) {
       p.addressRead = true;
       token.data.scanLabel = 'DEAD LETTER — ADDRESSED TO THE RECIPIENT; ITS SEAL WANTS RENEWING';
       d.say(live, 'alert', 'LETTER: ADDRESSEE SEAL EXPIRED. A WITNESSED SCAN AT THE RECIPIENT RENEWS IT.', null, { literal: true });
     }
     const recipient = entityById(state, p.recipientId);
-    if (!p.acknowledged && alive(recipient) && dist(payload.pos, recipient.pos) <= ACK_SCAN_WU) {
+    if (!p.acknowledged && isAlive(recipient) && distXZ(payload.pos, recipient.pos) <= ACK_SCAN_WU) {
       if (!p.addressRead && p.refusals < 1) {
         d.say(live, 'alert', 'RECIPIENT: NO DELIVERY PENDING THAT YOU CAN NAME.', null, { literal: true });
         return;
@@ -259,12 +257,12 @@ export const runtime = Object.freeze({
     const p = live.data && live.data.letter;
     if (!p || live.phase === 'done' || p.settled) return;
     const player = d.player();
-    if (!alive(player)) return this._settle(d, live, p, 'lost');
+    if (!isAlive(player)) return this._settle(d, live, p, 'lost');
     const step = Math.min(MAX_STEP_S, Math.max(0, now - (p.lastTickAt == null ? now : p.lastTickAt)));
     p.lastTickAt = now;
     let token = entityById(state, p.tokenId);
 
-    if (!alive(token)) {
+    if (!isAlive(token)) {
       if (p.lostAt == null) {
         p.lostAt = now;
         if (p.remints >= MAX_REMINTS) return this._settle(d, live, p, 'lost');
@@ -280,16 +278,16 @@ export const runtime = Object.freeze({
       p.inCustody = false;
       p.nextThrowAt = now + CYCLE_S;
       const courier = entityById(state, p.courierId);
-      if (alive(courier)) courier.data.scanLabel = 'COURIER FRAME — REISSUED ITS LETTER (LAST COPY)';
+      if (isAlive(courier)) courier.data.scanLabel = 'COURIER FRAME — REISSUED ITS LETTER (LAST COPY)';
     }
 
     const speed = speedOf(token);
     // The archive Witness keeps whatever comes to rest in its reach.
-    if (dist(token.pos, p.witnessPos) <= HOLD_WU && speed <= ACCEPT_SPEED) {
+    if (distXZ(token.pos, p.witnessPos) <= HOLD_WU && speed <= ACCEPT_SPEED) {
       return this._settle(d, live, p, 'misdelivered');
     }
 
-    const dIntake = dist(token.pos, p.intakePos);
+    const dIntake = distXZ(token.pos, p.intakePos);
     if (dIntake <= HOLD_WU) {
       if (p.acknowledged && speed <= ACCEPT_SPEED) {
         return this._settle(d, live, p, p.inCustody ? 'carried' : 'escorted');
@@ -307,7 +305,7 @@ export const runtime = Object.freeze({
     }
 
     if (!p.inCustody) {
-      const toDock = dist(token.pos, p.dockPos);
+      const toDock = distXZ(token.pos, p.dockPos);
       const outbound = (token.vel?.x || 0) * p.dir.x + (token.vel?.z || 0) * p.dir.z;
       if (toDock <= DOCK_WU && speed < 2) {
         if (now >= p.nextThrowAt) {
@@ -340,8 +338,8 @@ export const runtime = Object.freeze({
     const witness = entityById(state, p.witnessId);
     const token = entityById(state, p.tokenId);
     const bale = entityById(state, p.baleId);
-    const label = (e, text) => { if (alive(e) && e.data) e.data.scanLabel = text; };
-    const laneClear = !alive(bale) || offLane(p, bale.pos) > BALE_RADIUS + BALE_CLEAR_WU;
+    const label = (e, text) => { if (isAlive(e) && e.data) e.data.scanLabel = text; };
+    const laneClear = !isAlive(bale) || offLane(p, bale.pos) > BALE_RADIUS + BALE_CLEAR_WU;
     if (outcome === 'escorted' || outcome === 'carried') {
       p.permission = 'recipient_intake';
       d.grant(outcome === 'escorted' ? ESCORT_PAY : CARRY_PAY, `dead_letter:${outcome}`);
@@ -359,7 +357,7 @@ export const runtime = Object.freeze({
     } else if (outcome === 'lapsed') {
       label(courier, 'COURIER FRAME — STILL CYCLING A DEAD LETTER');
     }
-    if (alive(token) && token.data && outcome !== 'lapsed') {
+    if (isAlive(token) && token.data && outcome !== 'lapsed') {
       token.data.masslineTetherable = false;
       token.data.tetherable = false;
       const vx = token.vel?.x || 0, vz = token.vel?.z || 0;

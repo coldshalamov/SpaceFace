@@ -3,6 +3,7 @@
 
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
 import { POSE_OMITTED_STRIDE, POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
+import { finite } from '../core/math.js';
 
 export const PRESENTATION_DIRTY = Object.freeze({
   NONE: 0,
@@ -55,10 +56,6 @@ export function setPresentationWorldUnchangedRefreshSkipForBench(enabled) {
 }
 export function getPresentationWorldUnchangedRefreshSkipForBench() {
   return PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP !== false;
-}
-
-function finite(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 function nextGeneration(value) {

@@ -2,8 +2,7 @@
 // THREE's spot shadow frustum culls casters; existing castShadow/receiveShadow flags remain owned
 // by the asset renderer. No global caster flag sweep, six-face point map, or per-frame resize.
 import * as THREE from 'three';
-
-const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
+import { finiteOr } from '../../core/math.js';
 
 /** Pose caster culling before a scheduled depth pass; a reused map keeps its original matrix. */
 export function prepareNocturneShadowCamera(renderer, light, enabled = true) {
@@ -20,13 +19,13 @@ export function prepareNocturneShadowCamera(renderer, light, enabled = true) {
 export class NocturneShadowBudget {
   constructor(slots, { renderer = null, count = 1, resolution = 512, movingHz = 15, maxUpdatesPerFrame = 1 } = {}) {
     this.renderer = renderer;
-    this.movingInterval = 1 / Math.max(1, finite(movingHz, 15));
-    this.maxUpdatesPerFrame = Math.max(1, Math.floor(finite(maxUpdatesPerFrame, 1)));
+    this.movingInterval = 1 / Math.max(1, finiteOr(movingHz, 15));
+    this.maxUpdatesPerFrame = Math.max(1, Math.floor(finiteOr(maxUpdatesPerFrame, 1)));
     this.records = [];
     this.updates = 0;
     this.skipped = 0;
     this.requested = false;
-    const size = Math.max(128, Math.min(1024, 2 ** Math.round(Math.log2(Math.max(128, finite(resolution, 512))))));
+    const size = Math.max(128, Math.min(1024, 2 ** Math.round(Math.log2(Math.max(128, finiteOr(resolution, 512))))));
     for (let i = 0; i < slots.length && this.records.length < count; i++) {
       const slot = slots[i];
       if (slot.kind !== 'spot' || !slot.light.shadow) continue;
@@ -50,10 +49,10 @@ export class NocturneShadowBudget {
 
   get count() { return this.records.length; }
   invalidate() { for (const record of this.records) record.valid = false; }
-  setMovingHz(hz) { this.movingInterval = 1 / Math.max(1, finite(hz, 15)); }
+  setMovingHz(hz) { this.movingInterval = 1 / Math.max(1, finiteOr(hz, 15)); }
 
   update(dt, { enabled = true, casterEpoch = 0, renderer = this.renderer } = {}) {
-    const step = Math.max(0, finite(dt, 0));
+    const step = Math.max(0, finiteOr(dt, 0));
     let remaining = this.maxUpdatesPerFrame;
     this.requested = false;
     for (const record of this.records) {

@@ -5,16 +5,14 @@
 // a cleaner, radiation window, or encounter hook.
 
 import { hash32, mulberry32 } from './rng.js';
+import { numberOr } from './math.js';
 
-function finite(value, fallback = 0) {
-  return Number.isFinite(Number(value)) ? Number(value) : fallback;
-}
 function rounded(value) {
-  return Math.round(finite(value) * 1000) / 1000;
+  return Math.round(numberOr(value) * 1000) / 1000;
 }
 
 function positive(value, fallback) {
-  const n = finite(value, fallback);
+  const n = numberOr(value, fallback);
   return n > 0 ? n : fallback;
 }
 
@@ -27,8 +25,8 @@ function mod(value, divisor) {
  * so adding or evaluating an unrelated timer cannot perturb an existing cleaner deadline.
  */
 export function deterministicTimer(programSeed, wreckId, label, timer = {}) {
-  const minS = Math.max(0, finite(timer.minS, 0));
-  const maxS = Math.max(minS, finite(timer.maxS, minS));
+  const minS = Math.max(0, numberOr(timer.minS, 0));
+  const maxS = Math.max(minS, numberOr(timer.maxS, minS));
   if (maxS === minS) return rounded(minS);
   const seed = hash32(
     (Number(programSeed) >>> 0) || 1,
@@ -54,7 +52,7 @@ export function movingRadiationGate(state, record, def) {
   const periodS = positive(context.periodS || context.timingPeriodS, 18);
   const authoredOpenS = positive(context.openWindowS || context.windowS, periodS * 0.34);
   const openS = Math.min(periodS * 0.8, authoredOpenS);
-  const now = Math.max(0, finite(state && state.simTime, 0));
+  const now = Math.max(0, numberOr(state && state.simTime, 0));
   const programSeed = (Number(
     state && state.player && state.player.uniqueWrecks && state.player.uniqueWrecks.programSeed,
   ) >>> 0) || (Number(state && state.meta && state.meta.seed) >>> 0) || 1;
@@ -125,7 +123,7 @@ export function rewardDescriptors(def) {
     out.push(Object.freeze({
       id: String(id),
       kind: 'cargo',
-      qty: Math.max(0, finite(cargo.qty, 0)),
+      qty: Math.max(0, numberOr(cargo.qty, 0)),
     }));
   }
   return Object.freeze(out);

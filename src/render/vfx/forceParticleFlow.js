@@ -5,10 +5,9 @@ import { registerMaterialOwner, unregisterMaterialOwner, createMaterialContactRe
 import { MATERIAL_FLOW_KINDS as KINDS, MATERIAL_FLOW_RECIPES } from './livingVfxCatalog.js';
 import { MATERIAL_STATE_SIZE, seedMaterialParcel, settleMaterialParcel, advanceMaterialParcel, writeMaterialPosition } from './materialFlow.js';
 import { BatchedParticleRenderer, ParticleSystem, ConstantValue, RenderMode, SpriteBatch } from 'three.quarks';
+import { finite, clampNumber } from '../../core/math.js';
 
 const TAU = Math.PI * 2;
-const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
-const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
 // Cosmetic event/ordinal stream. No shared/global RNG state, including Quarks emitters.
 function unit(seed, ordinal) {
   let n = (Math.trunc(seed * 65536) ^ Math.imul(ordinal + 1, 0x9e3779b1)) >>> 0;
@@ -114,8 +113,8 @@ class TransportBehavior {
     // Parcel body is a readable mote, not a screen-wide cloth strip. Large registered
     // fields (170-600 WU) stop growing their individual parcels past hull scale.
     const parcelRadius = Math.min(event.radius, 55);
-    m[11] = clamp(parcelRadius * (0.065 + variety * 0.055), 0.65, 6.5);
-    m[12] = clamp(m[11] * (0.085 + unit(event.seed, ordinal * 3 + 2) * 0.015), 0.055, 1.20);
+    m[11] = clampNumber(parcelRadius * (0.065 + variety * 0.055), 0.65, 6.5);
+    m[12] = clampNumber(m[11] * (0.085 + unit(event.seed, ordinal * 3 + 2) * 0.015), 0.055, 1.20);
     if (event.kind === 9) m[12] = m[11] * (0.16 + variety * 0.045);
     m[13] = event.halfAngle; m[14] = event.halfWidth;
     p.life = event.life * (0.74 + variety * 0.26);
@@ -134,7 +133,7 @@ class TransportBehavior {
       m[6] = Math.max(3, auraRadius * 1.25);
       m[7] = phase + auraCandidate * 1.73;
       m[9] = Math.min(1.5, event.strength * 1.18);
-      m[11] = clamp(auraRadius * 0.85, 1.6, 7.0);
+      m[11] = clampNumber(auraRadius * 0.85, 1.6, 7.0);
       m[12] = m[11] * (0.075 + unit(event.seed, ordinal * 3 + 4) * 0.02);
       p.life = Math.min(p.life, 0.42 + variety * 0.20);
       p.age = Math.min(p.life, event.age);
@@ -218,7 +217,7 @@ class TransportBatch extends SpriteBatch {
 /** Bounded, seeded parcel transport on the production Quarks mesh runtime. Parent must be identity. */
 export class ForceParticleFlow {
   constructor(parent, { capacity = 384 } = {}) {
-    this.capacity = clamp(Math.floor(finite(capacity, 384)), 1, 2048);
+    this.capacity = clampNumber(Math.floor(finite(capacity, 384)), 1, 2048);
     this.disposed = false; this.ordinal = 0; this.reducedMotion = false; this.reducedFlash = false;
     this._pending = false;
     this.event = { kind: 0, x: 0, y: 0.5, z: 0, dx: 1, dz: 0, radius: 10, seed: 0, strength: 1, life: 0.8,
@@ -322,10 +321,10 @@ export class ForceParticleFlow {
     event.kind = code; event.x = x; event.y = finite(y, 0.5); event.z = z;
     event.dx = finite(dx, 1) / len; event.dz = finite(dz) / len;
     if (!event.dx && !event.dz) event.dx = 1;
-    event.radius = clamp(finite(radius, 10), 0.2, 2000); event.seed = finite(seed);
-    event.strength = clamp(finite(strength, 1), 0, 3); event.life = clamp(finite(life, 0.8), 0.08, 3);
+    event.radius = clampNumber(finite(radius, 10), 0.2, 2000); event.seed = finite(seed);
+    event.strength = clampNumber(finite(strength, 1), 0, 3); event.life = clampNumber(finite(life, 0.8), 0.08, 3);
     event.age = Math.max(0, finite(age));
-    event.halfAngle = clamp(finite(halfAngle, 0.56), 0.001, 1.55);
+    event.halfAngle = clampNumber(finite(halfAngle, 0.56), 0.001, 1.55);
     event.halfWidth = Math.max(0.001, finite(halfWidth, 52));
     event.environment = environment;
     this.ordinal = 0;

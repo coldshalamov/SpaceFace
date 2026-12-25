@@ -1,4 +1,4 @@
-import { finite } from '../core/math.js';
+import { finite, clampNumber } from '../core/math.js';
 import { submitRouteIntent } from './aiPorts.js';
 import { cinderglassJobTrafficTarget, cinderglassJobTrafficDt } from '../features/cinderglassJob/physical.js';
 import { pallasShiftOwnsMovement } from '../data/pallasWorkShift.js';
@@ -460,7 +460,7 @@ function throttleFloor(profile, cap) {
 }
 
 function routeThrottle(profile, speed, governed = governorSpeed(profile)) {
-  return clamp(Math.max(speed / governed, throttleFloor(profile, 1)), 0, 1);
+  return clampNumber(Math.max(speed / governed, throttleFloor(profile, 1)), 0, 1);
 }
 
 // Only scalar deltas escape before profile resolution or a helm callback.
@@ -613,10 +613,6 @@ const CERES_REAL_TARGET_SPECS = Object.freeze([
 
 const CERES_ESCORT_SLOT = ceresActivityActorDescriptor(CERES_ESCORT_SLOT_ID)?.slot ?? null;
 const CERES_ESCORT_WARD_SLOT = ceresActivityActorDescriptor(CERES_ESCORT_WARD_SLOT_ID)?.slot ?? null;
-
-function clamp(value, low, high) {
-  return Math.max(low, Math.min(high, value));
-}
 
 function cleanFieldId(value) {
   if (value == null || value === '') return null;
@@ -3592,7 +3588,7 @@ export const npcJobsRuntime = {
         return;
       }
       if (dist > TOW_ASSIST_APPROACH_WU) {
-        this._writeIntent(hull, 0, clamp(dist / 220, 0.2, CERES_ESCORT_MAX_THROTTLE), dist > 1200, aim, false);
+        this._writeIntent(hull, 0, clampNumber(dist / 220, 0.2, CERES_ESCORT_MAX_THROTTLE), dist > 1200, aim, false);
         return;
       }
       this._writeIntent(hull, 0, 0, false, aim, true);
@@ -3644,7 +3640,7 @@ export const npcJobsRuntime = {
     if (entry.orchardAssist && targetDist < 600
       && Math.hypot(hull.vel?.x || 0,hull.vel?.z || 0) > 35) {
       this._writeIntent(hull,0,0,false,aim,true);
-    } else this._writeIntent(hull, 0, clamp(dist / 260, 0.15, CERES_ESCORT_MAX_THROTTLE), false, aim, false);
+    } else this._writeIntent(hull, 0, clampNumber(dist / 260, 0.15, CERES_ESCORT_MAX_THROTTLE), false, aim, false);
   },
 
   _attachTowAssist(entry, hull, target) {
@@ -3841,7 +3837,7 @@ export const npcJobsRuntime = {
   _onFieldDepletionChanged(payload) {
     const fieldId = cleanFieldId(payload && payload.fieldId);
     if (!fieldId) return;
-    const depletion = clamp(finite(payload && payload.depleted, 0), 0, 1);
+    const depletion = clampNumber(finite(payload && payload.depleted, 0), 0, 1);
     this._applyMinerFieldCadence(fieldId, depletion);
     if (depletion < NPC_MINER_SEAM_EXHAUSTED_DEPLETION) return;
     if (!this._pendingMinerFieldRetargets) this._pendingMinerFieldRetargets = new Map();
@@ -3977,7 +3973,7 @@ export const npcJobsRuntime = {
   },
 
   _applyMinerFieldCadence(fieldId, depletion) {
-    const d = clamp(finite(depletion, 0), 0, 1);
+    const d = clampNumber(finite(depletion, 0), 0, 1);
     const cadenceT = d <= NPC_MINER_CADENCE_DEPLETION_START
       ? 0
       : (d - NPC_MINER_CADENCE_DEPLETION_START)
@@ -4034,7 +4030,7 @@ export const npcJobsRuntime = {
     const rec = id && this.state.fieldDepletion && this.state.fieldDepletion.fields
       ? this.state.fieldDepletion.fields[id]
       : null;
-    return clamp(finite(rec && rec.depletion, 0), 0, 1);
+    return clampNumber(finite(rec && rec.depletion, 0), 0, 1);
   },
 
   _selectFreshMinerFieldTarget({ oldFieldId, oldAsteroidId, anchor, jobId, sectorId = null }) {
@@ -4945,12 +4941,12 @@ export const npcJobsRuntime = {
       this._writeIntent(entity, 0, 0, false, aim, true);
       return true;
     }
-    const plannedThrottle = clamp(
+    const plannedThrottle = clampNumber(
       Math.max(finite(entry.job.speed, 0) / governedSpeed, minimumThrottle),
       0,
       CERES_ESCORT_MAX_THROTTLE,
     );
-    const closingThrottle = clamp(error / 120, minimumThrottle, CERES_ESCORT_MAX_THROTTLE);
+    const closingThrottle = clampNumber(error / 120, minimumThrottle, CERES_ESCORT_MAX_THROTTLE);
     this._writeIntent(entity, 0, Math.max(plannedThrottle, closingThrottle), false, aim, false);
     return true;
   },
@@ -5071,7 +5067,7 @@ export const npcJobsRuntime = {
     const governedSpeed = governorSpeed(authoredPropulsion, entity.maxSpeed || 1);
     const minimumThrottle = throttleFloor(authoredPropulsion, CERES_ESCORT_MAX_THROTTLE);
     const wardThrottle = wardSpeed > CERES_ESCORT_VELOCITY_EPSILON
-      ? clamp(Math.max(wardSpeed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
+      ? clampNumber(Math.max(wardSpeed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
       : 0;
     const escortVelocity = entity.vel;
     const escortForwardSpeed = escortVelocity
@@ -5094,9 +5090,9 @@ export const npcJobsRuntime = {
     }
 
     const plannedThrottle = Math.max(0, finite(entry.job.speed, 0)) > 0
-      ? clamp(Math.max(entry.job.speed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
+      ? clampNumber(Math.max(entry.job.speed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
       : 0;
-    const catchupThrottle = clamp(
+    const catchupThrottle = clampNumber(
       (distance - CERES_ESCORT_DEADBAND_WU) / CERES_ESCORT_CATCHUP_WU,
       minimumThrottle,
       CERES_ESCORT_MAX_THROTTLE,
@@ -5190,8 +5186,8 @@ export const npcJobsRuntime = {
       const vz = dz / Math.max(1, distance) * closing - (vel?.z || 0);
       const c = Math.cos(entity.rot || 0), s = Math.sin(entity.rot || 0);
       const forward = vx * c + vz * s, side = -vx * s + vz * c;
-      this._writeIntent(entity, clamp(side / Math.max(1, profile.strafeAccel), -1, 1),
-        clamp(forward / Math.max(1, forward < 0 ? profile.reverseAccel : profile.mainAccel), -1, 1),
+      this._writeIntent(entity, clampNumber(side / Math.max(1, profile.strafeAccel), -1, 1),
+        clampNumber(forward / Math.max(1, forward < 0 ? profile.reverseAccel : profile.mainAccel), -1, 1),
         false, distance > stopRadius ? aim : entity.rot || 0, false);
       return;
     }
@@ -5208,8 +5204,8 @@ export const npcJobsRuntime = {
       const vz = (target.vel?.z || 0) + dz / Math.max(1, distance) * speed - (vel?.z || 0);
       const c = Math.cos(entity.rot || 0), s = Math.sin(entity.rot || 0);
       const forward = vx * c + vz * s, side = -vx * s + vz * c;
-      this._writeIntent(entity, clamp(side / Math.max(1, profile.rcsStrafeAccel), -1, 1),
-        clamp(forward / Math.max(1, forward < 0 ? profile.rcsReverseAccel : profile.rcsForwardAccel), -1, 1),
+      this._writeIntent(entity, clampNumber(side / Math.max(1, profile.rcsStrafeAccel), -1, 1),
+        clampNumber(forward / Math.max(1, forward < 0 ? profile.rcsReverseAccel : profile.rcsForwardAccel), -1, 1),
         false, aim, false);
       return;
     }
@@ -5255,7 +5251,7 @@ export const npcJobsRuntime = {
       : (forward < 0 ? profile.reverseAccel : profile.mainAccel);
     const input = (error, acceleration) => {
       if (Math.abs(error) < 0.12) return 0;
-      const raw = clamp(error / Math.max(1, acceleration || 0), -1, 1);
+      const raw = clampNumber(error / Math.max(1, acceleration || 0), -1, 1);
       return Math.sign(raw) * Math.max(Math.abs(raw), (profile.assist?.deadInput || 0.025) + 0.01);
     };
     this._writeIntent(entity, input(side, lateral), input(forward, axial), false, aim, false);
@@ -5346,7 +5342,7 @@ export const npcJobsRuntime = {
         // A flee interrupt can arrive with the nose pointing straight at the threat. Burning
         // at full boost through that turn launched workers into the danger they had noticed.
         // Turn first, then build the escape burn; brake only momentum still carrying us inward.
-        const turnBlend = clamp((alignment - 0.5) / 0.47, 0, 1);
+        const turnBlend = clampNumber((alignment - 0.5) / 0.47, 0, 1);
         const throttle = turnBlend * turnBlend * (3 - 2 * turnBlend);
         const inward = ((entity.vel?.x || 0) * dx + (entity.vel?.z || 0) * dz)
           / Math.max(1, Math.hypot(dx, dz)) < -3;
@@ -5479,7 +5475,7 @@ export const npcJobsRuntime = {
           // job.speed / trimAccel, coast, rotate without thrust, then apply the symmetric
           // counter-trim. This bounds peak physical speed without consulting or mutating the live
           // pose/velocity, and leaves the kernel as the only route progress/clock owner.
-          const progress = clamp(finite(job.progress, 0), 0, 1);
+          const progress = clampNumber(finite(job.progress, 0), 0, 1);
           const totalDistance = progress < 1 - 1e-9
             ? remaining / Math.max(1e-9, 1 - progress)
             : remaining;
@@ -6679,12 +6675,12 @@ export const npcJobsRuntime = {
       if (!station.pos) continue;
       const sx = tender.pos.x - station.pos.x, sz = tender.pos.z - station.pos.z;
       const radius = hullEnvelopeWu(station) + tenderRadius + 18;
-      const along = clamp(-(sx * dx + sz * dz) / Math.max(1, dist * dist), 0, 1);
+      const along = clampNumber(-(sx * dx + sz * dz) / Math.max(1, dist * dist), 0, 1);
       if (Math.hypot(sx + dx * along, sz + dz * along) >= radius) continue;
       const radial = Math.hypot(sx, sz), ux = sx / Math.max(1, radial), uz = sz / Math.max(1, radial);
       const cross = sx * (casualty.pos.z - station.pos.z) - sz * (casualty.pos.x - station.pos.x);
       const side = cross >= 0 ? 1 : -1;
-      const outward = clamp((radius + 12 - radial) * 0.8, 0, 35);
+      const outward = clampNumber((radius + 12 - radial) * 0.8, 0, 35);
       const tangent = radial < radius - 5 ? 0 : 25;
       desiredX = ux * outward - uz * side * tangent;
       desiredZ = uz * outward + ux * side * tangent;
@@ -6699,8 +6695,8 @@ export const npcJobsRuntime = {
     const main = pulse ? profile.rcsForwardAccel : profile.mainAccel;
     const reverse = pulse ? profile.rcsReverseAccel : profile.reverseAccel;
     const strafe = pulse ? profile.rcsStrafeAccel : profile.strafeAccel;
-    this._writeIntent(tender, clamp(side / Math.max(1, strafe), -1, 1),
-      clamp(forward / Math.max(1, forward < 0 ? reverse : main), -1, 1),
+    this._writeIntent(tender, clampNumber(side / Math.max(1, strafe), -1, 1),
+      clampNumber(forward / Math.max(1, forward < 0 ? reverse : main), -1, 1),
       false, Math.atan2(dz, dx), false);
     const relativeSpeed = Math.hypot((tender.vel?.x || 0) - (casualty.vel?.x || 0),
       (tender.vel?.z || 0) - (casualty.vel?.z || 0));
@@ -6908,7 +6904,7 @@ export const npcJobsRuntime = {
       }
       if (docked || !from) continue;
       const t = len2 > 1e-9
-        ? clamp(((pos.x - from.x) * lx + (pos.z - from.z) * lz) / len2, 0, 1) : 0;
+        ? clampNumber(((pos.x - from.x) * lx + (pos.z - from.z) * lz) / len2, 0, 1) : 0;
       const rx = pos.x - (from.x + lx * t), rz = pos.z - (from.z + lz * t);
       const along = rx * rx + rz * rz;
       if (along <= legD2 && this._isJobThreat(entity, observer)) { legD2 = along; enRoute = entity; }
@@ -7444,7 +7440,7 @@ export const npcJobsRuntime = {
             fieldId: row.fieldId,
             asteroidId: row.asteroidId != null ? row.asteroidId : null,
             pos: { x: Number(row.pos.x), z: Number(row.pos.z) },
-            depletion: clamp(finite(Number(row.depletion), 0), 0, 1),
+            depletion: clampNumber(finite(Number(row.depletion), 0), 0, 1),
             measuredAt: Number(row.measuredAt),
             jobId: typeof row.jobId === 'string' ? row.jobId : null,
           });

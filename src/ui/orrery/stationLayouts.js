@@ -6,9 +6,9 @@ import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { arcD, polar, ticksD } from './svg.js';
+import { round2 } from '../../core/math.js';
 
 const STYLE_ID = 'sf-orrery-station';
-const f = (n) => Math.round(n * 100) / 100;
 
 // One dial: a 260-degree arc open at the foot, quarter ticks outside it, the fill as a unit-length
 // dash with a bead at its live end. Returned as markup because the vitals row is rebuilt as a string.
@@ -21,9 +21,9 @@ export function vitalDialSvg({ frac = 0, bare = false } = {}) {
   const ticks = ticksD(cx, cy, r + 2.5, 4, { len: 3, from, to, inward: false });
   // the bead rides a hand that turns about the dial's centre, so it and the arc glide together
   const fill = bare ? ''
-    : `<path class="orr-vdial__bloom" d="${d}" pathLength="1" stroke-dasharray="${f(v)} 1"/>`
-      + `<path class="orr-vdial__fill" d="${d}" pathLength="1" stroke-dasharray="${f(v)} 1"/>`
-      + `<g class="orr-vdial__hand" style="transform:rotate(${f(from + (to - from) * v)}deg)"${v > 0.004 ? '' : ' opacity="0"'}>`
+    : `<path class="orr-vdial__bloom" d="${d}" pathLength="1" stroke-dasharray="${round2(v)} 1"/>`
+      + `<path class="orr-vdial__fill" d="${d}" pathLength="1" stroke-dasharray="${round2(v)} 1"/>`
+      + `<g class="orr-vdial__hand" style="transform:rotate(${round2(from + (to - from) * v)}deg)"${v > 0.004 ? '' : ' opacity="0"'}>`
       + `<circle class="orr-vdial__bead" cx="${cx}" cy="${cy - r}" r="2.3"/></g>`;
   return `<svg class="orr-vdial" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true" focusable="false">`
     + `<path class="orr-vdial__track${bare ? ' is-bare' : ''}" d="${d}"/>`
@@ -38,10 +38,10 @@ export function setVitalDial(svgEl, frac) {
   if (!fill || !hand) return false;
   const { from, to } = DIAL;
   const v = Math.max(0, Math.min(1, Number.isFinite(frac) ? frac : 0));
-  fill.style.strokeDasharray = `${f(v)} 1`;
+  fill.style.strokeDasharray = `${round2(v)} 1`;
   const bloom = svgEl.querySelector('.orr-vdial__bloom');
-  if (bloom) bloom.style.strokeDasharray = `${f(v)} 1`;
-  hand.style.transform = `rotate(${f(from + (to - from) * v)}deg)`;
+  if (bloom) bloom.style.strokeDasharray = `${round2(v)} 1`;
+  hand.style.transform = `rotate(${round2(from + (to - from) * v)}deg)`;
   if (v > 0.004) hand.removeAttribute('opacity'); else hand.setAttribute('opacity', '0');
   return true;
 }

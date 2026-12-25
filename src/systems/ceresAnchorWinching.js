@@ -12,11 +12,11 @@ import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { isMasslineObstructed } from '../world/asteroidField.js';
 import { stationShiftAt } from '../data/worldCalendar.js';
 import { hasPendingCeresWorkfleetAttachments } from '../combat/persistence.js';
+import { wrapAngleAtan2 } from '../core/math.js';
+import { jsonClone } from '../core/jsonTree.js';
 
 const runs = new WeakMap();
-const clone = v => JSON.parse(JSON.stringify(v));
 const distance = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
-const wrap = n => Math.atan2(Math.sin(n), Math.cos(n));
 const lives = (s, e) => e?.alive !== false && e?.hull > 0 && s.entities?.get(e.id) === e
   && Number.isSafeInteger(e.occupantGeneration) && e.occupantGeneration > 0;
 const serviceOf = o => o.registry?.get('combat')?.kernel?.attachments;
@@ -68,7 +68,7 @@ export function restoreCeresAnchorSwing(raw) {
 export function serializeCeresAnchorSwing(owner) {
   const r = owner.state.npcJobs?.ceresAnchorSwing;
   if (!r) return null;
-  const copy = clone(r);
+  const copy = jsonClone(r);
   delete copy.bearing;
   if (copy.status === 'swinging' && !copy.lineId) {
     const candidates = Object.values(owner.state.combat?.attachments?.byId || {}).filter(a => a.state === 'active'
@@ -223,7 +223,7 @@ export function installCeresAnchorWinching(owner) {
         if (reason || !line && (c.s.npcJobs?.ceresWorkfleet?.phase !== 'player-retained' || !playerLine)) {
           speak(owner, reason || 'Take the original plate on your Line first.'); publish(owner, true); return;
         }
-        const prior = clone(r), anchor = c.anchors[index];
+        const prior = jsonClone(r), anchor = c.anchors[index];
         r.status = 'swinging'; r.anchorIndex = index; r.command = 'hold';
         const spec = { defId: 'attachment_transport_clamp', ownerId: anchor.id, targetId: c.load.id,
           controlMode: MODE, controllerId: null, sourceSocketId: 'socket_lantern_clamp', targetSocketId: 'socket_tether_anchor',
@@ -380,7 +380,7 @@ export function stepCeresAnchorWinching(owner, dt) {
     const anchor = c.anchors[r.anchorIndex];
     const angle = Math.atan2(c.load.pos.z - anchor.pos.z, c.load.pos.x - anchor.pos.x);
     if (Number.isFinite(r.bearing)) {
-      const change = Math.abs(wrap(angle - r.bearing));
+      const change = Math.abs(wrapAngleAtan2(angle - r.bearing));
       // Observe a continuous actual sweep, not a teleported/restored bearing jump.
       if (change < .08 && distance(anchor, c.load) >= line.restLength - 2)
         r.sweeps[r.anchorIndex] = Math.min(Math.PI * 4, r.sweeps[r.anchorIndex] + change);

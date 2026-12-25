@@ -11,9 +11,9 @@ import {
 } from './definition.js';
 import { cinderglassJobContactRows, cinderglassJobRevisit } from './contact.js';
 import { occupantGenerationOf } from '../../core/entity.js';
+import { finite } from '../../core/math.js';
 
 const text = (s, n = 600) => typeof s === 'string' ? s.slice(0, n) : '';
-const finite = v => Number.isFinite(v) ? v : 0;
 const point = p => p && Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : null;
 const action = a => ({ id: text(a?.id, 48), label: text(a?.label, 100), disabled: a?.disabled === true,
   reason: text(a?.reason, 160), ...(a?.actor ? { actor: text(a.actor, 24) } : {}),

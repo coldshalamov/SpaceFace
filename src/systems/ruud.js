@@ -7,6 +7,7 @@ import { CAL_DAY_S } from '../data/worldCalendar.js';
 import { TOW_ASSIST_FEE_CR } from '../data/yardContracts.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { sectorCast } from './sectorCast.js';
+import { finiteXZ, distXZ } from '../core/math.js';
 
 // SP2-123 — the return is authored at ten sector-days since first meeting.
 export const RETURN_DAYS = 10;
@@ -24,8 +25,6 @@ export function ruudTowAssistFeeQuote(state) {
 
 const PARTS = ['fin', 'suit', 'buoy', 'bladder'];
 const HUNG = ['fin', 'suit', 'buoy'];
-const finiteXZ = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const belongs = e => e?.data?.ruud === true;
 const partOf = e => belongs(e) && PARTS.includes(e.data.ruudPart) ? e.data.ruudPart : '';
 
@@ -296,12 +295,12 @@ export function createRuud() {
       const player = this._player();
       const suit = this._get(this._id.suit);
       if (!suit || !p || p.source !== 'player-scanner' || p.scannerId !== player.id
-        || !Number.isSafeInteger(p.seq) || p.seq < 1 || !finiteXZ(p.pos) || dist(p.pos, player.pos) > 2
+        || !Number.isSafeInteger(p.seq) || p.seq < 1 || !finiteXZ(p.pos) || distXZ(p.pos, player.pos) > 2
         || !Number.isFinite(p.radius) || p.radius <= 0) return;
       if (this._scanSource === player && p.seq <= this._scanSeq) return;
       this._scanSource = player;
       this._scanSeq = p.seq;
-      if (dist(player.pos, suit.pos) > Math.min(C.scanRadius, p.radius)) return;
+      if (distXZ(player.pos, suit.pos) > Math.min(C.scanRadius, p.radius)) return;
       const m = this.state.ruud;
       if (!m.met) { m.met = true; this._stampFirstMet(); this._say('hello', true); return; }
       if (!this._hoursSaid) { this._hoursSaid = true; this._say('hours', true); return; }
@@ -364,8 +363,8 @@ export function createRuud() {
     _inSpareZone(suit) {
       const buoy = this._get(this._id.buoy);
       if (!buoy || !finiteXZ(suit?.pos)) return false;
-      return dist(suit.pos, buoy.pos) <= C.spareBuoy + 1e-6
-        && dist(suit.pos, RUUD_GLOBAL_ANCHOR) >= C.spareFin - 1e-6;
+      return distXZ(suit.pos, buoy.pos) <= C.spareBuoy + 1e-6
+        && distXZ(suit.pos, RUUD_GLOBAL_ANCHOR) >= C.spareFin - 1e-6;
     },
     _applyPose() {
       const m = this.state.ruud;
@@ -500,7 +499,7 @@ export function createRuud() {
       const buoy = this._get(this._id.buoy);
       const bladder = this._get(this._id.bladder);
       if (suit && finiteXZ(player.pos)) {
-        const distance = dist(player.pos, suit.pos);
+        const distance = distXZ(player.pos, suit.pos);
         if (distance < C.discoverRadius && !this._discovered) {
           this._discovered = true;
           if (!m.met) this._say('discover');

@@ -20,6 +20,7 @@ import {
   SPINE_BREAK_TAIL_LOOSE,
   spineBreakContainerLayout,
 } from '../../missions/spineBreakWorksite.js';
+import { releaseSquadToWorld } from './squad.js';
 
 export const encounterOrder = 701;
 export const trigger = deepFreeze({
@@ -43,14 +44,6 @@ const PITBORN_FRAC = SPINE_BREAK_CONFIG.pitbornFrac;
 const SELL_RADIUS_WU = SPINE_BREAK_SELL_RADIUS_WU;
 const LEAVE_RADIUS_WU = SPINE_BREAK_LEAVE_RADIUS_WU;
 const DEADLINE_S = SPINE_BREAK_DEADLINE_S;
-
-function releaseCast(live) {
-  if (!live) return;
-  if (Array.isArray(live.ids)) live.ids.length = 0;
-  if (live.roles && typeof live.roles === 'object') {
-    for (const id of Object.keys(live.roles)) delete live.roles[id];
-  }
-}
 
 export const runtime = Object.freeze({
   fire(d, live, state) {
@@ -171,7 +164,7 @@ export const runtime = Object.freeze({
     if (!rec) return;
     const player = d.player();
     if (!player || player.alive === false) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'subject_gone', { speak: false });
     }
 
@@ -220,7 +213,7 @@ export const runtime = Object.freeze({
       const fee = rec.recoupledIds.length * FEE_PER_BOX;
       d.grant(fee, 'spine_break_recouple_fee');
       d.rep('faction_mts', 3, 'spine_break_recoupled');
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'spine_recoupled', { speak: true });
     }
 
@@ -231,7 +224,7 @@ export const runtime = Object.freeze({
       return box && box.alive !== false;
     });
     if (!pending.length) {
-      releaseCast(live);
+      releaseSquadToWorld(live);
       if (rec.soldIds.length >= rec.stolenIds.length && rec.soldIds.length > 0) {
         d.rep('faction_mts', -2, 'spine_break_sold_to_pitborn');
         d.rep('faction_pitborn', 1, 'spine_break_sold_to_pitborn');
@@ -251,7 +244,7 @@ export const runtime = Object.freeze({
       if (anchor) {
         const dx = player.pos.x - anchor.x, dz = player.pos.z - anchor.z;
         if (dx * dx + dz * dz > LEAVE_RADIUS_WU * LEAVE_RADIUS_WU) {
-          releaseCast(live);
+          releaseSquadToWorld(live);
           if (rec.stolenIds.length > 0) {
             d.rep('faction_mts', -3, 'spine_break_containers_stolen');
             return d.resolve(live, 'containers_stolen', { speak: true });
@@ -263,7 +256,7 @@ export const runtime = Object.freeze({
 
     if (now >= live.deadlineAt) {
       // The Pitborn take what's left — the market prices what it is told.
-      releaseCast(live);
+      releaseSquadToWorld(live);
       return d.resolve(live, 'spine_lost', { speak: true });
     }
   },

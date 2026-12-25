@@ -19,6 +19,7 @@ import { appendSectorWonderPois } from './sectorWonders.js';
 import { NOCTURNE_LAYOUTS } from './nocturneLighting.js';
 import { frozenIndex } from './rowIndex.js';
 import { SECTOR_PALETTE_CLASSES } from './sectorPaletteClasses.js';
+import { clamp } from '../core/math.js';
 // Per ARCHITECTURE §0.8:
 //   dangerTier(s) = clamp(round((1 - s.security) * 5), 0, 5)
 //   wealthIndex(s) = clamp(0.3 + 0.16*tier + 0.10*(1-security), 0.3, 1.6)
@@ -1627,7 +1628,6 @@ export function stationContactServices(stationId) {
 }
 
 // Security helper functions per ARCHITECTURE §0.8.
-const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 
 export function dangerTier(sector) {
   return clamp(Math.round((1 - sector.security) * 5), 0, 5);

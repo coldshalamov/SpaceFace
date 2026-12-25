@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildAuthoredPlaceProp } from '../../render/partsLibrary.js';
 import { setPresentationAdmission } from '../../core/presentationAdmission.js';
 import { PARTS } from './parts.js';
+import { finiteXZ } from '../../core/math.js';
 
 const CAPACITY = 384;
 const OVERLAY_Y = 4;
@@ -84,7 +85,7 @@ export function createRigWorkshopRender({ scene, toLocalXZ = identityXZ } = {}) 
 
   function get(id) { return bodies?.get ? bodies.get(id) : bodies?.[id]; }
   function near(pos) {
-    return validPosition(pos) && (!playerPosition
+    return finiteXZ(pos) && (!playerPosition
       || (pos.x - playerPosition.x) ** 2 + (pos.z - playerPosition.z) ** 2 <= MAX_DISTANCE_SQ);
   }
 
@@ -292,7 +293,6 @@ export function createRigWorkshopRender({ scene, toLocalXZ = identityXZ } = {}) 
 }
 
 function identityXZ(x, z, out) { out.x = x; out.z = z; return out; }
-function validPosition(pos) { return !!pos && Number.isFinite(pos.x) && Number.isFinite(pos.z); }
 function matchesBodyToken(body, expected) {
   return !expected || expected === (body?.data?.rigWorkshop?.token
     || body?.data?.rigWorkshopCargo?.token || body?.data?.worldRecordId);

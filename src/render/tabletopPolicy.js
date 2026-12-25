@@ -12,7 +12,7 @@
 import { viewHalfExtents } from './entityViewSyncBand.js';
 import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { PROJECTILE_DRAW_PAD_WU } from '../combat/projectileFlight.js';
-import { damp } from '../core/math.js';
+import { damp, finiteOr } from '../core/math.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
@@ -27,9 +27,6 @@ import { isSwarmControls } from '../data/swarmControls.js';
 // The shared chase-framing derivation below was lifted verbatim out of camera.js
 // (see the section header further down). These two locals mirror camera.js's own
 // 4-line helpers so the moved text is byte-identical, not subtly different math.
-function finiteOr(value, fallback) {
-  return Number.isFinite(value) ? value : fallback;
-}
 
 function clamp01(value) {
   return Math.max(0, Math.min(1, finiteOr(value, 0)));

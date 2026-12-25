@@ -28,6 +28,7 @@ import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/shipSpec.js';
 import { isWeaponDrawKey } from '../data/vfxProfiles.js';
 import { promotedFieldRockSourceLife } from '../world/fieldRockIdentity.js';
+import { finite } from '../core/math.js';
 
 export const REPRESENTATIVE_COMBAT_SCOPE = 2;
 const FIRST_ACTOR_KEY = 1_000_000_000;
@@ -383,7 +384,6 @@ const rowsFor = (state) => state.entityIndex?.ready
   : [state.entityList];
 const representativeType = (type) => type === 'ship' || type === 'asteroid' || type === 'container'
   || type === 'payload' || type === 'station' || type === 'fx';
-const finite = (value) => Number.isFinite(value) ? value : 0;
 const bit = (condition, flag) => condition === true ? flag : 0;
 const PROXY_BOSS = Object.freeze({ kind: 'proxy' });
 const COMMANDER_BOSS = Object.freeze({ kind: 'commander' });

@@ -5,6 +5,8 @@
 // All profiles are shared and frame writes target caller-owned scratch so the active VFX path does
 // not allocate per cadence tick.
 
+import { clamp01Number } from '../core/math.js';
+
 const TAU = Math.PI * 2;
 
 export const STATION_SIDE_EVENT_VFX_CAPACITY = 6;
@@ -155,10 +157,6 @@ export function createStationSideEventVfxFrameScratch() {
   };
 }
 
-function clamp01(value) {
-  return Math.max(0, Math.min(1, value));
-}
-
 function writeDirection(out, dx, dz) {
   const length = Math.hypot(dx, dz);
   if (length > 1e-6) {
@@ -192,7 +190,7 @@ export function writeStationSideEventVfxFrame(
 
   const elapsed = Math.max(0, Number.isFinite(elapsedS) ? elapsedS : 0);
   const duration = Math.max(0.25, Number.isFinite(durationS) ? durationS : profile.defaultDurationS);
-  const progress = clamp01(elapsed / duration);
+  const progress = clamp01Number(elapsed / duration);
   const fx = Number.isFinite(fromX) ? fromX : 0;
   const fz = Number.isFinite(fromZ) ? fromZ : 0;
   const tx = Number.isFinite(toX) ? toX : fx;
