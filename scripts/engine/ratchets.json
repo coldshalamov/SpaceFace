@@ -1429,7 +1429,6 @@
         "unsent pallasHiddenCache:resolved": 1,
         "unsent rescue:complete": 1,
         "unsent rescue:started": 1,
-        "unsent screen:changed": 1,
         "unsent ui:replaceScreen": 1,
         "unsent ui:undock": 1,
         "unsent vestaOreCache:resolved": 1,

@@ -483,12 +483,9 @@ export function createEntityLinks(ctx) {
   screensRoot.addEventListener('keydown', onActivateKey);
 
   // The drawer belongs to the screen it was opened from; a stack change must not strand it.
-  const unsubs = [];
-  if (bus && bus.on) {
-    for (const evt of ['screen:changed', 'sim:pause', 'sim:resume']) {
-      try { unsubs.push(bus.on(evt, () => { if (layer && activeScreenRoot() !== host) close(); })); } catch (_) {}
-    }
-  }
+  const offScreenTop = bus?.on?.('ui:screenTop', () => {
+    if (layer && activeScreenRoot() !== host) close();
+  });
 
   function destroy() {
     if (destroyed) return;
@@ -497,7 +494,7 @@ export function createEntityLinks(ctx) {
     screensRoot.removeEventListener('click', onClick);
     screensRoot.removeEventListener('keydown', onKeydown, true);
     screensRoot.removeEventListener('keydown', onActivateKey);
-    for (const u of unsubs.splice(0)) { try { u(); } catch (_) {} }
+    offScreenTop?.();
     teardownLayer();
     back.length = 0;
     opener = null;

@@ -139,6 +139,14 @@ test('a real entity link opens the chart framed on its place through mapAuthorit
     link.closest = () => link;
     screensRoot.dispatch('click', { target: link, preventDefault() {}, stopPropagation() {} });
     assert.equal(links.isOpen(), true, 'the real link opens the sector dossier');
+    bus.emit('ui:screenTop', { id: 'ship' });
+    assert.equal(links.isOpen(), true, 'refreshing the same screen keeps its dossier');
+    const chart = new FakeEl('div');
+    screensRoot.querySelector = () => chart;
+    bus.emit('ui:screenTop', { id: 'galaxyMap' });
+    assert.equal(links.isOpen(), false, 'a screen swap closes the dossier even while paused');
+    screensRoot.querySelector = () => screenRoot;
+    screensRoot.dispatch('click', { target: link, preventDefault() {}, stopPropagation() {} });
     const verb = findButton(screenRoot, 'Open on the Chart');
     assert.ok(verb, 'the dossier offers the chart verb for a chart route');
 
