@@ -97,6 +97,8 @@ export function fieldEnergisesBody(field, isShipOrDrone, playerId) {
     return playerId != null && field.ownerId === playerId;
   }
   if (isShipOrDrone) return false;
+  // What a working machine throws is a thrown body: its landing is not an idle brush.
+  if (field.driven) return true;
   return field.tag !== 'environmental' && field.tag !== 'external';
 }
 
@@ -146,7 +148,7 @@ function createEntitySlot() {
     },
     affectedPass: 0,
     affectedIndex: -1,
-    firstMeta: null, energiser: null, passiveEnv: false, envHasDamping: false, envHasCone: false,
+    firstMeta: null, energiser: null, passiveEnv: false, envHasDamping: false, envHasCone: false, envDriven: false,
     sortDistSq: 0,
     feedback: { ax: 0, az: 0, tick: -1, pass: 0, generation: null, fields: null },
   };
@@ -175,6 +177,7 @@ function createFieldMeta() {
     passiveEnv: false,
     hasDamping: false,
     isCone: false,
+    isDriven: false,
     hasFilters: false,
     energisesShip: false,
     energisesOther: false,
@@ -434,6 +437,7 @@ export function createFieldStepAccelerator() {
       slot.passiveEnv = fm.passiveEnv;
       slot.envHasDamping = fm.hasDamping;
       slot.envHasCone = fm.isCone;
+      slot.envDriven = fm.isDriven;
       slot.energiser = null;
     } else {
       const idx = slot.affectedIndex;
@@ -447,6 +451,7 @@ export function createFieldStepAccelerator() {
       slot.passiveEnv &&= fm.passiveEnv;
       slot.envHasDamping ||= fm.hasDamping;
       slot.envHasCone ||= fm.isCone;
+      slot.envDriven ||= fm.isDriven;
     }
     if (!slot.energiser && (slot.isShipOrDrone ? fm.energisesShip : fm.energisesOther)) slot.energiser = fm.field;
     if (fm.isPin) sys._considerMassState(field, entity);
@@ -547,6 +552,7 @@ export function createFieldStepAccelerator() {
         && (f.ownerId != null ? (playerId == null || f.ownerId !== playerId) : f.tag === 'environmental');
       fm.hasDamping = f.damping > 0;
       fm.isCone = kind === FIELD_KINDS.CONE;
+      fm.isDriven = !!f.driven;
       fm.hasFilters = !!f.filters;
       fm.energisesShip = fieldEnergisesBody(f, true, playerId);
       fm.energisesOther = fieldEnergisesBody(f, false, playerId);
@@ -885,7 +891,8 @@ export function createFieldStepAccelerator() {
         accel.ax = 0;
         accel.az = 0;
       }
-      if (ambientTerrain && !playerHandledTerrain && (ax !== 0 || az !== 0)) {
+      // A working machine's bite is not ambient drift: it throws what stands in it.
+      if (ambientTerrain && !playerHandledTerrain && !slot.envDriven && (ax !== 0 || az !== 0)) {
         const amag = Math.hypot(ax, az);
         if (amag > 1e-6) {
           const driftCap = slot.envHasCone ? AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S : AMBIENT_TERRAIN_DRIFT_CAP_WU_S;

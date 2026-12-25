@@ -1635,6 +1635,7 @@ export const environmentalMachinery = {
           sourceId: machine.id,
           team: null,
           createdAt,
+          driven: true,
         });
         this._killFieldStrength.set(field.id, strength);
         continue;
