@@ -406,6 +406,36 @@ function holdRun(state, controls, direction, holdSteps, settleSteps = 90) {
     mashCut: Number(mash.cut.toFixed(3)), holdCut: Number(hold.cut.toFixed(3)),
     ratio: Number((mash.cut / hold.cut).toFixed(3)), bites: mash.bites, holdRate: Number(holdRate.toFixed(4)),
   }));
+
+  // Four seconds ends before the capacitor runs dry. Past that, rest is what pays, and a tap that
+  // rested while its bite was still cutting beat the hold by a quarter. Timed on the drill's own
+  // clock, since a press spends a step of it too.
+  function longCut(seed, period, seconds = 40) {
+    const { state } = setup(seed);
+    const col = carveShaft(state, 6);
+    state.drill.avatar.row = 2;
+    state.drill.avatar.fromRow = 2;
+    state.drill.moveCooldown = 0;
+    state.drill.field[col][3] = {
+      type: 'rock', hp: ENDLESS_ROCK, maxHp: ENDLESS_ROCK, hardness: 1,
+      ore: null, hazard: false, tierReq: 1, risk: 'low',
+    };
+    const controls = createDrillInputController({ drillSys: drill, getState: () => state.drill });
+    const from = state.drill.sessionElapsed || 0;
+    if (!period) controls.press('down');
+    for (let f = 0; (state.drill.sessionElapsed || 0) - from < seconds; f++) {
+      if (period && f % period === 0) controls.press('down');
+      if (period && f % period === 1) controls.release('down');
+      controls.tick(STEP);
+    }
+    return ENDLESS_ROCK - state.drill.field[col][3].hp;
+  }
+  const held = longCut(130011, 0);
+  for (const period of [2, 8, 14]) {
+    const tapped = longCut(130011 + period, period);
+    assert.ok(tapped <= held * 1.02,
+      `tapping every ${period} frames out-cut a hold over a long bore: ${tapped.toFixed(1)} vs ${held.toFixed(1)} HP`);
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
