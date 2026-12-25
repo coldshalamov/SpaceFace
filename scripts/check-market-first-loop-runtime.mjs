@@ -278,17 +278,6 @@ async function waitForVisible(page, selector, timeoutMs, label) {
   }, selector, { timeout: timeoutMs }).catch((err) => { throw new Error('Timed out waiting for ' + label + ': ' + err.message); });
 }
 
-async function clickButton(page, label) {
-  return page.evaluate((wanted) => {
-    const normalize = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-    const exact = [...document.querySelectorAll('button')].find((b) => normalize(b.textContent) === normalize(wanted));
-    const button = exact || [...document.querySelectorAll('button')].find((b) => normalize(b.textContent).includes(normalize(wanted)));
-    if (!button || button.disabled) return false;
-    button.click();
-    return true;
-  }, label);
-}
-
 async function startFreshServer() {
   const port = await findFreePort(8390);
   const url = `http://127.0.0.1:${port}/`;

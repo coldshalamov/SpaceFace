@@ -491,20 +491,12 @@ function ignoredLayoutIssues(issues) {
 }
 
 function isIgnoredLayoutIssue(issue) {
-  return isDisposedPreviewRequest(issue) || isHandledStoreProbeAbort(issue)
-    || isDisposedCinematicRequest(issue);
+  return isDisposedPreviewRequest(issue) || isDisposedCinematicRequest(issue);
 }
 
 function isDisposedPreviewRequest(issue) {
   return issue && issue.type === 'error'
     && /^Request failed blob:.*net::ERR_ABORTED$/i.test(String(issue.text || ''));
-}
-
-// Chromium reports the drawer's empty replies (an absent slot, an accepted write) as cancelled requests.
-function isHandledStoreProbeAbort(issue) {
-  return issue && issue.type === 'error'
-    && String(issue.text || '').includes('__spaceface_saves')
-    && String(issue.text || '').includes('net::ERR_ABORTED');
 }
 
 function isDisposedCinematicRequest(issue) {

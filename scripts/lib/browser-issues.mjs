@@ -7,6 +7,9 @@ export function collectPageIssues(page, options = {}) {
   const expectedNavigationAborts = new Map();
   const expectedNavigationTokens = new Map();
   let nextExpectedNavigationToken = 1;
+  // The save drawer answers 204 (an absent slot, an accepted write), and Chromium then reports that same
+  // request as cancelled. Only a request the drawer has already answered is excused: a lost one still fails.
+  const answeredEmpty = new WeakSet();
 
   page.on('request', (request) => {
     activeRequests.add(request);
@@ -49,6 +52,7 @@ export function collectPageIssues(page, options = {}) {
   });
   page.on('response', (response) => {
     const status = response.status();
+    if (status === 204 && isSaveDrawerUrl(response.url())) answeredEmpty.add(response.request());
     if (status >= 400) {
       // The shared Browser/Electron player save store is an optional route: dev servers
       // without the store backend 404 it by design (see check-game-playable OPTIONAL_ROUTES).
@@ -70,6 +74,10 @@ export function collectPageIssues(page, options = {}) {
       method: request.method(),
     };
     if (isPlayerStoreRequest(request)) issue.storeRequest = failedStoreRequestDetail(request);
+    if (answeredEmpty.has(request) && isNavigationCancelledRequest(failure)) {
+      ignoredIssues.push({ ...issue, answeredEmpty: true });
+      return;
+    }
     if (expectedNavigation && isNavigationCancelledRequest(failure)) {
       ignoredIssues.push({
         ...issue,
@@ -123,6 +131,11 @@ export function collectPageIssues(page, options = {}) {
       return expectedNavigationTokens.delete(token);
     },
   };
+}
+
+function isSaveDrawerUrl(url) {
+  try { return new URL(url).pathname === '/__spaceface_saves'; }
+  catch { return false; }
 }
 
 function isPlayerStoreRequest(request) {

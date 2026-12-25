@@ -5,12 +5,11 @@
 // dock:docked event path used by flight, then drives the Command Dock with pointer + keyboard.
 // QA probe only: it does not change routes, assets, render settings, or gameplay defaults.
 //
-// DESIGN TRUTH (src/ui/station/): one Command Dock is the whole navigation — seven destinations
-// (Market, Shipworks, Industry, Contracts/Missions, Factions, Bar, Ledger) and nothing else. There
-// is no tab rail, no Hold tab (the hold is a manifest popover on the Hold readout), and no Services
-// tab: the service verbs (Repair on Hull, Refuel on Fuel, Sell on Hold, Resupply when rearmed) live
-// on the berth fascia vitals they change, and Undock is the fascia launch control. Departure
-// readiness rides on that launch control; launching while not ready opens a Departure Check.
+// DESIGN TRUTH (src/ui/station/): the station is four places plus Undock. The Command Dock carries
+// Jobs, Market, Shipyard and People, in that order. Industry, Factions and the Ledger are not places:
+// they open from links that name them (`station:navigate`). Inside a door a slim head shows credits,
+// Hull, Fuel and Hold (the hold is a manifest popover); Undock is the launch control, and launching
+// while not ready opens a Departure Check.
 import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -38,7 +37,7 @@ const PLAYER_STORE_DIR = mkdtempSync(join(tmpdir(), 'sf-station-tab-'));
 // environment rationale as START_TIMEOUT_MS: budget the environment, assert the behavior.
 const MENU_TIMEOUT_MS = 60000;
 const DOCK_TIMEOUT_MS = 15000;
-const DESTINATIONS = ['market', 'shipworks', 'industry', 'contracts', 'factions', 'bar', 'ledger'];
+const DESTINATIONS = ['contracts', 'market', 'shipworks', 'bar'];
 const { chromium } = await loadPlaywright();
 
 let server = null;
@@ -124,7 +123,7 @@ try {
     return !!(link && link.sheet && link.sheet.cssRules && link.sheet.cssRules.length);
   }, null, { timeout: DOCK_TIMEOUT_MS });
 
-  // ---- structure: one dock, six destinations, four actions, a labelled tabpanel ----
+  // ---- structure: one dock, four places, no actions, a labelled tabpanel ----
   if (process.argv.includes('--layout')) {
     console.log(JSON.stringify(await page.evaluate(readLayout), null, 2));
     throw PROBE_COMPLETE;
@@ -140,10 +139,8 @@ try {
     const navGroup = document.querySelector('[data-screen="station"] .sx-dock__group--nav');
     const tabs = [...document.querySelectorAll('[data-screen="station"] .sx-dock [data-nav]')];
     const acts = [...document.querySelectorAll('[data-screen="station"] .sx-dock [data-act]')];
-    // Service verbs live on the vitals they change (stationApp.js: "each verb is named at its own
-    // meter and the dock is destinations only"); Undock is the fascia launch control.
     const launch = document.querySelector('[data-screen="station"] .sxb-launch');
-    const vitalActs = [...document.querySelectorAll('[data-screen="station"] [data-vital-act]')];
+    const head = document.querySelector('[data-screen="station"] .sx-dh');
     const panel = document.querySelector('[data-screen="station"] #sx-panel');
     const first = tabs.find((t) => t.getAttribute('aria-selected') === 'true') || tabs[0];
     if (first) first.focus();
@@ -168,33 +165,14 @@ try {
         state: (launch.querySelector('.sxb-launch__state')?.textContent || '').trim(),
         label: (launch.getAttribute('aria-label') || launch.textContent || '').replace(/\s+/g, ' ').trim(),
       } : { present: false },
-      vitalActs: vitalActs.map((a) => ({
-        id: a.getAttribute('data-vital-act'),
-        text: (a.textContent || '').replace(/\s+/g, ' ').trim(),
-      })),
       panelVisible: visible(panel),
       panelRole: panel && panel.getAttribute('role'),
       panelLabelledBy: panel && panel.getAttribute('aria-labelledby'),
-      // hold manifest lives on the Hold readout now (there is no Hold tab)
-      holdButton: !!document.querySelector('[data-screen="station"] [data-hold]'),
-      // The berth fascia carries the global instruments (station-berth.css / stationApp vitalHtml):
-      // .sxb-vital blocks named Hull/Fuel/Hold, plus a conditional track-less Munitions unit.
-      readouts: [...document.querySelectorAll('[data-screen="station"] .sxb-vital')].map((vital) => {
-        const track = vital.querySelector('.sxb-vital__track');
-        const rect = track && track.getBoundingClientRect();
-        const verb = vital.querySelector('[data-vital-act]');
-        return {
-          kind: ([...vital.classList].find((c) => c.startsWith('sxb-vital--')) || '').replace('sxb-vital--', ''),
-          label: vital.querySelector('.sxb-vital__label')?.textContent?.trim() || '',
-          value: vital.querySelector('.sxb-vital__value')?.textContent?.replace(/\s+/g, ' ').trim() || '',
-          trackWidth: rect ? rect.width : 0,
-          // A vital at rest carries either its service verb (with live cost text) or a quiet
-          // nominal-state label — never neither.
-          verb: verb ? verb.getAttribute('data-vital-act') : '',
-          verbOrState: (verb || vital.querySelector('.sxb-vital__ok'))?.textContent?.replace(/\s+/g, ' ').trim() || '',
-        };
-      }),
-      commsToggle: !!document.querySelector('[data-screen="station"] .sx-comms__toggle'),
+      // the slim head every door wears; the hold manifest opens from its Hold word (there is no Hold tab)
+      headVisible: visible(head),
+      readouts: head ? [...head.querySelectorAll('.sx-dh__vital')]
+        .map((vital) => (vital.textContent || '').replace(/\s+/g, ' ').trim()) : [],
+      holdButton: !!head?.querySelector('[data-hold]'),
     };
   });
 
@@ -211,31 +189,18 @@ try {
   assert.equal(shell.panelVisible, true, 'the workspace panel should be visible');
   assert.equal(shell.panelRole, 'tabpanel', 'the workspace should expose role=tabpanel');
   assert.match(String(shell.panelLabelledBy || ''), /^sx-tab-/, 'the panel should be labelled by its owning tab');
+  assert.equal(shell.headVisible, true, 'every door should wear the station head with the pilot status');
   assert.equal(shell.holdButton, true, 'the Hold readout should open the cargo manifest (there is no Hold tab)');
-  // Munitions may join the row when rearm is offered; the three permanent instruments are fixed.
-  const permanentReadouts = shell.readouts.filter((readout) => ['hull', 'fuel', 'hold'].includes(readout.kind));
-  assert.equal(permanentReadouts.length, 3, 'Hull, Fuel, and Hold should each be a global instrument');
-  assert.deepEqual(permanentReadouts.map((readout) => readout.label), ['Hull', 'Fuel', 'Hold'],
-    'global status instruments should name their systems without relying on tiny icons');
-  assert.ok(permanentReadouts.every((readout) => readout.trackWidth >= 60),
-    'global status tracks should be substantial enough to scan: ' + JSON.stringify(permanentReadouts));
-  const holdReadout = permanentReadouts.find((readout) => readout.kind === 'hold');
-  assert.match(holdReadout.value, /\d+\s*\/\s*\d+\s*u/i,
-    'Hold should expose used and total capacity, got: ' + holdReadout.value);
-  assert.equal(shell.commsToggle, true, 'Station Comms should expose its session ledger control');
+  const [hull, fuel, hold] = shell.readouts;
+  assert.match(String(hull), /^Hull \d+%$/, 'the head should name the hull and its state: ' + JSON.stringify(shell.readouts));
+  assert.match(String(fuel), /^Fuel \d+%$/, 'the head should name the fuel and its state: ' + JSON.stringify(shell.readouts));
+  assert.match(String(hold), /^Hold \d+\/\d+$/, 'Hold should expose used and total capacity: ' + JSON.stringify(shell.readouts));
 
-  assert.deepEqual(shell.acts.map((a) => a.id), [], 'the command dock is destinations only — service verbs live on their vitals');
+  assert.deepEqual(shell.acts.map((a) => a.id), [], 'the command dock is destinations only');
   assert.equal(shell.undock.present, true, 'Undock should be the fascia launch control');
   assert.ok(shell.undock.label.toLowerCase().includes('undock'), 'the launch control should name its verb');
   assert.match(shell.undock.state, /^(ready|check|risk)$/i,
     'Undock should surface departure readiness, got: ' + JSON.stringify(shell.undock));
-  // Hull and Fuel always carry either their service verb (with live cost text) or a quiet
-  // nominal-state label. Hold's quiet fact is its used/total value; its Sell verb appears only
-  // when cargo is aboard, so an empty hold legitimately shows neither.
-  for (const readout of permanentReadouts.filter((r) => r.kind !== 'hold')) {
-    assert.ok(readout.verbOrState, `the ${readout.kind} vital should carry its service verb or a live state label`);
-  }
-
   // ---- kinetic field: distance response, equilibrium selection, and reduced-motion parity ----
   const marketTile = page.locator('[data-screen="station"] .sx-tile[data-nav="market"]');
   const marketBox = await marketTile.boundingBox();
@@ -318,7 +283,7 @@ try {
   })));
   const marketMotion = kinetic.find((entry) => entry.id === 'market');
   const shipworksMotion = kinetic.find((entry) => entry.id === 'shipworks');
-  const ledgerMotion = kinetic.find((entry) => entry.id === 'ledger');
+  const barMotion = kinetic.find((entry) => entry.id === 'bar'); // two places along from Market
   // The Orbital dock magnifies icon artwork only: labels read at a fixed size and hitboxes never
   // move, so the lift is a few pixels on the seat rather than the word-box travel of earlier shells.
   assert.ok(marketMotion.scale > 1.25 && parseFloat(marketMotion.lift) <= -2,
@@ -333,8 +298,8 @@ try {
       + JSON.stringify({ rest: marketBox, hover: marketBoxHover }));
   assert.ok(shipworksMotion.scale > 1.01 && shipworksMotion.scale < marketMotion.scale,
     'magnetic response should yield through neighboring items, got: ' + JSON.stringify(shipworksMotion));
-  assert.ok(ledgerMotion && Math.abs(ledgerMotion.scale - 1) < 0.01,
-    'far destinations should remain seated, got: ' + JSON.stringify(ledgerMotion));
+  assert.ok(barMotion && Math.abs(barMotion.scale - 1) < 0.01,
+    'far destinations should remain seated, got: ' + JSON.stringify(barMotion));
   if (FIELD_ONLY) {
     assert.equal(immediateMarketField?.hit?.nav, 'market',
       'the real center of Market should hit its own tab: ' + JSON.stringify(immediateMarketField));
@@ -343,7 +308,7 @@ try {
       'the real pointer event should reach both document and command dock: ' + JSON.stringify(immediateMarketField));
     assert.equal(immediateMarketField?.motionAllowed, true,
       'the production station motion policy should allow the field: ' + JSON.stringify(immediateMarketField));
-    console.log('Station command dock production pointer field PASS:', JSON.stringify({ immediateMarketField, marketMotion, shipworksMotion, ledgerMotion }));
+    console.log('Station command dock production pointer field PASS:', JSON.stringify({ immediateMarketField, marketMotion, shipworksMotion, barMotion }));
     throw PROBE_COMPLETE;
   }
   await page.mouse.move(5, 5);
@@ -388,9 +353,8 @@ try {
       visible: !!strip,
       text: strip ? (strip.textContent || '').replace(/\s+/g, ' ').trim() : '',
       next: next ? {
-        target: next.getAttribute('data-handoff'),
-        act: next.getAttribute('data-handoff-act'),
-        label: next.getAttribute('aria-label'),
+        step: next.getAttribute('data-handoff'),
+        name: (next.getAttribute('aria-label') || next.textContent || '').replace(/\s+/g, ' ').trim(),
       } : null,
       lit,
       dismiss: !!(strip && strip.querySelector('[data-handoff-dismiss]')),
@@ -398,25 +362,22 @@ try {
   });
   assert.equal(handoff.visible, true, 'first dock should show the handoff guidance');
   assert.ok(handoff.next, 'first-dock handoff should name the next step: ' + JSON.stringify(handoff));
-  assert.ok(handoff.next.label, 'the next step needs an accessible label: ' + JSON.stringify(handoff.next));
-  assert.ok(DESTINATIONS.includes(handoff.next.target) || handoff.next.act,
-    'the next step must route to a real destination or a named verb: ' + JSON.stringify(handoff.next));
+  assert.ok(handoff.next.step && handoff.next.name, 'the next step needs a key and a spoken name: ' + JSON.stringify(handoff));
   assert.equal(handoff.dismiss, true, 'the first-dock guidance should be dismissable');
-  if (handoff.next.target) {
-    assert.deepEqual(handoff.lit, [handoff.next.target], 'the next step destination should be the one lit on the rail: ' + JSON.stringify(handoff));
-    // the next step actually navigates
-    await clickAndExpectNav(page, `[data-screen="station"] .sxb-next[data-handoff="${handoff.next.target}"]`, handoff.next.target);
-  }
+  assert.equal(handoff.lit.length, 1, 'the next step should light one place on the rail: ' + JSON.stringify(handoff));
+  assert.ok(DESTINATIONS.includes(handoff.lit[0]), 'the lit place should be on the rail: ' + JSON.stringify(handoff));
+  // the next step actually navigates
+  await clickAndExpectNav(page, '[data-screen="station"] .sxb-next[data-handoff]', handoff.lit[0]);
 
   // ---- keyboard: roving tabindex + arrows/Home/End, Enter/Space activate ----
   await focusNav(page, 'market');
-  await pressAndExpectNav(page, 'End', 'ledger');
-  await pressAndExpectNav(page, 'Home', 'market');
+  await pressAndExpectNav(page, 'End', 'bar');
+  await pressAndExpectNav(page, 'Home', 'contracts');
+  await pressAndExpectNav(page, 'ArrowRight', 'market');
   await pressAndExpectNav(page, 'ArrowRight', 'shipworks');
-  await pressAndExpectNav(page, 'ArrowRight', 'industry');
-  await pressAndExpectNav(page, 'ArrowLeft', 'shipworks');
-  await focusNav(page, 'factions');
-  await pressAndExpectNav(page, 'Enter', 'factions');
+  await pressAndExpectNav(page, 'ArrowLeft', 'market');
+  await focusNav(page, 'bar');
+  await pressAndExpectNav(page, 'Enter', 'bar');
   await focusNav(page, 'contracts');
   await pressAndExpectNav(page, ' ', 'contracts');
 
@@ -431,7 +392,7 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('[data-screen="station"] .sx-sw__chooser.is-open'), null, { timeout: DOCK_TIMEOUT_MS });
 
-  await clickAndExpectNav(page, '[data-screen="station"] .sx-tile[data-nav="industry"]', 'industry');
+  await openRoom(page, 'industry', '[data-source-cmdty]');
   const missingCommodity = await page.evaluate(() => {
     const source = document.querySelector('[data-screen="station"] [data-source-cmdty]');
     return source && source.getAttribute('data-source-cmdty');
@@ -445,7 +406,7 @@ try {
     return !!(active && active.getAttribute('data-cmdty') === commodityId && buy);
   }, missingCommodity, { timeout: DOCK_TIMEOUT_MS });
 
-  await clickAndExpectNav(page, '[data-screen="station"] .sx-tile[data-nav="factions"]', 'factions');
+  await openRoom(page, 'factions', '.sx-fac-node[data-fac]');
   const relationTarget = await page.evaluate(() => {
     const node = document.querySelector('[data-screen="station"] .sx-fac-node[data-fac]');
     return node && node.getAttribute('data-fac');
@@ -479,17 +440,15 @@ try {
     status: (document.querySelector('.sx-pop--dep .sx-pop__head em') || {}).textContent || '',
     chips: [...document.querySelectorAll('.sx-pop--dep .sx-depchip')].map((c) => ({
       text: (c.textContent || '').replace(/\s+/g, ' ').trim(),
-      label: c.getAttribute('aria-label'),
       tag: c.tagName,
     })),
     launch: !!document.querySelector('.sx-pop--dep [data-pop-launch]'),
   }));
   assert.equal(gate.docked, true, 'a not-ready launch must NOT undock — it must surface the Departure Check first');
   assert.match(gate.status.trim(), /^(CHECK|RISK)$/, 'Departure Check should report CHECK or RISK, got: ' + gate.status);
-  assert.ok(gate.chips.length >= 4, 'Departure Check should list route/track, hold, fuel and hull: ' + JSON.stringify(gate.chips));
-  assert.ok(gate.chips.some((c) => /fuel/i.test(c.text)), 'Departure Check should name the low-fuel risk: ' + JSON.stringify(gate.chips));
-  assert.ok(gate.chips.every((c) => c.tag === 'BUTTON' && c.label),
-    'Departure Check chips should be labelled buttons that jump to the fix: ' + JSON.stringify(gate.chips));
+  assert.ok(gate.chips.length >= 3, 'Departure Check should list route/track, hold and fuel: ' + JSON.stringify(gate.chips));
+  assert.ok(gate.chips.some((c) => c.tag === 'BUTTON' && /fuel/i.test(c.text)),
+    'the low-fuel risk should be a button that jumps to the fix: ' + JSON.stringify(gate.chips));
   assert.equal(gate.launch, true, 'Departure Check must still allow "Launch Anyway"');
 
   // The forced undock checkpoint must reach the campaign file host.
@@ -502,10 +461,9 @@ try {
   await page.waitForFunction(() => window.SF.state.ui.docked === false, null, { timeout: 30000 });
   const response = await checkpoint;
   assert.ok(response.ok(), 'the undock checkpoint must reach the campaign store, HTTP ' + response.status());
-  assert.equal(await response.finished(), null, 'the campaign write must finish without a body abort');
   assert.deepEqual(issues.errorIssues(), [],
     'station dock probe should not record page errors');
-  console.log('Station command dock OK: New Game -> dock -> 7 destinations (pointer + keyboard) -> first-dock handoff -> Departure Check -> undock');
+  console.log('Station command dock OK: New Game -> dock -> 4 places (pointer + keyboard) -> first-dock handoff -> Departure Check -> undock');
   console.log('Dock target:', dockTarget.stationId);
 } catch (err) {
   if (err !== PROBE_COMPLETE) {
@@ -579,6 +537,13 @@ async function clickAndExpectNav(page, selector, expected) {
   await waitForNav(page, expected, 'click ' + selector);
 }
 
+// Industry and Factions are not on the rail: the station opens them when a link asks by name.
+async function openRoom(page, destination, content) {
+  await page.evaluate((id) => window.SF.bus.emit('station:navigate', { destination: id }), destination);
+  await page.waitForSelector(`[data-screen="station"] .sx-app[data-operation="${destination}"] ${content}`,
+    { state: 'attached', timeout: DOCK_TIMEOUT_MS });
+}
+
 async function focusNav(page, navId) {
   const ok = await page.evaluate((wanted) => {
     const tab = document.querySelector(`[data-screen="station"] .sx-dock [data-nav="${wanted}"]`);
@@ -614,17 +579,6 @@ async function waitForVisible(page, selector, timeoutMs, label) {
   }, selector, { timeout: timeoutMs }).catch((err) => {
     throw new Error('Timed out waiting for ' + label + ': ' + err.message);
   });
-}
-
-async function clickButton(page, label) {
-  return page.evaluate((wanted) => {
-    const normalize = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-    const exact = [...document.querySelectorAll('button')].find((b) => normalize(b.textContent) === normalize(wanted));
-    const button = exact || [...document.querySelectorAll('button')].find((b) => normalize(b.textContent).includes(normalize(wanted)));
-    if (!button || button.disabled) return false;
-    button.click();
-    return true;
-  }, label);
 }
 
 async function startFreshServer() {

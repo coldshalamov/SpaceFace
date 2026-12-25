@@ -174,3 +174,30 @@ test('a cancelled media stream is ignored; a failed or missing clip and cancelle
     ],
   );
 });
+
+test('a cancelled save request is excused only after the drawer answered it with nothing', () => {
+  const page = new FakePage();
+  const tracker = collectPageIssues(page);
+  const drawer = 'http://game.test/__spaceface_saves?op=%22write%22';
+  const answered = (request, status) => ({ status: () => status, url: () => request.url(), request: () => request });
+
+  const written = failedRequest(drawer, 'net::ERR_ABORTED', 'POST');
+  page.emit('response', answered(written, 204));
+  page.emit('requestfailed', written);
+  const lost = failedRequest(drawer, 'net::ERR_ABORTED', 'POST');
+  page.emit('requestfailed', lost);
+  const cutShort = failedRequest(drawer, 'net::ERR_ABORTED', 'POST');
+  page.emit('response', answered(cutShort, 200));
+  page.emit('requestfailed', cutShort);
+  const elsewhere = failedRequest('http://game.test/__other', 'net::ERR_ABORTED', 'POST');
+  page.emit('response', answered(elsewhere, 204));
+  page.emit('requestfailed', elsewhere);
+
+  assert.equal(tracker.ignoredIssues.length, 1);
+  assert.equal(tracker.ignoredIssues[0].answeredEmpty, true);
+  assert.deepEqual(tracker.errorIssues().map((issue) => issue.text), [
+    `Request failed ${drawer}: net::ERR_ABORTED`,
+    `Request failed ${drawer}: net::ERR_ABORTED`,
+    'Request failed http://game.test/__other: net::ERR_ABORTED',
+  ]);
+});
