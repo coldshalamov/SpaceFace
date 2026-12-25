@@ -27,7 +27,7 @@ export const PLANTS_WAKE_WASH_EVENT = 'plants:pl268:wash';
 
 export const WAKE_TUNING = Object.freeze({
   plId: 'pl268',
-  superMass: 300,            // a superhauler by mass
+  superMass: 200,            // a heavy hauler by mass (ship_atlas heavy_hauler = 200)
   wakeRangeWu: 140,          // the wake you can ride
   wakeAlignDot: 0.6,         // behind the heading
   rideSpeedWu: 30,
@@ -54,7 +54,8 @@ export function isRidingWake(e, player, t = WAKE_TUNING) {
   const h = headingOf(e);
   const hx = Math.cos(h);
   const hz = Math.sin(h);
-  const dot = (dx * hx + dz * hz) / d;
+  // Behind the hauler: the vector from hauler to player points opposite its forward heading.
+  const dot = -(dx * hx + dz * hz) / d;
   if (dot < t.wakeAlignDot) return false;
   const speed = Math.hypot(finite(player.vel.x), finite(player.vel.z));
   return speed >= t.rideSpeedWu;

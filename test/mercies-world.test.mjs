@@ -927,11 +927,12 @@ test('PL-267 the chalk comes off the board with its week stamp; reset despawns o
 // ---------------------------------------------------------------- PL-268
 
 test('PL-268 wake gift: ride the wake into port, two farewell flashes at the gate', () => {
-  const { state, rec, host, player } = opsHost(wakeOps, { playerPos: { x: 60, z: 0 }, playerVel: { x: 40, z: 0 } });
+  const { state, rec, host, player } = opsHost(wakeOps, { playerPos: { x: -60, z: 0 }, playerVel: { x: 40, z: 0 } });
   host._initWake();
   const gate = fixtureStation(state, 'st1', { x: 100, z: 0 }, { dockRadius: 90 });
-  const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 400, rot: 0 });
-  assert.equal(isRidingWake(superhauler, player), true, 'behind, close, at speed');
+  const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 200, rot: 0 });
+  assert.equal(isRidingWake(superhauler, player), true, 'behind, close, at speed (ship_atlas mass 200)');
+  assert.equal(isRidingWake(superhauler, { ...player, pos: { x: 60, z: 0 } }), false, 'ahead of the hauler is not its wake');
   let farewell = false;
   for (let i = 0; i < WAKE_TUNING.rideHoldS * 60 + 60; i++) {
     host._reactWake(superhauler, { role: 'hauler' }, [gate], state, player);
@@ -943,10 +944,10 @@ test('PL-268 wake gift: ride the wake into port, two farewell flashes at the gat
 });
 
 test('PL-268 wrong choice: ride it again the same day — you get the wash instead', () => {
-  const { state, rec, bus, host, player } = opsHost(wakeOps, { playerPos: { x: 60, z: 0 }, playerVel: { x: 40, z: 0 } });
+  const { state, rec, bus, host, player } = opsHost(wakeOps, { playerPos: { x: -60, z: 0 }, playerVel: { x: 40, z: 0 } });
   host._initWake();
   const gate = fixtureStation(state, 'st1', { x: 100, z: 0 }, { dockRadius: 90 });
-  const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 400, rot: 0 });
+  const superhauler = makeNpc(state, 'big1', { x: 0, z: 0 }, { mass: 200, rot: 0 });
   for (let i = 0; i < WAKE_TUNING.rideHoldS * 60 + 60; i++) {
     host._reactWake(superhauler, { role: 'hauler' }, [gate], state, player);
   }
