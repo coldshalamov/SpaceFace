@@ -416,6 +416,8 @@ export const palletJack = {
     if (!terminal.has(r.cargoOutcome) && !this._find('cargo') && !this._bindings.has('cargo') && r.cargo) {
       const saved = clone(r.cargo), p = saved.pose;
       delete saved.pose; delete saved.data.masslineLatched; delete saved.data.palletJackLatched;
+      // A release while the load was shelved could not reach it: the saved copy still says wanted.
+      if (r.releaseDone) delete saved.data.transitCritical;
       const e = this.helpers.spawnEntity({ ...saved, pos: { x: p.x, z: p.z }, vel: { x: p.vx, z: p.vz },
         rot: p.rot, angVel: p.spin, collides: true, flags: { persistent: true } });
       if (e) this._bindings.set('cargo', { e, life: e.occupantGeneration });

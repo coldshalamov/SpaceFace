@@ -72,6 +72,17 @@ test('real cargo condition rejects protected sources, stale embargo and no-cargo
   } finally { h.close(); }
 });
 
+test('a load the thief gives up on while it is shelved comes back as an ordinary load', async () => {
+  const h = await fixture();
+  try {
+    h.tick(); assert.equal(h.cargo.data.transitCritical, true);
+    h.system._shelve(); h.system.release('deadline'); h.system._materialize();
+    const back = h.s.entityList.find((e) => e.alive && e.data?.palletJackBodyId === h.row.targetCargoId);
+    assert.ok(back, 'the original load returns');
+    assert.equal(back.data.transitCritical, undefined);
+  } finally { h.close(); }
+});
+
 test('full target and grab warning; moved load misses, a later real body capture preserves mass/title', async () => {
   const h = await fixture();
   try {
