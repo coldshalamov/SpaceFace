@@ -1775,24 +1775,38 @@ test('PL-174 two civilians at the same distance: the earlier in Map order is the
   assert.deepEqual(chalk.map((c) => c.witnessId), [w1.id]);
 });
 
-test('PL-174 the incident the law really opens is chalked: it carries no anchor yet', t => {
+// One real hit on a courier beside the station, so the law opens its own incident.
+function hitCourierByStation(t, { bystander }) {
   const { sim, state, bus, station, player } = bootLaw();
   t.after(() => sim.dispose());
   const opened = [];
   const chalk = [];
   bus.on('law:incidentOpened', (p) => opened.push(p));
   bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalk.push(p));
-  const civilian = sim.spawn({
+  const courier = (dx) => sim.spawn({
     type: 'ship', team: 2, factionId: 'faction_scn', hull: 500, radius: 10, mass: 60,
-    pos: { x: station.pos.x + 220, z: station.pos.z + 60 }, data: { trafficRole: 'courier' },
+    pos: { x: station.pos.x + dx, z: station.pos.z + 60 }, data: { trafficRole: 'courier' },
   });
+  const victim = courier(220);
+  const seen = bystander ? courier(320) : null;
   const host = { bus, state, helpers: sim.helpers, ...witnessOps };
   host._initWitness();
 
-  bus.emit('combat:damage', { attackerId: player.id, targetId: civilian.id, applied: 8, amount: 8, kind: 'energy' });
+  bus.emit('combat:damage', { attackerId: player.id, targetId: victim.id, applied: 8, amount: 8, kind: 'energy' });
+  return { opened, chalk, seen };
+}
+
+test('PL-174 the incident the law really opens is chalked by a bystander: it carries no anchor yet', t => {
+  const { opened, chalk, seen } = hitCourierByStation(t, { bystander: true });
   assert.equal(opened.length, 1);
   assert.equal(opened[0].victimAnchor, null);
-  assert.deepEqual(chalk.map((c) => c.witnessId), [civilian.id]);
+  assert.deepEqual(chalk.map((c) => c.witnessId), [seen.id], 'not the nearer hull that was hit');
+});
+
+test('PL-174 the one you hit is not their own witness: with nobody else there, nothing is chalked', t => {
+  const { opened, chalk } = hitCourierByStation(t, { bystander: false });
+  assert.equal(opened.length, 1, 'the law still opened its case');
+  assert.deepEqual(chalk, []);
 });
 
 test('PL-174 a crowded floor does not hide the civilian who saw it', t => {

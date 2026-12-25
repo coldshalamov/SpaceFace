@@ -56,11 +56,12 @@ export const witnessOps = {
 
     // Nearest witnessing civilian; a tie goes to the earlier in Map order. Every ship on the floor
     // is looked at: civilians arrive after the sector's rocks and structures, far down that order.
+    // The one you hit is no bystander (and sits at distance zero), so it never counts.
     let witness = null;
     let witnessD = Infinity;
     for (const ent of queryTypes(this.state, 'ship', [], 'map')) {
       if (!plantOwnsBody(this.state, ent)) continue;
-      if (!isWitnessCandidate(ent, this.state)) continue;
+      if (ent.id === payload.victimId || !isWitnessCandidate(ent, this.state)) continue;
       const d = Math.hypot(finite(ent.pos.x) - finite(pos.x), finite(ent.pos.z) - finite(pos.z));
       if (d <= WITNESS_TUNING.witnessRangeWu && d < witnessD) {
         witness = ent;
