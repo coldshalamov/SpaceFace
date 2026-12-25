@@ -1081,11 +1081,16 @@ test('PL-169 the old trail: follow it through and the out-trail shows; plough be
   const lamp = rec.spawns.find((s) => s.data && s.data.storyPropKind === 'old_trail_lamp');
   assert.equal(lamp.data.lampsFlashing, true, 'the lamp finds the follower');
 
-  // plough your own line beside it: both trails stay
-  bus.emit('massline:throw', { pos: { x: line.pts[0].x + 30, z: line.pts[0].z } });
-  assert.equal(rec.spawns.filter((s) => s.data && s.data.storyPropKind === 'old_trail_own_line').length, 1);
+  // plough your own line beside it via live massline:throw payloadId (no pos on payload; player far away)
+  player.pos = { x: 5000, z: 5000 };
+  const thrown1 = fixtureEntity(state, 'th1', 'asteroid', { x: line.pts[0].x + 30, z: line.pts[0].z });
+  const thrown2 = fixtureEntity(state, 'th2', 'asteroid', { x: line.pts[1].x + 30, z: line.pts[1].z });
+  bus.emit('massline:throw', { payloadId: thrown1.id });
+  const own1 = rec.spawns.filter((s) => s.data && s.data.storyPropKind === 'old_trail_own_line');
+  assert.equal(own1.length, 1);
+  assert.deepEqual(own1[0].pos, thrown1.pos, 'marker placed at thrown body position, not far player');
   assert.equal(eventsOf(rec, PLANTS_OLD_TRAIL_EVENT, 'bothTrails').length, 0);
-  bus.emit('massline:throw', { pos: { x: line.pts[1].x + 30, z: line.pts[1].z } });
+  bus.emit('massline:throw', { payloadId: thrown2.id });
   assert.equal(rec.spawns.filter((s) => s.data && s.data.storyPropKind === 'old_trail_own_line').length, 2);
   assert.equal(eventsOf(rec, PLANTS_OLD_TRAIL_EVENT, 'bothTrails').length, 1);
   assert.ok(commsOf(rec, 'Both trails stay.').length >= 1);
