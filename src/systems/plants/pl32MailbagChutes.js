@@ -1,6 +1,7 @@
 // PL-32 The mailbag chutes — Io couriers sling bags at the chute from further and further back.
 // Take a bag and try. The chute keeps score, and it remembers your best.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -38,11 +39,43 @@ export const pl32MailbagChutes = {
     this.state = ctx.state;
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
+    this._unsubs = [];
     this._spawned = false;
     this._bagIds = [];
     this._nextBagAt = 0;
     this._scoredIds = new Set();
+    this._releasePosByBagId = new Map();
     this._bagScratch = [];
+    if (!this.bus || typeof this.bus.on !== 'function') return;
+    const on = lifecycle.listen(this);
+    on('massline:releaseValidated', (p) => this._onReleaseValidated(p));
+    on('sector:exit', () => this._reset());
+    on('save:loaded', () => this._reset());
+    on('game:new', () => this._reset());
+    on('game:newGame', () => this._reset());
+  },
+
+  _reset() {
+    this._spawned = false;
+    this._bagIds = [];
+    this._nextBagAt = 0;
+    if (this._scoredIds) this._scoredIds.clear();
+    if (this._releasePosByBagId) this._releasePosByBagId.clear();
+  },
+
+  _onReleaseValidated(p) {
+    const s = this.state;
+    if (!s || !p || p.entityId == null || !p.releasePosition) return;
+    const rx = Number(p.releasePosition.x);
+    const rz = Number(p.releasePosition.z);
+    if (!Number.isFinite(rx) || !Number.isFinite(rz)) return;
+    const bag = s.entities && s.entities.get(p.entityId);
+    if (!bag || !bag.data || bag.data.pl32Mailbag !== true) return;
+    if (!this._releasePosByBagId) this._releasePosByBagId = new Map();
+    while (this._releasePosByBagId.size >= 16) {
+      this._releasePosByBagId.delete(this._releasePosByBagId.keys().next().value);
+    }
+    this._releasePosByBagId.set(p.entityId, { x: rx, z: rz });
   },
 
   update(dt, state) {
@@ -90,7 +123,9 @@ export const pl32MailbagChutes = {
       if (!thrownByPlayer(e.data, state.playerId, now)) continue;
       this._scoredIds.add(e.id);
       e.alive = false;
-      const releasePos = e.data.pl32releasePos || null;
+      const recordedRelease = this._releasePosByBagId ? this._releasePosByBagId.get(e.id) : null;
+      if (this._releasePosByBagId) this._releasePosByBagId.delete(e.id);
+      const releasePos = recordedRelease || e.data.pl32releasePos || null;
       const dist = releasePos
         ? Math.round(Math.hypot(releasePos.x - T.chutePos.x, releasePos.z - T.chutePos.z))
         : Math.round(Math.hypot(e.pos.x - T.chutePos.x, e.pos.z - T.chutePos.z) + (Number(e.data.pl32releaseDistWu) || 120));
@@ -107,10 +142,9 @@ export const pl32MailbagChutes = {
   },
 
   destroy() {
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
-    this._spawned = false;
-    this._bagIds = [];
-    if (this._scoredIds) this._scoredIds.clear();
+    this._reset();
   },
 };

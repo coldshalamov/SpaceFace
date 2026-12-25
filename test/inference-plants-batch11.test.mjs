@@ -447,6 +447,25 @@ test('PL-32: a player-thrown bag in the chute scores by distance and tracks the 
   });
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL32_SCORED_EVENT).length, 1, 'no attribution, no score');
+  // Live massline:releaseValidated carries the real releasePosition from where the bag left your hand.
+  const farBag = h.helpers.spawnEntity({
+    type: 'debris', mass: 6, radius: 4,
+    pos: { x: T32.chutePos.x - 420, z: T32.chutePos.z }, vel: { x: 0, z: 0 },
+    data: { pl32Mailbag: true, tetherable: true },
+  });
+  h.bus.emit('massline:releaseValidated', {
+    entityId: farBag.id,
+    releasePosition: { x: T32.chutePos.x - 420, z: T32.chutePos.z },
+  });
+  farBag.data.lastThrowerId = 1;
+  farBag.data.thrownByPlayerUntil = h.state.simTime + 4;
+  farBag.pos.x = T32.chutePos.x + 5;
+  farBag.pos.z = T32.chutePos.z;
+  tick(h.inst, h.state, 0.2);
+  const scores = h.bus.find(PL32_SCORED_EVENT);
+  assert.equal(scores.length, 2, 'far throw scored');
+  assert.equal(scores[1].payload.distanceWu, 420, 'scored from real massline:releaseValidated releasePosition');
+  assert.equal(h.state.world.pl32BestDistanceWu, 420, 'new personal best recorded');
   h.inst.destroy();
 });
 
