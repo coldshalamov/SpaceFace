@@ -24,26 +24,19 @@ Canon houses from `orgs/factions-CANONICAL.md`. Not a ninth house.
 | Reach | `sheets/factions/reach.md` | `Weigh-slip` | `src/data/barks.js#faction_reach.scan[3]` |
 | MTS | `sheets/factions/mts.md` | `Nothing personal` | `src/data/barks.js#faction_mts.scan[0]` |
 
-Required keys the validator can read: `register_rule`, `register_tell`,
-`register_forbidden`, `register_example`, `register_example_cite`,
-`voice_direction`.
+Each house sheet carries `register_rule`, `register_tell`,
+`register_forbidden`, `register_example`, `register_example_cite` and
+`voice_direction`. No script checks them.
 
 - `register_tell` is one tell phrase per line, primary first. Matching is
   case-insensitive. A new bark should carry at least one tell from its own
-  sheet; a bark that carries none is unassignable and the reader says so
-  instead of guessing.
-- `register_forbidden` is one contrast term per line for the diagnostic classifier.
-  A match makes that classifier abstain; it is an editorial hint, not a ban on live
-  dialogue. Read the sentence in context: Concord can name a containment pattern,
-  and Helix can price salvage, without adopting another faction's voice.
-- `register_example` must match the cited source bytes. Invented example
-  text fails. An example that carries none of its own tells fails. An
-  example that uses a forbidden term fails. A cite that names another
-  house's bytes fails. An empty rule fails. A lore-only sheet fails.
-
-Lexical assignment totals are diagnostic. A substring classifier cannot establish
-voice quality or require rewriting a valid bark to improve its score. The check
-keeps broken sheet schemas and source citations blocking; corpus overlaps are notes.
+  sheet, or a reader cannot assign it without guessing.
+- `register_forbidden` is one contrast term per line. It is an editorial hint, not a
+  ban on live dialogue. Read the sentence in context: Concord can name a containment
+  pattern, and Helix can price salvage, without adopting another faction's voice.
+- `register_example` must match the cited source bytes: no invented example text.
+  It carries at least one of its own tells, uses no forbidden term and cites its own
+  house.
 
 ## Free Frontier cite — not a ninth house
 
@@ -77,15 +70,5 @@ its cited filing remains a text reference. Runtime audio mappings own voiced del
 
 ## Voice review
 
-Use the sheets to preserve recognizable faction characters in context. The fixed-seed
-examples in `test/pq-178-02-registers.test.mjs` exercise the diagnostic scorer and
-source citations; they do not establish a player-recognition percentage. The live
-corpus report includes abstentions and false positives. Review their sentences,
-not a target classifier score.
-
-Player recognition remains unmeasured. Run the source checks with:
-
-```text
-node scripts/check-faction-registers.mjs
-node --test test/pq-178-02-registers.test.mjs
-```
+Use the sheets to preserve recognizable faction characters in context. Player
+recognition remains unmeasured. Read the lines and their cites by hand.

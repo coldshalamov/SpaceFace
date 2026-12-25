@@ -19,11 +19,7 @@ No cutscene that takes the stick.
 ## Machine sheet
 
 Fill `docs/worldbuilding/beats/<id>.beat.json` from `docs/worldbuilding/beats/TEMPLATE.beat.json`.
-The reader is `src/story/beatStandard.js`. The gate is:
-
-```text
-node scripts/check-beat-standard.mjs
-```
+No script reads or checks these sheets: check the keys and the fail list below by hand.
 
 Required keys:
 

@@ -3,7 +3,7 @@
 > **Implementation note (2026-07-04):** This is a story/design reference. Any references inside this
 > file to `design/specs/05` or `design/specs/07` are historical mechanical-spec references only.
 > Implementation must check `design/GDD_2_0.md`, `design/BUILD_PLAN_2_0.md`,
-> `design/CURRENT_BUILD_STATUS.md`, and `design/spec2/*` first.
+> and `build_map.md` first.
 
 The current spec gives the player the title "Sector Baron." This is wrong for the world.
 

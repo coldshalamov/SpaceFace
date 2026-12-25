@@ -8,6 +8,8 @@
 
 Designed by DIRECT-LINE-BANKS, 21 December 2026. Owner rulings, build_map.md ("The voice", "The glossary") and `.devshots/fleet/lead-1220/director-calls.md` take precedence. Kiln's Adventure notices (the 72 lines in `plans/first-hour/briefs/dir.cast-sheets.md`, section 4) and the stations' loudspeaker and counter (`docs/worldbuilding/sheets/stations/station-faces.md`, section 3) are written already. This sheet does not rewrite them. It fills the gaps those two leave.
 
+Code names and line numbers below are as of that date. Since then the Run Over verdicts are `RUN_OVER_VERDICTS` in `src/data/runOverVerdicts.js` (cause mapping `runOverDeathCause`, `src/data/barks.js`), the bar rumour is `barRumourHtml` in `src/ui/station/screens/bar.js` with rows in `src/data/barRumours.js`, Kiln's table is `KILN_LINES` in `src/data/kilnLines.js`, and `KILN_BOSS_LINES` is gone.
+
 ---
 
 ## 0. What exists, and what this sheet adds

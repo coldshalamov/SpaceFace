@@ -3,8 +3,8 @@
 This folder is the narrative source library: the setting's voice, story intent, structured entity
 sheets, and the review trail that produced them. It is **not** a second build-status system.
 
-Global implementation status lives on
-[`design/overhaul/12_PIPELINE.md`](../../design/overhaul/12_PIPELINE.md).
+Current work starts at the
+[build map](../../build_map.md#which-plan-to-use).
 The technical contract and live code/checks decide what is actually wired; prose here may describe
 valuable future work that has not reached the game yet.
 
@@ -32,7 +32,6 @@ game's design. History and reference only; the plan is plans/first-hour/README.m
 | Area | Classification | Use |
 |---|---|---|
 | `vibe/vibe-CANONICAL.md` | **CANON** | House voice and tone. |
-| `vibe/vibe-01.md`, `vibe-02.md`, `vibe-03.md` | **SUPERSEDED DRAFTS** | Provenance only; do not copy their retired voice back into new work. |
 | `vibe/vibe-04-the-pit.md`, `vibe/SYMBOLISM-MOTIFS.md` | **CANON SUPPORT** | Place-specific texture and recurring motifs. |
 | [`CANON-LEDGER.md`](CANON-LEDGER.md) | **CANON ADJUDICATION** | Every PROPOSED-CANON line from the expansion bible, ruled ADOPTED/REJECTED. The newest top-level word on what is canon. |
 | [`REGISTERS.md`](REGISTERS.md) | **CANON SUPPORT** | Named registers for voices and surfaces. |
