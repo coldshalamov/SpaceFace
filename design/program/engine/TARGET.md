@@ -95,26 +95,25 @@ and restricting the player transport to shared RTB2 (target, LIFE-W2) have diffe
 
 ## 4. Arrival, rendering and cost
 
-**Opening.** `OPENING_ADMISSION_HANDLES` in `src/core/loadSession.js` lists the waits
-for shaders, meshes, residency and first presentation. `src/render/pipelineReadiness.js`
-and `src/render/residencyManager.js` still stage and guard draws. A shader link says
-nothing about whether a particular mesh and its textures reached this graphics context.
+**Opening.** The load requirement (`createLoadRequirement` in `src/core/loadSession.js`)
+is the one verdict for a first picture. `OPENING_ADMISSION_HANDLES` there only label
+progress. `src/render/pipelineReadiness.js` and `src/render/residencyManager.js` still
+stage and guard draws. A shader link says nothing about whether a particular mesh and
+its textures reached this graphics context.
 
 The Swarm and title sets (target, LOAD-10) and Adventure and player sets (target, LOAD-11)
 specify what can appear before the next transition, including later waves, fits and
-breakage. The load session will join the required set once and check a hidden frame
-for zero new links and first uploads before reveal (target, LOAD-16). The per-context
-link gate owns completion and stock-program recovery (target, LOAD-20). A context
-change invalidates the old GPU work. Keep the save available on failure.
+breakage. The per-context link gate owns completion and stock-program recovery
+(target, LOAD-20). A context change invalidates the old GPU work. Keep the save
+available on failure.
 
 **Submission.** `src/render/instanceLayer/instanceLayer.js` uses InstancedMesh for
 a single geometry and BatchedMesh for multi-geometry fittings. It also owns the rock
-pool. `src/render/rigidOpaqueBatch.js` remains a separate path (target, DRAW-10).
-Retained bindings (target, DRAW-8) and a visible list per view (target, DRAW-27)
+pool. Retained bindings (target, DRAW-8) and a visible list per view (target, DRAW-27)
 must preserve articulated joints, picking, transparency and shadows.
 
-**Materials and light.** `src/render/materialLibrary.js` names surface roles.
-A material family registry with shared shader inputs is planned (target, DRAW-12).
+**Materials and light.** `src/render/sharedMaterialRoles.js` names surface roles and
+`src/render/materials/registry.js` owns shared finishes and surfaces.
 `src/render/nocturne/bridge.js` sets `NOCTURNE_GPU_POINTS` to two. The pool in
 `src/render/dynamicLightPool.js` assigns requests to those lights. Routing every
 effect light through it remains work (target, FX-11). Keep the impact, fuse and
@@ -125,3 +124,149 @@ distinct lit and effect materials within opaque passes. Read those counts alongs
 uploaded bytes, preparation, submission and GPU time. The [rendering guide](../../../docs/systems/rendering.md)
 explains what the counters cover. The moving fight on the reference laptop decides
 whether the pilot can see and control the result.
+
+## 5. The drawing core (plan, 2026-12-25)
+
+Copy Godot's layout in our own code: one server owns every drawn instance behind a handle
+(`renderer_scene_cull.h`), one loader keeps one record per asset (`resource_loader.h`), a
+material is a key onto a shared shader (`material.h`). No outside engine, no second
+renderer. Nothing in `src` reads `SF_RENDER_PATH`, so never compare stills across it.
+
+### 5.1 The interface
+
+These are target names; do not grep for them. Each call moves into an existing owner,
+with no new layer beside it. For rocks, `drawn` already exists as `readAsteroidDraw`.
+
+| Call | Meaning | Owner |
+|---|---|---|
+| `load(asset, {blocking}) -> record` | One record per asset, shared by all callers | `admitAuthoredAssetTask`, `createAssetResidencyRegistry` |
+| `add(base, life, {cast, receive, order}) -> handle` | One drawn part of a record or generated recipe. `life` is a token the core only compares | `instanceLayer/`, `partsLibrary.js` |
+| `pose(handle, matrix)` | Move it | same |
+| `look(handle, row)` | The per-instance row `writeSurface` packs today (`instanceAppearance.js`): flash colour, frost, rim, wear, lamp phase, accent, seam, strike. Never makes a material | same |
+| `drawn(handle, out) -> boolean` | Is it on screen, and with which matrix | same |
+| `hit(handle, ray, out) -> boolean` | Nearest drawn surface: point, normal, geometry and the matrix on screen, so a mark can lie on its triangles | same |
+| `remove(handle)` | The one way to free. Safe twice. Shared data drops by count | same |
+
+The core never reads entity ids: picking returns a handle for the caller to look up.
+
+What the calls must carry:
+
+- **Moving parts.** A handle is one rigid part; the loader refuses skins and morphs. Motion code
+  keeps the joints and calls `pose` for each part that moved. Sockets stay record data.
+- **Flash.** A part that now borrows a private material to flash (`hullHitFlash.js`) gets a row
+  before it moves over.
+- **Glass.** Transparent draws are never pooled: one draw each, sorted, with the order set at
+  `add`. The rock pool already refuses them.
+- **Shadows.** Cast and receive belong to a mesh in three.js, so they are part of the pool key.
+  The core marks the shadow map dirty on add, pose and remove.
+- **Lost context.** Handles survive. `drawn` is false until the record is ready again, and the
+  core rewrites the instance rows.
+- **Effects** that rewrite their own buffers (particles, ribbons, beams, contact marks, sky) are
+  not instances. They register a mesh with the core once and keep writing their buffers.
+
+### 5.2 What only the core may do
+
+The core is `instanceLayer/`, `assetLoader.js`, `renderPackageLoader.js`,
+`residencyManager.js`, `pipelineReadiness.js` and, until split, the add, load and free
+parts of `renderer.js` and `partsLibrary.js`. Only it adds to the scene, frees GPU data,
+makes or patches materials, loads or uploads textures, compiles, hides the unready and
+records upload proof. Everything else asks.
+
+- Never ask "is it drawn?" with `.visible` or a child walk. A pooled leaf is hidden and
+  still on screen. Use `drawn` and `hit`.
+- Never keep engine state in `userData`: `BufferGeometry.copy`, so `clone()`, shares the
+  object. Upload proof belongs in a `WeakMap` the core holds.
+
+These counts may fall and never rise. Each is `git grep -nE '<pattern>' -- src/render | wc -l`,
+taken at d6744b53ea. Re-count at the commit that locks them.
+
+```
+161  scene\.add\(
+513  new (THREE\.)?(Mesh(Standard|Physical|Basic|Lambert|Phong|Depth)Material|(Raw)?ShaderMaterial|SpriteMaterial|PointsMaterial|LineBasicMaterial)\(
+ 43  onBeforeCompile *=
+ 16  new THREE\.TextureLoader\(
+ 16  \.initTexture\(
+ 36  \.(pipelinesPending|geometryPending) *=
+```
+
+File lines too: `renderer.js` 23,411, `partsLibrary.js` 19,451, `vfx.js` 15,709,
+`residencyManager.js` 9,833, `visualFactory.js` 8,413. The limit tool already exists:
+`scripts/engine/check-arch.mjs` with `ratchets.json`, run on GitHub as `check:arch`. Its
+`largeFiles` ceilings are stale (`renderer.js` 32,214). Slice 2 adds these counts as rows
+there and tightens. No second tool.
+
+### 5.3 One loading state
+
+A record moves `requested -> decoded -> uploaded -> linked -> ready`, or `failed` with
+its cause, and carries `currentResidencyContextGeneration()`. A lost graphics context
+moves it back: to `requested` where the CPU copy was released after upload
+(`packageCpuDetach.js` re-reads `render.glb`), otherwise to `decoded`. Only the core advances it.
+
+The only answer about a whole picture is the requirement verdict: `pending`, `ready`,
+`retry` or `back`. Launch and Continue block on it. A sector jump asks in the background
+and draws nothing unready. Do not add another flag. Slices retire `picture.ready`,
+`picture.prepared`, `census.requiredPackageAdmission`, `sessionLiveSectorCookedId` and
+`_firstPresentGpuReady`, and fold `pipelinesPending`, `geometryPending` and
+`RESIDENCY_HELD` into one core hide flag.
+
+### 5.4 Master materials
+
+Families follow `sharedMaterialRoles.js` and the baked table
+(`flightPrograms.generated.js`, 57 programs of `FLIGHT_PROGRAM_BUDGET` 64):
+
+- Painted (hull, station): `illustrated*`, `body*`, `steel`, `tool`, `diffuse`.
+- Rock: `triplanar*` and the common-rock geology patch.
+- Glass (canopy, glass): physical glass and `prism`.
+- Light (plume): the effect families in the table, plus `sprite`, `basic`, `parallax`.
+
+A new look is a texture or number on a family. A new program is a `programTable.js` row plus
+`world-stills.mjs programs --bake`. Shared materials come from `materials/registry.js`.
+
+### 5.5 Slices, in order
+
+Every slice deletes its old path as it lands, lowers net lines, adds no draw calls or
+programs, matches stills recorded before it and shows any new look in motion. Speed claims
+need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish their work.
+
+1. **Rocks**, in two landings.
+   **1a** deletes the unreachable rock surface family (`rockFamilyLibrary.js`, its load,
+   re-skin, test and textures) and gives each rock geometry its own upload record.
+   **1b** lets pooled rocks take, draw and carry scars through `readAsteroidDraw`. It is a
+   fix that adds lines, starts after 1a, and the net drop is counted across the pair.
+2. **Dead loading code, plus the count rows.** Dead because the renderer always sets
+   `prepareLiveSectorBeforeFlight` and `main.js` passes no `waitForGpuResources`: the Swarm
+   `else` branch in `waitForOpeningFirstPicture` with `waitForOpeningGpuResources`,
+   `settleOpeningCompositionTail` and `liveSceneCook.js` (keep `render.cookLiveSceneGpu`,
+   which is `flightCook.cook`); `settleRequiredPackageAdmission`, its pass-through in
+   `main.js` and the pending branch in `newGameStartTransition.js`;
+   `commitRequiredPackageAdmission`; the `!required` branches of `openingGpuResources.js`;
+   `createRevealAdmission`; `materialLibrary.js` with its import and
+   `configureMaterialLibrary` call in `visualFactory.js`. Keep classify and remember package
+   admission: `waitForOpeningFirstPicture` still calls both. Many tests drive these; edit
+   the mixed ones rather than deleting them whole.
+3. **One free path.** Move `disposeDetachedObject` out of `partsLibrary.js`; delete the
+   eight `dispose*Visual` walkers in `characters/`. Keep Rubric's skin release.
+4. **Rocks under one owner.** `add` and `remove` replace the four
+   `registerAsteroidBaseLeaf` sites, `rekeyAsteroidInstanceEntity` and reads of
+   `asteroidInstanceAdopted` outside the pool. Upload proof moves to the core's `WeakMap`.
+   Needs 1a, 1b and 3.
+5. **One seal and publish.** `prepareExactPicture` and `prepareMobileOpeningFirstPicture`
+   (the desktop Adventure path despite its name) become one; Swarm stops sealing twice; the
+   three hide flags become one. Needs a real launch of each door before and after.
+6. **One sector preparation body**, blocking or background, with one owner of sector leases
+   (LOAD-34 is nearest). Replaces the three bodies in `prepareLiveSectorBeforeFlight` and the
+   copy in `sectorArrival.js`. First check at runtime that page-side arrival providers ever
+   run; the simulation is in the worker, so they may be dead.
+7. **Warm-up from the program table only.** Delete the stand-in groups
+   (`createCanonicalShaderWarmupGroup`, `createLateCombatPipelineWarmupGroup`,
+   `addOpticCellPipelineWarmup`, the rock leaf warm). These also upload geometry, so it
+   needs a fight without them showing no new links (`linkWaitMs`, `offTable`) and no late
+   uploads or held draws.
+8. **One texture cache.** Keep `textureBank.js`; delete the second sharing table and
+   `dispose` wrapper in `imageSourceDedupe.js`; loose loads go through `load`. Needs 2.
+9. **One material lease.** The caches in `visualResources.js`, `partsLibrary.js`,
+   `visualOverrides.js` and `arenaFinish.js` become `createSurfaceMaterialLease`; the
+   after-load key repair (`canonicalizeObjectSurfaceProgramKeys`) goes. Needs 7.
+10. **Hull part pools**, last. Delete `allocateInstance`, `createInstanceChunk`,
+    `releaseInstanceSlot` and `retireInstancePoolIfEmpty` once the crowd ranges seat every
+    hull. Needs 3 and 4.
