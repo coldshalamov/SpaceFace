@@ -146,8 +146,9 @@ test('a resident whole-ship lod swap keeps the resolver level inside the hystere
   // swap (setActive → syncActiveSurface). Each root's resolver wakes at lod0, so a ship parked
   // in the hysteresis dead band (95–145 px) used to read lod0 off the swapped-in resolver and
   // swap straight back — the every-frame lod0↔lod1 flicker the stability probe reports.
-  const lod0Root = { userData: { lod: createLodState() }, visible: true, parent: null };
-  const lod1Root = { userData: { lod: createLodState() }, visible: false, parent: null };
+  // Resident roots are real scene nodes; the controller fits its draw bounds over their children.
+  const lod0Root = { userData: { lod: createLodState() }, visible: true, parent: null, children: [] };
+  const lod1Root = { userData: { lod: createLodState() }, visible: false, parent: null, children: [] };
   const boundary = {
     userData: {},
     children: [lod0Root],
