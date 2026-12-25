@@ -18,7 +18,8 @@ const body = (sim, data = {}, x = 200, type = 'wreck') => sim.spawn({
   type, team: 0, pos: { x, z: 0 }, vel: { x: 0, z: 0 }, radius: 12, mass: 24,
   hull: 100, hullMax: 100, collides: true, data,
 });
-function boot(systems = owners, { kind = 'survival', updateOrder } = {}) {
+// The faction turns belong to Adventure; the schedule never runs them in a Swarm arena.
+function boot(systems = owners, { kind = 'adventure', updateOrder } = {}) {
   const bus = createBus();
   const sim = createSimulation({ seed: 1729, bus, systems: [runSession, ...systems], updateOrder });
   const { state } = sim;
@@ -42,8 +43,8 @@ const hear = (bus, name) => {
 };
 
 test('dormant Swarm books stay dormant without changing RNG, entity state, or save ownership', () => {
-  const f = boot();
-  const quiet = boot(owners, { updateOrder: [] });
+  const f = boot(owners, { kind: 'survival' });
+  const quiet = boot(owners, { kind: 'survival', updateOrder: [] });
   try {
     for (let i = 0; i < 30; i++) { f.sim.step(); quiet.sim.step(); }
     assert.equal(f.state.archive.traffic.nextFieldAt, -1);
@@ -64,8 +65,8 @@ test('dormant Swarm books stay dormant without changing RNG, entity state, or sa
   } finally { f.sim.dispose(); quiet.sim.dispose(); }
 });
 
-test('real run transitions resume Adventure field clocks and preserve pending casts in Survival', () => {
-  const f = boot([archiveRedaction]);
+test('a due field cast waits through a Swarm run and arrives back in Adventure', () => {
+  const f = boot([archiveRedaction], { kind: 'survival' });
   try {
     f.state.world.currentSectorId = ARCHIVE_FIELD.sectors[0];
     f.sim.step();
@@ -77,6 +78,11 @@ test('real run transitions resume Adventure field clocks and preserve pending ca
     changeRun(f, 'survival');
     f.state.simTime = due;
     f.sim.step();
+    assert.equal(f.state.entityList.some((e) => e.data?.censorFrigate === true), false,
+      'a Swarm arena never runs the Archive turn');
+    changeRun(f, 'adventure');
+    f.state.simTime = Math.max(f.state.simTime, due);
+    for (let i = 0; i < 6 && !f.state.entityList.some((e) => e.data?.censorFrigate === true); i++) f.sim.step();
     assert.ok(f.state.entityList.some((e) => e.data?.censorFrigate === true));
     assert.equal(f.state.archive.traffic.censorSent, 1);
     const censor = f.state.entityList.find((e) => e.data?.censorFrigate === true);
@@ -99,7 +105,7 @@ test('an in-step Survival kill reaches the Archive listener', () => {
       });
     },
   };
-  const f = boot([archiveRedaction, emitter]);
+  const f = boot([archiveRedaction, emitter], { kind: 'survival' });
   try {
     emission.bus = f.bus;
     emission.killerId = f.player.id;
@@ -112,7 +118,7 @@ test('an in-step Survival kill reaches the Archive listener', () => {
 });
 
 test('Adventure homestead admission resumes after Survival without resetting campaign state', () => {
-  const f = boot([frontierHomesteads]);
+  const f = boot([frontierHomesteads], { kind: 'survival' });
   try {
     f.state.world.currentSectorId = 'sector_io_reach';
     f.state.frontier.paid['retained:history'] = 17;
@@ -129,7 +135,7 @@ for (const [owner, head, event] of [
   [archiveRedaction, ARCHIVE_INDEX_HEAD, 'archive:indexRead'],
   [vaelLiens, VAEL_OVERRIDE_HEAD, 'vael:overrideThrust'],
   [frontierHomesteads, FRONTIER_WELD_HEAD, 'frontier:welded'],
-]) test(`Survival retains equipped ${head.id} work and revokes a dead target`, () => {
+]) test(`equipped ${head.id} works and revokes a dead target`, () => {
   const f = boot([owner]);
   try {
     const target = body(f.sim);
@@ -167,7 +173,7 @@ test('an existing weld rides its joint and releases a recycled occupant without 
   } finally { f.sim.dispose(); }
 });
 
-test('Survival retains censor pulses, page-drone motion, and orphaned redaction healing', () => {
+test('censor pulses, page-drone motion, and orphaned redaction healing', () => {
   const f = boot([archiveRedaction]);
   try {
     const censor = body(f.sim, { censorFrigate: true }, 20, 'ship');
@@ -187,7 +193,7 @@ test('Survival retains censor pulses, page-drone motion, and orphaned redaction 
   } finally { f.sim.dispose(); }
 });
 
-test('Survival heals a disappeared lien even on an otherwise untagged host', () => {
+test('a disappeared lien heals even on an otherwise untagged host', () => {
   const f = boot([vaelLiens]);
   try {
     f.player.data.lienMass = 5;
@@ -200,7 +206,7 @@ test('Survival heals a disappeared lien even on an otherwise untagged host', () 
   } finally { f.sim.dispose(); }
 });
 
-test('Survival retains bodyless mark, invoice, lead and drop deadlines', () => {
+test('bodyless mark, invoice, lead and drop deadlines still fall due', () => {
   const f = boot();
   try {
     f.state.archive.marks.push({ id: 'retained-mark', kind: 'censor', at: 0, forgiveAt: 0 });
@@ -219,7 +225,7 @@ test('Survival retains bodyless mark, invoice, lead and drop deadlines', () => {
   } finally { f.sim.dispose(); }
 });
 
-test('Survival still retires expired field casts and orphaned raiders with no book rows', () => {
+test('expired field casts and orphaned raiders retire with no book rows', () => {
   const f = boot([archiveRedaction, frontierHomesteads]);
   try {
     const cast = body(f.sim, { archiveFieldCast: true, fieldUntil: -1 });
@@ -232,7 +238,7 @@ test('Survival still retires expired field casts and orphaned raiders with no bo
   } finally { f.sim.dispose(); }
 });
 
-test('Survival retains actual reefs, orphan-cache cleanup, and quiet notice decay', () => {
+test('actual reefs, orphan-cache cleanup, and quiet notice decay', () => {
   const f = boot([understoryGardens]);
   try {
     const garden = spawnGarden(f.state, f.sim.helpers, { x: 5000, z: 0, gardenId: 'retained-reef' });
@@ -245,7 +251,7 @@ test('Survival retains actual reefs, orphan-cache cleanup, and quiet notice deca
   } finally { f.sim.dispose(); }
 });
 
-test('Survival retains either machine contract and bodyless permit expiry', () => {
+test('either machine contract and bodyless permit expiry', () => {
   for (const data of [{ machineKind: 'measure' }, { machine: { kind: 'measure' } }]) {
     const f = boot([vergeCourt]);
     try {
