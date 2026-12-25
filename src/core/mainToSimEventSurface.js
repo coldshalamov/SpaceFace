@@ -291,7 +291,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'dust',
   'encounter:choiceOffered',
   'entity:killed',
-  'freight:said',
   'game:embarkSpeculation',
   'game:loadingProgress',
   'game:over:dismissed',

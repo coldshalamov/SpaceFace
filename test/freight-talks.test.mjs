@@ -32,9 +32,15 @@ function boot({ kind = 'survival' } = {}) {
   const helpers = { worldToScreen: (v) => ({ x: 400 + v.x, y: 300 + v.z, onScreen: true }) };
   swarmJuiceHud.init({ state, bus, helpers });
   const said = [];
-  bus.on('freight:said', (p) => said.push({ ...p, at: state.simTime }));
+  let lastLine;
+  function readTape() {
+    const [speaker, line] = shown() ? tape().children : [];
+    const key = line && speaker.textContent + '|' + line.textContent;
+    if (key && key !== lastLine) said.push({ name: speaker.textContent, text: line.textContent });
+    lastLine = key;
+  }
   const tick = (seconds = 0.1) => {
-    for (let left = seconds; left > 1e-9; left -= 0.1) { state.simTime += 0.1; swarmJuiceHud.update(0.1, state); }
+    for (let left = seconds; left > 1e-9; left -= 0.1) { state.simTime += 0.1; swarmJuiceHud.update(0.1, state); readTape(); }
   };
   const find = (node) => node && (node.className === 'sf-freight' ? node : node.children.map(find).find(Boolean));
   const tape = () => find(swarmJuiceHud._dom?.root);

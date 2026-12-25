@@ -272,10 +272,6 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
         width = 0;
         nameNode.textContent = line.name;
         lineNode.textContent = line.text;
-        const pos = state.entities?.get?.(coreId)?.pos;
-        bus?.emit?.('freight:said', {
-          id: saying.id, name: line.name, text: line.text, x: pos?.x ?? 0, z: pos?.z ?? 0,
-        });
       }
       place(layer, word);
     },

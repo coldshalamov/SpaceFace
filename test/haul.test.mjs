@@ -2145,19 +2145,24 @@ test('the pilots aboard talk about what the real haul does to them: caught, knoc
   const pack = ({ enemy, crate }) => ({ core: crate(170, -110, { x: 0, z: 120 }),
     wasps: PACK[3].map(([x, z]) => enemy('wasp_swarmer', x, z)) });
   const node = () => ({ style: {}, setAttribute() {}, appendChild(c) { c.parentNode = this; }, remove() {} });
+  const matches = (moment, text) => FREIGHT_SAYINGS[moment].flat().some(line =>
+    line.split('{them}').every(part => text.includes(part)));
   for (const [end, how] of [['shaken', h => { drive(h, 0, 100); meet(h); }], ['letGo', h => h.tap(h.core)]]) {
     const h = await boot(t, pack, BY_THE_WALL);
     const said = [];
-    h.bus.on('freight:said', p => said.push(p.id.split(':')[0]));
+    const createElement = () => ({
+      ...node(),
+      set textContent(text) { if (this.className === 'sf-freight__line') said.push(text); },
+    });
     const talk = createFreightTalk({ bus: h.bus, state: h.state, helpers: { worldToScreen: () => ({ x: 400, y: 300 }) } });
-    const layer = { ...node(), ownerDocument: { createElement: node } };
+    const layer = { ...node(), ownerDocument: { createElement } };
     swing(h, () => h.state.haul.ships.length === 3, { each: () => talk.update(false, layer) });
-    assert.deepEqual(said, ['first'], 'the first one caught speaks');
+    assert.equal(said.length, 1);
+    assert.ok(matches('first', said[0]), 'the first one caught speaks');
     h.run(75, () => talk.update(false, layer));
     how(h);
     talk.update(false, layer);
-    assert.equal(said.at(-1), end);
-    assert.ok(Object.keys(FREIGHT_SAYINGS).includes(end));
+    assert.ok(matches(end, said.at(-1)));
     talk.destroy();
   }
 });
