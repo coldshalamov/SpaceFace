@@ -289,6 +289,12 @@ test('PL-42: complaining pilot; help the pilot free or push for Tolliver', () =>
   assert.ok(h.state.entityList.find((e) => e.data.pl42Tolliver), 'Tolliver');
   const towed = h.state.entityList.find((e) => e.data.pl42TowedShip);
   assert.ok(towed, 'towed ship');
+  // Unrelated tether cuts/breaks elsewhere in Charon must not part Tolliver's tow line.
+  h.bus.emit('tether:cut', { targetId: 9999, ownerId: 1 });
+  h.bus.emit('tether:broken', { targetId: 9999, ownerId: 8888, actorId: 8888 });
+  assert.equal(towed.data.towLineIntact, true, 'unrelated tether cuts leave tow intact');
+  h.bus.emit('tether:cut', { targetId: towed.id });
+  assert.equal(towed.data.towLineIntact, false, 'cutting the towed ship line parts the tow');
   tick(h.inst, h.state, 4);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Still in the seat here, Tolliver!'), 'pilot complains on open radio');
   // Pull the pilot free laterally.

@@ -121,7 +121,9 @@ export const pl42TolliverTow = {
 
   _onCut(p) {
     const s = this.state;
-    if (!s || this._towedId == null) return;
+    if (!s || !p || this._towedId == null) return;
+    const matches = (id) => id != null && (id === this._towedId || id === this._tolliverId);
+    if (!matches(p.targetId) && !matches(p.ownerId) && !matches(p.actorId)) return;
     const towed = s.entities && s.entities.get(this._towedId);
     if (towed && towed.data) towed.data.towLineIntact = false;
   },
