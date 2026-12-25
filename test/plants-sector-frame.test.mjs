@@ -105,7 +105,7 @@ function makeWorld(sectorId, swarm, arenaId) {
       ? { kind: 'survival', ruleset: SWARM_RULESET, seed: 4242, arenaId, phase: 'active', wave: 3, waveIndex: 3, telemetry: {} }
       : null,
     story: { flags: {} },
-    player: { credits: 100000, tether: {}, heat: {}, cargo: { used: 0, items: {} } },
+    player: { credits: 100000, tether: {}, heat: {}, cargo: { used: 0, usedMass: 80, items: {} } },
     input: {}, ui: {}, settings: {},
     combat: { attachments: { byId: {} } },
     entities: new Map(), entityList: [],
@@ -137,7 +137,7 @@ function makeWorld(sectorId, swarm, arenaId) {
   const origin = sectorGlobalOrigin(sectorId);
   const player = add({
     id: PLANT_ID, type: 'ship', team: 1, mass: 60, radius: 9, rot: 0, hull: 100, hullMax: 100,
-    pos: { x: origin.x + 10, z: origin.z + 10 }, cargo: { usedMass: 80 },
+    pos: { x: origin.x + 10, z: origin.z + 10 },
   });
   const stations = (sector.stations || []).map((st) => add({
     type: 'station', team: 0, radius: st.dockRadius || 80, mass: 1e7, pos: at(st.pos),
