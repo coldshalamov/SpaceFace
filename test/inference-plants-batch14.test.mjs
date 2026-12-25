@@ -549,6 +549,29 @@ test('PL-97: story cargo reads exactly 12.4 over and Tobias says nothing', () =>
   tick(h2.inst, h2.state, 0.5);
   assert.equal(h2.bus.find(PL97_READ_EVENT).length, 0, 'honest cargo, honest scale');
   h2.inst.destroy();
+
+  // Live cargo hold object ({ slots, items }) carrying persistent story cargo triggers while hovering over the Scale.
+  const h3 = boot(pl97HonestScale, 'sector_nereid_shoal');
+  h3.state.player.cargo = { slots: [{ commodityId: 'cmdty_ore_iron', qty: 5 }], slotCount: 4, items: { cmdty_ore_iron: 5 } };
+  h3.player.pos.x = T97.scalePos.x + 20; h3.player.pos.z = T97.scalePos.z;
+  tick(h3.inst, h3.state, 0.2);
+  assert.equal(h3.bus.find(PL97_READ_EVENT).length, 0, 'ordinary hold cargo reads true');
+  h3.state.story = { persistentCargo: ['cmdty_unclassified_composite'] };
+  h3.state.player.cargo.items.cmdty_unclassified_composite = 1;
+  tick(h3.inst, h3.state, 0.2);
+  assert.equal(h3.bus.find(PL97_READ_EVENT).length, 1, 'live object hold carrying persistent story cargo reads 12.4 over');
+  h3.inst.destroy();
+
+  // Physical persistent story payload on the Scale (flags.persistent + commodityId).
+  const h4 = boot(pl97HonestScale, 'sector_nereid_shoal');
+  h4.helpers.spawnEntity({
+    type: 'payload', mass: 10, pos: { x: T97.scalePos.x + 15, z: T97.scalePos.z },
+    flags: { persistent: true }, data: { commodityId: 'cmdty_47a_assay_sample' },
+  });
+  h4.player.pos.x = T97.scalePos.x + 300; h4.player.pos.z = T97.scalePos.z;
+  tick(h4.inst, h4.state, 0.2);
+  assert.equal(h4.bus.find(PL97_READ_EVENT).length, 1, 'physical persistent story payload reads 12.4 over');
+  h4.inst.destroy();
 });
 
 test('PL-98: the Haumea mirror rock unlocks the reflection paint', () => {
@@ -614,8 +637,18 @@ test('PL-100: seedling 100 towed home takes root on your rock', () => {
   pod.pos.x = h.player.pos.x + 60; pod.pos.z = h.player.pos.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 0, 'crossed but not home yet');
-  h.state.claims = { bodies: [{ id: 'claim_1', x: h.player.pos.x + 100, z: h.player.pos.z }] };
+  const claim = { id: 'claim_1', sectorId: 'sector_vesta', x: h.player.pos.x + 100, z: h.player.pos.z };
+  h.state.claims = { bodies: [claim] };
   pod.pos.x = h.player.pos.x + 120; pod.pos.z = h.player.pos.z;
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 0, 'a rock claimed in another sector is not here');
+  claim.sectorId = 'sector_eunomia_gulf';
+  // Another body on the pod's recycled id is left alone.
+  h.state.entities.set(pod.id, { id: pod.id, type: 'ship', alive: true, pos: { ...pod.pos }, data: {} });
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.state.entities.get(pod.id).alive, true);
+  assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 0);
+  h.state.entities.set(pod.id, pod);
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL100_PLANTED_EVENT).length, 1, 'takes root');
   assert.equal(h.state.world.pl100SeedlingPlanted, true);
