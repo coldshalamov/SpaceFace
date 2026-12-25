@@ -31,10 +31,11 @@ on:
   pull_request:
     branches: [master, main]
 
-# Cancel a superseded in-flight run on the same ref (push-then-PR, or force-push).
+# A pull request cancels its superseded run. A master run always finishes: cancelled on every
+# push, a busy day never completed one, and nobody saw what was red.
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # ---------------------------------------------------------------------------

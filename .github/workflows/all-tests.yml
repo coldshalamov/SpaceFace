@@ -18,7 +18,7 @@ on:
 # Pushes made meanwhile collapse into a single queued run of the newest commit.
 concurrency:
   group: all-tests-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
