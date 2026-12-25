@@ -1338,8 +1338,7 @@ export const mainMenuScreen = {
   },
 
   _stillTitle() {
-    return !!(this._ctx?.state?.settings?.video?.motionReduce || reducedMotion()
-      || globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    return !!(this._ctx?.state?.settings?.video?.motionReduce || reducedMotion());
   },
 
   _resumeTitle() {
