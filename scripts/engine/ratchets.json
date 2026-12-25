@@ -1371,7 +1371,6 @@
         "page helpers.player in src/render/vfx/transientSprites.js": 1,
         "page helpers.removeEntity in src/ui/screens/crucibleLabControls.js": 1,
         "page helpers.resolveEntity in src/render/vfx/shipManeuverVfx.js": 1,
-        "page helpers.spawnBudget in src/ui/screens/crucibleLabTelemetry.js": 1,
         "page helpers.spawnEntity in src/ui/sandbox/sandboxSetup.js": 1,
         "page helpers.spawnEntity in src/ui/screens/crucibleLabControls.js": 1,
         "page helpers.spawnParticle in src/render/vfx/shipManeuverVfx.js": 1,

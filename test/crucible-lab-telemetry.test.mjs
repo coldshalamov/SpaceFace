@@ -1,4 +1,6 @@
 import { buildStepSpatialQuery, flushStepSpatialCounters, queryStepRadius } from '../src/core/spatialQuery.js';
+import { createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
+import { domainPathSegments, mergeDomainRoot } from '../src/sim/runtime/simFacade.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -35,19 +37,6 @@ function fakeBus() {
   };
 }
 
-function fakeBudget({ current = 0, max = 24 } = {}) {
-  let used = current;
-  let cap = max;
-  return {
-    current() { return used; },
-    max() { return cap; },
-    available() { return Math.max(0, cap - used); },
-    ownerForEntity() { return null; },
-    setCurrent(value) { used = value; },
-    setMax(value) { cap = value; },
-  };
-}
-
 function makePlayer(id = 1) {
   return { id, type: 'ship', team: 0, alive: true };
 }
@@ -81,10 +70,10 @@ function statePlain(state) {
 
 function makeCtx(overrides = {}) {
   const bus = overrides.bus || fakeBus();
-  const budget = overrides.budget || fakeBudget({
-    current: overrides.budgetCurrent ?? 4,
+  const budget = {
+    used: overrides.budgetCurrent ?? 4,
     max: overrides.budgetMax ?? 24,
-  });
+  };
   const playerId = overrides.playerId ?? 1;
   const player = overrides.player || makePlayer(playerId);
   const entityList = overrides.entityList || [
@@ -109,6 +98,7 @@ function makeCtx(overrides = {}) {
   const spatialCounters = { queries: overrides.spatialQueries ?? 12 };
   const entities = overrides.entities || new Map([[playerId, player]]);
   const state = {
+    spawnBudget: budget,
     tick: overrides.tick ?? 120,
     mode: overrides.mode ?? 'flight',
     playerId,
@@ -149,7 +139,6 @@ function makeCtx(overrides = {}) {
   const ctx = {
     state,
     bus,
-    helpers: { spawnBudget: budget, ...(overrides.helpers || {}) },
     registry: overrides.registry === undefined ? { get() { return null; } } : overrides.registry,
     ...overrides.ctx,
   };
@@ -257,7 +246,7 @@ test('overlay reports exact values from spawn budget, entity list, field snapsho
   assert.equal(first.spawnBudgetCurrent, 7);
   assert.equal(first.spawnBudgetMax, 24);
 
-  budget.setCurrent(11);
+  budget.used = 11;
   const afterBudget = readCrucibleLabTelemetry(ctx);
   assert.equal(afterBudget.liveHostiles, 1);
   assert.equal(afterBudget.spawnBudgetCurrent, 11);
@@ -278,7 +267,7 @@ test('overlay reports exact values from spawn budget, entity list, field snapsho
   const afterProjectiles = readCrucibleLabTelemetry(ctx);
   assert.equal(afterProjectiles.liveProjectiles, 2);
 
-  budget.setMax(40);
+  budget.max = 40;
   const afterMax = readCrucibleLabTelemetry(ctx);
   assert.equal(afterMax.spawnBudgetMax, 40);
   assert.equal(afterMax.spawnBudgetCurrent, 11);
@@ -305,7 +294,7 @@ test('liveHostiles counts isHostileToPlayer entities, not spawn-budget slots', (
   assert.equal(second.liveHostiles, 2);
   assert.equal(second.spawnBudgetCurrent, 7);
 
-  budget.setCurrent(9);
+  budget.used = 9;
   const afterBudget = readCrucibleLabTelemetry(ctx);
   assert.equal(afterBudget.liveHostiles, 2);
   assert.equal(afterBudget.spawnBudgetCurrent, 9);
@@ -343,8 +332,8 @@ test('every telemetry row moves when its source is mutated', () => {
     contacts() { ctx.state.physicsRuntime.diagnostics.rapierContacts = 9; },
     spatialQueries() { spatialCounters.queries = 15; },
     orbitNodes() { ctx.state.fields.telemetry.orbitNodes = 7; },
-    spawnBudgetCurrent() { budget.setCurrent(9); },
-    spawnBudgetMax() { budget.setMax(30); },
+    spawnBudgetCurrent() { budget.used = 9; },
+    spawnBudgetMax() { budget.max = 30; },
   };
 
   assert.deepEqual(Object.keys(mutations), EXPECTED_KEYS);
@@ -449,8 +438,8 @@ test('non-finite owner values become null, never NaN or undefined', () => {
     frameDtMs: Number.NaN,
     renderMs: Number.NEGATIVE_INFINITY,
   });
-  budget.setCurrent(Number.NaN);
-  budget.setMax(Number.POSITIVE_INFINITY);
+  budget.used = Number.NaN;
+  budget.max = Number.POSITIVE_INFINITY;
   ctx.state.entityList = null;
   ctx.state.entityIndex.projectiles = null;
   ctx.state.fields.snapshot = undefined;
@@ -637,4 +626,24 @@ test('spatialQueries reads real published step-query counters from perfRuntime',
   perf.reset();
   assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, 0,
     'perfRuntime reset clears published spatial query count');
+});
+
+test('Combat Lab receives slot changes from the worker without its entity bindings', () => {
+  const { ctx } = makeCtx();
+  delete ctx.state.spawnBudget;
+  const worker = { spawnBudget: { used: 7, max: 24, entityOwners: new Map([[12, 'toy']]) } };
+  const differ = createDomainDiffer();
+  for (const used of [7, 0]) {
+    worker.spawnBudget.used = used;
+    for (const update of differ.diff(worker, used === 7 ? 1 : 2).updates) {
+      const path = domainPathSegments(update.segs);
+      if (path[0] === 'spawnBudget') {
+        ctx.state.spawnBudget = mergeDomainRoot(ctx.state.spawnBudget, path, update, new Set());
+      }
+    }
+    assert.deepEqual(ctx.state.spawnBudget, { used, max: 24 });
+    const snapshot = readCrucibleLabTelemetry(ctx);
+    assert.equal(snapshot.spawnBudgetCurrent, used);
+    assert.equal(snapshot.spawnBudgetMax, 24);
+  }
 });

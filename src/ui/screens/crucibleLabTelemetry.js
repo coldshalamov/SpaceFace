@@ -77,15 +77,6 @@ function hasLiveGame(ctx) {
   return entities.get(state.playerId) != null;
 }
 
-function readBudgetMethod(budget, method) {
-  if (!budget || typeof budget[method] !== 'function') return null;
-  try {
-    return numericOrNull(budget[method]());
-  } catch {
-    return null;
-  }
-}
-
 function readFrameSample(state) {
   const perf = state && state.perfRuntime;
   if (!perf || typeof perf.readFrameSample !== 'function') return null;
@@ -163,10 +154,8 @@ export function readCrucibleLabTelemetry(ctx) {
     // liveHostiles: src/systems/scanner.js isHostileToPlayer over state.entityList
     snapshot.liveHostiles = readLiveHostiles(state);
 
-    // spawnBudgetCurrent / spawnBudgetMax: src/systems/spawnBudget.js current()/max()
-    const budget = ctx.helpers && ctx.helpers.spawnBudget;
-    snapshot.spawnBudgetCurrent = readBudgetMethod(budget, 'current');
-    snapshot.spawnBudgetMax = readBudgetMethod(budget, 'max');
+    snapshot.spawnBudgetCurrent = numericOrNull(state.spawnBudget?.used);
+    snapshot.spawnBudgetMax = numericOrNull(state.spawnBudget?.max);
 
     // liveProjectiles: src/core/coreSystem.js state.entityIndex.projectiles.length
     const projectiles = state.entityIndex && state.entityIndex.projectiles;
