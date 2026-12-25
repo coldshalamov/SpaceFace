@@ -1,8 +1,8 @@
 import fs from 'node:fs';
-import { detectGpu, QUALITY_PRESETS } from '../../../src/render/adaptiveQuality.js';
+import { detectGpu, QUALITY_PRESETS } from '../../../src/core/videoSettingsDefaults.js';
 import { CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN } from '../../../src/render/camera.js';
 import { REQUIRED_WHOLE_SHIP_DEF_IDS } from '../../../src/render/partsLibrary.js';
-import { RENDER_PACKAGE_PILOTS } from '../../../src/render/renderPackageManifest.js';
+import { assetIndexEntries } from '../../../src/render/assetIndex.js';
 import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION } from '../../../src/render/wholeShipLodPolicy.js';
 import { bindEntity } from './bindVisual.mjs';
 import { legalQualityTiers, legalZooms, SHIPPING_CHASE_ZOOM, SHIPPING_FOV_DEG } from './frame.mjs';
@@ -50,9 +50,10 @@ export function buildInventory() {
       placeholder: bound.placeholder,
     };
   });
+  const pilots = assetIndexEntries();
   let pilotFiles = 0;
   let pilotMetadata = 0;
-  for (const pilot of RENDER_PACKAGE_PILOTS) {
+  for (const pilot of pilots) {
     if (pilot.sourceUrl && fs.existsSync(repoPath(pilot.sourceUrl))) pilotFiles += 1;
     if (pilot.metadataUrl && fs.existsSync(repoPath(pilot.metadataUrl))) pilotMetadata += 1;
   }
@@ -89,7 +90,7 @@ export function buildInventory() {
     qualityPresetIds: QUALITY_PRESETS.map((preset) => preset.id),
     lodRuntimeDemotion: WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true,
     packages: {
-      pilotCount: RENDER_PACKAGE_PILOTS.length,
+      pilotCount: pilots.length,
       sourceFilesPresent: pilotFiles,
       metadataFilesPresent: pilotMetadata,
     },
@@ -102,7 +103,7 @@ export function buildInventory() {
     },
     capture: {
       sim: 'runLabScenarioInternal + deterministic checkpoint surface',
-      packages: 'RENDER_PACKAGE_PILOTS and on-disk release files',
+      packages: 'assetIndexEntries() and on-disk release files',
       geometry: 'modelTruthPlanarRadius / flight-plane stick',
       pixels: 'semantic SVG projection, not a GPU frame',
       diagnostics: 'window.__THREE_GAME_DIAGNOSTICS__ has draw counters and no object ids. See ADAPTER.md.',
