@@ -14,8 +14,10 @@ import { acceptedMissionDossierHtml } from '../src/ui/station/screens/contracts.
 
 const expressDelivery = {
   type: 'cargo_delivery',
-  title: 'Bonded Express 44',
+  title: 'Fuel cells by express',
   originCareer: 'hauler',
+  storyTag: 'origin.hauler.v1:route_risk',
+  collateral_cr: 80,
   destStationId: 'station_helios',
   objectiveProgress: 0,
   objectiveTarget: 40,
