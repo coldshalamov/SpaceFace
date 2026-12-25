@@ -42,6 +42,7 @@ export function crucibleFittingDescription(defId, state) {
   if (mods.swingDrive) return `Swing — ${binding(state, 'boost')} while a rope is taut`;
   if (mods.droneBay) return 'Drone bay — deploy and manage drones in Automation';
   if (mods.countermeasure) return `Countermeasure — ${binding(state, 'countermeasure')}`;
+  if (mods.cloakBaseRadius) return `Cloak — ${binding(state, 'cloak')} toggle`;
   if (mods.ramDamageDealtMult) return 'Ram — fly into a hull';
   if (mods.hullBurst) return `Boost — ${binding(state, 'boost')} powers the nose; release to stop`;
   return mod ? 'Always active while fitted' : '';
