@@ -68,8 +68,7 @@ Cancellation or a crash discards the worker.
 - `src/core/physics.js`: the `physics` system. It syncs entities to native bodies each tick, steps
   the world, sweeps projectiles (`sweepProjectiles`, a JS swept-segment test; projectiles fly in
   `src/core/projectileFlight.js` and are not Rapier bodies), and publishes impact receipts as
-  `physics:impact` events. Exports
-  `PHYSICS_LIVE_SYNC_OPTIONS`. Collision materials per class are in
+  `physics:impact` events. Collision materials per class are in
   its `COLLISION_MATERIALS` table.
 - `src/core/sg02DynamicBodyOwner.js`: the one owner of native bodies, colliders, joints and
   attachments. It builds a body from an entity's `physicsBody` spec, rebuilds failed bodies, and
@@ -185,16 +184,17 @@ The calm net (R11):
   max hull, never the last hit point, cannot kill, cannot tumble, and gets no stagger.
 - The player, a rope or tow target, a ram plate, an energised body (`ENERGISED_S` = 3 seconds) or a
   contact hazard makes a contact caused. In Swarm, a player bump without boost, Ram Plate, Tow Flail
-  or a Juggernaut perk is always a passive bump. Outside Swarm, `PLAYER_PASSIVE_RAM_SPEED_WU_S` = 18
-  separates a passive player bump from a ram (`isPassivePlayerBump`).
+  or a Juggernaut perk is always a passive bump. Outside Swarm, the pilot rams only what it drove
+  into: the pilot is the contact's causal actor and the pre-solve closing speed is at least
+  `PLAYER_RAM_CLOSING_SPEED_WU_S` = 18 (`pilotDroveIntoContact`, read by `isPassivePlayerBump`).
 - In Adventure, loose hulls and boosting heavies always keep full authored contact physics.
 - `COLLISION_CONSEQUENCE_PAIR_COOLDOWN_TICKS` = 12 per pair.
 
 Other:
-- The step grid defaults to 160 WU. `SWEEP_ADMIT_CELL` = 256 WU applies only to admission
-  of dormant rocks and actors.
-- Tear-off plating: `TEAROFF_COOLDOWN_TICKS` = 120 per victim, admitted only when spall count reaches
-  `TEAROFF_MIN_DEBRIS_COUNT` 10.
+- The step grid defaults to 160 WU. Shots admit dormant rocks and far actors from their own grids
+  (`ASTEROID_FIELD_CELL` 220 WU, `FAR_ACTOR_CELL` 400 WU).
+- Tear-off plating: admitted only when spall count reaches `TEAROFF_MIN_DEBRIS_COUNT` 10, with at
+  most 20 torn plates live at once (`reserveFracture` in `src/systems/hullFracture.js`).
 - `PILOT_BOSS_STRUCTURAL_CHUNK` = 250: a pilot-collision kill on a boss takes at most this much hull in one hit.
 - Collider cost: fixed bodies never pair with each other (Rapier's default active collision types),
   so a lattice of stone cells costs sweep candidates, not solver pairs. Each non-ghost collider

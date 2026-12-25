@@ -21,11 +21,11 @@ The game starts unmuted with a mid-level master. The first click, touch or key p
 - `src/audio/combatVerbCues.js`: `COMBAT_VERB_CUES` and `PLAYER_ACTION_CUES`, one recipe or `SILENT` with a reason per player verb; `VERB_CUE_OWNED_BY` says which subscriber owns each; `installCombatVerbCueDispatch`.
 - `src/audio/cuePriorityBus.js`: `createCuePriorityBus` ducks only `weaponLoop` and `engineLoop`.
 
-**Mass-aware sound.** `src/audio/massAwareSound.js`: `collisionReducedMass`, `reducedMassPitchRate`, `resolveImpactMaterialPair`, `resolveLineCreakLoop`, `resolveLineReleaseTwang`, `POWER_AUDIO_SIGNATURES`, `resolveBombBlinkStep`, `renderRecipePcmOffline`, `spectralCentroidHz`. `resolveCollisionCue` and `resolveKillMassVoice` in audioSystem pick impact and kill bodies from mass.
+**Mass-aware sound.** `src/audio/massAwareSound.js`: `collisionReducedMass`, `reducedMassPitchRate`, `resolveImpactMaterialPair`, `resolveLineCreakLoop`, `resolveLineReleaseTwang`, `POWER_AUDIO_SIGNATURES`, `resolveBombBlinkStep`. `resolveCollisionCue` and `resolveKillMassVoice` in audioSystem pick impact and kill bodies from mass.
 
 **Music.**
 - `src/audio/themeMatrix.js`: `THEME_STATES`, `SECTOR_BEDS`, `FACTION_STINGS`, `resolveSectorBed`, `resolveThemeState`.
-- `src/audio/scoreDirector.js`: `SCORE_PHASES`, `SECTOR_SCORE_IDENTITY`, `resolveScoreIdentity`, `FACTION_SCORE_COLOUR`, `MODES`, `STATE_PROGRESSIONS`. `themeCompose.js`, `sectorScoreBeds.js`, `bandBeds.js`, `stuntScore.js` supply composed material.
+- `src/audio/scoreDirector.js`: `SECTOR_SCORE_IDENTITY`, `resolveScoreIdentity`, `FACTION_SCORE_COLOUR`, `MODES`. `themeCompose.js`, `sectorScoreBeds.js`, `bandBeds.js`, `stuntScore.js` supply composed material.
 - The band plays all music. `src/data/scoreSheet.js` (`PLACE_SCORES`: key, scale, tempo, hall per place), `src/audio/placePatterns.js` (each place's bars), `src/audio/bandKit.js` (instruments drawn once by arithmetic), `src/audio/band.js` (`arrange` decides who plays, `createBand` is the clock, the stop and the slam), `src/audio/bandStings.js` (boss figures, round won, level, new best, run over) and `src/audio/bandScore.js` (what the game tells it).
 - In a Swarm round the haul builds the band: clock, then each of eight wrecks adds something (a track's `wants` in placePatterns.js is the wreck it waits for): bass at one, drums at three, guitar at six, the full riff at eight, the lead on a live chain. A release of five or more that hits something stops everyone, the bass comes back alone, and two bars later all return.
 - Place: `src/audio/environmentMix.js` (`ENVIRONMENT_CLASSES` void/hangar/station, `ENVIRONMENT_IR`, `ENVIRONMENT_OCCLUSION`), `roomTone.js`, `fieldAudio.js` (reads `state.fields.active`), `ironKrakenAudio.js`, `bombAudio.js`, `wreckCoolingVoice.js`, `gateThroatVoice.js`.
@@ -49,7 +49,7 @@ The game starts unmuted with a mid-level master. The first click, touch or key p
 - Music: `STATE_HOLD_S` 1.5 (state hysteresis), `IN_COMBAT_WINDOW` 6 s, `MUSIC_RECOMPUTE_S` 0.1. Score phases: `ARRIVAL_S` 12, `DEPARTURE_S` 8, `AFTERMATH_S` 16, `FIGHT_THREAT` 0.6, `THREAT_ENTER` 0.3, `THREAT_EXIT` 0.18; `DROP_AT_COUNT` 5, `DROP_BARS` 2, `SLAM_BARS` 4, `DROP_REST_S` 20.
 - `PRESSURE_MIX`: combat lift 0.14, music duck 0.30, pressure bed gain 0.075 at full threat, sub growl above threat 0.55.
 - `COMMS_DUCK` gain 0.58 for the line (default 1.5 s); the comms bus is never ducked.
-- `BULLET_TIME_AUDIO`: low-pass 1100 Hz, loop rate 0.85, music -4 dB. `ADAPTIVE_PACE_AUDIO`: music and ambience only, to 9000 Hz and -1.5 semitones.
+- `BULLET_TIME_AUDIO`: low-pass 1100 Hz, loop rate 0.85, music -4 dB.
 - Priority duck: `PRIORITY_DUCK_THRESHOLD` 0.8, -8 dB for 250 ms, targets `weaponLoop` and `engineLoop` only.
 - Hush depths (`HUSH`): capital 0.07, structure 0.16, death 0.05, stunt 0.07; full strength inside 420 wu. `STUNT_HUSH_GAP_MS` 6000.
 - Impact pitch: `REDUCED_MASS_PITCH` is -12 semitones from 1 t to 100 t. Collision cue cooldown `COLLISION_CUE_COOLDOWN_TICKS` 6. Kill bodies by mass: light at 24 or less, heavy at 160 or more, capital class hushes; `KILL_ADMIT_MS` 40.
@@ -57,7 +57,7 @@ The game starts unmuted with a mid-level master. The first click, touch or key p
 - Bomb blink: window 1.8 s, interval 0.36 s down to 0.065 s, rate to 1.48.
 - Near miss: crack within 36 wu, gap 110 ms. Refusals: `REFUSAL_ADMIT_MS` 40; ammo and target refusals have their own recipes.
 - Room occlusion: void none; hangar 5200 Hz and 0.62 gain; station 3400 Hz and 0.5 gain.
-- Bark gaps: `POST_COMBAT_SILENCE_S` 8, `AMBIENT_BASE_GAP_S` 12, `AMBIENT_MAX_GAP_S` 60, `SCAN_AMBIENT_GAP_S` 18, `HULL_RECOGNITION_GAP_S` 24, `STUNT_RECOGNITION_GAP_S` 8, `STATION_PA_COOLDOWN_S` 70. Voice priorities: story 100, alert 80, tutorial 70, objective 60, comms 55, bark 50, news 30, info 10; danger 110.
+- Bark gaps: `POST_COMBAT_SILENCE_S` 8, `AMBIENT_BASE_GAP_S` 12, `AMBIENT_MAX_GAP_S` 60, `SCAN_AMBIENT_GAP_S` 18, `HULL_RECOGNITION_GAP_S` 24, stunt recognition 8 s, `STATION_PA_COOLDOWN_S` 70. Voice priorities: story 100, alert 80, tutorial 70, objective 60, comms 55, bark 50, news 30, info 10; danger 110.
 - Mine screen: its own bus, bed peak 0.10, grind peak 0.22, identical refusals suppressed for 5 s.
 - Bark policy (`src/data/barkPolicy.js`): every situation has a mode tag (`BARK_SITUATION_MODES`: swarm, adventure, both) and the director refuses a mismatch; a line never repeats within `BARK_LINE_REPEAT_S` 600; a speaker never within `BARK_SPEAKER_GAP_S` 20; radio waits `BARK_TELEGRAPH_LULL_S` 2 after a hostile telegraph unless it is a warning.
 - Stingers share one family gate: `swarm.slamStinger`, `swarm.clearResolve`, `swarm.chainTier` and the boss-down stinger drop inside about 0.5 s of a higher-ranked one.

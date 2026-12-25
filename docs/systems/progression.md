@@ -14,7 +14,7 @@ In Swarm, every kill and every cleared round pays run XP. A level banks one Pilo
 
 In Adventure, XP comes from kills, jobs, hauls, mining, sales and discoveries. Each level banks one point. The player spends it on the Pilot Tree screen (`T`). Nine branches show: six combat branches (Guns, Knockback, Line, Powers, Ramming, Stealth) and three work branches (Trading, Mining, Building). Taken nodes stay. A respec is sold at a station.
 
-Both doors show a Line Class plate on each new class. Swarm also keeps a profile between runs: ladder stars that open arenas, checkpoint starts at later zones, unlocked starter kits and mutators, a bounty-bought hull rack, and two crossover rewards that Adventure shipyards read.
+Both doors show a Line Class plate on each new class. Swarm also keeps a profile between runs: earned arenas, ladder stars, checkpoint starts at later zones, unlocked starter kits and mutators, a bounty-bought hull rack, and two crossover rewards that Adventure shipyards read.
 
 ## 2. How it works
 
@@ -36,21 +36,21 @@ Both doors show a Line Class plate on each new class. Swarm also keeps a profile
 
 - `src/core/runState.js`: `runXpForLevel` and `runLevelForXp`.
 - XP sources in code: `killXpFor` in `src/systems/survivalRewards.js`, `SWARM_BOSS_KILL_XP`, and `swarmRewards(wave)` in `src/data/swarmMode.js` (the clear award).
-- `src/data/swarmWeaponLevels.js` sells gun levels 1 to 5 as run records. `src/data/swarmCatalog.js` prices armory hulls per run (`swarmHullPrice`).
+- `src/data/swarmCatalog.js` prices armory hulls per run (`swarmHullPrice`).
 
 ### Line Class
 
 - `src/data/lineProgression.js`: `LINE_CLASSES` (eight rows), `LINE_CLASS_NAMES`, `LINE_CLASS_BUDGET_MULT`, `lineClassForTonnage`, `LINE_HEADS`, `LINE_META_UNLOCKS`.
 - `src/systems/lineProgression.js` (`lineProgression`) is the writer. It counts mass held on the Rope and bumps `classIndex`. It emits `line:classChanged` and `line:recordStamped`, and listens to `tether:latched` and `tether:released`. The bag is `state.lineProgression` and saves with the system bag envelope. New Game resets it.
-- Class never refuses or snaps the rope for mass (ruling R12). The class sets the rope's physical budget, the cable look, and the readouts. The budget is applied by `scaleMasslineDefForClass` in `src/core/constraints/masslineController.js`, which holds its own copy of the multiplier table (the same numbers as `LINE_CLASS_BUDGET_MULT` in the data file).
+- Class never refuses or snaps the rope for mass (ruling R12). The class sets the rope's physical budget, the cable look, and the readouts. The budget is applied by `scaleMasslineDefForClass` in `src/core/constraints/masslineController.js`, which reads `LINE_CLASS_BUDGET_MULT` from the data file.
 
 ### Swarm profile (between runs)
 
 - Owner: `src/systems/survivalRecords.js`. It persists one bag under `CRUCIBLE_META_STORAGE_KEY` (`sf.save.crucible_meta`). Slices include `unlocks`, `hangar`, `ladder`, `crossover` and `lineMeta`.
-- **Ladder:** `src/data/swarmLadder.js`. A zone is `SWARM_ZONE_LENGTH` rounds. Names are `SWARM_ZONE_NAMES`. A cleared zone boss pays 1 to 3 stars (`swarmZoneStars`). `swarmArenaIsUnlocked` checks the total against `SWARM_ARENA_STAR_GATES`. A checkpoint start opens at the next zone (`swarmCheckpointStartWave`). Only a run on the arena's authored seed (`SWARM_ARCADE_SEEDS`, `isSwarmLadderRun`) pays stars. `applySwarmLadderResult` writes the slice.
+- **Ladder:** `src/data/swarmLadder.js`. A zone is `SWARM_ZONE_LENGTH` rounds. Names are `SWARM_ZONE_NAMES`. A cleared zone boss pays 1 to 3 stars (`swarmZoneStars`). `swarmArenaIsUnlocked` opens a room by its earn law (`SWARM_ROOM_EARN_LAW`), not by stars. A checkpoint start opens at the next zone (`swarmCheckpointStartWave`). Only a run on the arena's authored seed (`SWARM_ARCADE_SEEDS`, `isSwarmLadderRun`) pays stars. `applySwarmLadderResult` writes the slice.
 - **Unlocks:** `src/data/survivalUnlocks.js` (`SURVIVAL_UNLOCK_CATALOG`, `SURVIVAL_STARTERS`, `DOOR_PUBLIC_STARTERS`) and `src/systems/survivalUnlocks.js` (`evaluateUnlocks`, `meetsUnlockCondition`, `availableOptions`, `sumProfilePower`). An unlock is granted only by a stated earn rule on a finished run. Loading never grants. Every row carries zero power, so unlocks widen options and never raise damage, hull, speed, credits or XP.
 - **Line heads:** `LINE_META_UNLOCKS` rows are earned from run results (`lineMetaUnlocksForRun`) and read through `registerLineMetaReader` by the shipyard buy gate.
-- **Hangar:** `src/data/swarmHangar.js`. Bounty buys a permanent hull from `hangarHullRack` (`hangarHullPrice`) and the `rerolls` track. The five stat tracks are retired and not for sale.
+- **Hangar:** `src/data/swarmHangar.js`. Bounty buys a permanent hull from `hangarHullRack` (`hangarHullPrice`). The old rank tracks (`rerolls` and the five stat tracks) are retired and not for sale.
 - **Crossover:** `src/data/swarmCrossover.js`. `SWARM_CROSSOVER_CATALOG` holds the Saucer hull and the Yard Chit. `crossoverEarnedByRun` and `applyCrossoverResult` write the ledger. Adventure only reads it (`registerCrossoverReader`). A hull marked `swarmEarned` in `src/data/ships.js` is never shop stock.
 
 ### Cosmetics
@@ -73,7 +73,7 @@ Both doors show a Line Class plate on each new class. Swarm also keeps a profile
 - **Respec:** `ADVENTURE_RESPEC_BASE_CR = 2000` plus `ADVENTURE_RESPEC_PER_POINT_CR = 400` per point spent. Docked only. Skills in `granted` stay.
 - **Pick at once:** `PILOT_PICK_TIME_SCALE = 0.15`. This is the only slow-down, and it is the player's own setting (`pilotPickAtOnce`, off by default).
 - **Line Class thresholds** (`unlockTonnageT`, tonnes held, and full-control mass): I 0 and 20; II 2,000 and 100; III 15,000 and 400; IV 80,000 and 2,000; V 400,000 and 10,000; VI 1.5M and 40,000; VII 6M and 100,000; VIII 10M and 1M. Budget multipliers run 1.0, 1.35, 1.8, 2.4, 3.2, 4.3, 5.8, 8.0. Names: Thread, Cord, Cable, Hawser, Chain, Girder, Span, the Line.
-- **Swarm ladder:** the zone chain target is `12 + 6 * zoneIndex`. Stars are 1 for the clear, plus 1 for no deaths in the zone, plus 1 for the chain target. Arena star gates: Foundry (`helios_core`), `lagrange_crucible` and `cryo_drift` 0; `cinder_sluice` 4; `storm_lattice` 6; `asteroid_mill` 8; `the_hive` 10. A checkpoint start gives a zero purse.
+- **Swarm ladder:** the zone chain target is `12 + 6 * zoneIndex`. Stars are 1 for the clear, plus 1 for no deaths in the zone, plus 1 for the chain target. Rooms: the Foundry (`helios_core`) is open, `lagrange_crucible` opens on the first Iron Maw kill, `cryo_drift` on the first clear of round 15; stars gate no room. A checkpoint start gives a zero purse.
 - **Crossover earns:** Saucer at wave 30 (`SWARM_SAUCER_EARN_WAVE`), Yard Chit at wave 20 with a service discount of 0.10. The run has to start at or before that wave and clear it. Practice runs earn nothing.
 
 ## 4. Decided, not yet built
@@ -99,7 +99,6 @@ Dropped (the rulings win):
 - **The draw needs `state.rng`.** Without it `_drawPilotCards` returns null. Deals happen only at fixed moments; a display setting must never change when or from which stream a hand is drawn.
 - **Never read `state.player.pilot` directly in an effect.** Go through `pilotHas` or `pilotPoints`, so a Swarm run started from an Adventure save cannot inherit its skills.
 - **A stale comment.** The comment above `PILOT_BEND_GROUPS` says the bends were cut and the export is empty. The code holds three groups.
-- **`RUN_XP_SOURCES` in `src/core/runState.js` is read nowhere.** Swarm XP comes from `survivalRewards.js` and `swarmMode.js`.
 - **Crossover read port.** `ships.js` cannot import `survivalRecords` (cycle), so the buy gate reads the ledger through the registered reader. No reader means an empty ledger.
 
 ## 6. Where to change X

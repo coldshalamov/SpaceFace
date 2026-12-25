@@ -35,7 +35,7 @@ file is only the launcher.
 
 Nothing on screen directly. The guard keeps the shipped game stable: the simulation never imports
 Three.js or touches the DOM, never reads a raw clock, stays below the giant-file ceiling, keeps page
-modules from importing registered simulation systems, shrinks raw run-kind comparisons, and
+modules from importing registered simulation systems, and
 `src/core` stays free of import cycles. A change that breaks one of these rules fails before it
 reaches the player.
 
@@ -68,7 +68,7 @@ relocate; it shrank from 49 entries to 24 in FND-SIM-27.
   `node scripts/engine/check-arch.mjs --tighten` once per batch to lower those baselines; it
   refuses to write while any violation is present.
 
-`largeFiles`, `presentationBoundary` and `rawRunKindCompare` are count rows:
+`largeFiles` and `presentationBoundary` are count rows:
 
 - **`largeFiles`** holds one ceiling per source file over 3,500 lines (`path -> line count`).
   Growth over the ceiling, a new file over 3,500 lines, or a file crossing the threshold fails;
@@ -77,9 +77,6 @@ relocate; it shrank from 49 entries to 24 in FND-SIM-27.
   `src/audio/`) into a module `src/sim/schedule.js` registers as a non-glass system. Glass owners
   are the registered HUD, voice, platform and render systems; static imports, re-exports and
   literal dynamic imports all count. A failure prints each edge and the registered system id.
-- **`rawRunKindCompare`** counts raw comparisons of `kind` against `'survival'` and `ruleset`
-  against `SWARM_RULESET` (equality or inequality, either operand order) outside the predicate
-  owner `src/core/runKind.js`. A failure prints the line and the matched comparison.
 
 The landing gate and `fh2-status.mjs` read the same [delivery rows](../../plans/first-hour/fh2-jobs.json).
 A `[FND:id]` or `[fh2:id]` subject claims a row. Older packet tags are recognized through
@@ -169,7 +166,6 @@ establish or re-establish a baseline, never to hide growth.
   its entry in the `largeFiles` count row.
 - `presentationBoundary`: 111 page files and 181 imports into registered non-glass systems at the
   current baseline.
-- `rawRunKindCompare`: 291 files and 480 raw run-kind comparisons at the current baseline.
 - `testsReadingSource`: 944 files and 1,761 source-reading calls at the current baseline; the
   source-file allow list is the `allow` array in `scripts/engine/ratchets.json`.
 - Clock and pump rows: `rawClockReads`, `rawFramePumps`, `presentationSimTimeReads`,

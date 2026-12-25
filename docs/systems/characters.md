@@ -92,8 +92,6 @@ pattern and stamp `data.authoredCharacter`.
   `src/ui/portraitArt.js` falls back to a procedural canvas face when no image exists.
 - Barks: `barkFor`, `hullRecognitionBarkFor`, `historyBarkFor`, `barGreetingBarkFor` in
   `src/data/barks.js`; dock conversation registers in `CONTACT_VOICE_REGISTERS`.
-- One-offs: `ONE_OFF_CAST` in `src/data/oneOffCast.js` maps each named one-off to a sector, a
-  campaign book window and a chart entry; `oneOffHomeSectorIds` resolves it.
 
 ## 3. Rules and numbers in force
 
@@ -165,9 +163,9 @@ Each item below is in the character design pages and has no code yet.
   Replacing them with point checks lets fast balls pass the line.
 - **Rules files stay pure.** `Math.random`, bus calls or state in `src/characters/` break replay;
   Rubric's text variation uses `hash32` seeds.
-- **Portraits.** A role photo must not stand in for several named people; only keys in
-  `CANONICAL_PORTRAITS` or `NAMED_CONTACT_PORTRAITS` get an image, and `CULTURE_FACES_SHIPPED` is
-  false in `src/data/localPortraits.js`.
+- **Portraits.** A role photo must not stand in for several named people: named cast use keys in
+  `CANONICAL_PORTRAITS` or `NAMED_CONTACT_PORTRAITS`, and other locals draw from the culture and
+  role pools in `src/data/localPortraits.js`.
 - **Swarm.** The `_adventure()` gate means these never appear in Swarm; a test that expects them
   there must set the run kind.
 
@@ -183,4 +181,3 @@ Each item below is in the character design pages and has no code yet.
 - Dock contacts and faces: `CANONICAL_CONTACTS` in `src/data/stationResidents.js`;
   `src/data/portraits.js` for the image.
 - Dock dialogue voice: `CONTACT_VOICE_REGISTERS` in `src/data/barks.js`; flight barks: `BARKS`.
-- Where a one-off lives on the chart and in the campaign: `ONE_OFF_CAST` in `src/data/oneOffCast.js`.

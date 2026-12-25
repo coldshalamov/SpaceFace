@@ -58,14 +58,14 @@ Refining is owned by the asteroid-works site machines, not by the market. `src/d
 - Demand multiplier bounds 0.72 to 1.45 (`DEMAND_MULTIPLIER_BOUNDS`); depletion scarcity starts at `DEMAND_DEPLETION_GATE` 0.35.
 - Regimes: `REGIME_CELL_S` 1800, hold at most 3 cells, cross-fade 120 to 300 s, factor clamp `REGIME_FACTOR_LO` 0.55 to `REGIME_FACTOR_HI` 1.90.
 - Events: `EVENT_CELL_S` 480, `EVENT_PROB` 0.16 per region per cell, types in `ECONOMY_EVENT_TYPES` (shortage, boom, blockade, piracy, piracy_spike, convoy_lost, strike, new_mine, war_front), at most `MAX_EVENTS_PER_STATION` 3 per berth, persisted list capped at `ECON_EVENTS_CAP` 64, dynamic rows pruned `EVENT_PRUNE_S` 7200 after their end. Each type has a level and spread range in `EVENT_PROFILES`; `EVENT_DENT_FRAC` gives the opening shelf dent (shortage -0.85, convoy_lost -0.80, new_mine +0.90, boom +0.80).
-- History chart: every `HISTORY_SAMPLE_S` 15 s, `HISTORY_POINT_LIMIT` 64 points. Bookkeeping sweep `MARKET_SWEEP_S` 5. `TRADE_LEDGER_MAX` 10.
+- History chart: `marketHistoryFor` defaults to a point every 15 s, 64 points. Bookkeeping sweep `MARKET_SWEEP_S` 5. `TRADE_LEDGER_MAX` 10.
 - Service prices (`SERVICE_PRICES`): fuel 6 cr/unit, repair 0.9 cr/point, ammo 12 cr/unit (`AMMO_BATCH` 100), hull wash 75 cr, salvage right 150 cr. `serviceUnitCr` applies faction rank discount, Swarm Yard Chit, berth condition and the Quick Turn trading card, docked only.
 - Insurance `INSURANCE_DEFAULTS`: rate 0.6, deductible 500 cr.
 - Hardship floor: `EMERGENCY_FUEL_U` 8 units, `EMERGENCY_REPAIR_HULL_FRAC` 0.25 of max hull, once a day, filed as debt. Debt older than `DEBT_STALE_DAYS` 2 grows bounty by 0.25 of the debt per day (`DEBT_TO_BOUNTY_DAILY_FRAC`).
 - Loans: `LOAN_BASE_CR` 800, `LOAN_NET_WORTH_FRAC` 0.35, `LOAN_REP_STEP_CR` 500, `LOAN_CAP_CR` 10000 (`loanLimitFor`).
 - Cargo policy (`cargoPolicyQuoteFor`): rate 0.08, covers 0.6 of the legal manifest for one trip; contraband never insured.
 - Customs: `BASE_SCAN` 0.25, scan chance clamped 0.02 to 0.95, hot gates add `HOT_SCAN_BONUS` 0.15 for `HOT_DURATION_S` 600, fine multiples `FINE_MULT` restricted 0.8, illegal 1.2, contraband 1.5, `BRIBE_FRAC` 0.30. Scans run on `jump:start` and `patrol:proximity`.
-- Freight market products: `CONVOY_SHARE_LAW` (stake 12% of lot, 25 to 2500 cr, pays 1.75x, 1800 s window, 8 open), `FORWARD_SLIP_LAW` (fee 4%, min 10 cr, 1 to 400 units), `POD_INTAKE_LAW` (pays 0.72 of unit price), `MARKET_AUDIT_LAW`, `COLD_CHAIN_LAW`.
+- Freight market products: `POD_INTAKE_LAW` (pays 0.72 of unit price), `MARKET_AUDIT_LAW`, `COLD_CHAIN_LAW`.
 - Field contracts: `ECON_CONTRACT_THRESHOLDS` scarcity 0.25, surplus -0.12, blockade 0.45; pay scales 1.4 (scarcity), 2.0 (blockade), 2.0 (deniable).
 - Phases (authoring targets, not runtime controllers): 6000 cr/h foothold up to 72000 enterprise (`ECONOMY_MODEL.phases`). Runtime never inflates prices because the player is rich or has played long.
 - Session sink kinds (`SESSION_SINK_KINDS`): repair, fine, insurance, restitution, impound, toll; ledger cap 48.

@@ -11,15 +11,15 @@ scored as style and credited to the encounter's threat.
 
 ### Stunts (`src/combat/stunt*.js`, `src/systems/stuntGrammar.js`)
 
-- `stuntGrammar` (registered in `core/registry.js`) is the one live owner: it feeds the detector,
+- `stuntGrammar` (scheduled in `src/sim/schedule.js`) is the one live owner: it feeds the detector,
   banks style and emits `stunt:bridge`, `stunt:styleBanked`, `stunt:arenaLawBounty`,
   `stunt:salvageRights`, `stunt:salvageRightsClaimed`, `stunt:lineContractCompleted`. It is saved as
-  `data.stunts` (`STUNT_SYSTEM_SCHEMA_VERSION`, payload bounded by `STUNT_SAVE_PAYLOAD_LIMIT`).
+  `data.stunts` (`revision: 2`, payload bounded by `STUNT_SAVE_PAYLOAD_LIMIT`).
 - `stuntEvidence.js` is the physical journal (`bindStuntEvidence`, `observeAppliedImpulse`,
   `observeConstraint`, `observeContact`, `observeRelease`, `serializeStuntEvidence`);
   `stuntProjectileEvidence.js` and `stuntFlightEvidence.js` add shots and flight intercepts.
 - `stuntRecognition.js` is the vocabulary and classifier: `TRICK_DEFINITIONS`, `KNOWN_TRICK_IDS`,
-  `STUNT_CONSTANTS`, `classifyStuntEvidence`, `createStuntDetector`, `stuntVariantFor`.
+  `classifyStuntEvidence`, `createStuntDetector`, `stuntVariantFor`.
 - `stuntScoring.js` is pure accounting: `THREAT_REWARDS`, `admitStuntThreat`, `PRIMARY_SCORING`,
   `executionFactor`, `candidateStyle`, `allocateStyle`.
 - `stuntWitnesses.js` decides who saw it (`observeStuntWitnesses`, `sampledStuntWitnesses`), titles
@@ -38,7 +38,7 @@ Stunts:
 - `candidateStyle` = repetition * (base * `executionFactor` + razor 20 or clean 5 + 15 per extra
   collateral up to 4 + 10 close-shave bridge), capped at 300. `executionFactor` is
   1 + 0.15*clamp(log2(payload/hull mass), 0, 2) + 0.20*clamp((k-0.30)/0.70, 0, 1), floored to 3 places.
-- `STUNT_CONSTANTS`: impulse window 480 ticks, sling window 480, chain window 180.
+- `classifyStuntEvidence` windows: the root cause counts for 480 ticks, the last link to the hit for 180.
   `EVIDENCE_LIMITS`: 32 episodes, 32 nodes, 8 terminals, 4 edges, horizon 480, gap 180.
 - Witnesses: `MAX_WITNESS_RANGE = 450`, `MAX_LOS_CHECKS_PER_PASS = 16`.
 - Only threats admitted as `runCohort === 'survival'` and reward-eligible earn; admission is fixed at

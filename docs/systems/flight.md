@@ -61,14 +61,14 @@ the worker init payload), not a page global.
 - `src/core/flight/propulsionCatalog.js`: `PROPULSION_PROFILES` (per drive family: `combatSpeed`, `travelCeiling`,
   `assist.*`), `resolvePropulsionProfile`, `applyPlayerYawAuthority`, `applyTranslationResponsiveness`.
 - `src/core/flight/driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
-- `src/core/flight/orbitAssist.js`: `stepAnchorRelativeOrbitAssist`, `orbitHeadingThrustGate`,
+- `src/core/flight/orbitAssist.js`: `stepAnchorRelativeOrbitAssist`,
   `orbitSwingThrottleScale`. Owns yaw only while the player asks for an orbit on a taut Rope.
 - `src/core/flight/flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.
 - `src/core/flight/saucerControl.js`: the saucer's velocity command.
 
-`src/core/flightDynamics.js` (`resolveFlightProfile`, `stepPlayerFlight`, `stepNpcFlight`,
-`settleBankPose`) is the older authored model. `src/systems/aiPorts.js` and some compatibility
-modules/tests still import its profile and bank helpers; it does not run the live player flight step.
+`src/core/flightDynamics.js` (`resolveFlightProfile`, `createFlightProfileReader`) is the older
+authored profile model. `src/systems/aiPorts.js`, `src/systems/tumbleStates.js` and some AI and test
+code still read its profiles; it does not run the live player flight step.
 
 **Feel per hull.** `src/data/flightFeelEnvelopes.js`: `PLAYER_FEEL_ENVELOPES` (one row per hull id
 such as `ship_kestrel`, `ship_wasp`, `ship_drifter`, `ship_atlas`, `ship_hawser`, `ship_saucer`),
@@ -143,9 +143,8 @@ Input:
 - `AIM_ASSIST_CONE` 0.16, `AIM_ASSIST_RANGE` 700; the mouse gets no gun-aim help unless a target
   is locked.
 - The Rope key is a plain toggle (tap to latch, tap again to let go); holding F does nothing more and
-  never reels. `MASSLINE_INTENT_WINDOW_S` 0.22 remembers a reel or orbit axis briefly.
+  never reels.
 - Orbit assist: `ORBIT_ASSIST_STRENGTH` full 1, standard 1, light 0.5, off 0.
-  `ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS` 0.55; engage dwell `chordDwellS` 0.4.
 
 Default keys (pilot): W/Up forward, S/Down reverse, A/D and Left/Right arrows turn the nose, ,/. strafe,
 X brake, Space roll, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,

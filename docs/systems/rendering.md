@@ -39,12 +39,11 @@ instance buffers and render targets.
 ## Worker timing and pose history
 
 The [worker](../../src/core/wholeSimBrowserWorker.js) publishes a fixed 60 Hz
-simulation step into the [render table](../../src/core/renderTable.js) (version 10).
+simulation step into the [render table](../../src/core/renderTable.js) (version 11).
 Each slot carries `rate`, the mean speed applied over that step, and `deadlineMs`,
 the scheduled crossing on the shared epoch timeline. A late wake can publish
 several steps together. Each keeps its own deadline, including when work is
-deferred to another wake. `wallStampMs` remains the actual publication time
-for DisplayClock.
+deferred to another wake.
 
 [Flight pacing](../../src/core/flightPacing.js) checks the committed ship roster
 once per step. Fourteen hostiles within 420 units (a full picture) request 0.88×, until ten are left. It is the clock alone: no grey, no muffle. Attack and release

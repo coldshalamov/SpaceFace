@@ -12,19 +12,19 @@ In Swarm, the same Bloom shows as brood families (mite, leecher, spitter and so 
 
 **Data (pure, no sim state writes)**
 - `src/data/alienEcology.js`: contamination model (`contaminationFromComponents`, `CONTAMINATION_BANDS`, `contaminationBand`, `contaminationAt`, `pointContaminationAt`), baselines (`ZONE_CONTAMINATION_BASELINE`, `SECTOR_CONTAMINATION_LEAN`), strains (`ALIEN_STRAINS`: `charon_grave`, `veil_glass`, `ashfall_choir`), machine posture (`ALIEN_MACHINE_PROTOCOLS`, `hasMachineProtocol`), revelation (`REVELATION_TIERS`, `scannerBiologyLabel`, `REVELATION_SOURCES`), the growth kit (`INFESTATION_MODULES`, `planInfestationModules`, `planAmbientGrowth`), the site registry (`ALIEN_SITES`, `alienSitesForSector`), fauna casts (`planFaunaCast`), encounters (`ECOLOGY_DECK`, `pickEcologyEncounter`, `ecologyEncounterWeights`), evidence (`EVIDENCE_TABLE`), setpieces (`SETPIECE_DEFS`), missions (`ECOLOGY_MISSIONS`), faction custody (`CONTAMINATION_FACTION_POLICY`, `contaminationSaleMult`), drops (`FAUNA_DROPS`, `RIPENING`), unique grants (`ALIEN_UNIQUE_GRANTS`, `grantAlienUnique`).
-- `src/data/alienFauna.js`: `FAUNA_DRIVES`, `FAUNA_STIMULI`, `FAUNA_SPECIES` (one row per species, including the `bolus_*` parts), `faunaSpeciesById`, `FAUNA_TAXONOMY`, and small per-species rule helpers (`faunaScanFlinch`, `faunaWeaponScatter`, `faunaRepairYank`).
+- `src/data/alienFauna.js`: `FAUNA_SPECIES` (one row per species with its `stimuli` and `drives`, including the `bolus_*` parts), `faunaSpeciesById`, `FAUNA_TAXONOMY`, and small per-species rule helpers (`faunaScanFlinch`, `faunaWeaponScatter`, `faunaRepairYank`).
 - `src/data/alienEcologyState.js`: `createAlienEcologyState`, `ensureAlienEcologyState`, schema `ALIEN_ECOLOGY_SCHEMA` (`spaceface.alienEcology.v1`).
-- `src/data/bloomLadder.js`: the Bloom family ladder `BLOOM_LADDER` (T0 spore_drift, lostcalls up to hive_hulk, bolus, long_field), shared pathology windows, `BLOOM_TIDE_SECTORS`, `bloomTidePlan`, `hostShadowPattern`.
+- `src/data/bloomLadder.js`: the Bloom family ladder `BLOOM_LADDER` (T0 spore_drift, lostcalls up to hive_hulk, bolus, long_field), shared pathology windows, `BLOOM_TIDE_SECTORS`, `bloomTidePlan`.
 - `src/data/theBolus.js`, `bolusPlay.js`, `bolusForces.js`, `bolusAudio.js`, `bolusLore.js`: the Bolus layout (`planBolusLayout`), latches (`BOLUS_LATCHES`), iris clock, play predicates (`BOLUS_PLAY`), edge forces (`BOLUS_FORCES`).
 - `src/data/regionalEcology.js` and `src/systems/regionalEcology.js` are a different system (sector traffic, danger and price deltas; owns `state.regionalEcology`). They are not the Bloom.
 
 **Behaviour**
 - `src/systems/alienEcology.js` is a world-owned library, not a registered system. `src/systems/world.js` calls `materializeAlienEcology` when a sector loads, `tickAlienEcology` each step, and `handleAlienEcologyEvent` for bus events; `refreshAlienLabels` is called from inside the ecology module whenever revelation or a site changes. World is the one writer of `state.world.alienEcology`. Setting revelation goes through `setRevelation`; the value read for labels is `effectiveRevelation`.
-- Fauna are core entities of type `fauna`, kinematic, driven by the drive engine (drive and stimulus names above). Food-web rules per site: `applySiteFoodWeb`.
+- Fauna are core entities of type `fauna`, kinematic, driven by the drive engine (each species row's drives and stimuli). Food-web rules per site: `applySiteFoodWeb`.
 - `src/systems/theBolus.js` spawns its seeded cast in `materializeBolus` and ticks the throat in `tickBolus`. During play and residency changes, `captureBolusRib` and `captureBolusSpecimens` commit observations to `state.world.alienEcology.sectorFlags`. During save, `projectBolusRows` reads the bound lives without changing flags, claiming losses or retiring bodies. World applies the rows to the detached ecology copy.
 - `src/systems/foldAberrant.js` (data `src/data/foldAberrant.js`): The Unclosed, a precursor containment machine boss (`materializeFoldAberrant`, `tickFoldAberrant`).
 - The Hive-hulk is a Swarm capital boss (`src/data/encounters/capital-boss/hive-hulk.js`, enemy row `hive_hulk`): two coupling nodes, an armour belt and bay doors that come off as parts.
-- Render: `src/render/bloom.js`, `src/render/bolus*.js`, and `buildFaunaMesh` in `src/render/faunaVisuals.js` for fauna bodies; `src/systems/plantEntityViews.js` is unrelated story props.
+- Render: `src/render/bolus*.js`, and in `src/render/faunaVisuals.js` `buildFaunaMesh` for fauna bodies and `buildAlienGrowthProp` for growth props; `src/systems/plantEntityViews.js` is unrelated story props.
 
 **Events listened to** (bound in `world.js`): `alienEcology:nurseryPowered`, `:relaySevered`, `:nurseryBloom`, `:relocateSite`, `:blackBoxRecovered`, `:lureDropped`; `sectorsim:impulse`, `scan:completed`, `scan:pulse`, `combat:fire`, `entity:killed`, `dock:docked`, `tether:released`, `ecology:factionOutcome`, `ecology:evidence`, `ecology:quarantinePulse`.
 **Events emitted**: `toast`, `comms:log` (kind `ecology`), `mission:offered`, `economy:grantCredits`, `audio:cue`, `ecology:collar`, `ecology:coherence`, `ecology:relayPulse`, `ecology:setpiece`, `ecology:claimCrew`, `alienEcology:cystRupture`, `alienEcology:vented`, `siteEvidence:offer`.
@@ -39,7 +39,7 @@ In Swarm, the same Bloom shows as brood families (mite, leecher, spitter and so 
 - Entity states: none, exposed, colonized, integrated, carrier.
 - Exposure (`EXPOSURE_MODEL`): gain 0.0016 per second per unit C, decay 0.002 per second, warn at 0.5, severe at 0.85; severe cuts scanner radius to 0.62.
 - `DOMAIN_THRESHOLD.minC` 0.8; `WREN_RECOGNITION.minC` 0.6 (once per save); `DEEP_FILTER_GATE` minTier 3, minLean 0.03.
-- `LURE_BURN_S` 60; `STEALTH_BIO_DEFAULT_MULT` 0.45; `RIPENING` minC 0.5, period 300 s, chain filament sample to cyst resin to host archive sample, live specimen to interface tissue.
+- `LURE_BURN_S` 60; Quiet Mask (`mod_quiet_mask_s`) `stealthBioMult` 0.45; `RIPENING` minC 0.5, period 300 s, chain filament sample to cyst resin to host archive sample, live specimen to interface tissue.
 - Registered sites: veil_ray_nursery, cinder_nursery (baseContamination 0.52), warm_freighter, quiet_ice, three_hull_garden, breathing_dock, harvest_deep, converted_yards, empty_skin, closed_refinery, red_cable_yard, empty_habitat, shepherds_ring, black_orchard, preserved_cockpit, split_station, red_snow, towed_moonlet, sterile_zone.
 - Pathology windows (`bloomLadder.js`, re-exported as the brood constants in `src/data/swarmBrood.js`): filament radius 28, flare 0.7 s; panic kill mass 90, scatter 1.5 to 2.5 s, reform 1.3 s, cascade radius 220; aggression 4.0 s at 2.2x speed; grief 5.0 s ring 30; thrash 2.2 s radius 14 and it sweeps.
 - Tide map (`BLOOM_TIDE_SECTORS`): endemic Ashfall Reach; tidal Charon, Eunomia, Rhea Cinder, Haumea; incursion Pallas, Sker Haven, Vesta Forge. Policy is `around` or `denser`. Counts: endemic 14, tidal 9, incursion 6.
@@ -48,7 +48,7 @@ In Swarm, the same Bloom shows as brood families (mite, leecher, spitter and so 
 
 ## 4. Decided, not yet built
 
-- Tide plans and route memory: `bloomTidePlan` and `hostShadowPattern` exist as data and tests, but no runtime calls them yet, so adventure tides, "next tide goes around or comes back denser" and husks flying their dead crew's patterns do not run (bloom sheet).
+- Tide plans and route memory: `bloomTidePlan` exists as data and tests, but no runtime calls it yet, so adventure tides and "next tide goes around or comes back denser" do not run; husks flying their dead crew's patterns (host-shadow) have no code (bloom sheet).
 - The Long Field (T6, broken by killing shepherds) is a ladder row only; no field spawns (bloom sheet). The Hive-hulk's adventure placement in Shaft 7 as a tide-pocket capital is likewise named by the bloom sheet; the code has it only as the Swarm capital boss.
 - Class E sapient infected hosts, mutation presentation and "wrong" behaviours as a set (02 fauna taxonomy).
 - Infestation states 4 to 5 for stations, asteroids and belts, transformation over distance, and authored GLB growth art; only the procedural kit exists (03 infestation).

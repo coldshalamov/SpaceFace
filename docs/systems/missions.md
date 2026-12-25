@@ -64,8 +64,8 @@ Authored and event rows are posted by the `_sync*Offer` methods that `ensureBoar
 - Eight job kinds (haul, tow, escort, clear, salvage, sabotage, survey, race) each with a seeded generator and a completion predicate; Sabotage has no mission type yet (`CX-099-jobs-are-physical`).
 - Jobs carry no timer that fails them outright; the code still fails or expires on `deadline_s` (and then mutates).
 - Activity packages need a placed scene, live participants at a density that can go wrong, at least two approaches, one complication, one routed consequence, and some activities that exist before the board notices them (`WF-08`). Only some types meet this today.
-- Scene scale comes from measured current hull radius, turn radius and camera depth, not static-editor intuition (`PLAYSPACE_AND_BALANCE`).
-- Difficulty escalates by heavier anchors, fragile freight, specialist enemies and second duties, not enemy health. Payouts are judged net of repair, ammo and travel, and recovery work stays available after a failure without becoming a refund exploit (`PLAYSPACE_AND_BALANCE`).
+- Scene scale comes from measured current hull radius, turn radius and camera depth, not static-editor intuition.
+- Difficulty escalates by heavier anchors, fragile freight, specialist enemies and second duties, not enemy health. Payouts are judged net of repair, ammo and travel, and recovery work stays available after a failure without becoming a refund exploit.
 
 ## 5. Traps
 

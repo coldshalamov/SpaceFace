@@ -32,8 +32,8 @@ Lifting over a station or a big rock is automatic. The camera rises ahead of tim
 buries the ship, then settles back. A small rock that lands between the camera and the ship ducks
 below the play plane until the line of sight is clear.
 
-Docking, jumps and the death moment use a scripted push zoom. Death holds the wreck for about a
-second and eases out. Photo mode (from the pause screen) frees the camera, with exposure and three
+Docking widens the shot for a moment and a jump kicks the field of view. Death holds the last
+frame. Photo mode (from the pause screen) frees the camera, with exposure and three
 filter looks. Auto selects third person for races and timed runs. A Swarm run
 opens at its own flight distance: the ship, a crate on its right and a flywheel on its left.
 
@@ -43,13 +43,11 @@ opens at its own flight distance: the ship, a crate on its right and a flywheel 
 render camera. The renderer builds it once (`src/render/renderer.js`, `createChaseCamera(state,
 ...)`), calls its per-frame follow step, and calls `onResize`. The player-facing handle is
 `state.camera` (`zoom`, `focus`, `displayedZoom`, `composedZoom`, `clearanceScale`, `options`). The
-controller returns `addTrauma`, `impactKick`, `setZoom`, `applyZoomCommand`, `pushZoom`, `killCam`,
-`hold`, `deathCam`/`endDeathCam`, `easeRecenter`, `snapToPlayer`, `snapToRestoredPlayer`.
+controller returns `setZoom`, `applyZoomCommand`, `pushZoom`, `requestLook`, `kickForHeroBeat`,
+`deathCam`/`endDeathCam`, `easeRecenter`, `snapToPlayer`, `snapToRestoredPlayer`.
 
 **Events it listens to** (all wired in `src/render/renderer.js` through the bus):
 - `camera:zoom` calls `applyZoomCommand` (a `level` sets the baseline; a `delta` is a pilot command).
-- `camera:kill` calls `killCam`.
-- `camera:shake` only records a refusal on the camera gate; it moves nothing.
 - `tether:released`, `tether:broken` call `easeRecenter(0.4)`.
 - `massline:throw` (the fling receipt when a swung body is let go at speed — there is no scripted
   throw on the Rope key) and `massline:selfSling` call `applyMasslineReleaseCameraCue`.
@@ -61,8 +59,8 @@ controller returns `addTrauma`, `impactKick`, `setZoom`, `applyZoomCommand`, `pu
   It owns velocity lead, threat bias, fight-extent zoom and the "Line frames the swing" term.
   Its numbers come from `CAMERA_FRAMING_CONFIG` and `normalizeCameraFramingOptions` in
   `src/data/cameraFraming.js` (the options bag lives on `state.camera.options`).
-- `src/render/tabletopPolicy.js`: the pure policy numbers and helpers (`resolveChaseComposition`,
-  `resolveSpeedZoomFactor`, `stepBoostZoomFactor`, `resolveCombatCompositionZoomCap`,
+- `src/render/tabletopPolicy.js`: the pure policy numbers and helpers (`resolveSpeedZoomFactor`,
+  `stepBoostZoomFactor`, `resolveCombatCompositionZoomCap`,
   `resolveThreatZoomBias`, `clampFocusToPlayerSafeRect`). `camera.js` re-exports them.
 - `src/render/cameraDirector.js`: `createCameraDirector` with `CameraDirectorMode` (FOLLOW,
   FOCUS_PAIR, TETHER_PAIR, TWO_BODY, GATE_APPROACH, INDUSTRIAL, RECOVER). It takes over framing for
@@ -70,8 +68,8 @@ controller returns `addTrauma`, `impactKick`, `setZoom`, `applyZoomCommand`, `pu
   camera alone), twin-bridle pair, gate approach, industrial workpoint,
   and the onboarding trainer pair. Ordinary mining or friendly tow never enters a pair mode. A flap
   governor (`CAMERA_DIRECTOR_FLAP_*`, `CAMERA_DIRECTOR_GOVERNOR_LOCK_S`) removes director authority
-  if it re-takes too often. `adoptFlybyHandoffDirector` hands over from Flyby Focus
-  (`flybyFocus` in `src/systems/flybyFocus.js`).
+  if it re-takes too often. `bindFlybyFocusHandoff` eases back to follow when Flyby Focus
+  (`flybyFocus` in `src/systems/flybyFocus.js`) ends or cancels.
 - `src/render/racingCameraBlend.js`: `stepRacingCameraBlend` blends the overhead pose into the stern
   rig. The view choice is `resolveSteeringView` and the rig numbers are `racingRigOf`, both in
   `src/systems/racingSteer.js`. Photo mode and death force the overhead view.
@@ -86,9 +84,9 @@ controller returns `addTrauma`, `impactKick`, `setZoom`, `applyZoomCommand`, `pu
   `_updateCameraOccluders`) ducks small blocking bodies below the plane.
 
 **The camera gate.** `createCameraGate` in `src/render/shakeAdmission.js` is attached at
-`state.render.cameraGate`. Every camera request (trauma, kick, hitstop, kill beat) names a cause.
-`CAMERA_CAUSE_CLASS` sorts causes into `hull`, `hero`, `own` and `room`. The camera currently
-records the refusal and applies nothing (see section 3). `feel.js` feeds it from damage receipts
+`state.render.cameraGate`. Every camera request (kick, field of view, zoom, trauma) names a cause.
+`CAMERA_CAUSE_CLASS` sorts causes into `hull`, `hero`, `own` and `room`; `room` is refused (see
+section 3). `feel.js` feeds it from damage receipts
 (`resolveHullBlowFeel`).
 
 **Frame origin.** Camera focus and pose are frame-local (floating origin). Entity positions stay
@@ -117,17 +115,13 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
 - Speed zoom `SPEED_ZOOM_MIN` 0.88 to `SPEED_ZOOM_MAX` 1.35; exceptional (earned) speed up to
   `PHYSICS_EARNED_SPEED_ZOOM_MAX` 2.5. Boost `BOOST_CAMERA_ZOOM_TARGET` 1.10, rises at 9.5 per
   second, falls at 1.2 per second. `ZOOM_LERP` 4.0 per second; outward zoom capped at 330 wu/s.
-- Hard law (CX-019, R10): zero camera shake, zero applied impact offset, zero camera rotation, zero
-  punch zoom on hits or kills. `addTrauma` sets trauma to 0, `impactKick` zeroes the offset,
-  `killCam` logs a beat and applies nothing, the `camera:shake` handler only refuses.
-- What does move the frame: speed and boost zoom; push zoom (`pushZoom`; dock fly-in, death cam
-  `DEATH_CAM_PUSH_ZOOM` 0.22 over `DEATH_CAM_HOLD_S` 1.2); `applyMasslineReleaseCameraCue`
-  (zoom `MASSLINE_RELEASE_ZOOM_MIN` 0.06 to `_MAX` 0.14 over 0.65 s, pull 3 wu); `easeRecenter`
-  (0.4 s after a tether release or break; a quarter of that under reduced motion).
-- Hold: `CAMERA_HOLD_S` 0.15; skipped under reduced motion. Gate hitstop 0.04 to 0.06 s, re-arm
-  0.8 s (`HITSTOP_MIN_S`, `HITSTOP_MAX_S`, `HITSTOP_REARM_S`).
-- Kill beat tiers (`KILL_BEAT_TUNING`: light, medium, heavy, capital) are resolved by victim mass
-  (`resolveKillBeatTier`) and logged (`KILL_BEAT_LOG_CAP` 8) for probes. They apply no zoom or kick.
+- Hard law (CX-019, R10): zero camera shake, zero camera rotation, no offset or punch zoom on
+  ordinary hits or kills. The impact offset that remains is the hero-beat kick (`kickForHeroBeat`,
+  0.18 wu over 120 ms, admitted by the gate and scaled by the Screen shake slider).
+- What does move the frame: speed and boost zoom; push zoom (`pushZoom`; drill approach,
+  telekinesis entry and other small beats); queued looks (`requestLook`, `CAMERA_LOOK_KINDS`: dock,
+  boss, hero beat; death holds the frame, `DEATH_CAM_HOLD_S` 1.2); the throw tail a release arms;
+  `easeRecenter` (0.4 s after a tether release or break; a quarter of that under reduced motion).
 - Framing springs (`CAMERA_FRAMING_CONFIG.springs`): follow settle 0.35 s, lead 0.40, threat
   0.34, line 0.22, zoom-out 0.80, zoom-in 1.05, focus slew 1800 wu/s, zoom slew 330 wu/s.
   Velocity lead up to 18 percent of the screen; threat bias up to 10 percent; threats considered
@@ -142,8 +136,8 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
   `CAMERA_CLEARANCE_MARGIN_WU` 16; wide roots from `CAMERA_CLEARANCE_GRID_MIN_SPAN_WU` 240.
 - Occluders: only bodies with radius 12 to 160 (`OCCLUDER_MIN_RADIUS`, `OCCLUDER_MAX_RADIUS`)
   duck; bigger bodies are handled by the roof lift. Duck speed 220 wu/s down, 90 up.
-- Reduced motion (`isMotionReduced`): no hold, no death-cam push, shorter recenter, smaller
-  look-ahead and threat bias scales.
+- Reduced motion (`motionReducedFromSettings`): no death-cam hold, no hero kick, shorter recenter,
+  smaller look-ahead and threat bias scales.
 - The default third-person camera sits 45 units back and 18 up, looking 21 ahead. At top speed
   it pulls back 30% and lifts 22%. Heading lag is 0.13 seconds.
 - Photo: exposure 0.35 to 2.2 (default 1), pan 90 wu/s, looks `chrome`, `warm`, `mono`.
@@ -160,9 +154,8 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
   projection module (EC-G02; jobs `gameplay.camera-rig`, `gameplay.camera-projection`,
   `render-frame.camera-tabletop-model`).
 - The Screen Shake slider drives a small, admitted camera feel layer for the player's own ship and
-  hero beats only (R10; job `gameplay.camera-feel-layer`). One KillBeat owner (job
-  `gameplay.camera-killbeat`). Delete the dead shake husk and the refused `camera:shake` emitters
-  (jobs `gameplay.del-camera-husk`, `render-frame.camera-shake-emitters`).
+  hero beats only (R10; job `gameplay.camera-feel-layer`; today it scales only the hero-beat kick).
+  One KillBeat owner (job `gameplay.camera-killbeat`).
 - Real enclosure: use authored passage and opening data for interiors instead of one enclosing
   radius, with selective cutaway that never changes collision (EC-G02).
 - Oversized targets get a usable approach point, not a marker at an inaccessible centre; the
@@ -172,11 +165,11 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
   ease of about 8 percent and a snap-back over about 400 ms when mass-lock drops cruise (the charge
   effects live in `src/render/vfx.js`, the prograde tick in `src/ui/hud.js`).
 - The camera reads the one frame record per presented frame. Today it follows the presented
-  (interpolated) mesh pose through `interpolatedGlobalToFrame`. target: the camera reads the frame
+  (interpolated) mesh pose through `interpolateGlobalToFrame`. target: the camera reads the frame
   record, TIME-13.
 
 Not planned (contradicted by R10 and the hard law): kill-cam kiss zoom, trauma on shield break,
-hull hit, kill and tether snap, and hit-stop on kills. Impacts are felt on the body that was hit.
+hull hit, kill and tether snap, and hit-stop on ordinary kills. Impacts are felt on the body that was hit.
 
 ## 5. Traps
 
@@ -188,14 +181,14 @@ hull hit, kill and tether snap, and hit-stop on kills. Impacts are felt on the b
   taut threshold constantly and the mode flaps; only the twin bridle and hostile massline do.
 - Leave the zoom clamp alone on the Rope exception end; `stepCameraFraming` already owns
   the band and a second clamp makes a release-edge jump.
-- Any new code that adds shake, an applied kick or a rotation breaks the CX-019 hard law. Add
+- Any new code that adds shake, another applied kick or a rotation breaks the CX-019 hard law. Add
   cues to the body that was hit, not the camera.
 - Parallax debris wrap cells are sized for `CAMERA_ZOOM_MAX` and never change at runtime. Do not
   tie them to the current zoom.
-- A new `camera:shake` emitter must name a `cause` listed in `CAMERA_CAUSE_CLASS`, or the gate
-  logs it as `untagged`.
-- `screenShake` (0 to 100) is read by `screenShakeScale` in `src/render/feel.js`; `camera.js` imports
-  it but does not use it, so the slider moves nothing today.
+- A new camera motion request (`cameraGate.motion`) must name a `cause` listed in
+  `CAMERA_CAUSE_CLASS`, or the gate classes it as `room` and refuses it.
+- `screenShake` (0 to 100) is read by `screenShakeScale` in `src/render/feel.js`; `camera.js` uses it
+  to scale the hero-beat kick, the only thing the slider moves.
 
 ## 6. Where to change X
 
