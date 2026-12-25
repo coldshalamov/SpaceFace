@@ -270,6 +270,26 @@ need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish the
    uploads or held draws. `addCommonRockShadowDepthWarmups` also warms instanced shadow
    depth, which has no table row yet, and it only runs when `addCommonRockPipelineWarmup`
    returns a mesh.
+
+   The other stand-ins in `precompile.js` all go too. Decided 2026-12-25 by compiling each one
+   headless against the 57 declared programs. That shows program links only, so the fight above
+   still judges uploads and held draws.
+   - **Delete, already in the table:** weapon projectiles; beams; authored opaque; the bomb
+     and action meshes; ship aux (the shield bubble); late world's wormhole (with
+     `retainedWormholePipeline` and its use in `flightCook.js`) and 47A spindle.
+   - **Delete, no rows:** canopy. Twelve of its 22 layouts are in the table. The other ten are
+     sheen, iridescence, anisotropy, clearcoat or specular maps and object-space normals. Of
+     1,577 ship, place, works and VFX model files, none the game loads has any of them.
+   - **Delete after rows:** the VFX salvo. The meshes of `createEmergentPrimitivePools` and
+     `EmergentPayloadPresentation` are first made in flight and need five programs the table
+     lacks. Its plain plow-rim specimen needs no row, since real rimmed rocks are in the table.
+     The gas, density and plume-noise waits beside the salvo serve only it.
+   - **Delete after rows:** the Adventure title probes (`precompileAdventureOpeningPipelines`).
+     Only `GatePortal` and `GateLens` are missing from the table.
+   - With `SF_OpticFacet_Dead_v1` from the optic cell above, that is eight programs for seven
+     free slots (`FLIGHT_PROGRAM_BUDGET` 64), so at least one must share an effect family.
+     Then `precompileGlobalPipelines` and `titlePipelineWarm.js` go. Keep the mesh builders
+     that `scripts/engine/flight-programs.mjs` bakes rows from.
 8. **One texture cache.** Keep `textureBank.js`; delete the second sharing table and
    `dispose` wrapper in `imageSourceDedupe.js`; loose loads go through `load`. Needs 2.
 9. **One material lease.** The caches in `visualResources.js`, `partsLibrary.js`,
