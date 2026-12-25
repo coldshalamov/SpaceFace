@@ -239,6 +239,8 @@ for (const slung of [false, true]) {
   });
 }
 
+const wingLines = (h) => h.comms.filter((c) => c.sender === "Claim Jumper's Wing").map((c) => c.text);
+
 test('X-02 the bridge: before the latch the wing is denied, and the latch that ends the lesson sends it off', () => {
   const h = rig();
   const raid = stage(h);
@@ -260,22 +262,27 @@ test('X-02 the bridge: before the latch the wing is denied, and the latch that e
   assert.equal(raid.wingDone, true);
   assert.equal(wing.data.ai.roe, 'hold_fire');
   assert.equal(isOnboardingRaidWingAuthorized(h.state, wing, player), false);
-  assert.ok(h.comms.some((c) => c.text === 'Hands off his boat.'), 'the wing speaks for its crew');
+  assert.deepEqual(wingLines(h), ["Not for his cut. I'm gone."], 'one line, and it is the one the wing acts on');
 });
 
 test('X-02 at 18 hull the wing flees, disarms, and the bridge closes behind it', () => {
   const h = rig();
   const raid = stage(h);
   const wing = h.entities.get(raid.ids.wing);
-  h.bus.emit('tether:latched', { targetId: raid.ids.raider });
+  // No latch here: the latch ends the beat and releases the wing, which would hide the hull rule.
+  h.ob._stepRaidWing();
+  assert.ok(!raid.wingDone, 'a healthy wing stays while the lesson is open');
   wing.hull = 18;
   h.ob._stepRaidWing();
+  h.ob._stepRaidWing();
+  assert.equal(h.state.onboarding.beatDoneAt.raider, undefined, 'the hull drove it off, not the lesson');
   assert.equal(raid.wingDone, true);
   assert.equal(wing.data.ai.forceFlee, true);
   assert.equal(wing.data.ai.roe, 'hold_fire');
+  assert.equal(wing.data.ai.activity.kind, 'disengage');
   assert.equal(isOnboardingRaidWingAuthorized(h.state, wing, h.entities.get(1)), false,
     'a fleeing wing may not fire');
-  assert.ok(h.comms.some((c) => c.text === "Not for his cut. I'm gone."), 'the exit speaks once');
+  assert.equal(h.comms.filter((c) => c.text === "Not for his cut. I'm gone.").length, 1, 'the exit speaks once');
 });
 
 test('X-02 a second latch on the raider adds no wing line', () => {
@@ -285,7 +292,7 @@ test('X-02 a second latch on the raider adds no wing line', () => {
   const said = h.comms.length;
   h.bus.emit('tether:latched', { targetId: raid.ids.raider });
   assert.equal(h.comms.length, said);
-  assert.equal(h.comms.filter((c) => c.text === 'Hands off his boat.').length, 1);
+  assert.equal(wingLines(h).length, 1);
 });
 
 test('X-02 restages keep the wing id; after wingDone no wing respawns', () => {
@@ -338,8 +345,7 @@ test('X-02 a morale-scattered wing is adopted as done and never arms', () => {
   assert.equal(raid.wingDone, true, 'the rout is adopted, not armed');
   assert.equal(wing.data.ai.roe, 'hold_fire', 'no dead-letter weapons_free');
   assert.equal(wing.data.ai.forcePlayerTarget, false);
-  assert.equal(h.comms.filter((c) => c.text === 'Hands off his boat.').length, 0,
-    'a routed wing does not announce itself');
+  assert.deepEqual(wingLines(h), [], 'a routed wing does not announce itself');
   // _stepRaidWing reaches the same state on its own for a scatter between beats.
   const h2 = rig();
   const raid2 = stage(h2);

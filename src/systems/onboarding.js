@@ -196,9 +196,7 @@ import { isPlayerWanted } from './heat.js';
 import { lawfulPatrolOnGlass } from './lawSecurity.js';
 import {
   ActivityKind,
-  RulesOfEngagement,
   normalizeActivity,
-  setEntityDoctrine,
 } from '../ai/doctrine.js';
 
 const FIT_FEEL_DEFS = new Map();
@@ -398,10 +396,14 @@ const V1_BEAT_KEYS = Object.freeze([
 const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   // Beat lines, keyed by beat.key; followups, keyed by the firedFollowups id (beat.key + ':' + fu.on).
   // A string value appends that action's key; a function composes the whole line (SEED-ST-05).
-  // Dock at Helios Station. — names the key that flies the approach to the berth.
+  // Dock at Helios Station. — names the key that flies the approach to the berth. With the 47-A
+  // sample aboard that berth is its delivery, so the line names the errand.
   dock: (state, line) => {
+    const aboard = state?.missions?.active?.some((m) => m?.storyTag === CONTRACT_47A_B0_TAG
+      && m.params?.sampleRecovered === true);
+    const said = aboard ? 'Bring the 47-A sample to Helios Station.' : line;
     const key = verbBindingLabel(state, 'dock');
-    return key ? `${line} Press ${key} to fly to Helios Station.` : line;
+    return key ? `${said} Press ${key} to fly ${aboard ? 'there' : 'to Helios Station'}.` : said;
   },
   rope: (state, line) => latchTaughtLine(state, line),
   'rope:target:acquired': (state, line) => latchTaughtLine(state, line),
@@ -3745,40 +3747,7 @@ export const onboarding = {
     const beat = ob && BEATS[ob.currentBeat];
     if (!raid || !ob || !beat || beat.key !== 'raider') return;
     if (payload.targetId !== raid.ids.raider) return;
-    // X-02: the wing holds its fire until the tow actually starts — the first latch on the
-    // raider is the trigger it answers for. Re-latching an armed wing stays quiet.
-    const wing = this._raidActor('wing');
-    if (wing && this._adoptRaidWingExit(raid, wing)) return this._onBeatEvent('raid:latched', payload);
-    if (wing && wing.data && wing.data.ai && !raid.wingDone
-      && wing.data.ai.roe !== 'weapons_free') {
-      // The wing's lesson target is the pilot holding the tow — pin it through the sanctioned
-      // flag and hand it an AUTHORITATIVE ASSIGNMENT: the 'onboarding_raid:' ATTACK_RUN outranks
-      // the squad's advisory vote, so the shared squadId with the passive raider can no longer
-      // vote the offender non-hostile and starve the FOCUS objective (X-02 acquisition fix).
-      wing.data.ai.forcePlayerTarget = true;
-      const player = this.state.entities && typeof this.state.entities.get === 'function'
-        ? this.state.entities.get(this.state.playerId)
-        : null;
-      const raider = this._raidActor('raider');
-      setEntityDoctrine(wing, {
-        activity: {
-          kind: ActivityKind.ATTACK_RUN,
-          reason: 'onboarding_raid:claim_jumper',
-          anchor: (player && player.pos) || (raider && raider.pos) || wing.pos,
-          leashRadius: 2200,
-          startedTick: this.state.tick | 0,
-          targetId: this.state.playerId,
-        },
-        roe: RulesOfEngagement.WEAPONS_FREE,
-      });
-      wing.data.combat = { ...(wing.data.combat || {}), targetId: this.state.playerId };
-      this.bus.emit('comms:popup', {
-        sender: "Claim Jumper's Wing",
-        text: 'Hands off his boat.',
-        category: 'hostile',
-        ttl: 5,
-      });
-    }
+    // Roping the raider is the whole lesson: the beat ends on this latch and _beatDone sends the wing off.
     this._onBeatEvent('raid:latched', payload);
   },
 
