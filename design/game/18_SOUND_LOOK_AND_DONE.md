@@ -71,7 +71,7 @@ Anything unticked goes back, with one sentence about what happened. This card is
 
 ### The bar for the whole game
 
-The game is finished when all of these are true at once. (Items 1–10 are from [10 — The game](10_THE_GAME.md) §5.)
+The game is finished when all of these are true at once. (Items 1–10 are from 10 — The game §5, retired 2026-12-17.)
 
 1. Any ten seconds of play passes the ten-second test.
 2. Thirty seconds from the title to the first throw, in either door.

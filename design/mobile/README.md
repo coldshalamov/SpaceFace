@@ -13,6 +13,6 @@
 Four banks, six choices each; existing gameplay systems decide whether a request can execute.
 The desktop key map, physics, inventory costs, boost limits and Massline grammar are not replaced.
 
-Run `node --test test/mobile-flight.test.mjs`. See [AGENT_TASKS.md](AGENT_TASKS.md) for
-integration details, verification boundaries and six follow-on work packages. The control-lab/browser
+Run `node --test test/mobile-flight.test.mjs`. The mobile release gates (MOBILE-01…06) that came
+with these controls are retired; [Retired documents](../../docs/RETIRED-DOCS.md) names the page. The control-lab/browser
 screenshots shipped with the accompanying ZIP are not screenshots of the complete game.

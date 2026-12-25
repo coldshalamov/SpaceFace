@@ -9,18 +9,20 @@ The goal is not an RTS pasted onto a space shooter. It is personally piloted phy
 
 A dependency-free authoring/evidence toolchain: validated agent commissions; copy-ready briefs; a bounded adapter invoking the existing five-seed Ceres B12 proof; a fail-closed auditor that distinguishes malformed/incomplete output from a genuine miss; a diagnostic paired-strategy comparator; and an additive, dirty-file-safe build-map installer. Focused tests exercise these real tools. This package does not claim that the thirteen gameplay commissions have been implemented, that an imported report is authentic, or that a passing fixture proves the game is fun.
 
-The PR includes the actual ten-line root build-map insertion, committed at `48ba280c252177174ce73c0ed5c3c57a0e6536a1` without replacing existing rows. The source-only ZIP also includes the additive patch and a safe overlay installer for other checkouts. See [integration](INTEGRATION.md).
+The PR included the actual ten-line root build-map insertion, committed at `48ba280c252177174ce73c0ed5c3c57a0e6536a1` without replacing existing rows; that insertion is kept as [`integration/BUILD_MAP.patch`](integration/BUILD_MAP.patch).
 
 ## Start here
 
 | Document | Purpose |
 |---|---|
 | [Program and crosswalk](PROGRAM.md) | Thirteen commissions, dependencies and existing owners |
-| [Operations](OPERATIONS.md) | Three concrete multi-party situations and distinct strategies |
-| [Agent workflow](AGENT_WORKFLOW.md) | Director, implementer, reviewer and integration loops; bounded grunt work |
 | [Foundations](FOUNDATIONS.md) | Executable commands, data formats and evidence limits |
-| [Integration](INTEGRATION.md) | Safe board insertion, delivery/application and overlap rules |
-| [Evidence](EVIDENCE.md) | Inspected source, limitations and repeatable verification |
+| [`tasks/`](tasks/) | The thirteen commission briefs, `SC-01`…`SC-13` |
+| [`integration/BUILD_MAP.patch`](integration/BUILD_MAP.patch) | The additive build-map insertion |
+
+The operations briefs, the agent workflow, the integration rules and the evidence page that
+accompanied the package are no longer in the tree; [Retired documents](../../../docs/RETIRED-DOCS.md)
+lists the two retired on 2026-12-17.
 
 ```sh
 node scripts/strategic-chaos.mjs validate
