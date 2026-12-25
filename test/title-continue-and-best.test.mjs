@@ -47,7 +47,7 @@ const SHELL = { slot: '2', savedAt: '2026-10-16T10:00:00.000Z', playtimeS: 2 };
 test('Continue targets the newest saved slot even when playtime is short', () => {
   const events = pressContinue({ registry: null }, [OLDER, SHELL]);
   assert.deepEqual(events, [
-    { name: 'fade' }, { name: 'game:load', payload: { slot: '2', savedAt: SHELL.savedAt } },
+    { name: 'fade' }, { name: 'game:load', payload: { slot: '2', savedAt: SHELL.savedAt, continued: true } },
   ], 'the newest saved slot is offered');
 });
 
@@ -62,7 +62,7 @@ test('Continue always hands the exact displayed slot, registry or not (one rule:
     { slot: 'auto', savedAt: '2026-10-16T10:00:00.000Z', playtimeS: 4000 },
     { slot: '1', savedAt: '2026-10-15T10:00:00.000Z', playtimeS: 3600 },
   ];
-  const want = [{ name: 'fade' }, { name: 'game:load', payload: { slot: 'auto', savedAt: '2026-10-16T10:00:00.000Z' } }];
+  const want = [{ name: 'fade' }, { name: 'game:load', payload: { slot: 'auto', savedAt: '2026-10-16T10:00:00.000Z', continued: true } }];
   assert.deepEqual(pressContinue({ registry: null }, slots), want);
   assert.deepEqual(pressContinue({ registry: { get: () => ({ name: 'save' }) } }, slots), want);
 });

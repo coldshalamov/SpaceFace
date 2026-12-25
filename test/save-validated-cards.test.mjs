@@ -57,7 +57,7 @@ test('Continue chooses the newest verified SFS header, leaving damaged files for
     _render() { this._latestSave = latestContinueSave(slots); },
     _showContinueFade() { events.push('fade'); },
   }, ctx, 'continue');
-  assert.deepEqual(events, ['fade', { slot: 'trip:1', savedAt: WHEN }]);
+  assert.deepEqual(events, ['fade', { slot: 'trip:1', savedAt: WHEN, continued: true }]);
 });
 
 // Extend the fake DOM with the tree operations the Load screen mounts with.

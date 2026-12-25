@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { saveErrorText, skippedSaveText } from '../src/ui/saveFeedback.js';
+import { latestContinueSave, mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 import { campaignFlight } from './helpers/campaignStore.mjs';
 
 // INF-091: when Continue passes over a save it cannot open, the receipt says so, loads the newest
@@ -27,6 +28,15 @@ async function flightWithSaves(t) {
   return { ...flight, envelope, file };
 }
 
+// The title button itself: it names the exact slot on its face, not 'latest'.
+async function pressContinue(f) {
+  const _latestSave = latestContinueSave(await f.save.listSlots());
+  const loaded = new Promise((resolve) => { f.bus.on('save:loaded', resolve); });
+  mainMenuScreen._pick.call({ _render() {}, _showContinueFade() {}, _latestSave },
+    { state: f.state, bus: f.bus, registry: f.sim.registry }, 'continue');
+  return loaded;
+}
+
 const OLDER = '2026-07-12T00:10:00.000Z';
 const NEWER = '2026-07-12T00:20:00.000Z';
 
@@ -36,7 +46,7 @@ test('INF-091 Continue past a damaged autosave loads the playable save and names
   await f.seed('camp1', 'auto', f.envelope(2222, NEWER));
   await writeFile(f.file('auto', 'sfs'), 'torn');
 
-  assert.equal(await f.save.load('latest'), true);
+  await pressContinue(f);
   assert.equal(f.state.player.credits, 1111);
   const loaded = f.events.find((event) => event.name === 'save:loaded');
   assert.deepEqual(loaded.payload.skippedNewer, { slot: 'camp1:auto', reason: 'damaged' });

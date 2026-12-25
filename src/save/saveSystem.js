@@ -342,7 +342,7 @@ export const save = {
       // The press is stamped here, when the player makes it. A deferred restore carries this
       // stamp, so a newer press made while it waits for its paint supersedes it.
       const pressSeq = this._noteLoadPress();
-      const load = () => this.load(p?.slot || 'latest', { backup: p?.restoreBackup === true, savedAt: p?.savedAt, pressSeq });
+      const load = () => this.load(p?.slot || 'latest', { backup: p?.restoreBackup === true, savedAt: p?.savedAt, continued: p?.continued === true, pressSeq });
       const defer = this.helpers && this.helpers.deferLoadedGameRestore;
       if (typeof defer === 'function' && defer(load, p) === true) return;
       return load();
@@ -2172,7 +2172,7 @@ export const save = {
         } else {
           if (this._successorLoadPressed(pressSeq, true)) return true;
           // A damaged file has no date to compare, so name one from the campaign being continued.
-          const skipped = latest && (Object.values(cards).filter(row => row.reason
+          const skipped = (latest || options?.continued) && (Object.values(cards).filter(row => row.reason
             && compareOccupiedSlotNewestFirst(row, card) < 0).sort(compareOccupiedSlotNewestFirst)[0]
             || Object.values(cards).find(row => row.reason === 'damaged' && row.campaignId === address.campaignId));
           this.bus.emit('save:envelopePrepared', { slot, data: prepared.data });

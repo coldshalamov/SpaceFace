@@ -1064,7 +1064,7 @@ export const mainMenuScreen = {
         // underneath the veil; the veil lifts when the sector is live.
         const loc = (latest.meta && (latest.meta.sectorName || latest.meta.sectorSummary)) || 'Helios Belt';
         this._showContinueFade(ctx, String(loc));
-        ctx.bus.emit('game:load', { slot: latest.slot, savedAt: latest.meta.savedAt });
+        ctx.bus.emit('game:load', { slot: latest.slot, savedAt: latest.meta.savedAt, continued: true });
         return;
       }
       case 'newGame': {
@@ -1250,7 +1250,7 @@ export const mainMenuScreen = {
       // A save too young to Continue still opens the Load door, so the line does not claim there is none.
       const loadOpen = titleLoadAvailable(scannedLatest);
       refs.saveSummary.textContent = refs.readFailed ? 'Could not read Adventure saves' : loadOpen ? '' : coreText('noSave');
-      setDisabled(refs.bContinue, true, 'No save found yet');
+      setDisabled(refs.bContinue, true, loadOpen ? 'No save to continue — open Load' : 'No save found yet');
       setAdventureDoorState(
         refs.readFailed ? 'Could not read Adventure saves' : loadOpen ? 'Saved game in Load' : '',
         TITLE_DOORS.adventure.go,
