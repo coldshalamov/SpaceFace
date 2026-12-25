@@ -2,6 +2,7 @@
 // Pull gently and both come through. Yank and you free it the ugly way.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { storyFlags } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL75_GENTLE_EVENT = 'plants:pl75:freedGently';
@@ -34,17 +35,17 @@ export const pl75SnaggedTender = {
     this._hardYank = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    // A new or loaded world has discarded the tender, so its latches go with it.
-    const forget = () => {
+    // A new or loaded world has discarded the tender, so its latches go with it. Whether
+    // this pilot was already paid is read from the save (story.flags.plantsPl75Freed).
+    const startOver = () => {
       this._spawned = false;
       this._tenderId = null;
+      this._resolved = false;
       this._hardYank = false;
     };
-    // A new game starts the scene over. A load keeps a paid scene paid.
-    const startOver = () => { forget(); this._resolved = false; };
     on('game:new', startOver);
     on('game:newGame', startOver);
-    on('save:loaded', forget);
+    on('save:loaded', startOver);
     on('tether:releaseRated', (p) => {
       if (!p || this._tenderId == null) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;
@@ -66,6 +67,8 @@ export const pl75SnaggedTender = {
     });
   },
 
+  _flags: storyFlags,
+
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
@@ -76,7 +79,7 @@ export const pl75SnaggedTender = {
     const T = PL75_TUNING;
 
     if (!this._spawned) {
-      if (this._resolved) return;
+      if (this._resolved || state.story?.flags?.plantsPl75Freed) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -118,6 +121,8 @@ export const pl75SnaggedTender = {
     const separation = Math.hypot(tender.pos.x - T.anchor.x, tender.pos.z - T.anchor.z);
     if (separation >= T.freeSeparationWu) {
       this._resolved = true;
+      const flags = this._flags();
+      if (flags) flags.plantsPl75Freed = true;
       tender.data.snagged = false;
       const speed = Math.hypot(tender.vel.x, tender.vel.z);
       const playerSpeed = Math.hypot(player.vel ? player.vel.x || 0 : 0, player.vel ? player.vel.z || 0 : 0);

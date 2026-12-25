@@ -1,6 +1,7 @@
 // PL-97 The honest scale — put any story cargo on the Scale at Nereid and it reads
 // 12.4 over. Fair Tobias checks it twice and says nothing. (The echo of PL-16.)
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { PERSISTENT_FOOTPRINT } from '../cargoHold.js';
 import { isPersistentCargo } from '../cargoReservations.js';
@@ -59,11 +60,12 @@ export const pl97HonestScale = {
   name: 'plants97',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._read = false;
+    if (!this.bus || typeof this.bus.on !== 'function') return;
+    const on = lifecycle.listen(this);
+    // Once per game: another game or a loaded one has not been weighed yet.
+    for (const name of ['game:new', 'game:newGame', 'save:loaded']) on(name, () => { this._read = false; });
   },
 
   update(dt, state) {
@@ -99,6 +101,7 @@ export const pl97HonestScale = {
   },
 
   destroy() {
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._read = false;

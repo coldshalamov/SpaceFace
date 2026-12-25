@@ -2,6 +2,7 @@
 // what it should. Put the Line on it and pull.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { storyFlags } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL40_FREED_EVENT = 'plants:pl40:pulledFree';
@@ -27,20 +28,22 @@ export const pl40TailInRock = {
     this._freed = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    // A new or loaded world has discarded the wedge, so its latches go with it.
-    const forget = () => {
+    // A new or loaded world has discarded the wedge, so its latches go with it. Whether
+    // this pilot was already paid is read from the save (story.flags.plantsPl40Freed).
+    const startOver = () => {
       this._spawned = false;
       this._rockId = null;
       this._tailId = null;
+      this._freed = false;
     };
-    // A new game starts the scene over. A load keeps a paid scene paid.
-    const startOver = () => { forget(); this._freed = false; };
     on('game:new', startOver);
     on('game:newGame', startOver);
-    on('save:loaded', forget);
+    on('save:loaded', startOver);
     on('tether:releaseRated', (p) => this._onYank(p));
     on('tether:whipImpact', (p) => this._onYank(p));
   },
+
+  _flags: storyFlags,
 
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
@@ -52,7 +55,7 @@ export const pl40TailInRock = {
     const T = PL40_TUNING;
 
     if (!this._spawned) {
-      if (this._freed) return;
+      if (this._freed || state.story?.flags?.plantsPl40Freed) return;
       if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
@@ -118,6 +121,8 @@ export const pl40TailInRock = {
   _free(tail, now) {
     if (this._freed) return;
     this._freed = true;
+    const flags = this._flags();
+    if (flags) flags.plantsPl40Freed = true;
     if (tail.data) {
       tail.data.wedged = false;
       tail.data.scanLabel = "SHIP'S TAIL";
