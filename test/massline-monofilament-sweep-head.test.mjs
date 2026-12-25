@@ -2,6 +2,8 @@ import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createCombatKernel } from '../src/combat/kernel.js';
+import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
@@ -53,6 +55,22 @@ test('Hitch cannot fit the Monofilament Sweep M head', () => {
   const fittings = fittingsFromDefaultModules(HITCH.id, [SWEEP.id]);
   assert.ok(!fittings.includes(SWEEP.id), 'the starter loadout must not receive the sweep');
   assert.equal(getDerivedStats(HITCH.id, fittings, null).masslineHeadId, null);
+});
+
+test('Filament stuns a hostile crossing a taut standard Rope below cutting speed', () => {
+  const h = createSweepHarness({ headId: 'standard', ownerVel: {z: 5}, targetVel: {z: 5} });
+  const kernel = createCombatKernel({state: h.state, bus: h.bus, helpers: {}});
+  h.system.registry = { get: id => id === 'combat' ? {kernel} : null };
+  h.system.update(DT, h.state);
+  assert.equal(readTumbleStatus(h.state, h.victim), null);
+  h.state.world = {alienEcology: {uniqueGrants: {mod_resonant_massline_m: 0}}};
+  h.state.player.tether.phase = 'slack';
+  h.system.update(DT, h.state);
+  assert.equal(readTumbleStatus(h.state, h.victim), null);
+  h.state.player.tether.phase = 'loaded';
+  h.system.update(DT, h.state);
+  assert.equal(readTumbleStatus(h.state, h.victim).data.until, 2.8);
+  assert.equal(h.sweeps.length, 0);
 });
 
 test('a loaded Monofilament line cuts each crossed hostile once per latch without steering bodies', () => {

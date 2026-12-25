@@ -32,6 +32,9 @@ import { isHostileToPlayer } from './scannerReadModel.js';
 import { stampAssistChain } from '../combat/impulseKernel.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { hasRelic } from '../data/relics.js';
+import { ensureCombatant } from '../combat/runtime.js';
+import { readTumbleStatus, TUMBLE_STATUS_ID, WEAPON_TUMBLE_KIND } from '../combat/tumbleStatus.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const WHIP_IMPACT_MIN_SPEED = 25;   // wu/s — mirrors SNAP_CATCH_MIN_SPEED ("genuinely moving")
@@ -280,7 +283,9 @@ export const masslineImpacts = {
     if (!tether || (tether.phase !== 'loaded' && tether.phase !== 'overload')) return;
     const attachment = activeAttachment(state, tether.attachmentId);
     if (!attachment || attachment.targetId !== mass.id) return;
-    if (!attachment.tetherPolicy || attachment.tetherPolicy.headId !== 'monofilament_sweep') return;
+    const cutter = attachment.tetherPolicy?.headId === 'monofilament_sweep';
+    const filament = hasRelic(state, 'mod_resonant_massline_m');
+    if (!cutter && !filament) return;
 
     const player = getEntity(state, state.playerId);
     if (!player || !player.alive || !player.pos || !player.vel) return;
@@ -316,12 +321,20 @@ export const masslineImpacts = {
 
     for (const e of candidates) {
       if (!e || !e.alive || !e.pos || !e.vel || !Number.isFinite(e.radius) || !_sameOccupant(state, e)) continue;
-      if (e.id === player.id || e.id === mass.id || warned.has(e.id)) continue;
+      if (e.id === player.id || e.id === mass.id || (!filament && warned.has(e.id))) continue;
       if (!SWEEP_DAMAGEABLE_TYPES.has(e.type)) continue;
       if (!isHostileToPlayer(e, playerTeam, state)) continue;
 
-      const contact = lineSweepContact(player, mass, e, dt);
+      const contact = lineSweepContact(player, mass, e, dt, filament);
       if (!contact) continue;
+      if (filament && contact.crossed && !readTumbleStatus(state, e)) {
+        const kernel = this.registry.get('combat').kernel;
+        kernel.statuses.schedule(e, ensureCombatant(state, e, kernel.catalog), {
+          id: TUMBLE_STATUS_ID, stacks: 1, durationTicks: 48, applyTick: state.tick,
+          data: { kind: WEAPON_TUMBLE_KIND, source: 'filament', startedAt: now, until: now + 0.8 },
+        }, { attackerId: player.id, actionId: null });
+      }
+      if (!cutter || warned.has(e.id) || contact.transverseSpeed < WHIP_IMPACT_MIN_SPEED) continue;
       const reducedMass = twoBodyReducedMass(player, mass);
       if (!(reducedMass > 0)) continue;
 
@@ -527,7 +540,7 @@ function activeAttachment(state, attachmentId) {
 // Test a victim point/body against the moving line during this fixed step. The current segment
 // supplies the nearest interior point. Signed perpendicular motion is rewound one dt so a fast
 // crossing cannot tunnel from one side of a narrow filament to the other between samples.
-function lineSweepContact(owner, target, victim, dt) {
+function lineSweepContact(owner, target, victim, dt, filament = false) {
   const ax = finiteOr(owner.pos.x, 0);
   const az = finiteOr(owner.pos.z, 0);
   const dx = finiteOr(target.pos.x, 0) - ax;
@@ -550,7 +563,7 @@ function lineSweepContact(owner, target, victim, dt) {
   const signedTransverseSpeed = (finiteOr(victim.vel.x, 0) - lineVx) * nx
     + (finiteOr(victim.vel.z, 0) - lineVz) * nz;
   const transverseSpeed = Math.abs(signedTransverseSpeed);
-  if (transverseSpeed < WHIP_IMPACT_MIN_SPEED) return null;
+  if (!filament && transverseSpeed < WHIP_IMPACT_MIN_SPEED) return null;
 
   const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
   const previousSignedDistance = signedDistance - signedTransverseSpeed * step;
@@ -560,6 +573,7 @@ function lineSweepContact(owner, target, victim, dt) {
 
   return {
     transverseSpeed,
+    crossed: previousSignedDistance !== 0 && previousSignedDistance * signedDistance <= 0,
     pos: { x: ax + dx * t, z: az + dz * t },
   };
 }
