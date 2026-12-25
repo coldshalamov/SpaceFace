@@ -109,3 +109,32 @@ test(`seed ${SEED}: a seam that throws is treated as not ready, never as a crash
     assert.equal(liveRaid(), null);
   });
 });
+
+// The two holds that walked the raid off a barge that was a few seconds late: the session rhythm's
+// quiet, then the policy's spacing after another beat. Each steps 21 s; the barge is in reach for about 20.
+for (const [name, rhythmPhase] of [['rhythm quiet', 'quiet'], ['policy spacing', 'curiosity']]) {
+  test(`seed ${SEED}: ${name} does not step the opening raid past a late barge`, () => {
+    let laden = false;
+    withReadiness(() => laden, () => {
+      const { sim, state, dir, item, liveRaid } = harness();
+      const second = () => {
+        const now = state.simTime || 0;
+        dir.lastMeaningfulAt = now - 1;
+        state.tensionDirector = { policy: {
+          schema: TENSION_POLICY_SCHEMA, enabled: true, issuedAt: now, validUntil: now + 2,
+          phase: 'quiet', rhythmPhase, allowCombat: true, allowMajor: true,
+          combatRate: 1, civilianRate: 1, minGapS: 60, preference: 0, recentShapes: [],
+        } };
+        sim.runTicks(60);
+      };
+      for (let k = 0; k < 6; k++) second();
+      assert.equal(liveRaid(), null, 'the barge is late');
+      assert.ok(item.dueAt <= (state.simTime || 0) + 1, 'the beat stays on the one-second barge check');
+      laden = true;
+      second();
+      second();
+      assert.ok(liveRaid(), 'the raid takes the barge when it arrives');
+      assert.equal(dir.stats.fireReadyExpired | 0, 0);
+    });
+  });
+}

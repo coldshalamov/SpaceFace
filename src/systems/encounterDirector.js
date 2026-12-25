@@ -1393,10 +1393,10 @@ export const encounterDirector = {
 
     const ceresActivityAmbush = isCeresActivityAmbushItem(item);
     const preyInReach = ceresActivityAmbush && this._ceresAmbushPreyInReach();
-    // Authored teach-day items carry a timed promise (A1: under attack inside three minutes):
-    // the tutorial rail, the nominal spacing gap, and a tension-recovery breather are exactly
-    // what would push them past the freight they were written to meet. The opening raid's
-    // 60 s readiness hold is the wait; a 21 s gate defer walks that hold off the barge.
+    // Authored teach-day items carry a timed promise (A1: under attack inside three minutes): the
+    // tutorial rail, spacing and a recovery breather would push them past the freight they were
+    // written to meet. One with a readiness seam (the opening raid, whose barge is in reach for about
+    // 20 s) skips session rhythm and policy spacing too: a hold steps 21 s and walks past the barge.
     const authoredGuarantee = isAuthoredGuaranteeItem(item);
     const pacingReason = encounterPacingBlockReason(dir, state, shape, now);
     // The authored Throughline crossing is still a normal paced ambush when only the player is in
@@ -1406,8 +1406,8 @@ export const encounterDirector = {
     // the pirates are springing on the hauler's transit, not on the player's combat readiness —
     // deferring them past the hauler's crossing silently spends the authored encounter.
     if (pacingReason
-      && !(authoredGuarantee && (pacingReason === 'tutorial' || pacingReason === 'pacing_gap'
-        || pacingReason === 'tension_recovery'))
+      && !(authoredGuarantee && (pacingReason === 'tutorial' || pacingReason === 'pacing_gap' || pacingReason === 'tension_recovery'
+        || (ENCOUNTER_FIRE_READY.has(shape.id) && (pacingReason === 'rhythm' || pacingReason === 'tension_spacing'))))
       && !(preyInReach && (pacingReason === 'pacing_gap' || pacingReason === 'pressure'
         || pacingReason === 'tension_recovery' || pacingReason === 'rhythm'))
       // Row 497: a cadence backstop item exists because the contact clock hit its ceiling —
