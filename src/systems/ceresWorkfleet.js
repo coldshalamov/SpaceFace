@@ -1126,6 +1126,8 @@ export function stepCeresWorkfleet(owner,dt) {
                 job.reacquire=null;job.reacquireReturnBudget=null;change(job,'extract',state);
               }
             }
+            // The plate crept on while the carrier closed: plan the last short stretch from here.
+            else if(!ceresWorkfleetAtPose(breaker,stage)){job.reacquire=null;job.reacquireRetryTick=state.tick;}
           }
         }
       }
