@@ -504,7 +504,9 @@ export const trafficJobOps = {
     }
     if (status === 'BERTH') {
       rec.targetId = origin.id;
-      this._routeIntent(entity, 0, 0, false, entity.rot || 0);
+      // Berthed means held. Without the brake a shove before departure sent the courier drifting
+      // out of the sector at the speed it was hit, and its run never happened.
+      this._routeIntent(entity, 0, 0, false, entity.rot || 0, true);
       return true;
     }
     this._maybeAssignJob(entity, 'courier', origin, destination, stations, PRIORITY_COURIER_SERVICE.sectorId);
