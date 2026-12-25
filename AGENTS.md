@@ -36,6 +36,8 @@ Read the nearest area's `AGENTS.md` for local facts. Pick the route you need.
 ## Protect the checkout and laptop
 
 - Search with `git grep`. Never use `grep -r` from the root or `git log --all -S`.
+- A one-off script over the source reads and parses one file at a time and keeps only what it needs from
+  each. Holding every file or parse tree at once reaches gigabytes. Run it with `node --max-old-space-size=1024`.
 - Run `npm test -- src/path.js test/example.test.mjs` with your edited files and chosen tests. `npm test -- flight`
   samples up to three direct tests. Both isolate other tracked edits with own-tree. Never run the whole suite here: heavy bursts crash this laptop, and GitHub
   runs all of it on every push. A change that turns a test red is not finished. One game or browser at a time through
