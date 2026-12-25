@@ -669,6 +669,14 @@ function topUpCrowd(h, target) {
   return { requested: target, effective: target, admitted, aiShips };
 }
 
+// The browser worker writes every committed step into the render table; so does the bench.
+async function tablePublisher(h) {
+  const { createRenderTable, createRenderTableWriter } = await import('../src/core/renderTable.js');
+  const { needsRoomPose } = await import('../src/core/entityQuery.js');
+  const writer = createRenderTableWriter(createRenderTable({ shared: false }), { vitals: h.host.tableVitals, include: needsRoomPose });
+  return () => writer.writeTick(h.state, h.state.tick, h.state.simTime, now(), h.host.journal);
+}
+
 // Keep no timing history during the long run. Otherwise the harness itself
 // grows with the number of steps and masks retention by the simulation.
 async function soakSampler(h) {
@@ -770,6 +778,7 @@ async function runArm(label) {
   const out = { label, scene: SCENE, replyMode: ORDINARY_REPLIES ? 'station' : 'full' };
   let ordinaryReplyPolicy = null;
   let h = null;
+  let publish = null;
   const rowCollectors = [];
   try {
     const opts = swarmRound ? swarmOptions(swarmRound) : { seed: 4242 };
@@ -781,16 +790,17 @@ async function runArm(label) {
       systemProfile: PROFILE,
       // The browser worker always sends combatDrawTransport and hosts the flight step with a commit
       // callback; without both the bench runs a different reply path (and collects weapon VFX rows).
-      // It also forwards every event to the page (bridgeAll) and keeps body poses in the shared table
-      // instead of the journal. Leave either out and the bench measures work the game never does.
+      // It also forwards every event to the page (bridgeAll) and publishes body poses to the shared
+      // table instead of the journal. Change either and the bench stops measuring the game's work.
       initExtra: {
         combatDrawTransport: 'transfer', bridgeAll: true, shipInputSnapshots: !ORDINARY_REPLIES,
         domainMirroring: ORDINARY_REPLIES ? createDomainMirroringProfile() : null,
         ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}),
       },
-      hostOptions: { onFlightCommit() { soak?.publish(); }, poseTableOwnsTransforms: () => !SOAK },
+      hostOptions: { onFlightCommit() { publish?.(); }, poseTableOwnsTransforms: () => true },
     });
     if (SOAK) soak = await soakSampler(h);
+    publish = soak ? soak.publish : await tablePublisher(h);
     const lane = h.lane;
     const state = h.state;
     const send = h.send;
