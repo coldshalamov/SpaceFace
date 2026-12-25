@@ -121,14 +121,18 @@ test('PL-08: a player-attributed thrown kill near a station flashes the lamps tw
   const { state, bus, helpers, inst } = boot(pl08Applause);
   helpers.spawnEntity({ type: 'station', pos: { x: 100, z: 0 }, data: { stationId: 'station_y' } });
   const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 200, z: 0 } });
-  bus.emit('entity:killed', { id: victim.id, killerId: 1, cause: 'collision_throw', pos: victim.pos });
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, presentation: { cause: 'ship_collision' }, pos: victim.pos });
   assert.equal(bus.find(PL08_APPLAUSE_EVENT).length, 1);
   assert.equal(bus.find(PL08_APPLAUSE_EVENT)[0].payload.flashes, 2);
   assert.equal(bus.find('station:sideEvent')[0].payload.kind, 'applause_flash');
   // a gun kill does not applaud
   bus.events.length = 0;
-  bus.emit('entity:killed', { id: victim.id, killerId: 1, cause: 'weapon', pos: victim.pos });
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, presentation: { cause: 'weapon' }, pos: victim.pos });
   assert.equal(bus.find(PL08_APPLAUSE_EVENT).length, 0);
+  // a massline_whip kill also applauds once cooldown clears
+  state.simTime += 10;
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, cause: 'massline_whip', pos: victim.pos });
+  assert.equal(bus.find(PL08_APPLAUSE_EVENT).length, 1);
   inst.destroy();
 });
 
