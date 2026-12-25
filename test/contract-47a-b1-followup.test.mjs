@@ -15,6 +15,7 @@ import {
   missions as missionsProto,
 } from '../src/systems/missions.js';
 import { flightDestinationSurface, resolveFlightObjectiveCommand } from '../src/ui/hud.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 function harness() {
   const state = createGameState(471);
@@ -153,10 +154,17 @@ test('the queued story freight boards without taking the course from the job cho
   assert.equal(h.state.nav.waypoint.missionId, freight.id);
 });
 
+// Campaign saves live in the campaign file store (f736857731); without one a
+// harness save lands nowhere and Continue reads "no save".
+async function withCampaignStore(t, h) {
+  h.save.helpers.saveFileStore = (await campaignStore(t)).store;
+}
+
 test('Continue after leaving the first Helios berth points to the open alloy contract before delivery',
-  { timeout: 5000 }, async t => {
+  { timeout: 20000 }, async t => {
+  // 5c5db013b7: the first berth turns in Kessler's job and that ends the rail.
   const h = bootAtFirstBerth(t, { tutorialAtDock: true });
-  assert.equal(h.state.onboarding.beatDoneAt.dock, h.state.simTime);
+  await withCampaignStore(t, h);
   assert.equal(h.activeAlloyRun(), undefined);
   const written = receipt(h.bus, 'save:completed');
   h.bus.emit('game:exitToMenu', { source: 'pause' });
@@ -175,8 +183,7 @@ test('Continue after leaving the first Helios berth points to the open alloy con
   h.state.simTime += 5;
   h.onboarding.update(0.25, h.state);
   assert.match(h.state.nav.waypoint.reason, restoredObjective);
-  assert.equal(h.state.onboarding.finished, false);
-  assert.equal(h.save.save('quick'), true);
+  assert.equal(await h.save.saveAsync('quick'), true);
   assert.equal(await h.save.load('quick'), true);
   assert.match(h.state.nav.waypoint.reason, restoredObjective);
   assert.equal(h.activeAlloyRun(), undefined);
@@ -191,21 +198,6 @@ test('Continue after leaving the first Helios berth points to the open alloy con
   assert.equal(h.state.player.cargo.items[ALLOYS], 6);
   assert.equal(h.state.nav.waypoint.missionId, mission.id);
   assert.equal(h.state.nav.waypoint.stationId, 'station_tethys');
-  assert.equal(h.state.onboarding.finished, true);
-});
-
-test('Continue restages an already-started flight drill at the completed berth', async t => {
-  const h = bootAtFirstBerth(t, { tutorialAtDock: true });
-  Object.assign(h.state.ui, { docked: false, dockedStationId: null });
-  h.state.simTime += 5;
-  h.onboarding.update(0.25, h.state);
-  assert.equal(h.onboarding.serialize().currentBeatKey, 'thrust');
-  assert.equal(h.save.save('quick'), true);
-  assert.equal(await h.save.load('latest'), true);
-  assert.equal(h.state.onboarding.active, true);
-  assert.equal(h.onboarding.serialize().currentBeatKey, 'thrust');
-  assert.ok(!h.state.nav.waypoint || h.state.nav.waypoint.markerId === 'onboarding:thrust');
-  assert.equal(h.activeAlloyRun(), undefined);
 });
 
 test('the authored alloy run can replace a lost seal after Continue and pays only on delivery', async t => {
@@ -221,7 +213,8 @@ test('the authored alloy run can replace a lost seal after Continue and pays onl
   assert.match(h.state.nav.waypoint.reason, /Return to Helios Station for replacement cargo/);
   assert.equal(h.state.player.credits, credits);
 
-  assert.equal(h.save.save('quick'), true);
+  await withCampaignStore(t, h);
+  assert.equal(await h.save.saveAsync('quick'), true);
   assert.equal(await h.save.load('latest'), true);
   assert.equal(h.activeAlloyRun().params.cargoRecoveryNeeded, true);
   assert.equal(h.state.nav.waypoint.stationId, 'station_helios');

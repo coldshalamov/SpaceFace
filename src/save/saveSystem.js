@@ -4462,7 +4462,7 @@ export const save = {
         ? !(entityIdRemap instanceof Map) || !entityIdRemap.has(String(tether.targetId))
           || entityIdRemap.get(String(tether.targetId)) === mappedTarget
         : savedTarget != null && String(tether.targetId) === String(savedTarget));
-      if (saved?.id === id && saved.ownerRef?.kind === 'player' && mirrorMatches
+      if (saved && saved.id === id && saved.ownerRef?.kind === 'player' && mirrorMatches
           && attachment?.id === id && attachment.state === 'active' && attachment.ownerId === state.playerId
           && attachment.targetId === mappedTarget && player && target && player !== target
           && player.alive !== false && target.alive !== false
