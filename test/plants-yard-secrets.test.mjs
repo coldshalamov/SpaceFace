@@ -486,6 +486,27 @@ test('PL-151 refusing by silence: the hail comes back weekly, polite', () => {
   mod.destroy();
 });
 
+test('PL-151 buyer buoy anchors to state.claims.bodies when no first part is lying about', () => {
+  const h = harness({
+    state: {
+      simTime: 0,
+      world: { currentSectorId: 'sector_ceres_belt' },
+      claims: { bodies: [{ id: 'b1', sectorId: 'sector_ceres_belt', x: 500, z: -300 }] },
+    },
+  });
+  const mod = pl151NoPapers;
+  mod.init(h);
+  h.bus.emit('claim:moduleBuilt', { bodyId: 'b1', modId: 'works_smelter' });
+  advance(h.state, NO_PAPERS_TUNING.firstHailDelayS + 1, 1);
+  mod.update(1, h.state);
+  const buyer = h.helpers.spawned.find((e) => e.data.plantsPl151Buyer === true);
+  assert.ok(buyer, 'buyer buoy spawned');
+  assert.equal(buyer.pos.x, 500 + NO_PAPERS_TUNING.buyerOffsetWu);
+  assert.equal(buyer.pos.z, -300 - NO_PAPERS_TUNING.buyerOffsetWu * 0.5);
+  mod.destroy();
+  assertNoListeners(h.bus);
+});
+
 // ---------- PL-152 The tally ----------
 
 test('PL-152 a lost raid leaves a chalked wreck; feeding it to the works burns the list', () => {

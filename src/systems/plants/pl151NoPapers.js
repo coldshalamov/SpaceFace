@@ -154,7 +154,21 @@ export function createPl151NoPapers() {
           return { x: Number(e.pos?.x) - NO_PAPERS_TUNING.buyerOffsetWu, z: Number(e.pos?.z) };
         }
       }
-      // No works part lying about: hang the buyer on the first claimed body.
+      // No works part lying about: hang the buyer on the live claimed yard (claims.js).
+      const claimBodies = this.state?.claims?.bodies;
+      if (Array.isArray(claimBodies) && claimBodies.length > 0) {
+        const sectorId = this.state?.world?.currentSectorId;
+        let pick = null;
+        for (const body of claimBodies) {
+          if (!body) continue;
+          const x = Number(body.x ?? body.pos?.x);
+          const z = Number(body.z ?? body.pos?.z);
+          if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+          if (!pick) pick = { x, z };
+          if (sectorId && body.sectorId === sectorId) { pick = { x, z }; break; }
+        }
+        if (pick) return pick;
+      }
       for (const e of this._entities(this.state)) {
         if (e?.alive !== false && e?.data?.claim === true) {
           return { x: Number(e.pos?.x ?? e?.x), z: Number(e.pos?.z ?? e?.z) };
