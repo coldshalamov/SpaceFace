@@ -47,8 +47,9 @@ test('unrelated artifacts cannot masquerade as the Ringworld reading',()=>{
 test('unrelated known plates keep their authored content',()=>{
  const s=base();s.world.discovery.sector_hyperion_cut={pois:{poi_hyperion_driller:{identified:true}}};const p=explorationDiscoveryPlates(s).find(p=>p.poiId==='poi_hyperion_driller');assert.ok(p);assert.doesNotMatch(p.body,/Sedna/);
 });
-test('actual SaveSystem restores accepted and filed projection without new flags',async()=>{
- const [{createSimulation},{missions},{world},{save}]=await Promise.all([import('../src/core/sim.js'),import('../src/systems/missions.js'),import('../src/systems/world.js'),import('../src/save/saveSystem.js')]);
+test('actual SaveSystem restores accepted and filed projection without new flags',async t=>{
+ const [{createSimulation},{missions},{world},{save},{campaignStore}]=await Promise.all([import('../src/core/sim.js'),import('../src/systems/missions.js'),import('../src/systems/world.js'),import('../src/save/saveSystem.js'),import('./helpers/campaignStore.mjs')]);
+ const disk=await campaignStore(t);
  const old=globalThis.localStorage,storage=new Map();globalThis.localStorage={get length(){return storage.size},key:i=>[...storage.keys()][i]??null,getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
  const sim=createSimulation({seed:4242,systems:[missions,world,save]});
  try{const {state,bus}=sim;state.mode='flight';const ship=sim.spawn({type:'ship',team:0,pos:{x:0,z:0},vel:{x:0,z:0},hull:140,hullMax:140,radius:6});state.playerId=ship.id;
@@ -57,10 +58,11 @@ test('actual SaveSystem restores accepted and filed projection without new flags
  state.world.discovery[q.sectorId].pois[q.poiId]={identified:true,discovered:true};
  const mo=sim.registry.get('missions');mo._reconcileLandmarkQuestOffers({stationId:q.stationId});
  assert.equal(mo.acceptMission(q.id),true);assert.match(plate(state).body,/Grid Reading accepted/);
- const saver=sim.registry.get('save');assert.ok(saver.save('quick'));state.missions.active=[];await saver.load('quick');assert.match(plate(state).body,/Grid Reading accepted/);
+ const saver=sim.registry.get('save');saver.helpers.saveFileStore=disk.store;
+ assert.equal(await saver.saveAsync('quick'),true);state.missions.active=[];assert.equal(await saver.load('quick'),true);assert.match(plate(state).body,/Grid Reading accepted/);
  // Actual world artifact consumer, synthetic upstream artifact event. Not a completed gameplay route.
  bus.emit('landmark:artifactRecovered',{sectorId:q.sectorId,poiId:q.poiId,targetRef:q.targetRef,artifact:q.artifact,returnedAt:20});
- assert.match(plate(state).body,/Grid Reading filed/);assert.ok(saver.save('quick'));delete state.world.discovery[q.sectorId].pois[q.poiId].landmarkArtifact;
- await saver.load('quick');assert.match(plate(state).body,/Grid Reading filed/);
+ assert.match(plate(state).body,/Grid Reading filed/);assert.equal(await saver.saveAsync('quick'),true);delete state.world.discovery[q.sectorId].pois[q.poiId].landmarkArtifact;
+ assert.equal(await saver.load('quick'),true);assert.match(plate(state).body,/Grid Reading filed/);
  }finally{sim.dispose();globalThis.localStorage=old;}
 });
