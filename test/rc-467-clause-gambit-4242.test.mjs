@@ -180,22 +180,24 @@ const GENERATED_BOARD_STATIONS = [
   'station_reach', 'station_sker', 'station_veil', 'station_io_merc',
 ];
 
+// Most rolled cargo jobs now carry their own terms, so a bare one the gambit can build on turns
+// up on some boards only. Walk seeds from 4242 until a live board has one.
 function generateLiveBoards() {
-  const world = initWorld({});
-  const landed = [];
-  for (const stationId of GENERATED_BOARD_STATIONS) {
-    const board = world.missionSystem.ensureBoard(stationId);
-    if (!board || !Array.isArray(board.slots) || !board.slots.length) continue;
-    landed.push(stationId);
-    if (gambitRows(world.state).length) break;
+  for (let seed = SEED; seed < SEED + 8; seed++) {
+    const world = initWorld({});
+    world.state.meta.seed = world.state.seed = seed;
+    for (const stationId of GENERATED_BOARD_STATIONS) {
+      world.missionSystem.ensureBoard(stationId);
+      if (gambitRows(world.state).length) return { ...world, seed, stationId };
+    }
   }
-  return { ...world, landed };
+  return { ...initWorld({}), seed: null, stationId: null };
 }
 
 test('a live generated board gains its Clause Gambit alternative automatically', () => {
   const world = generateLiveBoards();
   const rows = gambitRows(world.state);
-  assert.ok(rows.length >= 1, `a seed-4242 board posts an alternative (boards: ${world.landed.join(', ')})`);
+  assert.ok(rows.length >= 1, 'a live generated board posts an alternative');
   assert.equal(rows.length, 1, 'at most one alternative per board');
 
   const alt = rows[0];
@@ -231,7 +233,7 @@ test('a live generated board gains its Clause Gambit alternative automatically',
 
 // ── 2. determinism / idempotence ─────────────────────────────────────────────────────────────
 
-test('two seed-4242 worlds agree, and repeated invalidation or save:loaded never duplicates', () => {
+test('two same-seed worlds agree, and repeated invalidation or save:loaded never duplicates', () => {
   const a = generateLiveBoards();
   const b = generateLiveBoards();
   assert.deepEqual(
