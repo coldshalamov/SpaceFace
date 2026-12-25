@@ -39,6 +39,18 @@ export const pl42TolliverTow = {
     const on = lifecycle.listen(this);
     on('tether:cut', (p) => this._onCut(p));
     on('tether:broken', (p) => this._onCut(p));
+    // A new or loaded game recycles ids: the ones held here would name other bodies. Loading is
+    // not a way to be paid twice, so only another game opens a resolved tow again.
+    const forget = () => {
+      this._spawned = this._resolved;
+      this._tolliverId = null;
+      this._towedId = null;
+      this._startPos = null;
+    };
+    on('save:loaded', forget);
+    for (const event of ['game:new', 'game:newGame']) {
+      on(event, () => { this._resolved = false; forget(); });
+    }
   },
 
   update(dt, state) {
@@ -75,7 +87,8 @@ export const pl42TolliverTow = {
     if (this._resolved) return;
 
     const towed = this._towedId != null && state.entities.get(this._towedId);
-    if (!towed || towed.alive === false || !towed.pos || !towed.vel) return;
+    // The stamp too: a body id can come round again after a sector jump.
+    if (!towed || towed.alive === false || !towed.pos || !towed.vel || !towed.data?.pl42TowedShip) return;
 
     // The pilot, on open radio, periodically.
     if (now >= this._nextComplainAt) {
