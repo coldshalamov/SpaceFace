@@ -3221,7 +3221,7 @@ export const mining = {
     if (pickupCustodyIdentity(data)) return false;
     if (data.npcMiningSource && typeof data.npcMiningSource === 'object') return false;
     if (data.worldSiteId || data.orchardId || data.richLotSource || data.heistFacilityRole) return false;
-    if (isCreditChipPickup(data)) return false;
+    if (isCreditChipPickup(data) || data.swarmRepair === true) return false; // medicine waits for a hurt pilot
     if (data.wallet === 'run') return false;
     const units = finiteWholePickupAmount(rejectedUnits);
     if (units <= 0) return false;
