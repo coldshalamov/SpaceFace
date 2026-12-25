@@ -20,7 +20,7 @@ export {
 } from './activityJournal.js';
 import { finite } from '../core/math.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
-import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
+import { entityIndexFresh, isFixedRoomWall, keyBits } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
@@ -943,35 +943,55 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
   });
 }
 
+// The every-tick recheck asks `data` for a field only when the bag carries it (keyBits). A new
+// `data` read in ownerRecDirty or bodyLocalBits needs its key here; a full evaluation passes no
+// `has` and reads everything, so SF_CLASSIFY_VERIFY=1 catches a key left out.
+const HAS_WAKE = 1, HAS_AI = 2, HAS_RECORD = 4, HAS_TRAFFIC = 8, HAS_TETHER = 16, HAS_ESCORT = 32,
+  HAS_ITINERARY = 64, HAS_FOUNDRY = 128, HAS_MISSION = 256, HAS_CRAFT = 512;
+const RECHECK_KEYS = new Map([
+  ['nextEventAtT', HAS_WAKE], ['ai', HAS_AI], ['worldRecordId', HAS_RECORD], ['trafficRole', HAS_TRAFFIC],
+  ['tethered', HAS_TETHER], ['escort', HAS_ESCORT], ['itinerary', HAS_ITINERARY], ['foundryHallPiece', HAS_FOUNDRY],
+  // hasMissionPin
+  ['missionPinned', HAS_MISSION], ['missionId', HAS_MISSION], ['missionTag', HAS_MISSION],
+  ['activityActorSlotId', HAS_MISSION], ['transitCritical', HAS_MISSION], ['predationRole', HAS_MISSION],
+  ['freightCustodyPersistence', HAS_MISSION], ['freightCustody', HAS_MISSION],
+  ['activityObjectSlotId', HAS_MISSION], ['jobId', HAS_MISSION],
+  // craft only
+  ['namedAceId', HAS_CRAFT], ['aceMemory', HAS_CRAFT], ['homeSectorId', HAS_CRAFT],
+  ['persistenceOwner', HAS_CRAFT], ['factionPresence', HAS_CRAFT], ['named', HAS_CRAFT],
+]);
+
 // Entity-local classification inputs that no revision or version tracks; re-read every tick.
-function bodyLocalBits(entity, data, runtime, ai, sector, bands) {
+function bodyLocalBits(entity, data, runtime, ai, sector, bands, has = -1) {
   let bits = 0;
   const flags = entity.flags;
-  if (flags?.tethered || data.tethered === true) bits |= LOCAL_TETHER;
+  if (flags?.tethered || (has & HAS_TETHER && data.tethered === true)) bits |= LOCAL_TETHER;
   const craft = entity.type === 'ship' || entity.type === 'drone';
-  if (data.escort || (craft && (ai?.escort || ai?.follow))) bits |= LOCAL_ESCORT;
+  if ((has & HAS_ESCORT && data.escort) || (craft && (ai?.escort || ai?.follow))) bits |= LOCAL_ESCORT;
   // Only off-screen bodies can demote. Crossing the glass recomputes
   // these fields before the new tier is chosen. Walls also use foundry
   // membership to decide whether they can enter the quiet lane.
-  if (!(bands & GLASS) && data.itinerary) bits |= LOCAL_ITINERARY;
-  if ((!(bands & GLASS) || entity.type === 'station') && data.foundryHallPiece) bits |= LOCAL_FOUNDRY;
+  if (!(bands & GLASS) && has & HAS_ITINERARY && data.itinerary) bits |= LOCAL_ITINERARY;
+  if ((!(bands & GLASS) || entity.type === 'station') && has & HAS_FOUNDRY && data.foundryHallPiece) bits |= LOCAL_FOUNDRY;
   if (entity === runtime.tallyClearanceBody
-      || hasMissionPin(entity, data, flags, craft ? ai : null, runtime.state)) return bits | LOCAL_MISSION;
+      || hasMissionPin(entity, has & HAS_MISSION ? data : EMPTY_FACT_BAG, flags, craft ? ai : null,
+        runtime.state)) return bits | LOCAL_MISSION;
   if (!craft) return bits;
-  if (data.namedAceId || data.aceMemory?.aceId || ai?.namedAceId
-      || (sector !== undefined && data.homeSectorId === sector && (isRedKiteEntity(entity)
-        || data.persistenceOwner === 'palletJack' || data.persistenceOwner === 'mothlight'
-        || data.persistenceOwner === 'secondRinse'))) return bits | LOCAL_MISSION;
+  const own = has & HAS_CRAFT ? data : EMPTY_FACT_BAG;
+  if (own.namedAceId || own.aceMemory?.aceId || ai?.namedAceId
+      || (sector !== undefined && own.homeSectorId === sector && (isRedKiteEntity(entity)
+        || own.persistenceOwner === 'palletJack' || own.persistenceOwner === 'mothlight'
+        || own.persistenceOwner === 'secondRinse'))) return bits | LOCAL_MISSION;
 
   // Named and combatant ships have the same aggregate exclusion. Only
   // depth-program combatants can turn that exclusion into a mission pin.
   const aggregate = entity.type === 'ship' && !(bands & (GLASS | SUBMIT)) && !(bits & LOCAL_ITINERARY);
-  const depth = ai?.passive === false && data.factionPresence?.source === 'depth-program-k1';
+  const depth = ai?.passive === false && own.factionPresence?.source === 'depth-program-k1';
   if (depth || aggregate) {
     const combat = ai && (ai.combatant === true || ai.engagementTrigger != null || ai.huntPlayer === true
       || ai.forcePlayerTarget === true || ai.activity?.kind === 'attack_run' || ai.squadId != null);
     if (depth && combat) return bits | LOCAL_MISSION;
-    if (aggregate && !combat && !data.named) bits |= LOCAL_AGGREGATE;
+    if (aggregate && !combat && !own.named) bits |= LOCAL_AGGREGATE;
   }
   return bits;
 }
@@ -1725,10 +1745,11 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
   } else if (stamp && stamp.nextEventAtT !== rec.wakeAtT && isDue(stamp.nextEventAtT, simTime)) return true;
 
   const data = entity.data || EMPTY_FACT_BAG;
-  if (isDue(data.nextEventAtT, simTime)) return true;
-  const ai = ownerAiRecord(entity, data);
+  const has = keyBits(data, RECHECK_KEYS);
+  if (has & HAS_WAKE && isDue(data.nextEventAtT, simTime)) return true;
+  const ai = ownerAiRecord(entity, has & HAS_AI ? data : EMPTY_FACT_BAG);
   if (ai && (isDue(ai.nextEventAtT, simTime) || isDue(ai.activity?.nextEventAtT, simTime))) return true;
-  const recId = data.worldRecordId;
+  const recId = has & HAS_RECORD ? data.worldRecordId : null;
   if (recId && pass.recordBag) {
     const wake = pass.recordBag[recId]?.nextEventAtT;
     if (Number.isFinite(wake) && ((checkShared && wake !== rec.wakeAtT)
@@ -1741,9 +1762,10 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
     // including a contact that persists across several ticks of a fight.
     if (measureBody(pass, entity) !== rec.bands || imminentCollisionFor(pass, entity) !== rec.imminent) return true;
     pass.retainedAi = ai !== null;
-    pass.retainedTraffic = !!data.trafficRole;
+    pass.retainedTraffic = !!(has & HAS_TRAFFIC && data.trafficRole);
   }
-  return rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, rec.bands) !== rec.localBits;
+  return rec.settled
+    && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, rec.bands, has) !== rec.localBits;
 }
 
 function verifyOwnerSettled(runtime, pass, entity, stamp) {

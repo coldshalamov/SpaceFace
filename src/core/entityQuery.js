@@ -1076,3 +1076,15 @@ export function setEntityType(state, e, type) {
   if (previousType !== type) typeChangeListeners.get(state)?.(e, isCombatRosterMember(e));
   return e;
 }
+
+/**
+ * Which of a table's keys `object` carries, as one bit mask. One room's `data` bags have about
+ * a hundred shapes, so V8 answers "no such field" the slow way, per probe per body per step.
+ * Walking the keys a bag does have costs less than asking for the ones it lacks. Only enumerable
+ * keys count: every key a gate names must be an ordinary field.
+ */
+export function keyBits(object, table) {
+  let bits = 0;
+  for (const key in object) bits |= table.get(key) | 0;
+  return bits;
+}
