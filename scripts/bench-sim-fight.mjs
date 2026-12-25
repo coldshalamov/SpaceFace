@@ -674,7 +674,9 @@ async function tablePublisher(h) {
   const { createRenderTable, createRenderTableWriter } = await import('../src/core/renderTable.js');
   const { needsRoomPose } = await import('../src/core/entityQuery.js');
   const writer = createRenderTableWriter(createRenderTable({ shared: false }), { vitals: h.host.tableVitals, include: needsRoomPose });
-  return () => writer.writeTick(h.state, h.state.tick, h.state.simTime, now(), h.host.journal);
+  const publish = () => writer.writeTick(h.state, h.state.tick, h.state.simTime, now(), h.host.journal);
+  publish.writes = () => writer.getStats().writes;
+  return publish;
 }
 
 // Keep no timing history during the long run. Otherwise the harness itself
@@ -692,6 +694,7 @@ async function soakSampler(h) {
   const ticks = [3600, 36000, 72000];
   return {
     samples,
+    writes: () => writer.getStats().writes,
     publish() { writer.writeTick(state, state.tick, state.simTime, now(), host.journal); },
     step(tick, ms) {
       longestMs = Math.max(longestMs, ms);
@@ -797,7 +800,9 @@ async function runArm(label) {
         domainMirroring: ORDINARY_REPLIES ? createDomainMirroringProfile() : null,
         ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}),
       },
-      hostOptions: { onFlightCommit() { publish?.(); }, poseTableOwnsTransforms: () => true },
+      // The commit callback must answer truthy: a falsy reply reads as a refused picture, and the
+      // same step is written again on the next turn.
+      hostOptions: { onFlightCommit() { publish?.(); return true; }, poseTableOwnsTransforms: () => true },
     });
     if (SOAK) soak = await soakSampler(h);
     publish = soak ? soak.publish : await tablePublisher(h);
@@ -916,6 +921,12 @@ async function runArm(label) {
       gcObserver.observe({ entryTypes: ['gc'] });
     }
     let measuredFrom = null, simFrom = 0, topUpMs = 0;
+    // Table writes beside committed gameplay steps: one write each, as in the live worker.
+    const publishCounts = () => {
+      const live = lane.host.liveStep.diagnostics();
+      return { steps: live.gameplay, tableWrites: (soak || publish).writes(), refused: live.publicationFailures };
+    };
+    let publishedFrom = null;
     // --load=god: hold 30 hulls (topped up through materializeWaveBatch, the wave owner's own door)
     // and 400 live bolts (by firing faster: the player's mounts' rate and heat, never spawned rows).
     const god = LOAD.god ? createGodLoadHolder() : null;
@@ -973,6 +984,7 @@ async function runArm(label) {
         for (const row of rowCollectors) if (row.start) await row.start();
         simFrom = state.simTime || 0;
         measuredFrom = now();
+        publishedFrom = publishCounts();
         deaths = 0;
         spawned = 0;
         if (tail) tail.measuring = true;
@@ -1079,6 +1091,7 @@ async function runArm(label) {
     // Use matching endpoints. Setup and warmup already advanced the world clock.
     out.wallS = r2((now() - measuredFrom) / 1000);
     out.measuredSimS = r2((state.simTime || 0) - simFrom);
+    out.publication = Object.fromEntries(Object.entries(publishCounts()).map(([k, n]) => [k, n - publishedFrom[k]]));
     if (out.crowd) out.crowd.topUpMs = r2(topUpMs);
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
     for (const row of rowCollectors) if (row.afterRun) await row.afterRun(out, times);
@@ -1403,6 +1416,11 @@ if (SOURCE_AB) {
   if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.measuredSimS} s sim)`);
   console.log(line(res));
   printRows('summary', res);
+  const { steps, tableWrites, refused } = res.publication;
+  if (tableWrites !== steps || refused) {
+    console.error(`Bench publishes unlike the game: ${tableWrites} table writes, ${refused} refused, for ${steps} steps.`);
+    exitCode = 1;
+  }
   if (res.crowd) {
     console.log(`crowd refill outside step timing: ${res.crowd.topUpMs} ms total`);
     console.log(`crowd mean AI ships per step: ${r2(res.crowd.meanAiShips)} (target ${res.crowd.effective})`);
@@ -1420,6 +1438,7 @@ if (SOURCE_AB) {
       const { requested, effective, admitted, aiShips } = res.crowd;
       console.log(`crowd: requested ${requested}, target ${effective}, admitted ${admitted}, starting AI ships ${aiShips}`);
     }
+    console.log(`render table writes: ${tableWrites} for ${steps} flight steps`);
     console.log(`steps >16.7 ms: ${res.over16} / ${res.ticks} (${r2((res.over16 / Math.max(1, res.ticks)) * 100)} %)`);
     console.log(`steps >33 ms: ${res.over33} / ${res.ticks} (${r2((res.over33 / Math.max(1, res.ticks)) * 100)} %)`);
   }

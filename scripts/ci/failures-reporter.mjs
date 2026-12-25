@@ -1,28 +1,62 @@
 // node --test reporter: one JSON line per failing test, written as each test finishes, so a run
-// that is cut off still says what it had found. Used by .github/workflows/all-tests.yml and usable
-// locally: --test-reporter=./scripts/ci/failures-reporter.mjs --test-reporter-destination=out.jsonl
+// that is cut off still says what it had found. A last {"finished":true} line is written only once
+// every event has been read; scripts/ci/failures-report.mjs treats a list without it as incomplete.
+// Used by .github/workflows/all-tests.yml and usable locally:
+// --test-reporter=./scripts/ci/failures-reporter.mjs --test-reporter-destination=out.jsonl
 import path from 'node:path';
+import { inspect } from 'node:util';
+
+// A test can throw anything, and a reporter that throws ends the whole run: every file behind it
+// goes unrun and nothing says so. So reading a value and turning it into text never throws.
+function text(read) {
+  try {
+    const value = read();
+    if (value === undefined) return '';
+    try { return String(value); } catch { return inspect(value, { depth: 1, breakLength: Infinity }); }
+  } catch {
+    return '(unprintable value)';
+  }
+}
+
+function failureRecord({ type, data }, stderr) {
+  if (!data?.file) return null;
+  if (type === 'test:stderr') {
+    stderr.set(data.file, ((stderr.get(data.file) || '') + text(() => data.message)).slice(-600));
+    return null;
+  }
+  if (type !== 'test:complete' || data.details?.passed !== false) return null;
+  const error = data.details.error;
+  // A parent that failed only because a child did is already reported by the child.
+  if (text(() => error?.failureType) === 'subtestsFailed') return null;
+  const message = text(() => {
+    const cause = error?.cause ?? error;
+    return cause?.message ?? cause;
+  }).split('\n').filter(Boolean).slice(0, 3).join(' | ').slice(0, 300);
+  return {
+    file: path.relative(process.cwd(), data.file).replace(/\\/g, '/'),
+    name: text(() => data.name),
+    message,
+    // A file that died before reporting says only "test failed"; its own stderr says why.
+    stderr: message === 'test failed' ? stderr.get(data.file) : undefined,
+  };
+}
 
 export default async function* failures(source) {
   const stderr = new Map();
-  for await (const { type, data } of source) {
-    if (!data?.file) continue;
-    if (type === 'test:stderr') {
-      stderr.set(data.file, ((stderr.get(data.file) || '') + data.message).slice(-600));
-      continue;
+  let failed = 0;
+  for await (const event of source) {
+    let line = null;
+    try {
+      const record = failureRecord(event, stderr);
+      if (record) line = `${JSON.stringify(record)}\n`;
+    } catch {
+      // Still a failure on the books, even when nothing about it can be read.
+      line = `${JSON.stringify({ file: text(() => event.data.file), name: '(unreadable)', message: '(unreadable)' })}\n`;
     }
-    if (type !== 'test:complete' || data.details?.passed !== false) continue;
-    const error = data.details.error;
-    // A parent that failed only because a child did is already reported by the child.
-    if (error?.failureType === 'subtestsFailed') continue;
-    const cause = error?.cause ?? error;
-    const message = String(cause?.message ?? cause).split('\n').filter(Boolean).slice(0, 3).join(' | ').slice(0, 300);
-    yield `${JSON.stringify({
-      file: path.relative(process.cwd(), data.file).replace(/\\/g, '/'),
-      name: data.name,
-      message,
-      // A file that died before reporting says only "test failed"; its own stderr says why.
-      stderr: message === 'test failed' ? stderr.get(data.file) : undefined,
-    })}\n`;
+    if (line) {
+      failed++;
+      yield line;
+    }
   }
+  yield `${JSON.stringify({ finished: true, failed })}\n`;
 }

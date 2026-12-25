@@ -2,9 +2,12 @@
 #
 # check.yml runs a chosen list of commands. Nothing ran the rest, and hundreds of tests went red
 # without anyone seeing it. The whole suite is too heavy for the development laptop, so it runs
-# here, split across machines. The "report" job lists every failing file in the run summary:
+# here, split across machines. The "report" job lists in the run summary every shard that did not
+# finish and every failing file, and fails if there is either:
 #   gh run view <id> --json jobs      which shards failed
-#   gh run download <id>              the failures-*.jsonl files (one JSON line per failing test)
+#   gh run download <id>              the failures-*.jsonl files: one JSON line per failing test,
+#                                     then {"finished":true} if the shard got to the end
+# A shard whose machine died has no file. Its job log names each test file as it started and ended.
 name: all-tests
 
 on:
@@ -47,14 +50,20 @@ jobs:
       - name: Install the browser some tests drive
         run: npx playwright install --with-deps chromium
 
+      # ulimit -d caps each process at 6 GiB of memory it can actually write to, array buffers
+      # included (the heap setting does not cover those). A test that asks for more is refused and
+      # fails by name; without the cap it takes the machine down and the shard loses every result.
+      # Two test files run at once, so both together stay inside the runner's 16 GB.
       - name: Run shard ${{ matrix.shard }} of 14
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: >-
+          ulimit -d 6291456 &&
           node --test --test-shard=${{ matrix.shard }}/14 --test-concurrency=2
           --test-timeout=180000 --test-force-exit
           --test-reporter=./scripts/ci/failures-reporter.mjs --test-reporter-destination=failures-${{ matrix.shard }}.jsonl
           --test-reporter=dot --test-reporter-destination=stdout
+          --test-reporter=./scripts/ci/progress-reporter.mjs --test-reporter-destination=stderr
           "test/**/*.test.mjs"
 
       - name: Keep the failure list
@@ -70,19 +79,17 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      # Checkout empties the folder, so it comes before the download.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
       - uses: actions/download-artifact@v4
         with:
           pattern: failures-*
           merge-multiple: true
-      - name: List every failing file
-        run: |
-          touch failures-0.jsonl
-          cat failures-*.jsonl > all.jsonl
-          {
-            echo "### $(wc -l < all.jsonl) failing tests in $(jq -r .file all.jsonl | sort -u | wc -l) files"
-            jq -r .file all.jsonl | sort | uniq -c | sort -rn | awk '{print "- " $2 " (" $1 ")"}'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          test ! -s all.jsonl
+          path: lists
+      - name: Name every unfinished shard and failing file
+        run: node scripts/ci/failures-report.mjs --shards=14 --dir=lists --out=all.jsonl
       - name: Keep the combined list
         if: always()
         uses: actions/upload-artifact@v4

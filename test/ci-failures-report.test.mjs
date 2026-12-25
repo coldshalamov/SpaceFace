@@ -1,0 +1,102 @@
+// The all-tests run on GitHub must not lose results quietly: the reporter may not throw on any
+// thrown value, and a shard that did not finish is named.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import failures from '../scripts/ci/failures-reporter.mjs';
+import { readShards, summarize } from '../scripts/ci/failures-report.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const jsonLines = (text) => text.split('\n').filter(Boolean).map((line) => JSON.parse(line));
+
+function tempDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-report-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test('the reporter records a failure whatever was thrown, then says it finished', async () => {
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  const bare = Object.create(null);
+  const thrown = [
+    { toString: null },
+    { message: { toString: 1, valueOf: 1 } },
+    bare,
+    { message: bare },
+    { get message() { throw new Error('no'); } },
+    { get cause() { throw new Error('no'); } },
+    revoked.proxy,
+    Symbol('a symbol'),
+  ];
+  async function* events() {
+    for (const [i, error] of thrown.entries()) {
+      yield { type: 'test:complete', data: { file: join(root, 'test/x.test.mjs'), name: `case ${i}`, details: { passed: false, error } } };
+    }
+  }
+  const out = [];
+  for await (const line of failures(events())) out.push(JSON.parse(line));
+  assert.deepEqual(out.pop(), { finished: true, failed: thrown.length });
+  assert.deepEqual(out.map((row) => row.name), thrown.map((_, i) => `case ${i}`));
+  assert.ok(out.every((row) => row.file.endsWith('test/x.test.mjs') && typeof row.message === 'string'));
+});
+
+test('a thrown value with no text form no longer ends the run', (t) => {
+  const dir = tempDir(t);
+  writeFileSync(join(dir, 'a.test.mjs'), "import { test } from 'node:test';\n"
+    + "test('unprintable', () => { throw { toString: null }; });\n");
+  writeFileSync(join(dir, 'b.test.mjs'), "import { test } from 'node:test';\n"
+    + "test('runs afterwards', () => { throw new Error('after'); });\n");
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const reporter = (name) => `--test-reporter=${new URL(`../scripts/ci/${name}`, import.meta.url).href}`;
+  // The three reporters the workflow uses, with force-exit: it must not cut off the last line.
+  const run = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-force-exit',
+    reporter('failures-reporter.mjs'), '--test-reporter-destination=list.jsonl',
+    '--test-reporter=dot', '--test-reporter-destination=stdout',
+    reporter('progress-reporter.mjs'), '--test-reporter-destination=stderr',
+    'a.test.mjs', 'b.test.mjs'], { cwd: dir, env, encoding: 'utf8', timeout: 60000 });
+  assert.equal(run.status, 1, run.stderr);
+  const rows = jsonLines(readFileSync(join(dir, 'list.jsonl'), 'utf8'));
+  assert.deepEqual(rows.map((row) => row.name ?? row), ['unprintable', 'runs afterwards', { finished: true, failed: 2 }]);
+  for (const line of ['start a.test.mjs', 'end a.test.mjs', 'start b.test.mjs', 'end b.test.mjs']) {
+    assert.ok(run.stderr.includes(line), `${line} missing from:\n${run.stderr}`);
+  }
+});
+
+test('the report names every shard that did not finish, and fails for it', (t) => {
+  const dir = tempDir(t);
+  const failure = JSON.stringify({ file: 'test/red.test.mjs', name: 'red', message: 'no' });
+  writeFileSync(join(dir, 'failures-1.jsonl'), '{"finished":true,"failed":0}\n');
+  // Shard 2's machine died (no list). Shard 3 stopped part way, in the middle of a line.
+  writeFileSync(join(dir, 'failures-3.jsonl'), `${failure}\n{"file":"test/half`);
+
+  const read = readShards(dir, 3);
+  assert.deepEqual(read.unfinished.map((u) => u.shard), [2, 3]);
+  assert.deepEqual(read.failures.map((row) => row.file), ['test/red.test.mjs']);
+  assert.match(summarize(read, 3).text, /2 of 3 shards did not finish: 2, 3/);
+
+  const cli = (shards) => spawnSync(process.execPath, [join(root, 'scripts/ci/failures-report.mjs'),
+    `--shards=${shards}`, `--dir=${dir}`, `--out=${join(dir, 'all.jsonl')}`],
+  { encoding: 'utf8', env: { ...process.env, GITHUB_STEP_SUMMARY: '' } });
+  assert.equal(cli(1).status, 0, 'one finished shard with no failures passes');
+  assert.equal(cli(3).status, 1);
+  assert.deepEqual(jsonLines(readFileSync(join(dir, 'all.jsonl'), 'utf8')), [JSON.parse(failure)]);
+
+  writeFileSync(join(dir, 'failures-2.jsonl'), '{"finished":true,"failed":0}\n');
+  writeFileSync(join(dir, 'failures-3.jsonl'), '{"finished":true,"failed":0}\n');
+  assert.equal(cli(3).status, 0);
+});
+
+test('the workflow runs as many shards as its report expects', () => {
+  const yml = readFileSync(join(root, '.github/workflows/all-tests.yml'), 'utf8');
+  const matrix = yml.match(/shard: \[([\d, ]+)\]/)[1].split(',').map(Number);
+  assert.deepEqual(matrix, matrix.map((_, i) => i + 1));
+  assert.equal(Number(yml.match(/--test-shard=\$\{\{ matrix\.shard \}\}\/(\d+)/)[1]), matrix.length);
+  assert.equal(Number(yml.match(/failures-report\.mjs --shards=(\d+)/)[1]), matrix.length);
+});

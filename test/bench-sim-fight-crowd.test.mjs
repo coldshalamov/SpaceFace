@@ -11,4 +11,9 @@ test('swarm12 admits sixty real hostile ships without silently clipping to forty
   assert.equal(result.crowd.effective, 60);
   assert.equal(result.run?.phase, 'active');
   assert.ok(result.crowd.meanAiShips >= 57, JSON.stringify(result.crowd));
+  // One render-table write per step, as in the live worker. It was two while the bench's commit
+  // callback answered nothing, so every picture read as refused and was written again.
+  const { steps } = result.publication;
+  assert.ok(steps > 0, JSON.stringify(result.publication));
+  assert.deepEqual(result.publication, { steps, tableWrites: steps, refused: 0 });
 });
