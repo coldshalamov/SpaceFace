@@ -401,7 +401,7 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   // sample aboard that berth is its delivery, so the line names the errand.
   dock: (state, line) => {
     const aboard = state?.missions?.active?.some((m) => m?.storyTag === CONTRACT_47A_B0_TAG
-      && m.params?.sampleRecovered === true);
+      && m.params?.sampleRecovered === true && m.params.blackLineTug?.phase !== 'lost');
     const said = aboard ? 'Bring the 47-A sample to Helios Station.' : line;
     const key = verbBindingLabel(state, 'dock');
     return key ? `${said} Press ${key} to fly ${aboard ? 'there' : 'to Helios Station'}.` : said;
