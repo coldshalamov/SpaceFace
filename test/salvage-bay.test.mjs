@@ -7,7 +7,8 @@
 // is untouched, and docking cashes the bay in at a scrap rate through the economy owner.
 //
 //   1. combat loot is banked in the bay, never the hold; ordinary pickups still fill the hold;
-//   2. the bay's cap is max(600, 5 x hold); a full bay refuses (mining converts the remainder to credits);
+//   2. the bay's cap is max(600, 5 x hold), laid out as bag slots like the hold; a bay with every slot full
+//      refuses (mining converts the remainder to credits);
 //   3. run wallets (Survival/Crucible) are untouched;
 //   4. docking sells the bay at the scrap rate through economy:grantCredits and empties it;
 //   5. it saves and loads as an OPTIONAL key of the cargo record (an old save, and a save with an empty bay, are
@@ -19,8 +20,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import {
-  SALVAGE_BAY, addSalvage, cargo, cashInSalvage, salvageBayCap, salvageBayReading,
+  SALVAGE_BAY, addSalvage, cargo, cashInSalvage, salvageBayCap, salvageBayReading, salvageBaySlotCount,
 } from '../src/systems/cargo.js';
+import { unitsPerSlotForDef } from '../src/data/cargoSlots.js';
 import { save } from '../src/save/saveSystem.js';
 import { salvageBaySaleAllowsIllicit } from '../src/economy/stationMarketProfile.js';
 import { salvageBaySaleAllowsIllicit as legacySalvagePolicy } from '../src/systems/economy.js';
@@ -85,15 +87,14 @@ test('the bay is max(floor, 5 x hold) and a full bay refuses so mining can conve
   assert.equal(salvageBayCap(small), SALVAGE_BAY.capFloor, 'a small hull still gets a usable bay (floor)');
   {
     const h = harness({ holdCap: 100 });
-    const cap = salvageBayCap(h.state);
-    const volPerU = SCRAP.volPerU > 0 ? SCRAP.volPerU : 1;
-    const fits = Math.floor(cap / volPerU);
+    // Slots are the only admission cap (the bag law the hold follows): the cap's slot count, each full.
+    const fits = salvageBaySlotCount(h.state) * unitsPerSlotForDef(SCRAP);
     const first = h.collect({ amount: fits - 3, data: { combatLoot: true } });
     assert.equal(first.acceptedAmount, fits - 3);
     const second = h.collect({ amount: 10, data: { combatLoot: true } });
     assert.equal(second.acceptedAmount, 3, 'only what fits');
     assert.equal(second.rejectedAmount, 7, 'and the rest is refused (mining pays it out as credits)');
-    assert.ok(h.state.player.salvageBay.usedVolume <= cap + 1e-9);
+    assert.equal(h.state.player.salvageBay.slots.length, salvageBaySlotCount(h.state), 'every slot is used, none beyond');
   }
 });
 
@@ -146,13 +147,17 @@ test('the bay saves and loads as an optional key of the cargo record; nothing is
   assert.equal(Object.hasOwn(writer._serializeCargo(), 'salvageBay'), false, 'a player who never fought: byte-identical to before');
   addSalvage(state, 'cmdty_scrap_metal', 25);
   const written = writer._serializeCargo();
-  assert.deepEqual(written.salvageBay, { items: { cmdty_scrap_metal: 25 } }, 'items only: usedVolume is a cache');
+  assert.deepEqual(written.salvageBay, {
+    items: { cmdty_scrap_metal: 25 },
+    slots: [{ commodityId: 'cmdty_scrap_metal', qty: 20 }, { commodityId: 'cmdty_scrap_metal', qty: 5 }],
+  }, 'the stacks ride the save; usedVolume is a cache');
   const loaded = createGameState(6);
   loaded.player.cargo.capVolume = 250;
   const reader = Object.create(save);
   reader.state = loaded;
   reader._restoreCargo(JSON.parse(JSON.stringify(written)));
   assert.equal(loaded.player.salvageBay.items.cmdty_scrap_metal, 25);
+  assert.deepEqual(loaded.player.salvageBay.slots, written.salvageBay.slots, 'and the stacks come back as they were');
   // The cargo owner rebuilds the volume cache from the items right after a restore.
   cargo.init({ state: loaded, bus: createBus(), helpers: {} });
   cargo.recompute(loaded);

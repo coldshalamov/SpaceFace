@@ -1,8 +1,9 @@
 // PQ-154 — a wreck is a place: terrain you collide with, a body you can throw, a value you can
 // read. The packet's leaves (.00 fracture, .01 ecology, .02 player wreck) own their own suites;
 // this one pins the terrain contract of a DURABLE aftermath wreck on the sector route, fixed-seed:
-//   - collidable: it materializes as a dynamic SG-02 body carrying the victim's real mass and
-//     radius, blocks line of sight, and a chase-speed slam into it routes real impact damage;
+//   - collidable: it materializes as a dynamic SG-02 body carrying the victim's real mass (less
+//     what it sheds as loose debris) and radius, blocks line of sight, and a chase-speed slam into
+//     it routes real impact damage;
 //   - tetherable: the Massline can latch it, and the same meeting law the throw release uses pays
 //     the wreck-as-ammunition receipt against a hull;
 //   - readable: the wreck's scan identity carries the salvage pool the death economy pays out;
@@ -132,7 +133,11 @@ test('PQ-154 terrain seed 15430: a durable wreck materializes as a dynamic body 
       + `dynamic=${body.dynamic} material=${body.material} markerMass=${marker.victimMass} seed=${SEED}`);
 
     assert.equal(body.dynamic, true, 'the wreck must enter physics as a dynamic body (terrain, not paint)');
-    assert.equal(body.mass, VICTIM_MASS, 'dead man\'s mass: the body carries the victim\'s real mass');
+    // The hull debris that breaks off is paid for out of this body, so together they are the ship.
+    const shed = ctx.state.entityList.filter((e) => e && e.alive !== false && e.type === 'wreck' && e !== wreck);
+    assert.equal(body.mass + shed.reduce((sum, e) => sum + resolvePhysicsBodySpec(e).mass, 0), VICTIM_MASS,
+      'dead man\'s mass: the wreck and what broke off it weigh what the victim weighed');
+    assert.ok(body.mass > VICTIM_MASS / 2, 'the hulk keeps most of it');
     assert.equal(body.radius, VICTIM_RADIUS, 'the wreck fills the circle the hull filled');
     assert.equal(body.shape, 'capsule');
     assert.equal(body.material, 'debris');
@@ -339,10 +344,12 @@ test('PQ-154 terrain seed 15430: the save round trip rematerializes the same ter
   const first = boot();
   let saved = null;
   let markerId = null;
+  let massBeforeSave = null;
   try {
     const { marker, wreck } = killHaulerIntoWreck(first);
     assert.ok(marker && wreck, 'marker and wreck must be live');
     markerId = marker.markerId;
+    massBeforeSave = resolvePhysicsBodySpec(wreck).mass;
     first.sim.bus.emit('sector:exit', { sectorId: SECTOR_ID });
     saved = JSON.parse(JSON.stringify(first.aftermath.serialize()));
     assert.ok(saved && saved.bySector[SECTOR_ID], 'the sector bag must persist');
@@ -372,7 +379,7 @@ test('PQ-154 terrain seed 15430: the save round trip rematerializes the same ter
     console.log(`PQ-154 terrain: remat mass=${body.mass} dynamic=${body.dynamic} `
       + `poolTotal=${poolTotal} seed=${SEED}`);
     assert.equal(body.dynamic, true, 'rematerialized wreck is still dynamic terrain');
-    assert.equal(body.mass, VICTIM_MASS, 'rematerialized wreck keeps the victim\'s mass');
+    assert.equal(body.mass, massBeforeSave, 'rematerialized wreck weighs what it weighed when saved');
     assert.notEqual(wreck.collides, false, 'rematerialized wreck stays collidable');
     assert.ok(poolTotal > 0, 'the rematerialized wreck still carries its salvage value');
   } finally {
