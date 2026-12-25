@@ -69,7 +69,14 @@ export const pl27RejectedPlates = {
         if (this.bus) {
           this.bus.emit('entity:retired', { id, cause: 'plants:pl27:melted', t: now });
           this.bus.emit(PL27_MELTED_EVENT, { plateId: id, pourBonus: world.pl27NextPourBonus, t: now });
-          this.bus.emit('vfx:burst', { pos: { x: T.furnacePos.x, z: T.furnacePos.z }, kind: 'furnace_flare' });
+          this.bus.emit('presentation:vfxCue', {
+            id: 'plants.pl27.furnaceFlare',
+            lane: 'plants',
+            pos: { x: T.furnacePos.x, z: T.furnacePos.z },
+            particles: 16,
+            lights: 1,
+            magnitude: 1.5,
+          });
           this.bus.emit('toast', { text: 'Plate hits the furnace — the next pour runs bigger.', kind: 'good', ttl: 3.4 });
         }
       }

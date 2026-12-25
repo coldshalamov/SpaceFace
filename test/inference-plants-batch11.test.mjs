@@ -268,7 +268,7 @@ test('PL-27: feeding a rejected plate to the furnace grows the next pour', () =>
   assert.equal(h.bus.find(PL27_MELTED_EVENT).length, 1);
   assert.equal(h.state.world.pl27NextPourBonus, 1);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Plate hits the furnace — the next pour runs bigger.'));
-  assert.ok(h.bus.find('vfx:burst').some((e) => e.payload.kind === 'furnace_flare'));
+  assert.ok(h.bus.find('presentation:vfxCue').some((e) => e.payload.id === 'plants.pl27.furnaceFlare' && e.payload.particles > 0 && e.payload.lights > 0), 'furnace flare routes through live presentation:vfxCue');
   // A second plate stacks the bonus.
   plates[1].pos.x = T27.furnacePos.x; plates[1].pos.z = T27.furnacePos.z;
   tick(h.inst, h.state, 0.2);
