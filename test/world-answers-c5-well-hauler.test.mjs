@@ -243,7 +243,8 @@ for (const seed of SEEDS) {
     assert.equal(barks[0].id, `barkDirector:${h.hauler.id}:well-drag`);
     assert.match(barks[0].text, /pulling us off the lane/);
     assert.match(barks[0].text, /escorts close up/);
-    assert.equal(h.seen.voices.filter((v) => v.entityId === h.hauler.id).length, 1);
+    // Once about the drag. Ordinary traffic radio may hail from the same hull afterwards.
+    assert.equal(h.seen.voices.filter((v) => v.entityId === h.hauler.id && v.dragKey).length, 1);
   });
 
   test(`C5 [${seed}]: the lane impulse lands on the DESTINATION sector, bounded, once`, (t) => {
