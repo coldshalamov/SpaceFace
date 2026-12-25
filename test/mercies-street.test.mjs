@@ -943,6 +943,16 @@ test('PL-285 bite: drop the line away from the pool and it forgets your hull, po
   assertNoListeners(h.bus);
 });
 
+test('PL-285 load: a saved game the pool has forgotten gets no skiffer', () => {
+  const h = harnessFor(farePoolPlant, FARE_POOL_TUNING);
+  h.state.story.flags.plantsPl285Forgot = true; // the loaded save's story arrives after init
+  h.bus.emit('save:loaded', {});
+  advanceWith(h, 1);
+  assert.equal(ownedOf(h, 'plantsPl285Skiffer').length, 0);
+  h.plant.destroy();
+  assertNoListeners(h.bus);
+});
+
 // ---------- PL-286 The overtime mug ----------
 
 test('PL-286 positive: working past the bell, the foreman\u2019s drone brings a hot mug; drinking warms you', () => {

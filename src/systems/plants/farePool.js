@@ -16,9 +16,8 @@
 // receipt flag plantsPl285Forgot). The prepaid tow: while covered, a hull below the
 // critical fraction gets one real rescue — a pool tug (team 2, passive) that comes out
 // to you and calls the tow in (R23: a visible tug and a line, never a shove on the hull).
-// The day-your-hull-dies integration is documented as a
-// handoff: PL_285_RESCUE_DUE_EVENT is emitted on the player:death receipt for
-// the death/respawn owner to consume; no economy or respawn code is touched here.
+// The day your hull dies: one paid fare buys one tow. The pool sends PL_285_RESCUE_DUE_EVENT on a
+// recoverable player:death and combat (the recovery owner) takes the fee off that wreck's report.
 //
 // Invariants:
 // - Deterministic: state.simTime / state.tick only; pool bearing and skiffer drift are
@@ -95,7 +94,8 @@ export function createFarePool() {
       this._covered = false;
       this._forgot = false;
       this._rescueDone = false;
-      const on = encounter.bindVisit(this);
+      // A loaded game re-reads the save's covered / forgotten flags.
+      const on = encounter.bindVisit(this, { resetOnLoad: true });
       on('tether:attached', (p = {}) => this._onTether(p));
       on('tether:broken', (p = {}) => this._onTetherBroken(p));
       on('player:death', (p = {}) => this._onPlayerDeath(p));
@@ -216,11 +216,16 @@ export function createFarePool() {
       this._emit(PL_285_DODGED_EVENT, { t: now });
     },
 
-    _onPlayerDeath() {
+    _onPlayerDeath(p) {
       const s = this.state;
-      if (!s) return;
-      // Documented handoff: the death/respawn owner consumes this prepaid-tow receipt.
-      if (this._covered) this._emit(PL_285_RESCUE_DUE_EVENT, { hullId: s.playerId, note: RESCUE_DUE_NOTE });
+      const flags = s?.story?.flags;
+      // An Ironman wreck gets no tow, so the fare is not spent on it.
+      if (!flags?.plantsPl285Covered || p.recoverable === false) return;
+      this._covered = false;
+      flags.plantsPl285Covered = false;
+      const box = this._get(this._boxId);
+      if (box?.data) box.data.swarmFloorPad = { label: 'FARE POOL BOX' };
+      this.bus.emit(PL_285_RESCUE_DUE_EVENT, { hullId: s.playerId, note: RESCUE_DUE_NOTE });
     },
 
     ...encounter.stationVisit(FARE_POOL_TUNING),

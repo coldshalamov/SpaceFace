@@ -432,6 +432,14 @@ export const combat = {
     });
     ctx.bus.on('dock:undocked', () => { wakeQuiet(); this.setPlayerDocked(false); });
     ctx.bus.on('player:recoveryRequested', (payload) => { wakeQuiet(); this.recoverPendingPlayer(payload || {}); });
+    // PL-285: the fare pool prepaid this tow. The after-action report and the berth charge read
+    // one plan, so zeroing it here covers both, and it rides the save with the report.
+    ctx.bus.on('plants:pl285:rescueDue', (p) => {
+      const plan = this._pendingPlayerRecovery?.receipt?.recovery;
+      if (!plan || p?.hullId !== this.state.playerId) return;
+      plan.costCr = plan.quotedCostCr = plan.hardshipCoveredCr = plan.wreckStakeCr = 0;
+      plan.insuranceStatus = plan.coverageNote = p.note;
+    });
     // The roll is the only dodge that keeps the pilot safe, and only through its middle. Remember
     // when it began; update() opens the window. A held or tapped boost gives no safety at all.
     this._rollStart = null;
