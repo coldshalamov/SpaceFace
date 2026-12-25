@@ -5319,13 +5319,12 @@ export const npcJobsRuntime = {
             + (rhThreat.pos.z - entity.pos.z) * (rhThreat.pos.z - entity.pos.z)
             <= FLEE_RADIUS * FLEE_RADIUS;
         if (!threatNear) {
-          const dx = rh.x - entity.pos.x;
-          const dz = rh.z - entity.pos.z;
-          if (dx * dx + dz * dz > ROUTE_HOLD_ARRIVE_WU * ROUTE_HOLD_ARRIVE_WU) {
-            this._writeIntent(entity, 0, 1, false, Math.atan2(dz, dx), false);
-          } else {
-            this._writeIntent(entity, 0, 0, false, entity.rot || 0, true);
-          }
+          // Falling back is a trip, not a bolt: working cruise, braking in time to stop at the mark.
+          const dx = rh.x - entity.pos.x, dz = rh.z - entity.pos.z, far = Math.hypot(dx, dz), gap = far - ROUTE_HOLD_ARRIVE_WU;
+          const profile = resolvePropulsionProfile(entity, this.state), decel = Math.max(1, profile.reverseAccel || 0);
+          const closing = ((entity.vel?.x || 0) * dx + (entity.vel?.z || 0) * dz) / Math.max(1, far);
+          const brake = gap <= 0 || (closing > 0 && closing * closing >= 2 * decel * gap);
+          this._writeIntent(entity, 0, brake ? 0 : routeThrottle(profile, Math.max(35, entry.job.speed || 0)), false, gap > 0 ? Math.atan2(dz, dx) : entity.rot || 0, brake);
           return;
         }
       }
