@@ -5228,7 +5228,9 @@ export const save = {
     const campaignId = crypto.randomUUID();
     const ok = await this.loadEnvelopeFromString(jsonStr, name, { requireCommit: true, campaignId });
     if (!ok || this._campaignId !== campaignId) return false;
-    return this.saveAsync(name);
+    // The worker's import RPC awaits this write inside its step, so the write cannot wait for the step to end.
+    const stepOpen = this._saveStepOpen; this._saveStepOpen = false;
+    try { return this.saveAsync(name); } finally { this._saveStepOpen = stepOpen; }
   },
 
   /** Import from a File (FileReader → importString). Calls cb(ok) when done. */
