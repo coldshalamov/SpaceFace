@@ -736,6 +736,22 @@ test('PL-223 negative: no run, no timing', () => {
   assert.equal(env.receipts.get(PLANTS_NIGHTLY_GHOST_EVENT).length, 0);
 });
 
+test('PL-223: a won run times no more rounds, but the results still get the nightly lines', () => {
+  const env = makeEnv({ run: swarmRun({ wave: 30, phase: 'active' }) });
+  env.emit('run:waveStarted', { wave: 30 });
+  env.state.simTime = 5;
+  env.emit('run:waveCleared', { wave: 30, completionKind: 'clear', durationTicks: 300 });
+
+  env.state.run.phase = 'victory';
+  env.emit('run:waveStarted', { wave: 31 });
+  env.state.simTime = 9;
+  env.emit('run:waveCleared', { wave: 31, completionKind: 'clear', durationTicks: 240 });
+  env.emit('run:resultsReady', { outcome: 'victory' });
+
+  const kinds = env.receipts.get(PLANTS_NIGHTLY_GHOST_EVENT).map((r) => r.kind);
+  assert.deepEqual(kinds, ['ghost_beaten', 'nightly_lines']);
+});
+
 // ---- PL-225 The figurehead ------------------------------------------------------------------------------------------
 
 test('PL-225: in the Cryo Drift a Wasp thrown against the passing barge sticks frozen, rides, then despawns', () => {
