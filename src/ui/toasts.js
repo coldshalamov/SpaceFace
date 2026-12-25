@@ -751,6 +751,7 @@ export function createToasts(ctx) {
   bindJumpDenialToasts(bus, () => ctx.state);
   bindExportRecoveryToasts(bus);
   bindSlingPassReceipts(bus);
+  bindLaneCutReceipts(bus);
   bindCounterplayReceipts(bus);
   bindCapitalBossReceipts(bus, () => ctx.state);
   bindAutomationPayoffUi(bus, () => ctx.state);
@@ -947,6 +948,21 @@ export function bindSlingPassReceipts(bus) {
       ? `Sling ring — thrown wide at ${speed} m/s.`
       : `Sling ring — slung forward at ${speed} m/s.`;
     bus.emit('toast', { text, kind: 'info', ttl: 4 });
+  });
+}
+
+/**
+ * A dead lane segment holds the travel drive down. Say why when it takes a running drive; flying
+ * through with the drive off is no news.
+ */
+export function bindLaneCutReceipts(bus) {
+  if (!bus || typeof bus.on !== 'function') return;
+  let dead = false;
+  bus.on('nav:laneStatus', (status) => {
+    const entered = status?.disrupted === true && !dead;
+    dead = status?.disrupted === true;
+    if (!entered || (status.driveState !== 'engaged' && status.driveState !== 'spooling')) return;
+    bus.emit('toast', { text: 'Dead lane segment — travel drive cut', kind: 'warn', ttl: 4 });
   });
 }
 

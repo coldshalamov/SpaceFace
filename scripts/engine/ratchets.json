@@ -1242,11 +1242,11 @@
         "src/systems/fields.js": 4083,
         "src/systems/heistFacilities.js": 3930,
         "src/systems/lawSecurity.js": 9302,
-        "src/systems/mining.js": 4040,
+        "src/systems/mining.js": 4061,
         "src/systems/missionObjectiveOps.js": 3856,
         "src/systems/missionStoryOps.js": 3799,
         "src/systems/missions.js": 6698,
-        "src/systems/npcJobsRuntime.js": 7459,
+        "src/systems/npcJobsRuntime.js": 7470,
         "src/systems/onboarding.js": 4546,
         "src/systems/swarmBrood.js": 4741,
         "src/systems/tetherGameplay.js": 4283,
@@ -2019,7 +2019,6 @@
         "unheard morrow:voice": 1,
         "unheard mothlight:lampReleased": 1,
         "unheard mothlight:phase": 1,
-        "unheard nav:laneStatus": 1,
         "unheard nav:routeExecutorDenied": 1,
         "unheard nemesis:retreatRequested": 1,
         "unheard nest:waspsLaunched": 1,
@@ -3082,5 +3081,5 @@
       }
     }
   },
-  "changeReason": "The flight table holds four more programs on purpose: the arc and pressure ring, the gel deposit, the crystal splinters and the stuck payloads used to link in the middle of a fight. Gate discs and the spent crystal chip joined existing families."
+  "changeReason": "mining.js and npcJobsRuntime.js grow on purpose: the claim cutter lays its beam on a seam and leaves a face that has been blown loose, so the opening ore run delivers."
 }

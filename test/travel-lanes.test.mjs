@@ -25,6 +25,7 @@ import { stepPropulsion, resolveTravelCeiling, TRAVEL_CEILING_ABSOLUTE_WU_S } fr
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { shouldSyncPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
 import { sectorGlobalOrigin, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { bindLaneCutReceipts } from '../src/ui/toasts.js';
 
 const GEOMETRY = buildLaneGeometry(LANE_HELIOS_TETHYS);
 
@@ -257,6 +258,22 @@ test('the boost is a real speed gain through the shipped governor, not a telepor
 });
 
 // ─── disruption, dropout and recovery ─────────────────────────────────────────────────────────────
+
+test('a dead segment that takes a running drive says so, once', () => {
+  const dead = GEOMETRY.segments.find((s) => s.disrupted);
+  const fly = (driveState) => {
+    const state = makeState(dead.midpoint, driveState);
+    const { sys, bus } = makeHost(state);
+    bindLaneCutReceipts(bus);
+    sys.update(1 / 60, state);
+    // input.js answers the held flag by cooling the drive; that is not a second cut.
+    state.input.travelDrive.state = 'cooldown';
+    sys.update(1 / 60, state);
+    return bus.of('toast').filter((e) => /drive cut/.test(e.payload.text)).length;
+  };
+  assert.equal(fly('engaged'), 1);
+  assert.equal(fly('off'), 0, 'a drive that was not running lost nothing');
+});
 
 test('a disrupted segment holds the LEVEL disruption flag input.js already reads', () => {
   const dead = GEOMETRY.segments.find((s) => s.disrupted);
