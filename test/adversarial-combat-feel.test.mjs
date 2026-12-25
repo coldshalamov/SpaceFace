@@ -26,6 +26,7 @@ import {
   deriveVfxAdmissionMetadata,
   isPlayerFacingVfxAdmission,
 } from '../src/presentation/vfxAdmissionPriority.js';
+import { hullHitFlashBook } from '../src/render/hullHitFlash.js';
 import {
   SUB_TUMBLE_HELM_MAX,
   SUB_TUMBLE_PITCH_MAX,
@@ -88,8 +89,9 @@ function makeCanvas() {
   };
 }
 
-function makeVfxHarness() {
+function makeVfxHarness({ targetType = 'ship' } = {}) {
   const scene = new THREE.Scene();
+  hullHitFlashBook.clear();
   const player = {
     id: PLAYER_ID,
     type: 'ship',
@@ -100,9 +102,10 @@ function makeVfxHarness() {
     radius: 6,
     shield: 0,
   };
+  // Since bc15703227 a ship answers damage on its struck flank; pooled contact lights serve other targets.
   const target = {
     id: TARGET_ID,
-    type: 'ship',
+    type: targetType,
     alive: true,
     pos: { x: 8, z: 3 },
     vel: { x: 0, z: 0 },
@@ -320,7 +323,7 @@ test('sector change, save restore and destroy clear receipts without resurrectin
 // --- 2. dedupe edges --------------------------------------------------------------------------
 
 test('same attacker/target on different ticks is two contacts; one tick is one contact', () => {
-  const { system, state, bus, scene } = makeVfxHarness();
+  const { system, state, bus, scene } = makeVfxHarness({ targetType: 'station' });
   bus.emit('projectile:hit', {
     targetId: TARGET_ID,
     ownerId: PLAYER_ID,
@@ -467,7 +470,7 @@ test('a stale contact record must not hijack a light slot recycled by another ev
 // --- 3. priority inversion --------------------------------------------------------------------
 
 test('a player-caused receipt evicts a saturated ambient band (control)', () => {
-  const { system, state, bus, scene } = makeVfxHarness();
+  const { system, state, bus, scene } = makeVfxHarness({ targetType: 'station' });
   // 0.6 is the authored `impact` preset: exactly what six ambient NPC projectile contacts claim.
   fillAmbientBand(system, EVENT_LIGHT_BUDGET, 0.6);
   const calls = captureLightRequests(system);
@@ -491,13 +494,11 @@ test('a player-caused receipt evicts a saturated ambient band (control)', () => 
   system.destroy();
 });
 
-test('a player-target receipt beats a saturated ambient band', () => {
+test('incoming fire lights the player\'s struck flank even with a saturated ambient band', () => {
   const { system, state, bus, scene } = makeVfxHarness();
   fillAmbientBand(system, EVENT_LIGHT_BUDGET, 0.6);
-  const calls = captureLightRequests(system);
   const incoming = incomingPayload();
-  const admission = deriveVfxAdmissionMetadata(incoming, state);
-  assert.equal(isPlayerFacingVfxAdmission(admission), true,
+  assert.equal(isPlayerFacingVfxAdmission(deriveVfxAdmissionMetadata(incoming, state)), true,
     'incoming fire on the player is player-facing');
 
   bus.emit('projectile:hit', {
@@ -511,16 +512,10 @@ test('a player-target receipt beats a saturated ambient band', () => {
   });
   bus.emit('combat:damage', incoming);
 
-  // The contact record is the honest ownership read: a refused receipt leaves lightOwner null.
-  const records = [...system._contactReceipts.values()];
-  assert.equal(records.length, 1, 'the pair shares one contact identity');
-  assert.notEqual(records[0].lightOwner, null,
-    `incoming player damage lost its contact light to six ambient 0.6 flashes (derived ${admission.admissionPriority})`);
-  const contactSlot = records[0].lightSource;
-  assert.ok(contactSlot && contactSlot.registered && contactSlot.admissionPriority >= 0.6,
-    `the contact light did not carry the player-target band (derived ${admission.admissionPriority})`);
-  assert.ok(calls.some((call) => call.ok && call.priority >= 0.6),
-    'no admitted light request carried the player-target band');
+  assert.equal(system._contactReceipts.size, 1, 'the pair shares one contact identity');
+  assert.ok(hullHitFlashBook.level(PLAYER_ID, state.simTime) > 0, 'the struck flank of the player lights');
+  assert.ok(system.effectSources().every((slot) => slot.admissionPriority === 0.6),
+    'a craft hit takes no pooled light from the flashes already burning');
   assertPoolInvariant(system, scene);
   system.destroy();
 });
@@ -539,10 +534,11 @@ test('a refused player structural cue draws no generic cone; a refused ambient c
     harness.bus.emit('combat:damage', payload || (incoming ? incomingPayload() : damagePayload()));
     const refused = fx.stats().cues.refused;
     const result = {
-      cones: cones.length,
+      // bc15703227 throws the ship spark fan (spread 0.75) through the same seam; the fixed-palette
+      // fallback cones are the 0.82 and 0.95 ones.
+      cones: cones.filter((args) => args[3] === 0.82 || args[3] === 0.95).length,
       refused,
-      contactRecord: [...harness.system._contactReceipts.values()][0] || null,
-      active: harness.system.activeEffectLights(),
+      flank: hullHitFlashBook.level(PLAYER_ID, 12),
     };
     harness.system.destroy();
     return result;
@@ -564,8 +560,8 @@ test('a refused player structural cue draws no generic cone; a refused ambient c
   assert.equal(ambient.refused, 1, 'the ambient structural cue really was refused');
   assert.equal(ambient.cones, 1,
     'the control: an ambient contact keeps its generic cone fallback');
-  // The player's light is independent of the structural refusal: it was still admitted.
-  assert.equal(player.active, 1, 'a refused structural cue does not also lose the player contact light');
+  // The player's flank light is independent of the structural refusal: it still lands.
+  assert.ok(player.flank > 0, 'a refused structural cue does not also lose the struck-flank light');
 });
 
 // --- 4. tumble safety -------------------------------------------------------------------------

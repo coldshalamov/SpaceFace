@@ -573,8 +573,8 @@ const HIT_HOLD_LAG_RADII = 0.5;
 
 // Lock the drawn child in world space while its simulation root keeps flying.
 // Keep solving bank, thrust and recoil behind the hold and blend back into their
-// current pose. A stream of beam ticks must never pin a pilot in place.
-function applyStrike(rec, now, reduced) {
+// current pose. A stream of beam ticks must never pin a pilot in place, or turn their nose.
+function applyStrike(rec, now, reduced, ownNose) {
   const h = rec.strike;
   if (!h.active) return;
   const pose = rec.localPose;
@@ -615,7 +615,7 @@ function applyStrike(rec, now, reduced) {
   pose.z += (dz * c - dx * s - pose.z) * weight;
   pose.y += (h.y - pose.y) * weight;
   pose.rx += (h.rx - pose.rx) * weight;
-  pose.ry += (h.ry + Math.atan2(Math.sin(turn), Math.cos(turn)) - pose.ry) * weight;
+  if (!ownNose) pose.ry += (h.ry + Math.atan2(Math.sin(turn), Math.cos(turn)) - pose.ry) * weight;
   pose.rz += (h.rz - pose.rz) * weight;
 }
 
@@ -3333,7 +3333,7 @@ export function createShipMicroMotionTracker() {
         scaleX += w; scaleY += w * 0.7; scaleZ += w;
       }
     }
-    applyStrike(rec, simTime, reducedMotion);
+    applyStrike(rec, simTime, reducedMotion, isPlayer);
     // Last, so the frozen beat of a hit trembles too.
     const strainAge = simTime - rec.strainShakeAt;
     if (rec.weak && !reducedMotion && rec.strainShakeAt >= 0 && strainAge >= 0 && strainAge < STRAIN_SHAKE_S) {

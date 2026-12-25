@@ -14,6 +14,9 @@ import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 //     light, one authored structural sheet, and duplicate receipts contribute residue only;
 //  5. no new light count is introduced (fixed pool, fixed scene light census).
 //
+// Since bc15703227 a ship answers its own damage receipt with light on the struck flank and takes no
+// pooled light; the pooled contact light rules above apply to targets that are not craft.
+//
 // Presentation only: no simulation is advanced, no damage is applied, no golden files move.
 
 import assert from 'node:assert/strict';
@@ -30,6 +33,7 @@ import {
   ARCADE_STRUCTURAL_FX_CAPACITY,
 } from '../src/render/combat/arcadeStructuralFx.js';
 import { makeImpactRecord } from '../src/render/combat/impactEventRecord.js';
+import { hullHitFlashBook } from '../src/render/hullHitFlash.js';
 import { arbitrateStructuralImpactCue } from '../src/presentation/cueArbitration.js';
 import {
   deriveVfxAdmissionMetadata,
@@ -63,8 +67,9 @@ function makeCanvas() {
   };
 }
 
-function makeHarness() {
+function makeHarness({ targetType = 'ship' } = {}) {
   const scene = new THREE.Scene();
+  hullHitFlashBook.clear();
   const player = {
     id: PLAYER_ID,
     type: 'ship',
@@ -77,7 +82,7 @@ function makeHarness() {
   };
   const target = {
     id: TARGET_ID,
-    type: 'ship',
+    type: targetType,
     alive: true,
     pos: { x: 8, z: 3 },
     vel: { x: -2, z: 0 },
@@ -261,7 +266,7 @@ test('a player collision admits per group with the derived band', () => {
 });
 
 test('player-caused and player-target receipts outrank ambient NPC load', () => {
-  const { system, state, bus } = makeHarness();
+  const { system, state, bus } = makeHarness({ targetType: 'station' });
   const playerAdmission = deriveVfxAdmissionMetadata(damagePayload(), state);
   const incomingAdmission = deriveVfxAdmissionMetadata(
     { attackerId: AMBIENT_ATTACKER_ID, targetId: PLAYER_ID, pos: { x: 1, z: 0 } },
@@ -312,7 +317,7 @@ test('player-caused and player-target receipts outrank ambient NPC load', () => 
   system.destroy();
 });
 
-test('incoming fire on the player clears the authored ambient contact band', () => {
+test('incoming fire on the player lights the struck flank even with the light pool full', () => {
   const { system, bus } = makeHarness();
   // Six NPC contacts at the authored impact preset band (0.6) — the full pool.
   for (let i = 0; i < EVENT_LIGHT_BUDGET; i++) {
@@ -323,12 +328,10 @@ test('incoming fire on the player clears the authored ambient contact band', () 
     targetId: PLAYER_ID,
     pos: { x: 1, z: 0 },
   }));
-  const [contact] = system._contactReceipts.values();
-  assert.ok(contact, 'the incoming hit has a contact record');
-  assert.ok(contact.lightOwner, 'incoming fire owns a contact light');
-  assert.ok(contact.lightPriority >= 0.78,
-    `player-target light ${contact.lightPriority} clears the 0.6 authored band`);
-  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET, 'still exactly six lights');
+  assert.ok(hullHitFlashBook.level(PLAYER_ID, 12) > 0, 'the struck flank of the player lights');
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
+  assert.ok(system.effectSources().every((slot) => slot.admissionPriority === 0.6),
+    'a craft hit takes no pooled light from the flashes already burning');
   system.destroy();
 });
 
@@ -437,7 +440,7 @@ test('a refused player contact never falls back to the fixed-palette cone', () =
 // ── 4. one receipt per contact ───────────────────────────────────────────────
 
 test('projectile:hit and combat:damage for one contact produce one primary light', () => {
-  const { system, state, bus } = makeHarness();
+  const { system, state, bus } = makeHarness({ targetType: 'station' });
   system._initArcadeStructural();
   const fx = system._arcadeStructural;
 
@@ -475,6 +478,14 @@ test('projectile:hit and combat:damage for one contact produce one primary light
   bus.emit('combat:damage', damagePayload());
   assert.equal(system.activeEffectLights(), 2, 'a new tick is a new contact');
   assert.equal(system._contactReceipts.size, 2);
+  system.destroy();
+});
+
+test('a ship answers damage on its struck flank and takes no pooled light', () => {
+  const { system, bus } = makeHarness();
+  bus.emit('combat:damage', damagePayload());
+  assert.ok(hullHitFlashBook.level(TARGET_ID, 12) > 0, 'the struck ship lights where it was hit');
+  assert.equal(system.activeEffectLights(), 0);
   system.destroy();
 });
 
