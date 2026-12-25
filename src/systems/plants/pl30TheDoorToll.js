@@ -23,6 +23,8 @@ export const PL30_TUNING = Object.freeze({
 function hasVaneMark(state) {
   if (state.player && state.player.marks && state.player.marks.vane) return true;
   if (state.world && state.world.vaneMark) return true;
+  const reachRep = Number(state.factions && state.factions.faction_reach && state.factions.faction_reach.rep);
+  if (Number.isFinite(reachRep) && reachRep >= PL30_TUNING.vaneRepMin) return true;
   const rep = state.world && state.world.factionRep;
   if (rep && typeof rep === 'object') {
     const v = Number(rep.vane != null ? rep.vane : rep.sker);

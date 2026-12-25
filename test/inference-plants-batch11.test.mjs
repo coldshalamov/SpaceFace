@@ -368,6 +368,21 @@ test('PL-30: the Toll, three honest ways through — pay, mark, or learn', () =>
   h3.bus.emit('physics:impact', { aId: 1, bId: door3.id, preSolveClosingSpeed: 30 });
   assert.equal(h3.bus.find(PL30_SHOVED_BACK_EVENT).length, 1, 'no second shove from a stranger');
   h3.inst.destroy();
+
+  // Sker (faction_reach) standing on the live state.factions table passes cleanly at >= 25.
+  const h4 = boot(pl30TheDoorToll, 'sector_sker_haven');
+  h4.player.pos.x = berth.x + 300; h4.player.pos.z = berth.z;
+  tick(h4.inst, h4.state, 0.2);
+  const door4 = h4.state.entityList.find((e) => e.data.pl30TheDoor);
+  h4.player.pos.x = door4.pos.x + 100; h4.player.pos.z = door4.pos.z;
+  h4.state.factions = { faction_reach: { rep: 10 } };
+  tick(h4.inst, h4.state, 0.2);
+  assert.equal(h4.bus.find(PL30_PASSED_EVENT).length, 0, 'low Reach rep does not pass');
+  h4.state.factions.faction_reach.rep = 25;
+  tick(h4.inst, h4.state, 0.2);
+  assert.equal(h4.bus.find(PL30_PASSED_EVENT).length, 1, 'live faction_reach rep >= 25 passes');
+  assert.equal(h4.bus.find(PL30_PASSED_EVENT)[0].payload.method, 'vane_mark');
+  h4.inst.destroy();
 });
 
 // ─── PL-31 ───
