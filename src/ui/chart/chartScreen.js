@@ -5460,16 +5460,10 @@ export const chartScreen = {
       chartScreen.refresh();
       chartScreen._wake();
     };
-    for (const event of [
-      'nav:routeChanged',
-      'nav:executorChanged',
-      'sector:enter',
-      'encounter:fired',
-      'claim:raidWarning',
-      'faction:aggro',
-    ]) {
-      on(event, wake);
-    }
+    // A long route mirrors up to ten ticks late, so a route message paints twice.
+    const wakeRoute = () => { wake(); clearTimeout(chartScreen._routeRepaint); chartScreen._routeRepaint = setTimeout(wake, 250); };
+    for (const event of ['nav:routeChanged', 'nav:routeExecutor', 'nav:routeInvalidated']) on(event, wakeRoute);
+    for (const event of ['sector:enter', 'encounter:spawned', 'claim:raidWarning', 'faction:aggro']) on(event, wake);
   },
 
   _unsubscribeKills() {
@@ -5478,6 +5472,7 @@ export const chartScreen = {
     }
     this._busUnsubs = [];
     this._killUnsub = null;
+    clearTimeout(this._routeRepaint);
   },
 
   /**

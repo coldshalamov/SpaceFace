@@ -7565,13 +7565,12 @@ export const world = {
     });
   },
 
-  // =========================================================================================
   // route planning (Dijkstra) — handles world:requestRoute / ui:setCourse
-  // =========================================================================================
   _onRequestRoute({ targetSectorId, mode }) {
     const route = this.computeRoute(targetSectorId, mode || 'fuel');
     this.state.nav.route = route;
     this.state.nav.autoTravel = !!route;
+    this.bus?.emit('nav:routeChanged', { targetSectorId, legs: route?.legs?.length || 0 });
     return route;
   },
 
@@ -7714,6 +7713,7 @@ export const world = {
       this.state.nav.autopilot.active = false;
       this.state.nav.autopilot.status = route ? 'route-plotted' : 'idle';
     }
+    this.bus?.emit('nav:routeChanged', { targetSectorId: sectorId, legs: route?.legs?.length || 0 });
     return route;
   },
 
