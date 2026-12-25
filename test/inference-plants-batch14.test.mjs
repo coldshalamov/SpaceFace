@@ -189,6 +189,24 @@ test('PL-86: three parked wrecks bring Tolliver; the dock settles it or you lose
   assert.equal(h3.state.world.pl86ParkedWrecked | 0, 0, 'a hostile in flight is not a parked ship');
   h2.inst.destroy();
   h3.inst.destroy();
+
+  // Live entity:killed (id, not targetId) for stationary ships moored near a station and live dock:docked (shipId).
+  const h4 = boot(pl86Itemised, 'sector_ceres_belt');
+  h4.player.team = 0;
+  h4.helpers.spawnEntity({ type: 'station', team: 0, mass: 999, pos: { x: 0, z: 300 }, data: { stationId: 'station_ceres' } });
+  const hostileNearStation = h4.helpers.spawnEntity({ type: 'ship', team: 1, mass: 40, pos: { x: 40, z: 300 }, vel: { x: 0, z: 0 } });
+  h4.bus.emit('entity:killed', { id: hostileNearStation.id, killerId: 1, targetHostileToPlayer: true, pos: hostileNearStation.pos });
+  assert.equal(h4.state.world.pl86ParkedWrecked | 0, 0, 'a hostile near a station never counts');
+  for (let i = 0; i < 3; i++) {
+    const moored = h4.helpers.spawnEntity({ type: 'ship', team: 2, mass: 40, pos: { x: 100 + i * 20, z: 300 }, vel: { x: 0, z: 0 } });
+    h4.bus.emit('entity:killed', { id: moored.id, killerId: 1, targetHostileToPlayer: false, pos: moored.pos });
+  }
+  assert.equal(h4.state.world.pl86ParkedWrecked, 3, 'live id kills of stationary ships near a station count');
+  tick(h4.inst, h4.state, 0.2);
+  assert.equal(h4.bus.find(PL86_ARRIVED_EVENT).length, 1);
+  h4.bus.emit('dock:docked', { shipId: 1, stationId: 'station_ceres' });
+  assert.equal(h4.bus.find(PL86_PAID_EVENT).length, 1, 'live dock:docked shipId settles Tolliver');
+  h4.inst.destroy();
 });
 
 test('PL-87: the kid copies your slingshot, spins out, later lands it — applauded', () => {

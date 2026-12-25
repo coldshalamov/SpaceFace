@@ -2,6 +2,7 @@
 // reading the list. You can settle it at a dock, or you can try to lose him.
 
 import * as lifecycle from '../plantLifecycle.js';
+import { isHostileToPlayer } from '../scannerReadModel.js';
 export const PL86_ARRIVED_EVENT = 'plants:pl86:tolliverArrived';
 export const PL86_PAID_EVENT = 'plants:pl86:paid';
 export const PL86_LOST_EVENT = 'plants:pl86:lostHim';
@@ -12,7 +13,49 @@ export const PL86_TUNING = Object.freeze({
   fineCredits: 900,
   loseRangeWu: 950,
   followDistanceWu: 120,
+  parkedSpeedWu: 4,
+  stationRangeWu: 1200,
 });
+
+function nearStation(pos, state) {
+  if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return false;
+  const maxR = PL86_TUNING.stationRangeWu;
+  const indexed = state.entityIndex && Array.isArray(state.entityIndex.stations) ? state.entityIndex.stations : null;
+  if (indexed) {
+    for (const s of indexed) {
+      if (s && s.alive !== false && s.pos && Math.hypot(pos.x - s.pos.x, pos.z - s.pos.z) <= maxR) return true;
+    }
+  }
+  const activeStations = state.world && state.world.activeSector && Array.isArray(state.world.activeSector.stations)
+    ? state.world.activeSector.stations : null;
+  if (activeStations) {
+    for (const s of activeStations) {
+      if (s && s.pos && Math.hypot(pos.x - s.pos.x, pos.z - s.pos.z) <= maxR) return true;
+    }
+  }
+  const list = Array.isArray(state.entityList) ? state.entityList : [];
+  for (const e of list) {
+    if (e && e.type === 'station' && e.alive !== false && e.pos
+      && Math.hypot(pos.x - e.pos.x, pos.z - e.pos.z) <= maxR) return true;
+  }
+  return false;
+}
+
+function isParkedShip(state, target, payload) {
+  if (payload.parked === true) return true;
+  if (!target) return false;
+  const d = target.data || {};
+  if (d.parked === true || d.parkedNoseIn === true || d.ai?.archetype === 'parked') return true;
+  if (target.type !== 'ship' || target.id === state.playerId) return false;
+  if (payload.targetHostileToPlayer === true) return false;
+  if (d.playerOwned || d.wingman || d.isGate || d.isWormhole || d.disabled || d.derelict) return false;
+  const player = state.entities && state.entities.get(state.playerId);
+  if (isHostileToPlayer(target, player?.team ?? 0, state)) return false;
+  const speed = Math.hypot(Number(target.vel?.x) || 0, Number(target.vel?.z) || 0);
+  if (speed > PL86_TUNING.parkedSpeedWu) return false;
+  const pos = target.pos || payload.pos;
+  return !!(pos && nearStation(pos, state));
+}
 
 export const pl86Itemised = {
   modes: ['flight'],
@@ -29,16 +72,17 @@ export const pl86Itemised = {
       const state = this.state;
       if (!state || this._resolved) return;
       if (!p || p.killerId !== state.playerId) return;
-      const target = p.targetId != null && state.entities && state.entities.get(p.targetId);
-      const parked = (target && target.data && target.data.parked === true) || p.parked === true;
-      if (!parked) return;
+      const targetId = p.id != null ? p.id : p.targetId;
+      const target = targetId != null && state.entities && state.entities.get(targetId);
+      if (!isParkedShip(state, target, p)) return;
       const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
       world.pl86ParkedWrecked = (world.pl86ParkedWrecked | 0) + 1;
     });
     on('dock:docked', (p) => {
       const state = this.state;
       if (!state || !this._active || this._resolved) return;
-      if (!p || (p.entityId != null && p.entityId !== state.playerId)) return;
+      const actorId = p && (p.shipId != null ? p.shipId : p.entityId);
+      if (!p || (actorId != null && actorId !== state.playerId)) return;
       this._resolved = true;
       this._active = false;
       if (this.bus) {
