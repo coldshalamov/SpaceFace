@@ -23,6 +23,7 @@ import {
   SimWorkerHost,
 } from '../src/runtime/simWorkerChannel.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
+import { createSimEventRingBuffer } from '../src/core/simEventRing.js';
 import { observeSimLaneReady } from '../src/core/simLaneLaunchWait.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -283,7 +284,8 @@ test('the real worker advances shared progress only for game work', { timeout: 1
   channel.onMessage(msg => kinds.push(msg.kind));
   const { progressWord } = buildSimInitParts({ sab: true, renderTableCapacity: 8, eventRingCapacity: 1024 });
   const init = { kind: 'init', progressWord, profile: 'production', clockMode: 'worker-local',
-    timeScale: 0, seed: 4242, settings: defaultSettings(), scenarioContract: scenario47a };
+    timeScale: 0, seed: 4242, settings: defaultSettings(), scenarioContract: scenario47a,
+    eventRing: createSimEventRingBuffer() };
   await request(init, 'ready');
   const before = Atomics.load(progressWord, 0);
   await assert.rejects(request(init, 'ready'), /already initialized/);
@@ -528,7 +530,7 @@ test('the lane adopts the title worker, then Retry replaces a buffered failure b
   const result = send({ kind: 'rpc', id: 'same-id', op: 'physicsPrep', args: {} });
   const command = second.delivered.find(m => m.commands?.some(c => c.p?.id === 'same-id'));
   assert.ok(command);
-  const oldReply = createLeanWorkerHarness({ init: { eventRing: { spillOnly: true } }, host: null })
+  const oldReply = createLeanWorkerHarness({ init: { eventRing: createSimEventRingBuffer() }, host: null })
     .publish({ stateTick: 0, commandSequence: command.commandSequence,
       rpcAcks: [{ id: 'same-id', ok: true, result: 'old' }] });
   lateMessage({ data: oldReply });

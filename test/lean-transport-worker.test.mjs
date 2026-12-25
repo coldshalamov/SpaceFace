@@ -12,7 +12,7 @@ import {
   createRenderTable, createRenderTableReader, RENDER_ROW, RENDER_ROW_STRIDE,
 } from '../src/core/renderTable.js';
 import {
-  createSimEventRingBuffer, EVENT_KIND, SimEventRingConsumer, SimEventRingProducer,
+  createSimEventRing, createSimEventRingBuffer, EVENT_KIND, SimEventRingConsumer, SimEventRingProducer,
 } from '../src/core/simEventRing.js';
 import {
   killFactClaimId, LEAN_DURABLE_KIND, LEAN_DURABLE_OPEN_KEYS, LEAN_DURABLE_POST_KEYS, LEAN_DURABLE_PRE_KEYS,
@@ -273,17 +273,27 @@ function syntheticReply() {
   };
 }
 
+/** One turn's ring ends. 'spill' opens the sticky spill first, as a full ring does. */
+function turnRing(mode) {
+  const { producer, consumer } = createSimEventRing({ capacity: 1 << 16 });
+  if (mode === 'spill') producer.writeBusEvent('fill', 0, { blob: 'x'.repeat(1 << 15) });
+  return { producer, consumer };
+}
+
+function drainTurn(mode, producer, consumer) {
+  if (mode !== 'spill') return drainRing(consumer);
+  consumer.acceptSpill(producer.takeSpill());
+  return drainRing(consumer).slice(1);
+}
+
 test('one lean turn carries every spawn, vitals row and event of the reply, in order and losslessly', () => {
   for (const mode of ['ring', 'spill']) {
-    const buffer = mode === 'ring' ? createSimEventRingBuffer({ capacity: 1 << 16, shared: true }) : null;
-    const producer = new SimEventRingProducer(buffer);
-    const consumer = new SimEventRingConsumer(buffer);
+    const { producer, consumer } = turnRing(mode);
     const reply = syntheticReply();
     // Events 0-1 were queued during the first step (tick 10), event 2 during the second (tick 11).
     const stamps = writeLeanTurnRecords(producer, reply, { boundaries: [2, 10, 3, 11], durableSequence: 9 });
     assert.equal(stamps.skippedSpawns, 1, 'a body born and retired in the same turn is not resurrected');
-    if (mode === 'spill') consumer.acceptSpill(producer.takeSpill());
-    const records = drainRing(consumer);
+    const records = drainTurn(mode, producer, consumer);
     assert.equal(records.length, stamps.endSeq - stamps.firstSeq, `${mode}: every record arrives`);
     const items = legacyItems(records);
     assert.deepStrictEqual(items.map((item) => item.k), [
@@ -333,16 +343,13 @@ test('lean birth offsets resolve from the synchronous pack: first-row, respawn, 
   const INFO60 = { v: 2, entityId: 60, occupantGeneration: 6, type: 'asteroid', alive: true };
   for (const mode of ['ring', 'spill']) {
     const run = (reply, durableSequence = 0) => {
-      const buffer = mode === 'ring' ? createSimEventRingBuffer({ capacity: 1 << 16, shared: true }) : null;
-      const producer = new SimEventRingProducer(buffer);
-      const consumer = new SimEventRingConsumer(buffer);
+      const { producer, consumer } = turnRing(mode);
       const scalarsBefore = reply.pack.scalars.slice();
       const kindsBefore = reply.pack.kinds.slice();
       const stamps = writeLeanTurnRecords(producer, reply, { boundaries: [], durableSequence });
       assert.deepStrictEqual(reply.pack.scalars, scalarsBefore, `${mode}: publish never modifies pack scalars`);
       assert.deepStrictEqual(reply.pack.kinds, kindsBefore, `${mode}: publish never modifies pack kinds`);
-      if (mode === 'spill') consumer.acceptSpill(producer.takeSpill());
-      const records = drainRing(consumer);
+      const records = drainTurn(mode, producer, consumer);
       assert.equal(records.length, stamps.endSeq - stamps.firstSeq, `${mode}: every record arrives`);
       return { stamps, items: legacyItems(records) };
     };
@@ -543,37 +550,36 @@ test('the durable message carries lists in order, posts the watermark and time e
 });
 
 test('a command watermark stays behind events across ring spill and before rich durable replies', () => {
-  for (const ring of [createSimEventRingBuffer({ capacity: 1024, shared: true }), null]) {
-    const producer = new SimEventRingProducer(ring);
-    const consumer = new SimEventRingConsumer(ring);
-    const publisher = createLeanTurnPublisher(producer);
-    const base = { lifecycleGeneration: 8, tick: 10, stateTick: 50, simTime: 0.8, commandSequence: 40 };
-    const events = Array.from({ length: 8 }, (_, id) => ({ t: 'flight:hit', p: { id, bytes: 'a'.repeat(124) } }));
-    const turn = publisher.publish({ ...base, inputPublishCount: 2, events }, false);
-    assert.equal(turn.sequence, 0);
-    assert.ok(turn.spill.count > 1, 'a full ring spills events and the watermark together');
-    const domainUpdates = [{ segs: ['gear'], value: new Map([['ids', new Set([1n])], ['flags', new Uint8Array([4])]]) }];
-    const rpcAcks = [{ id: 'dock', ok: false, code: 'BUSY', reason: 'Port is busy' }];
-    const rich = publisher.publish({ ...base, commandSequence: 41, domainUpdates, rpcAcks, inputPublishCount: 3 }, false);
-    assert.equal(rich.sequence, 1);
-    assert.equal(rich.commandSequence, 41);
-    assert.equal(rich.inputPublishCount, 5);
-    const received = structuredClone(rich, { transfer: rich.spill ? [rich.spill.bytes] : [] });
-    assert.deepEqual(received.domainUpdates, domainUpdates);
-    assert.deepEqual(received.rpcAcks, rpcAcks);
-    const early = drainRing(consumer);
-    assert.equal(early.length, events.length + 1 - turn.spill.count, 'later markers wait for the missing spill');
-    if (ring) assert.ok(early.length > 0, 'first events fit');
-    consumer.acceptSpill(structuredClone(turn.spill, { transfer: [turn.spill.bytes] }));
-    if (received.spill) consumer.acceptSpill(received.spill);
-    const records = early.concat(drainRing(consumer));
-    assert.deepEqual(records.slice(0, events.length).map(r => r.payload.id), events.map(ev => ev.p.id));
-    assert.equal(records[events.length].kind, EVENT_KIND.COMMAND_APPLIED);
-    assert.deepEqual(records[events.length].payload, { sequence: 40, lifecycleGeneration: 8, tick: 50 });
-    assert.deepEqual(records.slice(events.length + 1).map(r => r.payload.phase), ['open', 'pre', 'post']);
-    assert.equal(publisher.publish({ ...base, commandSequence: 41 }, false), null);
-    assert.deepEqual(drainRing(consumer), []);
-  }
+  const ring = createSimEventRingBuffer({ capacity: 1024, shared: true });
+  const producer = new SimEventRingProducer(ring);
+  const consumer = new SimEventRingConsumer(ring);
+  const publisher = createLeanTurnPublisher(producer);
+  const base = { lifecycleGeneration: 8, tick: 10, stateTick: 50, simTime: 0.8, commandSequence: 40 };
+  const events = Array.from({ length: 8 }, (_, id) => ({ t: 'flight:hit', p: { id, bytes: 'a'.repeat(124) } }));
+  const turn = publisher.publish({ ...base, inputPublishCount: 2, events }, false);
+  assert.equal(turn.sequence, 0);
+  assert.ok(turn.spill.count > 1, 'a full ring spills events and the watermark together');
+  const domainUpdates = [{ segs: ['gear'], value: new Map([['ids', new Set([1n])], ['flags', new Uint8Array([4])]]) }];
+  const rpcAcks = [{ id: 'dock', ok: false, code: 'BUSY', reason: 'Port is busy' }];
+  const rich = publisher.publish({ ...base, commandSequence: 41, domainUpdates, rpcAcks, inputPublishCount: 3 }, false);
+  assert.equal(rich.sequence, 1);
+  assert.equal(rich.commandSequence, 41);
+  assert.equal(rich.inputPublishCount, 5);
+  const received = structuredClone(rich, { transfer: rich.spill ? [rich.spill.bytes] : [] });
+  assert.deepEqual(received.domainUpdates, domainUpdates);
+  assert.deepEqual(received.rpcAcks, rpcAcks);
+  const early = drainRing(consumer);
+  assert.equal(early.length, events.length + 1 - turn.spill.count, 'later markers wait for the missing spill');
+  assert.ok(early.length > 0, 'first events fit');
+  consumer.acceptSpill(structuredClone(turn.spill, { transfer: [turn.spill.bytes] }));
+  if (received.spill) consumer.acceptSpill(received.spill);
+  const records = early.concat(drainRing(consumer));
+  assert.deepEqual(records.slice(0, events.length).map(r => r.payload.id), events.map(ev => ev.p.id));
+  assert.equal(records[events.length].kind, EVENT_KIND.COMMAND_APPLIED);
+  assert.deepEqual(records[events.length].payload, { sequence: 40, lifecycleGeneration: 8, tick: 50 });
+  assert.deepEqual(records.slice(events.length + 1).map(r => r.payload.phase), ['open', 'pre', 'post']);
+  assert.equal(publisher.publish({ ...base, commandSequence: 41 }, false), null);
+  assert.deepEqual(drainRing(consumer), []);
 });
 
 // ---- the real worker ---------------------------------------------------------------------------
@@ -585,9 +591,8 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
   const worker = await startWorker('lean', { tap: true });
   try {
     const ready = await worker.init({ renderTable: table, eventRing: ring });
-    assert.deepStrictEqual(ready.leanTransport, { enabled: true, ringMode: 'ring', renderTable: true,
-      renderRoster: true, transferRoster: false,
-      initError: null, tableError: null });
+    assert.deepStrictEqual(ready.leanTransport, { enabled: true, renderTable: true,
+      renderRoster: true, initError: null, tableError: null });
     await runScript(worker);
     assert.equal(worker.ticks().length, 0, 'lean never posts a tick reply');
     assert.equal(worker.taps.length, 7, 'one fan-out per turn');
@@ -662,25 +667,6 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
     const shipped = worker.durables().filter((message) => message.clockDiagnostics);
     assert.equal(withLean, shipped.length, 'the lean block is built exactly on the turns that ship it');
     assert.ok(shipped.every((message) => message.clockDiagnostics.lean?.enabled === true));
-  } finally {
-    await worker.shutdown();
-  }
-});
-
-test('lean without shared memory: every record rides the spill on the durable channel', { timeout: 120000 }, async () => {
-  const worker = await startWorker('lean-spill', { tap: true });
-  const consumer = new SimEventRingConsumer(null);
-  try {
-    const ready = await worker.init();
-    assert.equal(ready.leanTransport.enabled, true, 'no descriptor still publishes every turn');
-    assert.equal(ready.leanTransport.ringMode, 'spill');
-    assert.equal(ready.leanTransport.renderTable, false);
-    await worker.turn(BOOT, 0);
-    await worker.turn(FLIGHT, 0);
-    await worker.turn([], 2);
-    for (const message of worker.durables()) if (message.spill) consumer.acceptSpill(message.spill);
-    assertItemsEqual(stripControl(legacyItems(drainRing(consumer))), worker.taps.flatMap(expectedItems), 'spill');
-    assert.equal(worker.ticks().length, 0);
   } finally {
     await worker.shutdown();
   }

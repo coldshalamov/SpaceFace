@@ -23,13 +23,10 @@ import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { adventureTrafficVisualReserveRows } from '../src/runtime/adventureTrafficRecipes.js';
 import {
-  COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter,
-} from '../src/runtime/combatDrawPacket.js';
-import {
-  createRepresentativeCombatActorView, createRepresentativeCombatActorWriter,
-  REPRESENTATIVE_COMBAT_SCOPE, representativeCombatActorRecipe,
+  createRepresentativeCombatActorView, representativeCombatActorRecipe,
 } from '../src/runtime/representativeCombatActors.js';
 import { createScrapClearFlight, SCRAP_FLIGHT_CAP } from '../src/render/scrapClearFlight.js';
+import { createCombatTable } from './helpers/combatTableFeed.mjs';
 import { render, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame, classifyRenderEntity, beginRenderEntityFrame } from '../src/render/renderEntityFrame.js';
@@ -189,18 +186,8 @@ function liveScene(t, onMeshCreated, admit) {
 
 function transferTraffic(entityList) {
   const source = { tick: 10, entityList, entities: new Map(entityList.map(e => [e.id, e])) };
-  const append = createRepresentativeCombatActorWriter();
-  const writer = createCombatDrawPacketWriter(null, { capacity: 32, attachmentCapacity: 0, cueCapacity: 0 });
-  const reader = createCombatDrawPacketReader();
-  assert.ok(writer.write({
-    epoch: 1, schema: COMBAT_DRAW_PACKET_SCHEMA, contentVersion: 1, scope: REPRESENTATIVE_COMBAT_SCOPE,
-    coverageTick: 10, gameplayCommit: 10, physicsCommit: 10, simTime: 10 / 60,
-    timeOrigin: 10000, monotonicMs: 1000 / 6, resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
-  }, columns => ({ rowCount: append(source, columns) })));
-  append.confirmPublication();
-  writer.returnCredit(reader.acceptTransfer(writer.takeTransfer()));
   const actors = createRepresentativeCombatActorView();
-  assert.ok(actors.apply(reader.read()));
+  assert.ok(actors.applyAccepted(createCombatTable().publish(source).combat));
   assert.equal(actors.byId.size, entityList.length);
   return { active: actors.active, epoch: actors.epoch, entities: actors.byId, owns: actors.owns };
 }

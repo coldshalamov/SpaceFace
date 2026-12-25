@@ -14,7 +14,7 @@ test('ordinary game startup uses the worker simulation authority', () => {
   assert.equal('legacy' in flags, false, 'legacy stop-and-wait flag is deleted');
 });
 
-test('an explicit shared-buffer request falls back outside an isolated context', t => {
+test('a realm without cross-origin isolation gets no progress word', t => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
   Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: false });
   t.after(() => {
@@ -22,10 +22,9 @@ test('an explicit shared-buffer request falls back outside an isolated context',
     else delete globalThis.crossOriginIsolated;
   });
 
-  const flags = resolveSimLaneFlags('?simSab=1');
+  const flags = resolveSimLaneFlags('');
   assert.equal(flags.lane, 'worker');
   assert.equal(flags.sab, false);
-  assert.match(flags.warnings.join('\n'), /transfer channel/);
 });
 
 test('an isolated realm shares the lean event ring and one worker progress word', t => {
@@ -39,7 +38,6 @@ test('an isolated realm shares the lean event ring and one worker progress word'
   assert.equal(flags.sab, true, 'an isolated realm arms shared memory by default');
   assert.equal('sabEnvelope' in flags, false,
     'the old reply ring flag is gone');
-  assert.equal(resolveSimLaneFlags('?simSab=0').sab, false, 'simSab=0 still selects the transfer fallback');
 
   const posts = [];
   const lane = createSimLaneRuntime({

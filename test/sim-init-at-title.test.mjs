@@ -15,7 +15,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { writeBootMark } from '../src/core/loadSession.js';
-import { buildSimInitParts, buildSimInitPayload, SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
+import { SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -167,24 +167,6 @@ test('init is built at spawn with no game graph imported and carries promised ce
     'simWorkerChannel imports no game-graph module');
   assert.doesNotMatch(read('src/core/simLaneMain.js'), /takeModelTruthCensusBytes/,
     'the main-side census forward is deleted from the lane');
-});
-
-test('a non-isolated page skips private copies of the shared tables and uses the compact transfer route', () => {
-  const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
-  Object.defineProperty(globalThis, 'crossOriginIsolated', { value: false, configurable: true });
-  try {
-    const parts = buildSimInitParts({ withPoseChannel: false });
-    const init = buildSimInitPayload({ parts, seq: 'hosted' });
-    assert.equal(parts.renderTableDescriptor, null);
-    assert.equal(parts.leanRingBuffer, null);
-    assert.equal(init.renderTable, undefined);
-    assert.equal(init.poseTable, undefined);
-    assert.deepEqual(init.eventRing, { spillOnly: true });
-    assert.equal(init.combatDrawTransport, 'transfer');
-  } finally {
-    if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
-    else delete globalThis.crossOriginIsolated;
-  }
 });
 
 test('a lane on the frame-zero channel adopts the posted init and tables; a post-init settings edit reaches the worker once', async (t) => {

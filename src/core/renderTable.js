@@ -8,14 +8,14 @@
 //
 // This module never touches the DOM or Three.js and imports nothing; both realms load it.
 //
-// Layout (one SharedArrayBuffer, or a plain ArrayBuffer when not cross-origin isolated / in-page):
+// Layout (one SharedArrayBuffer; `shared: false` mints a plain ArrayBuffer for an in-page sim):
 //   Int32 header [magic, version, capacity, slotCount=8, seq, sealedPublish, epoch, rowsOverflowed,
 //                 beamDrops, tetherDrops, projectileDrops, completedSteps]
 //   then slotCount slots, each Float64:
 //     slot header (tick, time, exclusive ring cursor, publication, journal, lifecycle, the last
 //     required durable sequence, and the exact player heartbeat),
 //     `capacity` body rows of RENDER_ROW_STRIDE f64 - see RENDER_ROW. The first sixteen
-//     cells are also the compact, non-shared pose transfer layout. The rest supply
+//     cells are the pose (RENDER_POSE_ROW). The rest supply
 //     flags, scale, vitals, engine state, team and appearance,
 //     then the combat groups, written in the same seqlock window as the poses so a rope, a beam and
 //       a bolt are always drawn from the same tick as the ships they connect:
@@ -41,13 +41,9 @@
 //
 // The live pose roster follows journal order. An incomplete slot is never evidence
 // of death. Unjournaled fixtures retain the insertion order of state.entities.
-//
-// A non-isolated realm uses the same writer and transfers only the populated
-// part of each new slot. When credit skips ticks, the transfer fills the gaps
-// in the same four-tick window the shared reader uses.
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 10;
+export const RENDER_TABLE_VERSION = 11;
 export const RENDER_TABLE_SLOTS = 8;
 const HISTORY_TICKS = 4;
 // Doors open with a few hundred actors. The live overflow handshake grows rows
@@ -220,21 +216,11 @@ const S_RECIPE_LENGTH = S_RECIPE_KEY + 1;
 const S_ACQUISITION_LENGTH = S_RECIPE_LENGTH + 1;
 const S_ACQUISITION_REV = S_ACQUISITION_LENGTH + 1;
 const S_ACQUISITION_SRC = S_ACQUISITION_REV + 1;
-const S_TRANSFER_PREVIOUS = S_ACQUISITION_SRC + 1;
-const S_RATE = S_TRANSFER_PREVIOUS + 1;
+const S_RATE = S_ACQUISITION_SRC + 1;
 const S_DEADLINE_MS = S_RATE + 1;
 const S_BYTES = S_DEADLINE_MS + 1;
 const BLOB_BYTES = 4096;
 const SLOT_HEADER_F64 = S_BYTES + BLOB_BYTES * 2 / 8;
-
-// Shared slots reserve both blobs for random access. Private transfers pack
-// just their live prefixes, each aligned so rows can still copy in one set.
-// A negative link -(next + 1) distinguishes these from fixed-header packets.
-function packedHeaderSize(data, base) {
-  return data[base + S_COMBAT] > 0
-    ? S_BYTES + Math.ceil(data[base + S_RECIPE_LENGTH] / 8) + Math.ceil(data[base + S_ACQUISITION_LENGTH] / 8)
-    : S_BYTES;
-}
 
 const BEAMS_F64 = RENDER_BEAM_CAPACITY * RENDER_BEAM_STRIDE;
 const TETHER_F64 = RENDER_TETHER_CAPACITY * RENDER_TETHER_STRIDE;
@@ -285,7 +271,7 @@ const sabAvailable = () => typeof SharedArrayBuffer === 'function'
  * Returns the descriptor both ends bind: { buffer, capacity, slotCount, shared }.
  */
 export function createRenderTable({
-  capacity = RENDER_TABLE_DEFAULT_CAPACITY, shared = true, transfer = false,
+  capacity = RENDER_TABLE_DEFAULT_CAPACITY, shared = true,
   beamCapacity = RENDER_BEAM_CAPACITY, tetherCapacity = RENDER_TETHER_CAPACITY,
   projectileCapacity = RENDER_PROJECTILE_CAPACITY,
 } = {}) {
@@ -294,8 +280,8 @@ export function createRenderTable({
     if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(`render table ${name} must be a positive integer`);
   }
   const caps = { beamCapacity, tetherCapacity, projectileCapacity };
-  const useShared = !transfer && shared && sabAvailable();
-  const slotCount = transfer ? HISTORY_TICKS : RENDER_TABLE_SLOTS;
+  const useShared = shared && sabAvailable();
+  const slotCount = RENDER_TABLE_SLOTS;
   const bytes = renderTableByteLength(capacity, slotCount, caps);
   const buffer = useShared ? new SharedArrayBuffer(bytes) : new ArrayBuffer(bytes);
   const header = new Int32Array(buffer, 0, HEADER_INTS);
@@ -313,7 +299,7 @@ export function createRenderTable({
   const slots = new Float64Array(buffer, HEADER_BYTES);
   const stride = slotStrideF64(capacity, caps);
   for (let s = 0; s < slotCount; s++) slots[s * stride + S_PUBLISH] = -1; // never written
-  return { buffer, capacity, slotCount, shared: useShared, transfer, beamCapacity, tetherCapacity, projectileCapacity };
+  return { buffer, capacity, slotCount, shared: useShared, beamCapacity, tetherCapacity, projectileCapacity };
 }
 
 /** Bind views over a descriptor or raw buffer; null when the format does not match. */
@@ -408,8 +394,6 @@ export function createRenderTableWriter(descriptor, options = {}) {
   const isDying = typeof options.isDying === 'function' ? options.isDying : defaultIsDying;
   const groupFill = options.groups && typeof options.groups === 'object' ? options.groups : null;
   const actors = options.actors;
-  let pendingTransfer = -1;
-  let lastTransferred = -1;
   const groupViews = [];
   for (let s = 0; s < slotCount; s++) {
     const at = s * stride + SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
@@ -727,11 +711,11 @@ export function createRenderTableWriter(descriptor, options = {}) {
         slots[base + S_ACQUISITION_LENGTH] = acquisition?.acquisitionLength ?? 0;
         slots[base + S_ACQUISITION_REV] = acquisition?.acquisitionRevision ?? 0;
         slots[base + S_ACQUISITION_SRC] = acquisition?.acquisitionSourceGeneration ?? 0;
-        actors.confirmPublication();
+        // A held tick is never read, so its actors stay unowned until a tick publishes.
+        if (!heldTick) actors.confirmPublication();
         combat.published = !heldTick;
       }
       slots[base + S_PUBLISH] = heldTick ? -1 : publish;
-      if (!heldTick && descriptor.transfer) pendingTransfer = base;
       if (dropped > 0) {
         stats.overflowTicks++;
         stats.overflowRows += dropped;
@@ -767,36 +751,6 @@ export function createRenderTableWriter(descriptor, options = {}) {
     return heldTick ? 0 : count;
   }
 
-  function packedSize(base) {
-    return packedHeaderSize(slots, base) + slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE
-      + slots[base + S_BEAM_COUNT] * RENDER_BEAM_STRIDE
-      + slots[base + S_TETHER_COUNT] * RENDER_TETHER_STRIDE
-      + slots[base + S_PROJECTILE_COUNT] * RENDER_PROJECTILE_STRIDE;
-  }
-
-  function packSlot(data, offset, base) {
-    const header = packedHeaderSize(slots, base);
-    const prefix = S_BYTES + (slots[base + S_COMBAT] > 0 ? Math.ceil(slots[base + S_RECIPE_LENGTH] / 8) : 0);
-    data.set(slots.subarray(base, base + prefix), offset);
-    if (header > prefix) {
-      const start = base + S_BYTES + BLOB_BYTES / 8;
-      data.set(slots.subarray(start, start + header - prefix), offset + prefix);
-    }
-    offset += header;
-    const bodies = slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE;
-    const beams = slots[base + S_BEAM_COUNT] * RENDER_BEAM_STRIDE;
-    const tether = slots[base + S_TETHER_COUNT] * RENDER_TETHER_STRIDE;
-    const shots = slots[base + S_PROJECTILE_COUNT] * RENDER_PROJECTILE_STRIDE;
-    data.set(slots.subarray(base + SLOT_HEADER_F64, base + SLOT_HEADER_F64 + bodies), offset);
-    const groups = base + SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
-    offset += bodies;
-    if (beams) data.set(slots.subarray(groups, groups + beams), offset);
-    if (tether) data.set(slots.subarray(groups + table.beamsF64, groups + table.beamsF64 + tether), offset + beams);
-    const start = groups + table.beamsF64 + table.tetherF64;
-    if (shots) data.set(slots.subarray(start, start + shots), offset + beams + tether);
-  }
-
-  const transferBases = new Int32Array(HISTORY_TICKS);
   return {
     writeTick,
     beginTurn() { staging = true; },
@@ -816,36 +770,6 @@ export function createRenderTableWriter(descriptor, options = {}) {
         if (release === prior && slots[base + S_PUBLISH] === q) release = q;
       }
       if (release !== prior) Atomics.store(header, H_NEWEST, release);
-    },
-    takeTransfer(recycled) {
-      if (staging || pendingTransfer < 0) return null;
-      const base = pendingTransfer;
-      const publish = slots[base + S_PUBLISH];
-      // Normal turns send one slot. A burst carries only the missing suffix,
-      // newest first, linked by absolute offsets into the recycled buffer.
-      let count = 0, cells = 0;
-      for (let i = 0; i < HISTORY_TICKS; i++) {
-        const q = (publish - i) & PUBLISH_MASK;
-        const at = (q % slotCount) * stride;
-        if (q === lastTransferred || slots[at + S_PUBLISH] !== q
-            || slots[at + S_EPOCH] !== slots[base + S_EPOCH]) break;
-        transferBases[count++] = at;
-        cells += packedSize(at);
-      }
-      const bytes = cells * 8;
-      const buffer = recycled?.byteLength >= bytes ? recycled : new ArrayBuffer(Math.ceil(bytes / 4096) * 4096);
-      const data = new Float64Array(buffer);
-      let offset = 0;
-      for (let i = 0; i < count; i++) {
-        const at = transferBases[i];
-        packSlot(data, offset, at);
-        const next = offset + packedSize(at);
-        data[offset + S_TRANSFER_PREVIOUS] = next < cells ? -next - 1 : -1;
-        offset = next;
-      }
-      lastTransferred = publish;
-      pendingTransfer = -1;
-      return buffer;
     },
     completeSteps(tick) { Atomics.store(header, H_PUBLISHED, tick); },
     /** A new run (load, restart, sector rebuild): the next tick starts a new epoch. */
@@ -933,28 +857,14 @@ function createSlotCopy() {
 /**
  * Main-thread reader. Every slot it hands out is a private, validated copy (cached by publish, so a
  * frame copies only the ticks that landed since the last frame). Copies never tear after they are
- * returned and stay valid until the same cache entry is reused (8 shared or 4 transferred ticks).
+ * returned and stay valid until the same cache entry is reused (8 ticks).
  * The copies behind the last good latest()/bracket() result are held: a retry that needs their cache
  * entry for a newer publish copies into a spare entry instead, so the "keep the previous result"
  * fallback always has its data, even when the writer laps the ring by exactly 8k ticks.
  * options.afterCopy(slotIndex) is a test seam called between a copy and its seqlock recheck.
  */
 export function createRenderTableReader(descriptor, options = {}) {
-  const transferred = options.transfer === true;
-  const transferCaps = transferred ? resolveGroupCaps(options) : null;
-  const transferGroups = transferCaps ? groupsF64Of(transferCaps) : null;
-  const table = transferred
-    ? {
-      header: new Int32Array(HEADER_INTS), slotCount: HISTORY_TICKS,
-      capacity: Number.isSafeInteger(options.capacity) && options.capacity > 0
-        ? options.capacity : RENDER_TABLE_DEFAULT_CAPACITY,
-      beamCapacity: transferCaps.beamCapacity, tetherCapacity: transferCaps.tetherCapacity,
-      projectileCapacity: transferCaps.projectileCapacity,
-      beamsF64: transferGroups.beams, tetherF64: transferGroups.tether,
-      projectilesF64: transferGroups.projectiles,
-      groupsF64: transferGroups.beams + transferGroups.tether + transferGroups.projectiles,
-    }
-    : bindTable(descriptor);
+  const table = bindTable(descriptor);
   if (!table) throw new TypeError('createRenderTableReader: not a render table');
   const { header, slots, slotCount, stride } = table;
   const afterCopy = typeof options.afterCopy === 'function' ? options.afterCopy : null;
@@ -965,7 +875,6 @@ export function createRenderTableReader(descriptor, options = {}) {
   let sharedIndexKey = '';
   let lastLatest = null;
   let lastLatestPublish = -1;
-  let receivedPublish = -1;
   let prefixReady = null;
   // Floor checks and the journal consumer also call latest(). They must not
   // consume the display's advancement signal or refresh a stale picture.
@@ -1015,25 +924,23 @@ export function createRenderTableReader(descriptor, options = {}) {
     return entry;
   }
 
-  // A fresh shared copy is validated by acquire. Transfers are already private.
+  // A fresh copy is validated by acquire.
   function copySlot(publish) {
     const s = publish % slotCount;
     if (cache[s].valid && cache[s].publish === publish) return COPY_CACHED;
-    if (transferred) return COPY_MISSING;
     const entry = writableCopy(s);
     const base = s * stride;
     if (slots[base + S_PUBLISH] !== publish) { entry.publish = -1; return COPY_MISSING; }
-    readSlot(entry, slots, base, s, publish, false);
+    readSlot(entry, base, s, publish);
     if (afterCopy) afterCopy(s);
     return COPY_FRESH;
   }
 
-  function readSlot(entry, slots, base, s, publish, packed) {
+  function readSlot(entry, base, s, publish) {
     const rowCount = Math.max(0, Math.min(slots[base + S_ROW_COUNT] | 0, table.capacity));
     const n = rowCount * RENDER_ROW_STRIDE;
     if (entry.rows.length < n) entry.rows = new Float64Array(Math.max(n, entry.rows.length * 2));
-    const compact = packed && slots[base + S_TRANSFER_PREVIOUS] < 0;
-    const rowBase = base + (compact ? packedHeaderSize(slots, base) : SLOT_HEADER_F64);
+    const rowBase = base + SLOT_HEADER_F64;
     entry.rows.set(slots.subarray(rowBase, rowBase + n));
     entry.tick = slots[base + S_TICK];
     entry.simTime = slots[base + S_SIM_TIME];
@@ -1058,14 +965,14 @@ export function createRenderTableReader(descriptor, options = {}) {
     for (let k = 0; k < RENDER_PLAYER_FIELDS.length; k++) {
       entry.player[RENDER_PLAYER_FIELDS[k]] = slots[base + S_PLAYER_BASE + k];
     }
-    const groupBase = rowBase + (packed ? rowCount : table.capacity) * RENDER_ROW_STRIDE;
+    const groupBase = rowBase + table.capacity * RENDER_ROW_STRIDE;
     entry.groupOverflow = slots[base + S_GROUP_OVERFLOW] | 0;
     entry.beamCount = Math.max(0, Math.min(slots[base + S_BEAM_COUNT] | 0, table.beamCapacity));
     entry.tetherCount = Math.max(0, Math.min(slots[base + S_TETHER_COUNT] | 0, table.tetherCapacity));
     entry.projectileCount = Math.max(0, Math.min(slots[base + S_PROJECTILE_COUNT] | 0, table.projectileCapacity));
     entry.beams = copyGroup(entry.beams, slots, groupBase, entry.beamCount * RENDER_BEAM_STRIDE);
-    const lineBase = groupBase + (packed ? entry.beamCount * RENDER_BEAM_STRIDE : table.beamsF64);
-    const shotBase = lineBase + (packed ? entry.tetherCount * RENDER_TETHER_STRIDE : table.tetherF64);
+    const lineBase = groupBase + table.beamsF64;
+    const shotBase = lineBase + table.tetherF64;
     entry.tether = copyGroup(entry.tether, slots, lineBase, entry.tetherCount * RENDER_TETHER_STRIDE);
     entry.projectiles = copyGroup(entry.projectiles, slots, shotBase, entry.projectileCount * RENDER_PROJECTILE_STRIDE);
     entry.combat = null;
@@ -1086,8 +993,7 @@ export function createRenderTableReader(descriptor, options = {}) {
       const size = Math.min(BLOB_BYTES, Math.max(0, slots[base + S_ACQUISITION_LENGTH] | 0));
       frame.acquisitionBytes = size ? entry.acquisition.subarray(0, size) : null;
       if (size) {
-        const offset = bytes + (compact ? Math.ceil(length / 8) * 8 : BLOB_BYTES);
-        frame.acquisitionBytes.set(new Uint8Array(slots.buffer, offset, size));
+        frame.acquisitionBytes.set(new Uint8Array(slots.buffer, bytes + BLOB_BYTES, size));
       }
       frame.acquisitionRevision = slots[base + S_ACQUISITION_REV];
       frame.acquisitionSourceGeneration = slots[base + S_ACQUISITION_SRC];
@@ -1099,56 +1005,6 @@ export function createRenderTableReader(descriptor, options = {}) {
     entry.indexOwn = false;
     stats.copies++;
   }
-
-  function validTransfer(data, offset) {
-    const rows = data[offset + S_ROW_COUNT], beams = data[offset + S_BEAM_COUNT];
-    const tether = data[offset + S_TETHER_COUNT], shots = data[offset + S_PROJECTILE_COUNT];
-    if (!validCount(rows, table.capacity) || !validCount(beams, table.beamCapacity)
-        || !validCount(tether, table.tetherCapacity) || !validCount(shots, table.projectileCapacity)) return 0;
-    const link = data[offset + S_TRANSFER_PREVIOUS];
-    if (!Number.isSafeInteger(link)) return 0;
-    if (link < 0 && data[offset + S_COMBAT] > 0
-      && (!validCount(data[offset + S_RECIPE_LENGTH], BLOB_BYTES)
-        || !validCount(data[offset + S_ACQUISITION_LENGTH], BLOB_BYTES))) return 0;
-    const header = link < 0 ? packedHeaderSize(data, offset) : SLOT_HEADER_F64;
-    const end = offset + header + rows * RENDER_ROW_STRIDE + beams * RENDER_BEAM_STRIDE
-      + tether * RENDER_TETHER_STRIDE + shots * RENDER_PROJECTILE_STRIDE;
-    return end <= data.length ? end : 0;
-  }
-
-  function acceptTransfer(buffer) {
-    if (!transferred || !(buffer instanceof ArrayBuffer) || buffer.byteLength % 8) return false;
-    const data = new Float64Array(buffer);
-    const publish = data[S_PUBLISH];
-    if (!Number.isSafeInteger(publish) || publish < 0 || publish > PUBLISH_MASK
-        || (receivedPublish >= 0 && ((publish - receivedPublish) & PUBLISH_MASK) > PUBLISH_MASK / 2)
-        || publish === receivedPublish) return false;
-    // Validate the whole message before recycling any previously accepted copy.
-    let offset = 0, count = 0;
-    do {
-      const end = validTransfer(data, offset);
-      if (!end || count === HISTORY_TICKS || data[offset + S_PUBLISH] !== ((publish - count) & PUBLISH_MASK)) return false;
-      candidates[count++] = offset;
-      const link = data[offset + S_TRANSFER_PREVIOUS];
-      offset = link < 0 ? -link - 1 : link;
-      if (offset !== 0 && offset !== end) return false;
-    } while (offset);
-    for (let i = 0; i < count; i++) {
-      const q = (publish - i) & PUBLISH_MASK;
-      const index = q % slotCount;
-      const entry = writableCopy(index);
-      readSlot(entry, data, candidates[i], index, q, true);
-      entry.valid = true;
-    }
-    receivedPublish = publish;
-    header[H_SEQ] = publish * 2;
-    header[H_NEWEST] = publish;
-    header[H_PUBLISHED] = cache[publish % slotCount].steps;
-    releaseDetached();
-    return true;
-  }
-
-  function validCount(value, maximum) { return Number.isInteger(value) && value >= 0 && value <= maximum; }
 
   /**
    * Collect the readable publishes newest-first (same epoch, strictly falling simTime, never the
@@ -1163,21 +1019,19 @@ export function createRenderTableReader(descriptor, options = {}) {
     for (let k = 0; k < HISTORY_TICKS; k++) {
       const q = (p - k) & PUBLISH_MASK;
       const index = q % slotCount;
-      const entry = transferred ? cache[index] : null;
-      const base = transferred ? 0 : index * stride;
-      if ((entry ? entry.publish : slots[base + S_PUBLISH]) !== q) continue;
-      const e = entry ? entry.epoch : slots[base + S_EPOCH];
-      const l = entry ? entry.lifecycleGeneration : slots[base + S_LIFECYCLE];
-      const t = entry ? entry.simTime : slots[base + S_SIM_TIME];
+      const base = index * stride;
+      if (slots[base + S_PUBLISH] !== q) continue;
+      const e = slots[base + S_EPOCH];
+      const l = slots[base + S_LIFECYCLE];
+      const t = slots[base + S_SIM_TIME];
       if (epoch === null) { epoch = e; life = l; }
       else if (e !== epoch || l !== life || !(t < lastTime)) break;
       // Gate history, interpolation and pose selection together. A delayed
-      // publication never consumes the display cursor, even after a transfer.
+      // publication never consumes the display cursor.
       if (prefixReady) {
-        const combatEpoch = entry ? entry.combat?.epoch : slots[base + S_COMBAT];
-        if (!prefixReady(entry ? entry.requiredDurableSequence : slots[base + S_REQUIRED_DURABLE],
-            entry ? entry.ringSeq : slots[base + S_RING_SEQ], combatEpoch,
-            combatEpoch ? (entry ? entry.combat.outcomeSequence : slots[base + S_OUTCOME]) : 0)) continue;
+        const combatEpoch = slots[base + S_COMBAT];
+        if (!prefixReady(slots[base + S_REQUIRED_DURABLE], slots[base + S_RING_SEQ], combatEpoch,
+            combatEpoch ? slots[base + S_OUTCOME] : 0)) continue;
       }
       candidates[n] = q;
       candidateTimes[n] = t;
@@ -1197,17 +1051,15 @@ export function createRenderTableReader(descriptor, options = {}) {
       const n = collect(Atomics.load(header, H_SEQ));
       if (!n) break;
       for (let i = 0; i < n; i++) {
-        const index = candidates[i] % slotCount;
-        const entry = transferred ? cache[index] : null;
-        const base = index * stride;
+        const base = (candidates[i] % slotCount) * stride;
         const stamp = ticks[i] ??= {};
         stamp.publish = candidates[i];
         stamp.simTime = candidateTimes[i];
-        stamp.tick = entry ? entry.tick : slots[base + S_TICK];
-        stamp.rate = entry ? entry.rate : slots[base + S_RATE];
-        stamp.deadlineMs = entry ? entry.deadlineMs : slots[base + S_DEADLINE_MS];
-        stamp.epoch = entry ? entry.epoch : slots[base + S_EPOCH];
-        stamp.lifecycleGeneration = entry ? entry.lifecycleGeneration : slots[base + S_LIFECYCLE];
+        stamp.tick = slots[base + S_TICK];
+        stamp.rate = slots[base + S_RATE];
+        stamp.deadlineMs = slots[base + S_DEADLINE_MS];
+        stamp.epoch = slots[base + S_EPOCH];
+        stamp.lifecycleGeneration = slots[base + S_LIFECYCLE];
       }
       if (untorn(Atomics.load(header, H_SEQ), candidates[n - 1])) {
         out.count = n;
@@ -1252,7 +1104,7 @@ export function createRenderTableReader(descriptor, options = {}) {
       if (acquire(candidates[i], q, candidateTimes[i], candidateTimes[0])) {
         if (pair) out.previous = i ? cache[candidates[i] % slotCount] : null;
         const slot = cache[q % slotCount];
-        out.advanced = q !== (transferred ? displayedPublish : lastLatestPublish);
+        out.advanced = q !== lastLatestPublish;
         out.slot = slot;
         out.epoch = slot.epoch;
         out.rowsOverflowed = Atomics.load(header, H_OVERFLOWED);
@@ -1435,29 +1287,7 @@ export function createRenderTableReader(descriptor, options = {}) {
   }
 
   return {
-    latest, acceptTransfer, readFrameTicks,
-    /**
-     * Retarget a transfer reader at an expansion candidate's sizes. Only the
-     * lane's tagged candidate path calls this, before the candidate's first
-     * transfer is routed here; the active reader is never resized in place.
-     */
-    setTransferCaps(sizes) {
-      if (!transferred || !sizes) return false;
-      const caps = resolveGroupCaps({
-        beamCapacity: sizes.beams, tetherCapacity: sizes.tether, projectileCapacity: sizes.projectiles,
-      });
-      if (!(Number.isSafeInteger(sizes.rows) && sizes.rows > 0)) return false;
-      const groups = groupsF64Of(caps);
-      table.capacity = sizes.rows;
-      table.beamCapacity = caps.beamCapacity;
-      table.tetherCapacity = caps.tetherCapacity;
-      table.projectileCapacity = caps.projectileCapacity;
-      table.beamsF64 = groups.beams;
-      table.tetherF64 = groups.tether;
-      table.projectilesF64 = groups.projectiles;
-      table.groupsF64 = groups.beams + groups.tether + groups.projectiles;
-      return true;
-    },
+    latest, readFrameTicks,
     setPrefixReady(predicate) { prefixReady = predicate; },
     // Pin both private copies before input, journal reads or an intervening
     // worker publication can recycle them. The fence reuses these at draw.
@@ -1534,7 +1364,6 @@ export function createRenderTableReader(descriptor, options = {}) {
     peekSealedTick() {
       const publish = Atomics.load(header, H_NEWEST);
       const index = publish % slotCount;
-      if (transferred) return cache[index].publish === publish ? cache[index].tick : null;
       const base = index * stride;
       if (slots[base + S_PUBLISH] !== publish) return null;
       const tick = slots[base + S_TICK];

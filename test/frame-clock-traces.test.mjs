@@ -71,7 +71,7 @@ function liveRunner(t, hz, cap = 0, renderPhase = null) {
     }),
   });
   receive({ kind: 'ready', seq: init.seq,
-    leanTransport: { enabled: true, ringMode: 'ring', renderTable: true, renderRoster: true, transferRoster: false } });
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true } });
   const visibility = new EventTarget();
   visibility.visibilityState = 'visible';
   const runner = createPresentationRunner(state, registry, lane.runner, {
@@ -295,58 +295,51 @@ test('boarding blackout keeps time while a screen hold preserves its picture and
   assert.ok(resumed.gameT >= 69 * SIM_DT && resumed.gameT <= 72 * SIM_DT);
 });
 
-for (const transfer of [false, true]) {
-  test(`${transfer ? 'transfer' : 'shared'}: slow display gets adjacent ticks even after a full ring lap`, () => {
-    const table = createRenderTable({ capacity: 1, transfer, shared: !transfer });
-    const reader = createRenderTableReader(transfer ? null : table, { transfer });
-    const writer = createRenderTableWriter(table);
-    const history = {};
-    const ship = { id: 7, alive: true, occupantGeneration: 3, pos: { x: 0, y: 0, z: 0 } };
-    const state = { entities: new Map([[7, ship]]) };
-    let recycled;
-    function step(tick, send) {
-      ship.pos.x = tick * tick / 10;
-      writer.writeTick(state, tick, tick * SIM_DT, origin + tick * interval, null, { stepCount: tick });
-      writer.completeSteps(tick);
-      if (transfer && send) {
-        recycled = writer.takeTransfer(recycled);
-        assert.equal(reader.acceptTransfer(recycled), true);
-      }
+test('a slow display gets adjacent ticks even after a full ring lap', () => {
+  const table = createRenderTable({ capacity: 1 });
+  const reader = createRenderTableReader(table);
+  const writer = createRenderTableWriter(table);
+  const history = {};
+  const ship = { id: 7, alive: true, occupantGeneration: 3, pos: { x: 0, y: 0, z: 0 } };
+  const state = { entities: new Map([[7, ship]]) };
+  function step(tick) {
+    ship.pos.x = tick * tick / 10;
+    writer.writeTick(state, tick, tick * SIM_DT, origin + tick * interval, null, { stepCount: tick });
+    writer.completeSteps(tick);
+  }
+  function sample(tick) {
+    const now = origin + (tick + 0.5) * interval;
+    reader.readFrameTicks(history);
+    assert.equal(history.count, Math.min(tick, 4));
+    for (let i = 0; i < history.count; i++) {
+      assert.equal(history.ticks[i].tick, tick - i);
+      assert.equal(history.ticks[i].deadlineMs, origin + (tick - i) * interval);
     }
-    function sample(tick) {
-      const now = origin + (tick + 0.5) * interval;
-      reader.readFrameTicks(history);
-      assert.equal(history.count, Math.min(tick, 4));
-      for (let i = 0; i < history.count; i++) {
-        assert.equal(history.ticks[i].tick, tick - i);
-        assert.equal(history.ticks[i].deadlineMs, origin + (tick - i) * interval);
-      }
-      reader.latest(); // an intervening journal read must not consume display progress
-      const { snapshot, advanced } = reader.read(now);
-      assert.ok(advanced);
-      assert.equal(reader.completedSteps(), tick);
-      const pair = reader.bracket((tick - 0.5) * SIM_DT);
-      assert.equal(pair.slotA.tick, tick - 1);
-      assert.equal(pair.slotB.tick, tick);
-      assert.ok(Math.abs(pair.alpha - 0.5) < 1e-9);
-      const pose = sampleRenderPose(reader, pair, 7, 3, {});
-      assert.ok(Math.abs(pose.x - ((tick - 1) ** 2 + tick ** 2) / 20) < 1e-8);
-      return pair;
-    }
-    step(1, true);
-    step(2, true);
-    const held = sample(2);
-    for (let i = 3; i <= 16; i++) step(i, i === 16);
-    reader.latest();
-    assert.equal(held.slotA.tick, 1);
-    assert.equal(held.slotB.tick, 2);
-    sample(16);
-    step(17, true);
-    step(18, true);
-    sample(18);
-    writer.reset();
-    step(19, true);
-    const { snapshot } = reader.read(1000);
-    assert.equal(reader.bracket(0).slotA, snapshot, 'no cross-epoch interpolation');
-  });
-}
+    reader.latest(); // an intervening journal read must not consume display progress
+    const { snapshot, advanced } = reader.read(now);
+    assert.ok(advanced);
+    assert.equal(reader.completedSteps(), tick);
+    const pair = reader.bracket((tick - 0.5) * SIM_DT);
+    assert.equal(pair.slotA.tick, tick - 1);
+    assert.equal(pair.slotB.tick, tick);
+    assert.ok(Math.abs(pair.alpha - 0.5) < 1e-9);
+    const pose = sampleRenderPose(reader, pair, 7, 3, {});
+    assert.ok(Math.abs(pose.x - ((tick - 1) ** 2 + tick ** 2) / 20) < 1e-8);
+    return pair;
+  }
+  step(1);
+  step(2);
+  const held = sample(2);
+  for (let i = 3; i <= 16; i++) step(i);
+  reader.latest();
+  assert.equal(held.slotA.tick, 1);
+  assert.equal(held.slotB.tick, 2);
+  sample(16);
+  step(17);
+  step(18);
+  sample(18);
+  writer.reset();
+  step(19);
+  const { snapshot } = reader.read(1000);
+  assert.equal(reader.bracket(0).slotA, snapshot, 'no cross-epoch interpolation');
+});

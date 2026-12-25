@@ -207,12 +207,12 @@ Pause, suspension, loading, and time effects change the clock through explicit l
 Presentation heartbeats provide diagnostics and can recover reply credit. The worker continues
 stepping through a missing heartbeat and limits catch-up work per turn.
 
-The completed step publishes motion and pilot vitals through [simPoseTable.js](src/core/simPoseTable.js).
-The writer walks the journal's live entity roster. A shared table publishes only after writing the
-complete bank. The transferable path uses a separate port and keeps only the newest pending table.
-Spawn, retirement, and durable events still travel through the ordered reply path. In live flight,
-the lane sends current controls before it decodes and applies deferred replies. The renderer applies
-the latest table to matching body lives and samples its interpolation history for the draw.
+The completed step publishes motion, pilot vitals and the committed combat picture into one shared
+slot of [renderTable.js](src/core/renderTable.js). The writer walks the journal's live entity roster
+and a slot publishes only after it is complete. Spawn, retirement, and durable events travel in order
+through the [event ring](src/core/simEventRing.js), which posts a spill batch when it is full. In live
+flight, the lane sends current controls before it decodes and applies deferred replies. The renderer
+applies the latest table to matching body lives and samples its interpolation history for the draw.
 
 The in-process fallback advances the simulation from the animation frame.
 ```
@@ -611,7 +611,7 @@ export default {
 ### 4.2 Registry & wiring
 The browser runs the simulation in `src/core/wholeSimBrowserWorker.js`. The page uses
 `src/runtime/presentationRegistry.js` and sends commands through `src/core/simLaneMain.js`.
-Shared memory and transferable buffers serve the same simulation. Worker creation failures
+The page needs shared memory to boot. Worker creation failures
 reach Retry. Synchronous test hosts use `scripts/test-kit/headlessLoop.mjs`.
 
 - `registry.init()` → init each registered system from the manifest order.

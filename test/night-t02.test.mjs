@@ -128,12 +128,14 @@ test('T02 hot records encode in place byte-identically to the spill encode, unkn
   assert.equal(pdiag.spilledTotal, 0);
   assert.equal(ring.producer.hasSpill(), false);
 
-  // Spill-only side: the same encodes through takeSpill. Bytes must match the ring records.
-  const spillProducer = new SimEventRingProducer(null);
+  // Spill side: the same encodes through takeSpill. Bytes must match the ring records. An
+  // oversized first record opens the sticky spill and takes seq -1, so the six number like the ring's.
+  const spillProducer = new SimEventRingProducer(createSimEventRingBuffer({ capacity: 256, initialSeq: 0xffffffff }));
+  spillProducer.writeBusEvent('fill', 0, { blob: 'x'.repeat(300) });
   for (const emit of emits) emit(spillProducer);
   const batch = spillProducer.takeSpill();
-  assert.equal(batch.count, 6);
-  const spillBytes = splitSpillRecords(batch.bytes);
+  assert.equal(batch.count, 7);
+  const spillBytes = splitSpillRecords(batch.bytes).slice(1);
   assert.equal(spillBytes.length, 6);
   for (let i = 0; i < 6; i++) {
     assert.deepEqual(ringBytes[i], spillBytes[i], `record ${i} ring bytes identical to spill bytes`);

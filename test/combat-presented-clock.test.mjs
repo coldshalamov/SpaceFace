@@ -1,17 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  COMBAT_DRAW_PACKET_SCHEMA, COMBAT_DRAW_ROW,
-  createCombatDrawPacketWriter,
-} from '../src/runtime/combatDrawPacket.js';
+import { COMBAT_DRAW_ROW } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { createCombatLineAcquisitionWriter } from '../src/runtime/combatLineFrames.js';
-import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
 import { createRepresentativeCombatActorWriter, createRepresentativeCombatActorView,
   REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
 import { makeRescueCastSpecs } from '../src/onboarding/rescueOpening.js';
-import { feedCombatTable } from './helpers/combatTableFeed.mjs';
+import { acceptCombatSlot, createCombatTable } from './helpers/combatTableFeed.mjs';
 
 function harness() {
   const bolt = (id, ownerId) => ({
@@ -20,28 +16,18 @@ function harness() {
   });
   const mine = bolt(24, 2);
   const theirs = bolt(25, 7);
-  const state = { tick: 10, entityIndex: { ready: true, projectiles: [mine, theirs] } };
-  const writer = createCombatDrawPacketWriter(null, { capacity: 4 });
-  const fill = createProjectileDrawWriter();
+  const state = { tick: 10, playerId: 2, entityIndex: { ready: true, projectiles: [mine, theirs] } };
+  const table = createCombatTable();
   const view = createCommittedCombatFrameView();
-  const reader = view.createReader(() => 2, () => 0);
   // Frozen steps advance the tick counter but not sim time, so the two are not 60:1.
   const TICK_OFFSET = 4000;
   function commit(tick) {
     state.tick = TICK_OFFSET + tick;
     mine.pos.x = theirs.pos.x = tick - 10;
-    assert.ok(writer.write({
-      schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1,
-      scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2, lifecycleGeneration: 0,
-      adventureSceneRevision: 0,
-      coverageTick: state.tick, gameplayCommit: state.tick, physicsCommit: state.tick, simTime: tick / 60,
-      timeOrigin: 10000, monotonicMs: tick * 1000 / 60,
-      resolvedInputSequence: tick, outcomeSequence: tick, playerId: 2,
-    }, columns => fill(state, columns)));
-    assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
-    const accepted = reader.read();
-    assert.equal(view.applyAccepted(accepted, 2), true);
-    feedCombatTable(view, accepted);
+    const slot = table.publish(state, {
+      admissionGeneration: 2, simTime: tick / 60, monotonicMs: tick * 1000 / 60,
+    });
+    assert.equal(acceptCombatSlot(view, slot, 2), true);
   }
   const x = (id) => view.projectiles.entities.find(entity => entity.id === id)?.pos.x;
   return { view, commit, x, TICK_OFFSET };
@@ -160,25 +146,14 @@ test('acquisition follows the presented clock across later receipts until their 
       [b.id, { id: b.id, alive: true, occupantGeneration: b.occupantGeneration }],
     ]),
   };
-  const writer = createCombatDrawPacketWriter(null, { capacity: 1, attachmentCapacity: 0, cueCapacity: 0 });
-  const fillAcquisition = createCombatLineAcquisitionWriter();
+  const table = createCombatTable({ acquisition: createCombatLineAcquisitionWriter() });
   const view = createCommittedCombatFrameView();
-  const reader = view.createReader(() => 9, () => 0);
   const commit = (tick, nextReceipt) => {
     state.tick = tick;
     state.simTime = tick / 60;
     state.masslineAcquisition = nextReceipt;
-    assert.ok(writer.write({
-      schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1,
-      scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 9, lifecycleGeneration: 0,
-      adventureSceneRevision: 0,
-      coverageTick: tick, gameplayCommit: tick, physicsCommit: tick, simTime: state.simTime,
-      timeOrigin: 1, monotonicMs: 1,
-      resolvedInputSequence: tick, outcomeSequence: tick, playerId: state.playerId,
-    }, columns => ({ rowCount: 0, ...fillAcquisition(state, columns) })));
-    assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
-    const accepted = reader.read();
-    assert.equal(view.applyAccepted(accepted, 9), true);
+    const slot = table.publish(state, { admissionGeneration: 9, timeOrigin: 1, monotonicMs: 1 });
+    assert.equal(acceptCombatSlot(view, slot, 9), true);
   };
   commit(10, receipt('acq-a', 10, a));
   assert.equal(view.presentOnClock(10 / 60), true);

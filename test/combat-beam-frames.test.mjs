@@ -2,27 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
-import { createCombatBeamDrawView, fillCombatBeamRows } from '../src/runtime/combatBeamFrames.js';
-import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
-import { tableSlotFromFrame } from './helpers/combatTableFeed.mjs';
+import { createCombatBeamDrawView } from '../src/runtime/combatBeamFrames.js';
+import { createCombatTable } from './helpers/combatTableFeed.mjs';
 
 test('the committed beam moves and cools without compatibility updates, preserving its exact life and clipped endpoint', () => {
   const nativeBeam = { ownerId: 4, sourceLife: 11, beamBurst: 6, weaponId: 'wpn_beam_laser_m', beamKey: '4:0',
     from: { x: 8, z: 10 }, to: { x: 27, z: 10 } };
   const state = { combat: { beams: [nativeBeam] } };
-  const writer = createCombatDrawPacketWriter();
-  const reader = createCombatDrawPacketReader();
+  const table = createCombatTable();
   const view = createCombatBeamDrawView();
   const pool = new PersistentCombatBeamPool(THREE, { maxBeams: 2 });
   const publish = (tick) => {
-    const coverage = { epoch: 1, schema: COMBAT_DRAW_PACKET_SCHEMA, contentVersion: 1, scope: 2,
-      coverageTick: tick, gameplayCommit: tick, physicsCommit: tick, simTime: tick / 60,
-      timeOrigin: 1, monotonicMs: tick * 1000 / 60, resolvedInputSequence: 0,
-      outcomeSequence: 0, playerId: 4, admissionGeneration: 1 };
-    assert(writer.write(coverage, columns => ({ rowCount: 0, beamCount: fillCombatBeamRows(state, columns) })));
-    writer.returnCredit(reader.acceptTransfer(writer.takeTransfer()));
-    const frame = reader.read();
-    assert(view.applyTable(tableSlotFromFrame(frame)));
+    state.tick = tick;
+    assert(view.applyTable(table.publish(state)));
     pool.applyCombatFrame({ active: true, epoch: view.epoch, sequence: view.sequence,
       tick: view.tick, beams: view.beams }, tick / 60, () => ({ sizeMul: 1 }));
   };

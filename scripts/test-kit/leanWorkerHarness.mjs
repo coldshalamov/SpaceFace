@@ -22,7 +22,6 @@ function errorText(error) {
 export function createLeanWorkerHarness({ init, host }) {
   let writer = null;
   let producer = null;
-  let ringMode = null;
   let initError = null;
   let tableError = null;
 
@@ -33,22 +32,17 @@ export function createLeanWorkerHarness({ init, host }) {
       tableError = errorText(error);
     }
   }
-  const ring = init?.eventRing;
-  if (ring) {
-    // A shared buffer is the ring; { spillOnly: true } carries every record on the durable message.
-    const spillOnly = ring === true || ring.spillOnly === true;
-    const buffer = spillOnly ? null : (ring.buffer ?? ring);
+  if (init?.eventRing) {
     try {
-      producer = new SimEventRingProducer(buffer);
-      ringMode = buffer ? 'ring' : 'spill';
+      producer = new SimEventRingProducer(init.eventRing);
     } catch (error) {
       initError = errorText(error);
     }
   }
 
   const ready = {
-    enabled: producer !== null, ringMode, renderTable: writer !== null,
-    renderRoster: writer !== null, transferRoster: false, initError, tableError,
+    enabled: producer !== null, renderTable: writer !== null,
+    renderRoster: writer !== null, initError, tableError,
   };
   const publisher = producer ? createLeanTurnPublisher(producer) : null;
 

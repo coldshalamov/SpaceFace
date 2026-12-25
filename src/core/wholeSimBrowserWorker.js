@@ -21,8 +21,7 @@ import { FlightStepClock } from './flightPacing.js';
 import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
 import { installModelTruthCensusBytes } from '../data/modelTruth.js';
-import { createPoseTableWriter } from './simPoseTable.js';
-import { createRenderTable, createRenderTableWriter } from './renderTable.js';
+import { createRenderTableWriter } from './renderTable.js';
 import { needsRoomPose } from './entityQuery.js';
 import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer, MAX_UNREAD_EVENT_RECORDS } from './simEventRing.js';
@@ -38,8 +37,6 @@ import {
   isRequiredCombatOutcome,
 } from '../runtime/requiredCombatOutcomes.js';
 import { fillCombatBeamRows } from '../runtime/combatBeamFrames.js';
-// Transfer fallback only. Shared workers publish the roster in the render table.
-let poseWriter = null;
 let posePort = null;
 
 function closePosePort(port) {
@@ -57,56 +54,9 @@ function answerLanePing(msg, port) {
   catch { /* a dead port answers nothing; the supervisor owns the stall */ }
 }
 
-let poseTransferSequence = 0;
-let poseTransferInFlight = 0;
-let poseTransferInFlightStep = 0;
-let poseTransferRetry = null;
-let poseTransferPostFailures = 0;
-let poseTransferAckTimeouts = 0;
-let recycledRoster = null;
-let transferRoster = false;
-// Bounded ack budget (~0.5 s at 60 Hz), mirroring the outcome-credit retry
-// precedent below: a successfully posted transfer whose ack never returns
-// must not freeze poses for the worker's life.
-const POSE_TRANSFER_ACK_STEP_BUDGET = 30;
-function postPoseTableTransfer() {
-  if (!poseWriter || poseWriter.shared || localClock.stopped) return;
-  if (poseTransferInFlight) {
-    if (localClock.stepCount - poseTransferInFlightStep < POSE_TRANSFER_ACK_STEP_BUDGET) return;
-    // The ack is lost: abandon the transferred buffer and fall through to
-    // repost the newest pending suffix under a fresh sequence. The stale
-    // ack, if it ever arrives, no longer matches the new flight.
-    poseTransferInFlight = 0;
-    poseTransferInFlightStep = 0;
-    poseTransferAckTimeouts++;
-  }
-  const buffer = poseWriter.takeTransfer(recycledRoster) ?? poseTransferRetry;
-  if (!buffer) return;
-  recycledRoster = null;
-  const sequence = ++poseTransferSequence;
-  try {
-    (posePort || self).postMessage({ kind: 'poseTable', sequence, buffer }, [buffer]);
-    poseTransferInFlight = sequence;
-    poseTransferInFlightStep = localClock.stepCount;
-    poseTransferRetry = null;
-  } catch {
-    poseTransferPostFailures++;
-    poseTransferRetry = buffer.byteLength ? buffer : null;
-    if (poseTransferRetry) scheduleWireRetry();
-  }
-}
-
-function releasePoseTableTransfer(msg) {
-  if (msg.kind !== 'poseTableAck' || msg.sequence !== poseTransferInFlight) return;
-  poseTransferInFlight = 0;
-  poseTransferInFlightStep = 0;
-  if (transferRoster && msg.buffer instanceof ArrayBuffer) recycledRoster = msg.buffer;
-  postPoseTableTransfer();
-}
-
-// Clocked flight always publishes ordered records. Shared memory and a
-// transferable spill carry the same sequence. Durable
-// effects travel beside it. Pose publication never waits for a reply.
+// Clocked flight always publishes ordered records. The shared event ring and the
+// spill batch posted when it is full carry one sequence. Durable effects travel
+// beside it. Poses go in the render table and never wait for a reply.
 let renderTableWriter = null;
 let renderTableLifecycle = -1;
 // Expansion handshake: on essential overflow the active writer holds the last
@@ -143,8 +93,8 @@ function dropExpansionPost(msg) {
   if (msg.kind === 'renderTableExpansionCandidate'
     && renderTableCandidate?.generation === msg.generation) {
     // The ack exhausted its bounded retries: clear the flag so the next
-    // candidate publish re-posts it. The lane gates activation and transfer
-    // routing on that ack, so a stuck true orphans a healthy candidate.
+    // candidate publish re-posts it. The lane gates activation on that ack, so a
+    // stuck true orphans a healthy candidate.
     renderTableCandidate.acked = false;
   }
 }
@@ -221,13 +171,8 @@ function acceptRenderTableExpansion(msg) {
   }
   const generation = expansionPending.generation;
   try {
-    const descriptor = msg.descriptor ?? createRenderTable({
-      transfer: true, capacity: msg.needed.rows, beamCapacity: msg.needed.beams,
-      tetherCapacity: msg.needed.tether, projectileCapacity: msg.needed.projectiles,
-    });
-    const writer = createRenderTableWriter(descriptor, renderTableWriterOptions);
+    const writer = createRenderTableWriter(msg.descriptor, renderTableWriterOptions);
     renderTableCandidate = { generation, writer, need: expansionPending.need, acked: false };
-    if (transferRoster) poseWriter = writer;
   } catch (error) {
     expansionStats.failures++;
     expansionFailedNeed = expansionPending.need;
@@ -270,7 +215,6 @@ function activateRenderTableExpansion(msg) {
   expansionPending = null;
   expansionFailedNeed = null;
   expansionStats.activations++;
-  if (transferRoster) poseWriter = renderTableWriter;
 }
 
 function abandonRenderTableCandidate() {
@@ -282,13 +226,11 @@ function abandonRenderTableCandidate() {
   expansionLastAbandonedGeneration = generation;
   renderTableCandidate = null;
   expansionPending = null;
-  if (transferRoster) poseWriter = renderTableWriter;
   postExpansionMessage({ kind: 'renderTableExpansionFailed', generation, ...expansionTag() });
 }
 
 const lean = {
   publisher: null,
-  ringMode: null,
   initError: null,
   tableError: null,
   journalEnd: 0,
@@ -308,16 +250,7 @@ function renderTableArchetypeOf(state, e) {
 
 function publishRenderRoster(state, journal, restore = null, combat = null) {
   if (localClock.stopped || !state || !journal || typeof journal.getActiveGeneration !== 'function') return;
-  if (!renderTableWriter) {
-    // An offline non-combat client can request the old pose-only port.
-    poseWriter?.write(state, journal, {
-      lifecycleGeneration: localClock.lifecycleGeneration,
-      appliedCommandSequence: localClock.appliedCommandSequence,
-      steps: localClock.stepCount, replySequence: localClock.replySequence,
-      retained: 0,
-    });
-    return;
-  }
+  if (!renderTableWriter) return;
   if (renderTableLifecycle !== localClock.lifecycleGeneration) {
     renderTableWriter.reset();
     renderTableLifecycle = localClock.lifecycleGeneration;
@@ -388,7 +321,6 @@ function configureLeanTransport(msg) {
   expansionLastHeldSeen = 0;
   renderTableLifecycle = localClock.lifecycleGeneration;
   lean.publisher = null;
-  lean.ringMode = null;
   lean.initError = null;
   lean.tableError = null;
   lean.journalEnd = 0;
@@ -397,10 +329,9 @@ function configureLeanTransport(msg) {
   localClock.requiredDurableSequence = 0;
   localClock.ringSeq = 0;
   lastFlightPublication = -1;
-  transferRoster = localClock.enabled && !msg.renderTable && !!combatDrawTransport;
-  if (localClock.enabled && (msg.renderTable || transferRoster)) {
+  // A host asking for combat frames must bring the table they are written in.
+  if (localClock.enabled && (msg.renderTable || combatDrawTransport)) {
     try {
-      const table = msg.renderTable ?? createRenderTable({ transfer: true });
       renderTableWriterOptions = {
         actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition, vitals: simulation.host.tableVitals,
         include: needsRoomPose, archetypeOf: renderTableArchetypeOf,
@@ -408,19 +339,15 @@ function configureLeanTransport(msg) {
         // seqlock window, as the poses they connect (the committed frame's own fillers).
         groups: { beams: fillCombatBeamRows, tether: fillCommittedLine, projectiles: createProjectileDrawWriter() },
       };
-      renderTableWriter = createRenderTableWriter(table, renderTableWriterOptions);
+      renderTableWriter = createRenderTableWriter(msg.renderTable, renderTableWriterOptions);
     } catch (error) {
       lean.tableError = error?.message || String(error);
       if (combatDrawTransport) throw error;
     }
   }
   if (localClock.enabled) {
-    // A non-isolated browser needs no descriptor or special reply handler.
-    const ring = msg.eventRing;
-    const buffer = !ring || ring === true || ring.spillOnly === true ? null : (ring.buffer ?? ring);
     try {
-      lean.publisher = createLeanTurnPublisher(new SimEventRingProducer(buffer));
-      lean.ringMode = buffer ? 'ring' : 'spill';
+      lean.publisher = createLeanTurnPublisher(new SimEventRingProducer(msg.eventRing));
     } catch (error) {
       localClock.enabled = false;
       lean.initError = error?.message || String(error);
@@ -428,8 +355,8 @@ function configureLeanTransport(msg) {
     }
   }
   return {
-    enabled: !!lean.publisher, ringMode: lean.ringMode, renderTable: renderTableWriter !== null,
-    renderRoster: renderTableWriter !== null, transferRoster,
+    enabled: !!lean.publisher, renderTable: renderTableWriter !== null,
+    renderRoster: renderTableWriter !== null,
     initError: lean.initError, tableError: lean.tableError,
   };
 }
@@ -437,7 +364,6 @@ function configureLeanTransport(msg) {
 function leanDiagnostics() {
   return {
     enabled: !!lean.publisher,
-    ringMode: lean.ringMode,
     ...lean.publisher?.stats,
     durablePosts: lean.durablePosts,
     journalEnd: lean.journalEnd,
@@ -473,7 +399,6 @@ function publishLeanTurn(reply, detail) {
     });
   }
   renderTableWriter?.sealTurn(lean.publisher.stats.durableSequence, lean.publisher.producer.seq);
-  postPoseTableTransfer();
   if (Number.isSafeInteger(reply.journalEnd) && reply.journalEnd > lean.journalEnd) lean.journalEnd = reply.journalEnd;
   // Ring and spill are a single sequence. Post the whole final turn
   // before the fatal error, so even exhaustion cannot split a kill claim.
@@ -501,7 +426,8 @@ function publishLeanTurn(reply, detail) {
   }
 }
 
-let combatDrawTransport = null;
+// True when the host asked for committed combat frames in the render table.
+let combatDrawTransport = false;
 let lastFlightPublication = -1;
 let combatSequence = 0;
 let combatDrawLifecycle = -1;
@@ -531,7 +457,6 @@ function scheduleWireRetry() {
     wireRetry = null;
     if (localClock.stopped) return;
     wireRetryDelay = Math.min(wireRetryDelay * 2, 250);
-    if (poseTransferRetry) postPoseTableTransfer();
     if (retryOutcomePost) postRequiredCombatOutcomes();
     if (retryInputReceiptPost) postFlightActionReceipts();
     if (pendingContinuePicture?.ringSeq != null) postContinuePicture();
@@ -699,7 +624,6 @@ function publishRestorePicture(state, identity, journal) {
   if (renderTableWriter && !Number.isSafeInteger(receipt.tablePublish)) {
     throw new Error('Continue roster publication rejected');
   }
-  postPoseTableTransfer();
   const ilexArkMotionFrame = simulation.host.registry.get('ilexArk')?.readRestoredCarrierVaultMotionFrame();
   // The held picture can reach the renderer before the compatibility vitals reply.
   if (ilexArkMotionFrame) receipt.ilexArkMotionFrame = ilexArkMotionFrame;
@@ -743,7 +667,7 @@ function createWorkerSimulation() {
     onRestorePicture: publishRestorePicture,
     onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),
     onFlightOutcome: captureRequiredCombatOutcome,
-    poseTableOwnsTransforms: () => (renderTableWriter !== null || poseWriter !== null) && !localClock.stopped,
+    poseTableOwnsTransforms: () => renderTableWriter !== null && !localClock.stopped,
   });
 }
 
@@ -1267,8 +1191,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     continueAdmission: continueAdmissionDisposition,
     requiredOutcomes: combatDrawTransport ? { ...requiredOutcomes.getStats(),
       posted: postedOutcomeSequence, postFailures: outcomePostFailures } : null,
-    poseTransferPostFailures,
-    poseTransferAckTimeouts,
     heartbeatAgeMs: localHeartbeatAgeMs(now, localWallNowMs()),
     heartbeatProductionGapMs: localClock.lastHeartbeatProductionGapMs || 0,
     heartbeatProcessingLagMs: localClock.lastHeartbeatProcessingLagMs || 0,
@@ -1334,9 +1256,6 @@ function retireWorkerRuntime() {
   wireRetry = null;
   if (outcomeCreditRetry !== null) clearTimeout(outcomeCreditRetry);
   outcomeCreditRetry = null;
-  poseTransferRetry = null;
-  poseTransferInFlight = 0;
-  poseTransferInFlightStep = 0;
   retryOutcomePost = false;
   retryInputReceiptPost = false;
   pendingContinuePicture = null;
@@ -1597,9 +1516,7 @@ async function dispatchDirective(msg) {
         msg.savePort = pendingSavePort;
         pendingSavePort = undefined;
       }
-      combatDrawTransport = msg.clockMode === 'worker-local'
-        && ['shared', 'transfer'].includes(msg.combatDrawTransport)
-        ? msg.combatDrawTransport : null;
+      combatDrawTransport = msg.clockMode === 'worker-local' && !!msg.combatDrawTransport;
       workerIncarnation = msg.incarnation ?? null;
       workerAttemptId = msg.attemptId ?? msg.seq ?? null;
       acceptDrawAdmission(msg);
@@ -1611,11 +1528,6 @@ async function dispatchDirective(msg) {
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
       localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
       const leanTransport = configureLeanTransport(msg);
-      poseWriter = transferRoster ? renderTableWriter
-        : localClock.enabled && !renderTableWriter ? createPoseTableWriter(msg.poseTable || null) : null;
-      recycledRoster = poseTransferRetry = null;
-      poseTransferInFlight = 0;
-      poseTransferInFlightStep = 0;
       if (msg.posePort) {
         posePort = msg.posePort;
         posePort.onmessage = (event) => {
@@ -1624,7 +1536,6 @@ async function dispatchDirective(msg) {
           else if (event?.data?.kind === 'renderTableExpansionReady') acceptRenderTableExpansion(event.data);
           else if (event?.data?.kind === 'renderTableExpansionFailed') failRenderTableExpansion(event.data);
           else if (event?.data?.kind === 'renderTableExpansionActivated') activateRenderTableExpansion(event.data);
-          else if (event?.data) releasePoseTableTransfer(event.data);
         };
       }
       localClock.stopped = false;
@@ -1708,14 +1619,6 @@ self.onmessage = (event) => {
   }
   if (msg.kind === 'lanePing') {
     answerLanePing(msg, self);
-    return;
-  }
-  if (msg.kind === 'eventJournalRead') {
-    lean.publisher?.producer.noteTransferRead(msg.nextSeq);
-    return;
-  }
-  if (msg.kind === 'poseTableAck') {
-    releasePoseTableTransfer(msg);
     return;
   }
   if (msg.kind === 'requiredOutcomeAck') {

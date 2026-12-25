@@ -137,8 +137,8 @@ test('split at the missing spill on a command turn: the prefix is not minted as 
 });
 
 test('a held open marker waits across drains on its first classification, then applies once', () => {
-  // Spill-only producer: every record rides the spill; the durable message is delivered after it.
-  const rig = makeRig(null);
+  // The open marker is at the head of the ring; its durable message is delivered after it.
+  const rig = makeRig(createSimEventRingBuffer({ capacity: 1024, shared: true }));
   const turn = publishDurableTurn(rig);
   rig.transport.receiveDurable({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: turn.spill });
   rig.transport.drain(Infinity);
@@ -153,7 +153,7 @@ test('a held open marker waits across drains on its first classification, then a
 });
 
 test('a canceled (already applied) durable turn still closes once when the consumer runs dry', () => {
-  const rig = makeRig(null);
+  const rig = makeRig(createSimEventRingBuffer({ capacity: 1024, shared: true }));
   const turn = publishDurableTurn(rig);
   rig.transport.receiveDurable({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: turn.spill });
   rig.transport.receiveDurable({ ...turn.durable });

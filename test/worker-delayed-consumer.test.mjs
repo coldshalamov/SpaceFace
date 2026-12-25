@@ -124,7 +124,7 @@ function poseEntities(count) {
 async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   journalLimit = workerImports.MAX_UNREAD_EVENT_RECORDS, holdReplies = false,
   stepCostMs = 0, wakeDelays = [], onWake, eventRingCapacity, renderTableCapacity, publishPoses = false,
-  poseBodies = 0, allocateRenderExpansion, transferMode = false, holdExpansionKinds = null,
+  poseBodies = 0, allocateRenderExpansion, holdExpansionKinds = null,
   eventFor = id => ({ t: 'fixture:one-shot', p: { id } }) } = {}) {
   let poseHost = null;
   let now = 1000;
@@ -152,9 +152,6 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   const state = createGameState(4242);
   const bus = createBus();
   const parts = buildSimInitParts({ eventRingCapacity, renderTableCapacity });
-  // Non-cross-origin-isolated deployment: no shared descriptor crosses, so the
-  // worker builds its own transfer table and poses ride transfers.
-  if (transferMode) parts.renderTableDescriptor = null;
   const heldExpansion = [];
   let expansionPostFailures = 0;
   let expansionFailureKind = null;
@@ -713,25 +710,6 @@ test('LIFE-28 B1: beams >> cap+1 through the REAL filler activate once in the li
   assert.equal(f.state.render?.combatBeams?.beams?.length, 200, 'the fed beam group carries all 200 beams');
 });
 
-test('LIFE-28 B3: transfer-mode overflow activates on candidate transfers only (no poisoned reader)', async t => {
-  const f = await fixture(t, {
-    bodies: 0, publishPoses: true, poseBodies: 3, transferMode: true,
-  });
-  f.state.mode = 'flight';
-  const before = await pumpUntil(f, d => d.poseTable.rows === 3 && d.poseTable.tick > 0);
-  assert.equal(before.poseTable.rows, 3, `transfer roster publishes before overflow: ${JSON.stringify(before.poseTable)}`);
-  const goodTick = before.poseTable.tick;
-  f.setCombatBeams(mkBeams(200));
-  const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 80);
-  assert.equal(diag.error, null);
-  assert.equal(expansionOf(diag).activations, 1, 'candidate activated in transfer mode');
-  assert.equal(expansionRequests(f), 1);
-  const advanced = await pumpUntil(f, d => d.poseTable.tick > goodTick, 20);
-  assert.ok(advanced.poseTable.tick > goodTick,
-    `lane kept reading live candidate transfers (tick ${advanced.poseTable.tick} > held ${goodTick})`);
-  assert.equal(advanced.poseTable.rows, 3);
-});
-
 test('LIFE-28 I2: a throwing beam filler holds the former frame with one bounded expansion attempt', async t => {
   const f = await fixture(t, {
     bodies: 0, publishPoses: true, renderTableCapacity: 4, poseBodies: 3,
@@ -928,9 +906,9 @@ test('LIFE-28 I4: permanently failing expansion posts drop boundedly, then a hea
   assert.equal(diag.poseTable.rows, 6);
 });
 
-test('LIFE-28 I4: a dropped candidate ack re-posts after the port heals and transfers route', async t => {
+test('LIFE-28 I4: a dropped candidate ack re-posts after the port heals and activates', async t => {
   const f = await fixture(t, {
-    bodies: 0, publishPoses: true, poseBodies: 3, transferMode: true,
+    bodies: 0, publishPoses: true, poseBodies: 3,
   });
   f.state.mode = 'flight';
   const before = await pumpUntil(f, d => d.poseTable.rows === 3 && d.poseTable.tick > 0);
@@ -953,8 +931,7 @@ test('LIFE-28 I4: a dropped candidate ack re-posts after the port heals and tran
   assert.ok((workerExpansion?.candidateGeneration ?? -1) >= 0,
     'the candidate is still current: a dropped ack, not a dead candidate');
   // Heal: the next candidate publish must re-post the ack (acked was reset on
-  // drop), opening both lane ack gates for the SAME candidate: activation
-  // requires the coordinator ack and transfer routing requires the lane ack.
+  // drop), opening the lane's ack gate for the SAME candidate.
   f.setExpansionPostFailures(0);
   const diag = await pumpUntil(f, d => expansionOf(d).activations === 1, 80);
   assert.equal(diag.error, null);
@@ -963,7 +940,7 @@ test('LIFE-28 I4: a dropped candidate ack re-posts after the port heals and tran
   assert.equal(diag.poseTable.rows, 3);
   const advanced = await pumpUntil(f, d => d.poseTable.tick > goodTick, 20);
   assert.ok(advanced.poseTable.tick > goodTick,
-    `lane kept reading live candidate transfers after the ack healed (tick ${advanced.poseTable.tick} > held ${goodTick})`);
+    `lane kept reading the live candidate after the ack healed (tick ${advanced.poseTable.tick} > held ${goodTick})`);
 });
 
 test('LIFE-28 I4: a thrown lane expansion receipt retries from the frame pump and activates', async t => {

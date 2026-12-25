@@ -9,11 +9,9 @@ import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { WeaponVfxPresenter, resolveWeaponRecipe } from '../src/render/weapons/index.js';
 import {
   COMBAT_DRAW_ROW as ROW,
-  COMBAT_DRAW_PACKET_SCHEMA,
-  createCombatDrawPacketWriter,
 } from '../src/runtime/combatDrawPacket.js';
+import { createCombatTable } from './helpers/combatTableFeed.mjs';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
-import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
 import {
   createProjectileDrawView,
   createProjectileDrawWriter,
@@ -358,14 +356,12 @@ test('one swept card reaches the committed hit, then the same id starts without 
   const frame = createCommittedCombatFrameView();
   const view = frame.projectiles;
   state.weaponVfxProjectiles = view.entities;
-  const fill = createProjectileDrawWriter();
-  const columns = { rows: new Float64Array(ROW.STRIDE), capacity: 1 };
+  const table = createCombatTable();
   const shot = { ...committedPulse(-2000), vel: { x: 120000, y: 0, z: 0 },
     data: { weaponId: 'wpn_pulse_laser_m', damageType: 'energy' } };
   const show = (tick, entityList) => {
-    const counts = fill({ tick, entityList }, columns);
-    view.apply({ ...columns, ...counts, scope: REPRESENTATIVE_COMBAT_SCOPE,
-      epoch: 1, sequence: tick, coverageTick: tick, simTime: tick / 60 });
+    view.applyTable(table.publish({ tick, simTime: tick / 60, playerId: 9,
+      entities: new Map(), entityIndex: { ready: true, projectiles: entityList } }), 1);
     view.presentAt(tick / 60);
     state.simTime += 1 / 60;
     presenter.update(1 / 60, { state, camera, interpolationAlpha: 1, viewportHeight: 720 });

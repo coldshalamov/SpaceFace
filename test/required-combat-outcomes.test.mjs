@@ -180,7 +180,7 @@ test('an authored Fuse crosses real flight commit coverage without the compatibi
   try {
     const { readFileSync } = await import('node:fs');
     const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
-    await host.init({ profile: 'production', seed: 10, scenarioContract, bridgeAll: true, combatDrawTransport: 'transfer' });
+    await host.init({ profile: 'production', seed: 10, scenarioContract, bridgeAll: true, combatDrawTransport: true });
     const { state, runtime, bus } = host.host;
     state.mode = 'flight';
     const player = runtime.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, pos: { x: 0, z: 0 } }));

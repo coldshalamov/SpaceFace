@@ -73,7 +73,7 @@ function timedFixture(t, sab = false) {
 }
 
 for (const sab of [false, true]) {
-  test(`Launch completes after a silent 15 s native wait (${sab ? 'shared' : 'transfer'})`, async t => {
+  test(`Launch completes after a silent 15 s native wait (${sab ? 'progress word' : 'progress messages'})`, async t => {
     const stages = [];
     const waiting = Promise.withResolvers();
     const native = Promise.withResolvers();
@@ -128,7 +128,7 @@ for (const sab of [false, true]) {
     assert.equal((await launch).result.publication.launchGeneration, 1);
   });
 
-  test(`F9 progresses for 45 seconds, then holds for picture admission (${sab ? 'shared' : 'transfer'})`, t => {
+  test(`F9 progresses for 45 seconds, then holds for picture admission (${sab ? 'progress word' : 'progress messages'})`, t => {
     const f = timedFixture(t, sab);
     f.bus.emit('game:load', { slot: 'quick' });
     const { continueAdmission } = f.commands()[0].commands[0].p.payload;

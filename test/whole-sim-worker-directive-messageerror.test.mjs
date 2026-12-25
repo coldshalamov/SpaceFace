@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 
+import { createSimEventRingBuffer } from '../src/core/simEventRing.js';
+
 async function transport(t, label) {
   const originalSelf = globalThis.self;
   const replies = [];
@@ -47,7 +49,7 @@ test('an unreadable live directive retires the worker before queued commands exe
   const worker = await transport(t, 'live');
   const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
   worker.send({ kind: 'init', seq: 1, profile: 'production', clockMode: 'worker-local',
-    timeScale: 0, scenarioContract });
+    timeScale: 0, scenarioContract, eventRing: createSimEventRingBuffer() });
   const initialized = await worker.ready;
   assert.equal(initialized.kind, 'ready', initialized.message);
   assert.equal(initialized.seq, 1);

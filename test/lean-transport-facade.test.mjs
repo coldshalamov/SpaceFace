@@ -1,21 +1,15 @@
-// Track A step A4: main consumes lean. One recorded worker run is delivered to two lanes: a legacy
-// lane gets the run as the clockTick replies the worker would have posted (applyTickReply), a lean
-// lane gets the same run as the render table, the event ring and the durable channel. Both must end
-// with the same facade and must have emitted the same bus sequence on the way.
-//
-// The worker runs in this realm (a stub `self`), in lean mode, with a load hook that copies each
-// turn's projected reply (the exact reply legacy would have posted) before it fans out to the ring.
+// Track A step A4: main consumes lean. The lane's drain over the event ring and the durable
+// channel (budgets, shedding, torn rebuild turns), and one live run against the real worker in this
+// realm (a stub `self`), where the facade follows the render table.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { isDeepStrictEqual } from 'node:util';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
 import { createLeanTransport, LEAN_FRAME_BUDGET_MS, LEAN_PICTURE_BUDGET_MS } from '../src/core/leanTransport.js';
-import { SimEventRingConsumer } from '../src/core/simEventRing.js';
+import { createSimEventRing, EVENT_KIND, SimEventRingConsumer, SimEventRingProducer } from '../src/core/simEventRing.js';
 import { applyFacadeHotFields } from '../src/sim/runtime/simReadModel.js';
 
 const SCENARIO = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
@@ -35,81 +29,9 @@ function waitFor(predicate, timeoutMs = 60000) {
   });
 }
 
-// ---- what the lanes did ------------------------------------------------------------------------
+// ---- the lane ------------------------------------------------------------------------------------
 
-/** A JSON-safe, depth-bounded picture of a value (entity references are cyclic). */
-function summarize(value, depth = 0) {
-  if (value === null || value === undefined) return value === null ? null : '<undefined>';
-  if (typeof value === 'number') return Number.isFinite(value) ? value : String(value);
-  if (typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'function') return '<fn>';
-  if (typeof value !== 'object') return String(value);
-  if (depth >= 3) return Array.isArray(value) ? `<array ${value.length}>` : '<object>';
-  if (ArrayBuffer.isView(value)) return `<${value.constructor.name} ${value.length}>`;
-  if (value instanceof Map) return { '<map>': [...value.keys()].map((key) => summarize(key, depth + 1)) };
-  if (value instanceof Set) return { '<set>': [...value].map((key) => summarize(key, depth + 1)) };
-  if (Array.isArray(value)) return value.map((item) => summarize(item, depth + 1));
-  const out = {};
-  for (const key of Object.keys(value).sort()) {
-    // Interpolation history: written by whichever frame's pose writer touched the row first (the
-    // pose feed on legacy, the table copy on lean), so it depends on frame slicing, not transport.
-    if (key === 'prevPos' || key === 'prevRot') continue;
-    out[key] = summarize(value[key], depth + 1);
-  }
-  return out;
-}
-
-const RECORDED = ['emit', 'emitPresentationOnly', 'emitGameplayFact', 'emitCommittedPresentation',
-  'beginSpawnedBatchWindow', 'endSpawnedBatchWindow'];
-
-/**
- * A bus whose externally called emitters log (method, type, payload, inside a spawned-batch window)
- * as they are called. Where a window closes and reopens depends on where a frame's apply budget ran
- * out (both paths slice the same way, under different budgets), so the window markers themselves
- * are counted rather than logged: each emission records whether it fell inside one.
- */
-function recordingBus() {
-  const bus = createBus();
-  const log = [];
-  const windows = { depth: 0, opened: 0, maxDepth: 0 };
-  for (const name of RECORDED) {
-    const original = bus[name];
-    if (typeof original !== 'function') continue;
-    bus[name] = function recorded(type, payload, ...rest) {
-      if (name === 'beginSpawnedBatchWindow') {
-        windows.depth++;
-        windows.opened++;
-        windows.maxDepth = Math.max(windows.maxDepth, windows.depth);
-      } else if (name === 'endSpawnedBatchWindow') {
-        windows.depth--;
-      } else {
-        log.push([name, type, summarize(payload), windows.depth > 0]);
-      }
-      return original.call(this, type, payload, ...rest);
-    };
-  }
-  return { bus, log, windows };
-}
-
-const vec = (v) => (v ? [v.x, v.y ?? 0, v.z] : null);
-
-/** Everything the UI and the renderer read off a facade entity. */
-function facadeOf(state) {
-  const rows = [];
-  for (const [id, e] of state.entities) {
-    rows.push({
-      id, type: e.type, alive: e.alive, occupantGeneration: e.occupantGeneration, team: e.team ?? null,
-      isPlayer: e.isPlayer ?? null, callsign: e.callsign ?? null,
-      pos: vec(e.pos), rot: e.rot ?? null, vel: vec(e.vel),
-      hull: e.hull ?? null, hullMax: e.hullMax ?? null, shield: e.shield ?? null, shieldMax: e.shieldMax ?? null,
-    });
-  }
-  return rows;
-}
-
-// ---- the two lanes -----------------------------------------------------------------------------
-
-function makeLane(t, path, { forward = null } = {}) {
+function makeLane(t, { forward = null } = {}) {
   const posts = [];
   let receive = null;
   const state = {
@@ -118,7 +40,7 @@ function makeLane(t, path, { forward = null } = {}) {
     render: {}, meta: { seed: 1 }, input: {}, ui: { screenStack: [] },
     tick: 0, simTime: 0, accumulator: 0, timeScale: 1, world: {},
   };
-  const { bus, log, windows } = recordingBus();
+  const bus = createBus();
   const lane = createSimLaneRuntime({
     state, registry: {}, bus,
     flags: { lane: 'worker', warnings: [] },
@@ -129,14 +51,14 @@ function makeLane(t, path, { forward = null } = {}) {
       onMessage(h) { receive = h; },
     }),
   });
-  assert.ok(lane, `${path} lane installed`);
+  assert.ok(lane, 'lane installed');
   t.after(() => { try { lane.close(); } catch (_) { /* best-effort teardown */ } });
   const diag = () => lane.getDiagnostics();
   const pump = () => lane.runner.prepareWithoutAdvance();
-  return { path, posts, lane, state, bus, log, windows, diag, pump, receive: (msg) => receive(msg) };
+  return { posts, lane, state, bus, diag, pump, receive: (msg) => receive(msg) };
 }
 
-// ---- the recorded worker -----------------------------------------------------------------------
+// ---- the real worker ----------------------------------------------------------------------------
 
 async function startWorker(tag) {
   const previousSelf = globalThis.self;
@@ -145,29 +67,15 @@ async function startWorker(tag) {
   // Rapier reads self.performance on its first solve, just as it does in a browser worker.
   globalThis.self = { performance, postMessage(message) { posts.push(message); for (const fn of listeners) fn(message); } };
   const url = new URL(`${WORKER.href}?${tag}-${Date.now()}`);
-  const taps = [];
-  const hook = registerHooks({
-    load(moduleUrl, context, next) {
-      const loaded = next(moduleUrl, context);
-      if (moduleUrl !== url.href) return loaded;
-      const source = Buffer.from(loaded.source).toString();
-      const anchor = 'publishLeanTurn(reply, replyDetail);';
-      assert.ok(source.includes(anchor), 'the lean publish call site exists');
-      return { ...loaded, source: source.replace(anchor, `globalThis.__sfLeanTap?.(structuredClone(reply)); ${anchor}`) };
-    },
-  });
-  globalThis.__sfLeanTap = (reply) => taps.push(reply);
-  let module;
-  try { module = await import(url.href); } finally { hook.deregister(); }
+  await import(url.href);
   const onmessage = globalThis.self.onmessage;
   const send = (data) => onmessage({ data });
-  let commandSequence = 0;
   const check = () => {
     const error = posts.find((message) => message.kind === 'error');
     assert.equal(error, undefined, error?.message);
   };
   return {
-    module, posts, taps, send, listen: (fn) => listeners.push(fn),
+    posts, send, listen: (fn) => listeners.push(fn),
     durables: () => posts.filter((message) => message.kind === LEAN_DURABLE_KIND),
     async init(extra) {
       send({ kind: 'init', seq: `${tag}-init`, profile: 'production', clockMode: 'worker-local', timeScale: 0,
@@ -176,177 +84,14 @@ async function startWorker(tag) {
       check();
       return posts.find((message) => message.kind === 'ready');
     },
-    async turn(commands, steps) {
-      const before = taps.length;
-      commandSequence++;
-      send({ kind: 'clockCommand', commandSequence, lifecycleGeneration: 0, timeScale: 0, commands, steps });
-      await waitFor(() => taps.length > before);
-      check();
-    },
     async shutdown() {
       send({ kind: 'shutdown', seq: `${tag}-bye` });
       await waitFor(() => posts.some((message) => message.seq === `${tag}-bye`));
-      delete globalThis.__sfLeanTap;
       if (previousSelf === undefined) delete globalThis.self;
       else globalThis.self = previousSelf;
     },
   };
 }
-
-const BOOT = [{ t: 'rpc', seq: 1, p: { id: 'facade-boot', op: 'newGameBoot', payload: { opts: { seed: 4242 }, newGamePlus: null } } }];
-const FLIGHT = [{ t: 'mode', seq: 2, p: { mode: 'flight' } }];
-const SCRIPT = [[BOOT, 0], [FLIGHT, 0], [[], 3], [[], 3], [[], 3], [[], 3], [[], 3]];
-
-// Bodies leave and arrive: removals (DESTROY, lane:retired, entity:destroyed), fresh spawns (new
-// lives, recycled slots), a body spawned and removed inside one turn, then a stretch of flight.
-const rock = (n) => ({ type: 'asteroid', pos: { x: 1200 + n * 40, z: -500 }, vel: { x: 0.5, z: 0 }, radius: 12,
-  collides: false, data: { typeId: 'ast_common_rock' } });
-const spawnCmd = (seq, n) => ({ t: 'spawn', seq, p: { token: `churn-spawn-${n}`, spec: rock(n), meta: null } });
-const removeCmd = (seq, id, n) => ({ t: 'remove', seq, p: { token: `churn-remove-${n}`, id, opts: null } });
-function spawnedIds(worker, type = null) {
-  const ids = [];
-  for (const reply of worker.taps) for (const info of reply.spawnInfos || []) {
-    if (!type || info.type === type) ids.push(info.entityId);
-  }
-  return ids;
-}
-function ackedIds(worker, prefix) {
-  return worker.taps.flatMap((reply) => reply.spawnAcks || [])
-    .filter((ack) => String(ack.token).startsWith(prefix) && ack.ok).map((ack) => ack.id);
-}
-const CHURN = [
-  ...SCRIPT,
-  () => [[spawnCmd(10, 1), spawnCmd(11, 2), spawnCmd(12, 3)], 2],
-  (worker) => {
-    const rocks = [...new Set(spawnedIds(worker, 'asteroid'))].slice(0, 2);
-    const fresh = ackedIds(worker, 'churn-spawn-1');
-    return [[...rocks, ...fresh].map((id, i) => removeCmd(20 + i, id, i)), 2];
-  },
-  (worker) => {
-    // Spawn and remove the same body in one turn: the next id the sim hands out.
-    const next = Math.max(...spawnedIds(worker)) + 1;
-    return [[spawnCmd(30, 4), removeCmd(31, next, 9), spawnCmd(32, 5)], 1];
-  },
-  ...Array.from({ length: 10 }, () => [[], 4]),
-];
-
-/** Pump until nothing is left to apply (each pump is one frame boundary). */
-function settle(h, frames = 4000) {
-  for (let i = 0; i < frames; i++) {
-    h.pump();
-    const d = h.diag();
-    if (h.path === 'lean') {
-      const tr = d.lean.transport;
-      if (!tr.held && tr.durablesQueued === 0 && tr.bufferedEvents === 0 && tr.openTurnRecords === 0
-        && tr.ring.recordsBehind === 0 && tr.ring.pendingSpillBatches === 0) return i;
-    } else if (!d.replySlices?.open && !(d.replyQueue?.pending > 0)) {
-      return i;
-    }
-  }
-  return frames;
-}
-
-/**
- * One recorded run, delivered to a legacy and a lean lane turn by turn.
- * ringMode 'ring' shares the lean lane's ring; 'spill' makes the worker carry every record on the
- * durable channel. Both lanes are pumped as frames in flight, so both slice by their frame budget.
- */
-async function runParity(t, { ringMode, tag, script = SCRIPT }) {
-  const leanLane = makeLane(t, 'lean');
-  const legacyLane = makeLane(t, 'legacy');
-  const init = leanLane.posts[0];
-  assert.equal(init.kind, 'init');
-  assert.ok(init.renderTable, 'the lean lane hands the worker its render table');
-  assert.ok(init.eventRing instanceof SharedArrayBuffer, 'and its shared event ring');
-  const legacyInit = legacyLane.posts[0];
-  assert.equal(legacyInit.eventRing, undefined, 'a legacy lane has no ring');
-  assert.ok(legacyInit.renderTable, 'a legacy lane still sends its render table');
-
-  const worker = await startWorker(tag);
-  t.after(() => worker.shutdown());
-  // The worker writes the legacy lane's shared pose table (legacy positions come from it, as in
-  // the game) and the lean lane's render table; the lean lane gets no pose feed at all.
-  assert.ok(legacyInit.poseTable, 'the legacy lane shares a pose table');
-  const ready = await worker.init({
-    poseTable: legacyInit.poseTable,
-    renderTable: init.renderTable,
-    eventRing: ringMode === 'ring' ? init.eventRing : { spillOnly: true },
-  });
-  assert.equal(ready.leanTransport?.enabled, true, 'the worker went lean');
-  assert.equal(ready.leanTransport.ringMode, ringMode);
-  leanLane.receive({ ...structuredClone(ready), seq: init.seq });
-  legacyLane.receive({ ...structuredClone(ready), seq: legacyInit.seq });
-  assert.equal(leanLane.diag().lean.active, true, 'the lean lane consumes lean');
-  assert.equal(legacyLane.diag().lean.active, false, 'the legacy lane stays on replies');
-
-  let deliveredDurables = 0;
-  let deliveredTaps = 0;
-  let clockSequence = 0;
-  for (const entry of script) {
-    const [commands, steps] = typeof entry === 'function' ? entry(worker) : entry;
-    await worker.turn(commands, steps);
-    for (const reply of worker.taps.slice(deliveredTaps)) {
-      clockSequence++;
-      legacyLane.receive({ ...reply, kind: 'clockTick', clockSequence, seq: `clock-${clockSequence}` });
-    }
-    deliveredTaps = worker.taps.length;
-    for (const message of worker.durables().slice(deliveredDurables)) leanLane.receive(structuredClone(message));
-    deliveredDurables = worker.durables().length;
-    settle(legacyLane);
-    settle(leanLane);
-  }
-  assert.equal(worker.posts.filter((message) => message.kind === 'clockTick').length, 0, 'lean never replies');
-  return { leanLane, legacyLane, worker };
-}
-
-// Wall-clock and frame bookkeeping main keeps per lane, not transported state.
-const STATE_TIMING_KEYS = new Set([]);
-
-function assertParity(leanLane, legacyLane, label) {
-  const legacyFacade = facadeOf(legacyLane.state);
-  const leanFacade = facadeOf(leanLane.state);
-  assert.ok(legacyFacade.length > 50, `${label}: a real boot populates the facade (${legacyFacade.length})`);
-  assert.deepStrictEqual(leanFacade.map((row) => row.id), legacyFacade.map((row) => row.id), `${label}: same entities, same order`);
-  for (let i = 0; i < legacyFacade.length; i++) {
-    assert.deepStrictEqual(leanFacade[i], legacyFacade[i], `${label}: facade entity ${legacyFacade[i].id}`);
-  }
-  // Every field of every entity (the UI reads far more than the pose and vitals above).
-  for (const [id, legacyEntity] of legacyLane.state.entities) {
-    assert.deepStrictEqual(summarize(leanLane.state.entities.get(id)), summarize(legacyEntity), `${label}: entity ${id} fields`);
-  }
-  // The rest of main's state: domains, aux, time effects, world, ui, mode, player.
-  const keys = new Set([...Object.keys(legacyLane.state), ...Object.keys(leanLane.state)]);
-  for (const key of keys) {
-    if (key === 'entities' || key === 'entityList' || STATE_TIMING_KEYS.has(key)) continue;
-    assert.deepStrictEqual(summarize(leanLane.state[key]), summarize(legacyLane.state[key]), `${label}: state.${key}`);
-  }
-  assert.ok(legacyLane.log.length > 100, `${label}: the run emitted plenty (${legacyLane.log.length})`);
-  const n = Math.min(leanLane.log.length, legacyLane.log.length);
-  for (let i = 0; i < n; i++) {
-    if (process.env.DEBUG_FACADE && !isDeepStrictEqual(leanLane.log[i], legacyLane.log[i])) {
-      const brief = (row) => [row[0], row[1], row[2]?.id ?? row[2]?.entityId ?? '', row[3]];
-      console.log('LEAN  ', JSON.stringify(leanLane.log.slice(Math.max(0, i - 12), i + 6).map(brief)));
-      console.log('LEGACY', JSON.stringify(legacyLane.log.slice(Math.max(0, i - 12), i + 6).map(brief)));
-    }
-    assert.deepStrictEqual(leanLane.log[i], legacyLane.log[i], `${label}: bus emission ${i}`);
-  }
-  assert.equal(leanLane.log.length, legacyLane.log.length, `${label}: same number of bus emissions`);
-  for (const lane of [leanLane, legacyLane]) {
-    assert.equal(lane.windows.depth, 0, `${label} ${lane.path}: every spawned-batch window closed`);
-    assert.equal(lane.windows.maxDepth, 1, `${label} ${lane.path}: windows never nest`);
-  }
-  assert.equal(leanLane.state.tick, legacyLane.state.tick, `${label}: same main tick`);
-  assert.equal(leanLane.state.simTime, legacyLane.state.simTime, `${label}: same main sim time`);
-}
-
-
-
-
-
-// The recorded replies, re-published through the worker's own lean functions after injecting what a
-// short boot never produces: a kill, a burst of coalescible notifications, a spawn-info refresh of a
-// live body (jg: null on the ring) and save writes on consecutive turns.
-
 
 // ---- the frame budget ---------------------------------------------------------------------------
 
@@ -355,9 +100,7 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
   globalThis.self = { performance, postMessage() {} };
   t.after(() => { if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf; });
   const { writeLeanTurnRecords, buildLeanDurable } = await import(`${WORKER.href}?budget-${Date.now()}`);
-  const { SimEventRingProducer } = await import('../src/core/simEventRing.js');
-  const producer = new SimEventRingProducer(null);
-  const consumer = new SimEventRingConsumer(null);
+  const { producer, consumer } = createSimEventRing({ capacity: 1 << 20, shared: false });
   let now = 0;
   const applied = [];
   const lane = {
@@ -386,10 +129,8 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
   const durable = buildLeanDurable(reply, { memory: {} });
   durable.sequence = 1;
   writeLeanTurnRecords(producer, reply, { boundaries: [], durableSequence: 1 });
-  const spill = producer.takeSpill();
 
   // The records alone: the turn opens only when its durable message has arrived.
-  consumer.acceptSpill(spill);
   transport.drain(LEAN_FRAME_BUDGET_MS);
   assert.deepStrictEqual(applied, [], 'a marker waits for its durable message');
   assert.equal(transport.hasPendingWork(), true);
@@ -411,8 +152,7 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
 
   // Two more turns on a shared ring: their records land before either durable message arrives;
   // each turn's input publishes apply at its own open marker, in turn order, once its message is in.
-  const { createSimEventRingBuffer } = await import('../src/core/simEventRing.js');
-  const ring = createSimEventRingBuffer({ capacity: 1 << 16, shared: true });
+  const ring = createSimEventRing({ capacity: 1 << 16 }).buffer;
   const ringProducer = new SimEventRingProducer(ring);
   const ringApplied = [];
   const ringLane = { ...lane,
@@ -486,15 +226,14 @@ async function leanWorkerModule(t, tag) {
 
 test('catch-up: listeners costlier than the base budget keep the presented stream a few ticks behind, never drifting', async (t) => {
   const { writeLeanTurnRecords } = await leanWorkerModule(t, 'catchup');
-  const { SimEventRingProducer } = await import('../src/core/simEventRing.js');
   // [events per tick, wall cost per listener call (ms), worst lag allowed (ticks)]
   for (const [perTick, costMs, bound] of [[1, 0.6, 1], [3, 0.5, 4], [5, 0.5, 6]]) {
     const table = fakeTable();
     let now = 0;
     const heard = [];
-    const producer = new SimEventRingProducer(null);
+    const { producer, consumer } = createSimEventRing({ capacity: 1 << 20, shared: false });
     const transport = createLeanTransport({
-      consumer: new SimEventRingConsumer(null), tableReader: table.reader, journal: stubJournal(), entities: new Map(),
+      consumer, tableReader: table.reader, journal: stubJournal(), entities: new Map(),
       lane: stubLane({ replayEvent(ev) { heard.push(table.tick - ev.p.tick); now += costMs; } }), now: () => now,
     });
     for (let frame = 1; frame <= 600; frame++) {
@@ -520,15 +259,14 @@ test('catch-up: listeners costlier than the base budget keep the presented strea
 
 test('a big hit never holds the picture still: the messages it brings are heard within two drawn frames', async (t) => {
   const { writeLeanTurnRecords } = await leanWorkerModule(t, 'bighit');
-  const { SimEventRingProducer } = await import('../src/core/simEventRing.js');
   // The page can draw any of the four newest ticks whose whole turn has been heard (renderTable.js).
   const HISTORY = 4;
   for (const [label, frameMs, costMs] of [['a busy laptop', 1000 / 14, 0.8], ['a half-speed screen', 1000 / 30, 0.5], ['a full-speed screen', 1000 / 60, 0.25]]) {
     const table = fakeTable();
-    const producer = new SimEventRingProducer(null);
+    const { producer, consumer } = createSimEventRing({ capacity: 1 << 20, shared: false });
     let now = 0;
     const transport = createLeanTransport({
-      consumer: new SimEventRingConsumer(null), tableReader: table.reader, journal: stubJournal(), entities: new Map(),
+      consumer, tableReader: table.reader, journal: stubJournal(), entities: new Map(),
       lane: stubLane({ replayEvent() { now += costMs; } }), now: () => now,
     });
     const ends = new Map();
@@ -563,12 +301,12 @@ test('a big hit never holds the picture still: the messages it brings are heard 
 
 test('stale cosmetic cues are shed by index against the newest table tick; hot records keep their envelope', async (t) => {
   const { writeLeanTurnRecords } = await leanWorkerModule(t, 'shed');
-  const { SimEventRingProducer } = await import('../src/core/simEventRing.js');
   const table = fakeTable();
   const heard = [];
   let offered = null;
+  const { producer, consumer } = createSimEventRing({ capacity: 1 << 20, shared: false });
   const transport = createLeanTransport({
-    consumer: new SimEventRingConsumer(null), tableReader: table.reader, journal: stubJournal(), entities: new Map(),
+    consumer, tableReader: table.reader, journal: stubJournal(), entities: new Map(),
     lane: stubLane({
       replayEvent(ev) { heard.push(ev.p.n ?? ev.t); },
       takeEventBatch(events, newest, coalesce) {
@@ -595,7 +333,6 @@ test('stale cosmetic cues are shed by index against the newest table tick; hot r
     ...Array.from({ length: 8 }, (_, n) => ({ t: 'combat:fire', p: { n }, s: old })),
     { t: 'audio:cue', p: { n: 'fresh-cue' }, s: 40 / 60 },
   ].map((ev) => ({ lane: 'sim', m: 'flight', es: 0, ...ev }));
-  const producer = new SimEventRingProducer(null);
   writeLeanTurnRecords(producer, { tick: 10, stateTick: 10, simTime: old, lifecycleGeneration: 0,
     pack: { count: 0, start: 0, end: 0 }, events }, { boundaries: [], durableSequence: 0 });
   transport.receiveDurable({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
@@ -614,7 +351,6 @@ test('stale cosmetic cues are shed by index against the newest table tick; hot r
 });
 
 test('a rebuild turn is not closed on a torn read; the newest table slot goes back on top after vitals', async (t) => {
-  const { SimEventRingProducer, EVENT_KIND } = await import('../src/core/simEventRing.js');
   const { LEAN_RECORD, leanPayload } = await import('../src/core/simGameplayFactChannel.js');
   const { RENDER_ROW, RENDER_ROW_STRIDE } = await import('../src/core/renderTable.js');
   const { LEAN_TORN_TURN_HOLD_MS } = await import('../src/core/leanTransport.js');
@@ -631,8 +367,8 @@ test('a rebuild turn is not closed on a torn read; the newest table slot goes ba
     },
     applyVitals(rows) { for (const [id, patch] of rows) Object.assign(entities.get(id), patch); },
   });
-  const producer = new SimEventRingProducer(null);
-  const transport = createLeanTransport({ consumer: new SimEventRingConsumer(null), tableReader: table.reader,
+  const { producer, consumer } = createSimEventRing({ capacity: 1 << 20, shared: false });
+  const transport = createLeanTransport({ consumer, tableReader: table.reader,
     journal, entities, lane, now: () => now });
   // The worker wrote the rebuild and the first spawn; the second spawn is not readable yet.
   producer.writeBusEvent(LEAN_RECORD.JOURNAL_REBUILD, 5, { lifecycleGeneration: 0, generation: 1, ids: [1, 2], generations: [1, 1] });
@@ -679,7 +415,6 @@ test('a rebuild turn is not closed on a torn read; the newest table slot goes ba
 });
 
 test('reused turn scratch: torn-rebuild timing, sliced lag and delivered packs stay put', async (t) => {
-  const { SimEventRingProducer, EVENT_KIND } = await import('../src/core/simEventRing.js');
   const { LEAN_RECORD, leanPayload } = await import('../src/core/simGameplayFactChannel.js');
   const { LEAN_TORN_TURN_HOLD_MS } = await import('../src/core/leanTransport.js');
   let now = 0;
@@ -707,8 +442,8 @@ test('reused turn scratch: torn-rebuild timing, sliced lag and delivered packs s
     closeTurn(arg) { closes.push(arg); vitalsSeen.push(arg.vitals); },
     pushCompletedTick(rec) { completed.push(rec); },
   });
-  const producer = new SimEventRingProducer(null);
-  const transport = createLeanTransport({ consumer: new SimEventRingConsumer(null), tableReader: table.reader,
+  const { producer, consumer } = createSimEventRing({ capacity: 1 << 20, shared: false });
+  const transport = createLeanTransport({ consumer, tableReader: table.reader,
     journal, entities, lane, now: () => { clockCalls++; return now; } });
   const deliverSpill = () => transport.receiveDurable({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
   const spawn = (id, tick, gen, x) => producer.writeRecord(EVENT_KIND.SPAWN, tick,
@@ -976,7 +711,7 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   const { createRenderTableReader, RENDER_ROW, RENDER_ROW_STRIDE } = await import('../src/core/renderTable.js');
   let worker = null;
   // Messages cross realms asynchronously in the game: never deliver inside the sender's call.
-  const h = makeLane(t, 'lean', { forward: (msg) => {
+  const h = makeLane(t, { forward: (msg) => {
     if (msg.kind !== 'init') setTimeout(() => worker?.send(msg), 0);
   } });
   const init = h.posts[0];

@@ -1,70 +1,19 @@
 // NO-FREEZE (owner bug 2026-11-21: "it freezes for 3 straight seconds… the locations of the objects
 // are frozen while the game is running"). These pin the structural rules that make a frozen picture
-// over a live simulation impossible:
-//   1. the worker's clock never waits for ACKs or a dense retained reply;
-//   2. poses reach the main thread through the shared RTB2 render roster, which advances while the
-//      reliable reply journal is stalled, and the renderer's world takes those poses for bodies it holds.
+// over a live simulation impossible: poses reach the main thread through the shared RTB2 render
+// roster, which advances while the reliable reply journal is stalled, and the renderer's world takes
+// those poses for bodies it holds.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
-  RENDER_ROW, RENDER_ROW_STRIDE, createRenderTable, createRenderTableReader, createRenderTableWriter,
+  RENDER_ROW, RENDER_ROW_STRIDE, createRenderTableReader, createRenderTableWriter,
 } from '../src/core/renderTable.js';
-import { buildSimInitParts, buildSimInitPayload } from '../src/runtime/simWorkerChannel.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
-
-function waitFor(predicate, timeoutMs = 30000) {
-  const deadline = Date.now() + timeoutMs;
-  return new Promise((resolve, reject) => {
-    const poll = () => {
-      if (predicate()) { resolve(); return; }
-      if (Date.now() >= deadline) { reject(new Error('timed out')); return; }
-      setTimeout(poll, 5);
-    };
-    poll();
-  });
-}
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
-
-async function bootWorker(t, tag, extraInit = {}, initPayload = null) {
-  const previousSelf = globalThis.self;
-  const replies = [];
-  const transfers = [];
-  const workerSelf = {
-    performance: globalThis.performance,
-    postMessage(message, transfer = []) {
-      replies.push(message);
-      if (Array.isArray(transfer) && transfer.length) transfers.push(...transfer);
-    },
-  };
-  globalThis.self = workerSelf;
-  await import(`../src/core/wholeSimBrowserWorker.js?${tag}-${Date.now()}`);
-  const send = (data) => workerSelf.onmessage({ data });
-  t.after(async () => {
-    try { send({ kind: 'shutdown', seq: `${tag}-shutdown` }); } catch (_) {}
-    await sleep(30);
-    if (previousSelf === undefined) delete globalThis.self;
-    else globalThis.self = previousSelf;
-  });
-  send(initPayload ?? {
-    kind: 'init', seq: `${tag}-init`, profile: 'production', clockMode: 'worker-local',
-    timeScale: 0, seed: 4242, settings: {}, domainMirroring: {}, bridgeAll: false, tacticalAI: false,
-    viewport: { w: 800, h: 600 },
-    scenarioContract,
-    scenarioContractPath: 'src/data/scenarios/47a.scenario.json', scenarioContractHash: tag,
-    ...extraInit,
-  });
-  await waitFor(() => replies.some((r) => r.kind === 'ready'), 30000);
-  return { replies, transfers, send };
-}
-
-const lastClock = (replies) => replies.filter((r) => r.kind === 'clockTick').at(-1);
 
 function poseRow(id, generation, occupant, x, z = 0) {
   const row = new Float64Array(RENDER_ROW_STRIDE);
@@ -84,64 +33,6 @@ function rowsSnapshot(records, extra = {}) {
   return { count: records.length, stride: RENDER_ROW_STRIDE, rows, ...extra };
 }
 
-test('a blocked transferable render roster retains one newest transfer while the worker steps', { timeout: 60000 }, async (t) => {
-  const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
-  Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: false });
-  let init;
-  try {
-    const parts = buildSimInitParts();
-    assert.equal(parts.renderTableDescriptor, null, 'a hosted page ships no shared table');
-    init = buildSimInitPayload({
-      parts, seq: 'transfer-backpressure-init', profile: 'production', clockMode: 'worker-local',
-      timeScale: 0, seed: 4242, settings: {}, domainMirroring: {}, bridgeAll: false, tacticalAI: false,
-      viewport: { w: 800, h: 600 }, scenarioContract,
-      scenarioContractPath: 'src/data/scenarios/47a.scenario.json', scenarioContractHash: 'transfer-backpressure',
-    });
-    assert.equal(init.combatDrawTransport, 'transfer');
-    assert.deepEqual(init.eventRing, { spillOnly: true });
-  } finally {
-    if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
-    else delete globalThis.crossOriginIsolated;
-  }
-  const { replies, send } = await bootWorker(t, 'transfer-backpressure', {}, init);
-  const ready = replies.find((r) => r.kind === 'ready');
-  assert.deepEqual(
-    { enabled: ready.leanTransport.enabled, ringMode: ready.leanTransport.ringMode,
-      renderTable: ready.leanTransport.renderTable, renderRoster: ready.leanTransport.renderRoster,
-      transferRoster: ready.leanTransport.transferRoster },
-    { enabled: true, ringMode: 'spill', renderTable: true, renderRoster: true, transferRoster: true },
-    'hosted workers publish the transferable RTB2 roster through the lean transport',
-  );
-  send({ kind: 'clockCommand', seq: 'transfer-backpressure-boot',
-    commands: [{ t: 'rpc', seq: 1, p: { id: 'transfer-boot', op: 'newGameBoot', payload: { opts: { seed: 4242 }, newGamePlus: null } } }],
-    steps: 0, commandSequence: 1, lifecycleGeneration: 0 });
-  const rosterMessages = () => replies.filter((r) => r.kind === 'poseTable');
-  await waitFor(() => rosterMessages().length === 1);
-  const reader = createRenderTableReader(null, { transfer: true });
-  const first = rosterMessages()[0];
-  assert.equal(reader.acceptTransfer(first.buffer), true);
-  const firstTick = reader.read().snapshot.tick;
-  send({ kind: 'clockCommand', seq: 'transfer-backpressure-fly',
-    commands: [{ t: 'mode', seq: 2, p: { mode: 'flight' } }],
-    steps: 0, commandSequence: 2, lifecycleGeneration: 0 });
-  send({ kind: 'clockControl', seq: 'transfer-backpressure-control', active: true, generation: 1, lifecycleGeneration: 0, timeScale: 1 });
-
-  await sleep(250);
-  assert.equal(rosterMessages().length, 1, 'there is never a queue of old roster transfers');
-  let acknowledged = first;
-  let newestTick = firstTick;
-  for (let round = 0; round < 5 && newestTick <= firstTick + 1; round++) {
-    const before = rosterMessages().length;
-    send({ kind: 'poseTableAck', sequence: acknowledged.sequence, buffer: acknowledged.buffer });
-    await waitFor(() => rosterMessages().length > before, 10000);
-    acknowledged = rosterMessages().at(-1);
-    assert.equal(reader.acceptTransfer(acknowledged.buffer), true);
-    newestTick = reader.read().snapshot.tick;
-  }
-  assert.ok(newestTick > firstTick + 1,
-    `the next delivery skips to the newest completed step (${firstTick} -> ${newestTick})`);
-});
-
 test('the main lane serves poses from the table while the reply journal is stalled', (t) => {
   const posts = [];
   let receive = null;
@@ -157,7 +48,7 @@ test('the main lane serves poses from the table while the reply journal is stall
   });
   t.after(() => lane.close());
   receive({ kind: 'ready', seq: posts[0].seq,
-    leanTransport: { enabled: true, ringMode: 'spill', renderTable: true, renderRoster: true } });
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true } });
   const descriptor = posts[0].renderTable;
   assert.ok(descriptor?.shared, 'init ships a shared render roster');
 
@@ -236,7 +127,7 @@ test('held input is state: pointer motion and key repeats mint no transport post
     }),
   });
   t.after(() => lane.close());
-  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: { enabled: true, renderTable: false } });
   lane.runner.setClockActive(true);
   lane.runner.prepareWithoutAdvance();
   const commandsBefore = posts.filter((m) => m.kind === 'clockCommand').length;
@@ -257,54 +148,43 @@ test('held input is state: pointer motion and key repeats mint no transport post
   assert.equal(lane.getDiagnostics().coalescedPointerEvents, 32);
 });
 
-for (const shared of [true, false]) {
-  test(`a partial ${shared ? 'shared' : 'transferred'} RTB2 write preserves the latest complete roster`, () => {
-    const parts = shared ? buildSimInitParts() : null;
-    const table = shared ? parts.renderTableDescriptor : createRenderTable({ capacity: 16, transfer: true });
-    const writer = createRenderTableWriter(table);
-    const reader = shared
-      ? createRenderTableReader(table)
-      : createRenderTableReader(null, { transfer: true });
-    const first = { id: 3, alive: true, occupantGeneration: 1, pos: { x: 1, y: 0, z: 2 }, rot: 0 };
-    const second = { id: 4, alive: true, occupantGeneration: 1, pos: { x: 3, y: 0, z: 4 }, rot: 0 };
-    const state = { entities: new Map([[3, first], [4, second]]), tick: 1, simTime: 0.1 };
-    const goodJournal = { getActiveGeneration: () => 1 };
-    const read = (now) => {
-      if (!shared) {
-        const buffer = writer.takeTransfer();
-        if (buffer) reader.acceptTransfer(buffer);
-      }
-      return reader.read(now);
-    };
+test('a partial RTB2 write preserves the latest complete roster', () => {
+  const table = buildSimInitParts().renderTableDescriptor;
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const first = { id: 3, alive: true, occupantGeneration: 1, pos: { x: 1, y: 0, z: 2 }, rot: 0 };
+  const second = { id: 4, alive: true, occupantGeneration: 1, pos: { x: 3, y: 0, z: 4 }, rot: 0 };
+  const state = { entities: new Map([[3, first], [4, second]]), tick: 1, simTime: 0.1 };
+  const goodJournal = { getActiveGeneration: () => 1 };
+  const read = (now) => reader.read(now);
 
-    assert.equal(read(0).snapshot.valid, false, 'an empty table has no completed physics step');
-    writer.writeTick(state, 1, 0.1, 0, goodJournal);
+  assert.equal(read(0).snapshot.valid, false, 'an empty table has no completed physics step');
+  writer.writeTick(state, 1, 0.1, 0, goodJournal);
 
-    // The reader has not seen the last successful write yet. A sequence check
-    // against its previous reads cannot detect this partial write on its own.
-    first.pos.x = 99;
-    state.tick = 2;
-    state.simTime = 0.2;
-    writer.writeTick(state, 2, 0.2, 0, {
-      getActiveGeneration(id) {
-        if (id === second.id) throw new Error('failed after the first row');
-        return 1;
-      },
-    });
-    const retained = read(1).snapshot;
-    assert.equal(retained.tick, 1);
-    assert.equal(retained.count, 2);
-    assert.equal(retained.rows[reader.rowOf(retained, 3) * RENDER_ROW_STRIDE + RENDER_ROW.X], 1,
-      'the partial first row is never published');
-    assert.equal(writer.getStats().writeErrors, 1, 'the producer reports the failed attempt');
-
-    writer.writeTick(state, 3, 0.3, 0, goodJournal);
-    const { snapshot, advanced } = read(2);
-    assert.equal(advanced, true);
-    assert.equal(snapshot.tick, 3);
-    assert.equal(snapshot.rows[reader.rowOf(snapshot, 3) * RENDER_ROW_STRIDE + RENDER_ROW.X], 99);
+  // The reader has not seen the last successful write yet. A sequence check
+  // against its previous reads cannot detect this partial write on its own.
+  first.pos.x = 99;
+  state.tick = 2;
+  state.simTime = 0.2;
+  writer.writeTick(state, 2, 0.2, 0, {
+    getActiveGeneration(id) {
+      if (id === second.id) throw new Error('failed after the first row');
+      return 1;
+    },
   });
-}
+  const retained = read(1).snapshot;
+  assert.equal(retained.tick, 1);
+  assert.equal(retained.count, 2);
+  assert.equal(retained.rows[reader.rowOf(retained, 3) * RENDER_ROW_STRIDE + RENDER_ROW.X], 1,
+    'the partial first row is never published');
+  assert.equal(writer.getStats().writeErrors, 1, 'the producer reports the failed attempt');
+
+  writer.writeTick(state, 3, 0.3, 0, goodJournal);
+  const { snapshot, advanced } = read(2);
+  assert.equal(advanced, true);
+  assert.equal(snapshot.tick, 3);
+  assert.equal(snapshot.rows[reader.rowOf(snapshot, 3) * RENDER_ROW_STRIDE + RENDER_ROW.X], 99);
+});
 
 test('the RTB2 roster reports whether the current roster is incomplete', () => {
   const parts = buildSimInitParts({ renderTableCapacity: 1 });

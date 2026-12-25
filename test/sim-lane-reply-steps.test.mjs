@@ -19,7 +19,7 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { writeLeanTurnRecords } from '../src/core/leanTurnPublish.js';
 import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
 import { SimEventRingProducer } from '../src/core/simEventRing.js';
-import { createRenderTable, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createRenderTableWriter } from '../src/core/renderTable.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
 import {
@@ -75,34 +75,21 @@ function makeLane(t, { entityListSpy = false, sabEnvelope = false, combatDraw = 
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
   });
   receive({ kind: 'ready', seq: posts[0].seq,
-    leanTransport: leanTransport ?? { enabled: true, ringMode: 'spill', renderTable: false },
+    leanTransport: leanTransport ?? { enabled: true, renderTable: false },
     combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
   const diag = () => lane.getDiagnostics();
   const pump = () => lane.runner.prepareWithoutAdvance();
-  // Any reply may park mid-mirror when the host is contended (node --test runs
-  // files in parallel): drain it before asserting the mirror it produced.
-  const finish = () => {
-    let guard = 0;
-    while (diag().replySlices.open && guard++ < 4000) pump();
-  };
   return {
     posts, lane, state, bus, lengthWrites, initParts,
-    pump, finish, diag,
+    pump, diag,
     receive: (msg) => receive(msg),
   };
 }
 
-const clockReply = (seq, extra = {}) => ({
-  kind: 'clockTick', clockSequence: seq, lifecycleGeneration: 0,
-  stateTick: seq, simTime: seq / 60, journalStart: 0, journalEnd: 0,
-  pack: { count: 0, start: 0, end: 0 },
-  ...extra,
-});
-
-test('transfer picture hold follows only the accepted current-lifecycle compatibility pose', (t) => {
+test('picture hold follows only an accepted current-lifecycle table pose', (t) => {
   let now = 100;
   t.mock.method(performance, 'now', () => now);
-  const h = acceptedActorFixture(t, false);
+  const h = acceptedActorFixture(t);
   const restoreDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
@@ -115,26 +102,22 @@ test('transfer picture hold follows only the accepted current-lifecycle compatib
   });
 
   h.lane.runner.setClockActive(true);
-  const first = h.publishPose({ tick: 1, lifecycleGeneration: 0 });
-  h.receive(first);
+  h.publishPose({ tick: 1, lifecycleGeneration: 0 });
   h.pump();
   assert.equal(worldHoldPlateVisible(), false, 'the initial accepted sample is fresh');
   assert.equal(h.diag().poseTable.ageMs, 0);
 
   now = 250;
-  h.receive(first);
   h.pump();
   now = 290;
-  h.receive({ kind: 'poseTable', sequence: 99, buffer: new ArrayBuffer(0) });
   h.pump();
-  assert.equal(h.posts.filter(post => post.kind === 'poseTableAck').length, 3, 'rejected payloads still return credit');
   now = 301;
   h.pump();
   assert.equal(h.diag().poseTable.ageMs, 201);
-  assert.equal(worldHoldPlateVisible(), true, 'duplicates and malformed transfers cannot refresh the old picture');
+  assert.equal(worldHoldPlateVisible(), true, 'rereading the same slot cannot refresh the old picture');
 
   now = 310;
-  h.receive(h.publishPose({ tick: 2, lifecycleGeneration: 0 }));
+  h.publishPose({ tick: 2, lifecycleGeneration: 0 });
   h.pump();
   assert.equal(worldHoldPlateWillClearOnSubmit(), true, 'the new accepted picture clears on its first submit');
   assert.equal(worldHoldPlateVisible(), true, 'the cover stays until that submit succeeds');
@@ -150,11 +133,11 @@ test('transfer picture hold follows only the accepted current-lifecycle compatib
   h.pump();
   assert.equal(worldHoldPlateVisible(), false, 'a resumed lifecycle starts with a new deadline');
   now = 1101;
-  h.receive(h.publishPose({ tick: 3, lifecycleGeneration: 0 }));
+  h.publishPose({ tick: 3, lifecycleGeneration: 0 });
   h.pump();
-  assert.equal(worldHoldPlateVisible(), true, 'an accepted transfer from the old lifecycle cannot satisfy the new one');
+  assert.equal(worldHoldPlateVisible(), true, 'a slot from the old lifecycle cannot satisfy the new one');
   now = 1102;
-  h.receive(h.publishPose({ tick: 4, lifecycleGeneration: 1 }));
+  h.publishPose({ tick: 4, lifecycleGeneration: 1 });
   h.pump();
   assert.equal(worldHoldPlateWillClearOnSubmit(), true);
 });
@@ -175,7 +158,7 @@ test('late pictures from a slow worker keep a live round free of the Loading wor
   const parts = buildSimInitParts();
   const h = makeLane(t, {
     combatDraw: true, initParts: parts,
-    leanTransport: { enabled: true, ringMode: 'ring', renderTable: true, renderRoster: true, transferRoster: false },
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true },
   });
   const writer = createRenderTableWriter(parts.renderTableDescriptor, {
     actors: createRepresentativeCombatActorWriter(),
@@ -228,7 +211,7 @@ test('shared RTB2 publishes births, retirements, shot, beam and rope together an
   const parts = buildSimInitParts();
   const h = makeLane(t, {
     combatDraw: true, initParts: parts,
-    leanTransport: { enabled: true, ringMode: 'ring', renderTable: true, renderRoster: true, transferRoster: false },
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true },
   });
   const beamWeapon = SHIPPED_WEAPONS.find((def) => def.id === 'wpn_beam_laser_m')?.id ?? SHIPPED_WEAPONS[0].id;
   const actors = createRepresentativeCombatActorWriter();
@@ -411,26 +394,12 @@ const pack = (start, records) => {
   return { count: records.length, start, end: start + records.length, scalars, kinds, typeIndex, typeTable: [] };
 };
 
-function acceptedActorFixture(t, shared) {
-  let parts;
-  if (shared) {
-    parts = buildSimInitParts();
-  } else {
-    const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
-    Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: false });
-    try { parts = buildSimInitParts(); } finally {
-      if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
-      else delete globalThis.crossOriginIsolated;
-    }
-  }
+function acceptedActorFixture(t) {
+  const parts = buildSimInitParts();
   const harness = makeLane(t, {
-    combatDraw: true, sabEnvelope: shared, initParts: parts,
-    leanTransport: {
-      enabled: true, ringMode: shared ? 'ring' : 'spill',
-      renderTable: true, renderRoster: true, transferRoster: !shared,
-    },
+    combatDraw: true, initParts: parts,
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true },
   });
-  const { posts, receive, lane, pump, finish } = harness;
   const actor = {
     ...makeShipEntitySpec('ship_kestrel', {
       isPlayer: true, factionId: 'faction_free', appearance: defaultShipAppearance('ship_kestrel'),
@@ -441,9 +410,7 @@ function acceptedActorFixture(t, shared) {
     pos: { x: 10, y: 0, z: 0 }, rot: 0, hull: 100, hullMax: 100, shield: 50, shieldMax: 50,
   };
   const source = { playerId: 1, entityList: [actor], entities: new Map([[1, actor]]), tick: 1, simTime: 1 / 60 };
-  const table = shared ? parts.renderTableDescriptor : createRenderTable({ transfer: true, capacity: 64 });
-  const writer = createRenderTableWriter(table);
-  let transferSequence = 0;
+  const writer = createRenderTableWriter(parts.renderTableDescriptor);
   function publishPose({ tick = 1, x = 10, pitch = 0, lifecycleGeneration = 0 } = {}) {
     source.tick = tick;
     source.simTime = tick / 60;
@@ -452,21 +419,8 @@ function acceptedActorFixture(t, shared) {
     writer.writeTick(source, tick, source.simTime, 0, null,
       { lifecycleGeneration, stepCount: tick, appliedCommandSequence: 0 });
     actor.pitch = 0;
-    if (shared) return { kind: 'poseTable', sequence: writer.getStats().writes };
-    const buffer = writer.takeTransfer();
-    assert.ok(buffer, 'a transferable RTB2 roster buffer');
-    return { kind: 'poseTable', sequence: ++transferSequence, buffer };
   }
-  function reply(seq, data) {
-    if (shared) lane.runner.noteAnimationFrame();
-    receive(clockReply(seq, data));
-    if (shared || harness.diag().replyQueue.pending > 0 || harness.diag().replySlices.open) {
-      pump();
-      finish();
-    }
-    pump();
-  }
-  return { ...harness, actor, source, writer, publishPose, reply };
+  return { ...harness, publishPose };
 }
 
 // replyOnFrame (2026-11-22): while a real animation-frame loop is running, a reply that arrives
@@ -506,7 +460,7 @@ test('stale backlog shed classifies in one pass and survives a budget-sliced dra
   const parts = buildSimInitParts();
   const h = makeLane(t, {
     combatDraw: true, sabEnvelope: true, initParts: parts,
-    leanTransport: { enabled: true, ringMode: 'spill', renderTable: true, renderRoster: true, transferRoster: false },
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true },
   });
   const actor = {
     ...makeShipEntitySpec('ship_kestrel', {
@@ -560,8 +514,9 @@ test('stale backlog shed classifies in one pass and survives a budget-sliced dra
     { t: 'ship:massChanged', p: { id: 7, n: 'mass-old' }, s: old, shipAppearanceGeneration: 41 },
     { t: 'ship:massChanged', p: { id: 7, n: 'mass-new' }, s: old, shipAppearanceGeneration: 41 },
   ].map((ev) => ({ lane: 'sim', m: 'flight', es: 0, ...ev }));
-  const producer = new SimEventRingProducer(null);
+  const producer = new SimEventRingProducer(h.posts[0].eventRing);
   const pack = { count: 0, start: 0, end: 0 };
+  h.pump(); // frame boundary just served: the durable drain runs inside the frame budget and slices
   writeLeanTurnRecords(producer, { tick: 10, stateTick: 10, simTime: old, lifecycleGeneration: 0,
     pack, events }, { boundaries: [], durableSequence: 0 });
 
@@ -570,7 +525,6 @@ test('stale backlog shed classifies in one pass and survives a budget-sliced dra
     let guard = 0;
     while (transport().bufferedEvents > 0 && guard++ < 200) h.pump();
   };
-  h.pump(); // frame boundary just served: the durable drain runs inside the frame budget and slices
   h.receive({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
   assert.ok(transport().bufferedEvents > 0, 'the slow listener slices the first drain mid-turn');
   drainUntilIdle();

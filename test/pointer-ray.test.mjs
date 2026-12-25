@@ -63,7 +63,7 @@ test('the lane feeds a single camera sample to the telekinesis box and the retic
     host._targetReticle?.dispose(); host._telekinesisVfx?.dispose(); lane.close();
     globalThis.window = previousWindow; globalThis.document = previousDocument;
   });
-  receive({ kind: 'ready', seq: init.seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  receive({ kind: 'ready', seq: init.seq, leanTransport: { enabled: true, renderTable: false } });
   await lane.readyPromise;
   vfx._initTelekinesisVfx.call(host);
   vfx._initTargetReticle.call(host);

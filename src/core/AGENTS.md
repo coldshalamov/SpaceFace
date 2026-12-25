@@ -15,8 +15,8 @@ and shared low-level contracts. See `docs/systems/architecture-guard.md`, `docs/
   fixed-step advancement or lane clock commands, owns lifecycle/visibility/focus/restore handling and
   frame-cap decisions, and feeds the witness, hitch, and frame-truth recorders.
   `src/core/simLaneMain.js` bridges inputs and completed state to the worker in
-  `src/core/wholeSimBrowserWorker.js`. Shared and transfer transports use the same
-  simulation. The synchronous loop for Node fixtures lives in `scripts/test-kit/headlessLoop.mjs`.
+  `src/core/wholeSimBrowserWorker.js`. Poses and combat pictures cross in the shared render table
+  (`src/core/renderTable.js`), events in the shared event ring. The synchronous loop for Node fixtures lives in `scripts/test-kit/headlessLoop.mjs`.
 - Pacing checks use `test/frame-clock-traces.test.mjs`. The live flight recorder is
   `window.__SF_WITNESS__` (`src/core/runtimeWitness.js`).
 - Sim uses `state.rng` and `state.simTime`, never ambient randomness or wall time.

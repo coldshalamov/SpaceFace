@@ -46,7 +46,7 @@ function makeLane(t, { combatDraw = false, initParts = null, leanTransport = nul
     try { lane.close(); } catch (_) { /* teardown is best-effort */ }
   });
   receive({ kind: 'ready', seq: posts[0].seq,
-    leanTransport: leanTransport ?? { enabled: true, ringMode: 'spill', renderTable: false },
+    leanTransport: leanTransport ?? { enabled: true, renderTable: false },
     combatDrawPackets: combatDraw ? COMBAT_DRAW_PACKET_SCHEMA : undefined });
   const diag = () => lane.getDiagnostics();
   const pump = () => lane.runner.prepareWithoutAdvance();
@@ -54,7 +54,9 @@ function makeLane(t, { combatDraw = false, initParts = null, leanTransport = nul
     let guard = 0;
     while (diag().replySlices?.open && guard++ < 4000) pump();
   };
-  return { posts, lane, state, bus, pump, finish, diag, receive: (msg) => receive(msg) };
+  // One producer per lane, writing the ring the lane reads, as the worker does.
+  const producer = new SimEventRingProducer(posts[0].eventRing);
+  return { posts, lane, state, bus, pump, finish, diag, producer, receive: (msg) => receive(msg) };
 }
 
 // Publish a render-table tick so the lane's newest table sim time is `tick`/60:
@@ -63,7 +65,7 @@ function tableLane(t, tick = 40) {
   const parts = buildSimInitParts();
   const h = makeLane(t, {
     combatDraw: true, initParts: parts,
-    leanTransport: { enabled: true, ringMode: 'spill', renderTable: true, renderRoster: true, transferRoster: false },
+    leanTransport: { enabled: true, renderTable: true, renderRoster: true },
   });
   const actor = {
     ...makeShipEntitySpec('ship_kestrel', {
@@ -124,14 +126,11 @@ function mixedEvents(counted = null) {
   });
 }
 
-function spillTurn(reply, { durableSequence = 0, durable = null } = {}) {
-  const producer = new SimEventRingProducer(null);
+function writeTurn(h, reply, { durableSequence = 0, durable = null } = {}) {
   const pack = { count: 0, start: 0, end: 0 };
-  writeLeanTurnRecords(producer, { tick: 10, stateTick: 10, simTime: OLD, lifecycleGeneration: 0, pack, ...reply },
+  writeLeanTurnRecords(h.producer, { tick: 10, stateTick: 10, simTime: OLD, lifecycleGeneration: 0, pack, ...reply },
     { boundaries: [], durableSequence });
-  const msg = durable ?? { kind: LEAN_DURABLE_KIND, sequence: durableSequence };
-  msg.spill = producer.takeSpill();
-  return msg;
+  return durable ?? { kind: LEAN_DURABLE_KIND, sequence: durableSequence };
 }
 
 function drainUntilIdle(h) {
@@ -224,14 +223,14 @@ test('(b) durable domain mirror emits before the kept events, in order, through 
   h.bus.on('mission:updated', (payload) => log.push(['mission:updated', payload]));
   for (const type of EVENT_TYPES) h.bus.on(type, (payload) => log.push(payload?.n));
   h.pump(); // frame boundary just served: the drain runs inside the frame budget
-  const publisher = createLeanTurnPublisher(new SimEventRingProducer(null));
+  const publisher = createLeanTurnPublisher(h.producer);
   const msg = publisher.publish({
     tick: 10, stateTick: 10, simTime: OLD, lifecycleGeneration: 0,
     pack: { count: 0, start: 0, end: 0 },
     events: mixedEvents(),
     domainUpdates: [{ segs: ['missions'], v: { questA: { title: 'T05' } } }],
   }, false);
-  assert.ok(msg && msg.sequence === 1 && msg.spill, 'the publisher mints the sequence-1 durable with its spill');
+  assert.ok(msg && msg.sequence === 1, 'the publisher mints the sequence-1 durable');
   h.receive(msg);
   drainLeanIdle(h);
   assert.deepEqual(log, [
@@ -279,7 +278,7 @@ test('(c) budget-sliced replay emits a strict prefix, then completes identically
   };
   for (const type of EVENT_TYPES) h.bus.on(type, capture);
   h.pump(); // frame boundary just served: the durable drain runs inside the frame budget and slices
-  h.receive(spillTurn({ events: mixedEvents() }));
+  h.receive(writeTurn(h, { events: mixedEvents() }));
   const transport = () => h.diag().lean.transport;
   assert.ok(transport().bufferedEvents > 0, 'the slow listener slices the first drain mid-turn');
   assert.deepEqual(heard, KEPT_TAGS.slice(0, heard.length),
@@ -332,7 +331,7 @@ test('(d) entity id reuse: stale-life events drop, live generation emits, last p
       lane: 'sim', m: 'flight', es: 0, t: 'audio:cue', p: { n: `filler-${i}` }, s: fresh,
     })),
   ];
-  h.receive(spillTurn({
+  h.receive(writeTurn(h, {
     tick: 12, stateTick: 12, simTime: fresh,
     spawnInfos: [info(7, 1, 10, 2), info(7, 2, 20, 3)],
     events,
@@ -356,7 +355,7 @@ test('(e) worker loss mid-replay keeps the emitted prefix; a relaunched lane rep
   };
   for (const type of EVENT_TYPES) h.bus.on(type, capture);
   h.pump();
-  h.receive(spillTurn({ events: mixedEvents() }));
+  h.receive(writeTurn(h, { events: mixedEvents() }));
   const pauseHeard = [...heard];
   assert.ok(h.diag().lean.transport.bufferedEvents > 0, 'replay paused mid-turn when the worker dies');
   assert.deepEqual(pauseHeard, KEPT_TAGS.slice(0, pauseHeard.length));
@@ -379,7 +378,7 @@ test('(e) worker loss mid-replay keeps the emitted prefix; a relaunched lane rep
   const heard2 = [];
   for (const type of EVENT_TYPES) h2.bus.on(type, (payload) => heard2.push(payload?.n));
   h2.pump();
-  h2.receive(spillTurn({ events: mixedEvents() }));
+  h2.receive(writeTurn(h2, { events: mixedEvents() }));
   drainLeanIdle(h2);
   assert.deepEqual(heard2, KEPT_TAGS, 'relaunched lane emits the full sequence exactly once');
 });

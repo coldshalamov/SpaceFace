@@ -46,7 +46,7 @@ test('a Swarm 12 fight stays under its garbage ceiling per step',
       seed: 73311,
       boot: { kind: 'swarm', opts: swarmTwelve(), beforeCommands: [] },
       scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8')),
-      initExtra: { combatDrawTransport: 'transfer' },
+      initExtra: { combatDrawTransport: true },
       hostOptions: { onFlightCommit() {} },
     });
     const { state } = h;

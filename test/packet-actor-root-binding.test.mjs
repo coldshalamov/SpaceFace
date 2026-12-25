@@ -14,16 +14,16 @@ import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { presentationMeshMatchesEntity, render } from '../src/render/renderer.js';
 import { vfx } from '../src/render/vfx.js';
 import { structuralActorIsSuperseded, syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
-import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { foundryFieldGeologyStockRecipe } from '../src/runtime/foundryVisualReservePlan.js';
-import { createRepresentativeCombatActorWriter, REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
+import { createRepresentativeCombatActorWriter } from '../src/runtime/representativeCombatActors.js';
 import { createSimHost } from '../src/runtime/laneSimulationService.js';
 import { adventureRockRecipe } from '../src/runtime/adventureRockRecipes.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { swarmPlaySetup, SWARM_DEFAULT_HULL_ID } from '../src/ui/crucibleLaunch.js';
 import { applyAsteroidFieldPresentationDelta, insertAsteroidFieldRock, promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { createCombatTable } from './helpers/combatTableFeed.mjs';
 
 function packetFixture(defId = 'ship_kestrel') {
   const ship = (fittings = []) => makeShipEntitySpec(defId, {
@@ -35,23 +35,14 @@ function packetFixture(defId = 'ship_kestrel') {
     id: 1, occupantGeneration: 1, alive: true, flags: {}, vel: { x: 0, y: 0, z: 0 },
   };
   const { id } = source;
-  const native = { tick: 1, entities: new Map([[id, source]]), entityList: [source] };
+  const native = { tick: 1, playerId: id, entities: new Map([[id, source]]), entityList: [source] };
   const append = createRepresentativeCombatActorWriter();
-  const writer = createCombatDrawPacketWriter(null, { capacity: 4, attachmentCapacity: 0, cueCapacity: 0 });
+  const table = createCombatTable({ actors: append });
   const frameView = createCommittedCombatFrameView();
-  const reader = frameView.createReader(() => 1);
   const view = frameView.actors;
   function publishPacket() {
-    const { tick } = native;
-    assert.ok(writer.write({
-      epoch: 1, schema: COMBAT_DRAW_PACKET_SCHEMA, contentVersion: 1, scope: REPRESENTATIVE_COMBAT_SCOPE,
-      admissionGeneration: 1, coverageTick: tick, gameplayCommit: tick, physicsCommit: tick,
-      timeOrigin: 10000, monotonicMs: tick * 17, simTime: tick / 60, playerId: id,
-      resolvedInputSequence: 0, outcomeSequence: 0,
-    }, columns => ({ rowCount: append(native, columns, 0) })));
-    append.confirmPublication();
-    assert.equal(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())), true);
-    assert.equal(frameView.applyAccepted(reader.read(), 1), true);
+    const { combat } = table.publish(native, { monotonicMs: native.tick * 17 });
+    assert.equal(frameView.applyAccepted(combat, 1), true);
   }
 
   const state = {
