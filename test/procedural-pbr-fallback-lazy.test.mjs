@@ -172,7 +172,9 @@ test('mixed-map fallback uses the shipped Three renderer types and settings', as
   const shippedThree = await import(vendorUrl.href);
   const sourceUrl = new URL('../src/render/proceduralPbrFallback.js', import.meta.url);
   const source = (await readFile(sourceUrl, 'utf8'))
-    .replace("import * as THREE from 'three';", `import * as THREE from ${JSON.stringify(vendorUrl.href)};`);
+    .replace("import * as THREE from 'three';", `import * as THREE from ${JSON.stringify(vendorUrl.href)};`)
+    // A data: module has no folder, so its sibling imports need the real module's addresses.
+    .replace(/from '(\.\.?\/[^']+)';/g, (_, specifier) => `from ${JSON.stringify(new URL(specifier, sourceUrl).href)};`);
   const shippedFallback = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
   const nodeMaterial = new THREE.MeshStandardMaterial({ map: new THREE.Texture() });
   const shippedMaterial = new shippedThree.MeshStandardMaterial({ map: new shippedThree.Texture() });
