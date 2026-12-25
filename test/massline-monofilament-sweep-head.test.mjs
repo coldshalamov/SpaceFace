@@ -7,6 +7,7 @@ import { ensureCombatant } from '../src/combat/runtime.js';
 import { createSimulation } from '../src/core/sim.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
+import { HITSTUN_CHAIN_LAW } from '../src/combat/impulseKernel.js';
 import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
@@ -60,19 +61,26 @@ test('Hitch cannot fit the Monofilament Sweep M head', () => {
   assert.equal(getDerivedStats(HITCH.id, fittings, null).masslineHeadId, null);
 });
 
-test('Filament stuns a hostile crossing a taut standard Rope below cutting speed', () => {
-  const h = createSweepHarness({ headId: 'standard', ownerVel: {z: 5}, targetVel: {z: 5} });
-  const kernel = createCombatKernel({state: h.state, bus: h.bus, helpers: {}});
-  h.system.registry = { get: id => id === 'combat' ? {kernel} : null };
+test('Filament publishes a taut standard Rope crossing to the hitstun law', () => {
+  const h = createSweepHarness({ headId: 'standard' });
+  const hits = [];
+  h.bus.on('combat:hitstunImpulse', (payload) => hits.push(payload));
   h.system.update(DT, h.state);
-  assert.equal(readTumbleStatus(h.state, h.victim), null);
+  assert.equal(hits.length, 0);
   h.state.world = {alienEcology: {uniqueGrants: {mod_resonant_massline_m: 0}}};
   h.state.player.tether.phase = 'slack';
   h.system.update(DT, h.state);
-  assert.equal(readTumbleStatus(h.state, h.victim), null);
+  assert.equal(hits.length, 0);
   h.state.player.tether.phase = 'loaded';
   h.system.update(DT, h.state);
-  assert.equal(readTumbleStatus(h.state, h.victim).data.until, 2.8);
+  assert.equal(hits.length, 1);
+  const hit = hits[0];
+  assert.equal(hit.source, 'filament');
+  assert.equal(hit.victimId, h.victim.id);
+  assert.equal(hit.attackerId, h.player.id);
+  assert.equal(hit.deltaV, 60);
+  assert.equal(hit.attackerMass, 60);
+  assert.equal(hit.victimMass, 45);
   assert.equal(h.sweeps.length, 0);
 });
 
@@ -82,9 +90,9 @@ test('the Filament stun takes the helm on the next step, even after a quiet stre
   const { state, helpers } = sim;
   const bus = createImmediateBus();
   state.mode = 'flight';
-  const player = sim.spawn({ type: 'ship', team: 0, mass: 80, radius: 6, pos: { x: 0, z: 0 }, vel: { x: 0, z: 5 }, data: {} });
+  const player = sim.spawn({ type: 'ship', team: 0, mass: 80, radius: 6, pos: { x: 0, z: 0 }, vel: { x: 0, z: 60 }, data: {} });
   state.playerId = player.id;
-  const rock = sim.spawn({ type: 'asteroid', team: 2, mass: 240, radius: 8, pos: { x: 100, z: 0 }, vel: { x: 0, z: 5 } });
+  const rock = sim.spawn({ type: 'asteroid', team: 2, mass: 240, radius: 8, pos: { x: 100, z: 0 }, vel: { x: 0, z: 60 } });
   const victim = sim.spawn({ type: 'ship', team: 1, mass: 45, radius: 4, pos: { x: 50, z: 400 }, vel: { x: 0, z: 0 },
     data: { ai: { forcePlayerTarget: true } } });
   const kernel = createCombatKernel({ state, bus, helpers });
@@ -117,6 +125,54 @@ test('the Filament stun takes the helm on the next step, even after a quiet stre
   assert.equal(victim.data.intent.moveX, 0, 'helm dead on the next step');
   assert.ok(!('pitch' in victim) || Number.isFinite(victim.pitch), 'a stun with no tumble pose leaves the hull angles alone');
   assert.equal(state.combat.tumble?.[String(victim.id)]?.mode, 'tumbling', 'the screen is still told it is stunned');
+});
+
+test('Filament stun obeys weight: a boss crossing loses far less helm than a light hull', t => {
+  const w = createFilamentWorld([{ mass: 45 }, { mass: 4500, radius: 12 }]);
+  t.after(() => w.dispose());
+  for (let i = 0; i < 5; i++) w.step();
+  for (const victim of w.victims) victim.pos.z = 0;
+  w.step();
+  const durationOf = (victim) => {
+    const status = readTumbleStatus(w.state, victim);
+    return status ? status.data.until - status.data.startedAt : 0;
+  };
+  const [light, boss] = w.victims;
+  assert.ok(durationOf(light) > 0, 'the light hull is stunned');
+  assert.ok(durationOf(boss) < durationOf(light),
+    `the boss sheds most of the stun (${durationOf(boss)}s vs the light hull's ${durationOf(light)}s)`);
+});
+
+test('Filament stun chains under the hitstun law instead of refreshing in full', t => {
+  const w = createFilamentWorld([{ mass: 45 }]);
+  t.after(() => w.dispose());
+  for (let i = 0; i < 5; i++) w.step();
+  const victim = w.victims[0];
+  victim.pos.z = 0;
+  w.step();
+  const first = readTumbleStatus(w.state, victim);
+  assert.ok(first, 'the first crossing stuns');
+  assert.equal(first.data.chainCount, 0);
+  const startedAt = first.data.startedAt;
+  const firstUntil = first.data.until;
+  const firstDuration = firstUntil - startedAt;
+
+  // Half the stun runs out with no new crossing, then the hull crosses again.
+  const jumpTicks = Math.max(1, Math.round(firstDuration * 30));
+  w.state.tick += jumpTicks;
+  w.state.simTime += jumpTicks * DT;
+  w.step();
+  w.promote();
+  const second = readTumbleStatus(w.state, victim);
+  assert.ok(second, 'the second crossing still lands');
+  assert.equal(second.data.chainCount, 1,
+    `firstDuration=${firstDuration} second=${JSON.stringify(second.data)}`);
+  assert.equal(second.data.startedAt, startedAt);
+  assert.ok(second.data.until > firstUntil, 'the second hit extends the helm loss');
+  assert.ok(second.data.until < w.state.simTime + firstDuration,
+    'the extension is chain-decayed, not a fresh full stun');
+  assert.ok(second.data.until <= startedAt + HITSTUN_CHAIN_LAW.maxChainDurationS,
+    'continuous helm loss stays under the chain cap');
 });
 
 test('a loaded Monofilament line cuts each crossed hostile once per latch without steering bodies', () => {
@@ -461,6 +517,52 @@ function createSweepHarness(options = {}) {
   const system = Object.create(masslineImpacts);
   system.init({ state, bus });
   return { state, bus, system, sweeps, player, target, victim };
+}
+
+function createFilamentWorld(victimSpecs) {
+  const sim = createSimulation({ systems: [] });
+  const { state, helpers } = sim;
+  const bus = createImmediateBus();
+  state.mode = 'flight';
+  const player = sim.spawn({ type: 'ship', team: 0, mass: 80, radius: 6, pos: { x: 0, z: 0 }, vel: { x: 0, z: 60 }, data: {} });
+  state.playerId = player.id;
+  const rock = sim.spawn({ type: 'asteroid', team: 2, mass: 240, radius: 8, pos: { x: 100, z: 0 }, vel: { x: 0, z: 60 } });
+  const victims = victimSpecs.map((spec) => sim.spawn({
+    type: 'ship', team: 1, mass: spec.mass, radius: spec.radius || 4,
+    pos: { x: 50, z: 400 }, vel: { x: 0, z: 0 }, data: { ai: { forcePlayerTarget: true } },
+  }));
+  const kernel = createCombatKernel({ state, bus, helpers });
+  const registry = { get: id => id === 'combat' ? { kernel } : null };
+  const impacts = Object.create(masslineImpacts);
+  impacts.init({ state, bus, registry });
+  const tumble = Object.create(tumbleStates);
+  tumble.init({ state, bus, helpers, registry });
+  state.player.tether = { active: true, targetId: rock.id, attachmentId: 'att_sweep', phase: 'loaded' };
+  state.combat.attachments.byId.att_sweep = { id: 'att_sweep', state: 'active', targetId: rock.id, tetherPolicy: {} };
+  state.world.alienEcology = { uniqueGrants: { mod_resonant_massline_m: 0 } };
+  const step = () => {
+    state.tick += 1;
+    state.simTime += DT;
+    for (const victim of victims) {
+      victim.data.intent = { fire: true, moveX: 1, moveZ: 0 };
+      kernel.statuses.advance(victim, ensureCombatant(state, victim, kernel.catalog));
+    }
+    tumble.update(DT, state);
+    impacts.update(DT, state);
+  };
+  const promote = () => {
+    for (const victim of victims) {
+      kernel.statuses.advance(victim, ensureCombatant(state, victim, kernel.catalog));
+    }
+  };
+  return {
+    sim, state, bus, player, rock, victims, step, promote,
+    dispose() {
+      tumble.destroy();
+      impacts.destroy();
+      sim.dispose();
+    },
+  };
 }
 
 function createImmediateBus() {

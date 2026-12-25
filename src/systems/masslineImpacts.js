@@ -29,12 +29,10 @@ import { bodyMassT } from '../data/lineProgression.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
-import { stampAssistChain } from '../combat/impulseKernel.js';
+import { publishHitstunImpulse, signedHitSide, stampAssistChain } from '../combat/impulseKernel.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { hasRelic } from '../data/relics.js';
-import { ensureCombatant } from '../combat/runtime.js';
-import { readTumbleStatus, TUMBLE_STATUS_ID, WEAPON_TUMBLE_KIND } from '../combat/tumbleStatus.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const WHIP_IMPACT_MIN_SPEED = 25;   // wu/s — mirrors SNAP_CATCH_MIN_SPEED ("genuinely moving")
@@ -327,12 +325,29 @@ export const masslineImpacts = {
 
       const contact = lineSweepContact(player, mass, e, dt, filament);
       if (!contact) continue;
-      if (filament && contact.crossed && !readTumbleStatus(state, e)) {
-        const kernel = this.registry.get('combat').kernel;
-        kernel.statuses.schedule(e, ensureCombatant(state, e, kernel.catalog), {
-          id: TUMBLE_STATUS_ID, stacks: 1, durationTicks: 48, applyTick: state.tick,
-          data: { kind: WEAPON_TUMBLE_KIND, source: 'filament', startedAt: now, until: now + 0.8 },
-        }, { attackerId: player.id, actionId: null });
+      if (filament && contact.crossed) {
+        // The Filament owns no stun clock: publish the crossing as a delivered impulse and let
+        // tumbleStates run the one hitstun law (mass factor, chain decay, continuous cap,
+        // recovery immunity) every other stun obeys.
+        publishHitstunImpulse(this.bus, {
+          source: 'filament',
+          victimId: e.id,
+          attackerId: player.id,
+          attackerMass: twoBodyReducedMass(player, mass),
+          victimMass: bodyMassT(e),
+          deltaV: contact.transverseSpeed,
+          dirX: contact.dirX,
+          dirZ: contact.dirZ,
+          hitSide: signedHitSide(e, { dirX: contact.dirX, dirZ: contact.dirZ }, { pos: contact.pos }, e.id),
+          provenance: Object.freeze({
+            schemaVersion: 1,
+            kind: 'massline',
+            source: 'filament',
+            tag: 'filament_stun',
+            victimId: e.id,
+          }),
+          tick: state.tick,
+        });
       }
       if (!cutter || warned.has(e.id) || contact.transverseSpeed < WHIP_IMPACT_MIN_SPEED) continue;
       const reducedMass = twoBodyReducedMass(player, mass);
@@ -571,10 +586,13 @@ function lineSweepContact(owner, target, victim, dt, filament = false) {
   if (Math.min(signedDistance, previousSignedDistance) > radius
     || Math.max(signedDistance, previousSignedDistance) < -radius) return null;
 
+  const sign = signedTransverseSpeed < 0 ? -1 : 1;
   return {
     transverseSpeed,
     crossed: previousSignedDistance !== 0 && previousSignedDistance * signedDistance <= 0,
     pos: { x: ax + dx * t, z: az + dz * t },
+    dirX: nx * sign,
+    dirZ: nz * sign,
   };
 }
 
