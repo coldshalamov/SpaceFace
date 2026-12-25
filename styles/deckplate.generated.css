@@ -167,6 +167,9 @@
   --dp-sp-2:calc(8px * var(--dp-s));
   --dp-sp-3:calc(12px * var(--dp-s));
   --dp-sp-4:calc(16px * var(--dp-s));
+  --dp-sp-5:calc(24px * var(--dp-s));
+  --dp-sp-6:calc(32px * var(--dp-s));
+  --dp-sp-7:calc(48px * var(--dp-s));
   --dp-pad-card:var(--dp-sp-4);
   --dp-pad-card-compact:var(--dp-sp-3);
 
@@ -190,7 +193,13 @@
 
   /* ── The stacking ladder, from the values the stylesheets actually use (most used first: 1, 2, -1,
         0, 3, 4, 6). New layers pick a rung; they do not invent a number. ── */
-
+  --dp-z-under:-1;
+  --dp-z-base:0;
+  --dp-z-raised:1;
+  --dp-z-lifted:2;
+  --dp-z-float:3;
+  --dp-z-overlay:4;
+  --dp-z-modal:6;
 
   /* ── The frame. Every screen hangs off the same margin and the same column, or the game reads
         as a pile of unrelated windows — which is exactly how it reads today. ── */
