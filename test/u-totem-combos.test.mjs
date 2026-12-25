@@ -160,7 +160,9 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   };
   pinInBubble(enemy, 25);
   state.input.moveX = 0; state.input.moveZ = 0;
-  for (let i = 0; i < 200 && !damage.some((hit) => hit.targetId === enemy.id); i++) {
+  // Loose rubble can knock the bubble down just before the strike (the hull stop drains it); a
+  // downed bubble is silent until its overload and recovery beats pass, so allow that long.
+  for (let i = 0; i < 900 && !damage.some((hit) => hit.targetId === enemy.id); i++) {
     pinInBubble(enemy, 25);
     runtime.step(DT);
   }
@@ -181,18 +183,29 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   // same bubble is dosed again, neither friend is.
   const reachWu = doses[0].reachWu;
   const friendsBefore = damage.filter((hit) => hit.targetId === player.id || hit.targetId === ally.id).length;
-  const enemyBefore = damage.filter((hit) => hit.targetId === enemy.id).length;
   // Reel the Line in (the winch axis tetherGameplay reads) and fly the pilot into the
   // bubble: at full Line length the pilot cannot be inside while the source is joined, so
   // the reeled-in tow is what puts pilot, ally and hostile in one bubble together.
   pinInBubble(ally, -15);
   pinInBubble(enemy, 25);
-  for (let i = 0; i < 900 && damage.filter((hit) => hit.targetId === enemy.id).length <= enemyBefore; i++) {
+  const flyIn = () => {
     pinInBubble(ally, -15);
     pinInBubble(enemy, 25);
     state.input.actions.reelDelta = -1;
     steer(state, player, bell.pos.x - player.pos.x, bell.pos.z - player.pos.z);
     runtime.step(DT);
+  };
+  // Only a pulse that lands while the pilot is inside proves anything about the pilot, and a
+  // reeled tow swings him through the bubble, so keep flying until one does.
+  const hitsOnEnemy = () => damage.filter((hit) => hit.targetId === enemy.id).length;
+  const enemyBefore = hitsOnEnemy();
+  let seen = enemyBefore;
+  for (let i = 0, landedInside = false; i < 1800 && !landedInside; i++) {
+    flyIn();
+    if (hitsOnEnemy() > seen) {
+      seen = hitsOnEnemy();
+      landedInside = Math.hypot(player.pos.x - bell.pos.x, player.pos.z - bell.pos.z) < reachWu;
+    }
   }
   state.input.actions.reelDelta = 0;
   assert.ok(damage.filter((hit) => hit.targetId === enemy.id).length > enemyBefore,

@@ -88,7 +88,8 @@ test('W-2 2026-12-06: the primer arc walk is unchanged on a fixed scene', () => 
   state.tick = 1;
   assert.equal(noteEmergentEnergyHit(state, src, 12, 0, emergentPrimitives), true);
   const hurtRows = chain.map((e) => lost(e));
-  assert.deepEqual(hurtRows, [4, 4, 4, 4, 0, 0], 'primer arc: four jumps of 4, as at HEAD');
+  // 529c78214d raised the jump from 4 to 6 with the mite work (a jump now kills a 5 or 6 hull mite).
+  assert.deepEqual(hurtRows, [6, 6, 6, 6, 0, 0], 'primer arc: four jumps of 6');
 });
 
 test('W-2 2026-12-06: a Line head fits every starter hull, and a second head is refused', () => {
