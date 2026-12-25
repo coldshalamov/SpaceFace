@@ -157,7 +157,8 @@ try {
     } finally {
       for (const line of badRequests) console.log(`  bad request (${mode}): ${line}`);
       await context.close().catch(() => {});
-      await server.close();
+      // A save may still be landing as the drawer is removed; that is not a failed boot.
+      await server.close().catch(() => {});
     }
   }
 } finally {
