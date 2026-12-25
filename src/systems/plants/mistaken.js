@@ -34,7 +34,7 @@ export const MISTAKEN_TUNING = Object.freeze({
   towCooldownS: 90,           // after a tow, the same patrol will not re-sweep for this long
   towTugAheadWu: 26,          // the recovery tug clamps on this close
   tugStayS: 12,               // it stands by this long, or until you wake, then pulls off
-  tugGoneWu: 1400,            // pulled off and this far away, it is gone
+  tugGoneWu: 700,             // pulled off and this far away (off the glass), it is gone
   tugLeaveS: 60,              // and it is gone this long after pulling off regardless
   tugRadius: 7,
   tugHull: 60,
@@ -223,7 +223,9 @@ export const mistakenOps = {
       this._mistakenTug = null;
       return;
     }
-    this._routeIntent?.(tug, 0, 1, false, Math.atan2(dz, dx), false);
+    // Turn before thrusting, so pulling off never drives the hull into the one it was beside.
+    const aim = Math.atan2(dz, dx);
+    this._routeIntent?.(tug, 0, Math.cos(aim - finite(tug.rot)) > 0.85 ? 1 : 0, false, aim, false);
   },
 
   _mistakenSpawnTug(patrol, state, player, now) {
@@ -239,6 +241,7 @@ export const mistakenOps = {
           z: finite(player.pos.z) + Math.sin(heading) * ahead,
         },
         vel: { x: 0, z: 0 },
+        rot: heading, // nose away from you, the way it will leave
         radius: MISTAKEN_TUNING.tugRadius,
         hull: MISTAKEN_TUNING.tugHull,
         hullMax: MISTAKEN_TUNING.tugHull,
