@@ -159,6 +159,8 @@ function watchWebGl() {
 }
 
 const SHADER_ERROR = /Shader Error|failed to link|VALIDATE_STATUS:? false|shader failed to (compile|link)/i;
+// The game's own loading warnings say what a stalled load was waiting on; no error is raised for that.
+const GAME_WARNING = /^\[(SpaceFace|boot|startup|render|load)\]/;
 
 // What the page was showing when a step gave up, so the log alone says where the door led.
 function describePage() {
@@ -174,6 +176,28 @@ function describePage() {
     overlay: shown(veil) && !veil.classList.contains('hidden') ? veil.textContent.replace(/\s+/g, ' ').trim().slice(0, 300) : null,
     focus: focus ? `${focus.tagName} ${focus.className} ${focus.dataset?.action || ''}`.trim() : null,
     launchButtons: [...document.querySelectorAll('.sf-ng-launch')].map((el) => (shown(el) ? 'visible' : 'hidden')),
+  };
+}
+
+// What a load was still holding when it gave up. drawing-proof runs this file against older commits, so
+// every part is optional and read on its own.
+function describeLoad() {
+  const load = window.SF?.state?.render?.loadSession;
+  const read = (get) => {
+    try { return JSON.stringify(get() ?? null).slice(0, 600); } catch (error) { return `unreadable: ${error.message}`; }
+  };
+  return {
+    requirement: read(() => {
+      const need = load?.requirement?.snapshot?.();
+      return need && { stage: need.stage, units: `${need.completedUnits}/${need.requiredUnits}`, failure: need.failure };
+    }),
+    actor: read(() => {
+      const actor = load?.opening?.currentActor;
+      return actor && { type: actor.type, id: actor.id, leg: actor.leg };
+    }),
+    picture: read(() => load?.picture?.pendingStep?.()),
+    work: read(() => load?.veil?.work?.pending?.()),
+    gaveUp: read(() => load?.report?.timedOutStages),
   };
 }
 
@@ -198,7 +222,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await context.newPage();
     const pageErrors = [];
-    const consoleErrors = [];
+    const consoleLines = []; // errors, and the game's own warnings
     // Chromium's console line for a missing file does not name it; these do.
     const badRequests = new Set();
     // The game's own files that did not arrive. Its save and diagnostic routes are not files, and a
@@ -218,7 +242,9 @@ try {
     page.on('crash', () => pageErrors.push('the page crashed'));
     page.on('console', (message) => {
       if (SHADER_ERROR.test(message.text()) && message.type() === 'error') shaderErrors.push(message.text().slice(0, 800));
-      if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 500));
+      if (message.type() === 'error' || (message.type() === 'warning' && GAME_WARNING.test(message.text()))) {
+        consoleLines.push(`${message.type()}: ${message.text().slice(0, 500)}`);
+      }
     });
     const cost = { mode, ok: false };
     report.push(cost);
@@ -247,7 +273,7 @@ try {
       failed = true;
       console.error(`FAIL ${mode}: ${error.message}`);
       for (const line of pageErrors) console.error(`  page error: ${line}`);
-      for (const line of consoleErrors.slice(-20)) console.error(`  console error: ${line}`);
+      for (const line of consoleLines.slice(-30)) console.error(`  console ${line}`);
       // A shader failure can be what stopped the flight, so ask even when the assert was never reached.
       const gl = await page.evaluate(() => window.__sfWebGl.read()).catch(() => null);
       for (const line of new Set([...shaderErrors, ...(gl?.failures || [])])) console.error(`  shader error: ${line}`);
@@ -255,6 +281,8 @@ try {
       cost.why = error.message;
       const shown = await page.evaluate(describePage).catch((why) => `unreadable: ${why.message}`);
       console.error(`  page showed: ${JSON.stringify(shown)}`);
+      const held = await page.evaluate(describeLoad).catch((why) => `unreadable: ${why.message}`);
+      console.error(`  load held: ${JSON.stringify(held)}`);
       await page.screenshot({ path: `${OUT}${mode}.png`, timeout: 60_000 }).catch(() => {});
     } finally {
       for (const line of badRequests) console.log(`  bad request (${mode}): ${line}`);
