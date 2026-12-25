@@ -24,14 +24,11 @@
 /* --- Hardware Acceleration & Compositor Layers --- */
 .sf-lockdiamond,
 .sf-target-arcs,
-.sf-leadpip,
-.sf-lockring,
-.sf-protick {
+.sf-lockring {
   will-change: transform;
 }
 
 .sf-lockdiamond__inner,
-.sf-leadpip__svg,
 .sf-target-arcs svg,
 .sf-lockring > svg,
 .sf-lockring__brackets {
@@ -46,14 +43,10 @@
    them would change the picture. */
 .sf-lockdiamond,
 .sf-target-arcs,
-.sf-leadpip,
 .sf-lockring,
-.sf-protick,
-.sf-sensepip,
 .sf-objarrow,
 .sf-firstuse,
 .sf-caption,
-.sf-threat-ring,
 .sf-leftstack,
 .sf-leftcontext,
 .sf-bars,
@@ -72,10 +65,7 @@
    mounts outside the flight root. */
 .sf-lockdiamond,
 .sf-target-arcs,
-.sf-leadpip,
 .sf-lockring,
-.sf-protick,
-.sf-sensepip,
 .sf-objarrow,
 .sf-firstuse {
   pointer-events: none;
@@ -221,11 +211,6 @@
   animation: sf-bracket-pulse-slow 0.5s ease-in-out infinite alternate;
 }
 
-@keyframes sf-lockring-spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
-
 @keyframes sf-bracket-pulse-slow {
   from { opacity: 0.4; }
   to   { opacity: 0.9; }
@@ -346,14 +331,6 @@ html.sf-reduce-flash .sf-gloc-vignette {
 }
 #hud .sf-commtape, #hud .sf-mt-obj, #hud .sf-caption, #hud .sf-nav-label, #hud .sf-receipt {
   transition: opacity .25s ease-in;
-}
-
-/* RC-GLASS 474 — glass presets: the preset dims the instruments it does not name lit.
-   Clean keeps hull+shield; hauler adds cargo/fuel/massline; fighter adds ordnance/speed/target. */
-#hud[data-glass-preset="clean"] .sf-glass-hauler,
-#hud[data-glass-preset="clean"] .sf-glass-fighter,
-#hud[data-glass-preset="hauler"] .sf-glass-fighter {
-  opacity: .45;
 }
 
 /* ── Target panel concision (owner 2026-10-27: the readout above the radar read as a wall of

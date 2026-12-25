@@ -21,7 +21,6 @@
   --aw-mint: #7cd9a2;
   --aw-coral: #ff6242;
   --aw-sky: #5cc8f2;
-  --aw-heat: #9a6f4a;
   --aw-font: "Instrument Sans", "SpaceFace Symbols", system-ui, "Segoe UI", sans-serif;
   --aw-mono: "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace;
   --aw-name-font: "Bricolage Grotesque", var(--aw-font), "SpaceFace Symbols";
@@ -35,7 +34,6 @@
   --orr-hand: var(--dp-hand, #f2b950);
   --orr-hand-hot: var(--dp-hand-hot, #ffd98c);
   --orr-hand-ink: #1a1206;
-  --orr-glass: var(--dp-glass, rgb(8 11 16 / .62));
   --orr-danger: var(--dp-danger, #ff5038);
 
   display: flex;
@@ -910,8 +908,6 @@
 /* Claim-formation membership, wordless: a solid bone ring is committed to the claim
    record, a dashed ring is assayed but still volatile (it wants a Core). The inline
    box-shadow from the material sampler is the inner ring; these add the outer one. */
-.aw-lens-swatch.claim-mint { outline: 2px solid var(--orr-bone); outline-offset: 2px; }
-.aw-lens-swatch.claim-gold { outline: 2px dashed rgb(236 230 216 / .8); outline-offset: 2px; }
 /* Machines and placement ghosts trade the swatch for a status lamp. Running is a filled
    bone lamp; throttled/starved is the same lamp as a hollow ring; a fault is red. */
 .aw-lens-swatch.lamp {
