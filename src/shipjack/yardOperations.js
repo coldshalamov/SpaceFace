@@ -130,7 +130,6 @@ function settleTitle(ctx, payload, f, quote) {
   bus.emit('economy:chargeCredits', charge);
   if (charge.result !== true) return bad('Payment changed or the economy owner refused claimant compensation');
   bus.emit('shipjack:yardReceipt', receipt);
-  bus.emit('shipjack:yardCompleted', { ...receipt, line });
   bus.emit('shipjack:claimResolved', { vesselId: vessel.vesselId, incidentId: vessel.incidentId,
     operationId: payload.operationId, claimant, resolution: 'compensated' });
   return receipt;
@@ -195,7 +194,6 @@ function commit(ctx, payload, f, quote, prepaid = false) {
     vesselId: vessel.vesselId, action, stationId: f.stationId, amount: quote.amount, at: state.simTime || 0, ...result });
   if (!prepaid && quote.amount < 0) bus.emit('economy:chargeCredits', { amount: -quote.amount, reason: `shipjack:${payload.operationId}` });
   if (quote.amount > 0) bus.emit('economy:grantCredits', { amount: quote.amount, reason: `shipjack:${payload.operationId}` });
-  bus.emit('shipjack:yardCompleted', { ...receipt, line });
   if (action === 'return') bus.emit('shipjack:claimResolved', { vesselId: vessel.vesselId, incidentId: vessel.incidentId, operationId: payload.operationId });
   return receipt;
 }
