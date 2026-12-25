@@ -78,8 +78,7 @@ built on demand by `node scripts/build-store-assets.mjs`; it is gitignored outpu
   stencil (a second quad would double it). At the chase camera a mark is about 20 px. Not worth a full-stack feature and
   a second pass through the frontend lane. `decalId` stays a stored, unrendered field, as `shipPaints.js` says.
 - **VFX sprite sheets.** The effects are shader-driven sprites (`SPR_FLASH`, `SPR_RING`, `SPR_PUFF`, ...) and an engineered
-  shard / quarks pipeline with its own standard; there is no flat texture slot to swap, and `makeStarTexture` is used
-  only by the graphics lab and one legacy factory path. The authored fragment atlas is deliberately low-frequency for
-  6 px per world unit. A generated sprite would add cost without a visible change.
+  shard / quarks pipeline with its own standard; there is no flat texture slot to swap. The authored fragment atlas is
+  deliberately low-frequency for 6 px per world unit. A generated sprite would add cost without a visible change.
 - **Per-commodity item pictures.** The market rows already speak through 14 hand-authored vector family pictograms
   (the interface plan assigns icons to vector); a separate picture set would fight that system.
