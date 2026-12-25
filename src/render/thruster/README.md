@@ -80,7 +80,7 @@ Tests in `test/plasma-stream-thruster.test.mjs` enforce these semantics directly
   "hundreds of world units at cruise" welded-tail rejection (plasmaRibbons, rejected
   construction 3). The recorded contrail stays fully immutable: `resolveContrailSpin` still only
   forwards tumble/drift presentation, and no lag term ever touches a recorded sample.
-- `recipes/plasmaStreamRecipe.js` — live recipe id `player_liquid_plasma_v26.*`
+- `recipes/plasmaStreamRecipe.js` — the live player exhaust recipe; its `id` field holds the current version
 - Wired from `src/render/vfx.js` (player plasmaStream, not NPC card plume)
 
 Look-dev: `scripts/ribbon-plume-lab.html` via `node scripts/capture-ribbon-plume.mjs`.
