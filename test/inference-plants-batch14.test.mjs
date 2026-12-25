@@ -153,6 +153,35 @@ test('PL-85: Vane’s mark makes room; a Venn lamp yields Helios traffic', () =>
   assert.ok(traffic.vel.x < 40, 'traffic slows to yield');
   assert.equal(h3.bus.find(PL85_VENN_EVENT).length, 1);
   h3.inst.destroy();
+
+  // Live Lantern Ward completion (venn-family-lamp:01) yields team-2 Helios traffic only when the player helped.
+  const h4 = boot(pl85Known, 'sector_helios_prime');
+  h4.player.team = 0;
+  h4.state.npcJobs = {
+    lanternWard: {
+      version: 1, phase: 'installed',
+      history: { playerCleared: false, playerCarried: false, repaired: false },
+      firstCompletionReceipt: { committed: true, playerHelped: false },
+    },
+  };
+  const traffic4 = h4.helpers.spawnEntity({ type: 'ship', team: 2, mass: 40, pos: { x: 120, z: 0 }, vel: { x: 40, z: 0 } });
+  tick(h4.inst, h4.state, 0.2);
+  assert.equal(h4.bus.find(PL85_VENN_EVENT).length, 0, 'unhelped lamp installation earns no yield');
+  h4.state.npcJobs.lanternWard.history.playerCleared = true;
+  h4.state.npcJobs.lanternWard.firstCompletionReceipt.playerHelped = true;
+  tick(h4.inst, h4.state, 0.2);
+  assert.equal(traffic4.data.pl85Yielded, true, 'live team-2 Helios traffic yields when player helped light the Venn lamp');
+  assert.equal(h4.bus.find(PL85_VENN_EVENT).length, 1);
+  h4.inst.destroy();
+
+  // Settled Lantern Ward reward journal also counts (post-load / away from ward).
+  const h5 = boot(pl85Known, 'sector_helios_prime');
+  h5.player.team = 0;
+  h5.state.missions = { lanternWardReward: { status: 'settled' } };
+  h5.helpers.spawnEntity({ type: 'ship', team: 2, mass: 40, pos: { x: 120, z: 0 }, vel: { x: 40, z: 0 } });
+  tick(h5.inst, h5.state, 0.2);
+  assert.equal(h5.bus.find(PL85_VENN_EVENT).length, 1, 'settled lanternWardReward triggers Helios yield');
+  h5.inst.destroy();
   h.inst.destroy();
 });
 
