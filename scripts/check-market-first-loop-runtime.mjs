@@ -128,12 +128,8 @@ try {
       // the four readings under the price trace (marketPresentation.js readoutsHtml): Buy, Sell,
       // Galactic average, Demand -- each a dt with its mark
       stats: [...document.querySelectorAll('[data-screen="station"] .sx-mkt-readouts dt')].map((k) => text(k)),
-      // The docked credit readout lives in the fascia purse. `.sx-credits__v` was a SUPERSEDED
-      // design: no JavaScript in src/ ever emitted that markup, so this assertion had been reading
-      // an element that does not exist and reporting the game broken. Verified live in the station
-      // lab -- `.sxb-purse__value` reads "12,453" under a "Credits" label while `.sx-credits` is
-      // absent from the DOM entirely.
-      credits: text(document.querySelector('[data-screen="station"] .sxb-purse__value')),
+      // Inside a door the credits a pilot reads are in the station head.
+      credits: text(document.querySelector('[data-screen="station"] .sx-dh__credits-v')),
     };
   });
   assert.ok(readable.rowCount > 0, 'Market should list at least one traded commodity at the first dockable station');
@@ -181,6 +177,8 @@ try {
   }
   const c1 = await page.evaluate(() => window.SF.state.player.credits);
   assert.ok(c1 < c0, 'buying should spend credits: ' + c0 + ' -> ' + c1);
+  await page.waitForFunction(() => Object.values(window.SF.state.player.cargo.items || {}).some((qty) => qty > 0),
+    null, { timeout: DOCK_TIMEOUT_MS });
 
   // ---- cargo handoff: the common "sell what I hauled" action (Hold on the door head, then the good in
   // the manifest) must open the same Market in sell mode and focus its list on what is actually in the

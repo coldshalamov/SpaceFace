@@ -432,8 +432,12 @@ try {
   }, leadId, { timeout: DOCK_TIMEOUT_MS });
 
   // ---- departure check: not-ready launch must surface the risks, never strand the player ----
-  await page.evaluate(() => { const f = window.SF.state.fuel; if (f && f.max) f.current = Math.max(1, Math.round(f.max * 0.08)); });
-  await domClick(page, '[data-screen="station"] .sxb-launch[data-act="undock"]');
+  // Drain and press in one turn: an update from the simulation between the two could refill the tank.
+  await page.evaluate(() => {
+    const f = window.SF.state.fuel;
+    if (f && f.max) f.current = Math.max(1, Math.round(f.max * 0.08));
+    document.querySelector('[data-screen="station"] .sxb-launch[data-act="undock"]').click();
+  });
   await page.waitForFunction(() => !!document.querySelector('.sx-pop--dep'), null, { timeout: DOCK_TIMEOUT_MS });
   const gate = await page.evaluate(() => ({
     docked: window.SF.state.ui.docked,
@@ -537,7 +541,8 @@ async function clickAndExpectNav(page, selector, expected) {
   await waitForNav(page, expected, 'click ' + selector);
 }
 
-// Industry and Factions are not on the rail: the station opens them when a link asks by name.
+// Industry and Factions are not on the rail. This opens them the way a station link does
+// (`station:navigate`); it does not prove a player has a link to either.
 async function openRoom(page, destination, content) {
   await page.evaluate((id) => window.SF.bus.emit('station:navigate', { destination: id }), destination);
   await page.waitForSelector(`[data-screen="station"] .sx-app[data-operation="${destination}"] ${content}`,
