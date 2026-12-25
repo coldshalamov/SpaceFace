@@ -228,7 +228,6 @@ import {
   FLEET_SOCKETS_PER_SHIP,
 } from './thruster/systems/familyFleet.js';
 import { PlasmaStreamSystem } from './thruster/systems/plasmaStream.js';
-import { VolumetricPlumeSystem } from './thruster/systems/volumetricPlume.js';
 import {
   PLAYER_PLASMA_STREAM_RECIPE,
   PLAYER_RETRO_VOLUME_RECIPE,
@@ -15026,32 +15025,6 @@ const VFX_SALVO_SECTIONS = [
         plume.group.userData.engineProfileId = pack.profileId;
         group.add(plume.group);
       }
-    },
-  },
-  {
-    label: 'plasma-volume',
-    build(group, ctx) {
-      // Warm the raymarch program too. It is by far the most expensive shader in the thruster path, it
-      // is what draws the player's own exhaust, and it would otherwise compile on the first tap of the
-      // throttle. The main drive and the retro jets share one program, so a single staging draw covers
-      // both; only uniform values differ between them.
-      const stagingVolume = new VolumetricPlumeSystem(THREE, {
-        name: 'SF_Precompile_Plasma_Volume',
-        maxNozzles: 1,
-        ...PLAYER_PLASMA_STREAM_RECIPE.volume,
-      });
-      stagingVolume.attach(group);
-      stagingVolume.setCameraPosition(0, 6, 12);
-      stagingVolume.update(1 / 60, [{ x: -22, y: 1, z: -12, ax: 1, ay: 0, az: 0 }], {
-        ...PLAYER_PLASMA_STREAM_RECIPE.volume,
-        drive: 1,
-        boost: 0.5,
-        lengthWU: PLAYER_PLASMA_STREAM_RECIPE.jet.lengthWU,
-        exitRadiusWU: PLAYER_PLASMA_STREAM_RECIPE.jet.exitRadiusWU,
-        tailRadiusWU: PLAYER_PLASMA_STREAM_RECIPE.jet.exitRadiusWU
-          * PLAYER_PLASMA_STREAM_RECIPE.volume.tailFlare,
-      });
-      stagingVolume.group.userData.precompileStaging = true;
     },
   },
   {

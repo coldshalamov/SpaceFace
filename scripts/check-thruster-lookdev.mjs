@@ -7,7 +7,7 @@
  *   1) trail tip is aft of the nozzle (not nose-forward / backwards)
  *   2) history path has enough samples for a real wake (not a nozzle stub)
  *   3) drawn strip span is long enough to read as a trail
- *   4) the exhaust volume itself is live, aft-facing, and marching a real budget
+ *   4) the exhaust plume itself is drawn and long enough
  *
  * (4) exists because 1-3 only ever measured the history filament, which is the thin stylistic
  * thread — not the exhaust. Every one of them would stay green with the plume entirely missing.
@@ -145,8 +145,6 @@ const report = {
     span: measure.span,
     plumeTipX: measure.plumeTipX,
     plumeLen: measure.plumeLen,
-    volumeSteps: measure.volumeSteps,
-    volumeLive: measure.volumeLive,
     historyCount: measure.info?.path?.historyCount,
     pointCount: measure.info?.pointCount,
     active: measure.info?.active,
@@ -202,7 +200,6 @@ await writeFile(
     `- span=${report.measure.span}`,
     `- plumeTipX=${report.measure.plumeTipX}`,
     `- plumeLen=${report.measure.plumeLen}`,
-    `- volumeSteps=${report.measure.volumeSteps} (live nozzles: ${report.measure.volumeLive})`,
     `- historyCount=${report.measure.historyCount}`,
     `- pointCount=${report.measure.pointCount}`,
     ``,
@@ -224,5 +221,5 @@ console.log('THRUSTER LOOKDEV GATE PASS');
 console.log(`shots: ${GATE_DIR}`);
 console.log(`tip aft of nozzle: tipX=${report.measure.tipX?.toFixed?.(2)} liveX=${report.measure.liveX}`);
 console.log(`historyCount=${report.measure.historyCount} pointCount=${report.measure.pointCount}`);
-console.log(`plume: ${report.measure.plumeLen?.toFixed?.(2)} WU aft, ${report.measure.volumeSteps} march steps`);
+console.log(`plume: ${report.measure.plumeLen?.toFixed?.(2)} WU aft`);
 process.exit(0);

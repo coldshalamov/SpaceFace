@@ -156,7 +156,6 @@ test('seed 19302: retro jet has bounded directional aspect, separated sheets and
   const owner = readFileSync(resolve(ROOT, 'src/render/thruster/systems/playerRetroVolume.js'), 'utf8');
   assert.match(owner, /PlasmaRibbonPlume/);
   assert.match(owner, /DriveForge/);
-  assert.doesNotMatch(owner, /new VolumetricPlumeSystem/);
   console.log(`SEED=${SEED} length=${length} exitR=${exitR} aspect=${aspect.toFixed(2)} construction=${RETRO_JET_CONSTRUCTION}`);
 });
 

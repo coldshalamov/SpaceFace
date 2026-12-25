@@ -179,14 +179,6 @@ function assertPlayerPlumeConstruction() {
     'B5: no untextured emissive primitives standing in for exhaust',
   );
 
-  // B12 — an isotropic density field cannot produce a crease. The volumetric plume must stay off the
-  // player path; it is kept in the tree only for reference.
-  assert.doesNotMatch(
-    stream,
-    /new VolumetricPlumeSystem/,
-    'B12: the player plume must not be an isotropic raymarched density field',
-  );
-
   // B10 — visual state driven straight off an input pops. Every transition needs an envelope, and
   // release must be slower than attack.
   assert.doesNotMatch(

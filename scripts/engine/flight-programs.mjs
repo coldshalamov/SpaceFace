@@ -1600,7 +1600,7 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   // Production VFX precompile salvo: pooled GPU particle birth (shard, streak, puff, spark, ember +
   // physical FragmentBursts), instanced gas volume (stripped normal/uv), ExplosionRupture, flipbook
   // sprite buckets, tether cables & persistent beams, weapon discharge/ribbon/distortion/HullScorchPool
-  // contact marks, ContinuousPlumeSystem & VolumetricPlumeSystem, seam markers, target reticle,
+  // contact marks, ContinuousPlumeSystem, seam markers, target reticle,
   // emergent combat structures and their retained payloads.
   await use('vfxSalvo', async () => (await R('vfx.js')).createVfxPrecompileSalvo());
 
@@ -1655,7 +1655,6 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
       m.createFlowFlipbookMaterial(THREE, { role: 'distortion' }),
     ];
   });
-  await use('volumetricPlume', async () => (await R('thruster/materials/volumetricPlumeMaterial.js')).createVolumetricPlumeMaterial(THREE));
   await use('energyMaterials', async () => {
     const m = await R('energy/energyMaterials.js');
     return [m.createPlumeMaterial(), m.createEnergyMaterial(), m.createOrbitBandMaterial()];
