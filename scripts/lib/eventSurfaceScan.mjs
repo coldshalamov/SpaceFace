@@ -448,6 +448,45 @@ export function createEventScanner() {
   return { collectConsts, scanFile, classifyArg };
 }
 
+// Some subscriptions loop over a table, so no literal reaches bus.on. Those ids count as heard
+// for whatever is sent; a table row alone never makes an unsent one.
+function tableDispatched(source) {
+  const verbs = /\bverbCueDispatchIds\(\)/.test(source) && /\.on\(id\b/.test(source);
+  const specs = /\.on\(spec\.sourceEvent\b/.test(source);
+  // `for (const [a, b] of Object.entries(TABLE))` subscribing either the key or the value.
+  const loops = [...source.matchAll(/for\s*\(\s*const\s*\[\s*(\w+)\s*,\s*(\w+)\s*\]\s*of\s+Object\.entries\(\s*(\w+)\s*\)\s*\)[^;]{0,120}?(?:\.on|_listen)\(\s*(\w+)\s*,/g)];
+  const ids = [];
+  if (!verbs && !specs && !loops.length) return ids;
+  const tables = new Map();
+  visit(parse(source, { sourceType: 'module' }).program, node => {
+    if (node.type === 'VariableDeclarator') {
+      const object = node.init?.type === 'CallExpression' ? node.init.arguments[0] : node.init;
+      if (object?.type === 'ObjectExpression') tables.set(node.id.name, object);
+    }
+    if (specs && node.type === 'ObjectExpression') {
+      const value = name => node.properties.find(p => p.key?.name === name)?.value;
+      const event = value('sourceEvent')?.value;
+      if (value('bind')?.value === true && typeof event === 'string') ids.push(event);
+    }
+  });
+  const owned = new Set((tables.get('VERB_CUE_OWNED_BY')?.properties || []).map(propName));
+  const rows = name => {
+    for (const prop of tables.get(name)?.properties || []) {
+      if (prop.type === 'SpreadElement') { rows(prop.argument.name); continue; }
+      const silent = prop.value?.callee?.name === 'SILENT' || prop.value?.value === 'SILENT';
+      if (!owned.has(propName(prop)) && !silent) ids.push(propName(prop));
+    }
+  };
+  if (verbs) rows('PLAYER_ACTION_CUES');
+  for (const [, key, value, table, bound] of loops) {
+    if (bound !== key && bound !== value) continue;
+    for (const prop of tables.get(table)?.properties || []) {
+      ids.push(bound === key ? propName(prop) : prop.value?.value);
+    }
+  }
+  return ids;
+}
+
 // The system manifest owns realm membership. The page also exposes worker systems
 // through createLaneSystemFacade. Helpers have no such proxy.
 export function deadConnections(sources, declarations) {
@@ -465,11 +504,14 @@ export function deadConnections(sources, declarations) {
   const scanner = createEventScanner();
   const files = new Map();
   const imports = new Map();
+  const dispatched = new Set();
+  const built = new Set();
   for (const [file, source] of sources) {
     if (/^src\/(?:testing\/|sim\/runtime\/simRehearsal\.js)/.test(file)) continue;
     const src = source.replace(/\/\*[\s\S]*?\*\/|(?:^|\s)\/\/[^\n]*/gm, '');
     files.set(file, src);
     scanner.collectConsts(src);
+    for (const id of tableDispatched(source)) dispatched.add(id);
     const edges = [];
     for (const [, spec] of src.matchAll(/(?:import|export)\s*(?:\(\s*|[^'";]*?\s+from\s+)?['"](\.[^'"]+)['"]/g)) {
       edges.push(posix.join(posix.dirname(file), spec));
@@ -510,6 +552,10 @@ export function deadConnections(sources, declarations) {
       record(sent, type, file);
     }
     for (const [, prefix] of src.matchAll(/\b(?:emit|queue)\s*\(\s*\x60([\w:.-]+:)\$\{[^}]+\}\x60/g)) prefixes.add(prefix);
+    // `emit(def.key + ':resolved')` sends one name for each `key:` the same file declares.
+    for (const [, suffix] of src.matchAll(/\bemit\s*\(\s*\w+\.key\s*\+\s*['"](:[\w.-]+)['"]/g)) {
+      for (const [, key] of src.matchAll(/\bkey\s*:\s*['"]([\w.-]+)['"]/g)) built.add(key + suffix);
+    }
     // Tuple tables and loops feed a variable into bus.on.
     if (/\b(?:on|once)\s*\(\s*\w+\s*,/.test(src)) {
       for (const [, type] of src.matchAll(/\[\s*['"]([\w.-]+:[\w:.-]+)['"]\s*,\s*(?:this\.|\(?\w*\)?\s*=>)/g)) record(heard, type, file);
@@ -561,12 +607,12 @@ export function deadConnections(sources, declarations) {
     if (helpers[realm]?.has(name)) continue;
     for (const file of sites) add(key, [file], '1 missing provider');
   }
-  for (const [type, sites] of sent) if (!heard.has(type)) {
+  for (const [type, sites] of sent) if (!heard.has(type) && !dispatched.has(type)) {
     const action = [...sites].some(f => f.startsWith('src/ui/'));
     add('unheard ' + type, sites, action ? '2 unanswered UI action' : '4 unused signal');
   }
   for (const [type, sites] of heard) {
-    if (sent.has(type) || prefixes.has(type.slice(0, type.lastIndexOf(':') + 1))) continue;
+    if (sent.has(type) || built.has(type) || prefixes.has(type.slice(0, type.lastIndexOf(':') + 1))) continue;
     const player = [...sites].some(f => /^src\/(?:ui|audio|data)\//.test(f));
     add('unsent ' + type, sites, player ? '3 missing cue or content' : '3 unreachable response');
   }
