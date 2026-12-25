@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "ceres_section_cradle_hydraulics",
  "sourceAssetId": "SF_PLACE_CERES_SECTION_CRADLE",
- "sourceGlbSha256": "9fa1687f2e1eb4b8e411076874a617cc7dbcddec17ef189ea5b9a3232bc01620",
+ "sourceGlbSha256": "0dba45cf17d6e5105f82718beb84be66e5fcef1841bf3270ae34fee6a480d60e",
  "fps": 60,
  "bindings": [
   {
