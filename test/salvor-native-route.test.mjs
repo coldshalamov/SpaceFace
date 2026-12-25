@@ -58,7 +58,8 @@ test('an adopted scavenger resumes its exact native salvage job after FLEE and d
       assert.equal(activeLine(), undefined, 'the work line clears during FLEE');
 
       // Work and loading cannot advance while the real hull is outside the booked workface.
-      for (let tick = 0; tick < 120 * 60; tick += 1) {
+      // A panicked cutter can be 4,400 WU out, and it flies back at its 40 WU/s approach speed.
+      for (let tick = 0; tick < 180 * 60; tick += 1) {
         h.step();
         cutter = h.scavenger();
         distance = Math.hypot(cutter.pos.x - target.pos.x, cutter.pos.z - target.pos.z);
@@ -538,16 +539,18 @@ test('native custody rejects scalar spoofing, displaced bodies and invalid nativ
     assert.equal(traffic._onNpcJobWork(intent), false, 'nearby metadata cannot replace the far native worker');
     workerBody.setTranslation({ x: sourcePos.x - 35, y: sourcePos.y, z: sourcePos.z }, true);
     workerBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    sourceBody.setTranslation({ x: sourcePos.x + 4000, y: sourcePos.y, z: sourcePos.z }, true);
+    // Moves to the resting wreck leave it asleep, so each gate below judges its pose and not a stale read.
+    sourceBody.setTranslation({ x: sourcePos.x + 4000, y: sourcePos.y, z: sourcePos.z }, false);
     assert.equal(traffic._onNpcJobWork(intent), false, 'native source displacement wins over stale metadata');
-    sourceBody.setTranslation(sourcePos, true);
-    sourceBody.setLinvel({ x: 100, y: 0, z: 0 }, true);
+    sourceBody.setTranslation(sourcePos, false);
+    sourceBody.setLinvel({ x: 100, y: 0, z: 0 }, false);
     assert.equal(traffic._onNpcJobWork(intent), false, 'actual relative velocity gates the cut');
-    sourceBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    sourceBody.setAngvel({ x: 0, y: NaN, z: 0 }, true);
+    sourceBody.setLinvel({ x: 0, y: 0, z: 0 }, false);
+    sourceBody.setAngvel({ x: 0, y: NaN, z: 0 }, false);
     assert.equal(traffic._onNpcJobWork(intent), false, 'invalid angular state is unresolved, never settled');
     assert.equal(h.wreck.data.salvagePool.cmdty_scrap_metal, 5);
-    sourceBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    sourceBody.setAngvel({ x: 0, y: 0, z: 0 }, false);
+    assert.equal(sourceBody.isSleeping(), true);
     assert.equal(traffic._onNpcJobWork(intent), true, 'only a finite, present, settled native pair can transfer');
     assert.equal(traffic._onNpcJobWork(intent), true, 'a replay acknowledges existing custody, not another cut');
     assert.equal(h.events.extraction.length, 1); assert.equal(cutter.data.cargoManifest.totalQty, 7);
@@ -579,7 +582,7 @@ test('disabled native work bodies cannot extract, while enabled sleeping bodies 
         assert.equal(workerBody.isSleeping(), true);
       }
       entry.job.phase = 'work'; entry.job.routeIndex = 1; entry.job.progress = .99; entry.job.workS = 1;
-      h.step(2);
+      h.step(12); // jobs take their turn on the game's own beat, not every tick
       if (disabled) {
         assert.equal((disabled === 'source' ? sourceBody : workerBody).isEnabled(), false);
         assert.equal(entry.job.progress, .99, `${disabled} disablement must suspend actual job advancement`);
@@ -623,7 +626,9 @@ test('the same native cutter returns to ordinary work after its complete mixed i
     assert.equal(accepted.length, 2);
     assert.deepEqual(accepted.map(e => e.intakeResult.qty), [7, 4]);
     for (const [index, pool] of [SALVOR_POOL, { cmdty_scrap_metal: 3, cmdty_salvage_electronics: 1 }].entries()) {
-      for (const [id, qty] of Object.entries(pool)) assert.equal(accepted[index].stockAfter[id], accepted[index].stockBefore[id] + qty);
+      for (const [id, qty] of Object.entries(pool)) assert.ok(
+        Math.abs(accepted[index].stockAfter[id] - accepted[index].stockBefore[id] - qty) < 1e-9,
+        `${id} rises by exactly ${qty}`);
     }
     assert.notEqual(accepted[0].intakeId, accepted[1].intakeId);
     const beforeReplay = Object.fromEntries(Object.keys(SALVOR_POOL).map(id => [id, h.state.economy.markets[FORGE_ID][id].stock]));

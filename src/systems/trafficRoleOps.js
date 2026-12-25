@@ -1,4 +1,5 @@
 import { NPC_JOB_PHASE } from './npcJobs.js';
+import { bodyReadCurrent } from './jobBodyPose.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { markAuxRowDirty } from '../world/auxRowJournal.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
@@ -1093,8 +1094,14 @@ export const trafficRoleOps = {
         const c = Math.cos(entity.rot || 0), s = Math.sin(entity.rot || 0);
         const forward = vx * c + vz * s;
         const side = -vx * s + vz * c;
-        const throttle = Math.max(-1, Math.min(1, forward /
-          Math.max(1, forward < 0 ? propulsion.rcsReverseAccel : propulsion.rcsForwardAccel)));
+        // Forward throttle also asks the drive's governor for that fraction of combat speed, so a
+        // bare correction settles short of the asked speed (19 of 22). Ask for the speed too.
+        const wanted = (leadX + dx / Math.max(1, distance) * speed) * c
+          + (leadZ + dz / Math.max(1, distance) * speed) * s;
+        const correction = forward / Math.max(1, forward < 0 ? propulsion.rcsReverseAccel : propulsion.rcsForwardAccel);
+        const throttle = Math.max(-1, Math.min(1, forward > 0
+          ? Math.max(correction, wanted / Math.max(1, propulsion.combatSpeed || entity.maxSpeed || 100))
+          : correction));
         const strafe = Math.max(-1, Math.min(1, side / Math.max(1, propulsion.rcsStrafeAccel)));
         this._routeIntent(entity, strafe, throttle, false, aim, false);
         return close;
@@ -2720,10 +2727,11 @@ export const trafficRoleOps = {
     if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred
       || !physicsBodyNativeReady(entity) || record?.entity !== entity || !record.body
       || !Number.isInteger(owner?._simTick) || this.state.tick - owner._simTick < 0
-      || this.state.tick - owner._simTick > 2
-      || (record.spec.dynamic !== false && record._postStepReadTick !== owner.tick)) return null;
+      || this.state.tick - owner._simTick > 2) return null;
     try {
       if (record.body.isEnabled() === false) return null;
+      // A wreck at rest sleeps; it must still be cuttable.
+      if (record.spec.dynamic !== false && !bodyReadCurrent(record, owner.tick)) return null;
       const pos = record.body.translation(), vel = record.body.linvel();
       const rotation = record.body.rotation(), angular = record.body.angvel();
       const origin = owner._frameOrigin || { x: 0, z: 0 };
