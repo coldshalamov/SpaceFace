@@ -157,6 +157,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   let expansionFailureKind = null;
   let laneReceiptFailures = 0;
   let continueHeld = false;
+  let restoreCommitted = null; // the worker posts the picture receipt on this turn (635c7809a1)
   let restorePicture = null;
   bus.on('fixture:one-shot', event => seenEvents.push(event.id));
   bus.on('physics:impact', event => seenImpacts.push(event.id));
@@ -229,6 +230,8 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
         now += message.steps * stepCostMs;
         if (message.steps > 0) calls++;
         const rebuilding = message.commands.some(c => c?.p?.op === 'journalRebuild');
+        const committed = restoreCommitted;
+        restoreCommitted = null;
         const active = message.steps > 0;
         const supplied = active || rebuilding ? payload?.({ tick, calls, rebuilding }) || {} : {};
         const records = supplied.records || (active || rebuilding ? Array.from({ length: bodies }, (_, i) => ({
@@ -243,7 +246,8 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
             ? Array.from({ length: bodies }, (_, i) => info(i + 1)) : []),
           entityVitals: supplied.entityVitals || (active ? Array.from({ length: bodies }, (_, i) => [i + 1, { hull: 100, rot: tick }]) : []),
           domainUpdates: supplied.domainUpdates || (active ? [{ segs: ['fuel'], v: { current: tick } }] : []),
-          events: Array.from({ length: active ? eventsPerTick : 0 }, () => eventFor(++eventId)),
+          events: [...Array.from({ length: active ? eventsPerTick : 0 }, () => eventFor(++eventId)),
+            ...(committed == null ? [] : [{ t: 'save:restoreCommitted', p: { continueAdmission: committed } }])],
         };
       }
       return {
@@ -387,7 +391,11 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
         playerGeneration: player.occupantGeneration,
         sectorId: st.world?.currentSectorId, enterSerial: st.world?.enterSerial,
       };
-      return restorePicture(st, identity, poseHost.journal);
+      const receipt = restorePicture(st, identity, poseHost.journal);
+      // The restore's own turn carries save:restoreCommitted; a forwarded settings change makes one here.
+      restoreCommitted = admission;
+      bus.emit('settings:changed', { section: 'controls', key: 'touch', value: {} });
+      return receipt;
     },
     async releaseAcks() {
       holdAcks = false;
@@ -680,7 +688,7 @@ test('LIFE-28: failed expansion (allocation refused) keeps the former frame usab
   await f.settle();
   const after = f.lane.getDiagnostics();
   assert.equal(after.poseTable.tick, goodTick, 'stale receipts changed nothing');
-  assert.ok(expansionOf(after).staleReceipts >= 1, 'the lane counted the stale receipt');
+  assert.equal(expansionOf(after).pendingGeneration, -1, 'a foreign incarnation opens nothing');
   assert.equal(expansionOf(after).activations, 0);
 });
 

@@ -1,8 +1,8 @@
 // PQ-133.04 R3 — bank feedback is kernel-produced now. The survival room no longer reflects
 // shots off plates and no longer emits `combat:bankShot`: plate acceptance lives in the combat
 // kernel (compiled AttackSpec runtime + physics-issued surface receipt -> resolveRicochet).
-// These tests pin the seam that replaced the room-side solver, on the SAME authored plates the
-// old acceptance used (Cryo's ice plates) plus the Foundry room solids. No skipped acceptance:
+// These tests pin the seam that replaced the room-side solver, on the Foundry's authored plates and
+// room solids (Cryo's plates went with its zero-g rebuild, 36fc8afd1a). No skipped acceptance:
 // every old reflection/feedback assertion is restated against the kernel or inverted fail-closed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -19,7 +19,6 @@ import {
   surfaceResponseFor,
 } from '../src/core/surfaceContact.js';
 import { bankShotOffPlate } from '../src/data/arenaModuleLibrary.js';
-import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
 import { planArenaInstall, survivalArena } from '../src/systems/survivalArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
@@ -107,9 +106,9 @@ function compiledBankSpec() {
   return result.spec;
 }
 
-test('the authored Cryo plates publish no room-side bank feedback, and the room writes no shot', (t) => {
-  const h = boot(t, CRYO_ARENA_ID);
-  assert.ok(h.plates.length >= 2, 'the authored Cryo plates are still installed');
+test('the authored Foundry plates publish no room-side bank feedback, and the room writes no shot', (t) => {
+  const h = boot(t, 'helios_core');
+  assert.ok(h.plates.length >= 2, 'the authored Foundry plates are installed');
   const shot = {
     id: 10, type: 'projectile', alive: true, radius: 0.7,
     pos: { x: h.plates[0].pos.x + h.plates[0].normal.x * 12, z: h.plates[0].pos.z + h.plates[0].normal.z * 12 },
@@ -124,8 +123,8 @@ test('the authored Cryo plates publish no room-side bank feedback, and the room 
   assert.equal(shot.alive, true, 'the room must not kill shots off the plates');
 });
 
-test('the same installed Cryo plates bank through the kernel: receipt, reflection, same body', (t) => {
-  const h = boot(t, CRYO_ARENA_ID);
+test('the same installed Foundry plates bank through the kernel: receipt, reflection, same body', (t) => {
+  const h = boot(t, 'helios_core');
   const plate = h.plates[0];
   const spec = compiledBankSpec();
   const pos = {
@@ -161,7 +160,7 @@ test('the same installed Cryo plates bank through the kernel: receipt, reflectio
 });
 
 test('eligibility is absolute: a direct shot is refused with no_spec on every authored plate', (t) => {
-  const h = boot(t, CRYO_ARENA_ID);
+  const h = boot(t, 'helios_core');
   for (const plate of h.plates) {
     const refused = bankShotOffPlate(plate, {
       id: 'plain-bolt', type: 'projectile',
