@@ -290,6 +290,8 @@ test('check-arch load and record refuse an invalid absent entry without rewritin
     join(dir, 'scripts', 'engine', 'check-arch.mjs'));
   copyFileSync(new URL('../scripts/lib/landingDeletes.mjs', import.meta.url),
     join(dir, 'scripts', 'lib', 'landingDeletes.mjs'));
+  // The connection scanner needs packages the temporary folder cannot resolve.
+  writeFileSync(join(dir, 'scripts', 'lib', 'eventSurfaceScan.mjs'), 'export const deadConnections = () => [];\n');
   copyFileSync(new URL('../src/save/sectionRegistry.js', import.meta.url),
     join(dir, 'src', 'save', 'sectionRegistry.js'));
   copyFileSync(new URL('../src/core/rng.js', import.meta.url),
