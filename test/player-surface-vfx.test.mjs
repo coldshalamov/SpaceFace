@@ -58,7 +58,11 @@ test('curved receiver marks share the one hull-mark batch and do not create ligh
 });
 
 test('mining gouge/fracture arguments survive the presenter and reach the existing material batch', () => {
-  const mesh=new THREE.Object3D();mesh.updateMatrixWorld(true);
+  const mesh=new THREE.Object3D();
+  const body=mesh.userData.asteroidInstanceBody=new THREE.Mesh(new THREE.SphereGeometry(10));
+  mesh.add(body);
+  body.visible=false;
+  body.userData.asteroidInstanceAdopted=true;
   const state={playerId:1, entities:new Map([[2,{id:2,type:'asteroid',radius:12,alive:true}]]),
     render:{meshes:new Map([[2,mesh]])},settings:{video:{particleQuality:'low'}},simTime:0};
   const p=new WeaponVfxPresenter({scene:new THREE.Scene(),state});
@@ -67,6 +71,11 @@ test('mining gouge/fracture arguments survive the presenter and reach the existi
     const s=p.scorches.slots.find(s=>s.alive);
     assert.equal(s.markKind,CONTACT_MARK_KINDS.gouge);
     assert.equal(s.fracture,0.7);
+    p.scorches.update(.05,slot=>p._resolveScorchPose(slot));
+    assert.equal(p.scorches.mesh.count,1);
+    body.userData.asteroidInstanceAdopted=false;
+    p.scorches.update(.05,slot=>p._resolveScorchPose(slot));
+    assert.equal(p.scorches.mesh.count,0);
     assert.equal(s.surfaceSplash,false);
   } finally {p.dispose();}
 });

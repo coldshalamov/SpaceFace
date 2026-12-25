@@ -291,7 +291,7 @@ test('seed 4242 a grey rock and an ice rock cut in their own colour, and the sca
   assert.ok(dust.includes('#c8c0a8'));
   assert.equal(dust.includes('#cbb9a0'), false);
 
-  const mesh = new THREE.Object3D();
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(10));
   mesh.updateMatrixWorld(true);
   const rock = { id: 2, type: 'asteroid', radius: 12, alive: true };
   const presenter = new WeaponVfxPresenter({
