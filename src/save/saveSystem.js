@@ -373,7 +373,7 @@ export const save = {
       // New Game owns the screen from its press: no failed load may hand a displaced mode back over it.
       this._restoreModeBeforeLoading = null;
       this._retainTemporaryCampaignState();
-      this._ephemeralRacing = opts?.racingSession === true || opts?.physicsVenueSession === true;
+      this._ephemeralRacing = opts?.racingSession === true;
       this._retainTemporaryCampaignState();
       this._epochOpenedByNew = true;
       this._beginRunEpoch('game:new');
@@ -384,7 +384,7 @@ export const save = {
       // alias, with all campaign bags replaced, may release the discarded arcade state.
       if (held && this.state.player !== held.player && this.state.economy !== held.economy
         && this.state.world !== held.world) this._temporaryCampaignState = null;
-      this._ephemeralRacing = opts?.racingSession === true || opts?.physicsVenueSession === true;
+      this._ephemeralRacing = opts?.racingSession === true;
       this._retainTemporaryCampaignState(opts?.crucibleLaunch === true);
       this._currentFile = null;
       this._campaignId = this._campaignSaveSuppressed() ? null : crypto.randomUUID();
@@ -401,10 +401,8 @@ export const save = {
       this._erasedPlayer = null;
       this._epochOpenedByNew = false;
       this._ephemeralRacing = false;
-      this.state.physicsVenueSession = false;
     });
     bus.on('save:restoring', () => {
-      this.state.physicsVenueSession = false;
       configureRacingCorridorSession(this.state, false);
     });
     bus.on('race:launchFailed', () => {
@@ -1699,17 +1697,15 @@ export const save = {
       this._loggedTemporarySave = true;
       console.info('[save] Adventure slots protected during temporary flight');
     }
-    return !!temporary || this._ephemeralRacing === true || this.state?.physicsVenue?.active === true;
+    return !!temporary || this._ephemeralRacing === true;
   },
 
   _retainTemporaryCampaignState(force = false) {
     const state = this.state;
     const run = state?.run;
     const temporaryRun = run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab');
-    // Dedicated circuit/venue launches replace the campaign. An in-Adventure court
-    // keeps its dynamic physicsVenue.active guard and becomes saveable on normal leave.
-    if (!state || (!force && !temporaryRun && this._ephemeralRacing !== true
-      && state.physicsVenueSession !== true)) return;
+    // Dedicated circuit launches replace the campaign.
+    if (!state || (!force && !temporaryRun && this._ephemeralRacing !== true)) return;
     this._temporaryCampaignState = { player: state.player, economy: state.economy, world: state.world };
   },
 
@@ -3497,8 +3493,6 @@ export const save = {
       yield 'deserialized-world';
       restore('reactiveMatter');
       restore('spectrum');
-      restore('orbitalGalleryLedger');
-      restore('kineticLeague');
       restore('mercyService');
       restore('wreckCourt');
       yield 'deserialized-physical-play';

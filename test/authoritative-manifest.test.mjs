@@ -60,7 +60,7 @@ test('production systems preserve unique membership and physical update boundari
   assert.equal(getSystemClock('heroManeuvers'), 'table');
   assert.ok(PRODUCTION_INIT_ORDER.includes('furnaceIntake'));
   assert.ok(PRODUCTION_UPDATE_ORDER.includes('furnaceIntake'));
-  for (const id of ['orbitalGallery', 'kineticLeague', 'reactiveMatter', 'spectrum']) {
+  for (const id of ['reactiveMatter', 'spectrum']) {
     assert.ok(PRODUCTION_INIT_ORDER.includes(id));
     assert.ok(PRODUCTION_UPDATE_ORDER.includes(id));
   }

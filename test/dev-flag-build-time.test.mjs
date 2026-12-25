@@ -45,7 +45,6 @@ test('the fold removes the flag import and replaces the binding with the literal
     "import { screenBus } from './screens/raceBoard.js';",
     "if (SF_DEV) SCREEN_MODULES.push(",
     "  { path: './screens/sandbox.js', load: () => import('./screens/sandbox.js'), name: 'sandboxScreen' },",
-    "  { path: './screens/physicsVenues.js', load: () => import('./screens/physicsVenues.js'), name: 'physicsVenuesScreen' },",
     ");",
   ].join('\n');
   const folded = foldDevFlagImports(uiRootShape, 'src/ui/uiRoot.js');

@@ -1,7 +1,6 @@
 // The working screens off the main corridor, desktop: the drone nest for Automation, the claims office for
 // Outposts, the scrap stall for Ship Equipment, the bounty office for Wanted, the card table for Manifest,
-// the swing yard for the physics venues, the race garage for Circuits, the dry dock for the ship page and
-// the drill board for the range.
+// the race garage for Circuits, the dry dock for the ship page and the drill board for the range.
 //
 // Same grammar as backRoomLayouts.js, which also carries the rules every room shares (title, scrollbars,
 // the hidden hazard strip). This sheet is injected after it and wins ties.
@@ -14,7 +13,6 @@ const CLM = room('claim-office');
 const EQP = room('scrap-stall');
 const WNT = room('wanted-room');
 const TBL = room('card-table');
-const VEN = room('swing-yard');
 const RAC = room('race-garage');
 const SHP = room('own-berth');
 const RNG = room('drill-board');
@@ -27,7 +25,7 @@ const buildStyles = () => `
 ${WIDE} {
   /* Automation and Outposts were cards in the middle of the window: here they have the whole room. */
   :is(${AUT}, ${CLM}) { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; margin:0 !important; transform:none !important; translate:none !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; box-sizing:border-box !important; }
-  :is(${VEN}, ${SHP}, ${RAC}) { scrollbar-gutter:auto !important; }
+  :is(${SHP}, ${RAC}) { scrollbar-gutter:auto !important; }
   ${RAC} > * { zoom:1 !important; }
 
   /* ── AUTOMATION: the drone nest ── */
@@ -166,24 +164,6 @@ ${WIDE} {
   ${QUIET(`${TBL} .sf-key--ghost`)}
   ${TBL} .sf-key--ghost { height:48px !important; background-image:none !important; }
   ${TBL} .sf-key::before { display:none !important; }
-
-  /* ── PHYSICS VENUES: the swing yard ── */
-  ${VEN} { padding:clamp(24px, 4.6vh, 60px) var(--gut) clamp(18px, 3vh, 40px) !important; }
-  ${VEN} .k-title > p:first-child { display:none !important; }
-  ${VEN} .k-row .k-sub, ${VEN} .k-row small { font-size:14px !important; }
-  ${VEN} .pv-hang { width:min(60vw, 1200px) !important; max-width:none !important; justify-self:start !important; }
-  ${VEN} .pv-lane__head { background:none !important; }
-  ${VEN} .pv-lane__name { ${STENCIL} font-size:clamp(18px, 1.4vw, 26px) !important; line-height:1 !important; color:#f7b83d !important; }
-  ${VEN} .pv-lane__count { font-size:16px !important; }
-  ${VEN} .k-row { border-radius:0 !important; border:0 !important; background:rgb(8 10 13 / .87) !important; }
-  ${VEN} .k-row:is(.is-active, [aria-selected="true"], [aria-pressed="true"], .is-selected), ${VEN} .k-row:is(.is-active, [aria-selected="true"], [aria-pressed="true"], .is-selected) * { ${CHOSEN} }
-  ${VEN} .pv-foot { ${PLATE} border-left:5px solid #f7b83d !important; padding:14px 18px !important; box-sizing:border-box !important; }
-  ${VEN} .pv-foot__title { ${STENCIL} font-size:clamp(22px, 1.8vw, 32px) !important; line-height:1 !important; }
-  ${VEN} .pv-foot__status { font-size:15px !important; }
-  ${KEY(`${VEN} .pv-launch`)}
-  ${VEN} .pv-launch { height:clamp(52px, 6.6vh, 72px) !important; font-size:clamp(22px, 1.8vw, 32px) !important; }
-  ${QUIET(`${VEN} .pv-tools .k-word`)}
-  ${VEN} .pv-tools .k-word { height:44px !important; }
 
   /* ── CIRCUITS: the race garage ── */
   ${RAC} { padding:clamp(24px, 4.6vh, 60px) var(--gut) clamp(18px, 3vh, 40px) !important; }

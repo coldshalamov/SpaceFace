@@ -429,7 +429,6 @@ export const MENU_MODE_GLOSSES = Object.freeze({
   archive: 'Watch the intro stories',
   circuits: 'Timed obstacle runs',
   sandbox: 'Fly free, no fight',
-  physics: 'Fly the orbit challenges',
 });
 
 /** TITLE-01: the Adventure door's line (the glosses above are the secondary verbs'). */
@@ -682,7 +681,6 @@ export const mainMenuScreen = {
         { action: 'archive', label: 'Archive', sub: MENU_MODE_GLOSSES.archive },
         { action: 'circuits', label: 'Circuits', sub: MENU_MODE_GLOSSES.circuits },
         { action: 'sandbox', label: 'Sandbox', sub: MENU_MODE_GLOSSES.sandbox },
-        { action: 'physics', label: 'Physics challenges', sub: MENU_MODE_GLOSSES.physics },
       ];
       // The lab row sits under the small row in the same quiet substance.
       aside = words(asideItems, {
@@ -713,7 +711,6 @@ export const mainMenuScreen = {
     const bArchive = byAction('archive');
     const bHelp = byAction('help');
     const bCircuits = byAction('circuits');
-    const bPhysics = byAction('physics');
     const bSettings = byAction('settings');
     const bSandbox = byAction('sandbox');
     const bQuit = byAction('quit');
@@ -726,7 +723,6 @@ export const mainMenuScreen = {
     if (bQuit) bQuit.setAttribute('aria-label', coreText('quitGame'));
     if (bHelp) bHelp.setAttribute('aria-label', 'Help and controls');
     if (bSandbox) bSandbox.setAttribute('aria-label', 'Free flight sandbox');
-    if (bPhysics) bPhysics.setAttribute('aria-label', 'Fly the orbit challenges');
 
     // Web build: no shell to quit, so no Quit verb (it stays in the DOM, absent like a Load with no
     // save, so the hooks and the verb order are unchanged).
@@ -964,9 +960,9 @@ export const mainMenuScreen = {
 
     refs = {
       lightTitle, root: rootEl, backdrop, title, stage, aside, list, version, versionText, bCredits, bAchievements, bFullscreen, saveSummary, status,
-      bNew, bContinue, bSwarm, bSwarmSetup, bLoad, bSettings, bSandbox, bQuit, bArchive, bCircuits, bHelp, bPhysics,
+      bNew, bContinue, bSwarm, bSwarmSetup, bLoad, bSettings, bSandbox, bQuit, bArchive, bCircuits, bHelp,
       titleContinueFailure: null,
-      buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bPhysics, bSettings, bSandbox, bQuit].filter(Boolean),
+      buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bSettings, bSandbox, bQuit].filter(Boolean),
     };
 
     void offerCrashNote(refs, this);
@@ -1099,7 +1095,6 @@ export const mainMenuScreen = {
       case 'help': accept('help'); pushWhenReady(ctx, 'help', 'Help'); return;
       case 'archive': accept('archive'); requestCodexTab('Archive'); pushWhenReady(ctx, 'codex', 'Signal Archive'); return;
       case 'circuits': accept('circuits'); pushWhenReady(ctx, 'raceBoard', 'Circuits'); return;
-      case 'physics': accept('physics'); pushWhenReady(ctx, 'physicsVenues', 'Physics challenges'); return;
       case 'settings': accept('settings'); pushWhenReady(ctx, 'settings', 'Settings'); return;
       case 'credits': accept('credits'); pushWhenReady(ctx, 'credits', 'Credits'); return;
       case 'achievements': accept('achievements'); pushWhenReady(ctx, 'achievements', 'Achievements'); return;
@@ -1145,11 +1140,10 @@ export const mainMenuScreen = {
     ];
     if (SF_DEV) {
       // The dev-only lab buttons re-render when their screens register. A player build registers
-      // none of them, so the terms would be three dead lookups on every refresh.
+      // none of them, so the terms would be two dead lookups on every refresh.
       inputs.push(
         screenReady(ctx, 'sandbox') ? '1' : '0',
         screenReady(ctx, 'raceBoard') ? '1' : '0',
-        screenReady(ctx, 'physicsVenues') ? '1' : '0',
       );
     }
     inputs.push(screenReady(ctx, 'crucible') ? '1' : '0');
@@ -1191,7 +1185,6 @@ export const mainMenuScreen = {
     if (refs.bSandbox) setScreenButtonReady(refs.bSandbox, ctx, 'sandbox', 'Sandbox');
     if (refs.bHelp) setScreenButtonReady(refs.bHelp, ctx, 'help', 'Help');
     if (refs.bCircuits) setScreenButtonReady(refs.bCircuits, ctx, 'raceBoard', 'Circuits');
-    if (refs.bPhysics) setScreenButtonReady(refs.bPhysics, ctx, 'physicsVenues', 'Physics challenges');
     const syncPending = !!refs.read;
     const slots = refs.cards ?? {};
     this._hasUnavailableSave = !!refs.readFailed || Object.values(slots).some(card => !!card.reason);

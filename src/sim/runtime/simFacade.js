@@ -1012,7 +1012,7 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   // Bounded live pod facts only: the leaf projector excludes other planet authority.
   'planet.ships', 'planet.orchardForecast',
   'ilexGreenhousePublic',
-  'spectrumPublic', 'physicsVenuePublic', 'orbitalGalleryLedger', 'kineticLeague',
+  'spectrumPublic',
   'survivalDraftPublic', 'survivalResultsPublic', 'careers',
   // Current score-backed fights feed the main-side warning and boss readouts.
   'capitalBossEncounters',

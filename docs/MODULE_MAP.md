@@ -29,7 +29,6 @@
 | `src/data/` | `src/data/factions/index.js` | Data-driven definitions and stable content ids. | `src/data/AGENTS.md` |
 | `src/economy/` | `src/systems/economy.js` | Pure market, customs, freight, and resource-budget math. `src/systems/economy.js` is the only credits writer and the only stock writer. | `src/economy/AGENTS.md` |
 | `src/features/` | `src/features/proExperiencesBrowser.js` | The production browser's existing UI and prepared-frame owners drive these adapters. | `src/features/proExperiencesBrowser.js` |
-| `src/gallery/` | `src/gallery/orbital/live.js` | Browser-safe Gallery entry on the already running production sim. | `src/gallery/orbital/live.js` |
 | `src/input/` | `src/input/textEntry.js` | src/input/textEntry.js — the one definition of "the player is typing". | `src/input/textEntry.js` |
 | `src/law/` | `src/law/authorityResponse.js` | Pure deterministic response policy for lawful-jurisdiction incidents. | `src/law/authorityResponse.js` |
 | `src/localization/` | `src/localization/runtime.js` | Copy and layout; not simulated state. | `src/localization/AGENTS.md` |
@@ -46,7 +45,6 @@
 | `src/save/` | `src/data/saveVersion.js` | The versioned envelope. | `src/save/AGENTS.md` |
 | `src/shipjack/` | `src/shipjack/componentProvenance.js` | Read-only component evidence and shop quotations. | `src/shipjack/componentProvenance.js` |
 | `src/sim/` | `src/sim/schedule.js` | `src/sim/schedule.js` owns fixed-step order, mode filters and clocks. | `src/sim/AGENTS.md` |
-| `src/sports/` | `src/sports/kineticLeague/live.js` | Live circuit on the existing entity/physics/flight owners. | `src/sports/kineticLeague/live.js` |
 | `src/story/` | `src/systems/story.js` | Narrative libraries. `src/systems/story.js` is the registered overlay. | `src/story/AGENTS.md` |
 | `src/systems/` | `src/sim/schedule.js` | Registered systems run in the order declared in `src/sim/schedule.js`. | `src/systems/AGENTS.md` |
 | `src/testing/` | `src/testing/lab/index.js` | Deterministic Gameplay Lab — public surface (Phase 3 + Phase 4). | `src/testing/lab/index.js` |

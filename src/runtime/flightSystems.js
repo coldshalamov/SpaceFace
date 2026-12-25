@@ -5,8 +5,6 @@ export { pirateDisguise } from '../systems/pirateDisguise.js';
 export { pirateParley } from '../systems/pirateParley.js';
 export { dockingCorridor } from '../systems/dockingCorridor.js';
 export { latchNine } from '../systems/latchNine.js';
-export { orbitalGallery } from '../gallery/orbital/system.js';
-export { createKineticLeague as kineticLeague } from '../sports/kineticLeague/system.js';
 export { cruise } from '../systems/cruise.js';
 export { createStormChaseSystem as stormChase } from '../features/stormChase/index.js';
 export { environmentalMachinery } from '../systems/environmentalMachinery.js';

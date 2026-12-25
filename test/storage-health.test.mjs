@@ -32,8 +32,6 @@ import {
 import {
   doorSwarmRoundForecast, rememberedSwarmPilot,
 } from '../src/data/swarmDoorRound.js';
-import { installPhysicsVenueHooks, readPhysicsVenueRecords } from '../src/ui/physicsVenues.js';
-import { createLedger, recordScore, scoreRun } from '../src/gallery/orbital/score.js';
 import { awardRangeLicence, readRangeLicence, storeRangeLicence } from '../src/ui/rangeLicence.js';
 import { createTitleContentLeg } from '../src/ui/titleEntry.js';
 import { saveHeaderLine } from '../src/ui/screens/saveLoad.js';
@@ -188,16 +186,6 @@ test('title setting, paused edit, page writers and restart persist via profile h
   storeRangeLicence(awardRangeLicence(null, 'slalom', 22.5));
   writePageProfileItem(STORAGE_KEYS.pageKeys.firstRunIntroSeen, '1');
   writePageProfileItem(STORAGE_KEYS.pageKeys.missionLogTraced, '1');
-  const venueBus = createBus();
-  const unhookVenue = installPhysicsVenueHooks(venueBus, () => ({
-    state: { mode: 'flight' },
-    pageProfile: pagePrefs,
-  }));
-  t.after(unhookVenue);
-  const galleryLedger = createLedger();
-  const galleryScore = scoreRun({ winTick: 120, limitTicks: 600, contacts: 2, cuts: 1 });
-  recordScore(galleryLedger, 'og-a1-straight-cue', galleryScore);
-  venueBus.emit('orbital-gallery:finished', { ledger: galleryLedger });
 
   // 3. Paused edit in a live simulation: synchronous profile update + durable commit.
   const runLink = host.connect({ kind: 'campaigns' });
@@ -247,7 +235,6 @@ test('title setting, paused edit, page writers and restart persist via profile h
   assert.equal(doorSwarmRoundForecast().stakeId, 'veteran');
   assert.equal(rememberedSwarmPilot()?.id, 'rook');
   assert.equal(readRangeLicence().rungs.slalom.medal, 3);
-  assert.equal(readPhysicsVenueRecords().gallery.best['og-a1-straight-cue'].total, galleryScore.total);
 
   // 5. Confirm profile handle ownership and zero mutation of Adventure campaigns or Swarm slots.
   const profileSlots = (await store.profile().list()).map(row => row.slot).sort();
@@ -497,7 +484,6 @@ test('ephemeral tab diagnostics stay distinct from profile storage and legacy pa
     'src/ui/crucibleLaunch.js',
     'src/ui/screens/newGame.js',
     'src/ui/screens/missionLog.js',
-    'src/ui/physicsVenues.js',
     'src/ui/rangeLicence.js',
     'src/ui/swarmJuiceHud.js',
     'src/ui/titleEntry.js',

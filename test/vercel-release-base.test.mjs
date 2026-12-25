@@ -66,8 +66,8 @@ test('old-page lazy modules and real worker entries stay pinned across an alias 
   const documentBase = canonical;
   const releaseBase = vercelReleaseBase(oldHost);
   const main = new URL(mainSrc, documentBase);
-  const lazy = new URL('./physicsVenues-V2O5SUE4.js', main);
-  assert.equal(lazy.href, `${canonical}_releases/${oldHost}/physicsVenues-V2O5SUE4.js`);
+  const lazy = new URL('./raceBoard-V2O5SUE4.js', main);
+  assert.equal(lazy.href, `${canonical}_releases/${oldHost}/raceBoard-V2O5SUE4.js`);
   assert.equal(lazy.origin, new URL(canonical).origin);
   for (const spec of RUNTIME_WORKERS) {
     const worker = new URL(runtimeWorkerUrl(spec.id, main.href, { production: true, documentBase, releaseBase }));
@@ -84,7 +84,7 @@ test('old-page lazy modules and real worker entries stay pinned across an alias 
     `${canonical}__spaceface_player_store`);
   const nextBase = new URL(`/_releases/${newHost}/`, canonical);
   assert.notEqual(new URL('./main.js', nextBase).pathname, main.pathname);
-  assert.equal(new URL('./physicsVenues-V2O5SUE4.js', main).href, lazy.href);
+  assert.equal(new URL('./raceBoard-V2O5SUE4.js', main).href, lazy.href);
 });
 
 test('the real worker helper consumes the compiled release identity and keeps local builds unchanged', async () => {

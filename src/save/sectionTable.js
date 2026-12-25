@@ -273,9 +273,6 @@ export function registerBaseSaveSections({ clonePlain }) {
     (save, value, s) => save._callDeserialize('environmentMaterials', value, s.entityIdRemap));
   def('reactiveMatter', null, (save, state) => save._callSerialize('reactiveMatter'));
   def('spectrum', null, (save, state) => save._callSerialize('spectrum'));
-  def('orbitalGalleryLedger', null, (save, state) => save._callSerialize('orbitalGallery'),
-    system('orbitalGallery'));
-  def('kineticLeague', null, (save, state) => save._callSerialize('kineticLeague'));
   def('mercyService', null, (save, state) => save._callSerialize('mercyService'));
   def('wreckCourt', 'serialize:physical-play', (save, state) => save._callSerialize('wreckCourt'));
   // Industrial-disaster crisis state must land before world/entities/native physics —

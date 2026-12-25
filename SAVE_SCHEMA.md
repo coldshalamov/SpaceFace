@@ -37,8 +37,6 @@ Current save version: `40`
 - `environmentMaterials`
 - `reactiveMatter`
 - `spectrum`
-- `orbitalGalleryLedger`
-- `kineticLeague`
 - `mercyService`
 - `wreckCourt`
 - `industrialDisasters`
@@ -333,7 +331,6 @@ Current save version: `40`
 | `$.industrialDisasters.site.signalled` | boolean | false |
 | `$.kilnback` | null | null |
 | `$.kineticCatalysts` | null | null |
-| `$.kineticLeague` | null | null |
 | `$.lastShift` | null | null |
 | `$.latchNine` | null | null |
 | `$.lawSecurity` | object | {} |
@@ -389,7 +386,6 @@ Current save version: `40`
 | `$.nemesisDeployment` | null | null |
 | `$.npcJobs` | object | {} |
 | `$.onboarding` | null | null |
-| `$.orbitalGalleryLedger` | null | null |
 | `$.palletJack` | null | null |
 | `$.physics` | null | null |
 | `$.pirateDisengage` | object | {} |

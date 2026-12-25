@@ -205,7 +205,7 @@ async function mountTitle(registered) {
   };
 }
 
-const ALL_SCREENS = ['newGame', 'saveLoad', 'settings', 'help', 'sandbox', 'raceBoard', 'physicsVenues', 'crucible'];
+const ALL_SCREENS = ['newGame', 'saveLoad', 'settings', 'help', 'sandbox', 'raceBoard', 'crucible'];
 
 const realPad = (buttons = []) => ({ index: 0, connected: true, axes: [0, 0],
   buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: buttons.includes(i) })) });

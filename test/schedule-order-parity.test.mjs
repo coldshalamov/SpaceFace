@@ -42,7 +42,9 @@ test('registry names inherit the schedule of their owner, including init-only bi
 // hashes exactly — verified by cross-running old/new schedule against old/new
 // catchupPolicy. One comma-separated list per tick; init and update order differ, and
 // moving a calendar owner in the list can also change its phase.
-const flight = '14be95a9ddb12777a4e7cbe5c9ef44db41daad4a09283833e5324b112e7b46d6';
+// The orbital gallery and kinetic league then left the game. The Adventure hash below is the
+// old queue with those two names filtered out, tick for tick; Swarm never ran them.
+const flight = '52df7075e23e0d4d2bfe81eba930155efec2b58d8efa07d638d55ef4976cd665';
 const before = {
   flight, shipbreakingYard: flight,
   swarm: '237fdca9e8cc52a5f5f7e99d61fa9c809a4bd5cf0c3c320aa8f9c5dca98fed0e',

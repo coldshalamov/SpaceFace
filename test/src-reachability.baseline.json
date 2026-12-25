@@ -74,7 +74,6 @@
     "src/core/flight/flightPresentationReads.js -> src/ui/sim/stableSelection.js",
     "src/data/tallyThree.js -> src/ui/lineRelation.js",
     "src/features/salvageTender/readModel.js -> src/ui/sim/stableSelection.js",
-    "src/gallery/orbital/validate.js -> src/render/tabletopPolicy.js",
     "src/missions/mawWorksite.js -> src/ui/lineRelation.js",
     "src/onboarding/firstUse.js -> src/ui/bindings.js",
     "src/onboarding/firstUse.js -> src/ui/controlPrompts.js",

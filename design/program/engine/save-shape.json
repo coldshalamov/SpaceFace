@@ -48,7 +48,6 @@
     "industrialDisasters": 1,
     "kilnback": 1,
     "kineticCatalysts": 1,
-    "kineticLeague": 1,
     "lastShift": 1,
     "latchNine": 1,
     "lawSecurity": 1,
@@ -68,7 +67,6 @@
     "nemesisDeployment": 1,
     "npcJobs": 1,
     "onboarding": 1,
-    "orbitalGalleryLedger": 1,
     "palletJack": 1,
     "physics": 1,
     "pirateDisengage": 1,
@@ -384,9 +382,6 @@
     "kineticCatalysts": [
       "kineticCatalysts: null"
     ],
-    "kineticLeague": [
-      "kineticLeague: null"
-    ],
     "lastShift": [
       "lastShift: null"
     ],
@@ -479,9 +474,6 @@
     ],
     "onboarding": [
       "onboarding: null"
-    ],
-    "orbitalGalleryLedger": [
-      "orbitalGalleryLedger: null"
     ],
     "palletJack": [
       "palletJack: null"

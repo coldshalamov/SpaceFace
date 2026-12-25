@@ -88,9 +88,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'jobs13:freeLunch:useSiding',
   'jobs13:secondOwner:buyParts',
   'jobs13:vanesHull:claimSeat',
-  'kinetic-league:enter',
-  'kinetic-league:leave',
-  'kinetic-league:retry',
   'lastShift:archive',
   'lastShift:cancelRecovery',
   'lastShift:cueSurfaced',
@@ -112,15 +109,10 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'nav:abortRoute',
   'nav:engageRoute',
   'nemesis:spare',
-  'orbital-gallery:enter',
-  'orbital-gallery:leave',
-  'orbital-gallery:next',
-  'orbital-gallery:retry',
   'orrinWitness:submitEvidence',
   'pallasHiddenCache:choose',
   'palletJack:drop',
   'palletJack:trail',
-  'physics-venues:records',
   'pilot:nodeRequested',
   'pilot:respecRequested',
   'pirateDisengage:verdict',
@@ -384,4 +376,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=248 dynamic=18 legacy=19 excluded=8 total=249 knownUnforwarded=100
+// provenance: census=240 dynamic=18 legacy=19 excluded=8 total=241 knownUnforwarded=100

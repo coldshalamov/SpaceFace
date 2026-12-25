@@ -386,8 +386,6 @@ const DYNAMIC_SITES = [
   ['src/ui/contextWheel.js', 'slice.uiEvent', ['ui:toggleCargo']],
   ['src/ui/encounterChoicePrompt.js', 'event', ['claim:defenseGo', 'claim:defenseIgnore', 'claim:defenseDelegate']],
   ['src/ui/ilexArkPrompt.js', '`ilexArk:${id}`', ['ilexArk:accept', 'ilexArk:deliver', 'ilexArk:finish', 'ilexArk:course']],
-  ['src/ui/physicsVenues.js', "`${kind === 'gallery' ? 'orbital-gallery' : 'kinetic-league'}:${verb}`",
-    ['orbital-gallery:retry', 'orbital-gallery:next', 'orbital-gallery:leave', 'kinetic-league:retry', 'kinetic-league:leave']],
   ['src/ui/pilotCards.js', 'event', []],   // local emit() relay
   ...['codex', 'help', 'mainMenu', 'newGame', 'pause', 'saveLoad', 'settings'].map(screen => [
     `src/ui/screens/${screen}.js`, "'ui:' + method", ['ui:pushScreen', 'ui:popScreen', 'ui:replaceScreen']]),

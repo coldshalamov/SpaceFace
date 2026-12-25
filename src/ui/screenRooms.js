@@ -22,7 +22,6 @@ export const SCREEN_ROOMS = Object.freeze({
   crucibleDraft: 'scrap-stall',
   footprint: 'wanted-room',
   manifest: 'card-table',
-  physicsVenues: 'swing-yard',
   raceBoard: 'race-garage',
   ship: 'own-berth',
   range: 'drill-board',

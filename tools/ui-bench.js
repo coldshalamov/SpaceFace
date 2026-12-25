@@ -101,7 +101,6 @@ const SCREENS = Object.freeze({
   pilotCards: () => import('../src/ui/pilotCards.js').then((m) => m.pilotCardsScreen),
   crucibleResults: () => import('../src/ui/screens/crucible.js').then((m) => m.crucibleResultsScreen),
   sandbox: () => import('../src/ui/screens/sandbox.js').then((m) => m.sandboxScreen),
-  physicsVenues: () => import('../src/ui/screens/physicsVenues.js').then((m) => m.physicsVenuesScreen),
   raceBoard: () => import('../src/ui/screens/raceBoard.js').then((m) => m.raceBoardScreen),
   station: () => import('../src/ui/station/stationScreen.js').then((m) => m.stationScreen),
   ship: () => import('../src/ui/ship/shipScreen.js').then((m) => m.shipScreen),

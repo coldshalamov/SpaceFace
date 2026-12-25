@@ -577,8 +577,6 @@ export const onboarding = {
     this._rangePromptEl = null;
 
     const bus = this.bus;
-    this._unsubs.push(bus.on('orbital-gallery:started', () => this._teardown()));
-    this._unsubs.push(bus.on('kinetic-league:started', () => this._teardown()));
     // The first-run splash is the sole opening line. B0 waits until it is physically removed.
     this._unsubs.push(bus.on('ui:firstRunSplash:active', () => { this._firstRunSplashPending = true; }));
     this._unsubs.push(bus.on('ui:firstRunSplash:done', () => {

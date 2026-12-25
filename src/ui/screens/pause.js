@@ -1088,11 +1088,10 @@ export const pauseScreen = {
     mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { icon: 'scan', hint: 'P', keys: 'P' });
     // DEV ONLY — Sandbox testing harness (grant weapon now, spawn enemy now, etc.). Never appears
     // in packaged builds. Same screen as the main-menu Sandbox button.
-    // TITLE-02: practice and test modes (Physics challenges, Circuits, Sandbox) are not on a player's
+    // TITLE-02: practice and test modes (Circuits, Sandbox) are not on a player's
     // pause menu; the one dev predicate (devSurfacesOpen, devMode.js — the same ?titleLab=1 ask that
     // shows them on the title) shows them here, and SF_DEV keeps the rows out of a player build.
     const labOpen = SF_DEV && devSurfacesOpen();
-    if (labOpen && !inRun) mk('Physics challenges', () => nav(ctx, 'pushScreen', 'physicsVenues'), { icon: 'utility' });
     // MOB-02: the phone flight HUD dropped its "View & circuits" chip; the board (routes, best times, chase/overhead)
     // is reached from here instead, so the phone loses no verb.
     if (labOpen && isPhoneLayout() && !inRun) mk('Circuits', () => nav(ctx, 'pushScreen', 'raceBoard'), { icon: 'utility' });

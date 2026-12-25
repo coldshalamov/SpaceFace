@@ -41,13 +41,11 @@ test('uiRoot registers the dev screens only in dev; raceBoard stays registered a
   assert.ok(literal.includes("'./screens/raceBoard.js'"),
     'the circuit result board stays registered: racingHud pushes it after a race');
   assert.ok(!literal.includes('./screens/sandbox.js'), 'the sandbox harness leaves the player registration');
-  assert.ok(!literal.includes('./screens/physicsVenues.js'), 'the physics-challenge board leaves the player registration');
 
   const pushAt = UIROOT.indexOf('if (SF_DEV) SCREEN_MODULES.push(');
   assert.ok(pushAt > literalAt, 'the dev-only rows are pushed behind SF_DEV');
   const push = UIROOT.slice(pushAt, UIROOT.indexOf(');', pushAt));
   assert.ok(push.includes("import('./screens/sandbox.js')"), 'literal dynamic import so esbuild can chunk it');
-  assert.ok(push.includes("import('./screens/physicsVenues.js')"), 'literal dynamic import so esbuild can chunk it');
 
   const deferAt = UIROOT.indexOf('const SCREEN_PREWARM_DEFER =');
   const defer = UIROOT.slice(deferAt, UIROOT.indexOf('\n', deferAt));
@@ -55,18 +53,6 @@ test('uiRoot registers the dev screens only in dev; raceBoard stays registered a
   assert.ok(!defer.includes('raceBoard'),
     'raceBoard keeps its title-time prewarm: a Circuit result must not mount inside a flight frame');
 
-  for (const name of ['installPhysicsVenueHooks', 'mountPhysicsVenueHud']) {
-    let at = -1; let calls = 0;
-    while ((at = UIROOT.indexOf(name, at + 1)) !== -1) {
-      const lineStart = UIROOT.lastIndexOf('\n', at) + 1;
-      const lineEnd = UIROOT.indexOf('\n', at);
-      const line = UIROOT.slice(lineStart, lineEnd === -1 ? UIROOT.length : lineEnd);
-      assert.ok(/import\s*\{|SF_DEV \?/.test(line),
-        `${name} appears only on its import line or behind SF_DEV ?`);
-      if (!/import\s*\{/.test(line)) calls++;
-    }
-    assert.equal(calls, 1, `${name}: exactly one call site, and it is dev-guarded`);
-  }
 });
 
 test('the title builds the practice row only in dev and reads the one predicate', () => {
@@ -145,7 +131,6 @@ test('pause in a run: no practice rows even with the dev ask; Resume is the prim
   const { dom, root } = mountPause(makeCtx({ kind: 'survival', phase: 'active' }));
   try {
     const texts = verbs(root).map(label);
-    assert.ok(!texts.includes('Physics challenges'), 'a run never shows Physics challenges');
     assert.ok(!texts.includes('Circuits'), 'a run never shows Circuits');
     assert.ok(!texts.includes('Sandbox'), 'a run never shows Sandbox');
     assert.equal(texts[0].startsWith('Resume'), true, 'Resume is the first word');
@@ -159,18 +144,16 @@ test('pause with no run and no dev ask: none of the practice rows exist', () => 
   const { dom, root } = mountPause(makeCtx());
   try {
     const texts = verbs(root).map(label);
-    assert.ok(!texts.includes('Physics challenges'), 'a player build never shows Physics challenges');
     assert.ok(!texts.includes('Circuits'), 'a player build never shows Circuits');
     assert.ok(!texts.includes('Sandbox'), 'a player build never shows Sandbox');
   } finally { dom.restore(); }
 });
 
-test('pause in a dev build with the ask and no run: Physics challenges and Sandbox exist', () => {
+test('pause in a dev build with the ask and no run: Sandbox exists', () => {
   titleLabValue = '1';
   const { dom, root } = mountPause(makeCtx());
   try {
     const texts = verbs(root).map(label);
-    assert.ok(texts.includes('Physics challenges'), 'the dev ask shows Physics challenges');
     assert.ok(texts.includes('Sandbox'), 'the dev ask shows Sandbox');
     assert.ok(!texts.includes('Circuits'), 'Circuits stays phone-only at desktop width');
   } finally { dom.restore(); }

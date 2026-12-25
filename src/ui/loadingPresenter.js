@@ -41,11 +41,10 @@ const RESTORE_DESTINATION = 'Continue';
 const ADVENTURE_EMBARKS = ['name', 'shipId', 'starter', 'difficulty'];
 // Launch marks that are NOT the Adventure world. `crucibleLaunch` is the one
 // `gameNewOptionsForSandboxConfig` writes for a survival/sparring launch (the setup nests at
-// `crucibleSetup.survivalSetup`); racing and physics ride top-level booleans of their own.
+// `crucibleSetup.survivalSetup`); racing rides a top-level boolean of its own.
 const SPECIALIZED_ROUTES = Object.freeze({
   crucibleLaunch: 'Crucible',
   racingSession: 'Circuits',
-  physicsVenueSession: 'Physics challenges',
 });
 // Route keys stay internal; the player reads the mode's own name (design/overhaul/08_INTERFACE.md §5:
 // "Crucible" never reaches a player-facing string — the mode is "Swarm" everywhere the player sees it).

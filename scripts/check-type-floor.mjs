@@ -90,7 +90,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/orrery/mobileScreenLayouts.js',
   'src/ui/orrery/newGameLayouts.js',
   'src/ui/orrery/pauseLayouts.js',
-  'src/ui/orrery/physics-raceLayouts.js',
   'src/ui/orrery/popupsLayouts.js',
   'src/ui/orrery/raceBoardLayouts.js',
   'src/ui/orrery/rangeLayouts.js',

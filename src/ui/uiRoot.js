@@ -41,7 +41,6 @@ import { isMapScreenId, openGalaxyMap } from './mapAuthority.js';
 import { installSandboxGameStartedHook } from './sandbox/sandboxSetup.js';
 import { completeRacingLaunch, noteRacingNewGame } from './racingLaunch.js';
 import { mountRacingHud } from './racingHud.js';
-import { installPhysicsVenueHooks, mountPhysicsVenueHud } from './physicsVenues.js';
 import { mountSpectrumOverlay } from '../render/spectrum/overlay.js';
 import { mountAgentFeedback } from './agentFeedback.js';
 // PORT-PRO-FIVE TOWJAW: the fight's warning geometry overlay. In the worker lane the
@@ -329,12 +328,11 @@ const SCREEN_MODULES = [
   { path: './screens/raceBoard.js', load: () => import('./screens/raceBoard.js'), name: 'raceBoardScreen' },
 ];
 
-// The dev-only surfaces (the Combat Lab harness and its physics-challenge board) register in a dev
+// The dev-only surface (the Combat Lab harness) registers in a dev
 // build only: a player boot never fetches, registers or prewarms them. Literal dynamic imports so
 // esbuild can rewrite them to bundled chunks (see the comment above SCREEN_MODULES).
 if (SF_DEV) SCREEN_MODULES.push(
   { path: './screens/sandbox.js', load: () => import('./screens/sandbox.js'), name: 'sandboxScreen' },
-  { path: './screens/physicsVenues.js', load: () => import('./screens/physicsVenues.js'), name: 'physicsVenuesScreen' },
 );
 
 // The station hub is requested only after a committed dock or Continue-docked restore. Keep its
@@ -1140,10 +1138,6 @@ export const ui = {
     if (SF_DEV) {
       installSandboxGameStartedHook(this.bus, () => this.ctx);
     }
-    // The physics-venue hooks serve the Combat Lab's challenge board: dev surfaces only. A player
-    // boot installs nothing (the Practice room needs no hook of this kind).
-    this._physicsVenueHooks?.();
-    this._physicsVenueHooks = SF_DEV ? installPhysicsVenueHooks(this.bus, () => this.ctx) : null;
     if (typeof this._racingArmOff === 'function') {
       try { this._racingArmOff(); } catch (_) { /* previous init */ }
     }
@@ -1230,9 +1224,6 @@ export const ui = {
         state: this.state,
         screens: this.screenManager,
       });
-      // The venue HUD plate ("Challenges") exists only inside a Combat Lab session — a dev surface —
-      // so a player boot mounts nothing here (same pattern as agentFeedback below).
-      this.physicsVenueHud = SF_DEV ? mountPhysicsVenueHud({ root: uiRootEl, bus: this.bus, state: this.state, screens: this.screenManager }) : null;
       this.spectrumOverlay = mountSpectrumOverlay({ root: uiRootEl, state: this.state, helpers: this.helpers, screens: this.screenManager });
       this.agentFeedback = DEV_SEAMS_OPEN ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
     } catch (e) { console.warn('[ui] racing tape mount failed', e); }
@@ -2300,7 +2291,6 @@ export const ui = {
       // live condition holds OR its surface is still shown and owed the one hide pass that
       // retires it. Mounts without the API (tests, adapters) still frame as before.
       const presenterWants = (presenter) => typeof presenter?.wantsFrame !== 'function' || presenter.wantsFrame(st);
-      if (this.physicsVenueHud && presenterWants(this.physicsVenueHud)) this.physicsVenueHud.frame(st);
       if (this.spectrumOverlay && presenterWants(this.spectrumOverlay)) this.spectrumOverlay.frame(st);
       if (this.physicalJobsPrompt && presenterWants(this.physicalJobsPrompt)) this.physicalJobsPrompt.frame();
       this.blackFlagPrompt?.frame();
@@ -2422,8 +2412,6 @@ export const ui = {
   disposeHudOverlays() {
     if (this.racingHud && typeof this.racingHud.dispose === 'function') { try { this.racingHud.dispose(); } catch (_) {} }
     this.racingHud = null;
-    this.physicsVenueHud?.dispose?.();
-    this.physicsVenueHud = null;
     this.spectrumOverlay?.dispose?.();
     this.spectrumOverlay = null;
     this.agentFeedback?.dispose?.();
