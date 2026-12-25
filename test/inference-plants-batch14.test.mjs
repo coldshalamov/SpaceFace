@@ -333,6 +333,23 @@ test('PL-92: a clean sim-hour waves you past the gate — a crime resets it', ()
   h2.inst.destroy();
 });
 
+test('PL-92: the next game gets its own clean hour and its own wave', () => {
+  for (const door of ['game:newGame', 'save:loaded']) {
+    const h = boot(pl92Clean, 'sector_ceres_belt');
+    parkAtARealGate(h);
+    h.state.world.pl92CleanSeconds = 3599;
+    tick(h.inst, h.state, 2);
+    assert.equal(h.bus.find(PL92_WAVED_EVENT).length, 1);
+    h.bus.emit(door, {});
+    tick(h.inst, h.state, 2);
+    assert.equal(h.bus.find(PL92_WAVED_EVENT).length, 1, `${door}: the hour does not carry over`);
+    h.state.world.pl92CleanSeconds = 3599;
+    tick(h.inst, h.state, 2);
+    assert.equal(h.bus.find(PL92_WAVED_EVENT).length, 2, `${door}: a fresh clean hour waves again`);
+    h.inst.destroy();
+  }
+});
+
 test('PL-93: KILN 7 towed to the Forge silences Kiln for a round', () => {
   const h = boot(pl93KilnSeven, 'swarm');
   h.state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });

@@ -31,6 +31,14 @@ export const pl92Clean = {
       }
     });
     if (typeof offHeat === 'function') this._unsubs.push(offHeat);
+    // The hour is flown in one game: a new one or a loaded one starts its own.
+    for (const name of ['game:newGame', 'save:loaded']) {
+      const off = this.bus.on(name, () => {
+        this._waved = false;
+        if (this.state?.world) this.state.world.pl92CleanSeconds = 0;
+      });
+      if (typeof off === 'function') this._unsubs.push(off);
+    }
   },
 
   update(dt, state) {
