@@ -12,7 +12,7 @@ Common frame for every prompt (subject differs):
 
 | Set | Chosen | Subject | Status |
 |---|---|---|---|
-| metal | v1 | iron-nickel asteroid crust: dark gunmetal, rust-orange oxide bloom, blue-steel heat tint streaks, bright scratched bare-metal facets, shear scratches, pits, thin pale-cyan seams | CANDIDATE: metal_basecolor/normal here (512 px); the live asteroid-families/metal_* is unchanged |
+| metal | v1 | iron-nickel asteroid crust: dark gunmetal, rust-orange oxide bloom, blue-steel heat tint streaks, bright scratched bare-metal facets, shear scratches, pits, thin pale-cyan seams | CANDIDATE: metal_basecolor/normal here (512 px), not wired |
 | crystal | v2 | crystalline asteroid crust: dark indigo-violet matrix, faceted amethyst clusters, geode cavities, pale-lilac glowing veins only in seams | CANDIDATE: crystal_* here, glow map keyed from brightness |
 | exotic | v2 | very dark basalt, subtle blue-violet sheen, thin branching hot magenta veins, faint cooling crackle | CANDIDATE: exotic_* here |
 | silicate (rock) | v1 | layered sedimentary-basalt strata, warm slate/umber/ochre, fractures, iron-oxide staining, pale dust in crevices, chipped fresh edges | CANDIDATE, not wired |
@@ -20,4 +20,4 @@ Common frame for every prompt (subject differs):
 
 Source 1254 px generations are in .devshots/fleet/looks/look05a/gen/<set>/v1|v2/out.png (not committed).
 
-None of these is live. The frames shot in LOOK-05A (.devshots/fleet/looks/look05a/open3-*) show the Helios rocks on a flat, untextured, faceted material, so a family swap could not be judged on screen; Codex's style pass owns wiring them (see design/program/fleet/drafts/asset-findings-for-codex.md, A - rocks). Drop-in: copy metal_/crystal_/exotic_ files over assets/ships/release/surfaces/asteroid-families/.
+None of these is live. The frames shot in LOOK-05A (.devshots/fleet/looks/look05a/open3-*) show the Helios rocks on a flat, untextured, faceted material, so a family swap could not be judged on screen; Codex's style pass owns wiring them (see design/program/fleet/drafts/asset-findings-for-codex.md, A - rocks). The asteroid-families folder and its loader were removed on 2026-12-25 (the triplanar rock surface had replaced them), so these sets have no drop-in target; wiring one means a new triplanar set.

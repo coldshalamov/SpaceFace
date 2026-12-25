@@ -935,7 +935,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/objectSpaceGeology.js",
   "../render/asteroidGeometry.js",
   "../render/rockSurfaceLibrary.js",
-  "../render/rockFamilyLibrary.js",
   "../render/volatileSurfaceLibrary.js",
   "../render/planarAdditivePolicy.js",
   "../render/staticBatchGeometryCache.js",

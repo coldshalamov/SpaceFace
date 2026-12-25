@@ -729,7 +729,6 @@
         "test/residency-one-owner.test.mjs": 3,
         "test/rig-no-old-screens.test.mjs": 1,
         "test/ring-working-berth-readers.test.mjs": 1,
-        "test/rock-family-library.test.mjs": 1,
         "test/rock-family-place-census.test.mjs": 1,
         "test/rock-surface-library.test.mjs": 3,
         "test/rock-swarm-arena-authored-bodies.test.mjs": 1,

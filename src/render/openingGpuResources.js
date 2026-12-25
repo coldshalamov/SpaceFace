@@ -39,7 +39,7 @@ export async function captureResidentReceipt(state, run, renderer, plan, scene, 
     () => createOpeningSubmissionReceipt(renderer, plan, context), picture.receipt);
 }
 
-// All three decoders are already running. Give each its own deadline from
+// Both decoders are already running. Give each its own deadline from
 // entry, release losing timers, and never leave a later rejection unobserved.
 export async function waitForOpeningLibraries(owner, render) {
   const started = performance.now();
@@ -49,7 +49,6 @@ export async function waitForOpeningLibraries(owner, render) {
     : Promise.resolve('skipped');
   await Promise.all([
     maps.then(outcome => recordOpeningCookStep(render, 'opening.rockSurfaceLibrary', started, outcome)),
-    owner.rockFamilyLibraryReady && raceDeadline(owner.rockFamilyLibraryReady, 4000),
     owner.creatureSkinLibraryReady && raceDeadline(owner.creatureSkinLibraryReady, 4000),
   ]);
 }

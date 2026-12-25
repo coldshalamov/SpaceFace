@@ -56,7 +56,6 @@ import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { buildAsteroidGeometry, addCrystalClusters } from './asteroidGeometry.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
-import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
 import { isGlassMaterial, proceduralSurfaceKey } from './materials/registry.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
@@ -2649,14 +2648,12 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
     ? (freshBroken ? ROCK_SURFACE_FRESH_BROKEN_SPEC : rockSurfaceVariantSpec(variantIdx))
     : null;
   const variantKey = variantSpec ? (freshBroken ? ':fresh-broken' : `:v${ROCK_SURFACE_VARIANTS.indexOf(variantSpec)}`) : '';
-  const family = (typeId === 'ast_common_rock' || tpFamily) ? null : rockFamilyFor(def.variant);
   const tpKey = tpFamily ? `:tp:${tpFamily}` : '';
-  const key = `astmat:${typeId}:${tint ?? 'def'}${variantKey}${bare ? ':bare' : ''}${family ? ':fam' : ''}${tpKey}`;
+  const key = `astmat:${typeId}:${tint ?? 'def'}${variantKey}${bare ? ':bare' : ''}${tpKey}`;
   const buildMaterial = () => {
     const commonSurface = commonSurfaceReady;
-    let color = tint != null ? new THREE.Color(tint) : new THREE.Color(def.color);
+    const color = tint != null ? new THREE.Color(tint) : new THREE.Color(def.color);
     if (variantSpec) color.multiply(new THREE.Color(...variantSpec.tint));
-    if (family) color = new THREE.Color(0xffffff).lerp(color, ROCK_FAMILY_TINT_MIX[def.variant] ?? 0.25);
     const skipRoughNoise = !!commonSurface || !!tpFamily || def.variant === 'crystal' || def.variant === 'ice';
     const rough = skipRoughNoise
       ? null
@@ -2669,9 +2666,8 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
 
     const material = new THREE.MeshStandardMaterial({
       color,
-      map: commonSurface && commonSurface.baseColor || family && family.baseColor || null,
-      normalMap: commonSurface && commonSurface.normal || family && family.normal || null,
-      emissiveMap: family && family.emissive || null,
+      map: commonSurface && commonSurface.baseColor || null,
+      normalMap: commonSurface && commonSurface.normal || null,
       normalScale: commonSurface
         ? new THREE.Vector2(variantSpec.normalScale, variantSpec.normalScale)
         : new THREE.Vector2(1, 1),
@@ -2684,7 +2680,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
       metalnessMap: commonSurface && commonSurface.orm || null,
       vertexColors: !!commonSurface,
       emissive: new THREE.Color(tpFamily ? 0x000000 : def.emissive),
-      emissiveIntensity: family && family.emissive ? Math.min(3.2, eiBoost * ROCK_FAMILY_EMISSIVE_LIFT) : eiBoost,
+      emissiveIntensity: eiBoost,
       flatShading: def.flat,
     });
     if (bare) {
@@ -2700,12 +2696,6 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
     // is the neutral `def.color` (white), which is the pale placeholder read on the road. The
     // substance's own colour keeps the body reading as iron/ice/stone from its first frame.
     if (tpFamily) installTriplanarRock(material, tpFamily, { flatColor: ROCK_TRIPLANAR_FLAT[tpFamily] });
-    if (!family && !tpFamily && typeId !== 'ast_common_rock' && def.variant !== 'ice') {
-      material.userData = {
-        ...(material.userData || {}),
-        spacefaceFamilylessRock: { typeId, tint: tint == null ? null : tint, variant: variantIdx | 0 },
-      };
-    }
     return commonSurface
       ? configureCommonRockPbr(material)
       : stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.ROCK);
@@ -2744,30 +2734,6 @@ export function upgradeBareRockMaterials(root) {
     const typeId = canonicalAstTypeId(tag.typeId);
     const def = AST_TYPE[typeId] || AST_TYPE.ast_common_rock;
     const next = astMaterial(typeId, def, tag.tint == null ? undefined : tag.tint, tag.variant, null, null, null, tag.freshBroken === true);
-    if (next && next !== node.material) {
-      node.material = next;
-      count += 1;
-    }
-  });
-  return count;
-}
-
-/**
- * Re-skin every non-common rock under `root` that was built before its generated family maps
- * decoded. Unlike the bare common-rock path this also improves the picture: the procedural
- * tint/noise material is replaced by the decoded base-colour/normal/emissive family.
- */
-export function upgradeFamilylessRockMaterials(root) {
-  if (!root || typeof root.traverse !== 'function' || !getReadyRockFamilies()) return 0;
-  let count = 0;
-  root.traverse((node) => {
-    const tag = node && node.material && node.material.userData
-      && node.material.userData.spacefaceFamilylessRock;
-    if (!tag) return;
-    const typeId = canonicalAstTypeId(tag.typeId);
-    const def = AST_TYPE[typeId] || AST_TYPE.ast_common_rock;
-    if (!rockFamilyFor(def.variant)) return;
-    const next = astMaterial(typeId, def, tag.tint == null ? undefined : tag.tint, tag.variant);
     if (next && next !== node.material) {
       node.material = next;
       count += 1;

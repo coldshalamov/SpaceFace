@@ -166,7 +166,7 @@ import {
   buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory,
   hulkExemplarSpecsForShips, instantiatePackagedPrimitives, setEnvMapForShips, setFactoryEventBus,
   setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber,
-  upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile,
+  upgradeBareRockMaterials, wreckPackagedFile,
   wreckVisualExemplarSpecs,
 } from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
@@ -474,7 +474,6 @@ import {
   shadowCensusEpoch, isUnstagedCollectOverCover,
 } from './shadowAdmission.js';
 import { preloadRockSurfaceLibrary } from './rockSurfaceLibrary.js';
-import { preloadRockFamilyLibrary } from './rockFamilyLibrary.js';
 import { preloadRockTriplanarLibrary, scheduleRockTriplanarRetry } from './rockTriplanar.js';
 import { preloadCreatureSkinLibrary } from './creatureSkinLibrary.js';
 import { preloadPlanetDetailLibrary } from './planetDetailLibrary.js';
@@ -1069,7 +1068,7 @@ function rockDecodeAdmission(owner, scene) {
   }
   async function compilePools(shadowRoots, stagingName, commonOnly = false) {
     if (!active()) return;
-    // The common atlas replaces only the five variant materials. The family
+    // The common atlas replaces only the five variant materials. The rock leaf
     // warm builds the complete leaf group including keyed ores and details.
     const chunks = collectAsteroidInstancePoolRoots(owner._asteroidInstancePool)
       .filter(mesh => !commonOnly || mesh.userData.asteroidInstanceVariant != null);
@@ -6241,7 +6240,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions',
   'isAuthoredPartLibraryUsable', 'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
   'preparePostOpeningPipelines', 'prepareOpeningGpuResources', 'retryAuthoredPartLibrary',
-  'startupGpuResidency', 'rockSurfaceLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
+  'startupGpuResidency', 'rockSurfaceLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
   'dynamicBufferRanges', 'presentationWorld', 'presentationPublisher', 'presentationQueries',
   'presentationFrame', 'snapshotFence', 'activityFrame', 'entityFrame', 'hlod', 'entityViewSync',
   'asteroidInstancePool', 'renderGraph', 'bloom', 'contextRecovery',
@@ -6705,7 +6704,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._frameMembrane = null;
   owner.authoredPartLibraryReady = null;
   owner.rockSurfaceLibraryReady = null;
-  owner.rockFamilyLibraryReady = null;
   owner.creatureSkinLibraryReady = null;
   owner.viewport = null;
   owner._postFrameOptions = null;
@@ -8116,9 +8114,6 @@ export const render = {
     // publishing the old flat/clay material and then changing identity a few frames later.
     this.rockSurfaceLibraryReady = preloadRockSurfaceLibrary(renderer);
     state.render.rockSurfaceLibraryReady = this.rockSurfaceLibraryReady;
-    // The generated surface families for metallic / crystalline / exotic rocks decode alongside. Never
-    // fatal: on failure those types keep the flat tinted material (rockFamilyLibrary.js resolves null).
-    this.rockFamilyLibraryReady = preloadRockFamilyLibrary(renderer);
     // LOOK-05A: triplanar sets for the UV-less authored rock bodies (never fatal; rocks keep their
     // substance colour). Retry a missing family once while the initiating renderer still owns the canvas.
     const rockMapContext = state.contextRestoreSeq;
@@ -8164,7 +8159,8 @@ export const render = {
       await warm.compile(live);
       await warm.compilePools(prewarm, 'SF_RockReskinShadowDepth', true);
     }).catch(() => {});
-    this.rockFamilyLibraryReady.then(() => this._runRockFamilyDecodeRewarm(scene)).catch(() => {});
+    Promise.allSettled([this.rockSurfaceLibraryReady, this.rockTriplanarLibraryReady])
+      .then(() => this._runRockLeafWarm(scene)).catch(() => {});
     this._sectorPaletteRig = createSectorPaletteRig(scene, ambient, key, rim, fill, hemisphere);
     this._sectorPaletteRig.palette = corePalette;
     this._sectorPost = null;           // authored per-sector grade; see setSectorPostProfile
@@ -20300,24 +20296,11 @@ export const render = {
     return syncAuthoredInstancePools(this.scene, options);
   },
 
-  // Family maps can also finish after a rock shipped with its procedural tint.
-  // Link the repaired meshes and the exact generated family before retiring
-  // the temporary leaf group. Its materials remain interned.
-  async _runRockFamilyDecodeRewarm(liveScene) {
+  // Link every rock leaf program and key the rock pools from a temporary group, once both
+  // rock map libraries have settled: built earlier it would warm the ':bare' common rock.
+  async _runRockLeafWarm(liveScene) {
     const warm = rockDecodeAdmission(this, liveScene);
     if (!warm.active() || typeof this.state.render?.compileObjectPipelines !== 'function') return;
-    const changed = [];
-    for (const roots of [this._meshes.values(), this._rosterPrewarmRoots || []]) {
-      for (const mesh of roots) {
-        try {
-          if (upgradeFamilylessRockMaterials(mesh) > 0) changed.push(mesh);
-        } catch (_) { /* a failed reskin must not strand the other families */ }
-        if (warm.pause.due()) await warm.pause(true);
-        if (!warm.active()) return;
-      }
-    }
-    await warm.compile(changed);
-    if (!warm.active()) return;
     const warmRoot = buildAsteroidLeafWarmGroup();
     warmRoot.visible = false;
     liveScene.add(warmRoot);
@@ -20331,7 +20314,7 @@ export const render = {
       try {
         warmAsteroidInstanceKeys(this._asteroidInstancePool, asteroidPoolWarmResources());
       } catch (_) { /* pool warm is best-effort */ }
-      await warm.compilePools([warmRoot], 'SF_RockFamilyShadowDepth');
+      await warm.compilePools([warmRoot], 'SF_RockLeafShadowDepth');
     } finally {
       if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
       if (warm.active()) this._noteShadowMeshRemoved?.(warmRoot);

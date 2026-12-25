@@ -684,7 +684,7 @@ export const api = {
     let roomReady = !room, roomError;
     room?.ready.then(() => { roomReady = true; }, error => { roomError = error; });
     // Rock surface libraries (PBR rock textures) and the authored part library arrive on their own; until they do, rocks and hulls are stand-ins.
-    const libs = ['authoredPartLibraryReady', 'rockSurfaceLibraryReady', 'rockTriplanarLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady'].map((k) => r[k]);
+    const libs = ['authoredPartLibraryReady', 'rockSurfaceLibraryReady', 'rockTriplanarLibraryReady', 'creatureSkinLibraryReady'].map((k) => r[k]);
     const libThen = libs.filter((v) => v && typeof v.then === 'function');
     let libsDone = libThen.length === 0;
     if (!libsDone) Promise.all(libThen).then(() => { libsDone = true; }, () => { libsDone = true; });

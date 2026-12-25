@@ -16,7 +16,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { WORLD_KTX2_JOBS, worldKtx2Marker } = await import('../scripts/encode-world-ktx2.mjs');
 
 test('every world texture ships a .ktx2 encoded from its current source', () => {
-  assert.ok(WORLD_KTX2_JOBS.length >= 20, 'the job list must cover plates, planets and rock maps');
+  assert.ok(WORLD_KTX2_JOBS.length >= 19, 'the job list must cover plates, planets and common-rock maps');
   for (const job of WORLD_KTX2_JOBS) {
     const srcPath = resolve(ROOT, job.src);
     assert.ok(existsSync(srcPath), `missing source ${job.src}`);

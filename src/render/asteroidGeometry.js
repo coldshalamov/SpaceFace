@@ -133,6 +133,9 @@ function transformCommonRockUvs(geometry, variantIdx) {
 export function buildAsteroidGeometry(typeId, def, variantIdx, rnd) {
   const { sphere, corners } = sphereTemplate(def.detail + 1);
   const geo = sphere.clone();
+  // BufferGeometry.copy assigns userData by reference and upload stamps live there: without its
+  // own record, stamping one shape marks every shape cut from this sphere as already uploaded.
+  geo.userData = {};
   const pos = geo.attributes.position;
   const isCommonRock = typeId === 'ast_common_rock';
   const isIce = typeId === 'ast_icy';
