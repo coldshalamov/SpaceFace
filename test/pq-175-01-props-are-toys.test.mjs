@@ -50,6 +50,20 @@ test('library names the two space-level law arenas and idle rooms stay inside tw
   }
 });
 
+test('the toy law still refuses an emptied room, and only Cryo may stand on its two props', () => {
+  for (const mod of ARENA_MODULE_LIBRARY) {
+    const real = previewArenaModule(mod.id, 'idle').install.toys;
+    for (const toys of [[], real.slice(0, 1)]) {
+      const check = validateArenaModuleLibrary([{ ...mod, planInstall: (args) => ({ ...mod.planInstall(args), toys }) }]);
+      assert.deepEqual(check.issues.map((item) => item.rule), ['toys.min'], `${mod.id} with ${toys.length} toys`);
+    }
+  }
+  const [lagrange, cryo] = ARENA_MODULE_LIBRARY;
+  const props = previewArenaModule(cryo.id, 'idle').install.toys;
+  const borrowed = validateArenaModuleLibrary([{ ...lagrange, planInstall: (args) => ({ ...lagrange.planInstall(args), toys: props }) }]);
+  assert.deepEqual(borrowed.issues.map((item) => item.rule), ['toys.min'], 'another room cannot pass on two props');
+});
+
 // Cryo's zero-g rebuild (36fc8afd1a) swapped its shutter and two plates for the hulks of the level.
 function assertFurnished(arenaId, toys) {
   if (arenaId === CRYO_ARENA_ID) assert.deepEqual(toys.map((toy) => toy.id).sort(), ['coolant_tank', 'heat_manifold']);

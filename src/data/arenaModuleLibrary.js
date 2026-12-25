@@ -240,8 +240,9 @@ export function validateArenaModuleLibrary(library = ARENA_MODULE_LIBRARY) {
         // and populate it. A room whose machinery arrives through other owners installs no toys
         // array at all, so a zero count there is honest, not a shortfall. Cryo's furniture is its
         // two movable thermal props, which the level's own hulks stand around.
-        if (Array.isArray(install && install.toys) && toys.length < ARENA_TOY_MIN
-          && !toys.every((toy) => toy.kind === 'prop')) {
+        const thermalPair = library[i].id === CRYO_ARENA_ID && toys.length === 2
+          && toys.every((toy) => toy.kind === 'prop');
+        if (Array.isArray(install && install.toys) && toys.length < ARENA_TOY_MIN && !thermalPair) {
           issues.push({
             path: `[${i}].toys`,
             rule: 'toys.min',
