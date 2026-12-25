@@ -14,7 +14,7 @@ import {
   TWIN_BRIDLE_SETUP_S, playerTetherSpoolOut, buildAcquisitionSnapshot, lessonRockForPress,
   liveTetherPointer, pointerAcquisitionSnapshot, lineTarget, acquireCandidates,
   validateAcquisitionTarget, acquisitionCursorActive, latchGraceScale, CURSOR_LATCH_GRACE_MAX,
-  collectAcquisitionObstacles, isAttachable, acquisitionModeFor, compareEntityIds, distance2d,
+  collectAcquisitionObstacles, isAttachable, acquisitionModeFor, pointerPrefers, distance2d,
   finite, ACQUIRE_TYPES, masslineObstructed, contextualRemoteAttachmentWorlds,
   surfacePointToward, latchedLoadRemaining,
 } from './tetherAcquisition.js';
@@ -1365,28 +1365,24 @@ export const tetherGameplay = {
     const obstacles = collectAcquisitionObstacles(this, state, player, entities, maxLength);
     const aim = fallback?.aim;
     const point = aim?.active && Number.isFinite(aim.x) && Number.isFinite(aim.z) ? aim : player.pos;
-    let nearest = null;
-    let nearestSurfaceDistance = Infinity;
-    let nearestRange = Infinity;
+    let nearest = { distance: Infinity, offset: Infinity, range: Infinity, entity: null };
     for (const entity of entities) {
       if (!isAttachable(entity, player.id, state)) continue;
       if (fallback && (entity.id === fallback.lostId
           || (fallback.now < this._noRelatchUntil && entity.id === this._noRelatchTargetId))) continue;
-      const surfaceDistance = Math.max(0, distance2d(point, entity.pos) - Math.max(0, finite(entity.radius)));
+      const offset = distance2d(point, entity.pos);
+      const distance = Math.max(0, offset - Math.max(0, finite(entity.radius)));
       const range = distance2d(player.pos, entity.pos);
-      if (surfaceDistance > nearestSurfaceDistance || (surfaceDistance === nearestSurfaceDistance
-          && (range > nearestRange || (range === nearestRange && compareEntityIds(entity, nearest) >= 0)))) continue;
+      if (!pointerPrefers(distance, offset, range, entity, nearest)) continue;
       if (validateAcquisitionTarget(this, player, entity, def, state, obstacles, null, fallback ? 'named' : 'ranked', maxLength)) continue;
       if (fallback?.attachments.targetSocketBlocker?.(def.id, entity.id)) continue;
-      nearest = entity;
-      nearestSurfaceDistance = surfaceDistance;
-      nearestRange = range;
+      nearest = { distance, offset, range, entity };
     }
-    if (!nearest) {
+    if (!nearest.entity) {
       if (!fallback) this._lastLatchDenial = { reason: 'no-target', maxLength };
       return null;
     }
-    return { entity: nearest, targetWorld: surfacePointToward(nearest, player.pos) };
+    return { entity: nearest.entity, targetWorld: surfacePointToward(nearest.entity, player.pos) };
   },
 
   _clearAcquisitionPreview(state) {
