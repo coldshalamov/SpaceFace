@@ -2082,9 +2082,7 @@ export const missionObjectiveOps = {
     ) : 0;
     const wantPods = m.type === 'rescue_under_fire'
       ? (b2Rescue ? Math.max(0, configuredPodCount - b2PodsLost) : configuredPodCount) : 0;
-    // FB-067: escortCount is a VARIANT field now, not a rescue constant — a guarded tower rows
-    // its own picket screen (demolition) and a pocket pull packs heavier cover (rescue). The
-    // rescue default stays 2; every other type defaults to zero pickets unless the variant says so.
+    // escortCount is a variant field on any type; rescue defaults to 2, every other type to none.
     const configuredEscortCount = m.type === 'rescue_under_fire'
       ? Math.max(0, (m.params && m.params.escortCount != null ? m.params.escortCount : 2))
       : Math.max(0, (m.params && m.params.escortCount) || 0);
@@ -2108,8 +2106,9 @@ export const missionObjectiveOps = {
       occupied.add(slot);
       return slot;
     };
-    const spawnAt = (durableSlot, spec) => {
+    const spawnAt = (durableSlot, spec, yard = null) => {
       resolveClearSpawnPos(this.state, spec);
+      spec.pos = outsideBerth(spec.pos, yard, 0); // the clearance walk may step back inside
       const ent = helpers.spawnEntity(spec);
       if (!ent) return null;
       this._stampMissionTargetIdentity(ent, m, durableSlot);
@@ -2147,9 +2146,10 @@ export const missionObjectiveOps = {
       const cachePos = ashfallCacheApproachPos(m, -200);
       const buoy = starterBuoySpec(m, sectorLocalToGlobalForSector);
       const ropeStage = ropeDeliverStageFor(m);
+      // An ordinary tow pays on docking anywhere in the yard; a story tow pays only at the hull.
+      const berth = this._missionBerthPos(m), yard = berth && !this._usesStoryDestDock(m) ? berth : null;
       if (ropeStage) {
-        // Offset clear of the pinned field boulder at the centre (the world spawns it there):
-        // 180 WU from the centre toward the hopper, so the stamped mission copy never lands on it.
+        // Offset toward the hopper so the mission copy never lands on the pinned boulder at the centre.
         const toHopperX = ropeStage.hopperLocal.x - ropeStage.centreLocal.x;
         const toHopperZ = ropeStage.hopperLocal.z - ropeStage.centreLocal.z;
         const toHopperLen = Math.hypot(toHopperX, toHopperZ) || 1;
@@ -2197,7 +2197,7 @@ export const missionObjectiveOps = {
       } else spawnAt(durableSlot, {
         type: m.source === 'blackLineRecovery' ? 'wreck' : 'asteroid',
         team: 2,
-        pos: cachePos || outsideBerth({ x: px + Math.cos(ang) * r, z: pz + Math.sin(ang) * r }, this._missionBerthPos(m), r - 220),
+        pos: outsideBerth(cachePos || { x: px + Math.cos(ang) * r, z: pz + Math.sin(ang) * r }, yard, r - 220),
         vel: { x: 0, z: 0 },
         rot: rng() * Math.PI * 2,
         radius: bodyRadius,
@@ -2212,11 +2212,10 @@ export const missionObjectiveOps = {
           scanLabel: (m.params && m.params.scanLabel) || 'SLAG CORE',
           tetherable: true,
           ...(m.params && m.params.tetherPayload ? { tetherPayload: true } : {}),
-          // W-BOOKS-3-4: Feed the Maw — the "core" is a living Furnace maw; the stamp
-          // lets scanners/scars read it as fauna, not ore.
+          // Feed the Maw: the "core" is a living maw, so scanners and scars read it as fauna.
           ...(m.params && m.params.furnaceMaw === true ? { furnaceMaw: true } : {}),
         },
-      });
+      }, yard);
     }
     if (m.type === 'demolition' && have.tower < wantTower) {
       const durableSlot = nextSlot();

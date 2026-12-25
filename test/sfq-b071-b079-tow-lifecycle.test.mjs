@@ -162,6 +162,22 @@ test('B071 a moved core still answers the berth gate — sling_in settles from w
   h.sim.dispose();
 });
 
+test('a story tow pays at the station hull, not anywhere in the yard', () => {
+  const h = boot();
+  const mission = forceOffer(h, 'station_ceres');
+  mission.storyTag = 'campaign47a:b4:operation';
+  const core = slagCore(h, mission);
+  const station = destStation(h, mission);
+  core.pos = { x: station.pos.x + 300, z: station.pos.z };
+  h.sim.bus.emit('massline:throw', { payloadId: core.id, aimTargetId: null });
+  h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+  assert.equal(mission.status, 'active', 'inside the 700 WU yard is still short of the dock');
+  core.pos = { x: station.pos.x + 60, z: station.pos.z };
+  h.sim.bus.emit('massline:throw', { payloadId: core.id, aimTargetId: null });
+  assert.equal(mission.status, 'completed');
+  h.sim.dispose();
+});
+
 test('B079 the object fails: destroying the core settles once, stamps the loss site, and never softlocks', () => {
   const h = boot();
   const mission = forceOffer(h, 'station_ceres');

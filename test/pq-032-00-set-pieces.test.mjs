@@ -76,7 +76,11 @@ test('PQ-032.00 leftover set pieces name physical headline verbs', () => {
 test('PQ-032.00 a live jump leaves tow cargo outside the delivery radius, and docking alone pays nothing', () => {
   const sector = SECTORS.find((row) => row.id === 'sector_io_reach');
   const origin = sector.stations.find((row) => row.id === 'station_reach');
-  for (let seed = SEED; seed < SEED + 6; seed++) {
+  const expanse = ['sector_charon_expanse', 'station_expanse'];
+  const runs = [0, 1, 2, 3, 4, 5].map((i) => [SEED + i, ...expanse]);
+  // 3229: the spawn clearance walk steps back toward the yard. Ash Cache authors its cargo 200 WU out.
+  runs.push([3229, ...expanse], [SEED, 'sector_ashfall_reach', 'station_ashcache']);
+  for (const [seed, destSectorId, destStationId] of runs) {
     const sim = createSimulation({ seed, systems: [missions, world], updateOrder: [] });
     const { state } = sim;
     state.mode = 'flight';
@@ -90,9 +94,7 @@ test('PQ-032.00 a live jump leaves tow cargo outside the delivery radius, and do
     const jobs = sim.registry.get('missions');
     const offer = jobs._rollOffer('tow_recovery', { ...origin, sectorId: sector.id }, () => 0.25,
       jobs._epoch(), 0, { attachConditions: false });
-    Object.assign(offer, {
-      destSectorId: 'sector_charon_expanse', destStationId: 'station_expanse', collateral_cr: 0, minRep: 0,
-    });
+    Object.assign(offer, { destSectorId, destStationId, collateral_cr: 0, minRep: 0 });
     delete offer.factionId;
     state.missions.boards[origin.id] = { refreshEpoch: 0, slots: [offer] };
     state.world.currentSectorId = sector.id;
@@ -100,20 +102,20 @@ test('PQ-032.00 a live jump leaves tow cargo outside the delivery radius, and do
     state.ui.dockedStationId = origin.id;
     assert.equal(jobs.acceptMission(offer.id), true);
     state.ui.docked = false;
-    sim.registry.get('world').enterSector('sector_charon_expanse',
+    sim.registry.get('world').enterSector(destSectorId,
       { fromJump: true, via: 'jump', fromSectorId: sector.id });
     player.pos.x = state.world.entryPoint.x;
     player.pos.z = state.world.entryPoint.z;
-    jobs.spawnTargetsForSector('sector_charon_expanse');
+    jobs.spawnTargetsForSector(destSectorId);
     const mission = state.missions.active.find((row) => row.type === 'tow_recovery');
     const core = state.entities.get(mission.targetEntityIds[0]);
     const berth = [...state.entities.values()].find((row) => row.type === 'station'
-      && row.data?.stationId === 'station_expanse');
+      && row.data?.stationId === destStationId);
     assert.ok(Math.hypot(core.pos.x - berth.pos.x, core.pos.z - berth.pos.z) > PHYSICAL_BERTH_WU,
       `seed ${seed}: the core must start outside the delivery radius`);
     player.pos.x = berth.pos.x + 40;
     player.pos.z = berth.pos.z;
-    sim.bus.emit('dock:docked', { stationId: 'station_expanse' });
+    sim.bus.emit('dock:docked', { stationId: destStationId });
     assert.equal(mission.status, 'active', `seed ${seed}: docking without the core pays nothing`);
     sim.dispose();
   }
