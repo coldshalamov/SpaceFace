@@ -428,13 +428,13 @@ so "the hash changed" is never by itself a reason to do anything. The verdict is
 **Symptom:** `Play SpaceFace.bat` (desktop) and `Play SpaceFace in Browser.bat` (browser) are supposed to be the same
 game. Continue / Load in the browser does not show the desktop campaign.
 
-**Cause:** The game code is shared. The save *drawer* was not. Saves live in `localStorage`, which
+**Cause:** The game code is shared. The save *drawer* was not. Saves lived in `localStorage`, which
 browsers key by profile + address. The desktop app and any browser are different profiles, so those
 are two locked drawers, not two views of one campaign.
 
 **The live fix:** both player launchers write the same files under the machine's SpaceFace
-`player-saves` folder and expose them on the loopback store. The save system copies that store into
-`localStorage` at boot and writes back on every save. Isolated evidence probes and `node server.js`
+`player-saves` folder and expose them on the loopback store. The save system reads and writes those
+files directly (`src/save/store/saveFileStore.js`). Isolated evidence probes and `node server.js`
 without the launcher env do **not** touch the player drawer.
 
 **Wrong first look:** forking gameplay, ports, or "Chrome vs Electron are different games."
@@ -848,9 +848,10 @@ the system-managed pagefile's ability to grow. One capture's reload needed 4,425
 cap even though the host could have expanded the pagefile.
 
 **Fix protocol:** read `[game-lock] Windows job commit limit` and `Windows job peak commit` in the
-run output before blaming Playwright or the page. `scripts/fleet/game-lock-win.cs` now adds
-`PagefileGrowthMiB` (12 GiB) to available commit and keeps `CommitReserveMiB` as the real-exhaustion
-reserve. A caller can request a tighter bound with `SF_LOCK_MAX_COMMIT_MIB`, but raising the cap is
+run output before blaming Playwright or the page. `scripts/fleet/game-lock-win.cs` now counts
+only commit that is already backed (the laptop's page file is fixed), keeps `CommitReserveMiB` and
+`PhysicalReserveMiB` in reserve, and holds back what running jobs are still owed (`LeaveRoomToGrow`).
+A caller can request a tighter bound with `SF_LOCK_MAX_COMMIT_MIB`, but raising the cap is
 not permission to run two browser/game instances at once.
 
 ## 22. Windows commit charge grows with no matching working set

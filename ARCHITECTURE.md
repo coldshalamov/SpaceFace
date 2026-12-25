@@ -89,15 +89,15 @@ Two distinct quantities that specs conflated:
 - Volume (`u`) is the **only hard cargo cap**. `cargoMassT` (derived) feeds flight handling as a multiplier penalty. Economy's `usedMass <= capMass` check is **demoted**: `capMass` exists only as the reference mass for the handling formula; a trade is never blocked by mass. (Economy validates volume only.)
 
 ### 0.14 Camera params — AUTHORITATIVE [RESOLVED]
-- The **render layer (VFX module) owns camera numeric params**; core owns the damped-follow + shake **math**.
-- Canonical numbers (VFX spec wins over Core's, except shake which Core owns):
+- The **render layer (VFX module) owns camera numeric params**; core owns the damped-follow **math**.
+- Canonical numbers (VFX spec wins over Core's):
   - `fov = 50`, `near = 1`, `far = 4000`.
   - Tilt 60° from horizontal; offset computed as `(0, D*sin60°, -D*cos60°)`.
   - Zoom presets (height/D): combat `55`, cruise `70` (default), map-peek `130`. Scroll-wheel clamps `45..130`.
   - Camera follows **position only, never ship yaw** (anti-nausea).
   - Follow lerp `CAM_LERP = 6.0/s` (Core's value; frame-rate-independent `1-exp(-CAM_LERP*frameDt)`).
   - Look-ahead `k=0.35`, max `18 wu`, aim-bias `0.25`.
-  - Shake: trauma model, `SHAKE_DECAY = 1.6/s`, `maxShake = 2.2 wu + 0.04 rad roll`.
+  - No screen shake. One small hero-beat kick remains; see [camera](docs/systems/camera.md).
 - **[RESOLVED]** VFX's `fov 42`, `offset (0,220,130)`, `lerp 12` are overruled by the above. VFX uses these canonical numbers.
 
 ### 0.15 Entity store vs combatants — AUTHORITATIVE [RESOLVED]
@@ -126,12 +126,12 @@ Two distinct quantities that specs conflated:
 | Audio synth recipes | audio / `src/data/audioRecipes.js` | — |
 | Faction/sector visual palettes | render / `src/data/palettes.js` | — |
 
-- **Weapons appear in both ships and combat**: ONE def per weapon in `weapons.js` carries BOTH the catalog fields (`price, slotType, minSize, tier, requiresTech`) and the runtime fields (`damageType, dmg, rof, energyCost, heat, heatMax, projSpeed, range, spread, tracking, lockTimeS`). Ships reads the former; combat reads the latter. **[RESOLVED]** Where numbers differed (e.g. Pulse Laser dmg 6 vs 8), the **Combat spec's combat numbers win** for runtime, the **Ships/Tech prices win** for economy. Reconciled values are frozen in `weapons.js`.
+- **Weapons appear in both ships and combat**: ONE def per weapon in `weapons.js` carries BOTH the catalog fields (`price, slotType, size, tier, requiresTech`) and the runtime fields (`damageType, dmg, rof, energyCost, heat, heatMax, projSpeed, range, spread, tracking, lockTimeS`). Ships reads the former; combat reads the latter. **[RESOLVED]** Where numbers differed (e.g. Pulse Laser dmg 6 vs 8), the **Combat spec's combat numbers win** for runtime, the **Ships/Tech prices win** for economy. Reconciled values are frozen in `weapons.js`.
 
 ### 0.18 Fitting model — AUTHORITATIVE [RESOLVED]
 - Adopt **Ships/Tech's unified slot grid**: 6 slot types × 3 sizes (`weapon, shield, engine, cargo, mining, utility` × `S/M/L`). Combat's separate `hardpoints[]` + `moduleSlots[]` is overruled.
 - A weapon slot carries an `arc` property (`'fixed'` or `{turret: deg}`) — this is how Combat's hardpoint arc concept survives.
-- `fits(slot, module) = slot.type === module.slotType && slot.size >= module.minSize`.
+- `fits(slot, def)` (`src/data/rigShelves.js`): the slot type equals `def.slotType`, the size fits, and a weapon is not refused by its mount.
 
 ### 0.19 The `player` record vs the player entity — AUTHORITATIVE
 - The flyable ship **is an Entity** in `state.entities`, referenced by `state.playerId`. Its hull/shield/cap/pos/vel live on that entity.
@@ -658,14 +658,11 @@ Legend: emitters/handlers are system `name`s. Payloads are the canonical shapes;
 | `dock:undocked` | `{}` | ui | ui(restore HUD), audio, world | `undocked`, `player:undocked`, `ui:undock` |
 | `ship:boostStart`/`ship:boostStop` | `{shipId}` | flight | audio, vfx | `ship.boost.start/stop` |
 | `ship:thrust` | `{id,throttle,nozzles[]}` | flight | vfx | `ship.thrust` |
-| `camera:shake` | `{amount,decay?}` | many | core/camera | `camera.shake` |
 | `camera:zoom` | `{delta}` or `{level}` | input/ui | core/render | `camera.zoom` |
-| `sim:pause`/`sim:resume`/`sim:timescale` | `{scale?}` | ui | core | `sim.pause/resume/timescale` |
-| `leaving:sector` | `{shipId,dist}` | physics | ui, ai | `leaving.sector` |
+| `sim:pause`/`sim:resume` | `{scale?}` | ui | core | `sim.pause/resume` |
 | `cargo:changed` | `{cargo,usedU,massT}` | cargo | economy, flight, ui, save | `cargo_changed`, `cargo/change`, `cargo:changed` |
 | `cargo:full` | `{commodityId}` | cargo | ui | `cargo_full` |
 | `mining:start`/`mining:stop` | `{minerId,targetId,position}` | weapons/input | mining, audio, vfx | `mining.start/stop`, `fire_mining_beam` |
-| `mining:hit` | `{asteroidId,dmg,type:'thermal'}` | combat(mining laser) | mining | `mining:hit` |
 | `mining:tick` | `{contactPos,oreType}` | mining | vfx, audio | `mining.tick` |
 | `mining:yield` | `{commodityId,qty,pos}` | mining | missions, stats, vfx(pickup) | `ore_mined`, `mining.yield` |
 | `asteroid:destroyed` | `{id,typeId,pos}` | mining | audio, vfx, missions | `asteroid_destroyed` |
@@ -742,8 +739,7 @@ Legend: emitters/handlers are system `name`s. Payloads are the canonical shapes;
 | `world:requestJump` | `{targetSectorId,via}` | ui | world | `request.jump` |
 | `world:requestRoute` | `{targetSectorId,mode}` | ui | world | `request.route` |
 | `world:requestSectorScan` | `{}` | ui/input | world | `request.sectorScan` |
-| `ui:setThrottle`/`ui:cycleTarget`/`ui:targetNearestHostile`/`ui:fireGroup`/`ui:selectWeaponGroup` | `{...}` | ui/input | flight/combat | — |
-| `game:new`/`game:save`/`game:load`/`game:quit` | `{...}` | ui | save | `game:new` etc. |
+| `game:new`/`game:save`/`game:load` | `{...}` | ui | save | `game:new` etc. |
 | `game:started` | `{}` | save | all | `game:started` |
 | `save:started`/`save:completed`/`save:error`/`save:loaded` | `{slot,reason?}` | save | ui | `save:*` |
 
@@ -851,7 +847,7 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | `src/core/loop.js` | rAF loop, fixed-timestep accumulator, render interp alpha | `startLoop` | registry, render |
 | `src/core/timeEffects.js` | per-state transient pause/slow-time arbiter; minimum named request; sole `state.timeScale` writer | `createTimeEffects` | — |
 | `src/core/runTransitionGuard.js` | monotonic async New Game/load ownership; private issued-token identity rejects clones/forgeries; stale readiness completions become no-ops | `createRunTransitionGuard` | — |
-| `src/core/entity.js` | Entity factory, type defaults, collision-mask bits, `hp` alias | `spawnEntity`,`EntityTypes`,`Masks` | gameState |
+| `src/core/entity.js` | Entity factory, type defaults, collision-mask bits, `hp` alias | `makeEntity`,`Masks`,`EntityRoster` | gameState |
 | `src/core/physics.js` | integrate, spatial hash (cell 64), broad-phase, circle collision, swept projectile, response, bounds | `physics` system | entity, eventBus |
 | `src/core/spatialQuery.js` | uniform-grid queries over the simulation step's bodies; the grid itself is kept by `src/core/spatialStep.js` | `buildStepSpatialQuery`,`createNearestEntityQueryService`,`STEP_MASK` | core/spatialStep |
 | `src/core/rng.js` | mulberry32, hash32 (FNV mix), wrapAngle | `mulberry32`,`hash32`,`wrapAngle` | — |
@@ -879,26 +875,26 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | File | Responsibility | Exports | Deps |
 |---|---|---|---|
 | `src/render/renderer.js` | WebGLRenderer setup, scene, lights (3-light rig), draw pipeline, `worldToScreen`, syncEntityViews | `render` system | three, post render graph, visualFactory |
-| `src/render/camera.js` | chase camera params (§0.14), damped follow, look-ahead, shake, zoom presets | `camera` | three, core/math |
+| `src/render/camera.js` | chase camera params (§0.14), damped follow, look-ahead, zoom presets | `createChaseCamera` | three, core/math |
 | `src/render/post/spaceRenderGraph.js` | capability-aware HDR render graph; the bloom pass and its render targets live here | `SpaceRenderGraph` | three |
 | `src/render/post/postPresentation.js` | bloom pyramid level count by viewport and quality tier, bloom knee and default strength | `DEFAULT_BLOOM_STRENGTH`,`BLOOM_KNEE`,`bloomLevelCountForSize` | — |
-| `src/render/visualFactory.js` | memoized geometry/material/texture caches; ship/asteroid/station/pickup builders | `VisualFactory` | three, BufferGeometryUtils, canvasTextures |
+| `src/render/visualFactory.js` | memoized geometry/material/texture caches; ship/asteroid/station/pickup builders | `createVisualFactory` | three, BufferGeometryUtils, canvasTextures |
 | `src/render/canvasTextures.js` | runtime canvas textures (noise/gradient/greeble/star/fbm cloud) | texture builders | — |
 | `src/render/spaceBackground.js` | **live** background: per-sector procedural nebula, parallax layers, velocity smear, wormhole mesh | `createSpaceBackground` | three |
-| `src/render/vfx.js` | pooled particle system (Points+sprites), explosions/sparks/trails/shield ripple/warp, shake emit | `vfx` system | three, eventBus |
+| `src/render/vfx.js` | pooled particle system (Points+sprites), explosions/sparks/trails/shield ripple/warp | `vfx` system | three, eventBus |
 | `src/render/feel.js` | hit-stop/FOV/vignette response; owns only the `feel:hit-stop` time-effects request | `feel` system | timeEffects, eventBus |
 
 ### src/ui/
 | File | Responsibility | Exports | Deps |
 |---|---|---|---|
 | `src/ui/uiRoot.js` | mount `#ui-root`, layers, `--ui-scale` hook, mode switching | `ui` system | screenManager, hud |
-| `src/ui/screenManager.js` | screen stack, modal/HUD visibility, aggregate `ui:pausing-screen` request and pause/resume pair | `ScreenManager` | timeEffects |
-| `src/ui/input.js` | document keydown router (UI-owned keys, modal routing) | `uiInput` | eventBus, settings(keybinds) |
-| `src/ui/hud.js` | flight HUD (bars, throttle/speed/cargo/credits, weapon pips), 60Hz cheap path | `Hud` | render(worldToScreen) |
+| `src/ui/screenManager.js` | screen stack, modal/HUD visibility, aggregate `ui:pausing-screen` request and pause/resume pair | `createScreenManager` | timeEffects |
+| `src/ui/input.js` | document keydown router (UI-owned keys, modal routing) | `createUiInput` | eventBus, settings(keybinds) |
+| `src/ui/hud.js` | flight HUD (bars, throttle/speed/cargo/credits, weapon pips), 60Hz cheap path | `createHud` | render(worldToScreen) |
 | `src/ui/chart/chartMinimap.js` | the flight minimap on every device: contact census, breathing range, course hits, rim hits, accessible bearing; paints over the chart ground | `createFlightMinimap` | core(entityIndex, queryRadius), chart |
-| `src/ui/targetPanel.js` | selected-target panel (hull/shield/dist/closing) | `TargetPanel` | core |
-| `src/ui/alerts.js` | contextual alert queue (dedupe, severity, ttl) | `Alerts` | — |
-| `src/ui/toasts.js` | transient toast stack | `Toasts` | — |
+| `src/ui/targetPanel.js` | selected-target panel (hull/shield/dist/closing) | `createTargetPanel` | core |
+| `src/ui/alerts.js` | contextual alert queue (dedupe, severity, ttl) | `createAlerts` | — |
+| `src/ui/toasts.js` | transient toast stack | `createToasts` | — |
 | `src/ui/floatingText.js` | floating combat text: pooled DOM numbers for damage, ore yield, credits and pickups, projected world→screen | `createFloatingText` | render |
 | `src/ui/station/stationApp.js` | docked station shell: owns the station body, its tab screens and the helpers under `src/ui/station/` | `createStationApp` | the tab screens |
 | `src/ui/station/screens/concourse.js` | station arrival concourse: one service bar (Repair/Refuel/Rearm) and the numbered doors | `createConcourseScreen` | economy, world |
@@ -907,14 +903,14 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | `src/ui/station/screens/contracts.js` | contract offers, dossier, gating, accept | `createContractsScreen` | missions |
 | `src/ui/station/screens/factions.js` | "Standing & Relations": the rep panel for every power | `createFactionsScreen` | factions |
 | `src/ui/station/screens/bar.js` | contacts list, dialog | `createBarScreen` | missions/dialog |
-| `src/ui/screens/techTree.js` | DAG node graph, prereq lines, research confirm | `TechTreeScreen` | ships |
-| `src/ui/screens/automationPanel.js` | Drones/Traders/Outposts/Fleet tabs, cap bar | `AutomationPanel` | automation |
-| `src/ui/screens/pause.js` | pause menu (resume/settings/save/load/quit) | `PauseScreen` | save |
-| `src/ui/screens/settings.js` | audio/video/controls/gameplay tabs, key rebind | `SettingsScreen` | settings |
-| `src/ui/screens/mainMenu.js` | title, new/continue/load/settings/quit | `MainMenu` | save |
-| `src/ui/screens/newGame.js` | ship preview, name, difficulty → `game:new` | `NewGameScreen` | — |
-| `src/ui/screens/saveLoad.js` | slot list (from sf.save.index), export/import | `SaveLoadScreen` | save |
-| `src/ui/screens/help.js` | keybind cheat-sheet from settings.keybinds | `HelpOverlay` | settings |
+| `src/ui/screens/techTree.js` | DAG node graph, prereq lines, research confirm | `techTreeScreen` | ships |
+| `src/ui/screens/automationPanel.js` | Drones/Traders/Outposts/Fleet tabs, cap bar | `automationScreen` | automation |
+| `src/ui/screens/pause.js` | pause menu (resume/settings/save/load/quit) | `pauseScreen` | save |
+| `src/ui/screens/settings.js` | audio/video/controls/gameplay tabs, key rebind | `settingsScreen` | settings |
+| `src/ui/screens/mainMenu.js` | title, new/continue/load/settings/quit | `mainMenuScreen` | save |
+| `src/ui/screens/newGame.js` | ship preview, name, difficulty → `game:new` | `newGameScreen` | — |
+| `src/ui/screens/saveLoad.js` | slot list (from sf.save.index), export/import | `saveLoadScreen` | save |
+| `src/ui/screens/help.js` | keybind cheat-sheet from settings.keybinds | `helpScreen` | settings |
 
 ### src/audio/
 | File | Responsibility | Exports | Deps |
@@ -925,7 +921,7 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 ### src/save/
 | File | Responsibility | Exports | Deps |
 |---|---|---|---|
-| `src/save/saveSystem.js` | serialize registry, envelope, localStorage+file, migrations, newGame, autosave | `save` system | all serializable systems |
+| `src/save/saveSystem.js` | serialize registry, envelope, campaign files (`src/save/store/`), migrations, newGame, autosave | `save` system | all serializable systems |
 | `src/save/migrations.js` | ordered version migrations | `MIGRATIONS`,`CURRENT_VERSION` | — |
 | `src/save/checksum.js` | FNV-1a hex | `fnv1a` | — |
 
@@ -943,7 +939,7 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | `src/data/factions/` | **14 factions**, matrix, spillover, rep actions, tiers, price curves | `FACTION_META` |
 | `src/data/missions.js` | 10 mission types, 8 story beats, offer-mix weights, tuning | `MISSION_TYPES`,`STORY_BEATS`,`OFFER_MIX`,`MISSION_TUNING` |
 | `src/data/automation.js` | drone/trader/outpost defs, activeRef curve, balance | `DRONES`,`TRADERS`,`OUTPOSTS`,`AUTO_BALANCE` |
-| `src/data/audioRecipes.js` | synth recipes + music stem defs | `RECIPES`,`MUSIC_STEMS` |
+| `src/data/audioRecipes.js` | synth recipes and sample bindings | `RECIPES`,`SAMPLE_BINDINGS` |
 | `src/data/palettes.js` | faction + sector visual palettes, ship-class build recipes | `FACTION_PALETTES`,`SECTOR_PALETTES`,`SHIP_RECIPES` |
 | `src/data/newGameDefaults.js` | starting state constants (credits 5000, ship_kestrel, cargo 40u, sector_helios_prime, starting reps) | `NEW_GAME` |
 

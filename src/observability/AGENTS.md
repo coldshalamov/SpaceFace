@@ -8,5 +8,5 @@ harnesses under `src/testing/` and `scripts/lib/`.
   every 3, assets every 6, hash every 60, and only when `tick > 0`.
 - `sessionReport.js` is the pure transform `src/systems/telemetry.js` uses. Funnel timestamps are
   milliseconds; targets in `FUNNEL_TARGETS_S` are seconds. Unreached steps stay `-1`.
-- No network and no PII. Focused tests: `test/session-samplers.test.mjs`,
+- No network and no PII. Focused test:
   `test/session-report.test.mjs`.

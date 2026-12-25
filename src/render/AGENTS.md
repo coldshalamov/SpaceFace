@@ -24,13 +24,13 @@ under `src/testing/` and `scripts/lib/` are not in the player bundle.
 
 ## Non-obvious owners
 
-- `renderer.js`, `precompile.js`, `adaptiveQuality.js` / `lod.js` — frame, hitch, quality.
+- `renderer.js`, `precompile.js`, `lod.js` — frame, hitch, quality.
 - `assetLoader.js` / `partsLibrary.js` — fetch/validate GLB; ship/role/archetype maps.
 - `vfx.js` — pooled cosmetic particles. Player-facing VFX obey
   `docs/visual-assets/VFX_TECHNIQUE_STANDARD.md`. No `THREE.Points` / `THREE.Sprite` / glow card as
   the object itself; distant background stars are the only exception. Inventory:
   `docs/visual-assets/SOFT_CARD_INVENTORY.json`.
-- `camera.js` — position-follow only, never yaw. `feel.js` — shake/trauma.
+- `camera.js` — position-follow only, never yaw. `feel.js` — hit-stop, FOV, vignette, the screen-shake scale.
 - `cameraGlide.js` — predictive obstacle clearance: the camera dollies up-and-back along its own view
   ray ahead of solids (renderer `cameraRoofAt` answers any column). Never inside a solid is the
   invariant; tune `GLIDE_TUNING`, with `scripts/probe-camera-clearance.mjs` (a browser probe).

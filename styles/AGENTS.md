@@ -1,7 +1,7 @@
 # styles/
 
 One design system: ORRERY (`src/ui/orrery/`) over Deckplate (`src/ui/deckplate/`). Colours, sizes, durations and faces come from `--dp-*`
-tokens (`src/ui/deckplate/tokens.js`, `src/ui/orrery/tokens.js`) and the `.dp-*` / `.k-*` / `.orr-*` classes. Look:
+tokens (`styles/deckplate.generated.css`, edited by hand now, and `src/ui/orrery/tokens.js`) and the `.dp-*` / `.k-*` / `.orr-*` classes. Look:
 [`design/frontend/STATION_STANDARD.md`](../design/frontend/STATION_STANDARD.md). More in `src/ui/AGENTS.md`.
 
 - Add shared tokens to those two files rather than starting another prefix. Put a new screen's layout in `src/ui/orrery/`, not a new sheet here.
