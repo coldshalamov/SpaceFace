@@ -307,6 +307,16 @@ test('PL-137: the red barrels a round really sets out join the pull, behind a fu
   assert.equal(env.voice[0].text, BAD_MAGNET_KILN_LINE);
 });
 
+test('PL-137: a later magnet drop on a recycled id pulls again', () => {
+  const env = makeEnv({ run: swarmRun({ seed: 9, phase: 'active', wave: 2 }) });
+  addEntity(env, 7, { pos: { x: 0, z: 0 }, data: {} }); // the player
+  addEntity(env, 50, { pos: { x: 300, z: 0 }, data: { volatileBarrel: true } });
+  env.emit('swarm:dropCollected', { id: 90, dropId: 'magnet', name: 'Magnet', wave: 2 });
+  env.state.simTime += 40;
+  env.emit('swarm:dropCollected', { id: 90, dropId: 'magnet', name: 'Magnet', wave: 2 });
+  assert.equal(env.receipts.get(PLANTS_BAD_MAGNET_EVENT).length, 2);
+});
+
 test('PL-137 negatives: other drops, no run', () => {
   const env = makeEnv({ run: swarmRun({ seed: 10, phase: 'active' }) });
   addEntity(env, 7, { pos: { x: 0, z: 0 }, data: {} });

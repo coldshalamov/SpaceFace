@@ -91,8 +91,9 @@ export const badMagnetPlant = {
     const run = this._liveRun();
     if (!run) return;
     if (!payload || payload.dropId !== BAD_MAGNET_TUNING.magnetDropId) return;
-    // One pull per magnet drop collected (keyed by the drop's own id, not the run).
-    const key = `${run.seed}:${payload.id != null ? payload.id : 'drop'}`;
+    // One pull per magnet drop collected. The drop's id is recycled once it is gone, so the
+    // moment of collection is part of which drop this was.
+    const key = `${run.seed}:${payload.id != null ? payload.id : 'drop'}:${this._now()}`;
     if (this._handledDrops.has(key)) return;
     // The nearest live barrel joins the pull. No barrel body on the floor -> the row is silent.
     const player = this._player();
