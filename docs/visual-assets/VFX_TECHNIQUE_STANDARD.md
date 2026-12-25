@@ -188,9 +188,8 @@ newly approved effect family, and its status remains subject to visual acceptanc
 `vfxnext-billboards` entry was retired when the library was deleted on 2026-09-07. The star/flare
 allowlist and distant-impostor records are not broadened.
 
-`star-texture-factory`, `startup-gpu-residency-proxy`, `graphics-lab-sprites` and
-`asteroid-tier-badges` describe a factory, an offscreen upload mechanism, lab examples and UI chrome,
-respectively, not additional world-effect classes. The unused legacy starfield remains unused.
+`startup-gpu-residency-proxy` describes an offscreen upload mechanism, not an additional
+world-effect class. The unused legacy starfield remains unused.
 Listing, classifying or renaming something never clears its rejection or changes its live status.
 
 The current `src/render/vfx/gpuParticlePool.js` is another shared substrate, not a ninth class:

@@ -86,39 +86,57 @@ function assertPlayerPlumeConstruction() {
   const envelope = readFileSync(join(ROOT, 'src/render/thruster/ribbon/driveEnvelope.js'), 'utf8');
   const stream = readFileSync(join(ROOT, 'src/render/thruster/systems/plasmaStream.js'), 'utf8');
 
-  // B13 — the jet and the flight history must be different objects. Merging them forces the jet to be
+  // B14 — the jet and the flight history must be different objects. Merging them forces the jet to be
   // as long as the history window, which at cruise is hundreds of world units: a tail welded to the
   // hull, not a plume. Two separate modules, each attached independently.
-  assert.match(stream, /new ContrailTrail/, 'B13: the contrail must be its own element, not the plume');
-  assert.match(stream, /new PlasmaRibbonPlume/, 'B13: the plume must be its own element');
+  assert.match(stream, /new ContrailTrail/, 'B14: the contrail must be its own element, not the plume');
+  assert.match(stream, /new PlasmaRibbonPlume/, 'B14: the plume must be its own element');
   // Matched against mechanisms rather than prose: the plume may describe why it holds no history, it
   // just may not have the machinery for one.
   assert.doesNotMatch(
     ribbons,
     /\bPLUME_SECONDS\b|_emitStation|samplePositions|\buEmitTex\b/,
-    'B13: the plume must hold no flight history — that belongs to the contrail',
+    'B14: the plume must hold no flight history — that belongs to the contrail',
   );
 
-  // B14 — a history trail may only occupy positions the nozzle actually occupied. Any advection along
+  // B15 — a history trail may only occupy positions the nozzle actually occupied. Any advection along
   // the exhaust axis puts geometry where the ship has never been, which is what made the previous
   // build snap a full-length ribbon into place behind a stationary ship.
+  // The recorder also hands the live jet its centre line (writeSpine), which carries on along the bell
+  // axis past the recorded points. That is the jet, not the history: set it apart, and it may only read.
+  const spine = trail.match(/^ {2}writeSpine\([\s\S]*?^ {2}\}\r?$/m)?.[0];
+  assert.ok(spine, 'B15: writeSpine is gone from the contrail recorder; re-aim this check');
   assert.doesNotMatch(
-    trail,
+    trail.replace(spine, ''),
     /\baftX\b|\baftZ\b|exhaustSpeed/,
-    'B14: the contrail must not advect along the exhaust axis',
+    'B15: the contrail must not advect along the exhaust axis',
   );
-  assert.match(trail, /MIN_STEP_WU/, 'B14: contrail samples must be gated on real nozzle movement');
+  assert.doesNotMatch(
+    spine,
+    /this\._path(\[[^\]]*\]\s*[-+*/]?=(?!=)|\.(set|fill|copyWithin)\()/,
+    'B15: the jet spine reads the recorded history and must never write it',
+  );
+  assert.match(trail, /MIN_STEP_WU/, 'B15: contrail samples must be gated on real nozzle movement');
 
   // B9 — an effect that stops where its mesh stops has a flat chopped-off back edge. Every sheet needs
   // its own reach and its material has to reach zero before its geometry does, so the tail is where
   // many sheets independently run out rather than a plane where the mesh ends.
   assert.match(ribbons, /sheetReach/, 'B9: sheets must reach different distances, or the tail is a flat cut');
   assert.match(ribbons, /runout/, 'B9: sheet material must run out before its geometry does');
-  // The contrail became an immutable world-space history (d3405236): strands no longer expire on a
-  // per-strand age clock, so the old `lifeOut` symbol is gone. The B9 intent — material reaches
-  // zero before the geometry does, and strands do not share one identical envelope — is now carried
-  // by the history-position fade and the per-strand world seed.
-  assert.match(trail, /1\.0\s*-\s*vLife/, 'B9: contrail material must run out along the recorded history, not cut at the mesh end');
+  // The contrail keeps an immutable world-space history, so its end is two terms: every sample fades
+  // with age, and each sheet closes over the last recorded rows at its own seeded length.
+  assert.match(
+    trail,
+    /float runout = smoothstep\([^;]*\bsheetSeed\b[^;]*uTailRow - aSample/,
+    'B9: contrail sheets must close before the recorded history ends, each at its own length',
+  );
+  assert.match(trail, /vRunout = runout\b/, 'B9: the contrail run-out must reach the material');
+  assert.match(
+    trail,
+    /float density = [^;]*\bvRunout\b/,
+    'B9: contrail material must run out along the recorded history, not cut at the mesh end',
+  );
+  assert.match(trail, /float life = [^;]*1\.0 - vAge\b/, 'B9: contrail material must fade with age');
   assert.match(trail, /worldSeed/, 'B9: contrail strands must vary by seed, or the tail is one repeated envelope');
 
   // The contrail is half of this effect, and it has shipped invisible once — tuned so faint that it was
@@ -134,14 +152,14 @@ function assertPlayerPlumeConstruction() {
     `the contrail must be visible at the gameplay camera, radiance ${trailRadiance}`,
   );
 
-  // B15 — deformation keyed only to state frozen at emission is a still form being translated. The
+  // B16 — deformation keyed only to state frozen at emission is a still form being translated. The
   // plume's structure has to be a function of time at a fixed pose, or gas never flows through it.
   assert.match(
     ribbons,
     /-\s*uTime\s*\*\s*uFlowRate/,
-    'B15: plume structure must ride a travelling wave (position minus time), not frozen emission state',
+    'B16: plume structure must ride a travelling wave (position minus time), not frozen emission state',
   );
-  assert.match(ribbons, /uFlicker/, 'B15: combustion is rough; a perfectly steady jet reads as a decal');
+  assert.match(ribbons, /uFlicker/, 'B16: combustion is rough; a perfectly steady jet reads as a decal');
 
   // Transparency is material, not an animation channel. Scaling opacity by the drive is the cheat that
   // makes a plume read as a decal fading in rather than as an engine lighting.
@@ -243,6 +261,8 @@ function walk(dir, out) {
       continue;
     }
     if (!entry.isFile() || !TEXT_EXTS.has(extname(entry.name))) continue;
+    // Baked from live shaders, whose sources are scanned here; a re-bake would move any listing.
+    if (entry.name.endsWith('.generated.js')) continue;
     const text = readFileSync(abs, 'utf8');
     if (!patterns.some((pattern) => pattern.test(text))) continue;
     out.add(normalize(relative(ROOT, abs)));
