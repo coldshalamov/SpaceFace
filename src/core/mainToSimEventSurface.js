@@ -300,8 +300,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'game:startFailed',
   'hud:recallObjective',
   'hud:receiptGeometryChanged',
-  'hud:slotClaim',
-  'hud:slotRelease',
   'lane:facadeMiss',
   'logbook:stillReady',
   'mission:updated',

@@ -457,10 +457,6 @@ export function createPromptDeck(ctx = {}) {
   let raisedExplicit = false;
   let currentFullSlots = FULL_SLOTS;
   let lastLiveText = '';
-  // Power-rail claim signature ('' = released). While the deck owns Digit1-N for answers/raises,
-  // the rail is told so its sockets show the answers instead of powers that will not fire.
-  let claimSig = '';
-  let claimedDigits = null;
   // In-flight exits, id → { timer, nodes }: a leaving frame/chip unmounts on its own timer, and a
   // re-offer of the same id kills the pair synchronously — two cards for one id never coexist.
   const leaving = new Map();
@@ -474,50 +470,6 @@ export function createPromptDeck(ctx = {}) {
   function simNow() { return Number(state && state.simTime) || 0; }
   function inFlight() { return state && state.mode === 'flight' && !(state.ui && state.ui.docked); }
   function visibleEntries() { return [...entries.values()].filter(entry => !entry.spec.docked && entry.visible !== false); }
-
-  // Tell the power rail which digit sockets the deck is borrowing, in the same order routeDigit()
-  // walks them: visible choices of the full frames first, then collapsed chips as raises. The
-  // claim releases whenever the deck cannot capture keys (hidden, fenced, modal, docked, dead), so
-  // a prompt that vanishes without resolving can never leave the rail showing dead answers.
-  function syncClaim() {
-    // R17: the deck answers on 6–9 now, so it never borrows a power socket (1–5) — always release.
-    const active = false;
-    let payload = null;
-    let sig = '';
-    if (active) {
-      const plan = planSlotClaim(
-        visibleEntries().map((e) => ({
-          id: e.spec.id, deadlineAt: e.spec.deadlineAt, ttlAt: e.spec.ttlAt, seq: e.seq,
-          choices: e.spec.choices, headline: e.spec.headline,
-        })),
-        raisedId,
-        currentFullSlots,
-      );
-      if (plan) {
-        // Wall-clock expiry for the rail's stale-claim drop: the soonest producer deadline plus
-        // display grace, converted from sim seconds. Undeadlined offers hold until release.
-        const nowS = simNow();
-        let soonest = Infinity;
-        for (const e of entries.values()) {
-          const d = finiteOr(e.spec.deadlineAt, finiteOr(e.spec.ttlAt, Infinity));
-          if (d < soonest) soonest = d;
-        }
-        payload = {
-          claimId: 'prompt-deck', mode: 'PARTIAL',
-          slots: plan.slots, answers: plan.answers,
-          expiresAt: Number.isFinite(soonest)
-            ? Date.now() + Math.max(0, soonest - nowS + EXPIRY_GRACE_S) * 1000
-            : undefined,
-        };
-        sig = plan.slots.join(',') + '|' + plan.answers.join('|');
-      }
-    }
-    if (sig === claimSig) return;
-    claimSig = sig;
-    claimedDigits = payload?.slots ?? null;
-    if (payload) bus?.emit?.('hud:slotClaim', payload);
-    else bus?.emit?.('hud:slotRelease', { claimId: 'prompt-deck' });
-  }
 
   // ── DOM builders ───────────────────────────────────────────────────────────────────────────
   function buildFrame(entry) {
@@ -800,7 +752,6 @@ export function createPromptDeck(ctx = {}) {
       // the last one is out.
       reconcileMounted([]);
       setDeckHidden(root.childElementCount === 0);
-      syncClaim();
       return;
     }
     // Deadline urgency owns the order unless the PLAYER explicitly raised an entry (chip click or
@@ -863,7 +814,6 @@ export function createPromptDeck(ctx = {}) {
     reconcileMounted(desired);
     setDeckHidden(root.childElementCount === 0);
     syncChoiceHighlight();
-    syncClaim();
   }
 
   /** Order-preserving mount: a node moves only when it is not already the next expected child —
@@ -900,8 +850,8 @@ export function createPromptDeck(ctx = {}) {
   // ── countdown / expiry / status tick ───────────────────────────────────────────────────────
   let lastRenderDevice = 'kbm';
   function tick() {
-    if (destroyed) { syncClaim(); return; }
-    if (!entries.size) { syncClaim(); return; }
+    if (destroyed) { return; }
+    if (!entries.size) { return; }
     // CONTROLLER-1: a device flip re-labels the live card's keycaps in place (A/B ↔ digits).
     const device = getPromptDevice();
     if (device !== lastRenderDevice) {
@@ -936,16 +886,14 @@ export function createPromptDeck(ctx = {}) {
     if (fenced() || !inFlight()) {
       // Suppressed, not cancelled: producers keep their deadlines and re-assert or resolve.
       setDeckHidden(true);
-      syncClaim();
       return;
     }
-    if (!visibleEntries().length) { setDeckHidden(true); syncClaim(); return; }
+    if (!visibleEntries().length) { setDeckHidden(true); return; }
     if (entries.size && root.hidden) {
-      if (modalOpen()) { syncClaim(); return; }
+      if (modalOpen()) { return; }
       layout();
       setDeckHidden(false);
     }
-    syncClaim();
   }
 
   // ── input ──────────────────────────────────────────────────────────────────────────────────
@@ -1389,7 +1337,6 @@ export function createPromptDeck(ctx = {}) {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
-    syncClaim(); // release the rail claim — layout() no-ops once destroyed, so it cannot reach it
     disposeKeyDown?.();
     disposeKeyDown = null;
     doc.defaultView?.removeEventListener?.('resize', onViewportResize);
@@ -1429,7 +1376,7 @@ export function createPromptDeck(ctx = {}) {
     choose, raise, tick, gamepadCapture, gamepadNav,
     get size() { return entries.size; },
     get raisedId() { return raisedId; },
-    get claimedDigits() { return claimedDigits; },
+    claimedDigits: null, // Answers use 6–9 and 0. Power keys stay available.
     destroy,
   };
   setPromptDeck(api);
