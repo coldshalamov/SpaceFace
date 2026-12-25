@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createAsyncAdmission } from '../src/render/asyncAdmission.js';
@@ -41,6 +41,11 @@ function streamingBody(chunks, { gapMs = 0, stallAfterChunks = Infinity } = {}, 
 }
 
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+// The stall watchdog's timer is unref'd on purpose, so a fake fetch that never settles leaves nothing
+// holding the process: Node 22 ends the run before the bound fires. Hold it open while tests run.
+const keepAlive = setInterval(() => {}, 1000);
+after(() => clearInterval(keepAlive));
 
 function metadataFor(bytes) {
   return { assetId: 'fixture.ship', render: { uri: 'render.glb', bytes: bytes.byteLength } };
