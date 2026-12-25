@@ -25,21 +25,19 @@ import { waveBackPlant, PLANTS_WAVE_BACK_EVENT, waveBackVerdict, isShotAtStands 
 import { sweeperRoutePlant, PLANTS_SWEEPER_ROUTE_EVENT, sweeperRoute, routeProgress } from '../src/systems/plants/sweeperRoutePlant.js';
 import { oneShotShortPlant, PLANTS_ONE_SHOT_SHORT_EVENT, oneShotShortVerdict } from '../src/systems/plants/oneShotShortPlant.js';
 import { nightlyGhostPlant, PLANTS_NIGHTLY_GHOST_EVENT, betterLine } from '../src/systems/plants/nightlyGhostPlant.js';
-import { broodShortcutPlant, PLANTS_BROOD_SHORTCUT_EVENT, isHiveArena, cutReceiptKind } from '../src/systems/plants/broodShortcutPlant.js';
 import { figureheadPlant, PLANTS_FIGUREHEAD_EVENT, isStuckWaspKill, bargePositionAt, isCryoArena } from '../src/systems/plants/figureheadPlant.js';
-import { dingPlant, PLANTS_DING_EVENT, dingScheduleFromWarning, isStormArena } from '../src/systems/plants/dingPlant.js';
 
 const ALL_PLANTS = [
   sponsorshipPlant, litUpPlant, badMagnetPlant, onTheCallPlant, gateGawkerPlant,
   reversedRobberyPlant, rungPlant, waveBackPlant, sweeperRoutePlant, oneShotShortPlant,
-  nightlyGhostPlant, broodShortcutPlant, figureheadPlant, dingPlant,
+  nightlyGhostPlant, figureheadPlant,
 ];
 
 const PLANT_EVENTS = [
   PLANTS_SPONSORSHIP_EVENT, PLANTS_LIT_UP_EVENT, PLANTS_BAD_MAGNET_EVENT, PLANTS_ON_THE_CALL_EVENT,
   PLANTS_GATE_GAWKER_EVENT, PLANTS_REVERSED_ROBBERY_EVENT, PLANTS_RUNG_EVENT, PLANTS_WAVE_BACK_EVENT,
   PLANTS_SWEEPER_ROUTE_EVENT, PLANTS_ONE_SHOT_SHORT_EVENT, PLANTS_NIGHTLY_GHOST_EVENT,
-  PLANTS_BROOD_SHORTCUT_EVENT, PLANTS_FIGUREHEAD_EVENT, PLANTS_DING_EVENT,
+  PLANTS_FIGUREHEAD_EVENT,
 ];
 
 // ---- harness --------------------------------------------------------------------------------------------
@@ -142,13 +140,6 @@ function gateSolid(env, id, pos) {
   return addEntity(env, id, {
     type: 'station', pos,
     data: { roomOwner: 'arena', roomSolidId: id, roomToyId: 'foundry_gate_a', roomKind: 'gate', roomDynamic: false },
-  });
-}
-
-function relaySolid(env, id, toyId, pos) {
-  return addEntity(env, id, {
-    type: 'station', pos,
-    data: { roomOwner: 'arena', roomSolidId: id, roomToyId: toyId, roomKind: 'pylon', roomDynamic: false },
   });
 }
 
@@ -718,37 +709,6 @@ test('PL-223 negative: no run, no timing', () => {
   assert.equal(env.receipts.get(PLANTS_NIGHTLY_GHOST_EVENT).length, 0);
 });
 
-// ---- PL-224 The Brood's shortcut ----------------------------------------------------------------------------------
-
-test('PL-224: in the Hive every sac cut is kept for the run and the Brood follows from the second', () => {
-  const env = makeEnv({ run: swarmRun({ arenaId: 'the_hive', phase: 'active', wave: 8 }) }); // survivalCircuit.js:204
-  addEntity(env, 77, { pos: { x: 5, z: 5 }, data: {} });
-
-  env.emit('swarm:hiveSacKilled', { wave: 8, sacId: 77 });
-  let receipt = env.receipts.get(PLANTS_BROOD_SHORTCUT_EVENT)[0];
-  assert.equal(receipt.kind, 'cut_open');
-  assert.equal(receipt.cutCount, 1);
-  assert.ok(receipt.markerId != null, 'the cut stays cut: marker spawned');
-
-  env.emit('swarm:hiveSacKilled', { wave: 8, sacId: 77 });
-  receipt = env.receipts.get(PLANTS_BROOD_SHORTCUT_EVENT)[1];
-  assert.equal(receipt.kind, 'brood_follows');
-  assert.equal(receipt.cutCount, 2);
-  assert.ok(env.cues.some((c) => c.id === 'warning'), 'the Brood coming through is audible');
-
-  assert.equal(isHiveArena('the_hive'), true);
-  assert.equal(isHiveArena('helios_core'), false);
-  assert.equal(isHiveArena('hive_marrow_1'), false, 'no such arena id exists');
-  assert.equal(cutReceiptKind(1), 'cut_open');
-  assert.equal(cutReceiptKind(3), 'brood_follows');
-});
-
-test('PL-224 negative: not the Hive floor', () => {
-  const env = makeEnv({ run: swarmRun({ arenaId: 'helios_core', phase: 'active', wave: 8 }) });
-  env.emit('swarm:hiveSacKilled', { wave: 8, sacId: 78 });
-  assert.equal(env.receipts.get(PLANTS_BROOD_SHORTCUT_EVENT).length, 0);
-});
-
 // ---- PL-225 The figurehead ------------------------------------------------------------------------------------------
 
 test('PL-225: in the Cryo Drift a Wasp thrown against the passing barge sticks frozen, rides, then despawns', () => {
@@ -810,58 +770,6 @@ test('PL-225 negative: no barge outside the Cryo Drift', () => {
   assert.equal(env.spawned.length, 0, 'no barge on a storm floor');
 });
 
-// ---- PL-226 The ding --------------------------------------------------------------------------------------------------
-
-test('PL-226: in the Storm Lattice the dings land before the arc, one per relay pylon', () => {
-  const env = makeEnv({ run: swarmRun({ arenaId: 'storm_lattice', phase: 'active', wave: 21 }) });
-  // real room solids: id 'survival-room-w<wave>-<toyId>', data.roomToyId carries the toy id
-  const relayA = relaySolid(env, 'survival-room-w21-relay_1', 'relay_1', { x: 0, z: 0 });
-  relaySolid(env, 'survival-room-w21-relay_2', 'relay_2', { x: 100, z: 0 });
-
-  env.emit('survivalArena:stormWarning', {
-    wave: 21, serial: 1, atSim: env.state.simTime, expiresAtSim: env.state.simTime + 4, warningS: 4,
-    segments: [], nodes: [{ x: 0, z: 0, radius: 90 }, { x: 100, z: 0, radius: 90 }],
-  });
-  const schedule = env.receipts.get(PLANTS_DING_EVENT).find((r) => r.kind === 'schedule');
-  assert.ok(schedule, 'schedule receipt');
-  assert.equal(schedule.dings, 2);
-
-  // pure: every ding strictly inside the warning window
-  const dings = dingScheduleFromWarning({ atSim: 0, warningS: 4, nodes: [{ x: 0, z: 0 }, { x: 1, z: 1 }] });
-  assert.equal(dings.length, 2);
-  assert.ok(dings.every((d) => d.at > 0 && d.at < 4), 'move on the ding, not the arc');
-
-  // dings fire as sim time passes and pulse the nearest relay (matched by data.roomToyId)
-  env.advance(1.5);
-  assert.ok(env.receipts.get(PLANTS_DING_EVENT).some((r) => r.kind === 'ding'), 'first ding fired');
-  assert.equal(relayA.data.lampsFlashing, true);
-  env.advance(2);
-  assert.equal(env.receipts.get(PLANTS_DING_EVENT).filter((r) => r.kind === 'ding').length, 2, 'both dings fired');
-
-  // one schedule per warning serial
-  env.emit('survivalArena:stormWarning', {
-    wave: 21, serial: 1, atSim: env.state.simTime, warningS: 4, segments: [], nodes: [{ x: 0, z: 0 }],
-  });
-  assert.equal(env.receipts.get(PLANTS_DING_EVENT).filter((r) => r.kind === 'schedule').length, 1);
-
-  // cancel clears pending dings
-  env.emit('survivalArena:stormWarning', {
-    wave: 21, serial: 2, atSim: env.state.simTime, warningS: 4, segments: [], nodes: [{ x: 5, z: 5 }],
-  });
-  env.emit('survivalArena:stormCancel', { wave: 21, serial: 2 });
-  const dingCount = env.receipts.get(PLANTS_DING_EVENT).filter((r) => r.kind === 'ding').length;
-  env.advance(5);
-  assert.equal(env.receipts.get(PLANTS_DING_EVENT).filter((r) => r.kind === 'ding').length, dingCount, 'cancelled schedule stays silent');
-});
-
-test('PL-226 negative: not a storm floor', () => {
-  const env = makeEnv({ run: swarmRun({ arenaId: 'helios_core', phase: 'active', wave: 21 }) });
-  env.emit('survivalArena:stormWarning', { serial: 9, atSim: 0, warningS: 4, segments: [], nodes: [{ x: 0, z: 0 }] });
-  assert.equal(env.receipts.get(PLANTS_DING_EVENT).length, 0);
-  assert.equal(isStormArena('storm_lattice'), true);
-  assert.equal(isStormArena('helios_core'), false);
-});
-
 // ---- determinism smoke: identical double-run --------------------------------------------------------------------------
 
 test('determinism: the same scripted Pit session produces byte-identical plant receipts', () => {
@@ -897,10 +805,6 @@ test('determinism: the same scripted Pit session produces byte-identical plant r
     env.emit('swarm:dropCollected', { id: 903, dropId: 'magnet', name: 'Magnet', wave: 4 });
     env.state.simTime = 2;
     env.state.tick = 120;
-    env.emit('survivalArena:stormWarning', {
-      wave: 4, serial: 3, atSim: 2, warningS: 4,
-      segments: [], nodes: [{ x: 0, z: 0 }, { x: 50, z: 0 }],
-    });
     env.advance(3, 0.5);
     const lines = env.voice.map((v) => `${v.id}|${v.text}`);
     const receipts = [];

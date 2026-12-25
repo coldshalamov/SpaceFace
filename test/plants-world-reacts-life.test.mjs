@@ -104,13 +104,6 @@ import {
 } from '../src/systems/plants/yourWake.js';
 
 import {
-  PLANTS_SEEN_EVENT,
-  markOf,
-  SEEN_TUNING,
-  seenOps,
-} from '../src/systems/plants/seen.js';
-
-import {
   PLANTS_TWO_NAMES_EVENT,
   PLANTS_TWO_NAMES_CERTAIN_EVENT,
   twoNamesOps,
@@ -679,48 +672,6 @@ test('PL-194 slow down past work and nothing scatters; a scattered crew cools do
   yourWakePlant.update();
   assert.equal(state.entities.get('ore').vel.x, pushed, 'per-crew scatter cooldown');
   yourWakePlant.destroy();
-});
-
-// ---------------------------------------------------------------------------
-// PL-227 Seen
-// ---------------------------------------------------------------------------
-
-test('PL-227 marks are honest-inert until a runtime mark store exists: nobody points yet', () => {
-  const bus = createBus();
-  const seenEvents = [];
-  bus.on(PLANTS_SEEN_EVENT, (p) => seenEvents.push(p));
-  const strangeTown = makeStation('townB', { x: 0, z: 0 });
-  const player = makePlayer({});
-  const state = makeState({ simTime: 0, entities: new Map([['p1', player]]), stations: [strangeTown] });
-  const { host, voices, cues } = makeHost(bus, state, seenOps, (h) => h._initSeen());
-
-  // markOf() is deliberately inert — no runtime mark store exists to read. The whole beat
-  // is one swap away from working; until then the row stays silent.
-  assert.equal(markOf().present, false);
-  bus.emit('dock:range', { stationId: 'townB', shipId: 'p1', inRange: true });
-  assert.equal(seenEvents.length, 0, 'nothing to point at yet');
-  assert.equal(voices.length, 0);
-  assert.equal(cues.filter((c) => c.id === 'confirm').length, 0);
-  assert.equal(host._seenMemoryMap().size <= SEEN_TUNING.memoryCap, true, 'rows stay bounded');
-});
-
-test('PL-227 no mark, no pointing; its own town already knows', () => {
-  const bus = createBus();
-  const seenEvents = [];
-  bus.on(PLANTS_SEEN_EVENT, (p) => seenEvents.push(p));
-  const townA = makeStation('townA', { x: 0, z: 0 });
-  const plain = makePlayer({});
-  const marked = makePlayer({ data: { mark: 'vane', markOrigin: 'townA' } });
-  const state = makeState({ simTime: 0, entities: new Map([['p1', plain]]), stations: [townA] });
-  const { host, voices } = makeHost(bus, state, seenOps, (h) => h._initSeen());
-
-  bus.emit('dock:range', { stationId: 'townA', shipId: 'p1', inRange: true });
-  assert.equal(seenEvents.length, 0, 'no mark, no story');
-  assert.equal(voices.length, 0);
-
-  state.entities.set('p1', marked);
-  bus.emit('dock:range', { stationId: 'townA', shipId: 'p1', inRange: true });
-  assert.equal(seenEvents.length, 0, 'its own town has seen it before');
 });
 
 // ---------------------------------------------------------------------------

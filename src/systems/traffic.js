@@ -197,7 +197,6 @@ import { orphanWreckOps } from './plants/orphanWreck.js';
 import { paperTrailOps } from './plants/paperTrail.js';
 import { perspectiveOps } from './plants/perspective.js';
 import { redAtHomeOps } from './plants/redAtHome.js';
-import { seenOps } from './plants/seen.js';
 import { sweepingLineOps } from './plants/sweepingLine.js';
 import { otherNameOps } from './plants/theOtherName.js';
 import { twoNamesOps } from './plants/twoNames.js';
@@ -1711,7 +1710,6 @@ export const traffic = {
   ...paperTrailOps,
   ...perspectiveOps,
   ...redAtHomeOps,
-  ...seenOps,
   ...sweepingLineOps,
   ...otherNameOps,
   ...twoNamesOps,
@@ -1885,7 +1883,6 @@ export const traffic = {
     this._initPaperTrail(ctx);
     this._initPerspective(ctx);
     this._initRedAtHome(ctx);
-    this._initSeen(ctx);
     this._initSweepingLine(ctx);
     this._initOtherName(ctx);
     this._initTwoNames(ctx);

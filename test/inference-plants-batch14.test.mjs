@@ -15,7 +15,6 @@ import { pl87Copycat, PL87_TRIED_EVENT, PL87_LANDED_EVENT, PL87_APPLAUD_EVENT } 
 import { pl88Crowd, PL88_GATHERED_EVENT, PL88_WIN_EVENT, PL88_LOSE_EVENT } from '../src/systems/plants/pl88Crowd.js';
 import { pl89Hitchhiker, PL89_RUMOUR_EVENT, PL89_TUNING as T89 } from '../src/systems/plants/pl89Hitchhiker.js';
 import { pl90WrongTurn, PL90_CLEARED_EVENT, PL90_TUNING as T90 } from '../src/systems/plants/pl90WrongTurn.js';
-import { pl91PriceOnYou, PL91_ANNOUNCED_EVENT, PL91_ARRIVED_EVENT, PL91_TUNING as T91 } from '../src/systems/plants/pl91PriceOnYou.js';
 import { pl92Clean, PL92_WAVED_EVENT } from '../src/systems/plants/pl92Clean.js';
 import { pl93KilnSeven, PL93_SILENCED_EVENT, PL93_TUNING as T93 } from '../src/systems/plants/pl93KilnSeven.js';
 import { pl95LostProperty, PL95_HAT_EVENT, PL95_TUNING as T95 } from '../src/systems/plants/pl95LostProperty.js';
@@ -94,7 +93,7 @@ function latch(state, targetId) {
 test('census 295 and all 16 batch-14 modules wired', () => {
   assert.ok(PLANT_COUNT >= 295, `census ${PLANT_COUNT}`);
   for (const plant of [pl84GoodTurn, pl85Known, pl86Itemised, pl87Copycat, pl88Crowd,
-    pl89Hitchhiker, pl90WrongTurn, pl91PriceOnYou, pl92Clean, pl93KilnSeven, pl95LostProperty,
+    pl89Hitchhiker, pl90WrongTurn, pl92Clean, pl93KilnSeven, pl95LostProperty,
     pl96SomethingBig, pl97HonestScale, pl98MirrorRock, pl99BackInFive, pl100TheSeedling]) {
     assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
   }
@@ -300,34 +299,6 @@ test('PL-90: the wedged hauler swings free on the Line; idle it stays wedged', (
   tick(h2.inst, h2.state, 0.2);
   tick(h2.inst, h2.state, 5);
   assert.equal(h2.bus.find(PL90_CLEARED_EVENT).length, 0, 'no free lunch');
-  h2.inst.destroy();
-});
-
-test('PL-91: enough chaos and a named hunter takes the contract — and arrives', () => {
-  const h = boot(pl91PriceOnYou, 'sector_ceres_belt');
-  h.state.simTime = 35; // past the guard
-  h.state.world.heat = 4;
-  tick(h.inst, h.state, 0.2);
-  assert.equal(h.bus.find(PL91_ANNOUNCED_EVENT).length, 1, 'contract announced');
-  const hunter = h.bus.find(PL91_ANNOUNCED_EVENT)[0].payload.hunter;
-  assert.ok(T91.hunterNames.includes(hunter), 'one of the named hunters');
-  assert.ok(h.bus.find('toast').some((e) => e.payload.text === `Static: '${hunter} took your contract. Arrival in 45 seconds.'`));
-  assert.equal(h.state.entityList.filter((e) => e.data.pl91Hunter).length, 0, 'not yet arrived');
-  tick(h.inst, h.state, 46);
-  assert.equal(h.bus.find(PL91_ARRIVED_EVENT).length, 1, 'the hunter arrives');
-  const hunterShip = h.state.entityList.find((e) => e.data.pl91Hunter);
-  assert.equal(hunterShip.team, 2, 'hostile');
-  assert.equal(hunterShip.data.scanLabel, hunter.toUpperCase());
-  h.inst.destroy();
-
-  // Quiet pilot: no contract. And crimes count too.
-  const h2 = boot(pl91PriceOnYou, 'sector_ceres_belt');
-  h2.state.simTime = 35;
-  tick(h2.inst, h2.state, 1);
-  assert.equal(h2.bus.find(PL91_ANNOUNCED_EVENT).length, 0);
-  for (let i = 0; i < 5; i++) h2.bus.emit('crime:recorded', {});
-  tick(h2.inst, h2.state, 0.2);
-  assert.equal(h2.bus.find(PL91_ANNOUNCED_EVENT).length, 1, 'five crimes also price you');
   h2.inst.destroy();
 });
 

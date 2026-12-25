@@ -38,7 +38,6 @@ const OPS_MODULES = [
   ['paperTrail', 'paperTrailOps', 'PaperTrail', false],
   ['perspective', 'perspectiveOps', 'Perspective', true],
   ['redAtHome', 'redAtHomeOps', 'RedAtHome', false],
-  ['seen', 'seenOps', 'Seen', false],
   ['sweepingLine', 'sweepingLineOps', 'SweepingLine', true],
   ['theOtherName', 'otherNameOps', 'OtherName', false],
   ['twoNames', 'twoNamesOps', 'TwoNames', false],
