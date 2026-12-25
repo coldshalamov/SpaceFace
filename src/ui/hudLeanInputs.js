@@ -43,7 +43,7 @@ const FAMILY_SPECS = [
     'targetBearing', 'targetSurrendered', 'routeOwnsAttention', 'targetGunId', 'targetDivergent',
   ]],
   ['CARGO_BAR', 0.5, [
-    'cargoUsed', 'cargoCap', 'cargoVersion', 'cargoRunCode', 'cargoSlots', 'cargoSlotCount', 'cargoTowed',
+    'cargoUsed', 'cargoCap', 'cargoVersion', 'cargoRunCode', 'cargoSlots', 'cargoSlotCount', 'cargoTowed', 'cargoStation',
   ]],
   ['POWER_RAIL', 0.5, ['actionMask', 'heldPower', 'railTetherActive', 'railRunCode', 'railModeCode', 'powerVersion']],
   ['MISSION_TRACKER', 0.5, [
@@ -323,6 +323,7 @@ export function captureHudReadoutInputs(record, state, p, view) {
   record.putQ(S.cargoUsed, cargo ? cargo.usedVolume || 0 : 0, 0.01);
   record.putQ(S.cargoCap, cargo ? cargo.capVolume || 0 : 0, 0.01);
   record.put(S.cargoRunCode, runCode);
+  record.put(S.cargoStation, record.intern(state?.nav?.waypoint?.stationId || pl?.waypoint?.stationId));
   record.put(S.cargoSlots, cargo && Array.isArray(cargo.slots) ? cargo.slots.length : HUD_MISSING);
   const slotCount = cargo ? Number(cargo.slotCount) : NaN;
   record.put(S.cargoSlotCount, Number.isFinite(slotCount) ? slotCount : HUD_MISSING);

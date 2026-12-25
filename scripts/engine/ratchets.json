@@ -1426,8 +1426,6 @@
         "unsent massline:releaseWindow": 1,
         "unsent nav:executorChanged": 1,
         "unsent nav:routeChanged": 1,
-        "unsent navigation:cleared": 1,
-        "unsent navigation:waypoint": 1,
         "unsent pallasHiddenCache:resolved": 1,
         "unsent rescue:complete": 1,
         "unsent rescue:started": 1,

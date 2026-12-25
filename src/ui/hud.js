@@ -4179,8 +4179,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
   on('tether:latched', updateFlightCargoBar);
   on('tether:released', updateFlightCargoBar);
-  on('navigation:waypoint', updateFlightCargoBar);
-  on('navigation:cleared', updateFlightCargoBar);
 
   // Expose toggle/close for the input system
   // CARGO-BAG-UI: the cargo key opens the bag (cargoBag.js) — a compact slot grid at the side of

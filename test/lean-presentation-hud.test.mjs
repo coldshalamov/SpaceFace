@@ -634,6 +634,21 @@ test('lean: a waypoint that moves, and the stern-view camera turning, move the t
   }
 });
 
+test('hold value refreshes on a destination change, including clearing the waypoint', () => {
+  const record = createHudLeanInputs();
+  const view = createHudLeanView();
+  const state = { player: { cargo: {} }, nav: {} };
+  const bar = HUD_FAMILY.CARGO_BAR;
+  captureHudLeanInputs(record, state, {}, null, view);
+  for (const stationId of ['ceres', 'vesta', 'vesta', null]) {
+    record.ran(bar);
+    const previous = state.nav.waypoint?.stationId;
+    state.nav.waypoint = stationId ? { stationId } : null;
+    captureHudLeanInputs(record, state, {}, null, view);
+    assert.equal(record.changed(bar), previous !== stationId);
+  }
+});
+
 test('lean: cargo and bomb events reach the power rail; a tow reaches the hold line', () => {
   const fx = mountLeanFixture();
   try {
