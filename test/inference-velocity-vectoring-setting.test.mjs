@@ -33,16 +33,6 @@ function shimDocument() {
   doc.createElement = (tag) => {
     const n = realMake(tag);
     n.ownerDocument = doc;
-    const origAppendChild = n.appendChild.bind(n);
-    const origAppend = n.append.bind(n);
-    n.appendChild = (c) => { const r = origAppendChild(c); c.parentElement = n; return r; };
-    n.append = (...kids) => { origAppend(...kids); for (const k of kids) if (k && typeof k === 'object') k.parentElement = n; };
-    n.insertBefore = (c, ref) => {
-      c.parentNode = n; c.parentElement = n;
-      const i = n.children.indexOf(ref);
-      n.children.splice(i < 0 ? n.children.length : i, 0, c);
-      return c;
-    };
     n.contains = (o) => !!(o && (o === n || n.children.some(
       (c) => c === o || (typeof c.contains === 'function' && c.contains(o)))));
     const matchSel = (el2, sel) => {
@@ -90,7 +80,7 @@ function memoryStorage() {
   };
 }
 
-function bootSave(settings) {
+function bootSave(settings, playerProfile) {
   const handlers = {};
   const bus = {
     emit(name, p) { for (const fn of handlers[name] || []) fn(p); },
@@ -98,7 +88,7 @@ function bootSave(settings) {
   };
   const sys = Object.create(save);
   // init loads the stored profile first — this is a boot, not a blank writer.
-  sys.init({ state: { settings }, bus, helpers: {}, registry: { get: () => null } });
+  sys.init({ state: { settings }, bus, helpers: { playerProfile }, registry: { get: () => null } });
   return { sys, bus };
 }
 
@@ -120,39 +110,34 @@ test('the Gameplay pane exposes the assist as an Off/On word toggle, defaulting 
 });
 
 test('the profile snapshot round-trips explicit false and true; an old profile without the key defaults on', () => {
-  const prevStorage = globalThis.localStorage;
-  globalThis.localStorage = memoryStorage();
-  try {
-    // Boot with the switch Off, then the committed change writes the profile — the same
-    // settings:changed wiring the Gameplay row uses.
-    const writer = bootSave({ audio: {}, video: {}, gameplay: {}, controls: {} });
-    writer.sys.state.settings.gameplay.velocityVectoring = false;
-    writer.bus.emit('settings:changed', { section: 'gameplay', key: 'velocityVectoring', value: false });
-    const stored = JSON.parse(globalThis.localStorage.getItem(PROFILE_SETTINGS_KEY));
-    assert.equal(stored.settings.gameplay.velocityVectoring, false,
-      'an explicit Off must land in the stored profile, not silently drop');
+  // The page hands the save owner one player-profile record handle; the browser store is gone.
+  const profile = memoryStorage();
+  const boot = () => bootSave({ audio: {}, video: {}, gameplay: {}, controls: {} }, profile);
 
-    const reader = bootSave({ audio: {}, video: {}, gameplay: {}, controls: {} });
-    assert.equal(reader.sys.state.settings.gameplay.velocityVectoring, false,
-      'a fresh boot restores Off');
+  // Boot with the switch Off, then the committed change writes the profile — the same
+  // settings:changed wiring the Gameplay row uses.
+  const writer = boot();
+  writer.sys.state.settings.gameplay.velocityVectoring = false;
+  writer.bus.emit('settings:changed', { section: 'gameplay', key: 'velocityVectoring', value: false });
+  const stored = JSON.parse(profile.getItem(PROFILE_SETTINGS_KEY));
+  assert.equal(stored.settings.gameplay.velocityVectoring, false,
+    'an explicit Off must land in the stored profile, not silently drop');
 
-    // The next session flips it back on and that choice must also persist.
-    reader.sys.state.settings.gameplay.velocityVectoring = true;
-    reader.bus.emit('settings:changed', { section: 'gameplay', key: 'velocityVectoring', value: true });
-    const readerOn = bootSave({ audio: {}, video: {}, gameplay: {}, controls: {} });
-    assert.equal(readerOn.sys.state.settings.gameplay.velocityVectoring, true,
-      'an explicit On survives too');
+  const reader = boot();
+  assert.equal(reader.sys.state.settings.gameplay.velocityVectoring, false,
+    'a fresh boot restores Off');
 
-    // A profile written before the switch existed never stored the key — it must read as On.
-    globalThis.localStorage.setItem(PROFILE_SETTINGS_KEY, JSON.stringify({
-      version: 1, settings: { audio: {}, video: {}, gameplay: { tutorialHints: true }, controls: {} },
-    }));
-    const legacy = bootSave({ audio: {}, video: {}, gameplay: {}, controls: {} });
-    assert.notEqual(legacy.sys.state.settings.gameplay.velocityVectoring, false,
-      'an old profile keeps the assist on');
-  } finally {
-    globalThis.localStorage = prevStorage;
-  }
+  // The next session flips it back on and that choice must also persist.
+  reader.sys.state.settings.gameplay.velocityVectoring = true;
+  reader.bus.emit('settings:changed', { section: 'gameplay', key: 'velocityVectoring', value: true });
+  assert.equal(boot().sys.state.settings.gameplay.velocityVectoring, true, 'an explicit On survives too');
+
+  // A profile written before the switch existed never stored the key — it must read as On.
+  profile.setItem(PROFILE_SETTINGS_KEY, JSON.stringify({
+    version: 1, settings: { audio: {}, video: {}, gameplay: { tutorialHints: true }, controls: {} },
+  }));
+  assert.notEqual(boot().sys.state.settings.gameplay.velocityVectoring, false,
+    'an old profile keeps the assist on');
 });
 
 test('the real flight path lets the setting gate the assist packet — off strips it, on keeps it live', async () => {
