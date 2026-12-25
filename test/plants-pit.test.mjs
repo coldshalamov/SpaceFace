@@ -22,7 +22,7 @@ import { gateGawkerPlant, PLANTS_GATE_GAWKER_EVENT, bobOffsetS } from '../src/sy
 import { reversedRobberyPlant, PLANTS_REVERSED_ROBBERY_EVENT, REVERSED_ROBBERY_KILN_LINE, isReaverKill, isThrownIntoGateKill } from '../src/systems/plants/reversedRobberyPlant.js';
 import { rungPlant, PLANTS_RUNG_EVENT, isRungKill } from '../src/systems/plants/rungPlant.js';
 import { waveBackPlant, PLANTS_WAVE_BACK_EVENT, waveBackVerdict, isShotAtStands } from '../src/systems/plants/waveBackPlant.js';
-import { sweeperRoutePlant, PLANTS_SWEEPER_ROUTE_EVENT, sweeperRoute, routeProgress } from '../src/systems/plants/sweeperRoutePlant.js';
+import { sweeperRoutePlant, PLANTS_SWEEPER_ROUTE_EVENT, SWEEPER_ROUTE_TUNING, sweeperRoute, routeProgress } from '../src/systems/plants/sweeperRoutePlant.js';
 import { oneShotShortPlant, PLANTS_ONE_SHOT_SHORT_EVENT, oneShotShortVerdict } from '../src/systems/plants/oneShotShortPlant.js';
 import { nightlyGhostPlant, PLANTS_NIGHTLY_GHOST_EVENT, betterLine } from '../src/systems/plants/nightlyGhostPlant.js';
 import { figureheadPlant, PLANTS_FIGUREHEAD_EVENT, isStuckWaspKill, bargePositionAt, isCryoArena } from '../src/systems/plants/figureheadPlant.js';
@@ -578,8 +578,18 @@ test('PL-212: gunfire at the stands between rounds benches a section and flashes
 
 test('PL-213: in the between-round window the sweeper crosses the clean line, bending round hazards', () => {
   const env = makeEnv({ run: swarmRun({ phase: 'active', wave: 4 }) });
-  addEntity(env, 90, { pos: { x: 200, z: 50 }, data: { kind: 'barrel' } });
-  addEntity(env, 91, { pos: { x: -300, z: -20 }, data: { kind: 'mine' } });
+  // A real floor is crowded before the barrels go out: the room's own bodies come first.
+  for (let i = 0; i < 340; i++) addEntity(env, 1000 + i, { pos: { x: 0, z: 900 }, data: {} });
+  // The red barrels are the ones their own plant sets out, not a shape made up here.
+  const barrelPlant = { ...pl66RedBarrels };
+  barrelPlant.init(env);
+  barrelPlant.update(1 / 60, env.state);
+  const barrels = env.spawned.filter((e) => e.data.volatileBarrel === true);
+  assert.equal(barrels.length, PL66_TUNING.barrelsPerRound);
+  // One of them has been shoved onto the sweeper's centre line, and a mine is lying out.
+  barrels[0].pos.x = 200;
+  barrels[0].pos.z = 0;
+  const mine = addEntity(env, 91, { pos: { x: -500, z: -20 }, data: { kind: 'mine' } });
   env.endRound(4, 'cleanup');
   const sweepers = env.ofPlant('pl213').filter((e) => e.data.plants.pl213.role === 'sweeper');
   assert.equal(sweepers.length, 1, 'sweeper out in the between-round window');
@@ -588,8 +598,14 @@ test('PL-213: in the between-round window the sweeper crosses the clean line, be
 
   const route = env.receipts.get(PLANTS_SWEEPER_ROUTE_EVENT).find((r) => r.kind === 'route');
   assert.ok(route, 'route receipt (learn the room)');
-  assert.equal(route.hazards, 2);
-  assert.ok(route.waypoints.length >= 4, 'start + bends + end');
+  assert.equal(route.hazards, barrels.length + 1);
+  // The sweeper as it actually travels never touches a barrel or the mine.
+  const touch = SWEEPER_ROUTE_TUNING.sweeperRadiusWu + PL66_TUNING.barrelRadius;
+  for (let at = routeProgress(route.waypoints, 0), d = 0; !at.done; at = routeProgress(route.waypoints, d += 2)) {
+    for (const hazard of [...barrels, mine]) {
+      assert.ok(Math.hypot(at.x - hazard.pos.x, at.z - hazard.pos.z) > touch, `clear of body ${hazard.id} at ${d} wu`);
+    }
+  }
 
   // it actually moves along the route
   const x0 = sweeper.pos.x;
@@ -607,15 +623,16 @@ test('PL-213: in the between-round window the sweeper crosses the clean line, be
 
   // pure route math
   const wps = sweeperRoute({ x: 0, z: 0 }, [{ x: 100, z: 10 }]);
-  assert.equal(wps.length, 4);
+  assert.equal(wps.length, 6);
   const start = routeProgress(wps, 0);
   assert.deepEqual({ x: start.x, z: start.z }, { x: wps[0].x, z: wps[0].z });
   const end = routeProgress(wps, 1e9);
   assert.equal(end.done, true);
-  assert.deepEqual({ x: end.x, z: end.z }, { x: wps[3].x, z: wps[3].z });
-  // the bend goes around the hazard, not through it
-  assert.equal(wps[1].x, 100);
-  assert.equal(wps[1].z, -120);
+  assert.deepEqual({ x: end.x, z: end.z }, { x: wps[5].x, z: wps[5].z });
+  // the bend leaves the line before the hazard, passes it on the near side, and rejoins after
+  assert.deepEqual(wps.slice(1, 5), [{ x: -20, z: 0 }, { x: -20, z: -110 }, { x: 220, z: -110 }, { x: 220, z: 0 }]);
+  // a hazard already clear of the line is left alone
+  assert.equal(sweeperRoute({ x: 0, z: 0 }, [{ x: 100, z: 200 }]).length, 2);
 });
 
 // ---- PL-222 One shot short --------------------------------------------------------------------------------------

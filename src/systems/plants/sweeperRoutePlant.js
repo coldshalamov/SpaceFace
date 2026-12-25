@@ -4,14 +4,14 @@
 // The between-round window opens on `run:transitioned` into cleanup/draft/refit (run:waveCleared
 // only ever emits while the round is still active, so the transition receipt is the real
 // between-rounds seam). The plant sends one sweeper prop across the floor, along the cleanest
-// line: the route that bends round every live hazard it can see (barrels/mines), so following
-// it teaches the room. The route is emitted once as an event receipt.
+// line: the route that bends round every live hazard it can see (red barrels and mines), so
+// following it teaches the room. The route is emitted once as an event receipt.
 //
 // Invariants:
 // - Deterministic: state.simTime / state.tick only; route geometry is pure, no Math.random.
 // - Observes via bus events + polling; zero edits to swarm files; never writes state.run.
 // - The sweeper is a plant-owned prop (data.runtimeOwner 'plants'), despawned at wave start.
-// - Bounded Maps (memoryCap); hazard scan bounded; one sweeper per between-round window.
+// - Bounded Maps (memoryCap); at most 8 hazards per route; one sweeper per between-round window.
 
 import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
@@ -28,8 +28,6 @@ export const SWEEPER_ROUTE_TUNING = Object.freeze({
   sweepLengthWu: 1400,         // the clean line runs the floor's long axis
   sweepSpeedWuS: 90,
   hazardClearanceWu: 120,      // how far the route bends round a hazard
-  hazardKinds: Object.freeze(['barrel', 'mine', 'hazard']),
-  hazardScanCap: 64,
   sweeperRadiusWu: 10,
   sweeperHull: 320,
   ttlS: 120,
@@ -37,40 +35,63 @@ export const SWEEPER_ROUTE_TUNING = Object.freeze({
 });
 
 /**
- * Pure: the sweeper's waypoints across the floor, bending round each hazard (sorted along the
- * run so the bend happens in order). Returns [{x, z}] — start, one bend per hazard, end.
+ * Pure: the sweeper's waypoints across the floor. Each hazard blocks a square of side twice the
+ * clearance; squares that share a stretch of the run are passed together, on whichever side is
+ * nearer the centre line. Returns [{x, z}] in travel order.
  */
 export function sweeperRoute(center, hazards, tuning = SWEEPER_ROUTE_TUNING) {
   const c = center || tuning.arenaCenter;
   const half = tuning.sweepLengthWu / 2;
-  const waypoints = [{ x: c.x - half, z: c.z }];
+  const clear = tuning.hazardClearanceWu;
   const sorted = (hazards || [])
-    .filter((h) => h && Number.isFinite(h.x) && Number.isFinite(h.z) && Math.abs(h.x - c.x) <= half + tuning.hazardClearanceWu)
+    .filter((h) => h && Number.isFinite(h.x) && Number.isFinite(h.z) && Math.abs(h.x - c.x) <= half + clear)
     .sort((a, b) => a.x - b.x);
+  const stretches = [];
   for (const h of sorted) {
-    const side = h.z >= c.z ? -1 : 1; // bend away from the hazard
-    waypoints.push({ x: h.x, z: c.z + side * tuning.hazardClearanceWu });
-    waypoints.push({ x: h.x, z: c.z });
+    const last = stretches[stretches.length - 1];
+    if (last && h.x - clear <= last.to) {
+      last.to = h.x + clear;
+      last.hazards.push(h);
+    } else stretches.push({ from: h.x - clear, to: h.x + clear, hazards: [h] });
   }
-  waypoints.push({ x: c.x + half, z: c.z });
-  return waypoints;
+  const bends = [];
+  for (const { from, to, hazards: group } of stretches) {
+    const z = clearLane(group, c.z, clear);
+    if (z !== c.z) bends.push({ x: from, z: c.z }, { x: from, z }, { x: to, z }, { x: to, z: c.z });
+  }
+  return [
+    { x: Math.min(c.x - half, bends[0]?.x ?? c.x), z: c.z },
+    ...bends,
+    { x: Math.max(c.x + half, bends[bends.length - 1]?.x ?? c.x), z: c.z },
+  ];
 }
 
-/** Pure: hazard candidates from a live state or an entity snapshot (bounded kinds). */
-export function hazardPositionsFrom(entities, tuning = SWEEPER_ROUTE_TUNING) {
+/** The lane nearest the centre line that passes every one of these hazards. */
+function clearLane(hazards, z, clear) {
+  let lo = z;
+  let hi = z;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const h of hazards) {
+      if (h.z - clear >= hi || h.z + clear <= lo) continue;
+      if (h.z - clear < lo) { lo = h.z - clear; grew = true; }
+      if (h.z + clear > hi) { hi = h.z + clear; grew = true; }
+    }
+  }
+  return z - lo <= hi - z ? lo : hi;
+}
+
+/** Pure: hazard candidates from a live state or an entity snapshot: red barrels and mines. */
+export function hazardPositionsFrom(entities) {
   const hazards = [];
   if (!entities) return hazards;
   const isState = !!(entities.entities || entities.entityList);
   const source = isState ? entities : { entities };
-  const list = plantMapOrder(source);
-  let scanned = 0;
-  for (let i = 0; i < list.length; i++) {
-    if (scanned >= tuning.hazardScanCap) break;
-    scanned += 1;
-    const e = list[i];
+  // The whole floor: this round's barrels sit behind every body the room was built from.
+  for (const e of plantMapOrder(source)) {
     if (!e || e.alive === false || !e.pos || !e.data) continue;
+    if (e.data.volatileBarrel !== true && e.data.kind !== 'mine') continue;
     if (isState && !plantOwnsBody(entities, e)) continue;
-    if (!tuning.hazardKinds.includes(e.data.kind)) continue;
     hazards.push({ x: e.pos.x, z: e.pos.z });
     if (hazards.length >= 8) break;
   }
@@ -167,7 +188,7 @@ export const sweeperRoutePlant = {
     if (this._sweeperId != null) return; // one sweeper per window
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return;
-    const hazards = hazardPositionsFrom(this.state, SWEEPER_ROUTE_TUNING);
+    const hazards = hazardPositionsFrom(this.state);
     const route = sweeperRoute(swarmArenaCenter(this.state), hazards, SWEEPER_ROUTE_TUNING);
     const start = route[0];
     const spawned = spawnEntity({
