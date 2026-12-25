@@ -2,8 +2,8 @@
 // Proof that the game starts: both title doors reach flight on software graphics, driven by real
 // keyboard and pointer input, and a saved Adventure comes back through Continue after a reload. Any page
 // error fails, and so does a shader the graphics driver refused or one of the game's own files the server
-// could not give. No frame-rate or response-time bar: a slow runner is not a broken game. Run by the
-// "boot" job in .github/workflows/check.yml and, for its timings, by .github/workflows/drawing-proof.yml.
+// could not give. No frame-rate or response-time bar: a slow runner is not a broken game. Run on every
+// push by .github/workflows/boot.yml and, for its timings, by .github/workflows/drawing-proof.yml.
 // On the laptop:
 //   node scripts/fleet/game-lock.mjs run -- node scripts/ci/title-to-flight.mjs [adventure|swarm|continue]
 // TITLE_TO_FLIGHT_REPORT=<file> also writes what each door cost as JSON.

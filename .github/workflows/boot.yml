@@ -1,0 +1,69 @@
+# Does the game start? Every push takes both title doors (Adventure, Swarm) to control by real keyboard
+# and pointer input in headless Chromium on software graphics, and brings a saved Adventure back through
+# Continue after a reload. A page error, a refused shader, a missing game file or a step that times out
+# fails. It says nothing about speed. What it asserts is at the top of scripts/ci/title-to-flight.mjs.
+#
+# Its own workflow rather than a job in check.yml: there it waited for the previous push's whole matrix,
+# a push overtaken while it waited was never booted, and its answer was one line inside a long run.
+#
+#   gh run list --workflow=boot.yml
+#   gh run view <id> --log-failed     which door failed and what the page showed
+#   gh run download <id>              a picture of the screen it stopped on
+name: boot
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Every push gets its own answer: GitHub drops a queued run when a newer one joins its group, so only a
+# pull request shares a group, where the newer push replaces the older.
+concurrency:
+  group: boot-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Fly both title doors
+        run: node scripts/ci/title-to-flight.mjs
+
+      - name: Keep the failure pictures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: title-to-flight
+          path: .devshots/title-to-flight/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
