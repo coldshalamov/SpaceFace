@@ -5,6 +5,7 @@
 // commodity list with live price + trend, a central price chart, a BUY/SELL console, and a Trade
 // Routes panel that shows the best known runs (profit) with one-click "Set Course". First-loop bar:
 // a new player can read prices, actually trade (credits move), and plot a profitable route.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
@@ -15,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { installMarketBuyObservation } from './lib/marketBuyDiagnostics.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
+import { installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 import { reportStationHandoffFailure, installStationHandoffTimingObserver, startStationHandoffTrace, startMarketBuyCpuProfile } from './lib/stationHandoffDiagnostics.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -45,6 +47,7 @@ try {
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
 
   // Boots the worker lane — the only simulation that ships.
+  await installFrameKeepalive(page);
   await page.goto(server.baseUrl + '?simLane=worker', { waitUntil: 'domcontentloaded' });
   assert.equal(new URL(page.url()).search, '?simLane=worker', 'market first-loop probe must use the canonical root URL with only the lane pin');
   // Headless boot is roughly TWICE as slow as a real GPU here, and not because the game is slow:
@@ -56,9 +59,8 @@ try {
   // these checks actually assert happens after boot and is untouched.
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx, null, { timeout: START_TIMEOUT_MS });
   await waitForVisible(page, '[data-screen="mainMenu"]', 15000, 'main menu');
-  assert.equal(await clickButton(page, 'New Game'), true, 'main menu should expose New Game');
-  await waitForVisible(page, '[data-screen="newGame"] .sf-ng-route', 10000, 'new-game rail');
-  assert.equal(await clickButton(page, 'Launch'), true, 'New Game should expose Launch');
+  await pressNewGame(page);
+  await page.locator('.sf-ng-launch').click({ timeout: 60000 });
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     const player = state && state.entities && state.entities.get(state.playerId);

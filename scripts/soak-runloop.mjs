@@ -612,7 +612,7 @@ async function runSoak() {
     // Player-shaped input during the warm: continuous trusted cursor sweeps across both door
     // cards, with a clickless pause reversal. Frame gaps in this window are the title-warm input cost.
     while (Date.now() < sweepUntil) {
-      for (const selector of ['[data-screen="mainMenu"] [data-action="swarm"]', '[data-screen="mainMenu"] button:has-text("New Game")']) {
+      for (const selector of ['[data-screen="mainMenu"] [data-action="swarm"]', '[data-screen="mainMenu"] [data-action="newGame"]']) {
         const box = await page.locator(selector).first().boundingBox().catch(() => null);
         if (!box) continue;
         const cx = box.x + box.width / 2, cy = box.y + box.height / 2;

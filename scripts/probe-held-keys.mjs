@@ -75,8 +75,8 @@ try {
     const st = await page.evaluate(() => { const s = window.SF.state; return { flight: s.mode === 'flight' && Number.isFinite(s.render && s.render.loadSession?.paint?.firstPlayableFrameAt), mode: s.mode }; }).catch(() => ({}));
     if (st.flight) break;
     if (!pressedDoor) {
-      const name = ROUTE === 'swarm' ? /^Swarm\b/i : /^New Game$/i;
-      pressedDoor = await page.getByRole('button', { name }).first().click({ timeout: 3000 }).then(() => true, () => false);
+      const door = ROUTE === 'swarm' ? 'swarm' : 'newGame';
+      pressedDoor = await page.locator(`[data-screen="mainMenu"] [data-action="${door}"]`).first().click({ timeout: 3000 }).then(() => true, () => false);
     }
     await page.evaluate(() => {
       const n = (s) => String(s || '').replace(/\s+/g, ' ').trim();

@@ -10,6 +10,7 @@
 //
 // Does NOT weaken authored-asset startup gates. If that gate blocks flight entry, this probe
 // reports a clear BLOCKER and exits non-zero; source/headless coverage lives in check-first-hour.mjs.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -72,8 +73,7 @@ try {
   }
 
   await waitForMenuAction(page, 'newGame');
-  const opened = await clickButton(page, 'New Game');
-  assert.equal(opened, true, 'main menu should expose New Game');
+  await pressNewGame(page);
   await waitForVisible(page, '[data-screen="newGame"] .sf-ng-route', 10000, 'new-game route rail');
 
   const routeReport = await page.evaluate(() => {

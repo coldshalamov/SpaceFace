@@ -5,6 +5,7 @@
 // through New Game, drives a short real input sequence, samples runtime state/DOM/telemetry/event
 // trace, then docks through the same dock:docked seam used by runtime probes so station screens are
 // observable in one artifact.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -58,7 +59,7 @@ try {
   await waitForBootOverlayGone(page);
   await sample(page, 'main-menu', 'The canonical title route is loaded and interactive.');
 
-  assert.equal(await clickButton(page, 'New Game'), true, 'main menu should expose New Game');
+  await pressNewGame(page);
   await waitForVisible(page, '[data-screen="newGame"]', 15000, 'new game setup');
   await sample(page, 'new-game-setup', 'New Game setup, first-15 rail, starter ship, and launch controls.');
 

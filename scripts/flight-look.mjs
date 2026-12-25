@@ -2,6 +2,7 @@
 // (full post pipeline, HUD optional) at the default chase zoom and the close zoom.
 //   node scripts/flight-look.mjs [--wait=20] [--zooms=144,58] [--hud] [--out=.devshots/flight-look]
 //   node scripts/flight-look.mjs --act=thrust,fire     # also shoot each zoom while thrusting/firing/boosting
+import { pressNewGame } from './lib/titleRoute.mjs';
 import { mkdirSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -70,8 +71,7 @@ try {
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleLines.push(m.text().slice(0, 400)); });
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'commit', timeout: 180000 });
   await page.waitForFunction(() => window.SF?.state && window.SF?.bus, null, { timeout: 240000 });
-  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('New Game')), null, { timeout: 120000 });
-  if (!(await clickButton(page, 'New Game', 30000))) throw new Error('New Game button not clickable');
+  await pressNewGame(page, { timeout: 120000 });
   if (!(await clickButton(page, 'Launch', 60000))) throw new Error('Launch button not clickable');
   await page.waitForFunction(() => {
     const s = window.SF?.state;

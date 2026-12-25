@@ -1,4 +1,5 @@
 // Public-route gameplay smoke and render-only A/B evidence; no simulation or save edits.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import { chromium as rawChromium } from 'playwright';
 import { quietChromium } from './lib/quietLaunch.mjs';
 const chromium = quietChromium(rawChromium);
@@ -139,7 +140,7 @@ try {
   await page.goto(origin, { waitUntil: 'commit', timeout: 120000 });
   await clickVisible('Play', 120000); // Observed first-run accessibility dialog, standard settings.
   await checkpoint('title');
-  await clickVisible('New Game', 120000);
+  await pressNewGame(page, { timeout: 120000 });
   report.stage = 'new-game';
   await checkpoint('new-game');
   await clickVisible('Launch', 60000);

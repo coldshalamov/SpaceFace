@@ -562,8 +562,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   const flightControlSelector = 'button, summary, a[href], input, select, textarea, [role="button"], [role="tab"], [role="menuitem"], [tabindex]';
   function flightHudControl(t) {
     const hud = document.getElementById?.('hud');
-    if (!hud || !t || typeof hud.contains !== 'function' || !hud.contains(t)
-        || typeof t.closest !== 'function') return null;
+    if (!hud || !t || typeof hud.contains !== 'function' || typeof t.closest !== 'function' // window is not a Node
+        || !hud.contains(t)) return null;
     const control = t.closest(flightControlSelector);
     return control && hud.contains(control) ? control : null;
   }

@@ -21,6 +21,9 @@
 # than quietly executing in no job at all. Run one locally with
 # `node scripts/check-ci-report.mjs --group=static`; see `docs/VALIDATION_WORKFLOW.md`.
 #
+# A fifth job, `boot`, stands outside the matrix: it takes both title doors to flight and fails on
+# any page error.
+#
 # A green `check` job at the bottom still means every namespaced data ref resolves, the fixed-timestep
 # sim is deterministic across save/reload, and no wired gameplay contract has regressed.
 name: check
@@ -268,6 +271,51 @@ jobs:
           retention-days: 7
 
   # ---------------------------------------------------------------------------
+  # boot — the game starts. Both title doors (Adventure, Swarm) are taken to flight by real input on
+  # software graphics, and any page error fails. It asks nothing about speed, and it stands alone so
+  # "does it start?" is answered even while the wider browser group is red.
+  # ---------------------------------------------------------------------------
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Fly both title doors
+        run: node scripts/ci/title-to-flight.mjs
+
+      - name: Keep the failure pictures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: title-to-flight
+          path: .devshots/title-to-flight/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
   # check — the single status a push or PR reports. Keeps the old job name so an existing required
   # status check keeps resolving.
   #
@@ -280,7 +328,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: ${{ !cancelled() }}
-    needs: [static, sim, feel, browser]
+    needs: [static, sim, feel, browser, boot]
     steps:
       - name: Require every check group
         env:
@@ -288,9 +336,10 @@ jobs:
           SIM_RESULT: ${{ needs.sim.result }}
           FEEL_RESULT: ${{ needs.feel.result }}
           BROWSER_RESULT: ${{ needs.browser.result }}
+          BOOT_RESULT: ${{ needs.boot.result }}
         run: |
           failed=0
-          for group in STATIC SIM FEEL BROWSER; do
+          for group in STATIC SIM FEEL BROWSER BOOT; do
             eval "result=\$${group}_RESULT"
             echo "$group: $result"
             if [ "$result" != "success" ]; then failed=1; fi
@@ -299,4 +348,4 @@ jobs:
             echo "::error::one or more check groups did not succeed"
             exit 1
           fi
-          echo "all four check groups passed"
+          echo "all five check groups passed"

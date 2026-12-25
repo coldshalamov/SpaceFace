@@ -6,6 +6,7 @@
 // surfaces the Departure Check first. Implicit exits (Esc, modal backdrop) must never strand the
 // player: they surface the same check, which lists the real risks and still offers
 // "Launch Anyway". A committed undock returns to flight, clears docked state and resumes the sim.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
@@ -13,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
+import { installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const START_TIMEOUT_MS = 90000;
@@ -38,6 +39,7 @@ try {
   issues = collectPageIssues(page, { playerStoreMounted: false, includeWarnings: true });
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
 
+  await installFrameKeepalive(page);
   await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded' });
   // Headless boot is roughly TWICE as slow as a real GPU here, and not because the game is slow:
   // SwiftShader does not expose KHR_parallel_shader_compile, so THREE compiles every program
@@ -48,8 +50,7 @@ try {
   // these checks actually assert happens after boot and is untouched.
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx, null, { timeout: 30000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', MENU_TIMEOUT_MS, 'main menu');
-  assert.equal(await clickButton(page, 'New Game'), true, 'main menu should expose New Game');
-  await waitForVisible(page, '[data-screen="newGame"] .sf-ng-route', 10000, 'new-game rail');
+  await pressNewGame(page);
   await page.evaluate(() => {
     window.__sfStationEgressLaunch = { started: false, failure: null };
     const bus = window.SF && window.SF.bus;
@@ -63,7 +64,7 @@ try {
       };
     });
   });
-  assert.equal(await clickButton(page, 'Launch'), true, 'New Game should expose Launch');
+  await page.locator('.sf-ng-launch').click({ timeout: 60000 });
   await page.waitForFunction(() => {
     if (window.__sfStationEgressLaunch?.failure) {
       throw new Error(`game:startFailed ${JSON.stringify(window.__sfStationEgressLaunch.failure)}`);

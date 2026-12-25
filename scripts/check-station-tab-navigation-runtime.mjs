@@ -11,6 +11,7 @@
 // tab: the service verbs (Repair on Hull, Refuel on Fuel, Sell on Hold, Resupply when rearmed) live
 // on the berth fascia vitals they change, and Undock is the fascia launch control. Departure
 // readiness rides on that launch control; launching while not ready opens a Departure Check.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
@@ -89,9 +90,8 @@ try {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx, null, { timeout: 30000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', MENU_TIMEOUT_MS, 'main menu');
 
-  assert.equal(await clickButton(page, 'New Game'), true, 'main menu should expose New Game');
-  await waitForVisible(page, '[data-screen="newGame"] .sf-ng-route', 10000, 'new-game first-session rail');
-  assert.equal(await clickButton(page, 'Launch'), true, 'New Game should expose Launch');
+  await pressNewGame(page);
+  await page.locator('.sf-ng-launch').click({ timeout: 60000 });
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     const player = state && state.entities && state.entities.get(state.playerId);

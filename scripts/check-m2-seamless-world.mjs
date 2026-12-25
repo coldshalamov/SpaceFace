@@ -337,7 +337,7 @@ async function exerciseSeamlessWorld(page, { route, screenshotName, expectedRoot
   mark('intro-settled');
 
   await waitForVisibleScreen(page, 'mainMenu', 30_000);
-  await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   await waitForVisibleScreen(page, 'newGame', 30_000);
   mark('new-game-visible');
 

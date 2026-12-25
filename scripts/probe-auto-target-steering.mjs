@@ -59,7 +59,7 @@ export async function runPq007PublicActorRoute({
     await splash.waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
   }
   await page.locator('[data-screen="mainMenu"]').waitFor({ state: 'visible', timeout: 30_000 });
-  await page.getByRole('button', { name: 'New Game', exact: true }).click();
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click();
   await page.locator('[data-screen="newGame"]').waitFor({ state: 'visible', timeout: 30_000 });
   await page.fill('#sf-ng-seed', String(fixedSeed));
   await page.getByRole('button', { name: 'Launch', exact: true }).click();

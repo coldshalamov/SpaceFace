@@ -380,7 +380,7 @@ try {
   await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(() => !!(window.SF?.state && window.SF?.bus && window.SF?.registry), null, { timeout: 45_000 });
   await page.keyboard.press('Space');
-  await page.getByRole('button', { name: /^New Game$/i }).click({ timeout: 30_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   await page.locator('[data-screen="newGame"]').waitFor({ state: 'visible', timeout: 30_000 });
   await page.fill('#sf-ng-seed', String(CAPTURE_SEED));
   await page.getByRole('button', { name: /^Launch$/i }).click({ timeout: 30_000 });

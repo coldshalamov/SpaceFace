@@ -60,7 +60,7 @@ test('cancellation prevents the matrix even after successful setup', () => {
 
 test('test failures are not forgiven and final status still requires every group', () => {
   assert.doesNotMatch(staticJob, /continue-on-error:/);
-  assert.match(workflow, /needs: \[static, sim, feel, browser\]/);
+  assert.match(workflow, /needs: \[static, sim, feel, browser, boot\]/);
   assert.match(workflow, /if \[ "\$result" != "success" \]; then failed=1; fi/);
   assert.match(workflow, /if \[ "\$failed" -ne 0 \]; then[\s\S]*?exit 1/);
 });

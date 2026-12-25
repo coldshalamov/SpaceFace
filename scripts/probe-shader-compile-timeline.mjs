@@ -592,7 +592,7 @@ async function bootToFlight(page) {
     }, null, { timeout: 180_000 });
     return;
   }
-  await page.getByRole('button', { name: 'New Game', exact: true }).click();
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click();
   enterStage('boot:new-game');
   await page.locator('[data-screen="newGame"]').waitFor({ state: 'visible', timeout: 30_000 });
   await page.locator('#sf-ng-seed').fill('47');

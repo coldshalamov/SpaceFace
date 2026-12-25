@@ -770,7 +770,7 @@ export async function runGoldCorridorPublicPilot({
 
   await step('new-game-opened', 'newGame', async ({ timeoutMs }) => {
     act('click', 'New Game', '[data-screen="mainMenu"]');
-    await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: timeoutMs });
+    await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: timeoutMs });
     await page.locator('[data-screen="newGame"]').first()
       .waitFor({ state: 'visible', timeout: timeoutMs });
     await shot(GOLD_CORRIDOR_SCREENSHOTS.newGame);

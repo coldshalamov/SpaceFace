@@ -116,7 +116,7 @@ try {
   await page.waitForFunction(() => window.SF?.state && window.SF?.bus && window.SF?.ctx,
     null, { timeout: 60_000 });
   await dismissCinematic(page);
-  const newGame = page.getByRole('button', { name: 'New Game', exact: true });
+  const newGame = page.locator('[data-screen="mainMenu"] [data-action="newGame"]');
   await newGame.waitFor({ state: 'visible', timeout: 30_000 });
   await newGame.click();
   await page.fill('#sf-ng-seed', String(FIXED_SEED));

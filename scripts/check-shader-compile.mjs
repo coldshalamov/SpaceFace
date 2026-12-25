@@ -301,7 +301,7 @@ async function bootToFlight(page) {
   const splash = page.locator('#cinematic-splash');
   if (await splash.isVisible().catch(() => false)) await page.keyboard.press('Space');
   await page.locator('[data-screen="mainMenu"]').waitFor({ state: 'visible', timeout: 60_000 });
-  await page.getByRole('button', { name: 'New Game', exact: true }).click();
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click();
   await page.locator('[data-screen="newGame"]').waitFor({ state: 'visible', timeout: 30_000 });
   phaseClock.mark('menu-to-new-game');
   await page.getByRole('button', { name: 'Launch', exact: true }).click();

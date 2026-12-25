@@ -10,6 +10,7 @@
 // background. Never mounts the shared save drawer (SPACEFACE_PLAYER_STORE_DIR is set empty on purpose).
 // Reference run (2026-09-30, gravity): activated 1, pill "GRAVITY BUMPER - LIVE 6s", wedge drawn, 3 of 3 hostiles
 // thrown at dv 417 / 416 / 429 WU/s, closing ~290 WU/s, no page errors (one unrelated 404 for a missing resource).
+import { pressNewGame } from './lib/titleRoute.mjs';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -53,8 +54,7 @@ try {
   page.on('console', (m) => { if (m.type() === 'error') report.errors.push('console: ' + m.text().slice(0, 300)); });
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'commit', timeout: 180000 });
   await page.waitForFunction(() => window.SF?.state && window.SF?.bus, null, { timeout: 240000 });
-  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('New Game')), null, { timeout: 120000 });
-  await clickButton(page, 'New Game');
+  await pressNewGame(page, { timeout: 120000 });
   await page.waitForTimeout(600);
   await clickButton(page, 'Launch');
   await page.waitForFunction(() => {

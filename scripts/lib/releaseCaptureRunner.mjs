@@ -810,7 +810,7 @@ async function readRuntimeVisualProof(page) {
 }
 
 async function launchNewGameWithVisibleUi(page, actions) {
-  await visibleClick(page, page.getByRole('button', { name: 'New Game', exact: true }), 'New Game', actions);
+  await visibleClick(page, page.locator('[data-screen="mainMenu"] [data-action="newGame"]'), 'New Game', actions);
   const launch = page.getByRole('button', { name: /launch/i }).first();
   await visibleClick(page, launch, 'Launch', actions);
   await waitForAuthoredFlight(page, 150_000);

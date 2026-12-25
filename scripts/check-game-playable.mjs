@@ -37,6 +37,7 @@
 // Deliberate non-goals: no screenshots, no pixel comparison, no golden files, no performance
 // budget. Those belong to other checks. This checks basic route liveness, not every gameplay
 // workflow, fun, appearance, or performance; choose an affected route for those claims.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import { pressTitleAction } from './lib/titleRoute.mjs';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
@@ -677,7 +678,7 @@ try {
           await page.locator('.race-board-launch').first().click();
           await page.getByRole('button', { name: 'Launch circuit', exact: true }).click();
         } else {
-          if (!(await clickButton(page, 'New Game'))) throw new Error('no New Game button');
+          await pressNewGame(page);
           await page.waitForTimeout(400);
           if (!(await clickButton(page, 'Launch'))) throw new Error('no Launch button');
         }

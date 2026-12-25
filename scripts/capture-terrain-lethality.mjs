@@ -109,7 +109,7 @@ try {
     });
 
   await page.keyboard.press('Space');
-  await page.getByRole('button', { name: /^New Game$/i }).click({ timeout: 30_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   // The seed is a real player control on the New Game screen ("Universe seed"), and it is the only
   // honest way to pin one: writing `state.meta.seed` at the title does nothing, because
   // the New Game launch builds a fresh state from the typed seed and otherwise from the wall clock.

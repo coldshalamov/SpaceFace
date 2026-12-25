@@ -121,8 +121,8 @@ try {
       const mainMenuModal = await collectModalSemantics(page);
       assertModalSemantics(viewport, mainMenuModal, 'mainMenu');
       assert.equal(
-        mainMenuModal.activeControlText,
-        'New Game',
+        mainMenuModal.activeControlAction,
+        'newGame',
         `${viewport.width}x${viewport.height}: Back must restore focus to the New Game opener`,
       );
       result.modalSemantics = { newGame: newGameModal, mainMenu: mainMenuModal };
@@ -200,7 +200,7 @@ async function openNewGameWithKeyboard(page, url = null) {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 20000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', 'Main Menu');
   await waitForBootOverlayGone(page);
-  await focusButtonWithKeyboard(page, 'New Game');
+  await focusButtonWithKeyboard(page, 'New Game', '[data-screen="mainMenu"] [data-action="newGame"]');
   await page.keyboard.press('Enter');
   await waitForVisible(page, '[data-screen="newGame"]', 'New Game');
   await page.waitForFunction(() => {
@@ -209,11 +209,13 @@ async function openNewGameWithKeyboard(page, url = null) {
   }, null, { timeout: 15000 });
 }
 
-async function focusButtonWithKeyboard(page, label) {
-  const focused = async () => page.evaluate((wanted) => {
+// A hook selector wins over the words on the button: the title doors carry more text than a name.
+async function focusButtonWithKeyboard(page, label, selector = null) {
+  const focused = async () => page.evaluate(([wanted, hook]) => {
     const active = document.activeElement;
+    if (hook) return !!active?.matches?.(hook);
     return !!(active && active.tagName === 'BUTTON' && active.textContent.trim() === wanted);
-  }, label);
+  }, [label, selector]);
   if (await focused()) return;
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');
@@ -379,6 +381,7 @@ async function collectModalSemantics(page) {
       },
       backdropAriaHidden: backdrop?.getAttribute('aria-hidden') ?? null,
       activeControlText: String(document.activeElement?.textContent || '').trim(),
+      activeControlAction: document.activeElement?.getAttribute('data-action') ?? null,
     };
   });
 }

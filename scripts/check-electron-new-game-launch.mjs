@@ -64,7 +64,7 @@ try {
     await page.keyboard.press('Space');
     await splash.waitFor({ state: 'hidden', timeout: 5_000 });
   }
-  await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 30_000 });
+  await page.locator('[data-screen="mainMenu"] [data-action="newGame"]').click({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 30_000 });
   await page.waitForFunction(flightReadyInPage, null, { timeout: FLIGHT_TIMEOUT_MS });
   await page.waitForTimeout(1200);

@@ -118,12 +118,12 @@ try {
     mark('intro-dismissed');
   }
   await waitForBootOverlayGone();
-  const newGameButton = page.getByRole('button', { name: 'New Game', exact: true });
+  const newGameButton = page.locator('[data-screen="mainMenu"] [data-action="newGame"]');
   await waitForVisible(newGameButton, 30_000, 'Main Menu');
   const mainMenu = {
     ...(await readMainMenuSnapshot()),
     visible: true,
-    visibilityAuthority: 'role:button[name="New Game"]',
+    visibilityAuthority: 'css:[data-screen="mainMenu"] [data-action="newGame"]',
   };
   assert.equal(mainMenu.visible, true, 'Main Menu must be visible');
   assert.equal(mainMenu.mode, 'menu', 'Main Menu must retain menu mode');

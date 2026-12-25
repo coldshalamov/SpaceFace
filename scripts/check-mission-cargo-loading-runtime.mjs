@@ -3,13 +3,14 @@
 // Complements check-mission-accept-handoff-runtime.mjs by proving the Market Buy button can load
 // tracked contract cargo, flip the guidance from "load cargo" to "cargo aboard", then undock
 // without dropping mission nav. Probe-only mission/credits are injected after live boot.
+import { pressNewGame } from './lib/titleRoute.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
-import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
+import { installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const START_TIMEOUT_MS = 90000;
@@ -35,6 +36,7 @@ try {
   await page.addInitScript(() => { try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {} });
 
   // Boots the worker lane — the only simulation that ships.
+  await installFrameKeepalive(page);
   await page.goto(server.baseUrl + '?simLane=worker', { waitUntil: 'domcontentloaded' });
   assert.equal(new URL(page.url()).search, '?simLane=worker',
     'cargo-loading probe must pin the worker lane');
@@ -47,8 +49,7 @@ try {
   // these checks actually assert happens after boot and is untouched.
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx, null, { timeout: 30000 });
   await waitVisible(page, '[data-screen="mainMenu"]', 'main menu', MENU_TIMEOUT_MS);
-  assert.equal(await clickButton(page, 'New Game'), true, 'main menu should expose New Game');
-  await waitVisible(page, '[data-screen="newGame"] .sf-ng-route', 'new-game first-session rail');
+  await pressNewGame(page);
   await page.evaluate(() => {
     window.__sfMissionCargoLaunch = { started: false, failure: null };
     const bus = window.SF && window.SF.bus;
@@ -62,7 +63,7 @@ try {
       };
     });
   });
-  assert.equal(await clickButton(page, 'Launch'), true, 'New Game should expose Launch');
+  await page.locator('.sf-ng-launch').click({ timeout: 60000 });
   await page.waitForFunction(() => {
     if (window.__sfMissionCargoLaunch?.failure) {
       throw new Error(`game:startFailed ${JSON.stringify(window.__sfMissionCargoLaunch.failure)}`);

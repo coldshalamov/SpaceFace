@@ -130,7 +130,7 @@ try {
     await page.keyboard.press('Space');
     await splash.waitFor({ state: 'hidden', timeout: 5_000 });
   }
-  const newGame = page.getByRole('button', { name: 'New Game', exact: true });
+  const newGame = page.locator('[data-screen="mainMenu"] [data-action="newGame"]');
   await newGame.waitFor({ state: 'visible', timeout: STARTUP_TIMEOUT_MS });
   timing = { launchAt: new Date(launchAt).toISOString(), menuVisibleAt: new Date().toISOString(), bootToMenuMs: Date.now() - launchAt };
   // The wall clock wraps Playwright's electron.launch machinery (driver install,

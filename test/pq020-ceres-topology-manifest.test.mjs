@@ -117,7 +117,7 @@ test('Browser and Electron share one route schema and the full declared still se
 test('the shared route uses visible player controls and production owners only', () => {
   const source = route();
   for (const required of [
-    "getByRole('button', { name: 'New Game'",
+    '[data-action="newGame"]',
     "page.fill('#sf-ng-seed', String(fixedSeed))",
     "getByRole('button', { name: 'Launch'",
     "page.keyboard.press('KeyN')",
