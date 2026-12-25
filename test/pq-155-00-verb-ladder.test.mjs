@@ -51,11 +51,11 @@ test('PQ-155.00: each row is hour → verb → cost → gate', () => {
   }
 });
 
-test('PQ-155.00: strict 35 verb / 0 stat-only; FB-053 reclassified the three leftovers', () => {
+test('PQ-155.00: strict 34 verb / 1 stat-only; Combat Basics only opens its branch (5124b7093c)', () => {
   const counts = countVerbVsStatOnly(TECH_NODES, 'strict');
   assert.equal(counts.total, 35);
-  assert.equal(counts.verb, 35);
-  assert.equal(counts.statOnly, 0);
+  assert.equal(counts.verb, 34);
+  assert.equal(counts.statOnly, 1);
   assert.ok(counts.statOnly <= MAX_STAT_ONLY);
   assert.deepEqual(counts.statOnlyIds.slice().sort(), STRICT_STAT_ONLY_IDS.slice().sort());
   for (const id of STRICT_STAT_ONLY_IDS) {
@@ -67,10 +67,10 @@ test('PQ-155.00: strict 35 verb / 0 stat-only; FB-053 reclassified the three lef
   }
 });
 
-test('PQ-155.00: broad 29 verb / 6 stat-only; each leftover justified', () => {
+test('PQ-155.00: broad 28 verb / 7 stat-only; each leftover justified', () => {
   const counts = countVerbVsStatOnly(TECH_NODES, 'broad');
-  assert.equal(counts.verb, 29);
-  assert.equal(counts.statOnly, 6);
+  assert.equal(counts.verb, 28);
+  assert.equal(counts.statOnly, 7);
   assert.ok(counts.statOnly <= MAX_STAT_ONLY);
   const hullLicenses = TECH_NODES.filter(isHullLicenseOnly).map((node) => node.id).sort();
   assert.deepEqual(hullLicenses, [

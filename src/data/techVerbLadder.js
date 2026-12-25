@@ -95,8 +95,8 @@ export const VERB_UNLOCK_KEYS = Object.freeze([
   'outpostConstruction',
 ]);
 
-/** Strict leftover: no ship, no module, and no verb unlock key. Empty as of FB-053. */
-export const STRICT_STAT_ONLY_IDS = Object.freeze([]);
+/** Strict leftover: no ship, no module, and no verb unlock key. */
+export const STRICT_STAT_ONLY_IDS = Object.freeze(['tech_combat_basics']);
 
 /**
  * Broad leftover: hull-license-only ships, plus two modules that only enlarge
@@ -108,6 +108,8 @@ export const BROAD_PASSIVE_IDS = Object.freeze([
 ]);
 
 export const STAT_ONLY_JUSTIFICATIONS = Object.freeze({
+  tech_combat_basics:
+    'Opens the combat branch. The Shiv and the starter guns are bought with credits without it (5124b7093c); it also gates building your own.',
   tech_industrial_mining:
     'Hull license only (Ironback). Same mining verb as the starter laser, on a barge. Not folded: ships.js keys the hull to this id (ships.js is out of this write set).',
   tech_strike_craft:
@@ -123,7 +125,7 @@ export const STAT_ONLY_JUSTIFICATIONS = Object.freeze({
 });
 
 const VERBS = Object.freeze({
-  tech_combat_basics: 'Fit a second gun and fly the Shiv',
+  tech_combat_basics: 'Open the combat branch and build your own Pulse Lasers and Shivs',
   tech_beam_focusing: 'Hold a beam on a hull',
   tech_kinetic_drivers: 'Throw a rail slug or a concussion shove',
   tech_guided_ordnance: 'Fire a seeking rack or drop a vector mine',
