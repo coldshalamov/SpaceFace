@@ -10,7 +10,10 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { paletteWithShipAppearance } from '../src/core/shipAppearance.js';
-import { installRacingProfile } from '../src/save/store/racingStorage.js';
+import { installRacingProfile, stageRacingSnapshot } from '../src/save/store/racingStorage.js';
+import { runContract } from '../src/ui/screens/raceBoard.js';
+import { raceLevelById } from '../src/data/raceLevels.js';
+import { takeRacingLaunch } from '../src/ui/racingLaunch.js';
 
 const store = () => { const data = new Map(); return { getItem: key => data.get(key) || null,
   setItem: (key, value) => data.set(key, value) }; };
@@ -70,6 +73,44 @@ test('the temporary loadout applies earned paint through ships before admission 
     assert.equal(applyRacingLoadout(state, owner, { racingSession: false, racingLivery: 'copper-current' }), false);
     assert.equal(JSON.stringify(owned), before);
   } finally {
+    installRacingProfile(null);
+  }
+});
+test('earned paint flows from the race board into applyRacingLoadout when the worker snapshot drops career storage', async () => {
+  const s = store(); finishCup(s, [1, 1, 1]);
+  assert.equal(selectRacingLivery('solar-crown', s), true);
+  const previousLocalStorage = globalThis.localStorage;
+  globalThis.localStorage = s;
+  // Match the real worker: stageRacingSnapshot keeps only record and ghost keys, never spaceface.racingCareer.v1.
+  stageRacingSnapshot({}, () => {});
+  try {
+    const emitted = [];
+    const ctx = {
+      state: { mode: 'menu', world: { currentSectorId: 'sector_helios_prime' } },
+      bus: { emit: (event, payload) => emitted.push({ event, payload }) },
+    };
+    const level = raceLevelById('level_junction_return');
+    const ok = await runContract(ctx, 'contract_junction_jam', level,
+      { starter: 'starter_wasp', drive: 'standard', raceMode: 'time-trial', raceDifficulty: 'club' },
+      () => true);
+    assert.equal(ok, true);
+    takeRacingLaunch();
+    const launch = emitted.find(entry => entry.event === 'game:new')?.payload;
+    assert.equal(launch?.racingLivery, 'solar-crown');
+    const state = createGameState(310), bus = createBus(), helpers = {}, registry = { get: () => null };
+    const simCtx = { state, bus, helpers, registry }; Object.create(core).init(simCtx);
+    const owner = Object.create(ships); owner.init(simCtx); owner.newGame();
+    const owned = state.player.ownedShips[0]; owned.defId = 'ship_wasp';
+    assert.equal(applyRacingLoadout(state, owner, launch), true);
+    assert.equal(owned.appearance.hullColor, RACING_COSMETICS[3].appearance.hullColor);
+    assert.equal(owned.appearance.accentColor, RACING_COSMETICS[3].appearance.accentColor);
+    // Forged livery without qualifying cup points still fails closed to factory finish.
+    owned.appearance = null;
+    assert.equal(applyRacingLoadout(state, owner,
+      { ...launch, racingLivery: 'solar-crown', racingCareer: { cups: {} } }), true);
+    assert.equal(owned.appearance, null);
+  } finally {
+    globalThis.localStorage = previousLocalStorage;
     installRacingProfile(null);
   }
 });
