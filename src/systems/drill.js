@@ -1688,15 +1688,13 @@ export const drill = {
       }
 
       // Active drilling
-      const wasBitingThisCell = !!d.avatar.drillTarget
-        && d.avatar.drillTarget.col === nc && d.avatar.drillTarget.row === nr;
       d.avatar.isDrilling = true;
       d.avatar.drillTarget = { col: nc, row: nr };
       d.avatar.drillBlocked = false;
       d.boreHold = BORE_BITE_HOLD_S;
-      // Lookahead belongs to the cell that was bitten; aim somewhere else and it is forfeit.
-      if (!wasBitingThisCell) d.boreDebt = 0;
-      const paidAhead = wasBitingThisCell ? boreDebtBefore : 0;
+      // Time a bite paid for stays owed wherever the bit goes next. Wiping it on a new cell made
+      // the bite that finished each cell free, so tapping through a column out-mined holding.
+      const paidAhead = boreDebtBefore;
 
       // A fresh press against rock is a BITE: one lump of bore work delivered at once, so a tap is
       // a crack you can see instead of a 1/60 s nibble. It costs a full cruise beat and pre-pays
@@ -1715,7 +1713,7 @@ export const drill = {
       const liveDt = biteDt > 0 ? 0 : Math.max(0, dt - paidAhead);
       const workDt = Math.min(liveDt + biteDt, telemetry.remainingS, energyS, heatS);
       if (biteDt > 0 && workDt > 0) {
-        d.boreDebt = Math.max(0, workDt - dt);
+        d.boreDebt += Math.max(0, workDt - dt);
         d.boreBites++;
       }
       target.hp = workDt >= telemetry.remainingS ? 0 : target.hp - telemetry.effectiveDps * workDt;
