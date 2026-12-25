@@ -186,7 +186,7 @@ whole-body routing; inspect the exact `defId` in both maps before assuming which
 ### Ranked failure modes
 
 1. **Forgot the release build** — dropped GLB in `assets/ships/parts/` but never ran `npm run build:whole-ships` + `scripts/build-sg04-release-assets.mjs`. Runtime fetches from `assets/ships/release/parts/` → 404 → silent fallback. **#1 trap.**
-2. **Missing `spacefaceAsset` metadata** — finalize skipped; `src/render/assetLoader.js` rejects it (`validateWholeShipGlbJson`). Use `getAuthoredAssetDiagnostic(renderer, url)` to see the actual error.
+2. **Missing `spacefaceAsset` metadata** — finalize skipped; `src/render/assetLoader.js` rejects it (`validateAssetMetadata`). Use `getAuthoredAssetDiagnostic(renderer, url)` to see the actual error.
 3. **Failed hull-body audit** — the whole-ship finalizer rejects accessory-only exports with no
    credible hull body. Check the current finalizer and exact manifest record; do not carry an old
    family-wide blocked claim forward after a ship has been re-exported and accepted.
@@ -511,6 +511,8 @@ ship, traffic and the planet all rendered. The first station all three careers d
 
 ### The instrument that was missing
 
+*(Historical. The sector-boundary staging manager this instrument lived in was deleted on 2026-12-06: arriving in a sector no longer stages hidden copies, and `disposeRecord`, `inspect()` and `sectorBoundaryPrewarm` are no longer in the tree. The lesson above stands.)*
+
 A boundary that gives up during prepare is caught in `startRecord`, stored on the record, and then
 **deleted from the records map** by `disposeRecord`. A frame later the entity just has no mesh and
 nothing anywhere says why — and `inspect()` omitted both fields that carry the cause. It now
@@ -626,8 +628,8 @@ still be gated.
 Even with A and B fixed, whole sessions had ships at **R0_GLASS with no `entity.mesh` at all**:
 they sat in the renderer's mesh build queue that never drained. Chain: the opening submission
 validation does a strict GPU-resource count match (programs/geometries/textures) between census
-and first draw; one benign late geometry admission classifies as
-`unexplainedFirstVisibleAdmission` and forces `ok: false`; the after-paint latch then skipped
+and first draw; one benign late geometry admission is classed as unexplained and forces
+`ok: false`; the after-paint latch then skipped
 `releaseOpeningMeshDefer` **on purpose** ("retain this delta as evidence"). `state.render`
 kept `deferNoncriticalMeshStreaming: true` for the whole session, `serviceRenderMeshResidency`
 returned `deferred` every frame, and every ship spawned or promoted after the first picture
@@ -784,8 +786,7 @@ Windows. Use `node scripts/agent-run.mjs --log <log> --timeout <seconds> [--stdi
 <command> <args>` — it resolves the shim to its real binary (cursor-agent's newest
 versioned node.exe + index.js; npm shim entries for codex/opencode/claude; exe directly)
 and spawns it with `shell:false, windowsHide:true`, kills the whole tree on timeout (exit 124),
-and writes `[agent-run]` marker lines to the log. See `design/program/finish/TOOLS.md` §top and
-`test/agent-run.test.mjs`.
+and writes `[agent-run]` marker lines to the log. See `test/agent-run.test.mjs`.
 
 
 ## 18. The game-lock queue stalls while the lock is free

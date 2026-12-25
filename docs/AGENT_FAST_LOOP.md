@@ -31,7 +31,7 @@ Use `scripts/agent-loop.mjs` to batch scenario lab and screen bench runs.
 
 ```sh
 # Suggest small checks for changed files. Advice only, runs nothing.
-node scripts/agent-loop.mjs plan --files=src/systems/flightV3.js,styles/screens.css
+node scripts/agent-loop.mjs plan --files=src/systems/flightV3.js,styles/station.css
 
 # Run lab scenarios in one process. --trace also writes a picture of the motion.
 node scripts/agent-loop.mjs sim flight-fixed-input flight-save-load
