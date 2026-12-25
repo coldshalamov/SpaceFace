@@ -17,6 +17,10 @@ export const IMPACT_CHAIN = Object.freeze({
   wordEndS: 0.86,
 });
 export const KILL_BEAT_RECIPES = IMPACT_CHAIN.fireball;
+// A lost ship is seen to blow up before a report covers it: world seconds from the death to Run
+// Over or the ship-loss screen, with four seconds of ticks behind it should that clock stall.
+export const RESULTS_DEATH_DELAY_S = 0.6;
+export const RESULTS_DEATH_DELAY_TICKS = 240;
 export function killBeatRecipe(classId) {
   return KILL_BEAT_RECIPES[classId] || KILL_BEAT_RECIPES.ordinary;
 }

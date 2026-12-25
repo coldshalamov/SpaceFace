@@ -15,6 +15,7 @@ import { installUiFeel } from './uiFeel.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { pickBuildName, SWARM_BUILD_NAMES, swarmRankCapFor, swarmRankCardIds, swarmRunRank } from '../data/swarmRanks.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
+import { RESULTS_DEATH_DELAY_S, RESULTS_DEATH_DELAY_TICKS } from '../data/killBeat.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { pullAfterLayout } from './hudAvoidRects.js';
@@ -610,6 +611,27 @@ export function wireRunResultsPlate(owner) {
   owner.bus.on('game:started', () => { owner._crucibleResultsShown = false; });
 }
 
+/** A lost ship's report waits for the blast, as Run Over does; frame() opens it when due. */
+export function wireDeathReport(owner) {
+  owner.bus.on('game:over', () => {
+    // A Crucible death ends a scored run; its results surface opens from run:resultsReady, and an
+    // offer to continue from the recovery dock would be nonsense in an arena.
+    if (owner._survivalRunLive() || owner._gameOverShown) return;
+    owner._gameOverShown = true;
+    owner._deathReportDue = {
+      simTime: owner.state.simTime + RESULTS_DEATH_DELAY_S, tick: owner.state.tick + RESULTS_DEATH_DELAY_TICKS,
+    };
+  });
+}
+
+export function openDueDeathReport(owner) {
+  const due = owner._deathReportDue;
+  if (!due || !(owner.state.simTime >= due.simTime || owner.state.tick >= due.tick)) return;
+  owner._deathReportDue = null;
+  // A new game or a dismissal drops the latch, and with it the report that was owed.
+  if (owner._gameOverShown) owner._pushScreenWhenRegistered('gameOver', 60);
+}
+
 function clearDockedUiState(state) {
   // The departing screen reads the page mirror before the next worker reply.
   if (state.ui) {
@@ -624,6 +646,7 @@ export function wireMenuExit(owner) {
   owner.bus.on('game:exitToMenu', () => {
     invalidateDockedStationPresentation(owner);
     owner._cancelPendingScreenRetry();
+    owner._deathReportDue = null;
     clearDockedUiState(owner.state);
     // The hangar reads the resume slot and earned hulls on mount.
     owner.screenManager?.releaseScreen?.('crucible');
@@ -1742,16 +1765,8 @@ export const ui = {
     // Ironman permadeath: combat.kill() emits game:over instead of respawning. Open the game-over
     // screen over the wreck. The screen loads via dynamic import (registerScreens path), so retry
     // briefly until the 'gameOver' screen is registered, then push it (idempotent — only push once).
-    this.bus.on('game:over', () => {
-      boardingFence.sync({ phase: 'cancelled' });
-      // A Crucible death is the end of a scored run, not a ship loss with a recovery berth. The
-      // run's own results surface opens from run:resultsReady below; the after-action screen with
-      // its "continue from the recovery dock" offer would be nonsense in an arena.
-      if (this._survivalRunLive()) return;
-      if (this._gameOverShown) return;
-      this._gameOverShown = true;
-      this._pushScreenWhenRegistered('gameOver', 60);
-    });
+    this.bus.on('game:over', () => boardingFence.sync({ phase: 'cancelled' }));
+    wireDeathReport(this);
     // Reset the one-shot gate when a new game starts or a save loads (a loaded save is alive again).
     // CRUCIBLE (PQ-133 CRU-018): results open for BOTH endings — a death (run:ended) and a
     // victory (a terminal phase transition, which emits no run:ended).
@@ -1780,6 +1795,7 @@ export const ui = {
       // closeAll does not emit game:over:dismissed, so the one-shot latch must reset here — a stale
       // 'already shown' would otherwise swallow the next death's after-action surface.
       this._gameOverShown = false;
+      this._deathReportDue = null;
       // Same release as game:started — the Load screen's stage hull is the other Launch-path leak.
       this.screenManager.releaseScreen('newGame');
       this.screenManager.releaseScreen('saveLoad');
@@ -2220,6 +2236,7 @@ export const ui = {
       if (this.worldObject && this.worldObject.tick) this.worldObject.tick(dt);
 
       const st = state || this.state;
+      openDueDeathReport(this);
       this.doors?.sync();
       reconcileDockedStationPresentation(this);
       const modalOpen = !!(this.screenManager && this.screenManager.isOpen && this.screenManager.isOpen());
