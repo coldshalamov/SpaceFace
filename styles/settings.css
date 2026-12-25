@@ -39,9 +39,6 @@
 }
 
 
-  html.sf-reduce-motion #screens .of-settings { --fh-bench-lightUp: 0ms; --k-d-focus: 0ms; --k-d-settle: 0ms; }
-
-
 html.sf-reduce-motion #screens .of-settings {
   --fh-bench-lightUp: 0ms;
   --k-d-focus: 0ms;
