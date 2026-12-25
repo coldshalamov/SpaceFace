@@ -657,6 +657,7 @@ input[type="radio"]:checked::before {
   /* Console surfaces (panel + edge) — reusable by the command bar + screens. */
   --console-bg:         rgba(13,16,21,.85);    /* semi-transparent (flight HUD, over the canvas) */
   --console-bg-solid:   #151a21;               /* opaque (screens/modals, over the menu bg) */
+  --console-edge:       rgba(255,255,255,.10); /* calm neutral edge */
 }
 
 /* ===== DIALOGS, ACCESSIBILITY, TARGET & OVERVIEW STYLES (spec2/06) ===== */
