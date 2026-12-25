@@ -65,11 +65,6 @@ const STATION_ID = 'station_sker';
 const DOOR_FLOOR_REP = 1;         // station_sker is repGated — its dock floor is positive standing
 const MARK_REP = -30;             // factions.js dockAccess/repGated vocabulary: below this is a Mark
 
-const dist2 = (ax, az, bx, bz) => {
-  const dx = ax - bx, dz = az - bz;
-  return dx * dx + dz * dz;
-};
-
 function reachRep(state) {
   const rec = state && state.factions && state.factions.faction_reach;
   return rec && Number.isFinite(rec.rep) ? rec.rep : null;

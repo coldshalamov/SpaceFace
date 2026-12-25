@@ -58,14 +58,10 @@ export const ECON_CONTRACT_THRESHOLDS = Object.freeze({
   blockadeScarcity: 0.45,
 });
 
-/** Scarcity pay scales with the LIVE modeled pressure (never a constant — the field sets the pay). */
-export const SCARCITY_PAY_SCALE = 1.4;
-
 /**
  * BP-12 BLOCKADE_RELIEF_CONTRACTS: relief-run pay scales with the LIVE modeled scarcity (never a
  * constant — the failureMode is a payout untethered from the field). +0% at the blockade threshold
- * up to ~+140% at full pressure. Higher than SCARCITY_PAY_SCALE because running a blockade is the
- * war-profiteer premium.
+ * up to ~+140% at full pressure. Running a blockade carries the war-profiteer premium.
  */
 export const BLOCKADE_PAY_SCALE = 2.0;
 

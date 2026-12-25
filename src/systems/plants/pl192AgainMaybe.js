@@ -16,7 +16,6 @@
 // - Reads canonical entity:killed receipts; never writes hulls or invents kills.
 
 import * as encounter from '../plantSupport.js';
-import { hash32 } from '../../core/rng.js';
 import { numberOr } from '../../core/math.js';
 
 export const PL_192_MAYBE_EVENT = 'plants:pl192:maybe';
@@ -30,8 +29,6 @@ export const AGAIN_MAYBE_TUNING = Object.freeze({
   blameRadiusWu: 400,          // a death this close to you dirties the exit
   memoryCap: 4,
 });
-
-export const AGAIN_MAYBE_SALT = hash32('plantsPl192', AGAIN_MAYBE_TUNING.sectorId);
 
 export const pl192AgainMaybe = {
   modes: ['flight'],

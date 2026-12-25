@@ -3544,7 +3544,7 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
   // fabricated a fresh non-shared BufferGeometry out of shared station primitives â€” geometry the
   // authored-commit cleanup then disposed, corrupting the shared fallback set every other station
   // still relies on for failure controls. The authored GLB root batches itself inside
-  // buildPlacePropRoot when it arrives; the hidden substrate keeps its shared primitives intact.
+  // buildPlacePropRootSteps when it arrives; the hidden substrate keeps its shared primitives intact.
   freezeStaticChildMatrices(stationed);
   // The boundary root's own pose arrives only via mount/seat/snapshot writers, which recompose
   // it through the matrixAutoUpdate === false dirty hook (PERF-59).
@@ -4431,7 +4431,7 @@ function stampPendingPlaceVisualBounds(boundary, entity, placeFile) {
   // Boundaries that declare no authored target radius (every archetype station, every non-POI
   // place) would classify at presence radius for the whole queue wait â€” drawn envelopes run
   // ~2-8x presence per the model-truth census, so the same measured bounds x draw-scale pair
-  // buildPlacePropRoot resolves is stamped here instead. Static data: no decode needed.
+  // buildPlacePropRootSteps resolves is stamped here instead. Static data: no decode needed.
   const row = stampRow;
   const size = row && row.bounds && row.bounds.size;
   const data = entity && entity.data || {};
@@ -4595,13 +4595,6 @@ function unionMeasuredVisualBounds(vb, measured, scale) {
   }
   vb.center = outCenter;
   vb.size = outSize;
-}
-
-function buildPlacePropRoot(entity, record, scene, ownerBoundary, options = {}) {
-  const steps = buildPlacePropRootSteps(entity, record, scene, ownerBoundary, options);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
 }
 
 // Stepped twin of the place build â€” station/place authored upgrades used to

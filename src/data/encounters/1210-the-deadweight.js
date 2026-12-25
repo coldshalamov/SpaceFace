@@ -67,12 +67,6 @@ const DESK = Object.freeze({ name: 'MTS Traffic Desk', factionId: 'faction_mts' 
 
 function tick60(now) { return Math.round(now * 60); }
 
-function dist2(a, b) {
-  const dx = ((a && a.x) || 0) - ((b && b.x) || 0);
-  const dz = ((a && a.z) || 0) - ((b && b.z) || 0);
-  return dx * dx + dz * dz;
-}
-
 function hullGap(a, b) {
   return dist(a.pos, b.pos) - (Number(a.radius) || 0) - (Number(b.radius) || 0);
 }

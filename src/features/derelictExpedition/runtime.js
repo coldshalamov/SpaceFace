@@ -685,6 +685,5 @@ export class DerelictExpeditionSystem {
 }
 
 export function createDerelictExpeditionSystem() { return new DerelictExpeditionSystem(); }
-export const derelictExpedition = createDerelictExpeditionSystem();
 export { BLACKBOX_RUNS_SITE, getExpeditionSiteLayout } from './site.js';
 export { BLACKBOX_RUNS_RUNTIME } from './encounterRuntime.js';

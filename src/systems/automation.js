@@ -53,7 +53,6 @@ import {
   boundDemandQty,
   cycleSnapshot,
   isFuelStranded,
-  isThroughputSettledSource,
   migrateDroneOperation,
   operatingCostPerMin,
   recordCycleInput,

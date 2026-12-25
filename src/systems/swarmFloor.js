@@ -79,7 +79,6 @@ import {
 } from '../data/swarmFloor.js';
 import {
   SWARM_FORGE_PRICE,
-  SWARM_FORGE_LABEL,
   SWARM_FORGE_RECORD_KIND,
   SWARM_TAP_RECORD_KIND,
   SWARM_TAP_PRICES,

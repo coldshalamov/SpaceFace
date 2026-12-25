@@ -181,4 +181,3 @@ export function createExhaustLag(opts = {}) {
   };
 }
 
-export const __testables = { softClampBend };

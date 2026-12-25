@@ -66,10 +66,6 @@ function entityAt(state, id) {
   return e && e.alive !== false ? e : null;
 }
 
-function simTime(state) {
-  return state && Number.isFinite(state.simTime) ? state.simTime : 0;
-}
-
 /** A rider is never held longer than its timetable plus this. */
 const RIDE_OVERDUE_S = 5;
 

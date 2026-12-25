@@ -18,7 +18,7 @@ import {
 import { createCircuitPhysical, venueAnchorGlobal, venueGlobalPos, CIRCUIT_OWNER } from './physical.js';
 import { createAttemptState, advanceAttempt, cancelAttempt } from './attempt.js';
 import { projectCounterweightHandling } from './handlingReadout.js';
-import { applyResultToRecord, freshEventRecord, medalAtMost } from './scoring.js';
+import { applyResultToRecord, freshEventRecord } from './scoring.js';
 import { createGhostRecorder, normalizeGhost, ghostAllowed } from './ghost.js';
 import { emitCommissionCue } from '../../audio/commissionCues.js';
 import {

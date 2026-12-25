@@ -92,10 +92,6 @@ export const SURVIVAL_STARTERS = freezeDeep([
   ),
 ]);
 
-export const SURVIVAL_STARTER_BY_ID = Object.freeze(Object.fromEntries(
-  SURVIVAL_STARTERS.map((row) => [row.id, row]),
-));
-
 /**
  * Account unlocks. `grants` names options; `earn` is the only way an id becomes earned.
  * `defaultUnlocked` rows are available on a fresh profile without being stored as earned

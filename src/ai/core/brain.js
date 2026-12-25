@@ -106,8 +106,6 @@ export const WOUNDED_FALLBACK_TICKS = 150;
 const APPROACH_PHASE_NAME = 'ingress';
 const RECOVER_PHASE_NAME = 'extend';
 
-const NEAR_WU = 900;
-const MID_WU = 1800;
 const NEIGHBOR_WU = 170;
 // The query reaches past the lookahead far enough to catch a big station whose skin is already
 // close.

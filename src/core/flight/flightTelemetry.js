@@ -306,11 +306,6 @@ function brakingForMotion(b, profile, speed, axes, heading, distanceOnly = false
   };
 }
 
-export function computeRelativeTargetTelemetry(body, target, horizonS = 12, profile = {}) {
-  const b = normalizeBody(body);
-  return relativeTargetTelemetry(b, target, horizonS, brakingForMotion(b, profile, Math.hypot(b.vel.x, b.vel.z)));
-}
-
 function relativeTargetTelemetry(b, target, horizonS, safeStop) {
   const t = normalizeTarget(target);
   const relPos = { x: t.pos.x - b.pos.x, z: t.pos.z - b.pos.z };

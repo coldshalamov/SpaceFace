@@ -6,18 +6,15 @@ export {
   MOMENT_PLAN_SCHEMA,
   MOMENT_LEASE_SCHEMA,
   MOMENT_CAPTION_SCHEMA,
-  MOMENT_EXPORT_REQUEST_SCHEMA,
   TICK_RATE,
   CLIP_MIN_S,
   CLIP_MAX_S,
   CLIP_TARGET_S,
   PRE_ROLL_S,
-  POST_ROLL_S,
   CLIP_MIN_TICKS,
   CLIP_MAX_TICKS,
   CLIP_TARGET_TICKS,
   PRE_ROLL_TICKS,
-  POST_ROLL_TICKS,
   SCORE_THRESHOLD,
   SHAPE_IDS,
   EVENT_KINDS,
@@ -35,7 +32,7 @@ export {
 
 export { matchGrammar, SHAPE_LABELS } from './grammar.js';
 
-export { selectMoments, serializeSelection, restoreSelection } from './select.js';
+export { selectMoments } from './select.js';
 
 export {
   planShot,

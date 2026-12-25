@@ -9,13 +9,6 @@
 
 import { DP_ICON_24, DP_ICON_48 } from './iconPaths.js';
 
-/** Every glyph name, without the `icon-` prefix. */
-export const DP_ICON_NAMES = Object.freeze(Object.keys(DP_ICON_24).map((k) => k.slice(5)).sort());
-
-export function hasDpIcon(name) {
-  return Object.prototype.hasOwnProperty.call(DP_ICON_24, `icon-${name}`);
-}
-
 /**
  * Markup for one icon at `size` CSS px. Decorative by default (aria-hidden); pass `label` to make
  * it an image with an accessible name. An unknown name renders nothing — a wrong icon is worse

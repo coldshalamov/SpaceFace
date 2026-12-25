@@ -8,7 +8,6 @@
 //   makeGreebleTexture(opts)   – tech-panel greeble (rectangles, vents, rivets) for hull/station
 //   makeGradientTexture(opts)  – vertical/radial color ramp (glows, energy, sky cards)
 //   makeHullPanelTexture(opts) – paneled metal albedo with seams, rivets and a faint wear pass
-//   makeStarTexture(opts)      – soft radial star/glow sprite (also used for halos & blinkers)
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { mulberry32 } from '../core/rng.js';
@@ -338,29 +337,6 @@ export function makeHullPanelTexture(opts = {}) {
     ctx.globalAlpha = 1;
   }
   return finalize(canvas, { srgb: true });
-}
-
-/**
- * Soft radial glow sprite (white core → transparent edge). Used for stars, engine glow, halos
- * and blinking nav lights. opts: { size, color, core, falloff }
- */
-export function makeStarTexture(opts = {}) {
-  const { size = 128, color = '#ffffff', core = 0.0, falloff = 1.0 } = opts;
-  const canvas = makeCanvas(size);
-  const ctx = canvas.getContext('2d');
-  const c = new THREE.Color(color);
-  const r = Math.floor(c.r * 255), g = Math.floor(c.g * 255), b = Math.floor(c.b * 255);
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, `rgba(255,255,255,1)`);
-  grad.addColorStop(Math.min(0.5, 0.12 + core), `rgba(${r},${g},${b},0.95)`);
-  grad.addColorStop(Math.min(0.95, 0.5 + 0.4 * falloff), `rgba(${r},${g},${b},0.18)`);
-  grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 /**

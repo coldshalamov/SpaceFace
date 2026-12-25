@@ -33,7 +33,7 @@ import { bindDestructiveHold } from '../kit/holdVerb.js';
 import { decorateEntityNode } from '../entityResolver.js';
 import { createStageHull, STAGE_HULL_RELEASE_MS } from './stageHull.js';
 import { injectDeckplate, dpMark } from '../deckplate/index.js';
-import { capPins, platePins, panePins, channelPins, rowPins, wellPins }
+import { capPins, platePins, rowPins }
   from '../kit/computedMaterial.js';
 import { injectSaveLayouts } from '../orrery/saveLayouts.js';
 import { injectSaveLoadLayouts } from '../orrery/save-loadLayouts.js';

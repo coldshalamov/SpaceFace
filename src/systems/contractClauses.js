@@ -55,14 +55,12 @@ import {
   serializableMissionCondition,
   tallyMissionCondition,
 } from '../data/missionConditions.js';
-import { MISSION_TYPES } from '../data/missions.js';
 import { SECTORS } from '../data/sectors.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 
 const SET_OBSERVED = new Set(OBSERVED_CLAUSE_EVENTS);
 const SET_CONDITION_OBSERVED = new Set(MISSION_CONDITION_EVENTS);
 const ATTACH_PROB = 0.35; // ~35% of qualifying offers carry a clause (seeded; low enough to be a treat)
-const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 
 // How often a generated board offer carries a physical condition, and how many it may carry at once.
 // A condition is the interesting half of a contract, so this is deliberately higher than the

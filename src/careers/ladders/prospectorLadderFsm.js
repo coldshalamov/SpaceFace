@@ -1010,7 +1010,3 @@ export function createProspectorLadderSystem(opts = {}) {
   };
 }
 
-/** Singleton candidate instance (mirrors origin export style). */
-export const prospectorLadder = createProspectorLadderSystem();
-
-export default prospectorLadder;

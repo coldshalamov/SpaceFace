@@ -18,9 +18,3 @@ export function freeze(value) {
 export const clone = v => JSON.parse(JSON.stringify(v));
 // Locale-independent, stable display formatting. No host Intl configuration enters a save.
 export const integerText = v => String(Math.trunc(number(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-// A non-cryptographic fingerprint for receipts, NOT a random stream or an authorization token.
-export function fingerprint(s) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
-  return h.toString(16).padStart(8, '0');
-}

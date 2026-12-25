@@ -43,7 +43,6 @@ export const HESPER_LIGHT_TUNING = Object.freeze({
   memoryCap: 8,
 });
 
-const LAMP_SALT = hash32('plantsPl173lamp', HESPER_LIGHT_TUNING.sectorId);
 const LOOKER_SALT = hash32('plantsPl173looker', HESPER_LIGHT_TUNING.sectorId);
 
 /** Deterministic lamp mooring: a hashed bearing and distance off the Shadow Cache. */

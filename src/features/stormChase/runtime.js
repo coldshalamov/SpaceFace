@@ -668,8 +668,6 @@ export function createStormChaseSystem() { return {
   destroy() { this.runtime?.dispose(); this.runtime = null; },
 }; }
 
-export const stormChase = createStormChaseSystem();
-
 /** Exactly the existing selfRegistered fire/choose/tick contract; no invented director helpers. */
 export const STORM_CHASE_ENCOUNTER_RUNTIME = Object.freeze({
   fire(d, live, state) {
@@ -696,4 +694,3 @@ export const STORM_CHASE_ENCOUNTER_RUNTIME = Object.freeze({
   },
 });
 
-export default stormChase;

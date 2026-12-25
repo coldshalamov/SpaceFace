@@ -39,7 +39,7 @@ import {
   towClassMassFor,
   yawResponseFor,
 } from '../../systems/shipCapabilities.js';
-import { fittedFireReadings, sustainedFireForFit } from './fitReadout.js';
+import { fittedFireReadings } from './fitReadout.js';
 
 
 /** The six stats, in the order every surface prints them. Nothing else may be added here. */
@@ -103,8 +103,6 @@ export const SHIP_STAT_DEFS = Object.freeze([
 
 /** A heavy mount's draw, the documented reference that turns a capacitor into a duration. */
 export const POWER_REFERENCE_DRAW_PER_S = 20;
-
-const STAT_BY_ID = new Map(SHIP_STAT_DEFS.map((def) => [def.id, def]));
 
 /**
  * The identity words. Each is the ship's STRONGEST stat said as a job, so the word is a statement
@@ -236,39 +234,11 @@ function brakeFor(derived) {
   return finite(model && model.reverseAccel, finite(model && model.angularBrake, 0));
 }
 
-/**
- * How long the fit keeps firing, in seconds, from `sustainedFireForFit` (the same clock the
- * Details door prints). When there is no gun — or the guns never outrun the capacitor — the
- * reading falls back to the capacitor's reserve at POWER_REFERENCE_DRAW_PER_S, so a no-gun fit
- * still has a duration rather than a unitless capacity.
- */
-export function powerRawFor(shipId, fittings, player, derived) {
-  if (!derived) return 0;
-  const fit = Array.isArray(fittings) ? fittings : [];
-  const shipDef = SHIP_BY_ID.get(shipId);
-  // Standalone callers may supply a different reserve from the player's fit.
-  const fire = fittedFireReadings(shipDef, fit, derived);
-  return powerReading(derived, fire.hasDamagingGuns ? sustainedFireForFit(shipId, fit, player).seconds : null);
-}
-
 function powerReading(derived, seconds) {
   if (Number.isFinite(seconds) && seconds > 0) return seconds;
   const cap = finite(derived.capMax, finite(derived.cap, 0));
   const regen = finite(derived.capRegen, 0);
   return Math.max(0, (cap + 5 * regen) / POWER_REFERENCE_DRAW_PER_S);
-}
-
-/**
- * Mass behind the collision, not a second tow bar. The dash impulse is mass-scaled by the flight
- * kernel, so `mass * impulse` is the dash momentum; multiplying by mass once more prices the fact
- * that the heavy hull is also the body that barely gives way in the collision. The tow class the
- * drive publishes then adjusts that ram power, so a hull that can put weight under way still
- * reads stronger without letting a light high-force hull out-muscle a ram. The 1,000/1,200 divisors
- * only keep the composite on the documented Ram power scale; both inputs come from this same derived
- * block.
- */
-export function muscleRawFor(derived) {
-  return derived ? ramPower(derived, Math.max(0, towClassMassFor(derived))) : 0;
 }
 
 function ramPower(derived, tow) {
@@ -598,15 +568,3 @@ export function shipSheetSentence(sheet) {
   return `${identity.gloss} Thinnest at ${worst.label.toLowerCase()}.`;
 }
 
-/** One stat's raw reading as the number the Details disclosure prints, with its unit. */
-export function statDetailText(stat) {
-  if (!stat) return '';
-  const raw = finite(stat.raw, 0);
-  const pretty = raw >= 100 ? String(Math.round(raw)) : (Math.round(raw * 10) / 10).toString();
-  return `${pretty} ${stat.unit}`;
-}
-
-/** The definition row for an id, or null. */
-export function shipStatDef(id) {
-  return STAT_BY_ID.get(id) || null;
-}

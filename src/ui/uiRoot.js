@@ -58,7 +58,7 @@ import { resolveWorldPresentationEntity } from '../world/presentationSources.js'
 import { laneInputWrite, laneSetComponentSelection, laneTargetWritePending } from '../core/simLaneCommands.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
-import { concealedFromPlayer, selectionIsRecycled, selectionRetired } from '../combat/targetIdentity.js';
+import { concealedFromPlayer, selectionIsRecycled } from '../combat/targetIdentity.js';
 import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
 import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError, skippedSaveText } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';

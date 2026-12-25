@@ -14,7 +14,6 @@ export const CERES_JOB_ACTION_RECEIPT_EVENT = 'traffic:jobActionReceipt';
 export const CERES_JOB_ACTION_RECEIPT_SCHEMA = 'spaceface.trafficJobActionReceipt.v1';
 export const CERES_JOB_ACTION_VFX_CAPACITY = 8;
 export const CERES_JOB_ACTION_VFX_DEDUPE_CAPACITY = 512;
-export const CERES_JOB_ACTION_VFX_ADMISSION_PRIORITY = 0.18;
 
 function profile(definition) {
   return Object.freeze(definition);

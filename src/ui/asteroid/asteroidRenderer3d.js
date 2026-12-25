@@ -960,8 +960,6 @@ export function contactRingDivergence() {
 }
 const DEPTH = S * 1.5;        // block body depth; the cavity recess carved cells reveal
 // Law §2.1 — the board is an axis-aligned chess board: zero yaw, zero pitch, no tilt ever.
-const CAM_YAW = 0;
-const CAM_PITCH = 0;
 // Law §2.7 — straight-down PERSPECTIVE, narrow FOV. The optical axis is perpendicular to the cut
 // plane, so the pad plane is parallel to the image plane and the grid stays a perfect chess board;
 // what perspective buys is real depth on bevels, cavity walls, the rover and the machines.

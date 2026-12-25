@@ -1,7 +1,6 @@
 // The save reader needs pin validation without the market screen or dossier.
 import { parseEntityRef, entityLabel } from '../data/entityRefs.js';
 
-export const WATCHLIST_SCHEMA_VERSION = 1;
 // The receipts lane is two lines of attention; the watch list is a pinned stack ABOVE it. Eight is
 // the cap that keeps the column a glance, not a wall — a ninth pin is refused with a reason, not
 // silently dropped.
@@ -14,7 +13,6 @@ export const WATCH_KIND_FOR_TYPE = Object.freeze({
   contract: 'deadline',
   faction: 'standing',
 });
-export const WATCH_KINDS = Object.freeze(['price', 'rival', 'deadline', 'standing']);
 
 /** `"commodity:cmdty_x"` -> 'price', or null for an entity class the watch list does not track. */
 export function pinKindForRef(ref) {

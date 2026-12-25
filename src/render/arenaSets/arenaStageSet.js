@@ -322,7 +322,7 @@ function buildCryoDrift(ctx) {
       if (Math.abs(x) > 590 || Math.abs(z) > 590) continue;
       // Leave crisp thermal expansion trenches along x=0 and z=0.
       if (Math.abs(x) < 28 || Math.abs(z) < 28) continue;
-      // cryoQuadrantKey: NW (x<0,z>0) and SE (x>0,z<0) are COLD; NE & SW are HOT.
+      // Quadrant finish: NW (x<0,z>0) and SE (x>0,z<0) read COLD; NE & SW read HOT.
       const isCold = (x < 0 && z > 0) || (x > 0 && z < 0);
       const h = bayHash(r, c, 5);
       const pal = isCold ? coldFinishes : warmFinishes;

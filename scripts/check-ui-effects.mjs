@@ -3,9 +3,9 @@
 //
 // Enforces the runtime contract in design/revamp/COMMAND_DECK_EFFECTS_AND_GAMEPLAY_BIBLE.md §6:
 //   1. every primitive imports in Node WITHOUT touching the DOM (import-before-DOM proof);
-//   2. every primitive creates → renders → self-parks → disposes cleanly in a fake-DOM harness, with
-//      NO requestAnimationFrame left pending after setActive(false) or dispose() (no idle rAF);
-//   3. a reduced-motion path exists and never spins a free-running loop;
+//   2. every primitive creates → renders → disposes cleanly in a fake-DOM harness without ever
+//      asking for a frame (the layer animates with CSS only, so there is no loop to leave running);
+//   3. a reduced-motion path exists and renders a static state;
 //   4. deterministic only — no Math.random / performance.now / Date.now / new Date in the layer;
 //   5. every registered primitive exposes setActive()/dispose(), has a cue, and is file-backed.
 //
@@ -13,8 +13,8 @@
 // primitive count, and cue duration are judged by accessibility, measured performance, and current
 // player-route evidence rather than a universal recipe.
 //
-// Zero dependencies: a hand-rolled DOM (the check-ui-frame-sleep pattern) + a DEFERRED rAF whose
-// pending callbacks live in a Set, so "no rAF after dispose" is directly assertable.
+// Zero dependencies: a hand-rolled DOM (the check-ui-frame-sleep pattern). Frames are asked of the
+// one UI frame clock, so "asked for no frame" is directly assertable.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -44,27 +44,11 @@ assert.equal(typeof uiPrimitives.trace, 'function', 'uiPrimitives.trace should i
 console.log('ok   import-before-DOM — the effect layer imports in Node without a document');
 
 // ───────────────────────────────────────────────────────────────────────────
-// Fake DOM + the UI frame clock (installed AFTER the import-safety proof above). Effects schedule on
-// the one UI frame clock (src/ui/uiFrameClock.js), which uiRoot.frame pumps in the game; here the
-// check pumps it. `rafPending.size` reads "anything waiting on the clock".
+// Fake DOM + the UI frame clock (installed AFTER the import-safety proof above). Anything animating
+// from script would schedule on src/ui/uiFrameClock.js, so a busy clock means a primitive started a loop.
 // ───────────────────────────────────────────────────────────────────────────
 const uiClock = await import(new URL('../src/ui/uiFrameClock.js', import.meta.url).href);
-const rafPending = {
-  get size() { return uiClock.uiFrameClockBusy() ? 1 : 0; },
-  clear() { uiClock.resetUiFrameClockForTests(); },
-};
-
-function makeCtx() {
-  const ctx = { __calls: 0, fillStyle: '', strokeStyle: '', globalAlpha: 1, font: '', textAlign: '', textBaseline: '', lineWidth: 1 };
-  const noop = (name) => (() => { ctx.__calls++; ctx.__last = name; });
-  for (const m of ['clearRect', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'beginPath', 'closePath',
-    'moveTo', 'lineTo', 'arc', 'ellipse', 'rect', 'stroke', 'fill', 'save', 'restore', 'setTransform',
-    'translate', 'rotate', 'scale', 'clip', 'setLineDash']) ctx[m] = noop(m);
-  ctx.measureText = () => ({ width: 4 });
-  ctx.createLinearGradient = () => ({ addColorStop() {} });
-  ctx.createRadialGradient = () => ({ addColorStop() {} });
-  return ctx;
-}
+function assertNoFrame(message) { assert.equal(uiClock.uiFrameClockBusy(), false, message); }
 
 class FakeStyle {
   constructor() { this._p = new Map(); }
@@ -97,7 +81,6 @@ class FakeElement {
     this._id = '';
     this.width = 0; this.height = 0;
     this.clientWidth = 240; this.clientHeight = 150;
-    if (this.tagName === 'CANVAS') this._ctx = makeCtx();
   }
   get id() { return this._id; }
   set id(v) { this._id = String(v); if (this.ownerDocument) this.ownerDocument._ids.set(this._id, this); }
@@ -114,7 +97,6 @@ class FakeElement {
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
   removeAttribute(k) { this.attributes.delete(k); }
   hasAttribute(k) { return this.attributes.has(k); }
-  getContext() { return this._ctx || null; }
   getBoundingClientRect() { return { width: this.clientWidth, height: this.clientHeight, left: 0, top: 0, right: this.clientWidth, bottom: this.clientHeight }; }
   addEventListener(t, fn) { this.listeners.push({ t, fn }); }
   removeEventListener(t, fn) { this.listeners = this.listeners.filter((l) => !(l.t === t && l.fn === fn)); }
@@ -141,22 +123,10 @@ function installDom() {
     matchMedia() { return { matches: false, addEventListener() {}, removeEventListener() {} }; },
   };
   globalThis.getComputedStyle = globalThis.window.getComputedStyle;
-  // A frame host exists (effects check for one); the frames themselves come from the UI clock.
+  // A frame host exists, so an effect that wanted frames could ask the UI clock for them.
   globalThis.requestAnimationFrame = () => 0;
   globalThis.cancelAnimationFrame = () => {};
   return document;
-}
-
-// Drain pending rAF callbacks with an advancing fake clock. Hard-fails if a bounded window does not
-// settle within the cap (a runaway/idle loop), instead of hanging CI.
-function flush(maxSteps = 1000, dt = 16) {
-  let ts = 0; let steps = 0;
-  while (rafPending.size && steps < maxSteps) {
-    ts += dt; steps++;
-    uiClock.pumpUiFrame(ts);
-  }
-  if (rafPending.size) { rafPending.clear(); throw new Error(`rAF did not settle within ${maxSteps} frames — a bounded effect is free-running`); }
-  return steps;
 }
 
 function hasAnimatingClass(rootEl) {
@@ -164,31 +134,17 @@ function hasAnimatingClass(rootEl) {
   rootEl._walk((n) => { if (/\bis-flowing\b/.test(String(n.className || ''))) found = true; });
   return found;
 }
-function hasRoleHalo(rootEl, role) {
-  let found = false;
-  const re = new RegExp(`\\bsf-fx-tree__node-halo--${role}\\b[\\s\\S]*\\bis-active\\b|\\bis-active\\b[\\s\\S]*\\bsf-fx-tree__node-halo--${role}\\b`);
-  rootEl._walk((n) => { if (re.test(String(n.className || ''))) found = true; });
-  return found;
-}
 function subtreeNodeCount(rootEl) { let n = 0; rootEl._walk(() => n++); return n; }
-function ctxCalls(handle) { return handle && handle.canvas && handle.canvas._ctx ? handle.canvas._ctx.__calls : 0; }
 
 // Per-primitive drivers: how to trigger real output + which handle carries the mounted root.
 const DRIVERS = {
-  flickerGrid: { rAF: true, canvas: true, trigger: (h) => h.reveal({ resolveTo: (c, r) => (c + r) % 2, durationMs: 600 }), rootOf: (h) => h.canvas },
-  rippleField: { rAF: true, canvas: false, trigger: (h) => h.ping(60, 60, { kind: 'scan' }), rootOf: (h) => h.svg },
-  glyphMatrix: { rAF: true, canvas: true, trigger: (h) => h.resolve({ toText: 'ANOMALY-7', durationMs: 600 }), rootOf: (h) => h.canvas },
-  hexPattern: { rAF: false, trigger: (h) => h.setCells([{ col: 0, row: 0, kind: 'good', intensity: 1 }, { col: 1, row: 0, kind: 'danger' }]), rootOf: (h) => h.svg },
-  routeBeam: { rAF: false, trigger: (h) => h.setPath([{ x: 0, y: 0 }, { x: 120, y: 60 }], { active: true, kind: 'route' }), rootOf: (h) => h.svg, expectFlowing: true },
-  circularGauge: { rAF: false, trigger: (h) => h.setValue(0.5, { kind: 'heat' }), rootOf: (h) => h.svg },
-  dockRail: { rAF: false, trigger: (h) => { h.setItems([{ id: 'refuel', label: 'Refuel', icon: 'F', readiness: { state: 'good', label: 'OK' } }, { id: 'repair', label: 'Repair', icon: 'R' }]); h.setFocus('refuel'); }, rootOf: (h) => h.root },
-  morphLabel: { rAF: false, trigger: (h) => { h.set('100'); h.set('120'); }, rootOf: (h) => h.root },
-  supplyTree: { rAF: false, trigger: (h) => h.setNodes([{ id: 'mining', label: 'Mining', role: 'produce', flow: true }, { id: 'hub', label: 'Iron Ore', role: 'hub' }, { id: 'refinery', label: 'Refinery', role: 'consume' }]), rootOf: (h) => h.svg },
-  commsTrace: { rAF: false, trigger: (h) => h.update({ live: true, amplitude: 0.74, density: 0.62, factionId: 'faction_scn', phaseStep: 0.5 }), rootOf: (h) => h.root },
+  routeBeam: { trigger: (h) => h.setPath([{ x: 0, y: 0 }, { x: 120, y: 60 }], { active: true, kind: 'route' }), rootOf: (h) => h.svg, expectFlowing: true },
+  morphLabel: { trigger: (h) => { h.set('100'); h.set('120'); }, rootOf: (h) => h.root },
+  commsTrace: { trigger: (h) => h.update({ live: true, amplitude: 0.74, density: 0.62, factionId: 'faction_scn', phaseStep: 0.5 }), rootOf: (h) => h.root },
 };
 
 // ───────────────────────────────────────────────────────────────────────────
-// 2. CREATE → RENDER → SELF-PARK → DISPOSE (no idle rAF), per primitive.
+// 2. CREATE → RENDER → DISPOSE (no frame ever requested), per primitive.
 // ───────────────────────────────────────────────────────────────────────────
 for (const { name, create, cue } of fx.EFFECTS) {
   installDom();
@@ -203,62 +159,27 @@ for (const { name, create, cue } of fx.EFFECTS) {
   assert.equal(h.cue && h.cue.effect, name, `${name}: handle should carry its cue`);
 
   drv.trigger(h);
-
-  if (name === 'supplyTree') {
-    const rootEl = drv.rootOf(h);
-    assert.ok(hasRoleHalo(rootEl, 'produce'), 'supplyTree: active producer halo should carry a reachable role class');
-    assert.ok(hasRoleHalo(rootEl, 'consume'), 'supplyTree: active consumer halo should carry a reachable role class');
-  }
-
-  if (drv.rAF) {
-    assert.ok(rafPending.size > 0, `${name}: a bounded animation should schedule at least one frame`);
-    // capture mid-flight evidence BEFORE the window settles (SVG ripples are removed once faded)
-    const midNodes = subtreeNodeCount(drv.rootOf(h));
-    const steps = flush();
-    assert.ok(steps > 0 && steps < 1000, `${name}: animation should settle in a bounded number of frames`);
-    assert.equal(rafPending.size, 0, `${name}: must self-park (no rAF pending after its window ends)`);
-    if (drv.canvas) assert.ok(ctxCalls(h) > 0, `${name}: canvas effect should draw at least once`);
-    else assert.ok(midNodes > 1, `${name}: SVG effect should render a node during its window`);
-  } else {
-    assert.equal(rafPending.size, 0, `${name}: a CSS/static effect must not schedule rAF`);
-    assert.ok(subtreeNodeCount(mount) > 1, `${name}: should render DOM/SVG output`);
-  }
+  assertNoFrame(`${name}: a CSS/static effect must not schedule frames`);
+  assert.ok(subtreeNodeCount(mount) > 1, `${name}: should render DOM/SVG output`);
 
   if (drv.expectFlowing) assert.ok(hasAnimatingClass(drv.rootOf(h)), `${name}: active flow should carry .is-flowing`);
 
   // setActive(false) → park + drop any animating class.
   h.setActive(false);
-  flush();
-  assert.equal(rafPending.size, 0, `${name}: setActive(false) must leave no rAF pending`);
+  assertNoFrame(`${name}: setActive(false) must leave no frame pending`);
   assert.ok(!hasAnimatingClass(drv.rootOf(h)), `${name}: setActive(false) must remove animating classes (no motion at rest)`);
 
   // pauseWhenHidden (where present) must return an unsubscribe and not throw.
   if (typeof h.pauseWhenHidden === 'function') { const un = h.pauseWhenHidden(); assert.equal(typeof un, 'function', `${name}: pauseWhenHidden() should return an unsubscribe`); un(); }
 
   h.dispose();
-  assert.equal(rafPending.size, 0, `${name}: dispose() must cancel all rAF`);
+  assertNoFrame(`${name}: dispose() must leave no frame pending`);
   assert.equal(subtreeNodeCount(mount), 1, `${name}: dispose() must remove its DOM from the mount`);
-  console.log(`ok   ${name} — mounts, renders, self-parks, disposes clean`);
+  console.log(`ok   ${name} — mounts, renders, disposes clean`);
 }
 
 // ───────────────────────────────────────────────────────────────────────────
-// 3. DISPOSE MID-FLIGHT — a running rAF effect must cancel its pending frame.
-// ───────────────────────────────────────────────────────────────────────────
-for (const { name, create } of fx.EFFECTS) {
-  const drv = DRIVERS[name];
-  if (!drv.rAF) continue;
-  installDom();
-  const mount = document.mount();
-  const h = create(mount, { width: 200, height: 140, seed: 3 });
-  drv.trigger(h);
-  assert.ok(rafPending.size > 0, `${name}: should have a frame in flight before dispose`);
-  h.dispose();
-  assert.equal(rafPending.size, 0, `${name}: dispose() mid-flight must cancel the pending frame`);
-}
-console.log('ok   dispose mid-flight cancels pending rAF (flickerGrid / rippleField / glyphMatrix)');
-
-// ───────────────────────────────────────────────────────────────────────────
-// 4. REDUCED MOTION — a legible static path exists and never free-runs.
+// 3. REDUCED MOTION — a legible static path exists.
 // ───────────────────────────────────────────────────────────────────────────
 for (const { name, create } of fx.EFFECTS) {
   installDom();
@@ -267,16 +188,14 @@ for (const { name, create } of fx.EFFECTS) {
   const mount = document.mount();
   const h = create(mount, { width: 200, height: 140, seed: 5, motionReduce: true });
   drv.trigger(h);
-  const steps = flush();               // must terminate (bounded) — flush hard-fails otherwise
-  assert.equal(rafPending.size, 0, `${name}: reduced-motion must not leave a free-running rAF`);
+  assertNoFrame(`${name}: reduced-motion must not schedule frames`);
   assert.ok(subtreeNodeCount(mount) > 1, `${name}: reduced-motion must still render a static state`);
-  void steps;
   h.dispose();
 }
-console.log('ok   reduced-motion — every primitive degrades to a bounded, static, legible state');
+console.log('ok   reduced-motion — every primitive degrades to a static, legible state');
 
 // ───────────────────────────────────────────────────────────────────────────
-// 5. UI PRIMITIVE HELPERS — shared DOM helpers obey their state contracts.
+// 4. UI PRIMITIVE HELPERS — shared DOM helpers obey their state contracts.
 // ───────────────────────────────────────────────────────────────────────────
 installDom();
 {
@@ -297,7 +216,7 @@ installDom();
 console.log('ok   ui primitives — trace() restarts cleanly and never keeps stale tone classes');
 
 // ───────────────────────────────────────────────────────────────────────────
-// 6. SOURCE CONTRACTS — deterministic behavior and registry/file coverage.
+// 5. SOURCE CONTRACTS — deterministic behavior and registry/file coverage.
 // ───────────────────────────────────────────────────────────────────────────
 const files = readdirSync(EFFECTS_DIR).filter((f) => f.endsWith('.js'));
 const sources = new Map(files.map((file) => [file, readFileSync(join(EFFECTS_DIR, file), 'utf8')]));
@@ -323,7 +242,7 @@ for (const f of files) {
 console.log('ok   source contracts — deterministic and free of orphan effect factories');
 
 // ───────────────────────────────────────────────────────────────────────────
-// 7. CUE TABLE — every effect declares where/when it fires and its lifecycle shape.
+// 6. CUE TABLE — every effect declares where/when it fires and its lifecycle shape.
 // ───────────────────────────────────────────────────────────────────────────
 const seen = new Set();
 for (const cue of fx.EFFECT_CUES) {
@@ -348,4 +267,4 @@ for (const effect of fx.EFFECTS) {
 }
 console.log(`ok   cue table — ${seen.size} effects registered, lifecycle-declared and file-backed`);
 
-console.log(`UI effects checks OK — ${seen.size} command-deck primitives, no idle rAF, reduced-motion safe`);
+console.log(`UI effects checks OK — ${seen.size} command-deck primitives, no frame loops, reduced-motion safe`);

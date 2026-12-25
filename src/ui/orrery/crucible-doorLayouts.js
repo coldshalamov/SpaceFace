@@ -32,7 +32,6 @@ import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'orr-crucible-door-style';
-const BONE = '236 230 216';
 // The prep sheet's door selector, with its door class doubled for the specificity bump.
 const D = 'html body #screens > .k-screen.orr-crucible.sf-crucible-door.sf-crucible-door.orr-preparation[data-prep-step]';
 const FOOT = 'html body #screens .k-screen.orr-crucible.sf-crucible-door';

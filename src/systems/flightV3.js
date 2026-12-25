@@ -2519,10 +2519,6 @@ function counterVelocityInput(entity) {
   };
 }
 
-function distance2(a, b) {
-  return Math.hypot(finite(a && a.x) - finite(b && b.x), finite(a && a.z) - finite(b && b.z));
-}
-
 // OPENING-1b: for the first seconds of a New Game (or until the pilot's first input) the ship
 // keeps the drift it spawned with, so "already drifting toward the rock" carries instead of
 // being braked to rest by the assist. Set by newGameBoot (live route only); never saved.

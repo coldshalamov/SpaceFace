@@ -49,15 +49,6 @@ export function isFreightStringHull(entity, rec = null, state = null) {
     && reactionRole(entity.data, rec).freight;
 }
 
-/**
- * Decision helper (pure): is the player holding at a beacon crossing (slow, near a beacon)?
- */
-export function holdingAtBeacon(player, beacons, tuning = FREIGHT_MANNERS_TUNING) {
-  if (!player || !player.pos || !Array.isArray(beacons)) return null;
-  const speed = Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
-  return crossingAt(player, beacons, tuning, speed);
-}
-
 function crossingBark(host, event, payload, id, text, ttl) {
   if (typeof host.bus?.emit !== 'function') return;
   host.bus.emit(event, payload);

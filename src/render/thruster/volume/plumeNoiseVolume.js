@@ -128,17 +128,6 @@ function ridgedFilament(u, v, w) {
   return sum / norm;
 }
 
-/**
- * Curl of a scalar-triple potential, by central difference on the baked grid.
- *
- * curl(A) is divergence-free by construction, which is the whole point: warping a density field by
- * a divergence-free vector field stirs it without compressing or inflating it, so filaments braid
- * instead of bunching into blobs.
- */
-function bakeCurlInto(out, pot, n) {
-  for (const _slab of bakeCurlSlabs(out, pot, n)) { /* drain */ }
-}
-
 // Same arithmetic and order as one monolithic pass; yields after each z-slab of the derivative pass
 // and once per z-slab of the byte-encode pass so a driver can cut the work into small slices.
 function* bakeCurlSlabs(out, pot, n) {
@@ -340,5 +329,3 @@ export function inspectPlumeNoiseVolume() {
 
 export const PLUME_VOLUME_SIZE = VOLUME_SIZE;
 
-// Exported for the unit gate: the bake is pure, so its field properties are testable without a GPU.
-export const __testables = { plumeBakeSlabs, drainBakeSync, valueNoise, fbm, ridgedFilament, hashLattice, bakeCurlInto, wrap, fade };

@@ -99,4 +99,3 @@ export function createSpecial500ForgeKaraoke() {
   };
 }
 
-export const special500ForgeKaraoke = createSpecial500ForgeKaraoke();

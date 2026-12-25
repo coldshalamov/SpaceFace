@@ -7,7 +7,6 @@
 import { resolveScoreIdentity, foldTonic, MODES } from './scoreDirector.js';
 
 const SILENCE = 0.0001;
-export const ROOM_TONE_MAX_GRAPHS = 2;
 export const ROOM_TONE_NODES_PER_GRAPH = 14;
 export const ROOM_EVENT_LOOKAHEAD_S = 0.3;
 export const ROOM_EVENTS_PER_UPDATE = 3;

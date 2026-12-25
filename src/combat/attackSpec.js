@@ -159,11 +159,6 @@ export function normalizeModifierStacks(modifiers) {
   return { stacks, issues };
 }
 
-export function attackModifiersFromRun(run) {
-  if (!run || !Array.isArray(run.modifiers)) return [];
-  return normalizeModifierStacks(run.modifiers).stacks;
-}
-
 function traitCompatible(trait, weapon) {
   const kind = emitterKindOf(weapon);
   const trajectory = trajectoryKindOf(weapon);

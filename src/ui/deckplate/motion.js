@@ -15,28 +15,4 @@ const REDUCED = () =>
   globalThis.document?.documentElement?.classList.contains('sf-reduce-motion') === true
   || false; // nothing else: the OS hint feeds the setting, it is never read here
 
-export const DP_MOTION = Object.freeze({
-  cut: 80,
-  settle: 220,
-  breathe: 3400,
-  escalate: 560,
-});
-
-/**
- * Restart a CSS one-shot animation class on an element when its state changes.
- * @param {Element|null} el the animated element
- * @param {string} cls the one-shot class (e.g. 'dp-bracket--snap')
- * @returns {void}
- */
-export function replayDpAnimation(el, cls) {
-  if (!el || !el.classList || REDUCED()) return;
-  if (el.classList.contains(cls)) {
-    el.classList.remove(cls);
-    // Force style resolution so the re-added class restarts the animation. One forced reflow
-    // per discrete state change is the contract — never call this per frame.
-    void el.offsetWidth;
-  }
-  el.classList.add(cls);
-}
-
 export { REDUCED as dpReducedMotion };

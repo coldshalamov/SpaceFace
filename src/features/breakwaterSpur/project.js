@@ -185,7 +185,3 @@ export function logItinerary(row, text, simTime) {
   }
 }
 
-export function nextSeq(row, prefix) {
-  row.seq = (row.seq || 0) + 1;
-  return `${prefix}:${row.seq}`;
-}

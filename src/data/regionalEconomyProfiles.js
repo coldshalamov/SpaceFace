@@ -7,9 +7,6 @@
 //
 // Schema: spaceface.regionalEconomyProfile.v1
 
-/** Stable schema id for validators and future save-side consumers. */
-export const REGIONAL_ECONOMY_SCHEMA_ID = 'spaceface.regionalEconomyProfile.v1';
-
 /** Station role vocabulary (mirrors sectors.js STATION_TYPES / commodities producedBy|consumedBy). */
 export const STATION_ROLES = Object.freeze([
   'trade_hub', 'refinery', 'mining', 'fab', 'military', 'blackmarket', 'research',

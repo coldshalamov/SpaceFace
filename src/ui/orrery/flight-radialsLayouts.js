@@ -41,7 +41,6 @@ import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-flight-radials';
-const F = 'html body #sf-commsfan';
 const W = 'html body .sf-wradial';
 // The wingman's own compensations apply exactly where its .8 scale tier applies, and nowhere the
 // phone tier (scale .72 + its own type compensation) does.

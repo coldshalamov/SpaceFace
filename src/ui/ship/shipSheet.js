@@ -23,7 +23,7 @@
 // screen reader does not hear the same sentence twice on every focus move. Compact sheets (New
 // Game) are not focus stops at all; they keep the meaning line as static text.
 
-import { shipSheetComparedWith, statDetailText } from './shipStats.js';
+import { shipSheetComparedWith } from './shipStats.js';
 
 // Material belongs in deckplate/; this module owns the markup and re-exports the idempotent
 // injector so existing callers keep one entry point.
@@ -247,4 +247,3 @@ export function bindShipSheet(rootEl) {
   return dispose;
 }
 
-export { statDetailText };

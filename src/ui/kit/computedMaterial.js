@@ -97,34 +97,8 @@ export function platePins(variant = 'sunk', width = '24px') {
   return { ...box(width), 'background-image': `linear-gradient(${FIELD} 0 0)`, 'box-shadow': 'none' };
 }
 
-/** A pane: the printed field; the viewport (the chosen pane) carries the lamp on its leading edge. */
-export function panePins(variant = 'glass', width = '20px') {
-  const bg = variant === 'viewport'
-    ? `${LAMP_EDGE}, linear-gradient(${FIELD} 0 0)`
-    : variant === 'deep'
-      ? 'linear-gradient(rgb(5 7 10 / .92) 0 0)'
-      : `linear-gradient(${FIELD} 0 0)`;
-  return { ...box(width), 'background-image': bg, 'box-shadow': 'none' };
-}
-
-/** A field you type into: a rail under the words; focus lights it, an error drives it red. */
-export function channelPins(state = 'rest', width = '12px') {
-  const bg = state === 'focus'
-    ? RAIL('var(--dp-lamp, #f2b950)')
-    : state === 'error'
-      ? RAIL('var(--dp-danger, #ff5038)')
-      : state === 'disabled'
-        ? RAIL('var(--dp-rule, rgb(232 226 212 / .10))')
-        : RAIL('var(--dp-rule-hi, rgb(232 226 212 / .22))');
-  return { ...box(width), 'background-image': bg, 'box-shadow': 'none' };
-}
-
 /** A selected row: the lamp on its leading edge over a faint ink field. */
 export function rowPins(width = '8px 16px') {
   return { ...box(width), 'background-image': `${LAMP_EDGE}, linear-gradient(${INK} 0 0)`, 'box-shadow': 'none' };
 }
 
-/** Where a number or a thumb sits: a rail beneath it, not a recess. */
-export function wellPins(width = '10px') {
-  return { ...box(width), 'background-image': RAIL('var(--dp-rule-hi, rgb(232 226 212 / .22))'), 'box-shadow': 'none' };
-}

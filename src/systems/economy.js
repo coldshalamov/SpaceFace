@@ -139,7 +139,6 @@ const EVENT_DENT_FRAC = Object.freeze({
   piracy: -0.50, piracy_spike: -0.50, war_front: -0.50,
   boom: 0.80, new_mine: 0.90, strike: 0.70,
 });
-const SCAN_LO = 0.02, SCAN_HI = 0.95;
 const DEBT_STALE_DAYS = 2;          // unpaid debt older than this starts converting to bounty
 const DEBT_TO_BOUNTY_DAILY_FRAC = 0.25; // posted bounty grows by this fraction of debt per stale day
 // FB-049 — a note is bounded by what you already hold plus the standing the berth's faction

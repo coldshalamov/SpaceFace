@@ -101,4 +101,3 @@ export function createSpecial500DeathBell() {
   };
 }
 
-export const special500DeathBell = createSpecial500DeathBell();

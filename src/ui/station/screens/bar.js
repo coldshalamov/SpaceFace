@@ -39,7 +39,7 @@ import {
 import { firstShiftMarketCurrent, openFirstShiftMarket } from '../starterWorkdayConversation.js';
 import { stationContactMemoryFor, stationContactMemoryLine } from '../../../data/stationContacts.js';
 import { mountContactPortrait } from '../../portraitArt.js';
-import { createWaveform, createVoiceArc, voiceEnvelope } from '../../orrery/waveform.js';
+import { createVoiceArc } from '../../orrery/waveform.js';
 import { createReplyDial } from '../../orrery/barReplyDial.js';
 import { injectOrreryStationBar } from '../../orrery/station-barLayouts.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';

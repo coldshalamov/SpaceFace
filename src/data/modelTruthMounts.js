@@ -14,7 +14,6 @@ const WEAPON_SOCKET_ORDER = [
   'SOCKET_Weapon_Aft',
 ];
 
-const ENGINE_PREFIXES = ['SOCKET_Engine_', 'SOCKET_Trail_'];
 const GENERIC_VOLUME_IDS = [
   'subsystem_drive',
   'subsystem_weapon',
@@ -348,4 +347,4 @@ export function placeDrawScaleFromRow(row, entity) {
   return mountDrawScale(row, entity);
 }
 
-export { ENGINE_PREFIXES, GENERIC_VOLUME_IDS };
+export { GENERIC_VOLUME_IDS };

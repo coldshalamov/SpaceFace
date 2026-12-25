@@ -1159,5 +1159,3 @@ export function createHunterLadderFsm(opts = {}) {
   };
 }
 
-/** Singleton candidate (lead may ignore; tests use createHunterLadderFsm). */
-export const hunterLadder = createHunterLadderFsm();

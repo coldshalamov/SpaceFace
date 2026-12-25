@@ -63,7 +63,7 @@ import { stepSiteThermal, THERMAL_BANDS, THERMAL_DERATE } from './siteThermalMod
 import { buildSiteSignature } from './siteSignatureModel.js';
 import {
   buildComponents, laneCapacity, laneThroughput, storeTotal, reconcileStores, podLossChance, podTravelS,
-  previewStoreReconciliation, wouldOwnComponent, storePressure, stagedCourierLoad,
+  previewStoreReconciliation, wouldOwnComponent, stagedCourierLoad,
   shuttleLossChance, shuttleTravelS, shuttleReturnLoad, shuttlePositionAt,
 } from './siteLogistics.js';
 import { EXCAVATION_ROBOT } from '../data/automation.js';

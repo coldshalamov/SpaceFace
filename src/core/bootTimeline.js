@@ -82,16 +82,3 @@ export function bootMarkOnce(name, detail = null, host = globalThis) {
   return timeline.mark(name, detail);
 }
 
-/** Back- or forward-dated mark (e.g. the Electron process start read from a wall clock). */
-export function bootMarkAt(name, t, detail = null, host = globalThis) {
-  const timeline = ensureBootTimeline(host);
-  return identicalLastMark(timeline, name, detail) || timeline.mark(name, detail, t);
-}
-
-export function bootTimelineTable(host = globalThis) {
-  return ensureBootTimeline(host).table();
-}
-
-export function bootTimelineLine(host = globalThis) {
-  return ensureBootTimeline(host).line();
-}

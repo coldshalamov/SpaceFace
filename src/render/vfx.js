@@ -208,7 +208,6 @@ import {
 } from './npcJobSignatureVfx.js';
 import {
   CERES_JOB_ACTION_RECEIPT_EVENT,
-  CERES_JOB_ACTION_VFX_ADMISSION_PRIORITY,
   createCeresJobActionVfxController,
 } from './ceresJobActionVfx.js';
 import {

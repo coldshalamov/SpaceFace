@@ -342,4 +342,3 @@ export function createVolumetricPlumeMaterial(THREE_NS, opts = {}) {
   return stampSharedMaterialRole(mat, SHARED_MATERIAL_ROLE.PLUME);
 }
 
-export const __testables = { PLUME_VERT, PLUME_FRAG };

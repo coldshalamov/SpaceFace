@@ -30,16 +30,3 @@ export function materialFlowRecipe(kind) {
   return MATERIAL_FLOW_RECIPES[index] || null;
 }
 
-/** Complete top-level review map, not a claim that unlike effects use the same primitive. */
-export const LIVING_VFX_FAMILIES = Object.freeze({
-  metric: Object.freeze({ verb: 'constrain / draw / repel / channel', owners: ['fieldForcePresentation', 'bombPresentation', 'gyreSnarePresentation'], keep: 'truthful boundary; empty-space motion; independent release' }),
-  kinetic: Object.freeze({ verb: 'hit / fracture / ricochet', owners: ['particleShards', 'fragmentBursts', 'arcadeStructuralFx', 'explosionRupture'], keep: 'signed contact axis; lit solid fragments; no magic orbit' }),
-  thermal: Object.freeze({ verb: 'ignite / vent / rupture', owners: ['fragmentBursts', 'energyMaterials', 'explosionRupture', 'gasVolumeField'], keep: 'hot front, dark cavity, cooling transport; no shrinking fireball' }),
-  coherent: Object.freeze({ verb: 'collimate / cut / drill', owners: ['weaponDischargePool', 'energyBoltPool', 'persistentBeams', 'toolConduit'], keep: 'source, axis, actual endpoint; no radial burst substituting for a beam' }),
-  propulsion: Object.freeze({ verb: 'accelerate / brake / coast', owners: ['plasmaStream', 'continuousPlume', 'rcsImpulse', 'familyFleet', 'engineTrailSurfaces'], keep: 'nozzle-local force; long world-space history; never warp the recorded path' }),
-  induction: Object.freeze({ verb: 'bridge / branch / interrupt', owners: ['emergentPrimitivePools', 'bombDetonationVfx', 'combatContactVfx'], keep: 'real contacts and sequential junctions, not a recoloured Well' }),
-  reactive: Object.freeze({ verb: 'adhere / spread / consume', owners: ['statusMatterVfx', 'bombFlowSurface', 'bombPresentation'], keep: 'connected material, local reaction, residue; no invented blast' }),
-  shield: Object.freeze({ verb: 'load / propagate / fracture / recover', owners: ['shieldShell', 'shieldContacts', 'shieldBubblePresentation'], keep: 'surface-local stress; readable ship; no permanent flashing bubble' }),
-  service: Object.freeze({ verb: 'collect / repair / transfer / dock', owners: ['actionVfx', 'stationOperationVfx', 'pickupMotionPresentation'], keep: 'real body/socket anchors; direction; clean completion' }),
-  massline: Object.freeze({ verb: 'latch / tension / carry / release', owners: ['energyMaterials', 'tetherWebFx', 'bolusCable'], keep: 'both endpoints and retained momentum; no burst on clean release' }),
-});

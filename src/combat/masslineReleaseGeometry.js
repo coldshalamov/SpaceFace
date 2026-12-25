@@ -141,24 +141,6 @@ export function solveCadenceRelease(payload, aim, opts = {}) {
 }
 
 /**
- * Advisory collateral corridor (INF-078). Names the nearest known body inside the danger
- * region of the CURRENT predicted throw — the corridor from the payload along the
- * projected path (or the straight ray to the predicted point) with a readability pad.
- *
- * Pure presentation geometry: it never authorizes, prevents, or prices anything. Stale or
- * degraded solutions, missing predictions, and unmeasurable spots all return null rather
- * than a certainty the prediction cannot support.
- *
- * @param {object} solution mirrored throw solution (predicted, projectedPath, degraded,
- *   decisionStale, valid).
- * @param {{x,z}} payloadPos current payload position.
- * @param {number} payloadRadius physical payload radius.
- * @param {Array<{x,z,r,label}>} spots known candidate bodies with finite positions/radii.
- * @returns {{label:string, clearance:number}|null} nearest intersecting spot, if any.
- */
-export const THROW_COLLATERAL_PAD = 6; // wu — corridor readability tolerance, not aim assist
-
-/**
  * First release aperture within 1.5 s, sampled at fixed ticks. The pair coasts about its measured
  * COM; the aim continues linearly. This forecast is only offered for a settled, near-taut swing.
  * It teaches WHEN to cut. The actual cut is ALWAYS checked against solveCadenceRelease NOW.

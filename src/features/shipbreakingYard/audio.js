@@ -32,5 +32,3 @@ export function createShipbreakingYardAudio() {
     destroy() { this._off?.(); this._off = null; this._last = new Map(); this._bus = this._state = null; },
   };
 }
-export const shipbreakingYardAudio = createShipbreakingYardAudio();
-export default shipbreakingYardAudio;

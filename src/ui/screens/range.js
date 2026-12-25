@@ -32,7 +32,7 @@ import { openingBeatKey } from '../../onboarding/openingQuiet.js';
 import { canvasFont } from '../canvasFonts.js';
 import { el, words, rows, hero, settle, cue } from '../kit/index.js';
 import { drawTeachingOverlay, planTeachingOverlay, TEACHING_OVERLAY_SURFACES } from '../teachingOverlay.js';
-import { capPins, platePins, panePins, channelPins, rowPins, wellPins }
+import { capPins, platePins, rowPins }
   from '../kit/computedMaterial.js';
 import { formatDistance, formatSpeed } from '../units.js';
 import {
@@ -414,11 +414,6 @@ html:root[data-sf-mobile="1"] #sf-range .sf-range__drawer { width: min(var(--k-h
 }
 `;
 
-const FH_KEY = {
-  primary: { file: 'key.primary', width: '18px', minW: '132px', minH: '44px', pad: '0 15px', typeSize: '15px' },
-  legend: { file: 'key.legend', width: '14px', minW: '72px', minH: '32px', pad: '0 10px', typeSize: '12px' },
-  small: { file: 'key.small', width: '12px', minW: '56px', minH: '28px', pad: '0 8px', typeSize: '12px' },
-};
 const FH_PLATE = {
   sunk: { file: 'plate.bench.sunk.png', width: '24px', slice: '24 fill' },
   edge: { file: 'plate.edge.small.png', width: '16px', slice: '16 fill' },

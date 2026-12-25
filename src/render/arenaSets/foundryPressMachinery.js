@@ -7,7 +7,6 @@ import { FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS } from './foundryLevelArchitecture
 import { STEEL, steelSheetUv } from './foundrySteelSheet.js';
 
 const PRESS_HALF_X = 46;
-const PRESS_HALF_Z = 38;
 const RAM_WIDTH = PRESS_HALF_X * 2; // 92 WU along throat width
 const RAM_HALF_DEPTH = 19; // 38 WU along throat corridor
 const RAM_HALF_HEIGHT = 3; // 6 WU thick rim

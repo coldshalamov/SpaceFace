@@ -341,8 +341,6 @@ export function sweepGrowthClips(messages, translate = pseudoLocalize) {
 
 /** Tech-tree canvas node box. English keeps two name lines; growth locales get a third so a long word wraps instead of taking an ellipsis. */
 export const TECH_TREE_NODE_W = 168;
-export const TECH_TREE_NAME_LINE_H = 20;
-export const TECH_TREE_COST_LINE = 18;
 export const TECH_TREE_NAME_LINES_EN = 2;
 export const TECH_TREE_NAME_LINES_GROWTH = 3;
 
@@ -351,10 +349,6 @@ export function techTreeNameLineBudget(locale) {
     || (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset.locale)
     || 'en-US';
   return loc && loc !== 'en-US' ? TECH_TREE_NAME_LINES_GROWTH : TECH_TREE_NAME_LINES_EN;
-}
-
-export function techTreeNodeHeight(locale) {
-  return TECH_TREE_COST_LINE + techTreeNameLineBudget(locale) * TECH_TREE_NAME_LINE_H;
 }
 
 /**
@@ -464,6 +458,5 @@ export default {
   canvasLabelClips,
   collectCanvasLabelClips,
   techTreeNameLineBudget,
-  techTreeNodeHeight,
   CLIP_SWEEP_SEED,
 };

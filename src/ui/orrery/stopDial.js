@@ -63,17 +63,6 @@ html.sf-reduce-motion .orr-turntable--carousel > .orr-turntable__row > li, html.
 
 
 /**
- * The shared turntable / stop-scale material, injected on its own. A screen that mounts the yard
- * carousel without also mounting a stop scale (TRAITS-UI-1's Swarm ship ring) needs the turntable's
- * absolute row before the carousel can seat its names; this is the same sheet every stop scale uses.
- */
-export function injectOrreryTurntableStyles(doc = globalThis.document) {
-  if (!doc) return;
-  injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
-}
-
-/**
  * @param {object} o
  * @param {HTMLElement} o.row        the row (ul) of buttons; the one with aria-pressed="true" is the choice
  * @param {number} [o.width]         scale width in px

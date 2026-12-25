@@ -4,7 +4,6 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { DOCKET as C } from '../data/docket.js';
 
 export const finiteXZ = p => !!p && Number.isFinite(p.x) && Number.isFinite(p.z);
-export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const distanceXZ = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const speedOf = e => (finiteXZ(e?.vel) ? Math.hypot(e.vel.x, e.vel.z) : Infinity);
 

@@ -590,7 +590,7 @@ function buildBankPlate(toy, sink) {
 }
 
 /**
- * Cryo quadrant frame: the thermal map is world-axis-aligned through `at` (cryoQuadrantKey),
+ * Cryo quadrant frame: the thermal map is world-axis-aligned through `at`,
  * so the room's law is drawn as two crossing rails plus a corner post per quadrant tinted by
  * the phase's thermal map, and the insulated island as a squat drum skirt at the centre.
  */
@@ -629,7 +629,7 @@ function buildCryoRoomFrame(roomSpec, sink) {
   const keys = ['nw', 'ne', 'sw', 'se'];
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    // cryoQuadrantKey puts nw/ne at +z. That is player north — the top of the flight view.
+    // nw/ne sit at +z. That is player north — the top of the flight view.
     const sx = key === 'ne' || key === 'se' ? 1 : -1;
     const sz = key === 'nw' || key === 'ne' ? 1 : -1;
     const post = new THREE.Group();

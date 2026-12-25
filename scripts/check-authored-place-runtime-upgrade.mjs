@@ -105,7 +105,7 @@ for (const fixture of CASES) {
   const expectedTargetRadius = entity.type === 'station'
     ? Math.max(40, Number(entity.data.placeTargetRadius || entity.data.visualRadius || entity.data.dockRadius || entity.radius))
     : null;
-  // Live scale authority mirrors buildPlacePropRoot: a POI's declared draw size wins over the
+  // Live scale authority mirrors buildPlacePropRootSteps: a POI's declared draw size wins over the
   // measured model-truth census; every other entity keeps census-first ordering, then the
   // declared target radius, then the raw authored place scale.
   const censusScale = modelTruthPlaceDrawScale(entity);

@@ -3,27 +3,14 @@
 //
 // Rules this module encodes so every effect obeys them by construction:
 //   - No sim import, no THREE, no gameState mutation. Effects READ state and render; that is all.
-//   - Deterministic: makeRng (mulberry32) is the ONLY randomness source. Math.random /
-//     performance.now / Date.now are forbidden across the effect layer (the check greps for them);
-//     rAF effects derive elapsed time EXCLUSIVELY from the rAF timestamp so renders are reproducible.
-//   - No idle rAF: createRafDriver holds at most one pending frame and stops itself the instant its
-//     bounded window ends (the shipPreviewMount / galaxyMap "start on show, cancel on hide" pattern).
-//   - Palette tokens only, no raw hex: resolveToken() reads CSS custom properties; there is not a
-//     single hex literal anywhere in this layer.
+//   - Deterministic: Math.random / performance.now / Date.now are forbidden across the effect layer
+//     (the check greps for them).
+//   - No frame loops: every effect here animates with CSS only, so a hidden screen costs nothing.
+//   - Palette tokens only, no raw hex: effects colour themselves through CSS custom properties.
 //   - Reduced motion: prefersReducedMotion() mirrors accessibility.js (html.sf-reduce-motion) with a
 //     matchMedia fallback and an explicit opts override.
 // Every helper reads globals LAZILY (never at module scope) so `import` never touches the DOM — that
 // is what makes the modules import-safe in Node (scripts/check-ui-effects.mjs proves it).
-// Frames come from the one UI frame clock (uiFrameClock.js, pumped by uiRoot.frame), not a private rAF.
-import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
-
-// The ONLY colour tokens an effect may resolve. Exported as data so the check can cross-reference
-// every getPropertyValue('--…') call against this allowlist (no off-palette hue can sneak in).
-export const EFFECT_TOKENS = Object.freeze([
-  '--accent', '--accent-2', '--accent-3', '--warn', '--danger', '--good',
-  '--ink', '--ink-dim', '--ink-mute',
-  '--sf-hostile', '--sf-friendly', '--sf-shield', '--sf-energy', '--sf-cargo',
-]);
 
 // Semantic "kind" → token. Effects that take a { kind } (ripple/beam/gauge/morph) map it here so a
 // caller says what a thing MEANS ('danger', 'trade') and the palette decides the colour.
@@ -42,24 +29,6 @@ export function tokenForKind(kind) {
 }
 
 /**
- * Resolve a CSS custom property to a concrete colour string for <canvas> fill/stroke.
- * Call this at an animation BOUNDARY (setActive(true) / reveal() / ping()), NOT per draw — then cache
- * the value on the instance. Reading it at the boundary picks up the live theme + colorblind var
- * overrides (accessibility.js swaps them) without a hot-loop getComputedStyle.
- * Returns a safe non-hex fallback ('transparent') when there is no DOM or the token is unset.
- */
-export function resolveToken(name, fallback) {
-  const fb = fallback || 'transparent';
-  if (typeof document === 'undefined' || !document.documentElement) return fb;
-  const g = (typeof window !== 'undefined' && window.getComputedStyle)
-    ? window.getComputedStyle(document.documentElement)
-    : null;
-  if (!g || !g.getPropertyValue) return fb;
-  const v = g.getPropertyValue(name);
-  return (v && v.trim()) || fb;
-}
-
-/**
  * True when vestibular motion should be suppressed. Order of truth:
  *   1. explicit opts.motionReduce (a caller passing state.settings.video.motionReduce)
  *   2. html.sf-reduce-motion (the blanket accessibility.js toggles — the canonical signal)
@@ -72,63 +41,6 @@ export function prefersReducedMotion(opts) {
     return true;
   }
   return false;
-}
-
-/**
- * Deterministic PRNG (mulberry32). The ONLY randomness in the effect layer — Math.random is banned so
- * a scanner sweep / glyph scramble renders identically for a given seed (and the check stays
- * deterministic). Seed from opts; a fixed default keeps unseeded effects reproducible too.
- * @param {number} seed
- * @returns {() => number} next() → float in [0, 1)
- */
-export function makeRng(seed) {
-  let a = (seed >>> 0) || 0x9e3779b9;
-  return function next() {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/**
- * A single-frame rAF driver that CANNOT idle.
- *   - holds at most one pending frame (schedule() no-ops while one is queued),
- *   - stops itself the instant tick(elapsedMs) returns false (the bounded window is done),
- *   - cancels cleanly on stop() / when there is no rAF at all.
- * `tick` receives elapsed ms measured from the FIRST frame's rAF timestamp — the sole time source, so
- * the check's fake clock makes every bounded window provably park.
- * @param {(elapsedMs:number)=>boolean} tick  return true to keep animating, false to park
- */
-export function createRafDriver(tick) {
-  let handle = 0;
-  let running = false;
-  let startTs = -1;
-
-  function frame(ts) {
-    handle = 0;
-    if (!running) return;
-    if (typeof ts !== 'number') ts = 0;
-    if (startTs < 0) startTs = ts;
-    const keepGoing = tick(ts - startTs);
-    if (keepGoing && running) schedule();
-    else { running = false; startTs = -1; }
-  }
-  function schedule() {
-    if (handle || typeof requestAnimationFrame === 'undefined') return;
-    handle = requestUiFrame(frame);
-  }
-  return {
-    start() { if (running) return; running = true; startTs = -1; schedule(); },
-    stop() {
-      running = false;
-      startTs = -1;
-      if (handle) cancelUiFrame(handle);
-      handle = 0;
-    },
-    get running() { return running; },
-  };
 }
 
 /**
@@ -154,5 +66,3 @@ export function svgEl(tag, attrs) {
   return el;
 }
 
-/** Clamp to [0,1]. */
-export function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }

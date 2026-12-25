@@ -2,8 +2,6 @@
  * Accessibility profile application — hot path mutates preallocated presentation.
  */
 
-const ALL_ROLES = ['core', 'inner', 'sheath', 'vapor', 'distortion'];
-
 /**
  * Precompile accessibility + quality data for a recipe (once at init).
  * @param {object} recipe
@@ -218,4 +216,3 @@ export function assertAccessibilityInvariants(recipe) {
   return { ok: failures.length === 0, failures };
 }
 
-export { ALL_ROLES };

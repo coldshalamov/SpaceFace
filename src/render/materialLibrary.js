@@ -240,10 +240,5 @@ export function resolve(role, pal = {}, extra) {
   return b(pal, extra);
 }
 
-// Diagnostics: how many unique materials the library has created (for the scorecard perf row).
-export function diagnostics() {
-  return { uniqueMaterials: _mat.size, roles: Object.keys(BUILDERS) };
-}
-
 // Test-only: clear the cache (keeps unit tests hermetic).
 export function _resetForTest() { _mat.clear(); }

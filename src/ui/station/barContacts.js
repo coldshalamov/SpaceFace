@@ -958,16 +958,6 @@ function missionOfferTitle(offer) {
   return (offer && (offer.title || prettyType(offer.type))) || 'Contract';
 }
 
-function missionOfferAvailable(ctx, missionId) {
-  const boards = ctx && ctx.state && ctx.state.missions && ctx.state.missions.boards;
-  if (!missionId || !boards) return false;
-  for (const board of Object.values(boards)) {
-    const slots = board && board.slots;
-    if (Array.isArray(slots) && slots.some((offer) => offer && offer.id === missionId)) return true;
-  }
-  return false;
-}
-
 function commodityName(id) {
   const c = COMMODITY_BY_ID.get(id);
   return c ? c.name : commodityDisplayName(id);

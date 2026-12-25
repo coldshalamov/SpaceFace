@@ -518,4 +518,3 @@ export function createKineticCatalystsRuntime() {
   return system;
 }
 
-export const kineticCatalysts = createKineticCatalystsRuntime();

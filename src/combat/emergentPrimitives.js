@@ -268,6 +268,3 @@ export function reducedMass(a, b) {
   return (ma * mb) / (ma + mb);
 }
 
-export function speedOf(vx, vz) {
-  return Math.hypot(numberOr(vx), numberOr(vz));
-}

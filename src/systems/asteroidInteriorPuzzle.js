@@ -11,7 +11,6 @@ import {
   BELT_ORBITAL_STRUCTURES,
   SITE_DIRECTIVE_BY_ID,
   SUBTERRANEAN_ANOMALIES,
-  SUBTERRANEAN_ANOMALY_BY_ID,
   SUBTERRANEAN_SYNERGY_RULES,
 } from '../data/beltEmpireData.js';
 import { contactProfile, machineCapability, oreContactRate } from './siteProduction.js';

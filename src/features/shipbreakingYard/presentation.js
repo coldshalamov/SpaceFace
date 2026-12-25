@@ -92,6 +92,3 @@ export function createShipbreakingYardPresentation({ deckProvider = getPromptDec
     destroy() { this.reset(); for (const off of this._subscriptions || []) off(); this._subscriptions = []; this._bus = null; this._state = null; },
   };
 }
-// Runtime fields are assigned through `this`, so createSimulation's prototype forks stay isolated.
-export const shipbreakingYardPresentation = createShipbreakingYardPresentation();
-export default shipbreakingYardPresentation;

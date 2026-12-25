@@ -12,13 +12,6 @@
 
 import { DP_MARKS } from './markPaths.js';
 
-/** Every mark name, as it appears on disk (mark-swarm, insignia-difficulty-3, ...). */
-export const DP_MARK_NAMES = Object.freeze(Object.keys(DP_MARKS).sort());
-
-export function hasDpMark(name) {
-  return Object.prototype.hasOwnProperty.call(DP_MARKS, String(name));
-}
-
 /**
  * Markup for one mark. Decorative by default; pass `label` to give it an accessible name.
  *
@@ -45,15 +38,3 @@ export function dpMark(name, { size = 'tile', lit = false, label = '', className
   return `<span class="${cls}"${style}><svg viewBox="${mark.box}" ${a11y}>${mark.body}</svg></span>`;
 }
 
-/**
- * Put a mark into an existing element, replacing whatever is there. For a surface that already has
- * its DOM and only wants the art.
- * @returns {boolean} whether a mark was placed
- */
-export function setDpMark(el, name, opts) {
-  if (!el) return false;
-  const html = dpMark(name, opts);
-  if (!html) return false;
-  el.innerHTML = html;
-  return true;
-}

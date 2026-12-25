@@ -175,18 +175,3 @@ export function selectMoments(input) {
   };
 }
 
-export function serializeSelection(selection) {
-  return JSON.stringify(selection);
-}
-
-export function restoreSelection(text) {
-  if (typeof text !== 'string' || !text) return null;
-  let value = null;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (!value || value.schema !== MOMENT_SELECTION_SCHEMA || !Array.isArray(value.ranked)) return null;
-  return value;
-}

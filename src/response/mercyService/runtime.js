@@ -243,17 +243,6 @@ export function beginIncident(rt, id, opts = {}) {
   return { ok: true, queued: false, uid, incidentId: id };
 }
 
-export function damagePlayer(rt, amount) {
-  rt.player.hull -= amount;
-  if (rt.player.hull <= 0) {
-    rt.player.hull = 0;
-    rt.player.alive = false;
-    rt.tether.attached = false;
-    rt.tether.targetId = null;
-  }
-  return rt.player;
-}
-
 function dropBodies(rt, inc) {
   for (let i = inc.bodyList.length - 1; i >= 0; i--) {
     const body = inc.bodyList[i];
@@ -383,10 +372,6 @@ export function report(rt) {
 function latestIncident(rt) {
   const ids = Object.keys(rt.incidents);
   return ids.length ? rt.incidents[ids[ids.length - 1]] : null;
-}
-
-function round(n) {
-  return Math.round(n * 1e6) / 1e6;
 }
 
 export function snapshotMercy(rt) {
