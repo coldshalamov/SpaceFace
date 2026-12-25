@@ -71,3 +71,45 @@ test('worker helpers stay local even in a UI module, and only the page has a wor
     'worker registry.map in src/ui/arbiter.js': 1,
   });
 });
+
+test('a simulation listener for a message only the page sends fails unless it is forwarded', () => {
+  const surface = forwarded => `export const MAIN_TO_SIM_BUS_EVENTS = new Set([${forwarded}]);\n`
+    + "export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([\n  'menu:pick',\n]);";
+  // What the worker loads decides who is in the simulation, not the folder.
+  const worker = names => names.map(name => `import '../systems/${name}.js';`).join(' ');
+  const sources = new Map([
+    ['src/runtime/laneSimulationService.js', worker(['old', 'voice', 'clock'])],
+    ['src/core/mainToSimEventSurface.js', surface('')],
+    ['src/ui/menu.js', "bus.emit('menu:pick'); bus.emit('menu:old'); bus.emit(`tray:${id}`);"],
+    ['src/systems/old.js', "bus.on('menu:old', pick);"],
+    // Bound to the worker above, so its sends do reach the simulation.
+    ['src/ui/arbiter.js', "bus.emit('voice:done');"],
+    ['src/systems/voice.js', "bus.on('voice:done', next);"],
+    // Not loaded by the worker, whatever the folder: the page hears the page.
+    ['src/core/pageOnly.js', "bus.on('menu:pick', show);"],
+    ['src/systems/pageHud.js', "bus.on('menu:old', show);"],
+    // Posted straight to the worker, past the forward list.
+    ['src/ui/port.js', "laneBusEmit('port:ask', {});"],
+    ['src/systems/clock.js', "bus.on('port:ask', answer);"],
+  ]);
+  const baseline = measure(sources);
+  assert.deepEqual(baseline.rows.deadConnections.counts, { 'page-only menu:old in src/systems/old.js': 1 });
+  const limits = { rows: { deadConnections: { kind: 'count', ...baseline.rows.deadConnections } } };
+  assert.equal(evaluateRatchets(measure(sources), limits).ok, true);
+
+  sources.set('src/runtime/laneSimulationService.js', worker(['old', 'voice', 'clock', 'menu']));
+  sources.set('src/systems/menu.js', "bus.on('menu:pick', pick); bus.on('tray:open', open); bus.on('shop:buy', buy);");
+  sources.set('src/ui/shop.js', "const A = { key: 'shop' }; bus.emit(def.key + ':buy', {});");
+  const result = evaluateRatchets(measure(sources), limits);
+  assert.equal(result.ok, false);
+  assert.match(result.failures.join('\n'), /page-only menu:pick in src\/systems\/menu\.js/);
+  assert.match(result.failures.join('\n'), /page-only tray:open in src\/systems\/menu\.js/);
+  assert.match(result.failures.join('\n'), /sent only by src\/ui\/menu\.js/);
+  assert.match(result.failures.join('\n'), /page-only shop:buy in src\/systems\/menu\.js/);
+
+  sources.set('src/core/mainToSimEventSurface.js', surface("\n  'menu:pick',\n  'tray:open',\n  'shop:buy',\n"));
+  assert.equal(evaluateRatchets(measure(sources), limits).ok, true);
+  sources.set('src/core/mainToSimEventSurface.js', surface(''));
+  sources.set('src/systems/voice.js', "bus.on('voice:done', next); bus.emit('menu:pick'); bus.emit('shop:buy'); bus.emit(`tray:${kind}`);");
+  assert.equal(evaluateRatchets(measure(sources), limits).ok, true);
+});

@@ -1380,6 +1380,7 @@
         "page helpers.voice in src/ui/marketNews.js": 1,
         "page helpers.voice in src/ui/sectorPostcard.js": 1,
         "page registry.renderer in src/ui/agentFeedback.js": 1,
+        "page-only render:canvas-replaced in src/core/inputCapture.js": 1,
         "worker helpers.beginLoadedGameTransition in src/save/saveSystem.js": 1,
         "worker helpers.despawnEntity in src/systems/factionPresence.js": 1,
         "worker helpers.despawnEntity in src/systems/plants/pl360RainCheck.js": 1,
@@ -3080,5 +3081,5 @@
       }
     }
   },
-  "changeReason": "mining.js and npcJobsRuntime.js grow on purpose: the claim cutter lays its beam on a seam and leaves a face that has been blown loose, so the opening ore run delivers."
+  "changeReason": "mining.js and npcJobsRuntime.js grow on purpose: the claim cutter lays its beam on a seam and leaves a face that has been blown loose, so the opening ore run delivers. The connection check now counts page-only messages; the one allowed today is a page listener in a file the worker also loads."
 }

@@ -505,7 +505,8 @@ export function deadConnections(sources, declarations) {
   const files = new Map();
   const imports = new Map();
   const dispatched = new Set();
-  const built = new Set();
+  const direct = new Set();
+  const built = new Map();
   for (const [file, source] of sources) {
     if (/^src\/(?:testing\/|sim\/runtime\/simRehearsal\.js)/.test(file)) continue;
     const src = source.replace(/\/\*[\s\S]*?\*\/|(?:^|\s)\/\/[^\n]*/gm, '');
@@ -527,14 +528,17 @@ export function deadConnections(sources, declarations) {
   follow('src/runtime/laneSimulationService.js');
   for (const [file, realm] of bindings) if (realm === 'worker') follow(file);
 
-  const sent = new Map(), heard = new Map(), reads = new Map(), prefixes = new Set();
+  const sent = new Map(), heard = new Map(), reads = new Map(), prefixes = new Map();
+  const realmOf = file => {
+    const page = /^src\/(?:ui|render|audio|presentation)\/|^src\/main\.js$/.test(file);
+    return bindings.get(file) || (!page && (worker.has(file) || /^src\/(?:systems|sim|ai|combat)\//.test(file)) ? 'worker' : 'page');
+  };
   function record(map, key, file) {
     if (!map.has(key)) map.set(key, new Set());
     map.get(key).add(file);
   }
   for (const [file, src] of files) {
-    const page = /^src\/(?:ui|render|audio|presentation)\/|^src\/main\.js$/.test(file);
-    const realm = bindings.get(file) || (!page && (worker.has(file) || /^src\/(?:systems|sim|ai|combat)\//.test(file)) ? 'worker' : 'page');
+    const realm = realmOf(file);
     for (const hit of scanner.scanFile(src, true, true)) {
       if (!(busReceiver(hit.recv) || /(^alias:|\._listen$)/.test(hit.recv))) continue;
       if (hit.kind !== 'literal' || !/^[\w:.*-]+$/.test(hit.type)) continue;
@@ -551,10 +555,11 @@ export function deadConnections(sources, declarations) {
     for (const [, type] of src.matchAll(/\b(?:safeEmit|emit|queue|laneBusEmit)\s*\(\s*(?:[\w$.]+\s*,\s*)?['"]([\w.-]+:[\w:.-]+)['"]/g)) {
       record(sent, type, file);
     }
-    for (const [, prefix] of src.matchAll(/\b(?:emit|queue)\s*\(\s*\x60([\w:.-]+:)\$\{[^}]+\}\x60/g)) prefixes.add(prefix);
+    for (const [, type] of src.matchAll(/\blaneBusEmit\s*\(\s*['"]([\w.-]+:[\w:.-]+)['"]/g)) direct.add(type);
+    for (const [, prefix] of src.matchAll(/\b(?:emit|queue)\s*\(\s*\x60([\w:.-]+:)\$\{[^}]+\}\x60/g)) record(prefixes, prefix, file);
     // `emit(def.key + ':resolved')` sends one name for each `key:` the same file declares.
     for (const [, suffix] of src.matchAll(/\bemit\s*\(\s*\w+\.key\s*\+\s*['"](:[\w.-]+)['"]/g)) {
-      for (const [, key] of src.matchAll(/\bkey\s*:\s*['"]([\w.-]+)['"]/g)) built.add(key + suffix);
+      for (const [, key] of src.matchAll(/\bkey\s*:\s*['"]([\w.-]+)['"]/g)) record(built, key + suffix, file);
     }
     // Tuple tables and loops feed a variable into bus.on.
     if (/\b(?:on|once)\s*\(\s*\w+\s*,/.test(src)) {
@@ -615,6 +620,23 @@ export function deadConnections(sources, declarations) {
     if (sent.has(type) || built.has(type) || prefixes.has(type.slice(0, type.lastIndexOf(':') + 1))) continue;
     const player = [...sites].some(f => /^src\/(?:ui|audio|data)\//.test(f));
     add('unsent ' + type, sites, player ? '3 missing cue or content' : '3 unreachable response');
+  }
+  // The simulation can run in a worker, where a page message arrives only if the
+  // generated forward list names it, or if it is posted with laneBusEmit. Both ends are
+  // judged by the worker's import walk, not by folder: some simulation-folder files run
+  // only on the page, and the worker loads some page-folder files.
+  const list = /MAIN_TO_SIM_BUS_EVENTS\s*=\s*new Set\(\[([^\]]*)\]/.exec(files.get('src/core/mainToSimEventSurface.js') || '');
+  const forwarded = new Set(Array.from((list?.[1] || '').matchAll(/['"]([^'"\n]+)['"]/g), hit => hit[1]));
+  for (const [type, sites] of heard) {
+    if (forwarded.has(type) || direct.has(type)) continue;
+    const senders = [...sent.get(type) || [], ...built.get(type) || [],
+      ...prefixes.get(type.slice(0, type.lastIndexOf(':') + 1)) || []];
+    if (!senders.length || !senders.every(file => /^src\/(?:ui|render|audio)\//.test(file) && !worker.has(file))) continue;
+    for (const file of sites) {
+      if (!/^src\/(?:core|systems|sim|ai|combat|world)\//.test(file) || !worker.has(file)) continue;
+      add('page-only ' + type, [file], '1 never reaches the worker (sent only by ' + [...new Set(senders)].sort().join(', ')
+        + '; not in the forward list, see eventSurfaceCensus.mjs --forward-set), heard');
+    }
   }
   return rows.sort((a, b) => a.loss.localeCompare(b.loss) || a.key.localeCompare(b.key) || a.files[0].localeCompare(b.files[0]));
 }
