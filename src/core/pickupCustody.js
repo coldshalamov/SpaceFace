@@ -146,6 +146,10 @@ export function pickupCustodyAllowsCollector(pickup, collector, playerId) {
   if (playerId != null && collector.id === playerId) return true;
   const ids = collectorIdentityIds(collector);
   if (custody.claimantId && ids.has(custody.claimantId)) return true;
+  // A spare pod the player explicitly dropped for a broken-down hull (PL-259/PL-355) may be
+  // contact-collected by that recipient even though player jettisons stamp ownerId = playerId.
+  const offeredFor = cleanId(pickup && pickup.data && pickup.data.plantsPl259OfferedFor);
+  if (offeredFor && ids.has(offeredFor)) return true;
   if (isOutlawPickupCollector(collector)) return true;
   // Spilled freight pods in distress cannot be contact-vacuumed by the carrier that lost them.
   if (pickup && pickup.data && pickup.data.spillNoticed === true) return false;
