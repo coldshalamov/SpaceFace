@@ -37,6 +37,8 @@ async function ordinaryProducer(ticks = 2) {
       // A longer run reaches fracture placement, which reads (and so normalizes) every solid body once.
       assert.deepEqual(ensurePhysicsBodySpec({ type: 'wreck', radius: G.radius, data: {},
         physicsBody: structuredClone(frame.physicsBody) }), canonical);
+      // Put the authoring back: a save written before that read still carries it, and it must load.
+      frame.physicsBody = orchardFrameBodySpec();
     }
     const saves = runtime.getSystem('save');
     const envelope = JSON.parse(JSON.stringify(saves.serialize('dormant-frame')));

@@ -200,7 +200,8 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
   const hitsOnEnemy = () => damage.filter((hit) => hit.targetId === enemy.id).length;
   const enemyBefore = hitsOnEnemy();
   let seen = enemyBefore;
-  for (let i = 0, landedInside = false; i < 1800 && !landedInside; i++) {
+  let landedInside = false;
+  for (let i = 0; i < 1800 && !landedInside; i++) {
     flyIn();
     if (hitsOnEnemy() > seen) {
       seen = hitsOnEnemy();
@@ -208,8 +209,7 @@ for (const [kind, name] of [['radiation', 'Sterile Burn'], ['arc', 'Storm Bubble
     }
   }
   state.input.actions.reelDelta = 0;
-  assert.ok(damage.filter((hit) => hit.targetId === enemy.id).length > enemyBefore,
-    'the pulse fires again with the friends inside');
+  assert.ok(landedInside, 'the pulse fires again while the pilot is inside');
   assert.equal(damage.filter((hit) => hit.targetId === player.id || hit.targetId === ally.id).length, friendsBefore,
     'the player and an ally standing inside the bubble take no combo dose');
   assert.ok(Math.hypot(player.pos.x - bell.pos.x, player.pos.z - bell.pos.z) < reachWu,

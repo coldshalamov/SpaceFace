@@ -127,8 +127,10 @@ test('X-02: the latch on the raider sends the wing away without a shot or a law 
   assert.equal(wing.data.ai.roe, 'hold_fire');
   assert.equal(wing.data.ai.activity.reason, 'onboarding_raid:withdrawn');
 
-  // The player holds position, so any distance the wing gains is the wing leaving.
-  const gap = () => Math.hypot(wing.pos.x - player.pos.x, wing.pos.z - player.pos.z);
+  // The pilot's ship coasts on after the latch, so measure from where it sat at the latch:
+  // any distance gained is then the wing's own flying.
+  const seat = { x: player.pos.x, z: player.pos.z };
+  const gap = () => Math.hypot(wing.pos.x - seat.x, wing.pos.z - seat.z);
   const gapAtLatch = gap();
   for (let i = 0; i < OBSERVE_TICKS && wing.alive !== false && state.entities.get(wing.id) === wing; i++) {
     runtime.runTicks(1, DT);

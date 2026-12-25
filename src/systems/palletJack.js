@@ -157,9 +157,9 @@ export const palletJack = {
       result: null, releasePending: null, receipts: [] };
     cargo.data.palletJackBodyId = targetCargoId; cargo.data.persistenceOwner = C.owner;
     cargo.data.palletJackCargoId = targetCargoId; cargo.data.homeSectorId = sectorId;
+    delete cargo.data.despawnAt; cargo.flags = { ...cargo.flags, persistent: true };
     // Kept moving while the thief wants it: a load parked far from the pilot keeps reporting the
     // speed it had, and the thief then steers for a load that is not where it says it is going.
-    delete cargo.data.despawnAt; cargo.flags = { ...cargo.flags, persistent: true };
     cargo.data.transitCritical = true;
     actor.data.palletJackBodyId = `${id}:actor`; actor.data.persistenceOwner = C.owner;
     actor.data.palletJackActorId = C.actorId; actor.data.homeSectorId = sectorId;
