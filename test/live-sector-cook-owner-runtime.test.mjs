@@ -32,7 +32,7 @@ import { syncRepresentativeCombatActors } from '../src/render/representativeComb
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { withSubjectUploadLease, collectStartupAdmissionResourcesSteps, collectUnresidentInstancedDrawablesSteps, captureGpuResidencyPass } from '../src/render/residencyManager.js';
+import { withSubjectUploadLease, collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps, captureGpuResidencyPass } from '../src/render/residencyManager.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { textureUploadLeased } from '../src/render/imageSourceDedupe.js';
 import { registerBankTexture, detachBankTexture, isBankTextureDetached } from '../src/render/textureBank.js';
@@ -52,7 +52,7 @@ import {
   createOpeningProducerCensus,
   createOpeningSubmissionPlan,
 } from '../src/render/openingSubmissionPlan.js';
-import { getLoadRequirement, getLoadSession, watchOpeningHandles } from '../src/core/loadSession.js';
+import { createLoadRequirement, getLoadRequirement, getLoadSession, watchOpeningHandles } from '../src/core/loadSession.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 globalThis.getLoadRequirement = getLoadRequirement;
@@ -1318,6 +1318,40 @@ test('actual restore entry stops old jump without publishing against the replace
 });
 
 
+// A real load holds one settled arrival requirement; the keep-GPU exit publishes against it.
+function holdArrivalRequirement(f) {
+  const contextEpoch = f.state.contextRestoreSeq = 0;
+  const requirement = createLoadRequirement(getLoadSession(f.state.render), {
+    arrival: 'ceres', contextEpoch, units: [{ id: 'sector:ceres' }],
+  });
+  requirement.completeUnit('sector:ceres', { contextEpoch });
+  requirement.freeze();
+}
+
+test('actual restore plus keep-GPU preserves replacement hold from old pipeline', async () => {
+  const f = fixture(), restore = realRestoreFixture(f), pending = deferred();
+  f.state.render.runArrivalMaterialization = (_sector, _epoch, receipt) => { f.owner._liveSectorCookGeneration++; if (receipt) receipt.generation = f.owner._liveSectorCookGeneration; return pending.promise; };
+  const pipeline = evaluate(pipelineCode, f.owner, f.values);
+  const restoring = restore.owner._restoreAsync({}, 'latest');
+  f.state.mode = 'loading';
+  f.owner._sessionLiveSectorCookedId = 'ceres';
+  holdArrivalRequirement(f);
+  f.values.POST_PROCESS_ROUTE = { BLOOM: 'bloom', GRAPH: 'graph' };
+  f.values.reattachResidentGpuMeshes = () => {};
+  f.values.prepareMobileOpeningFirstPicture = async () => ({ exactOpeningReceipt: null }); // the exact-picture census is the loading admission's own seam
+  getLoadSession(f.state).holds.firstFlightResidencyUntil = null;
+  getLoadSession(f.state.render).holds.sectorShellAdmissionSerial = 8;
+  assert.equal((await evaluate(preflightCode, f.owner, f.values)()).reason, 'session-recook-keep-gpu');
+  assert.equal(f.owner._liveSectorCookGeneration, 1);
+  pending.resolve({ skipped: true });
+  await pipeline;
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmission, true);
+  assert.equal(getLoadSession(f.state.render).holds.sectorShellAdmissionSerial, 8);
+  assert.equal(getLoadSession(f.state).holds.firstFlightResidencyUntil, null);
+  restore.boundary.resolve();
+  await restoring;
+});
+
 test('actual provider-triggered restore cannot be adopted by the pipeline finalizer', async () => {
   const f = fixture(), restore = realRestoreFixture(f);
   f.owner._simHelpers.sectorCookProviders = [() => restore.owner._openRestoreSession({}, 'latest', {})];
@@ -1694,7 +1728,7 @@ test('survival preflight prefix error keeps original error and performs current-
   assert.equal(f.state.render.liveSectorGpuAdmission, false);
 });
 
-function gpuFixture() {
+function gpuFixture(seams = {}) {
   const f = fixture();
   bindRendererOwnerMethods(f.owner);
   f.owner._selectPostRoute = () => 'test-route';
@@ -1739,12 +1773,96 @@ function gpuFixture() {
     warmOpeningShadowPipelines: f.values.warmOpeningShadowPipelines || (async () => {}),
     createOpeningSpecimenCohort: f.values.createOpeningSpecimenCohort || (() => ({ leaves: [], dispose() {} })),
     captureGpuPass: () => null,
+    ...seams,
   });
   return { ...f, gpu: evaluate(gpuCode, f.owner, f.values) };
 }
 
 
 
+
+// flightCook.js imports its upload, link and shadow-arming helpers itself, so these
+// drive it through the seams it still takes. The shadow warm is its last await
+// before it credits the sector.
+function liveCookFixture(shadowWarm = async () => {}) {
+  const disposed = [];
+  const f = gpuFixture({
+    warmOpeningShadowPipelines: shadowWarm,
+    createOpeningSpecimenCohort: () => ({ leaves: [], dispose() { disposed.push('specimens'); } }),
+  });
+  const shadowMap = { enabled: false }, light = { castShadow: false };
+  // One context object: the program link refuses to run across a context swap.
+  const gl = f.values.renderer.getContext();
+  Object.assign(f.values.renderer, {
+    info: { programs: [] }, properties: { get: () => ({}) }, shadowMap, getContext: () => gl,
+    // The appearance admission refuses a picture whose upload never ran.
+    initTexture() {}, render() {}, setRenderTarget() {}, getRenderTarget: () => null,
+  });
+  f.owner._shadowDepthEnabled = () => true;
+  f.owner._shadowDepthLight = () => light;
+  f.state.mode = 'loading';
+  const rests = () => f.marks.filter(mark => mark === 'rest-effects').length;
+  const cook = (options = {}) => f.gpu({ holdLeftoverFx: true, warmFirstFlightFx: true, skipBuffers: true, ...options });
+  return { ...f, disposed, shadowMap, light, rests, run: cook };
+}
+
+async function parkedCook(options) {
+  const entered = deferred(), release = deferred();
+  const f = liveCookFixture(() => { entered.resolve(); return release.promise; });
+  const run = f.run(options);
+  await Promise.race([entered.promise, run.then(() => assert.fail('the cook ended before its shadow warm'))]);
+  return { ...f, pending: run, release };
+}
+
+for (const mode of ['loading', 'flight']) {
+  test('admitted GPU cook completes in ' + mode + ' without minting a generation', async () => {
+    const f = liveCookFixture();
+    f.state.mode = mode;
+    assert.equal((await f.run()).skipped, false);
+    assert.equal(f.owner._liveSectorCookGeneration, 0);
+    assert.equal(f.rests(), 1, 'the warmed effects are put back to rest once');
+    assert.deepEqual(f.disposed, ['specimens']);
+    assert.equal(f.shadowMap.enabled || f.light.castShadow, false, 'the shadow map is put back');
+  });
+}
+
+test('a GPU cook its loading owner cancels mid-await leaves the replacement effects alone', async () => {
+  let active = true;
+  const f = await parkedCook({ isActive: () => active });
+  active = false; f.release.resolve();
+  assert.equal((await f.pending).reason, 'sector-superseded');
+  assert.equal(f.rests(), 0, 'cancelled work cannot rest a replacement effect owner');
+  assert.deepEqual(f.disposed, ['specimens']);
+});
+
+test('a GPU cook overtaken by a new sector enter leaves its effects alone', async () => {
+  const f = await parkedCook();
+  f.state.world.enterSerial = 8; f.release.resolve();
+  assert.equal((await f.pending).reason, 'sector-superseded');
+  assert.equal(f.rests(), 0);
+  assert.deepEqual(f.disposed, ['specimens']);
+});
+
+test('a failed GPU cook step keeps its own error and still cleans up', async () => {
+  const failure = new Error('shadow-warm-failure');
+  const f = liveCookFixture(async () => { throw failure; });
+  await assert.rejects(f.run(), error => error === failure);
+  assert.equal(f.rests(), 1, 'a failed launch must not leave the warm-up effects running');
+  assert.deepEqual(f.disposed, ['specimens']);
+  assert.equal(f.shadowMap.enabled || f.light.castShadow, false);
+});
+
+test('actual normal jump composed with actual GPU cook completes once', async () => {
+  const f = liveCookFixture();
+  f.state.mode = 'flight';
+  f.state.render.cookLiveSceneGpu = f.gpu;
+  const result = await flush(f.cook({ id: 'ceres' }, 7), f.frames);
+  assert.equal(result.skipped, false);
+  assert.equal(f.owner._liveSectorCookGeneration, 1);
+  assert.deepEqual(f.disposed, ['specimens'], 'the jump ran the GPU cook once');
+  // A jump holds the leftover effects cold, so there is nothing to put back to rest.
+  assert.deepEqual(f.marks.filter(mark => !mark.startsWith('restore-')), ['hold', 'freeze', 'release']);
+});
 
 test('actual GPU non-admitted early-out remains unchanged', async () => {
   const f = gpuFixture();
@@ -1848,6 +1966,75 @@ test('keep-GPU drain cancellation skips replacement ledger and route work', asyn
   assert.deepEqual(steps, ['live.sessionRecook']);
 });
 
+
+test('keep-GPU rehearsal skips a resident census and rescans geometry only after texture refill', async () => {
+  for (const pending of [null, 'geometry', 'texture']) {
+    const calls = [];
+    const f = fixture();
+    const scene = new THREE.Scene();
+    const texture = new THREE.Texture();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map: texture }));
+    scene.add(mesh);
+    f.state.mode = 'loading';
+    f.owner._sessionLiveSectorCookedId = 'ceres';
+    holdArrivalRequirement(f);
+    f.owner._renderGraph = { sceneTarget: {} };
+    f.owner.scene = scene;
+    f.owner.cam = { obj: {} };
+    f.values.reattachResidentGpuMeshes = () => {};
+    f.values.POST_PROCESS_ROUTE = { BLOOM: 'bloom', GRAPH: 'graph' };
+    f.values.admissionPaceYield = async () => {};
+    f.values.console.warn = (_message, error) => assert.fail(error);
+    f.values.presentedDetachDrawsArmed = renderer => {
+      assert.equal(renderer, f.values.renderer);
+      return pending !== null;
+    };
+    f.values.collectStartupAdmissionResourcesSteps = root => {
+      calls.push('census');
+      return collectStartupAdmissionResourcesSteps(root);
+    };
+    f.values.detachedTextureUploadPending = candidate => pending === 'texture' && candidate === texture;
+    f.values.detachedGeometryUploadPending = geometry => pending === 'geometry' && geometry === mesh.geometry;
+    f.values.rehydrateDetachedTextures = async textures => {
+      assert.deepEqual(textures, [texture]);
+      const previous = mesh.geometry;
+      mesh.geometry = new THREE.SphereGeometry();
+      previous.dispose();
+      calls.push('texture-refill');
+    };
+    f.values.reattachDetachedSubjectGeometries = async root => {
+      assert.deepEqual(collectStartupGeometries(root), [mesh.geometry]);
+      calls.push('geometry-rescan');
+    };
+    f.values.rehydrateDetachedGeometries = async geometries => {
+      assert.deepEqual(geometries, [mesh.geometry]);
+      calls.push('geometry-refill');
+    };
+    f.values.assertPackageGeometryRefillReady = () => {};
+    f.values.prepareMobileOpeningFirstPicture = async () => ({ exactOpeningReceipt: null }); // the exact-picture census is the loading admission's own seam
+    f.values.rehearseScene = (rendererArg, target, sceneArg, cameraArg) => {
+      try { rendererArg.setRenderTarget(target); rendererArg.render(sceneArg, cameraArg); }
+      finally { rendererArg.setRenderTarget(null); }
+    };
+    f.values.renderer.setRenderTarget = () => {};
+    f.values.renderer.getRenderTarget = () => null;
+    f.values.renderer.render = () => calls.push('rehearsal');
+    f.values.renderer.getContext = () => ({ finish: () => calls.push('finish') });
+    try {
+      const receipt = await evaluate(preflightCode, f.owner, f.values)();
+      assert.equal(receipt.reason, 'session-recook-keep-gpu');
+      const payloadWork = pending === 'texture' ? ['census', 'texture-refill', 'geometry-rescan']
+        : pending === 'geometry' ? ['census', 'geometry-refill'] : [];
+      // a0a443f9a6 (PLAY-FRAME): rehearsal renders to the graph target via
+      // rehearseScene and no longer finishes the GL context afterwards.
+      assert.deepEqual(calls, [...payloadWork, 'rehearsal']);
+    } finally {
+      texture.dispose();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  }
+});
 
 test('preflight pending-admission completion cannot invoke replacement providers or stamp its composition', async () => {
   // The pending-admission drain left the preflight path in c58638d0bc (it now
