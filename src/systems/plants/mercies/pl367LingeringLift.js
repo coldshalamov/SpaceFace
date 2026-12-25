@@ -106,6 +106,8 @@ export function liftCarSpec(pos, carvedBy = null) {
     mass: 1e6,
     hull: 20,
     hullMax: 20,
+    collides: false,
+    physicsBody: false,
     flags: { persistent: true },
     data: {
       parentType: 'story_prop',

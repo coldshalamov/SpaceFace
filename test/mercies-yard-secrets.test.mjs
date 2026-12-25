@@ -1031,6 +1031,8 @@ test('PL-367 positive: ride to the long view; leave the gift and the next hull t
   advance(plant, state, 1);
   const car = helpers.spawned.find((e) => e.data.plantsPl367Car);
   assert.ok(car, 'the car is a real prop');
+  assert.equal(car.collides, false, 'ships can fly onto the lift pad');
+  assert.equal(car.physicsBody, false, 'lift car opts out of Rapier solid contact');
   assert.deepEqual({ x: car.pos.x, z: car.pos.z }, { x: dock.x, z: dock.z }, 'docked at the bottom');
 
   // Ride: hold station inside the car.
