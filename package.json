@@ -8,7 +8,7 @@
     "node": ">=22.13.0 <25"
   },
   "scripts": {
-    "lint": "eslint src electron server.js",
+    "lint": "eslint src electron server.js && node scripts/check-helper-copies.mjs",
     "test": "node scripts/test-kit/own-tree.mjs --focused",
     "flight": "node scripts/compare-flight.mjs",
     "fight": "node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=swarm12 --warm=300 --steps=520 --crowd=0 --hash",

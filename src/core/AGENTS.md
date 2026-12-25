@@ -33,3 +33,4 @@ and shared low-level contracts. See `docs/systems/architecture-guard.md`, `docs/
 - `src/core/periodicClock.js` bounds due work per invocation without discarding valid accumulated time. Imported impossible clocks are repaired separately from runtime-corruption rejection; carried backlog is never replaced with a blanket elapsed-time clamp. Focused tests: `test/numeric-update-liveness.test.mjs` and `test/calendar-elapsed-time.test.mjs`.
 
 - Contact numerical recovery checks solver-only changes against pre-solve counterpart motion and repairs position as well as velocity; queued impulses and legitimate momentum remain in the trusted prediction. Focused tests: `test/sg02-contact-sanity-recovery.test.mjs` and `test/sg02-player-contact-give.test.mjs`.
+- Shared math and small helpers have one home each (`src/core/math.js` and the list in `scripts/check-helper-copies.mjs`). Import them; `npm run lint` fails on a copy.

@@ -6,7 +6,7 @@
 // anything: the writer never waits on a reader, a slow reader just sees later ticks. That is the
 // property the owner's freeze bug lacked (replies piling up behind an ACK window).
 //
-// This module never touches the DOM or Three.js and imports nothing; both realms load it.
+// This module never touches the DOM or Three.js; both realms load it, so it imports only pure helpers.
 //
 // Layout (one SharedArrayBuffer; `shared: false` mints a plain ArrayBuffer for an in-page sim):
 //   Int32 header [magic, version, capacity, slotCount=8, seq, sealedPublish, epoch, rowsOverflowed,
@@ -41,6 +41,8 @@
 //
 // The live pose roster follows journal order. An incomplete slot is never evidence
 // of death. Unjournaled fixtures retain the insertion order of state.entities.
+
+import { clamp01, finite } from './math.js';
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
 export const RENDER_TABLE_VERSION = 11;
@@ -337,8 +339,6 @@ function bindTable(descriptorOrBuffer) {
   };
 }
 
-const finiteOr = (value, fallback = 0) => (Number.isFinite(value) ? value : fallback);
-
 /** Cloak state exactly as systems/cloak.js cloakRuntimeFor + `active` reads it (no import: both realms). */
 function defaultIsCloaked(state, e) {
   const runtime = e.id === state.playerId
@@ -510,28 +510,28 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.GENERATION] = generation;
     rows[o + RENDER_ROW.OCCUPANT] = Number.isSafeInteger(occupantGeneration) ? occupantGeneration : 0;
     rows[o + RENDER_ROW.FLAGS] = flags;
-    rows[o + RENDER_ROW.X] = pos ? finiteOr(pos.x) : 0;
-    rows[o + RENDER_ROW.Y] = pos ? finiteOr(pos.y) : 0;
-    rows[o + RENDER_ROW.Z] = pos ? finiteOr(pos.z) : 0;
+    rows[o + RENDER_ROW.X] = pos ? finite(pos.x) : 0;
+    rows[o + RENDER_ROW.Y] = pos ? finite(pos.y) : 0;
+    rows[o + RENDER_ROW.Z] = pos ? finite(pos.z) : 0;
     // Same convention as the pose table (v6): the full attitude only for a free body, zeros for a
     // body that only yaws in the plane (its yaw is ROT, its lean BANK/PITCH).
     if (free) {
-      rows[o + RENDER_ROW.QX] = finiteOr(quat.x);
-      rows[o + RENDER_ROW.QY] = finiteOr(quat.y);
-      rows[o + RENDER_ROW.QZ] = finiteOr(quat.z);
-      rows[o + RENDER_ROW.QW] = finiteOr(quat.w);
+      rows[o + RENDER_ROW.QX] = finite(quat.x);
+      rows[o + RENDER_ROW.QY] = finite(quat.y);
+      rows[o + RENDER_ROW.QZ] = finite(quat.z);
+      rows[o + RENDER_ROW.QW] = finite(quat.w);
     } else {
       rows[o + RENDER_ROW.QX] = 0; rows[o + RENDER_ROW.QY] = 0; rows[o + RENDER_ROW.QZ] = 0; rows[o + RENDER_ROW.QW] = 0;
     }
-    rows[o + RENDER_ROW.ROT] = finiteOr(e.rot);
-    rows[o + RENDER_ROW.BANK] = finiteOr(e.bank);
-    rows[o + RENDER_ROW.PITCH] = finiteOr(e.pitch);
+    rows[o + RENDER_ROW.ROT] = finite(e.rot);
+    rows[o + RENDER_ROW.BANK] = finite(e.bank);
+    rows[o + RENDER_ROW.PITCH] = finite(e.pitch);
     rows[o + RENDER_ROW.SCALE] = Number.isFinite(scale) && scale > 0 ? scale : 1;
-    rows[o + RENDER_ROW.VX] = vel ? finiteOr(vel.x) : 0;
-    rows[o + RENDER_ROW.VZ] = vel ? finiteOr(vel.z) : 0;
-    rows[o + RENDER_ROW.ANG] = finiteOr(e.angVel);
-    rows[o + RENDER_ROW.HULL] = hullMax > 0 ? clamp01(finiteOr(hull) / hullMax) : 1;
-    rows[o + RENDER_ROW.SHIELD] = shieldMax > 0 ? clamp01(finiteOr(shield) / shieldMax) : 0;
+    rows[o + RENDER_ROW.VX] = vel ? finite(vel.x) : 0;
+    rows[o + RENDER_ROW.VZ] = vel ? finite(vel.z) : 0;
+    rows[o + RENDER_ROW.ANG] = finite(e.angVel);
+    rows[o + RENDER_ROW.HULL] = hullMax > 0 ? clamp01(finite(hull) / hullMax) : 1;
+    rows[o + RENDER_ROW.SHIELD] = shieldMax > 0 ? clamp01(finite(shield) / shieldMax) : 0;
     // Drive state from the reads the renderer already makes (vfx _engineDriveFor / _actuatorsFor):
     // kernel throttle telemetry, the boosting flag, and the applied reverse actuator.
     // Kernel-flown craft carry no throttle on their frame; their slewed command rides
@@ -541,31 +541,31 @@ export function createRenderTableWriter(descriptor, options = {}) {
     const cmd = Number.isFinite(frame?.throttle) ? frame.throttle
       : Number.isFinite(frame?.commandedThrottle) ? frame.commandedThrottle
       : e.data?.propulsionRuntime?.cmdThrottle;
-    const throttle = finiteOr(cmd);
+    const throttle = finite(cmd);
     rows[o + RENDER_ROW.THROTTLE] = throttle < 0 ? 0 : (throttle > 1.15 ? 1.15 : throttle);
     rows[o + RENDER_ROW.BOOST] = bodyFlags?.boosting ? 1 : 0;
     rows[o + RENDER_ROW.REVERSE] = reverseActuator(state, e, frame);
-    rows[o + RENDER_ROW.TEAM] = finiteOr(team);
+    rows[o + RENDER_ROW.TEAM] = finite(team);
     rows[o + RENDER_ROW.ARCHETYPE] = archetype;
-    rows[o + RENDER_ROW.VY] = finiteOr(vel?.y);
-    rows[o + RENDER_ROW.HULL_VALUE] = finiteOr(hull);
-    rows[o + RENDER_ROW.HULL_MAX] = finiteOr(hullMax);
-    rows[o + RENDER_ROW.SHIELD_VALUE] = finiteOr(shield);
-    rows[o + RENDER_ROW.SHIELD_MAX] = finiteOr(shieldMax);
-    rows[o + RENDER_ROW.RADIUS] = finiteOr(radius);
+    rows[o + RENDER_ROW.VY] = finite(vel?.y);
+    rows[o + RENDER_ROW.HULL_VALUE] = finite(hull);
+    rows[o + RENDER_ROW.HULL_MAX] = finite(hullMax);
+    rows[o + RENDER_ROW.SHIELD_VALUE] = finite(shield);
+    rows[o + RENDER_ROW.SHIELD_MAX] = finite(shieldMax);
+    rows[o + RENDER_ROW.RADIUS] = finite(radius);
     rows[o + RENDER_ROW.VISUAL_KEY] = 0;
-    rows[o + RENDER_ROW.CAP] = finiteOr(cap);
-    rows[o + RENDER_ROW.CAP_MAX] = finiteOr(capMax);
-    rows[o + RENDER_ROW.FUEL] = finiteOr(fuel);
-    rows[o + RENDER_ROW.FUEL_MAX] = finiteOr(fuelMax);
-    rows[o + RENDER_ROW.HEAT] = finiteOr(heat);
-    rows[o + RENDER_ROW.HEAT_MAX] = finiteOr(heatMax);
-    rows[o + RENDER_ROW.MASS] = finiteOr(mass);
-    rows[o + RENDER_ROW.TTL] = finiteOr(ttl);
-    rows[o + RENDER_ROW.BOOST_ENERGY] = finiteOr(energy);
-    rows[o + RENDER_ROW.BOOST_MAX] = finiteOr(maxBoost);
+    rows[o + RENDER_ROW.CAP] = finite(cap);
+    rows[o + RENDER_ROW.CAP_MAX] = finite(capMax);
+    rows[o + RENDER_ROW.FUEL] = finite(fuel);
+    rows[o + RENDER_ROW.FUEL_MAX] = finite(fuelMax);
+    rows[o + RENDER_ROW.HEAT] = finite(heat);
+    rows[o + RENDER_ROW.HEAT_MAX] = finite(heatMax);
+    rows[o + RENDER_ROW.MASS] = finite(mass);
+    rows[o + RENDER_ROW.TTL] = finite(ttl);
+    rows[o + RENDER_ROW.BOOST_ENERGY] = finite(energy);
+    rows[o + RENDER_ROW.BOOST_MAX] = finite(maxBoost);
     const nativeMass = physicsBody?.mass;
-    rows[o + RENDER_ROW.BODY_MASS] = nativeMass > 0 && nativeMass !== mass ? finiteOr(nativeMass) : 0;
+    rows[o + RENDER_ROW.BODY_MASS] = nativeMass > 0 && nativeMass !== mass ? finite(nativeMass) : 0;
     const remote = options.vitals?.remoteThrottle(e, state);
     rows[o + RENDER_ROW.REMOTE_THROTTLE] = remote ?? -1;
     rows[o + RENDER_ROW.VITALS] =
@@ -604,7 +604,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
   let staging = false;
   function writeTick(state, tick, simTime, deadlineMs, journal = null, clock = null, restore = null, combat = null) {
     if (!state) return 0;
-    const tickN = finiteOr(tick, finiteOr(state.tick));
+    const tickN = finite(tick, finite(state.tick));
     if (epochPending || (lastTick !== null && tickN < lastTick)) { bumpEpoch(); epochPending = false; }
     const seq = Atomics.load(header, H_SEQ);
     const publish = (((seq >>> 0) >>> 1) + 1) & PUBLISH_MASK;
@@ -668,9 +668,9 @@ export function createRenderTableWriter(descriptor, options = {}) {
       // A sealed restore picture is exempt: it names the player first by design.
       heldTick = !restore && (dropped > 0 || groupOverflow);
       slots[base + S_TICK] = tickN;
-      slots[base + S_SIM_TIME] = finiteOr(simTime, finiteOr(state.simTime));
-      slots[base + S_DEADLINE_MS] = finiteOr(deadlineMs);
-      slots[base + S_RATE] = finiteOr(clock?.rate, 1);
+      slots[base + S_SIM_TIME] = finite(simTime, finite(state.simTime));
+      slots[base + S_DEADLINE_MS] = finite(deadlineMs);
+      slots[base + S_RATE] = finite(clock?.rate, 1);
       slots[base + S_ROW_COUNT] = count;
       slots[base + S_EPOCH] = epoch;
       slots[base + S_MEMBERSHIP] = membership;
@@ -697,7 +697,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
         const key = RENDER_PLAYER_FIELDS[k];
         const value = key === 'boostEnergy' ? player?.boost?.energy
           : key === 'boostMax' ? player?.boost?.max : player?.[key];
-        slots[base + S_PLAYER_BASE + k] = finiteOr(value, NaN);
+        slots[base + S_PLAYER_BASE + k] = finite(value, NaN);
       }
       slots[base + S_COMBAT] = 0;
       if (publishActors) {
@@ -789,8 +789,6 @@ export function createRenderTableWriter(descriptor, options = {}) {
 
 const EMPTY_ROWS = new Float64Array(0);
 
-function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
-
 /** True when any writer has started or published a tick on this table. */
 function tableWasWritten(header, slots, slotCount, stride) {
   if (Atomics.load(header, H_SEQ) !== 0) return true;
@@ -812,8 +810,8 @@ function reverseActuator(state, e, frame) {
   if (act && Number.isFinite(act.reverse)) return act.reverse > 0 ? act.reverse : 0;
   const acc = frame.acceleration;
   if (!acc) return 0;
-  const rot = finiteOr(e.rot);
-  const forward = finiteOr(acc.x) * Math.cos(rot) + finiteOr(acc.z) * Math.sin(rot);
+  const rot = finite(e.rot);
+  const forward = finite(acc.x) * Math.cos(rot) + finite(acc.z) * Math.sin(rot);
   return forward < 0 ? -forward : 0;
 }
 

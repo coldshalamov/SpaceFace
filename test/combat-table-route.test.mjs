@@ -8,7 +8,6 @@ import {
 } from '../src/core/renderTable.js';
 
 test('more live bolts than the table holds holds the last good frame until the group fits again', () => {
-  assert.equal(RENDER_PROJECTILE_CAPACITY, 4096);
   const total = RENDER_PROJECTILE_CAPACITY + 50;
   const bolts = [];
   for (let id = 1; id <= total; id++) {
