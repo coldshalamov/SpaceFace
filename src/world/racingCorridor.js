@@ -363,6 +363,11 @@ function nativeRacingStatics(sector, plan) {
     && Number.isFinite(APERTURE_PLUG.radius)) {
     marks.push({ pos: APERTURE_PLUG.pos, radius: APERTURE_PLUG.radius });
   }
+  // Gates are spawned after the fields, so a banked rock would otherwise land in a ring.
+  for (const gate of sector.gates || []) {
+    if (!gate || !finitePoint(gate.pos)) continue;
+    marks.push({ pos: { x: gate.pos.x + plan.origin.x, z: gate.pos.z + plan.origin.z }, radius: 70 });
+  }
   for (const oneOff of WORLD_ONE_OFFS) {
     if (!oneOff || oneOff.sectorId !== sector.id || !oneOff.physicalBody) continue;
     const anchor = oneOff.anchor;
