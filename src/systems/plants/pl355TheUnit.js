@@ -20,7 +20,7 @@ import * as encounter from '../plantSupport.js';
 import { finite } from '../plantSupport.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 import { plantRoomBodies } from '../plantEntityViews.js';
-import { isBrokenDown } from './pl259SpareAndShare.js';
+import { isBrokenDown, PL_259_OFFER_STAMP } from './pl259SpareAndShare.js';
 
 export const PLANTS_UNIT_EVENT = 'plants:pl355:unit';
 export const PLANTS_UNIT_PASSED_EVENT = 'plants:pl355:passed';
@@ -207,7 +207,7 @@ export function createPl355TheUnit() {
       let pod = null;
       let podD = UNIT_TUNING.giftRangeWu;
       for (const e of plantRoomBodies(s)) {
-        if (e && e.alive !== false && e.id !== s.playerId && isBrokenDown(e) && e.pos) {
+        if (e && e.alive !== false && e.id !== s.playerId && isBrokenDown(e, s) && e.pos) {
           const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
           if (d <= needyD) { needyD = d; needy = e; }
         }
@@ -219,6 +219,8 @@ export function createPl355TheUnit() {
       }
       if (!needy) return;
       if (!pod) return;
+      pod.data = pod.data || {};
+      if (pod.data[PL_259_OFFER_STAMP] == null) pod.data[PL_259_OFFER_STAMP] = needy.id;
       while (this._offers.size >= UNIT_TUNING.memoryCap) this._offers.delete(this._offers.keys().next().value);
       this._offers.set(pod.id, needy.id);
     },
@@ -232,7 +234,7 @@ export function createPl355TheUnit() {
       while (this._served.size >= UNIT_TUNING.memoryCap) this._served.delete(this._served.values().next().value);
       this._served.add(p.pickupId);
       const collector = s.entities && s.entities.get ? s.entities.get(p.collectorId) : null;
-      if (p.collectorId !== s.playerId && isBrokenDown(collector)) {
+      if (p.collectorId !== s.playerId && isBrokenDown(collector, s)) {
         // The spare reached a broken-down hull — that is the deed, whoever it was.
         this._deed(this._sector(), 'gift', forHullId);
       }

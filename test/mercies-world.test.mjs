@@ -1022,6 +1022,26 @@ test('PL-355 the unit: three strangers helped in one sector, the callsign is a m
   assert.ok(eventsOf(rec, PLANTS_UNIT_EVENT, 'became').length === 1);
 });
 
+test('PL-355 live disabled shapes credit gift deeds and clear pickup custody for the recipient', () => {
+  const { state, rec, bus, player } = boot(pl355TheUnit);
+  player.data.callsign = 'TIN SWALLOW';
+  const deadweight = makeNpc(state, 'dw_u1', { x: 80, z: 0 }, { disabled: true, data: { trafficRole: 'hauler', driveDead: true } });
+  const plantDisabled = makeNpc(state, 'rd_u2', { x: 110, z: 0 }, { data: { trafficRole: 'hauler', plants: { pl256: { disabled: true } } } });
+  const driveDown = makeNpc(state, 'cb_u3', { x: 140, z: 0 }, { data: { trafficRole: 'hauler' } });
+  state.combat = { entities: { cb_u3: { capabilities: { drive: false } } } };
+
+  for (const [idx, recipient] of [deadweight, plantDisabled, driveDown].entries()) {
+    // Move the recipient closest so the one-pass scan offers this pod to it.
+    recipient.pos.x = 25;
+    const pod = makePod(state, { x: 10 + idx, z: 0 }, state.playerId);
+    bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 1 });
+    assert.equal(pickupCustodyAllowsCollector(pod, recipient, state.playerId), true, `custody allows ${recipient.id}`);
+    bus.emit('pickup:collected', { pickupId: pod.id, collectorId: recipient.id });
+    recipient.pos.x = 500;
+  }
+  assert.equal(eventsOf(rec, PLANTS_UNIT_EVENT, 'became').length, 1, 'three live disabled gifts earn the unit');
+});
+
 test('PL-355 wrong choice: price the unit — the measure changes hands within the week', () => {
   const { state, rec, bus, player } = boot(pl355TheUnit, { player: { hull: 100 }, playerVel: { x: 60, z: 0 } });
   player.data.callsign = 'TIN SWALLOW';
