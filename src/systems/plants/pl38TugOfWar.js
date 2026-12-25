@@ -84,7 +84,8 @@ export const pl38TugOfWar = {
     }
 
     const crate = this._crateId != null && state.entities.get(this._crateId);
-    if (!crate || crate.alive === false || !crate.pos) return;
+    // Ids are recycled: after a jump the held one can name any body.
+    if (!crate || crate.alive === false || !crate.pos || !crate.data?.pl38Crate) return;
 
     // Deadlock: the crate barely moves while only the pirates pull. Once the player's third
     // rope is on it, the pull is real and the deadlock breaks.
@@ -134,17 +135,23 @@ export const pl38TugOfWar = {
     const s = this.state;
     if (!s || this._ropeCut || this._crateId == null) return;
     const crate = s.entities && s.entities.get(this._crateId);
-    if (!crate) return;
+    if (!crate?.data?.pl38Crate) return;
     this._ropeCut = true;
     crate.data.ropeCut = true;
     if (this.bus) this.bus.emit(PL38_ROPE_CUT_EVENT, { crateId: this._crateId, t: now });
   },
 
+  // A held id still means the scene's own body: empty (just destroyed), or stamped by this plant.
+  _ours(id) {
+    if (id !== this._crateId && !this._pirateIds.includes(id)) return false;
+    const e = this.state?.entities?.get(id);
+    return !e || !!(e.data?.pl38Crate || e.data?.pl38Pirate);
+  },
+
   _onCut(p) {
     const s = this.state;
     if (!s || !p || this._ropeCut || this._crateId == null) return;
-    const matches = (id) => id != null && (id === this._crateId || this._pirateIds.includes(id));
-    if (!matches(p.targetId) && !matches(p.ownerId) && !matches(p.actorId)) return;
+    if (!this._ours(p.targetId) && !this._ours(p.ownerId) && !this._ours(p.actorId)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._cutRope(now);
   },
@@ -159,8 +166,7 @@ export const pl38TugOfWar = {
     const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL38_TUNING.cutMinClosingWuS) return;
     if (String(aId) !== String(s.playerId) && String(bId) !== String(s.playerId)) return;
-    const pirateHit = this._pirateIds.includes(aId) || this._pirateIds.includes(bId) || aId === this._crateId || bId === this._crateId;
-    if (!pirateHit) return;
+    if (!this._ours(aId) && !this._ours(bId)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._cutRope(now);
   },

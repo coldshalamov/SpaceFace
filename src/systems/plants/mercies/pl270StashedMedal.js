@@ -67,7 +67,8 @@ export function medalSpec(pos, sold = false) {
     hull: 1,
     hullMax: 1,
     collides: false,
-    physicsBody: false,
+    // Ghost body: no hull contact in the way of the scoop, and the Rope can still take it.
+    physicsBody: { mass: 4, material: 'massline_sensor' },
     flags: { persistent: true },
     data: {
       parentType: 'story_prop',

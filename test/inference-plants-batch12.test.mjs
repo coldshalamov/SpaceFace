@@ -174,6 +174,29 @@ test('PL-38: cut the rope free; or third rope hauled 200 WU pays custody', () =>
   h2.inst.destroy();
 });
 
+test('PL-38: after a jump a recycled id is not the contested crate', () => {
+  const h = boot(pl38TugOfWar, 'sector_io_reach');
+  h.player.pos.x = T38.anchor.x + 100; h.player.pos.z = T38.anchor.z;
+  tick(h.inst, h.state, 0.2);
+  const crate = h.state.entityList.find((e) => e.data.pl38Crate);
+  const pirate = h.state.entityList.find((e) => e.data.pl38Pirate);
+  // The scene's bodies went with the sector; other bodies now hold their numbers.
+  crate.data = {};
+  pirate.data = {};
+  crate.vel = { x: 40, z: 0 };
+  const x = crate.pos.x;
+  latch(h.state, crate.id);
+  tick(h.inst, h.state, 0.2);
+  h.player.pos.x = crate.pos.x + 300;
+  tick(h.inst, h.state, 3);
+  h.bus.emit('tether:cut', { targetId: pirate.id, ownerId: 1 });
+  assert.equal(crate.pos.x, x, 'a stranger is not dragged');
+  assert.equal(h.bus.find(PL38_THIRD_ROPE_EVENT).length, 0);
+  assert.equal(h.bus.find('economy:grantCredits').length, 0, 'no payout for roping a stranger');
+  assert.equal(h.bus.find(PL38_ROPE_CUT_EVENT).length, 0);
+  h.inst.destroy();
+});
+
 // ─── PL-39 ───
 test('PL-39: the toss, then keep / hand over / return to sender', () => {
   // Return to sender.

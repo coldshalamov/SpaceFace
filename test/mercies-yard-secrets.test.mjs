@@ -16,6 +16,9 @@ import { pl371LaneTithe, PL_371_TITHE_EVENT, PL_371_BILLED_EVENT, PL_371_QUIET_E
 import { pl372WreckersCourtesy, PL_372_RECOVERY_EVENT, PL_372_COURTESY_EVENT, PL_372_BROKEN_EVENT, WRECKERS_COURTESY_TUNING, recoveryShipSpec, raidVerdictFor } from '../src/systems/plants/mercies/pl372WreckersCourtesy.js';
 import { pl373HearthLamp, PL_373_WARMED_EVENT, PL_373_FLOODLIT_EVENT, HEARTH_LAMP_TUNING, isLitHearthLamp, isCallerVisitor } from '../src/systems/plants/mercies/pl373HearthLamp.js';
 import { pl269KindnessLocker, PL_269_TAKE_EVENT, PL_269_STRIPPED_EVENT, PL_269_RESTOCKED_EVENT, KINDNESS_LOCKER_TUNING, derelictPositions, lockerItemFor, derelictSpec, lockerSpec } from '../src/systems/plants/mercies/pl269KindnessLocker.js';
+import { isAttachable } from '../src/systems/tetherAcquisition.js';
+import { resolvePhysicsBodySpec, shouldSyncPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
+import { contactMaterialFor } from '../src/core/physics/contactResponse.js';
 import { pl270StashedMedal, PL_270_CARRIED_EVENT, PL_270_LUCK_EVENT, PL_270_SOLD_EVENT, STASHED_MEDAL_TUNING, medalBerthPos, medalSpec, stationInSellRing, PL_270_MEDAL_NOTE } from '../src/systems/plants/mercies/pl270StashedMedal.js';
 import { pl271MapInTheLid, PL_271_FOUND_EVENT, PL_271_RESTOCKED_EVENT, PL_271_SOLD_EVENT, MAP_IN_THE_LID_TUNING, routePositions, movedCachePos, lidSpec, chalkBuoySpec, cacheSpec, PL_271_CACHE_NOTE } from '../src/systems/plants/mercies/pl271MapInTheLid.js';
 import { pl272ForwardBeacon, PL_272_TAKE_EVENT, PL_272_LEFT_EVENT, PL_272_STOPPED_EVENT, FORWARD_BEACON_TUNING, beaconPos, stockItemFor, beaconSpec } from '../src/systems/plants/mercies/pl272ForwardBeacon.js';
@@ -655,7 +658,9 @@ test('PL-270 positive: carry it aboard and things read as luck', () => {
   const medal = helpers.spawned.find((e) => e.data.plantsPl270Medal);
   assert.ok(medal, 'the medal is a real prop');
   assert.equal(medal.collides, false, 'ships can scoop the medal within pickup radius');
-  assert.equal(medal.physicsBody, false, 'medal opts out of Rapier solid contact');
+  assert.equal(contactMaterialFor(medal, resolvePhysicsBodySpec(medal)).ghost, true, 'no solid contact with the medal');
+  assert.equal(shouldSyncPhysicsBodyEntity(medal), true, 'the medal keeps a body for the Rope');
+  assert.equal(isAttachable(medal, state.playerId, state), true, 'the tetherable medal is still offered to the Rope');
   assert.match(medal.data.scanLabel, new RegExp(PL_270_MEDAL_NOTE.replaceAll('*', '')));
 
   playerAt(state, berth.x, berth.z);
