@@ -21,7 +21,8 @@ import { readPlayerVisualRevision } from '../core/playerVisualRevision.js';
 import { createPresentationJournal, createPresentationJournalRecord, PRESENTATION_JOURNAL_KINDS } from '../core/presentationJournal.js';
 import { snapshotNativePhysicsImpact } from '../core/physics.js';
 import { readPhysicsTelemetry } from '../core/physicsAuthority.js';
-import { marketRowsFor, marketHistoryFor, marketRegimeStateFor } from '../economy/marketModel.js';
+import { MARKET_REF_MIN_AGE_S } from '../data/stationLife.js';
+import { marketContextFor, marketMidAt, marketRowsFor, marketHistoryFor, marketRegimeStateFor } from '../economy/marketModel.js';
 import { pinEvidence, unpinEvidence, linkEvidence, unlinkEvidence } from '../systems/shipLedger.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
@@ -1397,16 +1398,16 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
           && state.ui.dockedStationId === args.stationId) {
           const now = Number(state.simTime) || 0;
           const comparisons = {};
-          for (const [cid, entry] of Object.entries(rows)) {
-            if (!Number.isFinite(entry?.lastMid)) continue;
-            let reference = null;
-            for (const point of (entry.history || [])) {
-              if (point?.origin !== 'observed' || !Number.isFinite(point.t)
-                || !Number.isFinite(point.mid) || now - point.t < 120) continue;
-              if (!reference || point.t > reference.t) reference = point;
+          // Arrival replaces current intel. Evaluate the same closed-form book as
+          // the chart at the previous witnessed berth, never at an arbitrary grid point.
+          const observedAt = state.player.berthMemory?.[stationId]?.berthBoard?.observedAt;
+          if (Number.isFinite(observedAt) && now - observedAt >= MARKET_REF_MIN_AGE_S) {
+            for (const [cid, entry] of Object.entries(rows)) {
+              if (!(entry.lastMid > 0) || !Number.isFinite(entry.lastMid)) continue;
+              const ctx = marketContextFor(state, stationId, cid, entry);
+              if (ctx) comparisons[cid] = { reference: Math.max(1, Math.round(marketMidAt(ctx, observedAt))),
+                observedAt, current: entry.lastMid };
             }
-            if (reference) comparisons[cid] = { reference: reference.mid,
-              observedAt: reference.t, current: entry.lastMid };
           }
           result.observedComparisons = { stationId: args.stationId, asOf: now, comparisons };
         }
