@@ -165,6 +165,8 @@ test('Continue after leaving the first Helios berth points to the open alloy con
   // 5c5db013b7: the first berth turns in Kessler's job and that ends the rail.
   const h = bootAtFirstBerth(t, { tutorialAtDock: true });
   await withCampaignStore(t, h);
+  assert.equal(h.state.onboarding.finished, true);
+  assert.equal(h.state.onboarding.active, false);
   assert.equal(h.activeAlloyRun(), undefined);
   const written = receipt(h.bus, 'save:completed');
   h.bus.emit('game:exitToMenu', { source: 'pause' });
@@ -174,8 +176,16 @@ test('Continue after leaving the first Helios berth points to the open alloy con
   const loaded = receipt(h.bus, 'save:loaded');
   h.bus.emit('game:load', { slot });
   await loaded;
+  // save:loaded is sent from inside the restore; saving is refused until the restore closes.
+  for (const deadline = performance.now() + 10_000; h.save._restoring && performance.now() < deadline;) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(h.save._restoring, false, 'the restore closes after save:loaded');
   assert.equal(h.state.mode, 'flight');
   assert.equal(h.state.ui.docked, false);
+  // A finished rail writes no tutorial record, so Continue must not bring the lessons back.
+  assert.equal(h.state.onboarding.active, false);
+  assert.equal(h.onboarding.serialize(), null);
   assert.equal(h.activeAlloyRun(), undefined);
   assert.equal(h.state.nav.waypoint.stationId, 'station_helios');
   const restoredObjective = /Dock at Helios Station.*accept.*Sealed crate for Tethys/;
