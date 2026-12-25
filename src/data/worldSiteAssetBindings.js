@@ -4,11 +4,11 @@
 // (partIds, roles, visual centers, comments) stays authored; test/world-site-assets.test.mjs
 // verifies the pins against both GLBs and the manifest. Simulation never parses renderer assets.
 
+import { finiteXZ } from '../core/math.js';
+
 // <generated:world-site-bindings>
 // Generated from assets/ships/release/release_manifest.json and the bound source/release GLBs
 // by scripts/gen-world-site-bindings.mjs. Do not hand-edit; run `node scripts/gen-world-site-bindings.mjs`.
-import { finiteXZ } from '../core/math.js';
-
 const WORLD_SITE_ASSET_PINS = Object.freeze({
   place_ceres_second_measure: Object.freeze({
     sourceSha256: 'd121fb264943c4ff271f66c423f1c06914758fcd7d8fd58e350c65fa24ac4c66',
