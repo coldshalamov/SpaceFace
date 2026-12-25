@@ -252,12 +252,17 @@ test('concurrent manual+autosave through the campaign queue: independent snapsho
   const captured = [];
   let releaseFirst;
   const gate = new Promise(resolve => { releaseFirst = resolve; });
+  let reachedStore;
+  const firstWrite = new Promise(resolve => { reachedStore = resolve; });
   let writes = 0;
-  const facade = gatedStore(store, async (slot, header, payload) => {
+  const gated = gatedStore(store, async (slot, header, payload) => {
     writes++;
     captured.push({ slot, payload });
-    if (writes === 1) await gate;
+    if (writes === 1) { reachedStore(); await gate; }
   });
+  // Each request opens its campaign the moment campaignIo starts it.
+  let started = 0;
+  const facade = { ...gated, campaign: id => { started++; return gated.campaign(id); } };
   const queued = createCampaignQueue();
   const manualData = flightData(1111, 'manual concurrent');
   const autoData = flightData(2222, 'autosave concurrent');
@@ -266,9 +271,11 @@ test('concurrent manual+autosave through the campaign queue: independent snapsho
     .then(result => { order.push('manual'); return result; });
   const auto = queued(facade, writeRequest('auto', autoData))
     .then(result => { order.push('auto'); return result; });
-  await until(() => captured.length === 1);
+  // The store is on a real disk, so wait for the write itself, not a count of event-loop turns.
+  await Promise.race([firstWrite, manual]);
   for (let i = 0; i < 5; i++) await tick();
   assert.equal(captured.length, 1, 'the queue holds the autosave behind the manual write');
+  assert.equal(started, 1, 'the autosave has not started while the manual write is in flight');
   assert.equal(captured[0].slot, 'quick');
   releaseFirst();
   const [manualResult, autoResult] = await Promise.all([manual, auto]);
