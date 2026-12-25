@@ -13,6 +13,7 @@
 import { createSimulation } from '../../../src/core/sim.js';
 import { hash32, mulberry32 } from '../../../src/core/rng.js';
 import { snapshotSimState, canonicalStringify } from '../../../src/core/simSnapshot.js';
+import { shelfUnitsAt } from '../../../src/economy/marketModel.js';
 import { AUTO_BALANCE } from '../../../src/data/automation.js';
 import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../../../src/data/commodities.js';
 import { ENEMY_BY_ID } from '../../../src/data/enemies.js';
@@ -326,8 +327,9 @@ function captureAuthoritySlice(ctx) {
   for (const sid of Object.keys(ctx.state.economy?.markets || {})) {
     markets[sid] = {};
     for (const cid of Object.keys(ctx.state.economy.markets[sid] || {})) {
-      const entry = ctx.state.economy.markets[sid][cid];
-      markets[sid][cid] = round1(entry.stock || 0);
+      // The shelf a trade settles against. `entry.stock` is a mirror stamped at the last quote, so
+      // it lags the healing dents until something re-quotes (a load does).
+      markets[sid][cid] = round1(shelfUnitsAt(ctx.state.economy.markets[sid][cid], cid, ctx.state.simTime || 0));
     }
   }
   return {
@@ -3058,6 +3060,9 @@ function continueCohortActions(ctx, careerId, remainS, seed) {
         });
         if (!mv.ok) break;
         currentSectorId = sellSec.id;
+        // A pilot opens the market before selling, which re-derives demand. A loaded game has
+        // already done that, so both sides must quote from the same freshness.
+        ctx.econ.refreshStationDemand(sellStationId);
         for (const cid of Object.keys(ctx.state.player.cargo.items || {})) {
           if (cid === 'cmdty_munitions') continue;
           const qty = ctx.state.player.cargo.items[cid] || 0;

@@ -64,6 +64,21 @@ const EXPECTED_HULLS = {
   ceres_cinder_service_hauler: 'ship_mule',
 };
 
+// The refinery hauler's mark lies inside Ceres station's spawn clearance (every spawn is clear),
+// so seating her draws one bearing and puts her a ring out. Every other hull keeps its exact mark.
+const STATION_SIDE_SLOT = 'ceres_refinery_hauler';
+const SEATING_DRAWS = Object.freeze({ state: 0, traffic: 1 });
+
+function assertSeatedBesideStation(entity, mark) {
+  const station = sectorLocalToGlobalForSector(
+    CERES_ACTIVITY_POCKETS[0].activityAnchor.localPos, CERES_ACTIVITY_SECTOR_ID);
+  const clearance = 2 * entity.radius + 40;
+  assert.ok(Math.hypot(entity.pos.x - station.x, entity.pos.z - station.z) >= clearance,
+    `${STATION_SIDE_SLOT} is seated clear of the station`);
+  assert.ok(Math.hypot(entity.pos.x - mark.x, entity.pos.z - mark.z) <= 2 * clearance,
+    `${STATION_SIDE_SLOT} stays in her pocket`);
+}
+
 function expectedRecordId(slot) {
   return stableRecordId(
     SEED,
@@ -439,7 +454,8 @@ test('fresh Ceres entry replaces random ambient traffic with the exact stable 7+
       x: pocket.activityAnchor.localPos.x + slot.spawnOffset.x,
       z: pocket.activityAnchor.localPos.z + slot.spawnOffset.z,
     }, CERES_ACTIVITY_SECTOR_ID);
-    assert.deepEqual(entity.pos, expectedPos, `${slot.id} uses its pocket-anchor pose`);
+    if (slot.id === STATION_SIDE_SLOT) assertSeatedBesideStation(entity, expectedPos);
+    else assert.deepEqual(entity.pos, expectedPos, `${slot.id} uses its pocket-anchor pose`);
     assert.equal(entity.data.defId, EXPECTED_HULLS[slot.id], `${slot.id} uses its canonical role hull`);
     assert.equal(entity.data.trafficRole, slot.presentationRole);
     assert.equal(entity.data.worldRecordId, expectedRecordId(slot));
@@ -463,7 +479,7 @@ test('fresh Ceres entry replaces random ambient traffic with the exact stable 7+
   const miner = entities.find((entity) => entity.data.activityActorSlotId === 'ceres_seam_miner');
   assert.equal(miner.data.namedLaneContactId, 'lane_rell_moisture');
   assert.equal(entities.filter((entity) => entity.data.namedLaneContactId === 'lane_rell_moisture').length, 1);
-  assert.deepEqual(harness.rngDraws(), { state: 0, traffic: 0 });
+  assert.deepEqual(harness.rngDraws(), SEATING_DRAWS);
   assert.equal(harness.state.traffic.rngSeed, rngSeedBefore, 'authored cast does not mutate the traffic RNG stream');
   assert.equal(harness.npcJobCalls.length, 7);
   assertExactAuthoredJobs(harness);
@@ -520,7 +536,7 @@ test('fresh Ceres bodies use the constructor graph while repeated entry retains 
   enterCeres(harness);
   assert.equal(rehydrateCalls, 0, 'fresh constructor output is not recopied by the restore path');
   assert.equal(authoredEntities(harness.state).length, 8);
-  assert.deepEqual(harness.rngDraws(), { state: 0, traffic: 0 });
+  assert.deepEqual(harness.rngDraws(), SEATING_DRAWS);
 
   enterCeres(harness);
   assert.equal(rehydrateCalls, 8, 'every adopted body still receives the full repair path');
@@ -624,7 +640,7 @@ test('active records without bodies and terminal tombstones suppress exact slots
     'Rell is absent instead of being reassigned');
   assert.equal(harness.state.traffic.freighters.some((record) => record.worldSiteRoute), false,
     'the Cinder hook is absent instead of falling back');
-  assert.deepEqual(harness.rngDraws(), { state: 0, traffic: 0 });
+  assert.deepEqual(harness.rngDraws(), SEATING_DRAWS);
 });
 
 test('terminal authored records release stale stable jobs before suppressing the slot', () => {
@@ -1050,7 +1066,7 @@ test('destroying the stable Cinder service slot leaves the hook empty and emits 
   enterCeres(harness);
   assert.equal(authoredEntities(harness.state)
     .some((entity) => entity.data.activityActorSlotId === SERVICE_SLOT.id), false);
-  assert.deepEqual(harness.rngDraws(), { state: 0, traffic: 0 });
+  assert.deepEqual(harness.rngDraws(), SEATING_DRAWS);
 });
 
 test('non-Ceres entry retains the seeded ambient producer instead of using activity slots', () => {

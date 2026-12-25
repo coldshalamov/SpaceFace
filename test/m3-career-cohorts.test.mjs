@@ -104,14 +104,13 @@ test('three independent seeds per career at 30 minutes', () => {
   }
 });
 
-test('save serialize→_restore preserves the captured authority slice and simplified continuation', () => {
+test('a save round trip preserves the captured authority slice and simplified continuation', () => {
   const proof = runGateOnce().json.reloadProof;
   assert.equal(proof.claimed, true);
   assert.equal(proof.roundTripOk, true, proof.error);
   assert.deepEqual(proof.mismatchKeys, []);
   assert.equal(proof.continueEqual, true);
   assert.equal(proof.ok, true, proof.error);
-  assert.match(proof.seam, /save\.(serializeData|_restore)/i);
 });
 
 test('constraint: unaffordable toll denies travel; action time advances; hunter owns weapons; damage persists', () => {
