@@ -187,17 +187,17 @@ taken at d6744b53ea. Re-count at the commit that locks them.
 ```
 161  scene\.add\(
 513  new (THREE\.)?(Mesh(Standard|Physical|Basic|Lambert|Phong|Depth)Material|(Raw)?ShaderMaterial|SpriteMaterial|PointsMaterial|LineBasicMaterial)\(
- 43  onBeforeCompile *=
+ 41  onBeforeCompile *=([^=]|$)
  16  new THREE\.TextureLoader\(
  16  \.initTexture\(
- 36  \.(pipelinesPending|geometryPending) *=
+ 11  \.(pipelinesPending|geometryPending) *=([^=]|$)
 ```
 
 File lines too: `renderer.js` 23,411, `partsLibrary.js` 19,451, `vfx.js` 15,709,
 `residencyManager.js` 9,833, `visualFactory.js` 8,413. The limit tool already exists:
 `scripts/engine/check-arch.mjs` with `ratchets.json`, run on GitHub as `check:arch`. Its
-`largeFiles` ceilings are stale (`renderer.js` 32,214). Slice 2 adds these counts as rows
-there and tightens. No second tool.
+`largeFiles` row already matches these line counts. Slice 2 adds the pattern counts above
+as rows there. No second tool.
 
 ### 5.3 One loading state
 
@@ -264,9 +264,12 @@ need a reading. LOAD-21, LOAD-27 and DRAW-9 have landed; these slices finish the
    run; the simulation is in the worker, so they may be dead.
 7. **Warm-up from the program table only.** Delete the stand-in groups
    (`createCanonicalShaderWarmupGroup`, `createLateCombatPipelineWarmupGroup`,
-   `addOpticCellPipelineWarmup`, the rock leaf warm). These also upload geometry, so it
+   `addOpticCellPipelineWarmup`, `addCommonRockPipelineWarmup`,
+   `addCommonRockShadowDepthWarmups`, the rock leaf warm). These also upload geometry, so it
    needs a fight without them showing no new links (`linkWaitMs`, `offTable`) and no late
-   uploads or held draws.
+   uploads or held draws. `addCommonRockShadowDepthWarmups` also warms instanced shadow
+   depth, which has no table row yet, and it only runs when `addCommonRockPipelineWarmup`
+   returns a mesh.
 8. **One texture cache.** Keep `textureBank.js`; delete the second sharing table and
    `dispose` wrapper in `imageSourceDedupe.js`; loose loads go through `load`. Needs 2.
 9. **One material lease.** The caches in `visualResources.js`, `partsLibrary.js`,
