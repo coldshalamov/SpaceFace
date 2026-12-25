@@ -5234,7 +5234,8 @@ export const npcJobsRuntime = {
     const chaseAim = dSpeed > 0.01 ? Math.atan2(dvz, dvx) : entity.rot || 0;
     const approach = ((vel?.x || 0) - tvx) * ux + ((vel?.z || 0) - tvz) * uz;
     const targetStill = tvx * tvx + tvz * tvz <= 0.25;
-    const brake = Math.cos(chaseAim - (entity.rot || 0)) < 0.85 || (cutter && approach < -planningSpeed)
+    // A cutter or salvor flung off by a panic brakes; the speed governor alone coasts it 1,600 WU on.
+    const brake = Math.cos(chaseAim - (entity.rot || 0)) < 0.85 || ((cutter || target.salvorPhysical) && approach < -planningSpeed)
       || (close ? targetStill
         : approach > 0 && approach * approach >= 2 * decel * (distance - target.reach));
     const throttle = Math.max((profile.assist?.deadInput || 0.025) + 0.001,

@@ -58,8 +58,7 @@ test('an adopted scavenger resumes its exact native salvage job after FLEE and d
       assert.equal(activeLine(), undefined, 'the work line clears during FLEE');
 
       // Work and loading cannot advance while the real hull is outside the booked workface.
-      // A panicked cutter can be 4,400 WU out, and it flies back at its 40 WU/s approach speed.
-      for (let tick = 0; tick < 180 * 60; tick += 1) {
+      for (let tick = 0; tick < 120 * 60; tick += 1) {
         h.step();
         cutter = h.scavenger();
         distance = Math.hypot(cutter.pos.x - target.pos.x, cutter.pos.z - target.pos.z);
