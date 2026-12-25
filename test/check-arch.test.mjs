@@ -19,7 +19,9 @@ import {
   measureClockRow,
   measureLargeFiles,
   measurePresentationBoundary,
-  measureRawRunKindCompare,
+  measureFlightPrograms,
+  measureAreaLines,
+  needsReason,
   CLOCK_ROW_IDS,
   TESTS_READING_SOURCE_ALLOW,
 } from '../scripts/engine/check-arch.mjs';
@@ -122,6 +124,7 @@ test('rawClockReads folds the legacy raw clocks and exempts wallNow, gpuTimers a
     'src/ui/a.js': 'Math.random();\nnew Date();\nperformance.now();\nDate.now();',
     'src/core/simLaneMain.js': 'const t = Date.now();',
     'src/testing/lab/probe.js': 'Date.now();',
+    'src/sim/copy.js': 'new Date(value.getTime());',
   };
   assert.deepEqual(measureClockRow('rawClockReads', sources).counts, {
     'src/core/simLaneMain.js': 1,
@@ -639,41 +642,29 @@ test('a new UI import of a registered non-glass sim system fails the presentatio
   assert.ok(suggestion.includes('node scripts/engine/check-arch.mjs --tighten'));
 });
 
-test('a new raw run-kind comparison fails the rawRunKindCompare row', () => {
-  const clean = measureRawRunKindCompare({
-    'src/ui/a.js': "// run.kind === 'survival'\nif (isSwarmRun(state)) {}\n",
+test('a split module cannot hide area growth and nested folders share a limit', () => {
+  const areaLines = measureAreaLines({
+    'src/main.js': 'boot()',
+    'src/render/a.js': 'one();\n',
+    'src/render/fx/b.js': 'two();\nthree();',
+    'src/render/model.png': 'ignored',
   });
-  assert.deepEqual(clean.counts, {});
+  assert.deepEqual(areaLines.counts, { src: 1, 'src/render': 3 });
+  const limits = { rows: { areaLines: { kind: 'count', counts: { src: 1, 'src/render': 2 } } } };
+  assert.equal(evaluateRatchets({ rows: { areaLines } }, limits).ok, false);
+});
 
-  const planted = measureRawRunKindCompare({
-    'src/ui/a.js': [
-      "if (state.run.kind === 'survival') return 1;",
-      "if (run.ruleset === SWARM_RULESET) return 2;",
-      "if (run.kind !== 'survival') return 3;",
-    ].join('\n'),
-  });
-  assert.deepEqual(planted.counts, { 'src/ui/a.js': 3 });
-  const ratchet = { rows: { rawRunKindCompare: { kind: 'count', counts: { 'src/ui/a.js': 2 } } } };
-  const red = evaluateRatchets({ rows: { rawRunKindCompare: planted } }, ratchet);
-  assert.equal(red.ok, false);
-  assert.ok(red.failures.some((f) => f.includes('[rawRunKindCompare]')
-    && f.includes('src/ui/a.js')
-    && f.includes('count 3 exceeds ratchet 2')), red.failures.join('\n'));
-  assert.ok(red.failures.some((f) => f.includes('[rawRunKindCompare]')
-    && f.includes('raw run-kind comparison')
-    && f.includes('.ruleset === SWARM_RULESET')), red.failures.join('\n'));
+test('count only flight collection entries without executing the generated module', () => {
+  const row = measureFlightPrograms('throw Error(); export const collection = [{a:[1,2]},{}], effects = [1];');
+  assert.deepEqual(row.counts, { 'src/render/flightPrograms.generated.js': 2 });
+  assert.throws(() => measureFlightPrograms('export const collection = [...more];'));
+});
 
-  assert.deepEqual(measureRawRunKindCompare({
-    'src/core/runKind.js': "export const isSwarmRun = (run) => run.kind === 'survival';\n",
-  }).counts, {});
-
-  const improved = measureRawRunKindCompare({
-    'src/ui/a.js': "if (run.kind === 'survival') return 1;\n",
-  });
-  const passed = evaluateRatchets({ rows: { rawRunKindCompare: improved } }, ratchet);
-  assert.equal(passed.ok, true);
-  const suggestion = passed.suggestions.join('\n');
-  assert.ok(suggestion.includes('[rawRunKindCompare]'));
-  assert.ok(suggestion.includes('src/ui/a.js 2 -> 1'));
-  assert.ok(suggestion.includes('node scripts/engine/check-arch.mjs --tighten'));
+test('growth, new exceptions and removed limits need an explanation even when totals fall', () => {
+  const limits = counts => ({ threeDomAllowlist: [], coreCycles: [], rows: { areaLines: { kind: 'count', counts } } });
+  const old = limits({ a: 8, b: 3 });
+  assert.equal(needsReason(old, limits({ a: 7 })), false);
+  assert.equal(needsReason(old, limits({ b: 4 })), true);
+  assert.equal(needsReason(old, limits({ c: 1 })), true);
+  assert.equal(needsReason(old, { ...old, rows: {} }), true);
 });

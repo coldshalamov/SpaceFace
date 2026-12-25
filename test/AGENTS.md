@@ -9,6 +9,5 @@
   assertion formatter ran Windows out of memory.
 - Use seeded state and simulation time, not wall-clock sleeps. Take payloads from what the live producer sends.
 - `*.expected.json` goldens are recorded by the batch verifier, never edited by hand to make a change pass.
-- Tests of player behaviour, saves and ownership are worth having. Test what the game does, not how its source is spelled:
-  never read `src/` as text to match it. A test that pins a document's wording, a queue's shape or a process step can be
-  deleted, and a test that pins a rule you were asked to change gets rewritten.
+- When you replace code, move its tests to the behaviour that matters or delete them in the same commit.
+  No new test may read `src/` as text.
