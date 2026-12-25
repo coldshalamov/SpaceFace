@@ -227,8 +227,9 @@ test('shepherd grants the coupler relic to the ledger, not the fittings list', (
   assert.equal(
     emitLog.filter((e) => e.type === 'relic:fitted' && e.p.relicId === 'mod_lattice_coupler_s').length,
     1, 'relic:fitted fires exactly once');
-  assert.ok(!ae.machineSites.charon_broken_shepherd.couplerEcho,
-    'relic-owned coupler does not echo as a fitted module (effect quiet since d9711b5035)');
+  assert.ok(ae.machineSites.charon_broken_shepherd.couplerEcho);
+  tickMachineLayer(world, 0.1);
+  assert.equal(commsWith(emitLog, 'Site memory read').length, 1);
 });
 
 // ── Lookup memo: sector site table (was Object.values+filter every tick) ──
