@@ -1378,7 +1378,6 @@
         "page helpers.sprites in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.trailSocketWorldPose in src/render/vfx/shipManeuverVfx.js": 1,
         "page helpers.usesProductionThruster in src/render/vfx/shipManeuverVfx.js": 1,
-        "page helpers.voice in src/features/salvageOutfits/integration.js": 1,
         "page helpers.voice in src/ui/marketNews.js": 1,
         "page helpers.voice in src/ui/sectorPostcard.js": 1,
         "page registry.renderer in src/ui/agentFeedback.js": 1,

@@ -24,10 +24,7 @@ export function installSalvageOutfitsPresentation(ctx = {}) {
     previous.rehydrate();
     return previous;
   }
-  // On the whole-sim lane the node-safe adapter queues radio inside the worker, alongside
-  // voiceArbiter. This main-thread mount consumes offers and already-arbitrated audio receipts.
-  const radioEnabled = ctx.radioEnabled ?? !(typeof document !== 'undefined' && ctx.simLane === 'worker');
-  const prompt = createSalvageOutfitsPresentation({ ...ctx, radioEnabled, voice: ctx.helpers?.voice }), off = [];
+  const prompt = createSalvageOutfitsPresentation(ctx), off = [];
   let overlay = null, destroyed = false;
   const stateOf = () => typeof ctx.state === 'function' ? ctx.state() : ctx.state;
 

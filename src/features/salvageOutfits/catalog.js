@@ -1,4 +1,7 @@
 // Original encounter content over the existing authored Hawser/Hitch hulls and wreck renderer.
+// The voice floor and the crew's audio pair one radio line by this id.
+export const salvageOutfitsRadioId = id => `salvage-outfits:radio:${id}`;
+
 export const SALVAGE_OUTFITS_LIMITS = Object.freeze({
   meetings: 64, activeMeetings: 3, offerRange: 650, deliveryRadius: 65,
   deliverySpeed: 12, overloadSeconds: 6, towDeadline: 240, memoryEvents: 12,

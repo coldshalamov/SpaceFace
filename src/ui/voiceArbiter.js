@@ -32,6 +32,7 @@ import { MAERA_FLIGHT_LINES } from '../data/barks.js';
 import { adventureStunts } from '../combat/stuntWitnesses.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
+import { salvageOutfitsRadioId } from '../features/salvageOutfits/catalog.js';
 
 // Default priority per channel — higher wins the floor.
 //
@@ -479,6 +480,17 @@ export const voiceArbiter = {
     this._dockDenyUnsub = this.bus.on('dock:denied', p => {
       if (p?.text) say({ channel: 'comms', text: p.text, kind: 'dockDeny', factionId: p.factionId });
     });
+    // Salvage crews speak from the simulation; their page adapter only pairs the audio.
+    this._salvageRadioUnsub?.();
+    this._salvageRadioUnsub = this.bus.on('salvageOutfits:radio', p => {
+      if (!p?.text) return;
+      const sectorId = this.state?.world?.currentSectorId;
+      const warning = p.kind === 'warn' || p.kind === 'warning';
+      say({ id: salvageOutfitsRadioId(p.id), channel: warning ? 'alert' : 'bark', kind: 'encounter',
+        ttl: warning ? 6 : 5, factionId: p.factionId, resume: false,
+        text: `${p.sender || (p.crewId === 'latch' ? 'Latchkey' : 'Keel Union')}: ${p.text}`,
+        valid: () => sectorId == null || this.state?.world?.currentSectorId === sectorId });
+    });
     // Main-thread retractions (survivalHud on the default worker lane) cross the lane as an intent;
     // drop the line here so it releases the floor instead of blocking later lines until its ttl.
     this._voiceCancelUnsub = this.bus.on('voice:cancel', (p) => {
@@ -540,6 +552,8 @@ export const voiceArbiter = {
   destroy() {
     this._dockDenyUnsub?.();
     this._dockDenyUnsub = null;
+    this._salvageRadioUnsub?.();
+    this._salvageRadioUnsub = null;
     this._maeraReleaseListeners();
     if (this._voiceCancelUnsub) {
       this._voiceCancelUnsub();
