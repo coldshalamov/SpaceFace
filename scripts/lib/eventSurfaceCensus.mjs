@@ -627,6 +627,13 @@ const FORWARD_EXCLUDE = {
     'src/ui/station/stationLife.js', 'src/ui/voiceArbiter.js'], 'shared bark receipt observed by the worker'),
   'comms:popup': excludedRow(['src/ui/station/screens/bar.js'], 'shared comms presentation receipt'),
   'news:headline': excludedRow(['src/ui/marketNews.js'], 'market news republishes headlines from the simulation'),
+  // Known gap, not a receipt: these lines are silent in the game. Forwarding them as they are makes
+  // a line raised while docked play after undock (the arbiter waits for the sim clock), so fix
+  // that in src/ui/voiceArbiter.js and judge the restored lines in play before deleting this row.
+  'voice:say': excludedRow(['src/audio/audioSystem.js', 'src/audio/handlers/world.js',
+    'src/features/salvageOutfits/presentation.js', 'src/systems/achievements.js', 'src/ui/alerts.js',
+    'src/ui/dockDenyBanner.js', 'src/ui/hud.js', 'src/ui/sectorPostcard.js'],
+  'page voice lines are not forwarded yet: docked lines would play late and nobody has judged them in play'),
 };
 
 // A previously dormant subscription (e.g. the Ending Archive) can acquire

@@ -50,7 +50,7 @@ test('page events with live worker listeners cross the lane except for reviewed 
     assert.ok(censusTypes.has(type), `${type} must be discovered on both sides`);
     assert.ok(!legacy.has(type) && !dynamic.has(type), `${type} needs no manual forwarding entry`);
   }
-  for (const type of ['uniqueWreck:rumorHeard', 'voice:say', 'ui:prepareBombRack']) {
+  for (const type of ['uniqueWreck:rumorHeard', 'ui:prepareBombRack']) {
     assert.ok(MAIN_TO_SIM_BUS_EVENTS.has(type), `${type} is a page action the simulation owns`);
   }
 });

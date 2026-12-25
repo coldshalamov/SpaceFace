@@ -1374,6 +1374,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   let rackViewRequestId = null;
   let rackViewUnsubs = null;
   let rackPrepBusy = false;     // one confirm at a time; a new ask would replace the quote it names
+  let rackSideStale = false;    // an answer landed under an open chooser; paint it on close
   let chooserEpoch = 0;
   let activeRig = null;
   // the part row the side plate is reading (readRow)
@@ -4699,6 +4700,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         // An open module or paint chooser stays put (as in refresh); the rack chooser shows stock.
         if (payloadSocket >= 0 && !chooserEl.hidden) renderPayloadChooser();
         if (chooserEl.hidden || payloadSocket >= 0) renderSide();
+        else rackSideStale = true;
       }),
       ...['bombs:rackChanged', 'bombs:stockChanged', 'credits:changed', 'dock:docked']
         .map((name) => ctx.bus.on(name, reask)),
@@ -5292,6 +5294,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       chooserEl.hidden = true;
       chooserEl.innerHTML = '';
       chooserCloseTimer = 0;
+      if (rackSideStale) { rackSideStale = false; renderSide(); }
       if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') returnFocus.focus({ preventScroll: true });
     }, 200);
   }

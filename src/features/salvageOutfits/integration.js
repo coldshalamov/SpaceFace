@@ -24,7 +24,10 @@ export function installSalvageOutfitsPresentation(ctx = {}) {
     previous.rehydrate();
     return previous;
   }
-  const prompt = createSalvageOutfitsPresentation(ctx), off = [];
+  // On the whole-sim lane the node-safe adapter queues radio inside the worker, alongside
+  // voiceArbiter. This main-thread mount consumes offers and already-arbitrated audio receipts.
+  const radioEnabled = ctx.radioEnabled ?? !(typeof document !== 'undefined' && ctx.simLane === 'worker');
+  const prompt = createSalvageOutfitsPresentation({ ...ctx, radioEnabled, voice: ctx.helpers?.voice }), off = [];
   let overlay = null, destroyed = false;
   const stateOf = () => typeof ctx.state === 'function' ? ctx.state() : ctx.state;
 
@@ -96,6 +99,7 @@ export const salvageOutfitsPrompt = {
 
 /** Existing uiRoot host seam. The host calls draw from its frame and destroy on teardown;
  * this mount adds no loop, controls, gameplay clock, CSS dependency, or state mutation.
+ * Keep ctx.simLane: it selects the one radio producer on the whole-sim worker path.
  */
 export function mountSalvageOutfitsPresentation(ctx = {}) {
   const { root, bus, helpers } = ctx;

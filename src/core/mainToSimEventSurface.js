@@ -245,7 +245,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'voice:cancel',
   'voice:centre',
   'voice:dismiss',
-  'voice:say',
   'voice:surface',
   'warrant:acceptPayment',
   'world:abortJumpCharge',
@@ -268,6 +267,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
 //   barkDirector:voice — shared bark receipt observed by the worker
 //   comms:popup — shared comms presentation receipt
 //   news:headline — market news republishes headlines from the simulation
+//   voice:say — page voice lines are not forwarded yet: docked lines would play late and nobody has judged them in play
 
 // Types covered by bespoke payload adapters rather than the generic
 // canonicalClone+entityRef-flatten pass.
@@ -380,7 +380,8 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'vent',
   'voice:clear',
   'voice:floor',
+  'voice:say',
   'watch:changed',
 ]);
 
-// provenance: census=248 dynamic=18 legacy=19 excluded=7 total=250 knownUnforwarded=99
+// provenance: census=248 dynamic=18 legacy=19 excluded=8 total=249 knownUnforwarded=100
