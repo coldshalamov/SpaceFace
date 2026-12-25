@@ -35,10 +35,8 @@ export const pl19BellsTwin = {
     this._mainRungAt = -Infinity;
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = lifecycle.listen(this);
-    // The main Bell's ring, whatever seam speaks it: the bell plant's own ring event is canonical.
+    // The main Bell's ring: pl245TheBellsHush emits plants:pl245:ring on the shift clock.
     on('plants:pl245:ring', () => { this._mainRungAt = this._now(); });
-    on('ceresBell:rung', () => { this._mainRungAt = this._now(); });
-    on('bell:rung', () => { this._mainRungAt = this._now(); });
     on('physics:impact', (p) => this._onImpact(p));
   },
 
@@ -116,13 +114,18 @@ export const pl19BellsTwin = {
     const now = this._now();
 
     const hitTwin = this._bellId != null && (aId === this._bellId || bId === this._bellId);
-    // The main bell rides whatever id the bell plant's prop carries in this sector — accept any
-    // entity stamped as the Ceres Bell.
-    let hitMain = false;
+    // The main bell rides whatever id the bell plant's prop carries in this sector — accept the
+    // real pl245TheBellsHush stamp (`plantsPl245Bell`) as well as legacy test stamps.
+    let mainBellId = null;
     for (const id of [aId, bId]) {
       const e = s.entities && s.entities.get(id);
-      if (e && e.data && (e.data.pl245Bell === true || e.data.ceresBell === true || e.data.isCeresBell === true)) hitMain = true;
+      if (e && e.data && (e.data.plantsPl245Bell === true || e.data.pl245Bell === true
+        || e.data.ceresBell === true || e.data.isCeresBell === true)) {
+        mainBellId = id;
+        break;
+      }
     }
+    const hitMain = mainBellId != null;
     if (!hitTwin && !hitMain) return;
     if (closing < PL19_TUNING.ringMinClosingWuS) return;
 
@@ -130,9 +133,17 @@ export const pl19BellsTwin = {
       const firstRing = this._twinRungAt === -Infinity || now - this._twinRungAt > 1;
       this._twinRungAt = now;
       if (firstRing) {
+        const twin = s.entities && s.entities.get(this._bellId);
         this.bus.emit(PL19_RUNG_EVENT, { bellId: this._bellId, t: now });
-        this.bus.emit('audio:sfx', { id: 'bell_ring' });
+        this.bus.emit('audio:cue', {
+          id: 'world.toll',
+          position: twin && twin.pos ? { x: twin.pos.x, z: twin.pos.z } : null,
+          gain: 0.6,
+        });
       }
+    }
+    if (hitMain) {
+      this._mainRungAt = now;
     }
 
     // PL-135: an extreme strike cracks whichever bell took it. Once per bell, forever heard.
@@ -141,7 +152,7 @@ export const pl19BellsTwin = {
       const key = hitTwin ? 'pl19TwinCracked' : 'pl19MainCracked';
       if (world[key] !== true) {
         world[key] = true;
-        const bellId = hitTwin ? this._bellId : (hitMain ? (aId === this._bellId ? bId : aId) : null);
+        const bellId = hitTwin ? this._bellId : mainBellId;
         const bell = bellId != null && s.entities ? s.entities.get(bellId) : null;
         if (bell && bell.data) bell.data.bellCracked = true;
         this.bus.emit(PL135_CRACKED_EVENT, { bellId, closingSpeed: closing, t: now });

@@ -286,6 +286,7 @@ test('PL-19: both bells inside 5 s light the hidden mouth and its cache pays onc
   // Strike the twin.
   h.bus.emit('physics:impact', { aId: 1, bId: twin.id, preSolveClosingSpeed: 30 });
   assert.equal(h.bus.find(PL19_RUNG_EVENT).length, 1, 'the twin rings');
+  assert.ok(h.bus.find('audio:cue').some((e) => e.payload.id === 'world.toll'), 'twin ring routes through audio:cue');
   // Main bell rings 3 s later — inside the window.
   tick(h.inst, h.state, 3);
   h.bus.emit('plants:pl245:ring', {});
@@ -344,6 +345,28 @@ test('PL-135: an extreme strike cracks the bell and Static has the line ready', 
   assert.equal(h2.bus.find(PL135_CRACKED_EVENT).length, 0, 'rings, but does not crack');
   assert.equal(h2.bus.find(PL19_RUNG_EVENT).length, 1);
   h2.inst.destroy();
+  h.inst.destroy();
+});
+
+test('PL-19 + PL-135: striking the live pl245 main bell rings the pair and cracks the main bell itself', () => {
+  const h = boot(pl19BellsTwin, { sectorId: 'sector_ceres_belt' });
+  tick(h.inst, h.state, 0.2);
+  const twin = h.state.entityList.find((e) => e.data && e.data.pl19TwinBell);
+  const mainBell = h.helpers.spawnEntity({
+    type: 'beacon', pos: { x: 100, z: 100 }, vel: { x: 0, z: 0 },
+    data: { plantsPl245Bell: true },
+  });
+  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, preSolveClosingSpeed: 30 });
+  tick(h.inst, h.state, 2);
+  // Main bell in bId, player in aId: rings the pair AND cracks mainBell (never the player).
+  h.bus.emit('physics:impact', { aId: 1, bId: mainBell.id, preSolveClosingSpeed: 95 });
+  tick(h.inst, h.state, 0.2);
+  assert.equal(h.bus.find(PL19_LIT_EVENT).length, 1, 'physical impact on plantsPl245Bell completes the dual ring');
+  const cracked = h.bus.find(PL135_CRACKED_EVENT);
+  assert.equal(cracked.length, 1, 'main bell cracks at 90+ WU/s');
+  assert.equal(cracked[0].payload.bellId, mainBell.id, 'cracked event names the main bell, not the player');
+  assert.equal(mainBell.data.bellCracked, true, 'main bell carries bellCracked');
+  assert.equal(h.player.data.bellCracked, undefined, 'player is untouched');
   h.inst.destroy();
 });
 
