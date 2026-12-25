@@ -215,6 +215,22 @@ test('PL-65: a ship that inherits a retired car\'s id spills nothing', () => {
   h.inst.destroy();
 });
 
+test('PL-65: a later tenth-string car that reuses a popped car\'s id still has its latch', () => {
+  const h = boot(pl65LooseContainer, { run: swarmRun() });
+  const first = h.helpers.spawnEntity({ type: 'container', pos: { x: 50, z: 0 }, data: { stringIndex: 10 } });
+  tick(h.inst, h.state, 0.1);
+  h.bus.emit('tether:releaseRated', { targetId: first.id });
+  assert.equal(h.bus.find(PL65_FREED_EVENT).length, 1);
+  // The car leaves the lane and the twentieth string's car is born on its number.
+  h.state.entityList.splice(h.state.entityList.indexOf(first), 1);
+  const next = h.helpers.spawnEntity({ id: first.id, type: 'container', pos: { x: 90, z: 0 }, data: { stringIndex: 20 } });
+  tick(h.inst, h.state, 0.1);
+  assert.equal(next.data.looseContainer, true, 'the new car is marked');
+  h.bus.emit('tether:releaseRated', { targetId: next.id });
+  assert.equal(h.bus.find(PL65_FREED_EVENT).length, 2, 'and spills');
+  h.inst.destroy();
+});
+
 // ─── PL-68 Leftovers ───
 test('PL-68: the Iron Maw jaw stays on the floor and snaps on fast bodies, three times then spent', () => {
   const h = boot(pl68Leftovers, { run: swarmRun() });

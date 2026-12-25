@@ -49,8 +49,9 @@ export const pl65LooseContainer = {
 
   init(ctx) {
     lifecycle.beginEncounter(this, ctx, { nullableBus: true });
-    this._loose = new Map(); // containerId -> true once a loose container is marked
-    this._popped = new Set();
+    // Ids are recycled, so both maps hold the body itself: a new car on an old number is a new car.
+    this._loose = new Map(); // containerId -> the car marked loose
+    this._popped = new Map(); // containerId -> the car that has spilled
     this._lastIndexVersion = -1;
     this._lastQueryVersion = -1; // tag-lane version at the last scan (-1: no latch)
     if (!this.bus || typeof this.bus.on !== 'function') return;
@@ -69,9 +70,9 @@ export const pl65LooseContainer = {
     const indexVersion = entityIndexVersion(state) ?? -1;
     if (indexVersion >= 0 && indexVersion === this._lastIndexVersion) return;
     if (indexVersion >= 0) this._lastIndexVersion = indexVersion;
-    // Latch: after a scan every live candidate is in _loose or _popped, and both only grow until
-    // run:ended (which drops this latch). So a re-scan over an unchanged candidate lane marks
-    // nothing. -1 (index not fresh) never latches: the query walks the list instead.
+    // Latch: after a scan every live candidate is in _loose or _popped, and a body only leaves
+    // them when another takes its id (which moves the lane) or at run:ended (which drops this
+    // latch). So a re-scan over an unchanged candidate lane marks nothing. -1 (index not fresh) never latches: the query walks the list instead.
     const queryVer = queryVersion(state, PL65_LOOSE_KEY);
     if (queryVer >= 0 && queryVer === this._lastQueryVersion) {
       if (entityQueryVerifyEnabled()) this._verifySkip(state);
@@ -81,8 +82,8 @@ export const pl65LooseContainer = {
     queryTagged(state, PL65_LOOSE_TAG, candidates);
     for (let i = 0; i < candidates.length; i++) {
       const e = candidates[i];
-      if (this._loose.has(e.id) || this._popped.has(e.id)) continue;
-      this._loose.set(e.id, true);
+      if (this._loose.get(e.id) === e || this._popped.get(e.id) === e) continue;
+      this._loose.set(e.id, e);
       if (e.data.looseContainer !== true) {
         e.data.looseContainer = true;
         syncEntityTags(state, e);
@@ -97,7 +98,7 @@ export const pl65LooseContainer = {
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || e.alive === false || !e.data || !isLooseCandidate(e)) continue;
-      if (this._loose.has(e.id) || this._popped.has(e.id)) continue;
+      if (this._loose.get(e.id) === e || this._popped.get(e.id) === e) continue;
       throw new Error(`pl65 latch skipped a scan that would mark ${e.type}#${e.id} (tick ${state.tick})`);
     }
   },
@@ -105,11 +106,10 @@ export const pl65LooseContainer = {
   _pop(containerId) {
     const s = this.state;
     if (!s || !this.bus) return;
-    if (this._popped.has(containerId) || !this._loose.has(containerId)) return;
     const container = s.entities && s.entities.get(containerId);
-    // Entity ids are recycled: a retired car's id may now name a ship.
-    if (!container || !container.pos || !container.data || !isLooseCandidate(container)) return;
-    this._popped.add(containerId);
+    // A retired car's id may now name a ship: only the marked body itself spills.
+    if (!container || this._loose.get(containerId) !== container || !container.pos) return;
+    this._popped.set(containerId, container);
     this._loose.delete(containerId);
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const barrelIds = [];
