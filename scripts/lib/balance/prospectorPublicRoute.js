@@ -18,7 +18,7 @@ import { ASTEROIDS } from '../../../src/data/mining.js';
 import { MODULES } from '../../../src/data/modules.js';
 import { MISSION_TUNING } from '../../../src/data/missions.js';
 import { NEW_GAME } from '../../../src/data/newGameDefaults.js';
-import { SECTOR_BY_ID } from '../../../src/data/sectors.js';
+import { SECTOR_BY_ID, STATION_SECTOR_BY_ID } from '../../../src/data/sectors.js';
 import { SHIPS } from '../../../src/data/ships.js';
 import {
   CAREER_ORIGIN_CONTRACTS,

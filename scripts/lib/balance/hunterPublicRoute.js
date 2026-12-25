@@ -282,7 +282,7 @@ function ensureBountyTarget(ctx, mission) {
 }
 
 function fightDurationS(weapon, contact, mission) {
-  const archetype = (contact && contact.data && (contact.data.typeId || contact.data.defId))
+  const archetype = (contact && contact.data && contact.data.lootTableId)
     || (mission && mission.storyTarget && mission.storyTarget.archetype)
     || 'wasp_swarmer';
   const enemy = ENEMY_BY_ID.get(archetype);
@@ -296,7 +296,7 @@ function fightDurationS(weapon, contact, mission) {
 }
 
 function enemyReturnDps(contact, mission) {
-  const archetype = (contact && contact.data && (contact.data.typeId || contact.data.defId))
+  const archetype = (contact && contact.data && contact.data.lootTableId)
     || (mission && mission.storyTarget && mission.storyTarget.archetype)
     || 'wasp_swarmer';
   const spawn = makeEnemySpawnSpec(archetype, 1, { x: 0, z: 0 });
