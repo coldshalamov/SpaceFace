@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "55ef3d03fc526f87e7a02dc581a6da7b68b73f778cacb5e0ced264046d41cb30",
+  "inventoryDigest": "99b3535eedb3803af2af6271c54d575d03d3be41d03383c9164ef033aab0473b",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -12720,7 +12720,6 @@
     "loc.src.systems.onboarding.field.text.03a1f8058af4": "Target locked.",
     "loc.src.systems.onboarding.field.text.0628b4ee3d15": "Welcome back. {lines_join}",
     "loc.src.systems.onboarding.field.text.62c6ca31a126": "Hold to box targets.",
-    "loc.src.systems.onboarding.field.text.80a34fa704d0": "Hands off his boat.",
     "loc.src.systems.onboarding.field.text.c258eef5b146": "Target the hostile.",
     "loc.src.systems.onboarding.field.text.df81da7b9535": "Not for his cut. I'm gone.",
     "loc.src.systems.palletjack.field.label.e1a01d3120d2": "Pallet Jack · original cargo provenance",
