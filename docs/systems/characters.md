@@ -65,8 +65,8 @@ present, else a `toast`. The arbiter can drop a queued line if the floor stays h
 Rubric listen for `voice:surface` so a story line counts as heard only after it is shown.
 
 **Streaming.** Solstice, Ravel, Rubric and Ruckus spawn parts only while the player is within a
-stream-in distance of the anchor, and withdraw past stream-out. They use
-`deferSectorEnterMaterialization` (`src/core/sectorEnterDefer.js`) and the far-actor table radius
+stream-in distance of the anchor, and withdraw past stream-out. They sync inside their
+`sector:enter` listener and use the far-actor table radius
 (`farActorTableRadius`), with `farFallback` where there is no table. The far-actor table (`src/world/farActorTable.js`) never shelves a body that carries
 `data.authoredCharacter`, and has a migration rule for old anonymous Morrow bodies.
 

@@ -42,14 +42,14 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | pirateParley | [systems/pirateParley.js](../src/systems/pirateParley.js) | worker | 12 | near / 6 | 1 | 2 |
 | pirateDisengage | [systems/pirateDisengage.js](../src/systems/pirateDisengage.js) | worker | 13 | near | 0 | 2 |
 | aceMemory | [systems/aceMemory.js](../src/systems/aceMemory.js) | worker | 14 | calendar / 30 | 0 | 22 |
-| barkDirector | [systems/barkDirector.js](../src/systems/barkDirector.js) | worker | 24 | calendar / 30 | 6 | 61 |
+| barkDirector | [systems/barkDirector.js](../src/systems/barkDirector.js) | worker | 24 | calendar / 30 | 6 | 63 |
 | aiSlot (tacticalAI) | [systems/tacticalAI.js](../src/systems/tacticalAI.js) | worker | 23 | table | 4 | 11 |
 | dockingCorridor | [systems/dockingCorridor.js](../src/systems/dockingCorridor.js) | worker | 48 | table | 0 | 4 |
 | physics | [core/physics.js](../src/core/physics.js) | worker | 73 | table | 13 | 5 |
 | latchNine | [systems/latchNine.js](../src/systems/latchNine.js) | worker | 75 | table | 0 | 7 |
 | aiPorts | [systems/aiPorts.js](../src/systems/aiPorts.js) | worker | 34 | table | 2 | 0 |
 | reactiveMatter | [systems/reactiveMatter.js](../src/systems/reactiveMatter.js) | worker | 74 | table | 0 | 3 |
-| tumbleStates | [systems/tumbleStates.js](../src/systems/tumbleStates.js) | worker | 35 | table | 11 | 8 |
+| tumbleStates | [systems/tumbleStates.js](../src/systems/tumbleStates.js) | worker | 35 | table | 11 | 9 |
 | collisionConsequences | [systems/collisionConsequences.js](../src/systems/collisionConsequences.js) | worker | 36 | table | 3 | 13 |
 | stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 9 | 0 |
 | aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 6 |
@@ -125,7 +125,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | chronicler | [systems/chronicler.js](../src/systems/chronicler.js) | worker | 204 | table | 0 | 8 |
 | factionPresence | [systems/factionPresence.js](../src/systems/factionPresence.js) | worker | 15 | calendar / 30 | 25 | 19 |
 | spawnBudget | [systems/spawnBudget.js](../src/systems/spawnBudget.js) | worker | — | — | 0 | 3 |
-| world | [systems/world.js](../src/systems/world.js) | worker | 112 | table | 79 | 65 |
+| world | [systems/world.js](../src/systems/world.js) | worker | 112 | table | 81 | 65 |
 | heistFacilities | [systems/heistFacilities.js](../src/systems/heistFacilities.js) | worker | 113 | calendar / 30 | 23 | 8 |
 | regionalEcology | [systems/regionalEcology.js](../src/systems/regionalEcology.js) | worker | 114 | calendar / 30 | 0 | 6 |
 | tensionDirector | [systems/tensionDirector.js](../src/systems/tensionDirector.js) | worker | 115 | calendar / 30 | 0 | 14 |
