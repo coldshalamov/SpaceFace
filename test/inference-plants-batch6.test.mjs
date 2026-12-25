@@ -314,6 +314,28 @@ test('PL-63: three collision kills in two seconds flash the lights and rain scra
   inst.destroy();
 });
 
+test('PL-63: live combat massline_whip and presentation collision kills trigger, kinetic guns do not', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 2 };
+  const { state, bus, helpers, inst } = boot(pl63CrowdPleaser, { mode: 'flight', run });
+  const gunVictim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 0, z: 0 } });
+  for (let i = 0; i < 3; i++) {
+    bus.emit('entity:killed', { id: gunVictim.id, killerId: 1, presentation: { cause: 'kinetic' }, pos: gunVictim.pos });
+  }
+  assert.equal(bus.find(PL63_EVENT).length, 0, 'gun kills never count');
+  const receipts = [
+    { cause: 'massline_whip' },
+    { presentation: { cause: 'ship_collision' } },
+    { presentation: { cause: 'terrain_collision' } },
+  ];
+  for (const r of receipts) {
+    const v = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 20, z: 0 } });
+    bus.emit('entity:killed', { id: v.id, killerId: 1, pos: v.pos, ...r });
+    state.simTime += 0.4;
+  }
+  assert.equal(bus.find(PL63_EVENT).length, 1, 'live whip and collision receipts flash the house');
+  inst.destroy();
+});
+
 test('PL-66: barrels spawn per round, detonate on hard impact, and chain into sisters', () => {
   const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 1 };
   const { state, bus, helpers, inst } = boot(pl66RedBarrels, { mode: 'flight', run });

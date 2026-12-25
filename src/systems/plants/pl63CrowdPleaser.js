@@ -1,5 +1,6 @@
 import * as lifecycle from '../plantLifecycle.js';
 import { eventOnly } from '../plantSupport.js';
+import { styleCauseFromKill } from '../survivalStyle.js';
 
 // PL-63 Crowd-pleaser — three player-caused collision kills inside two seconds and the house
 // lights flash while bonus Scrap rains on the floor.
@@ -75,8 +76,9 @@ export const pl63CrowdPleaser = {
     const s = this.state;
     if (!s || !p) return;
     if (p.killerId !== s.playerId && p.attributorId !== s.playerId && p.ownerId !== s.playerId) return;
+    const style = styleCauseFromKill(p);
     const cause = String(p.cause || p.styleCause || '');
-    if (!/collision|impact|throw/.test(cause)) return;
+    if (style !== 'collision' && style !== 'terrain' && !/collision|impact|throw/.test(cause)) return;
     const victim = s.entities && s.entities.get(p.id != null ? p.id : p.victimId);
     this._noteKill((victim && victim.pos) || p.pos || null);
   },
