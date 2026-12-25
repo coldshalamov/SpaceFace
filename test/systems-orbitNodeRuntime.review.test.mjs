@@ -49,14 +49,15 @@ function bootOrbitScenario() {
   return { sim, state, host, fieldsSys: sim.registry.get('fields') };
 }
 
-test('orbit fields inherit their host team and exclude allied craft', () => {
+test('orbit fields inherit their host team and push every body, allied or not', () => {
   const t = bootOrbitScenario();
   t.sim.step();
   const field = t.fieldsSys._kernel.list().find((entry) => entry.tag === 'orbit_node');
   assert.ok(field, 'the fitted host must register an orbit field');
   assert.equal(field.team, t.host.team);
-  assert.equal(field.filters.excludeSourceTeam, true);
-  assert.equal(fieldAffectsBody(field, { id: 'ally', type: 'ship', team: t.host.team }), false);
+  // 7a2389fe3f: physical delivery is faction-blind. Sparing allies is the contact pipeline's job
+  // (next case), not the field's.
+  assert.equal(fieldAffectsBody(field, { id: 'ally', type: 'ship', team: t.host.team }), true);
   assert.equal(fieldAffectsBody(field, { id: 'hostile', type: 'ship', team: 1 }), true);
 });
 
