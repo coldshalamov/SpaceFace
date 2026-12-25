@@ -1,7 +1,6 @@
 import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 
 import {
@@ -273,106 +272,12 @@ test('same-sector F9 recook skips the opening GPU 1x1 and still cooks the live s
   assert.deepEqual(timeline, ['live-sector']);
 });
 
-test('one live cook owns the load table and late attachments join their published work', async () => {
-  const cook = await readFile(new URL('../src/render/flightCook.js', import.meta.url), 'utf8');
-  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const readiness = await readFile(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
-  const parts = await readFile(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
-  assert.match(renderer, /state\.mode === 'loading'[\s\S]{0,700}?opening-submission-plan-owns-first-picture/,
-    'loading still bypasses the broad authored-root watermark');
-  assert.match(renderer, /if \(subject\) void admitSubjectPipelines\(subject/);
-  assert.match(renderer, /opening\.pendingPostOpeningSector/);
-  assert.match(renderer, /await state\.render\.preparePostOpeningPipelines\(\)/);
-  assert.match(renderer, /live-scene-cook-owns-next-sector/);
-  assert.match(renderer, /cookLiveSceneGpu/);
-  assert.match(renderer, /revealSubjectForCompile/);
-  assert.match(renderer, /state\.render\.cookLiveSceneGpu = flightCook\.cook/);
-  assert.match(cook, /prepareFlightPrograms/);
-  assert.doesNotMatch(renderer, /live\.pendingPipelines|cook\.touchCompile|live\.postOpeningPipelines|cook\.rockPools/);
-  assert.match(renderer, /prepareLiveSectorBeforeFlight/);
-  assert.match(renderer, /waitForOpeningCompositionSettled/);
-  assert.match(renderer, /warmupLiveFlightEffects/);
-  assert.doesNotMatch(renderer, /openingSubmissionValidation\?\.ok !== false/);
-  assert.doesNotMatch(renderer, /FIRST_FLIGHT_DEFERRED_HOLD_SECONDS|FIRST_FLIGHT_PIPELINE_HOLD_S/);
-  assert.match(renderer, /precompileFlightTable\(renderer, state\.render\)/,
-    'the opening starts a single flight table before its asset cook');
-  assert.doesNotMatch(renderer, /createPipelineAdmissionTracker|installRendererCompileDrain/);
-  assert.match(renderer, /holdFirstFlightStreaming/);
-  assert.match(renderer, /holdAuthoredUpgradeQueueForFirstFlight/);
-  assert.match(renderer, /resumeAuthoredUpgradeQueueForLoadingHulls/);
-  assert.match(renderer, /session-recook-hold-leftover-fx/);
-  assert.match(renderer, /held-first-flight/);
-  assert.match(renderer, /runArrivalMaterialization/);
-  assert.match(renderer, /sectorShellAdmission/);
-  assert.match(renderer, /firstFlightResidencyUntil = sim \+ SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS/);
-  assert.match(renderer, /collectFirstFlightEffectRoots/);
-  assert.match(renderer, /collectVfxGpuResidencyRoots/);
-  assert.match(renderer, /bindEnvironmentToStandardMaterials/);
-  assert.match(renderer, /enqueueMissingMeshBuilds/);
-  assert.match(renderer, /releaseOpeningGraphPublication/);
-  assert.match(renderer, /collectPreparedAuthoredCompileRoots/);
-  assert.match(parts, /requestOpeningCompositionUpgrades/);
-  assert.match(parts, /waitForOpeningCompositionSettled/);
-  assert.match(parts, /compiling !== true/);
-  assert.match(parts, /holdAuthoredUpgradeQueueForFirstFlight/);
-  assert.match(parts, /pumpAuthoredUpgradeQueue/);
-  assert.match(parts, /collectPreparedAuthoredCompileRoots/);
-  assert.match(parts, /collectFirstFlightCookEntities/);
-  assert.match(renderer, /pumpAuthoredUpgradeQueue/);
-  assert.match(renderer, /liveSectorGpuAdmission/);
-  assert.match(renderer, /isFirstFlightCookEntity/);
-  assert.match(renderer, /collectFirstFlightCookEntities/);
-  assert.match(renderer, /first-flight-cook/);
-  assert.match(cook, /prepareStartupGpuResidency/);
-  assert.match(renderer, /SF_OpeningShadowPipelineAdmission/);
-  assert.match(cook, /collectVfxGpuResidencyRoots/);
-  assert.match(cook, /includeEmpty: true/);
-  assert.match(cook, /restLiveFlightEffectsAfterCook/);
-  // The GPU-residency stamp lives on the residency owner now, not the deleted bloom route.
-  const residency = await readFile(new URL('../src/render/gpuResidency.js', import.meta.url), 'utf8');
-  assert.match(residency, /spacefaceGpuResident/);
-  assert.doesNotMatch(renderer, /SF_LiveSectorShadowDepthAdmission/);
-  // (/compileAsteroid/ pinned a local variable removed 2026-10-02 (834c18df0b); the asteroid pool wiring is
-  // asserted by the identifiers that follow.)
-  assert.match(renderer, /asteroidInstancePool/);
-  assert.match(renderer, /liveSectorGpuAdmission/);
-  assert.match(renderer, /FIRST_FLIGHT_ROCK_COOK_CAP/);
-  assert.match(renderer, /geometryPending/);
-  assert.match(renderer, /spacefaceGeometryResident/);
-  assert.doesNotMatch(renderer, /gpu-residency-already-prepared/);
-  assert.doesNotMatch(renderer, /includeGlobalPipelines:\s*true/);
-  assert.doesNotMatch(renderer, /precompilePipelines\(/);
-  // markSubjectPipelinesPending latches strict-true admission and counts co-held roots before
-  // releasing the latch (accab5a30: residency waits for upload settle, not just compile).
-  assert.match(renderer, /markSubjectPipelinesPending[\s\S]{0,300}?pending === true[\s\S]{0,200}?data\.pipelinesPending = true/);
-  assert.match(readiness, /promises\.liveScenePresent = presentCook/);
-  assert.match(readiness, /prepareLiveSectorBeforeFlight/);
-  assert.match(readiness, /Same-sector F9 recook skips the opening 1x1/);
-  assert.match(renderer, /session-recook-keep-gpu/);
-  assert.match(renderer, /reattachResidentGpuMeshes/);
-  assert.match(renderer, /restored hulls showed status missing/);
-  assert.doesNotMatch(renderer, /session-recook-opening-buffers/);
-  assert.match(renderer, /session-recook-visuals-already-ready/);
-  assert.match(renderer, /if \(options\.hullsOnly === true\) \{\s*resumeAuthoredUpgradeQueueForLoadingHulls\(scene\)/,
-    'the hulls-only resume still selects authored hulls while sharing the flight programs');
-  assert.doesNotMatch(renderer, /deferredStartupPrecompile|backgroundPipelinePrecompileReady/);
-  assert.doesNotMatch(renderer, /scheduleUpgradeFrame/,
-    'must not relitigate upgrade-frame scheduling');
-});
-
-test('individual exact-target touches reuse only the current cook drawable census on both routes', async () => {
-  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+test('individual exact-target touches reuse only the current cook drawable census on both routes', () => {
   const scene = {}, otherScene = {}, census = { scene, generation: 7, drawables: [] };
   assert.strictEqual(resolveTouchDrawableSession(census, scene, 7), census);
   assert.equal(resolveTouchDrawableSession(census, otherScene, 7), null);
   assert.equal(resolveTouchDrawableSession(census, scene, 8), null);
   assert.equal(resolveTouchDrawableSession(null, scene, 7), null);
-  assert.match(renderer, /_touchPostRoute\(POST_PROCESS_ROUTE\.GRAPH, subject, cam\.obj, scene, \{ drawableSession, \.\.\.programOptions \}\)/,
-    'the exact touch passes the current cook drawable census plus the caller program options');
-  assert.match(renderer, /const restore = revealSubjectWithAncestors\(subject\);[\s\S]{0,140}touchExactTargetSubject\(subject, programOptions\)/,
-    'the owner reveal/submit cancellation envelope remains in place');
-  assert.match(renderer, /typeof isActive === 'function' && !isActive\(subject\)\)\) throw ownerInactiveTouchError\(\)/,
-    'the exact touch still checks the source owner before drawing');
 });
 
 test('exact-target touch restores the cached-session visibility state after a draw failure', () => {

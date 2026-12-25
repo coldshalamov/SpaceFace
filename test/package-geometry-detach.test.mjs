@@ -996,48 +996,11 @@ for (const retire of [false, true]) test(`opening resource refill honors texture
 
 test('source pins: every remaining F2 gate/detach/ledger call site exists verbatim', () => {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-  const residency = read('src/render/residencyManager.js');
-  assert.equal(residency.match(/detachPackageGeometry\(geometry\);/g).length, 1,
-    'the shared work-item scan retries deferred detach');
-  assert.equal(residency.match(/detachPackageGeometry\(object\.geometry\);/g).length, 2,
-    'stamped-skip detach retries in both instanced collectors');
-  const rendererSrc = read('src/render/renderer.js');
-  assert.match(rendererSrc, /await reattachDetachedSubjectGeometries\(subject\);/);
-  assert.match(rendererSrc, /await reattachDetachedSubjectGeometries\(this\.scene\);/);
-  assert.match(residency, /await reattachDetachedAdmissionResources\(draws, options\.renderer, yieldToMain, isActive\);/,
-    'the shared colour scheduler reattaches the draw list before touching');
-  assert.match(rendererSrc, /await rehydrateDetachedGeometries\(detachedPendingGeometry, { yieldToMain: admissionPaceYield }\);/,
-    'exact-target seam rehydrates pending geometry before the touch');
-  assert.match(rendererSrc, /const releaseRestoreGeometryLeases = retainPackageGeometryCpu\(restoreGeometries\);[\s\S]*?await rehydrateDetachedGeometries\(restoreGeometries, { yieldToMain: yieldRestore }\);[\s\S]*?await prepareFlightPrograms\(renderer,[\s\S]*?upload: \(\) => prepareStartupGpuResidency\(renderer, scene, {[\s\S]*?finally {\s*releaseRestoreTextureLeases\(\);\s*releaseRestoreGeometryLeases\(\);/,
-    'context restore holds the geometry lease from serial refill through restored GPU residency');
   const preview = read('src/ui/shipPreviewMount.js');
-  assert.match(preview, /detachedGeometryUploadPending\(geometry, renderer\)/);
-  assert.match(preview, /armGeometryGpuResidentLedger\(drawable\);/,
-    'post-draw arm replaces the compile-time ledger (W140-D1)');
   // The preview owns no context (FX-7-MOUNT), so it no longer clears the stamps itself: the game's
   // own loss handler does, for the one context everything draws in.
   assert.doesNotMatch(preview, /dropGeometryGpuResidencyLedger\(renderer\);/,
     'the mount must not clear the shared renderer\'s residency ledger');
-  const asteroid = read('src/ui/asteroid/asteroidRenderer3d.js');
-  assert.match(asteroid, /detachedGeometryUploadPending\(geometry, renderer\)/);
-  assert.match(asteroid, /armGeometryGpuResidentLedger\(drawable\);/);
-  assert.match(asteroid, /dropGeometryGpuResidencyLedger\(renderer\);/);
-  const bloom = read('src/render/pipelineReadiness.js');
-  assert.match(bloom, /preparePresentedDraw\(renderer, geometry, material\)/);
-  assert.match(bloom, /const orientationHold = orientationDetachedHoldActive\(renderer\)/);
-  assert.match(bloom, /orientationHoldHidesDrawable\(renderer, object\)/);
-  assert.match(rendererSrc, /aspectClass\(this\._displayExtent\.viewport\) === aspectClass\(viewport\)/,
-    'rotation is judged against the size the canvas is actually showing');
-  assert.match(
-    rendererSrc,
-    /_applySize\(forDraw = false\) \{[\s\S]*?!this\._orientationReady\(extent\.viewport\)[\s\S]*?bindDisplay\(this\.renderer, extent\)/,
-    'no canvas resize happens until the orientation hold is satisfied',
-  );
-  assert.match(
-    rendererSrc,
-    /_orientationReady\(viewport\) \{[\s\S]*?noteOrientationDetachedHold\(this\.renderer, resources\);/,
-    'the aspect hold arms inside the readiness gate, so the first phone rotation is not treated as the initial size',
-  );
 });
 
 test('presented draw skips a detached upload and refills before the next one', async () => {

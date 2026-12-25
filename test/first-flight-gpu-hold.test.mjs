@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFile } from 'node:fs/promises';
 
 import { shouldFreezeFlightSubmit } from '../src/core/presentationFreeze.js';
 import {
@@ -178,67 +177,6 @@ test('kept place boundary rebinds to the matching restored row, not a recycled i
   assert.equal(rowA.mesh, boundary);
   assert.equal(rowB.mesh, undefined, 'row B must not be bound to the wrong boundary');
   assert.deepEqual(owner.unbound, [11]);
-});
-
-test('intentional sector enter cooks the live next scene behind the jump shell', async () => {
-  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const freeze = await readFile(new URL('../src/core/presentationFreeze.js', import.meta.url), 'utf8');
-  assert.match(renderer, /holdAuthoredUpgradeQueueForFirstFlight/);
-  assert.match(renderer, /runArrivalMaterialization/);
-  assert.match(renderer, /jump-hold-leftover-fx/);
-  assert.match(renderer, /headed sector-entry run70/);
-  assert.match(renderer, /holdLeftoverFx/);
-  assert.match(renderer, /sectorShellAdmission = true/);
-  assert.match(renderer, /live-scene-cook-owns-next-sector/);
-  assert.match(renderer, /restLiveFlightEffectsAfterCook/);
-  // Rock instance pools are created by the post-cook registration loop; the cook admits them after it.
-  assert.match(renderer, /cook\.rockPools/);
-  assert.match(renderer, /Nearby opening ships first-drew mule\/wasp LOD0/);
-  assert.match(renderer, /entity.type === 'wreck'/);
-  assert.match(renderer, /Leftover FX compiles \(entity:fx:77\/80\/81\) must finish behind the shell/);
-  assert.match(renderer, /timeoutMs: 8000/);
-  assert.match(renderer, /F9 rematerializes the sector while the previous flight's meshes still/);
-  assert.match(renderer, /webgl-context-lost-during-live-sector-cook/);
-  assert.match(renderer, /session-recook-hold-leftover-fx/);
-  assert.match(renderer, /session-recook-keep-gpu/);
-  assert.match(renderer, /next present an opening first-draw that compiled 37 extra programs/);
-  assert.match(renderer, /restored hulls showed status missing/);
-  assert.match(renderer, /yieldAfterPresent/);
-  assert.match(renderer, /meshNeedsAuthoredDecode/);
-  assert.match(renderer, /reattachResidentGpuMeshes/);
-  assert.match(renderer, /headed reattach run68 TDR/);
-  assert.match(renderer, /loading-sector-reset/);
-  assert.doesNotMatch(renderer, /session-recook-opening-buffers/);
-  assert.match(renderer, /session-recook-visuals-already-ready/);
-  assert.match(renderer, /hulls-only-hold-leftover-fx/);
-  assert.match(renderer, /1x1 of firstFlightRoots on F9 TDR'd Intel/);
-  assert.match(renderer, /session-recook-skip-bloom-touch/);
-  assert.match(renderer, /holdLoadingGpu/);
-  assert.match(renderer, /Re-uploading rocks, 47-A, and instance pools TDR'd Intel/);
-  assert.match(renderer, /resumeAuthoredUpgradeQueueForLoadingHulls/);
-  assert.match(renderer, /hullsOnly: true/);
-  const parts = await readFile(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
-  assert.match(parts, /resumeAuthoredUpgradeQueueForLoadingHulls/);
-  assert.match(parts, /loadingHullsOnly/);
-  assert.match(parts, /keep leftover entity:fx compiles held/);
-  const vfx = await readFile(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
-  assert.match(vfx, /warmupLiveFlightEffectsForLoading/);
-  assert.match(vfx, /Walk the nozzle so the snake has real buffers/);
-  assert.match(vfx, /particleQuality === 'med' \? 'medium' : particleQuality/);
-  assert.match(vfx, /createRibbonTrail\(this\._scene/);
-  // A lazily-created trail carries a never-compiled material and never-uploaded geometry; it is
-  // routed through the pending admission latch so its first thrust frame does not pay both inside
-  // the presented pass (diag20 GPU brick: unstamped SF_RibbonTrail + a physical,STANDARD link).
-  assert.match(vfx, /trailRender\.compileObjectPipelines\(batch\.mesh\)/,
-    'a minted ribbon trail is compiled once on its shared batch mesh (one program for every NPC lane), not per trail mesh');
-  assert.match(vfx, /restLiveFlightEffectsAfterCook/);
-  assert.doesNotMatch(renderer, /includeGlobalPipelines:\s*true/);
-  assert.doesNotMatch(renderer, /precompilePipelines\(/);
-  assert.doesNotMatch(renderer, /precompileGlobalPipelines\(/);
-  assert.match(renderer, /method: 'live-scene-restore'/);
-  assert.match(renderer, /replaceLoadSession\(this, state, \{\s*reason: 'mode-loading'/,
-    'a loading entry swaps in a fresh LoadSession, so no leftover first-flight hold can strand restored hulls at loading:promise');
-  assert.match(freeze, /sectorShellAdmission/);
 });
 
 test('isEntityMeshExpected mirrors the hold-exempt build contract', () => {

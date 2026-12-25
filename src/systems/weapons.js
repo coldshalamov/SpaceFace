@@ -140,6 +140,7 @@ import {
   refreshFlightAfterBounce,
   reserveProjectileCapacity,
 } from '../combat/projectileFlight.js';
+import { finite } from '../core/math.js';
 
 // OVH-07 Orbit-Fire (03_COMBAT §2.2/§2.3): latched to an ANCHOR — a fixed body or one at least
 // three times the player's mass — a fixed mount swings inside ±110° instead of its narrow cone.
@@ -4435,20 +4436,16 @@ function shuntPairKey(aId, bId) {
   return String(aId) < String(bId) ? `${aId}|${bId}` : `${bId}|${aId}`;
 }
 
-function finiteShunt(value, fallback = 0) {
-  return Number.isFinite(value) ? value : fallback;
-}
-
 function orientShuntNormal(payload, shunter, target, shunterIsA) {
-  const rawNx = finiteShunt(payload && payload.normal && payload.normal.x);
-  const rawNz = finiteShunt(payload && payload.normal && payload.normal.z);
+  const rawNx = finite(payload && payload.normal && payload.normal.x);
+  const rawNz = finite(payload && payload.normal && payload.normal.z);
   let length = Math.hypot(rawNx, rawNz);
   if (length > 1e-6) {
     const orientation = shunterIsA === false ? -1 : 1;
     return { x: orientation * rawNx / length, z: orientation * rawNz / length };
   }
-  const dx = finiteShunt(target && target.pos && target.pos.x) - finiteShunt(shunter && shunter.pos && shunter.pos.x);
-  const dz = finiteShunt(target && target.pos && target.pos.z) - finiteShunt(shunter && shunter.pos && shunter.pos.z);
+  const dx = finite(target && target.pos && target.pos.x) - finite(shunter && shunter.pos && shunter.pos.x);
+  const dz = finite(target && target.pos && target.pos.z) - finite(shunter && shunter.pos && shunter.pos.z);
   length = Math.hypot(dx, dz);
   if (!(length > 1e-6)) return null;
   return { x: dx / length, z: dz / length };
@@ -4509,15 +4506,15 @@ export function applyInertialShuntFromImpact(
     ? Math.max(0, payload.preSolveClosingSpeed)
     : Math.max(
       0,
-      (finiteShunt(shunter.vel && shunter.vel.x) - finiteShunt(target.vel && target.vel.x)) * axis.x
-      + (finiteShunt(shunter.vel && shunter.vel.z) - finiteShunt(target.vel && target.vel.z)) * axis.z,
+      (finite(shunter.vel && shunter.vel.x) - finite(target.vel && target.vel.x)) * axis.x
+      + (finite(shunter.vel && shunter.vel.z) - finite(target.vel && target.vel.z)) * axis.z,
     );
   if (!(relativeClosing >= INERTIAL_SHUNT_LIVE_TUNING.minClosingSpeed)) return null;
 
   const shunterAlong = Math.max(
     0,
-    finiteShunt(shunter.vel && shunter.vel.x) * axis.x
-    + finiteShunt(shunter.vel && shunter.vel.z) * axis.z,
+    finite(shunter.vel && shunter.vel.x) * axis.x
+    + finite(shunter.vel && shunter.vel.z) * axis.z,
   );
   const contact = {
     normal: axis,
@@ -4552,7 +4549,7 @@ export function applyInertialShuntFromImpact(
     torqueOut.y = 0;
     torqueOut.z = 0;
     if (transferred > 0 && target.id !== state.playerId) {
-      torqueOut.y = finiteShunt(INERTIAL_SHUNT_TUNING.tumbleTorque) * couple;
+      torqueOut.y = finite(INERTIAL_SHUNT_TUNING.tumbleTorque) * couple;
       tumbled = torqueOut.y !== 0 && queuePhysicsTorqueImpulse(target, torqueOut);
     }
   }

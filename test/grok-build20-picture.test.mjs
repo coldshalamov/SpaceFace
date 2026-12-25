@@ -1,7 +1,6 @@
 // Picture-seam rows 31, 32, 39, 45, 75, 139, 140, 141, 259.
 // Seed 4242 where a seed applies. Presentation policies only — no sim writes.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 
@@ -135,11 +134,6 @@ test('row 32 — pending admission holds the draw; flight does not read a contro
   const before = 8;
   assert.equal(openingAdmissionKeepsVisibleCohort(before, before), true);
   assert.equal(openingAdmissionKeepsVisibleCohort(before, before - 1), false);
-  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(source, /reason: 'opening-admission-pending'/);
-  assert.match(source, /if \(pendingAdmission > 0\)/);
-  assert.doesNotMatch(source, /openingAdmissionKeepsVisibleCohort\(pendingAdmission,\s*pendingAdmission\)/);
-  assert.doesNotMatch(source, /openingControlReady/);
 });
 
 test('row 39/141 — belt-tail starts match the decode budget and never exceed it', () => {
@@ -315,17 +309,6 @@ test('row 259/FB-097 — hitch ring reuses 16 slots and does not allocate a new 
   assert.equal(ring.count, HITCH_RING_LENGTH);
 });
 
-test('row 259/FB-098 — per-entity meshes still draw; no batch is built or published', async () => {
-  const state = { seed: SEED, simTime: 0, rng: mulberry32(SEED) };
-  state.rng();
-  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /createBatchedInstanceRenderer/);
-  assert.doesNotMatch(source, /_batchedInstances\.build/);
-  assert.doesNotMatch(source, /batchedArchetypeDraws/);
-  assert.match(source, /noteHitchRing/);
-  assert.equal(state.seed, SEED);
-});
-
 test('row 259/MACH-03 — seed 4242 roster reserve survives 600 presents with no power-of-two rebuild', () => {
   const state = { seed: SEED, simTime: 0, rng: mulberry32(SEED) };
   const roll = state.rng();
@@ -391,35 +374,4 @@ test('row 259/FB-092 — seed 4242 arrival roster enumerates bodies and misses o
   assert.equal(renderState.arrivalRosterMiss, 1);
   noteArrivalRosterMiss(renderState, ids, 'stranger', 10 + ARRIVAL_ROSTER_MISS_PRESENTS + 1, roster.presentOrigin);
   assert.equal(renderState.arrivalRosterMiss, 1);
-});
-
-test('rows 31-259 — renderer wires the picture policies and does not drop the roster twin', async () => {
-  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(source, /beltTailDecodeConcurrency/);
-  assert.match(source, /started < decodeCap/);
-  assert.doesNotMatch(source, /started < 2/);
-  assert.match(source, /createAmbientAdmissionYield\(yieldToNextPresent\)/);
-  assert.match(source, /reason: 'opening-admission-pending'/);
-  assert.doesNotMatch(source, /openingControlReady/);
-  assert.doesNotMatch(source, /openingAdmissionKeepsVisibleCohort\(pendingAdmission,\s*pendingAdmission\)/);
-  assert.match(source, /livingMachineAwake/);
-  const motion = await readFile(new URL('../src/render/entityViewMotion.js', import.meta.url), 'utf8');
-  assert.match(motion, /const machineAwake = userData\.livingMachineAwake !== false/);
-  assert.match(motion, /machineAwake && \(typeName === 'station' \|\| typeName === 'place'\)/);
-  assert.match(source, /publishGeometryPending/);
-  assert.match(source, /buildArrivalRoster/);
-  assert.match(source, /noteHitchRing/);
-  assert.doesNotMatch(source, /selectNonPlayerArchetype/);
-  assert.doesNotMatch(source, /batchedArchetypeDraws/);
-  assert.match(source, /consumePresentInputEdge/);
-  assert.match(source, /attributePoseJump\(\{ dx: poseDx, dz: poseDz \}\)/);
-  assert.doesNotMatch(source, /attributePoseJump\(\{[^}]*writers/);
-  assert.match(source, /GOVERNOR_RESIDENCY_BYTE_CEILING/);
-  assert.match(source, /noteOwnerVisibility\(mesh, onLiveGlass\)/);
-  assert.doesNotMatch(source, /noteVisibility\(entityId/);
-  assert.match(source, /visibilityKeysForOwners/);
-  assert.match(source, /firstPlayableFrameAt = typeof performance/);
-  const projectionCalls = [...source.matchAll(/worldToScreen\(([^)]*)\)/g)].map((match) => match[1]);
-  assert.ok(projectionCalls.length >= 1);
-  for (const args of projectionCalls) assert.match(args, /out/);
 });

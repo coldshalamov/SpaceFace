@@ -1,4 +1,4 @@
-import { clamp01 } from './math.js';
+import { clamp01, finite } from './math.js';
 import { entityIndexFresh, idKey } from './entityQuery.js';
 import { tickPhysicalEffects, clearPhysicalEffects } from '../combat/physicalEffects.js';
 import { hasBlockingPanels, interceptSegment, acceptIntercept, projectileDamageOf, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
@@ -2122,7 +2122,7 @@ function createDeferredSg02CombatPhysicsPort(host) {
       if (target?.type === 'projectile') {
         const impulse = input.impulse;
         if (!target.alive || target.physicsBody === false || !target.vel
-          || !(finiteOrZero(impulse?.x) || finiteOrZero(impulse?.z))) return false;
+          || !(finite(impulse?.x) || finite(impulse?.z))) return false;
         return queuePhysicsImpulse(target, impulse, input.kind || !input.reason
           ? input : { ...input, kind: input.reason });
       }
@@ -2443,14 +2443,14 @@ function emitPhysicsImpact(bus, state, a, b, receipt, playerCaused, presentation
   if (bus.setPayloadSnapshot) bus.setPayloadSnapshot('physics:impact', snapshotImpactPayload);
   const impactScale = Math.min(materialFor(a).impactScale, materialFor(b).impactScale);
   const { impulse, pos, normal, preSolveClosingSpeed } = receipt;
-  const dp = Math.max(0, finiteOrZero(impulse) * Math.max(0, finiteOrZero(impactScale) || 1));
+  const dp = Math.max(0, finite(impulse) * Math.max(0, finite(impactScale) || 1));
   if (!(dp > 0)) return 0;
   const playerId = state && state.playerId;
   const playerInvolved = playerId != null && (a.id === playerId || b.id === playerId);
   let playerDeltaV = 0;
   if (playerInvolved) {
     const player = a.id === playerId ? a : b;
-    playerDeltaV = dp / Math.max(0.1, finiteOrZero(player && player.mass) || 1);
+    playerDeltaV = dp / Math.max(0.1, finite(player && player.mass) || 1);
   }
   const ctx = _impactTraumaCtx;
   ctx.mode = state && state.mode || 'flight';
@@ -2470,17 +2470,17 @@ function emitPhysicsImpact(bus, state, a, b, receipt, playerCaused, presentation
   payload.pairKey = pairKey ?? impactPairKeyFor(idKey(a.id), idKey(b.id));
   payload.dp = dp;
   payload.trauma = trauma;
-  payload.impulse = finiteOrZero(impulse);
+  payload.impulse = finite(impulse);
   payload.playerInvolved = playerInvolved;
   payload.playerCaused = playerCaused;
   payload.playerDeltaV = playerDeltaV;
   payload.causalActorId = receipt.causalActorId ?? null;
   const payloadPos = payload.pos;
-  payloadPos.x = finiteOrZero(pos && pos.x);
-  payloadPos.z = finiteOrZero(pos && pos.z);
+  payloadPos.x = finite(pos && pos.x);
+  payloadPos.z = finite(pos && pos.z);
   const payloadNormal = payload.normal;
-  const normX = finiteOrZero(normal && normal.x);
-  const normZ = finiteOrZero(normal && normal.z);
+  const normX = finite(normal && normal.x);
+  const normZ = finite(normal && normal.z);
   const normLen = Math.hypot(normX, normZ);
   if (normLen > 1e-9) {
     payloadNormal.x = normX / normLen;
@@ -2513,10 +2513,6 @@ function emitProfiledProjectileHit(bus, payload, profile, receiptStart) {
   if (typeof bus.emitProfiledImpact === 'function') bus.emitProfiledImpact(payload, profile, 'projectile:hit');
   else bus.emit('projectile:hit', payload);
   profile.emitNs += nowNs() - started;
-}
-
-function finiteOrZero(value) {
-  return Number.isFinite(value) ? value : 0;
 }
 
 function createSegmentHitRecord() {
