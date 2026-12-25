@@ -2432,30 +2432,6 @@ export function collectUncompiledSceneDrawables(scene, openingSubjects = []) {
   return late;
 }
 
-/** Chunked twin — same pre-order walk via an explicit stack, yielding per slice. */
-export function* collectUncompiledSceneDrawablesSteps(scene, openingSubjects = [], nodesPerSlice = 256) {
-  const opening = openingSetFor(openingSubjects);
-  const late = [];
-  if (!scene || typeof scene.traverse !== 'function') return late;
-  const every = Math.max(1, Math.floor(Number(nodesPerSlice) || 1));
-  const stack = [scene];
-  let sinceYield = 0;
-  while (stack.length > 0) {
-    const object = stack.pop();
-    const children = object && object.children;
-    if (children) {
-      for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-    }
-    if (object && isDrawable(object) && !opening.has(object)) late.push(object);
-    sinceYield += 1;
-    if (sinceYield >= every) {
-      sinceYield = 0;
-      yield;
-    }
-  }
-  return late;
-}
-
 export function collectLateAdmittedCompileRoots(meshes, openingSubjects = []) {
   const opening = openingSetFor(openingSubjects);
   const late = [];

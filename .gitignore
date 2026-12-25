@@ -61,6 +61,9 @@ design/program/roadmap/receipts/fun-loop/strips/
 # world-stills reference captures are generated render evidence, re-derivable by scripts/engine/world-stills.mjs.
 design/program/engine/stills/
 
+# Doctrine-arena receipts, re-derivable by tools/doctrine-arena/cli.mjs.
+tools/doctrine-arena/results/
+
 # Agent iteration evidence: capture media are disposable (owner ruling 2026-09-08);
 # verdict reports (.md/.json) in evidence/ dirs stay trackable.
 assets/**/evidence/*.png

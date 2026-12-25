@@ -11,14 +11,14 @@ It is not a UI screenshot matrix and it does not retune shading.
 
 ```
 node tools/scene-truth/cli.mjs
-node tools/scene-truth/cli.mjs --only=scene.starter-rest --out=artifacts/scene-truth
+node tools/scene-truth/cli.mjs --only=scene.starter-rest --out=.devshots/scene-truth-rest
 node tools/scene-truth/cli.mjs --list
 node --test tools/scene-truth/test/*.test.mjs
 ```
 
 The atlas is `index.html`, `report.md`, `issues.csv`, `report.json`, and
 `verdict.json` under the output directory. Default output is
-`artifacts/scene-truth/`.
+`.devshots/scene-truth/`, which git ignores; do not commit an atlas.
 
 A completed atlas reports `semantic-pass`, never live-render acceptance. Lab arms
 with deferred measurements and skipped selected scenarios produce `incomplete`

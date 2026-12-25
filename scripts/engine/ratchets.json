@@ -118,7 +118,6 @@
       ],
       "counts": {
         "test/47a-doctrine-staging.test.mjs": 1,
-        "test/_repro_dock_session.mjs": 1,
         "test/accessibility-settings-parity.test.mjs": 4,
         "test/activity-runtime.test.mjs": 9,
         "test/activity-scheduler.test.mjs": 3,

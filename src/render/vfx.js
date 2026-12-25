@@ -11956,8 +11956,7 @@ export const vfx = {
   // ── PQ-013 planetary skim presentation ─────────────────────────────────────────────────────
   // Bands scroll on the planet entity's visual (userData.planetVisual.timeMats, cosmetic _t
   // family); the Sheath is a bounded pool of 5 bow-shock slots (player + 4 tracked ships), each a
-  // thin ionization cone (skim read) + a two-layer plasma volume (commit/breakup read) — the
-  // spike-proven construction (scripts/spike-pq013-planetary-sheath.mjs, REPORT.md Phase 1).
+  // thin ionization cone (skim read) + a two-layer plasma volume (commit/breakup read).
   // Accessibility: REDUCED_FLASH scales opacity ×0.3 / size ×0.68 and caps uBoost (no white-hot
   // peak — bible §7.4 names exactly these profile constants); REDUCED_MOTION freezes the scroll
   // clock (bands hold as a long-exposure static field) while pose/coverage stay truthful.
