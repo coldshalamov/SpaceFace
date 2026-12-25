@@ -246,6 +246,8 @@ test('PL-102 parked dead-still, lamps off: patrol sweeps, taps twice, tug clamps
   assert.equal(towEvents.length, 1, 'the recovery tug clamps on');
   assert.equal(spawns.length, 1, 'a real tug hull spawns');
   assert.equal(spawns[0].data.towTargetId, 'p1');
+  assert.equal(spawns[0].team, 2, 'a recovery tug is no hostile: nearby workers keep working');
+  assert.equal(spawns[0].data.ai.passive, true);
   assert.ok(popups.some((p) => p.text === MISTAKEN_TOW_LINE));
 });
 

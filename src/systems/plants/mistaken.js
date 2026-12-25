@@ -210,8 +210,11 @@ export const mistakenOps = {
         radius: MISTAKEN_TUNING.tugRadius,
         hull: MISTAKEN_TUNING.tugHull,
         hullMax: MISTAKEN_TUNING.tugHull,
-        team: 1,
+        // A civilian recovery hull: it is after a "wreck", not after anybody. As team 1 with no ai it
+        // read as a pirate, and every worker nearby fled it and never went back to work.
+        team: 2,
         data: {
+          ai: { passive: true, roe: 'hold_fire' },
           trafficRole: 'tug',
           plantsWreckTug: true,
           towTargetId: player.id,

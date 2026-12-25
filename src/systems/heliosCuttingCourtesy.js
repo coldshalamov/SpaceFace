@@ -4,6 +4,16 @@ import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
 import { heliosCuttingTow } from './heliosCuttingTow.js';
 import { finiteXZ } from '../core/math.js';
 
+// The cutter's authored shift paces its own short leg (6 u/s). Thrown off that leg it flies back
+// at working cruise instead of crawling the whole displacement at shift pace (the job drive also
+// brakes off an outward coast faster than this pace).
+export function heliosCutterReturnPace(cutter, job, distance, pace) {
+  const [a, b] = job.route || [];
+  if (!cutter || !a?.pos || !b?.pos) return pace;
+  const astray = distance - Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z);
+  return astray > 0 ? Math.max(pace, Math.min(35, astray * 0.25)) : pace;
+}
+
 const holds = new WeakMap();
 const pausedTows = new WeakMap();
 const heard = new WeakMap();

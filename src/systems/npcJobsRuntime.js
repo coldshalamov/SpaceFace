@@ -5,7 +5,7 @@ import { pallasShiftOwnsMovement } from '../data/pallasWorkShift.js';
 import { pallasSeamTarget, pallasSeamMeasurement, stepPallasSeamCut, forgetPallasSeamLife } from './pallasSeamWork.js';
 import { pallasSeamRole, pallasSeamRecordRole } from '../data/pallasSeamWork.js';
 import { heliosClaimAwaitingWitness } from './heliosClaimOpening.js';
-import { installHeliosCuttingCourtesy, stepHeliosCuttingCourtesy } from './heliosCuttingCourtesy.js';
+import { heliosCutterReturnPace, installHeliosCuttingCourtesy, stepHeliosCuttingCourtesy } from './heliosCuttingCourtesy.js';
 import { installHeliosSharedCut, stepHeliosSharedCut } from './heliosSharedCut.js';
 import { orchardTowIntercept } from './orchardTowIntercept.js';
 import { effectiveTetherPolicy } from '../combat/attachments.js';
@@ -5188,7 +5188,8 @@ export const npcJobsRuntime = {
     const distance = Math.hypot(dx, dz), close = distance <= target.reach;
     const aim = distance > 0.01 ? Math.atan2(dz, dx) : entity.rot || 0;
     const profile = resolvePropulsionProfile(entity, this.state);
-    const planningSpeed = Math.min(isTallyPassageJob(entry.job) || target.cinderglassPhysical ? target.navigationSpeed || 40 : 40, entry.job.speed || 35);
+    const cutter = !!entry.worldRecordId && entry.worldRecordId === this._heliosStarterMinerRecordId;
+    const planningSpeed = heliosCutterReturnPace(cutter, entry.job, distance, Math.min(isTallyPassageJob(entry.job) || target.cinderglassPhysical ? target.navigationSpeed || 40 : 40, entry.job.speed || 35));
     if (isTallyPassageJob(entry.job) || target.cinderglassPhysical === true) {
       // A count mark needs lateral-drift cancellation, not a heading-only orbit.
       const stopRadius = target.stopRadius ?? target.reach * 0.5;
@@ -5221,9 +5222,8 @@ export const npcJobsRuntime = {
       return;
     }
     const decel = Math.max(1, profile.reverseAccel || 0, (profile.mainAccel || 0) * 0.72);
-    // Desired velocity = target drift + a closing term for the remaining gap. Aiming straight at
-    // a moving target's current position spirals into a co-moving orbit: the cutter chased a
-    // drifting belt rock at a constant offset for the rest of the shift without ever arriving.
+    // Desired velocity = target drift + a closing term for the remaining gap. Aiming straight at a moving target's current position
+    // spirals into a co-moving orbit: the cutter chased a drifting belt rock at a constant offset all shift without ever arriving.
     const ux = distance > 0.01 ? dx / distance : 0;
     const uz = distance > 0.01 ? dz / distance : 0;
     const tvx = target.vel?.x || 0, tvz = target.vel?.z || 0;
@@ -5234,7 +5234,7 @@ export const npcJobsRuntime = {
     const chaseAim = dSpeed > 0.01 ? Math.atan2(dvz, dvx) : entity.rot || 0;
     const approach = ((vel?.x || 0) - tvx) * ux + ((vel?.z || 0) - tvz) * uz;
     const targetStill = tvx * tvx + tvz * tvz <= 0.25;
-    const brake = Math.cos(chaseAim - (entity.rot || 0)) < 0.85
+    const brake = Math.cos(chaseAim - (entity.rot || 0)) < 0.85 || (cutter && approach < -planningSpeed)
       || (close ? targetStill
         : approach > 0 && approach * approach >= 2 * decel * (distance - target.reach));
     const throttle = Math.max((profile.assist?.deadInput || 0.025) + 0.001,
