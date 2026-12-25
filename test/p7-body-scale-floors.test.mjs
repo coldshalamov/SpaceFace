@@ -19,7 +19,6 @@ import {
   CAMERA_ZOOM_MIN,
   CHASE_ZOOM_DEFAULT,
   SPEED_ZOOM_MAX,
-  SPEED_ZOOM_MIN,
   createChaseCamera,
 } from '../src/render/camera.js';
 
@@ -81,10 +80,8 @@ test('calm at the default zoom the body clears the calm floor with room', () => 
   const px = bodyPxOf(cam, player.pos, player.radius);
   assert.ok(Number.isFinite(px) && px > 0);
   assert.ok(px >= 48, `calm body ${px.toFixed(1)}px must hold the 48px calm floor`);
-  assert.ok(
-    cam.zoomDiagnostics().speedZoomFactor <= SPEED_ZOOM_MIN + 0.01,
-    'idle settles to the tight end of the speed band',
-  );
+  assert.equal(cam.zoomDiagnostics().speedZoomFactor, 1,
+    'the resting frame is the door distance; it no longer tightens (CX-019, 484bae6495)');
 });
 
 test('the zoom clamps hold and the widest manual frame still clears the bar floor', () => {
@@ -106,17 +103,15 @@ test('the zoom clamps hold and the widest manual frame still clears the bar floo
   assert.ok(wide >= 28, `widest manual body ${wide.toFixed(1)}px must hold the 28px bar floor`);
 });
 
-test('top speed opens the authored band and the body still clears the top-speed floor', () => {
+test('the top-speed frame still clears the top-speed floor', () => {
   const { state, player } = makeState();
   player.vel.x = 5000; // far above any governed cap: the ordinary curve saturates
   const cam = createChaseCamera(state);
   cam.snapToPlayer();
   settle(cam, 8);
   const diag = cam.zoomDiagnostics();
-  assert.ok(
-    Math.abs(diag.speedZoomFactor - SPEED_ZOOM_MAX) < 0.01,
-    `the top-speed frame is the band's wide end (factor ${diag.speedZoomFactor})`,
-  );
+  assert.equal(diag.speedZoomFactor, 1,
+    'ordinary speed does not open the frame; only physics-earned overspeed and boost do (CX-019)');
   const px = bodyPxOf(cam, player.pos, player.radius);
   assert.ok(px >= 28, `top-speed body ${px.toFixed(1)}px must hold the 28px floor`);
   // The distance the factor bought is exactly the authored product, never a surprise.

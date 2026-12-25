@@ -225,7 +225,9 @@ test('a terminating graze follows relative slip and its scratch rotates with the
   w.system._spawnProjectileTrailStreak = function (...args) { leaders.push(args); return streak.apply(this, args); };
   w.system._onProjectileHit(shown);
   assert.equal(fans.length, 1);
-  assert.ok(Math.cos(fans[0][2]) < -.999, 'the receiver turned the relative tangent to -X');
+  // Sparks leave on the reflected direction (bc15703227), turned with the hull that was struck.
+  assert.ok(Math.cos(fans[0][2]) < 0, 'they keep running the way the hull slid past');
+  assert.ok(Math.sin(fans[0][2]) < 0, 'and come off the struck plate, which now faces -Z');
   assert.equal(leaders.length, 0, 'no reflected leader or unreported exit');
   const presenter = w.system._weaponPresenter;
   const marks = presenter.scorches.slots.filter(s => s.alive);
@@ -243,10 +245,12 @@ test('a terminating graze follows relative slip and its scratch rotates with the
 test('a square terminating rail hit spends one heavy seat without a second cone or exit', t => {
   const w = combatWorld(t), ship = w.receiver();
   const hit = w.strike(ship, { x: 400, z: 0 }, 'wpn_railgun_m');
-  w.system._impactParticleCone = () => assert.fail('second fan');
+  const fans = [];
+  w.system._impactParticleCone = (...args) => { fans.push(args); };
   w.system._spawnProjectileTrailStreak = () => assert.fail('unreported exit');
   w.system._composeImpact = () => assert.fail('second blast');
   w.system._onProjectileHit(hit);
+  assert.equal(fans.length, 1, 'one spark fan off the struck plate (bc15703227), no second');
   const presenter = w.system._weaponPresenter;
   assert.equal(presenter.heavyImpacts.live, 1);
   assert.equal(presenter.scorches.slots.find(s => s.alive).stretch, 1);
