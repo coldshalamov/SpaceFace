@@ -146,9 +146,12 @@ export function isHostileForAI(state, self, other) {
     && ((other.id === state.playerId && selfAi?.lawful) || (self.id === state.playerId && otherAi?.lawful))) return false;
 
   // X-02 v4: the Claim Jumper's wing is authorized against the player while its raid beat is
-  // live — without this, engagementAuthority refuses every shot 'target_not_hostile'.
+  // live — without this, engagementAuthority refuses every shot 'target_not_hostile'. A wing
+  // the beat sent running still counts the pilot as what it runs from (its hold-fire order
+  // keeps it from shooting); with no one to run from, a retreat parks the hull where it is.
   if (selfData && selfData.onboardingRaidWing === true
-    && state?.onboarding?.raid?.active && !state?.onboarding?.raid?.wingDone
+    && state?.onboarding?.raid?.active
+    && (!state.onboarding.raid.wingDone || selfAi?.forceFlee === true)
     && other.id === state.playerId) return true;
 
   // An authored predation role owns this actor's complete automatic hostility set while it is
