@@ -374,8 +374,8 @@ function holdRun(state, controls, direction, holdSteps, settleSteps = 90) {
     };
     const controls = createDrillInputController({ drillSys: drill, getState: () => state.drill });
     if (style === 'mash') {
-      // press consumes one fixed step, the following tick consumes another: 2 steps per cycle.
-      for (let i = 0; i < steps / 2; i++) {
+      // The press spends no drill time, so the tick behind it is the cycle's one step.
+      for (let i = 0; i < steps; i++) {
         controls.press('down');
         controls.release('down');
         controls.tick(STEP);
@@ -408,8 +408,8 @@ function holdRun(state, controls, direction, holdSteps, settleSteps = 90) {
   }));
 
   // Four seconds ends before the capacitor runs dry. Past that, rest is what pays, and a tap that
-  // rested while its bite was still cutting beat the hold by a quarter. Timed on the drill's own
-  // clock, since a press spends a step of it too.
+  // rested while its bite was still cutting beat the hold by a quarter. Timed in frames, the
+  // player's clock, so a press that spent extra drill time would show here too.
   function longCut(seed, period, seconds = 40) {
     const { state } = setup(seed);
     const col = carveShaft(state, 6);
@@ -421,9 +421,8 @@ function holdRun(state, controls, direction, holdSteps, settleSteps = 90) {
       ore: null, hazard: false, tierReq: 1, risk: 'low',
     };
     const controls = createDrillInputController({ drillSys: drill, getState: () => state.drill });
-    const from = state.drill.sessionElapsed || 0;
     if (!period) controls.press('down');
-    for (let f = 0; (state.drill.sessionElapsed || 0) - from < seconds; f++) {
+    for (let f = 0; f < seconds / STEP; f++) {
       if (period && f % period === 0) controls.press('down');
       if (period && f % period === 1) controls.release('down');
       controls.tick(STEP);

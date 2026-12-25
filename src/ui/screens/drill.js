@@ -337,7 +337,9 @@ export function createDrillInputController({ drillSys, getState }) {
       // The press IS the tap: one impulse step seats exactly one cell, or lands one bore bite on
       // the rock ahead. Nothing further happens until the hold outlasts MOVE_HOLD_DELAY_S, so a
       // keydown can never disappear between animation frames and can never chain by itself.
-      if (step(DRILL_INPUT_STEP_S, false, true)) seatOwed = false;
+      // It carries no drill time of its own, because the frame's tick supplies that: a step here
+      // was a free 1/60 s per press, so a tapped key out-mined a held one.
+      if (step(0, false, true)) seatOwed = false;
       // The seat is only owed while an empty face is still waiting on the beat clock. A bore, a
       // refusal, or a cell that already landed settles the debt here.
       if (!intent || !isEmptyFace(intent.target)) seatOwed = false;
