@@ -1,5 +1,9 @@
 # Scene Truth
 
+**Does not run today (25 December):** `lib/inventory.mjs` and `lib/bindVisual.mjs` import two removed modules,
+`src/render/adaptiveQuality.js` and `src/render/renderPackageManifest.js` (the shipping index is now
+`src/render/assetIndex.json`). Point those imports at current code before using the commands below.
+
 Semantic 3D scene integrity for the shipping camera. The tool lives in
 `tools/scene-truth/` and does not replace `scripts/check-visual-regression.mjs`.
 
