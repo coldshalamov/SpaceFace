@@ -42,7 +42,9 @@ test('borrow fixed winch, physically reel original plate, hold and cast off with
     assert.equal(h.b.section.mass, 1800);
     const before = { ...h.b.section.pos }, length = line.restLength;
     choose(h, 'in');
-    for (let i = 0; i < 180; i++) h.sim.step();
+    for (let i = 0; i < 6; i++) h.sim.step();
+    assert.ok(Math.abs(length - line.restLength - 0.6) < 1e-5, `reeled ${length - line.restLength}`);
+    for (let i = 6; i < 180; i++) h.sim.step();
     assert.ok(line.restLength < length - 5, 'real drum shortened');
     assert.ok(h.b.section.pos.z < before.z - 2, 'native original moved out of cut');
     choose(h, 'hold');
