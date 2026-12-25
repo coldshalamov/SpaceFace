@@ -34,6 +34,7 @@ import { recordFieldExtraction, fieldMemoryReadout } from './fieldDepletion.js';
 import { asteroidHasDrillProgress } from '../world/resourceBodyRecords.js';
 import { prospectorDrillCoolingMult, prospectorRoverSpeedScale } from '../data/pilotWork.js';
 import { pilotHas } from '../data/pilotTree.js';
+import { MODULES } from '../data/modules.js';
 
 function updateCableTrail(d, col, row) {
   if (!d.cableTrail) d.cableTrail = [];
@@ -1652,8 +1653,8 @@ export const drill = {
         d.avatar.drillBlocked = true;
         recoverRig(d, dt, this.state);
         if (d.moveCooldown <= 0) {
-          const names = { 2: 'Drill MK2', 3: 'Drill MK3', 4: 'Industrial Drill' };
-          const need = names[req] || 'a better drill';
+          // Name the head the shipyard sells, so the pilot can find it.
+          const need = MODULES.find((m) => m.slotType === 'mining' && m.tier === req)?.name || 'a better drill';
           this.bus.emit('drill:warn', {
             text: `Upgrade required! Need ${need}.`,
             reason: 'tier',

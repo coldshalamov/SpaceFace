@@ -183,6 +183,19 @@ test('an unscanned cell is omitted even while the works-board gate stays open', 
   drill.end();
 });
 
+test('the locked face the pilot bores into names the head the shipyard sells', () => {
+  const { state, events } = harness({ yieldU: 20, drillDepletion: 0, lastDrillT: 100 });
+  assert.equal(drill.begin(42), true);
+  state.drill.field[state.drill.avatar.col][1] = {
+    type: 'vein', hp: 5, maxHp: 5, ore: NICKEL, yieldU: 6,
+    hazard: false, tierReq: 2, hardness: 1.2, surveyed: true, risk: 'high',
+  };
+  boreDown(1);
+  const warn = events.find((event) => event.type === 'drill:warn' && event.payload.reason === 'tier');
+  assert.match(warn?.payload.text || '', /Need Mining Beam M\./);
+  drill.end();
+});
+
 test('energy exhaustion and overheating stay separate sentences', () => {
   const field = decisionField();
   const hot = deriveDrillCommitment(session(field, { overheated: true, drillTemp: 100 }), { tier: 1, cargoFree: 10 });
@@ -229,6 +242,8 @@ test('a second tap inside the bite does not add free rock, and a mash does not b
   assert.equal(d.boreBites, 1);
   drill.end();
 
+  // A bite is paid-ahead work, so each way of working the key gets the same half second on a
+  // steady hold afterwards. By then nothing is still paid ahead and the totals are comparable.
   function removed(mode) {
     drill.begin(42);
     const live = state.drill;
@@ -238,9 +253,11 @@ test('a second tap inside the bite does not add free rock, and a mash does not b
       hazard: false, tierReq: 1, risk: 'low',
     };
     const start = live.field[c][1].hp;
-    for (let i = 0; i < 45; i++) {
-      const tapping = mode === 'mash' || i === 0;
-      const held = mode !== 'tap' || i === 0;
+    for (let i = 0; i < 75; i++) {
+      const busy = i < 45;
+      // mash: a real key, released between presses. flood: a fresh impulse on every held step.
+      const held = mode === 'tap' ? i === 0 : !(mode === 'mash' && busy && i % 2);
+      const tapping = i === 0 || (held && busy && (mode === 'mash' || mode === 'flood'));
       drill.tickInput(
         { left: false, right: false, up: false, down: held },
         1 / 60,
@@ -254,9 +271,11 @@ test('a second tap inside the bite does not add free rock, and a mash does not b
 
   const tap = removed('tap');
   const mash = removed('mash');
+  const flood = removed('flood');
   const hold = removed('hold');
   assert.ok(tap > 0);
-  assert.ok(mash <= hold, `mash removed ${mash}, hold removed ${hold}`);
+  assert.ok(mash < hold, `mash removed ${mash}, hold removed ${hold}`);
+  assert.ok(flood <= hold + 1e-9, `flood removed ${flood}, hold removed ${hold}`);
   assert.ok(tap < hold);
 });
 
@@ -312,7 +331,12 @@ test('a played-out rock does not grant cargo, and a restart does not refill the 
 
 test('a full hold keeps the vein yield, and the way back does not cross that cell', () => {
   const { state, cargo, events } = harness({ yieldU: 20, drillDepletion: 0, lastDrillT: 100 });
-  cargo.usedVolume = cargo.capVolume;
+  // A full bag: its one slot holds a full stack of something else.
+  Object.assign(cargo, {
+    slotCount: 1,
+    slots: [{ commodityId: 'cmdty_scrap_metal', qty: 20 }],
+    items: { cmdty_scrap_metal: 20 },
+  });
   assert.equal(drill.begin(42), true);
   let vein = null;
   for (let c = 0; c < state.drill.field.length && !vein; c++) {

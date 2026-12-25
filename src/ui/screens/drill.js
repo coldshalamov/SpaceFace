@@ -57,9 +57,9 @@ function commitmentVeinLine(prefix, vein, commitment) {
   const name = commodityName(vein.ore);
   if (vein.blocked) {
     const head = drillTierBlockLabel(vein.ore, vein.row);
-    return head ? `${prefix}: ${name}. Blocked â€” needs ${head}.` : `${prefix}: ${name}. Blocked.`;
+    return head ? `${prefix}: ${name}. Blocked — needs ${head}.` : `${prefix}: ${name}. Blocked.`;
   }
-  if (commitment.depleted) return `${prefix}: ${name}. Played out â€” no cargo.`;
+  if (commitment.depleted) return `${prefix}: ${name}. Played out — no cargo.`;
   if (commitment.cargoBlocked) return `${prefix}: ${name}. Holds are full.`;
   const holds = Math.max(0, Math.floor(Number(vein.yieldU) || 0));
   return holds > 0 ? `${prefix}: ${name}, ${holds} units.` : `${prefix}: ${name}. The vein holds nothing.`;
@@ -92,11 +92,11 @@ export function formatDrillCommitment(commitment) {
       const name = commodityName(facing.ore);
       if (facing.blocked) {
         const head = drillTierBlockLabel(facing.ore, facing.row);
-        lines.push(head ? `Known ore ${name}. Blocked â€” needs ${head}.` : `Known ore ${name}. Blocked.`);
+        lines.push(head ? `Known ore ${name}. Blocked — needs ${head}.` : `Known ore ${name}. Blocked.`);
       } else if (commitment.depleted) {
-        lines.push(`Known ore ${name}. This rock is played out â€” boring grants no cargo.`);
+        lines.push(`Known ore ${name}. This rock is played out — boring grants no cargo.`);
       } else if (commitment.cargoBlocked) {
-        lines.push(`Known ore ${name}. Holds are full â€” a tap takes nothing.`);
+        lines.push(`Known ore ${name}. Holds are full — a tap takes nothing.`);
       } else if (commitment.limit) {
         lines.push(`Known ore ${name}. The bore waits on the rig.`);
       } else {
@@ -184,12 +184,12 @@ export function drillGasShakeOffset(remainingS, elapsedS, reducedMotion = false)
 /**
  * Convert physical held keys into bounded, fixed-step drill commands.
  *
- * Browser key auto-repeat is NOT the movement clock â€” the drill clock is (design law Â§11.7). This
+ * Browser key auto-repeat is NOT the movement clock — the drill clock is (design law §11.7). This
  * controller deliberately owns no cadence of its own: keydown is one tap, delivered as a single
  * impulse step that seats exactly one cell or lands one bore bite, and every beat after that is
  * paced by drill.js (MOVE_HOLD_DELAY_S on the seat, MOVE_CRUISE_INTERVAL_S on the cruise). What it
- * does own is bounded fixed-step catch-up â€” at most one cell boundary per rendered frame, so a
- * delayed frame can never race the rover several cells into a hidden hazard â€” and the one fact the
+ * does own is bounded fixed-step catch-up — at most one cell boundary per rendered frame, so a
+ * delayed frame can never race the rover several cells into a hidden hazard — and the one fact the
  * sim cannot know: whether an intent still waiting on the beat clock is the tap the player already
  * paid for (which must survive keyup) or a cruise step (which release must cancel).
  */
@@ -204,7 +204,7 @@ export function createDrillInputController({ drillSys, getState }) {
   // since idle UI-clock commands also advance it.
   let pendingMirrorReceipt = null;
   // True while this press still owes the player the one cell it promised. Cleared the moment that
-  // cell lands â€” so it can never be confused with a cruise intent, which release must cancel.
+  // cell lands — so it can never be confused with a cruise intent, which release must cancel.
   let seatOwed = false;
 
   function clearCommand() {
@@ -317,7 +317,7 @@ export function createDrillInputController({ drillSys, getState }) {
   }
 
   // A seat the player already paid for outlives the key. A tap can land while the previous beat
-  // is still running down, and swallowing it is exactly what reads as an unresponsive rig â€” so the
+  // is still running down, and swallowing it is exactly what reads as an unresponsive rig — so the
   // tap's own uncommitted intent stays latched through keyup and lands on its own beat. Only that
   // one owed seat qualifies: releasing always stops a bore, and always stops a cruise.
   function seatPending() {
@@ -350,7 +350,7 @@ export function createDrillInputController({ drillSys, getState }) {
       accumulator = 0;
       pendingMirrorReceipt = null;
       // Release stops the chain at the current cell. A seat still waiting on the beat clock is not
-      // a chain â€” it is the tap itself â€” so it stays latched and completes.
+      // a chain — it is the tap itself — so it stays latched and completes.
       if (!seatPending()) clearCommand();
       // Retire drilling state immediately instead of waiting for the next animation frame.
       drillSys?.tickInput?.(held, 0, intent?.options);
