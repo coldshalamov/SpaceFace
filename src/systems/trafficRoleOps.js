@@ -810,7 +810,9 @@ export const trafficRoleOps = {
     if (jobId) {
       if (jobs && typeof jobs.interrupt === 'function') {
         const threat = this._violenceThreatScratch;
-        threat.entityId = hit.attackerId != null ? hit.attackerId : hit.victimId;
+        // Only an attacker is something to run from. With none, the hurt hull stood in as the threat:
+        // workers bolted from a friend flung past them, and a struck worker fled from itself.
+        threat.entityId = hit.attackerId;
         threat.x = hx;
         threat.z = hz;
         threat.untilSimT = untilSimT;
