@@ -1,5 +1,5 @@
 import { forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor } from '../src/world/livingWorldViews.js';
-import { CONTRACT_47A_B2_TAG, isStagedAuthoredPiece, lowestVacantSlot, missionTargetSlotOf, physicalRoleOf } from '../src/systems/missionShared.js';
+import { CONTRACT_47A_B2_TAG, isStagedAuthoredPiece, lowestVacantSlot, missionTargetSlotOf, outsideBerth, physicalRoleOf } from '../src/systems/missionShared.js';
 import * as worldRecords from '../src/world/worldRecords.js';
 import { createSimulation } from '../src/core/sim.js';
 import { world as worldSystem } from '../src/systems/world.js';
@@ -66,12 +66,12 @@ test('ordinary board entry authors correct first fit and next step; Wasp unchang
 });
 test('ordinary physical target owner stamps durable slot and does not replenish an adopted buoy',()=>{
  const PHYSICAL_ROLE={SLAG_CORE:'slag_core'};
- const deps={starterBuoySpec,starterMiningReceiptMatches,physicalRoleOf,resolveClearSpawnPos:()=>{},sectorLocalToGlobalForSector:global,
+ const deps={outsideBerth,starterBuoySpec,starterMiningReceiptMatches,physicalRoleOf,resolveClearSpawnPos:()=>{},sectorLocalToGlobalForSector:global,
  isCampaign47aB2Rescue:()=>false,PHYSICAL_ROLE,ashfallCacheApproachPos:()=>null,asteroidColliderRadius:(_,r)=>r,missionTargetSlotOf:e=>e?.data?.slot};
  const ops=loadOps('src/systems/missionObjectiveOps.js','missionObjectiveOps',deps);
  const m=mission();let spawned=[];const entities=new Map();
  const ctx={helpers:{spawnEntity:spec=>{const e={...spec,id:100+spawned.length,alive:true};spawned.push(e);entities.set(e.id,e);return e;}},state:{entities},
- _countPhysicalRoles:()=>({core:m.targetEntityIds.length,tower:0,pods:0,escorts:0}),_stampMissionTargetIdentity:(e,m,slot)=>{e.data.slot=slot;e.data.missionTag=m.id;}};
+ _missionBerthPos:()=>null,_countPhysicalRoles:()=>({core:m.targetEntityIds.length,tower:0,pods:0,escorts:0}),_stampMissionTargetIdentity:(e,m,slot)=>{e.data.slot=slot;e.data.missionTag=m.id;}};
  ops._spawnPhysicalTargetsFor.call(ctx,m,()=>()=>0.2,1280,-420);
  assert.equal(spawned.length,1);assert.equal(spawned[0].type,'payload');assert.equal(spawned[0].data.physicalRole,'slag_core');assert.equal(spawned[0].data.slot,0);
  const restored=JSON.parse(JSON.stringify(m));ops._spawnPhysicalTargetsFor.call(ctx,restored,()=>()=>0.8,9000,9000);assert.equal(spawned.length,1);
