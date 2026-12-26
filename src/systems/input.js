@@ -2418,6 +2418,7 @@ export const input = {
       if (inp.pointerScreen) inp.pointerScreen.active = false;
       // No flight input while docked/modal: zero thrust/turn/fire but keep aim so the reticle rests.
       inp.moveX = 0; inp.moveZ = 0; inp.turnIntent = 0;
+      acts.directionalStick = false;
       delete inp.breakStickX; delete inp.breakLeft; delete inp.breakRight;
       inp.fire = false; inp.boost = false; inp.brake = false; inp.fireGroup = null;
       acts.brake = false; acts.cruise = false;
@@ -2708,6 +2709,9 @@ export const input = {
 
     inp.turnIntent = kbdTurn || gpTurn || tpTurn;
     inp.turnIntentFromAim = false;
+    // Independent's turn follows a screen direction. It isn't a request
+    // to wind the line. Read the winning axes so keyboard takeover clears it.
+    acts.directionalStick = screenDrive && !linkedAim && !!(gpMoveX || gpMoveZ);
     inp.moveX = kbdMoveX || gpMoveX || tpMoveX;
     // The roll's double flick: the owning device's raw sideways travel (move stick or touch thumb),
     // never the blended turnIntent, so autopilots, assists and aim-steering cannot roll the ship.
