@@ -737,8 +737,7 @@ export class AICoreBrain {
     refreshIds.length = 0;
     const dueMembers = this.lastDueMembers;
     dueMembers.clear();
-    for (let i = 0; i < orderedMembers.length; i++) {
-      const member = orderedMembers[i];
+    for (const member of orderedMembers) {
       // Keep the map in roster order for telemetry. Subsequent ticks update
       // only the slots whose sensors actually took a new observation.
       if (!retained) perceptionsByEntity.set(member.id, prior.get(member.id));
@@ -764,8 +763,7 @@ export class AICoreBrain {
         phaseStart = nowNs();
       }
     }
-    for (let i = 0; i < refreshIds.length; i++) {
-      const id = refreshIds[i];
+    for (const id of refreshIds) {
       const frame = liveFrames && liveFrames.has(id)
         ? liveFrames.get(id)
         : !this.freezeResults && typeof this.ports.sensors.liveFrameFor === 'function'
@@ -785,12 +783,11 @@ export class AICoreBrain {
       reports.length = 0;
       const reportFor = this.ports.sensors.pilotReport;
       if (turn && reportFor) {
-        for (let i = 0; i < this.units.length; i++) {
-          const report = reportFor(this.units[i]);
+        for (const row of this.units) {
+          const report = reportFor(row);
           if (report) reports.push(report);
         }
-        for (let i = 0; i < this.cast.counterplay.length; i++) {
-          const actor = this.cast.counterplay[i];
+        for (const actor of this.cast.counterplay) {
           if (!this.namedIds.has(actor.id)) continue;
           const row = this.cast.rows.get(actor);
           const report = reportFor(row, row.witness);
@@ -831,11 +828,9 @@ export class AICoreBrain {
     if (mindDue) {
       const directivesByEntity = this.freezeResults ? new Map() : this.mindDirectiveScratch;
       directivesByEntity.clear();
-      for (let i = 0; i < roster.length; i++) {
-        const squadDef = roster[i];
+      for (const squadDef of roster) {
         const result = this._squadResult(squadDef, tick, perceptionsByEntity, director, commanderDue);
-        for (let j = 0; j < squadDef.members.length; j++) {
-          const member = squadDef.members[j];
+        for (const member of squadDef.members) {
           const perception = perceptionsByEntity.get(member.id);
           const directive = result.directives.get(member.id);
           if (perception && directive) directivesByEntity.set(member.id, enemyMindDirectiveInput(
@@ -850,8 +845,7 @@ export class AICoreBrain {
       phaseStart = nowNs();
     }
 
-    for (let i = 0; i < roster.length; i++) {
-      const squadDef = roster[i];
+    for (const squadDef of roster) {
       const squadResult = mindDue ? this.lastSquadResults.get(squadDef.id)
         : this._squadResult(squadDef, tick, perceptionsByEntity, director, commanderDue);
       // Commander results are replaced on a new order. Publish their ordered member list
@@ -869,8 +863,7 @@ export class AICoreBrain {
       }
       squads.push(orders);
       const liveState = turn && turn.ctx ? turn.ctx.state : null;
-      for (let j = 0; j < squadDef.members.length; j++) {
-        const member = squadDef.members[j];
+      for (const member of squadDef.members) {
         const entity = liveState?.entities && typeof liveState.entities.get === 'function'
           ? liveState.entities.get(member.id) : null;
         if (entity && liveState && this.cast) {
@@ -1225,14 +1218,12 @@ export class AICoreBrain {
     const { state } = ctx;
     const named = this.namedIds;
     named.clear();
-    for (let i = 0; i < cast.counterplay.length; i++) {
-      const actor = cast.counterplay[i];
+    for (const actor of cast.counterplay) {
       cast.rows.get(actor).witness = null;
       if (isCounterplayActor(actor, state) && (!actor.data.homeSectorId
         || actor.data.homeSectorId === state.world?.currentSectorId)) named.add(actor.id);
     }
-    for (let i = 0; i < cast.squadShips.length; i++) {
-      const ship = cast.squadShips[i];
+    for (const ship of cast.squadShips) {
       if (ship.data?.nemesis && !this.lastDueMembers.has(ship.id)) named.add(ship.id);
     }
     const frames = this.turnFrames = samplePilotFrames(this, this.ports.sensors, tick, squadIds, named);
@@ -1500,23 +1491,21 @@ export class AICoreBrain {
         return 1;
       }
       const cell = stepSpatialCellSize(state);
-      for (let i = 0; i < recs.length; i++) {
-        const rec = recs[i];
+      for (const rec of recs) {
         rec.hzTick = tick;
         rec.hzCount = 0;
         const pos = rec.entity?.pos;
         if (pos) bins.add(rec, pos.x, pos.z, cell);
       }
       const groups = bins.merge(HAZARD_QUERY_WU);
-      for (let i = 0; i < groups.length; i++) {
-        const group = groups[i];
+      for (const group of groups) {
         center.x = (group.minX + group.maxX) * 0.5;
         center.z = (group.minZ + group.maxZ) * 0.5;
         const half = Math.max(group.maxX - group.minX, group.maxZ - group.minZ) * 0.5;
         const solids = queryStepObstacles(state, center, HAZARD_QUERY_WU + half, this.hazardScratch);
         const shared = group.members.length > 1;
         if (shared) this._projectHazards(solids, pilot);
-        for (let j = 0; j < group.members.length; j++) this._selectHazards(group.members[j], solids, shared, pilot);
+        for (const rec of group.members) this._selectHazards(rec, solids, shared, pilot);
       }
       return groups.length;
     } finally {
@@ -1529,8 +1518,7 @@ export class AICoreBrain {
   // Classify the geometry once per group. Only numbers survive in scratch.
   _projectHazards(solids, pilot) {
     let n = 0;
-    for (let i = 0; i < solids.length; i++) {
-      const b = solids[i];
+    for (const b of solids) {
       const box = b.data && (b.data.foundryHallBox || b.data.levelSolidBox);
       const r = hazardRadius(b, box, pilot);
       if (!r) continue;
@@ -2272,8 +2260,7 @@ export class AICoreBrain {
     const playerLive = !!(player && player.alive !== false && player.pos);
     this.trackObservers = !!state.aiAwareness || cloakRuntimeFor(state, player)?.active === true;
     const ctx = this.ctx || {};
-    for (let i = 0; i < this.units.length; i++) {
-      const rec = this.units[i];
+    for (const rec of this.units) {
       const e = rec && rec.entity;
       if (!e || e.alive === false) continue;
       const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(e.id) : e;
@@ -2346,7 +2333,7 @@ export class AICoreBrain {
   }
 
   _updateScreens(ctx, player, tick, gripped) {
-    this.screens.forEach((screen, wing) => {
+    for (const [wing, screen] of this.screens) {
       const { anchor, first, second, post, fx, fz } = screen;
       const lost = this.records.get(anchor.id) !== anchor;
       const broken = lost && (anchor.entity.alive === false || gripped === anchor.entity
@@ -2355,8 +2342,7 @@ export class AICoreBrain {
           || (anchor.phase !== PACK_PHASE.WINDUP && anchor.phase !== PACK_PHASE.STRIKE)) {
         if (broken) {
           this.brokenScreens.set(anchor.entity, anchor.generation);
-          for (let k = 0; k < 2; k++) {
-            const escort = k ? second : first;
+          for (const escort of [first, second]) {
             if (this.records.get(escort.id) !== escort || escort.wing !== wing || escort.phase !== PACK_PHASE.APPROACH) continue;
             const side = escort === first ? 108 : -108;
             escort.peel = { x: post.x - fx * 65 + post.nx * side, z: post.z - fz * 65 + post.nz * side,
@@ -2369,7 +2355,7 @@ export class AICoreBrain {
         if (this.records.get(first.id) !== first || first.wing !== wing || first.phase === PACK_PHASE.RECOVER
             || (p.x - post.x) * fx + (p.z - post.z) * fz >= 0) screen.wait = null;
       }
-    });
+    }
   }
 
   _endScreen(ctx, wing, screen, tick, player, broken) {
@@ -2569,8 +2555,7 @@ export class AICoreBrain {
       return;
     }
     let threat = null, soonest = Infinity;
-    for (let i = 0; i < rec.incoming.length; i++) {
-      const b = rec.incoming[i];
+    for (const b of rec.incoming) {
       const ox = b.pos.x - ex; const oz = b.pos.z - ez;
       const rvx = b.vel.x; const rvz = b.vel.z;
       const rv2 = rvx * rvx + rvz * rvz;
