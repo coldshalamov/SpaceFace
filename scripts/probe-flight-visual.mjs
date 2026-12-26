@@ -202,7 +202,7 @@ export async function readFlightFrame() {
     const delta = { programs: after.programs - before.programs, geometries: after.geometries - before.geometries };
     let lateAdmissions;
     if (delta.programs > 0 || delta.geometries > 0) {
-      const { describeOpeningAdmissionIdentityDelta } = await import(new URL('/src/render/residencyManager.js', window.location.href));
+      const { describeOpeningAdmissionIdentityDelta } = await import('../src/render/residencyManager.js');
       lateAdmissions = describeOpeningAdmissionIdentityDelta(picture.firstDrawIdentity, owner.renderer, owner.scene, plan, { observation });
     }
     validation = picture.validation ?? owner._validateOpeningDraw(owner.renderer, picture, observation, { delta, lateAdmissions });
