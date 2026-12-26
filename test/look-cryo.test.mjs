@@ -8,6 +8,7 @@ import { arenaLookProfile, LOOK_SURFACE_UNIFORMS } from '../src/render/look.js';
 import { resolveLookMood, resolveLookMoodId } from '../src/data/lookMoods.js';
 import { createCryoSet } from '../src/render/arenaSets/cryoSet.js';
 import { ICE_CEILING_Y, seatedCryoProps } from '../src/render/arenaSets/cryoIce.js';
+import { isGlacier, pressureRidges } from '../src/render/arenaSets/cryoGlacier.js';
 import { CRYO_SPACE_LEVEL } from '../src/data/cryoLevel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -165,4 +166,31 @@ test('Cryo stands under its own split ice shelf and drops the shared sector\'s w
     assert.ok((n & 0xff) > (n >> 16), `${hex} reads cold (blue over red)`);
   }
   assert.ok(formation.anchor[0] < 0, 'the stream sits left, clear of the ice shelf breaking in from the right');
+});
+
+test('fractured pressure ridges fit all the existing rim bodies without a second set of round rocks', async t => {
+  const level = CRYO_SPACE_LEVEL();
+  const pieces = seatedCryoProps(level.setpieces).filter(isGlacier);
+  const stage = createCryoSet(new Scene());
+  t.after(()=>stage.dispose());
+  await stage.ready;
+  const ridge = stage.root.getObjectByName('SF_Cryo_PressureRidge');
+  const shelf = stage.root.getObjectByName('cryo-ice');
+  assert.equal(pieces.length,16);
+  assert.equal(ridge.material.uniforms.uPressure.value,shelf.material.uniforms.uPressure.value);
+  assert.equal(ridge.material.uniforms.uFossil.value,shelf.material.uniforms.uFossil.value);
+  assert.equal(pressureRidges([]),null);
+  const { position:p } = ridge.geometry.attributes;
+  const reach = new Map(pieces.map(piece=>[piece,[-Infinity,Infinity]]));
+  for(let i=0;i<p.count;i++) {
+    const piece = pieces.find(({prop,toys})=>Math.hypot(p.getX(i)-prop.x,p.getZ(i)-prop.z)<toys[0].radius);
+    assert.ok(piece,'preserve the clear space between collision bodies');
+    const span = reach.get(piece);
+    span[0]=Math.max(span[0],p.getY(i));
+    span[1]=Math.min(span[1],p.getY(i));
+  }
+  for(const [hi,lo] of reach.values()) {
+    assert.ok(hi > 50 && lo < ICE_CEILING_Y,'a ridge straddles the flight and ice planes');
+  }
+  assert.ok(ridge.geometry.index.count/3 < 12000);
 });

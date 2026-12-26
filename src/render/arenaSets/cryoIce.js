@@ -1,6 +1,8 @@
 // Black ice below the flight lane. All marks live in room space, independent of the
 // floating origin. The surface and the convoy each cost one draw.
 import * as THREE from 'three';
+import { glacierMaterial, isGlacier, pressureRidges } from './cryoGlacier.js';
+import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
 import { CRYO_HALF_X, CRYO_HALF_Z } from '../../data/cryoLevel.js';
 import { RIB_FACES, RIB_TENTHS } from './convoyRib.generated.js';
 
@@ -427,7 +429,7 @@ function iceMaterial(pressure, frost, pools, level) {
   return new THREE.ShaderMaterial({
     name: 'SF_Cryo_Ice', fog: false, toneMapped: false, transparent: true, depthWrite: false,
     uniforms: {
-      uPressure: { value: pressure }, uFrost: { value: frost }, uPools: { value: pools },
+      uPressure: { value: pressure }, uFossil: { value: pressure }, uFrost: { value: frost }, uPools: { value: pools },
       uFloorY: { value: ICE_CEILING_Y }, uFrostGain: { value: 1 }, uDepth: { value: 1 },
       uLiner: { value: island(level?.islands.liner) },
       uReactor: { value: island(level?.islands.reactor) },
@@ -446,7 +448,7 @@ function iceMaterial(pressure, frost, pools, level) {
         if (uv.x > 0.5 && pitch >= 0.61) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D uPressure, uFrost, uPools;
+      uniform sampler2D uPressure, uFrost, uPools, uFossil;
       uniform vec3 uLiner, uReactor, uCathedral;
       uniform float uFrostGain, uDepth, uFloorY;
       varying vec2 vShelf;
@@ -480,13 +482,15 @@ function iceMaterial(pressure, frost, pools, level) {
         float frost = texture2D(uFrost, f).r;
         float edge = min(shore(uCathedral,p), min(shore(uReactor,p), shore(uLiner,p)));
         float wet = 1.0 - smoothstep(-46.0, 4.0, edge + (deep.a - 0.5)*17.0);
-        float grain = 0.38 + grit.a * 0.75 + glass.a * 0.49;
+        vec3 slab = texture2D(uFossil, vShelf*vec2(.0035,.0033) + parallax*.43).rgb;
+        float grain = 0.21 + grit.a*.58 + glass.a*.31 + slab.g*3.1;
         float lip = glass.r * glass.r * (1.4 + glass.a) + grit.r * 0.038;
         float wall = glass.g + middle.g * 0.34 + deep.g * 0.14;
         vec3 ice = vec3(0.0014,0.0047,0.0062) * grain;
         ice += vec3(0.006,0.021,0.024) * (wall * grain + glass.b);
         ice += vec3(0.48,0.67,0.62) * lip * (1.0 - wet*0.75);
         ice += vec3(0.014,0.006,0.001) * wet * (0.16 + wall);
+        ice += slab * (.092+.43*wall) * (1.-wet*.43);
         // Pale frost, with a bright cut down the middle while the score is fresh.
         ice += (vec3(0.21,0.31,0.32) * frost * frost * grain + vec3(0.42,0.56,0.55) * pow(frost, 9.0)) * uFrostGain;
         // The cold star is low on one side: its light rakes the shelf and catches in the cracks.
@@ -513,26 +517,45 @@ function iceMaterial(pressure, frost, pools, level) {
   });
 }
 
-export function mountCryoIce(ctx, level, center) {
+export function mountCryoIce(ctx, level, center, lamp) {
   const pressure = ctx.own(pressureMap());
+  // The collision and staging data still own the yaw, extent and approach
+  // gaps. The angular pressure ridges occupy the old round monolith draw.
+  const pieces = seatedCryoProps(level.setpieces || []);
+  const rim = pressureRidges(pieces);
+  let facets = null;
+  if (rim) {
+    facets = ctx.own(glacierMaterial(pressure,lamp));
+    const ridges = new THREE.Mesh(ctx.own(rim),facets);
+    ridges.name = facets.name;
+    ctx.root.add(ridges);
+  }
   const frost = frostHistory(center);
   ctx.own(frost.map);
   const pools = convoyPools();
   const hulls = new THREE.Mesh(ctx.own(convoyGeometry(pools)), ctx.own(convoyMaterial(pressure)));
   hulls.name = 'cryo-convoy';
   const material = ctx.own(iceMaterial(pressure, frost.map, ctx.own(pools.map), level));
+  const ready = ctx.loadSurface('assets/background/cryo-pressure.webp',4).then(map=>{
+    if(!map) return;
+    map.wrapS = map.wrapT = THREE.MirroredRepeatWrapping;
+    material.uniforms.uFossil.value=map;
+    if(facets) facets.uniforms.uFossil.value=map;
+  });
   const sheet = new THREE.Mesh(ctx.own(shelfGeometry()), material);
   sheet.position.y = ICE_CEILING_Y;
   sheet.name = 'cryo-ice';
   sheet.renderOrder = -100;
   ctx.root.add(hulls, sheet);
   return {
+    ready, otherPieces: pieces.filter(piece=>!isGlacier(piece)),
     release: frost.release,
     shatter: frost.shatter,
     frame(dt, options) {
       if (!options.motionReduce && !options.flashReduce && dt > 0) hulls.material.uniforms.uVigil.value += dt;
       material.uniforms.uFrostGain.value = options.flashReduce ? 0.6 : 1;
       material.uniforms.uDepth.value = options.motionReduce ? 0.4 : 1;
+      if (facets) facets.uniforms.uBowGain.value = (lamp?.intensity||0)/LOOK_HEADLIGHT.intensity;
       frost.advance(dt, options.entities, options.motionReduce);
     },
   };
@@ -542,6 +565,8 @@ export function addCryoIcePrecompile(add) {
   const tex = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   const box = new THREE.BoxGeometry();
   box.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(72), 3));
+  const ridge = box.clone();
+  add('SF_Precompile_CryoRidge', ridge, glacierMaterial(tex));
   add('SF_Precompile_CryoConvoy', box, convoyMaterial(tex));
   add('SF_Precompile_CryoIce', new THREE.PlaneGeometry(), iceMaterial(tex, tex, tex));
 }

@@ -1347,7 +1347,7 @@
     "flightPrograms": {
       "kind": "count",
       "counts": {
-        "src/render/flightPrograms.generated.js": 62
+        "src/render/flightPrograms.generated.js": 63
       }
     },
     "deadConnections": {
@@ -3161,6 +3161,7 @@
         "src/render/arenaFinish.js": 1,
         "src/render/arenaSets/arenaStageSet.js": 8,
         "src/render/arenaSets/cryoCathedral.js": 1,
+        "src/render/arenaSets/cryoGlacier.js": 1,
         "src/render/arenaSets/cryoIce.js": 2,
         "src/render/arenaSets/foundryEventLight.js": 1,
         "src/render/arenaSets/foundrySet.js": 9,
@@ -3367,5 +3368,5 @@
       }
     }
   },
-  "changeReason": "Trace Ceres and Cryo deadlights into local three-dimensional light maps offline. Share one scheduled bow projector with steel and haze. Remove flat light cards and the extra Cryo draw."
+  "changeReason": "Isolate the volume and shadow samplers from ordinary VFX. Share a single shader for all sixteen Cryo ridges, removing 35,616 submitted triangles from the scene."
 }

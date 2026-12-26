@@ -10,7 +10,7 @@ import { isMobileRenderContext } from './renderCapabilityProfile.js';
 
 // Bump when the program-table ABI (recipe shape, family binding or generated
 // file layout) changes. The bake fingerprint folds this into its input hash.
-export const FLIGHT_PROGRAM_TABLE_ABI = 'spaceface.flightProgramTable.v2';
+export const FLIGHT_PROGRAM_TABLE_ABI = 'spaceface.flightProgramTable.v3';
 export const FLIGHT_PROGRAM_FINGERPRINT = generatedFingerprint;
 
 // Capability inputs that participate in Three's program keys and source.
@@ -95,10 +95,11 @@ function buildFamilyMaps(effectFamilies, surfaceFamilies, collection = []) {
   }
   // A sampler left on the default unit 0 can alias a depth or volume texture
   // even when its branch is inactive. Three allocates a distinct unit for each
-  // bound uniform and supplies its own empty 3D texture for a null volume.
+  // bound uniform. Null placeholders select Three's target-specific empty
+  // volume or comparison depth texture. GLSL ES qualifies both as highp.
   const samplers = new Map([...effectFamilies, ...surfaceFamilies].map(family => [
     family, [...(family.vertexShader + '\n' + family.fragmentShader)
-      .matchAll(/uniform\s+(sampler[23]D)\s+(\w+)\s*;/g)].map(([, type, id]) => [id, type]),
+      .matchAll(/\buniform\s+(?:(?:lowp|mediump|highp)\s+)?(sampler(?:2DShadow|2D|3D|Cube))\s+(\w+)\s*;/g)].map(([, type, id]) => [id, type]),
   ]));
   const inlineBySource = new Map();
   for (const entry of collection) {

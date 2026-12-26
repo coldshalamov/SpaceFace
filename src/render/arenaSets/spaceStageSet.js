@@ -21,7 +21,7 @@ import {
   mountPerimeterGatesAndBuoys,
   mountThermalPlume,
 } from './spaceArenaKit.js';
-import { mountCryoIce, seatedCryoProps } from './cryoIce.js';
+import { mountCryoIce } from './cryoIce.js';
 import { cathedralHull, mountCryoCathedral } from './cryoCathedral.js';
 import { mountLagrangeWell } from './lagrangeWell.js';
 
@@ -96,7 +96,10 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
         accentHex: level.plume.accentHex ?? 0xff7b38,
       });
     }
-    if (arenaId === 'cryo_drift') ice = mountCryoIce(ctx, level, center);
+    if (arenaId === 'cryo_drift') {
+      ice = mountCryoIce(ctx, level, center, nocturne?.playerHeadlight);
+      readyTasks.push(ice.ready);
+    }
     perimeter = mountPerimeterGatesAndBuoys(ctx, {
       gates: level.gates || [],
       halfX: level.halfX,
@@ -112,7 +115,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       let placements = level.setpieces;
       if (ice) {
         readyTasks.push(mountCryoCathedral(ctx, level, nocturne));
-        placements = seatedCryoProps(placements.filter(piece => !cathedralHull(piece)));
+        placements = ice.otherPieces.filter(piece => !cathedralHull(piece));
       }
       const jobs = setpiecePropJob(placements);
       for (const job of jobs) readyTasks.push(loadAuthored(job[0], job[1], 'space-arena-setpieces'));

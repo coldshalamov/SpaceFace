@@ -406,6 +406,40 @@ test('physical flight programs reuse the mapped view sample while lighting base 
   }
 });
 
+test('Cryo reserves distinct texture units for the deadlight volume, shadow comparison and ordinary maps', t => {
+  const stage = createCryoSet(new THREE.Scene());
+  t.after(() => stage.dispose());
+  for (const name of ['SF_Cryo_PressureRidge', 'SF_Cryo_Cathedral', 'cryo-ice', 'cryo-convoy']) {
+    const m = stage.root.getObjectByName(name).material;
+    const p = { vertexShader:m.vertexShader, fragmentShader:m.fragmentShader, uniforms:m.uniforms,
+      defines:m.defines, outputColorSpace:THREE.LinearSRGBColorSpace };
+    flightProgramFactory.select(p);
+    m.onBeforeCompile(p);
+    flightProgramFactory.bind(p,null,spacefaceProgramSourceKey);
+    if (name.startsWith('SF_')) {
+      assert.equal(p.flightEffect.name,'cryo');
+      for (const shader of [p.flightEffect.vertexShader,p.flightEffect.fragmentShader]) {
+        assert.doesNotMatch(shader,/\bvEye\b/,'both eyes must be remapped into the common varying layout');
+      }
+      // WebGL checks the whole linked program. An omitted sampler in an
+      // inactive branch aliases unit zero and rejects even an ordinary draw.
+      for (const key of ['uFossil','uPressure','tShadow','tShadowCompare','uBaySkin','uWreckLight']) {
+        assert.ok(Object.hasOwn(p.uniforms,key), name + ' must reserve ' + key);
+      }
+      if (name === 'SF_Cryo_PressureRidge') {
+        assert.equal(p.uniforms.tShadowCompare.value,null);
+        assert.equal(p.uniforms.uWreckLight.value,null);
+      } else {
+        assert.ok(p.uniforms.tShadowCompare.value.isDepthTexture);
+        assert.ok(p.uniforms.uWreckLight.value.isData3DTexture);
+      }
+    } else {
+      assert.equal(p.flightEffect.name,'radiance');
+      assert.doesNotMatch(p.flightEffect.fragmentShader,/sampler3D|sampler2DShadow/);
+    }
+  }
+});
+
 test('Cryo ice returns from screen to HDR without a second effect program or a stale colour transform', t => {
   const stage = createCryoSet(new THREE.Scene());
   t.after(() => stage.dispose());
@@ -1206,7 +1240,7 @@ test('changed recipes and capability inputs invalidate the generation fingerprin
   const base = recipesFingerprint([recipe], options);
   assert.notEqual(recipesFingerprint([{ ...recipe, fragmentShader: recipe.fragmentShader.replace('1.0', '0.5') }], options), base, 'a changed recipe invalidates the fingerprint');
   assert.notEqual(recipesFingerprint([{ ...recipe, defines: { A: '2' } }], options), base);
-  assert.notEqual(recipesFingerprint([recipe], { ...options, abi: 'spaceface.flightProgramTable.v3' }), base);
+  assert.notEqual(recipesFingerprint([recipe], { ...options, abi: FLIGHT_PROGRAM_TABLE_ABI + '.next' }), base);
   assert.notEqual(recipesFingerprint([recipe], { ...options, generator: 'changed-generator' }), base);
   const desktop = FLIGHT_CAPABILITY_PROFILES.desktop, phone = FLIGHT_CAPABILITY_PROFILES.phone;
   assert.equal(desktop.precision, 'highp');

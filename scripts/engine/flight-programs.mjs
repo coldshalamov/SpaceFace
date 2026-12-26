@@ -21,6 +21,9 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   // Keep block-backed materials on their native program.
   if (/\buniform\s+\w+\s*\{/.test(v) || /\buniform\s+\w+\s*\{/.test(f)) return null;
   const has = key => u.includes(key);
+  // The Cryo hull and ridges both project the bow light. Keep special
+  // volume and comparison samplers out of the general VFX layout.
+  if (has('uBowSource') && (has('uBaySkin') || has('uFossil'))) return 'cryo';
   if (v.includes('aStructuralPhase')) return 'radiance';
   // The arc and the pressure ring are one source under two FAMILY values.
   if (v.includes('vec3 articulate(')) return 'emergent';
@@ -79,8 +82,10 @@ function compose(modes, stage) {
     const code = withoutComments(mode[stage])
       .replace(/#define SF_FAMILIES (\d+)/, '').replace(/\bSF_FAMILIES\b/g,
         mode[stage].match(/#define SF_FAMILIES (\d+)/)?.[1] || 'SF_FAMILIES')
-      .replace(/uniform (\w+) ([^;\n]*,[^;\n]*);/g, (_, type, list) =>
-        list.split(',').map(k => 'uniform ' + type + ' ' + k.trim() + ';').join('\n'));
+      // Every member of a grouped declaration needs its own slot. If a
+      // varying escapes this step its name leaks into the next material.
+      .replace(/\b((?:flat\s+)?(?:attribute|varying|uniform)\s+(?:(?:lowp|highp|mediump)\s+)?\w+)\s+([^;\n]*,[^;\n]*);/g,
+        (_, head, list) => list.split(',').map(k => head+' '+k.trim()+';').join('\n'));
     const key = JSON.stringify([mode.defines, code]);
     if (!bodies.has(key)) {
       const tag = 'sf' + bodies.size + '_';
@@ -353,7 +358,7 @@ export function buildSurfaces(recipes) {
 // The inventory is derived from these recipes, never from one pair of opening captures.
 // ---------------------------------------------------------------------------------------------
 
-export const FLIGHT_PROGRAM_ABI = 'spaceface.flightProgramTable.v2';
+export const FLIGHT_PROGRAM_ABI = 'spaceface.flightProgramTable.v3';
 // Keep in sync with src/render/programTable.js (the shared table cap).
 export const FLIGHT_PROGRAM_BUDGET = 64;
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
