@@ -11,6 +11,9 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { makeShipEntitySpec } from '../src/systems/shipSpec.js';
 import {
   GAMEPAD_DEFAULT_BINDINGS,
   HAPTIC_VERB_PULSES,
@@ -142,6 +145,47 @@ test('left stick moves and right stick aims', () => {
     assert.ok(Math.hypot(state.input.moveX || 0, state.input.moveZ || 0) > 0.5, 'the ship gets a drive vector');
     assert.ok(gp.axes.rightY < -0.5, 'right stick publishes the aim axis');
     assert.equal(state.input.aimFromStick, true, 'the reticle rides the right stick');
+  });
+});
+
+test('Independent steers a loaded tow on screen while brake and keyboard orbit retain their controls', t => {
+  withPad((pad, gp, state) => {
+    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+    const ship = state.entities.get(1);
+    Object.assign(ship, makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player, pos: ship.pos }));
+    const load = { id: 2, type: 'payload', alive: true, mass: 960, radius: 10,
+      pos: { x: -30, z: 0 }, vel: { x: 0, z: 0 } };
+    state.entities.set(load.id, load);
+    state.entityList.push(ship, load);
+    Object.assign(state.player.tether, { active: true, targetId: load.id, phase: 'loaded', restLength: 30 });
+    pad.axes = [0.16, -0.16, 0, 0];
+  }, (state, gp, host, pad) => {
+    const ship = state.entities.get(1);
+    const flight = Object.create(flightV3);
+    flight.init({ state, bus: createBus() });
+    const drive = () => {
+      flight.update(1 / 60, state);
+      return consumePhysicsCommand(ship).control.force;
+    };
+    const diagonal = drive();
+    t.diagnostic(`loaded diagonal force (${diagonal.x.toFixed(2)}, ${diagonal.z.toFixed(2)})`);
+    assert(diagonal.x > 0 && diagonal.z > 0, `diagonal thrust reversed: ${diagonal.x}, ${diagonal.z}`);
+    assert.equal(ship._flightFrame.orbitAssist.active, false);
+
+    ship.vel.x = 24;
+    press(pad, BTN.dRight);
+    state.tick++;
+    host.update(1 / 60, state);
+    assert(drive().x < 0 && state.input.brake, 'D-pad right counterthrust must win over the held stick');
+
+    ship.vel.x = 0;
+    press(pad, BTN.dRight, false);
+    host.state = state;
+    for (const code of ['KeyW', 'KeyA']) host.ingestLaneDomEvent({ type: 'keydown', code, pressed: true });
+    state.tick++;
+    host.update(1 / 60, state);
+    drive();
+    assert.equal(ship._flightFrame.orbitAssist.active, true, 'W+A must still wind the line');
   });
 });
 
