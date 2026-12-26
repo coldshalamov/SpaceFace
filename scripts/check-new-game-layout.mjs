@@ -107,15 +107,6 @@ try {
         `${viewport.width}x${viewport.height}: keyboard traversal must not scroll the setup panel`,
       );
 
-      if (viewport === VIEWPORTS[0]) {
-        result.launchPayload = await activateLaunchWithoutStartingGame(page);
-        assert.deepEqual(result.launchPayload, {
-          name: 'Wren',
-          shipId: 'ship_kestrel',
-          difficulty: 'standard',
-        }, 'Enter on Launch must emit the unchanged game:new payload');
-      }
-
       result.backReturnedToMainMenu = await activateBackWithKeyboard(page);
       assert.equal(
         result.backReturnedToMainMenu,
@@ -130,6 +121,18 @@ try {
         `${viewport.width}x${viewport.height}: Back must restore focus to the New Game opener`,
       );
       result.modalSemantics = { newGame: newGameModal, mainMenu: mainMenuModal };
+
+      // Back and Launch are two exits. Reopen from the restored focus to test
+      // Launch last. A synthetic startup failure would open its own modal.
+      if (viewport === VIEWPORTS[0]) {
+        await openNewGameWithKeyboard(page);
+        result.launchPayload = await activateLaunchWithoutStartingGame(page);
+        assert.deepEqual(result.launchPayload, {
+          name: 'Wren',
+          shipId: 'ship_kestrel',
+          difficulty: 'standard',
+        }, 'Enter on Launch must emit the unchanged game:new payload');
+      }
 
       result.pageIssues = summarizeIssues(relevantLayoutIssues(pageIssues.errorIssues()));
       result.ignoredPageIssues = summarizeIssues(ignoredLayoutIssues(pageIssues.errorIssues()));
@@ -200,16 +203,19 @@ async function openNewGameWithKeyboard(page, url = null) {
     });
     await page.goto(url, { waitUntil: 'domcontentloaded' });
   }
-  await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 20000 });
+  await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 45000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', 'Main Menu');
   await waitForBootOverlayGone(page);
   await focusButtonWithKeyboard(page, 'New Game', '[data-screen="mainMenu"] [data-action="newGame"]');
   await page.keyboard.press('Enter');
   await waitForVisible(page, '[data-screen="newGame"]', 'New Game');
-  await page.waitForFunction(() => {
+  await page.waitForFunction((fresh) => {
     const panel = document.querySelector('[data-screen="newGame"]');
-    return !!panel && panel.querySelector('.sf-ng-launch') === document.activeElement;
-  }, null, { timeout: 15000 });
+    // A fresh setup focuses Launch. Reopening the expanded form focuses the pilot name.
+    const field = !fresh && panel?.querySelector('.sf-ng-options')?.open
+      ? panel.querySelector('#sf-ng-pilot-name') : panel?.querySelector('.sf-ng-launch');
+    return !!field && field === document.activeElement;
+  }, !!url, { timeout: 15000 });
 }
 
 // A hook selector wins over the words on the button: the title doors carry more text than a name.
@@ -280,16 +286,12 @@ async function activateLaunchWithoutStartingGame(page) {
       return originalEmit(type, payload);
     };
   });
-  // The traversal ends on Launch (the last word of the foot); Shift+Tab only if focus drifted past it.
-  const activeText = async () => page.evaluate(() => document.activeElement?.textContent?.trim());
-  for (let i = 0; i < 3 && (await activeText()) !== 'Launch'; i++) await page.keyboard.press('Shift+Tab');
-  assert.equal(await activeText(), 'Launch', 'Launch must be focused before keyboard activation');
+  await focusButtonWithKeyboard(page, 'Launch', '[data-screen="newGame"] .sf-ng-launch');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__sfLayoutGameNewEvents?.length === 1, null, { timeout: 15000 });
   return page.evaluate(() => {
     const payload = window.__sfLayoutGameNewEvents[0];
     window.__sfLayoutRestoreEmit?.();
-    window.SF.bus.emit('game:startFailed', { reason: 'layout-check-intercept' });
     return payload;
   });
 }

@@ -151,7 +151,7 @@ export function createCommandDock(cfg) {
     // spaces them, so a neighbour always answers and the far end of the rail never does.
     const centres = bounds.map((r) => r.left + r.width / 2);
     const pitch = centres.length > 1 ? (centres[centres.length - 1] - centres[0]) / (centres.length - 1) : 112;
-    const radius = Math.max(112, Math.min(210, pitch * 1.45));
+    const radius = pitch > 0 ? pitch * 1.45 : 112;
     for (let i = 0; i < tiles.length; i++) {
       const tile = tiles[i], rect = bounds[i];
       const distance = Math.abs(clientX - (rect.left + rect.width / 2));

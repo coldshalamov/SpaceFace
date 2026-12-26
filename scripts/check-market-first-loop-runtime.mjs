@@ -237,16 +237,20 @@ try {
 
   const probeRow = routes.rows.find((r) => r.dest === '__probe_trade_dest');
   assert.ok(probeRow, 'the seeded buyer should appear as a route destination: ' + JSON.stringify(routes.rows));
-  const nav = await page.evaluate(() => {
-    const btn = document.querySelector('[data-screen="station"] .sx-route-row [data-course][data-dest="__probe_trade_dest"]');
-    if (!btn) return { clicked: false };
-    btn.click();
-    const wp = window.SF.state.nav && window.SF.state.nav.waypoint;
-    return { clicked: true, waypoint: wp };
-  });
-  assert.equal(nav.clicked, true, 'Set Course should be clickable');
-  assert.equal(nav.waypoint && nav.waypoint.kind, 'trade', 'Set Course should plot a trade waypoint');
-  assert.equal(nav.waypoint && nav.waypoint.stationId, '__probe_trade_dest', 'Set Course should target the seeded buyer station');
+  const course = page.locator('[data-screen="station"] .sx-route-row [data-course][data-dest="__probe_trade_dest"]').first();
+  const commodityId = await course.getAttribute('data-course');
+  await course.click({ timeout: DOCK_TIMEOUT_MS });
+  // The click queues a nav command. Read the worker's published waypoint,
+  // including the buyer and commodity selected by this particular row.
+  const waypoint = await page.waitForFunction((commodity) => {
+    const wp = window.SF.state.nav?.waypoint;
+    return wp?.kind === 'trade' && wp.stationId === '__probe_trade_dest'
+      && wp.commodityId === commodity ? wp : false;
+  }, commodityId, { timeout: DOCK_TIMEOUT_MS });
+  const plotted = await waypoint.jsonValue();
+  assert.equal(plotted.kind, 'trade', 'Set Course should plot a trade waypoint');
+  assert.equal(plotted.stationId, '__probe_trade_dest', 'Set Course should target the seeded buyer station');
+  assert.equal(plotted.commodityId, seeded.cmdtyId, 'Set Course should keep the traded commodity');
 
   assert.deepEqual(issues.errorIssues(), [], 'market first-loop probe should not record page errors');
   console.log('Market first loop OK: readable prices + chart -> BUY moves credits -> Trade Routes profit + Set Course plots a trade waypoint');
