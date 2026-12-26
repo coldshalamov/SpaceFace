@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import * as THREE from 'three';
+import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
@@ -122,8 +123,16 @@ test('materials differing only in decal payload never share a retained batch key
 });
 
 test('the shader chain samples the stencil sheet and gates on its strength uniform', () => {
-  const surface = read('src/render/illustratedSurface.js');
-  assert.match(surface, /spacefaceHullStencils/, 'the hook reads the payload');
+  const hull = new THREE.MeshStandardMaterial();
+  const texture = new THREE.Texture();
+  hull.userData.spacefaceHullStencils = { texture, strength: .85 };
+  installIllustratedSurface(hull);
+  const shader = { fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  hull.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.sfStencilMap.value, texture);
+  assert.equal(shader.uniforms.sfStencilStrength.value, .85);
+  const surface = shader.fragmentShader;
+  assert.match(surface, /if \(sfStencilStrength < 0\.0\)/, 'depth stencil has a separate gate from paint');
   assert.match(surface, /sfStencilStrength > 0\.0 \|\| sfLayoutStrength > 0\.0|sfPaintStrength > 0\.0 \|\| sfLayoutStrength > 0\.0 \|\| sfStencilStrength > 0\.0/,
     'the stencil joins the uniform-coherent skip predicate');
   assert.match(STENCIL_GLSL, /texture2D\(sfStencilMap/, 'the sheet is sampled once per fragment');

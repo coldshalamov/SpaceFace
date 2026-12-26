@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { PNG } from 'pngjs';
 import { preloadHeliosCladding } from '../src/render/heliosStationFinish.js';
+import { APPROACH_YAW } from '../src/render/nocturne/harbourStamp.js';
+import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { STATION_BY_ID } from '../src/data/sectors.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
@@ -137,12 +139,17 @@ test('Candle Fleet keeps the brighter light in the actual bowl rims and shades t
 test('Helios dresses the real market and SCN wheel lanes without repainting other ports or navigational lights', async t => {
   const market = await recordFor(t, 'place_station_trade_hub');
   const wheel = await recordFor(t, 'var_station_trade_hub_scn_overlay_v01');
+  const port = SECTOR_ANCHORS.sector_helios_prime.stations.find(s => s.id === 'station_helios');
   const station = makeCatalogStationSpawnSpec(STATION_BY_ID.get('station_helios'), { id: 'sector_helios_prime' },
-    { x: 0, z: 0 }, { x: 100, z: 0 });
+    port.pos, { x: 0, z: 0 });
   function compose(entity) {
-    const steps = buildPlacePropRootSteps(entity, market, new THREE.Scene(), null, { overlayRecord: wheel });
+    const boundary = { userData: { placeId: port.archetypeGlb } };
+    const steps = buildPlacePropRootSteps(entity, market, new THREE.Scene(), boundary, { overlayRecord: wheel });
     let step = steps.next();
     while (!step.done) step = steps.next();
+    if (entity.data.stationId === 'station_helios') {
+      assert.ok(Math.abs(step.value.root.rotation.y - APPROACH_YAW) < 1e-6, 'baked light uses the actual approach yaw');
+    }
     const meshes = [];
     step.value.root.traverse(o => {
       if (o.isMesh && o.material?.userData?.forgeKey) meshes.push(o);

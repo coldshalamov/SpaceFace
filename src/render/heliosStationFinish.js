@@ -2,6 +2,8 @@ import { LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace 
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.js';
 import { decodeOpeningImages } from './openingImages.js';
+import { loadHarbourStamp, ORIGIN } from './nocturne/harbourStamp.js';
+import { prepareStartupGpuResidency } from './residencyManager.js';
 
 // The tally wheel is a separate SCN package. Its bronze face, oxide cranes and
 // teeth surround the market's teal paint, ivory lighthouse and much darker apron.
@@ -49,13 +51,17 @@ function fit(texture, { slot }) {
 }
 
 async function loadCladding(renderer, options) {
+  const shadows = loadHarbourStamp();
   const loader = options.loadTexture || options.loadCompressedTexture
     ? null : await acquireSharedKtx2Loader(renderer);
   try {
     const [map, normal, orm] = await decodeOpeningImages(renderer, maps, fit, {
       ...options, loadCompressedTexture: loader ? url => loader.loadAsync(url) : options.loadCompressedTexture,
     });
-    plating = { map, normal, orm };
+    const texture = await shadows;
+    if (texture) await prepareStartupGpuResidency(renderer, [], { textures: [texture], includeGeometry: false });
+    const stamp = texture ? { strength: -1, center: ORIGIN, texture } : null;
+    plating = { map, normal, orm, stamp };
     return plating;
   } finally {
     if (loader) releaseSharedKtx2Loader(loader);
@@ -80,6 +86,7 @@ export function preloadHeliosCladding(renderer, options = {}) {
 export function finishHeliosStationPlate(material, plate) {
   material.color.setHex(plate);
   applySteelMaps(material);
+  if (plating?.stamp) material.userData.spacefaceHullStencils = plating.stamp;
 }
 
 function applySteelMaps(material) {

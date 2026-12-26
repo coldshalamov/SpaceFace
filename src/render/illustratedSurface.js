@@ -8,6 +8,7 @@
 import { Color, Material, ShaderChunk, Vector3, Vector4 } from 'three';
 import { DIRECT_LIGHT_CALL, LOCAL_LIGHT_CHUNK } from './localLightShader.js';
 import { addVigilReceiver } from './nocturne/vigilReceiver.js';
+import { HARBOUR_LIGHT } from './nocturne/harbourStamp.js';
 import { HULL_LAYOUT_GLSL } from './illustratedHullLayout.js';
 import { canonicalizeSurfaceProgramFamilyKey } from './surfaceProgramKeys.js';
 export {
@@ -518,6 +519,7 @@ export function installIllustratedSurface(material) {
         // ceiling so highlights keep their gradient instead of clipping flat.
         vec3 sfSurfaceLight = sfBoundedPigment + sfLocalIllumination
           + sfRimLight * sfHeadroom + sfCoatLight + totalSpecular;
+        ${useHullDetail ? HARBOUR_LIGHT : ''}
         float sfSurfaceY = max(dot(sfSurfaceLight, vec3(0.2126, 0.7152, 0.0722)),
           max(sfSurfaceLight.r, max(sfSurfaceLight.g, sfSurfaceLight.b)) * 0.82);
         float sfSurfaceKnee = sfLookSurfaceCeiling * 0.65;
