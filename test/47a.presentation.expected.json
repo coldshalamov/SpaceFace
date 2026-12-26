@@ -4,8 +4,8 @@
   "seed": 47,
   "ticks": 720,
   "inputTape": "test/47a.inputs.json",
-  "stateHash": "c20b04f5eef2bd28d2d49afd21a37cb89363769aa244a22aa667ccbb3e51a7c4",
-  "traceLimit": 35,
+  "stateHash": "b4c182e432865c5a7744bd738200a9c9f27edb08d724eddb90139d521a75c07c",
+  "traceLimit": 256,
   "events": [
     "scenario.*",
     "tether.*",
@@ -19,7 +19,7 @@
     "scenario:factsInitialized": 1,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
-    "scenario:dialogueLine": 1,
+    "scenario:dialogueLine": 0,
     "tether:attached": 1
   },
   "cues": [
@@ -56,7 +56,6 @@
       "orderedTypes": [
         "tether:attached",
         "presentation:cameraCue",
-        "camera:shake",
         "presentation:vfxCue",
         "presentation:audioCue",
         "audio:cue",

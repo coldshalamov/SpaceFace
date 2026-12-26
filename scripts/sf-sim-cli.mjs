@@ -400,7 +400,7 @@ async function run47a({
   });
 
 
-  const frames = normalizeTape(tape);
+  const frames = tape.frames;
   let frameIndex = 0;
   if (loadEnvelopePath) {
     const saveSys = registry.get('save');
@@ -425,11 +425,8 @@ async function run47a({
 
   for (let tick = tickStart; tick < ticks; tick++) {
     if (beginWindow && tick === forkTick) continuation = beginWindow(h, forkTick, reloadTicks, { end: ticks });
-    await tapePlayer.apply(tick);
-    if (metrics.firstMeaningfulSteeringTick == null) {
-      const frame = frames.find((row) => row.tick <= tick);
-      if (frame && isMeaningfulSteering(frame.input || {})) metrics.firstMeaningfulSteeringTick = tick;
-    }
+    const input = await tapePlayer.apply(tick);
+    if (metrics.firstMeaningfulSteeringTick == null && isMeaningfulSteering(input)) metrics.firstMeaningfulSteeringTick = tick;
     update47aScenarioActorIntents(state, { counterTetherProbe });
     await h.step(1);
     // The production scenario calendar can settle its safe-opening posture after the harness
@@ -488,16 +485,6 @@ async function run47a({
     : { snapshot, sha256, metrics, traceSummary, physicsBackend, scenarioContract: scenarioContractSummary, persistentAtCanonical, persistentAtReload, window: continuation?.window };
 }
 
-function normalizeTape(tape) {
-  const frames = tape.frames.map((frame) => ({
-    tick: frame.tick,
-    input: frame.input || {},
-    commands: Array.isArray(frame.commands) ? frame.commands.map((command) => ({ ...command })) : [],
-  }));
-  return frames;
-}
-
-
 function assertEvidenceDocument(doc, rel) {
   const report = validateEvidenceDocument(doc, { file: rel });
   assert(report.ok, `evidence schema invalid:\n${report.issues.map(formatEvidenceIssue).join('\n')}`);
@@ -536,7 +523,34 @@ function assertExpectedEnvelope(envelope, run, options) {
   }
 }
 
+// One full campaign comparison owns both the authored resolution and the save boundary.
+function assertLongBranch(run) {
+  const envelope = readJson("test/47a.telemetry.save-v27.expected.json");
+  const canonicalLongBranch = scenarioContract.document.branches.find(b => b.id === envelope.acceptanceCriteria.canonicalLongBranchId);
+  assert(canonicalLongBranch, "missing canonical branch");
+  assert.equal(run.scenarioContract.activeBeatId, 'resolution_branch',
+    'canonical long run should reach the 47-A resolution beat');
+  assert.equal(run.scenarioContract.resolvedBranchId, canonicalLongBranch.id,
+    'canonical long run should resolve the pinned branch');
+  assert.equal(run.metrics.scenarioBranchResolved, 1,
+    'canonical long run should emit one branch resolution');
+  assert.equal(run.metrics.scenarioFactChanged, envelope.acceptanceCriteria.canonicalLongBranchFactChanges,
+    'canonical long run should emit the pinned branch fact-change count');
+  assert.equal(run.traceSummary.types['scenario:branchResolved'], 1,
+    'canonical long run should trace branch resolution evidence');
+  assert.deepEqual(run.scenarioContract.resolution.lifecycle, canonicalLongBranch.lifecycle,
+    'canonical long run should preserve authored branch lifecycle text');
+  for (const effect of canonicalLongBranch.worldFactEffects) {
+    assert.equal(run.scenarioContract.factValues[effect.factId], effect.value,
+      `canonical long run should set ${effect.factId} to ${effect.value}`);
+  }
+}
+
 async function compareRuns(baseline, candidate, options) {
+  if (options.ticks === 36120 && options.seed === 47 && normalizePath(options.inputPath) === "test/47a.inputs.json") {
+    assertLongBranch(baseline);
+    assertLongBranch(candidate);
+  }
   const diffs = [];
   const hashEqual = baseline.sha256 === candidate.sha256;
   const persistent = comparePersistentSnapshots(baseline.persistentAtCanonical, candidate.persistentAtReload);
