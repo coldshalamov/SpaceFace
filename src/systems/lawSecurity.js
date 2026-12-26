@@ -1239,8 +1239,7 @@ export const lawSecurity = {
     // as it lasts: a bump never ends an inspection as an assault. Each contact is still remembered
     // below (SF-159), so one bump opens nothing while a run of rams on one hull is the attack it is,
     // grace or not. Gunfire is adjudicated as always.
-    const openingContact = attacker.id === state.playerId && payload.origin?.kind === 'collision'
-      && openingContactGrace(state, 'collision');
+    const openingContact = attacker.id === state.playerId && openingContactGrace(state, payload.origin?.kind);
     const player = entityById(state, state.playerId);
 
     if (!openingContact) this._observeInspectionCollateral(payload, attacker, target);
@@ -1258,7 +1257,7 @@ export const lawSecurity = {
       // W1 opening grace: the pilot's contact (a ram, a thrown rock) is an accident for the whole opening,
       // however many bumps land: it opens no incident and sends no responder. The harm stays recorded
       // above, so a deliberate ramming run still reads as the assault it is when it ends in a kill.
-      if (openingContactGrace(state, payload.origin?.kind)) return;
+      if (openingContact) return;
       // SF-159 holds for contact too: one collision chip is an accident (a pilot shoved into a
       // hauler by a third hull), so only a sustained run of harm on that victim opens a case.
       if (payload.origin && payload.origin.kind === 'collision'

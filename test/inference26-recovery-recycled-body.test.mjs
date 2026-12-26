@@ -33,6 +33,12 @@ test('a new recovery on a recycled body id receives its own destruction instead 
 
   const second = track('second-body');
   assert.equal(second.wreck.id, first.wreck.id, 'the real allocator must exercise body-id reuse');
+  bus.emit('entity:destroyed', { id: second.wreck.id, entity: first.wreck });
+  assert.equal(second.record.phase, 'decision', 'a late receipt belongs to the retired call');
+  bus.emit('entity:destroyed', { id: second.wreck.id, entity: { type: 'wreck', data: {
+    recoveryEncounterId: second.record.id, salvagePointId: 'first-body',
+  } } });
+  assert.equal(second.record.phase, 'decision', 'contradictory body stamps cannot close a call');
   sim.helpers.removeEntity(second.wreck.id, { immediate: true });
   sim.runTicks(1);
   assert.equal(second.record.phase, 'failed', 'the new situation cannot remain open without its body');
