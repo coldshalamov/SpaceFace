@@ -10,6 +10,7 @@ import {
   createSlicedYield,
   openingFailureIsRetryable,
   prepareFlightPrograms,
+  raceDeadline,
   recordOpeningCookStep,
   registerPostOpeningPipelineGate,
 } from './pipelineReadiness.js';
@@ -35,6 +36,7 @@ import {
   collectPreparedAuthoredCompileRoots,
 } from './partsLibrary.js';
 import {
+  OPENING_LOAD_LIMITS,
   openingLoadPolicy,
 } from './openingLoadPolicy.js';
 import { crowdProgramLayoutSteps } from './instanceLayer/bodyArchetypes.js';
@@ -583,6 +585,18 @@ export function createFlightCook(owner, {
     const pace = createSlicedYield(options.yieldToMain || yieldToBrowser, { sliceMs: 6 });
     const survival = survivalRunHoldsArena(state);
     if (survival && prepareFoundryOpening(state, owner._foundrySet)) owner._shadowMapDirty = true;
+    // Swarm's final arena drain can mount a fresh player boundary after
+    // composition settled. Its first package replaces a resolving marker
+    // on that same root. Join the mount before taking any fitted snapshot,
+    // so the cook admits the hull and still rejects every subsequent refit.
+    if (survival && state.mode === 'loading' && state.playerId != null) {
+      const player = owner._meshes.get(state.playerId) || state.entities?.get(state.playerId)?.mesh;
+      const data = player?.userData;
+      if (data?.authoredAdmissionSubstrate && data.authoredUpgradePromise) {
+        await raceDeadline(data.authoredUpgradePromise, OPENING_LOAD_LIMITS.COMPOSITION_SETTLE_MS, null);
+        if (!active()) return superseded;
+      }
+    }
     const warm = !options.skipCompile && (!options.holdLeftoverFx || options.warmFirstFlightFx);
     const ids = load.roster.liveSectorFirstFlightIds;
     const entities = ids?.size
