@@ -133,7 +133,7 @@ const MATERIAL_TEXTURE_KEYS = [
 // the texture bank. Neither needs to hold a decode slot for another frame.
 export function scheduleTextureDedupe(gltf, decodeClass, token, trace) {
   const parser = gltf?.parser;
-  if (!parser?.extensions?.KHR_binary_glTF?.body || !(parser.associations instanceof Map)
+  if (!parser?.extensions?.KHR_binary_glTF || !(parser.associations instanceof Map)
       || !parser.json?.images?.some(image => Number.isInteger(image?.bufferView))) return;
   // Check the decoded type, so an uncompressed fallback still gets shared.
   for (const object of parser.associations.keys()) {
@@ -152,7 +152,11 @@ export async function dedupeGltfTextureSources(gltf) {
   const associations = parser && parser.associations;
   if (!json || !(associations instanceof Map)) return 0;
   const binary = parser.extensions && parser.extensions.KHR_binary_glTF;
-  const body = binary && binary.body;
+  // Reading .body on the vendored loader copies the entire BIN chunk.
+  // A stock parser or an already materialized chunk has no lazy range.
+  const range = binary?.bodyRange?.();
+  const body = range?.source ?? binary?.body;
+  const length = range?.byteLength ?? body?.byteLength;
   const images = json.images;
   const textures = json.textures;
   const bufferViews = json.bufferViews;
@@ -169,9 +173,11 @@ export async function dedupeGltfTextureSources(gltf) {
     const image = images[index];
     if (singleEmbeddedBuffer && body && image && Number.isInteger(image.bufferView)) {
       const view = Array.isArray(bufferViews) && bufferViews[image.bufferView];
+      const offset = view?.byteOffset ?? 0;
       if (view && (view.buffer === undefined || view.buffer === 0)
-        && view.byteOffset !== undefined && Number.isFinite(view.byteLength)) {
-        const bytes = new Uint8Array(body, view.byteOffset, view.byteLength);
+        && Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(view.byteLength)
+        && view.byteLength > 0 && offset + view.byteLength <= length) {
+        const bytes = new Uint8Array(body, (range?.byteOffset ?? 0) + offset, view.byteLength);
         promise = imageSourceKeyAsync(bytes, view.byteLength, image.mimeType || '');
       }
     }

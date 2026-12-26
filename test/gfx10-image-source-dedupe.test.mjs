@@ -263,3 +263,20 @@ test('only embedded, decoded image data takes another turn on the shared decode 
   assert.deepEqual(stages, ['dedupe:queued', 'dedupe:start', 'dedupe:complete']);
   gltf.texture.dispose();
 });
+
+test('embedded image keys use just the image bytes without copying the GLB body', async () => {
+  const imageBytes = bytes(41);
+  const original = fakeParsedGltf({ imageBytes }), padded = fakeParsedGltf({ imageBytes });
+  const source = new ArrayBuffer(imageBytes.length + 96);
+  new Uint8Array(source, 64).set(imageBytes);
+  padded.parser.json.bufferViews[0].byteOffset = 16;
+  padded.parser.extensions.KHR_binary_glTF = {
+    bodyRange: () => ({ source, byteOffset: 48, byteLength: imageBytes.length + 16 }),
+    get body() { assert.fail('whole binary was materialized'); },
+  };
+  await scheduleTextureDedupe(original, 'visible', {});
+  await scheduleTextureDedupe(padded, 'visible', {});
+  assert.equal(padded.texture.source, original.texture.source);
+  padded.texture.dispose();
+  original.texture.dispose();
+});
