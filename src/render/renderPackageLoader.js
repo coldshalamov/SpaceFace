@@ -239,6 +239,7 @@ export function createRenderPackageLoader(options = {}) {
       entry.liveConsumers.add(consumer);
       signal.addEventListener('abort', consumer.cancel, { once: true });
     };
+    const decodeClass = loadOptions.getDecodeClass?.() ?? activeDecodeClass();
     const existing = resident || cache.get(contentHash);
     if (existing) {
       if (existing.signature !== signature) {
@@ -246,7 +247,7 @@ export function createRenderPackageLoader(options = {}) {
       }
       if (existing.liveConsumers && !existing.loaded) {
         joinDecode(existing);
-        promoteEntry(existing, activeDecodeClass());
+        promoteEntry(existing, decodeClass);
       }
       let loaded;
       try {
@@ -305,7 +306,7 @@ export function createRenderPackageLoader(options = {}) {
       evicted: false,
       admission: newAdmission(`render-package:${metadata.assetId || contentHash}`),
       parseToken: {},
-      decodeClass: activeDecodeClass(),
+      decodeClass,
       refCount: 1,
       liveConsumers: new Set(),
     };
