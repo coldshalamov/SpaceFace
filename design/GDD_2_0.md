@@ -48,35 +48,17 @@ Every change must serve at least one. When in doubt, cut.
 
 ### 4.1 Control scheme — "Pilot" (shipped default)
 
-> **This section was rewritten 2026-07-27 to describe the code.** It previously proposed Helm Assist
-> as the new default with Space on brake-to-stop. Neither shipped that way: the build chose *Pilot*
-> — keyboard flies, mouse fights — and Space became the Massline. Helm Assist still exists as a
-> selectable scheme. Authority for every binding below is `src/systems/input.js:220-316`; the
-> default scheme is `src/core/gameState.js:25`.
+Pilot is the default. The keyboard flies the ship while the mouse aims weapons independently.
+Pilot and Classic share the following stock bindings. See `src/data/inputBindingLabels.js` for the
+current schemes and `src/systems/input.js` for how the ship responds.
 
-The 1.x scheme (↑↓ throttle, ←→ bank-steer, mouse aims weapons separately) demands split attention
-and was the #1 cause of "hard to fly." Three schemes ship, selectable in Settings
-(`src/systems/input.js:316`). The default is **`pilot`**:
-
-- **The keyboard flies the ship and the mouse is a weapon, not a rudder.** The nose does *not*
-  follow the cursor in this scheme.
-- **W / ↑** = forward thrust, **S / ↓** = reverse (and reverse brakes).
-- **A / D** and **← / →** are contextual: they *yaw* while coasting, and *strafe with a 0.35 carve*
-  while forward thrust is held (`projectPilotFlightControls`, `src/systems/input.js:332`).
-- **Q / E** = explicit strafe in every state — the pursuit orbit-adjust.
-- **Shift** = boost (hold) / dash (tap).
-- **0 (Digit0)** = dedicated zero-thrust brake. Space is **not** brake; Space is the Massline (§4.3).
-- **LMB** fires. Weapons gimbal toward the cursor independently of the nose; the player gets a 360°
-  gimbal arc while NPCs get 22°.
-- **G** = auto-fire. **X** = countermeasure. **Y** = the Bomb power's letter (it throws the impulse charge while one is aboard).
-- **1–5** = the five powers (owner, 2026-10-22; `design/expansion/05_ASSET_ROSTER.md` §7.2): **1** Pull · **2** Shove
-  (also **R**; it also sets off armed ordnance) · **3** Pin · **4** Bomb · **5** Plow. **,** cycles ordnance.
-  (Ruling [R17](overhaul/00_RULINGS.md) names the fifth power **Plow** everywhere player-facing;
-  "Rig" in older documents means this same power.)
-
-**Classic** (`classic`) keeps Q/E strafe with A/D yaw and is the 1.x parity scheme. **Helm Assist**
-(`helm-assist`) is the mouse-nose scheme the original draft of this section proposed: yaw keys are
-retired, A/D become strafe, the nose follows the cursor, and throw moves to Q.
+- **W / ↑** thrusts forward. **S / ↓** reverses. **X** brakes to a stop.
+- **A / D** and **← / →** turn the ship, including under thrust. **, / .** strafe.
+- **Shift** boosts. **Space** rolls to dodge.
+- **Left click** fires. **Right mouse** controls telekinesis. **G** selects the mining beam and holding it mines.
+- **F** latches the Rope. Press **F** again to let go. Scroll or use **[ / ]** to reel in or pay out.
+- **Q** opens the context wheel while held. **E** interacts.
+- **1–5** select Pull, Shove, Pin, Bomb and Plow.
 
 The three flight-assist levels (`assisted` / `drift` / `newtonian`, `src/core/flightDynamics.js:10`)
 stay, but they are a **Settings dropdown — "Flight model"** (`src/ui/screens/settings.js:344`), not
@@ -84,7 +66,7 @@ an in-flight toggle. There is no Z hotkey for it; Z is fleet command (`src/ui/bi
 Assist-off plus tether is still the skill ceiling (§4.3).
 
 **Feel targets** (tune in flight lab, verify by hand): scout-class ships reach 90° of turn in
-< 0.45 s; hauler-class in ~1.4 s; full stop from cruise on the 0 brake in < 2.5 s with visible
+< 0.45 s; hauler-class in ~1.4 s; full stop from cruise on the X brake in < 2.5 s with visible
 counter-thrust VFX. **Protected:** the ship deliberately turns *better* while coasting
 (`COAST_HELM_YAW_MULT = 1.2`, `src/core/flight/propulsionKernel.js:32`). That is hand-tuned. Do not
 "fix" it.
@@ -103,25 +85,12 @@ makes systems feel large-but-empty. Interdiction events (§6.4) hook here.
 
 ### 4.3 The Massline (the signature verb)
 
-> **Bindings rewritten 2026-07-27 to describe the code.** The previous text specified RMB/G to fire,
-> scroll to winch, and G-again/X to cut. None of those are the tether: RMB is the mining beam, G is
-> auto-fire, X is countermeasure, and nothing in the game is bound to the scroll wheel. Authority:
-> `src/systems/input.js:222` and `src/systems/masslineInputGrammar.js`.
+The Rope uses Rapier joints with tension telemetry and break thresholds. The default
+keyboard and mouse controls keep length adjustments separate from the latch.
 
-`src/combat/attachments.js` + `masslineController.js` implement rope/winch constraints on Rapier
-joints with tension telemetry and break thresholds. The whole verb is one thumb key:
-
-- **Space** (alias **F**) fires the Massline at the acquisition target, up to **390 wu**
-  (`tether_standard.maxLength`, `src/data/combatDefs.js:225`). Attaches to asteroids, wrecks, cargo
-  pods, stations (anchor points), and ships. **Ctrl + Space** forces nearest-target mode.
-- The same key is tap/hold, resolved deterministically on sim ticks, never wall time
-  (`src/systems/masslineInputGrammar.js`, `MASSLINE_HOLD_S = 0.16`):
-  - **tap while unattached** → latch;
-  - **tap while attached** (press and release with no line intent) → **throw** the latched body
-    (ruling [R17](overhaul/00_RULINGS.md): one button, one grammar — tap to latch, tap to throw,
-    hold to reel);
-  - **hold ≥ 0.16 s with line intent** → *line control*: W/S pay out and reel in, A/D orbit,
-    **Shift** pumps. Intent is remembered for 0.22 s, so pressing the axis a beat early still lands.
+- Press **F** to latch the acquisition target. Press **F** again to let go.
+- While attached, scroll the wheel or hold **[** to reel in and **]** to pay out.
+  The normal thrust and steering controls stay available throughout the swing.
 - **The line is deliberately near-unbreakable.** `breakTension = 10500000`,
   `automaticBreakPolicy: 'extreme_load_only'`, fail-closed gate at `src/combat/attachments.js:80-90`.
   It used to snap constantly and that was miserable. Ordinary thrust, boost, slack catch, and
