@@ -7,6 +7,7 @@ Find the first file to open before running anything. The lookup uses the current
 |---|---|
 | Run my chosen tests with just my edits | `npm test -- src/core/gameState.js test/activity-quiet-walls.test.mjs` shows failures and totals. Append `--verbose` for full logs and stacks. |
 | Compare Swarm and Adventure flight against a commit | `npm run flight -- HEAD` measures 20 seconds under fire in each opening, with both sources frozen. Check frame gaps and simulation pace beside draws per second. |
+| Run selected Node tests on GitHub while the laptop is busy | After pushing your checked commit, run `gh workflow run all-tests.yml --ref <branch> -f tests="test/entity-column-transforms.test.mjs test/ci-failures-report.test.mjs"`. Use the paths you need. This runs the published files in one independent job. The full suite still runs on push. |
 | Compare worker cost on GitHub | After pushing, run `gh workflow run fight.yml --ref master -f before=<commit>`. Each scene gets a runner with both revisions. The summary withholds ratios if the game state or populations differ. |
 | Compare the same worker fight against a commit | `npm run fight -- --source-baseline=HEAD` with local edits, or add `--scene=adventure` |
 | Check a shared scenario fixture | `npm test -- test/helpers/salvageTenderFixture.mjs` |
