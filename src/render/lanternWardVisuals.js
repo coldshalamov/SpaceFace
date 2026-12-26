@@ -1032,7 +1032,12 @@ export function buildLanternWardVisual(entity) {
       && live.data.lanternWardRole === role;
     if (root.visible) applyPose(lanternWardVisualPose(live.data, pose));
   };
-  root.userData.detachAuthoredMotion = () => { disposed = true; root.visible = false; };
+  const detachDistance = attachWardDistance(root, contract.radius);
+  root.userData.detachAuthoredMotion = () => {
+    detachDistance?.();
+    disposed = true;
+    root.visible = false;
+  };
   // Diagnostic/manual teardown. Ordinary renderer teardown already disposes the
   // leaf sets; detaching motion never frees a material still being traversed.
   let resourcesDisposed = false;
@@ -1052,7 +1057,6 @@ export function buildLanternWardVisual(entity) {
     root.removeFromParent();
   };
   root.userData.updateRuntimeState(entity);
-  attachWardDistance(root, contract.radius);
   freezeStaticChildMatrices(root);
   return root;
 }

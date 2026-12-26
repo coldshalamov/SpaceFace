@@ -313,6 +313,7 @@ import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js'
 
 
 import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, shipLodSphereRadius, shipLodMatrixSnapshot } from './lod.js';
+import { resolveParkedWard } from './lanternWardDistance.js';
 import { resolveWebGlContextAttributes, resolveWebGlRendererFlags } from './presentPath.js';
 import {
   createOpeningAdmissionCohort,
@@ -21789,6 +21790,11 @@ export const render = {
       options.exposure = exposedWithVideoBrightness(options.exposure, this.state?.settings?.video);
       if (this.renderer) this.renderer.toneMappingExposure = options.exposure;
     }
+    // Select parked leaves before the matrix walk so a newly visible hinge
+    // has its current pose on the first frame. Preserve the opening picture.
+    const crowd = scene === this.scene ? this._crowdDraw : null;
+    const submitCrowd = crowd && this._entityFrame && worldDrawPublished(this);
+    if (submitCrowd) resolveParkedWard(scene, camera, this.viewport, this._entityFrame);
     // Finish moving roots and dirty placements once after the last pose write.
     // Colour, bloom and shadow depth share these world matrices.
     updatePresentedSceneMatrices(scene);
@@ -21820,8 +21826,7 @@ export const render = {
     // The first picture is certified against the exact prepared draws. Keep
     // those owners intact until publication. All world passes then share the
     // same submission and the matrices solved above, including shadow depth.
-    const crowd = scene === this.scene ? this._crowdDraw : null;
-    if (!crowd || !this._entityFrame || !worldDrawPublished(this)) {
+    if (!submitCrowd) {
       crowd?.end();
       return this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard);
     }

@@ -2,6 +2,9 @@
 // Keep the authored plates and pipes in their own pivot, batched by vertex
 // colour. The live lamps, household marks, workers and damage stay independent.
 import * as THREE from 'three';
+import { projectedWidthPx } from './lod.js';
+
+const mounted = new WeakMap();
 
 const GROUPS = new Set([
   'Shore_Service_Spine', 'Service_Cut_Cheek', 'Fallen_Mast',
@@ -82,7 +85,7 @@ export function attachWardDistance(root, radius) {
   });
   if (!far.length) return;
   root.userData.lod = {
-    level: 'lod0', lastPx: Infinity,
+    level: 'lod0', lastPx: Infinity, radius,
     resolve(px) {
       this.lastPx = px;
       // Promote immediately on approach. The gap prevents camera bob from
@@ -97,4 +100,54 @@ export function attachWardDistance(root, radius) {
     for (const part of near) part.visible = full;
     for (const part of far) part.visible = !full;
   };
+
+  // Only live scene roots participate. A warm holder, retired body or root
+  // transferred between scenes cannot leave an entry in its former scene.
+  let residents = null;
+  function unmount() {
+    if (!residents) return;
+    const at = residents.indexOf(root);
+    if (at >= 0) {
+      residents[at] = residents[residents.length - 1];
+      residents.pop();
+    }
+    residents = null;
+  }
+  function mount() {
+    unmount();
+    const scene = root.parent;
+    if (!scene?.isScene) return;
+    residents = mounted.get(scene);
+    if (!residents) mounted.set(scene, residents = []);
+    residents.push(root);
+  }
+  root.addEventListener('added', mount);
+  root.addEventListener('removed', unmount);
+  return () => {
+    unmount();
+    root.removeEventListener('added', mount);
+    root.removeEventListener('removed', unmount);
+  };
+}
+
+// The chase camera can still see a parked pier outside the pose query's
+// tabletop bounds. Resolve those roots from the camera about to draw them,
+// before the crowd borrows any visible leaves. Do not scan the whole scene.
+export function resolveParkedWard(scene, camera, viewport, frame) {
+  const roots = mounted.get(scene);
+  if (!roots?.length || !camera || !viewport) return;
+  for (let i = 0; i < roots.length; ++i) {
+    const root = roots[i], data = root.userData;
+    // geometryPending tracks the upload queue. Parked roots outside the
+    // query can still draw while queued. Switch only leaves of the visible
+    // root, leaving admission, root visibility and residency to their owners.
+    if (!root.visible || root.parent !== scene || data.pipelinesPending) continue;
+    const record = frame?.byId?.get(data.presentationEntityId);
+    if (record?.mesh === root && record.seenFrame === frame.frameId && record.inView
+        && data._appliedLodLevel != null) continue;
+    const level = data.lod.resolve(projectedWidthPx(root.position, data.lod.radius, camera, viewport));
+    if (data._appliedLodLevel === level) continue;
+    data.updateLod(level);
+    data._appliedLodLevel = level;
+  }
 }
