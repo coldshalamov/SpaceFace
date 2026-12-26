@@ -1,19 +1,14 @@
 import * as THREE from 'three';
-import { loadAuthoredPart } from './assetLoader.js';
-import { getAssetResidency } from './residencyManager.js';
-import { isReleaseAssetMode } from './releaseMode.js';
+import { lineWinchPart, LINE_DECK } from './lineWinch.js';
+import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { readLineVisualProfile } from './lineVisualProfile.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { worldNowFor } from './worldFrame.js';
 
-// Existing authored cable drum and bolted repair plates. No stand-in geometry or second ship builder.
-export const LINE_HARDWARE_PARTS = Object.freeze([
-  'works/place_works_massline_core.glb', 'pods/pod_repair_patch.glb',
-]);
-const PAD_POSITIONS = Object.freeze([
-  [-.24, .13, -.34], [-.24, .13, .34], [.12, .14, -.31], [.12, .14, .31], [-.48, .16, 0],
-]);
+export const LINE_HARDWARE_PARTS = Object.freeze(['swivel','anchor']);
+const PAD_BEARINGS = [Math.PI, Math.PI-.52, Math.PI+.52, Math.PI-1.04, Math.PI+1.04];
+const DEFAULT_SEAT = [-.18,.14,1];
 
 export function lineHardwarePart(record, name, materials, sharedMaterials = null) {
   const root = new THREE.Group(); root.name = name;
@@ -24,6 +19,10 @@ export function lineHardwarePart(record, name, materials, sharedMaterials = null
       let clone = sharedMaterials?.get(material);
       if (!clone) {
         clone = cloneMaterialPreservingShaderHooks(material);
+        if (record.seated) {
+          clone.name = clone.isMeshBasicMaterial ? 'Capstan eye' : 'Capstan steel';
+          clone.userData.fixedWinchFinish = !clone.isMeshBasicMaterial;
+        }
         materials.push(clone);
         sharedMaterials?.set(material, clone);
       }
@@ -35,6 +34,7 @@ export function lineHardwarePart(record, name, materials, sharedMaterials = null
     mesh.castShadow = false; mesh.receiveShadow = true;
     root.add(mesh);
   }
+  if (record.seated) return root;
   root.updateWorldMatrix(true, true);
   const bounds = new THREE.Box3().setFromObject(root), size = new THREE.Vector3(), center = new THREE.Vector3();
   bounds.getSize(size); bounds.getCenter(center);
@@ -47,8 +47,7 @@ export function lineHardwarePart(record, name, materials, sharedMaterials = null
 /** A single player-owned visual rig. Leases and pending admissions die with this owner. */
 export function createLineHardware(state, options = {}) {
   const admission = createAsyncAdmission({ label: 'line-class-hardware', timeoutMs: 120000 });
-  const renderer = state?.render?.renderer;
-  const owner = Object.freeze({ type: 'line-hardware' });
+  let seat, lens, idleGain = 1, pulseGain = 1;
   const materials = [], sharedMaterials = new Map(), scratch = {}, classColor = new THREE.Color();
   // G19-01: the class-up moment. The new colour reads in immediately; a 0.6 s bright pulse
   // marks the crossing itself on the winch and pads (the rope re-reads its width on its own frame).
@@ -57,13 +56,16 @@ export function createLineHardware(state, options = {}) {
   const simNow = () => Number.isFinite(state && worldNowFor(state)) ? worldNowFor(state)
     : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0);
   const root = new THREE.Group(); root.name = 'LineClassHardware'; root.visible = false;
-  const headMount = new THREE.Group(); headMount.position.set(-.18, .20, 0); root.add(headMount);
-  const padMounts = PAD_POSITIONS.map((position, i) => {
-    const group = new THREE.Group(); group.name = `LineAnchorPad_${i}`; group.position.fromArray(position); root.add(group); return group;
+  const headMount = new THREE.Group();
+  root.add(headMount);
+  const padMounts = PAD_BEARINGS.map((bearing, i) => {
+    const group = new THREE.Group();
+    group.name = `LineAnchorPad_${i}`;
+    group.rotation.y = bearing;
+    root.add(group);
+    return group;
   });
-  const load = options.loadPart || (file => loadAuthoredPart(
-    `${isReleaseAssetMode() ? 'assets/ships/release/parts/' : 'assets/ships/parts/'}${file}`,
-    { renderer, optional: true, residencyOwner: owner, isResidencyOwnerActive: () => !disposed, signal: admission.signal }));
+  const load = options.loadPart || lineWinchPart;
   const ready = (async () => {
     try {
       const records = await admission.wait(Promise.all(LINE_HARDWARE_PARTS.map(load)));
@@ -71,6 +73,7 @@ export function createLineHardware(state, options = {}) {
       if (!records[0] || !records[1]) return false;
       headMount.add(lineHardwarePart(records[0], 'LineWinchHead', materials, sharedMaterials));
       for (const mount of padMounts) mount.add(lineHardwarePart(records[1], mount.name + '_plate', materials, sharedMaterials));
+      lens = materials.find(m => m.isMeshBasicMaterial);
       // The real renderer's residency and compile lanes own admission before this rig is revealed.
       // Without an owner gate, a deadline-expired residency pass keeps occupying the shared
       // serial queue and residency batch chain it was queued on, parking every later admission
@@ -92,6 +95,13 @@ export function createLineHardware(state, options = {}) {
   })();
   return {
     root, ready,
+    // Read the existing presented cable. A remote bridle and a release
+    // afterimage must never turn the pilot's swivel.
+    followLine(heading, dx, dz, load) {
+      if (!root.visible || !Number.isFinite(heading) || !(dx*dx+dz*dz > 1e-6)) return;
+      root.rotation.y = heading - Math.atan2(dz,dx);
+      if (lens) lens.color.copy(pulseColor).multiplyScalar(idleGain + pulseGain * (.86 + Math.min(1,load)*2.9));
+    },
     update(player) {
       if (disposed) return false;
       const shipRoot = player?.alive !== false && (player?.view?.root || player?.mesh);
@@ -102,11 +112,19 @@ export function createLineHardware(state, options = {}) {
       if (parent !== target) { root.removeFromParent(); target.add(root); parent = target; }
       readLineVisualProfile(state, scratch);
       root.visible = true;
-      headMount.scale.setScalar(scratch.headScale);
-      for (let i = 0; i < padMounts.length; i++) {
-        padMounts[i].visible = i < scratch.padCount;
-        padMounts[i].scale.setScalar(scratch.padScale);
+      const next = LINE_DECK[player?.data?.defId] || DEFAULT_SEAT;
+      if (next !== seat || lastClass !== scratch.classIndex) {
+        seat = next;
+        root.position.set(seat[0],seat[1],0);
+        // Keep a wide end-game drum clear of the engine bells on light hulls.
+        const span = seat[2] * (.25 + (scratch.headScale - .25) * .42);
+        headMount.scale.set(span,span*.86,span);
+        for (let i = 0; i < padMounts.length; i++) {
+          padMounts[i].visible = i < scratch.padCount;
+          padMounts[i].scale.copy(headMount.scale);
+        }
       }
+      if (!scratch.active) root.rotation.y = 0;
       const headKey = scratch.headId ? `${scratch.headId}:${scratch.headMark || ''}` : '';
       if (lastClass !== scratch.classIndex || lastHeadKey !== headKey) {
         // A real class crossing (never the first attach) arms the bright pulse.
@@ -121,11 +139,14 @@ export function createLineHardware(state, options = {}) {
       }
       // Only private cloned materials change; cached hull/part materials retain their authored finish.
       const pulse = pulseStart >= 0 ? Math.max(0, 1 - (simNow() - pulseStart) / 0.6) : 0;
-      pulseColor.copy(classColor).lerp(white, pulse * 0.85);
+      pulseGain = resolveVfxAccessibilityProfile(state?.settings).flashOpacityScale;
+      pulseColor.copy(classColor).lerp(white, pulse * pulseGain * .85);
+      idleGain = .81 + pulse * pulseGain * 3.5;
+      if (lens) lens.color.copy(pulseColor).multiplyScalar(idleGain);
       for (const material of materials) {
-        if (!material.emissive) continue;
+        if (!material.emissive || material.userData.fixedWinchFinish) continue;
         material.emissive.copy(pulseColor);
-        material.emissiveIntensity = .12 + pulse * 2.4;
+        material.emissiveIntensity = .12 + pulse * pulseGain * 2.4;
       }
       return true;
     },
@@ -135,7 +156,6 @@ export function createLineHardware(state, options = {}) {
       root.removeFromParent(); root.clear();
       for (const material of materials) material.dispose(); materials.length = 0;
       sharedMaterials.clear();
-      getAssetResidency(renderer)?.releaseOwner(owner, 'line-hardware-disposed');
     },
   };
 }

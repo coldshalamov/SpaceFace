@@ -8906,8 +8906,7 @@ export const vfx = {
     const bolusStyle = live && !remote && anchorEnt.data?.bolus?.role === 'uvula'
       ? bolusCableStyle(this.state) : null;
 
-    // Resolve each fitting once on the displayed bodies. The ribbon and hitch
-    // share those two points, including through a floating-origin jump.
+    // Keep the ribbon, swivel and hitch on the same presented poses across origin jumps.
     const endpoints = cable.endpointScratch;
     if (!writeTetherVisualEndpoints(sourceEnt, anchorEnt, cable.lastRemote, endpoints,
       this._renderInterpolationAlpha(), this.state, cable)) {
@@ -8941,6 +8940,7 @@ export const vfx = {
     const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth, cable.redMix));
     const phase = tether && tether.phase;
     const taut = phase === 'loaded' || phase === 'overload' || cable.loadSmooth > 0.5;
+    if (live && !remote) this._lineHardware?.followLine(cable.sourcePose.rot, dx, dz, l);
 
     // Slack hangs in one arc: the depth a line with that much spare length takes between two ends.
     // It leans against the swing. A working line has no arc at all.

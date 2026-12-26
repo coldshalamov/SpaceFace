@@ -32,6 +32,44 @@ function state(classIndex) {
     entities: new Map(), lineProgression: { classIndex }, render: {} };
 }
 
+test('the swivel sits on each deck, points down the presented cable and lights only the glass', async t => {
+  const live = state(1);
+  const player = { alive:true, data:{defId:'ship_wasp'}, view:{root:new THREE.Group()} };
+  const rig = createLineHardware(live);
+  t.after(() => rig.dispose());
+  assert.equal(await rig.ready,true);
+  assert.ok(rig.update(player));
+  const bearing = rig.root.getObjectByName('Line bearing');
+  const lens = rig.root.getObjectByName('Line pupil');
+  let triangles = 0;
+  rig.root.traverseVisible(o=>{ if (o.isMesh) triangles += o.geometry.index.count/3; });
+  assert.ok(triangles > 0 && triangles < 1000);
+  assert.equal(bearing.material.emissive.getHex(),0);
+  assert.ok(rig.root.position.y < .10);
+  const idle = lens.material.color.b;
+  rig.followLine(Math.PI/4,0,1,1);
+  assert.equal(rig.root.rotation.y,-Math.PI/4);
+  const peak = lens.material.color.b;
+  assert.ok(peak>3*idle);
+  live.settings = {video:{flashReduce:true}};
+  rig.update(player);
+  rig.followLine(0,1,0,1);
+  assert.ok(lens.material.color.b<peak*.6);
+  const oldDeck = rig.root.position.x;
+  player.data.defId='ship_saucer';
+  live.player.tether.active=false;
+  rig.update(player);
+  assert.ok(rig.root.position.x<oldDeck, 'clear the saucer canopy even on a same-life preview swap');
+  assert.equal(rig.root.rotation.y,0);
+  assert.equal(lens.material.color.b,idle);
+  live.lineProgression.classIndex = 8;
+  rig.update(player);
+  const contacts = [];
+  rig.root.traverseVisible(o=>{if(o.name==='Line anchor')contacts.push(o);});
+  assert.equal(contacts.length,5);
+  assert.ok(contacts.every(o=>o.material===lens.material));
+});
+
 function meshes(root) {
   const result = [];
   root.traverse((object) => { if (object.isMesh) result.push(object); });

@@ -1,7 +1,7 @@
 // Each station is a cross-section along the gun, from the breech (0) to
 // the firing plane (1). Keep the large cuts readable at flight scale. The
 // collars, inset apertures and hot contacts resolve as the pilot zooms in.
-import * as THREE from 'three';
+import { Surface } from './machinedSurface.js';
 import { playerGunTip } from '../data/playerGunMounts.js';
 
 const BLACK = 0x070d16, CARBON = 0x19222a, STEEL = 0x364b5a, EDGE = 0x879eab;
@@ -18,47 +18,6 @@ const TURNINGS = [8, 12, 16].map(n => Array.from({ length: n }, (_, i) => {
   const a = (i + 0.5) * 2 * Math.PI / n;
   return [Math.cos(a), Math.sin(a)];
 }));
-
-// Build directly into two indexed buffers for the complete loadout. Each
-// panel has private normals for a hard machined edge. No mesh per part.
-class Surface {
-  positions = [];
-  colors = [];
-  indices = [];
-  paint = new THREE.Color();
-  face(points, color, value = 1, tint = null) {
-    const start = this.positions.length / 3;
-    const c = this.paint.setHex(color).multiplyScalar(value);
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i], k = tint ? tint[i] : 1;
-      this.positions.push(p[0], p[1], p[2]);
-      this.colors.push(c.r * k, c.g * k, c.b * k);
-    }
-    for (let i = 2; i < points.length; i++) this.indices.push(start, start + i - 1, start + i);
-  }
-  // Weld only around the circumference. A polished piston reflects a
-  // continuous highlight, even at eight sides. Each shoulder stays sharp.
-  sleeve(a, b, color, shadow) {
-    const start = this.positions.length / 3;
-    const c = this.paint.setHex(color);
-    for (let i = 0; i < a.length; i++) {
-      this.positions.push(...a[i], ...b[i]);
-      this.colors.push(c.r * shadow, c.g * shadow, c.b * shadow, c.r, c.g, c.b);
-      const j = start + i * 2, k = start + ((i + 1) % a.length) * 2;
-      this.indices.push(j, k, k + 1, j, k + 1, j + 1);
-    }
-  }
-  geometry(lit) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    geo.setIndex(this.indices);
-    if (lit) geo.computeVertexNormals();
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox();
-    return geo;
-  }
-}
 
 function station(mount, body, lamps) {
   const { tip, length, width, lift, forward, inset } = mount;
