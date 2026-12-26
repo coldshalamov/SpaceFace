@@ -1,6 +1,5 @@
 // Row 413 extraction — methods moved verbatim out of traffic.js;
 // spread back onto the traffic object, so `this` still binds to the system at call time.
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { hash32 } from '../core/rng.js';
 import { makeShipEntitySpec } from './ships.js';
 import { queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
@@ -341,7 +340,7 @@ export const trafficTugOps = {
 
     let dispatched = 0;
     const targets = this._listSalvageTargets();
-    const now = deferredEnterNow(this.state) || 0;
+    const now = this.state?.simTime || 0;
     for (const target of targets) {
       if (active >= MAX_GENERAL_SALVORS_PER_SECTOR) break;
       if (!this._cleanupCandidateReady(target, now)) continue;

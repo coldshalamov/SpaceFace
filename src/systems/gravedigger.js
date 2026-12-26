@@ -52,7 +52,6 @@ import {
   gravediggerCompostable, gravediggerSteerDeltaV, gravediggerDriftHome,
   gravediggerGardenOwed,
 } from '../characters/gravediggerRules.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
 import { isPlainObject } from '../core/jsonTree.js';
@@ -1085,7 +1084,7 @@ export function createGravedigger() {
         this.helpers.spawnEntity(
           gravediggerGardenSpec(bed, bed.serial, this._graveFor(g, bed.serial)));
       }
-      const now = numberOr(deferredEnterNow(state));
+      const now = numberOr(state?.simTime);
       for (const v of [...g.vigils]) {
         if (!this._vigilOpen(v) || v.state === 'posted') continue;
         if (!this._vigilEnt(state, v)) {
@@ -1117,7 +1116,7 @@ export function createGravedigger() {
     _parkOpenWork() {
       const state = this.state;
       const g = ensureGravediggerLedger(state);
-      const now = numberOr(deferredEnterNow(state));
+      const now = numberOr(state?.simTime);
       // A copy: _lapseClaim's gc splices closed rows off this same array.
       for (const claim of [...g.claims]) {
         if (claim.state === 'open') this._lapseClaim(state, g, claim, 'field_left');

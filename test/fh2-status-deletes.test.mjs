@@ -324,14 +324,8 @@ test('fnd-packet callersOf reports an invalid delete instead of throwing', () =>
   assert.deepEqual(callersOf('not a path'), { del: 'not a path', files: [], note: 'invalid delete' });
 });
 
-test('the five backfilled rows read open at HEAD and the open work list is lint-clean', () => {
+test('the five render handoffs keep their deletion targets and valid successors as work lands', () => {
   const plan = JSON.parse(readFileSync(join(ROOT, 'plans', 'first-hour', 'fh2-jobs.json'), 'utf8'));
-  const subjects = execFileSync('git', ['log', '--since=2026-11-25', '--format=%s'], {
-    cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20,
-  });
-  const checker = createLandingChecker({
-    root: ROOT, ref: 'HEAD', landedTags: landedTagsFromSubjects(subjects.split(/\r?\n/)), jobs: plan.briefs,
-  });
   const expected = {
     'fh2-engine-render-draw-guards-delete': [
       'src/render/pipelineReadiness.js:function installUnreadyDrawGuard', 'src/render/leanDrawProof.js',
@@ -345,23 +339,17 @@ test('the five backfilled rows read open at HEAD and the open work list is lint-
     ],
     'fh2-engine-render-residency-fold': ['src/core/sectorEnterDefer.js'],
   };
-  for (const [id, mustSurvive] of Object.entries(expected)) {
-    const job = plan.briefs.find((row) => row.id === id);
+  // A valid deletion may land at any time. Exercise claimed and finished states
+  // in the temporary repositories above, independent of this checkout and its history.
+  for (const [id, targets] of Object.entries(expected)) {
+    const job = plan.briefs.find(row => row.id === id);
     assert.ok(job, `${id} is missing from fh2-jobs.json`);
-    assert.ok(Array.isArray(job.deletes) && job.deletes.length > 0, `${id} has no deletes backfilled`);
-    const state = checker.status(job);
-    assert.equal(state.state, 'claimed-not-landed', `${id} should read claimed, not landed: ${state.text}`);
-    assert.equal(state.landed, false);
-    for (const entry of mustSurvive) assert.ok(state.survivingDeletes.includes(entry), `${id} did not report ${entry} surviving`);
+    for (const entry of targets) assert.ok(job.deletes.includes(entry), `${id} lost deletion target ${entry}`);
+    if (!id.endsWith('-fence-delete')) {
+      assert.ok(plan.briefs.some(p => p.domain && p.id === job.supersededBy), `Missing successor for ${id}`);
+    }
   }
   const script = join(ROOT, 'plans', 'first-hour', 'fh2-status.mjs');
-  const parts = spawnSync(process.execPath, [script, '--parts', '--json'], { cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
-  assert.equal(parts.status, 0, parts.stderr);
-  const view = JSON.parse(parts.stdout);
-  for (const id of Object.keys(expected)) assert.ok(view.open.includes(id), `${id} reads landed in --parts --json`);
-  for (const row of view.claimedNotLanded.filter(r => expected[r.id] && !r.id.endsWith('-fence-delete'))) {
-    assert.ok(plan.briefs.some(p => p.domain && p.id === row.supersededBy), `Missing successor for ${row.id}`);
-  }
   const openLint = spawnSync(process.execPath, [script, '--lint', '--open'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
   assert.equal(openLint.status, 0, openLint.stdout + openLint.stderr);
   assert.match(openLint.stdout, /0 findings/);

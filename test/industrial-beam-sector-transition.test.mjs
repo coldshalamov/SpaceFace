@@ -9,7 +9,7 @@ import { makeEvidenceSpindleSpec, spawn47aScenarioCast } from '../src/data/scena
 const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_belt';
 
-function harness({ sliced = false, armed = false } = {}) {
+function harness({ sliced = false } = {}) {
   const sim = createSimulation({ seed: 4242, systems: [world, weapons] });
   const { state, bus } = sim;
   const owner = sim.registry.get('world');
@@ -21,11 +21,6 @@ function harness({ sliced = false, armed = false } = {}) {
     weaponOwner.init({ state, bus, helpers: sim.helpers });
     bus.setEmitSliceBudget('sector:enter', 1);
   }
-  state.render.sectorEnterCookWillRun = () => armed;
-  state.render.armSectorShellAdmission = serial => {
-    assert.ok(armed);
-    assert.equal(serial, state.world.enterSerial);
-  };
   const spawned = [];
   // Production world exposes this seam for residency observers. Keep its actual
   // departure, serial, current-sector, and sector:enter ordering; replace only
@@ -41,9 +36,9 @@ function harness({ sliced = false, armed = false } = {}) {
   } };
 }
 
-for (const sliced of [false, true]) for (const armed of [false, true]) {
-  test(`fresh 47-A payloads survive ${sliced ? 'sliced' : 'inline'} enter with the arrival hold ${armed ? 'armed' : 'idle'}`, () => {
-    const h = harness({ sliced, armed });
+for (const sliced of [false, true]) {
+  test(`fresh 47-A payloads survive ${sliced ? 'sliced' : 'inline'} enter`, () => {
+    const h = harness({ sliced });
     try {
       h.state.mode = 'loading';
       h.state.world.currentSectorId = null;
@@ -64,7 +59,7 @@ for (const sliced of [false, true]) for (const armed of [false, true]) {
 
 for (const continuous of [false, true]) {
   test(`${continuous ? 'continuous residency' : 'hard jump'} removes departure payload before destination materializes`, () => {
-    const h = harness({ sliced: true, armed: true });
+    const h = harness({ sliced: true });
     try {
       h.state.mode = 'flight';
       h.state.world.currentSectorId = CERES;

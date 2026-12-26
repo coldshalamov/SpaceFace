@@ -1,4 +1,3 @@
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 // Read-only return conversation. careerContracts owns every receipt, run and board offer.
 export const SORI_COMPARISON_CONTACT_ID = 'contact_sori_ven_comparison';
 const CONTRACT = 'prospector_veil_volatiles';
@@ -46,7 +45,7 @@ function currentOffer(state, memory) {
   const offer = matching[0];
   // The missions owner initializes config. Without it, do not guess its default cadence.
   const refresh = state.missions.config?.refreshSec;
-  const now = deferredEnterNow(state);
+  const now = state?.simTime;
   if (!Number.isFinite(refresh) || refresh <= 0 || !Number.isFinite(now)) return null;
   const epoch = Math.floor((now || 0) / refresh);
   if (Number.isFinite(offer.expiresAtEpoch) && offer.expiresAtEpoch <= epoch) return null;

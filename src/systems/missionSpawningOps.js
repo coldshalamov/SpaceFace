@@ -33,7 +33,6 @@ import {
 import { MARK_HAIL_RANGE_WU, bountyMarkHail, markArchetypePoolFor } from '../data/bountyMarks.js';
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { bumpCollidesFlipEpoch, forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor } from '../world/livingWorldViews.js';
-import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { protectedStationAt } from '../ai/engagementAuthority.js';
 import { hash32 } from '../core/rng.js';
 import { makeEnemySpawnSpec } from './combat.js';
@@ -939,7 +938,7 @@ export const missionSpawningOps = {
       ai.postureBaseActivity = null;
       if (ai.activity?.kind !== ActivityKind.HAIL_HOLD || ai.activity?.reason !== 'registry_writ_hold') {
         ai.activity = normalizeActivity({ kind: ActivityKind.HAIL_HOLD, reason: 'registry_writ_hold',
-          anchor: ent.pos, leashRadius: 60, startedTick: deferredEnterTick(this.state), targetId: null });
+          anchor: ent.pos, leashRadius: 60, startedTick: this.state?.tick, targetId: null });
       }
       if (ent.data.combat) ent.data.combat.targetId = null;
     }
@@ -961,7 +960,7 @@ export const missionSpawningOps = {
     ent.data.worldRecordId = stableRecordId(seed, sectorId, RECORD_KIND.MISSION_TARGET, key);
     ent.data.identityKey = key;
     ent.data.durable = true;
-    ent.data.recordCreatedTick = deferredEnterTick(this.state) | 0;
+    ent.data.recordCreatedTick = this.state?.tick | 0;
     // Post-spawn stamp — register it so byWorldRecordId/count answer O(1) (the contender path
     // proves a single carrier) and the per-tick miss-memos see the new carrier immediately.
     registerEntityWorldRecordId(this.state && this.state.entityIndex, ent);
@@ -1232,7 +1231,7 @@ export const missionSpawningOps = {
         if (!pos) continue;
         const spec = makeEnemySpawnSpec(typeId, level, pos, {
           factionId: weighing ? 'faction_reach' : storyTarget && storyTarget.factionId,
-          startedTick: deferredEnterTick(this.state),
+          startedTick: this.state?.tick,
         });
         spec.data = spec.data || {};
         spec.data.missionTag = m.id; // attribution helper (kill resolver matches by entity id below)
@@ -1349,7 +1348,7 @@ export const missionSpawningOps = {
         if (pickup) pos = { x: pickup.x, z: pickup.z + 2200 };
         // Real haulers: friendly (team 0) ships that TRAVEL toward the destination. The lead must
         // survive (mission fails if it dies — _onEntityDestroyed) and arrive (gates completion).
-        const spec = makeEnemySpawnSpec('mule_trader', level, pos, { startedTick: deferredEnterTick(this.state) });
+        const spec = makeEnemySpawnSpec('mule_trader', level, pos, { startedTick: this.state?.tick });
         spec.team = 0; spec.factionId = m.factionId; // player team (won't be auto-attacked by allies)
         spec.data = spec.data || {};
         spec.data.missionTag = m.id;
@@ -1443,7 +1442,7 @@ export const missionSpawningOps = {
               };
               const archetype = pool[Math.floor(rng() * pool.length)];
               const raiderLevel = Math.round(lvLo + (lvHi - lvLo) * (0.4 + rng() * 0.6));
-              const spec = makeEnemySpawnSpec(archetype, raiderLevel, pos, { startedTick: deferredEnterTick(this.state) });
+              const spec = makeEnemySpawnSpec(archetype, raiderLevel, pos, { startedTick: this.state?.tick });
               spec.data = spec.data || {};
               spec.data.escortAmbushOf = String(m.id);
               let ent;
@@ -1487,7 +1486,7 @@ export const missionSpawningOps = {
         const e = this.state.entities.get(id);
         return e && e.alive !== false;
       });
-      const nowS = Number(deferredEnterNow(this.state)) || 0;
+      const nowS = Number(this.state?.simTime) || 0;
       const armedDueAt = Number(m.params && m.params.convoyWreckDueAt);
       const clockOut = Number.isFinite(armedDueAt) && armedDueAt <= nowS;
       if (!m.targetEntityIds.length && !clockOut) {

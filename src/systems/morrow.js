@@ -6,7 +6,6 @@ import { furnaceCableSliver } from '../story/campaign47a/campaignReceipts.js';
 import { isAnonymousMorrowTwin } from '../world/farActorTable.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { sectorResident } from './sectorCast.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { clampNumber, wrapAngleAtan2, distXZ, finiteXZ } from '../core/math.js';
 
 const TAU = Math.PI * 2;
@@ -114,7 +113,7 @@ export function createMorrow() {
       this._id = found?.id ?? null;
     },
     _say(key, important = false) {
-      const now = Number(deferredEnterNow(this.state)) || 0;
+      const now = Number(this.state?.simTime) || 0;
       if (!important && now - this._lastVoice < 6) return;
       const text = MORROW_LINES[key]; if (!text) return;
       this._lastVoice = now;

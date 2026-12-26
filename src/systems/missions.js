@@ -296,7 +296,6 @@ import { compactKillCausality, killCauseFamily } from '../combat/killCausality.j
 import { customsWeirForSector } from '../world/customsWeir.js';
 import { promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { hash32 } from '../core/rng.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { maxFittedModuleMod } from '../core/fittedModules.js';
 import { effectiveDangerTierFor } from './sectorSim.js';   // V2 §33 — live (drifted) hazard for mission risk
@@ -2531,9 +2530,9 @@ export const missions = {
       params: JSON.parse(JSON.stringify(offer.params)), // own copy (progress mutates)
       objectiveProgress: 0,
       objectiveTarget: this._objectiveTarget(offer.type, offer.params),
-      acceptedAt_s: deferredEnterNow(state),
+      acceptedAt_s: state?.simTime,
       deadline_s: Number.isFinite(durationS) && durationS > 0
-        ? Math.max(0, Number(deferredEnterNow(state)) || 0) + durationS : null,
+        ? Math.max(0, Number(state?.simTime) || 0) + durationS : null,
       reward_cr: offer.reward_cr, collateral_cr: offer.collateral_cr,
       riskTier: offer.riskTier,
       ...(offer.economyTerms ? { economyTerms: JSON.parse(JSON.stringify(offer.economyTerms)) } : {}),
@@ -2976,7 +2975,7 @@ export const missions = {
     const last = legs[legs.length - 1];
     if (first && last && first.from === currentSectorId && last.to === waypoint.sectorId) return;
     const key = `${currentSectorId}->${waypoint.sectorId}`;
-    const now = deferredEnterNow(state) || 0;
+    const now = state?.simTime || 0;
     if (!forceRoute && this._lastWaypointRouteKey === key && now - (this._lastWaypointRouteAt || 0) < 3) return;
     this._lastWaypointRouteKey = key;
     this._lastWaypointRouteAt = now;
@@ -3442,7 +3441,7 @@ export const missions = {
       // hold is the same criterion the destination uses to pay for the full recovery.
       const short = sellableCargoQuantity(this.state, m.params?.cmdtyId) < target;
       const armedDueAt = Number(m.params?.convoyWreckDueAt ?? NaN);
-      const clockOut = Number.isFinite(armedDueAt) && armedDueAt <= (Number(deferredEnterNow(this.state)) || 0);
+      const clockOut = Number.isFinite(armedDueAt) && armedDueAt <= (Number(this.state?.simTime) || 0);
       if (short && !clockOut && routing.wreckPos && routing.sectorId) {
         const home = (station && station.name) || 'home';
         const wreckSector = SECTOR_BY_ID.get(routing.sectorId);

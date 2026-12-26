@@ -5,7 +5,6 @@ import { promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { CINDER_RUN_COURIER_CONTACT_ID, NAMED_LANE_CONTACTS, PASSENGER_LINER_ITINERARY_KIND, PASSENGER_LINER_SERVICE, PASSENGER_LINER_SERVICE_SCHEMA, PRIORITY_COURIER_ITINERARY_KIND, PRIORITY_COURIER_JOB_SCHEMA, PRIORITY_COURIER_SERVICE, PRIORITY_COURIER_SERVICE_SCHEMA, carryPassengerLinerLastOutcome, isPassengerLinerItinerary, isPriorityCourierItinerary, pickNamedLaneContact } from '../data/laneContacts.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { hash32 } from '../core/rng.js';
 import { NPC_JOB_PHASE } from './npcJobs.js';
 import { makeShipEntitySpec } from './ships.js';
@@ -301,7 +300,7 @@ export const trafficJobOps = {
   },
 
   _newPriorityCourierItinerary(stations, originStationId, destinationStationId, legSeq = 0) {
-    const departureAt = (Number.isFinite(deferredEnterNow(this.state)) ? deferredEnterNow(this.state) : 0)
+    const departureAt = (Number.isFinite(this.state?.simTime) ? this.state?.simTime : 0)
       + PRIORITY_COURIER_SERVICE.dwellS;
     const dueAt = this._priorityCourierDueAt(stations, originStationId, destinationStationId, departureAt);
     if (!Number.isFinite(dueAt)) return null;
@@ -340,7 +339,7 @@ export const trafficJobOps = {
       && ['obstructed', 'unobserved'].includes(passage.reason)) return 'COUNT_HOLD';
     const escort = itinerary && itinerary.escort || {};
     const creditS = Number.isFinite(escort.creditS) ? Math.max(0, escort.creditS) : 0;
-    const now = Number.isFinite(deferredEnterNow(this.state)) ? deferredEnterNow(this.state) : 0;
+    const now = Number.isFinite(this.state?.simTime) ? this.state?.simTime : 0;
     if (now > itinerary.dueAt + creditS) return 'LATE';
     if (!entity.data.jobId && now < itinerary.departureAt) return 'BERTH';
     return 'ON_TIME';
@@ -611,7 +610,7 @@ export const trafficJobOps = {
   _newPassengerLinerItinerary(entity, originStationId, destinationStationId, legSeq = 0) {
     const worldRecordId = entity && entity.data && entity.data.worldRecordId;
     if (typeof worldRecordId !== 'string' || !worldRecordId) return null;
-    const now = Number.isFinite(deferredEnterNow(this.state)) ? deferredEnterNow(this.state) : 0;
+    const now = Number.isFinite(this.state?.simTime) ? this.state?.simTime : 0;
     const departureAt = now + PASSENGER_LINER_SERVICE.dwellS;
     const ids = passengerLinerLegIds(worldRecordId, legSeq);
     return {

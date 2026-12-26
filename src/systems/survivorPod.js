@@ -30,7 +30,6 @@ import { copyJsonTree as clone } from '../core/jsonTree.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { hash32 } from '../core/rng.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { clearEntityRuntime, occupantGenerationOf } from '../core/entity.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { SHIPS } from '../data/ships.js';
@@ -1825,7 +1824,7 @@ export const survivorPod = {
     if (!point) return null;
 
     const dest = rescueStationForSector(sectorId, state);
-    const startedAt = deferredEnterNow(state) || 0;
+    const startedAt = state?.simTime || 0;
     const rec = {
       salvagePointId: point.id,
       entityId: point.entityId == null ? null : point.entityId,

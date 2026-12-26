@@ -1367,7 +1367,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/ordnanceMotionPresentation.js",
   "../render/entityViewMotion.js",
   "../render/rendererShared.js",
-  "../core/sectorEnterDefer.js",
   "../render/sectorArrival.js",
   "../render/runtime/hiddenSubtreeLifecycle.js",
   "../render/sectorArchetypeBank.js",

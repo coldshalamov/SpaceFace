@@ -36,7 +36,6 @@ import {
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
-import { deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
 
 export const TENDER_HAUL_VERSION = 1;
@@ -271,7 +270,7 @@ export function spawnTenderRivals(owner, m) {
     };
     const dwellUntil = now + spec.startDelayS + spec.dwellS;
     const entitySpec = makeEnemySpawnSpec(TENDER_HAUL_TUNING.rivalArchetype, 1, pos, {
-      startedTick: deferredEnterTick(state),
+      startedTick: state?.tick,
     });
     entitySpec.team = 2;                      // world civilian team (drift auction rivals)
     entitySpec.factionId = TENDER_HAUL_GATE_FACTION_ID;

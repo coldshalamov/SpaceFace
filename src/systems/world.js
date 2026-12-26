@@ -1615,23 +1615,6 @@ export const world = {
       enterSimTime: state.simTime,
       enterTick: state.tick,
     };
-    // The shell latch must cover the frames between this emit and the renderer's own
-    // tail-position sector:enter listener — the 32-listener slice drains 4/frame after
-    // the present, so the listener's own arm lands ~5 presented frames late while
-    // _meshReconcileDirty is already armed in-step by the residency mint. The first
-    // presented post-enter frame would otherwise run the departing-cohort dispose
-    // storm unlatched inside the magic frame. Arm at emit time, gated on the cook's
-    // own predicate: a latch the cook can't own (software GPU, recook-keep, continuous,
-    // non-flight) would pin the reconcile evict path shut — those enters keep arming
-    // and releasing through the listener's own path.
-    if (state.render
-      && typeof state.render.sectorEnterCookWillRun === 'function'
-      && state.render.sectorEnterCookWillRun(enterPayload) === true) {
-      // The render owner arms its own hold and epoch-stamps it, so a listener that never takes
-      // the cook path (stale-tail delivery, keep-GPU flip, sync throw) can tell this emit's latch
-      // from a newer enter's and release only its own.
-      state.render.armSectorShellAdmission(state.world.enterSerial);
-    }
     this.bus.emit('sector:enter', enterPayload);
     return superseded() || state.world.activeSector !== active ? null : active;
   },
