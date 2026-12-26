@@ -5315,7 +5315,7 @@ export function createAssetResidencyRegistry(options = {}) {
     get pendingRequestCount() { return pendingRequests.size; },
     oldestPendingRequest() {
       const request = pendingRequests.values().next().value;
-      return request ? { key: request.key, role: request.metadata.role,
+      return request ? { key: request.key, role: request.metadata.role, stage: request.stage,
         ageMs: Math.max(0, now() - request.startedAtMs) } : null;
     },
   });

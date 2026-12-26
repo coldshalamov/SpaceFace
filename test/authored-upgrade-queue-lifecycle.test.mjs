@@ -21,14 +21,11 @@ function deferred() {
   return { promise, resolve };
 }
 
+// A timer turn drains the promise continuations queued by the previous
+// display callback. Let timers they scheduled run before checking results.
 async function flush() {
-  // The admission chain crosses macrotask drains (paced resume, GPU settlement
-  // hops): a microtask-only loop can never let those fire, so each hop yields a
-  // real turn of the event loop as well.
-  for (let i = 0; i < 30; i++) {
-    await Promise.resolve();
-    await new Promise((resolve) => { setTimeout(resolve, 0); });
-  }
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setTimeout(resolve, 0));
 }
 
 function stationFixture(loadPart, { stationId = 'station_helios', placeId = 'place_station_trade_hub' } = {}) {
@@ -59,6 +56,20 @@ function framePump() {
   globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.length; };
   return {
     frame() { for (const fn of frames.splice(0)) fn(); },
+    // A slow decode can yield back to the display before publication.
+    // Keep cancellation and admission checks on their exact single frames.
+    async finish(job) {
+      let timeout;
+      const frame = setInterval(() => this.frame(), 1);
+      try {
+        return await Promise.race([job, new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('model publication stalled')), 5000);
+        })]);
+      } finally {
+        clearInterval(frame);
+        clearTimeout(timeout);
+      }
+    },
     restore() {
       if (oldRaf === undefined) delete globalThis.requestAnimationFrame;
       else globalThis.requestAnimationFrame = oldRaf;
@@ -120,7 +131,7 @@ for (const withDrawableFallback of [false, true]) {
       const fresh = data.authoredUpgradePromise;
       assert.ok(fresh && fresh !== first, 'the next eligible kick owns a new admission');
       pump.frame();
-      assert.equal((await fresh).result, true);
+      assert.equal((await pump.finish(fresh)).result, true);
       assert.equal(data.authoredAssetState, 'authored');
       assert.equal(entity.presentationAdmission, 'ready');
     } finally {
@@ -149,7 +160,7 @@ test('a settled place cancellation preserves a newer queued admission', async ()
     assert.equal(data.authoredUpgradePromise, next);
     assert.equal(data.authoredAssetState, 'loading');
     pump.frame();
-    assert.equal((await next).result, true);
+    assert.equal((await pump.finish(next)).result, true);
     assert.equal(entity.presentationAdmission, 'ready');
     assert.equal(trigger.onBeforeRender, THREE.Object3D.prototype.onBeforeRender);
   } finally {
@@ -192,7 +203,7 @@ for (const replacementQueued of [false, true]) {
       }
       assert.ok(data.admissionEpoch > initialEpoch);
       pump.frame();
-      assert.equal((await fresh).status, 'authored');
+      assert.equal((await pump.finish(fresh)).status, 'authored');
       assert.equal(entity.presentationAdmission, 'ready');
     } finally {
       cancelAuthoredUpgradeQueue(scene);
@@ -225,7 +236,7 @@ test('the live station request cancels its decode continuation before a fresh bo
 
     const freshCompletion = fixture.boundary.userData.requestAuthoredUpgrade(fixture.renderer, fixture.scene);
     pump.frame();
-    const fresh = await freshCompletion;
+    const fresh = await pump.finish(freshCompletion);
     assert.equal(fresh.result, true);
     const freshRoot = fixture.boundary.userData.hull;
     oldDecode.resolve();
@@ -261,7 +272,7 @@ test('a station parked at opening publication cancels and releases its detached 
     getLoadSession(render).holds.graphPublicationFrozen = false;
     const freshCompletion = fixture.boundary.userData.requestAuthoredUpgrade(fixture.renderer, fixture.scene);
     pump.frame();
-    assert.equal((await freshCompletion).result, true);
+    assert.equal((await pump.finish(freshCompletion)).result, true);
     const freshRoot = fixture.boundary.userData.hull;
     publication.resolve();
     await flush();
