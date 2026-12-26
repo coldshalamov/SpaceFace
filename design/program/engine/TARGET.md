@@ -41,19 +41,19 @@ columns. `ColumnVec3` exposes a vector view. The linked slot order preserves spa
 when a slot is reused. Keep the occupant generation with any reference that can outlive
 the step, including a delayed hit and a draw binding.
 
-**Candidates.** `src/core/spatialQuery.js` builds the step query with `src/core/csrGrid.js`,
-caches cover and tracks mid-step changes. `queryStepCandidates` handles a radius or a
-segment. Consumers still use `src/core/spatialHash.js` too. Moving the core, combat and AI
-readers (target, SIM-12) and the remaining readers (target, SIM-13) retires that second
-grid. Preserve candidate order and the exact narrow test. A bolt crossing a cell boundary
-and a pilot looking for cover need different tests.
+**Candidates.** [Spatial queries](../../../src/core/spatialQuery.js) use the
+[CSR grid](../../../src/core/csrGrid.js) and cached cover. [Step membership](../../../src/core/spatialStep.js)
+tracks mid-step births. `queryStepCandidates` gathers a radius or segment in the
+requested domain. Preserve candidate order and the exact test that follows. A bolt
+crossing a cell boundary and a pilot looking for cover need different tests.
 
 **Bodies and shots.** `src/core/sg02DynamicBodyOwner.js` owns the Rapier bodies.
 The attachment, contact, sleep and floor rules live under its physics helpers (I9–I11).
-Plain bullets fly outside Rapier. `src/core/projectileFlight.js` holds a module-level
-`ProjectileStore` from `src/core/projectileStore.js` and runs the flight kernel.
-`src/core/physics.js` sweeps for hits. Store ownership per world (target, SIM-17)
-and removal of the plain bolt entity shells (target, SIM-21) are separate changes.
+Plain bullets fly outside Rapier. [Projectile flight](../../../src/core/projectileFlight.js)
+resolves a [ProjectileStore](../../../src/core/projectileStore.js) per world through
+`projectileStoreFor(state)`. Restore rebuilds its ordered span. Teardown releases only
+that world's store. `src/core/physics.js` sweeps for hits. Plain bolt entity shells
+remain a separate concern (target, SIM-21).
 
 **Consequences.** `src/systems/collisionConsequences.js` listens for physical impacts.
 Damage, ownership and rewards belong to the deciding step. A rock released into another
