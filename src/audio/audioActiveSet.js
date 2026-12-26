@@ -3,7 +3,9 @@
 
 import { PRESENTATION_TIER } from '../world/activityClassification.js';
 
-export function entityNeedsExactAudio(entity, options = {}) {
+const NO_OPTIONS = Object.freeze({});
+
+export function entityNeedsExactAudio(entity, options = NO_OPTIONS) {
   if (!entity || entity.alive === false) return false;
   if (options.forceExact === true) return true;
   if (entity.isPlayer === true || entity.id === options.playerId) return true;
@@ -20,6 +22,6 @@ export function entityNeedsExactAudio(entity, options = {}) {
   return tier === PRESENTATION_TIER.R0_GLASS || tier === PRESENTATION_TIER.R1_RUNWAY;
 }
 
-export function entityNeedsAudioUpdate(entity, options = {}) {
+export function entityNeedsAudioUpdate(entity, options = NO_OPTIONS) {
   return entityNeedsExactAudio(entity, options);
 }
