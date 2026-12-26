@@ -52,7 +52,7 @@ Use `node scripts/sf.mjs where flight` to see its callers and tests, or look up 
 | tumbleStates | [systems/tumbleStates.js](../src/systems/tumbleStates.js) | worker | 35 | table | 11 | 9 |
 | collisionConsequences | [systems/collisionConsequences.js](../src/systems/collisionConsequences.js) | worker | 36 | table | 10 | 13 |
 | stuntGrammar | [systems/stuntGrammar.js](../src/systems/stuntGrammar.js) | worker | 37 | table | 9 | 21 |
-| aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 6 |
+| aiEncounter | [systems/aiEncounter.js](../src/systems/aiEncounter.js) | worker | 25 | table / 6 | 0 | 4 |
 | actions | [systems/actions.js](../src/systems/actions.js) | worker | 26 | table | 0 | 0 |
 | heroManeuvers | [systems/heroManeuvers.js](../src/systems/heroManeuvers.js) | worker | 29 | table | 4 | 8 |
 | flightSlot (flight) | [systems/flightV3.js](../src/systems/flightV3.js) | worker | 30 | table | 14 | 13 |
