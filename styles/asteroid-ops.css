@@ -1895,7 +1895,7 @@ html.sf-reduce-motion .aw-verb-step:hover { transform: none; }
   color: #ffd98c;
 }
 .ast-screen .aw-key {
-  background: #0c0c0d;
+  background: var(--bg);
   border: 1px solid rgb(255 255 255 / .13);
   border-radius: 4px;
   box-shadow: none;

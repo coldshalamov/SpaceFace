@@ -1658,7 +1658,7 @@ html.sf-reduce-motion .sf-drawer--entity .sf-drawer__deck > * { animation: none;
 .sf-contact-hail__panel .sf-contact-hail__actions button { flex: 1 1 auto; white-space: nowrap; }
 body .sf-contact-hail__panel .sf-contact-hail__deck {
   background:transparent; border:0; border-bottom:1px solid var(--visor-flight-glass-rim); border-radius:0; color:var(--visor-copy); }
-body .sf-contact-hail__panel .sf-contact-hail__deck:is(:hover, :focus-visible) { background: #191d24; border-color: #f2b950; }
+body .sf-contact-hail__panel .sf-contact-hail__deck:is(:hover, :focus-visible) { background: var(--panel); border-color: #f2b950; }
 @media (min-width: 900px) {
   :root:not([data-sf-mobile-flight="1"]) .sf-contact-hail__panel .sf-contact-hail__deck {
     grid-template-columns: 28px minmax(0, 1fr) minmax(80px, max-content);
@@ -2010,7 +2010,7 @@ body.ui-live-screen .sf-comm-backlog { visibility:hidden; pointer-events:none; }
   pointer-events:none; opacity:0; transition:opacity 1.2s ease; max-width:min(420px, 32vw); text-align:left; }
 .sf-bulkhead--visible { opacity:1; }
 .sf-bulkhead__line { font-family:var(--mono); font-size:clamp(12px, 1.2vw, 13px); letter-spacing:.06em;
-  color:#e0e8ef; text-transform:uppercase; text-shadow:0 1px 2px #000;
+  color:var(--ink); text-transform:uppercase; text-shadow:0 1px 2px #000;
   line-height:1.35; text-wrap:balance; padding:4px 8px; background:rgb(6 12 18 / .82);
   transform:rotate(-1.5deg); }
 /* Flight place lines float over the scene; docked lines move into the berth tape's normal flow. */
@@ -2143,7 +2143,7 @@ html:not(.sf-reduce-motion) [data-nemesis-comms] {animation:nm-arrival .22s ease
   width: fit-content; max-width: min(344px, calc(100vw - 24px));
   display: flex; align-items: center; gap: 10px;
   padding: 9px 14px 10px 11px; border-radius: 2px;
-  background: linear-gradient(180deg, #1d2026 0%, #14161b 100%);
+  background: linear-gradient(180deg, #1d2026 0%, var(--sf-surface) 100%);
   border: 1px solid rgb(242 240 234 / .16); border-left: 3px solid var(--sf-toast-accent);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 12px 28px rgb(0 0 0 / .56), 0 2px 8px rgb(0 0 0 / .4);
   color: #f4f2ec; font: 500 13.5px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif);
@@ -2159,7 +2159,7 @@ html:not(.sf-reduce-motion) [data-nemesis-comms] {animation:nm-arrival .22s ease
 #toasts .sf-toast--discovery, #sf-stage-feed .sf-toast--discovery { --sf-toast-accent: #7ec8e3; }
 #toasts .sf-toast__icon, #sf-stage-feed .sf-toast__icon {
   flex: none; width: 26px; height: 26px; display: inline-grid; place-items: center; border-radius: 2px;
-  background: color-mix(in srgb, var(--sf-toast-accent) 14%, #0d0f13);
+  background: color-mix(in srgb, var(--sf-toast-accent) 14%, var(--bg));
   border: 1px solid color-mix(in srgb, var(--sf-toast-accent) 38%, transparent);
   color: var(--sf-toast-accent);
 }
@@ -2193,7 +2193,7 @@ html:not(.sf-reduce-motion) [data-nemesis-comms] {animation:nm-arrival .22s ease
   animation: sf-speaker-in 180ms cubic-bezier(.16, 1, .3, 1) backwards;
 }
 @keyframes sf-speaker-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
-.sf-speaker__face { display: block; width: 58px; height: 58px; object-fit: cover; border-radius: 3px; border: 1px solid rgb(236 230 216 / .3); background: #0c1218; }
+.sf-speaker__face { display: block; width: 58px; height: 58px; object-fit: cover; border-radius: 3px; border: 1px solid rgb(236 230 216 / .3); background: var(--sf-surface); }
 .sf-speaker__portrait { flex: 0 0 auto; align-self: flex-start; }
 .sf-speaker__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sf-speaker__name { font-family: var(--menu-code, "Spline Sans Mono", monospace); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--menu-yellow, #f7b83d); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

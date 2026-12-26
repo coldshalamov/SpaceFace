@@ -172,7 +172,7 @@ ${W} .sx-buybar { flex-wrap:wrap; align-items:center; gap:8px 14px !important; }
 
 /* Subtle pin mark on the For Sale rail when a yard hull is the active savings goal. */
 ${W} .sx-sw-row.is-goal .sx-sw-row__price { color:var(--dp-hand, #f2b950) !important; }
-${W} .sx-sw-row.is-goal .sx-sw-row__price::before { content:"\\25C6\\00a0"; font-size:10px; vertical-align:1px; color:var(--dp-hand, #f2b950); }
+${W} .sx-sw-row.is-goal .sx-sw-row__price::before { content:"\\25C6\\00a0"; font-size:12px; vertical-align:1px; color:var(--dp-hand, #f2b950); }
 
 /* Toggle beside Buy: bone outline at rest, filled amber diamond rail when saving for this item. */
 ${W} .sx-goal__toggle { appearance:none; display:inline-flex !important; align-items:center; gap:6px;
@@ -181,7 +181,7 @@ ${W} .sx-goal__toggle { appearance:none; display:inline-flex !important; align-i
   box-shadow:none !important; font-family:var(--dp-face-label, "Archivo") !important; font-stretch:106%;
   font-size:12px !important; font-weight:650 !important; letter-spacing:.1em !important; text-transform:uppercase !important;
   color:rgb(${BONE} / .78) !important; cursor:pointer; white-space:nowrap; }
-${W} .sx-goal__toggle::before { content:"\\25C7"; font-size:11px; line-height:1; color:rgb(${BONE} / .6); }
+${W} .sx-goal__toggle::before { content:"\\25C7"; font-size:12px; line-height:1; color:rgb(${BONE} / .6); }
 ${W} .sx-goal__toggle::after { display:none !important; }
 ${W} .sx-goal__toggle:is(:hover, :focus-visible) { border-color:var(--dp-hand, #f2b950) !important; color:rgb(255 250 240) !important; outline:none !important;
   box-shadow:0 0 0 1px rgb(242 185 80 / .35) !important; }
