@@ -272,6 +272,35 @@ test('FX-41 environment detonation transports one authored burn from breach thro
   assert.equal(sprites.length,6);
 });
 
+test('the station burn follows one blast footprint after the tank leaves the world', t => {
+  const { h, step, sprites, phases } = fight(t);
+  const receipt = { id:306, type:'payload', radius:13, mass:60, materialId:'fuel', fuelBlastRadius:70,
+    pos:{x:12,z:7}, presentation:{position:{x:18,z:9},cause:'explosive'} };
+  const ignite = () => {
+    h._onKilled(receipt);
+    h.state.simTime += .25;
+    h._updatePendingDetonations();
+    step(0);
+  };
+  ignite();
+  const wave = sprites.find(a=>a[0]===5);
+  assert.ok(wave);
+  assert.deepEqual([wave[1],wave[3],wave[6]], [12,7,140], 'pressure leaves the reservoir centre');
+  for (let i=0;i<24;i++) step(.1);
+  assert.equal(sprites.filter(a=>a[0]===5).length, 1);
+  assert.equal(phases.filter(a=>a[1]==='secondary').length, 1);
+  assert.ok(sprites.some(a=>a[0]===4 && a[2]>13), 'last vent reaches above the broken head');
+  assert.equal(h._explosions.activeCount,0);
+  sprites.length=0;
+  h.state.settings.video={motionReduce:true};
+  ignite();
+  assert.ok(!sprites.some(a=>a[0]===5), 'no expanding front under reduced motion');
+  h._explosions.clear();
+  const next=h._explosions.start({materialId:'fuel',radius:3,classId:'small',sourceType:'payload'});
+  assert.equal(next.fuelBlastRadius,0);
+  assert.equal(next.secondary,false,'a loose bottle cannot inherit a reservoir vent');
+});
+
 test('FX-41 live reactor stages its structural tear alongside one ignition', t => {
   const {h, step, sprites} = fight(t);
   h._onKilled({...tank, id:6, type:'ship', materialId:'reactor', radius:5});

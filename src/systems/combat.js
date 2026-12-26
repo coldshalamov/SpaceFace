@@ -4,6 +4,7 @@
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
 import { HAUL_BALL_TAG, HAUL_THROW_TAG, KillCause, KillSurface } from '../combat/killCausality.js';
 import { removeCargo } from './cargo.js';
+import { STATION_PART_DEFS } from '../data/stationLife.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
 import { hash32 } from '../core/rng.js';
 import { isSwarmRun } from '../core/runState.js';
@@ -1058,6 +1059,10 @@ export const combat = {
       lootTableId: d.lootTableId || null, victimClass: d.shipClass || t.type,
       targetHostileToPlayer,
       baseKind: d.baseKind || null,
+      // The welder and wreck can replace the tank before the first
+      // presentation drain. Preserve the contents on the kill itself.
+      ...(d.stationPartId === 'fuelTank' && d.stationPartWreck !== true
+        ? { materialId: 'fuel', fuelBlastRadius: STATION_PART_DEFS.fuelTank.blastRadius } : {}),
       // A lethal whip need not leave an impulse record; keep its damage-owned cause. A DoT end
       // carries its own attrition label so the room can say the end honestly (killEndLabelFor).
       ...(lethal?.origin?.kind === 'massline_whip' ? { cause: 'massline_whip' }

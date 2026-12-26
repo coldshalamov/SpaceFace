@@ -183,7 +183,9 @@ test('the Helios fuel tank blows under real beam fire: crime fires, fuel prices 
   assert.equal(row.hp, 0);
   assert.ok(Math.abs(row.repairUntil - row.destroyedAt - DEF.repairS) < 1e-9,
     'repair runs over game hours (150 sim-seconds on the 600 s day)');
-  assert.ok(seen.killed.some((p) => p.id === tank.id), 'the kill rides the ordinary entity:killed receipt');
+  const tankDeath = seen.killed.find(p => p.id === tank.id);
+  assert.equal(tankDeath?.materialId, 'fuel', 'the ordinary kill keeps the fuel identity after the tank retires');
+  assert.equal(tankDeath.fuelBlastRadius, DEF.blastRadius);
   assert.ok(seen.witnessedAssault.some((p) => p.stationId === STATION_ID && p.attackerId === state.playerId),
     'shooting the tank is judged by the existing station crime rules');
   assert.ok(seen.toasts.some((p) => /fuel tank is burning/.test(p.text || '')), 'the player is told, in words');

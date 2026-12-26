@@ -35,6 +35,7 @@ function destructionInput(p, center, radius, materialId, entity) {
   return {
     breach, direction, normal, targetVelocity, materialId, extent, energy, power, angle,
     combustible: materialId === 'fuel' || materialId === 'reactor',
+    fuelBlastRadius: p.fuelBlastRadius,
     secondary: failure === true || failure?.ignition === true || cue.secondaryIgnition === true
       || p.secondaryIgnition === true,
     impulseX: (targetVelocity?.x || 0) + (axis?.x || 0) * kick,
@@ -245,7 +246,9 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       const profile = resolveVfxAccessibilityProfile(settings);
       const cap = flashScreenCapSize(this.state?.camera?.liveZoom);
       const warhead = entry.sourceType === 'warhead';
-      const span = Math.min(cap / 1.35, warhead ? 57 : 38, Math.max(3, extent * power * 1.42));
+      const reservoir = entry.fuelBlastRadius > 0;
+      const span = Math.min(cap / 1.35, reservoir ? entry.fuelBlastRadius * .59
+        : Math.min(warhead ? 57 : 38, Math.max(3, extent * power * 1.42)));
       const x = entry.x + vx * age, z = entry.z + vz * age;
       const remaining = fraction => duration * fraction - age;
       const fade = fraction => Math.min(1, Math.max(0, duration * fraction - entry.age)
@@ -271,6 +274,14 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         this._spawnSprite(SPR_COMBUSTION, x, 0.75, z, remaining(0.36),
           lit * (warhead ? 0.55 : 0.18), lit, 0.96 * fade(0.36), 0,
           '#fff2d2', vx, vz, 1.14, angle, entry.priority);
+        // The station has already applied one blast. Send one skin of
+        // compressed gas to that radius from the centre, then vent the
+        // remaining fuel out of the split casing. This is purely visual.
+        if (reservoir && entry.age < .42 && !motionReducedFromSettings(settings)) {
+          this._spawnSprite(SPR_PRESSURE, entry.centerX, 1.15, entry.centerZ, .42 - age,
+            extent * 1.4, entry.fuelBlastRadius * 2, .69 * profile.flashOpacityScale, 0,
+            '#ff822d', 0, 0, 1, angle, entry.priority);
+        }
         if (warhead && profile.id === 'full') {
           // The casing breaks back towards the open side of the impact.
           // Thin jets leave the fireball first, then the slower chunks roll out.
@@ -294,12 +305,12 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
               2.9, 1.8, 3 + seed * 12, a, lit * (0.33 + seed * 0.49), entry.priority);
           }
         } else {
-          eject(compact ? 4 : 7);
+          eject(reservoir ? 11 : compact ? 4 : 7);
         }
         if (!direct) contact.lightPool = sceneLightPool(this._scene);
         this._eventLight?.({ x, z }, 'explosion', {
-          contact, severity: entry.materialId === 'reactor' ? 'reactor' : warhead ? 'burst' : 'beat',
-          distance: 36 + span * 2, decay: compact ? 28 : 15, peakMul: power,
+          contact, severity: entry.materialId === 'reactor' ? 'reactor' : warhead || reservoir ? 'burst' : 'beat',
+          distance: 36 + span * 2, decay: reservoir ? 10 : compact ? 28 : 15, peakMul: power,
           groundSize: compact ? 'small-kill' : 'large-kill',
         });
         return;
@@ -315,8 +326,8 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       } else if (phase === 'debris') {
         if (entry.age < duration * 0.65) eject(compact ? 2 : 4);
       } else if (phase === 'residue') {
-        const size = span * (tight ? 0.46 : 0.82);
-        this._spawnSprite(SPR_PUFF, x, -0.9, z, remaining(1), size * 0.46, size,
+        const size = span * (tight ? 0.46 : reservoir ? 1.04 : 0.82);
+        this._spawnSprite(SPR_PUFF, x, reservoir ? extent*.7 : -0.9, z, remaining(1), size * 0.46, size,
           RESIDUE_SMOKE_PEAK_OPACITY * fade(1), RESIDUE_SMOKE_END_OPACITY, RESIDUE_SMOKE_COLOUR,
           vx, vz, 1.18, angle - 0.6, 0.15);
         if (!tight && entry.sourceType === 'ship' && !compact && entry.age < duration * 0.87) {
@@ -333,8 +344,9 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         const seed = explosionPattern01(serial, phase, 0, 4);
         const turn = angle + (outer ? -1 : 1) * (second ? 2.6 : 1.1 + seed * 0.55);
         const offset = span * (second ? 0.39 : outer ? 0.32 : 0.24);
-        const size = span * (second ? 0.41 : outer ? 0.55 : 0.69);
-        this._spawnSprite(SPR_COMBUSTION, x + Math.cos(turn) * offset, 0.52,
+        const size = span * (second ? reservoir ? .65 : .41 : outer ? .55 : .69);
+        const height = reservoir ? extent * (second ? 1.05 : outer ? .78 : .51) : .52;
+        this._spawnSprite(SPR_COMBUSTION, x + Math.cos(turn) * offset, height,
           z + Math.sin(turn) * offset, life, size * 0.31, size,
           (second ? 0.72 : 0.56) * opacity, 0, '#ff812c', vx, vz, 1.32, turn, entry.priority);
       }

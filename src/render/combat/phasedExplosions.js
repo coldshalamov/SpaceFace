@@ -334,7 +334,9 @@ export class PhasedExplosionLifecycle {
     entry.combustible = input.materialId === 'fuel' || input.materialId === 'reactor';
     entry.ion = input.ion === true;
     entry.killFlash = input.killFlash === true;
-    entry.secondary = input.secondary === true;
+    entry.fuelBlastRadius = input.materialId === 'fuel' && Number.isFinite(input.fuelBlastRadius)
+      ? Math.max(0, input.fuelBlastRadius) : 0;
+    entry.secondary = input.secondary === true || entry.fuelBlastRadius > 0;
     entry.energy = input.energy;
     entry.extent = input.extent ?? input.radius;
     entry.power = input.power ?? 1;
@@ -345,7 +347,9 @@ export class PhasedExplosionLifecycle {
     entry.dirX = dx;
     entry.dirZ = dz;
     entry.cause = normalizeExplosionCause(input.cause);
-    entry.schedule = entry.combustible ? BURNS[classId] : explosionScheduleFor(classId, entry.cause);
+    // A fixed reservoir vents for longer than loose cargo of the same mass.
+    entry.schedule = entry.fuelBlastRadius > 0 ? BURNS.heavy
+      : entry.combustible ? BURNS[classId] : explosionScheduleFor(classId, entry.cause);
     const normal = input.normal || null;
     let nx = finite(normal && normal.x, 0);
     let nz = finite(normal && normal.z, 0);
@@ -444,6 +448,7 @@ export class PhasedExplosionLifecycle {
     entry.angVel = 0;
     entry.rot = NaN;
     entry.sourceType = null;
+    entry.fuelBlastRadius = 0;
     this.activeCount = Math.max(0, this.activeCount - 1);
   }
 }
