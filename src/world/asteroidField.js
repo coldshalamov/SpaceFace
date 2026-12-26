@@ -257,7 +257,7 @@ function discOverlapsBounds(x, z, radius, minX, minZ, maxX, maxZ) {
  */
 export function collectMasslineObstructionRocks(state, bounds, out = []) {
   const rocks = Array.isArray(out) ? out : [];
-  rocks.length = 0;
+  while (rocks.length) rocks.pop(); // length = 0 trims the backing store.
   if (!state || !bounds) return rocks;
   const minX = finite(bounds.minX, NaN);
   const minZ = finite(bounds.minZ, NaN);
@@ -267,7 +267,7 @@ export function collectMasslineObstructionRocks(state, bounds, out = []) {
       || !Number.isFinite(maxX) || !Number.isFinite(maxZ)
       || maxX < minX || maxZ < minZ) return rocks;
   const simTime = Number.isFinite(state.simTime) ? state.simTime : 0;
-  const xz = { x: 0, z: 0 };
+  const xz = obstacleXZScratch;
 
   const live = indexedTypeScan(state, 'asteroids');
   for (let i = 0; i < live.length; i++) {
@@ -342,6 +342,7 @@ const MASSLINE_ROCK_BLOCK_FRAC = 0.8;
 // A rock the line passes through this close to its centre is dead centre: the one case where the
 // rock itself, not the enemy behind it, is the catch.
 const MASSLINE_ROCK_CENTRED_FRAC = 0.5;
+const notedRockScratch = new WeakMap(); // per-report note scratch
 
 /**
  * Does the open attachment segment from `sourceWorld` to `targetWorld` pass through rock,
@@ -450,12 +451,11 @@ export function isMasslineObstructed({
   // A caller that wants to say WHAT is in the way hands in a report object.
   if (report && typeof report === 'object') {
     if (noted) {
-      report.rock = {
-        rock: noted,
-        perp: notedPerp,
-        radius: notedRadius,
-        centred: notedPerp <= MASSLINE_ROCK_CENTRED_FRAC * notedRadius,
-      };
+      let entry = notedRockScratch.get(report);
+      if (!entry) notedRockScratch.set(report, entry = { rock: null, perp: 0, radius: 0, centred: false });
+      entry.rock = noted; entry.perp = notedPerp; entry.radius = notedRadius;
+      entry.centred = notedPerp <= MASSLINE_ROCK_CENTRED_FRAC * notedRadius;
+      report.rock = entry;
     }
     if (hit && (!noted || hitD <= notedD)) report.blocker = hit;
     else if (noted) report.blocker = noted;
