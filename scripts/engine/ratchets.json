@@ -3367,5 +3367,5 @@
       }
     }
   },
-  "changeReason": "The Saucer uses one field material and one lighting hook in place of jets. Fitted guns share two materials regardless of barrel count. The new Mule coach adds one mesh while dropping 4482 triangles at close range."
+  "changeReason": "Seat two original hull silhouettes on the pilots and their previews. Two Ironback surfaces replace stock geometry and animate with the anchor. The Leviathan shares the two gun materials. No new material, program or collision."
 }

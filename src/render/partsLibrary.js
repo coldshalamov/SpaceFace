@@ -166,6 +166,8 @@ import { installSaucerDrive } from './ships/saucerDrive.js';
 import { installShivFinish } from './ships/shivFinish.js';
 import { fitMuleRam } from './ships/muleRam.js';
 import { fitHitchTowRig } from './ships/hitchTowRig.js';
+import { fitIronbackCrusher } from './ships/ironbackCrusher.js';
+import { installLeviathanCrown } from './ships/leviathanCrown.js';
 import { installFittedGuns } from './fittedGuns.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
@@ -12799,6 +12801,7 @@ function* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, saf
   if (wholeShip && entity.data?.defId === 'ship_mule') fitMuleRam(root, hull, entity);
   if (wholeShip && (entity.isPlayer || entity.data?.showFittedGuns)) {
     if (entity.data?.defId === 'ship_kestrel') fitHitchTowRig(root, hull, entity);
+    if (entity.data?.defId === 'ship_ironback') fitIronbackCrusher(root, hull, entity);
     installFittedGuns(root, hull, entity);
   }
 }
@@ -13522,6 +13525,9 @@ export function unpoolStaticPropLeaves(scene, boundary) {
 }
 
 function finishComposedShip(authored, entity) {
+  if (authored?.wholeShip && entity.data?.defId === 'ship_leviathan') {
+    installLeviathanCrown(authored.root.userData.hull, entity, authored.ownerLocalMaterials);
+  }
   if (authored?.wholeShip && entity.data?.defId === 'ship_wasp') {
     installShivFinish(authored.root.userData.hull, entity, authored.ownerLocalMaterials);
   }

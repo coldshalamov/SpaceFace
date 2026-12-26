@@ -110,6 +110,7 @@ export function presentTrawl(owner, view, p) {
 
 /** Ironback: the anchor. Four flukes bitten into the deck round it, and the scrape it stopped in. */
 export function presentAnchor(owner, view, ship, p) {
+  if (!view.still) owner.state?.render?.meshes?.get(ship.id)?.getObjectByName?.('MOTION_HULL_CORE')?.userData?.dropIronbackAnchor?.(p.speed);
   const heading = Math.atan2(p.dz, p.dx), reach = (ship.radius || 24) + 13, hard = Math.min(1, p.speed / 150);
   for (let i = 0; i < 4; i++) {
     const a = heading + Math.PI / 4 + i * Math.PI / 2, x = p.x + Math.cos(a) * reach, z = p.z + Math.sin(a) * reach;
