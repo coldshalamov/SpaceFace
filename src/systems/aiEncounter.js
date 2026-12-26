@@ -571,6 +571,8 @@ export const aiEncounter = {
     // toward the anchor, so the approach reads as a flight-in instead of a materialization.
     if (!spec) spec = makeEnemySpawnSpec(pending.typeId, pending.level, spot, spawnOptions);
     else spec.pos = { ...spec.pos, x: spot.x, z: spot.z };
+    // Once a wing lands it belongs to the sector. Unplaced orders stay transient.
+    spec.homeSectorId = pending.sectorId;
     spec.vel = reinforcementVelocity(spot, pending.anchor);
     spec.rot = wrapAngle(Math.atan2(spec.vel.z, spec.vel.x));
     spec.data = spec.data || {};
