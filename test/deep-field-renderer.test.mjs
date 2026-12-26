@@ -52,6 +52,34 @@ test('both closed silhouettes fit one original-size geometry with finite indepen
   geo.dispose();
 });
 
+test('the three fine debris bands keep the apparent area of both solids at a quarter of the triangles', () => {
+  const stack = parallax.init(new THREE.Scene(), fixtureState());
+  try {
+    const [rock, ...grains] = stack.groups.map(g => g.children[0].geometry);
+    const area = attr => {
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      let sum = 0;
+      for (let i = 0; i < attr.count; i += 3) {
+        a.fromBufferAttribute(attr, i);
+        b.fromBufferAttribute(attr, i+1);
+        c.fromBufferAttribute(attr, i+2);
+        assert.ok(Math.max(a.length(), b.length(), c.length()) <= 1.53);
+        const normal = b.sub(a).cross(c.sub(a));
+        assert.ok(normal.dot(a) > 0, 'the outside faces the light');
+        sum += normal.length() * 0.5;
+      }
+      return sum;
+    };
+    for (const attr of ['position', 'aDeepFieldPositionB']) {
+      const full = area(rock.attributes[attr]);
+      for (const grain of grains) {
+        assert.equal(grain.attributes[attr].count, 60);
+        assert.ok(Math.abs(area(grain.attributes[attr]) / full - 1) < 0.013);
+      }
+    }
+  } finally { parallax.dispose(); }
+});
+
 test('regional finish survives serialized palettes', () => {
   for (const palette of Object.values(SECTOR_PALETTE_CLASSES)) {
     assert.equal(resolveDebrisFinish(palette), resolveDebrisFinish(JSON.parse(JSON.stringify(palette))));
