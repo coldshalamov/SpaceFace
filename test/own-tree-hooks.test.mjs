@@ -1,6 +1,8 @@
 // Proves scripts/test-kit/ownTreeHooks.mjs: load() serves mapped source under the unchanged URL, resolve()
 // recovers a file deleted in the tree. Builds a throwaway tree in os.tmpdir(); touches no repo file.
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { focusedTestArgs } from '../scripts/test-kit/focused.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,4 +46,26 @@ test('own-tree hooks serve HEAD source and recover deleted files', async () => {
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+test('focused runs own staged and unstaged deletions but only execute live tests', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'focused-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd, windowsHide: true });
+  const owner = 'src/old.js', retired = 'test/old.test.mjs', live = 'test/live.test.mjs';
+  git('init', '-q');
+  for (const dir of ['src', 'test']) mkdirSync(join(cwd, dir));
+  for (const file of [owner, retired, live]) writeFileSync(join(cwd, file), '');
+  git('add', '--', owner, retired, live);
+  git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.invalid', '-c', 'core.hooksPath=none',
+    'commit', '--no-gpg-sign', '-qm', 'fixture', '--', owner, retired, live);
+  rmSync(join(cwd, owner));
+  git('rm', '-q', '--', retired);
+
+  const args = await focusedTestArgs(['src\\old.js', retired, live, live], cwd);
+  assert.equal(args[0], `--own=${owner},${retired},${live}`);
+  assert.deepEqual(args.slice(args.indexOf('--test-concurrency=1') + 1), [live]);
+  await assert.rejects(focusedTestArgs([owner, retired], cwd), /live test path/);
+  await assert.rejects(focusedTestArgs([owner, 'src/typo.js', live], cwd), /in HEAD: src\/typo\.js/);
+  await assert.rejects(focusedTestArgs(['test/typo.test.mjs', live], cwd), /in HEAD: test\/typo\.test\.mjs/);
 });
