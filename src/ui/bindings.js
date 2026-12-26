@@ -139,6 +139,11 @@ const TOUCH_LABEL_FOR = Object.freeze({
   steeringView: 'View',
 });
 
+export function missionLogPadRoute(map = _padMap || GAMEPAD_DEFAULT_BINDINGS, options = { glyphSet: _padGlyphSet }) {
+  const pause = gamepadButtonLabels('pause', map, options).join(' or ');
+  return pause ? `${pause} → More → Mission Log` : 'Set a Pause button in Settings to open the Mission Log';
+}
+
 /** The compact flight card shows both toggle seats even before a pad is connected. */
 export function steeringViewKeys(padMap) {
   return [BINDINGS.steeringView.label, ...gamepadButtonLabels('steeringView', padMap)].join(' / ');

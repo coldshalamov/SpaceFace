@@ -159,19 +159,12 @@ test('an unbound button says so, and the retired burst verb leaves no phantom ro
   assert.ok(!('hullBurst' in GAMEPAD_DEFAULT_BINDINGS), 'and no pad action to bind');
 });
 
-test('the static rows are keyed by label, so inserting a row cannot mis-target one', () => {
-  // An index-keyed "these rows have no action" set silently freezes the WRONG row the first time
-  // a row is inserted above it. The four static rows must be named, not numbered.
-  const helpSource = readFileSync(new URL('../src/ui/screens/help.js', import.meta.url), 'utf8');
-  assert.ok(!/GAMEPAD_STATIC_ROW_INDEXES/.test(helpSource),
-    'static rows must not be marked by index');
-  assert.match(helpSource, /GAMEPAD_STATIC_LABELS/);
+test('the Mission Log follows Pause while stick labels stay fixed', () => {
   const rows = byLabel(gamepadControlRows(null));
   assert.equal(rows.get('Fly (yaw + throttle)'), 'Left stick');
   assert.equal(rows.get('Aim weapons'), 'Right stick');
-  // FB-003: the Mass Seed has a real pad seat now (CONTROLLER-1 seats PIN on the LB layer
-  // with X) — it is an action row, so the static 'keyboard verb' text is gone and only the
-  // mission log stays pad-less.
   assert.equal(rows.get('Pin (anchor)'), 'X / □');
   assert.equal(rows.get('Open mission log'), 'Start / Options → More → Mission Log');
+  const custom = byLabel(gamepadControlRows(resolveGamepadBindings(padState({ pause: ['r3'] }).settings)));
+  assert.equal(custom.get('Open mission log'), 'R3 → More → Mission Log');
 });

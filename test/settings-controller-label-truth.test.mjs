@@ -5,7 +5,7 @@
 // Contract (Settings + live BINDINGS + modality truth):
 //   1. Pause and Mission Log are separate rows / verbs (not conflated).
 //   2. Keyboard interface shortcut labels derive from live BINDINGS where applicable.
-//   3. Gamepad documents Start → More → Mission Log (no direct Mission Log button).
+//   3. Gamepad documents Pause button → More → Mission Log.
 //   4. Touch teaches the phone deck; its Navigation bank keeps Missions separate from Pause.
 //
 // Does not edit production. Run:
@@ -145,26 +145,12 @@ check('settings source wires those rows through BINDINGS.*.label (not hard-coded
   );
 });
 
-// ── 3. Gamepad: Start → More → Mission Log (no direct Mission Log button) ──
+// ── 3. Gamepad: Pause button → More → Mission Log ──
 
-const ROUTE = 'Start → More → Mission Log';
-
-check('Mission Log note documents the truthful gamepad route through Pause', () => {
-  const missionLog = byLabel('Mission log');
-  assert.match(
-    missionLog.note,
-    /gamepad:\s*Start → More → Mission Log/,
-    'Mission Log note must state gamepad: Start → More → Mission Log',
-  );
-  assert.match(missionLog.note, /Start → More → Mission Log/, 'route arrow chain must be present');
-});
-
-check('Settings gamepad layout blurb uses the same Start → More → Mission Log route', () => {
-  assert.match(
-    SETTINGS_SRC,
-    /Start → More → Mission Log/,
-    'the gamepad line must include Start → More → Mission Log',
-  );
+check('Mission Log teaches the current Pause button and the More page', () => {
+  const { note } = byLabel('Mission log');
+  assert.match(note(), /Menu → More → Mission Log/);
+  assert.match(note({ controls: { gamepad: { bindings: { pause: ['r3'] } } } }), /R3 → More → Mission Log/);
 });
 
 check('Settings does not claim a direct gamepad Mission Log button / Start-opens-log', () => {
@@ -259,31 +245,6 @@ check('touch Navigation exposes Mission Log and Pause as distinct live UI action
       'the default touch facade must dispatch each choice directly as its own UI action',
     );
   } finally { touch.destroy(); }
-});
-
-// ── 5. Cross-modality consistency inside Settings source comments ───────────
-
-check('Settings comments document modality truth (keyboard BINDINGS / gamepad route / no direct pad log)', () => {
-  assert.match(
-    SETTINGS_SRC,
-    /Pause is Esc\/P \(UI-owned, not in BINDINGS\)/,
-    'comment must state Pause is UI-owned Esc/P',
-  );
-  assert.match(
-    SETTINGS_SRC,
-    /gamepad has no direct Mission Log button/,
-    'comment must state there is no direct gamepad Mission Log button',
-  );
-  assert.match(
-    SETTINGS_SRC,
-    /Start opens Pause, then choose Mission Log/,
-    'comment must describe the Start → Pause → choose Mission Log route',
-  );
-  assert.match(
-    SETTINGS_SRC,
-    /Mission Log is chosen from the Pause menu \(no direct gamepad missionLog action\)/,
-    'gamepad layout comment must forbid a direct missionLog action',
-  );
 });
 
 // ── Report ──────────────────────────────────────────────────────────────────

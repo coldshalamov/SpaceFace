@@ -1,4 +1,4 @@
-import { BINDINGS, gamepadGlyphForAction, getGamepadPromptRevision, getPromptDevice } from './bindings.js';
+import { BINDINGS, missionLogPadRoute, gamepadGlyphForAction, getGamepadPromptRevision, getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { formatBindingCode, resolveActionCodes, resolveActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
 
@@ -110,7 +110,7 @@ function padGlyph(action) {
 
 function buildPadPrompts() {
   return Object.freeze(Object.fromEntries(Object.entries({
-  flight: `Left stick fly  •  Right stick aim  •  ${padGlyph('fire')} fire  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('breakRoll')} roll  •  ${padGlyph('boost')} boost  •  ${padGlyph('brake')} brake  •  ${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Rope: tap to latch, tap again to let go  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('map')} star map  •  ${padGlyph('pause')} → More → Mission Log`,
+  flight: `Left stick fly  •  Right stick aim  •  ${padGlyph('fire')} fire  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('breakRoll')} roll  •  ${padGlyph('boost')} boost  •  ${padGlyph('brake')} brake  •  ${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Rope: tap to latch, tap again to let go  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('map')} star map  •  ${missionLogPadRoute()}`,
   mining: `${padGlyph('mine')} hold to mine  •  Release to cool  •  Fly through cargo drift  •  ${padGlyph('cycleTarget')} next signal`,
   combat: `${padGlyph('fire')} fire  •  Right stick aim at target  •  ${padGlyph('cycleTarget')} cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('bomb')} bomb  •  ${padGlyph('cycleBomb')} cycle bombs  •  ${padGlyph('breakRoll')} roll to dodge  •  ${padGlyph('pause')} pause`,
   station: `${padGlyph('dock')} dock when prompted  •  Hub: ${padGlyph('tabPrev')}/${padGlyph('tabNext')} tabs  •  D-pad/left stick focus  •  ${padGlyph('accept')} act  •  ${padGlyph('cancel')} leave once aboard`,
