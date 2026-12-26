@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { stampOpeningReceipt } from '../src/render/openingScenePlan.js';
+import { joinStandInBatch, syncStandInBatches } from '../src/render/standInBatch.js';
+import { buildScenePlan, stampOpeningReceipt } from '../src/render/openingScenePlan.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -1026,4 +1027,29 @@ test('production startup no longer invokes a hidden opening discovery render or 
     'the first-draw guard reads the receipt from the LoadSession picture group of its own instance state');
   assert.doesNotMatch(firstDrawGuard, /(?<!\.)\bstate\.render\.openingSubmission/,
     'drawPreparedFrame must use its renderer instance state after Continue');
+});
+
+test('opening seats a waiting ship batch without counting a marker as an authored hull', () => {
+  const scene = new THREE.Scene();
+  const pilot = productionMetadata(new THREE.Group());
+  pilot.add(mesh('pilot hull'));
+  const marker = new THREE.Group(), parts = new THREE.Group();
+  const silhouette = mesh('temporary surface');
+  silhouette.userData.authoredResolvingMarker = true;
+  parts.add(silhouette);
+  marker.userData.standInMergedGroup = parts;
+  marker.add(parts);
+  scene.add(pilot, marker);
+  const stray = mesh('StandIn_Batch');
+  stray.userData.authoredResolvingMarker = true;
+  scene.add(stray);
+  assert.ok(joinStandInBatch(scene, marker, marker));
+  assert.equal(syncStandInBatches(scene), 1);
+  const state = { render: {}, playerId: 1, entities: new Map(), run: { kind: 'adventure' } };
+  const owner = { _meshes: new Map([[1, pilot]]), _collectOpeningDerivedPoolRoots: () => [], _shadowDepthEnabled: () => false };
+  const plan = drain(buildScenePlan(owner, { state, scene, cam: {}, route: 'graph',
+    openingSubmissionCamera: () => null, openingRoster: () => openingResourceRosterFor(owner, state, scene) }));
+  assert.deepEqual(plan.drawLeaves.map(row => row.name), ['pilot hull']);
+  assert.deepEqual(plan.pooledResourceIdentitySets.geometryBufferIds, ['uuid:' + silhouette.geometry.uuid]);
+  assert.ok(plan.pooledResourceSubjects.some(draw => draw.isInstancedMesh && draw.geometry === silhouette.geometry));
 });

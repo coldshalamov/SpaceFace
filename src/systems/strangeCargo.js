@@ -4,6 +4,7 @@
 // `state.player.strange`, and moves its bodies only by impulse.
 //   { rows: { [spotId]: {s:'out', sectorId, x, z} | {s:'gone', at} }, told: {[kind]: true},
 //     held: spotId|null, lit: {id, until}|null, deafUntil, bodies: ids in the world now, for the renderer }
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { tickTowedLurePursuits } from '../ai/towedLure.js';
 import { ballastStakedBody, unballastStakedBody } from './massSeed.js';
@@ -196,7 +197,11 @@ export function createStrangeCargo() {
         }
         strange.held = spot.id;
         live.catchAt = null; live.still = 0; live.settle = null;
-        if (e.data.homeSectorId !== sectorId) { e.data.homeSectorId = sectorId; e.homeSectorId = sectorId; }
+        if (e.data.homeSectorId !== sectorId || e.homeSectorId !== sectorId) {
+          e.data.homeSectorId = sectorId;
+          e.homeSectorId = sectorId;
+          syncEntitySectorMembership(s.entityIndex, e);
+        }
         if (!row) row = strange.rows[spot.id] = { s: 'out', sectorId, x: e.pos.x, z: e.pos.z };
         if (spot.kind === 'heartstone') this._pull(e, sectorId, k.linePull, k, dt, s, true);
       } else if (wasHeld && live.settle && now < live.settle) {
