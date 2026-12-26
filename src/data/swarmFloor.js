@@ -210,13 +210,26 @@ export function swarmFloorKeepClear(arenaId) {
 // (priority 2-3). A shop or the furnace beside the player outranks a distant one by priority and
 // importance; plates and gate posts are priority 1 and only show when nothing hotter is near.
 const PAD_HAZE = Object.freeze({ radii: Object.freeze([5, 2.2, 5]), density: 0.0016, color: 0xffc58a, anisotropy: 0.3, extinction: 1, noise: 0.3 });
-const FORGE_HAZE = Object.freeze({ radii: Object.freeze([6, 2.4, 6]), density: 0.0022, color: 0xff9a5a, anisotropy: 0.4, extinction: 1, noise: 0.4 });
+// The forge's medium is centred on the pad. Keep the light's cutoff inside the horizontal
+// envelope so its edge reads as the last scattered light, even looking along the flight plane.
+const FORGE_HAZE = Object.freeze({
+  radii: Object.freeze([2.25, 2, 2.25]), density: 0.00068, color: 0xffdca6,
+  anisotropy: 0.20, extinction: 1, noise: 0.18,
+});
 // Only the wall guns, the Forge and the furnace take an 'industrial' composition (haze + a colour probe;
 // the engine holds four probes). The rest use 'dock': a light and nothing else.
 const PAD_NOCTURNE = Object.freeze({
   wall_gun: Object.freeze({ profile: 'industrial', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'shop_amber', offset: Object.freeze([0, 22, 0]), intensity: 9000, range: 120, priority: 3, importance: 1.5 })]), medium: PAD_HAZE }),
   crate: Object.freeze({ profile: 'dock', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'shop_amber', offset: Object.freeze([0, 20, 0]), intensity: 7500, range: 115, priority: 3, importance: 1.5 })]), medium: false }),
-  forge: Object.freeze({ profile: 'industrial', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'forge_hot', offset: Object.freeze([0, 24, 0]), intensity: 40000, range: 250, priority: 3, importance: 1.8 })]), medium: FORGE_HAZE }),
+  forge: Object.freeze({
+    profile: 'industrial',
+    // The fitted drill platform's crown strobe is its highest point, 15 WU above the centre.
+    lights: Object.freeze([Object.freeze({
+      id: 'shop', profile: 'forge_hot', offset: Object.freeze([0, 15, 0]),
+      intensity: 4200, range: 36, priority: 3, importance: 1.8,
+    })]),
+    medium: FORGE_HAZE,
+  }),
   tap: Object.freeze({ profile: 'dock', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'work_cyan', offset: Object.freeze([0, 20, 0]), intensity: 7500, range: 115 })]), medium: false }),
   repair: Object.freeze({ profile: 'dock', lights: Object.freeze([Object.freeze({ id: 'shop', profile: 'shop_amber', offset: Object.freeze([0, 20, 0]), intensity: 7500, range: 115, priority: 3, importance: 1.5 })]), medium: false }),
 });

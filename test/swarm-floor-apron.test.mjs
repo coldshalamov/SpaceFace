@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SWARM_FLOOR_APRON_WU, SWARM_FLOOR_CRATE_RADIUS, SWARM_FLOOR_PLANS,
-  swarmPadNocturne, swarmFloorKeepClear,
+  SWARM_FLOOR_APRON_WU, SWARM_FLOOR_CRATE_RADIUS, SWARM_FLOOR_FORGE_RADIUS, SWARM_FLOOR_PAD_KIND, SWARM_FLOOR_PLANS,
+  swarmPadBody, swarmPadNocturne, swarmFloorKeepClear,
 } from '../src/data/swarmFloor.js';
 import { SWARM_FORTIFY_DEVICES } from '../src/data/swarmFortify.js';
 import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
@@ -127,6 +127,50 @@ test('every pad kind declares a valid NOCTURNE light, and only a few carry haze'
   }
   // Two wall guns + the Forge share the pool of four haze volumes with the furnace.
   assert.ok(hazy <= 2, 'at most the wall gun and the forge kinds carry haze');
+});
+
+test('the forge casts from the drill crown and keeps the chase sightline clear', () => {
+  const { lights: [lamp], medium } = swarmPadNocturne('forge');
+  const height = swarmPadBody('forge').radius;
+  assert.deepEqual(lamp.offset, [0, height, 0], 'the crown tops the fitted vertical envelope');
+  const [x, y, z] = medium.radii.map(scale => scale * SWARM_FLOOR_FORGE_RADIUS);
+  assert.ok(height < y && lamp.range <= Math.min(x, z), 'horizontal light dies before the haze boundary');
+  // Beer-Lambert bound on a full equatorial crossing, even without edge and dust falloff.
+  const transmission = Math.exp(-2 * Math.max(x, z) * medium.density * medium.extinction);
+  assert.ok(transmission > 0.95, 'keep the wreck behind the shop legible');
+  const peer = swarmPadNocturne('crate').lights[0];
+  const relative = (lamp.intensity / height ** 2) / (peer.intensity / peer.offset[1] ** 2);
+  assert.ok(relative >= 0.5 && relative <= 2, 'shop light stays within a stop of the other amber guide');
+});
+
+test('the amber crown and worn finish belong only to the shop instance of the drill platform', async () => {
+  const THREE = await import('three');
+  const { installVisualOverrides } = await import('../src/render/visualOverrides.js');
+  const body = swarmPadBody('forge');
+  const factory = installVisualOverrides({ build: () => new THREE.Group() }, { releaseMode: true, directAuthoredMount: true });
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const map = new THREE.Texture();
+  const originals = ['Material_Hull', 'Material_Emissive_NavRed', 'Material_Emissive_Amber']
+    .map(name => new THREE.MeshStandardMaterial({ name, map }));
+  const primitives = originals.map(material => ({ material, geometry, name: material.name }));
+  const root = factory.build({
+    id: 113, type: 'pickup', alive: true, radius: SWARM_FLOOR_FORGE_RADIUS, pos: { x: 0, z: 0 },
+    data: { kind: SWARM_FLOOR_PAD_KIND, swarmFloorPad: { kind: 'forge' },
+      packagedPropFile: body.file, packagedPropSlot: body.slot, packagedPropRadius: body.radius },
+  });
+  const scene = new THREE.Scene();
+  scene.add(root);
+  assert.equal(await root.userData.requestAuthoredUpgrade({}, scene, { loadAuthoredPart: async () => ({ primitives }) }), true);
+  const [paint, crown, rails] = originals.map(source => root.getObjectByName(source.name).material);
+  assert.equal(paint.map, map, 'use the existing surface map');
+  assert.ok(paint.color.r > paint.color.g && paint.color.r < 0.2);
+  assert.ok(crown.emissive.r > crown.emissive.g && crown.emissive.g > crown.emissive.b);
+  assert.ok(crown.emissiveIntensity > rails.emissiveIntensity * 4, 'one beacon dominates the trim');
+  assert.equal(originals[0].color.getHex(), 0xffffff, 'other drill platforms keep their paint');
+  assert.equal(originals[1].emissive.getHex(), 0, 'the original signal is untouched');
+  for (const mat of originals) mat.dispose();
+  map.dispose();
+  geometry.dispose();
 });
 
 // FOUNDRY-HALL-1: the twelve-plate rim (with gaps, re-anchored on the pilot every round) became

@@ -1516,16 +1516,52 @@ function packagedFitRadius(entity, spec) {
   return Number(entity && entity.radius) || 1;
 }
 
-// The shop light is directly above a wall gun. White ceramic clips there even
-// with its maps intact. Seat a pair of gunmetal breeches in the same receiver
-// envelope. The cheeks, bolts and louvres share the head's one material slot.
+// Drill platform shop paint, roughness, metalness, optional amber emission.
+const FORGE_SHOP_FINISH = Object.freeze({
+  Material_Hull: [0x562c20, 0.81, 0.37],
+  Material_Hull_aged: [0x42281f, 0.77, 0.45],
+  Material_Armor: [0x25272a, 0.69, 0.55],
+  Material_Mechanical: [0x434346, 0.62, 0.74],
+  Material_Warning: [0x925021, 0.73, 0.36],
+  Material_Emissive_Amber: [0x4f2909, 0.52, 0, 0.56],
+  Material_Emissive_Warm: [0x52370e, 0.52, 0, 0.34],
+  Material_Emissive_NavRed: [0xb36512, 0.40, 0, 7.5],
+});
+
 function dressFloorOffer(group, pad, file) {
   if (!pad) return;
+  if (pad.kind === 'forge' && file === 'places/place_drill_platform.glb') {
+    // One hot crown over oxide-red steel. Keep the platform's baked chips, grates and normals.
+    // These finish variants retire with their source. A drill platform outside the shop keeps
+    // its original pale paint and red navigation light.
+    group.traverse(node => {
+      if (!node.isMesh) return;
+      const source = node.material;
+      const name = source?.userData?.spacefaceAuthoredMaterialName || source?.name;
+      if (!source?.isMeshStandardMaterial || !name) return;
+      const paint = FORGE_SHOP_FINISH[name];
+      if (!paint) return;
+      node.material = cargoSharedMaterial(source, 'forge-shop', mat => {
+        mat.color.setHex(paint[0]);
+        mat.roughness = paint[1];
+        mat.metalness = paint[2];
+        if (paint[3]) {
+          mat.emissive.setHex(0xff9118);
+          mat.emissiveIntensity = paint[3];
+        }
+        return mat;
+      });
+    });
+    return;
+  }
   if (file === 'pods/pod_cargo_container.glb') {
     // The pulsing hoop belongs to loose cargo. A till already has a work light.
     group.getObjectByName('LOD0_MOTION_POD_PING_Lights_Cyan')?.removeFromParent();
     return;
   }
+  // The shop light is directly above a wall gun. White ceramic clips there even
+  // with its maps intact. Seat a pair of gunmetal breeches in the same receiver
+  // envelope. The cheeks, bolts and louvres share the head's one material slot.
   if (file !== 'weapons/weapon_turret_dual.glb') return;
   const head = group.getObjectByName('Turret_Head');
   if (!head?.isMesh) return;
