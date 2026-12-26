@@ -9409,6 +9409,10 @@ export const render = {
         const roots = missingLeaves || openingDraws || [subject];
         const pipelines = await prepareFlightPrograms(renderer, this._renderGraph.sceneTarget, cam.obj, scene, roots, {
           gpuPass, isActive: active, leavesOnly: !!(missingLeaves || openingDraws),
+          // Swarm's live cook also joins the bounded roster builds. They can
+          // finish their own links while the rest of the flight table is issued.
+          openingSubject: state.mode === 'loading' && (!!openingDraws
+            || (state.render.liveSectorGpuAdmission === true && survivalRunHoldsArena(state))),
           yieldToMain: createSlicedYield(yieldToBrowser, { sliceMs: ADMISSION_SLICE_TARGET_MS }),
           // The residency notes its uploads on this admission's pass. A pass captured later can
           // carry another key (nocturne shadows or tone mapping moved), and attachSubject would
@@ -10834,8 +10838,9 @@ export const render = {
           scene,
           meshes: this._meshes,
         });
+      let deferUpgradeIdle = false;
       const upgradesPromise = waitForAuthoredUpgradeQueueIdle(scene, {
-          stale: cookStale,
+          stale: () => deferUpgradeIdle || cookStale(),
           timeoutMs: loadPolicy.compositionSettleMs,
           yieldToMain: yieldLiveSectorGpu,
         });
@@ -10857,8 +10862,9 @@ export const render = {
         });
       if (cookStale()) return cookSuperseded;
       // The final survival settle owns general queue idle and the late-root census
-      // before recapturing the opening picture. Keep the early receipt for callers.
-      const deferUpgradeIdle = opening?.settled === true && survivalRunHoldsArena(state);
+      // before recapturing the opening picture. Retire the early pump at
+      // handoff so it cannot race that owner or report its abandoned deadline.
+      deferUpgradeIdle = opening?.settled === true && survivalRunHoldsArena(state);
       const upgrades = deferUpgradeIdle
         ? { skipped: true, reason: 'survival-boundary-settle' }
         : await upgradesPromise;

@@ -2274,6 +2274,14 @@ export function flightTablePending(renderer) {
   return currentFlightTable(renderer.info, renderer.getContext())?.pending === true;
 }
 
+// The first close hulls use native paint, equipment and lamps. Their recipes
+// otherwise sit behind unrelated instanced fields and effects in bake order.
+// Reorder a copy for this context only. Every declaration still gets issued.
+function openingMaterial(recipe) {
+  return !recipe.instancing && !recipe.batching
+    && (recipe.shaderID === 'physical' || recipe.shaderID === 'basic' || recipe.shaderID === 'lambert');
+}
+
 export function precompileFlightTable(renderer, render) {
   const { info, properties } = renderer;
   const gl = renderer.getContext();
@@ -2305,12 +2313,17 @@ export function precompileFlightTable(renderer, render) {
   const generation = deviceLifetime(gl, renderer.domElement).generation;
   const isActive = () => renderer.info === info && renderer.properties === properties
     && renderer.getContext() === gl && !gl.isContextLost?.() && generation === contextLossGeneration(gl);
+  const issue = { openingBinds: 0, programs: new WeakSet() };
   const table = (async () => {
-    const recipes = renderer.spacefaceProgramFactory.declaredPrograms();
+    const recipes = renderer.spacefaceProgramFactory.declaredPrograms().slice()
+      .sort((a, b) => Number(openingMaterial(b)) - Number(openingMaterial(a)));
     const programs = [];
     let first = 0;
     if (recipes.length) await issueProgramSlices(gl, turn => {
       if (!isActive()) throw new Error('flight program context changed');
+      // Give a mounted first-picture subject the next free link slot before
+      // filling it with another recipe. Never exceed the shared driver limit.
+      if (issue.openingBinds) return 'wait';
       const room = linkRoom(gl, turn);
       if (room <= 0) return 'wait';
       const end = Math.min(recipes.length, first + Math.min(room, deviceBudgetRemaining(turn)));
@@ -2318,6 +2331,7 @@ export function precompileFlightTable(renderer, render) {
       turn.queries += end - first;
       // Absolute indices keep cache keys unique across issue slices.
       const issued = renderer.compileFlightPrograms(recipes.slice(first, end), first);
+      for (const program of issued) issue.programs.add(program);
       programs.push(...issued);
       noteLinksStarted(gl, issued);
       first = end;
@@ -2341,7 +2355,7 @@ export function precompileFlightTable(renderer, render) {
       { code: 'GPU_CONTEXT_LOST' });
   });
   const record = {
-    gl, generation, promise: table, pending: true, gateGeneration: undefined,
+    gl, generation, promise: table, pending: true, gateGeneration: undefined, issue,
     seq: (flightTableSeq += 1),
   };
   table.__flightTableRecord = record;
@@ -2411,6 +2425,7 @@ function programDraws(subject) {
 function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null) {
   const draws = native && subject.traverse ? programDraws(subject) : null;
   const feedback = native && renderer.compile.selectsDuringTraversal;
+  const selections = feedback && programs.values();
   const known = new Set();
   const started = [];
   let first = 0, linkingNow = true;
@@ -2442,8 +2457,15 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
             const before = programs.size;
             visit(draws[first++]);
             const selected = programs.size - before;
-            room -= selected;
-            if (selected) turn.queries += selected;
+            // A program new to this hull may be a cache hit for the device.
+            // Reserve before visiting, then charge only actual new links.
+            if (selected) {
+              for (let i = 0; i < selected; i++) {
+                const program = selections.next().value;
+                if (!programCompleted(gl, program) && !linksInFlight.get(gl)?.has(program)) room--;
+              }
+              turn.queries += selected;
+            }
             else if ((cached++ & 7) === 0) turn.queries++;
           }
         } };
@@ -2510,13 +2532,14 @@ export function flightProgramLabel(material, draw) {
 }
 
 export async function prepareFlightPrograms(renderer, target, camera, scene, roots, {
-  isActive, upload, yieldToMain, leavesOnly = false, gpuPass = captureGpuResidencyPass(renderer, target),
+  isActive, upload, yieldToMain, leavesOnly = false, openingSubject = false,
+  gpuPass = captureGpuResidencyPass(renderer, target),
 } = {}) {
   const { info, properties } = renderer;
   const gl = renderer.getContext();
   const device = deviceLifetime(gl, renderer.domElement);
   const generation = device.generation;
-  const declared = currentFlightTable(info, gl)?.promise;
+  const declared = currentFlightTable(info, gl);
   const selectedPrograms = new Set();
   const before = info.programs?.length || 0;
   const active = () => {
@@ -2548,20 +2571,33 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   }
   if (!active()) return superseded;
   const view = gpuPass ? flightBindings(missing.keys(), true) : flightBindings(roots, leavesOnly);
-  const bind = (bindings, selected, counts = null) => bindings.draws.length
-    ? issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
-      !!declared || renderer.compile.collectsPrograms, yieldToMain, counts)
-    : Promise.resolve();
+  const bind = async (bindings, selected, counts = null) => {
+    if (!bindings.draws.length) return;
+    const issue = openingSubject && declared?.pending ? declared.issue : null;
+    if (issue) issue.openingBinds++;
+    try {
+      await issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
+        !!declared || renderer.compile.collectsPrograms, yieldToMain, counts);
+    } finally {
+      if (issue) issue.openingBinds--;
+    }
+  };
   const fallbacks = new Set();
   const offTable = new Set();
   const stats = { issueTurns: 0, issueMs: 0, linkWaitMs: 0 };
   const prepare = async (programs, recovery = false) => {
-    const ready = await declared;
+    // The whole table still owns its hard veil gate. A required opening
+    // hull can join its own native links now, including status checks and
+    // reflection, without waiting for unrelated levels and effect programs.
+    const selecting = openingSubject && declared?.pending;
+    const ready = selecting ? null : await declared?.promise;
     const pending = [];
     for (const program of programs) {
       if (!ready?.has(program) || programWrapperDead(gl, program)) pending.push(program);
     }
-    if (!recovery) for (const program of pending) offTable.add(program);
+    if (!recovery) for (const program of pending) {
+      if (!selecting || !declared.issue.programs.has(program)) offTable.add(program);
+    }
     if (!pending.length || !active()) return;
     const options = { isActive: active };
     const outcomes = await prepareProgramsCooperatively(renderer, pending, options);

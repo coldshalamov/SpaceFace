@@ -180,10 +180,15 @@ test('settled Swarm composition advances the cook while the general upgrade queu
     const observed = [];
     const state = { render: {} };
     let advanced = false;
+    let earlyPumpStale;
     const work = driveEarlyCook.call({ _meshes: new Map() }, {
       state,
       waitForOpeningCompositionSettled: async () => ({ settled, pending: settled ? 0 : 1 }),
-      waitForAuthoredUpgradeQueueIdle: () => queue,
+      waitForAuthoredUpgradeQueueIdle: (_scene, { stale }) => {
+        earlyPumpStale = stale;
+        assert.equal(stale(), false, 'the early pump starts alongside composition');
+        return queue;
+      },
       observePipelineAdmission: (promise) => observed.push(promise),
       startLeanManifestProof() {},
       recordOpeningCookStep() {},
@@ -191,6 +196,7 @@ test('settled Swarm composition advances the cook while the general upgrade queu
     }).then((receipt) => { advanced = true; return receipt; });
     await new Promise(setImmediate);
     const advancedWhileQueuePending = advanced;
+    assert.equal(earlyPumpStale(), survival && settled, 'only a successful Swarm handoff retires the early pump');
     finishQueue({ idle: true, pending: 0, inFlight: 0, compiling: false });
     const receipt = await work;
     assert.ok(observed.includes(queue), 'the owner still observes the queue pump');
