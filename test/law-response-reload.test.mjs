@@ -5,7 +5,8 @@ import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
 import { isHostileForAI } from '../src/ai/hostility.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
-import { friendlyFireRefuses, scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { friendlyFireRefuses } from '../src/combat/damage.js';
+import { projectileHitPayload } from '../src/core/physics.js';
 
 test('witness selection cannot hand an old dispatch to a replacement patrol at the same ID', () => {
   const patrol = { id: 8, occupantGeneration: 2, type: 'ship', alive: true,
@@ -86,15 +87,22 @@ test('a dispatched patrol can damage its assigned pirate, only during the actual
   bus.emit('combat:damage', { attackerId: target.id, targetId: state.playerId, applied: 20, amount: 20, kind: 'kinetic' });
   const [key, incident] = Object.entries(state.lawSecurity.incidents).find(([, row]) => row.attackerId === target.id);
   await host.step(Math.ceil(60 * (incident.dispatchDelayS + 0.25)));
-  const patrol = incident.responderIds.map(id => state.entities.get(id)).find(e => e.data.defId === 'ship_hornet' && e.data.ai.securityTargetId === target.id);
+  const patrol = incident.responderIds.map(id => state.entities.get(id))
+    .find(e => e.data.defId === 'ship_hornet' && e.data.ai.securityTargetId === target.id);
   assert.ok(patrol);
   assert.equal(patrol.team, target.team);
   assert.ok(isHostileForAI(state, patrol, target));
   const origin = { kind: 'weapon', id: 'wpn_pulse_laser_m' };
-  const hit = () => registry.get('combat').ensureKernel().routeDamage({
-    attackerId: patrol.id, targetId: target.id, origin,
-    packet: scalarHitToDamagePacket({ damage: 12, damageType: 'kinetic', pos: target.pos }),
+  const bolt = host.runtime.getHelpers().spawnEntity({
+    type: 'projectile', ownerId: patrol.id, team: patrol.team, radius: 1, ttl: 2,
+    pos: { x: target.pos.x - 1, z: target.pos.z }, vel: { x: 100, z: 0 },
+    data: { kind: 'bullet', weaponId: origin.id, damage: 12, damageType: 'kinetic' },
   });
+  assert.equal(bolt.data.attackSource.life, patrol.occupantGeneration);
+  const hit = () => registry.get('combat').onHit(projectileHitPayload(bolt, target, target.pos));
+  bolt.data.attackSource.life--;
+  assert.equal(hit().reason, 'friendly_fire', 'an old bolt cannot inherit its replacement pilot’s orders');
+  bolt.data.attackSource.life++;
   const result = hit();
   assert.ok(result.totalApplied > 0, result.reason);
   const refused = (from, to, source = origin) => friendlyFireRefuses(state, from, to, source);
