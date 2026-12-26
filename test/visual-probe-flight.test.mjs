@@ -375,6 +375,14 @@ test('mobile flight capture checks the visible CSS clip and the current submitte
   const failed = await readFlightFrame();
   assert.equal(failed.submitted, false);
   assert.equal(failed.missingProgramBindings, 1);
+  picture.validation = { ok: false, missingProgramBindings: [], uncaptured: ['geometries'],
+    missingGeometryBufferIds: [1, 2, 3, 4], uncapturedGeometryBufferIds: [12] };
+  const mismatch = await readFlightFrame();
+  assert.equal(mismatch.submitted, false);
+  assert.deepEqual(mismatch.resourceGaps, {
+    missingGeometryBufferIds: { count: 4, sample: ['1', '2', '3'] },
+    uncapturedGeometryBufferIds: { count: 1, sample: ['12'] },
+  });
   picture.validation = { ok: true };
   assert.equal((await readFlightFrame()).submitted, false, 'no binding census');
   picture.validation = { ok: true, missingProgramBindings: [], uncaptured: [] };
