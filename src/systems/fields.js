@@ -383,7 +383,6 @@ export const fields = {
     // Reused scratch — zero per-tick allocation in the force loop.
     this._queryOut = [];
     this._impulseScratch = { x: 0, y: 0, z: 0 };
-    this._broodContactPool = []; // brood-pass power contacts, recycled after powerOutcome's sync emit
     // Stunt-evidence reuse: one record per field object (kernel retains field records and mutates
     // them in place, so the WeakMap drops rows with expired fields). queuePhysicsImpulse copies
     // kind/tick/provenance onto the pooled impulse vector synchronously, and every command drains
@@ -1013,7 +1012,7 @@ export const fields = {
     const applied = this._applyForces(dt, state, rt);
     this._collectingLoads = false;
     if (casts) for (const cast of casts) this._reportCast(state, cast, dt);
-    this._castLoads = null; this._fieldStepAccelerator.releaseContacts();
+    this._castLoads = null;
     // PT-FIX-C item 4 — queued combos fire HERE, after the force pass: iterative, capped, and
     // never inside the membership loop that queued them.
     this._drainComboQueue(state);
@@ -1279,19 +1278,15 @@ export const fields = {
     if (power !== 'rig' && state.swarmBrood?.aliveCount && state.run?.phase === 'active') {
       let pass = broodPowerPass.get(state);
       if (!pass) {
-        const pending = new Map(), added = [], pool = this._broodContactPool;
+        const pending = new Map();
         pass = {
           add(id, serial, x, z, dx, dz) {
-            const target = pending.get(id); if (!target) return;
-            const contact = pool.pop() || {};
-            contact.targetId = 'brood:' + serial; contact.targetGeneration = serial;
-            contact.x = x; contact.z = z; contact.dx = dx; contact.dz = dz; contact.effect = 'impulse';
-            target.contacts.push(contact); added.push(contact);
+            pending.get(id)?.contacts.push({ targetId: 'brood:' + serial, targetGeneration: serial,
+              x, z, dx, dz, effect: 'impulse' });
           },
           finish: () => {
             broodPowerPass.delete(state);
             for (const cast of pending.values()) this._finishCast(state, cast);
-            for (let i = 0; i < added.length && pool.length < 256; i++) pool.push(added[i]);
           },
           pending,
         };

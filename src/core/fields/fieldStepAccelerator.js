@@ -257,8 +257,6 @@ export function createFieldStepAccelerator() {
   const unionProfiles = [];
   const perFieldSlots = [];
   const fieldMetas = [];
-  const contactRowPool = [];
-  let pendingContacts = null;
 
   // Flat affected arrays: zero Map/Iterator/destructuring churn per step.
   const affectedSlots = [];
@@ -955,10 +953,8 @@ export function createFieldStepAccelerator() {
             hit.dx += px * scale;
             hit.dz += pz * scale;
           } else if (contacts.length < (slot.id === focusId ? 52 : 48)) {
-            const contact = contactRowPool.pop() || {};
-            contact.fieldId = field.id; contact.kind = field.kind; contact.targetId = slot.id;
-            contact.generation = slot.gen; contact.dx = px * scale; contact.dz = pz * scale;
-            contacts.push(contact);
+            contacts.push({ fieldId: field.id, kind: field.kind, targetId: slot.id,
+              generation: slot.gen, dx: px * scale, dz: pz * scale });
           }
         }
       }
@@ -1011,22 +1007,10 @@ export function createFieldStepAccelerator() {
       accelSum += Math.hypot(ax, az);
     }
 
-    if (contacts?.length) {
-      sys.bus.emit('fields:contacts', { tick, contacts });
-      pendingContacts = contacts;
-    }
+    if (contacts?.length) sys.bus.emit('fields:contacts', { tick, contacts });
     resultScratch.affected = appliedCount;
     resultScratch.accelSum = accelSum;
     return resultScratch;
-  }
-
-  // Called by the fields owner after _reportCast has finished reading _castLoads:
-  // the synchronous emit fanout is done and the contact rows are dead.
-  function releaseContacts() {
-    if (!pendingContacts) return;
-    const rows = pendingContacts;
-    pendingContacts = null;
-    for (let i = 0; i < rows.length && contactRowPool.length < 128; i++) contactRowPool.push(rows[i]);
   }
 
   return {
@@ -1038,7 +1022,6 @@ export function createFieldStepAccelerator() {
     prepareFieldMetas,
     runMembershipPass,
     runForcePass,
-    releaseContacts,
     resultScratch,
   };
 }
