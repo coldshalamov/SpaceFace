@@ -28,9 +28,8 @@
 //
 // Runtime: the sim flips entity.data.opticMaterial (diamond -> spent on
 // discharge, spent -> diamond on rekindle) without rebuilding the mesh.
-// syncOpticCellSkin() is called from the per-asteroid presentation pass
-// (asteroidMotionPresentation.updateAsteroidMotion) — one string compare for
-// ordinary rocks, a material swap on the rare transition. Materials and
+// The visible entity sweep calls syncOpticCellSkin independently of tumble,
+// including when a distant body sleeps. Materials and
 // geometries are shared cached objects; a swap assigns references, it never
 // allocates or compiles a second program per cell.
 
@@ -83,16 +82,6 @@ function getOpticMaterial(key, build) {
   return m;
 }
 
-// deterministic per-entity jitter (same construction as the factory's mulberryLite)
-function mulberryLite(seed) {
-  let a = (seed >>> 0) || 1;
-  return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 function hashId(id) {
   return hash32(String(id));
 }
@@ -133,59 +122,85 @@ function buildOpticMirrorGeometry() {
 }
 
 /**
- * Authored beveled crystal — hexagonal bipyramid with blunt tips, stepped
- * bevel rings and a pinched girdle. Built as a custom non-indexed
- * BufferGeometry (flat facets) so the prism body is never an
- * OctahedronGeometry primitive. Unit extent matches the old shard
- * (XZ ~0.78, Y ~1.42) so callers that scale by entity radius keep the
- * authored lattice clearance. Ring radii (y, r): blunt tip -> lower bevel ->
- * lower waist -> girdle -> upper waist -> crown bevel -> blunt apex. A
- * slight twist per ring throws each facet onto a different light angle.
+ * Six broad cleavages form a dark glass spine. Each carries a much
+ * narrower bevel and a pair of broken prongs. Their tips part from
+ * the shoulder in silhouette, so the split reads from both cameras.
+ * All nineteen cuts use one transmissive draw, including the seams.
  */
 function buildOpticPrismGeometry() {
-  const SIDES = 6;
-  const rings = [
-    { y: -1.55, r: 0.0 },
-    { y: -1.42, r: 0.10 },
-    { y: -1.02, r: 0.52 },
-    { y: -0.62, r: 0.70 },
-    { y: 0.0, r: 0.60 },
-    { y: 0.62, r: 0.70 },
-    { y: 1.02, r: 0.52 },
-    { y: 1.42, r: 0.10 },
-    { y: 1.55, r: 0.0 },
+  const positions = [], uvs = [];
+  function triangle(a, b, c) {
+    positions.push(...a, ...b, ...c);
+    // The third barycentric coordinate is recovered in the polish.
+    uvs.push(1, 0, 0, 1, 0, 0);
+  }
+  // Endpoints have one vertex. Do not duplicate a collapsed ring at
+  // the tips: it leaves zero-area triangles in the face derivatives.
+  function cut(rings) {
+    for (let i = 1; i < rings.length; i++) {
+      const a = rings[i - 1], b = rings[i], count = Math.max(a.length, b.length);
+      for (let j = 0; j < count; j++) {
+        const k = (j + 1) % count;
+        if (a.length > 1) triangle(a[j], b[j] || b[0], a[k]);
+        if (b.length > 1) triangle(a[k] || a[0], b[j], b[k]);
+      }
+    }
+  }
+  // Knife edge, bevel, glass plane. A slight asymmetry between north
+  // and south keeps their reflections from mirroring each other.
+  const sixth = Math.PI / 3;
+  const point = (angle, y, radius, tangent = 0) => [
+    Math.cos(angle) * radius - Math.sin(angle) * tangent, y,
+    Math.sin(angle) * radius + Math.cos(angle) * tangent,
   ];
-  const twistStep = 0.16;
-  // Ring vertex positions (centre point rings have r=0, all vertices coincide).
-  const ringVerts = rings.map((ring, ri) => {
-    const pts = [];
-    const twist = ri * twistStep;
-    for (let s = 0; s < SIDES; s++) {
-      const a = (s / SIDES) * Math.PI * 2 + twist + Math.PI / 6;
-      pts.push([Math.cos(a) * ring.r, ring.y, Math.sin(a) * ring.r]);
+  const stem = [
+    [-1.55, 0, -.12], [-1.26, .17, -.135], [-.93, .425, -.086],
+    [-.87, .452, -.085], [-.34, .49, -.051], [-.065, .578, -.022],
+    [ .00, .60, 0], [ .065, .578, .022], [ .31, .49, .045],
+    [ .77, .485, .075], [ .82, .466, .078], [1.25, .18, .155], [1.55, 0, .135],
+  ];
+  cut(stem.map(([y, r, twist]) => {
+    if (!r) return [[0, y, 0]];
+    const band = [];
+    for (let i = 0; i < 6; i++) {
+      const a = i * sixth + twist;
+      const rise = (i % 2 ? .041 : -.041) * Math.min(1, Math.abs(y) * 2);
+      band.push(point(a - .082, y + rise, r * .971), point(a, y + rise, r),
+        point(a + .092, y + rise, r * .962));
     }
-    return pts;
-  });
-  const positions = [];
-  const uvs = [];
-  const pushTri = (a, b, c) => {
-    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    uvs.push(0, 0, 1, 0, 0.5, 1);
-  };
-  // Side quads between consecutive rings (CCW from outside — signed volume > 0).
-  for (let ri = 0; ri < ringVerts.length - 1; ri++) {
-    const lo = ringVerts[ri];
-    const hi = ringVerts[ri + 1];
-    for (let s = 0; s < SIDES; s++) {
-      const s2 = (s + 1) % SIDES;
-      pushTri(lo[s], hi[s], lo[s2]);
-      pushTri(lo[s2], hi[s], hi[s2]);
-    }
+    return band;
+  }));
+  // A cleft between each pair of splinters catches starlight in the gap.
+  for (let i = 0; i < 6; i++) {
+    const a = (i + .5) * sixth;
+    const shard = (sign, radius, w, base, tip, cant) => {
+      const sections = [
+        [base, .388, 0], [base + .23, .52, w], [base + .34, .57, w * .93],
+        [tip - .215, radius - .033, w * .37], [tip, radius, 0],
+      ];
+      const rings = sections.map(([h, r, width]) => {
+        const u = a + cant * h, y = sign * h;
+        return !width ? [point(u, y, r)] : [
+          point(u, y, r + width * .88), point(u, y - .04, r, width),
+          point(u, y, r - width), point(u, y + .04, r, -width),
+        ];
+      });
+      cut(sign > 0 ? rings : rings.reverse());
+    };
+    const long = i % 2 === 0;
+    shard( 1, long ? .762 : .716, .115, .005, long ? 1.12 : .844, .115);
+    shard(-1, long ? .707 : .751, .121, .008, long ? .865 : 1.19, -.14);
+    // Horizontal teeth with a recessed back face, pointing along the cut.
+    const h = long ? .064 : -.052;
+    cut([
+      [point(a, h - .25, .48)],
+      [point(a, h, .775), point(a, h, .59, .095), point(a, h, .49), point(a, h, .59, -.095)],
+      [point(a, h + .24, .48)],
+    ]);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  // Non-indexed: computeVertexNormals yields flat facet normals — the bevel read.
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
@@ -193,17 +208,18 @@ function buildOpticPrismGeometry() {
   return geo;
 }
 
-/** Small tetrahedral inclusion shard — authored facet, not an octahedron. */
+/** A double-ended splinter of the same mineral suspended in the channel. */
 function buildOpticInclusionGeometry() {
-  const positions = new Float32Array([
-    0.0, 0.22, 0.0, -0.14, -0.14, 0.10, 0.14, -0.14, 0.10,
-    0.0, 0.22, 0.0, 0.14, -0.14, 0.10, 0.0, -0.14, -0.16,
-    0.0, 0.22, 0.0, 0.0, -0.14, -0.16, -0.14, -0.14, 0.10,
-    -0.14, -0.14, 0.10, 0.0, -0.14, -0.16, 0.14, -0.14, 0.10,
-  ]);
+  const positions = [];
+  const low = [-.035, -.72, .009], high = [.087, .64, .016];
+  const collar = [[.074, .12, 0], [.009, .057, .039], [-.052, .01, 0], [0, .045, -.048]];
+  for (let i = 0; i < 4; i++) {
+    const a = collar[i], b = collar[(i + 1) % 4];
+    positions.push(...a, ...high, ...b, ...b, ...low, ...a);
+  }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12 * 2).fill(0.5), 2));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(8 * 3 * 2).fill(.5), 2));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
@@ -395,16 +411,16 @@ function buildOpticDiamondMaterial() {
   // The refracted backdrop and interior facets carry the live optical cue.
   // Object-space faces and broken growth veils give the crystal depth without another texture or surface.
   const material = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0x95bed3),
-    roughness: 0.18,
+    color: new THREE.Color(0xbabbd5),
+    roughness: 0.13,
     metalness: 0.0,
-    transmission: 0.77,
+    transmission: 0.69,
     ior: 1.45,
     thickness: 1.35,
-    attenuationColor: new THREE.Color(0x5295bb),
+    attenuationColor: new THREE.Color(0x4680a4),
     attenuationDistance: 1.65,
     specularIntensity: 1.0,
-    emissive: new THREE.Color(0x49a1c8),
+    emissive: new THREE.Color(0x72dbfa),
     emissiveIntensity: 0.42,
     envMapIntensity: 1.0,
     flatShading: true,
@@ -422,26 +438,50 @@ function buildOpticDiamondMaterial() {
   material.depthWrite = true;
   material.customProgramCacheKey = () => 'spaceface-optic-prism-cut';
   material.onBeforeCompile = (shader) => {
-    const position = 'varying vec3 vSfPrismLocal;';
+    const position = 'varying vec3 vSfPrismLocal;\nvarying vec2 vSfPrismFacet;';
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + position)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfPrismLocal = position;');
-    // The shared flight shader wraps each insertion in its own material branch.
-    // Apply both veil factors together, before the emissive map multiplies the result.
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfPrismLocal = position;\nvSfPrismFacet = uv;');
+    // Keep the facet polish local to the glass branch of the shared flight shader.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + position)
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
+        // Thin deposits along the growth planes. Barycentric distance is in
+        // screen pixels. The narrow highlights fade as individual faces vanish.
         'vec3 sfP = vSfPrismLocal;',
-        // Each cut face holds its own share of the light, so the stone turns as it tumbles.
         'vec3 sfCut = normalize(cross(dFdx(sfP), dFdy(sfP)) + vec3(1e-7));',
-        'float sfFace = 0.5 + 0.5 * sin(dot(sfCut, vec3(5.1, 3.7, -4.3)));',
-        'float sfBend = sin(sfP.y * 3.1 + sin(sfP.x * 5.3 - sfP.z * 4.1));',
-        'float sfGrowth = fract(dot(sfP, vec3(1.7, 0.9, -1.3)) + sfBend * 0.19);',
-        'float sfVeil = smoothstep(0.42, 0.5, sfGrowth) * (1.0 - smoothstep(0.5, 0.74, sfGrowth))',
-        '  * smoothstep(-0.15, 0.75, sin(sfP.x * 6.1 + sfP.y * 2.3 + sfBend * 1.6));',
-        'diffuseColor.rgb *= mix(vec3(0.34, 0.50, 0.68), vec3(1.06, 1.16, 1.18), sfFace * sfFace) + sfVeil * 0.22;',
-        'totalEmissiveRadiance *= mix(0.10, 1.05, sfFace * sfFace) + sfVeil * 0.42;',
+        'vec3 sfBC = vec3(vSfPrismFacet, 1.0 - vSfPrismFacet.x - vSfPrismFacet.y);',
+        'vec3 sfStep = max(fwidth(sfBC), vec3(.0001));',
+        'vec3 sfToEdge = sfBC / sfStep;',
+        'float sfRidge = 1.0 - smoothstep(.16, 1.17, min(sfToEdge.x, min(sfToEdge.y, sfToEdge.z)));',
+        'sfRidge *= 1.0 - smoothstep(.12, .57, min(sfStep.x, min(sfStep.y, sfStep.z)));',
+        // Different strata flash mint, cobalt or amethyst as they turn.
+        // Constrain the pale glints to the leading cuts, leaving black gaps.
+        'float sfFace = .5 + .5 * sin(dot(sfCut, vec3(8.63, -7.14, 11.5)));',
+        'float sfCrest = max(abs(sfP.x), abs(sfP.x * .5) + abs(sfP.z * .8660254));',
+        'float sfH = abs(sfP.y);',
+        'float sfPlane = sfH + sfCrest * 1.46 + .048 * sfP.z;',
+        'float sfSlope = sfPlane * 6.25 + .17 * sin(sfP.y * 18.6 + sfP.z * 5.2);',
+        'float sfGrowth = abs(fract(sfSlope) - .5);',
+        'float sfVeil = (1. - smoothstep(.017, .10, sfGrowth)) * (1. - smoothstep(.19, .64, fwidth(sfSlope)));',
+        'float sfIris = .5 + .5 * sin(sfP.y * 5.7 + sfP.x * 4.2 + sfP.z * 2.3 + 6. * sfFace);',
+        'vec3 sfMineral = mix(vec3(.025, .06, .16), vec3(.095, .43, .53), sfFace * sfFace);',
+        'sfMineral += vec3(.105, .007, .16) * sfIris + sfVeil * vec3(.045, .087, .121);',
+        'diffuseColor.rgb *= sfMineral;',
+        'float sfShine = sfFace * sfFace * sfFace * sfFace;',
+        'vec3 sfN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)) + vec3(1e-7));',
+        'float sfEdge = 1.0 - abs(dot(normalize(vViewPosition), sfN));',
+        'float sfFrost = sfEdge * sfEdge * (.21 + sfFace * .52) + sfRidge * (.07 + 1.55 * sfShine);',
+        // An angular split through the equator and a pair of hairline echoes.
+        // Cut them into the glass so they discharge with the prism itself.
+        'float sfGap = sfH - .044 - .72 * abs(sfCrest - .55);',
+        'float sfAA = max(.001, fwidth(sfGap));',
+        'float sfFlux = 1.0 - smoothstep(.006, .018 + sfAA, abs(sfGap));',
+        'sfFlux += .39 * (1.0 - smoothstep(.002, .006 + sfAA, abs(sfGap - .056)));',
+        'sfFlux *= (.28 + .72 * sfIris) / (1. + sfAA * 26.);',
+        'vec3 sfLustre = mix(vec3(.23,.65,1.), vec3(.6,.28,1.), sfIris) * (.04 + sfShine * .59 + sfVeil * .3);',
+        'totalEmissiveRadiance *= sfLustre + sfFrost * vec3(2.4, 1.65, 1.14) + sfFlux * vec3(4.2, 4.4, 2.55);',
       ].join('\n'));
   };
   return stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.GLASS);
@@ -593,7 +633,7 @@ export function opticCellDetailMaterial(kind) {
 
 // ── dressing + skin application ─────────────────────────────────────────────
 
-const OPTIC_INCLUSION_COUNT = 5;
+const OPTIC_INCLUSION_COUNT = 3;
 
 function opticInclusionGeometry() {
   return getOpticGeometry('optic:inclusion', buildOpticInclusionGeometry);
@@ -609,16 +649,17 @@ function dressOpticDetails(root, body, entity, kind) {
   const material = opticCellDetailMaterial(kind);
   const details = [];
   if (material && body && typeof body.add === 'function') {
-    const rnd = mulberryLite(hashId(entity && entity.id) ^ 0x9c17);
+    const phase = ((hashId(entity?.id) & 255) / 256) * Math.PI * 2;
     for (let i = 0; i < OPTIC_INCLUSION_COUNT; i++) {
       const shard = new THREE.Mesh(opticInclusionGeometry(), material);
-      // Interior points of the stretched shard — keep clear of the shell so the
-      // inclusions read through the glass, not sticking out of it.
-      const a = rnd() * Math.PI * 2;
-      const rr = 0.15 + rnd() * 0.32;
-      shard.position.set(Math.cos(a) * rr * 0.62, (rnd() - 0.42) * 0.9, Math.sin(a) * rr * 0.62);
-      shard.scale.setScalar(0.35 + rnd() * 0.4); // longer than this breaks the skin at the waist
-      shard.rotation.set(rnd() * Math.PI, rnd() * Math.PI, rnd() * Math.PI);
+      // One bright needle and two shorter spalls. Keep their tips
+      // below the crowns, even where the growth folds inward.
+      const a = phase + i * Math.PI;
+      const offset = i === 0 ? 0 : .211;
+      shard.position.set(Math.cos(a) * offset, (i === 1 ? -.127 : i === 2 ? .167 : 0),
+        Math.sin(a) * offset);
+      shard.scale.setScalar(i === 0 ? 1.42 : .83);
+      shard.rotation.set(0, -a, i === 0 ? .065 : -.19, 'YXZ');
       shard.userData.spacefaceTags = { greeble: true };
       shard.userData.asteroidInstanceDetail = true;
       body.add(shard);

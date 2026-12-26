@@ -10,6 +10,10 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createVisualFactory } from '../src/render/visualFactory.js';
+import { updateEntityViewMotion } from '../src/render/entityViewMotion.js';
+import {
+  createAsteroidInstancePool, disposeAsteroidInstancePool, registerAsteroidBaseLeaf,
+} from '../src/render/instanceLayer/instanceLayer.js';
 import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
 import {
@@ -161,7 +165,7 @@ test('built cells carry the kind stamp; prism bodies dress internal facet inclus
     'two live prisms share the cached physical material');
 });
 
-test('a material flip refreshes the built mesh through the live presentation seam', () => {
+test('a visible prism spends and rekindles in the real instance buckets even with its tumble asleep', t => {
   const factory = createVisualFactory();
   const entity = opticEntity('diamond', 'optic_flip');
   const root = factory.build(entity);
@@ -172,23 +176,37 @@ test('a material flip refreshes the built mesh through the live presentation sea
   // The sim spends the cell: opticMaterial and tint flip on the entity, mesh untouched.
   entity.data.opticMaterial = 'spent';
   entity.data.tint = 0x3a4a58;
-  const tracker = createAsteroidMotionTracker();
-  tracker.updateAsteroidMotion(entity, root, 0.1, 0.016);
+  const scene = new THREE.Scene(), pool = createAsteroidInstancePool(scene);
+  t.after(() => disposeAsteroidInstancePool(pool));
+  scene.add(root);
+  root.userData.livingMachineAwake = false;
+  assert.ok(registerAsteroidBaseLeaf(pool, entity, root));
+  assert.equal(pool.byEntity.get(entity.id).bucket.mesh.material, liveMaterial);
+  const frame = { owner: { state: {}, _asteroidInstancePool: pool }, a11y: {}, simNow: .1, presFrameDt: .016 };
+  updateEntityViewMotion(frame, entity, root, root.userData, 'asteroid', false, false, false);
 
   const spentMaterial = opticCellBodyMaterial('spent');
-  assert.equal(body.material, spentMaterial, 'spent data re-skins the body through updateAsteroidMotion');
+  assert.equal(body.material, spentMaterial);
+  assert.equal(pool.byEntity.get(entity.id).bucket.mesh.material, spentMaterial);
   assert.notEqual(body.material, liveMaterial);
   assert.equal(root.userData[OPTIC_SKIN_USERDATA_KEY], 'spent');
   const deadFacet = opticCellDetailMaterial('spent');
   for (const shard of root.userData[OPTIC_DETAILS_USERDATA_KEY]) {
     assert.equal(shard.material, deadFacet, 'internal facets go dark with the cell');
+    assert.equal(pool.byDetail.get(shard).bucket.mesh.material, deadFacet);
     assert.notEqual(shard.material, liveFacetMaterial);
   }
 
   // Rekindle: the quiet timer restores diamond — the same seam restores the look.
   entity.data.opticMaterial = 'diamond';
   entity.data.tint = 0xe7fbff;
-  tracker.updateAsteroidMotion(entity, root, 0.2, 0.016);
+  frame.simNow = .2;
+  frame.presFrameDt = 0;
+  updateEntityViewMotion(frame, entity, root, root.userData, 'asteroid', false, false, true);
+  assert.equal(pool.byEntity.get(entity.id).bucket.mesh.material, liveMaterial);
+  const restored = pool.byEntity.get(entity.id);
+  updateEntityViewMotion(frame, entity, root, root.userData, 'asteroid', false, false, true);
+  assert.equal(pool.byEntity.get(entity.id), restored, 'no migration or allocation on a steady frame');
   assert.equal(body.material, liveMaterial, 'rekindle restores the live prism skin');
   assert.equal(root.userData[OPTIC_SKIN_USERDATA_KEY], 'diamond');
   for (const shard of root.userData[OPTIC_DETAILS_USERDATA_KEY]) {

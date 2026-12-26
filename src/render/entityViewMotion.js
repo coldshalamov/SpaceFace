@@ -1,7 +1,8 @@
 // Visible-row effects and world-clock motion.
 import { applyStationDockLampFlash } from './shipEffectPools.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
-import { submitAsteroidPose } from './instanceLayer/instanceLayer.js';
+import { registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity, submitAsteroidPose } from './instanceLayer/instanceLayer.js';
+import { syncOpticCellSkin } from './opticCellPresentation.js';
 import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
 import { noteRenderEntityOwnerSignal } from './renderEntityFrame.js';
 import { isAnimatedDamageState } from './ships/shipDamage.js';
@@ -57,7 +58,6 @@ function move(frame, entity, mesh, typeName, isCraft, machineAwake) {
     const pose = globalProjectileMotion.updateProjectileMotion(entity, mesh, simTime, frameDt, a11y);
     if (pose) applyLocalMotionPose(mesh, pose);
   } else if (typeName === 'asteroid' && machineAwake) {
-    a11y.instancePool = owner._asteroidInstancePool;
     const pose = globalAsteroidMotion.updateAsteroidMotion(entity, mesh, simTime, frameDt, a11y);
     if (pose) submitAsteroidPose(owner._asteroidInstancePool, pose.body, pose);
   } else if (typeName === 'pickup') {
@@ -100,6 +100,16 @@ export function updateEntityViewMotion(frame, entity, mesh, userData, typeName, 
   if (entity) {
     const isCraft = typeName === 'ship' || typeName === 'drone' || typeName === 'freighter';
     const detailed = runClosures && !farSpeck;
+    // Charge changes the next shot. A visible prism must spend and
+    // rekindle even when distance or a held picture stops its tumble.
+    if (userData.sfOpticSkin && syncOpticCellSkin(entity, mesh, a11y.reducedFlash ? 0 : simNow)) {
+      const pool = owner._asteroidInstancePool;
+      // The glass and its inclusions change shared material buckets together.
+      if (pool && !pool.disposed) {
+        releaseAsteroidInstancesForEntity(pool, entity.id, mesh);
+        registerAsteroidBaseLeaf(pool, entity, mesh);
+      }
+    }
     if (detailed && userData.updateRuntimeState) userData.updateRuntimeState(entity, simNow);
     if (typeName === 'ship' || owner._nemesisHullPresentations?.size) {
       owner._syncNemesisHullPresentation?.(entity, mesh);
