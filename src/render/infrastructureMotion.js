@@ -675,10 +675,11 @@ export function createInfrastructureMotionTracker() {
       }
     }
 
-    // A cold arrival retains the hidden stand-in as its first child.
-    // Animate the mounted hull, just as on a cache hit. A parked entity
-    // can have a precomputed local matrix and never update it on its own.
-    const body = mesh.userData?.hull || mesh.children?.[0] || mesh;
+    // On a cold transfer the first child is the hidden stand-in. Move the
+    // hull only after it is mounted. While an old fitting is detached, the
+    // visible wrapper still owns drift. A parked body can have a fixed matrix.
+    const hull = mesh.userData?.hull;
+    const body = hull && (hull.parent === mesh || mesh.children?.includes(hull)) ? hull : mesh.children?.[0] || mesh;
     if (entity.data?.rescueRole === 'derelict' && body !== mesh && !boundHulk && !free) {
       const phase = reducedMotion ? 0 : simTime;
       const weight = rec.driftShare;
