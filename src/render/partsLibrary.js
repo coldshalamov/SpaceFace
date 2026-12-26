@@ -64,6 +64,8 @@ import { isBorrowedVoiceRing, isBorrowedVoiceRecorder } from '../data/borrowedVo
 import { isPalletJackEntity, PALLET_JACK_RADIUS } from '../data/palletJackBody.js';
 import { isMothlightTender, isMothlightLamp, MOTHLIGHT_RADIUS } from '../data/mothlightBody.js';
 import { recordCeresWorkfleetAuthoredSource, recordLatchAuthoredSource } from '../core/machineryPresentation.js';
+import { disposeDetachedObject, disposeDetachedObjectSteps } from './disposeSubtree.js';
+export { disposeDetachedObject, disposeDetachedObjectSteps };
 import { dedupWarn, noteLaneFault } from '../core/warnDedup.js';
 import { createDrawableResidencyCheck, rootTextureFault } from './residencyManager.js';
 import { installCeresCradleLayoutGuard, installCeresCradleLayoutGuardSteps } from './ceresCradleLayoutVisuals.js';
@@ -3219,7 +3221,7 @@ let authoredDisposeLedgerSkips = 0;
 // dispose slice first, then clears the children links â€” clearing first would
 // leave the orphaned subtree unvisited and leak its owner-local GPU records.
 function* detachedFallbackTeardownThenClearSteps(root, state = null) {
-  yield* disposeDetachedPlaceFallbackSteps(root, state);
+  yield* disposeDetachedObjectSteps(root, state, { place: true });
   try { root.clear(); } catch (_) { /* best effort â€” drain continues */ }
 }
 
@@ -3237,7 +3239,7 @@ function disposeDetachedAuthoredCargoCapsule(root, state = null) {
   // retire â€” paced on the shared queue so an abandon inside a presented beat no longer pays
   // the whole traverse+dispose atomically.
   if (queuePacedDetachedTeardown(root, detachedFallbackTeardownThenClearSteps(root, state))) return;
-  disposeDetachedPlaceFallback(root, state);
+  disposeDetachedObject(root, state, { place: true });
   root.clear();
 }
 
@@ -3920,7 +3922,7 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
   if (staleAuthoredRunVerdict(boundary, options)) {
     try { authored.root.userData?.ceresCradleLayoutGuard?.dispose(); } catch { /* best-effort */ }
     if (!queuePacedDetachedTeardown(authored.root, detachedFallbackTeardownThenClearSteps(authored.root, options.state))) {
-      disposeDetachedPlaceFallback(authored.root, options.state);
+      disposeDetachedObject(authored.root, options.state, { place: true });
       authored.root.clear();
     }
     releaseBoundaryResidency(renderer, boundary, 'place-build-stale', options.admissionEpoch);
@@ -4319,7 +4321,7 @@ export async function commitAuthoredPlaceBoundary(
   } finally {
     commitLegStarted = monotonicNow();
     try {
-      const disposeIter = disposeDetachedPlaceFallbackSteps(fallbackRoot, options.state);
+      const disposeIter = disposeDetachedObjectSteps(fallbackRoot, options.state, { place: true });
 
       for (;;) {
         // Consult the wallet before minting the next slice â€” K concurrent
@@ -13680,7 +13682,7 @@ async function driveAuthoredBuildStepsAsync(steps, buildTrace, entity, ownerBoun
           try {
             const partialState = options.state || (options.renderer && options.renderer.state) || null;
             if (!queuePacedDetachedTeardown(partial, detachedFallbackTeardownThenClearSteps(partial, partialState))) {
-              disposeDetachedPlaceFallback(partial, partialState);
+              disposeDetachedObject(partial, partialState, { place: true });
               partial.clear();
             }
           } catch { /* partial-root disposal is best-effort */ }
@@ -19193,150 +19195,6 @@ function firstRenderable(root) {
   return find(root) || any;
 }
 
-export function disposeDetachedObject(root, state = null) {
-  const steps = disposeDetachedObjectSteps(root, state);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
-}
-
-// Canonical paced teardown; the synchronous compatibility API above fully drains
-// this generator. DFS order is pre-order, root first, and shared-asset guards remain
-// identical when a deferred commit suspends while owning the detached subtree.
-export function* disposeDetachedObjectSteps(root, state = null) {
-  try { root?.userData?.releaseAuthoredAssetResidency?.('detached-root-disposed'); } catch { /* continue teardown */ }
-  // Root hooks are fenced individually â€” a throwing hook must not veto the
-  // subtree teardown (a retry mint would re-throw at the same hook and leak the
-  // whole tree).
-  const releaseStandIn = root && root.userData && root.userData.admissionStandInRelease;
-  if (typeof releaseStandIn === 'function') {
-    try { releaseStandIn(); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.standInRelease');
-      dedupWarn('teardown:standInRelease', '[partsLibrary] admission stand-in release failed', error);
-    }
-  }
-  const disposePresentation = root && root.userData && root.userData.disposeWorldSitePresentation;
-  if (typeof disposePresentation === 'function') {
-    try { disposePresentation(); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.sitePresentation');
-      dedupWarn('teardown:sitePresentation', '[partsLibrary] site presentation dispose failed', error);
-    }
-  }
-  const detachMotion = root && root.userData && root.userData.detachAuthoredMotion;
-  if (typeof detachMotion === 'function') {
-    try { detachMotion(state); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.authoredMotion');
-      dedupWarn('teardown:authoredMotion', '[partsLibrary] authored-motion detach failed', error);
-    }
-  }
-  const stack = [root];
-  let visited = 0;
-  while (stack.length) {
-    const object = stack.pop();
-    if (!object) continue;
-    if ((++visited % 128) === 0) yield;
-    object.castShadow = false;
-    try {
-      releaseStaticBatchGeometryForObject(object);
-      if (object.geometry && typeof object.geometry.dispose === 'function'
-        && !(object.geometry.userData && object.geometry.userData.spacefaceSharedAsset)) {
-        object.geometry.dispose();
-      }
-      const materials = object.material ? (Array.isArray(object.material) ? object.material : [object.material]) : [];
-      for (const material of materials) {
-        if (material && material.userData && material.userData.spacefaceSharedAsset) continue;
-        if (material && typeof material.dispose === 'function') material.dispose();
-      }
-    } catch { /* best-effort â€” a bad node can't veto the rest of the walk */ }
-    const children = object.children || [];
-    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-  }
-}
-
-function disposeDetachedPlaceFallback(root, state = null) {
-  const steps = disposeDetachedPlaceFallbackSteps(root, state);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
-}
-
-// Canonical paced fallback teardown; the synchronous compatibility API above
-// fully drains this generator. Dedup sets remain in generator scope so a suspended
-// walk keeps them across collection and disposal phases.
-function* disposeDetachedPlaceFallbackSteps(root, state = null) {
-  const releaseStandIn = root && root.userData && root.userData.admissionStandInRelease;
-  if (typeof releaseStandIn === 'function') {
-    try { releaseStandIn(); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.standInRelease');
-      dedupWarn('teardown:standInRelease', '[partsLibrary] admission stand-in release failed', error);
-    }
-  }
-  try { root?.userData?.ceresCradleLayoutGuard?.dispose(); }
-  catch (error) {
-    noteLaneFault(state, 'teardown.cradleGuard');
-    dedupWarn('teardown:cradleGuard', '[partsLibrary] cradle layout guard dispose failed', error);
-  }
-  const disposePresentation = root && root.userData && root.userData.disposeWorldSitePresentation;
-  if (typeof disposePresentation === 'function') {
-    try { disposePresentation(); }
-    catch (error) {
-      noteLaneFault(state, 'teardown.sitePresentation');
-      dedupWarn('teardown:sitePresentation', '[partsLibrary] site presentation dispose failed', error);
-    }
-  }
-  try { root?.userData?.detachAuthoredMotion?.(state); }
-  catch (error) {
-    noteLaneFault(state, 'teardown.authoredMotion');
-    dedupWarn('teardown:authoredMotion', '[partsLibrary] authored-motion detach failed', error);
-  }
-  const geometries = new Set();
-  const materials = new Set();
-  const instances = new Set();
-  const stack = [root];
-  let visited = 0;
-  while (stack.length) {
-    const object = stack.pop();
-    if (!object) continue;
-    if ((++visited % 128) === 0) yield;
-    object.castShadow = false;
-    releaseStaticBatchGeometryForObject(object);
-    const instance = object.userData?.renderPackageInstance;
-    if (instance && typeof instance.dispose === 'function') instances.add(instance);
-    if (object.geometry) geometries.add(object.geometry);
-    const list = object.material ? (Array.isArray(object.material) ? object.material : [object.material]) : [];
-    for (const material of list) if (material) materials.add(material);
-    const kids = object.children || [];
-    for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
-  }
-  let disposed = 0;
-  for (const geometry of geometries) {
-    if ((++disposed % 128) === 0) yield;
-    if (geometry.userData?.spacefaceSharedFallback || geometry.userData?.spacefaceSharedAsset) continue;
-    if (typeof geometry.dispose === 'function') {
-      try { geometry.dispose(); } catch { /* per-node dispose â€” teardown continues */ }
-    }
-  }
-  for (const material of materials) {
-    if ((++disposed % 128) === 0) yield;
-    if (material.userData && material.userData.spacefaceSharedAsset) continue;
-    if (typeof material.dispose === 'function') {
-      try { material.dispose(); } catch { /* per-node dispose â€” teardown continues */ }
-    }
-  }
-  // A package owns its lease and may sever its whole tree on release. The resource journal
-  // and shadow membership must be complete before that destructive callback can run.
-  for (const instance of instances) {
-    if ((++disposed % 128) === 0) yield;
-    try { instance.dispose('detached-place-disposed'); } catch { /* other leases still retire */ }
-  }
-}
-
-
-/** Test seams: the two ways an authored primitive's material resolves (shared cache / ship-local clone). */
 export function sharedMaterialForProbe(base, tags, palette) {
   return sharedMaterialFor(base, tags, palette);
 }

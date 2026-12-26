@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { createArenaStageSet } from '../src/render/arenaSets/arenaStageSet.js';
-import { disposeSubtree } from '../src/render/disposeSubtree.js';
+import { disposeSubtree, disposeDetachedObject, disposeCharacterVisual } from '../src/render/disposeSubtree.js';
 import { getAssetResidency } from '../src/render/residencyManager.js';
+import { disposeObjectNode } from '../src/render/renderer.js';
 
 const isShared = (r) => !!(r && r.userData && r.userData.spacefaceSharedAsset);
 const isSharedObject = (o) => !!o?.userData && ['spacefaceSharedAsset', 'sharedContactShadow',
@@ -174,7 +175,8 @@ test('leaving an arena stage five times frees every non-shared resource each rou
   for (let cycle = 0; cycle < 5; cycle++) {
     const scene = new THREE.Scene();
     const childrenAtStart = scene.children.length;
-    const set = createArenaStageSet(scene, 'ceres_belt', {
+    const set = createArenaStageSet(scene, 'lagrange_crucible', {
+      spaceRun: false, // the practice deck still owns these resources
       renderer,
       loadPart: async () => freshPropRecord(),
       loadDeckTexture: async () => new THREE.Texture(),
@@ -194,4 +196,42 @@ test('leaving an arena stage five times frees every non-shared resource each rou
     assert.equal(residency.canonicalDiagnostics().ownerCount, ownerBaseline,
       `cycle ${cycle}: residency owners back to baseline`);
   }
+});
+
+test('detached packages return their lease after the last shared leaf and spare borrowed resources', () => {
+  const calls = [];
+  const root = new THREE.Group();
+  const owned = { dispose() { calls.push('material'); } };
+  const borrowed = { userData: { spacefaceSharedAsset: true }, dispose() { calls.push('borrowed'); } };
+  const geometry = { dispose() { calls.push('geometry'); throw new Error('driver'); } };
+  const lease = { dispose() { calls.push('lease'); root.clear(); } };
+  for (let i = 0; i < 2; i++) {
+    const child = new THREE.Object3D();
+    child.userData.renderPackageInstance = lease;
+    child.geometry = geometry;
+    child.material = [borrowed, owned];
+    root.add(child);
+  }
+  disposeDetachedObject(root, null, { place: true });
+  assert.deepEqual(calls, ['geometry', 'material', 'lease']);
+  assert.equal(root.children.length, 0);
+});
+
+test('a character drops its own skins once without freeing a borrowed texture or shared geometry', () => {
+  const calls = [];
+  const root = new THREE.Group();
+  new THREE.Group().add(root);
+  root.userData.disposeSkins = () => calls.push('skin');
+  const texture = { isTexture: true, dispose() { calls.push('borrowed'); } };
+  const material = { map: texture, dispose() { calls.push('material'); } };
+  root.geometry = { userData: { spacefaceSharedAsset: true }, dispose() { calls.push('shared'); } };
+  root.material = [material, material];
+  const live = new THREE.Group();
+  live.userData.disposeSkins = () => calls.push('live skin');
+  disposeObjectNode(live);
+  disposeObjectNode(live);
+  disposeCharacterVisual(root, 'rubricDisposed');
+  disposeCharacterVisual(root, 'rubricDisposed');
+  assert.deepEqual(calls, ['live skin', 'skin', 'material']);
+  assert.ok(!root.parent);
 });
