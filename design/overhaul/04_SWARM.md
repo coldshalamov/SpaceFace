@@ -21,7 +21,7 @@ A first win should take several tries (doc 10 §5.8). A good run lasts 20–25 m
 
 | When | What the player sees and does | Notes |
 |---|---|---|
-| Title → SWARM → **Launch** | New pilot gets the Foundry, a ready tug and one clear Launch action. Returning pilots can change the fit. | §7 |
+| Title → SWARM → **Launch** | New pilots get the Foundry and a ready tug. Launch has focus and **Choose ship & gun** is already available. | §7 |
 | Round one | One loose crate and the warning from the gate. Three Wasps approach first. Seven join later. | [Opening](../bible/areas/opening.md) |
 | First throw | The pilot chooses when to swing, fire or release. Leave room for a second try in either direction. | Never turn an early hit into a spawn deadline. |
 | Every kill | Scrap pops out as physical chips you fly through; XP ticks the bar. Kills by the room pay 2.5× both. | Chips exist (PERF-HOT-03); make them readable (they are 5–8 px today). |
@@ -148,7 +148,7 @@ Helios traffic 16 k u away (`02` B18). Whack-a-mole gating (SWARM-LEAK-01, FIX-0
 
 ## 7. The front door
 
-- **New pilot.** Title → Swarm → Launch. One picture, the ready ship and the controls the pilot will need. Keep room, difficulty, hull and equipment choices available on later runs. Preserve the fit a returning pilot chose.
+- **New pilot.** Title → Swarm → Launch. Offer **Choose ship & gun** beside the quick start. Put the fitted model on the turntable and keep its gun on the same mount in flight. The first visit needs no room or difficulty decision. Remember a pilot’s chosen fit for each hull.
 
 - **Gone from the front:** the match-setup page's four modes, four purses, nine arenas, zone, weekly
   challenges and "seed, perks, hangar & records" (`02` A5). Gauntlet, Foundry Block, Daily, Practice

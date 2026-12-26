@@ -566,6 +566,16 @@ engine or propagating shock front may have a luminous circumference of its own. 
 untargeted traffic free of persistent halos. The [art direction](../bible/areas/art-direction.md)
 records the production choices. Colours for hypothetical future teammates remain open.
 
+**Owner, same brief.** Ships should “feel different and be different sizes” with “distinctive guns
+defaulted but swappable on the ships”. Horror belongs to particular hulls and places. A salvager can
+wear dried blood, a prison coach can have a grin on its plough, and a working port can still feel safe.
+The lighting should stand up to close exploration and the game has to run on the owner's laptop.
+
+**Production choices.** Keep one-press launch and let pilots choose their ship and gun on the first
+Swarm visit. Preserve player fittings across upgrades. Use the same flight models for hangar pictures.
+In a pressurised bay let light break across steel, glass and dust. Keep clear vacuum transparent.
+Give the quiet period after an impact as much attention as its first bright frame.
+
 ## Owner ruling 12-07: selection is a circle under the unit (exception to "no rings")
 
 **Amended 2026-12-26.** See [flight art](#flight-art-2026-12-26-utc) above for the new scope of rings.

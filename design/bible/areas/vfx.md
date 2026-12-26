@@ -22,7 +22,7 @@ See [Flight, December 26](art-direction.md#flight-december-26) for how the comba
 
 **Check.** One still at 160 and one at 300. The line is there and you looked at the ball.
 
-**Now.** Partly — the thin line is live at about 4 pixels (383b8ea8c9).
+**Now.** The taut line, closing talons and short release wake share the target’s presented position. Compare the line with the body at full extension and as the pilot reverses.
 
 **Picture.** Yes: P1
 
@@ -46,7 +46,7 @@ See [Flight, December 26](art-direction.md#flight-december-26) for how the comba
 
 **Check.** Freeze the busiest second of round 9 and find yourself in half a second.
 
-**Now.** Not built — nothing owns loudness; no row yet. It belongs in the one particle system of VFX-06 (PR #1364).
+**Now.** [The effects budget](../../../src/render/vfx/vfxBudget.js) limits projected cover, preserves danger cues and caps pools on integrated graphics. Treat the timing above as a playtest target.
 
 **Picture.** Yes: P1
 
@@ -64,15 +64,13 @@ See [Flight, December 26](art-direction.md#flight-december-26) for how the comba
 
 ### VFX-06 How are effects built?
 
-**Decision.** One particle system that runs on the graphics card, one trail system, one decal system, one debris pool, about twelve shared effect materials. A new effect is a row of data. PR #1364 has the right design and now conflicts with master: port its approach, look at it in a real fight, land it, and delete the five older engines in the same change. Split `src/render/vfx.js` after that, not before.
+**Decision.** Give each hit one origin, one direction and one owner for the expanding front. Use the simulation’s radius for a wave that pushes bodies. Reuse the flight pools for the brief flash, the material spray and fading fragments.
 
-**Why.** Five engines cost five times and never agree on how loud to be.
+**Why.** Two unrelated flashes at a delayed ship position turn a good hit into a miss. Extra translucent layers hide the next threat.
 
-**Check.** Count the systems that own particles. One.
+**Check.** Inspect the first hit in a fresh run. Its ignition should already be present. Follow one full swing through release, check that the wake leaves with the load and let the room go dark again. Include reduced motion and reduced flash.
 
-**Now.** Not built — PR #1364 is open. Row STRUCT-SPLIT-VFX open.
-
-**Picture.** No
+**Now.** [Explosion presentation](../../../src/render/vfx/explosionPresentationVfx.js) shares the sweep with the moving front. [Rupture](../../../src/render/combat/flipbookSprites.js) reads four details from the [single source plate](../../../art/masters/fx/rupture.jpg). Keep the edge padding and separate charge from fuel when replacing the plate. [Massline](../../../src/render/vfx/masslineReleaseMatter.js) carries the visible grip and departure.
 
 ### VFX-07 How are fire, smoke and gas done?
 
@@ -82,6 +80,6 @@ See [Flight, December 26](art-direction.md#flight-december-26) for how the comba
 
 **Check.** Fire behind a red shot: the shot wins.
 
-**Now.** Partly — volume motion data is live in `src/render/combat/gas/`.
+**Now.** Human ignition has a hot core and rolling material. The energy front carries electric threads. Reserve smoke for what is actually burning and keep pressure visible over a dark deck and open vacuum.
 
 **Picture.** No

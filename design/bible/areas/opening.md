@@ -4,25 +4,25 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 ### OPEN-01 What is on screen before flying?
 
-**Decision.** One picture, one line ("Thirty rounds. One Rope. No refunds.") and Launch. Ship, room, terms and bets arrive on later runs. The loading card shows three keys: fly, shoot, Rope. No name entry, no difficulty question. One small line says where the calm settings are.
+**Decision.** The ready ship fills the hangar. **Launch Round 1** has focus. **Choose ship & gun** is available from the first visit. A pilot can fly the Hitch immediately or swap to the Shiv or Mule and see the fitted weapon change. Save rooms, terms and bets for later runs. Keep the loading card to flying, firing and using the Rope.
 
-**Why.** Nobody can choose a build in a game they have not touched.
+**Why.** A new pilot can tell a plough from a racing wing before learning a single stat. Choosing can wait until the second run.
 
-**Check.** Two presses from the title to flying.
+**Check.** Launch in two presses. From a fresh profile, also try picking the Mule, swapping guns, returning to the hangar and launching that exact fit.
 
-**Now.** Partly — the picture door landed (row PLAY-FIRST-DOOR, 5cbb7c7819). Row FX-LOADING-THREE-KEYS is open.
+**Now.** Quick launch and optional fitting share the first screen.
 
 **Picture.** No
 
 ### OPEN-02 What is in the first frame?
 
-**Decision.** Hard cut at camera height 160, ship at (0, 260). One 10 t crate at (−95, 248), which is on the right of the picture, on the pack's way in. The gate is out of view at x −280, so do not promise a visible door: its furnace light falls as a moving bar across the crate, and its grind is heard from the right.
+**Decision.** Open above the hearth, looking through the ship toward the press. The gate stands on the right. See the first ammunition between them. A thin blue pulse leaves your hull as the targeting computer wakes. Keep the pilot in control from frame one. Descend on the same bearing into the fight, putting the 10 t crate on the right between ship and gate. Steering or firing brings the camera home sooner. Skip the move for reduced motion, chase flight and a pilot's chosen zoom.
 
-**Why.** One pale ship, one loose thing, one warning. That is the whole game before a word.
+**Why.** See how big the room is and where trouble will come from. When the gate leaves the frame its light and grind keep the warning on the right.
 
-**Check.** Freeze at one second. A stranger points at the ship, its nose and the thing to grab.
+**Check.** On a fresh overhead launch the gatehouse, press throat, several loose stones and the hearth rim fit between the instruments. Hold forward immediately, then try waiting. Both arrive close enough to point at the ship's nose and the thing to grab. The first shot, steering and pointer work during the move.
 
-**Now.** Not built — rows SIM-SPILL-CRATE and PLAY-FIRST-FRAME-CLOSE open. The crate's model landed (FX-SPILL-CRATE-LOOK).
+**Now.** Live in the Foundry. The arrival framing supersedes the hard cut in PLAY-FIRST-FRAME-CLOSE. Keep its close combat distance.
 
 **Picture.** Yes: P8
 

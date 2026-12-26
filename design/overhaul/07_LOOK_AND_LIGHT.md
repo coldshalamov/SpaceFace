@@ -3,11 +3,39 @@
 **Current flight direction.** Start with the [December 26 art direction](../bible/areas/art-direction.md)
 and [effects](../bible/areas/vfx.md). Use the techniques below where they serve the shot.
 
-**Director, 2026-11-18.** `design/program/finish/bible/LOOK.md` (2026-11-06) already prescribes the
-right pipeline — AgX or Khronos Neutral tone mapping, an energy-conserving mip-chain bloom at a low mix,
-HDR emissive sources, light that lands, a value hierarchy, rim light on every body. It stands. This
-page adds what it missed, which is why the game still looks cheap at 301d3fb074: **light needs surfaces
-to land on, haze needs matter to exist in, and effects need force underneath them.**
+### Derelict lighting in flight
+
+A work lamp has a fixture, a surface it hits and something between them that can block it.
+In Cryo, the failing tube dims and its reflection leaves the floor. Move under a working one
+and your ship interrupts the light on the deck and in the dust. Sweep your headlights over the
+living breach. Its pupils close first and a pulse follows through the fronds. The broken shell on
+the opposite side stays dead. In Ceres, repair the emergency relay clock. The red evacuation
+strips go into standby, a white beat runs around the blue clock and the far hangar lights up.
+Daylight falls through the break in the ship. Keep these cues clear with haze turned off.
+
+Set the emitting positions and circuits in [wreckLightLayout](../../src/render/nocturne/wreckLightLayout.js).
+When the roof, deck or lamps move, rebuild the affected room with
+`node tools/art/bake-wreck-light.mjs infirmary` or `node tools/art/bake-wreck-light.mjs vigilant`.
+The bake traces against the hull. The scene samples white, failing green, alarm red and daylight
+separately. The bow lamp uses the same optics on a hull and in the intervening air. Its optional
+depth map refreshes at the chosen quality. With the map off, nearby obstructions can still
+interrupt the shaft in the existing depth buffer. The baked shadows and the hull shadow under
+the tubes also survive. Keep the overhead lane open and clear of foreground fog. Check a turn from both ends of the passage.
+
+### Keeping the detail
+
+The camera, pointer and HUD share the viewport. The world can use a smaller render target.
+Fresh desktop profiles start at 900p on a capable integrated GPU and 1080p on High.
+Respect saved resolutions. In a hot scene compare cost at the same camera pose before cutting
+resolution. If the bottleneck is submission, reducing the pixel count can just lose detail.
+
+Keep the centre sample of thin highlights. Resolve silhouettes along their tangent before
+reconstruction. Reserve the broad glow for the energy that spills onto nearby surfaces.
+For the harbour, bake the breaks in the metal, the rolled edges and the paint response
+with `node tools/art/bake-breakwater-skin.mjs`, then run `node scripts/encode-world-ktx2.mjs`.
+When changing the market, tally wheel or key direction, rerun `node tools/art/bake-harbour-light.mjs`.
+The depth image follows the station's approach bearing. Clearances in the service bays and
+warm light from the windows are stored separately, so a headlight still reaches into shade.
 
 ## 1. The three references, in words
 

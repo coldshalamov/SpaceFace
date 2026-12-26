@@ -8,9 +8,11 @@ The exuberance belongs to the moment of release. When the light dies the damage 
 
 | Place | First impression | What to look for on the move |
 |---|---|---|
-| Helios | A freight shift beneath a broken orbital ring | Cool pools cross the moving freight cars. A low amber sun slips behind the station on a bank. The ring dwarfs the harbour. |
+| Helios | A freight shift beneath a broken orbital ring | Cold work lamps pass over freight cars. Bank past the amber sun and the fractured rail. The other bearings reveal the eclipse, the ribs of the old port and the unlit shipyard. |
+| Ceres | A shift that never ended | Pass the dead engines of VIGIL 09 and follow the red evacuation bars. A white beat circles the nine-hour clock after repair. Someone kept the warning sign clean until the very last minute. |
+| Ashfall Reach | A scarred, brittle shell very close to the ship | Angle the exposed seams past the light. Keep the dark side readable in the brief interval between shots. |
 | Foundry | Hot work in a vast cold hall | Look under the grates for the moving heat. Steel catches a travelling reflection. The safety stencil and an irreverent sprayed face can share a crate. |
-| Cryo | A shipping lane frozen over a convoy | A slow violet pulse travels the torn keels. In the split cathedral, a failing lamp reveals a cracked treatment pod and a stained drain. In chase, fly under its ribs. Overhead, read the clear passage between them. |
+| Cryo | A shipping lane frozen over a convoy | A slow violet pulse travels the torn keels. Approach the split treatment bay in chase. A cold strip fades over a stained drain. Illuminate the growth to see its pupils contract. The other wound holds the empty shell. Overhead, leave the passage open. |
 | Sedna | A signal answering from inside a silhouette too large to read | An electric point marks the heart of a broken, thorned arc. Let the rest disappear into gas. Leave room to fly out of its shadow. |
 
 Use the two cameras to tell different parts of the same story. Chase belongs to the pilot.
@@ -27,9 +29,32 @@ stain where a crew could have been. Leave the next bay silent. In a working yard
 a ridiculous instruction on dangerous equipment or a passing shift can land the joke. Save
 the iridescence and impossible symmetries for contact with the alien.
 
-Judge the actual player view while accelerating, turning, locking, throwing and returning to
-quiet. The same object should make sense from the roof and from a few metres behind the bell.
-Check a reduced-motion or reduced-flash view before relying on a bright transient to tell the story.
+### The silhouette is a promise
+
+| Hull | Before moving | Once underway |
+|---|---|---|
+| Hitch | A patched turquoise tug with a working winch and a pulse gun | Give the pilot room to swing. Keep the winch visible against the flare. |
+| Shiv | A numbered, swept racing wing and two rotary guns | It picks up speed immediately and can turn away from its own tracer. |
+| Mule | A prison transport behind seven armoured teeth and a concussion gun | The first second should feel heavy. Give it a lane, build speed, then hit with the blade. |
+| Saucer | A pressure field cinched around a disc | The field answers changes in direction. Keep hot exhaust on combustion and plasma drives. |
+| Drifter, Ironback, Hawser | A coffin and a bloody palm, the crusher’s accident counter, a harbour spool | Recognise each from the rear as well as the side. Keep the grime local to the job. |
+
+Match gun geometry, firing position and the loaded fit. A fresh hull can come with an issued gun.
+An existing owner keeps the weapons they selected. For new plating place the scars where the
+crew would climb, drag or weld. The joke is funnier when the machine looks dangerous.
+
+### Judge the moving picture
+
+Accelerate, turn, lock, throw and watch the room go quiet again. The same object should make
+sense from above and from a few metres behind the bell. Check a reduced-motion or reduced-flash
+view before relying on a bright transient to tell the story.
+
+Use the full display raster to judge the finish. On a 1080p laptop, compare a native view
+with the same 900p flight camera. At 720p a thruster still has a dark centre, a rib still casts
+its own shadow and the two loose strands still separate from the rope. Watch the ship turn
+to see if rivets or deck grilles sparkle. When a detail is soft, check the source, its mapped
+size, the scene target and what the edge filter sampled. A small preview can hide all four.
+Use one crop at actual size per change. Keep the camera fixed for comparisons.
 See [effects](vfx.md) and the [source and material guide](../../../docs/visual-assets/LOOK.md).
 
 ### ART-01 What is the style?
@@ -40,7 +65,7 @@ See [effects](vfx.md) and the [source and material guide](../../../docs/visual-a
 
 **Check.** Cover the logo. A stranger still says which game.
 
-**Now.** Partly — the painted rooms and posters follow it (bd4a0cddc6). Rooms in flight are part-way.
+**Now.** The first hangar photographs the flying hull and the fitted guns. The opening rooms use the same steel, light and working hardware in both cameras.
 
 **Picture.** Yes: P8
 
@@ -70,13 +95,13 @@ See [effects](vfx.md) and the [source and material guide](../../../docs/visual-a
 
 ### ART-04 Shadows?
 
-**Decision.** A soft contact shadow under every body, on every preset. One real shadow from the room's key light, cast by ships and the ball only, on Balanced and above, if the frame stays inside budget. If it does not fit, contact shadows alone.
+**Decision.** A passing hull should cross from daylight into shadow and pick up light from the work below. Keep the floor contact under ships and thrown bodies. Trace fixed lights through static architecture offline. Live shadows follow the appropriate key or bow lamp within the device budget.
 
 **Why.** The ball's shadow sweeping over a pack is worth paying for. Half a shadow is not.
 
 **Check.** Ships sit on the deck instead of floating over it.
 
-**Now.** Partly — contact shadows are live, `shadows` is off in `src/core/defaultSettings.js`.
+**Now.** Cryo and Ceres have local light volumes. The optional moving projector shares its depth image with the haze. See [how to light a wreck](../../overhaul/07_LOOK_AND_LIGHT.md#derelict-lighting-in-flight).
 
 **Picture.** Yes: P1
 
