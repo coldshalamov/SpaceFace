@@ -1992,7 +1992,7 @@
     "file": "ship_hawser.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 217380,
+    "bytes": 281220,
     "hullSize": [
      37.837,
      11.253,
@@ -2001,78 +2001,78 @@
     "longAxis": 0,
     "marks": {
      "SOCKET_Camera_Focus": [
-      0.4681,
-      0.4296,
+      0.4702,
+      0.4741,
       120.825
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5248,
-      0.5638,
+      0.5232,
+      0.5994,
       124.582
      ],
      "SOCKET_Engine_Main": [
-      0.8321,
-      0.2237,
+      0.81,
+      0.2819,
       136.435
      ],
      "SOCKET_Mining_Front": [
-      0.1526,
-      0.7008,
+      0.1757,
+      0.7273,
       110.613
      ],
      "SOCKET_RCS_Port": [
-      0.5957,
-      0.4293,
+      0.5893,
+      0.4739,
       120.837
      ],
      "SOCKET_RCS_Starboard": [
-      0.4562,
-      0.3378,
+      0.4591,
+      0.3885,
       124.924
      ],
      "SOCKET_Tether_Massline": [
-      0.7989,
-      0.1582,
+      0.7791,
+      0.2208,
       133.915
      ],
      "SOCKET_Trail_Main": [
-      0.8401,
-      0.2168,
+      0.8174,
+      0.2755,
       136.797
      ],
      "SOCKET_Trail_Port": [
-      0.8683,
-      0.233,
+      0.8438,
+      0.2906,
       135.945
      ],
      "SOCKET_Trail_Starboard": [
-      0.8122,
-      0.2008,
+      0.7914,
+      0.2606,
       137.649
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5248,
-      0.1968,
+      0.5232,
+      0.2568,
       121.179
      ],
      "SOCKET_Weapon_Front": [
-      0.149,
-      0.693,
+      0.1724,
+      0.72,
       110.425
      ],
      "SOCKET_Retro_Port": [
-      0.4439,
-      0.7058,
+      0.4477,
+      0.732,
       115.265
      ],
      "SOCKET_Retro_Starboard": [
-      0.2675,
-      0.574,
+      0.283,
+      0.6089,
       120.433
      ],
      "SOCKET_FittedGun_0": [
-      0.149,
-      0.693,
+      0.1724,
+      0.72,
       110.425
      ]
     }
@@ -2081,7 +2081,7 @@
     "file": "ship_hawser.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 79270,
+    "bytes": 127728,
     "hullSize": [
      37.837,
      11.253,
@@ -2170,7 +2170,7 @@
     "file": "ship_hawser.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 50588,
+    "bytes": 68812,
     "hullSize": [
      37.837,
      11.253,
