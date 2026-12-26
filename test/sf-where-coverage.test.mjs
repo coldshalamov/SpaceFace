@@ -2,8 +2,8 @@
 // object members, subscriptions made through a file's own helper, and the modes a system runs in.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scanEvents } from '../scripts/build-code-index.mjs';
-import { locate, memberLines } from '../scripts/lib/locate.mjs';
+import { pageToWorker, scanEvents } from '../scripts/build-code-index.mjs';
+import { locate, memberLines, summarizeLocation } from '../scripts/lib/locate.mjs';
 
 test('where finds class and object members, not calls that take a callback', async () => {
   const source = [
@@ -60,6 +60,75 @@ test("a file's own subscription helper counts as listening; a look-alike does no
     'const say = (name) => bus.emit(name);',
     "say('not:heard');",
   ]), []);
+});
+
+test('event lookup follows the local lifecycle and list bindings, excluding shadowed helpers and code samples', () => {
+  const source = [
+    'function makeLifecycle(bus) {',
+    '  function listen(type, fn) { return bus?.on?.(type, fn); }',
+    '  return { listen };',
+    '}',
+    'const life = makeLifecycle(ctx.bus);',
+    'const on = (type, fn) => life.listen(type, fn);',
+    "on('view:canvas-replaced', draw);",
+    "for (const name of ['view:enter', 'view:leave']) on(name, reset);",
+    "{ const on = () => {}; on('view:shadow', noop); }",
+    "const add = active ? (e, f) => bus.once(e, f) : (e, f) => bus.once(e, wrap(f));",
+    "add('view:ready', draw);",
+    "set.add('view:unrelated'); socket.on('view:network', fn);",
+    "/* bus.on('view:example', fn) */ const help = \"bus.on('view:manual', fn)\";",
+  ].join('\n');
+  const scanned = scanEvents(source);
+  assert.deepEqual(scanned.subs.map(s => [s.event, s.line]), [
+    ['view:canvas-replaced', 7], ['view:enter', 8], ['view:leave', 8], ['view:ready', 11],
+  ]);
+  assert.deepEqual(scanEvents(source, 'view:leave').subs, [scanned.subs[2]]);
+});
+
+test('queues, direct lane calls and local sends retain their true receiver and argument', () => {
+  const source = [
+    "bus?.emit?.('view:canvas-replaced', {});",
+    "ctx.bus.queue(\u0060view:tick.2\u0060); laneBusEmit('run:round:start', {});",
+    'const post = (ctx, event) => ctx.bus.queue(event, {});',
+    "post(ctx, 'view:canvas');",
+    "function popup({ event: kind }) { bus.emit(kind); }",
+    "popup({ event: 'clock:ring', label: 'clock:unrelated' });",
+    "function inert(type) { type = other; bus.emit(type); } inert('noop:changed');",
+    "// bus.emit('noop:comment');",
+  ].join('\n');
+  const { emits, subs } = scanEvents(source);
+  assert.deepEqual(subs, []);
+  assert.deepEqual(emits.map(s => [s.kind, s.event, s.line]), [
+    ['emit', 'view:canvas-replaced', 1], ['queue', 'view:tick.2', 2], ['laneBusEmit', 'run:round:start', 2],
+    ['queue', 'view:canvas', 4], ['emit', 'clock:ring', 6],
+  ]);
+  assert.deepEqual(scanEvents(source, 'view:canvas').emits, [emits[3]]);
+  assert.equal(pageToWorker('game:load'), 'forwarded (bespoke)');
+  assert.equal(pageToWorker('run:draftRerollRequested'), 'forwarded');
+  assert.equal(pageToWorker('noop:unknown'), 'unlisted');
+});
+
+test('where separates exact event sites from mentions, and finds the matching tests', async () => {
+  const event = await locate('render:canvas-replaced');
+  assert.equal(event.pageToWorker, 'known-unforwarded');
+  assert.ok(event.emits.some(site => site.startsWith('src/render/renderer.js:')));
+  assert.ok(event.listens.some(site => site.startsWith('src/core/inputCapture.js:')));
+  assert.ok(event.listens.some(site => site.startsWith('src/ui/worldObjectInteraction.js:')));
+  assert.ok(event.tests.includes('test/input-lifecycle.test.mjs'));
+  const shorter = await locate('render:canvas');
+  assert.ok(!shorter.tests.includes('test/input-lifecycle.test.mjs'));
+  assert.ok(!shorter.otherReferences.some(site => event.emits.includes(site) || event.listens.includes(site)));
+});
+
+test('short results put relevant owners and tests first and keep the complete totals', () => {
+  const files = Array.from({ length: 14 }, (_, i) => 'src/audio/extra' + i + '.js:1');
+  const tests = ['a', 'b', 'c', 'd', 'e', 'view-replaced'].map(name => 'test/' + name + '.test.mjs');
+  const brief = summarizeLocation({ event: 'view:replaced', listens: [...files, 'src/render/renderer.js:3'], tests });
+  assert.equal(brief.listens[0], 'src/render/renderer.js:3');
+  assert.equal(brief.tests[0], 'test/view-replaced.test.mjs');
+  assert.equal(brief.listensTotal, 15);
+  assert.equal(brief.testsTotal, 6);
+  assert.match(brief.more, /--all/);
 });
 
 test('where reports the boot door and event scope of a system', async () => {

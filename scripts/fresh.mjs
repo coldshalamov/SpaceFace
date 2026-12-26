@@ -169,7 +169,7 @@ export const products = [
   }),
   product('code-index', ['docs/EVENT_ROUTING.md', 'docs/SYSTEM_REGISTRY.md'], 'scripts/build-code-index.mjs', {
     after: ['event-surface', 'game-graph', 'localization'], seconds: 3,
-    inputs: ['scripts/build-code-index.mjs', 'scripts/lib/eventSurfaceCensus.mjs', 'src/**'],
+    inputs: ['scripts/build-code-index.mjs', 'scripts/lib/eventSurfaceScan.mjs', 'src/**'],
     render: async () => (await import('./build-code-index.mjs')).renderCodeIndex(),
   }),
   product('foundry-light-bake', ['assets/background/foundry-light-bake.bin', 'assets/background/foundry-light-bake.json'],

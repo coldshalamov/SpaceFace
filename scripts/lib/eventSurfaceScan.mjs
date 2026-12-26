@@ -12,13 +12,13 @@ import { PRODUCTION_INIT_ORDER, getSystemCapability, isNodeSafeSystemId } from '
 
 const traverse = traverseModule.default || traverseModule;
 
-function visit(node, fn) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type) fn(node);
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'loc' || key === 'comments' || key === 'tokens') continue;
-    if (Array.isArray(value)) { for (const child of value) visit(child, fn); }
-    else if (value && typeof value === 'object') visit(value, fn);
+function visit(node, fn, scope) {
+  if (!node?.type) return;
+  const inner = fn(node, scope) ?? scope;
+  for (const key in node) {
+    const value = node[key];
+    if (Array.isArray(value)) { for (const child of value) visit(child, fn, inner); }
+    else if (value?.type) visit(value, fn, inner);
   }
 }
 
@@ -112,89 +112,124 @@ export function classifyLiteralArg(arg) {
   return { kind: 'expr', types: [] };
 }
 
-// Bind only local, lexically resolved parameter relays into a bus emit/queue.
-// This covers renamed/nested UI helpers without declaring every string passed
-// to an arbitrary method to be a transport interface.
-export function scanLocalEventHelpers(src, classify = classifyLiteralArg) {
-  const ast = parse(src, { sourceType: 'module' });
-  const calls = [], functions = new Map();
-  traverse(ast, {
-    Function(path) { functions.set(path.node, { path, roles: new Map() }); },
-    'CallExpression|OptionalCallExpression'(path) { calls.push(path); },
-  });
+// Only names passed through a local bus parameter are relays. Record their lexical
+// owners in one syntax walk. A full Babel scope crawl also binds every unrelated
+// mesh, callback and expression in the renderer on every 'where' query.
+export function scanLocalEventHelpers(src, classify = classifyLiteralArg, { subscriptions = false } = {}) {
+  const functions = new Map(), calls = [], writes = [];
+  const ast = parse(src, { sourceType: 'module', attachComment: false });
+  visit(ast, (node, frame) => {
+    const { locals, owner, object, receiver } = frame;
+    if (subscriptions && node.type === 'ForOfStatement') return { ...frame, locals: Object.create(locals), loop: node };
+    if (node.type === 'VariableDeclarator' && node.id.name) {
+      const list = frame.loop?.left.declarations?.[0] === node && frame.loop.right.elements;
+      locals[node.id.name] = { value: node.init, list };
+    }
+    if (node.type === 'FunctionDeclaration' && node.id) locals[node.id.name] = { value: node };
+    if (node.type === 'AssignmentExpression' || node.type === 'UpdateExpression') {
+      const target = node.left ?? node.argument;
+      if (target.type === 'Identifier') writes.push([locals, target.name]);
+    }
+    if (node.type === 'ObjectExpression' || node.type === 'ClassBody') return { ...frame, object: node };
+    if (node.params) {
+      const nested = Object.create(locals);
+      const fn = { roles: new Map() };
+      functions.set(node, fn);
+      node.params.forEach((param, index) => {
+        const name = param.name ?? param.left?.name;
+        if (name) nested[name] = { owner: fn, index };
+        // E.g. worldClock._popup({ event, payload }). Follow the event field
+        // alone; other strings in the same object are not message names.
+        for (const prop of param.properties || []) {
+          const local = prop.value?.name ?? prop.value?.left?.name;
+          if (local && !prop.computed) nested[local] = { owner: fn, index, key: prop.key.name ?? prop.key.value };
+        }
+      });
+      const self = node.type === 'ArrowFunctionExpression' ? receiver
+        : node.type === 'ObjectMethod' || node.type === 'ClassMethod' || frame.property === node ? object : null;
+      return { locals: nested, owner: fn, receiver: self };
+    }
+    if (node.type === 'ObjectProperty') return { ...frame, property: node.value };
+    if (node.type === 'BlockStatement') return { ...frame, locals: Object.create(locals) };
+    if (subscriptions && node.type === 'ReturnStatement' && node.argument?.type === 'ObjectExpression' && owner) {
+      owner.returned = { object: node.argument, locals };
+    }
+    if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
+      calls.push({ node, locals, receiver });
+    }
+  }, { locals: Object.create(null) });
+  for (const [locals, name] of writes) if (locals[name]) locals[name].changed = true;
+
+  const binding = (locals, name) => locals[name]?.changed ? null : locals[name];
   const memberName = node => !node.computed && node.property?.name;
-  function target(path) {
-    const callee = path.node.callee;
-    let binding;
-    if (callee.type === 'Identifier') {
-      const resolved = path.scope.getBinding(callee.name);
-      if (!resolved?.constant) return null;
-      binding = resolved.path;
+  function target({ node: { callee }, locals, receiver }) {
+    if (callee.type === 'Identifier') return binding(locals, callee.name)?.value;
+    if (!memberName(callee)) return;
+    let object = callee.object.type === 'ThisExpression' ? receiver : binding(locals, callee.object.name)?.value;
+    // A local factory can return a named method, e.g. the renderer lifecycle's onBus.
+    if (subscriptions && object?.type === 'CallExpression') {
+      const factory = binding(locals, object.callee.name)?.value;
+      const returned = functions.get(factory)?.returned;
+      if (!returned) return;
+      ({ object, locals } = returned);
     }
-    else if (callee.type === 'MemberExpression' || callee.type === 'OptionalMemberExpression') {
-      let object;
-      if (callee.object.type === 'ThisExpression') {
-        // A normal nested function has its own `this`; arrows inherit it.
-        const owner = path.findParent(p => p.isFunction() && !p.isArrowFunctionExpression());
-        if (owner?.isObjectMethod() || owner?.parentPath?.isObjectProperty()) object = owner.parentPath;
-        if (object?.isObjectProperty()) object = object.parentPath;
-      } else if (callee.object.type === 'Identifier') {
-        const decl = path.scope.getBinding(callee.object.name)?.path;
-        if (decl?.isVariableDeclarator()) object = decl.get('init');
-      }
-      if (!object?.isObjectExpression()) return null;
-      const prop = object.get('properties').find(p => !p.node.computed && p.node.key?.name === memberName(callee));
-      if (prop?.isObjectMethod()) return functions.get(prop.node);
-      if (prop?.isObjectProperty()) return functions.get(prop.node.value);
-      return null;
-    }
-    if (binding?.isVariableDeclarator()) binding = binding.get('init');
-    return binding && functions.get(binding.node);
+    const members = object?.type === 'ObjectExpression' ? object.properties : object?.type === 'ClassBody' ? object.body : [];
+    const prop = members.find(p => !p.computed && p.key?.name === memberName(callee));
+    if (prop?.type === 'ObjectMethod' || prop?.type === 'ClassMethod') return prop;
+    return subscriptions && prop?.value?.type === 'Identifier' ? binding(locals, prop.value.name)?.value : prop?.value;
   }
-  function parameter(path, arg) {
-    if (arg?.type !== 'Identifier') return null;
-    const binding = path.scope.getBinding(arg.name);
-    if (binding?.kind !== 'param' || !binding.constant) return null;
-    const owner = binding.path.findParent(p => p.isFunction());
-    const index = owner?.node.params.indexOf(binding.path.node);
-    return index >= 0 ? { owner: functions.get(owner.node), index } : null;
+  function argument(node, param) {
+    const arg = node.arguments[param.index];
+    if (param.key == null) return arg;
+    return arg?.properties?.find(p => !p.computed && (p.key?.name ?? p.key?.value) === param.key)?.value;
   }
-  const addRole = (fn, index, verbs) => {
-    if (!fn.roles.has(index)) fn.roles.set(index, new Set());
-    const role = fn.roles.get(index), before = role.size;
+  const addRole = (param, verbs) => {
+    const { roles } = param.owner;
+    if (!roles.has(param)) roles.set(param, new Set());
+    const role = roles.get(param), before = role.size;
     for (const verb of verbs) role.add(verb);
     return role.size !== before;
   };
-  for (const path of calls) {
-    const callee = path.node.callee, verb = memberName(callee);
-    if (!['emit', 'queue'].includes(verb) || !busReceiver(src.slice(callee.object.start, callee.object.end))) continue;
-    const param = parameter(path, path.node.arguments[0]);
-    if (param) addRole(param.owner, param.index, [verb]);
+  const relays = [], hits = [];
+  function record(node, arg, verbs) {
+    if (!arg) return;
+    const typed = classify(src.slice(arg.start, arg.end));
+    if (typed.kind !== 'literal') return;
+    for (const verb of verbs) for (const type of typed.types) hits.push({
+      recv: 'bus', verb, type, kind: 'literal', line: node.loc.start.line, offset: node.start,
+    });
+  }
+  for (const call of calls) {
+    const { node, locals } = call, { callee, arguments: args } = node;
+    if (!args.length) continue;
+    const verb = memberName(callee);
+    if ((verb === 'emit' || verb === 'queue' || (subscriptions && (verb === 'on' || verb === 'once')))
+        && busReceiver(src.slice(callee.object.start, callee.object.end))) {
+      const param = args[0].type === 'Identifier' && binding(locals, args[0].name);
+      if (param?.owner) addRole(param, [verb]);
+      else if (param?.list) for (const entry of param.list) record(node, entry, [verb]);
+    } else {
+      const fn = target(call);
+      const targets = subscriptions && fn?.type === 'ConditionalExpression' ? [fn.consequent, fn.alternate] : [fn];
+      for (const candidate of targets) if (functions.has(candidate)) relays.push({ ...call, fn: functions.get(candidate) });
+    }
   }
   let changed;
   do {
     changed = false;
-    for (const path of calls) {
-      const fn = target(path);
-      for (const [index, verbs] of fn?.roles || []) {
-        const param = parameter(path, path.node.arguments[index]);
-        if (param) changed = addRole(param.owner, param.index, verbs) || changed;
+    for (const { fn, node, locals } of relays) {
+      for (const [slot, verbs] of fn.roles) {
+        const arg = argument(node, slot);
+        const param = arg?.type === 'Identifier' && binding(locals, arg.name);
+        if (param?.owner) changed = addRole(param, verbs) || changed;
       }
     }
   } while (changed);
-  const hits = [];
-  for (const path of calls) {
-    const fn = target(path);
-    for (const [index, verbs] of fn?.roles || []) {
-      const node = path.node.arguments[index];
-      if (!node) continue;
-      if (node.type === 'Identifier' && path.scope.getBinding(node.name)?.kind === 'param') continue;
-      const arg = classify(src.slice(node.start, node.end));
-      if (arg.kind !== 'literal') continue;
-      for (const verb of verbs) for (const type of arg.types) hits.push({
-        recv: 'bus', verb, type, kind: 'literal', line: path.node.loc.start.line, offset: path.node.start,
-      });
-    }
+  for (const { fn, node, locals } of relays) for (const [slot, verbs] of fn.roles) {
+    const arg = argument(node, slot);
+    const value = arg?.type === 'Identifier' && binding(locals, arg.name);
+    if (value?.list) for (const entry of value.list) record(node, entry, verbs);
+    else if (!value?.owner) record(node, arg, verbs);
   }
   return hits;
 }
@@ -292,6 +327,9 @@ export function scanEventPayloads(src, classify = classifyLiteralArg) {
 
 // call sites: receiver.bus.(on|once|emit|queue)('type' | `tpl` | expr)
 const CALL_RE = /([A-Za-z_$][\w$.[\]]*)\s*(?:\?\.|\.)\s*(on|once|emit|queue)\s*(?:\?\.)?\s*\(\s*([^,)\n]+)/g;
+export function eventCalls(src) {
+  return src.matchAll(CALL_RE);
+}
 // per-system wrapper subscriptions: receiver._listen('type' | IDENT.PROP | expr).
 // Stage-9 remediation: systems subscribe through a `this._listen(event, fn)`
 // helper that delegates to this.bus.on — the literal scan above sees the
@@ -400,9 +438,8 @@ export function createEventScanner() {
         hits.push({ recv, verb, kind: arg.kind === 'template' ? 'template' : (arg.kind === 'expr' ? 'expr' : 'literal'), type, line, offset });
       }
     };
-    CALL_RE.lastIndex = 0;
     let m;
-    while ((m = CALL_RE.exec(src))) {
+    for (const m of eventCalls(src)) {
       const recv = m[1];
       const verb = m[2];
       if (!scanSubscriptions && (verb === 'on' || verb === 'once')) continue;

@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { init, parse } from 'es-module-lexer';
-import { closingBracket, scanEvents, systemLocations } from '../build-code-index.mjs';
+import { closingBracket, isEventName, pageToWorker, scanEvents, systemLocations } from '../build-code-index.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 function matches(terms, paths, word = false) {
@@ -74,17 +74,36 @@ async function symbolSites(name) {
 
 export async function locate(query) {
   const name = posix.normalize(query.trim().replaceAll('\\', '/'));
-  if (/^[\w-]+:[\w-]+$/.test(name)) {
-    const result = { event: name, emits: [], listens: [], otherReferences: [] };
-    for (const file of matches([name], ['src/*.js'])) {
+  if (isEventName(name)) {
+    const result = {
+      event: name, pageToWorker: pageToWorker(name), forwardingSource: 'src/core/mainToSimEventSurface.js',
+      emits: [], listens: [], otherReferences: [], tests: [],
+    };
+    const exact = new RegExp('(?<![\\w.:-])' + name.replaceAll('.', '\\.') + '(?![\\w:-]|\\.[\\w-])');
+    for (const file of matches([name], ['src/*.js', 'test/*.test.mjs', 'test/*.spec.mjs'], /^\w.*\w$/.test(name))) {
       const source = readFileSync(join(root, file), 'utf8');
-      const { emits, subs } = scanEvents(source);
-      const sites = new Set([...emits, ...subs].filter(s => s.event === name).map(s => s.line));
+      if (!exact.test(source)) continue;
+      if (isTest(file)) { result.tests.push(file); continue; }
+      let hits;
+      try { hits = scanEvents(source, name); } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        (result.unparsed ??= []).push(file);
+        hits = { emits: [], subs: [] };
+      }
+      const sites = new Set();
+      for (const site of hits.emits) {
+        const at = file + ':' + site.line;
+        result.emits.push(at);
+        if (site.kind === 'laneBusEmit') (result.directToWorker ??= []).push(at);
+        sites.add(site.line);
+      }
+      for (const site of hits.subs) {
+        result.listens.push(file + ':' + site.line);
+        sites.add(site.line);
+      }
       source.split('\n').forEach((line, i) => {
-        if (!sites.has(i + 1) && line.includes(name)) result.otherReferences.push(file + ':' + (i + 1));
+        if (!sites.has(i + 1) && exact.test(line)) result.otherReferences.push(file + ':' + (i + 1));
       });
-      for (const site of emits) if (site.event === name) result.emits.push(file + ':' + site.line);
-      for (const site of subs) if (site.event === name) result.listens.push(file + ':' + site.line);
     }
     return result;
   }
@@ -113,6 +132,33 @@ export async function locate(query) {
 const sourceFor = name => systemLocations.find(d => [d.id, d.registryName, ...d.aliases].includes(name))?.file || name;
 const sourceOrFixture = path => /^src\/.+\.js$|^test\/helpers\/.+\.m?js$/.test(path);
 const isTest = path => /^test\/.+\.(?:test|spec)\.mjs$/.test(path);
+
+// A short answer should lead with the requested owner, its tests and the
+// installed systems, before an alphabetical list of incidental mentions.
+export function summarizeLocation(result) {
+  const slug = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const name = result.event || result.symbol || posix.parse(result.file || '').name;
+  const exact = slug(name), prefix = slug(name.split(':')[0]);
+  const systems = new Set(systemLocations.map(s => s.file));
+  const primary = new Set(systemLocations.filter(s => s.file.startsWith('src/' + s.id + '/')).map(s => s.file));
+  const rank = site => {
+    const file = site.split(':')[0], stem = slug(posix.parse(file).name);
+    if (stem.includes(exact)) return 0;
+    if (stem.startsWith(prefix)) return 1;
+    return primary.has(file) ? 2 : systems.has(file) ? 3 : 4;
+  };
+  const limits = { callers: 8, tests: 4, defined: 8, forwarded: 4, references: 6,
+    emits: 8, listens: 8, directToWorker: 4, otherReferences: 3, unparsed: 3 };
+  for (const [key, limit] of Object.entries(limits)) {
+    const rows = result[key];
+    if (!(rows?.length > limit)) continue;
+    result[key + 'Total'] = rows.length;
+    result[key] = rows.map(site => ({ site, rank: rank(site) })).sort((a, b) => a.rank - b.rank)
+      .slice(0, limit).map(row => row.site);
+    result.more = 'Use --all for remaining matches';
+  }
+  return result;
+}
 
 // Prefer direct imports. For an owner covered only through a shared fixture,
 // look up that fixture's tests in one additional batch. Never walk the game graph.

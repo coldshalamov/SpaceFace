@@ -19,17 +19,9 @@ if (command === 'help' || command === '--help' || command === '-h') usage(0);
 
 if (command === 'where') {
   if (!args[0]?.trim() || args.length > 2 || (args[1] && args[1] !== '--all')) usage(1, 'Supply a system, source path, JavaScript name or bus event.');
-  const { locate } = await import('./lib/locate.mjs');
+  const { locate, summarizeLocation } = await import('./lib/locate.mjs');
   const result = await locate(args[0]);
-  if (!args.includes('--all')) {
-    for (const key of ['callers', 'tests', 'defined', 'forwarded', 'references', 'emits', 'listens', 'otherReferences']) {
-      if (result[key]?.length > 12) {
-        result[key + 'Total'] = result[key].length;
-        result[key].length = 12;
-        result.more = 'Use --all for remaining matches';
-      }
-    }
-  }
+  if (!args.includes('--all')) summarizeLocation(result);
   console.log(JSON.stringify(result, null, 2));
   if (result.suggestions || (result.event && !(result.emits.length + result.listens.length + result.otherReferences.length))) process.exitCode = 1;
 } else if (command === 'validate') {
