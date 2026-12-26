@@ -35,6 +35,9 @@ export function scanTimeScaleMutations(source, file = '<source>') {
 }
 
 function scanSourceMutations(source, file, outerSource, baseOffset, depth) {
+  // Escapes can spell an identifier or a quoted property. Only omit text
+  // that cannot name the property in either form, including nested programs.
+  if (!source.includes('timeScale') && !source.includes('\\')) return [];
   const tokens = tokenize(source);
   const findings = [];
   const record = (token, kind) => addFinding(
