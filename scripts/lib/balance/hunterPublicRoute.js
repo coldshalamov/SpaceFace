@@ -1084,23 +1084,23 @@ export function runHunterPublicRoute(options = {}) {
       }
     }
 
-    let homeReached = currentSectorId === HOME_SECTOR_ID;
-    if (!homeReached) {
-      const legHome = travelTimeS(currentSectorId, HOME_SECTOR_ID) + DOCK_OVERHEAD_S;
-      if (ctx.state.simTime + legHome <= horizonS) {
-        const moveHome = tryTravel(ctx, {
-          fromSectorId: currentSectorId,
-          toSectorId: HOME_SECTOR_ID,
-          travelS: legHome,
-          reason: `gate_toll:hunter_board:${boardLoop}:home`,
-          seed,
-          costs,
-          budget,
-        });
-        if (moveHome.ok) {
-          currentSectorId = HOME_SECTOR_ID;
-          homeReached = true;
-        }
+    // Even a local bounty ends in space. Budget the approach before
+    // docking for repairs or taking another writ at the home station.
+    let homeReached = false;
+    const legHome = travelTimeS(currentSectorId, HOME_SECTOR_ID) + DOCK_OVERHEAD_S;
+    if (ctx.state.simTime + legHome <= horizonS) {
+      const moveHome = tryTravel(ctx, {
+        fromSectorId: currentSectorId,
+        toSectorId: HOME_SECTOR_ID,
+        travelS: legHome,
+        reason: `gate_toll:hunter_board:${boardLoop}:home`,
+        seed,
+        costs,
+        budget,
+      });
+      if (moveHome.ok) {
+        currentSectorId = HOME_SECTOR_ID;
+        homeReached = true;
       }
     }
     let repairInfo = { spent: 0, readiness: damageInfo.readiness };
