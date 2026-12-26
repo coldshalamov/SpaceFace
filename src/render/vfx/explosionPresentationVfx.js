@@ -1,6 +1,9 @@
-import { resolveVfxAccessibilityProfile, flashScreenCapSize } from '../vfxAccessibility.js';
+import { resolveVfxAccessibilityProfile, flashScreenCapSize, motionReducedFromSettings } from '../vfxAccessibility.js';
 import { BURNS, explosionPattern01 } from '../combat/phasedExplosions.js';
 import { sceneLightPool } from '../nocturne/bridge.js';
+import { SHOCKWAVE_SWEEP_LAW } from '../../combat/shockwaveSweep.js';
+import { arcadeEffectsLevel } from '../../data/swarmJuice.js';
+import { getLoadSession } from '../../core/loadSession.js';
 
 export const RESIDUE_SMOKE_COLOUR = '#4c4744';
 export const RESIDUE_SMOKE_PEAK_OPACITY = 0.16;
@@ -46,9 +49,123 @@ function paintsBody(entry) {
     || (!entry.materialId && entry.sourceType === 'ship' && (!entry.cause || entry.cause === 'generic')));
 }
 
-export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, SPR_PUFF }) {
+export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, SPR_PRESSURE }) {
   return {
     _destructionInput: destructionInput,
+
+    // Ordnance burns its own charge at the point where it stopped. Reuse
+    // the staged burn and its light budget, with no fictitious hull kill,
+    // gameplay blast, or second fan of large plates.
+    _emitWarheadBurst(x, z, nx, nz, torpedo, priority) {
+      if (!this._explosions || getLoadSession(this.state?.render)?.holds.vfxFrozen === true
+          || this._tableVfxCulled(x, z)) return;
+      const radius = torpedo ? 28 : 13;
+      const recoil = torpedo ? 9 : 13;
+      this._explosions.start({
+        x, z, radius, classId: torpedo ? 'ordinary' : 'small',
+        sourceType: 'warhead', materialId: 'fuel', cause: 'explosive',
+        angle: Math.atan2(nz, nx), impulseX: nx * recoil, impulseZ: nz * recoil,
+        priority,
+      });
+    },
+
+    _emitHeroPressure(beat) {
+      const pos = point(beat?.pos);
+      const settings = this.state?.settings;
+      if (!this._scene || !pos || arcadeEffectsLevel(settings) !== 'full'
+          || motionReducedFromSettings(settings) || this._tableVfxCulled(pos.x, pos.z)) return;
+      const cause = beat.cause;
+      const release = cause === 'razorRelease';
+      const haul = cause === 'haulBurst';
+      // A boss census may resolve to the pilot after the hull has gone. Only
+      // receipts that name an actual collision or a release can place a front.
+      if (!release && !haul && cause !== 'throwKillHeavy'
+          && cause !== 'ploughKill' && cause !== 'caromKill') return;
+      const profile = resolveVfxAccessibilityProfile(settings);
+      const heavy = haul || beat.massClass === 'heavy';
+      // An open circumference can travel farther than its solid core.
+      const cap = flashScreenCapSize(this.state?.camera?.liveZoom);
+      const reach = Math.min(cap * 1.55, release ? 59 : heavy ? 78 : 53) * profile.flashSizeScale;
+      const normal = point(beat.impactNormal);
+      const angle = normal ? Math.atan2(normal.z, normal.x) : 0;
+      const life = release ? 0.32 : heavy ? 0.34 : 0.26;
+      // The charge is blue as it leaves the Line. At the far end, the same
+      // travelling cut takes the colour of torn, incandescent steel.
+      const tint = release ? '#21baff' : '#ff641a';
+      const front = this._spawnSprite(SPR_PRESSURE, pos.x, 0.5, pos.z, life,
+        2, reach * 2, 0.92 * profile.flashOpacityScale, 0, tint, 0, 0, 1, angle, 1);
+      if (!front || profile.flashOpacityScale < 1) return;
+      const serial = front.admissionSerial;
+      if (!release && !haul) {
+        // A moment of incandescent metal, then the core goes dark while
+        // the detached plates keep travelling. No persistent fire on a cold hull.
+        const glow = this._flashSize(Math.min(cap, heavy ? 32 : 23));
+        this._spawnSprite(SPR_COMBUSTION, pos.x, 1.1, pos.z, 0.42,
+          glow * 0.41, glow, 0.97, 0, '#ffae5c', 0, 0, 1.48, angle + Math.PI / 2, 1);
+        this._eventLight(pos, 'explosion', { severity: 'burst', groundSize: heavy ? 'large-kill' : 'small-kill',
+          ttl: life, distance: reach * 2, priority: 1 });
+        if (this._leanEffects?.fragments) {
+          const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
+          this._leanEffects.fragments.spawnShearedMetal(local.x, local.z, angle, serial, heavy);
+        }
+      } else if (release) {
+        this._spawnSprite(SPR_FLASH, pos.x, 2.2, pos.z, 0.18,
+          reach * 0.32, reach * 0.53, 0.94, 0, '#90f5ff', 0, 0, 1, angle, 1);
+        this._eventLight(pos, 'tether', { color: tint, ttl: life, distance: reach * 2, priority: 1 });
+      }
+      // A contact normal is unsigned here. Split the spray along the seam
+      // and let a handful of hotter splinters overtake the travelling lip.
+      this._c0.set(release ? '#72faff' : '#ffb250').multiplyScalar(4.8);
+      this._c1.set(release ? '#1460ff' : '#ff4610');
+      const pairs = Math.max(3, Math.round((release ? 8 : heavy ? 15 : 10) * (this._burst || 1)));
+      for (let i = 0; i < pairs * 2; i++) {
+        const seed = explosionPattern01(serial, 'pressure', i, 2);
+        const strand = explosionPattern01(serial, 'pressure', i, 3);
+        const a = angle + (i % 2) * Math.PI + (release || haul
+          ? (Math.floor(i / 2) + strand * 0.58) * Math.PI / pairs
+          : Math.PI / 2 + (strand - 0.5) * (i % 3 ? 1.45 : 3.9));
+        const dx = Math.cos(a), dz = Math.sin(a);
+        const speed = reach / life * (release ? 0.93 + seed * 1.14 : 0.71 + seed * 1.76);
+        this._spawnParticle(pos.x + dx, pos.z + dz, dx * speed, dz * speed,
+          life * (0.83 + strand * 0.67), 1.35 + seed * 1.65, 0.25,
+          this._c0, this._c1, 2.3, 1.35, 2 + strand * 14,
+          a, reach * ((release ? 0.34 : 0.15) + strand * 0.33), 0.88);
+      }
+    },
+
+    _emitBlastPressure(p, pos, priority) {
+      // bombs._spawnSweep publishes radius / 150, floored at 0.6 for the
+      // particle cue. Its paired detonation supplies the unrounded radius.
+      const magnitude = Number(p.magnitude);
+      const radius = Math.min(3, magnitude > 0 ? magnitude : 1) * 150 * SHOCKWAVE_SWEEP_LAW.maxRadiusFrac;
+      const settings = this.state?.settings;
+      const profile = resolveVfxAccessibilityProfile(settings);
+      if (motionReducedFromSettings(settings)) {
+        // Keep the point of detonation visible without a rapid screen crossing.
+        this._spawnSprite(SPR_FLASH, pos.x, 0.4, pos.z, 0.17, 6, 5, 0.5, 0,
+          '#9adfff', 0, 0, 1.6, 0, priority);
+        return;
+      }
+      const opacity = p.flashReduced ? Math.min(0.3, profile.flashOpacityScale) : profile.flashOpacityScale;
+      const front = this._spawnSprite(SPR_PRESSURE, pos.x, 0.4, pos.z,
+        radius / SHOCKWAVE_SWEEP_LAW.waveSpeedWuPerS, 0, radius * 2,
+        0.66 * opacity, 0, '#54beff', 0, 0, 1, 0, priority);
+      this._smallSweep = magnitude === 0.6 ? front : null;
+    },
+
+    _matchBlastPressure(p) {
+      // This receipt follows the impulse cue before the first picture. A
+      // missing cue (e.g. goo has no shove) must never create a second front.
+      const front = this._smallSweep;
+      this._smallSweep = null;
+      if (!front?.alive || front.kind !== SPR_PRESSURE || front.age !== 0 || front.size0 !== 0
+          || !point(p?.pos) || !(p.radius > 0 && p.radius < 90)) return;
+      const local = this._toLocalXZ(p.pos.x, p.pos.z, this._spawnLocalXZ);
+      if (local.x !== front.x || local.z !== front.z) return;
+      const radius = p.radius * SHOCKWAVE_SWEEP_LAW.maxRadiusFrac;
+      front.size1 = radius * 2;
+      front.life = radius / SHOCKWAVE_SWEEP_LAW.waveSpeedWuPerS;
+    },
 
     _emitExplosionPhase(phase, entry) {
       const burning = paintsBody(entry);
@@ -90,19 +207,40 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
 
       if (phase === 'ignition') {
         if (entry.age >= duration * 0.36) return;
-        if (!entry.killFlash && entry.age < 0.1) {
-          this._spawnSprite(SPR_FLASH, x, 0.6, z, 0.1 - age, span * 0.14, span * 0.4,
+        const warhead = entry.sourceType === 'warhead';
+        const flashLife = warhead ? 0.17 : 0.1;
+        if (!entry.killFlash && entry.age < flashLife) {
+          this._spawnSprite(SPR_FLASH, x, warhead ? 2.8 : 0.6, z, flashLife - age,
+            span * (warhead ? 0.55 : 0.14), span * (warhead ? 0.93 : 0.4),
             0.85 * (direct ? profile.flashOpacityScale : 1), 0, '#fff1cc', vx, vz, 1, angle, entry.priority);
         }
         // The sprite pool applies flash accessibility to film radiance. A crowd bursting at once
         // shares the picture's flash budget: the first few are full size, the rest stay local.
         const lit = this._flashSize ? this._flashSize(span) : span;
         this._spawnSprite(SPR_COMBUSTION, x, 0.75, z, remaining(0.36),
-          lit * 0.18, lit, 0.96 * fade(0.36), 0, '#fff2d2', vx, vz, 1.14, angle, entry.priority);
-        eject(compact ? 4 : 7);
+          lit * (warhead ? 0.55 : 0.18), lit, 0.96 * fade(0.36), 0,
+          '#fff2d2', vx, vz, 1.14, angle, entry.priority);
+        if (warhead && profile.id === 'full') {
+          // The casing breaks back towards the open side of the impact.
+          // Thin jets leave the fireball first, then the slower chunks roll out.
+          const count = Math.round((compact ? 4 : 10) * (this._burst || 1));
+          this._c0.set('#ffdf90').multiplyScalar(4.5);
+          this._c1.set('#ff5313');
+          for (let i = 0; i < count; i++) {
+            const seed = explosionPattern01(serial, phase, i, 1);
+            const a = angle + ((i + seed) / count - 0.5) * 3.05;
+            const speed = lit * (3.2 + explosionPattern01(serial, phase, i, 2) * 4.5);
+            const dx = Math.cos(a), dz = Math.sin(a);
+            this._spawnParticle(x + dx, z + dz, dx * speed, dz * speed,
+              0.22 + seed * 0.19, 1.15 + seed * 1.25, 0.2, this._c0, this._c1,
+              2.9, 1.8, 3 + seed * 12, a, lit * (0.33 + seed * 0.49), entry.priority);
+          }
+        } else {
+          eject(compact ? 4 : 7);
+        }
         if (!direct) contact.lightPool = sceneLightPool(this._scene);
         this._eventLight?.({ x, z }, 'explosion', {
-          contact, severity: entry.materialId === 'reactor' ? 'reactor' : 'beat',
+          contact, severity: entry.materialId === 'reactor' ? 'reactor' : warhead ? 'burst' : 'beat',
           distance: 36 + span * 2, decay: compact ? 28 : 15, peakMul: power,
           groundSize: compact ? 'small-kill' : 'large-kill',
         });

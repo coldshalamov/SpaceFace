@@ -131,7 +131,10 @@ const FRAG = /* glsl */`
     float cover = tx.a * radial;
     float punch = uPunch * (1.0-smoothstep(0.0,0.56,vPhase.x)) * exp(-rDist*rDist*22.0);
     if ((cover+punch)*vOpacity < 0.004) discard;
-    vec3 rgb = tx.rgb;
+    // The spark atlas was painted in amber. Reverse its heat ramp for an
+    // ion cut so multiplying by blue light doesn't leave a muddy brown fringe.
+    bool ion = uPunch > 0.5 && vTint.r < 0.6*vTint.b;
+    vec3 rgb = ion ? tx.bgr : tx.rgb;
     float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
     if (uAdditive > 0.5) {
       // Heat lives only in the brightest texels: keep punchy fire edges while capping peak
@@ -144,7 +147,7 @@ const FRAG = /* glsl */`
       float sat = (max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b))) / (max(rgb.r, max(rgb.g, rgb.b)) + 1e-3);
       float fireOnly = mix(0.12, 1.0, smoothstep(0.14, 0.44, sat) + (1.0 - uCooling) * 1.0 + core);
       vec3 body = rgb * vTint * (0.78 + 0.45 * lum) * min(1.0, fireOnly);
-      vec3 hotCol = vec3(1.0, 0.90, 0.72) * max(vTint.r, max(vTint.g, vTint.b));
+      vec3 hotCol = (ion ? vec3(0.8,0.97,1.0) : vec3(1.0,0.90,0.72)) * max(vTint.r, max(vTint.g, vTint.b));
       vec3 col = mix(body, hotCol, core * 0.30) * (1.0 + uHdr * core * core);
       if (uAdditive > 1.5) {
         // Multiplying warm ink by a second orange tint crushes the bright fissures.

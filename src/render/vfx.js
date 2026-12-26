@@ -483,7 +483,7 @@ import {
 import { impactMaterialForTarget, resolveCausalVfxPresentation } from '../presentation/causalVfxGrammar.js';
 import { impactRadiusWU, impactSeverityForAmount } from './vfx/impactFeel.js';
 import { createExplosionPresentationMethods } from './vfx/explosionPresentationVfx.js';
-import { createWeaponImpactVfxMethods } from './vfx/weaponImpactVfx.js';
+import { createWeaponImpactVfxMethods, isIonStrike } from './vfx/weaponImpactVfx.js';
 import { CauseMarkLayer } from './vfx/causeMarks.js';
 import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
@@ -782,6 +782,7 @@ const SPR_PUFF = 2;    // soft drifting puff (dust, smoke): gentle grow + drift,
 const SPR_FRESNEL = 3; // shield-hit fresnel ripple: bright rim ring that snaps to size then fades
 const _bankAway = { x: 0, z: 0 };
 const SPR_COMBUSTION = 4; // asymmetric flame body: irregular edge, directional aspect, fast core-to-sheath fade
+const SPR_PRESSURE = 5; // a wave on the flight plane, sized by its travelling diameter
 const IMPULSE_SHOVE_RENDER_CAP = 8;
 
 // Particle quality controls emission density. Every preset fits the same GPU allocation.
@@ -1608,7 +1609,7 @@ export const vfx = {
     this._impactRecords = createImpactRecordPool(8);
     this._impactView = {
       x: 0, y: 0.4, z: 0, priority: 0.5, reduced: false, forcedColors: false, hero: false,
-      partial: false,
+      partial: false, ion: false,
     };
     // One-shot: the next _composeImpact admits per primitive group because the contact is
     // player-facing. Cleared at the top of _composeImpact (and by the call site) so no later
@@ -2778,6 +2779,9 @@ export const vfx = {
       });
     }
     add('run:started', () => this._slamVictims?.clear());
+    // Same receipt and rearm gate as the camera stop. A pack can break all at once,
+    // but only the blow that earned the stop throws a luminous front through it.
+    add('hero:beat', p => this._emitHeroPressure(p));
     // The wreck that carries a throw stays dark until it has burst (_isHauled).
     add('haul:launched', (p) => {
       this._haulThrownId = p.coreId;
@@ -3191,7 +3195,7 @@ export const vfx = {
   },
 
   ...createTransientSpriteMethods({
-    SPR_FLASH, SPR_RING, SPR_PUFF, SPR_FRESNEL, SPR_COMBUSTION, richEngineTrailsEnabled,
+    SPR_FLASH, SPR_RING, SPR_PUFF, SPR_FRESNEL, SPR_COMBUSTION, SPR_PRESSURE, richEngineTrailsEnabled,
     random: () => Math.random(),
   }),
 
@@ -3933,7 +3937,7 @@ export const vfx = {
           vx: hit.vx, vy: 0, vz: hit.vz, targetId: p.targetId, hero: false,
           serial: hash32(p.projectileId, p.targetId, p.tick),
           priority: Math.max(player ? PLAYER_FACING_CONTACT_PRIORITY_FLOOR : .55, admission.admissionPriority),
-        });
+        }, isIonStrike(profile));
     } finally {
       this._impactPartialAdmission = false;
     }
@@ -3963,6 +3967,7 @@ export const vfx = {
     if (!layer) return;
     const fid = tgt?.factionId || p.factionId || null;
     const impactProfile = resolveImpactPresentationProfile(p.weaponId, p);
+    const ion = isIonStrike(impactProfile);
     const { nx, nz, ax, az } = strikeAxes(p,
       p.presentedTargetX ?? tgt?.pos?.x ?? p.cueTargetX, p.presentedTargetZ ?? tgt?.pos?.z ?? p.cueTargetZ, _strike);
     const normalSigned = !!(nx || nz);
@@ -4001,7 +4006,7 @@ export const vfx = {
         this._impactParticleCone(solidOnPlate ? pos.x : cx + nx * seat, solidOnPlate ? pos.z : cz + nz * seat,
           Math.atan2(_bodyReflectOut.z, _bodyReflectOut.x), .75, 22 * reach, 68 * reach,
           Math.min(10, 3 + (p.applied || p.amount || 0) / 8) * reach,
-          hash32(p.attackerId, p.targetId, p.tick ?? this.state.tick));
+          hash32(p.attackerId, p.targetId, p.tick ?? this.state.tick), 0.3, ion);
       }
     } else if (!ship && tgt && layer !== 'shield' && !p.bolt && !p.beamContact && p.weaponId !== 'wpn_incinerator_m') {
       const share = tgt.hullMax > 0 ? Math.min(1, .45 + (p.amount || 0) / tgt.hullMax * 4) : .7;
@@ -4125,7 +4130,7 @@ export const vfx = {
         pos.x, 0.18, pos.z, nx, 0, nz, true,
         impactSeverityForAmount(armorAmount, impactProfile),
         impactMaterialForTarget(tgt, 'armor'),
-        impactRadiusWU((tgt && tgt.radius) || 6, armorAmount, impactProfile), _impactOpts,
+        impactRadiusWU((tgt && tgt.radius) || 6, armorAmount, impactProfile), _impactOpts, ion,
       );
       this._impactPartialAdmission = false;
       if (!ship && !armored && !playerContact && normalSigned && !contact?.sparksPictured) {
@@ -4135,7 +4140,7 @@ export const vfx = {
         // structure, and a fully saturated pool draws residue instead of a generic replacement.
         const count = Math.max(5, Math.min(10, Math.round(8 * (this._burst || 1))));
         this._impactParticleCone(pos.x, pos.z, normalAngle, 0.82, 24, 56, count,
-          hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick));
+          hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick), 0.3, ion);
       }
       this._spawnProjectileTrailStreak(pos.x, 0.16, pos.z, 0.17, 0.18, 2.2,
         0.44, '#b7aa96', 0, 0, nx, nz);
@@ -4148,13 +4153,19 @@ export const vfx = {
     }
     if (p.hullHit) this._emitJuiceCue('combat.damage.hull', p, 1);
     if (p.hullHit && primaryPicture) {
-      // Hull penetration vents one directional smoke tongue and a few hot internal fragments.
-      this._spawnSprite(SPR_PUFF, pos.x + nx * 0.3, 0, pos.z + nz * 0.3,
-        0.58, 1.2, 3.8, 0.48, 0.0, '#292521', nx * 5, nz * 5,
-        2.2, normalAngle);
-      this._spawnSprite(SPR_COMBUSTION, pos.x, 0.14, pos.z, 0.22, 0.55, 1.35,
-        0.42, 0, impactProfile.family === 'plasma' ? '#ff6a24' : '#d87332',
-        nx * 2, nz * 2, 1.7, normalAngle);
+      if (ion) {
+        // Brief, collimated blue-white cut at the measured contact. The
+        // projectile route already has its own seated discharge surface.
+        this._spawnSprite(SPR_FLASH, pos.x, 0.3, pos.z, 0.105, 1.85, 0.55,
+          0.92, 0, '#60eaff', nx * 5, nz * 5, 3.15, normalAngle, contactPriority);
+      } else if (impactProfile.family !== 'missile') {
+        this._spawnSprite(SPR_PUFF, pos.x + nx * 0.3, 0, pos.z + nz * 0.3,
+          0.58, 1.2, 3.8, 0.48, 0.0, '#292521', nx * 5, nz * 5,
+          2.2, normalAngle);
+        this._spawnSprite(SPR_COMBUSTION, pos.x, 0.14, pos.z, 0.22, 0.55, 1.35,
+          0.42, 0, impactProfile.family === 'plasma' ? '#ff6a24' : '#d87332',
+          nx * 2, nz * 2, 1.7, normalAngle);
+      }
       // IMPACTS: a hull penetration is a BREACH — the event's subject is the hole. Hot interior
       // vents out of it and a torn flap stays on the rim, instead of another orange spray.
       _impactOpts.vx = (p.approach && Number(p.approach.x)) || 0;
@@ -4171,14 +4182,14 @@ export const vfx = {
         pos.x, 0.2, pos.z, nx, 0, nz, true,
         impactSeverityForAmount(hullAmount, impactProfile),
         impactMaterialForTarget(tgt, 'hull'),
-        impactRadiusWU((tgt && tgt.radius) || 6, hullAmount, impactProfile), _impactOpts,
+        impactRadiusWU((tgt && tgt.radius) || 6, hullAmount, impactProfile), _impactOpts, ion,
       );
       this._impactPartialAdmission = false;
       if (!ship && !breached && !playerContact && normalSigned && !contact?.sparksPictured) {
         reflectAxis(ax, az, nx, nz, _bodyReflectOut);
         const coneAngle = Math.atan2(_bodyReflectOut.z, _bodyReflectOut.x);
         this._impactParticleCone(pos.x, pos.z, coneAngle, 0.95, 9, 24,
-          Math.max(3, Math.round(5 * (this._burst || 1))), hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick));
+          Math.max(3, Math.round(5 * (this._burst || 1))), hash32(p.attackerId, p.targetId, p.tick ?? this.state?.tick), 0.3, ion);
       }
     }
     if (p.hullHit) {
@@ -4618,8 +4629,12 @@ export const vfx = {
 
   _spawnPresentationSprite(p, pos, style, radius, admissionPriority) {
     const reduced = !!(p && p.flashReduced) || this._isReduced();
-    // No rings around things (owner 2026-11-23): downgrade any SPR_RING/SPR_FRESNEL presentation
-    // request to a compact flash or puff so impacts, shields, and breaks never paint circles.
+    // Only a travelling pressure wave gets a complete circumference. Ordinary
+    // impacts, shields and indicators still resolve at the point that was struck.
+    if (p?.id === 'combat.shockwaveSweep') {
+      this._emitBlastPressure(p, pos, admissionPriority);
+      return;
+    }
     const rawKind = reduced ? SPR_PUFF : style.spriteKind;
     const kind = (rawKind === SPR_RING || rawKind === SPR_FRESNEL) ? SPR_FLASH : rawKind;
     const opacity = reduced ? Math.min(style.spriteOpacity, 0.38) : style.spriteOpacity;
@@ -4770,13 +4785,10 @@ export const vfx = {
     if (id === 'combat.vectorMine.detonate') {
       return presentationStyle('#e6f2ff', '#5aa0ff', SPR_FLASH, { radial: true, lightPeak: 3.2, lightDistance: 170, speed0: 52, speedJitter: 40, life0: 0.32, size0: 1.8, size1: 0.2, drag: 1.1 });
     }
-    // Hull-burst shockwave sweep — the wave the blast shove belongs to. A broad, slow,
-    // cool-white ring racing the sim front outward (echoRing repeats it), so the eye reads
-    // one expanding pressure front rather than a fireball; objects flash as the ring
-    // overtakes them via combat:shockwavePass.
+    // A single travelling pressure front. Bodies answer it via combat:shockwavePass.
     if (id === 'combat.shockwaveSweep') {
-      return presentationStyle('#eef6ff', '#8fb6ff', SPR_RING, {
-        radial: true, echoRing: true, lightPeak: 2.2, lightDistance: 190,
+      return presentationStyle('#eefaff', '#55beff', SPR_PRESSURE, {
+        radial: true, lightPeak: 2.2, lightDistance: 190,
         speed0: 64, speedJitter: 46, life0: 0.5, size0: 2.2, size1: 0.3, drag: 0.9,
       });
     }
@@ -5244,7 +5256,7 @@ export const vfx = {
   // a weak point's outward face). Pass false for a solver contact axis, whose sign depends on
   // which collider was listed first. Passing true for one of those manufactures a force that did
   // not happen, which is the defect standard rule E2 exists to prevent.
-  _composeImpact(worldX, worldY, worldZ, nx, ny, nz, axisSigned, severity, materialId, radiusWU, opts) {
+  _composeImpact(worldX, worldY, worldZ, nx, ny, nz, axisSigned, severity, materialId, radiusWU, opts, ion = false) {
     // One-shot player-contact admission: a player-facing contact admits per primitive group, so a
     // full shard pool keeps its contact blade. Cleared here, before any return, so a later ambient
     // compose can never inherit it.
@@ -5292,6 +5304,7 @@ export const vfx = {
       && this.state.settings.accessibility.forcedColors);
     view.hero = !!options.hero;
     view.partial = partialAdmission;
+    view.ion = ion;
     const emitted = fx.emitImpact(rec, view) > 0;
     if (emitted) {
       // The raw damage receipt already owns the audible layer voice; this semantic lane carries
@@ -5413,6 +5426,9 @@ export const vfx = {
       // Snapshot before the offset can outlive the victim's slot.
       const materialId = explosionSourceMaterial(p, live);
       const input = this._destructionInput(p, pos, scaledRadius, materialId, live);
+      const weaponId = p.provenance?.kind === 'weapon'
+        ? p.provenance.weaponId ?? p.provenance.id : p.weaponId;
+      input.ion = !input.combustible && !!weaponId && isIonStrike(resolveImpactPresentationProfile(weaponId));
       input.breach = { ...input.breach };
       if (input.direction) input.direction = { ...input.direction };
       if (input.normal) input.normal = { ...input.normal };
@@ -5467,7 +5483,7 @@ export const vfx = {
   _emitKillFlash(pos, radius, input) {
     const r = Math.min(18, Math.max(2, radius * input.power));
     this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.1,
-      r * 0.42, r, 0.86, 0, '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1);
+      r * 0.42, r, 0.86, 0, input.ion ? '#74e9ff' : '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1);
   },
 
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
@@ -6103,7 +6119,7 @@ export const vfx = {
     SPR_COMBUSTION,
     SPR_FLASH,
     SPR_PUFF,
-    SPR_RING,
+    SPR_PRESSURE,
   }),
   _explode(p, big) {
     if (!this._scene) return false;
@@ -9233,6 +9249,7 @@ export const vfx = {
   },
 
   _onBombDetonated(p) {
+    if (this._smallSweep) this._matchBlastPressure(p);
     if (p && p.pos && Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z)) this._bombFlashDropped(p);
     return this._emitBombMaterial('bombs:detonated', p);
   },

@@ -25,6 +25,13 @@ import { reflectAxis } from './bodyHitRead.js';
 
 const reflected = {};
 
+// A packet of ionised light sheds charged needles. The human plasma cannon
+// deliberately stays on the thermal path with the rest of the molten metal.
+export function isIonStrike(profile) {
+  return profile.variant === 'pulse-bolt' || profile.variant === 'saucer-bolt'
+    || profile.variant === 'saucer-ray' || profile.variant === 'disruptor';
+}
+
 // A fast bolt can bank twice within one step. Match each committed contact
 // to its own surface, even if its flight slot is already back in use.
 function bounceKey(p) {
@@ -441,6 +448,11 @@ export function createWeaponImpactVfxMethods({
     const normalAngle = Math.atan2(nz, nx);
     const surfaceX = pos.x, surfaceZ = pos.z;
     const materialColor = profile.accentColor;
+    // The charge belongs to the projectile. One direct contact consumes it,
+    // even if the victim survives. A splash or a kill cannot ignite it again.
+    if (profile.family === 'missile' && hit.result !== 'bounce' && hit.result !== 'pierce') {
+      this._emitWarheadBurst(fan.x, fan.z, nx, nz, profile.variant === 'torpedo', contactPriority);
+    }
     const burst = this._burst || 1;
     const reduced = this._isReduced();
     const sparkCount = (response.damage.sparks + amount / response.damage.hpPerSpark)
@@ -453,7 +465,7 @@ export function createWeaponImpactVfxMethods({
       const angle = Math.atan2(reflected.z, reflected.x);
       this._impactParticleCone(fan.x, fan.z, angle, graze ? .42 : .85,
         (graze ? 10 : 18) * reach, (graze ? 32 : 55) * reach,
-        sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + .3 : .3);
+        sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + .3 : .3, isIonStrike(profile));
       if (contact) contact.sparksPictured = true;
     }
     if (graze || (presented && recipe.hull.surface && this._weaponPresenter.heavyImpacts.supports(recipe.variant))) return;
@@ -562,12 +574,12 @@ export function createWeaponImpactVfxMethods({
     }
   },
 
-  _impactParticleCone(x, z, base, spread, speedMin, speedMax, count, seed, y = 0.3) {
+  _impactParticleCone(x, z, base, spread, speedMin, speedMax, count, seed, y = 0.3, ion = false) {
     const pool = this._leanEffects;
     if (!pool || this._tableVfxCulled(x, z)) return;
     const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
     spawnImpactSparks(pool, local.x, y, local.z, base, spread, speedMin, speedMax, count, seed,
-      this._isReduced() ? 0.5 : 1);
+      this._isReduced() ? 0.5 : 1, false, ion);
   },
 
   // The arc bonus is announced before routeDamage. It cannot establish a breach.

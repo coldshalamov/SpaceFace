@@ -17,14 +17,28 @@ import { finite, finiteXZ } from '../../core/math.js';
 
 // A receipt supplies one fan. The pool owns flight, deck bounce, cooling and retirement.
 export function spawnImpactSparks(pool, x, y, z, angle, spread, speedMin, speedMax, count, eventSeed,
-  intensity, bilateral = false) {
+  intensity, bilateral = false, ion = false) {
   const total = Math.min(24, Math.max(1, Math.round(count)));
   for (let i = 0; i < total; i++) {
     const seed = hash32(eventSeed, i);
+    if (ion && i > 0 && i >= total - 2) {
+      // Two short folds fan out from the contact. At fight zoom the
+      // individual needles are subpixel, so keep this root broad and hot.
+      const side = i === total - 1 ? 1 : -1;
+      const a = angle + side * (0.43 + (seed & 255) / 890);
+      const scale = Math.min(1.35, speedMax / 60), speed = speedMax * 1.54;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      pool.spawnShard(x + dx * scale, y + 0.9, z + dz * scale,
+        dx * speed, 8, dz * speed, 0.19, 2.25 * scale, 0.1,
+        intensity * 1.1, intensity * 4.3, intensity * 6.4, 0.02, 0.3, 1.5,
+        2.5, a, scale * (side > 0 ? 7.4 : 5.3), (seed & 255) / 255, 0.62);
+      continue;
+    }
     const a = angle + ((seed & 255) / 255 - 0.5) * spread + (bilateral && i % 2 ? Math.PI : 0);
     const speed = speedMin + ((seed >>> 8) & 255) / 255 * (speedMax - speedMin);
     const lift = 3 + ((seed >>> 16) & 255) / 255 * 14;
-    pool.spawnSpark(x, y, z, Math.cos(a) * speed, lift, Math.sin(a) * speed, seed, intensity);
+    const travel = ion ? speed * 1.38 : speed;
+    pool.spawnSpark(x, y, z, Math.cos(a) * travel, lift, Math.sin(a) * travel, seed, intensity, ion);
   }
 }
 

@@ -22,16 +22,18 @@ vec3 sfEventFamilyColor(float kind,float seed){
   vec3 flame=vec3(1.48,0.44,0.075);
   return stone*mineral+metal*armor+plasma*reactor+flame*fuel;
 }
-vec3 sfEventPressureLocal(vec2 uv,vec2 section,float seed,float t,vec3 shape){
-  float u=uv.x,angle=uv.y*SF_EVENT_TAU,lobe=section.x,signedLobe=lobe-1.0;
-  float character=sin(seed*17.13+lobe*4.73);
-  float span=1.02+0.13*sin(seed+lobe*2.0);
-  float arc=signedLobe*2.05+(u-0.5)*span+seed*0.38+character*0.15;
-  float radius=shape.x*(0.37+0.025*sin(seed*3.0+lobe)+t*0.035);
-  float tube=shape.y*(0.070+0.012*sin(seed*5.0+lobe));
-  return vec3(cos(arc)*(radius+cos(angle)*tube),
-    sin(angle)*tube*shape.z/max(shape.y,0.001)+signedLobe*shape.z*0.035,
-    sin(arc)*(radius+cos(angle)*tube));
+// Join the carrier's three sections at the same azimuth, including the seam
+// at 2pi. The top and bottom of the compressed gas separate in a chase view.
+vec3 sfEventPressureLocal(vec2 uv,vec2 section,float seed,float t,float diameter){
+  float az=(section.x+uv.x)*(SF_EVENT_TAU/3.0);
+  float turn=uv.y*SF_EVENT_TAU;
+  float radius=diameter*0.5;
+  float band=min(radius*0.35,3.0+0.62*sqrt(radius));
+  float phase=seed*SF_EVENT_TAU;
+  float surge=sin(az*5.0+phase-5.0*t)+0.42*sin(az*11.0-phase+7.0*t);
+  float r=radius+band*(cos(turn)-0.30+0.17*surge);
+  float y=band*(0.115*surge-0.22*sin(turn));
+  return vec3(cos(az)*r,y,sin(az)*r);
 }
 // shape = (length, width, height). uv.x runs along the event axis; uv.y wraps the closed section.
 vec3 sfEventLocal(float kind,vec2 uv,vec2 section,float seed,float t,vec3 shape){
@@ -80,26 +82,33 @@ float sfEventBand(float x,float width){
   float aa=max(fwidth(x),0.0015);
   return 1.0-smoothstep(max(0.0005,width-aa),width+aa,abs(x));
 }
-vec4 sfEventPressureSurface(vec2 uv,vec2 section,float seed,float t,vec3 world,
-    vec3 pigment,float alpha,float heat){
-  float u=uv.x,v=uv.y,lobe=section.x;
-  vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
-  float facing=abs(dot(normal,normalize(cameraPosition-world)));
-  float key=0.30+0.70*abs(dot(normal,normalize(vec3(-0.45,0.82,0.31))));
-  float tubeCrest=sfEventBand(v-0.5,0.19);
-  float broken=0.60+0.40*sin(u*7.0+seed+lobe*2.0);
-  float coolHeat=heat*pow(1.0-smoothstep(0.05,0.72,t),1.35);
-  float end=pow(1.0-smoothstep(0.10,1.0,t),1.30);
-  float radialFade=(1.0-smoothstep(0.24,1.0,abs(u-0.5)*2.0))*mix(1.0,0.72,abs(lobe-1.0));
-  vec3 color=pigment*(0.06+tubeCrest*(0.48+1.15*coolHeat))*mix(0.72,1.05,key);
-  color+=vec3(1.25,1.08,0.75)*pow(tubeCrest,4.0)*coolHeat*0.24;
-  color+=pigment*pow(1.0-facing,2.0)*0.08;
-  color=min(color,vec3(2.4));
-  return vec4(color,min(0.50,clamp(alpha*(0.16+0.40*tubeCrest)*broken*end*radialFade,0.0,1.0)));
+float sfPressureThread(float d,float halfWidth){
+  float w=max(halfWidth,0.64*fwidth(d));
+  return (1.0-smoothstep(0.0,w,abs(d)))*(halfWidth/w);
+}
+vec4 sfEventPressureSurface(vec2 uv,vec2 section,float seed,float t,vec3 pigment,float alpha){
+  float az=(section.x+uv.x)*(SF_EVENT_TAU/3.0);
+  float phase=seed*SF_EVENT_TAU;
+  float pulse=sin(az*7.0+phase-7.0*t);
+  float roll=sin(az*13.0-phase+5.0*t);
+  // The leading filament stays continuous. The return current separates
+  // from it as the front travels, then breaks up into scattered hot knots.
+  float d=uv.y-0.30-0.065*roll;
+  float crest=sfPressureThread(d,0.16);
+  float wake=sfPressureThread(d+0.48+0.50*t+0.22*pulse,0.11);
+  float fringe=sfPressureThread(d-0.26-0.12*pulse,0.086);
+  float glow=1.0-smoothstep(0.0,0.55,abs(d));
+  float knots=smoothstep(-0.62,0.86,pulse+0.55*roll);
+  float line=crest+fringe*0.70*knots+wake*(0.20+0.64*knots);
+  float white=crest*(0.74+0.23*knots)*(1.0-t*0.43);
+  vec3 light=mix(pigment,vec3(1.0,0.98,0.94),white);
+  float rupture=smoothstep(-0.7,0.18,sin(3.0*az+phase)+0.4*roll+0.8-1.5*t);
+  float strength=(0.22*glow+line*(0.66+0.24*knots))*mix(0.15,1.0,rupture);
+  return vec4(light*(1.15+2.15*line),min(0.85,alpha*strength));
 }
 vec4 sfEventSurface(float kind,vec2 uv,vec2 section,float seed,float t,vec3 world,
     vec3 pigment,float alpha,float heat){
-  if(kind>3.5)return sfEventPressureSurface(uv,section,seed,t,world,pigment,alpha,heat);
+  if(kind>3.5)return sfEventPressureSurface(uv,section,seed,t,pigment,alpha);
   float u=uv.x,v=uv.y,lobe=section.x;
   float mineral=step(kind,0.5);
   float armor=step(0.5,kind)*step(kind,1.5);

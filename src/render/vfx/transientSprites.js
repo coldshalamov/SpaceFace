@@ -18,7 +18,7 @@ import { easeOutCubic } from '../../core/math.js';
 export const SPRITE_CAP = 256;
 
 export function createTransientSpriteMethods({
-  SPR_FLASH, SPR_RING, SPR_PUFF, SPR_FRESNEL, SPR_COMBUSTION, richEngineTrailsEnabled, random,
+  SPR_FLASH, SPR_RING, SPR_PUFF, SPR_FRESNEL, SPR_COMBUSTION, SPR_PRESSURE, richEngineTrailsEnabled, random,
 }) {
   return {
     _initSpriteSlots() {
@@ -459,7 +459,14 @@ export function createTransientSpriteMethods({
         const t = s.age / s.life;
         if (t >= 1) { this._retireSprite(i); continue; }
         let scale, op;
-        if (s.kind === SPR_RING) {
+        const pressure = s.kind === SPR_PRESSURE;
+        if (pressure) {
+          // A bomb sweeps from radius zero at its authored speed. The cut
+          // born across a ship's seam races out early, then loses energy.
+          const travel = s.size0 === 0 ? t : t * (2 - t);
+          scale = s.size0 + (s.size1 - s.size0) * travel;
+          op = s.op0 * (1 - t * t) * (1 - t * t * t);
+        } else if (s.kind === SPR_RING) {
           // A shock front arrives early, then cools in place: it reaches its radius while
           // radiance is still falling, instead of expanding at full brightness to a uniform
           // fade that dies exactly at maximum extent. Per-seed timing desynchronizes
@@ -496,7 +503,7 @@ export function createTransientSpriteMethods({
         }
         const fire = s.kind === SPR_COMBUSTION;
         const ring = s.kind === SPR_RING || s.kind === SPR_FRESNEL;
-        let bucket = fire ? 'combustion' : ring;
+        let bucket = fire ? 'combustion' : ring || pressure;
         let width, height;
         if (batches.flip && (fire || ring)) {
           // Restore the authored jet aspect while preserving its projected area.

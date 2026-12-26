@@ -5,6 +5,8 @@ import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createVfxPrecompileSalvo, vfx } from '../src/render/vfx.js';
+import { FLIPBOOK_SHEETS } from '../src/render/combat/flipbookSprites.js';
+import { SHOCKWAVE_SWEEP_LAW } from '../src/combat/shockwaveSweep.js';
 import {
   commitInstancedSpriteBuckets,
   createInstancedSpriteBuckets,
@@ -12,7 +14,7 @@ import {
   writeInstancedSpriteFields,
 } from '../src/render/combat/instancedSpritePool.js';
 
-function makeHarness() {
+function makeHarness(vfxTextures) {
   const scene = new THREE.Scene();
   const state = {
     playerId: 1,
@@ -26,9 +28,67 @@ function makeHarness() {
     content: {},
   };
   const system = Object.create(vfx);
-  system.init({ state, bus: createBus(), helpers: {} });
+  system.init({ state, bus: createBus(), helpers: {}, vfxTextures });
   return { scene, system };
 }
+
+test('a hero blow earns one world front, and a clean release changes its colour', t => {
+  const sheets = Object.fromEntries(Object.keys(FLIPBOOK_SHEETS).map(id => [id, new THREE.Texture()]));
+  const { system } = makeHarness({ flipbookTextures: sheets, owns: () => false });
+  t.after(() => system.destroy());
+  const { ring, flip } = system._spriteBatches;
+  const beat = { cause: 'throwKillHeavy', pos: { x: 18, z: -4 }, impactNormal: { x: 0, z: 1 }, massClass: 'heavy' };
+  system.bus.emit('hero:beat', beat);
+  system._integrateSprites(0.08);
+  assert.equal(ring.mesh.count, 1);
+  assert.equal(flip.ring.mesh.count, 0, 'the wave lies on the fight plane even with sheets loaded');
+  const attr = ring.mesh.geometry.attributes;
+  assert.deepEqual([attr.aSpritePosition.getX(0), attr.aSpritePosition.getZ(0)], [18, -4]);
+  assert.ok(attr.aSpriteColor.getX(0) > attr.aSpriteColor.getZ(0), 'hot collision');
+  const diameter = attr.aSpriteScale.getX(0);
+  system._integrateSprites(0);
+  assert.equal(attr.aSpriteScale.getX(0), diameter, 'the hold pauses expansion');
+  system._integrateSprites(0.08);
+  assert.ok(attr.aSpriteScale.getX(0) > diameter);
+  system._integrateSprites(0.2);
+  assert.equal(ring.mesh.count, 0);
+  system.bus.emit('hero:beat', { ...beat, cause: 'razorRelease' });
+  system._integrateSprites(0.05);
+  assert.equal(ring.mesh.count, 1);
+  assert.ok(attr.aSpriteColor.getZ(0) > attr.aSpriteColor.getX(0), 'cold release');
+  system._integrateSprites(0.15);
+  assert.equal(ring.mesh.count, 1, 'release survives past the first two tenths');
+  system._integrateSprites(0.14);
+  system.state.settings.video.motionReduce = true;
+  system.bus.emit('hero:beat', beat);
+  system._integrateSprites(0.05);
+  assert.equal(ring.mesh.count, 0);
+});
+
+test('one bomb pressure front runs at the sweep speed and stops at the swept edge', t => {
+  const { system } = makeHarness();
+  t.after(() => system.destroy());
+  const cue = { id: 'combat.shockwaveSweep', lane: 'combat', particles: 24, lights: 1,
+    magnitude: 130 / 150, position: { x: 31, z: 8 }, material: 'impulse', sourceId: 1, targetId: null };
+  system.bus.emit('presentation:vfxCue', cue);
+  const ring = system._spriteBatches.ring.mesh;
+  const time = 130 * SHOCKWAVE_SWEEP_LAW.maxRadiusFrac / SHOCKWAVE_SWEEP_LAW.waveSpeedWuPerS;
+  for (let i = 1; i <= 3; i++) {
+    system._integrateSprites(time / 4);
+    assert.equal(ring.count, 1);
+    const radius = ring.geometry.attributes.aSpriteScale.getX(0) / 2;
+    assert.ok(Math.abs(radius - SHOCKWAVE_SWEEP_LAW.waveSpeedWuPerS * time * i / 4) < 1e-4);
+  }
+  system._integrateSprites(time / 4 + 0.001);
+  assert.equal(ring.count, 0);
+  system.bus.emit('presentation:vfxCue', { ...cue, magnitude: 0.6 });
+  system.bus.emit('bombs:detonated', { bombId: 7, payloadId: 'bomb_scrambler',
+    pos: cue.position, radius: 82, ownerId: 1 });
+  system._integrateSprites(0.12);
+  assert.equal(ring.count, 1);
+  system._integrateSprites(82 * SHOCKWAVE_SWEEP_LAW.maxRadiusFrac / SHOCKWAVE_SWEEP_LAW.waveSpeedWuPerS - 0.119);
+  assert.equal(ring.count, 0, 'the cue intensity floor cannot increase actual range');
+});
 
 test('discrete VFX use four role-specific batched buckets instead of per-effect Sprite objects', () => {
   const { scene, system } = makeHarness();

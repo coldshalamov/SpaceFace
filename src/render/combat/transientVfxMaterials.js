@@ -103,15 +103,18 @@ const EVENT_BUCKET_VERTEX = /* glsl */`
     vec2 horiz = aSpriteScale * bound;
     float yScale = min(max(0.01, sqrt(horiz.x * horiz.y) * 0.20), 1.6);
     vec3 scale = vec3(horiz.x, yScale, horiz.y);
-    vec3 local = uEventKind > 3.5
-      ? sfEventPressureLocal(uv, aEventSection, aSpritePhase.y, aSpritePhase.x, vec3(1.0))
-      : sfEventLocal(uEventKind, uv, aEventSection, aSpritePhase.y, aSpritePhase.x, vec3(1.0));
-    vec3 p = rotateHeading(local * scale, aSpriteAxis);
+    // A wave is hollow. Its narrow front travels the full reported diameter,
+    // even when a solid flash of the same extent would have to be capped.
+    bool pressure = uEventKind > 3.5;
+    vec3 local = pressure
+      ? sfEventPressureLocal(uv, aEventSection, aSpritePhase.y, aSpritePhase.x, aSpriteScale.x)
+      : sfEventLocal(uEventKind, uv, aEventSection, aSpritePhase.y, aSpritePhase.x, vec3(1.0)) * scale;
+    vec3 p = rotateHeading(local, aSpriteAxis);
     // Medium/large flashes sit below ship roof height so opaque hulls cut cleanly in front.
-    float yDrop = -smoothstep(4.5, 11.0, max(horiz.x, horiz.y)) * 1.65;
+    float yDrop = pressure ? 0.0 : -smoothstep(4.5, 11.0, max(horiz.x, horiz.y)) * 1.65;
     vec4 world = modelMatrix * vec4(aSpritePosition + vec3(p.x, p.y + yDrop, p.z), 1.0);
     vWorld = world.xyz;
-    vUv = uv;
+    vUv = pressure ? vec2(uv.x,cos(uv.y*SF_EVENT_TAU)) : uv;
     vSection = aEventSection.x;
     vKind = uEventKind;
     vPhase = aSpritePhase;
@@ -133,7 +136,7 @@ const EVENT_BUCKET_FRAGMENT = /* glsl */`
   void main() {
     vec4 event = sfEventSurface(vKind, vUv, vec2(vSection, vSection), vPhase.y, vPhase.x,
       vWorld, vSpriteColor, vSpriteOpacity, 0.72);
-    event.a = min(event.a * 0.68, 0.42);
+    if (vKind < 3.5) event.a = min(event.a * 0.68, 0.42);
     if (event.a < 0.003) discard;
     gl_FragColor = event;
     #include <tonemapping_fragment>
