@@ -97,7 +97,7 @@ export function createInstancedSpriteBuckets(
   }
   const safeCapacity = Math.max(1, Math.floor(capacity || 1));
   const densityTexture = createTransientDensityTexture();
-  const glow = createBucket(scene, 'glow', safeCapacity, glowTexture, THREE.AdditiveBlending, 1.7);
+  const glow = createBucket(scene, 'glow', safeCapacity, glowTexture, THREE.AdditiveBlending, 1.7, null, { tapered: true });
   const ring = createBucket(scene, 'ring', safeCapacity, ringTexture, THREE.AdditiveBlending, 1.45);
   const smoke = createBucket(scene, 'smoke', safeCapacity, densityTexture, THREE.NormalBlending, 1.0);
   const combustion = createBucket(
@@ -106,14 +106,15 @@ export function createInstancedSpriteBuckets(
   scene.add(glow.mesh, ring.mesh, smoke.mesh, combustion.mesh);
   const buckets = { glow, ring, smoke, combustion, capacity: safeCapacity };
   // LOD (LOOK-05C): a small or distant event does not need 768 triangles. Same closed-volume
-  // carrier, coarser tessellation (3 x 6 x 4 x 2 = 144 triangles); the vertex shader rebuilds the
+  // carrier, coarser tessellation (120 glow / 144 wave triangles); the vertex shader rebuilds the
   // surface from uv, so the silhouette follows the same analytic volume, just with fewer rows.
   // Instances are routed by projected size in writeInstancedSpriteFields.
   buckets.lo = {
-    glow: createBucket(scene, 'glowLo', safeCapacity, glowTexture, THREE.AdditiveBlending, 1.7, null, { rows: LOD_ROWS, columns: LOD_COLUMNS }, glow.mesh.material),
+    glow: createBucket(scene, 'glowLo', safeCapacity, glowTexture, THREE.AdditiveBlending, 1.7, null, { rows: LOD_ROWS, columns: LOD_COLUMNS, tapered: true }, glow.mesh.material),
     ring: createBucket(scene, 'ringLo', safeCapacity, ringTexture, THREE.AdditiveBlending, 1.45, null, { rows: LOD_ROWS, columns: LOD_COLUMNS }, ring.mesh.material),
   };
   scene.add(buckets.lo.glow.mesh, buckets.lo.ring.mesh);
+  if (buckets.lo.glow.dynamicBufferOwner) installGlowView(scene, buckets.lo.glow);
   buckets.lodCam = { x: 0, y: 0, z: 0, k: 0 };
   buckets.lodOff = urlFlagOff('vfxLod');
   buckets.lodStats = { lo: 0, hi: 0, loTriangles: 0, hiTriangles: 0 };
@@ -166,6 +167,7 @@ export function resetInstancedSpriteBuckets(buckets) {
   assertDynamicBufferOwnerWritable(buckets.smoke.dynamicBufferOwner);
   assertDynamicBufferOwnerWritable(buckets.combustion.dynamicBufferOwner);
   buckets.glow.writeCount = 0;
+  buckets.glow.cooled = 0;
   buckets.ring.writeCount = 0;
   buckets.smoke.writeCount = 0;
   buckets.combustion.writeCount = 0;
@@ -174,6 +176,7 @@ export function resetInstancedSpriteBuckets(buckets) {
   if (buckets.cover) { buckets.cover.sprites.begin(); buckets.verdicts.frame++; }
   for (const b of flipBucketList(buckets)) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
   if (buckets.lo) {
+    buckets.lo.glow.cooled = 0;
     for (const b of [buckets.lo.glow, buckets.lo.ring]) { assertDynamicBufferOwnerWritable(b.dynamicBufferOwner); b.writeCount = 0; }
     buckets.lodStats.lo = 0; buckets.lodStats.hi = 0;
   }
@@ -251,7 +254,8 @@ export function writeInstancedSpriteFields(
     if (bucket === bucket0) buckets.lodStats.hi++; else buckets.lodStats.lo++;
   }
   const index = bucket.writeCount;
-  if (index >= bucket.capacity) return false;
+  const admitted = index + bucket.cooled;
+  if (admitted >= bucket.capacity) return false;
   let effScale = Math.max(0.01, Number.isFinite(scaleValue) ? scaleValue : 0.01);
   let effScaleX = Math.max(0.01, Number.isFinite(scaleX) ? scaleX : effScale);
   let effScaleY = Math.max(0.01, Number.isFinite(scaleY) ? scaleY : effScale);
@@ -265,7 +269,7 @@ export function writeInstancedSpriteFields(
   const lane = vfxCoverLane(bucketLane, admissionPriority);
   if (buckets.budgetActive === true) {
     const cap = VFX_BUDGET.spriteBucketCaps[bucket.id];
-    if (cap != null && index >= cap && (!placed || bucketLane >= VFX_COVER_LANE.FORCE)) {
+    if (cap != null && admitted >= cap && (!placed || bucketLane >= VFX_COVER_LANE.FORCE)) {
       buckets.budgetDropped++;
       return false;
     }
@@ -277,7 +281,7 @@ export function writeInstancedSpriteFields(
     }
     if (!placed && bucket.id !== 'flipWisp') {
       const area = spriteOverdrawArea(buckets.lodCam, x, y, z, Math.max(effScale, effScaleX, effScaleY));
-      if (index >= 4 && buckets.overdrawArea + area > VFX_BUDGET.spriteMaxOverdrawArea) {
+      if (admitted >= 4 && buckets.overdrawArea + area > VFX_BUDGET.spriteMaxOverdrawArea) {
         buckets.budgetDropped++;
         return false;
       }
@@ -303,6 +307,12 @@ export function writeInstancedSpriteFields(
     buckets.overdrawArea += cover.amount;
   }
   assertDynamicBufferOwnerWritable(bucket.dynamicBufferOwner);
+  // Keep the original admission, ordering and cover charges. Skip only the GPU
+  // row when every fragment of this reactor flash is already in discard.
+  if (bucket0 === buckets.glow && glowBelowDiscard(opacity, progress)) {
+    bucket.cooled++;
+    return true;
+  }
   bucket.writeCount = index + 1;
   const row = bucket.row;
   row[0] = Number.isFinite(x) ? x : 0;
@@ -318,15 +328,87 @@ export function writeInstancedSpriteFields(
   row[10] = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   row[11] = Number.isFinite(seed) ? seed - Math.floor(seed) : 0;
   row[12] = Number.isFinite(axis) ? axis : 0;
+  if (bucket.viewRows) {
+    bucket.viewRows.set(row, index * SPRITE_STRIDE);
+    return true;
+  }
+  stageRow(bucket, index, row, 0);
+  return true;
+}
+
+function stageRow(bucket, index, row, start) {
   const data = bucket.stream.array, offset = index * SPRITE_STRIDE;
   // A hidden slot can have had its pending range clipped by a shorter commit.
   let changed = index >= bucket.mesh.count;
-  for (let i = 0; !changed && i < SPRITE_STRIDE; ++i) changed = data[offset + i] !== row[i];
+  for (let i = 0; !changed && i < SPRITE_STRIDE; ++i) changed = data[offset + i] !== row[start + i];
   if (changed) {
-    data.set(row, offset);
+    if (row === bucket.row) data.set(row, offset);
+    else for (let i = 0; i < SPRITE_STRIDE; i++) data[offset + i] = row[start + i];
     markDynamicBufferItems(bucket.dynamicBufferOwner, 0, index);
   }
-  return true;
+}
+
+// sfEventSurface(kind 2): ridge, tips and radialFade are <= 1, so the
+// maximum opacity weight is .36. EVENT_BUCKET_FRAGMENT then multiplies by
+// .68 and discards alpha < .003. Bound the end curve by its smoothstep
+// complement (the shader raises it to 1.30) with slack for GPU rounding.
+function glowBelowDiscard(opacity, progress) {
+  if (!(opacity >= .012)) return true;
+  if (!(progress > .10) || !Number.isFinite(progress)) return false;
+  const t = Math.max(0, (1 - progress) / .9);
+  return opacity * t * t * (3 - 2 * t) < .012;
+}
+
+// A paused photo or held flight tick moves the camera without integrating a
+// single sprite. Keep all admitted low-glow rows in submission order. Repack at
+// commit and, if the lens changed, just before the coordinator publishes.
+function installGlowView(scene, bucket) {
+  const owner = bucket.dynamicBufferOwner, mesh = bucket.mesh;
+  const rows = bucket.viewRows = new Float32Array(bucket.stream.array.length);
+  const volume = new THREE.Sphere(), frustum = new THREE.Frustum();
+  const clip = new THREE.Matrix4(), previous = new THREE.Matrix4();
+  let camera = null, clipped = false;
+  function present(fresh) {
+    const total = bucket.writeCount;
+    // For a handful of small flashes, submit them directly.
+    const cull = total >= 8 && camera?.isPerspectiveCamera && !camera.isArrayCamera;
+    if (cull) {
+      clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+      if (!fresh && clipped && clip.equals(previous)) return;
+      frustum.setFromProjectionMatrix(clip, camera.coordinateSystem, camera.reversedDepth);
+      previous.copy(clip);
+    } else if (!fresh && !clipped) return;
+    clipped = cull;
+    let shown = 0;
+    for (let i = 0; i < total * SPRITE_STRIDE; i += SPRITE_STRIDE) {
+      if (cull) {
+        volume.center.fromArray(rows, i);
+        // sfEventLocal(reactor): length incl. drift < .78, radial travel
+        // < 1.6. Allow for the shader's scale knee, roof drop and Y floor.
+        volume.radius = 2.5 * Math.max(rows[i + 3], rows[i + 4]) + .03;
+        if (!frustum.intersectsSphere(volume)) continue;
+      }
+      stageRow(bucket, shown++, rows, i);
+    }
+    commitDynamicBufferOwner(owner, shown);
+  }
+  bucket.commitView = () => present(true);
+  const hadHook = Object.hasOwn(scene, 'onBeforeRender');
+  const prior = scene.onBeforeRender;
+  function viewHook(renderer, drawn, eye, target) {
+    prior?.call(this, renderer, drawn, eye, target);
+    if (drawn !== scene || owner.disposed || owner.invalid || mesh.parent !== scene) return;
+    if (owner.coordinator.active && owner.publishedEpoch === owner.coordinator.epoch) return;
+    camera = eye;
+    present(false);
+  }
+  scene.onBeforeRender = viewHook;
+  mesh.geometry.addEventListener('dispose', function detach() {
+    mesh.geometry.removeEventListener('dispose', detach);
+    if (scene.onBeforeRender !== viewHook) return;
+    if (hadHook) scene.onBeforeRender = prior;
+    else delete scene.onBeforeRender;
+  });
 }
 
 /**
@@ -419,6 +501,7 @@ function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, fl
     axis,
     dynamicBufferOwner,
     writeCount: 0,
+    cooled: 0,
     // Last state handed to commitBucket; -1/null means never committed.
     committedWriteCount: -1,
     committedVisible: null,
@@ -448,7 +531,8 @@ function commitFlipBucket(bucket) {
 function commitBucket(bucket, materialVisible = null) {
   const visible = materialVisible !== null ? materialVisible : bucket.writeCount > 0;
   if (bucket.dynamicBufferOwner) {
-    commitDynamicBufferOwner(bucket.dynamicBufferOwner, bucket.writeCount);
+    if (bucket.commitView) bucket.commitView();
+    else commitDynamicBufferOwner(bucket.dynamicBufferOwner, bucket.writeCount);
     bucket.mesh.material.visible = visible;
     return;
   }
