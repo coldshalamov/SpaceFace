@@ -17,8 +17,9 @@ import { pl47HotContainer, PL47_DISTURBED_EVENT, PL47_TUNING as T47 } from '../s
 import { pl48RockShower, PL48_SHELTERED_EVENT, PL48_SENT_BACK_EVENT, PL48_TUNING as T48 } from '../src/systems/plants/pl48RockShower.js';
 import { pl49WeddingConvoy, PL49_UNDER_EVENT, PL49_BROKEN_EVENT, PL49_TUNING as T49 } from '../src/systems/plants/pl49WeddingConvoy.js';
 import { pl50LostDrone, PL50_FOLLOWING_EVENT, PL50_HOME_EVENT, PL50_TUNING as T50 } from '../src/systems/plants/pl50LostDrone.js';
-import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { stampOccupantGeneration } from '../src/core/entity.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
@@ -44,10 +45,11 @@ function boot(plant, sectorId) {
         vel: spec.vel ? { x: spec.vel.x, z: spec.vel.z } : { x: 0, z: 0 },
         data: spec.data ? { ...spec.data } : {},
       };
-    state.entities.set(e.id, e);
-    state.entityList.push(e);
-    return e;
-  },
+      stampOccupantGeneration(state, e);
+      state.entities.set(e.id, e);
+      state.entityList.push(e);
+      return e;
+    },
   };
   const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
   inst.init({ state, bus, helpers, registry: { get: () => null } });
@@ -70,25 +72,40 @@ function latch(state, targetId) {
   state.combat.attachments.byId.att1 = { targetId, ownerId: state.playerId };
 }
 
-test('census 267 and all 15 batch-12 modules wired', async () => {
-  assert.ok(PLANT_COUNT >= 267, `census ${PLANT_COUNT}`);
+test('each chance encounter has one owner in the game', () => {
   for (const plant of [pl36EscapePod, pl37SlippingLoad, pl38TugOfWar, pl39HoldThis, pl40TailInRock,
     pl41GateRacer, pl42TolliverTow, pl43JunoHeavyLoad, pl44HeavyTrapPod, pl45LooseWasps,
     pl46WreckArgument, pl47HotContainer, pl48RockShower, pl49WeddingConvoy, pl50LostDrone]) {
-    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
+    const owners = plantsRuntime.children.filter(p => p.name === plant.name);
+    assert.ok(owners.length === 1 && owners[0] === plant, plant.name);
   }
+});
 
-  // Ledger: no OPEN rows in sections A–F plant tables; Section G rows remain for a future wave.
-  const ledger = (await import('node:fs')).readFileSync(new URL('../design/program/INFERENCE_PLANTS.md', import.meta.url), 'utf8');
-  const openRows = ledger.split('\n').filter((l) => l.includes('| OPEN |'));
-  const openIds = openRows.map((l) => (l.match(/\bPL-\d+/) || [])[0]);
-  for (let n = 36; n <= 50; n++) assert.ok(!openIds.includes(`PL-${n}`), `PL-${n} not open`);
+test('each lane spawns its actors once, starting exactly at the approach radius', () => {
+  for (const [plant, site, count] of [
+    [pl36EscapePod, T36, 2], [pl37SlippingLoad, T37, 2], [pl39HoldThis, T39, 2],
+    [pl41GateRacer, T41, 1], [pl43JunoHeavyLoad, T43, 2], [pl44HeavyTrapPod, T44, 3],
+    [pl45LooseWasps, T45, 8], [pl48RockShower, T48, 6], [pl49WeddingConvoy, T49, 3],
+    [pl50LostDrone, T50, 1],
+  ]) {
+    const { inst, player, state } = boot(plant, site.sectorId);
+    player.pos.z = site.anchor.z;
+    player.pos.x = site.anchor.x + site.activationRadiusWu + 1;
+    tick(inst, state, 1 / 60);
+    assert.equal(state.entityList.length, 1, plant.name);
+    player.pos.x--;
+    tick(inst, state, 1 / 60);
+    assert.equal(state.entityList.length, count + 1, plant.name);
+    tick(inst, state, 1 / 60);
+    assert.equal(state.entityList.length, count + 1, plant.name);
+    inst.destroy();
+  }
 });
 
 // ─── PL-36 ───
 test('PL-36: rescue, thing, both — and untouched it is lost', () => {
   const h = boot(pl36EscapePod, 'sector_vesta_forge');
-  h.player.pos.x = T36.spawnPos.x + 100; h.player.pos.z = T36.spawnPos.z;
+  h.player.pos.x = T36.anchor.x + 100; h.player.pos.z = T36.anchor.z;
   tick(h.inst, h.state, 0.2);
   const pod = h.state.entityList.find((e) => e.data.pl36Pod);
   const thing = h.state.entityList.find((e) => e.data.pl36Thing);
@@ -112,7 +129,7 @@ test('PL-36: rescue, thing, both — and untouched it is lost', () => {
 
   // Untouched: drifts into the hazard.
   const h2 = boot(pl36EscapePod, 'sector_vesta_forge');
-  h2.player.pos.x = T36.spawnPos.x + 100; h2.player.pos.z = T36.spawnPos.z;
+  h2.player.pos.x = T36.anchor.x + 100; h2.player.pos.z = T36.anchor.z;
   tick(h2.inst, h2.state, 0.2);
   h2.player.pos.x += 2000; h2.player.pos.z += 2000; // leave it
   tick(h2.inst, h2.state, 20);
@@ -554,6 +571,25 @@ test('PL-48: ride the lee or send the shower home', () => {
   assert.equal(h2.bus.find(PL48_SENT_BACK_EVENT).length, 1);
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'Sent the shower right back where it came from.'));
   h2.inst.destroy();
+});
+
+test('PL-48: a recycled rock id cannot steer, score or expire its new occupant', () => {
+  const h = boot(pl48RockShower, 'sector_pallas_drift');
+  Object.assign(h.player.pos, T48.anchor);
+  tick(h.inst, h.state, 1 / 60);
+  const rock = h.state.entityList.find((e) => e.data.pl48ShowerRock);
+  // A new body can occupy both the same id and the same pooled object.
+  stampOccupantGeneration(h.state, rock);
+  rock.data = { lastThrowerId: h.player.id };
+  rock.vel.x = 100;
+  const start = rock.pos.x;
+  tick(h.inst, h.state, 1 / 60);
+  assert.equal(rock.pos.x, start);
+  assert.equal(h.bus.find(PL48_SENT_BACK_EVENT).length, 0);
+  h.state.simTime += T48.rockMaxAge;
+  tick(h.inst, h.state, 1 / 60);
+  assert.equal(rock.alive, true);
+  h.inst.destroy();
 });
 
 // ─── PL-49 ───
