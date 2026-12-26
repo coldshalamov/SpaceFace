@@ -322,10 +322,9 @@ export function buildSurfaces(recipes) {
     const family = surfaceFamily(p);
     // Instance paint, lighting and layout come from per-body varyings. A
     // uniform-backed variant cannot share those declarations or assignments.
-    // In particular the environment lookup runs outside main(), before the
-    // per-surface mode branch. Keep that source contract separate as well.
+    // Explicit and inherited environment maps share the same finish lane.
     const name = family && p.vertexShader.includes('attribute vec4 sfBodyFinish;')
-      ? family + (p.fragmentShader.includes('vBodyFinish.z *') ? '-instance-env' : '-instance')
+      ? family + '-instance'
       : family;
     if (!name) continue;
     const key = spacefaceProgramSourceKey(p.vertexShader, p.fragmentShader, false);
@@ -1495,7 +1494,7 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
     }
   } catch { /* optional */ }
 
-  // Instance-layer surface carriers (body-instance / illustrated-instance / illustrated-instance-env)
+  // Instance-layer surface carriers (body-instance / illustrated-instance)
   // built through the actual runtime material factory BEFORE Foundry wrapping (matches foundrySet.js:1296).
   try {
     const bySurfaceKey = new Map();
@@ -1505,29 +1504,18 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       const key = materialHookKey(m);
       if (!bySurfaceKey.has(key)) bySurfaceKey.set(key, scenario);
     }
-    const pmremEnv = new THREE.Texture();
-    pmremEnv.mapping = THREE.CubeUVReflectionMapping;
-    pmremEnv.image = { height: 2048 };
     for (const [surfaceKey, base] of bySurfaceKey) {
       const role = base.material.userData?.spacefaceMaterialRole || 'hull';
-      for (const withEnv of [false, true]) {
-        try {
-          const previousEnv = base.material.envMap;
-          if (withEnv) base.material.envMap = pmremEnv;
-          let material;
-          try { material = createSurfaceMaterial(base.material, role); }
-          finally { base.material.envMap = previousEnv; }
-          const geometry = geometryForScenario(THREE, { geometry: base.geometry }, {
-            normal: true, uv: true, tangent: true, color: false,
-          });
-          scenarios.push({
-            material, geometry, label: `instance-surface:${role}${withEnv ? ':env' : ''}:${surfaceKey}`,
-            sourceKind: 'fitted', kind: 'mesh', layout: 'instance', pass: 'world',
-          });
-        } catch { /* role not supported by registry */ }
-      }
+      const material = createSurfaceMaterial(base.material, role);
+      const geometry = geometryForScenario(THREE, { geometry: base.geometry }, {
+        normal: true, uv: true, tangent: true, color: false,
+      });
+      scenarios.push({
+        material, geometry, label: `instance-surface:${role}:${surfaceKey}`,
+        sourceKind: 'fitted', kind: 'mesh', layout: 'instance', pass: 'world',
+      });
     }
-  } catch { /* optional */ }
+  } catch (error) { throw new Error('Could not prepare instance finishes', { cause: error }); }
 
   // The spent crystal's inclusion chips. The rock pool draws them directly, so they join after the
   // crowd carriers, and before the hall light that re-wraps them in the Foundry.
@@ -1893,10 +1881,8 @@ const SURFACE_LAYOUTS = Object.freeze({
   'body-instance': ['instanced', 'batched'],
   illustrated: ['native', 'batched'],
   'illustrated-instance': ['instanced', 'batched'],
-  'illustrated-instance-env': ['instanced', 'batched'],
   triplanar: ['instanced'],
   'triplanar-instance': ['instanced'],
-  'triplanar-instance-env': ['instanced'],
   prism: ['instanced'],
   parallax: ['instanced'],
   diffuse: ['instanced'],

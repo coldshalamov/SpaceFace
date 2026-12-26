@@ -1600,7 +1600,7 @@ test('a surface family with no layout row stops the bake and names itself', asyn
   const { surfaceLayouts } = await import('../scripts/engine/flight-programs.mjs');
   assert.throws(() => surfaceLayouts('made-up-family'), /"made-up-family"/);
   assert.deepEqual(surfaceLayouts('triplanar-instance'), ['instanced']);
-  assert.deepEqual(surfaceLayouts('triplanar-instance-env'), ['instanced']);
+  assert.throws(() => surfaceLayouts('triplanar-instance-env'), /no row/);
 });
 
 // A launch links a hull's or a rock's program from what it wears in the round. Compile the declared
