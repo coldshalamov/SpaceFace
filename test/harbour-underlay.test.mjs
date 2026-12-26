@@ -1,20 +1,28 @@
-// The freight line under Helios (src/render/harbourUnderlay.js): two draws, no textures, always at
+// The freight line under Helios (src/render/harbourUnderlay.js): two draws, one solar field, always at
 // work, and always under the station however far the world frame has moved.
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { applyFrameOrigin } from '../src/core/coordinates.js';
 import {
-  buildHarbourUnderlay, harbourWheelTeeth, syncHarbourUnderlay, updateHarbourUnderlay,
+  buildHarbourUnderlay, disposeHarbourUnderlay, harbourWheelTeeth, syncHarbourUnderlay, updateHarbourUnderlay,
 } from '../src/render/harbourUnderlay.js';
+import { railSun } from '../src/render/harbourSun.js';
 import { countScene } from './helpers/sceneCost.mjs';
 
 test('only Helios has the freight line, and it is two draws well under the flight plane', t => {
   assert.equal(buildHarbourUnderlay('sector_ceres_belt'), null);
   const scene = new THREE.Scene();
   const yard = syncHarbourUnderlay(scene, 'sector_helios_prime');
-  t.after(() => yard.dispose?.());
+  t.after(() => disposeHarbourUnderlay(yard));
   const cost = countScene(scene);
+  const shader = { uniforms:{}, vertexShader:'', fragmentShader:'' };
+  yard.still.material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.sfYardSun.value,yard.sun);
+  assert.equal(yard.still.material,yard.live.material);
+  assert.ok(yard.sun.image.data.byteLength<=300000);
+  let released=0;
+  yard.sun.addEventListener('dispose',()=>released++);
   assert.equal(cost.drawCalls, 2);
   assert.equal(cost.pointLights, 0);
   const box = new THREE.Box3(), piece = new THREE.Box3(new THREE.Vector3(-.5, -.5, -.5), new THREE.Vector3(.5, .5, .5));
@@ -28,6 +36,7 @@ test('only Helios has the freight line, and it is two draws well under the fligh
   assert.equal(syncHarbourUnderlay(scene, 'sector_helios_prime', { previous: yard }), yard, 'the same visit keeps its yard');
   assert.equal(syncHarbourUnderlay(scene, 'sector_ceres_belt', { previous: yard }), null);
   assert.equal(yard.disposed, true);
+  assert.equal(released,1);
   assert.equal(countScene(scene).drawCalls, 0);
 });
 
@@ -37,6 +46,11 @@ test('trains, cranes, barges and the counting wheel all work, from the clock alo
   t.after(() => syncHarbourUnderlay(scene, null, { previous: yard }));
   const at = time => { updateHarbourUnderlay(yard, time, null); return yard.live.instanceMatrix.array.slice(); };
   const a = at(2), b = at(5);
+  at(0);
+  assert.ok(yard.approach.x > yard.approach.y, 'a train is clearing the return mouth');
+  at(8);
+  assert.ok(yard.approach.x < yard.approach.y, 'the outbound coil takes the train');
+  assert.deepEqual(at(5),b);
   const { ring, pinion, trains, cranes, barges } = yard.bodies;
   for (const body of [ring, pinion, ...trains, ...cranes.flatMap(c => [c.frame, c.trolley]), ...barges]) {
     let moved = 0;
@@ -59,4 +73,40 @@ test('the yard stays under the station through a frame rebase', t => {
   scene.updateMatrixWorld(true);
   assert.equal(yard.group.position.x, 5376);
   assert.equal(yard.still.matrixWorld.elements[12], 5376, 'the drawn meshes follow, not only the root');
+});
+
+test('both tracks are open to the actual height of a train inside each induction head', () => {
+  const yard=buildHarbourUnderlay('sector_helios_prime');
+  const matrix=new THREE.Matrix4(), inverse=yard.frame.clone().invert();
+  const box=new THREE.Box3(new THREE.Vector3(-.5,-.5,-.5),new THREE.Vector3(.5,.5,.5));
+  const start=new THREE.Vector3(), ray=new THREE.Ray(), hit=new THREE.Vector3();
+  const dir=new THREE.Vector3();
+  try {
+    for(let i=0;i<yard.still.count;i++){
+      yard.still.getMatrixAt(i,matrix);
+      matrix.premultiply(inverse);
+      const side=Math.sign(matrix.elements[12]);
+      if(Math.abs(matrix.elements[12])<553)continue;
+      matrix.invert();
+      for(const t of [-17,1])for(const offset of [-3.75,0,3.75])for(const h of [2.5,6,11.6]){
+        start.set(562*side,h,t+offset).applyMatrix4(matrix);
+        dir.set(1,0,0).transformDirection(matrix).multiplyScalar(side);
+        ray.set(start,dir);
+        if(!ray.intersectBox(box,hit))continue;
+        const x=hit.applyMatrix4(matrix.clone().invert()).x;
+        assert.ok(Math.abs(x)>=789, 'solid at '+x+' obstructs the train at height '+h+' on track '+t);
+      }
+    }
+  } finally { disposeHarbourUnderlay(yard); }
+});
+
+test('a gantry casts behind its projected edge and leaves the sunward side open', () => {
+  const girder=new THREE.Matrix4().makeScale(3,2,16).setPosition(0,20,0);
+  const field=railSun([{local:girder}]);
+  const {data,width,height}=field.image;
+  const rail=height/2*width+width/2;
+  assert.ok(data[rail-11]>95,'the sun projects the top of the 21 metre gantry onto the rail');
+  assert.equal(data[rail],0);
+  assert.equal(data[rail+11],0);
+  field.dispose();
 });
