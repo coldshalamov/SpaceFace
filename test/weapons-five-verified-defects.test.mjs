@@ -141,7 +141,7 @@ function registerBolt(harness, spec, runtime, extras = {}) {
   };
   harness.state.entities.set(projectile.id, projectile);
   harness.state.entityList.push(projectile);
-  harness.system._attackLive.set(projectile.id, { projectile, projectileGeneration: null, spec, runtime });
+  harness.system._attackLive.set(projectile, { projectileId: projectile.id, projectileGeneration: null, spec, runtime });
   return projectile;
 }
 
@@ -198,7 +198,7 @@ test('defect 2: Forked Core split has a production caller that spawns two weaker
   for (const child of children) {
     assert.equal(child.data.damage, 8 * 0.55);
     assert.equal(child.data.damagePacket.channels.energy, 8 * 0.55);
-    assert.ok(harness.system._attackLive.has(child.id));
+    assert.ok(harness.system._attackLive.has(child));
   }
   assert.notEqual(children[0].vel.z, children[1].vel.z, 'children must fan so they do not stack');
   assert.ok(runtime.budget.consumed >= 4, JSON.stringify(runtime.budget));

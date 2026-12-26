@@ -32,7 +32,6 @@ export class ProjectileStore {
     this.life = new Float64Array(this.capacity); this.radius = new Float64Array(this.capacity);
     this.spawnTick = new Float64Array(this.capacity); this.generation = new Uint32Array(this.capacity);
     this.damage = new Float64Array(this.capacity);
-    this.pierceLeft = new Float64Array(this.capacity); this.bounceLeft = new Float64Array(this.capacity);
     this.team = []; this.owner = []; this.flags = [];
     this.styleData = []; this.styleKey = []; this.styleRevision = [];
     this.flightReady = new Uint8Array(this.capacity); this.columnBound = new Uint8Array(this.capacity);
@@ -51,8 +50,6 @@ export class ProjectileStore {
     // A core-stepped world adopts its span at init/reconcile. Standalone
     // fixture states restore from their own live list before a reader scans.
     this.adopted = false;
-    // Sibling attack budgets belong to the world that owns these rows.
-    this.attackGroups = [];
   }
 
   // A core can finish loading after flight starts. Move columns only on that transition or growth.
@@ -82,7 +79,7 @@ export class ProjectileStore {
         const next = new Uint32Array(capacity);
         next.set(this.generation); this.generation = next;
       }
-      for (const key of ['startX', 'startZ', 'segmentFraction', 'rot', 'life', 'radius', 'spawnTick', 'damage', 'pierceLeft', 'bounceLeft', 'flightReady', 'columnBound', 'seen']) {
+      for (const key of ['startX', 'startZ', 'segmentFraction', 'rot', 'life', 'radius', 'spawnTick', 'damage', 'flightReady', 'columnBound', 'seen']) {
         const column = new this[key].constructor(capacity);
         column.set(this[key].subarray(0, this.high)); this[key] = column;
       }
@@ -264,28 +261,15 @@ export class ProjectileStore {
     return this.visitOrdered(visit, true);
   }
 
-  // The remaining siblings keep their budget when a row is retired or rebound.
-  unbindAttack(slot) {
-    const group = this.attackGroups[slot];
-    if (!group) return;
-    this.attackGroups[slot] = undefined;
-    const slots = group.slots;
-    const index = slots.indexOf(slot);
-    slots[index] = slots[slots.length - 1];
-    slots.pop();
-    if (!slots.length) group.owner = null;
-  }
-
   free(slot) {
     const entity = this.entities[slot];
     if (!entity) return;
     const wasBound = this.columnBound[slot];
-    this.unbindAttack(slot);
     if (entity._slot === slot) entity._slot = undefined;
     this.entities[slot] = undefined;
     this.crossings[slot] = undefined;
     this.generation[slot]++; this.life[slot] = 0; this.radius[slot] = 0; this.spawnTick[slot] = 0;
-    this.damage[slot] = 0; this.pierceLeft[slot] = 0; this.bounceLeft[slot] = 0;
+    this.damage[slot] = 0;
     this.team[slot] = undefined; this.owner[slot] = undefined; this.flags[slot] = undefined;
     this.styleData[slot] = undefined; this.styleKey[slot] = 0; this.styleRevision[slot] = 0;
     this.segmentFraction[slot] = 0;

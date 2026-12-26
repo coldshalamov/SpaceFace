@@ -240,44 +240,6 @@ export function bindBoltColumns(entity, tick = 0, store = null, gun = null) {
   store.admit(entity);
 }
 
-// The remaining-action object is shared by a volley. Install the same
-// accessors on every budget and mirror writes only to its still-bound slots.
-const attackBudgets = new WeakMap();
-function budgetField(column) {
-  return {
-    enumerable: true, configurable: true,
-    get() { return attackBudgets.get(this)[column]; },
-    set(value) {
-      const group = attackBudgets.get(this);
-      group[column] = value;
-      if (!group.owner) return;
-      const values = group.owner[column];
-      for (const slot of group.slots) values[slot] = value;
-    },
-  };
-}
-const pierceBudget = budgetField('pierceLeft'), bounceBudget = budgetField('bounceLeft');
-
-export function bindBoltAttackRuntime(entity, runtime, store = null) {
-  const slot = entity?._slot, remaining = runtime?.remaining;
-  const owner = store || boltStores.get(entity);
-  if (!owner || !remaining || !owner.columnBound[slot] || owner.entities[slot] !== entity) return;
-  let group = attackBudgets.get(remaining);
-  if (!group || group.owner !== owner) {
-    group = { owner, slots: [], pierceLeft: remaining.pierces, bounceLeft: remaining.bounces };
-    attackBudgets.set(remaining, group);
-    Object.defineProperty(remaining, 'pierces', pierceBudget);
-    Object.defineProperty(remaining, 'bounces', bounceBudget);
-  }
-  if (owner.attackGroups[slot] !== group) {
-    owner.unbindAttack(slot);
-    owner.attackGroups[slot] = group;
-    group.slots.push(slot);
-  }
-  owner.pierceLeft[slot] = group.pierceLeft;
-  owner.bounceLeft[slot] = group.bounceLeft;
-}
-
 export function projectileDamage(entity) {
   const store = boltStores.get(entity);
   const slot = store ? store.boundSlot(entity) : -1;

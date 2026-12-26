@@ -188,21 +188,21 @@ function fireAndIntegrate(sim, target, modifiers, ricochet = false, weaponId = '
     world: { integrationParameters: { numSolverIterations: 4 } },
     fixedDt: DT, _frameOrigin: { x: 245, z: -300 },
   }, 1);
-  return shot;
+  return { shot, runtime: liveRuntime };
 }
 
 test('one live step spends two pierces in distance order and stops on the third hull', () => {
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const far = ship(sim, 30, 0, 1), middle = ship(sim, 15, 0, 1), near = ship(sim, 0, 0, 1);
-    const shot = fireAndIntegrate(sim, near, [['mod_piercing_core', 2]]);
+    const { shot, runtime } = fireAndIntegrate(sim, near, [['mod_piercing_core', 2]]);
     const hits = [];
     sim.bus.on('projectile:hit', payload => hits.push(payload));
     sim.registry.get('physics').sweepProjectiles(DT, sim.state);
     assert.deepEqual(hits.map(hit => hit.targetId), [near.id, middle.id, far.id]);
     assert.ok(hits.every(hit => hit.damage === shot.data.damage && hit.projectileId === shot.id));
     assert.ok([near, middle, far].every(target => target.hull < 800));
-    assert.equal(projectileStoreFor(sim.state).pierceLeft[shot._slot], 0);
+    assert.equal(runtime.remaining.pierces, 0);
     assert.equal(shot.alive, false);
   } finally { sim.dispose(); }
 });
@@ -214,13 +214,13 @@ test('a penetrating round crossing a large escort over several ticks hits once, 
     const wall = sim.spawn({ type: 'station', pos: { x: 170, z: 0 }, radius: 14,
       collides: true, hull: 1000, hullMax: 1000, team: 1 });
     const escort = ship(sim, 70, 0, 1, 78);
-    const shot = fireAndIntegrate(sim, escort, null, false, 'wpn_railgun_m');
+    const { shot, runtime } = fireAndIntegrate(sim, escort, null, false, 'wpn_railgun_m');
     const hits = [];
     sim.bus.on('projectile:hit', p => hits.push(p.targetId));
     const host = sim.registry.get('physics');
     host.sweepProjectiles(DT, sim.state);
     assert.equal(shot.alive, true);
-    assert.equal(projectileStoreFor(sim.state).pierceLeft[shot._slot], 1);
+    assert.equal(runtime.remaining.pierces, 1);
     const afterEntry = escort.hull;
     for (let tick = 0; tick < 4 && shot.alive; tick++) {
       sim.registry.get('core').preStep(DT, sim.state);
@@ -255,7 +255,7 @@ test('the first projectile:hit listener sees the resolved bank, and a replaced s
   try {
     const { state } = sim;
     const target = ship(sim, 0, 0, 1);
-    shot = fireAndIntegrate(sim, target, [['mod_bank_shot', 1]], true);
+    shot = fireAndIntegrate(sim, target, [['mod_bank_shot', 1]], true).shot;
     sim.registry.get('physics').sweepProjectiles(DT, state);
     assert.equal(seen.length, 1);
     assert.equal(seen[0].ownerId, state.playerId);
@@ -308,7 +308,7 @@ test('a lethal pierce kills each crossed hull once and stops on the third', () =
     middle.hull = 1; middle.hullMax = 1;
     const killed = [];
     sim.bus.on('entity:killed', p => killed.push(p.id));
-    const shot = fireAndIntegrate(sim, near, [['mod_piercing_core', 2]]);
+    const { shot } = fireAndIntegrate(sim, near, [['mod_piercing_core', 2]]);
     sim.registry.get('physics').sweepProjectiles(DT, sim.state);
     assert.deepEqual(killed, [near.id, middle.id]);
     assert.equal(near.alive, false);
@@ -322,7 +322,7 @@ test('the same escort can cross the flight line again after the point of entry h
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const escort = ship(sim, 5, 0, 1);
-    const shot = fireAndIntegrate(sim, escort, null, false, 'wpn_railgun_m');
+    const { shot } = fireAndIntegrate(sim, escort, null, false, 'wpn_railgun_m');
     const host = sim.registry.get('physics'), hits = [];
     sim.bus.on('projectile:hit', p => hits.push(p.targetId));
     host.sweepProjectiles(DT, sim.state);
@@ -380,13 +380,13 @@ test('a live bank spends only the remaining flight time on a second surface behi
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const front = ship(sim, 0, 0, 1), behind = ship(sim, -30, 0, 1);
-    const shot = fireAndIntegrate(sim, front, [['mod_bank_shot', 1]], true);
+    const { shot, runtime } = fireAndIntegrate(sim, front, [['mod_bank_shot', 1]], true);
     const hits = [];
     sim.bus.on('projectile:hit', payload => hits.push(payload));
     sim.registry.get('physics').sweepProjectiles(DT, sim.state);
     assert.deepEqual(hits.map(hit => hit.targetId), [front.id, behind.id]);
     assert.ok(front.hull < 800 && behind.hull < 800);
-    assert.equal(projectileStoreFor(sim.state).bounceLeft[shot._slot], 0);
+    assert.equal(runtime.remaining.bounces, 0);
     assert.equal(shot.alive, false);
   } finally { sim.dispose(); }
 });
@@ -395,7 +395,7 @@ test('a surviving bank finishes the step in its flight column and cannot oversho
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const front = ship(sim, 0, 0, 1), distant = ship(sim, -56, 0, 1);
-    const shot = fireAndIntegrate(sim, front, [['mod_bank_shot', 1]], true);
+    const { shot } = fireAndIntegrate(sim, front, [['mod_bank_shot', 1]], true);
     const hits = [];
     sim.bus.on('projectile:hit', payload => hits.push(payload));
     sim.registry.get('physics').sweepProjectiles(DT, sim.state);
@@ -413,7 +413,7 @@ test('the committed picture follows a bank to its corner, keeps the missile, and
   t.after(() => sim.dispose());
   const { state } = sim;
   const plate = ship(sim, 0, 0, 1);
-  const shot = fireAndIntegrate(sim, plate, [['mod_bank_shot', 1]], true);
+  const { shot } = fireAndIntegrate(sim, plate, [['mod_bank_shot', 1]], true);
   const slot = shot._slot;
   state.tick = 1;
   sim.registry.get('physics').sweepProjectiles(DT, state);

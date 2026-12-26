@@ -45,7 +45,7 @@ import {
 } from '../data/modelTruth.js';
 import { mulberry32FromContinuation, wrapAngle } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { bindBoltAttackRuntime, projectileAtContact, projectileStoreFor } from '../core/projectileFlight.js';
+import { projectileAtContact } from '../core/projectileFlight.js';
 import {
   resolveWeaponImpulseForHit,
   recordImpulseProvenance,
@@ -732,7 +732,7 @@ export const weapons = {
     on('combat:damage',payload=>observeProjectileDamage(this.state,payload,this.bus));
     on('entity:killed',payload=>observeProjectileDeath(this.state,payload,this.bus));
     on('entity:destroyed', ({ entity } = {}) => {
-      if (liveAttackForProjectile(this, entity)) this._attackLive.delete(entity.id);
+      if (entity?.alive === false) this._attackLive.delete(entity);
       const book = this._opticProjectileOwners?.get(entity);
       if (!book) return;
       this._opticProjectileOwners.delete(entity);
@@ -759,7 +759,7 @@ export const weapons = {
     };
     this._attackSpecCache = new Map();
     this._attackMetrics = emptyAttackMetrics();
-    this._attackLive = new Map();
+    this._attackLive = new WeakMap();
     this._attackQueryScratch = [];
     this._coneQueryScratch = [];
     this._weaponsQuiet = null;  // NPC-idle quiet latch
@@ -853,10 +853,10 @@ export const weapons = {
   update(dt, state) {
     if (state.mode !== 'flight') return;
 
-    // A live attack, shot, beam or mine wakes NPC service immediately. Only
+    // A live shot, beam or mine wakes NPC service immediately. Only
     // sleeping, cold NPCs can retain the latch across a stable membership.
     const previous = this._weaponsQuiet;
-    if (!this._attackLive?.size && !this._beamFiring.size && !this._beamFiringPrev.size
+    if (!this._beamFiring.size && !this._beamFiringPrev.size
         && state.tacticalAiRuntime?.quietLatched !== false
         && !anyIndexedProjectile(state) && !anyIndexedVectorMine(state)) {
       const membership = entityIndexVersion(state);
@@ -882,7 +882,6 @@ export const weapons = {
   _runWeaponStep(dt, state, quiet) {
     sampleProjectileEvidence(state, this.bus);
     ensureWeaponRuntime(this);
-    if (!quiet) pruneAttackLive(this, state);
     resetWeaponDiagnostics(this._diag);
     if (state.combat) {
       if (!Array.isArray(state.combat.beams)) state.combat.beams = [];
@@ -2444,14 +2443,14 @@ export const weapons = {
   _onAttackHit(payload) {
     // Some scripted damage shares this event without firing a projectile. A proc belongs
     // only to the exact body that hit, even among several rounds from the same shooter.
-    if (!this._attackLive?.size || payload?.projectileId == null) return;
+    if (payload?.projectileId == null) return;
     const state = this.state;
     const projectile = projectileAtContact(state, payload);
     const live = liveAttackForProjectile(this, projectile);
     if (!live || (payload.ownerId != null && projectile.ownerId !== payload.ownerId)) return;
     if (!live.runtime) {
       stampHitCausal(payload, live, null);
-      this._attackLive.delete(projectile.id);
+      this._attackLive.delete(projectile);
       return;
     }
     const target = payload.brood || (payload.targetId != null && this.helpers && this.helpers.getEntity
@@ -2581,7 +2580,7 @@ export const weapons = {
         targetId: payload.targetId,
       });
     }
-    if (result.consume && this._attackLive.get(projectile.id) === live) this._attackLive.delete(projectile.id);
+    if (result.consume && this._attackLive.get(projectile) === live) this._attackLive.delete(projectile);
     // OVH-01c3: a spec-kept continuation marks the emit so the pilot's ricochet
     // does not stack a second bounce onto the authored one.
     payload.attackContinued = result.consume === false;
@@ -3474,17 +3473,18 @@ function npcFireTargetVisibleOnPlayerRadar(e, state) {
 }
 
 function liveAttackForProjectile(host, projectile) {
-  if (projectile?.type !== 'projectile') return null;
-  const live = host._attackLive?.get(projectile.id);
-  return live?.projectile === projectile && live.projectileGeneration === occupantGenerationOf(projectile)
+  if (projectile?.type !== 'projectile' || projectile.alive === false) return null;
+  const live = host._attackLive?.get(projectile);
+  return live && live.projectileId === projectile.id && live.projectileGeneration === occupantGenerationOf(projectile)
     ? live : null;
 }
 
 function trackLiveAttack(host, projectile, spec, runtime) {
-  bindBoltAttackRuntime(projectile, runtime, projectileStoreFor(host.state));
-  const live = host._attackLive || (host._attackLive = new Map());
-  live.set(projectile.id, {
-    projectile,
+  // A shot owns its runtime until consumed or retired. The lineage owns
+  // the remaining procs, including any shared by siblings.
+  const live = host._attackLive ??= new WeakMap();
+  live.set(projectile, {
+    projectileId: projectile.id,
     projectileGeneration: occupantGenerationOf(projectile),
     spec,
     runtime,
@@ -3735,7 +3735,7 @@ function handleOpticProjectileHit(host, payload) {
   addEnvironmentHeat(state, target, Number(payload.damagePacket?.channels?.thermal) || Number(payload.packet?.channels?.thermal) || 0, { actorId: projectile.ownerId });
   // Prism/absorb consume the bolt: drop traited live state so splinters never inherit a parent
   // AttackSpec resolve. Reflect keeps the same body — leave _attackLive for a later non-optic hit.
-  if (plan.kind !== 'reflect' && live && host._attackLive.get(projectile.id) === live) host._attackLive.delete(projectile.id);
+  if (plan.kind !== 'reflect' && live && host._attackLive.get(projectile) === live) host._attackLive.delete(projectile);
   if (plan.kind === 'prism') spawnOpticChildren(host, book, projectile, plan.rays);
   if (host.bus) {
     const pos = payload.pos && Number.isFinite(payload.pos.x)
@@ -3993,18 +3993,7 @@ function ensureWeaponRuntime(host) {
   }
   if (!host._attackSpecCache) host._attackSpecCache = new Map();
   if (!host._attackMetrics) host._attackMetrics = emptyAttackMetrics();
-  if (!host._attackLive) host._attackLive = new Map();
   if (!host._attackQueryScratch) host._attackQueryScratch = [];
-}
-
-function pruneAttackLive(host, state) {
-  const live = host && host._attackLive;
-  if (!live || live.size === 0) return;
-  const entities = state && state.entities;
-  for (const id of live.keys()) {
-    const projectile = entities && typeof entities.get === 'function' ? entities.get(id) : null;
-    if (projectile?.alive === false || !liveAttackForProjectile(host, projectile)) live.delete(id);
-  }
 }
 
 function resetWeaponDiagnostics(diag) {

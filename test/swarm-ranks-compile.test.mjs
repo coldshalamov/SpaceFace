@@ -40,7 +40,7 @@ test('two Bounce ranks bounce twice, and each bounce announces itself with the s
     state,
     helpers: { getEntity: (id) => entities.get(id) || null, spawnEntity: () => null, routeCombatDamage: () => true },
     bus: { emit: (name, e) => { if (name === 'projectile:bounced') events.push(e); } },
-    _attackLive: new Map(),
+    _attackLive: new WeakMap(),
     _attackQueryScratch: [],
   };
   const runtime = createLineage({ lineageId: 7, spec, createdTick: 5, sourceEntityId: 'player' });
@@ -51,7 +51,7 @@ test('two Bounce ranks bounce twice, and each bounce announces itself with the s
   };
   entities.set(projectile.id, projectile);
   state.entityList.push(projectile);
-  host._attackLive.set(projectile.id, { projectile, projectileGeneration: null, spec, runtime });
+  host._attackLive.set(projectile, { projectileId: projectile.id, projectileGeneration: null, spec, runtime });
   const hit = (targetId, x) => weapons._onAttackHit.call(host, {
     targetId, projectileId: projectile.id, ownerId: 'player', pos: { x, z: 0 },
     normal: { x: -Math.sign(projectile.vel.x), z: 0 }, approach: { x: Math.sign(projectile.vel.x), z: 0 },
