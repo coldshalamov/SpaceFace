@@ -22,6 +22,9 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   const start = { ...player().pos };
   // Leave the opening firing lane before settling inside the sanctuary.
   const sx = station.pos.x - start.x, sz = station.pos.z - start.z;
+  // Move across the gunner's approach during the refusal countdown, staying
+  // outside the sanctuary until the wing has actually fired.
+  const flank = { x: start.x - sz / 16, z: start.z + sx / 16 };
   const cover = { x: start.x + sx / 4 - sz / 8, z: start.z + sz / 4 + sx / 8 };
   // B0 is the protected tutorial. This encounter starts after the first
   // contract, still requiring the spindle, demand, refusal and no-fire wait.
@@ -29,7 +32,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   let staged = false;
   bus.on('scenario:safeOpeningDemand', () => bus.emit('scenario:scavengerResponse', { choice: 'refuse' }));
   let lastShip = player(), lastLoad = actor(SPINDLE), lastGoal = targetId && actor(targetId);
-  let released = false, broken, coastUntil = 0;
+  let released = false, broken, lineId;
   function status() {
     return `tick=${state.tick} time=${state.simTime.toFixed(2)} beat=${state.scenario?.active?.activeBeatId} `
       + `pilot=${describe(player(), lastShip)} spindle=${describe(actor(SPINDLE), lastLoad)}`
@@ -37,8 +40,8 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   }
   const ownLine = event => (event.ownerId ?? event.actorId) === state.playerId
     && (event.targetId === lastLoad?.id || event.targetId === actor(SPINDLE)?.id);
-  bus.on('tether:nearBreak', event => {
-    if (ownLine(event)) coastUntil = event.warningUntilTick;
+  bus.on('tether:attached', event => {
+    if (ownLine(event)) lineId = event.attachmentId;
   });
   bus.on('tether:broken', event => {
     if (!ownLine(event)) return;
@@ -58,20 +61,27 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         records: eventTrace.snapshot(),
         combatTrace: readCombatTrace(state.combat, { actorId: state.playerId }),
       };
-      if (state.tick < coastUntil) {
-        stick = null;
-        return input;
-      }
-      if (stick && tick % 12) return stick;
+      const line = !released && state.combat.attachments?.byId?.[lineId];
+      const easing = line?.loadRatio > .5;
+      if (!easing && stick && tick % 12) return stick;
       const ship = player(), load = released ? ship : actor(SPINDLE), goal = targetId && actor(targetId);
       const lost = !ship?.alive ? 'pilot' : !load?.alive ? SPINDLE : targetId && !goal?.alive ? targetId : null;
       if (lost) throw new Error(`47-A lost ${lost} ${status()}`);
       lastShip = ship;
       if (!released) lastLoad = load;
       lastGoal = goal;
+      // Neutral holds the ship against the coasting load. Instead close the
+      // opening gap while the tension gauge climbs, then resume the course.
+      if (easing) {
+        const dx = load.pos.x - ship.pos.x, dz = load.pos.z - ship.pos.z;
+        const scale = .25 / (Math.hypot(dx, dz) || 1);
+        stick = null;
+        return { ...input, moveX: dx * scale, moveZ: dz * scale };
+      }
       if (state.scenario?.active?.activeBeatId === 'resolution_branch') metrics.tow = status();
       const handoff = goal && state.scenario?.enteredBeatIds?.includes('recovery_tug');
-      const target = handoff ? goal.pos : metrics.hostileCombatFire ? cover : start;
+      const waiting = state.scenario?.safeOpening?.response === 'refuse' && !metrics.hostileCombatFire;
+      const target = handoff ? goal.pos : waiting ? flank : metrics.hostileCombatFire ? cover : start;
       // Fly the midpoint of the pair. Aiming the spindle at the tug's
       // centre drives the leading ship straight through its occupied berth.
       const dx = target.x - (ship.pos.x + load.pos.x) / 2;
@@ -80,7 +90,7 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       // Bleed off momentum on the same stick instead of slamming the
       // ship's full-stop brake against a coasting 960-ton payload.
       const gap = Math.max(0, distance - (handoff ? 96 : 24));
-      const approach = Math.min(24, gap / 5) / (distance || 1);
+      const approach = Math.min(waiting ? 6 : 12, gap / 5) / (distance || 1);
       const vx = dx * approach - (ship.vel.x + load.vel.x) / 2;
       const vz = dz * approach - (ship.vel.z + load.vel.z) / 2;
       const error = Math.hypot(vx, vz);
