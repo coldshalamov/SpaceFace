@@ -11,7 +11,7 @@ const WITNESS_KEY = '__SF_INPUT_LATENCY_WITNESS__';
 const RESPONSE_TIMEOUT_MS = 400;
 
 // Serialized by Playwright. Keep all page dependencies inside this function.
-export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WITNESS__', responseTimeoutMs = 400 }) {
+export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WITNESS__', responseTimeoutMs = 400, scope = 'swarm' }) {
   const drawKey = '__SF_WORLD_DRAW_WITNESS__';
   const game = window.SF;
   const state = game?.state;
@@ -19,20 +19,28 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   const run = state?.run;
   const player = state?.entities?.get(state.playerId);
   const life = player?.occupantGeneration;
+  const adventure = scope === 'adventure';
+  if (scope !== 'swarm' && !adventure) return 'invalid-scope';
   const token = run?.retireToken;
+  const world = state?.world;
+  const sector = adventure ? world?.currentSectorId ?? null : null;
   const admission = render?.admissionRunGeneration;
   const context = render?.presentedContextGeneration;
   const vfx = game?.registry?.get?.('vfx');
   const renderer = game?.registry?.get?.('render');
   if (window[key] || window[drawKey] != null) return 'draw-witness-in-use';
-  if (state?.mode !== 'flight' || run?.ruleset !== 'swarm' || run.phase !== 'active'
-      || !player?.alive || !Number.isSafeInteger(life) || !Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt)
-      || !Number.isSafeInteger(token) || !renderer || !vfx) return 'flight-not-ready';
+  const modeReady = adventure
+    ? state?.mode === 'flight' && run?.kind === 'adventure' && run?.ruleset == null && !!world
+    : state?.mode === 'flight' && run?.ruleset === 'swarm' && run.phase === 'active' && Number.isSafeInteger(token);
+  if (!modeReady || !player?.alive || !Number.isSafeInteger(life)
+      || !Number.isFinite(render?.loadSession?.paint?.firstPlayableFrameAt)
+      || !renderer || !vfx) return 'flight-not-ready';
   if (render.frameCap !== rate) return 'effective-frame-cap-mismatch';
 
   const intervals = [];
   const raster = render.readWorldRaster?.();
   const settings = {
+    scope,
     requestedFrameCap: state.settings?.video?.frameCap ?? null,
     effectiveFrameCap: render.frameCap,
     qualityPreset: state.settings?.video?.qualityPreset ?? null,
@@ -42,6 +50,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
     seed: run.seed ?? null,
     arenaId: run.arenaId ?? null,
     round: run.wave,
+    sectorId: sector,
   };
   let lastFrame = -1;
   let lastDrawAt = null;
@@ -67,9 +76,12 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
     const live = state.run;
     if (window.SF?.state !== state || state.render !== render || state.mode !== 'flight'
         || state.entities.get(state.playerId) !== player || player.occupantGeneration !== life
-        || !player.alive || live?.phase !== 'active' || live.retireToken !== token
-        || live.wave !== settings.round || live.arenaId !== settings.arenaId
-        || render.admissionRunGeneration !== admission) return 'fight-changed';
+        || !player.alive || render.admissionRunGeneration !== admission) return 'fight-changed';
+    if (adventure) {
+      if (state.world !== world || live?.kind !== 'adventure' || live?.ruleset != null
+          || (sector !== null && state.world?.currentSectorId !== sector)) return 'fight-changed';
+    } else if (live?.phase !== 'active' || live.retireToken !== token
+        || live.wave !== settings.round || live.arenaId !== settings.arenaId) return 'fight-changed';
     if (render.presentedContextGeneration !== context || render.contextRecovery?.pending
         || render.contextRecovery?.simPaused) return 'graphics-context-changed';
     if (render.frameCap !== rate) return 'effective-frame-cap-changed';
@@ -245,10 +257,11 @@ export function summarizeInputLatency({ rate, requested, samples, intervals = []
   };
 }
 
-export async function measureInputLatency(page, { rate, requested, timeout = value => value }) {
+export async function measureInputLatency(page, { rate, requested, timeout = value => value, scope = 'swarm' }) {
   const evaluate = (fn, arg = WITNESS_KEY) => withPlaywrightDeadline(timeout(3000),
     () => new Error('Latency witness did not respond'), () => page.evaluate(fn, arg));
-  const armed = await evaluate(installInputLatencyWitness, { rate, key: WITNESS_KEY, responseTimeoutMs: RESPONSE_TIMEOUT_MS });
+  const armed = await evaluate(installInputLatencyWitness,
+    { rate, key: WITNESS_KEY, responseTimeoutMs: RESPONSE_TIMEOUT_MS, scope });
   const samples = [];
   let interruption = armed === 'armed' ? null : armed;
   let evidence = null;
@@ -288,11 +301,12 @@ async function main(argv) {
   const { values } = parseArgs({ args: argv, options: {
     help: { type: 'boolean' }, rate: { type: 'string' }, samples: { type: 'string' },
     label: { type: 'string' }, root: { type: 'string' }, electron: { type: 'boolean' },
+    adventure: { type: 'boolean' },
     'chromium-hardware': { type: 'boolean' }, 'chromium-software': { type: 'boolean' },
   } });
   if (values.help) {
-    console.log('Usage: node scripts/measure-input-latency.mjs [--rate=30|60] [--samples=200] [--label=input-latency] [--root=.] [--chromium-hardware | --chromium-software | --electron]');
-    console.log('Runs the ordinary Swarm launch at both frame caps by default and writes one play-route report per cap. Measures accepted submission.');
+    console.log('Usage: node scripts/measure-input-latency.mjs [--rate=30|60] [--samples=200] [--label=input-latency] [--root=.] [--adventure] [--chromium-hardware | --chromium-software | --electron]');
+    console.log('Runs the ordinary Swarm launch (or Adventure with --adventure) at both frame caps by default and writes one play-route report per cap. Measures accepted submission.');
     return;
   }
   const rates = values.rate === undefined ? [30, 60] : [Number(values.rate)];
@@ -304,9 +318,10 @@ async function main(argv) {
   }
   const probe = fileURLToPath(new URL('./probe-player-build.mjs', import.meta.url));
   for (const rate of rates) {
-    const label = `${values.label ?? 'input-latency'}-${rate}`;
+    const label = `${values.label ?? 'input-latency'}${values.adventure ? '-adventure' : ''}-${rate}`;
     const args = [probe, '--route-only', `--label=${label}`, `--input-latency-rate=${rate}`, `--input-latency-samples=${samples}`];
     if (values.root !== undefined) args.push(`--root=${values.root}`);
+    if (values.adventure) args.push('--adventure-only');
     for (const mode of ['electron', 'chromium-hardware', 'chromium-software']) if (values[mode]) args.push(`--${mode}`);
     const code = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, args, { stdio: 'inherit', windowsHide: true });

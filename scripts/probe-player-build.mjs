@@ -87,7 +87,7 @@ if (values.help) {
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
   console.log('  Add --flight-fire to the 20-second cadence check to fly and fire in both openings.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
-  console.log('  For a repeated trusted input-to-world-submission sample, use scripts/measure-input-latency.mjs.');
+  console.log('  For a repeated trusted input-to-world-submission sample, use scripts/measure-input-latency.mjs (Swarm, or --adventure).');
   console.log('  --route-only --chromium-hardware --flight-cadence=120 records one 120-second native Swarm window.');
   console.log('  --frame-ledger takes a short CPU-profile and structural census on the live fight before each requested cadence window.');
   console.log('  --sfx=hud0|post0|shadow0|world0|lights1|footage0 runs one source cadence ablation.');
@@ -161,7 +161,7 @@ const pinnedRoute = values['baseline-source'] !== undefined && routeOnly && sour
 const coldLaunch = (values['baseline-source'] !== undefined && !pinnedRoute)
   || values['title-dwell-ms'] !== undefined || values['setup-dwell-ms'] !== undefined;
 if (adventureOnly && (!routeOnly || swarmLaunchOnly || swarmAgainOnly || swarmArena || coldLaunch
-    || inputLatencyRate !== null || flightCadence)) {
+    || flightCadence)) {
   throw new Error('--adventure-only requires --route-only without a Swarm or cadence selection');
 }
 const baselineSource = values['baseline-source'] ? path.resolve(ROOT, values['baseline-source']) : null;
@@ -285,6 +285,19 @@ async function checkAdventureDoor() {
   const beforeAdventureLaunch = await observeBeforeLaunch();
   await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
   trace('Adventure setup submitted');
+  if (inputLatencyRate !== null) {
+    await observeFlightOpening('ADVENTURE', beforeAdventureLaunch);
+    stage = 'Adventure input latency';
+    await page.mouse.move(viewport.width / 2 + 8, viewport.height / 2 + 2);
+    inputLatencyEvidence = await measureInputLatency(page, {
+      rate: inputLatencyRate, requested: inputLatencySamples, timeout: T, scope: 'adventure',
+    });
+    const sample = inputLatencyEvidence;
+    record('ADVENTURE_INPUT_LATENCY', sample.meetsTargets,
+      `${sample.submitted}/${sample.requested} submitted, ${sample.timeouts} timeouts, ${sample.unattempted} unattempted; median ${sample.medianMs?.toFixed(1) ?? '?'} ms, p95 ${sample.p95Ms?.toFixed(1) ?? '?'} ms, cadence ${sample.drawIntervals.observedHz?.toFixed(1) ?? '?'} Hz`
+      + (sample.interruption ? `, ${sample.interruption}` : ''));
+    return;
+  }
   await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
   await captureScreen('07-adventure-pause.png');
 }
@@ -2207,7 +2220,8 @@ function writeReport(ok) {
     ...(inputLatencyRate === null ? {} : { inputLatencyEvidence: inputLatencyEvidence ?? null }),
     doorTimes, controlTraces,
     ...(profileDir ? { profile: { dir: profileDir, cacheBytesBefore, cacheBytesAfter: profileCacheBytes(profileDir), warm: cacheBytesBefore > 0 } } : {}),
-    scope: adventureOnly ? 'adventure' : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : menuCycles ? 'swarm-menu' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
+    scope: adventureOnly ? (inputLatencyRate !== null ? 'adventure-input-latency' : 'adventure')
+      : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : menuCycles ? 'swarm-menu' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
     consoleErrors, consoleWarnings, loadReport: { timedOutStages: loadTimedOutStages },
     pageErrors, failedRequests, httpErrors, serverLog,
@@ -2220,7 +2234,8 @@ function writeReport(ok) {
 const failed = results.filter((r) => !r.pass);
 writeReport(failed.length === 0);
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}`
-  : adventureOnly ? 'Adventure route check passed' : inputLatencyRate !== null ? 'Swarm input latency capture completed'
+  : adventureOnly ? (inputLatencyRate !== null ? 'Adventure input latency capture completed' : 'Adventure route check passed')
+    : inputLatencyRate !== null ? 'Swarm input latency capture completed'
     : swarmAgainOnly ? 'Swarm Again control check passed' : menuCycles ? 'Swarm Menu relaunch check passed' : swarmLaunchOnly ? 'Swarm launch checks passed'
     : matureSwarmCadence ? 'Swarm cadence capture completed' : 'all player-bundle checks passed');
 process.exit(failed.length ? 1 : 0);

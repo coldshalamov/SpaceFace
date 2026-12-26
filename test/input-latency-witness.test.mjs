@@ -125,6 +125,56 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   assert.equal(events.size, 0);
 });
 
+test('adventure latency witness measures thrust without Swarm-only run fields and catches sector change', () => {
+  let time = 0;
+  const events = new Map();
+  const player = { id: 5, alive: true, occupantGeneration: 7 };
+  const render = stageLoadSession({ frameCap: 60, 'paint.firstPlayableFrameAt': 0, admissionRunGeneration: 2, presentedContextGeneration: 1, worldSubmittedFrames: 0 });
+  const world = { currentSectorId: 'sector_helios_prime' };
+  const state = { timeScale: 1, mode: 'flight', playerId: 5, input: { moveZ: 0 }, render, world,
+    entities: new Map([[5, player]]), run: { kind: 'adventure', ruleset: null, phase: 'inactive' } };
+  const uniforms = { uDrive: { value: 0 }, uOpacity: { value: 1 }, uRadiance: { value: 1 } };
+  const mesh = { visible: true, parent: {}, userData: { presentationOccupantGeneration: 7 } };
+  const stream = { _owner: player, group: { visible: true, parent: {} },
+    _throat: { visible: true, count: 1, material: { uniforms } } };
+  const document = {
+    visibilityState: 'visible', getElementById: () => null,
+    addEventListener: (name, callback) => events.set(name, callback),
+    removeEventListener: name => events.delete(name),
+  };
+  const window = {
+    SF: { state, registry: new Map([['render', { _meshes: new Map([[5, mesh]]) }], ['vfx', { _energy: { plasmaStream: stream } }]]) },
+    addEventListener: (name, callback) => events.set(name, callback),
+    removeEventListener: name => events.delete(name),
+  };
+  const key = (name, isTrusted = true) => events.get(name)({ code: 'KeyW', isTrusted, timeStamp: time });
+  const draw = (glow) => {
+    time += 17;
+    render.worldSubmittedFrames++;
+    uniforms.uDrive.value = glow;
+    window.__SF_WORLD_DRAW_WITNESS__(render);
+  };
+  assert.equal(runInNewContext(`(${installInputLatencyWitness})({ rate: 60, scope: 'adventure' })`, {
+    window, document, performance: { now: () => time },
+  }), 'armed');
+  const witness = window.__SF_INPUT_LATENCY_WITNESS__;
+  draw(0.04);
+  draw(0.035);
+  assert.equal(witness.ready(), true);
+  assert.equal(witness.status().reason, null);
+  witness.arm();
+  key('keydown');
+  state.input.moveZ = 1;
+  draw(0.02);
+  draw(0.24);
+  assert.equal(witness.take().latencyMs, 34);
+  key('keyup');
+  state.input.moveZ = 0;
+  state.world = { currentSectorId: 'sector_ceres_belt' };
+  assert.equal(witness.result().reason, 'fight-changed');
+  assert.equal(witness.finish().interruption, 'fight-changed');
+});
+
 test('latency report censors timeouts and flags a starved requested frame cap', () => {
   const settings = { effectiveFrameCap: 60 };
   const samples = Array.from({ length: 18 }, () => ({ status: 'submitted', latencyMs: 20 }));
