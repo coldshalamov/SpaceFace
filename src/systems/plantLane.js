@@ -70,8 +70,11 @@ export function markPlayerImpact(role, field = 'playerTouched') {
 }
 
 export function laneEncounter({ name, site, destination, needsVelocity, receipt, actors, enter, bind, step }) {
-  const { sectorId, anchor, activationRadiusWu } = site;
-  const sectors = Object.freeze(destination ? [sectorId, destination] : [sectorId]);
+  const { anchor, activationRadiusWu, homeSector } = site;
+  const sectorId = site.sectorId ?? site.sector ?? homeSector;
+  // A pod with a home sector can be towed through any gate. Only its first
+  // turn is local. A fixed route, by contrast, names both endpoints.
+  const sectors = homeSector ? null : Object.freeze(destination ? [sectorId, destination] : [sectorId]);
   return {
     name, modes: ['flight'], sectors,
     init(ctx) {
@@ -91,19 +94,20 @@ export function laneEncounter({ name, site, destination, needsVelocity, receipt,
     update(dt, state) {
       if (state?.mode !== 'flight' || state.run?.kind === 'survival') return;
       const sector = state.world?.currentSectorId;
-      if (!sectors.includes(sector)) return;
+      if (sectors && !sectors.includes(sector)) return;
       const player = state.entities?.get(state.playerId);
       if (!player?.pos || (needsVelocity && !player.vel)) return;
       const now = Number.isFinite(state.simTime) ? state.simTime : 0;
       if (this._scene) return step.call(this, this._scene, state, player, dt, now);
       // Repeatable scenes have no saved completion flag.
-      if (sector !== sectorId || (receipt !== false && kept(this, receipt)) || typeof this.helpers?.spawnEntity !== 'function') return;
+      if (sector !== sectorId || (receipt !== false && kept(this, receipt))) return;
+      if (actors && typeof this.helpers?.spawnEntity !== 'function') return;
       if (Math.hypot(player.pos.x - anchor.x, player.pos.z - anchor.z) > activationRadiusWu) return;
 
       // Only the first turn builds actors. Starting a scene must not also
       // advance its clock, move a ship or resolve a choice on that turn.
       const scene = this._scene = {};
-      for (const [role, spec] of Object.entries(actors.call(this, now))) {
+      if (actors) for (const [role, spec] of Object.entries(actors.call(this, now))) {
         scene[role] = Array.isArray(spec)
           ? spec.map(item => spawnActor(this, item)).filter(Boolean)
           : spawnActor(this, spec);
