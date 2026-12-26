@@ -310,6 +310,36 @@ test('Continue normalizes legacy settled identity and fails closed on a malforme
     'an unreadable persisted history never authorizes a new inspection');
 });
 
+test('opening contact spares a civilian and an active inspection, while gunfire and later throws still count', t => {
+  for (const docked of [false, true]) {
+    const { sim, state, bus, player, patrol } = boot({ cargoItems: { cmdty_narcotics: 1 } });
+    t.after(() => sim.dispose());
+    state.onboarding = { active: true, finished: false, beatDoneAt: {} };
+    const civilian = sim.spawn({
+      type: 'ship', team: 2, factionId: 'faction_free', pos: { x: 80, z: 0 }, hull: 40, radius: 8,
+      data: { trafficRole: 'hauler', ai: { archetype: 'fleeing_trader' } },
+    });
+    const cases = eventLog(bus, ['law:incidentOpened'])['law:incidentOpened'];
+    const contact = (target, kind) => bus.emit('combat:damage', {
+      attackerId: player.id, targetId: target.id, applied: 12, amount: 12, origin: { kind },
+      targetHostileToPlayer: false,
+    });
+    const inspection = offer(sim);
+    assert.ok(inspection);
+    contact(civilian, 'throw');
+    state.onboarding.beatDoneAt.raider = state.simTime;
+    contact(patrol, 'thrown_mass');
+    assert.equal(cases.length, 0);
+    assert.equal(state.player.heat, 0);
+    assert.equal(state.player.lawfulInspection.active, inspection, 'the swing is not an assault');
+    if (docked) state.onboarding.beatDoneAt.dock = state.simTime;
+    contact(patrol, docked ? 'thrown_mass' : 'projectile');
+    assert.equal(state.player.lawfulInspection.last.outcome, 'collateral_assault');
+    assert.equal(cases.length, 1);
+    assert.ok(state.player.heat > 0);
+  }
+});
+
 test('collateral and lifecycle interruptions settle the case without a second law report', () => {
   const collateral = boot({ cargoItems: { cmdty_narcotics: 1 } });
   const log = eventLog(collateral.bus, ['law:incidentOpened', 'law:reportIncident', 'lawfulInspection:resolved']);
