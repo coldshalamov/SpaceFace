@@ -12,14 +12,9 @@ import { INTERSECTED, MeshBVH, NOT_INTERSECTED } from 'three-mesh-bvh';
 export const CLEARANCE_GRID_CELL_WU = 24;
 export const CLEARANCE_GRID_MAX_CELLS = 128;
 
-const _inv = new THREE.Matrix4();
-const _corner = new THREE.Vector3();
-const _localBox = new THREE.Box3();
-const _worldBox = new THREE.Box3();
 const _vA = new THREE.Vector3();
 const _vB = new THREE.Vector3();
 const _vC = new THREE.Vector3();
-const _windowHeights = new Float32Array(9);
 const _sample = { gx: 0, gz: 0 };
 
 let ensureOverride = null;
@@ -29,14 +24,16 @@ export function setClearanceEnsureOverrideForTest(fn) {
   ensureOverride = typeof fn === 'function' ? fn : null;
 }
 
+function nonSolid(m) {
+  return m && (m.transparent || m.blending === THREE.AdditiveBlending || m.depthWrite === false);
+}
+
 export function acceptClearanceMesh(object) {
   if (!object || !object.isMesh || object.visible === false || object.isInstancedMesh) return false;
   const data = object.userData;
   if (data && (data.worldSitePresentationOwned || data.clearanceExempt)) return false;
-  const mats = Array.isArray(object.material) ? object.material : [object.material];
-  if (mats.some((m) => m && (m.transparent || m.blending === THREE.AdditiveBlending || m.depthWrite === false))) {
-    return false;
-  }
+  const m = object.material;
+  if (Array.isArray(m) ? m.some(nonSolid) : nonSolid(m)) return false;
   const pos = object.geometry && object.geometry.attributes && object.geometry.attributes.position;
   return !!(pos && pos.count);
 }
@@ -104,17 +101,13 @@ function paint(heights, layout, vA, vB, vC, window) {
   gx1 = Math.min(layout.nx - 1, gx1);
   gz1 = Math.min(layout.nz - 1, gz1);
   if (window) {
-    gx0 = Math.max(gx0, window.gx0);
-    gx1 = Math.min(gx1, window.gx1);
-    gz0 = Math.max(gz0, window.gz0);
-    gz1 = Math.min(gz1, window.gz1);
+    if (!(gx0 <= window.gx1 && gx1 >= window.gx0 && gz0 <= window.gz1 && gz1 >= window.gz0)) return -Infinity;
+    return Math.fround(top);
   }
   if (!(gx0 <= gx1 && gz0 <= gz1)) return -Infinity;
   for (let gz = gz0; gz <= gz1; gz++) {
     for (let gx = gx0; gx <= gx1; gx++) {
-      const i = window
-        ? (gz - window.originZ) * 3 + (gx - window.originX)
-        : gz * layout.nx + gx;
+      const i = gz * layout.nx + gx;
       if (top > heights[i]) heights[i] = top;
     }
   }
@@ -241,40 +234,17 @@ function resolveEnsure(options) {
   return ensureClearanceBoundsTree;
 }
 
-function writeLocalQueryBox(mesh, tree, minX, maxX, minZ, maxZ, target) {
-  const det = mesh.matrixWorld.determinant();
-  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return false;
-  _inv.copy(mesh.matrixWorld).invert();
-  // A world-height column of +/-1e6 becomes an enormous local X/Z slab on tilted
-  // authored panels, defeating the BVH and visiting almost every triangle. The
-  // tree's enclosing box contains every triangle, so its world Y interval is a
-  // conservative finite column with exactly the same possible roof contributors.
-  let minY = -1e6, maxY = 1e6;
-  if (typeof tree.getBoundingBox === 'function') {
-    tree.getBoundingBox(_worldBox).applyMatrix4(mesh.matrixWorld);
-    if (Number.isFinite(_worldBox.min.y) && Number.isFinite(_worldBox.max.y)) {
-      minY = _worldBox.min.y - 1e-3;
-      maxY = _worldBox.max.y + 1e-3;
-    }
-  }
-  target.makeEmpty();
-  for (let xi = 0; xi < 2; xi++) {
-    const x = xi === 0 ? minX : maxX;
-    for (let zi = 0; zi < 2; zi++) {
-      const z = zi === 0 ? minZ : maxZ;
-      _corner.set(x, minY, z).applyMatrix4(_inv);
-      target.expandByPoint(_corner);
-      _corner.set(x, maxY, z).applyMatrix4(_inv);
-      target.expandByPoint(_corner);
-    }
-  }
-  target.min.x -= 1e-3;
-  target.min.y -= 1e-3;
-  target.min.z -= 1e-3;
-  target.max.x += 1e-3;
-  target.max.y += 1e-3;
-  target.max.z += 1e-3;
-  return true;
+// Project a local box directly onto one world axis. The negative axis gives
+// its other end. This avoids inverting the transform and wrapping a tilted
+// column in a much larger local box.
+function support(bounds, x, y, z) {
+  return x * (x < 0 ? bounds.min.x : bounds.max.x)
+    + y * (y < 0 ? bounds.min.y : bounds.max.y)
+    + z * (z < 0 ? bounds.min.z : bounds.max.z);
+}
+
+function ordinate(p, i, e, row) {
+  return p[i] * e[row] + p[i + 1] * e[row + 4] + p[i + 2] * e[row + 8] + e[row + 12];
 }
 
 /**
@@ -291,23 +261,16 @@ export function clearanceNeighborhoodRaw(root, box, camX, camZ, options) {
     return { raw: -Infinity, visited: 0, failed: false, empty: false };
   }
   const ensure = resolveEnsure(options);
-  _windowHeights.fill(-Infinity);
-  const originX = gx - 1;
-  const originZ = gz - 1;
   const window = {
-    gx0: Math.max(0, originX),
-    gx1: Math.min(layout.nx - 1, gx + 1),
-    gz0: Math.max(0, originZ),
-    gz1: Math.min(layout.nz - 1, gz + 1),
-    originX,
-    originZ,
+    gx0: Math.max(0, gx - 1), gx1: Math.min(layout.nx - 1, gx + 1),
+    gz0: Math.max(0, gz - 1), gz1: Math.min(layout.nz - 1, gz + 1),
   };
-  // One extra cell around the 3×3 so a tight bounds test cannot drop a triangle
-  // whose XZ box still paints a window cell.
-  const qMinX = layout.minX + (gx - 2) * layout.cw;
-  const qMaxX = layout.minX + (gx + 3) * layout.cw;
-  const qMinZ = layout.minZ + (gz - 2) * layout.cd;
-  const qMaxZ = layout.minZ + (gz + 3) * layout.cd;
+  // Bounds are conservative, including at cell edges. The triangle test
+  // below keeps the raster's exact division and rounding order.
+  const minX = layout.minX + window.gx0 * layout.cw - 1e-3;
+  const maxX = layout.minX + (window.gx1 + 1) * layout.cw + 1e-3;
+  const minZ = layout.minZ + window.gz0 * layout.cd - 1e-3;
+  const maxZ = layout.minZ + (window.gz1 + 1) * layout.cd + 1e-3;
   let visited = 0;
   let accepted = 0;
   let failed = false;
@@ -327,35 +290,58 @@ export function clearanceNeighborhoodRaw(root, box, camX, camZ, options) {
       failed = true;
       return;
     }
-    if (!writeLocalQueryBox(object, tree, qMinX, qMaxX, qMinZ, qMaxZ, _localBox)) {
+    const world = object.matrixWorld;
+    const det = world.determinant();
+    if (!Number.isFinite(det) || Math.abs(det) < 1e-12) {
       failed = true;
       return;
     }
-    const world = object.matrixWorld;
     const e = world.elements;
     const affine = e[3] === 0 && e[7] === 0 && e[11] === 0 && e[15] === 1;
-    // A node's world-space upper Y bounds every vertex the raster could stamp. Visit high
-    // nodes first, then discard branches that cannot raise the Float32 roof already found.
-    // Keep descending contained nodes: their lower branches can be discarded too. Projective
-    // matrices keep the ordinary overlap walk rather than using this affine height bound.
-    const upperY = (bounds) => e[1] * (e[1] < 0 ? bounds.min.x : bounds.max.x)
-      + e[5] * (e[5] < 0 ? bounds.min.y : bounds.max.y)
-      + e[9] * (e[9] < 0 ? bounds.min.z : bounds.max.z) + e[13];
+    const p = tree.geometry?.attributes?.position;
+    const index = tree.geometry?.index?.array;
+    const packed = affine && index && p?.itemSize === 3 && !p.isInterleavedBufferAttribute
+      && !p.normalized && !p.isFloat16BufferAttribute && typeof tree.resolveTriangleIndex === 'function';
+    const upperY = b => support(b, e[1], e[5], e[9]) + e[13];
     object.geometry.userData = object.geometry.userData || {};
     try {
       tree.shapecast({
-        boundsTraverseOrder: affine ? (bounds) => -upperY(bounds) : undefined,
-        intersectsBounds: (bounds) => {
-          if (!bounds.intersectsBox(_localBox)) return NOT_INTERSECTED;
-          if (affine && Math.fround(upperY(bounds)) <= raw) return NOT_INTERSECTED;
+        boundsTraverseOrder: affine ? b => -upperY(b) : undefined,
+        intersectsBounds(b, _leaf, score) {
+          if (!affine) return INTERSECTED;
+          if (Math.fround(-score) <= raw) return NOT_INTERSECTED;
+          if (support(b, e[0], e[4], e[8]) + e[12] < minX
+            || e[12] - support(b, -e[0], -e[4], -e[8]) > maxX
+            || support(b, e[2], e[6], e[10]) + e[14] < minZ
+            || e[14] - support(b, -e[2], -e[6], -e[10]) > maxZ) return NOT_INTERSECTED;
           return INTERSECTED;
         },
-        intersectsTriangle: (tri) => {
-          visited += 1;
+        // The camera needs just the highest cell in the window. Reject low
+        // triangles before transforming X or Z. An indirect tree addresses
+        // the query mesh (including its generated index), never draw order.
+        intersectsRange: packed ? (offset, count) => {
+          visited += count;
+          const verts = p.array;
+          for (let i = offset; i < offset + count; i++) {
+            const base = tree.resolveTriangleIndex(i) * 3;
+            const a = index[base] * 3, b = index[base + 1] * 3, c = index[base + 2] * 3;
+            const top = Math.fround(Math.max(ordinate(verts, a, e, 1), ordinate(verts, b, e, 1), ordinate(verts, c, e, 1)));
+            if (!(top > raw)) continue;
+            const ax = ordinate(verts, a, e, 0), bx = ordinate(verts, b, e, 0), cx = ordinate(verts, c, e, 0);
+            if (Math.floor((Math.min(ax, bx, cx) - layout.minX) / layout.cw) > window.gx1
+              || Math.floor((Math.max(ax, bx, cx) - layout.minX) / layout.cw) < window.gx0) continue;
+            const az = ordinate(verts, a, e, 2), bz = ordinate(verts, b, e, 2), cz = ordinate(verts, c, e, 2);
+            if (Math.floor((Math.min(az, bz, cz) - layout.minZ) / layout.cd) <= window.gz1
+              && Math.floor((Math.max(az, bz, cz) - layout.minZ) / layout.cd) >= window.gz0) raw = top;
+          }
+          return false;
+        } : undefined,
+        intersectsTriangle: packed ? undefined : tri => {
+          visited++;
           _vA.copy(tri.a).applyMatrix4(world);
           _vB.copy(tri.b).applyMatrix4(world);
           _vC.copy(tri.c).applyMatrix4(world);
-          const top = paint(_windowHeights, layout, _vA, _vB, _vC, window);
+          const top = paint(null, layout, _vA, _vB, _vC, window);
           if (top > raw) raw = top;
           return false;
         },
