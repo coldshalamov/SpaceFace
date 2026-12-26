@@ -123,28 +123,5 @@ export function compileFittedAttackSpec(state, entity, weaponId) {
   return SHARED_ATTACK_COMPILER({ weapon: weapon || weaponId, modifiers });
 }
 
-export function causalKindsFromSpec(spec) {
-  const kinds = [];
-  if (!spec || typeof spec !== 'object') return kinds;
-  const root = spec.emitter && spec.emitter.rootCount > 1;
-  const bank = spec.trajectory && spec.trajectory.bounces > 0;
-  const chain = spec.propagation && spec.propagation.chain && spec.propagation.chain.count > 0;
-  const split = spec.propagation && spec.propagation.split && spec.propagation.split.count > 0;
-  const pierce = spec.propagation && spec.propagation.pierce > 0;
-  const orbit = spec.propagation && spec.propagation.orbit && spec.propagation.orbit.count > 0;
-  const payload = Array.isArray(spec.payload) ? spec.payload : [];
-  let status = false;
-  for (let i = 0; i < payload.length; i++) {
-    if (payload[i] && payload[i].kind === 'status') status = true;
-  }
-  if (root) kinds.push('VOLLEY');
-  if (bank) kinds.push('BANK');
-  if (chain) kinds.push('CHAIN');
-  if (split) kinds.push('SPLIT');
-  if (pierce) kinds.push('PIERCE');
-  if (orbit) kinds.push('ORBIT');
-  if (status) kinds.push('STATUS');
-  if (kinds.length === 0) kinds.push('DIRECT');
-  return kinds;
-}
+export { causalKindsFromSpec } from './attackKinds.js';
 
