@@ -334,9 +334,18 @@ async function run47a({
     enemyActionCut: 0,
     officialRecoveryAction: 0,
   };
+  // Compare only. Identify a reload fire storm without retaining every shot or
+  // inflating the ordinary replay payload. Numeric entity IDs can change on load.
+  const fireSources = command === 'compare' ? new Map() : null;
   bus.on('combat:fire', (event) => {
     metrics.combatFire++;
     const owner = event && event.ownerId != null ? state.entities.get(event.ownerId) : null;
+    if (fireSources) {
+      const source = owner?.isPlayer ? 'player' : owner?.data?.scenarioActorId || owner?.data?.trafficRole
+        || owner?.data?.defId || owner?.type || 'unbound';
+      const key = source + '/' + (event?.weaponId ?? 'unknown');
+      fireSources.set(key, (fireSources.get(key) || 0) + 1);
+    }
     const isHostileScenarioActor = owner?.team === 1 && owner.data?.scenarioActorId?.startsWith('scavenger_');
     if (isHostileScenarioActor) {
       metrics.hostileCombatFire++;
@@ -358,7 +367,10 @@ async function run47a({
     metrics.tetherBroken++;
     const line = state.combat?.attachments?.byId?.[event?.attachmentId];
     if ((event?.attachmentDefId ?? line?.defId) === 'attachment_massline'
-      && (event.ownerId ?? line?.ownerId ?? event.actorId) === state.playerId) metrics.masslineBroken++;
+      && (event.ownerId ?? line?.ownerId ?? event.actorId) === state.playerId) {
+      metrics.masslineBroken++;
+      if (fireSources) metrics.firstLineLoss ??= { tick: state.tick, reason: event.reason, tension: event.tension };
+    }
   });
   bus.on('tether:nearBreak', (event) => {
     if (event && event.attachmentDefId === 'attachment_massline') metrics.masslineNearBreak++;
@@ -459,6 +471,7 @@ async function run47a({
   }
 
   tapePlayer.finish();
+  if (fireSources) metrics.leadingFireSources = [...fireSources].sort((a, b) => b[1] - a[1]).slice(0, 5);
   metrics.finalPlayerCredits = state.player.credits;
   metrics.finalEntityCount = state.entityList.length;
   metrics.systems = typeof h.runtime.debugSystemNames === 'function' ? h.runtime.debugSystemNames() : [];
