@@ -269,22 +269,38 @@ export { ROCK_TRIPLANAR_TOKEN };
 const VERTEX_PARS = `
 varying vec3 vTpPos;
 varying vec3 vTpNrm;
+flat varying mat3 vTpNormalToView;
+#if defined(USE_INSTANCING) || defined(USE_BATCHING)
+// Same orthogonal, non-uniform scales as Three's defaultnormal_vertex.
+// Transform the entire tangent frame, not only the unperturbed normal.
+mat3 sfTpBasis(mat4 transform) {
+  mat3 m = mat3(transform);
+  vec3 inv = 1.0 / max(vec3(1e-12), vec3(dot(m[0],m[0]), dot(m[1],m[1]), dot(m[2],m[2])));
+  return mat3(m[0] * inv.x, m[1] * inv.y, m[2] * inv.z);
+}
+#endif
 `;
 const VERTEX_BODY = `
 vTpPos = position;
+vTpNormalToView = normalMatrix;
 #ifdef USE_INSTANCING
   // ROCK-03: pooled asteroids draw through InstancedMesh — the per-rock scale lives in the
   // instance matrix, not the shared model matrix, or every pooled rock would sample the same
   // unit-sphere texel patch.
   vTpPos *= length(instanceMatrix[0].xyz);
+  vTpNormalToView = vTpNormalToView * sfTpBasis(instanceMatrix);
 #else
   vTpPos *= length(vec3(modelMatrix[0].x, modelMatrix[0].y, modelMatrix[0].z));
+#endif
+#ifdef USE_BATCHING
+  vTpNormalToView = vTpNormalToView * sfTpBasis(batchingMatrix);
 #endif
 vTpNrm = normal;
 `;
 const FRAGMENT_PARS = `
 varying vec3 vTpPos;
 varying vec3 vTpNrm;
+flat varying mat3 vTpNormalToView;
 uniform sampler2D sfTpAlbedo;
 uniform sampler2D sfTpNormal;
 uniform float sfTpOn;
@@ -302,7 +318,6 @@ uniform vec3 sfTpRim;
 uniform vec3 sfTpTint;
 uniform vec3 sfTpEmberColor;
 uniform vec3 sfTpFlatColor;
-uniform mat3 normalMatrix;
 `;
 // Sharp normal blend; the dominant axis wins and the two seams are narrow. Samples whose weight is
 // negligible are skipped (uniform-coherent per fragment neighbourhood, so the cost is two projections on average).
@@ -314,24 +329,27 @@ float sfTpLum = 0.5;
 float sfTpEmberMask = 0.0;
 float sfTpCavity = 1.0;
 if (sfTpOn > 0.5) {
-  vec3 sfTpA = pow(abs(sfTpObjN), vec3(6.0));
+  vec3 sfTpSq = sfTpObjN * sfTpObjN;
+  vec3 sfTpA = sfTpSq * sfTpSq * sfTpSq;
   sfTpWeights = sfTpA / (sfTpA.x + sfTpA.y + sfTpA.z + 1e-5);
-  vec2 sfTpUvX = vTpPos.zy * sfTpTile;
-  vec2 sfTpUvY = vTpPos.xz * sfTpTile;
-  vec2 sfTpUvZ = vTpPos.xy * sfTpTile;
+  // Take derivatives before the projection branches. On a narrow seam
+  // neighbouring pixels can select different maps and implicit LOD would
+  // give the fracture a blurry strip that swims as the rock turns.
+  vec3 sfTpUv = vTpPos * sfTpTile;
+  vec3 sfTpDx = dFdx(sfTpUv), sfTpDy = dFdy(sfTpUv);
   vec3 sfTpAlb = vec3(0.0);
   vec3 sfTpNx = vec3(0.0, 0.0, 1.0), sfTpNy = vec3(0.0, 0.0, 1.0), sfTpNz = vec3(0.0, 0.0, 1.0);
   if (sfTpWeights.x > 0.02) {
-    sfTpAlb += texture2D(sfTpAlbedo, sfTpUvX).rgb * sfTpWeights.x;
-    sfTpNx = texture2D(sfTpNormal, sfTpUvX).xyz * 2.0 - 1.0;
+    sfTpAlb += textureGrad(sfTpAlbedo, sfTpUv.zy, sfTpDx.zy, sfTpDy.zy).rgb * sfTpWeights.x;
+    sfTpNx = textureGrad(sfTpNormal, sfTpUv.zy, sfTpDx.zy, sfTpDy.zy).xyz * 2.0 - 1.0;
   }
   if (sfTpWeights.y > 0.02) {
-    sfTpAlb += texture2D(sfTpAlbedo, sfTpUvY).rgb * sfTpWeights.y;
-    sfTpNy = texture2D(sfTpNormal, sfTpUvY).xyz * 2.0 - 1.0;
+    sfTpAlb += textureGrad(sfTpAlbedo, sfTpUv.xz, sfTpDx.xz, sfTpDy.xz).rgb * sfTpWeights.y;
+    sfTpNy = textureGrad(sfTpNormal, sfTpUv.xz, sfTpDx.xz, sfTpDy.xz).xyz * 2.0 - 1.0;
   }
   if (sfTpWeights.z > 0.02) {
-    sfTpAlb += texture2D(sfTpAlbedo, sfTpUvZ).rgb * sfTpWeights.z;
-    sfTpNz = texture2D(sfTpNormal, sfTpUvZ).xyz * 2.0 - 1.0;
+    sfTpAlb += textureGrad(sfTpAlbedo, sfTpUv.xy, sfTpDx.xy, sfTpDy.xy).rgb * sfTpWeights.z;
+    sfTpNz = textureGrad(sfTpNormal, sfTpUv.xy, sfTpDx.xy, sfTpDy.xy).xyz * 2.0 - 1.0;
   }
   sfTpAlb /= max(dot(vec3(1.0), step(vec3(0.02), sfTpWeights) * sfTpWeights), 1e-4);
   sfTpLum = dot(sfTpAlb, vec3(0.2126, 0.7152, 0.0722));
@@ -351,8 +369,8 @@ if (sfTpOn > 0.5) {
     vec3 sfTpCrackP = vTpPos * (sfTpTile * 2.25);
     float sfTpW1 = abs(sin(sfTpCrackP.x * 1.65 + sin(sfTpCrackP.z * 2.15 + sfTpCrackP.y * 1.15) * 1.35));
     float sfTpW2 = abs(sin(sfTpCrackP.y * 1.85 + sin(sfTpCrackP.x * 2.05 - sfTpCrackP.z * 1.45) * 1.25));
-    float sfTpFissure = max(smoothstep(0.115, 0.018, sfTpW1), smoothstep(0.095, 0.015, sfTpW2) * 0.82);
-    sfTpEmberMask = sfTpFissure * smoothstep(0.92, 0.52, sfTpCavity) * smoothstep(0.58, 0.14, sfTpLum);
+    float sfTpFissure = max(1.0 - smoothstep(0.018, 0.115, sfTpW1), (1.0 - smoothstep(0.015, 0.095, sfTpW2)) * 0.82);
+    sfTpEmberMask = sfTpFissure * (1.0 - smoothstep(0.52, 0.92, sfTpCavity)) * (1.0 - smoothstep(0.14, 0.58, sfTpLum));
   }
   // Worn forged-iron edges/ridges on metallic ore: sparse exposed high points & beveled ridges
   // lighten toward brushed gunmetal steel while crevices remain dark oxidized iron stone.
@@ -400,7 +418,10 @@ if (sfTpOn > 0.5 && sfTpEmber > 0.0) {
 `;
 const FRAGMENT_NORMAL = `
 if (sfTpOn > 0.5) {
-  normal = normalize(normalMatrix * sfTpNormalOut);
+  normal = normalize(vTpNormalToView * sfTpNormalOut);
+  #ifdef DOUBLE_SIDED
+    normal *= faceDirection;
+  #endif
 }
 `;
 
