@@ -257,7 +257,7 @@ function discOverlapsBounds(x, z, radius, minX, minZ, maxX, maxZ) {
  */
 export function collectMasslineObstructionRocks(state, bounds, out = []) {
   const rocks = Array.isArray(out) ? out : [];
-  while (rocks.length) rocks.pop(); // length = 0 trims the backing store.
+  rocks.length = 0;
   if (!state || !bounds) return rocks;
   const minX = finite(bounds.minX, NaN);
   const minZ = finite(bounds.minZ, NaN);
