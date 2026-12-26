@@ -174,6 +174,14 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
           await new Promise((resolve) => setTimeout(resolve, 20));
         }
       };
+      // Flight mode can precede the first submitted player picture. Require
+      // that picture before leaving the system that still owns its warm leases.
+      const render = window.SF.state.render;
+      const firstPictureDeadline = performance.now() + 60_000;
+      while (!Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt)) {
+        if (performance.now() >= firstPictureDeadline) throw new Error('no first playable picture');
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
       const files = [
         { url: 'assets/ships/release/parts/hulls/hull_frigate.glb', slot: 'hull' },
         { url: 'assets/ships/release/parts/places/place_debris_chunk.glb', slot: 'place' },
@@ -230,6 +238,14 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
           throw new Error('missing live preview for ' + file.url);
         }
         const budget = residencyBudgets(snapshot);
+        if (budget.unexplainedBytes > 64 * 1024 * 1024) {
+          const owner = window.SF.registry.get('render');
+          budget.retained = {
+            roots: owner._rosterPrewarmRoots?.map(root => root.userData?.rosterPrewarm),
+            disposing: (owner._warmDisposeQueue?.length ?? 0) - (owner._warmDisposeHead ?? 0),
+            menuSwarm: !!owner._menuSwarmSceneWarm,
+          };
+        }
         samples.push({
           sectorId,
           residentBytes: snapshot.residentBytes,
@@ -287,7 +303,7 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
     assert.ok(Math.max(...unexplainedBytes) <= 64 * 1024 * 1024,
       `unexplained resident bytes stay inside the 64MiB residual budget`
       + ` (worst ${(worstUnexplained.unexplainedBytes / 1048576).toFixed(1)}MiB at ${worstUnexplained.sectorId}: `
-      + `${JSON.stringify(worstUnexplained.unexplainedTop)})`);
+      + `${JSON.stringify([worstUnexplained.retained, ...worstUnexplained.unexplainedTop])})`);
     assert.ok(warmed.every((sample) => sample.previewAssets <= 2),
       'only the current and one warm preview generation remain resident');
     assert.equal(proof.final.assets.some((asset) => asset.roles.includes('preview')), false);
