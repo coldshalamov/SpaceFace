@@ -384,6 +384,7 @@ import { createCrucibleGhostPresentation } from './crucibleGhost.js';
 import { createPhaseBlinkPresentation, createPhaseBlinkWarmSubject } from './phaseBlinkPresentation.js';
 import { createRenderFrameMembrane } from './frameCoordinates.js';
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
+import { resolveWeaponPresentationFamily } from './vfxProfiles.js';
 import { clearShieldContacts } from './weapons/shieldContacts.js';
 import { shouldPresentShieldBubble } from './weapons/shieldBubblePresentation.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
@@ -13037,9 +13038,9 @@ export const render = {
         await yieldToBrowser();
       }
     }
-    // Projectile exemplars: every weapon id the roster fields gets one hidden bolt through the
-    // same compile lane, so the first shot of a new gun is as warm as the hull firing it. The
-    // spec shape mirrors precompile.js's weapon warmup verbatim.
+    // Only a missile or torpedo has its own projectile mesh. The common
+    // weapons salvo already warms tracers and beams. Sending the empty
+    // locator through this lane buys an upload lease with nothing to draw.
     const weaponIds = new Set();
     for (const spec of specs) {
       const weapons = spec && spec.data && spec.data.weapons;
@@ -13055,22 +13056,15 @@ export const render = {
       this._rosterPrewarmWeaponIds.add(weaponId);
       const weapon = WEAPON_BY_ID.get(weaponId);
       if (!weapon) continue;
+      const exemplar = runManifestProjectileSpec(weapon, -210000 - this._rosterPrewarmWeaponIds.size);
+      if (resolveWeaponPresentationFamily(weapon.id, exemplar.data).family !== 'missile') continue;
       try {
         const mesh = this.vf.build({
-          id: -210000 - this._rosterPrewarmWeaponIds.size,
-          type: 'projectile',
-          team: 0,
-          radius: weapon.size === 'L' ? 1.1 : weapon.size === 'M' ? 0.85 : 0.65,
-          pos: { x: 0, y: 0, z: 0 },
+          ...exemplar,
           prevPos: { x: 0, y: 0, z: 0 },
           vel: { x: 0, y: 0, z: 0 },
           rot: 0,
           flags: {},
-          data: {
-            weaponId: weapon.id,
-            damageType: weapon.damageType || 'energy',
-            kind: weapon.tracking === 'homing' || /missile|torpedo/i.test(weapon.id) ? 'missile' : 'bullet',
-          },
         });
         if (!mesh) continue;
         mesh.visible = false;

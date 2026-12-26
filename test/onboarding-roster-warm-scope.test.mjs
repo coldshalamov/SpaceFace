@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { onboarding } from '../src/systems/onboarding.js';
 import { render } from '../src/render/renderer.js';
 import { wreckVisualExemplarSpecs } from '../src/render/visualFactory.js';
+import { resolveWeaponRecipe, FLIGHT_MODE } from '../src/render/weapons/recipes.js';
 
 const onboardingWreckIds = () => new Set(wreckVisualExemplarSpecs('onboarding-roster-prewarm:wreck:').map((spec) => spec.id));
 
@@ -112,13 +113,15 @@ test('the intro warms its exact hull twins and weapons without the global catalo
   }
   const weapons = new Set(payload.specs.flatMap((spec) => spec.data.weapons || [])
     .map((weapon) => weapon.defId || weapon.id));
+  assert.deepEqual(h.owner._rosterPrewarmWeaponIds, weapons);
+  const bodies = new Set([...weapons].filter(id => resolveWeaponRecipe(id).flight.mode === FLIGHT_MODE.MESH));
   const projectiles = h.builds.filter((spec) => spec.type === 'projectile');
-  assert.deepEqual(new Set(projectiles.map((spec) => spec.data.weaponId)), weapons);
+  assert.deepEqual(new Set(projectiles.map((spec) => spec.data.weaponId)), bodies);
   // The packaged wreck family rides the intro request (the opening aftermath wreck owns the shared
   // forge-v1 program); spawnable and asteroid exemplars still do not.
   const wrecks = h.builds.filter((spec) => typeof spec.id === 'string' && spec.id.startsWith('onboarding-roster-prewarm:wreck:'));
   assert.deepEqual(new Set(wrecks.map((spec) => spec.id)), onboardingWreckIds());
-  assert.equal(h.builds.length - wrecks.length, payload.specs.length * 2 + weapons.size,
+  assert.equal(h.builds.length - wrecks.length, payload.specs.length * 2 + bodies.size,
     'no unrelated spawnable or asteroid exemplar joins the intro request');
   assert.equal(h.catalogs.length, 0);
   assert.notEqual(h.owner._rosterPrewarmLeafWarmed, true);
@@ -127,6 +130,16 @@ test('the intro warms its exact hull twins and weapons without the global catalo
   h.admit(payload, scriptedScope);
   assert.equal(h.builds.length, count, 'a repeated intro request builds nothing');
   assert.equal(h.owner._rosterPrewarmPending.size, 0, 'skipped generic flags do not force another drain');
+});
+
+test('a torpedo keeps its physical warmup without buying an empty draw per energy bolt', async t => {
+  const h = harness(t);
+  const ship = scriptedPayload().specs[0];
+  const weapons = ['wpn_pulse_laser_s','wpn_autocannon_m','wpn_flak_turret_s','wpn_torpedo_l'];
+  h.admit({ specs: [{ ...ship, data: { ...ship.data, weapons: weapons.map(defId => ({ defId })) } }] }, scriptedScope);
+  await h.settle();
+  assert.deepEqual(h.builds.filter(s => s.type === 'projectile').map(s => s.data.weaponId), ['wpn_torpedo_l']);
+  assert.equal(h.owner._rosterPrewarmWeaponIds.size, weapons.length);
 });
 
 test('a later default survival request still owns its generic families and catalog', async (t) => {
