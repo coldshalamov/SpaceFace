@@ -52,7 +52,10 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
   const effects = Object.create(vfx);
   effects.init({ state, bus, helpers: { player: () => player }, vfxTextures });
   t.after(() => {
+    const marks = effects._causeMarks?.mesh;
     effects.destroy();
+    assert.equal(effects._causeMarks, null);
+    assert.equal(marks?.parent, null, 'the next run cannot inherit the previous scar buffer');
     for (const texture of Object.values(flipbookTextures)) texture.dispose();
   });
 
@@ -65,7 +68,12 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
   const effectRoots = collectFirstFlightEffectRoots(scene);
   const layerDrawables = [];
   const seenLayerDrawables = new Set();
-  for (const root of [...effectRoots, ...state.render.collectVfxGpuResidencyRoots()]) {
+  const owned = state.render.collectVfxGpuResidencyRoots();
+  const scar = effects._causeMarks.mesh;
+  assert.ok(owned.includes(scar) && !scar.visible, 'a dry scar layer belongs to the VFX producer');
+  assert.ok(scar.userData.openingSubmissionPackage.contentHashVerified);
+  assert.ok(owned.includes(effects._salvageLamp.mesh));
+  for (const root of [...effectRoots, ...owned]) {
     root.traverse((object) => {
       if (seenLayerDrawables.has(object) || !object.geometry) return;
       if (!(object.isMesh === true || object.isSkinnedMesh === true || object.isInstancedMesh === true

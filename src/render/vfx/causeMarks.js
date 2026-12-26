@@ -60,6 +60,7 @@ export class CauseMarkLayer {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
     this.mesh.name = 'sf-cause-marks';
+    this.mesh.visible = false;
     if (scene && typeof scene.add === 'function') scene.add(this.mesh);
   }
 
@@ -144,6 +145,7 @@ export class CauseMarkLayer {
     this.wells.length = 0;
     this.cuts.length = 0;
     this.shapes.length = 0;
+    this.mesh.visible = false;
     this.mesh.geometry.setDrawRange(0, 0);
   }
 

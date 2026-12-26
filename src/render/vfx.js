@@ -2109,6 +2109,8 @@ export const vfx = {
     this._targetReticle = null;
     invokeVfxDisposer(this._powerFx, 'power vfx kit');
     this._powerFx = null;
+    invokeVfxDisposer(this._causeMarks, 'hull scars');
+    this._causeMarks = null;
     invokeVfxDisposer(this._shipMarkers, 'ship markers');
     this._shipMarkers = null;
     invokeVfxDisposer(this._powerPreview, 'power preview');
@@ -2261,16 +2263,7 @@ export const vfx = {
     add(this._powerFx && this._powerFx.shells.mesh);
     add(this._powerFx?.sheets?.root);
     add(this._shipMarkers && this._shipMarkers.mesh);
-    add(this._spriteBatches && this._spriteBatches.glow.mesh);
-    add(this._spriteBatches && this._spriteBatches.ring.mesh);
-    add(this._spriteBatches && this._spriteBatches.smoke.mesh);
-    add(this._spriteBatches && this._spriteBatches.combustion.mesh);
-    if (this._spriteBatches && this._spriteBatches.lo) {
-      add(this._spriteBatches.lo.glow.mesh); add(this._spriteBatches.lo.ring.mesh);
-    }
-    if (this._spriteBatches && this._spriteBatches.flip) {
-      for (const bucket of this._spriteBatches.films) add(bucket.mesh);
-    }
+    if (this._spriteBatches) for (const bucket of spriteBucketValues(this._spriteBatches)) add(bucket?.mesh);
     add(this._explosionRupture && this._explosionRupture.mesh);
     if (this._miningBeam) { add(this._miningBeam.mesh); add(this._miningBeam.glow); }
     add(this._tetherCable?.mesh);
@@ -2279,7 +2272,9 @@ export const vfx = {
     add(this._monofilamentBlade && this._monofilamentBlade.mesh);
     add(this._telekinesisVfx && this._telekinesisVfx.group);
     add(this._targetReticle && this._targetReticle.group);
-    add(this._seamMarkers && this._seamMarkers.mesh);
+    add(this._causeMarks?.mesh);
+    add(this._salvageLamp?.mesh);
+    add(this._seamMarkers?.mesh);
     add(this._combatBeams && this._combatBeams.group);
     add(this._fieldGeom && this._fieldGeom.mesh);
     // Gas volume textures are ref-counted outside the scene object graph. The field mesh normally
@@ -12107,9 +12102,7 @@ export const vfx = {
         this._combatBeamLocalizer || ((x, z, out) => this._toLocalXZ(x, z, out)));
     }
     if (!this._energy) this._initEnergy();
-    // The cause-marks layer mints lazily on the first wound/scar event; ensure it now so its
-    // sf-cause-marks material joins the first-flight cohort instead of linking on the first
-    // scar inside a presented frame.
+    // Include the scar pool even before its first impact.
     this._ensureCauseMarks();
     const energy = this._energy;
     if (!energy) return { skipped: true, reason: 'no-energy' };
