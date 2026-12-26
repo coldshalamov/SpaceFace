@@ -1,236 +1,121 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
+import { SIM_DT, TICKS_PER_SECOND } from '../src/core/clock.js';
+import { shouldRunSystemThisStep } from '../src/core/catchupPolicy.js';
+import { createDeterministicEventTrace } from '../src/core/eventTrace.js';
 import { validateEvidenceDocument, formatEvidenceIssue } from '../src/contracts/evidenceSchemas.js';
+import { BASE_TAPE_PATH, beatById, readJson, readScenarioContract } from './lib/check-47a-common.mjs';
+import { bootSimHost } from './test-kit/simHost.mjs';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const BASE_TAPE_PATH = 'test/47a.inputs.json';
-const SCENARIO_PATH = 'src/data/scenarios/47a.scenario.json';
-const BRANCH_COMMAND_TICK = 36010;
-const POLICY_TICKS = 36120;
-const RELOAD_AFTER_BRANCH_TICK = 36060;
+const tape = readJson(BASE_TAPE_PATH);
+const contract = readScenarioContract();
+const policies = contract.branches;
+const decision = tape.frames.find(frame => frame.commands?.some(c => c.kind === 'scenarioBranch'));
+const opening = tape.frames.filter(frame => frame.tick < decision.tick);
+const resolutionTick = beatById(contract, 'resolution_branch').timeStartS * TICKS_PER_SECOND;
+const reloadTick = resolutionTick + TICKS_PER_SECOND;
+const endTick = reloadTick + TICKS_PER_SECOND;
+assert.equal(tape.tickRate, TICKS_PER_SECOND);
+assert(decision.tick >= resolutionTick && decision.tick < reloadTick);
 
-const baseTape = readJson(BASE_TAPE_PATH);
-const scenario = readJson(SCENARIO_PATH);
-const envelope = readJson('test/47a.telemetry.save-v27.expected.json');
-const branches = scenario.branches || [];
-const tempDir = mkdtempSync(join(tmpdir(), 'spaceface-47a-policy-'));
-const prefixEnvelopePath = join(tempDir, '47a-policy-prefix-envelope.json');
+const h = await bootSimHost({ seed: tape.seed, boot: { kind: 'scenario47a' }, scenarioContract: contract });
+const { state, registry } = h;
+const save = registry.get('save');
+const trace = createDeterministicEventTrace(h.bus, state, {
+  events: ['scenario:branchResolved', 'scenario:factChanged', 'presentation:cue'],
+});
+
+async function flyUntil(until, frames = []) {
+  const player = h.tape47a(frames);
+  for (let tick = state.tick; tick < until; tick++) {
+    await player.apply(tick);
+    await h.step(1);
+  }
+  player.finish();
+  assert.equal(state.tick, until);
+}
+
+async function restore(json, tick) {
+  const loaded = await h.reload(JSON.parse(json), 'sg05-policy');
+  assert(loaded.ok, 'the policy save must load');
+  assert.equal(state.tick, tick);
+}
+
+function checkOutcome(branch) {
+  const { active, resolution, facts } = state.scenario;
+  assert.equal(active.activeBeatId, 'resolution_branch');
+  assert.equal(resolution?.branchId, branch.id);
+  assert.equal(resolution.source, branch.policyId);
+  assert.deepEqual(resolution.lifecycle, branch.lifecycle);
+  assert(branch.worldFactEffects.length > 0);
+  for (const effect of branch.worldFactEffects) {
+    assert.equal(facts[effect.factId].value, effect.value, effect.factId);
+  }
+}
 
 try {
-  const prefixTapePath = writePrefixTape();
-  // The simulator's tick count is exclusive: 36010 runs through tick 36009 and leaves the
-  // branch command at frame 36010 for every suffix. Share that exact prefix save instead of
-  // replaying 36k steps for each policy and reload branch.
-  runJson([
-    'scripts/sf-sim.mjs',
-    'run',
-    '47a',
-    '--seed',
-    String(baseTape.seed),
-    '--ticks',
-    String(BRANCH_COMMAND_TICK),
-    '--inputs',
-    prefixTapePath,
-    '--physics-backend',
-    'rapier-dynamic',
-    '--hash',
-    '--write-envelope',
-    prefixEnvelopePath,
-  ]);
+  await h.enterFlight();
+  await flyUntil(opening.at(-1).tick + 1, opening);
 
-  const completions = [];
-  for (const branch of branches) {
-    const tapePath = writePolicyTape(branch);
-    const trace = runJson([
-      'scripts/sf-sim.mjs',
-      'trace',
-      '47a',
-      '--seed',
-      String(baseTape.seed),
-      '--ticks',
-      String(POLICY_TICKS),
-      '--inputs',
-      tapePath,
-      '--events',
-      'scenario.*,presentation.*',
-      '--limit',
-      '420',
-      '--physics-backend',
-      'rapier-dynamic',
-      '--load-envelope',
-      prefixEnvelopePath,
-    ]);
-
-    assert.equal(trace.scenarioContract.activeBeatId, 'resolution_branch',
-      `${branch.id} policy should run from the resolution beat`);
-    assert.equal(trace.scenarioContract.resolvedBranchId, branch.id,
-      `${branch.id} policy should resolve the authored branch`);
-    assert.equal(trace.metrics.scenarioBranchResolved, 1,
-      `${branch.id} policy should emit one branch resolution`);
-    assert.equal(trace.metrics.scenarioFactChanged, branch.worldFactEffects.length,
-      `${branch.id} policy should emit one fact change per authored effect`);
-    assert.equal(trace.traceSummary.types['scenario:branchResolved'], 1,
-      `${branch.id} trace should include branch resolution evidence`);
-    assert.equal(trace.traceSummary.types['scenario:factChanged'], branch.worldFactEffects.length,
-      `${branch.id} trace should include fact delta evidence`);
-    const branchRecord = trace.trace.records.find((record) => record.type === 'scenario:branchResolved'
-      && record.payload.branchId === branch.id);
-    assert(branchRecord, `${branch.id} trace should carry the branch resolution payload`);
-    assert.deepEqual(branchRecord.payload.lifecycle, branch.lifecycle,
-      `${branch.id} trace should carry authored lifecycle text`);
-    assert.equal(branchRecord.payload.lifecycle.aftermath, branch.lifecycle.aftermath,
-      `${branch.id} trace should carry authored aftermath text`);
-    assert(trace.trace.records.some((record) => record.type === 'presentation:cue'
-      && record.payload.id === 'scenario.branch.resolved'
-      && record.payload.sourceEvent === 'scenario:branchResolved'),
-    `${branch.id} policy should route branch aftermath through SG-08`);
-
-    const changedFactIds = new Set();
-    for (const effect of branch.worldFactEffects) {
-      assert.equal(trace.scenarioContract.factValues[effect.factId], effect.value,
-        `${branch.id} should set ${effect.factId} to ${effect.value}`);
-      changedFactIds.add(effect.factId);
-    }
-    assert(changedFactIds.size >= 1, `${branch.id} should change at least one immediate world fact`);
-
-    // Inspect does not forward --load-envelope. Keep the reload assertion on the trace route,
-    // which consumes the same shared prefix and still exposes scenario/presentation evidence.
-    const reloadTrace = runJson([
-      'scripts/sf-sim.mjs',
-      'trace',
-      '47a',
-      '--seed',
-      String(baseTape.seed),
-      '--ticks',
-      String(POLICY_TICKS),
-      '--inputs',
-      tapePath,
-      '--events',
-      'scenario.*,presentation.*',
-      '--limit',
-      '420',
-      '--reload-at',
-      String(RELOAD_AFTER_BRANCH_TICK),
-      '--physics-backend',
-      'rapier-dynamic',
-      '--load-envelope',
-      prefixEnvelopePath,
-    ]);
-    assert.equal(reloadTrace.metrics.saveReloads, 1, `${branch.id} policy should execute a save/reload after resolution`);
-    assert.equal(reloadTrace.scenarioContract.activeBeatId, 'resolution_branch',
-      `${branch.id} reload should preserve the resolution beat`);
-    assert.equal(reloadTrace.scenarioContract.resolvedBranchId, branch.id,
-      `${branch.id} reload should preserve resolved branch`);
-    assert.deepEqual(reloadTrace.scenarioContract.resolution.lifecycle, branch.lifecycle,
-      `${branch.id} reload should preserve branch lifecycle text`);
-    for (const effect of branch.worldFactEffects) {
-      assert.equal(reloadTrace.scenarioContract.factValues[effect.factId], effect.value,
-        `${branch.id} reload should preserve ${effect.factId} as ${effect.value}`);
-    }
-
-    completions.push(branch.id);
+  // The endurance flights exercise every physics step. This policy check
+  // advances only the real clock and the scheduled scenario calendar across
+  // the idle tape, then returns to full flight before the branch unlocks.
+  const core = registry.get('core');
+  const scenario = registry.get('scenarioRuntime');
+  while (state.tick < resolutionTick - 2) {
+    core.preStep(SIM_DT, state);
+    if (shouldRunSystemThisStep(scenario.name, state)) scenario.update(SIM_DT, state);
+  }
+  await flyUntil(resolutionTick - 1);
+  assert.deepEqual(state.scenario.enteredBeatIds,
+    contract.beats.filter(beat => beat.timeStartS < resolutionTick / TICKS_PER_SECOND).map(beat => beat.id));
+  const helpers = h.runtime.getHelpers();
+  for (const branch of policies) {
+    assert.equal(helpers.applyScenarioBranch(branch.id, { source: branch.policyId }).reason, 'branch_locked',
+      branch.id + ' must still be locked before the resolution beat');
   }
 
-  assert(completions.length >= envelope.acceptanceCriteria.policyCompletionCountMin,
-    '47-A policy suite should complete the minimum authored policy count');
-  assert.equal(completions.length, branches.length, '47-A policy suite should cover every authored branch');
-  console.log(`SG-05 branch policy checks OK (${completions.join(', ')})`);
+  const prefix = JSON.stringify(save.serialize('sg05-before-resolution'));
+  const completed = [];
+  for (const branch of policies) {
+    const frame = { ...decision, commands: [{ kind: 'scenarioBranch', branchId: branch.id, source: branch.policyId }] };
+    const report = validateEvidenceDocument({ ...tape, frames: [...opening, frame] }, { file: BASE_TAPE_PATH });
+    assert(report.ok, report.issues.map(formatEvidenceIssue).join('\n'));
+
+    await restore(prefix, resolutionTick - 1);
+    trace.clear();
+    await flyUntil(reloadTick, [frame]);
+    checkOutcome(branch);
+    const resolved = JSON.stringify(save.serialize('sg05-after-resolution'));
+    await flyUntil(endTick);
+    checkOutcome(branch);
+
+    const events = trace.snapshot();
+    const receipts = events.filter(e => e.type === 'scenario:branchResolved');
+    assert.equal(receipts.length, 1, branch.id + ' should resolve exactly once');
+    const receipt = receipts[0].payload;
+    assert.equal(receipt.branchId, branch.id);
+    assert.equal(receipt.source, branch.policyId);
+    assert.deepEqual(receipt.lifecycle, branch.lifecycle);
+    const changes = events.filter(e => e.type === 'scenario:factChanged');
+    assert.deepEqual(changes.map(e => [e.payload.branchId, e.payload.factId, e.payload.after]),
+      branch.worldFactEffects.map(effect => [branch.id, effect.factId, effect.value]));
+    assert(events.some(e => e.type === 'presentation:cue' && e.payload.id === 'scenario.branch.resolved'
+      && e.payload.sourceEvent === 'scenario:branchResolved'), branch.id + ' should present the aftermath');
+
+    trace.clear();
+    await restore(resolved, reloadTick);
+    await flyUntil(endTick);
+    checkOutcome(branch);
+    assert(!trace.snapshot().some(e => e.type === 'scenario:branchResolved' || e.type === 'scenario:factChanged'),
+      branch.id + ' must not pay out twice after a reload');
+    completed.push(branch.id);
+  }
+  const envelope = readJson('test/47a.telemetry.save-v27.expected.json');
+  assert(completed.length >= envelope.acceptanceCriteria.policyCompletionCountMin);
+  assert.deepEqual(completed, policies.map(branch => branch.id));
+  console.log('SG-05 branch policy checks OK (' + completed.join(', ') + ')');
 } finally {
-  rmSync(tempDir, { recursive: true, force: true });
-}
-
-function writePrefixTape() {
-  const frames = baseTape.frames.map((frame) => {
-    const commands = (frame.commands || [])
-      .filter((command) => command && command.kind !== 'scenarioBranch')
-      .map((command) => ({ ...command }));
-    return {
-      tick: frame.tick,
-      input: { ...(frame.input || {}) },
-      ...(commands.length ? { commands } : {}),
-    };
-  });
-  const tape = {
-    ...baseTape,
-    id: '47a-policy-prefix',
-    notes: [
-      ...(baseTape.notes || []),
-      'Shared SG-05 policy prefix; branch commands begin at tick 36010.',
-    ],
-    frames,
-  };
-  const report = validateEvidenceDocument(tape, { file: `${tape.id}.json` });
-  assert(report.ok, report.issues.map(formatEvidenceIssue).join('\n'));
-  const tapePath = join(tempDir, `${tape.id}.json`);
-  writeFileSync(tapePath, JSON.stringify(tape, null, 2));
-  return tapePath;
-}
-
-function writePolicyTape(branch) {
-  const lastFrame = baseTape.frames[baseTape.frames.length - 1] || { input: {} };
-  let wroteBranchFrame = false;
-  const frames = baseTape.frames.map((frame) => {
-    const commands = (frame.commands || [])
-      .filter((command) => command && command.kind !== 'scenarioBranch')
-      .map((command) => ({ ...command }));
-    const out = {
-      tick: frame.tick,
-      input: { ...(frame.input || {}) },
-      ...(commands.length ? { commands } : {}),
-    };
-    if (frame.tick === BRANCH_COMMAND_TICK) {
-      out.commands = [branchCommand(branch)];
-      wroteBranchFrame = true;
-    }
-    return out;
-  });
-  if (!wroteBranchFrame) {
-    frames.push({
-      tick: BRANCH_COMMAND_TICK,
-      input: { ...(lastFrame.input || {}) },
-      commands: [branchCommand(branch)],
-    });
-  }
-
-  const tape = {
-    ...baseTape,
-    id: `47a-policy-${branch.id}`,
-    notes: [
-      ...(baseTape.notes || []),
-      `Generated SG-05 branch policy tape for ${branch.id}.`,
-    ],
-    frames,
-  };
-  const report = validateEvidenceDocument(tape, { file: `${tape.id}.json` });
-  assert(report.ok, report.issues.map(formatEvidenceIssue).join('\n'));
-  const tapePath = join(tempDir, `${branch.id}.json`);
-  writeFileSync(tapePath, JSON.stringify(tape, null, 2));
-  return tapePath;
-}
-
-function branchCommand(branch) {
-  return {
-    kind: 'scenarioBranch',
-    branchId: branch.id,
-    source: branch.policyId,
-  };
-}
-
-function runJson(args) {
-  const stdout = execFileSync(process.execPath, args, {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 1024 * 1024 * 32,
-  });
-  return JSON.parse(stdout);
-}
-
-function readJson(rel) {
-  return JSON.parse(readFileSync(resolve(ROOT, rel), 'utf8'));
+  trace.dispose();
+  h.dispose();
 }
