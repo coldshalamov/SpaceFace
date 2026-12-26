@@ -8,6 +8,7 @@ import { fnv1a } from '../src/save/checksum.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { friendlyFireRefuses } from '../src/combat/damage.js';
 import { projectileHitPayload } from '../src/core/physics.js';
+import { PURSUIT_RESOLVE_S } from '../src/systems/encounterDirector.js';
 
 test('witness selection cannot hand an old dispatch to a replacement patrol at the same ID', () => {
   const patrol = { id: 8, occupantGeneration: 2, type: 'ship', alive: true,
@@ -148,4 +149,52 @@ test('a dispatched patrol can damage its assigned pirate, only during the actual
   assert.equal(state.lawSecurity.incidents[key], undefined);
   assert.ok(refused(inFlight, target), 'the old order is powerless after disengagement');
   assert.equal(hit().reason, 'friendly_fire');
+});
+
+test('the pursuit director keeps the dispatched pilot and does not hail or spawn another on Continue', async t => {
+  const host = await bootSimHost({ seed: 47 });
+  t.after(() => host.dispose());
+  await host.enterFlight({ steps: 24 });
+  const { state, bus, registry } = host;
+  const player = () => state.entities.get(state.playerId);
+  const spec = makeEnemySpawnSpec('reaver_pirate', 1, { x: player().pos.x + 350, z: player().pos.z },
+    { factionId: 'faction_vael', startedTick: state.tick });
+  spec.homeSectorId = state.world.currentSectorId;
+  spec.data.ai.spawnContext = 'sg06_reinforcement';
+  spec.data.ai.targetId = state.playerId;
+  const pirate = host.runtime.getHelpers().spawnEntity(spec);
+  const interventions = [];
+  bus.on('encounter:patrolIntervened', p => interventions.push(p));
+  const director = registry.get('encounterDirector');
+  const observe = now => director._tickHostilePursuitResolution(state.encounterDirector, state, now);
+  const reload = async () => {
+    const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('pursuit')));
+    assert.ok((await host.reload(envelope)).ok);
+    return id => {
+      const row = envelope.data.entities.persistent.find(e => e.id === id);
+      assert.ok(row?.data.worldRecordId, 'a fielded ship has a saved world identity');
+      return state.entityList.find(e => e.data?.worldRecordId === row.data.worldRecordId);
+    };
+  };
+  // Reload one second before the intervention. The original clock still applies.
+  observe(state.simTime);
+  state.simTime += PURSUIT_RESOLVE_S - 1;
+  const before = (await reload())(pirate.id);
+  observe(state.simTime);
+  assert.equal(interventions.length, 0);
+  state.simTime += 1;
+  observe(state.simTime);
+  const event = interventions.find(p => p.attackerId === before.id);
+  assert.ok(event, 'the original pursuit reaches its deadline');
+  const first = state.entities.get(event.patrolId);
+  assert.equal(friendlyFireRefuses(state, first, before, { kind: 'weapon' }), false);
+  // Saving on the arrival tick cannot depend on the patrol taking a turn first.
+  const live = await reload();
+  const target = live(before.id);
+  const restored = live(event.patrolId);
+  assert.equal(restored.data.ai.securityTargetId, target.id);
+  assert.equal(friendlyFireRefuses(state, restored, target, { kind: 'weapon' }), false);
+  observe(state.simTime);
+  observe(state.simTime + PURSUIT_RESOLVE_S + 1);
+  assert.equal(interventions.filter(p => [before.id, target.id].includes(p.attackerId)).length, 1);
 });

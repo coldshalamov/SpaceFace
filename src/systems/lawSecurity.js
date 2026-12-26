@@ -516,14 +516,8 @@ export const lawSecurity = {
     if (this._podConeDwell) this._podConeDwell.clear();
   },
 
-  /**
-   * Save contract: `unreportedKills` is the
-   * pending-case docket — without it a save/load boundary silently launders an unwitnessed kill
-   * and the wreck can never convict. `reportedIncidents` is the reportId ledger that keeps the
-   * dedupe triple-latch (pending delete → reportId → receipt id) closed across the boundary, so
-   * a re-resolved hulk can never charge twice. A station chase requires proof of both
-   * returning ships. Warrants, receipts and unassigned incidents stay session-scoped.
-   */
+  // Keep pending crimes and priced receipts across saves. A live pursuit requires
+  // both returning ships. Warrants and unassigned incidents stay session-scoped.
   serialize() {
     const own = ensureState(this.state);
     const out = {
@@ -2318,6 +2312,21 @@ export const lawSecurity = {
         text: 'NO PATROL IN RANGE — distress remains active.',
       });
     }
+  },
+
+  // The director has already hailed and supplied a patrol. Bind that exact pair
+  // to the normal response lifetime without reporting a crime or calling reserves.
+  registerPursuitPatrol(patrol, attacker, player, radius) {
+    const state = this.state, now = state.simTime;
+    const id = `pursuit:${state.tick}:${patrol.id}`;
+    patrol.data.ai.witnessIncidentId = id;
+    ensureState(state).incidents[`pursuit:${attacker.id}`] = {
+      id, cause: 'pursuit_intervention', status: 'responding', factionId: patrol.factionId,
+      rankFromVictim: true, radius, startedAt: now, lastDamageAt: now, dispatchedAt: now,
+      attackerId: attacker.id, attackerGeneration: occupantGenerationOf(attacker),
+      victimId: player.id, victimGeneration: occupantGenerationOf(player),
+      responderIds: [patrol.id], responderGenerations: { [patrol.id]: occupantGenerationOf(patrol) },
+    };
   },
 
   _authorizeResponder(responder, attacker, incident, motive) {
@@ -7986,6 +7995,7 @@ function hasDispatchOrder(ai) {
 }
 
 function returnToPatrol(ai, tick, anchor, isHolder) {
+  if (ai.targetId != null && ai.targetId === ai.securityTargetId) ai.targetId = null;
   ai.securityTargetId = null;
   ai.securityTargetPos = null;
   releaseResponseMoraleClaim(ai);
