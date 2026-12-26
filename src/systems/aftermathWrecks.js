@@ -2129,10 +2129,13 @@ export const aftermathWrecks = {
     const speed = Math.hypot(victimVel.x, victimVel.z);
     const victimRadius = boundedVictimRadius(marker.victimRadius) || WRECK_RADIUS;
     const shardRadius = Math.max(ARENA_SHARD_RADIUS_FLOOR, victimRadius);
-    // Spread along the actual separation vector, in the forward fan if drifting.
+    // Spread along the actual separation vector. Drifting, the shard leaves 65-80 degrees off the
+    // line of travel: thrown ahead, its recoil took half the hulk's speed. Spin picks the side, so
+    // the surface speed it adds carries the shard further out, not back to dead ahead.
+    const roll = hash32(seed, marker.markerId, 'shardSpreadAngle');
+    const side = Math.sign(Number(parent?.angVel) || 0) || (roll % 2 ? 1 : -1);
     const angle = speed > 1e-6
-      ? Math.atan2(victimVel.z, victimVel.x)
-        + ((hash32(seed, marker.markerId, 'shardSpreadAngle') % 161) - 80) * (Math.PI / 180)
+      ? Math.atan2(victimVel.z, victimVel.x) + side * (65 + (roll >>> 1) % 16) * (Math.PI / 180)
       : (hash32(seed, marker.markerId, 'shardOffsetAngle') % 360) * (Math.PI / 180);
     const offsetR = victimRadius + shardRadius + 3 + (hash32(seed, marker.markerId, 'shardOffsetR') % 14);
     const spread = ARENA_SHARD_MIN_SEPARATION_SPEED
