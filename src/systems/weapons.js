@@ -456,7 +456,11 @@ export function foldShotIntoYoungestPlayerRow(state, ownerId, weaponId, damage, 
   let target = null;
   for (let i = lane.length - 1; i >= 0; i--) {
     const row = lane[i];
-    if (!row || row.alive === false || row.type !== 'projectile' || row.ownerId !== ownerId) continue;
+    if (!row || row.alive === false || row.type !== 'projectile' || row.ownerId !== ownerId) {
+      // Even if every older shot is ours, the next one still fits.
+      if (live + i < PLAYER_PROJECTILE_FOLD_CAP) return null;
+      continue;
+    }
     live += 1;
     if (!target && row.data?.kind === 'bullet' && row.data.weaponId === weaponId) target = row;
     if (target && live >= PLAYER_PROJECTILE_FOLD_CAP) break;
