@@ -170,6 +170,9 @@ const RIBBON_VERT = /* glsl */`
     float s = clamp(station, 0.0, uCenterCount - 1.0);
     float i0 = floor(s);
     float i1 = min(i0 + 1.0, uCenterCount - 1.0);
+    // Only the two addresses are packed. Subtracting a packed address from
+    // a local station extrapolates the second jet a whole plume ahead.
+    float along = s - i0;
     #ifdef USE_INSTANCING
       // A packed player spine is already in world space for each bell.
       if (uUseLag > 1.5) {
@@ -180,7 +183,7 @@ const RIBBON_VERT = /* glsl */`
     #endif
     vec3 a = uCenters[int(i0)].xyz;
     vec3 b = uCenters[int(i1)].xyz;
-    return mix(a, b, s - i0);
+    return mix(a, b, along);
   }
 
   /**
@@ -220,17 +223,15 @@ const RIBBON_VERT = /* glsl */`
     float flow = s * uAxialFreq - uTime * uFlowRate * (0.82 + seedA * 0.42);
     float evo = uTime * 0.65 + seedC * 47.0;
 
-    // A nozzle throws ONE collimated column; it only shreds once the shear layer at its boundary has
-    // had distance to break down. Every sheet therefore leaves the lip at nearly the same tight radius
-    // and they overlap into a single dense stream, and per-sheet fan-out is gated behind uCoherence.
-    // Fanning them at the lip makes the bell read as a ring of loose wires with a hole up the middle.
+    // A luminous annulus pinches into a column just behind the lip. Keep the
+    // first sheets nearly concentric so we can see into it from the chase view.
     float coreR = uThroatRadius * 0.62 * (0.86 + seedB * 0.28);
     float breakup = smoothstep(uCoherence, min(uCoherence * 3.5 + 0.22, 1.0), s);
     float fan = mix(1.0, 0.30 + seedA * 1.7, breakup);
-    // Compression cells followed by opening, folded streamers. The mouth stays compact while
-    // the blue body has a scalloped silhouette and visible dark gaps between its hot creases.
-    float compression = 0.72 + 0.28 * cos(s * 24.0 - 0.45);
-    float radius = coreR * compression + uSpread * pow(s, 0.7) * fan * 1.3;
+    float throat = 1.0 - smoothstep(0.0, 0.19, s);
+    float compression = 0.83 + 0.17 * cos(s * 24.0 - 0.45);
+    float radius = mix(coreR * compression + uSpread * pow(s, 0.7) * fan * 1.3,
+      uThroatRadius, throat);
 
     // STANDING SHOCK-CELL TRAIN (recipe jet.shock). Over-expanded nozzles pinch into a short run
     // of diamonds hard by the lip and the train decays before the shear layer takes over — a
@@ -253,8 +254,7 @@ const RIBBON_VERT = /* glsl */`
     float even = (ribbon / max(uRibbonCount, 1.0)) * 6.2831853;
     float clumps = 3.0;
     float cluster = (floor(ribbon * clumps / max(uRibbonCount, 1.0)) + 0.5) / clumps * 6.2831853;
-    float theta = mix(even, cluster, uClump)
-      + seedB * 6.2831853
+    float theta = even + (1.0 - throat) * ((cluster - even) * uClump + (seedB - 0.5) * 1.3)
       + uSwirl * s * breakup * (seedA > 0.5 ? 1.0 : -1.0)
       + (fbm2(vec2(flow * 0.6, evo * 0.8)) - 0.5) * uWobble * breakup;
 
@@ -448,17 +448,18 @@ const RIBBON_FRAG = /* glsl */`
     // moves, so a light touch gives a genuinely short jet rather than a full-length faint one.
     float sear = exp(-vAxial * 9.0);
     float burn = exp(-vAxial * 1.35);
-    // Combustion is rough, and the tongues are what is actually alight at this instant.
+    // Keep white confined to the discharge ring and the first contraction.
+    // Through the rest of the column the fitted drive colour shows between folds.
     float alight = 0.35 + vTongue * 1.15;
-    float emit = (sear * 2.1 + burn * 1.3) * alight * uFlicker;
+    float emit = (sear * 1.15 + burn * 1.3) * alight * uFlicker;
 
     // Temperature ramp. The steps are far apart on purpose: with this many thin additive sheets a
     // narrow ramp averages to pale grey, and the character being aimed at is the distance between a
     // white throat and a deep saturated blue fringe. Boost and dash push the heat-coloured core
     // further down the jet so effort reads immediately from top-down camera height (CX-086).
     vec3 col = mix(uEdgeColor, uMidColor, smoothstep(0.05, 0.55, burn * alight));
-    col = mix(col, uCoreColor, smoothstep(0.45, 0.94, sear * (0.6 + uDrive * 0.55 + uBoost * 0.45)));
-    col = mix(col, uCoreColor, clamp(uBoost * 0.28 * burn + uDash * 0.8, 0.0, 1.0));
+    col = mix(col, uCoreColor, smoothstep(0.46, 1.0, sear * (0.6 + uDrive * 0.55 + uBoost * 0.45)));
+    col = mix(col, uCoreColor, clamp(uBoost * 0.13 * burn + uDash * 0.8, 0.0, 1.0));
 
     // HDR headroom on purpose: cores must exceed 1.0 for bloom to have anything to catch (ban B8).
     float fold = smoothstep(0.32, 0.78, facing);
@@ -538,7 +539,7 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
       // Scale reference (recipe): hull ~8 WU long, bell radius ~1.35 WU, designed jet ~17 WU opening
       // to roughly a third of its length across. These are that geometry, not free parameters.
       uJetLength: { value: JET_LENGTH_WU },
-      uEmbed: { value: 1.05 },
+      uEmbed: { value: opts.embedWU ?? 1.05 },
       uThroatRadius: { value: 1.32 },
       uSpread: { value: 1.75 },
       uCoherence: { value: 0.42 },
@@ -590,6 +591,9 @@ export function createPlasmaRibbonMaterial(T, opts = {}) {
     depthTest: true,
     blending: T.NormalBlending,
     side: T.DoubleSide,
+    // Each sheet is one thin surface and uses |N·V| on both sides. Preserve
+    // authored sheet order instead of regrouping by face and sweeping twice.
+    forceSinglePass: true,
     toneMapped: false,
   });
 }

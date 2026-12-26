@@ -13,7 +13,9 @@ export const FORGE_LENGTH_WU = 5.4;
 /** Mouth and aft radii as multiples of the throat radius. */
 export const FORGE_MOUTH_SCALE = 0.94;
 export const FORGE_AFT_SCALE = 1.52;
-const RINGS = 14;
+// Six axial spans for the luminous collar. The other eight rows of the
+// original mesh budget now form the physical discharge channel at its lip.
+const RINGS = 6;
 const SEGS = 28;
 
 const FORGE_VERT = /* glsl */`
@@ -31,8 +33,10 @@ const FORGE_VERT = /* glsl */`
 
   void main() {
     vTube = aTube;
+    // An annular sheet converges just aft of the discharge channel, then
+    // opens into the translucent shoulder at the base of the free jet.
     float radius = mix(uMouthRadius, uAftRadius, aTube)
-      * (0.76 + 0.24 * cos(aTube * 9.424778));
+      * (1.0 - 0.4 * smoothstep(0.0, 0.34, aTube) * (1.0 - smoothstep(0.34, 0.96, aTube)));
     vec3 local = vec3(position.x * radius, position.y * radius, aTube * uLength);
     // Every forge of one drive is one instance of one draw; the instance carries its nozzle pose.
     mat4 forgeMatrix = modelMatrix * instanceMatrix;
@@ -62,24 +66,15 @@ const FORGE_FRAG = /* glsl */`
     vec3 V = normalize(uCamPos - vWorldPos);
     float facing = abs(dot(normalize(vNormal), V));
     float graze = clamp(1.0 - facing, 0.0, 1.0);
-    float shell = 0.18 + pow(graze, 2.4) * 1.35;
-
-    // The lip is the bell's hottest visible ring — gas shear at the exit plane. Kept strong: the
-    // forge is the "thruster base" the owner read as cheap, and a lip that carries real HDR is
-    // most of what separates a lit mouth from a dim collar.
-    float lip = exp(-vTube * vTube * 58.0);
-    float body = exp(-vTube * 3.4) * (0.40 + 0.60 * pow(abs(cos(vTube * 9.424778)), 4.0));
-
-    // Lit from nothing: the collar ramps in with the drive instead of being switched on (and off)
-    // at 30% of its brightness when the drive crosses the visibility threshold.
+    float shell = 0.22 + graze * graze * 0.78;
+    float lip = 1.0 - smoothstep(0.0, 0.18, vTube);
+    float body = (1.0 - vTube) * (1.0 - vTube);
     float lit = smoothstep(0.0, 0.60, uDrive);
-    float energy = (lip * 1.55 + body * 0.55) * (0.30 + uDrive * 0.95 + uBoost * 0.55) * lit;
-    energy *= shell;
-
-    vec3 col = mix(uEdgeColor, uCoreColor, clamp(lip * 1.35 + uBoost * 0.3, 0.0, 1.0));
-    float alpha = clamp(energy * uOpacity, 0.0, 1.0);
+    float energy = (0.30 + uDrive * 0.8 + uBoost * 0.32) * lit;
+    vec3 col = mix(uEdgeColor, uCoreColor, lip * (0.35 + uBoost * 0.32));
+    float alpha = (lip * 0.68 + body * 0.68) * shell * uOpacity;
     if (alpha < 0.004) discard;
-    gl_FragColor = vec4(col * uRadiance * (0.6 + energy * 1.1), alpha);
+    gl_FragColor = vec4(col * uRadiance * energy, alpha);
   }
 `;
 

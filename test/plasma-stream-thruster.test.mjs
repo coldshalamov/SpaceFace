@@ -47,6 +47,42 @@ function close(a, b, eps = 1e-4) {
   return Math.abs(a - b) <= eps;
 }
 
+test('discharge channels stay seated on canted engine axes through a camera switch, boost and release', t => {
+  const stream = new PlasmaStreamSystem(THREE);
+  stream.attach(new THREE.Scene());
+  t.after(() => stream.dispose());
+  const owner = { id: 'fitted', radius: 14 };
+  const camera = new THREE.PerspectiveCamera();
+  stream.setCamera(camera);
+  const bells = [-1, 1].map(side => ({ x: 15, y: 2, z: side * 2.25, ax: 1, ay: 0.1, az: side * 0.17 }));
+  const check = (cameraY, input) => {
+    camera.position.set(-24, cameraY, 12);
+    camera.lookAt(0, 0, 0);
+    for (let frame = 0; frame < 10; frame++) {
+      for (const bell of bells) bell.x += 2;
+      stream.update(1 / 60, bells, input, null, owner, 0, 'engine_industrial');
+    }
+    const plate = stream._throat;
+    assert.equal(plate.count, bells.length);
+    for (const [i, bell] of bells.entries()) {
+      const pose = new THREE.Matrix4();
+      plate.getMatrixAt(i, pose);
+      const center = new THREE.Vector3().setFromMatrixPosition(pose).add(plate.position);
+      assert.ok(center.distanceTo(bell) < 1e-5, 'instance origin is the socket');
+      const aft = new THREE.Vector3(-bell.ax, -bell.ay, -bell.az).normalize();
+      assert.ok(new THREE.Vector3(0, 0, 1).transformDirection(pose).dot(aft) > 0.99999);
+      assert.ok(close(pose.getMaxScaleOnAxis(), stream.recipe.throat.radiusWU), 'the hardware never inflates');
+      if (input.drive) {
+        const seam = stream._trails[i].material.uniforms.uSeamColor.value;
+        assert.ok(seam.r > seam.b, 'the fitted amber drive hands amber light to its own trail');
+      }
+    }
+  };
+  check(5, THRUST);
+  check(150, { ...THRUST, boost: 1 });
+  check(30, { ...COLD, speed: 60 });
+});
+
 test('a destroyed drive misses beats even at full hull, while reduced flash keeps a steady damaged glow', () => {
   const owner = { id: 71, hull: 100, hullMax: 100 };
   const crest = (2.5 * Math.PI - entityPhaseOffset(owner.id) * 6.283) / 13;

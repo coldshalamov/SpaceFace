@@ -408,9 +408,15 @@ const TRAIL_VERT = /* glsl */`
     // divides back out of the radiance: same integrated light over the same screen area, so the
     // wake keeps its brightness instead of gaining energy into the bloom pass as it recedes.
     float wantedHalf = halfWidth;
-    float floorHalf = length(uCamPos - p) * uMinPxWidth;
+    vec3 toEye = uCamPos - p;
+    float eyeDistance = max(length(toEye), 0.0001);
+    float floorHalf = eyeDistance * uMinPxWidth;
     halfWidth = max(halfWidth, floorHalf * edgeCoverage * (1.0 + isCore));
     vWidthGain = halfWidth > 1e-5 ? clamp(wantedHalf / halfWidth, 0.06, 1.0) : 1.0;
+    // In chase, long lengths of a single filament can cover the same pixels.
+    // Let the engine remain the brightest part of that sightline.
+    float axial = abs(dot(toEye, tangent)) / eyeDistance;
+    vWidthGain *= 1.0 - 0.76 * smoothstep(0.68, 0.995, axial);
 
     vec3 center = p + ref * (cos(theta) * radius) + up * (sin(theta) * radius);
 
@@ -518,11 +524,11 @@ const TRAIL_FRAG = /* glsl */`
     // history opens out of it instead of starting again.
     sear *= 1.0 - vSeam * 0.85;
     vec3 col = mix(uEdgeColor, uMidColor, smoothstep(0.08, 0.62, heat));
-    col = mix(col, uCoreColor, smoothstep(0.35, 0.9, sear));
+    col = mix(col, uCoreColor, smoothstep(0.55, 1.0, sear) * 0.45);
     // Keep white heat down the middle at the throat, then reveal the
     // cyan and violet of the cooling gas before the line fades away.
     float heart = vCore * (1.0 - vSide * vSide);
-    col = mix(col, uCoreColor, heart * smoothstep(0.22, 0.78, sear));
+    col = mix(col, uCoreColor, heart * smoothstep(0.4, 0.88, sear) * 0.5);
     col = mix(col, uMidColor, smoothstep(0.055, 0.22, cooling) * 0.72);
     col = mix(col, uEdgeColor, smoothstep(0.25, 0.64, cooling));
     // Colour progression is commensurable across the two shaders, so it is matched outright.
@@ -534,7 +540,7 @@ const TRAIL_FRAG = /* glsl */`
     // overdraw), so the jet's absolute value is never imported — only how hard it is handing over,
     // as a multiple of its own full-drive reference. Boost and dash therefore brighten the join
     // exactly as far as they brighten the jet, and the wake beyond the overlap is untouched.
-    rad *= mix(1.0, uSeamEnergy, vSeam);
+    rad *= mix(1.0, uSeamEnergy * 0.32, vSeam);
     // Divide back out the widening the vertex stage applied to hold a stable screen footprint.
     rad *= vWidthGain;
     gl_FragColor = vec4(col * rad, alpha);
