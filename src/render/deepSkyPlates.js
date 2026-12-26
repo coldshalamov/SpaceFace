@@ -70,6 +70,14 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 941,
     residentBytes: 8387888,
   }),
+  // A strip mine at the edge of the dust lane, clear of the central aiming line.
+  'sky-ceres-graveyard': Object.freeze({
+    id: 'sky-ceres-graveyard',
+    url: '/assets/background/deep-sky/sky-ceres-graveyard.png',
+    width: 1672,
+    height: 941,
+    residentBytes: 8387888,
+  }),
   // §22.5 C6 sector skies — five baked backdrops from vm-drop/sector-skies (set manifest:
   // assets/background/deep-sky/sector-skies/manifest.json). These are the region's BASE sky
   // image (profile background.sky), not paintedSky accent plates: they answer the darker

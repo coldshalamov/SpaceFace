@@ -260,13 +260,13 @@ test('jump previews bind only uploaded plates and keep the outgoing texture unti
   const plate = fakeResidency({ mode: 'flight' });
   const base = fakeResidency({ mode: 'flight' });
   const core = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.core);
-  const ceres = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.ceres_belt);
+  const vesta = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.vesta_forge);
   const uniforms = {
     uPaintedSky: {}, uPaintedSkyStrength: {}, uPaintedSkyNext: {}, uPaintedSkyBlend: {},
     uSkyBase: {}, uSkyBaseStrength: {},
   };
   const state = plate.state;
-  const target = 'sector_ceres_belt';
+  const target = 'sector_vesta_forge';
   state.world = { sectors: { [target]: { id: target } } };
   state.jump = { state: 'JUMPING', blend: 0.5, targetSectorId: target };
   state.settings = { video: { motionReduce: false } };
@@ -311,11 +311,11 @@ test('jump previews bind only uploaded plates and keep the outgoing texture unti
   assert.equal(uniforms.uPaintedSkyBlend.value, 0);
 
   state.jump.state = 'IDLE';
-  bg._paintedSkyArt = ceres;
+  bg._paintedSkyArt = vesta;
   bg._paintedSkyStrength = 0;
   frame();
   assert.equal(uniforms.uPaintedSky.value, incoming.texture);
-  assert.equal(plate.residency.readyId, ceres.plate);
+  assert.equal(plate.residency.readyId, vesta.plate);
   assert.equal(outgoing.disposed, true);
   assert.equal(plate.residency.residentCount, 1);
   assert.equal(plate.uploaded.length, 2, 'promoting the prepared plate never reuploads it');

@@ -77,9 +77,7 @@ test('each family profile resolves its dropped sky through the registered plate'
   }
 });
 
-test('live sectors resolve a baked sky, and the rigs inherit their family sky', () => {
-  // The family skies cover every authored sector: way-of-life rigs share the family's sky
-  // exactly as they share its accent plate.
+test('live sectors resolve a baked sky, with the abandoned Ceres mine distinct from Vesta', () => {
   for (const sectorId of [
     'sector_helios_prime', 'sector_tethys_junction', 'sector_frontier_east_ridge',
     'sector_ceres_belt', 'sector_vesta_forge', 'sector_pallas_drift',
@@ -95,8 +93,8 @@ test('live sectors resolve a baked sky, and the rigs inherit their family sky', 
   );
   assert.equal(
     resolveBackgroundSky(SECTOR_VISUAL_PROFILES.ceres_belt).plate,
-    'sky-belt-broken-dust-lane',
-    'ceres_belt inherits the belt sky',
+    'sky-ceres-graveyard',
+    'the graveyard is visible on approach to Ceres',
   );
   assert.equal(
     resolveBackgroundSky(SECTOR_VISUAL_PROFILES.pallas_drift).plate,

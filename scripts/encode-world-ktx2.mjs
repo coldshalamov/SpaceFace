@@ -74,6 +74,7 @@ const JOBS = [
   { src: 'assets/background/deep-sky/anomaly-cold-halo.png', opts: SRGB },
   { src: 'assets/background/deep-sky/sky-helios-sundered-orbit.png', opts: SRGB },
   { src: 'assets/background/deep-sky/sky-sedna-vigil.png', opts: SRGB },
+  { src: 'assets/background/deep-sky/sky-ceres-graveyard.png', opts: SRGB },
   { src: 'assets/background/deep-sky/sector-skies/sky_core_trade_constellation.png', opts: SRGB },
   { src: 'assets/background/deep-sky/sector-skies/sky_belt_broken_dust_lane.png', opts: SRGB },
   { src: 'assets/background/deep-sky/sector-skies/sky_fringe_tidal_filament.png', opts: SRGB },

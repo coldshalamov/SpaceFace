@@ -3767,7 +3767,7 @@ export class SpaceBackground {
       // Clamp each base to its own cover margin, even while the incoming sky loads.
       if (un.uSkyBaseOffset && un.uSkyBaseScale) {
         const image = this.deepSkyBases?.activeId ?? baseArt?.plate;
-        const east = image === 'sky-sedna-vigil' || image === 'sky-ashfall-burn-front';
+        const east = image === 'sky-sedna-vigil' || image === 'sky-ashfall-burn-front' || image === 'sky-ceres-graveyard';
         un.uOrbitView?.value.set(image === 'sky-helios-sunward-limb' ? 1 : east ? -1 : 0, this.state?.camera?.viewMix || 0);
         const baseParallax = baseArt?.parallax || 0.002;
         const baseImage = this.skyBase?.image;

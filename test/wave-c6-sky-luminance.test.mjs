@@ -37,7 +37,8 @@ test('the authored skies sit under the muzzle and the engine, and only Tethys is
     const structure = resolveBackgroundStructure(profile);
     return `structure:${resolveDeepFieldStructureRecipe(structure).id}`;
   }));
-  assert.equal(skyIdentities.size, 10, 'seven palette families, the ice shelf, Ashfall and Sedna');
+  assert.equal(skyIdentities.size, 11, 'seven palette families, the ice shelf, Ashfall, Ceres and Sedna');
+  assert.equal(resolveBackgroundSky(resolveSectorVisualProfile({ id: 'sector_ceres_belt' })).plate, 'sky-ceres-graveyard');
   assert.equal(resolveBackgroundSky(resolveSectorVisualProfile({ id: 'sector_sedna_dark' })).plate, 'sky-sedna-vigil');
   assert.equal(resolveBackgroundSky(resolveSectorVisualProfile({ id: 'sector_ashfall_reach' })).plate, 'sky-ashfall-burn-front');
   assert.ok(muzzle > 1 && engine > muzzle, 'the engine core outshines the starter muzzle');

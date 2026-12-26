@@ -446,6 +446,8 @@ const PER_SECTOR_RIGS = Object.freeze({
   // Ceres belt: dusty neutral sun — desaturated warm-white key, rock-dust bounce. The dwarf
   // planet itself hangs dim upper-left, the only world in the wreck field's sky.
   sector_ceres_belt: { base: 'belt', id: 'ceres_belt',
+    sky: { plate: 'sky-ceres-graveyard', strength: 1, parallax: 0.002 },
+    paintedSky: null,
     lighting: { ambient: 0.15, key: 2.75, rim: 1.35, fill: 0.40, keyColor: 0xf0e2c8, fillColor: 0xb8a48f },
     composition: {
       planetChance: 0, ringChance: 0,
