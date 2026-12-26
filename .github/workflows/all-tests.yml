@@ -21,6 +21,10 @@ on:
         description: Space-separated test paths for a focused run. Leave empty for all shards.
         type: string
         required: false
+      source_only:
+        description: Omit art, audio and packaging for source-only tests
+        type: boolean
+        default: false
 
 # A run that has started always finishes: with cancel-on-push, a busy day never completes one.
 # Pushes made meanwhile collapse into a single queued run of the newest commit.
@@ -33,22 +37,33 @@ jobs:
     if: inputs.tests != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      SOURCE_PATHS: |
+        src
+        scripts
+        test
+        vendor
+        styles
+        .github
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: ${{ inputs.source_only && env.SOURCE_PATHS || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: ${{ inputs.source_only && '1' || '' }}
       - name: Run named tests
         env:
           TEST_FILES: ${{ inputs.tests }}
         run: |
-          read -ra tests <<< "$TEST_FILES"
+          read -ra tests <<< "${TEST_FILES//$'\n'/ }"
           (( ${#tests[@]} )) || exit 2
           for path in "${tests[@]}"; do
             [[ $path =~ ^test/[a-zA-Z0-9_./-]+\.(test|spec)\.mjs$ && $path != *..* && -f $path ]] || { echo 'Expected paths to existing tests under test/.'; exit 2; }
