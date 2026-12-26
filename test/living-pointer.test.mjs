@@ -65,6 +65,31 @@ test('the claw sits on the Rope, never over the ball', () => {
   p.dispose();
 });
 
+test('the hostile rosette keeps an open throat and sheds fine facets at a distance', () => {
+  const { p, F, run } = rig();
+  Object.assign(F.mark, { on: true, x: 20, z: 10, radius: 24, r: 12, klass: 'hostile', wpp: 0.25 });
+  const { aAt, aGlass, aRun } = p.geometry.attributes;
+  const strokes = () => {
+    let count = 0;
+    for (let i = 0; i < p.geometry.instanceCount; i++) {
+      if (aGlass.getZ(i) !== 2) continue;
+      count++;
+      // Both ends of each stroke stay on one flank, even on a good throw.
+      const left = Math.abs(aAt.getX(i) - F.mark.x) - Math.abs(aRun.getX(i));
+      assert.ok(left >= F.mark.radius * 0.18);
+    }
+    return count;
+  };
+  run(0.3);
+  const near = strokes();
+  F.mark.ready = true; F.mark.wpp = 2;
+  run(STEP);
+  const distant = strokes();
+  assert.ok(distant > 0 && distant < near);
+  assert.equal(p.landed(ROLE.MARK), 1, 'no new sweep when the camera moves');
+  p.dispose();
+});
+
 test('waking never takes the grip or the mark away', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 2, x: -60, z: 0, r: 9, radius: 14, klass: 'cargo', letter: true });

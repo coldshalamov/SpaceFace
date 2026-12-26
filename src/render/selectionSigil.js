@@ -27,7 +27,7 @@ export const SIGIL_CLASS = Object.freeze({
 });
 
 export const PALETTE = Object.freeze({
-  // hostile = red; friendly = the game's own focus (blue: a lesson or objective pointing at it);
+  // hostile = red; friendly = allied pilots, hailable contacts and the game's own focus (blue);
   // cargo = any other object (gray).
   hostile: Object.freeze({ primary: 0xff2a3d }),
   // Blue leans cyan and gray leans cool so both stay in their colour family when the light-adding
@@ -83,7 +83,7 @@ export function resolveSelectionSigil(state) {
   const r = resolveSelectionSigilSubject(state);
   if (r) {
     // A hostile lock is the aim, never the rope's pick (F ropes something else and throws it there).
-    r.reach = (r.klass === SIGIL_CLASS.CARGO || r.hailGlyph === true) ? selectionReach(state, r.id) : null;
+    r.reach = r.klass !== SIGIL_CLASS.HOSTILE ? selectionReach(state, r.id) : null;
     // Keep the selection ring on its own target. Its F stencil is a Line prompt,
     // so it must agree with the separate bracket when a pointer owns the latch.
     const pick = lineAcquisition(state)?.selected;
@@ -120,7 +120,7 @@ export function selectionSigilDrawn(state) {
 
 // The hail glyph's one verdict: the LOCKED contact answers a hail (contactHail.js owns that
 // call, through player.targetId) and is not hostile to the player. Hostile contacts keep the red
-// class glyph-free even when a toll/parley channel answers; a lock nobody answers stays cargo.
+// class glyph-free even when a toll/parley channel answers. An allied ship can be blue without a channel.
 // The verdict is read once per sim tick per state: resolveSelectionSigil and the camera both ask
 // every frame, and contactHailAvailability walks contact classifications. Fail-closed: any throw
 // or missing live route reads as "nobody answers", never as a glyph over the wrong hull.
@@ -195,6 +195,10 @@ function resolveSelectionSigilSubject(state) {
   // ship somebody can talk to — wore the grey cargo circle and said nothing about the channel.
   const hailGlyph = lockedHailGlyph(state, subject);
   const locked = !!(player && subject.id === player.targetId);
+  // Share the scanner's team rule without treating owner-tagged crates or
+  // the remains of a wrecked ally as living contacts.
+  const ally = (subject.type === 'ship' || subject.type === 'drone') && !subject.derelict && !subject.data?.derelict
+    && subject.team != null && subject.team === (player?.team ?? state.entities.get(state.playerId)?.team);
   return {
     id: subject.id,
     x: _drawn.x,
@@ -204,7 +208,7 @@ function resolveSelectionSigilSubject(state) {
     // A Tab lock carries the sim's own verdict (player.targetKind: the same chooser that picked it),
     // so the colour never depends on a second hostility guess made here from partial mirror data.
     klass: locked && player.targetKind === 'hostile' ? SIGIL_CLASS.HOSTILE
-      : hailGlyph ? SIGIL_CLASS.FRIENDLY
+      : hailGlyph || ally ? SIGIL_CLASS.FRIENDLY
       : locked && player.targetKind === 'object' ? SIGIL_CLASS.CARGO
       : classifySelectionSubject(subject, isHostileToPlayer(subject, player && player.team, state)),
   };

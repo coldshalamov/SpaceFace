@@ -88,6 +88,37 @@ test('specks in front of the centre are drawn after those behind it', () => {
   reticle.dispose();
 });
 
+test('the displayed camera retracts the companion into a pilot sight without moving aim or hiding a power', () => {
+  flight = true;
+  const { reticle, state, move, run, lock } = rig();
+  move(725, 300);
+  state.camera = { viewKind: 'racing', viewMix: 0 };
+  run(0.2);
+  const glass = reticle.mesh.geometry.attributes.aGlass;
+  const loose = () => drawn(reticle, 0).filter(p => glass.getZ(p.i) === 0);
+  assert.ok(loose().length > 100, 'overhead until the camera actually moves');
+  const at = centre(reticle);
+  state.camera.viewMix = 1;
+  run(STEP);
+  assert.equal(reticle.mesh.geometry.instanceCount, 1, 'a solo gunsight in chase');
+  assert.equal(centre(reticle).nx, at.nx);
+  assert.equal(centre(reticle).ny, at.ny);
+  assert.equal(state.render.worldPointerLive, true);
+  lock(hostile());
+  const held = { n: 1, x: [12], z: [15], r: [6], free: () => true, heavy: () => false };
+  run(STEP, { held });
+  assert.equal(reticle.mark.inspect().landed, 1, 'pilot sees the lock without a swarm crossing the camera');
+  assert.ok(reticle.swarm.count(POINTER_ROLE.HAND) > 0, 'power still reaches the held object');
+  assert.equal(loose().length, 0);
+  state.camera.viewMix = 0;
+  run(STEP, { held });
+  assert.ok(loose().length > 30);
+  assert.equal(centre(reticle).nx, at.nx);
+  assert.equal(centre(reticle).ny, at.ny);
+  assert.equal(reticle.mark.inspect().x, 40);
+  reticle.dispose();
+});
+
 test('on a stick it is where the player points; at rest it waits off the bow, never at a parked mouse', () => {
   flight = false;
   const { reticle, state, move, run } = rig();
@@ -234,6 +265,19 @@ test('the hail mark on a ship that answers stands clear of its hull', () => {
   const ink = drawn(reticle, 0).filter((p) => aGlass.getZ(p.i) === 1 && Math.abs(aAt.getZ(p.i)) > 12);
   assert.ok(ink.length >= 11, 'the point and both arcs are off the hull and over everything');
   reticle.dispose();
+});
+
+test('a same-team pilot is blue without claiming a hail channel, a tagged crate stays grey', () => {
+  for (const [type, klass] of [['ship', SIGIL_CLASS.FRIENDLY], ['payload', SIGIL_CLASS.CARGO]]) {
+    const { reticle, run, lock, state } = liveLock(9, 'object', { type, team: 0 });
+    state.player.pos = { x: 100, z: 0 };
+    lock(); run(0.3);
+    const mark = reticle.mark.inspect();
+    assert.equal(mark.klass, klass);
+    assert.equal(mark.hailGlyph, false);
+    assert.equal(mark.rope, 'lit', 'a colour change never costs the real Rope prompt');
+    reticle.dispose();
+  }
 });
 
 test('the marks stay on the mouse and the moving target through lock, switch and release', () => {

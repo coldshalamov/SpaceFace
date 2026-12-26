@@ -7,7 +7,7 @@
 //            where the stick aims.
 //   sweep    the first 120 ms of a lock: part of it leaves the mouse and closes round the target from both
 //            sides. The bright centre stays at the mouse, because the Rope still reads it.
-//   locked   teeth beside the hull, and a HARD lead glyph (thin cross inside a diamond) where the guns
+//   locked   a split crystal rosette under the hull and a hard lead glyph (diamond) where the guns
 //            meet the target: its presented position plus the sim's `state.player.aimLead` (dx, dz), or its
 //            centre when there is no lead. Dragging the leash pulls a taut strand out of the glyph; the
 //            glyph itself stays on the aim. Hit ticks (shield white, hull red, kill lamp-hot; 130 ms, kill
@@ -365,7 +365,7 @@ export function createTargetReticle({
     m.id = sub.id; m.klass = sub.klass; m.scout = false;
     m.x = sub.x; m.z = sub.z; m.r = Math.max(2, Number(sub.radius) || 6);
     m.radius = hoopRadius(sub.radius, sub.klass);
-    m.out = sub.klass === SIGIL_CLASS.CARGO && sub.reach === REACH_OUT;
+    m.out = sub.reach === REACH_OUT;
     m.letter = sub.reach === REACH_IN && sub.fKey === true;
     m.hail = sub.klass === SIGIL_CLASS.FRIENDLY && sub.hailGlyph === true;
     // A throw that will hit what is marked: it closes tighter.
@@ -425,6 +425,10 @@ export function createTargetReticle({
     F.reduced = !!(opts && opts.reduced);
     F.calm = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale < 1;
     F.asleep = pointerAsleep(state);
+    // Match the camera's actual blend. Flying from the stern retracts the
+    // companion into a pilot sight; grip, powers and exact aim still work.
+    const mix = state.camera?.viewMix;
+    F.pilotView = Number.isFinite(mix) ? Math.min(1, Math.max(0, mix)) : state.camera?.viewKind === 'racing' ? 1 : 0;
     if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) { F.width = window.innerWidth; F.height = window.innerHeight; }
     readCamera(camera);
     const toolAim = state.player.telekinesis?.phase === 'aim';
@@ -466,13 +470,14 @@ export function createTargetReticle({
     unseen = marks < 1 || !c.on;
 
     // ---- the lock ----
+    const instantLock = snap || F.asleep || F.pilotView === 1;
     const sub = resolveSubject(state);
     if (sub && sub.id !== lockId) {
       adoptLock(sub);
-      sweepT = snap ? 1 : 0;
-      mode = snap ? 'locked' : 'sweep';
+      sweepT = instantLock ? 1 : 0;
+      mode = instantLock ? 'locked' : 'sweep';
       // The sweep is the sound of it flying out; with nothing flying, the lock is heard landing instead.
-      if (snap) landLock(); else fireLockCue('sweep');
+      if (instantLock) landLock(); else fireLockCue('sweep');
     } else if (!sub && lockId != null) {
       const was = lockId;
       freeNow();
@@ -486,7 +491,7 @@ export function createTargetReticle({
       }
     } else {
       if (mode === 'sweep') {
-        sweepT = snap ? 1 : Math.min(1, sweepT + step / RETICLE.sweepS);
+        sweepT = instantLock ? 1 : Math.min(1, sweepT + step / RETICLE.sweepS);
         if (sweepT >= 1) { mode = 'locked'; landLock(); }
       } else landLock();
       // Leash lean: the reported offset (screen px, y down) read through a short follow.
