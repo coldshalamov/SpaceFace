@@ -3160,6 +3160,7 @@
         "src/render/anvilOrchardGuides.js": 5,
         "src/render/arenaFinish.js": 1,
         "src/render/arenaSets/arenaStageSet.js": 8,
+        "src/render/arenaSets/cryoCathedral.js": 1,
         "src/render/arenaSets/cryoIce.js": 2,
         "src/render/arenaSets/foundryEventLight.js": 1,
         "src/render/arenaSets/foundrySet.js": 9,
@@ -3323,7 +3324,7 @@
       "kind": "count",
       "counts": {
         "src/render/arenaSets/foundrySet.js": 1,
-        "src/render/arenaSets/spaceArenaKit.js": 2,
+        "src/render/arenaSets/spaceArenaKit.js": 1,
         "src/render/arenaSets/stageDeckUtils.js": 1,
         "src/render/authoredMaterialProfiles.js": 1,
         "src/render/combat/flipbookSprites.js": 1,
@@ -3363,5 +3364,5 @@
       }
     }
   },
-  "changeReason": "The pilot needs a horizon in chase. The faint star tier now wraps around the camera in its existing vertex shader. The Foundry gets a single unlit upper mill material for the angle where its overhead skyline sprites cut through the hall. The other flight art additions fit the convoy and mist into two shared draws, light standing steel with the bow lamps and reuse the pointer and cable buffers for the bonded companion."
+  "changeReason": "The Cryo Cathedral needs a clear 220-unit lane in both views. Replace the closed capital wreck and its two plates in this room with a split hull and local light scatter. The two draws share one shader in the existing radiance program. The Ceres landmark keeps its authored model."
 }

@@ -546,7 +546,7 @@ ${shader.fragmentShader}`
             reflectedLight.indirectDiffuse += diffuseColor.rgb * rake * highEdge * vec3(0.065, 0.16, 0.22);
             // A little particulate extinction separates distant gantries in the
             // low camera. Keep the near wall and the overhead view crisp.
-            float haze = smoothstep(180.0, 1240.0, length((foundryWorldToHall * vec4(cameraPosition, 1.0)).xz - foundryEventXZ));
+            float haze = smoothstep(0.55, 0.92, viewMatrix[1][1]) * smoothstep(180.0, 1240.0, -geometryPosition.z);
             totalEmissiveRadiance += vec3(0.006, 0.020, 0.031) * haze;
           }
         `);

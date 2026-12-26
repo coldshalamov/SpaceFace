@@ -147,7 +147,7 @@ function convoyGeometry(pools) {
       const z = -RIB_TENTHS[i + 2] * 0.1 + tear * reach * reach;
       // Rotate the opposite half through half a turn so both faces wind
       // the same way. Twist the cut ends, leave the keel seated.
-      const x = u + side * RIB_TENTHS[i] * 0.1 * gauge + b * (y + 34);
+      const x = u - side * RIB_TENTHS[i] * 0.1 * gauge + b * (y + 34);
       p.set(x, (y + 34) * a * length - 34, side * z).applyMatrix4(ship);
       positions.push(p.x, p.y, p.z);
       colors.push(value + 0.24 * reach, 0, spill * (0.65 + 0.35 * reach));

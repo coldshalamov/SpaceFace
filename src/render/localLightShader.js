@@ -74,9 +74,7 @@ const source = ShaderChunk.lights_fragment_begin;
 // oval beams onto the receiving surface in view space. The two hot spots open
 // up with distance. No geometry between the lamp and a surface in vacuum.
 // The permanently mounted pilot lamp sorts first among the flight spots.
-export const BOW_REFLECTORS = /* glsl */`
-  vec3 sfLensRay = spotLights[0].position - geometryPosition;
-  vec3 sfLensAxis = spotLights[0].direction;
+export const BOW_LENS_FALLOFF = /* glsl */`
   float sfLensDepth = dot(sfLensRay, sfLensAxis);
   vec3 sfLensAcross = cross(viewMatrix[1].xyz, sfLensAxis);
   vec2 sfLensUv = vec2(abs(dot(sfLensRay, sfLensAcross)),
@@ -85,6 +83,11 @@ export const BOW_REFLECTORS = /* glsl */`
   float sfLensR2 = dot(sfLensUv, sfLensUv);
   float sfLens = 1.0 - smoothstep(0.08, 1.0, sfLensR2);
 `;
+
+export const BOW_REFLECTORS = /* glsl */`
+  vec3 sfLensRay = spotLights[0].position - geometryPosition;
+  vec3 sfLensAxis = spotLights[0].direction;
+${BOW_LENS_FALLOFF}`;
 
 function lightSlot(light) {
   const assign = `${light} = ${light}s[ i ];`;

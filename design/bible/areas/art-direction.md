@@ -10,7 +10,7 @@ The exuberance belongs to the moment of release. When the light dies the damage 
 |---|---|---|
 | Helios | A freight shift beneath a broken orbital ring | Cool pools cross the moving freight cars. A low amber sun slips behind the station on a bank. The ring dwarfs the harbour. |
 | Foundry | Hot work in a vast cold hall | Look under the grates for the moving heat. Steel catches a travelling reflection. The safety stencil and an irreverent sprayed face can share a crate. |
-| Cryo | A shipping lane frozen over a convoy | Light leaks through the ice above three surviving strips. The torn keel has grown translucent violet needles. A slow pulse gives away that something here is alive. |
+| Cryo | A shipping lane frozen over a convoy | A slow violet pulse travels the torn keels. In the split cathedral, a failing lamp reveals a cracked treatment pod and a stained drain. In chase, fly under its ribs. Overhead, read the clear passage between them. |
 | Sedna | A signal answering from inside a silhouette too large to read | An electric point marks the heart of a broken, thorned arc. Let the rest disappear into gas. Leave room to fly out of its shadow. |
 
 Use the two cameras to tell different parts of the same story. Chase belongs to the pilot.

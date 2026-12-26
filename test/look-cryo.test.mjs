@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Scene } from 'three';
+import { Scene, SpotLight } from 'three';
 import { arenaLookProfile, LOOK_SURFACE_UNIFORMS } from '../src/render/look.js';
 import { resolveLookMood, resolveLookMoodId } from '../src/data/lookMoods.js';
 import { createCryoSet } from '../src/render/arenaSets/cryoSet.js';
@@ -44,6 +44,51 @@ test('the bergs rise through the ice at varied heights without shifting their ph
 });
 import { STELLAR_FORMATIONS, stellarFormationIndex } from '../src/render/deepFieldStars.js';
 import { withSectorLandmark } from '../src/render/sectorLandmarkBackground.js';
+
+test('Cryo splits the wreck on its actual collision faces and opens its roof for the overhead pilot', async () => {
+  const { islands, corridors } = CRYO_SPACE_LEVEL();
+  const corridor = corridors.find(c => c.id === 'cathedral-corridor');
+  const lamp = new SpotLight();
+  const stage = createCryoSet(new Scene(), { nocturne: { playerHeadlight: lamp } });
+  try {
+    await stage.ready;
+    const hull = stage.root.getObjectByName('SF_Cryo_Cathedral');
+    const rays = stage.root.getObjectByName('SF_Cryo_LampDust');
+    assert.deepEqual(hull.position.toArray(), [islands.cathedral.x, 0, islands.cathedral.z]);
+    assert.equal(rays.material.depthWrite, false);
+    assert.equal(rays.material.vertexShader, hull.material.vertexShader);
+    const { position, color } = hull.geometry.attributes;
+    let roof = 0, exposed = 0;
+    let face = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      const z = Math.abs(position.getZ(i)), y = position.getY(i);
+      assert.ok(Number.isFinite(z) && Number.isFinite(y));
+      if (color.getZ(i) > 0.5) {
+        if (z < corridor.halfWidth) { roof++; assert.ok(y > 10, 'an arch hangs into the flight path'); }
+      } else if (z < corridor.halfWidth - 0.01) {
+        assert.ok(y < -10, 'solid metal obscures the pilot within the playable opening');
+        exposed++;
+      } else if (Math.abs(y) < 5) face = Math.min(face, z);
+    }
+    assert.ok(roof > 0 && exposed > 0);
+    assert.ok(Math.abs(face - corridor.halfWidth) < 0.01);
+    const { uniforms } = hull.material;
+    assert.equal(uniforms.uBowSource.value, lamp.position);
+    assert.equal(uniforms.uBowTarget.value, lamp.target.position);
+    stage.frame(0.08);
+    const t = uniforms.uClock.value;
+    assert.ok(t > 0 && uniforms.uBowGain.value > 0);
+    lamp.intensity = 0;
+    stage.frame(0.08, { flashReduce: true });
+    stage.frame(0.08, { motionReduce: true });
+    assert.equal(uniforms.uBowGain.value, 0);
+    assert.equal(uniforms.uClock.value, t);
+    assert.equal(rays.material.uniforms.uClock.value, t);
+  } finally {
+    stage.dispose();
+    lamp.dispose();
+  }
+});
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 

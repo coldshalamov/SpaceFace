@@ -6,6 +6,14 @@
   "flightSurfaces20261226": [
     {
       "mode": "generate",
+      "path": "assets/background/cryo-treatment-bay.webp",
+      "size": "1024x1024",
+      "references": [],
+      "transparent_background": false,
+      "prompt": "Create a single original production 3D material texture for a high-end sci-fi game. EXACTLY SQUARE, edge-to-edge orthographic industrial spaceship hull cross section, laid down flat with STRICTLY ZERO PERSPECTIVE or scenic background. A ruined naval cryogenic treatment bay. This image is a texture atlas that will be cut horizontally into TWO EQUAL-HALF continuous bands. No borders or margin between bands. Top 50 percent across the FULL WIDTH is the INSIDE WALL of a wrecked medical freighter. One continuous flat, intensely dimensional, greasy dark charcoal steel surface: Three vertical rectangular industrial recesses interrupt flat ribbed armor, detailed black hose looms, cylindrical canisters, complex curved conduits that hang into shadow, bent heating coils, scuffed pale teal and old bone-white chipped enamel industrial paneling, damaged ventilation grates, very narrow rust vertical tracks. A few very tiny oxidized red paint tags, one dried dark maroon stain from a leak. Bottom 50 percent across the FULL WIDTH is the exact OVERHEAD view of a broad ship service DECK, long flat large rectangular embossed graphite steel panels and intake grilles, narrow seams with shallow beveled rims and screw pockets, a couple worn simple ivory parallel lines, narrow long grated drain channels extending horizontally along both long edges of the band, occasional rubbed aqua markings. The central flat deck has no raised features. At 34% from left edge and 75% from top put one localized small directional drag smear and trail of deep dried umber red blood from a grate, subtly disquieting, no depicted beings. Strong convincingly photographed microtexture, believable wear, industrial utilitarian design. Soft neutral even ambient illumination and deep baked contact shadows, for a high-resolution albedo map. Muted medium gray value with cold blue-green and ivory patches, dark in crevices, enough detail in darks, natural wear from use. No glowing lights, no letters or numerals, no labels, no arrows, no posters, no top-down character sprites, no people, no horizon, no sci-fi fantasy symbols, no bright hazard stripes, absolutely no camera tilt."
+    },
+    {
+      "mode": "generate",
       "path": "assets/background/deep-sky/sky-helios-sundered-orbit.png",
       "size": "1672x941",
       "references": [],

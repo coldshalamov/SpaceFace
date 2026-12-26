@@ -37,7 +37,7 @@ test("the Lagrange well and Cryo shelf are ready when the room opens", async () 
   const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
   const group = createSpaceArenaPrecompileGroup();
   for (const name of ['SF_Precompile_LagrangeWell', 'SF_Precompile_LagrangeWrecks',
-    'SF_Precompile_CryoIce', 'SF_Precompile_CryoConvoy']) {
+    'SF_Precompile_CryoIce', 'SF_Precompile_CryoConvoy', 'SF_Precompile_CryoCathedral']) {
     const { material } = group.getObjectByName(name);
     const key = effectKey(material.vertexShader, material.fragmentShader, material.defines);
     assert.ok(effects.some(effect => effect.keys.includes(key)), name + ': run node scripts/engine/world-stills.mjs programs --bake');
