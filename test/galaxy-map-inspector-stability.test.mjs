@@ -395,6 +395,10 @@ async function testScheduledRefreshCadence(screen, screenCtx, persistentButton) 
     assert.equal(inspectorCount, 1, 'the sweep repaints the chart, never the inspector');
     const settled = drawCount;
 
+    // A plain open frames the ship and the goal together (60ce6efee6), a Local frame whose sweep
+    // runs again on every wake. The rest of the static-chart rule is judged on the System frame.
+    screen._zoom = 2;
+    screen._targetZoom = 2;
     screen.refresh();
     assert.deepEqual({ drawCount, inspectorCount }, { drawCount: settled + 1, inspectorCount: 2 },
       'an explicit state-change refresh still updates the picture and inspector immediately');
@@ -501,7 +505,9 @@ function createStateFixture() {
         title: 'Vesta Ore Run',
         type: 'bulk_haul',
         destStationId: 'station_helios',
-        destSectorId: 'sector_helios',
+        // The contract lands in the sector the pilot is in. A job pointing anywhere else opens the
+        // chart on the galaxy frame, whose lane packets run for as long as it is on screen.
+        destSectorId: 'sector_helios_prime',
         objectiveProgress: 12,
         objectiveTarget: 37,
         targetEntityIds: [],
