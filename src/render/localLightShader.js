@@ -138,9 +138,11 @@ function lightSlot(light) {
         }
       #endif
     }`;
-  // The program baker strips indentation. Match only complete, known slot
-  // bodies so a material-specific light hook keeps its own evaluation.
-  const forms = [stock, authored, stock.replace(/^\s+/gm, ''), authored.replace(/^\s+/gm, '')];
+  // Match both source and the baker's compact form. The reflector hook
+  // leaves a space before its newline, which the baker strips too.
+  // A material-specific hook must still match the entire slot to qualify.
+  const compact = text => text.replace(/^[ \t]+|[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').trim();
+  const forms = [stock, authored, compact(stock), compact(authored)];
   return { assign, stock, authored, ranged, forms };
 }
 
