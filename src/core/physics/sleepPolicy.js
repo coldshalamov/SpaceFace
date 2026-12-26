@@ -129,12 +129,20 @@ export function sleepingRecordSkipsCpu(owner, rec, afterStep) {
 
 // Adopt the validated native verdict, after body remapping and line restore.
 // Staging used scratch entities. Never register a watch on one of those.
+// Fixed bodies and bodies created without sleep cannot be sleeping in Rapier.
+// A later capability change on backends with setCanSleep still takes effect.
+export function readBodySleep(rec) {
+  return rec.spec.dynamic === true && (rec._createdCanSleep !== false || rec._sleepAllowed === true)
+    && rec.body.isSleeping() === true;
+}
+
 export function restoreSleepingRows(owner, mirrors) {
   const table = owner._bodyTable;
   table.orderDynamicRows(owner.dynamicRecords);
-  for (const rec of owner.dynamicRecords) {
-    const entity = rec.entity;
-    if (!rec.body.isSleeping()) continue;
+  for (const rec of owner.records.values()) {
+    const entity = rec.entity, sleeping = readBodySleep(rec);
+    if (entity.physicsSleeping !== sleeping) mirrors.push({ entity, key: 'physicsSleeping', value: sleeping });
+    if (!sleeping) continue;
     owner._captureRosterBinding(rec, entity, entity.physicsBody);
     if (entity.carry || entity.data?.orbitHeld || entity.data?.craneHeld
       || rec._lines?.size || rec._tumbleMaterial || (!rec.floorBody && !mayRapierIslandSleep(entity, rec.spec))) continue;
