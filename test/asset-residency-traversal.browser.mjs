@@ -159,7 +159,7 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
           ),
         };
       };
-      const settleResidency = async (label, timeoutMs = 2_000) => {
+      const settleResidency = async (label, timeoutMs) => {
         const renderState = window.SF.state.render;
         const readiness = getLoadSession(renderState).promises.pipelinePrecompile;
         if (readiness && typeof readiness.then === 'function') await readiness.catch(() => {});
@@ -210,7 +210,8 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
       for (let index = 0; index < 30; index++) {
         const sectorId = liveSectors[(start + index + 1) % liveSectors.length].id;
         rotate(sectorId);
-        await settleResidency('sector-enter:' + index);
+        // Flight can request another hull at any time. Between the two global
+        // drains, await the lease itself and sample it while it is still live.
         const lease = loader.createAuthoredAssetLease(renderer, {
           role: 'preview',
           sectorId,
@@ -224,8 +225,10 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
             index, file, before, after: afterPresentStats(),
           }));
         }
-        await settleResidency(`preview-load:${index}`);
         const snapshot = residency.canonicalDiagnostics();
+        if (!lease.isActive() || !snapshot.assets.some(asset => asset.roles.includes('preview'))) {
+          throw new Error('missing live preview for ' + file.url);
+        }
         const budget = residencyBudgets(snapshot);
         samples.push({
           sectorId,
@@ -240,6 +243,7 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
         previousLease = lease;
       }
 
+      await settleResidency('last preview', 15_000);
       const evictionStartedAt = performance.now();
       // Retire the last preview, then rotate past the previous-sector hold.
       rotate(liveSectors[(start + 31) % liveSectors.length].id);
