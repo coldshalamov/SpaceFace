@@ -198,6 +198,9 @@ test('roped with F, taken through the gate to Ceres, saved and continued: one st
   assert.equal(s.world.currentSectorId, 'sector_ceres_belt');
   await host.step(90);
   roped(s, 'in Ceres');
+  const stone = stones(s)[0];
+  assert.ok(s.entityIndex.bySectorId.get('sector_ceres_belt')?.has(stone), 'the destination sector owns the tow');
+  assert.ok(!s.entityIndex.bySectorId.get(spot.sectorId)?.has(stone), 'the departure sector released it');
   const envelope = JSON.parse(JSON.stringify(host.registry.get('save').serialize('auto')));
   host.dispose();
 

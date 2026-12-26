@@ -267,7 +267,9 @@ export const HANDOFF_TACTICS = [
   },
 ];
 
-export function run47aTactic(tactic, branch, reloadAt = null) {
+export const TACTIC_END_TICK = 36120;
+
+export function run47aTactic(tactic, branch, reloadAt = null, ticks = TACTIC_END_TICK) {
   const commands = tactic.commands.slice();
   if (!tactic.predicateId) commands.push({
     tick: 36010, command: { kind: 'scenarioBranch', branchId: branch.id, source: branch.policyId },
@@ -282,11 +284,13 @@ export function run47aTactic(tactic, branch, reloadAt = null) {
         'a live handoff cannot contain a branch command');
     }
     const result = runTrace({
-      ticks: 36120, inputPath: tape.path, reloadAt, encounter: true, towTarget: tactic.distanceTargetActorId,
+      ticks, inputPath: tape.path, reloadAt, encounter: true, towTarget: tactic.distanceTargetActorId,
       events: 'combat:actionStarted,tether:attached,tether:broken,scenario.*', limit: 700,
     });
     const label = tactic.id;
+    assert.equal(result.ticks, ticks, `${label} must run the requested encounter length`);
     assertNoRejectedActions(result.opening, label);
+    if (ticks < TACTIC_END_TICK) return result; // explicitly bounded encounter probe
     assert.equal(result.scenarioContract.activeBeatId, 'resolution_branch', `${label} should reach the resolution beat`);
     assert.equal(result.scenarioContract.resolvedBranchId, branch.id,
       `${label} should resolve ${branch.id} (${result.metrics.tow ?? 'no final approach'})`);

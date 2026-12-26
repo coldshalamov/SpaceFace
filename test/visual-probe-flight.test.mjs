@@ -6,7 +6,7 @@ import { readVisualFlight } from '../scripts/lib/visualProbeFlight.mjs';
 import { createTimeEffects, readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot } from '../src/core/timeEffects.js';
 import { createLoadSession, createLoadRequirement } from '../src/core/loadSession.js';
 import { FixedStepClock } from '../src/core/clock.js';
-import { exerciseControls, flightResponse, observeFlightControls, readFlightFrame } from '../scripts/probe-flight-visual.mjs';
+import { captureFlightCanvas, exerciseControls, flightResponse, observeFlightControls, readFlightFrame } from '../scripts/probe-flight-visual.mjs';
 import { sampleVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
 
 test('visual admission waits for the player, the submitted world and the actual veil release', t => {
@@ -377,7 +377,13 @@ test('mobile flight capture checks the visible CSS clip and the current submitte
   assert.equal(failed.missingProgramBindings, 1);
   picture.validation = { ok: false, missingProgramBindings: [], uncaptured: ['geometries'],
     missingGeometryBufferIds: [1, 2, 3, 4], uncapturedGeometryBufferIds: [12] };
+  const mesh = { type: 'Mesh', name: 'since recycled' };
+  observation.draws = [{ geometryId: 12, object: mesh, root: 'Port', objectName: 'Signal', materialName: 'Lens' }];
+  picture.firstDrawIdentity = { objects: new Map([[mesh, { geometry: { uuid: 'at-arm' } }]]) };
   const mismatch = await readFlightFrame();
+  assert.equal(mismatch.geometryOwners[0].object, 'Signal');
+  assert.equal(mismatch.geometryOwners[0].priorGeometry, 'at-arm');
+  assert.equal(mismatch.geometryOwners[0].planned, false);
   assert.equal(mismatch.submitted, false);
   assert.deepEqual(mismatch.resourceGaps, {
     missingGeometryBufferIds: { count: 4, sample: ['1', '2', '3'] },
@@ -398,4 +404,24 @@ test('mobile flight capture checks the visible CSS clip and the current submitte
   await assert.rejects(readFlightFrame, /outside viewport/);
   canvas.checkVisibility = () => false;
   await assert.rejects(readFlightFrame, /must be visible/);
+});
+
+test('flight capture clips the presented mobile surface and propagates compositor failures', async () => {
+  const clip = { x: 0, y: 0, width: 390, height: 844 };
+  let detached = 0;
+  const session = {
+    async send(method, options) {
+      assert.equal(method, 'Page.captureScreenshot');
+      assert.deepEqual(options.clip, { ...clip, scale: 1 });
+      assert.equal(options.fromSurface, true);
+      assert.equal(options.captureBeyondViewport, false);
+      return { data: 'AQID' };
+    },
+    async detach() { detached++; },
+  };
+  const page = { context: () => ({ newCDPSession: async () => session }) };
+  assert.deepEqual(await captureFlightCanvas(page, clip), Buffer.from([1, 2, 3]));
+  session.send = async () => { throw new Error('surface lost'); };
+  await assert.rejects(captureFlightCanvas(page, clip), /surface lost/);
+  assert.equal(detached, 2);
 });

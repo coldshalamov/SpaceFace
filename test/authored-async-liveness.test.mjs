@@ -775,9 +775,11 @@ test('a render package entry that outlives its deadline rejects, evicts, and ret
   const loader = createRenderPackageLoader({
     residency: createAssetResidencyRegistry(),
     admissionTimers: { setTimer: clock.setTimer, clearTimer: clock.clearTimer },
-    loadGlb: async () => {
+    loadGlb: async (_url, _metadata, progress, trace) => {
       decodeCalls += 1;
       if (decodeCalls === 1) {
+        progress();
+        trace('parse:start');
         decodeStarted();
         return never();
       }
@@ -791,6 +793,7 @@ test('a render package entry that outlives its deadline rejects, evicts, and ret
   clock.fireWhere(AUTHORED_ASYNC_DEADLINE_MS);
   const { error } = await first;
   assert.equal(error.code, 'AUTHORED_ADMISSION_TIMEOUT');
+  assert.match(error.message, /(?:fixture\.hang.*during |during fixture\.hang\/)parse:start/);
   await flush();
   assert.equal(loader.diagnostics().cacheEntries, 0);
   const second = await loader.load(metadata);

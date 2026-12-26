@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
+import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
+import { isHostileForAI } from '../src/ai/hostility.js';
+import { lawSecurity } from '../src/systems/lawSecurity.js';
+
+test('witness selection cannot hand an old dispatch to a replacement patrol at the same ID', () => {
+  const patrol = { id: 8, occupantGeneration: 2, type: 'ship', alive: true,
+    factionId: 'faction_scn', data: { ai: { lawful: true } } };
+  const state = { entities: new Map([[patrol.id, patrol]]) };
+  const incident = { id: 'old', status: 'responding',
+    responderIds: [8], responderGenerations: { 8: 1 } };
+  lawSecurity._reconcileWitnessChoice.call({ state }, incident);
+  assert.equal(patrol.data.ai.witnessIncidentId, undefined);
+  incident.responderGenerations[8] = 2;
+  lawSecurity._reconcileWitnessChoice.call({ state }, incident);
+  assert.equal(patrol.data.ai.witnessIncidentId, 'old', 'the original occupant may take the assignment');
+});
+
+test('Continue retires the old station dispatch before its target ID can authorize a new occupant', async t => {
+  const host = await bootSimHost({
+    seed: 47, boot: { kind: 'scenario47a' },
+    scenarioContract: loadScenarioContract('src/data/scenarios/47a.scenario.json').document,
+  });
+  t.after(() => host.dispose());
+  const { state, bus, registry } = host;
+  await host.enterFlight({ steps: 24 });
+  const attacker = () => state.entityList.find(e => e.alive && e.data?.ai?.role === 'target_dummy');
+  const patrols = () => state.entityList.filter(e => e.alive && e.data?.ai?.spawnContext === 'security_response');
+  const report = () => {
+    bus.emit('combat:damage', { attackerId: attacker().id, targetId: state.playerId, applied: 20, amount: 20, kind: 'kinetic' });
+    return Object.values(state.lawSecurity.incidents).find(row => row.attackerId === attacker().id);
+  };
+  const oldId = attacker().id;
+  const incident = report();
+  await host.step(Math.ceil(60 * (incident.dispatchDelayS + 0.25)));
+  const responding = patrols();
+  assert.ok(responding.length > 0);
+  for (const hull of responding) {
+    assert.equal(hull.data.ai.securityTargetId, oldId);
+    assert.equal(hull.data.ai.witnessIncidentId, incident.id);
+    assert.ok(isHostileForAI(state, hull, attacker()));
+  }
+  const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('station-response')));
+  assert.ok((await host.reload(envelope, 'station-response')).ok);
+  assert.notEqual(attacker().id, oldId);
+  const restored = patrols();
+  assert.equal(restored.length, responding.length);
+  assert.equal(Object.keys(state.lawSecurity.incidents).length, 0);
+  const bystander = { id: oldId, team: 1, factionId: 'faction_scn', data: {} };
+  for (const hull of restored) {
+    assert.equal(isHostileForAI(state, hull, bystander), false);
+    assert.notEqual(hull.data.combat?.targetId, oldId);
+    assert.notEqual(hull.data.combat?.lockTarget, oldId);
+    assert.ok(!hull.data.intent?.fire);
+    const record = state.world.records.byId[hull.data.worldRecordId];
+    for (const ai of [hull.data.ai, record.ai]) {
+      assert.equal(ai.securityTargetId, null);
+      assert.equal(ai.witnessIncidentId, null);
+      assert.notEqual(ai.activity?.targetId, oldId);
+      assert.equal(ai.engagementTrigger, 'wanted_status');
+    }
+  }
+  const fresh = report();
+  await host.step(Math.ceil(60 * (fresh.dispatchDelayS + 0.25)));
+  assert.ok(patrols().some(hull => hull.data.ai.securityTargetId === attacker().id
+    && hull.data.ai.witnessIncidentId === fresh.id), 'a new assault earns a fresh dispatch');
+});

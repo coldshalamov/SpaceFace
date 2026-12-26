@@ -51,17 +51,10 @@ const SPRING_TUNES = Object.freeze({
   attachment_massline: Object.freeze({ K: 170, zeta: 0.90, captureS: 0.30 }),
 });
 
-// Each live line owns one hold at each endpoint. Old replay springs also own
-// a separate canonicalization claim from their first reel until they leave.
-function legacyReeled(line) {
-  return line.reelRevision > 0 && line.spring?.canonicalizeReplay === true;
-}
-
 export function linkAttachment(owner, line) {
   owner.attachments.set(line.id, line);
   for (const rec of [line.owner, line.target]) {
     (rec._lines ??= new Set()).add(line);
-    if (legacyReeled(line)) rec._legacyReels++;
     wakeSleepingBody(owner, rec);
   }
 }
@@ -70,7 +63,6 @@ export function unlinkAttachment(owner, line) {
   owner.attachments.delete(line.id);
   for (const rec of [line.owner, line.target]) {
     rec._lines.delete(line);
-    if (legacyReeled(line)) rec._legacyReels--;
   }
 }
 
@@ -133,10 +125,6 @@ export function setAttachmentReel(bodyOwner, input = {}) {
   const requested = positive(input.restLength, attachment.restLength);
   if (requested < attachment.restLength && attachment.springState) attachment.springState.reelSlip = true;
   attachment.restLength = safeReelRestLength(attachment, requested, bodyOwner.fixedDt);
-  if (!attachment.reelRevision && attachment.spring.canonicalizeReplay === true) {
-    attachment.owner._legacyReels++;
-    attachment.target._legacyReels++;
-  }
   attachment.reelRevision = Math.max(
     Math.max(0, Math.trunc(finite(attachment.reelRevision))) + 1,
     Math.max(0, Math.trunc(finite(input.reelRevision))),
@@ -581,8 +569,8 @@ function normalizeSpring(value = {}, defId = '', breakValue = {}) {
     ? Math.min(requestedMaxForce, tensionRating * TWIN_BRIDLE_TENSION_OVERSHOOT)
     : requestedMaxForce;
   return {
-    // The 47-A replay policy canonicalizes reeled bodies while the spring stays live throughout.
-    canonicalizeReplay: value?.canonicalizeReplay === true,
+    // Keep the schema 5 field for older saves. Every live line now uses native motion.
+    canonicalizeReplay: false,
     mode: requestedMode === 'frame_coupler' ? 'frame_coupler' : 'spring',
     K: positive(value && value.K, positive(value && value.k, positive(tune && tune.K, positive(breakValue && breakValue.stiffness, 140)))),
     zeta: positive(value && value.zeta, positive(tune && tune.zeta, 0.95)),

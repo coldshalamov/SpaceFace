@@ -223,6 +223,20 @@ export async function readFlightFrame() {
       }
     }
   }
+  // Match resource UUIDs to the actual first draw, before motion or pooling
+  // changes what those objects are called or which geometry they carry.
+  const geometryOwners = [];
+  for (const id of validation?.uncapturedGeometryBufferIds?.slice(0, 8) ?? []) {
+    const draw = observation?.draws?.find(row => row.geometryId === id);
+    if (!draw) continue;
+    const prior = picture.firstDrawIdentity?.objects?.get(draw.object);
+    const leaf = plan?.drawLeaves?.[plan.compileSubjects?.indexOf(draw.object)];
+    geometryOwners.push({ id, root: draw.root, object: draw.objectName, type: draw.object?.type,
+      material: draw.materialName, materialType: draw.materialType,
+      inScene: !!prior, priorGeometry: prior?.geometry?.uuid, planned: !!leaf,
+      camera: draw.cameraType, poolCandidate: draw.poolCandidate, resolving: draw.resolving,
+      planRoot: leaf?.rootId, plannedGeometry: leaf?.geometryBufferId });
+  }
   const reason = validation?.reason ?? (
     !settled ? 'opening-plan-not-ready'
     : !observed ? 'missing-first-draw-observation'
@@ -233,11 +247,28 @@ export async function readFlightFrame() {
     clip: { x, y, width, height },
     submitted: !!(settled && observed && frame > 0 && frame <= render.worldSubmittedFrames
       && session === render.loadSession && validation?.ok === true && !reason),
-    frame, reason, observed, verdict: progress?.kind, missingProgramBindings, uncaptured, resourceGaps,
+    frame, reason, observed, verdict: progress?.kind, missingProgramBindings, uncaptured, resourceGaps, geometryOwners,
     firstPlayableFrameAt: session?.paint?.firstPlayableFrameAt,
     holdsSim: session?.veil?.holdsSim !== false,
     settled, pending: progress ? progress.requiredUnits - progress.completedUnits : null,
   };
+}
+
+// The canvas is already laid out. Capture that compositor surface directly
+// instead of blocking on more main-thread layout and font round trips.
+export async function captureFlightCanvas(page, clip) {
+  return withPlaywrightDeadline(60_000, () => new Error('Flight canvas capture exceeded 60s'), async () => {
+    const session = await page.context().newCDPSession(page);
+    try {
+      const { data } = await session.send('Page.captureScreenshot', {
+        format: 'png', fromSurface: true, captureBeyondViewport: false,
+        clip: { ...clip, scale: 1 },
+      });
+      return Buffer.from(data, 'base64');
+    } finally {
+      await session.detach();
+    }
+  });
 }
 
 async function runViewport(browser, baseUrl, viewport, run, runs, options) {
@@ -249,14 +280,16 @@ async function runViewport(browser, baseUrl, viewport, run, runs, options) {
   };
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor, isMobile });
   const observed = collectPageIssues(page, { includeWarnings: true, ignoreProbeWarnings: true });
+  let admission;
   try {
     await openVisualFlight(page, baseUrl, { flightTimeout: options.flightTimeout, log });
     // Keep each control's 30 s limit. Slow CI keyboard round trips also count against the outer deadline.
     const samples = await withPlaywrightDeadline(180_000,
       () => new Error('Flight controls exceeded three minutes'), () => exerciseControls(page, log));
     log('canvas');
-    const { clip, ...admission } = await page.evaluate(readFlightFrame);
-    const shot = await page.screenshot({ type: 'png', clip });
+    const { clip, ...evidence } = await page.evaluate(readFlightFrame);
+    admission = evidence;
+    const shot = await captureFlightCanvas(page, clip);
     const pixels = samplePngPixels(shot);
     const issues = observed.issues.filter(issue => !isIgnorablePlatformShaderCompilerWarning(issue));
     const errors = observed.errorIssues();
@@ -280,7 +313,7 @@ async function runViewport(browser, baseUrl, viewport, run, runs, options) {
       samples: options.compact ? undefined : samples, warnings: warnings.length,
       issues: summarizeIssues(options.includeWarnings ? issues : errors) };
   } catch (error) {
-    return { run, viewport: name, ok: false, error: error.message, issues: summarizeIssues(observed.issues.slice(-6)) };
+    return { run, viewport: name, ok: false, error: error.message, admission, issues: summarizeIssues(observed.issues.slice(-6)) };
   } finally {
     await page.close();
   }

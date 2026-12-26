@@ -11,7 +11,8 @@ function describe(body, previous) {
   const last = body ?? previous;
   if (!last?.pos) return 'missing';
   const { x, z } = last.pos;
-  return `#${last.id} ${!body ? 'last seen' : body.alive ? 'live' : 'dead'} (${Math.round(x)},${Math.round(z)}) hull=${last.hull}`;
+  const speed = last.vel ? ` v=(${Math.round(last.vel.x)},${Math.round(last.vel.z)})` : '';
+  return `#${last.id} ${!body ? 'last seen' : body.alive ? 'live' : 'dead'} (${Math.round(x)},${Math.round(z)})${speed} hull=${last.hull}`;
 }
 
 export function create47aEncounter(h, targetId, metrics, eventTrace) {
@@ -33,6 +34,11 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   bus.on('scenario:safeOpeningDemand', () => bus.emit('scenario:scavengerResponse', { choice: 'refuse' }));
   let lastShip = player(), lastLoad = actor(SPINDLE), lastGoal = targetId && actor(targetId);
   let released = false, broken, lineId;
+  bus.on('fields:deployed', event => {
+    if (event.kind === 'cone' && event.sourceId === actor('scavenger_harasser')?.id) {
+      metrics.firstGunnerCone ??= state.tick;
+    }
+  });
   function status() {
     return `tick=${state.tick} time=${state.simTime.toFixed(2)} beat=${state.scenario?.active?.activeBeatId} `
       + `pilot=${describe(player(), lastShip)} spindle=${describe(actor(SPINDLE), lastLoad)}`
@@ -40,13 +46,36 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   }
   const ownLine = event => (event.ownerId ?? event.actorId) === state.playerId
     && (event.targetId === lastLoad?.id || event.targetId === actor(SPINDLE)?.id);
+  // Capture what the line was reacting to, before the endpoints fly apart.
+  // Keep four real impacts, never a full physics trace on an endurance run.
+  const impacts = [];
+  let warning;
+  const own = id => id === state.playerId || id === lastLoad?.id;
+  const label = e => e?.data?.scenarioActorId ?? e?.data?.defId ?? e?.type;
+  bus.on('physics:impact', ({ aId, bId, dp }) => {
+    if (!(dp > 0) || (!own(aId) && !own(bId))) return;
+    const other = state.entities.get(own(aId) ? bId : aId);
+    impacts.push(`${state.tick}:${aId}/${bId}:${label(other)}:${Math.round(dp)}`);
+    if (impacts.length > 4) impacts.shift();
+  });
+  bus.on('tether:nearBreak', event => {
+    if (!ownLine(event)) return;
+    const load = actor(SPINDLE);
+    if (!load?.pos) return;
+    const distance = e => Math.hypot(e.pos.x - load.pos.x, e.pos.z - load.pos.z);
+    const near = state.entityList.filter(e => e.alive && e.pos && !own(e.id) && distance(e) < 280)
+      .sort((a, b) => distance(a) - distance(b)).slice(0, 4).map(e => `${label(e)} ${describe(e)}`);
+    warning = `${status()} nearby=[${near}]`;
+  });
   bus.on('tether:attached', event => {
     if (ownLine(event)) lineId = event.attachmentId;
   });
   bus.on('tether:broken', event => {
     if (!ownLine(event)) return;
     if (event.reason === 'action_cut' && event.actorId === state.playerId) released = true;
-    else broken = `47-A line broke (${event.reason}, tension=${event.tension}, actor=${event.actorId}) ${status()}`;
+    else broken = `47-A line broke (${event.reason}, tension=${event.tension}, actor=${event.actorId}) ${status()}`
+      + ` gunnerCone=${metrics.firstGunnerCone ?? 'none'} firstShot=${metrics.firstHostileShotTick}`
+      + ` impacts=[${impacts}] warning=${warning}`;
   });
   let stick;
   let opening;
@@ -107,10 +136,18 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         guard.data.ai.squadId = '47a_scavenger_vanguard';
         const p = player().pos;
         const range = guard.data.weapons[0].range;
-        const away = Math.atan2(p.z - station.pos.z, p.x - station.pos.x);
+        // Approach the pilot's end of the line at weapon range. Spawning
+        // behind the spindle put it deep inside the gunner's clearing cone
+        // before the first shot. After entry both AI and plow run normally.
+        const from = released ? station.pos : actor(SPINDLE)?.pos ?? station.pos;
+        const away = Math.atan2(p.z - from.z, p.x - from.x);
+        const distance = range - 1;
         const seat = findSwarmLocalSeat(state, {
-          x: p.x + Math.cos(away) * range * .8, z: p.z + Math.sin(away) * range * .8,
-        }, guard.radius, { reach: range * .15 });
+          x: p.x + Math.cos(away) * distance, z: p.z + Math.sin(away) * distance,
+        }, guard.radius, {
+          reach: range * .15,
+          inside: pos => Math.hypot(pos.x - p.x, pos.z - p.z) <= range,
+        });
         if (!seat) throw new Error('47-A scavenger approach is obstructed');
         placeEntity(guard, seat.x, seat.z, Math.atan2(p.z - seat.z, p.x - seat.x));
         guard.flags = { ...guard.flags, noInterp: true };

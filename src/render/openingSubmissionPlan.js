@@ -329,6 +329,11 @@ function* recordOpeningNodeSteps(node, snapshot, leaves, pace, inventory) {
   if (inventory) {
     row.start = leaves.length;
     inventory.ranges.set(node, row);
+    // The package pool hands a mesh to/from its instancer in place. Its
+    // children and parent do not change, so Three sends no graph event.
+    if (node.userData?.spacefaceInstanceProxy || node.userData?.spacefacePackagePoolCandidate) {
+      (inventory.poolRows ??= []).push(row);
+    }
     if (inventory.isEffect?.(node)) inventory.effects.push(node);
     if (node.addEventListener && inventory.watch) {
       node.addEventListener('childadded', inventory.changed);
@@ -455,6 +460,10 @@ export function createOpeningResourceRoster({ scene, isEffect, captureLife, curr
     for (const root of roots) {
       if ((++visited % 64) === 0) yield;
       let entry = entries.get(root);
+      if (entry?.poolRows?.some(row => row.drawable !== isDrawable(row.node))) {
+        invalidate(root);
+        entry = null;
+      }
       if (entry && (entry.checked !== entry.revision || entry.needsCheck)) {
         // A cancelled iterator must never acknowledge an unfinished check.
         // A second graft while suspended still owes its own validation.

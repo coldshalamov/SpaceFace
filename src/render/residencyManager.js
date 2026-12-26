@@ -6424,9 +6424,7 @@ export function beginOpeningFirstDrawObservation(renderer, {
   let finished = null;
   let complete = typeof previous === 'function'
     && Number.isFinite(renderer && renderer.info && renderer.info.render && renderer.info.render.calls);
-  // Three may install this listener in projectObject(), before renderBufferDirect runs.
-  // Sample the settled scene once before submission. Program and resource IDs come from
-  // the pre-submit validation snapshot and submitted draws.
+  // Snapshot dispose listeners before projectObject can install one ahead of renderBufferDirect.
   const geometryCensus = { objects: new Map() };
   try {
     submissionScene?.traverse?.((object) => {
@@ -6455,9 +6453,11 @@ export function beginOpeningFirstDrawObservation(renderer, {
         customDistanceMaterial: object && object.customDistanceMaterial,
       }], plan && plan.route || {});
       records.push(Object.freeze({
-        object,
-        root: objectLabel(admissionRoot(object, scene)),
+        object, root: objectLabel(admissionRoot(object, scene)),
         objectName: objectLabel(object),
+        cameraType: camera?.type,
+        poolCandidate: object.userData?.spacefacePackagePoolCandidate,
+        resolving: object.userData?.authoredResolvingMarker,
         materialName: materialLabel(material),
         materialType: String(material && material.type || 'Material'),
         geometryId: resources.geometryBufferIds[0] || null,

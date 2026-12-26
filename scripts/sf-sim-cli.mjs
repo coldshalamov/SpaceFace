@@ -337,6 +337,28 @@ async function run47a({
   // Compare only. Identify a reload fire storm without retaining every shot or
   // inflating the ordinary replay payload. Numeric entity IDs can change on load.
   const fireSources = command === 'compare' ? new Map() : null;
+  const volleys = new Map(), impacts = new Map();
+  const identify = actor => {
+    const d = actor?.data, ai = d?.ai;
+    return actor && [actor.id, d?.scenarioActorId || d?.worldRecordId || d?.defId || actor.type,
+      d?.enemyTypeId || d?.lootTableId, actor.factionId, ai?.spawnContext, ai?.role].filter(Boolean).join('/');
+  };
+  // Count actual projectile recipients separately. A patrol's intended target
+  // and the body catching its rounds can be entirely different.
+  function recordPair(rows, owner, targetId) {
+    if (!owner || owner.id === state.playerId) return;
+    const ai = owner.data?.ai;
+    const key = [metrics.saveReloads, owner.id, owner.occupantGeneration, targetId].join(':');
+    let row = rows.get(key);
+    if (!row) {
+      row = { owner: identify(owner), target: identify(state.entities.get(targetId)) ?? targetId,
+        first: state.tick, count: 0, trigger: ai?.engagementTrigger,
+        security: ai?.securityTargetId, retaliation: ai?.retaliationTargetId, heat: state.player.heat };
+      rows.set(key, row);
+    }
+    row.last = state.tick;
+    row.count++;
+  }
   bus.on('combat:fire', (event) => {
     metrics.combatFire++;
     const owner = event && event.ownerId != null ? state.entities.get(event.ownerId) : null;
@@ -345,6 +367,8 @@ async function run47a({
         || owner?.data?.defId || owner?.type || 'unbound';
       const key = source + '/' + (event?.weaponId ?? 'unknown');
       fireSources.set(key, (fireSources.get(key) || 0) + 1);
+      recordPair(volleys, owner, owner?.data?.combat?.targetId ?? owner?.data?.ai?.securityTargetId
+        ?? owner?.data?.ai?.retaliationTargetId);
     }
     const isHostileScenarioActor = owner?.team === 1 && owner.data?.scenarioActorId?.startsWith('scavenger_');
     if (isHostileScenarioActor) {
@@ -352,7 +376,10 @@ async function run47a({
       if (metrics.firstHostileShotTick == null) metrics.firstHostileShotTick = state.tick;
     }
   });
-  bus.on('projectile:hit', () => { metrics.projectileHits++; });
+  bus.on('projectile:hit', event => {
+    metrics.projectileHits++;
+    if (fireSources) recordPair(impacts, state.entities.get(event.ownerId), event.targetId);
+  });
   bus.on('combat:damage', () => { metrics.combatDamage++; });
   bus.on('entity:killed', () => { metrics.entityKilled++; });
   bus.on('tether:attached', (event) => {
@@ -472,6 +499,9 @@ async function run47a({
 
   tapePlayer.finish();
   if (fireSources) metrics.leadingFireSources = [...fireSources].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const leading = rows => [...rows.values()].sort((a, b) => b.count - a.count).slice(0, 6);
+  const fireTrace = fireSources && { volleys: leading(volleys), impacts: leading(impacts),
+    unresolved: state.scenario?.unresolvedActorIds };
   metrics.finalPlayerCredits = state.player.credits;
   metrics.finalEntityCount = state.entityList.length;
   metrics.systems = typeof h.runtime.debugSystemNames === 'function' ? h.runtime.debugSystemNames() : [];
@@ -507,7 +537,7 @@ async function run47a({
   h.dispose();
   return includeTrace
     ? { snapshot, sha256, metrics, traceSummary, trace, combatTrace, opening: pilot?.opening, physicsBackend, scenarioContract: scenarioContractSummary }
-    : { snapshot, sha256, metrics, traceSummary, physicsBackend, scenarioContract: scenarioContractSummary, persistentAtCanonical, persistentAtReload, window: continuation?.window };
+    : { snapshot, sha256, metrics, traceSummary, fireTrace, physicsBackend, scenarioContract: scenarioContractSummary, persistentAtCanonical, persistentAtReload, window: continuation?.window };
 }
 
 function assertEvidenceDocument(doc, rel) {
@@ -620,6 +650,7 @@ function runSummary(label, run) {
     scenarioContract: run.scenarioContract,
     sha256: run.sha256,
     metrics: run.metrics,
+    fireTrace: run.fireTrace,
     traceSummary: run.traceSummary,
   };
 }
