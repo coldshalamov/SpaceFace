@@ -37,37 +37,56 @@ function gunModel(def) {
   }
 }
 
-// Sizes in hull radii. The jacket goes over the original receiver and ends
-// at its muzzle. The rear of the jacket climbs the deck slope where needed.
+// The release meshes have very different deck lines even on ships with
+// matching slots. Stations are in hull radii and follow weapon-slot order.
+// Deck and heel locate the bearing on the airframe, not on the gun: a short
+// replacement must still land on the same structure as the stock barrel.
+function bed(length, width, lift, deck, heel) {
+  return { length, width, lift, deck, heel };
+}
+const hornetRail = bed(0.371, 0.251, 0.041, 0.016);
+const rangerRail = bed(0.399, 0.226, 0.008, 0.017, 0.544);
+const bastionSide = bed(0.19, 0.17, -0.014, 0.046, 0.233);
+const wardenSide = bed(0.196, 0.17, -0.031, 0.066, 0.231);
+const colossusSide = bed(0.189, 0.146, 0.007, 0.048, 0.236);
+const colossusBow = bed(0.244, 0.18, 0.003, 0.063);
+const leviathanSide = bed(0.154, 0.137, -0.024, 0.014, 0.188);
+const leviathanBow = bed(0.265, 0.151, -0.007, 0.074);
+const saucerRim = bed(0.238, 0.203, 0.06, 0.022);
 const SEATS = {
-  ship_kestrel: [0.422, 0.04],
-  ship_wasp: [0.476, 0.036],
-  ship_mule: [0.522, 0.018],
-  ship_hornet: [0.525, 0],
-  ship_pelican: [0.395, 0.077],
-  ship_drifter: [0.43, 0.078],
-  ship_hawser: [0.4, 0.14],
-  ship_ironback: [0.41, 0.103],
-  ship_atlas: [0.41, 0.132],
-  ship_saucer: [0.4, 0.084],
+  ship_kestrel: [bed(0.422, 0.439, 0.04)],
+  ship_wasp: [bed(0.476, 0.439, 0.036)],
+  ship_mule: [bed(0.522, 0.439, 0.018)],
+  ship_pelican: [bed(0.371, 0.256, 0.009, -0.034, 0.386)],
+  ship_hornet: [hornetRail, hornetRail, bed(0.236, 0.216, 0.003, 0.106)],
+  ship_drifter: [bed(0.22, 0.226, 0.025, 0.046), bed(0.199, 0.211, 0.028, 0.097, 0.294)],
+  ship_hawser: [bed(0.212, 0.214, 0.01, 0.064)],
+  ship_ironback: [bed(0.256, 0.229, 0.096, 0.031, 0.267)],
+  ship_atlas: [bed(0.214, 0.214, -0.006, 0.112), bed(0.18, 0.168, 0.004, 0.103)],
+  ship_ranger: [rangerRail, rangerRail, bed(0.238, 0.172, 0.008, 0.119, 0.264)],
+  ship_bastion: [bed(0.231, 0.195, -0.008, 0.053), bed(0.301, 0.19, -0.039, 0.021, 0.418),
+    bastionSide, bastionSide],
+  ship_warden: [bed(0.221, 0.187, 0.034, 0.128), bed(0.292, 0.184, -0.032, 0.048, 0.304),
+    wardenSide, wardenSide],
+  ship_colossus: [bed(0.266, 0.174, 0.054, 0.126), colossusBow, colossusBow, colossusSide, colossusSide],
+  ship_leviathan: [bed(0.264, 0.164, -0.029, 0.073), leviathanBow, leviathanBow,
+    leviathanSide, leviathanSide, leviathanSide, leviathanSide],
+  ship_saucer: [bed(0.238, 0.211, 0.093, 0.021), saucerRim, saucerRim],
 };
 
 function seat(hull, slot, weapon, tip) {
   const family = gunModel(weapon);
   const turret = slot.facing === 'turret' || mountClassOf(weapon) === 'turret';
-  const side = slot.facing === 'left' || slot.facing === 'right';
-  const [span, climb] = SEATS[hull.id] || [0.4, 0.056];
+  const stations = SEATS[hull.id];
+  const { length, width, lift, deck, heel } = stations?.[slot.index] ?? stations?.[0] ?? bed(0.3, 0.275, 0.045);
   const size = weapon.size === 'S' ? 0.91 : weapon.size === 'L' ? 1.06 : 1;
-  const wingtip = hull.id === 'ship_hornet' && slot.index < 2;
+  const span = family === 'rail' ? 1.14 : family === 'launcher' ? 0.94 : 1;
   const rim = hull.id === 'ship_saucer' && slot.index > 0;
-  const base = side ? 0.266 : turret && !wingtip ? 0.314 : span;
-  const length = base * (family === 'rail' ? 1.14 : family === 'launcher' ? 0.94 : 1) * size;
-  const width = (side ? 0.321 : hull.slots.weapon.length > 2 && !wingtip ? 0.312 : 0.439) * size;
   return {
     defId: weapon.id, slotIndex: slot.index, family, size: weapon.size, turret,
-    tip, forward: HEADINGS[slot.facing] || HEADINGS.front, length, width,
-    lift: side || slot.facing === 'rear' ? 0.016 : slot.facing === 'turret' && !rim ? 0.022 : climb,
-    inset: rim ? -Math.sign(tip[2]) * 0.139 : 0,
+    tip, forward: HEADINGS[slot.facing] || HEADINGS.front, lift, deck, heel,
+    length: length * span * size, width: width * size,
+    inset: rim ? -Math.sign(tip[2]) * 0.078 : 0,
   };
 }
 
@@ -93,11 +112,11 @@ export function fittedGunMounts(entity) {
   return mounts;
 }
 
-function gunBuffers(mounts, key) {
+function gunBuffers(mounts, key, hullId) {
   const keys = [key + '/metal', key + '/lenses'];
   const cached = keys.map(takeCachedStaticBatchGeometry);
   if (cached.every(Boolean)) return cached;
-  return buildGunModels(mounts).map((geometry, i) => rememberStaticBatchGeometry(keys[i], geometry));
+  return buildGunModels(mounts, hullId).map((geometry, i) => rememberStaticBatchGeometry(keys[i], geometry));
 }
 
 // Fresh hull assembly and restored flight templates both pass here. The
@@ -123,7 +142,7 @@ export function installFittedGuns(root, hull, entity) {
   for (const mount of mounts) {
     addSocket(group, fittedGunSocketName(mount.slotIndex), mount.tip, 'weapon', [mount.forward[0], 0, mount.forward[1]]);
   }
-  const geometries = gunBuffers(mounts, key);
+  const geometries = gunBuffers(mounts, key, entity.data.defId);
   for (let i = 0; i < geometries.length; i++) {
     const mesh = new THREE.Mesh(geometries[i], i ? CONTACTS : HARDWARE);
     mesh.name = i ? 'FittedGun_Lenses' : 'FittedGun_Hardware';

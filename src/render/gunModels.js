@@ -2,18 +2,22 @@
 // the firing plane (1). Keep the large cuts readable at flight scale. The
 // collars, inset apertures and hot contacts resolve as the pilot zooms in.
 import * as THREE from 'three';
+import { playerGunTip } from '../data/playerGunMounts.js';
 
-const BLACK = 0x0a111a, CARBON = 0x17222e, STEEL = 0x364b5a, EDGE = 0x879eab;
+const BLACK = 0x070d16, CARBON = 0x19222a, STEEL = 0x364b5a, EDGE = 0x879eab;
+const OIL = 0x28333b, CAST = 0x435053, NICKEL = 0x8d9289, TEMPER = 0x56483d, ALLOY = 0x627984;
 const TITANIUM = 0x9aafb3, CERAMIC = 0xc8c1a6, BRASS = 0xce772e, OXIDE = 0x8c3a25;
 const ICE = 0x41dcff, WHITE = 0xdeffff, FIRE = 0xff7c22, GOLD = 0xffcb55, ARC = 0xb191ff;
-const CHAMFER = [[-0.66, -1], [0.66, -1], [1, -0.66], [1, 0.66],
-  [0.66, 1], [-0.66, 1], [-1, 0.66], [-1, -0.66]];
-const OCTAGON = Array.from({ length: 8 }, (_, i) => {
-  const a = (i + 0.5) * Math.PI / 4;
-  return [Math.cos(a), Math.sin(a)];
-});
+const CHAMFER = [[-0.79, -1], [0.79, -1], [1, -0.79], [1, 0.79],
+  [0.79, 1], [-0.79, 1], [-1, 0.79], [-1, -0.79]];
 const SIDES = [-1, 1];
-const MILLED = [0.68, 1.23, 0.96, 1.23, 0.68, 0.57, 0.46, 0.57];
+const MILLED = [0.81, 1.62, 0.93, 1.62, 0.81, 0.62, 0.43, 0.62];
+const SHADE = [0.68, 0.92, 1.18, 0.94];
+const CONTACT = [1.04, 1.04, 0.66, 0.66];
+const TURNINGS = [8, 12, 16].map(n => Array.from({ length: n }, (_, i) => {
+  const a = (i + 0.5) * 2 * Math.PI / n;
+  return [Math.cos(a), Math.sin(a)];
+}));
 
 // Build directly into two indexed buffers for the complete loadout. Each
 // panel has private normals for a hard machined edge. No mesh per part.
@@ -22,14 +26,27 @@ class Surface {
   colors = [];
   indices = [];
   paint = new THREE.Color();
-  face(points, color, value = 1) {
+  face(points, color, value = 1, tint = null) {
     const start = this.positions.length / 3;
     const c = this.paint.setHex(color).multiplyScalar(value);
-    for (const p of points) {
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i], k = tint ? tint[i] : 1;
       this.positions.push(p[0], p[1], p[2]);
-      this.colors.push(c.r, c.g, c.b);
+      this.colors.push(c.r * k, c.g * k, c.b * k);
     }
     for (let i = 2; i < points.length; i++) this.indices.push(start, start + i - 1, start + i);
+  }
+  // Weld only around the circumference. A polished piston reflects a
+  // continuous highlight, even at eight sides. Each shoulder stays sharp.
+  sleeve(a, b, color, shadow) {
+    const start = this.positions.length / 3;
+    const c = this.paint.setHex(color);
+    for (let i = 0; i < a.length; i++) {
+      this.positions.push(...a[i], ...b[i]);
+      this.colors.push(c.r * shadow, c.g * shadow, c.b * shadow, c.r, c.g, c.b);
+      const j = start + i * 2, k = start + ((i + 1) % a.length) * 2;
+      this.indices.push(j, k, k + 1, j, k + 1, j + 1);
+    }
   }
   geometry(lit) {
     const geo = new THREE.BufferGeometry();
@@ -56,14 +73,15 @@ function station(mount, body, lamps) {
   // can share a centre line with a milled flat-sided housing.
   function loft(sections, color, round = false, hot = false) {
     const out = hot ? lamps : body;
-    const shape = round ? OCTAGON : CHAMFER;
+    const shape = round ? TURNINGS[0] : CHAMFER;
     let prev = null;
     for (const [x, h, w, y = 0, z = 0] of sections) {
       const ring = shape.map(([a, b]) => point(x, y + h * a, z + w * b));
       if (!prev) out.face(ring.slice().reverse(), color);
       else for (let i = 0; i < ring.length; i++) {
         const next = (i + 1) % ring.length;
-        out.face([prev[i], prev[next], ring[next], ring[i]], color, hot || round ? 1 : MILLED[i]);
+        out.face([prev[i], prev[next], ring[next], ring[i]], color,
+          hot || round ? 1 : MILLED[i], hot ? null : SHADE);
       }
       prev = ring;
     }
@@ -75,15 +93,79 @@ function station(mount, body, lamps) {
   function barrel(a, b, radius, color, y = 0, z = 0, hot = false) {
     loft([[a, radius, radius, y, z], [b, radius, radius, y, z]], color, true, hot);
   }
-  return { loft, box, barrel };
+  // A turned profile replaces stacks of solid cylinders. Adjacent courses
+  // share a seam; the outer lip can return into a real, shadowed bore.
+  function turn(profile, z = 0, sides = 8, cap = null, y = 0) {
+    const shape = TURNINGS[(sides - 8) / 4];
+    let prev;
+    for (const [x, r, color, shadow = 0.74, hot = false] of profile) {
+      const ring = shape.map(([a, b]) => point(x, y + a * r, z + b * r));
+      if (prev) (hot ? lamps : body).sleeve(prev, ring, color, hot ? 1 : shadow);
+      else if (cap != null) body.face(ring.slice().reverse(), cap);
+      prev = ring;
+    }
+    if (cap != null) body.face(prev, cap);
+  }
+  // Flush cuts and enamel markings need just two triangles each. Run the
+  // sloping marks through point() too, so refits follow the same deck rake.
+  function top(a, b, y, z, w, color, skew = 0, hot = false) {
+    (hot ? lamps : body).face([point(a, y, z - w), point(a + skew, y, z + w),
+      point(b + skew, y, z + w), point(b, y, z - w)], color, 1, hot ? null : CONTACT);
+  }
+  function side(a, b, y, z, h, color, skew = 0, hot = false) {
+    const d = Math.sign(z) * h;
+    (hot ? lamps : body).face([point(a, y - d, z), point(b, y - d, z),
+      point(b + skew, y + d, z), point(a + skew, y + d, z)], color, 1, hot ? null : SHADE);
+  }
+  return { loft, box, barrel, turn, top, side, body, point };
 }
 
-function breech({ box, loft }, lamp, turret) {
+function carriage({ loft, point, body }, { tip, lift, width, length, deck, heel }) {
+  // The keel stays level on the deck as the barrel climbs. A long, tapered
+  // heel carries a cantilevered battery back to the ship (notably Ranger).
+  const aft = heel ? Math.min(0.035, 1 - heel / length) : 0.035;
+  const floor = x => (deck - tip[1] - lift * (1 - x)) / width;
+  function rib(x, beam, shoulder) {
+    const y = Math.max(-0.214, Math.min(shoulder - 0.04, floor(x)));
+    return [x, (shoulder - y) * 0.5, beam, (shoulder + y) * 0.5];
+  }
+  loft([rib(aft, 0.114, -0.126), rib(0.083, 0.175, -0.066),
+    rib(0.309, 0.175, -0.076), rib(0.435, 0.094, -0.107)], OIL);
+  const pivot = Math.min(0.185, aft + 0.194);
+  const rise = -floor(pivot) - 0.139;
+  if (rise <= 0.055) return;
+  // A separate vertical slewing bearing takes up the gap over a stepped
+  // deck. Rings remain horizontal even if the gun is angled down the bow.
+  let prev;
+  for (const [level, r, color] of [[0, 0.191], [0.2, 0.191, OIL], [0.26, 0.148, ALLOY],
+    [0.63, 0.139, STEEL], [0.695, 0.141, TEMPER], [0.758, 0.141, BRASS],
+    [0.839, 0.171, CARBON], [1, 0.171, CAST]]) {
+    const ring = TURNINGS[0].map(([a, b]) => {
+      const x = pivot + a * r * width / length;
+      return point(x, floor(x) + level * rise, -b * r);
+    });
+    if (prev) body.sleeve(prev, ring, color, 0.71);
+    else body.face(ring.slice().reverse(), CARBON);
+    prev = ring;
+  }
+  body.face(prev, STEEL);
+  if (rise > 0.27 || aft < -0.1) for (const s of SIDES) {
+    // Braced, open sides expose the bronze bearing race between the struts.
+    const rootY = floor(aft) + 0.042;
+    loft([[aft, 0.038, 0.032, rootY, s * 0.135],
+      [aft + 0.071, 0.049, 0.033, rootY + 0.035, s * 0.135],
+      [0.214, 0.031, 0.021, -0.16, s * 0.155]], CAST);
+  }
+}
+
+function breech(g, lamp, mount) {
+  const { box, loft, top, side } = g;
   // A broad foot beds the jacket into the deck. Backlit vents on the
   // rear face keep the gun identifiable even in the low chase camera.
-  loft([[0.05, 0.074, 0.124, -0.115], [0.17, 0.103, 0.156, -0.112],
+  if (mount.deck != null) carriage(g, mount);
+  else loft([[0.05, 0.074, 0.124, -0.115], [0.17, 0.103, 0.156, -0.112],
     [0.43, 0.063, 0.115, -0.086]], CARBON);
-  if (turret) {
+  if (mount.turret) {
     loft([[0, 0.055, 0.09, -0.103], [0.18, 0.055, 0.22, -0.103],
       [0.39, 0.055, 0.084, -0.103]], EDGE, true);
   }
@@ -91,11 +173,24 @@ function breech({ box, loft }, lamp, turret) {
     [0.28, 0.137, 0.145], [0.46, 0.083, 0.101]], STEEL);
   box(0.01, 0.063, 0.025, 0, 0.062, 0.107, BLACK);
   box(0.006, 0.016, 0.05, 0, 0.014, 0.079, lamp, true);
-  box(0.104, 0.263, 0.136, 0, 0.018, 0.056, BLACK);
-  box(0.12, 0.237, 0.154, 0, 0.007, 0.022, lamp, true);
+  // Inspection hatch with a recessed charge telltale and double-yard mark.
+  box(0.099, 0.265, 0.134, 0, 0.02, 0.067, OIL);
+  top(0.107, 0.25, 0.155, 0, 0.046, BLACK);
+  top(0.118, 0.202, 0.157, 0, 0.013, lamp, 0, true);
+  for (const s of SIDES) {
+    top(0.107, 0.255, 0.156, 0.05 * s, 0.003, NICKEL);
+    for (const x of [0.21, 0.229]) top(x, x + 0.009, 0.157, 0.018 * s, 0.018, EDGE, -s * 0.012);
+    side(0.097, 0.231, -0.017, 0.146 * s, 0.067, CARBON);
+    side(0.102, 0.225, 0.049, 0.148 * s, 0.004, NICKEL);
+    for (let i = 0; i < 4; i++) {
+      const x = 0.112 + i * 0.027;
+      side(x, x + 0.015, -0.014, 0.148 * s, 0.043, BLACK, s * 0.012);
+      side(x, x + 0.014, -0.061, 0.148 * s, 0.003, ALLOY);
+    }
+  }
 }
 
-function pulse({ loft, box, barrel }, beam) {
+function pulse({ loft, box, barrel, top, side: flank, turn }, beam) {
   // A split induction jacket over the native bow barrels. Keep the long
   // flanks in shadow. Polished edges frame a narrow channel of exposed plasma.
   barrel(0.27, beam ? 0.93 : 0.83, 0.072, BLACK);
@@ -103,11 +198,21 @@ function pulse({ loft, box, barrel }, beam) {
     [0.69, 0.02, 0.091, -0.074]], CARBON);
   for (const side of SIDES) {
     const z = side * 0.116;
+    // Etched steps on the otherwise broad dorsal plate, just ahead of the
+    // inspection hatch. Leave a clear centre line for the optical read.
+    top(0.108, 0.225, 0.139, side * 0.09, 0.017, OIL);
+    for (const x of [0.116, 0.144, 0.172, 0.2]) top(x, x + 0.012, 0.141, side * 0.09, 0.015, ALLOY, 0.007 * side);
     loft([[0.09, 0.066, 0.033, 0, z], [0.294, 0.096, 0.067, 0.016, z],
       [0.52, 0.071, 0.047, 0.012, z], [0.77, 0.043, 0.027, 0, z * 0.87]], STEEL);
-    box(0.24, 0.334, 0.034, z, 0.104, 0.073, CARBON);
-    box(0.26, 0.292, 0.139, z, 0.009, 0.045, TITANIUM);
-    box(0.313, 0.33, 0.141, z, 0.008, 0.035, ICE, true);
+    loft([[0.218, 0.077, 0.057, 0.031, z], [0.24, 0.111, 0.076, 0.031, z],
+      [0.321, 0.111, 0.076, 0.031, z], [0.338, 0.098, 0.068, 0.026, z]], OIL);
+    top(0.252, 0.291, 0.144, z, 0.045, ALLOY);
+    top(0.295, 0.317, 0.144, z, 0.055, BLACK);
+    top(0.299, 0.313, 0.146, z, 0.04, ICE, 0, true);
+    flank(0.246, 0.315, 0.033, 0.193 * side, 0.072, STEEL);
+    flank(0.246, 0.315, 0.103, 0.195 * side, 0.004, NICKEL);
+    for (const x of [0.249, 0.301]) flank(x, x + 0.01, 0.072, side * 0.196, 0.006, BLACK);
+    flank(0.253, 0.306, -0.008, side * 0.195, 0.008, ICE, 0, true);
     // Serrated insulators and a brass bus bar on the outside of each fork.
     for (let i = 0; i < 3; i++) {
       const x = 0.36 + i * 0.059;
@@ -117,11 +222,22 @@ function pulse({ loft, box, barrel }, beam) {
     const end = beam ? 0.775 : 1;
     loft([[0.489, 0.06, 0.044, -0.005, z], [0.669, 0.069, 0.046, 0.013, z],
       [end, 0.025, 0.022, 0, z * 0.81]], CARBON);
-    loft([[0.535, 0.021, 0.042, 0.066, z], [0.655, 0.02, 0.047, 0.073, z],
-      [end - 0.033, 0.008, 0.018, 0.028, z * 0.81]], EDGE);
-    loft([[0.552, 0.011, 0.011, 0.086, z], [0.665, 0.009, 0.011, 0.091, z],
-      [end - 0.086, 0.004, 0.007, 0.046, z * 0.85]], ICE, false, true);
-    if (!beam) barrel(0.899, 0.987, 0.037, STEEL, 0, z * 0.81);
+    // Inset optical channel. Follow the slope of each fork with a continuous
+    // luminous thread, polishing only the outside of the insulating jacket.
+    loft([[0.517, 0.021, 0.042, 0.066, z], [0.651, 0.02, 0.047, 0.073, z],
+      [end - 0.033, 0.008, 0.018, 0.028, z * 0.81]], ALLOY);
+    top(0.527, 0.651, 0.095, z, 0.032, CARBON);
+    for (const x of [0.532, 0.556, 0.58]) top(x, x + 0.009, 0.097, z, 0.032, EDGE, side * 0.014);
+    const tip = end - 0.033, outer = side * 0.16, nose = side * 0.111;
+    loft([[0.606, 0.005, 0.011, 0.096, z], [0.653, 0.005, 0.011, 0.096, z],
+      [tip, 0.004, 0.006, 0.039, z * 0.81]], ICE, false, true);
+    loft([[0.654, 0.004, 0.005, 0.081, outer], [tip, 0.002, 0.003, 0.031, nose]], TITANIUM);
+    if (!beam) {
+      flank(0.562, 0.656, 0.003, 0.165 * side, 0.032, BLACK);
+      flank(0.568, 0.653, 0.026, 0.168 * side, 0.004, ICE, 0, true);
+      turn([[0.888, 0.035], [0.908, 0.04, OIL], [0.936, 0.04, STEEL],
+        [0.941, 0.039, NICKEL], [0.975, 0.033, CARBON]], z * 0.81, 8, STEEL);
+    }
   }
   if (beam) {
     for (let i = 0; i < 3; i++) barrel(0.46 + i * 0.11, 0.51 + i * 0.11, 0.116, BRASS);
@@ -130,76 +246,114 @@ function pulse({ loft, box, barrel }, beam) {
     barrel(0.96, 0.988, 0.116, EDGE);
   } else {
     box(0.39, 0.927, 0.068, 0, 0.016, 0.019, ICE, true);
-    for (const x of [0.474, 0.578, 0.682]) barrel(x, x + 0.026, 0.09, STEEL);
-    barrel(0.806, 0.953, 0.063, STEEL);
-    barrel(0.911, 0.978, 0.074, BLACK);
+    for (const x of [0.474, 0.578, 0.682]) top(x, x + 0.026, 0.086, 0, 0.062, STEEL);
+    turn([[0.806, 0.063], [0.902, 0.062, STEEL], [0.915, 0.074, NICKEL],
+      [0.942, 0.074, OIL], [0.958, 0.074, TEMPER], [0.976, 0.069, STEEL],
+      [0.985, 0.061, EDGE], [0.985, 0.039, BLACK]]);
   }
   barrel(0.965, 0.996, beam ? 0.082 : 0.048, ICE, 0, 0, true);
   barrel(0.993, 1, beam ? 0.044 : 0.028, WHITE, 0, 0, true);
 }
 
-function rotary({ loft, box, barrel }, flak, feedSide) {
-  // Jacketed drum, perimeter tubes and a side-fed brass ammunition cassette.
-  loft([[0.13, 0.104, 0.145], [0.24, 0.158, 0.158], [0.46, 0.158, 0.158],
-    [0.53, 0.117, 0.117]], CARBON, true);
-  barrel(0.28, 0.354, 0.166, flak ? OXIDE : BRASS);
-  barrel(0.394, 0.43, 0.163, EDGE);
-  const zFeed = 0.161 * feedSide;
-  box(0.12, 0.392, 0.008, zFeed, 0.098, 0.063, STEEL);
-  box(0.135, 0.371, 0.004, 0.224 * feedSide, 0.055, 0.006, BLACK);
-  for (let i = 0; i < 4; i++) {
-    const x = 0.151 + i * 0.055;
-    box(x, x + 0.034, 0.098, zFeed, 0.016, 0.046, BRASS);
-    box(x, x + 0.027, 0.004, 0.23 * feedSide, 0.041, 0.005, i === 0 ? OXIDE : STEEL);
-  }
-  const count = flak ? 2 : 5;
-  for (let i = 0; i < count; i++) {
-    const angle = i * 2 * Math.PI / count;
-    const y = 0.081 * Math.sin(angle), z = 0.081 * Math.cos(angle);
-    const r = flak ? 0.064 : 0.035;
-    barrel(0.48, 0.994, r, EDGE, y, z);
-    barrel(0.94, 0.999, r * 1.13, STEEL, y, z);
-    barrel(0.998, 1, r * 0.78, BLACK, y, z);
-  }
-  barrel(0.559, 0.603, 0.138, BLACK);
-  loft([[0.78, 0.112, 0.112], [0.805, 0.147, 0.147], [0.872, 0.147, 0.147],
-    [0.895, 0.124, 0.124]], CARBON, true);
-  barrel(0.818, 0.84, 0.15, BRASS);
-  box(0.174, 0.263, 0.156, 0, 0.012, 0.056, STEEL);
-  box(0.198, 0.245, 0.17, 0, 0.005, 0.035, GOLD, true);
-}
-
-function concussion({ loft, box, barrel }, flame) {
-  // Long recoil pistons and a visibly stepped, open, octagonal blast bell.
-  barrel(0.23, 0.72, 0.138, CARBON);
-  for (const side of SIDES) {
-    const z = 0.155 * side;
-    barrel(0.12, 0.72, 0.047, EDGE, 0, z);
-    barrel(0.147, 0.455, 0.072, flame ? OXIDE : BRASS, 0, z);
-    barrel(0.405, 0.448, 0.078, BLACK, 0, z);
-    box(0.206, 0.333, 0.061, z, 0.013, 0.026, CERAMIC);
-  }
-  for (let i = 0; i < (flame ? 5 : 2); i++) {
-    const x = 0.305 + i * (flame ? 0.069 : 0.135);
-    barrel(x, x + 0.043, 0.155, flame ? STEEL : TITANIUM);
-  }
-  loft([[0.607, 0.13, 0.13], [0.68, 0.182, 0.182], [0.865, 0.182, 0.182],
-    [0.927, 0.146, 0.146]], flame ? OXIDE : STEEL, true);
-  barrel(0.702, 0.777, 0.189, BLACK);
-  barrel(0.73, 0.751, 0.191, FIRE, 0, 0, true);
-  for (const side of SIDES) {
+function rotary({ loft, turn, top, side }, flak, feedSide) {
+  // Two-tone, rolled-edge clutch. The thin copper register continues onto
+  // the angled feed block, leaving the dark spaces between tubes readable.
+  turn([[0.116, 0.103], [0.231, 0.157, STEEL], [0.263, 0.162, OIL],
+    [0.279, 0.163, ALLOY], [0.335, 0.163, flak ? OXIDE : BRASS],
+    [0.345, 0.16, TEMPER], [0.411, 0.16, CARBON], [0.425, 0.157, NICKEL],
+    [0.464, 0.154, CAST], [0.509, 0.122, OIL], [0.534, 0.12, STEEL]], 0, 12, BLACK);
+  for (const s of SIDES) {
     for (let i = 0; i < 3; i++) {
-      const x = 0.788 + i * 0.031;
-      box(x, x + 0.019, 0, 0.168 * side, 0.052, 0.004, BLACK);
+      const x = 0.354 + 0.017 * i;
+      side(x, x + 0.009, 0, s * 0.156, 0.037, BLACK, 0.009 * s);
     }
   }
-  // Turn the lip back into the barrel. The pilot light sits on a recessed
-  // liner so the near rim eclipses it at oblique angles.
-  loft([[0.902, 0.148, 0.148], [0.943, 0.163, 0.163], [0.978, 0.163, 0.163],
-    [1, 0.144, 0.144], [1, 0.123, 0.123], [0.929, 0.117, 0.117]], EDGE, true);
-  barrel(0.927, 0.94, 0.119, BLACK);
-  barrel(0.938, 0.954, 0.096, FIRE, 0, 0, true);
-  barrel(0.951, 0.971, 0.078, BLACK);
+  const z = 0.16 * feedSide;
+  loft([[0.103, 0.072, 0.05, 0.012, z], [0.135, 0.105, 0.067, 0.012, z],
+    [0.369, 0.105, 0.067, 0.012, z], [0.411, 0.071, 0.06, 0.006, z]], STEEL);
+  side(0.139, 0.363, 0.011, 0.228 * feedSide, 0.075, BLACK);
+  side(0.142, 0.361, 0.086, 0.23 * feedSide, 0.004, NICKEL);
+  top(0.142, 0.36, 0.119, z, 0.045, CARBON);
+  for (let i = 0; i < 5; i++) {
+    const x = 0.152 + i * 0.041;
+    top(x, x + 0.029, 0.121, z, 0.043, i === 0 ? OXIDE : BRASS);
+    top(x, x + 0.029, 0.123, z + feedSide * 0.026, 0.005, CERAMIC);
+    side(x, x + 0.023, 0.013, 0.23 * feedSide, 0.055, i === 0 ? OXIDE : ALLOY);
+    side(x, x + 0.022, 0.052, 0.232 * feedSide, 0.008, BRASS);
+  }
+  // Blued steel tubes emerge from two barrel clamps. Turn each mouth
+  // back on itself, keeping the bore dark inside the bright cut end.
+  const count = flak ? 2 : 5;
+  for (let i = 0; i < count; i++) {
+    const angle = i * 2 * Math.PI / count, r = flak ? 0.064 : 0.035;
+    turn([[0.515, r], [0.927, r, i % 2 ? ALLOY : NICKEL, 0.39],
+      [0.935, r * 1.14, TEMPER], [0.976, r * 1.14, STEEL], [0.996, r * 1.09, OIL],
+      [1, r * 0.98, TITANIUM], [1, r * 0.71, ALLOY], [0.961, r * 0.7, BLACK]],
+    0.081 * Math.cos(angle), 8, BLACK, 0.081 * Math.sin(angle));
+  }
+  turn([[0.538, 0.116], [0.559, 0.136, ALLOY], [0.589, 0.136, OIL],
+    [0.603, 0.121, STEEL]], 0, 8, CARBON);
+  turn([[0.769, 0.11], [0.793, 0.139, STEEL], [0.812, 0.139, BLACK],
+    [0.824, 0.14, BRASS], [0.871, 0.14, OIL], [0.885, 0.138, CAST],
+    [0.897, 0.127, NICKEL]], 0, 12, CARBON);
+  for (let i = 0; i < 3; i++) {
+    const x = 0.83 + 0.014 * i;
+    top(x, x + 0.008, 0.137, 0, 0.033, BLACK);
+  }
+  top(0.191, 0.253, 0.157, 0, 0.031, GOLD, 0, true);
+}
+
+function concussion({ turn, top, side }, flame, stinger) {
+  // A clamped recoil cylinder between two scratched hydraulic rams. The
+  // working end of each ram is polished. Seal carriers are blackened steel.
+  turn([[0.239, 0.138], [0.313, 0.143, OIL], [0.326, 0.156, ALLOY],
+    [0.349, 0.156, NICKEL], [0.358, 0.138, STEEL], [0.453, 0.138, CARBON],
+    [0.465, 0.152, ALLOY], [0.486, 0.152, CAST], [0.5, 0.136, OIL],
+    [0.637, 0.134, STEEL]], 0, 12);
+  for (const s of SIDES) {
+    const z = 0.154 * s;
+    turn([[0.117, 0.045], [0.149, 0.073, CAST], [0.181, 0.073, STEEL],
+      [0.192, 0.074, NICKEL], [0.383, 0.074, flame ? OXIDE : BRASS],
+      [0.398, 0.078, TEMPER], [0.425, 0.078, OIL], [0.439, 0.077, EDGE],
+      [0.451, 0.067, STEEL], [0.451, 0.045, BLACK], [0.649, 0.045, TITANIUM, 0.47],
+      [0.661, 0.059, CAST], [0.706, 0.059, OIL]], z, 8, BLACK);
+    top(0.209, 0.358, 0.07, z, 0.021, TEMPER);
+    top(0.214, 0.3, 0.072, z, 0.014, CERAMIC);
+    side(0.198, 0.373, 0.022, s * 0.224, 0.003, NICKEL);
+    side(0.33, 0.347, 0.002, s * 0.224, 0.021, OXIDE, 0.018 * s);
+    side(0.225, 0.309, -0.012, s * 0.224, 0.003, TEMPER, 0.009 * s);
+  }
+  for (let i = 0; i < (flame ? 6 : 4); i++) {
+    const x = 0.514 + 0.022 * i;
+    top(x, x + 0.012, 0.133, 0, 0.031, flame ? FIRE : BLACK, 0, flame);
+    top(x + 0.012, x + 0.016, 0.133, 0, 0.032, NICKEL);
+  }
+  // Pressure bell. Only the register and the live seal are luminous. The
+  // muzzle is a stepped ring with a carbon liner, not a painted end plate.
+  turn([[0.605, 0.129], [0.648, 0.16, CARBON], [0.684, 0.183, CAST],
+    [0.704, 0.185, ALLOY], [0.716, 0.19, NICKEL], [0.735, 0.19, BLACK],
+    [0.747, 0.19, FIRE, 1, true], [0.76, 0.19, BLACK], [0.771, 0.182, STEEL],
+    [0.877, 0.182, flame ? OXIDE : CAST], [0.897, 0.172, OIL], [0.915, 0.157, ALLOY],
+    [0.935, 0.157, CARBON], [0.942, 0.161, NICKEL], [0.967, 0.161, STEEL],
+    [0.977, 0.161, TEMPER], [0.997, 0.143, CAST], [1, 0.139, NICKEL],
+    [1, 0.116, ALLOY], [0.99, 0.111, OIL], [0.963, 0.11, BLACK],
+    [0.962, 0.098, BRASS], [0.961, 0.092, FIRE, 1, true], [0.937, 0.09, BLACK]], 0, 12, BLACK);
+  for (const s of SIDES) {
+    side(0.779, 0.873, 0, 0.177 * s, 0.043, OIL);
+    for (let i = 0; i < 3; i++) {
+      const x = 0.783 + i * 0.028;
+      side(x, x + 0.017, 0, s * 0.179, 0.036, BLACK, 0.009 * s);
+      side(x + 0.017, x + 0.021, 0, s * 0.179, 0.036, ALLOY, 0.009 * s);
+    }
+  }
+  top(0.774, 0.873, 0.177, 0, 0.043, CARBON);
+  for (let i = 0; i < 3; i++) {
+    const x = 0.78 + 0.022 * i;
+    top(x, x + 0.012, 0.179, 0, 0.039, BRASS, 0.029);
+  }
+  // The Shiv has a fixed probe along the bore. A flush ignition cap covers
+  // the probe while leaving room to see the recessed seal around it.
+  if (stinger) turn([[0.937, 0.076], [0.994, 0.076, BLACK], [1, 0.071, CARBON]], 0, 12, BLACK);
 }
 
 function rail({ loft, box, barrel }) {
@@ -261,17 +415,30 @@ function projector({ barrel, loft, box }, plasma) {
   barrel(0.792, 0.863, 0.069, color, 0, 0, true);
 }
 
-export function buildGunModels(mounts) {
+// A single fit on the Shiv leaves a long, bare probe on the opposite
+// nacelle. Dress it as a passive pitot, with no muzzle, socket or emitter.
+function pitot(tip, body, lamps) {
+  const { turn, top } = station({ tip, forward: [1, 0], length: 0.316, width: 0.364, lift: 0, inset: 0 }, body, lamps);
+  turn([[0.115, 0.132], [0.198, 0.14, STEEL], [0.227, 0.14, OIL],
+    [0.239, 0.137, NICKEL], [0.422, 0.086, ALLOY], [0.464, 0.082, CARBON],
+    [0.486, 0.074, BRASS], [0.509, 0.067, OIL], [0.816, 0.045, CAST],
+    [0.837, 0.045, NICKEL], [0.969, 0.043, OIL], [1.002, 0.038, STEEL]], 0, 12, OIL);
+  top(0.208, 0.222, 0.136, 0, 0.031, CERAMIC);
+}
+
+export function buildGunModels(mounts, hullId) {
   const body = new Surface(), lamps = new Surface();
+  const shiv = hullId === 'ship_wasp';
+  if (shiv && mounts.length === 1) pitot(playerGunTip(hullId, 1 - mounts[0].slotIndex), body, lamps);
   for (const mount of mounts) {
     const g = station(mount, body, lamps);
     const f = mount.family;
     const lamp = f === 'projector' ? ARC : ['pulse', 'beam', 'rail'].includes(f) ? ICE : f === 'rotary' ? GOLD : FIRE;
-    breech(g, lamp, mount.turret);
+    breech(g, lamp, mount);
     switch (f) {
       case 'pulse': case 'beam': pulse(g, f === 'beam'); break;
       case 'rotary': case 'flak': rotary(g, f === 'flak', mount.tip[2] > 0 ? 1 : -1); break;
-      case 'concussion': case 'flame': concussion(g, f === 'flame'); break;
+      case 'concussion': case 'flame': concussion(g, f === 'flame', shiv); break;
       case 'rail': rail(g); break;
       case 'launcher': case 'torpedo': launcher(g, f === 'torpedo'); break;
       default: projector(g, f === 'plasma');

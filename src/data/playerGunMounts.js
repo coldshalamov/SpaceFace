@@ -9,8 +9,11 @@ const GUN_TIPS = {
   ship_wasp: [[0.708, 0.044, -0.301], [0.708, 0.044, 0.301]],
   ship_drifter: [null, [-0.806, 0.138, 0]],
   ship_hornet: [null, null, [0.16, 0.161, 0]],
-  ship_ranger: [[0.814, 0.075, -0.07], [0.814, 0.075, 0.07], [0.038, 0.232, 0]],
-  ship_atlas: [null, [-0.813, 0.144, 0]],
+  // The dorsal magazine rides on the radar mast, above the dish rim.
+  ship_ranger: [[0.814, 0.075, -0.07], [0.814, 0.075, 0.07], [0.038, 0.301, 0]],
+  // The export marks the receiver inside the bridge. The fitted barrel
+  // clears the window and ends just ahead of the armored bow.
+  ship_atlas: [[0.89, 0.168, 0], [-0.813, 0.144, 0]],
   ship_bastion: [null, [0.738, 0.164, -0.125], [0.09, 0.128, -0.34], [0.09, 0.128, 0.34]],
   ship_warden: [null, [0.747, 0.177, -0.118], [0.135, 0.18, -0.298], [0.135, 0.18, 0.298]],
   ship_colossus: [null, [0.831, 0.129, -0.226], [0.831, 0.129, 0.226],

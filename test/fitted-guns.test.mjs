@@ -72,6 +72,49 @@ test('a refit changes real metal, retains sparse wings, and reuses one matching 
   assert.deepEqual(modelTruthShotOrigin(entity, { slotIndex: 0 }), modelTruthSocketWorld(entity, 'SOCKET_Weapon_Front'));
 });
 
+test('a lone Shiv battery caps the other probe without adding a muzzle or charging it', t => {
+  const gun = 'wpn_concussion_cannon_s';
+  const { root, entity, refit, pose } = fit(t, 'ship_wasp', [gun]);
+  const metal = () => root.getObjectByName('FittedGun_Hardware').geometry;
+  const glass = () => root.getObjectByName('FittedGun_Lenses').geometry;
+  const single = metal(), contacts = glass();
+  assert.ok(single.boundingBox.min.z < -0.29 && single.boundingBox.max.z > 0.29);
+  assert.ok(contacts.boundingBox.max.z < 0);
+  assert.equal(pose(entity.id, fittedGunSocketName(1)), null);
+  refit([null, gun]);
+  assert.ok(glass().boundingBox.min.z > 0);
+  assert.equal(pose(entity.id, fittedGunSocketName(0)), null);
+  refit([gun, gun]);
+  assert.ok(metal().index.count < 2 * single.index.count, 'second battery displaces the fairing');
+  assert.equal(glass().index.count, 2 * contacts.index.count);
+  assert.equal(root.getObjectByName('FittedGuns').children.filter(o => o.isMesh).length, 2);
+});
+
+test('Atlas bow fire clears the bridge and tracks the physical barrel through refits', t => {
+  const { root, entity, refit, pose } = fit(t, 'ship_atlas', ['wpn_concussion_cannon_m']);
+  for (const id of ['wpn_concussion_cannon_m', 'wpn_pulse_laser_s']) {
+    refit([id]);
+    const p = modelTruthShotOrigin(entity, entity.data.weapons[0]);
+    const actual = pose(entity.id, fittedGunSocketName(0));
+    const world = root.localToWorld(new THREE.Vector3(0.89, 0.168, 0).multiplyScalar(entity.radius));
+    assert.ok(world.distanceTo(p) < 1e-5);
+    assert.ok(world.distanceTo(actual) < 1e-5);
+    const shell = root.getObjectByName('FittedGun_Hardware').geometry;
+    assert.ok(Math.abs(shell.boundingBox.max.x - 0.89) < 1e-5);
+  }
+});
+
+test('Ranger keeps its dorsal fire line while the barrel clears the radar dish', t => {
+  const { root, entity, pose } = fit(t, 'ship_ranger', [null, null, 'wpn_flak_turret_s']);
+  const tip = root.localToWorld(new THREE.Vector3(0.038, 0.301, 0).multiplyScalar(entity.radius));
+  assert.ok(tip.distanceTo(modelTruthShotOrigin(entity, entity.data.weapons[0])) < 1e-5);
+  assert.ok(tip.distanceTo(pose(entity.id, fittedGunSocketName(2))) < 1e-5);
+  const metal = root.getObjectByName('FittedGun_Hardware').geometry.attributes.position;
+  for (let i = 0; i < metal.count; i++) {
+    if (metal.getX(i) > -0.075) assert.ok(metal.getY(i) > 0.265, 'forebarrel above dish rim');
+  }
+});
+
 test('the catalogue reads the selected fit, with intrinsic Saucer emitters left in the native ring', t => {
   const { root, refit } = fit(t, 'ship_saucer', []);
   assert.equal(root.getObjectByName('FittedGuns'), undefined);
