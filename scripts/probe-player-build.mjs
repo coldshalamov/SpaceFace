@@ -792,7 +792,23 @@ async function captureCadence(door, wait, frameLedgerEvidence = null) {
   if (matureSwarmCadence && !cadenceArmed) return;
   const opaqueBefore = flightCadence ? await readOpaqueSortSample() : null;
   try {
-    await page.waitForTimeout(wait);
+    if (flightFire && door === 'SWARM') {
+      // Clearing the first wave deals a hand and stops simulation. Exercise
+      // the real pick key while the timing window continues to run. Include
+      // the deal and its animation in the cost of these twenty seconds.
+      const card = page.locator('button.pc__card[data-index="0"]:not([data-chosen]):visible').first();
+      const end = performance.now() + wait;
+      let picks = 0;
+      while (performance.now() < end) {
+        if (await card.isVisible()) {
+          await page.keyboard.press('1');
+          picks++;
+        }
+        const left = end - performance.now();
+        if (left > 0) await page.waitForTimeout(Math.min(220, left));
+      }
+      if (picks) trace('SWARM chose the first card during live fire ' + picks + ' time(s)');
+    } else await page.waitForTimeout(wait);
   } finally {
     const opaqueAfter = flightCadence ? await readOpaqueSortSample() : null;
     if (cadenceArmed) {
@@ -935,7 +951,9 @@ async function openPauseInFlight(door) {
     if (pick === 8) throw new Error('Swarm hand still open after eight picks');
     if (!pick && routeOnly && door === 'SWARM') await captureScreen('03b-swarm-hand.png');
     const card = await offer.elementHandle({ timeout: timeout() });
-    await card.click({ timeout: timeout() });
+    // The deal may replace the node while Playwright waits for click
+    // stability. Route the key to the live hand and observe this one retire.
+    if (await card.isVisible() && !await card.getAttribute('data-chosen')) await page.keyboard.press('1');
     await card.waitForElementState('hidden', { timeout: timeout() });
   }
   return { escPresses, promptDismissed };
