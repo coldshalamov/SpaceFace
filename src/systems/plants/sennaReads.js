@@ -13,7 +13,7 @@
 // - Session-only memory of completed readings decides when she reads yours; leaving
 //   mid-reading marks her past it for the rest of the session.
 
-import * as lifecycle from '../plantLifecycle.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -49,35 +49,25 @@ export function lampCountTonight(completedSittings, base = SENNA_TUNING.lampBase
   return base + Math.max(0, Math.min(maxExtra, completedSittings));
 }
 
-export const sennaReadsPlant = {
-  modes: ['flight'],
+export const sennaReadsPlant = sectorScene(SENNA_TUNING, {
   name: 'plants120',
 
-  init(ctx) {
-    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
+  propRole: 'lamp',
+  start(on) {
     this._ownedIds = new Set();
     this._completedSittings = 0;   // nights you sat out to the end, this session
     this._readYours = false;       // she reads yours once per session
     this._pastIt = false;          // you left mid-reading once — she is past it
     this._reading = null;          // { key, startedAt, seenWhole }
     this._announcedPast = null;    // night key she was announced past for
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = lifecycle.listen(this);
     on('sector:exit', () => this._onSectorExit());
     // game:newGame: the lamp ledger is only ever cleared in destroy, so `have = size`
     // would count wiped lamps and _hangLamps would spawn none or fewer forever; the arc
     // fields carry the prior run's session. Removals no-op — entities are already gone.
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== SENNA_TUNING.sectorId) return;
-    this._accum += dt;
-    if (this._accum < 1) return;   // 1 Hz
-    this._accum = 0;
+  turn(dt, s) {
+    if (!sceneDue(this, dt, 1)) return;
     const station = this._station();
     const player = s.entities && s.entities.get(s.playerId);
     if (!station || !player || !player.pos) return;
@@ -118,19 +108,10 @@ export const sennaReadsPlant = {
     }
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+  _cleanup() {
     this._despawnOwned();
     this._reading = null;
-     this.state = null;
-    this.bus = null;
   },
-
-  // ---- internals ----
 
   _station() {
     return plantStationById(this.state, SENNA_TUNING.stationId, true);
@@ -202,19 +183,6 @@ export const sennaReadsPlant = {
     return Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : 0;
   },
 
-  _spawn(spec) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const data = spec.data || {};
-    spec.data = {
-      ...data,
-      plants: { ...(data.plants || {}), [SENNA_TUNING.plId]: { role: 'lamp' } },
-    };
-    const ent = spawnEntity(spec);
-    if (ent && ent.id != null) this._ownedIds.add(ent.id);
-    return ent || null;
-  },
-
   _say(id, text, ttl) {
     if (!this.bus) return;
     this.bus.emit('comms:popup', { id, sender: 'DUSTWIFE SENNA', category: 'traffic', text, ttl, persist: false });
@@ -230,7 +198,7 @@ export const sennaReadsPlant = {
     for (const id of this._ownedIds) removePlantProp(this, id, SENNA_TUNING.plId);
     this._ownedIds = new Set();
   },
-};
+});
 
 function hashSeed(state, salt, i) {
   return hash32(state && state.meta && state.meta.seed, salt, i, SENNA_TUNING.sectorId);

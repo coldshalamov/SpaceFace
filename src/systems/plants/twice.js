@@ -16,7 +16,7 @@
 // - Anchors sector_nyx_march / poi_nyx_dark_lantern with station_nyx_march as fallback;
 //   Lark and the answerer are this module's own spawned props.
 
-import * as encounter from '../plantSupport.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -60,35 +60,25 @@ export function answererPos(anchorPos, seed, sectorId, distWu = TWICE_TUNING.far
   };
 }
 
-export const twicePlant = {
-  modes: ['flight'],
+export const twicePlant = sectorScene(TWICE_TUNING, {
   name: 'plants142',
 
-  init(ctx) {
-    encounter.beginEncounter(this, ctx, { nullableBus: true });
+  propRole: 'lark',
+  start(on) {
     this._ownedIds = new Set();
     this._larkId = null;
     this._answererId = null;
     this._shotTimes = [];
     this._lastAttempt = 0;
     this._answers = new Map();   // attemptKey -> far point (bounded)
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = encounter.listen(this);
     on('combat:fire', (p) => this._onShot(p));
     on('sector:exit', () => this._cleanup());
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== TWICE_TUNING.sectorId) return;
+  turn(dt, s) {
     const anchor = this._poi() || this._station();
     if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
-    this._accum += dt;
-    if (this._accum < 0.5) return;   // 2 Hz — Lark's pace
-    this._accum = 0;
+    if (!sceneDue(this, dt, 0.5)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._ensureLark(anchor, now);
     const lark = this._larkId != null ? s.entities.get(this._larkId) : null;
@@ -115,10 +105,6 @@ export const twicePlant = {
       }
     }
   },
-
-  destroy: encounter.destroyAfterCleanup,
-
-  // ---- internals ----
 
   _poi() {
     const s = this.state;
@@ -268,19 +254,6 @@ export const twicePlant = {
     return ent || null;
   },
 
-  _spawn(spec) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const data = spec.data || {};
-    spec.data = {
-      ...data,
-      plants: { ...(data.plants || {}), [TWICE_TUNING.plId]: { role: 'lark' } },
-    };
-    const ent = spawnEntity(spec);
-    if (ent && ent.id != null) this._ownedIds.add(ent.id);
-    return ent || null;
-  },
-
   _cleanup() {
     for (const id of this._ownedIds) removePlantProp(this, id, TWICE_TUNING.plId);
     this._ownedIds = new Set();
@@ -289,4 +262,4 @@ export const twicePlant = {
     this._shotTimes = [];
     this._answers = new Map();
   },
-};
+});

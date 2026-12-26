@@ -11,7 +11,7 @@
 // - Reads the player's hold manifest (state.player.cargo.items) read-only; writes nothing
 //   to the cargo owner.
 
-import * as lifecycle from '../plantLifecycle.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { plantStationById } from '../plantEntityViews.js';
 
 export const PLANTS_MAGPIE_EVENT = 'plants:magpieReads';
@@ -54,29 +54,19 @@ export function magpieLineFor(row) {
   return `${row.label} — ${row.qty}.`;
 }
 
-export const magpieReadsPlant = {
-  modes: ['flight'],
+export const magpieReadsPlant = sectorScene(MAGPIE_TUNING, {
   name: 'plants117',
 
-  init(ctx) {
-    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
+  start(on) {
     this._ownedIds = new Set();
     this._armed = true;          // one read per approach; re-armed by leaving the sector
     this._passTimes = new Map(); // approachKey -> simTime (bounded)
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = lifecycle.listen(this);
     on('sector:exit', () => { this._armed = true; this._passTimes = new Map(); });
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus || !this._armed) return;
-    if ((s.world && s.world.currentSectorId) !== MAGPIE_TUNING.sectorId) return;
-    this._accum += dt;
-    if (this._accum < 1) return;   // 1 Hz — the Seam is crossed at walking pace
-    this._accum = 0;
+  turn(dt, s) {
+    if (!this._armed) return;
+    if (!sceneDue(this, dt, 1)) return;
     const player = s.entities && s.entities.get(s.playerId);
     const station = this._station();
     if (!player || !player.pos || !station) return;
@@ -96,20 +86,11 @@ export const magpieReadsPlant = {
     this._readHold(now, distWu);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+  _cleanup() {
     this._despawnOwned();
     this._passTimes = new Map();
     this._armed = true;
-     this.state = null;
-    this.bus = null;
   },
-
-  // ---- internals ----
 
   _station() {
     return plantStationById(this.state, MAGPIE_TUNING.stationId, true);
@@ -145,4 +126,4 @@ export const magpieReadsPlant = {
     for (const id of this._ownedIds) removeEntity(id);
     this._ownedIds = new Set();
   },
-};
+});

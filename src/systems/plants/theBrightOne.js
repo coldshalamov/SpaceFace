@@ -17,7 +17,7 @@
 // - Anchors sector_pallas_drift / station_drift — read from live entities; never edits
 //   src/data.
 
-import * as encounter from '../plantSupport.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -55,12 +55,10 @@ export function isBrightRun(shotTimes, now, windowS = BRIGHT_ONE_TUNING.shotWind
   return shotTimes.filter((t) => now - t <= windowS).length >= need;
 }
 
-export const theBrightOnePlant = {
-  modes: ['flight'],
+export const theBrightOnePlant = sectorScene(BRIGHT_ONE_TUNING, {
   name: 'plants166',
 
-  init(ctx) {
-    encounter.beginEncounter(this, ctx, { nullableBus: true });
+  start(on) {
     this._ownedIds = new Set();
     this._towId = null;
     this._strangerId = null;
@@ -72,24 +70,15 @@ export const theBrightOnePlant = {
     this._flashedOnce = false;
     this._nodUntil = 0;
     this._receipts = new Map();   // towDay -> 'flashed' | 'bright' (bounded)
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = encounter.listen(this);
     on('combat:fire', (p) => this._onShot(p));
     on('dock:range', (p) => this._onDockRange(p));
     on('sector:exit', () => this._cleanup());
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== BRIGHT_ONE_TUNING.sectorId) return;
+  turn(dt, s) {
     const station = this._station();
     if (!station) return;
-    this._accum += dt;
-    if (this._accum < 0.5) return;   // 2 Hz
-    this._accum = 0;
+    if (!sceneDue(this, dt, 0.5)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const passing = towPassing(now);
     const towDay = Math.floor(now / BRIGHT_ONE_TUNING.towPeriodS);
@@ -99,10 +88,6 @@ export const theBrightOnePlant = {
     if (!passing && this._wasPassing) this._endPass(towDay, now);
     this._wasPassing = passing;
   },
-
-  destroy: encounter.destroyAfterCleanup,
-
-  // ---- internals ----
 
   _station() {
     return plantStationById(this.state, BRIGHT_ONE_TUNING.stationId, true);
@@ -335,4 +320,4 @@ export const theBrightOnePlant = {
     this._nodUntil = 0;
   },
 
-};
+});

@@ -13,7 +13,7 @@
 // - Pods aboard are read from this module's own record of survivorPod:boarded receipts
 //   (cleared on sector:exit) — no writes to the pod owner's state.
 
-import * as lifecycle from '../plantLifecycle.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -69,33 +69,23 @@ export function pipsWord(n) {
   return words[n] || String(n);
 }
 
-export const pipsCountsPlant = {
-  modes: ['flight'],
+export const pipsCountsPlant = sectorScene(PIPS_TUNING, {
   name: 'plants118',
 
-  init(ctx) {
-    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
+  propRole: 'buoy',
+  start(on) {
     this._ownedIds = new Set();
     this._podsAboard = 0;        // survivor pods in your custody this visit
     this._lastSide = 0;
     this._passTimes = new Map(); // passKey -> simTime (bounded)
-    this._accum = 0;
     this._propsBuilt = false;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = lifecycle.listen(this);
     on('survivorPod:boarded', () => { this._podsAboard += 1; });
     on('sector:exit', () => { this._podsAboard = 0; this._lastSide = 0; this._despawnOwned(); this._propsBuilt = false; });
     on('save:loaded', () => { this._despawnOwned(); this._passTimes = new Map(); this._podsAboard = 0; });
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== PIPS_TUNING.sectorId) return;
-    this._accum += dt;
-    if (this._accum < 1) return;   // 1 Hz — pacing pace
-    this._accum = 0;
+  turn(dt, s) {
+    if (!sceneDue(this, dt, 1)) return;
     const player = s.entities && s.entities.get(s.playerId);
     const station = this._station();
     if (!player || !player.pos || !station) return;
@@ -118,20 +108,11 @@ export const pipsCountsPlant = {
     }
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+  _cleanup() {
     this._despawnOwned();
     this._passTimes = new Map();
     this._podsAboard = 0;
-     this.state = null;
-    this.bus = null;
   },
-
-  // ---- internals ----
 
   _station() {
     return plantStationById(this.state, PIPS_TUNING.stationId, true);
@@ -205,19 +186,6 @@ export const pipsCountsPlant = {
     this.bus.emit(PLANTS_PIPS_EVENT, { kind: 'passed', count, word, distWu, podsAboard: this._podsAboard, t: now });
   },
 
-  _spawn(spec) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const data = spec.data || {};
-    spec.data = {
-      ...data,
-      plants: { ...(data.plants || {}), [PIPS_TUNING.plId]: { role: 'buoy' } },
-    };
-    const ent = spawnEntity(spec);
-    if (ent && ent.id != null) this._ownedIds.add(ent.id);
-    return ent || null;
-  },
-
   _say(id, text, ttl) {
     if (!this.bus) return;
     this.bus.emit('comms:popup', { id, sender: 'PIP', category: 'traffic', text, ttl, persist: false });
@@ -235,4 +203,4 @@ export const pipsCountsPlant = {
     this._pipsId = null;
     this._propsBuilt = false;
   },
-};
+});

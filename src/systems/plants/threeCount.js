@@ -13,7 +13,7 @@
 //   station_eris_margin as fallback; props spawned by this module only (never edits
 //   src/data).
 
-import * as encounter from '../plantSupport.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -60,12 +60,11 @@ export function crossesLine(prev, pos, a, b) {
   return s >= 0 && s <= 1;
 }
 
-export const threeCountPlant = {
-  modes: ['flight'],
+export const threeCountPlant = sectorScene(THREE_COUNT_TUNING, {
   name: 'plants141',
 
-  init(ctx) {
-    encounter.beginEncounter(this, ctx, { nullableBus: true });
+  propRole: 'rock',
+  start(on) {
     this._ownedIds = new Set();
     this._sabineId = null;
     this._markId = null;
@@ -75,23 +74,14 @@ export const threeCountPlant = {
     this._counterUntil = 0;
     this._beamKeys = new Map();   // beamKey -> true (bounded)
     this._crossCooldown = 0;
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = encounter.listen(this);
     on('sector:exit', () => this._cleanup());
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== THREE_COUNT_TUNING.sectorId) return;
+  turn(dt, s) {
     const anchor = this._poi() || this._station();
     if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     this._ensureProps(anchor);
-    this._accum += dt;
-    if (this._accum < 0.5) return;   // 2 Hz — the beam is slow
-    this._accum = 0;
+    if (!sceneDue(this, dt, 0.5)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const player = s.entities && s.entities.get(s.playerId);
     if (!player || !player.pos) return;
@@ -146,10 +136,6 @@ export const threeCountPlant = {
       this._saidOne = false;
     }
   },
-
-  destroy: encounter.destroyAfterCleanup,
-
-  // ---- internals ----
 
   _poi() {
     const s = this.state;
@@ -222,19 +208,6 @@ export const threeCountPlant = {
       && mark.data?.storyPropKind === 'sabine_mark') mark.data.swarmFloorPad = { label };
   },
 
-  _spawn(spec) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const data = spec.data || {};
-    spec.data = {
-      ...data,
-      plants: { ...(data.plants || {}), [THREE_COUNT_TUNING.plId]: { role: 'rock' } },
-    };
-    const ent = spawnEntity(spec);
-    if (ent && ent.id != null) this._ownedIds.add(ent.id);
-    return ent || null;
-  },
-
   _say(id, text, ttl) {
     if (!this.bus) return;
     this.bus.emit('comms:popup', { id, sender: 'SABINE', category: 'traffic', text, ttl, persist: false });
@@ -255,4 +228,4 @@ export const threeCountPlant = {
     this._counterUntil = 0;
     this._beamKeys = new Map();
   },
-};
+});

@@ -109,9 +109,9 @@ export function createPl104Inventory() {
     update(dt, state) {
       const s = state || this.state;
       if (!s || s.mode !== 'flight') return;
-      const now = this._now();
       const t = INVENTORY_TUNING;
       if (s.world?.currentSectorId !== t.sectorId) return;
+      const now = this._now();
       // Keep the gap standing in its sector.
       if (this._gapId == null && typeof this.helpers?.spawnEntity === 'function') {
         const ent = this.helpers.spawnEntity(gapMarkerSpec(s.world.currentSectorId, t));

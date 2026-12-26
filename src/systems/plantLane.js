@@ -4,7 +4,7 @@
 import { distXZDefaulted } from '../core/math.js';
 import { occupantLifeOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { beginEncounter, kept, listenIfPresent, unsubscribe, unsubscribeSafely } from './plantSupport.js';
+import { beginEncounter, destroyAfterCleanup, kept, listenIfPresent, unsubscribe, unsubscribeSafely } from './plantSupport.js';
 
 export function laneSite(sectorId, x, z, activationRadiusWu) {
   const anchor = Object.freeze(sectorLocalToGlobalForSector({ x, z }, sectorId));
@@ -145,4 +145,42 @@ export function roadsideJob({ name, site, settled, reset, bind, close, spawn, st
       spawn.call(this, now);
     },
   };
+}
+
+// A station scene only advances in its home sector. Publish that same guard
+// to the host so off-sector turns never enter the scheduled bucket. Listeners
+// stay bound, including those that clear props and memories on departure.
+export function sectorScene({ sectorId, plId }, { propRole, start, turn, ...scene }) {
+  if (propRole) scene._spawn = function spawnProp(spec) {
+    const spawn = this.helpers?.spawnEntity;
+    if (typeof spawn !== 'function') return null;
+    const data = spec.data || {};
+    spec.data = { ...data, plants: { ...data.plants, [plId]: { role: propRole } } };
+    const body = spawn(spec);
+    if (body?.id != null) this._ownedIds.add(body.id);
+    return body || null;
+  };
+  return {
+    ...scene, modes: ['flight'], sectors: Object.freeze([sectorId]),
+    init(ctx) {
+      beginEncounter(this, ctx, { nullableBus: true });
+      this._accum = 0;
+      start.call(this, listenIfPresent(this));
+    },
+    destroy: destroyAfterCleanup,
+    update(dt) {
+      const state = this.state;
+      if (!state || !this.bus || (state.mode && state.mode !== 'flight')) return;
+      if (state.world?.currentSectorId === sectorId) turn.call(this, dt, state);
+    },
+  };
+}
+
+// Some clocks start only while their anchor exists. Check at the scene's own
+// point of use and retain its original reset-to-zero cadence.
+export function sceneDue(scene, dt, period) {
+  scene._accum += dt;
+  if (scene._accum < period) return false;
+  scene._accum = 0;
+  return true;
 }

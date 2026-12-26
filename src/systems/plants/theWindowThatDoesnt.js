@@ -13,7 +13,7 @@
 //   the row is lit, the dark window holds your lamplight for a few seconds via the lamp
 //   flash seam, then goes back — it has never lit, any run.
 
-import * as lifecycle from '../plantLifecycle.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -53,34 +53,24 @@ export function litOrder(windows, darkIdx) {
   return order;
 }
 
-export const theWindowThatDoesntPlant = {
-  modes: ['flight'],
+export const theWindowThatDoesntPlant = sectorScene(DARK_WINDOW_TUNING, {
   name: 'plants170',
 
-  init(ctx) {
-    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
+  propRole: 'window',
+  start(on) {
     this._ownedIds = new Set();
     this._windowIds = [];
     this._litCount = 0;
     this._lastRelief = -1;
     this._lookDone = false;
     this._lookLitUntil = 0;
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = lifecycle.listen(this);
     on('sector:exit', () => { this._lookDone = false; this._lookLitUntil = 0; });
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== DARK_WINDOW_TUNING.sectorId) return;
+  turn(dt, s) {
     const anchor = this._poi() || this._station();
     if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
-    this._accum += dt;
-    if (this._accum < 1) return;   // 1 Hz — relief runs are slow
-    this._accum = 0;
+    if (!sceneDue(this, dt, 1)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._ensureRow(anchor);
     const player = s.entities && s.entities.get(s.playerId);
@@ -128,18 +118,9 @@ export const theWindowThatDoesntPlant = {
     }
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+  _cleanup() {
     this._despawnOwned();
-     this.state = null;
-    this.bus = null;
   },
-
-  // ---- internals ----
 
   _poi() {
     const s = this.state;
@@ -202,19 +183,6 @@ export const theWindowThatDoesntPlant = {
     this.bus.emit(PLANTS_DARK_WINDOW_EVENT, { kind: 'reliefLit', count: this._litCount, windowIdx: idx, t: now });
   },
 
-  _spawn(spec) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const data = spec.data || {};
-    spec.data = {
-      ...data,
-      plants: { ...(data.plants || {}), [DARK_WINDOW_TUNING.plId]: { role: 'window' } },
-    };
-    const ent = spawnEntity(spec);
-    if (ent && ent.id != null) this._ownedIds.add(ent.id);
-    return ent || null;
-  },
-
   _say(id, text, ttl) {
     if (!this.bus) return;
     this.bus.emit('comms:popup', { id, sender: 'THE SCAR', category: 'traffic', text, ttl, persist: false });
@@ -233,4 +201,4 @@ export const theWindowThatDoesntPlant = {
     this._litCount = 0;
     this._lastRelief = -1;
   },
-};
+});

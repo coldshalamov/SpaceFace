@@ -15,7 +15,7 @@
 // - The hold is player-visible: each marked cutter carries a 'HOLDING' swarmFloorPad for
 //   the minute, swept when the hold expires (the pl259/pl267 chalk expiry discipline).
 
-import * as encounter from '../plantSupport.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
 import { plantPoiById, plantOwnsBody, plantStationById } from '../plantEntityViews.js';
@@ -35,7 +35,6 @@ export const RED_MINUTE_TUNING = Object.freeze({
   memoryCap: 16,           // cutters marked per minute
 });
 
-
 /** Pure: is `simTime` inside the red minute for a seeded phase? */
 export function redMinuteWindow(simTime, phase, periodS = RED_MINUTE_TUNING.periodS, minuteS = RED_MINUTE_TUNING.minuteS) {
   const t = Number.isFinite(simTime) ? simTime : 0;
@@ -54,34 +53,23 @@ export function isCutter(e, playerId) {
   return !!e && e.alive !== false && e.type === 'ship' && e.id !== playerId;
 }
 
-export const redMinutePlant = {
-  modes: ['flight'],
+export const redMinutePlant = sectorScene(RED_MINUTE_TUNING, {
   name: 'plants119',
 
-  init(ctx) {
-    encounter.beginEncounter(this, ctx, { nullableBus: true });
+  start(on) {
     this._ownedIds = new Set();
     this._heldPads = new Map();   // cutter id -> holdUntil (bounded by memoryCap)
     this._flareId = null;
     this._wasWindow = false;
     this._violationKey = null;
     this._playerSeenWhole = true;
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = encounter.listen(this);
     on('pickup:collected', (p) => this._onWorked(p));
     on('salvage:placed', (p) => this._onWorked(p));
     on('sector:exit', () => this._cleanup());
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== RED_MINUTE_TUNING.sectorId) return;
-    this._accum += dt;
-    if (this._accum < 1) return;   // 1 Hz
-    this._accum = 0;
+  turn(dt, s) {
+    if (!sceneDue(this, dt, 1)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._sweepExpiredHolds(now);
     const anchor = this._poi() || this._station();
@@ -117,10 +105,6 @@ export const redMinutePlant = {
     }
     this._wasWindow = inWindow;
   },
-
-  destroy: encounter.destroyAfterCleanup,
-
-  // ---- internals ----
 
   _poi() {
     const s = this.state;
@@ -268,4 +252,4 @@ export const redMinutePlant = {
     this._violationKey = null;
     this._playerSeenWhole = true;
   },
-};
+});

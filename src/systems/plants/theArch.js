@@ -13,7 +13,7 @@
 // - The inhale's squeeze is a real queued impulse (queuePhysicsImpulse), small and
 //   sideways — the growth makes room the hard way.
 
-import * as encounter from '../plantSupport.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
@@ -67,12 +67,11 @@ export function crossesSegment(prev, pos, a, b) {
   return s >= 0 && s <= 1;
 }
 
-export const theArchPlant = {
-  modes: ['flight'],
+export const theArchPlant = sectorScene(ARCH_TUNING, {
   name: 'plants167',
 
-  init(ctx) {
-    encounter.beginEncounter(this, ctx, { nullableBus: true });
+  propRole: 'arch',
+  start(on) {
     this._ownedIds = new Set();
     this._portId = null;
     this._starId = null;
@@ -80,23 +79,14 @@ export const theArchPlant = {
     this._wasExhale = true;
     this._lastCross = 0;
     this._armed = true;
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = encounter.listen(this);
     on('sector:exit', () => this._cleanup());
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== ARCH_TUNING.sectorId) return;
+  turn(dt, s) {
     const anchor = this._poi() || this._station();
     if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     this._ensureProps(anchor);
-    this._accum += dt;
-    if (this._accum < 0.5) return;   // 2 Hz — a slow breath, a fast thread
-    this._accum = 0;
+    if (!sceneDue(this, dt, 0.5)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const player = s.entities && s.entities.get(s.playerId);
     if (!player || !player.pos) return;
@@ -142,10 +132,6 @@ export const theArchPlant = {
       }
     }
   },
-
-  destroy: encounter.destroyAfterCleanup,
-
-  // ---- internals ----
 
   _poi() {
     const s = this.state;
@@ -198,19 +184,6 @@ export const theArchPlant = {
     this._starId = star ? star.id : null;
   },
 
-  _spawn(spec) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const data = spec.data || {};
-    spec.data = {
-      ...data,
-      plants: { ...(data.plants || {}), [ARCH_TUNING.plId]: { role: 'arch' } },
-    };
-    const ent = spawnEntity(spec);
-    if (ent && ent.id != null) this._ownedIds.add(ent.id);
-    return ent || null;
-  },
-
   _say(id, text, ttl) {
     if (!this.bus) return;
     this.bus.emit('comms:popup', { id, sender: 'THE GARDEN', category: 'traffic', text, ttl, persist: false });
@@ -228,4 +201,4 @@ export const theArchPlant = {
     this._prevPos = null;
     this._armed = true;
   },
-};
+});

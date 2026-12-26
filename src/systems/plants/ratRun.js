@@ -13,7 +13,7 @@
 //   read from live entities; never edits src/data.
 // - The skiff is moved only in this module's update, on its own entity.
 
-import * as encounter from '../plantSupport.js';
+import { sectorScene, sceneDue } from '../plantLane.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -58,12 +58,11 @@ export function aheadOfNose(skiffPos, skiffVel, playerPos, aheadWu = RAT_RUN_TUN
   return (dx * skiffVel.x + dz * skiffVel.z) / (d * vlen) > 0.6;
 }
 
-export const ratRunPlant = {
-  modes: ['flight'],
+export const ratRunPlant = sectorScene(RAT_RUN_TUNING, {
   name: 'plants165',
 
-  init(ctx) {
-    encounter.beginEncounter(this, ctx, { nullableBus: true });
+  propRole: 'run',
+  start(on) {
     this._ownedIds = new Set();
     this._skiffId = null;
     this._plateIds = [];
@@ -76,22 +75,13 @@ export const ratRunPlant = {
     this._running = false;
     this._runT = 0;
     this._dayReceipts = new Map();   // dayIndex -> 'parts' | 'cut' (bounded)
-    this._accum = 0;
-    if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = encounter.listen(this);
     on('sector:exit', () => this._cleanup());
   },
 
-  update(dt) {
-    const s = this.state;
-    if (s && s.mode && s.mode !== 'flight') return;
-    if (!s || !this.bus) return;
-    if ((s.world && s.world.currentSectorId) !== RAT_RUN_TUNING.sectorId) return;
+  turn(dt, s) {
     const station = this._station();
     if (!station) return;
-    this._accum += dt;
-    if (this._accum < 0.5) return;   // 2 Hz — flat out, but the street is small
-    this._accum = 0;
+    if (!sceneDue(this, dt, 0.5)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     const dayIndex = Math.floor(now / RAT_RUN_TUNING.runPeriodS);
     const dayT = ((now % RAT_RUN_TUNING.runPeriodS) + RAT_RUN_TUNING.runPeriodS) % RAT_RUN_TUNING.runPeriodS;
@@ -136,10 +126,6 @@ export const ratRunPlant = {
     if (this._runT > RAT_RUN_TUNING.runWindowS) this._endRun(false, now);
     if (dayT > RAT_RUN_TUNING.runWindowS && !this._running) this._lastDay = dayIndex;
   },
-
-  destroy: encounter.destroyAfterCleanup,
-
-  // ---- internals ----
 
   _station() {
     return plantStationById(this.state, RAT_RUN_TUNING.stationId, true);
@@ -266,19 +252,6 @@ export const ratRunPlant = {
     return Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : 0;
   },
 
-  _spawn(spec) {
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
-    const data = spec.data || {};
-    spec.data = {
-      ...data,
-      plants: { ...(data.plants || {}), [RAT_RUN_TUNING.plId]: { role: 'run' } },
-    };
-    const ent = spawnEntity(spec);
-    if (ent && ent.id != null) this._ownedIds.add(ent.id);
-    return ent || null;
-  },
-
   _say(id, text, ttl) {
     if (!this.bus) return;
     this.bus.emit('comms:popup', { id, sender: 'RIB STREET', category: 'traffic', text, ttl, persist: false });
@@ -302,4 +275,4 @@ export const ratRunPlant = {
     this._cornersHit = new Set();
   },
 
-};
+});
