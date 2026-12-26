@@ -125,20 +125,68 @@ test('pack and squad controls flush once in id order and honor a mid-flush hando
   assert.equal(ports.inspect().lastDropReason, 'crew_response_owned');
 });
 
-test('the flush stages one ordered request per life without the old scratch array', () => {
+test('a mid-flush cancellation and a recycled id affect the remaining controls', () => {
+  const { state, wasp } = world();
+  const helpers = {}, ports = Object.create(aiPorts);
+  ports.init({ state, bus: createBus(), helpers });
+  const api = helpers.aiManeuver;
+  const request = entityId => api.request({ version: AI_CONTRACT_VERSION, entityId });
+  const spawn = (id, occupantGeneration = 1) => {
+    const e = { ...wasp, id, occupantGeneration, data: { ai: { activity: { kind: 'transit' } } } };
+    state.entities.set(id, e);
+    return e;
+  };
+  const first = spawn(4), cancelled = spawn(5), outgoing = spawn(6);
+  const lease = api.claimActivity(cancelled, cancelled.data.ai.activity);
+  assert.ok(lease);
+  const seen = [];
+  let replacement;
+  ports._writeActivityManeuver = entity => {
+    seen.push(entity);
+    if (entity === first) {
+      assert.ok(api.cancelActivity(lease));
+      replacement = spawn(outgoing.id, 2);
+      assert.ok(request(replacement.id));
+    }
+    return true;
+  };
+  for (const e of [outgoing, first, cancelled]) assert.ok(request(e.id));
+  ports.update(1 / 60, state);
+  assert.deepEqual(seen, [first, replacement]);
+  assert.equal(ports.inspect().pendingManeuvers, 0);
+});
+
+test('a callback reissuing its own control cannot extend the turn', () => {
+  const { state, wasp } = world();
+  const helpers = {}, ports = Object.create(aiPorts);
+  ports.init({ state, bus: createBus(), helpers });
+  const request = () => helpers.aiManeuver.request({ version: AI_CONTRACT_VERSION, entityId: wasp.id });
+  let written = 0;
+  ports._writeActivityManeuver = () => {
+    if (++written === 1) assert.ok(request());
+    return true;
+  };
+  assert.ok(request());
+  ports.update(1 / 60, state);
+  assert.equal(written, 1);
+  assert.equal(ports.inspect().pendingManeuvers, 0);
+  ports.update(1 / 60, state);
+  assert.equal(written, 1);
+});
+
+test('already ordered pack controls drain without a second lookup per hull', () => {
   const { state, wasp, ships } = world();
   const bus = createBus();
   const helpers = {};
   const brain = new AICoreBrain({ seed: 7 });
   helpers.aiCore = brain;
-  aiPorts.init({ state, bus, helpers });
-  assert.equal(Object.hasOwn(aiPorts, '_pendingFlushScratch'), false,
-    'the allocating and sorting flush scratch is gone');
+  const ports = Object.create(aiPorts);
+  ports.init({ state, bus, helpers });
+  ports._pendingManeuvers.get = () => assert.fail('a pack row already holds the winning control');
   brain.step(state, { bus }, ships, state.tick);
   state.tick += 1;
-  aiPorts.update(1 / 60, state);
-  assert.equal(aiPorts._pendingOrder.length, 0);
-  assert.equal(aiPorts._pendingManeuvers.size, 0);
+  ports.update(1 / 60, state);
+  assert.equal(ports.inspect().pendingManeuvers, 0);
   assert.ok(consumePhysicsCommand(wasp)?.control);
   clearPhysicsAuthority(wasp);
 });
