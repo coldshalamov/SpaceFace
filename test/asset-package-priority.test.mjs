@@ -38,7 +38,7 @@ test('a retried package can promote its own queued parse after a previous visibl
     };
     const { loadAuthoredPart, disposeAuthoredAssetRuntime } = await import(${JSON.stringify(assetLoaderUrl)});
     const { scheduleGltfParse, withVisibleDecodeClass } = await import(${JSON.stringify(decodeBudgetUrl)});
-    const { beginPacedFrame } = await import(${JSON.stringify(paceUrl)});
+    const { beginPacedFrame, afterPresentStats } = await import(${JSON.stringify(paceUrl)});
     const renderer = { extensions: { has: () => false } };
     const url = 'assets/ships/release/parts/places/place_47a_rescue_capsule.glb';
     const load = (options = {}) => loadAuthoredPart(url, { renderer, slot: 'place', optional: true, ...options });
@@ -69,8 +69,13 @@ test('a retried package can promote its own queued parse after a previous visibl
       assert.deepEqual(events.splice(0), ['asset', 'peer'], 'deadline join keeps the visible creator ahead');
       await tick();
       wakeArmed = false;
+      let releaseVisible;
+      const other = withVisibleDecodeClass(() => new Promise(resolve => { releaseVisible = resolve; }));
       const retry = load();
       await waitFor(() => wakeArmed, 'retry package parse');
+      assert.equal(afterPresentStats().priority, 0, 'a different visible model cannot promote an ambient retry');
+      releaseVisible();
+      await other;
       const retryPeer = withVisibleDecodeClass(() => scheduleGltfParse(() => events.push('peer'), {}));
       const retryJoin = load({ admissionVisible: true });
       await tick();

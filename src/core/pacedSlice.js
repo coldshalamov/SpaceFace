@@ -245,7 +245,9 @@ function pickTask(now, remaining, allowOverrun) {
 
 async function runAfterPresent() {
   posted = true;
-  const stop = expectingFrame ? frameDeadline : paceNow() + PACED_FRAME_BUDGET_MS;
+  // A GPU stall can delay this callback well past the last frame. Use the
+  // same idle window as the spend ledger instead of forcing one start per stall.
+  const stop = expectingFrame && framesArriving() ? frameDeadline : paceNow() + PACED_FRAME_BUDGET_MS;
   let started = 0;
   try {
     // A fresh wait for a picture cannot requeue itself into this batch.

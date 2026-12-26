@@ -195,3 +195,17 @@ test('visible decodes get through an overdue warm backlog without starving it', 
   await Promise.all(jobs);
   assert.deepEqual(order, ['preview1', 'warm1', 'preview2', 'warm2']);
 });
+
+test('a stalled presentation callback gets one bounded idle slice, not one start per stalled frame', async t => {
+  const { spend, frame } = host(t);
+  const order = [];
+  const jobs = Array.from({ length: 8 }, (_, i) => afterPresent({ run: () => order.push(i) }));
+  beginPacedFrame();
+  spend(2300);
+  t.mock.timers.tick(0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, [0, 1, 2, 3]);
+  await frame();
+  await Promise.all(jobs);
+  assert.equal(order.length, 8);
+});
