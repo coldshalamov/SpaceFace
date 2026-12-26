@@ -1,6 +1,8 @@
-import { existsSync } from 'node:fs';
+import { launchVisualBrowser, openVisualFlight } from './lib/visualProbeFlight.mjs';
+import { withPlaywrightDeadline } from './lib/playwrightCspPolling.mjs';
 import { bindShipMeshIdentityObserver } from './lib/shipMeshIdentityDiagnostics.mjs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
 import { collectPageIssues, summarizeIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
@@ -8,26 +10,16 @@ import { finalizeVisualProbeResources } from './lib/visualProbeCleanup.mjs';
 import { acquireVisualProbeServer } from './lib/visualProbeServer.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const DEFAULT_FRAMES = 360;
-const DEFAULT_WARMUP_FRAMES = 45;
-const DEFAULT_MIN_INSPECTED_FRAMES = 300;
-// A boundary's `compiling-pipelines` span covers its authored-admission queue position, a
-// present-sliced pipeline compile and sliced residency uploads — and, for a non-urgent commit, the
-// first-flight publication hold that releases at sim-time 20 s. The authored queue admits one
-// entity per presented frame and drains ~one compile batch per present, so a ship near the tail of
-// the opening cohort can legitimately need far more than the default 360-frame window on any
-// contended host (an order of magnitude more on the KHR-less serial route, where every unit also
-// pays a synchronous gl.finish() drain). The extension below only runs while a relevant ship is
-// still unresolved, and the verdict is unchanged — still pending at the cap is a real
-// never-resolved failure, not a truncated measurement.
+// Default samples 75 fresh presentations after warmup. --endurance retains the
+// original 300+ inspected-frame requirement, 360-frame sweep and long admission drain.
+const endurance = process.argv.includes('--endurance');
+const DEFAULT_FRAMES = endurance ? 360 : 90;
+const DEFAULT_WARMUP_FRAMES = endurance ? 45 : 15;
+const DEFAULT_MIN_INSPECTED_FRAMES = endurance ? 300 : 75;
 const DEFAULT_RESOLVE_FRAME_CAP = 1800;
-// 2026-09-30: 240s expired mid-drain on software-GL runners — serial shader compilation only
-// frees one admission per presented frame, so queued ships (a Pelican observed pending at the
-// cap) never resolved before the deadline though the same composition resolves in seconds on a
-// real GPU. 360s covers the drained queue with headroom; the verdict itself is unchanged.
-const DEFAULT_RESOLVE_MS = 360_000;
+const DEFAULT_RESOLVE_MS = endurance ? 360_000 : 90_000;
 const DEFAULT_PENDING_GRACE_FRAMES = 120;
-const RESOLVE_EXTENSION_TICK_MS = 250;
+const SAMPLE_MS = readIntArg('--sample-ms', endurance ? 600_000 : 180_000);
 const PLAYER_LOD_SETTLE_FRAMES = 30;
 const PLAYER_READABLE_SCREEN_RADIUS_PX = 80;
 const PLAYER_MIN_VISIBLE_AUTHORED_SURFACES = 8;
@@ -62,71 +54,63 @@ const SF_BOOT_TIMEOUT_MS = readIntArg('--boot-timeout', Number(process.env.SF_VI
 const FLIGHT_START_TIMEOUT_MS = readIntArg('--flight-timeout',
   Number(process.env.SF_VISUAL_STABILITY_FLIGHT_MS) || DEFAULT_FLIGHT_START_TIMEOUT_MS);
 
-const { chromium } = await loadPlaywright();
-let server = null;
-let browser = null;
-let probeError = null;
+if (import.meta.url === pathToFileURL(resolve(process.argv[1] || '')).href) {
+  const { chromium } = await loadPlaywright();
+  let server = null;
+  let browser = null;
+  let probeError = null;
 
-try {
-  const requestedBaseUrl = process.env.SF_PROBE_URL || '';
-  server = await acquireVisualProbeServer({ explicitUrl: requestedBaseUrl, root: ROOT });
-  browser = await launchProbeBrowser();
-  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-  const pageIssues = collectPageIssues(page, { includeWarnings: true, ignoreProbeWarnings: true });
+  try {
+    const requestedBaseUrl = process.env.SF_PROBE_URL || '';
+    server = await acquireVisualProbeServer({ explicitUrl: requestedBaseUrl, root: ROOT });
+    browser = await launchVisualBrowser(chromium);
+    const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
+    const pageIssues = collectPageIssues(page, { includeWarnings: true, ignoreProbeWarnings: true });
 
-  await page.addInitScript(() => {
-    try { sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {}
-  });
-  // domcontentloaded is the whole deferred module graph — the first leg of the same boot phase
-  // SF_BOOT_TIMEOUT_MS already budgets. The implicit 30 s nav default dies there on a contended
-  // host before the boot wait can even start (the CI failure this prevents is indistinguishable
-  // from a boot hang, which is exactly what the boot budget is for).
-  await page.goto(withDebugFlight(server.baseUrl), { waitUntil: 'domcontentloaded', timeout: SF_BOOT_TIMEOUT_MS });
-  await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: SF_BOOT_TIMEOUT_MS });
-  await page.evaluate(() => {
-    window.SF.bus.emit('game:new', { name: 'Visual Stability Probe', seed: 47 });
-    window.SF.bus.emit('ui:closeAll', {});
-  });
-
-  await waitForPlayableFlight(page, FLIGHT_START_TIMEOUT_MS);
-
-  await page.waitForTimeout(750);
-  const stability = await sampleVisualStability(page, {
-    frames: FRAME_COUNT,
-    warmupFrames: WARMUP_FRAMES,
-    minInspectedFrames: DEFAULT_MIN_INSPECTED_FRAMES,
-    pendingGraceFrames: PENDING_GRACE_FRAMES,
-    resolveFrameCap: RESOLVE_FRAME_CAP,
-    resolveMs: RESOLVE_MS,
-    resolveExtensionTickMs: RESOLVE_EXTENSION_TICK_MS,
-    playerLodSettleFrames: PLAYER_LOD_SETTLE_FRAMES,
-    playerReadableScreenRadiusPx: PLAYER_READABLE_SCREEN_RADIUS_PX,
-    playerMinVisibleAuthoredSurfaces: PLAYER_MIN_VISIBLE_AUTHORED_SURFACES,
-    playerWholeShipMinVisibleAuthoredSurfaces: PLAYER_WHOLE_SHIP_MIN_VISIBLE_AUTHORED_SURFACES,
-    authoredBodyProof: AUTHORED_BODY_PROOF,
-  });
-  const errorIssues = pageIssues.errorIssues();
-  const ok = stability.failures.length === 0 && errorIssues.length === 0;
-  console.log(JSON.stringify({
-    ok,
-    baseUrl: server.baseUrl,
-    viewport: { width: WIDTH, height: HEIGHT },
-    frames: FRAME_COUNT,
-    warmupFrames: WARMUP_FRAMES,
-    resolveFrameCap: RESOLVE_FRAME_CAP,
-    resolveMs: RESOLVE_MS,
-    pendingGraceFrames: PENDING_GRACE_FRAMES,
-    stability,
-    pageErrors: summarizeIssues(errorIssues),
-  }, null, 2));
-  if (!ok) process.exitCode = 1;
-} catch (error) {
-  probeError = error;
-} finally {
-  await finalizeVisualProbeResources({ browser, server, primaryError: probeError });
+    const log = message => console.error(`[ship-stability] ${message}`);
+    await openVisualFlight(page, server.baseUrl, {
+      bootTimeout: SF_BOOT_TIMEOUT_MS, flightTimeout: FLIGHT_START_TIMEOUT_MS, log,
+    });
+    log(`sampling ${FRAME_COUNT} submitted frames (${WARMUP_FRAMES} warmup)`);
+    const stability = await withPlaywrightDeadline(SAMPLE_MS + RESOLVE_MS + 5000,
+      () => new Error('Ship stability sampling exceeded its presentation and resolution budgets'),
+      () => sampleVisualStability(page, {
+        frames: FRAME_COUNT,
+        warmupFrames: WARMUP_FRAMES,
+        minInspectedFrames: DEFAULT_MIN_INSPECTED_FRAMES,
+        pendingGraceFrames: PENDING_GRACE_FRAMES,
+        resolveFrameCap: RESOLVE_FRAME_CAP,
+        resolveMs: RESOLVE_MS,
+        sampleMs: SAMPLE_MS,
+        playerLodSettleFrames: PLAYER_LOD_SETTLE_FRAMES,
+        playerReadableScreenRadiusPx: PLAYER_READABLE_SCREEN_RADIUS_PX,
+        playerMinVisibleAuthoredSurfaces: PLAYER_MIN_VISIBLE_AUTHORED_SURFACES,
+        playerWholeShipMinVisibleAuthoredSurfaces: PLAYER_WHOLE_SHIP_MIN_VISIBLE_AUTHORED_SURFACES,
+        authoredBodyProof: AUTHORED_BODY_PROOF,
+      }));
+    const errorIssues = pageIssues.errorIssues();
+    const ok = stability.failures.length === 0 && errorIssues.length === 0;
+    console.log(JSON.stringify({
+      ok,
+      baseUrl: server.baseUrl,
+      viewport: { width: WIDTH, height: HEIGHT },
+      frames: FRAME_COUNT,
+      warmupFrames: WARMUP_FRAMES,
+      resolveFrameCap: RESOLVE_FRAME_CAP,
+      resolveMs: RESOLVE_MS,
+      pendingGraceFrames: PENDING_GRACE_FRAMES,
+      stability,
+      pageErrors: summarizeIssues(errorIssues),
+    }, null, 2));
+    if (!ok) process.exitCode = 1;
+  } catch (error) {
+    probeError = error;
+  } finally {
+    await finalizeVisualProbeResources({ browser, server, primaryError: probeError });
+  }
 }
 
-async function sampleVisualStability(page, options) {
+export async function sampleVisualStability(page, options) {
   return page.evaluate(bindShipMeshIdentityObserver(async ({
     frames,
     warmupFrames,
@@ -134,7 +118,7 @@ async function sampleVisualStability(page, options) {
     pendingGraceFrames,
     resolveFrameCap,
     resolveMs,
-    resolveExtensionTickMs,
+    sampleMs,
     playerLodSettleFrames,
     playerReadableScreenRadiusPx,
     playerMinVisibleAuthoredSurfaces,
@@ -237,37 +221,37 @@ async function sampleVisualStability(page, options) {
       return false;
     };
 
+    // Wait on the renderer's real submit counter. A parked tab or a stopped game
+    // must never earn repeated "stable" samples of one picture. Timers only check the deadline.
+    let lastSubmission = -1;
+    const nextPresentation = async deadline => {
+      while (wallNow() < deadline) {
+        const submitted = window.SF?.state?.render?.worldSubmittedFrames;
+        if (Number.isSafeInteger(submitted) && submitted > lastSubmission) {
+          lastSubmission = submitted;
+          return true;
+        }
+        await new Promise(resolve => {
+          const id = requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+          const timer = setTimeout(() => { cancelAnimationFrame(id); resolve(); }, 250);
+        });
+      }
+      return false;
+    };
     let frame = 0;
-    for (; frame < frames; frame++) {
-      sampleFrame(frame);
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+    const sampleDeadline = wallNow() + sampleMs;
+    while (frame < frames) {
+      if (!await nextPresentation(sampleDeadline)) {
+        throw new Error(`Only ${frame}/${frames} fresh frames in ${sampleMs}ms, last submission ${lastSubmission}, tick ${window.SF?.state?.tick}`);
+      }
+      sampleFrame(frame++);
     }
-    // Resolution extension: while any relevant ship is still unresolved, keep sampling up to the
-    // resolve cap. Each presented frame is the currency the authored admission queue drains in
-    // (one entity admission plus one compile batch per present, with bounded task resumes between),
-    // so on a contended host the default window ends before a queued ship's turn — the CI failure
-    // this prevents measured boot pacing, not resolution. The tick races a short task fallback
-    // because every admission wait in the chain already resumes on its own unstick timer when rAF
-    // starves; the wall cap bounds the wait regardless. A ship still unresolved at the cap fails
-    // the same verdict below — this only gives a queued ship its real chance to resolve.
+    // Only renderer-relevant pending hulls can extend the window. A parked admission
+    // still owes the same never-resolved verdict at the budget below.
     const frameCap = Math.max(frames, Number(resolveFrameCap) || 0);
     const resolveDeadlineMs = wallNow() + Math.max(0, Number(resolveMs) || 0);
-    while (frame < frameCap
-        && wallNow() < resolveDeadlineMs
-        && hasUnresolvedRelevantTrack(frame)) {
-      sampleFrame(frame);
-      frame++;
-      await new Promise((resolve) => {
-        let fired = false;
-        const fire = () => {
-          if (fired) return;
-          fired = true;
-          resolve();
-        };
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fire);
-        setTimeout(fire, Math.max(1, Number(resolveExtensionTickMs) || 250));
-      });
-    }
+    while (frame < frameCap && hasUnresolvedRelevantTrack(frame)
+        && await nextPresentation(resolveDeadlineMs)) sampleFrame(frame++);
     inspectedFrameCount = Math.max(0, frame - warmupFrames);
     // The grace is measured against the window actually inspected: a ship must resolve within the
     // frame budget the route's admission cost can honestly fit inside.
@@ -1114,163 +1098,6 @@ async function sampleVisualStability(page, options) {
       return Number.isFinite(value) ? Number(value.toFixed(3)) : value;
     }
   }), options);
-}
-
-async function collectStartupSnapshot(page, { includeLoaderDiagnostics = false } = {}) {
-  try {
-    return await page.evaluate(async (withLoaderDiagnostics) => {
-      const sf = window.SF || null;
-      const state = sf && sf.state || null;
-      const render = state && state.render || null;
-      // Entity presence is the authoritative map lookup — the same read the game's own
-      // helpers.player() and the sibling authored-assets probe make. entityList is a maintained
-      // mirror kept for the ship census diagnostics; a pending/meshless ship is still a real
-      // entity (its admission boundary draws the GFX-12 stand-in) even before the authored hull
-      // mounts.
-      const player = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId)
-        : null;
-      const ships = state && Array.isArray(state.entityList)
-        ? state.entityList.filter((entity) => entity && entity.type === 'ship').map((entity) => ({
-          id: entity.id,
-          defId: entity.data && entity.data.defId || null,
-          alive: entity.alive !== false,
-          meshState: entity.mesh && entity.mesh.userData && entity.mesh.userData.authoredAssetState || null,
-          compositionId: entity.mesh && entity.mesh.userData && entity.mesh.userData.authoredCompositionId || null,
-        }))
-        : [];
-      // One atomic sample: mode/tick/player/ships must all be read in the same synchronous block.
-      // The old code read `ships` before the loader awaits and mode/playerId after them, so on a
-      // starved host the single return value could straddle the whole transition — ships captured
-      // inside the prepareRun clear window (`[]`), mode and playerId captured after flight began
-      // (`flight`, `1`). That torn snapshot is what produced the impossible
-      // {"mode":"flight","playerId":1,"ships":[]} CI report.
-      const snapshot = {
-        mode: state && state.mode || null,
-        tick: state && state.tick || 0,
-        timeScale: state && state.timeScale,
-        playerId: state && state.playerId || null,
-        entityCount: state && state.entities && typeof state.entities.size === 'number' ? state.entities.size : null,
-        entityListLength: state && Array.isArray(state.entityList) ? state.entityList.length : null,
-        shipCount: ships.length,
-        playerPresent: !!player,
-        playerAlive: player ? player.alive !== false : null,
-        playerMeshState: player && player.mesh && player.mesh.userData
-          ? (player.mesh.userData.authoredAssetState || null)
-          : null,
-        ships,
-      };
-      let loaderDiagnostics = null;
-      // The contract scan is failure-report only. Every uncached optional load is a fetch+decode
-      // admitted onto the same serial queue this probe is measuring; run it once at the end, not
-      // every 150 ms poll.
-      if (withLoaderDiagnostics) {
-        try {
-          if (render && render.renderer) {
-            const [assetLoader, partsLibrary] = await Promise.all([
-              import('./src/render/assetLoader.js'),
-              import('./src/render/partsLibrary.js'),
-            ]);
-            const { isReleaseAssetMode } = await import('./src/render/releaseMode.js');
-            const release = isReleaseAssetMode();
-            const partRoot = release ? partsLibrary.PART_LIBRARY_CONTRACT.releaseRoot : partsLibrary.PART_LIBRARY_CONTRACT.root;
-            const failures = [];
-            const slots = partsLibrary.PART_LIBRARY_CONTRACT.slots || {};
-            for (const [slot, files] of Object.entries(slots)) {
-              for (const file of files || []) {
-                const url = `${partRoot}${file}`;
-                const record = await assetLoader.loadAuthoredPart(url, { renderer: render.renderer, slot, optional: true });
-                if (!record) {
-                  const error = await assetLoader.getAuthoredAssetDiagnostic(render.renderer, url, slot);
-                  failures.push({ slot, url, name: error && error.name || 'LoadFailure', message: error && error.message || 'asset returned no authored blueprint' });
-                }
-              }
-            }
-            loaderDiagnostics = { release, partRoot, failureCount: failures.length, failures: failures.slice(0, 8) };
-          }
-        } catch (error) {
-          loaderDiagnostics = { error: error && error.message ? error.message : String(error) };
-        }
-      }
-      return { ...snapshot, loaderDiagnostics };
-    }, includeLoaderDiagnostics);
-  } catch (error) {
-    return { error: error && error.message ? error.message : String(error) };
-  }
-}
-
-async function waitForPlayableFlight(page, timeoutMs) {
-  const started = Date.now();
-  let last = null;
-  while (Date.now() - started < timeoutMs) {
-    await forceStartupRender(page);
-    last = await collectStartupSnapshot(page);
-    // Playable means the sim handed over flight control with a live player entity. The authored
-    // hull mounts on the renderer's own paced admission queue and legitimately lands after mode
-    // flips on a serial-GL host; the sampler below is what scores authored identity, under the
-    // renderer's relevance policy (pending boundary = stand-in, not a failure). Requiring
-    // `meshState === 'authored'` here measured boot pacing instead of flight stability — and on a
-    // contended host it could never return while the admission queue was still draining.
-    if (last && last.mode === 'flight' && last.playerId
-      && last.playerPresent && last.playerAlive !== false) {
-      return last;
-    }
-    await page.waitForTimeout(150);
-  }
-  // The heavy loader scan runs once here so the failure report still carries it.
-  const diagnostics = await collectStartupSnapshot(page, { includeLoaderDiagnostics: true })
-    .catch(() => null);
-  throw new Error(`flight did not become playable before visual stability probe: ${JSON.stringify(diagnostics && !diagnostics.error ? diagnostics : last)}`);
-}
-
-async function forceStartupRender(page) {
-  try {
-    await page.evaluate(async () => {
-      const sf = window.SF || null;
-      const state = sf && sf.state || null;
-      const render = state && state.render || null;
-      if (!state || !render || !render.scene || !render.renderer || !render.camera) return;
-      for (const entity of state.entityList || []) {
-        if (!entity || entity.type !== 'ship' || !entity.mesh) continue;
-        entity.mesh.traverse((object) => { if (object) object.frustumCulled = false; });
-      }
-      try {
-        const partsLibrary = await import('./src/render/partsLibrary.js');
-        if (partsLibrary && typeof partsLibrary.syncAuthoredInstancePools === 'function') {
-          partsLibrary.syncAuthoredInstancePools(render.scene);
-        }
-      } catch (_) {}
-      render.renderer.render(render.scene, render.camera);
-    });
-  } catch (_) {}
-}
-
-async function launchProbeBrowser() {
-  const executablePath = findSystemBrowser();
-  if (executablePath) {
-    try {
-      return await chromium.launch({ headless: true, executablePath });
-    } catch (error) {
-      console.warn(`[ship-stability] system browser launch failed; falling back to bundled Chromium: ${error && error.message ? error.message : error}`);
-    }
-  }
-  return chromium.launch({ headless: true });
-}
-
-function findSystemBrowser() {
-  const candidates = [
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  ];
-  return candidates.find((candidate) => existsSync(candidate)) || null;
-}
-
-function withDebugFlight(url) {
-  const u = new URL(url);
-  u.searchParams.set('debug', 'flight');
-  return String(u);
 }
 
 function readIntArg(name, fallback) {
