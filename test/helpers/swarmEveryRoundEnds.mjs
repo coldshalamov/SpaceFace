@@ -7,17 +7,17 @@
 //
 // A plain run plays each round once, moving round the rooms, and plays the rounds that hold ships
 // back (bosses, the freight) in all three. ROUNDS=4,12 plays those in every room, ROUNDS=all plays all
-// ninety. A round on a clock ends whoever is left, so it is not played out.
+// ninety across swarm-every-round-ends-*.test.mjs. Timed rounds end regardless of who is left.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 
-import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import { foundryHallEnclosed, foundryHallRoute } from '../src/data/foundryHall.js';
-import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
-import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
-import { bootFoundrySwarm, DT, steer } from './helpers/foundryHallRuntime.mjs';
+import { scalarHitToDamagePacket } from '../../src/combat/damage.js';
+import { foundryHallEnclosed, foundryHallRoute } from '../../src/data/foundryHall.js';
+import { activeFoundryHall } from '../../src/systems/foundryHallRuntime.js';
+import { noteSwarmPilotAction } from '../../src/systems/swarmSafety.js';
+import { bootFoundrySwarm, DT, steer } from './foundryHallRuntime.mjs';
 
 const ROOMS = [['helios_core', 'ship_kestrel'], ['lagrange_crucible', 'ship_wasp'], ['cryo_drift', 'ship_mule']];
 const IN_EVERY_ROOM = new Set([5, 10, 12, 15, 20, 25, 27, 30]);
@@ -91,16 +91,19 @@ async function playRound(arenaId, hullId, wave) {
   }
 }
 
-ROOMS.forEach(([arenaId, hullId], room) => test(`every round ends in ${arenaId}, on ${hullId}'s guns alone`, async (t) => {
-  const stuck = [];
+// Each arena gets its own test file so CI can run the same 46 cases across shards.
+export function checkSwarmRounds(arenaId) {
+  const room = ROOMS.findIndex(([id]) => id === arenaId);
+  assert.notEqual(room, -1, 'unknown Swarm arena ' + arenaId);
+  const [, hullId] = ROOMS[room];
   for (let wave = 1; wave <= 30; wave++) {
     const due = ASKED ? ASKED === 'all' || ASKED.split(',').includes(String(wave))
       : IN_EVERY_ROOM.has(wave) || wave % ROOMS.length === room;
     if (!due) continue;
-    const why = await playRound(arenaId, hullId, wave);
-    collect();
-    t.diagnostic(`round ${wave}: ${why || 'ended'}`);
-    if (why) stuck.push(`round ${wave}: ${why}`);
+    test(`round ${wave} ends in ${arenaId}, on ${hullId}'s guns alone`, async () => {
+      const why = await playRound(arenaId, hullId, wave);
+      collect();
+      assert.equal(why, null, why || undefined);
+    });
   }
-  assert.deepEqual(stuck, []);
-}));
+}
