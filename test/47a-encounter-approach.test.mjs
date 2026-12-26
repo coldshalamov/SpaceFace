@@ -39,20 +39,43 @@ for (const [tow, px, pz, sx, sz] of [
   });
 }
 
-test('47-A pilot sidesteps a belt crossing and resumes once the rock recedes', () => {
+function crossingTow() {
   // The two ends straddle the path of rock 65. Its 17 WU/s drift reaches
   // the tow in seven seconds. The pilot should take both ends to one side.
-  const pilot = { id: 1, type: 'ship', alive: true, radius: 12, pos: { x: 337, z: 71 }, vel: { x: 0, z: 0 } };
-  const load = { id: 310, type: 'payload', alive: true, radius: 10, pos: { x: 333, z: 99 },
+  const pilot = { id: 1, type: 'ship', alive: true, mass: 35, radius: 12, pos: { x: 337, z: 71 }, vel: { x: 0, z: 0 } };
+  const load = { id: 310, type: 'payload', alive: true, mass: 960, radius: 10, pos: { x: 333, z: 99 },
     vel: { x: 0, z: 0 }, data: { scenarioActorId: 'evidence_spindle_47a' } };
   const rock = { id: 65, type: 'asteroid', alive: true, radius: 40, pos: { x: 453, z: 79 }, vel: { x: -17, z: 0 } };
   const station = { id: 4, type: 'station', data: { stationId: 'station_helios' }, pos: { x: 1280, z: -420 } };
   const entityList = [pilot, load, rock, station];
   const state = { playerId: pilot.id, entityList, entities: new Map(entityList.map(e => [e.id, e])),
     story: {}, combat: {}, simTime: 169 };
-  const route = create47aEncounter({ state, bus: createBus() }, null, { hostileCombatFire: 2 }, { snapshot: () => [] });
+  const bus = createBus();
+  const route = create47aEncounter({ state, bus }, null, { hostileCombatFire: 2 }, { snapshot: () => [] });
+  return { route, rock, pilot, load, state, bus };
+}
+
+test('47-A pilot corrects a belt crossing without abandoning the course', () => {
+  const { route, rock } = crossingTow();
   const avoid = route.steer(10140, {});
-  assert(Math.abs(avoid.moveX) < 1e-6 && avoid.moveZ > 0);
   rock.vel.x = 17;
-  assert(route.steer(10152, {}).moveX > 0);
+  const resume = route.steer(10152, {});
+  assert(avoid.moveX > 0 && resume.moveX > 0);
+  assert(avoid.moveZ > resume.moveZ);
+});
+
+test('47-A pilot brakes shared momentum but eases a stretched line first', () => {
+  const { route, rock, pilot, load, state, bus } = crossingTow();
+  rock.alive = false;
+  pilot.vel.x = 4;
+  load.vel.x = 24;
+  assert.equal(route.steer(10140, {}).brake, true);
+  state.combat.attachments = { byId: { line: { loadRatio: 0.8 } } };
+  bus.emit('tether:attached', { actorId: pilot.id, targetId: load.id, attachmentId: 'line' });
+  const easing = route.steer(10141, {});
+  assert(!easing.brake && easing.moveX < 0 && easing.moveZ > 0);
+  state.combat.attachments.byId.line.loadRatio = 0.1;
+  pilot.vel.x = -30;
+  const swing = route.steer(10152, {});
+  assert(!swing.brake && swing.moveX < 0);
 });
