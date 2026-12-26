@@ -76,6 +76,7 @@
 //      correction. `combat:tumbled` adds a precession wobble to the same child channel so a hull
 //      the solver IS turning over reads as a body rolling, never a static mannequin.
 
+import { createMotionMeshBindings, pruneMotionRecords } from './motionMeshBindings.js';
 import { clamp01, clamp } from '../core/math.js';
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
@@ -1028,11 +1029,7 @@ export function applyGodRankShipLook(mesh, totalRanks) {
 export function createShipMicroMotionTracker() {
   // Pool of active micro-motion records keyed by entity ID
   const craftMotion = new Map();
-  // Mesh → record side index: release-by-mesh used to linear-scan every record
-  // per release; the index makes batched despawn flushes O(pending.size). A
-  // missed entry just pins the record's mesh refs until clearRecordMeshRefs or
-  // the periodic prune — the same outcome an unbatched release produced.
-  const mountIndex = new Map();
+  const bindings = createMotionMeshBindings('mountMesh', clearRecordMeshRefs);
   let busSubscribers = [];
   let busRef = null;
   let resolveImpactEntity = null;
@@ -1100,7 +1097,7 @@ export function createShipMicroMotionTracker() {
   function getRecord(entityId, generation = null) {
     let rec = craftMotion.get(entityId);
     if (rec && generation != null && rec.generation != null && generation !== rec.generation) {
-      clearRecordMeshRefs(rec);
+      bindings.release(rec);
       spiralDone.delete(entityId);
       rec = null;
     }
@@ -2188,15 +2185,7 @@ export function createShipMicroMotionTracker() {
   }
 
   function scanMountPivots(rec, mesh, hull) {
-    if (rec.mountMesh !== mesh) {
-      if (rec.mountMesh && mountIndex.get(rec.mountMesh) === rec) mountIndex.delete(rec.mountMesh);
-      const displaced = mountIndex.get(mesh);
-      // A mesh re-seat displaces its old owner's index entry — clear that
-      // owner's root field so its own later drop can't delete our live entry.
-      if (displaced && displaced !== rec) displaced.mountMesh = null;
-      mountIndex.set(mesh, rec);
-    }
-    rec.mountMesh = mesh;
+    bindings.bind(rec, mesh);
     rec.mountHull = hull;
     rec.solidParts.length = 0;
     rec.bellCount = 0;
@@ -2338,19 +2327,18 @@ export function createShipMicroMotionTracker() {
       addBellEntry(hit.node, hit.lower, hit.isSocket,
         hit.lower.indexOf('retro') >= 0 ? 0.55 : 1);
     }
-    // Entries past the new count never re-enter the scan — release any heat clones they
-    // still hold (a scan-cap cut or a smaller repointed tree would otherwise leave clones
-    // installed and undisposed).
-    for (let i = rec.bellCount; i < rec.bells.length; i++) {
+    releaseUnusedPivots(rec);
+  }
+
+  // Restore authored materials and reuse the slots without retaining the retired mesh.
+  function releaseUnusedPivots(rec) {
+    for (let i = rec.bellCount; i < (rec.bells?.length ?? 0); i++) {
       const entry = rec.bells[i];
       if (!entry) continue;
       releaseHeatSkin(entry);
       entry.node = null;
     }
-    // The nozzle table holds Object3D references just like the bell table. An authored-root
-    // repoint can expose fewer (or no) RCS nodes; clear the unused slots so the retired tree is
-    // not retained by this otherwise-live craft record.
-    for (let i = rec.rcsNozzleCount; i < rec.rcsNozzles.length; i++) {
+    for (let i = rec.rcsNozzleCount; i < (rec.rcsNozzles?.length ?? 0); i++) {
       const entry = rec.rcsNozzles[i];
       if (entry) entry.node = null;
     }
@@ -2415,6 +2403,7 @@ export function createShipMicroMotionTracker() {
     busSubscribers = [];
     busRef = null;
     resolveImpactEntity = null;
+    for (const rec of craftMotion.values()) bindings.release(rec);
     craftMotion.clear();
     clearSpiralMemory();
     rememberedPlayerId = null;
@@ -3799,54 +3788,21 @@ export function createShipMicroMotionTracker() {
   }
 
   function clearRecordMeshRefs(rec) {
-    if (!rec) return;
-    // Ownership-checked delete — a displaced entry now names a different rec
-    // and must survive this drop.
-    if (rec.mountMesh && mountIndex.get(rec.mountMesh) === rec) mountIndex.delete(rec.mountMesh);
-    rec.mountMesh = null;
     rec.mountHull = null;
     rec.solidParts.length = 0;
     showHeldWreck(rec);
     rec.bellCount = 0;
     rec.rcsNozzleCount = 0;
-    if (rec.bells) rec.bells.length = 0;
-    if (rec.rcsNozzles) rec.rcsNozzles.length = 0;
+    releaseUnusedPivots(rec);
   }
 
-  // Mesh teardown path: the entity may stay alive while its visual boundary is evicted,
-  // rebound, or disposed under a recycled id. The record keeps its motion state but must
-  // drop every Object3D reference or the old boundary tree stays anchored forever.
   function releaseEntityMesh(entityId) {
-    clearRecordMeshRefs(craftMotion.get(entityId));
-  }
-
-  // Save-restore reissues ids, so a dead boundary can be pinned by a record whose key was
-  // recycled onto a different entity type (that entity's updates never rewrite mountMesh).
-  // Releasing by mesh identity covers every record regardless of key churn.
-  function releaseMesh(mesh) {
-    if (!mesh) return;
-    const rec = mountIndex.get(mesh);
-    if (rec) clearRecordMeshRefs(rec);
-  }
-
-  // Batched twin for mass-despawn sweeps: O(pending.size) via the side index.
-  function releaseMeshSet(meshes) {
-    if (!meshes || meshes.size === 0) return;
-    for (const mesh of meshes) {
-      const rec = mountIndex.get(mesh);
-      if (rec) clearRecordMeshRefs(rec);
-    }
+    bindings.release(craftMotion.get(entityId));
   }
 
   function prune(activeEntityIds) {
-    if (!activeEntityIds || typeof activeEntityIds.has !== 'function') return;
-    for (const id of craftMotion.keys()) {
-      if (!activeEntityIds.has(id)) {
-        const rec = craftMotion.get(id);
-        if (rec && rec.mountMesh && mountIndex.get(rec.mountMesh) === rec) mountIndex.delete(rec.mountMesh);
-        craftMotion.delete(id);
-      }
-    }
+    if (typeof activeEntityIds?.has !== 'function') return;
+    pruneMotionRecords(craftMotion, activeEntityIds, bindings.release);
     for (const id of spiralDone.keys()) {
       if (!activeEntityIds.has(id)) spiralDone.delete(id);
     }
@@ -3894,8 +3850,7 @@ export function createShipMicroMotionTracker() {
     onSpawned,
     prune,
     releaseEntityMesh,
-    releaseMesh,
-    releaseMeshSet,
+    releaseMesh: bindings.releaseMesh,
     getRecord,
     peekRecord,
   };

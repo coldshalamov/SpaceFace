@@ -23,6 +23,7 @@
 //
 // PURE RENDER-ONLY PRESENTATION: Never alters physics positions/radii, zero per-frame garbage.
 
+import { createMotionMeshBindings, pruneMotionRecords } from './motionMeshBindings.js';
 import { clamp01 } from '../core/math.js';
 import * as THREE from 'three';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
@@ -301,11 +302,7 @@ const veinScratchForRig = {
 
 export function createAsteroidMotionTracker() {
   const asteroidStates = new Map();
-  // Boundary root → record side index: releases match interior refs by ancestor
-  // walk, so the index keys on the root the refs hang under instead of the refs
-  // themselves. A missed entry pins the record's refs until the periodic prune
-  // — the same outcome an unbatched release produced.
-  const boundaryIndex = new Map();
+  const bindings = createMotionMeshBindings('boundaryRoot', releaseRock);
   let busSubscribers = [];
   let resolveImpactEntity = null;
   let currentMinedTargetId = null;
@@ -543,21 +540,9 @@ export function createAsteroidMotionTracker() {
     }
     busSubscribers = [];
     resolveImpactEntity = null;
-    for (const rec of asteroidStates.values()) {
-      dropBoundaryIndex(rec);
-      dropPoseBody(rec);
-    }
+    for (const rec of asteroidStates.values()) bindings.release(rec);
     asteroidStates.clear();
     currentMinedTargetId = null;
-  }
-
-  function dropBoundaryIndex(rec) {
-    if (rec && rec.boundaryRoot) {
-      // Ownership-checked: a displaced entry now names a different rec — its
-      // live mapping must survive this drop.
-      if (boundaryIndex.get(rec.boundaryRoot) === rec) boundaryIndex.delete(rec.boundaryRoot);
-      rec.boundaryRoot = null;
-    }
   }
 
   function updateAsteroidMotion(entity, mesh, simTime, frameDt, options = {}) {
@@ -567,15 +552,7 @@ export function createAsteroidMotionTracker() {
     if (mesh.visible === false && mesh.isGroup) return;
     const animDt = dt;
     const rec = getState(entity.id);
-    if (rec.boundaryRoot !== mesh) {
-      dropBoundaryIndex(rec);
-      rec.boundaryRoot = mesh;
-      const displaced = boundaryIndex.get(mesh);
-      // A mesh re-seat steals the index entry — clear the displaced owner's
-      // root field so its later drop can't delete our live mapping.
-      if (displaced && displaced !== rec) displaced.boundaryRoot = null;
-      boundaryIndex.set(mesh, rec);
-    }
+    bindings.bind(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
       ? options.reducedMotion : options.motionReduce === true;
     lastSimTime = simTime;
@@ -775,59 +752,20 @@ export function createAsteroidMotionTracker() {
 
   // The asteroid survives its boundary: keep the tumble/motion state but release the
   // Object3D references (body + vein rig) so an evicted or disposed mesh tree can retire.
-  function dropPoseBody(rec) {
+  function releaseRock(rec) {
     releasePoseOffset(rec.poseBody, rec.pose);
     rec.poseBody = null;
     rec.pose.body = null;
-  }
-
-  function releaseEntityMesh(asteroidId) {
-    const rec = asteroidStates.get(asteroidId);
-    if (!rec) return;
-    dropBoundaryIndex(rec);
-    dropPoseBody(rec);
     rec.veinRig = null;
     rec.scaleBodyRef = null;
   }
 
-  // Recycled ids can leave a record keyed by a live-but-different entity while its body /
-  // rig references still point into a dead mesh tree — release by mesh identity as well.
-  function releaseMesh(mesh) {
-    if (!mesh) return;
-    const rec = boundaryIndex.get(mesh);
-    if (rec) {
-      dropBoundaryIndex(rec);
-      dropPoseBody(rec);
-      rec.veinRig = null;
-      rec.scaleBodyRef = null;
-    }
-  }
-
-  // Batched twin of releaseMesh for mass-despawn sweeps: O(pending.size) via
-  // the boundary-root index instead of one registry pass per evicted root.
-  function releaseMeshSet(meshes) {
-    if (!meshes || meshes.size === 0) return;
-    for (const mesh of meshes) {
-      const rec = boundaryIndex.get(mesh);
-      if (rec) {
-        dropBoundaryIndex(rec);
-        dropPoseBody(rec);
-        rec.veinRig = null;
-        rec.scaleBodyRef = null;
-      }
-    }
+  function releaseEntityMesh(asteroidId) {
+    bindings.release(asteroidStates.get(asteroidId));
   }
 
   function prune(activeEntityIds) {
-    if (!activeEntityIds || typeof activeEntityIds.has !== 'function') return;
-    for (const id of asteroidStates.keys()) {
-      if (!activeEntityIds.has(id)) {
-        const rec = asteroidStates.get(id);
-        dropBoundaryIndex(rec);
-        dropPoseBody(rec);
-        asteroidStates.delete(id);
-      }
-    }
+    pruneMotionRecords(asteroidStates, activeEntityIds, bindings.release);
   }
 
   function getFracture(asteroidId) {
@@ -849,8 +787,7 @@ export function createAsteroidMotionTracker() {
     getFracture,
     prune,
     releaseEntityMesh,
-    releaseMesh,
-    releaseMeshSet,
+    releaseMesh: bindings.releaseMesh,
   };
 }
 

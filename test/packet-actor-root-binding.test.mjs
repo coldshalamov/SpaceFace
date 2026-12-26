@@ -172,10 +172,8 @@ test('packet-first hull keeps its exact binding through delayed SPAWN and remap 
   assert.equal(bindCount, beforeRemapBind + 2, 'an authored-root identity change needs a fresh bind');
   assert.equal(mesh.userData._appliedLodLevel, undefined);
 
-  owner._meshReleasePending = new Set([mesh]);
   replayPlayer();
-  assert.equal(bindCount, beforeRemapBind + 3, 'an outstanding release needs a fresh bind');
-  assert.equal(owner._meshReleasePending.has(mesh), false);
+  assert.equal(bindCount, beforeRemapBind + 2, 'the replacement stays bound on subsequent frames');
 
   source.data.appearance = { ...source.data.appearance, hullColor: '#aa1177' };
   structural.data = { ...source.data };

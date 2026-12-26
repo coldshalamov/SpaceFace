@@ -16,6 +16,7 @@
 //
 // PURE RENDER-ONLY PRESENTATION: Determinism-safe, zero per-frame allocation.
 
+import { createMotionMeshBindings, pruneMotionRecords } from './motionMeshBindings.js';
 import { resolveStationSideEventVfxProfile } from './stationSideEventVfx.js';
 import { applyYardLoaderPose, yardLoaderFor } from './machineVisuals.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
@@ -265,9 +266,7 @@ export function resolveStationArmPose(articulation, ageS, durationS, bearingLoca
 
 export function createInfrastructureMotionTracker() {
   const infrastructureStates = new Map();
-  // Boundary root → record side index (keyed by boundaryRoot stamps) — batched
-  // releases probe it instead of rescanning every record's dish/arm refs.
-  const boundaryIndex = new Map();
+  const bindings = createMotionMeshBindings('boundaryRoot', releaseInfrastructureRefs);
   let busSubscribers = [];
   let lastSimTime = 0;
   // Latest berthing pulse. dock:docked carries { stationId }; dock:undocked carries {} so the
@@ -348,7 +347,7 @@ export function createInfrastructureMotionTracker() {
   }
 
   function resetWork() {
-    for (const rec of infrastructureStates.values()) releaseInfrastructureRefs(rec);
+    for (const rec of infrastructureStates.values()) bindings.release(rec);
     infrastructureStates.clear();
     dockPulse.stationId = null;
     dockPulse.kind = null;
@@ -395,27 +394,6 @@ export function createInfrastructureMotionTracker() {
     return rec;
   }
 
-  function noteBoundaryRoot(rec, mesh) {
-    if (rec.boundaryRoot !== mesh) {
-      if (rec.boundaryRoot) releaseInfrastructureRefs(rec);
-      rec.boundaryRoot = mesh;
-      const displaced = boundaryIndex.get(mesh);
-      // A mesh re-seat steals the index entry — clear the displaced owner's
-      // root field so its later drop can't delete our live mapping.
-      if (displaced && displaced !== rec) releaseInfrastructureRefs(displaced);
-      boundaryIndex.set(mesh, rec);
-    }
-  }
-
-  function dropBoundaryIndex(rec) {
-    if (rec && rec.boundaryRoot) {
-      // Ownership-checked: a displaced entry now names a different rec — its
-      // live mapping must survive this drop.
-      if (boundaryIndex.get(rec.boundaryRoot) === rec) boundaryIndex.delete(rec.boundaryRoot);
-      rec.boundaryRoot = null;
-    }
-  }
-
   function writeStationArms(rec, pose, slideWu = 0) {
     const loader = yardLoaderFor(rec.boundaryRoot);
     if (loader && (pose || loader.moving)) {
@@ -450,7 +428,6 @@ export function createInfrastructureMotionTracker() {
     if (rec.stationScanned) writeStationArms(rec, null);
     setLoadingWork(rec, null);
     rec.loader = null;
-    dropBoundaryIndex(rec);
     rec.dishNodes = null;
     rec.stationScanned = false;
     rec.armNodes = null;
@@ -460,7 +437,7 @@ export function createInfrastructureMotionTracker() {
     if (!entity || !mesh || mesh.visible === false) return;
     const animDt = Math.min(0.1, Math.max(0, frameDt || 0));
     const rec = getState(entity.id);
-    noteBoundaryRoot(rec, mesh);
+    bindings.bind(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
       ? options.reducedMotion : options.motionReduce === true;
     lastSimTime = simTime;
@@ -603,7 +580,7 @@ export function createInfrastructureMotionTracker() {
   function updateStationMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh || mesh.visible === false) return;
     const rec = getState(entity.id);
-    noteBoundaryRoot(rec, mesh);
+    bindings.bind(rec, mesh);
     lastSimTime = simTime;
     const reducedMotion = typeof options.reducedMotion === 'boolean'
       ? options.reducedMotion : options.motionReduce === true;
@@ -665,7 +642,7 @@ export function createInfrastructureMotionTracker() {
     if (entity.data?.fracturePiece && entity.data.fractureVisual?.sourceId != null) return;
     const animDt = Math.min(0.1, Math.max(0, frameDt || 0));
     const rec = getState(entity.id);
-    noteBoundaryRoot(rec, mesh);
+    bindings.bind(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
       ? options.reducedMotion : options.motionReduce === true;
     const boundHulk = isPhysicsBoundWholeHulk(entity), free = mesh.userData?.freeAttitude === true;
@@ -740,41 +717,18 @@ export function createInfrastructureMotionTracker() {
     return stationId == null ? null : (armWork.get(String(stationId)) || null);
   }
 
-  // Same teardown contract as the other motion trackers: the entity outlives its mesh, so
-  // the record drops Object3D references (scanned dish/arm nodes) while keeping motion state.
   function releaseEntityMesh(entityId) {
-    releaseInfrastructureRefs(infrastructureStates.get(entityId));
+    bindings.release(infrastructureStates.get(entityId));
   }
 
-  // Ids recycle across save restore; a record keyed by a reused id can keep dish/arm node
-  // references into a retired station mesh — release by mesh identity too. The boundary-root
-  // side index keys each record on the root its scanned refs hang under; a missed entry pins
-  // the record's refs until the periodic prune — the same outcome an unbatched release gave.
-  function releaseMesh(mesh) {
-    if (!mesh) return;
-    releaseInfrastructureRefs(boundaryIndex.get(mesh));
-  }
-
-  // Batched twin of releaseMesh for mass-despawn sweeps: O(pending.size) via
-  // the boundary-root index instead of one registry pass per evicted root.
-  function releaseMeshSet(meshes) {
-    if (!meshes || meshes.size === 0) return;
-    for (const mesh of meshes) {
-      releaseInfrastructureRefs(boundaryIndex.get(mesh));
-    }
+  function dropStation(rec, id) {
+    if (rec.stationId != null) armWork.delete(rec.stationId);
+    armWork.delete(String(id));
+    bindings.release(rec);
   }
 
   function prune(activeEntityIds) {
-    if (!activeEntityIds || typeof activeEntityIds.has !== 'function') return;
-    for (const id of infrastructureStates.keys()) {
-      if (!activeEntityIds.has(id)) {
-        const rec = infrastructureStates.get(id);
-        if (rec.stationId != null) armWork.delete(rec.stationId);
-        armWork.delete(String(id));
-        releaseInfrastructureRefs(rec);
-        infrastructureStates.delete(id);
-      }
-    }
+    pruneMotionRecords(infrastructureStates, activeEntityIds, dropStation);
   }
 
   return {
@@ -785,8 +739,7 @@ export function createInfrastructureMotionTracker() {
     updateWreckMotion,
     prune,
     releaseEntityMesh,
-    releaseMesh,
-    releaseMeshSet,
+    releaseMesh: bindings.releaseMesh,
     stationArmRecord,
   };
 }

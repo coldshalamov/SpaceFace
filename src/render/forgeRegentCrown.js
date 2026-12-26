@@ -28,6 +28,7 @@
 // holds its pose), `motionReduce` slows the spin and kills the bob, `flashReduce` caps the ember
 // pulse to a steady glow. No per-frame allocations; deterministic seeded plate variation.
 
+import { createMotionMeshBindings, pruneMotionRecords } from './motionMeshBindings.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
@@ -922,26 +923,17 @@ function crownSpecFor(entity) {
 
 export function createForgeCrownTracker() {
   const records = new Map();
-  // Mesh → record side index: boundMesh is already the boundary root identity,
-  // so releases probe the index instead of scanning every record per batch.
-  const boundIndex = new Map();
-
-  function detachCrown(rec) {
-    if (!rec) return;
-    if (rec.group && rec.group.parent) rec.group.parent.remove(rec.group);
-    // Ownership-checked: a displaced entry now names a different rec — its
-    // live mapping must survive this detach.
-    if (rec.boundMesh && boundIndex.get(rec.boundMesh) === rec) boundIndex.delete(rec.boundMesh);
-    rec.boundMesh = null;
+  const bindings = createMotionMeshBindings('boundMesh', rec => {
+    rec.group?.removeFromParent();
     rec.boundParent = null;
-  }
+  });
 
   function updateForgeCrown(entity, mesh, simTime, frameDt, options) {
     if (!entity || entity.id == null || !mesh) return;
     const spec = crownSpecFor(entity);
     let rec = records.get(entity.id);
     if (!spec) {
-      if (rec) { detachCrown(rec); records.delete(entity.id); }
+      if (rec) { bindings.release(rec); records.delete(entity.id); }
       return;
     }
     if (!rec) {
@@ -956,7 +948,7 @@ export function createForgeCrownTracker() {
     // Rebind after boundary eviction or authored upgrade (which repoints mesh.userData.hull
     // while keeping mesh identical): keep the phase clock, re-seat the group.
     if (rec.boundMesh !== mesh || rec.boundParent !== parent) {
-      detachCrown(rec);
+      bindings.release(rec);
       if (!rec.group) {
         const built = buildCrownGroup(Math.max(8, entity.radius || 32));
         rec.group = built.group; rec.spinner = built.spinner;
@@ -968,16 +960,8 @@ export function createForgeCrownTracker() {
       // the root so the unready-drawable guard sees the crown's fresh programs (same
       // pattern as lawArenaDressing).
       recordMountedRootForUnreadyScan(rec.group);
-      rec.boundMesh = mesh;
+      bindings.bind(rec, mesh);
       rec.boundParent = parent;
-      const displaced = boundIndex.get(mesh);
-      // A mesh re-seat steals the index entry — clear the displaced owner's
-      // bound field so its later detach can't delete our live mapping.
-      if (displaced && displaced !== rec) {
-        displaced.boundMesh = null;
-        displaced.boundParent = null;
-      }
-      boundIndex.set(mesh, rec);
     }
     syncParentScale(rec, mesh, parent);
 
@@ -1039,46 +1023,25 @@ export function createForgeCrownTracker() {
         p.plate.scale.set(p.sx * shrink, p.sy * shrink, p.sz * shrink);
       }
       if (rt >= 1) {
-        detachCrown(rec);
+        bindings.release(rec);
         rec.phase = 'done';
       }
     }
   }
 
   function releaseEntityMesh(entityId) {
-    const rec = records.get(entityId);
-    if (rec) detachCrown(rec);
-  }
-
-  function releaseMesh(mesh) {
-    if (!mesh) return;
-    detachCrown(boundIndex.get(mesh));
-  }
-
-  // Batched twin for mass-despawn sweeps: O(pending.size) via the index.
-  function releaseMeshSet(meshes) {
-    if (!meshes || meshes.size === 0) return;
-    for (const mesh of meshes) {
-      detachCrown(boundIndex.get(mesh));
-    }
+    bindings.release(records.get(entityId));
   }
 
   function prune(activeEntityIds) {
-    if (!activeEntityIds || typeof activeEntityIds.has !== 'function') return;
-    for (const id of records.keys()) {
-      if (!activeEntityIds.has(id)) {
-        const rec = records.get(id);
-        detachCrown(rec);
-        records.delete(id);
-      }
-    }
+    pruneMotionRecords(records, activeEntityIds, bindings.release);
   }
 
   function peekRecord(entityId) {
     return records.get(entityId) || null;
   }
 
-  return { updateForgeCrown, releaseEntityMesh, releaseMesh, releaseMeshSet, prune, peekRecord };
+  return { updateForgeCrown, releaseEntityMesh, releaseMesh: bindings.releaseMesh, prune, peekRecord };
 }
 
 export const globalForgeCrown = createForgeCrownTracker();

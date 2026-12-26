@@ -34,6 +34,7 @@
 // (0 under freeze — the room holds its pose); motionReduce slows every mover and kills sweeps;
 // flashReduce caps emissive pulses to a steady glow.
 
+import { createMotionMeshBindings, pruneMotionRecords } from './motionMeshBindings.js';
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
@@ -1143,10 +1144,8 @@ const AFFIX_MARKS = Object.freeze({
 export function createLawArenaDressing() {
   // The two layers share one entity visit but can appear and retire independently.
   const records = new Map();
-  // Mesh → record side index: boundMesh is already the boundary root identity,
-  // so releases probe the index instead of scanning every record per batch.
-  const boundIndex = new Map();
-  const affixBoundIndex = new Map();
+  const boundIndex = createMotionMeshBindings('boundMesh', detach);
+  const affixBoundIndex = createMotionMeshBindings('boundMesh', detach);
   const room = {
     root: null, parts: [], clones: [], installedAtSim: 0, arenaId: null,
   };
@@ -1271,22 +1270,17 @@ export function createLawArenaDressing() {
 
   // Keep both layers on the currently displayed hull. Authored admission
   // can replace the parent without changing the mesh at the view boundary.
-  function detach(rec, index) {
-    if (!rec) return;
+  function detach(rec) {
     rec.group?.removeFromParent();
-    if (rec.boundMesh && index.get(rec.boundMesh) === rec) index.delete(rec.boundMesh);
-    rec.boundMesh = rec.boundParent = null;
+    rec.boundParent = null;
   }
 
   function mount(rec, index, boundary, parent, rebuilt = false) {
     if (rec.boundMesh !== boundary || rec.boundParent !== parent) {
-      detach(rec, index);
+      index.release(rec);
       parent.add(rec.group);
       recordMountedRootForUnreadyScan(rec.group);
-      const displaced = index.get(boundary);
-      if (displaced) displaced.boundMesh = displaced.boundParent = null;
-      index.set(boundary, rec);
-      rec.boundMesh = boundary;
+      index.bind(rec, boundary);
       rec.boundParent = parent;
     } else if (!rebuilt) return;
     // Recompose after a re-seat too, so even an immediate world read is fresh.
@@ -1295,7 +1289,7 @@ export function createLawArenaDressing() {
 
   function disposeLayer(rec, index) {
     if (!rec) return;
-    detach(rec, index);
+    index.release(rec);
     for (const mat of rec.clones) mat.dispose();
     rec.clones.length = 0;
     rec.group = null;
@@ -1398,7 +1392,10 @@ export function createLawArenaDressing() {
     const kind = bossDressingKindFor(data, options?.arenaId);
     let entry = records.size ? records.get(id) : null;
     if (!first && !second && !kind) {
-      if (entry) disposeEntry(id, entry);
+      if (entry) {
+        disposeEntry(entry);
+        records.delete(id);
+      }
       return;
     }
     if (!entry) {
@@ -1435,7 +1432,7 @@ export function createLawArenaDressing() {
         const t = advance(rec, alive, dt, invScale);
         tickMarks(rec, entity, t, simTime, dt, reduced, calmFlash);
         if (rec.phase === 'release' && t >= 1) {
-          detach(rec, affixBoundIndex);
+          affixBoundIndex.release(rec);
           rec.phase = 'done';
         }
       }
@@ -1463,7 +1460,7 @@ export function createLawArenaDressing() {
     const t = advance(rec, alive, dt, invScale);
     tickBoss(rec, t, simTime, dt, reduced, calmFlash);
     if (rec.phase === 'release' && t >= 1) {
-      detach(rec, boundIndex);
+      boundIndex.release(rec);
       rec.phase = 'done';
     }
   }
@@ -1471,32 +1468,22 @@ export function createLawArenaDressing() {
   function releaseEntityMesh(entityId) {
     const entry = records.get(entityId);
     if (!entry) return;
-    detach(entry.boss, boundIndex);
-    detach(entry.affix, affixBoundIndex);
+    boundIndex.release(entry.boss);
+    affixBoundIndex.release(entry.affix);
   }
 
   function releaseMesh(boundary) {
-    if (!boundary) return;
-    detach(boundIndex.get(boundary), boundIndex);
-    detach(affixBoundIndex.get(boundary), affixBoundIndex);
+    boundIndex.releaseMesh(boundary);
+    affixBoundIndex.releaseMesh(boundary);
   }
 
-  function releaseMeshSet(meshes) {
-    if (!meshes || meshes.size === 0) return;
-    for (const boundary of meshes) releaseMesh(boundary);
-  }
-
-  function disposeEntry(id, entry) {
+  function disposeEntry(entry) {
     disposeLayer(entry.boss, boundIndex);
     disposeLayer(entry.affix, affixBoundIndex);
-    records.delete(id);
   }
 
   function prune(activeEntityIds) {
-    if (!records.size || typeof activeEntityIds?.has !== 'function') return;
-    for (const id of records.keys()) {
-      if (!activeEntityIds.has(id)) disposeEntry(id, records.get(id));
-    }
+    pruneMotionRecords(records, activeEntityIds, disposeEntry);
   }
 
   function peekRoom() {
@@ -1515,7 +1502,7 @@ export function createLawArenaDressing() {
 
   return {
     handleInstall, handleReleased, updateRoom,
-    updateBossDressing, releaseEntityMesh, releaseMesh, releaseMeshSet, prune,
+    updateBossDressing, releaseEntityMesh, releaseMesh, prune,
     peekRoom, peekBoss, peekAffix,
   };
 }

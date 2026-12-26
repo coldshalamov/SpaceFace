@@ -382,50 +382,45 @@ export function createSectorEnterMaterializer({
         }
         // Departing a dense sector sweeps hundreds of mounted meshes through GL dispose —
         // the same brick class the build drain below slices, so it rides the same clock.
-        this._meshReleaseBatchBegin?.();
-        try {
-          for (const [id, mesh] of this._meshes) {
-            const entity = resolveWorldPresentationEntity(state, id);
-            if (entity && isEntityRenderRelevant(entity, state)) continue;
-            this._unbindPresentationMesh(id, mesh, true);
-            releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
-            this.scene.remove(mesh);
-            // Row bookkeeping before the first teardown yield — same race as
-            // the leftover sweep: a suspended corpse must not stay addressable
-            // for a double despawn push or an id-reissue delete.
-            this._meshes.delete(id);
-            this._meshesVersion += 1;
-            clearEntityMeshReference(entity, mesh);
-            const departMeasure = { receivers: 0 };
-            const departDispose = disposeObjectSteps(mesh, departMeasure, this.state);
-            let departTorn = false;
-            for (;;) {
-              let departDone = false;
-              try {
-                departDone = departDispose.next().done === true;
-              } catch (error) {
-                // Per-corpse catch (despawn-lane contract): flag the torn subtree
-                // for remount re-arm, settle the tally via dirty recount (null),
-                // and keep the depart sweep alive for the corpses behind it.
-                stormWarn('depart-dispose-iterator-step-failed', '[render] depart dispose iterator step failed', error);
-                if (mesh && mesh.userData) mesh.userData.sfDespawnPartialTeardown = true;
-                departTorn = true;
-                departDone = true;
-              }
-              if (departDone) break;
-              if (providerSliceDue()) {
-                const superseded = await providerYield();
-                if (superseded) return superseded;
-              }
+        for (const [id, mesh] of this._meshes) {
+          const entity = resolveWorldPresentationEntity(state, id);
+          if (entity && isEntityRenderRelevant(entity, state)) continue;
+          this._unbindPresentationMesh(id, mesh, true);
+          releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
+          this.scene.remove(mesh);
+          // Row bookkeeping before the first teardown yield — same race as
+          // the leftover sweep: a suspended corpse must not stay addressable
+          // for a double despawn push or an id-reissue delete.
+          this._meshes.delete(id);
+          this._meshesVersion += 1;
+          clearEntityMeshReference(entity, mesh);
+          const departMeasure = { receivers: 0 };
+          const departDispose = disposeObjectSteps(mesh, departMeasure, this.state);
+          let departTorn = false;
+          for (;;) {
+            let departDone = false;
+            try {
+              departDone = departDispose.next().done === true;
+            } catch (error) {
+              // Per-corpse catch (despawn-lane contract): flag the torn subtree
+              // for remount re-arm, settle the tally via dirty recount (null),
+              // and keep the depart sweep alive for the corpses behind it.
+              stormWarn('depart-dispose-iterator-step-failed', '[render] depart dispose iterator step failed', error);
+              if (mesh && mesh.userData) mesh.userData.sfDespawnPartialTeardown = true;
+              departTorn = true;
+              departDone = true;
             }
-            noteShadowMeshRemoved(this, mesh, departTorn ? null : departMeasure.receivers);
+            if (departDone) break;
             if (providerSliceDue()) {
               const superseded = await providerYield();
               if (superseded) return superseded;
             }
           }
-        } finally {
-          this._meshReleaseBatchEnd?.();
+          noteShadowMeshRemoved(this, mesh, departTorn ? null : departMeasure.receivers);
+          if (providerSliceDue()) {
+            const superseded = await providerYield();
+            if (superseded) return superseded;
+          }
         }
         const args = [firstFlightEntities, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue];
         await run('meshBuildEnqueue', enqueueMissingMeshBuildsSteps(...args),

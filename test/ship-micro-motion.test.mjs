@@ -565,6 +565,7 @@ test('ship micro-motion: heat-skin recapture on authored-root repoint clones the
   assert.notEqual(bell1.material, src1, 'first capture installed a clone');
   tracker.updateCraftMicroMotion(entity, mesh2, 1.016, 0.016);
 
+  assert.equal(bell1.material, src1, 'returning a hull to its pool restores the authored bell');
   assert.notEqual(bell2.material, src2, 'repointed bell captured a clone');
   assert.equal(
     bell2.material.customProgramCacheKey(),
@@ -574,6 +575,10 @@ test('ship micro-motion: heat-skin recapture on authored-root repoint clones the
   assert.deepEqual(bell2.material.userData, src2.userData,
     'the repointed clone retains the new authored source metadata');
   assert.equal(bell2.material.onBeforeCompile, src2.onBeforeCompile, 'shader hook preserved on repoint clone');
+  tracker.releaseMesh(mesh1);
+  assert.notEqual(bell2.material, src2, 'retiring the old mesh leaves the current bell live');
+  tracker.unbindEvents();
+  assert.equal(bell2.material, src2, 'teardown restores the last bell too');
 });
 
 test('ship micro-motion: authored-root repoint drops stale RCS nozzle references', () => {
