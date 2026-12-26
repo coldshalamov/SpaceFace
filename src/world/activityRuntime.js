@@ -1892,6 +1892,10 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
   };
   if (Array.isArray(records)) {
     for (let recIndex = 0; recIndex < records.length; recIndex++) visit(records[recIndex]);
+  } else if (typeof records.forEach === 'function') {
+    // Map.forEach visits live additions in insertion order like Map.values(),
+    // without minting an iterator-result object per record.
+    records.forEach(visit);
   } else {
     for (const rec of records) visit(rec);
   }
@@ -2152,23 +2156,23 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const stats = owner.stats;
   const sharedCheck = boundary || inputs.changed || journalUncovered;
   const select = !sharedCheck && pendingJournal.length > 0;
-  const records = select ? owner.candidates : owner.records.values();
+  const records = select ? owner.candidates : owner.records;
   if (select && !(shotsOnly && covered && !forceDiscovery && vacated)) {
     // The journal already collected the new records in a pure shot append.
     // Mixed passes also sample direct writes, including same-tick AI pins.
     records.length = 0;
     stats.totalVisits += owner.records.size;
-    for (const rec of owner.records.values()) {
+    owner.records.forEach((rec) => {
       if (rec.queued !== passNo) {
         const entity = rec.entity;
         if ((rec.wall && wallIsQuiet(owner, rec)) || !entity || entity.alive === false || entity.id !== rec.id
           || (!checkedOccupancy && entities && entities.get(rec.id) !== entity)
-          || !ownerRecDirty(runtime, pass, rec, entity, simTime, false, shotsOnly)) continue;
+          || !ownerRecDirty(runtime, pass, rec, entity, simTime, false, shotsOnly)) return;
         rec.queued = passNo;
         rec.quietUntil = -1;
       }
       records.push(rec);
-    }
+    });
   }
   sweepOwnerRecords(state, runtime, owner, pass, ctx, records, checkedOccupancy ? null : entities,
     boundary, sharedCheck, canWriteWorld);
