@@ -4,11 +4,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { runKnockBudget } from '../scripts/lib/bench/scenarios/feel.knock_budget.mjs';
+import { measureContactWindow, runKnockBudget } from '../scripts/lib/bench/scenarios/feel.knock_budget.mjs';
 
 const SEEDS = [4242, 8008];
 const SIM_SECONDS = 30;
 const VISION = 'The owner\'s own ship is never knocked around';
+
+test('a bridged contact keeps its impact magnitudes separate from net motion through recovery', () => {
+  const samples = [3, -2, -1].map((dv, tick) => ({
+    tick, contactDvx: dv, contactDvz: 0, contactDV: Math.abs(dv), rotResidual: 0,
+  }));
+  const result = measureContactWindow(samples, 0, 2, new Set([0, 2]));
+  assert.equal(result.impactTickDeltaV, 4);
+  assert.equal(result.measuredDeltaV, 0);
+});
 
 const runCache = new Map();
 function knockRun(seed) {
@@ -38,7 +47,7 @@ function assertBar(m, seed, eventTrace) {
     `an ordinary dynamic-traffic contact must stay within the 10% cruise budget (seed ${seed}, ${m.maxContactDeltaVFractionOfCruise})`);
   const trafficKnock = eventTrace.find((event) => event.type === 'collision:playerKnock'
     && event.data?.contactSources?.some((source) => source.type === 'ship'
-      && source.plan?.kind === 'traffic'));
+      && source.plan?.kind === 'traffic' && source.plan.route === 'merge'));
   assert.ok(trafficKnock,
     `the above-floor contact must come from a real moving traffic ship, not fixed-rock braking (seed ${seed})`);
   assert.ok(trafficKnock.data.preSolveClosingFraction > 0
@@ -57,6 +66,7 @@ function assertBar(m, seed, eventTrace) {
     `a hull alone in space reports zero knocks and looks exactly like a pass: the corridor planned ${m.plannedGrazes} grazes`);
   assert.ok(m.assertedTrafficBodies >= 1,
     `a hull alone in space reports zero knocks and looks exactly like a pass: ${m.assertedTrafficBodies} traffic bodies were provable at overtaking range`);
+  assert.ok(m.yieldingTrafficCount >= 1, 'the ordinary rear-approach yield still runs beside the merging ship');
 
   // 4. It measured at cruise. B13 is a statement about ordinary flight, and a hull at three times
   // cruise is not ordinary flight.
@@ -69,6 +79,8 @@ function assertBar(m, seed, eventTrace) {
   // velocity discontinuity must describe the same event.
   assert.ok(m.receiptVsMeasuredMaxGapFractionOfCruise <= 0.01,
     `the physics authority's own receipt and the measured velocity discontinuity must describe the same event: gap ${m.receiptVsMeasuredMaxGapFractionOfCruise}`);
+  assert.ok(m.receiptVsImpactTicksMaxGapFractionOfCruise <= 0.01,
+    'the measured impact ticks must agree with the total applied impulse');
 
   // 6. The instrument out-resolves the thing it measures: the noise floor must be far below the
   // 0.5 % knock floor or the instrument is reading its own dust.
@@ -83,6 +95,10 @@ function assertBar(m, seed, eventTrace) {
     `${VISION}: ordinary flight must not change the player's heading (seed ${seed})`);
   assert.equal(m.jitterEvents, 0,
     `${VISION}: ordinary flight must not produce visible jitter (seed ${seed})`);
+  for (const cadence of [m.jitterSimSampled.atStripCadence, m.jitterSimSampled.at60Hz]) {
+    assert.ok(cadence.measured && cadence.windows > 0);
+    assert.equal(cadence.events, 0, 'no motion or heading reversal after contact');
+  }
   // Verbatim from FEEL_CONTRACT §B, so a failed clause quotes the bar's own sentence
   // source-scans this file for the exact quote, so no escapes or concatenation inside the sentence.
   const B13_SENTENCE = `In ten minutes of ordinary flight (no rope, no fields, no deliberate ram), contact changes the player's velocity ≤ 2 times per minute and never by more than 10 % of cruise in one event, never changes the player's heading, and never produces visible jitter; a deliberate big event (a slam the player chose, a well the player flew into) may, and it must be legible.`;
@@ -94,31 +110,9 @@ test('feel.knock_budget runs the real physics authority, builds its arena, and r
   for (const seed of SEEDS) {
     const run = await knockRun(seed);
     const { metrics: m } = run;
-    console.log(`[knock-budget-test-01] seed ${seed} observed metrics:`, JSON.stringify({
-      contactEvents: m.contactEvents,
-      maxContactDeltaVFractionOfCruise: m.maxContactDeltaVFractionOfCruise,
-      knockEventsPerMinute: m.knockEventsPerMinute,
-      maxKnockDeltaVFractionOfCruise: m.maxKnockDeltaVFractionOfCruise,
-      headingChangeEvents: m.headingChangeEvents,
-      jitterEvents: m.jitterEvents,
-      barMet: m.barMet,
-      cruiseSpeed: m.cruiseSpeed,
-      meanSpeed: m.meanSpeed,
-      knockSource: m.knockSource,
-      backend: m.realPath.backend,
-      sg02Ready: m.realPath.sg02Ready,
-      contactCaptureEnabled: m.realPath.contactCaptureEnabled,
-      physicsBackend: m.realPath.physicsBackend,
-      minBodiesDuringWindow: m.minBodiesDuringWindow,
-      plannedGrazes: m.plannedGrazes,
-      plannedHeadOns: m.plannedHeadOns,
-      knockEvents: m.knockEvents,
-      assertedTrafficBodies: m.assertedTrafficBodies,
-      residualFloorP995: m.residualFloorP995,
-      residualFloorFractionOfCruise: m.residualFloorFractionOfCruise,
-      measuredMaxKnockDeltaVFractionOfCruise: m.measuredMaxKnockDeltaVFractionOfCruise,
-      receiptVsMeasuredMaxGapFractionOfCruise: m.receiptVsMeasuredMaxGapFractionOfCruise,
-    }));
+    console.log(`[B13] seed ${seed} contacts ${m.contactEvents} knocks/min ${m.knockEventsPerMinute}`
+      + ` peak ${(m.maxContactDeltaVFractionOfCruise * 100).toFixed(2)}% cruise`
+      + ` heading ${m.headingChangeEvents} jitter ${m.jitterEvents}`);
     assertBar(m, seed, run.eventTrace);
   }
 });

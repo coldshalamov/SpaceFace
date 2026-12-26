@@ -30,6 +30,7 @@ import { proxyWorldPrimitives, resolveCollisionProxyManifest } from '../../../..
 import { bootRealPath, writeRealPathInput, REAL_PATH_DT } from '../realPath.mjs';
 import { PLAYER_CONTACT_EVENT_BRIDGE_TICKS } from '../../../../src/core/sg02DynamicBodyOwner.js';
 import { applyRearApproachYield } from '../../../../src/systems/trafficRoleOps.js';
+import { isHostileToPlayer } from '../../../../src/systems/scannerReadModel.js';
 
 // An event below this is not a knock the player could feel; it is solver settle. 0.5 % of cruise
 // on the Kestrel is 0.98 WU/s.
@@ -68,13 +69,12 @@ const PLAYER_HULL = 'ship_kestrel';
 // empty space (both of which the first version of this instrument did, silently, and printed a
 // clean pass for it).
 //
-// The ordinary graze is an actual overlap with moving traffic, whose relative speed is below the
-// full-response threshold. Static rock contacts use SG-02's fixed-wall braking path and are kept
-// clear here; they remain valid crash behavior, but they are not the ordinary-flight sample.
+// A neutral ship merges while the player overtakes. Rocks are placed clear
+// of the current course. A deflection can still carry the player into one
+// later, and that impact stays in the measured window.
 //
 // Density is a SETUP number and is reported, because the knock RATE is a property of how much
 // traffic a route passes and how the pilot steers — it is not a property of the game alone.
-// Moving traffic supplies the ordinary graze; static rock placements stay clear of crash contacts.
 // The per-event magnitude (B13's "never more than 10 % of cruise in one event") is the
 // density-independent clause and is the real bar.
 const ROCK_SPACING_WU = 300;
@@ -102,16 +102,21 @@ const LEGIBLE_EVENT_DELTA_V = 18;
 // off-lane traffic can never be met: SG-02 gives it a body only inside ~600 WU of the player
 // (measured 2026-09-04: 600 WU → body, 900 WU → S4_AGGREGATE, no body, dV = 0 forever), which is
 // one to three seconds of overlap at cruise.
-const TRAFFIC_HULLS = Object.freeze(['ship_hornet', 'ship_mule', 'ship_hornet']);
+// One ship per convoy is already merging across a lane. The other two
+// keep their course and may yield. Starting every ship on the same course
+// let all of them yield clear, so the contact meter never saw an impact.
+// Offset is measured in sums of the hulls' lateral support radii.
+const TRAFFIC_ROSTER = [
+  { hullId: 'ship_hornet', offset: 3.6, strafe: 0.10 },
+  { hullId: 'ship_mule', offset: 0.98, strafe: 0 },
+  { hullId: 'ship_hornet', offset: 0.98, strafe: 0 },
+];
 const TRAFFIC_PERIOD_S = 20;
 const TRAFFIC_LEAD_WU = 220;
 // Keep the overtaking lane genuinely slower without turning a routine pass into a
 // high-energy collision. Dynamic partners retain their native equal-and-opposite
 // response, so the ordinary-contact bar must be exercised at a modest relative speed.
 const TRAFFIC_THROTTLE = 0.95;
-// The moving ship clips only 2% of the sum of both live proxy supports. Its relative approach is
-// under the full-response threshold, so this exercises the ordinary dynamic-contact budget.
-const TRAFFIC_OVERLAP_FRACTION = 0.02;
 
 function finite(n, fallback = 0) {
   const v = Number(n);
@@ -225,7 +230,7 @@ function signFlips(values) {
  *   - the authority named a causal actor at all;
  *   - that actor is not the player (the player ramming something is the player's own doing);
  *   - that actor is a live craft (`ship` / `drone`), not rock, wreck, payload or station;
- *   - that craft is on another team.
+ *   - that craft is hostile. A neutral civilian is also on a different team.
  * Everything else — an unnamed contact, a rock, a wreck, a same-team hull, a dead actor — is
  * AMBIENT. The asymmetry is on purpose: an unattributed knock counts AGAINST the bar, so a gap in
  * attribution can never make B13 look better than the game is.
@@ -239,9 +244,7 @@ function classifyKnockActor(state, causalActorId, player) {
   const actor = entities && typeof entities.get === 'function' ? entities.get(causalActorId) : null;
   if (!actor || actor.alive === false) return 'ambient';
   if (actor.type !== 'ship' && actor.type !== 'drone') return 'ambient';
-  const playerTeam = player ? player.team : undefined;
-  if (playerTeam !== undefined && actor.team === playerTeam) return 'ambient';
-  return 'ram';
+  return isHostileToPlayer(actor, player?.team, state) ? 'ram' : 'ambient';
 }
 
 /**
@@ -260,6 +263,21 @@ function commandedDeltaV(telemetry, dt) {
     z: finite(force.z) / mass * dt,
     dw: inertiaY > 0 ? torqueY / inertiaY * dt : 0,
   };
+}
+
+// SG-02 sums the magnitudes applied on impact ticks. One event can bridge
+// multiple impacts, with steering recovery or even opposite impulses between
+// them. Keep the net change over the whole window as a separate observation.
+export function measureContactWindow(samples, start, end, receiptTicks) {
+  let dx = 0, dz = 0, rotDrift = 0, impactTickDeltaV = 0;
+  for (let i = start; i <= end; i++) {
+    const sample = samples[i];
+    dx += sample.contactDvx;
+    dz += sample.contactDvz;
+    rotDrift += sample.rotResidual;
+    if (receiptTicks.has(sample.tick)) impactTickDeltaV += sample.contactDV;
+  }
+  return { measuredDeltaV: Math.hypot(dx, dz), impactTickDeltaV, rotDrift };
 }
 
 /**
@@ -322,26 +340,26 @@ function seedTraffic(host, player, index) {
   const dir = travelDirection(player);
   const nx = -dir.z;
   const nz = dir.x;
-  const factor = 1 - TRAFFIC_OVERLAP_FRACTION;
+  const route = TRAFFIC_ROSTER[index % TRAFFIC_ROSTER.length];
   const side = rng() < 0.5 ? -1 : 1;
   const px = finite(player.pos && player.pos.x);
   const pz = finite(player.pos && player.pos.z);
   const ship = host.spawnShip({
-    hullId: TRAFFIC_HULLS[index % TRAFFIC_HULLS.length],
+    hullId: route.hullId,
     pos: { x: px + dir.x * TRAFFIC_LEAD_WU, z: pz + dir.z * TRAFFIC_LEAD_WU },
     // Facing the way the player is going, moving slower, so the player overtakes it.
     rot: Math.atan2(dir.z, dir.x),
     isPlayer: false,
-    team: 1,
+    team: 2,
     factionId: 'faction_free',
   });
   const playerSupport = proxySupportRadius(player, { x: nx, z: nz });
   const shipSupport = proxySupportRadius(ship, { x: nx, z: nz });
-  const offset = side * factor * (playerSupport + shipSupport);
+  const offset = side * route.offset * (playerSupport + shipSupport);
   ship.pos.x += nx * offset;
   ship.pos.z += nz * offset;
-  return { ship, throttle: TRAFFIC_THROTTLE, offsetFactor: factor,
-    overlapFraction: Math.max(0, 1 - factor), playerSupport, shipSupport };
+  return { ship, dir, strafe: -side * route.strafe, offsetFactor: route.offset,
+    overlapFraction: Math.max(0, 1 - route.offset), playerSupport, shipSupport };
 }
 
 /** Maximum support of the live collision silhouette along a world-space axis. */
@@ -383,17 +401,18 @@ function writeTrafficIntent(traffic, player, seed) {
     if (!ship || ship.alive === false) continue;
     const data = ship.data || (ship.data = {});
     const intent = data.intent || (data.intent = {});
-    intent.moveX = 0;
-    intent.moveZ = entry.throttle;
+    // The merge ends once the hulls have passed. Flight and the solver own
+    // all velocity and separation, including whether a contact occurs.
+    const ahead = (ship.pos.x - player.pos.x) * entry.dir.x + (ship.pos.z - player.pos.z) * entry.dir.z;
+    intent.moveX = ahead > -entry.playerSupport - entry.shipSupport ? entry.strafe : 0;
+    intent.moveZ = TRAFFIC_THROTTLE;
     intent.turnIntent = 0;
     intent.boost = false;
     intent.brake = false;
     intent.fire = false;
     intent.fireGroup = null;
-    // The bench uses the same ordinary lane-yield helper as production traffic. Its direct
-    // intent writer is intentional (the traffic scheduler is not in SYSTEMS), so opt into the
-    // helper only for these stamped witness ships; the .55/.10 route geometry remains unchanged.
-    applyRearApproachYield(ship, player, intent, { allowUnstamped: true, seed });
+    // The real lane owner respects an active crossing and steers ordinary traffic clear.
+    if (applyRearApproachYield(ship, player, intent, { allowUnstamped: true, seed })) entry.yielded = true;
   }
 }
 
@@ -465,7 +484,6 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
     let travelSinceTraffic = 0;
     let plannedGrazes = 0;
     let plannedHeadOns = 0;
-    const grazeIds = new Set();
     const headOnIds = new Set();
 
     const receipts = [];
@@ -529,14 +547,14 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
             const plan = seedRock(host, player, graze);
             rockPlans.push(plan);
             if (plan.headOn) { plannedHeadOns += 1; headOnIds.add(plan.id); }
-            else if (plan.overlapFraction > 0) { plannedGrazes += 1; grazeIds.add(plan.id); }
+            else if (plan.overlapFraction > 0) plannedGrazes++;
           }
           if (travelSinceTraffic >= cruiseSpeed * TRAFFIC_PERIOD_S) {
             travelSinceTraffic = 0;
             const entry = seedTraffic(host, player, traffic.length);
             traffic.push(entry);
             if (entry.overlapFraction > HEAD_ON_OVERLAP_FRACTION) { plannedHeadOns += 1; headOnIds.add(entry.ship.id); }
-            else if (entry.overlapFraction > 0) { plannedGrazes += 1; grazeIds.add(entry.ship.id); }
+            else if (entry.strafe || entry.overlapFraction > 0) plannedGrazes++;
           }
         }
 
@@ -651,6 +669,10 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
       .filter((r) => r.tick >= countStartTick + RECEIPT_TICK_OFFSET && r.tick <= countEndTick + RECEIPT_TICK_OFFSET)
       .map((r) => ({ ...r, sampleTick: r.tick - RECEIPT_TICK_OFFSET }))
       .sort((a, b) => a.sampleTick - b.sampleTick);
+    if (!emptyField && simSeconds >= GRAZE_PERIOD_S &&
+        !windowReceipts.some(r => traffic.some(entry => entry.ship.id === r.otherId))) {
+      throw new Error('feel.knock_budget: no traffic made contact during the measured window');
+    }
 
     const receiptTicks = new Set(windowReceipts.map((r) => r.sampleTick));
     const events = [];
@@ -724,6 +746,7 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
     let maxKnockDeltaV = 0;
     let maxMeasuredDeltaV = 0;
     let maxReceiptVsMeasuredGap = 0;
+    let maxReceiptVsImpactTickGap = 0;
     let knockDvSum = 0;
     let headingChangeEvents = 0;
     let maxHeadingChangeDeg = 0;
@@ -749,17 +772,8 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
       const startIdx = indexByTick.get(ev.firstTick);
       const endIdx = indexByTick.get(ev.lastTick);
       if (startIdx == null || endIdx == null) continue;
-      let dvx = 0;
-      let dvz = 0;
-      let rotDrift = 0;
-      for (let i = startIdx; i <= endIdx; i++) {
-        dvx += samples[i].contactDvx;
-        dvz += samples[i].contactDvz;
-        rotDrift += samples[i].rotResidual;
-      }
-      const measuredDeltaV = Math.hypot(dvx, dvz);
-      ev.measuredDeltaV = measuredDeltaV;
-      ev.rotDriftRad = rotDrift;
+      const { measuredDeltaV, impactTickDeltaV, rotDrift } =
+        measureContactWindow(samples, startIdx, endIdx, receiptTicks);
 
       // Classify deliberate head-on/ram events from RAW delta-V before the governed applied-dV
       // noise floor. Ordinary B13 frequency/magnitude uses applied; raw impact is the legible event.
@@ -816,6 +830,7 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
       if (measuredDeltaV > maxMeasuredDeltaV) maxMeasuredDeltaV = measuredDeltaV;
       const gap = Math.abs(ev.receiptDeltaV - measuredDeltaV);
       if (gap > maxReceiptVsMeasuredGap) maxReceiptVsMeasuredGap = gap;
+      maxReceiptVsImpactTickGap = Math.max(maxReceiptVsImpactTickGap, Math.abs(ev.receiptDeltaV - impactTickDeltaV));
 
       // What the hull's facing actually did across the contact, pilot input held at zero turn.
       const evTicks2 = endIdx - startIdx + 1;
@@ -865,6 +880,7 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
           appliedDeltaV: ev.receiptDeltaV,
           deltaVFractionOfCruise: ev.receiptDeltaV / cruiseSpeed,
           measuredDeltaV,
+          impactTickDeltaV,
           headingChangeDeg: headingDeg,
           eventTicks: evTicks,
           receiptCount: ev.receiptCount,
@@ -884,7 +900,7 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
               plan: rock ? { kind: 'rock', graze: rock.graze, offsetFactor: rock.offsetFactor,
                 overlapFraction: rock.overlapFraction, radius: rock.radius,
                 playerSupport: rock.physicalRadius }
-                : entry ? { kind: 'traffic', offsetFactor: entry.offsetFactor,
+                : entry ? { kind: 'traffic', route: entry.strafe ? 'merge' : 'straight', offsetFactor: entry.offsetFactor,
                   overlapFraction: entry.overlapFraction, playerSupport: entry.playerSupport,
                   otherSupport: entry.shipSupport } : null,
             };
@@ -978,6 +994,7 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
         // --- cross-check: does the receipt agree with what the hull actually did? ---------------
         measuredMaxKnockDeltaVFractionOfCruise: maxMeasuredDeltaV / cruiseSpeed,
         receiptVsMeasuredMaxGapFractionOfCruise: maxReceiptVsMeasuredGap / cruiseSpeed,
+        receiptVsImpactTicksMaxGapFractionOfCruise: maxReceiptVsImpactTickGap / cruiseSpeed,
         // --- this instrument's own resolution ----------------------------------------------------
         residualFloorP995: residualFloor,
         residualMax,
@@ -993,6 +1010,7 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
         // steers, so it is reported with its arena, never on its own.
         rockCount: rockPlans.length,
         trafficCount: traffic.length,
+        yieldingTrafficCount: traffic.filter(entry => entry.yielded).length,
         playerProxySupportWu,
         rockSpacingWU: ROCK_SPACING_WU,
         grazePeriodS: GRAZE_PERIOD_S,
