@@ -18,8 +18,11 @@ const sourceFetch = async url => new Response(await readFile(new URL('..' + new 
 class PhysicsWorker extends Worker {
   constructor() {
     super(new URL('./helpers/physics-module-worker.mjs', import.meta.url));
-    this.on('message', data => this.onmessage({ data }));
-    this.on('error', error => this.onerror({ error }));
+    this.on('message', data => this.onmessage?.({ data }));
+    this.on('error', error => {
+      if (!this.onerror) throw error; // Surface the original exception even during teardown.
+      this.onerror({ error });
+    });
   }
   postMessage(msg, transfer) {
     if (msg.kind === 'init') {
@@ -48,6 +51,8 @@ function startWorker(host, physicsModules, WorkerImpl = PhysicsWorker) {
 }
 
 test('successive browser lanes clone one compile per asset and start with fresh private physics', { timeout: 60000 }, async t => {
+  // Node 22 lazily compiles its own HTTP parser on first access to Response.
+  void globalThis.Response;
   const fetch = t.mock.method(globalThis, 'fetch', sourceFetch);
   const compile = t.mock.method(WebAssembly, 'compile');
   const host = new SimWorkerHost();

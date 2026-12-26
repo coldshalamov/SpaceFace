@@ -5,12 +5,15 @@ import { parentPort, threadId } from 'node:worker_threads';
 import { laneCore } from '../../src/core/crowdCore/loader.js';
 import { loadRapierCompatRuntime, rapierRawWasmExports } from '../../src/core/rapierCompatRuntime.js';
 
+// Node 22's lazy HTTP parser compiles its own Wasm when Response is first read.
+// Start it before trapping any game compilation. Its instantiation can finish later.
+void globalThis.Response;
 WebAssembly.compile = () => { throw new Error('worker recompiled physics'); };
 const instantiate = WebAssembly.instantiate;
-let instances = 0;
+const instances = new Map();
 WebAssembly.instantiate = (module, imports) => {
   assert.ok(module instanceof WebAssembly.Module);
-  instances++;
+  if (instances.has(module)) instances.set(module, instances.get(module) + 1);
   return instantiate(module, imports);
 };
 
@@ -18,7 +21,7 @@ async function firstStep() {
   const core = laneCore();
   const R = await loadRapierCompatRuntime();
   const rapier = rapierRawWasmExports(R).memory;
-  assert.equal(instances, 2);
+  assert.deepEqual([...instances.values()], [1, 1], 'each posted physics module was instantiated exactly once');
   for (const memory of [rapier, core.memory]) assert.ok(memory.buffer instanceof ArrayBuffer);
   const world = new R.World({ x: 0, y: 0, z: 0 });
   const a = world.createRigidBody(R.RigidBodyDesc.dynamic().setLinvel(1, 0, 0));
@@ -51,5 +54,11 @@ self.postMessage = (msg, transfer) => {
     firstStep().then(sample => parentPort.postMessage({ ...msg, sample, threadId }, transfer));
   } else parentPort.postMessage(msg, transfer);
 };
-parentPort.on('message', data => self.onmessage({ data }));
 await import('../../src/core/wholeSimBrowserWorker.js');
+parentPort.on('message', data => {
+  if (data.kind === 'init') {
+    instances.set(data.physicsModules.rapier, 0);
+    instances.set(data.physicsModules.crowd, 0);
+  }
+  self.onmessage({ data });
+});
