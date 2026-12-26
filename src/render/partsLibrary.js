@@ -96,6 +96,7 @@ import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } 
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
 import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish } from './heliosStationFinish.js';
+import { fitCrewHabitat } from './crewHabitatFittings.js';
 import { applyFlightFinish } from './look.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
 import { wearPayloadFor } from './illustratedWear.js';
@@ -4765,6 +4766,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   if (staticBatches) yield* staticBatches.flushSteps();
   yield;
   normalizePlacePropBindings(bindings);
+  if (placeId === 'place_habitat_pod') fitCrewHabitat(root);
   yield;
   centerAuthoredPlaceRoot(root, record, scale, originPinnedPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data));
   yield;

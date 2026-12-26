@@ -30,6 +30,44 @@ async function recordFor(t, file) {
   return assembleRenderPackageRecord(pkg, pilot.sourceUrl, pilot.assetId, { flightStaticV3: pilot.flightStaticV3 });
 }
 
+test('the apron habitat shares its fitted shell and keeps the cabin lights and solar array intact', async t => {
+  const habitat = await recordFor(t, 'place_habitat_pod');
+  const scene = new THREE.Scene();
+  function compose(placeId) {
+    const boundary = new THREE.Group();
+    boundary.userData.kind = 'place';
+    const entity = { type: 'beacon', radius: 8, data: { placeId } };
+    const build = buildPlacePropRootSteps(entity, habitat, scene, boundary);
+    let step = build.next();
+    while (!step.done) step = build.next();
+    const meshes = [];
+    step.value.root.traverse(o => { if (o.isMesh) meshes.push(o); });
+    return meshes;
+  }
+  // The same package on an unstyled place is a control for the shared bindings.
+  const original = compose('place_control'), a = compose('place_habitat_pod'), b = compose('place_habitat_pod');
+  assert.equal(a.length, original.length);
+  const shell = original.findIndex(o => o.material.userData.spacefaceAuthoredMaterialName === 'esk_paint_civic_bone');
+  assert.ok(shell >= 0);
+  for (const [i, before] of original.entries()) {
+    if (i === shell) continue;
+    assert.equal(a[i].geometry.id, before.geometry.id, before.name);
+    assert.equal(a[i].material.id, before.material.id, before.name);
+  }
+  const { geometry, material } = a[shell], source = original[shell];
+  assert.equal(geometry.id, b[shell].geometry.id);
+  assert.equal(material.id, b[shell].material.id);
+  assert.ok(geometry.index.count <= source.geometry.index.count);
+  assert.ok(geometry.index.array.every(index => index < geometry.attributes.position.count));
+  geometry.computeBoundingBox();
+  assert.ok(geometry.boundingBox.equals(source.geometry.boundingBox));
+  assert.ok(material.map.isDataTexture && material.normalMap.isDataTexture);
+  assert.equal(material.customProgramCacheKey(), source.material.customProgramCacheKey());
+  for (const slot of ['map', 'normalMap', 'aoMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+    assert.equal(!!material[slot], !!source.material[slot], slot);
+  }
+});
+
 test('Candle Fleet keeps the brighter light in the actual bowl rims and shades the pylons without changing the marker lamps', async t => {
   const fleet = await recordFor(t, 'place_landmark_candle_fleet');
   const entity = { type: 'beacon', radius: 28, data: {
