@@ -1519,188 +1519,113 @@ export function createBroodEngine(deps = {}) {
   }
 
   // --- the step ---------------------------------------------------------------------------
-
-  function step(state) {
-    const run = liveSwarmRun(state);
-    if (!run || run.phase !== 'active' || state.mode !== 'flight') return false;
-    // PRI-11b — an open debut watches exactly one slot per tick: its member's death ends
-    // the hold, and its ceiling bounds it. The family's held share rejoins the pending
-    // plan either way; the retry gate below admits it on this same tick.
-    if (debut && (!alive[debut.slot] || serial[debut.slot] !== debut.serial
-      || finite(state.simTime) >= debut.until)) endDebut(state);
-    const disc = run.telemetry?.saucerFlight === true, leaving = disc && run.telemetry.discharge === true;
-    // The disc outruns a mite many times over. Whatever it leaves behind comes back out of the
-    // dark ahead of it, and a pack cut in half brings the next one in.
-    if (disc && !leaving && spawnRequested) {
-      cachePlayer(state);
-      for (let i = 0; i < CAP; i++) {
-        if (!alive[i] || Math.hypot(px[i] - playerX, pz[i] - playerZ) < DISC_LOST_WU) continue;
-        alive[i] = 0;
-        aliveCount--;
-      }
-    }
-    if (disc && !leaving && spawnRequested && !pendingPlan && aliveCount < CAP / 2) {
-      pendingPlan = [{ id: 'mite', count: CAP - aliveCount }];
-      discGate += 3;
-    }
-    if (!leaving && spawnRequested && pendingPlan?.length && finite(state.simTime) >= nextSpawnAttemptAt) spawnWave(state);
-    if (leaving) discWall += DISC_WALL_WU_S * DT;
-    // The Tendril wave keeps stepping while the body may still exist — the champion hull can
-    // materialize after the flock dies, and the chain outlives it by exactly one collapse.
-    const tendrilWatching = tendrilMode && !tendrilDone;
-    // B4 — the sac reserve keeps the step alive too: the Hive's tide may still be held.
-    // But a held tide is deliverable only while a live unspent sac still births on its
-    // cadence. Every sac killed before its share hatches strands that share on purpose
-    // ("the tide the player cut"), and a budget that has stayed silent past two full
-    // cadences has no sac left to deliver it — it must not hold the step's door open.
-    // Without this read, an emptied Hive room whose sacs all died unspent grinds the
-    // whole engine (player/rock/mover caches, the grid, the aura and link passes) on
-    // zero bodies every tick until the wave refit. The budget itself stays accounted:
-    // the strand is the authored tide, now named where the room can read it.
-    const sacTidePending = sacTidePendingAt(finite(state.simTime));
-    // B5 — so does an armed late reserve whose drop clock has already been set.
-    const reservePending = reserveBudget > 0 && Number.isFinite(reserveReleaseAt);
-    if (aliveCount <= 0 && lobCount <= 0 && poolCount <= 0 && segAliveCount <= 0
-      && !tendrilWatching && !sacTidePending && !reservePending) { publish(); return false; }
-
-    cachePlayer(state);
-    cacheRocks(state);
-    cacheMovers(state);
-    rebuildGrid();
-    // B6 — the commander strain's pack buff: every body inside a live leader's
-    // authored radius takes the flag. The pass walks the same spatial hash the
-    // flock scans, once per live leader (the count band keeps that handful small)
-    // — and it runs off the LIVE marks, so killing a leader drops its aura on this
-    // very tick. Leaders never flag each other: the pack does the whipping, not
-    // the head. `cmdAccel`/`cmdSpeed` are the strain row's own multipliers over the
-    // flock's ordinary dive force and speed cap.
-    commandBuff.fill(0);
-    let cmdAccel = 1;
-    let cmdSpeed = 1;
-    if (strainDef && strainDef.commandRadius > 0 && strainMark > 0) {
-      const cmdR = strainDef.commandRadius;
-      const cmdR2 = cmdR * cmdR;
-      const span = Math.ceil(cmdR / CELL);
-      for (let c = 0; c < CAP; c++) {
-        if (!alive[c] || affix[c] !== strainMark) continue;
-        const ccx = Math.floor(px[c] / CELL);
-        const ccz = Math.floor(pz[c] / CELL);
-        for (let gx = ccx - span; gx <= ccx + span; gx++) {
-          for (let gz = ccz - span; gz <= ccz + span; gz++) {
-            for (let j = gridHead[cellKey(gx, gz)]; j !== -1; j = gridNext[j]) {
-              if (!alive[j] || affix[j] === strainMark) continue;
-              const dx = px[j] - px[c];
-              const dz = pz[j] - pz[c];
-              if (dx * dx + dz * dz <= cmdR2) commandBuff[j] = 1;
-            }
+  function stepBodyContacts(i, fam, def, simTime) {
+      // -- deaths by contact: rocks. The room's walls are ammunition too — and a rock that is
+      //    MOVING fast relative to the body is a thrown rock: the kill reads collision
+      //    (SLUNG), not terrain (SLAMMED). Whose momentum did the work decides the word.
+      const rad = liveFamilyRadius[fam];
+      for (let r = 0; r < rockCount; r++) {
+        const dx = px[i] - rockX[r];
+        const dz = pz[i] - rockZ[r];
+        const rr = rockR[r] + rad;
+        if (dx * dx + dz * dz > rr * rr) continue;
+        const relx = rockVX[r] - vx[i];
+        const relz = rockVZ[r] - vz[i];
+        const rel2 = relx * relx + relz * relz;
+        const moving = rel2 >= BROOD_PLOW_MIN_SPEED * BROOD_PLOW_MIN_SPEED;
+        const slam = liveFamilySpeed[fam] * BROOD_TERRAIN_SLAM_FACTOR;
+        if (moving && (rockVX[r] * rockVX[r] + rockVZ[r] * rockVZ[r]) >= BROOD_PLOW_MIN_SPEED * BROOD_PLOW_MIN_SPEED) {
+          kill(i, 'collision', px[i], pz[i], !!rockCredited[r] || creditUntil[i] > simTime);
+          break;
+        }
+        // The sawblade does not die on the room's face — it ricochets: reflect off the
+        // contact normal and keep flying. A still wall is its racket, not its grave; a
+        // THROWN rock still cracks it by the mass law above.
+        if (def && def.bounces) {
+          const d = Math.sqrt(dx * dx + dz * dz) || 1;
+          const nx = d > 1e-6 ? dx / d : 1;
+          const nz = d > 1e-6 ? dz / d : 0;
+          px[i] = rockX[r] + nx * rr;
+          pz[i] = rockZ[r] + nz * rr;
+          const into = (vx[i] - rockVX[r]) * nx + (vz[i] - rockVZ[r]) * nz;
+          if (into < 0) {
+            vx[i] -= 2 * into * nx;
+            vz[i] -= 2 * into * nz;
           }
+          break;
+        }
+        // A rooted body is pinned to its own point — the slide solve would walk it off
+        // the face it planted on. It repins next tick regardless.
+        if (def && def.rooted) break;
+        if (rel2 >= slam * slam) {
+          // S3 fair credit: the dash is the body's own committed attack steer — a brood
+          // that suicides on the room's face is machinery the player did not trigger,
+          // an environmental death like any drifting body's slam. Only the player's own
+          // momentum (a shoved rock, a recent impulse window) earns the credit.
+          kill(i, 'terrain', px[i], pz[i], !!rockCredited[r] || creditUntil[i] > simTime);
+          break;
+        }
+        // A body under its own steering meets the rock and slides along its face.
+        const d = Math.sqrt(dx * dx + dz * dz);
+        const nx = d > 1e-6 ? dx / d : 1;
+        const nz = d > 1e-6 ? dz / d : 0;
+        px[i] = rockX[r] + nx * rr;
+        pz[i] = rockZ[r] + nz * rr;
+        const into = (vx[i] - rockVX[r]) * nx + (vz[i] - rockVZ[r]) * nz;
+        if (into < 0) {
+          vx[i] -= into * nx;
+          vz[i] -= into * nz;
+        }
+        break;
+      }
+      if (!alive[i]) return;
+
+      // -- deaths by plow: a heavy body moving fast through the pack. The throw, the swing,
+      //    the ship itself — whatever the massline latches and releases is exactly such a body.
+      //    SWARM-TRUTH-1: enemy ships under their own power never plow Brood into piles of
+      //    remains; only a player-thrown/flung enemy ship (movCredited) plows its own Brood.
+      for (let p = 0; p < plowCount; p++) {
+        const m = plowSlots[p];
+        const dx = px[i] - movX[m];
+        const dz = pz[i] - movZ[m];
+        const rr = movRad[m] + rad;
+        if (dx * dx + dz * dz > rr * rr) continue;
+        // W-BLOOM-LOW leech: a sticky remain adheres on any touch — the body is pinned, not
+        // killed, and the leech is spent. Glue beats feeding the dash another ram.
+        if (movGlueS[m] > 0) {
+          gluedUntil[i] = Math.max(gluedUntil[i], simTime + movGlueS[m]);
+          vx[i] *= 0.08;
+          vz[i] *= 0.08;
+          emitRemainSpent(m);
+          break;
+        }
+        const movSpeed2 = movVX[m] * movVX[m] + movVZ[m] * movVZ[m];
+        const relx = movVX[m] - vx[i];
+        const relz = movVZ[m] - vz[i];
+        const relSpeed2 = relx * relx + relz * relz;
+        const isPlayer = movIsPlayer[m] === 1;
+        const ramSpeed = isPlayer ? BROOD_PLAYER_RAM_SPEED : BROOD_PLOW_MIN_SPEED;
+        // The mover itself must be moving at plow/ram speed so mites diving into a parked hull
+        // never suicide-farm the player into unearned chains and power-up drops.
+        // The mass gate keeps ambient pebbles from shredding the brood. What the pilot threw, and
+        // the remains a kill leaves, are weapons: speed alone decides whether they land.
+        if (movSpeed2 >= ramSpeed * ramSpeed && relSpeed2 >= ramSpeed * ramSpeed
+          && (isPlayer || movCredited[m] || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
+          const credited = !!movCredited[m] || creditUntil[i] > simTime;
+          kill(i, 'collision', px[i], pz[i], credited);
+          // W-BLOOM-LOW burst remains: an acid sac or a glass shard shatters on impact and
+          // its splash kills by 'explosive' law — each hit family's own kill-gate decides.
+          if (movSplashR[m] > 0) {
+            splashKillAround(px[i], pz[i], movSplashR[m], credited);
+            emitRemainSpent(m);
+          }
+          break;
         }
       }
-      cmdAccel = finite(strainDef.commandAccel, 1);
-      cmdSpeed = finite(strainDef.commandSpeed, 1);
-    }
-    const simTime = finite(state.simTime);
-    advanceBank(simTime);
-    // The Machine's link pass: rebuild the shield flags off the live links the same
-    // way the commander's aura rebuilds off the live marks — a broken beam drops its
-    // partner's protection this same tick. A thrown body crossing the beam is the
-    // authored break: the shield was never the partner's hull.
-    shielded.fill(0);
-    for (let i = 0; i < CAP; i++) {
-      if (!alive[i]) continue;
-      const linkDef = liveFamilyDef[family[i]];
-      if (!linkDef || !linkDef.linkShield) continue;
-      stepLinkUpkeep(i, linkDef, simTime);
-      const partner = linkPartner[i];
-      if (partner >= 0 && alive[partner] && shielded[partner] === 0) shielded[partner] = 1;
-    }
-    // B5 — the held specialist group drops once, mid-wave, through the same gate ring.
-    if (reservePending && finite(state.simTime) >= reserveReleaseAt) releaseReserve(state);
-    killCount.fill(0);
-    creditedCount.fill(0);
-    killCredits.fill(0);
-    killScore.fill(0);
+  }
 
-    const fields = fieldList() || EMPTY_FIELDS;
-    const dt = DT;
-    attackClock = simTime;
-    // Windups, committed passes and airborne lobs share one attention budget. Never cancel
-    // a committed attack; just defer the next tell until the room has a readable opening.
-    attackSlots = broodAttackLimit(liveWave) - lobCount;
-    for (let i = 0; i < CAP; i++) {
-      if (alive[i] && (phase[i] === BROOD_PHASE_WINDUP || phase[i] === BROOD_PHASE_DASH)) attackSlots--;
-    }
-    brakeDvBudget = Math.min(Math.hypot(playerVX, playerVZ),
-      BROOD_LEECHER_BRAKE_ACCEL * dt * BROOD_LEECHER_STACK_MAX);
-    playerFields.length = 0;
-    for (const field of fields) {
-      if (state.playerId != null && field?.ownerId === state.playerId) playerFields.push(field);
-    }
-    const cast = broodPowerPass.get(state);
-    const dragKeep = Math.max(0, 1 - BROOD_DRAG_PER_S * dt);
-    let fieldContacts = null;
-    const fieldsEmpty = fields.length === 0;
-    const linkR2 = BROOD_LINK_RADIUS * BROOD_LINK_RADIUS;
-    const sepR = BROOD_SEP_RADIUS;
-
-    for (let i = 0; i < CAP; i++) {
-      if (!alive[i]) continue;
-      const fam = family[i];
-      const def = liveFamilyDef[fam];
-      // B6 — the commander's aura: a flagged body hunts under the strain's own
-      // multipliers this tick (dive force and speed cap below). Off-flag, the
-      // ordinary law — the flag never rewrites a baseline.
-      const hot = commandBuff[i] === 1;
-
-      // W-BLOOM-LOW leech glue: a sticky remain latched on — the body crawls against its own
-      // steering until the clock lets go, dash bodies included (a pinned pass never lands).
-      // The glue dies with the cell; a freed body keeps its motion the moment it is out.
-      if (gluedUntil[i] > simTime) {
-        vx[i] *= BROOD_GLUE_KEEP;
-        vz[i] *= BROOD_GLUE_KEEP;
-      }
-
-      // -- latched leechers ride the host: glue position, brake, shed by wall scrape
-      if (phase[i] === BROOD_PHASE_LATCHED) {
-        stepLatched(i, fam, dt, state);
-        continue;
-      }
-
-      // -- a wrapped eel rides the host the same way: constrict, shed by the same scrape
-      if (phase[i] === BROOD_PHASE_WRAPPED) {
-        stepWrapped(i, fam, dt);
-        continue;
-      }
-
-      // A buried burrower stays inside its rock. Windup holds that same point so the
-      // telegraph finishes before the body leaves the silhouette. Rock contact would
-      // shove or kill a body parked in the stone, so this path skips it.
-      if (def && def.burrows
-          && (phase[i] === BROOD_PHASE_BURIED || phase[i] === BROOD_PHASE_WINDUP)) {
-        stepBurrower(i, def, dt);
-        continue;
-      }
-
-      const bx = px[i];
-      const bz = pz[i];
-
-      // -- the committed pass: fixed velocity, no steering, until it lands, times out —
-      //    or meets a rock (the dodge reward; the contact deaths below handle that).
-      if (phase[i] === BROOD_PHASE_DASH) {
-        px[i] += vx[i] * dt;
-        pz[i] += vz[i] * dt;
-        stepChargerDash(i, fam, state);
-      } else if (def && def.rooted) {
-        // The Machine's planted bodies: pinned to the root point the whole life — no
-        // flock, no seek, no integrate. The beam turret's own FSM is the only motion
-        // it owns; contact law below still decides what thrown mass does to it.
-        stepRootedBody(i, def, simTime);
-      } else if (def && def.bounces) {
-        // The sawblade is ballistic — no flock, no seek, no steering at all. It keeps
-        // its own powered speed, reflects off rock and bounds, and cuts the pack by
-        // the room's own relative-velocity law.
-        stepSawblade(i, def, dt, simTime, state);
-      } else {
+  function stepFlockBody(i, state, simTime, dt, fam, def, bx, bz, cmdAccel, cmdSpeed, dragKeep, linkR2, fields, cast, disc, leaving, fieldContacts) {
+    const sepR = BROOD_SEP_RADIUS, fieldsEmpty = fields.length === 0, hot = commandBuff[i] === 1;
 
         // -- flocking: neighbor forces through the spatial hash (3x3 cells covers both radii)
         let sepx = 0, sepz = 0;
@@ -1824,12 +1749,12 @@ export function createBroodEngine(deps = {}) {
         // bellows fuse: an armed bellows detonates on its own clock (swells two-hit law).
         if (swellStage[i] === 1 && simTime >= swellUntil[i]) {
           kill(i, 'explosive', px[i], pz[i]);
-          continue;
+          return false;
         }
         // lantern cyst prime fuse: the glow finished — it bursts.
         if (primeUntil[i] && simTime >= primeUntil[i]) {
           kill(i, 'explosive', px[i], pz[i]);
-          continue;
+          return false;
         }
 
         // -- B-BLOOM panic: while the window is live the cascade replaces the ordinary
@@ -1937,7 +1862,7 @@ export function createBroodEngine(deps = {}) {
         // Departure: the field goes out as a wall and every body it crosses bursts.
         if (leaving && dp < discWall) {
           kill(i, 'explosive', playerX, playerZ);
-          continue;
+          return false;
         }
         // -- integrate (semi-implicit Euler, the sim's shape)
         vx[i] = (vx[i] + ax * dt) * dragKeep;
@@ -2008,110 +1933,193 @@ export function createBroodEngine(deps = {}) {
           stepFormationPeel(i, def, simTime, dp);
         }
         if (def && def.births) stepMother(i, def, dt, simTime);
-      }
+    return fieldContacts;
+  }
 
-      // -- deaths by contact: rocks. The room's walls are ammunition too — and a rock that is
-      //    MOVING fast relative to the body is a thrown rock: the kill reads collision
-      //    (SLUNG), not terrain (SLAMMED). Whose momentum did the work decides the word.
-      const rad = liveFamilyRadius[fam];
-      for (let r = 0; r < rockCount; r++) {
-        const dx = px[i] - rockX[r];
-        const dz = pz[i] - rockZ[r];
-        const rr = rockR[r] + rad;
-        if (dx * dx + dz * dz > rr * rr) continue;
-        const relx = rockVX[r] - vx[i];
-        const relz = rockVZ[r] - vz[i];
-        const rel2 = relx * relx + relz * relz;
-        const moving = rel2 >= BROOD_PLOW_MIN_SPEED * BROOD_PLOW_MIN_SPEED;
-        const slam = liveFamilySpeed[fam] * BROOD_TERRAIN_SLAM_FACTOR;
-        if (moving && (rockVX[r] * rockVX[r] + rockVZ[r] * rockVZ[r]) >= BROOD_PLOW_MIN_SPEED * BROOD_PLOW_MIN_SPEED) {
-          kill(i, 'collision', px[i], pz[i], !!rockCredited[r] || creditUntil[i] > simTime);
-          break;
-        }
-        // The sawblade does not die on the room's face — it ricochets: reflect off the
-        // contact normal and keep flying. A still wall is its racket, not its grave; a
-        // THROWN rock still cracks it by the mass law above.
-        if (def && def.bounces) {
-          const d = Math.sqrt(dx * dx + dz * dz) || 1;
-          const nx = d > 1e-6 ? dx / d : 1;
-          const nz = d > 1e-6 ? dz / d : 0;
-          px[i] = rockX[r] + nx * rr;
-          pz[i] = rockZ[r] + nz * rr;
-          const into = (vx[i] - rockVX[r]) * nx + (vz[i] - rockVZ[r]) * nz;
-          if (into < 0) {
-            vx[i] -= 2 * into * nx;
-            vz[i] -= 2 * into * nz;
-          }
-          break;
-        }
-        // A rooted body is pinned to its own point — the slide solve would walk it off
-        // the face it planted on. It repins next tick regardless.
-        if (def && def.rooted) break;
-        if (rel2 >= slam * slam) {
-          // S3 fair credit: the dash is the body's own committed attack steer — a brood
-          // that suicides on the room's face is machinery the player did not trigger,
-          // an environmental death like any drifting body's slam. Only the player's own
-          // momentum (a shoved rock, a recent impulse window) earns the credit.
-          kill(i, 'terrain', px[i], pz[i], !!rockCredited[r] || creditUntil[i] > simTime);
-          break;
-        }
-        // A body under its own steering meets the rock and slides along its face.
-        const d = Math.sqrt(dx * dx + dz * dz);
-        const nx = d > 1e-6 ? dx / d : 1;
-        const nz = d > 1e-6 ? dz / d : 0;
-        px[i] = rockX[r] + nx * rr;
-        pz[i] = rockZ[r] + nz * rr;
-        const into = (vx[i] - rockVX[r]) * nx + (vz[i] - rockVZ[r]) * nz;
-        if (into < 0) {
-          vx[i] -= into * nx;
-          vz[i] -= into * nz;
-        }
-        break;
+  function step(state) {
+    const run = liveSwarmRun(state);
+    if (!run || run.phase !== 'active' || state.mode !== 'flight') return false;
+    // PRI-11b — an open debut watches exactly one slot per tick: its member's death ends
+    // the hold, and its ceiling bounds it. The family's held share rejoins the pending
+    // plan either way; the retry gate below admits it on this same tick.
+    if (debut && (!alive[debut.slot] || serial[debut.slot] !== debut.serial
+      || finite(state.simTime) >= debut.until)) endDebut(state);
+    const disc = run.telemetry?.saucerFlight === true, leaving = disc && run.telemetry.discharge === true;
+    // The disc outruns a mite many times over. Whatever it leaves behind comes back out of the
+    // dark ahead of it, and a pack cut in half brings the next one in.
+    if (disc && !leaving && spawnRequested) {
+      cachePlayer(state);
+      for (let i = 0; i < CAP; i++) {
+        if (!alive[i] || Math.hypot(px[i] - playerX, pz[i] - playerZ) < DISC_LOST_WU) continue;
+        alive[i] = 0;
+        aliveCount--;
       }
+    }
+    if (disc && !leaving && spawnRequested && !pendingPlan && aliveCount < CAP / 2) {
+      pendingPlan = [{ id: 'mite', count: CAP - aliveCount }];
+      discGate += 3;
+    }
+    if (!leaving && spawnRequested && pendingPlan?.length && finite(state.simTime) >= nextSpawnAttemptAt) spawnWave(state);
+    if (leaving) discWall += DISC_WALL_WU_S * DT;
+    // The Tendril wave keeps stepping while the body may still exist — the champion hull can
+    // materialize after the flock dies, and the chain outlives it by exactly one collapse.
+    const tendrilWatching = tendrilMode && !tendrilDone;
+    // B4 — the sac reserve keeps the step alive too: the Hive's tide may still be held.
+    // But a held tide is deliverable only while a live unspent sac still births on its
+    // cadence. Every sac killed before its share hatches strands that share on purpose
+    // ("the tide the player cut"), and a budget that has stayed silent past two full
+    // cadences has no sac left to deliver it — it must not hold the step's door open.
+    // Without this read, an emptied Hive room whose sacs all died unspent grinds the
+    // whole engine (player/rock/mover caches, the grid, the aura and link passes) on
+    // zero bodies every tick until the wave refit. The budget itself stays accounted:
+    // the strand is the authored tide, now named where the room can read it.
+    const sacTidePending = sacTidePendingAt(finite(state.simTime));
+    // B5 — so does an armed late reserve whose drop clock has already been set.
+    const reservePending = reserveBudget > 0 && Number.isFinite(reserveReleaseAt);
+    if (aliveCount <= 0 && lobCount <= 0 && poolCount <= 0 && segAliveCount <= 0
+      && !tendrilWatching && !sacTidePending && !reservePending) { publish(); return false; }
+
+    cachePlayer(state);
+    cacheRocks(state);
+    cacheMovers(state);
+    rebuildGrid();
+    // B6 — the commander strain's pack buff: every body inside a live leader's
+    // authored radius takes the flag. The pass walks the same spatial hash the
+    // flock scans, once per live leader (the count band keeps that handful small)
+    // — and it runs off the LIVE marks, so killing a leader drops its aura on this
+    // very tick. Leaders never flag each other: the pack does the whipping, not
+    // the head. `cmdAccel`/`cmdSpeed` are the strain row's own multipliers over the
+    // flock's ordinary dive force and speed cap.
+    commandBuff.fill(0);
+    let cmdAccel = 1;
+    let cmdSpeed = 1;
+    if (strainDef && strainDef.commandRadius > 0 && strainMark > 0) {
+      const cmdR = strainDef.commandRadius;
+      const cmdR2 = cmdR * cmdR;
+      const span = Math.ceil(cmdR / CELL);
+      for (let c = 0; c < CAP; c++) {
+        if (!alive[c] || affix[c] !== strainMark) continue;
+        const ccx = Math.floor(px[c] / CELL);
+        const ccz = Math.floor(pz[c] / CELL);
+        for (let gx = ccx - span; gx <= ccx + span; gx++) {
+          for (let gz = ccz - span; gz <= ccz + span; gz++) {
+            for (let j = gridHead[cellKey(gx, gz)]; j !== -1; j = gridNext[j]) {
+              if (!alive[j] || affix[j] === strainMark) continue;
+              const dx = px[j] - px[c];
+              const dz = pz[j] - pz[c];
+              if (dx * dx + dz * dz <= cmdR2) commandBuff[j] = 1;
+            }
+          }
+        }
+      }
+      cmdAccel = finite(strainDef.commandAccel, 1);
+      cmdSpeed = finite(strainDef.commandSpeed, 1);
+    }
+    const simTime = finite(state.simTime);
+    advanceBank(simTime);
+    // The Machine's link pass: rebuild the shield flags off the live links the same
+    // way the commander's aura rebuilds off the live marks — a broken beam drops its
+    // partner's protection this same tick. A thrown body crossing the beam is the
+    // authored break: the shield was never the partner's hull.
+    shielded.fill(0);
+    for (let i = 0; i < CAP; i++) {
       if (!alive[i]) continue;
+      const linkDef = liveFamilyDef[family[i]];
+      if (!linkDef || !linkDef.linkShield) continue;
+      stepLinkUpkeep(i, linkDef, simTime);
+      const partner = linkPartner[i];
+      if (partner >= 0 && alive[partner] && shielded[partner] === 0) shielded[partner] = 1;
+    }
+    // B5 — the held specialist group drops once, mid-wave, through the same gate ring.
+    if (reservePending && finite(state.simTime) >= reserveReleaseAt) releaseReserve(state);
+    killCount.fill(0);
+    creditedCount.fill(0);
+    killCredits.fill(0);
+    killScore.fill(0);
 
-      // -- deaths by plow: a heavy body moving fast through the pack. The throw, the swing,
-      //    the ship itself — whatever the massline latches and releases is exactly such a body.
-      //    SWARM-TRUTH-1: enemy ships under their own power never plow Brood into piles of
-      //    remains; only a player-thrown/flung enemy ship (movCredited) plows its own Brood.
-      for (let p = 0; p < plowCount; p++) {
-        const m = plowSlots[p];
-        const dx = px[i] - movX[m];
-        const dz = pz[i] - movZ[m];
-        const rr = movRad[m] + rad;
-        if (dx * dx + dz * dz > rr * rr) continue;
-        // W-BLOOM-LOW leech: a sticky remain adheres on any touch — the body is pinned, not
-        // killed, and the leech is spent. Glue beats feeding the dash another ram.
-        if (movGlueS[m] > 0) {
-          gluedUntil[i] = Math.max(gluedUntil[i], simTime + movGlueS[m]);
-          vx[i] *= 0.08;
-          vz[i] *= 0.08;
-          emitRemainSpent(m);
-          break;
-        }
-        const movSpeed2 = movVX[m] * movVX[m] + movVZ[m] * movVZ[m];
-        const relx = movVX[m] - vx[i];
-        const relz = movVZ[m] - vz[i];
-        const relSpeed2 = relx * relx + relz * relz;
-        const isPlayer = movIsPlayer[m] === 1;
-        const ramSpeed = isPlayer ? BROOD_PLAYER_RAM_SPEED : BROOD_PLOW_MIN_SPEED;
-        // The mover itself must be moving at plow/ram speed so mites diving into a parked hull
-        // never suicide-farm the player into unearned chains and power-up drops.
-        // The mass gate keeps ambient pebbles from shredding the brood. What the pilot threw, and
-        // the remains a kill leaves, are weapons: speed alone decides whether they land.
-        if (movSpeed2 >= ramSpeed * ramSpeed && relSpeed2 >= ramSpeed * ramSpeed
-          && (isPlayer || movCredited[m] || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
-          const credited = !!movCredited[m] || creditUntil[i] > simTime;
-          kill(i, 'collision', px[i], pz[i], credited);
-          // W-BLOOM-LOW burst remains: an acid sac or a glass shard shatters on impact and
-          // its splash kills by 'explosive' law — each hit family's own kill-gate decides.
-          if (movSplashR[m] > 0) {
-            splashKillAround(px[i], pz[i], movSplashR[m], credited);
-            emitRemainSpent(m);
-          }
-          break;
-        }
+    const fields = fieldList() || EMPTY_FIELDS;
+    const dt = DT;
+    attackClock = simTime;
+    // Windups, committed passes and airborne lobs share one attention budget. Never cancel
+    // a committed attack; just defer the next tell until the room has a readable opening.
+    attackSlots = broodAttackLimit(liveWave) - lobCount;
+    for (let i = 0; i < CAP; i++) {
+      if (alive[i] && (phase[i] === BROOD_PHASE_WINDUP || phase[i] === BROOD_PHASE_DASH)) attackSlots--;
+    }
+    brakeDvBudget = Math.min(Math.hypot(playerVX, playerVZ),
+      BROOD_LEECHER_BRAKE_ACCEL * dt * BROOD_LEECHER_STACK_MAX);
+    playerFields.length = 0;
+    for (const field of fields) {
+      if (state.playerId != null && field?.ownerId === state.playerId) playerFields.push(field);
+    }
+    const cast = broodPowerPass.get(state);
+    const dragKeep = Math.max(0, 1 - BROOD_DRAG_PER_S * dt), linkR2 = BROOD_LINK_RADIUS * BROOD_LINK_RADIUS;
+    let fieldContacts = null;
+
+    for (let i = 0; i < CAP; i++) {
+      if (!alive[i]) continue;
+      const fam = family[i];
+      const def = liveFamilyDef[fam];
+      // B6 — the commander's aura: a flagged body hunts under the strain's own
+      // multipliers this tick (dive force and speed cap below). Off-flag, the
+      // ordinary law — the flag never rewrites a baseline.
+      const hot = commandBuff[i] === 1;
+
+      // W-BLOOM-LOW leech glue: a sticky remain latched on — the body crawls against its own
+      // steering until the clock lets go, dash bodies included (a pinned pass never lands).
+      // The glue dies with the cell; a freed body keeps its motion the moment it is out.
+      if (gluedUntil[i] > simTime) {
+        vx[i] *= BROOD_GLUE_KEEP;
+        vz[i] *= BROOD_GLUE_KEEP;
       }
+
+      // -- latched leechers ride the host: glue position, brake, shed by wall scrape
+      if (phase[i] === BROOD_PHASE_LATCHED) {
+        stepLatched(i, fam, dt, state);
+        continue;
+      }
+
+      // -- a wrapped eel rides the host the same way: constrict, shed by the same scrape
+      if (phase[i] === BROOD_PHASE_WRAPPED) {
+        stepWrapped(i, fam, dt);
+        continue;
+      }
+
+      // A buried burrower stays inside its rock. Windup holds that same point so the
+      // telegraph finishes before the body leaves the silhouette. Rock contact would
+      // shove or kill a body parked in the stone, so this path skips it.
+      if (def && def.burrows
+          && (phase[i] === BROOD_PHASE_BURIED || phase[i] === BROOD_PHASE_WINDUP)) {
+        stepBurrower(i, def, dt);
+        continue;
+      }
+
+      const bx = px[i];
+      const bz = pz[i];
+
+      // -- the committed pass: fixed velocity, no steering, until it lands, times out —
+      //    or meets a rock (the dodge reward; the contact deaths below handle that).
+      if (phase[i] === BROOD_PHASE_DASH) {
+        px[i] += vx[i] * dt;
+        pz[i] += vz[i] * dt;
+        stepChargerDash(i, fam, state);
+      } else if (def && def.rooted) {
+        // The Machine's planted bodies: pinned to the root point the whole life — no
+        // flock, no seek, no integrate. The beam turret's own FSM is the only motion
+        // it owns; contact law below still decides what thrown mass does to it.
+        stepRootedBody(i, def, simTime);
+      } else if (def && def.bounces) {
+        // The sawblade is ballistic — no flock, no seek, no steering at all. It keeps
+        // its own powered speed, reflects off rock and bounds, and cuts the pack by
+        // the room's own relative-velocity law.
+        stepSawblade(i, def, dt, simTime, state);
+      } else {
+        const fc = stepFlockBody(i, state, simTime, dt, fam, def, bx, bz, cmdAccel, cmdSpeed, dragKeep, linkR2, fields, cast, disc, leaving, fieldContacts);
+        if (fc === false) continue;
+        fieldContacts = fc;
+      }
+
+      stepBodyContacts(i, fam, def, simTime);
     }
 
     if (fieldContacts) {
