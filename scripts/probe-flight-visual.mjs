@@ -18,7 +18,32 @@ const viewports = [
   { name: 'mobile', width: 390, height: 844, deviceScaleFactor: 2, isMobile: true },
 ];
 
-function readShip() {
+// Software rendering can block a keyboard round trip longer than an entire burn.
+// Observe the worker's player-only ignition and the gauge on the page while Shift is held.
+// A later frame may already show a recharged tank. Never infer a burn from speed alone.
+export function observeBoost(before) {
+  const { bus, state } = window.SF;
+  let active = false, minEnergy = before.energy, frame;
+  function sample() {
+    const player = state.entities.get(state.playerId);
+    if (player?.alive && player.id === before.player && state.tick > before.tick) {
+      if (player.flags?.boosting) active = true;
+      if (active && Number.isFinite(player.boost?.energy)) minEnergy = Math.min(minEnergy, player.boost.energy);
+    }
+  }
+  const started = ({ shipId }) => {
+    if (shipId === before.player) { active = true; sample(); }
+  };
+  const watch = () => { sample(); frame = requestAnimationFrame(watch); };
+  bus.on('ship:boostStart', started);
+  frame = requestAnimationFrame(watch);
+  return {
+    read() { sample(); return { started: active, minEnergy }; },
+    stop() { cancelAnimationFrame(frame); bus.off('ship:boostStart', started); },
+  };
+}
+
+function readShip(boost) {
   const state = window.SF.state;
   const p = state.entities.get(state.playerId);
   if (!p?.alive || state.mode !== 'flight') throw new Error('Lost live flight while measuring controls');
@@ -29,7 +54,7 @@ function readShip() {
     hullRotX: (p.mesh || p.view?.root)?.userData?.hull?.rotation.x,
     speed: Math.hypot(x, z), forward: x * Math.cos(p.rot) + z * Math.sin(p.rot),
     lateral: -x * Math.sin(p.rot) + z * Math.cos(p.rot), boosting: p.flags?.boosting === true,
-    energy: p.boost?.energy,
+    energy: p.boost?.energy, burn: boost?.read(),
   };
 }
 
@@ -43,11 +68,13 @@ export function flightResponse(stage, before, after) {
     case 'settled': return after.tick >= before.tick + 12 && Math.abs(after.angVel) < 0.02
       && Math.abs(turn(before, after)) < 0.16;
     case 'strafe': return after.lateral > before.lateral + 1 && Math.abs(turn(before, after)) < 0.08;
-    case 'throttle': return after.forward > 18 && after.speed > before.speed
+    // At the cruise cap, throttle redirects a strafe without increasing total speed.
+    case 'throttle': return after.forward > Math.max(18, before.forward + 1)
       && Math.hypot(after.x - before.x, after.z - before.z) > 1;
     // The press kicks the dash and charges its cost. The hold sustains boost.
-    case 'boost': return after.boosting && after.speed > Math.max(55, before.speed + 8)
-      && after.energy < before.energy - 10;
+    case 'boost': return (after.boosting || after.burn?.started === true)
+      && after.speed > Math.max(55, before.speed + 8)
+      && (after.burn?.minEnergy ?? after.energy) < before.energy - 10;
     case 'brake': return after.speed < before.speed * 0.78 && !after.boosting;
     case 'reverse': return after.forward < -1;
     default: throw new Error(`Unknown flight response: ${stage}`);
@@ -59,12 +86,12 @@ export function flightResponse(stage, before, after) {
 export async function exerciseControls(page, log, timeoutMs = 30_000) {
   const samples = { initial: await page.evaluate(readShip) };
   let last = samples.initial;
-  const expect = async (stage, label = stage) => {
+  const expect = async (stage, label = stage, boost) => {
     log(label);
     const deadline = Date.now() + timeoutMs;
     let current;
     do {
-      current = await page.evaluate(readShip);
+      current = await page.evaluate(readShip, boost);
       if (flightResponse(stage, last, current)) {
         samples[label] = current;
         last = current;
@@ -86,7 +113,13 @@ export async function exerciseControls(page, log, timeoutMs = 30_000) {
   await held('Period', () => expect('strafe'));
   await held('KeyW', async () => {
     await expect('throttle');
-    await held('ShiftLeft', () => expect('boost'));
+    const boost = await page.evaluateHandle(observeBoost, last);
+    try {
+      await held('ShiftLeft', () => expect('boost', 'boost', boost));
+    } finally {
+      await boost.evaluate(observer => observer.stop());
+      await boost.dispose();
+    }
   });
   await held('KeyX', () => expect('brake'));
   await held('KeyS', () => expect('reverse'));
@@ -119,8 +152,9 @@ async function runViewport(browser, baseUrl, viewport, run, runs, options) {
   const observed = collectPageIssues(page, { includeWarnings: true, ignoreProbeWarnings: true });
   try {
     await openVisualFlight(page, baseUrl, { flightTimeout: options.flightTimeout, log });
-    const samples = await withPlaywrightDeadline(120_000,
-      () => new Error('Flight controls exceeded two minutes'), () => exerciseControls(page, log));
+    // Keep each control's 30 s limit. Slow CI keyboard round trips also count against the outer deadline.
+    const samples = await withPlaywrightDeadline(180_000,
+      () => new Error('Flight controls exceeded three minutes'), () => exerciseControls(page, log));
     log('canvas');
     const shot = await screenshotCanvas(page);
     const pixels = samplePngPixels(shot);

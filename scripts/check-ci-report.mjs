@@ -546,7 +546,8 @@ export function createCommandResult({
     signal,
     timedOut,
     durationMs: normalizedDurationMs,
-    reason: summarizeReason({ code, signal, timedOut, stdout, stderr, structured: parsedStructured }),
+    reason: classification.category === 'visual_failure' ? classification.evidence
+      : summarizeReason({ code, signal, timedOut, stdout, stderr, structured: parsedStructured }),
     classification,
     artifactPath,
     structured: summarizeStructured(parsedStructured),
@@ -653,6 +654,30 @@ export function classifyCommandResult(input = {}) {
   return { ...base, flake };
 }
 
+// Visual probes print their verdict to stdout and their progress to stderr. Keep the
+// large frame/ship records in the artifact and promote only the failed observations.
+function visualFailure(stdout) {
+  const report = extractLastJsonObject(stdout);
+  if (report?.ok !== false) return '';
+  const failures = report.stability?.failures;
+  if (Array.isArray(failures) && failures.length) {
+    const { reason, frame, ship, detail } = failures[0];
+    const reasons = [...new Set(failures.map(f => f.reason))].join(', ');
+    const sample = [ship?.defId, ship?.id != null && '#' + ship.id, frame != null && 'frame ' + frame,
+      detail?.authoredState].filter(Boolean).join(' ');
+    return `${failures.length} visual findings: ${reasons || reason}${sample ? ' (' + sample + ')' : ''}`;
+  }
+  if (Array.isArray(report.results)) {
+    const errors = report.results.filter(row => row.ok === false).map(row => {
+      const failed = Object.entries(row.checks || {}).filter(([, ok]) => !ok).map(([name]) => name);
+      const message = row.error?.split(': {')[0] || failed.join(', ') || 'failed';
+      return `${row.viewport}: ${message}`;
+    });
+    if (errors.length) return errors.join(' / ');
+  }
+  return report.pageErrors?.[0]?.message || report.pageErrors?.[0] || '';
+}
+
 function classifyBaseFailure({ id, command, code, signal, timedOut, stdout, stderr, structured }) {
   const text = `${stderr || ''}\n${stdout || ''}`.replace(/\r/g, '').trim();
   const context = `${id || ''} ${command || ''} ${text}`;
@@ -683,6 +708,10 @@ function classifyBaseFailure({ id, command, code, signal, timedOut, stdout, stde
   }
   if (code === 0) {
     return diagnostic('passed', 'high', 'command exited with code 0');
+  }
+  if (VISUAL_CHECKS.has(id)) {
+    const finding = visualFailure(stdout);
+    if (finding) return diagnostic('visual_failure', 'high', finding);
   }
   if (/(?:stale|out[- ]of[- ]date)\s+(?:source\s+)?pin\b|\bsource pin\b.*(?:stale|mismatch|does not match)|\b(?:commit|source) pin\b.*(?:stale|mismatch|does not match)/i.test(text)) {
     return diagnostic('stale_source_pin', 'high', matchingEvidence(text, /source pin|commit pin|stale/i));

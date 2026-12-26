@@ -16,15 +16,48 @@ on:
   pull_request:
     branches: [master, main]
   workflow_dispatch:
+    inputs:
+      tests:
+        description: Space-separated test paths for a focused run. Leave empty for all shards.
+        type: string
+        required: false
 
 # A run that has started always finishes: with cancel-on-push, a busy day never completes one.
 # Pushes made meanwhile collapse into a single queued run of the newest commit.
 concurrency:
-  group: all-tests-${{ github.ref }}
+  group: all-tests-${{ inputs.tests && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  focused:
+    if: inputs.tests != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Run named tests
+        env:
+          TEST_FILES: ${{ inputs.tests }}
+        run: |
+          read -ra tests <<< "$TEST_FILES"
+          (( ${#tests[@]} )) || exit 2
+          for path in "${tests[@]}"; do
+            [[ $path =~ ^test/[a-zA-Z0-9_./-]+\.(test|spec)\.mjs$ && $path != *..* && -f $path ]] || { echo 'Expected paths to existing tests under test/.'; exit 2; }
+          done
+          ulimit -d 6291456
+          node --import ./scripts/test-kit/register.mjs --test --test-concurrency=2 --test-timeout=180000 --test-force-exit --test-reporter=./scripts/test-kit/brief.mjs "${tests[@]}"
+
   test:
+    if: inputs.tests == ''
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -77,7 +110,7 @@ jobs:
 
   report:
     needs: test
-    if: always()
+    if: always() && inputs.tests == ''
     runs-on: ubuntu-latest
     steps:
       # Checkout empties the folder, so it comes before the download.

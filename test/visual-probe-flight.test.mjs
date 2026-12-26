@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readVisualFlight } from '../scripts/lib/visualProbeFlight.mjs';
-import { exerciseControls, flightResponse } from '../scripts/probe-flight-visual.mjs';
+import { exerciseControls, flightResponse, observeBoost } from '../scripts/probe-flight-visual.mjs';
 import { sampleVisualStability } from '../scripts/probe-ship-visual-stability.mjs';
 
 test('visual admission waits for the player, the submitted world and the actual veil release', t => {
@@ -40,10 +40,15 @@ test('the real stock controls require movement, boost expenditure, braking and r
     { x: 3, forward: 25, speed: 25 }, { speed: 90, boosting: true, energy: 70 },
     { speed: 63 }, { forward: -3 },
   ].map((sample, i) => ({ player: 7, frame: i, tick: 12 * i, x: 0, z: 0, rot: 0,
-    angVel: 0, lateral: 0, speed: 0, energy: 100, ...sample }));
+    angVel: 0, forward: 0, lateral: 0, speed: 0, energy: 100, ...sample }));
   const keys = [];
   const page = {
     evaluate: async () => samples.shift(),
+    evaluateHandle: async (fn, before) => {
+      assert.equal(fn, observeBoost);
+      assert.equal(before.forward, 25);
+      return { evaluate: async stop => stop({ stop() {} }), dispose() {} };
+    },
     keyboard: { down: key => keys.push('+' + key), up: key => keys.push('-' + key) },
     waitForTimeout: async () => assert.fail('unexpected extra sample'),
   };
@@ -73,4 +78,44 @@ test('stability counts only distinct submissions and rejects a missing final shi
   assert.equal(callbacks, 4);
   assert.equal(result.inspectedFrameCount, 2);
   assert.equal(result.failures[0].reason, 'player-ship-missing-from-final-visual-snapshot');
+});
+
+test('throttle redirects a capped strafe and rejects unpowered drift', () => {
+  const before = { player: 1, frame: 25, tick: 4295, speed: 195.018, forward: 10, x: 1714, z: 722 };
+  const after = { player: 1, frame: 54, tick: 6194, speed: 195, forward: 195, x: 7417, z: 369 };
+  assert.ok(flightResponse('throttle', before, after));
+  assert.equal(flightResponse('throttle', { ...before, forward: 195 }, after), false);
+  assert.equal(flightResponse('throttle', before, { ...after, x: before.x, z: before.z }), false);
+});
+
+test('sparse mobile frames need player boost, measured spend and speed even after recharge', t => {
+  const before = { player: 1, frame: 24, tick: 5204, speed: 195, energy: 200 };
+  const after = { ...before, frame: 37, tick: 7293, speed: 1047, boosting: false };
+  const player = { alive: true, id: 1, boost: { energy: 200 } };
+  const state = { playerId: 1, tick: before.tick, entities: new Map([[1, player]]) };
+  let next, ignition;
+  globalThis.window = { SF: { state, bus: {
+    on(name, fn) { assert.equal(name, 'ship:boostStart'); ignition = fn; },
+    off(name, fn) { assert.equal(fn, ignition); ignition = null; },
+  } } };
+  globalThis.requestAnimationFrame = fn => { next = fn; return 1; };
+  globalThis.cancelAnimationFrame = () => { next = null; };
+  t.after(() => { delete globalThis.window; delete globalThis.requestAnimationFrame; delete globalThis.cancelAnimationFrame; });
+  const monitor = observeBoost(before);
+  const responds = () => flightResponse('boost', before, { ...after, burn: monitor.read() });
+  state.tick++;
+  ignition({ shipId: 2 });
+  assert.equal(responds(), false);
+  ignition({ shipId: 1 });
+  assert.equal(responds(), false, 'a toggle alone spends no energy');
+  player.boost.energy = 148;
+  next();
+  player.boost.energy = 200;
+  state.tick = after.tick;
+  assert.ok(responds());
+  assert.equal(flightResponse('boost', before, { ...after, speed: 195, burn: monitor.read() }), false);
+  assert.equal(flightResponse('boost', before, { ...after, player: 2, burn: monitor.read() }), false);
+  monitor.stop();
+  assert.equal(next, null);
+  assert.equal(ignition, null);
 });

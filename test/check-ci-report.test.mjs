@@ -568,3 +568,23 @@ for (const code of [0, 1]) test(`spec reporter case names cannot manufacture sta
   assert.equal(result.ok, code === 0);
   assert.equal(result.classification.category, code ? 'assertion_failure' : 'passed');
 });
+
+test('visual verdicts identify failed controls and unresolved hulls ahead of stderr progress', () => {
+  const result = (id, payload, extra) => ciReport.createCommandResult({
+    def: { id }, code: 1, stderr: '[ship-stability] title\n[ship-stability] sampling',
+    stdout: JSON.stringify({ ok: false, ...payload }, null, 2), ...extra,
+  });
+  const failures = Array.from({ length: 9 }, (_, id) => ({ reason: 'ship-never-resolved-past-window',
+    frame: 165, ship: { id, defId: 'ship_drifter' }, detail: { authoredState: 'compiling-pipelines' } }));
+  const ship = result('probe-ship-visual-stability', { stability: { failures } });
+  assert.match(ship.reason, /9 visual findings: ship-never-resolved-past-window .*ship_drifter #0 frame 165 compiling-pipelines/);
+  assert.equal(ship.classification.evidence, ship.reason);
+  assert.equal(ship.ok, false);
+  const results = [
+    { ok: false, viewport: 'desktop', error: 'No throttle response: {"before":{}}' },
+    { ok: false, viewport: 'mobile', error: 'No boost response: {"before":{}}' },
+  ];
+  const flight = result('probe-flight-visual', { results });
+  assert.equal(flight.reason, 'desktop: No throttle response / mobile: No boost response');
+  assert.equal(result('probe-flight-visual', { results }, { timedOut: true }).reason, 'timed out');
+});

@@ -79,10 +79,19 @@ public static class SpaceFaceGameJob
             // after an hour in the queue (23 Dec). The marker goes with this process, however it ends.
             waiting = commitLimitMiB > 0 ? null : HoldRoom(jobPath, nonce);
             var roomWait = System.Diagnostics.Stopwatch.StartNew();
-            while (roomWait.ElapsedMilliseconds < roomWaitMs &&
-                Math.Min(safeCommit, RemainingBudget(jobPath,
-                    Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 3), waiting != null)) < wanted)
+            bool reportedWait = false;
+            while (roomWait.ElapsedMilliseconds < roomWaitMs)
             {
+                ulong room = Math.Min(safeCommit, RemainingBudget(jobPath,
+                    Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 3), waiting != null));
+                if (room >= wanted) break;
+                if (!reportedWait)
+                {
+                    reportedWait = true;
+                    Console.Error.WriteLine("[game-lock] Waiting for memory before starting. " + room
+                        + " MiB available after reservations, " + wanted + " MiB needed. Rechecking for up to "
+                        + (roomWaitMs / 1000) + " s. No need to restart.");
+                }
                 if (WaitForSingleObject(owner, 2000) != WaitTimeout || File.Exists(stopPath)) return 1;
                 memory = ReadHostMemory();
                 pressure = HostPressure(memory, volumes);
@@ -92,6 +101,8 @@ public static class SpaceFaceGameJob
             }
             if (safeCommit < Math.Min(1024UL, requested))
                 return ReportHostPressure("only " + safeCommit + " MiB of job commit above the host reserve");
+            if (reportedWait)
+                Console.Error.WriteLine("[game-lock] Memory wait ended after " + (roomWait.ElapsedMilliseconds / 1000) + " s.");
             ulong jobCommitMiB = Math.Min(safeCommit, requested);
 
             IntPtr job = CreateJobObjectW(IntPtr.Zero, JobName(nonce));
