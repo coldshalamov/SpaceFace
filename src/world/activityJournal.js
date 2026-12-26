@@ -21,11 +21,9 @@ function newActivityOwner() {
     sectorId: undefined,
     listRef: null,
     roster: null,
+    // Iteration order is simulation order. A replacement goes to the end
+    // of the live map and is visited there even during a sweep.
     records: new Map(),
-    // The same records in the map's own order, walked by index. A departed record is unlisted at
-    // once and leaves the array when the pass ends; one admitted mid-walk is reached later in it.
-    order: [],
-    unlisted: 0,
     owners: new Map(),
     // Ordered producer journal: every membership/life cause keyed by the actual
     // body reference plus its occupant life, drained in append order at the next
@@ -35,10 +33,7 @@ function newActivityOwner() {
     // Set when a producer cause could not be keyed by body+id at append time
     // (see journalOwnerLife): the next drain treats the tick as uncovered.
     journalUncoveredPending: false,
-    // Monotonic admission stamp retained for diagnostics; walk and
-    // candidate order follow the record map (seeded in tier+id order), never
-    // this seq, so evaluation order matches the pre-journal owner exactly.
-    nextSeq: 0, passNo: 0, seedVisits: 0, reseeds: 0,
+    passNo: 0, seedVisits: 0, reseeds: 0,
     // The projectile store owns ordinary gunfire. Count its live rows while
     // reading threats and retain only possible releases until the journal drains.
     boundShots: 0, unclaimed: [],

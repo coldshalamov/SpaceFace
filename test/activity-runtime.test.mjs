@@ -2115,3 +2115,39 @@ test('seed record-map order is tier+id publication order, not scene order', () =
   assert.deepEqual(ids, [1, 20, 40, 10, 30],
     'records walk in tier+id publication order (the pre-journal seed order replays depend on)');
 });
+
+test('a life replaced during the boundary walk rejoins after the surviving hulls', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const first = ship(2, 10, { data: { ai: {} }, rest: { occupantGeneration: 1 } });
+  const second = ship(3, 20, { data: { ai: {} }, rest: { occupantGeneration: 1 } });
+  const state = makeState([player, first, second]);
+  const { owner } = ensureActivityClassified(state);
+  const prior = owner.records.get(first);
+  first.occupantGeneration++;
+  state.tick++;
+  state.simTime += SIM_DT;
+  const after = ensureActivityClassified(state);
+  assert.notEqual(owner.records.get(first), prior);
+  assert.deepEqual([...owner.records.keys()].map(e => e.id), [1, 3, 2]);
+  assert.deepEqual(after.physicsDynamics.map(e => e.id), [1, 3, 2]);
+  assert.deepEqual(after.activeAiEntities.map(e => e.id), [3, 2]);
+});
+
+test('the live spawn journal admits missiles in order around a store-owned bullet', t => {
+  const sim = createSimulation({ seed: 143, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.playerId = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } }).id;
+  sim.step(SIM_DT);
+  const { owner } = ensureActivityClassified(state);
+  const before = owner.stats.recordVisits;
+  const shot = { pos: { x: 12, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1 };
+  const missile = () => sim.spawn({ ...shot, type: 'projectile', collides: true, data: { kind: 'missile' } });
+  const first = missile();
+  const bullet = sim.helpers.spawnGunBolt({ ...shot, data: { kind: 'bullet' } });
+  const second = missile();
+  const after = ensureActivityClassified(state);
+  assert.equal(owner.stats.recordVisits - before, 2);
+  assert.equal(owner.records.has(bullet), false);
+  assert.deepEqual(after.physicsDynamics.map(e => e.id), [state.playerId, first.id, second.id]);
+});

@@ -1612,36 +1612,13 @@ function removeActive(list, entity, stats) {
   if (index >= 0) list.splice(index, 1);
 }
 
-function listOwnerRecord(owner, rec) {
-  owner.records.set(rec.entity, rec);
-  rec.listed = true;
-  owner.order.push(rec);
-}
-
-function unlistOwnerRecord(owner, entity) {
-  const held = owner.records.get(entity);
-  if (held === undefined) return;
-  held.listed = false;
-  owner.unlisted++;
-  owner.records.delete(entity);
-}
-
-function compactOwnerOrder(owner) {
-  if (owner.unlisted === 0) return;
-  const order = owner.order;
-  let write = 0;
-  for (let i = 0; i < order.length; i++) if (order[i].listed) order[write++] = order[i];
-  order.length = write;
-  owner.unlisted = 0;
-}
-
 function ownerRetire(runtime, owner, rec, idReused) {
   if (rec._aiTick === owner.lastTick) removeActive(runtime.activeAiEntities, rec.entity, owner.stats);
   if (rec._trafficTick === owner.lastTick) removeActive(runtime.activeTrafficEntities, rec.entity, owner.stats);
   const occupant = owner.owners.get(rec.id);
   const reused = idReused === true || (occupant !== undefined && occupant !== rec);
   ownerUnpublish(runtime, rec);
-  unlistOwnerRecord(owner, rec.entity);
+  owner.records.delete(rec.entity);
   if (owner.owners.get(rec.id) === rec) owner.owners.delete(rec.id);
   if (!reused) {
     runtime.activityRecordsById.delete(rec.id);
@@ -1671,15 +1648,15 @@ function ownerEnsureRec(runtime, owner, entity) {
   // from the new life's first evaluation.
   discardStaleActivityStamp(entity);
   rec = {
-    entity, id: entity.id, life: occupantLifeOf(entity), seq: owner.nextSeq++, type: entity.type, stamp: null,
+    entity, id: entity.id, life: occupantLifeOf(entity), type: entity.type, stamp: null,
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
     partition: 0, s3Mobile: false, settled: false, bands: 0,
     wakeAtT: Infinity, imminent: false, localBits: 0,
-    listed: false, queued: 0,
+    queued: 0,
     wall: null, quietUntil: -1, quietReach: -1,
     _aiTick: -999999, _trafficTick: -999999,
   };
-  listOwnerRecord(owner, rec);
+  owner.records.set(entity, rec);
   owner.owners.set(entity.id, rec);
   owner.stats.spawns++;
   return rec;
@@ -1856,9 +1833,8 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
   const simTime = pass.simTime;
   const tick = state.tick | 0;
   let visits = 0, settled = 0, quiet = 0;
-  for (let i = 0; i < records.length; i++) {
-    const rec = records[i];
-    if (!rec.listed) continue;
+  for (const rec of records) {
+    if (select && owner.records.get(rec.entity) !== rec) continue;
     if (!select && rec.wall && wallIsQuiet(owner, rec)) {
       quiet++;
       if (CLASSIFY_VERIFY && boundary) verifyOwnerSettled(runtime, pass, rec.entity, rec.entity.activity);
@@ -2007,7 +1983,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   let journalUncovered = owner.journalUncoveredPending === true;
   owner.journalUncoveredPending = false;
   const pendingJournal = owner.journal.length ? owner.journal : EMPTY_OWNER_JOURNAL;
-  const firstArrival = owner.order.length;
+  owner.candidates.length = 0;
   let shotsOnly = queued === 0;
   if (pendingJournal.length) owner.journal = [];
   // Every id any entry touched. After the drain, each touched id's CURRENT
@@ -2070,7 +2046,8 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     if (body.id !== id || occupant !== body) continue; // strict current occupancy (vacant id included): no byId retirement or admission without it; touched resolution below decides coverage
     if (!namesCurrentLife) continue; // queued under a previous life of this body; touched resolution flags the current life uncovered
     if (byId && byId.entity !== body) ownerRetire(runtime, owner, byId, true);
-    ownerEnsureRec(runtime, owner, body); // replaces a stale-life record itself
+    const admitted = ownerEnsureRec(runtime, owner, body);
+    if (shotsOnly) owner.candidates.push(admitted);
     journalAdd(id);
   }
   for (const id of touchedIds) {
@@ -2168,17 +2145,13 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const stats = owner.stats;
   const sharedCheck = boundary || inputs.changed || journalUncovered;
   const select = !sharedCheck && pendingJournal.length > 0;
-  const records = select ? owner.candidates : owner.order;
-  if (select) {
-    // With no time, camera, pin or occupant changes, a pure shot append
-    // only introduces the new tail. Bound bullets have no records at all.
-    // Mixed passes still sample direct writes (including same-tick AI pins).
+  const records = select ? owner.candidates : owner.records.values();
+  if (select && !(shotsOnly && covered && !forceDiscovery && vacated)) {
+    // The journal already collected the new records in a pure shot append.
+    // Mixed passes also sample direct writes, including same-tick AI pins.
     records.length = 0;
-    const first = shotsOnly && covered && !forceDiscovery && vacated ? firstArrival : 0;
-    stats.totalVisits += first ? owner.order.length - first : owner.records.size;
-    for (let i = first; i < owner.order.length; i++) {
-      const rec = owner.order[i];
-      if (!rec.listed) continue;
+    stats.totalVisits += owner.records.size;
+    for (const rec of owner.records.values()) {
       if (rec.queued !== passNo) {
         const entity = rec.entity;
         if ((rec.wall && wallIsQuiet(owner, rec)) || !entity || entity.alive === false || entity.id !== rec.id
@@ -2192,8 +2165,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   }
   sweepOwnerRecords(state, runtime, owner, pass, ctx, records, checkedOccupancy ? null : entities,
     boundary, sharedCheck, canWriteWorld);
-  if (select) records.length = 0;
-  compactOwnerOrder(owner);
+  owner.candidates.length = 0;
 
   // Every lane removal requested during this sweep lands now, before any post-pass reader
   // (counts, published scalars, physics layers) samples the lanes.
@@ -2210,8 +2182,6 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
 // order. Replays are order-sensitive, so seeding must not reorder it.
 function seedActivityOwner(state, runtime, owner) {
   owner.records.clear();
-  owner.order.length = 0;
-  owner.unlisted = 0;
   owner.owners.clear();
   owner.boundShots = 0;
   owner.unclaimed.length = 0;
@@ -2234,13 +2204,11 @@ function seedActivityOwner(state, runtime, owner) {
   // Classification already excluded bound shots. Rebuild in tier and ID
   // order without copying or editing any tier list during traversal.
   owner.records.clear();
-  owner.order.length = 0;
-  owner.unlisted = 0;
   for (const ids of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
     ids.sort((a, b) => a - b);
     for (const id of ids) {
       const rec = owner.owners.get(id);
-      if (rec) listOwnerRecord(owner, rec);
+      if (rec) owner.records.set(rec.entity, rec);
     }
   }
   owner.collisionPrev = new Set();
