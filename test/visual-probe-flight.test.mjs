@@ -151,7 +151,7 @@ function stabilityScene(t) {
       authoredBodyProof: { minSurfaceCount: 1, minRadiusRatio: 0.2, minDiagonalRatio: 0.5 },
     });
   }
-  return { player, ship, sample, world, render };
+  return { player, ship, sample, world, render, state };
 }
 
 test('the camera catches an overlapping hidden hull, excludes the departed one and never updates the scene', async t => {
@@ -424,4 +424,26 @@ test('flight capture clips the presented mobile surface and propagates composito
   session.send = async () => { throw new Error('surface lost'); };
   await assert.rejects(captureFlightCanvas(page, clip), /surface lost/);
   assert.equal(detached, 2);
+});
+
+test('stability measures the actual packet occupant once and requires packet-only ships to draw', async t => {
+  const { ship, sample, state, render } = stabilityScene(t);
+  const current = ship(307, 20, 226);
+  const independent = ship(308, -20, 227);
+  const previous = { ...current, occupantGeneration: 68 };
+  state.entities.set(307, previous);
+  state.entityList = [state.entities.get(1), previous];
+  const entities = new Map([[307, current], [308, independent]]);
+  render.combatActors = { active: true, entities, owns: (id, life) => entities.get(id)?.occupantGeneration === life };
+  current.mesh.userData.presentationOccupantGeneration = 226;
+  const result = await sample();
+  assert.ok(result.ok);
+  assert.deepEqual(result.finalShips.map(s => [s.id, s.generation]), [[1, 1], [307, 226], [308, 227]]);
+  current.mesh.userData.presentationOccupantGeneration = 68;
+  noteBodyDrawn(308, false);
+  const lost = await sample();
+  assert.deepEqual(lost.failures.slice(0, 2).map(f => [f.ship.id, f.reason]), [
+    [307, 'visible-ship-occupant-not-submitted'], [308, 'visible-ship-occupant-not-submitted'],
+  ]);
+  assert.equal(lost.failures[0].detail.boundLife, 68);
 });
