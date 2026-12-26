@@ -2251,40 +2251,33 @@ export const survivalArena = {
     const candidates = arenaDynamicBodies(state);
     let tripped = false;
     let bedPlayerActorId = null;
-    const scan = (entity) => {
-      if (!entity || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup') return;
+    for (const entity of candidates) {
+      if (!entity || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup') continue;
       const pos = entity.pos;
       if (!pos || Math.abs(pos.x - anvilX) > trap.bedHalfX || Math.abs(pos.z - anvilZ) > trap.bedHalfZ
-          || entity.alive === false || entity.id === playerId || entity.flags?.docked) return;
+          || entity.alive === false || entity.id === playerId || entity.flags?.docked) continue;
       // The native velocity first, as the ram's own pull reads it; `vx/vz` can be a stale mirror.
       const vel = entity.vel;
       const nativeVel = Number.isFinite(vel?.x) && Number.isFinite(vel.z);
       const vx = nativeVel ? vel.x : finite(entity.vx, 0);
       const vz = nativeVel ? vel.z : finite(entity.vz, 0);
-      if (vx * vx + vz * vz < minSpeedSq) return;
+      if (vx * vx + vz * vz < minSpeedSq) continue;
       const provenance = playerId != null
         ? readRecentImpulseProvenance(entity, tick, trap.provenanceTicks, true) : null;
       const playerCaused = provenance?.actorId === playerId;
       const hostile = (entity.type === 'ship' || entity.type === 'drone')
         && (entity.team != null ? entity.team : 0) !== team;
-      if (!hostile && !playerCaused) return;
+      if (!hostile && !playerCaused) continue;
       // R11: in Swarm only player-moved hulls die in a hazard, so the press never slams on a
       // hostile it would not kill.
       if (swarmRoom && !playerCaused
-        && readPlayerAssistChain(entity, state, { observeOnly: true }) == null) return;
+        && readPlayerAssistChain(entity, state, { observeOnly: true }) == null) continue;
       if (playerCaused) bedPlayerActorId = playerId;
       seen.add(entity.id);
       if (!inside.has(entity.id)) tripped = true;
-    };
-    if (Array.isArray(candidates)) {
-      for (let i = 0; i < candidates.length; i++) scan(candidates[i]);
-    } else if (candidates && typeof candidates.forEach === 'function') {
-      candidates.forEach(scan);
-    } else {
-      for (const entity of candidates) scan(entity);
     }
     inside.clear();
-    seen.forEach((id) => inside.add(id));
+    for (const id of seen) inside.add(id);
     if ((!tripped && !toy.forgePending) || machineElapsed < trap.armS) return clock;
     if (crusherPhase(toy, machineElapsed, clock).phase !== 'calm') return clock;
     // Never truncate a stroke already in progress. The Forge buys a full, dangerous

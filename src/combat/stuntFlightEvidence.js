@@ -41,13 +41,12 @@ function witnessFrame(state, playerId, px, pz, pvx, pvz, radius, frame) {
   frame.vel.z = pvz;
   const nearSq = radius * radius, bodies = frame.bodies;
   let count = 0;
-  // Map.forEach keeps insertion order without minting a Map iterator result per entity.
-  state.entities.forEach((e) => {
-    if (count === 32 || !e || e.collides === false || !e.pos || e.id === playerId) return;
+  for (const e of state.entities.values()) {
+    if (!e || e.collides === false || !e.pos || e.id === playerId) continue;
     const pos = e.pos, x = pos.x, dx = x - px;
-    if (dx * dx >= nearSq) return;
+    if (dx * dx >= nearSq) continue;
     const z = pos.z, dz = z - pz;
-    if (dx * dx + dz * dz >= nearSq || !e.vel) return;
+    if (dx * dx + dz * dz >= nearSq || !e.vel) continue;
     const body = bodies[count] ??= { id: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 0 };
     body.id = e.id;
     body.pos.x = x;
@@ -55,8 +54,8 @@ function witnessFrame(state, playerId, px, pz, pvx, pvz, radius, frame) {
     body.vel.x = e.vel.x;
     body.vel.z = e.vel.z;
     body.radius = e.radius ?? 0;
-    count++;
-  });
+    if (++count === 32) break;
+  }
   bodies.length = count;
   return frame;
 }
@@ -93,9 +92,9 @@ function* crossingPairs(frame, state, player, life, bodies) {
   const { rows, previous, old } = frame;
   const diameter = 2 * life.radius;
   const oldById = new Map();
-  for (let k = 0; k < old.bodies.length; k++) oldById.set(old.bodies[k].id, old.bodies[k]);
-  for (let k = 0; k < rows.length; k++) {
-    const row = rows[k], e = row.e;
+  for (const body of old.bodies) oldById.set(body.id, body);
+  for (const row of rows) {
+    const e = row.e;
     row.old = oldById.get(e.id);
     row.moving = row.old && !(distXZ(e.vel, player.vel) < 0.1 * life.cruise);
   }
@@ -278,8 +277,7 @@ export class StuntFlightObserver {
       : this.history.find(f=>f.tick<=state.tick-30&&f.tick>=state.tick-31);
     if (!old) return null;
     const rows = [];
-    for (let i = 0; i < previous.bodies.length; i++) {
-      const body = previous.bodies[i];
+    for (const body of previous.bodies) {
       const e = state.entities.get(body.id);
       if (e?.pos && e.vel && e.alive !== false && e.ownerId !== playerId)
         rows.push({ e, prev: body.pos, lifeId: undefined, free: false, old: null, moving: false });
