@@ -1,5 +1,5 @@
 // Local +X faces the approach. Units are tank radii. One static buffer per
-// finish, shared by all berths. The dial is the only part that moves.
+// finish, shared by all berths. Only the dial and jack travel.
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three';
 
 const TAU = Math.PI * 2;
@@ -63,7 +63,7 @@ function sheet(intensity = 1) {
       }
     }
   }
-  function beam(tint, a, b, w, h, sides = 4) {
+  function beam(tint, a, b, w, h, sides = 4, capped = true) {
     const dir = point().subVectors(b,a).normalize();
     const up = Math.abs(dir.y) > .999 ? point(1,0,0) : point(0,1,0);
     const right = point().crossVectors(up,dir).normalize();
@@ -78,6 +78,7 @@ function sheet(intensity = 1) {
       const j=(i+1)%sides;
       quad(back[i],back[j],front[j],front[i],tint);
     }
+    if (!capped) return;
     for (let i=2; i<sides; ++i) {
       quad(front[0],front[i-1],front[i],null,tint);
       quad(back[0],back[i],back[i-1],null,tint);
@@ -252,6 +253,26 @@ export function tankCasting(wreck) {
     }
   }
   return { iron:metal.finish(), lens:lamps.finish() };
+}
+
+// The static outer shoes straddle the apron. The narrower paired rams
+// slide out of their ends when the fuel line reaches past the roof.
+export function tankJack() {
+  const { beam, finish } = sheet();
+  for (const side of [-1,1]) {
+    const z = .41*side;
+    const rod = (x, off, r, tint, lo=0, hi=1, sides=6) =>
+      beam(tint,point(x,lo,z+off*side),point(x,hi,z+off*side),r,r,sides,false);
+    rod(-3.10,0,.231,iron);
+    rod(-3.10,.102,.035,lip,0,1,4);
+    rod(-2.37,0,.162,coal);
+    rod(-2.37,.078,.028,ochre,0,1,4);
+    for (const y of [0,.48,.96]) {
+      rod(-3.10,0,.269,y===.48?ochre:black,y,y+.04,6);
+      rod(-2.37,0,.211,iron,y,y+.04,4);
+    }
+  }
+  return finish();
 }
 
 export function tankHand() {

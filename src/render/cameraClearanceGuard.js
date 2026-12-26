@@ -559,7 +559,7 @@ function cameraClearanceBoxForMesh(mesh) {
   rec.bvhCache = null;
   rec.cellRoofs = null;
   rec.roofOffsetY = 0;
-  rec.translationGuard = rec.bvhQuery ? cameraClearanceTranslationGuardFor(mesh) : null;
+  rec.translationGuard = rec.bvhQuery && !data.cameraRoof ? cameraClearanceTranslationGuardFor(mesh) : null;
   rec.stableAuthored = !!(box && assetState.startsWith('authored'));
   rec.stableCompositionId = rec.stableAuthored ? compositionId : '';
   rec.stableRawX = mesh.position.x;
@@ -775,6 +775,8 @@ function cameraClearanceFloorWalk(structural, camX, camZ, camY, pad = 0, frozenR
 // Both camera clearance and sightline relief read the same undilated roof height.
 // A gap in the window must stay a gap, even if another tower on the root is tall.
 function clearanceRoofRawAt(mesh, rec, camX, camZ, pad) {
+  const sample = mesh.userData?.cameraRoof;
+  if (sample) return sample(camX, camZ);
   if (rec.bvhQuery && rec.layout && rec.box) {
     // Early reject, before any cell/Map/BVH work. The window query only reads a 3x3 of cells
     // around the camera column, and every triangle it can paint lies inside rec.box, so a column
@@ -871,8 +873,10 @@ export function stationSightlineDip(mesh, camera, focus, clearance) {
   const headroom = rec.box.maxY + clearance - fy;
   if (dy <= 0 || headroom <= 0) return 0;
   const end = Math.min(1, headroom / dy);
-  // Each query covers a 3x3 neighborhood. A step of one cell cannot skip a roof.
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) * end / CLEARANCE_GRID_CELL_WU));
+  // The baked berth protects a narrow flight corridor. Cross it with small
+  // steps. The general BVH covers three cells with each larger step.
+  const step = data.cameraRoof ? 4 : CLEARANCE_GRID_CELL_WU;
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) * end / step));
   let dip = 0;
   for (let i = 0; i <= steps; i++) {
     const t = end * i / steps;

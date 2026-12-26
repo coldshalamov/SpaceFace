@@ -95,7 +95,7 @@ import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
-import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish, preloadHeliosCladding } from './heliosStationFinish.js';
+import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish, preloadHeliosCladding, installHeliosRoof } from './heliosStationFinish.js';
 import { fitCrewHabitat } from './crewHabitatFittings.js';
 import { fitRescueBoulder } from './rescueBoulder.js';
 import { applyFlightFinish } from './look.js';
@@ -4787,6 +4787,10 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   yield;
   // Stations key on the placeFile stem recorded on the boundary.
   installAuthoredApproachYaw(root, entity, ownerBoundary?.userData?.placeId || placeId);
+  if (isCriticalStartingHub(entity) && (ownerBoundary?.userData?.placeId || placeId) === 'place_station_trade_hub'
+      && stationOverlayFileForEntity(entity) === 'places/var_station_trade_hub_scn_overlay_v01.glb') {
+    installHeliosRoof(root, scale);
+  }
   installWorldSitePresentation(root, entity);
   yield;
   yield* installWreckCathedralOpaqueDepthPrepass(root, placeId, bindings);

@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
+import { createCameraOccluderState, updateCameraOccluders } from '../src/render/cameraOccluders.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
 import { createOrdnanceMotionTracker } from '../src/render/ordnanceMotionPresentation.js';
@@ -32,7 +34,10 @@ test('live Helios tank and its replacement use one fixed cradle and never admit 
       assert.ok(g.boundingSphere.radius>0);
       assert.ok(g.attributes.position.array.every(Number.isFinite));
     }
-    assert.ok(triangles<4700);
+    const jack = root.getObjectByName('StationFuelTankJack');
+    assert.equal(jack.visible,false);
+    assert.ok(triangles + jack.geometry.index.count/3 < 4700);
+    assert.equal(jack.material, root.children[0].material);
     assert.equal(root.children[0].material.map.isTexture,true);
     assert.equal(!!root.userData.berthGauge,!wreck);
     assert.equal(!!root.getObjectByName('StationFuelTankCinders'),wreck);
@@ -72,4 +77,42 @@ test('the pressure hand follows the actual body and neither state inherits cargo
   const reset=track.updateOrdnanceMotion(d,r,17,1/60);
   assert.equal(reset.rx,0);
   assert.equal(reset.rz,0);
+});
+
+test('the live and blown berth lift bridges either clearance offset, independent of draw order', () => {
+  const factory = createVisualFactory();
+  const state = createCameraOccluderState();
+  const station = new Group();
+  station.userData.kind='station';
+  station.userData.authoredAssetState='authored';
+  station.add(new Mesh(new BoxGeometry(80,152,80),new MeshBasicMaterial()));
+  const port = {entity:{id:2,type:'station',radius:42,data:{stationId:'station_helios'}},
+    mesh:station,x:0,y:0,z:0};
+  const eye = {x:0,y:15,z:130}, focus = {x:0,y:0,z:0};
+  for (const burnt of [false,true]) {
+    const e=body(burnt,burnt?456:358), tank=factory.build(e);
+    const jack=tank.getObjectByName('StationFuelTankJack');
+    const record={entity:e,mesh:tank,x:75,y:0,z:0};
+    const present=(list) => {
+      station.position.set(port.x,0,port.z);
+      tank.position.set(record.x,0,record.z);
+      updateCameraOccluders(state,list,eye,focus,1);
+      tank.updateMatrixWorld(true);
+    };
+    port.x=0;
+    present([record,port]);
+    assert.equal(station.position.y,-84);
+    assert.equal(tank.position.y,0);
+    assert.equal(jack.visible,true);
+    assert.equal(jack.matrixWorld.elements[13], -84+36);
+    port.x=-100;
+    record.x=0; record.z=45;
+    present([port,record]);
+    assert.equal(station.position.y,0);
+    assert.ok(tank.position.y<0 && jack.visible);
+    assert.ok(Math.abs(jack.matrixWorld.elements[13]+jack.matrixWorld.elements[5]-16)<.00001);
+    record.x=75;
+    present([record,port]);
+    assert.equal(jack.visible,false);
+  }
 });

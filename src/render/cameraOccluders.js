@@ -70,6 +70,7 @@ export function createCameraOccluderState() {
     // owner root -> depth, for the authored-instance pool submission path (keyed by the owner
     // object the slots hang their proxies under, not the entity id).
     sinkByOwner: new Map(),
+    deckMounts: [],
     changedIds: [],
     sinksDirty: false,
     occludingCount: 0,
@@ -107,6 +108,8 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
   const entries = state.entries;
   const frameSeen = (state.frameSeq = (state.frameSeq || 0) + 1);
   state.sinkByOwner.clear();
+  const deckMounts = state.deckMounts;
+  deckMounts.length = 0;
   state.occludingCount = 0;
   const playerId = opts.playerId;
   const recordById = opts.recordById;
@@ -123,6 +126,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
       if (!entity || entity.id === playerId) continue;
       const mesh = record.mesh;
       if (!mesh) continue;
+      if (entity.type === 'payload' && mesh.userData?.fitToDeck) deckMounts.push(record);
       // Evaluate at the presented pose: a moving body (a descending gate leaf, a raised
       // platform body) sits where its mesh was presented this frame, not on y = 0. Plane
       // bodies present at y = 0, so their corridor test is unchanged. Entries carry the
@@ -172,6 +176,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
         // and the return to the play plane keep the normal easing.
         if (stationDip > 0 && (frameSeen === 1 || dt === 0)) entry.dip = Math.max(entry.dip, stationDip);
         entry.mesh = mesh;
+        if (entity.type === 'station') entry.stationId = entity.data?.stationId;
         entry.baseY = centreY;
         entry.target = required;
         entry.seen = frameSeen;
@@ -224,6 +229,21 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
       entry.applied = 0;
     }
     if (dip === 0 && target === 0) entries.delete(id);
+  }
+  // A destructible attachment has a separate collision body. Only the
+  // joining hardware may follow the difference between the two final poses.
+  for (let i = 0; i < deckMounts.length; i++) {
+    const { mesh, entity } = deckMounts[i];
+    let deckY = 0;
+    if (entries.size) {
+      for (const entry of entries.values()) {
+        if (entry.stationId && entry.stationId === entity.data.stationId) {
+          deckY = entry.mesh.position.y;
+          break;
+        }
+      }
+    }
+    mesh.userData.fitToDeck(deckY);
   }
   state.sinksDirty = changedIds.length > 0;
   return state.sinksDirty;

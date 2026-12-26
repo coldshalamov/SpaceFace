@@ -2,7 +2,7 @@ import { LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, SRGBColorSpace 
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.js';
 import { decodeOpeningImages } from './openingImages.js';
-import { loadHarbourStamp, ORIGIN } from './nocturne/harbourStamp.js';
+import { bindHarbourRoof, loadHarbourStamp, ORIGIN } from './nocturne/harbourStamp.js';
 import { prepareStartupGpuResidency } from './residencyManager.js';
 
 // The tally wheel is a separate SCN package. Its bronze face, oxide cranes and
@@ -66,6 +66,10 @@ async function loadCladding(renderer, options) {
   } finally {
     if (loader) releaseSharedKtx2Loader(loader);
   }
+}
+
+export function installHeliosRoof(root, scale) {
+  bindHarbourRoof(root, scale, plating?.stamp?.texture.userData.harbourRoof);
 }
 
 export function preloadHeliosCladding(renderer, options = {}) {

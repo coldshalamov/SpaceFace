@@ -7,6 +7,9 @@ import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 export const HARBOUR_PATH = 'assets/ships/release/surfaces/breakwater/harbour.bin';
 export const SIDE = 1024;
+// A separate CPU-only height field covers the full wheel, including the SCN
+// spurs beyond the extent of the light volume. One texel per authored metre.
+export const ROOF_SIDE = 208;
 export const DEPTH_SPAN = 180;
 export const CELL = 1.0625;
 export const ORIGIN = [0, 24, 0];
@@ -20,8 +23,13 @@ export const UP = new Vector3().crossVectors(SUN, RIGHT);
 
 export async function readHarbourStamp(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const data = new Uint8Array(await new Response(stream).arrayBuffer());
-  if (data.length !== 4 * SIDE * SIDE) throw new Error('Invalid Helios illumination field');
+  const payload = new Uint8Array(await new Response(stream).arrayBuffer());
+  const end = 4 * SIDE * SIDE;
+  // A cached, pre-height-field stamp still supplies its complete lighting.
+  if (payload.length !== end && payload.length !== end + ROOF_SIDE * ROOF_SIDE) {
+    throw new Error('Invalid Helios illumination field');
+  }
+  const data = payload.subarray(0, end);
   let depth = 0;
   for (let i=0; i<data.length; i+=4) {
     depth = (depth + (data[i] << 8) + data[i+1]) & 65535;
@@ -30,9 +38,47 @@ export async function readHarbourStamp(bytes) {
   }
   const texture = new DataTexture(data, SIDE, SIDE);
   texture.name = 'Helios_shadow';
+  if (payload.length > end) texture.userData.harbourRoof = payload.slice(end);
   texture.minFilter = texture.magFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
+}
+
+// The marker can be assembled on a staging boundary before the real swap.
+// Publish with its actual parent, and never leave a sampler on the stand-in.
+// Read the undelayed pose, not matrixWorld from the last submitted frame.
+export function bindHarbourRoof(root, scale, field) {
+  if (field?.length !== ROOF_SIDE * ROOF_SIDE || !(scale > 0)) return;
+  let boundary;
+  const c = Math.cos(root.rotation.y), s = Math.sin(root.rotation.y);
+  const inv = 1/scale;
+  function sample(x, z) {
+    const p = boundary.position;
+    const yaw = boundary.rotation.y;
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    const dx = x - p.x, dz = z - p.z;
+    const lx = (cos*dx - sin*dz)/boundary.scale.x - root.position.x;
+    const lz = (sin*dx + cos*dz)/boundary.scale.z - root.position.z;
+    const u = (c*lx - s*lz)*inv + ROOF_SIDE/2 - .5;
+    const v = (s*lx + c*lz)*inv + ROOF_SIDE/2 - .5;
+    if (u<0 || v<0 || u>=ROOF_SIDE-1 || v>=ROOF_SIDE-1) return -Infinity;
+    const a = Math.floor(u), b = Math.floor(v), i = b*ROOF_SIDE + a;
+    const f = u - a, g = v - b;
+    const near = field[i] + f * (field[i+1] - field[i]);
+    const far = field[i+ROOF_SIDE] + f * (field[i+ROOF_SIDE+1] - field[i+ROOF_SIDE]);
+    const h = near + g*(far - near);
+    return h <= 0 ? -Infinity : p.y + (root.position.y + (h*.25 - 8)*scale)*boundary.scale.y;
+  }
+  function attach() {
+    boundary = root.parent;
+    boundary.userData.cameraRoof = sample;
+  }
+  root.addEventListener('added', attach);
+  root.addEventListener('removed', () => {
+    if (boundary?.userData.cameraRoof === sample) delete boundary.userData.cameraRoof;
+    boundary = null;
+  });
+  if (root.parent) attach();
 }
 
 export async function loadHarbourStamp() {

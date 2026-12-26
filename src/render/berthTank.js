@@ -1,6 +1,6 @@
 import { Group, Mesh } from 'three';
 import { getGeometry } from './visualResources.js';
-import { tankCasting, tankHand } from './berthTankGeometry.js';
+import { tankCasting, tankHand, tankJack } from './berthTankGeometry.js';
 
 export function isBerthTank(data) {
   return data?.stationPartId === 'fuelTank' || data?.payloadType === 'station_fuel_tank';
@@ -16,6 +16,34 @@ export function setBerthGauge(needle, body) {
   if (needle.rotation.y !== angle) needle.rotation.y = angle;
 }
 
+// At both rear shoes the deck underside is 14.4 m above the hub origin,
+// the upper market wall reaches 38.2 m. Follow the presented deck only
+// beyond the fixed shoe travel, leaving the target and blast on their body.
+function installJack(root, iron, wreck) {
+  const jack = new Mesh(getGeometry('berth:jack', tankJack), iron.material);
+  jack.name = 'StationFuelTankJack';
+  jack.visible = false;
+  jack.userData.animated = true;
+  if (wreck) {
+    jack.rotation.y = .4;
+    jack.scale.x = jack.scale.z = 13/12;
+  }
+  iron.add(jack);
+  root.userData.fitToDeck = (deckY) => {
+    const dy = deckY - root.position.y;
+    const up = dy > .25;
+    jack.visible = up || dy < -54;
+    if (!jack.visible) return;
+    const bottom = up ? 13 : dy + 36;
+    const top = up ? dy + 16 : -16;
+    const sy = root.scale.y;
+    if (jack.position.y === bottom/sy && jack.scale.y === (top-bottom)/sy) return;
+    jack.position.y = bottom/sy;
+    jack.scale.y = (top-bottom)/sy;
+    jack.updateMatrix();
+  };
+}
+
 export function buildBerthTank(body, shellMaterial, light) {
   const wreck = body.data?.stationPartWreck === true;
   const prefix = wreck ? 'berth:vented:' : 'berth:intact:';
@@ -28,7 +56,8 @@ export function buildBerthTank(body, shellMaterial, light) {
     root.add(object);
     return object;
   }
-  mesh('iron', wreck ? 'StationFuelTankBurst' : 'StationFuelTankDrum', shellMaterial);
+  const iron = mesh('iron', wreck ? 'StationFuelTankBurst' : 'StationFuelTankDrum', shellMaterial);
+  if (body.data?.stationId === 'station_helios') installJack(root, iron, wreck);
   mesh('lens', wreck ? 'StationFuelTankCinders' : 'StationFuelTankPressure', light);
   if (!wreck) {
     const needle = new Mesh(getGeometry('berth:hand', tankHand), light);
@@ -45,6 +74,6 @@ export function buildBerthTank(body, shellMaterial, light) {
   root.userData.interactionKind = 'payload';
   root.userData.visualLanguage = wreck ? 'station-fuel-tank-wreck' : 'station-fuel-tank';
   root.userData.pickupShape = wreck ? 'station_fuel_tank_wreck' : 'station_fuel_tank';
-  root.userData.animated = !wreck;
+  root.userData.animated = !wreck || !!root.userData.fitToDeck;
   return root;
 }

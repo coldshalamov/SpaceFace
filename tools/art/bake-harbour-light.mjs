@@ -7,13 +7,14 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { Matrix4, Vector3 } from 'three';
 import { gzipSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
-import { HARBOUR_PATH, SIDE, DEPTH_SPAN, CELL, ORIGIN, SUN, UP, RIGHT } from '../../src/render/nocturne/harbourStamp.js';
+import { HARBOUR_PATH, SIDE, ROOF_SIDE, DEPTH_SPAN, CELL, ORIGIN, SUN, UP, RIGHT } from '../../src/render/nocturne/harbourStamp.js';
 
 const N = SIDE / 8, H = 64;
 const solids = new Uint8Array(N * H * N);
 const depth = new Float32Array(SIDE * SIDE);
 const payload = new Uint8Array(SIDE * SIDE * 4);
 const origin = new Vector3(...ORIGIN);
+const roof = new Uint8Array(ROOF_SIDE * ROOF_SIDE);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
 function lightSpace(p) {
@@ -45,6 +46,15 @@ function stamp(a, b, c, value) {
   const n = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), a.distanceTo(c)) / (CELL*.55)) || 1;
   for (let i=0;i<=n;i++) for (let j=0;j<=n-i;j++) {
     const k = n-i-j, unit = 1/(CELL*n);
+    // Keep the highest point on each vertical, in quarter metres above -8.
+    // Gather before clipping to the indirect light volume. Even an unlit
+    // antenna at the far end of the wheel can cross the pilot's sightline.
+    const u = Math.floor((a.x*i+b.x*j+c.x*k)/n + ROOF_SIDE/2);
+    const v = Math.floor((a.z*i+b.z*j+c.z*k)/n + ROOF_SIDE/2);
+    const h = Math.ceil(((a.y*i+b.y*j+c.y*k)/n + ORIGIN[1]+8)*4);
+    if (h > 255 || u<0 || v<0 || u>=ROOF_SIDE || v>=ROOF_SIDE) throw new Error('Helios envelope out of range');
+    const tile = v*ROOF_SIDE + u;
+    if (h>roof[tile]) roof[tile] = h;
     const x = Math.floor((a.x*i+b.x*j+c.x*k)*unit + N/2);
     const y = Math.floor((a.y*i+b.y*j+c.y*k)*unit + H/2);
     const z = Math.floor((a.z*i+b.z*j+c.z*k)*unit + N/2);
@@ -87,6 +97,36 @@ async function cast(part) {
 }
 await cast('place_station_trade_hub');
 await cast('var_station_trade_hub_scn_overlay_v01');
+
+// Precompute the clearance for a pilot-sized corridor. A gradual skirt
+// outside the protected area starts the lift before a sheer wall reaches
+// the ship. It also avoids a one-cell camera step at the lip of the wheel.
+function clearanceField() {
+  const field = new Uint8Array(roof.length);
+  for (let z=0;z<ROOF_SIDE;z++) for (let x=0;x<ROOF_SIDE;x++) {
+    const h = roof[z*ROOF_SIDE+x];
+    if (!h) continue;
+    const reach = Math.ceil(6 + h / 20);
+    for (let dz=-reach; dz<=reach; dz++) for (let dx=-reach; dx<=reach; dx++) {
+      const u = x+dx, v = z+dz;
+      if (u<0 || v<0 || u>=ROOF_SIDE || v>=ROOF_SIDE) continue;
+      const i = v*ROOF_SIDE + u;
+      const y = h - Math.max(0, Math.floor(20 * (Math.sqrt(dx*dx+dz*dz)-6)));
+      if (y>field[i]) field[i] = y;
+    }
+  }
+  return field;
+}
+const heights = clearanceField();
+if (process.argv.includes('--roof-only')) {
+  // Reuse an existing light bake when only corridor dimensions changed.
+  const { gunzipSync } = await import('node:zlib');
+  const { readFileSync } = await import('node:fs');
+  const original = gunzipSync(readFileSync(HARBOUR_PATH)).subarray(0, payload.length);
+  if (original.length !== payload.length) throw new Error('Missing Helios light bake');
+  writeFileSync(HARBOUR_PATH, gzipSync(Buffer.concat([original, heights]), {level:9}));
+  process.exit(0);
+}
 
 // Uniform sphere. All points use the same deterministic sequence, so
 // neighbouring samples agree on thin trusses, ribs and gantry undersides.
@@ -151,6 +191,6 @@ for (let i=payload.length-4; i>=4; i-=4) {
   payload[i+2] &= 248;
   payload[i+3] &= 248;
 }
-const bytes = gzipSync(payload,{level:9});
+const bytes = gzipSync(Buffer.concat([payload, heights]),{level:9});
 writeFileSync(HARBOUR_PATH, bytes);
 console.log('Harbour field', bytes.length,'bytes');
