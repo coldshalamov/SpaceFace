@@ -55,7 +55,7 @@ import { buildRuudVisual } from './characters/ruudModel.js';
 import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { buildAsteroidGeometry, addCrystalClusters } from './asteroidGeometry.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
-import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
+import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_BARE_COLOR, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { isGlassMaterial, proceduralSurfaceKey } from './materials/registry.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
@@ -70,7 +70,7 @@ import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialR
 import { canonicalizeObjectSurfaceProgramKeys, canonicalizeObjectSurfaceProgramKeysSteps, installIllustratedSurface } from './illustratedSurface.js';
 import { prepareHullLayoutGeometry } from './illustratedHullLayout.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
-import { opticCellGeometry, opticCellBodyMaterial, opticCellKindOf, dressOpticCell, opticCellPoolResources, registerCommonRockPbrConfigure } from './opticCellPresentation.js';
+import { opticCellGeometry, opticCellBodyMaterial, opticCellKindOf, dressOpticCell, opticCellPoolResources, registerCommonRockPbrConfigure, upgradeBareOpticStone } from './opticCellPresentation.js';
 import { buildPlanetSiteVisual } from './planetSiteVisual.js'; // PQ-013 colossal planet-site body
 import { buildFaunaMesh } from './faunaVisuals.js'; // Alien Ecology program — organic fauna bodies
 import { buildNurseryMineralRib } from './veilRayNurseryVisuals.js';
@@ -2630,7 +2630,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
   // the five pooled chunks are not one texture painted five times. SHIFT-33: a fresh broken
   // chunk (data.isChunk) keeps its geometry variant but answers with the lighter
   // fresh-broken spec instead, so its mined face differs from untouched rock.
-  const variantSpec = commonSurfaceReady
+  const variantSpec = wantsCommonSurface
     ? (freshBroken ? ROCK_SURFACE_FRESH_BROKEN_SPEC : rockSurfaceVariantSpec(variantIdx))
     : null;
   const variantKey = variantSpec ? (freshBroken ? ':fresh-broken' : `:v${ROCK_SURFACE_VARIANTS.indexOf(variantSpec)}`) : '';
@@ -2638,9 +2638,11 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
   const key = `astmat:${typeId}:${tint ?? 'def'}${variantKey}${bare ? ':bare' : ''}${tpKey}`;
   const buildMaterial = () => {
     const commonSurface = commonSurfaceReady;
-    const color = tint != null ? new THREE.Color(tint) : new THREE.Color(def.color);
+    const color = tint != null ? new THREE.Color(tint) : new THREE.Color(bare ? ROCK_SURFACE_BARE_COLOR : def.color);
     if (variantSpec) color.multiply(new THREE.Color(...variantSpec.tint));
-    const skipRoughNoise = !!commonSurface || !!tpFamily || def.variant === 'crystal' || def.variant === 'ice';
+    // A temporary scanless finish uses the geometry's relief. Don't bake and
+    // upload a throwaway four-octave roughness canvas while waiting on the ORM.
+    const skipRoughNoise = wantsCommonSurface || !!tpFamily || def.variant === 'crystal' || def.variant === 'ice';
     const rough = skipRoughNoise
       ? null
       : getTexture('noise:astrough', () =>
@@ -2664,7 +2666,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
       roughnessMap: commonSurface && commonSurface.orm
         || (def.variant === 'crystal' ? null : rough),
       metalnessMap: commonSurface && commonSurface.orm || null,
-      vertexColors: !!commonSurface,
+      vertexColors: wantsCommonSurface,
       emissive: new THREE.Color(tpFamily ? 0x000000 : def.emissive),
       emissiveIntensity: eiBoost,
       flatShading: def.flat,
@@ -2715,6 +2717,7 @@ export function upgradeBareRockMaterials(root) {
   if (!root || typeof root.traverse !== 'function' || !getReadyRockSurfaceTextures()) return 0;
   let count = 0;
   root.traverse((node) => {
+    if (node.userData?.sfOpticFinal === false && upgradeBareOpticStone(node)) count += 1;
     const tag = node && node.material && node.material.userData && node.material.userData.spacefaceBareRock;
     if (!tag) return;
     const typeId = canonicalAstTypeId(tag.typeId);
@@ -2784,7 +2787,8 @@ function buildAsteroid(e, ownedRockSurface) {
   mesh.userData.animated = true;
   g.userData.animated = true;
   g.userData.asteroidInstanceBody = mesh;
-  if (typeId === 'ast_common_rock' && !resolveCommonRockTriplanar(tint, substance, envMaterial) && !isChunk) {
+  // Optics have their own keyed finishes even when a save supplies no tint.
+  if (!opticKind && typeId === 'ast_common_rock' && !resolveCommonRockTriplanar(tint, substance, envMaterial) && !isChunk) {
     mesh.userData.asteroidInstanceTypeId = 'ast_common_rock';
     mesh.userData.asteroidInstanceVariant = variantIdx;
   }

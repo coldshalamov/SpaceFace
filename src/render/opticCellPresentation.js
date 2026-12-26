@@ -39,7 +39,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { OPTIC_MATERIALS } from '../combat/opticField.js';
 import { familySilhouette } from './objectSpaceGeology.js';
-import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec } from './rockSurfaceLibrary.js';
+import { getReadyRockSurfaceTextures, ROCK_SURFACE_BARE_COLOR, rockSurfaceVariantSpec } from './rockSurfaceLibrary.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { installIllustratedSurface } from './illustratedSurface.js';
 import { installPlowRimMaterial } from './forceLanguage/plowRim.js';
@@ -226,11 +226,9 @@ export function opticCellGeometry(kind) {
 function buildOpticStoneMaterial(variantIdx) {
   const surf = getReadyRockSurfaceTextures(); // null until the decode lands — see factory contract
   const spec = rockSurfaceVariantSpec(variantIdx);
-  // Real absorber rock: white base like ast_common_rock (never the crushed
-  // 0xa6b0bc basalt hook) so the shared maps read at full albedo and the key
-  // light shapes the silhouette. The common-rock PBR pass lifts the substrate
-  // with an albedo floor (max(..., 0.035)) — no navy-glass crush.
-  const color = new THREE.Color(0xffffff).multiply(new THREE.Color(spec.tint[0], spec.tint[1], spec.tint[2]));
+  // Before decode the displaced mesh already carries matrix, seam and regolith
+  // colours. Use a slate substrate until the scan supplies its own pigment.
+  const color = new THREE.Color(surf ? 0xffffff : ROCK_SURFACE_BARE_COLOR).multiply(new THREE.Color(...spec.tint));
   const material = stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color,
     map: surf ? surf.baseColor : null,
@@ -243,7 +241,7 @@ function buildOpticStoneMaterial(variantIdx) {
     // The ORM's metal lane rides ~0 on rock; this is the dull absorber, never a sheen.
     roughness: surf ? Math.min(1, Math.max(0.92, spec.roughness + 0.04)) : 0.97,
     metalness: surf ? 1 : 0.02,
-    vertexColors: !!surf,
+    vertexColors: true,
     // The absorber carries no self-light — the same "no molten blanket" contract the
     // common-rock material test asserts.
     emissive: new THREE.Color(0x000000),
@@ -507,9 +505,8 @@ function buildOpticSpentMaterial() {
 export function opticCellBodyMaterial(kind, variantIdx = 0) {
   if (kind === 'stone') {
     const v = Math.abs(variantIdx | 0) % 5;
-    // The rock surface library decodes during sector preload; a cell built before that
-    // resolves to a plain matte body under a ':bare' key so a later skin sync can swap
-    // it for the mapped version without rebuilding the mesh.
+    // Keep the first-frame stone separate from the decoded finish. The pool
+    // keys its draws by actual material identity.
     const bare = getReadyRockSurfaceTextures() ? '' : ':bare';
     return getOpticMaterial(`optic:body:stone:v${v}${bare}`, () => buildOpticStoneMaterial(v));
   }
@@ -633,6 +630,21 @@ function dressOpticDetails(root, body, entity, kind) {
   return details;
 }
 
+function seatOpticBody(ud, body, kind) {
+  body.material = opticCellBodyMaterial(kind, ud[OPTIC_VARIANT_USERDATA_KEY] | 0);
+  ud.sfOpticMaterial = body.material;
+  ud.sfOpticFinal = kind !== 'stone' || getReadyRockSurfaceTextures() != null;
+}
+
+/** Decode can finish while a frozen or distant rock has no motion callbacks. */
+export function upgradeBareOpticStone(root) {
+  const ud = root?.userData;
+  if (ud?.sfOpticFinal !== false || ud[OPTIC_SKIN_USERDATA_KEY] !== 'stone'
+    || !ud.asteroidBody?.isMesh || !getReadyRockSurfaceTextures()) return false;
+  seatOpticBody(ud, ud.asteroidBody, 'stone');
+  return true;
+}
+
 /**
  * Stamp a built optic cell root: body material + detail dressing + the applied-kind
  * stamp the runtime sync compares against. Called by the factory at build time.
@@ -644,14 +656,7 @@ export function applyOpticCellSkin(root, entity) {
   const ud = root.userData || (root.userData = {});
   const body = ud.asteroidBody;
   if (!body || !body.isMesh) return false;
-  const bodyMaterial = opticCellBodyMaterial(kind, ud[OPTIC_VARIANT_USERDATA_KEY] | 0);
-  if (bodyMaterial) body.material = bodyMaterial;
-  ud.sfOpticMaterial = bodyMaterial;
-  // 'final' = this skin can never improve — every non-stone material is authored and a
-  // stone is final once the surface library has decoded (a bare stone resolves again each
-  // sync so it can pick up its maps). The flag keeps the per-frame hot path at two field
-  // reads and zero key-string allocation, per the render layer's no-alloc contract.
-  ud.sfOpticFinal = kind !== 'stone' || getReadyRockSurfaceTextures() != null;
+  seatOpticBody(ud, body, kind);
   const detailMaterial = opticCellDetailMaterial(kind);
   let details = Array.isArray(ud[OPTIC_DETAILS_USERDATA_KEY]) ? ud[OPTIC_DETAILS_USERDATA_KEY] : null;
   if ((!details || details.length === 0) && detailMaterial) {
@@ -744,14 +749,6 @@ export function syncOpticCellSkin(entity, root, nowSeconds) {
     updateOpticDiamondPulse(t);
   }
   const ud = root.userData;
-  // Fast path: the applied kind still matches and the skin is final — two field reads,
-  // no cache-key string built.
-  if (ud[OPTIC_SKIN_USERDATA_KEY] === kind && ud.sfOpticFinal === true) return false;
-  if (ud[OPTIC_SKIN_USERDATA_KEY] === kind) {
-    // Same kind, not final — a bare stone still waiting on the decode. Re-resolve and
-    // only re-apply when the cache now yields the mapped material; a still-bare resolve
-    // is a no-op, so report honestly that nothing swapped.
-    if (opticCellBodyMaterial(kind, ud[OPTIC_VARIANT_USERDATA_KEY] | 0) === ud.sfOpticMaterial) return false;
-  }
+  if (ud[OPTIC_SKIN_USERDATA_KEY] === kind) return !ud.sfOpticFinal && upgradeBareOpticStone(root);
   return applyOpticCellSkin(root, entity);
 }
