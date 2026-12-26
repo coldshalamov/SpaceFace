@@ -89,7 +89,7 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
   };
 
 
-  h.tape47a = (frames = []) => {
+  h.tape47a = (frames = [], steer = null) => {
     const ordered = frames.map((frame) => ({
       tick: frame.tick,
       input: frame.input || {},
@@ -100,12 +100,14 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     let sent = null;
     let groupKey = null;
     let releaseBoostClick = false;
+    let releaseStick = false;
     const padFrame = (input, clickBoost = false) => {
       const buttons = Array.from({ length: 17 }, () => ({
         pressed: false, touched: false, value: 0,
       }));
       if (input.fire) buttons[7] = { pressed: true, touched: true, value: 1 }; // R2
       if (clickBoost) buttons[10] = { pressed: true, touched: true, value: 1 }; // L3
+      if (input.brake) buttons[15] = { pressed: true, touched: true, value: 1 }; // D-pad right
       return { type: 'gamepadFrame', promptDevice: 'gamepad', frame: { captureMode: false, pads: [{
         id: 'simhost-47a-tape', index: 0, mapping: 'standard', connected: true,
         axes: [Number(input.moveX) || 0, -(Number(input.moveZ) || 0), 0, 0],
@@ -152,6 +154,7 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
       }
     };
     return {
+      releaseControls() { releaseStick = true; },
       async apply(tick) {
         if (releaseBoostClick) {
           h.input.ingestLaneDomEvent(padFrame(current));
@@ -171,10 +174,12 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
           const retry = pendingBranches.splice(0, pendingBranches.length);
           applyBranchCommands(retry);
         }
-        if (!sent || (sent !== current && ['moveX', 'moveZ', 'boost', 'fire', 'aimAngle', 'fireGroup']
-          .some(key => (sent[key] || 0) !== (current[key] || 0)))) sendInput(current);
-        sent = current;
-        return current;
+        const input = releaseStick ? {} : steer?.(tick, current) ?? current;
+        if (releaseStick || !sent || (sent !== input && ['moveX', 'moveZ', 'brake', 'boost', 'fire', 'aimAngle', 'fireGroup']
+          .some(key => (sent[key] || 0) !== (input[key] || 0)))) sendInput(input);
+        releaseStick = false;
+        sent = input;
+        return input;
       },
       finish() {
         if (pendingBranches.length) {

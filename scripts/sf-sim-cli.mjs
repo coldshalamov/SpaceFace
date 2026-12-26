@@ -103,6 +103,7 @@ if (command === 'inspect') {
     seed, ticks, tape, reloadAt, canonicalizeAt: canonicalizeAt ?? reloadAt, traceEvents, traceLimit, includeTrace: true,
     physicsBackend, tacticalAI, counterTetherProbe, flightSystem,
     writeEnvelopePath, loadEnvelopePath,
+    encounter: hasFlag('--scavenger-refusal'), towTarget: argValue('--tow-target', null),
   });
   // A resumed tail did not replay the opening tape, so the phase-0 counters stay at zero.
   if (!loadEnvelopePath) {
@@ -126,6 +127,7 @@ if (command === 'inspect') {
     metrics: traced.metrics,
     traceSummary: traced.traceSummary,
     trace: traced.trace,
+    ...(traced.opening && { opening: traced.opening }),
     combatTraceSummary: summarizeCombatTrace(traced.combatTrace),
     combatTrace: traced.combatTrace,
   };
@@ -282,6 +284,8 @@ async function run47a({
   flightSystem = 'legacy',
   writeEnvelopePath = null,
   loadEnvelopePath = null,
+  encounter = false,
+  towTarget = null,
 }) {
   const { bootSimHost } = await import('./test-kit/simHost.mjs');
   const h = await bootSimHost({
@@ -333,8 +337,7 @@ async function run47a({
   bus.on('combat:fire', (event) => {
     metrics.combatFire++;
     const owner = event && event.ownerId != null ? state.entities.get(event.ownerId) : null;
-    const isHostileScenarioActor = owner && owner.id !== state.playerId && owner.team !== 0
-      && owner.data && owner.data.scenarioActorId;
+    const isHostileScenarioActor = owner?.team === 1 && owner.data?.scenarioActorId?.startsWith('scavenger_');
     if (isHostileScenarioActor) {
       metrics.hostileCombatFire++;
       if (metrics.firstHostileShotTick == null) metrics.firstHostileShotTick = state.tick;
@@ -345,15 +348,17 @@ async function run47a({
   bus.on('entity:killed', () => { metrics.entityKilled++; });
   bus.on('tether:attached', (event) => {
     metrics.tetherAttached++;
-    if (event && event.attachmentDefId === 'attachment_massline') {
+    if (event?.attachmentDefId === 'attachment_massline' && event.actorId === state.playerId) {
       metrics.masslineAttached++;
       if (metrics.firstTetherAttachTick == null) metrics.firstTetherAttachTick = state.tick;
     }
   });
-  bus.on('tether:reel', () => { metrics.tetherReel++; });
+  bus.on('tether:reel', event => { if (event?.actorId === state.playerId) metrics.tetherReel++; });
   bus.on('tether:broken', (event) => {
     metrics.tetherBroken++;
-    if (event && event.attachmentDefId === 'attachment_massline') metrics.masslineBroken++;
+    const line = state.combat?.attachments?.byId?.[event?.attachmentId];
+    if ((event?.attachmentDefId ?? line?.defId) === 'attachment_massline'
+      && (event.ownerId ?? line?.ownerId ?? event.actorId) === state.playerId) metrics.masslineBroken++;
   });
   bus.on('tether:nearBreak', (event) => {
     if (event && event.attachmentDefId === 'attachment_massline') metrics.masslineNearBreak++;
@@ -415,7 +420,11 @@ async function run47a({
     }
     eventTrace.clear();
   }
-  const tapePlayer = h.tape47a(frames.slice(frameIndex));
+  const pilot = encounter
+    ? (await import('./lib/47a-handoff.mjs')).create47aEncounter(h, towTarget, metrics, eventTrace)
+    : null;
+  const stageActors = pilot?.stage ?? (() => update47aScenarioActorIntents(state, { counterTetherProbe }));
+  const tapePlayer = h.tape47a(frames.slice(frameIndex), pilot?.steer);
   const tickStart = loadEnvelopePath ? state.tick : 0;
   let persistentAtCanonical = null;
   let persistentAtReload = null;
@@ -427,12 +436,12 @@ async function run47a({
     if (beginWindow && tick === forkTick) continuation = beginWindow(h, forkTick, reloadTicks, { end: ticks });
     const input = await tapePlayer.apply(tick);
     if (metrics.firstMeaningfulSteeringTick == null && isMeaningfulSteering(input)) metrics.firstMeaningfulSteeringTick = tick;
-    update47aScenarioActorIntents(state, { counterTetherProbe });
+    stageActors();
     await h.step(1);
     // The production scenario calendar can settle its safe-opening posture after the harness
     // has staged the scripted cast. Reassert the harness-owned activation after the step so
     // snapshots and the next tick see the same live combat handoff.
-    update47aScenarioActorIntents(state, { counterTetherProbe });
+    stageActors();
     continuation?.sample(tick + 1);
     if (canonicalizeAt != null && state.tick === canonicalizeAt && persistentAtCanonical == null) {
       captures.serialize('sf-sim-canonicalize');
@@ -441,6 +450,9 @@ async function run47a({
     if (reloadAt != null && state.tick === reloadAt) {
       const envelope = captures.serialize('sf-sim-reload');
       assert.equal((await h.reload(envelope, 'sf-sim-reload')).ok, true, 'save/load reload should restore the run');
+      // A held stick must return to neutral for one connected sample after load.
+      // An explicit tape still owns every sample when there is no live pilot.
+      if (pilot) tapePlayer.releaseControls();
       persistentAtReload = persistentSnapshot(state);
       metrics.saveReloads++;
     }
@@ -481,7 +493,7 @@ async function run47a({
   eventTrace.dispose();
   h.dispose();
   return includeTrace
-    ? { snapshot, sha256, metrics, traceSummary, trace, combatTrace, physicsBackend, scenarioContract: scenarioContractSummary }
+    ? { snapshot, sha256, metrics, traceSummary, trace, combatTrace, opening: pilot?.opening, physicsBackend, scenarioContract: scenarioContractSummary }
     : { snapshot, sha256, metrics, traceSummary, physicsBackend, scenarioContract: scenarioContractSummary, persistentAtCanonical, persistentAtReload, window: continuation?.window };
 }
 
@@ -1001,7 +1013,7 @@ function usage(code, message) {
   process.stderr.write('  node scripts/sf-sim.mjs run 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --expect test/47a.telemetry.save-v27.expected.json --hash --repeat 20 [--reload-at 600] [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  node scripts/sf-sim.mjs inspect 47a --seed 47 --tick 360 --inputs test/47a.inputs.json [--reload-at 600] [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  node scripts/sf-sim.mjs compare 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json --expect test/47a.telemetry.save-v27.expected.json --reload-at 600 [--physics-backend custom|rapier|rapier-dynamic]\n');
-  process.stderr.write('  node scripts/sf-sim.mjs trace 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json [--events combat.*,story.*] [--limit 500] [--physics-backend custom|rapier|rapier-dynamic] [--load-envelope path] [--write-envelope path]\n');
+  process.stderr.write('  node scripts/sf-sim.mjs trace 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json [--events combat.*,story.*] [--limit 500] [--physics-backend rapier-dynamic] [--load-envelope path] [--write-envelope path] [--scavenger-refusal [--tow-target actor]]\n');
   process.stderr.write('  node scripts/sf-sim.mjs profile 47a --seed 47 --ticks 720 --inputs test/47a.inputs.json [--expect test/47a.telemetry.save-v27.expected.json] [--reload-at 600] [--physics-backend custom|rapier|rapier-dynamic]\n');
   process.stderr.write('  default physics backend: rapier-dynamic\n');
   process.stderr.write('  Optional: --scenario-contract src/data/scenarios/47a.scenario.json, --tactical-ai, --counter-tether-probe dash|cut\n');
