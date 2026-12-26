@@ -462,9 +462,8 @@ ${tintVarying}${instanceTint ? steelSheetVertexPars : ''}${shader.vertexShader}`
           #endif
           foundryFaceN = normalize(mat3(foundryWorldToHall) * (mat3(modelMatrix) * face));
           float faceUp = max(0.0, face.y);
-          float height = 1.0 - smoothstep(-24.0, 140.0, foundryHallPosition.y);
-          foundryHeight = height;
-          foundrySurfaceLight = 0.34 * foundryLightAt(foundryHallXZ) * mix(0.72, 1.0, faceUp) * height;
+          foundryHeight = foundryHallPosition.y;
+          foundrySurfaceLight = 0.34 * foundryLightAt(foundryHallXZ) * mix(0.72, 1.0, faceUp);
           foundrySteelUv = (abs(face.y) > 0.5 ? foundryHallXZ
             : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / ${ROLLED_STEEL_PERIOD_WU.toFixed(1)};
           foundryEventXZ = foundryHallXZ;${instanceTint ? /* glsl */`
@@ -507,8 +506,10 @@ ${shader.fragmentShader}`
         .replace('#include <lights_fragment_end>', /* glsl */`
           #include <lights_fragment_end>
           {
-            vec3 foundryIrradiance = foundryHemisphere(normalize(foundryFaceN)) * mix(0.6, 1.0, foundryHeight) * 1.6
-              + foundrySurfaceLight;
+            // Interpolate the height, then apply its curve. Vertical faces need no midpoint ring.
+            float falloff = 1.0 - smoothstep(-24.0, 140.0, foundryHeight);
+            vec3 foundryIrradiance = foundryHemisphere(normalize(foundryFaceN)) * mix(0.6, 1.0, falloff) * 1.6
+              + foundrySurfaceLight * falloff;
             // Shop fill for standing steel: a face takes about a third of the pools the floor takes.
             // Even on every face; the sky above already makes the tops the brighter ones.
             foundryIrradiance += foundryStructureFill;

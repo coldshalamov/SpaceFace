@@ -560,14 +560,6 @@ function buildPaintMarkGeometry() {
   return geometry;
 }
 
-/** The machinery box: one extra ring of vertices at mid height (the stored light is per vertex), no underside. */
-function buildMachineBoxGeometry() {
-  const geometry = dropBoxFace(new THREE.BoxGeometry(1, 1, 1, 1, 2, 1), 3);
-  geometry.name = 'sf-foundry-machine-box';
-  return geometry;
-}
-
-/** A small radial falloff (white centre, clear rim) shared by the light-pool and scorch decals. */
 function blocks(root, name, geometry, material, rows, receives = true, casts = false) {
   const batch = new THREE.InstancedMesh(geometry, material, rows.length);
   batch.name = name;
@@ -675,7 +667,6 @@ function prepareDeckTexture(texture) {
 export function foundryProceduralMeshes() {
   const plate = buildDeckPlateGeometry();
   const simple = buildSimpleBoxGeometry();
-  const machine = buildMachineBoxGeometry();
   const lens = buildLampLens();
   const paintMark = buildPaintMarkGeometry();
   const machined = machinedBoxGeometry();
@@ -687,7 +678,7 @@ export function foundryProceduralMeshes() {
   const rows = [
     ['Foundry deck foundation', buildUnderfloorGeometry(), 1],
     ['Foundry steel plating', plate, plates],
-    ['Foundry machinery and trusses', machine, levelBlocks.length + openings.length + belts],
+    ['Foundry machinery and trusses', simple, levelBlocks.length + openings.length + belts],
     ['Foundry work-lamp lenses', lens, lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)).length],
     ['Foundry gatehouse roof', simple, roof.length],
     ['Foundry floor paint', paintMark, paintRows.length],
@@ -1153,7 +1144,6 @@ function* createFoundrySetSteps(scene, {
   useLampTint(fixtures.lamp, lampTint);
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
-  const machineBox = own(buildMachineBoxGeometry());
   const paintMark = own(buildPaintMarkGeometry());
   const plateGeometry = own(buildDeckPlateGeometry());
   const { foundation, tiles } = buildDeck(root, grout, floor, plateGeometry);
@@ -1186,7 +1176,7 @@ function* createFoundrySetSteps(scene, {
   }
   fixtures.paint = paint;
   yield 'materials';
-  const { machinery, gateRoof, lenses, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
+  const { machinery, gateRoof, lenses, rows: machineryRows } = buildMachinery(root, steel, simpleBox, fixtures);
   yield 'machinery';
   const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
   // The die beds and smelter grates: one static draw of real slat faces, hidden until the slat strip lands.
