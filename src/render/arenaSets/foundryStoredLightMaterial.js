@@ -260,7 +260,7 @@ function makeLightPicture({ layers, width, height, minX, minZ, maxX, maxZ }) {
   return { texture, picture: new THREE.Vector4(width, height, nightWidth, nightRows) };
 }
 
-export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), renderer = null) {
+export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), renderer = null, sinter = null) {
   const { texture, picture } = makeLightPicture(bake);
   const eventLight = own(createFoundryEventLight(renderer));
   const occupancy = createFoundryOccupancy(bake);
@@ -286,7 +286,7 @@ export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), re
     foundryEventRect: { value: eventLight.rect },
     foundryOccupancy: { value: occupancy.texture },
   });
-  const lighting = Object.freeze({ worldToHall, dials, housePulse, works, uniforms, eventLight, occupancy });
+  const lighting = Object.freeze({ worldToHall, dials, housePulse, works, uniforms, eventLight, occupancy, sinter });
   lightingOwnerKeys.set(lighting, nextLightingOwnerKey++);
   return lighting;
 }
@@ -382,6 +382,9 @@ export function makeFoundryStoredLightMaterial(source, lighting, {
     const transformUniform = 'uniform mat4 foundryWorldToHall;';
     if (floor) {
       shader.uniforms.foundryFloorLightResponse = { value: floorLightResponse };
+      Object.assign(shader.uniforms, lighting.sinter || {
+        foundrySinter: { value: null }, foundryHeatClock: { value: new THREE.Vector2() },
+      });
       shader.vertexShader = `${transformUniform}
 varying vec2 foundryDeckXZ;
 ${floorVertexPars}${shader.vertexShader}`

@@ -79,6 +79,7 @@ export const FOUNDRY_STRUCTURE_FILL = 0.62;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 /** The deck plate map: ONE scuffed plate per tile, gasket on all four edges (the plate UVs run 0..1). */
 export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-hatch.webp';
+export const FOUNDRY_SINTER_TEXTURE = 'assets/background/foundry-sinter.webp';
 /** Mean linear luminance of the decoded, gasketed hatch. */
 export const FOUNDRY_WORN_STEEL_MEAN = 0.204;
 /** The joints are well under the plate and never below 0.03 linear, so they read as lines, not holes. */
@@ -465,14 +466,32 @@ export function isFoundrySetEntry(event, arenaId, runKind = null) {
  * The hall's lamp set reads one tint cell (fh2-look-world-boss-arena-entry-look): every lens material
  * shares the cell, so one write moves them all and no lamp object changes.
  */
-function useLampTint(material, tint) {
+function useLampTint(material, tint, sinter) {
   material.vertexColors = true;
   material.onBeforeCompile = shader => {
     shader.uniforms.foundryLampTint = tint;
-    shader.fragmentShader = `uniform vec3 foundryLampTint;\n${shader.fragmentShader}`
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= foundryLampTint;');
+    Object.assign(shader.uniforms, sinter);
+    // The grates have tiled UVs. Lamp lenses and warning beacons stay
+    // inside the first tile and never read the molten bed.
+    shader.vertexShader = `varying vec2 vMelt;
+      ${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vMelt = uv;`);
+    shader.fragmentShader = `uniform vec3 foundryLampTint;
+      uniform vec2 foundryHeatClock;
+      uniform sampler2D foundrySinter;
+      varying vec2 vMelt;
+      ${shader.fragmentShader}`
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vMelt.x > 1.5 && foundryHeatClock.y > 0.5) {
+          float t = foundryHeatClock.x;
+          vec3 crust = texture2D(foundrySinter, vMelt - vec2(t * .025, .0)).rgb;
+          float ember = texture2D(foundrySinter, vMelt.yx * 1.75 + vec2(t * .04, .0)).r;
+          float fire = clamp(crust.r * .94 + .4 * ember + (crust.g - .5) * .39, .0, 1.0);
+          diffuseColor.rgb *= vec3(.22 + 3.9 * fire, .12 + 9.8 * fire * fire, .10 + 15.0 * fire * fire * fire);
+        }
+        diffuseColor.rgb *= foundryLampTint;`);
   };
-  material.customProgramCacheKey = () => 'foundry-lamp-tint-v1';
+  material.customProgramCacheKey = () => 'foundry-lamp-tint-v2';
 }
 
 /**
@@ -1123,6 +1142,10 @@ function* createFoundrySetSteps(scene, {
   // One tint cell for every lamp lens in the hall (work lamps, bank markers, door and press lamps). A
   // boss round moves it white to furnace amber; white the rest of the time, so the lenses are unchanged.
   const lampTint = { value: new THREE.Vector3(1, 1, 1) };
+  const sinter = {
+    foundrySinter: { value: null },
+    foundryHeatClock: { value: new THREE.Vector2() },
+  };
   const bossLook = createFoundryBossLook();
   let bossHulls = 0;
   let pilotFlying = false;
@@ -1141,7 +1164,7 @@ function* createFoundrySetSteps(scene, {
     warningLens: own(buildLampLens(new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15))),
     lamp: own(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })),
   };
-  useLampTint(fixtures.lamp, lampTint);
+  useLampTint(fixtures.lamp, lampTint, sinter);
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
   const paintMark = own(buildPaintMarkGeometry());
@@ -1154,7 +1177,7 @@ function* createFoundrySetSteps(scene, {
   // grain (their stored-light program projects it in hall space), loaded beside it.
   let structureSteel = null;
   let retireSteelSheet = null;
-  let steelReady = null;
+  let steelReady = null, sinterReady = null;
   const applyDeckTexture = texture => {
     if (texture?.isTexture !== true) throw new Error('Foundry deck texture is unavailable');
     if (!active()) return texture.dispose();
@@ -1173,6 +1196,14 @@ function* createFoundrySetSteps(scene, {
     const keepSolid = loadDeckTexture ? undefined : () => {};
     deckReady = loadSetTexture(FOUNDRY_DECK_TEXTURE).then(applyDeckTexture, keepSolid);
     steelReady = loadSetTexture(FOUNDRY_NIGHT_STEEL_TEXTURE).then(applySteelTexture, keepSolid);
+    sinterReady = loadSetTexture(FOUNDRY_SINTER_TEXTURE).then(texture => {
+      if (!texture?.isTexture) return;
+      if (!active()) return texture.dispose();
+      // This tile contains three independent scalar fields, not sRGB pigment.
+      sinter.foundrySinter.value = own(prepareDeckTexture(texture));
+      texture.colorSpace = THREE.NoColorSpace;
+      sinter.foundryHeatClock.value.y = 1;
+    }, keepSolid);
   }
   fixtures.paint = paint;
   yield 'materials';
@@ -1325,7 +1356,7 @@ function* createFoundrySetSteps(scene, {
   dropMaterial.transparent = true;
   dropMaterial.depthWrite = false;
   dropMaterial.color.setScalar(1);
-  useLampTint(dropMaterial, lampTint);
+  useLampTint(dropMaterial, lampTint, sinter);
   const dropLight = freezeStaticMatrix(new THREE.Mesh(own(stencilDrop.geometry), dropMaterial));
   dropLight.name = 'Foundry billet drop zone';
   dropLight.visible = false;
@@ -1716,9 +1747,9 @@ function* createFoundrySetSteps(scene, {
   const propsReady = renderer ? mountProps() : Promise.resolve();
   // The hall's slag and scrap rocks are resident with its props, so none pops in at the reveal.
   const rocksReady = preloadThemedRocks({ arenaId: FOUNDRY_ARENA_ID, renderer, isActive: active, signal, loadPart, owner });
-  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady, steelReady, backdrop.ready, stripsReady]).then(([, , bake]) => {
+  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady, steelReady, backdrop.ready, stripsReady, sinterReady]).then(([, , bake]) => {
     if (!bake || !active()) return;
-    storedLight = createFoundryStoredLight(bake, own, backdrop.rim, renderer);
+    storedLight = createFoundryStoredLight(bake, own, backdrop.rim, renderer, sinter);
     lightBakeStats = {
       width: bake.width, height: bake.height, bakeMs: bake.bakeMs, cacheHit: bake.cacheHit === true,
       // Where the hall's light came from, so a cold-launch receipt can prove the shipped bake
@@ -1781,6 +1812,7 @@ function* createFoundrySetSteps(scene, {
       }
     }
     renderer.initTexture?.(storedLight.uniforms.foundryLayers.value);
+    if (sinter.foundrySinter.value) renderer.initTexture?.(sinter.foundrySinter.value);
     if (stencil.map) renderer.initTexture?.(stencil.map);
     for (const map of [grateMaterial.map, rackMaterial.map]) if (map) renderer.initTexture?.(map);
   });
@@ -2228,6 +2260,7 @@ function* createFoundrySetSteps(scene, {
           gateDoor?.open ?? 0);
         // The works under the floor and the crane overhead keep one slow clock; a player who asked for less motion sees them stand.
         if (!options.motionReduce) storedLight.works.x = (storedLight.works.x + dt) % 3600;
+        sinter.foundryHeatClock.value.x = storedLight.works.x;
         storedLight.housePulse.value = (housePulse > 0 && !flashReduce ? 1.15 : 1) * boss.house;
         // The illegal flight: somebody pulls the breaker as the disc lifts. The fires, floods, gate and
         // grates die in two kicks, and the rays own the room until the field wall brings it all back.

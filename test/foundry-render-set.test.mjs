@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import {
   FOUNDRY_DECK_TEXTURE, FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, FOUNDRY_PRESS_SLATS_TEXTURE, FOUNDRY_PRESS_SLIDER_TEXTURE,
-  createFoundrySet, FOUNDRY_STRUCTURE_FILL, FOUNDRY_WORN_STEEL_MEAN, isFoundrySetEntry,
+  createFoundrySet, FOUNDRY_SINTER_TEXTURE, FOUNDRY_STRUCTURE_FILL, FOUNDRY_WORN_STEEL_MEAN, isFoundrySetEntry,
 } from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_CLERESTORY, FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
 import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
@@ -59,13 +59,15 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const warmed = [];
   const deck = new THREE.Texture();
   const steelSheet = new THREE.Texture();
+  const sinter = new THREE.Texture();
   const farWorks = new THREE.Texture();
   const slats = new THREE.Texture();
   const slider = new THREE.Texture();
   // Each image the hall asks for by its own path: the deck plates, the machines' steel sheet, the far works,
   // the press slats and the ram's toothed rack.
   const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_NIGHT_STEEL_TEXTURE, steelSheet], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks],
-    [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider], [FOUNDRY_CLERESTORY, new THREE.Texture()]]);
+    [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider], [FOUNDRY_CLERESTORY, new THREE.Texture()],
+    [FOUNDRY_SINTER_TEXTURE, sinter]]);
   for (const path of images.keys()) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} ships`);
   const propGeometry = new THREE.BoxGeometry(1, 0.6, 0.5);
   const propMaterial = new THREE.MeshStandardMaterial();
@@ -239,6 +241,15 @@ test('the Foundry admits stored room light without additive pools or practical-l
   tiles.material.onBeforeCompile(shader);
   assert.doesNotMatch(shader.fragmentShader, /foundryInstanceTint/);
   assert.equal(shader.uniforms.foundryLayers.value, warmed[0]);
+  const furnace = { ...THREE.ShaderLib.basic, uniforms: {} };
+  heat.material.onBeforeCompile(furnace);
+  assert.equal(shader.uniforms.foundrySinter.value, sinter);
+  assert.equal(furnace.uniforms.foundrySinter, shader.uniforms.foundrySinter, 'one heat tile for both the furnace and the works below deck');
+  assert.equal(furnace.uniforms.foundryHeatClock, shader.uniforms.foundryHeatClock, 'the same reduced-motion clock');
+  assert.equal(furnace.uniforms.foundryHeatClock.value.y, 1);
+  assert.equal(warmed.filter(texture => texture === sinter).length, 1);
+  assert.equal(sinter.colorSpace, THREE.NoColorSpace);
+  assert.deepEqual([sinter.wrapS, sinter.wrapT], [THREE.RepeatWrapping, THREE.RepeatWrapping]);
   // The pools, and under them the night through the roof: one picture, one of the sixteen a chip can bind.
   const picture = shader.uniforms.foundryPicture.value;
   assert.deepEqual([picture.x, picture.y], [1040, 800]);

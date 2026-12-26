@@ -42,7 +42,7 @@ export function heatLane(x, y, width, length, lane) {
       }
     }
   }
-  return { positions, index, gains };
+  return { positions, index, gains, melt: true };
 }
 
 /** One recessed sector of the Escapement's pit: dark at the hub, hot through the middle, sooty under the ring, a bed of separate coals. */
@@ -80,7 +80,7 @@ export function heatCrust(x, y, z, width, depth, seed, steps = 6) {
       }
     }
   }
-  return { positions, index, gains };
+  return { positions, index, gains, melt: true };
 }
 
 /** Four shutter bays behind the lift. Each blade has slipped by a different
@@ -118,16 +118,23 @@ export function heatTears(x, y, z, width, height, face) {
 
 /** Joins the rows. `setRow(row, color)` repaints one row through its baked gains and uploads only that span. */
 export function createFoundryHeatGeometry(rows, name) {
-  const positions = [], index = [], gains = [], spans = [];
+  const positions = [], index = [], gains = [], spans = [], uv = [];
   for (const row of rows) {
     const first = gains.length;
     for (const i of row.index) index.push(first + i);
     for (const p of row.positions) positions.push(p);
-    for (const g of row.gains) gains.push(g);
+    // Project the repeating crust through all eleven lanes in one hall
+    // coordinate system. Reserve the unit UV tile for ordinary lamp faces.
+    for (let i = 0; i < row.gains.length; i++) {
+      gains.push(row.gains[i]);
+      if (row.melt) uv.push(32 + row.positions[3*i] / 96, row.positions[3*i+2] / 96);
+      else uv.push(0, 0);
+    }
     spans.push([first, row.gains.length]);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   const colors = new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('color', colors);
   geometry.setIndex(index);
