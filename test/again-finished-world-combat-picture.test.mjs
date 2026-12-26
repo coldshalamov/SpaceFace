@@ -5,25 +5,20 @@
 // held ids 1 and 340.., the cast enqueue skipped every mounted id, and the required-ship check failed
 // ("opening ship 342 has no bound mesh") on the second or third Again. This drives the real worker
 // publisher (wholeSimBrowserWorker.js), the real main lane (simLaneMain.js), the renderer's real
-// opening boundary and required-ship check (renderer.js source, as it ships) and the real
+// opening boundary and required-ship check and the real
 // representative ledger through three Again launches; only the mirrored structural cast (what the
 // newGameBoot reply applies) and the renderer's per-root build/retire bodies are stand-ins.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
-import { syncRepresentativeCombatActors, representativeActorForId, structuralActorIsSuperseded }
+import { syncRepresentativeCombatActors }
   from '../src/render/representativeCombatActors.js';
-import { openingAuthoredRoot, enqueueMissingMeshBuildsSteps } from '../src/render/renderer.js';
-import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
-import { createOpeningLoadingAdmission, admitRequiredOpeningShipMeshes } from '../src/render/pipelineReadiness.js';
-import { isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';
+import { openingAuthoredRoot, installOpeningCast, resolveWorldPresentationEntity } from '../src/render/renderer.js';
 import { resolveWorldPresentationEntity as resolveStructuralPresentationEntity } from '../src/world/presentationSources.js';
-import { getLoadSession } from '../src/core/loadSession.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { defaultShipAppearance } from '../src/core/shipAppearance.js';
@@ -39,6 +34,7 @@ async function workerFixture(t) {
     if (moduleUrl !== url.href) return loaded;
     return { ...loaded, source: Buffer.from(loaded.source).toString() + `
 export function connect(table, eventRing, send) {
+  simulation = { host: { tableVitals: null, pendingEvents: [] } };
   localClock.enabled = true;
   localClock.stopped = false;
   localClock.lifecycleGeneration = 0;
@@ -151,28 +147,7 @@ function openingOwner(state) {
     },
     _handBackRepresentativeActor(actor) { this._retireRepresentativeActor(actor); },
   };
-  const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const resolverStart = source.indexOf('function resolveWorldPresentationEntity(state, id) {');
-  const resolverEnd = source.indexOf('\n}', resolverStart) + 2; // the file mixes CRLF and LF
-  const start = source.indexOf('state.render.beginOpeningLoadingAdmission = () => {');
-  const end = source.lastIndexOf('\n', source.indexOf('openingCohort = createOpeningAdmissionCohort();', start));
-  assert.ok(resolverStart > 0 && start > resolverEnd && end > start, 'the real opening owner exists');
-  let resolveWorldPresentationEntity;
-  new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ', 'rendererGenerationIsActive',
-    'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission', 'stageOpeningMeshes',
-    'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser', 'entityVisualCullRadius',
-    'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene',
-    'syncRepresentativeCombatActors', 'getLoadSession', 'representativeActorForId', 'structuralActorIsSuperseded',
-    'resolveStructuralPresentationEntity', 'admitRequiredOpeningShipMeshes', 'renderer', 'requestAuthoredUpgrade',
-    'publishPreparedAuthoredBoundary', 'exportResolver',
-    `${source.slice(resolverStart, resolverEnd)}\nexportResolver(resolveWorldPresentationEntity);\n${source.slice(start, end)}`)
-    .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
-      () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, () => {},
-      createOpeningLoadingAdmission, stageOpeningMeshes, enqueueMissingMeshBuildsSteps, promise => promise,
-      () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, () => {}, scene,
-      syncRepresentativeCombatActors, getLoadSession, representativeActorForId, structuralActorIsSuperseded,
-      resolveStructuralPresentationEntity, admitRequiredOpeningShipMeshes, null, async () => {}, () => {},
-      (fn) => { resolveWorldPresentationEntity = fn; });
+  installOpeningCast(owner, { obj: {} }, () => true);
   return { owner, builtLives };
 }
 

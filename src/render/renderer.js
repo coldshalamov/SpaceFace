@@ -1258,7 +1258,153 @@ function enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, shouldQueue
   return true;
 }
 
-function resolveWorldPresentationEntity(state, id) {
+// Opening, Continue and Again use the same cast and the same check for a mounted hull.
+export function installOpeningCast(owner, cam, rendererGenerationIsActive) {
+  const { state, scene, renderer } = owner;
+  state.render.beginOpeningLoadingAdmission = () => {
+    // Select the queue on entry and when the exact pass rejoins. Swarm
+    // drains the entire arena, including off-camera props. Continue and
+    // F9 need the restored hulls while distant effects keep streaming.
+    const resume = state.run?.kind === 'survival'
+      ? resumeAuthoredUpgradeQueueAfterOpening : resumeAuthoredUpgradeQueueForLoadingHulls;
+    const load = getLoadSession(owner);
+    const existing = load.opening.loadingAdmission;
+    if (existing?.owns(state.entities?.get(state.playerId))) {
+      resume(scene);
+      load.opening.requestMeshes?.();
+      return load.opening.loadingMeshesReady;
+    }
+    // Again reuses ids. Retire the last picture and its roots before the
+    // opening queue treats any mounted id as already served.
+    state.render.combatActors?.retireFinishedWorld?.();
+    syncRepresentativeCombatActors(state, owner);
+    const world = state.world;
+    const renderState = state.render;
+    const generation = state.render.admissionRunGeneration;
+    const serial = world?.enterSerial;
+    const sector = world?.currentSectorId;
+    const nativeRenderer = renderState.renderer;
+    const context = state.contextRestoreSeq;
+    // The drain serves this load through a context restore; only the roster
+    // staging below is tied to the context it started on.
+    const serves = () => rendererGenerationIsActive() && state.mode === 'loading'
+      && state.render === renderState && state.world === world && world?.enterSerial === serial
+      && world?.currentSectorId === sector && renderState.renderer === nativeRenderer
+      && state.render.admissionRunGeneration === generation
+      && !load.aborted && getLoadSession(owner) === load && load.opening.loadingAdmission === cohort;
+    const active = () => serves() && state.contextRestoreSeq === context;
+    load.holds.deferMeshStreaming = false;
+    releaseOpeningGraphPublication(owner);
+    load.picture.prepared = false;
+    // A restore can change origin without a presentation between the
+    // mode edge and this camera census. Rebase before staging its roots.
+    if (owner._frameMembrane?.sync) tryPresentedCall(owner, 'frame-membrane', tailFrameMembraneSync);
+    cam.follow?.(0, undefined, undefined, owner._cameraClearanceAt);
+    cam.obj?.updateMatrixWorld?.(true);
+    const camera = openingSubmissionCamera(cam.obj);
+    const sphere = new THREE.Sphere(new THREE.Vector3(), 1);
+    const cohort = createOpeningLoadingAdmission({
+      entities: state.entityList || [], isActive: active,
+      isRequired: (entity) => {
+        if (!entity || entity.alive === false || entity._noMesh) return false;
+        // The authored gate also owns runway payloads outside the opening camera.
+        // Schedule that same finite set before waiting for its pipeline status.
+        if (isInitialAuthoredCompositionEntity(entity, state)) return true;
+        if (!camera?.frustum || !entity.pos) return false;
+        const local = owner._frameMembrane.toLocal(entity.pos, _meshLocalXZ);
+        sphere.center.set(local.x, Number(entity.pos.y) || 0, local.z);
+        sphere.radius = Math.max(1, entityVisualCullRadius(entity, owner._meshes.get(entity.id)));
+        return camera.frustum.intersectsSphere(sphere);
+      },
+    });
+    load.opening.loadingAdmission = cohort;
+    if (active()) {
+      owner._startOpeningMeshDrain?.(load, serves);
+      resume(scene);
+    }
+    const entities = cohort.entities();
+    const ready = stageOpeningMeshes(owner, entities, new Set(entities.map(e => e.id)),
+      enqueueMissingMeshBuildsSteps, () => {
+        if (!active()) throw new Error('opening mesh preparation was superseded');
+      }, yieldToBrowser).then(() => true);
+    owner._openingCastStage = 'staging';
+    ready.then(() => {
+      if (!active()) return;
+      owner._openingCastStage = 'staged';
+      load.opening.requestMeshes?.();
+    },
+      (error) => { if (getLoadSession(owner).opening.loadingAdmission === cohort) owner._openingCastStage = `failed: ${error?.message || error}`; });
+    load.opening.loadingMeshesReady = observePipelineAdmission(ready);
+    // Subject compiles/uploads overlap library loading. The post-visual readiness gate
+    // starts the broad sector cook once its composition prerequisites have committed.
+    return ready;
+  };
+  // A player bundle has no debug hook: a launch still staging after 25 s prints this beside its
+  // readiness verdict, so a stalled opening names which cast member lacks a root and why.
+  state.render.describeOpeningCast = () => {
+    const session = getLoadSession(owner);
+    const cohort = session.opening.loadingAdmission;
+    const cast = (cohort ? cohort.entities() : []).filter(e => e?.type === 'ship').slice(0, 8).map((entity) => {
+      const root = owner._meshes.get(entity.id);
+      const actor = representativeActorForId(state, entity.id);
+      return { id: entity.id, life: entity.occupantGeneration ?? null,
+        rootLife: root ? (root.userData?.presentationOccupantGeneration ?? 'unstamped') : null,
+        bound: !!root && entity.mesh === root, status: root?.userData?.authoredAssetState ?? null,
+        actor: actor ? (actor === entity ? 'self' : actor.mesh === root ? 'bound' : 'unbound') : null,
+        queued: owner._meshBuildQueuedIds.has(entity.id), error: entity._meshBuildLastError || null };
+    });
+    return { stage: owner._openingCastStage ?? null, keepGpu: session.keepGpu === true,
+      ownsPlayer: cohort ? cohort.owns(state.entities?.get(state.playerId)) : null,
+      actors: state.render.combatActors?.active === true,
+      builds: owner._meshBuildQueue.length - owner._meshBuildQueueHead,
+      reattach: !!owner._residentReattachIter, reconcile: !!owner._reconcileIter,
+      reconcileDirty: owner._meshReconcileDirty === true,
+      faults: Object.keys(owner._presentedFaults || {}), lanes: Object.keys(state.render.laneFaults || {}), cast };
+  };
+  state.render.prepareRequiredOpeningShipMeshes = ({ isActive }) => {
+    const cohort = getLoadSession(owner).opening.loadingAdmission;
+    if (!cohort) throw new Error('opening ship roster is unavailable');
+    // B2: expose the live fitted-root predicate on the cohort so recorded
+    // admission evidence can be revalidated against the CURRENT root at
+    // reconciliation time (root swap without occupant change included).
+    cohort.rootFor = (entity) => owner._meshes.get(entity.id);
+    cohort.isBound = (entity, root) => {
+      const current = resolveWorldPresentationEntity(state, entity.id);
+      return owner._meshes.get(entity.id) === root && current?.mesh === root
+        && (entity.occupantGeneration == null || current.occupantGeneration === entity.occupantGeneration)
+        && current.view?.root === root && root.parent === scene;
+    };
+    return admitRequiredOpeningShipMeshes(cohort, {
+      isActive, renderer, render: state.render,
+      showResident: root => syncResolvingMarker(root, state),
+      waitForBuilds: async ships => {
+        await getLoadSession(owner).opening.loadingMeshesReady;
+        const assertCurrent = () => {
+          if (!isActive() || getLoadSession(owner).opening.loadingAdmission !== cohort) {
+            throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
+          }
+        };
+        assertCurrent();
+        // A handback during staging may have put a ship back on the streaming queue.
+        // Take only those builds into the same finite, sliced opening drain.
+        const pending = ships.filter(e => !owner._meshes.has(e.id) && owner._meshBuildQueuedIds.has(e.id));
+        if (pending.length) await stageOpeningMeshes(owner, pending, new Set(pending.map(e => e.id)),
+          enqueueMissingMeshBuildsSteps, assertCurrent, yieldToBrowser);
+      },
+      rootFor: cohort.rootFor, isBound: cohort.isBound,
+      admit: async (_entity, root, owns) => {
+        const result = await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true,
+          isActive: owns, isResidencyOwnerActive: owns });
+        if (owns() && root.userData?.authoredAssetState === 'authored-prepared') {
+          publishPreparedAuthoredBoundary(root);
+        }
+        return result;
+      },
+    });
+  };
+}
+
+export function resolveWorldPresentationEntity(state, id) {
   const actor = representativeActorForId(state, id);
   if (actor) return actor;
   const structural = resolveStructuralPresentationEntity(state, id);
@@ -9152,153 +9298,7 @@ export const render = {
           },
         }) : promise
     );
-    state.render.beginOpeningLoadingAdmission = () => {
-      // Select the queue on entry and when the exact pass rejoins. Swarm
-      // drains the entire arena, including off-camera props. Continue and
-      // F9 need the restored hulls while distant effects keep streaming.
-      const resume = state.run?.kind === 'survival'
-        ? resumeAuthoredUpgradeQueueAfterOpening : resumeAuthoredUpgradeQueueForLoadingHulls;
-      const load = getLoadSession(this);
-      const existing = load.opening.loadingAdmission;
-      if (existing?.owns(state.entities?.get(state.playerId))) {
-        resume(scene);
-        load.opening.requestMeshes?.();
-        return load.opening.loadingMeshesReady;
-      }
-      // Again reuses ids. Retire the last picture and its roots before the
-      // opening queue treats any mounted id as already served.
-      state.render.combatActors?.retireFinishedWorld?.();
-      syncRepresentativeCombatActors(state, this);
-      const world = state.world;
-      const renderState = state.render;
-      const generation = state.render.admissionRunGeneration;
-      const serial = world?.enterSerial;
-      const sector = world?.currentSectorId;
-      const nativeRenderer = renderState.renderer;
-      const context = state.contextRestoreSeq;
-      // The drain serves this load through a context restore; only the roster
-      // staging below is tied to the context it started on.
-      const serves = () => rendererGenerationIsActive() && state.mode === 'loading'
-        && state.render === renderState && state.world === world && world?.enterSerial === serial
-        && world?.currentSectorId === sector && renderState.renderer === nativeRenderer
-        && state.render.admissionRunGeneration === generation
-        && !load.aborted && getLoadSession(this) === load && load.opening.loadingAdmission === cohort;
-      const active = () => serves() && state.contextRestoreSeq === context;
-      getLoadSession(this).holds.deferMeshStreaming = false;
-      releaseOpeningGraphPublication(this);
-      getLoadSession(this).picture.prepared = false;
-      // A restore can change origin without a presentation between the
-      // mode edge and this camera census. Rebase before staging its roots.
-      if (this._frameMembrane?.sync) tryPresentedCall(this, 'frame-membrane', tailFrameMembraneSync);
-      cam.follow?.(0, undefined, undefined, this._cameraClearanceAt);
-      cam.obj?.updateMatrixWorld?.(true);
-      const camera = openingSubmissionCamera(cam.obj);
-      const sphere = new THREE.Sphere(new THREE.Vector3(), 1);
-      const cohort = createOpeningLoadingAdmission({
-        entities: state.entityList || [], isActive: active,
-        isRequired: (entity) => {
-          if (!entity || entity.alive === false || entity._noMesh) return false;
-          // The authored gate also owns runway payloads outside the opening camera.
-          // Schedule that same finite set before waiting for its pipeline status.
-          if (isInitialAuthoredCompositionEntity(entity, state)) return true;
-          if (!camera?.frustum || !entity.pos) return false;
-          const local = this._frameMembrane.toLocal(entity.pos, _meshLocalXZ);
-          sphere.center.set(local.x, Number(entity.pos.y) || 0, local.z);
-          sphere.radius = Math.max(1, entityVisualCullRadius(entity, this._meshes.get(entity.id)));
-          return camera.frustum.intersectsSphere(sphere);
-        },
-      });
-      load.opening.loadingAdmission = cohort;
-      if (active()) {
-        this._startOpeningMeshDrain?.(load, serves);
-        resume(scene);
-      }
-      const entities = cohort.entities();
-      const ready = stageOpeningMeshes(this, entities, new Set(entities.map(e => e.id)),
-        enqueueMissingMeshBuildsSteps, () => {
-          if (!active()) throw new Error('opening mesh preparation was superseded');
-        }, yieldToBrowser).then(() => true);
-      this._openingCastStage = 'staging';
-      ready.then(() => {
-        if (!active()) return;
-        this._openingCastStage = 'staged';
-        load.opening.requestMeshes?.();
-      },
-        (error) => { if (getLoadSession(this).opening.loadingAdmission === cohort) this._openingCastStage = `failed: ${error?.message || error}`; });
-      getLoadSession(this).opening.loadingMeshesReady = observePipelineAdmission(ready);
-      // Subject compiles/uploads overlap library loading. The post-visual readiness gate
-      // starts the broad sector cook once its composition prerequisites have committed.
-      return ready;
-    };
-    // A player bundle has no debug hook: a launch still staging after 25 s prints this beside its
-    // readiness verdict, so a stalled opening names which cast member lacks a root and why.
-    state.render.describeOpeningCast = () => {
-      const session = getLoadSession(this);
-      const cohort = session.opening.loadingAdmission;
-      const cast = (cohort ? cohort.entities() : []).filter(e => e?.type === 'ship').slice(0, 8).map((entity) => {
-        const root = this._meshes.get(entity.id);
-        const actor = representativeActorForId(state, entity.id);
-        return { id: entity.id, life: entity.occupantGeneration ?? null,
-          rootLife: root ? (root.userData?.presentationOccupantGeneration ?? 'unstamped') : null,
-          bound: !!root && entity.mesh === root, status: root?.userData?.authoredAssetState ?? null,
-          actor: actor ? (actor === entity ? 'self' : actor.mesh === root ? 'bound' : 'unbound') : null,
-          queued: this._meshBuildQueuedIds.has(entity.id), error: entity._meshBuildLastError || null };
-      });
-      return { stage: this._openingCastStage ?? null, keepGpu: session.keepGpu === true,
-        ownsPlayer: cohort ? cohort.owns(state.entities?.get(state.playerId)) : null,
-        actors: state.render.combatActors?.active === true,
-        builds: this._meshBuildQueue.length - this._meshBuildQueueHead,
-        reattach: !!this._residentReattachIter, reconcile: !!this._reconcileIter,
-        reconcileDirty: this._meshReconcileDirty === true,
-        faults: Object.keys(this._presentedFaults || {}), lanes: Object.keys(state.render.laneFaults || {}), cast };
-    };
-    state.render.prepareRequiredOpeningShipMeshes = ({ isActive }) => {
-      const cohort = getLoadSession(this).opening.loadingAdmission;
-      if (!cohort) throw new Error('opening ship roster is unavailable');
-      // B2: expose the live fitted-root predicate on the cohort so recorded
-      // admission evidence can be revalidated against the CURRENT root at
-      // reconciliation time (root swap without occupant change included).
-      cohort.rootFor = (entity) => this._meshes.get(entity.id);
-      cohort.isBound = (entity, root) => {
-        const current = resolveWorldPresentationEntity(state, entity.id);
-        return this._meshes.get(entity.id) === root && current?.mesh === root
-          && (entity.occupantGeneration == null || current.occupantGeneration === entity.occupantGeneration)
-          && current.view?.root === root && root.parent === scene;
-      };
-      return admitRequiredOpeningShipMeshes(cohort, {
-        isActive, renderer, render: state.render,
-        showResident: root => syncResolvingMarker(root, state),
-        waitForBuilds: async ships => {
-          await getLoadSession(this).opening.loadingMeshesReady;
-          const assertCurrent = () => {
-            if (!isActive() || getLoadSession(this).opening.loadingAdmission !== cohort) {
-              throw Object.assign(new Error('opening ship builds superseded'), { name: 'AbortError' });
-            }
-          };
-          assertCurrent();
-          // A handback during staging may have put a ship back on the streaming queue.
-          // Take only those builds into the same finite, sliced opening drain.
-          const pending = ships.filter(e => !this._meshes.has(e.id) && this._meshBuildQueuedIds.has(e.id));
-          if (pending.length) await stageOpeningMeshes(this, pending, new Set(pending.map(e => e.id)),
-            enqueueMissingMeshBuildsSteps, assertCurrent, yieldToBrowser);
-        },
-        rootFor: (entity) => this._meshes.get(entity.id),
-        isBound: (entity, root) => {
-          const current = resolveWorldPresentationEntity(state, entity.id);
-          return this._meshes.get(entity.id) === root && current?.mesh === root
-            && (entity.occupantGeneration == null || current.occupantGeneration === entity.occupantGeneration)
-            && current.view?.root === root && root.parent === scene;
-        },
-        admit: async (_entity, root, owns) => {
-          const result = await requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true,
-            isActive: owns, isResidencyOwnerActive: owns });
-          if (owns() && root.userData?.authoredAssetState === 'authored-prepared') {
-            publishPreparedAuthoredBoundary(root);
-          }
-          return result;
-        },
-      });
-    };
+    installOpeningCast(this, cam, rendererGenerationIsActive);
     let openingCohort = createOpeningAdmissionCohort();
     this._resetOpeningAdmissionCohort = () => {
       openingCohort = createOpeningAdmissionCohort();

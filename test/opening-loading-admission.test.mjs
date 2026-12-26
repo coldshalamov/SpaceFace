@@ -1,5 +1,3 @@
-import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
-import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
 import { createLoadSession, dropLoadSession, loadReport, stageLoadSession } from '../src/core/loadSession.js';
 import { createBus } from '../src/core/eventBus.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
@@ -15,14 +13,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { prepareAuthoredVisualPipelines, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls,
+import { prepareAuthoredVisualPipelines, resumeAuthoredUpgradeQueueForLoadingHulls,
   enqueueBoundaryUpgrade, resumeAuthoredUpgradeQueueAfterOpening, describeAuthoredUpgradeQueue,
-  bindAuthoredPartsRuntime } from '../src/render/partsLibrary.js';
+  isInitialAuthoredCompositionEntity, bindAuthoredPartsRuntime } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import {
   applyFirstPlayablePaintRelease, releaseDeferredPipelineAdmissionsAfterVeil, freezeOpeningGraphPublication,
   releaseOpeningGraphPublication, releaseOpeningMeshDefer, reattachResidentGpuMeshes, runWebGlContextRestoreRebuild,
-  enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, render as renderSystem,
+  installOpeningCast, preparePipelineSubjectResidency, render as renderSystem,
 } from '../src/render/renderer.js';
 import { openingPreparedLeafKey, openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
@@ -103,20 +101,7 @@ function loadingOwnerFixture(eventBus) {
   const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   ensureLoadSession(owner, state);
   bindAuthoredPartsRuntime(state.render.renderer, scene, () => state);
-  const start = source.indexOf('state.render.beginOpeningLoadingAdmission = () => {');
-  const nextOwner = source.indexOf('openingCohort = createOpeningAdmissionCohort();', start);
-  const end = source.lastIndexOf('\n', nextOwner);
-  assert.ok(start > 0 && end > start, 'the real opening admission owner exists');
-  new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
-    'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
-    'stageOpeningMeshes', 'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
-    'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene',
-    'syncRepresentativeCombatActors', 'resumeAuthoredUpgradeQueueAfterOpening', source.slice(start, end))
-    .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
-      () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, releaseOpeningGraphPublication,
-      createOpeningLoadingAdmission, stageOpeningMeshes, enqueueMissingMeshBuildsSteps, promise => promise,
-      () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene,
-      syncRepresentativeCombatActors, resumeAuthoredUpgradeQueueAfterOpening);
+  installOpeningCast(owner, { obj: {} }, () => true);
   let loadingListener;
   // Include any listener installed immediately before mode:changed so the
   // declined-retry reproducer also exercises the former retry slot.
