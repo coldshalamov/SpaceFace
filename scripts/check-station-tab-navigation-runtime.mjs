@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { installCspSafePlaywrightPolling, installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
+import { seedSettings } from './lib/probeSaves.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const START_TIMEOUT_MS = 90000;
@@ -44,8 +45,15 @@ let server = null;
 let browser = null;
 let issues = null;
 let immediateMarketField = null;
+let stage = 'Adventure launch';
 
 try {
+  // Full is the shipped default, even on a reduced-motion desktop. The OS switch only
+  // affects a player who chose System in Settings. Isolate that choice to this profile.
+  await seedSettings(PLAYER_STORE_DIR, {
+    version: 1, updatedAt: new Date().toISOString(),
+    settings: { accessibility: { motionPreference: 'system', firstLightOffered: true, firstLightChoice: 'kept' } },
+  });
   server = await startFreshServer();
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1460, height: 900 }, deviceScaleFactor: 1 });
@@ -97,6 +105,7 @@ try {
     return !!(state && state.mode === 'flight' && player && player.alive && player.hull > 0);
   }, null, { timeout: START_TIMEOUT_MS });
 
+  stage = 'first dock and station stylesheet';
   const dockTarget = await page.evaluate(() => {
     const sf = window.SF;
     const station = sf.state.entityList && sf.state.entityList.find((e) =>
@@ -202,6 +211,7 @@ try {
   assert.match(shell.undock.state, /^(ready|check|risk)$/i,
     'Undock should surface departure readiness, got: ' + JSON.stringify(shell.undock));
   // ---- kinetic field: distance response, equilibrium selection, and reduced-motion parity ----
+  stage = 'Market pointer response';
   const marketTile = page.locator('[data-screen="station"] .sx-tile[data-nav="market"]');
   const marketBox = await marketTile.boundingBox();
   assert.ok(marketBox, 'Market tile should expose a pointer target for the magnetic field');
@@ -327,24 +337,34 @@ try {
   assert.ok(seated.find((entry) => entry.selected === 'true' && entry.hasSeat),
     'selection should be carried by a stable physical seat, not frozen hover magnification');
 
+  stage = 'System reduced-motion response';
+  const movesBeforeReduce = await page.evaluate(() => window.__sfDockPointerWitness.dockMoves);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => document.documentElement.classList.contains('sf-reduce-motion'),
+    null, { timeout: DOCK_TIMEOUT_MS }).catch(error => {
+    throw new Error('The System motion choice did not follow reduced motion', { cause: error });
+  });
   await page.mouse.move(marketBox.x + marketBox.width / 2, marketBox.y + marketBox.height / 2);
   // Same starvation class: the reduced-motion field write is gated behind the next frame, so
   // poll for the composed state rather than sampling after a fixed sleep.
-  await page.waitForFunction(() => [...document.querySelectorAll('[data-screen="station"] .sx-tile')]
-    .every((tile) => Math.abs(Number(tile.style.getPropertyValue('--dock-scale')) - 1) < 0.001),
-    null, { timeout: DOCK_TIMEOUT_MS });
+  await page.waitForFunction((before) => window.__sfDockPointerWitness.dockMoves > before
+    && [...document.querySelectorAll('[data-screen="station"] .sx-tile')]
+      .every((tile) => Math.abs(Number(tile.style.getPropertyValue('--dock-scale')) - 1) < 0.001),
+    movesBeforeReduce, { timeout: DOCK_TIMEOUT_MS });
   const reducedScales = await page.evaluate(() => [...document.querySelectorAll('[data-screen="station"] .sx-tile')]
     .map((tile) => Number(tile.style.getPropertyValue('--dock-scale'))));
   assert.ok(reducedScales.every((scale) => Math.abs(scale - 1) < 0.001),
     'reduced motion should keep the command dock composed and static: ' + JSON.stringify(reducedScales));
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForFunction(() => !document.documentElement.classList.contains('sf-reduce-motion'),
+    null, { timeout: DOCK_TIMEOUT_MS });
   await page.mouse.move(5, 5);
 
   // ---- first-dock handoff (the opening docked route guides a new player) ----
   // Onboarding is a lamp on the next thing to do (stationApp.js renderHandoff): ONE line naming the
   // first step not yet done, its destination lit on the rail, and a dismiss. (It was a strip of three
   // step chips until 2026-09-22.)
+  stage = 'first-dock handoff and keyboard navigation';
   const handoff = await page.evaluate(() => {
     const strip = document.querySelector('[data-screen="station"] .sxb-handoff:not([hidden])');
     const next = strip && strip.querySelector('.sxb-next');
@@ -382,6 +402,7 @@ try {
   await pressAndExpectNav(page, ' ', 'contracts');
 
   // ---- mini-game depth: object focus and task-preserving cross-system handoffs ----
+  stage = 'Shipworks hardpoint and module tray';
   await clickAndExpectNav(page, '[data-screen="station"] .sx-tile[data-nav="shipworks"]', 'shipworks');
   // a hardpoint is a zero-size mount anchor; its callout card is the box (calloutLayout.js), so wait
   // for the mount to exist, not for the anchor itself to have an area
@@ -392,6 +413,7 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => !document.querySelector('[data-screen="station"] .sx-sw__chooser.is-open'), null, { timeout: DOCK_TIMEOUT_MS });
 
+  stage = 'Industry to Market commodity';
   await openRoom(page, 'industry', '[data-source-cmdty]');
   const missingCommodity = await page.evaluate(() => {
     const source = document.querySelector('[data-screen="station"] [data-source-cmdty]');
@@ -406,6 +428,7 @@ try {
     return !!(active && active.getAttribute('data-cmdty') === commodityId && buy);
   }, missingCommodity, { timeout: DOCK_TIMEOUT_MS });
 
+  stage = 'faction relation';
   await openRoom(page, 'factions', '.sx-fac-node[data-fac]');
   const relationTarget = await page.evaluate(() => {
     const node = document.querySelector('[data-screen="station"] .sx-fac-node[data-fac]');
@@ -418,6 +441,7 @@ try {
     return !!(active && active.getAttribute('data-fac') === factionId);
   }, relationTarget, { timeout: DOCK_TIMEOUT_MS });
 
+  stage = 'Bar to Jobs contract';
   await clickAndExpectNav(page, '[data-screen="station"] .sx-tile[data-nav="bar"]', 'bar');
   const leadId = await page.evaluate(() => {
     const lead = document.querySelector('[data-screen="station"] [data-inspect]');
@@ -432,6 +456,7 @@ try {
   }, leadId, { timeout: DOCK_TIMEOUT_MS });
 
   // ---- departure check: not-ready launch must surface the risks, never strand the player ----
+  stage = 'low-fuel departure and undock save';
   // Drain and press in one turn: an update from the simulation between the two could refill the tank.
   await page.evaluate(() => {
     const f = window.SF.state.fuel;
@@ -472,6 +497,7 @@ try {
 } catch (err) {
   if (err !== PROBE_COMPLETE) {
     if (typeof issues !== 'undefined' && issues) console.error('Captured page issues during run:', issues.issues);
+    if (err.name === 'TimeoutError') throw new Error(`Station check timed out during ${stage}`, { cause: err });
     throw err;
   }
 } finally {

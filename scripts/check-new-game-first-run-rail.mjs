@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // check-new-game-first-run-rail.mjs - guards the New Game first-15-minutes route.
 //
-// A Steam-demo player should know the first complete loop before launch: rope a rock, throw it,
+// A Steam-demo player should know the first complete loop before launch: rope a rock, let it go,
 // dock at Helios, take a job. This keeps that player-facing rail on the default New Game screen
 // instead of drifting into docs, probes, or a launcher-specific path.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { BEATS } from '../src/systems/onboarding.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
@@ -20,10 +21,8 @@ assert.match(localizedCoreCopy, /firstMinutes:\s*\{\s*label:\s*'First 15 minutes
   'localized core copy must explicitly label the route rail for first-session clarity');
 assert.match(newGame, /coreText\('firstMinutes'\)/,
   'New Game must render the localized first-session route label');
-// The rail promises the route the game actually runs (demo route 2026-11-23): latch the loose
-// rock, throw it, dock at Helios, take a job. Read the rows from the screen's own table and the
-// order from the onboarding beat table, so the two cannot drift apart again (the rail used to
-// promise "Mine the first seam" before the dock long after the game stopped asking for it).
+// The rail splits the first rope beat into two instructions. The raider can be bypassed
+// on the way to the dock, where the Jobs board holds the opening ticket.
 const railStart = newGame.indexOf('const FIRST_MINUTES = [');
 const railSrc = newGame.slice(railStart, newGame.indexOf('\n];', railStart));
 const rows = [...railSrc.matchAll(/\['([^']+)',\s*'([^']+)'\]/g)].map((m) => ({ heading: m[1], detail: m[2] }));
@@ -38,12 +37,9 @@ for (const row of rows) {
   assert.doesNotMatch(row.heading + ' ' + row.detail, /seam|Contracts|Right-click/i,
     'rail row must not promise a retired step, tab or key: ' + row.heading);
 }
-const onboardingSrc = read('src/systems/onboarding.js');
-const beatsStart = onboardingSrc.indexOf('export const BEATS = [');
-const beatKeys = [...onboardingSrc.slice(beatsStart, onboardingSrc.indexOf('\n];', beatsStart))
-  .matchAll(/^\s*key: '([a-z]+)',/gm)].map((m) => m[1]);
-assert.deepEqual(beatKeys.slice(0, 2), ['tether', 'berth'],
-  'the onboarding route opens with the rope-and-throw then the berth, as the rail promises');
+assert.deepEqual(BEATS.slice(0, 4).map(beat => beat.key), ['rope', 'raider', 'dock', 'ticket']);
+assert.equal(BEATS[0].done, 'tether:released', 'the first beat requires letting the rock go');
+assert.equal(BEATS[2].done, 'docked', 'the berth precedes the first ticket');
 assert.match(newGame, /mining:\s*'Mining'/,
   'starter loadout must label the mining slot as mining, not stale sampling language');
 assert.doesNotMatch(newGame, /mining:\s*'Sampler'/,
@@ -60,4 +56,4 @@ assert.match(newGame, /steps\.style\.setProperty\('--k-row-cols', 'minmax\(0, 1f
 assert.doesNotMatch(newGame, /probe-only|debug-only|launcher-specific/i,
   'route rail must not describe a debug/probe-only launch path');
 
-console.log('New Game first-run route OK - launch screen teaches the rope/throw/dock/job loop before play, in the order the game asks for it.');
+console.log('New Game first-run route OK - the launch screen teaches rope, release, dock and the first job.');
