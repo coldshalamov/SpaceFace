@@ -354,6 +354,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:nextPracticeShip',
   'ui:popScreen',
   'ui:pushScreen',
+  'ui:replaceScreen',
   'ui:screenLoadingDone',
   'ui:ship:range',
   'ui:titleContinueSave',
@@ -370,4 +371,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=241 dynamic=18 legacy=7 excluded=8 total=242 knownUnforwarded=93
+// provenance: census=241 dynamic=18 legacy=7 excluded=8 total=242 knownUnforwarded=94

@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const { createGameServer } = require('../scripts/lib/gameServer.cjs');
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
-test('headless real release-GLB traversal plateaus through live sector events and preview leases', {
+test('headless real release-GLB traversal plateaus through sector rotations and preview leases on the flight renderer', {
   // Thirty live sector cycles each decode a real release GLB; on a software rasterizer a
   // first-touch decode runs ~20 s, so the honest floor is several minutes, not two.
   timeout: 600_000,
@@ -159,19 +159,17 @@ test('headless real release-GLB traversal plateaus through live sector events an
           ),
         };
       };
-      const settleResidency = async (label, timeoutMs = 2_000) => {
+      const settleResidency = async (label, timeoutMs) => {
         const renderState = window.SF.state.render;
         const readiness = getLoadSession(renderState).promises.pipelinePrecompile;
         if (readiness && typeof readiness.then === 'function') await readiness.catch(() => {});
         const deadline = performance.now() + timeoutMs;
-        while (true) {
-          const snapshot = residency.canonicalDiagnostics();
-          if (snapshot.pendingRequests === 0) return snapshot;
+        while (residency.pendingRequestCount) {
           if (performance.now() >= deadline) {
-            throw new Error(
-              `residency did not quiesce at ${label}: `
-              + `pending=${snapshot.pendingRequests}`,
-            );
+            throw new Error('residency did not quiesce: ' + JSON.stringify({
+              label, pending: residency.pendingRequestCount, oldest: residency.oldestPendingRequest(),
+              queue: afterPresentStats(),
+            }));
           }
           await new Promise((resolve) => setTimeout(resolve, 20));
         }
@@ -191,21 +189,29 @@ test('headless real release-GLB traversal plateaus through live sector events an
       if (liveSectors.length < 2) throw new Error('live traversal requires at least two authored sectors');
       const samples = [];
       let previousLease = null;
-      let previousSector = window.SF.state.world && window.SF.state.world.currentSectorId || 'sector_helios_prime';
-      const bootSectorId = previousSector;
-      // Baseline is the fully mounted boot state: authored boundary upgrades are still in
-      // flight when authoredPartLibraryReady resolves, so sampling earlier would understate
-      // the live set and falsely accuse the drained end state of retaining more than boot.
+      const bootSectorId = window.SF.state.world.currentSectorId;
       await settleResidency('baseline', 15_000);
       const baseline = residency.canonicalDiagnostics();
-
+      if (baseline.currentSectorId !== bootSectorId) throw new Error('opening did not seat the live sector');
+      // The game rejects synthetic sector:enter events for a sector the pilot never
+      // entered. Drive the renderer's actual exit/rotation API and verify every change.
+      function rotate(next) {
+        const current = residency.canonicalDiagnostics().currentSectorId;
+        residencyModule.applySectorExitResidency(residency, current);
+        previousLease?.release('real-runtime-sector-departed');
+        previousLease = null;
+        residency.rotateSector(next);
+        if (residency.canonicalDiagnostics().currentSectorId !== next) {
+          throw new Error('sector rotation failed: ' + current + ' -> ' + next);
+        }
+      }
+      const start = liveSectors.findIndex(sector => sector.id === bootSectorId);
+      if (start < 0) throw new Error('boot sector missing from world');
       for (let index = 0; index < 30; index++) {
-        window.SF.bus.emit('sector:exit', { sectorId: previousSector });
-        if (previousLease) previousLease.release('real-runtime-sector-departed');
-        const sector = liveSectors[(index + 1) % liveSectors.length];
-        const sectorId = sector.id;
-        window.SF.bus.emit('sector:enter', { sectorId, sector });
-        await settleResidency(`sector-enter:${index}`);
+        const sectorId = liveSectors[(start + index + 1) % liveSectors.length].id;
+        rotate(sectorId);
+        // Flight can request another hull at any time. Between the two global
+        // drains, await the lease itself and sample it while it is still live.
         const lease = loader.createAuthoredAssetLease(renderer, {
           role: 'preview',
           sectorId,
@@ -219,8 +225,10 @@ test('headless real release-GLB traversal plateaus through live sector events an
             index, file, before, after: afterPresentStats(),
           }));
         }
-        await settleResidency(`preview-load:${index}`);
         const snapshot = residency.canonicalDiagnostics();
+        if (!lease.isActive() || !snapshot.assets.some(asset => asset.roles.includes('preview'))) {
+          throw new Error('missing live preview for ' + file.url);
+        }
         const budget = residencyBudgets(snapshot);
         samples.push({
           sectorId,
@@ -233,25 +241,13 @@ test('headless real release-GLB traversal plateaus through live sector events an
           assetSlot: file.slot,
         });
         previousLease = lease;
-        previousSector = sectorId;
       }
 
+      await settleResidency('last preview', 15_000);
       const evictionStartedAt = performance.now();
-      window.SF.bus.emit('sector:exit', { sectorId: previousSector });
-      previousLease.release('real-runtime-traversal-complete');
-      const drainSectorOne = liveSectors[1];
-      const drainSectorTwo = liveSectors[2 % liveSectors.length];
-      window.SF.bus.emit('sector:enter', { sectorId: drainSectorOne.id, sector: drainSectorOne });
-      window.SF.bus.emit('sector:exit', { sectorId: drainSectorOne.id });
-      window.SF.bus.emit('sector:enter', { sectorId: drainSectorTwo.id, sector: drainSectorTwo });
-      // Land back on the boot sector so the baseline comparison is same-sector/same-shape.
-      // The warm-previous-sector hold always carries the last departed sector's set; the
-      // ownerless exit releases it instead of carrying an extra sector into `final`.
-      window.SF.bus.emit('sector:exit', { sectorId: drainSectorTwo.id });
-      window.SF.bus.emit('sector:exit', { sectorId: '__traversal_drain__' });
-      const bootSector = liveSectors.find((candidate) => candidate.id === bootSectorId)
-        || liveSectors[0];
-      window.SF.bus.emit('sector:enter', { sectorId: bootSector.id, sector: bootSector });
+      // Retire the last preview, then rotate past the previous-sector hold.
+      rotate(liveSectors[(start + 31) % liveSectors.length].id);
+      rotate(bootSectorId);
       let final = residency.canonicalDiagnostics();
       while (performance.now() - evictionStartedAt <= 2000) {
         const previewAssets = final.assets.filter((asset) => asset.roles.includes('preview'));

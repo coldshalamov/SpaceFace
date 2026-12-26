@@ -658,7 +658,7 @@ import {
   normalizeWarmHullFile,
   openingWarmShipSpecsForState,
   packagedDecodeFileForEntity,
-  requestAuthoredUpgrade,
+  requestAuthoredUpgrade, canUpgradeBoundary, queueVisibleUpgrade,
   stampCanonicalSurfaceProgramKeys,
   swarmWarmOutcomeClaims,
   warmHullFilesForSpecs,
@@ -4447,13 +4447,14 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
   if (ceresWorkfleetRole(entity) || mesh?.userData?.appearanceReplacementFailure) {
     owner?._retryAppearanceReplacement?.(entity, mesh);
   }
-  if (!canRequestAuthoredUpgrade(entity, state)) return;
+  if (typeof mesh?.userData?.requestAuthoredUpgrade !== 'function' || !canRequestAuthoredUpgrade(entity, state)) return;
   // A terminal verdict that published nothing drawable is retryable while the entity stays
   // relevant — a transient fetch/decode miss must not blank the owner for the session. The
   // residency poll cadence plus the policy's own backoff bound the queue churn this adds.
   retryFailedAuthoredAdmission(mesh, typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
     : Date.now());
+  if (!canUpgradeBoundary(mesh)) return;
   // The scan variant is verdict-identical with player/camera/glass resolved once at pass
   // head instead of per call — mesh walks mint it at their head; other callers pass null
   // and keep the live per-call derivation.
@@ -4462,9 +4463,7 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
     : entityIsOnReadableGlass(entity, state);
   if (liveFlyDefersOnGlassAuthoredUpgrade(state) && onReadableGlass) {
     const subject = mesh;
-    afterBrowserPaint(() => {
-      if (!subject || !subject.parent) return;
-      if (!subject.userData || typeof subject.userData.requestAuthoredUpgrade !== 'function') return;
+    queueVisibleUpgrade(subject, state.render?.loadSession?.signal, () => {
       // The entity itself may have gone irrelevant during the yield (killed mid-frame, or
       // its sector entered the pending-prewarm exclusion) — re-grade before posting
       // serial-lane decode+compose for a subject that can never present it.
@@ -4476,9 +4475,9 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
       if (!canRequestAuthoredUpgrade(currentEntity, state)) return;
       // The deferred re-check runs across at least one yielded frame — re-derive the live
       // camera terms rather than grading on the scan minted at pass head.
-      requestAuthoredUpgrade(subject, owner.renderer, owner.scene,
+      return requestAuthoredUpgrade(subject, owner.renderer, owner.scene,
         entityIsOnReadableGlass(currentEntity, state) ? { admissionVisible: true } : undefined);
-    }, { signal: state.render?.loadSession?.signal, priority: 2, maxWaitMs: 48 });
+    });
     return;
   }
   // A hull that crossed onto glass after the pass-head scan minted still earns the
@@ -9074,10 +9073,11 @@ export const render = {
           };
         }
         if (ownerSnapshot && typeof console !== 'undefined') {
+          // The warm group's retirement, not the synthetic spec's alive
+          // flag, ends its ownership. The upload still rejects below.
           const retiredAuthoredBoundary = ownerSnapshot.ownerType === 'authored-boundary'
-            && ownerSnapshot.entityAlive === false
-            && ownerSnapshot.entityIsCurrent === false
-            && ownerSnapshot.entityStillRequired === false;
+            && ownerSnapshot.entityIsCurrent === false && ownerSnapshot.entityStillRequired === false
+            && (ownerSnapshot.entityAlive === false || admissionOptions.ownerKey?.stockMounted?.() === false);
           const supersededAuthoredBoundaryAfterContextLoss = ownerSnapshot.ownerType === 'authored-boundary'
             && ownerSnapshot.entityAlive === true
             && ownerSnapshot.entityIsCurrent === true
@@ -9134,14 +9134,8 @@ export const render = {
       }
     };
     const gpuResidencyAdmissions = createGpuResidencyAdmissionTracker((subject, admissionOptions = {}) => {
-      // A per-item yield to the next present cost one frame per texture and per geometry batch:
-      // a 20-map hull waited ~20 presents (~0.4 s) hidden behind the pending latch before it
-      // could publish — that wait IS the late-hull problem. Slice the yields like the cook
-      // lanes do so several small uploads share one frame gap; the latch still holds the
-      // subject until residency settles, and real yields still land between presents.
-      // unSliced is the on-glass deadline lane: while the frame's paced wallet
-      // is fresh its uploads still land in this one turn (an invisible on-screen
-      // object is worse than one bounded burst) — the ledger gate below bounds it.
+      // Keep the latch through residency. Small uploads share one slice and
+      // on-glass work can spend the current frame's remaining upload budget.
       const menuSliced = admissionOptions.menuSliced === true;
       const unSliced = !menuSliced && admissionOptions.unSliced === true;
       const yieldSlice = createSlicedYield(async () => {
@@ -9330,7 +9324,7 @@ export const render = {
       const device = currentResidencyContextGeneration();
       const caller = admissionOptions;
       const gpuPass = captureGpuResidencyPass(renderer);
-      const life = gpuPass.life(subject, caller.actor);
+      const life = gpuPass.life(subject, caller.actor, caller.isActive?.ownerKey?.stockMounted);
       const current = () => gpuPass.current() && life.current();
       const ownsPackage = (...args) => current()
         && (typeof caller.isActive !== 'function' || !!caller.isActive(...args));
@@ -9861,21 +9855,18 @@ export const render = {
       };
     };
     this._liveGeometryAdmissions = createLiveGeometryAdmissionQueue({
-      // Latched roots are deadline work: skip the ambient compile queue's quiet
-      // window and first-flight auto-flush hold via the explicit lane. The
-      // compile still lands present-sliced, just without the coalescing wait.
-      // skipSharedBatch keeps the program-readiness wait on this lane's own
-      // poll — joining a foreign batch parks the root on someone else's drain.
+      // Pin upload and link to one occupant, fit, attachment and target.
+      captureOwner: (_entity, root) => {
+        const pass = captureGpuResidencyPass(renderer);
+        const life = pass.life(root);
+        return () => pass.current() && life.current();
+      },
       compile: (root, options = {}) => {
         const urgent = options && options.urgent === true;
-        return state.render.compileObjectPipelines(root, urgent
-          ? {
-            urgent: true,
-            joinOutstanding: true,
-            debugBy: 'live-geometry-urgent',
-            skipSharedBatch: true,
-          }
-          : { explicit: true, skipSharedBatch: true });
+        return state.render.compileObjectPipelines(root, {
+          isActive: options.isActive, skipSharedBatch: true,
+          ...(urgent ? { urgent: true, joinOutstanding: true, debugBy: 'live-geometry-urgent' } : { explicit: true }),
+        });
       },
       prepare: (root, options) => state.render.prepareAuthoredGpuResidency(root, options),
       yieldToMain: createAmbientAdmissionYield(yieldToNextPresent),
@@ -16341,6 +16332,10 @@ export const render = {
       stampCanonicalSurfaceProgramKeys(mesh);
       mesh.userData.spacefaceProgramKeyStamp = mesh.userData.authoredVisualRoot || '';
     }
+    // A restore replaces the worker life but can retain the same station and
+    // GPU package. Save its proof before clearing the old occupant's stamps.
+    const restoredStation = entity.type === 'station' && this.state.mode === 'loading'
+      && stableKey != null && mesh.userData.sfStableEntityKey === stableKey && mesh.userData.sfAdmittedOnce === true;
     if (mesh.userData.presentationOccupantGeneration != null
         && (mesh.userData.presentationEntityId !== entity.id
           || mesh.userData.presentationOccupantGeneration !== entity.occupantGeneration)) {
@@ -16401,16 +16396,15 @@ export const render = {
     }
     const bound = world.bindMesh(handle, mesh, entity, entityVisualCullRadius(entity, mesh));
     if (!bound) return false;
-    // A restored station can inherit a resident boundary while its new entity starts pending.
-    // Carry the ready verdict with the confirmed bind of the exact admitted station.
     const authored = mesh.userData;
     if (entity.type === 'station' && entity.presentationAdmission === PRESENTATION_ADMISSION.pending
         && mesh.parent === this.scene && this._contextLost !== true
         && authored.authoredAssetState === 'authored' && authored.authoredVisualRoot === 'authored-root'
-        && authored.hull?.parent === mesh && authored.sfAdmittedOnce === true
+        && authored.hull?.parent === mesh && (authored.sfAdmittedOnce === true || restoredStation)
         && authored[RESIDENCY_HELD] !== true && rebuildBridgeDrawable(mesh)) {
       const file = resolvePlaceFileForEntity(entity);
       if (file && authored.authoredSlots?.place?.some(url => url === file || url.endsWith(`/${file}`))) {
+        authored.sfAdmittedOnce = true;
         setPresentationAdmission(entity, PRESENTATION_ADMISSION.ready);
       }
     }

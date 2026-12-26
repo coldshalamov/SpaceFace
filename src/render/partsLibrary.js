@@ -7290,14 +7290,15 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
   const stock = boundary?.parent;
   const openingStock = stock?.userData?.rosterPrewarm === 'opening-species-warm'
     && stock.userData.warmBuilding === true && stock.parent === runtime?.scene;
-  const ownerKey = {};
+  const stockMounted = openingStock ? () => boundary.parent === stock && stock.parent === runtime.scene
+    && stock.userData.warmBuilding === true : null;
+  const ownerKey = { stockMounted };
   const ownerActive = () => !!boundary && !!entity && entity.alive !== false
     && (combatActorEpoch == null || (render?.combatActors?.epoch === combatActorEpoch
       && boundary.userData?.combatActorEpoch === combatActorEpoch
       && representativeActorForId(liveState, entity.id) === entity))
     && (!runtime || (!!liveState && getAuthoredRuntimeState() === liveState
-      && (openingStock ? boundary.parent === stock && stock.parent === runtime.scene
-        && stock.userData.warmBuilding === true : liveState.run === run)))
+      && (stockMounted ? stockMounted() : liveState.run === run)))
     && (!render || (getAuthoredRuntimeState() === liveState && liveState.render === render
       && render.renderer === nativeRenderer && render.admissionRunGeneration === generation
       && render.contextRecovery === recovery && (!recovery || (recovery.losses === contextLosses

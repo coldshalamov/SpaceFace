@@ -4,30 +4,44 @@
 import { placeEntity, resolveScenarioEntity, stage47aHandoffActors } from '../../src/sim/runtime/simScenarioDriver.js';
 import { findSwarmLocalSeat } from '../../src/systems/swarmSafety.js';
 import { readCombatTrace } from '../../src/combat/trace.js';
+import { SIM_DT } from '../../src/core/clock.js';
+import { LINE_ENVELOPE } from '../../src/core/constraints/masslineController.js';
 
 const SPINDLE = 'evidence_spindle_47a';
 const TOW_SPEED = 12;
 
 // A loaded tug cannot dodge on contact. Project the approach of the whole
-// tow so its ends never choose opposite sides of the same crossing rock.
+// tow so its ends never choose opposite sides of a crossing body.
 function clearTowCourse(state, tow, radius, course) {
   let soonest = 8; // seconds of lead for the 960-ton spindle
-  for (const rock of state.entityList) {
-    if (rock.type !== 'asteroid' || !rock.alive || rock.collides === false) continue;
-    const rx = tow.x - rock.pos.x, rz = tow.z - rock.pos.z;
-    const ux = tow.vx - rock.vel.x, uz = tow.vz - rock.vel.z;
+  let offsetX = 0, offsetZ = 0;
+  for (const body of state.entityList) {
+    const traffic = body.type === 'ship' && body.id !== state.playerId;
+    if ((!traffic && body.type !== 'asteroid') || !body.alive || body.collides === false) continue;
+    const rx = tow.x - body.pos.x, rz = tow.z - body.pos.z;
+    const ux = tow.vx - body.vel.x, uz = tow.vz - body.vel.z;
     const speed2 = ux * ux + uz * uz;
     if (speed2 < 1) continue;
     const t = -(rx * ux + rz * uz) / speed2;
-    if (t <= 0 || t >= soonest) continue;
+    // Ships turn under thrust. Only react to their immediate passes.
+    if (t <= 0 || t >= soonest || (traffic && t > 2)) continue;
     const cross = ux * rz - uz * rx;
-    const clearance = rock.radius + radius + TOW_SPEED; // one second of travel in reserve
+    const clearance = body.radius + radius + TOW_SPEED; // one second of travel in reserve
     if (cross * cross >= clearance * clearance * speed2) continue;
     soonest = t;
-    const scale = (cross < 0 ? -TOW_SPEED : TOW_SPEED) / Math.sqrt(speed2);
-    course.x = -uz * scale;
-    course.z = ux * scale;
+    // Correct the crossing component, preserving our forward progress.
+    // A belt of rocks must not replace the destination with endless sidesteps.
+    const speed = Math.sqrt(speed2);
+    const sign = cross < 0 ? -1 : 1;
+    const nx = -uz * sign / speed, nz = ux * sign / speed;
+    const missing = (clearance - Math.abs(cross) / speed) / t;
+    const planned = (course.x - tow.vx) * nx + (course.z - tow.vz) * nz;
+    const correction = Math.max(0, Math.min(TOW_SPEED, missing) - planned);
+    offsetX = nx * correction;
+    offsetZ = nz * correction;
   }
+  course.x += offsetX;
+  course.z += offsetZ;
 }
 
 function describe(body, previous) {
@@ -44,18 +58,26 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   const player = () => state.entities.get(state.playerId);
   const station = state.entityList.find(e => e.type === 'station' && e.data?.stationId === 'station_helios');
   const start = { ...player().pos };
-  // Leave the opening firing lane before settling inside the sanctuary.
   const sx = station.pos.x - start.x, sz = station.pos.z - start.z;
   // Move across the gunner's approach during the refusal countdown, staying
   // outside the sanctuary until the wing has actually fired.
   const flank = { x: start.x - sz / 16, z: start.z + sx / 16 };
-  const cover = { x: start.x + sx / 4 - sz / 8, z: start.z + sz / 4 + sx / 8 };
+  // After the first volley, take the station's clear side at 45 degrees.
+  // The other side is the carrier wreck and the drifting starter belt.
+  const cover = { x: start.x + (sx + sz) / 4, z: start.z + (sz - sx) / 4 };
   // B0 is the protected tutorial. This encounter starts after the first
   // contract, still requiring the spindle, demand, refusal and no-fire wait.
   state.story.beatIndex = 1;
   let staged = false;
   bus.on('scenario:safeOpeningDemand', () => bus.emit('scenario:scavengerResponse', { choice: 'refuse' }));
   let lastShip = player(), lastLoad = actor(SPINDLE), lastGoal = targetId && actor(targetId);
+  const path = metrics.towPath = [];
+  bus.on('scenario:beatEntered', () => {
+    const load = actor(SPINDLE);
+    if (load?.alive && path.length < 8) {
+      path.push(`${state.tick}:${Math.round(load.pos.x)},${Math.round(load.pos.z)}@${Math.round(load.vel.x)},${Math.round(load.vel.z)}`);
+    }
+  });
   let released = false, broken, lineId;
   bus.on('fields:deployed', event => {
     if (event.kind === 'cone' && event.sourceId === actor('scavenger_harasser')?.id) {
@@ -65,7 +87,8 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
   function status() {
     return `tick=${state.tick} time=${state.simTime.toFixed(2)} beat=${state.scenario?.active?.activeBeatId} `
       + `pilot=${describe(player(), lastShip)} spindle=${describe(actor(SPINDLE), lastLoad)}`
-      + (targetId ? ` ${targetId}=${describe(actor(targetId), lastGoal)}` : '');
+      + (targetId ? ` ${targetId}=${describe(actor(targetId), lastGoal)}` : '')
+      + ` path=[${path}]`;
   }
   const ownLine = event => (event.ownerId ?? event.actorId) === state.playerId
     && (event.targetId === lastLoad?.id || event.targetId === actor(SPINDLE)?.id);
@@ -125,7 +148,11 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       // Neutral holds the ship against the coasting load. Instead close the
       // opening gap while the tension gauge climbs, then resume the course.
       if (easing) {
-        const dx = load.pos.x - ship.pos.x, dz = load.pos.z - ship.pos.z;
+        // In a fast swing the load can cross the entire bow during one
+        // warning. Aim for the relative position at the end of that span.
+        const lead = line.nearBreakWarned ? LINE_ENVELOPE.warningTicks * SIM_DT : 0;
+        const dx = load.pos.x - ship.pos.x + (load.vel.x - ship.vel.x) * lead;
+        const dz = load.pos.z - ship.pos.z + (load.vel.z - ship.vel.z) * lead;
         const scale = .25 / (Math.hypot(dx, dz) || 1);
         stick = null;
         return { ...input, moveX: dx * scale, moveZ: dz * scale };
@@ -136,12 +163,21 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const target = handoff ? goal.pos : waiting ? flank : metrics.hostileCombatFire ? cover : start;
       // Fly the midpoint of the pair. Aiming the spindle at the tug's
       // centre drives the leading ship straight through its occupied berth.
+      // Steer the geometric midpoint but counter the pair's momentum.
+      // A 35-ton ship swinging around the 960-ton spindle is not a reversal.
+      const share = !released && metrics.hostileCombatFire ? ship.mass / (ship.mass + load.mass) : .5;
       const tow = { x: (ship.pos.x + load.pos.x) / 2, z: (ship.pos.z + load.pos.z) / 2,
-        vx: (ship.vel.x + load.vel.x) / 2, vz: (ship.vel.z + load.vel.z) / 2 };
+        vx: load.vel.x + (ship.vel.x - load.vel.x) * share,
+        vz: load.vel.z + (ship.vel.z - load.vel.z) * share };
       const dx = target.x - tow.x, dz = target.z - tow.z;
       const distance = Math.hypot(dx, dz);
-      // Bleed off momentum on the same stick instead of slamming the
-      // ship's full-stop brake against a coasting 960-ton payload.
+      // Use the pad brake to spend shared overspeed. Never brake the ship
+      // against a load moving the other way or a line already under strain.
+      if (!released && metrics.hostileCombatFire && Math.hypot(tow.vx, tow.vz) > TOW_SPEED * 1.5
+          && ship.vel.x * load.vel.x + ship.vel.z * load.vel.z > 0) {
+        stick = { ...input, moveX: 0, moveZ: 0, brake: true };
+        return stick;
+      }
       const gap = Math.max(0, distance - (handoff ? 96 : 24));
       const approach = Math.min(waiting ? 6 : TOW_SPEED, gap / 5) / (distance || 1);
       const course = { x: dx * approach, z: dz * approach };

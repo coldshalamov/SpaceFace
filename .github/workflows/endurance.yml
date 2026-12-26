@@ -27,13 +27,32 @@ jobs:
           - { group: visual, shard: 1/2 }
           - { group: visual, shard: 2/2 }
           - { group: residency, shard: 1/1 }
+    # The campaign commands consume source, fixtures and manifests. Only
+    # browser jobs need the multi-gigabyte asset trees.
+    env:
+      SOURCE_PATHS: |
+        /*
+        !/*/
+        /src/
+        /scripts/
+        /test/
+        /vendor/
+        /styles/
+        /.github/
+        /assets/cooked/archetypes.index.json
+        /assets/wreck-court/variants.json
+        /assets/ui/generated/achievements/manifest.json
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ matrix.group == 'campaign' && env.SOURCE_PATHS || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - if: matrix.group != 'campaign'
         run: npx playwright install --with-deps chromium
       # The regular test shards cap a whole file at 180 s. This traversal has

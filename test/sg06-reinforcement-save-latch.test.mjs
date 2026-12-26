@@ -17,6 +17,8 @@ import { aiEncounter } from '../src/systems/aiEncounter.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { save } from '../src/save/saveSystem.js';
 import { DT, makeShipSpec, step, eventsOf } from './helpers/tacticalIngress.mjs';
+import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
+import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
 
 function makeHarness() {
   const state = createGameState(0x4706e057);
@@ -105,6 +107,8 @@ test('reconcile clears the latch only when the call produced no surviving squad'
   assert.equal(lost.data.ai._calledReinforcements, false, 'lost squad re-arms the call');
   assert.equal(delivered.data.ai._calledReinforcements, true, 'delivered stamp keeps the once-ever latch');
   assert.equal(tagged.data.ai._calledReinforcements, true, 'caller-tagged member counts through the id remap');
+  assert.equal(taggedMember.data.encounter.callerId, tagged.id, 'the next save names the rebound caller');
+  assert.equal(h.state.aiEncounter.nextSeq, 10, 'advance past the highest live squad, regardless of order');
   assert.equal(legacy.data.ai._calledReinforcements, true, 'untagged member inside the leash counts (pre-tag saves)');
   assert.equal(far.data.ai._calledReinforcements, false, 'untagged member outside the leash does not count');
 });
@@ -126,4 +130,41 @@ test('after load reconciliation a stranded caller calls again and the squad arri
   step(h, 1);
   assert.equal(eventsOf(h, 'ai:reinforcementSpawned').length, 2, 'the re-called squad lands');
   assert.equal(caller.data.ai._reinforcementsDelivered, true);
+});
+
+test('Continue keeps the living Vael wing and gives the next arrivals a distinct squad', async t => {
+  const host = await bootSimHost({
+    seed: 47, boot: { kind: 'scenario47a' },
+    scenarioContract: loadScenarioContract('src/data/scenarios/47a.scenario.json').document,
+  });
+  t.after(() => host.dispose());
+  const { state, registry, runtime } = host;
+  await host.enterFlight({ steps: 24 });
+  const call = () => runtime.getHelpers().aiEncounter.issue({
+    type: 'request_reinforcement', tick: state.tick, packageId: 'vael_wing_pair',
+  });
+  const wing = () => state.entityList.filter(e => e.alive && e.data?.ai?.spawnContext === 'sg06_reinforcement');
+  call();
+  await host.step(96);
+  assert.equal(wing().length, 2);
+  const [survivor, casualty] = wing();
+  const first = survivor.data.ai.squadId;
+  registry.get('combat').kill(casualty, state.playerId);
+  call();
+  await host.step(1);
+  assert.equal(state.aiEncounter.owner.pendingReinforcements.length, 2);
+  const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('vael')));
+  const carrier = envelope.data.entities.persistent.find(row => row.id === survivor.id);
+  assert.equal(carrier.occupantGeneration, survivor.occupantGeneration,
+    'assigning a world record on save must keep the life used by tactical memory');
+  assert.ok((await host.reload(envelope)).ok);
+  assert.deepEqual(wing().map(e => e.data.ai.squadId), [first]);
+  assert.equal(wing()[0].hull, survivor.hull);
+  assert.ok(wing()[0].data.worldRecordId);
+  call();
+  await host.step(96);
+  const squads = wing().map(e => e.data.ai.squadId);
+  assert.equal(squads.length, 3, 'only the survivor and the new pair arrive');
+  assert.equal(squads.filter(id => id === first).length, 1);
+  assert.equal(new Set(squads).size, 2);
 });

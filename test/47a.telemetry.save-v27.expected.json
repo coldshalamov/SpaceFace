@@ -43,19 +43,19 @@
     "audio:cue"
   ],
   "phase0ObservedTraceCounts": {
-    "audio:cue": 23,
+    "audio:cue": 25,
     "camera:shake": 0,
     "combat:damage": 25,
     "combat:fire": 23,
     "economy:tick": 2,
     "presentation:audioCue": 8,
     "presentation:cameraCue": 1,
-    "presentation:caption": 2,
-    "presentation:cue": 36,
-    "presentation:cueApplied": 36,
-    "presentation:uiCue": 2,
+    "presentation:caption": 3,
+    "presentation:cue": 37,
+    "presentation:cueApplied": 37,
+    "presentation:uiCue": 3,
     "presentation:vfxCue": 37,
-    "projectile:hit": 19,
+    "projectile:hit": 18,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
     "scenario:dialogueLine": 0,
@@ -63,11 +63,11 @@
     "scenario:loaded": 1,
     "ship:boostStart": 1,
     "ship:boostStop": 1,
-    "ship:thrust": 218,
+    "ship:thrust": 376,
     "tether:attached": 2
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "dd40b0dbd3b82c462441f0f099a427657605b09d094c036f07878709d570905e",
+    "authoritativeHash": "91ecb628ee2a7ee3b136c48a6be5d005250edaa1eaf3fb4e096ba1f84a022947",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -78,7 +78,7 @@
     "canonicalLongBranchId": "escape_with_evidence",
     "canonicalLongBranchFactChanges": 3,
     "authoritativeHashByReloadAt": {
-      "600": "dd40b0dbd3b82c462441f0f099a427657605b09d094c036f07878709d570905e"
+      "600": "91ecb628ee2a7ee3b136c48a6be5d005250edaa1eaf3fb4e096ba1f84a022947"
     }
   },
   "notes": [

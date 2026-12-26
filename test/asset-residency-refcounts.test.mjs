@@ -599,3 +599,16 @@ test('inline tier-B cap reclaims oldest runtime-cache session pins past the soft
   assert.equal(fixtures[2].disposals(), 0);
   assert.equal(registry.canonicalDiagnostics().softResidentBytes, 128);
 });
+
+test('a drain sees only live pending requests without walking the asset ledger', () => {
+  const registry = createAssetResidencyRegistry();
+  const first = registry.beginRequest('first', {}, { role: 'preview' });
+  const second = registry.beginRequest('second', {});
+  assert.equal(registry.pendingRequestCount, 2);
+  assert.equal(registry.oldestPendingRequest().role, 'preview');
+  first.cancel();
+  assert.equal(registry.oldestPendingRequest().key, 'second');
+  second.commit();
+  assert.equal(registry.pendingRequestCount, 0);
+  assert.equal(registry.oldestPendingRequest(), null);
+});

@@ -17,7 +17,8 @@ import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { isScanDue } from '../core/runReset.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { liveLawIncident } from './lawResponseReadModel.js';
+import { isLivePatrolPursuit, liveLawIncident } from './lawResponseReadModel.js';
+import { capturePatrolPursuits, restorePatrolPursuits } from './lawPatrolPersistence.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { findClearSpawnPoint, resolveClearSpawnPos, spawnClearanceRadius } from './spawnClearance.js';
 import { primitiveBlocksSegment, segmentHitsProxy } from '../combat/lineOfSight.js';
@@ -391,7 +392,8 @@ export const lawSecurity = {
       this._sanctuaryQuiet = null;
       this._sanctuaryWakeSeq = 0;
     };
-    this._onSaveLoaded = () => {
+    this._onSaveLoaded = payload => {
+      restorePatrolPursuits(this.state, payload, stationByPublicId, patrolDisengaged);
       this._clearRestoredPatrolOrders(this.state);
       this._resetInspectionTransient();
       this._resetWeirTransient();
@@ -515,12 +517,12 @@ export const lawSecurity = {
   },
 
   /**
-   * Save contract: only the discovered-crime bookkeeping is durable. `unreportedKills` is the
+   * Save contract: `unreportedKills` is the
    * pending-case docket — without it a save/load boundary silently launders an unwitnessed kill
    * and the wreck can never convict. `reportedIncidents` is the reportId ledger that keeps the
    * dedupe triple-latch (pending delete → reportId → receipt id) closed across the boundary, so
-   * a re-resolved hulk can never charge twice. Everything else on the bag — live incidents,
-   * warrants, response receipts — references session entity ids and stays session-scoped.
+   * a re-resolved hulk can never charge twice. A station chase requires proof of both
+   * returning ships. Warrants, receipts and unassigned incidents stay session-scoped.
    */
   serialize() {
     const own = ensureState(this.state);
@@ -561,6 +563,8 @@ export const lawSecurity = {
     // Lazy: the cast's memory exists only after the first wave was rolled.
     const hunters = this._warrantWaves ? this._warrantWaves.serialize() : null;
     if (hunters) out.warrantHunters = hunters;
+    const pursuits = capturePatrolPursuits(this);
+    if (pursuits) out.patrolPursuits = pursuits;
     return out;
   },
 
@@ -1235,8 +1239,7 @@ export const lawSecurity = {
     // as it lasts: a bump never ends an inspection as an assault. Each contact is still remembered
     // below (SF-159), so one bump opens nothing while a run of rams on one hull is the attack it is,
     // grace or not. Gunfire is adjudicated as always.
-    const openingContact = attacker.id === state.playerId && payload.origin?.kind === 'collision'
-      && openingContactGrace(state, 'collision');
+    const openingContact = attacker.id === state.playerId && openingContactGrace(state, payload.origin?.kind);
     const player = entityById(state, state.playerId);
 
     if (!openingContact) this._observeInspectionCollateral(payload, attacker, target);
@@ -1254,7 +1257,7 @@ export const lawSecurity = {
       // W1 opening grace: the pilot's contact (a ram, a thrown rock) is an accident for the whole opening,
       // however many bumps land: it opens no incident and sends no responder. The harm stays recorded
       // above, so a deliberate ramming run still reads as the assault it is when it ends in a kill.
-      if (openingContactGrace(state, payload.origin?.kind)) return;
+      if (openingContact) return;
       // SF-159 holds for contact too: one collision chip is an accident (a pilot shoved into a
       // hauler by a third hull), so only a sustained run of harm on that victim opens a case.
       if (payload.origin && payload.origin.kind === 'collision'
@@ -2442,8 +2445,7 @@ export const lawSecurity = {
       && incident.dispatchAt != null && now >= incident.dispatchAt) {
       this._dispatchIncident(incident, victim || station, attacker);
     }
-    else if (ringOrigin && distance2(attacker.pos, ringOrigin) > Math.pow(incident.radius + RESPONSE_CLEARANCE, 2)
-      && now - incident.lastDamageAt >= RESPONSE_GRACE_S
+    else if (patrolDisengaged(incident, attacker, ringOrigin, now)
       && !(attacker.id === state.playerId && isPlayerWanted(state))) {
       outcome = 'disengaged';
     }
@@ -5637,7 +5639,7 @@ export const lawSecurity = {
     for (let i = 0; i < hulls.length; i++) {
       const hull = hulls[i];
       const ai = hull?.data?.ai;
-      if (hasDispatchOrder(ai) && !liveLawIncident(state, ai.witnessIncidentId)) {
+      if (hasDispatchOrder(ai) && !isLivePatrolPursuit(state, hull, entityById(state, ai.securityTargetId))) {
         this._clearResponder(hull, ai.securityTargetId, ai.witnessIncidentId);
       }
       const stamp = hull?.data?.heatChallenge;
@@ -7908,6 +7910,11 @@ function clearReserveArrivalPoint(point, aggressor, station, bodyRadius, occupie
     }
   }
   return null;
+}
+
+function patrolDisengaged(incident, attacker, origin, now) {
+  return origin && distance2(attacker.pos, origin) > Math.pow(incident.radius + RESPONSE_CLEARANCE, 2)
+    && now - incident.lastDamageAt >= RESPONSE_GRACE_S;
 }
 
 function incidentRingOrigin(incident, victim, station) {

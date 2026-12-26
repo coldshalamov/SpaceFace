@@ -47,5 +47,5 @@ for (const tactic of selected) {
   const result = ticks === TACTIC_END_TICK ? tactic.branchId : `partial through tick ${ticks}`;
   console.log(`47-A ${tactic.id} ${result}: hostile shots=${metrics.hostileCombatFire} `
     + `first=${metrics.firstHostileShotTick} gunnerCone=${metrics.firstGunnerCone ?? 'none'} `
-    + `breaks=${metrics.masslineBroken} warnings=${metrics.masslineNearBreak}`);
+    + `breaks=${metrics.masslineBroken} warnings=${metrics.masslineNearBreak} path=[${metrics.towPath}]`);
 }

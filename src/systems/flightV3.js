@@ -665,6 +665,7 @@ export const flightV3 = {
       host: body, anchor: orbitAnchor, tether, input, profile,
       strength: state.settings?.gameplay?.orbitAssistStrength,
       controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
+        || rawInput?.actions?.directionalStick === true
         || !playerFlightControlsActive(state, entity)
         || (thrustHeading != null && input.boost && !(entity.boost?._burnCdT > 0)),
     });

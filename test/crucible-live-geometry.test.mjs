@@ -201,3 +201,50 @@ test('failed uploads resolve false, retry per re-offer up to the budget, then de
   assert.notEqual(retried, interrupted, 'interrupted admission re-enqueues');
   assert.equal(await retried, true);
 });
+
+test('a late link is cancelled only for its retired owner, even if the root and id are reused', async () => {
+  const abort = () => Object.assign(new Error('retired touch'), { name: 'AbortError', code: 'SF_EXACT_TARGET_OWNER_INACTIVE' });
+  for (const [retire, error, expected] of [[true, abort(), 0], [false, abort(), 1], [true, new Error('driver fault'), 1]]) {
+    let reject, active, generation = 1;
+    const errors = [];
+    const q = createLiveGeometryAdmissionQueue({
+      yieldToMain: async () => {}, isActive: () => true, isUrgent: () => true,
+      captureOwner() { const life = generation; return () => generation === life; },
+      compile(_root, options) {
+        active = options.isActive;
+        return new Promise((_, fail) => { reject = fail; });
+      },
+      prepare: async () => ({ skipped: false }), onReady() {}, onError: e => errors.push(e),
+    });
+    const root = {};
+    assert.equal(await q.enqueue({ id: 299 }, root), true);
+    if (retire) generation++;
+    assert.equal(active(), !retire);
+    reject(error);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(errors.length, expected);
+    if (expected === 0) assert.equal(q.debugRoot(root).hasAdmission, false, 'retired receipt cannot cover a successor');
+  }
+});
+
+test('a cancelled live upload leaves the reused root immediately eligible without spending retries', async () => {
+  let generation = 1, ready = 0;
+  const entity = { id: 299 }, root = {};
+  const q = createLiveGeometryAdmissionQueue({
+    yieldToMain: async () => {}, isActive: () => true, isUrgent: () => false,
+    captureOwner() { const life = generation; return () => generation === life; },
+    compile: async () => {},
+    prepare: async () => {
+      if (generation === 1) {
+        generation++;
+        throw Object.assign(new Error('retired upload'), { code: 'GPU_RESIDENCY_OWNER_INACTIVE' });
+      }
+      return { skipped: false };
+    },
+    onReady: () => { ready++; }, onError: () => {},
+  });
+  assert.equal(await q.enqueue(entity, root), false);
+  assert.equal(q.debugRoot(root).retries, 0);
+  assert.equal(await q.enqueue(entity, root), true);
+  assert.equal(ready, 1);
+});
