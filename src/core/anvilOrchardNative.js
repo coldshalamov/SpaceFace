@@ -2084,10 +2084,10 @@ export const orchardBodyPlugin = {
   },
   exportReady(owner) {
     if (!orchardNativeExportReady(owner)) return false;
-    for (const record of owner.records.values()) if (!orchardFrameSnapshotReady(owner, record)) return false;
     for (const pending of owner._pendingNativeRebuilds.values()) if (pending.entity?.data?.orchardCollars !== undefined) return false;
     return true;
   },
+  exportRecordReady: orchardFrameSnapshotReady,
   restoreContextCurrent: orchardRestoreContextCurrent,
   captureRestore(context, state, entities, facade, capability) {
     if (context === null || !orchardRestoreInputsRequired(state, entities)) return null;

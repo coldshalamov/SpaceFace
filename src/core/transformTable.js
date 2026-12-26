@@ -290,6 +290,11 @@ export class ColumnVec3 {
     else table.notePoseStamp(this.#s);
   }
 
+  // A replaced accessor can run arbitrary code during native world publication.
+  static ownsAxisSetter(view, key, setter) {
+    return #s in view && ColumnVec3.#XYZ[key]?.set === setter;
+  }
+
   /**
    * True when `pos` and `prevPos` are still one slot's own pose views in `table` and nothing listed
    * that slot since the last boundary. False for replaced, plain or retired vectors: compare those.

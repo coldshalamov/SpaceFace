@@ -6,12 +6,13 @@ import { stableEntityKeyOf, legacyStableEntityKeyOf } from '../stableEntityIdent
 import { occupantGenerationOf } from '../entity.js';
 import { globalToFrame } from '../coordinates.js';
 import { POST_P_DIRTY, POST_V_DIRTY } from '../physicsBodyTable.js';
+import { ColumnVec3 } from '../transformTable.js';
 import {
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
   setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
-import { stampBodySnapshot, boundedYawRate, finite, invalidatePreStepYaw, _vecReadScratch, _vecWriteScratch } from './bodyRecord.js';
+import { stampBodySnapshot, boundedYawRate, finite, invalidatePreStepYaw, _vecReadScratch } from './bodyRecord.js';
 
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
 export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
@@ -39,20 +40,20 @@ export function exportBodyRecords(owner) {
       targetId: String(attachment.targetId),
       sourceSocketId: attachment.sourceSocketId ?? null,
       targetSocketId: attachment.targetSocketId ?? null,
-      sourceAnchorLocal: saveRecordPlain(normalizeLocalAnchor(attachment.anchorA)),
-      targetAnchorLocal: saveRecordPlain(normalizeLocalAnchor(attachment.anchorB)),
+      sourceAnchorLocal: normalizeLocalAnchor(attachment.anchorA),
+      targetAnchorLocal: normalizeLocalAnchor(attachment.anchorB),
       restLength: finite(attachment.restLength),
       break: saveRecordPlain(attachment.break),
       spring: saveRecordPlain(attachment.spring),
       forceScale: finite(attachment.forceScale, 1),
       reelRevision: Math.max(0, Math.trunc(finite(attachment.reelRevision))),
-      springState: saveRecordPlain(cloneSpringState(attachment.springState)),
+      springState: cloneSpringState(attachment.springState),
       tick: Math.max(0, Math.trunc(finite(attachment.createdTick))),
     };
     attachmentOrder.push(key);
   }
   for (const [id, rec] of owner.records) {
-    if (!rec || !rec.body || !rec.entity) return null;
+    if (!rec || !rec.body || !rec.entity || !owner._bodyPlugins.exportRecordReady(owner, rec)) return null;
     const entity = rec.entity, key = String(id);
     const row = {
       x: finite(entity.pos?.x), z: finite(entity.pos?.z), vx: finite(entity.vel?.x), vz: finite(entity.vel?.z),
@@ -60,8 +61,8 @@ export function exportBodyRecords(owner) {
       sleeping: rec.spec.dynamic === true && rec.body.isSleeping() === true,
       sleepAllowed: rec._sleepAllowed ?? null,
       sourceLife: occupantGenerationOf(entity) ?? null,
+      entityType: entity.type,
     };
-    row.entityType = entity.type;
     const stableKey = stableEntityKeyOf(entity);
     if (stableKey) row.stableKey = stableKey;
     if (entity.isPlayer === true) row.isPlayer = true;
@@ -109,9 +110,11 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
   owner._bodyPlugins.validateRestore(owner, options);
   const destinationBoundary = retainNativeDestination(owner);
   const bodyRestore = retainBodyRecords(options);
-  const originalContracts = new Map(entities.filter(Boolean).map(entity => [entity, {
+  const originalContracts = new Map();
+  for (const entity of entities) if (entity) originalContracts.set(entity, {
     spec: entity.physicsBody, data: entity.data, life: entity.occupantGeneration,
-  }]));
+    x: entity.pos?.x, z: entity.pos?.z, restored: false,
+  });
   const candidate = new Owner(owner.RAPIER, {
     fixedDt: owner.fixedDt, quantum: owner.quantum, mode: owner.mode,
     captureContactImpacts: owner.captureContactImpacts, publishTelemetry: owner.publishTelemetry,
@@ -145,22 +148,42 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
       candidate.syncFromEntities(staged);
     }
     if (candidate._pendingNativeRebuilds.size) throw new Error('scalar_body_reconstruction_failed');
+    if (paced) yield 'native-rebuild-mirrored';
+    // Saved poses replace any temporary spawn separation. Keep both the pose and the
+    // wake-up from attaching a tow on the scratch entities until publication succeeds.
+    restoreBodyRecords(candidate, bodyRestore, originals, originalContracts, entities);
+    restoreAttachmentRecords(candidate, bodyRestore);
     const mirrors = [];
+    function stage(target, key, value) {
+      if (!Object.is(target[key], value)) mirrors.push({ entity: target, key, value });
+    }
     for (const rec of candidate.records.values()) {
       const scratch = rec.entity, entity = originals.get(scratch);
-      for (const property of ['pos', 'prevPos']) {
-        for (const key of ['x', 'z']) {
-          if (entity[property] && scratch[property] && entity[property][key] !== scratch[property][key]) {
-            mirrors.push({ entity: entity[property], key, value: scratch[property][key] });
-          }
+      const source = originalContracts.get(entity);
+      // A paced load can lose a row's claim at the final yield. Publish only an
+      // accepted pose or the displacement introduced during native construction.
+      if (source.restored || (source.life === entity.occupantGeneration
+        && (scratch.pos?.x !== source.x || scratch.pos?.z !== source.z))) {
+        for (const property of ['pos', 'prevPos']) {
+          if (!entity[property] || !scratch[property]) continue;
+          stage(entity[property], 'x', scratch[property].x);
+          stage(entity[property], 'z', scratch[property].z);
         }
       }
+      if (source.restored) {
+        stage(entity.vel, 'x', scratch.vel.x);
+        stage(entity.vel, 'z', scratch.vel.z);
+        stage(entity, 'rot', scratch.rot);
+        stage(entity, 'angVel', scratch.angVel);
+      }
+      if (rec._lines?.size) stage(entity, 'physicsIslandId', scratch.physicsIslandId);
       rec.entity = entity;
       candidate._bodyPlugins.rebind(rec, entity);
     }
-    if (paced) yield 'native-rebuild-mirrored';
-    restoreBodyRecords(candidate, bodyRestore, originalContracts, entities);
-    restoreAttachmentRecords(candidate, bodyRestore);
+    for (const line of candidate.attachments.values()) {
+      line.ownerEntity = line.owner.entity;
+      line.targetEntity = line.target.entity;
+    }
     owner._commitNativeOwner(candidate, mirrors, { destinationBoundary, originalContracts, ...candidate._bodyPlugins.transferOptions(options) });
     committed = true;
   } finally {
@@ -174,14 +197,14 @@ export function* rebuildWorldFromEntitiesSteps(owner, Owner, entities = [], opti
 // Apply the saved body records to the freshly built bodies. Contact budgets, throw provenance,
 // resting sleep, body-response scales, tumble material and a floor body's 3D state are gameplay
 // facts a scalar rebuild cannot re-derive. A record applies only to the body it describes: the
-// same explicit remap or same-life check, the same unmoved entity, and (for everything but the
-// throw stamp) the same saved pose. A body the save does not describe simply keeps its scalar
-// rebuild.
-function restoreBodyRecords(owner, restore, originalContracts, entities) {
+// same explicit remap or same-life check and the same live entity contract. A body the save
+// does not describe simply keeps its scalar rebuild.
+function restoreBodyRecords(owner, restore, originals, originalContracts, entities) {
   if (!restore || !restore.current()) return;
   const { rows, remap, tick } = restore;
   if (Number.isFinite(restore.accumulator) && restore.accumulator >= 0) owner.accumulator = restore.accumulator;
-  const byId = new Map([...owner.records.values()].map(rec => [String(rec.entity.id), rec]));
+  const byId = new Map();
+  for (const rec of owner.records.values()) byId.set(String(rec.entity.id), rec);
   const stableEntities = new Map();
   for (const entity of entities) {
     const key = stableEntityKeyOf(entity);
@@ -198,7 +221,7 @@ function restoreBodyRecords(owner, restore, originalContracts, entities) {
     if (id == null) id = savedId;
     if (id == null) continue;
     const rec = byId.get(String(id));
-    const entity = rec?.entity, original = originalContracts.get(entity);
+    const entity = originals.get(rec?.entity), original = originalContracts.get(entity);
     if (!entity || entity.alive === false || !rec.spec.dynamic
       || !original || !entitySet.has(entity) || original.life !== entity.occupantGeneration
       || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
@@ -215,49 +238,40 @@ function restoreBodyRecords(owner, restore, originalContracts, entities) {
     if (Number.isSafeInteger(episode?.impulseAgeTicks) && episode.impulseAgeTicks >= 0) {
       rec._impulseStampTick = tick - episode.impulseAgeTicks;
     }
-    // Schema 5 rows are the body truth for regenerated entities as well as serialized ones:
-    // sector respawning rebuilds a rock at its authored pose with zero velocity, while the row
-    // carries the pose and momentum the physics world had when the save was written. Apply the
-    // planar state before the same-body gate; otherwise the gate circularly refuses exactly the
-    // regenerated bodies the row exists to restore.
-    if ([saved.x, saved.z, saved.vx, saved.vz, saved.yaw, saved.wy].every(Number.isFinite)) {
-      const local = globalToFrame({ x: saved.x, z: saved.z }, owner._frameOrigin, {});
-      const wy = boundedYawRate(saved.wy);
-      entity.pos.x = saved.x;
-      entity.pos.z = saved.z;
-      if (entity.prevPos && typeof entity.prevPos === 'object') {
-        entity.prevPos.x = saved.x;
-        entity.prevPos.z = saved.z;
-      }
-      entity.vel.x = saved.vx;
-      entity.vel.z = saved.vz;
-      entity.rot = saved.yaw;
-      entity.angVel = saved.wy;
-      const floorBody = rec.floorBody === true;
-      const currentY = floorBody ? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0;
-      const currentVy = floorBody ? finite(bodyLinvel(rec.body, _vecReadScratch).y) : 0;
-      setBodyTranslationXYZ(rec.body, local.x, currentY, local.z);
-      if (!floorBody) setBodyYaw(rec.body, saved.yaw);
-      invalidatePreStepYaw(rec);
-      setBodyLinvelXYZ(rec.body, saved.vx, currentVy, saved.vz);
-      if (!floorBody) setBodyAngvelXYZ(rec.body, 0, -wy, 0);
-      owner._setBodyPose(rec, local.x, local.z);
-      owner._markPostDirty(rec, POST_P_DIRTY | POST_V_DIRTY);
-      owner._bodyTable.setKinematics(owner._ensureRow(rec), local.x, local.z, saved.vx, saved.vz, saved.yaw, wy);
-      stampBodySnapshot(rec, entity.id, saved.x, saved.z, saved.yaw, saved.vx, saved.vz, wy);
+    // Normalization checked all six scalars, including on legacy rows. A regenerated rock
+    // starts at its authored pose, so the saved pose and momentum must replace it together.
+    const local = globalToFrame(saved, owner._frameOrigin, {});
+    const wy = boundedYawRate(saved.wy);
+    const staged = rec.entity;
+    original.restored = true;
+    staged.pos.x = saved.x;
+    staged.pos.z = saved.z;
+    if (staged.prevPos && typeof staged.prevPos === 'object') {
+      staged.prevPos.x = saved.x;
+      staged.prevPos.z = saved.z;
     }
-    // Everything below describes the body AS SAVED; an entity that moved since is a different body.
-    if (!sameBodyPose(entity, saved)) continue;
+    staged.vel.x = saved.vx;
+    staged.vel.z = saved.vz;
+    staged.rot = saved.yaw;
+    staged.angVel = saved.wy;
+    const floorBody = rec.floorBody === true, f = saved.floor;
+    const y = floorBody ? f?.y ?? finite(bodyTranslation(rec.body, _vecReadScratch).y) : 0;
+    const vy = floorBody ? f?.vy ?? finite(bodyLinvel(rec.body, _vecReadScratch).y) : 0;
+    setBodyTranslationXYZ(rec.body, local.x, y, local.z);
+    if (!floorBody) setBodyYaw(rec.body, saved.yaw);
+    invalidatePreStepYaw(rec);
+    setBodyLinvelXYZ(rec.body, saved.vx, vy, saved.vz);
+    if (!floorBody) setBodyAngvelXYZ(rec.body, 0, -wy, 0);
+    owner._setBodyPose(rec, local.x, local.z);
+    owner._markPostDirty(rec, POST_P_DIRTY | POST_V_DIRTY);
+    owner._bodyTable.setKinematics(owner._ensureRow(rec), local.x, local.z, saved.vx, saved.vz, saved.yaw, wy);
+    stampBodySnapshot(rec, entity.id, saved.x, saved.z, saved.yaw, saved.vx, saved.vz, wy);
     if (saved.massScale !== 1 || saved.inertiaScale !== 1) {
       owner.contactResponse.applyBodyResponse(rec, { massScale: saved.massScale, inertiaScale: saved.inertiaScale });
     }
     if (saved.tumble === true) owner.contactResponse.syncTumbleMaterial(rec, true);
-    const f = saved.floor;
-    if (f && rec.floorBody === true) {
-      const t = bodyTranslation(rec.body, _vecReadScratch), v = bodyLinvel(rec.body, _vecWriteScratch);
-      setBodyTranslationXYZ(rec.body, t.x, f.y, t.z, false);
+    if (f && floorBody) {
       setBodyRotation(rec.body, { x: f.q[0], y: f.q[1], z: f.q[2], w: f.q[3] }, false);
-      setBodyLinvelXYZ(rec.body, v.x, f.vy, v.z, false);
       setBodyAngvelXYZ(rec.body, f.w[0], f.w[1], f.w[2], false);
     }
     // Rapier sleep clears velocities, so only an exactly resting body is put back to sleep.
@@ -305,6 +319,7 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
         // current value so publication rollback has the same atomic contract as a data field.
         writable = true;
         mirror.rollbackValue = mirror.entity[mirror.key];
+        mirror.customSetter = !ColumnVec3.ownsAxisSetter(mirror.entity, mirror.key, descriptor.set);
       }
     } else {
       writable = Object.isExtensible(mirror.entity);
@@ -324,15 +339,21 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
     for (const mirror of mirrors) {
       // A store, not a reconfigure. defineProperty on an existing data field deprecates the
       // shared entity map, and the next property read migrates every body to dictionary mode.
-      mirror.entity[mirror.key] = mirror.value;
       written++;
-      if (!destinationBoundary()) throw new Error('native_owner_superseded');
+      mirror.entity[mirror.key] = mirror.value;
+      // Every write checks for a successor world. Only a custom setter can re-enter
+      // the game here. Validate the entire destination around the batch and after
+      // each such callback, not after every coordinate of every body.
+      if (owner.world !== previousWorld || (mirror.customSetter && !destinationBoundary())) {
+        throw new Error('native_owner_superseded');
+      }
     }
     transfer.validatePublication(destinationBoundary);
     if (!Object.isExtensible(owner) || Object.values(Object.getOwnPropertyDescriptors(owner)).some(d => !d.configurable)) throw new Error('native_owner_slot_not_configurable');
   } catch (error) {
     for (let index = written - 1; destinationBoundary() && index >= 0; index--) {
       const mirror = mirrors[index];
+      if (mirror.customSetter && Object.is(mirror.entity[mirror.key], mirror.rollbackValue)) continue;
       if (mirror.descriptor) mirror.entity[mirror.key] = mirror.rollbackValue;
       else delete mirror.entity[mirror.key];
     }
@@ -387,16 +408,9 @@ function retainNativeDestination(owner) {
     && sets.every(([key, entries]) => owner[key].size === entries.length && entries.every(value => owner[key].has(value)));
 }
 
-// The saved scalars still describe this entity exactly (the save round-trips them verbatim).
-function sameBodyPose(entity, saved) {
-  return [entity.pos?.x, entity.pos?.z, entity.vel?.x, entity.vel?.z, entity.rot, entity.angVel].every(Number.isFinite)
-    && entity.pos.x === saved.x && entity.pos.z === saved.z && entity.vel.x === saved.vx && entity.vel.z === saved.vz
-    && entity.rot === saved.yaw && entity.angVel === saved.wy;
-}
-
 /**
- * Read any `data.physics` payload the game ever wrote into one shape: { tick, accumulator, order,
- * rows: Map(savedId -> record) }. Schema 5 is the current body-record export. Schema 3/4 are the
+ * Read any `data.physics` payload into ordered maps of detached rows and attachments. The maps
+ * preserve the envelope's explicit order. Schema 5 is the current export. Schema 3/4 are the
  * retired solver-snapshot envelopes: their per-body fields are read directly and the snapshot bytes
  * and attestation tables are never decoded. Null, `{ anchoredRecoil }` and unknown shapes return
  * null (the world is then rebuilt from entity scalars alone). Rows are fresh plain copies, so a
@@ -409,7 +423,7 @@ export function normalizePhysicsSavePayload(payload) {
     || !Array.isArray(payload.bodyOrder) || !payload.bodies || typeof payload.bodies !== 'object') return null;
   const nat = v => Number.isSafeInteger(v) && v >= 0;
   const positiveOr1 = v => (Number.isFinite(v) && v > 0 ? v : 1);
-  const rows = new Map(), order = [];
+  const rows = new Map();
   for (const id of payload.bodyOrder) {
     if (typeof id !== 'string' || !Object.hasOwn(payload.bodies, id) || rows.has(id)) continue;
     const r = payload.bodies[id];
@@ -442,33 +456,18 @@ export function normalizePhysicsSavePayload(payload) {
     if (f && Array.isArray(f.q) && f.q.length === 4 && Array.isArray(f.w) && f.w.length === 3
       && Number.isFinite(f.y) && Number.isFinite(f.vy)) row.floor = { y: f.y, vy: f.vy, q: [...f.q], w: [...f.w] };
     rows.set(id, row);
-    order.push(id);
   }
-  const attachments = new Map(), attachmentOrder = [];
-  if (schema === 5 && payload.attachments && typeof payload.attachments === 'object' && Array.isArray(payload.attachmentOrder)) {
+  const attachments = new Map();
+  if (schema === 5 && payload.attachmentOrder) {
+    // Validation already proved the order, identities and fields. Detach nested spring
+    // state before paced construction yields. createAttachment owns normalization.
     for (const id of payload.attachmentOrder) {
-      const r = payload.attachments[id];
-      if (typeof id !== 'string' || !r || typeof r !== 'object' || attachments.has(id)) continue;
-      attachments.set(id, {
-        defId: String(r.defId || 'unknown'),
-        ownerId: String(r.ownerId), targetId: String(r.targetId),
-        sourceSocketId: r.sourceSocketId ?? null, targetSocketId: r.targetSocketId ?? null,
-        sourceAnchorLocal: normalizeLocalAnchor(r.sourceAnchorLocal),
-        targetAnchorLocal: normalizeLocalAnchor(r.targetAnchorLocal),
-        restLength: Number.isFinite(r.restLength) ? r.restLength : 1,
-        break: r.break && typeof r.break === 'object' ? { ...r.break } : {},
-        spring: r.spring && typeof r.spring === 'object' ? { ...r.spring } : {},
-        forceScale: Number.isFinite(r.forceScale) ? r.forceScale : 1,
-        reelRevision: nat(r.reelRevision) ? r.reelRevision : 0,
-        springState: r.springState && typeof r.springState === 'object' ? { ...r.springState } : null,
-        tick: nat(r.tick) ? r.tick : 0,
-      });
-      attachmentOrder.push(id);
+      attachments.set(id, saveRecordPlain(payload.attachments[id]));
     }
   }
   return { tick: nat(payload.tick) ? payload.tick : 0,
     accumulator: Number.isFinite(payload.accumulator) && payload.accumulator >= 0 ? payload.accumulator : 0,
-    order, rows, attachments, attachmentOrder };
+    rows, attachments };
 }
 
 // Capture the save owner's mapping before paced construction can yield. Semantic aliases do
@@ -487,12 +486,15 @@ function retainBodyRecords(options) {
     if (targets.has(String(target))) return null;
     targets.add(String(target));
   }
-  return { rows: normalized.rows, order: normalized.order, attachments: normalized.attachments, attachmentOrder: normalized.attachmentOrder,
-    accumulator: normalized.accumulator, remap, tick,
-    current: () => options.bodyRecords === source
-    && options.bodyRecordsTick === tick && options.entityIdRemap === sourceMap
-    && (!remap || (sourceMap.size === remap.size && [...remap].every(([id, target]) => sourceMap.get(id) === target)))
-    && (typeof options.bodyRecordsCurrent !== 'function' || options.bodyRecordsCurrent()) };
+  function current() {
+    if (options.bodyRecords !== source || options.bodyRecordsTick !== tick || options.entityIdRemap !== sourceMap) return false;
+    if (remap) {
+      if (sourceMap.size !== remap.size) return false;
+      for (const [id, target] of remap) if (sourceMap.get(id) !== target) return false;
+    }
+    return typeof options.bodyRecordsCurrent !== 'function' || options.bodyRecordsCurrent();
+  }
+  return { ...normalized, remap, tick, current };
 }
 
 function saveRecordPlain(value) {
@@ -511,10 +513,9 @@ function saveRecordPlain(value) {
 // Bodies the save described are minted first, in the saved order (so solver iteration order
 // matches the saved world); anything new keeps its place after them.
 function orderEntitiesForRestore(entities, restore) {
-  if (!restore || !restore.order.length) return entities;
+  if (!restore?.rows.size) return entities;
   const rank = new Map(), stableRank = new Map();
-  for (const savedId of restore.order) {
-    const row = restore.rows.get(savedId);
+  for (const [savedId, row] of restore.rows) {
     const id = restore.remap ? (restore.remap.get(savedId) ?? savedId) : savedId;
     const r = rank.size;
     if (id != null && !rank.has(String(id))) rank.set(String(id), r);
@@ -524,8 +525,7 @@ function orderEntitiesForRestore(entities, restore) {
   const saved = [], rest = [];
   for (const entity of entities) {
     let r = entity ? rank.get(String(entity.id)) : undefined;
-    const stableKey = stableEntityKeyOf(entity);
-    if (r === undefined && stableKey) r = stableRank.get(stableKey);
+    if (r === undefined && stableRank.size) r = stableRank.get(stableEntityKeyOf(entity));
     if (r === undefined) rest.push(entity); else saved.push([r, entity]);
   }
   saved.sort((a, b) => a[0] - b[0]);

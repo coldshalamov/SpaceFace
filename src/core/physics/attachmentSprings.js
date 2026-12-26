@@ -318,31 +318,13 @@ export function resumeSuspendedAttachments(bodyOwner, liveIds, staticLiveIds = n
 }
 
 export function restoreAttachmentRecords(bodyOwner, restore) {
-  if (!restore || !restore.current() || !restore.attachments) return;
+  if (!restore?.attachments?.size || !restore.current()) return;
   const stableEntities = stableEntityMapForRestore(bodyOwner.records);
-  for (const savedId of restore.attachmentOrder) {
-    const saved = restore.attachments.get(savedId);
-    if (!saved) continue;
+  for (const saved of restore.attachments.values()) {
     const ownerId = resolveRestoredBodyId(saved.ownerId, restore, stableEntities);
     const targetId = resolveRestoredBodyId(saved.targetId, restore, stableEntities);
     if (ownerId == null || targetId == null) continue;
-    bodyOwner.createAttachment({
-      attachmentId: savedId,
-      defId: saved.defId,
-      ownerId,
-      targetId,
-      sourceSocketId: saved.sourceSocketId,
-      targetSocketId: saved.targetSocketId,
-      sourceAnchorLocal: saved.sourceAnchorLocal,
-      targetAnchorLocal: saved.targetAnchorLocal,
-      restLength: saved.restLength,
-      break: saved.break,
-      spring: saved.spring,
-      forceScale: saved.forceScale,
-      reelRevision: saved.reelRevision,
-      springState: saved.springState,
-      tick: saved.tick,
-    });
+    bodyOwner.createAttachment({ ...saved, ownerId, targetId });
   }
 }
 

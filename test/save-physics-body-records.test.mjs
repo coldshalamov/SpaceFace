@@ -94,6 +94,82 @@ test('export is pure: it does not touch the live world and repeated exports are 
   } finally { owner.dispose(); }
 });
 
+test('a rejected native reload leaves the live pose, momentum and tow endpoints untouched', async () => {
+  const ents = field(2), owner = await world(ents);
+  try {
+    assert.ok(owner.createAttachment({ attachmentId: 'tow', ownerId: 1, targetId: 2, restLength: 40 }));
+    const records = owner.exportBodyRecords();
+    Object.assign(records.bodies[1], { x: 71, z: 82, vx: 5, vz: -6, yaw: 1.3, wy: 0.15 });
+    const before = clone(ents), liveWorld = owner.world, line = owner.attachments.get('tow');
+    Object.defineProperty(ents[1], 'physicsSleeping', { value: true, writable: false });
+    assert.throws(() => owner.rebuildWorldFromEntities(ents, {
+      bodyRecords: records, bodyRecordsTick: 12, entityIdRemap: identity([1, 2]),
+    }), /entity_mirror_not_writable/);
+    assert.equal(owner.world, liveWorld);
+    assert.equal(owner.attachments.get('tow'), line);
+    assert.deepEqual(poseOf(ents[0]), poseOf(before[0]));
+    assert.deepEqual(ents[0].prevPos, before[0].prevPos);
+    assert.equal(ents[1].physicsSleeping, true);
+  } finally { owner.dispose(); }
+});
+
+test('a pose setter that stores then throws rolls back its own write and earlier body changes', async () => {
+  const ents = field(2), owner = await world(ents);
+  try {
+    const records = owner.exportBodyRecords(), before = clone(ents), liveWorld = owner.world;
+    Object.assign(records.bodies[1], { x: 45, z: 89, vx: 23, wy: 1.2 });
+    records.bodies[2].yaw = 2;
+    let rot = ents[1].rot;
+    Object.defineProperty(ents[1], 'rot', {
+      get: () => rot,
+      set(value) {
+        rot = value;
+        if (rot === 2) throw new Error('late pose failure');
+      },
+    });
+    assert.throws(() => owner.rebuildWorldFromEntities(ents, {
+      bodyRecords: records, bodyRecordsTick: 12, entityIdRemap: identity([1, 2]),
+    }), /late pose failure/);
+    assert.equal(owner.world, liveWorld);
+    assert.deepEqual(ents.map(poseOf), before.map(poseOf));
+    assert.deepEqual(ents[0].prevPos, before[0].prevPos);
+  } finally { owner.dispose(); }
+});
+
+test('a superseded row cannot copy stale scratch transforms onto a new body life', async () => {
+  const ents = field(1), owner = await world(ents);
+  try {
+    const drive = owner.rebuildWorldFromEntitiesSteps(ents, {
+      bodyRecords: owner.exportBodyRecords(), bodyRecordsTick: 12, entityIdRemap: identity([1]),
+    });
+    for (const beat of drive) if (beat === 'native-rebuild-mirrored') {
+      const ship = ents[0];
+      ship.occupantGeneration = 2;
+      ship.pos.x = 91;
+      ship.vel.x = 52;
+      ship.rot = 0.7;
+    }
+    assert.deepEqual([ents[0].pos.x, ents[0].vel.x, ents[0].rot], [91, 52, 0.7]);
+  } finally { owner.dispose(); }
+});
+
+test('saved poses win over coincident spawn nudges and the line binds to the published entities', async () => {
+  const ents = field(2), owner = await world(ents);
+  try {
+    assert.ok(owner.createAttachment({ attachmentId: 'tow', ownerId: 1, targetId: 2, restLength: 40 }));
+    const records = owner.exportBodyRecords(), expected = poseOf(ents[1]);
+    Object.assign(ents[1].pos, ents[0].pos);
+    owner.rebuildWorldFromEntities(ents, {
+      bodyRecords: records, bodyRecordsTick: 12, entityIdRemap: identity([1, 2]),
+    });
+    assert.deepEqual(poseOf(ents[1]), expected);
+    assert.deepEqual(ents[1].prevPos, ents[1].pos);
+    const line = owner.attachments.get('tow');
+    assert.equal(line.ownerEntity, ents[0]);
+    assert.equal(line.targetEntity, ents[1]);
+  } finally { owner.dispose(); }
+});
+
 test('reload rebuilds Rapier on the one path and replays identically N times', async () => {
   const ents = field(60), source = await world(ents);
   try {
