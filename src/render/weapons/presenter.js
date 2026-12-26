@@ -8,6 +8,7 @@ import {
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { EnergyBoltPool, boltRankWidthScale } from './energyBoltPool.js';
 import { swarmRankTotal } from '../../data/swarmRanks.js';
+import { fittedGunSocketName } from '../../data/playerGunMounts.js';
 import { HeavyImpactVfx } from './heavyImpactVfx.js';
 import { WeaponRibbonPool } from './ribbonPool.js';
 import { DistortionField, DISTORTION_MODE, POWER_LENS_MAX_PIXELS } from './distortionField.js';
@@ -360,7 +361,17 @@ export class WeaponVfxPresenter {
     if (!recipeUsesSweptMuzzle(recipe)) return false;
     const ownerId = payload && payload.ownerId;
     if (payload?.deploy) useLiveSocket = false;
-    const pose = this._socketPose(useLiveSocket ? ownerId : null, origin, angle);
+    // A split battery has one real aperture per occupied slot. Keep the
+    // round's aim vector and capture the posed tip in the existing mount
+    // attachment path, which follows the hull for the entire ignition.
+    const generation = payload?.ownerGeneration ?? null;
+    const tip = ownerId != null && ownerId === this.state?.playerId && !payload.deploy && !payload.twinThermal
+      && Number.isInteger(payload.hardpointIdx)
+      && (generation == null || this._mesh(ownerId)?.userData?.presentationOccupantGeneration === generation)
+      && this.helpers?.socketWorldPose?.(ownerId, fittedGunSocketName(payload.hardpointIdx));
+    if (tip) useLiveSocket = false;
+    const pose = this._socketPose(useLiveSocket ? ownerId : null, tip || origin, angle);
+    if (tip) pose.y = finiteOr(tip.y, pose.y);
     const muzzle = recipe.muzzle;
     // Cone damage is instantaneous along the accepted aim. Freeze this
     // emission at the drawn port so a later hull turn cannot sweep it.
@@ -396,7 +407,6 @@ export class WeaponVfxPresenter {
     // stacked card. A missing/dead socket still yields a pose, so the source cannot vanish.
     // A mount displaced from the generic nose socket must stay on that mount
     // through the whole ignition. Keep its offset in the hull's own coordinates.
-    const generation = payload?.ownerGeneration ?? null;
     const mount = !coneRange && !payload?.deploy && !useLiveSocket && (generation == null
       || this._mesh(ownerId)?.userData?.presentationOccupantGeneration === generation)
       ? this._captureAnchorLocal(ownerId, pose.x, pose.y, pose.z, pose.ax, pose.ay, pose.az)
