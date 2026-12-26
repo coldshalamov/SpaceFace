@@ -2393,6 +2393,7 @@ export const vfx = {
     this._syncFrameMembrane();
     this._tableVfxDrawWu = tableVfxDrawWuFromState(this.state);
     const energy = this._updateEnergy(0);
+    this._presentPlayerBells();
     if (this._fieldGeomInitialized || this._fieldFlowRelevant()) this._updateFieldGeometry(0);
     return energy;
   },
@@ -11120,15 +11121,7 @@ export const vfx = {
     noteWorldLayer('vfx', dt);
     if (!(dt > 0)) {
       // Refresh the pilot's pose and tether without ticking the fleet.
-      const stream = this._energy?.plasmaStream;
-      if (stream?.group?.visible) {
-        const player = this.state.entities?.get(this.state.playerId);
-        const row = this._presentedRowFor(player);
-        if (row?.player && player.alive && !player.flags?.docked) {
-          const plume = row.refreshPlume();
-          if (stream.repose(plume.poses, plume.count, player)) this._syncPlayerPlasmaStreamLight(player);
-        }
-      }
+      this._presentPlayerBells(true);
       if (this._tetherCableActive()) this._updateTetherCable(0);
       this._updateVerbMarks();
       return;
@@ -11175,6 +11168,7 @@ export const vfx = {
     // ribbons, projectile trails, seeker tells and energy are registry entries woken by the
     // presented socket/projectile tables; no legacy branch exists.
     this._wakeRegistry.run(this, dt);
+    this._presentPlayerBells();
     this._updateVerbMarks();
     sub.lootMagnet = this._updateLootMagnet(dt);
     // Wreck cryo-coolant wisps — dead hulks sigh split coolant vapor on a slow per-wreck beat.
@@ -11847,18 +11841,22 @@ export const vfx = {
     return !video || video.engineTrails !== false;
   },
 
-  // Radiance multiplier for HDR energy volumes (grammar §9.2, build plan §2.5 item 3).
-  //
-  // This scales EMITTED RADIANCE, not visibility. Bloom-off remains a distinct bounded fallback:
-  //
-  //  * It returned 0 when bloom was off, which killed ALL energy radiance. That is wrong by
-  //    construction: an energy volume is additive with toneMapped:false, so it is a light source in
-  //    its own right. Turning bloom off should stop it SPILLING into its surroundings, not delete
-  //    it. Bloom-off is selected automatically on software GL, so the weakest hardware was the
-  //    hardware that lost the energy layer entirely.
-  // Direct radiance remains a named authored value while the post-process alone controls spill. Do
-  // not reintroduce strength here: source * compositor strength is the superlinear double response
-  // that turned the wide Massline halo into a white blob at the top of the slider.
+  // The emitter face is visible with the drive asleep. Only the hot
+  // path advances gas, history, and the light on the hull.
+  _presentPlayerBells(held = false) {
+    const stream = this._energy?.plasmaStream || this._openingPlayerPlasma;
+    if (!stream || this._openingPlayerPlasmaWarmOwner) return;
+    const e = this.state.entities?.get(this.state.playerId);
+    const row = e?.alive && !e.flags?.docked && e.data?.defId !== SAUCER_ID
+      ? this._presentedRowFor(e) : null;
+    if (held && row?.player && stream.group?.visible) {
+      const plume = row.refreshPlume();
+      if (stream.repose(plume.poses, plume.count, e)) this._syncPlayerPlasmaStreamLight(e);
+    }
+    stream.presentIdleBells?.(row?.player && this.state.mode === 'flight' ? row : null);
+  },
+
+  // Post alone controls the spill. Keep the source legible with bloom disabled.
   _bloomRadianceScale() {
     const video = this.state.settings && this.state.settings.video;
     return resolveBloomRadianceScale(video);

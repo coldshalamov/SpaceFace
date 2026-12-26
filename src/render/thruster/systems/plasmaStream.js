@@ -68,7 +68,9 @@ const THROAT_FRAG = /* glsl */`
     fins = mix(fins, 0.5, smoothstep(0.012, 0.04, fwidth(vUv.x)));
     float skirt = smoothstep(6.7, 7.2, station) * (1.0 - smoothstep(7.2, 8.0, station));
     float spill = 0.38 / (1.0 + 2.8 * channel * channel) + skirt * (0.08 + 0.29 * fins);
-    float lit = smoothstep(0.0, 0.45, uDrive);
+    // Stable pilot discharge where the gas and the hull lamp have cooled.
+    // A lit ring is hardware. Full white still belongs to ignition.
+    float lit = 0.72 + 0.28 * smoothstep(0.0, 0.45, uDrive);
     float energy = (0.26 + uDrive * 0.62 + uBoost * 0.24) * uRadiance;
     float white = 1.0 - smoothstep(0.12 + 0.14 * uBoost, 0.6, channel);
     vec3 discharge = mix(uColor, uCoreColor, white * (0.46 + 0.4 * uDrive));
@@ -116,7 +118,7 @@ export function createPlasmaThroatMesh(T = THREE, color = PLAYER_PLASMA_STREAM_R
     depthWrite: false,
     depthTest: true,
     // Keep the shadowed hub between the pin and channel visible through the
-    // additive column. The entire face cools back to the unlit model on release.
+    // additive column. The face falls back to the pilot current on release.
     blending: T.NormalBlending,
     side: T.DoubleSide,
     forceSinglePass: true,
@@ -148,6 +150,7 @@ export class PlasmaStreamSystem {
     this.group = null;
     // Every bell's throat lamp is one instance of one draw.
     this._throat = null;
+    this._pilotOnly = false;
     this._throatPose = new this.THREE.Object3D();
     this._throatAim = new this.THREE.Vector3();
     this._time = 0;
@@ -302,6 +305,7 @@ export class PlasmaStreamSystem {
 
   reset() {
     this.sampler.clear();
+    this._pilotOnly = false;
     this._active = false;
     this._pointCount = 0;
     this._pathErase = 0;
@@ -390,9 +394,10 @@ export class PlasmaStreamSystem {
     const commanded = Math.max(throttle, drive, boost) > 0.001;
     const speed = Math.max(0, driveInfo && driveInfo.speed || 0);
     const drifting = !commanded && speed > 1 && !!sockets?.length && !owner?.flags?.docked;
-    if (!commanded && !drifting && !this._active && !this.sampler.hasLive && !this.group.visible) {
+    if (!commanded && !drifting && !this._active && !this.sampler.hasLive && (!this.group.visible || this._pilotOnly)) {
       return { live: 0, pathPoints: 0, continuous: true };
     }
+    this._pilotOnly = false;
     const frameDt = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
     // A coast keeps heat in the bell without treating velocity as thrust.
     // Retros and a parked hull still cut the main drive.
@@ -788,8 +793,43 @@ export class PlasmaStreamSystem {
     this._ribbons.setCamera(this._camObj);
     this._ribbons.update(frameDt * motionScroll, nozzle, pShape, this._trailNozzles, nSock);
 
+    this._poseChannels(showThroat ? Math.min(nSock, THROAT_COUNT) : 0);
+    return trailLive;
+  }
+
+  // A parked craft shows only the recessed annular face. Use the same
+  // instance buffer, socket poses and flight shader as the burn. Never
+  // enter the path sampler, forge, wake history or light budget for this.
+  presentIdleBells(row) {
+    if (!this._throat || !this.group) return;
+    if (!row) {
+      if (this._pilotOnly) this.reset();
+      return;
+    }
+    if (this._active && this._owner !== row.entity) this.reset();
+    if (this._lightSource.on && this._active) return;
+    const plume = row.plume;
+    const count = Math.min(THROAT_COUNT, plume.count);
+    if (!count) return;
+    const changed = this._writeNozzles(plume.poses, count);
+    if (!this._pilotOnly || changed || !this._throat.visible) this._poseChannels(count);
+    const u = this._throat.material.uniforms;
+    if (!this._pilotOnly || this._idleProfile !== row.profileId) {
+      this._idleProfile = row.profileId;
+      const profile = row.profileId && getEngineProfileBase(row.profileId);
+      if (profile) u.uColor.value.set(profile.plumeCore);
+      u.uDrive.value = u.uBoost.value = 0;
+      u.uOpacity.value = this.recipe.throat?.opacity ?? .9;
+      u.uRadiance.value = this.recipe.throat?.radiance ?? 2.4;
+    }
+    this._pilotOnly = true;
+    this.group.__sfDriveOwner = row.entity;
+    this.group.visible = true;
+  }
+
+  _poseChannels(throatCount) {
+    const { x:nx, y:ny, z:nz } = this._trailNozzles[0];
     const throat = this._throat;
-    const throatCount = showThroat ? Math.min(nSock, THROAT_COUNT) : 0;
     const tPose = this._throatPose;
     if (throatCount > 0) {
       // The draw sits at the first bell so the transparent sort sees the lamp where it is; each
@@ -807,7 +847,6 @@ export class PlasmaStreamSystem {
     }
     throat.count = throatCount;
     throat.visible = throatCount > 0;
-    return trailLive;
   }
 
   /**

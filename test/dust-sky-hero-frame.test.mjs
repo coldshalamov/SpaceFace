@@ -298,16 +298,11 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
     playerId: 7,
     entities: new Map([[7, { id: 7, alive: true, pos: { x: 10, z: -4 }, rot: 0, radius: 4 }]]),
   };
-  assert.equal(rig.pilotLamp.material.opacity, 0, 'pilot lamp starts dark');
+  assert.ok(!rig.group.children.some(o => o.isSprite), 'the camera light never paints a billboard over the engines');
   for (let i = 0; i < 30; i++) rig.update(state, 1 / 60, membrane, null);
   assert.ok(rig.light.intensity > 0, 'eases in during flight');
   assert.ok(rig.light.position.z > 0, 'rake comes from +Z, beyond the hull relative to the camera');
   assert.ok(rig.light.position.y > 20, 'rake is mounted above the hull tops');
-  // Pilot lamp: the at-rest engine ember (P3b "idle thruster life"). Behind the hull center
-  // along the facing law (bare heading 0 -> aft (-1, 0)), lit in flight regardless of drive.
-  assert.ok(rig.pilotLamp.material.opacity > 0.5, 'engine ember burns at rest in flight');
-  assert.ok(rig.pilotLamp.position.x < 10, 'ember sits aft of the hull center (heading law)');
-  assert.ok(rig.pilotLamp.scale.x >= 1.2, 'ember is sized to the hull, not sub-pixel');
   const chase = new THREE.PerspectiveCamera();
   chase.position.set(-80, 20, -4);
   chase.lookAt(10, 0, -4);
@@ -315,14 +310,12 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
   rig.update({ ...state, camera: { viewMix: 1 }, render: { camera: chase } }, 1 / 60, membrane, null);
   assert.ok(rig.light.position.x > 10 + 40 && rig.light.target.position.x < 10, 'rake moves to the far side of a turn');
   const inFlight = rig.light.intensity;
-  const inFlightPilot = rig.pilotLamp.material.opacity;
   rig.update({ ...state, entities: new Map() }, 1 / 60, membrane, null);
   assert.ok(rig.light.intensity > 0 && rig.light.intensity < inFlight,
     'removed player fades at the last pose without throwing');
   for (let i = 0; i < 60; i++) rig.update({ ...state, mode: 'dock' }, 1 / 60, membrane, null);
   assert.equal(rig.light.intensity, 0, 'out of flight the rake releases fully');
-  assert.equal(rig.pilotLamp.material.opacity, 0, 'out of flight the ember releases fully');
-  assert.ok(inFlight > 0 && inFlightPilot > 0);
+  assert.ok(inFlight > 0);
   rig.clear();
   assert.equal(rig.light.intensity, 0, 'clear() drops the cone');
 }

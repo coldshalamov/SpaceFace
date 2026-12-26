@@ -22,20 +22,8 @@
 // shader warm-up and stays mounted for the renderer's lifetime; it switches by intensity,
 // never by .visible or unmounting, because three bakes the light count into every program.
 //
-// The pilot lamp (2026-11-01 gate follow-up) is the at-rest half of P3b's "idle thruster
-// life": the whole production jet pipeline is activity-gated and sleeps at rest
-// (VP-220 idle-sleep invariant, pinned by test/vp220-p1-fleet-idle-segments.test.mjs), so no
-// throttle floor can show at rest — the subsystem that would draw it is hidden. The lamp is
-// the ship's engine ember instead: one tiny additive sprite at the stern socket, posed with
-// the same inputs the rake already consumes each presented frame, static (reduced-motion safe),
-// never a light and never census-visible. In flight it always burns; a live jet is orders
-// brighter and additive, so the ember is invisible under thrust and owns the nozzle only at
-// rest. Facing law copied from flightOverheadPresentation's bell light: root yaw is minus the
-// heading, local +X is forward, aft is (-cos yaw, +sin yaw) / bare heading (-cos, -sin).
-//
-// Values: these are presentation constants for the player-hero treatment. They belong to the
-// Look's constant family; graduation into src/data/lookMoods.js is a follow-up for that file's
-// owner (DUST P3 edits are scoped to src/render).
+// PlasmaStreamSystem owns the matched discharge channels at idle and
+// under power. The camera rake never draws a camera-facing engine proxy.
 
 import * as THREE from 'three';
 import { noteShadowCensusLightMutation } from './shadowAdmission.js';
@@ -54,41 +42,11 @@ const HERO_RIM = Object.freeze({
   fadeSeconds: 0.4,     // fade with the presented hull, never pop
 });
 
-const HERO_PILOT = Object.freeze({
-  colorHex: 0x9fd8ff,   // the ion family's nozzle ember hue
-  aftFactor: 0.82,      // stern distance as a fraction of entity radius (bell-light law)
-  deckY: 1.25,          // just above the hull deck at the nozzle lip
-  sizeFactor: 0.5,      // ember diameter as a fraction of entity radius
-  opacity: 0.85,
-});
-
-// 32x32 radial ember, generated once — no asset fetch, headless-safe (DataTexture, not canvas).
-function makePilotLampTexture() {
-  const S = 32;
-  const data = new Uint8Array(S * S * 4);
-  const c = (S - 1) * 0.5;
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      const dx = (x - c) / c;
-      const dy = (y - c) / c;
-      const r2 = dx * dx + dy * dy;
-      const a = r2 >= 1 ? 0 : Math.max(0, Math.exp(-r2 * 5.2) - 0.02);
-      const i = (y * S + x) * 4;
-      data[i] = 255; data[i + 1] = 255; data[i + 2] = 255;
-      data[i + 3] = Math.round(a * 255);
-    }
-  }
-  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-  tex.needsUpdate = true;
-  return tex;
-}
-
 const _local = { x: 0, z: 0 };
 
 export class HeroRig {
-  constructor(scene, { look = HERO_RIM, pilot = HERO_PILOT } = {}) {
+  constructor(scene, { look = HERO_RIM } = {}) {
     this.look = look;
-    this.pilot = pilot;
     this.group = new THREE.Group();
     this.group.name = 'SF_HeroRig';
     this.light = new THREE.SpotLight(look.colorHex, 0, look.distance, look.angle, look.penumbra, look.decay);
@@ -97,25 +55,6 @@ export class HeroRig {
     this.light.visible = true;
     this.group.add(this.light);
     this.group.add(this.light.target);
-    // The at-rest engine ember. Not a light: census-invisible by construction.
-    this._pilotTexture = makePilotLampTexture();
-    this.pilotLamp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: this._pilotTexture,
-      color: pilot.colorHex,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-      opacity: pilot.opacity,
-      depthWrite: false,
-      depthTest: true,
-      fog: false,
-      toneMapped: true,
-    }));
-    this.pilotLamp.name = 'SF_HeroPilot';
-    this.pilotLamp.visible = true;
-    this.pilotLamp.renderOrder = 2;
-    this.pilotLamp.scale.setScalar(3);
-    this.pilotLamp.material.opacity = 0; // dark until the first presented flight frame
-    this.group.add(this.pilotLamp);
     this._level = 0;
     this.scene = null;
     if (scene) {
@@ -142,14 +81,12 @@ export class HeroRig {
     this._level = lit ? Math.min(1, this._level + rate) : Math.max(0, this._level - rate);
     if (this._level <= 0) {
       this.light.intensity = 0;
-      this.pilotLamp.material.opacity = 0;
       return;
     }
     if (!player || !player.pos) {
       // Keep the last pose while fading out after the player entity is removed.
       const eased = this._level * this._level * (3 - 2 * this._level);
       this.light.intensity = look.intensity * eased;
-      this.pilotLamp.material.opacity = this.pilot.opacity * eased;
       return;
     }
     let x;
@@ -177,35 +114,12 @@ export class HeroRig {
     this.light.target.updateMatrixWorld();
     const eased = this._level * this._level * (3 - 2 * this._level);
     this.light.intensity = look.intensity * eased;
-    // The engine ember rides the SAME eased presence at the stern socket — the hull's at-rest
-    // signature. Root yaw (drawn, interpolated) when the presented root exists; the bare sim
-    // heading law otherwise. Static by design: no pulse to reduce under motion sensitivity.
-    const pilot = this.pilot;
-    const radius = Number.isFinite(player.radius) && player.radius > 0 ? player.radius : 6;
-    const aft = radius * pilot.aftFactor;
-    const size = Math.max(1.2, radius * pilot.sizeFactor);
-    let aftX;
-    let aftZ;
-    const yaw = root && root.rotation && Number.isFinite(root.rotation.y)
-      ? root.rotation.y : null;
-    if (yaw != null) {
-      aftX = -Math.cos(yaw) * aft;
-      aftZ = Math.sin(yaw) * aft;
-    } else {
-      const heading = Number.isFinite(player.rot) ? player.rot : 0;
-      aftX = -Math.cos(heading) * aft;
-      aftZ = -Math.sin(heading) * aft;
-    }
-    this.pilotLamp.position.set(x + aftX, y + pilot.deckY, z + aftZ);
-    this.pilotLamp.scale.set(size, size, 1);
-    this.pilotLamp.material.opacity = pilot.opacity * eased;
   }
 
   /** Session/sector boundary: off at once, stays mounted. */
   clear() {
     this._level = 0;
     this.light.intensity = 0;
-    this.pilotLamp.material.opacity = 0;
   }
 
   dispose({ disposeGpu = true } = {}) {
@@ -214,8 +128,6 @@ export class HeroRig {
     this.group.removeFromParent();
     if (disposeGpu) {
       this.light.dispose?.();
-      this.pilotLamp.material.dispose();
-      this._pilotTexture.dispose();
     }
     this.group.clear();
     if (mounted) noteShadowCensusLightMutation();

@@ -129,6 +129,7 @@ for (const [defId, bells] of [
         root.rotation.set(0.14, -player.rot, 0.06, 'YXZ');
         root.updateMatrixWorld(true);
         fx._updateEnergy(dt);
+        fx._presentPlayerBells();
       }
     };
 
@@ -186,6 +187,23 @@ for (const [defId, bells] of [
     assert.equal(stream._throat.count, bells.length, 'idle glow while coasting');
     fly(45, 0);
     assert.ok(stream._trails.every(trail => !trail.mesh.visible), 'tails retract at rest');
-    assert.equal(stream._throat.visible, false, 'parked engine goes cold');
+    const plate = stream._throat;
+    assert.ok(plate.visible && plate.count === bells.length, 'only the actual emitters carry pilot current');
+    assert.equal(plate.material.uniforms.uDrive.value,0);
+    assert.equal(stream.isDrawingJet(),false);
+    assert.equal(stream.isFading(),false);
+    assert.ok(!stream._lightSource.on);
+    for (const [i, name] of bells.entries()) {
+      const pose = new THREE.Matrix4();
+      plate.getMatrixAt(i, pose);
+      const actual = new THREE.Vector3().setFromMatrixPosition(pose).add(plate.position);
+      assert.ok(actual.distanceTo(root.getObjectByName('SOCKET_'+name).getWorldPosition(new THREE.Vector3()))<.001);
+    }
+    const revision=plate.instanceMatrix.version;
+    fx._presentPlayerBells();
+    assert.equal(plate.instanceMatrix.version,revision,'unchanged parked faces skip the upload');
+    player.data.defId = 'ship_saucer';
+    fx._presentPlayerBells();
+    assert.equal(plate.visible,false,'the gravitic field has no stern lamp');
   });
 }
