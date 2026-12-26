@@ -54,6 +54,7 @@ import { makeSwarmStockVisualSpec, representativeCombatRecipeForEntity } from '.
 import { bindAuthoredMotion, validateMotionBank } from '../src/contracts/motionBank.js';
 import { attachAuthoredMotionDriver, authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
+import { createInstancedSpriteBuckets } from '../src/render/combat/instancedSpritePool.js';
 import { detachStaleWebGlDisposeListeners } from '../src/render/contextResourceLifecycle.js';
 import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
@@ -624,6 +625,51 @@ test('retail Three reuses reflected programs across material disposal with bound
   geometry.dispose();
   renderer.dispose();
   assert.equal(deletions, 5, 'renderer disposal releases the last idle program');
+});
+
+test('a credit chip draw with a running glow pool does not resubmit the live fight', (t) => {
+  const canvas = createEventCanvas();
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context: createDeterministicWebGl2Context(canvas) });
+  const camera = new RetailTHREE.PerspectiveCamera(60, 1, .1, 200);
+  const material = new RetailTHREE.MeshBasicMaterial();
+  const hull = new RetailTHREE.BoxGeometry();
+  const texture = new THREE.Texture();
+  t.after(() => { material.dispose(); hull.dispose(); texture.dispose(); renderer.dispose(); });
+  function withPool(prior) {
+    const scene = new RetailTHREE.Scene();
+    scene.matrixWorldAutoUpdate = false;
+    if (prior) scene.onBeforeRender = prior;
+    const coordinator = createDynamicBufferCoordinator(scene);
+    const pool = createInstancedSpriteBuckets(scene, 4, texture, texture);
+    const meshes = scene.children.slice();
+    t.after(() => {
+      coordinator.dispose();
+      for (const mesh of meshes) { mesh.dispose(); mesh.geometry.dispose(); }
+      for (const mat of new Set(meshes.map(o => o.material))) mat.dispose();
+      pool.smoke.texture.dispose();
+    });
+    return scene;
+  }
+  const scene = withPool();
+  assert.equal(renderer.canFilterExactTargetDrawables(scene, camera), true);
+  const chip = new RetailTHREE.Mesh(hull, material);
+  chip.position.z = -10;
+  scene.add(chip);
+  const drawableSession = { scene, drawables: scene.children.slice() };
+  const reinforcement = new RetailTHREE.Mesh(hull, material);
+  reinforcement.position.z = -20;
+  let chipDraws = 0, otherDraws = 0;
+  chip.onBeforeRender = () => chipDraws++;
+  reinforcement.onBeforeRender = () => otherDraws++;
+  scene.add(reinforcement);
+  scene.updateMatrixWorld(true);
+  const receipt = touchSubjectOnExactTarget(renderer, null, chip, camera, scene, { drawableSession });
+  assert.equal(receipt.skipped, false);
+  assert.deepEqual([chipDraws, otherDraws], [1, 0]);
+  renderer.render(scene, camera);
+  assert.deepEqual([chipDraws, otherDraws], [2, 1]);
+  assert.equal(renderer.canFilterExactTargetDrawables(withPool(() => {}), camera), false,
+    'the pool cannot vouch for an unrelated wrapped hook');
 });
 
 test('a parked cargo pod receives its first color draw even when the camera faces away', () => {

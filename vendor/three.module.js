@@ -19130,7 +19130,8 @@ class WebGLRenderer {
 		this.canFilterExactTargetDrawables = function ( scene, camera ) {
 
 			return scene.isScene === true && scene.matrixWorldAutoUpdate === false && camera?.isCamera === true &&
-				scene.onBeforeRender === Object3D.prototype.onBeforeRender &&
+				( scene.onBeforeRender === Object3D.prototype.onBeforeRender ||
+					scene.onBeforeRender?.sfExactTargetPrior === Object3D.prototype.onBeforeRender ) &&
 				scene.onAfterRender === Object3D.prototype.onAfterRender &&
 				xr.isPresenting === false && _nodesHandler === null && shadowMap.type !== VSMShadowMap;
 

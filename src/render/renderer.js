@@ -8898,9 +8898,12 @@ export const render = {
       if (programOptions?.openingDraws) {
         for (const draw of programOptions.openingDraws) bindOpeningEnvironment(draw, this._envMap);
       } else stampSubjectEnv(subject);
-      const drawableSession = resolveTouchDrawableSession(
+      // A late cook can share the generation of a live fight. Once the door
+      // opens, reinforcements and salvage can appear outside its census. The
+      // visibility fallback must hide those too, even on a non-native renderer.
+      const drawableSession = state.mode === 'loading' ? resolveTouchDrawableSession(
         this._touchDrawableCensus, scene, this._liveSectorCookGeneration || 0,
-      );
+      ) : null;
       return this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, subject, cam.obj, scene, { drawableSession, ...programOptions });
     };
     const ownerInactiveTouchError = () => {

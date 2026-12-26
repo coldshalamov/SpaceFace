@@ -404,6 +404,10 @@ function installGlowView(scene, bucket) {
     camera = eye;
     present(false);
   }
+  // This hook only repacks this pool for the lens. It never reads the visibility
+  // of siblings. Let the renderer check the wrapped hook before pruning a warm
+  // draw, so a third-party scene callback still gets the visibility fallback.
+  viewHook.sfExactTargetPrior = prior;
   scene.onBeforeRender = viewHook;
   mesh.geometry.addEventListener('dispose', function detach() {
     mesh.geometry.removeEventListener('dispose', detach);
