@@ -567,3 +567,32 @@ test('Cryo tubes and visiting ships track the current origin, including the fram
   }
   assert.equal(r.registry.get('cryo:tube:1')==null,true);
 });
+
+test('a ship crosses a tube in render space and leaves no shadow behind on departure', t => {
+  const r = rig(), room = new Group(), ship = new Group();
+  r.scene.add(room,ship);
+  r.meshes.set(r.player.id,ship);
+  r.player.radius = 14;
+  const field = mountWreckLighting(r.content,'infirmary',room);
+  t.after(() => { field.dispose(); r.content.dispose(); });
+  const { sfTube, sfHull, sfKeel } = field.volume.shade;
+  ship.position.set(-209,0,-36);
+  r.update();
+  assert.deepEqual(sfTube.value.toArray().slice(0,3),[-216.67,38,-60]);
+  assert.deepEqual(sfHull.value.toArray(),[-209,-12,-36,1]);
+  assert.ok(sfKeel.value.w > sfKeel.value.x);
+  room.position.set(320,0,-480);
+  ship.position.add(room.position);
+  ship.rotation.y = Math.PI/2;
+  r.update();
+  assert.deepEqual(sfHull.value.toArray(),[-209,-12,-36,1]);
+  assert.ok(Math.abs(sfKeel.value.y) > Math.abs(sfKeel.value.x));
+  // Leave the fixture row entirely, past the evacuation lamp at x = 19.
+  ship.position.x += 595;
+  r.update();
+  assert.equal(sfHull.value.w,0);
+  ship.position.x -= 595;
+  ship.visible = false;
+  r.update();
+  assert.equal(sfHull.value.w,0);
+});

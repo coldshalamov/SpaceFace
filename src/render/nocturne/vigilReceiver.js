@@ -1,8 +1,10 @@
 // Only the Ceres hull samples its baked light during the PBR pass.
 // No sampler, transform, or extra fetch in open space or on a ship.
 import { Vector3, Vector4 } from 'three';
+import { TUBE_SHADOW, tubeUniforms } from './tubeOcclusion.js';
 
 const uniforms = {
+  ...tubeUniforms(),
   sfVaultLight:{value:null},
   sfVaultCenter:{value:new Vector3()},
   sfVaultHalf:{value:new Vector3(1,1,1)},
@@ -14,6 +16,7 @@ export function bindVigilField(field) {
   uniforms.sfVaultCenter.value = field.volume.center;
   uniforms.sfVaultHalf.value = field.volume.radii;
   uniforms.sfVaultGain.value = field.gain;
+  for (const name of ['sfTube','sfHull','sfKeel']) uniforms[name].value = field.volume.shade[name].value;
 }
 
 export function releaseVigilField(field) {
@@ -28,6 +31,7 @@ export function addVigilReceiver(shader) {
   shader.fragmentShader=shader.fragmentShader
     .replace('#include <common>', `#include <common>
       uniform highp sampler3D sfVaultLight;
+      ${TUBE_SHADOW}
       uniform vec3 sfVaultCenter, sfVaultHalf;
       uniform vec4 sfVaultGain;`)
     .replace(START,`
@@ -39,6 +43,7 @@ export function addVigilReceiver(shader) {
         float interior = 1.-smoothstep(.78,1.,max(edge.x,max(edge.y,edge.z)));
         vec4 lamp = texture(sfVaultLight,room*.5+.5);
         vec3 direct = lamp.rgb*lamp.rgb * sfVaultGain.rgb*interior;
+        if (sfHull.w > 0.) direct *= 1.-.95*tubeShadow(vaultP);
         // The sky falls away behind buttresses. Spare the headlight, the
         // emergency strip, the moving ship's reflection and the muzzle flash.
         float arc = mix(.72, .22+.78*lamp.a, interior);

@@ -524,7 +524,8 @@ export class NocturneContent {
       }
     }
     this.probes.end();
-    this.wreck?.present(step, options.camera, reduced || state?.settings?.video?.motionReduce, this.wreck.restored);
+    this.wreck?.present(step, options.camera, reduced || state?.settings?.video?.motionReduce,
+      this.wreck.restored, player, options.meshes?.get(player?.id) || player?.view?.root);
     this.compositionId = dominant.id;
     this.exposureTarget = dominant.exposure;
     this.exposureRange[0] = dominant.exposureRange[0]; this.exposureRange[1] = dominant.exposureRange[1];

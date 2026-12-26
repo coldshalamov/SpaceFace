@@ -9,6 +9,8 @@ import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
 import { REFLECTOR_PROFILE } from '../localLightShader.js';
 import { bindProjectorShadow, emptyComparisonMap, PROJECTOR_SHADOW_GLSL } from './projectorShadow.js';
 import { emptyLightField } from './wreckLightField.js';
+import { copyTube, TUBE_SHADOW, tubeUniforms } from './tubeOcclusion.js';
+import { BOW_CONTACT, projectBow } from './bowContact.js';
 
 export const NOCTURNE_MEDIA_CAP = 4;
 export const NOCTURNE_SCATTER_LIGHT_CAP = 6;
@@ -196,6 +198,8 @@ const FRAGMENT = /* glsl */`
     return vec2(max(0.0, (-b - root) / a), (-b + root) / a);
   }
   ${PROJECTOR_SHADOW_GLSL}
+  ${TUBE_SHADOW}
+  ${BOW_CONTACT}
   float phaseHG(float cosine, float g) {
     float d = max(0.04, 1.0 + g * g - 2.0 * g * cosine);
     return (1.0 - g * g) * (1.0 / 12.5663706144) * inversesqrt(d) / d;
@@ -293,6 +297,7 @@ const FRAGMENT = /* glsl */`
       // Scale by local particle density. Open, sunlit gaps are clearer
       // than a service cavity. The broken roof casts onto the dust too.
       float scatter = transmission*(.95-.33*sampleLight.a);
+      if (sfHull.w > 0.) scatter *= 1.-.94*tubeShadow((uvw*2.-1.)*halfSize);
       luminance += sampleLight.rgb*sampleLight.rgb*scatter;
       transmission *= (1.-absorption);
     }
@@ -381,6 +386,11 @@ const FRAGMENT = /* glsl */`
       transmittance *= stepTransmittance;
     }
     if (totalWeight == 0.0) outDepth.y = sky ? 2.0 : -1.0;
+    if (inWreck && !sky && uProjectedLamp.w > 0. && (lights & 1) != 0) {
+      float occlusion = bowOcclusion(surface,depth,viewDepth,jitter);
+      transmittance *= 1.-.41*occlusion;
+      scattering *= 1.-.16*occlusion;
+    }
     vec4 result = vec4(scattering, transmittance);
     if (uHistory > 0.0 && totalWeight > 0.00001) {
       vec3 representative = ro + rd * (weightedDistance / totalWeight);
@@ -450,6 +460,8 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     tHistoryDepth: { value: emptyTexture }, tShadow: { value: emptyTexture },
     tShadowCompare: { value: emptyShadowTexture },
     tWreck: { value: emptyField }, uWreck: { value: new THREE.Vector4(0, 0, 0, -1) },
+    ...tubeUniforms(),
+    uProjectedLamp: { value:new THREE.Vector4(0,0,0,0) }, uDepthFactor: { value:1 },
     uInverseViewProjection: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() },
     uPreviousViewProjection: { value: new THREE.Matrix4() }, uPreviousView: { value: new THREE.Matrix4() },
     uShadowMatrix: { value: new THREE.Matrix4() }, uDepthScale: { value: new THREE.Vector2(1, 1) },
@@ -533,6 +545,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
   function syncMedia() {
     let count = 0;
     uniforms.uWreck.value.w = -1;
+    uniforms.sfHull.value.w = 0;
     uniforms.tWreck.value = emptyField;
     snapshotCursor = 0;
     sourcesChanged = false;
@@ -546,6 +559,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       if (m.texture?.isData3DTexture && m.gain?.w > 0) {
         uniforms.tWreck.value = m.texture;
         uniforms.uWreck.value.set(m.gain.x, m.gain.y, m.gain.z, count);
+        if (m.shade) copyTube(uniforms,m.shade);
       }
       c.set(saveValue(component(m.center, 'x', 0), 0.01), saveValue(component(m.center, 'y', 1), 0.01),
         saveValue(component(m.center, 'z', 2), 0.01), saveValue(density));
@@ -661,6 +675,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       || Math.abs(priorCameraQuaternion.dot(cameraQuaternion)) < 0.965
       || !priorProjection.equals(camera.projectionMatrix))) invalidateHistory('camera-cut-or-projection');
     viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    projectBow(uniforms,camera,viewProjection);
     projectMediaBounds(uniforms, viewProjection, mediaCorner, lowW, lowH);
     uniforms.uInverseViewProjection.value.copy(viewProjection).invert();
     uniforms.uView.value.copy(camera.matrixWorldInverse);

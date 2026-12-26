@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { LOOK_HEADLIGHT } from '../src/data/lookMoods.js';
 import {
   beerLambertTransmittance,
   createNocturneAtmosphere,
@@ -51,6 +52,32 @@ function setup(options) {
   pass.setMedia([medium]); pass.setLights([light]);
   return { renderer, pass, camera, depth, medium, light };
 }
+
+test('the local bow trace uses the actual lamp projection and yields to the depth map or clear space', t => {
+  const { renderer, pass, camera, depth, light, medium } = setup({ quality:'integrated' });
+  const map = new THREE.WebGLRenderTarget(256,256);
+  const field = new THREE.Data3DTexture(new Uint8Array(4),1,1,1);
+  t.after(() => { pass.dispose(); depth.dispose(); field.dispose(); map.dispose(); });
+  medium.texture = field;
+  medium.gain = new THREE.Vector4(1,1,1,1);
+  light.distance = LOOK_HEADLIGHT.range;
+  pass.render(depth,camera);
+  const u = renderer.draws.at(-1).material.uniforms;
+  const lamp = u.uProjectedLamp.value;
+  const expected = light.position.clone().project(camera).multiplyScalar(.5).addScalar(.5);
+  assert.ok(expected.distanceTo(new THREE.Vector3(lamp.x,lamp.y,lamp.z)) < 1e-6);
+  assert.ok(lamp.w>0);
+  light.castShadow = true;
+  light.shadow.map = map;
+  pass.render(depth,camera);
+  assert.equal(u.uShadowLight.value,0);
+  assert.equal(lamp.w,0);
+  light.castShadow = false;
+  medium.texture = null;
+  pass.render(depth,camera);
+  assert.equal(lamp.w,0);
+  assert.equal(renderer.draws.length,3, 'one existing scattering pass per picture');
+});
 
 test('resized atmosphere uses target pixels and leaves the parent view intact at fractional display scale', () => {
   const { renderer, pass, camera, depth } = setup();

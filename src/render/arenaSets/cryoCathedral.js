@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { emptyLightField, mountWreckLighting } from '../nocturne/wreckLightField.js';
 import { WRECK_LIGHT_LAYOUTS } from '../nocturne/wreckLightLayout.js';
+import { TUBE_SHADOW, tubeUniforms } from '../nocturne/tubeOcclusion.js';
 import { bindProjectorShadow, emptyComparisonMap, PROJECTOR_SHADOW_GLSL } from '../nocturne/projectorShadow.js';
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
 import { BOW_LENS_FALLOFF } from '../localLightShader.js';
@@ -263,6 +264,7 @@ function bayMaterial(map, lamp, field, depth) {
       uShadowTexel:{ value:new THREE.Vector2(1,1) }, uShadowBias:{ value:0 },
       uShadowEncoding:{ value:-1 }, uShadowReversed:{ value:0 },
       uWreckLight: { value: field.texture }, uCircuit: { value: field.gain },
+      ...(field.volume?.shade ?? tubeUniforms()),
       uInfirmaryHalf: { value: new THREE.Vector3(...layout.half) },
       uInfirmaryCenter: { value: new THREE.Vector3(...layout.center) },
     },
@@ -291,6 +293,7 @@ function bayMaterial(map, lamp, field, depth) {
       uniform highp sampler3D uWreckLight;
       uniform vec3 uInfirmaryCenter, uInfirmaryHalf;
       uniform vec4 uCircuit;
+      ${TUBE_SHADOW}
       uniform float uClock, uBowGain;
       uniform vec3 uBowSource, uBowTarget;
       varying vec3 vBay, vEye, vFace;
@@ -328,6 +331,8 @@ function bayMaterial(map, lamp, field, depth) {
         vec3 atlasUv = (p - uInfirmaryCenter + 2.1*(n*mat3(viewMatrix))) / uInfirmaryHalf;
         vec4 field = texture(uWreckLight,atlasUv*.5+.5);
         vec3 irradiance = 8.*field.rgb*field.rgb*uCircuit.rgb;
+        float hullShade = sfHull.w > 0. ? tubeShadow(p-uInfirmaryCenter) : 0.;
+        irradiance *= 1.-.95*hullShade;
         float sky = mix(.25,field.a,uCircuit.a);
         float daylight = max(0.,dot(worldFace,vec3(.586,.750,-.308)));
         vec3 light = vec3(.041,.092,.13)*(.82+.38*up) +
@@ -357,7 +362,7 @@ function bayMaterial(map, lamp, field, depth) {
           float k=.64+1.5*(1.-smoothstep(.018,.42,steel));
           float reflected = tube(q-vec2(-216.67,-60.),k)+patrol*tube(q-vec2(-130.,60.),k)
             + tube(q-vec2(43.33,-60.),k)+tube(q-vec2(216.67,60.),k);
-          specular += cold*(.11+.45*grazing)*reflected*smoothstep(.05,.29,specRay.y);
+          specular += cold*(.11+.45*grazing)*reflected*smoothstep(.05,.29,specRay.y)*(1.-.85*hullShade);
         }
         if(uBowGain>0. && abs(viewMatrix[1][2])<.64) {
           vec3 sfLensRay=(viewMatrix*vec4(uBowSource,1.)).xyz-vEye;

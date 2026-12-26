@@ -4,6 +4,7 @@ import { Color, Data3DTexture, LinearFilter, Vector3, Vector4 } from 'three';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { claimShadeRegion } from './shadeRegions.js';
 import { WRECK_LIGHT_LAYOUTS } from './wreckLightLayout.js';
+import { seatTube, tubeUniforms } from './tubeOcclusion.js';
 
 export function emptyLightField() {
   const t = new Data3DTexture(new Uint8Array([0,0,0,255]), 1, 1, 1);
@@ -54,7 +55,7 @@ export function mountWreckLighting(content, key, anchor, local = null) {
     id: 'nocturne-medium:' + key, center, radii:extent,
     density: key==='infirmary' ? .00082 : .00057,
     color:new Color(0xc6d3ce), anisotropy:.14, noise:.56, extinction:1,
-    texture, gain,
+    texture, gain, shade:tubeUniforms(),
   };
   const field = {
     texture, gain, ready:null,
@@ -64,9 +65,10 @@ export function mountWreckLighting(content, key, anchor, local = null) {
       uWreckCenter:{ value:center }, uWreckHalf:{ value:extent },
     },
     volume,
-    present(dt, camera, reduced, synchronized) {
+    present(dt, camera, reduced, synchronized, pilot, body) {
       if (retired) return;
       if (!anchor.parent) {
+        volume.shade.sfHull.value.w = 0;
         if (shaded) {
           shade.update(center, false); shaded=false;
           for (const l of workLights) l.tube.enabled=false;
@@ -77,6 +79,7 @@ export function mountWreckLighting(content, key, anchor, local = null) {
       center.x += spec.center[0] + (local?.x ?? 0);
       center.y += spec.center[1];
       center.z += spec.center[2] + (local?.z ?? 0);
+      seatTube(volume.shade, spec, center, pilot, body);
       if (shade) {
         const active = anchor.visible && content?.probes?.enabled !== false
           && (!camera || center.distanceToSquared(camera.position)<1040*1040);
