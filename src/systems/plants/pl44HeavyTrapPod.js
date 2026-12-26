@@ -1,7 +1,7 @@
 // PL-44 The heavy trap — a distress pod in Sker that is way too heavy on the Line for an escape
 // pod, and two raiders waiting behind a rock. The tell is physical. So is the answer.
 
-import { laneEncounter, laneSite, actor, drift, playerThrew } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, drift, playerThrew } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 
 export const PL44_REVERSED_EVENT = 'plants:pl44:trapReversed';
@@ -42,8 +42,8 @@ export const pl44HeavyTrapPod = laneEncounter({
   step(scene, state, player, dt, now) {
     if (scene.resolved) return;
 
-    const pod = actor(state, scene.pod);
-    if (!pod || pod.alive === false || !pod.pos || !pod.vel) return;
+    const pod = movingActor(state, scene.pod);
+    if (!pod) return;
     drift(pod, dt);
 
     // The reversal: their own decoy, express-delivered.

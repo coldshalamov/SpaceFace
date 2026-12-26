@@ -2,7 +2,7 @@
 // your every move. Lead it through the gate to Vesta, all the way to its owner's dock, and it
 // zips into its bay like it was never lost.
 
-import { laneEncounter, laneSite, actor, drift } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, drift } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -37,8 +37,8 @@ export const pl50LostDrone = laneEncounter({
     if (scene.home) return;
     const sectorId = state.world.currentSectorId;
 
-    const drone = actor(state, scene.drone);
-    if (!drone || drone.alive === false || !drone.pos || !drone.vel) return;
+    const drone = movingActor(state, scene.drone);
+    if (!drone) return;
 
     const dist = Math.hypot(player.pos.x - drone.pos.x, player.pos.z - drone.pos.z);
 

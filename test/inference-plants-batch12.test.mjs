@@ -20,7 +20,7 @@ import { pl50LostDrone, PL50_FOLLOWING_EVENT, PL50_HOME_EVENT, PL50_TUNING as T5
 import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
-import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 // The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
@@ -83,9 +83,11 @@ test('each chance encounter has one owner in the game', () => {
 
 test('each lane spawns its actors once, starting exactly at the approach radius', () => {
   for (const [plant, site, count] of [
-    [pl36EscapePod, T36, 2], [pl37SlippingLoad, T37, 2], [pl39HoldThis, T39, 2],
+    [pl36EscapePod, T36, 2], [pl37SlippingLoad, T37, 2], [pl38TugOfWar, T38, 3],
+    [pl39HoldThis, T39, 2], [pl40TailInRock, T40, 2], [pl42TolliverTow, T42, 2],
     [pl41GateRacer, T41, 1], [pl43JunoHeavyLoad, T43, 2], [pl44HeavyTrapPod, T44, 3],
-    [pl45LooseWasps, T45, 8], [pl48RockShower, T48, 6], [pl49WeddingConvoy, T49, 3],
+    [pl45LooseWasps, T45, 8], [pl47HotContainer, T47, 3], [pl48RockShower, T48, 6],
+    [pl49WeddingConvoy, T49, 3],
     [pl50LostDrone, T50, 1],
   ]) {
     const { inst, player, state } = boot(plant, site.sectorId);
@@ -495,7 +497,7 @@ test('PL-46: player wrecks draw the argument — salvor/scavenger/tow-away; Heli
 
 // ─── PL-47 ───
 test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', () => {
-  const lane = sectorLocalToGlobalForSector(T47.anchor, 'sector_vesta_forge');
+  const lane = T47.anchor;
   const h = boot(pl47HotContainer, 'sector_vesta_forge');
   h.player.pos.x = lane.x + 100; h.player.pos.z = lane.z;
   tick(h.inst, h.state, 0.2);
@@ -525,7 +527,7 @@ test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', 
 });
 
 test('PL-47: latching the line to the hot container disturbs it (live actorId receipt)', () => {
-  const lane = sectorLocalToGlobalForSector(T47.anchor, 'sector_vesta_forge');
+  const lane = T47.anchor;
   const h = boot(pl47HotContainer, 'sector_vesta_forge');
   h.player.pos.x = lane.x + 100; h.player.pos.z = lane.z;
   tick(h.inst, h.state, 0.2);
@@ -631,6 +633,32 @@ test('PL-49: Helios lazy-spawn guard; slow pass flashes gold, boosting through s
 });
 
 // ─── PL-50 ───
+test('PL-50: Vesta can finish a trip but never starts one or pays for a missing drone', () => {
+  const { inst, state, player, bus } = boot(pl50LostDrone, 'sector_vesta_forge');
+  Object.assign(player.pos, T50.anchor);
+  tick(inst, state, 0.2);
+  assert.equal(state.entities.size, 1);
+
+  state.world.currentSectorId = 'sector_ceres_belt';
+  tick(inst, state, 1 / 60);
+  const drone = state.entityList.find(e => e.data.pl50LostDrone);
+  assert.ok(drone);
+  const data = drone.data;
+  drone.data = null;
+  tick(inst, state, 0.2);
+  assert.equal(bus.find(PL50_FOLLOWING_EVENT).length, 0);
+  drone.data = data;
+  tick(inst, state, 0.2);
+  assert.equal(bus.find(PL50_FOLLOWING_EVENT).length, 1);
+  state.entities.delete(drone.id);
+  state.world.currentSectorId = 'sector_vesta_forge';
+  Object.assign(player.pos, T50.ownerDockPos);
+  tick(inst, state, 0.2);
+  assert.equal(bus.find(PL50_HOME_EVENT).length, 0);
+  assert.equal(bus.find('economy:grantCredits').length, 0);
+  inst.destroy();
+});
+
 test('PL-50: the drone mirrors you; the Vesta handoff brings it home', () => {
   const h = boot(pl50LostDrone, 'sector_ceres_belt');
   h.player.pos.x = T50.anchor.x + 400; h.player.pos.z = T50.anchor.z;

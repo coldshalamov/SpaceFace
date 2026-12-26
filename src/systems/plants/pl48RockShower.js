@@ -45,7 +45,7 @@ export const pl48RockShower = laneEncounter({
     // The shower sweeps through.
     for (const ref of scene.rocks) {
       const rock = actor(state, ref);
-      if (!rock?.pos || rock.alive === false) continue;
+      if (!rock?.pos || !rock.data || rock.alive === false) continue;
       if (rock.vel) {
         drift(rock, dt);
         if (now - (Number(rock.data?.bornAt) || 0) > T.rockMaxAge) {

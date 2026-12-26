@@ -1,7 +1,7 @@
 // PL-41 The gate racer — first to the next beacon, ropes allowed. Win it, lose it, or win it
 // for them on a technicality.
 
-import { laneEncounter, laneSite, actor, drift, playerThrew } from '../plantLane.js';
+import { laneEncounter, laneSite, movingActor, drift, playerThrew } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 
 export const PL41_CHALLENGED_EVENT = 'plants:pl41:challenged';
@@ -36,8 +36,8 @@ export const pl41GateRacer = laneEncounter({
 
   step(scene, state, player, dt, now) {
     if (scene.decided) return;
-    const racer = actor(state, scene.racer);
-    if (!racer || racer.alive === false || !racer.pos || !racer.vel) return;
+    const racer = movingActor(state, scene.racer);
+    if (!racer) return;
 
     if (!scene.racing) {
       if (Math.hypot(player.pos.x - racer.pos.x, player.pos.z - racer.pos.z) <= T.challengeRangeWu) {

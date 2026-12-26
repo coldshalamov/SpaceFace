@@ -1,7 +1,7 @@
 // PL-36 The escape pod — a pilot drifts toward a hazard holding something valuable. Tow the pod
 // clear, take the thing, or do both. Do nothing and the hazard keeps them.
 
-import { laneEncounter, laneSite, actor, drift, playerAttached } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, drift, playerAttached } from '../plantLane.js';
 import { keep, kept } from '../plantSupport.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -45,14 +45,14 @@ export const pl36EscapePod = laneEncounter({
   step(scene, state, player, dt, now) {
     if (scene.resolved) return;
 
-    const pod = actor(state, scene.pod);
-    if (!pod || pod.alive === false || !pod.pos || !pod.vel) return;
+    const pod = movingActor(state, scene.pod);
+    if (!pod) return;
     drift(pod, dt);
     const distHazard = Math.hypot(pod.pos.x - T.hazardPos.x, pod.pos.z - T.hazardPos.z);
 
     // Take the thing.
     const thing = actor(state, scene.thing);
-    if (thing && thing.alive !== false && thing.pos && !thing.data.taken
+    if (thing?.data && thing.alive !== false && thing.pos && !thing.data.taken
       && Math.hypot(player.pos.x - thing.pos.x, player.pos.z - thing.pos.z) <= T.takeRangeWu) {
       thing.data.taken = keep(this, 'plantsPl36Case');
       thing.alive = false;

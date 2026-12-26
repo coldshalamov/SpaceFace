@@ -14,7 +14,7 @@ import { pl79SwingingLoad, PL79_TIMED_EVENT, PL79_CAUGHT_EVENT, PL79_TUNING as T
 import { pl80ScaleCheater, PL80_CLEARED_EVENT, PL80_TUNING as T80 } from '../src/systems/plants/pl80ScaleCheater.js';
 import { pl81WarmBuoy, PL81_SHOOED_EVENT, PL81_SPARE_EVENT, PL81_TUNING as T81 } from '../src/systems/plants/pl81WarmBuoy.js';
 import { pl82VigilLight, PL82_BLOWN_EVENT, PL82_RELIT_EVENT, PL82_TUNING as T82 } from '../src/systems/plants/pl82VigilLight.js';
-import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { plantsRuntime } from '../src/systems/plants/plantsRuntime.js';
 import { plantLogBus as makeBus } from './helpers/eventBuses.mjs';
 
 function boot(plant, sectorId) {
@@ -39,7 +39,6 @@ function boot(plant, sectorId) {
       state.entityList.push(e);
       return e;
     },
-    queuePhysicsImpulse(entity, impulse) { entity.lastImpulse = impulse; },
   };
   const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
   inst.init({ state, bus, helpers, registry: { get: () => null } });
@@ -60,12 +59,12 @@ function latch(state, targetId) {
   state.combat.attachments.byId.att1 = { targetId, ownerId: state.playerId };
 }
 
-test('census 279 and all 12 batch-13 modules wired', () => {
-  assert.ok(PLANT_COUNT >= 279, `census ${PLANT_COUNT}`);
+test('each waystation encounter is registered exactly once', () => {
   for (const plant of [pl71StalledCadet, pl72RangeDrone, pl73RibStreetBall, pl74PaintPod,
     pl75SnaggedTender, pl76LighthouseBeam, pl77ScarKite, pl78FoldingStall, pl79SwingingLoad,
     pl80ScaleCheater, pl81WarmBuoy, pl82VigilLight]) {
-    assert.ok(plantsRuntime.children.includes(plant), `${plant.name} wired into plantsRuntime`);
+    const owners = plantsRuntime.children.filter(p => p.name === plant.name);
+    assert.ok(owners.length === 1 && owners[0] === plant, plant.name);
   }
 });
 
@@ -115,20 +114,35 @@ test('PL-72: catch the slipped drone back to the rail — Sorrel has one word', 
   h.inst.destroy();
 });
 
+test('PL-72: delayed impacts do not mark or pay for a new ship in the drone slot', () => {
+  const { inst, state, player, bus } = boot(pl72RangeDrone, 'sector_dione_lane');
+  Object.assign(player.pos, T72.anchor);
+  tick(inst, state, 1 / 60);
+  const drone = state.entityList.find(e => e.data.pl72Drone);
+  const stranger = { ...drone, type: 'ship', data: {}, pos: { ...T72.anchor } };
+  state.entities.set(drone.id, stranger);
+  bus.emit('physics:impact', { aId: stranger.id, bId: player.id, preSolveClosingSpeed: 20 });
+  tick(inst, state, 0.2);
+  assert.equal(stranger.data.playerTouched, undefined);
+  assert.deepEqual(stranger.pos, T72.anchor);
+  assert.equal(bus.find('economy:grantCredits').length, 0);
+  inst.destroy();
+});
+
 test('PL-73: player-touched ball back through the window', () => {
   const h = boot(pl73RibStreetBall, 'sector_pallas_drift');
-  h.player.pos.x = T73.windowPos.x + 100; h.player.pos.z = T73.windowPos.z;
+  h.player.pos.x = T73.anchor.x + 100; h.player.pos.z = T73.anchor.z;
   tick(h.inst, h.state, 0.2);
   const ball = h.state.entityList.find((e) => e.data.pl73Ball);
   assert.ok(ball, "the child's ball");
   assert.equal(ball.data.tetherable, true);
   // Without player contact it never goes back.
-  ball.pos.x = T73.windowPos.x; ball.pos.z = T73.windowPos.z;
+  ball.pos.x = T73.anchor.x; ball.pos.z = T73.anchor.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL73_RETURNED_EVENT).length, 0, 'no credit for drift');
   // Bumped by the player.
   h.bus.emit('physics:impact', { aId: 1, bId: ball.id, closingSpeed: 15 });
-  ball.pos.x = T73.windowPos.x; ball.pos.z = T73.windowPos.z;
+  ball.pos.x = T73.anchor.x; ball.pos.z = T73.anchor.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL73_RETURNED_EVENT).length, 1);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'The ball bounces straight back through the Rib Street window.'));
@@ -137,12 +151,12 @@ test('PL-73: player-touched ball back through the window', () => {
 
 test('PL-74: paint pod on the Plate splashes the third colour', () => {
   const h = boot(pl74PaintPod, 'sector_io_reach');
-  h.player.pos.x = T74.platePos.x + 100; h.player.pos.z = T74.platePos.z;
+  h.player.pos.x = T74.anchor.x + 100; h.player.pos.z = T74.anchor.z;
   tick(h.inst, h.state, 0.2);
   const pod = h.state.entityList.find((e) => e.data.pl74PaintPod);
   assert.ok(pod, 'loose paint pod');
   h.bus.emit('physics:impact', { aId: 1, bId: pod.id, closingSpeed: 18 });
-  pod.pos.x = T74.platePos.x + 20; pod.pos.z = T74.platePos.z;
+  pod.pos.x = T74.anchor.x + 20; pod.pos.z = T74.anchor.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.bus.find(PL74_STRIPED_EVENT).length, 1);
   assert.equal(h.state.world.pl74ThirdColourStripe, true);
@@ -231,13 +245,13 @@ test('PL-76: riding one full beam turn flashes twice; falling out resets', () =>
 
 test('PL-77: gentle pass under the kite; boosting through snags it dark', () => {
   const h = boot(pl77ScarKite, 'sector_ashfall_reach');
-  h.player.pos.x = T77.anchorPos.x + 100; h.player.pos.z = T77.anchorPos.z;
+  h.player.pos.x = T77.anchor.x + 100; h.player.pos.z = T77.anchor.z;
   tick(h.inst, h.state, 0.2);
   const kite = h.state.entityList.find((e) => e.data.pl77Kite);
   assert.ok(kite, 'the scar kite');
   // Gentle pass at the midpoint.
-  const midX = (T77.anchorPos.x + kite.pos.x) / 2;
-  const midZ = (T77.anchorPos.z + kite.pos.z) / 2;
+  const midX = (T77.anchor.x + kite.pos.x) / 2;
+  const midZ = (T77.anchor.z + kite.pos.z) / 2;
   h.player.pos.x = midX; h.player.pos.z = midZ;
   h.player.vel.x = 20;
   tick(h.inst, h.state, 0.1);
@@ -247,11 +261,11 @@ test('PL-77: gentle pass under the kite; boosting through snags it dark', () => 
 
   // Boost into it.
   const h2 = boot(pl77ScarKite, 'sector_ashfall_reach');
-  h2.player.pos.x = T77.anchorPos.x + 100; h2.player.pos.z = T77.anchorPos.z;
+  h2.player.pos.x = T77.anchor.x + 100; h2.player.pos.z = T77.anchor.z;
   tick(h2.inst, h2.state, 0.2);
   const kite2 = h2.state.entityList.find((e) => e.data.pl77Kite);
-  const midX2 = (T77.anchorPos.x + kite2.pos.x) / 2;
-  const midZ2 = (T77.anchorPos.z + kite2.pos.z) / 2;
+  const midX2 = (T77.anchor.x + kite2.pos.x) / 2;
+  const midZ2 = (T77.anchor.z + kite2.pos.z) / 2;
   h2.player.pos.x = midX2; h2.player.pos.z = midZ2;
   h2.player.vel.x = 75;
   tick(h2.inst, h2.state, 0.1);
@@ -347,7 +361,7 @@ test('PL-80: move the cheater off the Scale and Tobias says the exact two words'
 
 test('PL-81: shoo the scavenger to relight; or tow the spare and share the warmth', () => {
   const h = boot(pl81WarmBuoy, 'sector_sedna_dark');
-  h.player.pos.x = T81.buoyPos.x + 300; h.player.pos.z = T81.buoyPos.z + 200;
+  h.player.pos.x = T81.anchor.x + 300; h.player.pos.z = T81.anchor.z + 200;
   tick(h.inst, h.state, 0.2);
   const buoy = h.state.entityList.find((e) => e.data.pl81Buoy);
   const scavenger = h.state.entityList.find((e) => e.data.pl81Scavenger);
@@ -364,11 +378,11 @@ test('PL-81: shoo the scavenger to relight; or tow the spare and share the warmt
 
   // Tow the spare instead — keeping well clear of the scavenger's perch.
   const h2 = boot(pl81WarmBuoy, 'sector_sedna_dark');
-  h2.player.pos.x = T81.buoyPos.x + 220; h2.player.pos.z = T81.buoyPos.z + 100;
+  h2.player.pos.x = T81.anchor.x + 220; h2.player.pos.z = T81.anchor.z + 100;
   tick(h2.inst, h2.state, 0.2);
   const spare2 = h2.state.entityList.find((e) => e.data.pl81SpareBuoy);
   const scavenger2 = h2.state.entityList.find((e) => e.data.pl81Scavenger);
-  spare2.pos.x = T81.buoyPos.x + 60; spare2.pos.z = T81.buoyPos.z;
+  spare2.pos.x = T81.anchor.x + 60; spare2.pos.z = T81.anchor.z;
   tick(h2.inst, h2.state, 0.2);
   assert.equal(h2.bus.find(PL81_SPARE_EVENT).length, 1);
   assert.ok(h2.bus.find('economy:grantCredits').some((e) => e.payload.amount === 700));
@@ -379,7 +393,7 @@ test('PL-81: shoo the scavenger to relight; or tow the spare and share the warmt
 
 test('PL-82: boost blows the vigil out; the spare lamp relights it for Oda', () => {
   const h = boot(pl82VigilLight, 'sector_eunomia_gulf');
-  h.player.pos.x = T82.vigilPos.x + 100; h.player.pos.z = T82.vigilPos.z;
+  h.player.pos.x = T82.anchor.x + 100; h.player.pos.z = T82.anchor.z;
   tick(h.inst, h.state, 0.2);
   const vigil = h.state.entityList.find((e) => e.data.pl82Vigil);
   assert.ok(vigil, 'the vigil light');

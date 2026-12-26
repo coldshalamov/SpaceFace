@@ -3,7 +3,7 @@
 // specs in arrival order, then decides what the pilot's actions mean.
 import { occupantLifeOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { kept } from './plantSupport.js';
+import { beginEncounter, kept, listenIfPresent, unsubscribe } from './plantSupport.js';
 
 export function laneSite(sectorId, x, z, activationRadiusWu) {
   const anchor = Object.freeze(sectorLocalToGlobalForSector({ x, z }, sectorId));
@@ -22,13 +22,18 @@ export function spawnActor(plant, spec) {
 
 export function actor(state, ref) {
   if (!ref) return null;
-  const body = state.entities.get(ref.id);
+  const body = state.entities?.get(ref.id);
   return (ref.body ? body === ref.body : occupantLifeOf(body) === ref.life) ? body : null;
 }
 
-export function drift(body, dt) {
-  body.pos.x += body.vel.x * dt;
-  body.pos.z += body.vel.z * dt;
+export function movingActor(state, ref) {
+  const body = actor(state, ref);
+  return body?.data && body.alive !== false && body.pos && body.vel ? body : null;
+}
+
+export function drift(body, dt, scale = 1) {
+  body.pos.x += body.vel.x * dt * scale;
+  body.pos.z += body.vel.z * dt * scale;
 }
 
 export function playerAttached(state, body) {
@@ -41,23 +46,45 @@ export function playerAttached(state, body) {
 }
 
 export function playerThrew(state, body, now) {
-  const data = body.data;
+  const data = body?.data;
+  if (!data) return false;
   return Number(data.thrownByPlayerUntil) > now
     || (data.lastThrowerId != null && String(data.lastThrowerId) === String(state.playerId));
 }
 
-export function laneEncounter({ name, site, destination, needsVelocity, actors, enter, step }) {
+export function playerImpact(state, id, hit) {
+  if (id == null) return false;
+  const a = hit.aId ?? hit.entityId;
+  const b = hit.bId ?? hit.otherId;
+  return (a === id && String(b) === String(state.playerId)) || (b === id && String(a) === String(state.playerId));
+}
+
+export function markPlayerImpact(role, field = 'playerTouched') {
+  return (on, state) => on('physics:impact', (scene, hit) => {
+    const ref = scene[role];
+    if (!playerImpact(state, ref?.id, hit)) return;
+    const body = actor(state, ref);
+    if (body?.data && body.alive !== false) body.data[field] = true;
+  });
+}
+
+export function laneEncounter({ name, site, destination, needsVelocity, receipt, actors, enter, bind, step }) {
   const { sectorId, anchor, activationRadiusWu } = site;
   const sectors = Object.freeze(destination ? [sectorId, destination] : [sectorId]);
   return {
     name, modes: ['flight'], sectors,
     init(ctx) {
-      this.state = ctx.state;
-      this.helpers = ctx.helpers;
-      this.bus = ctx.bus;
-      this._scene = null;
+      beginEncounter(this, ctx);
+      // Bind in roster order, even when the encounter hasn't spawned yet.
+      if (bind) {
+        const on = listenIfPresent(this);
+        bind.call(this, (event, fn) => on(event, payload => {
+          if (this._scene && payload) fn(this._scene, payload);
+        }), ctx.state);
+      }
     },
     destroy() {
+      unsubscribe(this);
       this.state = this.helpers = this.bus = this._scene = null;
     },
     update(dt, state) {
@@ -68,7 +95,7 @@ export function laneEncounter({ name, site, destination, needsVelocity, actors, 
       if (!player?.pos || (needsVelocity && !player.vel)) return;
       const now = Number.isFinite(state.simTime) ? state.simTime : 0;
       if (this._scene) return step.call(this, this._scene, state, player, dt, now);
-      if (sector !== sectorId || kept(this) || typeof this.helpers?.spawnEntity !== 'function') return;
+      if (sector !== sectorId || kept(this, receipt) || typeof this.helpers?.spawnEntity !== 'function') return;
       if (Math.hypot(player.pos.x - anchor.x, player.pos.z - anchor.z) > activationRadiusWu) return;
 
       // Only the first turn builds actors. Starting a scene must not also

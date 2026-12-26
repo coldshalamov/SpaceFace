@@ -73,9 +73,9 @@ test('PL-86: Tolliver comes once; shooting him does not bring another, and he is
   pl86Itemised.destroy();
 });
 
-for (const [name, plant, sectorId, anchor, idKey] of [
-  ['PL-75', pl75SnaggedTender, 'sector_charon_expanse', PL75_TUNING.anchor, '_tenderId'],
-  ['PL-40', pl40TailInRock, 'sector_pallas_drift', PL40_TUNING.anchor, '_tailId'],
+for (const [name, plant, sectorId, anchor, marker] of [
+  ['PL-75', pl75SnaggedTender, 'sector_charon_expanse', PL75_TUNING.anchor, 'pl75Tender'],
+  ['PL-40', pl40TailInRock, 'sector_pallas_drift', PL40_TUNING.anchor, 'pl40Tail'],
 ]) {
   test(`${name} leaves a recycled id alone and sets its scene again after a load`, () => {
     const h = boot();
@@ -83,7 +83,8 @@ for (const [name, plant, sectorId, anchor, idKey] of [
     h.state.entities.get(1).pos = { x: anchor.x, z: anchor.z };
     plant.init(h);
     plant.update(0.2, h.state);
-    const oldId = plant[idKey];
+    const body = () => [...h.state.entities.values()].find(e => e.data?.[marker]);
+    const oldId = body()?.id;
     assert.ok(oldId);
     const stranger = { id: oldId, alive: true, data: {}, pos: { x: anchor.x + 500, z: anchor.z }, vel: { x: 4, z: 0 } };
     h.state.entities.set(oldId, stranger);
@@ -92,7 +93,7 @@ for (const [name, plant, sectorId, anchor, idKey] of [
     assert.deepEqual(stranger.vel, { x: 4, z: 0 });
     startOver(plant, h);
     plant.update(0.2, h.state);
-    assert.notEqual(plant[idKey], oldId);
+    assert.ok(body() && body().id !== oldId, 'a fresh body spawns after the load');
     plant.destroy();
   });
 }

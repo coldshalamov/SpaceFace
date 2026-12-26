@@ -1,7 +1,7 @@
 // PL-39 "Hold this." — a patrol chasing a smuggler through Ceres, and as you come up on them the
 // smuggler flings a pod right across your bow. Keep it, hand it over, or return to sender.
 
-import { laneEncounter, laneSite, actor, drift, playerThrew, spawnActor } from '../plantLane.js';
+import { laneEncounter, laneSite, actor, movingActor, drift, playerThrew, spawnActor } from '../plantLane.js';
 import { keep } from '../plantSupport.js';
 
 export const PL39_TOSSED_EVENT = 'plants:pl39:tossed';
@@ -39,9 +39,9 @@ export const pl39HoldThis = laneEncounter({
   },
 
   step(scene, state, player, dt, now) {
-    const smuggler = actor(state, scene.smuggler);
+    const smuggler = movingActor(state, scene.smuggler);
     const patrol = actor(state, scene.patrol);
-    if (!smuggler || smuggler.alive === false || !smuggler.pos || !smuggler.vel) return;
+    if (!smuggler) return;
     // The chase runs downlane.
     drift(smuggler, dt);
     if (patrol && patrol.alive !== false && patrol.pos && patrol.vel) {
@@ -71,8 +71,8 @@ export const pl39HoldThis = laneEncounter({
     }
 
     if (scene.resolved) return;
-    const pod = actor(state, scene.pod);
-    if (!pod || pod.alive === false || !pod.pos || !pod.vel) return;
+    const pod = movingActor(state, scene.pod);
+    if (!pod) return;
     drift(pod, dt);
 
     // Returned to sender: a player-thrown pod back at the smuggler.

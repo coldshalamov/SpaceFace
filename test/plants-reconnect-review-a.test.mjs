@@ -129,17 +129,18 @@ test('PL-87: a new or loaded game does not inherit the kid', () => {
   pl87Copycat.destroy();
 });
 
-for (const [label, plant, sectorId, at, idField] of [
-  ['PL-14', pl14DoNotTilt, PL14_TUNING.homeSectorId, PL14_TUNING.homePos, '_podId'],
-  ['PL-17', pl17OldRacer, 'sector_tethys_junction', PL17_TUNING.laneStart, '_racerId'],
-  ['PL-21', pl21Lamplighter, 'sector_helios_prime', PL21_TUNING.anchor, '_skiffId'],
-  ['PL-33', pl33FuneralTow, 'sector_pallas_drift', PL33_TUNING.anchor, '_towId'],
-  ['PL-38', pl38TugOfWar, 'sector_io_reach', PL38_TUNING.anchor, '_crateId'],
+for (const [label, plant, sectorId, at, marker] of [
+  ['PL-14', pl14DoNotTilt, PL14_TUNING.homeSectorId, PL14_TUNING.homePos, 'pl14DoNotTilt'],
+  ['PL-17', pl17OldRacer, 'sector_tethys_junction', PL17_TUNING.laneStart, 'pl17OldRacer'],
+  ['PL-21', pl21Lamplighter, 'sector_helios_prime', PL21_TUNING.anchor, 'pl21Lamplighter'],
+  ['PL-33', pl33FuneralTow, 'sector_pallas_drift', PL33_TUNING.anchor, 'pl33FuneralTow'],
+  ['PL-38', pl38TugOfWar, 'sector_io_reach', PL38_TUNING.anchor, 'pl38Crate'],
 ]) {
   test(`${label}: after a load it lets go of the old ids`, () => {
     const h = boot(plant, sectorId, at);
     h.run(1);
-    const oldId = plant[idField];
+    const body = () => [...h.state.entities.values()].find(e => e.data?.[marker]);
+    const oldId = body()?.id;
     assert.ok(oldId != null, 'spawned');
     startOver(plant, h);
     const stranger = { id: oldId, type: 'station', alive: true, pos: { x: at.x + 5, z: at.z + 5 }, vel: { x: 0, z: 0 }, data: {} };
@@ -147,7 +148,7 @@ for (const [label, plant, sectorId, at, idField] of [
     h.run(3);
     assert.deepEqual(stranger.pos, { x: at.x + 5, z: at.z + 5 });
     assert.deepEqual(stranger.vel, { x: 0, z: 0 });
-    assert.notEqual(plant[idField], oldId);
+    assert.ok(body() && body().id !== oldId, 'a fresh body spawns after the load');
     plant.destroy();
   });
 }
