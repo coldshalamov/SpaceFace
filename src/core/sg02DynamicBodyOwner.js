@@ -1092,6 +1092,11 @@ export class Sg02DynamicBodyOwner {
     if (!this._contactImpacts.length) return [];
     const out = this._contactImpacts.slice();
     this._contactImpacts.length = 0;
+    // Drained receipts are dead once fanout copies their values out during
+    // this same synchronous emit; the next capture cannot pop a pooled
+    // receipt before that emit finishes (single-threaded tick phases).
+    const pool = this.contactResponse?._receiptPool;
+    if (pool) for (let i = 0; i < out.length; i++) if (pool.length < 1024) pool.push(out[i]);
     return out;
   }
 

@@ -293,6 +293,8 @@ export class ContactResponse {
   constructor(owner) {
     this.owner = owner;
     this.touched = [];
+    this._receiptPool = [];
+    this._rowPool = [];
   }
 
   // The solver gives us a stable ordered stream. Fan each reference out once.
@@ -1200,16 +1202,32 @@ export class ContactResponse {
           ? causalActorFromUnit(a.entity.id, b.entity.id, aVx, aVz, bVx, bVz, unitX, unitZ)
           : null);
       const isPlayerReceipt = factsA.isPlayer || factsB.isPlayer;
-      const receipt = existing || {
-        schemaVersion: 1,
-        tick: this.owner.tick + 1,
-        aId: a.entity.id,
-        bId: b.entity.id,
+      let receipt = existing;
+      if (!receipt) {
+        // Pooled receipt: rewrite identity fields and delete every optional
+        // per-drain field so a reused row reads exactly like a fresh one.
+        // Receipts return to the pool in drainContactImpacts, after fanout
+        // has copied their values out.
+        receipt = this._receiptPool.pop() || {
+          schemaVersion: 1, tick: 0, aId: 0, bId: 0, aGeneration: 0, bGeneration: 0, pos: null,
+        };
+        receipt.schemaVersion = 1;
+        receipt.tick = this.owner.tick + 1;
+        receipt.aId = a.entity.id;
+        receipt.bId = b.entity.id;
         // Capture lives before any contact listener can recycle an endpoint id.
-        aGeneration: a.entity.occupantGeneration,
-        bGeneration: b.entity.occupantGeneration,
-        pos: null,
-      };
+        receipt.aGeneration = a.entity.occupantGeneration;
+        receipt.bGeneration = b.entity.occupantGeneration;
+        delete receipt.normal;
+        delete receipt.preSolveClosingSpeed;
+        delete receipt.preSolveClosingNormal;
+        delete receipt.appliedPlayerDeltaV;
+        delete receipt.solverPlayerHeadingRad;
+        delete receipt.solverPlayerYawRateKick;
+        delete receipt.solverPlayerCourseRad;
+        delete receipt.appliedPlayerHeadingRad;
+        delete receipt.appliedPlayerCourseRad;
+      }
       // The row stays private until this drain ends. Reuse its receipt for compound
       // contacts, keeping the prior strongest normal independent of the latest normal.
       receipt.impulse = impulse;
@@ -1239,20 +1257,25 @@ export class ContactResponse {
           row.ownedB = ownedB;
         }
       } else {
-        byB.set(b.entity.id, { receipt, ownedA, ownedB });
+        const pooledRow = this._rowPool.pop() || { receipt: null, ownedA: null, ownedB: null };
+        pooledRow.receipt = receipt;
+        pooledRow.ownedA = ownedA;
+        pooledRow.ownedB = ownedB;
+        byB.set(b.entity.id, pooledRow);
       }
     });
     for (const byB of merged.values()) {
       for (const row of byB.values()) {
-        row.receipt.pos = this.contactImpactPoint(row);
+        row.receipt.pos = this.contactImpactPoint(row, row.receipt.pos ??= { x: 0, z: 0 });
         receipts.push(row.receipt);
+        if (this._rowPool.length < 1024) this._rowPool.push(row);
       }
     }
     receipts.sort((a, b) => compareIds(a.aId, b.aId) || compareIds(a.bId, b.bId));
     return receipts;
   }
 
-  contactImpactPoint(row) {
+  contactImpactPoint(row, out) {
     const { ownedA, ownedB } = row;
     const point = this.owner._impactVectorScratch;
     point.x = point.z = NaN;
@@ -1266,7 +1289,10 @@ export class ContactResponse {
       point.z = finite(point.z, (finite(a.z) + finite(b.z)) * 0.5);
     }
     const global = frameToGlobal(point, this.owner._frameOrigin, this.owner._globalScratch);
-    return { x: finite(global.x), z: finite(global.z) };
+    out ??= { x: 0, z: 0 };
+    out.x = finite(global.x);
+    out.z = finite(global.z);
+    return out;
   }
 
   applyBodyResponse(rec, response) {
