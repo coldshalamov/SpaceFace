@@ -92,6 +92,7 @@ import { normalizeRoe, RulesOfEngagement } from '../ai/doctrine.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isPlayerWanted } from './heat.js';
 import { hullEnvelopeWu } from '../data/collisionProxyManifests.js';
+import { computeAutopilotGuidance } from './flightV3.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import {
   CERES_ACTIVITY_POCKETS,
@@ -1445,7 +1446,6 @@ export const npcJobsRuntime = {
   _rebindProspectorSource(entry) {
     const data = entry.job?.payload?.prospectorField;
     const record = this.state.world?.resourceBodies?.byId?.[data?.sourceRecordId];
-    // A missing/retired, terminal, or different resource record is not the booked seam.
     if (!record || record.outcome !== 'active' || record.recordId !== data.sourceRecordId
         || record.sectorId !== data.sectorId || record.fieldId !== data.fieldId
         || record.slotId !== data.sourceSlotId || record.identityKey !== data.sourceIdentityKey
@@ -1460,8 +1460,7 @@ export const npcJobsRuntime = {
           && (rock.homeSectorId || d.homeSectorId || d.sectorId) === record.sectorId
           && (d.sourceSeed ?? d.seed ?? null) === (record.sourceSeed ?? null)) candidate = rock;
     });
-    // The world may still be materializing the exact source. Neither absence nor an ambiguous
-    // duplicate authorizes substitution, a fresh observation, or a completion.
+    // Wait for one exact materialized source. Never substitute a similar rock.
     if (matches === 1 && !candidate) return { lost: true };
     if (matches !== 1) return { blocked: true };
     const rock = promoteAsteroidFieldRock(this.state, candidate.id, this.helpers, 'npc-prospect');
@@ -4638,7 +4637,6 @@ export const npcJobsRuntime = {
       const cinderglassTarget = cinderglassJobTrafficTarget(this.state, entry, entity);
       const physicalTarget = cinderglassTarget || salvorTarget || tallyTarget || (!claimedBeforeAdvance && ((prospecting && this._prospectorWorkTarget(entry, entity)) || pallasSeamTarget(this, entry, entity)
         || this._ceresTenderPhysicalTarget(entry, entity) || this._livingAdventureWorkTarget(entry, entity)));
-      // A terminal or unprovable source cannot be replaced by a similar rock.
       if (prospecting && physicalTarget?.lost && !claimedBeforeAdvance && !entry.towAssist) {
         this.release(jobId);
         if (this.state.entities?.get(entity.id) === entity && entity.alive !== false) {
@@ -5222,10 +5220,12 @@ export const npcJobsRuntime = {
       return;
     }
     const decel = Math.max(1, profile.reverseAccel || 0, (profile.mainAccel || 0) * 0.72);
-    // Desired velocity = target drift + a closing term for the remaining gap. Aiming straight at a moving target's current position
-    // spirals into a co-moving orbit: the cutter chased a drifting belt rock at a constant offset all shift without ever arriving.
-    const ux = distance > 0.01 ? dx / distance : 0;
-    const uz = distance > 0.01 ? dz / distance : 0;
+    // Match target drift while closing. A prospector may need to pass its own yard on departure.
+    const course = entry.job.payload?.prospectorField && target.rock && !close
+      ? computeAutopilotGuidance(this.state, entity, { ...target.pos, entity: target.rock },
+        distance, target.reach, entry._prospectorTarget) : null;
+    const ux = course?.x ?? (distance > 0.01 ? dx / distance : 0);
+    const uz = course?.z ?? (distance > 0.01 ? dz / distance : 0);
     const tvx = target.vel?.x || 0, tvz = target.vel?.z || 0;
     const closing = Math.min(planningSpeed, Math.sqrt(2 * decel * Math.max(0, distance - target.reach)));
     const dvx = tvx + ux * closing;
