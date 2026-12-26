@@ -72,6 +72,47 @@ test('worker helpers stay local even in a UI module, and only the page has a wor
   });
 });
 
+test('the worker import graph decides both ends of a route in any game folder', () => {
+  const sources = new Map([
+    ['src/runtime/laneSimulationService.js', "import '../features/port.js'; export * from '../missions/board.js';"],
+    ['src/features/port.js', "import '../careers/hire.js'; bus.on('port:open', open);"],
+    ['src/missions/board.js', "import('../onboarding/flight.js'); bus.on('board:ask', ask);"],
+    ['src/careers/hire.js', "bus.once('hire:accept', accept);"],
+    ['src/onboarding/flight.js', "bus.on('flight:ready', fly);"],
+    ['src/main.js', "bus.emit('port:open');"],
+    ['src/presentation/board.js', "bus.queue('board:ask');"],
+    ['src/features/crew.js', "bus?.emit?.('hire:accept');"],
+    ['src/input/key.js', "bus.emit('flight:ready');"],
+    // A page listener in a missions folder stays local. A private test bus cannot satisfy a game listener.
+    ['src/missions/preview.js', "bus.on('port:open', preview);"],
+    ['src/testing/sim.js', "bus.emit('port:open');"],
+  ]);
+  assert.deepEqual(measure(sources).rows.deadConnections.counts, {
+    'page-only port:open in src/features/port.js': 1,
+    'page-only board:ask in src/missions/board.js': 1,
+    'page-only hire:accept in src/careers/hire.js': 1,
+    'page-only flight:ready in src/onboarding/flight.js': 1,
+  });
+  sources.set('src/core/mainToSimEventSurface.js', "export const MAIN_TO_SIM_BUS_EVENTS = new Set(['port:open', 'board:ask', 'hire:accept', 'flight:ready']);");
+  assert.deepEqual(measure(sources).rows.deadConnections.counts, {});
+});
+
+test('worker table bindings count, while imported presentation hooks still run on the page', () => {
+  const sources = new Map([
+    ['src/runtime/laneSimulationService.js', "import { setup } from '../ui/setup.js'; import '../missions/board.js';"],
+    ['src/ui/setup.js', "export function setup() {} export function install(bus) { bus.on('game:failed', clear); bus.emit('board:ask'); }"],
+    ['src/main.js', "bus.emit('game:failed'); bus.emit('voice:request');"],
+    ['src/missions/board.js', "const handlers = { 'board:ask': ask, 'board:optional': opt }; "
+      + "for (const [event, fn] of Object.entries(handlers)) bus.on(event, fn);"],
+    // Registered as a worker system even though its module lives under ui/.
+    ['src/ui/arbiter.js', "bus.on('voice:request', play);"],
+  ]);
+  assert.deepEqual(measure(sources).rows.deadConnections.counts, {
+    'page-only board:ask in src/missions/board.js': 1,
+    'page-only voice:request in src/ui/arbiter.js': 1,
+  });
+});
+
 test('a simulation listener for a message only the page sends fails unless it is forwarded', () => {
   const surface = forwarded => `export const MAIN_TO_SIM_BUS_EVENTS = new Set([${forwarded}]);\n`
     + "export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([\n  'menu:pick',\n]);";

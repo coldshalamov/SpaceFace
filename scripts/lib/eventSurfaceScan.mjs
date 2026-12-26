@@ -504,7 +504,7 @@ export function deadConnections(sources, declarations) {
   const scanner = createEventScanner();
   const files = new Map();
   const imports = new Map();
-  const dispatched = new Set();
+  const dispatched = new Map();
   const direct = new Set();
   const built = new Map();
   for (const [file, source] of sources) {
@@ -512,7 +512,7 @@ export function deadConnections(sources, declarations) {
     const src = source.replace(/\/\*[\s\S]*?\*\/|(?:^|\s)\/\/[^\n]*/gm, '');
     files.set(file, src);
     scanner.collectConsts(src);
-    for (const id of tableDispatched(source)) dispatched.add(id);
+    for (const id of tableDispatched(source)) if (id) record(dispatched, id, file);
     const edges = [];
     for (const [, spec] of src.matchAll(/(?:import|export)\s*(?:\(\s*|[^'";]*?\s+from\s+)?['"](\.[^'"]+)['"]/g)) {
       edges.push(posix.join(posix.dirname(file), spec));
@@ -621,19 +621,21 @@ export function deadConnections(sources, declarations) {
     const player = [...sites].some(f => /^src\/(?:ui|audio|data)\//.test(f));
     add('unsent ' + type, sites, player ? '3 missing cue or content' : '3 unreachable response');
   }
-  // The simulation can run in a worker, where a page message arrives only if the
-  // generated forward list names it, or if it is posted with laneBusEmit. Both ends are
-  // judged by the worker's import walk, not by folder: some simulation-folder files run
-  // only on the page, and the worker loads some page-folder files.
+  // Table subscriptions only matter for messages actually sent. Include their locations
+  // for routing without requiring every optional sound or action to have a sender.
+  for (const [type, sites] of dispatched) for (const file of sites) record(heard, type, file);
+  // The worker imports some presentation utilities (e.g. sandboxSetup) without installing
+  // their UI hooks. Use the same owner as helpers, and require a reachable worker module.
+  const inWorker = file => worker.has(file) && realmOf(file) === 'worker';
   const list = /MAIN_TO_SIM_BUS_EVENTS\s*=\s*new Set\(\[([^\]]*)\]/.exec(files.get('src/core/mainToSimEventSurface.js') || '');
   const forwarded = new Set(Array.from((list?.[1] || '').matchAll(/['"]([^'"\n]+)['"]/g), hit => hit[1]));
   for (const [type, sites] of heard) {
     if (forwarded.has(type) || direct.has(type)) continue;
     const senders = [...sent.get(type) || [], ...built.get(type) || [],
       ...prefixes.get(type.slice(0, type.lastIndexOf(':') + 1)) || []];
-    if (!senders.length || !senders.every(file => /^src\/(?:ui|render|audio)\//.test(file) && !worker.has(file))) continue;
+    if (!senders.length || senders.some(inWorker)) continue;
     for (const file of sites) {
-      if (!/^src\/(?:core|systems|sim|ai|combat|world)\//.test(file) || !worker.has(file)) continue;
+      if (!inWorker(file)) continue;
       add('page-only ' + type, [file], '1 never reaches the worker (sent only by ' + [...new Set(senders)].sort().join(', ')
         + '; not in the forward list, see eventSurfaceCensus.mjs --forward-set), heard');
     }
