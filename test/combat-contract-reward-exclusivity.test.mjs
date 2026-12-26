@@ -531,8 +531,22 @@ test('non-player kills publish a deterministic zero-credit receipt without playe
   repeat.sim.dispose();
 });
 
+test('a hostile station pays its bounty once without a shard burst', () => {
+  const run = bootRewardScenario({ targetType: 'station', authoredReward: false,
+    rewardMarker: { data: { baseKind: 'pirate_base', bountyCr: 520 } } });
+  assert.equal(run.killedEvents[0]?.targetHostileToPlayer, true);
+  assert.equal(run.killedEvents[0]?.bountyCr, 520);
+  assert.equal(run.state.player.credits, 520);
+  assert.equal(run.creditEvents.length, 1);
+  assert.deepEqual(run.lootDrops, []);
+  run.sim.dispose();
+});
+
 test('hostile drone kills retain multi-pickup shard eligibility', () => {
-  const run = bootRewardScenario({ targetType: 'drone', authoredReward: false });
+  const run = bootRewardScenario({ targetType: 'drone' });
+  assert.equal(run.killedEvents[0]?.bountyCr, 0);
+  assert.deepEqual(run.creditEvents, []);
+  assert.equal(run.lootDrops.length, 1);
   const shardDrop = shardDropsOf(run)[0];
 
   assert.ok(shardDrop);

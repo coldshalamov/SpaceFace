@@ -14,6 +14,7 @@ import { createSg02CombatPhysicsPort, createSg02DynamicBodyOwner } from '../src/
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { addCargo, cargo } from '../src/systems/cargo.js';
 import { buildSlotList, fittingsFromDefaultModules, getDerivedStats, makeShipEntitySpec, moduleSimMass, ships } from '../src/systems/ships.js';
+import { stepLineEnvelope } from '../src/core/constraints/masslineController.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { buildCommandMatrix } from './check-ci-report.mjs';
 import { ciMatrixSourceCommand } from './lib/ciGateGraph.mjs';
@@ -182,23 +183,18 @@ assert.deepEqual(spoolStats(['mod_massline_spool_m', 'mod_winch_hd', 'mod_massli
 }
 
 {
-  const strainEvents = [];
-  const attachment = { id: 'att_spool_6', defId: standard.id, state: 'active', lastTension: 10500000 };
-  const attachments = {
-    get(id) { return id === attachment.id ? attachment : null; },
-    breakPolicy(id) {
-      return id === attachment.id
-        ? attachmentModule.effectiveTetherBreak(standard, { data: { derived: { tetherSpoolMult: 6 } } })
-        : null;
-    },
-  };
-  tetherGameplay._emitStrain.call({
-    _active: { attachmentId: attachment.id },
-    _lastStrainT: -Infinity,
-    _lastStrainRatio: 0,
-    registry: { get() { return { kernel: { catalog: { attachments: new Map([[standard.id, standard]]) } } }; } },
-    bus: { emit(name, payload) { if (name === 'tether:strain') strainEvents.push(payload); } },
-  }, attachments, { simTime: 1, tick: 60 });
+  const state = createGameState(47);
+  const player = { id: 1, data: { derived: { tetherSpoolMult: 6 } } };
+  const policy = attachmentModule.effectiveTetherBreak(standard, player);
+  const solved = stepLineEnvelope({}, { tension: 10500000, ratedTension: policy.maxTension });
+  const attachment = { id: 'att_spool_6', defId: standard.id, state: 'active', loadRatio: solved.loadRatio };
+  const bus = createBus(), strainEvents = [];
+  bus.on('tether:strain', event => strainEvents.push(event));
+  const tow = { ...tetherGameplay, bus, _lastStrainT: -Infinity,
+    registry: { get: () => ({ kernel: { catalog: { attachments: new Map([[standard.id, standard]]) } } }) } };
+  tow._publishTow({ solvedTelemetry: () => ({ phase: 'loaded' }) }, state, player,
+    { id: 2 }, attachment, 1 / 60, null, 0);
+  assert.equal(state.player.tether.strain, 1 / 6);
   assert.equal(strainEvents.length, 1);
   assert.equal(strainEvents[0].ratio, 1 / 6,
     'strain telemetry uses the effective spool threshold rather than the immutable base');

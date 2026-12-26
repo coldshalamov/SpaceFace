@@ -193,7 +193,7 @@ export async function productionContinueFixture({
         assert.equal(write?.ok, true, `fixture campaign write: ${write?.reason}`);
         // The title's Continue card emits this same public event with its qualified slot.
         // The real main defer hook makes save.load choose its paced Continue path.
-        bus.emit('game:load', { slot: `${CAMPAIGN_ID}:quick` });
+        bus.emit('game:load', { slot: `${CAMPAIGN_ID}:quick`, savedAt: descriptor.savedAt, continued: true });
         await loadStarted.promise;
         return loadPromise;
       },

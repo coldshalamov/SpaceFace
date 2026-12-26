@@ -1,3 +1,4 @@
+import { reconcileEntityIndexSource } from '../src/core/entityIndex.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -337,7 +338,12 @@ test('explicit renderer rebind can reuse a retained current graph for a new cano
     const old = t.entity, root = t.boundary.userData.hull;
     old.alive = false;
     const next = {id: old.id, occupantGeneration: old.occupantGeneration + 1, ...ceresWorkfleetHardwareSpec('cradle', oldRecord())};
-    t.state.entities.set(next.id, next); t.reconcile();
+    // Replace the canonical list and indexes just as a restored world does.
+    t.state.entities.set(next.id, next);
+    t.state.entityList = t.state.entityList.map(e => e === old ? next : e);
+    reconcileEntityIndexSource(t.state.entityIndex, t.state.entityList, t.state);
+    t.reconcile();
+    assert.equal(readCeresCradleLayout(next, t.state), 'open-v1');
     t.boundary.userData.updateCeresCradleLayout(next, t.state);
     assert.equal(root.visible, false, 'ordinary callback cannot transfer an old owner');
     assert.equal(t.view._bindPresentationMesh(next, t.boundary), true);
