@@ -26,6 +26,7 @@ jobs:
           - { group: campaign, shard: 3/3 }
           - { group: visual, shard: 1/2 }
           - { group: visual, shard: 2/2 }
+          - { group: residency, shard: 1/1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,9 +34,14 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - if: matrix.group == 'visual'
+      - if: matrix.group != 'campaign'
         run: npx playwright install --with-deps chromium
-      - run: node scripts/check-ci-report.mjs --group=${{ matrix.group }} --shard=${{ matrix.shard }}
+      # The regular test shards cap a whole file at 180 s. This traversal has
+      # its own ten-minute deadline and must close its browser and save host.
+      - if: matrix.group == 'residency'
+        run: node --import ./scripts/test-kit/register.mjs --test --test-timeout=630000 test/asset-residency-traversal.browser.mjs
+      - if: matrix.group != 'residency'
+        run: node scripts/check-ci-report.mjs --group=${{ matrix.group }} --shard=${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
