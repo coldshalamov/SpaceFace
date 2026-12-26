@@ -2,6 +2,9 @@
 // working Forge between them. Build the cut hull against the actual wall faces.
 // In particular, never fit a complete derelict across the flying aisle.
 import * as THREE from 'three';
+import { emptyLightField, mountWreckLighting } from '../nocturne/wreckLightField.js';
+import { WRECK_LIGHT_LAYOUTS } from '../nocturne/wreckLightLayout.js';
+import { bindProjectorShadow, emptyComparisonMap, PROJECTOR_SHADOW_GLSL } from '../nocturne/projectorShadow.js';
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
 import { BOW_LENS_FALLOFF } from '../localLightShader.js';
 import { RIB_TENTHS, RIB_FACES } from './convoyRib.generated.js';
@@ -24,9 +27,7 @@ export function cathedralHull(piece) {
   return structure === 'cathedral' || structure === 'cathedral-wall';
 }
 
-// color.x is painted value, .y is lamp output (negative for the emergency
-// circuit), .z selects the roof cutaway. Shafts use the same program and
-// a second, additive draw. All dimensions are in the split hull's frame.
+// color.x is paint, y is lamp output, z controls the roof cutaway.
 function batch(uvScale = 1) {
   const xyz = [], color = [], uv = [], index = [];
   return {
@@ -50,8 +51,8 @@ function batch(uvScale = 1) {
   };
 }
 
-function buildHull(level) {
-  const steel = batch(.5), shafts = batch();
+export function buildHull(level) {
+  const steel = batch(.5);
   const hull = level.setpieces.find(p => p.toys[0]?.spaceStructure === 'cathedral');
   const plate = level.setpieces.find(p => p.toys[0]?.spaceStructure === 'cathedral-wall');
   const wall = hull.toys[0].levelBox;
@@ -88,23 +89,13 @@ function buildHull(level) {
     }
     for (const j of RIB_FACES) steel.index.push(start + j);
   }
-  // Fixed light geometry leans into the passage. Two crossing soft sheets
-  // put the scatter in space even when viewed across a broken bulkhead.
+  // Physical fixtures. Their beams are integrated against the opaque depth.
   function lamp(x, side) {
     const z = side * (opening - 50);
     block(x, 54, z, 32, 3.6, 11, SILL, 1.28, 0, 0, 0, 1);
     for (let i = -1; i <= 1; i += 2) {
       block(x + 12 * i, 61, z + side * 19, 1.6, 2, 49, STEEL, 1.4, -side * 0.32, 0, 0, 1);
       block(x, 52, z + i * 2.2, 27, 1.7, 1.15, GRATE, 1, 0, 0, 5.5, 1);
-    }
-    for (let axis = 0; axis < 2; ++axis) {
-      const b = shafts.offset;
-      for (const y of [0, 1]) for (const s of [-1, 1]) {
-        const width = s * (axis ? 22 + y * 46 : 9 + y * 47);
-        shafts.vertex(x + width * axis, 51 - y * 86, z + (1 - axis) * width - y * side * 29,
-          0.5 + s * 0.5, y, -1, 0, 1);
-      }
-      shafts.index.push(b,b+1,b+2, b+1,b+3,b+2, b,b+2,b+1, b+1,b+2,b+3);
     }
   }
   // Loose cabling between the paired stringers. Small sectional tubes are
@@ -187,15 +178,6 @@ function buildHull(level) {
       block(x + direction * 14, -28 - i * 5, edge * 111, 2.2, 1.2, 27, DUCT, 1.44);
     }
   }
-  // Cold vapour at the two openings. Single-sided sheets face inwards,
-  // attenuating the far rim in chase. Their ends fall away at the crossing.
-  for (const side of [NORTH, SOUTH]) {
-    const b = shafts.offset;
-    for (const y of [0, 1]) for (const s of [-1, 1]) {
-      shafts.vertex(side*(span+12), -32 + y*170, side*s*opening, 0.5+s*0.5, y, -2, 0, 1);
-    }
-    shafts.index.push(b,b+1,b+2, b+1,b+3,b+2);
-  }
   // A single stained drain. Other plates take a clean cut of the same
   // steel. A whole starboard bay is gone, showing the ice beneath it.
   const bay = span / 3;
@@ -262,152 +244,192 @@ function buildHull(level) {
   }
   hangBlackSun(steel, block, span, opening, DECK);
   box.dispose();
-  return { steel: steel.finish(), shafts: shafts.finish() };
+  return { steel: steel.finish() };
 }
 
-// Steel is in the cold return from the ice. The remaining working lamps
-// throw oblique pools across the walkway. A sick ballast dims smoothly,
-// and its light shaft, housing and reflection all lose power together.
-function bayMaterial(map, lamp, scatter) {
+// One opaque draw. Weathered steel borrows its surface gradient from the
+// actual paint. Reflected tubes retain their length at a grazing angle.
+function bayMaterial(map, lamp, field, depth) {
+  const layout = WRECK_LIGHT_LAYOUTS.infirmary;
   return new THREE.ShaderMaterial({
-    name: scatter ? 'SF_Cryo_LampDust' : 'SF_Cryo_Cathedral',
-    transparent: scatter, depthWrite: !scatter, toneMapped: false, fog: false,
+    name: 'SF_Cryo_Cathedral',
+    toneMapped: false, fog: false,
     uniforms: {
-      uBaySkin: { value: map },
-      uClock: { value: 0 },
+      uBaySkin: { value: map }, uClock: { value: 0 },
       uBowSource: { value: lamp?.position ?? new THREE.Vector3() },
-      uBowTarget: { value: lamp?.target?.position ?? new THREE.Vector3(1, 0, 0) },
+      uBowTarget: { value: lamp?.target?.position ?? new THREE.Vector3(1,0,0) },
       uBowGain: { value: 0 },
+      tShadow:{ value:map }, tShadowCompare:{ value:depth }, uShadowMatrix:{ value:new THREE.Matrix4() },
+      uShadowTexel:{ value:new THREE.Vector2(1,1) }, uShadowBias:{ value:0 },
+      uShadowEncoding:{ value:-1 }, uShadowReversed:{ value:0 },
+      uWreckLight: { value: field.texture }, uCircuit: { value: field.gain },
+      uInfirmaryHalf: { value: new THREE.Vector3(...layout.half) },
+      uInfirmaryCenter: { value: new THREE.Vector3(...layout.center) },
     },
     vertexShader: /* glsl */`
       attribute vec3 color;
-      varying vec4 vBay;
+      varying vec3 vBay, vEye, vFace;
       varying vec4 vSkin;
-      varying vec4 vEye;
-      varying vec3 vFace;
-      uniform float uClock;
       void main() {
-        float phase = sin(uClock * 0.72 + 1.1);
-        float fault = smoothstep(0.34, 0.99, phase);
-        float ballast = 1.0 - fault * fault * 0.87;
-        vBay = vec4(position, ballast);
-        vSkin = vec4(uv, color.x, color.y);
-        vEye = modelViewMatrix * vec4(position, 1.0);
+        vBay = position;
+        vSkin = vec4(uv,color.xy);
+        vec4 eye = modelViewMatrix * vec4(position,1.0);
+        vEye = eye.xyz;
         vFace = normalMatrix * normal;
-        gl_Position = projectionMatrix * vEye;
-        // Overhead sees a cross section through the cut stringers, while a
-        // pilot looking along the aisle sees the vaulted ribs over the ship.
-        if (color.z > 0.5 && abs(viewMatrix[1][2]) > 0.64) gl_Position = vec4(2.0, 0.0, 0.0, 1.0);
+        gl_Position = projectionMatrix * eye;
+        if (color.z > 0.5 && abs(viewMatrix[1][2]) > 0.64) gl_Position = vec4(2.,0.,0.,1.);
       }`,
     fragmentShader: /* glsl */`
+      #include <packing>
+      uniform sampler2D tShadow;
+      uniform highp sampler2DShadow tShadowCompare;
+      uniform mat4 uShadowMatrix;
+      uniform vec2 uShadowTexel;
+      uniform float uShadowBias, uShadowEncoding, uShadowReversed;
+      ${PROJECTOR_SHADOW_GLSL}
       uniform sampler2D uBaySkin;
+      uniform highp sampler3D uWreckLight;
+      uniform vec3 uInfirmaryCenter, uInfirmaryHalf;
+      uniform vec4 uCircuit;
       uniform float uClock, uBowGain;
       uniform vec3 uBowSource, uBowTarget;
-      varying vec4 vBay;
+      varying vec3 vBay, vEye, vFace;
       varying vec4 vSkin;
-      varying vec4 vEye;
-      varying vec3 vFace;
+
+      vec3 hammeredFace(vec3 n, float h) {
+        vec3 dx = dFdx(vEye), dy = dFdy(vEye);
+        vec3 across = cross(dy,n), along = cross(n,dx);
+        float area = dot(dx,across);
+        vec3 dh = across*dFdx(h) + along*dFdy(h);
+        return normalize(max(.00001,abs(area))*n - sign(area)*dh);
+      }
+      float tube(vec2 delta, float rough) {
+        vec2 d = max(abs(delta)-vec2(12.,1.4),vec2(0.));
+        d /= vec2(17.,9.)*rough;
+        return 1./(1.+dot(d,d));
+      }
       void main() {
-        vec3 p = vBay.xyz;
-        vec3 cold = vec3(0.5, 0.92, 1.0);
-        float distanceToEye = length(vEye.xyz);
-        float mist = (1.0 - smoothstep(0.25, 0.61, abs(viewMatrix[1][2])))
-          * smoothstep(75.0, 630.0, distanceToEye);
-        if (vSkin.z < -1.5) {
-          float vapor = smoothstep(0.0,0.13,vSkin.y) * (1.0 - smoothstep(0.19,0.71,vSkin.y));
-          float fade = smoothstep(32.0, 195.0, -vEye.z);
-          gl_FragColor = vec4(vec3(0.009,0.029,0.043), 0.82 * vapor * fade);
-        } else if (vSkin.z < 0.0) {
-          float t = vSkin.y;
-          float crossRay = abs(2.0 * vSkin.x - 1.0);
-          float streak = 0.72 + 0.28 * sin(25.0 * vSkin.x + t + 0.22 * uClock);
-          float edge = 1.0 - smoothstep(0.05, 1.0, crossRay);
-          float f = 1.0 - smoothstep(0.0, 1.0, t);
-          float live = p.x < -85.0 && p.z > 0.0 ? vBay.w : 1.0;
-          float glow = edge * f * live * streak * (1.0 - mist) * smoothstep(3.0, 28.0, distanceToEye);
-          gl_FragColor = vec4(cold * (0.26 + f * 0.97), 0.40 * glow);
-        } else {
-          vec3 texel = texture2D(uBaySkin, vSkin.xy).rgb;
-          vec3 face = normalize(vFace);
-          vec3 eye = -vEye.xyz / max(0.01, distanceToEye);
-          float up = dot(face, viewMatrix[1].xyz);
-          // The four hot zones are locked to the lamp housings. Smooth
-          // analytic falloff keeps the dark seam between successive bays.
-          vec2 lane = min(abs(p.xx - vec2(-130.0, -216.67)), abs(p.xx - vec2(216.67, 43.33)));
-          float ballast = mix(vBay.w, 1.0, smoothstep(-48.0, 74.0, p.x));
-          float live = p.z > 0.0 ? ballast : 1.0;
-          vec2 dx = lane / 63.0;
-          vec2 dz = (p.z + vec2(-1.0, 1.0) * (31.0 + (p.y + 32.0) * 0.35)) / 73.0;
-          vec2 falloff = 1.0 - smoothstep(0.05, 1.0, dx*dx + dz*dz);
-          float pool = dot(falloff, vec2(ballast, 1.0));
-          float stall = live * (1.0 - smoothstep(0.0, 62.0, p.z > 0.0 ? lane.x : lane.y))
-            * smoothstep(75.0, 115.0, abs(p.z));
-          float rim = 1.0 - clamp(dot(face, eye), 0.0, 1.0);
-          float raised = smoothstep(-23.0, 46.0, p.y);
-          float frost = max(0.0, dot(face, mat3(viewMatrix) * vec3(0.64,0.55,-0.53)));
-          vec3 light = vec3(0.14,0.28,0.37) * (0.47 + raised * 0.64 + frost * 1.4);
-          light += cold * (pool * (0.42 + max(0.0, up) * 3.9) + stall * (1.04 + frost));
-          light += vec3(1.54,0.43,0.072) * (1.0 - smoothstep(12.0, 113.0, length(p)));
-          float spores = 0.72 + 0.28 * sin(1.33*uClock + p.x*0.08);
-          float breach = 1.0 - smoothstep(12.0, 71.0, length(vec3(abs(p.x)-130.0, p.y+18.0, abs(p.z)-86.0)));
-          if (p.x*p.z > 0.0) light += vec3(0.33,0.26,1.51) * spores * breach;
-          float shine = 0.017 * rim * rim * (0.6 + frost + pool * 2.0);
-          // Light from the seized hoist. A working tube over the door
-          // catches the wet rust on just one tread instead of tinting the room.
-          float eyelight = 0.83 + 0.17 * sin(.86*uClock);
-          float lift = 1.0 - smoothstep(15.0, 92.0, length(p-vec3(19.,61.,0.)));
-          light += vec3(1.21,.084,.039) * lift * lift * eyelight;
-          vec3 hatch = (p - vec3(-174., 13., 109.)) / vec3(38., 53., 60.);
-          light += vec3(.81,.94,1.) * (1.0 - smoothstep(.1, 1., dot(hatch,hatch)));
-          if (uBowGain > 0.0 && abs(viewMatrix[1][2]) < 0.64) {
-            vec3 sfLensRay = (viewMatrix * vec4(uBowSource,1.0)).xyz - vEye.xyz;
-            vec3 sfLensAxis = normalize(mat3(viewMatrix) * (uBowSource - uBowTarget));
-            ${BOW_LENS_FALLOFF}
-            float reach = smoothstep(2.0,24.0,sfLensDepth) * (1.0 - smoothstep(46.0,${LOOK_HEADLIGHT.range.toFixed(1)},sfLensDepth));
-            float spot = sfLens * reach * max(0.0,dot(face,sfLensRay)/max(1.0,sfLensDepth)) * uBowGain;
-            light += vec3(3.0,4.3,4.8) * spot;
-            shine += 0.085 * spot * rim * rim;
-          }
-          vec3 paint = texel * light * vSkin.z + cold * shine * smoothstep(0.018,0.15,texel.g);
-          if (vSkin.w <= -8.0) {
-            paint += vec3(2.1, .058, .014) * eyelight * (-vSkin.w - 8.);
-          } else if (vSkin.w <= -6.0) {
-            vec3 violet = mix(vec3(0.042,0.42,1.0), vec3(0.45,0.051,0.98), 0.52 + 0.46*sin(p.x*0.29));
-            float tip = -vSkin.w - 6.0;
-            paint = vec3(0.002,0.009,0.021) + violet * spores * (tip*tip*tip*3.8 + rim*rim*0.32);
-          } else paint += vec3(1.0,0.26,0.035) * max(0.0,-vSkin.w) + cold * live * max(0.0,vSkin.w);
-          gl_FragColor = vec4(mix(paint, vec3(0.011,0.04,0.055), mist * 0.81), 1.0);
+        vec3 p = vBay;
+        vec3 texel = texture2D(uBaySkin,vSkin.xy).rgb;
+        float steel = dot(texel,vec3(.27,.59,.14));
+        float distanceToEye = length(vEye);
+        vec3 eye = -vEye / max(.01,distanceToEye);
+        vec3 n = normalize(vFace);
+        vec3 face = hammeredFace(n, sqrt(max(steel,.001))*.33);
+        vec3 worldFace = face*mat3(viewMatrix);
+        vec3 cold = vec3(.61,.88,1.02);
+        float rim = 1.-clamp(dot(face,eye),0.,1.);
+        float grazing = rim*rim*rim;
+        float patrol = uCircuit.y;
+        float live = p.x < -85. && p.z > 0. ? patrol : 1.;
+        float up = dot(n,viewMatrix[1].xyz);
+        // Sample a few centimetres beyond a half-voxel on the visible
+        // side. This keeps the dark back of a bulkhead from bleeding in.
+        vec3 atlasUv = (p - uInfirmaryCenter + 2.1*(n*mat3(viewMatrix))) / uInfirmaryHalf;
+        vec4 field = texture(uWreckLight,atlasUv*.5+.5);
+        vec3 irradiance = 8.*field.rgb*field.rgb*uCircuit.rgb;
+        float sky = mix(.25,field.a,uCircuit.a);
+        float daylight = max(0.,dot(worldFace,vec3(.586,.750,-.308)));
+        vec3 light = vec3(.041,.092,.13)*(.82+.38*up) +
+          sky*vec3(.40,.72,.91)*(.16 + daylight*1.95);
+        float lifted = .22+.78*clamp(worldFace.y*.84+.21,0.,1.);
+        vec3 tubes = vec3(.78,1.02,1.16)*irradiance.r+vec3(.47,.95,.79)*irradiance.g;
+        light += 2.95*tubes*lifted;
+        light += vec3(1.8,.157,.063)*irradiance.b*(.36+.64*lifted);
+        // Dim route lights survive a missing bake and keep the side
+        // galleries identifiable when a pilot has switched off the lamp.
+        float rail = 1.-smoothstep(0.,41.,length(vec2(abs(p.z)-110.,p.y-11.)));
+        light += cold*(.49*rail+.15*(1.-uCircuit.a));
+        float spores=.72+.28*sin(1.33*uClock+p.x*.08);
+        float breach=1.-smoothstep(12.,71.,length(vec3(abs(p.x)-130.,p.y+18.,abs(p.z)-86.)));
+        if(p.x*p.z>0.) light += vec3(.33,.26,1.51)*spores*breach;
+        float lift=1.-smoothstep(12.,88.,length(p-vec3(19.,61.,0.)));
+        light += vec3(1.22,.106,.023)*lift*lift*uCircuit.z;
+        vec3 hatch=(p-vec3(-174.,13.,109.))/vec3(38.,53.,60.);
+        light += vec3(.6,.8,.94)*(1.-smoothstep(.1,1.,dot(hatch,hatch)));
+        float warmth=1.-smoothstep(6.,87.,length(p));
+        light += vec3(1.05,.27,.034)*warmth;
+
+        vec3 specular=cold*(.021+.067*sky+.025*daylight)*rim*rim;
+        if(up>.62 && p.y<34.) {
+          vec3 specRay=reflect(-eye,face)*mat3(viewMatrix);
+          vec2 q=p.xz+specRay.xz*(51.-p.y)/max(.08,specRay.y);
+          float k=.64+1.5*(1.-smoothstep(.018,.42,steel));
+          float reflected = tube(q-vec2(-216.67,-60.),k)+patrol*tube(q-vec2(-130.,60.),k)
+            + tube(q-vec2(43.33,-60.),k)+tube(q-vec2(216.67,60.),k);
+          specular += cold*(.11+.45*grazing)*reflected*smoothstep(.05,.29,specRay.y);
         }
+        if(uBowGain>0. && abs(viewMatrix[1][2])<.64) {
+          vec3 sfLensRay=(viewMatrix*vec4(uBowSource,1.)).xyz-vEye;
+          vec3 sfLensAxis=normalize(mat3(viewMatrix)*(uBowSource-uBowTarget));
+          ${BOW_LENS_FALLOFF}
+          float reach=smoothstep(1.,17.,sfLensDepth)*(1.-smoothstep(70.,${LOOK_HEADLIGHT.range.toFixed(1)},sfLensDepth));
+          vec3 l=normalize(sfLensRay);
+          float falloff=reach * sfLens * uBowGain/(.53+.0025*sfLensDepth);
+          float contact=max(0.,dot(face,l));
+          if (falloff * contact > .002 && uShadowEncoding > -.5) {
+            vec3 hit = cameraPosition + (vEye+n*.27)*mat3(viewMatrix);
+            falloff *= mix(.045,1.,shadowVisibility(hit));
+          }
+          light+=vec3(1.8,2.29,2.55)*falloff*contact;
+          float halfN=max(0.,dot(face,normalize(eye+l)));
+          specular+=cold*(.12+.56*grazing)*falloff*contact*pow(halfN,26.);
+        }
+        vec3 paint=texel*light*vSkin.z+specular*smoothstep(.006,.12,steel);
+        if(vSkin.w<=-8.) {
+          paint+=vec3(2.1,.058,.014)*uCircuit.z*(-vSkin.w-8.);
+        } else if(vSkin.w<=-6.) {
+          vec3 violet=mix(vec3(.042,.42,1.),vec3(.45,.051,.98),.52+.46*sin(p.x*.29));
+          float tip=-vSkin.w-6.;
+          paint=vec3(.002,.009,.021)+violet*spores*(tip*tip*tip*3.8+rim*rim*.32);
+        } else paint+=vec3(1.,.26,.035)*max(0.,-vSkin.w)+cold*live*max(0.,vSkin.w);
+        gl_FragColor=vec4(paint,1.);
         #include <colorspace_fragment>
       }`,
   });
 }
 
-export function mountCryoCathedral(ctx, level, lamp) {
-  const neutral = ctx.own(new THREE.DataTexture(new Uint8Array([24, 30, 34, 255]), 1, 1));
+export function mountCryoCathedral(ctx, level, nocturne) {
+  const lamp = nocturne?.playerHeadlight;
+  const neutral = ctx.own(new THREE.DataTexture(new Uint8Array([24,30,34,255]),1,1));
   neutral.needsUpdate = true;
-  const { steel, shafts } = buildHull(level);
-  const metal = ctx.own(bayMaterial(neutral, lamp, false));
-  const dust = ctx.own(bayMaterial(neutral, lamp, true));
+  const { steel } = buildHull(level);
   const island = level.islands.cathedral;
-  for (const [geometry, material] of [[steel, metal], [shafts, dust]]) {
-    const mesh = new THREE.Mesh(ctx.own(geometry), material);
-    mesh.name = material.name;
-    mesh.position.set(island.x, 0, island.z);
-    ctx.root.add(mesh);
-  }
-  ctx.addFrame((dt, tick) => {
-    if (!tick.flashReduce && !tick.motionReduce) metal.uniforms.uClock.value += dt;
-    dust.uniforms.uClock.value = metal.uniforms.uClock.value;
-    metal.uniforms.uBowGain.value = (lamp?.intensity || 0) / LOOK_HEADLIGHT.intensity;
+  const field = ctx.own(mountWreckLighting(nocturne?.content,'infirmary',ctx.root,island));
+  const depth = ctx.own(emptyComparisonMap());
+  const metal = ctx.own(bayMaterial(neutral,lamp,field,depth));
+  const mesh = new THREE.Mesh(ctx.own(steel),metal);
+  // Bind after the shadow pass, including the first frame and after a
+  // resolution change. A switched-off light cannot retain a stale map.
+  mesh.receiveShadow = true;
+  mesh.onBeforeRender = () => {
+    const u = metal.uniforms;
+    u.uBowGain.value=(lamp?.intensity || 0) / LOOK_HEADLIGHT.intensity;
+    if (lamp?.castShadow && lamp.shadow.intensity > 0 && lamp.shadow.map?.texture && u.uBowGain.value>0) {
+      bindProjectorShadow(u,lamp,neutral,depth);
+    } else {
+      u.uShadowEncoding.value=-1;
+      u.tShadow.value=neutral;
+      u.tShadowCompare.value=depth;
+    }
+  };
+  mesh.name = metal.name;
+  mesh.position.set(island.x,0,island.z);
+  ctx.root.add(mesh);
+  ctx.addFrame((dt,tick)=>{
+    if (!tick.flashReduce && !tick.motionReduce) metal.uniforms.uClock.value+=dt;
+    metal.uniforms.uBowGain.value=(lamp?.intensity || 0) / LOOK_HEADLIGHT.intensity;
+    if (!nocturne?.content) field.present(dt,null,tick.flashReduce || tick.motionReduce,false);
+    mesh.castShadow = !!(lamp?.castShadow && lamp.shadow.intensity>0 && lamp.intensity>0);
   });
-  return ctx.loadSurface(SKIN, 4).then(map => {
-    if (map) dust.uniforms.uBaySkin.value = metal.uniforms.uBaySkin.value = map;
-  });
+  return Promise.all([field.ready,ctx.loadSurface(SKIN,4).then(map=>{
+    if(map) metal.uniforms.uBaySkin.value=map;
+  })]);
 }
 
 export function addCryoCathedralPrecompile(add) {
   const box = new THREE.BoxGeometry();
-  box.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(72), 3));
-  add('SF_Precompile_CryoCathedral', box, bayMaterial(new THREE.DataTexture(), null, false));
+  box.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(72),3));
+  const field={ texture:emptyLightField(), gain:new THREE.Vector4(1,1,1,0) };
+  add('SF_Precompile_CryoCathedral',box,bayMaterial(new THREE.DataTexture(),null,field,emptyComparisonMap()));
 }

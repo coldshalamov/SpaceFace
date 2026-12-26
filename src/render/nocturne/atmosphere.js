@@ -5,6 +5,10 @@
 import * as THREE from 'three';
 import { extendProjectedBox, FullscreenPass } from '../post/fullscreenPass.js';
 import { finite, clampNumber } from '../../core/math.js';
+import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
+import { REFLECTOR_PROFILE } from '../localLightShader.js';
+import { bindProjectorShadow, emptyComparisonMap, PROJECTOR_SHADOW_GLSL } from './projectorShadow.js';
+import { emptyLightField } from './wreckLightField.js';
 
 export const NOCTURNE_MEDIA_CAP = 4;
 export const NOCTURNE_SCATTER_LIGHT_CAP = 6;
@@ -142,6 +146,8 @@ const FRAGMENT = /* glsl */`
   uniform sampler2D tHistoryDepth;
   uniform sampler2D tShadow;
   uniform sampler2DShadow tShadowCompare;
+  uniform highp sampler3D tWreck;
+  uniform vec4 uWreck;
   uniform mat4 uInverseViewProjection;
   uniform mat4 uView;
   uniform mat4 uPreviousViewProjection;
@@ -177,31 +183,19 @@ const FRAGMENT = /* glsl */`
   vec2 mediumInterval(vec3 ro, vec3 rd, int i) {
     vec3 o = (ro - uMediumCenter[i].xyz) / uMediumRadii[i].xyz;
     vec3 d = rd / uMediumRadii[i].xyz;
+    if (float(i) == uWreck.w) {
+      vec3 inv = mix(vec3(-1.0),vec3(1.0),step(vec3(0.0),d)) / max(abs(d),vec3(1.e-9));
+      vec3 a = (-1.0 - o)*inv, b = (1.0 - o)*inv;
+      vec3 nearT = min(a,b), farT = max(a,b);
+      return vec2(max(0.0,max(nearT.x,max(nearT.y,nearT.z))), min(farT.x,min(farT.y,farT.z)));
+    }
     float a = dot(d, d), b = dot(o, d), c = dot(o, o) - 1.0;
     float discriminant = b * b - a * c;
     if (discriminant <= 0.0) return vec2(1e20, -1e20);
     float root = sqrt(discriminant);
     return vec2(max(0.0, (-b - root) / a), (-b + root) / a);
   }
-  float shadowVisibility(vec3 p) {
-    vec4 q = uShadowMatrix * vec4(p, 1.0);
-    vec3 s = q.xyz / max(q.w, 0.000001);
-    if (q.w <= 0.0 || s.z < 0.0 || s.z > 1.0 || any(lessThan(s.xy, vec2(0.0)))
-      || any(greaterThan(s.xy, vec2(1.0)))) return 1.0;
-    float compare = s.z + uShadowBias;
-    float lit = 0.0;
-    for (int k = 0; k < 4; k++) {
-      vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2)) - 0.5;
-      vec2 uv = s.xy + o * uShadowTexel;
-      if (uShadowEncoding > 1.5) lit += textureLod(tShadowCompare, vec3(uv, compare), 0.0);
-      else {
-        vec4 texel = textureLod(tShadow, uv, 0.0);
-        float depth = uShadowEncoding > 0.5 ? texel.r : unpackRGBAToDepth(texel);
-        lit += mix(step(compare, depth), step(depth, compare), uShadowReversed);
-      }
-    }
-    return lit * 0.25;
-  }
+  ${PROJECTOR_SHADOW_GLSL}
   float phaseHG(float cosine, float g) {
     float d = max(0.04, 1.0 + g * g - 2.0 * g * cosine);
     return (1.0 - g * g) * (1.0 / 12.5663706144) * inversesqrt(d) / d;
@@ -229,6 +223,13 @@ const FRAGMENT = /* glsl */`
         float angle = dot(-L, uLightDirection[j].xyz);
         spot = smoothstep(cone, max(cone + 0.00001, uLightShape[j].z), angle);
         if (spot == 0.0) return vec3(0.0);
+        if (j == 0 && range == ${LOOK_HEADLIGHT.range.toFixed(1)}) {
+          vec3 axis = -uLightDirection[j].xyz;
+          vec3 across = vec3(axis.z, 0.0, -axis.x);
+          vec2 sfOptic = vec2(dot(L, across), -dot(L,cross(axis, across))) / max(.1,angle);
+          ${REFLECTOR_PROFILE}
+          spot *= (0.065 + 0.98 * sfLens) * smoothstep(2.0,42.0,sqrt(d2));
+        }
       }
       // Preserve the 12 WU lamp core and order of the attenuation factors.
       float core = max(d2, 144.0);
@@ -267,6 +268,37 @@ const FRAGMENT = /* glsl */`
     ).join('\n    ')}
     return light;
   }
+  // Integrate a narrow shaft separately from the costly live-light walk.
+  // The spacing follows the actual length *inside* the wreck, even when a
+  // different, much farther medium shares the view. The midpoint samples
+  // are stationary, so a new headlight does not reveal the jitter lattice.
+  vec3 integratedDeadlights(vec3 ro,vec3 rd,float limit,int slot) {
+    vec2 seg = mediumInterval(ro,rd,slot);
+    float extent = min(limit,seg.y)-seg.x;
+    if (extent <= 0.0) return vec3(0.);
+    vec3 halfSize = uMediumRadii[slot].xyz;
+    vec3 stepUV = rd * (.5 / halfSize);
+    vec3 origin = (ro - uMediumCenter[slot].xyz) * (.5 / halfSize) + .5;
+    int steps = int(min(72.,ceil(extent * .135)));
+    float spacing = extent/float(steps);
+    vec3 first = origin + stepUV * (seg.x + .5*spacing);
+    vec3 advance = stepUV*spacing;
+    float absorption = spacing*uMediumCenter[slot].w;
+    float transmission = 1.;
+    vec3 luminance = vec3(0.);
+    for(int i=0; i<72; ++i) {
+      if(i >= steps) break;
+      vec3 uvw = first + float(i)*advance;
+      vec4 sampleLight = textureLod(tWreck,uvw,0.);
+      // Scale by local particle density. Open, sunlit gaps are clearer
+      // than a service cavity. The broken roof casts onto the dust too.
+      float scatter = transmission*(.95-.33*sampleLight.a);
+      luminance += sampleLight.rgb*sampleLight.rgb*scatter;
+      transmission *= (1.-absorption);
+    }
+    vec3 e = luminance*absorption*uWreck.rgb;
+    return vec3(.62,.91,1.)*e.x*8.4 + vec3(.48,.9,.78)*e.y*8.8 + vec3(1.,.087,.019)*e.z*4.6;
+  }
   void main() {
     float depth = texture(tDepth, vUv * uDepthScale).r;
     vec3 surface = reconstruct(vUv, depth);
@@ -301,6 +333,14 @@ const FRAGMENT = /* glsl */`
     vec3 scattering = vec3(0.0);
     float transmittance = 1.0, weightedDistance = 0.0, totalWeight = 0.0;
     bool oneMedium = uMediumCount == 1;
+    bool inWreck = uWreck.w >= 0.0;
+    if (inWreck) {
+      scattering = integratedDeadlights(ro,rd,surfaceDistance,int(uWreck.w));
+      if (oneMedium) {
+        // The fixed lamps are baked. The bow projector moves.
+        lights = uLightPosition[0].w == 1. ? (lights & 1) : 0;
+      }
+    }
     for (int s = 0; s < ${MAX_STEPS}; s++) {
       if (s >= uSteps || transmittance < 0.008) break;
       float distance = enter + (float(s) + jitter) * stepSize;
@@ -311,12 +351,18 @@ const FRAGMENT = /* glsl */`
       }
       float extinction = 0.0;
       vec4 pigment = vec4(0.0);
+      float localExtinction = 0.;
       for (int i = 0; i < ${NOCTURNE_MEDIA_CAP}; i++) {
         if (i >= uMediumCount) break;
         vec3 normalized = (p - uMediumCenter[i].xyz) / uMediumRadii[i].xyz;
         float r2 = dot(normalized, normalized);
         float envelope = 1.0 - smoothstep(0.64, 1.0, r2);
         float noise = mix(1.0, dust, uMediumRadii[i].w);
+        if (float(i) == uWreck.w) {
+          vec3 rim = abs(normalized);
+          envelope = 1.0 - smoothstep(.80,1.0,max(rim.x,max(rim.y,rim.z)));
+          localExtinction = uMediumCenter[i].w * envelope * noise;
+        }
         float density = uMediumCenter[i].w * envelope * noise;
         extinction += density;
         if (!oneMedium && lights != 0) pigment += uMediumAlbedo[i] * density;
@@ -327,7 +373,8 @@ const FRAGMENT = /* glsl */`
       // Empty light sets still absorb and accumulate depth for reprojection.
       if (lights != 0) {
         vec4 medium = oneMedium ? uMediumAlbedo[0] : pigment / extinction;
-        scattering += illumination(lights, p, rd, medium.a) * medium.rgb * weight;
+        scattering += illumination(lights, p, rd, medium.a) * medium.rgb * weight
+          * (1. - (oneMedium ? .37 : .84)*localExtinction/extinction);
       }
       weightedDistance += distance * weight;
       totalWeight += weight;
@@ -393,18 +440,16 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
   let shadowedLightId = null, previousDepthTexture = null;
   const targets = [];
   const emptyTexture = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
+  const emptyField = emptyLightField();
   emptyTexture.needsUpdate = true;
   // A sampler2DShadow must always bind a comparison depth texture, even when its branch is idle.
   // The native vendored renderer uses these; older Three releases used packed RGBA depth.
-  const emptyShadowTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-  emptyShadowTexture.compareFunction = THREE.LessEqualCompare;
-  emptyShadowTexture.minFilter = THREE.NearestFilter;
-  emptyShadowTexture.magFilter = THREE.NearestFilter;
-  emptyShadowTexture.needsUpdate = true;
+  const emptyShadowTexture = emptyComparisonMap();
   const uniforms = {
     tDepth: { value: emptyTexture }, tHistory: { value: emptyTexture },
     tHistoryDepth: { value: emptyTexture }, tShadow: { value: emptyTexture },
     tShadowCompare: { value: emptyShadowTexture },
+    tWreck: { value: emptyField }, uWreck: { value: new THREE.Vector4(0, 0, 0, -1) },
     uInverseViewProjection: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() },
     uPreviousViewProjection: { value: new THREE.Matrix4() }, uPreviousView: { value: new THREE.Matrix4() },
     uShadowMatrix: { value: new THREE.Matrix4() }, uDepthScale: { value: new THREE.Vector2(1, 1) },
@@ -487,6 +532,8 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
 
   function syncMedia() {
     let count = 0;
+    uniforms.uWreck.value.w = -1;
+    uniforms.tWreck.value = emptyField;
     snapshotCursor = 0;
     sourcesChanged = false;
     if (media) for (let i = 0; i < media.length && count < NOCTURNE_MEDIA_CAP; i++) {
@@ -496,6 +543,10 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       const rx = component(m.radii, 'x', 0), ry = component(m.radii, 'y', 1), rz = component(m.radii, 'z', 2);
       if (!(density > 0 && rx > 0 && ry > 0 && rz > 0)) continue;
       const c = uniforms.uMediumCenter.value[count], r = uniforms.uMediumRadii.value[count], a = uniforms.uMediumAlbedo.value[count];
+      if (m.texture?.isData3DTexture && m.gain?.w > 0) {
+        uniforms.tWreck.value = m.texture;
+        uniforms.uWreck.value.set(m.gain.x, m.gain.y, m.gain.z, count);
+      }
       c.set(saveValue(component(m.center, 'x', 0), 0.01), saveValue(component(m.center, 'y', 1), 0.01),
         saveValue(component(m.center, 'z', 2), 0.01), saveValue(density));
       r.set(saveValue(rx), saveValue(ry), saveValue(rz), saveValue(clampNumber(finite(m.noise), 0, 1)));
@@ -520,8 +571,13 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     let pinned = -1;
     if (lights) for (let i = 0; i < lights.length; i++) {
       const light = lights[i];
-      if (light?.isSpotLight && light.visible !== false && light.intensity > 0 && light.castShadow && light.shadow?.map?.texture && light.shadow.matrix) { pinned = i; break; }
+      if (light?.isSpotLight && light.visible !== false && light.intensity > 0 && light.castShadow && light.shadow?.intensity !== 0 && light.shadow?.map?.texture && light.shadow.matrix) { pinned = i; break; }
     }
+    const mapIndex = pinned;
+    // A fixed, unshadowed bow light still illuminates the local dust on
+    // integrated GPUs. Pin it ahead of the much brighter baked fixtures.
+    if (pinned<0 && uniforms.uWreck.value.w>=0 && lights?.[0]?.isSpotLight &&
+        lights[0].visible !== false && lights[0].intensity>0) pinned=0;
     const firstVacancy = pinned < 0 ? 0 : 1;
     if (pinned >= 0) { selectedIndices[0] = pinned; selectedScores[0] = Infinity; }
     if (lights) for (let i = 0; i < lights.length; i++) {
@@ -565,17 +621,9 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       d.set(saveValue(direction.x, 0.002), saveValue(direction.y, 0.002), saveValue(direction.z, 0.002), saveValue(Math.cos(angle)));
       shape.set(saveValue(Math.max(0, finite(light.distance))), saveValue(Math.max(0, finite(light.decay, 2))),
         saveValue(Math.cos(angle * (1 - penumbra))), saveValue(light.id));
-      if (selected === pinned) {
+      if (selected === mapIndex) {
         uniforms.uShadowLight.value = count;
-        const nativeDepth = light.shadow.map.depthTexture;
-        const comparison = nativeDepth && nativeDepth.compareFunction != null;
-        uniforms.tShadow.value = comparison ? emptyTexture : nativeDepth || light.shadow.map.texture;
-        uniforms.tShadowCompare.value = comparison ? nativeDepth : emptyShadowTexture;
-        uniforms.uShadowEncoding.value = comparison ? 2 : nativeDepth ? 1 : 0;
-        uniforms.uShadowReversed.value = nativeDepth?.compareFunction === THREE.GreaterEqualCompare ? 1 : 0;
-        uniforms.uShadowMatrix.value.copy(light.shadow.matrix);
-        uniforms.uShadowTexel.value.set(1 / light.shadow.map.width, 1 / light.shadow.map.height);
-        uniforms.uShadowBias.value = finite(light.shadow.bias);
+        bindProjectorShadow(uniforms, light, emptyTexture, emptyShadowTexture);
         shadowedLightId = light.id;
       }
       count++;
@@ -651,6 +699,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
       uniforms.tHistoryDepth.value = emptyTexture;
       uniforms.tShadow.value = emptyTexture;
       uniforms.tShadowCompare.value = emptyShadowTexture;
+      uniforms.tWreck.value = emptyField;
     }
   }
 
@@ -743,7 +792,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     disposed = true; active = false; historyValid = false;
     if (disposeGpu) for (const target of targets) target.dispose();
     targets.length = 0;
-    if (disposeGpu) { material.dispose(); pass.dispose(); emptyTexture.dispose(); emptyShadowTexture.dispose(); }
+    if (disposeGpu) { material.dispose(); pass.dispose(); emptyTexture.dispose(); emptyShadowTexture.dispose(); emptyField.dispose(); }
     media = null; lights = null; previousDepthTexture = null;
     output = emptyTexture; outputDepth = emptyTexture;
     uniforms.tDepth.value = null; uniforms.tHistory.value = null; uniforms.tHistoryDepth.value = null;
@@ -758,7 +807,7 @@ export function createNocturneAtmosphere(renderer, width, height, options = {}) 
     setLights(value) { lights = Array.isArray(value) ? value : null; },
     setEnabled(value) { const next = value !== false; if (next !== enabled) { enabled = next; active = false; invalidateHistory('enabled-change'); } },
     openingProgramMaterials() { return supported && !disposed ? [material] : []; },
-    contextLossResources() { return [...targets, pass.mesh.geometry, material, emptyTexture, emptyShadowTexture]; },
+    contextLossResources() { return [...targets, pass.mesh.geometry, material, emptyTexture, emptyShadowTexture, emptyField]; },
     get texture() { return output; },
     get depthTexture() { return outputDepth; },
     get active() { return active; },

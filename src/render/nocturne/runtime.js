@@ -1,6 +1,7 @@
 // One owner for source admission, fixed direct lights, local indirect fields, atmosphere and
 // constrained exposure. Game entities and their data are read-only inputs to this adapter.
 import { Color, SpotLight, Vector2, Vector3 } from 'three';
+import { NocturneShadowBudget } from './shadows.js';
 import { NocturneRegistry } from './registry.js';
 import { DynamicLightPool } from '../dynamicLightPool.js';
 import { NocturneContent } from './content.js';
@@ -45,8 +46,13 @@ export class NocturneRuntime {
     this.playerHeadlight.name = 'SF_PlayerHeadlight';
     this.playerHeadlight.visible = true;
     this.playerHeadlight.castShadow = true;
-    this.playerHeadlight.shadow.mapSize.setScalar(budget.shadowResolution);
-    this.playerHeadlight.shadow.autoUpdate = false;
+    // The light pool contains points. Its depth scheduler never sees
+    // this separately mounted spot. Give the projector one paced map.
+    this._projectorOptions = { enabled:false, casterEpoch:0 };
+    this._projector = { kind:'spot', light:this.playerHeadlight, source:null };
+    this._projectorBudget = new NocturneShadowBudget([this._projector], {
+      renderer, resolution:budget.shadowResolution, movingHz:budget.shadowHz,
+    });
     this.playerHeadlight.shadow.needsUpdate = false;
     this.playerHeadlight.shadow.intensity = 0;
     scene.add(this.playerHeadlight, this.playerHeadlight.target);
@@ -128,6 +134,7 @@ export class NocturneRuntime {
     this._directorOptions.shadowEnabled = active && video.nocturneShadows !== false;
     this.shadowsEnabled = this._directorOptions.shadowEnabled;
     this.director.invalidate();
+    this._projectorBudget.invalidate();
     this.atmosphere?.setEnabled(active && video.nocturneAtmosphere !== false && video.postFx !== false);
     this.atmosphere?.invalidateHistory('lighting-toggle');
     if (!active) this.content.probes.clear();
@@ -142,6 +149,7 @@ export class NocturneRuntime {
       // Keep the map allocation stable mid-flight; changing a preset adjusts cadence and the
       // volume resolution. A new renderer generation chooses the shadow texture resolution.
       this.director.shadowBudget.setMovingHz(NOCTURNE_QUALITY[quality].shadowHz);
+      this._projectorBudget.setMovingHz(NOCTURNE_QUALITY[quality].shadowHz);
       this.atmosphere?.setQuality(quality);
     }
     const enabled = this.enabled && video.nocturne !== false;
@@ -161,7 +169,8 @@ export class NocturneRuntime {
       membrane.toLocal(this._originGlobal, this._originScratch);
       if (Number.isFinite(this._lastOrigin.x)
         && (this._lastOrigin.x !== this._originScratch.x || this._lastOrigin.z !== this._originScratch.z)) {
-        this.director.invalidate(); this.atmosphere?.invalidateHistory('floating-origin');
+        this.director.invalidate(); this._projectorBudget.invalidate();
+        this.atmosphere?.invalidateHistory('floating-origin');
       }
       this._lastOrigin.x = this._originScratch.x; this._lastOrigin.z = this._originScratch.z;
     }
@@ -216,7 +225,10 @@ export class NocturneRuntime {
     light.intensity = lit || this._headlightLevel > 0
       ? Math.max(0, source?.intensity || 0) * Math.max(0, source?.gain || 0) * eased : 0;
     light.shadow.intensity = this.shadowsEnabled === true ? 1 : 0;
-    if (this.shadowsEnabled === true && light.intensity > 0) light.shadow.needsUpdate = true;
+    this._projector.source = source;
+    this._projectorOptions.enabled = this.shadowsEnabled === true;
+    this._projectorOptions.casterEpoch = this.content.casterEpoch;
+    this._projectorBudget.update(step, this._projectorOptions);
   }
 
   /** A faint warm volume ahead of the bow so the player lamp reads as light in space, not only a patch. */
@@ -248,16 +260,23 @@ export class NocturneRuntime {
     // slot points cast no shadow.
     if (this.shadowConfigured && this.renderer?.shadowMap) {
       this.renderer.shadowMap.enabled = true;
-      if (this.director.shadowBudget.requested) this.renderer.shadowMap.needsUpdate = true;
+      // The solar scheduler may just have cleared the renderer-wide
+      // flag. Both the global and per-light flags must reach the draw.
+      if (this.director.shadowBudget.requested
+          || (this.shadowsEnabled && this.playerHeadlight.shadow.needsUpdate)) {
+        this.renderer.shadowMap.needsUpdate = true;
+      }
     }
   }
 
   getDiagnostics() {
+    this._diagnostics.projectorUpdates = this._projectorBudget.updates;
     this._diagnostics.atmosphere = this.atmosphere?.getDiagnostics() || null;
     return this._diagnostics;
   }
   clear() {
     this.headlights.clear(); this.content.clear(); this.director.clear();
+    this._projectorBudget.invalidate();
     for (const proxy of this._proxies.values()) proxy.intensity = 0;
     this.atmosphere?.invalidateHistory('world-boundary');
     this._lastOrigin.x = NaN;
@@ -271,6 +290,8 @@ export class NocturneRuntime {
     this.atmosphere?.dispose({ disposeGpu });
     this.atmosphere = null;
     this.content.dispose({ disposeGpu }); this.headlights.dispose();
+    this._projectorBudget.dispose({ disposeGpu });
+    this._projector = null;
     if (this.playerHeadlight) {
       this.playerHeadlight.removeFromParent();
       this.playerHeadlight.target.removeFromParent();

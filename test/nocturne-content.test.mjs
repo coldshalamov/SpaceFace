@@ -5,6 +5,10 @@ import { NocturneHeadlightSources } from '../src/render/nocturne/headlightSource
 import { NocturneRegistry } from '../src/render/nocturne/registry.js';
 import { NocturneContent, resolveNocturneArchetype, validateNocturneLightMetadata, validateNocturneMediumMetadata } from '../src/render/nocturne/content.js';
 import { NocturneProbes, installNocturneProbeShader, sampleNocturneDiffuseProbe } from '../src/render/nocturne/probes.js';
+import { readFile } from 'node:fs/promises';
+import { evaluateShadeRegions } from '../src/render/nocturne/shadeRegions.js';
+import { WRECK_LIGHT_LAYOUTS } from '../src/render/nocturne/wreckLightLayout.js';
+import { decodeWreckLighting, mountWreckLighting } from '../src/render/nocturne/wreckLightField.js';
 import { NOCTURNE_COMPOSITIONS } from '../src/data/nocturneLighting.js';
 
 const membrane = { toLocal(position, out) { out.x = position.x - 1000; out.z = position.z - 2000; return out; } };
@@ -481,4 +485,85 @@ test('a dock station without authored sockets still hangs its approach floodligh
   assert.ok(Math.hypot(out.x, out.z) > 20, `mast ${Math.hypot(out.x, out.z)} WU from the centre`);
   assert.ok(lamp.target.distanceTo(lamp.position) > 20);
   r.content.dispose();
+});
+
+test('Vigil loses daylight in the surviving compartments, changes power on repair and follows a rebase', () => {
+  const r = rig();
+  const entity = station();
+  const statuses = { emergency_relay_clock:'damaged' };
+  entity.type='fx';
+  entity.data = {
+    worldSiteId:'world_site_wreck_cathedral', placeId:'place_landmark_wreck_cathedral',
+    worldSitePresentation:{ componentStatuses:statuses },
+  };
+  const root = r.add(entity, ['hull']);
+  const lit = id => r.registry.get('nocturne:entity:2:'+id)?.enabled;
+  const gain = x => evaluateShadeRegions({x,y:0,z:-37}).gain;
+  try {
+    r.update();
+    assert.ok(!r.content.wreck, 'a streaming placeholder cannot shadow the ship');
+    root.children[0].userData.worldSitePresentationController = {};
+    r.update();
+    assert.equal(lit('evacuation'),true);
+    assert.equal(lit('relay'),false);
+    assert.equal(gain(40-155),1);
+    assert.equal(gain(40+142),1);
+    assert.equal(gain(40-12),0);
+    const { center } = r.content.wreck.volume;
+    assert.deepEqual(center.toArray(),[40,8,-36]);
+    statuses.emergency_relay_clock='synchronized';
+    root.position.x=650;
+    r.update();
+    assert.equal(lit('evacuation'),false);
+    assert.equal(lit('relay'),true);
+    assert.equal(r.content.wreck.gain.z,.06);
+    assert.equal(center.x,650);
+    assert.equal(gain(40-155),0);
+    assert.equal(gain(650-155),1);
+  } finally {
+    r.content.dispose();
+  }
+  assert.equal(gain(650-155),0);
+  assert.equal(r.content.wreck,null);
+});
+
+test('both wrecks ship a bounded volume with independent sources and solid occlusion', async () => {
+  for (const spec of Object.values(WRECK_LIGHT_LAYOUTS)) {
+    const data = await decodeWreckLighting(await readFile(new URL('..'+spec.path,import.meta.url)),spec);
+    const on=[0,0,0,0];
+    let dark=0;
+    for (let i=0;i<data.length;i+=4) {
+      for (let c=0;c<4;c++) if(data[i+c]>32) on[c]++;
+      if (data[i+3]<9) dark++;
+    }
+    assert.ok(on.every(n=>n>500),spec.path+' has active white, sickbay, distress and skylight channels');
+    assert.ok(dark>5000,'closed steel blocks the sky');
+    assert.ok(data.length<3.2e6);
+  }
+});
+
+test('Cryo tubes and visiting ships track the current origin, including the frame of a jump', () => {
+  const r = rig();
+  const root = new Group();
+  r.scene.add(root);
+  const field = mountWreckLighting(r.content,'infirmary',root,{x:100,z:-100});
+  const light = r.registry.get('cryo:tube:1');
+  try {
+    r.update();
+    assert.ok(light.enabled);
+    assert.deepEqual(light.position.toArray(),[-30,50,-40]);
+    assert.equal(evaluateShadeRegions({x:100,y:0,z:-100}).gain,1);
+    root.position.set(155,0,200);
+    r.update();
+    assert.deepEqual(light.position.toArray(),[125,50,160]);
+    assert.ok(light.intensity > 0 && light.intensity < 6140*.86);
+    root.removeFromParent();
+    r.update();
+    assert.equal(light.enabled,false);
+    assert.equal(evaluateShadeRegions({x:255,y:0,z:100}).gain,0);
+  } finally {
+    field.dispose();
+    r.content.dispose();
+  }
+  assert.equal(r.registry.get('cryo:tube:1')==null,true);
 });

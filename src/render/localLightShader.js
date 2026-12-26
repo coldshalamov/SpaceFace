@@ -70,18 +70,30 @@ export const DIRECT_LIGHT_CALL = 'RE_Direct( directLight, geometryPosition, geom
 
 const source = ShaderChunk.lights_fragment_begin;
 
-// One real, shadowed spot, two offset reflectors. Project a pair of overlapping
-// oval beams onto the receiving surface in view space. The two hot spots open
-// up with distance. No geometry between the lamp and a surface in vacuum.
-// The permanently mounted pilot lamp sorts first among the flight spots.
+// Staggered reflectors behind a dipped rectangular shutter. The broad
+// low beam reads the deck. The two high beams have a tighter vertical
+// spread, a little separation and the seam of the reflector. Use the
+// same angular response for material light and in-scattered dust.
+export const REFLECTOR_PROFILE = /* glsl */`
+  vec2 sfWing = vec2(abs(sfOptic.x) - 0.143, sfOptic.y + 0.012);
+  sfWing.y += sfWing.x * 0.095;
+  vec2 sfTight = sfWing * vec2(7.12, 6.23);
+  float sfLensR2 = dot(sfTight, sfTight);
+  float sfProjector = 1.0 / (1.0 + sfLensR2 * (1.66 + 0.51 * sfLensR2));
+  vec2 sfFlood = (sfOptic + vec2(0.0, 0.113)) * vec2(2.53, 3.68);
+  float sfLobe = 1.0 - smoothstep(0.08, 1.13, dot(sfFlood,sfFlood));
+  float sfShutter = 1.0 - smoothstep(0.049, 0.104, sfWing.y + 0.21 * max(0.0, sfWing.x));
+  float sfSeam = smoothstep(0.008, 0.034, abs(sfWing.y + 0.069 - sfWing.x*0.11));
+  float sfLens = sfProjector * (0.22 + 1.42 * sfShutter) * (0.77 + 0.23 * sfSeam)
+    + sfLobe * (0.24 + 0.14 * sfShutter);
+`;
+
 export const BOW_LENS_FALLOFF = /* glsl */`
   float sfLensDepth = dot(sfLensRay, sfLensAxis);
   vec3 sfLensAcross = cross(viewMatrix[1].xyz, sfLensAxis);
-  vec2 sfLensUv = vec2(abs(dot(sfLensRay, sfLensAcross)),
-    dot(sfLensRay, cross(sfLensAxis, sfLensAcross))) / max(1.0, sfLensDepth);
-  sfLensUv = (sfLensUv - vec2(0.155, 0.0)) * vec2(4.45, 3.35);
-  float sfLensR2 = dot(sfLensUv, sfLensUv);
-  float sfLens = 1.0 - smoothstep(0.08, 1.0, sfLensR2);
+  vec2 sfOptic = vec2(dot(sfLensRay, sfLensAcross),
+    -dot(sfLensRay, cross(sfLensAxis, sfLensAcross))) / max(1.0, sfLensDepth);
+  ${REFLECTOR_PROFILE}
 `;
 
 export const BOW_REFLECTORS = /* glsl */`
@@ -101,7 +113,7 @@ function lightSlot(light) {
     #if ( UNROLLED_LOOP_INDEX == 0 ) && ( NUM_SPOT_LIGHT_SHADOWS > 0 )
       if (spotLight.distance == ${LOOK_HEADLIGHT.range.toFixed(1)}) {
         ${BOW_REFLECTORS}
-        directLight.color *= 0.36 + 0.91 * sfLens;
+        directLight.color *= 0.065 + 0.98 * sfLens;
       }
     #endif
   ` : '';

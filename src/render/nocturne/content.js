@@ -11,6 +11,9 @@ import {
 } from '../../data/nocturneLighting.js';
 import { PICKUP_KIND, classifyPickupKind, isLargeLightPoolPickup } from '../../core/pickupKind.js';
 import { NocturneProbes } from './probes.js';
+import { VIGIL, vigilFor, vigilShadow } from './vigil.js';
+import { mountWreckLighting } from './wreckLightField.js';
+import { bindVigilField, releaseVigilField } from './vigilReceiver.js';
 import { worldNowFor } from '../worldFrame.js';
 import { hash32 } from '../../core/rng.js';
 
@@ -205,6 +208,11 @@ export class NocturneContent {
   }
 
   _remove(record, options = EMPTY) {
+    record.shade?.release();
+    if (record.wreck) {
+      releaseVigilField(record.wreck);
+      record.wreck.dispose(options);
+    }
     for (const entry of record.lights) this.registry.unregister(entry.id);
     this.sourceCount -= record.lights.length;
     this.records.delete(record.entity.id);
@@ -213,7 +221,7 @@ export class NocturneContent {
 
   _admit(entity, root, archetype) {
     const data = entity.data || EMPTY;
-    const meta = root?.userData?.nocturne || data.nocturne || EMPTY;
+    const meta = root?.userData?.nocturne ?? data.nocturne ?? vigilFor(root, data) ?? EMPTY;
     if (meta === false || meta.enabled === false) return null;
     const inspected = inspectRoot(root);
     let definitions = Array.isArray(meta.lights) ? meta.lights : NOCTURNE_LAYOUTS[archetype];
@@ -225,6 +233,12 @@ export class NocturneContent {
       composition: profileFor(archetype), radius: Math.max(LIMIT.minimumFixtureRadius, finite(entity.radius, 20)),
       phase: (idHash(entity.id) % 4096) / 4096, medium: mediumValid ? meta.medium ?? null : false,
       children: root?.children?.length || 0, socketCache: root?.userData?.__socketCache ?? null };
+    if (meta === VIGIL) {
+      record.radius = 360;
+      record.shade = vigilShadow();
+      record.wreck = mountWreckLighting(this, 'vigilant', root);
+      bindVigilField(record.wreck);
+    }
     const usedEmitters = new Set();
     for (let i = 0; i < (definitions?.length || 0) && i < LIMIT.maxLightsPerOwner; i++) {
       const definition = definitions[i];
@@ -320,7 +334,7 @@ export class NocturneContent {
         casterHash = Math.imul(casterHash ^ Math.round(finite(entity.rot) * 100), 16777619);
       }
       const root = meshes?.get?.(entity.id) || null;
-      const rootMeta = root?.userData?.nocturne;
+      const rootMeta = root?.userData?.nocturne ?? vigilFor(root, entity.data);
       if (rootMeta === false || rootMeta?.enabled === false || root?.visible === false) continue;
       const archetype = typeof rootMeta?.profile === 'string'
         ? NOCTURNE_PROFILE_ALIASES[rootMeta.profile] || (NOCTURNE_LAYOUTS[rootMeta.profile] ? rootMeta.profile : null)
@@ -427,6 +441,9 @@ export class NocturneContent {
       const power = this._power(entity);
       const damage = entity.hullMax > 0 ? clamp01Number(1 - finite(entity.hull, entity.hullMax) / entity.hullMax) : 0;
       const visible = !record.root || record.root.visible !== false && record.root.parent != null;
+      if (record.shade) record.shade.update(record.root.position, visible && this.probes.enabled !== false);
+      if (record.wreck) record.wreck.restored =
+        data.worldSitePresentation?.componentStatuses?.emergency_relay_clock === 'synchronized';
       for (const entry of record.lights) {
         const source = entry.source;
         const definition = entry.definition;
@@ -441,6 +458,11 @@ export class NocturneContent {
         if (record.archetype === 'ship' && (entity.docked || entity.derelict || data.derelict)) active = false;
         if (record.archetype === 'alien' && data.ecology?.disguised === true) active = false;
         let level = 1;
+        // A repaired clock retires the red distress light and powers the far bay.
+        if (record.wreck) {
+          if (definition.id === 'evacuation') active &&= !record.wreck.restored;
+          if (definition.id === 'relay') active &&= record.wreck.restored;
+        }
         const response = definition.response || profile.response;
         if (response === 'cooling') active &&= finite(data.cooledAt, Infinity) > time;
         if (response === 'thrust') {
@@ -502,6 +524,7 @@ export class NocturneContent {
       }
     }
     this.probes.end();
+    this.wreck?.present(step, options.camera, reduced || state?.settings?.video?.motionReduce, this.wreck.restored);
     this.compositionId = dominant.id;
     this.exposureTarget = dominant.exposure;
     this.exposureRange[0] = dominant.exposureRange[0]; this.exposureRange[1] = dominant.exposureRange[1];

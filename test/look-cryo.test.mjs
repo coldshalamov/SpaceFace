@@ -55,8 +55,11 @@ test('Cryo splits the wreck on its actual collision faces and opens its roof for
     const hull = stage.root.getObjectByName('SF_Cryo_Cathedral');
     const rays = stage.root.getObjectByName('SF_Cryo_LampDust');
     assert.deepEqual(hull.position.toArray(), [islands.cathedral.x, 0, islands.cathedral.z]);
-    assert.equal(rays.material.depthWrite, false);
-    assert.equal(rays.material.vertexShader, hull.material.vertexShader);
+    assert.equal(rays, undefined, 'a camera-facing sheet cannot stand in for dust');
+    assert.equal(hull.material.depthWrite, true);
+    assert.equal(hull.material.transparent, false);
+    assert.equal(hull.material.uniforms.uWreckLight.value.isData3DTexture, true);
+    assert.equal(hull.receiveShadow, true);
     const { position, color, uv } = hull.geometry.attributes;
     let roof = 0, exposed = 0;
     let quarantine = 0, suspended = 0;
@@ -92,7 +95,10 @@ test('Cryo splits the wreck on its actual collision faces and opens its roof for
     stage.frame(0.08, { motionReduce: true });
     assert.equal(uniforms.uBowGain.value, 0);
     assert.equal(uniforms.uClock.value, t);
-    assert.equal(rays.material.uniforms.uClock.value, t);
+    assert.equal(uniforms.uCircuit.value.y, 1);
+    hull.onBeforeRender();
+    assert.equal(uniforms.uBowGain.value, 0);
+    assert.equal(uniforms.uShadowEncoding.value, -1);
   } finally {
     stage.dispose();
     lamp.dispose();

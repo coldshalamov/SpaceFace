@@ -7,6 +7,7 @@
 // coloured grazing rim. The pastel albedo lift is gone: paint shows its authored value.
 import { Color, Material, ShaderChunk, Vector3, Vector4 } from 'three';
 import { DIRECT_LIGHT_CALL, LOCAL_LIGHT_CHUNK } from './localLightShader.js';
+import { addVigilReceiver } from './nocturne/vigilReceiver.js';
 import { HULL_LAYOUT_GLSL } from './illustratedHullLayout.js';
 import { canonicalizeSurfaceProgramFamilyKey } from './surfaceProgramKeys.js';
 export {
@@ -230,6 +231,7 @@ export function installIllustratedSurface(material) {
   if (material.onBeforeCompile?.[TAG] === ILLUSTRATED_SURFACE_KEY) return true;
   const previousHook = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey?.() || '';
+  const vault = material.userData?.spacefaceSourceAsset === 'place_landmark_wreck_cathedral';
   const previousBeforeRender = material.onBeforeRender;
   const rimOnly = !Object.hasOwn(material, 'onBeforeRender')
     && previousBeforeRender === Material.prototype.onBeforeRender;
@@ -520,6 +522,7 @@ export function installIllustratedSurface(material) {
         vec3 outgoingLight = sfSurfaceLight + totalEmissiveRadiance;`);
     installNocturneProbeShader(shader);
     installShadeRegionShader(shader);
+    if (vault) addVigilReceiver(shader);
   }
   Object.assign(illustratedSurfaceShader, previousHook);
   const known = registerGeometryPreservingShaderHook(illustratedSurfaceShader, previousHook);
@@ -545,7 +548,7 @@ export function installIllustratedSurface(material) {
     sfFlightBeforeRender: { value: material.onBeforeRender },
     sfPassUniforms: { value: PASS_UNIFORMS },
   });
-  const familyKey = canonicalizeSurfaceProgramFamilyKey(previousKey, ILLUSTRATED_SURFACE_KEY);
+  const familyKey = canonicalizeSurfaceProgramFamilyKey(vault ? previousKey+'|vigil-receiver' : previousKey, ILLUSTRATED_SURFACE_KEY);
   material.customProgramCacheKey = () => familyKey;
   material.userData.spacefaceIllustratedSurface = ILLUSTRATED_SURFACE_KEY;
   material.userData.powerPlowRimInstalled = true;

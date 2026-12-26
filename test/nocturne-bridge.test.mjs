@@ -278,3 +278,35 @@ test('live prepare advances once and VFX publishes through the zero-time flush',
   assert.equal(h.system.activeEffectLights(), 0);
   h.system.destroy(); h.runtime.dispose();
 });
+
+test('a solar pass cannot cancel the bow projector and the laptop profile can skip all live maps', () => {
+  const { runtime, scene, renderer, state, camera } = harness();
+  const video = state.settings.video;
+  const membrane = { toLocal(p,q) { return Object.assign(q,p); } };
+  video.nocturneQuality='integrated';
+  video.nocturneShadows=true;
+  const lamp=runtime.playerHeadlight;
+  try {
+    runtime.prepare(.1,camera,membrane,new Map());
+    assert.ok(lamp.intensity>0);
+    renderer.shadowMap.needsUpdate=false;
+    runtime.flush(camera);
+    assert.equal(lamp.shadow.needsUpdate,true);
+    assert.equal(renderer.shadowMap.needsUpdate,true);
+    lamp.shadow.needsUpdate=renderer.shadowMap.needsUpdate=false;
+    runtime.prepare(.016,camera,membrane,new Map());
+    runtime.flush(camera);
+    assert.equal(lamp.shadow.needsUpdate,false,'reuse the first depth image');
+    assert.equal(renderer.shadowMap.needsUpdate,false);
+    video.nocturneShadows=false;
+    runtime.prepare(.23,camera,membrane,new Map());
+    runtime.flush(camera);
+    assert.equal(lamp.shadow.intensity,0);
+    assert.equal(lamp.shadow.needsUpdate,false);
+    assert.equal(renderer.shadowMap.needsUpdate,false);
+    assert.equal(runtime.getDiagnostics().projectorUpdates,1);
+    assert.equal(lamp.parent,scene);
+  } finally {
+    runtime.dispose();
+  }
+});

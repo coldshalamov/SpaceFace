@@ -111,7 +111,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     if (level.setpieces && level.setpieces.length > 0) {
       let placements = level.setpieces;
       if (ice) {
-        readyTasks.push(mountCryoCathedral(ctx, level, nocturne?.playerHeadlight));
+        readyTasks.push(mountCryoCathedral(ctx, level, nocturne));
         placements = seatedCryoProps(placements.filter(piece => !cathedralHull(piece)));
       }
       const jobs = setpiecePropJob(placements);
