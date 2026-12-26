@@ -45,8 +45,11 @@ const head = (repo) => git(repo, ['rev-parse', 'HEAD']).trim();
 const changedIn = (repo, rev) => git(repo, ['diff-tree', '--no-commit-id', '--name-only', '-r', rev]).trim().split('\n').filter(Boolean).sort();
 
 // Run the script as `owner` (through OWN_COMMIT_AS, so the call shape is the same with or without an owner).
+function attempt(repo, owner, ...args) {
+  return spawnSync(BASH, [SCRIPT, ...args], { cwd: repo, encoding: 'utf8', env: cleanEnv(owner ? { OWN_COMMIT_AS: owner } : {}) });
+}
 function oc(repo, owner, ...args) {
-  const r = spawnSync(BASH, [SCRIPT, ...args], { cwd: repo, encoding: 'utf8', env: cleanEnv(owner ? { OWN_COMMIT_AS: owner } : {}) });
+  const r = attempt(repo, owner, ...args);
   assert.equal(r.status, 0, `own-commit ${args.join(' ')} as ${owner || '(shared)'} exited ${r.status}\n${r.stdout}\n${r.stderr}`);
   return r;
 }
@@ -100,6 +103,78 @@ function withRepo(fn) {
 }
 
 const FILES = Object.keys(FIXTURES);
+
+test('touching changes keep the old formatting, mixed EOLs and missing final newline (5714333678)', withRepo(repo => {
+  const file = 'commands.txt';
+  const base = 'description \\u2014\r\nreplay old\r\nbudget\nspacer\r\nclean 5\r\nend';
+  const foreign = 'description —\r\nreplay old\r\nbudget\r\nspacer\r\nclean 5\nend';
+  const editCommands = text => text.replace('replay old', 'replay new')
+    .replace(/clean 5(\r?\n)/, 'clean 1$1endurance 5\r\n');
+  write(repo, file, base);
+  git(repo, ['add', '--', file]);
+  git(repo, ['commit', '-q', '-m', 'original endings']);
+  write(repo, file, foreign);
+  oc(repo, 'pilot', 'begin', file);
+  write(repo, file, editCommands(foreign));
+  oc(repo, 'pilot', 'commit', 'two commands', file);
+  assert.equal(blob(repo, 'HEAD', file), editCommands(base));
+  assert.equal(read(repo, file), editCommands(foreign));
+  assert.equal(read(repo, '.devshots/fleet/own-commit-as/pilot/' + file), editCommands(foreign));
+  assert.equal(git(repo, ['diff', '--cached', '--name-only']), '');
+}));
+
+test('a real overlap rejects the whole batch, keeps staged work and permits a separated retry', withRepo(repo => {
+  const f = 'shared.txt', other = 'tail.txt';
+  edit(repo, f, 4, 'foreign text');
+  edit(repo, other, 15, 'staged separately');
+  git(repo, ['add', '--', other]);
+  oc(repo, 'pilot', 'begin', f, other);
+  edit(repo, other, 22, 'my separate change');
+  edit(repo, f, 4, 'edit based on foreign text');
+  const snapshot = '.devshots/fleet/own-commit-as/pilot/';
+  const observe = () => [head(repo), readFileSync(path.join(repo, '.git/index')),
+    read(repo, f), read(repo, other), read(repo, snapshot + f), read(repo, snapshot + other)];
+  const prior = observe();
+  const result = attempt(repo, 'pilot', 'commit', 'ambiguous batch', other, f);
+  assert.equal(result.status, 3, result.stdout + result.stderr);
+  assert.match(result.stderr, /overlap in shared\.txt.*Nothing committed.*separate.*retry/);
+  assert.deepEqual(observe(), prior);
+  edit(repo, f, 4, 'foreign text');
+  edit(repo, f, 5, 'my adjacent change');
+  oc(repo, 'pilot', 'commit', 'separated', f);
+  assert.equal(blob(repo, 'HEAD', f), lines({ 5: 'my adjacent change' }));
+  assert.equal(read(repo, f), lines({ 4: 'foreign text', 5: 'my adjacent change' }));
+  assert.equal(git(repo, ['diff', '--cached', '--name-only']).trim(), other);
+}));
+
+test('deleting a file containing pre-existing edits is an overlap', withRepo(repo => {
+  const file = 'shared.txt';
+  edit(repo, file, 2, 'not mine');
+  oc(repo, 'pilot', 'begin', file);
+  const original = head(repo);
+  unlinkSync(path.join(repo, file));
+  const result = attempt(repo, 'pilot', 'commit', 'unsafe deletion', file);
+  assert.equal(result.status, 3, result.stdout + result.stderr);
+  assert.equal(head(repo), original);
+  assert.equal(read(repo, '.devshots/fleet/own-commit-as/pilot/' + file), lines({ 2: 'not mine' }));
+  assert.ok(!existsSync(path.join(repo, file)));
+}));
+
+test('a concurrent deletion in HEAD cannot resurrect a snapshot as a new file', withRepo(repo => {
+  const file = 'shared.txt';
+  oc(repo, 'pilot', 'begin', file, 'fresh.txt');
+  git(repo, ['rm', '--cached', '--', file]);
+  git(repo, ['commit', '-q', '-m', 'remove old file']);
+  const removed = head(repo);
+  edit(repo, file, 8, 'my work');
+  write(repo, 'fresh.txt', 'intentional new file\n');
+  const result = attempt(repo, 'pilot', 'commit', 'overlapping batch', 'fresh.txt', file);
+  assert.equal(result.status, 3, result.stdout + result.stderr);
+  assert.equal(head(repo), removed);
+  assert.equal(read(repo, file), lines({ 8: 'my work' }));
+  oc(repo, 'pilot', 'commit', 'add only the new file', 'fresh.txt');
+  assert.deepEqual(changedIn(repo, 'HEAD'), ['fresh.txt']);
+}));
 
 test('B begins over A\'s edit and commits first: each commit holds exactly its owner\'s hunks (f6f38a6ddb3 sequence)', withRepo((repo) => {
   oc(repo, 'job-a', 'begin', ...FILES);
