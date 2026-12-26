@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 
-const TAR = 0x10121b, IRON = 0x292c36, PLATE = 0x424653, BRIGHT = 0x858b91;
+const TAR = 0x10121b, IRON = 0x1c202a, PLATE = 0x303542, BRIGHT = 0x858b91;
 const OXIDE = 0x641521, CRIMSON = 0xb71621, CLOT = 0x370910, BONE = 0xe6d8b7;
 const palette = new Map();
 function pigment(hex) {
@@ -139,7 +139,7 @@ function cutters(sheet, s) {
   // Keep the original actuator and fork ends visible under the cutters.
   plate([[5.79, 1.18], [6.87, 1.72], [7.61, 2.63], [8.16, 2.93], [8.01, 2.54],
     [9.13, 2.09], [9.54, 1.28], [9.04, 1.59], [7.89, 1.67], [7.22, 1.79]],
-  0.51, large ? OXIDE : IRON, 0.275);
+  0.51, large ? CLOT : IRON, 0.275);
   plate([[7.74, 2.31], [8.74, 2.34], [9.55, 1.39], [9.43, 0.86],
     [large ? 8.66 : 9.06, 0.43], [9.11, 1.27], [8.57, 1.85]], 0.59, BONE, 0.22, PLATE);
   plate([[9.23, 1.81], [9.54, 1.37], [9.42, 0.86], [large ? 8.74 : 9.11, 0.51],
@@ -214,7 +214,7 @@ function mask(sheet) {
   0.981, TAR, 0.385);
   for (const s of [-1, 1]) {
     sheet.plate([[4.24, 0.98 * s], [5.31, 1.39 * s], [5.849, 1.14 * s],
-      [5.707, 0.111 * s], [5.278, 0.071 * s]], (x, z) => 1.23 + 0.266 * Math.abs(z), OXIDE, 0.582);
+      [5.707, 0.111 * s], [5.278, 0.071 * s]], (x, z) => 1.23 + 0.266 * Math.abs(z), CLOT, 0.582);
     sheet.plate([[5.035, 1.18 * s], [5.313, 1.22 * s], [5.785, 0.962 * s],
       [5.69, 0.856 * s]], (x, z) => 1.253 + 0.266 * Math.abs(z), BONE);
     if (sheet.lod === 2) continue;
@@ -264,9 +264,13 @@ export function fitRaiderPlates(mesh, row, level, lamp) {
     // Forge painted three factories into the shared ochre paint factor.
     // Regrade just this Rig in vertex colour, retaining the authored PBR.
     const paint = merged.attributes.color;
+    const position = merged.attributes.position;
     for (let i = 0; i < original.attributes.position.count; i++) {
       const r = paint.getX(i);
-      const c = pigment(r > 0.95 ? IRON : r > 0.56 ? BONE : r > 0.05 ? OXIDE : TAR);
+      // The pilot leaves the face of the cab red. Its rear shell is tarred
+      // steel, picked out by the original bone-white saw mark behind the glass.
+      const nose = position.getX(i) * row.matrix[0] + row.matrix[12] > 3.53;
+      const c = pigment(r > 0.95 ? IRON : r > 0.56 ? BONE : r > 0.05 ? (nose ? OXIDE : IRON) : TAR);
       paint.setXYZ(i, c.r, c.g, c.b);
     }
     mesh.material.color.setRGB(1, 1, 1);
