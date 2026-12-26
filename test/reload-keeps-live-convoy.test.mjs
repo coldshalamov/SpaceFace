@@ -6,7 +6,7 @@ import { BotInputBridge } from '../src/testing/bots/harness.js';
 import { createBotWorldSnapshot, createPilotBot } from '../src/testing/bots/pilotBot.js';
 
 test('Continue keeps a working sweep tug alive with its saved hull until a real kill', async (t) => {
-  // Follow adv-sector-traffic through the spill so the outgoing sweep still owns a tug ID.
+  // This departure crowds the first seven berths beside the spill.
   const seed = 73311;
   const host = await bootSimHost({ seed });
   t.after(() => host.dispose());
@@ -15,7 +15,10 @@ test('Continue keeps a working sweep tug alive with its saved hull until a real 
   const route = createAdventureFirstHour(host);
   const pilot = createPilotBot({ seed, persona: 'ghost:ordinary' });
   const bridge = new BotInputBridge({ state, getSystem: name => registry.get(name) });
-  for (let tick = 0; tick < 450; tick++) {
+  let spill, dispatch;
+  host.bus.on('freight:cargoSpilled', p => { spill = p; });
+  host.bus.on('plants:sweepStart', p => { dispatch = p; });
+  for (let tick = 0; !spill && tick < 600; tick++) {
     const snapshot = createBotWorldSnapshot(state);
     const intent = route.controls(snapshot) ?? pilot.decide(snapshot);
     if (intent?.verbPress) bridge.pressOneShot(intent.verbPress);
@@ -25,11 +28,16 @@ test('Continue keeps a working sweep tug alive with its saved hull until a real 
   }
   route.dispose();
 
-  const tug = state.entityList.find(e => e.alive && e.data?.plantsSweepSquad);
-  assert.ok(tug?.data.worldRecordId, 'the spill dispatched a durable tug');
-  const { worldRecordId } = tug.data;
+  assert.ok(spill, 'the departure spilled freight');
+  const tug = state.entities.get(dispatch?.sweeperId);
+  assert.ok(tug?.alive && tug.data.plantsSweepSquad, 'the spill dispatched a working tug');
+  tug.hull -= 13; // Distinguish the saved hull from a fresh replacement.
   const hull = tug.hull;
-  const envelope = registry.get('save').serialize('convoy');
+  const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('convoy')));
+  // Save binds new convoys on detached copies, leaving the running world alone.
+  const carrier = envelope.data.entities.persistent.find(e => e.id === tug.id);
+  const worldRecordId = carrier?.data.worldRecordId;
+  assert.ok(worldRecordId, 'the tug has a durable identity in the save');
   const saved = envelope.data.world.records.byId[worldRecordId];
   assert.equal(saved.kind, 'convoy');
   assert.equal(saved.alive, true);
@@ -46,6 +54,8 @@ test('Continue keeps a working sweep tug alive with its saved hull until a real 
   assert.notEqual(restored, tug);
   assert.equal(restored.alive, true, 'the outgoing sweep must not dismiss the saved tug');
   assert.equal(restored.hull, hull);
+  assert.ok(state.traffic.freighters.some(f => f.id === restored.id && f.role === 'tug'),
+    'traffic takes over the saved tug when the spill ends');
 
   registry.get('combat').kill(restored, state.playerId);
   assert.equal(restored.alive, false);
