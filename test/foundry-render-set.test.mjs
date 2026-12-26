@@ -230,11 +230,15 @@ test('the Foundry admits stored room light without additive pools or practical-l
   }
   for (const { start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]], [STEEL.cheekTagged, STEEL.cheek]);
   const doorTrim = set.root.getObjectByName('Foundry blast door leaves').geometry.attributes.foundryIsland;
+  const extra = [STEEL.cheek, STEEL.column, STEEL.toothOchre];
+  const ordinary = FOUNDRY_LEVEL_PLAN.doors.length * 4;
+  assert.equal(doorTrim.count, ordinary + extra.length * 4);
   for (let i = 0; i < doorTrim.count; i++) {
-    assert.equal(Math.round(doorTrim.getY(i) * 255), i % 2 ? STEEL.rail : STEEL.shutter,
-      'each moving leaf wears the high-resolution shutter and crash rail');
+    const panel = i < ordinary ? STEEL.shutter : extra[(i - ordinary) >> 2];
+    assert.equal(Math.round(doorTrim.getY(i) * 255), i % 2 ? STEEL.rail : panel,
+      'each moving leaf wears its own steel and crash rail');
   }
-  for (const name of ['gatehouse roof', 'blast door leaves', 'press rams', 'press frames', 'press jaws', 'bridge crane', 'escapement wheel']) {
+  for (const name of ['gatehouse roof', 'lift brake', 'blast door leaves', 'press rams', 'press frames', 'press jaws', 'bridge crane', 'escapement wheel']) {
     assert.equal(set.root.getObjectByName('Foundry ' + name).material, machines.material, `${name} is lit as the machines are`);
   }
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };

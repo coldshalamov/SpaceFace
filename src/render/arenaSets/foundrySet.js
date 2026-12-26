@@ -6,7 +6,7 @@ import { foundryPlateShape } from '../../data/foundryPlate.js';
 import {
   FOUNDRY_CRUSHER_PRESS,
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
-  FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_WALL_TOP_Y,
+  FOUNDRY_OBSTACLE_KINDS,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
 import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
@@ -17,7 +17,7 @@ import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuPartic
 import { createHallShafts } from '../post/hallShafts.js';
 import {
   FOUNDRY_GRATE_TOP_Y, FOUNDRY_HEARTH_LANES, FOUNDRY_LEVEL_PLAN, FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS, buildFoundryLevelRows,
-  BANK_CASTINGS, foundryOccupancyBoxes,
+  BANK_CASTINGS, foundryDoorTop, foundryOccupancyBoxes,
 } from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
@@ -34,7 +34,8 @@ import {
   PRESS_BEACON_SCALE_ALONG_X, PRESS_BEACON_SCALE_ALONG_Z,
   buildPressFrameRows, buildPressJawGeometry, buildPressTellBarRows,
 } from './foundryPressMachinery.js';
-import { createFoundryDoorMotion } from './foundryDoorMotion.js';
+import { createFoundryDoorMotion, doorLeafCount, LIFT_PANELS } from './foundryDoorMotion.js';
+import { addGateLenses, buildGateCasting, gateLensDrive } from './foundryGateCasting.js';
 import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
@@ -300,7 +301,8 @@ function foundryHeatRows() {
   const gate = FOUNDRY_GATEHOUSE;
   const shaftRow = rows.push(heatTears(FOUNDRY_GATE_BACK_X - gate.dir * (gate.wall + 0.6), FOUNDRY_DECK_Y + 0.5, gate.z,
     gate.doorHalfWidth * 1.8, 26, -gate.dir)) - 1;
-  return { rows, fixtures, pressRow, shaftRow };
+  const lensRow = addGateLenses(rows);
+  return { rows, fixtures, pressRow, shaftRow, lensRow };
 }
 
 /** Up-facing quads (x0..x1, z0..z1) with per-corner UVs, wound to face up, in one geometry with a colour lane. */
@@ -451,11 +453,6 @@ const DOOR_ARRIVAL_REACH = 260;
 const GATE_CLEAR_MARGIN = 40;
 /** The gate door opens for the pilot flying within this of its plane. */
 const GATE_PILOT_REACH = 170;
-
-function doorTop(door) {
-  const side = FOUNDRY_HALL_SIDES[door.side];
-  return FOUNDRY_WALL_TOP_Y[side ? side.top : 'north'] ?? 44;
-}
 
 export function isFoundrySetEntry(event, arenaId, runKind = null) {
   return arenaId === FOUNDRY_ARENA_ID
@@ -700,6 +697,7 @@ export function foundryProceduralMeshes() {
     ['Foundry machinery and trusses', simple, levelBlocks.length + openings.length + belts],
     ['Foundry work-lamp lenses', lens, lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)).length],
     ['Foundry gatehouse roof', simple, roof.length],
+    ['Foundry lift brake', buildGateCasting(), 1],
     ['Foundry floor paint', paintMark, paintRows.length],
     ['Foundry stencils', new THREE.PlaneGeometry(1, 1), STENCIL_ROWS.length],
     ['Foundry bridge crane', simple, CRANE_RAIL_ROWS.length],
@@ -710,7 +708,7 @@ export function foundryProceduralMeshes() {
     ['Foundry escapement pit', createFoundryHeatGeometry(foundryEscapementPitRows()).geometry, 1],
     ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * BANK_CASTINGS.length],
     ['Foundry bank marker lenses (capacity)', lens, BANK_CAPACITY * 2],
-    ['Foundry blast door leaves', simple, doorCount * 4],
+    ['Foundry blast door leaves', simple, doorLeafCount(FOUNDRY_LEVEL_PLAN.doors)],
     ['Foundry blast door lamps', lens, doorCount * 2],
     ['Foundry press rams', simple, LIVE_PRESS_LAYOUT.length + (LIVE_PRESS_LAYOUT.length - 1) * 4],
     ['Foundry press frames', simple, PRESS_FRAME_ROWS.length],
@@ -1208,6 +1206,7 @@ function* createFoundrySetSteps(scene, {
   fixtures.paint = paint;
   yield 'materials';
   const { machinery, gateRoof, lenses, rows: machineryRows } = buildMachinery(root, steel, simpleBox, fixtures);
+  const gateBrake = blocks(root, 'Foundry lift brake', buildGateCasting(), steel, [[0, 0, 0, 1, 1, 1, 0x5e656d]]);
   yield 'machinery';
   const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
   // The die beds and smelter grates: one static draw of real slat faces, hidden until the slat strip lands.
@@ -1277,7 +1276,7 @@ function* createFoundrySetSteps(scene, {
     ? -1 : LEVEL_ROWS.blocks.length - LEVEL_ROWS.lamps.length + i).filter(i => i >= 0);
   const hiddenLamps = new Uint8Array(lampSeats.length);
   const tallyBoard = createFoundryTallyBoard(root, own);
-  const { rows: heatRows, fixtures: heatFixtures, pressRow: pressGlowRow, shaftRow } = foundryHeatRows();
+  const { rows: heatRows, fixtures: heatFixtures, pressRow: pressGlowRow, shaftRow, lensRow } = foundryHeatRows();
   // The fire keeps its baked falloff in vertex colours; hearth, mouths, beds, the Escapement's pit
   // and all opaque lamps share the single unlit material (1-instance batches match the lamp shader).
   const heat = createFoundryHeatGeometry(heatRows, 'sf-foundry-heat');
@@ -1288,6 +1287,8 @@ function* createFoundrySetSteps(scene, {
   const heatColor = new THREE.Color(GRATE_GLOW_HEX.cold);
   for (const row of pressGlowRow.values()) heat.setRow(row, heatColor);
   heat.setRow(shaftRow, heatColor.setHex(HEARTH_HEX.swell));
+  const updateGateLenses = gateLensDrive(heat, lensRow);
+  updateGateLenses(null);
   for (const { machine, first, end } of heatFixtures) {
     heatColor.setHex(machine.kind === 'hearth' ? HEARTH_HEX.idle : SMELTER_IDLE_HEX);
     for (let row = first; row < end; row++) heat.setRow(row, heatColor);
@@ -1418,18 +1419,22 @@ function* createFoundrySetSteps(scene, {
   let roundFurnace = 0;
   let furnaceFlare = false;
   let bankWave = null;
-  let doorYaw = 0;
   const owner = 'foundry-arena-set';
   // Blast doors: two vented shutters (each with a crash rail) and two warning lamps per door, animated
   // in place from hall-local seats. One dynamic instanced draw for all leaves, one for all lamps.
   const doors = FOUNDRY_LEVEL_PLAN.doors.map(door => ({
-    door, open: 0, target: 0, closeAt: 0, lampsAt: 0, top: doorTop(door),
+    door, open: 0, target: 0, closeAt: 0, lampsAt: 0, top: foundryDoorTop(door),
   }));
   const gateDoor = doors.find(d => d.door.opening === true) || null;
   const shutter = [...blankUncolored, LEVEL_COLORS.leaf, 0, STEEL.flange, STEEL.shutter];
   const rail = [...blankUncolored, LEVEL_COLORS.hazard, 0, STEEL.rail, STEEL.rail];
-  const leaves = own(steelBlocks(root, 'Foundry blast door leaves', simpleBox, steel,
-    Array(doors.length * 2).fill([shutter, rail]).flat(), true, false));
+  const doorRows = Array(doors.length * 2).fill([shutter, rail]).flat();
+  for (let i = 1; i < LIFT_PANELS; i++) {
+    const panel = [...shutter];
+    panel[9] = i === 1 ? STEEL.cheek : i === 2 ? STEEL.column : STEEL.toothOchre;
+    doorRows.push(panel, rail, panel, rail);
+  }
+  const leaves = own(steelBlocks(root, 'Foundry blast door leaves', simpleBox, steel, doorRows, true, false));
   const doorLamps = own(blocks(root, 'Foundry blast door lamps', fixtures.warningLens, fixtures.lamp,
     Array(doors.length * 2).fill(blankUncolored), false, false));
   const updateDoorMotion = createFoundryDoorMotion({
@@ -1793,7 +1798,7 @@ function* createFoundrySetSteps(scene, {
     // Everything the pilot steers around takes the shop fill, so it stands off the deck.
     const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight,
       { wornSteel: structureSteel, instanceTint: true, lambert: cheapMat, fill: FOUNDRY_STRUCTURE_FILL }));
-    for (const mesh of [machinery, gateRoof, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneHouse, craneTrolley]) {
+    for (const mesh of [machinery, gateRoof, gateBrake, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneHouse, craneTrolley]) {
       mesh.material = tintedStructure;
     }
     tiles.material = deck;
@@ -2093,7 +2098,6 @@ function* createFoundrySetSteps(scene, {
       let i = 0;
       let j = 0;
       for (const bank of banks) {
-        doorYaw = bank.rot || 0; // The blast doors keep their existing planar bearing.
         const shape = foundryPlateShape(bank);
         const { halfWidth: w, halfDepth: d, halfHeight: h } = shape;
         const height = -FOUNDRY_DECK_Y - h;
@@ -2251,13 +2255,14 @@ function* createFoundrySetSteps(scene, {
         for (let i = fixture.first; i < fixture.end; i++) heat.setRow(i, color);
       }
       updateCargo();
-      updateDoorMotion(dt, elapsed, doorYaw);
+      updateDoorMotion(dt, elapsed, flashReduce);
+      updateGateLenses(gateDoor);
       if (storedLight) {
         if (hallFound) lightElapsed += dt;
         syncStoredLightSpace();
         storedLight.dials.set(Math.min(1, lightElapsed / 1.2),
           (1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell) * boss.fire,
-          gateDoor?.open ?? 0);
+          gateDoor?.aperture ?? 0);
         // The works under the floor and the crane overhead keep one slow clock; a player who asked for less motion sees them stand.
         if (!options.motionReduce) storedLight.works.x = (storedLight.works.x + dt) % 3600;
         sinter.foundryHeatClock.value.x = storedLight.works.x;
@@ -2302,7 +2307,7 @@ function* createFoundrySetSteps(scene, {
         housePulse = Math.max(0, housePulse - dt);
       }
       if (hallFound) shafts.frame(dt, options.camera, gpuParticlePoolForScene(scene), elapsed,
-        gateDoor?.open ?? 0, storedLight?.dials.y ?? 1, options.motionReduce || flashReduce, storedLight?.worldToHall);
+        gateDoor?.aperture ?? 0, storedLight?.dials.y ?? 1, options.motionReduce || flashReduce, storedLight?.worldToHall);
       // The tally board rides the same sustained row as the hall light above: one
       // gain, no second clock. Reduced flash holds the board steady at full warmth.
       tallyBoard?.setPulse(flashReduce || !storedLight ? 1 : tallyBoardPulseAt(storedLight.dials.y));

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Scene } from 'three';
-import { planFoundryHall } from '../src/data/foundryHall.js';
+import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, planFoundryHall } from '../src/data/foundryHall.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 
-test('Foundry writes blast-door instances only for changed motion, lamp phase or bank yaw', async t => {
+test('Foundry writes blast-door instances for actual motion or lamp phase, independent of bank yaw', async t => {
   const hall = planFoundryHall({ at: { x: 0, z: 0 } });
   const set = createFoundrySet(new Scene(), { loadPart: async () => null });
   t.after(() => set.dispose());
@@ -45,8 +45,15 @@ test('Foundry writes blast-door instances only for changed motion, lamp phase or
 
   set.installBanks([anchor], 1);
   set.frame(0);
-  assert.deepEqual(counts(), [76, 76, 38], 'the first frame publishes every authored door');
+  assert.deepEqual(counts(), [88, 88, 38], 'the first frame publishes every door and its three extra pairs of telescoping leaves');
   const shut = sampleLeaf();
+  const panels = [gateIndex * 4, 76, 80, 84].flatMap(i => [i, i + 2]);
+  for (const i of panels) {
+    leaves.getMatrixAt(i, matrix);
+    const m = matrix.elements;
+    assert.equal(m[13] - m[5] / 2, FOUNDRY_FLOOR_TOP_Y);
+    assert.equal(m[13] + m[5] / 2, FOUNDRY_GATEHOUSE.top - 8, 'shutter meets the underside of the fixed lintel');
+  }
   const firstVersions = versions();
   clear();
   set.frame(0.02);
@@ -68,16 +75,25 @@ test('Foundry writes blast-door instances only for changed motion, lamp phase or
   set.frame(0.15);
   assert.deepEqual(counts(), [0, 0, 2]);
   assert.ok(lampWidth() < 0.001, 'the next warning beat still turns off');
+  set.frame(0, null, { flashReduce: true });
+  assert.equal(lampWidth(), 6, 'reduced flashing holds the same warning steady');
   set.frame(0.6);
   assert.equal(set.gateOpen, 0);
   clear();
   set.frame(0.25);
   assert.ok(set.gateOpen > 0 && set.gateOpen < 1, 'the first visible grind still moves the gate');
-  assert.deepEqual(writes[0], [0, 1, 2, 3].map(offset => gateIndex * 4 + offset));
+  assert.deepEqual(writes[0], panels.flatMap(i => [i, i + 1]));
   assert.notDeepEqual(sampleLeaf(), shut);
   assert.equal(writes[1].length, 0);
   set.frame(0.9);
   assert.equal(set.gateOpen, 1);
+  for (const i of panels) {
+    leaves.getMatrixAt(i, matrix);
+    const m = matrix.elements;
+    const centre = Math.abs(m[14] - gate.local.z);
+    assert.ok(centre - m[10] / 2 >= gate.halfWidth, 'even the rearmost panel clears the capital ship');
+    assert.ok(centre + m[10] / 2 <= FOUNDRY_GATEHOUSE.hz + 1, 'the steel is inside the jamb cover');
+  }
   clear();
   set.frame(0.005);
   assert.deepEqual(counts(), [0, 0, 0], 'holding open between lamp beats keeps the current buffers');
@@ -86,7 +102,6 @@ test('Foundry writes blast-door instances only for changed motion, lamp phase or
   const bank = { rot: 0.5, pos: { x: 30, z: -18 }, data: { roomKind: 'plate', roomToyId: 'foundry_plate_test' } };
   set.installBanks([anchor, body, bank], 2);
   set.frame(0);
-  assert.deepEqual(counts(), [76, 0, 38], 'the existing bank-pose turn invalidates every door matrix');
-  assert.notDeepEqual(sampleLeaf().slice(0, 12), beforeBankYaw.slice(0, 12));
-  assert.deepEqual(sampleLeaf().slice(12), beforeBankYaw.slice(12));
+  assert.deepEqual(counts(), [0, 0, 0], 'a turned bank leaves all other doors alone');
+  assert.deepEqual(sampleLeaf(), beforeBankYaw, 'the shutter stays in its guides');
 });

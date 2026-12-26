@@ -113,7 +113,7 @@ export function heatTears(x, y, z, width, height, face) {
       }
     }
   }
-  return { positions, index, gains };
+  return { positions, index, gains, furnace: true };
 }
 
 /** Joins the rows. `setRow(row, color)` repaints one row through its baked gains and uploads only that span. */
@@ -128,6 +128,7 @@ export function createFoundryHeatGeometry(rows, name) {
     for (let i = 0; i < row.gains.length; i++) {
       gains.push(row.gains[i]);
       if (row.melt) uv.push(32 + row.positions[3*i] / 96, row.positions[3*i+2] / 96);
+      else if (row.furnace) uv.push(32 + row.positions[3*i+1] / 48, row.positions[3*i+2] / 70);
       else uv.push(0, 0);
     }
     spans.push([first, row.gains.length]);

@@ -401,10 +401,16 @@ function gatehouseRows(rows, lamps, roof) {
   for (const sz of [-1, 1]) lamps.push([FOUNDRY_GATE_FACE_X + out * 2, top + 2.2, g.z + sz * (g.hz - 6), 5, 2, 5]);
 }
 
+// The housing and its moving leaves must share this datum. The freestanding
+// gatehouse doesn't belong to a perimeter wall.
+export function foundryDoorTop(door) {
+  const side = FOUNDRY_HALL_SIDES[door.side];
+  return side ? FOUNDRY_WALL_TOP_Y[side.top] ?? 44 : FOUNDRY_GATEHOUSE.top;
+}
+
 /** Door rows: posts and a striped lintel (static); the dark opening; leaf and lamp seats (dynamic). */
 function doorRows(door, rows, openings) {
-  const side = FOUNDRY_HALL_SIDES[door.side];
-  const top = side ? FOUNDRY_WALL_TOP_Y[side.top] ?? 44 : FOUNDRY_GATEHOUSE.top;
+  const top = foundryDoorTop(door);
   const alongX = Math.abs(door.along.x) > 0.5;
   const { x, z } = door.local;
   const nx = door.normal.x;
@@ -419,11 +425,10 @@ function doorRows(door, rows, openings) {
   // Posts and lintel stand proud of the wall cap (posts 0.4, lintel 0.8): no two faces share a plane.
   for (const s of [-1, 1]) box(s * (w + 5), FLOOR + (h + 0.4) / 2, 4, 10, h + 0.4, 8, LEVEL_COLORS.wallDark);
   // The fixed lintel still crosses the pack in projection when the roof cuts away.
-  const stripe = door.opening ? LEVEL_COLORS.wornOchre : LEVEL_COLORS.hazard;
-  const tooth = door.opening ? LEVEL_COLORS.wornSteel : LEVEL_COLORS.hazardDark;
-  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, stripe);
-  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, tooth);
+  // The lift has its own wound drums and position lights over this beam.
+  box(0, top - 3.6, 4, w * 2 + 20, 8.8, 9, door.opening ? LEVEL_COLORS.wallDark : LEVEL_COLORS.hazard);
   if (door.opening === true) return;
+  for (let i = -3; i <= 3; i++) box(i * (w * 2 + 20) / 7, top - 3.6, 8.8, 6, 8.2, 0.6, LEVEL_COLORS.hazardDark);
   openings.push(alongX
     ? [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, w * 2, h - 8, 1.6, LEVEL_COLORS.opening]
     : [x + nx * 1.2, FLOOR + (h - 8) / 2, z + nz * 1.2, 1.6, h - 8, w * 2, LEVEL_COLORS.opening]);

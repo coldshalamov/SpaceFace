@@ -9,6 +9,7 @@ import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js
 import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from './foundryEventLight.js';
 import { BOW_REFLECTORS, LOCAL_LIGHT_CHUNK } from '../localLightShader.js';
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
+import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE } from '../../data/foundryHall.js';
 import { createFoundryOccupancy, FOUNDRY_CONTACT_RADIUS } from './foundryOccupancy.js';
 
 /** The worn-steel albedo program: ONE map and ONE colour gain, shared by the Foundry walls and by every yard
@@ -64,6 +65,7 @@ export const FOUNDRY_HEMI_GROUND = shadeTo(0x6b4a38, FOUNDRY_HEMI_FILL * 0.35);
 export const FOUNDRY_NIGHT_LIGHT = Object.freeze([0.28, 0.60, 0.82]);
 
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;
+const liftOrigin = `vec2(${FOUNDRY_GATE_FACE_X.toFixed(1)}, ${FOUNDRY_GATEHOUSE.z.toFixed(1)})`;
 
 const storedLightUniforms = /* glsl */`
 uniform sampler2D foundryLayers; // the stored pools, and under them the night through the roof
@@ -426,13 +428,30 @@ ${floorFragmentPars}${shader.fragmentShader}`
               // light atlas supplies the windows and the hot pools, even on Lambert.
               vec3 eye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xyz;
               vec2 away = foundryDeckXZ - eye.xz;
-              float invRange = inversesqrt(max(1.0, dot(away, away) + eye.y * eye.y));
-              float grazing = 1.0 - min(1.0, abs(eye.y) * invRange);
+              float above = max(.1, eye.y - (${FOUNDRY_FLOOR_TOP_Y.toFixed(1)}));
+              float invRange = inversesqrt(max(1.0, dot(away, away) + above * above));
+              float grazing = 1.0 - min(1.0, above * invRange);
               float brush = foundryGrain(foundryDeckXZ * vec2(0.051, 0.30));
               float polish = smoothstep(0.052, 0.21, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
               wear = mix(0.58, 1.52, polish) * (0.78 + 0.44 * brush);
               vec2 reflection = foundryDeckXZ + away * invRange * (92.0 + 12.0 * (brush - 0.5));
               vec3 sheen = foundryLightAt(reflection) * (0.012 + 0.095 * grazing * grazing);
+              // The two cage lights reflect at the actual glancing angle.
+              // A rough brushed strip breaks the reflected image up. Only
+              // the apron in front of the sliding leaves sees these lamps.
+              vec2 gate = foundryDeckXZ - ${liftOrigin};
+              if (gate.x > 8.0 && gate.x < 198.0 && abs(gate.y) < 158.0) {
+                vec3 toLamp = vec3(10.5 - gate.x, sign(gate.y) * 78.4 - gate.y, 36.0);
+                float dist2 = dot(toLamp, toLamp);
+                vec3 L = toLamp * inversesqrt(dist2);
+                vec3 ref = vec3(away, above) * invRange;
+                float rough = 0.016 + .035 * (1.0 - polish) + .018 * brush;
+                float lobe = rough / (rough + max(0.0, 1.0 - dot(ref, L)));
+                float beam = smoothstep(8.0, 22.0, gate.x) * (1.0 - smoothstep(4800.0, 32600.0, dist2));
+                vec3 lamp = vec3(.48, .81, 1.0) * beam * (foundryWorks.y * .38 + foundryDials.b * .62);
+                sheen += lamp * lobe * lobe * (.17 + .34 * grazing);
+                deckLight.rgb += lamp * L.z * L.z * .96;
+              }
               // Event light arrives at the same time as the blast. Broken highlights
               // stay on clean, exposed metal and never span the seams or machinery.
               totalEmissiveRadiance += (sheen + flash * (0.022 + 0.045 * grazing))
@@ -505,6 +524,8 @@ ${tintVarying}${instanceTint ? steelSheetVertexPars : ''}${shader.vertexShader}`
       shader.fragmentShader = `${hallLightsOnly}${transformUniform}
 uniform float foundryStructureFill;
 uniform vec4 foundryBounds;
+uniform vec3 foundryDials;
+uniform vec2 foundryWorks;
 ${eventAtGlsl}
 ${hemisphereGlsl}
 ${occupancyGlsl}
@@ -541,6 +562,18 @@ ${shader.fragmentShader}`
             vec2 foundryOut = foundryEventXZ + foundryFaceN.xz * 10.0;
             vec2 faceOcc = foundryOcc(foundryOut);
             foundryIrradiance += 0.6 * foundryEventLit(foundryOut, faceOcc) * (1.0 - faceOcc.r);
+            // Cool light caught between the exposed brake shoes. The same
+            // lamp falls off across the moving leaf and dies at the jamb.
+            vec2 gate = foundryEventXZ - ${liftOrigin};
+            if (abs(gate.x - 8.0) < 34.0 && abs(abs(gate.y) - 78.4) < 39.0) {
+              vec3 lamp = vec3(13.6 - gate.x, clamp(foundryHeight, 1.0, 22.0) - foundryHeight,
+                sign(gate.y) * 78.4 - gate.y);
+              float d = dot(lamp, lamp) + 7.0;
+              float facing = max(0.0, dot(foundryFaceN, lamp) * inversesqrt(d));
+              float falloff = (1.0 - smoothstep(65.0, 1080.0, d)) / (1.0 + .016 * d);
+              foundryIrradiance += vec3(.64, 1.59, 2.2) * falloff * (.16 + facing)
+                * (foundryWorks.y * .38 + foundryDials.b * .62);
+            }
             ${hallBowLamp}
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
             // Cold worklight on the exposed shoulders, furnace bounce under the lip.

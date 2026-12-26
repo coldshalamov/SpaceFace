@@ -175,7 +175,8 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
 // The ingot skid and binding sit 9.2 and 18.9 above the deck. The top of the load is unchanged.
 const HEAD_ROW_TOPS = [-23, -22, -21.6, -21, -20, -16, -14.8, -14, -13, -12, -5.1, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
   6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
-  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.5, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
+  // The old 52.5 marks were painted teeth. The actual header remains at 52.8.
+  44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
   // The columns are sawn off at 34, under the lens.
   33.65, 34, 145, 153];
 
