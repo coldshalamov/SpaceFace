@@ -57,13 +57,9 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   rescue: Object.freeze({ files: { baseColor: `${RESCUE_ROOT}rescue_basecolor-x3.webp`, normal: `${RESCUE_ROOT}rescue_normal-x3.webp` }, onDemand: true, ktx2: true, tile: 24, normal: 1.45, tint: [1.00, 1.28, 1.80], sat: 0.15, contrast: 1.30, rough: 0.86, ao: 1.15, ember: 0, metal: 0, frost: 0, floor: 0.12, rim: [0.22, 0.22, 0.21], flat: 0x98aac6 }),
 });
 
-// On-demand families a live rock has asked for (requestRockTriplanarFamily). Once asked, a family is
-// owed like a boot family: a missing one is picked up by the renderer's retry.
-const wantedFamilies = new Set();
-
 function missingFamilies() {
   return Object.entries(ROCK_TRIPLANAR_FAMILIES).filter(([name, family]) => family.files
-    && (!family.onDemand || wantedFamilies.has(name)) && !slots.get(name)?.ready);
+    && (!family.onDemand || slots.get(name)?.wanted) && !slots.get(name)?.ready);
 }
 
 /** The maps-off colour for a family: the substance's stone, never the placeholder white. */
@@ -98,7 +94,7 @@ const flat = (r, g, b) => {
 };
 const PLACEHOLDER_ALBEDO = flat(255, 255, 255);
 const PLACEHOLDER_NORMAL = flat(128, 128, 255);
-const slots = new Map(); // base family -> { albedo: {value}, normal: {value}, on: {value}, ready }
+const slots = new Map(); // Each family owns its samplers, load and retry state.
 let enabled = true;
 
 function refreshSlotOn(slot) {
@@ -111,7 +107,7 @@ function slotFor(base) {
   if (!slot) {
     slot = {
       albedo: { value: PLACEHOLDER_ALBEDO }, normal: { value: PLACEHOLDER_NORMAL },
-      on: { value: 0 }, ready: false,
+      on: { value: 0 }, ready: false, wanted: false, loading: null,
     };
     slots.set(base, slot);
   }
@@ -122,8 +118,6 @@ let ready = false;
 // The renderer's boot preload names the renderer and loaders every later load uses, so an on-demand
 // family loads on the live renderer without the asking material knowing it.
 let host = null;
-// One load per family at a time: a request while that family (or the boot set) is in flight joins it.
-const loading = new Map();
 let sharedKtx2 = null;
 
 /** Per-family readiness, for a probe or the renderer's late retry. */
@@ -200,11 +194,9 @@ async function loadFamilySet(spec, renderer, options) {
 
 /** Load one family and publish it on its slot; resolves true when it turned on. Never rejects. */
 function loadFamily(name, spec, renderer, options) {
-  const inFlight = loading.get(name);
-  if (inFlight) return inFlight;
-  slotFor(name);
-  const job = loadFamilySet(spec, renderer, options).then(([albedo, normal]) => {
-    const slot = slotFor(name);
+  const slot = slotFor(name);
+  if (slot.loading) return slot.loading;
+  slot.loading = loadFamilySet(spec, renderer, options).then(([albedo, normal]) => {
     slot.albedo.value = albedo; slot.normal.value = normal;
     slot.ready = true;
     refreshSlotOn(slot);
@@ -215,9 +207,8 @@ function loadFamily(name, spec, renderer, options) {
       console.warn('[rocks] triplanar rock maps failed for one family; that family keeps its stone colour.', error);
     }
     return false;
-  }).finally(() => { loading.delete(name); });
-  loading.set(name, job);
-  return job;
+  }).finally(() => { slot.loading = null; });
+  return slot.loading;
 }
 
 /**
@@ -243,8 +234,9 @@ export function preloadRockTriplanarLibrary(renderer, options = {}) {
 export function requestRockTriplanarFamily(name) {
   const spec = ROCK_TRIPLANAR_FAMILIES[name];
   if (!spec || !spec.files || !spec.onDemand) return Promise.resolve(false);
-  wantedFamilies.add(name);
-  if (slotFor(name).ready) return Promise.resolve(true);
+  const slot = slotFor(name);
+  slot.wanted = true;
+  if (slot.ready) return Promise.resolve(true);
   const { renderer = null, options = {} } = host || {};
   if (typeof document === 'undefined' && typeof options.loadTexture !== 'function') return Promise.resolve(false);
   return loadFamily(name, spec, renderer, options);
@@ -412,20 +404,20 @@ if (sfTpOn > 0.5) {
 }
 `;
 
-/**
- * Swarm pebble ammunition variant: the same instanced rock surface, but with the crack mask
- * lifted to the hearth's orange. The stone stays charcoal: the embers and a thin warm rim
- * separate it from the dark deck, so ships and the Rope stay the brightest things there.
- * The shared material cache decides reuse; this only rewrites the material's compile-time uniform feed.
- */
-export function installSwarmPebbleHotSlag(material) {
-  const assetId = material?.userData?.forgeShip || material?.userData?.spacefaceAssetId || material?.userData?.spacefacePartUrl || '';
-  const family = material?.userData?.spacefaceTriplanarRock || rockTriplanarFamilyForAsset(assetId);
-  if (!family) return false;
-  if (!material.userData?.spacefaceTriplanarRock && !installTriplanarRock(material, family)) return false;
-  material.userData.spacefaceSwarmPebbleHotSlag = true;
+// Clones reuse the base geology hook. Only their uniform values change.
+function installVariant(material, flag) {
+  const data = material?.userData;
+  if (!data?.spacefaceTriplanarRock) {
+    const family = rockTriplanarFamilyForAsset(data?.forgeShip || data?.spacefaceAssetId || data?.spacefacePartUrl);
+    if (!family || !installTriplanarRock(material, family)) return false;
+  }
+  material.userData[flag] = true;
   material.needsUpdate = true;
   return true;
+}
+
+export function installSwarmPebbleHotSlag(material) {
+  return installVariant(material, 'spacefaceSwarmPebbleHotSlag');
 }
 
 function applyHotSlag(shader) {
@@ -439,42 +431,23 @@ function applyHotSlag(shader) {
   shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.62, 0.27, 0.11) };
 }
 
-/**
- * The rescue rock: the same instanced triplanar program as every rock (uniform-only variant, so the
- * warmed program is reused), fed from the rescue family's own maps, colour response and pale flat
- * colour. Installing it asks for the rescue set, which no boot preloads. Until the rescue maps decode
- * its own on/off cell keeps it on that pale stone, never on the dark field-rock look.
- */
 export function installRescueRockSurface(material) {
-  const assetId = material?.userData?.forgeShip || material?.userData?.spacefaceAssetId || material?.userData?.spacefacePartUrl || '';
-  const family = material?.userData?.spacefaceTriplanarRock || rockTriplanarFamilyForAsset(assetId);
-  if (!family) return false;
-  if (!material.userData?.spacefaceTriplanarRock && !installTriplanarRock(material, family)) return false;
+  if (!installVariant(material, 'spacefaceRescueRock')) return false;
   requestRockTriplanarFamily('rescue');
-  material.userData.spacefaceRescueRock = true;
-  material.needsUpdate = true;
   return true;
 }
 
-function applyRescue(shader, rel) {
-  const spec = ROCK_TRIPLANAR_FAMILIES.rescue;
-  const slot = slotFor('rescue');
-  shader.uniforms.sfTpAlbedo = slot.albedo;
-  shader.uniforms.sfTpNormal = slot.normal;
-  shader.uniforms.sfTpOn = slot.on;
-  shader.uniforms.sfTpFlatColor = { value: new THREE.Color(spec.flat).multiplyScalar(rel) };
-  shader.uniforms.sfTpTile = { value: 1 / spec.tile };
-  shader.uniforms.sfTpNormalScale = { value: spec.normal };
-  shader.uniforms.sfTpTint = { value: new THREE.Vector3(...spec.tint).multiplyScalar(rel) };
-  shader.uniforms.sfTpSat = { value: spec.sat };
-  shader.uniforms.sfTpContrast = { value: spec.contrast };
-  shader.uniforms.sfTpRough = { value: spec.rough };
-  shader.uniforms.sfTpAo = { value: spec.ao };
-  shader.uniforms.sfTpMetal = { value: spec.metal };
-  shader.uniforms.sfTpEmber = { value: spec.ember };
-  shader.uniforms.sfTpFrost = { value: spec.frost };
-  shader.uniforms.sfTpFloor = { value: spec.floor };
-  shader.uniforms.sfTpRim = { value: new THREE.Vector3(...spec.rim) };
+function rockUniforms(spec, slot, flatColor, rel, frost) {
+  return {
+    sfTpAlbedo: slot.albedo, sfTpNormal: slot.normal, sfTpOn: slot.on,
+    sfTpFlatColor: { value: flatColor },
+    sfTpTile: { value: 1 / spec.tile }, sfTpNormalScale: { value: spec.normal },
+    sfTpMetal: { value: spec.metal }, sfTpTint: { value: new THREE.Vector3(...spec.tint).multiplyScalar(rel) },
+    sfTpSat: { value: spec.sat }, sfTpContrast: { value: spec.contrast }, sfTpRough: { value: spec.rough },
+    sfTpAo: { value: spec.ao }, sfTpEmber: { value: spec.ember }, sfTpFrost: { value: frost },
+    sfTpFloor: { value: spec.floor || 0 }, sfTpRim: { value: new THREE.Vector3(...(spec.rim || [0, 0, 0])) },
+    sfTpEmberColor: { value: new THREE.Vector3(1.0, 0.32, 0.06) },
+  };
 }
 
 /**
@@ -490,18 +463,7 @@ export function installTriplanarRock(material, family, options = {}) {
   const previousHook = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey?.() || '';
   const { stone } = resolveSurfaceDescriptor(material, { family, frost: spec.frost, flatColor: options.flatColor });
-  const tint = new THREE.Vector3(...spec.tint).multiplyScalar(stone.rel);
-  const flatColor = new THREE.Color().fromArray(stone.flat);
-  const uniforms = {
-    sfTpAlbedo: slot.albedo, sfTpNormal: slot.normal, sfTpOn: slot.on,
-    sfTpFlatColor: { value: flatColor },
-    sfTpTile: { value: 1 / spec.tile }, sfTpNormalScale: { value: spec.normal },
-    sfTpMetal: { value: spec.metal }, sfTpTint: { value: tint },
-    sfTpSat: { value: spec.sat }, sfTpContrast: { value: spec.contrast }, sfTpRough: { value: spec.rough },
-    sfTpAo: { value: spec.ao }, sfTpEmber: { value: spec.ember }, sfTpFrost: { value: stone.frost },
-    sfTpFloor: { value: spec.floor || 0 }, sfTpRim: { value: new THREE.Vector3(...(spec.rim || [0, 0, 0])) },
-    sfTpEmberColor: { value: new THREE.Vector3(1.0, 0.32, 0.06) },
-  };
+  const uniforms = rockUniforms(spec, slot, new THREE.Color().fromArray(stone.flat), stone.rel, stone.frost);
   // The decoded set owns the color multiplier. Keep the original pigment for the maps-off branch.
   material.color.setRGB(1, 1, 1);
   // A rock is never a ghost: opaque and depth-writing from the first frame.
@@ -509,10 +471,17 @@ export function installTriplanarRock(material, family, options = {}) {
   material.depthWrite = true;
   function triplanarRockShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
-    // Read the clone's variant inside the geology hook so illustrated shading wraps last.
-    if (this?.userData?.spacefaceSwarmPebbleHotSlag) applyHotSlag(shader);
-    else if (this?.userData?.spacefaceRescueRock) applyRescue(shader, stone.flatRel);
+    // Read the clone's variant here so illustrated shading wraps last. The
+    // rescue rock has its own pale fallback and sampler cells until its maps land.
+    const data = this?.userData;
+    if (data?.spacefaceRescueRock && !data.spacefaceSwarmPebbleHotSlag) {
+      const rescue = ROCK_TRIPLANAR_FAMILIES.rescue;
+      const flat = new THREE.Color(rescue.flat).multiplyScalar(stone.flatRel);
+      Object.assign(shader.uniforms, rockUniforms(rescue, slotFor('rescue'), flat, stone.flatRel, rescue.frost));
+    } else {
+      Object.assign(shader.uniforms, uniforms);
+      if (data?.spacefaceSwarmPebbleHotSlag) applyHotSlag(shader);
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>${VERTEX_PARS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${VERTEX_BODY}`);

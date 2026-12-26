@@ -1,300 +1,115 @@
 #!/usr/bin/env node
-// check-save-resume-confidence.mjs - guards the title-screen Continue/Load confidence loop.
-//
-// A Steam-demo player should know exactly what Continue will restore before clicking it. This
-// contract keeps the main menu tied to the save-system index metadata instead of drifting back to a
-// blind enabled/disabled button. It also pins the existing save/load signal surface used by toasts,
-// menus, and probes.
+// Follow an Adventure save from its file header through Continue and into the loaded flight.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { CURRENT_VERSION } from '../src/data/saveVersion.js';
+import { slotCardFromEnvelopeData } from '../src/save/slotCard.js';
+import { saveErrorText } from '../src/ui/saveFeedback.js';
+import { latestContinueSave, mainMenuScreen, saveSummaryText } from '../src/ui/screens/mainMenu.js';
 import {
-  fmtCredits,
-  fmtPlaytime,
-  latestOccupiedSlot,
-  shipLabel,
-  slotBadges,
-  slotObjectiveSummary,
-  slotSummaryLines,
+  fmtCredits, fmtPlaytime, latestOccupiedSlot, loadRowIds, loadSlotIntent,
+  slotBadges, slotConfirmSummary, slotObjectiveSummary, slotRowSubLine, slotSummaryLines,
 } from '../src/ui/screens/saveLoad.js';
-import { save as saveSystem } from '../src/save/saveSystem.js';
+import { campaignFlight } from '../test/helpers/campaignStore.mjs';
+import { makeHarness } from './lib/saveReloadHarness.mjs';
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
-
-const menu = read('src/ui/screens/mainMenu.js');
-const save = read('src/save/saveSystem.js');
-const saveLoad = read('src/ui/screens/saveLoad.js');
-const uiRoot = read('src/ui/uiRoot.js');
-const saveFeedback = read('src/ui/saveFeedback.js');
-const missions = read('src/systems/missions.js');
-const localizedCoreCopy = read('src/ui/localizedCoreCopy.js');
-
-// Main menu: Continue must be informative, not a blind button.
-assert.match(menu, /sf-menu-save-summary/, 'mainMenu must render a latest-save summary beside Continue');
-assert.match(menu, /function readSaveIndex\(ctx\)/, 'mainMenu must read the save index through one helper');
-assert.match(menu, /listSlots/, 'mainMenu should prefer save.listSlots() when the save system is available');
-assert.match(menu, /LS_PREFIX \+ 'index'/, 'mainMenu should fall back to the canonical localStorage save index');
-assert.match(menu, /function latestSave\(slots\)/, 'mainMenu must resolve the latest occupied save slot');
-assert.match(menu, /function saveSummaryText\(slot, meta\)/, 'mainMenu must format human-readable save metadata');
-assert.match(menu, /function objectiveSummaryText\(meta\)/,
-  'mainMenu must accept nav, mission, or story resume metadata from the save index');
-assert.match(localizedCoreCopy, /continueSummary:\s*\{\s*label:\s*'Continue: \{summary\}'\s*\}/,
-  'localized core copy must explicitly label what Continue will load');
-assert.match(menu, /continueDoorLine\(latest\.meta\)/,
-  'mainMenu Continue door shows the ship, place and time from the selected save');
-assert.match(menu, /saveSummaryText\(latest\.slot, latest\.meta\)/,
-  'Continue still carries the full save record as its accessible title');
-// 2026-09-30 cb8320ea7 (perf wave 7 restore guards): the click frame reads the summary's cached
-// `this._latestSave` first and only falls back to a fresh scan — the slot it loads is still the
-// one the title summary displays, which is the contract this pin guards.
-assert.match(menu, /const latest = (?:this\._latestSave !== undefined\s*\?\s*this\._latestSave\s*:\s*)?latestSave\(readSaveIndex\(ctx\)\);[\s\S]*ctx\.bus\.emit\('game:load',\s*\{\s*slot:\s*latest\.slot\s*\}\)/,
-  'Continue should load the exact latest slot displayed in the title summary');
-assert.doesNotMatch(menu, /slot:\s*'latest'/,
-  'Continue must not ask a second latest resolver to reinterpret the player-visible summary');
-assert.doesNotMatch(menu, /boots straight into flight/,
-  'mainMenu comments must not claim a divergent/stale boot path');
-
-// Save system: the index must contain enough data for trustworthy resume copy.
-for (const field of ['savedAt', 'playtimeS', 'credits', 'sectorName', 'shipName', 'objectiveSummary', 'version']) {
-  assert.match(save, new RegExp(field), `save index should include ${field} metadata`);
-}
-// 2026-09-30 cb8320ea7 (perf wave 7) split the write into a local card so the blob hash can be
-// stamped before it lands in the index; the prefer-frozen-envelope-then-live contract is unchanged.
-assert.match(save, /const card = fromFile\s*\|\|\s*liveSlotSummary\(slot,\s*envelope,\s*this\.state\);[\s\S]{0,1400}?idx\[slot\]\s*=\s*card;/,
-  'save index write should prefer the card frozen from the written envelope, with live state as fallback');
-assert.match(save, /slotCardFromEnvelopeData\(slot,\s*envelope/,
-  'save index card should be built from the envelope that was just written, not post-encode live state');
-// Both index-card builders must emit the full resume context the menu reads.
-for (const builder of ['liveSlotSummary', 'slotCardFromEnvelopeData']) {
-  assert.match(save, new RegExp(`function ${builder}\\([\\s\\S]*?return \\{[\\s\\S]*?sectorName[\\s\\S]*?shipName[\\s\\S]*?navObjectiveSummary[\\s\\S]*?missionSummary[\\s\\S]*?storySummary[\\s\\S]*?objectiveSummary[\\s\\S]*?version`),
-    `save index card builder ${builder} should include sector, ship, and objective context for the main menu`);
-}
-assert.match(save, /const navSummary = navObjectiveSummary\(state && state\.nav\)/,
-  'live save index fallback should preserve active navigation as the first resume hint');
-assert.match(save, /const navSummary = navObjectiveSummary\(data\.nav\)/,
-  'envelope-frozen save card should read navigation from the written save bytes');
-assert.match(save, /const missionSummary = missionObjectiveSummary\(state && state\.missions,\s*state && state\.ui && state\.ui\.trackedMissionId\)/,
-  'live save index fallback should fall back to active mission context when nav is clear');
-assert.match(save, /const missionSummary = missionObjectiveSummary\(missions,\s*null\)/,
-  'envelope-frozen save card should read mission context from the written save bytes');
-assert.match(save, /const storySummary = storyObjectiveSummary\(state && state\.story\)/,
-  'live save index fallback should fall back to story context when no nav or active mission exists');
-assert.match(save, /const storySummary = storyObjectiveSummary\(story\)/,
-  'envelope-frozen save card should read story context from the written save bytes');
-assert.match(save, /objectiveSummary:\s*resumeObjectiveSummary\(\{\s*navSummary,\s*missionSummary,\s*storySummary\s*\}\)/,
-  'save index objective metadata should pick nav, then active mission, then story');
-assert.match(save, /import \{ STORY_BEATS \} from '\.\.\/data\/missions\.js'/,
-  'save index story fallback should use the canonical story beat table');
-assert.match(save, /this\.bus\.emit\('save:completed'/, 'save system must emit save:completed for UI confidence feedback');
-assert.match(save, /this\.bus\.emit\('save:error'/, 'save system must emit save:error for failed saves/loads');
-assert.match(save, /this\.bus\.emit\('save:loaded'/, 'save system must emit save:loaded after restore');
-assert.doesNotMatch(save, /Start or load a game before saving/,
-  'save system should leave no-player save feedback to uiRoot save-event listeners');
-assert.match(save, /bus\.on\('dock:undocked',\s*\(\)\s*=>\s*this\.requestAutosave\('undock',\s*\{\s*force:\s*true\s*\}\)\)/,
-  'station departure must force an autosave so cargo and nav intent are durable before the debounce window');
-assert.match(save, /TRANSIENT_ENTITY_FLAGS = new Set\(\[[^\]]*'docked'/,
-  'docked must be a transient entity flag so dock autosaves do not freeze Continue');
-assert.match(save, /_reconcileFlightReadyAfterLoad\(\)/,
-  'load restore must clear stale dock state before save:loaded');
-// 196d6ec399b made autosave predictable: no sector:enter or mission:accepted triggers any more.
-for (const eventName of [
-  'dock:docked',
-  'jump:arrive',
-  'economy:tradeCompleted',
-  'story:beatAdvanced',
-  'player:respawn',
-]) {
-  assert.match(save, new RegExp(`bus\\.on\\('${eventName}'[\\s\\S]*requestAutosave`),
-    `save system must autosave on ${eventName}`);
-}
-assert.match(save, /if \(!options\.force && now - this\._lastAutosaveAt < AUTOSAVE_DEBOUNCE_MS\) return false;/,
-  'forced autosaves should bypass only the debounce gate');
-assert.match(save, /_slotIndexWithFallback\(\)/,
-  'save system must recover slot metadata from stored envelopes when sf.save.index is missing or corrupt');
-// cb8320ea7 (wave 7) gave _scanStoredSlots an (indexed, raws) signature for the blob-hash trust path.
-assert.match(save, /_scanStoredSlots\(/,
-  'save system must scan stored slot envelopes as a best-effort index recovery path');
-
-const previousLocalStorage = globalThis.localStorage;
-globalThis.localStorage = makeStorage();
-try {
-  localStorage.setItem('sf.save.quick', JSON.stringify(makeEnvelope({
-    slot: 'quick',
-    savedAt: '2026-06-27T12:00:00.000Z',
-    playtimeS: 120,
-    credits: 900,
-    shipName: 'ship_kestrel',
-    objective: { kind: 'story', label: 'Cold Start', reason: 'Mine the marked rock' },
-  })));
-  localStorage.setItem('sf.save.auto', JSON.stringify(makeEnvelope({
-    slot: 'auto',
-    savedAt: '2026-06-27T12:05:00.000Z',
-    playtimeS: 420,
-    credits: 1300,
-    shipName: 'ship_kestrel_runner',
-    objective: { kind: 'trade', label: 'Probe Buyer', commodityId: 'cmdty_food' },
-  })));
-  localStorage.setItem('sf.save.index', '{corrupt');
-
-  const recovered = saveSystem.listSlots();
-  assert.equal(recovered.quick.slot, 'quick', 'save.listSlots should recover quick when index is corrupt');
-  assert.equal(recovered.auto.slot, 'auto', 'save.listSlots should recover autosave when index is corrupt');
-  assert.match(recovered.auto.objectiveSummary, /Route: Probe Buyer/,
-    'recovered slot metadata should preserve objective summary for Continue/Load trust');
-  assert.equal(saveSystem._latestSlot(), 'auto',
-    'save.load("latest") resolver should use recovered slot metadata, not only sf.save.index');
-
-  localStorage.setItem('sf.save.index', JSON.stringify({
-    auto: { slot: 'auto', savedAt: '2026-01-01T00:00:00.000Z', playtimeS: 1 },
-  }));
-  assert.equal(saveSystem.listSlots().auto.savedAt, '2026-06-27T12:05:00.000Z',
-    'slot scan should beat stale index metadata when the stored envelope is newer');
-} finally {
-  if (previousLocalStorage === undefined) delete globalThis.localStorage;
-  else globalThis.localStorage = previousLocalStorage;
-}
-
-// Save system: player-authored navigation intent must survive Continue/Load.
-assert.match(read('src/save/sectionTable.js'), /def\('nav',[^\n]*save\._serializeNav\(\)/,
-  'save data must include the active navigation intent');
-assert.match(save, /_restoreNav\(data\.nav\)/,
-  'load restore must rebuild navigation intent before save:loaded listeners run');
-assert.match(save, /function sanitizeNavState\(nav\b/,
-  'saved navigation must be sanitized into a plain JSON contract');
-assert.match(save, /function sanitizeNavWaypoint\(waypoint\b[\s\S]*commodityId/s,
-  'trade route waypoints must persist the commodity id needed at the destination market');
-assert.match(save, /this\.bus\.emit\('nav:waypoint',\s*restored\.waypoint \|\| null\)/,
-  'restoring a save must rebroadcast the restored or cleared waypoint');
-assert.match(missions, /_restoreNavigationAfterLoad\(\)[\s\S]*_trackedOrFirstActiveMission\(\)[\s\S]*existing && existing\.kind === 'trade'/,
-  'mission save-load repair should preserve saved trade waypoints when no active mission owns navigation');
-assert.match(missions, /_restoreNavigationAfterLoad\(\)[\s\S]*_refreshNavigation\(\{\s*silent:\s*true\s*\}\)/,
-  'active missions should still reclaim navigation after load');
-
-// Save/Load remains the fuller slot inspector. Main menu and Save/Load must share the same source
-// of truth instead of inventing separate storage schemes.
-assert.match(saveLoad, /function readSlots\(ctx\)/, 'saveLoad must keep reading slots defensively');
-assert.match(saveLoad, /listSlots/, 'saveLoad should also prefer save.listSlots()');
-assert.match(saveLoad, /function latestOccupiedSlot\(slots\)/, 'saveLoad must preserve latest-slot resolution for export/selection');
-assert.match(saveLoad, /sf-slot-context/, 'saveLoad slot rows must show ship/sector context');
-assert.match(saveLoad, /sf-slot-detail/, 'saveLoad slot rows must show save details');
-assert.match(saveLoad, /sf-slot-badge/, 'saveLoad slot rows must show status/version badges');
-assert.match(saveLoad, /slotSummaryLines\(meta\)/, 'saveLoad must render slot summaries through the tested formatter');
-assert.match(saveLoad, /function slotObjectiveSummary\(meta\)/,
-  'saveLoad slot details must read nav, mission, or story resume metadata');
-assert.match(saveLoad, /slotBadges\(id,\s*meta,\s*currentSlot,\s*latestSlot\)/,
-  'saveLoad must render current/latest/version badges through the tested formatter');
-assert.match(menu, /objectiveSummary/, 'mainMenu Continue summary must include saved objective context when available');
-assert.match(saveLoad, /objectiveSummary/, 'saveLoad slot details must include saved objective context when available');
-assert.match(saveLoad, /const ids = \['quick'\];[\s\S]*if \(slots\.autosave \|\| slots\.auto\) ids\.push[\s\S]*for \(let i = 1; i <= SLOT_COUNT - 1; i\+\+\)/,
-  'saveLoad should list autosave directly after quick, before manual slots');
-
-assert.equal(fmtPlaytime(3660), '1h 1m played', 'saveLoad should format hour-scale playtime');
-assert.equal(fmtCredits(12345.4), '12,345 CR', 'saveLoad should format credits with separators');
-assert.equal(shipLabel('ship_kestrel_runner'), 'Kestrel Runner', 'saveLoad should turn ship ids into readable labels');
-const summary = slotSummaryLines({
-  savedAt: '2026-06-27T12:00:00Z',
-  playtimeS: 3660,
-  credits: 12345,
-  sectorName: 'Helios Reach',
-  shipName: 'ship_kestrel_runner',
-  objectiveSummary: 'Route: Tethys Trade Hub - Provisions',
-  version: 5,
+test('Continue names and opens the exact card shown in Load, including its saved trade route', async t => {
+  const { save, state, events, bus } = await campaignFlight(t, [
+    { name: 'world', serialize() { return { currentSectorId: state.world.currentSectorId }; } },
+  ]);
+  state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [] }];
+  state.player.activeShipIndex = 0;
+  state.player.credits = 12345;
+  state.meta.playtimeS = 3660;
+  state.entities.get(state.playerId).flags.docked = true;
+  state.nav.waypoint = {
+    kind: 'trade', label: 'Probe Buyer', sectorId: 'sector_helios_prime', commodityId: 'cmdty_food',
+  };
+  assert.ok(await save.saveAsync('quick'));
+  assert.ok(events.some(row => row.name === 'save:completed'));
+  state.player.credits = 9;
+  state.nav.waypoint = null;
+  const cards = await save.listSlots();
+  const latest = latestContinueSave(cards);
+  assert.ok(latest);
+  const { slot, meta } = latest;
+  assert.match(slot, /:quick$/);
+  assert.equal(slot, latestOccupiedSlot(cards));
+  assert.ok(loadRowIds(cards).includes(slot));
+  assert.equal(meta.version, CURRENT_VERSION);
+  assert.equal(meta.credits, 12345);
+  assert.equal(meta.objectiveSummary, 'Route: Probe Buyer');
+  for (const text of [saveSummaryText(slot, meta), slotConfirmSummary(meta)]) {
+    for (const part of ['Helios Prime', 'Hitch', meta.objectiveSummary, '12,345 cr', '1h 1m played']) {
+      assert.ok(text.includes(part), 'missing ' + part + ' in ' + text);
+    }
+  }
+  const menu = Object.create(mainMenuScreen);
+  menu._latestSave = latest;
+  menu._render = () => {};
+  menu._showContinueFade = () => {};
+  const intents = [];
+  menu._pick({ bus: { emit: (...args) => intents.push(args) } }, 'continue');
+  const press = { ...loadSlotIntent(slot, meta), continued: true };
+  assert.deepEqual(intents, [['game:load', press]]);
+  let waypoint;
+  bus.on('save:loaded', () => { waypoint = state.nav.waypoint; });
+  assert.ok(await save.load(press.slot, { savedAt: press.savedAt }));
+  assert.equal(state.player.credits, 12345);
+  assert.equal(waypoint?.commodityId, 'cmdty_food', 'the trade destination is ready before the load receipt');
+  assert.equal(state.entities.get(state.playerId).flags.docked, false);
 });
-assert.equal(summary.context, 'Helios Reach - Kestrel Runner', 'saveLoad context should combine sector and ship');
-assert.match(summary.detail, /Route: Tethys Trade Hub - Provisions/, 'saveLoad detail should include saved objective context');
-assert.match(summary.detail, /1h 1m played/, 'saveLoad detail should include playtime');
-assert.match(summary.detail, /12,345 CR/, 'saveLoad detail should include credits');
-assert.equal(slotObjectiveSummary({ storySummary: 'Story: Honest Work - Accept a haul' }), 'Story: Honest Work - Accept a haul',
-  'saveLoad should show story context for quiet saves without active nav');
-assert.equal(slotObjectiveSummary({ missionSummary: 'Mission: Supply Run', storySummary: 'Story: Honest Work' }), 'Mission: Supply Run',
-  'saveLoad should prefer active mission context over story context');
-assert.equal(slotObjectiveSummary({ navObjectiveSummary: 'Route: Helios Gate', missionSummary: 'Mission: Supply Run' }), 'Route: Helios Gate',
-  'saveLoad should prefer active navigation context over mission context');
-assert.equal(slotObjectiveSummary({ missionSummary: 'Mission: Contract 47-A: Mass Variance Sample' }),
-  'Mission: Recover the 47-A sample',
-  'Load shows the player-facing 47-A job, not the filing title');
-assert.deepEqual(slotBadges('quick', { savedAt: '2026-06-27T12:00:00Z', version: 5 }, 'quick', 'auto'), ['Current', 'v5'],
-  'current occupied slot should get current and version badges');
-assert.deepEqual(slotBadges('auto', { savedAt: '2026-06-27T12:00:00Z', version: 5 }, 'quick', 'auto'), ['Latest', 'v5'],
-  'latest non-current occupied slot should get latest and version badges');
-assert.equal(latestOccupiedSlot({
-  quick: { playtimeS: 120, version: 5 },
-  auto: { playtimeS: 420, version: 5 },
-}), 'auto', 'saveLoad latest-slot badges should fall back to playtime when timestamps are absent');
-assert.equal(latestOccupiedSlot({
-  quick: { savedAt: '2026-06-27T12:00:00Z', playtimeS: 900, version: 5 },
-  auto: { lastSavedAt: '2026-06-27T12:05:00Z', playtimeS: 1, version: 5 },
-}), 'auto', 'saveLoad latest-slot badges should prefer savedAt/lastSavedAt timestamps when present');
 
-// UI save feedback: F5/F9/autosave and Save/Load screen actions all converge through save events.
-// 'save:started' is intentionally not toasted — the write lands in milliseconds and 'Saved …'
-// follows, so two receipts for one press only crowded the lane (wireSaveFeedback's own comment).
-assert.match(uiRoot, /function wireSaveFeedback\(bus(?:,\s*isTitleMenuActive\s*=\s*null|,\s*\{[^}]*\}\s*=\s*\{\})?\)/,
-  'uiRoot must centralize save/load feedback');
-for (const eventName of ['save:completed', 'save:loaded', 'save:error']) {
-  assert.match(uiRoot, new RegExp(`bus\\.on\\('${eventName}'`), `uiRoot must listen for ${eventName}`);
-}
-assert.doesNotMatch(uiRoot, /bus\.on\('save:started'[\s\S]{0,200}emit\('toast'/,
-  'save:started stays silent by design — the completion receipt is the one toast');
-assert.match(uiRoot, /import \{ saveErrorText, saveSlotLabel, shouldToastSaveError \} from '\.\/saveFeedback\.js'/,
-  'uiRoot must use the shared save feedback formatter and title suppression policy');
-assert.match(uiRoot, /export \{ saveErrorText \}/,
-  'uiRoot must preserve its public saveErrorText export');
-assert.match(saveFeedback, /function saveErrorText\(payload = \{\}\)/,
-  'shared save feedback module must translate save error reasons into player copy');
-assert.match(uiRoot, /Autosaved/, 'uiRoot should show a short autosave completion toast');
-assert.match(saveFeedback, /Start or load a game before saving/,
-  'shared save feedback should explain no-player save failures');
-assert.match(saveFeedback, /No save found for /,
-  'shared save feedback should explain load misses');
-assert.doesNotMatch(saveLoad, /Saving to /, 'saveLoad should not duplicate the centralized save:started toast');
+test('a forced departure checkpoint survives the autosave debounce', t => {
+  const flight = makeHarness(4242);
+  t.after(() => flight.dispose());
+  const { save, bus } = flight;
+  save._saveStepOpen = true;
+  save._lastAutosaveAt = Infinity;
+  bus.emit('dock:docked', {});
+  assert.ok(!save._autosavePending);
+  bus.emit('dock:undocked', {});
+  assert.equal(save._autosavePending.reason, 'undock');
+  assert.equal(save._autosavePending.force, true);
+  const requests = [];
+  save.requestAutosave = (reason, options) => requests.push([reason, !!options?.force]);
+  for (const event of ['dock:docked', 'jump:arrive', 'story:beatAdvanced', 'player:respawn']) bus.emit(event, {});
+  bus.emit('economy:tradeCompleted', { total: 5000 });
+  assert.deepEqual(requests, [['dock', false], ['jump', true], ['story', false], ['respawn', true], ['payment', false]]);
+});
 
-console.log('Save/resume confidence OK - title Continue shows latest-save context and loads the displayed slot.');
-
-function makeEnvelope({ slot, savedAt, playtimeS, credits, shipName, objective }) {
-  return {
-    fmt: 'spaceface-save',
-    version: 5,
-    savedAt,
-    playtimeS,
-    slot,
-    data: {
-      meta: { playtimeS, lastSavedAt: savedAt },
-      player: { credits, activeShipIndex: 0, ownedShips: [{ defId: shipName }] },
-      entities: {
-        player: {
-          id: 'saved-player',
-          type: 'ship',
-          defId: shipName,
-          pos: { x: 0, z: 0 },
-          vel: { x: 0, z: 0 },
-          rot: 0,
-          angVel: 0,
-          flags: {},
-          data: {},
-        },
-        persistent: [],
-      },
-      world: {
-        currentSectorId: 'sector_helios_prime',
-        sectors: { sector_helios_prime: { id: 'sector_helios_prime', name: 'Helios Prime' } },
-      },
-      nav: { waypoint: objective || null },
-      missions: { active: [], story: { beatIndex: 0, branch: null, flags: {}, chainProgress: 0 } },
-    },
+test('the header, Load row and title agree even when old metadata disagrees', () => {
+  const card = {
+    savedAt: '2026-06-27T12:00:00Z', credits: 1, summary: { minutes: 42, credits: 12345 },
+    sectorName: 'Helios Prime', shipName: 'ship_kestrel', version: CURRENT_VERSION,
   };
-}
+  assert.equal(fmtPlaytime(3660), '1h 1m played');
+  assert.equal(fmtCredits(12345.4), '12,345 cr');
+  for (const text of [slotSummaryLines(card).detail, saveSummaryText('quick', card)]) {
+    assert.match(text, /42m played/);
+    assert.match(text, /12,345 cr/);
+  }
+  assert.ok(slotRowSubLine(card).includes('42m\u00a0played'));
+  assert.deepEqual(slotBadges('quick', card, 'quick', 'auto'), ['Current', 'v' + CURRENT_VERSION]);
+  assert.deepEqual(slotBadges('auto', card, 'quick', 'auto'), ['Latest', 'v' + CURRENT_VERSION]);
+  const cards = { quick: { playtimeS: 120 }, auto: { playtimeS: 420 } };
+  assert.equal(latestOccupiedSlot(cards), 'auto');
+  cards.quick.savedAt = '2026-06-27T12:05:00Z';
+  cards.auto.lastSavedAt = '2026-06-27T12:00:00Z';
+  assert.equal(latestContinueSave(cards).slot, 'quick');
+  cards.quick.reason = 'damaged';
+  assert.equal(latestContinueSave(cards).slot, 'auto');
+  assert.equal(latestContinueSave({}), null);
+});
 
-function makeStorage() {
-  const map = new Map();
-  return {
-    get length() { return map.size; },
-    key(i) { return Array.from(map.keys())[i] || null; },
-    getItem(key) { key = String(key); return map.has(key) ? map.get(key) : null; },
-    setItem(key, value) { map.set(String(key), String(value)); },
-    removeItem(key) { map.delete(String(key)); },
-    clear() { map.clear(); },
-  };
-}
+test('resume copy follows the saved objective and names an unreadable slot', () => {
+  const data = { missions: { active: [{ title: 'Supply Run', status: 'active' }] }, story: { beatIndex: 0 } };
+  const read = () => slotCardFromEnvelopeData('quick', { fmt: 'spaceface-save', version: CURRENT_VERSION, data });
+  assert.match(slotObjectiveSummary(read()), /^Mission: /);
+  data.missions.active.length = 0;
+  assert.match(slotObjectiveSummary(read()), /^Story: /);
+  assert.equal(slotObjectiveSummary({ missionSummary: 'Job', storySummary: 'Story' }), 'Job');
+  assert.equal(slotObjectiveSummary({ navObjectiveSummary: 'Route', missionSummary: 'Job' }), 'Route');
+  assert.match(saveErrorText({ reason: 'no_save', slot: 'campaign-a:2' }), /No save found for Slot 2/);
+  assert.match(saveErrorText({ reason: 'no_player', trigger: 'manual' }), /Start or load a game before saving/);
+});

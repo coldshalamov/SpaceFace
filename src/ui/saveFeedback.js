@@ -1,9 +1,54 @@
+import { playerFacingObjectiveSummary } from './objectiveSummary.js';
+
 export function saveSlotLabel(slot) {
   const id = String(slot || 'quick').split(':').at(-1);
   if (id === 'auto' || id === 'auto-2' || id === 'auto-3' || id === 'autosave') return 'Autosave';
   if (id === 'latest') return 'latest save';
   if (id === 'quick') return 'Quick';
+  if (id === 'm2-seamless-world') return 'Legacy world';
   return 'Slot ' + id;
+}
+
+export function fmtPlaytime(playtimeS) {
+  const s = Number(playtimeS);
+  if (!Number.isFinite(s) || s < 0) return '';
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  return h > 0 ? (h + 'h ' + (m % 60) + 'm played') : (m + 'm played');
+}
+
+export function fmtCredits(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return '';
+  return Math.round(n).toLocaleString('en-US') + ' cr';
+}
+
+export function fmtSavedAt(meta) {
+  const when = meta?.savedAt || meta?.lastSavedAt;
+  if (!when) return '';
+  const d = new Date(when);
+  return Number.isFinite(d.getTime()) ? 'saved ' + d.toLocaleString() : '';
+}
+
+export function slotObjectiveSummary(meta) {
+  if (!meta) return '';
+  const raw = meta.objectiveSummary || meta.navObjectiveSummary || meta.missionSummary || meta.storySummary || '';
+  return playerFacingObjectiveSummary(raw);
+}
+
+// Use the same header values on Continue, its tooltip and every Load confirmation.
+// Older cards can lack the header summary or have only whole minutes.
+export function slotFigures(meta) {
+  const summary = meta?.summary;
+  const round = Number.isInteger(summary?.round) ? summary.round : meta?.round;
+  const minutes = Number.isFinite(summary?.minutes) ? summary.minutes : meta?.minutes;
+  const creditsValue = Number.isFinite(summary?.credits) ? summary.credits : meta?.credits;
+  return {
+    round: Number.isInteger(round) ? 'Round ' + round : '',
+    played: fmtPlaytime(meta?.playtimeS ?? undefined) || (Number.isFinite(minutes) ? minutes + 'm played' : ''),
+    creditsValue,
+    credits: creditsValue == null ? '' : fmtCredits(creditsValue),
+  };
 }
 
 const SKIPPED_WHY = {

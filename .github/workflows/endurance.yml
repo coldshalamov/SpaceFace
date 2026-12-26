@@ -1,0 +1,45 @@
+name: endurance
+on:
+  push:
+    branches: [master, main, 'foundation/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+# Keep the six-minute simulations and software WebGL off the short check queue.
+# Each command still runs and reports its own failure.
+concurrency:
+  group: endurance-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 48
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: campaign, shard: 1/3 }
+          - { group: campaign, shard: 2/3 }
+          - { group: campaign, shard: 3/3 }
+          - { group: visual, shard: 1/2 }
+          - { group: visual, shard: 2/2 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - if: matrix.group == 'visual'
+        run: npx playwright install --with-deps chromium
+      - run: node scripts/check-ci-report.mjs --group=${{ matrix.group }} --shard=${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: endurance-${{ matrix.group }}-${{ strategy.job-index }}
+          path: scratch/check-ci-report/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -95,7 +95,7 @@ test('Continue and Load choose the verified earlier world, preserving the reject
   const latest = latestContinueSave(cards);
   assert.equal(latest.slot, 'copy:auto');
   assert.equal(latest.meta.integrity, 'recovery');
-  assert.equal(slotRowSubLine(latest.meta), 'Earlier autosave · Helios Prime · Kestrel · 12 min');
+  assert.equal(slotRowSubLine(latest.meta), 'Earlier autosave · Helios Prime · Hitch · 12 min');
   let label;
   mainMenuScreen._pick.call({
     _render() { this._latestSave = latest; },

@@ -7,8 +7,9 @@ const require = createRequire(import.meta.url);
 const { createGameServer } = require('./gameServer.cjs');
 const { createSaveFileHost } = require('./saveFileHost.cjs');
 
-export async function acquireVisualProbeServer({ explicitUrl = '', root, sourceOverlay = null } = {}) {
+export async function acquireVisualProbeServer({ explicitUrl = '', root, sourceOverlay = null, seedDrawer } = {}) {
   if (explicitUrl) {
+    if (seedDrawer) throw new Error('Only an isolated probe server can seed saves');
     return {
       baseUrl: explicitUrl,
       ownsServer: false,
@@ -30,6 +31,7 @@ export async function acquireVisualProbeServer({ explicitUrl = '', root, sourceO
     ...(sourceOverlay ? { sourceOverlay } : {}),
   });
   try {
+    if (seedDrawer) await seedDrawer(drawer);
     await listenOnEphemeralLoopback(server);
   } catch (error) {
     if (server.listening) await closeServer(server).catch(() => {});
