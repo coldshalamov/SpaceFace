@@ -3841,14 +3841,8 @@ export const save = {
       // PORT-PRO-FIVE TOWJAW: the adapter rebinding waits for the first fixed tick
       // after native entity owners have restored their bodies; absent slice no-ops.
       restore('towjaw');
-      // Close the transient drill session and discard pending SG-06 commands.
-      // The live director reconstructs encounter state.
+      // Close the transient drill session and rebuild SG-06 from fielded ships.
       this.state.drill = null;
-      this.state.aiEncounter = { schemaVersion: AI_CONTRACT_VERSION, nextSeq: 1, commands: [] };
-      // The pending-squad queue above is deliberately transient, but the caller's
-      // _calledReinforcements latch rides its serialized entity. A caller whose announced squad
-      // died in the rebuild must be allowed to call again — while a caller whose squad actually
-      // arrived keeps the once-ever contract.
       this._reconcileReinforcementLatches(entityIdRemap);
       yield 'deserialized-transients';
       this._reportRestoreProgress(0.235, 'Restoring flight deck state');
@@ -4674,22 +4668,23 @@ export const save = {
   _reconcileReinforcementLatches(entityIdRemap) {
     const state = this.state;
     if (!state || !state.entities || typeof state.entities.values !== 'function') return;
-    // One pass collects callers and fielded members; the caller→members index turns the
-    // per-caller `fielded.some` scan into O(1) lookups (was 2 walks + callers×fielded).
+    // Commands and queues restart, but a live wing still owns its squad number.
+    let nextSeq = 1;
     const callers = [];
-    const fieldedByCaller = new Map();
+    const fieldedByCaller = new Set();
     const unownedFielded = [];
     for (const e of state.entities.values()) {
       const ai = e && e.data && e.data.ai;
-      if (!ai) continue;
+      if (!ai || e.alive === false) continue;
       if (ai.spawnContext === 'sg06_reinforcement') {
-        const enc = e.data && e.data.encounter;
+        const enc = e.data.encounter;
+        if (Number.isSafeInteger(enc?.commandSeq) && enc.commandSeq < Number.MAX_SAFE_INTEGER) {
+          nextSeq = Math.max(nextSeq, enc.commandSeq + 1);
+        }
         if (enc && enc.callerId != null) {
           const mapped = entityIdRemap && entityIdRemap.get(String(enc.callerId));
-          const key = mapped == null ? enc.callerId : mapped;
-          let bucket = fieldedByCaller.get(key);
-          if (!bucket) fieldedByCaller.set(key, (bucket = []));
-          bucket.push(e);
+          if (mapped != null) enc.callerId = mapped;
+          fieldedByCaller.add(enc.callerId);
         } else {
           unownedFielded.push(e);
         }
@@ -4698,9 +4693,10 @@ export const save = {
         callers.push(e);
       }
     }
+    state.aiEncounter = { schemaVersion: AI_CONTRACT_VERSION, nextSeq, commands: [] };
     for (const e of callers) {
       const ai = e.data.ai;
-      let arrived = (fieldedByCaller.get(e.id) || []).length > 0;
+      let arrived = fieldedByCaller.has(e.id);
       if (!arrived) {
         for (const s of unownedFielded) {
           if (e.pos && s.pos
