@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -144,6 +144,7 @@ async function runCli() {
   const results = [];
 
   for (const command of selected) {
+    if (process.env.GITHUB_ACTIONS === 'true') console.log('[check] ' + command.id);
     const result = await run(command, {
       artifactPath: buildArtifactPath(startedAt, command.id),
     });
@@ -171,10 +172,27 @@ async function runCli() {
   await writeFile(`${artifactRoot}/report.json`, JSON.stringify(report, null, 2)).catch(() => {});
   await writeFile(`${artifactRoot}/report.md`, formatCiReportMarkdown(report)).catch(() => {});
 
+  const summary = formatCheckSummary(report);
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   if (process.argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
-  else console.log(formatCiReportMarkdown(report));
+  else console.log(process.argv.includes('--verbose') ? formatCiReportMarkdown(report) : summary);
   console.log(`\n[check-ci-report] artifacts: ${artifactRoot}/  (report.json, report.md, per-command .log)`);
   process.exitCode = report.ok ? 0 : 1;
+}
+
+// Keep full output in each command's artifact. An agent or a person should be
+// able to pick the next repair from the job summary without reading those logs.
+export function formatCheckSummary(report) {
+  const group = report.group || report.matrixSource;
+  const shard = report.shard ? ' ' + report.shard.index + '/' + report.shard.total : '';
+  const failures = report.results.filter(row => !row.ok);
+  const lines = [`### ${group}${shard} · ${report.results.length - failures.length}/${report.results.length} passed`];
+  for (const row of failures) {
+    const detail = row.timedOut ? 'timed out' : row.failureLines || row.reason || row.classification?.category || 'failed';
+    const reason = detail.trim().split('\n')[0].replaceAll('`', "'").slice(0, 180);
+    lines.push(`- \`${row.id}\` · ${(row.durationMs / 1000).toFixed(1)}s · \`${reason}\``);
+  }
+  return lines.join('\n') + '\n';
 }
 
 /**
@@ -820,7 +838,9 @@ function killProcessTree(pid) {
     spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
     return;
   }
-  try { process.kill(pid, 'SIGKILL'); } catch (_) {}
+  // A shell killed on its own leaves npm, node and their open pipes behind.
+  // Only target the group created for this command.
+  try { process.kill(-pid, 'SIGKILL'); } catch (_) {}
 }
 
 function run(def, { artifactPath }) {
@@ -829,6 +849,7 @@ function run(def, { artifactPath }) {
     const child = spawn(def.command, {
       env: commandDeadlineEnv(process.env, started, def.timeoutMs),
       shell: true,
+      detached: process.platform !== 'win32',
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });

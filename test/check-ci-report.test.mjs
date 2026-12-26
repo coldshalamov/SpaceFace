@@ -438,6 +438,21 @@ test('--list-groups output is stable and orders groups canonically', () => {
   assert.match(first, /\| \(unclassified\) \| 0 \|/, 'a clean matrix reports zero unclassified commands');
 });
 
+test('job summaries keep one useful line per failure and leave full output in the artifact', () => {
+  const full = 'not ok 1 - refused a stale sector\n' + 'details'.repeat(5000);
+  const result = { group: 'sim', shard: { index: 1, total: 4 }, results: [
+    { ok: true, id: 'fine', durationMs: 2 },
+    { ok: false, id: 'jump', durationMs: 5500, failureLines: full },
+    { ok: false, id: 'late', durationMs: 60000, timedOut: true },
+  ] };
+  const brief = ciReport.formatCheckSummary(result);
+  assert.match(brief, /sim 1\/4.*1\/3 passed/);
+  assert.match(brief, /jump.*5\.5s.*refused a stale sector/);
+  assert.match(brief, /late.*timed out/);
+  assert.doesNotMatch(brief, /details|fine/);
+  assert.ok(ciReport.formatCiReportMarkdown(result).includes(full));
+});
+
 test('a named group and shard are recorded in the report so a failure names its job', () => {
   const result = ciReport.createCommandResult({
     def: { id: 'passed', command: 'node passed.mjs' },

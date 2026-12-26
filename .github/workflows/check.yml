@@ -1,30 +1,4 @@
-# Continuous integration for SpaceFace.
-#
-# WHY THIS IS FOUR JOBS
-# ---------------------
-# This used to be one job: `npm run check:ci` expands `package.json` `scripts.check` into ~280
-# commands and ran them sequentially, behind a Playwright Chromium install that blocked all of them,
-# under a 35-minute ceiling. Every master run ended cancelled or timed out, and a PR's "check" was
-# red for reasons that had nothing to do with the PR — so nobody looked, which is the same as having
-# no CI at all.
-#
-# The same matrix now runs as four parallel jobs, partitioned by
-# `node scripts/check-ci-report.mjs --group=<name>`:
-#
-#   static  — pure Node: data refs, schema, source scans, UI/label contracts, asset manifests.
-#   sim     — determinism, the 47-A golden envelope, save/reload continuation, massline.
-#   feel    — the FEEL_CONTRACT handling surface, plus the feel/fun bench that is not in `check`.
-#   browser — everything that launches Playwright/Chromium. The ONLY job that installs a browser.
-#
-# The partition is exact and enforced: `test/check-ci-report.test.mjs` asserts the four groups cover
-# the matrix with no overlap, and a command the classifier cannot place fails the run closed rather
-# than quietly executing in no job at all. Run one locally with
-# `node scripts/check-ci-report.mjs --group=static`; see `docs/VALIDATION_WORKFLOW.md`.
-#
-# Whether the game starts at all is answered by its own workflow, boot.yml.
-#
-# A green `check` job at the bottom still means every namespaced data ref resolves, the fixed-timestep
-# sim is deterministic across save/reload, and no wired gameplay contract has regressed.
+# Four groups partition the check matrix. boot.yml and architecture.yml run independently.
 name: check
 
 on:
@@ -133,13 +107,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # ---------------------------------------------------------------------------
-  # sim — determinism, goldens, save/reload. CPU-bound and long per command; deliberately alone so a
-  # moved golden is legible on its own instead of buried in 280 lines.
-  # ---------------------------------------------------------------------------
+  # Spread the replays across runners so one timeout does not erase the rest.
   sim:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -157,13 +132,13 @@ jobs:
         run: npm ci
 
       - name: Run sim check group
-        run: node scripts/check-ci-report.mjs --group=sim
+        run: node scripts/check-ci-report.mjs --group=sim --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Upload check report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: check-report-sim
+          name: check-report-sim-${{ matrix.shard }}
           path: scratch/check-ci-report/
           if-no-files-found: ignore
           retention-days: 7
@@ -191,14 +166,18 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
+        id: install_dependencies
         run: npm ci
 
       - name: Measure the FEEL_CONTRACT bars
-        run: |
-          npm run check:feel:scenarios
-          npm run check:fun-bench
+        run: npm run check:feel:scenarios
+
+      - name: Run fun bench
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
+        run: npm run check:fun-bench
 
       - name: Run feel check group
+        if: ${{ !cancelled() && steps.install_dependencies.outcome == 'success' }}
         run: node scripts/check-ci-report.mjs --group=feel
 
       - name: Upload check report
@@ -210,23 +189,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # ---------------------------------------------------------------------------
-  # browser — the only job that installs and caches Chromium. Every command here boots the normal
-  # player route through Playwright (or, for probe-authored-assets-live, a raw Chrome over CDP).
-  # Sharded like `static` — the full group overran the 20-minute wall and died at the timeout rather
-  # than at an assert. Four runners keep each shard near its three-way worst case: the group grew to
-  # 19 commands with three 420s probes, and shard 2/3 alone carried two of them — a ~27-minute worst
-  # case that the 25-minute cap killed mid-run (2026-09-30). Four-way splits the probes across shards
-  # and keeps survivability: master pushes cancel in-flight runs, and a shorter shard finishes in
-  # the gaps between pushes that a ~10-minute shard kept dying in.
-  # ---------------------------------------------------------------------------
+  # Keep the long title, station and flight probes on separate runners.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout
         uses: actions/checkout@v4

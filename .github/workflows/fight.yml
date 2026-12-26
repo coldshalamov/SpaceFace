@@ -24,9 +24,9 @@ jobs:
           filter: blob:none
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Compare three alternating pairs on this runner
         shell: bash
         env:
