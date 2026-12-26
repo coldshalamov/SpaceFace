@@ -39,7 +39,7 @@ function overlap(rx, rz, vx, vz, horizon, reach2) {
   const speed2 = vx * vx + vz * vz;
   // Inline the 0..horizon clamp: Math.min/max box double arguments in warm Maglev code.
   const raw = -(rx * vx + rz * vz) / speed2;
-  const t = speed2 > 1e-12 ? (raw > horizon ? horizon : raw > 0 ? raw : 0) : 0;
+  const t = speed2 > 1e-12 ? (raw > horizon ? horizon : raw > 0 ? raw : raw !== raw ? raw : 0) : 0;
   const dx = rx + vx * t;
   const dz = rz + vz * t;
   return dx * dx + dz * dz < reach2;

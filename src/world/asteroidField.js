@@ -342,7 +342,6 @@ const MASSLINE_ROCK_BLOCK_FRAC = 0.8;
 // A rock the line passes through this close to its centre is dead centre: the one case where the
 // rock itself, not the enemy behind it, is the catch.
 const MASSLINE_ROCK_CENTRED_FRAC = 0.5;
-const notedRockScratch = new WeakMap(); // per-report note scratch
 
 /**
  * Does the open attachment segment from `sourceWorld` to `targetWorld` pass through rock,
@@ -451,11 +450,12 @@ export function isMasslineObstructed({
   // A caller that wants to say WHAT is in the way hands in a report object.
   if (report && typeof report === 'object') {
     if (noted) {
-      let entry = notedRockScratch.get(report);
-      if (!entry) notedRockScratch.set(report, entry = { rock: null, perp: 0, radius: 0, centred: false });
-      entry.rock = noted; entry.perp = notedPerp; entry.radius = notedRadius;
-      entry.centred = notedPerp <= MASSLINE_ROCK_CENTRED_FRAC * notedRadius;
-      report.rock = entry;
+      report.rock = {
+        rock: noted,
+        perp: notedPerp,
+        radius: notedRadius,
+        centred: notedPerp <= MASSLINE_ROCK_CENTRED_FRAC * notedRadius,
+      };
     }
     if (hit && (!noted || hitD <= notedD)) report.blocker = hit;
     else if (noted) report.blocker = noted;
