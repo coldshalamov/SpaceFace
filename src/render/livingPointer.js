@@ -54,7 +54,7 @@ const arcY = Float32Array.from({ length: 11 }, (_, i) => Math.sin((i - 5) * TAU 
 // ---- the draw ---------------------------------------------------------------------------------------
 const FLOATS = 16;
 const EXTRA = 4; // lead glyph, hit tick, centre and the light between the seated facets
-const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3, SHAPE_ORBIT = 4;
+const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3, SHAPE_ORBIT = 4, SHAPE_IRIS = 5;
 const ON_GLASS = 0, OVER = 1, IN_WORLD = 2;
 
 const VERT = /* glsl */`
@@ -101,7 +101,10 @@ void main() {
   vec2 along = len > 0.01 ? run / len : vec2(1.0, 0.0);
   vHalf = min(len, 90.0);
   float room = vWide + 5.0;
-  if (vShape > 0.5) { vHalf = 0.0; along = vec2(1.0, 0.0); room = vWide; }
+  if (vShape == 5.0) {
+    vHalf = 0.0; vTail = aGlass.x;
+    vWide = clamp(len, 7.0, 25.0); room = vWide;
+  } else if (vShape > 0.5) { vHalf = 0.0; along = vec2(1.0, 0.0); room = vWide; }
   vQ = vec2(position.x * (vHalf + room), position.y * room);
   if (vShape == 1.0 && vHeat > 0.0) {
     // The asymmetric crop follows the long axis of the glass needle.
@@ -179,6 +182,37 @@ void main() {
       light += cut * (1.0 - smoothstep(0.1-aa, 0.1+aa, d)) * (1.0 - body);
       cover = max(cover, (1.0 - smoothstep(1.18-aa, 1.18+aa, d)) * 0.98);
     }
+  } else if (vShape == 5.0) {
+    // A narrow pupil in a split shell. The two facets scissor together
+    // under tension. Their colour is the cable's overload signal.
+    float unit = max(vWide, 1.0);
+    vec2 p = vQ / unit;
+    float blur = aa / unit;
+    float load = vTail;
+    float flare = vHeat;
+    float span = 0.32 - load * 0.09;
+    vec2 a = abs(p);
+    float almond = a.y - span * (1.0 - 2.49 * p.x * p.x);
+    float ridge = abs(almond);
+    float lens = 1.0 - smoothstep(-blur, blur, almond);
+    float rim = 1.0 - smoothstep(0.012, blur + 0.048, ridge);
+    float ray = abs(atan(p.y, p.x + 0.0001));
+    float radius = length(p);
+    float spoke = 0.5 + 0.5 * cos(ray * 22.0 + 6.0 * radius);
+    float iris = (1.0 - smoothstep(0.14, 0.27 + blur, radius)) * (0.61 + 0.39 * spoke);
+    float pupil = abs(p.x) * (1.0 + load) + 0.23 * a.y;
+    float slit = 1.0 - smoothstep(0.03, 0.066 + blur, pupil);
+    float glint = 1.0 - smoothstep(0.01, 0.075 + blur, length(p - vec2(0.098, 0.082)));
+    float groove = abs(a.y + 0.68 * a.x - (0.59 - 0.10 * load));
+    float notch = 1.0 - smoothstep(0.0, 0.027 + blur, groove);
+    notch *= smoothstep(0.08, 0.24, a.y) * (1.0 - smoothstep(0.43, 0.54, a.y));
+    float tip = max(0.0, 1.0 - abs(a.x - 0.71) * 5.0 - a.y * 7.0);
+    vec3 glass = vTint.rgb * (0.28 + 1.58 * iris) + vec3(0.56,0.85,1.0) * iris * (0.42 + flare * 0.54);
+    glass *= 1.0 - slit * 0.99;
+    light = (glass + glint * 1.65) * lens
+      + mix(vTint.rgb, vec3(1.0), 0.41) * (rim + notch * 0.67 + tip * 1.38)
+      + vTint.rgb * (1.0 - lens) * exp(-2.85 * ridge) * 0.45;
+    cover = max(lens, max(rim, max(notch, tip))) * 0.94;
   } else if (vShape == 4.0) {
     // The angular period is exactly two of the crystal bays in arcX/arcY.
     // Two fine orbits, a diamond at each junction, a moving glint and no
@@ -270,7 +304,8 @@ export function createPointerFrame() {
     hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
       r: new Float32Array(P.handsMax), heavy: new Uint8Array(P.handsMax) },
     // x, z: on the Rope, just clear of everything aboard. dx, dz: from there toward the pilot.
-    grip: { on: false, id: null, x: 0, z: 0, dx: 0, dz: 1, load: 0, hot: 0, heavy: 0 },
+    grip: { on: false, id: null, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, wpp: 0.5, reach: 100,
+      load: 0, hot: 0, heavy: 0 },
     chase: { on: false, x: 0, z: 0, vx: 0, vz: 0, r: 6 },
   };
 }
@@ -591,24 +626,48 @@ export function createLivingPointer() {
   const CLAW = 2 * (talonAlong.length - 1);
   /** Light running home along the Rope, toward the pilot. */
   const pulse = (u) => (F.reduced || F.calm || F.asleep ? 1 : 0.5 + Math.max(0, Math.sin((u + F.t * 0.9) * TAU)));
+  // The long axis follows the local tangent. Face its serrations towards
+  // the lens, so they still read when we're looking down a taut Line.
+  const gripAxis = new THREE.Vector3(), gripSide = new THREE.Vector3();
+  let gripSize = 1;
+  function alignGrip(g) {
+    const { right, up } = F;
+    const x = right.x * g.dx + right.y * g.dy + right.z * g.dz;
+    const y = up.x * g.dx + up.y * g.dy + up.z * g.dz;
+    const norm = Math.hypot(x, y);
+    const c = norm > 0.01 ? x / norm : 0, s = norm > 0.01 ? y / norm : 1;
+    gripAxis.copy(right).multiplyScalar(c).addScaledVector(up, s);
+    gripSide.copy(up).multiplyScalar(c).addScaledVector(right, -s);
+    gripSize = Math.min(5 + 2 * g.heavy, g.wpp * (24 - 9 * F.pilotView), g.reach * 0.28);
+  }
   function placeGrip(j) {
-    const g = F.grip, still = F.reduced || F.asleep;
+    const g = F.grip, still = F.reduced || F.asleep || F.calm;
     const heat = clamp01(g.hot);
-    DEEP = false; INK = 5; Y = 0; HY = 0;
+    DEEP = false; INK = 5;
     R = ROPE_BLUE[0] + (ROPE_RED[0] - ROPE_BLUE[0]) * heat;
     G = ROPE_BLUE[1] + (ROPE_RED[1] - ROPE_BLUE[1]) * heat;
     B = ROPE_BLUE[2] + (ROPE_RED[2] - ROPE_BLUE[2]) * heat;
-    const side = j & 1 ? -1 : 1, k = j >> 1, u = k / (CLAW / 2 - 1), size = 5 + 2 * g.heavy;
-    const shake = still ? 0 : heat * 0.30 * Math.sin(F.t * 47 + side);
-    const spread = side * (size * (1 - 0.35 * g.load) + shake);
-    const along = (talonAlong[k] + talonAlong[k + 1]) * size * 0.5;
+    const dir = gripAxis, wing = gripSide;
+    if (j === CLAW) {
+      // One of the grains unfolds into the eye at the heart of the claw.
+      X = g.x; Y = g.y; Z = g.z;
+      HX = dir.x * gripSize; HY = dir.y * gripSize; HZ = dir.z * gripSize;
+      W = 1.5; HEAT = 0.91; A = 1;
+      return;
+    }
+    const side = j & 1 ? -1 : 1, k = j >> 1, u = k / (CLAW / 2 - 1);
+    const flex = still ? 0 : 0.06 * Math.sin(F.t * 4.3 - u * 2) * (1 - g.load);
+    const spread = side * gripSize * (1 - 0.30 * g.load + flex);
+    const along = (talonAlong[k] + talonAlong[k + 1]) * gripSize * 0.5;
     const wide = (talonWide[k] + talonWide[k + 1]) * spread * 0.5;
-    X = g.x + g.dx * along - g.dz * wide; Z = g.z + g.dz * along + g.dx * wide;
-    const da = (talonAlong[k] - talonAlong[k + 1]) * size * 0.5;
+    X = g.x + dir.x * along + wing.x * wide;
+    Y = g.y + dir.y * along + wing.y * wide;
+    Z = g.z + dir.z * along + wing.z * wide;
+    const da = (talonAlong[k] - talonAlong[k + 1]) * gripSize * 0.5;
     const dw = (talonWide[k] - talonWide[k + 1]) * spread * 0.5;
-    HX = g.dx * da - g.dz * dw; HZ = g.dz * da + g.dx * dw;
-    W = k === 3 ? -2.1 : k === 1 ? 1.75 : 1.15;
-    A = 0.98; HEAT = (0.32 + 0.26 * g.load) * pulse(-u * 0.46);
+    HX = dir.x * da + wing.x * dw; HY = dir.y * da + wing.y * dw; HZ = dir.z * da + wing.z * dw;
+    W = k === 3 ? -1.84 : k === 1 ? 1.58 : 1.03;
+    A = 0.97; HEAT = (0.36 + 0.24 * g.load) * pulse(-u * 0.46);
   }
 
   function placeChaser(j) {
@@ -748,7 +807,7 @@ export function createLivingPointer() {
     const take = (r, n) => { want[r] = Math.max(0, Math.min(free, n | 0)); free -= want[r]; };
     if (m.on) take(MARK, markCount(m));
     if (F.strand.on) take(STRAND, 14);
-    if (g.on) take(GRIP, CLAW);
+    if (g.on) { alignGrip(g); take(GRIP, F.asleep ? CLAW : CLAW + 1); }
     if (h.n > 0) {
       const each = free / h.n;
       perHand = each >= 24 ? 24 : each >= 16 ? 16 : each >= 8 ? 8 : each >= 4 ? 4 : each >= 2 ? 2 : 1;
@@ -874,7 +933,11 @@ export function createLivingPointer() {
         if (free && !looseShown) A *= left * (c.on ? 0 : 1);
       }
       here[o] = X; here[o + 1] = Y; here[o + 2] = Z;
-      record(i, 1, 0, 0, DEEP ? IN_WORLD : OVER);
+      if (role[i] === GRIP && slot[i] === CLAW && run[i] >= 1) {
+        record(i, 1, F.grip.load, 0, OVER);
+        recs[i * FLOATS + 3] = SHAPE_IRIS;
+        recs[i * FLOATS + 7] = F.calm || F.reduced ? 0.18 : 0.55 + 0.43 * Math.cos(5.2 * F.t);
+      } else record(i, 1, 0, 0, DEEP ? IN_WORLD : OVER);
     }
     F.hands.thrown = false;
 

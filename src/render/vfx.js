@@ -7480,8 +7480,8 @@ export const vfx = {
   _telekinesisLocalize: null,
   _telekinesisOpts: null,
   // UI pieces: the pointer and the telekinesis overlay run on the FrameClock's wall step and eased
-  // rate (worldFrame.js), ahead of the world-dt gate, so they stay live while the world is held or
-  // in right-mouse slow time. World VFX below this still run on world dt.
+  // rate (worldFrame.js), even during holds. Pose the cable first so the grip
+  // sees this picture's curve, including during a zero-world-step re-pose.
   _updateVerbMarks() {
     const clk = frameClock(this.state);
     const opts = this._telekinesisOpts;
@@ -11079,11 +11079,9 @@ export const vfx = {
           && this.state.render && this.state.render.scene) { this._initPools(); this._subscribeOnce(); }
       if (!this._scene) return;
     }
-    // The pointer, the selection circle and the telekinesis boxes are UI: they run in every hold
-    // (perf isolation, the loading-boundary VFX freeze) and read only the mirror.
     this._syncFrameMembrane();
-    this._updateVerbMarks();
     if (this._perfVfxIsolationRestore) {
+      this._updateVerbMarks();
       this._reassertPerfVfxRoots();
       return;
     }
@@ -11099,6 +11097,7 @@ export const vfx = {
       if (this._wakeRegistry) this._wakeFrozenLast = true;
       const freezeDt = this._worldStep(frameDt);
       if (this._tetherCableActive()) this._updateTetherCable(freezeDt || 0);
+      this._updateVerbMarks();
       if (freezeDt > 0) {
         this._t += freezeDt;
         this._npcCableFx?.update(this.state);
@@ -11119,8 +11118,7 @@ export const vfx = {
     const dt = this._worldStep(frameDt);
     noteWorldLayer('vfx', dt);
     if (!(dt > 0)) {
-      // A held world clock can still present a newer committed actor pose.
-      // Refresh only the pilot's live bells, without ticking the fleet.
+      // Refresh the pilot's pose and tether without ticking the fleet.
       const stream = this._energy?.plasmaStream;
       if (stream?.group?.visible) {
         const player = this.state.entities?.get(this.state.playerId);
@@ -11131,6 +11129,7 @@ export const vfx = {
         }
       }
       if (this._tetherCableActive()) this._updateTetherCable(0);
+      this._updateVerbMarks();
       return;
     }
     this._t += dt;
@@ -11175,6 +11174,7 @@ export const vfx = {
     // ribbons, projectile trails, seeker tells and energy are registry entries woken by the
     // presented socket/projectile tables; no legacy branch exists.
     this._wakeRegistry.run(this, dt);
+    this._updateVerbMarks();
     sub.lootMagnet = this._updateLootMagnet(dt);
     // Wreck cryo-coolant wisps — dead hulks sigh split coolant vapor on a slow per-wreck beat.
     if (this._wreckWispsRelevant()) {

@@ -155,9 +155,9 @@ export function createTargetReticle({
   }
 
   /** World units one CSS pixel covers at a point in the flight plane, across the view. */
-  function wppAt(camera, x, z) {
+  function wppAt(camera, x, z, y = 0) {
     if (!camera?.matrixWorldInverse || !(camera.projectionMatrix?.elements[5] > 0)) return cursor.wpp;
-    eye.set(x, 0, z).applyMatrix4(camera.matrixWorldInverse);
+    eye.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
     const depth = camera.isOrthographicCamera ? 1 : Math.max(1, -eye.z);
     return 2 * depth / (camera.projectionMatrix.elements[5] * F.height);
   }
@@ -291,11 +291,40 @@ export function createTargetReticle({
     chaseId = id; chaseLife = e.occupantGeneration ?? null;
     swarm.chase();
   }
-  function readLine(state, cable) {
+  // Start at the load fitting and walk back on the same polyline the ribbon
+  // draws. Clear the whole haul, including a wreck stuck to this one. Keep
+  // the joint near the catch when a short line can't clear both hulls.
+  function seatGrip(g, line, bx, bz, clearance) {
+    const { segments, x, z, along, length } = line;
+    const stop = 1 - GRIP_FAR, minGap = Math.min(GRIP_FAR, GRIP_CLEAR / length);
+    let u = stop;
+    for (let i = segments; i > 0; i--) {
+      const far = Math.hypot(x[i - 1] - bx, z[i - 1] - bz);
+      if (far >= clearance) {
+        const near = Math.hypot(x[i] - bx, z[i] - bz);
+        const f = Math.max(0, Math.min(1, (clearance - near) / Math.max(1e-5, far - near)));
+        u = Math.max(stop, Math.min(1 - minGap, along[i] - (along[i] - along[i - 1]) * f));
+        break;
+      }
+      if (along[i - 1] <= stop) break;
+    }
+    let b = segments;
+    while (b > 1 && along[b - 1] > u) b--;
+    const a = b - 1, span = Math.max(1e-6, along[b] - along[a]);
+    const t = (along[b] - u) / span;
+    const dx = x[a] - x[b], dz = z[a] - z[b];
+    const unit = Math.hypot(dx, dz) || 1;
+    g.x = x[b] + dx * t; g.y = line.ay + u * line.dy; g.z = z[b] + dz * t;
+    g.dx = dx / unit; g.dy = -line.dy / length; g.dz = dz / unit;
+  }
+
+  function readLine(state, cable, camera) {
     const g = F.grip, was = g.on ? g.id : null;
-    const id = cable && cable.wasActive ? cable.lastTargetId : null;
+    const id = cable?.wasActive && cable.mesh?.visible !== false ? cable.lastTargetId : null;
     const body = id != null ? state.entities?.get?.(id) : null;
-    g.on = !!(body && body.alive !== false && presentedXZ(state, body, at));
+    g.on = !!(body && body.alive !== false
+      && (cable.lastTargetGeneration == null || body.occupantGeneration === cable.lastTargetGeneration)
+      && presentedXZ(state, body, at));
     if (g.on) {
       toLocal(at.x, at.z, tl);
       let dx = (cable.sourcePose?.x ?? at.x) - at.x, dz = (cable.sourcePose?.z ?? at.z + 1) - at.z;
@@ -310,10 +339,17 @@ export function createTargetReticle({
         toLocal(at.x, at.z, tl);
         out = Math.max(out, Math.hypot(tl.x - bx, tl.z - bz) + (Number(e.radius) || 6) * 0.7);
       }
-      out = Math.min(out + GRIP_CLEAR, d * GRIP_FAR);
-      g.x = bx + dx * out; g.z = bz + dz * out;
-      g.dx = dx; g.dz = dz;
-      g.load = Math.max(0, Math.min(1, cable.loadSmooth || 0));
+      const line = cable.centerline;
+      if (line?.segments && line.length > 1e-5) {
+        seatGrip(g, line, bx, bz, out + GRIP_CLEAR);
+      } else {
+        out = Math.min(out + GRIP_CLEAR, d * GRIP_FAR);
+        g.x = bx + dx * out; g.y = 0; g.z = bz + dz * out;
+        g.dx = dx; g.dy = 0; g.dz = dz;
+      }
+      g.wpp = wppAt(camera, g.x, g.z, g.y);
+      g.reach = line?.length || d;
+      g.load = Math.min(1, Math.max(0, cable.loadSmooth || 0, cable.strainSmooth || 0, cable.redMix || 0));
       g.hot = Math.max(0, Math.min(1, cable.redMix || 0));
       const mass = Number(body.mass) || 0;
       g.heavy = mass / (mass + 60);
@@ -507,7 +543,7 @@ export function createTargetReticle({
     }
 
     // ---- everything else it is doing ----
-    readLine(state, opts?.cable || null);
+    readLine(state, opts?.cable || null, camera);
     readHands(opts?.held || null);
     look(state, step);
     F.crowd = near >= RETICLE.crowd;

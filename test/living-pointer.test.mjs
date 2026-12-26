@@ -217,3 +217,30 @@ test('asleep it is a dot and a coil with something going round in it; found, it 
   assert.ok(p.geometry.instanceCount > GRAINS * 0.8);
   p.dispose();
 });
+
+test('the living iris sits inside the claw, tightens with the cable, and sleeps with its owner', () => {
+  const { p, F, run } = rig();
+  Object.assign(F.grip, { on: true, id: 2, x: 13, y: -1.75, z: 21, dx: 1, dz: 0, wpp: 0.18, heavy: 0.8 });
+  F.reduced = true;
+  const { aAt, aGlass, aRun } = p.geometry.attributes;
+  const iris = () => {
+    for (let i = 0; i < p.geometry.instanceCount; i++) if (aAt.getW(i) === 5) return i;
+    return -1;
+  };
+  run(0.25);
+  let i = iris();
+  assert.ok(i >= 0);
+  assert.deepEqual([aAt.getX(i), aAt.getY(i), aAt.getZ(i)], [13, -1.75, 21]);
+  assert.equal(aGlass.getX(i), 0);
+  const steady = aGlass.getW(i);
+  const width = aRun.getX(i);
+  F.grip.load = 1; F.pilotView = 1;
+  run(0.25); i = iris();
+  assert.equal(aGlass.getX(i), 1);
+  assert.equal(aGlass.getW(i), steady);
+  assert.ok(aRun.getX(i) < width && aRun.getX(i) > 0, 'smaller in chase');
+  F.asleep = true; run(0.25);
+  assert.equal(iris(), -1);
+  assert.equal(p.count(ROLE.GRIP), 8, 'the plain clasp remains');
+  p.dispose();
+});

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { vfx } from '../src/render/vfx.js';
+import { createMasslineCenterline, writeMasslineCenterline } from '../src/render/masslineCableSurface.js';
 import { createTargetReticle } from '../src/render/targetReticle.js';
 
 globalThis.window = globalThis.window || { innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1 };
@@ -158,4 +159,32 @@ test('the leash strand hangs from the lead glyph when the lead is nonzero', () =
   assert.equal(frame.strand.x, glyph.x);
   assert.equal(frame.strand.z, glyph.z);
   reticle.dispose();
+});
+
+test('the grip follows this picture’s bowed, rebased cable on a held world step', () => {
+  const { fake, reticle } = rig({});
+  const line = createMasslineCenterline();
+  const e = fake.state.entities.get(9);
+  e.pos = { x: 1070, z: 0 };
+  const local = fake._telekinesisLocalize = (x, z, out) => { out.x = x - 1000; out.z = z; return out; };
+  fake._tetherCable = { wasActive: true, lastTargetId: 9, mesh: { visible: true },
+    sourcePose: { x: 1000, z: 0 }, centerline: line };
+  fake._tetherCableActive = () => true;
+  let bow = 12;
+  fake._updateTetherCable = () => writeMasslineCenterline(line,
+    { ax: 0, az: 0, ay: -6, dx: 60, dz: 0, by: 1, px: 0, pz: 1, slackBow: bow, segments: 2 });
+  try {
+    for (bow of [12, -18]) {
+      vfx._updateFrame.call(fake, 0);
+      const g = reticle._debug.frame.grip;
+      assert.equal(g.on, true);
+      assert.ok(g.x < 60 && g.x > 30);
+      assert.ok(Math.abs(g.z - (60 - g.x) * bow / 30) < 1e-5);
+      assert.ok(Math.abs(g.y - (-6 + 7 * g.x / 60)) < 1e-5);
+      assert.ok(g.dx < 0 && Math.sign(g.dz) === Math.sign(bow), 'points back along the strand');
+    }
+    fake._tetherCable.mesh.visible = false;
+    reticle.update(fake.state, local, { wallDt: 0, cable: fake._tetherCable });
+    assert.equal(reticle._debug.frame.grip.on, false);
+  } finally { reticle.dispose(); }
 });
