@@ -82,7 +82,8 @@ function castStarter(owner, statics, a, b) {
   const ship = { ...makeShipEntitySpec(NEW_GAME.shipId, {
     isPlayer: true, pos: { ...a }, rot: Math.atan2(velocity.z, velocity.x),
   }), id: 900001, alive: true, occupantGeneration: 1, vel: { x: 0, z: 0 }, angVel: 0 };
-  owner.syncFromEntityLayers(statics, [ship], 1, null);
+  // The whole berth in one pass: the live owner spreads native mints over several steps.
+  owner.syncFromEntityLayers(statics, [ship], 1, null, { budgetMints: false });
   const hull = owner.records.get(ship.id);
   assert.equal(hull.proxyId, 'skin:ship_kestrel:polygon');
   return statics.filter(body => {
