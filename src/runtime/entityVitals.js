@@ -5,7 +5,6 @@ import { machineKindById } from '../data/precursorMachines.js';
 import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { swarmSpecialistPresentationFrame } from '../data/swarmSpecialistPresentation.js';
 import { isOrchardPod } from '../data/anvilOrchardIdentity.js';
-import { keyBits } from '../core/entityQuery.js';
 import { readOrchardNativePose } from '../core/orchardPoseReader.js';
 import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
@@ -131,25 +130,39 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
 }
 
 // writeColdVitals asks `data` for a field only when the bag carries it: every new `data` probe
-// there needs its key here, or it never fires.
+// there needs its key here, or it never fires. Object.hasOwn keeps the check allocation-free even
+// after a delete has moved a bag to dictionary storage, where for...in builds a fresh key list.
 const MACHINE = 1 << 0, SPECIALIST = 1 << 1, RIDER = 1 << 2, RUCKUS = 1 << 3, SCAN_LABEL = 1 << 4,
   SCANNED = 1 << 5, STORY_PROP = 1 << 6, ECOLOGY = 1 << 7, NEMESIS = 1 << 8, COUNTERMEASURE = 1 << 9,
   AI = 1 << 10, ACTOR_SLOT = 1 << 11, NINTH_MOUTH = 1 << 12, LANTERN_WARD = 1 << 13, MAW = 1 << 14,
   ORCHARD = 1 << 15, JETTISON = 1 << 16;
-const COLD_KEYS = new Map([
-  ['machine', MACHINE], ['swarmSpecialist', SPECIALIST], ['lootTableId', SPECIALIST], ['enemyTypeId', SPECIALIST],
-  ['swarmAffix', RIDER], ['swarmAffix2', RIDER], ['ruckusPart', RUCKUS], ['scanLabel', SCAN_LABEL],
-  ['scanned', SCANNED], ['storyPropKind', STORY_PROP], ['ecology', ECOLOGY], ['nemesis', NEMESIS],
-  ['cm', COUNTERMEASURE], ['ai', AI], ['activityActorSlotId', ACTOR_SLOT], ['ninthMouthRole', NINTH_MOUTH],
-  ['lanternWardId', LANTERN_WARD], ['mawWorksite', MAW], ['mawSlot', MAW], ['orchardKind', ORCHARD],
-  ['playerJettisonOrigin', JETTISON],
-]);
+function coldKeyBits(data) {
+  let bits = 0;
+  if (Object.hasOwn(data, 'machine')) bits |= MACHINE;
+  if (Object.hasOwn(data, 'swarmSpecialist') || Object.hasOwn(data, 'lootTableId') || Object.hasOwn(data, 'enemyTypeId')) bits |= SPECIALIST;
+  if (Object.hasOwn(data, 'swarmAffix') || Object.hasOwn(data, 'swarmAffix2')) bits |= RIDER;
+  if (Object.hasOwn(data, 'ruckusPart')) bits |= RUCKUS;
+  if (Object.hasOwn(data, 'scanLabel')) bits |= SCAN_LABEL;
+  if (Object.hasOwn(data, 'scanned')) bits |= SCANNED;
+  if (Object.hasOwn(data, 'storyPropKind')) bits |= STORY_PROP;
+  if (Object.hasOwn(data, 'ecology')) bits |= ECOLOGY;
+  if (Object.hasOwn(data, 'nemesis')) bits |= NEMESIS;
+  if (Object.hasOwn(data, 'cm')) bits |= COUNTERMEASURE;
+  if (Object.hasOwn(data, 'ai')) bits |= AI;
+  if (Object.hasOwn(data, 'activityActorSlotId')) bits |= ACTOR_SLOT;
+  if (Object.hasOwn(data, 'ninthMouthRole')) bits |= NINTH_MOUTH;
+  if (Object.hasOwn(data, 'lanternWardId')) bits |= LANTERN_WARD;
+  if (Object.hasOwn(data, 'mawWorksite') || Object.hasOwn(data, 'mawSlot')) bits |= MAW;
+  if (Object.hasOwn(data, 'orchardKind')) bits |= ORCHARD;
+  if (Object.hasOwn(data, 'playerJettisonOrigin')) bits |= JETTISON;
+  return bits;
+}
 
 function writeColdVitals(e, krakenFrame, state, set, previous, diff = false) {
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
   if (data) {
-    const has = keyBits(data, COLD_KEYS);
+    const has = coldKeyBits(data);
     const machine = has & MACHINE ? data.machine : null;
     if (machine) {
       set('machineRepairing', Boolean(machine.repairing));
@@ -316,11 +329,12 @@ export function createRenderVitalEvents() {
   }
   function drain(state, indexMap = null) {
     const out = [];
-    for (const [id, record] of pending) {
-      if (state.entities.get(id) !== record.entity || record.entity.occupantGeneration !== record.generation) continue;
+    // Map.forEach keeps insertion order without the iterator's per-entry [id, record] arrays.
+    pending.forEach((record, id) => {
+      if (state.entities.get(id) !== record.entity || record.entity.occupantGeneration !== record.generation) return;
       out.push([id, { ...record.fields }, record.generation]);
       if (indexMap) indexMap.set(id, out.length - 1);
-    }
+    });
     pending.clear();
     return out;
   }
