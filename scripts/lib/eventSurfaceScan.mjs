@@ -130,7 +130,9 @@ export function scanLocalEventHelpers(src, classify = classifyLiteralArg, { subs
       const target = node.left ?? node.argument;
       if (target.type === 'Identifier') writes.push([locals, target.name]);
     }
-    if (node.type === 'ObjectExpression' || node.type === 'ClassBody') return { ...frame, object: node };
+    // The lookup includes class receipt methods. The worker census tracks the
+    // established object/function routes, not every class's public receipts.
+    if (node.type === 'ObjectExpression' || (subscriptions && node.type === 'ClassBody')) return { ...frame, object: node };
     if (node.params) {
       const nested = Object.create(locals);
       const fn = { roles: new Map() };
