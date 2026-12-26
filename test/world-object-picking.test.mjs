@@ -616,3 +616,33 @@ test('equal-distance candidates still raycast and resolve by stable key', () => 
     THREE.Mesh.prototype.raycast = realRaycast;
   }
 });
+
+test('nearby ray and edge forgiveness use one current, batch-aware surface list', () => {
+  const { root, mesh: proxy } = bodyRoot(0, 0);
+  proxy.userData.spacefaceStaticBatchProxy = true;
+  const batch = proxy.clone();
+  batch.userData = { spacefaceStaticBatch: true };
+  const exhaust = proxy.clone();
+  exhaust.userData = { plumeVolume: true };
+  root.add(batch, exhaust);
+  const entity = { id: 1, type: 'ship', alive: true, radius: 10 };
+  const { picker } = makePicker(new Map([[1, entity]]), new Map([[1, root]]));
+  const surfaces = [];
+  const projected = new WeakMap([[root, surfaces]]);
+  let traversals = 0;
+  const original = root.traverse;
+  root.traverse = function (visit) { traversals++; original.call(this, visit); };
+  const sample = () => {
+    root.updateMatrixWorld(true);
+    collectPresentedBodyLeaves(root, surfaces);
+    return picker.pick(500, 400, projected)?.leaf;
+  };
+  assert.equal(sample(), batch, 'a later static draw supersedes an earlier proxy');
+  assert.deepEqual(surfaces, [batch]);
+  batch.visible = false;
+  assert.equal(sample(), proxy, 'a hidden batch hands its surface back to the proxy');
+  proxy.position.x = 40;
+  assert.equal(sample(), undefined, 'a moving proxy no longer under the mouse misses the ray');
+  assert.deepEqual(surfaces, [proxy], 'off-ray surface still available for edge distance');
+  assert.equal(traversals, 3, 'one surface walk per sample');
+});

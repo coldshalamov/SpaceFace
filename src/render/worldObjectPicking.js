@@ -21,15 +21,6 @@ const NON_SELECTABLE_TYPES = new Set([
   'masslineWeb', 'navLight', 'route',
 ]);
 
-const NON_BODY_UD_KEYS = [
-  'plume', 'plumeMaterial', 'plumeVolume', 'shieldBubble', 'portal', 'hubGlow',
-  'lensMesh', 'endpoint', 'blink', 'vfxOwner', 'spriteBucket', 'thrusterMaterial',
-  'spacefaceVfxSpriteBatch', 'spacefaceVfxGasBatch', 'spacefaceWeaponBoltPool',
-  'spacefaceTetherWeb', 'spacefaceArcadeVfxMaterial', 'spacefaceArcadeStructuralFx',
-  'isMissile', 'isTorpedo', 'lensFlare', 'navLight',
-  'engineGlow', 'beamVfx', 'drillBeam', 'tetherBeam', 'noHighlight',
-];
-
 const NON_BODY_NAME_RE = /nav.?light|plume|shield.?bubble|glow.?disc|halo|flame|exhaust|vfx/i;
 
 // Stamped roots can be rebound before the next pointer event. Unstamped
@@ -84,11 +75,16 @@ function isAuthoredStandInBody(object) {
 }
 
 function isNonBodyLeaf(object) {
-  const ud = object.userData || {};
-  for (const key of NON_BODY_UD_KEYS) {
-    if (ud[key]) return true;
-  }
-  if (ud.authoredResolvingMarker === true && !isAuthoredStandInBody(object)) return true;
+  // Keep these as named fields. A dynamic lookup for every flag on every
+  // panel of a station cost more than all the ray/sphere tests together.
+  const ud = object.userData;
+  if (ud && (ud.plume || ud.plumeMaterial || ud.plumeVolume || ud.shieldBubble || ud.portal || ud.hubGlow
+    || ud.lensMesh || ud.endpoint || ud.blink || ud.vfxOwner || ud.spriteBucket || ud.thrusterMaterial
+    || ud.spacefaceVfxSpriteBatch || ud.spacefaceVfxGasBatch || ud.spacefaceWeaponBoltPool
+    || ud.spacefaceTetherWeb || ud.spacefaceArcadeVfxMaterial || ud.spacefaceArcadeStructuralFx
+    || ud.isMissile || ud.isTorpedo || ud.lensFlare || ud.navLight
+    || ud.engineGlow || ud.beamVfx || ud.drillBeam || ud.tetherBeam || ud.noHighlight
+    || (ud.authoredResolvingMarker === true && !isAuthoredStandInBody(object)))) return true;
   if (typeof object.name === 'string' && object.name && NON_BODY_NAME_RE.test(object.name)) return true;
   return false;
 }
@@ -145,16 +141,18 @@ function leafPickable(object, root, staticBatchPresented) {
 
 const collectScratch = { root: null, leaves: null, batch: false };
 
-function collectBatchPass(object) {
-  if (collectScratch.batch) return;
-  if (!isStaticBatchDraw(object) || object.visible === false) return;
-  if (ancestorsVisible(object, collectScratch.root)) collectScratch.batch = true;
-}
-
 function collectLeafPass(object) {
-  if (leafPickable(object, collectScratch.root, collectScratch.batch)) {
-    collectScratch.leaves.push(object);
+  const { root, leaves } = collectScratch;
+  if (!collectScratch.batch && object.visible !== false && isStaticBatchDraw(object) && ancestorsVisible(object, root)) {
+    // A draw can follow its proxies in traversal order.
+    collectScratch.batch = true;
+    let count = 0;
+    for (let i = 0; i < leaves.length; i++) {
+      if (!isStaticBatchSuppressedProxy(leaves[i])) leaves[count++] = leaves[i];
+    }
+    leaves.length = count;
   }
+  if (leafPickable(object, root, collectScratch.batch)) leaves.push(object);
 }
 
 export function collectPresentedBodyLeaves(root, out) {
@@ -165,7 +163,6 @@ export function collectPresentedBodyLeaves(root, out) {
   collectScratch.leaves = leaves;
   collectScratch.batch = false;
   try {
-    root.traverse(collectBatchPass);
     root.traverse(collectLeafPass);
   } finally {
     collectScratch.root = null;
@@ -467,7 +464,7 @@ export function createWorldObjectPicker(env) {
     candCount++;
   }
 
-  function pick(clientX, clientY) {
+  function pick(clientX, clientY, projectedLeaves = null) {
     const camera = getCamera();
     const meshes = getMeshes();
     if (!camera || !meshes || typeof meshes.forEach !== 'function') return null;
@@ -508,6 +505,18 @@ export function createWorldObjectPicker(env) {
       // "Ship · You · 0 m" tag on it through the whole approach (FRAME-QA-4 row 6). The hull
       // stays drawn; it simply never owns a hover card or a target lock.
       if (entity && entity.id === state.playerId) return;
+      // The pointer already culled these roots and collected their visible
+      // surfaces for edge forgiveness. Reuse that exact snapshot this call.
+      // Standalone rays still have their own 3-D envelope rejection below.
+      const presented = projectedLeaves?.get(root);
+      if (presented) {
+        for (let i = 0; i < presented.length; i++) {
+          const leaf = presented[i];
+          const member = isAdoptedBodyLeaf(leaf) ? readAsteroidDraw(leaf, drawMatrix) : undefined;
+          if (member !== null) offerLeaf(leaf, id, entity, camera, vp, member);
+        }
+        return;
+      }
       // Envelope reject: the drawn cull sphere is XZ-only — a leaf high on +Y or
       // past the pad overhangs it — so the reject bound unions the cull radius
       // with the root's measured leaf reach (root-local reach x world scale).

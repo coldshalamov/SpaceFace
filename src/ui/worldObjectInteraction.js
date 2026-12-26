@@ -73,9 +73,9 @@ function createPointerPicker(state, viewport) {
     // Pick against the picture on the glass, not a camera prepared for a newer frame.
     getCamera: () => presentedCamera(state) || state.render?.camera,
   });
-  const leaves = [];
+  const projectedLeaves = new WeakMap();
   const corners = Array.from({ length: 8 }, () => ({ x: 0, y: 0 }));
-  let view, draw, point;
+  let view, draw, clip, point;
 
   function edgeDistance(leaf, matrix, x, y) {
     const geo = leaf.geometry;
@@ -85,17 +85,25 @@ function createPointerPicker(state, viewport) {
     const { width, height } = viewport;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     let best = Infinity;
+    clip.multiplyMatrices(view, matrix);
     // The silhouette of a projected box is bounded by its twelve edges.
     // A point outside it is closest to one of these segments, never its centre.
     for (let i = 0; i < 8; i++) {
       point.set((i & 1 ? box.max : box.min).x, (i & 2 ? box.max : box.min).y,
-        (i & 4 ? box.max : box.min).z).applyMatrix4(matrix).applyMatrix4(view);
+        (i & 4 ? box.max : box.min).z).applyMatrix4(clip);
       if (point.z < -1 || point.z > 1) return Infinity;
       const a = corners[i];
       a.x = (1 + point.x) * width / 2;
       a.y = (1 - point.y) * height / 2;
       minX = Math.min(a.x, minX); maxX = Math.max(a.x, maxX);
       minY = Math.min(a.y, minY); maxY = Math.max(a.y, maxY);
+    }
+    // Most leaves are nowhere near the mouse even with the root under it.
+    if (maxX < 0 || minX > width || maxY < 0 || minY > height
+        || x < minX - LINE_EDGE_PX || x > maxX + LINE_EDGE_PX
+        || y < minY - LINE_EDGE_PX || y > maxY + LINE_EDGE_PX) return Infinity;
+    for (let i = 1; i < 8; i++) {
+      const a = corners[i];
       for (let bit = 1; bit <= 4; bit *= 2) {
         if (!(i & bit)) continue;
         const b = corners[i ^ bit];
@@ -104,7 +112,7 @@ function createPointerPicker(state, viewport) {
         best = Math.min(best, (x - a.x - t * dx) ** 2 + (y - a.y - t * dy) ** 2);
       }
     }
-    return maxX < 0 || minX > width || maxY < 0 || minY > height ? Infinity : best;
+    return best;
   }
 
   // Even with the camera parked a ship can fly into a stationary ray. Check
@@ -141,6 +149,7 @@ function createPointerPicker(state, viewport) {
     if (!camera || !meshes || x < 0 || y < 0 || x >= width || y >= height) return null;
     view ||= camera.projectionMatrix.clone();
     draw ||= camera.matrixWorld.clone();
+    clip ||= camera.projectionMatrix.clone();
     point ||= camera.position.clone();
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const focal = Math.max(width * camera.projectionMatrix.elements[0], height * camera.projectionMatrix.elements[5]) / 2;
@@ -176,19 +185,22 @@ function createPointerPicker(state, viewport) {
           || Math.abs((1 - point.y) * height / 2 - y) > span) continue;
       }
       nearby.set(id, root);
+      let leaves = projectedLeaves.get(root);
+      if (!leaves) projectedLeaves.set(root, leaves = []);
+      collectPresentedBodyLeaves(root, leaves);
       let pose = poses.get(root);
       if (!pose) poses.set(root, pose = point.clone());
       pose.setFromMatrixPosition(matrix);
     }
     // The renderer's leaf picker resolves the nearest visible surface in depth order.
-    const hit = ray.pick(x, y);
+    const hit = ray.pick(x, y, projectedLeaves);
     if (hit && !hit.approx) return hit.entity;
     let best = null, distance = LINE_EDGE_PX ** 2;
     for (const [id, root] of nearby) {
       let parent = root.parent;
       while (parent?.visible && parent !== scene) parent = parent.parent;
       if (scene && parent !== scene) continue;
-      for (const leaf of collectPresentedBodyLeaves(root, leaves)) {
+      for (const leaf of projectedLeaves.get(root)) {
         const member = readAsteroidDraw(leaf, draw);
         if (member === null || (member && (member.entityId !== id || member.ownerRoot !== root))) continue;
         const d = edgeDistance(leaf, member ? draw : leaf.matrixWorld, x, y);
