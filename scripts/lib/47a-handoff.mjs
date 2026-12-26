@@ -171,15 +171,18 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         vz: load.vel.z + (ship.vel.z - load.vel.z) * share };
       const dx = target.x - tow.x, dz = target.z - tow.z;
       const distance = Math.hypot(dx, dz);
+      // Cross the sector at cruise once the handoff opens. Start slowing
+      // five seconds out so both ends settle short of the occupied berth.
+      const gap = Math.max(0, distance - (handoff ? 96 : 24));
+      const speed = Math.min(waiting ? 6 : handoff ? TOW_SPEED * 2 : TOW_SPEED, gap / 5);
       // Use the pad brake to spend shared overspeed. Never brake the ship
       // against a load moving the other way or a line already under strain.
-      if (!released && metrics.hostileCombatFire && Math.hypot(tow.vx, tow.vz) > TOW_SPEED * 1.5
+      if (!released && metrics.hostileCombatFire && Math.hypot(tow.vx, tow.vz) > Math.max(speed, TOW_SPEED) * 1.5
           && ship.vel.x * load.vel.x + ship.vel.z * load.vel.z > 0) {
         stick = { ...input, moveX: 0, moveZ: 0, brake: true };
         return stick;
       }
-      const gap = Math.max(0, distance - (handoff ? 96 : 24));
-      const approach = Math.min(waiting ? 6 : TOW_SPEED, gap / 5) / (distance || 1);
+      const approach = speed / (distance || 1);
       const course = { x: dx * approach, z: dz * approach };
       if (!released && metrics.hostileCombatFire) {
         const radius = Math.hypot(tow.x - ship.pos.x, tow.z - ship.pos.z) + Math.max(ship.radius, load.radius);
