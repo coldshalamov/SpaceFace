@@ -68,6 +68,23 @@ function litRoles(alloc) {
   return roles;
 }
 
+test('straight braking fires an even bow pair without side jets or yaw on every hull', () => {
+  const out = createAllocationOutput();
+  for (const layout of Object.values(HULL_THRUSTER_LAYOUTS)) {
+    allocateThrusters(layout, { fx: 0, fz: 1, tau: 0.5 }, null, out);
+    for (const fx of [-0.25, -1, -1.15]) {
+      const jets = allocateThrusters(layout, { fx, fz: 0, tau: 0 }, null, out);
+      assert.equal(jets.litCount, 2, layout.id);
+      assert.equal(jets.rcsPeak, 0);
+      assert.ok(jets.retroPortActivation > 0);
+      assert.equal(jets.retroPortActivation, jets.retroStarboardActivation);
+      assert.equal(jets.netFz, 0);
+      assert.equal(jets.netTau, 0);
+      assert.ok(Math.abs(jets.netFx - fx) < 0.02, layout.id);
+    }
+  }
+});
+
 test('CX-086: across 20 scripted manoeuvres, lit thrusters net force direction is within 20° of commanded force', () => {
   const pose = { x: 100, y: 0, z: -40, rot: 0.4, radius: 14 };
   const out = createAllocationOutput(8);
