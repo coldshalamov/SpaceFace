@@ -18,6 +18,7 @@ const CONTACTS = new THREE.MeshBasicMaterial({ vertexColors: true });
 HARDWARE.userData.spacefaceSharedAsset = CONTACTS.userData.spacefaceSharedAsset = true;
 HARDWARE.name = 'FittedGun_MachinedSteel';
 CONTACTS.name = 'FittedGun_Lenses';
+export { HARDWARE as gunSteelMaterial, CONTACTS as gunLensMaterial };
 
 function gunModel(def) {
   const id = def.baseId || def.id;
