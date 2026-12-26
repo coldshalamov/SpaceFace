@@ -328,9 +328,11 @@ export function scanEventPayloads(src, classify = classifyLiteralArg) {
 }
 
 // call sites: receiver.bus.(on|once|emit|queue)('type' | `tpl` | expr)
-const CALL_RE = /([A-Za-z_$][\w$.[\]]*)\s*(?:\?\.|\.)\s*(on|once|emit|queue)\s*(?:\?\.)?\s*\(\s*([^,)\n]+)/g;
+const CALL_RE = /(?<![\w$])([A-Za-z_$][\w$.[\]]*)\s*\??\.\s*(on|once|emit|queue)\s*(?:\?\.)?\s*\(\s*([^,)\n]+)/g;
 export function eventCalls(src) {
-  return src.matchAll(CALL_RE);
+  // Only try to read a receiver in files with a call, and only at the start
+  // of an identifier. Retrying every suffix of a generated key is quadratic.
+  return /\.\s*(?:on|once|emit|queue)\s*(?:\?\.)?\s*\(/.test(src) ? src.matchAll(CALL_RE) : [];
 }
 // per-system wrapper subscriptions: receiver._listen('type' | IDENT.PROP | expr).
 // Stage-9 remediation: systems subscribe through a `this._listen(event, fn)`
@@ -450,8 +452,9 @@ export function createEventScanner() {
     }
     // `X._listen('type' | IDENT.PROP, fn)` — the per-system bus.on wrapper.
     LISTEN_DEF_RE.lastIndex = 0;
-    const defMatch = scanSubscriptions && LISTEN_DEF_RE.exec(src);
-    if (scanSubscriptions && (!defMatch || /\bbus\b/.test(src.slice(defMatch.index, defMatch.index + 320)))) {
+    const listens = scanSubscriptions && src.includes('_listen');
+    const defMatch = listens && LISTEN_DEF_RE.exec(src);
+    if (listens && (!defMatch || /\bbus\b/.test(src.slice(defMatch.index, defMatch.index + 320)))) {
       LISTEN_RE.lastIndex = 0;
       while ((m = LISTEN_RE.exec(src))) {
         const line = forwardOnly ? 0 : src.slice(0, m.index).split('\n').length;

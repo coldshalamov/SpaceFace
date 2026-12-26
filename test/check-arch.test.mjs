@@ -24,7 +24,8 @@ import {
   DRAWING_CORE_PATTERNS,
   netSourceGrowth,
   changeFailures,
-  rewiresConnections,
+  stagedPaths,
+  collectCurrent,
   needsReason,
   CLOCK_ROW_IDS,
   TESTS_READING_SOURCE_ALLOW,
@@ -658,20 +659,44 @@ test('commit growth is net across source files, so a split file counts nothing',
   assert.equal(netSourceGrowth('10\t3\tsrc/a.js\n-\t-\tsrc/render/model.png\n'), 7);
 });
 
-test('a change in worker reachability checks unchanged listeners, in either direction', t => {
-  const { dir, git, write } = gitFixture(t);
-  const tree = text => {
-    write('src/worker.js', text);
-    git('add', '--', 'src/worker.js');
-    return git('write-tree');
-  };
-  const original = tree('export const rate = 60;\n');
-  assert.equal(rewiresConnections(dir, original, tree('export const rate = 30;\n')), false);
-  for (const source of ["import './listener.js';", 'export { bind } from\n"../features/bind.js";', "await import('./lane.js');"]) {
-    const linked = tree(source);
-    assert.equal(rewiresConnections(dir, original, linked), true);
-    assert.equal(rewiresConnections(dir, linked, original), true);
-  }
+test('staging checks changed blobs, export catches cycles and an unchanged listener newly reached by the worker', t => {
+  const { dir: root, git, write } = gitFixture(t);
+  const entry = 'src/runtime/laneSimulationService.js', local = 'src/core/local.js';
+  const readTest = 'test/clock.test.mjs', removed = 'src/old file.js';
+  write(entry, 'export const rate = 60;');
+  write('src/features/port.js', "bus.on('port:open', open);");
+  write('src/ui/button.js', "bus.emit('port:open');");
+  write('src/core/remote.js', "import './local.js';");
+  write(local, 'export const tick = 1;');
+  write(removed, 'export const retired = true;');
+  git('add', '--', 'src');
+  const base = git('write-tree');
+  write(entry, "import '../features/port.js';");
+  write(local, "import './remote.js'; export const tick = Date.now();");
+  write(readTest, "readFileSync('src/core/local.js');");
+  git('add', '--', entry, local, readTest);
+  git('update-index', '--force-remove', '--', removed);
+  const commit = git('write-tree');
+  const paths = stagedPaths(root, base, commit);
+  assert.deepEqual(paths.changed, new Set([entry, local, readTest, removed]));
+  assert.deepEqual(new Set(paths.exportFiles.keys()), new Set([entry, local, readTest]));
+  // Later working-copy edits would hide every violation.
+  write(entry, ''); write(local, ''); write(readTest, '');
+  const row = { kind: 'count', counts: {} };
+  const limits = { rows: { rawClockReads: row, testsReadingSource: row, deadConnections: row } };
+  const staged = collectCurrent(limits, { root, commit, ...paths });
+  assert.deepEqual(staged.rows.rawClockReads.counts, { [local]: 1 });
+  assert.deepEqual(staged.rows.testsReadingSource.counts, { [readTest]: 1 });
+  assert.equal(staged.rows.deadConnections, undefined);
+  assert.equal(staged.coreCycles, undefined);
+  const before = collectCurrent(limits, { root, commit: base });
+  assert.equal(evaluateRatchets(before, limits).ok, true);
+  const full = collectCurrent(limits, { root, commit });
+  const failures = evaluateRatchets(full, limits).failures.join('\n');
+  assert.match(failures, /new import cycle: src\/core\/local\.js -> src\/core\/remote\.js/);
+  assert.match(failures, /page-only port:open in src\/features\/port\.js/);
+  assert.match(failures, /rawClockReads/);
+  assert.match(failures, /testsReadingSource/);
 });
 
 test('an export checks each change at its own parent, with the same budget as the staged tree', t => {

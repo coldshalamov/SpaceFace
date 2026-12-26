@@ -3,14 +3,14 @@
 // src/core free of import cycles. Row ratchets in `rows` hold either `absent` entries
 // (a path or path:symbol that must be gone) or shrink-only per-file `count` rows. Every
 // ratchet number lives in ratchets.json and may only stay the same or shrink.
-// Files come from `git ls-files src`; test files for testsReadingSource from committed blobs at HEAD.
+// The pre-commit hook checks the changed blobs. GitHub checks the complete committed
+// tree, including worker reachability and core cycles, with --export-commit.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { deadConnections } from '../lib/eventSurfaceScan.mjs';
 import { deleteSyntaxProblem } from '../lib/landingDeletes.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -25,9 +25,23 @@ const base = indexed ? git('rev-parse', '--verify', from || 'HEAD') : from;
 const candidate = indexed ? git('write-tree') : exported;
 if (candidate != null && !/^[a-f0-9]{40,64}$/.test(candidate)) throw new Error('Invalid export check');
 const root = candidate ? git('rev-parse', '--show-toplevel') : ROOT;
-const changed = indexed && new Set(git('diff-tree', '-r', '--no-renames', '--name-only', '-z', base, candidate,
-  '--', 'src', 'test', LIMITS).split('\0').filter(Boolean));
-if (indexed && !changed.size) process.exit(0);
+const staged = indexed && stagedPaths(root, base, candidate);
+if (indexed && !staged.changed.size) process.exit(0);
+// Loading the census also loads the parser and game manifest. A path-local check
+// must not depend on a different builder's working copy of either one.
+const { deadConnections } = indexed ? {} : await import('../lib/eventSurfaceScan.mjs');
+
+export function stagedPaths(root, base, candidate) {
+  const changed = new Set(), exportFiles = new Map();
+  const raw = git('-C', root, 'diff-tree', '-r', '--raw', '--no-abbrev', '--no-renames', '-z',
+    base, candidate, '--', 'src', 'test', LIMITS).split('\0');
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    const [, , , oid, status] = raw[i].split(' '), file = raw[i + 1];
+    changed.add(file);
+    if (status !== 'D') exportFiles.set(file, oid);
+  }
+  return { changed, exportFiles };
+}
 
 // The two live definitions used by the static checks must also come from the candidate.
 async function definitions() {
@@ -1122,18 +1136,26 @@ export function measureTestsReadingSource(row, options = {}) {
 }
 
 function listAllTrackedFiles({ root = ROOT, commit } = {}) {
-  const args = commit ? ['ls-tree', '-r', '--name-only', '--full-tree', commit] : ['ls-files'];
+  const args = commit ? ['ls-tree', '-rz', '--full-tree', commit] : ['ls-files', '-z'];
   const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
-  return new Set(out.split('\n').map((s) => s.trim()).filter((s) => s !== ''));
+  const files = new Map();
+  for (const row of out.split('\0')) {
+    if (!row) continue;
+    // The tree already gives us the exact blob id. Looking up tree:path once
+    // per module made Git walk the same large directory thousands of times.
+    const tab = commit ? row.indexOf('\t') : -1;
+    files.set(row.slice(tab + 1), commit ? row.slice(row.lastIndexOf(' ', tab) + 1, tab) : null);
+  }
+  return files;
 }
 
 // Contents of tracked files at one commit, read through Git (never the working tree).
 // --export-commit uses this so another agent's uncommitted edits cannot look like ours.
-function readCommittedContents({ root = ROOT, commit, files }) {
+function readCommittedContents({ root = ROOT, commit, files, exportFiles }) {
   const contents = new Map();
   if (!files.length) return contents;
-  const input = files.map((file) => `${commit}:${file}\n`).join('');
-  const batch = spawnSync('git', ['cat-file', '--batch'], {
+  const input = files.map(file => exportFiles?.get?.(file) || `${commit}:${file}`).join('\n') + '\n';
+  const batch = spawnSync('git', ['cat-file', '--batch', '--buffer'], {
     cwd: root, input, windowsHide: true, maxBuffer: 256 << 20,
   });
   if (batch.error) throw batch.error;
@@ -1446,16 +1468,6 @@ export function netSourceGrowth(numstat) {
   }, 0);
 }
 
-// The worker's import graph decides which listeners run. Adding just an import can expose
-// a missing forward to a listener several modules away, without changing either bus call.
-const CONNECTION_LINE = '(^|[^A-Za-z0-9_$])(emit|safeEmit|laneBusEmit|queue|on|once|_on|onBus|listen|_listen|subscribe)[[:space:]]*\\('
-  + '|["\'][.][.]?/[^"\']+["\']'
-  + '|helpers|registry|[eE]vent[A-Za-z]*[[:space:]]*:|["\'`][A-Za-z0-9_.-]+:[A-Za-z0-9_:.-]+["\'`]';
-
-export function rewiresConnections(root, before, after) {
-  return Boolean(git('-C', root, 'diff-tree', '-r', '--no-renames', '--name-only', '-G' + CONNECTION_LINE, before, after, '--', 'src'));
-}
-
 const CLOCK_ROW_CACHE = new WeakMap();
 export function measureDeadConnections(sources, declarations = SYSTEM_DECLARATIONS) {
   const counts = {}, details = {};
@@ -1468,7 +1480,7 @@ export function measureDeadConnections(sources, declarations = SYSTEM_DECLARATIO
 }
 
 const COUNT_ROW_MEASURERS = {
-  deadConnections: (row, options) => options.connections ? measureDeadConnections(options.connections) : row,
+  deadConnections: (row, options) => measureDeadConnections(options.sources),
   saveEntropyUncovered: () => measureSaveEntropy(captureEntropy({ state: {} })),
   testsReadingSource: measureTestsReadingSource,
   largeFiles: (row, options) => measureLargeFiles(options.sources || {}),
@@ -1500,6 +1512,8 @@ function measureRows(ratchet, options = {}) {
     if (row.kind === 'count') {
       const measure = COUNT_ROW_MEASURERS[rowId];
       if (!measure) throw new Error(`check-arch: count row '${rowId}' has no measurer`);
+      if (options.changed && (rowId === 'deadConnections' ||
+          (rowId === 'flightPrograms' && !options.changed.has(PROGRAMS)))) continue;
       measurements[rowId] = measure(row, options);
     } else if (row.kind === 'absent') {
       trackedFiles ??= listAllTrackedFiles(options);
@@ -1534,43 +1548,33 @@ function measureRows(ratchet, options = {}) {
 // file comes from that commit's Git blobs, never the working tree; otherwise from disk.
 // Row measurements use the ratchet's row definitions (their allow-lists and absent entries).
 export function collectCurrent(ratchet = null, options = {}) {
-  // A commit check reads the changed files, plus the whole core graph for its cycles.
-  // A removed provider can strand an unchanged caller anywhere in the candidate.
-  const scanConnections = ratchet?.rows?.deadConnections && (!options.changed || options.rewired);
-  const connections = scanConnections ? new Map() : null;
-  const allFiles = (options.exportFiles ? [...options.exportFiles] : listSrcFiles())
-    .filter(file => file.startsWith('src/') && isSourceFile(file)
-      && (connections || !options.changed || options.changed.has(file) || file.startsWith('src/core/') || file === PROGRAMS));
-  const committed = options.commit
-    ? readCommittedContents({ root: options.root ?? ROOT, commit: options.commit, files: allFiles })
-    : null;
+  const exportFiles = options.exportFiles ?? (options.commit ? listAllTrackedFiles(options) : null);
+  const allFiles = (exportFiles ? [...exportFiles.keys()] : listSrcFiles())
+    .filter(file => file.startsWith('src/') && isSourceFile(file) && (!options.changed || options.changed.has(file)));
+  const sources = options.commit
+    ? readCommittedContents({ ...options, exportFiles, files: allFiles })
+    : new Map();
   const threeDomHits = {};
   const coreContents = new Map();
-  const sources = new Map();
   for (const file of allFiles) {
-    let content;
-    if (committed) {
-      content = committed.get(file);
-    } else {
+    if (!options.commit) {
       // A file deleted but not yet committed is still in `git ls-files`; skip it.
-      if (!options.exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
-      content = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      if (!exportFiles && !fs.existsSync(path.join(ROOT, file))) continue;
+      sources.set(file, fs.readFileSync(path.join(ROOT, file), 'utf8'));
     }
-    if (connections) connections.set(file, content);
-    if (file.startsWith('src/core/')) coreContents.set(file, content);
-    if (options.changed && !options.changed.has(file) && file !== PROGRAMS) continue;
-    sources.set(file, content);
+    const content = sources.get(file);
+    if (!options.changed && file.startsWith('src/core/')) coreContents.set(file, content);
     if (isSimFile(file)) {
       const scan = scanFile(file, content);
       if (scan.threeDomHits.length > 0) threeDomHits[file] = scan.threeDomHits;
     }
   }
-  const { cycles, edges } = findCoreCycles(coreContents);
+  const { cycles, edges } = options.changed ? {} : findCoreCycles(coreContents);
   return {
     threeDomHits,
     coreCycles: cycles,
     cycleEdges: edges,
-    rows: measureRows(ratchet, { ...options, sources, connections }),
+    rows: measureRows(ratchet, { ...options, exportFiles, sources }),
   };
 }
 
@@ -1850,12 +1854,7 @@ if (isMainModule()) {
     }
     existing = null;
   }
-  const options = { root, commit: candidate };
-  if (indexed && !changed.has(LIMITS) && !changed.has('src/sim/schedule.js')) {
-    options.changed = changed;
-    options.rewired = rewiresConnections(root, base, candidate);
-  }
-  if (candidate) options.exportFiles = listAllTrackedFiles(options);
+  const options = { root, commit: candidate, ...staged };
   const changeErrors = candidate && !record ? changeFailures({ root, base, candidate, indexed }) : [];
   const current = collectCurrent(existing, options);
   if (record) {
