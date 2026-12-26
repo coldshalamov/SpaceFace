@@ -228,6 +228,7 @@ const ROCK_STORAGE_MAX = ROCK_CACHE_MAX + BOSS_CHUNK_CACHE_MAX + HANDLED_ROCK_CA
 const MOVER_CACHE_MAX = 96;
 
 const EMPTY_FIELDS = [];
+const fieldContactPool = [];
 const OBSERVE_ONLY_OPTS = Object.freeze({ observeOnly: true });
 
 /** Deterministic per-wave stream. Same run seed + wave => same cohort and same flock. */
@@ -1886,9 +1887,16 @@ export function createBroodEngine(deps = {}) {
                 || (field.kind !== 'well' && field.kind !== 'repulsor')) continue;
               if (report) cast.add(field.id, serial[i], bx, bz, part.ax * dt * dragKeep, part.az * dt * dragKeep);
               if (!showLoad || fieldContacts?.length >= 24) continue;
-              (fieldContacts ??= []).push({ fieldId: field.id, kind: field.kind,
-                surface: { pos: { x: bx, z: bz }, radius: liveFamilyRadius[fam] },
-                dx: part.ax * dt * dragKeep, dz: part.az * dt * dragKeep });
+              const contact = fieldContactPool.pop() || { fieldId: 0, kind: null,
+                surface: { pos: { x: 0, z: 0 }, radius: 0 }, dx: 0, dz: 0 };
+              contact.fieldId = field.id;
+              contact.kind = field.kind;
+              contact.surface.pos.x = bx;
+              contact.surface.pos.z = bz;
+              contact.surface.radius = liveFamilyRadius[fam];
+              contact.dx = part.ax * dt * dragKeep;
+              contact.dz = part.az * dt * dragKeep;
+              (fieldContacts ??= []).push(contact);
               if (!report && fieldContacts.length >= 24) break;
             }
           }
@@ -2106,7 +2114,13 @@ export function createBroodEngine(deps = {}) {
       }
     }
 
-    if (fieldContacts) bus.emit('fields:contacts', { tick: state.tick, contacts: fieldContacts });
+    if (fieldContacts) {
+      bus.emit('fields:contacts', { tick: state.tick, contacts: fieldContacts });
+      // Synchronous emit: sim subscribers read during the call and bridge/VFX
+      // subscribers receive flattened copies; the fields cast loader only
+      // captures this array inside its own apply window, never from here.
+      for (const contact of fieldContacts) if (fieldContactPool.length < 256) fieldContactPool.push(contact);
+    }
     cast?.finish();
     sweepWhipLine(state);
     stepLobs(state, dt);
