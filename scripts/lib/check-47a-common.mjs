@@ -288,7 +288,8 @@ export function run47aTactic(tactic, branch, reloadAt = null) {
     const label = tactic.id;
     assertNoRejectedActions(result.opening, label);
     assert.equal(result.scenarioContract.activeBeatId, 'resolution_branch', `${label} should reach the resolution beat`);
-    assert.equal(result.scenarioContract.resolvedBranchId, branch.id, `${label} should resolve ${branch.id}`);
+    assert.equal(result.scenarioContract.resolvedBranchId, branch.id,
+      `${label} should resolve ${branch.id} (${result.metrics.tow ?? 'no final approach'})`);
     assert.equal(result.metrics.scenarioBranchResolved, 1, `${label} should resolve once`);
     assert.equal(result.metrics.scenarioFactChanged, branch.worldFactEffects.length);
     const { resolution, factValues } = result.scenarioContract;

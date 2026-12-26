@@ -5,24 +5,52 @@ import { placeEntity, resolveScenarioEntity, stage47aHandoffActors } from '../..
 import { findSwarmLocalSeat } from '../../src/systems/swarmSafety.js';
 import { readCombatTrace } from '../../src/combat/trace.js';
 
+const SPINDLE = 'evidence_spindle_47a';
+
+function describe(body, previous) {
+  const last = body ?? previous;
+  if (!last?.pos) return 'missing';
+  const { x, z } = last.pos;
+  return `#${last.id} ${!body ? 'last seen' : body.alive ? 'live' : 'dead'} (${Math.round(x)},${Math.round(z)}) hull=${last.hull}`;
+}
+
 export function create47aEncounter(h, targetId, metrics, eventTrace) {
   const { state, bus } = h;
   const actor = id => resolveScenarioEntity(state, id);
   const player = () => state.entities.get(state.playerId);
   const station = state.entityList.find(e => e.type === 'station' && e.data?.stationId === 'station_helios');
   const start = { ...player().pos };
-  // Head just inside the sanctuary, leaving room to coast before the station.
-  const cover = { x: start.x + (station.pos.x - start.x) / 4, z: start.z + (station.pos.z - start.z) / 4 };
+  // Leave the opening firing lane before settling inside the sanctuary.
+  const sx = station.pos.x - start.x, sz = station.pos.z - start.z;
+  const cover = { x: start.x + sx / 4 - sz / 8, z: start.z + sz / 4 + sx / 8 };
   // B0 is the protected tutorial. This encounter starts after the first
   // contract, still requiring the spindle, demand, refusal and no-fire wait.
   state.story.beatIndex = 1;
   let staged = false;
   bus.on('scenario:safeOpeningDemand', () => bus.emit('scenario:scavengerResponse', { choice: 'refuse' }));
+  let lastShip = player(), lastLoad = actor(SPINDLE), lastGoal = targetId && actor(targetId);
+  let released = false, broken, coastUntil = 0;
+  function status() {
+    return `tick=${state.tick} time=${state.simTime.toFixed(2)} beat=${state.scenario?.active?.activeBeatId} `
+      + `pilot=${describe(player(), lastShip)} spindle=${describe(actor(SPINDLE), lastLoad)}`
+      + (targetId ? ` ${targetId}=${describe(actor(targetId), lastGoal)}` : '');
+  }
+  const ownLine = event => (event.ownerId ?? event.actorId) === state.playerId
+    && (event.targetId === lastLoad?.id || event.targetId === actor(SPINDLE)?.id);
+  bus.on('tether:nearBreak', event => {
+    if (ownLine(event)) coastUntil = event.warningUntilTick;
+  });
+  bus.on('tether:broken', event => {
+    if (!ownLine(event)) return;
+    if (event.reason === 'action_cut' && event.actorId === state.playerId) released = true;
+    else broken = `47-A line broke (${event.reason}, tension=${event.tension}, actor=${event.actorId}) ${status()}`;
+  });
   let stick;
   let opening;
   return {
     get opening() { return opening; },
     steer(tick, input) {
+      if (broken) throw new Error(broken);
       if (state.simTime < 18) return input;
       // The scripted line actions are complete. Keep their actual receipts
       // before later combat rolls the bounded trace over or a load resets it.
@@ -30,22 +58,34 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
         records: eventTrace.snapshot(),
         combatTrace: readCombatTrace(state.combat, { actorId: state.playerId }),
       };
+      if (state.tick < coastUntil) {
+        stick = null;
+        return input;
+      }
       if (stick && tick % 12) return stick;
-      const handoff = targetId && state.scenario?.enteredBeatIds?.includes('recovery_tug');
-      const target = handoff ? actor(targetId)?.pos : metrics.hostileCombatFire ? cover : start;
-      const body = handoff ? actor('evidence_spindle_47a') : player();
-      if (!target || !body?.alive) throw new Error('47-A tow lost its pilot, payload or destination');
-      const velocity = player().vel;
-      const dx = target.x - body.pos.x;
-      const dz = target.z - body.pos.z;
+      const ship = player(), load = released ? ship : actor(SPINDLE), goal = targetId && actor(targetId);
+      const lost = !ship?.alive ? 'pilot' : !load?.alive ? SPINDLE : targetId && !goal?.alive ? targetId : null;
+      if (lost) throw new Error(`47-A lost ${lost} ${status()}`);
+      lastShip = ship;
+      if (!released) lastLoad = load;
+      lastGoal = goal;
+      if (state.scenario?.active?.activeBeatId === 'resolution_branch') metrics.tow = status();
+      const handoff = goal && state.scenario?.enteredBeatIds?.includes('recovery_tug');
+      const target = handoff ? goal.pos : metrics.hostileCombatFire ? cover : start;
+      // Fly the midpoint of the pair. Aiming the spindle at the tug's
+      // centre drives the leading ship straight through its occupied berth.
+      const dx = target.x - (ship.pos.x + load.pos.x) / 2;
+      const dz = target.z - (ship.pos.z + load.pos.z) / 2;
       const distance = Math.hypot(dx, dz);
-      const speed = Math.hypot(velocity.x, velocity.z);
-      const brake = speed > 12 && (speed * 3 > distance || dx * velocity.x + dz * velocity.z < 0);
-      // Leave enough input above the gamepad dead zone to start the tow.
-      // A hard burn through the braking turn exceeds the line's break load.
-      const power = brake || distance < (handoff ? 80 : 32) ? 0 : Math.min(.35, .17 + distance / 1200);
-      const scale = power / (distance || 1);
-      stick = { ...input, moveX: dx * scale, moveZ: dz * scale, brake };
+      // Bleed off momentum on the same stick instead of slamming the
+      // ship's full-stop brake against a coasting 960-ton payload.
+      const gap = Math.max(0, distance - (handoff ? 96 : 24));
+      const approach = Math.min(24, gap / 5) / (distance || 1);
+      const vx = dx * approach - (ship.vel.x + load.vel.x) / 2;
+      const vz = dz * approach - (ship.vel.z + load.vel.z) / 2;
+      const error = Math.hypot(vx, vz);
+      const scale = error < 2 ? 0 : Math.min(.28, .15 + error / 170) / error;
+      stick = { ...input, moveX: vx * scale, moveZ: vz * scale };
       return stick;
     },
     stage() {
