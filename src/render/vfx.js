@@ -13387,11 +13387,10 @@ export const vfx = {
     // that zeros applied force after boost cannot extinguish nozzle VFX while W is still held.
     let pilotForward = 0;
     if (e.id === this.state.playerId) {
-      const inp = this.state.input;
-      if (inp && Number.isFinite(inp.moveZ) && inp.moveZ > 0) {
-        pilotForward = Math.min(1.15, inp.moveZ);
-        throttle = Math.max(throttle, pilotForward);
-      }
+      const presented = Number.isFinite(e.presentationThrottle) && e.presentationThrottle > 0 ? Math.min(1.15, e.presentationThrottle) : 0;
+      const inp = this.state.input, mirrored = inp && Number.isFinite(inp.moveZ) && inp.moveZ > 0 ? Math.min(1.15, inp.moveZ) : 0;
+      pilotForward = Math.max(presented, mirrored);
+      if (pilotForward > 0) throttle = Math.max(throttle, pilotForward);
       // A locked burn is full forward thrust whatever the stick is doing.
       if (Number.isFinite(e.boost?._burnDir)) pilotForward = throttle = 1;
     }

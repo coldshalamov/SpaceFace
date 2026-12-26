@@ -541,7 +541,12 @@ export function createRenderTableWriter(descriptor, options = {}) {
     const cmd = Number.isFinite(frame?.throttle) ? frame.throttle
       : Number.isFinite(frame?.commandedThrottle) ? frame.commandedThrottle
       : e.data?.propulsionRuntime?.cmdThrottle;
-    const throttle = finite(cmd);
+    // Pilot forward command rides the same publication slot as pose so the
+    // worker-fed plume never waits for a domain reply carrying input.moveZ.
+    const playerForward = e.id === state.playerId && Number.isFinite(state.input?.moveZ)
+      && state.input.moveZ > 0 ? Math.min(1.15, state.input.moveZ) : 0;
+    let throttle = finite(cmd);
+    if (playerForward > 0) throttle = Math.max(throttle, playerForward);
     rows[o + RENDER_ROW.THROTTLE] = throttle < 0 ? 0 : (throttle > 1.15 ? 1.15 : throttle);
     rows[o + RENDER_ROW.BOOST] = bodyFlags?.boosting ? 1 : 0;
     rows[o + RENDER_ROW.REVERSE] = reverseActuator(state, e, frame);
