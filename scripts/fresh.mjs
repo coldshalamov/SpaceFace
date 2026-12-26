@@ -523,12 +523,13 @@ function exportHead(ref, rows) {
     mkdirSync(cleanRoot, { recursive: true });
     const tar = process.platform === 'win32'
       ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
-    // Code indexes need the runtime, not the cooked art, all fixtures and release packages.
-    const paths = rows.every(row => ['event-surface', 'game-graph', 'code-index', 'module-map'].includes(row.id))
-      ? ['src', 'scripts', 'vendor', 'package.json', 'index.html',
+    // Source-derived products need only the runtime and their declared outputs.
+    const paths = rows.every(row => ['audio-worklet', 'save-schema', 'event-surface', 'game-graph', 'modulepreload',
+      'code-index', 'module-map'].includes(row.id))
+      ? ['src', 'scripts', 'vendor', 'package.json', 'package-lock.json', 'index.html',
         'assets/cooked/archetypes.index.json', 'assets/wreck-court/variants.json',
         'assets/ui/generated/achievements/manifest.json',
-        ...rows.flatMap(row => row.outputs).filter(p => p.startsWith('docs/'))]
+        ...rows.flatMap(row => row.outputs).filter(p => /^(docs\/|SAVE_SCHEMA\.md$|design\/)/.test(p))]
       : EXPORT_PATHS;
     const git = spawn('git', ['archive', '--format=tar', ref, '--', ...paths], {
       cwd: ROOT, windowsHide: true,
