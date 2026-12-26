@@ -36,9 +36,8 @@ function entry(cause, overrides = {}) {
   };
 }
 
-// Since ae4a84d220 (FX-41) the per-phase streak/sprite cause path is gone: cause profiles emit
-// through the real ExplosionRupture recorder, whose records carry phase, angle, speed and
-// inherited target velocity. Capture those records.
+// Capture the structural rupture sheets separately from the late weld splinters.
+// Their records carry phase, angle, speed and inherited target velocity.
 function captureCause(cause, { overrides = {} } = {}) {
   const rupture = new ExplosionRupture(new THREE.Scene());
   try {
@@ -431,7 +430,7 @@ test('source contract contains no random or rupture/pressure ring fallback in de
   ]);
 });
 
-test('causal receipt runs through the real pooled VFX substrates with inherited priority', () => {
+function pooledExplosion(t) {
   const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 } };
   const target = { id: 9, type: 'ship', alive: true, pos: { x: 14, z: 2 } };
   const state = {
@@ -448,8 +447,14 @@ test('causal receipt runs through the real pooled VFX substrates with inherited 
   };
   const system = Object.create(vfx);
   system.init({ state, bus: createBus(), helpers: {} });
+  t.after(() => system.destroy());
+  return system;
+}
+
+test('causal receipt runs through the real pooled VFX substrates with inherited priority', t => {
+  const system = pooledExplosion(t);
   assert.equal(system._queueExplosion({
-    id: target.id,
+    id: system.state.player.targetId,
     radius: 8,
     admissionPriority: 0.91,
     presentation: {
@@ -462,18 +467,68 @@ test('causal receipt runs through the real pooled VFX substrates with inherited 
     },
   }, 'ordinary'), true);
   system._explosions.update(0.7, system._explosionEmitter);
-  system._explosionRupture.update(.2, state.settings);
+  system._explosionRupture.update(.2, system.state.settings);
   assert.ok(system._explosionRupture.mesh.count > 0, 'causal rupture owns the volume instead of generic sprites');
-  // The painted rupture body writes its own short-lived 0.84 sparks; they retire inside 0.4 s of
-  // the effects clock, while the causal fragment streaks outlive them. Advancing the same clock
-  // vfx.update drives leaves only the receipt's inherited records to judge.
+  // Advance the same clock vfx.update drives. Only the longer, hotter edges
+  // should still be cooling four tenths of a second after the debris beat.
   system._leanEffects.advance(0.4);
-  // Fails on purpose: FX-41 (ae4a84d220) deleted the debris-phase streaks a causal kill threw.
   const streakPriorities = liveLeanPriorities(system, 'streak');
-  assert.ok(streakPriorities.length > 0,
-    'the causal receipt streak family is live in the lean pool');
+  assert.equal(streakPriorities.length, 2, 'low quality retains the two bright sheared edges');
   assert.ok(streakPriorities.every((priority) => priority === 0.91),
     'every live causal streak inherits the receipt admission priority');
+});
+
+test('sheared welds fly along the moving seam only at the debris beat and never leak from an ion kill', t => {
+  const system = pooledExplosion(t);
+  const streak = t.mock.method(system._leanEffects, 'spawnStreak');
+  const pool = system._explosions;
+  function fire(overrides) {
+    pool.clear();
+    streak.mock.resetCalls();
+    const slot = pool.start({
+      x: 14, z: 2, radius: 10, classId: 'ordinary', cause: 'kinetic', materialId: 'metal',
+      direction: { x: 1, z: 0 }, normal: { x: -1, z: 0 }, targetVelocity: { x: 6, z: -2 },
+      ...overrides,
+    });
+    const at = slot.schedule.events.find(e => e.phase === 'debris').at;
+    pool.update(at - .001, system._explosionEmitter);
+    assert.equal(streak.mock.callCount(), 0, 'the opening flash carries no debris');
+    pool.update(.002, system._explosionEmitter);
+    pool.update(.01, system._explosionEmitter);
+    const rays = streak.mock.calls.map(({ arguments: a }) => {
+      const [, , , vx, vz, life, size, stretch, angle, r, g, b, opacity] = a;
+      const dx = vx - 6, dz = vz + 2;
+      assert.ok(Math.abs(dx * Math.sin(angle) - dz * Math.cos(angle)) < 1e-4,
+        'travel inherits the hull velocity while the edge follows the relative shear');
+      assert.ok(size * stretch <= 8 && size * .42 < 1 && life < .55);
+      assert.ok(r > g && g > b && r > 1, 'a hot amber edge');
+      return { dx, dz, life, opacity };
+    });
+    return { slot, rays };
+  }
+  const ion = fire({ ion: true });
+  assert.equal(ion.rays.length, 0);
+  pool.clear();
+  assert.equal(ion.slot.ion, false);
+  const kinetic = fire({});
+  assert.ok(kinetic.slot === ion.slot, 'the next impact uses the cleared slot');
+  assert.equal(kinetic.rays.length, 2);
+  assert.ok(kinetic.rays.every(r => r.dx > 45 && Math.abs(r.dz) < .35 * r.dx));
+  const collision = fire({ cause: 'ship_collision' }).rays;
+  assert.ok(collision[0].dz * collision[1].dz < 0 && collision.every(r => Math.abs(r.dx) < .2 * Math.abs(r.dz)));
+  system.state.settings.video.particleQuality = 'high';
+  const explosive = fire({ cause: 'explosive' }).rays;
+  assert.equal(explosive.length, 4);
+  assert.ok(explosive[0].life > explosive[2].life);
+  for (const materialId of ['ice', 'rock', 'fuel', 'reactor']) {
+    assert.equal(fire({ materialId }).rays.length, 0, materialId);
+  }
+  assert.equal(fire({ cause: 'generic' }).rays.length, 0);
+  assert.equal(fire({ direction: null }).rays.length, 0);
+  system.state.settings.video.flashReduce = true;
+  assert.ok(fire({}).rays[0].opacity < kinetic.rays[0].opacity);
+  system.state.settings.video.motionReduce = true;
+  assert.equal(fire({}).rays.length, 0);
 });
 
 test('real pooled medium collision applies reduced-flash size, opacity, and light scaling once', () => {

@@ -242,6 +242,7 @@ export class PhasedExplosionLifecycle {
       dirX: 1,
       dirZ: 0,
       cause: 'generic',
+      ion: false,
       hasNormal: false,
       normalX: 0,
       normalZ: 0,
@@ -331,6 +332,7 @@ export class PhasedExplosionLifecycle {
     entry.mass = input.mass;
     entry.hasDirection = length > 1e-8;
     entry.combustible = input.materialId === 'fuel' || input.materialId === 'reactor';
+    entry.ion = input.ion === true;
     entry.killFlash = input.killFlash === true;
     entry.secondary = input.secondary === true;
     entry.energy = input.energy;
@@ -433,6 +435,7 @@ export class PhasedExplosionLifecycle {
     entry.dirX = 1;
     entry.dirZ = 0;
     entry.cause = 'generic';
+    entry.ion = false;
     entry.hasNormal = false;
     entry.normalX = 0;
     entry.normalZ = 0;

@@ -49,6 +49,50 @@ function paintsBody(entry) {
     || (!entry.materialId && entry.sourceType === 'ship' && (!entry.cause || entry.cause === 'generic')));
 }
 
+// The plates have already separated. On the later debris beat, the last
+// welds pull into bright slivers along the shear, trailing smaller red chips.
+function throwWelds(owner, entry) {
+  const { materialId, cause, schedule, targetVelocityX: vx, targetVelocityZ: vz } = entry;
+  if (!schedule || entry.ion || entry.age >= schedule.duration || !owner._leanEffects?.spawnStreak) return;
+  if (materialId !== 'hull' && materialId !== 'armor' && materialId !== 'metal' && materialId !== 'industrial') return;
+  const collision = cause === 'terrain_collision' || cause === 'ship_collision';
+  const kinetic = cause === 'kinetic';
+  if (!collision && !kinetic && cause !== 'explosive') return;
+  if (!(collision ? entry.hasNormal : entry.hasDirection)) return;
+  const settings = owner.state?.settings;
+  if (motionReducedFromSettings(settings)) return;
+  const profile = resolveVfxAccessibilityProfile(settings);
+  const tight = entry.classId === 'small' || settings?.video?.particleQuality === 'low'
+    || owner._explosions?.activeCount > 4 || owner._leanEffects.fragments?.budget;
+  // A collision normal is unsigned. Use the same seam when the solver
+  // reverses the pair. A through-shot instead sends a narrow forward fork.
+  let axis = Math.atan2(entry.dirZ, entry.dirX);
+  if (collision) {
+    const { normalX: nx, normalZ: nz } = entry;
+    const sign = nx < 0 || (nx === 0 && nz < 0) ? -1 : 1;
+    axis = Math.atan2(nz * sign, nx * sign);
+  }
+  const size = entry.extent > 0 ? entry.extent : entry.radius;
+  const scale = Math.min(1.5, Math.max(.7, Math.sqrt(size / 10) * entry.power));
+  const x = entry.x + vx * entry.frameStart, z = entry.z + vz * entry.frameStart;
+  for (let i = 0; i < (tight ? 2 : 4); i++) {
+    const seed = explosionPattern01(entry.serial, 'debris', i, 72);
+    const twist = explosionPattern01(entry.serial, 'debris', i, 73);
+    const hot = i < 2;
+    const spread = collision ? Math.PI / 2 + (twist - .5) * .38
+      : kinetic ? .08 + twist * .22 : .6 + twist * .86;
+    const angle = axis + (i % 2 ? -1 : 1) * (spread + (hot ? 0 : .16));
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    const speed = (hot ? 46 + seed * 26 : 26 + seed * 14) * scale * (kinetic ? 1.22 : 1);
+    const length = Math.min(8, speed * (hot ? .088 : .06)) * profile.flashSizeScale;
+    const life = Math.min(schedule.duration - entry.frameStart, hot ? .43 + twist * .09 : .19 + twist * .1);
+    const color = hot ? owner._c0.setRGB(3.8, 1.15 + seed * .5, .14) : owner._c0.setRGB(2.1, .33, .035);
+    owner._spawnLeanStreak(x + dx * length * .5, 1.1, z + dz * length * .5,
+      life, (hot ? .58 : .35) * scale * profile.flashSizeScale, length, .87 * profile.flashOpacityScale,
+      color, vx + dx * speed, vz + dz * speed, dx, dz, entry.priority);
+  }
+}
+
 export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, SPR_PUFF, SPR_PRESSURE }) {
   return {
     _destructionInput: destructionInput,
@@ -181,6 +225,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         this._explosionRupture?.emitPhase('rupture', entry, this.state?.settings);
       }
       if (burning) this._emitPaintedExplosionBody(phase, entry);
+      else if (phase === 'debris') throwWelds(this, entry);
     },
 
     _emitPaintedExplosionBody(phase, entry) {
