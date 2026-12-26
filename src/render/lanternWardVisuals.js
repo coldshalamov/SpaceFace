@@ -11,6 +11,7 @@ import { installIllustratedSurface } from './illustratedSurface.js';
 import { PORT_FINISH } from './look.js';
 import { stampSharedMaterialRole, SHARED_MATERIAL_ROLE } from './sharedMaterialRoles.js';
 import { freezeStaticChildMatrices } from './staticChildMatrices.js';
+import { attachWardDistance, wardSilhouette } from './lanternWardDistance.js';
 
 const TAU = Math.PI * 2;
 const clamp = n => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
@@ -71,6 +72,8 @@ function palette(whiteSide = false, quiet = false) {
     brass: material('family_brass', 0xe3bf76, 0.55, 0.38),
     warm: material('civic_lamp', 0xffc78a, 0.5, 0.08, PORT_FINISH.window),
     glass: material('frosted_globe', 0xbfc8b7, 0.34, 0.08),
+    distant: Object.assign(material('distant_enamel', 0xffffff, PORT_FINISH.roughness, 0.2),
+      { vertexColors: true, envMapIntensity: PORT_FINISH.environment }),
   };
 }
 
@@ -97,11 +100,13 @@ function plate(length, height, width, bevel = 0.16) {
 
 function batch(root, materials, prefix) {
   const bins = new Map(), transform = new THREE.Matrix4();
+  const silhouette = wardSilhouette(prefix, materials);
   const position = new THREE.Vector3(), rotation = new THREE.Euler(), quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3(1, 1, 1);
-  function add(g, finish, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  function add(g, finish, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, length, height, width) {
     position.set(x, y, z); rotation.set(rx, ry, rz); quaternion.setFromEuler(rotation);
     transform.compose(position, quaternion, scale);
+    silhouette?.take(g, finish, transform, length, height, width);
     g.applyMatrix4(transform);
     const flat = g.index ? g.toNonIndexed() : g;
     if (flat !== g) g.dispose();
@@ -112,7 +117,7 @@ function batch(root, materials, prefix) {
   return {
     add,
     box(finish, x, y, z, length, height, width, ry = 0, bevel = 0.16) {
-      add(plate(length, height, width, bevel), finish, x, y, z, 0, ry, 0);
+      add(plate(length, height, width, bevel), finish, x, y, z, 0, ry, 0, length, height, width);
     },
     cylinder(finish, x, y, z, radiusTop, radiusBottom, height, rz = 0, segments = 12) {
       add(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments), finish, x, y, z, 0, 0, rz);
@@ -121,6 +126,7 @@ function batch(root, materials, prefix) {
       add(new THREE.TorusGeometry(radius, tube, 5, 28, arc), finish, x, y, z, rx, ry, 0);
     },
     flush() {
+      const far = silhouette?.finish();
       for (const [finish, parts] of bins) {
         const g = parts.length === 1 ? parts[0] : mergeCompatibleGeometries(parts);
         if (!g) throw new Error(`Lantern Ward cannot merge ${prefix}/${finish}`);
@@ -128,7 +134,17 @@ function batch(root, materials, prefix) {
         markGeometry(g, `${prefix}_${finish}`);
         const mesh = new THREE.Mesh(g, materials[finish]);
         mesh.name = `${prefix}_${finish}`;
+        if (far && silhouette.replaces(finish)) mesh.userData.wardDetail = 'near';
         mesh.castShadow = mesh.receiveShadow = true;
+        root.add(mesh);
+      }
+      if (far) {
+        const name = prefix + '_Distant';
+        const mesh = new THREE.Mesh(markGeometry(far, name), materials.distant);
+        mesh.name = name;
+        mesh.userData.wardDetail = 'far';
+        mesh.visible = false;
+        mesh.receiveShadow = true;
         root.add(mesh);
       }
       bins.clear();
@@ -1036,6 +1052,7 @@ export function buildLanternWardVisual(entity) {
     root.removeFromParent();
   };
   root.userData.updateRuntimeState(entity);
+  attachWardDistance(root, contract.radius);
   freezeStaticChildMatrices(root);
   return root;
 }
