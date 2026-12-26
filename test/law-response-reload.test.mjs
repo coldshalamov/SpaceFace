@@ -4,6 +4,9 @@ import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
 import { isHostileForAI } from '../src/ai/hostility.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { friendlyFireRefuses } from '../src/combat/damage.js';
+import { projectileHitPayload } from '../src/core/physics.js';
 
 test('witness selection cannot hand an old dispatch to a replacement patrol at the same ID', () => {
   const patrol = { id: 8, occupantGeneration: 2, type: 'ship', alive: true,
@@ -66,4 +69,54 @@ test('Continue retires the old station dispatch before its target ID can authori
   await host.step(Math.ceil(60 * (fresh.dispatchDelayS + 0.25)));
   assert.ok(patrols().some(hull => hull.data.ai.securityTargetId === attacker().id
     && hull.data.ai.witnessIncidentId === fresh.id), 'a new assault earns a fresh dispatch');
+});
+
+test('a dispatched patrol can damage its assigned pirate, only during the actual incident', async t => {
+  const host = await bootSimHost({
+    seed: 47, boot: { kind: 'scenario47a' },
+    scenarioContract: loadScenarioContract('src/data/scenarios/47a.scenario.json').document,
+  });
+  t.after(() => host.dispose());
+  const { state, bus, registry } = host;
+  await host.enterFlight({ steps: 24 });
+  const player = state.entities.get(state.playerId);
+  const spec = makeEnemySpawnSpec('reaver_pirate', 1, { x: player.pos.x + 350, z: player.pos.z },
+    { factionId: 'faction_vael', startedTick: state.tick });
+  spec.data.ai.spawnContext = 'sg06_reinforcement';
+  const target = host.runtime.getHelpers().spawnEntity(spec);
+  bus.emit('combat:damage', { attackerId: target.id, targetId: state.playerId, applied: 20, amount: 20, kind: 'kinetic' });
+  const [key, incident] = Object.entries(state.lawSecurity.incidents).find(([, row]) => row.attackerId === target.id);
+  await host.step(Math.ceil(60 * (incident.dispatchDelayS + 0.25)));
+  const patrol = incident.responderIds.map(id => state.entities.get(id))
+    .find(e => e.data.defId === 'ship_hornet' && e.data.ai.securityTargetId === target.id);
+  assert.ok(patrol);
+  assert.equal(patrol.team, target.team);
+  assert.ok(isHostileForAI(state, patrol, target));
+  const origin = { kind: 'weapon', id: 'wpn_pulse_laser_m' };
+  const bolt = host.runtime.getHelpers().spawnEntity({
+    type: 'projectile', ownerId: patrol.id, team: patrol.team, radius: 1, ttl: 2,
+    pos: { x: target.pos.x - 1, z: target.pos.z }, vel: { x: 100, z: 0 },
+    data: { kind: 'bullet', weaponId: origin.id, damage: 12, damageType: 'kinetic' },
+  });
+  assert.equal(bolt.data.attackSource.life, patrol.occupantGeneration);
+  const hit = () => registry.get('combat').onHit(projectileHitPayload(bolt, target, target.pos));
+  bolt.data.attackSource.life--;
+  assert.equal(hit().reason, 'friendly_fire', 'an old bolt cannot inherit its replacement pilot’s orders');
+  bolt.data.attackSource.life++;
+  const result = hit();
+  assert.ok(result.totalApplied > 0, result.reason);
+  const refused = (from, to, source = origin) => friendlyFireRefuses(state, from, to, source);
+  assert.ok(refused(patrol, { ...target, id: target.id + 1 }), 'a bystander cannot take the assigned shot');
+  assert.ok(refused(patrol, { ...target, occupantGeneration: target.occupantGeneration + 1 }));
+  assert.ok(refused({ ...patrol, occupantGeneration: patrol.occupantGeneration + 1 }, target));
+  assert.ok(refused(patrol, { ...target, data: { ...target.data, trafficRole: 'hauler' } }));
+  assert.ok(refused(patrol, target, { kind: 'collision' }));
+  const inFlight = { ...patrol, data: { ...patrol.data, ai: { ...patrol.data.ai } } };
+  target.pos.x = incident.ringPos.x + incident.radius + 1000;
+  incident.lastDamageAt = state.simTime - 7;
+  registry.get('lawSecurity')._updateIncident(key, incident);
+  assert.equal(incident.outcome, 'disengaged');
+  assert.equal(state.lawSecurity.incidents[key], undefined);
+  assert.ok(refused(inFlight, target), 'the old order is powerless after disengagement');
+  assert.equal(hit().reason, 'friendly_fire');
 });

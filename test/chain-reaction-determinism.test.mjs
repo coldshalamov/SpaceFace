@@ -14,14 +14,15 @@ import { canonicalStringify } from '../src/core/simSnapshot.js';
 
 const SEED = 4242;
 const CONSEQUENCES = 'Consequences or it is thin.';
+let baseline;
+const firstRun = () => baseline ??= scenario.run(SEED);
 
 function traceHash(result) {
   return createHash('sha256').update(canonicalStringify(result.eventTrace)).digest('hex');
 }
 
-test('feel.chain_reaction: one player action, three or more secondary consequences, twice the same', async (t) => {
-  t.diagnostic('boots the real rapier-dynamic path twice; allow a minute');
-  const first = await scenario.run(SEED);
+test('feel.chain_reaction: one player action, three or more secondary consequences, twice the same', async () => {
+  const first = await firstRun();
   const second = await scenario.run(SEED);
 
   const m = first.metrics;
@@ -45,14 +46,17 @@ test('feel.chain_reaction: one player action, three or more secondary consequenc
     'fixed seeds or it did not happen: two runs of seed 4242 must hash identical');
 });
 
-test('feel.chain_reaction: the well converges craft into the authored band and primes what it grinds', async () => {
-  const result = await scenario.run(SEED);
+test('feel.chain_reaction: Pull yanks, holds at the authored speed and primes what it grinds', async t => {
+  const result = await firstRun();
   const m = result.metrics;
-  assert.ok(m.wellMeasured === true, 'the fields owner must actually have run (it is a no-op under node unless opted in)');
+  t.diagnostic(`yank ${m.wellYankPeak}, hold ${m.wellConvergenceSpeed} WU/s, ${m.wellGrindPrimes} primes`);
+  assert.ok(m.wellDeployed && m.wellMeasured, 'the deployed player well must move an unmarked hull in the hold');
+  assert.ok(m.wellYankPeak > 60, 'the opening yank should be stronger than the sustained hold');
   assert.ok(m.wellConvergenceSpeed >= 30 && m.wellConvergenceSpeed <= 60,
     `a well converges ships to 30-60 WU/s relative; measured ${m.wellConvergenceSpeed}`);
   assert.ok(Math.abs(m.wellConvergenceSpeed - m.wellEquilibriumSpeed) < 10,
     'the measured convergence must agree with the law\'s own fixed point (strength / damping), not merely land in the band by luck');
+  assert.ok(m.wellGrinds >= 1, 'the two approaching craft must actually grind together');
   assert.ok(m.wellGrindPrimes >= 2,
     `${CONSEQUENCES} — a well that grinds two hulls together has cooked both of them`);
 });

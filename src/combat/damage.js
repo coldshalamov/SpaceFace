@@ -38,6 +38,7 @@ import { ironKrakenCoreDamageMultiplier } from './ironKraken.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { isLivePatrolPursuit } from '../systems/lawResponseReadModel.js';
 // PORT-PRO-FIVE TOWJAW: the active fight's bridge redirects shots into its real armor
 // plates and exposed mechanisms; every unrelated hit passes through unchanged.
 import { interceptTowjawDamage } from '../features/towjaw/damageBridge.js';
@@ -160,7 +161,7 @@ export function npcGrudgeAdmits(state, attacker, target, origin) {
  * player_piracy incidents) and NPC retaliation, not by the NPC IFF team gate: neutral stations,
  * civilians and ambient ships share the player's default team 0.
  */
-export function friendlyFireRefuses(state, attacker, target, origin, flags) {
+export function friendlyFireRefuses(state, attacker, target, origin, flags, sourceLife) {
   if (flags && flags.ignoreFriendlyFire) return false;
   if (!target) return false;
   if (!attacker) {
@@ -177,10 +178,13 @@ export function friendlyFireRefuses(state, attacker, target, origin, flags) {
   const targetIsOwnDevice = (target.ownerId != null && target.ownerId === attacker.id)
     || target.factionId === 'faction_player';
   if (attackerIsPlayer && !targetIsOwnDevice) return false;
-  // A protected civilian fails both NPC admissions on this same fact alone, so decide it once
-  // here instead of re-deriving it inside each admission. The flag is pure target.data reads
-  // and nothing writes target.data between the evaluations, so the verdict is identical.
+  // No same-team NPC weapon admission overrides civilian protection.
   if (isProtectedCivilianShip(target)) return true;
+  // Dispatched patrols and pirates share NPC team 1.
+  if (origin?.kind === 'weapon' && target.team === 1 && !attackerIsPlayer && target.id !== state?.playerId
+    && attacker.type === 'ship' && target.type === 'ship' && target.data?.ai
+    && !target.data.ai.lawful && target.data.runCohort == null
+    && isLivePatrolPursuit(state, attacker, target, sourceLife)) return false;
   if (npcCrossfireAdmits(state, attacker, target, origin) || npcGrudgeAdmits(state, attacker, target, origin)) return false;
   return true;
 }
@@ -434,7 +438,9 @@ export function createDamageRouter(context, statusService, options = {}) {
     // silently blocks the designed assault-to-dispatch loop (the sector-law panel advertises that
     // station attacks trigger dispatch). The gate still protects the player's own deployables
     // (owner-marked mines/anchors) and player-faction devices (drones).
-    if (friendlyFireRefuses(state, attacker, target, origin, packet.flags)) {
+    const sourceLife = input.projectileContact ? input.projectileContact.bolt?.sourceLife ?? null
+      : input.beamContact?.sourceLife;
+    if (friendlyFireRefuses(state, attacker, target, origin, packet.flags, sourceLife)) {
       return rejected('friendly_fire', input, packet);
     }
     // X-02 v4: the onboarding wing's rounds touch only the player while its raid beat is live —

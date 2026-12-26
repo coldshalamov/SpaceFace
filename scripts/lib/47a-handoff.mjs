@@ -6,6 +6,29 @@ import { findSwarmLocalSeat } from '../../src/systems/swarmSafety.js';
 import { readCombatTrace } from '../../src/combat/trace.js';
 
 const SPINDLE = 'evidence_spindle_47a';
+const TOW_SPEED = 12;
+
+// A loaded tug cannot dodge on contact. Project the approach of the whole
+// tow so its ends never choose opposite sides of the same crossing rock.
+function clearTowCourse(state, tow, radius, course) {
+  let soonest = 8; // seconds of lead for the 960-ton spindle
+  for (const rock of state.entityList) {
+    if (rock.type !== 'asteroid' || !rock.alive || rock.collides === false) continue;
+    const rx = tow.x - rock.pos.x, rz = tow.z - rock.pos.z;
+    const ux = tow.vx - rock.vel.x, uz = tow.vz - rock.vel.z;
+    const speed2 = ux * ux + uz * uz;
+    if (speed2 < 1) continue;
+    const t = -(rx * ux + rz * uz) / speed2;
+    if (t <= 0 || t >= soonest) continue;
+    const cross = ux * rz - uz * rx;
+    const clearance = rock.radius + radius + TOW_SPEED; // one second of travel in reserve
+    if (cross * cross >= clearance * clearance * speed2) continue;
+    soonest = t;
+    const scale = (cross < 0 ? -TOW_SPEED : TOW_SPEED) / Math.sqrt(speed2);
+    course.x = -uz * scale;
+    course.z = ux * scale;
+  }
+}
 
 function describe(body, previous) {
   const last = body ?? previous;
@@ -113,15 +136,20 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       const target = handoff ? goal.pos : waiting ? flank : metrics.hostileCombatFire ? cover : start;
       // Fly the midpoint of the pair. Aiming the spindle at the tug's
       // centre drives the leading ship straight through its occupied berth.
-      const dx = target.x - (ship.pos.x + load.pos.x) / 2;
-      const dz = target.z - (ship.pos.z + load.pos.z) / 2;
+      const tow = { x: (ship.pos.x + load.pos.x) / 2, z: (ship.pos.z + load.pos.z) / 2,
+        vx: (ship.vel.x + load.vel.x) / 2, vz: (ship.vel.z + load.vel.z) / 2 };
+      const dx = target.x - tow.x, dz = target.z - tow.z;
       const distance = Math.hypot(dx, dz);
       // Bleed off momentum on the same stick instead of slamming the
       // ship's full-stop brake against a coasting 960-ton payload.
       const gap = Math.max(0, distance - (handoff ? 96 : 24));
-      const approach = Math.min(waiting ? 6 : 12, gap / 5) / (distance || 1);
-      const vx = dx * approach - (ship.vel.x + load.vel.x) / 2;
-      const vz = dz * approach - (ship.vel.z + load.vel.z) / 2;
+      const approach = Math.min(waiting ? 6 : TOW_SPEED, gap / 5) / (distance || 1);
+      const course = { x: dx * approach, z: dz * approach };
+      if (!released && metrics.hostileCombatFire) {
+        const radius = Math.hypot(tow.x - ship.pos.x, tow.z - ship.pos.z) + Math.max(ship.radius, load.radius);
+        clearTowCourse(state, tow, radius, course);
+      }
+      const vx = course.x - tow.vx, vz = course.z - tow.vz;
       const error = Math.hypot(vx, vz);
       const scale = error < 2 ? 0 : Math.min(.28, .15 + error / 170) / error;
       stick = { ...input, moveX: vx * scale, moveZ: vz * scale };

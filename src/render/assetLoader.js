@@ -920,12 +920,9 @@ export async function loadAuthoredPart(url, options = {}) {
         runtime.renderPackages.regradeCompileFor(renderPackagePilot.metadataUrl, joinClass);
       }
     }
-    const packageLoad = wrapDecodeClass
-      ? () => wrapDecodeClass(() => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options))
-      : () => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options);
-    // This is per consumer, outside the shared decode task. An admission that joins a
-    // decode-only warm still queues the same texture objects on its renderer.
-    return packageLoad().then((record) => {
+    const priority = options.admissionVisible === true ? 'visible' : deadlineClass ? 'deadline' : 'ambient';
+    const load = () => loadAuthoredRenderPackagePilot(runtime, renderPackagePilot, url, options, priority);
+    return (wrapDecodeClass ? wrapDecodeClass(load) : load()).then((record) => {
       if (record && preuploadTextures) preuploadAuthoredTextures(renderer, record);
       return record;
     });
@@ -1683,7 +1680,7 @@ function subscribeExactPackageTaskToStaleness(renderPackage, runtime, cacheKey, 
   });
 }
 
-export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, options) {
+export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, options, priority = activeDecodeClass()) {
   const slot = options.slot || null;
   const optional = options.optional === true;
   const cacheKey = authoredPartCacheKey(url, slot);
@@ -1715,6 +1712,12 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
   };
   const task = admitAuthoredAssetTask(runtime, cacheKey, (admission) => (
     runtime.renderPackages.load(metadataUrl, {
+      // A visible load can overlap hundreds of ambient requests. Only a borrower
+      // of this exact model can promote its parse while metadata is in flight.
+      getDecodeClass() {
+        const joined = joinedPackageTaskClasses.get(task);
+        return DECODE_CLASS_RANK[joined] > DECODE_CLASS_RANK[priority] ? joined : priority;
+      },
       signal: admission.signal,
       // Byte progress re-arms this task's 120 s admission wall: a slow-but-flowing handset
       // download must not be aborted mid-stream while it is actively arriving (D188).
@@ -1805,7 +1808,7 @@ export async function loadAuthoredRenderPackagePilot(runtime, pilot, url, option
     if (handoff && !handoff.shouldDecode()) return null;
     if (stalePackage) {
       if (handoff) handoff.cancel('stale-cache-hit');
-      return loadAuthoredRenderPackagePilot(runtime, pilot, url, options);
+      return loadAuthoredRenderPackagePilot(runtime, pilot, url, options, priority);
     }
     if (handoff && record.renderPackage !== cachedPackage) return null;
     const owner = packageConsumer.residencyOwner;

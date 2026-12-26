@@ -214,6 +214,17 @@ function isDrawable(object) {
   return !!(object && DRAWABLE_TYPES.some((key) => object[key] === true));
 }
 
+// The package pool switches a mesh between direct drawing and an instance
+// proxy without grafting a new child. Index that attachment once, then read
+// its active draw role on each selection without invalidating its siblings.
+function inventoryLeaf(node) {
+  return isDrawable(node) || node.isInstancedMesh === true || node.userData?.spacefaceInstanceProxy === true;
+}
+
+function directDraw(node) {
+  return node.isMesh !== false || node.isInstancedMesh === true;
+}
+
 // Program-subject hashes are reused only while every field the producer
 // manifest reads (scalars, defines, shader signature, declared keys, and
 // per-texture source/retained identity) still compares equal; any change
@@ -300,7 +311,23 @@ function leafContribution(object, frustum, options = {}) {
   if (options.includeOffscreen === true || object.frustumCulled === false || !frustum) {
     return true;
   }
-  try { return frustum.intersectsObject(object); } catch (_) { return true; }
+  try {
+    // Three's projectObject tests the outermost rigid group once, then
+    // submits every visible mesh under it. A lamp can sit beyond the edge
+    // of the portrait view while the hull still draws it. Shadow depth
+    // continues to cull individual casters.
+    if (!options.shadowPass && object.parent?.sfRigidGroup && frustum.intersectsSphere) {
+      // Group coverage skips only frustum tests. A hidden material, or an
+      // array with no visible group, still submits no colour draw.
+      const material = object.material;
+      if (Array.isArray(material) ? submittedMaterialEntries(object).next().done : material?.visible === false) return false;
+      let group = object.parent;
+      while (group.parent?.sfRigidGroup) group = group.parent;
+      const { world, sphere } = group.sfRigidGroup;
+      return frustum.intersectsSphere(world.copy(sphere).applyMatrix4(group.matrixWorld));
+    }
+    return frustum.intersectsObject(object);
+  } catch (_) { return true; }
 }
 
 // Depth-first, self then children — the same order as Object3D.traverse. A hidden node
@@ -321,7 +348,7 @@ function* recordOpeningNodeSteps(node, snapshot, leaves, pace, inventory) {
   }
   pace.count += 1;
   if (pace.count % 512 === 0) yield;
-  const drawable = isDrawable(node) || (!!inventory && node.isInstancedMesh === true);
+  const drawable = inventory ? inventoryLeaf(node) : isDrawable(node);
   const children = Array.from(node.children || []);
   const row = {
     node, parent: node.parent || null, visible: node.visible, drawable, children,
@@ -329,11 +356,6 @@ function* recordOpeningNodeSteps(node, snapshot, leaves, pace, inventory) {
   if (inventory) {
     row.start = leaves.length;
     inventory.ranges.set(node, row);
-    // The package pool hands a mesh to/from its instancer in place. Its
-    // children and parent do not change, so Three sends no graph event.
-    if (node.userData?.spacefaceInstanceProxy || node.userData?.spacefacePackagePoolCandidate) {
-      (inventory.poolRows ??= []).push(row);
-    }
     if (inventory.isEffect?.(node)) inventory.effects.push(node);
     if (node.addEventListener && inventory.watch) {
       node.addEventListener('childadded', inventory.changed);
@@ -365,7 +387,7 @@ function* openingLeafSnapshotValidSteps(snapshot, inventory = false) {
     const node = record.node;
     if ((node.parent || null) !== record.parent) return false;
     if (!inventory && node.visible !== record.visible) return false;
-    if ((isDrawable(node) || (inventory && node.isInstancedMesh === true)) !== record.drawable) return false;
+    if ((inventory ? inventoryLeaf(node) : isDrawable(node)) !== record.drawable) return false;
     if (record.children !== null) {
       const live = node.children;
       const liveLength = live && typeof live.length === 'number' ? live.length : 0;
@@ -460,10 +482,6 @@ export function createOpeningResourceRoster({ scene, isEffect, captureLife, curr
     for (const root of roots) {
       if ((++visited % 64) === 0) yield;
       let entry = entries.get(root);
-      if (entry?.poolRows?.some(row => row.drawable !== isDrawable(row.node))) {
-        invalidate(root);
-        entry = null;
-      }
       if (entry && (entry.checked !== entry.revision || entry.needsCheck)) {
         // A cancelled iterator must never acknowledge an unfinished check.
         // A second graft while suspended still owes its own validation.
@@ -505,7 +523,7 @@ export function createOpeningResourceRoster({ scene, isEffect, captureLife, curr
       }
       owners.set(root, entry);
       if (root.parent === scene) {
-        for (const leaf of entry.leaves) drawables.push(leaf);
+        for (const leaf of entry.leaves) if (directDraw(leaf)) drawables.push(leaf);
         for (const effect of entry.effects) effects.push(effect);
       }
     }
@@ -535,17 +553,17 @@ export function createOpeningResourceRoster({ scene, isEffect, captureLife, curr
     }
     function select(roots) {
       const selected = new Set();
-      for (const root of roots) if (root) for (const leaf of draws(root)) selected.add(leaf);
+      for (const root of roots) if (root) for (const leaf of draws(root)) if (directDraw(leaf)) selected.add(leaf);
       return [...selected];
     }
     function visible(root, camera, includeOffscreen = false, shadowCamera = null) {
       const frustum = includeOffscreen ? null : makeFrustum(camera);
       const shadow = makeFrustum(shadowCamera);
       return draws(root).filter(leaf => {
-        if (!hasDrawableInstance(leaf)) return false;
+        if (!directDraw(leaf) || !hasDrawableInstance(leaf)) return false;
         for (let node = leaf; node; node = node.parent) if (node.visible === false) return false;
         return leafContribution(leaf, frustum, { camera, includeOffscreen })
-          || (shadowCamera && leaf.castShadow === true && leafContribution(leaf, shadow, { camera: shadowCamera }));
+          || (shadowCamera && leaf.castShadow === true && leafContribution(leaf, shadow, { camera: shadowCamera, shadowPass: true }));
       });
     }
     return {
@@ -1552,18 +1570,24 @@ function reconcileOpeningCensus(options, liveRoots, subjects, resources, route, 
 const planAttachments = new WeakMap();
 
 export function openingPlanIsCurrent(plan) {
+  return openingPlanChange(plan) === null;
+}
+
+export function openingPlanChange(plan) {
   const stamp = planAttachments.get(plan);
-  if (!stamp) return true;
+  if (!stamp) return null;
   const { frame, mounted, bindings } = stamp;
-  if (!frame.current()) return false;
+  if (!frame.current()) return 'session or target';
   // Only what this plan promised can make it stale. A root mounted after
   // planning (a spawn, a streamed rock) is an extra for the receipt to report,
   // never a reason to fail the launch; the cook admits it in its next batch.
-  for (const [root, entry] of mounted) if (!frame.attached(root, entry)) return false;
-  for (const [leaf, record] of bindings) {
-    if (!openingBindingMatches(leaf, record, false)) return false;
+  for (const [root, entry] of mounted) {
+    if (!frame.attached(root, entry)) return 'owner ' + (root.name || root.userData?.presentationEntityId || root.uuid);
   }
-  return true;
+  for (const [leaf, record] of bindings) {
+    if (!openingBindingMatches(leaf, record, false)) return 'binding ' + (leaf.name || leaf.uuid);
+  }
+  return null;
 }
 
 export function openingTouchDrawables(plan) {

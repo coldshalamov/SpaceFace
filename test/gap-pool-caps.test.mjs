@@ -57,7 +57,8 @@ function boot(seed = 4242, ruleset = 'swarm') {
   const budget = makeBudgetApi(state);
   const spawned = [];
   const ports = {};
-  Object.create(core).init({ state, bus, helpers: ports });
+  const runtime = Object.create(core);
+  runtime.init({ state, bus, helpers: ports });
   raw.on('entity:spawned', ({ entity }) => spawned.push(entity));
   const helpers = { spawnBudget: budget, spawnEntity: ports.spawnEntity, spawnEntityBatch: ports.spawnEntityBatch };
   const player = {
@@ -89,7 +90,7 @@ function boot(seed = 4242, ruleset = 'swarm') {
   bus.emit('run:beginRequested', { kind: 'survival', ruleset, seed, arenaId: ARENA });
   bus.emit('run:loadoutReady', {});
   tick(1 + SURVIVAL_ARENA_INTRO_TICKS + SURVIVAL_WAVE_INTRO_TICKS + 90);
-  return { state, bus, emitted, helpers, budget, spawned, player, tick };
+  return { state, bus, emitted, helpers, budget, spawned, player, tick, runtime };
 }
 
 function liveWrecks(h) {
@@ -150,6 +151,33 @@ test('simultaneous arena kills stay capped as the real deferred spawn queue drai
   assert.equal(arenaMarkers(h).length, count, 'retired bodies keep their markers');
 });
 
+test('a full arena keeps incoming shards and records the next kill without a mining fallback', () => {
+  const h = boot();
+  const kill = () => killByGunfire(h, h.helpers.spawnEntity({
+    type: 'ship', team: 2, pos: { x: 400, z: 100 }, vel: { x: 0, z: 0 },
+    radius: 12, mass: 16, hull: 40, hullMax: 40, data: { defId: 'ship_wasp', shipClass: 'wasp' },
+  }));
+  for (let i = 0; i < POOL_CAPS.wrecks.cap; i++) kill();
+  const rows = boundWrecks(h);
+  assert.equal(rows.length, POOL_CAPS.wrecks.cap);
+  for (const { marker, entity } of rows) {
+    const shard = aftermathWrecks._resolveMarkerShard(marker.markerId);
+    Object.assign(entity.vel, { x: 0, z: 0 });
+    Object.assign(shard.pos, { x: 400, z: 100 });
+    Object.assign(shard.vel, { x: 0, z: -100 });
+  }
+  const before = liveWrecks(h).map(e => e.id);
+  kill();
+  assert.deepEqual(liveWrecks(h).map(e => e.id), before);
+  assert.equal(arenaMarkers(h).length, rows.length + 1);
+  // A miss makes exactly one slot available again.
+  const free = rows[0];
+  aftermathWrecks._resolveMarkerShard(free.marker.markerId).vel.z = 100;
+  kill();
+  assert.equal(free.entity.alive, false);
+  assert.equal(boundWrecks(h).length, rows.length);
+});
+
 test('live arena kills and projectile splits stay capped over 60000 ticks', () => {
   const h = boot();
   // The ability is a live spawn listener: the same projectile event the weapon publishes.
@@ -163,26 +191,22 @@ test('live arena kills and projectile splits stay capped over 60000 ticks', () =
         pos: { x: tick % 1200, z: 50 }, vel: { x: 0, z: 0 }, radius: 12,
         mass: 16, hull: 40, hullMax: 40, data: { defId: 'ship_wasp', shipClass: 'wasp' } });
       killByGunfire(h, victim);
-      h.helpers.spawnEntity({ type: 'projectile', team: h.player.team, ownerId: h.player.id,
+      // The bolt pool owns only hostile fire. Both halves of a player's
+      // Nestbreaker survive independently of incoming projectile pressure.
+      h.helpers.spawnEntity({ type: 'projectile', team: 2, ttl: 2, data: { kind: 'pulse' } });
+      const missile = h.helpers.spawnEntity({ type: 'projectile', team: h.player.team, ownerId: h.player.id,
         pos: { x: 20, z: -5 }, vel: { x: 320, z: 0 }, ttl: 2.8125,
         data: { kind: 'missile', ownerId: h.player.id, weaponId: 'unique_nestbreaker_rack',
           damage: 49, damageType: 'explosive', projSpeed: 320, maxDistance: 900 } });
+      assert.equal(missile.data.nestbreakerSubmunition, 1);
     }
-    // Model the ordinary lifetime sweep and compact dead rows as the core does.
-    for (const e of h.state.entityList) {
-      if (e.type === 'projectile' && e.alive !== false && (e.ttl -= DT) <= 0) e.alive = false;
-    }
+    h.runtime.lifetimeSweep(DT, h.state);
     if (tick % 60 === 0) {
-      h.state.entityList = h.state.entityList.filter(e => {
-        if (e.alive !== false) return true;
-        h.state.entities.delete(e.id);
-        return false;
-      });
       const pools = checkPoolCaps(h.state);
       assert.ok(pools.bolts, 'the real projectile listener registers its pool');
       assert.ok(pools.wrecks, 'the arena registers its pool');
-      assert.equal(pools.bolts.over, 0);
-      assert.equal(pools.wrecks.over, 0);
+      assert.equal(pools.bolts.over, 0, `hostile shots at tick ${tick}: ${pools.bolts.count}`);
+      assert.equal(pools.wrecks.over, 0, `wreck bodies at tick ${tick}: ${pools.wrecks.count}`);
       peakBolts = Math.max(peakBolts, pools.bolts.count);
       peakWrecks = Math.max(peakWrecks, pools.wrecks.count);
       assert.ok(arenaMarkers(h).length <= 40);

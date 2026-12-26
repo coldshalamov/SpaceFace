@@ -89,6 +89,14 @@ let preferRequired = true;
 let preferPriority = true;
 let expectingFrame = typeof globalThis.requestAnimationFrame === 'function';
 
+// Read on demand so the queue can be diagnosed without a per-frame log.
+export function afterPresentStats() {
+  return { frame: paceFrameEpoch, posted, wake: wake !== null, pending: pending.length,
+    queued: nextTicket, through, required: pending.filter(t => t.required).length,
+    priority: pending.filter(t => t.priority > 0).length,
+    frameAgeMs: Math.round(paceNow() - frameOpenedAt) };
+}
+
 function cancelWake() {
   if (wake !== null) clearTimeout(wake);
   wake = null;
@@ -237,7 +245,9 @@ function pickTask(now, remaining, allowOverrun) {
 
 async function runAfterPresent() {
   posted = true;
-  const stop = expectingFrame ? frameDeadline : paceNow() + PACED_FRAME_BUDGET_MS;
+  // A GPU stall can delay this callback well past the last frame. Use the
+  // same idle window as the spend ledger instead of forcing one start per stall.
+  const stop = expectingFrame && framesArriving() ? frameDeadline : paceNow() + PACED_FRAME_BUDGET_MS;
   let started = 0;
   try {
     // A fresh wait for a picture cannot requeue itself into this batch.

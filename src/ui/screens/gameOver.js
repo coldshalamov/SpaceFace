@@ -13,6 +13,7 @@
 // bead runs round the red arc to that moment, the hub reads the time into the sortie, and the lost
 // hull's plan view brightens back toward the ship it was.
 
+import { screenManagerFor } from '../screenNavigation.js';
 import { recoveryOperationId } from '../../combat/recoveryOperation.js';
 import { STORY_BEATS } from '../../data/missions.js';
 import { el, settle, cue, stack, row } from '../kit/index.js';
@@ -306,14 +307,6 @@ export function afterActionModel(ctx = {}, slots = {}) {
   };
 }
 
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  return null;
-}
-
 function asScreenStack(ctx) {
   const stack = ctx && ctx.state && ctx.state.ui && ctx.state.ui.screenStack;
   return Array.isArray(stack) ? stack : null;
@@ -498,7 +491,7 @@ export const gameOverScreen = {
     const bLoad = wordItem(list, 'Load earlier save');
     bLoad.addEventListener('click', () => {
       cue('confirm');
-      const mgr = getManager(ctx);
+      const mgr = screenManagerFor(ctx);
       if (mgr && mgr.pushScreen) mgr.pushScreen('saveLoad');
       else ctx.bus.emit('ui:pushScreen', { id: 'saveLoad' });
     });
@@ -522,7 +515,7 @@ export const gameOverScreen = {
     bNew.addEventListener('focusin', armFreshRunWarm);
     bNew.addEventListener('click', () => {
       cue('confirm');
-      const mgr = getManager(ctx);
+      const mgr = screenManagerFor(ctx);
       // A fresh new game clears the dead run; main.js's game:new handler resets all run state.
       ctx.bus.emit('game:over:dismissed', {});
       const difficulty = ctx.state && ctx.state.settings && ctx.state.settings.gameplay
@@ -542,7 +535,7 @@ export const gameOverScreen = {
       // is closed; a worker mirror may still read `flight` at this click.
       ctx.bus.emit('game:exitToMenu', { source: 'game-over' });
       ctx.bus.emit('game:over:dismissed', {});
-      const mgr = getManager(ctx);
+      const mgr = screenManagerFor(ctx);
       if (mgr) {
         if (mgr.closeAll) mgr.closeAll();
         if (mgr.replaceScreen) mgr.replaceScreen('mainMenu');
@@ -554,7 +547,7 @@ export const gameOverScreen = {
     // Combat alone decides whether recovery succeeded. Keep the locked screen in place on a
     // rejected/duplicate intent; close only on the canonical successful respawn receipt.
     ctx.bus.on('player:respawn', () => {
-      const mgr = getManager(ctx);
+      const mgr = screenManagerFor(ctx);
       const close = popAncestorsUntilGameOverResolves(ctx, mgr);
       if (!close.dismissed) return;
       ctx.bus.emit('game:over:dismissed', {});

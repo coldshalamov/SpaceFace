@@ -11582,8 +11582,8 @@ export function residencyRegistryForStandInRecord(record) {
 }
 
 function recordUrlEndsWith(record, file, renderer = null) {
-  if (!recordIsResident(record, renderer) || typeof record.url !== 'string' || !record.url) return false;
-  return normalizePartUrl(record.url).endsWith(file);
+  return typeof record?.url === 'string' && !!record.url && normalizePartUrl(record.url).endsWith(file)
+    && recordIsResident(record, renderer);
 }
 
 function recordIsResident(record, renderer = null) {
@@ -11715,13 +11715,15 @@ export function missingAuthoredPreloadEntries(library, plan, limit = 12) {
   for (const [slot, files] of Object.entries(plan || {})) {
     const records = library instanceof Map ? library.get(slot) : null;
     for (const file of files || []) {
-      if (Array.isArray(records) && records.some((record) => recordUrlEndsWith(record, file))) continue;
-      const arrived = Array.isArray(records) && records.some(
-        (record) => record && typeof record.url === 'string' && normalizePartUrl(record.url).endsWith(file),
-      );
+      let arrived = false;
+      if (Array.isArray(records) && records.some(record => {
+        if (typeof record?.url !== 'string' || !normalizePartUrl(record.url).endsWith(file)) return false;
+        arrived = true;
+        return recordIsResident(record);
+      })) continue;
       missing.push(`${slot}:${file}${arrived ? ' (not resident)' : ''}`);
       if (missing.length >= limit) {
-        missing.push('â€¦');
+        missing.push('…');
         return missing;
       }
     }

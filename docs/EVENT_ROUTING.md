@@ -5,7 +5,7 @@
 > helpers and table entries can be absent. A missing endpoint alone does not establish that an event is unused.
 > [Page to worker](../src/core/mainToSimEventSurface.js) describes page bus forwarding. Direct `laneBusEmit` calls bypass it.
 >
-> 2403 events · 10852 routing sites.
+> 2403 events · 10850 routing sites.
 
 ## By event (alphabetical)
 
@@ -2204,13 +2204,13 @@
 | `ui:manifestOpen` | `ui/screens/manifest.js` | `systems/manifestGame.js` | forwarded |
 | `ui:manifestStart` | `ui/screens/manifest.js` | `systems/manifestGame.js` | forwarded |
 | `ui:nextPracticeShip` | `ui/input.js` ×2 | `ui/swarmHudLayer.js` | known-unforwarded |
-| `ui:popScreen` | `ui/chart/chartScreen.js`, `ui/screens/achievements.js`, `ui/screens/automationPanel.js`, `ui/screens/credits.js`, `ui/screens/crucible.js` ×4, `ui/screens/manifest.js`, `ui/screens/pilotTree.js`, `ui/screens/sandbox.js`, `ui/screens/statistics.js`, `ui/screens/techTree.js` | `ui/uiRoot.js` | known-unforwarded |
+| `ui:popScreen` | `ui/chart/chartScreen.js`, `ui/screens/automationPanel.js`, `ui/screens/crucible.js` ×4, `ui/screens/manifest.js`, `ui/screens/pilotTree.js`, `ui/screens/sandbox.js`, `ui/screens/statistics.js`, `ui/screens/techTree.js` | `ui/uiRoot.js` | known-unforwarded |
 | `ui:prepareBombRack` | `systems/ships.js`, `ui/station/screens/shipworks.js` | `systems/bombs.js` | forwarded |
 | `ui:previewBombRackPreparation` | `systems/ships.js`, `ui/station/screens/shipworks.js` ×2 | `systems/bombs.js` | forwarded |
 | `ui:purchaseFrontierRumor` | `ui/station/screens/bar.js` | `systems/world.js` | forwarded |
 | `ui:purchaseSurveyData` | `ui/station/screens/bar.js` | `systems/world.js` | forwarded |
 | `ui:pushScreen` | `main.js`, `systems/story.js`, `systems/survivalDraft.js`, `ui/loadingPresenter.js`, `ui/mapAuthority.js`, `ui/pilotCards.js`, `ui/screens/crucible.js` ×2, `ui/screens/gameOver.js`, `ui/signalInvestigationPrompt.js`, `ui/station/cinderDepartureConversation.js`, `ui/station/cinderReturnConversation.js`, `ui/station/furnaceDetailConversation.js`, `ui/station/heliosCampaignHandoff.js`, `ui/station/screens/bar.js` ×2, `ui/station/screens/industry.js`, `ui/station/stationApp.js` | `ui/pilotCards.js`, `ui/uiRoot.js` | known-unforwarded |
-| `ui:replaceScreen` | — | `ui/uiRoot.js` | known-unforwarded |
+| `ui:replaceScreen` | — | `ui/uiRoot.js` | unlisted |
 | `ui:saveLoadoutPreset` | `ui/station/screens/shipworks.js` | `systems/ships.js` | forwarded |
 | `ui:screenLoadingDone` | `ui/screens/mainMenu.js` ×2 | `ui/loadingPresenter.js` | known-unforwarded |
 | `ui:screenTop` | `ui/screenManager.js` | `audio/audioSystem.js`, `core/inputCapture.js`, `main.js`, `render/renderer.js`, `systems/onboarding.js`, `ui/bandHud.js`, `ui/comms.js`, `ui/entityLinks.js`, `ui/kit/temperature.js`, `ui/uiRoot.js` ×3, `ui/wingmanRadial.js` | forwarded |

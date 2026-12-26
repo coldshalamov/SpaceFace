@@ -2004,7 +2004,7 @@ export const aftermathWrecks = {
         const distSq = dx * dx + dz * dz;
         if (distSq > farthestSq) { farthestSq = distSq; pick = i; }
       }
-      if (pick < 0) break;
+      if (pick < 0) return false;
       const { marker, entity } = bound.splice(pick, 1)[0];
       this._writeBackBoundWreck(marker);
       entity.alive = false;
@@ -2041,7 +2041,7 @@ export const aftermathWrecks = {
     // A duplicate kill receipt must not mint a second body on the same marker.
     const bound = this._resolveBoundWreck(marker.markerId);
     if (bound && bound.alive !== false) return bound;
-    if (this._cinderBodyDeferred(marker)) return null;
+    if (this._bodyDeferred(marker)) return null;
     // Fresh-window peek: a slam note whose kill never landed in-window must not suppress this
     // wreck or its companion shard (D168 — the tickless peek used to read stale notes as live).
     if (skipIfFracture && peekPendingSlam(this.state, marker.victimId, this.state.tick)) return null;
@@ -2074,9 +2074,7 @@ export const aftermathWrecks = {
     if (!marker || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
     const bound = this._resolveBoundWreck(marker.markerId);
     if (bound && bound.alive !== false) return bound;
-    if (this._cinderBodyDeferred(marker)) return null;
-    // Other kills may have queued bodies since the admission check at kill time.
-    if (isArenaWreckSectorId(marker.sectorId)) this._enforceArenaWreckCap(marker.sectorId);
+    if (this._bodyDeferred(marker, true)) return null;
     const entity = this.helpers.spawnEntity(this._specForMarker(marker, { atKill: true }));
     if (!entity) return null;
     if (run && entity.data) {
@@ -2404,7 +2402,7 @@ export const aftermathWrecks = {
     const existing = this._resolveBoundWreck(marker.markerId);
     // Mining must respect the durable owner's capacity refusal rather than create an
     // anonymous fallback body beside a real deferred marker.
-    if (!existing && this._cinderBodyDeferred(marker)) {
+    if (!existing && this._bodyDeferred(marker)) {
       return { markerId: marker.markerId, entityId: null, spec: null, deferred: true };
     }
     // The kill's body is already owed by the deferred spawn lane (the same emit enqueued
@@ -2540,7 +2538,14 @@ export const aftermathWrecks = {
     return null;
   },
 
-  _cinderBodyDeferred(marker) {
+  _bodyDeferred(marker, atMint = false) {
+    // Deferred kills compete for slots. If every body or its shard is in
+    // use, keep the marker and refuse both the mint and mining's fallback.
+    if (isArenaWreckSectorId(marker?.sectorId)) {
+      if (isProtectedMarker(marker)) return false;
+      return atMint ? this._enforceArenaWreckCap(marker.sectorId) === false
+        : this._arenaWreckBodies(marker.sectorId).length >= ARENA_WRECK_CAP;
+    }
     if (!marker || !cinderRetentionIds(this.state, marker).has(marker.markerId)) return false;
     let live = 0;
     const seen = new Set();
@@ -2901,7 +2906,7 @@ export const aftermathWrecks = {
         }
       }
       if (this._resolveBoundWreck(marker.markerId)) continue;
-      if (this._cinderBodyDeferred(marker)) continue;
+      if (this._bodyDeferred(marker)) continue;
       // Markers retire mid-slice (salvage completion, arena cap) while this pass is
       // suspended — spawning for a dead marker leaves an orphan body that claims nothing.
       const liveBag = own.bySector[marker.sectorId];

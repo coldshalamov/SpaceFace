@@ -38,3 +38,21 @@ for (const [tow, px, pz, sx, sz] of [
     assert.equal(planNpcFieldDeploy(guard, state).massId, load.id);
   });
 }
+
+test('47-A pilot sidesteps a belt crossing and resumes once the rock recedes', () => {
+  // The two ends straddle the path of rock 65. Its 17 WU/s drift reaches
+  // the tow in seven seconds. The pilot should take both ends to one side.
+  const pilot = { id: 1, type: 'ship', alive: true, radius: 12, pos: { x: 337, z: 71 }, vel: { x: 0, z: 0 } };
+  const load = { id: 310, type: 'payload', alive: true, radius: 10, pos: { x: 333, z: 99 },
+    vel: { x: 0, z: 0 }, data: { scenarioActorId: 'evidence_spindle_47a' } };
+  const rock = { id: 65, type: 'asteroid', alive: true, radius: 40, pos: { x: 453, z: 79 }, vel: { x: -17, z: 0 } };
+  const station = { id: 4, type: 'station', data: { stationId: 'station_helios' }, pos: { x: 1280, z: -420 } };
+  const entityList = [pilot, load, rock, station];
+  const state = { playerId: pilot.id, entityList, entities: new Map(entityList.map(e => [e.id, e])),
+    story: {}, combat: {}, simTime: 169 };
+  const route = create47aEncounter({ state, bus: createBus() }, null, { hostileCombatFire: 2 }, { snapshot: () => [] });
+  const avoid = route.steer(10140, {});
+  assert(Math.abs(avoid.moveX) < 1e-6 && avoid.moveZ > 0);
+  rock.vel.x = 17;
+  assert(route.steer(10152, {}).moveX > 0);
+});

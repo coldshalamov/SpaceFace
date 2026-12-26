@@ -1,3 +1,5 @@
+import { wallNowMs } from '../core/wallNow.js';
+
 export const AUTHORED_ASYNC_DEADLINE_MS = 120000;
 
 function toAbortReason(reason) {
@@ -22,7 +24,7 @@ export function createAsyncAdmission({
 } = {}) {
   const controller = new AbortController();
   const labelText = String(label);
-  let stage;
+  let stage, stageStart;
   let deadlineTimer = null;
   let externalSignal = null;
   let finished = false;
@@ -31,7 +33,7 @@ export function createAsyncAdmission({
     const error = new Error(
       `[asyncAdmission] ${labelText} exceeded the ${timeoutMs}ms admission deadline`,
     );
-    if (stage) error.message += ' during ' + stage;
+    if (stage) error.message += ' during ' + stage + ' (' + Math.round(wallNowMs() - stageStart) + 'ms in stage)';
     error.name = 'TimeoutError';
     error.code = 'AUTHORED_ADMISSION_TIMEOUT';
     return error;
@@ -141,7 +143,7 @@ export function createAsyncAdmission({
     abort,
     finish,
     touch,
-    noteStage(value) { stage = value; },
+    noteStage(value) { stage = value; stageStart = wallNowMs(); },
     assertActive,
   });
 }

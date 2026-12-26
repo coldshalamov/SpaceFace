@@ -172,7 +172,7 @@ export async function sampleVisualStability(page, options) {
     // would report every occupant as unsubmitted.
     const moduleUrl = name => new URL('./src/render/' + name + '.js', window.location.href).href;
     const [THREE, { isOnLiveCameraView, entityVisualCullRadius, isEntityAuthoredUpgradeRelevant,
-      isEntityRenderRelevant }, { bodyDrawn, isAuthoredPendingStatus }, { readFrameOrigin }] =
+      isEntityRenderRelevant, resolveWorldPresentationEntity }, { bodyDrawn, isAuthoredPendingStatus }, { readFrameOrigin }] =
       await Promise.all([import('three'), import(moduleUrl('renderer')),
         import(moduleUrl('entityMeshVisibility')), import(moduleUrl('frameCoordinates'))]);
     const frustum = new THREE.Frustum();
@@ -435,7 +435,7 @@ export async function sampleVisualStability(page, options) {
         if (!ship.rootVisible) {
           fail(frame, ship, 'visible-ship-root-hidden', {});
         } else if (!ship.submitted) {
-          fail(frame, ship, 'visible-ship-occupant-not-submitted', {});
+          fail(frame, ship, 'visible-ship-occupant-not-submitted', ship.submissionMismatch);
         } else if (ship.visibleRenderableCount <= 0) {
           fail(frame, ship, 'visible-ship-has-no-renderable-meshes', {});
         } else if (ship.visibleAuthoredSurfaceCount <= 0) {
@@ -641,7 +641,15 @@ export async function sampleVisualStability(page, options) {
       if (camera) frustum.setFromProjectionMatrix(
         viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const ships = [];
-      for (const entity of state?.entityList || []) {
+      // The structural mirror and the presentation packet can carry different
+      // lives for one id. Resolve the same owner the renderer binds, once per id.
+      const ids = new Set();
+      for (const row of state?.entityList || []) if (row?.type === 'ship') ids.add(row.id);
+      if (render?.combatActors?.active) {
+        for (const row of render.combatActors.entities.values()) if (row.type === 'ship') ids.add(row.id);
+      }
+      for (const id of ids) {
+        const entity = resolveWorldPresentationEntity(state, id);
         if (entity?.type !== 'ship' || entity.alive === false) continue;
         ships.push(inspectShip(entity, frame, camera, height, state, world, origin));
       }
@@ -655,7 +663,8 @@ export async function sampleVisualStability(page, options) {
       const generation = entity.occupantGeneration ?? handle?.sourceGeneration ?? null;
       const data = root?.userData || {};
       const isPlayer = entity.id === state.playerId;
-      const submitted = bodyDrawn(entity.id, entity.occupantGeneration);
+      const boundLife = data.presentationOccupantGeneration;
+      const submitted = (boundLife == null || boundLife === generation) && bodyDrawn(entity.id, entity.occupantGeneration);
       const rootVisible = !!root && visibleThroughRoot(root, scene);
       const concealed = !isPlayer && data.presentationConcealed === true;
       // Hidden roots freeze their transforms. Use the current frame-local position
@@ -677,6 +686,12 @@ export async function sampleVisualStability(page, options) {
       const row = {
         frame, id: entity.id, generation, defId: entity.data?.defId || null, isPlayer,
         meshExists: !!root, rootUuid: root?.uuid || null, rootVisible, submitted, concealed,
+        submissionMismatch: !submitted && rootVisible && inView ? {
+          boundLife, slotLife: handle && world.occupantGenerations?.[handle.slot],
+          structuralLife: state.entities?.get(entity.id)?.occupantGeneration,
+          packetLife: state.render.combatActors?.entities?.get(entity.id)?.occupantGeneration,
+          idDrawn: bodyDrawn(entity.id),
+        } : null,
         entityRadius: Number(entity.radius) || 0, viewRadius, centerNdc, depth: roundFinite(depth),
         inView, authoredState, upgradeRelevant, renderRelevant,
         authoredPreparePhase: data.authoredPreparePhase || null,
