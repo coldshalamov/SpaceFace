@@ -8,9 +8,9 @@
 //
 // Now there is one cache. Every plate a placer needs is registered once; a single ResizeObserver reports
 // size changes and its callback runs AFTER the browser has laid out, so reading each plate there (rect,
-// scroll height, the few computed-style words the snapshot needs) costs nothing. Position-only changes (a
-// window resize, a lane we just moved) are caught by refresh(), which reads in a task queued after the
-// next paint, again on a clean layout. Selector-driven sets (the world-label avoid plate set, the pad
+// scroll height, the few computed-style words the snapshot needs) uses the completed layout. Position-only
+// changes (a window resize, a lane we just moved) ask for a one-shot observation of the page root in
+// the same callback. Selector-driven sets (the world-label avoid plate set, the pad
 // panel list, the massline HUD panel list) are resolved by this same owner: once on mount / first use and
 // again only on layout-invalidation edges (resize, invalidateAvoid(), a plate show/hide). Their rects live
 // in the same ResizeObserver cache. The renderer publishes the CSS viewport with the frame.
@@ -162,6 +162,7 @@ export function createHudGeometry({
   let defaultAvoidKey = '';
   let destroyed = false;
   let refreshQueued = false;
+  let refreshRoot = null;
   let refreshWantsFull = false;
   let touched = false;
   let version = 0;
@@ -206,7 +207,7 @@ export function createHudGeometry({
     return { rect, scrollHeight: Number(el.scrollHeight) || 0, style: measureStyle(el) };
   }
 
-  // Read inside the resize observer or at the start of a frame, before any writes.
+  // A browser reads only in the observer. Hosts without a layout cycle use the deferred fallback.
   function read(el) {
     const next = measure(el);
     if (!next) return false;
@@ -225,7 +226,12 @@ export function createHudGeometry({
     const moved = new Set();
     const skipped = [];
     for (const [el, entry] of entries) {
-      if (el.isConnected === false) { entries.delete(el); if (ro) ro.unobserve(el); continue; }
+      if (el.isConnected === false) {
+        entries.delete(el);
+        ro?.unobserve?.(el);
+        if (entry.rect) changed = true;
+        continue;
+      }
       if (wants && !wants(el, entry)) {
         if (el.parentElement) skipped.push(el);
         continue;
@@ -244,35 +250,56 @@ export function createHudGeometry({
     return changed;
   }
 
-  const onEntries = (list) => {
-    if (destroyed) return;
-    // ResizeObserver reports SIZE changes only. Re-reading every tracked plate on any callback was
-    // ~18 rect+scrollHeight reads a frame in a fight (one resizing lane re-read the whole HUD), and
-    // the onChange it fed looped into another full sweep. Now only the plates that fired are re-read,
-    // plus same-parent siblings (the pushed-by-a-growing-neighbour case: lane columns stack siblings).
-    // Position-only moves by a placer are its own writes: it touches (or notes) the plate it moved, and
-    // refreshTouched() re-reads exactly those. A window resize still takes the full refresh() below.
+  function measureBatch(list, pending) {
+    const full = pending && refreshWantsFull;
+    let resolvedEdge = false;
+    if (pending) {
+      refreshQueued = false;
+      refreshWantsFull = false;
+      touched = false;
+      for (const set of selectorSets.values()) {
+        if (!set.needsResolve) continue;
+        resolvedEdge = true;
+        resolveSet(set);
+      }
+      if (full && measuringResize && (!display?.viewport
+          || (win.innerWidth === viewport.width && win.innerHeight === viewport.height))) {
+        measuringResize = false;
+        resolvedEdge = true;
+      }
+    }
+    // Measure each plate at most once in this delivery. A resizing neighbour
+    // can move siblings in a stacked lane without changing their own size.
     const fired = new Set();
     const parents = new Set();
     for (const item of list) {
-      if (!item.target) continue;
-      if (!entries.has(item.target)) register(item.target);
+      // The one-shot root and forgotten plates are not layout obstacles.
+      if (!entries.has(item.target)) continue;
       fired.add(item.target);
       if (item.target.parentElement) parents.add(item.target.parentElement);
     }
-    const changed = readPlates(el => fired.has(el) || parents.has(el.parentElement));
-    if (changed) {
+    const changed = readPlates(full ? null : (el, entry) =>
+      (pending && entry.dirty) || fired.has(el) || parents.has(el.parentElement));
+    if (changed || resolvedEdge) {
       version += 1;
       dataVersion += 1;
       publishFrameInsets();
-      notify();
     }
+    if (changed) notify();
+  }
+  const onEntries = (list) => {
+    if (destroyed) return;
+    const root = refreshRoot;
+    refreshRoot = null;
+    if (root && !entries.has(root)) ro.unobserve(root);
+    measureBatch(list, !!root);
   };
   // The re-seat runs in a microtask, never inside the observer callback that measured the plates.
   onEntries.measuresPlates = true;
   const notify = () => { if (onChange) queueMicrotask(() => { if (!destroyed) onChange(); }); };
+  const Observer = win?.ResizeObserver ?? globalThis.ResizeObserver;
   const ro = makeObserver ? makeObserver(onEntries)
-    : (typeof ResizeObserver === 'function' ? new ResizeObserver(onEntries) : null);
+    : (typeof Observer === 'function' ? new Observer(onEntries) : null);
   // A host with no ResizeObserver (headless tests, very old shells) has no clean-layout callback to fill the
   // cache from, so it measures on demand exactly as the placers always did. Every browser takes the cache path.
   const direct = !ro;
@@ -392,42 +419,29 @@ export function createHudGeometry({
     publishRows(buildSetRows(set));
   }
 
-  // Flight supplies its next pre-write read phase. Standalone hosts with no
-  // frame driver can still ask for an asynchronous refresh or inject a clock.
+  // Earlier frame systems may already have changed the page by the HUD's
+  // pre-write phase. Only arm an observation then. The page root fills the
+  // viewport even when every HUD plate is hidden. Observing it afresh gets
+  // one delivery after layout, also when only a transform or scrollHeight
+  // changed. Never re-arm from the delivery itself.
   const later = defer || (fn => setTimeout(fn, 0));
 
-  // Ordinary writes dirty only the touched plates. A viewport resize can move
-  // every plate. Re-resolve invalidated selector sets in the same read phase.
+  function armRefresh() {
+    if (destroyed) return;
+    const root = docRef?.documentElement;
+    if (ro?.unobserve && root?.nodeType === 1 && root.isConnected !== false && !entries.has(root)) {
+      refreshRoot = root;
+      ro.observe(root);
+    } else {
+      measureBatch([], true);
+    }
+  }
+
   function refresh(onlyDirty = false) {
     if (!onlyDirty) refreshWantsFull = true;
     if (destroyed || refreshQueued) return;
     refreshQueued = true;
-    later(() => {
-      refreshQueued = false;
-      const full = refreshWantsFull;
-      refreshWantsFull = false;
-      touched = false;
-      if (destroyed) return;
-      let resolvedChanged = false;
-      let resolvedEdge = false;
-      for (const set of selectorSets.values()) {
-        if (!set.needsResolve) continue;
-        resolvedEdge = true;
-        if (resolveSet(set)) resolvedChanged = true;
-      }
-      if (full && measuringResize && (!display?.viewport
-          || (win.innerWidth === viewport.width && win.innerHeight === viewport.height))) {
-        measuringResize = false;
-        resolvedEdge = true;
-      }
-      const changed = readPlates(full ? null : (_el, entry) => entry.dirty);
-      if (changed || resolvedChanged || resolvedEdge) {
-        version += 1;
-        dataVersion += 1;
-        publishFrameInsets();
-      }
-      if (changed) notify();
-    });
+    later(armRefresh);
   }
 
   const onResize = () => {

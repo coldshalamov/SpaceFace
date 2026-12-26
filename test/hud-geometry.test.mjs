@@ -1,12 +1,12 @@
 // Rule: CSS owns the HUD layout and one geometry owner (hudGeometry.js) measures it where the browser has
-// already laid out (a ResizeObserver callback, a task after paint). Per-frame HUD code reads that cache and
+// already laid out (one ResizeObserver delivery). Per-frame HUD code reads that cache and
 // never asks the DOM where a plate is or how tall its content is.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHudGeometry } from '../src/ui/hudGeometry.js';
 import {
-  cachedHudRect, cachedHudViewport, createAvoidRects, invalidateAvoidRects, setHudGeometry,
+  afterLayout, cachedHudRect, cachedHudViewport, createAvoidRects, invalidateAvoidRects, pullAfterLayout, setHudGeometry,
 } from '../src/ui/hudAvoidRects.js';
 import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
 
@@ -73,6 +73,109 @@ test('a real size change notifies once so the placers re-seat; an unchanged meas
   ro.fire([lane.el]); await Promise.resolve();
   assert.equal(changes, 2, 'it grew: re-seat once');
   assert.equal(g.scrollHeight(lane.el), 150);
+});
+
+function observedDocument() {
+  const ro = fakeObserver();
+  let changes = 0;
+  const root = { nodeType: 1, isConnected: true, getBoundingClientRect() { assert.fail('the wake-up is not a plate'); } };
+  const view = {
+    innerWidth: 1280, innerHeight: 720, performance: { now: () => 0 },
+    ResizeObserver: class { constructor(cb) { return ro.make(cb); } },
+  };
+  const doc = { documentElement: root, defaultView: view };
+  pullAfterLayout(doc);
+  const g = createHudGeometry({
+    doc, defer: fn => afterLayout(doc, fn), onChange: () => { changes++; },
+  });
+  return { doc, root, ro, g, changes: () => changes };
+}
+
+test('the UI frame arms a layout delivery without measuring, and the observer merges late writes with resizing siblings', async () => {
+  const { doc, root, ro, g, changes } = observedDocument();
+  const a = plate({ x: 0, y: 5, width: 50, height: 20 });
+  const b = plate({ x: 0, y: 25, width: 50, height: 30 });
+  const c = plate({ x: 70, y: 5, width: 30, height: 20 });
+  const other = plate({ x: 110, y: 5, width: 30, height: 20 });
+  a.el.parentElement = b.el.parentElement = {};
+  for (const p of [a, b, c, other]) g.rect(p.el);
+  ro.fire([a.el, b.el, c.el, other.el]);
+  await Promise.resolve();
+  g.touch(b.el);
+  g.refreshTouched();
+  g.refreshTouched();
+  assert.equal(ro.observed.has(root), false);
+  assert.equal(pullAfterLayout(doc), true);
+  assert.equal(b.reads.rect, 1, 'no read in a frame where earlier systems wrote the DOM');
+  assert.equal(ro.observed.has(root), true);
+  a.move({ x: 0, y: 5, width: 50, height: 40 });
+  b.move({ x: 0, y: 45, width: 50, height: 30 });
+  c.move({ x: 70, y: 9, width: 30, height: 20 }, 90);
+  g.touch(c.el);
+  g.refreshTouched();
+  ro.fire([a.el, root]);
+  assert.equal(g.rect(b.el).top, 45);
+  assert.equal(g.rect(c.el).top, 9);
+  assert.equal(g.scrollHeight(c.el), 90);
+  assert.deepEqual([a, b, c, other].map(p => p.reads.rect), [2, 2, 2, 1]);
+  assert.equal(ro.observed.has(root), false);
+  assert.equal(g.has(root), false);
+  assert.equal(pullAfterLayout(doc), false, 'a request made while armed joins the same delivery');
+  await Promise.resolve();
+  assert.equal(changes(), 2);
+  g.destroy();
+});
+
+test('one-shot layout wakes repeat on position-only moves, upgrade to full reads, and retire on teardown', () => {
+  const { doc, root, ro, g } = observedDocument();
+  const a = plate({ x: 0, y: 5, width: 50, height: 20 });
+  const b = plate({ x: 0, y: 25, width: 50, height: 30 });
+  g.rect(a.el); g.rect(b.el);
+  ro.fire([a.el, b.el]);
+  for (const top of [20, 30]) {
+    g.touch(a.el);
+    g.refreshTouched();
+    pullAfterLayout(doc);
+    a.move({ x: 0, y: top, width: 50, height: 20 });
+    assert.ok(ro.observed.has(root));
+    if (top === 30) g.refresh();
+    ro.fire([root]);
+    assert.equal(g.rect(a.el).top, top);
+    assert.equal(ro.observed.has(root), false);
+  }
+  assert.equal(b.reads.rect, 2, 'the second delivery honored the late full request');
+  g.refresh();
+  pullAfterLayout(doc);
+  g.destroy();
+  ro.fire([root, a.el]);
+  assert.equal(ro.observed.size, 0);
+  assert.equal(a.reads.rect, 3);
+});
+
+test('hidden and replaced selectors follow the live tree at delivery, even when no plate changed size', () => {
+  const { doc, root, ro, g } = observedDocument();
+  const a = plate({ x: 1, y: 1, width: 50, height: 20 });
+  const b = plate({ x: 70, y: 1, width: 30, height: 20 });
+  const panels = [a.el];
+  doc.querySelectorAll = () => panels;
+  g.trackSelectors('.panel');
+  ro.fire(panels);
+  assert.equal(g.selectorRows('.panel').length, 1);
+  g.invalidateAvoid();
+  pullAfterLayout(doc);
+  a.el.parentElement = { hidden: true };
+  panels.push(b.el);
+  ro.fire([root]);
+  assert.deepEqual(g.selectorRows('.panel').map(row => row.rect.x), [70]);
+  assert.ok(ro.observed.has(b.el));
+  g.invalidateAvoid();
+  pullAfterLayout(doc);
+  b.el.isConnected = false;
+  panels.pop();
+  ro.fire([root, b.el]);
+  assert.equal(ro.observed.has(b.el), false);
+  assert.equal(g.selectorRows('.panel').length, 0);
+  g.destroy();
 });
 
 test('refresh() reads in a task queued after paint, notifies on movement, and prunes plates that left the page', async () => {
