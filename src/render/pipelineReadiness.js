@@ -44,6 +44,7 @@ import { dedupWarn } from '../core/warnDedup.js';
 import { openingPlanChange } from './openingSubmissionPlan.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
+import { worldLoadingVeilActive } from '../core/bootShellPacing.js';
 
 /**
  * Failure codes the single-owner wrapper may still recover by an automatic second attempt
@@ -2282,6 +2283,19 @@ function openingMaterial(recipe) {
     && (recipe.shaderID === 'physical' || recipe.shaderID === 'basic' || recipe.shaderID === 'lambert');
 }
 
+// Several of the longest links (illustrated crowds, triplanar rocks, prism)
+// sit at the end of the bake. Let those run alongside the sector upload and
+// binding work. Retain the close hulls' lead, then leave short jobs to fill
+// individual slots as the compiler drains. Physical includes expand in Three.
+function loadingLinkOrder(a, b) {
+  const closeA = openingMaterial(a.recipe), closeB = openingMaterial(b.recipe);
+  if (closeA !== closeB) return closeA ? -1 : 1;
+  if (closeA) return a.index - b.index;
+  return Number(b.recipe.shaderID === 'physical') - Number(a.recipe.shaderID === 'physical')
+    || (b.recipe.fragmentShader?.length || 0) - (a.recipe.fragmentShader?.length || 0)
+    || a.index - b.index;
+}
+
 export function precompileFlightTable(renderer, render) {
   const { info, properties } = renderer;
   const gl = renderer.getContext();
@@ -2319,7 +2333,8 @@ export function precompileFlightTable(renderer, render) {
       .sort((a, b) => Number(openingMaterial(b)) - Number(openingMaterial(a)));
     const programs = [], checks = [];
     const options = { isActive, timeoutMs: 60_000 };
-    let first = 0;
+    const pending = recipes.map((recipe, index) => ({ recipe, index }));
+    let loadingOrder = false;
     if (recipes.length) await issueProgramSlices(gl, turn => {
       if (!isActive()) throw new Error('flight program context changed');
       // A live visit might need both faces together. Let it claim that
@@ -2328,19 +2343,30 @@ export function precompileFlightTable(renderer, render) {
       let room = linkRoom(gl, turn);
       for (const need of issue.visits.values()) room -= need;
       if (room <= 0) return 'wait';
-      const end = Math.min(recipes.length, first + Math.min(room, deviceBudgetRemaining(turn)));
-      if (end === first) return false;
-      turn.queries += end - first;
-      // Absolute indices keep cache keys unique across issue slices.
-      const issued = renderer.compileFlightPrograms(recipes.slice(first, end), first);
+      const count = Math.min(pending.length, room, deviceBudgetRemaining(turn));
+      if (!count) return false;
+      // The table can start on the title and outlive a cancelled world load.
+      // Only change the order of unissued work while a committed veil is up.
+      const loading = renderer.userData?.spacefaceHiddenLinkWindow?.() === true && worldLoadingVeilActive();
+      if (loading !== loadingOrder) {
+        pending.sort(loading ? loadingLinkOrder : (a, b) => a.index - b.index);
+        loadingOrder = loading;
+      }
+      turn.queries += count;
+      const batch = pending.splice(0, count);
+      // Three's declared-program cache uses the original absolute recipe
+      // index. A retry on the same context can choose a different issue order.
+      const first = batch[0].index;
+      const issued = batch.every((row, i) => row.index === first + i)
+        ? renderer.compileFlightPrograms(recipes.slice(first, first + count), first)
+        : batch.flatMap(row => renderer.compileFlightPrograms([row.recipe], row.index));
       for (const program of issued) issue.programs.add(program);
       programs.push(...issued);
       noteLinksStarted(gl, issued);
       // Retire status and reflection work as each batch becomes ready.
       // The same device turn shares native completion reads with linkRoom.
       checks.push(prepareProgramsCooperatively(renderer, issued, options));
-      first = end;
-      return first === recipes.length;
+      return pending.length === 0;
     }, yieldToBrowser);
     const ready = new Set();
     if (programs.length) {

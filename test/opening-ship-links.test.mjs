@@ -5,6 +5,55 @@ import { getLoadSession } from '../src/core/loadSession.js';
 import { scheduleDeviceCheck } from '../src/render/gpuQueuePace.js';
 import { flightTablePending, precompileFlightTable, prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
 
+test('a committed load brings long links forward without changing cache slots or the title order', async t => {
+  const previousDocument = globalThis.document;
+  const overlay = { classList: { contains: () => false }, dataset: { loadingStage: 'render-pipelines' } };
+  globalThis.document = { getElementById: () => overlay };
+  t.after(() => {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  });
+  const recipes = Object.freeze([
+    ...Array.from({ length: 4 }, () => ({ shaderID: 'basic' })),
+    ...Array.from({ length: 2 }, () => ({ shaderID: 'depth' })),
+    { shaderID: 'physical', instancing: true, fragmentShader: 'a' },
+    { shaderID: 'physical', instancing: true, fragmentShader: 'ab' },
+    { shaderID: 'physical', instancing: true, fragmentShader: 'short' },
+    { shaderID: 'physical', batching: true, fragmentShader: 'full illustrated hull' },
+  ]);
+  async function run(commit) {
+    const gl = {}, issued = [], reflected = new Set();
+    let loading = false;
+    const renderer = {
+      getContext: () => gl, info: { programs: [] },
+      userData: { spacefaceHiddenLinkWindow: () => loading },
+      spacefaceProgramFactory: { declaredPrograms: () => recipes },
+      compileFlightPrograms(batch, first) {
+        return batch.map((recipe, offset) => {
+          const index = first + offset;
+          assert.equal(recipe, recipes[index], 'slot belongs to the original recipe on every retry');
+          issued.push(index);
+          if (index === 9) loading = false; // the load is cancelled while the table is still draining
+          const link = { program: {}, isReady: () => true, getUniforms() { reflected.add(index); } };
+          this.info.programs.push(link);
+          return link;
+        });
+      },
+    };
+    const ready = precompileFlightTable(renderer, {});
+    assert.deepEqual(issued, [0, 1, 2]);
+    loading = commit;
+    assert.equal((await ready).size, recipes.length);
+    assert.equal(reflected.size, recipes.length);
+    return issued;
+  }
+  assert.deepEqual(await run(false), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  const order = await run(true);
+  assert.deepEqual(order.slice(0, 5), [0, 1, 2, 3, 9]);
+  assert.ok(order.indexOf(4) < order.indexOf(6), 'cancel returns unissued work to the original order');
+  assert.deepEqual(order.slice().sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});
+
 test('a required hull waits for its own link and upload while the full boot table still gates reveal', async () => {
   const gl = { isContextLost: () => false };
   const render = {}, scene = new THREE.Scene(), order = [];
