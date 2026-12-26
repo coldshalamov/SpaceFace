@@ -7,6 +7,7 @@ import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives, recordAtLod } from '../packagedPrimitives.js';
+import { addCryoHulkFittings } from '../salvageFittings.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE } from './foundryStoredLightMaterial.js';
 import { rockBodyIdsFor } from '../../data/swarmArenaLadder.js';
 
@@ -303,20 +304,23 @@ export function loadArenaAuthoredProps({
         renderer, slot: 'place', optional: true, signal,
         residencyOwner: owner, isResidencyOwnerActive: isActive,
       });
-      return { record, placements, name };
+      return { record, placements, name, file };
     } catch {
       return { record: null, placements, name };
     }
   })).then((loaded) => {
     if (!isActive()) return;
     const staticChunks = [];
-    for (const { record, placements, name } of loaded) {
+    for (const { record, placements, name, file } of loaded) {
       if (!record?.primitives?.length || !placements?.length) continue;
       const model = new THREE.Group();
       model.name = name;
       const mountedRecord = recordAtLod(record, STATIC_PROP_LOD);
       instantiatePackagedPrimitives(mountedRecord, model);
-      assembleDeckProps(model, placements, staticChunks, 0, 42);
+      const poses = assembleDeckProps(model, placements, staticChunks, 0, 42);
+      if (arenaId === 'cryo_drift' && file === 'place_dead_hulk') {
+        addCryoHulkFittings(model, poses, staticChunks, own);
+      }
     }
     if (staticChunks.length > 0) {
       mountStaticChunksMerged(parent, staticChunks, own, 'arena-stage-authored-prop', {

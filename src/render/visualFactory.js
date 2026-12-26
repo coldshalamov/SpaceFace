@@ -118,6 +118,7 @@ import {
 import { preparePackageGeometryForBinding } from './packageCpuDetach.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
+import { fitPressureTank } from './salvageFittings.js';
 import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
 import { hullHalfFor, HULL_HALVES } from '../data/hullHalves.js';
 import { applyFractureStripe } from './illustratedLivery.js';
@@ -5297,6 +5298,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
             };
           }
         }
+        if (relativeFile === 'places/place_aftermath_aft_pressure_tank.glb') fitPressureTank(packaged);
         if ((await driveLeg(fitPackagedGroupSteps(packaged, wreckFitRadius(entity)))) === COMMIT_ORPHANED) {
           disposeDetachedPackagedGroup(packaged);
           return { status: 'orphaned-before-swap' };
