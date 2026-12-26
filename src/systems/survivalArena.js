@@ -1005,7 +1005,8 @@ function snapshotToyBodies(state, shots) {
   const lane = indexed && (shots ? state.entityIndex.projectiles : state.entityIndex.shipLike);
   if (Array.isArray(lane)) {
     let numeric = true;
-    for (const e of lane) {
+    for (let i = 0; i < lane.length; i++) {
+      const e = lane[i];
       if (!e || e.alive === false || !e.pos) continue;
       if (!Number.isSafeInteger(e.id)) { numeric = false; break; }
       list.push(e);
@@ -1015,7 +1016,7 @@ function snapshotToyBodies(state, shots) {
   list.length = 0;
   const order = !indexed && typeof state.entities?.values === 'function' ? 'map' : 'list';
   const rows = queryTypes(state, shots ? 'projectile' : ARENA_HULL_TYPES, _arenaTypeScratch, order);
-  for (const e of rows) if (e.pos) list.push(e);
+  for (let i = 0; i < rows.length; i++) if (rows[i].pos) list.push(rows[i]);
   rows.length = 0;
   return list;
 }
@@ -2053,7 +2054,9 @@ export const survivalArena = {
     const deferred = this._deferredFields;
     this._deferredFields = null;
     this._deferredUntil = null;
-    for (const toy of this._toys || []) {
+    const postponedToys = this._toys || [];
+    for (let ti = 0; ti < postponedToys.length; ti++) {
+      const toy = postponedToys[ti];
       if (!toy || toy.id == null) continue;
       const solid = this._roomSolids && this._roomSolids.get(String(toy.id));
       if (solid && solid.data) delete solid.data.roomMachineDormant;
@@ -2090,7 +2093,8 @@ export const survivalArena = {
       this._emit('foundry:machineClock', { startedAt: foundry.machineStartedAt });
     }
 
-    for (const toy of machines) {
+    for (let mi = 0; mi < machines.length; mi++) {
+      const toy = machines[mi];
       if (toy.kind === 'crane') {
         if (foundry && state.run?.phase === 'active' && Number.isFinite(foundry.machineStartedAt)) {
           this._tickCrane(toy, state, foundry);
@@ -2123,8 +2127,11 @@ export const survivalArena = {
           const all = _throatScratch;
           all.length = 0;
           for (let b = 0; b < bodies.length; b++) all.push(bodies[b]);
-          for (const [lane, type] of THROAT_MATTER) {
-            for (const rock of arenaIndexedTypeRows(state, lane)) {
+          for (let ti = 0; ti < THROAT_MATTER.length; ti++) {
+            const lane = THROAT_MATTER[ti][0], type = THROAT_MATTER[ti][1];
+            const laneRows = arenaIndexedTypeRows(state, lane);
+            for (let ri = 0; ri < laneRows.length; ri++) {
+              const rock = laneRows[ri];
               if (!rock || rock.type !== type
                 || rock.alive === false || !rock.pos || rock.data?.roomOwner === ARENA_ROOM_OWNER
                 || !roomMayPush(rock)) continue;
@@ -2169,7 +2176,8 @@ export const survivalArena = {
         const kernel = getCombatKernel(this.ctx);
         const innerSq = toy.innerRadius ** 2;
         const outerSq = toy.outerRadius ** 2;
-        for (const entity of bodies) {
+        for (let bi = 0; bi < bodies.length; bi++) {
+          const entity = bodies[bi];
           const distanceSq = (entity.pos.x - toy.sourceCenter.x) ** 2 + (entity.pos.z - toy.sourceCenter.z) ** 2;
           if (!(distanceSq >= innerSq && distanceSq <= outerSq)) continue;
           if (!roomBurns(state, entity)) continue;
