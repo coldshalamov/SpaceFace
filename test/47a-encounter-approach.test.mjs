@@ -64,6 +64,17 @@ test('47-A pilot corrects a belt crossing without abandoning the course', () => 
   assert(avoid.moveZ > resume.moveZ);
 });
 
+test('47-A tow anticipates a crossing ship only on its final approach', () => {
+  const { route, rock } = crossingTow();
+  Object.assign(rock, { type: 'ship', radius: 12 });
+  const clear = route.steer(10140, {});
+  rock.vel.x = -80;
+  const avoid = route.steer(10152, {});
+  assert(avoid.moveZ > clear.moveZ, 'make space for both hulls to pass');
+  rock.vel.x = 80;
+  assert.deepEqual(route.steer(10164, {}), clear, 'resume the course as the ship leaves');
+});
+
 test('after hostile fire the tow turns out of the debris lane toward Helios', () => {
   const { pilot, load, state, bus, rock } = crossingTow();
   pilot.pos = { x: 0, z: 0 };
@@ -93,4 +104,16 @@ test('47-A pilot brakes shared momentum but eases a stretched line first', () =>
   pilot.vel.x = -30;
   const swing = route.steer(10152, {});
   assert(!swing.brake && swing.moveX < 0);
+});
+
+test('an overload warning leads the spindle instead of accelerating a wide swing', () => {
+  const { route, pilot, load, state, bus } = crossingTow();
+  // The actual endpoints at the first warning during a high-speed swing.
+  Object.assign(pilot, { pos: { x: -63, z: -279 }, vel: { x: 164, z: -173 } });
+  Object.assign(load, { pos: { x: 38, z: -291 }, vel: { x: 183, z: -2 } });
+  state.combat.attachments = { byId: { line: { loadRatio: 1, nearBreakWarned: true } } };
+  bus.emit('tether:attached', { actorId: pilot.id, targetId: load.id, attachmentId: 'line' });
+  const relief = route.steer(14755, {});
+  assert(relief.moveX > 0 && relief.moveZ > 0 && !relief.brake,
+    'still close the gap but counter the sideways separation');
 });
