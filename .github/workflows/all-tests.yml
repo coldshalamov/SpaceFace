@@ -21,6 +21,15 @@ on:
         description: Space-separated test paths for a focused run. Leave empty for all shards.
         type: string
         required: false
+      probe:
+        description: Run one browser or simulation route independently of the full suite
+        type: choice
+        options: [none, residency, controls, reload, precision_pilot, control_specialist, covert_courier, momentum_predator]
+        default: none
+      ticks:
+        description: Tick limit for a 47-A pilot (empty runs the full route)
+        type: string
+        required: false
       source_only:
         description: Omit art, audio and packaging for source-only tests
         type: boolean
@@ -29,15 +38,17 @@ on:
 # A run that has started always finishes: with cancel-on-push, a busy day never completes one.
 # Pushes made meanwhile collapse into a single queued run of the newest commit.
 concurrency:
-  group: all-tests-${{ inputs.tests && github.run_id || github.ref }}
+  group: all-tests-${{ (inputs.tests || (inputs.probe && inputs.probe != 'none')) && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   focused:
-    if: inputs.tests != ''
+    if: inputs.tests != '' || (inputs.probe && inputs.probe != 'none')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     env:
+      PROBE: ${{ inputs.probe }}
+      TICKS: ${{ inputs.ticks }}
       SOURCE_PATHS: |
         /*
         !/*/
@@ -65,7 +76,26 @@ jobs:
       - run: npm ci --no-audit --no-fund
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: ${{ inputs.source_only && '1' || '' }}
+      - if: env.PROBE == 'controls' || env.PROBE == 'residency'
+        run: npx playwright install --with-deps chromium
+      - name: Run a single route
+        if: env.PROBE != 'none' && env.PROBE != ''
+        run: |
+          case "$PROBE" in
+            residency) node --import ./scripts/test-kit/register.mjs --test --test-timeout=630000 test/asset-residency-traversal.browser.mjs ;;
+            controls) node scripts/probe-flight-visual.mjs --clean-runs 1 --strict-warnings --no-write ;;
+            reload) npm run check:sim:long:compare ;;
+            precision_pilot|control_specialist|covert_courier|momentum_predator)
+              args=(--case "$PROBE")
+              if [[ -n "$TICKS" ]]; then
+                [[ $TICKS =~ ^[0-9]{1,5}$ ]] || exit 2
+                args+=(--ticks "$TICKS")
+              fi
+              node scripts/check-47a-tactics.mjs "${args[@]}" ;;
+            *) exit 2 ;;
+          esac
       - name: Run named tests
+        if: inputs.tests != ''
         env:
           TEST_FILES: ${{ inputs.tests }}
         run: |
@@ -78,7 +108,7 @@ jobs:
           node --import ./scripts/test-kit/register.mjs --test --test-concurrency=2 --test-timeout=180000 --test-force-exit --test-reporter=./scripts/test-kit/brief.mjs "${tests[@]}"
 
   test:
-    if: inputs.tests == ''
+    if: inputs.tests == '' && (!inputs.probe || inputs.probe == 'none')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -131,7 +161,7 @@ jobs:
 
   report:
     needs: test
-    if: always() && inputs.tests == ''
+    if: always() && inputs.tests == '' && (!inputs.probe || inputs.probe == 'none')
     runs-on: ubuntu-latest
     steps:
       # Checkout empties the folder, so it comes before the download.
