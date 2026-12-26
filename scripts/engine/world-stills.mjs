@@ -6,17 +6,18 @@
 //        (no flags: both openings as coverage examples; --bake: refresh the collection from recipes headlessly)
 //   node scripts/engine/world-stills.mjs record [--only=id,id]
 //   node scripts/engine/world-stills.mjs check  [--only=id,id] [--threshold=N]
-//   node scripts/engine/world-stills.mjs show   <id>          (one still to .devshots/world-stills/<id>.png)
+//   node scripts/engine/world-stills.mjs show   <id> [--resolution=720|900|1080|native]
+//        Defaults to a 1080p plate in .devshots/world-stills/<id>.png. Use 900 for the laptop game view.
 //   node scripts/engine/world-stills.mjs show <id|all> --compare=<flagsA>,<flagsB>   (same tick under two settings: A | B | difference)
 //        e.g. --compare=SF_RENDER_PATH=legacy,SF_RENDER_PATH=instance   (join several with +; bare NAME means NAME=1)
 //        --mean-tolerance=N compares submitted graph frames in 8-bit RGB on the selected stills.
-//   node scripts/engine/world-stills.mjs time [--only=id,id] [--resolution=720,1080]
+//   node scripts/engine/world-stills.mjs time [--only=id,id] [--resolution=720,900,1080]
 //        (fh2-perf-frame-bench: 240 frozen presented frames per still at the Balanced preset,
 //         1920x1080 viewport unless WS_VIEWPORT says otherwise; p50/p95 prepare+draw ms, draw
 //         calls, opaque program switches, scene objects, matrixWorld updates, heap/frame;
 //         JSON to .devshots/world-stills/time-bench.json, one TIME line per still)
 //   node scripts/engine/world-stills.mjs gpu [<id>] [--hide=particles|actors|deck|atmosphere]
-//        (Balanced at 1920x1080; WS_RESOLUTION=720 or 1080 restricts the default two rows per still)
+//        (Balanced at 1920x1080; WS_RESOLUTION=720, 900 or 1080 restricts the default two rows per still)
 //        (per-pass and same-frame total GPU p50/p95 in .devshots/world-stills/gpu-bench.json)
 //   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render; mawJaw = open|closed|null)
 //   node scripts/engine/world-stills.mjs show foundry-r12-t300 --follow=toy:foundry_start_ingots_5
@@ -458,7 +459,23 @@ function ownTreeSourceOverlay() {
   };
 }
 
-async function runAll(wanted, flags = {}) {
+// Art review needs both a full-size window and a full-size scene target.
+// Leave the default capture size of the recorded comparisons alone.
+export function stillViewConfig(mode, flags, options = {}, env = {}) {
+  const review = mode === 'show';
+  const width = review ? 1920 : 1280, height = review ? 1080 : 720;
+  const [vw, vh] = String(env.WS_VIEWPORT || '').split('x').map(Number);
+  const viewport = { width: vw > 0 ? vw : width, height: vh > 0 ? vh : height };
+  if (!review) return { viewport, flags };
+  const resolution = flags.resolution ?? options.resolution ?? (env.WS_RESOLUTION || '1080');
+  if (!['720', '900', '1080', 'native'].includes(String(resolution))) {
+    throw new Error('show --resolution expects 720, 900, 1080 or native');
+  }
+  return { viewport, flags: { ...flags, resolution } };
+}
+
+async function runAll(wanted, requested = {}) {
+  const { viewport, flags } = stillViewConfig(command, requested, argv, process.env);
   const server = await startBenchServer({ sourceOverlay: ownTreeSourceOverlay() });
   const pw = await loadPlaywright();
   const groups = new Map();
@@ -478,10 +495,8 @@ async function runAll(wanted, flags = {}) {
     // the plain launch flags so their pictures stay comparable with recorded ones.
     const chromiumArgs = flags.time ? [...CHROMIUM_ARGS, '--js-flags=--expose-gc'] : CHROMIUM_ARGS;
     browser = await launchStillBrowser(pw, chromiumArgs);
-    // WS_VIEWPORT=1920x1080 looks at the world as a player's window shows it (the default 1280x720 hides any
-    // difference between the drawing buffer and the display); WS_SHOT=1 also writes the composited page.
-    const [vw, vh] = String(process.env.WS_VIEWPORT || '1280x720').split('x').map(Number);
-    context = await browser.newContext({ viewport: { width: vw > 0 ? vw : 1280, height: vh > 0 ? vh : 720 }, deviceScaleFactor: 1 });
+    // WS_SHOT=1 also writes the composited page.
+    context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     // WS_HOOK=file.mjs: a probe's own look at the page (its default export gets the browser context).
     if (process.env.WS_HOOK) await (await import(pathToFileURL(resolve(process.env.WS_HOOK)).href)).default(context);
   };
@@ -589,8 +604,8 @@ async function runGpuBench() {
   const hide = argv.hide ?? null;
   const resolution = process.env.WS_RESOLUTION;
   if ((id && !GPU_IDS.includes(id)) || (hide !== null && !GPU_HIDE_GROUPS.includes(hide))
-      || (resolution && resolution !== '720' && resolution !== '1080') || process.env.WS_NORENDER) {
-    console.error('usage: WS_RESOLUTION=720|1080 world-stills.mjs gpu [<still-id>] [--hide=particles|actors|deck|atmosphere]');
+      || (resolution && !['720', '900', '1080'].includes(resolution)) || process.env.WS_NORENDER) {
+    console.error('usage: WS_RESOLUTION=720|900|1080 world-stills.mjs gpu [<still-id>] [--hide=particles|actors|deck|atmosphere]');
     process.exitCode = 2;
     return;
   }
@@ -715,7 +730,7 @@ async function main() {
   if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   if (command === 'time') {
     // One fixed bench (fh2-perf-frame-bench): Balanced preset, 1920x1080 viewport, display
-    // buffer size unless --resolution asks for 720/1080 rows explicitly. Runs on the ordinary
+    // buffer size unless --resolution asks for 720/900/1080 rows explicitly. Runs on the ordinary
     // stills route (own browser per still); the sim+renderer realm is this page's, so it
     // benches prepare+draw, never the worker publication path.
     if (!process.env.WS_VIEWPORT) process.env.WS_VIEWPORT = '1920x1080';
@@ -753,7 +768,7 @@ async function main() {
     return;
   }
   const t0 = Date.now();
-  const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' || (command === 'show' && /^(toy:.+|station|scene:.+)$/.test(argv.follow)) ? { follow: argv.follow } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
+  const lookFlags = { ...(process.env.WS_DECAL ? { decal: process.env.WS_DECAL } : {}), ...(command !== 'show' && process.env.WS_RESOLUTION ? { resolution: process.env.WS_RESOLUTION } : {}), ...(argv.follow === 'boss' || (command === 'show' && /^(toy:.+|station|scene:.+)$/.test(argv.follow)) ? { follow: argv.follow } : {}), ...(argv.maw === 'open' && command === 'show' ? { maw: 'open' } : {}) };
   const results = await runAll(wanted, lookFlags);
   if (command === 'show') {
     for (const r of results) {

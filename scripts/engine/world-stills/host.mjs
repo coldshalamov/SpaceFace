@@ -706,6 +706,14 @@ export const api = {
     if (roomError) throw roomError;
     if (!roomReady) throw new Error('Room assets did not finish loading');
     const settled = clock.real() - changedAt >= quietMs && subOk && s.viewPending === 0 && libsDone;
+    // The live loader links the footprint camera in flightCook. This host
+    // attaches directly, leaving the deck without a single caster unless
+    // we finish the pending silhouettes before the fixed presentation steps.
+    const marks = r.floorMarks;
+    if (marks?.stats.active) {
+      await marks.warmFootprints();
+      marks.flushPendingFootprints(Infinity);
+    }
     clock.t = 1e7; // one fixed presentation time so animated materials and idle motion phase never depend on how long loading took
     clock.on = true;
     S.journal.requestRebuild('world-stills-final'); // presentation motion restarts from the simulation pose, so the count of load frames cannot leak into the picture
