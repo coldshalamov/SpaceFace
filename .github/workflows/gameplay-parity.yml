@@ -34,7 +34,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: |
+          sparse-checkout: &runtime |
             /*
             !/*/
             /src/
@@ -51,17 +51,23 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      # Fetch the reference in bulk. The archive step took 162 s in the first run.
+      - name: Load the fixed reference
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          path: .replay-base
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: *runtime
       - name: Replay the pinned reference into runner scratch
         shell: bash
         run: |
           set -euo pipefail
           echo "Reference $BASE → candidate $GITHUB_SHA · $CASES" | tee -a "$GITHUB_STEP_SUMMARY"
-          mkdir .replay-base
-          git archive "$BASE" src scripts test vendor package.json package-lock.json index.html \
-            design/program/engine/replays plans/first-hour/fh2-jobs.json \
-            assets/cooked/archetypes.index.json assets/wreck-court/variants.json \
-            assets/ui/generated/achievements/manifest.json | tar -x -C .replay-base
           cd .replay-base
+          test "$(git rev-parse HEAD)" = "$BASE"
           if ! cmp -s package-lock.json ../package-lock.json; then npm ci --ignore-scripts --no-audit --no-fund; fi
           node scripts/engine/behaviour-lock.mjs record --jobs=1 --only="$CASES" \
             --candidate="$BASE" --dir="$RUNNER_TEMP/expected" | tee -a "$GITHUB_STEP_SUMMARY"
