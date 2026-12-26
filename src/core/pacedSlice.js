@@ -150,7 +150,7 @@ function pruneRetiredTasks() {
  * Never await a returned promise in the drain: it may need another queued job.
  */
 export function afterPresent({ run, signal, isCurrent, required = false, priority = 0,
-  estimateMs = 0.5, maxWaitMs = required ? STALLED_FRAME_MS : 160, key = null, continuation = false } = {}) {
+  estimateMs = 0.5, maxWaitMs = required ? STALLED_FRAME_MS : 160, key = null, reserved = false, continuation = false } = {}) {
   if (signal?.aborted) return Promise.resolve(null);
   // Leave room for the opening, restore and boot owners even at peak decode.
   const cap = required ? MAX_PENDING : MAX_PENDING - MAX_STARTS;
@@ -160,7 +160,7 @@ export function afterPresent({ run, signal, isCurrent, required = false, priorit
   }
   return new Promise((resolve, reject) => {
     const task = { ticket: ++nextTicket, run, resolve, reject, signal, isCurrent, key,
-      required, priority, estimateMs, continuation, due: paceNow() + maxWaitMs };
+      required, reserved, priority, estimateMs, continuation, due: paceNow() + maxWaitMs };
     if (signal) {
       task.cancel = () => {
         const index = pending.indexOf(task);
@@ -217,6 +217,13 @@ export function promoteAfterPresent(key, priority) {
   return true;
 }
 
+function earlierPriorityTurn(task, other) {
+  if (!other) return true;
+  if (task.reserved !== other.reserved) return task.reserved;
+  if (task.priority !== other.priority) return task.priority > other.priority;
+  return task.ticket < other.ticket;
+}
+
 function pickTask(now, remaining, allowOverrun) {
   let best = -1, background = -1, required = -1, urgent = -1;
   for (let i = 0; i < pending.length; i++) {
@@ -228,8 +235,9 @@ function pickTask(now, remaining, allowOverrun) {
         if (required < 0 || task.ticket < pending[required].ticket) required = i;
       } else {
         if (background < 0 || task.ticket < pending[background].ticket) background = i;
-        if (task.priority > 0 && (urgent < 0 || task.priority > pending[urgent].priority
-          || (task.priority === pending[urgent].priority && task.ticket < pending[urgent].ticket))) urgent = i;
+        // Once overdue, let an operation holding a shared slot finish on
+        // the priority turn. Keep its actual visibility class for promotion.
+        if ((task.reserved || task.priority > 0) && earlierPriorityTurn(task, pending[urgent])) urgent = i;
       }
     }
     if (!fits) continue;
