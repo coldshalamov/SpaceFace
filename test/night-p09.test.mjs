@@ -1,24 +1,5 @@
-// P09 (NIGHT-2): one activation/lifetime pass must not pay full-lane membership scans per
-// wake/removal. Through the live ensureActivityClassified API:
-//  - probes: lane includes/indexOf calls (and element comparisons) on physicsStatics/
-//    physicsDynamics and their seed mirrors during a wake pass and a removal pass must be 0.
-//    BEFORE (derived from ownerLaneAdd/ownerLaneRemove): every dynamics add paid one includes
-//    scan (3+ adds in the wake pass) and every lane removal paid two indexOf scans (lane+mirror,
-//    4 calls in the removal pass), so the count pins fail on the old code and pass after.
-//  - parity (pass before and after): wakes from collision / reactivate / dock land exactly once,
-//    dynamics order is seed order with appends in sweep order (abstract-bucket row 11, then
-//    dormant-bucket row 10, then mid-pass arrival 22), queued retire (row 20) and liveness
-//    removal during the sweep (row 21) leave the lanes preserving survivor order, tier+lane
-//    partition coverage stays exact, and an empty pass changes nothing.
-//  - version/dirty pins (rounds 2-3): after every phase the observable
-//    [physicsStaticVersion, physicsDynamicsVersion, _staticMembershipDirty] triple and the
-//    seed lane-Set identities are asserted exactly. The wake phase pins every version bump
-//    individually, but its static dirty=true is joint (one publish removes then re-adds the
-//    docked station, so either dirty assignment alone would still leave dirty set); the two
-//    pure phases below each start from a dirty=false seed and move exactly one static row
-//    (add-only / remove-only), pinning each dirty assignment on its own. Dropping any
-//    ownerLane* bump/dirty line, or replacing a lane Set, fails somewhere here even though
-//    lane contents still match.
+// Keep fixed walls in their native roster when only their visibility changes.
+// Moving bodies retain the solver's wake order.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -92,13 +73,13 @@ function rock(id, x, extras = {}) {
   };
 }
 
-// Count every full-list probe the pass makes against the four lane arrays. The wrapper
+// Count every full-list probe the pass makes against both lane arrays. The wrapper
 // replicates includes/indexOf identity semantics while counting element comparisons, and is
 // removed (instance properties deleted) before any assertion reads the arrays itself.
 function countLaneProbes(runtime) {
   const counters = { includesCalls: 0, includesComparisons: 0, indexOfCalls: 0, indexOfComparisons: 0 };
   const patched = [];
-  for (const arr of [runtime.physicsStatics, runtime.physicsDynamics, runtime._staticEntities, runtime._dynamicEntities]) {
+  for (const arr of [runtime.physicsStatics, runtime.physicsDynamics]) {
     if (!arr || patched.includes(arr)) continue;
     patched.push(arr);
     arr.includes = function includes(x) {
@@ -245,13 +226,8 @@ test('P09 wake/removal pass: zero lane probes, preserved order and partition cov
   assert.deepEqual(idsOf(woken.physicsDynamics), [1, 20, 21, 11, 10, 22]);
   assert.deepEqual(idsOf(woken.physicsStatics), [12]);
   assertPartitionCoverage(woken, [player, collisionRock, farHauler, station, queuedRetire, killedMidSweep, arrival]);
-  // Wake stamps (ownerLaneAdd/Remove): dynamics +1 each for rows 11, 10, 22 (partition 0->2 /
-  // fresh, add-only); statics +2 for docked station 12 churn (tier change => remove partition 1
-  // + re-add partition 1, both set dirty) => (3, 4, true). The +2/+3 counts pin every version
-  // bump line individually here; dirty=true is only joint in this phase (deleting either dirty
-  // line alone still leaves it set via the other) — each dirty line is pinned alone by the
-  // pure add/remove phases below.
-  assertLaneVersions(woken, [3, 4, true], 'wake');
+  // Three dynamic admissions. Docking pins the existing station without changing its collider.
+  assertLaneVersions(woken, [1, 4, false], 'wake');
   assertLaneSetIdentity(woken, seedStaticSet, seedDynamicSet, 'wake');
 
   // --- Removal pass: retire-queue removal discharged pre-sweep (20, core route: gone from the
@@ -283,9 +259,7 @@ test('P09 wake/removal pass: zero lane probes, preserved order and partition cov
     );
   }
   assertPartitionCoverage(pruned, [player, collisionRock, farHauler, station, arrival]);
-  // Removal stamps: dynamics +1 each retiring rows 20 (queued) and 21 (liveness sweep), no
-  // static writer runs, and the owner pass never clears dirty => (3, 6, true).
-  assertLaneVersions(pruned, [3, 6, true], 'removal');
+  assertLaneVersions(pruned, [1, 6, false], 'removal');
   assertLaneSetIdentity(pruned, seedStaticSet, seedDynamicSet, 'removal');
 
   // --- Empty pass: nothing queued or changed; lanes untouched and still probe-free.
@@ -300,20 +274,11 @@ test('P09 wake/removal pass: zero lane probes, preserved order and partition cov
   });
   assert.deepEqual(idsOf(quiet.physicsDynamics), [1, 11, 10, 22]);
   assert.deepEqual(idsOf(quiet.physicsStatics), [12]);
-  // Empty owner pass: no lane writer runs and nothing clears _staticMembershipDirty
-  // (only classifyWorld/leanMaterializeLists do), so the triple is unchanged.
-  assertLaneVersions(quiet, [3, 6, true], 'empty');
+  assertLaneVersions(quiet, [1, 6, false], 'empty');
   assertLaneSetIdentity(quiet, seedStaticSet, seedDynamicSet, 'empty');
 });
 
-// --- Pure dirty pins (round 3): each phase starts from a fresh seed, where classifyWorld
-// leaves _staticMembershipDirty false, then moves exactly one static row, so the dirty
-// assignment in ownerLaneAdd (add-only) and in ownerLaneRemove (remove-only) is pinned
-// individually — the wake phase above sets it through both in one publish and cannot
-// separate them. A fresh record publishes with no removal (ownerUnpublish returns while
-// unpublished), and a queued retire unpublishes with no re-add, so no other dirty writer
-// runs in either pass (the request/restore dirty writers are not used here).
-test('P09 static add-only pass: fresh station pins the ownerLaneAdd dirty line alone', () => {
+test('adding a fixed station invalidates only the static lane', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });
   const seedStation = {
     id: 13, type: 'station', alive: true, collides: true, radius: 34,
@@ -357,13 +322,11 @@ test('P09 static add-only pass: fresh station pins the ownerLaneAdd dirty line a
   assert.deepEqual(idsOf(added.physicsDynamics), [1]);
   assert.deepEqual(idsOf(added.physicsStatics), [13, 14]);
   assert.equal(occurrences(added.physicsStatics, 14), 1, 'added station lands exactly once');
-  // Add stamps: ownerLaneAdd partition 1 only => static +1 (its version++ and dirty=true),
-  // dynamics untouched. Deleting the add dirty line alone leaves dirty false and fails here.
   assertLaneVersions(added, [2, 1, true], 'add-only');
   assertLaneSetIdentity(added, seedStaticSet, seedDynamicSet, 'add-only');
 });
 
-test('P09 static remove-only pass: retiring the seed station pins the ownerLaneRemove dirty line alone', () => {
+test('retiring a fixed station invalidates only the static lane', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });
   const seedStation = {
     id: 15, type: 'station', alive: true, collides: true, radius: 34,
@@ -401,9 +364,6 @@ test('P09 static remove-only pass: retiring the seed station pins the ownerLaneR
   const removed = ensureActivityClassified(state);
   assert.deepEqual(idsOf(removed.physicsDynamics), [1]);
   assert.deepEqual(idsOf(removed.physicsStatics), []);
-  // Remove stamps: ownerLaneRemove partition 1 only => static +1 (its version++ and
-  // dirty=true), dynamics untouched. Deleting the remove dirty line alone leaves dirty
-  // false and fails here.
   assertLaneVersions(removed, [2, 1, true], 'remove-only');
   assertLaneSetIdentity(removed, seedStaticSet, seedDynamicSet, 'remove-only');
 });

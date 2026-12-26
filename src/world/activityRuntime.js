@@ -1351,8 +1351,8 @@ function classifyWorld(state, runtime, owner) {
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
   // The seed rebuilds both lanes from scratch, so their membership indexes and any deferred
   // removals from a prior owner are rebuilt/cleared here in the same writer step.
-  const seedStaticSet = staticLaneSet(runtime);
-  const seedDynamicSet = dynamicLaneSet(runtime);
+  const seedStaticSet = runtime._physicsStaticSet;
+  const seedDynamicSet = runtime._physicsDynamicSet;
   seedStaticSet.clear();
   seedDynamicSet.clear();
   runtime._pendingStaticRemovals?.clear();
@@ -1492,65 +1492,26 @@ function removeTierId(list, id) {
   if (list[lo] === id) list.splice(lo, 1);
 }
 
-// Lane membership indexes. One writer family owns all three views of a lane (the published
-// array, its seed-compare mirror, and this Set): ownerLaneAdd/ownerLaneRemove during the
-// incremental sweep and classifyWorld at seed.
-// Removals only mark the entity stale (per-lane occurrence counts); flushPendingLaneRemovals
-// compacts lane+mirror once at pass end. Adds push immediately, so a remove-then-re-add of
-// the same row in one publish lands at the lane end exactly as the old splice+push did, and
-// the compaction drops only the stale earlier occurrence.
-function staticLaneSet(runtime) {
-  return runtime._physicsStaticSet || (runtime._physicsStaticSet = new Set());
-}
-
-function dynamicLaneSet(runtime) {
-  return runtime._physicsDynamicSet || (runtime._physicsDynamicSet = new Set());
-}
-
-function staticPendingRemovals(runtime) {
-  return runtime._pendingStaticRemovals || (runtime._pendingStaticRemovals = new Map());
-}
-
-function dynamicPendingRemovals(runtime) {
-  return runtime._pendingDynamicRemovals || (runtime._pendingDynamicRemovals = new Map());
-}
-
-function ownerLaneRemove(runtime, entity, partition) {
-  if (partition === 2) {
-    const set = dynamicLaneSet(runtime);
-    if (!set.has(entity)) return;
-    set.delete(entity);
-    const pending = dynamicPendingRemovals(runtime);
+// Seed and incremental admission keep one membership Set per ordered array.
+// Removals compact once per pass. An entity that actually leaves and rejoins
+// a partition keeps its new tail position and loses only the old occurrence.
+function changePhysicsMembership(runtime, entity, partition, adding) {
+  if (!partition) return;
+  const fixed = partition === 1;
+  const members = fixed ? runtime._physicsStaticSet : runtime._physicsDynamicSet;
+  if (adding) {
+    if (members.has(entity)) return;
+    members.add(entity);
+    (fixed ? runtime.physicsStatics : runtime.physicsDynamics).push(entity);
+  } else {
+    if (!members.delete(entity)) return;
+    const pending = fixed ? runtime._pendingStaticRemovals : runtime._pendingDynamicRemovals;
     pending.set(entity, (pending.get(entity) || 0) + 1);
-    runtime.physicsDynamicsVersion++;
-  } else if (partition === 1) {
-    const set = staticLaneSet(runtime);
-    if (!set.has(entity)) return;
-    set.delete(entity);
-    const pending = staticPendingRemovals(runtime);
-    pending.set(entity, (pending.get(entity) || 0) + 1);
+  }
+  if (fixed) {
     runtime.physicsStaticVersion++;
     runtime._staticMembershipDirty = true;
-  }
-}
-
-function ownerLaneAdd(runtime, entity, partition) {
-  if (partition === 2) {
-    const set = dynamicLaneSet(runtime);
-    if (!set.has(entity)) {
-      set.add(entity);
-      runtime.physicsDynamics.push(entity);
-      runtime.physicsDynamicsVersion++;
-    }
-  } else if (partition === 1) {
-    const set = staticLaneSet(runtime);
-    if (!set.has(entity)) {
-      set.add(entity);
-      runtime.physicsStatics.push(entity);
-      runtime.physicsStaticVersion++;
-      runtime._staticMembershipDirty = true;
-    }
-  }
+  } else runtime.physicsDynamicsVersion++;
 }
 
 function compactPendingLane(list, pending, stats) {
@@ -1592,7 +1553,7 @@ function flushPendingLaneRemovals(runtime) {
 }
 
 function changeMembership(runtime, rec, adding) {
-  const { id, entity, simTier, presentationTier, partition, s3Mobile } = rec;
+  const { id, simTier, presentationTier, s3Mobile } = rec;
   const delta = adding ? 1 : -1;
   countTier(runtime.counts, simTier, delta);
   countPresentation(runtime.counts, presentationTier, delta);
@@ -1606,28 +1567,35 @@ function changeMembership(runtime, rec, adding) {
   if (adding) insertTierId(list, id);
   else removeTierId(list, id);
   if (s3Mobile) runtime.s3MobileCount = Math.max(0, runtime.s3MobileCount + delta);
-  if (adding) ownerLaneAdd(runtime, entity, partition);
-  else ownerLaneRemove(runtime, entity, partition);
 }
 
 function ownerUnpublish(runtime, rec) {
   if (rec.published !== true) return;
   rec.published = false;
   changeMembership(runtime, rec, false);
+  changePhysicsMembership(runtime, rec.entity, rec.partition, false);
 }
 
 function ownerPublish(runtime, rec, entity, stamp, partition) {
   const { simTier, presentationTier } = stamp;
   const s3Mobile = isDormantMobile(entity, simTier);
-  if (rec.published === true && rec.simTier === simTier && rec.presentationTier === presentationTier
+  if (rec.published && rec.simTier === simTier && rec.presentationTier === presentationTier
     && rec.partition === partition && rec.s3Mobile === s3Mobile) return;
-  ownerUnpublish(runtime, rec);
+  // A tier change alone cannot move a wall. Keep the solver's admission
+  // order for dynamic bodies and let the index forward geometry revisions.
+  const retainStatic = rec.published && rec.partition === 1 && partition === 1
+    && rec.bodyRef === entity.physicsBody && rec.type === entity.type;
+  if (rec.published) {
+    changeMembership(runtime, rec, false);
+    if (!retainStatic) changePhysicsMembership(runtime, entity, rec.partition, false);
+  }
   rec.simTier = simTier;
   rec.presentationTier = presentationTier;
   rec.partition = partition;
   rec.s3Mobile = s3Mobile;
   rec.published = true;
   changeMembership(runtime, rec, true);
+  if (!retainStatic) changePhysicsMembership(runtime, entity, partition, true);
 }
 
 /** Forget a record: bucket out, maps out, and (unless the id already has a new occupant) its prune-sweep entries. */
@@ -2392,7 +2360,7 @@ export function ensureActivityClassified(state) {
     const scanProfile = unstampedScanProfile;
     const classifyStart = scanProfile ? nowNs() : 0;
     seedActivityOwner(state, runtime, owner);
-    // Seeding can retire plain bullets through ownerLaneRemove; land those deferred lane
+    // Seeding can retire plain bullets through membership changes; land those deferred lane
     // removals before the seed branch publishes scalars or returns the runtime.
     flushPendingLaneRemovals(runtime);
     if (scanProfile) getSimStepProfiler().record('activity.classifyWorld', nowNs() - classifyStart);
