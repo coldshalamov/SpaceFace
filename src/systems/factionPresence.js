@@ -6,7 +6,7 @@
 import { hash32 } from '../core/rng.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
-import { indexedShipLikeScan, entityIndexVersion, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
+import { indexedShipLikeScan, entityMembershipVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { queryLane } from '../core/entityQuery.js';
 import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
@@ -566,8 +566,7 @@ export const factionPresence = {
       this._conductAt = conductNow;
       this._conductTick();
     }
-    const laneVersion = entityIndexLaneVersion(state, PRESENCE_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = entityMembershipVersion(state, PRESENCE_QUIET_LANES);
     const tick = state.tick | 0;
     const wakeSeq = this._presenceWakeSeq | 0;
     const quiet = this._presenceQuiet;
@@ -590,8 +589,7 @@ export const factionPresence = {
     this._updateFulfillmentRoutes();
     this._updateBoarding();
 
-    const armLaneVersion = entityIndexLaneVersion(state, PRESENCE_QUIET_LANES);
-    const armMembership = armLaneVersion === -1 ? entityIndexVersion(state) : armLaneVersion;
+    const armMembership = entityMembershipVersion(state, PRESENCE_QUIET_LANES);
     const census = this._censusPresenceWork();
     if (armMembership != null && !own.boarding && !census.busy) {
       this._presenceQuiet = {

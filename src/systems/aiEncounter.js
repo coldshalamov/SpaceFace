@@ -4,7 +4,7 @@ import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctri
 import { shovePanicLive } from '../ai/shovePanic.js';
 import { hash32 } from '../core/rng.js';
 import { makeEnemySpawnSpec } from './combat.js';
-import { indexedShipLikeScan, entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { indexedShipLikeScan, entityMembershipVersion } from '../world/livingWorldViews.js';
 import { ENCOUNTER_COMMAND_RING_CAPACITY } from './aiPorts.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { clearanceFootprint } from './swarmSafety.js';
@@ -135,8 +135,7 @@ export const aiEncounter = {
   update(_dt, state) {
     // The ship lane advances on spawn, retirement and index rebuild. A volley
     // of projectiles never changes which ships can call for help.
-    const lane = entityIndexLaneVersion(state, AI_ENCOUNTER_QUIET_LANES);
-    const membership = lane === -1 ? entityIndexVersion(state) : lane;
+    const membership = entityMembershipVersion(state, AI_ENCOUNTER_QUIET_LANES);
     const quiet = this._aiEncounterQuiet;
     const current = state.aiEncounter;
     if (quiet && quiet.encounter === current && quiet.membership === membership
