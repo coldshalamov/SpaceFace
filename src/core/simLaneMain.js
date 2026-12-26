@@ -3227,6 +3227,10 @@ function buildLane({
     },
     stepOnce() {
       assertLaneOpen();
+      // Veil warm-up is opportunistic. Never bank busy frames as simulation
+      // debt to burst through the next reply or spill past the reveal.
+      if (state.render?.loadSession?.veil?.holdsSim === true
+          && (!ready || candidateFrozen || workerClockCommandInFlight || pendingSteps > 0)) return false;
       pendingSteps++;
       flushDirectives({ projectCursor: true });
       return true;
