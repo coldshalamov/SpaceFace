@@ -104,7 +104,7 @@ const _hitDrawnBody = { pos: { x: 0, z: 0 } };
 const _settleDrawnBody = { pos: { x: 0, z: 0 } };
 const _trailDrawnBody = { pos: { x: 0, z: 0 } };
 import { tetherVisualRadius, visualLineMount } from '../runtime/combatLineFrames.js';
-import { discEmitter, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
+import { discEmitter, SAUCER_ID, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { lockCueGain, lockCueRecipe } from '../audio/combatVerbCues.js';
@@ -10281,7 +10281,7 @@ export const vfx = {
    * last fleet endFrame (trails run before energy in the frame; sticky avoids dual draw).
    */
   _usesProductionThruster(e) {
-    if (isCeresWorkfleetPropulsion(e)) return true;
+    if (e?.data?.defId === SAUCER_ID || isCeresWorkfleetPropulsion(e)) return true;
     if (!e || e.type !== 'ship') return false;
     if (e.id === this.state.playerId) return true;
     return this._productionOwnedCount > 0 && this._energy?.fleet?.hasEntity(e.id) === true;
@@ -10324,13 +10324,10 @@ export const vfx = {
 
   _onBoost(p, on) {
     const presented = presentShipBoost(this, p, on, SHIP_MANEUVER_VFX_HELPERS);
-    // G18-03 — the boost ignition ring. `presentShipBoost` returns early for production-thruster
-    // ships, so the player (who rides that path) lit the boost with no ring at all. One expanding
-    // ring behind the ship — 0.35 s, fading out — reused from the same SPR_RING pool the death
-    // shockwave rides. Player-scoped: NPC boost signatures stay as authored on both paths.
+    // Only conventional player engines need the extra aft ignition kick.
     if (!on || !this._scene || !p || p.shipId !== this.state.playerId) return presented;
     const entity = this._ent(p.shipId);
-    if (!entity || !this._usesProductionThruster(entity)) return presented;
+    if (!entity || entity.data?.defId === SAUCER_ID || !this._usesProductionThruster(entity)) return presented;
     const burn = Number.isFinite(p.burnDir) ? this._trickView('Burn') : null;
     if (burn) presentBurn(this, burn, entity, p.burnDir);
     const cf = Math.cos(entity.rot || 0);
@@ -10344,7 +10341,6 @@ export const vfx = {
     const bz = (socket ? socket.z : entity.pos.z - sf * (entity.radius + 2))
       + exhaustZ * BOOST_BURST_NOZZLE_CLEARANCE;
     const reduced = this._isReduced();
-    // Aft-directed ignition flare along the exhaust axis instead of a boost ring (owner 2026-11-23).
     this._spawnSprite(SPR_FLASH, bx, 0, bz, 0.22, 2.4, 12,
       reduced ? 0.28 : 0.55, 0.0, this._engineColorForRow(entity),
       exhaustX * 12, exhaustZ * 12, 2.6, Math.atan2(exhaustZ, exhaustX));
@@ -10352,6 +10348,7 @@ export const vfx = {
   },
 
   _onDash(p) {
+    if (this._ent(p?.shipId)?.data?.defId === SAUCER_ID) return;
     return presentShipDash(this, p, SHIP_MANEUVER_VFX_HELPERS);
   },
 
@@ -12547,6 +12544,11 @@ export const vfx = {
     if (!energy?.fleet) return;
     const table = this._ensurePresentedSockets();
     const player = this.state.entities?.get(this.state.playerId);
+    // Retire any previous hull's jet when switching to the pressure field.
+    if (player?.data?.defId === SAUCER_ID && energy.plasmaStream?.group?.visible) {
+      energy.plasmaStream.reset();
+      this._releasePlayerPlumeEventLight();
+    }
     const playerRow = player ? table.rowFor(player.id) : null;
     const playerShipRow = playerRow && playerRow.entity === player && playerRow.alive ? playerRow : null;
     const a11y = this._productionThrusterA11y;
@@ -12592,6 +12594,7 @@ export const vfx = {
         const row = i < 0 ? playerShipRow : candidates[i];
         if (!row) continue;
         const e = row.entity;
+        if (e?.data?.defId === SAUCER_ID) continue;
         const hero = row === playerShipRow;
         if (retain) {
           if (i < 0) {
@@ -12652,14 +12655,8 @@ export const vfx = {
     this._updateProductionRcs(player, dt, a11y);
   },
 
-  /**
-   * Sustained hull light for the unified plasma stream. The family path below reads the fleet
-   * record's driveState, which never leaves zero while the plasma stream draws the player's
-   * exhaust (its fleet sockets are deliberately emptied so the two systems cannot double-draw).
-   * Left as-is, the bell owed a hull light that could never exist — the owner's "thruster base
-   * would be brighter" — so this derives everything from the stream's own live envelope and
-   * exact nozzle instead: brighter with the smoothed drive, hotter on boost, engine-plume colour.
-   */
+  // The player's fleet slot has no nozzles. The live plasma stream supplies the
+  // bell position, heat and boost envelope for the sustained hull light.
   _syncPlayerPlasmaStreamLight(player) {
     const energy = this._energy;
     const stream = energy && energy.plasmaStream;
@@ -12910,7 +12907,7 @@ export const vfx = {
     if (!energy) return;
     this._ensurePresentedSockets();
     let playerRcsSystem = null;
-    if (isCeresWorkfleetPropulsion(player)) {
+    if (player?.data?.defId === SAUCER_ID || isCeresWorkfleetPropulsion(player)) {
       this._energy?.retroVolume?.reset();
       this._energy?.rcsSystem?.reset();
     } else {
@@ -12967,7 +12964,7 @@ export const vfx = {
     for (let i = 0; i < list.length; i++) {
       const row = list[i];
       const e = row.entity;
-      if (player && e.id === player.id) continue;
+      if (e.data?.defId === SAUCER_ID || (player && e.id === player.id)) continue;
       if (!(row.propulsionVisible ??= npcPropulsionVisible(this.state, e, this._scene))) continue;
       const alloc = this._allocateShipThrusters(e, row.drive?.actuators, this._thrusterAllocScratch, row.drive?.pull);
       if (!alloc || alloc.litCount === 0) continue;
@@ -14414,7 +14411,7 @@ export const vfx = {
       this._engineFeelNextTurnPuffS = now;
       return;
     }
-    if (player.data?.defId === 'ship_saucer') {
+    if (player.data?.defId === SAUCER_ID) {
       const leaving = state.run?.telemetry?.discharge === true;
       const radius = player.radius || 9;
       if (!leaving) this._discDeparture = false;
@@ -14438,7 +14435,7 @@ export const vfx = {
         const x = -side * vz / speed * radius, z = side * vx / speed * radius;
         this._spawnSprite(SPR_FLASH, player.pos.x + x, 0.1, player.pos.z + z, 0.21,
           1.9, 0.25, 0.76, 0, side < 0 ? '#ad71ff' : '#21ffbe', -x * 4.7, -z * 4.7,
-          Math.min(11, 2 + speed * 0.012), angle);
+          Math.min(6, 1.4 + speed * 0.009), angle);
       }
       return;
     }
@@ -14576,7 +14573,7 @@ export const vfx = {
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i], e = row.entity;
       // The player uses the plasma stream. Only large NPCs own strips.
-      if (row.player || e.flags?.docked || row.trailTier === TRAIL_TIER.SKIP || row.workfleet) {
+      if (row.player || e.data?.defId === SAUCER_ID || e.flags?.docked || row.trailTier === TRAIL_TIER.SKIP || row.workfleet) {
         this._retireRibbonTrail(e.id);
         continue;
       }
