@@ -61,8 +61,7 @@ export function glbMetrics(root, relPath) {
 //   - release_manifest sourceBytes  vs disk source GLB
 //   - release_manifest releaseSha256 vs disk release GLB
 //   - release_manifest releaseBytes  vs disk release GLB
-//   - parts_manifest bytes (== release source bytes; the parts manifest `file` points at the live
-//     source GLB the release manifest also records, so the two must agree on its byte count)
+//   - parts_manifest bytes vs its own GLB. Some releases use separate incubator source art.
 //   - parts_manifest tris — two live manifest conventions are accepted:
 //       total across all LODs (helios/rocks/wasp/rcs era), or LOD0-only (newer authored places).
 //     LOD0-only is accepted ONLY when the GLB actually tags LOD nodes (lod0 > 0), so an untagged
@@ -132,21 +131,33 @@ export function verifyAssetReceipt(root, releaseEntry, partEntry) {
     }
   }
 
-  if (partEntry && src) {
-    if (partEntry.bytes !== src.bytes) {
+  if (partEntry) {
+    const path = `assets/ships/parts/${partEntry.file}`;
+    let bytes = srcBytes;
+    if (path !== releaseEntry.source) {
+      try {
+        bytes = readFileSync(resolve(root, path));
+      } catch (error) {
+        bytes = null;
+        failures.push({ asset: id, manifest: 'parts_manifest.json', field: 'partRead',
+          path, expected: 'readable file', actual: error.message });
+      }
+    }
+    if (!bytes) return { id, ok: false, failures, records };
+    if (partEntry.bytes !== bytes.length) {
       failures.push({
         asset: id, manifest: 'parts_manifest.json', field: 'bytes',
-        path: releaseEntry.source, expected: src.bytes, actual: partEntry.bytes,
-        note: 'parts_manifest bytes must equal the live source GLB byte count',
+        path, expected: bytes.length, actual: partEntry.bytes,
+        note: 'parts_manifest bytes must equal the declared part GLB byte count',
       });
     }
     let metrics = null;
     try {
-      metrics = glbMetricsFromBytes(releaseEntry.source, srcBytes);
+      metrics = glbMetricsFromBytes(path, bytes);
     } catch (error) {
       failures.push({
         asset: id, manifest: 'parts_manifest.json', field: 'tris',
-        path: releaseEntry.source, expected: partEntry.tris, actual: `parse error: ${error.message}`,
+        path, expected: partEntry.tris, actual: `parse error: ${error.message}`,
       });
     }
     if (metrics) {
@@ -159,10 +170,10 @@ export function verifyAssetReceipt(root, releaseEntry, partEntry) {
       if (!matchesTotal && !matchesLod0) {
         failures.push({
           asset: id, manifest: 'parts_manifest.json', field: 'tris',
-          path: releaseEntry.source,
+          path,
           expected: lod0 > 0 ? `${total} (total) or ${lod0} (lod0)` : total,
           actual: partEntry.tris,
-          note: 'parts_manifest tris must equal the live source GLB total-LOD or LOD0 triangle count',
+          note: 'parts_manifest tris must equal the declared part GLB total-LOD or LOD0 triangle count',
         });
       }
     }

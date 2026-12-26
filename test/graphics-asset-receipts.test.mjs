@@ -3,7 +3,7 @@
 // when a release-manifest row drifts, via the check's inert-by-default self-test poison pill.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -61,30 +61,32 @@ const UNTAGGED_GLTF = {
 
 const root = mkdtempSync(join(tmpdir(), 'receipts-test-'));
 try {
+  mkdirSync(join(root, 'assets/ships/parts'), { recursive: true });
   const sourceGlb = buildGlb(LOD_TAGGED_GLTF);
   const releaseGlb = buildGlb({ ...LOD_TAGGED_GLTF, asset: { version: '2.0', generator: 'release' } });
-  writeFileSync(join(root, 'asset_source.glb'), sourceGlb);
+  writeFileSync(join(root, 'assets/ships/parts/asset_source.glb'), sourceGlb);
   writeFileSync(join(root, 'asset_release.glb'), releaseGlb);
 
-  const src = fileRecord(root, 'asset_source.glb');
+  const src = fileRecord(root, 'assets/ships/parts/asset_source.glb');
   const rel = fileRecord(root, 'asset_release.glb');
   const cleanEntry = {
     id: 'fixture_asset',
-    source: 'asset_source.glb', sourceBytes: src.bytes, sourceSha256: src.sha256,
+    source: 'assets/ships/parts/asset_source.glb', sourceBytes: src.bytes, sourceSha256: src.sha256,
     release: 'asset_release.glb', releaseBytes: rel.bytes, releaseSha256: rel.sha256,
   };
 
+  const taggedPart = { id: 'fixture_asset', file: 'asset_source.glb', bytes: src.bytes, tris: 16 };
   // 1. Clean asset, tris = total across LODs (legacy convention): verifies.
-  let result = verifyAssetReceipt(root, cleanEntry, { id: 'fixture_asset', bytes: src.bytes, tris: 16 });
+  let result = verifyAssetReceipt(root, cleanEntry, taggedPart);
   assert.equal(result.ok, true, `clean asset must verify: ${JSON.stringify(result.failures)}`);
   assert.equal(result.records.source.sha256, src.sha256, 'result carries measured disk records');
 
   // 2. tris = LOD0-only (newer authored-place convention): also verifies.
-  result = verifyAssetReceipt(root, cleanEntry, { id: 'fixture_asset', bytes: src.bytes, tris: 12 });
+  result = verifyAssetReceipt(root, cleanEntry, { ...taggedPart, tris: 12 });
   assert.equal(result.ok, true, 'LOD0-only tris convention must verify on a LOD-tagged GLB');
 
   // 3. tris matching neither convention: stale-row failure with named diagnostics.
-  result = verifyAssetReceipt(root, cleanEntry, { id: 'fixture_asset', bytes: src.bytes, tris: 13 });
+  result = verifyAssetReceipt(root, cleanEntry, { ...taggedPart, tris: 13 });
   assert.equal(result.ok, false, 'tris matching neither convention must fail');
   assert.equal(result.failures.length, 1);
   assert.equal(result.failures[0].field, 'tris');
@@ -92,24 +94,34 @@ try {
   assert.equal(result.failures[0].actual, 13);
 
   // 4. Untagged GLB: LOD0 convention must NOT let a bogus 0 pass; total still verifies.
-  writeFileSync(join(root, 'untagged.glb'), buildGlb(UNTAGGED_GLTF));
-  const unt = fileRecord(root, 'untagged.glb');
+  writeFileSync(join(root, 'assets/ships/parts/untagged.glb'), buildGlb(UNTAGGED_GLTF));
+  const unt = fileRecord(root, 'assets/ships/parts/untagged.glb');
+  const untaggedPart = { id: 'fixture_untagged', file: 'untagged.glb', bytes: unt.bytes, tris: 12 };
   const untaggedEntry = {
     id: 'fixture_untagged',
-    source: 'untagged.glb', sourceBytes: unt.bytes, sourceSha256: unt.sha256,
-    release: 'untagged.glb', releaseBytes: unt.bytes, releaseSha256: unt.sha256,
+    source: 'assets/ships/parts/untagged.glb', sourceBytes: unt.bytes, sourceSha256: unt.sha256,
+    release: 'assets/ships/parts/untagged.glb', releaseBytes: unt.bytes, releaseSha256: unt.sha256,
   };
-  result = verifyAssetReceipt(root, untaggedEntry, { id: 'fixture_untagged', bytes: unt.bytes, tris: 0 });
+  result = verifyAssetReceipt(root, untaggedEntry, { ...untaggedPart, tris: 0 });
   assert.equal(result.ok, false, 'tris=0 must not pass via a zero LOD0 on an untagged GLB');
-  result = verifyAssetReceipt(root, untaggedEntry, { id: 'fixture_untagged', bytes: unt.bytes, tris: 12 });
+  result = verifyAssetReceipt(root, untaggedEntry, { ...untaggedPart, tris: 12 });
   assert.equal(result.ok, true, 'total-tris convention must verify on an untagged GLB');
+
+  // An independently authored release can have different bytes and geometry from its part.
+  const alternate = { ...untaggedPart, id: cleanEntry.id };
+  assert.ok(verifyAssetReceipt(root, cleanEntry, alternate).ok);
+  const wrongPart = verifyAssetReceipt(root, cleanEntry, { ...alternate, bytes: src.bytes, tris: 16 });
+  assert.deepEqual(wrongPart.failures.map(f => f.field), ['bytes', 'tris']);
+  assert.ok(wrongPart.failures.every(f => f.path === untaggedEntry.source));
+  const absent = verifyAssetReceipt(root, cleanEntry, { ...alternate, file: 'missing.glb' });
+  assert.equal(absent.failures[0].field, 'partRead');
 
   // 5. Corrupt the source GLB (single byte flip, same length): sourceSha256 drift is caught and
   //    the diagnostic names the asset, manifest, row field, and both hashes.
   const corrupted = Buffer.from(sourceGlb);
   corrupted[corrupted.length - 1] ^= 0xff;
-  writeFileSync(join(root, 'asset_source.glb'), corrupted);
-  result = verifyAssetReceipt(root, cleanEntry, { id: 'fixture_asset', bytes: src.bytes, tris: 16 });
+  writeFileSync(join(root, 'assets/ships/parts/asset_source.glb'), corrupted);
+  result = verifyAssetReceipt(root, cleanEntry, taggedPart);
   assert.equal(result.ok, false, 'byte-flipped source must fail verification');
   const shaFailure = result.failures.find((f) => f.field === 'sourceSha256');
   assert.ok(shaFailure, 'corruption must be reported as a sourceSha256 failure');
@@ -117,7 +129,7 @@ try {
   assert.equal(shaFailure.manifest, 'release_manifest.json');
   assert.equal(shaFailure.expected, src.sha256);
   assert.notEqual(shaFailure.actual, shaFailure.expected);
-  writeFileSync(join(root, 'asset_source.glb'), sourceGlb); // restore
+  writeFileSync(join(root, 'assets/ships/parts/asset_source.glb'), sourceGlb); // restore
 
   // 6. Truncated release GLB: both releaseBytes and releaseSha256 drift.
   writeFileSync(join(root, 'asset_release.glb'), releaseGlb.subarray(0, releaseGlb.length - 4));
@@ -131,14 +143,14 @@ try {
   assert.equal(result.failures[0].field, 'sourceRead');
 
   // 8. Stale parts row bytes: caught against the live source GLB.
-  result = verifyAssetReceipt(root, cleanEntry, { id: 'fixture_asset', bytes: src.bytes + 2016, tris: 16 });
+  result = verifyAssetReceipt(root, cleanEntry, { ...taggedPart, bytes: src.bytes + 2016, tris: 16 });
   assert.equal(result.ok, false);
   assert.equal(result.failures[0].field, 'bytes');
   assert.equal(result.failures[0].manifest, 'parts_manifest.json');
 
   // 9. Known-stale pins: exact match downgrades to warning; any drift beyond the pin stays a REAL
   //    failure plus a pin violation; a clean asset with a leftover pin is itself a violation.
-  const staleResult = verifyAssetReceipt(root, cleanEntry, { id: 'fixture_asset', bytes: src.bytes + 2016, tris: 16 });
+  const staleResult = verifyAssetReceipt(root, cleanEntry, { ...taggedPart, bytes: src.bytes + 2016, tris: 16 });
   const pin = {
     fixture_asset: [{
       manifest: 'parts_manifest.json', field: 'bytes', expected: src.bytes, actual: src.bytes + 2016,
@@ -149,12 +161,12 @@ try {
   assert.equal(split.pinnedWarnings.length, 1);
   assert.equal(split.pinViolations.length, 0);
 
-  const differentDrift = verifyAssetReceipt(root, cleanEntry, { id: 'fixture_asset', bytes: src.bytes + 9999, tris: 16 });
+  const differentDrift = verifyAssetReceipt(root, cleanEntry, { ...taggedPart, bytes: src.bytes + 9999, tris: 16 });
   split = partitionKnownStale([differentDrift], pin);
   assert.equal(split.realFailures.length, 1, 'drift beyond the pinned values must stay a real failure');
   assert.equal(split.pinViolations.length, 1);
 
-  const cleanAgain = verifyAssetReceipt(root, cleanEntry, { id: 'fixture_asset', bytes: src.bytes, tris: 16 });
+  const cleanAgain = verifyAssetReceipt(root, cleanEntry, taggedPart);
   split = partitionKnownStale([cleanAgain], pin);
   assert.equal(split.pinViolations.length, 1, 'an obsolete pin over a clean asset must be a violation');
 
