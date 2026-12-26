@@ -60,22 +60,23 @@ export const CURVE_GATE_MIN_FRACTION = 0.3;
 /**
  * A slow picture. At 20 pictures a second a turning ship is seen 10 to 20 WU apart, and joining
  * those places with straight lines drew the wake as a bent wire. When a step is this long in time
- * and the path is turning, the places between are laid on the curve the bell flew: leaving along
- * the last tangent and arriving along the mirrored one, which is exact on a steady turn.
- * CURVE_FILL_CARRY under 1 keeps a jerked stick from ringing down the line.
+ * and the path is turning, lay the places between on the bell's measured arc. A held clock can
+ * still present a new pose, so allow a long spatial step to qualify at zero elapsed time.
  */
 export const CURVE_FILL_MIN_DT = 1 / 45;
 export const CURVE_FILL_RATE_HZ = 100;
 const CURVE_FILL_MAX = 7;
 const CURVE_FILL_MIN_TURN = 0.02;
-const CURVE_FILL_CARRY = 0.7;
+const CURVE_FILL_SPACING_WU = 2; // 200 WU/s at the usual 100 samples/s
+const CURVE_ENTRY_LIMIT = Math.PI / 4;
+const CURVE_EXIT_LIMIT = Math.PI / 8;
 
 /**
  * A YANK. The Rope, a wall or a dash can turn the ship further than this between two pictures. Drawn as
  * one line that is a bent wire; a hand would lift the brush. So the old stroke closes to a point at the
  * corner, a new one opens out of the same place, and both cool towards it over YANK_TAPER_WU.
  */
-export const YANK_TURN = 1.0;
+export const YANK_TURN = Math.PI / 2;
 const YANK_MIN_STEP_WU = 1.5;
 export const YANK_TAPER_WU = 14;
 /** Heat of a stroke `wu` away from the yank that ended or opened it. */
@@ -724,12 +725,15 @@ export class ContrailTrail {
     this._gateX = 0;
     this._gateY = 0;
     this._gateZ = 0;
-    // Heading of the last recorded step on the raw bell track, for curvature-aware gating only.
+    // The raw bell track controls both the sampling gate and real reversals.
     this._dirX = 0;
     this._dirZ = 0;
     this._hasDir = false;
-    // Heading of the drawn line where it currently ends (radians), for the curved fill.
-    this._lineHeading = NaN;
+    this._solidStep = false;
+    this._chordWU = 0;
+    this._chordHeading = 0;
+    this._bendRate = 0;
+    this._exitLead = 0;
     // Length still to fly before the stroke opened by a yank burns at full heat.
     this._taperLeft = 0;
     // E5: the handoff's flow registration, latched on the frames a fact is actually recorded. The
@@ -757,7 +761,8 @@ export class ContrailTrail {
     this._capacitySkips = 0;
     this._seamPhase = 0;
     this._recorded = false;
-    this._dirX = 0; this._dirZ = 0; this._hasDir = false; this._lineHeading = NaN;
+    this._dirX = 0; this._dirZ = 0; this._hasDir = false; this._solidStep = false;
+    this._chordWU = 0;
     this._taperLeft = 0;
     this.material.uniforms.uLive.value = 0;
     this.material.uniforms.uHead.value = 0;
@@ -832,7 +837,7 @@ export class ContrailTrail {
       for (let c = 0; c < 3; c++) this._state[s + c] *= heat;
       this._dirtySamples = Math.max(this._dirtySamples, i + 1);
     }
-    this._lineHeading = NaN;
+    this._chordWU = 0;
     this._taperLeft = YANK_TAPER_WU;
     if (this._push(this._path[h], this._path[h + 1], this._path[h + 2], 0, 0, 0,
       this._segmentId + 1, this._path[h + 3])) this._segmentId++;
@@ -846,21 +851,44 @@ export class ContrailTrail {
     const drive0 = this._state[h], boost0 = this._state[h + 1], dash0 = this._state[h + 2];
     const dx = x - px, dz = z - pz;
     const chord = Math.hypot(dx, dz);
-    if (chord < 1e-4) return;
+    if (chord < 1e-4) { this._chordWU = 0; return; }
     const along = Math.atan2(dz, dx);
-    let turn = Number.isFinite(this._lineHeading) ? along - this._lineHeading : 0;
-    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    if (Math.abs(turn) > YANK_TURN) {
-      if (chord > YANK_MIN_STEP_WU) this._breakStroke();
-      turn = 0;
+    const previous = this._chordWU;
+    const delta = along - this._chordHeading;
+    const turn = delta > Math.PI ? delta - 2 * Math.PI : delta < -Math.PI ? delta + 2 * Math.PI : delta;
+    this._chordWU = chord;
+    this._chordHeading = along;
+    if (!previous || Math.abs(turn) > YANK_TURN) {
+      this._bendRate = NaN;
+      this._exitLead = 0;
+      return;
     }
-    const start = along - turn, end = along + turn * CURVE_FILL_CARRY;
-    this._lineHeading = end;
-    if (dt < CURVE_FILL_MIN_DT || Math.abs(turn) < CURVE_FILL_MIN_TURN) return;
+
+    // On a circle the angle between chords is split in proportion to their lengths.
+    // Only measured chords predict the next exit. A previous prediction can shape
+    // this entrance, but feeding it into the next prediction amplified jitter.
+    const bendRate = turn / (previous + chord);
+    const prior = Number.isFinite(this._bendRate) ? this._bendRate : 0.5 * bendRate;
+    // A sub-unit pose correction followed by a long step is a poor tangent
+    // estimate. Neither handle may throw it sideways farther than its source.
+    const ratio = previous / chord;
+    const limit = Math.min(CURVE_EXIT_LIMIT, ratio, Math.abs(bendRate) * chord);
+    const lead = Math.max(-limit, Math.min(limit, prior * chord));
+    const entryLimit = Math.min(CURVE_ENTRY_LIMIT, ratio);
+    const entry = Math.max(-entryLimit, Math.min(entryLimit, turn - this._exitLead));
+    this._bendRate = bendRate;
+    this._exitLead = 0;
+    const span = Math.max(dt * CURVE_FILL_RATE_HZ, chord / CURVE_FILL_SPACING_WU);
+    if (span < CURVE_FILL_MIN_DT * CURVE_FILL_RATE_HZ
+        || Math.max(Math.abs(entry), Math.abs(lead)) < CURVE_FILL_MIN_TURN) return;
+    // The last available slot always belongs to the real nozzle.
+    const steps = Math.min(CURVE_FILL_MAX + 1, Math.round(span), this.samples - this._live);
+    if (steps < 2) return;
+    this._exitLead = lead;
+    const start = along - entry, end = along + lead;
     const heat = yankHeat(YANK_TAPER_WU - this._taperLeft + chord);
     const m1x = Math.cos(start) * chord, m1z = Math.sin(start) * chord;
     const m2x = Math.cos(end) * chord, m2z = Math.sin(end) * chord;
-    const steps = Math.min(CURVE_FILL_MAX + 1, Math.round(dt * CURVE_FILL_RATE_HZ));
     for (let i = 1; i < steps; i++) {
       const t = i / steps, t2 = t * t, t3 = t2 * t;
       const h2 = t3 - 2 * t2 + t, h3 = 3 * t2 - 2 * t3, h4 = t3 - t2;
@@ -1109,6 +1137,7 @@ export class ContrailTrail {
       const dz = z - this._gateZ;
       const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const restart = !this._live || !wasEmitting || dist > DISCONTINUITY_WU;
+      const solidStep = dx * dx + dz * dz > YANK_MIN_STEP_WU * YANK_MIN_STEP_WU;
       let gate = MIN_STEP_WU;
       if (!restart && this._hasDir && dist > 1e-9) {
         const turn = 1 - Math.max(-1, Math.min(1,
@@ -1121,18 +1150,24 @@ export class ContrailTrail {
       if (restart || dist >= gate) {
         if (restart) {
           this._hasDir = false;
-          this._lineHeading = NaN;
+          this._chordWU = 0;
           this._taperLeft = 0;
         } else {
+          // Only two substantial, observed bell displacements can split a stroke.
+          // Neither a tiny correction on a held frame nor a helix offset is a bash.
+          if (solidStep && this._solidStep && this._dirX * dx + this._dirZ * dz < 0) {
+            this._breakStroke();
+          }
           this._fillCurve(d, rx, y, rz, drive, boost, dash);
           this._taperLeft = Math.max(0, this._taperLeft - dist);
         }
-        // A tight turn inside _fillCurve can already have started a fresh stroke.
+        // A real reversal has already opened its own stroke at the last bell position.
         const segment = restart && this._live ? this._segmentId + 1 : this._segmentId;
         const heat = yankHeat(YANK_TAPER_WU - this._taperLeft);
         if (this._push(rx, y, rz, drive * heat, boost * heat, dash * heat, segment)) {
           this._segmentId = segment;
           this._gateX = x; this._gateY = y; this._gateZ = z;
+          this._solidStep = !restart && solidStep;
           if (!restart && dist > 1e-9) {
             this._dirX = dx / dist;
             this._dirZ = dz / dist;

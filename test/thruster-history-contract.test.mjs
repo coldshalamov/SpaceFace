@@ -320,3 +320,90 @@ test('a yank on the Rope lifts the brush: two strokes that close at the corner, 
     trail.dispose();
   }
 });
+
+test('25° course corrections at pursuit speed never cut the wake or overshoot the bell', () => {
+  for (const fps of [15, 20, 30]) {
+    const trail = new ContrailTrail(THREE);
+    const bell = { x: 0, y: 0, z: 0 };
+    trail.update(0, bell, BURN);
+    for (let step = 0; step < 9; ++step) {
+      const heading = (step % 2 ? 25 : 0) * Math.PI / 180;
+      const dx = Math.cos(heading), dz = Math.sin(heading);
+      const before = trail.samplePositions();
+      bell.x += dx * 194 / fps;
+      bell.z += dz * 194 / fps;
+      trail.update(1 / fps, bell, BURN);
+      const line = trail.samplePositions();
+      const added = line.length - before.length;
+      assert.ok(added > (step ? 1 : 0), 'a long turning step gets intermediate stations');
+      assert.deepEqual(line.slice(added).map(place), before.map(place), 'a bend cannot move older stations');
+      assert.ok(close(line[0].x, bell.x) && close(line[0].z, bell.z), 'exact nozzle at every frame');
+      assert.ok(line.every(p => p.segment === 0 && p.drive === 1), 'no cold needles on small corrections');
+      for (let i = 0; i < added; ++i) {
+        const a = line[i], b = line[i + 1];
+        assert.ok((a.x - b.x) * dx + (a.z - b.z) * dz > 0, 'each station advances along the chord');
+        const slip = (a.x - bell.x) * dz - (a.z - bell.z) * dx;
+        assert.ok(Math.abs(slip) < 0.1 * 194 / fps, 'the interpolator cannot amplify the wobble');
+      }
+      trail.update(0, bell, BURN);
+      assert.deepEqual(trail.samplePositions(), line, 'a duplicate presentation is inert');
+    }
+    trail.dispose();
+  }
+});
+
+test('a stuttering turn follows the same arc through held poses, then settles on the new course', () => {
+  const trail = new ContrailTrail(THREE);
+  const bell = { x: 60, y: 0, z: 0, aftX: 0, aftY: 0, aftZ: -1 };
+  trail.update(0, bell, BURN);
+  let angle = 0;
+  for (const dt of [1 / 20, 1 / 30, 1 / 15, 0.1, 1 / 30, 0, 0, 1 / 15, 1 / 20]) {
+    angle += 194 * (dt || 1 / 20) / 60;
+    bell.x = Math.cos(angle) * 60;
+    bell.z = Math.sin(angle) * 60;
+    const count = trail.liveSampleCount();
+    trail.update(dt, bell, BURN);
+    if (!dt) {
+      const added = trail.samplePositions().slice(0, trail.liveSampleCount() - count);
+      assert.ok(added.length > 1 && added.every(p => p.age < 1e-6), 'a changed held pose fills without aging');
+    }
+  }
+  const spine = new Float32Array(24 * 4);
+  trail.writeSpine(spine, 0, 24, bell, 0, 32);
+  for (let i = 0; i < 24; ++i) {
+    assert.ok(Math.abs(Math.hypot(spine[4 * i], spine[4 * i + 2]) - 60) < 0.22,
+      'the hot jet follows the fitted bell around the same bend');
+  }
+  const endZ = bell.z;
+  for (let i = 0; i < 4; ++i) {
+    bell.x -= 9.7;
+    trail.update(1 / 20, bell, BURN);
+  }
+  for (const p of trail.samplePositions()) {
+    if (p.x <= bell.x + 19.4) assert.ok(close(p.z, endZ), 'no ringing after the helm steadies');
+  }
+  trail.dispose();
+});
+
+test('a tiny held correction cannot cause a false reversal or spend the last real sample slot', () => {
+  const trail = new ContrailTrail(THREE, { samples: 5 });
+  for (const [x, z, dt] of [[0, 0, 0], [10, 0, 0.05], [9.8, 0, 0], [19, 4, 0.05], [29, 5, 0.05]]) {
+    trail.update(dt, { x, y: 0, z }, BURN);
+  }
+  const line = trail.samplePositions();
+  assert.equal(line.length, 5);
+  assert.ok(line.every(p => p.segment === 0 && p.drive === 1));
+  assert.deepEqual([line[0].x, line[0].z], [29, 5]);
+  trail.dispose();
+});
+
+test('a small oblique repose does not become a large sideways kick on the next long step', () => {
+  const trail = new ContrailTrail(THREE);
+  for (const [x, z, dt] of [[0, 0, 0], [10, 0, 0.05], [20, 0, 0.05], [20.15, 0.2, 0], [30, 0, 0.05], [40, 0, 0.05]]) {
+    trail.update(dt, { x, y: 0, z }, BURN);
+  }
+  const line = trail.samplePositions();
+  assert.ok(line.some(p => close(p.x, 20.15) && close(p.z, 0.2)), 'the correction itself is real');
+  assert.ok(line.every(p => Math.abs(p.z) <= 0.25), 'no sideways throw wider than the correction');
+  trail.dispose();
+});
