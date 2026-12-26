@@ -41,3 +41,13 @@ test('the missing list is bounded so long plans stay loggable', () => {
   assert.equal(missing.length, 13); // 12 named + ellipsis marker
   assert.equal(missing[12], '…');
 });
+
+test('preload checks only inspect matching resources and accept a replacement after eviction', () => {
+  const records = [
+    { url: 'hulls/other.glb', get residency() { assert.fail('unrelated lookup'); } },
+    { url: 'hulls/ship.glb?v=1', residency: { state: 'evicted' } },
+    { url: 'parts\\hulls\\ship.glb#new', residency: { state: 'resident' } },
+  ];
+  const plan = { hull: ['hulls/ship.glb'] };
+  assert.deepEqual(missingAuthoredPreloadEntries(new Map([['hull', records]]), plan), []);
+});
