@@ -61,12 +61,7 @@ function variantIndexOf(index) {
     % COMMON_ROCK_VARIANTS.length;
 }
 
-function variantAt(index) {
-  return COMMON_ROCK_VARIANTS[variantIndexOf(index)];
-}
-
-export function strataField(x, y, z, variantIndex = 0) {
-  const variant = variantAt(variantIndex);
+function strataField(x, y, z, variant) {
   const along = dot(x, y, z, variant.tilt);
   const frequency = variant.strata;
   const layers = 0.55 * Math.sin(along * frequency * 2.1)
@@ -75,45 +70,29 @@ export function strataField(x, y, z, variantIndex = 0) {
   return clamp01Number(0.5 + 0.5 * layers * variant.strataAmp);
 }
 
-/** One coherent broken bedding plane, broad enough to survive the gameplay camera.
- *  Its gentle shear is shared by the mesh relief and substance fields; no UV seam or animation.
- */
-export function structuralFaultDistance(x, y, z, variantIndex = 0) {
-  const normalized = variantIndexOf(variantIndex);
-  const variant = COMMON_ROCK_VARIANTS[normalized];
-  const shear = Math.sin(x * 2.1 + z * 2.7 + normalized * 0.7) * 0.018
+// The silhouette and displacement share the same cleave, bevel and cross-joint.
+function faultProfile(x, y, z, index) {
+  const normalizedIndex = variantIndexOf(index);
+  const variant = COMMON_ROCK_VARIANTS[normalizedIndex];
+  const shear = Math.sin(x * 2.1 + z * 2.7 + normalizedIndex * 0.7) * 0.018
     + Math.sin(y * 3.4 - z * 1.3) * 0.010;
-  return dot(x, y, z, variant.jointA) + shear + FAULT_OFFSETS[normalized];
+  const faultDist = dot(x, y, z, variant.jointA) + shear + FAULT_OFFSETS[normalizedIndex];
+  const dist = Math.abs(faultDist);
+  // The layered ledge needs a tighter crevice to keep the ferrite shoulder distinct.
+  const fault = 1 - (normalizedIndex === 3 ? smoothstep(0.035, 0.18, dist) : smoothstep(0.04, 0.22, dist));
+  const lipDist = (dist - 0.22) / 0.15;
+  let jointBDist = Infinity, jointB = 0;
+  if (normalizedIndex === 4) {
+    const crossShear = Math.sin(z * 2.3 - x * 2.5 + 1.1) * 0.016
+      + Math.sin(y * 3.1 + x * 1.4) * 0.008;
+    jointBDist = dot(x, y, z, variant.jointB) + crossShear + CROSS_JOINT_OFFSET;
+    jointB = 1 - smoothstep(0.038, 0.21, Math.abs(jointBDist));
+  }
+  return { normalizedIndex, variant, faultDist, fault, faultLip: Math.exp(-lipDist * lipDist), jointBDist, jointB };
 }
 
-export function structuralFaultField(x, y, z, variantIndex = 0) {
-  const normalized = variantIndexOf(variantIndex);
-  const dist = Math.abs(structuralFaultDistance(x, y, z, normalized));
-  // Keep layered-ledge's cliff-step crevice tight inside the break so fracture AO stays crisp
-  // and does not blend into a muddy halo with the shoulder ferrite glint.
-  if (normalized === 3) return 1 - smoothstep(0.035, 0.18, dist);
-  // Transition spans ~0.44 in unit-sphere space (>2.2 edges on the 720-tri icosahedron) so
-  // diagonal breaks stay crisp and readable without single-triangle sawtooth aliasing.
-  return 1 - smoothstep(0.04, 0.22, dist);
-}
-
-function secondaryJointDistance(x, y, z, variantIndex = 0) {
-  const normalized = variantIndexOf(variantIndex);
-  if (normalized !== 4) return Infinity;
-  const variant = COMMON_ROCK_VARIANTS[normalized];
-  const shear = Math.sin(z * 2.3 - x * 2.5 + 1.1) * 0.016
-    + Math.sin(y * 3.1 + x * 1.4) * 0.008;
-  return dot(x, y, z, variant.jointB) + shear + CROSS_JOINT_OFFSET;
-}
-
-function secondaryJointField(x, y, z, variantIndex = 0) {
-  const dist = secondaryJointDistance(x, y, z, variantIndex);
-  if (!Number.isFinite(dist)) return 0;
-  return 1 - smoothstep(0.038, 0.21, Math.abs(dist));
-}
-
-export function fractureField(x, y, z, variantIndex = 0) {
-  const variant = variantAt(variantIndex);
+function sampleAt(x, y, z, { variant, faultDist, fault, faultLip, jointB }) {
+  const strata = strataField(x, y, z, variant);
   const nearestPlane = (axis, spacing, sharpness) => {
     const plane = dot(x, y, z, axis) / spacing;
     const distance = Math.abs(plane - Math.floor(plane + 0.5));
@@ -123,17 +102,7 @@ export function fractureField(x, y, z, variantIndex = 0) {
   const secondary = nearestPlane(variant.jointB, variant.spacing * 1.35, variant.sharp * 0.85);
   // Keep companion joints quiet and subordinate so flat cleaved rock faces stay clean.
   const smallJoints = smoothstep(0.68, 0.98, Math.max(primary * 0.65, secondary));
-  const crossJoint = secondaryJointField(x, y, z, variantIndex) * 0.88;
-  return Math.max(smallJoints * 0.35, structuralFaultField(x, y, z, variantIndex), crossJoint);
-}
-
-export function sampleGeology(x, y, z, variantIndex = 0) {
-  const variant = variantAt(variantIndex);
-  const strata = strataField(x, y, z, variantIndex);
-  const faultDist = structuralFaultDistance(x, y, z, variantIndex);
-  const fault = structuralFaultField(x, y, z, variantIndex);
-  const crossJoint = secondaryJointField(x, y, z, variantIndex);
-  const fracture = fractureField(x, y, z, variantIndex);
+  const fracture = Math.max(smallJoints * 0.35, fault, jointB * 0.88);
   const length = Math.hypot(x, y, z) || 1;
   const lowerSurface = clamp01Number(0.55 - (y / length) * 0.55);
   const regolith = clamp01Number(variant.regolith * (0.3 + lowerSurface * 0.7)
@@ -146,14 +115,10 @@ export function sampleGeology(x, y, z, variantIndex = 0) {
     * smoothstep(0.10, 0.55, alongMineral) * 0.96;
   const inclusionThreshold = 0.73 - variant.mineral * 1.15;
   const mineral = smoothstep(inclusionThreshold, inclusionThreshold + 0.18, faultInclusion);
-  // Wide Nyquist-safe bevel shoulder flanking the broad fault valley so grazing light rolls
-  // cleanly along the break instead of creating sharp vertex zippers.
-  const lipOffset = (Math.abs(faultDist) - 0.22) / 0.15;
-  const faultShoulderLip = Math.exp(-lipOffset * lipOffset);
   const height = Math.max(-0.38, Math.min(0.45,
     (strata - 0.5) * variant.strataAmp * 0.26
-      - fault * 0.052 - crossJoint * 0.024 - fracture * 0.018
-      + faultShoulderLip * 0.030
+      - fault * 0.052 - jointB * 0.024 - fracture * 0.018
+      + faultLip * 0.030
       + regolith * 0.022
       + mineral * 0.020));
   return { strata, fracture, regolith, mineral, height, variantName: variant.name };
@@ -162,9 +127,23 @@ export function sampleGeology(x, y, z, variantIndex = 0) {
 // Bottom of the raised ledge faces opposite the bedding plane. Negate the vector component by component.
 const ledgeUnderside = COMMON_ROCK_VARIANTS[3].tilt.map(n => -n);
 
+export function sampleGeology(x, y, z, variantIndex = 0) {
+  return sampleAt(x, y, z, faultProfile(x, y, z, variantIndex));
+}
+
 export function silhouetteRadius(x, y, z, variantIndex = 0) {
-  const normalizedIndex = variantIndexOf(variantIndex);
-  const variant = COMMON_ROCK_VARIANTS[normalizedIndex];
+  return radiusAt(x, y, z, faultProfile(x, y, z, variantIndex));
+}
+
+export function commonRockRelief(x, y, z, variantIndex) {
+  const profile = faultProfile(x, y, z, variantIndex);
+  return {
+    radius: radiusAt(x, y, z, profile),
+    displacement: sampleAt(x, y, z, profile).height * profile.variant.displace,
+  };
+}
+
+function radiusAt(x, y, z, { normalizedIndex, variant, faultDist, fault, faultLip, jointBDist, jointB }) {
   const planeRadius = (normal, distance) => {
     const alignment = Math.abs(dot(x, y, z, normal));
     return alignment > 1e-5 ? distance / alignment : Infinity;
@@ -173,11 +152,6 @@ export function silhouetteRadius(x, y, z, variantIndex = 0) {
     const alignment = dot(x, y, z, normal);
     return alignment > 1e-5 ? distance / alignment : Infinity;
   };
-  const faultDist = structuralFaultDistance(x, y, z, normalizedIndex);
-  const fault = structuralFaultField(x, y, z, normalizedIndex);
-  const lipDist = (Math.abs(faultDist) - 0.22) / 0.15;
-  const faultLip = Math.exp(-lipDist * lipDist);
-
   let shaped;
   let notch = 0;
   let slip = 0;
@@ -274,8 +248,6 @@ export function silhouetteRadius(x, y, z, variantIndex = 0) {
     shaped = smin(shaped, halfPlane([0.62, -0.58, -0.53], 0.76), 0.010);
     shaped = smin(shaped, halfPlane([-0.64, -0.62, 0.45], 0.78), 0.008);
     shaped = smin(shaped, halfPlane([-0.70, -0.50, -0.51], 0.80), 0.007);
-    const jointBDist = secondaryJointDistance(x, y, z, normalizedIndex);
-    const jointB = secondaryJointField(x, y, z, normalizedIndex);
     const slipA = (smoothstep(-0.20, 0.20, faultDist) - 0.5) * 0.19;
     const slipB = (smoothstep(-0.20, 0.20, jointBDist) - 0.5) * 0.17;
     slip = slipA + slipB;
@@ -406,9 +378,11 @@ function materialRoleWeights(sample) {
   };
 }
 
+const materialRoles = Object.keys(COMMON_ROCK_MATERIAL_ROLES);
+
 function blendRoleProperty(weights, property, channel = null) {
   let value = 0;
-  for (const role of Object.keys(COMMON_ROCK_MATERIAL_ROLES)) {
+  for (const role of materialRoles) {
     const response = COMMON_ROCK_MATERIAL_ROLES[role][property];
     value += weights[role] * (channel == null ? response : response[channel]);
   }
@@ -435,47 +409,6 @@ export function surfaceResponse(x, y, z, variantIndex = 0) {
 }
 
 export function displacementScalar(x, y, z, variantIndex = 0) {
-  return sampleGeology(x, y, z, variantIndex).height * variantAt(variantIndex).displace;
-}
-
-export function macroTone(x, y, z, variantIndex = 0) {
-  return surfaceResponse(x, y, z, variantIndex).baseColor;
-}
-
-export function geologyLatticeHash(variantIndex, samples = 16) {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < samples; i++) {
-    for (let j = 0; j < samples; j++) {
-      const u = (i + 0.5) / samples;
-      const v = (j + 0.5) / samples;
-      const theta = Math.PI * 2 * u * 1.6180339887;
-      const phi = Math.acos(2 * v - 1);
-      const sample = sampleGeology(
-        Math.sin(phi) * Math.cos(theta),
-        Math.cos(phi),
-        Math.sin(phi) * Math.sin(theta),
-        variantIndex,
-      );
-      for (const value of [
-        sample.strata,
-        sample.fracture,
-        sample.regolith,
-        sample.mineral,
-        sample.height,
-        silhouetteRadius(
-          Math.sin(phi) * Math.cos(theta),
-          Math.cos(phi),
-          Math.sin(phi) * Math.sin(theta),
-          variantIndex,
-        ),
-      ]) {
-        const quantized = (Math.floor(value * 1e6) | 0) >>> 0;
-        hash ^= quantized & 0xff; hash = Math.imul(hash, 0x01000193);
-        hash ^= (quantized >>> 8) & 0xff; hash = Math.imul(hash, 0x01000193);
-        hash ^= (quantized >>> 16) & 0xff; hash = Math.imul(hash, 0x01000193);
-        hash ^= (quantized >>> 24) & 0xff; hash = Math.imul(hash, 0x01000193);
-      }
-    }
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
+  const profile = faultProfile(x, y, z, variantIndex);
+  return sampleAt(x, y, z, profile).height * profile.variant.displace;
 }
