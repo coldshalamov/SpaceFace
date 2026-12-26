@@ -259,6 +259,7 @@ test('fitted package and bound motion stay off the stale service', t => {
 
 import { entityPresenceRadius } from '../src/world/activityClassification.js';
 import { visualBoundsCollectCount } from '../src/render/visualCullRadius.js';
+import { freezeHiddenSubtreeMatrices, unfreezeHiddenSubtreeMatrices } from '../src/render/staticChildMatrices.js';
 
 test('converted hull crossing the glass submits until its drawn sphere clears the edge', () => {
   const template = new THREE.Group();
@@ -303,4 +304,72 @@ test('package mount moves refit cheaply while interior moves unseal the package 
   hull.children[0].position.x = 70;
   assert.ok(radius() >= 94);
   assert.equal(visualBoundsCollectCount(), count + 1);
+});
+
+test('manual parent and leaf matrices refit immediately, including a switch back to live transforms', () => {
+  const root = new THREE.Group(), parent = new THREE.Group();
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 11).translate(1, 0, 2));
+  root.add(parent);
+  parent.add(leaf);
+  parent.matrixAutoUpdate = leaf.matrixAutoUpdate = false;
+  assert.ok(installVisualBounds(root, true));
+  const count = visualBoundsCollectCount();
+  const read = () => entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
+  const rest = read();
+  parent.matrix.makeRotationY(0.63).setPosition(33, 0, 12);
+  assert.ok(read() > rest + 20);
+  leaf.matrix.makeScale(-2, 1, 3).setPosition(17, 0, -4);
+  read();
+  const fitted = leaf.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(parent.matrix, leaf.matrix));
+  const { center, size } = root.userData.visualBounds;
+  assert.ok(fitted.getCenter(new THREE.Vector3()).distanceTo(new THREE.Vector3(...center)) < 1e-10);
+  assert.ok(fitted.getSize(new THREE.Vector3()).distanceTo(new THREE.Vector3(...size)) < 1e-10);
+  leaf.matrix = new THREE.Matrix4().makeTranslation(125, 0, 0);
+  assert.ok(read() > 120);
+  parent.matrixAutoUpdate = leaf.matrixAutoUpdate = true;
+  assert.equal(read(), rest);
+  assert.equal(visualBoundsCollectCount(), count);
+});
+
+test('cull freezing leaves packages sealed and the first live read sees simultaneous interior changes', () => {
+  const root = new THREE.Group();
+  const offsets = [-12, 90];
+  const leaves = offsets.map(() => {
+    const part = new THREE.Group(), leaf = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 6));
+    part.add(leaf);
+    part.userData.packageBounds = { center: [0, 0, 0], size: [8, 2, 6] };
+    root.add(part);
+    return leaf;
+  });
+  assert.ok(installVisualBounds(root));
+  const count = visualBoundsCollectCount();
+  const read = () => entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
+  freezeHiddenSubtreeMatrices(root);
+  assert.equal(read(), 5);
+  unfreezeHiddenSubtreeMatrices(root);
+  assert.equal(read(), 5);
+  assert.equal(visualBoundsCollectCount(), count);
+  leaves.forEach((leaf, i) => { leaf.position.x = offsets[i]; });
+  assert.ok(read() >= 94);
+  assert.equal(visualBoundsCollectCount(), count + 1);
+});
+
+test('empty socket grafts and motion pivots declared in a later branch both change the current fit', () => {
+  const root = new THREE.Group(), socket = new THREE.Group(), pivot = new THREE.Group(), arm = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(4, 2, 6));
+  arm.add(pivot);
+  body.userData.authoredMotionPadSpec = [{ nodes: [pivot], chordFactor: 1, tMax: 0 }];
+  root.add(socket, arm, body);
+  assert.ok(installVisualBounds(root, true));
+  const read = () => entityVisualCullRadius({ type: 'ship', radius: 1 }, root);
+  const rest = read();
+  socket.position.x = 80;
+  assert.equal(read(), rest);
+  arm.position.x = 25;
+  assert.ok(read() > rest + 20);
+  arm.position.x = 0;
+  socket.add(body);
+  assert.ok(read() >= 82);
+  root.add(body);
+  assert.equal(read(), rest);
 });

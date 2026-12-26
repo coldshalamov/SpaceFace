@@ -43,40 +43,75 @@ function watch(node) {
   node.addEventListener('childremoved', changed);
 }
 
-// Where every part stood when the hull was last measured. A consult compares the parts with this list, so moving
-// a part stays an ordinary write: setters on each node made posing a ship cost two to three times as much.
-const POSE_NUMBERS = 10;
+// Three's position, scale and quaternion are stable objects. Read them from
+// uniformly shaped rows rather than looking them up on many kinds of mesh,
+// wrapper and socket at every visibility and pointer consult. No pose setters.
+const POSE_NUMBERS = 12;
 
-function partsMoved(state) {
-  const { nodes, sealed, poses, partStart } = state;
-  let moved = false;
-  for (let i = 0, at = 0; i < nodes.length; i++, at += POSE_NUMBERS) {
-    const node = nodes[i], s = node.scale;
-    let same = poses[at] === s.x && poses[at + 1] === s.y && poses[at + 2] === s.z;
-    // Bounds are kept about the root, so its own rigid pose does not touch them.
-    if (i > 0) {
-      const p = node.position, q = node.quaternion;
-      same = same && poses[at + 3] === p.x && poses[at + 4] === p.y && poses[at + 5] === p.z
-        && poses[at + 6] === q._x && poses[at + 7] === q._y && poses[at + 8] === q._z && poses[at + 9] === q._w;
-    }
-    if (same) continue;
-    moved = true;
-    // Motion inside a sealed box requires the individual leaves.
-    if (sealed[i]) {
-      invalidateVisualBounds(node.parent);
-      return true;
-    }
-    writePose(node, poses, at);
-    // A parent moving leaves every child's parent-space box intact.
-    for (let j = partStart[i]; j < partStart[i + 1]; j++) fitPart(state, j);
-  }
-  return moved;
+function poseSource(node, first = 0, end = 0, sealed = false) {
+  return { node, s: node.scale, p: node.position, q: node.quaternion, first, end, sealed, manual: false };
 }
 
-function writePose({ scale: s, position: p, quaternion: q }, poses, at) {
-  poses[at] = s.x; poses[at + 1] = s.y; poses[at + 2] = s.z;
-  poses[at + 3] = p.x; poses[at + 4] = p.y; poses[at + 5] = p.z;
-  poses[at + 6] = q._x; poses[at + 7] = q._y; poses[at + 8] = q._z; poses[at + 9] = q._w;
+function sameComponents({ s, p, q }, a, k) {
+  return a[k] === s.x && a[k + 1] === s.y && a[k + 2] === s.z
+    && a[k + 3] === p.x && a[k + 4] === p.y && a[k + 5] === p.z
+    && a[k + 6] === q._x && a[k + 7] === q._y && a[k + 8] === q._z && a[k + 9] === q._w;
+}
+
+function sameMatrix(a, k, m) {
+  return a[k] === m[0] && a[k + 1] === m[1] && a[k + 2] === m[2]
+    && a[k + 3] === m[4] && a[k + 4] === m[5] && a[k + 5] === m[6]
+    && a[k + 6] === m[8] && a[k + 7] === m[9] && a[k + 8] === m[10]
+    && a[k + 9] === m[12] && a[k + 10] === m[13] && a[k + 11] === m[14];
+}
+
+function writePose(row, a, k) {
+  row.manual = !row.node.matrixAutoUpdate;
+  if (row.manual) {
+    const m = row.node.matrix.elements;
+    a[k] = m[0]; a[k + 1] = m[1]; a[k + 2] = m[2];
+    a[k + 3] = m[4]; a[k + 4] = m[5]; a[k + 5] = m[6];
+    a[k + 6] = m[8]; a[k + 7] = m[9]; a[k + 8] = m[10];
+    a[k + 9] = m[12]; a[k + 10] = m[13]; a[k + 11] = m[14];
+  } else {
+    const { s, p, q } = row;
+    a[k] = s.x; a[k + 1] = s.y; a[k + 2] = s.z;
+    a[k + 3] = p.x; a[k + 4] = p.y; a[k + 5] = p.z;
+    a[k + 6] = q._x; a[k + 7] = q._y; a[k + 8] = q._z; a[k + 9] = q._w;
+  }
+}
+
+function partsMoved(state) {
+  const { rows, poses, root } = state;
+  // Bounds are kept about the root. Its rigid world pose never touches them.
+  const s = root.scale;
+  let moved = poses[0] !== s.x || poses[1] !== s.y || poses[2] !== s.z;
+  if (moved) { poses[0] = s.x; poses[1] = s.y; poses[2] = s.z; }
+  for (let i = 0, at = 3; i < rows.length; i++, at += POSE_NUMBERS) {
+    const row = rows[i];
+    if (row.manual === !row.node.matrixAutoUpdate) {
+      if (row.manual ? sameMatrix(poses, at, row.node.matrix.elements) : sameComponents(row, poses, at)) continue;
+    } else {
+      // Hiding and restoring a subtree can change the source of a pose.
+      // Switching sources alone must not unseal a stationary package.
+      const local = _step.compose(row.p, row.q, row.s);
+      const same = row.manual ? sameMatrix(poses, at, local.elements)
+        : sameComponents(row, poses, at) && local.equals(row.node.matrix);
+      if (same) { writePose(row, poses, at); continue; }
+    }
+    moved = true;
+    // Unseal every moved package before collecting. A sibling can change
+    // on the same update and would otherwise be stamped at the new pose
+    // while retaining its old package box.
+    if (row.sealed) {
+      invalidateVisualBounds(row.node.parent);
+      continue;
+    }
+    writePose(row, poses, at);
+    // A parent moving leaves every child's parent-space box intact.
+    for (let j = row.first; j < row.end; j++) fitPart(state, j);
+  }
+  return moved;
 }
 
 const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4();
@@ -116,13 +151,13 @@ function envelopePad(root, box, specs) {
 
 function collectEnvelope(root, tier, procedural, incoming = null) {
   collectCount++;
-  const parts = [], partStart = [0];
+  const parts = [], rows = [];
   const specs = new Set();
-  const live = [], nodes = [], sealed = [];
+  const live = [], nodes = [], empty = [];
   let found = false, missing = false;
   function visit(node, covered, level) {
+    const first = parts.length, sealed = covered;
     nodes.push(node);
-    sealed.push(covered);
     const data = node.userData;
     if (data.authoredMotionPadSpec) specs.add(data.authoredMotionPadSpec);
     if (data.authoredLod) {
@@ -152,8 +187,16 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
         parts.push(makePart(node, source.boundingBox));
       }
     }
-    partStart.push(parts.length);
-    for (const child of node.children) visit(child, covered, level);
+    const end = parts.length;
+    // Empty sockets and lights still need their graft listeners. Only
+    // geometry and the paths to it normally affect the fitted envelope.
+    let needed = !!node.geometry || first !== end;
+    for (const child of node.children) if (visit(child, covered, level)) needed = true;
+    if (node !== root && !incoming) {
+      if (needed) rows.push(poseSource(node, first, end, sealed));
+      else empty.push(node);
+    }
+    return needed;
   }
   visit(incoming || root, false, tier);
   if (missing || (!procedural && !found)) return null;
@@ -161,10 +204,22 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   // replacement. Keep its root subscribed even if a consult lands in the gap.
   if (!parts.length && !live.length && !procedural) return null;
   for (const node of nodes) watch(node);
-  const poses = new Float64Array(nodes.length * POSE_NUMBERS);
-  for (let i = 0; i < nodes.length; i++) writePose(nodes[i], poses, i * POSE_NUMBERS);
+  // A motion spec may refer to a bare pivot in a different branch. Include
+  // its path even when the spec occurs later in traversal order.
+  if (specs.size && empty.length) {
+    const pending = new Set(empty);
+    for (const spec of specs) for (const entry of spec) for (let node of entry.nodes || []) {
+      while (pending.delete(node)) {
+        rows.push(poseSource(node));
+        node = node.parent;
+      }
+    }
+  }
+  const poses = new Float64Array(3 + rows.length * POSE_NUMBERS);
+  root.scale.toArray(poses);
+  for (let i = 0; i < rows.length; i++) writePose(rows[i], poses, 3 + i * POSE_NUMBERS);
   const axes = new Float64Array(parts.length * 12);
-  const state = { root, parts, partStart, axes, specs, nodes, sealed, poses, live, procedural, tier, dirty: false };
+  const state = { root, parts, axes, specs, rows, poses, live, procedural, tier, dirty: false };
   // The incoming model may still belong to a preview scene. Stop at its
   // current parent so preview transforms never enter the destination fit.
   refitEnvelope(state, true, incoming ? incoming.parent : root);
@@ -217,8 +272,7 @@ function refitEnvelope(state, first = false, stop = state.root) {
     const part = parts[i];
     const owner = part.node === root ? root : part.node.parent;
     if (owner !== parent || !m) m = fittedMatrix(root, parent = owner, stop).elements;
-    // A matrix-authored leaf can move independently of its TRS fields.
-    if (first || (!part.node.matrixAutoUpdate && part.node !== root)) fitPart(state, i);
+    if (first) fitPart(state, i);
     const x = a[k + 9], y = a[k + 10], z = a[k + 11];
     const cx = m[0] * x + m[4] * y + m[8] * z + m[12], hx = halfExtent(a, k, m[0], m[4], m[8]);
     const cy = m[1] * x + m[5] * y + m[9] * z + m[13], hy = halfExtent(a, k, m[1], m[5], m[9]);
@@ -285,16 +339,17 @@ export function installVisualBounds(root, procedural = false, tier = root.userDa
   return true;
 }
 
-function currentEnvelope(root) {
+function currentEnvelope(root, handingOff = handoffs.has(root)) {
   const state = installed.get(root);
-  if (!state || handoffs.has(root)) return state;
+  if (!state || handingOff) return state;
   const tier = root.userData.wholeShipLodActiveLevel || state.tier;
   const moved = !state.dirty && partsMoved(state);
   if (state.dirty || root.userData.wholeShipLodActiveLevel !== state.familyLevel
       || root.userData.convertedBounds !== state.mark) {
     installVisualBounds(root, state.procedural, tier);
+    return installed.get(root);
   } else if (moved) refitEnvelope(state);
-  return installed.get(root);
+  return state;
 }
 
 const _drawnCullBox = new THREE.Box3();
@@ -583,9 +638,10 @@ export function primeDrawnCullStamps(mesh) {
 
 /** Use authored XZ bounds for view culling without changing gameplay/collision radius. */
 export function entityVisualCullRadius(entity, mesh = null) {
-  const presence = Math.max(entityPresenceRadius(entity), handoffs.get(mesh) || 0);
+  const handoff = handoffs.get(mesh);
+  const presence = Math.max(entityPresenceRadius(entity), handoff || 0);
   const data = mesh && mesh.userData;
-  const state = currentEnvelope(mesh);
+  const state = currentEnvelope(mesh, handoff !== undefined);
   if (state) return Math.max(presence, liveRadius(mesh, state));
   const pad = motionTravelPadFor(mesh);
   const hull = data && data.hull;
