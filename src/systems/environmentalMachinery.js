@@ -26,7 +26,6 @@ import {
   CINDER_SLUICE_FIELD,
   CINDER_SLUICE_SECTOR_ID,
   CINDER_SLUICE_SITE_ID,
-  KILL_MACHINES,
   RIFT_FISSURE_CRACKER,
   STARTER_FIELD_MACHINE,
   ALL_KILL_MACHINES,
@@ -344,11 +343,8 @@ export const environmentalMachinery = {
     this._metronomePlayerInside = false;
     this._metronomeDirOut = { x: 1, z: 0 };
     this._metronomePatch = { dir: { x: 1, z: 0 } };
-    // Perf: true once every machine region has been torn down and nothing is live. The per-tick
-    // update() on a route with no environmental machinery (the default) otherwise re-ran the
-    // whole _clear family at 60 Hz — dozens of field-system lookups and map ops that were all
-    // no-ops. _clear sets it; any active branch clears it.
-    this._clearSettled = false;
+    this._machineSector = undefined; // first update reconciles any existing fields
+    this._fieldSource = null;
     if (this.bus && typeof this.bus.on === 'function') {
       const clear = (why) => this._clear(why);
       this._unsubs = [
@@ -509,67 +505,59 @@ export const environmentalMachinery = {
   },
 
   update(_dt, state) {
-    // (No native bind: the yard is this environmental-machinery row, see header.)
-    // Tethys Switchyard (fh2-u-switchyard): the yard runs on the saved clock in
-    // Tethys whether the field families below are live, and retires its bodies
-    // the tick the pilot is anywhere else. Sector-gated, so other sectors pay
-    // one id check.
-    if (state && state.mode === 'flight' && state.world && state.world.currentSectorId === TETHYS_SWITCHYARD_SECTOR_ID) {
-      this._updateSwitchyard(_dt, state);
-    } else {
-      this._retireSwitchyardBodies();
-    }
-    // PQ-133.11 — live Adventure arena laws. Adventure-only and radius-gated; the 47-A route
-    // never enters an activation circle, so the replay is bit-identical by construction
-    // (proven by check:sim, not by assumption).
+    // The yard and mill own physical bodies even without an active field.
+    if (state?.mode === 'flight' && state.world?.currentSectorId === TETHYS_SWITCHYARD_SECTOR_ID) this._updateSwitchyard(_dt, state);
+    else this._retireSwitchyardBodies();
     updateAdventureArenaSites(state, this.bus, _dt, this._weatherHelpers);
     updateStageKillers(state, this.bus, _dt, this._weatherHelpers);
     this._industryDt = Number.isFinite(_dt) ? _dt : 0;
-    const sectorId = state && state.world && state.world.currentSectorId;
-    const inFlight = !!(state && state.mode === 'flight');
-    const inOrchard = !!(inFlight && sectorId === ANVIL_ORCHARD.sectorId);
-    const inCeres = !!(inFlight && sectorId === CINDER_SLUICE_SECTOR_ID);
-    const inPallas = !!(inFlight && sectorId === PALLAS_REEF_SECTOR_ID);
-    const inWeather = !!(inFlight && WEATHER_SECTOR_IDS.has(sectorId));
-    const sectorMachines = inFlight ? killMachinesForSector(sectorId) : EMPTY_LIST;
+    const sectorId = state?.mode === 'flight' ? state.world?.currentSectorId : null;
+    const inOrchard = sectorId === ANVIL_ORCHARD.sectorId;
+    const inCeres = sectorId === CINDER_SLUICE_SECTOR_ID;
+    const inPallas = sectorId === PALLAS_REEF_SECTOR_ID;
+    const inWeather = WEATHER_SECTOR_IDS.has(sectorId);
+    const sectorMachines = killMachinesForSector(sectorId);
     const inKill = sectorMachines.length > 0;
     if (sectorId !== RIFT_FISSURE_CRACKER.sectorId) this._fissureVisit = null;
-    const inMetronome = !!(inFlight && sectorId === METRONOME_SECTOR_ID);
-    // The Mill (SIM-THE-MILL): Ceres-gated like the switchyard, before the
-    // route early-return below so its bodies retire the tick the pilot leaves.
-    if (inFlight && sectorId === THE_MILL_SECTOR_ID && millPilotNear(state)) this._updateMill(_dt, state);
+    const inMetronome = sectorId === METRONOME_SECTOR_ID;
+    if (sectorId === THE_MILL_SECTOR_ID && millPilotNear(state)) this._updateMill(_dt, state);
     else this._retireMillBodies();
     if (!(inCeres || inPallas || inWeather || inKill || inMetronome || inOrchard)) {
-      if (this._clearSettled !== true) {
-        this._clear(!(inCeres || inPallas || inWeather || inKill || inMetronome || inOrchard) ? 'inactive_route' : 'fields_disabled');
-      }
+      if (this._machineSector !== null) this._clear('inactive_route');
       return;
     }
-    this._clearSettled = false;
+
+    // Only a change of sector or field owner can bring back another region's
+    // equipment. Keep every active phase, contact and force on its normal tick.
+    const fields = this._fieldsSystem();
+    const source = fields?._kernel ?? fields;
+    const entering = this._machineSector !== sectorId || this._fieldSource !== source;
+    this._machineSector = sectorId;
+    this._fieldSource = source;
 
     if (inOrchard) this._updateOrchard(state);
-    else this._clearOrchard('wrong_sector');
+    else if (entering) this._clearOrchard();
 
     if (inCeres) {
       this._updateCinder(state);
       this._updateAperture(state);
-    } else {
+    } else if (entering) {
       this._clearCinder('wrong_sector');
       this._clearAperture('wrong_sector');
     }
-    if (inKill) this._updateKillMachines(state, sectorMachines);
-    else this._clearKillMachines('wrong_sector');
+    if (inKill) this._updateKillMachines(state, sectorMachines, entering);
+    else if (entering) this._clearKillMachines('wrong_sector');
 
     if (inPallas) this._updateReef(state);
-    else this._clearReef('wrong_sector');
+    else if (entering) this._clearReef('wrong_sector');
 
     if (inWeather) this._updateWeather(state);
-    else this._clearWeather('wrong_sector');
-    if (inFlight && sectorId === VESTA_ORE_WINNOW.sectorId) this._updateWinnow(state);
-    else this._clearWinnow();
+    else if (entering) this._clearWeather('wrong_sector');
+    if (sectorId === VESTA_ORE_WINNOW.sectorId) this._updateWinnow(state);
+    else if (entering) this._clearWinnow();
 
     if (inMetronome) this._updateMetronome(_dt, state);
-    else this._clearMetronome('wrong_sector');
+    else if (entering) this._clearMetronome('wrong_sector');
   },
 
   // The Metronome beam: one rotating denial cone. The sweep is pure simTime math —
@@ -971,7 +959,7 @@ export const environmentalMachinery = {
     return this.shutdownKillMachine(machine.id, 'machine_destroyed');
   },
 
-  _updateKillMachines(state, machines) {
+  _updateKillMachines(state, machines, entering) {
     const rule = SECTOR_PHYSICAL_LAW_BY_ID[state.world?.currentSectorId];
     if (rule && this._announcedSectorLaw !== rule.id) {
       this._announcedSectorLaw = rule.id;
@@ -981,9 +969,8 @@ export const environmentalMachinery = {
     const player = state && state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId)
       : null;
-    const live = machines || KILL_MACHINES;
-    this._retireKillMachinesOutside(live);
-    for (const machine of live) {
+    if (entering) this._retireKillMachinesOutside(machines);
+    for (const machine of machines) {
       const phase = this._killMachinePhase(machine, state, this._killPhaseOut);
       if (phase.fieldActive) this._upsertKillMachineFields(machine, phase);
       else this._removeKillMachineFields(machine);
@@ -1021,10 +1008,8 @@ export const environmentalMachinery = {
   },
 
   _retireKillMachinesOutside(live) {
-    const keep = new Set();
-    for (const machine of live) keep.add(machine.id);
     for (const machine of ALL_KILL_MACHINES) {
-      if (keep.has(machine.id)) continue;
+      if (live.includes(machine)) continue;
       this._removeKillMachineFields(machine);
       if (this._killPlayerInside.has(machine.id)) {
         this._emitHazardBoundary(false, machine.hazardType, machine.id, machine.id, 'wrong_sector',
@@ -2176,7 +2161,7 @@ export const environmentalMachinery = {
     this._orchardFieldRegistered = false;
   },
 
-  _clearOrchard(_why) {
+  _clearOrchard() {
     this._removeOrchardField();
     this._orchardLastPhase = null;
   },
@@ -3291,8 +3276,7 @@ export const environmentalMachinery = {
   _clear(why) {
     this._announcedSectorLaw = null;
     if(['new_game','destroy','save_restoring','save_loaded','sector_exit'].includes(why))this._orchardEpoch=(this._orchardEpoch||0)+1;
-    this._removeOrchardField();
-    this._orchardLastPhase = null;
+    this._clearOrchard();
     this._clearWinnow();
     this._clearCinder(why);
     this._clearKillMachines(why);
@@ -3307,7 +3291,8 @@ export const environmentalMachinery = {
       this._industrySiteResult = null;
       if (this._killCollateral) this._killCollateral.clear();
     }
-    this._clearSettled = true;
+    this._machineSector = null;
+    this._fieldSource = null;
   },
 };
 

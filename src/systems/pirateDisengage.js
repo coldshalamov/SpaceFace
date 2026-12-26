@@ -125,8 +125,8 @@ export const pirateDisengage = {
     this.state = state;
     const own = ensureState(state);
     const now = state.simTime || 0;
-    const patrols = lawfulPatrols(state);
-    const squads = combatantSquads(state);
+    const patrols = [];
+    const squads = combatantSquads(state, patrols);
     // The yield window is producer-owned: the deck display-expires a stale card,
     // but this system's own deterministic resolution stays authoritative. An open
     // offer resolves on neglect (neglect reads as "let them go"), and a crew that
@@ -516,29 +516,18 @@ function ensureState(state) {
   return state.pirateDisengage;
 }
 
-function lawfulPatrols(state) {
-  const out = [];
-  const list = indexedShipLikeScan(state);
-  for (const entity of list) {
-    if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')) continue;
-    const ai = entity.data && entity.data.ai || {};
-    const context = String(ai.spawnContext || ai.context || '').toLowerCase();
-    const archetype = String(ai.archetype || ai.role || '').toLowerCase();
-    if (ai.lawful === true && (context.includes('patrol') || archetype.includes('patrol') || ai.doctrine === 'official')) {
-      out.push(entity);
-    }
-  }
-  return out;
-}
-
-function combatantSquads(state) {
+function combatantSquads(state, patrols) {
   const out = new Map();
-  const list = indexedShipLikeScan(state);
-  for (const entity of list) {
-    if (!isActiveCombatant(entity, state)) continue;
-    const ai = entity.data && entity.data.ai || {};
-    if (ai.pirateDisengaged === true) continue;
-    const squadId = String(ai.squadId || ai.encounterId || `entity:${entity.id}`);
+  for (const entity of indexedShipLikeScan(state)) {
+    const ai = entity?.data?.ai;
+    if (ai?.lawful === true) {
+      if (entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')) continue;
+      if (ai.doctrine === 'official' || String(ai.spawnContext || ai.context || '').toLowerCase().includes('patrol')
+        || String(ai.archetype || ai.role || '').toLowerCase().includes('patrol')) patrols.push(entity);
+      continue;
+    }
+    if (ai?.pirateDisengaged === true || !isActiveCombatant(entity, state)) continue;
+    const squadId = String(ai?.squadId || ai?.encounterId || `entity:${entity.id}`);
     if (!out.has(squadId)) out.set(squadId, []);
     out.get(squadId).push(entity);
   }
