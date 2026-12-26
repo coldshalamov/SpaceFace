@@ -5,8 +5,8 @@ import { shipStatSheet } from './ship/shipStats.js';
 
 const ROLE = Object.freeze({
   starter_hitch: 'Lives on the line',
-  starter_pelican: 'Anchors the swing',
-  starter_wasp: 'Throws what it catches',
+  starter_mule: 'Drives through the pack',
+  starter_wasp: 'Burns past and fires back',
 });
 
 export function starterAirCard(starter) {

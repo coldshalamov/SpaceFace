@@ -49,12 +49,19 @@ test('SHIP-TRIAD-1 the starter trio owns light/balanced/juggernaut mass and spee
 
   closeRatio(light.mass / balanced.mass, 0.6, 'light hull mass against balanced');
   closeRatio(juggernaut.mass / light.mass, 3.0, 'juggernaut hull mass against light');
+  assert.ok(light.collisionRadius < balanced.collisionRadius);
+  assert.ok(juggernaut.collisionRadius >= 1.8 * light.collisionRadius,
+    'the ram truck occupies almost twice the lane width of a light fighter');
 
   const balancedProfile = profile(IDS.balanced);
   const lightProfile = profile(IDS.light);
   const juggernautProfile = profile(IDS.juggernaut);
   closeRatio(lightProfile.combatSpeed / balancedProfile.combatSpeed, 1.25, 'light top speed against balanced', 0.05);
-  closeRatio(juggernautProfile.combatSpeed / balancedProfile.combatSpeed, 0.8, 'juggernaut top speed against balanced', 0.05);
+  assert.ok(juggernautProfile.combatSpeed > balancedProfile.combatSpeed
+    && juggernautProfile.combatSpeed < lightProfile.combatSpeed,
+    'on a long straight the Mule catches a scout but the Shiv can still outrun it');
+  assert.ok(juggernautProfile.combatSpeed > juggernaut.signature.blade.runUpSpeed);
+  assert.ok(juggernautProfile.mainAccel < 0.5 * lightProfile.mainAccel);
   assert.ok(lightProfile.mainAccel > balancedProfile.mainAccel,
     `light accel ${lightProfile.mainAccel} must beat balanced ${balancedProfile.mainAccel}`);
   assert.ok(juggernautProfile.mainAccel < balancedProfile.mainAccel,

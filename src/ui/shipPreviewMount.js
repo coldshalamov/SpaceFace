@@ -16,8 +16,7 @@ import { releaseStaticBatchGeometryForObject } from '../render/staticBatchGeomet
 import { SHIP_BY_ID } from '../data/ships.js';
 import { normalizeShipAppearance, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { modelTruthMountFractions } from '../data/modelTruth.js';
-import { WEAPONS, WEAPON_BY_ID as WPN_BY_ID } from '../data/weapons.js';
-import { MODULES, MODULE_BY_ID as MOD_BY_ID } from '../data/modules.js';
+import { buildWeaponList, fittingsFromDefaultModules, fittingsFromWeapons } from '../systems/shipSpec.js';
 import { loadAuthoredPart } from '../render/assetLoader.js';
 import { compileScenePipelinesSafely } from '../render/compilePipelinesSafely.js';
 import { retireWhenProgramsReady } from './previewContextRetire.js';
@@ -361,58 +360,15 @@ function buildFastPreviewMesh(defId) {
   return root;
 }
 
-/**
- * Build a ship entity the visual factory can consume.
- * When `loadout.fittings` is provided (outfitting / player's active hull), use that exact
- * loadout so the pad shows the same ship you fly. Otherwise fill stock demo modules so
- * catalog hull previews still show weapons/engines.
- */
+/** A bare slot in a pilot's fit stays empty. Only a stock catalog view may issue the factory guns. */
 function makeEntity(defId, seedId, loadout = null) {
   const def = SHIP_BY_ID.get(defId);
   if (!def) return null;
-
-  let fittings;
-  let weapons;
-
-  if (loadout && Array.isArray(loadout.fittings)) {
-    // Player/outfitting path: fittings[] is parallel to buildSlotList (weapon, shield, …).
-    // visualFactory reads that array directly for barrels, engines, shield ring, mining drill.
-    fittings = loadout.fittings.slice();
-    weapons = Array.isArray(loadout.weapons) ? loadout.weapons.slice() : [];
-  } else {
-    // Stock catalog demo loadout — parallel to visualFactory slot order:
-    // weapon → shield → engine → cargo → mining → utility → thruster (SLOT_TYPES order).
-    fittings = [];
-    weapons = [];
-    const slots = def.slots || {};
-    const order = ['weapon', 'shield', 'engine', 'cargo', 'mining', 'utility', 'thruster'];
-    let slotIndex = 0;
-    for (const type of order) {
-      const arr = slots[type] || [];
-      for (let i = 0; i < arr.length; i++) {
-        const entry = arr[i];
-        const size = (typeof entry === 'object' && entry.size) || (typeof entry === 'string' ? entry : 'S');
-        let pick = null;
-        if (type === 'weapon') {
-          pick = WEAPONS.find((x) => x.size === size) || WEAPONS[0] || null;
-          if (pick) {
-            weapons.push({
-              slotIndex,
-              defId: pick.id,
-              facing: (entry && entry.facing) || 'front',
-              tracking: pick.tracking || 'fixed',
-            });
-          }
-        } else {
-          pick = MODULES.find((m) => m.slotType === type && (!m.size || m.size === size))
-            || MODULES.find((m) => m.slotType === type)
-            || null;
-        }
-        fittings.push(pick ? pick.id : null);
-        slotIndex++;
-      }
-    }
-  }
+  const supplied = Array.isArray(loadout?.weapons) ? loadout.weapons : null;
+  const fittings = Array.isArray(loadout?.fittings) ? loadout.fittings.slice()
+    : supplied ? fittingsFromWeapons(def, supplied)
+      : fittingsFromDefaultModules(defId, def.stockGuns);
+  const weapons = supplied?.slice() || buildWeaponList(def, fittings, true, null, false);
 
   return {
     id: seedId, type: 'ship', team: 0, factionId: 'faction_free',
@@ -421,7 +377,7 @@ function makeEntity(defId, seedId, loadout = null) {
     pos: { x: 0, z: 0 }, rot: Math.PI * 0.15, prevPos: { x: 0, z: 0 }, prevRot: 0, bank: 0,
     radius: def.collisionRadius || 14,
     data: {
-      defId, fittings, weapons, miningBeam: null,
+      defId, fittings, weapons, miningBeam: null, showFittedGuns: true,
       // Paint rack: only set when the caller passed an appearance — stock catalog previews keep
       // the exact entity record they always had (no default finish/wear injected).
       ...(loadout && loadout.appearance
@@ -433,13 +389,16 @@ function makeEntity(defId, seedId, loadout = null) {
 
 function meshCacheKey(defId, loadout) {
   if (!defId) return null;
-  if (!loadout || !Array.isArray(loadout.fittings)) return defId;
+  if (!loadout) return defId;
   // A repainted hull is a different body on the stage: the appearance signature joins the key so a
   // paint-rack selection rebuilds instead of reusing the cached factory-coat mesh.
   const appearanceKey = loadout.appearance
     ? '~' + shipAppearanceSignature(loadout.appearance, defId)
     : '';
-  return defId + '::' + loadout.fittings.map((id) => (id == null ? '-' : String(id))).join('|') + appearanceKey;
+  const fittings = Array.isArray(loadout.fittings) ? loadout.fittings
+    : Array.isArray(loadout.weapons) ? fittingsFromWeapons(SHIP_BY_ID.get(defId), loadout.weapons) : null;
+  const slots = fittings ? '::' + fittings.map(id => id ?? '-').join('|') : '';
+  return defId + slots + appearanceKey;
 }
 
 /** Refill shared payloads and return the CPU lease to release after the preview draws. */

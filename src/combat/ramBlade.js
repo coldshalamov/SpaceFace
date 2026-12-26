@@ -1,4 +1,4 @@
-// The ram blade: a hull whose signature carries `blade` (the Mule, src/data/ships.js) arms it on a dash, and
+// A ram hull arms its blade on a dash or a straight run at speed.
 // Swarm's Plating 3 hangs one on any hull for as long as boost is held.
 // While it is armed, a body the blade meets leaves as the pilot's thrown body. Which inch of the
 // blade met it decides the lane: the centre sends it straight ahead, a cheek peels it outward.
@@ -18,37 +18,54 @@ const bladeOf = (body) => body?.data?.derived?.signature?.blade || null;
 const plated = (state) => swarmRunRank(state.run, SWARM_RANK_PLATING_ID) >= SWARM_PLATING_BLADE_RANK;
 const massOf = (body) => num(body.physicsBody?.mass) || num(body.mass) || 1;
 
-/** A dash arms the blade. */
-export function armBlade(state, player, blade = player && player.alive !== false && bladeOf(player)) {
+/** A dash has a timed charge. A run-up earns the next step from its actual approach speed. */
+export function armBlade(state, player, blade = player && player.alive !== false && bladeOf(player), rolling = false) {
   if (!blade) return false;
   CHARGES.set(state, {
-    blade, generation: player.occupantGeneration ?? null, until: num(state.simTime) + blade.armS,
+    blade, generation: player.occupantGeneration ?? null, until: num(state.simTime) + blade.armS, rolling,
     vx: num(player.vel?.x), vz: num(player.vel?.z), asked: false, thrown: 0,
   });
   return true;
 }
 
+function runningStraight(player, blade) {
+  if (!(blade?.runUpSpeed > 0)) return false;
+  const vx = num(player.vel?.x), vz = num(player.vel?.z);
+  const cos = Math.cos(num(player.rot)), sin = Math.sin(num(player.rot));
+  const forward = vx * cos + vz * sin;
+  return forward >= blade.runUpSpeed && Math.abs(vz * cos - vx * sin) <= forward * blade.maxSlipRatio;
+}
+
 /**
- * Once a tick, just before physics: the speed the charge takes into the coming step. Returns the
- * `hull:trick` receipt that shows Plating 3's blade while it is out, or null.
+ * Once a tick, just before physics. A brief flash on the cheek teeth marks the instant
+ * a run-up engages. This confers none of Plating 3's damage protection.
  */
 export function rememberBladeVelocity(state) {
   const player = state.entities.get(state.playerId);
   let shown = null;
-  if (player?.flags?.boosting === true && player.alive !== false && plated(state)) {
-    const live = CHARGES.get(state);
+  const prior = CHARGES.get(state);
+  if (prior && (!player || player.alive === false || prior.generation !== (player.occupantGeneration ?? null)
+    || (!prior.rolling && num(state.simTime) > prior.until))) CHARGES.delete(state);
+  if (!player || player.alive === false) return null;
+  const live = CHARGES.get(state);
+  if (player.flags?.boosting === true && plated(state)) {
     const until = num(state.simTime) + SWARM_PLATING_BLADE.armS;
     if (!live || state.tick % SWARM_PLATING_BLADE.showTicks === 0) shown = { trick: 'plate', fresh: !live };
-    if (!live || live.generation !== (player.occupantGeneration ?? null)) armBlade(state, player, bladeOf(player) || SWARM_PLATING_BLADE);
+    if (!live || live.rolling) armBlade(state, player, bladeOf(player) || SWARM_PLATING_BLADE);
     else if (live.until < until) live.until = until;
+  } else if (!live || live.rolling) {
+    const blade = bladeOf(player);
+    if (!runningStraight(player, blade)) {
+      if (live) CHARGES.delete(state);
+      return null;
+    }
+    if (!live) {
+      armBlade(state, player, blade, true);
+      shown = { trick: 'plate', fresh: true };
+    }
   }
   const charge = CHARGES.get(state);
   if (!charge) return shown;
-  if (!player || player.alive === false || (player.occupantGeneration ?? null) !== charge.generation
-    || num(state.simTime) > charge.until) {
-    CHARGES.delete(state);
-    return shown;
-  }
   if (!charge.asked) {
     charge.vx = num(player.vel?.x);
     charge.vz = num(player.vel?.z);
@@ -107,7 +124,7 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   const speed = charge.vx * cos + charge.vz * sin;
   const mass = massOf(target), own = num(player.data.derived.operationalMass) || massOf(player);
   // Scraping along a wall is not running into it: the charge goes on.
-  if (speed < blade.minClosing || (fixed && num(closing) < blade.minClosing)) return null;
+  if (speed < blade.minClosing || ((fixed || charge.rolling) && num(closing) < blade.minClosing)) return null;
   if (!fixed && mass < HAUL.looseMinMass) {
     // A shard off the last ship: the hull goes through it, and it is nobody's throw.
     noteHaulScrap(state, player, target);

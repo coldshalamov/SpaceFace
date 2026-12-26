@@ -511,7 +511,10 @@ export function swarmDoorGunFor(hullId, pick = lastSwarmDoorPick()) {
 }
 function savedGun(guns, hullId, pick) {
   const wanted = pick && pick.guns ? pick.guns[hullId] : null;
-  return guns.find((gun) => gun.defId === wanted) || guns.find((gun) => gun.defId === SWARM_DEFAULT_GUN_ID)
+  const hull = SHIP_BY_ID.get(hullId);
+  const stock = hull?.swarmGun || hull?.stockGuns?.[0];
+  return guns.find((gun) => gun.defId === wanted) || guns.find((gun) => gun.defId === stock)
+    || guns.find((gun) => gun.defId === SWARM_DEFAULT_GUN_ID)
     || guns[0] || null;
 }
 

@@ -2,6 +2,7 @@
 // All IDs use canonical prefixes per ARCHITECTURE §0.4.
 // Pure data; the Swarm power table is imported so the door and the sim read one source.
 import { SWARM_STARTER_PROFILES } from './swarmStarterProfiles.js';
+import { SHIP_BY_ID } from './ships.js';
 
 export const NEW_GAME = {
   credits: 5000,
@@ -26,7 +27,7 @@ export const NEW_GAME = {
 
   // Starting equipment fitted to ship_kestrel.
   fittedModules: [
-    'wpn_pulse_laser_s',   // weapon slot S (starter gun, visible in loadout)
+    ...SHIP_BY_ID.get('ship_kestrel').stockGuns,
     'mod_mining_laser_s',   // mining slot S (starter laser, price 0)
     'mod_engine_ion_m',     // engine slot M
     'mod_shield_booster_s',  // shield slot S — the balanced starter's real first shield
@@ -88,11 +89,11 @@ export const NEW_GAME_STARTERS = Object.freeze([
     swarmProfile: SWARM_STARTER_PROFILES.ship_mule,
     name: 'Mule',
     tag: 'Juggernaut',
-    blurb: 'Boost into a pack and its bow throws ships into their friends. Heavy ones stop it cold. Slow to turn.',
-    summary: 'Its bow throws ships. Slow to turn.',
-    line: 'A heavy armored starter with a ram plate, a hard bow dash, and enough mass to hold a line through the first brawl. It answers late and arrives all at once. The bow plate is second-hand — the original is still on someone else’s hull.',
+    blurb: 'Boost or build up to 165 m/s. The plow throws light ships sideways. Heavier ships can stop you cold.',
+    summary: 'Slow off the line. Plows through a pack.',
+    line: 'An armored prison bus with the seats torn out. Line up the plow or pin a ship against a wall with the concussion cannon. The original blade is still on somebody else’s hull.',
     fittedModules: Object.freeze([
-      'wpn_autocannon_s',     // weapon slot S (front) — the shove gun
+      ...SHIP_BY_ID.get('ship_mule').stockGuns,
       'mod_shield_booster_s', // shield slot M (S def, S fits M)
       'mod_engine_ion_m',     // engine slot M
       'mod_cargo_pod_m',      // cargo slot M
@@ -104,13 +105,12 @@ export const NEW_GAME_STARTERS = Object.freeze([
     shipId: 'ship_wasp',
     swarmProfile: SWARM_STARTER_PROFILES.ship_wasp,
     name: 'Shiv',
-    tag: 'Light',
+    tag: 'Speeder',
     blurb: 'Fast light fighter. Boost locks your course, so you can fly past and shoot backwards. Easy to hurt.',
-    summary: 'Fastest, can’t take a hit.',
-    line: 'A light strike frame with rapid acceleration, a short dash clock, and very little plating. Built for pilots who win by not being there when the answer arrives.',
+    summary: 'Fastest off the mark. Thin armor.',
+    line: 'Twin autocannons on a light frame. Light the drive, swing the nose around and rake the pursuit while your ship keeps going.',
     fittedModules: Object.freeze([
-      'wpn_pulse_laser_s',    // weapon slot S (front)
-      'wpn_pulse_laser_s',    // second weapon slot S (front) — fragile, but it bites
+      ...SHIP_BY_ID.get('ship_wasp').stockGuns,
       'mod_shield_liner_s',   // shield slot M (S def, S fits M) — thin on purpose
       'mod_engine_ion_m',     // engine slot M
       'mod_ram_plate',        // utility slot S — the Shiv's first job is a ram, so the plate is aboard

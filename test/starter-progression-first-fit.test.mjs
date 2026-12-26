@@ -83,7 +83,7 @@ test('starter-progression: short of the price, the row names the shortfall and r
 test('Shipworks guidance exports only what a screen or test reads; a new export needs a caller', () => {
   assert.deepEqual(Object.keys(guidance).sort(), [
     'describeOutfittingPurchase', 'masslineHeadOutcome', 'outfittingJobImpact',
-    'outfittingWorkDirection', 'statSnippet',
+    'outfittingWorkDirection', 'quoteRigParts', 'rigPurchaseLine', 'statSnippet',
   ], 'Shipworks guidance exports only what a screen or test reads; a new export needs a caller');
 });
 

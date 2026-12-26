@@ -1752,13 +1752,22 @@ export const ships = {
       if (offer?.free && !claimFirstSaucer()) return false;
       if (price) this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyShip:' + defId });
     }
-    const slots = buildSlotList(def);
+    // New yard ships arrive armed. A draft transfer or a crafted frame
+    // brings only the chassis. Issued parts keep their identity on removal.
+    const fittings = fittingsFromDefaultModules(defId, grant ? [] : def.stockGuns);
+    const fittedInstances = {};
+    for (let i = 0; i < fittings.length; i++) {
+      if (!fittings[i]) continue;
+      fittedInstances[i] = {
+        instanceId: this.nextInstanceId(), defId: fittings[i], provenance: issuedProvenance('Shipyard'),
+      };
+    }
     p.ownedShips.push({
       defId,
       ...(offer?.free ? { freeSaucer: true } : {}),
       starterHull: false,
-      fittings: new Array(slots.length).fill(null),
-      fittedInstances: {},
+      fittings,
+      fittedInstances,
       appearance: defaultNonStarterShipAppearance(defId),
       livingHull: defaultLivingHull(this.state.simTime || 0),
     });

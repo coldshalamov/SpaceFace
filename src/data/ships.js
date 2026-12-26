@@ -1,6 +1,8 @@
 // src/data/ships.js – 15 canonical player hulls across T0..T5.
 // IDs use ship_ prefix per ARCHITECTURE §0.4. requiresTech refs use tech_ prefix.
-// Pure data, no imports.
+// Stock guns are issued in hardpoint order. A Swarm run takes a single
+// light equivalent from its own opening shelf. The Saucer supplies its
+// intrinsic emitters when its normal weapon mounts are empty.
 //
 // thrusterId + slots.thruster (PQ-176.01, "drive and thruster split"): the DRIVE (the hull's own
 // driveId, scaled by a fitted engine module) owns forward thrust and top speed; the MANOEUVRING
@@ -46,6 +48,7 @@ export const SHIPS = [
     // Player-facing name is ALWAYS "Hitch". Internal id ship_kestrel is legacy (saves/assets/CI);
     // never surface "Kestrel" in UI copy — grep player strings for Hitch only.
     id: 'ship_kestrel', name: 'Hitch', role: 'starter', tier: 0,
+    stockGuns: Object.freeze(['wpn_pulse_laser_s']),
     signature: Object.freeze({
       verb: 'Reel', line: 'Catch something heavy and it flings you round it', reelRateMult: 1.5, latchKickMult: 2,
     }),
@@ -126,6 +129,7 @@ export const SHIPS = [
   // ---------- T1 ----------
   {
     id: 'ship_pelican', name: 'Pelican', role: 'mining', tier: 1,
+    stockGuns: Object.freeze(['wpn_autocannon_s']),
     // CONTENT-HULL-VERBS-DROP: the jettison tap drops one full pod (cargo.js reads
     // derived.signature.podDrop). No line: the capability band shows nothing new.
     signature: Object.freeze({
@@ -207,15 +211,16 @@ export const SHIPS = [
     // FIRST HOUR (2026-11-21): the starter fighter is bought with credits alone — a research gate in
     // front of the first combat hull stood between a new pilot and the fight the game is about.
     id: 'ship_wasp', name: 'Shiv', role: 'fighter', tier: 1,
+    stockGuns: Object.freeze(['wpn_autocannon_s', 'wpn_autocannon_s']),
     // Boost is one short burn whose thrust stays on the line it was lit on while the nose turns free.
     signature: Object.freeze({
       verb: 'Burn', line: 'Boost locks your course while the nose turns free', burnDurS: 1.5, burnCdS: 6, burnTopSpeedPct: 0.4, lockThrust: true,
     }),
     hull: 90, shield: 60, baseShieldRegen: 9, cargo: 120, mass: 11, handling: 1.4,
-    outfitSpace: 22, weaponCapacity: 7, engineCapacity: 9, designMass: 24,
+    outfitSpace: 22, weaponCapacity: 8, engineCapacity: 9, designMass: 28,
     bankFactor: 1.00,
     driveId: 'drive_reaction_s',  // hot reaction drive — high thrust-to-mass for twitchy combat bursts
-    energyCap: 140, energyRegen: 22, collisionRadius: 14, price: 28000,
+    energyCap: 140, energyRegen: 22, collisionRadius: 11, price: 28000,
     boost: { max: 220, drainRate: 36, regenRate: 28, dashImpulse: 100, dashCooldown: 0.95 },  // frequent small dart-dashes; mobility, not ram mass
     speedControl: { speedMult: 1.16, accelMult: 1.45 },
     yawControl: { rateMult: 2.00, accelMult: 8.00, brakeMult: 8.00 },
@@ -266,8 +271,7 @@ export const SHIPS = [
         signatureVerb: 'Commit twin light guns and an impulse charge on one fast pass.',
         counterplay: 'Disengage before heavier arcs settle; the hull wins initiative, not attrition.',
         kit: [
-          { defId: 'wpn_pulse_laser_s', count: 1 },
-          { defId: 'wpn_autocannon_s', count: 1 },
+          { defId: 'wpn_autocannon_s', count: 2 },
           { defId: 'mod_charge_rack', count: 1 }
         ]
       }
@@ -286,11 +290,13 @@ export const SHIPS = [
   },
   {
     id: 'ship_mule', name: 'Mule', role: 'juggernaut', tier: 1,
-    // The ram blade. A dash arms it for armS; every number the contact rule needs is here, in
-    // WU, seconds and degrees. The blade itself is the hull's own measured outline.
+    stockGuns: Object.freeze(['wpn_concussion_cannon_s']),
+    // Dash for a short charge or build a straight run and let momentum arm the plow.
+    // Both strikes use the hull's own measured blade, in WU, seconds and degrees.
     signature: Object.freeze({
-      verb: 'Bowl', line: 'Boost throws the bow through a pack',
+      verb: 'Bowl', line: 'Boost or reach 165 m/s nose-first to plow through a pack',
       blade: Object.freeze({
+        runUpSpeed: 165, maxSlipRatio: 0.42,
         armS: 0.65, minClosing: 120, centreShare: 0.3, cheekDeg: 14, peelDeg: 35, maxMassRatio: 1.5,
         throwMult: 1.25, speedCost: 0.12, recoil: 0.1,
         halfWidth: 0.517, cheekX: 0.67,   // the cheek tip, in hull radii off the centre line and ahead of it
@@ -300,12 +306,12 @@ export const SHIPS = [
     outfitSpace: 30, weaponCapacity: 4, engineCapacity: 9, designMass: 50,
     bankFactor: 0.35,
     driveId: 'drive_reaction_l',  // large reaction drive — slow to answer, hard to stop once moving
-    energyCap: 130, energyRegen: 18, collisionRadius: 18, price: 35000,
+    energyCap: 130, energyRegen: 18, collisionRadius: 22, price: 35000,
     // FB-062 — the heavy frame is Tethys work; a Mule is only built where the freight slips are.
     shopOffers: { station_tethys: { price: 32000, exclusive: true } },
     boost: { max: 300, drainRate: 30, regenRate: 24, dashImpulse: 360, dashCooldown: 4.0 },  // ram dash: one heavy shove, then a long wait
-    speedControl: { speedMult: 0.92, accelMult: 1.35 },
-    yawControl: { rateMult: 2.60, accelMult: 2.40, brakeMult: 5.00 },
+    speedControl: { speedMult: 1.24, accelMult: 1.10 },
+    yawControl: { rateMult: 2.08, accelMult: 2.05, brakeMult: 3.55 },
     // juggernaut: one bow gun and deep utility room; the hull itself is the weapon
     slots: { weapon: ['S'], shield: ['M'], engine: ['M'], cargo: ['M'], mining: [], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -332,7 +338,7 @@ export const SHIPS = [
     roleSpec: {
       roleLabel: 'Juggernaut',
       flightClass: 'capital',
-      shortWhy: 'Starter-heavy armor and mass: the hull that wins by arriving through the hit.',
+      shortWhy: 'Slow off the line. At speed the plow throws light ships clear of your path.',
       careerFit: {
         hauler: 0.55,
         hunter: 0.75,
@@ -347,15 +353,15 @@ export const SHIPS = [
       weaknesses: ['slow turns', 'one light gun', 'long dash cooldown'],
       upgradeAdjacency: ['ship_bastion', 'ship_atlas'],
       counterRoles: ['interceptor', 'fighter'],
-      identityLine: 'The wall that moves — ram first, tow what is left.',
+      identityLine: 'The first row is armor. The second row is passengers.',
       path: {
-        id: 'path_low_profile_runner',
-        signatureVerb: 'Move valuable cargo behind a rear deterrent and market read.',
-        counterplay: 'Point the rear mount at pursuit and leave; never turn a freight run into a duel.',
+        id: 'path_plow_driver',
+        signatureVerb: 'Line up a pack and drive through it. The center tooth throws straight and the cheeks peel ships sideways.',
+        counterplay: 'Slip past the plow and hit its flank. Heavy hulls can stop a charge.',
         kit: [
-          { defId: 'wpn_flak_turret_s', count: 1 },
-          { defId: 'mod_smuggler_hold', count: 1 },
-          { defId: 'mod_market_data_s', count: 1 }
+          { defId: 'wpn_concussion_cannon_s', count: 1 },
+          { defId: 'mod_ram_plate', count: 1 },
+          { defId: 'mod_shield_booster_s', count: 1 }
         ]
       }
     },
@@ -374,6 +380,7 @@ export const SHIPS = [
   // ---------- T2 ----------
   {
     id: 'ship_drifter', name: 'Drifter', role: 'multirole', tier: 2,
+    stockGuns: Object.freeze(['wpn_pulse_laser_m', 'wpn_autocannon_s']), swarmGun: 'wpn_pulse_laser_s',
     hull: 320, shield: 180, baseShieldRegen: 12, cargo: 500, mass: 48, handling: 1.0,
     outfitSpace: 50, weaponCapacity: 16, engineCapacity: 9, designMass: 83,
     bankFactor: 0.70,
@@ -448,6 +455,7 @@ export const SHIPS = [
   },
   {
     id: 'ship_hornet', name: 'Hornet', role: 'interceptor', tier: 2, requiresTech: 'tech_strike_craft',
+    stockGuns: Object.freeze(['wpn_autocannon_m', 'wpn_autocannon_m', 'wpn_flak_turret_s']),
     signature: Object.freeze({
       verb: 'Fling', line: 'Let go of a loaded swing and it throws you, boost back in the tank', launchMult: 1.8, letGoBoost: 40,
     }),
@@ -525,6 +533,7 @@ export const SHIPS = [
   },
   {
     id: 'ship_ironback', name: 'Ironback', role: 'mining_barge', tier: 2, requiresTech: 'tech_industrial_mining',
+    stockGuns: Object.freeze(['wpn_concussion_cannon_m']), swarmGun: 'wpn_concussion_cannon_s',
     // Hands off the throttle and it plants itself. What it was carrying goes down the line.
     signature: Object.freeze({
       verb: 'Anchor', line: 'Let off the throttle to drop anchor',
@@ -605,6 +614,7 @@ export const SHIPS = [
   },
   {
     id: 'ship_hawser', name: 'Hawser', role: 'tug', tier: 2, requiresTech: 'tech_tractor_systems',
+    stockGuns: Object.freeze(['wpn_flak_turret_s']), swarmGun: 'wpn_concussion_cannon_s',
     // It pulls like three of itself, and the taut line takes along whatever it runs into.
     signature: Object.freeze({
       verb: 'Trawl', line: 'The taut line drags everything it crosses',
@@ -687,6 +697,7 @@ export const SHIPS = [
   // ---------- T3 ----------
   {
     id: 'ship_bastion', name: 'Bastion', role: 'corvette', tier: 3, requiresTech: 'tech_warship_license',
+    stockGuns: Object.freeze(['wpn_railgun_m', 'wpn_autocannon_m', 'wpn_autocannon_s', 'wpn_autocannon_s']),
     hull: 640, shield: 460, baseShieldRegen: 18, cargo: 450, mass: 80, handling: 1.1,
     outfitSpace: 132, weaponCapacity: 72, engineCapacity: 18, designMass: 172,
     bankFactor: 0.55,
@@ -761,6 +772,7 @@ export const SHIPS = [
   },
   {
     id: 'ship_atlas', name: 'Atlas', role: 'heavy_hauler', tier: 3, requiresTech: 'tech_bulk_logistics',
+    stockGuns: Object.freeze(['wpn_concussion_cannon_m', 'wpn_flak_turret_s']), swarmGun: 'wpn_concussion_cannon_s',
     // Every shot shoves the hull the other way and clears what stands behind the guns.
     signature: Object.freeze({
       verb: 'Broadside', line: 'Every shot shoves the ship backwards',
@@ -843,6 +855,7 @@ export const SHIPS = [
   },
   {
     id: 'ship_ranger', name: 'Ranger', role: 'explorer', tier: 3, requiresTech: 'tech_long_range_survey',
+    stockGuns: Object.freeze(['wpn_railgun_m', 'wpn_pulse_laser_m', 'wpn_flak_turret_s']), swarmGun: 'wpn_pulse_laser_s',
     // Point at a hostile and it is marked. The next thing let go bends its way there.
     signature: Object.freeze({
       verb: 'Mark', line: 'Your throws curve to what you mark',
@@ -923,6 +936,7 @@ export const SHIPS = [
   // ---------- T4 ----------
   {
     id: 'ship_warden', name: 'Warden', role: 'gunship', tier: 4, requiresTech: 'tech_capital_weapons',
+    stockGuns: Object.freeze(['wpn_heavy_beam_l', 'wpn_heavy_beam_l', 'wpn_concussion_cannon_m', 'wpn_concussion_cannon_m']), swarmGun: 'wpn_pulse_laser_s',
     hull: 1100, shield: 820, baseShieldRegen: 22, cargo: 550, mass: 150, handling: 0.95,
     outfitSpace: 188, weaponCapacity: 84, engineCapacity: 18, designMass: 282,
     bankFactor: 0.40,
@@ -999,6 +1013,7 @@ export const SHIPS = [
   },
   {
     id: 'ship_colossus', name: 'Colossus', role: 'battlecruiser', tier: 4, requiresTech: 'tech_capital_hulls',
+    stockGuns: Object.freeze(['wpn_railgun_m', 'wpn_railgun_m', 'wpn_autocannon_m', 'wpn_autocannon_m', 'wpn_autocannon_m']),
     hull: 1600, shield: 1100, baseShieldRegen: 26, cargo: 1200, mass: 300, handling: 0.7,
     outfitSpace: 248, weaponCapacity: 108, engineCapacity: 18, designMass: 474,
     bankFactor: 0.30,
@@ -1076,6 +1091,7 @@ export const SHIPS = [
   // ---------- T5 ----------
   {
     id: 'ship_leviathan', name: 'Leviathan', role: 'flagship', tier: 5, requiresTech: 'tech_flagship_command',
+    stockGuns: Object.freeze(['wpn_siege_lance_l', 'wpn_railgun_m', 'wpn_railgun_m', 'wpn_concussion_cannon_m', 'wpn_flak_turret_s', 'wpn_concussion_cannon_m', 'wpn_flak_turret_s']),
     hull: 3200, shield: 2600, baseShieldRegen: 32, cargo: 2500, mass: 600, handling: 0.6,
     outfitSpace: 360, weaponCapacity: 150, engineCapacity: 18, designMass: 852,
     bankFactor: 0.22,
@@ -1161,6 +1177,7 @@ export const SHIPS = [
     // boss, and the crossover ledger is the only thing a shipyard checks. `swarmEarned` names
     // the ledger row; the research tree never lists it again.
     id: 'ship_saucer', name: 'Saucer', role: 'exotic', tier: 5, swarmEarned: 'hull:ship_saucer',
+    stockGuns: Object.freeze([]),
     hull: 2200, shield: 2600, baseShieldRegen: 30, cargo: 120, mass: 520, handling: 2.2,
     outfitSpace: 240, weaponCapacity: 96, engineCapacity: 18, designMass: 760,
     bankFactor: 0.10,
