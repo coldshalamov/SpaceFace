@@ -19,7 +19,10 @@ const DEFAULT_MIN_INSPECTED_FRAMES = endurance ? 300 : 75;
 const DEFAULT_RESOLVE_FRAME_CAP = 1800;
 const DEFAULT_RESOLVE_MS = endurance ? 360_000 : 90_000;
 const DEFAULT_PENDING_GRACE_FRAMES = 120;
-const SAMPLE_MS = readIntArg('--sample-ms', endurance ? 600_000 : 180_000);
+// Software WebGL on a shared runner can take over two seconds per frame.
+// Keep the full sample and fail a stopped renderer well before the overall limit.
+const normalSampleMs = process.env.GITHUB_ACTIONS === 'true' ? 360_000 : 180_000;
+const SAMPLE_MS = readIntArg('--sample-ms', endurance ? 600_000 : normalSampleMs);
 const PLAYER_LOD_SETTLE_FRAMES = 30;
 const PLAYER_READABLE_SCREEN_RADIUS_PX = 80;
 const PLAYER_MIN_VISIBLE_AUTHORED_SURFACES = 8;
@@ -198,7 +201,7 @@ export async function sampleVisualStability(page, options) {
 
     // Wait on the renderer's real submit counter. A parked tab or a stopped game
     // must never earn repeated "stable" samples of one picture. Timers only check the deadline.
-    let lastSubmission = -1;
+    let lastSubmission = 0;
     const nextPresentation = async deadline => {
       while (wallNow() < deadline) {
         const submitted = window.SF?.state?.render?.worldSubmittedFrames;
@@ -214,10 +217,11 @@ export async function sampleVisualStability(page, options) {
       return false;
     };
     let frame = 0;
-    const sampleDeadline = wallNow() + sampleMs;
+    const sampleStart = wallNow();
+    const sampleDeadline = sampleStart + sampleMs;
     while (frame < frames) {
-      if (!await nextPresentation(sampleDeadline)) {
-        throw new Error(`Only ${frame}/${frames} fresh frames in ${sampleMs}ms, last submission ${lastSubmission}, tick ${window.SF?.state?.tick}`);
+      if (!await nextPresentation(Math.min(sampleDeadline, wallNow() + 30_000))) {
+        throw new Error(`Only ${frame}/${frames} fresh frames in ${Math.round(wallNow() - sampleStart)}ms, last submission ${lastSubmission}, tick ${window.SF?.state?.tick}`);
       }
       sampleFrame(frame++);
     }
