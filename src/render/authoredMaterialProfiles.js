@@ -183,21 +183,21 @@ export function installWreckBurntPlate(material, { mix = WRECK_BURNT_MIX } = {})
       '\t\tmix( mix( sfWreckHash( i + vec3( 0.0, 0.0, 1.0 ) ), sfWreckHash( i + vec3( 1.0, 0.0, 1.0 ) ), f.x ),',
       '\t\t\t mix( sfWreckHash( i + vec3( 0.0, 1.0, 1.0 ) ), sfWreckHash( i + vec3( 1.0, 1.0, 1.0 ) ), f.x ), f.y ), f.z );',
       '}',
-      // A handful of thin warped ridges, not a lattice. `sfWreckPos` is the mesh's OBJECT-space
-      // position, and a wreck's individual parts are small (measured on wreck 381: hull core spans
-      // ~2.0 x 0.3 x 0.9 units, drive core ~0.5 x 2.0 x 2.0, not tens or hundreds). The band must
-      // therefore run at ~1.15 cycles per unit so a part crosses 2-3 ridges; at the old 0.20 the
-      // band never reached a ridge centre and every part stayed dark. The ridge width is real
-      // units (~0.03 phase -> ~1.5 px at grab distance) and the patch mask keeps a 0.6 floor, so
-      // the ridge alone guarantees visible segments on every part instead of a threshold that
-      // could silence a whole part.
+      // The breach and its two scorched lips share the coordinate frame
+      // cut into the Ashline plates. On intact salvage the same field
+      // reads as a puncture. Narrow surface cracks die out into the soot.
+      'float sfWreckThroat( vec3 p ) {',
+      '\treturn abs( abs( p.x + 0.17*p.z - 0.13*p.y ) - 0.34*max(0.0,p.z) ) + max(-p.z,0.0)*0.72;',
+      '}',
       'float sfWreckSeam( vec3 p ) {',
-      '\tfloat n = sfWreckNoise( p * 0.9 ) * 0.65 + sfWreckNoise( p * 2.3 + 7.0 ) * 0.35;',
-      '\tfloat warp = sfWreckNoise( p * 0.55 + 13.0 ) - 0.5;',
-      '\tfloat band = abs( fract( ( p.x + p.y * 0.7 + p.z * 0.6 ) * 1.15 + warp * 0.55 ) - 0.5 );',
-      '\tfloat ridge = 1.0 - smoothstep( 0.006, 0.032, band );',
-      '\tfloat patchMask = 0.6 + 0.4 * smoothstep( 0.30, 0.60, n );',
-      '\treturn clamp( ridge * patchMask, 0.0, 1.0 );',
+      '\tfloat n = sfWreckNoise( p * 56.0 );',
+      '\tfloat warp = sfWreckNoise( p * 13.8 + 13.0 ) - 0.5;',
+      '\tfloat d = sfWreckThroat(p);',
+      '\tfloat band = abs( fract( ( p.x + p.y * 0.42 + p.z * 0.48 ) * 3.67 + warp * 0.78 + n * 0.26 ) - 0.5 );',
+      '\tfloat ridge = 1.0 - smoothstep( 0.004, 0.043, band );',
+      '\tfloat fissure = (1.0 - smoothstep(0.000, 0.028, abs(d + warp * 0.062 - 0.018))) * (0.58 + n);',
+      '\tfloat edges = 0.09 + 0.91 * smoothstep(0.32, 0.69, n - 0.39 * warp);',
+      '\treturn edges * (1.45 * fissure + 0.61 * ridge * (1.0 - smoothstep(0.05, 0.40, d)) + 0.16 * (1.0 - smoothstep(0.0,0.087,d)));',
       '}',
     ].join('\n'));
 
@@ -208,6 +208,8 @@ export function installWreckBurntPlate(material, { mix = WRECK_BURNT_MIX } = {})
     shader.fragmentShader = shader.fragmentShader.replace(colorNeedle, [
       colorNeedle,
       `diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${tint.r.toFixed(5)}, ${tint.g.toFixed(5)}, ${tint.b.toFixed(5)} ), ${mixGlsl} );`,
+      'float sfScorch = 1.0 - smoothstep(0.015, 0.28, sfWreckThroat(sfWreckPos));',
+      'diffuseColor.rgb *= mix(vec3(1.0), vec3(0.115,0.066,0.055),sfScorch);',
     ].join('\n'));
 
     const emissiveNeedle = '#include <emissivemap_fragment>';

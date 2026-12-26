@@ -19,8 +19,8 @@ test('the stranded bridge remains the same physical target across opening id cha
   }
 });
 
-async function shippedCargo(t) {
-  const asset = lookupAsset('assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb');
+async function shippedBody(t, file) {
+  const asset = lookupAsset('assets/ships/release/parts/' + file);
   const metadata = JSON.parse(readFileSync(new URL('../' + asset.metadataUrl, import.meta.url)));
   const loader = createRenderPackageLoader({
     loadGlb: async () => {
@@ -36,8 +36,98 @@ async function shippedCargo(t) {
   return assembleRenderPackageRecord(pkg, asset.sourceUrl, asset.assetId);
 }
 
+test('spent Ashline craft keep their own sockets, fitted span, scorch and one shared set of torn plates', async t => {
+  const { deadenPackagedHulkSteps, fitPackagedGroup, updateHulkEmber } = await import('../src/render/visualFactory.js');
+  const { createReadyPackagedBodyCache } = await import('../src/render/readyPackagedBodies.js');
+  const leaves = root => {
+    const rows = [];
+    root.traverseVisible(n => { if (n.isMesh) rows.push(n); });
+    return rows;
+  };
+  for (const id of ['dart', 'dart_choir', 'lode', 'lode_vael', 'rig', 'rig_quiet', 'rig_hook']) {
+    const record = await shippedBody(t, 'wholeships/ashline_' + id + '.glb');
+    const make = () => {
+      const instance = record.renderPackage.createInstance();
+      t.after(() => instance.dispose());
+      const g = new THREE.Group();
+      g.add(instance.root);
+      for (const part of instance.planNodes) {
+        const lod = part.userData.spacefaceTags?.lod;
+        if (lod) part.visible = lod === 'lod0';
+      }
+      fitPackagedGroup(g, 9.5);
+      return g;
+    };
+    const live = make(), hero = leaves(live);
+    const liveHull = live.getObjectByName('LOD2_MOTION_HULL_CORE_Hull');
+    const oldGeo = liveHull.geometry, oldPosition = oldGeo.attributes.position.array.slice();
+    const render = () => {
+      const body = make();
+      const tear = deadenPackagedHulkSteps(body, record.assetId);
+      let step;
+      do { step = tear.next(); } while (!step.done);
+      return { body, mats: step.value };
+    };
+    const { body, mats } = render();
+    const plates = leaves(body), siblings = leaves(render().body);
+    const sum = rows => rows.reduce((s,n) => s + n.geometry.index.count/3, 0);
+    assert.ok(plates.length > 1 && plates.length < hero.length, id + ' sheds flight fittings');
+    assert.ok(sum(plates) < sum(hero)*0.36, id + ' downsizes a wreck without changing its living version');
+    assert.equal(live.scale.x, body.scale.x);
+    assert.ok(live.position.equals(body.position));
+    assert.equal(liveHull.geometry, oldGeo);
+    assert.deepEqual(oldGeo.attributes.position.array, oldPosition, 'the ship can still fly with its own positions');
+    assert.equal(liveHull.visible, false);
+    assert.notEqual(body.getObjectByName(liveHull.name).geometry, oldGeo);
+    assert.ok(body.getObjectByName('MOTION_HULL_CORE'));
+    live.traverse(n => { if (/^SOCKET_/.test(n.name)) assert.ok(body.getObjectByName(n.name), n.name); });
+    for (const [i, plate] of plates.entries()) {
+      const g = plate.geometry;
+      assert.ok(plate.userData.hulkDeadBody && g.userData.spacefaceSharedAsset);
+      assert.equal(g, siblings[i].geometry);
+      assert.notEqual(plate.material, siblings[i].material);
+      assert.doesNotMatch(plate.material.name, /Emissive|Thruster/);
+      for (const column of Object.values(g.attributes)) {
+        assert.equal(column.count, g.attributes.position.count, plate.name);
+        assert.ok(column.array.every(Number.isFinite));
+      }
+      assert.ok(g.index.array.every(i => i < g.attributes.position.count));
+      assert.ok(g.boundingSphere.radius > 0);
+    }
+    assert.equal(updateHulkEmber({ mats, killedAt: 5 }, 6), false);
+    assert.ok(plates.some(m => m.material.emissiveIntensity > 0));
+    assert.equal(updateHulkEmber({ mats, killedAt: 5 }, 12), true);
+    assert.ok(plates.every(m => !m.material.emissiveIntensity));
+    if (id !== 'dart') continue;
+    // The first wave uses the prepared body path, with hidden grades
+    // removed. A second death must neither re-cut nor resurrect a lamp.
+    const cache = createReadyPackagedBodyCache({ residency: { retain: () => true, releaseOwner() {} } });
+    t.after(() => cache.clear());
+    const key = 'dart|dead';
+    assert.equal(cache.capture(key, body, {
+      record: { ...record, residency: { key } }, fitRadius: 9.5, admissionGeneration: cache.generation, gpuAdmitted: true,
+    }), true);
+    const scene = new THREE.Scene(), crowd = createCrowdDraw(scene), roots = [];
+    t.after(() => crowd.dispose());
+    for (let i = 0; i < 7; i++) {
+      const ready = cache.acquire(key, { fitRadius: 9.5 });
+      t.after(ready.release);
+      const root = ready.root;
+      assert.ok(leaves(root).every((leaf, j) => leaf.geometry === plates[j].geometry));
+      assert.equal(leaves(root).length, plates.length);
+      scene.add(root);
+      roots.push(root);
+      crowd.bind(root, null, i, 1, 'wreck', null);
+    }
+    scene.updateMatrixWorld(true);
+    const { drawCalls, instances } = crowd.sync(roots);
+    assert.equal(instances, 7*plates.length);
+    assert.equal(drawCalls, plates.length);
+  }
+});
+
 test('ledger wrecks draw each visible cargo surface once without a journal slot', async t => {
-  const cargo = await shippedCargo(t);
+  const cargo = await shippedBody(t, 'places/place_aftermath_aft_cargo_module.glb');
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
   camera.position.z = 128;

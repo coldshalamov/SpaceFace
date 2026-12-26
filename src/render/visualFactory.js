@@ -121,6 +121,7 @@ import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
 import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
 import { hullHalfFor, HULL_HALVES } from '../data/hullHalves.js';
+import { foldWreckSteps } from './ashlineWreck.js';
 import { applyFractureStripe } from './illustratedLivery.js';
 import { getAssetResidency } from './residencyManager.js';
 import { primeDrawnCullStamps, installVisualBounds, invalidateVisualBounds } from './visualCullRadius.js';
@@ -4837,9 +4838,8 @@ function burntGlass(glass) {
   return burnt;
 }
 
-// Collect the subtree's meshes in one DFS, then run the per-node deaden body at slice strides —
-// the clone work and the walk pace inside a commit leg instead of one atomic span at hulk scale.
-export function* deadenPackagedHulkSteps(group) {
+export function* deadenPackagedHulkSteps(group, assetId = null) {
+  if (assetId) yield* foldWreckSteps(group, assetId);
   const clones = new Map();
   if (group && typeof group.traverse === 'function') {
     const meshes = [];
@@ -5285,8 +5285,13 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
             controller.handleEvent?.('wreck:rupture', { pieceId: entity.id }, now);
           }
         }
+        // Fit the intact envelope before tearing plates away.
+        if ((await driveLeg(fitPackagedGroupSteps(packaged, wreckFitRadius(entity)))) === COMMIT_ORPHANED) {
+          disposeDetachedPackagedGroup(packaged);
+          return { status: 'orphaned-before-swap' };
+        }
         if (deadHulk) {
-          const emberMats = await driveLeg(deadenPackagedHulkSteps(packaged));
+          const emberMats = await driveLeg(deadenPackagedHulkSteps(packaged, record.assetId));
           if (emberMats === COMMIT_ORPHANED) {
             disposeDetachedPackagedGroup(packaged);
             return { status: 'orphaned-before-swap' };
@@ -5294,15 +5299,8 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
           packaged.userData.hulkOfDefId = entity && entity.data && entity.data.hulkOfDefId || null;
           if (emberMats.length) {
             paintDeadHulk(emberMats, entity);
-            root.userData.hulkEmber = {
-              mats: emberMats,
-              killedAt: Number(entity && entity.data && entity.data.killedAt) || 0,
-            };
+            root.userData.hulkEmber = { mats: emberMats, killedAt: Number(entity?.data?.killedAt) || 0 };
           }
-        }
-        if ((await driveLeg(fitPackagedGroupSteps(packaged, wreckFitRadius(entity)))) === COMMIT_ORPHANED) {
-          disposeDetachedPackagedGroup(packaged);
-          return { status: 'orphaned-before-swap' };
         }
         if ((await driveLeg(freezeStaticChildMatricesSteps(packaged))) === COMMIT_ORPHANED) {
           disposeDetachedPackagedGroup(packaged);
