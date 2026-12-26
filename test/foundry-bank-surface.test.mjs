@@ -52,7 +52,7 @@ test('banks use one shared, bounded steel surface through the production factory
   assert.ok(bodies[1].geometry.getAttribute('position').count > 0);
 });
 
-test('warm steel panels and end mark remain flush, with a real inset chamfer above the collision plane', () => {
+test('the bank has recessed sockets, raised lift bars and a chamfer above the collision plane', () => {
   const body = meshes(createVisualFactory().build(bank(4)))[0];
   const { position, normal, color } = body.geometry.attributes;
   function colorAt(x, z) {
@@ -73,23 +73,23 @@ test('warm steel panels and end mark remain flush, with a real inset chamfer abo
       }
     }
     if (!best) assert.fail(`no top triangle at ${x}, ${z}`);
-    return best.rgb;
+    return best;
   }
   const panel = colorAt(-0.6, 0.1), middle = colorAt(0, 0.1), other = colorAt(0.6, 0.1);
-  // Since 938a363163 the deck is three sunk panels in distinct steel values, each crossed
-  // by the same pressed brace (sampled where the braces cross the centreline, z = 0).
-  const braceA = colorAt(-0.6, 0), braceB = colorAt(0.6, 0);
-  // The worn ochre stripe sits on the working (near) long edge.
-  const mark = colorAt(-0.65, -0.87);
-  assert.notDeepEqual(panel, middle);
-  assert.notDeepEqual(panel, other);
-  assert.notDeepEqual(middle, other);
-  assert.deepEqual(braceA, braceB);
-  assert.notDeepEqual(braceA, panel);
+  const barA = colorAt(-0.6, 0), barB = colorAt(0.6, 0);
+  const mark = colorAt(-0.65, -0.87).rgb;
+  assert.notDeepEqual(panel.rgb, middle.rgb);
+  assert.notDeepEqual(panel.rgb, other.rgb);
+  assert.notDeepEqual(middle.rgb, other.rgb);
+  assert.deepEqual(barA, barB);
+  assert.notDeepEqual(barA.rgb, panel.rgb);
+  for (const x of [-0.6, 0.6]) {
+    assert.ok(colorAt(x, 0.1).y < colorAt(x, 0.4).y && colorAt(x, 0.4).y < colorAt(x, 0).y,
+      'the grip bridges a pocket in the casting');
+  }
   assert.ok(mark[0] > mark[1] && mark[1] > mark[2], 'the safety band is restrained ochre');
-  assert.notDeepEqual(mark, panel);
-  // 938a363163 replaced the flat banded slab with the riveted hall-steel surface (230 tris).
-  assert.ok(position.count / 3 <= 250, 'the shared surface stays a bounded simple mesh');
+  assert.notDeepEqual(mark, panel.rgb);
+  assert.ok(position.count / 3 <= 230, 'the replacement fits the former riveted plate budget');
   let bevelVertices = 0, outerChamfer = 0;
   const walls = new Set();
   for (let i = 0; i < position.count; i++) {

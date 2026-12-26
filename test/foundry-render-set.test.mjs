@@ -227,6 +227,11 @@ test('the Foundry admits stored room light without additive pools or practical-l
     assert.equal(Math.round(islands.getY(index) * 255), blocks[index][9] ?? STEEL.rolled);
   }
   for (const { start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]], [STEEL.cheekTagged, STEEL.cheek]);
+  const doorTrim = set.root.getObjectByName('Foundry blast door leaves').geometry.attributes.foundryIsland;
+  for (let i = 0; i < doorTrim.count; i++) {
+    assert.equal(Math.round(doorTrim.getY(i) * 255), i % 2 ? STEEL.rail : STEEL.shutter,
+      'each moving leaf wears the high-resolution shutter and crash rail');
+  }
   for (const name of ['gatehouse roof', 'blast door leaves', 'press rams', 'press frames', 'press jaws', 'bridge crane', 'escapement wheel']) {
     assert.equal(set.root.getObjectByName('Foundry ' + name).material, machines.material, `${name} is lit as the machines are`);
   }
@@ -705,6 +710,22 @@ test('the level anchors the set at its centre; round plates stand on foundations
   assert.ok(Math.abs(matrix.elements[12] + at.x - bank.pos.x) < 1e-4);
   assert.ok(Math.abs(matrix.elements[14] + at.z - bank.pos.z) < 1e-4);
   const authoredFoundation = matrix.clone();
+  const parts = new THREE.Box3();
+  const wallTrim = walls.geometry.attributes.foundryIsland;
+  const sides = [];
+  for (let index = 0; index < walls.count; index++) {
+    walls.getMatrixAt(index, matrix);
+    parts.union(walls.geometry.boundingBox.clone().applyMatrix4(matrix));
+    sides.push(Math.round(wallTrim.getY(index) * 255));
+  }
+  assert.ok(2 * shape.halfDepth - (foundation.max.z - foundation.min.z) > 1, 'the rail is recessed to avoid coplanar faces');
+  // Each end's position is rounded independently into the instanced Float32 buffer.
+  assert.ok(Math.abs(parts.max.x - parts.min.x - 2 * shape.halfWidth) < 2e-5);
+  assert.ok(Math.abs(parts.max.z - parts.min.z - 2 * shape.halfDepth) < 2e-5);
+  assert.equal(sides.filter(id => id === STEEL.hub).length, 2, 'two hydraulic seats in either build');
+  assert.ok(parts.max.y > 0.9 * shape.halfHeight && parts.max.y <= shape.halfHeight,
+    'the through-deck cover sits above the stencil and stays below the impact rim');
+  assert.equal(sides.filter(id => id === STEEL.toothOchre).length, 4, 'a pair of shoes per bank face');
   const bankCamera = new THREE.PerspectiveCamera();
   bankCamera.position.set(300, 100, -320);
   bankCamera.updateMatrixWorld(true);
@@ -726,10 +747,30 @@ test('the level anchors the set at its centre; round plates stand on foundations
   const bankLenses = set.root.getObjectByName('Foundry bank marker lenses');
   assert.equal(workLenses.instanceColor, null);
   assert.equal(bankLenses.instanceColor, null, 'bank marker lenses omit unused instanceColor to share program');
+  // A non-axis-aligned bank used to turn its foundation the opposite way to
+  // its live collision slab. Include every fitting and the plate's low pass.
+  const angle = 0.39;
+  const oblique = { ...bank, rot: angle, data: { ...bank.data, roomSolidId: 'survival-room-w4-foundry_plate_1' } };
+  assert.equal(set.installBanks([levelRow, oblique], 4), true);
+  const inverse = new THREE.Matrix4().makeRotationY(-angle).setPosition(300, 0, -200).invert();
+  let cap = -1;
+  for (let index = 0; index < walls.count; index++) {
+    walls.getMatrixAt(index, matrix);
+    matrix.premultiply(inverse);
+    const bounds = walls.geometry.boundingBox.clone().applyMatrix4(matrix);
+    assert.ok(Math.max(-bounds.min.x, bounds.max.x) <= shape.halfWidth + 1e-4);
+    assert.ok(Math.max(-bounds.min.z, bounds.max.z) <= shape.halfDepth + 1e-4);
+    if (bounds.max.y > 0) cap = index;
+  }
+  assert.ok(cap >= 0);
+  bankCamera.position.set(300, 6, -250);
+  bankCamera.updateMatrixWorld(true);
+  set.applyStaticSectorVisibility(bankCamera, bankFocus.set(300, 0, -150));
+  assert.equal(walls.userData.sightlineHidden[cap], 0, 'the service cover stays on the plate at low altitude');
   const authoritativeCenter = { x: -510, z: 760 };
   set.anchorHall(authoritativeCenter);
   levelRow.alive = false;
-  assert.equal(set.installBanks([], 4), true, 'the transported hall remains mounted without any live marker row');
+  assert.equal(set.installBanks([], 5), true, 'the transported hall remains mounted without any live marker row');
   set.frame(0);
   assert.deepEqual([set.root.position.x, set.root.position.z], [authoritativeCenter.x, authoritativeCenter.z]);
   set.dispose();

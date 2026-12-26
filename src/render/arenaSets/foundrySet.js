@@ -17,7 +17,7 @@ import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuPartic
 import { createHallShafts } from '../post/hallShafts.js';
 import {
   FOUNDRY_GRATE_TOP_Y, FOUNDRY_HEARTH_LANES, FOUNDRY_LEVEL_PLAN, FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS, buildFoundryLevelRows,
-  foundryOccupancyBoxes,
+  BANK_CASTINGS, foundryOccupancyBoxes,
 } from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
@@ -56,7 +56,7 @@ import { circuitSignageRows } from './circuitSignage.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { crusherPhase } from '../../data/arenaModuleLibrary.js';
 import { FOUNDRY_ESCAPEMENT, foundryEscapementTurn } from '../../data/environmentalMachinery.js';
-import { FOUNDRY_BILLET, FOUNDRY_CRANE, foundryCraneTrolleyZ, foundryEscapementToy } from '../../data/foundryArenaPlan.js';
+import { FOUNDRY_BANK_IDS, FOUNDRY_BILLET, FOUNDRY_CRANE, foundryCraneTrolleyZ, foundryEscapementToy } from '../../data/foundryArenaPlan.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { createFoundryBossLook } from './foundryBossLook.js';
 import { bossOf } from '../../systems/capitalBossRecord.js';
@@ -689,7 +689,7 @@ export function foundryProceduralMeshes() {
     ['Foundry billet drop zone', buildDropStencil().geometry, 1],
     ['Foundry escapement wheel', createFoundryEscapementGeometry(), 1],
     ['Foundry escapement pit', createFoundryHeatGeometry(foundryEscapementPitRows()).geometry, 1],
-    ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * 9],
+    ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * BANK_CASTINGS.length],
     ['Foundry bank marker lenses (capacity)', lens, BANK_CAPACITY * 2],
     ['Foundry blast door leaves', simple, doorCount * 4],
     ['Foundry blast door lamps', lens, doorCount * 2],
@@ -1356,10 +1356,9 @@ function* createFoundrySetSteps(scene, {
   for (const object of root.children) if (object.isInstancedMesh) own(object);
   yield 'level-rows';
 
-  const blank = [0, 0, 0, 1, 1, 1, 0xffffff];
   const blankUncolored = [0, 0, 0, 1, 1, 1];
   const walls = own(steelBlocks(root, 'Foundry bank foundations', box, steel,
-    Array(BANK_CAPACITY * 9).fill(blank), true, true));
+    Array(BANK_CAPACITY).fill(BANK_CASTINGS).flat(), true, true));
   let publishBankSightlineCutaway = null;
   const bankLenses = own(blocks(root, 'Foundry bank marker lenses', fixtures.workLens, fixtures.lamp,
     Array(BANK_CAPACITY * 2).fill(blankUncolored), false, false));
@@ -1388,15 +1387,18 @@ function* createFoundrySetSteps(scene, {
   let roundFurnace = 0;
   let furnaceFlare = false;
   let bankWave = null;
+  let doorYaw = 0;
   const owner = 'foundry-arena-set';
-  // Blast doors: two leaves (each with a chevron band) and two warning lamps per door, animated
+  // Blast doors: two vented shutters (each with a crash rail) and two warning lamps per door, animated
   // in place from hall-local seats. One dynamic instanced draw for all leaves, one for all lamps.
   const doors = FOUNDRY_LEVEL_PLAN.doors.map(door => ({
     door, open: 0, target: 0, closeAt: 0, lampsAt: 0, top: doorTop(door),
   }));
   const gateDoor = doors.find(d => d.door.opening === true) || null;
+  const shutter = [...blankUncolored, LEVEL_COLORS.leaf, 0, STEEL.flange, STEEL.shutter];
+  const rail = [...blankUncolored, LEVEL_COLORS.hazard, 0, STEEL.rail, STEEL.rail];
   const leaves = own(steelBlocks(root, 'Foundry blast door leaves', simpleBox, steel,
-    Array(doors.length * 4).fill(blank), true, false));
+    Array(doors.length * 2).fill([shutter, rail]).flat(), true, false));
   const doorLamps = own(blocks(root, 'Foundry blast door lamps', fixtures.warningLens, fixtures.lamp,
     Array(doors.length * 2).fill(blankUncolored), false, false));
   const updateDoorMotion = createFoundryDoorMotion({
@@ -1804,16 +1806,19 @@ function* createFoundrySetSteps(scene, {
     }
   }
 
-  function setBankBlock(batch, index, bank, x, y, z, width, height, depth, hex, rowsOut = null) {
-    const { rot, pos } = bank;
-    const cos = Math.cos(rot), sin = Math.sin(rot);
+  function setBankBlock(batch, index, bank, x, y, z, width, height, depth, hex, rowsOut = null, occludingHeight = height) {
+    const { pos } = bank;
+    // Mesh +Y turns the opposite way to the pilot's planar bearing. Use
+    // the live plate's transform for its seats and their cutaway volumes.
+    const yaw = -(bank.rot || 0);
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
     pose.position.set(pos.x - center.x + x * cos + z * sin, y, pos.z - center.z - x * sin + z * cos);
-    pose.rotation.y = rot;
+    pose.rotation.y = yaw;
     pose.scale.set(width, height, depth);
     pose.updateMatrix();
     batch.setMatrixAt(index, pose.matrix);
     if (hex != null) batch.setColorAt(index, color.setHex(hex));
-    if (rowsOut) rowsOut[index] = [pose.position.x, y, pose.position.z, width, height, depth, hex, rot];
+    if (rowsOut) rowsOut[index] = [pose.position.x, y, pose.position.z, width, occludingHeight, depth, hex, yaw];
   }
 
   return {
@@ -2056,22 +2061,32 @@ function* createFoundrySetSteps(scene, {
       let i = 0;
       let j = 0;
       for (const bank of banks) {
+        doorYaw = bank.rot || 0; // The blast doors keep their existing planar bearing.
         const shape = foundryPlateShape(bank);
         const { halfWidth: w, halfDepth: d, halfHeight: h } = shape;
         const height = -FOUNDRY_DECK_Y - h;
-        setBankBlock(walls, i++, bank, 0, FOUNDRY_DECK_Y + height / 2, 0, w * 2, height, d * 2, 0x484d51, wallRows);
-        setBankBlock(walls, i++, bank, 0, -h - 2, 0, w * 2, 4, d * 2, 0x70573c, wallRows);
-        for (let panel = -2; panel <= 2; panel++) {
-          setBankBlock(walls, i++, bank, panel * w * 0.36, FOUNDRY_DECK_Y + height * 0.55, d - 1, w * 0.29, height * 0.6, 2, 0x6a6862, wallRows);
+        // Keep the stencil on the side-service model. The other two have
+        // one trunnion seated in the lid, flush beneath the impact rim.
+        const service = bank.data.roomToyId === FOUNDRY_BANK_IDS[0] ? -1
+          : bank.data.roomToyId === FOUNDRY_BANK_IDS[2] ? 1 : 0;
+        for (const [x, y, z, sx, sy, sz, tint, , , face] of BANK_CASTINGS) {
+          if (face === STEEL.hub && z * service > 0) {
+            // This insert lives inside the visible plate. It contributes no
+            // additional sightline obstruction, so keep it with the lid on a low pass.
+            setBankBlock(walls, i++, bank, 0, h * 0.835, 0, w * 0.57, h * 0.32,
+              d * (service < 0 ? 0.85 : 1.14), tint, wallRows, 0);
+          } else {
+            setBankBlock(walls, i++, bank, x * w, FOUNDRY_DECK_Y + y * height, z * d,
+              sx * w, sy * height, sz * d, tint, wallRows);
+          }
         }
         for (const edge of [-1, 1]) {
-          setBankBlock(walls, i++, bank, edge * w * 0.88, -h - 8, d - 1, w * 0.13, 6, 2, 0x7b6238, wallRows);
           setBankBlock(bankLenses, j++, bank, edge * w * 0.73, -h - 3, d, 4, 1.6, 1.2);
         }
       }
       bankSolids = banks.map(bank => {
         const { halfWidth, halfDepth } = foundryPlateShape(bank);
-        return { x: bank.pos.x - center.x, z: bank.pos.z - center.z, hx: halfWidth, hz: halfDepth, yaw: bank.rot };
+        return { x: bank.pos.x - center.x, z: bank.pos.z - center.z, hx: halfWidth, hz: halfDepth, yaw: -(bank.rot || 0) };
       });
       publishBankSolids();
       walls.count = i;
@@ -2204,7 +2219,7 @@ function* createFoundrySetSteps(scene, {
         for (let i = fixture.first; i < fixture.end; i++) heat.setRow(i, color);
       }
       updateCargo();
-      updateDoorMotion(dt, elapsed, pose.rotation.y);
+      updateDoorMotion(dt, elapsed, doorYaw);
       if (storedLight) {
         if (hallFound) lightElapsed += dt;
         syncStoredLightSpace();

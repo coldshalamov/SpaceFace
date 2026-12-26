@@ -70,6 +70,21 @@ const INGOT_TINTS = [
   [0x5d6a71, 0x68747a],
 ];
 
+// A bank is an anvil on a long shock absorber. X and Z are in half-extents,
+// Y runs from the floor to the underside of the live plate. Each load shoe
+// and trunnion stands out from the rail, inside the actual collision outline.
+// Keep this order for the moving matrices and their permanent UV islands.
+export const BANK_CASTINGS = [
+  [0, 0.5, 0, 1.69, 1, 1.66, 0x484d51, 0, STEEL.foot, STEEL.rail],
+  ...[-1, 1].flatMap(s => [
+    [s * 0.91, 0.49, 0, 0.18, 0.98, 2, 0x4c5154, 0, STEEL.foot, STEEL.column],
+    // The through-deck and side-service builds use the same hardware.
+    [0, 0.51, s * 0.90, 0.35, 0.76, 0.20, 0x626364, 0, s < 0 ? STEEL.ring : STEEL.hub, STEEL.hub],
+    ...[-1, 1].map(end => [end * 0.62, 0.50, s * 0.89, 0.245, 0.93, 0.22,
+      0x85602f, 0, STEEL.strap, STEEL.toothOchre]),
+  ]),
+];
+
 /** Authored prop heights in the level (WU): racks and gantries are squat enough to fly beside. */
 export const FOUNDRY_PROP_HEIGHT = Object.freeze({ rack: 50, gantry: 40, truss: 20 });
 /** One authored conveyor truss section per this many WU of a conveyor run. */
@@ -167,8 +182,8 @@ function edgeRim(rows, x, y, z, hx, hz) {
   }
 }
 
-// The two big rusted cheeks are the pieces the pilot can throw. The infill
-// and the broken white cross tumble out of the same instance slots on impact.
+// The two rusted cheeks are the pieces the pilot can throw. The saddles,
+// infill and steel cross tumble out of the same instance slots on impact.
 function patchedSteelRows(o, rows) {
   const { alongX, radius: r, offset } = o.breach;
   const length = Math.max(o.halfX, o.halfZ);
@@ -181,13 +196,18 @@ function patchedSteelRows(o, rows) {
   for (const s of [-1, 1]) {
     // Seen from the fight camera +x runs left, so the -1 cheek is the right-hand one. It carries the crew's grin.
     add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, 0x803829, 0, s < 0 ? STEEL.cheekTagged : STEEL.cheek, STEEL.cheekSide);
-    add(s * offset, s * r * 0.32, o.top + 0.85, r * 1.98, 1.7, 5, 0x2c2b2b, 0, STEEL.strap);
+    add(s * offset, s * (r * 0.86 - 2.8), o.top + 0.85, r * 1.98, 1.7, 5, 0x2c2b2b, 0, STEEL.strap);
   }
   const mid = offset - r;
+  // Compact crates need broad supports under the throwables. On full-length
+  // bed sections the cheek reaches the edge and only needs an end cover.
+  const saddle = depth > r * 1.5;
+  const end = saddle ? length - mid : length - offset - r;
   for (const s of [-1, 1]) {
-    const end = length - offset - r;
-    add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85, 0x3a211c);
-    add(0, s * depth * 0.47, FLOOR + h * 0.46, mid * 2 - 0.5, h * 0.92, depth * 0.87, 0x64291d);
+    add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85,
+      0x3a211c, 0, STEEL.column, STEEL.tooth);
+    add(0, s * depth * 0.47, FLOOR + h * 0.47, mid * 2 - 0.5, h * 0.94, depth * 0.87,
+      0x64291d, 0, saddle ? STEEL.toothOchre : STEEL.flange, saddle ? STEEL.column : STEEL.rail);
     add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0x3d3f41, s * 0.71, STEEL.strap);
   }
 }
@@ -220,10 +240,14 @@ function obstacleRows(o, rows, lamps, props) {
       break;
     }
     case 'pillar': {
-      rows.push([x, FLOOR + (h - 0.35) / 2, z, hx * 2, h - 0.35, hz * 2, LEVEL_COLORS.concrete]);
-      rows.push([x, FLOOR + 5, z, hx * 2 + 10, 10, hz * 2 + 10, LEVEL_COLORS.hazard]);
-      rows.push([x, FLOOR + 11, z, hx * 2 + 11, 2, hz * 2 + 11, LEVEL_COLORS.hazardDark]);
-      rows.push([x, top - 3, z, hx * 2 + 8, 6, hz * 2 + 8, LEVEL_COLORS.pillarCap]);
+      rows.push([x, FLOOR + (h - 0.35) / 2, z, hx * 2, h - 0.35, hz * 2, LEVEL_COLORS.concrete,
+        0, STEEL.rolled, STEEL.column]);
+      rows.push([x, FLOOR + 5, z, hx * 2 + 10, 10, hz * 2 + 10, LEVEL_COLORS.hazard,
+        0, STEEL.foot, STEEL.rail]);
+      rows.push([x, FLOOR + 11, z, hx * 2 + 11, 2, hz * 2 + 11, LEVEL_COLORS.hazard,
+        0, STEEL.toothOchre, STEEL.rolled]);
+      rows.push([x, top - 3, z, hx * 2 + 8, 6, hz * 2 + 8, LEVEL_COLORS.pillarCap,
+        0, STEEL.hub, STEEL.flange]);
       // Sawn off: a bright collar round a dark hollow, where the bay number is stencilled.
       edgeRim(rows, x, top, z, hx + 4, hz + 4);
       rows.push([x, top + 0.2, z, hx * 1.1, 0.4, hz * 1.1, LEVEL_COLORS.hazardDark]);
@@ -310,16 +334,20 @@ function obstacleRows(o, rows, lamps, props) {
     case 'ingots':
     default: {
       const [dark, edge] = INGOT_TINTS[hash32(o.id) % INGOT_TINTS.length];
-      // Nine boxes per stack. Two skids and two cast slabs support the
-      // three billets. Copper hoops wrap right down the sides, so the
-      // intact stacks read differently from a crossed breakaway panel.
+      // Recessed fork slots between the skids and the three removable
+      // weights. Two grab bands wrap the whole bundle. Reserve crossed
+      // straps and red oxide for the breakable sheets.
       for (const side of [-1, 1]) {
-        rows.push([x, FLOOR + 5, z + side * hz * 0.58, hx * 1.92, 8, hz * 0.54, 0x4c5861]);
-        rows.push([x + side * hx * 0.49, FLOOR + 14, z, hx * 0.94, 8, hz * 1.94, dark]);
-        rows.push([x + side * hx * 0.65, FLOOR + 14.5, z, 3.2, 27, hz * 2, 0x7e6a48]);
+        rows.push([x, FLOOR + 4.6, z + side * hz * 0.58, hx * 1.92, 9.2, hz * 0.54,
+          0x4c5861, 0, STEEL.foot, STEEL.foot]);
+        rows.push([x + side * hx * 0.49, FLOOR + 14, z, hx * 0.94, 9.8, hz * 1.94,
+          dark, 0, STEEL.flange, STEEL.spoke]);
+        rows.push([x + side * hx * 0.65, FLOOR + 14.5, z, 4.6, 27, hz * 2,
+          0x7e6a48, 0, STEEL.strap, STEEL.toothOchre]);
       }
       for (let i = -1; i <= 1; i++) {
-        rows.push([x, FLOOR + 23, z + i * (hz * 2 / 3), hx * 2, 8, hz * 2 / 3 - 2, i ? edge : dark]);
+        rows.push([x, FLOOR + 22.9, z + i * (hz * 2 / 3), hx * 2, 8.2, hz * 2 / 3 - 2,
+          i ? edge : dark, 0, i ? STEEL.flange : STEEL.rail, i ? STEEL.ring : STEEL.rolled]);
       }
       break;
     }
