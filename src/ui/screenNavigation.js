@@ -14,5 +14,8 @@ export function nav(ctx, method, id) {
     else manager[method](id);
     return;
   }
-  ctx?.bus?.emit('ui:' + method, id === undefined ? {} : { id });
+  const bus = ctx?.bus;
+  if (method === 'popScreen') bus?.emit('ui:popScreen', {});
+  else if (method === 'pushScreen') bus?.emit('ui:pushScreen', { id });
+  else if (method === 'replaceScreen') bus?.emit('ui:replaceScreen', { id });
 }
