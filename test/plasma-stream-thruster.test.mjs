@@ -214,6 +214,54 @@ test('sheets are wide enough to carry a crease, not one-normal wire strips', () 
   plume.dispose();
 });
 
+test('small overhead jets reuse the fitted sheet vertices and restore full folds on a frozen camera cut', t => {
+  const plume = new PlasmaRibbonPlume(THREE, { maxNozzles: 4 });
+  t.after(() => plume.dispose());
+  const bells = [-2, 2].map(z => ({ x: 0, y: 0, z, aftX: -1, aftY: 0, aftZ: 0 }));
+  const shape = { drive: 0.4, jetLength: 10, centerData: new Float32Array(plume.stations * 4),
+    centerCount: plume.stations / bells.length, perBellSpine: true };
+  plume.update(0.1, bells[0], shape, bells, bells.length);
+  const { geometry, mesh } = plume;
+  const index = geometry.index;
+  const poses = mesh.instanceMatrix.array.slice();
+  const renderer = { getCurrentViewport: v => v.set(0, 0, 1280, 720) };
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9);
+  function submit(height, back = 0) {
+    camera.position.set(-back, height, 0);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    mesh.onBeforeRender(renderer, null, camera);
+    return geometry.drawRange.count / 3 * mesh.count;
+  }
+  const full = submit(20, 60);
+  assert.equal(full, bells.length * plume.ribbons * (plume.across - 1) * (plume.stations - 1) * 2);
+  const compact = submit(200);
+  assert.ok(compact > 0 && compact <= full / 4, 'tiny jets keep all sheets at a fraction of the triangles');
+  const { start, count } = geometry.drawRange;
+  const { aSide, aStation, aRibbon } = geometry.attributes;
+  const ends = new Set();
+  for (const v of index.array.subarray(start, start + count)) {
+    if (aSide.getX(v) === 0) ends.add(aRibbon.getX(v) * plume.stations + aStation.getX(v));
+  }
+  for (let r = 0; r < plume.ribbons; r++) {
+    assert.ok(ends.has(r * plume.stations) && ends.has((r + 1) * plume.stations - 1),
+      'each crease runs from the original bell to its own full-length tip');
+  }
+  assert.equal(submit(100), compact, 'minor zoom breathing does not toggle detail');
+  assert.equal(submit(60), full, 'close overhead framing restores the profile');
+  assert.equal(submit(200), compact);
+  assert.equal(submit(20, 200), full, 'down the nozzle is always full resolution');
+  assert.deepEqual(mesh.instanceMatrix.array, poses);
+  assert.equal(plume.material.uniforms.uCenters.value, shape.centerData);
+  assert.equal(plume.material.uniforms.uTime.value, 0.1);
+  for (const mode of ['boost', 'dash']) {
+    plume.update(0, bells[0], { ...shape, [mode]: 1 }, bells, bells.length);
+    assert.equal(submit(200), full, mode);
+  }
+  assert.equal(geometry.index, index);
+  assert.equal(index.version, 0, 'no index upload on a camera or power change');
+});
+
 test('the jet is nozzle-local and about two hull lengths, never a dragged tail', () => {
   const plume = new PlasmaRibbonPlume(THREE, {});
   const nozzle = { x: 0, y: 0, z: 0, aftX: -1, aftZ: 0 };

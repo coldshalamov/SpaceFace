@@ -60,6 +60,11 @@ export const RIBBON_ACROSS = 7;
 /** Stations along the jet axis. */
 export const STATION_COUNT = 56;
 
+// Subset of the player mesh, denser at the lip where the shock cells are visible. Keep
+// the edges, centre crease and both shoulders of every sheet, in their original order.
+const SMALL_STATIONS = [0, 1, 2, 4, 6, 8, 10, 13, 16, 19, 22, 25, 28, 31, 35, 39, 44, 49, 55];
+const SMALL_SIDES = [0, 2, 3, 4, 6];
+
 /**
  * Designed jet length at full drive, in world units. Recipe scale: hull ~8 WU, bell radius ~1.35 WU,
  * so this is a little over two hull lengths — a jet, not a tail. The contrail is what carries length.
@@ -470,7 +475,7 @@ const RIBBON_FRAG = /* glsl */`
 `;
 
 /** Builds the static sheet mesh. Only indices and per-vertex ids — all placement is in the shader. */
-function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS) {
+function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS, adaptive = false) {
   const verts = ribbons * stations * across;
   const station = new Float32Array(verts);
   const side = new Float32Array(verts);
@@ -491,23 +496,31 @@ function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS) {
     }
   }
 
-  const quads = ribbons * (stations - 1) * (across - 1);
-  const index = new Uint32Array(quads * 6);
+  const full = ribbons * (stations - 1) * (across - 1) * 6;
+  const small = adaptive ? ribbons * (SMALL_STATIONS.length - 1) * (SMALL_SIDES.length - 1) * 6 : 0;
+  // Two ranges in the same immutable element buffer. Even with both, the player's
+  // 4,704 vertices fit in 16-bit indices and take less space than the old full range.
+  const index = adaptive && verts < 65536 ? new Uint16Array(full + small) : new Uint32Array(full + small);
   let i = 0;
-  for (let r = 0; r < ribbons; r++) {
-    for (let s = 0; s < stations - 1; s++) {
-      const rowA = (r * stations + s) * across;
-      const rowB = (r * stations + s + 1) * across;
-      for (let k = 0; k < across - 1; k++) {
-        const a = rowA + k;
-        const b = rowA + k + 1;
-        const c = rowB + k;
-        const d = rowB + k + 1;
-        index[i++] = a; index[i++] = b; index[i++] = c;
-        index[i++] = b; index[i++] = d; index[i++] = c;
+  function writeRange(rows, sides) {
+    const rowCount = rows ? rows.length : stations;
+    const sideCount = sides ? sides.length : across;
+    for (let r = 0; r < ribbons; r++) {
+      for (let s = 0; s < rowCount - 1; s++) {
+        const rowA = (r * stations + (rows ? rows[s] : s)) * across;
+        const rowB = (r * stations + (rows ? rows[s + 1] : s + 1)) * across;
+        for (let k = 0; k < sideCount - 1; k++) {
+          const left = sides ? sides[k] : k;
+          const right = sides ? sides[k + 1] : k + 1;
+          const a = rowA + left, b = rowA + right, c = rowB + left, d = rowB + right;
+          index[i++] = a; index[i++] = b; index[i++] = c;
+          index[i++] = b; index[i++] = d; index[i++] = c;
+        }
       }
     }
   }
+  writeRange(null, null);
+  if (adaptive) writeRange(SMALL_STATIONS, SMALL_SIDES);
 
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(position, 3));
@@ -515,7 +528,35 @@ function buildRibbonGeometry(T, ribbons, stations, across = RIBBON_ACROSS) {
   geo.setAttribute('aSide', new T.BufferAttribute(side, 1));
   geo.setAttribute('aRibbon', new T.BufferAttribute(ribbon, 1));
   geo.setIndex(new T.BufferAttribute(index, 1));
+  if (adaptive) geo.setDrawRange(0, full);
   return geo;
+}
+
+// Use the submitting camera, including when switching views with the world clock held.
+// The original station numbers still index the exact same shader wave and per-bell spine.
+function bindPlayerPlumeDetail(T, mesh) {
+  const viewport = new T.Vector4();
+  const geometry = mesh.geometry;
+  const full = geometry.drawRange.count;
+  const small = geometry.index.count - full;
+  const u = mesh.material.uniforms;
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    const view = camera?.matrixWorldInverse?.elements;
+    let compact = false;
+    // A shallow, down-the-nozzle chase view needs all the folds even when foreshortened.
+    if (camera?.isPerspectiveCamera && Math.abs(view[6]) > 0.72
+        && u.uBoost.value < 0.01 && u.uDash.value < 0.01 && renderer.getCurrentViewport) {
+      const p = u.uNozzlePos.value;
+      const depth = -(view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]);
+      renderer.getCurrentViewport(viewport);
+      // About four pixels per longitudinal segment. Hysteresis covers normal zoom breathing.
+      const extent = Math.max(u.uJetLength.value, 2 * u.uThroatRadius.value);
+      const limit = geometry.drawRange.start === 0 ? 72 : 86;
+      compact = viewport.w > 0 && extent * camera.projectionMatrix.elements[5] * viewport.w < 2 * depth * limit;
+    }
+    const start = compact ? full : 0;
+    if (geometry.drawRange.start !== start) geometry.setDrawRange(start, compact ? small : full);
+  };
 }
 
 export function createPlasmaRibbonMaterial(T, opts = {}) {
@@ -608,7 +649,8 @@ export class PlasmaRibbonPlume {
     this.stations = opts.stations || STATION_COUNT;
     this.across = opts.across || RIBBON_ACROSS;
 
-    this.geometry = buildRibbonGeometry(T, this.ribbons, this.stations, this.across);
+    const adaptive = opts.maxNozzles > 1 && this.stations === STATION_COUNT && this.across === RIBBON_ACROSS;
+    this.geometry = buildRibbonGeometry(T, this.ribbons, this.stations, this.across, adaptive);
     this.material = createPlasmaRibbonMaterial(T, opts);
     this.material.uniforms.uStationCount.value = this.stations;
     this.material.uniforms.uRibbonCount.value = this.ribbons;
@@ -621,6 +663,7 @@ export class PlasmaRibbonPlume {
       this._bellAim = new T.Vector3();
       this._bellTurn = new T.Quaternion();
       this._bellPose = new T.Matrix4();
+      if (adaptive) bindPlayerPlumeDetail(T, this.mesh);
     } else {
       this.mesh = new T.Mesh(this.geometry, this.material);
     }
