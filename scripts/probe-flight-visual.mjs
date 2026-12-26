@@ -210,6 +210,19 @@ export async function readFlightFrame() {
   const count = rows => Array.isArray(rows) ? rows.length : null;
   const missingProgramBindings = count(validation?.missingProgramBindings);
   const uncaptured = count(validation?.uncaptured);
+  // The frame can fail for hundreds of resources. Keep the direction, category
+  // and a few IDs, without cloning the scene or the full shader keys into CI.
+  const resourceGaps = {};
+  if (uncaptured) {
+    for (const field of ['ProgramKeys', 'GeometryBufferIds', 'TextureIds', 'ShadowResourceIds']) {
+      for (const side of ['missing', 'uncaptured']) {
+        const ids = validation[side + field];
+        if (ids?.length) resourceGaps[side + field] = {
+          count: ids.length, sample: ids.slice(0, 3).map(id => String(id).slice(0, 96)),
+        };
+      }
+    }
+  }
   const reason = validation?.reason ?? (
     !settled ? 'opening-plan-not-ready'
     : !observed ? 'missing-first-draw-observation'
@@ -220,7 +233,7 @@ export async function readFlightFrame() {
     clip: { x, y, width, height },
     submitted: !!(settled && observed && frame > 0 && frame <= render.worldSubmittedFrames
       && session === render.loadSession && validation?.ok === true && !reason),
-    frame, reason, observed, verdict: progress?.kind, missingProgramBindings, uncaptured,
+    frame, reason, observed, verdict: progress?.kind, missingProgramBindings, uncaptured, resourceGaps,
     firstPlayableFrameAt: session?.paint?.firstPlayableFrameAt,
     holdsSim: session?.veil?.holdsSim !== false,
     settled, pending: progress ? progress.requiredUnits - progress.completedUnits : null,
