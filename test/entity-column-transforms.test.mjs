@@ -5,6 +5,20 @@ import {
   TransformTable, ColumnVec3, releaseEntityTransform, bindEntityTransform,
 } from '../src/core/transformTable.js';
 
+test('restored poses initialize interpolation without adopting a saved vector', () => {
+  const table = new TransformTable({ capacity: 1 });
+  const spec = { type: 'wreck', pos: { x: 3, z: -4 }, prevPos: { x: 99, y: 0, z: 77 } };
+  for (const store of [null, table, table]) { // plain, column, then overflow
+    const e = makeEntity(spec, store);
+    assert.notEqual(e.prevPos, spec.prevPos);
+    assert.deepEqual({ ...e.prevPos }, { x: 3, y: 0, z: -4 });
+    e.pos.x = 5;
+    e.prevPos.copy(e.pos);
+    assert.equal(e.prevPos.x, 5);
+    assert.equal(spec.prevPos.x, 99);
+  }
+});
+
 const withFlag = (fn) => fn;
 
 test('makeEntity gives pos/prevPos/vel as column views with the spec values', withFlag(() => {
