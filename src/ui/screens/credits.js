@@ -8,6 +8,7 @@
 // count). Unique chrome: styles/credits.css, composed over by src/ui/orrery/settingsLayouts.js;
 // hairline cards for reel sections / notices live in creditsLayouts.js (ui-polish-387).
 // Data from scripts/write-credits.mjs.
+import { nav } from '../screenNavigation.js';
 import { PITCH_LINE, PITCH_UNDER } from '../../data/swarmSentence.js';
 import { CREDITS } from '../../data/credits.js';
 import { el, words, settle, cue } from '../kit/index.js';
@@ -46,14 +47,6 @@ const SECTIONS = [
 function readOffset(stage, reel) {
   const pad = reel && reel.firstElementChild ? (reel.firstElementChild.offsetTop || 0) : 0;
   return Math.max(0, Math.min(Math.round((stage.clientHeight || 0) * 0.09), pad));
-}
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  return null;
 }
 
 /** Player copy for a credit line. Internal names stay out of the reel. */
@@ -216,9 +209,7 @@ export const creditsScreen = {
       size: 'emph',
       ariaLabel: 'Credits actions',
       onPick: () => {
-        const mgr = getManager(ctx);
-        if (mgr && typeof mgr.popScreen === 'function') mgr.popScreen();
-        else ctx.bus.emit('ui:popScreen', {});
+        nav(ctx, 'popScreen');
       },
     });
     back.querySelector('.k-word')?.classList.add('sf-back');

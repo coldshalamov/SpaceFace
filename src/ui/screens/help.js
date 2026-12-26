@@ -16,6 +16,7 @@
 // the keys actually do. Dismissed via the Close word or ESC (screen manager handles ESC).
 // `.sf-help-now`, `.sf-tab` and `.sf-lc__search` stay on their elements as hooks.
 
+import { nav } from '../screenNavigation.js';
 import { menuBackLabel } from '../orrery/menuPrint.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { SHIPS, SHIP_BY_ID } from '../../data/ships.js';
@@ -46,20 +47,6 @@ import { syncScrollExtent } from '../orrery/scrollExtent.js';
 import { decrypt } from '../orrery/text.js';
 import { reducedMotion } from '../orrery/motion.js';
 import { requestUiFrame } from '../uiFrameClock.js';
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
-}
 
 export function legalityRole(legality) {
   if (legality === 'contraband') return 'foe';

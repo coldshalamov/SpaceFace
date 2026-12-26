@@ -3,6 +3,7 @@
 // hardware — logotype, legend rail, selected-row plate, status strip, build light.
 // This file owns no CSS. Continue is enabled iff a save exists, shows the exact latest slot
 // metadata, and loads that displayed slot so players trust resume before committing to a load.
+import { nav, screenManagerFor } from '../screenNavigation.js';
 import { PITCH_LINE } from '../../data/swarmSentence.js';
 import { KILN_DARE_LINES } from '../../data/swarmDares.js';
 import { createTitleFrame } from '../views/menuFrames.js';
@@ -51,7 +52,7 @@ export {
 
 /** The manager keeps exactly one screen on top; anything else means this menu is not current. */
 function menuIsCurrent(ctx) {
-  const mgr = getManager(ctx);
+  const mgr = screenManagerFor(ctx);
   if (!mgr || typeof mgr.top !== 'function') return true;
   return mgr.top() === 'mainMenu';
 }
@@ -66,17 +67,9 @@ function titleDoorForAction(action) {
   return null;
 }
 
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
 // The screen is registered with the manager and can be pushed this instant.
 function screenRegistered(ctx, id) {
-  const mgr = getManager(ctx);
+  const mgr = screenManagerFor(ctx);
   return !!(!mgr || typeof mgr.hasScreen !== 'function' || mgr.hasScreen(id));
 }
 // A door is live (not dimmed) when its screen is registered, or while the game graph is still streaming in
@@ -175,12 +168,6 @@ function pushWhenReady(ctx, id, label) {
     return true;
   });
 }
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
-}
-
 
 export function presentTitleContinueLoadFailure(target, payload) {
   if (!target || !isTitleSaveReadFailure(payload)) return false;
@@ -219,7 +206,7 @@ export function reapplyTitleContinueLoadFailure(currentRefs) {
 }
 
 export function handleTitleContinueLoadFailure(ctx, currentRefs, payload) {
-  const mgr = getManager(ctx);
+  const mgr = screenManagerFor(ctx);
   if (mgr && typeof mgr.top === 'function' && mgr.top() !== 'mainMenu') return false;
   // The Continue note is intentionally clipped by the desktop arc rail. The title eyebrow is the
   // existing visible ORRERY status line, so a failed Continue stays in the title composition rather
@@ -1063,7 +1050,7 @@ export const mainMenuScreen = {
   _playSwarm(ctx) {
     // The mode the screen manager shows wins over the lagged state copy and the body attribute a
     // frame behind it; an unknown mode never blocks the door.
-    const mgr = getManager(ctx);
+    const mgr = screenManagerFor(ctx);
     const shownMode = (mgr && typeof mgr.mode === 'function' && mgr.mode())
       || (ctx && ctx.state && ctx.state.mode) || '';
     if (shownMode && shownMode !== 'menu') return;

@@ -1,3 +1,4 @@
+import { nav, screenManagerFor } from '../screenNavigation.js';
 import { createSaveStage } from '../views/saveFrame.js';
 // Load screen (ARCHITECTURE §4.5, §5; design/specs/09).
 // ORRERY (design/frontend/ORRERY.md §6 Meta): the lives on file are a filmstrip on a curved rail
@@ -204,21 +205,6 @@ function paintSlotRow(row, selected) {
 
 export const SAVE_PORTRAIT_SEED = 15610;
 export const SAVE_PORTRAIT_FIELDS = Object.freeze(['hull', 'scars', 'repairs', 'titles', 'standing', 'rapSheet', 'grudge']);
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
-}
 
 export function loadRowIds(slots) {
   const ids = Object.keys(slots).sort((a, b) => compareOccupiedSlotNewestFirst(slots[a], slots[b]));
@@ -1960,7 +1946,7 @@ export const saveLoadScreen = {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
     if (isTextEntryTarget(ev.target)) return false;
     if (isConfirmOpen() || !ctx || !refs) return false;
-    const mgr = getManager(ctx);
+    const mgr = screenManagerFor(ctx);
     if (mgr && typeof mgr.top === 'function' && mgr.top() !== this.id) return false;
     const key = typeof ev.key === 'string' ? ev.key : '';
     if (key === 'Escape') {

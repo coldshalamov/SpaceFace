@@ -1,3 +1,4 @@
+import { nav } from '../screenNavigation.js';
 import { menuBackLabel } from '../orrery/menuPrint.js';
 import { paneBuilder, syncChecklistBead } from '../views/settingsControls.js';
 import { preferredSteeringView, racingRigOf, RACING_RIG_DEFAULT } from '../../systems/racingSteer.js';
@@ -122,20 +123,6 @@ function dressSettingsControls(pane) {
     if (!child.classList || !child.classList.contains('k-words')) continue;
     for (const b of child.querySelectorAll('.k-word')) b.classList.add('fh-key', 'fh-key--secondary');
   }
-}
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
 }
 
 const TABS = ['Audio', 'Video', 'Gameplay', 'Capture', 'Access', 'Controls', 'Data'];
