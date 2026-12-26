@@ -2313,18 +2313,20 @@ export function precompileFlightTable(renderer, render) {
   const generation = deviceLifetime(gl, renderer.domElement).generation;
   const isActive = () => renderer.info === info && renderer.properties === properties
     && renderer.getContext() === gl && !gl.isContextLost?.() && generation === contextLossGeneration(gl);
-  const issue = { openingBinds: 0, programs: new WeakSet() };
+  const issue = { visits: new Map(), programs: new WeakSet() };
   const table = (async () => {
     const recipes = renderer.spacefaceProgramFactory.declaredPrograms().slice()
       .sort((a, b) => Number(openingMaterial(b)) - Number(openingMaterial(a)));
-    const programs = [];
+    const programs = [], checks = [];
+    const options = { isActive, timeoutMs: 60_000 };
     let first = 0;
     if (recipes.length) await issueProgramSlices(gl, turn => {
       if (!isActive()) throw new Error('flight program context changed');
-      // Give a mounted first-picture subject the next free link slot before
-      // filling it with another recipe. Never exceed the shared driver limit.
-      if (issue.openingBinds) return 'wait';
-      const room = linkRoom(gl, turn);
+      // A live visit might need both faces together. Let it claim that
+      // space instead of continually refilling individual slots ahead of
+      // it. Unclaimed slots still advance the table between live slices.
+      let room = linkRoom(gl, turn);
+      for (const need of issue.visits.values()) room -= need;
       if (room <= 0) return 'wait';
       const end = Math.min(recipes.length, first + Math.min(room, deviceBudgetRemaining(turn)));
       if (end === first) return false;
@@ -2334,13 +2336,15 @@ export function precompileFlightTable(renderer, render) {
       for (const program of issued) issue.programs.add(program);
       programs.push(...issued);
       noteLinksStarted(gl, issued);
+      // Retire status and reflection work as each batch becomes ready.
+      // The same device turn shares native completion reads with linkRoom.
+      checks.push(prepareProgramsCooperatively(renderer, issued, options));
       first = end;
       return first === recipes.length;
     }, yieldToBrowser);
     const ready = new Set();
-    const options = { isActive, timeoutMs: 60_000 };
     if (programs.length) {
-      const outcomes = await prepareProgramsCooperatively(renderer, programs, options);
+      const outcomes = (await Promise.all(checks)).flat();
       if (!isActive()) throw new Error('flight program context changed');
       for (let i = 0; i < programs.length; i++) {
         // A declared program that cannot link leaves the table. Only a lost
@@ -2422,7 +2426,7 @@ function programDraws(subject) {
   return draws;
 }
 
-function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null) {
+function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null, visits = null) {
   const draws = native && subject.traverse ? programDraws(subject) : null;
   const feedback = native && renderer.compile.selectsDuringTraversal;
   const selections = feedback && programs.values();
@@ -2436,6 +2440,7 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
   function traverseVisible(visit) {
     if (subject !== scene) subject.traverseVisible?.(visit);
   }
+  if (visits && draws?.length) visits.set(programs, variants(draws[first]));
   return issueProgramSlices(gl, turn => {
     if (stats) stats.issueTurns++;
     if (!active()) return true;
@@ -2522,7 +2527,9 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
       if (pendingReflections) scene.environment = null;
       renderer.setRenderTarget?.(previous);
     }
-    return !draws || first === draws.length;
+    if (!draws || first === draws.length) return true;
+    if (visits) visits.set(programs, variants(draws[first]));
+    return false;
   }, pace);
 }
 
@@ -2532,7 +2539,7 @@ export function flightProgramLabel(material, draw) {
 }
 
 export async function prepareFlightPrograms(renderer, target, camera, scene, roots, {
-  isActive, upload, yieldToMain, leavesOnly = false, openingSubject = false,
+  isActive, upload, yieldToMain, leavesOnly = false, openingSubject = false, openingCook = false,
   gpuPass = captureGpuResidencyPass(renderer, target),
 } = {}) {
   const { info, properties } = renderer;
@@ -2571,25 +2578,27 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   }
   if (!active()) return superseded;
   const view = gpuPass ? flightBindings(missing.keys(), true) : flightBindings(roots, leavesOnly);
+  const selectWhileLinking = openingSubject || openingCook;
   const bind = async (bindings, selected, counts = null) => {
     if (!bindings.draws.length) return;
-    const issue = openingSubject && declared?.pending ? declared.issue : null;
-    if (issue) issue.openingBinds++;
+    const visits = selectWhileLinking && declared?.pending ? declared.issue.visits : null;
+    // Keep the first hulls ahead of background issue for their entire short
+    // bind. The much larger sector cook reserves only its next visit.
+    if (openingSubject) visits?.set(selected, LINKS_IN_FLIGHT);
     try {
       await issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
-        !!declared || renderer.compile.collectsPrograms, yieldToMain, counts);
+        !!declared || renderer.compile.collectsPrograms, yieldToMain, counts, openingSubject ? null : visits);
     } finally {
-      if (issue) issue.openingBinds--;
+      visits?.delete(selected);
     }
   };
   const fallbacks = new Set();
   const offTable = new Set();
   const stats = { issueTurns: 0, issueMs: 0, linkWaitMs: 0 };
   const prepare = async (programs, recovery = false) => {
-    // The whole table still owns its hard veil gate. A required opening
-    // hull can join its own native links now, including status checks and
-    // reflection, without waiting for unrelated levels and effect programs.
-    const selecting = openingSubject && declared?.pending;
+    // The whole table still owns its hard veil gate. The opening cast and
+    // sector cook can validate their selected native links independently.
+    const selecting = selectWhileLinking && declared?.pending;
     const ready = selecting ? null : await declared?.promise;
     const pending = [];
     for (const program of programs) {
@@ -2656,6 +2665,7 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     materials: view.materials, issued: Math.max(0, (info.programs?.length || 0) - before),
     incomplete: 0, buffers, fallbacks: fallbacks.size,
     offTable: offTable.size, offTableNew: offTableNew.length, offTableNames,
+    offTableProvisional: declared?.pending || undefined,
     issueTurns: stats.issueTurns, issueMs: Math.round(stats.issueMs), linkWaitMs: Math.round(stats.linkWaitMs) };
 }
 

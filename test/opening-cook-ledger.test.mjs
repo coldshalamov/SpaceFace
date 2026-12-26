@@ -16,6 +16,7 @@ import {
   createSlicedYield,
   formatOpeningCookLedger,
   observePipelineAdmission,
+  precompileFlightTable,
   recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
 import { getLoadSession } from '../src/core/loadSession.js';
@@ -282,7 +283,7 @@ function openingCook(t, { rocks = false, failCompile = false } = {}) {
   });
   const ledger = beginOpeningCookLedger(state.render, 'swarm');
   return {
-    scene, pool, bindings, touched, submit: flight.submit, pass: captureGpuResidencyPass(renderer),
+    scene, pool, renderer, program, bindings, touched, submit: flight.submit, pass: captureGpuResidencyPass(renderer),
     run: () => flight.cook({ warmFirstFlightFx: true, holdLeftoverFx: true, skipBuffers: true }),
     rows: () => ledger.filter(row => row.step === 'cook.programTable'),
     checkCleanup() {
@@ -292,6 +293,39 @@ function openingCook(t, { rocks = false, failCompile = false } = {}) {
     },
   };
 }
+
+test('the sector cook verifies its real leaves without holding the whole scene behind an unrelated effect', async t => {
+  const f = openingCook(t);
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  f.scene.add(leaf);
+  t.after(() => { leaf.geometry.dispose(); leaf.material.dispose(); });
+  let ready = false, reflected = 0;
+  const effect = { program: {}, isReady: () => ready, getUniforms() { reflected++; } };
+  f.renderer.spacefaceProgramFactory = { declaredPrograms: () => [f.program, effect] };
+  f.renderer.compileFlightPrograms = rows => { f.renderer.info.programs.push(...rows); return rows; };
+  const owner = {};
+  const table = precompileFlightTable(f.renderer, owner);
+  const cook = f.run();
+  let timer;
+  try {
+    const result = await Promise.race([cook, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('live cook stranded behind unrelated effect')), 1500);
+    })]);
+    assert.equal(result.skipped, false);
+    assert.equal(f.pass.linked(f.pass.entry(leaf)), true);
+    assert.equal(f.rows()[0].offTableProvisional, true);
+    assert.deepEqual(f.bindings, [leaf]);
+    assert.equal(reflected, 0);
+    assert.equal(getLoadSession(owner).veil.hardGates.size, 1);
+  } finally {
+    ready = true;
+    clearTimeout(timer);
+    await Promise.allSettled([table, cook]);
+  }
+  assert.equal((await table).size, 2);
+  assert.equal(reflected, 1);
+  f.checkCleanup();
+});
 
 test('the cook binds each fresh material sharing a program and skips the resident binding', async t => {
   const f = openingCook(t);

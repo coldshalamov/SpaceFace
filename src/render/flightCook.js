@@ -137,7 +137,7 @@ export function createFlightCook(owner, {
   // Never let that old drain consume the next attempt's unsubmitted entries.
   let speculative = createSpeculativeQueue();
   let queueAttempt = null;
-  const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies, gpuPass }) => {
+  const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies, gpuPass, openingCook }) => {
     let crowd, restore;
     try {
       if (bodies?.length) {
@@ -153,7 +153,7 @@ export function createFlightCook(owner, {
       syncVisiblePointLightBudget(scene, state.settings?.video);
       const layouts = roots.concat(crowd?.draws || []);
       return await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts,
-        { isActive, upload, leavesOnly, yieldToMain, gpuPass });
+        { isActive, upload, leavesOnly, yieldToMain, gpuPass, openingCook });
     } finally {
       crowd?.dispose();
       restore?.();
@@ -700,7 +700,7 @@ export function createFlightCook(owner, {
           try {
             result = options.skipCompile ? { skipped: true, buffers: await upload(uploads) }
               : await run(draws, { isActive: active, upload: () => upload(uploads),
-                leavesOnly: true, yieldToMain: pace, gpuPass,
+                leavesOnly: true, yieldToMain: pace, gpuPass, openingCook: state.mode === 'loading',
                 bodies: warm ? (initial ? [...bodies, ...owner._rosterPrewarmRoots] : draws) : null });
           } finally {
             bootLedger.end('shader-compile');
@@ -728,7 +728,7 @@ export function createFlightCook(owner, {
         bindings: programs.bindings, issued: programs.issued, programs: programs.table,
         textures: buffers.textures, geometries: buffers.geometryResidency?.geometryWorkItems,
         uploadMs: Math.round(cookUploadMs), compileMs: Math.round(cookCompileMs),
-        offTable: programs.offTable, offTableNew: programs.offTableNew,
+        offTable: programs.offTable, offTableNew: programs.offTableNew, offTableProvisional: programs.offTableProvisional,
         offTableNames: programs.offTableNames?.length ? programs.offTableNames.join(' | ') : undefined,
         issueTurns: programs.issueTurns, issueMs: programs.issueMs, linkWaitMs: programs.linkWaitMs,
       });

@@ -95,3 +95,56 @@ test('a hull can select previously linked finishes without taking a driver slot 
   assert.equal(result.fallbacks, 0);
   assert.deepEqual(turns, [4]);
 });
+
+test('the table reflects each ready program while a two-face visit claims space before the next recipe', async () => {
+  const gl = { isContextLost: () => false };
+  const first = Promise.withResolvers(), bound = Promise.withResolvers();
+  const order = [];
+  const table = Array.from({ length: 4 }, (_, id) => ({
+    program: {}, id, ready: false, isReady() { return this.ready; },
+    getUniforms() { order.push('reflect ' + id); if (!id) first.resolve(); },
+  }));
+  const renderer = {
+    info: { programs: [] }, properties: new WeakMap(), getContext: () => gl,
+    spacefaceProgramFactory: { declaredPrograms: () => table },
+    compileFlightPrograms(rows) {
+      for (const row of rows) order.push('issue ' + row.id);
+      this.info.programs.push(...rows);
+      return rows;
+    },
+    compile(view, camera, scene, selected) {
+      view.traverse(() => {
+        order.push('bind');
+        selected.add(table[0]).add(table[1]);
+        bound.resolve();
+      });
+    },
+  };
+  renderer.compile.selectsDuringTraversal = true;
+  const material = new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, forceSinglePass: false });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+  const all = precompileFlightTable(renderer, {});
+  const admission = prepareFlightPrograms(renderer, null, {}, new THREE.Scene(), [mesh], { openingCook: true });
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('blocked waiting for the entire table')), 1500);
+  });
+  try {
+    table[0].ready = true;
+    await Promise.race([first.promise, deadline]);
+    assert.deepEqual(order, ['issue 0', 'issue 1', 'issue 2', 'reflect 0']);
+    table[1].ready = true;
+    await Promise.race([bound.promise, deadline]);
+    assert.equal(order.includes('issue 3'), false);
+    assert.equal((await Promise.race([admission, deadline])).table, 2);
+  } finally {
+    clearTimeout(timer);
+    for (const row of table) row.ready = true;
+    await Promise.allSettled([all, admission]);
+    mesh.geometry.dispose();
+    material.dispose();
+  }
+  assert.equal((await all).size, 4);
+  assert.deepEqual(order.filter(x => x.startsWith('issue')), ['issue 0', 'issue 1', 'issue 2', 'issue 3']);
+  assert.equal(order.filter(x => x.startsWith('reflect')).length, 4);
+});
