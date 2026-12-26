@@ -1554,11 +1554,14 @@ export const warmPaths = {
     if (!scene || !state) return;
     // New Game and Continue never use the title's Swarm load: its lease goes (the decoded files
     // stay cached for the next Swarm door); a Swarm launch joins it.
-    if (!survivalRunHoldsArena(state) || !isSwarmRun(state.run)) {
+    const launchingSwarm = survivalRunHoldsArena(state) && isSwarmRun(state.run);
+    if (!launchingSwarm) {
       this._cancelTitleSwarmLoad();
       this._menuSwarmSpec = null;
     }
-    if (this._menuSwarmSceneWarm?.building === true) {
+    // A finished title scene belongs only to the Swarm door. Adventure
+    // may start without another menu forecast to revoke it.
+    if (this._menuSwarmSceneWarm && (!launchingSwarm || this._menuSwarmSceneWarm.building === true)) {
       // A scene/rock warm still decoding when the veil takes the screen would ride into the
       // cook as extra hidden roots and pending admissions; its finished programs are already
       // in the driver cache, so stop the remainder here instead of charging the launch for it.
