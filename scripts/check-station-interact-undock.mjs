@@ -11,9 +11,13 @@ const windowListeners = new Map();
 
 globalThis.document = {
   activeElement: null,
-  addEventListener(type, handler) { listeners.set(type, handler); },
+  addEventListener(type, handler) {
+    if (!listeners.has(type)) listeners.set(type, new Set());
+    listeners.get(type).add(handler);
+  },
   removeEventListener(type, handler) {
-    if (listeners.get(type) === handler) listeners.delete(type);
+    const group = listeners.get(type);
+    if (group?.delete(handler) && !group.size) listeners.delete(type);
   },
 };
 
@@ -48,10 +52,10 @@ const screenManager = {
 };
 
 const input = createUiInput({ state, bus, gamepad: null, registry: null }, screenManager);
-assert.equal(typeof listeners.get('keydown'), 'function', 'createUiInput should register a document keydown handler');
+assert.ok(listeners.get('keydown')?.size, 'createUiInput should register a document keydown handler');
 assert.equal(typeof windowListeners.get('wheel'), 'function', 'createUiInput should register flight zoom wheel passthrough');
 
-function dispatchKey(key, code = key, target = { tagName: 'DIV', isContentEditable: false }) {
+function dispatchKey(key, code = key, target = { tagName: 'DIV', isContentEditable: false }, repeat = false) {
   // Real DOM elements carry closest(); the text-entry gate in src/ui/input.js routes through it
   // (1d1d1c23e: bubbled keys from labelled wrappers must count as typing). The stub target gets
   // the same contract so the fixture matches what a browser delivers.
@@ -64,13 +68,14 @@ function dispatchKey(key, code = key, target = { tagName: 'DIV', isContentEditab
     key,
     code,
     target,
-    shiftKey: false,
+    shiftKey: false, repeat,
     defaultPrevented: false,
     propagationStopped: false,
     preventDefault() { this.defaultPrevented = true; },
     stopPropagation() { this.propagationStopped = true; },
   };
-  listeners.get('keydown')(ev);
+  // Capture remembers the screen that owned the key before the bubble phase.
+  for (const handler of listeners.get('keydown')) handler(ev);
   return ev;
 }
 
@@ -81,6 +86,9 @@ assert.equal(emitted.filter((e) => e.type === 'dock:undocked').length, 0, 'Enter
 const typingEv = dispatchKey('e', 'KeyE', { tagName: 'INPUT', isContentEditable: false });
 assert.equal(typingEv.defaultPrevented, false, 'typing in station inputs should not trigger station undock');
 assert.equal(emitted.filter((e) => e.type === 'dock:undocked').length, 0, 'typing E inside inputs must not undock');
+
+dispatchKey('e', 'KeyE', undefined, true);
+assert.equal(emitted.some(e => e.type === 'dock:undocked'), false, 'held docking key cannot immediately undock');
 
 const eEv = dispatchKey('e', 'KeyE');
 assert.equal(eEv.defaultPrevented, true, 'station interact key should be consumed by the undock route');
