@@ -300,7 +300,19 @@ function leafContribution(object, frustum, options = {}) {
   if (options.includeOffscreen === true || object.frustumCulled === false || !frustum) {
     return true;
   }
-  try { return frustum.intersectsObject(object); } catch (_) { return true; }
+  try {
+    // Three's projectObject tests the outermost rigid group once, then
+    // submits every visible mesh under it. A lamp can sit beyond the edge
+    // of the portrait view while the hull still draws it. Shadow depth
+    // continues to cull individual casters.
+    if (!options.shadowPass && object.parent?.sfRigidGroup && frustum.intersectsSphere) {
+      let group = object.parent;
+      while (group.parent?.sfRigidGroup) group = group.parent;
+      const { world, sphere } = group.sfRigidGroup;
+      return frustum.intersectsSphere(world.copy(sphere).applyMatrix4(group.matrixWorld));
+    }
+    return frustum.intersectsObject(object);
+  } catch (_) { return true; }
 }
 
 // Depth-first, self then children — the same order as Object3D.traverse. A hidden node
@@ -545,7 +557,7 @@ export function createOpeningResourceRoster({ scene, isEffect, captureLife, curr
         if (!hasDrawableInstance(leaf)) return false;
         for (let node = leaf; node; node = node.parent) if (node.visible === false) return false;
         return leafContribution(leaf, frustum, { camera, includeOffscreen })
-          || (shadowCamera && leaf.castShadow === true && leafContribution(leaf, shadow, { camera: shadowCamera }));
+          || (shadowCamera && leaf.castShadow === true && leafContribution(leaf, shadow, { camera: shadowCamera, shadowPass: true }));
       });
     }
     return {

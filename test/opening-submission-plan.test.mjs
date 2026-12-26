@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import { joinStandInBatch, syncStandInBatches } from '../src/render/standInBatch.js';
 import { buildScenePlan, stampOpeningReceipt } from '../src/render/openingScenePlan.js';
 import { getLoadSession } from '../src/core/loadSession.js';
@@ -1072,4 +1073,32 @@ test('a pool proxy returned to direct drawing without a graft rejoins the openin
   lamp.isMesh = false;
   lamp.userData = { spacefaceInstanceProxy: true };
   assert.equal(drain(roster.refreshSteps()).visible(scene).length, 0);
+});
+
+test('portrait opening includes the whole rigid hull group that Three submits at the screen edge', () => {
+  const scene = new THREE.Scene();
+  const ship = productionMetadata(new THREE.Group());
+  const hull = mesh('hull'), lamp = mesh('starboard lamp'), hidden = mesh('dark'), masked = mesh('other layer');
+  lamp.position.x = 4;
+  hidden.visible = false;
+  masked.layers.set(1);
+  ship.add(hull, lamp, hidden, masked);
+  ship.position.set(0, 0, -10);
+  scene.add(ship);
+  freezeStaticChildMatrices(ship);
+  scene.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera(50, 390 / 844, 0.1, 1000);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  const view = { frustum, layers: camera.layers };
+  assert.ok(ship.sfRigidGroup);
+  assert.ok(!frustum.intersectsObject(lamp));
+  assert.ok(frustum.intersectsSphere(ship.sfRigidGroup.sphere.clone().applyMatrix4(ship.matrixWorld)));
+  const roster = openingResourceRosterFor({ _meshes: new Map() }, { render: {} }, scene);
+  const frame = drain(roster.refreshSteps());
+  const plan = createOpeningSubmissionPlan({ frame, scene, camera: view, candidates: [{ root: ship, role: 'player' }] });
+  assert.deepEqual(plan.drawLeaves.map(row => row.name), ['hull', 'starboard lamp']);
+  assert.ok(plan.resourceIdentitySets.geometryBufferIds.includes('uuid:' + lamp.geometry.uuid));
+  ship.position.x = 40;
+  scene.updateMatrixWorld(true);
+  assert.equal(frame.visible(scene, view).length, 0);
 });

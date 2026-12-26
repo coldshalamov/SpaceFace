@@ -12,6 +12,7 @@ import {
   setBodyTranslationXYZ, setBodyRotation, setBodyYaw, setBodyLinvelXYZ, setBodyAngvelXYZ, sleepBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
+import { readBodySleep } from './sleepPolicy.js';
 import { stampBodySnapshot, boundedYawRate, finite, invalidatePreStepYaw, _vecReadScratch } from './bodyRecord.js';
 
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
@@ -58,7 +59,7 @@ export function exportBodyRecords(owner) {
     const row = {
       x: finite(entity.pos?.x), z: finite(entity.pos?.z), vx: finite(entity.vel?.x), vz: finite(entity.vel?.z),
       yaw: finite(entity.rot), wy: finite(entity.angVel),
-      sleeping: rec.spec.dynamic === true && rec.body.isSleeping() === true,
+      sleeping: readBodySleep(rec),
       sleepAllowed: rec._sleepAllowed ?? null,
       sourceLife: occupantGenerationOf(entity) ?? null,
       entityType: entity.type,
@@ -301,11 +302,6 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
   const previousFailures = owner._pendingNativeRebuilds;
   // Native staging must not publish a partial set of sleeping mirrors either. Game entities
   // use ordinary data properties; refuse accessor/read-only destinations before writing any.
-  for (const rec of candidate.records.values()) {
-    const entity = rec.entity, value = rec.spec.dynamic && rec.body.isSleeping();
-    if (entity.physicsSleeping === value) continue;
-    mirrors.push({ entity, key: 'physicsSleeping', value });
-  }
   for (const mirror of mirrors) {
     const descriptor = Object.getOwnPropertyDescriptor(mirror.entity, mirror.key);
     let writable = false;
