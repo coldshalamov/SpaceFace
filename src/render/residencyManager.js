@@ -4588,58 +4588,20 @@ export function createAssetResidencyRegistry(options = {}) {
     emit('resource-disposed', { reason, bytes: entry.bytes });
   }
 
-  function rotateSector(nextSectorId) {
-    const exactNext = nextSectorId == null ? null : String(nextSectorId);
-    const effectiveCurrent = effectiveCurrentSectorId();
-    if (exactNext === effectiveCurrent) return false;
-    if (effectiveCurrent != null) unpinSectorResidency(effectiveCurrent);
-    // A synchronous rotate applies immediately: consume the pending target and out-seq
-    // any queued deferred mints so their end-of-drain repoint cannot regress the pointer.
-    const seq = ++latestRotateSeq;
-    if (warmOwner && warmSectorId === effectiveCurrent) {
-      currentSectorId = exactNext;
-      appliedRotateSeq = seq;
-      pendingSectorTarget = exactNext;
-      hasPendingRotate = true;
-      emit('sector-rotated', { currentSectorId, warmSectorId });
-      return true;
-    }
-    if (warmOwner) releaseOwner(warmOwner, 'warm-sector-expired');
-    warmOwner = null;
-    warmSectorId = null;
-    const previousSectorId = effectiveCurrent;
-    if (previousSectorId != null) {
-      const owner = Object.freeze({ type: 'asset-warm-sector', sectorId: previousSectorId, generation: assetGeneration });
-      let retained = 0;
-      const previousSectorMap = sectorOwnerIndex.get(previousSectorId);
-      if (previousSectorMap) {
-        const nowMs = now();
-        // Snapshot: the warm retain below indexes its own owner into this same
-        // sector map, and Map iterators visit entries added mid-walk.
-        for (const [entry, row] of [...previousSectorMap]) {
-          if (!exitWarmQualifies(entry, row, previousSectorId, false, nowMs)) continue;
-          if (retain(entry.key, owner, {
-            role: 'warm-previous-sector',
-            sectorId: previousSectorId,
-          })) retained++;
-        }
-      }
-      if (retained > 0) {
-        warmOwner = owner;
-        warmSectorId = previousSectorId;
-      }
-    }
-    currentSectorId = exactNext;
-    appliedRotateSeq = seq;
-    pendingSectorTarget = exactNext;
-    hasPendingRotate = true;
-    emit('sector-rotated', { currentSectorId, warmSectorId });
-    return true;
+  // Immediate callers finish the same ownership transition that rendering
+  // spreads over frames. In particular a reversal supersedes the same ticket.
+  function finishRotation(work) {
+    let step = work.next();
+    while (!step.done) step = work.next();
+    return step.value;
   }
 
-  // An exit sweep row qualifies only while at least one owner's claim to the
-  // departing sector is still live — a lapsed membership (the arm that posted it
-  // moved on) must not carry the entry into the exit-warm cohort.
+  function rotateSector(nextSectorId) {
+    const work = rotateSectorDeferred(nextSectorId);
+    // false means no change. null means an existing warm hold committed inline.
+    return work ? finishRotation(work) : work !== false;
+  }
+
   function hasLiveSectorClaim(entry, sid, includePlayer, nowMs) {
     for (const metadata of entry.owners.values()) {
       if (!includePlayer && metadata.role === 'player') continue;
@@ -4659,31 +4621,8 @@ export function createAssetResidencyRegistry(options = {}) {
   }
 
   function prepareSectorExit(sectorId = currentSectorId, options = {}) {
-    const exactSectorId = sectorId == null ? null : String(sectorId);
-    if (exactSectorId == null) return 0;
-    if (!options.transferPin) unpinSectorResidency(exactSectorId);
-    const includePlayer = options.includePlayer === true;
-    const warmRole = includePlayer ? 'save-restore-hold' : 'warm-previous-sector';
-    if (warmOwner) releaseOwner(warmOwner, 'warm-sector-expired');
-    const owner = Object.freeze({ type: 'asset-warm-sector', sectorId: exactSectorId, generation: assetGeneration });
-    let retained = 0;
-    const exitSectorMap = sectorOwnerIndex.get(exactSectorId);
-    if (exitSectorMap) {
-      const nowMs = now();
-      // Snapshot as above — the warm retain indexes its own owner into this map.
-      for (const [entry, row] of [...exitSectorMap]) {
-        if (!exitWarmQualifies(entry, row, exactSectorId, includePlayer, nowMs)) continue;
-        if (retain(entry.key, owner, { role: warmRole, sectorId: exactSectorId })) retained++;
-      }
-    }
-    warmOwner = retained > 0 ? owner : null;
-    warmSectorId = retained > 0 ? exactSectorId : null;
-    // Mint the coverage ledger here while the caller still bounds the seam —
-    // otherwise the first live retain after the hold pays the O(warmAssets x
-    // owners-per-entry) census inside whatever presented frame it lands in.
-    if (warmOwner) warmCoverageComplete(warmOwner, owners.get(warmOwner));
-    emit('sector-exit-warmed', { sectorId: exactSectorId, retained });
-    return retained;
+    const work = prepareSectorExitDeferred(sectorId, options);
+    return work ? finishRotation(work) : 0;
   }
 
   // Steps twin of the warm-coverage census: same set, minted under a paced
@@ -5367,6 +5306,13 @@ export function createAssetResidencyRegistry(options = {}) {
     },
     diagnostics,
     canonicalDiagnostics,
+    // Polling for a drain must not copy and sort the entire asset ledger.
+    get pendingRequestCount() { return pendingRequests.size; },
+    oldestPendingRequest() {
+      const request = pendingRequests.values().next().value;
+      return request ? { key: request.key, role: request.metadata.role,
+        ageMs: Math.max(0, now() - request.startedAtMs) } : null;
+    },
   });
 }
 
