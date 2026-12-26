@@ -19763,7 +19763,9 @@ class WebGLRenderer {
 
 			}
 			const rigid = exactTargetDrawables === null && object.sfRigidGroup;
-			if ( rigid && ! covered ) {
+			// Admission can use the visibility fallback when the scene has
+			// hooks. It deliberately draws parked parts outside the frustum.
+			if ( rigid && ! covered && ! _this.__sfExactTargetTouch ) {
 
 				if ( ! _frustum.intersectsSphere( rigid.world.copy( rigid.sphere ).applyMatrix4( object.matrixWorld ) ) ) return;
 				covered = true;

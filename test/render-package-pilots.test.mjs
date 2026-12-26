@@ -55,6 +55,7 @@ import { bindAuthoredMotion, validateMotionBank } from '../src/contracts/motionB
 import { attachAuthoredMotionDriver, authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { detachStaleWebGlDisposeListeners } from '../src/render/contextResourceLifecycle.js';
+import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { assetIndexEntries, lookupAsset } from '../src/render/assetIndex.js';
 
@@ -623,6 +624,38 @@ test('retail Three reuses reflected programs across material disposal with bound
   geometry.dispose();
   renderer.dispose();
   assert.equal(deletions, 5, 'renderer disposal releases the last idle program');
+});
+
+test('a parked cargo pod receives its first color draw even when the camera faces away', () => {
+  const canvas = createEventCanvas();
+  const context = createDeterministicWebGl2Context(canvas);
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context });
+  const scene = new RetailTHREE.Scene();
+  // Independent scene hooks and automatic world updates use the fallback pass.
+  scene.onBeforeRender = () => {};
+  const camera = new RetailTHREE.PerspectiveCamera(50, 1, .1, 120);
+  const body = new RetailTHREE.Group();
+  const geometry = new RetailTHREE.BoxGeometry();
+  const material = new RetailTHREE.MeshBasicMaterial();
+  body.add(new RetailTHREE.Mesh(geometry,material),new RetailTHREE.Mesh(geometry,material));
+  body.children[1].position.x = 2;
+  body.position.z = 87;
+  scene.add(body);
+  freezeStaticChildMatrices(body);
+  try {
+    assert.ok(body.sfRigidGroup);
+    assert.equal(renderer.canFilterExactTargetDrawables(scene,camera),false);
+    const result = touchSubjectOnExactTarget(renderer,null,body,camera,scene);
+    assert.equal(result.incomplete,false,result.reason);
+    assert.deepEqual(new Set(result.drawnLeafIds),new Set(body.children.map(c=>c.uuid)));
+    assert.ok(body.children.every(c=>c.frustumCulled));
+    renderer.render(scene,camera);
+    assert.equal(renderer.info.render.calls,0,'the actual flight camera still culls the whole body');
+  } finally {
+    geometry.dispose();
+    material.dispose();
+    renderer.dispose();
+  }
 });
 
 test('retail exact-target admission filters color and shadow draws for a single render', () => {
