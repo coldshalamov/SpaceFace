@@ -4,25 +4,29 @@
 import { placeEntity, resolveScenarioEntity, stage47aHandoffActors } from '../../src/sim/runtime/simScenarioDriver.js';
 import { findSwarmLocalSeat } from '../../src/systems/swarmSafety.js';
 import { readCombatTrace } from '../../src/combat/trace.js';
+import { SIM_DT } from '../../src/core/clock.js';
+import { LINE_ENVELOPE } from '../../src/core/constraints/masslineController.js';
 
 const SPINDLE = 'evidence_spindle_47a';
 const TOW_SPEED = 12;
 
 // A loaded tug cannot dodge on contact. Project the approach of the whole
-// tow so its ends never choose opposite sides of the same crossing rock.
+// tow so its ends never choose opposite sides of a crossing body.
 function clearTowCourse(state, tow, radius, course) {
   let soonest = 8; // seconds of lead for the 960-ton spindle
   let offsetX = 0, offsetZ = 0;
-  for (const rock of state.entityList) {
-    if (rock.type !== 'asteroid' || !rock.alive || rock.collides === false) continue;
-    const rx = tow.x - rock.pos.x, rz = tow.z - rock.pos.z;
-    const ux = tow.vx - rock.vel.x, uz = tow.vz - rock.vel.z;
+  for (const body of state.entityList) {
+    const traffic = body.type === 'ship' && body.id !== state.playerId;
+    if ((!traffic && body.type !== 'asteroid') || !body.alive || body.collides === false) continue;
+    const rx = tow.x - body.pos.x, rz = tow.z - body.pos.z;
+    const ux = tow.vx - body.vel.x, uz = tow.vz - body.vel.z;
     const speed2 = ux * ux + uz * uz;
     if (speed2 < 1) continue;
     const t = -(rx * ux + rz * uz) / speed2;
-    if (t <= 0 || t >= soonest) continue;
+    // Ships turn under thrust. Only react to their immediate passes.
+    if (t <= 0 || t >= soonest || (traffic && t > 2)) continue;
     const cross = ux * rz - uz * rx;
-    const clearance = rock.radius + radius + TOW_SPEED; // one second of travel in reserve
+    const clearance = body.radius + radius + TOW_SPEED; // one second of travel in reserve
     if (cross * cross >= clearance * clearance * speed2) continue;
     soonest = t;
     // Correct the crossing component, preserving our forward progress.
@@ -144,7 +148,11 @@ export function create47aEncounter(h, targetId, metrics, eventTrace) {
       // Neutral holds the ship against the coasting load. Instead close the
       // opening gap while the tension gauge climbs, then resume the course.
       if (easing) {
-        const dx = load.pos.x - ship.pos.x, dz = load.pos.z - ship.pos.z;
+        // In a fast swing the load can cross the entire bow during one
+        // warning. Aim for the relative position at the end of that span.
+        const lead = line.nearBreakWarned ? LINE_ENVELOPE.warningTicks * SIM_DT : 0;
+        const dx = load.pos.x - ship.pos.x + (load.vel.x - ship.vel.x) * lead;
+        const dz = load.pos.z - ship.pos.z + (load.vel.z - ship.vel.z) * lead;
         const scale = .25 / (Math.hypot(dx, dz) || 1);
         stick = null;
         return { ...input, moveX: dx * scale, moveZ: dz * scale };
