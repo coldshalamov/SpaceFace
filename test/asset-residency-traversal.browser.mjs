@@ -45,7 +45,10 @@ test('headless real release-GLB traversal plateaus through live sector events an
     await installFrameKeepalive(page);
     await page.addInitScript(() => sessionStorage.setItem('sf.cinematicSeen', '1'));
     const pageMessages = [];
-    page.on('console', (message) => pageMessages.push(`${message.type()}: ${message.text()}`));
+    page.on('console', message => {
+      if (pageMessages.length === 20) pageMessages.shift();
+      pageMessages.push(message.type() + ': ' + message.text().slice(0, 800));
+    });
     await page.goto(`http://127.0.0.1:${address.port}/?debug=flight`, { waitUntil: 'domcontentloaded' });
     // The title can warm a renderer indefinitely without admitting a world. Start a real
     // Adventure before sampling the renderer, sectors and leases that belong to that run.
@@ -61,6 +64,7 @@ test('headless real release-GLB traversal plateaus through live sector events an
 
     const proof = await page.evaluate(async () => {
       const loader = await import('/src/render/assetLoader.js');
+      const { afterPresentStats } = await import('/src/core/pacedSlice.js');
       const { getLoadSession } = await import('/src/core/loadSession.js');
       const residencyModule = await import('/src/render/residencyManager.js');
       const renderer = window.SF.state.render.renderer;
@@ -208,10 +212,12 @@ test('headless real release-GLB traversal plateaus through live sector events an
           ownerId: `sector-preview-${sectorId}-${index}`,
         });
         const file = files[index % files.length];
+        const before = afterPresentStats();
         const record = await lease.load(file.url, { slot: file.slot, optional: false });
         if (!record || !record.primitives || record.primitives.length === 0) {
-          const runtime = await loader.getAuthoredAssetRuntimeInfo(renderer);
-          throw new Error(`release GLB failed to decode for traversal sector ${index}: ${JSON.stringify(runtime)}`);
+          throw new Error('release GLB failed to decode: ' + JSON.stringify({
+            index, file, before, after: afterPresentStats(),
+          }));
         }
         await settleResidency(`preview-load:${index}`);
         const snapshot = residency.canonicalDiagnostics();
@@ -262,7 +268,7 @@ test('headless real release-GLB traversal plateaus through live sector events an
         evictionMs: performance.now() - evictionStartedAt,
       };
     }).catch((error) => {
-      throw new Error(`${error.message}\npage console:\n${pageMessages.slice(-20).join('\n')}`);
+      throw new Error(`${error.message}\npage console:\n${pageMessages.join('\n')}`);
     });
 
     const warmed = proof.samples.slice(3);

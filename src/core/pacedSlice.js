@@ -89,6 +89,14 @@ let preferRequired = true;
 let preferPriority = true;
 let expectingFrame = typeof globalThis.requestAnimationFrame === 'function';
 
+// Read on demand so the queue can be diagnosed without a per-frame log.
+export function afterPresentStats() {
+  return { frame: paceFrameEpoch, posted, wake: wake !== null, pending: pending.length,
+    queued: nextTicket, through, required: pending.filter(t => t.required).length,
+    priority: pending.filter(t => t.priority > 0).length,
+    frameAgeMs: Math.round(paceNow() - frameOpenedAt) };
+}
+
 function cancelWake() {
   if (wake !== null) clearTimeout(wake);
   wake = null;
