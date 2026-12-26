@@ -238,6 +238,7 @@ const restoredSleepRows = [];
 const still = { x: 0, y: 0, z: 0 };
 const delta = { ...still }, center = { ...still }, half = { ...still };
 const path = { x: 0, z: 0, dx: 0, dz: 0, length2: 0, radius: 0, slack: 0, accepted: -1, single: false };
+const linvelScratch = { x: 0, y: 0, z: 0 };
 
 // A settled ball, capsule or deck box contains a sphere at its centre.
 // If that sphere's AABB overlaps the sweep on every axis, the native
@@ -280,7 +281,7 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
   if (!table.hasRestingRows) return;
   const dt = owner.fixedDt;
   const dy = rec.floorBody
-    ? ((floorVy ?? bodyLinvel(rec.body).y) - (rec._floorCarried || rec._floorThrow ? 0 : (owner._floorLaw?.gravity || 0) * dt)) * dt : 0;
+    ? ((floorVy ?? bodyLinvel(rec.body, linvelScratch).y) - (rec._floorCarried || rec._floorThrow ? 0 : (owner._floorLaw?.gravity || 0) * dt)) * dt : 0;
   if (!dx && !dz && !dy) return;
   const radius = articulatedColliderRadius(rec);
   const row = rec._row;

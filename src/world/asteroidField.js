@@ -199,6 +199,9 @@ function collectBucketInRadius(bucket, x, z, r, out) {
 // sever one. Ships and drones stay out: they are dodgeable clutter, not terrain. Wrecks and
 // stations use their stored pose; only dormant field rocks keep the ballistic drift below.
 const MASSLINE_SEGMENT_EPS = 1e-9;
+const obstructionRocksScratch = [];
+const obstructionBoundsScratch = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 };
+const obstacleXZScratch = { x: 0, z: 0 };
 // Parameter tolerance along the unit chord. The attachment segment is OPEN at both endpoints, so a
 // disc that only touches one of them is not an obstruction — the rock sits inside the target's own
 // skin, not between the two bodies.
@@ -375,15 +378,15 @@ export function isMasslineObstructed({
   const uz = dz / span;
   const note = rocks === 'note';
   const simTime = Number.isFinite(state && state.simTime) ? state.simTime : 0;
-  const list = Array.isArray(obstacles)
-    ? obstacles
-    : collectMasslineObstructionRocks(state, {
-      minX: Math.min(sx, tx),
-      minZ: Math.min(sz, tz),
-      maxX: Math.max(sx, tx),
-      maxZ: Math.max(sz, tz),
-    });
-  const xz = { x: 0, z: 0 };
+  let list = obstacles;
+  if (!Array.isArray(list)) {
+    obstructionBoundsScratch.minX = Math.min(sx, tx);
+    obstructionBoundsScratch.minZ = Math.min(sz, tz);
+    obstructionBoundsScratch.maxX = Math.max(sx, tx);
+    obstructionBoundsScratch.maxZ = Math.max(sz, tz);
+    list = collectMasslineObstructionRocks(state, obstructionBoundsScratch, obstructionRocksScratch);
+  }
+  const xz = obstacleXZScratch;
   // Nearest refusing disc and nearest noted rock: [distance to segment, along, id, disc, perp, radius].
   let hit = null;
   let hitD = Infinity; let hitAlong = Infinity; let hitId = '';
@@ -432,16 +435,16 @@ export function isMasslineObstructed({
     const cx = px - ux * clamped;
     const cz = pz - uz * clamped;
     const dist = Math.hypot(cx, cz);
-    const id = rock.id != null ? String(rock.id) : '';
+    const rawId = rock.id != null ? rock.id : '';
     if (note && !isStation) {
-      if (dist < notedD || (dist === notedD && (along < notedAlong || (along === notedAlong && id < notedId)))) {
-        noted = rock; notedD = dist; notedAlong = along; notedId = id;
+      if (dist < notedD || (dist === notedD && (along < notedAlong || (along === notedAlong && String(rawId) < notedId)))) {
+        noted = rock; notedD = dist; notedAlong = along; notedId = String(rawId);
         notedPerp = Math.sqrt(Math.max(0, perp2)); notedRadius = radius;
       }
       continue;
     }
-    if (dist < hitD || (dist === hitD && (along < hitAlong || (along === hitAlong && id < hitId)))) {
-      hit = rock; hitD = dist; hitAlong = along; hitId = id;
+    if (dist < hitD || (dist === hitD && (along < hitAlong || (along === hitAlong && String(rawId) < hitId)))) {
+      hit = rock; hitD = dist; hitAlong = along; hitId = String(rawId);
     }
   }
   // A caller that wants to say WHAT is in the way hands in a report object.

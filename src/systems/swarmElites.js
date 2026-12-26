@@ -160,6 +160,13 @@ function isAuraHolder(e) {
 }
 export const SWARM_AURA_TAG = registerEntityTag('swarmAuraHolder', isAuraHolder);
 const auraScratch = [];
+const auraPickups = [];
+const auraAllies = [];
+function auraCollectEntity(e) {
+  if (!e || e.alive === false || !e.pos) return;
+  if (e.type === 'pickup') auraPickups.push(e);
+  auraAllies.push(e);
+}
 
 export const swarmElites = {
   name: 'swarmElites',
@@ -954,54 +961,66 @@ export const swarmElites = {
   _auraPass(state, run, dt) {
     const entities = state.entities;
     if (!entities || typeof entities.forEach !== 'function') return;
-    // Existence only, so order-free: any live holder in the Map. Map order keeps the
-    // SF_QUERY_VERIFY cross-check against the same Map walk this gate used to run.
+    // Map order keeps the SF_QUERY_VERIFY cross-check against the same Map walk.
+    // Holders, pickups and allies are snapshotted once per pass into reused
+    // scratch, then applied holder-by-holder in the same order the old nested
+    // Map walks applied them; every predicate is rechecked live at apply time.
     const holders = queryTagged(state, SWARM_AURA_TAG, auraScratch, 'map');
-    const hasAura = holders.length > 0;
-    holders.length = 0;
-    if (!hasAura) return;
-    entities.forEach((e) => {
-      if (!e || e.alive === false || !e.pos) return;
-      const data = entityData(e);
-      if (!data) return;
-      // A veteran can carry both auras — the magnetic branch no longer returns early.
-      if (bodyHasAffix(data, 'magnetic')) {
-        entities.forEach((pickup) => {
-          if (!pickup || pickup.alive === false || pickup.type !== 'pickup' || !pickup.pos) return;
-          const pd = pickup.data || {};
-          if (pd.wallet !== 'run' && pd.kind !== CREDIT_CHIP_KIND && pd.swarmRepair !== true) return;
-          const dx = e.pos.x - pickup.pos.x, dz = e.pos.z - pickup.pos.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist > SWARM_MAGNET_RADIUS) return;
-          if (dist <= SWARM_MAGNET_EAT_RADIUS) {
-            pickup.alive = false;
-            // The chip dies with its entitlement: survivalRewards voids it by body id so the
-            // round-clear sweep cannot resurrect the payment. That is the steal being real.
-            this._emit('swarm:chipStolen', { pickupId: pickup.id, pos: { x: pickup.pos.x, z: pickup.pos.z } });
-            return;
+    if (holders.length === 0) return;
+    try {
+      auraPickups.length = 0;
+      auraAllies.length = 0;
+      entities.forEach(auraCollectEntity);
+      for (let h = 0; h < holders.length; h++) {
+        const e = holders[h];
+        if (!e || e.alive === false || !e.pos) continue;
+        const data = entityData(e);
+        if (!data) continue;
+        // A veteran can carry both auras — the magnetic branch no longer returns early.
+        if (bodyHasAffix(data, 'magnetic')) {
+          for (let pi = 0; pi < auraPickups.length; pi++) {
+            const pickup = auraPickups[pi];
+            if (!pickup || pickup.alive === false || pickup.type !== 'pickup' || !pickup.pos) continue;
+            const pd = pickup.data || {};
+            if (pd.wallet !== 'run' && pd.kind !== CREDIT_CHIP_KIND && pd.swarmRepair !== true) continue;
+            const dx = e.pos.x - pickup.pos.x, dz = e.pos.z - pickup.pos.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > SWARM_MAGNET_RADIUS) continue;
+            if (dist <= SWARM_MAGNET_EAT_RADIUS) {
+              pickup.alive = false;
+              // The chip dies with its entitlement: survivalRewards voids it by body id so the
+              // round-clear sweep cannot resurrect the payment. That is the steal being real.
+              this._emit('swarm:chipStolen', { pickupId: pickup.id, pos: { x: pickup.pos.x, z: pickup.pos.z } });
+              continue;
+            }
+            const pull = (SWARM_MAGNET_PULL * dt) / Math.max(1, dist);
+            pickup.pos.x += dx * pull * Math.min(1, dist / 4);
+            pickup.pos.z += dz * pull * Math.min(1, dist / 4);
           }
-          const pull = (SWARM_MAGNET_PULL * dt) / Math.max(1, dist);
-          pickup.pos.x += dx * pull * Math.min(1, dist / 4);
-          pickup.pos.z += dz * pull * Math.min(1, dist / 4);
-        });
-      }
-      if (bodyHasAffix(data, 'commander')) {
-        entities.forEach((ally) => {
-          if (!ally || ally === e || ally.alive === false || !ally.pos) return;
-          const ad = entityData(ally);
-          if (!ad || ad.runCohort !== 'survival' || ad.boss != null) return;
-          const dx = ally.pos.x - e.pos.x, dz = ally.pos.z - e.pos.z;
-          if (Math.hypot(dx, dz) > SWARM_COMMANDER_RADIUS) return;
-          const baseMax = Number.isFinite(ally.shieldMax) ? ally.shieldMax : 0;
-          const cap = baseMax + SWARM_COMMANDER_BONUS;
-          const cur = Number.isFinite(ally.shield) ? ally.shield : 0;
-          if (cur < cap) {
-            ally.shield = Math.min(cap, cur + SWARM_COMMANDER_RATE * dt);
-            ad.swarmCommanderShield = true;
+        }
+        if (bodyHasAffix(data, 'commander')) {
+          for (let ai = 0; ai < auraAllies.length; ai++) {
+            const ally = auraAllies[ai];
+            if (!ally || ally === e || ally.alive === false || !ally.pos) continue;
+            const ad = entityData(ally);
+            if (!ad || ad.runCohort !== 'survival' || ad.boss != null) continue;
+            const dx = ally.pos.x - e.pos.x, dz = ally.pos.z - e.pos.z;
+            if (Math.hypot(dx, dz) > SWARM_COMMANDER_RADIUS) continue;
+            const baseMax = Number.isFinite(ally.shieldMax) ? ally.shieldMax : 0;
+            const cap = baseMax + SWARM_COMMANDER_BONUS;
+            const cur = Number.isFinite(ally.shield) ? ally.shield : 0;
+            if (cur < cap) {
+              ally.shield = Math.min(cap, cur + SWARM_COMMANDER_RATE * dt);
+              ad.swarmCommanderShield = true;
+            }
           }
-        });
+        }
       }
-    });
+    } finally {
+      holders.length = 0;
+      auraPickups.length = 0;
+      auraAllies.length = 0;
+    }
   },
 
   _emit(event, payload) {

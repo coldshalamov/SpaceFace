@@ -531,18 +531,44 @@ function bridleAcquisitionEndpoints(source, target) {
  * geometry the latch will use); with no override the production rock provider answers. Either
  * way a thrown check fails closed.
  */
+const masslineReportScratch = { blocker: null, rock: null };
+const masslineRequestScratch = {
+  state: null, player: null, target: null, sourceWorld: null, targetWorld: null,
+  obstacles: null, report: masslineReportScratch, rocks: 'note',
+};
+let masslineScratchDepth = 0;
+
 export function masslineObstructed(host, state, player, target, endpoints = null, obstacles = null, mode = 'ranked') {
-  const report = { blocker: null, rock: null };
-  const request = {
-    state,
-    player,
-    target,
+  // Reused request/report scratch (reset per call); a nested call through a
+  // host helper takes fresh objects so the outer call keeps its own.
+  const nested = masslineScratchDepth > 0;
+  const report = nested ? { blocker: null, rock: null } : masslineReportScratch;
+  const request = nested ? {
+    state, player, target,
     sourceWorld: endpoints && endpoints.sourceWorld ? endpoints.sourceWorld : null,
     targetWorld: endpoints && endpoints.targetWorld ? endpoints.targetWorld : null,
     obstacles: Array.isArray(obstacles) ? obstacles : null,
-    report,
-    rocks: 'note',
-  };
+    report, rocks: 'note',
+  } : masslineRequestScratch;
+  if (!nested) {
+    report.blocker = null;
+    report.rock = null;
+    request.state = state;
+    request.player = player;
+    request.target = target;
+    request.sourceWorld = endpoints && endpoints.sourceWorld ? endpoints.sourceWorld : null;
+    request.targetWorld = endpoints && endpoints.targetWorld ? endpoints.targetWorld : null;
+    request.obstacles = Array.isArray(obstacles) ? obstacles : null;
+  }
+  masslineScratchDepth++;
+  try {
+    return masslineObstructedInner(host, state, player, target, mode, report, request);
+  } finally {
+    masslineScratchDepth--;
+  }
+}
+
+function masslineObstructedInner(host, state, player, target, mode, report, request) {
   const check = host && host.helpers && host.helpers.isMasslineObstructed;
   if (typeof check === 'function') {
     try {
