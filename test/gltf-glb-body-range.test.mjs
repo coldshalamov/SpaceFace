@@ -3,12 +3,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { scheduleTextureDedupe } from '../src/render/imageSourceDedupe.js';
 import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 import { GLTFLoader as StockGLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GLTFLoader as VendoredGLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/addons/libs/meshopt_decoder.module.js';
 import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
+
+// Both loaders can reach the browser image path, regardless of test order.
+if (!('self' in globalThis)) {
+  globalThis.self = globalThis;
+  test.after(() => { delete globalThis.self; });
+}
 
 const sha = (u8) => createHash('sha256').update(u8).digest('hex');
 const bytesOf = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -33,6 +40,7 @@ async function parseCollect(Loader, ab) {
     },
   });
   const gltf = await loader.parseAsync(ab, '');
+  if (Loader === VendoredGLTFLoader) await scheduleTextureDedupe(gltf, 'visible', {});
   const geometry = [];
   gltf.scene.traverse((o) => {
     if (!o.geometry) return;
@@ -46,31 +54,30 @@ async function parseCollect(Loader, ab) {
 }
 
 test('meshopt + KTX2 render package: identical downstream bytes and the GLB body is never copied', async () => {
-  const rel = '../assets/ships/release/render-packages/aftermath-aft-weapon-spar/render.glb';
+  const rel = '../assets/ships/release/render-packages/hull-starter/render.glb';
   const stock = await parseCollect(StockGLTFLoader, readAb(rel));
   const input = readAb(rel);
   const patched = await parseCollect(VendoredGLTFLoader, input);
   assert.ok(stock.ktx.length > 0 && stock.geometry.length > 0);
   assert.deepEqual(patched.ktx, stock.ktx);
   assert.deepEqual(patched.geometry, stock.geometry);
-  assert.equal(patched.binary._body, null, 'body never materialized');
+  assert.ok(patched.binary._body === null, 'body never materialized');
   assert.equal(patched.binary.bodySource, input, 'the body is a range on the caller\'s GLB');
   assert.equal(input.byteLength, readAb(rel).byteLength, 'the caller\'s GLB is not detached');
 });
 
 test('uncompressed GLB (plain accessor bufferViews): identical geometry, bufferViews still standalone copies', async () => {
   const rel = '../assets/ships/parts/wholeships/apron_shuttle.glb';
-  globalThis.self ??= globalThis; // image path in node; the image decode itself fails the same way on both
   const stock = await parseCollect(StockGLTFLoader, readAb(rel));
   const input = readAb(rel);
   const patched = await parseCollect(VendoredGLTFLoader, input);
   assert.ok(stock.geometry.length > 0);
   assert.deepEqual(patched.geometry, stock.geometry);
-  assert.equal(patched.binary._body, null);
+  assert.ok(patched.binary._body === null, 'plain GLB materialized its full binary');
 });
 
 test('body getter materializes exactly data.slice(chunk) lazily, and the parser then falls back to it', async () => {
-  const ab = readAb('../assets/ships/release/render-packages/aftermath-aft-weapon-spar/render.glb');
+  const ab = readAb('../assets/ships/release/render-packages/hull-starter/render.glb');
   const dv = new DataView(ab);
   const jsonLength = dv.getUint32(12, true);
   const binOffset = 20 + jsonLength + 8;
@@ -85,7 +92,7 @@ test('body getter materializes exactly data.slice(chunk) lazily, and the parser 
   await MeshoptDecoder.ready;
   const pending = loader.parseAsync(ab, '');
   const binary = parser.extensions.KHR_binary_glTF;
-  assert.equal(binary._body, null);
+  assert.ok(binary._body === null, 'early parse copied the binary');
   assert.ok(parser.glbBodyRange(0, 0, 16));
   const body = await parser.getDependency('buffer', 0); // a consumer that wants the ArrayBuffer itself
   assert.ok(body instanceof ArrayBuffer);
@@ -97,7 +104,7 @@ test('body getter materializes exactly data.slice(chunk) lazily, and the parser 
 });
 
 test('range helpers refuse anything the stock path would treat differently', async () => {
-  const ab = readAb('../assets/ships/release/render-packages/aftermath-aft-weapon-spar/render.glb');
+  const ab = readAb('../assets/ships/release/render-packages/hull-starter/render.glb');
   let parser = null;
   const loader = new VendoredGLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.register((p) => { parser = p; return { name: 'test-168-ranges' }; });
