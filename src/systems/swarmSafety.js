@@ -37,8 +37,9 @@ export function sweptDiscsOverlap(pos, radius, other, {
 
 function overlap(rx, rz, vx, vz, horizon, reach2) {
   const speed2 = vx * vx + vz * vz;
-  const t = speed2 > 1e-12
-    ? Math.max(0, Math.min(horizon, -(rx * vx + rz * vz) / speed2)) : 0;
+  // Inline the 0..horizon clamp: Math.min/max box double arguments in warm Maglev code.
+  const raw = -(rx * vx + rz * vz) / speed2;
+  const t = speed2 > 1e-12 ? (raw > horizon ? horizon : raw > 0 ? raw : 0) : 0;
   const dx = rx + vx * t;
   const dz = rz + vz * t;
   return dx * dx + dz * dz < reach2;
