@@ -289,6 +289,10 @@ export function run47aTactic(tactic, branch, reloadAt = null, ticks = TACTIC_END
     });
     const label = tactic.id;
     assert.equal(result.ticks, ticks, `${label} must run the requested encounter length`);
+    assert.equal(result.metrics.firstMeaningfulSteeringTick, 1, `${label} must steer after connecting at rest`);
+    const stick = result.metrics.firstAcceptedSteering;
+    assert(stick?.moveZ > 0 && stick.moveX === 0 && stick.turnIntent === 0,
+      `${label} must thrust toward the spindle without turning`);
     assertNoRejectedActions(result.opening, label);
     if (ticks < TACTIC_END_TICK) return result; // explicitly bounded encounter probe
     assert.equal(result.scenarioContract.activeBeatId, 'resolution_branch', `${label} should reach the resolution beat`);
