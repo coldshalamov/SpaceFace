@@ -588,3 +588,15 @@ test('visual verdicts identify failed controls and unresolved hulls ahead of std
   assert.equal(flight.reason, 'desktop: No throttle response / mobile: No boost response');
   assert.equal(result('probe-flight-visual', { results }, { timedOut: true }).reason, 'timed out');
 });
+
+test('campaign runners fly each pilot once, plus both reload branches and the world comparison', async () => {
+  const group = ciReport.selectGroup(realMatrix(), 'campaign', packageScripts);
+  const runs = await ciReport.campaignFlights(group);
+  const lanes = Array.from({ length: 5 }, (_, i) => ciReport.selectShard(runs, { index: i + 1, total: 5 }));
+  assert.deepEqual(lanes.map(lane => lane.length), [1, 1, 1, 1, 1]);
+  assert.ok(runs.includes(group.find(c => c.id === 'check-sim-long-compare')));
+  const pilots = runs.filter(c => c.command.includes(' --case '));
+  assert.deepEqual(pilots.map(c => c.command.split(' --case ')[1]).sort(), [
+    'control_specialist --reload', 'covert_courier --reload', 'momentum_predator', 'precision_pilot',
+  ]);
+});

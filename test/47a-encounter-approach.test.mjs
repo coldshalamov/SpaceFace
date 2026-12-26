@@ -118,16 +118,21 @@ test('an overload warning leads the spindle instead of accelerating a wide swing
     'still close the gap but counter the sideways separation');
 });
 
-test('a distant handoff uses the tow’s momentum and slows down at the berth', () => {
+function approachingBeacon() {
   const { pilot, load, state, bus, rock } = crossingTow();
   rock.alive = false;
-  const beacon = { id: 317, type: 'beacon', alive: true, pos: { x: 780, z: 320 },
+  const beacon = { id: 317, type: 'beacon', alive: true, collides: false, physicsBody: false, pos: { x: 780, z: 320 },
     data: { scenarioActorId: 'kessler_handoff_beacon' } };
   state.entities.set(beacon.id, beacon);
   state.entityList.push(beacon);
   state.scenario = { enteredBeatIds: ['recovery_tug'] };
   const route = create47aEncounter({ state, bus }, beacon.data.scenarioActorId,
     { hostileCombatFire: 2 }, { snapshot: () => [] });
+  return { route, pilot, load, state, beacon };
+}
+
+test('a distant handoff uses the tow’s momentum and slows down at the berth', () => {
+  const { route, pilot, load, beacon } = approachingBeacon();
   for (const body of [pilot, load]) {
     body.pos.x = beacon.pos.x;
     body.pos.z -= 850;
@@ -135,7 +140,23 @@ test('a distant handoff uses the tow’s momentum and slows down at the berth', 
   }
   const cruise = route.steer(30624, {});
   assert(cruise.moveZ > 0 && !cruise.brake, 'do not stop a whole kilometre short');
-  pilot.pos.z = 194;
-  load.pos.z = 222;
-  assert.equal(route.steer(30636, {}).brake, true, 'brake before crossing the occupied berth');
+  pilot.pos.z = 264;
+  load.pos.z = 292;
+  assert.equal(route.steer(30636, {}).brake, true, 'brake before crossing the marker');
+});
+
+test('the tow rounds the solid Berth Rib and settles inside the open marker', () => {
+  const { route, pilot, load, state, beacon } = approachingBeacon();
+  const truss = { id: 237, type: 'fx', alive: true, collides: true, pos: { x: 800, z: 470 },
+    radius: 30, data: { placeId: 'place_conveyor_truss' }, physicsBody: { dynamic: false } };
+  state.world = { dressing: { rows: [truss] } };
+  pilot.pos = { x: 780, z: 564 };
+  load.pos = { x: 780, z: 592 };
+  const avoid = route.steer(30624, {});
+  assert(avoid.moveX < 0 && avoid.moveZ < 0, 'pass left of the truss without hitting it');
+  pilot.pos.z = 375;
+  load.pos.z = 405;
+  assert(route.steer(30636, {}).moveZ < 0, 'approach the middle of the empty zone');
+  beacon.collides = true;
+  assert.equal(route.steer(30648, {}).moveZ, 0, 'hold back from a physical receiver');
 });
