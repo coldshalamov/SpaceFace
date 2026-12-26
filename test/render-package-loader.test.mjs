@@ -789,7 +789,13 @@ test('loader records encoded package bytes as CPU residency, never as decoded GP
   const residency = createAssetResidencyRegistry({ maxGpuBytes: 1 });
   const loader = createRenderPackageLoader({
     residency,
-    loadGlb: async () => ({ scene: decoded.scene }),
+    loadGlb: async (_url, _metadata, _progress, stage) => {
+      stage('parse:queued');
+      assert.equal(residency.oldestPendingRequest().stage, 'parse:queued');
+      stage('parse:start');
+      assert.equal(residency.oldestPendingRequest().stage, 'parse:start');
+      return { scene: decoded.scene };
+    },
   });
 
   await loader.load(packageMetadata());

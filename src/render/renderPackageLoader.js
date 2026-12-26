@@ -330,6 +330,7 @@ export function createRenderPackageLoader(options = {}) {
     // real phase on both without extending the timeout or retaining a trace.
     const noteStage = phase => {
       if (!entry.liveConsumers) return;
+      if (entry.request) entry.request.stage = phase;
       decodeAdmission.noteStage(phase);
       for (const consumer of entry.liveConsumers) consumer.noteStage(metadata.assetId + '/' + phase);
     };

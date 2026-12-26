@@ -163,11 +163,18 @@ test('headless real release-GLB traversal plateaus through sector rotations and 
         const renderState = window.SF.state.render;
         const readiness = getLoadSession(renderState).promises.pipelinePrecompile;
         if (readiness && typeof readiness.then === 'function') await readiness.catch(() => {});
-        const deadline = performance.now() + timeoutMs;
+        // On software WebGL one frame can take several seconds. Give the
+        // oldest request a stall deadline, not one deadline shared by every
+        // fetch, decode and compile. A stream of new jobs still has a hard end.
+        const started = performance.now();
+        let lastProgress = started, previous;
         while (residency.pendingRequestCount) {
-          if (performance.now() >= deadline) {
+          const now = performance.now(), oldest = residency.oldestPendingRequest();
+          if (oldest.key !== previous?.key || oldest.stage !== previous?.stage) lastProgress = now;
+          previous = oldest;
+          if (now - lastProgress >= timeoutMs || now - started >= 60_000) {
             throw new Error('residency did not quiesce: ' + JSON.stringify({
-              label, pending: residency.pendingRequestCount, oldest: residency.oldestPendingRequest(),
+              label, pending: residency.pendingRequestCount, oldest, stalledMs: now - lastProgress,
               queue: afterPresentStats(),
             }));
           }
