@@ -4,12 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { EmbeddedKtx2TexturePlugin } from '../src/render/embeddedKtx2Textures.js';
-import {
-  imageSourceDedupeStats,
-  resetImageSourceDedupeForTests,
-  releaseSharedImageSource,
-  verifiedImageSourceKey,
-} from '../src/render/imageSourceDedupe.js';
+import { imageSourceDedupeStats, resetImageSourceDedupeForTests, verifiedImageSourceKey } from '../src/render/imageSourceDedupe.js';
 import {
   createPackageDetachManifest,
   detachPackageTexture,
@@ -19,6 +14,8 @@ import {
 } from '../src/render/packageCpuDetach.js';
 import { invalidateResidencyContextGeneration } from '../src/render/residencyManager.js';
 import {
+  releaseSharedBankImageSource as releaseSharedImageSource,
+  adoptTextureImageSource, sharedImageSourceEntry, sharedImageTextureFor, registerBankTexture,
   bankTextureEntryFor,
   bankTextureRefCount,
   isBankTextureDetached,
@@ -286,4 +283,27 @@ test('verified shared map refills from retained source bytes after CPU release a
   assert.equal(isBankTextureDetached(texA), false);
   assert.equal(texA.colorSpace, THREE.SRGBColorSpace, 'colour view preserved across refill');
   texA.dispose();
+});
+
+test('disposing the last shared view retires both the decode and the source record', () => {
+  resetImageSourceDedupeForTests();
+  for (let i = 0; i < 32; i++) {
+    const key = 'atlas-' + i;
+    const native = new THREE.Texture({ width: 16, height: 16 });
+    const owner = adoptTextureImageSource(key, native);
+    const view = sharedImageTextureFor(key);
+    const restore = i % 2 ? { key: 'atlas', run: async () => null } : null;
+    registerBankTexture(owner, { detachable: true, restore });
+    registerBankTexture(view, { detachable: true });
+    assert.equal(textureBankStats().sources, 1);
+    owner.dispose();
+    assert.equal(sharedImageSourceEntry(view).owner, view);
+    assert.equal(imageSourceDedupeStats().users, 1);
+    assert.equal(textureBankStats().sources, 1);
+    releaseSharedImageSource(view, () => true);
+    view.dispose();
+    assert.equal(textureBankStats().sources, 0);
+    assert.equal(textureBankStats().entries, 0);
+    assert.equal(sharedImageTextureFor(key), null);
+  }
 });

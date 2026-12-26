@@ -69,6 +69,8 @@ export function runTrace({
   tacticalAI = false,
   counterTetherProbe = null,
   reloadAt = null,
+  encounter = false,
+  towTarget = null,
 } = {}) {
   const args = [
     'trace',
@@ -89,6 +91,8 @@ export function runTrace({
   if (tacticalAI) args.push('--tactical-ai');
   if (counterTetherProbe) args.push('--counter-tether-probe', counterTetherProbe);
   if (reloadAt != null) args.push('--reload-at', String(reloadAt));
+  if (encounter) args.push('--scavenger-refusal');
+  if (towTarget) args.push('--tow-target', towTarget);
   return runSfSim(args);
 }
 
@@ -237,6 +241,65 @@ export function makeCombatCommand({ actor = 'player_kestrel', actionId, source =
     ...(target == null ? {} : { target }),
     ...(attachment == null ? {} : { attachment }),
   };
+}
+
+export function lineAction(tick, actionId) {
+  return { tick, command: makeCombatCommand({ actionId, attachment: 'latestOwned' }) };
+}
+
+// The two checks exercise the identical live approaches. Only the delivery
+// uses the sling. Neither asks the policy helper to choose its own result.
+export const HANDOFF_TACTICS = [
+  {
+    id: 'control_specialist', branchId: 'surrender_evidence',
+    predicateId: 'predicate.47a.surrender_evidence.live_state',
+    distanceTargetActorId: 'official_recovery_tug',
+    requiredActionId: 'action_reel', forbiddenActionIds: ['action_sling', 'action_cut'],
+    commands: [720, 820, 920, 1020].map(tick => lineAction(tick, 'action_reel')),
+  },
+  {
+    id: 'covert_courier', branchId: 'deliver_to_contact',
+    predicateId: 'predicate.47a.deliver_to_contact.live_state',
+    distanceTargetActorId: 'kessler_handoff_beacon',
+    requiredActionId: 'action_sling', forbiddenActionIds: ['action_cut'], expectSlingImpulse: true,
+    commands: [lineAction(720, 'action_reel'), lineAction(820, 'action_reel'),
+      lineAction(900, 'action_sling'), lineAction(1020, 'action_reel')],
+  },
+];
+
+export function run47aTactic(tactic, branch, reloadAt = null) {
+  const commands = tactic.commands.slice();
+  if (!tactic.predicateId) commands.push({
+    tick: 36010, command: { kind: 'scenarioBranch', branchId: branch.id, source: branch.policyId },
+  });
+  const tape = writeTapeWithCommands({
+    id: `47a-tactic-${tactic.id.replaceAll('_', '-')}`, commands, dropScenarioBranches: true,
+  });
+  try {
+    if (tactic.predicateId) {
+      const { frames } = JSON.parse(readFileSync(tape.path, 'utf8'));
+      assert(!frames.some(f => f.commands?.some(c => c.kind === 'scenarioBranch')),
+        'a live handoff cannot contain a branch command');
+    }
+    const result = runTrace({
+      ticks: 36120, inputPath: tape.path, reloadAt, encounter: true, towTarget: tactic.distanceTargetActorId,
+      events: 'combat:actionStarted,tether:attached,tether:broken,scenario.*', limit: 700,
+    });
+    const label = tactic.id;
+    assertNoRejectedActions(result.opening, label);
+    assert.equal(result.scenarioContract.activeBeatId, 'resolution_branch', `${label} should reach the resolution beat`);
+    assert.equal(result.scenarioContract.resolvedBranchId, branch.id, `${label} should resolve ${branch.id}`);
+    assert.equal(result.metrics.scenarioBranchResolved, 1, `${label} should resolve once`);
+    assert.equal(result.metrics.scenarioFactChanged, branch.worldFactEffects.length);
+    const { resolution, factValues } = result.scenarioContract;
+    assert.equal(resolution.source, tactic.predicateId ? 'live-state' : branch.policyId);
+    if (tactic.predicateId) assert.equal(resolution.predicateId, tactic.predicateId);
+    assert.deepEqual(resolution.lifecycle, branch.lifecycle);
+    for (const effect of branch.worldFactEffects) assert.equal(factValues[effect.factId], effect.value);
+    return result;
+  } finally {
+    tape.cleanup();
+  }
 }
 
 export function writeTapeWithCommands({ id, notes = [], commands = [], dropScenarioBranches = false }) {

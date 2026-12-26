@@ -121,6 +121,8 @@ for (const broken of [false, true]) {
   } } };
   bus.emit('combat:actionStarted', { actorId: player.id, actionId: 'action_reel',
     target: { kind: 'attachment', attachmentId: 'a1' } });
+  bus.emit('combat:actionStarted', { actorId: 77, actionId: 'action_dash' });
+  assert.equal(state.scenario.evidence.events.length, 1);
   for (let i = 0; i < 520; i++) {
     bus.emit('tether:broken', { actorId: 77, targetId: 88, reason: 'npc_tow_assist_timeout' });
   }

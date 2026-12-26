@@ -14,14 +14,7 @@ import {
 } from '../src/contracts/renderPackage.js';
 import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
-import {
-  claimSharedImageTexture,
-  imageSourceKeyAsync,
-  resetImageSourceDedupeForTests,
-  sharedImageSourceEntry,
-  sharedImageTextureFor,
-  releaseSharedImageSource,
-} from '../src/render/imageSourceDedupe.js';
+import { imageSourceKeyAsync, resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
 import {
   detachPackageTexture,
   detachedTextureUploadPending,
@@ -30,6 +23,7 @@ import {
 } from '../src/render/packageCpuDetach.js';
 import { textureGpuResident } from '../src/render/residencyManager.js';
 import {
+  claimSharedImageTexture, sharedImageSourceEntry, sharedImageTextureFor, releaseSharedBankImageSource as releaseSharedImageSource,
   bankTextureEntryFor,
   clearBankTextureGpuResident,
   detachBankTexture,
@@ -367,7 +361,6 @@ test('source pins: detach and release decisions live in the bank, not manifests 
   assert.match(detach, /registerBankTexture\(texture/);
   assert.match(detach, /applyBankManifestTextureDonors\(/);
   const dedupe = readFileSync(new URL('../src/render/imageSourceDedupe.js', import.meta.url), 'utf8');
-  assert.match(dedupe, /imageBankApi\?\.releaseSharedImageSource/);
-  assert.doesNotMatch(dedupe, /if \(!allResident \|\| uncoveredSharesSource/,
-    'payload release decision was moved out of image deduplication');
+  assert.doesNotMatch(dedupe, /imageBankApi|releaseSharedImageSource|sourceByKey/,
+    'decoding has no separate registry or callback into the lifetime owner');
 });

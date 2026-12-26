@@ -344,11 +344,21 @@ export function graphDocumentInput(html) {
   return html.replace(/<!-- modulepreload:registry:begin -->[\s\S]*?<!-- modulepreload:registry:end -->/, '');
 }
 
-function digestPaths(paths, source, graph = false) {
+// The boot graph writes path lists after event discovery. Only the surrounding
+// loader code can declare events. Hashing the lists forces another full census.
+export function eventSurfaceInput(js) {
+  return js.replace(/\/\/ <generated:waves>[\s\S]*?\/\/ <\/generated:waves>/, '');
+}
+function digestPaths(paths, source, productId) {
   const hash = createHash('sha256');
   for (const path of paths) {
-    const digest = graph && path === 'index.html'
-      ? sha256(graphDocumentInput(source.readText(path))) : source.digestOf(path);
+    if (productId === 'event-surface' && path === 'src/ui/gameGraphModules.js') continue;
+    let digest;
+    if (productId === 'event-surface' && path === 'src/ui/gameGraphWaves.js') {
+      digest = sha256(eventSurfaceInput(source.readText(path)));
+    } else if (productId === 'game-graph' && path === 'index.html') {
+      digest = sha256(graphDocumentInput(source.readText(path)));
+    } else digest = source.digestOf(path);
     hash.update(path + '\0' + (digest ?? 'missing') + '\n');
   }
   return hash.digest('hex');
@@ -363,7 +373,7 @@ function rowDigests(row, source) {
   for (const path of shaderPaths) shaderHash.update(path + '\0' + source.shaderDigestOf(path) + '\n');
   return {
     inputPaths: [...inputPaths, ...shaderPaths], outputPaths,
-    inputs: digestPaths(inputPaths, source, row.id === 'game-graph') + (shaderPaths.length ? shaderHash.digest('hex') : ''),
+    inputs: digestPaths(inputPaths, source, row.id) + (shaderPaths.length ? shaderHash.digest('hex') : ''),
     outputs: digestPaths(outputPaths, source),
     missingInputs: row.inputs.filter(p => isLiteral(p) && !inputPaths.includes(p)),
     missingOutputs: row.outputs.filter(p => isLiteral(p) && !outputPaths.includes(p)),

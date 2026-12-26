@@ -1,4 +1,4 @@
-import { sharedImageSourceEntry, sharedImageSourceUserCount } from './imageSourceDedupe.js';
+import { sharedImageSourceEntry, sharedImageSourceUserCount } from './textureBank.js';
 
 const DIAGNOSTIC_PROPERTY = '__sfBufferResizeDiagnostic';
 const SIZE_MISMATCH = /The size of the buffer attribute's array buffer does not match the original size/i;

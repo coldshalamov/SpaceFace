@@ -8,26 +8,13 @@
 // The bank is also the single owner of shared image release, upload proof and recovery:
 //  - package manifests and static image sources register their live textures here;
 //  - package manifests only retain geometry duties and hand the bank fresh donors;
-//  - imageSourceDedupe only owns canonical Source sharing/identity, not payload decisions;
+//  - shared decodes and sampler views retire together on the final disposal event;
 //  - one source refills once after device loss, accepting only work produced for the live
 //    device generation and never letting stale upload/detach work clear a newer refill;
 //  - distinct sampler/colour views stay distinct entries even when they share one source;
 //  - sector pins keep their registered entries alive across release and recovery.
 
 import { currentResidencyContextGeneration } from './gpuResidency.js';
-import {
-  texturePayloadIntact,
-  retainTextureUploadLease,
-  textureUploadLeased,
-  bumpPackageDetachSerial,
-  packageDetachSerialNow,
-  onImageSourceDedupeReset,
-  sharedImageSourceEntry,
-  setImageBankApi,
-} from './imageSourceDedupe.js';
-
-export { texturePayloadIntact, retainTextureUploadLease, textureUploadLeased, bumpPackageDetachSerial, packageDetachSerialNow };
-
 const TEXTURE_BANK_TRACKED = 'spacefaceTextureBankTracked';
 
 // The view registry and the source registry.
@@ -139,6 +126,270 @@ function textureSamplerKey(texture) {
     + `:${texture.flipY === true ? 1 : 0}:${texture.generateMipmaps === false ? 0 : 1}:${texture.anisotropy ?? 1}`;
 }
 
+const SHARED_SOURCE_KEY = 'spacefaceSharedImageSourceKey';
+// packageCpuDetach releases a resident package texture's CPU payload (CompressedTexture.mipmaps,
+// Texture.source.data) right after the residency pass proves the GPU upload. A texture whose
+// payload is gone still LOOKS complete — dims survive on the compressed image stub — but
+// Texture.clone() copies the emptied mipmaps, three's upload reads mipmaps[0].width, and any
+// uploader that touches the clone (preview initTexture, a residency re-upload, the frame's own
+// texture bind) throws instead of drawing. It also covers the shared-Source case: detaching one
+// package's texture nulls source.data for every texture that adopted the same Source object.
+export function texturePayloadIntact(texture) {
+  if (!texture || !texture.isTexture) return false;
+  if (texture.isCompressedTexture) {
+    const mipmaps = texture.mipmaps;
+    return Array.isArray(mipmaps) && mipmaps.length > 0 && mipmaps.every((mip) => {
+      const payload = mip && (mip.data ?? mip);
+      return Number(mip?.width) > 0 && Number(mip?.height) > 0
+        && Number(payload?.byteLength) > 0;
+    });
+  }
+  const data = texture.source && texture.source.data;
+  if (!data) return false;
+  const width = Number(data.width) || Number(data.naturalWidth) || Number(data.videoWidth) || 0;
+  const height = Number(data.height) || Number(data.naturalHeight) || Number(data.videoHeight) || 0;
+  // A closed ImageBitmap remains truthy but browsers set its dimensions to zero. Do not adopt
+  // that source over the fresh pixels from the current GLB parse.
+  const hasDimensions = ['width', 'height', 'naturalWidth', 'naturalHeight', 'videoWidth', 'videoHeight']
+    .some((key) => Number.isFinite(Number(data[key])));
+  if (hasDimensions && (width <= 0 || height <= 0)) return false;
+  const pixels = data.data;
+  if ((ArrayBuffer.isView(pixels) || pixels instanceof ArrayBuffer) && pixels.byteLength === 0) {
+    return false;
+  }
+  return true;
+}
+
+
+// Admission draws retain a texture's CPU chain across the bind. Detach and the
+// shared-source release both empty mipmaps after a proven upload; a bind that
+// still has to upload (copied mark, fresh properties, version bump) must keep
+// the bytes until that draw returns.
+const textureUploadLeases = new WeakMap();
+
+export function retainTextureUploadLease(texture) {
+  if (!texture || texture.isTexture !== true) return () => {};
+  textureUploadLeases.set(texture, (textureUploadLeases.get(texture) || 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const next = (textureUploadLeases.get(texture) || 1) - 1;
+    if (next <= 0) textureUploadLeases.delete(texture);
+    else textureUploadLeases.set(texture, next);
+  };
+}
+
+export function textureUploadLeased(texture) {
+  return (textureUploadLeases.get(texture) || 0) > 0;
+}
+
+const userBindings = new WeakMap();
+let hits = 0;
+let misses = 0;
+let sharedDecodesSaved = 0;
+// Detach serial: bumped on every CPU-payload release the package-detach pending/rehydrate gates
+// can see — this module's shared-source and per-user releases below, plus packageCpuDetach's
+// manifest detaches (it imports the bump). A restore/admission consult captures the serial at
+// collect time: if it moved during the await window a release landed outside the collected
+// pendings, so the consult must re-collect rather than present a bind on emptied payloads
+// (W143-H1). Monotonic-only — consumers compare values, never the count itself.
+let packageDetachSerial = 0;
+
+/** Record one covered CPU-payload release. Bump once per emptied user/record — never on
+ * rehydrate or no-op paths, or a consult's own refills would re-arm its race check. */
+export function bumpPackageDetachSerial() {
+  packageDetachSerial += 1;
+}
+
+/** The current detach serial — strictly greater after any covered payload release. */
+export function packageDetachSerialNow() {
+  return packageDetachSerial;
+}
+
+// One content record owns the shared decode and every registered sampler view.
+// A reset can reuse a key. The old texture must never release the new owner.
+function sharedFor(key) {
+  return sourceByKey.get(`content:${key}`)?.sharedEntry;
+}
+
+function beginSharing(key, texture) {
+  const source = ensureSource(`content:${key}`, key, 'shared');
+  return source.sharedEntry = { key, owner: texture, users: new Set(), releasedUsers: new Set() };
+}
+
+function pruneSource(source) {
+  // Restore providers serve live views. An in-flight refill retains its own source
+  // until it finishes and must not take ownership of future views of this key.
+  if (!source || source.entries.size || source.sharedEntry) return;
+  if (sourceByKey.get(source.sourceKey) === source) sourceByKey.delete(source.sourceKey);
+}
+
+function releaseUser(texture) {
+  const entry = userBindings.get(texture);
+  if (!entry) return;
+  userBindings.delete(texture);
+  entry.users.delete(texture);
+  entry.releasedUsers.delete(texture);
+  if (entry.users.size) {
+    if (entry.owner === texture) entry.owner = entry.users.values().next().value;
+    return;
+  }
+  const source = sourceByKey.get(`content:${entry.key}`);
+  if (source?.sharedEntry !== entry) return;
+  source.sharedEntry = null;
+  pruneSource(source);
+}
+
+function onTextureDisposed({ target }) {
+  target.removeEventListener('dispose', onTextureDisposed);
+  releaseUser(target);
+  noteBankTextureDisposed(target);
+}
+
+function adoptUser(entry, key, texture) {
+  if (userBindings.get(texture) !== entry) releaseUser(texture);
+  entry.users.add(texture);
+  (texture.userData ??= {})[SHARED_SOURCE_KEY] = key;
+  userBindings.set(texture, entry);
+  texture.addEventListener('dispose', onTextureDisposed);
+  return texture;
+}
+
+export function sharedImageSourceEntry(texture) {
+  const entry = userBindings.get(texture);
+  return entry && sharedFor(entry.key) === entry ? entry : null;
+}
+
+/**
+ * Register a freshly decoded texture as the content owner for `key`. When an entry already
+ * exists the decode was redundant — callers should prefer `sharedImageTextureFor` first — but a
+ * race between two parsers can still deliver one, in which case the redundant texture is adopted
+ * as an ordinary user and a tracked clone is returned.
+ */
+export function claimSharedImageTexture(key, texture) {
+  if (!key || !texture) return texture;
+  let entry = sharedFor(key);
+  if (!entry) {
+    misses++;
+    entry = beginSharing(key, texture);
+    return adoptUser(entry, key, texture);
+  }
+  hits++;
+  // Two parsers can decode identical bytes concurrently: the first claim owns the entry, the
+  // second's decode is redundant. Adopt a clone of the OWNER — sharing the first decode's
+  // THREE.Source is the whole point — and retire the duplicate so it can never upload a second
+  // copy of the same pixels.
+  if (!texturePayloadIntact(entry.owner)) {
+    // The owner's CPU payload was released by the package-detach residency pass (or its shared
+    // Source was): cloning it now would mint an uploadable-looking texture with empty mips that
+    // crashes the first uploader. Keep this decode — it has real bytes — instead of retiring it,
+    // and promote it to owner so later hits share its source again instead of re-decoding.
+    entry.owner = texture;
+    entry.source = texture.source;
+    return adoptUser(entry, key, texture);
+  }
+  const clone = entry.owner.clone();
+  try { texture.dispose(); } catch { /* a never-rendered decode has no GPU entry to remove */ }
+  return adoptUser(entry, key, clone);
+}
+
+/**
+ * Post-parse adoption for textures the official loader already decoded: point `texture` at the
+ * entry's canonical THREE.Source instead of its own duplicate image. Source is the only
+ * GPU-identity key (three caches uploads per Source), so the swap dedupes the upload while every
+ * document keeps its own Texture — its own colorSpace, wrap, filter, flipY — untouched. The
+ * orphaned per-parse source was never rendered, so it uploads nothing.
+ */
+export function adoptTextureImageSource(key, texture) {
+  if (!key || !texture || !texture.isTexture) return texture;
+  let entry = sharedFor(key);
+  if (!entry) {
+    misses++;
+    entry = beginSharing(key, texture);
+    return adoptUser(entry, key, texture);
+  }
+  hits++;
+  if (!entry.source) entry.source = entry.owner.source;
+  // Adopting a detached source hands the texture a null payload; keep the freshly decoded source
+  // this document already holds. Once rehydrate refills the owner the swap is safe again.
+  if (texture.source !== entry.source && texturePayloadIntact(entry.owner)) texture.source = entry.source;
+  return adoptUser(entry, key, texture);
+}
+
+/** Returns a tracked clone of the cached decode for `key`, or null when no entry exists. */
+export function sharedImageTextureFor(key) {
+  const entry = key && sharedFor(key);
+  if (!entry) return null;
+  // A detached owner clones to empty mips/source — treat the dead payload as a miss so the
+  // caller decodes real bytes instead of handing a crash to the next uploader.
+  if (!texturePayloadIntact(entry.owner)) return null;
+  hits++;
+  const clone = entry.owner.clone();
+  // This lookup happens before decode in both runtime callers. Other hits can arrive after a
+  // duplicate image was already decoded, so counting every hit as a saved decode overstates it.
+  sharedDecodesSaved++;
+  return adoptUser(entry, key, clone);
+}
+
+/**
+ * Parser `sourceCache` hits arrive as `texture.clone()` of an already-tracked texture — the
+ * cloned userData carries SHARED_SOURCE_KEY. Re-adopting keeps the refcount honest for documents
+ * that reference one image from several texture slots.
+ */
+export function adoptSharedImageSourceClone(texture) {
+  const key = texture && texture.userData && texture.userData[SHARED_SOURCE_KEY];
+  const entry = key && sharedFor(key);
+  if (!entry) return texture;
+  const entrySource = entry.source || entry.owner?.source;
+  if (texture.source !== entrySource) return texture;
+  return adoptUser(entry, key, texture);
+}
+
+export function sharedImageSourceUserCount(texture) {
+  return sharedImageSourceEntry(texture)?.users.size ?? 0;
+}
+
+/**
+ * Diagnostic row per live user of a texture's dedupe entry — the fields that feed three's
+ * WebGLTextures upload cache key (a different key on a shared source forces a fresh upload).
+ * Used by the admission-touch failure diagnostics; not on a hot path.
+ */
+export function sharedImageSourceUsers(texture) {
+  const entry = sharedImageSourceEntry(texture);
+  if (!entry) return null;
+  return [...entry.users].map((user) => ({
+    uuid: user.uuid && user.uuid.slice(0, 8),
+    name: user.name || '',
+    owner: user === entry.owner,
+    colorSpace: user.colorSpace,
+    flipY: user.flipY,
+    wrapS: user.wrapS,
+    wrapT: user.wrapT,
+    magFilter: user.magFilter,
+    minFilter: user.minFilter,
+    anisotropy: user.anisotropy,
+    internalFormat: user.internalFormat ?? null,
+    format: user.format ?? null,
+    type: user.type,
+    generateMipmaps: user.generateMipmaps,
+    premultiplyAlpha: user.premultiplyAlpha,
+    unpackAlignment: user.unpackAlignment,
+    mipmaps: Array.isArray(user.mipmaps) ? user.mipmaps.length : -1,
+    version: user.version,
+  }));
+}
+
+export function sharedImageStats() {
+  let users = 0, entries = 0;
+  for (const { sharedEntry } of sourceByKey.values()) {
+    if (!sharedEntry) continue;
+    entries++;
+    users += sharedEntry.users.size;
+  }
+  return { entries, users, hits, misses, sharedDecodesSaved };
+}
+
 function ensureSource(sourceKey, contentKey, kind = 'texture') {
   let source = sourceByKey.get(sourceKey);
   if (!source) {
@@ -153,7 +404,7 @@ function ensureSource(sourceKey, contentKey, kind = 'texture') {
       freedPayloads: new WeakSet(),
       closedPayloads: new WeakSet(),
       stats: { refills: 0, restoredTextures: 0, restoredBytes: 0, mismatches: 0 },
-      sharedKey: null,
+      sharedEntry: null,
     };
     sourceByKey.set(sourceKey, source);
   }
@@ -175,7 +426,10 @@ function removeEntryFromMaps(entry) {
     set.delete(entry);
     if (set.size === 0) entriesByLogicalKey.delete(entry.bankKey);
   }
-  if (entry.source) entry.source.entries.delete(entry);
+  if (entry.source) {
+    entry.source.entries.delete(entry);
+    pruneSource(entry.source);
+  }
   if (bankByKey.get(entry.bankKey) === entry) bankByKey.delete(entry.bankKey);
   if (entry.manifestRef && Number.isInteger(entry.manifestRef.manifestId) && Number.isInteger(entry.ordinal)) {
     const key = `${entry.manifestRef.manifestId}:${entry.ordinal}`;
@@ -223,6 +477,7 @@ function wrapBankTextureDispose(entry) {
 
 function registerEntryInMaps(entry) {
   entryByTexture.set(entry.texture, entry);
+  entry.texture.addEventListener?.('dispose', onTextureDisposed);
   let set = entriesByLogicalKey.get(entry.bankKey);
   if (!set) {
     set = new Set();
@@ -233,13 +488,6 @@ function registerEntryInMaps(entry) {
   if (entry.manifestRef && Number.isInteger(entry.manifestRef.manifestId) && Number.isInteger(entry.ordinal)) {
     ordinalEntries.set(`${entry.manifestRef.manifestId}:${entry.ordinal}`, entry);
   }
-  if (entry.sharedKey) {
-    const shared = sharedImageSourceEntry(entry.texture);
-    if (shared) {
-      if (!shared.releasedUsers) shared.releasedUsers = new Set();
-      entry.sharedEntry = shared;
-    }
-  }
 }
 
 function createEntry(texture, options, sharedKey) {
@@ -249,7 +497,6 @@ function createEntry(texture, options, sharedKey) {
   const bankKey = makeTextureBankKey(contentKey, samplerKey, colorSpace);
   const sourceKey = options.sourceKey || (sharedKey ? `content:${sharedKey}` : `content:${contentKey}`);
   const source = ensureSource(sourceKey, contentKey, options.kind || (sharedKey ? 'shared' : 'texture'));
-  if (sharedKey) source.sharedKey = sharedKey;
   const img = texture.image;
   const entry = {
     bankKey,
@@ -287,7 +534,6 @@ function createEntry(texture, options, sharedKey) {
     proofEpoch: 0,
     evicted: false,
     sharedKey: sharedKey || null,
-    sharedEntry: null,
     staticUrl: options.staticUrl || null,
   };
   if (entry.manifestRef) entry.manifestRefs.set(entry.manifestRef.manifestId, entry.manifestRef);
@@ -607,14 +853,14 @@ export function isBankTextureDetached(texture) {
   if (!entry || entry.disposed || entry.evicted) return false;
   if (entry.detached) {
     if (!entry.sharedKey || entry.detachedByShared !== true) return true;
-    const shared = sharedImageSourceEntry(texture) || entry.sharedEntry;
+    const shared = sharedImageSourceEntry(texture);
     if (!shared) return true;
     if (shared.sourceReleased === true) return sharedPayloadMissingForEntry(entry);
     if (shared.releasedUsers && shared.releasedUsers.has(texture)) return true;
     return sharedPayloadMissingForEntry(entry);
   }
   if (entry.sharedKey) {
-    const shared = sharedImageSourceEntry(texture) || entry.sharedEntry;
+    const shared = sharedImageSourceEntry(texture);
     if (shared && shared.sourceReleased === true) return sharedPayloadMissingForEntry(entry);
     if (shared && shared.releasedUsers && shared.releasedUsers.has(texture)) return true;
   }
@@ -731,7 +977,7 @@ export function detachBankTexture(texture, renderer = null) {
   const entry = texture && entryByTexture.get(texture);
   if (!entry || !entry.detachable || entry.disposed || entry.evicted) return false;
   if (textureUploadLeased(texture)) return false;
-  const shared = entry.sharedKey ? (sharedImageSourceEntry(texture) || entry.sharedEntry) : null;
+  const shared = entry.sharedKey ? (sharedImageSourceEntry(texture)) : null;
   if (shared && shared.users && shared.users.size > 1) {
     // Shared users each release through releaseSharedBankImageSource so one user's payload
     // release never empties chain records a live sibling still uploads from.
@@ -766,19 +1012,13 @@ export function detachBankTexture(texture, renderer = null) {
  */
 export function releaseSharedBankImageSource(texture, isResident, isDetachCovered) {
   const key = (texture && texture.userData && texture.userData.spacefaceSharedImageSourceKey) || null;
-  let entryRecord = key ? sharedImageSourceEntry(texture) : null;
-  if (!entryRecord) {
-    const bankEntry = entryByTexture.get(texture);
-    entryRecord = bankEntry?.sharedEntry || null;
-  }
+  const entryRecord = sharedImageSourceEntry(texture);
   if (!entryRecord) return false;
-  if (!entryRecord.releasedUsers) entryRecord.releasedUsers = new Set();
   const sharedKey = entryRecord.key || key;
   if (!sharedKey) return false;
   const sourceKey = `content:${sharedKey}`;
   const source = ensureSource(sourceKey, sharedKey, 'shared');
-  source.sharedKey = sharedKey;
-  source.sharedEntry = entryRecord;
+
 
   const resident = typeof isResident === 'function' ? isResident : () => false;
   const covered = typeof isDetachCovered === 'function' ? isDetachCovered : () => true;
@@ -986,7 +1226,7 @@ function applyDonorToEntry(entry, donor, usedDonors) {
     texture.source.data = donor.source ? donor.source.data : null;
   }
   const shared = entry.sharedKey
-    ? (sharedImageSourceEntry(texture) || entry.sharedEntry)
+    ? (sharedImageSourceEntry(texture))
     : null;
   if (shared) {
     shared.releasedUsers?.delete(texture);
@@ -1259,7 +1499,6 @@ export function dropBankManifestTextureRefs(manifest) {
     }
     if (entry.manifestRefs && entry.manifestRefs.size === 0) {
       entry.evicted = true;
-      entry.sharedEntry = null;
       for (const [key, provider] of entry.source.providers) {
         if (provider && provider.manifestId === manifestId) entry.source.providers.delete(key);
       }
@@ -1551,9 +1790,7 @@ export function resetBankManifestState() {
         source.providers.delete(key);
       }
     }
-    if (source.entries.size === 0 && source.providers.size === 0 && !source.sharedKey) {
-      sourceByKey.delete(source.sourceKey);
-    }
+    pruneSource(source);
   }
   ordinalEntries.clear();
   manifestTextures.clear();
@@ -1570,6 +1807,7 @@ export function resetTextureBankForTests() {
   bankByKey.clear();
   entriesByLogicalKey.clear();
   sourceByKey.clear();
+  hits = misses = sharedDecodesSaved = 0;
   ordinalEntries.clear();
   manifestTextures.clear();
   entryByTexture = new WeakMap();
@@ -1586,11 +1824,3 @@ export function resetTextureBankForTests() {
   stats.staleUploads = 0;
   stats.staleRefills = 0;
 }
-
-setImageBankApi({
-  releaseSharedImageSource: releaseSharedBankImageSource,
-  restoreSharedCompressedMips: restoreBankCompressedMips,
-  noteTextureDisposed: noteBankTextureDisposed,
-  resetBank: resetTextureBankForTests,
-});
-onImageSourceDedupeReset(resetTextureBankForTests);

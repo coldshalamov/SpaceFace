@@ -350,7 +350,9 @@ function recordScenarioEvidenceEvent(runtime, type, payload) {
   const scenario = ensureScenarioState(runtime.state);
   if (!scenario.active) return;
   const event = normalizeScenarioEvidenceEvent(runtime.state, type, payload);
-  if (!event) return;
+  // A busy sector can produce hundreds of ambient dashes per minute.
+  // They are not scenario actions and must not crowd out a pilot's reel.
+  if (!event || (type === 'combat:actionStarted' && !involvesCast(event))) return;
   const evidence = ensureScenarioEvidence(scenario);
   evidence.events.push(event);
   if (evidence.events.length > SCENARIO_EVIDENCE_EVENT_CAP) {

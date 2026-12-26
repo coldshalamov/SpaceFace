@@ -21,12 +21,8 @@ import {
   renderPackageContentIdentity,
   stableJsonStringify,
 } from '../src/contracts/renderPackage.js';
-import {
-  imageSourceDedupeStats,
-  resetImageSourceDedupeForTests,
-  sharedImageTextureFor,
-  verifiedImageSourceKey,
-} from '../src/render/imageSourceDedupe.js';
+import { imageSourceDedupeStats, resetImageSourceDedupeForTests, verifiedImageSourceKey } from '../src/render/imageSourceDedupe.js';
+import { sharedImageTextureFor } from '../src/render/textureBank.js';
 
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
