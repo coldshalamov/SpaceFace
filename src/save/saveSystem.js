@@ -3928,6 +3928,7 @@ export const save = {
         // clock-guarded; non-exact resets are emitted as tension:reset, never silently dropped).
         tensionDirector: data.tensionDirector || null,
         tacticalAI: restore('tacticalAI'),
+        patrolPursuits: data.lawSecurity?.patrolPursuits,
         // Fresh canonical spawns receive fresh life tokens. Receipt the exact save-id bridge;
         // tactical memory must never infer that an arbitrary same-id occupant is the saved actor.
         tacticalAIEntityBindings: (() => {

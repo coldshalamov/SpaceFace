@@ -4,6 +4,7 @@ import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
 import { isHostileForAI } from '../src/ai/hostility.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
+import { fnv1a } from '../src/save/checksum.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { friendlyFireRefuses } from '../src/combat/damage.js';
 import { projectileHitPayload } from '../src/core/physics.js';
@@ -21,7 +22,7 @@ test('witness selection cannot hand an old dispatch to a replacement patrol at t
   assert.equal(patrol.data.ai.witnessIncidentId, 'old', 'the original occupant may take the assignment');
 });
 
-test('Continue retires the old station dispatch before its target ID can authorize a new occupant', async t => {
+test('Continue rebinds a station chase with its original clock and rejects a different occupant', async t => {
   const host = await bootSimHost({
     seed: 47, boot: { kind: 'scenario47a' },
     scenarioContract: loadScenarioContract('src/data/scenarios/47a.scenario.json').document,
@@ -46,7 +47,35 @@ test('Continue retires the old station dispatch before its target ID can authori
     assert.ok(isHostileForAI(state, hull, attacker()));
   }
   const envelope = JSON.parse(JSON.stringify(registry.get('save').serialize('station-response')));
+  const clock = { startedAt: incident.startedAt, lastDamageAt: incident.lastDamageAt,
+    dispatchedAt: incident.dispatchedAt, nextIncidentTick: state.lawSecurity.nextIncidentTick };
+  const savedStart = responding[0].data.ai.activity.startedTick;
   assert.ok((await host.reload(envelope, 'station-response')).ok);
+  const resumed = Object.values(state.lawSecurity.incidents).find(row => row.id === incident.id);
+  assert.notEqual(attacker().id, oldId);
+  assert.equal(resumed.attackerId, attacker().id);
+  assert.equal(resumed.attackerGeneration, attacker().occupantGeneration);
+  assert.deepEqual({ startedAt: resumed.startedAt, lastDamageAt: resumed.lastDamageAt,
+    dispatchedAt: resumed.dispatchedAt, nextIncidentTick: state.lawSecurity.nextIncidentTick }, clock);
+  assert.equal(patrols().length, responding.length);
+  for (const hull of patrols()) {
+    assert.equal(hull.data.ai.activity.startedTick, savedStart, 'the challenge timer has already run');
+    assert.equal(hull.data.ai.activity.targetId, attacker().id);
+    assert.equal(hull.data.ai.securityTargetId, attacker().id);
+    assert.equal(hull.data.combat.targetId, attacker().id);
+    assert.equal(resumed.responderGenerations[hull.id], hull.occupantGeneration);
+    assert.ok(isHostileForAI(state, hull, attacker()));
+  }
+  // Leaving the station still ends the chase on the original damage clock.
+  attacker().pos.x = resumed.ringPos.x + resumed.radius + 1000;
+  state.simTime = clock.lastDamageAt + 6.1;
+  registry.get('lawSecurity')._updateIncident(`${resumed.stationId}:${resumed.attackerId}`, resumed);
+  assert.equal(resumed.outcome, 'disengaged');
+
+  const stale = structuredClone(envelope);
+  stale.data.lawSecurity.patrolPursuits.rows[0].attackerGeneration++;
+  stale.checksum = fnv1a(JSON.stringify(stale.data));
+  assert.ok((await host.reload(stale, 'lost-offender')).ok);
   assert.notEqual(attacker().id, oldId);
   const restored = patrols();
   assert.equal(restored.length, responding.length);
