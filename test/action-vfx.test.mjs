@@ -149,6 +149,34 @@ test('rapid repair ticks coalesce, pause holds, floating-origin shifts preserve 
   out.clear();assert.equal(out.mesh.visible,false);out.dispose();
 });
 
+test('a hull skim leaves a short cut at the face and filings opposite the relative slide',()=>{
+  const s=fixture(),out=new ActionVfx(new THREE.Scene());
+  const ship=s.entities.get(1),face=s.entities.get(2);
+  ship.radius=14;ship.vel={x:32,z:6};face.pos={x:0,z:21};face.vel={x:0,z:0};
+  const hit={shipId:1,contactId:2,active:true,sliding:true,contactDistance:1};
+  function skim(){
+    assert.ok(out.emit('flight:sweptHull',hit,s));
+    s.simTime+=.09;out.update(s);
+    const [origin,path,shape,tint]=out.batch.attributes;
+    for(let i=0;i<out.batch.count;i++){
+      assert.equal(origin.getX(i),0);assert.equal(origin.getZ(i),15);
+      assert.equal(path.getX(i),ACTION_PRIMITIVES.deposition);
+      assert.ok(Math.abs(path.getY(i))<7&&Math.abs(path.getZ(i))<7);
+      assert.ok(shape.getX(i)<=.35&&shape.getZ(i)===0,'narrow strokes, no expanding wall');
+      assert.ok(tint.getX(i)>tint.getZ(i));
+    }
+    return Math.cos(origin.getW(0));
+  }
+  try{
+    assert.ok(skim()<-.99);assert.equal(out.batch.count,4);
+    s.simTime+=.15;out.update(s);assert.equal(out.batch.count,0);
+    face.vel.x=64;assert.ok(skim()>.99,'faster obstacle reverses the tangential slide');
+    out.clear();s.settings.video.motionReduce=true;
+    skim();assert.equal(out.batch.count,1,'stationary glint with reduced motion');
+    assert.equal(out.particles.live,0);
+  }finally{out.dispose();}
+});
+
 test('action pool is bounded, rejects missing positions, and clears after a clock rewind',()=>{
   const s=fixture(),out=new ActionVfx(new THREE.Scene());
   assert.equal(out.emit('well:capture',{},{}),false);

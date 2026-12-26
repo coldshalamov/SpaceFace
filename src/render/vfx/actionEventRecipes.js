@@ -182,7 +182,7 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
   // Worldfeel — a developed rock refuses the beam, a hull skims a face, cargo heat changes stage.
   // continuous:false so reduced-motion's one-shot path is the picture, not a held loop.
   'mining:beamLocked': {verb:'catch',primitive:'capture',color:0xffb35c,life:.35,continuous:false,surfaceWork:true},
-  'flight:sweptHull': {verb:'grind',primitive:'deposition',color:0xd7e6ff,life:.28,continuous:false},
+  'flight:sweptHull': {verb:'grind',primitive:'deposition',color:0xffac52,life:.22,continuous:false},
   'cargo:volatileExposed': {verb:'disrupt',primitive:'induction',color:0xffb35c,life:.7,continuous:false,
     variants:{
       warming:{verb:'catch',primitive:'capture',color:0xe2b15a,life:.55,continuous:false},
@@ -573,12 +573,21 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
       const dx = ship.pos.x - face.pos.x, dz = ship.pos.z - face.pos.z;
       const distance = Math.hypot(dx, dz);
       if (!(distance > 0)) return null;
+      // The skid trails the relative slide along the face. A moving obstacle
+      // can reverse that direction even while the ship holds its heading.
+      const tx = -dz / distance, tz = dx / distance;
+      const vx = (ship.vel?.x || 0) - (face.vel?.x || 0);
+      const vz = (ship.vel?.z || 0) - (face.vel?.z || 0);
+      const slip = vx * tx + vz * tz;
+      const tail = -Math.sign(slip);
       return {
         targetId: ship && ship.id,
         shipId: p.shipId,
         contactId: p.contactId,
         sliding: p.sliding === true,
         pos: { x: face.pos.x + dx / distance * face.radius, z: face.pos.z + dz / distance * face.radius },
+        direction: { x: tx * (tail || 1), z: tz * (tail || 1) },
+        kind: Math.abs(slip) > 0.1 ? 'skid' : 'glint',
         attachToTarget: false,
       };
     }
@@ -589,6 +598,7 @@ export function resolveAdditionalActionVfxReceipt(name,p,state) {
       contactId: p.contactId,
       sliding: p.sliding === true,
       pos: copyPoint(ship.pos),
+      kind: 'glint',
       attachToTarget: true,
     };
   }

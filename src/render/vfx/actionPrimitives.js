@@ -288,6 +288,26 @@ export class ActionPrimitiveComposer {
     const family=s.recipe.primitive||actionPrimitiveForVerb(verb);
     const cutoff=s.recipe.continuous?clamp((progress-.50)*2.2)-.1:clamp((progress-.62)*2.9)-.1;
     const feed=clamp(age/(.10+s.seed*.07));
+    if(s.event==='flight:sweptHull'){
+      // A near scrape is a local glint, not a tool working the entire face.
+      // Keep the leading cut seated. Hot filings run back along the tangent
+      // and stretch out at unequal speeds before the next advisory can arrive.
+      const span=clamp(r*.46,2.4,6.5),width=clamp(span*.056,.17,.34);
+      const intensity=smooth(age/.025)*(1-smooth((progress-.32)/.65))*(flash?.52:1);
+      this._piece(3,s.x,s.z,a,-span*.24,span*.24,width,width*.72,
+        0,0,0,seed,intensity,1,-.1,1.18);
+      if(reduced||s.kind!=='skid')return;
+      for(let i=0;i<3;i++){
+        const t=clamp((progress-i*.055)*1.14);
+        const travel=span*(1-t*.43)*t*(1.52-i*.37);
+        const length=span*(.56-i*.10)*(1-t*t);
+        this._piece(3,s.x,s.z,a+(i-1)*(.16+s.seed*.09),travel,travel+length,
+          width*(.58-.08*i),width*(.9+i*.4),0,0,0,seed+i*2.2,
+          intensity*smooth(t/.16),1,-.1,1.5);
+      }
+      this._matter(s,age,false,'heat',a,span*1.25);
+      return;
+    }
     if((s.event==='ai:telegraph'&&s.kind==='engine_flare')||s.event==='ai:flee'){
       // Supplied parcels leave the drive separately. Cutting supply stops NEW
       // packets; the existing folds continue aft and erode at different ages.
