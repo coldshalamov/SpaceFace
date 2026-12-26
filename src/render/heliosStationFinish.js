@@ -147,8 +147,12 @@ function makePlating() {
 // Called on the keyed local copy only. Reuse the exact map slots on each
 // quality tier; no rim draws, variant programs or frame callbacks.
 export function finishHeliosStationPlate(material, plate) {
-  plating ??= makePlating();
   material.color.setHex(plate);
+  applySteelMaps(material);
+}
+
+function applySteelMaps(material) {
+  plating ??= makePlating();
   material.map = plating.map;
   if (material.normalMap) {
     material.normalMap = plating.normal;
@@ -160,3 +164,38 @@ export function finishHeliosStationPlate(material, plate) {
   material.roughness = material.roughnessMap ? 0.93 : 0.68;
   material.metalness = material.metalnessMap ? 0.72 : 0.32;
 }
+
+// The Candle Fleet in the same harbour is a memorial. Every lantern has a broad
+// amber glass body, a separate thin luminous collar and six bronze cage ribs.
+// Keep the strongest light at the collar so the 24 towers and the deliberately
+// unlit 25th plinth resolve even when the camera is level with the parapet.
+export const candleFleetFinish = Object.freeze({
+  paint(material) {
+    // Weathered steel on the ivory pylons, preserving the supplied paint variation.
+    material.color.r *= 0.82;
+    material.color.g *= 1.06;
+    material.color.b *= 1.62;
+    if (material.map) applySteelMaps(material);
+    else material.color.multiplyScalar(0.14);
+  },
+  paint2(material) {
+    material.color.multiplyScalar(1.42);
+    if (material.map) applySteelMaps(material);
+    else material.color.multiplyScalar(0.14);
+  },
+  stripe(material) {
+    // Patinated bronze cage, plaques and course line. No light on the recovered recorder.
+    material.metalness = 0.72;
+    material.roughness = 0.49;
+  },
+  glow_warm(material) {
+    material.color.multiplyScalar(0.09);
+    material.emissiveIntensity *= 0.055;
+    material.roughness = 0.28;
+    material.metalness = 0.28;
+  },
+  glow_amber(material) {
+    material.color.multiplyScalar(0.4);
+    material.emissiveIntensity *= 0.38;
+  },
+});

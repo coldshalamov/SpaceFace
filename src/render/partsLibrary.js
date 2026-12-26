@@ -95,7 +95,7 @@ import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
-import { heliosStationPlate, finishHeliosStationPlate } from './heliosStationFinish.js';
+import { heliosStationPlate, finishHeliosStationPlate, candleFleetFinish } from './heliosStationFinish.js';
 import { applyFlightFinish } from './look.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
 import { wearPayloadFor } from './illustratedWear.js';
@@ -18511,8 +18511,10 @@ export function sharedMaterialFor(base, tags, palette) {
   // Resolve the wheel and the harbour on their Forge keys before flat lanes,
   // static merges and instance pools take ownership of the shared material.
   const plate = palette?.heliosStation && heliosStationPlate(base);
+  const vigil = base.userData.forgeShip === 'place_landmark_candle_fleet' && candleFleetFinish[base.userData.forgeKey];
   const signature = authoredBindingKey(base, base, descriptor, true)
     + (plate ? '|helios:' + plate : '')
+    + (vigil ? '|vigil:' + base.userData.forgeKey : '')
     + (glass ? '|' + !!tags?.canopy + '|' + !!tags?.decal : '');
   const neutralPalette = (glass && role === 'none') || lampTrim;
   const finish = neutralPalette ? '-' : palette.finish || 'authored';
@@ -18544,6 +18546,7 @@ export function sharedMaterialFor(base, tags, palette) {
     hostileWarmTrim(material, base, palette);
     installHullFinish(material, base, palette);
     if (plate) finishHeliosStationPlate(material, plate);
+    if (vigil) vigil(material);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const tintToken = hullMaterialSuffix(tint);
     material.userData = {

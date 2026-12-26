@@ -9,7 +9,7 @@ import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnS
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { assembleRenderPackageRecord, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
-import { buildPlacePropRootSteps } from '../src/render/partsLibrary.js';
+import { buildPlacePropRootSteps, sharedMaterialFor } from '../src/render/partsLibrary.js';
 import { readRenderPackage } from './fixtures/render-package-surface.mjs';
 
 async function recordFor(t, file) {
@@ -29,6 +29,44 @@ async function recordFor(t, file) {
   const pkg = await loader.load(metadata, { expectedContentHash: pilot.hash });
   return assembleRenderPackageRecord(pkg, pilot.sourceUrl, pilot.assetId, { flightStaticV3: pilot.flightStaticV3 });
 }
+
+test('Candle Fleet keeps the brighter light in the actual bowl rims and shades the pylons without changing the marker lamps', async t => {
+  const fleet = await recordFor(t, 'place_landmark_candle_fleet');
+  const entity = { type: 'beacon', radius: 28, data: {
+    placeId: 'place_landmark_candle_fleet', poiId: 'poi_memorial', placeTargetRadius: 100,
+  } };
+  const build = buildPlacePropRootSteps(entity, fleet, new THREE.Scene(), null);
+  let step = build.next();
+  while (!step.done) step = build.next();
+  const live = new Map();
+  step.value.root.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (m.userData.forgeKey) live.set(m.userData.forgeKey, m);
+    }
+  });
+  const original = key => fleet.primitives.find(p => p.material.userData.forgeKey === key).material;
+  const glass = live.get('glow_warm'), rim = live.get('glow_amber');
+  assert.ok(rim.emissiveIntensity > glass.emissiveIntensity * 5 && glass.emissiveIntensity > 0);
+  assert.ok(rim.emissiveIntensity < original('glow_amber').emissiveIntensity);
+  assert.ok(live.get('paint').map.isDataTexture);
+  for (const key of ['glow_red', 'glow_green', 'hazard', 'paint.scorch', 'dark']) {
+    const source = original(key), fitted = live.get(key);
+    assert.ok(fitted.color.equals(source.color), key);
+    assert.ok(fitted.emissive.equals(source.emissive), key);
+    assert.equal(fitted.emissiveIntensity, source.emissiveIntensity, key);
+  }
+  // Other landmarks can have exactly the same Forge signal material and palette.
+  const source = original('glow_warm');
+  const unrelated = source.clone();
+  unrelated.userData.forgeShip = 'place_memorial_array';
+  const before = sharedMaterialFor(unrelated, {}, {});
+  const lens = sharedMaterialFor(source, {}, {});
+  assert.ok(lens.emissive.equals(source.emissive));
+  assert.ok(lens.emissiveIntensity < before.emissiveIntensity);
+  assert.equal(before.emissiveIntensity, source.emissiveIntensity);
+  assert.equal(!!lens.emissiveMap, !!before.emissiveMap);
+});
 
 test('Helios dresses the real market and SCN wheel lanes without repainting other ports or navigational lights', async t => {
   const market = await recordFor(t, 'place_station_trade_hub');
