@@ -94,3 +94,19 @@ test('every runtime worker is an entry in the one player build; the classic work
   assert.match(build, /\.\.\.moduleWorkerEntryPoints\(ROOT\)/);
   assert.doesNotMatch(build, /buildRetailRuntimeWorkers/);
 });
+
+test('Mark loads on demand in dev and has no player UI or startup wave import', async () => {
+  // Keep dependencies external so the actual import edges are visible without a full build.
+  async function feedbackEdges(plugins) {
+    const { metafile } = await esbuild.build({
+      entryPoints: ['src/ui/uiRoot.js', 'src/ui/gameGraphWaves.js'], outdir: 'out',
+      bundle: true, write: false, format: 'esm', minify: true, external: ['*'], metafile: true,
+      define: { __SPACEFACE_DEV__: String(!plugins.length) }, plugins,
+    });
+    return Object.values(metafile.outputs).flatMap(output => output.imports
+      .filter(edge => edge.path.endsWith('/agentFeedback.js'))
+      .map(edge => [output.entryPoint, edge.kind]));
+  }
+  assert.deepEqual(await feedbackEdges([]), [['src/ui/uiRoot.js', 'dynamic-import']]);
+  assert.deepEqual(await feedbackEdges([playerDevFlagPlugin]), []);
+});
