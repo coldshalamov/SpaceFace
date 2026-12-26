@@ -289,7 +289,7 @@ test('builds a schema-v2 complete diagnostic matrix with compact failing entries
 // ---------------------------------------------------------------------------
 // Partition: shards and groups
 // ---------------------------------------------------------------------------
-// CI runs this matrix as four parallel jobs. If the partition is not exact, a command either runs
+// CI runs the matrix in parallel. If the partition is not exact, a command either runs
 // twice (wasted minutes) or — the failure that matters — runs in NO job while the gate goes green.
 
 test('shards partition the whole matrix exactly: union is the matrix, and no two shards overlap', () => {
@@ -343,7 +343,7 @@ test('groups partition the whole matrix exactly, and every command is classified
   const matrix = realMatrix();
 
   // Fails closed the moment someone adds a check the classifier cannot place. That is the point: an
-  // unplaced command would run in none of the four parallel jobs while the gate still went green.
+  // unplaced command would run in none of the parallel jobs while the gate still went green.
   assert.deepEqual(
     ciReport.findUnclassifiedCommands(matrix, packageScripts).map((c) => `${c.id}: ${c.command}`),
     [],
@@ -354,11 +354,11 @@ test('groups partition the whole matrix exactly, and every command is classified
     (group) => ciReport.selectGroup(matrix, group, packageScripts),
   );
   const union = groups.flat();
-  assert.equal(union.length, matrix.length, 'the four groups must cover every command exactly once');
+  assert.equal(union.length, matrix.length, 'the groups must cover every command exactly once');
   assert.deepEqual(
     union.map((c) => c.id).sort(),
     matrix.map((c) => c.id).sort(),
-    'the four groups must reconstruct the matrix',
+    'the groups must reconstruct the matrix',
   );
 
   for (let a = 0; a < groups.length; a++) {

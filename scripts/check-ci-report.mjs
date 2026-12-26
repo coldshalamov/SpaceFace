@@ -10,9 +10,11 @@ import { ciMatrixSourceCommand } from './lib/ciGateGraph.mjs';
 
 const DEFAULT_TIMEOUT_MS = 180000;
 const LONG_TIMEOUT_MS = 420000;
+const CAMPAIGN_CHECKS = new Set(['check-sim-long-compare', 'check-47a-tactics', 'check-47a-live-branch']);
+const VISUAL_CHECKS = new Set(['probe-flight-visual', 'probe-ship-visual-stability']);
 const COMMAND_TIMEOUT_OVERRIDES_MS = {
-  // 2026-10-11: five clean rounds measure ~160s each on current software-GL runners (the ~110s
-  // figure below is Sep-30 vintage) — observed SIGKILL at 814s against the 720s cap, mid-proof.
+  // Each campaign command simulates two or four full 36,120-tick routes.
+  ...Object.fromEntries([...CAMPAIGN_CHECKS].map(id => [id, 40 * 60_000])),
   'probe-flight-visual': 1050000,
   // D224: the probe's serial-route budgets grew (resolve 360 s + flight-ready 180 s + nav/boot
   // 180 s worst case), so the 660 s cap could kill a healthy run mid-proof.
@@ -273,10 +275,6 @@ export function buildCommandMatrix(checkCommand = '', scripts = {}) {
     const resolvedCommand = npmScript && typeof scripts[npmScript] === 'string'
       ? scripts[npmScript]
       : command;
-    // Per-command overrides: a few probes legitimately outrun the 420s LONG class on shared
-    // software-GL runners (probe-flight-visual's five clean desktop+mobile rounds measure
-    // ~110s each; probe-ship-visual-stability's resolve window alone is 240s plus boot/flight
-    // budgets) — 2026-09-30 both observed killed mid-proof at the cap, not failing.
     const timeoutMs = COMMAND_TIMEOUT_OVERRIDES_MS[id]
       ?? (/((?:^|:)(?:long|browser|electron)(?:$|:)|flight:clean|check:art\b|check:bundle\b|playwright|\b(?:probe|capture|soak|performance)\b)/i.test(resolvedCommand)
         ? LONG_TIMEOUT_MS
@@ -333,36 +331,9 @@ function splitCommandChain(command) {
 }
 
 // ---------------------------------------------------------------------------
-// PARTITION — named groups and deterministic shards
-// ---------------------------------------------------------------------------
-//
-// Why this exists
-// ---------------
-// `check:ci` used to be ONE CI job: ~280 commands, sequential, behind a Playwright Chromium install
-// that blocked all of them, under a 35-minute ceiling. Every master run ended cancelled or timed out,
-// so a red "check" told a PR author nothing about the PR. The fix is not to run less; it is to run
-// the same matrix in four parallel jobs, only one of which needs a browser.
-//
-// Two orthogonal knobs:
-//   * `--group=<name>` — a semantic partition of the matrix. Every command lands in EXACTLY one
-//     group; a command in no group is a hard error, because it would otherwise run in no job at all
-//     while the gate still went green.
-//   * `--shard=<i>/<n>` — a mechanical partition, round-robin by position in the selected list, so
-//     `n` runners cover the list exactly once with no overlap. Composable with `--group` (filter to
-//     the group first, then shard inside it) for when one group outgrows its own job.
-//
-// Group meanings, in cost terms rather than taxonomy terms:
-//   * `browser` — spawns Playwright/Chromium (or a raw Chrome + CDP). The only group whose job needs
-//     `npx playwright install`, and the only one that needs a browser cache.
-//   * `sim`     — determinism, the 47-A golden envelope, save/reload continuation, massline. Long,
-//     CPU-bound, and the group whose failures mean "a golden moved".
-//   * `feel`    — the FEEL_CONTRACT handling surface: flight, brake/governor/RCS, propulsion, camera,
-//     draw-to-fly, route following, combat grammar, Crucible. The job also runs
-//     `check:feel:scenarios` and `check:fun-bench` as explicit steps — those bars are NOT in the
-//     package `check` chain, so they are workflow steps, not matrix members.
-//   * `static`  — everything else: pure-Node data refs, schema, source scans, UI/label contracts,
-//     asset manifests, control-plane readers. No browser, no golden, fast per command.
-export const COMMAND_GROUPS = Object.freeze(['static', 'sim', 'browser', 'feel']);
+// Each command belongs to one group, then round-robin sharding distributes it.
+// Check runs the short routes, endurance runs campaign and visual independently.
+export const COMMAND_GROUPS = Object.freeze(['static', 'sim', 'browser', 'feel', 'campaign', 'visual']);
 
 // Leaf files that transitively launch a real browser. Derived by walking each matrix command down to
 // its leaf `node <file>` invocations, following relative imports inside scripts/, test/ and tools/,
@@ -431,6 +402,8 @@ export function resolveLeafCommands(command, scripts = {}, stack = []) {
  */
 export function classifyCommandGroup(def = {}, scripts = {}) {
   const id = String(def.id || '');
+  if (CAMPAIGN_CHECKS.has(id)) return 'campaign';
+  if (VISUAL_CHECKS.has(id)) return 'visual';
   const command = String(def.command || '');
   const leaves = resolveLeafCommands(command, scripts);
   const leafText = leaves.join(' && ');

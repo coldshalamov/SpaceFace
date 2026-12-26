@@ -1,9 +1,9 @@
-# Four groups partition the check matrix. boot.yml and architecture.yml run independently.
+# Short checks. endurance.yml runs full campaigns and visual probes in parallel.
 name: check
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'foundation/**']
   pull_request:
     branches: [master, main]
 
