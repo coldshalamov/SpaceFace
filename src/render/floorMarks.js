@@ -1,11 +1,9 @@
 // CX-182 — Every body touches the floor, and the floor remembers.
 //
 // The one owner of what lies on an arena deck:
-//   1. Laid outline shadows. Each body kind's own geometry is drawn once, top-down, into a small
-//      footprint (an off-frame bake, never on a presented frame). Every frame each body is one
-//      instanced quad that sweeps that footprint from directly under the body out along the light:
-//      55% dark at the body, 0 at the tip, the outline crisp (2 WU) at the body and dissolved (8 WU)
-//      at the tip. All kinds share a single draw and a footprint atlas.
+//   1. Each body's opaque model supplies one top-down footprint. Project it
+//      onto the steel along the local light ray. A craft also occludes some
+//      skylight below its keel. All bodies and both layers share one draw.
 //   2. Floor marks. One capped instanced batch of quads, one draw, alive for the whole run. When full,
 //      the oldest mark fades over 2 s and its slot is reused. Six code-baked shapes per kind. A
 //      scorch is soot and never glows; only slag and the press rim carry heat.
@@ -89,13 +87,13 @@ const CRYO_STATUS_ID = 'status_cryo_lock';
 export const FLOOR_MARK_BURNING_MAX_LIFE_S = 4.5;
 
 export const FLOOR_MARK_SHADOW_MIN_CHUNK_WU = 3;
-export const FLOOR_MARK_SHADOW_MAX_DARKNESS = 0.75;
+export const FLOOR_MARK_SHADOW_MAX_DARKNESS = 0.86;
 export const FLOOR_MARK_SHADOW_COLOR_HEX = 0x05070a;
 export const FLOOR_MARK_SHADOW_MIN_SHEAR = 1.2;
 export const FLOOR_MARK_SHADOW_MAX_SHEAR = 6.0;
 export const FLOOR_MARK_SHADOW_MAX_LEN_MULT = 3.0;
-export const FLOOR_MARK_SHADOW_EDGE_NEAR_WU = 2.0;
-export const FLOOR_MARK_SHADOW_EDGE_TIP_WU = 8.0;
+export const FLOOR_MARK_SHADOW_EDGE_NEAR_WU = 0.65;
+export const FLOOR_MARK_SHADOW_EDGE_TIP_WU = 6;
 export const FLOOR_MARK_SHADOW_MAX_VEL_STRETCH = 0.40;
 export const FLOOR_MARK_SHADOW_VEL_START_WU = 110;
 export const FLOOR_MARK_SHADOW_VEL_FULL_WU = 440;
@@ -134,14 +132,13 @@ export const SHADOW_FOOTPRINT_ATLAS_PX = 1024;
 const SHADOW_FOOTPRINT_GUARD_PX = (SHADOW_FOOTPRINT_SLOT_PX - SHADOW_FOOTPRINT_PX) / 2;
 const SHADOW_FOOTPRINT_PAD = 0.05;
 const SHADOW_MAX_BUCKETS = 60;
-const SHADOW_SWEEP_TAPS = 8; // Two vec4s of per-instance mip levels in the laid-shadow shader.
 const INITIAL_SHADOW_CAPACITY = 512;
-const SHADOW_MAX_LOD = 3.8;
+// The mip footprint stays inside each tile's 8-pixel blank surround.
+const SHADOW_MAX_LOD = 3.45;
 // An axis seen edge-on still lays this share of its footprint, so a flat hull lays a thin line.
 const SHADOW_MIN_PLAN_SHARE = 0.08;
-// The edge dissolve never exceeds this share of the body's own span: the full 8 WU for a
-// 31 WU hull, proportionally less for a fighter or a rock, so none dissolves to nothing.
-const SHADOW_BLUR_SPAN_SHARE = 0.25;
+// Keep even the smallest fighter legible under a high flood.
+const SHADOW_BLUR_SPAN_SHARE = 0.10;
 // An idle slice may spend this long measuring new kinds (after the first two), so a frame that
 // precedes it is never held.
 const SHADOW_MEASURE_SLICE_MS = 1.5;
@@ -168,11 +165,11 @@ export const SHADOW_APPEAR_S = 0.15;
 // every pixel of it (half a percent of darkening at most), and the chip would still shade them.
 export const SHADOW_MIN_STRENGTH = 0.01;
 // A craft always lays at least this much, lamp or no lamp: what flies stands out from what lies there.
-export const SHIP_SHADOW_MIN_STRENGTH = 0.6;
+export const SHIP_SHADOW_MIN_STRENGTH = 0.72;
 // The lamp's shadow lands a hull-length away, so a craft also closes off the light straight beneath it.
 // Same draw, one more quad.
 export const SHIP_CONTACT_STRENGTH = 0.45;
-const SHIP_CONTACT_SHEAR = 0.25;
+const SHIP_CONTACT_SHEAR = 0.12;
 
 const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : 0); // one-clock: bake-budget and cost timers, not motion
 
@@ -1541,6 +1538,7 @@ const _bakeColor = new THREE.Color();
 export function createFootprintBaker(renderer) {
   const slotsPerSide = Math.floor(SHADOW_FOOTPRINT_ATLAS_PX / SHADOW_FOOTPRINT_SLOT_PX);
   const target = new THREE.WebGLRenderTarget(SHADOW_FOOTPRINT_ATLAS_PX, SHADOW_FOOTPRINT_ATLAS_PX, {
+    format: THREE.RedFormat, // Pure coverage. No green, blue or alpha to rebuild per mip.
     depthBuffer: false,
     stencilBuffer: false,
     generateMipmaps: true,
@@ -1607,7 +1605,7 @@ export function createFootprintBaker(renderer) {
     if (ms > timings.max[step]) timings.max[step] = ms;
   };
 
-  function withSlot(slot, draw) {
+  function withSlot(slot, draw, clear = true, finish = true) {
     const previousTarget = renderer.getRenderTarget();
     const previousAutoClear = renderer.autoClear;
     renderer.getClearColor(_bakeColor);
@@ -1617,20 +1615,27 @@ export function createFootprintBaker(renderer) {
       const oy = Math.floor(slot / slotsPerSide) * SHADOW_FOOTPRINT_SLOT_PX;
       // The atlas slot is in target pixels. Let binding the target apply its own
       // rectangles so this bake never writes the canvas's logical viewport or scissor.
-      target.viewport.set(ox, oy, SHADOW_FOOTPRINT_SLOT_PX, SHADOW_FOOTPRINT_SLOT_PX);
-      target.scissor.copy(target.viewport);
+      // Clear the reused guard as well as the tile. The shader samples
+      // exactly the inner 112 pixels, at the same scale as the real ship.
+      target.scissor.set(ox, oy, SHADOW_FOOTPRINT_SLOT_PX, SHADOW_FOOTPRINT_SLOT_PX);
+      target.viewport.set(ox + SHADOW_FOOTPRINT_GUARD_PX, oy + SHADOW_FOOTPRINT_GUARD_PX,
+        SHADOW_FOOTPRINT_PX, SHADOW_FOOTPRINT_PX);
       target.scissorTest = true;
       const bindStarted = clockNow();
       renderer.setRenderTarget(target);
       renderer.autoClear = false;
       renderer.setClearColor(0x000000, 0);
-      renderer.clear(true, false, false);
+      if (clear) renderer.clear(true, false, false);
+      // Allocate the complete chain on bind. While a shape is unpublished,
+      // accumulate white leaves and generate mips only on its last draw.
+      target.texture.generateMipmaps = finish;
       mark('bind', bindStarted);
       const renderStarted = clockNow();
       draw();
       mark('render', renderStarted);
     } finally {
       const unbindStarted = clockNow();
+      target.texture.generateMipmaps = true;
       renderer.setClearColor(_bakeColor, previousClearAlpha);
       renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
@@ -1663,7 +1668,7 @@ export function createFootprintBaker(renderer) {
     for (let i = 0; i < proxies.length; i++) proxies[i].visible = i >= first && i < end;
     setFrustum(box);
     mark('prepare', prepareStarted);
-    withSlot(slot, () => renderer.render(bakeScene, camera));
+    withSlot(slot, () => renderer.render(bakeScene, camera), first === 0, end === box.leaves.length);
     return true;
   }
 
@@ -1727,12 +1732,10 @@ export function createFootprintBaker(renderer) {
  * The 16 floats of one shadow quad (column-major, written at `base`), from the pose node's world
  * matrix `m` at `sourceOffset` and its kind's box (`span`, centre `cx, cz`, lowest point `minY`).
  *
- * The quad's own basis lays the kind's footprint tile over the deck at its true size: one tile unit
- * is the whole `span` along one of the body's own axes as seen from above. A tilted axis keeps only
- * the share of its length that shows, so a hull seen edge-on lays a thin line. The slots a rigid
- * transform never uses carry everything else, so one draw needs no second buffer:
- *   [4] [5] sweep x, z (tile units), [6] throw stretch, [7] soft margin, [1] [9] throw direction,
- *   [11] lamp strength, [15] the body's span in WU.
+ * The footprint is projected along the lamp ray onto the deck. A tilted
+ * hull keeps its foreshortening. The second column stores the world offset,
+ * throw stretch and penumbra. The other spare lanes carry the throw axis,
+ * strength, tile origin and span. All silhouettes still share one draw.
  */
 export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base = 0, sourceOffset = 0, contactStrength = 0) {
   const { span, cx, cz, minY } = box;
@@ -1789,145 +1792,76 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
       / (FLOOR_MARK_SHADOW_VEL_FULL_WU - FLOOR_MARK_SHADOW_VEL_START_WU)) * FLOOR_MARK_SHADOW_MAX_VEL_STRETCH;
   }
 
-  const margin = FLOOR_MARK_SHADOW_EDGE_TIP_WU / bodyLen;
   const centerX = m[sourceOffset + 12] + ax * cx + bx * cz;
   const centerZ = m[sourceOffset + 14] + az * cx + bz * cz;
   // A craft casts two quads from the same tilted hull and throw. Only the
   // sweep and strength differ for the contact immediately under the hull.
   const layers = contactStrength > 0 ? 2 : 1;
   for (let contact = 0; contact < layers; contact++, base += 16) {
-    const sweepLen = Math.min(hover * (contact ? SHIP_CONTACT_SHEAR : light.shear), bodyLen * FLOOR_MARK_SHADOW_MAX_LEN_MULT);
-    const sweepWX = light.awayX * sweepLen;
-    const sweepWZ = light.awayZ * sweepLen;
-    // Everything the shader places is in tile units: one unit is `span` along an axis.
-    const sweepX = (hz * sweepWX - hx * sweepWZ) * invDet / span;
-    const sweepZ = (-uz * sweepWX + ux * sweepWZ) * invDet / span;
-    const extX = 1 + Math.abs(sweepX) + 2 * margin;
-    const extZ = 1 + Math.abs(sweepZ) + 2 * margin;
-
-    out[base] = ux * span * extX;
+    const shear = contact ? SHIP_CONTACT_SHEAR : light.shear;
+    const reach = Math.min(hover * shear, bodyLen * FLOOR_MARK_SHADOW_MAX_LEN_MULT);
+    // The short, soft shadow is lost skylight under the hull. The longer,
+    // sharper one is the cut made in the nearest work light. Both sharpen
+    // as the keel approaches the plate.
+    const penumbra = FLOOR_MARK_SHADOW_EDGE_NEAR_WU + hover * (shear < 1 ? 0.18 : 0.062) + reach * 0.013;
+    out[base] = ux * span;
     out[base + 1] = throwZ;
-    out[base + 2] = uz * span * extX;
+    out[base + 2] = uz * span;
     out[base + 3] = 0;
-    out[base + 4] = sweepX;
-    out[base + 5] = sweepZ;
+    out[base + 4] = light.awayX * reach;
+    out[base + 5] = light.awayZ * reach;
     out[base + 6] = stretch;
-    out[base + 7] = margin;
-    out[base + 8] = hx * span * extZ;
+    out[base + 7] = Math.min(penumbra, FLOOR_MARK_SHADOW_EDGE_TIP_WU, bodyLen * SHADOW_BLUR_SPAN_SHARE);
+    out[base + 8] = hx * span;
     out[base + 9] = throwX;
-    out[base + 10] = hz * span * extZ;
+    out[base + 10] = hz * span;
     out[base + 11] = contact ? contactStrength : light.strength;
-    out[base + 12] = centerX + (ux * sweepX + hx * sweepZ) * span * 0.5;
+    out[base + 12] = centerX;
     out[base + 13] = 0;
-    out[base + 14] = centerZ + (uz * sweepX + hz * sweepZ) * span * 0.5;
-    // The body's own span in WU: a small body's edge dissolves over less than a large one's.
+    out[base + 14] = centerZ;
     out[base + 15] = bodyLen;
   }
   return true;
 }
 
-// One quad per body. Its basis (columns 0 and 2) lays the kind's footprint tile over the deck:
-// column 0 is the tile's x axis in world units, column 2 its z axis. Everything else the shader
-// needs rides in the slots a rigid transform never uses (see computeShadowInstance).
+// Project a single image of the hull at the light's landing point. The
+// former eight overlapping copies filled the gap between a hovering ship
+// and its cast shadow. A gap is how the eye sees height.
 const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
   uniform float uShadowY;
-  uniform float uTileTexels;   // texels across one footprint tile
-  varying vec2 vSlot;
-
-  varying vec2 vLocal;
-  varying vec2 vSweep;
+  uniform float uTileTexels;
+  varying vec2 vUvFoot;
   varying float vStrength;
-  varying vec4 vNearLod;
-  varying vec4 vFarLod;
-  varying float vSoftLod;
+  varying float vPenumbra;
 
   void main() {
     vec4 c0 = instanceMatrix[0];
     vec4 c1 = instanceMatrix[1];
     vec4 c2 = instanceMatrix[2];
     vec4 c3 = instanceMatrix[3];
-    vSlot = vec2(c0.w, c3.y);
-    vec2 b0 = c0.xz;
-    vec2 b2 = c2.xz;
-    vec2 sweep = c1.xy;
-    float margin = c1.w;
-    vec2 ext = vec2(1.0) + abs(sweep) + 2.0 * margin;
-
-    // Where this vertex sits in the footprint's own units (the shape spans -0.5..0.5).
-    vLocal = ext * position.xz + sweep * 0.5;
-    vSweep = sweep;
-    // Stretch is linear in local position. Apply it once at the corners.
-    vec2 throwDir = vec2(c2.y, c0.y);
-    vLocal -= throwDir * dot(vLocal, throwDir) * (c1.z / (1.0 + c1.z));
+    vec2 p = position.xz;
+    vec2 flight = vec2(c2.y, c0.y);
+    vec2 stretched = p + flight * dot(p, flight) * c1.z;
+    vec2 deck = c3.xz + c1.xy + c0.xz * stretched.x + c2.xz * stretched.y;
+    vec2 uv = vec2(p.x + 0.5, 0.5 - p.y);
+    vUvFoot = vec2(c0.w, c3.y) + uv * ${SHADOW_FOOTPRINT_PX / SHADOW_FOOTPRINT_ATLAS_PX};
     vStrength = c2.w;
-    float blurCap = c3.w > 0.0 ? float(${SHADOW_BLUR_SPAN_SHARE}) * c3.w : 1.0e3;
-    // Blur is chosen in world units: the tile's texels per WU (it spans ext tile units over the
-    // basis vectors), and the distance between taps in WU.
-    vec2 sweepWorld = b0 * (sweep.x / ext.x) + b2 * (sweep.y / ext.y);
-    float density = 0.5 * uTileTexels * (ext.x / max(1e-5, length(b0)) + ext.y / max(1e-5, length(b2)));
-    float halfStep = length(sweepWorld) / (2.0 * ${SHADOW_SWEEP_TAPS}.0);
-    // All eight mip choices depend only on the instance. Compute the two
-    // groups of four here instead of evaluating a log per covered pixel per tap.
-    float nearWu = ${FLOOR_MARK_SHADOW_EDGE_NEAR_WU}.0;
-    float tipWu = ${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0;
-    vec4 t = vec4(0.5, 1.5, 2.5, 3.5) / ${SHADOW_SWEEP_TAPS}.0;
-    vec4 first = min(max(mix(vec4(nearWu), vec4(tipWu), t), halfStep), blurCap);
-    vec4 last = min(max(mix(vec4(nearWu), vec4(tipWu), t + 0.5), halfStep), blurCap);
-    vNearLod = min(log2(max(first * density, 1.0)), ${SHADOW_MAX_LOD});
-    vFarLod = min(log2(max(last * density, 1.0)), ${SHADOW_MAX_LOD});
-    vSoftLod = min(log2(max(1.0, min(tipWu, blurCap) * density)), ${SHADOW_MAX_LOD});
-
-    vec3 world = vec3(c3.x, uShadowY, c3.z) + vec3(b0.x, 0.0, b0.y) * position.x + vec3(b2.x, 0.0, b2.y) * position.z;
-    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+    vPenumbra = clamp(log2(max(1.0, c1.w * uTileTexels / max(0.1, c3.w))), 0.0, ${SHADOW_MAX_LOD});
+    gl_Position = projectionMatrix * viewMatrix * vec4(deck.x, uShadowY, deck.y, 1.0);
   }
 `;
 
 const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
   uniform sampler2D uFootprints;
-  varying vec2 vSlot;         // the kind's guarded tile origin in the atlas
   uniform vec3 uShadowColor;
   uniform float uMaxDarkness;
-
-  varying vec2 vLocal;
-  varying vec2 vSweep;
+  varying vec2 vUvFoot;
   varying float vStrength;
-  varying vec4 vNearLod;
-  varying vec4 vFarLod;
-  varying float vSoftLod;
-
-  float footprint(vec2 s, float lod) {
-    vec2 q = clamp(vec2(s.x + 0.5, 0.5 - s.y), vec2(0.0), vec2(1.0));
-    return textureLod(uFootprints, vSlot + q * ${SHADOW_FOOTPRINT_PX / SHADOW_FOOTPRINT_ATLAS_PX}, lod).r;
-  }
+  varying float vPenumbra;
 
   void main() {
-    if (vStrength <= 0.002) discard;
-
-    // The footprint is swept from under the body out to the tip of its shadow. Each tap is the body
-    // one step further out, and weighs less the further it is: under the body the full darkness,
-    // at the tip nothing. A pixel takes the darkest tap that covers it, so along the sweep the
-    // darkness falls in a straight line from the body to the tip. The edge is the coverage of a
-    // blurred footprint: crisp (2 WU) at the body, dissolving (8 WU) toward the tip, and never
-    // wider than a share of the body itself, so a fighter is not dissolved to nothing.
-    // (The quad's basis already carries the body's tilt, so the tile is read as it was baked.)
-    float best = 0.0;
-    for (int i = 0; i < ${SHADOW_SWEEP_TAPS}; i++) {
-      // The atlas stores coverage in [0,1]. No remaining tap can beat this one's weight.
-      float weight = 1.0 - float(i) / ${SHADOW_SWEEP_TAPS}.0;
-      if (best >= weight) break;
-      float t = (float(i) + 0.5) / ${SHADOW_SWEEP_TAPS}.0;
-      vec2 s = vLocal - t * vSweep;
-      float lod = i < 4 ? vNearLod[i] : vFarLod[i - 4];
-      float cov = footprint(s, lod);
-      // Small hulls often hit the same mip cap for both samples at this coordinate.
-      if (t > 0.25 && lod != vSoftLod) {
-        cov = mix(cov, footprint(s, vSoftLod), smoothstep(0.25, 1.0, t));
-      }
-      best = max(best, cov * weight);
-    }
-    if (best < 0.01) discard;
-    float darkness = uMaxDarkness * vStrength * best;
-    if (darkness <= 0.004) discard;
+    float coverage = textureLod(uFootprints, vUvFoot, vPenumbra).r;
+    float darkness = uMaxDarkness * vStrength * smoothstep(0.018, 0.96, coverage);
     gl_FragColor = vec4(mix(vec3(1.0), uShadowColor, darkness), 1.0);
   }
 `;
@@ -2258,9 +2192,8 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   /**
    * Bake a kind's footprint. Between frames a model with more than one leaf (a ship: about fifty)
-   * is drawn one leaf per draw, across as many slices as the budget needs, and the whole footprint
-   * in the last; a flush draws it whole at once. Returns true once the kind is ready to draw (or
-   * has given up).
+   * is drawn into the same tile over as many slices as needed. Publish it
+   * only after all its leaves have landed. A flush can finish a partial tile.
    */
   function finishBucket(bucket, whole = false, sliceStarted = 0, deadline = null) {
     if (bucket.failed || bucket.ready || !baker) return true;
@@ -2292,8 +2225,7 @@ export function createFloorMarksSystem(scene, options = {}) {
         // Out of this slice's time: the rest waits for the next one.
         if (bucket.bound < leaves && sliceOutOfTime(sliceStarted, deadline)) return false;
       }
-    }
-    if (!baker.bake(bucket.box, bucket.slot)) return giveUp();
+    } else if (!baker.bake(bucket.box, bucket.slot, bucket.bound, leaves - bucket.bound)) return giveUp();
     const publishStarted = clockNow();
     bucket.tile = baker.slotUniform(bucket.slot);
     bucket.ready = true;

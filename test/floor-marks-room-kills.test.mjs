@@ -13,6 +13,7 @@ import { BOT_FRAME_DT } from '../src/testing/bots/harness.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { FLOOR_MARK_CAPACITY, FLOOR_MARK_KIND, createFloorMarksSystem } from '../src/render/floorMarks.js';
+import { swarmPilotHasActed } from '../src/systems/swarmSafety.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 
 const ARENA = 'helios_core';
@@ -64,14 +65,14 @@ test('in the real Foundry run a body the burn kills leaves one slag splash, and 
 
       let landed = false;
       const land = () => {
-        if (state.run?.arenaId !== ARENA || state.run?.phase !== 'active' || state.tick < 150) return;
-        landed = true;
-        // The round is live. From here the pilot stands still, so nothing but these two hits
-        // can kill the two bodies.
-        bot.decide = () => ({});
+        if (state.run?.arenaId !== ARENA || state.run?.phase !== 'active') return;
         const hostiles = [...state.entities.values()]
           .filter((entity) => entity && entity.alive !== false && entity.type === 'ship' && entity.team !== 0 && entity.id !== state.playerId);
-        if (hostiles.length < 2) { facts.error = `only ${hostiles.length} hostile ships at tick ${state.tick}`; return; }
+        if (hostiles.length < 2 || !swarmPilotHasActed(state)) return;
+        // Fire on the first legal tick. Waiting for tick 150 let a second
+        // impact kill the burning target before the first burn tick.
+        landed = true;
+        bot.decide = () => ({});
         // Two ships as far apart as the pack stands, so the shot one's wreck does not reach the burning one.
         const [burned] = hostiles;
         const away = (e) => Math.hypot(e.pos.x - burned.pos.x, e.pos.z - burned.pos.z);
@@ -129,6 +130,7 @@ test('in the real Foundry run a body the burn kills leaves one slag splash, and 
   const shotKill = facts.kills.find((kill) => kill.id === shot.id);
   assert.ok(burnKill, 'the burn killed its body');
   assert.ok(shotKill, 'the shot killed its body');
+  assert.ok(burnKill.tick > facts.hit.tick, 'the hull survives the direct hit');
   assert.equal(burnKill.cause, 'wasted', 'a death through a damage-over-time status carries that label and nothing that says fire');
   assert.equal(burnKill.damageType, null);
   assert.ok(facts.statuses.some((status) => status.targetId === burned.id && status.statusId === 'status_burning' && status.tick <= burnKill.tick),

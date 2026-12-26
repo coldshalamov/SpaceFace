@@ -42,6 +42,7 @@ import {
   FOUNDRY_FLOOR_THROATS,
   SHADOW_APPEAR_S,
   SHADOW_FOOTPRINT_ATLAS_PX,
+  SHADOW_FOOTPRINT_PX,
   SHADOW_FOOTPRINT_SLOT_PX,
   FloorMarkRing,
   collectShadowLeaves,
@@ -142,28 +143,16 @@ function makeStubBaker(slotCount = 63) {
 
 function decodeInstance(arr, i) {
   const o = i * 16;
-  const extX = 1 + Math.abs(arr[o + 4]) + 2 * arr[o + 7];
-  const extZ = 1 + Math.abs(arr[o + 5]) + 2 * arr[o + 7];
-  const bx = [arr[o], arr[o + 2]];   // the tile's x axis: the quad's whole extent along it
-  const bz = [arr[o + 8], arr[o + 10]];
-  const sweep = [arr[o + 4], arr[o + 5]];
-  // What one tile unit of the footprint is drawn at, in WU (the quad spans `ext` of them).
-  const tileX = Math.hypot(bx[0], bx[1]) / extX;
-  const tileZ = Math.hypot(bz[0], bz[1]) / extZ;
-  // The sweep in WU, and where the body itself sits: the quad centre less half the sweep.
-  const worldSweep = [
-    (sweep[0] * bx[0] + sweep[1] * bz[0]) / extX,
-    (sweep[0] * bx[1] + sweep[1] * bz[1]) / extZ,
-  ];
-  const t = [arr[o + 12], arr[o + 14]];
+  const bx = [arr[o], arr[o + 2]], bz = [arr[o + 8], arr[o + 10]];
+  const worldSweep = [arr[o + 4], arr[o + 5]];
+  const body = [arr[o + 12], arr[o + 14]];
   return {
-    bx, bz, tileX, tileZ, sweep, worldSweep, t,
-    body: [t[0] - worldSweep[0] / 2, t[1] - worldSweep[1] / 2],
+    bx, bz, worldSweep, body,
+    t: [body[0] + worldSweep[0], body[1] + worldSweep[1]],
+    tileX: Math.hypot(...bx), tileZ: Math.hypot(...bz),
     throwDir: [arr[o + 9], arr[o + 1]],
-    stretch: arr[o + 6],
-    strength: arr[o + 11],
-    margin: arr[o + 7],
-    spanWu: arr[o + 15],
+    stretch: arr[o + 6], strength: arr[o + 11],
+    penumbra: arr[o + 7], spanWu: arr[o + 15],
   };
 }
 
@@ -574,6 +563,7 @@ test('footprint bakes preserve canvas and offscreen rectangles at fractional DPR
     },
     render() {
       assertAtlasTile();
+      mipUpdates.push(activeTarget.texture.generateMipmaps);
       draws++;
       if (failRender) throw drawError;
     },
@@ -582,6 +572,7 @@ test('footprint bakes preserve canvas and offscreen rectangles at fractional DPR
   const geometry = new THREE.BoxGeometry(4, 2, 4);
   const box = shadowBoxForGeometry(geometry);
   const previousTarget = new THREE.WebGLRenderTarget(320, 240);
+  const mipUpdates = [];
   const previousViewport = [31, 37, 251, 177];
   const previousScissor = [17, 19, 229, 153];
   previousTarget.viewport.fromArray(previousViewport);
@@ -590,7 +581,10 @@ test('footprint bakes preserve canvas and offscreen rectangles at fractional DPR
 
   function assertAtlasTile() {
     assert.equal(activeTarget.texture, baker.texture);
-    assert.deepEqual(activeViewport.toArray(), expectedTile, 'atlas viewport is in device pixels');
+    assert.equal(baker.texture.format, THREE.RedFormat);
+    const guard = (SHADOW_FOOTPRINT_SLOT_PX - SHADOW_FOOTPRINT_PX) / 2;
+    assert.deepEqual(activeViewport.toArray(), [expectedTile[0] + guard, expectedTile[1] + guard,
+      SHADOW_FOOTPRINT_PX, SHADOW_FOOTPRINT_PX], 'the authored span maps exactly to the interior texels');
     assert.deepEqual(activeScissor.toArray(), expectedTile, 'clear and draw are clipped to the slot');
     assert.equal(activeScissorTest, true);
     assert.equal(renderer.autoClear, false);
@@ -640,6 +634,16 @@ test('footprint bakes preserve canvas and offscreen rectangles at fractional DPR
     assertRestored(null);
     assert.equal(draws, 26);
     assert.equal(clears, draws);
+    failRender = false;
+    const partial = { ...box, leaves: [box.leaves[0], box.leaves[0], box.leaves[0]] };
+    const tile = prepareSlot();
+    for (let part = 0; part < 3; part++) {
+      assert.equal(baker.bake(partial, tile, part, 1), true);
+      assertRestored(null);
+      assert.equal(baker.texture.generateMipmaps, true, 'the texture state survives the slice');
+    }
+    assert.deepEqual(mipUpdates.slice(-3), [false, false, true]);
+    assert.equal(clears, 27, 'a new tile clears once, keeping every earlier part');
   } finally {
     baker.dispose();
     geometry.dispose();
@@ -695,10 +699,14 @@ test('laid shadows: who casts, the footprint from the body own mesh, one draw ac
   assert.ok(Math.abs(Math.hypot(...d.worldSweep) - reach) < 1e-4, 'the sweep is hover height x shear, in world units');
   assert.ok(Math.abs(d.worldSweep[0] - reach * light.awayX) < 1e-4 && Math.abs(d.worldSweep[1] - reach * light.awayZ) < 1e-4,
     'and it runs away from the light');
-  assert.ok(Math.abs(Math.hypot(d.t[0] - 300, d.t[1] - 200) - reach / 2) < 1e-4, 'the quad is centred on the swept shadow');
+  assert.ok(Math.abs(Math.hypot(d.t[0] - 300, d.t[1] - 200) - reach) < 1e-4, 'the lamp casts a separate, displaced silhouette');
   assert.ok(Math.abs(d.tileX - flat.span) < 1e-6 && Math.abs(d.tileZ - flat.span) < 1e-6,
     'the footprint tile is laid at the body\'s own size on the deck');
-  assert.ok(Math.abs(d.margin * d.spanWu - FLOOR_MARK_SHADOW_EDGE_TIP_WU) < 1e-6, 'the soft margin beyond the shape is 8 WU');
+  const low = still.clone().setPosition(300, FOUNDRY_FLOOR_TOP_Y + 2, 200);
+  computeShadowInstance(low.elements, flat, 0, 0, light, FOUNDRY_FLOOR_TOP_Y, out);
+  const grounded = decodeInstance(out, 0);
+  assert.deepEqual(grounded.body, grounded.t, 'the cast meets the keel on landing');
+  assert.ok(grounded.penumbra < d.penumbra && d.penumbra <= FLOOR_MARK_SHADOW_EDGE_TIP_WU);
   assert.equal(d.stretch, 0, 'a resting body does not stretch');
   assert.equal(d.strength, 1);
   // Long reach is capped by the body's own length.
@@ -718,7 +726,7 @@ test('laid shadows: who casts, the footprint from the body own mesh, one draw ac
   const banked = new THREE.Matrix4().makeRotationX(0.72).setPosition(340, 9, -12);
   const pair = new Float32Array(32);
   const reference = new Float32Array(32);
-  const contactLight = { ...lowFire, strength: 0.23, shear: 0.25 };
+  const contactLight = { ...lowFire, strength: 0.23, shear: 0.12 };
   computeShadowInstance(banked.elements, flat, 360, -277, lowFire, FOUNDRY_FLOOR_TOP_Y, pair, 0, 0, contactLight.strength);
   computeShadowInstance(banked.elements, flat, 360, -277, lowFire, FOUNDRY_FLOOR_TOP_Y, reference);
   computeShadowInstance(banked.elements, flat, 360, -277, contactLight, FOUNDRY_FLOOR_TOP_Y, reference, 16);
@@ -739,14 +747,9 @@ test('laid shadows in the system: ships and pooled rocks share a draw with disti
   const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
   const warm = fm.shadowMaterial;
   assert.doesNotMatch(warm.vertexShader, /\b\d+\.\d+\.\d+\b/, 'the warm shader emits valid decimal literals');
-  // afd59c65f8 moved the eight swept mip levels onto the quad as varyings; the soft
-  // (tip) mip is now vSoftLod. The blend structure under test is unchanged.
-  assert.match(warm.fragmentShader,
-    /if \(t > 0\.25 && lod != vSoftLod\)\s*\{[^}]*footprint\(s, vSoftLod\)/,
-    'reuse equal mips, but keep the tip blend even when long sweeps make the primary mip coarser');
-  assert.match(warm.fragmentShader,
-    /float weight = 1\.0 - float\(i\) \/ 8\.0;\s*if \(best >= weight\) break;[\s\S]*?footprint\(s, lod\)/,
-    'stop before a texture fetch only when even full coverage cannot increase the swept maximum');
+  assert.equal((warm.fragmentShader.match(/textureLod\(/g) || []).length, 1);
+  assert.doesNotMatch(warm.fragmentShader, /for\s*\(/, 'one filtered silhouette per shaded point');
+  assert.match(warm.vertexShader, /vec2 deck = c3\.xz \+ c1\.xy/, 'the shadow starts at the projected position');
   assert.equal(warm.depthTest, true);
   assert.equal(warm.depthWrite, false);
   assert.equal(warm.blending, THREE.MultiplyBlending);
@@ -1302,7 +1305,8 @@ test('a big model is bound to the bake program one leaf per draw, between frames
   for (let i = 0; i < 40 && fm.stats.shadowPending > 0; i++) await new Promise((resolve) => setTimeout(resolve, 20));
   const leaves = draws.length ? draws[0].leaves : 0;
   assert.equal(leaves, 50, 'every opaque part is a leaf');
-  const binding = draws.slice(0, -1);
+  const binding = draws;
+  assert.equal(binding.length, leaves, 'publishing reuses the accumulated footprint');
   assert.deepEqual(binding.map((draw) => draw.count), binding.map(() => 1), 'one leaf per draw');
   assert.deepEqual(binding.map((draw) => draw.first), binding.map((_, i) => i), 'each draw takes the next leaf');
   // The five heavy leaves are spread so that no slice holds more than two of them (the 4 ms budget
@@ -1315,8 +1319,8 @@ test('a big model is bound to the bake program one leaf per draw, between frames
   const heaviest = /^ship:big#[^#]+#(\d+)$/.exec(fm.stats.maxDrawKey);
   assert.ok(heaviest && heavy.has(Number(heaviest[1])), `the heaviest leaf draw is one of the heavy ones: ${fm.stats.maxDrawKey}`);
   const last = draws[draws.length - 1];
-  assert.equal(last.first, 0, 'the whole footprint is drawn from the first leaf');
-  assert.equal(last.count, leaves, 'to the last');
+  assert.equal(last.first, leaves - 1, 'the last leaf finishes the tile');
+  assert.equal(last.count, 1);
   assert.equal(fm.stats.shadowPending, 0);
   assert.equal(fm.stats.shadowKinds, 1);
   assert.equal(new Set(draws.map((draw) => draw.slot)).size, 1, 'all of it into one atlas slot');
@@ -1383,13 +1387,14 @@ test('a bake never spends the last of a frame\u2019s idle time: the slice ends w
   for (let i = 0; i < 300 && fm.stats.shadowPending > 0; i++) await new Promise((resolve) => setTimeout(resolve, 1));
   assert.equal(fm.stats.shadowPending, 0);
   assert.equal(draws[0].leaves, 20);
-  const binding = draws.slice(0, -1);
+  const binding = draws;
   assert.equal(binding.length, 20, 'every leaf is drawn once on its own');
   // The first ten for certain (a kind that has waited 300 ms is baked whatever the frame has left,
   // and a loaded machine can take that long to run ten idle callbacks).
   assert.equal(new Set(binding.slice(0, 10).map((draw) => draw.slice)).size, 10, 'one leaf per slice: each draw used up the frame\u2019s idle time');
   const last = draws[draws.length - 1];
-  assert.equal(last.count, 20, 'and the whole footprint is drawn in the last slice');
+  assert.equal(last.first, 19);
+  assert.equal(last.count, 1, 'the last slice never redraws earlier parts');
   fm.update(1 / 60, ctx);
   assert.equal(fm.stats.shadowBodies, 1, 'and the body casts from it');
 });
