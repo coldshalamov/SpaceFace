@@ -18,7 +18,7 @@ function text(read) {
   }
 }
 
-function failureRecord({ type, data }, stderr) {
+export function failureRecord({ type, data }, stderr) {
   if (!data?.file) return null;
   if (type === 'test:stderr') {
     stderr.set(data.file, ((stderr.get(data.file) || '') + text(() => data.message)).slice(-600));

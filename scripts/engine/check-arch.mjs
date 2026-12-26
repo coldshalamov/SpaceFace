@@ -1899,14 +1899,15 @@ if (isMainModule()) {
   failures.push(...changeErrors);
   for (const f of failures) console.error(`check-arch FAIL ${f}`);
   if (indexed && !failures.length) process.exit(0);
-  if (!options.changed) for (const s of suggestions) console.log(`check-arch note: ${s}`);
+  const verbose = args.includes('--verbose');
+  if (!options.changed && verbose) for (const s of suggestions) console.log(`check-arch note: ${s}`);
   if (!ok || failures.length) {
     console.error(`check-arch: ${failures.length} violation(s). Delete what you replace, make room in the file, or connect the message. `
       + 'If the growth is deliberate, raise the number in scripts/engine/ratchets.json (growth needs none), '
       + 'write a new changeReason there, and commit that file with your change.');
     process.exit(1);
   }
-  console.log('check-arch ok');
-  for (const line of summarizeRatchets(ratchet)) console.log(`check-arch: ${line}`);
+  console.log('check-arch ok' + (!verbose && suggestions.length ? ` (${suggestions.length} notes, --verbose for details)` : ''));
+  if (verbose) for (const line of summarizeRatchets(ratchet)) console.log(`check-arch: ${line}`);
   process.exit(0);
 }

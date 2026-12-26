@@ -51,17 +51,22 @@ test('a thrown value with no text form no longer ends the run', (t) => {
   writeFileSync(join(dir, 'a.test.mjs'), "import { test } from 'node:test';\n"
     + "test('unprintable', () => { throw { toString: null }; });\n");
   writeFileSync(join(dir, 'b.test.mjs'), "import { test } from 'node:test';\n"
-    + "test('runs afterwards', () => { throw new Error('after'); });\n");
+    + "test('runs afterwards', () => { console.log('fixture noise'); throw new Error('after'); });\n");
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const reporter = (name) => `--test-reporter=${new URL(`../scripts/ci/${name}`, import.meta.url).href}`;
-  // The three reporters the workflow uses, with force-exit: it must not cut off the last line.
+  // CI and local reporters must not lose the last failure on force-exit.
   const run = spawnSync(process.execPath, ['--test', '--test-concurrency=1', '--test-force-exit',
     reporter('failures-reporter.mjs'), '--test-reporter-destination=list.jsonl',
     '--test-reporter=dot', '--test-reporter-destination=stdout',
     reporter('progress-reporter.mjs'), '--test-reporter-destination=stderr',
+    reporter('../test-kit/brief.mjs'), '--test-reporter-destination=brief.txt',
     'a.test.mjs', 'b.test.mjs'], { cwd: dir, env, encoding: 'utf8', timeout: 60000 });
   assert.equal(run.status, 1, run.stderr);
+  const brief = readFileSync(join(dir, 'brief.txt'), 'utf8');
+  assert.match(brief, /FAIL a\.test\.mjs.*unprintable/);
+  assert.match(brief, /FAIL b\.test\.mjs.*runs afterwards\s+after/);
+  assert.doesNotMatch(brief, /fixture noise/);
   const rows = jsonLines(readFileSync(join(dir, 'list.jsonl'), 'utf8'));
   assert.deepEqual(rows.map((row) => row.name ?? row), ['unprintable', 'runs afterwards', { finished: true, failed: 2 }]);
   for (const line of ['start a.test.mjs', 'end a.test.mjs', 'start b.test.mjs', 'end b.test.mjs']) {

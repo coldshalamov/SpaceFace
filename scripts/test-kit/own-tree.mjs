@@ -23,7 +23,9 @@ let argv = process.argv.slice(2);
 if (argv[0] === '--focused') {
   const { focusedTestArgs } = await import('../lib/locate.mjs');
   try {
-    argv = await focusedTestArgs(argv.slice(1));
+    const verbose = argv.includes('--verbose');
+    argv = await focusedTestArgs(argv.slice(1).filter(arg => arg !== '--verbose'));
+    if (!verbose) argv.splice(argv.indexOf('--test'), 0, '--test-reporter=./scripts/test-kit/brief.mjs');
   } catch (error) {
     console.error(error.message);
     process.exit(2);
@@ -110,7 +112,7 @@ if (wanted.length) {
   }
 }
 writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
-console.log(`own-tree: serving ${served.length} files at ${requested} (${base.slice(0, 11)}), own: ${own.join(', ') || '(none)'}`);
+console.log(`own-tree: serving ${served.length} files at ${requested} (${base.slice(0, 11)}), own: ${own.length > 5 ? own.length + ' paths' : own.join(', ') || '(none)'}`);
 
 const importFlag = served.length ? '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href : '';
 const env = {
