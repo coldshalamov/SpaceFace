@@ -9,7 +9,7 @@
 #                                     then {"finished":true} if the shard got to the end
 # A shard whose machine died has no file. Its job log names each test file as it started and ended.
 name: all-tests
-run-name: ${{ inputs.probe && inputs.probe != 'none' && format('Game check · {0}', inputs.probe) || inputs.tests && 'Focused tests' || github.event.pull_request.title || github.event.head_commit.message || 'All tests' }}
+run-name: ${{ inputs.probe && inputs.probe != 'none' && format('Game check · {0}', inputs.probe) || inputs.tests && 'Focused tests' || github.event.pull_request.title || format('Full suite · {0}', github.ref_name) }}
 
 on:
   push:
@@ -25,7 +25,7 @@ on:
       probe:
         description: Run one browser or simulation route independently of the full suite
         type: choice
-        options: [none, residency, controls, reload, precision_pilot, control_specialist, covert_courier, momentum_predator]
+        options: [none, residency, controls, reload, precision_pilot, control_specialist, covert_courier, covert_courier_reload, momentum_predator]
         default: none
       ticks:
         description: Tick limit for a 47-A pilot (empty runs the full route)
@@ -86,6 +86,7 @@ jobs:
             residency) node --import ./scripts/test-kit/register.mjs --test --test-timeout=630000 test/asset-residency-traversal.browser.mjs ;;
             controls) node scripts/probe-flight-visual.mjs --clean-runs 1 --strict-warnings --no-write ;;
             reload) npm run check:sim:long:compare ;;
+            covert_courier_reload) node scripts/check-47a-tactics.mjs --case covert_courier --reload-only ;;
             precision_pilot|control_specialist|covert_courier|momentum_predator)
               args=(--case "$PROBE")
               if [[ -n "$TICKS" ]]; then
