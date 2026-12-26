@@ -53,8 +53,8 @@ const arcY = Float32Array.from({ length: 11 }, (_, i) => Math.sin((i - 5) * TAU 
 
 // ---- the draw ---------------------------------------------------------------------------------------
 const FLOATS = 16;
-const EXTRA = 3; // lead glyph, hit tick, centre
-const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3;
+const EXTRA = 4; // lead glyph, hit tick, centre and the light between the seated facets
+const SHAPE_GRAIN = 0, SHAPE_CENTRE = 1, SHAPE_GLYPH = 2, SHAPE_TICK = 3, SHAPE_ORBIT = 4;
 const ON_GLASS = 0, OVER = 1, IN_WORLD = 2;
 
 const VERT = /* glsl */`
@@ -76,6 +76,16 @@ void main() {
   vHeat = aGlass.w;
   vWide = abs(aRun.w);
   vTail = aRun.w < 0.0 ? 1.0 : 0.0;
+  if (vShape == 4.0) {
+    // The same tilted plane as facet(), in the camera's own basis. Keep
+    // depth testing so a craft can pass through the light on its near side.
+    vHalf = 0.0;
+    vQ = position.xy;
+    vec4 centre = modelViewMatrix * vec4(aAt.xyz, 1.0);
+    centre.xyz += vec3(vQ.x * aRun.x, vQ.y * aRun.y - aRun.w, -vQ.y * aRun.z);
+    gl_Position = projectionMatrix * centre;
+    return;
+  }
   vec2 at = aGlass.xy;
   float depth = -1.0;
   vec2 run = aRun.xy;
@@ -165,6 +175,33 @@ void main() {
       light += cut * (1.0 - smoothstep(-aa, aa, d)) * (1.0 - edge);
       cover = max(cover, (1.0 - smoothstep(1.2 - aa, 1.2 + aa, d)) * 0.92);
     }
+  } else if (vShape == 4.0) {
+    // The angular period is exactly two of the crystal bays in arcX/arcY.
+    // Two fine orbits, a diamond at each junction, a moving glint and no
+    // fill in the target's centre. Filter the engravings at their actual
+    // projected width, including at the compressed far lip.
+    float r = length(vQ);
+    float dr = max(0.0005, fwidth(r));
+    if (r < 0.43 || r > 0.99) discard;
+    float a = atan(vQ.y, abs(vQ.x) + 0.0001);
+    float cell = abs(fract(a * 1.9894368 + 0.5) - 0.5);
+    float inner = abs(r - 0.604);
+    float lip = abs(r - 0.892);
+    float d = min(inner, lip);
+    float resolved = 1.0 - smoothstep(0.022, 0.056, dr);
+    float wire = min(abs(r - 0.657), abs(r - 0.856));
+    float cut = abs(abs(r - 0.765) + cell * 0.42 - 0.085);
+    float pulse = max(0.0, 0.5 + 0.5 * cos(a * 4.0 - vHeat));
+    float radial = 1.0 - smoothstep(0.008, 0.012 + 1.9 * dr, cell);
+    float vein = min(1.0, radial + 0.6 * (1.0 - smoothstep(0.0, dr, cut)))
+      * smoothstep(0.54, 0.65, r) * (1.0 - smoothstep(0.83, 0.89, r));
+    float core = 1.0 - smoothstep(0.0, 1.12 * dr, d);
+    float lace = (1.0 - smoothstep(0.0, 0.87 * dr, wire)) * (0.28 + 0.42 * pulse);
+    float jewel = 1.0 - smoothstep(0.002, 0.01 + dr, cell * 0.43 + abs(r - 0.89));
+    float glow = 1.0 - smoothstep(0.0, 0.032 + dr, d);
+    float fine = core + resolved * (lace + 0.5 * vein);
+    light = vTint.rgb * (0.84 * fine + 0.23 * glow) + vec3(1.0, 0.79, 0.74) * (0.32 * core + jewel * (0.55 + pulse));
+    cover = min(0.78, 0.40 * fine + 0.33 * glow);
   } else {
     // Hard glyphs: a lit line in a dark under-stroke, so they read on a light shaft and on tan decking alike.
     vec2 p = vQ;
@@ -392,14 +429,32 @@ export function createLivingPointer() {
 
   const LEAN = 0.57;
   function stroke(m, x, y, dx, dy, w) { // one bar of a letter under the mark, px
-    const px = m.wpp, low = -(m.radius * LEAN + m.r * 0.3) - 11 * px;
-    plane(m.x, 0, m.z, x * px, low + y * px, -m.r * 1.2);
+    const px = m.wpp, low = -(pilotSight() ? sightExtent(m) * 0.63 * px : m.radius * LEAN + m.r * 0.3) - 11 * px;
+    plane(m.x, 0, m.z, x * px, low + y * px, pilotSight() ? 0 : -m.r * 1.2);
     lay(dx * px, dy * px, 0); W = w; DEEP = false;
     tint(WHITE, 1, 0.9); INK = 9;
   }
 
-  const markCount = (m) => (m.scout ? 14 : m.klass === 'hostile' ? 72 : (m.klass === 'friendly' ? 40 : 44)
-    + (m.hail ? 11 : 0) + (m.letter ? 3 : 0));
+  // In the pilot's optic the computer retains the lock. The big plane under
+  // a hull would streak across the camera on a point-blank pass.
+  const pilotSight = () => F.asleep || F.pilotView >= 0.5;
+  const markBody = (m) => pilotSight() ? 12 : m.scout ? 14 : m.klass === 'hostile' ? 72 : m.klass === 'friendly' ? 40 : 44;
+  const markCount = (m) => markBody(m) + (m.hail ? 11 : 0) + (m.letter ? 3 : 0);
+  const sightExtent = (m) => Math.max(18, Math.min(78, m.r * 1.16 / m.wpp + 7)) * (m.ready ? 0.88 : 1);
+  function pilotCorner(m, side, n) {
+    const px = m.wpp, reach = sightExtent(m);
+    const top = n < 3 ? 1 : -1, k = n % 3;
+    const cut = m.klass === 'hostile' ? 4 : m.klass === 'friendly' ? 2.4 : 0;
+    const length = Math.min(13, reach * 0.48), height = reach * 0.63;
+    const x0 = reach - (k === 0 ? length : k === 1 ? cut : 0);
+    const x1 = reach - (k === 0 ? cut : 0);
+    const y0 = height - (k === 2 ? cut : 0);
+    const y1 = height - (k === 2 ? length : k === 1 ? cut : 0);
+    plane(m.x, 0, m.z, side * (x0 + x1) * px * 0.5, top * (y0 + y1) * px * 0.5, 0);
+    lay(side * (x1 - x0) * px * 0.5, top * (y1 - y0) * px * 0.5, 0);
+    DEEP = false; W = k === 1 ? 1.24 : 0.94; HEAT = k === 1 ? 0.54 : 0.22;
+    A = m.scout ? 0.46 : m.out ? (k === 1 ? 0 : 0.53) : 0.96;
+  }
   // Each facet is one of the same grains, pulled into a stroke in the tilted
   // plane beneath the hull. Keep the far lip above the Foundry deck.
   function facet(m, side, r, ax, ay, bx, by, width, alpha, heat) {
@@ -413,12 +468,14 @@ export function createLivingPointer() {
     const m = F.mark;
     DEEP = true; INK = 5;
     const hostile = m.klass === 'hostile', friendly = m.klass === 'friendly';
-    const plain = m.scout ? 14 : hostile ? 72 : friendly ? 40 : 44;
+    const plain = markBody(m);
     if (j < plain) {
       const side = j & 1 ? 1 : -1, n = j >> 1;
       const r = m.radius * (m.ready ? 0.88 : 1);
       const detail = smooth((r / m.wpp - 16) / 24) * (F.asleep ? 0 : (1 - F.pilotView));
-      if (m.scout) {
+      if (pilotSight()) {
+        pilotCorner(m, side, n);
+      } else if (m.scout) {
         // First contact gives a hint, never the full silhouette of a lock.
         const k = n + 1;
         facet(m, side, r, arcX[k], arcY[k], arcX[k + 1], arcY[k + 1], 1.1, 0.9, 0.25);
@@ -428,12 +485,12 @@ export function createLivingPointer() {
           // crown interlocks with them as the hull fills more screen pixels.
           const petal = Math.floor(n / 6), band = (n >> 1) % 3;
           const centre = petal * 2 + 1, rim = petal * 2 + (n & 1) * 2;
-          const a = band === 2 ? 0.74 : 0.90;
-          const b = band === 2 ? 0.78 : band === 1 ? 0.69 : 1 + (petal % 2 ? 0.09 : 0.17) * detail;
-          const opacity = band === 0 ? 1 : band === 1 ? 0.76 * detail : 0.46 * detail;
+          const a = band === 2 ? 0.60 : 0.90;
+          const b = band === 2 ? 0.86 : band === 1 ? 0.68 : 1 + (petal % 2 ? 0.036 : 0.14) * detail;
+          const opacity = band === 0 ? 1 : band === 1 ? 0.74 * detail : 0.52 * detail;
           if (band) INK = 2;
           facet(m, side, r, arcX[rim] * a, arcY[rim] * a, arcX[centre] * b, arcY[centre] * b,
-            band ? 0.61 : 1.07, opacity, band ? 0.11 : 0.28);
+            band ? 0.61 : 0.97, opacity, band ? 0.26 : 0.55);
         } else {
           const k = (n - 30) * 2;
           const x = arcX[k] * 0.90, y = arcY[k] * 0.90;
@@ -475,11 +532,12 @@ export function createLivingPointer() {
       const extra = j - plain;
       if (m.hail && extra < 11) {
         // Somebody will answer: a point with two arcs going out from it, over the top of the mark.
-        const px = m.wpp, high = m.radius * LEAN - m.r * 0.3 + 9 * px;
-        if (extra === 0) { plane(m.x, 0, m.z, 0, high, -m.r * 1.2); lay(0, 0, 0); W = 1.9; }
+        const px = m.wpp, high = (pilotSight() ? sightExtent(m) * 0.63 * px : m.radius * LEAN - m.r * 0.3) + 9 * px;
+        const depth = pilotSight() ? 0 : -m.r * 1.2;
+        if (extra === 0) { plane(m.x, 0, m.z, 0, high, depth); lay(0, 0, 0); W = 1.9; }
         else {
           const n = (extra - 1) % 5, wide = extra > 5 ? 11 : 6.2, ang = Math.PI / 2 + (n - 2) * 0.42;
-          plane(m.x, 0, m.z, Math.cos(ang) * wide * px, high + Math.sin(ang) * wide * px, -m.r * 1.2);
+          plane(m.x, 0, m.z, Math.cos(ang) * wide * px, high + Math.sin(ang) * wide * px, depth);
           lay(-Math.sin(ang) * wide * 0.2 * px, Math.cos(ang) * wide * 0.2 * px, 0); W = 1;
         }
         DEEP = false; tint(WHITE, 1, 0.8); INK = 9;
@@ -813,6 +871,16 @@ export function createLivingPointer() {
     F.hands.thrown = false;
 
     used = 0;
+    const m = F.mark;
+    if (m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
+      // No second draw or effect clock. The returning half of the swarm
+      // extinguishes its field as soon as the target is released.
+      const lead = owner[MARK][0], r = m.radius * (m.ready ? 0.88 : 1);
+      const focus = smooth((r / m.wpp - 15) / 21) * (1 - smooth(F.pilotView * 2));
+      const settled = lead < 0 ? 0 : smooth((run[lead] - 0.60) / 0.40);
+      put(SHAPE_ORBIT, m.x, 0, m.z, 0, 0, IN_WORLD, F.reduced || F.calm ? 0 : F.t * 3.4,
+        m.r0, m.g0, m.b0, F.fade * focus * settled, r, r * LEAN, Math.min(16, m.r * 0.86), m.r * 0.30);
+    }
     for (let layer = 1; layer <= 3; layer++) {
       for (let i = 0; i < GRAINS; i++) if (pass[i] === layer) {
         const o = i * FLOATS, d = used * FLOATS;

@@ -50,6 +50,11 @@ test('Foundry event splats warm the deck immediately and fade out', () => {
 
 test('Foundry event admission excludes decorative and sustained light kinds', () => {
   assert.equal(foundryGroundEventSpec('thrust', null, { distance: 140 }), null);
+  assert.equal(foundryGroundEventSpec('tether', null), null, 'no persistent wash under a swing');
+  const cut = foundryGroundEventSpec('tether', 'release', { distance: 168 });
+  assert.ok((cut.colorHex & 255) > (cut.colorHex >> 16) && cut.radius > 80 && cut.ttl <= 0.32);
+  const blast = foundryGroundEventSpec('explosion', 'burst');
+  assert.ok((blast.colorHex & 255) < (blast.colorHex >> 16), 'a burning charge spills amber');
   assert.equal(foundryGroundEventSpec('cue', null, { distance: 120 }), null);
   assert.equal(foundryGroundEventSpec('collision', null, { distance: 120 }), null,
     'ordinary collisions stay out; the crush severity names the deck event');

@@ -17,6 +17,7 @@ import {
   writeMasslineCenterline,
 } from '../src/render/masslineCableSurface.js';
 import { TetherWebFx } from '../src/render/combat/tetherWebFx.js';
+import { createMasslineRopeSurface, writeMasslineRope } from '../src/render/masslineRope.js';
 import { WEB_DEF_ID, WEB_LIMITS } from '../src/combat/tetherWebs.js';
 
 function curveFrame(overrides = {}) {
@@ -33,6 +34,30 @@ function curveFrame(overrides = {}) {
 /* -------------------------------------------------------------------------- */
 /* Endpoint truth                                                              */
 /* -------------------------------------------------------------------------- */
+
+test('the bonded windings track a taut or bowed line without moving the working cord or exceeding its old buffer', () => {
+  const line = createMasslineCenterline();
+  const surface = createMasslineRopeSurface();
+  const eye = new THREE.Matrix4().setPosition(1160, 75, -455).elements;
+  writeMasslineCenterline(line, curveFrame({ segments: MASSLINE_CABLE_SEGMENT_CAPACITY, slackBow: 21 }));
+  const frame = { halfWidth: 0.72, load: 1, fray: 1, drift: 1, travel: 0.18, plain: true };
+  writeMasslineRope(surface, line, frame, eye);
+  const end = line.count * 6;
+  const cord = surface.positions.slice(0, end);
+  assert.ok(!surface.along.subarray(0, surface.vertexCount).some(x => x >= 10));
+  frame.plain = false;
+  writeMasslineRope(surface, line, frame, eye);
+  assert.equal(surface.capacity, MASSLINE_CABLE_SEGMENT_CAPACITY + 1 + 16 * 4 + 6 * 8);
+  assert.ok(surface.indexCount <= surface.indices.length);
+  assert.ok(surface.positions.subarray(0, surface.vertexCount * 3).every(Number.isFinite));
+  assert.ok(surface.along.subarray(0, surface.vertexCount).some(x => x >= 10));
+  const wound = surface.positions.slice(end);
+  frame.travel += 0.05;
+  writeMasslineRope(surface, line, frame, eye);
+  assert.deepEqual(surface.positions.slice(0, end), cord);
+  assert.notDeepEqual(surface.positions.slice(end), wound);
+  surface.geometry.dispose();
+});
 
 test('both drawn ends stay welded to the attachment poses they were handed', () => {
   const line = createMasslineCenterline();

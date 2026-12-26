@@ -3,6 +3,60 @@
   "outputDirectory": "art/masters",
   "referencesRelativeTo": "repository root",
   "export": "SpaceFace AST-X3. Reviewed 8-bit PNG masters. ImageMagick linear-light Lanczos for resizing. Opaque sRGB unless indicated. Runtime paths relative to repository root. UI uses clamp and no mipmaps. Raster texture sampling is set at integration. References under .devshots are the original local art inputs, never runtime dependencies.",
+  "flightSurfaces20261226": [
+    {
+      "mode": "generate",
+      "path": "assets/background/deep-sky/sky-helios-sundered-orbit.png",
+      "size": "1672x941",
+      "references": [],
+      "transparent_background": false,
+      "prompt": "Original premium science fiction game matte painting, 16:9 widescreen horizontal, full-bleed starfield background texture only. An extraordinary sight at the edge of Helios. Composition is essential: almost all detail and light in the TOP RIGHT quarter, the central 50% and bottom 2/3 is uninterrupted near-black inky navy negative space with only a few tiny stars and a barely perceptible mist of cold blue, like looking down the well of space. High above, only the LOWER CURVED EDGE of a titanic shadowy planet intrudes from beyond the TOP RIGHT frame edge, its electric ice-blue rim sharply backlit by a pale warm distant yellow-white sun at 75% across and 18% down. A gigantic ominous abandoned artificial orbital ring in silhouette, wrapping the planet on a long oblique elliptical orbit, spans the TOP THIRD ONLY, arching off the top and right sides. Broken in one place, the ring is a massive engineered arc made of dark iron structural segments receding with awe inspiring perspective, tiny ribs catching pinpricks of sunlight, narrow twin inner rails, a few strands of hanging ruins. A dense belt of infinitesimal fragments follows the curve; nothing nearby. The tiny scale of these details should suggest somebody built something impossible. Smudges of cold ultramarine and subdued warm ochre nebular dust hang against the glow. Photographic high-end space cinematography, optically crisp silhouette edges, engraved, brushed steel highlights, painterly atmospheric depth, restrained chromatic aberration, rich desaturated shadows. Dramatic chiaroscuro. Black level about #020612. Distinctive and convincingly real. No spaceships, no foreground rocks, no big stars, no characters, text, logos, UI or borders. Keep all the visual weight confined to the upper-right."
+    },
+    {
+      "mode": "generate",
+      "path": "assets/background/deep-sky/sky-sedna-vigil.png",
+      "size": "1672x941",
+      "references": [],
+      "transparent_background": false,
+      "prompt": "Make an original premium cinematic deep-space sky background asset in widescreen 16:9 with an unsettling touch of vintage surrealist space fantasy rendered photographically. Absolute silence. Far beyond our scale, visible through a rent in the midnight-indigo nebula in the upper LEFT third only is an unfathomable ancient structure, like a gargantuan skeletal mechanical moon half eclipsed by cloud and shadow, glimpsed only in silhouette, giant needle-shaped thorns like a crown pointing down into the void. A half-buried iridescent circular core of cold luminous electric blue as a tiny glint in the center of this colossal black intricate many-layered filigree mass. A few ultra fine, nearly transparent GLOWING CYAN triangulated crystal filaments fanning around the core like a brittle mandala diffraction pattern suspended in the atmosphere. Alien, sinister, genuinely elegant, ambiguous if organic or technological, no face. Threadlike tails of faint violet cobalt bioluminescent dust drift off from the structure to the left. Narrow backlight from behind makes the edge read sharply against the vapor. A handful of tiny specks of debris and distant starlight, smudges of desaturated petrol teal and blue-violet nebula over black. SUBTLE. Beautiful analog film color with a hint of weathered oil slick and precise mechanical detailing. Cropped off TOP edge, hug the left edge: the centre of the structure at (24% across, 19% down), ENTIRE formation in the top left quarter, NOTHING in middle. The rest of the image is 80% empty negative space of blue-black, near-absolute darkness, imperceptibly graded film grain, a few tiny pinpoint stars. Very dark, extremely restrained saturation/value. NO planets, ships, people, UI, glowing circles in middle, titles, foreground or text, the central and lower screen are quiet near black void."
+    },
+    {
+      "mode": "generate",
+      "path": "assets/background/foundry-hatch.webp",
+      "size": "1024x1024",
+      "references": [],
+      "transparent_background": false,
+      "prompt": "A production PBR base color albedo texture, EXACTLY SQUARE, orthographic perfectly straight overhead scan of a SINGLE large industrial spaceship floor deck panel, filling the frame right up to all four edges. Realistic hard science fiction. Entire square is a single broad sheet of MEDIUM neutral grey slightly blue cold rolled brushed steel, average color about #85888c, lived in and super tactile, fine scuffs and scratches, random mottling, subtle abrasions and very subtle dark oil discoloration. NOTHING IN THE CENTER. 82% of this is a quiet, almost plain resting ground. All four equal borders just 8 percent of width, a slim flush chamfered steel perimeter with black recessed channel gasket, thin long double incised grooves, a pair of elongated pill shaped handle slots on opposite sides, four heavy, sharp, dark recessed hexagonal machine bolt wells in the 4 corners. Very precise engineering. Very small gauge hashes stamped near the edge, some patchy white chipped primer still on the lip, dark rust in the cracks and seams. Material is layered real metal; sharpness in small details. Flat diffuse even illumination, no light direction, minimal ambient occlusion, no perspective. No circular center, no numbers or letters, no text, signs or logos, no stripes across panel or colored markings, no graphic in the middle, no harsh reflection or bright spot. Entire image perfectly square, no margin outside the tile."
+    },
+    {
+      "mode": "generate",
+      "path": "assets/background/foundry-clerestory.webp",
+      "size": "2172x724",
+      "references": [],
+      "transparent_background": false,
+      "prompt": "Make an extremely wide panoramic 3:1 matte painting, an environment TEXTURE strip for the far wall of a first person game. Inside a colossal DARK distant orbital steel mill at night. Straight-on continuous elevation across the wall, from straight ahead, distant, no vanishing point. Nothing in front, no ground, no foreground. Frame ONLY the background far industrial wall and massive steelwork up in the rafters, reaching from left edge to right edge. Countless stories high. A very thin layer of smog separates distant silhouettes, lit by bands of cold silver blue overhead worklights streaming down through enormous slatted ventilators, against a few tiny bright orange furnace mouths and rusty orange glow FROM BELOW. Occasional bright single red warning pinlights upon a vertiginous small control cabin. Black heavy cathedral-like buttresses, arched trussed roof beams, block and tackle, crane silhouette, a few drooping chains, narrow maintenance catwalks silhouetted across light, intricate pipe bundles, gantries, fascinating ribbed structural detail. Quiet horror of massive dying factory in space. Look like a real cinematic high budget sci-fi film, rich, dark, foreboding, gorgeous cold/warm light, a rhythmic mix of intense detail and heavy darkness in a subdued deep petroleum blue palette. Blackest towards edges. Three-quarter tones, no overall fog wash. Seamlessly tileable sideways. Avoid strong perspective, symmetry and central focus. No people, no signs or text, no stars or sky, no UI. Extremely wide horizontal."
+    },
+    {
+      "mode": "edit",
+      "path": "assets/background/foundry-machine-trim.webp",
+      "size": "2048x1024",
+      "region": "left 1024x1024",
+      "references": [
+        "0faa45b766:assets/background/foundry-night-steel.webp"
+      ],
+      "transparent_background": false,
+      "prompt": "Edit the attached square game TEXTURE ATLAS, a production asset used verbatim on 3D moving machinery. Preserve the EXACT rectangular patch boundaries, pixel placements, orientations, aspect ratios, flat orthographic view, same hues and overall value balance of the source image. DO NOT RECOMPOSE OR ADD BORDERS, do not add text, new gaps, frames, perspective, background or watermark. Keep ALL THREE large oxide-red panels in the top left three quarters, the third's recessed gold worklamp, the hand-sprayed white X-eyes punk smiley on the middle panel, the dark graphite upright at upper right, round hub on the right, all four horizontal straps below left, ochre tooth and all the smaller trim islands below, AND keep bottom-right square as a seamless neutral light silver rolled steel tile with no fixtures. Keep bolt locations, industrial stripe rhythm and the solid narrow border of each rectangle. The job is to completely repaint the MATERIAL DETAIL, keeping the layout locked. Art direction serious hard science-fiction steelworks, visceral almost photoreal salvage, slightly larger than life. Fine inset seams, tight chamfered bolt sockets with gunmetal hex fasteners, fine scrubbed metal anisotropy, convincing edge-lit enamel worn through to bare metal on high spots, a few long diagonal tool gouges and dark seams with oil and grime around each fixture, tiny cadmium wear catches, smooth polished steel only where parts contact, strong legible big quiet surfaces, oxide-red corrosion in pits. Deep recesses but readable unlit base-color. No cinematic lighting, do NOT add glow or shadows extending across elements. It must work as a sharp tactile PBR base color map at 1024 x 1024. Return only the square, fully filled atlas."
+    },
+    {
+      "mode": "generate",
+      "path": "assets/background/foundry-machine-trim.webp",
+      "size": "2048x1024",
+      "region": "right 1024x1024",
+      "references": [],
+      "transparent_background": false,
+      "prompt": "Original game wall surface asset, square orthographic seamless texture tile. Fill image edge to edge with the actual battered steel access wall of an enormous deep-space ore-smelter's blast door. We are looking STRAIGHT FORWARD in a precise rectangular elevation with NO perspective or camera tilt. It is an extremely convincing utilitarian steel wall. Constructivist hard industrial sci-fi: sequence of broad horizontal alternating riveted graphite-gray armour panels with narrow recessed gaskets, clipped corners, two black receding slits with inset heavy overlapping steel louvres, a few chamfered hold-down blocks, one thin faded amber ochre stripe on a locking bar, a tiny weathered caution chevron painted on a dark steel cleat. Plates of unequal sizes fitting together, decisive proportions, quiet irregularity. About 60 percent of the square is plain smooth flat steel. Gritty detailed abrasion on leading edges, chipped dark rolled enamel, some long rubbed raw-metal highlights, fine knocks and small hex fasteners worked into the metal, tight pits of rust in the joints, grain and streaking from years of heat. Big picture high-end grounded science fiction action horror, full tactile materials with subtle tightly baked occlusion around seams and bevels. Medium gunmetal steel plate values (about 110 to 145 sRGB on 255), low saturation. No text, no numbers, no logos, no art labels, no emblems, no cables, no lights, NO lamps or glows, no ambient lighting or cast shadows, no grime wash or bloom. Large simple shapes with fine material relief. No floor, no cut-off objects, no side or top view. Square 1024x1024 production PBR diffuse texture that can stack above, below and side-to-side convincingly. Start and end EVERY edge on a narrow straight dark gasket, no solid frame."
+    }
+  ],
   "images": [
     {
       "rank": 1,

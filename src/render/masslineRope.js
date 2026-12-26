@@ -1,12 +1,12 @@
 // Every Rope in the game: a hair-thin cord with a coloured edge and a dark rim, the bite at the
 // catch, and the strands that lift off it when it is about to part. The pilot's own also has loose
-// particles of the living pointer drifting round it, once there is one, and the pointer itself winds
+// filaments of the living pointer winding round it, once there is one, and the pointer itself winds
 // round the catch in place of a bite (livingPointer.js). An enemy's is two hot wires with thorns down them,
 // and a working ship's is banded like hazard tape, so whose line it is shows without its colour.
 //
 // One surface holds up to ROPE_LINES of them and draws them all at once. Everything is a strip of
 // (aAlong, aSide) stations. aAlong names the line in steps of LINE_STRIDE and the part in whole
-// numbers: 0..1 the cord, 2..3 a drifting grain, 4..5 a lifted strand, 6..7 the bite, 8..9 a thorn.
+// numbers: 0..1 the cord, 2..3 a drifting grain, 4..5 a lifted strand, 6..7 the bite, 8..9 a thorn, 10..11 a filament.
 // Consecutive strips are joined through zero-width stations, so the static strip index serves all.
 //
 // No clock and no game state in here. The owners (vfx.js::_updateTetherCable for the pilot's line,
@@ -22,13 +22,14 @@ import { ROPE_OF } from '../systems/scannerReadModel.js';
 export const ROPE_LINES = 12;
 
 const LINE_STRIDE = 16;
-const GRAINS = 16;
+const GRAINS = 4;
+const FILAMENT_STEPS = 23;
 const STRANDS = 6;
 const STRAND_SPANS = 5;
 const THORNS = 14;
 const THORN_GAP_WU = 14;
 // Each loose piece costs its own spans plus the ones that carry the strip over to it unseen.
-const SPANS = MASSLINE_CABLE_SEGMENT_CAPACITY + 1 + GRAINS * 4 + STRANDS * (STRAND_SPANS + 3);
+const SPANS = MASSLINE_CABLE_SEGMENT_CAPACITY + 1 + GRAINS * 4 + 2 * (FILAMENT_STEPS + 1) + STRANDS * (STRAND_SPANS + 3);
 
 const VERTEX = /* glsl */`
   attribute float aAlong;
@@ -116,11 +117,18 @@ const FRAGMENT = /* glsl */`
       float bite = nickAt < 0.0 ? 0.0 : smoothstep(0.86, 1.0, nickAt);
       light = mix(edgeColor * body, heart, body * body) * intensity * body * (0.9 + bite * 1.4);
       cover = body * 0.7;
-    } else {
+    } else if (along < 9.5) {
       // A thorn: solid to its point, with the cord's dark rim.
       float body = 1.0 - smoothstep(0.62 - pixel * 0.5, 0.62 + pixel * 0.5, side);
       light = edgeColor * intensity * body;
       cover = mix((1.0 - side) * 0.8, 1.0, body);
+    } else {
+      // Two loose filaments, lit from within. Their colour follows the
+      // load signal all the way into the red.
+      float body = max(0.0, 1.0 - side * side);
+      float fade = min(1.0, 6.0 * min(along - 10.0, 11.0 - along));
+      light = mix(edgeColor, heart, 0.28 * body) * body * intensity * fade * (0.72 + uRopePull[line]);
+      cover = body * fade * 0.48;
     }
     if (cover < 0.004) discard;
     // Premultiplied: the light adds, the cover darkens what is behind it.
@@ -170,9 +178,9 @@ export function createRopeFleetSurface() {
 const at = { x: 0, y: 0, z: 0, tx: 1, tz: 0, nx: 0, ny: 0, nz: 1 };
 let positions, alongs, vertex, eye, row;
 
-function pointOnLine(line, u) {
+function pointOnLine(line, u, first = 1) {
   const last = line.segments;
-  let i = 1;
+  let i = first;
   while (i < last && line.along[i] < u) i++;
   const a = line.along[i - 1];
   const t = Math.max(0, Math.min(1, (u - a) / Math.max(1e-6, line.along[i] - a)));
@@ -182,6 +190,7 @@ function pointOnLine(line, u) {
   at.y = line.ay + line.dy * u;
   at.tx = dx / length; at.tz = dz / length;
   faceEye(at.x, at.y, at.z, at.tx, line.dy / Math.max(1e-6, line.length), at.tz);
+  return i;
 }
 
 // Across the strip: perpendicular to its run and to the view ray, so it keeps its width in Chase.
@@ -212,6 +221,26 @@ function grain(line, u, out, half, kind) {
   station(x0, at.y, z0, half, kind);
   station(x1, at.y, z1, half, kind + 1);
   station(x1, at.y, z1, 0, kind + 1);
+}
+
+// Re-spend twelve drifting dots on two complementary sweeps, using exactly
+// the same number of strip stations. The physical cord never moves. Pull
+// winds the sweeps in, and the same motion-gated phase drives both views.
+function winding(line, halfWidth, load, travel, hand) {
+  const turns = Math.min(2.6, 1.05 + line.length / 135);
+  const radius = Math.min(line.length * 0.065, halfWidth * (3.3 - 1.76 * load));
+  let step = 1;
+  for (let i = 0; i <= FILAMENT_STEPS; i++) {
+    const u = i / FILAMENT_STEPS;
+    step = pointOnLine(line, u, step);
+    const phase = (u * turns - travel * 4) * Math.PI * 2;
+    const along = 10 + u;
+    const envelope = Math.min(1, Math.min(u, 1 - u) * 6);
+    const offset = hand * Math.sin(phase) * radius * envelope;
+    const x = at.x + at.nx * offset, y = at.y + at.ny * offset, z = at.z + at.nz * offset;
+    const width = halfWidth * (0.22 + hand * 0.09 * Math.cos(phase)) * envelope;
+    station(x, y, z, width, along);
+  }
 }
 
 /** Thorns down both sides, swept back from the catch. They keep their places as the line pays out. */
@@ -287,6 +316,10 @@ export function addRope(line, frame, index = 0) {
   station(line.x[segments], line.ay + line.dy, line.z[segments], 0, 1);
 
   // Loose stuff wanders wide of a slack rope. Load draws it in against the cord and along to the catch.
+  if (of === ROPE_OF.PILOT && !plain) {
+    winding(line, halfWidth, load, travel, -1);
+    winding(line, halfWidth, load, travel, 1);
+  }
   const wide = 5.2 - 4.4 * Math.min(1, load * 1.6);
   for (let i = 0; of === ROPE_OF.PILOT && !plain && i < GRAINS; i++) {
     const a = scatter(i, 1), b = scatter(i, 2);

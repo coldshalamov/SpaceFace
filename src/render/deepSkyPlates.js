@@ -54,14 +54,21 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 1024,
     residentBytes: 11184812,
   }),
-  // Helios's whole sky in one painting: the gas giant's sunlit limb and the star's glow upper
-  // right, true darks where the ship flies. It is the base sky, so nothing is mixed over it.
+  // The break in the orbital rail frames the sun. Retain the logical plate ID used by
+  // arrivals and berth windows. Both new paintings fit below the old 2K plate's footprint.
   'sky-helios-sunward-limb': Object.freeze({
     id: 'sky-helios-sunward-limb',
-    url: '/assets/background/deep-sky/sky-helios-sunward-limb.png',
-    width: 2048,
-    height: 1152,
-    residentBytes: 12582892,
+    url: '/assets/background/deep-sky/sky-helios-sundered-orbit.png',
+    width: 1672,
+    height: 941,
+    residentBytes: 8387888,
+  }),
+  'sky-sedna-vigil': Object.freeze({
+    id: 'sky-sedna-vigil',
+    url: '/assets/background/deep-sky/sky-sedna-vigil.png',
+    width: 1672,
+    height: 941,
+    residentBytes: 8387888,
   }),
   // §22.5 C6 sector skies — five baked backdrops from vm-drop/sector-skies (set manifest:
   // assets/background/deep-sky/sector-skies/manifest.json). These are the region's BASE sky

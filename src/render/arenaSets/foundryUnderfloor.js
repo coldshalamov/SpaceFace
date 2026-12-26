@@ -281,8 +281,16 @@ void foundryUnderfloor(vec3 eye, float soft, out vec3 body, out float open, out 
     float lane = floor((q.y + W) / (2.0 * W) * 3.0), f = fract((q.y + W) / (2.0 * W) * 3.0) * 2.0 - 1.0;
     float round = sqrt(max(0.0, 1.0 - f * f * 1.35));
     vec3 paint = lane < 0.5 ? vec3(0.105, 0.052, 0.022) : lane < 1.5 ? vec3(0.030, 0.062, 0.068) : vec3(0.078, 0.080, 0.084);
-    float clamps = foundryBar(u + vFoundryWork.y * 60.0, 64.0, 7.0, soft);
-    body = mix(paint * (0.25 + 1.5 * round * round) * (0.65 + 0.7 * grime), steel * 1.5, clamps);
+    float runs = u + vFoundryWork.y * 60.0;
+    float clamps = foundryBar(runs, 64.0, 7.0, soft);
+    float clampLip = foundryBar(runs + 2.3, 64.0, 1.8, soft);
+    // A narrow line of roof light on the rolled side, cut by each raised
+    // strap. The dark edge falls away first as the tray recedes.
+    float shine = 1.0 - smoothstep(0.03, 0.36, abs(f + 0.28));
+    float resolve = 1.0 - smoothstep(0.6, 3.5, soft);
+    vec3 cylinder = paint * (0.22 + 1.20 * round * round) + vec3(0.055, 0.094, 0.116) * shine * resolve;
+    body = mix(cylinder * (0.65 + 0.7 * grime), steel * (0.83 + 1.9 * clampLip * resolve), clamps);
+    body *= 1.0 - 0.52 * resolve * foundryBar(runs - 4.7, 64.0, 2.4, soft);
     open = mix(0.12 + 0.88 * round, 1.0, clamps);
     if (wall < 5.0) { body = steel * 0.5; open = 0.4; }
     return;
@@ -375,7 +383,10 @@ void foundryUnderfloor(vec3 eye, float soft, out vec3 body, out float open, out 
   depth *= mix(0.35, 1.0, smoothstep(2.0, 13.0, rim));
   // A bar's near face is unlit; its top takes the hall's light.
   float side = max(under - bars, 0.0);
-  body = mix(mix(deep, vec3(0.012), side), steel * 1.25, bars);
+  float barEdge = foundryBar(u + L + 1.25, pitch, 1.55, soft);
+  float grain = (1.0 - smoothstep(0.5, 3.4, soft)) * barEdge;
+  vec3 rail = steel * (0.92 + 1.6 * grain) + depth * (0.35 * grain);
+  body = mix(mix(deep, vec3(0.012), side), rail, bars);
   open = mix(reach, 1.0, bars);
   fire = depth * (1.0 - bars) * (1.0 - 0.8 * side) * smoothstep(0.0, 6.0, edge - curb + 1.0);
 }

@@ -1,4 +1,5 @@
 import { ShaderChunk } from 'three';
+import { LOOK_HEADLIGHT } from '../data/lookMoods.js';
 
 // Keep Three's struct types, helpers, probes and shadow path. Move only the
 // four numeric declarations, after the struct definitions. The regular
@@ -69,6 +70,22 @@ export const DIRECT_LIGHT_CALL = 'RE_Direct( directLight, geometryPosition, geom
 
 const source = ShaderChunk.lights_fragment_begin;
 
+// One real, shadowed spot, two offset reflectors. Project a pair of overlapping
+// oval beams onto the receiving surface in view space. The two hot spots open
+// up with distance. No geometry between the lamp and a surface in vacuum.
+// The permanently mounted pilot lamp sorts first among the flight spots.
+export const BOW_REFLECTORS = /* glsl */`
+  vec3 sfLensRay = spotLights[0].position - geometryPosition;
+  vec3 sfLensAxis = spotLights[0].direction;
+  float sfLensDepth = dot(sfLensRay, sfLensAxis);
+  vec3 sfLensAcross = cross(viewMatrix[1].xyz, sfLensAxis);
+  vec2 sfLensUv = vec2(abs(dot(sfLensRay, sfLensAcross)),
+    dot(sfLensRay, cross(sfLensAxis, sfLensAcross))) / max(1.0, sfLensDepth);
+  sfLensUv = (sfLensUv - vec2(0.155, 0.0)) * vec2(4.45, 3.35);
+  float sfLensR2 = dot(sfLensUv, sfLensUv);
+  float sfLens = 1.0 - smoothstep(0.08, 1.0, sfLensR2);
+`;
+
 function lightSlot(light) {
   const assign = `${light} = ${light}s[ i ];`;
   const start = source.indexOf(assign);
@@ -77,8 +94,16 @@ function lightSlot(light) {
     throw new Error(`[render] local light ${light} shader contract changed`);
   }
   const stock = source.slice(start, shade + DIRECT_LIGHT_CALL.length);
+  const reflectors = light === 'spotLight' ? /* glsl */`
+    #if ( UNROLLED_LOOP_INDEX == 0 ) && ( NUM_SPOT_LIGHT_SHADOWS > 0 )
+      if (spotLight.distance == ${LOOK_HEADLIGHT.range.toFixed(1)}) {
+        ${BOW_REFLECTORS}
+        directLight.color *= 0.36 + 0.91 * sfLens;
+      }
+    #endif
+  ` : '';
   const evaluate = source.slice(start + assign.length, shade)
-    + `if ( directLight.visible ) { ${DIRECT_LIGHT_CALL} }`;
+    + `if ( directLight.visible ) { ${reflectors}${DIRECT_LIGHT_CALL} }`;
   const authored = `${assign}\n\t\tif ( ${light}.color != vec3(0.0) ) {${evaluate}\n\t\t}`;
   // Three sorts shadows first, then mapped spots. Keep those texture lookups
   // outside any new per-fragment branch so their derivatives stay defined.

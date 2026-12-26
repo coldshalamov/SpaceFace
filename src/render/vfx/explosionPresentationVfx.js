@@ -59,7 +59,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
     _emitWarheadBurst(x, z, nx, nz, torpedo, priority) {
       if (!this._explosions || getLoadSession(this.state?.render)?.holds.vfxFrozen === true
           || this._tableVfxCulled(x, z)) return;
-      const radius = torpedo ? 28 : 13;
+      const radius = torpedo ? 41 : 13;
       const recoil = torpedo ? 9 : 13;
       this._explosions.start({
         x, z, radius, classId: torpedo ? 'ordinary' : 'small',
@@ -85,7 +85,7 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       const heavy = haul || beat.massClass === 'heavy';
       // An open circumference can travel farther than its solid core.
       const cap = flashScreenCapSize(this.state?.camera?.liveZoom);
-      const reach = Math.min(cap * 1.55, release ? 59 : heavy ? 78 : 53) * profile.flashSizeScale;
+      const reach = Math.min(cap * 1.9, release ? 84 : heavy ? 103 : 65) * profile.flashSizeScale;
       const normal = point(beat.impactNormal);
       const angle = normal ? Math.atan2(normal.z, normal.x) : 0;
       const life = release ? 0.32 : heavy ? 0.34 : 0.26;
@@ -111,13 +111,13 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       } else if (release) {
         this._spawnSprite(SPR_FLASH, pos.x, 2.2, pos.z, 0.18,
           reach * 0.32, reach * 0.53, 0.94, 0, '#90f5ff', 0, 0, 1, angle, 1);
-        this._eventLight(pos, 'tether', { color: tint, ttl: life, distance: reach * 2, priority: 1 });
+        this._eventLight(pos, 'tether', { severity: 'release', color: tint, ttl: life, distance: reach * 2, priority: 1 });
       }
       // A contact normal is unsigned here. Split the spray along the seam
       // and let a handful of hotter splinters overtake the travelling lip.
       this._c0.set(release ? '#72faff' : '#ffb250').multiplyScalar(4.8);
       this._c1.set(release ? '#1460ff' : '#ff4610');
-      const pairs = Math.max(3, Math.round((release ? 8 : heavy ? 15 : 10) * (this._burst || 1)));
+      const pairs = Math.max(3, Math.round((release ? 12 : heavy ? 18 : 10) * (this._burst || 1)));
       for (let i = 0; i < pairs * 2; i++) {
         const seed = explosionPattern01(serial, 'pressure', i, 2);
         const strand = explosionPattern01(serial, 'pressure', i, 3);
@@ -193,7 +193,8 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
       const settings = this.state?.settings;
       const profile = resolveVfxAccessibilityProfile(settings);
       const cap = flashScreenCapSize(this.state?.camera?.liveZoom);
-      const span = Math.min(cap / 1.35, 38, Math.max(3, extent * power * 1.42));
+      const warhead = entry.sourceType === 'warhead';
+      const span = Math.min(cap / 1.35, warhead ? 57 : 38, Math.max(3, extent * power * 1.42));
       const x = entry.x + vx * age, z = entry.z + vz * age;
       const remaining = fraction => duration * fraction - age;
       const fade = fraction => Math.min(1, Math.max(0, duration * fraction - entry.age)
@@ -207,7 +208,6 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
 
       if (phase === 'ignition') {
         if (entry.age >= duration * 0.36) return;
-        const warhead = entry.sourceType === 'warhead';
         const flashLife = warhead ? 0.17 : 0.1;
         if (!entry.killFlash && entry.age < flashLife) {
           this._spawnSprite(SPR_FLASH, x, warhead ? 2.8 : 0.6, z, flashLife - age,
@@ -223,13 +223,20 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
         if (warhead && profile.id === 'full') {
           // The casing breaks back towards the open side of the impact.
           // Thin jets leave the fireball first, then the slower chunks roll out.
-          const count = Math.round((compact ? 4 : 10) * (this._burst || 1));
+          const count = Math.round((compact ? 4 : 15) * (this._burst || 1));
+          if (!compact && this._explosions?.activeCount <= 4 && !motionReducedFromSettings(settings)
+              && arcadeEffectsLevel(settings) === 'full') {
+            // The first reflected edge catches a little of the charge. Keep
+            // this short and broken, below the brightness of a heavy throw.
+            this._spawnSprite(SPR_PRESSURE, x, 0.65, z, 0.27, lit * 0.37, lit * 2.76,
+              0.56, 0, '#ff7322', vx, vz, 1, angle, entry.priority);
+          }
           this._c0.set('#ffdf90').multiplyScalar(4.5);
           this._c1.set('#ff5313');
           for (let i = 0; i < count; i++) {
             const seed = explosionPattern01(serial, phase, i, 1);
             const a = angle + ((i + seed) / count - 0.5) * 3.05;
-            const speed = lit * (3.2 + explosionPattern01(serial, phase, i, 2) * 4.5);
+            const speed = lit * (3.4 + explosionPattern01(serial, phase, i, 2) * 6.3);
             const dx = Math.cos(a), dz = Math.sin(a);
             this._spawnParticle(x + dx, z + dz, dx * speed, dz * speed,
               0.22 + seed * 0.19, 1.15 + seed * 1.25, 0.2, this._c0, this._c1,

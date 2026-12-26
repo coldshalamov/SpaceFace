@@ -139,8 +139,9 @@ export class NocturneHeadlightSources {
         source.target.copy(this._forward).multiplyScalar(look.aimDistance).add(source.position);
       } else {
         const nose = row.halfLength > 1 ? row.halfLength * 0.85 : (e.radius > 0 ? e.radius : 8) * look.noseFactor;
-        source.position.set(this._local.x + fx * nose, look.height, this._local.z + fz * nose);
-        source.target.set(source.position.x + fx * look.aimDistance, look.aimHeight,
+        const y = root?.parent ? root.position.y : (Number.isFinite(e.pos.y) ? e.pos.y : 0);
+        source.position.set(this._local.x + fx * nose, y + look.height, this._local.z + fz * nose);
+        source.target.set(source.position.x + fx * look.aimDistance, y + look.aimHeight,
           source.position.z + fz * look.aimDistance);
       }
     }

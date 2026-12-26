@@ -7,6 +7,8 @@ import { Scene } from 'three';
 import { arenaLookProfile, LOOK_SURFACE_UNIFORMS } from '../src/render/look.js';
 import { resolveLookMood, resolveLookMoodId } from '../src/data/lookMoods.js';
 import { createCryoSet } from '../src/render/arenaSets/cryoSet.js';
+import { ICE_CEILING_Y, seatedCryoProps } from '../src/render/arenaSets/cryoIce.js';
+import { CRYO_SPACE_LEVEL } from '../src/data/cryoLevel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
@@ -18,6 +20,28 @@ import {
 } from '../src/data/sectorVisualProfiles.js';
 import { DEEP_SKY_PLATES } from '../src/render/deepSkyPlates.js';
 import { resolveDeepFieldStructureRecipe } from '../src/render/deepFieldStructureRecipes.js';
+
+test('the bergs rise through the ice at varied heights without shifting their physical footprints', () => {
+  const { setpieces } = CRYO_SPACE_LEVEL();
+  const dressed = seatedCryoProps(setpieces);
+  const peaks = new Set();
+  for (const [i, original] of setpieces.entries()) {
+    const prop = dressed[i].prop;
+    if (original.toys[0]?.spaceStructure !== 'rim') {
+      assert.equal(dressed[i], original);
+      continue;
+    }
+    for (const key of ['x', 'z', 'fit', 'yaw']) assert.equal(prop[key], original.prop[key]);
+    assert.equal(original.prop.y, 0);
+    assert.ok(prop.y < 0);
+    if (prop.file === 'place_rock_ice_monolith') {
+      assert.ok(prop.y < ICE_CEILING_Y);
+      assert.ok(prop.y + prop.height > 0);
+      peaks.add(Math.round(prop.y + prop.height));
+    }
+  }
+  assert.ok(peaks.size >= 8);
+});
 import { STELLAR_FORMATIONS, stellarFormationIndex } from '../src/render/deepFieldStars.js';
 import { withSectorLandmark } from '../src/render/sectorLandmarkBackground.js';
 

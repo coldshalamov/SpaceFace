@@ -482,6 +482,7 @@ export function buildFoundryStencilGeometry(rows) {
 
 /** The distant works past the far wall: an upright greyscale cutout (base on its bottom row, 8:1), tinted by the round. */
 export const FOUNDRY_FAR_WORKS_TEXTURE_PATH = 'assets/background/foundry-far-works-x3.png';
+export const FOUNDRY_CLERESTORY = 'assets/background/foundry-clerestory.webp';
 const FAR_WORKS_ASPECT = 8;
 /**
  * fh2-x-foundry-art-2: the far works is a band the flight camera actually meets. It stands on the top (south) wall's cap,
@@ -590,6 +591,35 @@ export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTex
   const far = layer('Foundry far works', null, capY, seatZ, FAR_WORKS_TALL, -21, FAR_WORKS_SINK);
   far.scale.x = wallSpan;
   far.visible = false;
+  // Looking out from the cockpit, the hall used to end at the tops of the
+  // crates. Seat the upper mill beyond the walls, fixed in hall space. It
+  // turns with the room and recedes as you fly, even in a continuous camera
+  // switch. It can never lie between the overhead camera and the deck.
+  const radius = Math.hypot(halfX, halfZ) + 3500;
+  const millRepeats = 6;
+  const heightWu = Math.PI * 2 * radius / (millRepeats * 3);
+  const shell = own(new THREE.CylinderGeometry(radius, radius, heightWu, 72, 1, true));
+  // Reverse the winding rather than asking the renderer for another program.
+  shell.scale(-1, 1, 1);
+  const mill = new THREE.Mesh(shell, own(new THREE.MeshBasicMaterial({
+    color: 0xffffff, fog: false, depthWrite: false, toneMapped: false,
+  })));
+  mill.name = 'Foundry upper mill';
+  mill.position.y = heightWu * 0.40;
+  mill.visible = false;
+  mill.renderOrder = 10;
+  root.add(mill);
+  const millReady = loadTexture ? Promise.resolve().then(() => loadTexture(FOUNDRY_CLERESTORY)).then(map => {
+    if (!map?.isTexture) return;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.MirroredRepeatWrapping;
+    map.repeat.set(millRepeats, 1);
+    map.offset.x = 0.31;
+    map.generateMipmaps = true;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    mill.material.map = own(map);
+    mill.material.needsUpdate = true;
+  }, () => {}) : Promise.resolve();
   const worksReady = loadTexture ? Promise.resolve().then(() => loadTexture(FOUNDRY_FAR_WORKS_TEXTURE_PATH)).then(map => {
     if (map?.isTexture !== true) return;
     // Mirrored along the wall (every seam meets its own mirror), clamped top and bottom, full mip chain, trilinear.
@@ -615,12 +645,13 @@ export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTex
     new THREE.Vector3(wallSpan / 2, capY + STACK_GLOW_TALL + 10, seatZ + STACK_GLOW_TALL + 10));
   return {
     rim,
-    ready: worksReady,
+    ready: Promise.all([worksReady, millReady]),
     cull(frustum, worldBounds, camera) {
       // Sprites turn to face the lens. Painted for the overhead view, which never turns; in the chase view a strip
       // wider than the hall swings round and cuts straight across it, so there they stay off.
       const view = camera.matrixWorldInverse.elements;
       const overhead = Math.abs(view[0]) > 0.995 && view[5] < 0.8;
+      mill.visible = !!mill.material.map && view[5] > 0.72;
       near.visible = overhead && frustum.intersectsBox(worldBounds.copy(outside).applyMatrix4(root.matrixWorld));
       sky.visible = overhead && frustum.intersectsBox(worldBounds.copy(cap).applyMatrix4(root.matrixWorld));
       far.visible = sky.visible && far.material.map !== null;

@@ -236,7 +236,7 @@ test('all four perimeter gates have inward 300 WU runways with an entirely clear
   }
 });
 
-test('Cryo keeps both ice draws below flight and reuses one fading map for a throw and a shatter', t => {
+test('Cryo keeps the convoy and hard ice below flight, with only transparent rim mist above, and reuses its fading map', t => {
   const stage = createCryoSet(new THREE.Scene());
   t.after(() => stage.dispose());
   Object.assign(stage.center, ANCHORS[1]);
@@ -245,7 +245,23 @@ test('Cryo keeps both ice draws below flight and reuses one fading map for a thr
   assert.ok(ICE_CEILING_Y <= -70);
   for (const mesh of meshes) {
     assert.ok(mesh.isMesh && !Array.isArray(mesh.material));
-    assert.ok(new THREE.Box3().setFromObject(mesh).max.y <= ICE_CEILING_Y + 1e-6);
+    if (mesh.name !== 'cryo-ice') {
+      assert.ok(new THREE.Box3().setFromObject(mesh).max.y <= ICE_CEILING_Y + 1e-6);
+      continue;
+    }
+    assert.equal(mesh.material.transparent, true);
+    assert.equal(mesh.material.depthWrite, false);
+    const { position, uv } = mesh.geometry.attributes;
+    let deck = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (uv.getX(i) > 0.5) {
+        assert.ok(Math.hypot(position.getX(i), position.getZ(i)) > 1000, 'mist stays out at the rim');
+      } else {
+        assert.ok(position.getY(i) + mesh.position.y <= ICE_CEILING_Y + 1e-6);
+        deck++;
+      }
+    }
+    assert.equal(deck, 4);
   }
   const frost = stage.root.getObjectByName('cryo-ice').material.uniforms.uFrost;
   const { data, width, height } = frost.value.image;

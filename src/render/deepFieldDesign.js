@@ -73,10 +73,33 @@ export const DEEP_FIELD_VERTEX = /* glsl */`
 // Both sky projections use the same residency blend. Once the sector plate
 // covers the background, none of the procedural layers can contribute.
 export const SKY_BASE_GLSL = /* glsl */`
-  vec3 composeSkyBase(vec2 screenUv) {
+  uniform float uOrbitView;
+  vec3 composeSkyBase(vec2 screenUv, vec3 ray) {
     if (uSkyBaseStrength <= 0.0) return sampleProceduralSky();
     vec2 baseUv = (screenUv - 0.5) * uSkyBaseScale + 0.5 + uSkyBaseOffset;
-    vec3 base = texture2D(uSkyBase, baseUv).rgb;
+    vec3 base;
+    if (uOrbitView != 0.0) {
+      // One landmark along the approach to each sector. The sign selects
+      // the local bearing (+Z in Helios, +X in Sedna). Rotation and travel
+      // expose the surrounding dust. Never a second sun or a clamped edge.
+      bool vigil = uOrbitView < 0.0;
+      vec3 sky = normalize(vigil ? vec3(-ray.z, ray.y, ray.x) : ray);
+      float facing = dot(sky.yz, vec2(-0.36, 0.933));
+      vec2 tangent = vec2(-sky.x, dot(sky.yz, vec2(0.933, 0.36)));
+      vec2 plate = tangent * vec2(0.388, 0.69) / max(0.00001, facing) + 0.5 + uSkyBaseOffset;
+      vec2 skirt = smoothstep(vec2(0.405), vec2(0.50), abs(plate - 0.5));
+      float show = step(0.00001, facing) * (1.0 - max(skirt.x, skirt.y));
+      // Project a section of the same painting below the skyline onto the
+      // opposite hemisphere. No companion texture or additional sky pass.
+      vec2 dust = vec2(0.33 * sky.x + 0.13 * sky.y, 0.14 * sky.y - 0.052 * sky.z);
+      dust = vigil ? vec2(0.36, 0.38) + dust * vec2(0.94, 0.83) : vec2(0.62, 0.39) + dust;
+      vec3 night = vec3(0.0008, 0.0018, 0.0045);
+      if (show < 1.0) night += texture2D(uSkyBase, dust).rgb * (vigil ? 0.95 : 1.48);
+      base = show > 0.0 ? mix(night, texture2D(uSkyBase, plate).rgb, show) : night;
+      // Only the camera transition needs two samples. The overhead
+      // composition stays legible at every zoom, including tall displays.
+      if (abs(uOrbitView) < 1.0) base = mix(texture2D(uSkyBase, baseUv).rgb, base, abs(uOrbitView));
+    } else base = texture2D(uSkyBase, baseUv).rgb;
     if (uSkyBaseStrength >= 1.0) return base;
     return mix(sampleProceduralSky(), base, uSkyBaseStrength);
   }
@@ -133,7 +156,7 @@ export const DEEP_FIELD_FRAGMENT = /* glsl */`
   }
   ${SKY_BASE_GLSL}
   void main() {
-    vec3 color = composeSkyBase(vSkyUv);
+    vec3 color = composeSkyBase(vSkyUv, vSkyRay);
     if (uPaintedSkyStrength > 0.0) {
       vec2 skyUv = (vSkyUv - 0.5) * uPaintedSkyScale + 0.5 + uPaintedSkyOffset;
       color = mix(color, texture2D(uPaintedSky, skyUv).rgb, uPaintedSkyStrength);

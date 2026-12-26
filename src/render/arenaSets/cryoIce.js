@@ -2,11 +2,31 @@
 // floating origin. The surface and the convoy each cost one draw.
 import * as THREE from 'three';
 import { CRYO_HALF_X, CRYO_HALF_Z } from '../../data/cryoLevel.js';
+import { RIB_FACES, RIB_TENTHS } from './convoyRib.generated.js';
 
 export const ICE_CEILING_Y = -70;
 const TAU = 2 * Math.PI;
 const FADE_PER_S = 20; // a fresh score takes about 13 s to go: longer than the throw that made it
 const FADE_BANDS = 8;
+
+// These two kits are fitted from their feet. Seat the bergs in the shelf
+// and put the wrecks' centre sections astride the flight plane. Keep every
+// authored contact footprint, yaw and navigable gap in XZ.
+export function seatedCryoProps(setpieces) {
+  return setpieces.map(piece => {
+    if (piece.toys?.[0]?.spaceStructure !== 'rim') return piece;
+    const p = piece.prop;
+    const a = Math.sin(p.x * 0.038 + p.z * 0.029);
+    const b = Math.cos(p.x * 0.007 - p.z * 0.022);
+    if (p.file === 'place_rock_ice_monolith') {
+      const y = ICE_CEILING_Y - 52 + 44 * b;
+      const height = p.fit * (1.02 + 0.27 * a);
+      return { ...piece, prop: { ...p, y, height } };
+    }
+    if (p.file === 'place_dead_hulk') return { ...piece, prop: { ...p, y: -28 + 10 * a } };
+    return piece;
+  });
+}
 
 function sequence(seed) {
   return () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
@@ -72,54 +92,138 @@ function pressureMap() {
   return map;
 }
 
-// Broken pressure vessel with an exposed set of toothed collars. Bake the same
-// unit box through each plate's transform directly into the final indexed mesh.
-function convoyGeometry() {
+// The pressure shell has peeled off the frame. Its pierced bulkheads curl
+// outwards around a cold, once occupied passage. Build once, in one mesh.
+// Shallow scattering above the buried lamps and the growth in the torn keel.
+// Only a few dozen texels around each source are touched, once at room build.
+// Two bytes per texel. The light stays on the ice as the camera looks past it.
+const POOL_WIDTH = 384, POOL_HEIGHT = 256, POOL_SPACING = 12;
+function convoyPools() {
+  const data = new Uint8Array(POOL_WIDTH * POOL_HEIGHT * 2);
+  const map = new THREE.DataTexture(data, POOL_WIDTH, POOL_HEIGHT, THREE.RGFormat);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  function add(p, size, lane) {
+    const cx = p.x / POOL_SPACING + (POOL_WIDTH - 1) / 2;
+    const cz = p.z / POOL_SPACING + (POOL_HEIGHT - 1) / 2;
+    const r = size / POOL_SPACING, fall = 1 / (r * r);
+    const strength = 255 * Math.exp((p.y - ICE_CEILING_Y + 55) * 0.006);
+    for (let z = Math.max(0, Math.ceil(cz - r)); z <= Math.min(cz + r, POOL_HEIGHT - 1); z++) {
+      for (let x = Math.max(0, Math.ceil(cx - r)); x <= Math.min(cx + r, POOL_WIDTH - 1); x++) {
+        const t = Math.max(0, 1 - ((x - cx) ** 2 + (z - cz) ** 2) * fall);
+        const i = 2 * (z * POOL_WIDTH + x) + lane;
+        data[i] = Math.min(255, data[i] + Math.round(strength * t * t * t));
+      }
+    }
+  }
+  return { map, add };
+}
+
+function convoyGeometry(pools) {
   const rand = sequence(421), box = new THREE.BoxGeometry();
-  const positions = [], normals = [], colors = [], indices = [];
+  const positions = [], colors = [], indices = [];
   const p = new THREE.Vector3(), dimensions = new THREE.Vector3(), m = new THREE.Matrix4(), ship = new THREE.Matrix4();
   const rot = new THREE.Quaternion(), angles = new THREE.Euler();
-  function plate(x, y, z, w, h, d, albedo, roll = 0, pitch = 0) {
+  // Colour lanes: steel value, deadlight emission (- for the alien growth),
+  // light reaching a surface from the ruptured ship's passage.
+  function plate(x, y, z, w, h, d, albedo, roll = 0, pitch = 0, lamp = 0, spill = 0) {
     rot.setFromEuler(angles.set(roll, 0, pitch));
     m.compose(p.set(x, y, z), rot, dimensions.set(w, h, d)).premultiply(ship);
     const base = positions.length / 3;
     for (let i = 0; i < box.attributes.position.count; i++) {
       p.fromBufferAttribute(box.attributes.position, i).applyMatrix4(m);
       positions.push(p.x, p.y, p.z);
-      p.fromBufferAttribute(box.attributes.normal, i).transformDirection(m);
-      normals.push(p.x, p.y, p.z);
-      colors.push(albedo, albedo, albedo);
+      colors.push(albedo, lamp, spill);
     }
     for (let i = 0; i < box.index.count; i++) indices.push(base + box.index.getX(i));
   }
+  function rib(u, side, length, tilt, tear, gauge, spill) {
+    const base = positions.length / 3;
+    const value = 0.48 + 0.35 * rand();
+    const a = Math.cos(tilt), b = Math.sin(tilt);
+    for (let i = 0; i < RIB_TENTHS.length; i += 3) {
+      const y = RIB_TENTHS[i + 1] * 0.1;
+      const reach = Math.max(0, y / 38);
+      const z = -RIB_TENTHS[i + 2] * 0.1 + tear * reach * reach;
+      // Rotate the opposite half through half a turn so both faces wind
+      // the same way. Twist the cut ends, leave the keel seated.
+      const x = u + side * RIB_TENTHS[i] * 0.1 * gauge + b * (y + 34);
+      p.set(x, (y + 34) * a * length - 34, side * z).applyMatrix4(ship);
+      positions.push(p.x, p.y, p.z);
+      colors.push(value + 0.24 * reach, 0, spill * (0.65 + 0.35 * reach));
+    }
+    for (const index of RIB_FACES) indices.push(base + index);
+  }
+  // Irregular, swept glass needles. The neck darkens where it meets the
+  // hull, the living centre glows and a last fine point catches the light.
+  function bloom(x, z, height, width, side) {
+    const base = positions.length / 3;
+    const dx = (rand() - 0.45) * height, dz = side * (rand() - 0.28) * height;
+    function vertex(t, a, b, glow) {
+      p.set(x + dx * t + a * width, -26 + t * height, z + dz * t + b * width).applyMatrix4(ship);
+      positions.push(p.x, p.y, p.z);
+      colors.push(0.3, -width * glow, -t);
+    }
+    vertex(0, 0, 0, 0);
+    vertex(0.62, 1, 0, 0.18);
+    vertex(0.73, 0, 1, 0.28);
+    vertex(0.61, -1, 0, 0.12);
+    vertex(0.66, 0, -1, 0.44);
+    vertex(1, 0, 0, 0.95);
+    for (let i = 0; i < 4; ++i) {
+      const a = base + i + 1, b = base + (i + 1) % 4 + 1;
+      indices.push(base, a, b, base + 5, b, a);
+    }
+  }
   function freighter(x, y, z, yaw, size, engine = false) {
     ship.makeRotationY(yaw).scale(p.setScalar(size)).setPosition(x, y, z);
-    plate(15, -29, 0, 318, 9, 24, 0.34);
+    plate(15, -32, 0, 318, 9, 31, 0.26);
     for (const side of [-1, 1]) {
-      plate(28, 3, side * 38, 237, 10, 7, 0.24);
-      plate(30, 9, side * 39, 240, 1, 3, 0.9);
+      plate(28, -5, side * 39, 237, 8, 6, 0.24);
+      plate(30, 0, side * 39, 240, 1, 3, 0.9);
+      plate(14, -26, side * 12, 286, 2, 2, 0.7);
       for (let i = 0; i < 11; i++) {
         if (rand() < 0.24) continue;
-        plate(-77 + i * 22, 8, side * 45, 21, 4, 12, 0.26 + rand() * 0.36, side * 0.18);
-        plate(-85 + i * 22, 11, side * 43, 1.8, 1.3, 2, 1);
+        plate(-77 + i * 22, -1, side * 45, 21, 4, 12, 0.26 + rand() * 0.36, side * 0.18);
+        plate(-85 + i * 22, 2, side * 43, 1.8, 1.3, 2, 1);
       }
     }
     for (let bay = 0; bay < 12; bay++) {
       const heavy = bay === 7 || bay === 10 || bay === 11;
-      const radius = heavy ? 40 : bay < 2 ? 30 : 36;
       const u = bay * 24 - 98;
-      for (let k = 0; k < 24; k++) {
-        const angle = k * TAU / 24, c = Math.cos(angle), s = Math.sin(angle);
-        if (!heavy && c > 0.48 && (bay < 4 || bay === 8)) continue;
-        plate(u, radius*c, radius*s, heavy ? 8 : 2.6, heavy ? 4 : 2, radius * 0.27, 0.42 + rand() * 0.44, angle);
-        if (heavy) {
-          plate(u + 4, radius*c, radius*s, 0.9, 5, 11, 1.9, angle);
-          if (k % 2 === 0) plate(u, 36*c, 36*s, 7, 6, 5, 0.72, angle);
+      const breach = Math.max(0, 1 - Math.abs(bay - 4.5) / 3.5);
+      const light = Math.max(0, 1 - Math.min(Math.abs(bay - 1), Math.abs(bay - 8)) * 0.45);
+      const algae = breach * breach;
+      for (const side of [-1, 1]) {
+        if (side === -1 && bay === 5) continue;
+        rib(u, side, 1 - breach * rand() * 0.37, (rand() - 0.45) * (0.13 + breach * 0.5),
+          breach * (16 + rand() * 26), heavy ? 2.5 : 1.2, light - algae);
+        if (bay === 11) continue;
+        plate(u + 12, -20, side * 28, 22.8, 2, 22, 0.28 + rand() * 0.22, side * 0.69, 0, 0, light - algae);
+        // A few shreds of the top plating still attached to the ribs.
+        if (bay > 8 || (breach < 0.6 && rand() > 0.46)) {
+          plate(u + 12, 19, side * 31, 21, 1.3, 26, 0.38, side * 0.95, 0, 0, light);
+          plate(u + 11, 29, side * 23, 20, 1.8, 3, 1.12, side * 0.42);
         }
-        if (bay < 11 && (c < 0.28 || bay >= 9) && rand() > 0.19) {
-          plate(u + 12, c*(radius-2), s*(radius-2), 22.8, 1, radius*0.25, 0.12 + rand()*0.34, angle);
+        if (light === 1) {
+          // One side of the after passage has torn away completely.
+          if (bay === 8 && side === 1) continue;
+          plate(u + 3, 23, side * 35, 2, 2, 15, 0.8, side * 0.38, 0, 1.4);
+          pools.add(p.set(u + 3, 23, side * 35).applyMatrix4(ship), 63 * size, 0);
+        }
+        if (algae > 0.1) {
+          // Branches grow from the broken keel. Dimmer small tips trail
+          // the larger nodes in the same slow pulse as the reflected light.
+          for (let n = 0; n < 7; n++) {
+            const h = 6 + (14 + 58 * rand()) * algae;
+            const tip = 0.75 + 2.2 * rand();
+            const x = u + rand() * 20, z = side * (5 + 14 * rand());
+            bloom(x, z, h, tip, side);
+          }
+          pools.add(p.set(u + 10, -16 + algae * 42, side * 14).applyMatrix4(ship), 65 * size * algae, 1);
         }
       }
+      if (bay < 11) plate(u + 12, -26, 0, 22.8, 1, 18, 0.22, 0, 0, 0, light - algae);
     }
     plate(-118, 0, 0, 52, 28, 48, 0.2);
     plate(-125, 19, 0, 18, 14, 60, 0.43);
@@ -132,7 +236,7 @@ function convoyGeometry() {
         if (side < 0 && rand() < 0.46) continue;
         const u = -169 - i * 37, v = i * 1.8, w = side * (10 + rand()*4);
         plate(u, v, w, 32, 12, 15, 0.28 + rand()*0.2);
-        for (let k = -3; k <= 3; k++) plate(u + k*5, v, w, 1, 13, 16, k%3 ? 0.18 : 0.72);
+        for (let k = -1; k <= 1; k++) plate(u + k*14, v, w, 1.5, 13, 16, k ? 0.72 : 0.18);
       }
     }
     if (engine) plate(-264, 7, 11, 2.0, 2.5, 2.5, -1);
@@ -146,9 +250,9 @@ function convoyGeometry() {
   box.dispose();
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   g.setIndex(indices);
+  g.computeVertexNormals();
   return g;
 }
 
@@ -253,10 +357,10 @@ function convoyMaterial(map) {
     // The shared flight effect strips Three's vertexColors define. Declare
     // the mesh attribute here so the standalone and combined programs agree.
     name: 'SF_Cryo_Convoy', fog: false, toneMapped: false,
-    uniforms: { uPressure: { value: map }, uFloorY: { value: ICE_CEILING_Y } },
+    uniforms: { uPressure: { value: map }, uFloorY: { value: ICE_CEILING_Y }, uVigil: { value: 0 } },
     vertexShader: /* glsl */`
       attribute vec3 color;
-      uniform float uFloorY;
+      uniform float uFloorY, uVigil;
       varying vec3 vRoom;
       varying vec3 vSteel;
       void main() {
@@ -264,7 +368,13 @@ function convoyMaterial(map) {
         vec3 key = normalize(vec3(0.70, 0.42, 0.58));
         float lit = max(0.0, dot(normal, key));
         float depth = exp((position.y - uFloorY + 20.0) * 0.008);
-        vSteel = vec3(0.28, 0.63, 0.46) * color.r * depth * (0.015 + lit * lit * 2.6);
+        float pulse = 0.78 + 0.22 * sin(uVigil * 1.55 + position.x * 0.052 + position.z * 0.018);
+        vec3 cold = vec3(0.49, 0.94, 1.0);
+        vec3 spores = mix(vec3(0.052, 0.6, 1.0), vec3(0.43, 0.14, 1.0), 0.5 + 0.5 * sin(position.x * 0.15)) * pulse;
+        vec3 spill = cold * max(color.b, 0.0) + spores * max(-color.b, 0.0);
+        vSteel = color.r * depth * (vec3(0.21, 0.50, 0.61) * (0.13 + lit * lit * 2.05)
+          + spill * (0.34 + max(0.0, normal.y) * 1.25));
+        vSteel += depth * (cold * max(color.g, 0.0) * 6.1 + spores * max(-color.g, 0.0) * 3.7);
         if (color.r < 0.0) vSteel = vec3(5.2, 0.92, 0.05);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
@@ -275,18 +385,49 @@ function convoyMaterial(map) {
       void main() {
         vec2 p = vRoom.xz + vec2(0.71, -0.8) * vRoom.y;
         float grain = texture2D(uPressure, p / 420.0).a;
-        gl_FragColor = vec4(vSteel * (0.17 + grain * 1.84), 1.0);
+        gl_FragColor = vec4(vSteel * (0.52 + grain * 1.12), 1.0);
         #include <colorspace_fragment>
       }`,
   });
 }
 
-function iceMaterial(pressure, frost, level) {
+// A haze bank in front of the far rim, in the same draw as the ice. The
+// windward edge recedes as we fly into it. No screen pass or depth copy.
+function shelfGeometry() {
+  const verts = [-3000, 0, -2500, -3000, 0, 2500, 3000, 0, -2500, 3000, 0, 2500];
+  const uv = [0, 0, 0, 0, 0, 0, 0, 0];
+  const indices = [0, 1, 2, 1, 3, 2];
+  const count = 96;
+  for (let layer = 0; layer < 2; layer++) {
+    const radius = layer ? 0.69 : 0.86;
+    const offset = verts.length / 3;
+    for (let i = 0; i <= count; i++) {
+      const a = TAU * i / count;
+      const x = Math.cos(a) * CRYO_HALF_X * radius;
+      const z = Math.sin(a) * CRYO_HALF_Z * radius;
+      const drift = 95 * Math.cos(5 * a + layer) + 48 * Math.sin(13 * a - 1);
+      const h = layer ? 260 : 442;
+      verts.push(x, -h + drift * 0.44, z, x, h + drift, z);
+      uv.push(layer + 1, -1, layer + 1, 1);
+      if (i) {
+        const j = offset + i * 2;
+        indices.push(j - 2, j, j - 1, j - 1, j, j + 1);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+function iceMaterial(pressure, frost, pools, level) {
   const island = site => new THREE.Vector3(site?.x, site?.z, site?.warmRadius);
   return new THREE.ShaderMaterial({
     name: 'SF_Cryo_Ice', fog: false, toneMapped: false, transparent: true, depthWrite: false,
     uniforms: {
-      uPressure: { value: pressure }, uFrost: { value: frost },
+      uPressure: { value: pressure }, uFrost: { value: frost }, uPools: { value: pools },
       uFloorY: { value: ICE_CEILING_Y }, uFrostGain: { value: 1 }, uDepth: { value: 1 },
       uLiner: { value: island(level?.islands.liner) },
       uReactor: { value: island(level?.islands.reactor) },
@@ -295,19 +436,37 @@ function iceMaterial(pressure, frost, level) {
     vertexShader: /* glsl */`
       varying vec2 vShelf;
       varying vec3 vRay;
+      varying vec3 vMist;
       void main() {
         vShelf = position.xz;
         vRay = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;
+        float pitch = abs(viewMatrix[1][2]);
+        vMist = vec3(uv, smoothstep(320.0, 1430.0, length(vRay.xz)) * (1.0 - smoothstep(0.24, 0.61, pitch)));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        if (uv.x > 0.5 && pitch >= 0.61) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D uPressure, uFrost;
+      uniform sampler2D uPressure, uFrost, uPools;
       uniform vec3 uLiner, uReactor, uCathedral;
       uniform float uFrostGain, uDepth, uFloorY;
       varying vec2 vShelf;
       varying vec3 vRay;
+      varying vec3 vMist;
       float shore(vec3 island, vec2 p) { return length(p - island.xy) - island.z; }
       void main() {
+        if (vMist.x > 0.5) {
+          // Two depths of blowing spindrift. Sample the existing grain far
+          // enough apart for banks and wisps to move in parallax on a turn.
+          vec2 wind = 0.000019 * vShelf + vec2(vMist.y * 0.0037, vMist.y * 0.0051);
+          float bank = texture2D(uPressure, wind + 0.25 * vMist.x).a;
+          float wisp = texture2D(uPressure, wind * vec2(4.1, 3.4) + 0.0009 * bank).a;
+          float d = abs(vMist.y - 0.16 + 0.16 * (bank - 0.5));
+          float cloud = (1.0 - smoothstep(0.06, 0.81, d)) * vMist.z;
+          vec3 air = mix(vec3(0.004, 0.016, 0.034), vec3(0.023, 0.082, 0.117), bank * (0.49 + 0.51 * wisp));
+          gl_FragColor = vec4(air, cloud * (vMist.x < 1.5 ? 0.67 : 0.38));
+          #include <colorspace_fragment>
+          return;
+        }
         vec2 uv = (vShelf - vec2(-811.0, 546.0)) / 706.0 + 0.5;
         vec2 parallax = (vRay.xz / max(-vRay.y, 1.0)) * (0.007 * uDepth);
         vec4 glass = texture2D(uPressure, uv);
@@ -324,8 +483,8 @@ function iceMaterial(pressure, frost, level) {
         float grain = 0.38 + grit.a * 0.75 + glass.a * 0.49;
         float lip = glass.r * glass.r * (1.4 + glass.a) + grit.r * 0.038;
         float wall = glass.g + middle.g * 0.34 + deep.g * 0.14;
-        vec3 ice = vec3(0.0011,0.0041,0.0036) * grain;
-        ice += vec3(0.005,0.016,0.013) * (wall * grain + glass.b);
+        vec3 ice = vec3(0.0014,0.0047,0.0062) * grain;
+        ice += vec3(0.006,0.021,0.024) * (wall * grain + glass.b);
         ice += vec3(0.48,0.67,0.62) * lip * (1.0 - wet*0.75);
         ice += vec3(0.014,0.006,0.001) * wet * (0.16 + wall);
         // Pale frost, with a bright cut down the middle while the score is fresh.
@@ -337,7 +496,18 @@ function iceMaterial(pressure, frost, level) {
         float shelf = vShelf.x + 2004.0 + dot(fault, vec2(224.0, 46.0)) + 10.0*wall + 4.0*grain;
         ice += vec3(0.014,0.046,0.041) * grain * (1.0 - smoothstep(0.0, 14.0, abs(shelf)));
         float opacity = smoothstep(-4.0, 1.0, shelf);
-        gl_FragColor = vec4(ice, opacity * 0.94);
+        vec2 pools = texture2D(uPools, vShelf / vec2(${POOL_WIDTH * POOL_SPACING}.0, ${POOL_HEIGHT * POOL_SPACING}.0) + 0.5).rg;
+        ice += (vec3(0.032,0.11,0.14) * pools.r + vec3(0.016,0.012,0.13) * pools.g)
+          * (grain * 0.52 + wall * 3.0 + lip * 4.0);
+        // Skimming the ice, a bank of ground haze hides the far edge of
+        // the shelf. At steep angles look straight through to the wrecks.
+        float incidence = abs(vRay.y) * inversesqrt(max(1.0, dot(vRay, vRay)));
+        float glancing = 1.0 - smoothstep(0.03, 0.57, incidence);
+        ice += vec3(0.015,0.055,0.085) * glancing * (0.24 + wall * 2.6 + lip * 3.0 + glass.a * 0.22);
+        opacity *= smoothstep(0.018, 0.145, incidence);
+        // Heat thins the ice. Let the ribs show through the melt, with
+        // bubbles and the bright lips of faults remaining on top.
+        gl_FragColor = vec4(ice, opacity * min(0.98, 0.85 - wet * 0.13 + 0.18 * (lip + glass.b)));
         #include <colorspace_fragment>
       }`,
   });
@@ -347,10 +517,11 @@ export function mountCryoIce(ctx, level, center) {
   const pressure = ctx.own(pressureMap());
   const frost = frostHistory(center);
   ctx.own(frost.map);
-  const hulls = new THREE.Mesh(ctx.own(convoyGeometry()), ctx.own(convoyMaterial(pressure)));
+  const pools = convoyPools();
+  const hulls = new THREE.Mesh(ctx.own(convoyGeometry(pools)), ctx.own(convoyMaterial(pressure)));
   hulls.name = 'cryo-convoy';
-  const material = ctx.own(iceMaterial(pressure, frost.map, level));
-  const sheet = new THREE.Mesh(ctx.own(new THREE.PlaneGeometry(6000, 5000).rotateX(-Math.PI/2)), material);
+  const material = ctx.own(iceMaterial(pressure, frost.map, ctx.own(pools.map), level));
+  const sheet = new THREE.Mesh(ctx.own(shelfGeometry()), material);
   sheet.position.y = ICE_CEILING_Y;
   sheet.name = 'cryo-ice';
   sheet.renderOrder = -100;
@@ -359,6 +530,7 @@ export function mountCryoIce(ctx, level, center) {
     release: frost.release,
     shatter: frost.shatter,
     frame(dt, options) {
+      if (!options.motionReduce && !options.flashReduce && dt > 0) hulls.material.uniforms.uVigil.value += dt;
       material.uniforms.uFrostGain.value = options.flashReduce ? 0.6 : 1;
       material.uniforms.uDepth.value = options.motionReduce ? 0.4 : 1;
       frost.advance(dt, options.entities, options.motionReduce);
@@ -371,5 +543,5 @@ export function addCryoIcePrecompile(add) {
   const box = new THREE.BoxGeometry();
   box.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(72), 3));
   add('SF_Precompile_CryoConvoy', box, convoyMaterial(tex));
-  add('SF_Precompile_CryoIce', new THREE.PlaneGeometry(), iceMaterial(tex, tex));
+  add('SF_Precompile_CryoIce', new THREE.PlaneGeometry(), iceMaterial(tex, tex, tex));
 }

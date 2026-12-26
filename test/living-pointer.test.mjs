@@ -37,7 +37,7 @@ test('everything it does at once is the same crew: the hand always keeps some, a
   run(1);
   assert.ok(p.count(ROLE.LOOSE) >= LIVING_POINTER.looseMin);
   assert.equal(p.count(ROLE.MARK), 72, 'the mark is served first');
-  assert.ok(p.geometry.instanceCount <= GRAINS + 3);
+  assert.ok(p.geometry.instanceCount <= GRAINS + 4);
   F.mark.on = F.grip.on = false; F.hands.n = 0;
   run(1);
   assert.equal(p.count(ROLE.LOOSE), GRAINS, 'and they all come home');
@@ -65,14 +65,46 @@ test('the claw sits on the Rope, never over the ball', () => {
   p.dispose();
 });
 
+test('a point-blank pilot lock stays compact through a flyby and opens back out overhead', () => {
+  const { p, F, run } = rig();
+  Object.assign(F.mark, { on: true, id: 9, x: 20, z: 10, radius: 44, r: 35, klass: 'hostile', wpp: 0.03 });
+  F.pilotView = 1;
+  run(0.5);
+  const { aAt, aGlass, aRun } = p.geometry.attributes;
+  let brackets = 0;
+  for (let i = 0; i < p.geometry.instanceCount; i++) {
+    assert.notEqual(aAt.getW(i), 4);
+    if (aAt.getW(i) !== 0) continue;
+    assert.equal(aGlass.getZ(i), 1);
+    assert.ok(Math.abs(aAt.getX(i) - F.mark.x) + Math.abs(aRun.getX(i)) <= F.mark.wpp * 78.01);
+    brackets++;
+  }
+  assert.equal(brackets, 12);
+  F.pilotView = 0;
+  run(0.5);
+  assert.equal(p.count(ROLE.MARK), 72);
+  p.dispose();
+});
+
 test('the hostile rosette keeps an open throat and sheds fine facets at a distance', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, x: 20, z: 10, radius: 24, r: 12, klass: 'hostile', wpp: 0.25 });
   const { aAt, aGlass, aRun } = p.geometry.attributes;
+  const orbits = () => {
+    let count = 0;
+    for (let i = 0; i < p.geometry.instanceCount; i++) if (aAt.getW(i) === 4) {
+      count++;
+      assert.equal(aGlass.getZ(i), 2, 'light lies in depth beneath the marked body');
+      assert.equal(aAt.getX(i), F.mark.x);
+      assert.equal(aAt.getZ(i), F.mark.z);
+      assert.equal(aRun.getX(i), F.mark.radius);
+    }
+    return count;
+  };
   const strokes = () => {
     let count = 0;
     for (let i = 0; i < p.geometry.instanceCount; i++) {
-      if (aGlass.getZ(i) !== 2) continue;
+      if (aGlass.getZ(i) !== 2 || aAt.getW(i) !== 0) continue;
       count++;
       // Both ends of each stroke stay on one flank, even on a good throw.
       const left = Math.abs(aAt.getX(i) - F.mark.x) - Math.abs(aRun.getX(i));
@@ -80,11 +112,15 @@ test('the hostile rosette keeps an open throat and sheds fine facets at a distan
     }
     return count;
   };
+  run(STEP);
+  assert.equal(orbits(), 0, 'the light waits for the grains');
   run(0.3);
+  assert.equal(orbits(), 1, 'one focused orbit');
   const near = strokes();
   F.mark.ready = true; F.mark.wpp = 2;
   run(STEP);
   const distant = strokes();
+  assert.equal(orbits(), 0, 'the orbit vanishes along with the fine facets');
   assert.ok(distant > 0 && distant < near);
   assert.equal(p.landed(ROLE.MARK), 1, 'no new sweep when the camera moves');
   p.dispose();

@@ -20,7 +20,7 @@ import {
   mountPerimeterGatesAndBuoys,
   mountThermalPlume,
 } from './spaceArenaKit.js';
-import { mountCryoIce } from './cryoIce.js';
+import { mountCryoIce, seatedCryoProps } from './cryoIce.js';
 import { mountLagrangeWell } from './lagrangeWell.js';
 
 /** What Lagrange's light turns to as its star fills. */
@@ -106,7 +106,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     });
     for (const load of perimeter.loads || []) readyTasks.push(load);
     if (level.setpieces && level.setpieces.length > 0) {
-      const jobs = setpiecePropJob(level.setpieces);
+      const jobs = setpiecePropJob(ice ? seatedCryoProps(level.setpieces) : level.setpieces);
       for (const job of jobs) readyTasks.push(loadAuthored(job[0], job[1], 'space-arena-setpieces'));
     }
   }

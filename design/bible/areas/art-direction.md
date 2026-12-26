@@ -1,10 +1,42 @@
 # Art direction
 
+## Flight, December 26
+
+At rest, give the eye time to adjust to the dark. At speed, a pilot should be able to
+follow a thrown ship by its mass, the light on its edges and the trail of what broke off.
+The exuberance belongs to the moment of release. When the light dies the damage is still there.
+
+| Place | First impression | What to look for on the move |
+|---|---|---|
+| Helios | A freight shift beneath a broken orbital ring | Cool pools cross the moving freight cars. A low amber sun slips behind the station on a bank. The ring dwarfs the harbour. |
+| Foundry | Hot work in a vast cold hall | Look under the grates for the moving heat. Steel catches a travelling reflection. The safety stencil and an irreverent sprayed face can share a crate. |
+| Cryo | A shipping lane frozen over a convoy | Light leaks through the ice above three surviving strips. The torn keel has grown translucent violet needles. A slow pulse gives away that something here is alive. |
+| Sedna | A signal answering from inside a silhouette too large to read | An electric point marks the heart of a broken, thorned arc. Let the rest disappear into gas. Leave room to fly out of its shadow. |
+
+Use the two cameras to tell different parts of the same story. Chase belongs to the pilot.
+Let the lamps find surfaces in the dark and the eye travel beyond the bow. Keep a compact
+instrument sight. Overhead gives the alien its own hand. The point answers the mouse on this
+frame. Only its filaments and grains drift. A lock pulls some of them into a faceted red seal
+under an enemy, grey clasps on a load or blue crescents on a friend. The remaining grains stay
+with the hand. Honour Adventure's first encounter with the companion and preserve existing
+controller, touch, remap and aim behaviour.
+
+For a new sector, choose the scale cue, the material near the pilot and the incident that left
+its mark. In a derelict a broken lamp can pick out bent ribs, an empty restraint or a dried
+stain where a crew could have been. Leave the next bay silent. In a working yard, a repair,
+a ridiculous instruction on dangerous equipment or a passing shift can land the joke. Save
+the iridescence and impossible symmetries for contact with the alien.
+
+Judge the actual player view while accelerating, turning, locking, throwing and returning to
+quiet. The same object should make sense from the roof and from a few metres behind the bell.
+Check a reduced-motion or reduced-flash view before relying on a bright transient to tell the story.
+See [effects](vfx.md) and the [source and material guide](../../../docs/visual-assets/LOOK.md).
+
 ### ART-01 What is the style?
 
-**Decision.** A gig in a scrapyard at three in the morning. Heavy black machines with bright moving parts. Warm lamps in cold metal. Repairs made by somebody without the right part. Officials stencil rules, and someone sprays an answer. Gears and escapements where another game would put circuits. Not steampunk, not fantasy, not chrome and purple, not rain and katakana.
+**Decision.** A gig in a scrapyard at three in the morning. Human machines carry weight, layered plating, dents and repairs made by somebody without the right part. Officials stencil rules and someone sprays an answer. The alien answers with light, a sharp silhouette and uncanny repeated geometry. Use a gear where it turns something. Keep brass and steam rare.
 
-**Why.** Neon clockwork, lived in, is ours. Neon alone is everyone's.
+**Why.** The little blue thing under your hand can move a ship ten times your size. Make the difference between them worth looking at.
 
 **Check.** Cover the logo. A stranger still says which game.
 
@@ -14,25 +46,25 @@
 
 ### ART-02 How bright is neon?
 
-**Decision.** Small, broken and moving, like teeth catching light along a mechanism. Never a tube round a shape. No more than 5 % of a frame is above three-quarter brightness, except in a burst.
+**Decision.** Keep the standing lights tight and legible. A thruster can burn in a continuous annulus. Let one release or heavy collision flare white, throw light onto nearby objects and break into coloured filaments. Make the return to darkness quick enough to see the next threat.
 
 **Why.** Bright means important. If the floor glows, nothing is.
 
 **Check.** Blur the frame. You see yourself, the threat and the ball.
 
-**Now.** Partly — bloom starts at 1.0 in `src/core/defaultSettings.js`. No check on the 5 %; no row yet.
+**Now.** The engine, lock and pressure front each have their own geometry and share the scene's bloom.
 
 **Picture.** Yes: P1
 
 ### ART-03 How do I tell me, them, wreckage and floor apart?
 
-**Decision.** By lightness first (start): floor 15 to 30 %, enemies 10 to 20 % with an edge at 70 % or more, wreckage 30 to 45 % with full paint and no lamps, you at 70 to 85 %. You are the only cool bright thing in any room.
+**Decision.** Let the player read by its silhouette, warm edge and blue exhaust. Keep the deck quieter than the action. Hostile paint and direction of attack must read before a lock. A wreck keeps its paint but loses its working lights. A surviving deadlight points to a particular breach. Separate a blue work lamp, a friend and the companion by shape, movement and location.
 
 **Why.** A colour-blind player and a tired one use the same cue.
 
 **Check.** Greyscale still at 200. Four groups.
 
-**Now.** Not built — rows FX-SHIPS-READ-ON-THE-DECK, FX-FOUNDRY-STEEL-NOT-BLUE and FX-FOUNDRY-TWO-COLOUR-LIGHT open.
+**Now.** Blue-grey roof light and orange heat share the Foundry. The pilot carries a warm rake and cold bow reflectors.
 
 **Picture.** Yes: P1
 
@@ -74,7 +106,7 @@
 
 ### ART-07 Who makes the pictures?
 
-**Decision.** Generated pictures are for agreeing on a look before work starts. What a buyer sees on the store page and in the first ten minutes is rendered from our own models or made by a named human printmaker: about ten pictures (capsule, title, Swarm door, ledge, sheet, five card posters). The rest may ship as they are, and the page says so plainly.
+**Decision.** Gameplay images come from the game. Original generated paintings can serve as material maps and distant backgrounds, with their sources recorded in the [art library](../../../art/masters/prompts.json). Review them on the model in play. Keep the separate commissioning and disclosure decisions for the capsule, title, Swarm door, ledge, sheet and card posters.
 
 **Why.** Trust in the picture carries over to the game.
 
@@ -122,7 +154,7 @@
 
 ### ART-11 What does a fight look like?
 
-**Decision.** Like [this picture](../pictures/foundry-night-shift.webp). The open floor is dark, worn and quiet. Heat, brass and wear gather at the machines, and fire sits below things, never painted on top. Your ship is the one pale thing. Enemies are dark with one hot edge. The Rope is a thin taut line. Every other place gets its own picture before it gets its own art, with its own colour and its own floor.
+**Decision.** Use [the night shift](../pictures/foundry-night-shift.webp) for the Foundry. Keep the floor dark, worn and quiet. Heat gathers below the grate, rubbed edges pick up the light and the Rope pulls taut toward the swarm's grip. Use the local setting to choose the light and scale in the next room.
 
 **Why.** The door shows a furnace hall. The fight must not be a grey box.
 

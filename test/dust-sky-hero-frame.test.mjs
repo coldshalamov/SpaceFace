@@ -308,6 +308,12 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
   assert.ok(rig.pilotLamp.material.opacity > 0.5, 'engine ember burns at rest in flight');
   assert.ok(rig.pilotLamp.position.x < 10, 'ember sits aft of the hull center (heading law)');
   assert.ok(rig.pilotLamp.scale.x >= 1.2, 'ember is sized to the hull, not sub-pixel');
+  const chase = new THREE.PerspectiveCamera();
+  chase.position.set(-80, 20, -4);
+  chase.lookAt(10, 0, -4);
+  chase.updateMatrixWorld(true);
+  rig.update({ ...state, camera: { viewMix: 1 }, render: { camera: chase } }, 1 / 60, membrane, null);
+  assert.ok(rig.light.position.x > 10 + 40 && rig.light.target.position.x < 10, 'rake moves to the far side of a turn');
   const inFlight = rig.light.intensity;
   const inFlightPilot = rig.pilotLamp.material.opacity;
   rig.update({ ...state, entities: new Map() }, 1 / 60, membrane, null);

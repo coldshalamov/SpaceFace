@@ -78,9 +78,9 @@ export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
 export const FOUNDRY_STRUCTURE_FILL = 0.62;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 /** The deck plate map: ONE scuffed plate per tile, gasket on all four edges (the plate UVs run 0..1). */
-export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-deck-x3.webp';
-/** Mean linear luminance of the decoded deck plate tile (foundry-deck-x3.webp). */
-export const FOUNDRY_WORN_STEEL_MEAN = 0.261;
+export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-hatch.webp';
+/** Mean linear luminance of the decoded, gasketed hatch. */
+export const FOUNDRY_WORN_STEEL_MEAN = 0.204;
 /** The joints are well under the plate and never below 0.03 linear, so they read as lines, not holes. */
 export const FOUNDRY_GROUT_ALBEDO_LINEAR = 0.0455;
 const foundryGroutColor = () => new THREE.Color(0.9, 0.97, 1).multiplyScalar(FOUNDRY_GROUT_ALBEDO_LINEAR / (0.2126 * 0.9 + 0.7152 * 0.97 + 0.0722));
@@ -1820,12 +1820,12 @@ function* createFoundrySetSteps(scene, {
     root, center, ready,
     applyStaticSectorVisibility(camera, focusWorld = null) {
       let visibility = 3;
-      if (camera && cargo.length > 0) {
+      if (camera) {
         cargoProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         cargoFrustum.setFromProjectionMatrix(cargoProjection);
         backdrop.cull(cargoFrustum, cargoWorldBounds, camera);
         visibility = 0;
-        for (let i = 0; i < cargoBounds.length; i++) {
+        for (let i = 0; cargo.length > 0 && i < cargoBounds.length; i++) {
           if (cargoFrustum.intersectsBox(cargoWorldBounds.copy(cargoBounds[i]).applyMatrix4(root.matrixWorld))) {
             visibility |= 1 << i;
           }

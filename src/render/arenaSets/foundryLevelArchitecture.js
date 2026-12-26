@@ -116,7 +116,7 @@ function wallRows(piece, rows) {
       : [x + dz, y, z + dx, across, height, along, hex, 0, topSteel, sideSteel]);
   };
   const partition = piece.side === 'partition_w' || piece.side === 'partition_e';
-  box(0, cy, 0, len, h, thick, partition ? LEVEL_COLORS.wallDark : LEVEL_COLORS.wall);
+  box(0, cy, 0, len, h, thick, partition ? LEVEL_COLORS.wallDark : LEVEL_COLORS.wall, STEEL.rolled, STEEL.shutter);
   box(0, top - 2.5, 0, len + 0.5, 5, thick + 4, LEVEL_COLORS.cap);
   // Room faces: an outer wall has one (its normal), a partition has both.
   const n = alongX ? piece.normal.z : piece.normal.x;
@@ -138,7 +138,7 @@ function wallRows(piece, rows) {
       const ribs = Math.max(1, Math.floor(len / 64));
       for (let i = 0; i < ribs; i++) {
         const along = -piece.halfWidth + (i + 0.5) * (len / ribs);
-        box(along, (FLOOR + top - 6) / 2, face + f * 2, 6, top - 6 - FLOOR, 4, LEVEL_COLORS.rib);
+        box(along, (FLOOR + top - 6) / 2, face + f * 2, 6, top - 6 - FLOOR, 4, LEVEL_COLORS.rib, STEEL.rolled, STEEL.column);
       }
     }
   }
@@ -337,14 +337,26 @@ function gatehouseRows(rows, lamps, roof) {
   const w = g.wall;
   const out = -g.dir; // the door's outward normal (x)
   // Outer walls (the two long sides and the back) and the two jambs either side of the door.
-  rows.push([g.x, cy, g.z - g.hz + w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
-  rows.push([g.x, cy, g.z + g.hz - w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
-  // The roof cuts away over the waiting pack, so the back is plain steel: near-black, it read as a hole in the floor.
-  rows.push([FOUNDRY_GATE_BACK_X - g.dir * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.wallDark]);
+  for (const side of [-1, 1]) {
+    rows.push([g.x, cy, g.z + side * (g.hz - w / 2), g.hx * 2, h, w, LEVEL_COLORS.wall, 0, STEEL.rolled, STEEL.shutter]);
+  }
+  rows.push([FOUNDRY_GATE_BACK_X + out * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.wallDark, 0, STEEL.rolled, STEEL.shutter]);
+  // Recess the fire behind a line of iron mullions. All the steel stays in
+  // the static batch, just inside the existing impact surface of the wall.
+  const span = g.doorHalfWidth * 1.8;
+  const face = FOUNDRY_GATE_BACK_X + out * (w + 0.95);
+  for (let i = -2; i <= 2; i++) {
+    rows.push([face, cy, g.z + i * span * 0.25, 1.88, h - 0.5, i ? 4.1 : 7, LEVEL_COLORS.rib, 0, STEEL.flange, STEEL.column]);
+  }
+  rows.push([face, FLOOR + 28, g.z, 2.3, 3.4, span + 6, LEVEL_COLORS.rib, 0, STEEL.flange, STEEL.rail]);
+  // Shielded work lights above the two lift rails.
+  for (const s of [-1, 1]) {
+    lamps.push([face + out * 1.8, top - 5, g.z + s * span * 0.25, 1.6, 1.15, 13]);
+  }
   const jamb = g.hz - g.doorHalfWidth;
   for (const s of [-1, 1]) {
     // A hair lower than the walls they butt against (no shared top plane where they meet).
-    rows.push([FOUNDRY_GATE_FACE_X + g.dir * w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.rib]);
+    rows.push([FOUNDRY_GATE_FACE_X + g.dir * w / 2, cy - 0.15, g.z + s * (g.doorHalfWidth + jamb / 2), w, h - 0.3, jamb, LEVEL_COLORS.rib, 0, STEEL.flange, STEEL.column]);
   }
   // The roof (proud of the wall tops), its hazard edge and ribs: the bay below stays hidden.
   // (Its own batch: the set hides it while the pilot is inside the bay.)

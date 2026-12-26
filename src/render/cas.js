@@ -6,8 +6,9 @@ import { ShaderMaterial, GLSL3 } from 'three';
 import { FULLSCREEN_VERT } from './post/fullscreenPass.js';
 import { FFX_A_H, FFX_CAS_H } from './casHeaders.generated.js';
 
-// AMD's documented default. 0 = recommended sharpness (lower ringing), 1 = maximum.
-export const CAS_SHARPNESS = 0;
+// A modest reconstruction boost for the painted edges and hairline
+// instruments at reduced render resolution. Native frames skip this pass.
+export const CAS_SHARPNESS = 0.24;
 
 /**
  * The done-when gate: a frame drawn below the display resolution sharpens; a full-res (or

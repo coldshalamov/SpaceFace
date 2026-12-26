@@ -83,30 +83,34 @@ export function heatCrust(x, y, z, width, depth, seed, steps = 6) {
   return { positions, index, gains };
 }
 
-/**
- * Fire behind a torn shutter standing in the YZ plane at `x`, seen from the side `face` points to: ragged slits, each
- * hottest at its foot and dying to a point, with the dark wall left showing between them.
- */
-export function heatTears(x, y, z, width, height, face, count = 13) {
+/** Four shutter bays behind the lift. Each blade has slipped by a different
+ * amount. Backlight falls into soot at the jambs and catches the torn lips. */
+export function heatTears(x, y, z, width, height, face) {
   const positions = [], gains = [], index = [];
-  for (let k = 0; k < count; k++) {
-    const roll = Math.abs(Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1;
-    const foot = z + ((k + 0.5) / count - 0.5) * width;
-    const half = width / count * (0.16 + 0.24 * roll);
-    const tall = height * (0.35 + 0.65 * ((roll * 7.13) % 1));
-    const lean = (roll - 0.5) * width / count;
-    const c = positions.length / 3;
-    // Foot: lip, seam, lip. Waist: lip, seam, lip. Then the point.
-    for (const [up, spread, lip, seam] of [[0, 1, 0.25, 1], [0.45, 0.8, 0.12, 0.72]]) {
-      for (const [side, gain] of [[-1, lip], [0.15, seam], [1, lip]]) {
-        positions.push(x, y + tall * up, foot + lean * up + side * half * spread);
-        gains.push(gain * (0.55 + 0.45 * roll));
+  const bays = [[0.67, 1, 0.12], [1, 0.51, 0.24], [0.88, 0.87, 0.66], [0.49, 0.12, 0.06]];
+  const columns = 12;
+  for (let b = 0; b < bays.length; b++) {
+    for (let band = 0; band < 3; band++) {
+      const open = bays[b][band];
+      const seed = b * 3 + band;
+      for (let i = 0; i <= columns; i++) {
+        const u = i / columns;
+        const across = z + width * ((b + u) / bays.length - 0.5);
+        const rim = Math.min(1, 4 * Math.min(u, 1 - u));
+        const slip = (u - 0.5) * Math.sin(seed * 3.5 + 1.0);
+        const torn = 0.65 * Math.sin(i * 2.1 + seed) + 0.35 * Math.sin(i * 4.4 - seed);
+        const lip = band * 0.33 + 0.085 + 0.043 * slip;
+        const gap = 0.023 + open * (0.17 + 0.081 * slip + 0.046 * torn);
+        const fire = (0.14 + 0.86 * rim) * (0.29 + 0.71 * open) * (1.05 + 0.43 * torn);
+        for (const [v, gain] of [[0, 0.08], [0.19, 1.9], [0.73, 0.77], [1, 0.045]]) {
+          const c = gains.length;
+          positions.push(x, y + height * (lip + gap * v), across);
+          gains.push(gain * fire);
+          if (!i || !v) continue;
+          if (face > 0) index.push(c - 5, c - 4, c, c - 5, c, c - 1);
+          else index.push(c - 5, c, c - 4, c - 5, c - 1, c);
+        }
       }
-    }
-    positions.push(x, y + tall, foot + lean);
-    gains.push(0.05);
-    for (const [a, b, d] of [[0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4], [3, 4, 6], [4, 5, 6]]) {
-      index.push(c + a, c + (face > 0 ? d : b), c + (face > 0 ? b : d));
     }
   }
   return { positions, index, gains };

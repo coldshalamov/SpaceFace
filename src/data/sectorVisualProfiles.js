@@ -608,9 +608,11 @@ const PER_SECTOR_RIGS = Object.freeze({
     composition: {
       planetChance: 0.08, ringChance: 0, planetTypes: ['rocky'], signatureHero: null,
     } },
-  // Sedna Dark: the deepest rim darkness — dim distant starlight, deep indigo bounce, a faint far ice world.
+  // Sedna Dark. A single pin of blue light hangs in the crown opposite the ice world.
   sector_sedna_dark: { base: 'anomaly', id: 'sedna_dark',
-    lighting: { ambient: 0.12, key: 2.35, rim: 1.55, fill: 0.35, keyColor: 0xb9c4e0, fillColor: 0x3c4270 },
+    sky: { plate: 'sky-sedna-vigil', strength: 1, parallax: 0.004 },
+    paintedSky: null,
+    lighting: { ambient: 0.075, key: 1.85, rim: 1.75, fill: 0.25, keyColor: 0xadcfe2, fillColor: 0x413969 },
     composition: {
       planetChance: 0.06, ringChance: 0, planetTypes: ['ice'],
       signatureHero: {

@@ -177,6 +177,11 @@ export const ILLUSTRATED_SURFACE_GLSL = /* glsl */`
   // no lacquer, but its grazing facets still need to separate from black space.
   sfRimLight = sfLookRim * (sfLookRimStrength * (sfCoatWeight * sfSideOn + sfRockSurface * sfLookRockRim)
     * pow(sfGrazing, sfLookRimPower) * (1.0 - 0.55 * sfBodyLight));
+  // Where the paint wears through, the lacquer lobe vanishes. Pick out the
+  // exposed metal at glancing angles without lifting the whole upper deck.
+  float sfSteelEdge = (1.0 - sfRockSurface) * sfSideOn * smoothstep(0.48, 0.96, sfGrazing)
+    * metalnessFactor * (0.24 - 0.15 * roughnessFactor);
+  sfRimLight += mix(sfLookRim, vec3(0.40, 0.79, 1.0), 0.65) * sfSteelEdge;
   // Claimed rock shade regions keep zero gain outside their bounds; inside, derive flat facet
   // normals and step the key response into distinct LOOK-04 bands for cut wall readability.
   ${SHADE_REGION_GAIN_GLSL}

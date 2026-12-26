@@ -571,7 +571,7 @@ const LAYER_COMPOSITE_FRAG = /* glsl */`
   }
   ${SKY_BASE_GLSL}
   void main() {
-    vec3 color = composeSkyBase((vSkyClip.xy / vSkyClip.w) * 0.5 + 0.5);
+    vec3 color = composeSkyBase((vSkyClip.xy / vSkyClip.w) * 0.5 + 0.5, vWorldPosition - cameraPosition);
     // Authored wide composition behind the independent star/planet layers. A single sample in
     // the existing opaque sky pass; travel offsets the art slowly, independently of near stars.
     if (uPaintedSkyStrength > 0.0) {
@@ -867,6 +867,26 @@ const STAR_VERT = /* glsl */`
     vec2 wrapped = mod(position.xz - off + uCellSize * 0.5, uCellSize) - uCellSize * 0.5 + uWindowBias;
     vec4 mvPosition = modelViewMatrix * vec4(wrapped.x, position.y, wrapped.y, 1.0);
     float sizePx = aSize * uPerspScale / max(1.0, -mvPosition.z);
+    // In a low view a planar starfield collapses into a glittering line.
+    // The faint tier already contains a uniform square of samples. Unfold
+    // it onto an octahedron around the camera, keeping the same draw/buffer.
+    float lowView = smoothstep(0.58, 0.93, viewMatrix[1][1]);
+    float skyGain = 1.0;
+    if (lowView > 0.0) {
+      if (aBase < 0.31 && lowView > 0.5) {
+        vec2 f = position.xz * (2.0 / uCellSize);
+        vec3 sky = vec3(f, 1.0 - abs(f.x) - abs(f.y));
+        sky.xy -= clamp(-sky.z, 0.0, 1.0) * sign(sky.xy);
+        mvPosition.xyz = mat3(viewMatrix) * (sky * 1600.0);
+        sizePx = (0.92 + 8.0 * (aBase - 0.16)) * clamp(uPerspScale / 660.0, 0.82, 1.7);
+        skyGain = (lowView * 2.0 - 1.0) * 1.75;
+      } else {
+        float slope = abs(dot(viewMatrix[1].xyz, mvPosition.xyz))
+          / max(length(mvPosition.xyz), 1.0);
+        skyGain = mix(1.0, smoothstep(0.16, 0.78, slope), lowView);
+        if (aBase < 0.31) skyGain *= 1.0 - lowView * 2.0;
+      }
+    }
     // DUST P3 — nadir size gain for the deep star floor only (aPar <= 0.095: the shipped and
     // haze tiers start at 0.10, so their pixels are byte-identical). Under the tilted chase
     // camera the frame's near half compresses the deep plane the same 1/d^2 law as every other
@@ -914,7 +934,7 @@ const STAR_VERT = /* glsl */`
     // readable points in a 300px patch that should carry ~12). The floor is a look contract of
     // its own; shipped/haze stars keep the exact authored response.
     float deepFloorGain = aPar <= 0.095 ? 1.75 : 1.0;
-    vAlpha = aBase * (0.82 + 0.18 * tw) * uIntensity * deepFloorGain / effStretch;
+    vAlpha = aBase * (0.82 + 0.18 * tw) * uIntensity * deepFloorGain * skyGain / effStretch;
     vColor = aColor * uTint;
     gl_Position = projectionMatrix * mvPosition;
   }
@@ -2398,6 +2418,7 @@ export class SpaceBackground {
         uPaintedSkySat: { value: this._paintedSkyArt?.saturation ?? 1 },
         uSkyBase: { value: this.skyBase || l0.tex },
         uSkyBaseStrength: { value: this._skyBaseStrength || 0 },
+        uOrbitView: { value: 0 },
         uSkyBaseOffset: { value: new THREE.Vector2() },
         uSkyBaseScale: { value: new THREE.Vector2(0.88, 0.88) },
         uRepeat0: { value: new THREE.Vector2(this.quadSize / l0.tile, this.quadSize / l0.tile) },
@@ -3747,6 +3768,8 @@ export class SpaceBackground {
       // parallax and aspect differ. Same unwrapped, clamped treatment — the backdrop can never
       // fold its edge into the frame.
       if (un.uSkyBaseOffset && un.uSkyBaseScale) {
+        const bearing = baseArt?.plate === 'sky-helios-sunward-limb' ? 1 : baseArt?.plate === 'sky-sedna-vigil' ? -1 : 0;
+        if (un.uOrbitView) un.uOrbitView.value = bearing * (this.state?.camera?.viewMix || 0);
         const baseParallax = baseArt?.parallax || 0.002;
         const baseImage = this.skyBase?.image;
         const baseAspect = baseImage?.height ? baseImage.width / baseImage.height : 16 / 9;

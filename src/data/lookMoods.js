@@ -113,25 +113,21 @@ export const LOOK_BASE = deepFreeze({
   },
 });
 
-// Ship headlights: real SpotLights from a fixed pool (src/render/headlights.js). A headlight is
-// seen only where it lands on a hull, rock or station; vacuum has nothing to scatter it, so no
-// beam geometry is ever drawn. Material-physics-like: the same lamp in every mood.
+// The bow carries a cold work lamp. Its two reflectors share one shadowed
+// cone. Clear vacuum stays black between the emitter and the first surface.
 export const LOOK_HEADLIGHT = deepFreeze({
-  // LOOK-04 / LIGHT (2026-11-14): the inverse-square lamp ran ~17x brighter at 25 WU than at 105 WU, so
-  // anything near the bow went past the surface ceiling into a flat chalky plateau. A gentler falloff and a
-  // much lower intensity keep the pool's centre near the surface knee: warm, textured, shaded rock.
-  colorHex: 0xffd6a0,      // warm sodium
-  intensity: 2500,         // swept 440-4000 on live rocks (LIGHT 2026-11-17): 2500 reads warm and textured at 130 WU, no chalk
-  decay: 1.2,              // art-directed falloff (≈4x across 25–105 WU, not 17x)
+  colorHex: 0xc8ecff,
+  intensity: 1450,
+  decay: 1.13,             // spare the painted detail right against the bow
   range: 450,              // WU; hard cutoff of the light
-  angle: 0.55,             // radians, half-angle of the cone (~32°): a wider pool
-  penumbra: 0.9,           // soft-edged pool, no hard disc
-  height: 20,              // WU above the play plane: a lamp high on the bow, pitched down
-  aimDistance: 105,        // WU ahead of the bow where the beam's axis meets...
-  aimHeight: 0,            // ...this height (the play plane), so the pool lands on what is ahead
+  angle: 0.48,
+  penumbra: 0.64,
+  height: 6,
+  aimDistance: 105,
+  aimHeight: -5,           // pitch relative to the pilot, even above the flight plane
   noseFactor: 0.7,         // bow offset as a share of the entity radius
   npcReach: 380,           // NPC hulls within this distance of the player may carry a lit lamp
-  npcIntensity: 0.75,      // NPC lamp gain relative to the player's
+  npcIntensity: 0.46,      // NPC lamp gain relative to the player's
   fadeSeconds: 0.35,       // a lamp hand-off fades out and back in, never pops
   // The bow volume (a NOCTURNE medium, one of its four slots) is OFF: in clear space there is nothing to
   // scatter the lamp, and the volume read on screen as a flat brown fog cone ahead of every ship — the

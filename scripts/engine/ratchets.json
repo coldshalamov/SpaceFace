@@ -1222,7 +1222,7 @@
         "src/render/renderer.js": 23411,
         "src/render/residencyManager.js": 9833,
         "src/render/shipMicroMotion.js": 3904,
-        "src/render/spaceBackground.js": 4402,
+        "src/render/spaceBackground.js": 4416,
         "src/render/vfx.js": 15709,
         "src/render/visualFactory.js": 8413,
         "src/save/saveSystem.js": 6452,
@@ -3163,7 +3163,7 @@
         "src/render/arenaSets/cryoIce.js": 2,
         "src/render/arenaSets/foundryEventLight.js": 1,
         "src/render/arenaSets/foundrySet.js": 9,
-        "src/render/arenaSets/foundryStencils.js": 1,
+        "src/render/arenaSets/foundryStencils.js": 2,
         "src/render/arenaSets/foundryStoredLightMaterial.js": 2,
         "src/render/arenaSets/foundryTallyBoard.js": 1,
         "src/render/arenaSets/lagrangeWell.js": 3,
@@ -3363,5 +3363,5 @@
       }
     }
   },
-  "changeReason": "mining.js and npcJobsRuntime.js grow on purpose: the claim cutter lays its beam on a seam and leaves a face that has been blown loose, so the opening ore run delivers. The connection check now counts page-only messages; the one allowed today is a page listener in a file the worker also loads."
+  "changeReason": "The pilot needs a horizon in chase. The faint star tier now wraps around the camera in its existing vertex shader. The Foundry gets a single unlit upper mill material for the angle where its overhead skyline sprites cut through the hall. The other flight art additions fit the convoy and mist into two shared draws, light standing steel with the bow lamps and reuse the pointer and cable buffers for the bonded companion."
 }

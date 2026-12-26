@@ -6,7 +6,7 @@ import {
   FOUNDRY_DECK_TEXTURE, FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, FOUNDRY_PRESS_SLATS_TEXTURE, FOUNDRY_PRESS_SLIDER_TEXTURE,
   createFoundrySet, FOUNDRY_STRUCTURE_FILL, FOUNDRY_WORN_STEEL_MEAN, isFoundrySetEntry,
 } from '../src/render/arenaSets/foundrySet.js';
-import { FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
+import { FOUNDRY_CLERESTORY, FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
 import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
 import { SPEED_ZOOM_MAX, SWARM_CHASE_ZOOM, SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
@@ -65,7 +65,7 @@ test('the Foundry admits stored room light without additive pools or practical-l
   // Each image the hall asks for by its own path: the deck plates, the machines' steel sheet, the far works,
   // the press slats and the ram's toothed rack.
   const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_NIGHT_STEEL_TEXTURE, steelSheet], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks],
-    [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider]]);
+    [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider], [FOUNDRY_CLERESTORY, new THREE.Texture()]]);
   for (const path of images.keys()) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} ships`);
   const propGeometry = new THREE.BoxGeometry(1, 0.6, 0.5);
   const propMaterial = new THREE.MeshStandardMaterial();
@@ -123,6 +123,19 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.ok(deck.generateMipmaps && deck.minFilter === THREE.LinearMipmapLinearFilter && deck.anisotropy > 1,
     'the deck map gets its mip chain on upload, trilinear and anisotropic');
   const far = set.root.getObjectByName('Foundry far works');
+  const mill = set.root.getObjectByName('Foundry upper mill');
+  assert.equal(mill.material.map, images.get(FOUNDRY_CLERESTORY));
+  assert.equal(mill.material.depthWrite, false);
+  const pilot = new THREE.PerspectiveCamera(54, 16 / 9, 1, 20000);
+  pilot.position.set(0, 42, -30);
+  pilot.lookAt(0, 2, 150);
+  pilot.updateMatrixWorld(true);
+  set.applyStaticSectorVisibility(pilot);
+  assert.ok(mill.visible && !far.visible, 'a low pilot sees the mill behind the wall');
+  preview.updateMatrixWorld(true);
+  set.applyStaticSectorVisibility(preview);
+  assert.equal(mill.visible, false, 'no overhead draw for the upper mill');
+  set.applyStaticSectorVisibility(null);
   assert.equal(far.material.map, farWorks, 'the far works band draws the painted skyline');
   assert.deepEqual([farWorks.wrapS, farWorks.wrapT], [THREE.MirroredRepeatWrapping, THREE.ClampToEdgeWrapping],
     'the skyline repeats mirrored along the wall and is clamped top and bottom');
@@ -225,7 +238,9 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const picture = shader.uniforms.foundryPicture.value;
   assert.deepEqual([picture.x, picture.y], [1040, 800]);
   assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, picture.y + picture.w]);
-  assert.match(shader.fragmentShader, /foundryDeckXZ \+ sheenOffset/);
+  assert.match(shader.fragmentShader, /vec2 reflection = foundryDeckXZ \+ away \* invRange/);
+  assert.match(shader.fragmentShader, /foundryLightAt\(reflection\)/);
+  assert.match(shader.fragmentShader, /sfLampView \* sfReach \* sfLens \* sfFace/);
   const bodyShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   const bodyTint = makeFoundryBodyLightMaterial(propMaterial, { uniforms: shader.uniforms });
   t.after(() => bodyTint.dispose());

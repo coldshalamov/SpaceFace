@@ -13,6 +13,7 @@ complete player experience. The board supplies ideas and starting points. See [D
 
 | When you need… | Use… |
 |---|---|
+| How flight should look and feel | [Flight art direction](design/bible/areas/art-direction.md) and [effects](design/bible/areas/vfx.md). The pilot flies alone in chase. Overhead, the mouse gives the swarm its own aim. Carry that distinction, the weight of the hardware and the colour of each force into new levels. The December 26 direction supersedes older blanket bans on rings and cool light. |
 | The owner's intent or a decision that changed | The current request and the latest applicable [ruling](design/overhaul/00_RULINGS.md). [The game in the owner's words](design/overhaul/01_THE_GAME.md) gives the larger idea. [AGENTS.md](AGENTS.md) covers working in this checkout. |
 | What to build next | [Production boards](#production-boards) below and the [one work list](plans/first-hour/fh2-jobs.json). Change the affected row when a decision changes. A paragraph in an old brief never creates work on its own. |
 | How it should play | [The hit-game sheet](plans/first-hour/briefs/dir.hit-game.md) owns the first fight and haul numbers. The [bible](design/bible/README.md) owns individual design decisions. Use [the area index](#the-whole-game-area-by-area) to go straight to the one you need. A starting value is a playtest proposal. |
