@@ -550,19 +550,19 @@ test('title and loading share the context link budget and refill a completed slo
         open.add(program);
         program.isReady = () => drain || !open.has(program);
       }
-      if (this.info.programs.length > 3) refilled();
+      if (this.info.programs.length > 4) refilled();
     }
     return issued;
   };
   const pending = precompileFlightTable(renderer, render);
   try {
-    assert.equal(open.size, 3, 'first turn fills the context budget');
+    assert.equal(open.size, 4, 'first turn fills the context budget');
     getLoadSession(render).veil.opaque = true;
     open.delete(open.values().next().value);
     await Promise.race([replacement, new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('completed link was not replaced')), 2000);
     })]);
-    assert.equal(open.size, 3, 'a loading cover does not override the driver memory bound');
+    assert.equal(open.size, 4, 'a loading cover does not override the driver memory bound');
   } finally {
     clearTimeout(timer);
     drain = true;
