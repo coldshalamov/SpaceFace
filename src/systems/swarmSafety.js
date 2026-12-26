@@ -113,35 +113,39 @@ function clearsReserved(pos, radius, options) {
   return true;
 }
 
-// A blocked door can try 192 seats with identical relative motion. Resolve the
-// moving discs once on the first retry, then read packed x,z,vx,vz,reach².
+// A blocked door can try 192 nearby seats. Keep only discs whose relative
+// sweep can reach this square. Moving to another door rebuilds the square.
 // No user callback runs while a slab is borrowed. A rejected recipe can move,
 // add or resize a body (or run a nested search), so discard it before resuming.
+const SEAT_WINDOW = 256;
 const STRIDE = 5;
 let slab = new Float64Array(256 * STRIDE);
-function prepareDiscs(occupants, radius, options) {
+function prepareDiscs(occupants, center, radius, options, horizon) {
   const vx = finite(options.velocity?.x), vz = finite(options.velocity?.z);
   const gap = options.clearance === undefined ? 8 : Math.max(0, finite(options.clearance));
   let n = 0;
   for (const e of occupants) {
     if (!solidForSeat(e, options.skipHallPieces === true)) continue;
+    const reach = radius + clearanceFootprint(e) + gap;
+    const x = finite(e.pos.x), z = finite(e.pos.z);
+    const dx = finite(e.vel?.x) - vx, dz = finite(e.vel?.z) - vz;
+    if (Math.abs(x - center.x) > SEAT_WINDOW + reach + Math.abs(dx) * horizon
+      || Math.abs(z - center.z) > SEAT_WINDOW + reach + Math.abs(dz) * horizon) continue;
     if (n === slab.length) {
       const larger = new Float64Array(n * 2);
       larger.set(slab);
       slab = larger;
     }
-    const reach = radius + clearanceFootprint(e) + gap;
-    slab[n++] = finite(e.pos.x);
-    slab[n++] = finite(e.pos.z);
-    slab[n++] = finite(e.vel?.x) - vx;
-    slab[n++] = finite(e.vel?.z) - vz;
+    slab[n++] = x;
+    slab[n++] = z;
+    slab[n++] = dx;
+    slab[n++] = dz;
     slab[n++] = reach * reach;
   }
   return n;
 }
 
-function clearsDiscs(pos, n, options) {
-  const horizon = options.horizon === undefined ? SWARM_SPAWN_LOOKAHEAD_S : Math.max(0, finite(options.horizon));
+function clearsDiscs(pos, n, horizon) {
   for (let i = 0; i < n; i += STRIDE) {
     if (overlap(slab[i] - pos.x, slab[i + 1] - pos.z, slab[i + 2], slab[i + 3], horizon, slab[i + 4])) return false;
   }
@@ -150,19 +154,20 @@ function clearsDiscs(pos, n, options) {
 
 function makeSeatTest(state, radius, options, requireSeat = null) {
   const reusable = !options.inside && !options.useSpaceLevelBoxes;
-  let occupants, count = -1;
+  let cx, cz, horizon, count = -1;
   return pos => {
     if (options.inside && !options.inside(pos)) return false;
     if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z) || !Number.isFinite(radius) || radius < 0) return false;
-    if (reusable && occupants) {
-      if (count < 0) count = prepareDiscs(occupants, radius, options);
-      if (!clearsDiscs(pos, count, options) || !clearsReserved(pos, radius, options)) return false;
-    } else {
-      occupants = seatOccupants(state, options);
-      if (!placementIsClear(pos, radius, options, occupants)) return false;
-    }
+    if (reusable) {
+      if (count < 0 || Math.abs(pos.x - cx) > SEAT_WINDOW || Math.abs(pos.z - cz) > SEAT_WINDOW) {
+        cx = pos.x;
+        cz = pos.z;
+        horizon = options.horizon === undefined ? SWARM_SPAWN_LOOKAHEAD_S : Math.max(0, finite(options.horizon));
+        count = prepareDiscs(seatOccupants(state, options), pos, radius, options, horizon);
+      }
+      if (!clearsDiscs(pos, count, horizon) || !clearsReserved(pos, radius, options)) return false;
+    } else if (!placementIsClear(pos, radius, options, seatOccupants(state, options))) return false;
     if (!requireSeat || requireSeat(pos)) return true;
-    occupants = null;
     count = -1;
     return false;
   };

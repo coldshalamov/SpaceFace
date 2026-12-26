@@ -36,8 +36,7 @@ import {
   matchingQualityPreset,
   normalizeFrameCap,
 } from '../../core/videoSettingsDefaults.js';
-import { BINDINGS } from '../bindings.js';
-import { setGamepadCaptureHandler } from '../bindings.js';
+import { BINDINGS, missionLogPadRoute, setGamepadCaptureHandler } from '../bindings.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { installCarriedConfirmFence } from '../../core/inputCapture.js';
 import { ironmanChoiceChange } from '../../save/ironmanChoice.js';
@@ -409,7 +408,7 @@ function mergedBindingsFor(settings) {
 
 // Fixed interface keys from the live BINDINGS registry (not rebindable flight codes).
 // Pause is Esc/P (UI-owned, not in BINDINGS). Mission Log is BINDINGS.missionLog on keyboard/touch;
-// gamepad has no direct Mission Log button — Start opens Pause, then choose Mission Log.
+// gamepad has no direct Mission Log button — Pause → More → Mission Log.
 /** PRO-05 — one key the localizer can translate. en-US renders the old concatenation. */
 
 // NXI-003 — the Controls surface reports the input owner's ACCEPTED flight source
@@ -538,7 +537,8 @@ export function settingsWorkshopSyncedNote(count) {
 
 export const CONTROL_SHORTCUTS = Object.freeze([
   { label: 'Dock / interact', key: BINDINGS.dock.label, note: 'when prompted' },
-  { label: 'Mission log', key: BINDINGS.missionLog.label, note: 'active + completed contracts; gamepad: Start → More → Mission Log' },
+  { label: 'Mission log', key: BINDINGS.missionLog.label, note: (settings) =>
+    `active + completed contracts · gamepad: ${missionLogPadRoute(resolveGamepadBindings(settings), { glyphSet: settings?.controls?.gamepad?.glyphSet })}` },
   { label: 'Local map', key: BINDINGS.localmap.label, note: 'same-system contacts/objectives' },
   { label: 'Star map', key: BINDINGS.starmap.label, note: 'jump routes and system objectives' },
   { label: 'Codex', key: BINDINGS.codex.label, note: 'reference and unlocked journal' },
@@ -1574,7 +1574,7 @@ export const settingsScreen = {
         : null) || (familyRow && familyRow.lastElementChild) || null;
       // Each section builds its own lists in order; the pane is one column.
       this._renderControlsRebind(ctx, pane);
-      this._renderFixedShortcuts(pane);
+      this._renderFixedShortcuts(pane, s);
       this._renderGamepadSettings(ctx, pane);
     } else if (refs.active === 'Data') {
       build.header('Adventure campaigns');
@@ -1648,10 +1648,7 @@ export const settingsScreen = {
       (v, persist) => this._set(ctx, 'controls', 'mouse', { ...mo(), sensitivity: v }, persist));
     build.toggle('Invert mouse Y (combat stick)', () => !!mo().invertY,
       (v) => this._set(ctx, 'controls', 'mouse', { ...mo(), invertY: v }));
-    // Matches src/systems/gamepad.js GAMEPAD_DEFAULT_BINDINGS + UI route: Start/menu → pause
-    // only; Mission Log is chosen from the Pause menu (no direct gamepad missionLog action).
-    // LB is the shift bumper — every row below shows the live seat, 'LB + X' chords included.
-    build.note('Left stick drives. Right stick aims. Start → More → Mission Log.');
+    build.note('Left stick drives. Right stick aims.');
 
     // PQ-164.01 pad remap: capture-on-press rows, same grammar as the flight keys above — press
     // a word, then press the pad button. Conflict detection honours the designed context shares
@@ -1729,12 +1726,12 @@ export const settingsScreen = {
     }
   },
 
-  _renderFixedShortcuts(pane, build = paneBuilder(pane)) {
+  _renderFixedShortcuts(pane, settings, build = paneBuilder(pane)) {
     build.break();
     const header = build.header('Ship and system shortcuts');
     header.parentElement.classList.add('sf-controls-fixed-shortcuts');
     CONTROL_SHORTCUTS.forEach((shortcut) => {
-      build.shortcut(shortcut.label, shortcut.key, shortcut.note);
+      build.shortcut(shortcut.label, shortcut.key, typeof shortcut.note === 'function' ? shortcut.note(settings) : shortcut.note);
     });
   },
 

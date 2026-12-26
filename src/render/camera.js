@@ -17,7 +17,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
 import { bindFlybyFocusHandoff, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
 import { createCameraGlide, nearbySolidScale, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
-import { readOwnedExceptionalSpeed, readVelocityLanguage } from '../presentation/flightOverheadMath.js';
+import { readOwnedExceptionalSpeed, readOwnedCameraLead } from '../presentation/flightOverheadMath.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import {
@@ -1264,14 +1264,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const activeAttacker = framingOut.imminentThreatCount > 0
           || playerHasActiveAttackerFraming(state, p, _compositionSticky);
         // Band-3 velocity lead (ADR D7): a few WU of camera lead along velocity at >5x combat
-        // speed. READ from the one published record, never re-derived; motionReduce is already
-        // applied by the producer. Under active-attacker framing it scales with ordinary
+        // speed. Only the current pilot's record can contribute. Under attack it scales with ordinary
         // look-ahead so an extreme-speed fight stays readable.
         const combatLookaheadScale = activeAttacker ? ACTIVE_ATTACKER_LOOKAHEAD_SCALE : 1;
-        const vl = readVelocityLanguage(state);
-        const publishedLeadWU = vl && vl.drive && Number.isFinite(vl.drive.cameraLeadWU)
-          ? vl.drive.cameraLeadWU
-          : 0;
+        const publishedLeadWU = readOwnedCameraLead(state, _framingView.motionReduced);
         if (!framingOut.lineActive && publishedLeadWU > 0 && playerSpeed > 1) {
           const lead = publishedLeadWU * combatLookaheadScale * _framingView.worldRate;
           const leadX = (vx / playerSpeed) * lead;

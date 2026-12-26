@@ -199,7 +199,7 @@ import {
   getAuthoredInstancePoolDiagnostics, dumpAuthoredInstancePoolState, asteroidFirstFlightCookKey,
   authoredReadmissionStatus, boundaryLiveEntity, collectFirstFlightCookEntities,
   collectFirstFlightCookEntitiesSteps, describeAuthoredUpgradeQueue,
-  inspectAuthoredBoundaryRegistrations, FIRST_FLIGHT_ROCK_COOK_CAP, firstFlightRockCookRadiusWu,
+  inspectAuthoredBoundaryRegistrations,
   isFirstFlightCookEntity, isAdventureEntryGate, isInitialAuthoredCompositionEntity,
   isStartupPackagedContactEntity, preloadAuthoredAssetsForEntity, preloadAuthoredPartLibrary,
   cancelAuthoredUpgradeQueue, pumpAuthoredUpgradeQueue, releaseOwnerInstances,
@@ -298,10 +298,8 @@ import {
 import { BREAKAWAY_THIRD_SHIFT_VARIANT_ID } from '../data/heistFacilities.js';
 import { BREAKAWAY_PRESSURE } from '../data/heistMission.js';
 import {
-  ASTEROID_FIELD_CELL, fieldRockPresentationLife, promoteAsteroidFieldRock, queryAsteroidField,
-  queryAsteroidFieldNearestSteps,
+  ASTEROID_FIELD_CELL, fieldRockPresentationLife, queryAsteroidField,
 } from '../world/asteroidField.js';
-import { laneCommandSink } from '../core/simLaneCommands.js';
 import { entityIndexVersion, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { entityIndexVersion as readEntityIndexVersion } from '../core/entityIndexRead.js';
 import {
@@ -351,7 +349,6 @@ import { createGpuTimers } from './gpuTimers.js';
 import { ensurePerfRuntime } from '../core/perfRuntime.js';
 import { perfCountersRequested } from '../core/perfCounters.js';
 import { shouldFreezeFlightSubmit, shouldSkipFlightDraw } from '../core/presentationFreeze.js';
-import { drainDeferredEnterSlice, dropDeadDeferredEnterEntries } from '../core/sectorEnterDefer.js';
 
 import { installGlInstrumentation } from './glInstrumentation.js';
 import { installDomInstrumentation } from '../ui/domInstrumentation.js';
@@ -1274,6 +1271,28 @@ function enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, shouldQueue
 // Opening, Continue and Again use the same cast and the same check for a mounted hull.
 export function installOpeningCast(owner, cam, rendererGenerationIsActive) {
   const { state, scene, renderer } = owner;
+  state.render.isRequiredOpeningEntity = (entity) => {
+    if (state.mode !== 'loading') return false;
+    const cohort = getLoadSession(owner).opening.loadingAdmission;
+    return cohort?.owns(entity) === true || (isKeepGpuOpeningFoundryTap(entity, state)
+      && cohort?.owns(state.entities?.get(state.playerId)) === true);
+  };
+  state.render.trackOpeningLoadingWork = (entity, promise) => (
+    state.mode === 'loading' && getLoadSession(owner).opening.loadingAdmission?.owns(entity) === true
+      ? getLoadSession(owner).opening.loadingAdmission.track(promise, {
+        root: entity.mesh,
+        isStillRequired: () => {
+          if (!entity || entity.alive === false) return false;
+          if (getLoadSession(owner).opening.loadingAdmission?.ownsFirstFlightActor(entity)) return true;
+          const entities = state.entities;
+          if (typeof entities?.get === 'function') return entities.get(entity.id) === entity
+            && isInitialAuthoredCompositionEntity(entity, state);
+          if (Array.isArray(state.entityList)) return state.entityList.includes(entity)
+            && isInitialAuthoredCompositionEntity(entity, state);
+          return isInitialAuthoredCompositionEntity(entity, state);
+        },
+      }) : promise
+  );
   state.render.beginOpeningLoadingAdmission = () => {
     // Select the queue on entry and when the exact pass rejoins. Swarm
     // drains the entire arena, including off-camera props. Continue and
@@ -3551,26 +3570,6 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       owner._holdExemptCollectS = HOLD_EXEMPT_COLLECT_SECONDS;
       enqueueHoldExemptMeshBuildsSliced(owner, 4);
       owner._holdExemptRepartition = true;
-      // The seam's deferred enter-materializers ride this beat (core/sectorEnterDefer.js):
-      // continuous enters used to run the whole spawn cohort inside the emit tail —
-      // the last un-veiled in-flight brick — so the beat drives the same FIFO the
-      // cook drains for hard enters, ~4 ms per beat, iterators held across beats.
-      const seamFifo = owner.state && owner.state.render
-        && owner.state.render.deferredEnterMaterializers;
-      const seamHead = seamFifo && seamFifo.length ? seamFifo[0] : null;
-      const seamLiveEpoch = owner.state && owner.state.world
-        && owner.state.world.enterSerial != null
-        ? owner.state.world.enterSerial : null;
-      // A head minted under a NEWER enter's epoch belongs to that enter's own
-      // drain owner — sweeping it under this hold's epoch pays O(queue) per beat
-      // for zero steps (the epoch gate inside the slice drain can only break).
-      const seamHeadForeign = !!(seamHead && seamHead.epoch != null
-        && owner._sectorHandoffEpoch != null && seamHead.epoch !== owner._sectorHandoffEpoch
-        && seamLiveEpoch != null && seamHead.epoch === seamLiveEpoch);
-      if (Array.isArray(seamFifo) && seamFifo.length && !seamHeadForeign) {
-        drainDeferredEnterSlice(owner.state, owner._sectorHandoffSector || null, 4,
-          owner._sectorHandoffEpoch);
-      }
     }
     driveProtectedFirstFlightDrain(owner);
     // Covered exempt rows still ride the count-budgeted pump — cheap dressing mounts
@@ -3595,75 +3594,8 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       // The seam's dirty flag requests a whole-world recovery scan. Once the visual blend has
       // finished, discard that seam-only request and let the ordinary spatial poll self-heal.
       owner._meshReconcileDirty = false;
-      // A deferred cohort still queued at hold end used to drain inline here — a
-      // fat sector's leftover chunked steps land a real brick inside the presented
-      // blend-release frame. The hold is the only drain owner for its epoch: while
-      // the FIFO is non-empty, re-arm the hold in beats so the tail keeps riding
-      // the deferred streaming window instead of mounting post-blend, escaped by a
-      // hard extension budget; only a spent budget (or a queue that never empties)
-      // falls to the post-hold slice drain below.
-      const seamQueue = owner.state && owner.state.render
-        && owner.state.render.deferredEnterMaterializers;
-      const seamHeadEntry = seamQueue && seamQueue.length ? seamQueue[0] : null;
-      const seamLiveEpochNow = owner.state && owner.state.world
-        && owner.state.world.enterSerial != null
-        ? owner.state.world.enterSerial : null;
-      // Same live-foreign-head mirror as the post-hold block below: a queue head
-      // stamped with the live serial (and not this hold's epoch) is claimed by
-      // the newer enter's own drain owner — minting a 2s extension here would
-      // pin the seam sector + defer residency on a queue this hold can't step.
-      const seamQueueForeign = !!(seamHeadEntry && seamHeadEntry.epoch != null
-        && owner._sectorHandoffEpoch != null
-        && seamHeadEntry.epoch !== owner._sectorHandoffEpoch
-        && seamLiveEpochNow != null && seamHeadEntry.epoch === seamLiveEpochNow);
-      if (seamQueue && seamQueue.length && !seamQueueForeign) {
-        if (!Number.isFinite(owner._seamDeferredExtendS)) owner._seamDeferredExtendS = 2;
-        if (owner._seamDeferredExtendS > 0) {
-          const beat = Math.min(0.25, owner._seamDeferredExtendS);
-          owner._seamDeferredExtendS = Math.max(0, owner._seamDeferredExtendS - beat);
-          owner._sectorHandoffStreamHoldS = beat;
-        } else {
-          owner._seamDeferredExtendS = null;
-          owner._seamDeferredDrain = true;
-        }
-      } else {
-        owner._sectorHandoffSectorId = null;
-        owner._sectorHandoffSector = null;
-        owner._sectorHandoffEpoch = null;
-      }
+      owner._sectorHandoffSectorId = null;
       owner._holdExemptPersistentSkips = null;
-    }
-    return 'deferred';
-  }
-  // Post-hold FIFO tail: the exempt beat above expired with entries still queued,
-  // so the seam sector stays referenced and the slice drain retires them 4 ms per
-  // frame. A newer enter's own drain/splice empties the queue first — this block
-  // just clears the flag; a dead queue can't strand.
-  if (owner._seamDeferredDrain === true) {
-    const rest = owner.state && owner.state.render
-      && owner.state.render.deferredEnterMaterializers;
-    const head = rest && rest.length ? rest[0] : null;
-    const liveEnterEpoch = owner.state && owner.state.world && owner.state.world.enterSerial != null
-      ? owner.state.world.enterSerial : null;
-    // A head minted under the live serial belongs to the newer enter's own
-    // drain/splice — a stale hold epoch would only poll the queue each frame
-    // without ever stepping it (the epoch gate breaks on the foreign head).
-    if (head && head.epoch != null && owner._sectorHandoffEpoch != null
-        && head.epoch !== owner._sectorHandoffEpoch && liveEnterEpoch != null
-        && head.epoch === liveEnterEpoch) {
-      owner._seamDeferredDrain = false;
-      owner._sectorHandoffSectorId = null;
-      owner._sectorHandoffSector = null;
-      owner._sectorHandoffEpoch = null;
-      return 'deferred';
-    }
-    drainDeferredEnterSlice(owner.state, owner._sectorHandoffSector || null, 4,
-      owner._sectorHandoffEpoch);
-    if (!rest || !rest.length) {
-      owner._seamDeferredDrain = false;
-      owner._sectorHandoffSectorId = null;
-      owner._sectorHandoffSector = null;
-      owner._sectorHandoffEpoch = null;
     }
     return 'deferred';
   }
@@ -9270,28 +9202,6 @@ export const render = {
       return menuSliced ? admissionPaceYield().then(prepare) : prepare();
     });
     this._gpuResidencyAdmissions = gpuResidencyAdmissions;
-    state.render.isRequiredOpeningEntity = (entity) => {
-      if (state.mode !== 'loading') return false;
-      const cohort = getLoadSession(this).opening.loadingAdmission;
-      return cohort?.owns(entity) === true || (isKeepGpuOpeningFoundryTap(entity, state)
-        && cohort?.owns(state.entities?.get(state.playerId)) === true);
-    };
-    state.render.trackOpeningLoadingWork = (entity, promise) => (
-      state.mode === 'loading' && getLoadSession(this).opening.loadingAdmission?.owns(entity) === true
-        ? getLoadSession(this).opening.loadingAdmission.track(promise, {
-          root: entity.mesh,
-          isStillRequired: () => {
-            if (!entity || entity.alive === false) return false;
-            if (getLoadSession(this).opening.loadingAdmission?.ownsFirstFlightActor(entity)) return true;
-            const entities = state.entities;
-            if (typeof entities?.get === 'function') return entities.get(entity.id) === entity
-              && isInitialAuthoredCompositionEntity(entity, state);
-            if (Array.isArray(state.entityList)) return state.entityList.includes(entity)
-              && isInitialAuthoredCompositionEntity(entity, state);
-            return isInitialAuthoredCompositionEntity(entity, state);
-          },
-        }) : promise
-    );
     installOpeningCast(this, cam, rendererGenerationIsActive);
     let openingCohort = createOpeningAdmissionCohort();
     this._resetOpeningAdmissionCohort = () => {
@@ -11064,136 +10974,6 @@ export const render = {
       liveStepStarted = prepareNow();
       if (cookStale()) return cookSuperseded;
       state.render.openingCompositionSettle = opening;
-      // Opening composition is ships/places. Nearby 47-A payloads sit on the
-      // table and first-draw in flight unless they are built here.
-      const player = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId)
-        : null;
-      if (player && player.pos && !laneCommandSink()) {
-        const px = Number(player.pos.x) || 0;
-        const pz = Number(player.pos.z) || 0;
-        const rockCookRadius = firstFlightRockCookRadiusWu(state);
-        // Ring-ascending emit instead of collect-all + O(H log H) sort: the
-        // stream approximates exact-distance order at cell granularity and the
-        // promote consumes it directly — a dense field no longer pays a whole
-        // in-radius collect + unsuspendable sort to mint 25 keys.
-        const rockHits = [];
-        const rockEmit = queryAsteroidFieldNearestSteps(state, player.pos, rockHits,
-          1024, rockCookRadius);
-        const seenRockKeys = new Set();
-        let rockCursor = 0;
-        let rockDone = false;
-        let rockPromotesSinceYield = 0;
-        while (!rockDone && seenRockKeys.size < FIRST_FLIGHT_ROCK_COOK_CAP) {
-          try {
-            if (rockEmit.next().done) rockDone = true;
-          } catch (driveError) {
-            // A throwing emit abandons its tail — the collected prefix is a
-            // legal partial promotion set (unpromoted rocks stay instanced).
-            closeCookStepsIter(rockEmit);
-            stormWarn('rock-emit-drive-failed-promoting-the-collected-p', '[render] rock emit drive failed; promoting the collected prefix', driveError);
-            rockDone = true;
-          }
-          for (; rockCursor < rockHits.length
-              && seenRockKeys.size < FIRST_FLIGHT_ROCK_COOK_CAP; rockCursor += 1) {
-            const rec = rockHits[rockCursor];
-            const dx = rec.pos.x - px;
-            const dz = rec.pos.z - pz;
-            const reach = rockCookRadius + (Number(rec.radius) || 0);
-            if (dx * dx + dz * dz > reach * reach) continue;
-            const key = asteroidFirstFlightCookKey(rec);
-            if (seenRockKeys.has(key)) continue;
-            const promoted = promoteAsteroidFieldRock(state, rec.id, this._simHelpers, 'first-flight-cook');
-            if (!promoted) continue;
-            seenRockKeys.add(key);
-            // A promote fans a synchronous entity:spawned emit to ~24 listeners —
-            // pace the burst or the cook's slice clock parks for the whole tail.
-            if ((++rockPromotesSinceYield % 4) === 0) {
-              if (cookStale()) return cookSuperseded;
-              await yieldCookWork();
-            }
-          }
-          if (rockDone) break;
-          if (cookStale()) return cookSuperseded;
-          await yieldCookWork();
-        }
-      }
-      // Same deterministic arm as the jump census: registered sector:enter spawners fire
-      // inside the opening cook too, so opening-flight spawns land in the composition set
-      // instead of arriving on listener order after the veil lifts.
-      const openingProviderNow = renderClockMs;
-      const openingCookProviders = this._simHelpers && this._simHelpers.sectorCookProviders;
-      if (Array.isArray(openingCookProviders)) {
-        const openingSector = state.world && state.world.sectors
-          ? state.world.sectors[state.world.currentSectorId] : null;
-
-        // Same isolation the jump census carries: a fat cohort yields between atomic
-        // steps instead of freezing the loading presenter in one burst, and a throwing
-        // provider only skips its own cook pass (its cohort was minted at emit) — the
-        // cook tail (entity census → teardown → build drain → seals → receipt) survives.
-        let openingSliceStart = openingProviderNow();
-        let openingSliceArmed = state.mode === 'flight';
-        // Snapshot the live registry — a provider that tears down a sibling's
-        // registration mid-drive would otherwise skip the sliding element.
-        for (const provider of openingCookProviders.slice()) {
-          if (cookStale()) return cookSuperseded;
-          let iterator = null;
-          try {
-            iterator = provider(openingSector);
-            if (iterator && typeof iterator.next === 'function') {
-              for (;;) {
-                if (cookStale()) break;
-                const step = iterator.next();
-                if (step.done) break;
-                if (openingProviderNow() - openingSliceStart >= 8
-                    || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-                  if (openingSliceArmed) {
-                    notePacedFrameSpend(openingProviderNow() - openingSliceStart);
-                  }
-                  await yieldCookWork();
-                  openingSliceStart = openingProviderNow();
-                  openingSliceArmed = state.mode === 'flight';
-                }
-              }
-            }
-          } catch (providerError) {
-            try {
-              recordOpeningCookStep(state.render, 'opening.sectorCookProvider', openingSliceStart,
-                'failed', { reason: String(providerError && providerError.message || providerError) });
-            } catch { /* ledger bookkeeping only */ }
-            if (cookStale()) return cookSuperseded;
-            continue;
-          }
-          // A throwing iterator.return() must not swallow the supersession, so the
-          // return runs outside the provider try (after the last provider a throw
-          // would have fallen through to the collect before the next recheck).
-          if (cookStale()) {
-            if (iterator && typeof iterator.return === 'function') {
-              try {
-                iterator.return();
-              } catch (returnError) {
-                try {
-                  recordOpeningCookStep(state.render, 'opening.sectorCookProvider', openingSliceStart,
-                    'return-failed', { reason: String(returnError && returnError.message || returnError) });
-                } catch { /* ledger bookkeeping only */ }
-              }
-            }
-            return cookSuperseded;
-          }
-          if (openingProviderNow() - openingSliceStart >= 8
-              || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
-            if (openingSliceArmed) {
-              notePacedFrameSpend(openingProviderNow() - openingSliceStart);
-            }
-            await yieldCookWork();
-            openingSliceStart = openingProviderNow();
-            openingSliceArmed = state.mode === 'flight';
-          }
-        }
-      }
-      // The last provider's elapsed-yield resumes without a recheck — guard
-      // before the collects below re-derive the new world under dead authority.
-      if (cookStale()) return cookSuperseded;
       const firstFlightEntities = await runOpeningSteps('firstFlightCensus',
         collectFirstFlightCookEntitiesSteps(state), () => collectFirstFlightCookEntities(state), openingEntities);
       if (cookStale()) return cookSuperseded;
@@ -11221,7 +11001,7 @@ export const render = {
           if (!firstPictureScan || !firstPictureScan.player) return true;
           return entityIsOnReadableGlassScan(entity, state, firstPictureScan);
         };
-        let survivalSliceStart = openingProviderNow();
+        let survivalSliceStart = renderClockMs();
         let survivalSliceArmed = state.mode === 'flight';
         for (const entity of state.entityList || []) {
           if (!entity || entity.id == null || cookSeen.has(entity.id)) continue;
@@ -11229,13 +11009,13 @@ export const render = {
           if (!swarmFirstPictureIncludesEntity(entity)) continue;
           cookSeen.add(entity.id);
           firstFlightEntities.push(entity);
-          if (openingProviderNow() - survivalSliceStart >= 8
+          if (renderClockMs() - survivalSliceStart >= 8
               || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
             if (survivalSliceArmed) {
-              notePacedFrameSpend(openingProviderNow() - survivalSliceStart);
+              notePacedFrameSpend(renderClockMs() - survivalSliceStart);
             }
             await yieldCookWork();
-            survivalSliceStart = openingProviderNow();
+            survivalSliceStart = renderClockMs();
             survivalSliceArmed = state.mode === 'flight';
             if (cookStale()) return cookSuperseded;
           }
@@ -11250,7 +11030,7 @@ export const render = {
       // F9 rematerializes the sector while the previous flight's meshes still
       // sit on the scene. Whole-scene compile/1x1 of that leftover set TDR'd
       // Intel during gpu-resources. Jump already dumps them before cook.
-      let leftoverSliceStart = openingProviderNow();
+      let leftoverSliceStart = renderClockMs();
       let leftoverSliceArmed = state.mode === 'flight';
       for (const [id, mesh] of this._meshes) {
         const entity = resolveWorldPresentationEntity(state, id);
@@ -11286,25 +11066,25 @@ export const render = {
             leftoverDone = true;
           }
           if (leftoverDone) break;
-          if (openingProviderNow() - leftoverSliceStart >= 8
+          if (renderClockMs() - leftoverSliceStart >= 8
               || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
             if (leftoverSliceArmed) {
-              notePacedFrameSpend(openingProviderNow() - leftoverSliceStart);
+              notePacedFrameSpend(renderClockMs() - leftoverSliceStart);
             }
             await yieldCookWork();
-            leftoverSliceStart = openingProviderNow();
+            leftoverSliceStart = renderClockMs();
             leftoverSliceArmed = state.mode === 'flight';
             if (cookStale()) return cookSuperseded;
           }
         }
         noteShadowMeshRemoved(this, mesh, leftoverTorn ? null : leftoverMeasure.receivers);
-        if (openingProviderNow() - leftoverSliceStart >= 8
+        if (renderClockMs() - leftoverSliceStart >= 8
             || (state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) {
           if (leftoverSliceArmed) {
-            notePacedFrameSpend(openingProviderNow() - leftoverSliceStart);
+            notePacedFrameSpend(renderClockMs() - leftoverSliceStart);
           }
           await yieldCookWork();
-          leftoverSliceStart = openingProviderNow();
+          leftoverSliceStart = renderClockMs();
           leftoverSliceArmed = state.mode === 'flight';
           if (cookStale()) return cookSuperseded;
         }
@@ -11941,30 +11721,6 @@ export const render = {
         }
       }
     };
-    // Single-source predicate for the emit-side deferral (core/sectorEnterDefer.js):
-    // true exactly when this listener's own gating reaches runArrivalMaterialization and
-    // it will run its census — a live GPU, a hard enter, flight
-    // mode, and no session-recook-keep. Anything else takes the inline emit path.
-    state.render.sectorEnterCookWillRun = (payload) => state.mode === 'flight'
-      && !!(payload && (payload.sectorId || (payload.sector && payload.sector.id)))
-      && !(payload && (payload.continuous === true || payload.noTeleport === true))
-      && getLoadSession(this).keepGpu !== true
-      && !(gpu && gpu.software === true);
-    // The sim's enter step asks the render owner to arm the arrival hold (an intent, not a write
-    // into render state): the hold and its epoch stamp live on this launch's LoadSession.
-    state.render.armSectorShellAdmission = (enterSerial) => {
-      getLoadSession(this).armSectorAdmission(state, enterSerial);
-    };
-    // Mirror of the listener's continuous branch (the arm site below): a live-GPU
-    // continuous enter always takes the handoff hold, so the same deferred-FIFO
-    // materializers hard enters hand to the cook can defer here too — the hold's
-    // exempt beat drains them in slices across the blend instead of inside the
-    // emit tail (the last un-veiled in-flight brick). noTeleport-only enters arm
-    // no hold and keep the inline path.
-    state.render.sectorEnterSeamDeferWillRun = (payload) => state.mode === 'flight'
-      && !!(payload && (payload.sectorId || (payload.sector && payload.sector.id)))
-      && payload.continuous === true
-      && !(gpu && gpu.software === true);
     state.render.runArrivalMaterialization = createSectorEnterMaterializer.call(this, {
       RUNTIME_MESH_BUILD_BUDGET,
       // The materializer calls this in finally, including on failure. Only
@@ -12773,21 +12529,8 @@ export const render = {
         return;
       }
       if (continuous !== true) {
-        // A hard enter supersedes the seam: its own emit re-queues its cohort under
-        // the new epoch. Drop ONLY the dead-epoch seam leftovers — the fresh cohort
-        // stays queued for the census splice, which drives it under the slice clock
-        // against THIS sector (draining inline here ran it against the departing
-        // _sectorHandoffSector inside the emit, then re-ran every provider anyway).
-        dropDeadDeferredEnterEntries(state);
         this._sectorHandoffStreamHoldS = 0;
-        // The post-hold slice drain holds this sector too — the census owns the
-        // new epoch's entries now, so a lingering seam driver must not step them.
-        this._seamDeferredDrain = false;
-        this._seamDeferredExtendS = null;
         this._sectorHandoffSectorId = null;
-        this._sectorHandoffSector = null;
-        this._sectorHandoffEpoch = null;
-        // (already null above — see the arm site)
       }
       requestMeshReconcile(this);
       if (cam.snapToPlayer) cam.snapToPlayer();
@@ -12901,18 +12644,9 @@ export const render = {
         // whose relevance moved with the camera between holds.
         this._holdExemptPersistentSkips = null;
         this._sectorHandoffSectorId = exactSectorId || null;
-        this._sectorHandoffSector = sector
-          || (state.world && state.world.sectors && exactSectorId
-            ? state.world.sectors[exactSectorId] : null)
-          || null;
-        // The hold owns only its own enter's deferred cohort — a newer emit's live
-        // entries must wait for the census splice, not this drain's stale sector.
-        this._sectorHandoffEpoch = state.world && state.world.enterSerial != null
-          ? state.world.enterSerial : null;
         this._sectorHandoffStreamHoldS = exactSectorId
           ? SECTOR_VISUAL_TRANSITION_SECONDS
           : 0;
-        this._seamDeferredExtendS = null;
         if (this._assetResidency && exactSectorId) queueResidencyWarmMint(this._assetResidency, exactSectorId);
         clearDecodeRunwayDedupe(this);
         getLoadSession(state).promises.pipelinePrecompile = pipelinePrecompile;
@@ -20988,7 +20722,7 @@ export const render = {
     if (builds && (this._meshBuildQueueHead | 0) < builds.length) return 2;
     const dead = this._despawnDisposeQueue;
     if (dead && (this._despawnDisposeHead | 0) < dead.length) return 2;
-    if (this._meshReconcileDirty || this._seamDeferredDrain === true
+    if (this._meshReconcileDirty
         || this._sectorHandoffStreamHoldS > 0 || getLoadSession(this).keepGpu === true
         || holdFirstFlightStreaming(this.state)) return 2;
     for (let i = 0; i < RESIDENCY_SLICED_PASS_FIELDS.length; i++) {

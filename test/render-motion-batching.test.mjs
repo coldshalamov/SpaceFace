@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runAuthoredInstanceFeedTransitionProbe } from '../src/render/authoredInstancePoolProbes.js';
+import { runAuthoredInstanceFeedTransitionProbe } from './helpers/authoredInstancePoolProbes.mjs';
 
 test('authored owner motion, visibility and shadow pan apply through the retained frame feed', () => {
   const result = runAuthoredInstanceFeedTransitionProbe();

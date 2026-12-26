@@ -985,7 +985,6 @@
         "src/core/newGameBoot.js": 2,
         "src/core/pacedSlice.js": 3,
         "src/core/runtimeWitness.js": 3,
-        "src/core/sectorEnterDefer.js": 3,
         "src/core/simLaneCommands.js": 1,
         "src/core/simLaneMain.js": 1,
         "src/core/simStepProfiler.js": 3,

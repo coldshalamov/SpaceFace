@@ -1,17 +1,14 @@
-// check-gamepad-mission-log-reachability.mjs
-//
-// Deterministic contract check: a gamepad-only player can reach the Mission Log from flight
-// using only shipped actions. Because src/ui/input.js and src/systems/input.js are owned by the
-// lead, this route cannot add a direct gamepad Mission Log binding from here; the allowed product
-// contract is Start → Pause → Mission Log. This check proves that route by driving
-// createUiInput + createScreenManager with gamepad actions and asserting stack/focus transitions.
+// Drive the Adventure controller route through the real Pause pages and modal stack.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createBus } from '../src/core/eventBus.js';
-import { BINDINGS } from '../src/ui/bindings.js';
+import { controlPrompt } from '../src/ui/controlPrompts.js';
+import { gamepadControlRows } from '../src/ui/screens/help.js';
+import { CONTROL_SHORTCUTS } from '../src/ui/screens/settings.js';
+import { BINDINGS, gamepadGlyphForAction } from '../src/ui/bindings.js';
 import { createUiInput } from '../src/ui/input.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { pauseScreen } from '../src/ui/screens/pause.js';
@@ -19,12 +16,6 @@ import { missionLogScreen } from '../src/ui/screens/missionLog.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
-
-function stripJsComments(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
-}
 
 function parseArgs(argv) {
   const out = { copyFixture: null };
@@ -376,7 +367,12 @@ function assertNoStalePauseLogCopy(text, label) {
   );
 }
 
-// Player-facing copy (fatal): the route is Start → Pause → Mission Log, never "Start pause/log".
+const route = ' → More → Mission Log';
+assert.ok(controlPrompt('flight', 'gamepad').includes(gamepadGlyphForAction('pause') + route),
+  'flight prompt follows the current pause glyph through More');
+assert.equal(gamepadControlRows(null).find(row => row[0] === 'Open mission log')?.[2], 'Start / Options' + route);
+assert.ok(CONTROL_SHORTCUTS.find(row => row.label === 'Mission log')?.note().includes(gamepadGlyphForAction('pause') + route));
+
 const promptsSrc = read('src/ui/controlPrompts.js');
 const helpSrc = read('src/ui/screens/help.js');
 const settingsSrc = read('src/ui/screens/settings.js');
@@ -386,30 +382,6 @@ assertNoStalePauseLogCopy(settingsSrc, 'settings.js');
 if (args.copyFixture) {
   assertNoStalePauseLogCopy(readFileSync(args.copyFixture, 'utf8'), args.copyFixture);
 }
-
-const uiInputScan = stripJsComments(read('src/ui/input.js'));
-const pauseScan = stripJsComments(read('src/ui/screens/pause.js'));
-const helpScan = stripJsComments(helpSrc);
-const promptsScan = stripJsComments(promptsSrc);
-const missionLogScan = stripJsComments(read('src/ui/screens/missionLog.js'));
-const screenManagerScan = stripJsComments(read('src/ui/screenManager.js'));
-
-assert.match(promptsScan, /(\$\{padGlyph\('pause'\)\}|Start|Menu) → Pause → Mission Log/,
-  'gamepad flight prompt must state the truthful Start/Menu → Pause → Mission Log route');
-assert.match(helpScan, /Start \/ Options → Pause → Mission Log/,
-  'Help Controls must document the truthful gamepad route through Pause');
-assert.doesNotMatch(uiInputScan, /gp\.actions\.missionLog/,
-  'gamepad must not expose a direct missionLog action (route goes through Pause)');
-assert.match(uiInputScan, /gp\.actions\.pause[\s\S]*?screenManager\.pushScreen\('pause'\)/,
-  'gamepad Start/Options must open the Pause screen');
-assert.match(pauseScan, /pushScreen', 'missionLog'|pushScreen\('missionLog'\)/,
-  'pause menu must push the Mission Log screen');
-assert.match(missionLogScan, /mgr\.popScreen\(\)/,
-  'Mission Log must pop back to Pause');
-assert.match(screenManagerScan, /function _focusableInside/,
-  'ScreenManager must enumerate focusable elements for modal navigation');
-assert.match(screenManagerScan, /function _ensureFocusIn/,
-  'ScreenManager must keep focus trapped inside the active modal');
 
 const { docListeners } = installDom();
 const screens = document.createElement('div');
@@ -507,8 +479,12 @@ function pauseButtons() {
   return (screen ? screen.querySelectorAll('button') : []).filter((b) => !b.hidden && !b.disabled);
 }
 
-function missionLogButton() {
-  return pauseButtons().find((b) => /Mission Log/i.test(b.textContent || ''));
+function focusAction(label) {
+  const button = pauseButtons().find(b => label.test(b.textContent));
+  assert.ok(button, 'Pause must expose ' + label);
+  for (let n = 0; document.activeElement !== button && n < pauseButtons().length; n++) stickDown();
+  assert.ok(document.activeElement === button,
+    `gamepad down must reach ${label}, stopped on "${document.activeElement?.textContent}"`);
 }
 
 assert.equal(manager.isOpen(), false, 'flight starts with an empty screen stack');
@@ -517,19 +493,14 @@ assert.equal(manager.top(), 'pause', 'gamepad Start must push Pause');
 assert.match(String(document.activeElement && document.activeElement.textContent || ''), /Resume/i,
   'Pause onShow must focus Resume so controller navigation starts deterministically');
 
-const logBtn = missionLogButton();
-assert.ok(logBtn, 'Pause menu must expose a Mission Log button');
-let hops = 0;
-while (document.activeElement !== logBtn && hops < 24) {
-  stickDown();
-  hops += 1;
-}
-assert.equal(document.activeElement, logBtn,
-  `gamepad down from Resume must reach Mission Log (stopped on "${document.activeElement && document.activeElement.textContent}")`);
-
+assert.ok(!pauseButtons().some(b => /Mission Log/i.test(b.textContent)), 'Mission Log belongs on More');
+focusAction(/^More/i);
+press('accept');
+assert.equal(manager.top(), 'pause', 'More is a page within Pause');
+focusAction(/Mission Log/i);
 press('accept');
 assert.equal(manager.top(), 'missionLog', 'activating Mission Log on Pause must push the Mission Log screen');
-console.log('ok    Start → Pause → focus Mission Log → Accept opens Mission Log');
+console.log('ok    Start → Pause → More → focus Mission Log → Accept opens Mission Log');
 
 press('cancel');
 assert.equal(manager.top(), 'pause', 'gamepad B/Circle must pop Mission Log back to Pause');
@@ -541,6 +512,9 @@ dispatchKey(BINDINGS.missionLog.key, BINDINGS.missionLog.code);
 assert.equal(manager.top(), 'pause', 'Mission Log close key must pop back to Pause');
 console.log('ok    Mission Log close key pops back to Pause');
 
+press('cancel');
+assert.equal(manager.top(), 'pause', 'Back from More returns to Pause home');
+assert.ok(pauseButtons().some(b => /^More/i.test(b.textContent)));
 press('cancel');
 assert.equal(manager.top(), null, 'gamepad B from Pause must return to flight');
 assert.equal(manager.isOpen(), false, 'back-nav from Pause must empty the stack');

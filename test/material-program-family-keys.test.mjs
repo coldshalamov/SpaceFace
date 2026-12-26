@@ -7,6 +7,8 @@ import { runMaterialSharingContractProbe, sharedMaterialFor } from '../src/rende
 import { computeLoadoutFingerprint } from '../src/render/flightRenderPackage.js';
 import { MATERIAL_ABI_VERSION } from '../src/render/materialAbi.js';
 import { build47aScenarioProp } from '../src/render/scenarioProps47a.js';
+import { checkCrowdedMaterialKeys } from '../scripts/check-ship-material-sharing-contract.mjs';
+import { collectPerformanceSceneStructure } from '../scripts/lib/performanceSceneMetrics.mjs';
 
 function materialKey(material) {
   if (!material) return 'none';
@@ -53,6 +55,8 @@ const maplessHull = sharedMaterialFor(new THREE.MeshStandardMaterial({ color: 0x
 assert.notEqual(maplessHull, hull, 'mapless hull does not alias the textured hull');
 assert.notEqual(maplessHull.userData.spacefaceProgramFamily, hull.userData.spacefaceProgramFamily,
   'mapless hull stays in the unmapped program family');
+assert.equal(maplessHull.map, null);
+assert.equal(hull.map, map);
 assert.equal(computeLoadoutFingerprint({}), computeLoadoutFingerprint({
   materialAbiVersion: hull.userData.spacefaceMaterialAbiVersion,
 }));
@@ -122,6 +126,19 @@ assert.ok(scenarioNames.size >= 10, 'semantic material names should still be pre
 const familyList = [...scenarioKeys].join(' ');
 assert.match(familyList, /SF_Scenario_standard/);
 assert.match(familyList, /SF_Scenario_glow/);
+
+// Use the real metrics collector at the exact ceiling, then add a fiftieth family.
+// The list of examples is shorter than either count.
+const scene = new THREE.Scene();
+const geometry = new THREE.BoxGeometry();
+const addFamily = name => scene.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ name })));
+const capture = () => collectPerformanceSceneStructure({ state: { render: { scene } } });
+for (let i = 0; i < 49; i++) addFamily('family_' + i);
+const atLimit = capture();
+assert.equal(checkCrowdedMaterialKeys(atLimit), 49);
+assert.equal(checkCrowdedMaterialKeys({ visibleMaterialKeys: atLimit.visibleMaterialKeys }), null);
+addFamily('one_too_many');
+assert.throws(() => checkCrowdedMaterialKeys(capture()), /50 exceed the ceiling of 49/);
 
 console.log('material-program-family-keys:');
 console.log(`  probe hull/mechanical program-family share: ok`);

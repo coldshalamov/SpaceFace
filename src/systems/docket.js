@@ -9,7 +9,6 @@
 import { DOCKET, DOCKET_LINES, DOCKET_TOLD, freshDocketMemory, normalizeDocketMemory } from '../data/docket.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { sectorResident } from './sectorCast.js';
-import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import {
   deliveryCheck, distanceXZ, finiteXZ, inApproachShelf, boundedServo, playerHoldsLine, speedOf,
 } from '../characters/docketRules.js';
@@ -60,7 +59,7 @@ export function createDocket() {
       this._id = found?.id ?? null;
     },
     _say(key, important = false) {
-      const now = Number(deferredEnterNow(this.state)) || 0;
+      const now = Number(this.state?.simTime) || 0;
       if (!important && now - this._lastVoice < DOCKET.voiceCooldown) return;
       const text = DOCKET_LINES[key]; if (!text) return;
       this._lastVoice = now;

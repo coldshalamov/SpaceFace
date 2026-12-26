@@ -24,7 +24,7 @@ import {
   syncAsteroidInstancePool,
 } from '../src/render/instanceLayer/instanceLayer.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
-import * as poolProbes from '../src/render/authoredInstancePoolProbes.js';
+import * as poolProbes from './helpers/authoredInstancePoolProbes.mjs';
 
 function meshFor(entity, { shadow = false, authored = false, asteroid = false } = {}) {
   const root = new THREE.Group();

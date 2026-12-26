@@ -21,7 +21,6 @@ import { trackedOpeningTicket } from '../onboarding/rescueOpening.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { proxyOuterRadiusWu, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { makeEnemySpawnSpec } from './combat.js';
-import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { entityIndexVersion, isLivingWorldActor } from '../world/livingWorldViews.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
@@ -125,7 +124,7 @@ export const missionStoryOps = {
     const dx = this._wreckPod.pos.x - player.pos.x, dz = this._wreckPod.pos.z - player.pos.z;
     const lateral = Math.atan2(dz, dx) + Math.PI / 2;
     const pos = m.params.salvorPos || { x: player.pos.x + Math.cos(lateral) * 180, z: player.pos.z + Math.sin(lateral) * 180 };
-    const spec = makeEnemySpawnSpec('mule_trader', 1, pos, { startedTick: deferredEnterTick(this.state) });
+    const spec = makeEnemySpawnSpec('mule_trader', 1, pos, { startedTick: this.state?.tick });
     spec.team = player.team;
     spec.factionId = 'faction_free';
     spec.data.ai.passive = true;
@@ -399,7 +398,7 @@ export const missionStoryOps = {
         z: wreck.pos.z + Math.sin(a) * r,
       };
       const level = Math.round(lvLo + (lvHi - lvLo) * rng());
-      const spec = makeEnemySpawnSpec(archetype, level, pos, { startedTick: deferredEnterTick(this.state) });
+      const spec = makeEnemySpawnSpec(archetype, level, pos, { startedTick: this.state?.tick });
       spec.data = spec.data || {};
       spec.data.ai = spec.data.ai || {};
       spec.data.ai.passive = true;
@@ -1772,7 +1771,7 @@ export const missionStoryOps = {
     // Sidecar step/fail recovery observer (never advances beatIndex itself).
     const signal = STORY_SIGNAL_BY_KIND[kind];
     const stepResult = signal
-      ? recordBeatStep(this.state, signal, data || {}, deferredEnterNow(this.state) || 0)
+      ? recordBeatStep(this.state, signal, data || {}, this.state?.simTime || 0)
       : null;
 
     // B0 is ordered AND: mining:yield then dock:docked — gate on isBeatStepsComplete.
@@ -2023,7 +2022,7 @@ export const missionStoryOps = {
     // W-BOOKS-3-4: beat 4 also records (the door's operation + the Nereid audit step).
     if (!beat || beat.beat < 0 || beat.beat > 4) return false;
     this._ensureCampaignSidecar();
-    const res = recordBeatStep(this.state, signal, p || {}, deferredEnterNow(this.state) || 0);
+    const res = recordBeatStep(this.state, signal, p || {}, this.state?.simTime || 0);
     if (!res || !res.ok) return false;
     if (res.stepsComplete === true && isBeatStepsComplete(this.state, beat.beat)) {
       this._advanceStory(beat, { skipCredits: beat.beat !== 0 });
@@ -2293,7 +2292,7 @@ export const missionStoryOps = {
         qty: 1,
         sampleRecovered: true,
         source: 'save_backfill',
-      }, deferredEnterNow(this.state) || 0);
+      }, this.state?.simTime || 0);
       mineDone = !!(backfill && backfill.ok);
     }
     if (!mineDone) return false;
@@ -2884,7 +2883,7 @@ export const missionStoryOps = {
   _syncCampaignSidecarAfterAdvance() {
     const state = this.state;
     this._ensureCampaignSidecar();
-    syncObservedBeat(state, deferredEnterNow(state) || 0);
+    syncObservedBeat(state, state?.simTime || 0);
   },
 
   /**

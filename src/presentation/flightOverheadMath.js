@@ -22,13 +22,21 @@ export function readVelocityLanguage(state) {
   return (state && state.render && state.render.velocityLanguage) || null;
 }
 
-/** Read the prior-frame exceptional scalar only when it belongs to the current player. */
-export function readOwnedExceptionalSpeed(state) {
+// The camera runs before the current frame's velocity publisher. The last record
+// can still belong to a different pilot or predate a reduced-motion change.
+function ownedVelocityDrive(state) {
   const node = readVelocityLanguage(state);
   const playerId = state && state.playerId;
-  if (playerId == null || !node || node.schema !== 'velocity_language_v1' || node.ownerId !== playerId) return 0;
-  const value = node.drive && node.drive.exceptionalSpeed;
-  return clamp01(finite(value));
+  return playerId != null && node?.schema === 'velocity_language_v1' && node.ownerId === playerId
+    ? node.drive : null;
+}
+
+export function readOwnedExceptionalSpeed(state) {
+  return clamp01(finite(ownedVelocityDrive(state)?.exceptionalSpeed));
+}
+
+export function readOwnedCameraLead(state, motionReduced) {
+  return motionReduced ? 0 : finite(ownedVelocityDrive(state)?.cameraLeadWU);
 }
 
 export const BOOST_LAG_FRACTION = 0.02;
