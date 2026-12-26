@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { LOOK_HEADLIGHT } from '../../data/lookMoods.js';
 import { BOW_LENS_FALLOFF } from '../localLightShader.js';
 import { RIB_TENTHS, RIB_FACES } from './convoyRib.generated.js';
+import { hangBlackSun } from './cryoBlackSun.js';
 
 const SKIN = 'assets/background/cryo-treatment-bay.webp';
 const WALL = [0.003, 0.506, 0.997, 0.996];
@@ -26,13 +27,13 @@ export function cathedralHull(piece) {
 // color.x is painted value, .y is lamp output (negative for the emergency
 // circuit), .z selects the roof cutaway. Shafts use the same program and
 // a second, additive draw. All dimensions are in the split hull's frame.
-function batch() {
+function batch(uvScale = 1) {
   const xyz = [], color = [], uv = [], index = [];
   return {
     vertex(x, y, z, u, v, value, glow, roof) {
       xyz.push(x, y, z);
       color.push(value, glow, roof);
-      uv.push(u, v);
+      uv.push(u * uvScale, v);
     },
     get offset() { return xyz.length / 3; },
     index,
@@ -50,7 +51,7 @@ function batch() {
 }
 
 function buildHull(level) {
-  const steel = batch(), shafts = batch();
+  const steel = batch(.5), shafts = batch();
   const hull = level.setpieces.find(p => p.toys[0]?.spaceStructure === 'cathedral');
   const plate = level.setpieces.find(p => p.toys[0]?.spaceStructure === 'cathedral-wall');
   const wall = hull.toys[0].levelBox;
@@ -259,6 +260,7 @@ function buildHull(level) {
       if (j === (side > 0 ? 1 : 0) || j === (side > 0 ? 5 : 3)) lamp(x, side);
     }
   }
+  hangBlackSun(steel, block, span, opening, DECK);
   box.dispose();
   return { steel: steel.finish(), shafts: shafts.finish() };
 }
@@ -350,6 +352,13 @@ function bayMaterial(map, lamp, scatter) {
           float breach = 1.0 - smoothstep(12.0, 71.0, length(vec3(abs(p.x)-130.0, p.y+18.0, abs(p.z)-86.0)));
           if (p.x*p.z > 0.0) light += vec3(0.33,0.26,1.51) * spores * breach;
           float shine = 0.017 * rim * rim * (0.6 + frost + pool * 2.0);
+          // Light from the seized hoist. A working tube over the door
+          // catches the wet rust on just one tread instead of tinting the room.
+          float eyelight = 0.83 + 0.17 * sin(.86*uClock);
+          float lift = 1.0 - smoothstep(15.0, 92.0, length(p-vec3(19.,61.,0.)));
+          light += vec3(1.21,.084,.039) * lift * lift * eyelight;
+          vec3 hatch = (p - vec3(-174., 13., 109.)) / vec3(38., 53., 60.);
+          light += vec3(.81,.94,1.) * (1.0 - smoothstep(.1, 1., dot(hatch,hatch)));
           if (uBowGain > 0.0 && abs(viewMatrix[1][2]) < 0.64) {
             vec3 sfLensRay = (viewMatrix * vec4(uBowSource,1.0)).xyz - vEye.xyz;
             vec3 sfLensAxis = normalize(mat3(viewMatrix) * (uBowSource - uBowTarget));
@@ -360,7 +369,9 @@ function bayMaterial(map, lamp, scatter) {
             shine += 0.085 * spot * rim * rim;
           }
           vec3 paint = texel * light * vSkin.z + cold * shine * smoothstep(0.018,0.15,texel.g);
-          if (vSkin.w <= -6.0) {
+          if (vSkin.w <= -8.0) {
+            paint += vec3(2.1, .058, .014) * eyelight * (-vSkin.w - 8.);
+          } else if (vSkin.w <= -6.0) {
             vec3 violet = mix(vec3(0.042,0.42,1.0), vec3(0.45,0.051,0.98), 0.52 + 0.46*sin(p.x*0.29));
             float tip = -vSkin.w - 6.0;
             paint = vec3(0.002,0.009,0.021) + violet * spores * (tip*tip*tip*3.8 + rim*rim*0.32);

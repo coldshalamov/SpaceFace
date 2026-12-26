@@ -57,12 +57,20 @@ test('Cryo splits the wreck on its actual collision faces and opens its roof for
     assert.deepEqual(hull.position.toArray(), [islands.cathedral.x, 0, islands.cathedral.z]);
     assert.equal(rays.material.depthWrite, false);
     assert.equal(rays.material.vertexShader, hull.material.vertexShader);
-    const { position, color } = hull.geometry.attributes;
+    const { position, color, uv } = hull.geometry.attributes;
     let roof = 0, exposed = 0;
+    let quarantine = 0, suspended = 0;
     let face = Infinity;
     for (let i = 0; i < position.count; i++) {
       const z = Math.abs(position.getZ(i)), y = position.getY(i);
       assert.ok(Number.isFinite(z) && Number.isFinite(y));
+      const u = uv.getX(i), v = uv.getY(i);
+      assert.ok(u >= 0 && u <= 1 && v >= 0 && v <= 1, 'atlas coordinate outside the two plates');
+      if (u > .5) quarantine++;
+      if (color.getY(i) <= -8) {
+        suspended++;
+        assert.ok(color.getZ(i) > .5 && y > 10, 'the hoist must cut away overhead');
+      }
       if (color.getZ(i) > 0.5) {
         if (z < corridor.halfWidth) { roof++; assert.ok(y > 10, 'an arch hangs into the flight path'); }
       } else if (z < corridor.halfWidth - 0.01) {
@@ -71,6 +79,7 @@ test('Cryo splits the wreck on its actual collision faces and opens its roof for
       } else if (Math.abs(y) < 5) face = Math.min(face, z);
     }
     assert.ok(roof > 0 && exposed > 0);
+    assert.ok(quarantine > suspended && suspended > 0);
     assert.ok(Math.abs(face - corridor.halfWidth) < 0.01);
     const { uniforms } = hull.material;
     assert.equal(uniforms.uBowSource.value, lamp.position);
