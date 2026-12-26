@@ -354,6 +354,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:nextPracticeShip',
   'ui:popScreen',
   'ui:pushScreen',
+  'ui:replaceScreen',
   'ui:screenLoadingDone',
   'ui:ship:range',
   'ui:titleContinueSave',
