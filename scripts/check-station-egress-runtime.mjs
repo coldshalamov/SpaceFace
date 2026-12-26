@@ -123,6 +123,7 @@ try {
     const undock = document.querySelector('[data-screen="station"] .sxb-launch[data-act="undock"]');
     return {
       stationVisible: visible(document.querySelector('[data-screen="station"]')),
+      room: document.querySelector('[data-screen="station"] .sx-app')?.dataset.operation,
       undockVisible: visible(undock),
       undockReadiness: (undock && undock.querySelector('.sxb-launch__state') || {}).textContent || '',
       docked: window.SF.state.ui.docked,
@@ -136,9 +137,20 @@ try {
   assert.match(dockedState.undockReadiness.trim(), /^(ready|check|risk)$/i,
     'Undock should carry departure readiness, got: ' + dockedState.undockReadiness);
 
-  // ---- implicit exit (Esc) must surface the Departure Check, never strand ----
+  // The first Helios visit can open Jobs. Escape there means Back, and only Escape
+  // from the concourse is an exit request. A second press must never hide a failed Back.
+  if (dockedState.room !== 'concourse') {
+    assert.ok(dockedState.room, 'the station must identify the room it opened');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() =>
+      document.querySelector('[data-screen="station"] .sx-app')?.dataset.operation === 'concourse'
+      && window.SF.state.ui.docked && !document.querySelector('.sx-pop--dep:not([hidden])'),
+    null, { timeout: DOCK_TIMEOUT_MS }).catch(() => {
+      throw new Error(`Escape from ${dockedState.room} must return to the concourse while docked`);
+    });
+  }
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !!document.querySelector('.sx-pop--dep'), null, { timeout: 15000 })
+  await page.waitForFunction(() => !!document.querySelector('.sx-pop--dep:not([hidden])'), null, { timeout: DOCK_TIMEOUT_MS })
     .catch(() => { throw new Error('Esc while docked must open the Departure Check (implicit exits confirm)'); });
   assert.equal(await page.evaluate(() => window.SF.state.ui.docked), true,
     'Esc must not undock immediately — it must confirm first');
