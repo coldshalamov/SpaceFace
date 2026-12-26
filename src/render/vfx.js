@@ -8999,10 +8999,10 @@ export const vfx = {
     const uniforms = cable.mesh.material.uniforms;
     uniforms.uRopeColor.value[0].copy(this._ctmp);
     uniforms.uRopeCore.value[0].copy(this._ctmp).lerp(this._tetherColorWhite, (0.5 + 0.3 * l) * (1 - 0.55 * cable.redMix));
-    // Bloom is a spill control, not a switch (see _bloomRadianceScale). PIC-13: the stored swing
-    // energy the sim publishes also lights the line, so a loaded whip reads before it goes.
+    // Let stored energy show before release, even when bloom spill is off.
+    const stored = resolveMasslineWhipGlow(tether);
     uniforms.uRopeLight.value[0] = (0.62 + 0.16 * l + 0.2 * cable.windowGlow + 0.14 * cable.reelGlow
-      + 0.2 * resolveMasslineWhipGlow(tether)) * this._bloomRadianceScale() * masslineA11y.radianceScale;
+      + 0.2 * stored) * this._bloomRadianceScale() * masslineA11y.radianceScale;
     uniforms.uRopeCover.value[0] = cable.fade * masslineA11y.opacityScale;
     uniforms.uRopePull.value[0] = l;
     uniforms.uRopeNick.value[0] = nick;
@@ -9028,8 +9028,7 @@ export const vfx = {
     writeMasslineCenterline(cable.centerline, curve);
     uniforms.uRopeSpan.value[0] = cable.centerline.length;
 
-    // The strands start to lift once the line is well into the red, and open with it.
-    const fray = Math.max(0, (cable.redMix - 0.35) / 0.65);
+    const fray = Math.max(0, (cable.redMix - 0.35) / 0.65); // Open the strands only well into the red.
     const rope = cable.ropeFrame;
     rope.halfWidth = profile.coreHalfWidth;
     rope.load = l;
@@ -9039,6 +9038,8 @@ export const vfx = {
       rope.drift += step;
       rope.travel += step * (0.02 + 0.16 * l);
     }
+    uniforms.uRopeFlow.value.set((rope.drift * 0.73 + rope.travel * 4) % 1,
+      live && !rope.plain && masslineA11y.animatePulse ? Math.max(stored, cable.windowGlow, 0.55 * cable.reelGlow) : 0);
     writeMasslineRope(cable.core, cable.centerline, rope, this.state.render?.camera?.matrixWorld?.elements);
     if (live) {
       // Short leases on the existing scene light pool. Lift both lights

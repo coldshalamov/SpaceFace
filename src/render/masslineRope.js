@@ -48,6 +48,7 @@ const FRAGMENT = /* glsl */`
   varying float vAlong;
   varying float vSide;
   // One of each per line.
+  uniform vec2 uRopeFlow;                 // pilot only: phase and strength of the stored throw
   uniform vec3 uRopeColor[${ROPE_LINES}];      // the edge: the pilot's is blue, warming to red with the rated load
   uniform vec3 uRopeCore[${ROPE_LINES}];   // the pale heart
   uniform float uRopeLight[${ROPE_LINES}];
@@ -123,12 +124,20 @@ const FRAGMENT = /* glsl */`
       light = edgeColor * intensity * body;
       cover = mix((1.0 - side) * 0.8, 1.0, body);
     } else {
-      // Two loose filaments, lit from within. Their colour follows the
-      // load signal all the way into the red.
+      // A train of short wavefronts runs from the keel to the grasp.
+      // The first nick announces a rising load; the continuing current
+      // follows the actual energy stored and the release solution.
+      float u = along - 10.0;
       float body = max(0.0, 1.0 - side * side);
-      float fade = min(1.0, 6.0 * min(along - 10.0, 11.0 - along));
-      light = mix(edgeColor, heart, 0.28 * body) * body * intensity * fade * (0.72 + uRopePull[line]);
-      cover = body * fade * 0.48;
+      float fade = min(1.0, 6.0 * min(u, 1.0 - u));
+      float arrival = abs(fract(u - uRopeFlow.x + 0.5) - 0.5);
+      float crest = (1.0 - smoothstep(0.0, 0.108, arrival)) * uRopeFlow.y;
+      float nick = nickAt < 0.0 ? 0.0 : 1.0 - smoothstep(0.0, 0.057, abs(u - nickAt));
+      float surge = max(crest, nick);
+      float thread = body * fade;
+      light = mix(edgeColor, heart, 0.19 * body + 0.66 * surge)
+        * intensity * thread * (0.84 + 0.81 * uRopePull[line] + 1.54 * surge);
+      cover = thread * (0.48 + 0.28 * surge);
     }
     if (cover < 0.004) discard;
     // Premultiplied: the light adds, the cover darkens what is behind it.
@@ -147,6 +156,7 @@ export function createMasslineRopeMaterial() {
       uRopeLight: each(() => 1),
       uRopeCover: each(() => 1),
       uRopePull: each(() => 0),
+      uRopeFlow: { value: new THREE.Vector2(0, 0) },
       uRopeSpan: each(() => 1),
       uRopeNick: each(() => -1),
       uRopeOf: each(() => ROPE_OF.PILOT),
@@ -203,11 +213,15 @@ function faceEye(x, y, z, tx, ty, tz) {
   if (size > 1e-6) { at.nx = cx / size; at.ny = cy / size; at.nz = cz / size; }
 }
 
-function station(x, y, z, half, along) {
-  const p = vertex * 3;
+function stationAt(index, x, y, z, half, along) {
+  const p = index * 3;
   positions[p] = x + at.nx * half; positions[p + 1] = y + at.ny * half; positions[p + 2] = z + at.nz * half;
   positions[p + 3] = x - at.nx * half; positions[p + 4] = y - at.ny * half; positions[p + 5] = z - at.nz * half;
-  alongs[vertex] = alongs[vertex + 1] = row + along;
+  alongs[index] = alongs[index + 1] = row + along;
+}
+
+function station(x, y, z, half, along) {
+  stationAt(vertex, x, y, z, half, along);
   vertex += 2;
 }
 
@@ -223,24 +237,37 @@ function grain(line, u, out, half, kind) {
   station(x1, at.y, z1, 0, kind + 1);
 }
 
-// Re-spend twelve drifting dots on two complementary sweeps, using exactly
-// the same number of strip stations. The physical cord never moves. Pull
-// winds the sweeps in, and the same motion-gated phase drives both views.
-function winding(line, halfWidth, load, travel, hand) {
+// Walk the cable once. Store the opposite helix one strip farther on so
+// both can share the sampled tangent and phase. Only the alien moves;
+// the cord, first hook and last hook stay on the physical line.
+function windings(line, halfWidth, load, travel) {
   const turns = Math.min(2.6, 1.05 + line.length / 135);
-  const radius = Math.min(line.length * 0.065, halfWidth * (3.3 - 1.76 * load));
+  const radius = Math.min(line.length * 0.065, halfWidth * (3.45 - 1.76 * load));
+  const slope = line.dy / Math.max(1e-6, line.length);
+  const normalise = 1 / Math.sqrt(1 + slope * slope);
+  const other = (FILAMENT_STEPS + 1) * 2;
   let step = 1;
   for (let i = 0; i <= FILAMENT_STEPS; i++) {
     const u = i / FILAMENT_STEPS;
     step = pointOnLine(line, u, step);
     const phase = (u * turns - travel * 4) * Math.PI * 2;
-    const along = 10 + u;
     const envelope = Math.min(1, Math.min(u, 1 - u) * 6);
-    const offset = hand * Math.sin(phase) * radius * envelope;
-    const x = at.x + at.nx * offset, y = at.y + at.ny * offset, z = at.z + at.nz * offset;
-    const width = halfWidth * (0.22 + hand * 0.09 * Math.cos(phase)) * envelope;
-    station(x, y, z, width, along);
+    // N is the screen-wide normal. N cross T is the near side of the
+    // circular section, including on the rising run out from the keel.
+    const near = Math.cos(phase);
+    const across = Math.sin(phase) * radius * envelope;
+    const depth = near * radius * envelope * normalise;
+    const { x, y, z, tx, tz, nx, ny, nz } = at;
+    const dx = nx * across + (ny * tz - nz * slope) * depth;
+    const dy = ny * across + (nz * tx - nx * tz) * depth;
+    const dz = nz * across + (nx * slope - ny * tx) * depth;
+    const width = halfWidth * envelope;
+    // A slimmer back half lets the pale central cord occlude the return
+    // even though all three spans are in the same transparent draw.
+    stationAt(vertex + other, x + dx, y + dy, z + dz, width * (0.25 + 0.15 * near), 10 + u);
+    station(x - dx, y - dy, z - dz, width * (0.25 - 0.15 * near), 10 + u);
   }
+  vertex += other;
 }
 
 /** Thorns down both sides, swept back from the catch. They keep their places as the line pays out. */
@@ -316,10 +343,7 @@ export function addRope(line, frame, index = 0) {
   station(line.x[segments], line.ay + line.dy, line.z[segments], 0, 1);
 
   // Loose stuff wanders wide of a slack rope. Load draws it in against the cord and along to the catch.
-  if (of === ROPE_OF.PILOT && !plain) {
-    winding(line, halfWidth, load, travel, -1);
-    winding(line, halfWidth, load, travel, 1);
-  }
+  if (of === ROPE_OF.PILOT && !plain) windings(line, halfWidth, load, travel);
   const wide = 5.2 - 4.4 * Math.min(1, load * 1.6);
   for (let i = 0; of === ROPE_OF.PILOT && !plain && i < GRAINS; i++) {
     const a = scatter(i, 1), b = scatter(i, 2);

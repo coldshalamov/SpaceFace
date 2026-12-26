@@ -90,36 +90,48 @@ test('the hostile rosette keeps an open throat and sheds fine facets at a distan
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, x: 20, z: 10, radius: 24, r: 12, klass: 'hostile', wpp: 0.25 });
   const { aAt, aGlass, aRun } = p.geometry.attributes;
-  const orbits = () => {
+  const orbits = (scale = 1) => {
     let count = 0;
     for (let i = 0; i < p.geometry.instanceCount; i++) if (aAt.getW(i) === 4) {
       count++;
       assert.equal(aGlass.getZ(i), 2, 'light lies in depth beneath the marked body');
       assert.equal(aAt.getX(i), F.mark.x);
       assert.equal(aAt.getZ(i), F.mark.z);
-      assert.equal(aRun.getX(i), F.mark.radius);
+      assert.ok(Math.abs(aRun.getX(i) - F.mark.radius * scale) < 1e-4);
+      assert.equal(aGlass.getX(i), F.mark.ready ? 1 : 0);
     }
     return count;
   };
-  const strokes = () => {
+  const strokes = (scale = 1) => {
     let count = 0;
     for (let i = 0; i < p.geometry.instanceCount; i++) {
       if (aGlass.getZ(i) !== 2 || aAt.getW(i) !== 0) continue;
       count++;
       // Both ends of each stroke stay on one flank, even on a good throw.
       const left = Math.abs(aAt.getX(i) - F.mark.x) - Math.abs(aRun.getX(i));
-      assert.ok(left >= F.mark.radius * 0.18);
+      assert.ok(left >= F.mark.radius * scale * 0.18);
     }
     return count;
   };
   run(STEP);
   assert.equal(orbits(), 0, 'the light waits for the grains');
   run(0.3);
-  assert.equal(orbits(), 1, 'one focused orbit');
-  const near = strokes();
-  F.mark.ready = true; F.mark.wpp = 2;
+  assert.equal(orbits(0.81), 1, 'a close lock contracts around this hull');
+  const near = strokes(0.81);
+  assert.equal(F.mark.radius, 24, 'lean and pick reach stay unchanged');
+  F.mark.ready = true;
   run(STEP);
-  const distant = strokes();
+  assert.equal(orbits(0.81 * 0.88), 1, 'a throw on solution winds the collet in');
+  assert.equal(strokes(0.81 * 0.88), near);
+  F.mark.ready = false; F.mark.wpp = 24 / 38;
+  run(STEP);
+  assert.equal(orbits(), 1, 'a smaller hull still gets the full size');
+  F.mark.r = 20; F.mark.wpp = 0.18;
+  run(STEP);
+  assert.equal(orbits(), 1, 'a radius already capped against a large hull stays put');
+  F.mark.r = 12; F.mark.ready = true; F.mark.wpp = 2;
+  run(STEP);
+  const distant = strokes(0.88);
   assert.equal(orbits(), 0, 'the orbit vanishes along with the fine facets');
   assert.ok(distant > 0 && distant < near);
   assert.equal(p.landed(ROLE.MARK), 1, 'no new sweep when the camera moves');

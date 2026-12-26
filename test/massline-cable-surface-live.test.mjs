@@ -288,6 +288,28 @@ test('a loaded cut hands the stuck charge and one wake to the first shield conta
   assert.ok(!wake.active && !wake.mesh.visible && chain.thrownId == null);
 });
 
+test('the travelling highlight is driven by the live stored swing, and stops on a release', t => {
+  const { state, fx, step } = flight(t);
+  step();
+  const cable = fx._tetherCable, flow = cable.mesh.material.uniforms.uRopeFlow.value;
+  const start = flow.x;
+  state.player.tether.strainGlow = 0.74;
+  fx._updateTetherCable(dt);
+  assert.equal(flow.y, 0, 'the plain cable has no companion to conduct the pulse');
+  state.player.pointerBond.awake = true;
+  fx._updateTetherCable(dt);
+  assert.equal(flow.y, 0.74);
+  assert.ok(flow.x > start);
+  state.player.tether.strainGlow = 0;
+  fx._updateTetherCable(dt);
+  assert.equal(flow.y, 0, 'the wavefront immediately follows a loss of charge');
+  state.player.tether.strainGlow = 1;
+  fx._updateTetherCable(dt);
+  assert.equal(flow.y, 1);
+  step(true);
+  assert.equal(cable.mesh.visible, false, 'release retires the entire charged strip before the next draw');
+});
+
 test('slack opens the hook, then an empty cast cannot manufacture another throw', t => {
   const { state, fx, rock, step, events } = flight(t);
   rock.pos.x = state.player.tether.restLength * .7;
@@ -345,6 +367,7 @@ for (const [name, settings, motion, flash] of [
 ]) {
   test('a loaded release retains the bite and strain shape with reduced ' + name, t => {
     const { fx, state, rock, step, swing } = flight(t, settings);
+    state.player.pointerBond.awake = true;
     const cable = fx._tetherCable;
     rock.pos.x = state.player.tether.restLength * .6;
     for (let i = 0; i < 40; i++) step();
@@ -354,6 +377,7 @@ for (const [name, settings, motion, flash] of [
     assert.ok(cable.mesh.visible && Math.abs(cable.bow) < 1.2, `load pulls it straight (${cable.bow})`);
     assert.equal(cable.ropeFrame.travel > grains, !!motion, 'the loose grains hang still when motion is reduced');
     assert.equal(cable.mesh.material.uniforms.uRopeNick.value[0], -1, 'no light runs down it in either mode');
+    assert.equal(cable.mesh.material.uniforms.uRopeFlow.value.y, 0, 'no travelling crest either');
     step(true);
     fx._t += .06;
     fx._updateApexFlare(.06);

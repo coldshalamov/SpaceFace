@@ -59,6 +59,40 @@ test('the bonded windings track a taut or bowed line without moving the working 
   surface.geometry.dispose();
 });
 
+test('the two filaments circle the keel run in depth on opposite sides of the physical cable', () => {
+  const line = createMasslineCenterline();
+  const surface = createMasslineRopeSurface();
+  writeMasslineCenterline(line, curveFrame({ ax: 0, ay: -6, az: 0, dx: 96, dz: 0, by: 0 }));
+  const frame = { halfWidth: 1, load: 0, fray: 0, drift: 1, travel: 0.17 };
+  const eye = new THREE.Matrix4().setPosition(-13, 105, 40).elements;
+  const read = () => {
+    writeMasslineRope(surface, line, frame, eye);
+    const turns = [[], []];
+    let hand = -1;
+    for (let i = 0; i < surface.vertexCount; i += 2) {
+      const u = surface.along[i] - 10;
+      if (u < 0 || u > 1) continue;
+      if (u === 0) hand++;
+      const a = new THREE.Vector3().fromArray(surface.positions, i * 3);
+      const b = new THREE.Vector3().fromArray(surface.positions, i * 3 + 3);
+      turns[hand].push(a.lerp(b, 0.5).sub(new THREE.Vector3(96 * u, -6 + 6 * u, 0)));
+    }
+    const [left, right] = turns;
+    assert.ok(left.length > 10 && left.length === right.length);
+    for (let i = 0; i < left.length; ++i) {
+      assert.ok(left[i].distanceTo(right[i].negate()) < 0.0002, 'both sides share the sampled centre');
+      assert.ok(Math.abs(left[i].x + left[i].y / 16) < 0.0001, 'perpendicular to the climbing cable');
+    }
+    assert.ok(left[0].length() < 0.0001 && left.at(-1).length() < 0.0001, 'both coils meet the fittings');
+    assert.ok(left.some(p => p.y > 1) && left.some(p => p.y < -1), 'over and under the keel line');
+    return Math.max(...left.map(p => p.length()));
+  };
+  const slack = read();
+  frame.load = 1;
+  assert.ok(read() < slack * 0.6, 'the windings tighten as the load rises');
+  surface.geometry.dispose();
+});
+
 test('both drawn ends stay welded to the attachment poses they were handed', () => {
   const line = createMasslineCenterline();
   // Deterministic sweep across the whole envelope the live cable can present: deep slack bow

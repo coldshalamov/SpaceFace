@@ -48,8 +48,9 @@ const AFT_X = 0.37, AFT_Y = -Math.sqrt(1 - AFT_X * AFT_X);
 const JOINTS = P.looseMin / 2;
 // Five crystal bays per side. The gaps at twelve and six leave the lead glyph
 // and the latch / hail stencils unobstructed.
-const arcX = Float32Array.from({ length: 11 }, (_, i) => Math.cos((i - 5) * TAU / 25));
-const arcY = Float32Array.from({ length: 11 }, (_, i) => Math.sin((i - 5) * TAU / 25));
+const ARC_STEP = TAU / 26;
+const arcX = Float32Array.from({ length: 11 }, (_, i) => Math.cos((i - 5) * ARC_STEP));
+const arcY = Float32Array.from({ length: 11 }, (_, i) => Math.sin((i - 5) * ARC_STEP));
 
 // ---- the draw ---------------------------------------------------------------------------------------
 const FLOATS = 16;
@@ -80,6 +81,7 @@ void main() {
     // The same tilted plane as facet(), in the camera's own basis. Keep
     // depth testing so a craft can pass through the light on its near side.
     vHalf = 0.0;
+    vTail = aGlass.x; // held on a throw solution
     vQ = position.xy;
     vec4 centre = modelViewMatrix * vec4(aAt.xyz, 1.0);
     centre.xyz += vec3(vQ.x * aRun.x, vQ.y * aRun.y - aRun.w, -vQ.y * aRun.z);
@@ -214,36 +216,49 @@ void main() {
       + vTint.rgb * (1.0 - lens) * exp(-2.85 * ridge) * 0.45;
     cover = max(lens, max(rim, max(notch, tip))) * 0.94;
   } else if (vShape == 4.0) {
-    // The angular period is exactly two of the crystal bays in arcX/arcY.
-    // Two fine orbits, a diamond at each junction, a moving glint and no
-    // fill in the target's centre. Filter the engravings at their actual
-    // projected width, including at the compressed far lip.
+    // The inner cuts are nestled arches. Their peaks meet the swallowtail
+    // facets at each odd sample of arcX/arcY. The even samples carry the
+    // round sockets. Leave a split through the two poles for the lead and
+    // the weight readout; never lay light over the centre of the hull.
     float r = length(vQ);
     float dr = max(0.0005, fwidth(r));
-    if (r < 0.43 || r > 0.99) discard;
+    if (r < 0.49 || r > 0.995) discard;
     float a = atan(vQ.y, abs(vQ.x) + 0.0001);
-    float cell = abs(fract(a * 1.9894368 + 0.5) - 0.5);
-    float inner = abs(r - 0.604);
-    float lip = abs(r - 0.892);
-    float d = min(inner, lip);
-    float resolved = 1.0 - smoothstep(0.022, 0.056, dr);
-    float wire = min(abs(r - 0.657), abs(r - 0.845));
-    float cut = abs(abs(r - 0.756) + cell * 0.38 - 0.097);
-    float pulse = max(0.0, 0.5 + 0.5 * cos(a * 4.0 - vHeat));
-    float radial = 1.0 - smoothstep(0.008, 0.012 + 1.9 * dr, cell);
-    float vein = min(1.0, radial + 0.6 * (1.0 - smoothstep(0.0, dr, cut)))
-      * smoothstep(0.54, 0.65, r) * (1.0 - smoothstep(0.83, 0.89, r));
-    float core = 1.0 - smoothstep(0.0, 1.12 * dr, d);
-    float lace = (1.0 - smoothstep(0.0, 0.87 * dr, wire)) * (0.28 + 0.42 * pulse);
-    float jewel = 1.0 - smoothstep(0.006, 0.024 + dr, cell * 0.44 + abs(r - 0.892));
-    // A fine toothed track runs inside the moving facets. On a small or
-    // foreshortened lock the teeth merge back into the continuous wire.
-    float ticks = 1.0 - smoothstep(0.04, 0.22, abs(fract(a * 13.926 + 0.5) - 0.5));
-    float teeth = ticks * (1.0 - smoothstep(0.011, 0.022 + dr, abs(r - 0.566)));
-    float glow = 1.0 - smoothstep(0.0, 0.032 + dr, d);
-    float fine = core + resolved * (lace + 0.84 * vein + teeth * 0.96);
-    light = vTint.rgb * (0.87 * fine + 0.22 * glow) + vec3(1.0, 0.78, 0.73) * (0.42 * core + jewel * (0.9 + pulse) + 0.32 * teeth * resolved);
-    cover = min(0.78, 0.40 * fine + 0.33 * glow);
+    float cell = abs(fract(a * ${(0.5 / ARC_STEP).toFixed(8)} + 0.5) - 0.5);
+    float split = smoothstep(0.21, 0.32, abs(vQ.x) / r + 0.04 * step(0.0, vQ.y));
+    float detail = 1.0 - smoothstep(0.021, 0.051, dr);
+    float pulse = 0.5 + 0.5 * cos(a * 6.5 - vHeat);
+    float gaze = pulse * pulse * pulse;
+    float charge = vTail;
+
+    // Two polished edges against an inked bevel. Even against the bright
+    // face of the press the pointed outline keeps a dark side.
+    float rail = min(abs(r - 0.88), abs(r - 0.625));
+    float edge = 1.0 - smoothstep(0.0, 1.15 * dr, rail);
+    float bevel = 1.0 - smoothstep(0.6 * dr, 2.9 * dr, rail);
+    float echo = min(abs(r - 0.592), abs(r - 0.936));
+    float hair = 1.0 - smoothstep(0.0, 0.89 * dr, echo);
+    float arc = max(0.0, 1.0 - 4.0 * cell * cell);
+    float cusp = abs(abs(r - 0.758) - 0.115 * arc);
+    float inner = abs(abs(r - 0.758) + cell * 0.26 - 0.072);
+    float thread = 1.0 - smoothstep(0.0, 1.04 * dr, min(cusp, inner));
+
+    // A pupil of hot glass suspended in each arch and a second, smaller
+    // setting at the seam. Light passes from socket to socket.
+    float gem = abs(r - 0.758) + 0.37 * cell;
+    float lens = 1.0 - smoothstep(0.005, 0.027 + dr, gem);
+    float collar = abs(length(vec2(0.445 * (0.5 - cell), r - 0.89)) - 0.046);
+    float studs = 1.0 - smoothstep(0.0, 1.12 * dr, collar);
+    float line = 1.0 - smoothstep(0.0, 1.12 * dr, 0.37 * cell);
+    line *= smoothstep(0.575, 0.63, r) * (1.0 - smoothstep(0.88, 0.98, r));
+    float roll = 1.0 - smoothstep(0.0, 0.055 + dr, rail);
+    float filigree = 0.74 * thread + studs + line * (0.34 + 0.58 * gaze) + hair * (0.28 + 0.50 * pulse);
+    float wire = edge + detail * filigree;
+    float glint = (0.34 + 0.39 * gaze + charge * 0.25) * edge
+      + detail * (lens * (0.68 + gaze) + studs * 0.45 + line * gaze * 0.48);
+    light = split * (vTint.rgb * (0.88 * wire + 0.20 * roll + 0.15 * gaze * bevel)
+      + vec3(1.0, 0.82, 0.76) * glint);
+    cover = split * min(0.93, 0.58 * bevel + 0.55 * wire + 0.69 * lens * detail);
   } else {
     // Hard glyphs: a lit line in a dark under-stroke, so they read on a light shaft and on tan decking alike.
     vec2 p = vQ;
@@ -471,6 +486,17 @@ export function createLivingPointer() {
   }
 
   const LEAN = 0.57;
+  // The leash, pick radius and body never change. At close range the
+  // corona closes around this hull, clearing the neighbouring ships.
+  // Keep the original span for distant contacts and capped boss marks.
+  let markSpan = 0, markDrop = 0;
+  function fitMark(m) {
+    const close = !m.scout && m.klass === 'hostile'
+      ? smooth((m.radius / m.wpp - 38) / 58) : 0;
+    const trim = Math.min(m.radius * 0.19, Math.max(0, m.radius - 1.62 * m.r)) * close;
+    markSpan = (m.radius - trim) * (m.ready ? 0.88 : 1);
+    markDrop = m.r * (0.30 - 0.075 * close);
+  }
   function stroke(m, x, y, dx, dy, w) { // one bar of a letter under the mark, px
     const px = m.wpp, low = -(pilotSight() ? sightExtent(m) * 0.63 * px : m.radius * LEAN + m.r * 0.3) - 11 * px;
     plane(m.x, 0, m.z, x * px, low + y * px, pilotSight() ? 0 : -m.r * 1.2);
@@ -503,7 +529,7 @@ export function createLivingPointer() {
   function facet(m, side, r, ax, ay, bx, by, width, alpha, heat) {
     const deep = Math.min(16, m.r * 0.86);
     const y = (ay + by) * 0.5, dy = (by - ay) * 0.5;
-    plane(m.x, 0, m.z, side * r * (ax + bx) * 0.5, r * LEAN * y - m.r * 0.30, deep * y);
+    plane(m.x, 0, m.z, side * r * (ax + bx) * 0.5, r * LEAN * y - markDrop, deep * y);
     lay(side * r * (bx - ax) * 0.5, r * LEAN * dy, deep * dy);
     W = width; A = alpha; HEAT = heat;
   }
@@ -514,7 +540,7 @@ export function createLivingPointer() {
     const plain = markBody(m);
     if (j < plain) {
       const side = j & 1 ? 1 : -1, n = j >> 1;
-      const r = m.radius * (m.ready ? 0.88 : 1);
+      const r = markSpan;
       const detail = smooth((r / m.wpp - 16) / 24) * (F.asleep ? 0 : (1 - F.pilotView));
       if (pilotSight()) {
         pilotCorner(m, side, n);
@@ -528,15 +554,15 @@ export function createLivingPointer() {
           // crown interlocks with them as the hull fills more screen pixels.
           const petal = Math.floor(n / 6), band = (n >> 1) % 3;
           const centre = petal * 2 + 1, rim = petal * 2 + (n & 1) * 2;
-          const a = band === 2 ? 0.60 : 0.90;
-          const b = band === 2 ? 0.86 : band === 1 ? 0.68 : 1 + (petal % 2 ? 0.036 : 0.14) * detail;
-          const opacity = band === 0 ? 1 : band === 1 ? 0.74 * detail : 0.52 * detail;
+          const a = band === 2 ? 0.665 : 0.89;
+          const b = band === 2 ? 0.846 : band === 1 ? 0.716 : 1 + (petal % 2 ? 0.018 : 0.122) * detail;
+          const opacity = band === 0 ? 1 : band === 1 ? 0.54 * detail : 0.41 * detail;
           if (band) INK = 2;
           facet(m, side, r, arcX[rim] * a, arcY[rim] * a, arcX[centre] * b, arcY[centre] * b,
-            band ? 0.61 : 0.97, opacity, band ? 0.26 : 0.55);
+            band ? 0.55 : 0.87, opacity, band ? 0.16 : 0.40);
         } else {
           const k = (n - 30) * 2;
-          const x = arcX[k] * 0.90, y = arcY[k] * 0.90;
+          const x = arcX[k] * 0.89, y = arcY[k] * 0.89;
           const flare = F.reduced || F.calm ? 0.5 : 0.5 + 0.5 * Math.cos(4 * F.t - k * 0.55);
           facet(m, side, r, x, y, x, y, 1.18 + 0.54 * flare * detail, 1, 0.45 + 0.42 * flare);
         }
@@ -862,6 +888,7 @@ export function createLivingPointer() {
     uniforms.uRes.value.set(F.width, F.height);
     if (F.reduced || F.asleep) { visitT = -1; chaseOn = false; }
     if (F.pilotView > 0) visitT = -1;
+    if (F.mark.on) fitMark(F.mark);
     swim(F.reduced ? 0 : dt);
     openT += dt;
 
@@ -946,11 +973,11 @@ export function createLivingPointer() {
     if (m.on && !m.scout && !pilotSight() && m.klass === 'hostile') {
       // No second draw or effect clock. The returning half of the swarm
       // extinguishes its field as soon as the target is released.
-      const lead = owner[MARK][0], r = m.radius * (m.ready ? 0.88 : 1);
+      const lead = owner[MARK][0], r = markSpan;
       const focus = smooth((r / m.wpp - 15) / 21) * (1 - smooth(F.pilotView * 2));
       const settled = lead < 0 ? 0 : smooth((run[lead] - 0.60) / 0.40);
-      put(SHAPE_ORBIT, m.x, 0, m.z, 0, 0, IN_WORLD, F.reduced || F.calm ? 0 : F.t * 3.4,
-        m.r0, m.g0, m.b0, F.fade * focus * settled, r, r * LEAN, Math.min(16, m.r * 0.86), m.r * 0.30);
+      put(SHAPE_ORBIT, m.x, 0, m.z, m.ready && !F.calm ? 1 : 0, 0, IN_WORLD, F.reduced || F.calm ? 0 : F.t * 3.4,
+        m.r0, m.g0, m.b0, F.fade * focus * settled, r, r * LEAN, Math.min(16, m.r * 0.86), markDrop);
     }
     for (let layer = 1; layer <= 3; layer++) {
       for (let i = 0; i < GRAINS; i++) if (pass[i] === layer) {
