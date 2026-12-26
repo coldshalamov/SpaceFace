@@ -117,3 +117,25 @@ test('an overload warning leads the spindle instead of accelerating a wide swing
   assert(relief.moveX > 0 && relief.moveZ > 0 && !relief.brake,
     'still close the gap but counter the sideways separation');
 });
+
+test('a distant handoff uses the tow’s momentum and slows down at the berth', () => {
+  const { pilot, load, state, bus, rock } = crossingTow();
+  rock.alive = false;
+  const beacon = { id: 317, type: 'beacon', alive: true, pos: { x: 780, z: 320 },
+    data: { scenarioActorId: 'kessler_handoff_beacon' } };
+  state.entities.set(beacon.id, beacon);
+  state.entityList.push(beacon);
+  state.scenario = { enteredBeatIds: ['recovery_tug'] };
+  const route = create47aEncounter({ state, bus }, beacon.data.scenarioActorId,
+    { hostileCombatFire: 2 }, { snapshot: () => [] });
+  for (const body of [pilot, load]) {
+    body.pos.x = beacon.pos.x;
+    body.pos.z -= 850;
+    body.vel.z = 20;
+  }
+  const cruise = route.steer(30624, {});
+  assert(cruise.moveZ > 0 && !cruise.brake, 'do not stop a whole kilometre short');
+  pilot.pos.z = 194;
+  load.pos.z = 222;
+  assert.equal(route.steer(30636, {}).brake, true, 'brake before crossing the occupied berth');
+});
