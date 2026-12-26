@@ -95,6 +95,7 @@ import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
+import { heliosStationPlate, finishHeliosStationPlate } from './heliosStationFinish.js';
 import { applyFlightFinish } from './look.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
 import { wearPayloadFor } from './illustratedWear.js';
@@ -4616,6 +4617,7 @@ export function usesRescueRockSurface(entity) {
 
 /** The palette a place prop's shared materials are keyed and finished with (its surface variant flags). */
 export function placePropInstancePalette(entity, palette) {
+  if (isCriticalStartingHub(entity)) return { ...palette, heliosStation: true };
   if (usesSwarmPebbleHotSlag(entity)) return { ...(palette || {}), swarmPebbleHotSlag: true };
   if (usesRescueRockSurface(entity)) return { ...(palette || {}), rescueRockSurface: true };
   return palette;
@@ -18506,7 +18508,11 @@ export function sharedMaterialFor(base, tags, palette) {
     && base.transparent !== true && !(Number(base.transmission) > 0) && role === 'none';
   // Glass policy (canopy single-pass) is chosen from tags at clone time, so the
   // canopy/decal distinction has to be in the pool key or the first caller wins.
+  // Resolve the wheel and the harbour on their Forge keys before flat lanes,
+  // static merges and instance pools take ownership of the shared material.
+  const plate = palette?.heliosStation && heliosStationPlate(base);
   const signature = authoredBindingKey(base, base, descriptor, true)
+    + (plate ? '|helios:' + plate : '')
     + (glass ? '|' + !!tags?.canopy + '|' + !!tags?.decal : '');
   const neutralPalette = (glass && role === 'none') || lampTrim;
   const finish = neutralPalette ? '-' : palette.finish || 'authored';
@@ -18537,6 +18543,7 @@ export function sharedMaterialFor(base, tags, palette) {
     }
     hostileWarmTrim(material, base, palette);
     installHullFinish(material, base, palette);
+    if (plate) finishHeliosStationPlate(material, plate);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const tintToken = hullMaterialSuffix(tint);
     material.userData = {
