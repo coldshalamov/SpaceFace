@@ -37,7 +37,8 @@ import { crossfireDisciplineFor } from '../ai/temperament.js';
 import { ironKrakenCoreDamageMultiplier } from './ironKraken.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
-import { occupantGenerationOf, occupantLifeOf } from '../core/entity.js';
+import { occupantGenerationOf } from '../core/entity.js';
+import { isLivePatrolPursuit } from '../systems/lawResponseReadModel.js';
 // PORT-PRO-FIVE TOWJAW: the active fight's bridge redirects shots into its real armor
 // plates and exposed mechanisms; every unrelated hit passes through unchanged.
 import { interceptTowjawDamage } from '../features/towjaw/damageBridge.js';
@@ -150,29 +151,6 @@ export function npcGrudgeAdmits(state, attacker, target, origin) {
   return true;
 }
 
-// Station patrols and pirates share NPC team 1. Only the dispatched chaser's
-// weapons may hit the reported offender. Both numeric IDs recycle, and a shot
-// can arrive after the incident or the assignment has ended.
-function patrolShotAdmitted(state, attacker, target, origin) {
-  const ai = attacker.data?.ai;
-  if (!ai?.lawful || ai.witnessRole !== 'chase' || ai.securityTargetId !== target.id
-    || !ai.witnessIncidentId || origin?.kind !== 'weapon' || target.team !== 1
-    || attacker.type !== 'ship' || target.type !== 'ship' || !target.data?.ai
-    || target.data.ai.lawful || target.data.runCohort != null
-    || target.id === state?.playerId || attacker.id === state?.playerId) return false;
-  const incidents = state?.lawSecurity?.incidents;
-  for (const key in incidents) {
-    const row = incidents[key];
-    if (row?.id !== ai.witnessIncidentId) continue;
-    return row.status === 'responding' && row.attackerId === target.id
-      && row.attackerGeneration != null && row.attackerGeneration === occupantLifeOf(target)
-      && row.responderGenerations?.[attacker.id] != null
-      && row.responderGenerations[attacker.id] === occupantLifeOf(attacker)
-      && row.responderIds.includes(attacker.id);
-  }
-  return false;
-}
-
 /**
  * The damage authority's friendly-fire admission, as a pure read: true when a hit from `attacker`
  * on `target` is REFUSED as friendly fire. routeDamage rejects with 'friendly_fire' on it, and the
@@ -183,7 +161,7 @@ function patrolShotAdmitted(state, attacker, target, origin) {
  * player_piracy incidents) and NPC retaliation, not by the NPC IFF team gate: neutral stations,
  * civilians and ambient ships share the player's default team 0.
  */
-export function friendlyFireRefuses(state, attacker, target, origin, flags) {
+export function friendlyFireRefuses(state, attacker, target, origin, flags, sourceLife) {
   if (flags && flags.ignoreFriendlyFire) return false;
   if (!target) return false;
   if (!attacker) {
@@ -202,7 +180,11 @@ export function friendlyFireRefuses(state, attacker, target, origin, flags) {
   if (attackerIsPlayer && !targetIsOwnDevice) return false;
   // No same-team NPC weapon admission overrides civilian protection.
   if (isProtectedCivilianShip(target)) return true;
-  if (patrolShotAdmitted(state, attacker, target, origin)) return false;
+  // Dispatched patrols and pirates share NPC team 1.
+  if (origin?.kind === 'weapon' && target.team === 1 && !attackerIsPlayer && target.id !== state?.playerId
+    && attacker.type === 'ship' && target.type === 'ship' && target.data?.ai
+    && !target.data.ai.lawful && target.data.runCohort == null
+    && isLivePatrolPursuit(state, attacker, target, sourceLife)) return false;
   if (npcCrossfireAdmits(state, attacker, target, origin) || npcGrudgeAdmits(state, attacker, target, origin)) return false;
   return true;
 }
@@ -456,7 +438,9 @@ export function createDamageRouter(context, statusService, options = {}) {
     // silently blocks the designed assault-to-dispatch loop (the sector-law panel advertises that
     // station attacks trigger dispatch). The gate still protects the player's own deployables
     // (owner-marked mines/anchors) and player-faction devices (drones).
-    if (friendlyFireRefuses(state, attacker, target, origin, packet.flags)) {
+    const sourceLife = input.projectileContact ? input.projectileContact.bolt?.sourceLife ?? null
+      : input.beamContact?.sourceLife;
+    if (friendlyFireRefuses(state, attacker, target, origin, packet.flags, sourceLife)) {
       return rejected('friendly_fire', input, packet);
     }
     // X-02 v4: the onboarding wing's rounds touch only the player while its raid beat is live —

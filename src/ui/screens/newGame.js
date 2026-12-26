@@ -4,6 +4,7 @@
 // Field Hardware, not leftover underlined words. Pilot name + a picked starter (defaulting to
 // Hitch / ship_kestrel) + difficulty emit game:new. The save system owns newGame() and the
 // switch to flight.
+import { nav } from '../screenNavigation.js';
 import { leftoverNewRunLine } from '../../core/newGamePlus.js';
 import { FITTING_BY_ID } from '../../data/fittings.js';
 import {
@@ -144,20 +145,6 @@ function readNewGamePlusCandidateAsync(ctx) {
   } catch (error) {
     return Promise.resolve(null);
   }
-}
-
-function getManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-function nav(ctx, method, arg) {
-  const mgr = getManager(ctx);
-  if (mgr && typeof mgr[method] === 'function') { mgr[method](arg); return; }
-  ctx.bus.emit('ui:' + method, { id: arg });
 }
 
 // First-run splash (spec2/03 §3): after START, a single full-screen line on black, 2.5s, then B0.

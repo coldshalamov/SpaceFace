@@ -17,6 +17,7 @@ import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { isScanDue } from '../core/runReset.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { liveLawIncident } from './lawResponseReadModel.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { findClearSpawnPoint, resolveClearSpawnPos, spawnClearanceRadius } from './spawnClearance.js';
 import { primitiveBlocksSegment, segmentHitsProxy } from '../combat/lineOfSight.js';
@@ -2058,7 +2059,7 @@ export const lawSecurity = {
         || entry?.job !== record.job || claim?.claimId !== record.claimId
         || claim?.holder !== LAW_JOB_RESPONSE_HOLDER
         || current?.data !== record.data || !responseSuccessorsMatch(record, current?.data)
-        || !hasLiveIncident(this.state, record.incidentId)
+        || !liveLawIncident(this.state, record.incidentId)
         || currentSectorId(this.state) !== CERES_ACTIVITY_SECTOR_ID) {
         this._releaseJobResponse(record, 'live_identity_changed');
       }
@@ -2670,7 +2671,7 @@ export const lawSecurity = {
       // two unresolved npc_piracy incidents plus the player_piracy incident all listed the same
       // three responders; incoming hits froze for 15000+ ticks with every incident 'responding').
       const boundTo = responder.data && responder.data.ai && responder.data.ai.witnessIncidentId;
-      if (boundTo != null && boundTo !== incident.id && hasLiveIncident(state, boundTo)) continue;
+      if (boundTo != null && boundTo !== incident.id && liveLawIncident(state, boundTo)) continue;
       liveResponders.push(responder);
     }
 
@@ -5636,7 +5637,7 @@ export const lawSecurity = {
     for (let i = 0; i < hulls.length; i++) {
       const hull = hulls[i];
       const ai = hull?.data?.ai;
-      if (hasDispatchOrder(ai) && !hasLiveIncident(state, ai.witnessIncidentId)) {
+      if (hasDispatchOrder(ai) && !liveLawIncident(state, ai.witnessIncidentId)) {
         this._clearResponder(hull, ai.securityTargetId, ai.witnessIncidentId);
       }
       const stamp = hull?.data?.heatChallenge;
@@ -7281,19 +7282,6 @@ function responseSuccessorsMatch(record, data) {
 function responseSuccessorMatches(record, data, field) {
   const successors = record?.successors;
   return !!successors && data?.[field] === successors[field];
-}
-
-function hasLiveIncident(state, incidentId) {
-  const incidents = state?.lawSecurity?.incidents;
-  if (!incidents || typeof incidents !== 'object') return false;
-  for (const key in incidents) {
-    if (!Object.prototype.hasOwnProperty.call(incidents, key)) continue;
-    const incident = incidents[key];
-    const status = incident?.status;
-    if (incident?.id === incidentId
-      && (status === 'distress' || status === 'responding' || status === 'monitoring')) return true;
-  }
-  return false;
 }
 
 function releaseControlWithoutForeignWrites(api, record, current, fullCapturedBinding) {
