@@ -998,6 +998,8 @@ export const warmPaths = {
       const buildStartedAt = wallNowMs();
       let buildSliceAt = buildStartedAt;
       let buildLastDebitAt = buildStartedAt;
+      const ownsRoot = () => warm.building && root.parent === scene && this.scene === scene
+        && this.renderer === renderer && this.state === state && this._contextLost !== true;
       const paceIfDue = async () => {
         const buildTick = wallNowMs();
         // The title draws a still scene and can spare 8 ms; loading and flight keep 4.
@@ -1029,6 +1031,7 @@ export const warmPaths = {
           .concat(wreckVisualExemplarSpecs(`${specPrefix}wreck:`))) {
           if (warm.courseWindow && (spec.data?.distressBeacon || spec.data?.rescueExit)) continue;
           await paceIfDue();
+          if (!ownsRoot()) return false;
           try {
             const mesh = this.vf.build(spec);
             if (!mesh) continue;
@@ -1058,6 +1061,7 @@ export const warmPaths = {
         }
         for (const spec of shipSpecs) {
           await paceIfDue();
+          if (!ownsRoot()) return false;
           try {
             const ship = this.vf.build(spec);
             if (!ship) {
@@ -1150,6 +1154,7 @@ export const warmPaths = {
         const hulkShipSpecs = profile === 'opening' ? [] : shipSpecs;
         for (const spec of hulkExemplarSpecsForShips(hulkShipSpecs, `${specPrefix}hulk:`)) {
           await paceIfDue();
+          if (!ownsRoot()) return false;
           try {
             const hulk = this.vf.build(spec);
             if (!hulk) {
@@ -1203,6 +1208,7 @@ export const warmPaths = {
         // roster fields mid-round never links its tracer program inside the fight.
         for (const weapon of WEAPONS) {
           await paceIfDue();
+          if (!ownsRoot()) return false;
           if (!weapon || !weapon.id) continue;
           try {
             const mesh = this.vf.build({
@@ -1238,6 +1244,9 @@ export const warmPaths = {
       teardownWarm();
       return false;
     });
+    // The producer yields before issuing the first attachment. A census that
+    // starts then must still own every request the producer adds on resumption.
+    warm.pendingAttachments.push(warm.buildsReady);
     // Approach-triggered authored upgrades: place/poi/wr: component boundaries only start their
     // compose on first render — under the shell nothing renders them, so they composed at +22 s
     // inside the fight (the wr:world_site_*/GLTFKit_place_* link cluster). Every meshable arena

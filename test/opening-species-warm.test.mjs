@@ -1674,3 +1674,20 @@ test('the bounded census dedupes holders and brood twins a follow-up census woul
   assert.match(finish, /broodTwinsMounted/, 'pool twins mount once per warm');
 });
 
+
+test('an opening warm holds its producer across yields and stops minting after detachment', async t => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('no fixture GLBs'); });
+  let built = 0;
+  const owner = Object.assign(Object.create(renderSystem), {
+    scene: new THREE.Scene(), renderer: { extensions: { has: () => false } },
+    vf: { build() { built++; return new THREE.Group(); } },
+    state: { mode: 'loading', render: { meshes: new Map() }, world: {}, entities: new Map(), player: {} },
+    _rosterPrewarmRoots: [], _rosterPrewarmPending: new Set(), _rosterPrewarmPendingLabels: new WeakMap(),
+  });
+  const warm = owner._beginCrucibleBoundedRosterWarm({ profile: 'opening', yieldToMain: async () => {} });
+  assert.ok(warm.pendingAttachments.includes(warm.buildsReady));
+  const before = built;
+  warm.root.removeFromParent();
+  assert.equal(await warm.buildsReady, false);
+  assert.equal(built, before);
+});
