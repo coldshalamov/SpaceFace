@@ -11,8 +11,9 @@
 // bounded plain object. Swarm runs never see this module act, and the 47-A replay route
 // stays outside every activation radius.
 
+import { distSqXZ } from '../core/math.js';
 import { ADVENTURE_ARENA_SITES } from '../data/adventureArenaSites.js';
-import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { dynamicBodiesNear, shove } from './environmentBodies.js';
 import { cinderSluicePhase, CINDER_SLUICE_SITE_ID } from '../data/environmentalMachinery.js';
 import { updateAdventureEpisodes } from './adventureEpisodes.js';
 
@@ -40,12 +41,6 @@ function siteWorldBag(state) {
   return fresh;
 }
 
-function dist2(a, b) {
-  const dx = (a.x || 0) - (b.x || 0);
-  const dz = (a.z || 0) - (b.z || 0);
-  return dx * dx + dz * dz;
-}
-
 /** The site whose activation radius contains `pos` in the player's current sector, or null. */
 export function activeAdventureArenaSiteAt(state, pos) {
   if (!state || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
@@ -54,33 +49,9 @@ export function activeAdventureArenaSiteAt(state, pos) {
   const r2 = ADVENTURE_ARENA_SITE_RADIUS * ADVENTURE_ARENA_SITE_RADIUS;
   for (const site of ADVENTURE_ARENA_SITES) {
     if (site.sectorId !== sectorId) continue;
-    if (dist2(pos, site.center) <= r2) return site;
+    if (distSqXZ(pos, site.center) <= r2) return site;
   }
   return null;
-}
-
-function dynamicBodiesNear(state, center, radius) {
-  const out = [];
-  const entities = state.entities;
-  if (!entities || typeof entities.forEach !== 'function') return out;
-  const r2 = radius * radius;
-  entities.forEach((entity) => {
-    if (!entity || entity.alive === false || !entity.pos) return;
-    if (entity.physicsBody && entity.physicsBody.dynamic === false) return;
-    if (entity.docked === true || (entity.data && entity.data.docked === true)) return;
-    if (dist2(entity.pos, center) > r2) return;
-    out.push(entity);
-  });
-  return out;
-}
-
-function shove(entity, ix, iz, source) {
-  if (typeof queuePhysicsImpulse === 'function') {
-    queuePhysicsImpulse(entity, { x: ix, z: iz }, { source });
-  } else if (entity.vel && Number.isFinite(entity.vel.x)) {
-    entity.vel.x += ix / Math.max(1, entity.mass || 1);
-    entity.vel.z += iz / Math.max(1, entity.mass || 1);
-  }
 }
 
 // —— lagrange_crucible: two-pylon saddle. Bodies drift toward the midpoint gently, but the
@@ -213,7 +184,7 @@ function tickCurrentSiteDeeds(state, site, bag) {
   const player = state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
   if (!player || !player.pos || !player.vel) return;
-  if (dist2(player.pos, site.center) > ADVENTURE_ARENA_SITE_RADIUS * ADVENTURE_ARENA_SITE_RADIUS) return;
+  if (distSqXZ(player.pos, site.center) > ADVENTURE_ARENA_SITE_RADIUS * ADVENTURE_ARENA_SITE_RADIUS) return;
   const record = state.sites && state.sites.worldById && state.sites.worldById[CINDER_SLUICE_SITE_ID];
   const phase = cinderSluicePhase(record || null, Number(state.simTime) || 0);
   const dir = phase && phase.dir ? phase.dir : { x: 1, z: 0 };
