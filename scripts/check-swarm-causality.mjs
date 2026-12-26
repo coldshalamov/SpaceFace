@@ -186,6 +186,18 @@ function driveCruiseInput(state, player, _elapsedS, orbitRadius = 210) {
     dirX = tx + rx * radialErr * 0.65;
     dirZ = tz + rz * radialErr * 0.65;
   }
+  // The room has solid structures on the circle. Lean away from any that are close, as a pilot
+  // would, or the ship sits pinned against one and the soak measures a parked ship.
+  for (const e of state.entityList || []) {
+    if (!e || e.type !== 'station' || !e.collides || !e.pos) continue;
+    const ax = px - e.pos.x;
+    const az = pz - e.pos.z;
+    const d = Math.hypot(ax, az) || 1;
+    const near = 1 - (d - (e.radius || 0)) / 90;
+    if (near <= 0) continue;
+    dirX += (ax / d) * near * 2.5;
+    dirZ += (az / d) * near * 2.5;
+  }
   steerTowardWorldDir(state, player, dirX, dirZ, 1);
   if (player.flags) player.flags.boosting = false;
   state.input.boost = false;
