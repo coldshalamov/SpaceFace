@@ -27,6 +27,7 @@ import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from '
 import { acquireSharedKtx2Loader, releaseSharedKtx2Loader } from './assetLoader.js';
 import { dedupError } from '../core/warnDedup.js';
 import { wallNowMs as now } from '../core/wallNow.js';
+import { HELIOS_ORBIT } from './deepFieldDesign.js';
 
 /**
  * Root-relative URLs survive esbuild chunk relocation and use the same browser/Electron route,
@@ -54,14 +55,13 @@ export const DEEP_SKY_PLATES = Object.freeze({
     height: 1024,
     residentBytes: 11184812,
   }),
-  // The break in the orbital rail frames the sun. Retain the logical plate ID used by
-  // arrivals and berth windows. Both new paintings fit below the old 2K plate's footprint.
+  // Four bearings and the berth window stay within the 2K plate budget.
   'sky-helios-sunward-limb': Object.freeze({
     id: 'sky-helios-sunward-limb',
     url: '/assets/background/deep-sky/sky-helios-sundered-orbit.png',
-    width: 1672,
-    height: 941,
-    residentBytes: 8387888,
+    width: HELIOS_ORBIT.width,
+    height: HELIOS_ORBIT.height,
+    residentBytes: 11128488,
   }),
   'sky-sedna-vigil': Object.freeze({
     id: 'sky-sedna-vigil',

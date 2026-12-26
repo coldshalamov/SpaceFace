@@ -27,6 +27,7 @@ import {
 } from '../src/render/deepSkyPlates.js';
 import { HEAVY_ADMISSION_EVENTUAL_SKIP } from '../src/render/admissionSliceBudget.js';
 import { SpaceBackground } from '../src/render/spaceBackground.js';
+import { HELIOS_ORBIT } from '../src/render/deepFieldDesign.js';
 import {
   SECTOR_VISUAL_PROFILES, resolveBackgroundPaintedSky, resolveBackgroundSky,
 } from '../src/data/sectorVisualProfiles.js';
@@ -123,6 +124,22 @@ test('the runtime registry agrees with the bake manifest', () => {
   const sizes = Object.values(DEEP_SKY_PLATES).map(plate => plate.residentBytes).sort((a, b) => b - a);
   assert.equal(deepSkyPeakResidentBytes(), sizes[0] + sizes[1]);
   assert.ok(manifest.peakResidentBytes <= deepSkyPeakResidentBytes());
+});
+
+test('the four Helios bearings fit a single 2K sky allocation, including the mip tail', () => {
+  const { width, height, originalHeight, frontHeight, sideHeight } = HELIOS_ORBIT;
+  const base = DEEP_SKY_PLATES['sky-helios-sunward-limb'];
+  const png = readFileSync(resolve(ROOT, base.url.slice(1)));
+  const ktx = readFileSync(resolve(ROOT, base.url.slice(1) + '.ktx2'));
+  for (const dims of [[png.readUInt32BE(16), png.readUInt32BE(20)],
+    [ktx.readUInt32LE(20), ktx.readUInt32LE(24)], [base.width, base.height]]) {
+    assert.deepEqual(dims, [width, height]);
+  }
+  assert.equal(base.residentBytes, plateResidentBytes(width, height));
+  assert.ok(base.residentBytes <= plateResidentBytes(2048, 1024));
+  assert.equal(frontHeight, 528, 'the berth window contains only the sunward image');
+  assert.equal(height - sideHeight, Math.ceil(originalHeight / 4) * 4);
+  assert.equal((width / 2) % 4, 0, 'no compression block straddles the eclipse and drydock');
 });
 
 test('every region binds a plate that exists, and a plateless region costs nothing', () => {

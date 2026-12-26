@@ -1,29 +1,10 @@
-// SpaceFace SPEC3-F8b — "Painted Deep-Field" background.
-//
-// One THREE.Group locked to the camera's X/Z, floating at a fixed depth below the play plane.
-// Runtime layers reserve the far depth boundary, test against gameplay geometry and never write
-// depth. Their physical planes still own perspective/parallax, but cannot intersect a station's
-// underside. Negative group order keeps them behind transparent canopies, shields, and VFX.
-// Offscreen bake passes stay depthless.
-//   L0  clean near-black void                                           (baked tile, opaque)
-//   L1  rare sector-owned nebula structure                              (baked tile, alpha blend)
-//   L2  anomaly-only glow wisps                                         (baked tile, additive)
-//   L3  live star points, continuous per-star parallax + twinkle       (one THREE.Points)
-//   L4  hero stars (compact optical halos), per-instance parallax       (one InstancedMesh)
-//   L5  painted planet atlas and ringed landmark                     (sprites)
-//   L5b wormhole — the one live-animated shader, small quad only
-//   L6  comet streak (rare, subtle)
-//
-// Key invariants:
-//  * All baked noise is EXACTLY periodic (integer lattice periods, x2 lacunarity) → seamless tiles.
-//  * Parallax = closed-form UV offset from absolute camera position, computed in JS doubles and
-//    wrapped mod 1 before upload → no float drift at far coordinates, no accumulation state.
-//  * Hero objects (planets/wormholes) are hashed on a grid in PARALLAX-SCALED background space
-//    (bg = world * par), so placement is stable and heroes keep appearing forever as you fly.
-//  * Painted stills share two images; cached bakes only recover failed authored-image loads.
-//  * Repeat periods per layer are staggered (~golden ratio) so the combined pattern never aligns;
-//    each layer's visual repeat distance is >= ~25 screens of flight.
-import { SKY_BASE_GLSL } from './deepFieldDesign.js';
+// Deep field. A camera-centred group below the flight plane reserves far depth,
+// testing against geometry without writing depth. Negative group order keeps
+// the void, nebula, stars, planets and streaks behind glass, shields and VFX.
+// Offscreen bakes stay depthless. Tiles use periodic noise at staggered frequencies.
+// Wrap absolute camera offsets in doubles before upload and hash landmarks in
+// parallax-scaled space for stable travel far from the origin.
+import { HELIOS_OCCULTATION, HELIOS_ORBIT, SKY_BASE_GLSL } from './deepFieldDesign.js';
 import * as THREE from 'three';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
@@ -839,6 +820,7 @@ const RIBBON_FRAG = /* glsl */`
 `;
 
 const STAR_VERT = /* glsl */`
+  ${HELIOS_OCCULTATION}
   attribute vec3 aColor;
   attribute float aSize;        // world units at the star plane
   attribute float aPar;         // parallax factor 0.10..0.45
@@ -935,6 +917,7 @@ const STAR_VERT = /* glsl */`
     // its own; shipped/haze stars keep the exact authored response.
     float deepFloorGain = aPar <= 0.095 ? 1.75 : 1.0;
     vAlpha = aBase * (0.82 + 0.18 * tw) * uIntensity * deepFloorGain * skyGain / effStretch;
+    vAlpha *= backgroundStar(mvPosition.xyz);
     vColor = aColor * uTint;
     gl_Position = projectionMatrix * mvPosition;
   }
@@ -972,6 +955,7 @@ const STAR_FRAG = /* glsl */`
 // Same wrap-with-own-parallax as the points, so no popping ever.
 // ----------------------------------------------------------------------------
 const FLARE_VERT = /* glsl */`
+  ${HELIOS_OCCULTATION}
   attribute vec3 aColor;
   attribute float aSizePx;      // on-screen size in pixels (reference buffer height)
   attribute float aPar;
@@ -1019,7 +1003,7 @@ const FLARE_VERT = /* glsl */`
     vColor = aColor;
     vRotation = aRotation;
     // Additive blending again: conserve energy so a smeared flare spreads instead of blooming.
-    vDim = 1.0 / stretch;
+    vDim = backgroundStar(viewCenter.xyz) / stretch;
   }
 `;
 const FLARE_FRAG = /* glsl */`
@@ -2707,6 +2691,7 @@ export class SpaceBackground {
       vertexShader: STAR_VERT,
       fragmentShader: STAR_FRAG,
       uniforms: {
+        uEclipse: { value: 0 },
         uCamPos: { value: new THREE.Vector2(0, 0) },
         uCellSize: { value: cell },
         uWindowBias: { value: new THREE.Vector2(0, this.windowBiasZ) },
@@ -2754,6 +2739,7 @@ export class SpaceBackground {
       vertexShader: FLARE_VERT,
       fragmentShader: FLARE_FRAG,
       uniforms: {
+        uEclipse: { value: 0 },
         uMap: { value: this.flareAtlas },
         uCamPos: { value: new THREE.Vector2(0, 0) },
         uCellSize: { value: cell },
@@ -3768,10 +3754,17 @@ export class SpaceBackground {
       if (un.uSkyBaseOffset && un.uSkyBaseScale) {
         const image = this.deepSkyBases?.activeId ?? baseArt?.plate;
         const east = image === 'sky-sedna-vigil' || image === 'sky-ashfall-burn-front' || image === 'sky-ceres-graveyard';
-        un.uOrbitView?.value.set(image === 'sky-helios-sunward-limb' ? 1 : east ? -1 : 0, this.state?.camera?.viewMix || 0);
+        const helios = image === 'sky-helios-sunward-limb';
+        const mix = this.state?.camera?.viewMix || 0;
+        un.uOrbitView?.value.set(helios ? 1 : east ? -1 : 0, mix);
+        const eclipse = helios ? mix * (this._skyBaseStrength || 0) : 0;
+        const stars = this.stars?.mat.uniforms.uEclipse, flares = this.flares?.mat.uniforms.uEclipse;
+        if (stars) stars.value = eclipse;
+        if (flares) flares.value = eclipse;
         const baseParallax = baseArt?.parallax || 0.002;
         const baseImage = this.skyBase?.image;
-        const baseAspect = baseImage?.height ? baseImage.width / baseImage.height : 16 / 9;
+        const baseAspect = helios ? HELIOS_ORBIT.width / HELIOS_ORBIT.originalHeight
+          : baseImage?.height ? baseImage.width / baseImage.height : 16 / 9;
         const baseScaleX = 0.88 * Math.min(1, aspect / baseAspect);
         const baseScaleY = 0.88 * Math.min(1, baseAspect / aspect);
         un.uSkyBaseScale.value.set(baseScaleX, baseScaleY);

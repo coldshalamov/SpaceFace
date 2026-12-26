@@ -21,6 +21,7 @@ import {
   resolveSectorVisualProfile,
 } from '../src/data/sectorVisualProfiles.js';
 import { DEEP_SKY_PLATES } from '../src/render/deepSkyPlates.js';
+import { HELIOS_ORBIT } from '../src/render/deepFieldDesign.js';
 import { decodePng, measurePlate } from '../tools/art/bake_deep_sky_plates.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -140,15 +141,18 @@ test('the baked skies stay under the action-over-sky luminance bound', () => {
   }
 });
 
-// SKY_BASE_GLSL projects the upper 528 rows sunward and the last 413 behind the pilot.
+// SKY_BASE_GLSL projects the upper 528 rows sunward and the next 413 behind the pilot.
 test('Helios keeps the limb and the torn shipyard on opposite bearings with room to fly', () => {
   const art = resolveBackgroundSky(SECTOR_VISUAL_PROFILES.helios_core);
   assert.equal(resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core), null, 'nothing is mixed over it');
   const plate = DEEP_SKY_PLATES[art.plate];
   const image = decodePng(readFileSync(resolve(ROOT, `.${plate.url}`)));
   assert.deepEqual([image.width, image.height], [plate.width, plate.height]);
-  const front = measurePlate(image.rgb8, image.width, 528);
-  const aft = measurePlate(image.rgb8.subarray(image.width * 528 * 3), image.width, image.height - 528);
+  const { frontHeight, originalHeight, sideHeight } = HELIOS_ORBIT;
+  const front = measurePlate(image.rgb8, image.width, frontHeight);
+  const aft = measurePlate(image.rgb8.subarray(image.width * frontHeight * 3), image.width, originalHeight - frontHeight);
+  const sides = measurePlate(image.rgb8.subarray(image.width * (image.height - sideHeight) * 3), image.width, sideHeight);
+  assert.ok(sides.median < 0.06 && sides.edgeMean < .02, 'side bearings return to deep space');
   assert.ok(front.median < 0.06 && aft.median < 0.06);
   assert.ok(front.quadrantMean.lowerLeft < 0.02 && front.corridorCoverage05 < 0.03);
   assert.ok(front.quadrantMean.upperRight > 3 * front.quadrantMean.upperLeft);
