@@ -86,6 +86,7 @@ let posted = false;
 let wake = null;
 let frameDeadline = 0;
 let preferRequired = true;
+let preferPriority = true;
 let expectingFrame = typeof globalThis.requestAnimationFrame === 'function';
 
 function cancelWake() {
@@ -120,6 +121,7 @@ function removeTask(index) {
   if (!pending.length) {
     cancelWake();
     preferRequired = true;
+    preferPriority = true;
   }
   return task;
 }
@@ -208,7 +210,7 @@ export function promoteAfterPresent(key, priority) {
 }
 
 function pickTask(now, remaining, allowOverrun) {
-  let best = -1, background = -1, required = -1;
+  let best = -1, background = -1, required = -1, urgent = -1;
   for (let i = 0; i < pending.length; i++) {
     const task = pending[i];
     if (task.ticket > through && !task.continuation) continue;
@@ -216,16 +218,21 @@ function pickTask(now, remaining, allowOverrun) {
     if (task.due <= now && (fits || allowOverrun)) {
       if (task.required) {
         if (required < 0 || task.ticket < pending[required].ticket) required = i;
-      } else if (background < 0 || task.ticket < pending[background].ticket) background = i;
+      } else {
+        if (background < 0 || task.ticket < pending[background].ticket) background = i;
+        if (task.priority > 0 && (urgent < 0 || task.priority > pending[urgent].priority
+          || (task.priority === pending[urgent].priority && task.ticket < pending[urgent].ticket))) urgent = i;
+      }
     }
     if (!fits) continue;
     if (best < 0 || (task.required !== pending[best].required
       ? task.required : task.priority > pending[best].priority)) best = i;
   }
   if (background < 0 && required < 0) return best;
-  // Alternate overdue classes, then take the oldest ticket in that class.
-  // Promotion changes priority, never the age of a queued request.
-  return background < 0 || (preferRequired && required >= 0) ? required : background;
+  // In a GPU-bound frame everything may already be overdue. Reserve alternating
+  // background turns for the highest priority and oldest ticket respectively.
+  if (background < 0 || (preferRequired && required >= 0)) return required;
+  return preferPriority && urgent >= 0 ? urgent : background;
 }
 
 async function runAfterPresent() {
@@ -250,7 +257,10 @@ async function runAfterPresent() {
         }
         started++;
         ran = true;
-        if (task.due <= now) preferRequired = !task.required;
+        if (task.due <= now && pending.length) {
+          preferRequired = !task.required;
+          if (!task.required) preferPriority = !preferPriority;
+        }
         const deadline = now + (forced ? task.estimateMs : remaining);
         task.resolve(task.run ? task.run(deadline) : deadline);
       } catch (error) {
