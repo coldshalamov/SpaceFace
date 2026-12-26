@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // check-title-continue-runtime.mjs - browser smoke for title-screen Continue trust.
 //
-// Boots the canonical player URL with a seeded SFS campaign, verifies Continue is enabled with the
-// latest-slot context visible on the title screen, and verifies the button emits game:load with the
-// same concrete slot shown to the player.
+// Boots the canonical player URL with a seeded SFS campaign. The Adventure door, its Continue
+// choice and the resulting game:load must all name the same save.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -14,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 import { collectPageIssues } from './lib/browser-issues.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
+import { pressTitleAction } from './lib/titleRoute.mjs';
+import { installFrameKeepalive } from './lib/playwrightCspPolling.mjs';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { campaignIo } from '../src/save/store/saveIoWorker.js';
 import { probeStore, seedSettings } from './lib/probeSaves.mjs';
@@ -33,6 +34,7 @@ try {
   // window.SF.ctx in ~5 s. Machines without a GPU still fall back to SwiftShader.
   browser = await chromium.launch({ headless: true, args: ['--use-gl=angle', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  await installFrameKeepalive(page);
   const issues = collectPageIssues(page);
   await page.addInitScript(() => sessionStorage.setItem('sf.cinematicSeen', '1'));
   const store = probeStore(PLAYER_STORE_DIR);
@@ -108,35 +110,14 @@ try {
   // these checks actually assert happens after boot and is untouched.
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus && window.SF.ctx, null, { timeout: 30000 });
   await waitForVisible(page, '[data-screen="mainMenu"]', 45000, 'main menu');
-  await page.waitForFunction(() => {
-    const summary = document.querySelector('[data-screen="mainMenu"] .sf-menu-save-summary');
-    return !!(summary && summary.classList.contains('has-save'));
-  }, null, { timeout: 45000 });
-  const continueButton = page.locator('[data-screen="mainMenu"]').getByRole('button', { name: 'Continue', exact: true });
-  await continueButton.waitFor({ state: 'visible', timeout: 10000 });
-
-  const report = await page.evaluate(() => {
-    const text = (sel) => (document.querySelector(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
-    // The Adventure door carries the save: `.sf-menu-save-summary` is the door's own line (ship ·
-    // place · time played), and the full record (slot, objective, credits) is the button's hover
-    // title. The eyebrow now only holds the standing status line.
-    const summary = document.querySelector('[data-screen="mainMenu"] .sf-menu-save-summary');
-    const rect = summary ? summary.getBoundingClientRect().toJSON() : null;
-    return {
-      summaryHasSave: !!summary && summary.classList.contains('has-save'),
-      line: text('[data-screen="mainMenu"] .sf-menu-save-summary'),
-      lineRect: rect,
-    };
-  });
-
-  assert.equal(report.summaryHasSave, true, 'title summary should render occupied-save styling');
-  assert.equal(await continueButton.isEnabled(), true, 'Continue should be enabled when the campaign has an occupied slot');
-  assert(report.lineRect && report.lineRect.width > 20 && report.lineRect.height > 10,
-    'the Continue door line should be visible on the title screen');
-  assert.match(report.line, /Tethys Gate/, 'the door line should show latest save sector context');
-  assert.match(report.line, /Pelican/, 'the door line should show latest save ship context');
-  assert.match(report.line, /1h 1m/, 'the door line should show latest save playtime context');
-  const continueTitle = await continueButton.getAttribute('title') || '';
+  const adventure = page.locator('[data-screen="mainMenu"] [data-action="newGame"]');
+  const summary = adventure.locator('.of-door__status');
+  await summary.filter({ hasText: 'Tethys Gate' }).waitFor({ state: 'visible', timeout: 45000 });
+  assert.match(await adventure.getAttribute('aria-label'), /Adventure.*Continue/, 'the saved game is announced');
+  const line = await summary.innerText();
+  assert.match(line, /Pelican/, 'the door line should show latest save ship context');
+  assert.match(line, /1h 1m/, 'the door line should show latest save playtime context');
+  const continueTitle = await adventure.getAttribute('title') || '';
   assert.match(continueTitle, /Slot 3/, 'Continue tooltip should match the resolved latest save (newest occupied slot)');
   assert.match(continueTitle, /Route: Tethys Trade Hub - Provisions/, 'the tooltip should show latest save objective context');
   assert.match(continueTitle, /12,345 cr/i, 'the tooltip should show latest save credit context');
@@ -152,6 +133,11 @@ try {
     };
   });
 
+  await pressTitleAction(page, 'newGame');
+  const continueButton = page.locator('#sf-confirm-root .sf-confirm__keys--choices')
+    .getByRole('button', { name: /^Continue .*Slot 3.*Pelican.*Tethys Gate/i });
+  await continueButton.waitFor({ state: 'visible', timeout: 10000 });
+  assert.equal(await continueButton.isEnabled(), true, 'the latest save must be playable');
   await continueButton.click({ timeout: 10000 });
   const emitted = await page.waitForFunction(() =>
     (window.__sfContinueProbe || []).some((e) => e.name === 'game:load'),

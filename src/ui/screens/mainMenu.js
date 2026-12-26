@@ -1150,11 +1150,7 @@ export const mainMenuScreen = {
     return inputs.join('');
   },
 
-  // TITLE-01: the doors and the small row. The Adventure door is New Game for a new player and Continue when a
-  // save exists; then New Game stands on the door as its secondary key (never behind More). The small row
-  // (Settings, Help, Quit) is centred under the doors by how many of its words show.
-  // `checking` is the shared-store wait with no local save: Continue is on screen but cannot act yet,
-  // so it waits in the small row as its plain word — never as a dressed door card.
+  // Adventure owns both New Game and Continue. The separate Continue item is a legacy hook.
   _layoutTitleRow() {
     if (!refs || !refs.stage) return;
     const stage = refs.stage;
@@ -1203,8 +1199,9 @@ export const mainMenuScreen = {
         ctx.bus.emit('ui:titleContinueSave', { hasSave });
       }
     }
-    const setAdventureDoorState = (statusText, goText, ariaText) => {
+    const setAdventureDoorState = (statusText, goText, ariaText, title = '') => {
       if (!refs || !refs.bNew) return;
+      if (!isLoading(refs.bNew)) refs.bNew.title = title;
       const doorStatus = refs.bNew.querySelector && refs.bNew.querySelector('.of-door__status');
       if (doorStatus) doorStatus.textContent = statusText || '';
       const doorGo = refs.bNew.querySelector && refs.bNew.querySelector('.of-door__go');
@@ -1244,6 +1241,7 @@ export const mainMenuScreen = {
         doorLine,
         newer ? TITLE_DOORS.adventure.go : TITLE_DOORS.adventure.goSaved,
         'Adventure — ' + (newer ? TITLE_DOORS.adventure.go : 'Continue or start new') + '. ' + doorLine,
+        summary,
       );
       showTitleLoad(refs, true);
     } else {
