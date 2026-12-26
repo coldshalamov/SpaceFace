@@ -13,7 +13,7 @@ import {
   restrictedSalvageForWreck,
   salvagePoolForWreck,
 } from '../data/salvageLegality.js';
-import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityMembershipVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
 import { hash32 } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -305,8 +305,7 @@ export const salvageActions = {
     // walk (isWreck / unstableReactor bag) every tick. Latch when the census stays
     // empty; wake on membership, reactor arm/annotate, or 0.5 s rescan. Soft-GPU fps
     // not claimed. Fresh salvage residual after #146 catch-nets / #147 sanctuary.
-    const laneVersion = entityIndexLaneVersion(state, SALVAGE_UNSTABLE_QUIET_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = entityMembershipVersion(state, SALVAGE_UNSTABLE_QUIET_LANES);
     const tick = state.tick | 0;
     const wakeSeq = this._unstableWakeSeq | 0;
     const quiet = this._unstableQuiet;
@@ -373,8 +372,7 @@ export const salvageActions = {
     if (cookers.length) this._clearCookers(state, cookers, now);
     else this._releaseCookerFlight(state);
 
-    const laneVersionAfter = entityIndexLaneVersion(state, SALVAGE_UNSTABLE_QUIET_LANES);
-    const membershipAfter = laneVersionAfter === -1 ? entityIndexVersion(state) : laneVersionAfter;
+    const membershipAfter = entityMembershipVersion(state, SALVAGE_UNSTABLE_QUIET_LANES);
     if (membershipAfter != null && liveUnstable === 0 && hotCores === 0) {
       this._unstableQuiet = {
         membership: membershipAfter,

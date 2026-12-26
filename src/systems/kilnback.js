@@ -6,7 +6,7 @@ import { authorizeAIEngagement } from '../ai/engagementAuthority.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { hasExplicitPickupAcceptance, resolvePickupAcceptance } from '../core/pickupAcceptance.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
-import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityMembershipVersion } from '../world/livingWorldViews.js';
 import { distXZOrInfinity } from '../core/math.js';
 
 const owners = new WeakMap();
@@ -325,8 +325,7 @@ export const kilnback = {
     // The accepted live actor in fire(), rather than a nominal request, owns the one-time receipt.
   },
   _scanBind(state) {
-    const laneVersion = entityIndexLaneVersion(state, BIND_SCAN_LANES);
-    const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+    const membership = entityMembershipVersion(state, BIND_SCAN_LANES);
     const tick = state.tick | 0;
     const quiet = this._bindScan;
     if (quiet && membership != null && quiet.membership === membership

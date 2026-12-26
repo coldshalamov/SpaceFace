@@ -2970,15 +2970,10 @@ export const encounterDirector = {
 
   // ═══ EVENT ROUTING ════════════════════════════════════════════════════════════════════════════
 
-  // Killed hulls can linger. Clear combat watches both on death and on
-  // removal, so recycled IDs never inherit the previous occupant's history.
-  _retireCombatActor(dir, id, entity) {
-    if (dir.pursuitWatch) delete dir.pursuitWatch[id];
+  _retireCombatActor(entity) {
     if (entity?.alive === false && (entity.data?.ai?.stolenLoot || isAmbientPredationRaider(entity))) {
       ambientRaiderDestroyed(this.state, entity, this._ambientPredationCtx());
     }
-    if (dir.patrolIntervened) delete dir.patrolIntervened[id];
-    if (dir.playerDealtDamageAt) delete dir.playerDealtDamageAt[id];
   },
 
   _onEntityGone(p) {
@@ -2994,7 +2989,7 @@ export const encounterDirector = {
     // death, so leave secured freight with its durable owner on either path.
     const entity = p.entity || liveOccupant;
     const stored = this._saveRestoring || p.reason === 'virtualize' || entity?.data?.worldRecordId != null;
-    this._retireCombatActor(dir, id, stored ? null : entity);
+    this._retireCombatActor(stored ? null : entity);
     releaseActiveMember(dir, id, this.helpers?.spawnBudget);
     // Cache wrecks resolve their salvage-signal encounter when stripped/destroyed. Rows
     // whose script probes a data key (cacheId/sourceId) are not covered by the id
@@ -3036,7 +3031,7 @@ export const encounterDirector = {
   _onEntityKilled(p) {
     if (!p || p.id == null) return;
     const dir = encounterRoster(this.state);
-    this._retireCombatActor(dir, p.id, this.state.entities?.get?.(p.id) || p.entity);
+    this._retireCombatActor(this.state.entities?.get?.(p.id) || p.entity);
     const byPlayer = p.killerId != null && p.killerId === this.state.playerId;
     const externalCaptainId = dir.externalNamed && dir.externalNamed[p.id];
     if (externalCaptainId) {
@@ -3155,8 +3150,8 @@ export const encounterDirector = {
       }
     }
     if (p.attackerId === this.state.playerId) {
-      const playerDealtDamageAt = dir.playerDealtDamageAt || (dir.playerDealtDamageAt = {});
-      if (p.targetId != null) playerDealtDamageAt[p.targetId] = now;
+      const target = this.state.entities?.get?.(p.targetId);
+      if (target?.data && (target.type === 'ship' || target.type === 'drone')) target.data.playerDealtDamageAt = now;
       dir.lastPlayerDealtDamageAt = now;
       // Player fire on a bound raider is intervention, not noise: resolve it BEFORE any other
       // bookkeeping so the retaliation fields exist when scripts/authority read — or, while the
@@ -3327,10 +3322,8 @@ export const encounterDirector = {
     if (isDocked(state)) return;
     const player = this.player();
     if (!player || player.alive === false) return;
-    const watch = dir.pursuitWatch || (dir.pursuitWatch = {});
     const ppos = player.pos || { x: 0, z: 0 };
-    const entities = state.entities;
-    if (!entities) return;
+    if (!state.entities) return;
 
     const pursuitRows = queryLane(state, 'shipLike', this._pursuitShipScratch || (this._pursuitShipScratch = []), Array.isArray(state.entityList) ? 'list' : 'map');
     for (let i = 0; i < pursuitRows.length; i++) {
@@ -3342,60 +3335,48 @@ export const encounterDirector = {
       const pos = ent.pos || { x: 0, z: 0 };
       const dx = pos.x - ppos.x, dz = pos.z - ppos.z;
       const outside = dx * dx + dz * dz > PURSUIT_RADIUS_SQ;
-      const lastDamage = dir.playerDealtDamageAt?.[ent.id];
+      // The clock and the one-intervention limit belong to this particular
+      // pursuer. A replacement cannot inherit them, and Continue retains both.
+      const data = ent.data || (ent.data = {});
+      const lastDamage = data.playerDealtDamageAt;
       const trading = lastDamage != null && now - lastDamage < 45;
-      let row = watch[ent.id];
+      let row = data.pursuitWatch;
       // An existing hostile's clock needs clearing or resetting. A distant
       // stranger or an active exchange cannot open a new clock at all.
       if (!row && (outside || trading)) continue;
-      if (ent.data?.combat?.targetId !== state.playerId && ent.data?.ai?.targetId !== state.playerId
-          && !isHostileForAI(state, ent, player)) continue;
-      if (outside) { delete watch[ent.id]; continue; }
-      if (trading) { row.firstAt = now; continue; }
+      if (outside) { delete data.pursuitWatch; continue; }
+      if (trading || (data.combat?.targetId !== state.playerId && data.ai?.targetId !== state.playerId
+          && !isHostileForAI(state, ent, player))) {
+        if (row && now - row.lastAt > 30) delete data.pursuitWatch;
+        else if (trading) row.firstAt = now;
+        continue;
+      }
       if (!row) {
-        row = watch[ent.id] = {
-          hostileId: ent.id,
-          firstAt: now,
-          lastAt: now,
-          resolved: false,
-        };
+        row = data.pursuitWatch = { firstAt: now, lastAt: now };
       } else {
         row.lastAt = now;
       }
 
-      if (now - row.firstAt >= PURSUIT_RESOLVE_S && !row.resolved) {
+      if (now - row.firstAt >= PURSUIT_RESOLVE_S && !row.mode) {
         this._resolveHostilePursuit(dir, state, ent, row, now);
       }
     }
 
     pursuitRows.length = 0;
-    // Prune stale tracking rows
-    for (const id in watch) {
-      if (!Object.hasOwn(watch, id)) continue;
-      const row = watch[id];
-      const ent = entities.get(row.hostileId);
-      if (!ent || ent.alive === false || now - row.lastAt > 30) {
-        delete watch[id];
-      }
-    }
   },
 
   _resolveHostilePursuit(dir, state, attacker, row, now) {
     const sec = this.sectorSecurity();
-    const patrolIntervened = dir.patrolIntervened && dir.patrolIntervened[attacker.id];
-    if (sec >= 0.25 && !patrolIntervened) {
+    if (sec >= 0.25 && !attacker.data.patrolIntervened) {
       const spawned = this._spawnPatrolIntervention(dir, state, attacker, now);
       if (spawned) {
-        dir.patrolIntervened = dir.patrolIntervened || {};
-        dir.patrolIntervened[attacker.id] = now;
-        row.resolved = true;
+        attacker.data.patrolIntervened = true;
         row.mode = 'patrol';
         return;
       }
     }
 
     this._commitHostileToGrabbingRange(attacker, now);
-    row.resolved = true;
     row.mode = 'grabbing_range';
   },
 
@@ -3433,6 +3414,7 @@ export const encounterDirector = {
       approachTelegraph: 'patrol_challenge',
       noFireResponseWindowS: 1,
     });
+    spec.homeSectorId = sectorId;
     spec.data = spec.data || {};
     spec.data.ai = spec.data.ai || {};
     const ai = spec.data.ai;
@@ -3460,6 +3442,7 @@ export const encounterDirector = {
     spec.data.combat.targetId = attacker.id;
     const spawned = spawnEntity(spec);
     if (!spawned) return false;
+    this.registry?.get('lawSecurity')?.registerPursuitPatrol(spawned, attacker, player, PURSUIT_RADIUS);
 
     const hail = patrolInterventionHailFor(jurisdiction);
     const seed = state.meta && state.meta.seed;
@@ -4928,9 +4911,6 @@ function freshState() {
     harassWatch: {},
     harassPool: [],
     mercyRearm: [],
-    pursuitWatch: {},
-    patrolIntervened: {},
-    playerDealtDamageAt: {},
     proxStarve: {},
     // Ambient predation evaluator bookkeeping — transient only (never saved): a load rebuilds the
     // cadence clock and the raid sequence naturally while entity stamps reconcile fail-closed.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  entityMembershipVersion,
   forEachJobInteractable,
   forEachLivingWorldActor,
   indexedShipLikeScan,
@@ -136,4 +137,14 @@ test('indexed ship-like scan prefers the compact bucket over the fat master list
   const witness = barkDirector._nearestWitness();
   assert.equal(witness && witness.id, npc.id);
   assert.equal(masterReads, 0, 'witness search must not read the fat entityList');
+});
+
+test('membership readers share lane, legacy and unready invalidation', () => {
+  const entityIndex = { __spacefaceEntityIndexV1: true, ready: true, version: 17 };
+  const state = { entityIndex };
+  assert.equal(entityMembershipVersion(state, ['shipLike']), 17);
+  entityIndex.laneVersions = { shipLike: 3, projectiles: 101 };
+  assert.equal(entityMembershipVersion(state, ['shipLike']), 3);
+  entityIndex.ready = false;
+  assert.equal(entityMembershipVersion(state, ['shipLike']), null);
 });

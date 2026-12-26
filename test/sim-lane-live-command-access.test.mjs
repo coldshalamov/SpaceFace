@@ -405,6 +405,22 @@ test('new live sends never renew a silent worker watchdog', t => {
   assert.match(f.lane.getDiagnostics().error, /flight made no progress/);
 });
 
+test('veil warm-up skips busy frames and leaves no step debt at reveal', t => {
+  const f = fixture(t);
+  f.state.render.loadSession = { veil: { holdsSim: true } };
+  const runner = f.lane.runner;
+  runner.setClockActive(false);
+  assert.equal(runner.stepOnce(), true);
+  const effects = createTimeEffects(f.state);
+  effects.set('test:slow', { scale: 0.5 });
+  for (let frame = 0; frame < 6; frame++) assert.equal(runner.stepOnce(), false);
+  f.state.render.loadSession.veil.holdsSim = false;
+  runner.setClockActive(true);
+  f.reply();
+  assert.deepEqual(f.commands().map(m => m.steps).filter(Boolean), [1]);
+  assert.ok(f.commands().some(m => m.commands.some(c => c.t === 'timeEffects')));
+});
+
 test('clock commands send the time-effects snapshot only when it changes, across hold and release', t => {
   const f = fixture(t);
   const effects = createTimeEffects(f.state);

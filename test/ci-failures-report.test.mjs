@@ -20,6 +20,13 @@ function tempDir(t) {
   return dir;
 }
 
+test('short failure messages keep both values and bound multiline output', async () => {
+  const error = { message: 'wrong hull\n+ actual - expected\n\n+ 27\n- 93\n' + 'extra'.repeat(2000) };
+  const event = { type: 'test:complete', data: { file: 'a.test.mjs', details: { passed: false, error } } };
+  const [line] = await Array.fromAsync(failures([event]));
+  assert.equal(JSON.parse(line).message, 'wrong hull | + 27 | - 93');
+});
+
 test('the reporter records a failure whatever was thrown, then says it finished', async () => {
   const revoked = Proxy.revocable({}, {});
   revoked.revoke();

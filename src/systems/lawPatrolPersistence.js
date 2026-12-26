@@ -7,7 +7,8 @@ export function capturePatrolPursuits(law) {
   const { state } = law;
   const rows = [];
   for (const incident of Object.values(state.lawSecurity.incidents)) {
-    if (incident.status !== 'responding' || incident.playerLadder || incident.rankFromVictim
+    if (incident.status !== 'responding' || incident.playerLadder
+      || (incident.rankFromVictim && incident.cause !== 'pursuit_intervention')
       || incident.victimAnchor || incident.spawnBudgetDeferred) continue;
     const offender = state.entities.get(incident.attackerId);
     if (!offender?.alive || offender.type !== 'ship' || offender.id === state.playerId) continue;
@@ -46,11 +47,13 @@ export function restorePatrolPursuits(state, payload, stationByPublicId, disenga
       || !Number.isFinite(row.radius) || row.radius <= 0
       || ![row.startedAt, row.lastDamageAt, row.dispatchedAt].every(t => Number.isFinite(t) && t >= 0 && t <= state.simTime)) continue;
     const attacker = resolve(row.attackerId, row.attackerGeneration);
-    const station = stationByPublicId(state, row.stationId);
-    if (!attacker || attacker.id === state.playerId || !station?.alive
-      || disengaged(row, attacker, station.pos, state.simTime)) continue;
-    const victim = resolve(row.victimId, row.victimGeneration);
-    const key = `${row.stationId}:${attacker.id}`;
+    const intervention = row.cause === 'pursuit_intervention';
+    const station = intervention ? null : stationByPublicId(state, row.stationId);
+    const victim = intervention ? state.entities.get(state.playerId) : resolve(row.victimId, row.victimGeneration);
+    const anchor = intervention ? victim : station;
+    if (!attacker || attacker.id === state.playerId || !anchor?.alive
+      || disengaged(row, attacker, anchor.pos, state.simTime)) continue;
+    const key = `${intervention ? 'pursuit' : row.stationId}:${attacker.id}`;
     if (state.lawSecurity.incidents[key]) continue;
     const responderIds = [], responderGenerations = {};
     for (const ref of row.responders) {
@@ -61,6 +64,7 @@ export function restorePatrolPursuits(state, payload, stationByPublicId, disenga
       responderIds.push(patrol.id);
       responderGenerations[patrol.id] = occupantLifeOf(patrol);
       ai.securityTargetId = attacker.id;
+      if (ai.targetId === row.attackerId) ai.targetId = attacker.id;
       if (ai.activity?.targetId === row.attackerId) ai.activity.targetId = attacker.id;
       const combat = patrol.data.combat;
       if (combat?.targetId === row.attackerId) combat.targetId = attacker.id;
@@ -68,8 +72,8 @@ export function restorePatrolPursuits(state, payload, stationByPublicId, disenga
     }
     if (!responderIds.length) continue;
     state.lawSecurity.incidents[key] = {
-      id: row.id, stationId: row.stationId, stationEntityId: station.id, stationGeneration: occupantLifeOf(station),
-      ringPos: { x: station.pos.x, z: station.pos.z }, radius: row.radius, factionId: row.factionId,
+      id: row.id, stationId: row.stationId, stationEntityId: station?.id, stationGeneration: occupantLifeOf(station),
+      rankFromVictim: intervention, ringPos: { x: anchor.pos.x, z: anchor.pos.z }, radius: row.radius, factionId: row.factionId,
       cause: row.cause, status: 'responding', startedAt: row.startedAt, lastDamageAt: row.lastDamageAt,
       dispatchedAt: row.dispatchedAt, attackerId: attacker.id, attackerGeneration: occupantLifeOf(attacker),
       victimId: victim?.id ?? null, victimGeneration: occupantLifeOf(victim), responderIds, responderGenerations,
