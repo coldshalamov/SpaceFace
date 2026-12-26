@@ -23,7 +23,7 @@ import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 /* The two bays behind the doors (Codex Astra, 12-13; masters art/masters/title/{swarm,adventure}.png):
    Swarm is the furnace launch deck, hulls nosing out of the Foundry glare; Adventure is the sunlit
-   orbital quay under a green nebula. Each is painted at twice the largest door picture (484x343 at
+   orbital quay over a blue planet. Each is painted at twice the largest door picture (484x343 at
    1920) and framed for it, so it fills the threshold centred, with room for the awake zoom. */
 const ADVENTURE_IMG = runtimeAssetUrl('assets/ui/generated/title/adventure-x3.webp', import.meta.url);
 const SWARM_IMG = runtimeAssetUrl('assets/ui/generated/title/swarm-x3.webp', import.meta.url);
@@ -196,7 +196,7 @@ ${DOOR} > .of-door__art::before {
   content:""; position:absolute; inset:0;
   background:var(--door-img) center / cover no-repeat;
   /* a door at rest is a dim threshold; the awake one is lit (below) */
-  filter:brightness(.58) saturate(.78);
+  filter:brightness(.84) saturate(.93);
   transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.06); transform-origin:50% 50%;
   transition:transform .4s ${EASE}, filter .2s ${EASE}; }
 ${DOOR} > .of-door__art::after {
@@ -278,7 +278,7 @@ ${DOOR}[aria-disabled="true"] { cursor:progress; }
    that is the keyboard's mark, not the pointer's. */
 ${DOOR}[data-loading="1"] { opacity:.55 !important; cursor:progress; }
 ${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) { transform:none !important; }
-${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__art::before { filter:brightness(.58) saturate(.78); transform:scale(1.06); }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__art::before { filter:brightness(.84) saturate(.93); transform:scale(1.06); }
 ${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__name { color:${INK}; text-shadow:${DOOR_INK}; }
 ${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__name::before { opacity:0; }
 
@@ -368,7 +368,7 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${LIFT} { margin-bottom:0 !important; }
   ${ADVENTURE_LINE} { max-width:40ch; }
   ${DOOR} { height:auto !important; min-height:0 !important; padding:0 0 14px !important; justify-content:flex-start !important; }
-  ${DOOR} > .of-door__art { flex:0 0 132px; height:132px; margin-bottom:10px; }
+  ${DOOR} > .of-door__art { flex:0 0 clamp(148px, 48vw, 240px); height:clamp(148px, 48vw, 240px); margin-bottom:10px; }
   ${DOOR} > .of-door__status { display:none; }
   ${DOOR} > .of-door__go { display:inline-flex; margin-top:10px; font:800 14px/1 ${STENCIL}; letter-spacing:.06em; text-transform:uppercase; color:${GOLD}; }
   ${DOOR} > .of-door__kicker { display:none; }
@@ -385,6 +385,13 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${T} .sf-title-plate__stage { font-size:12px; }
   ${ROW_LI} { flex:1 1 calc(50% - 6px) !important; }
   ${ROW_BTN} { width:100% !important; min-height:44px !important; height:44px; margin:0 !important; }
+  /* A snapped desktop window keeps the desktop button labels. Let the
+     footer follow their intrinsic height even when a save is present. */
+  ${T}:not(.orr-title--phone) {
+    grid-template-rows:max-content minmax(max-content,1fr) max-content !important;
+    padding:clamp(16px, 6vw, 36px) !important; }
+  ${T}:not(.orr-title--phone) > .dp-frame__body { display:block !important; min-height:max-content !important; }
+  ${T}:not(.orr-title--phone) .of-title-actions { min-width:0 !important; max-height:none !important; }
 }
 /* The shutter is 1920 x 1080, cover, right-centred. Its two strips ride the same drift as the paint and tag. */
 ${T}[data-attract="1"] .k-world--plate { animation-iteration-count:1; animation-fill-mode:forwards; }
@@ -439,19 +446,40 @@ ${DOOR}[data-door="swarm"][data-awake] .of-door__air::after { animation:sf-drive
 @keyframes sf-drive {
   from { transform:translateY(-12%) scaleX(.62); opacity:0; }
   to { transform:none; opacity:.56; } }
-/* Quay beacon to crane to the central docking collar. */
+/* Helios has a high horizon. Crop from the bottom where the rocks
+   are, except in a shallow bay where the tug needs to stay in frame.
+   A shared painted rectangle keeps the lights on the metal as it moves. */
+${DOOR}[data-door="adventure"] > .of-door__art::before,
+${DOOR}[data-door="adventure"] .of-door__air {
+  inset:auto; left:50%; top:min(8px, calc(100cqh - 47cqw - 4px));
+  width:max(calc(100cqw - 18px), calc(141.10787cqh - 20px)); aspect-ratio:968/686;
+  translate:-50% 0; transform-origin:50% 0; }
 ${DOOR}[data-door="adventure"] .of-door__air::before {
-  inset:0; background:radial-gradient(ellipse 4% 1.2% at 50% 52.5%, #b2faff, transparent); }
+  inset:0; background:radial-gradient(ellipse 2.75% 3.88% at 25.5% 60.8%,
+    transparent 17%, #c5ffff 31%, #5cf5ffbb 46%, transparent 89%);
+  transform-origin:25.5% 60.8%; }
+${DOOR}[data-door="adventure"][data-awake] .of-door__air {
+  background:
+    radial-gradient(circle at 70.8% 63.2%, #fff9d7 0 1px, #ffae3a99 2px, transparent 3.7px),
+    radial-gradient(circle at 75.1% 61.3%, #fff9d7 0 1px, #ffae3a99 2px, transparent 3.7px),
+    radial-gradient(circle at 79.4% 59.5%, #fff9d7 0 1px, #ffae3a99 2px, transparent 3.7px),
+    radial-gradient(circle at 83.7% 57.6%, #fff9d7 0 1px, #ffae3a99 2px, transparent 3.7px); }
+/* One hot lamp travels the four fixed beacons along the lip of the berth. */
 ${DOOR}[data-door="adventure"] .of-door__air::after {
-  inset:0; background:radial-gradient(circle at 50% 52.5%, #fff 0 1px, #77e6ff 2px, transparent 7px); }
-${DOOR}[data-door="adventure"][data-awake] .of-door__air::after { animation:sf-approach .72s ease-in-out both; }
-${DOOR}[data-door="adventure"][data-awake] .of-door__air::before { animation:sf-dock .24s .56s both; }
+  inset:0; background:radial-gradient(circle at 70.8% 63.2%, white 0 1px, #ffc677bb 2px, transparent 6px); }
+${DOOR}[data-door="adventure"][data-awake] .of-door__air::after { animation:sf-approach .72s linear both; }
+${DOOR}[data-door="adventure"][data-awake] .of-door__air::before { animation:sf-dock .55s ease-out both; }
 @keyframes sf-approach {
-  from { transform:translateY(-28.5%); opacity:0; }
-  18% { transform:translateY(-24%); opacity:.9; }
-  55% { transform:translate(17%,-5.5%); opacity:.9; }
-  to { transform:none; opacity:.56; } }
-@keyframes sf-dock { from { opacity:0; transform:scaleX(.2); } to { opacity:.56; transform:none; } }
+  from { transform:none; opacity:0; }
+  10% { transform:none; opacity:1; }
+  34% { transform:translate(4.3%,-1.9%); opacity:.9; }
+  58% { transform:translate(8.6%,-3.7%); opacity:.9; }
+  82% { transform:translate(12.9%,-5.6%); opacity:1; }
+  to { transform:translate(12.9%,-5.6%); opacity:0; } }
+@keyframes sf-dock {
+  from { opacity:0; transform:scale(.68); }
+  60% { opacity:.95; transform:scale(1.26); }
+  to { opacity:.54; transform:scale(1); } }
 
 ${T}:not([data-title-lit="motion"]) button.of-door,
 ${T}:not([data-title-lit="motion"]) button.of-door > * { transition:none !important; }

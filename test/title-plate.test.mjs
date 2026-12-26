@@ -171,14 +171,16 @@ test('mountTitle wires the plate stage label after the menu is pushed, from the 
 });
 
 
-test('lamp masks share the right-centred plate and the two centred cover pictures', () => {
+test('lamp masks share the right-centred plate and each fitted door painting', () => {
   const css = TITLE_DOORS_LAYOUT_CSS;
   assert.match(css, /\.of-hangar-light \{[^}]*right:0; top:50%;[^}]*aspect-ratio:1920\/1080/);
   assert.match(css, /of-hangar-light::before \{ left:73\.8%; top:6\.5%/);
   assert.match(css, /of-hangar-light::after \{ left:78\.7%; top:2\.6%/);
   assert.match(css, /\.of-door__air \{[^}]*width:max\(100cqw, 141\.10787cqh\); aspect-ratio:968\/686;[^}]*transform-origin:50% 50%/);
   assert.match(css, /at 33\.5% 74%[^}]*at 66\.5% 74%/);
-  assert.match(css, /at 50% 52\.5%/);
+  assert.match(css, /at 25\.5% 60\.8%/);
+  assert.match(css, /at 70\.8% 63\.2%[^}]*at 83\.7% 57\.6%/);
+  assert.match(css, /\[data-door="adventure"\] > \.of-door__art::before,[^{}]*\.of-door__air \{[^}]*aspect-ratio:968\/686/);
   assert.match(css, /\[data-door="swarm"\]\[data-awake\][^{]*\{ animation:sf-seat/);
   assert.match(css, /\[data-door="adventure"\]\[data-awake\][^{]*\{ animation:sf-approach/);
   assert.match(css, /k-world--plate \{ animation-iteration-count:1; animation-fill-mode:forwards/);
