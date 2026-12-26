@@ -64,7 +64,7 @@ export function mountWreckLighting(content, key, anchor, local = null) {
       uWreckLight:{ value:texture }, uCircuit:{ value:gain },
       uWreckCenter:{ value:center }, uWreckHalf:{ value:extent },
     },
-    volume,
+    volume, relay:key==='vigilant' ? new Vector3() : null,
     present(dt, camera, reduced, synchronized, pilot, body) {
       if (retired) return;
       if (!anchor.parent) {
@@ -95,6 +95,14 @@ export function mountWreckLighting(content, key, anchor, local = null) {
       gain.y = reduced || synchronized ? 1 : 1 - .93*fault*fault;
       gain.z = synchronized ? .06 : reduced ? .9 : .84 + .16*Math.sin(time*.84);
       gain.w = loaded ? 1 : 0;
+      if (this.relay) {
+        // The nine-hour dial follows the service bus after repair.
+        // One sector per second. Reduced motion keeps a steady face.
+        const phase = time * (2*Math.PI/9);
+        if (!synchronized) this.relay.set(0,0,0);
+        else if (reduced) this.relay.set(1,0,0);
+        else this.relay.set(1,Math.cos(phase),Math.sin(phase));
+      }
       for (const l of workLights) {
         l.tube.position.set(center.x+l.x,center.y+l.y-spec.center[1],center.z+l.z);
         l.tube.intensity = 6140*l.power*(l.channel ? gain.y : 1);

@@ -5,6 +5,7 @@ import { TUBE_SHADOW, tubeUniforms } from './tubeOcclusion.js';
 
 const uniforms = {
   ...tubeUniforms(),
+  sfRelay:{value:new Vector3()},
   sfVaultLight:{value:null},
   sfVaultCenter:{value:new Vector3()},
   sfVaultHalf:{value:new Vector3(1,1,1)},
@@ -13,6 +14,7 @@ const uniforms = {
 
 export function bindVigilField(field) {
   uniforms.sfVaultLight.value = field.texture;
+  uniforms.sfRelay.value = field.relay;
   uniforms.sfVaultCenter.value = field.volume.center;
   uniforms.sfVaultHalf.value = field.volume.radii;
   uniforms.sfVaultGain.value = field.gain;
@@ -22,6 +24,7 @@ export function bindVigilField(field) {
 export function releaseVigilField(field) {
   if (uniforms.sfVaultLight.value !== field.texture) return;
   uniforms.sfVaultLight.value = null;
+  uniforms.sfRelay.value.set(0,0,0);
   uniforms.sfVaultGain.value.set(0,0,0,0);
 }
 
@@ -32,7 +35,7 @@ export function addVigilReceiver(shader) {
     .replace('#include <common>', `#include <common>
       uniform highp sampler3D sfVaultLight;
       ${TUBE_SHADOW}
-      uniform vec3 sfVaultCenter, sfVaultHalf;
+      uniform vec3 sfVaultCenter, sfVaultHalf, sfRelay;
       uniform vec4 sfVaultGain;`)
     .replace(START,`
       if(sfVaultGain.w > .5) {
@@ -64,6 +67,20 @@ export function addVigilReceiver(shader) {
           float localLight = 1./(.83+dot(d,d)*.017);
           vec3 tint = mix(vec3(.76,.90,1.),vec3(1.,.78,.49),max(0.,-delta.y*.105));
           sfSurfaceLight += tint*diffuseColor.rgb*(3.15*localLight*plane);
+        }
+        // Only the alarm row and the clock change. Leave the amber
+        // navigation windows lit along the outside of the hulk.
+        if (sfRelay.x > .5 && totalEmissiveRadiance.r > .015) {
+          vec3 dial = p-vec3(124.27,122.,-5.74);
+          float red = totalEmissiveRadiance.r;
+          if (abs(dial.x)<7. && dot(dial.yz,dial.yz)<452.) {
+            float needle = smoothstep(.83,.99,dot(normalize(dial.yz),sfRelay.yz));
+            sfSurfaceLight *= .18;
+            totalEmissiveRadiance = red * (vec3(.015,.254,.37) + needle*vec3(.64,.84,.72));
+          } else if (diffuseColor.r > 12.*diffuseColor.g) {
+            sfSurfaceLight *= .12;
+            totalEmissiveRadiance = red*vec3(.013,.18,.15);
+          }
         }
         if (max(direct.x,max(direct.y,direct.z)) > .0002) {
           vec3 tubePos = p.x < -182. ? vec3(-254.,47.,-66.) : vec3(96.,36.,-96.);
