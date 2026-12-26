@@ -125,9 +125,6 @@ uploaded bytes, preparation, submission and GPU time. The [rendering guide](../.
 explains what the counters cover. The moving fight on the reference laptop decides
 whether the pilot can see and control the result.
 
-**HOLD 12-25:** land no drawing or loading change (slice 3 included) until Continue passes five times in a row
-on GitHub's `boot` check. It now stalls most runs at `post-opening-pipelines`.
-
 ## 5. The drawing core (plan, 2026-12-25)
 
 Copy Godot's layout in our own code: one server owns every drawn instance behind a handle

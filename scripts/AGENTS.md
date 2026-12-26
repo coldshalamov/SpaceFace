@@ -3,24 +3,6 @@
 Checks, probes, index builders, launch helpers and agent tools. Find the public command in `package.json`;
 [`SCRIPT_TIERS.md`](./SCRIPT_TIERS.md) sorts the scripts by prefix. How heavy commands run is in the root `AGENTS.md`.
 
-**Continue stall: unowned, start here (12-25).** The `boot` check's Continue door usually ends in LOAD STALLED.
-The stage on that screen (`post-opening-pipelines`) is only the last one a loader named. The open wait is
-the lift itself: the load is ready and `loadingPresenter.js` has armed `veil.reveal`, but no second world frame
-is ever submitted, so `presentationRunner.js` never calls it. All five failures on 2aa7a53a07 print the same
-`[boot] stall` lines (no open gate, verdict ready, `armed: true`, `worldFrames: 1`): run 51867108106 jobs 1, 3,
-4, 5 and run 51866851315; job 2 passed. 10 of 13 attempts have failed in all.
-
-The covered first frame calls `drawPreparedFrame` directly. Every later one goes through
-`core/renderUpdatePhase.js`, which draws nothing while `core/presentationFreeze.js` gives a reason (docked, a
-screen on the stack, the sector-shell hold that `renderer.js` `onSectorEntered` arms and releases only after the
-arrival cook); `renderer.js` also refuses while `_environmentVariantAdmissionPending`. Which one holds is not
-known. Next: print `ui.screenStack`, `ui.docked`, `loadSession.holds.sectorShellAdmission` and that flag in
-`logStallWaits`, and let `[loop]` warnings through the boot script's console filter.
-
-Five Continue tries: `gh workflow run boot.yml --ref master -f doors=continue -f attempts=5`. Passed means
-five of five on one commit, plus New Game and Swarm. Then remove this note and the HOLD note in
-`design/program/engine/TARGET.md` section 5.
-
 ## Handing work to other models
 
 - Grunt work: `node scripts/fleet/oc.mjs "<exact task and files>"` (DeepSeek on the owner's OpenCode accounts). `--ember` sends the
