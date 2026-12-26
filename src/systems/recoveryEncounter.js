@@ -228,7 +228,10 @@ function isRecoveryHostBody(entity) {
 // point id is refused outright however its stamps read: it is never the carrier.
 function wreckMatchesRecord(wreck, record) {
   if (!wreck || wreck.alive === false || !record) return false;
-  if (!isRecoveryHostBody(wreck)) return false;
+  return isRecoveryHostBody(wreck) && wreckIdentityMatches(wreck, record);
+}
+
+function wreckIdentityMatches(wreck, record) {
   const data = wreck.data || {};
   const pointStamp = data.salvagePointId != null ? String(data.salvagePointId) : null;
   const recordStamp = data.recoveryEncounterId != null ? String(data.recoveryEncounterId) : null;
@@ -565,8 +568,18 @@ export const recoveryEncounter = {
 
   _onWreckGone(payload) {
     if (!payload || payload.id == null || payload.reason === 'save_restore') return false;
-    const record = this._recordByEntity(payload.id);
-    if (!record || (this.state.recoveryEncounters && this.state.recoveryEncounters.outcomes[record.id])) return false;
+    // The sim removes the body before draining destruction events. A live
+    // lookup can already have cleared its id, or the allocator can have reused
+    // it. Resolve the retired wreck's own stamp before consulting a numeric id.
+    const own = this.state.recoveryEncounters;
+    if (!own) return false;
+    const data = payload.entity?.data;
+    const stamp = data?.recoveryEncounterId ?? (data?.salvagePointId != null
+      ? recoveryIdFor(data.salvagePointId) : null);
+    if (payload.entity && stamp == null) return false;
+    const record = stamp != null ? own.records[stamp] : this._recordByEntity(payload.id);
+    if (!record || own.outcomes[record.id] || (record.entityId != null && record.entityId !== payload.id)) return false;
+    if (payload.entity && !wreckIdentityMatches(payload.entity, record)) return false;
     return this._complete(record, 'failed', { failure: 'wreck_destroyed', credits: 0, repDelta: 0, cargo: {} });
   },
 
