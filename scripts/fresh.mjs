@@ -15,7 +15,7 @@
 // up-to-date check hashes files only (about a second) and never runs a generator. `--only=id,...`
 // selects rows. `shaders` patterns count only shader text and material set-up, so an ordinary edit
 // in a drawing module does not mark the shader table stale. Run `--write` after changing a row's inputs.
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync, existsSync, globSync, mkdirSync, mkdtempSync,
@@ -515,7 +515,7 @@ const EXPORT_PATHS = ['src', 'scripts', 'styles', 'index.html', 'package.json', 
   'assets/ships/parts/parts_manifest.json', 'assets/ui/generated/title', 'assets/ui/brand',
   'tools/blender/forge'];
 
-function exportHead(ref) {
+function exportHead(ref, rows) {
   return new Promise((resolveExport, rejectExport) => {
     mkdirSync(join(ROOT, 'build'), { recursive: true });
     const base = mkdtempSync(join(ROOT, 'build', '.fresh-'));
@@ -523,7 +523,14 @@ function exportHead(ref) {
     mkdirSync(cleanRoot, { recursive: true });
     const tar = process.platform === 'win32'
       ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
-    const git = spawn('git', ['archive', '--format=tar', ref, '--', ...EXPORT_PATHS], {
+    // Code indexes need the runtime, not the cooked art, all fixtures and release packages.
+    const paths = rows.every(row => ['event-surface', 'game-graph', 'code-index', 'module-map'].includes(row.id))
+      ? ['src', 'scripts', 'vendor', 'package.json', 'index.html',
+        'assets/cooked/archetypes.index.json', 'assets/wreck-court/variants.json',
+        'assets/ui/generated/achievements/manifest.json',
+        ...rows.flatMap(row => row.outputs).filter(p => p.startsWith('docs/'))]
+      : EXPORT_PATHS;
+    const git = spawn('git', ['archive', '--format=tar', ref, '--', ...paths], {
       cwd: ROOT, windowsHide: true,
     });
     const untar = spawn(tar, ['--ignore-zeros', '-xf', '-'], { cwd: cleanRoot, windowsHide: true });
@@ -544,7 +551,11 @@ function exportHead(ref) {
 }
 
 async function writeHead(ref, { only, cheap, also }) {
-  const { base, cleanRoot } = await exportHead(ref);
+  const rows = selectRows(only);
+  // Another builder can commit while the generators run. Compare against the same snapshot.
+  ref = execFileSync('git', ['rev-parse', '--verify', '--end-of-options', ref + '^{commit}'],
+    { cwd: ROOT, encoding: 'utf8' }).trim();
+  const { base, cleanRoot } = await exportHead(ref, rows);
   try {
     const args = ['--write'];
     if (cheap) args.push('--cheap');
@@ -558,7 +569,16 @@ async function writeHead(ref, { only, cheap, also }) {
     const head = new HeadSource(ref);
     const source = new WorkTreeSource(cleanRoot);
     let copied = 0;
-    for (const row of products) {
+    const original = head.manifest();
+    const built = loadManifestRows(cleanRoot);
+    const local = loadManifestRows(ROOT);
+    let updated = false;
+    for (const row of rows) {
+      const id = row.id;
+      // An untouched row in the export has no say over a neighbour's pending work.
+      if (built[id]?.inputs === original[id]?.inputs && built[id]?.outputs === original[id]?.outputs) continue;
+      local[id] = built[id];
+      updated = true;
       const paths = expandPatterns(row.outputs, source);
       head.prefetch(paths);
       for (const path of paths) {
@@ -569,12 +589,7 @@ async function writeHead(ref, { only, cheap, also }) {
         }
       }
     }
-    const exportManifest = join(cleanRoot, MANIFEST);
-    if (existsSync(exportManifest)) {
-      const before = existsSync(join(ROOT, MANIFEST)) ? readFileSync(join(ROOT, MANIFEST), 'utf8') : null;
-      const after = readFileSync(exportManifest, 'utf8');
-      if (before !== after) { writeFileSync(join(ROOT, MANIFEST), after); copied++; }
-    }
+    if (updated) { saveManifestRows(ROOT, local); copied++; }
     console.log('[fresh] copied ' + copied + ' rebuilt file(s) from committed export');
     return 0;
   } finally {
