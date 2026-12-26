@@ -1001,7 +1001,7 @@ function isOwnedCargoBody(target) {
     || d.lotId || d.lotSource || d.custody || d.reservedBy);
 }
 
-function isTowableCargoTarget(target, ownerRecordId = null, tractor = false) {
+function isTowableCargoTarget(target, ownerRecordId = null, tractor = false, hiredMissionId = null) {
   if (!target || target.alive === false || (target.type !== 'payload' && target.type !== 'wreck')) return false;
   const data = target.data;
   if (!data || data.npcTowedByJobId != null || !allowsMasslineBody(target)) return false;
@@ -1013,7 +1013,7 @@ function isTowableCargoTarget(target, ownerRecordId = null, tractor = false) {
   if ((data.worldSiteId != null || data.worldObjectId != null)
     && !(tractor && mass > 0 && target.physicsBody?.dynamic === true)) return false;
   if (!data.salvagePool && !(data.towable === true && data.cargoManifest)) return false;
-  if (isOwnedCargoBody(target)) return false;
+  if (isOwnedCargoBody(target) && !(hiredMissionId != null && data.missionId === hiredMissionId)) return false; // only the pilot's own hire moves contract cargo
   return finiteSalvageQuantity(data.salvagePool) > 0
     || (data.towable === true && finiteManifestQuantity(data.cargoManifest) > 0);
 }
@@ -3458,7 +3458,7 @@ export const npcJobsRuntime = {
     if (orchardClaim && (orchardTarget !== target || feeCr !== orchardQuote?.feeCr
       || destPos !== orchardQuote?.destination || deliverW !== orchardQuote?.deliverW
       || !(state.player?.credits >= feeCr))) return { granted:false, reason:'orchard_quote_expired' };
-    if (!orchardTarget && !isTowableCargoTarget(target) && !isTowlineCleanupTarget(state, target)) return { granted: false, reason: 'not_towable' };
+    if (!orchardTarget && !isTowableCargoTarget(target, null, false, missionId) && !isTowlineCleanupTarget(state, target)) return { granted: false, reason: 'not_towable' };
     // Reserve the original at lease admission, before a later tick creates its physical line.
     // Two available workers cannot both promise the same load while still approaching it.
     if (Object.values(this._byId()).some(other => other !== entry && other?.towAssist?.targetId === targetEntityId)) {
