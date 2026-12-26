@@ -1251,7 +1251,7 @@ test('live route: combat kill then a real bound bolt retires the hull the same t
   assert.equal(after.activeAiEntities.includes(victim), false, 'corpse stops steering');
   assert.equal(entityNeedsPhysics(victim), false);
   assert.equal(after.counts.s0, s0Before - 1, 'exact count drops by the dead life only (by-value snapshot)');
-  assert.equal(after.exactIds.includes(bolt.id), false, 'store admission is not activity-bucket admission: the plain bound bullet takes the shotOnly lane');
+  assert.equal(after.exactIds.includes(bolt.id), false, 'a bound shot stays out of activity buckets');
   assert.equal(store.boundCount, 1, 'store row still bound after the pass');
 });
 
@@ -1535,9 +1535,9 @@ test('plain bound bullets never take records through reclassify or type notes', 
   assert.equal(store.boundCount, 1);
   let runtime = ensureActivityClassified(state);
   const s0Before = runtime.counts.s0; // by value
-  assert.equal(runtime.exactIds.includes(bolt.id), false, 'bound bullet starts on the shotOnly lane');
+  assert.equal(runtime.exactIds.includes(bolt.id), false, 'bound bullet starts on the flight lane');
   // Competing ownership paths: both notes journal the body; the drain must
-  // funnel them to shotOnly instead of admitting a record beside it.
+  // funnel them to flight instead of admitting a record beside it.
   requestActivityReclassify(state, bolt);
   noteActivityEntityTypeChanged(state, bolt);
   runtime = ensureActivityClassified(state); // same tick
@@ -1656,7 +1656,7 @@ test('a stale plain-bullet note cannot retire the successor hull record', (t) =>
   sim.step(SIM_DT);
   const bolt = sim.helpers.spawnGunBolt({ pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
   let runtime = ensureActivityClassified(state);
-  assert.ok(runtime.owner.shotOnly.has(bolt), 'real bound bolt starts on the shotOnly lane');
+  assert.equal(runtime.owner.boundShots, 1, 'real bound bolt starts on the flight lane');
   // A foreign successor hull takes the bolt's id (list/map slot swap).
   const hull = sim.spawn({ type: 'ship', pos: { x: 80, z: 0 } });
   const hullId = hull.id;
@@ -1678,7 +1678,7 @@ test('a stale plain-bullet note cannot retire the successor hull record', (t) =>
   // seam): it journals, so the ensure below drains it for real. Drain
   // validation — strict current occupancy plus life — must reject it
   // BEFORE any record retires, including the successor's byId record.
-  // (The spawn feed used to shortcut straight into shotOnly and cache-hit
+  // (The spawn feed used to shortcut straight into flight and cache-hit
   // past this drain entirely, which is how the old version passed vacuously.)
   assert.equal(noteActivityEntityTypeChanged(state, bolt), true, 'stale type note journals for the drain');
   assert.equal(runtime.owner.journal.length, 1, 'stale note is queued in the journal, not shortcut');
@@ -1688,7 +1688,7 @@ test('a stale plain-bullet note cannot retire the successor hull record', (t) =>
   assert.equal(runtime.owner.stats.spawns, spawnsBefore, 'no replacement record spawned for the successor');
   assert.equal(runtime.owner.stats.despawns, despawnsBefore, 'no successor retirement from the stale bullet note');
   assert.equal(runtime.owner.stats.fullReconciles, fullBefore, 'covered stale note triggers no uncovered discovery');
-  assert.equal(runtime.owner.shotOnly.has(bolt), false, 'stale bolt never (re)takes shotOnly ownership');
+  assert.equal(runtime.owner.boundShots, 0, 'stale bolt never (re)takes flight ownership');
   assert.ok(runtime.physicsDynamics.includes(hull), 'successor hull stays in physics');
   assert.deepEqual(runtime.exactIds.filter((id) => id === bolt.id), [bolt.id], 'one occupant of the id in exact');
 });
@@ -1728,7 +1728,7 @@ test('a stale bullet note on a vacant id cannot retire the absent record', (t) =
   assert.equal(runtime.owner.owners.get(bolt.id), hullRec, 'vacant stale bullet note retires no byId record');
   assert.equal(runtime.owner.stats.despawns, despawnsBefore, 'no retirement from the vacant stale note');
   assert.equal(runtime.owner.stats.spawns, spawnsBefore, 'no replacement record from the vacant stale note');
-  assert.equal(runtime.owner.shotOnly.has(bolt), false, 'stale bolt takes no shotOnly ownership on a vacant id');
+  assert.equal(runtime.owner.boundShots, 0, 'stale bolt takes no flight ownership on a vacant id');
 });
 
 test('a stale ordinary note on a vacant id cannot retire the absent successor record', (t) => {
@@ -1809,10 +1809,10 @@ test('a stale bullet reclassify on a vacant id leaves no independent candidate',
   assert.equal(runtime.owner.owners.get(bolt.id), hullRec, 'successor record object untouched by the stale reclassify');
   assert.equal(runtime.owner.stats.despawns, despawnsBefore, 'no retirement from the vacant stale reclassify');
   assert.equal(runtime.owner.stats.spawns, spawnsBefore, 'no replacement record from the vacant stale reclassify');
-  assert.equal(runtime.owner.shotOnly.has(bolt), false, 'stale bolt takes no shotOnly ownership on a vacant id');
+  assert.equal(runtime.owner.boundShots, 0, 'stale bolt takes no flight ownership on a vacant id');
 });
 
-test('a premature retirement note for a live shot cannot strip shotOnly ownership unscheduled', (t) => {
+test('a premature retirement note leaves a live projectile in flight', (t) => {
   const sim = createSimulation({ seed: 48, systems: [] });
   t.after(() => sim.dispose());
   const { state } = sim;
@@ -1822,31 +1822,28 @@ test('a premature retirement note for a live shot cannot strip shotOnly ownershi
   const bolt = sim.helpers.spawnGunBolt({ pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, radius: 1, data: { kind: 'bullet' } });
   let runtime = ensureActivityClassified(state);
   const owner = runtime.owner;
-  assert.ok(owner.shotOnly.has(bolt), 'real bound bolt starts on the shotOnly lane');
+  assert.equal(owner.boundShots, 1, 'real bound bolt starts on the flight lane');
   assert.equal(owner.records.has(bolt), false, 'bound bolt holds no ordinary record');
   const despawnsBefore = owner.stats.despawns; // by value
-  // Premature/stale retirement notification: the bolt is still live, still
-  // the occupant, still a plain bound bullet. Retirement must journal
-  // (scheduled validated handling like the death feed), never delete
-  // shotOnly inline and return unjournaled.
+  // The note cannot release a store slot while its projectile is still live.
   assert.equal(noteActivityEntityRetired(state, bolt), true, 'retirement note journals instead of shortcutting');
   assert.equal(owner.journal.length, 1, 'retirement queued for the drain');
-  assert.ok(owner.shotOnly.has(bolt), 'feed itself strips no ownership');
+  assert.equal(owner.boundShots, 1, 'feed itself strips no ownership');
   runtime = ensureActivityClassified(state); // same tick, drain runs
-  assert.ok(owner.shotOnly.has(bolt), 'live shot keeps sole shotOnly ownership after the drain');
+  assert.equal(owner.boundShots, 1, 'live shot keeps sole flight ownership after the drain');
   assert.equal(owner.records.has(bolt), false, 'no ordinary record conjured by the note');
   assert.equal(owner.stats.despawns, despawnsBefore, 'no retirement performed for the live shot');
   // The aligned death feed behaves the same for a still-live shot.
   assert.equal(noteActivityEntityDied(state, bolt), true, 'premature death note journals');
   runtime = ensureActivityClassified(state); // same tick, drain runs
-  assert.ok(owner.shotOnly.has(bolt), 'live shot keeps shotOnly ownership after a premature death note');
+  assert.equal(owner.boundShots, 1, 'live shot keeps flight ownership after a premature death note');
   assert.equal(owner.stats.despawns, despawnsBefore, 'still no retirement performed for the live shot');
   // A genuine retirement (body dead) still leaves the lane through the
   // same validated path.
   bolt.alive = false;
   assert.equal(noteActivityEntityRetired(state, bolt), true, 'genuine retirement journals');
   runtime = ensureActivityClassified(state); // same tick, drain + sweep run
-  assert.equal(owner.shotOnly.has(bolt), false, 'dead shot leaves the shotOnly lane at the pass');
+  assert.equal(owner.boundShots, 0, 'dead shot leaves the flight lane at the pass');
 });
 
 test('unjournaled alive flips retire at the next boundary; premature hull retire does not churn', () => {
@@ -1923,49 +1920,58 @@ test('seed never admits a plain bound bullet as a record and no hull is splice-s
   state.world.currentSectorId = 'reseed-sector';
   let runtime = ensureActivityClassified(state);
   const owner = runtime.owner;
-  assert.ok(owner.shotOnly.has(bolt), 'seed explicitly establishes shotOnly membership');
+  assert.equal(owner.boundShots, 1, 'seed explicitly establishes flight membership');
   assert.equal(owner.records.has(bolt), false, 'plain bound bullet takes no ordinary record at seed');
   assert.equal(owner.owners.has(bolt.id), false, 'plain bound bullet takes no by-id record at seed');
   assert.ok(owner.records.has(hull1), 'hull following the bullet in the seeded tier keeps its record');
   assert.ok(owner.records.has(hull2), 'second following hull keeps its record');
   assert.ok(runtime.physicsDynamics.includes(hull1) && runtime.physicsDynamics.includes(hull2), 'seeded hulls in physics');
   assert.equal(runtime.exactIds.includes(bolt.id), false, 'bullet in no tier bucket');
-  // Reseed again: shotOnly is cleared and re-established, never accumulated.
+  // A new sector reads the same live binding once.
   state.world.currentSectorId = 'reseed-sector-2';
   runtime = ensureActivityClassified(state);
-  assert.ok(owner.shotOnly.has(bolt), 'shotOnly re-established across reseed');
-  assert.equal(owner.shotOnly.size, 1, 'shotOnly cleared across reseed (no stale accumulation)');
+  assert.equal(owner.boundShots, 1, 'flight re-established across reseed');
   assert.ok(owner.records.has(hull1) && owner.records.has(hull2), 'hull records survive reseed');
 });
 
-test('ordinary admission and the shotOnly sweep both evict non-bullet shotOnly membership', () => {
+test('a replacement in the same flight slot is counted even when the total stays fixed', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });
-  const hull = ship(7, 80, { team: 1, rest: { occupantGeneration: 1 } });
-  const state = makeState([player, hull], {
-    runtime: { profileId: 'production' },
-    entityIndex: { __spacefaceEntityIndexV1: true, version: 3, classifiableVersion: 3, ready: true,
-      shipLike: [player, hull], asteroids: [], projectiles: [] },
-  });
-  const first = ensureActivityClassified(state);
-  const owner = first.owner;
-  // Manufactured dual membership: becoming ordinary through ensureRec must
-  // remove the body from shotOnly (records XOR shotOnly).
-  owner.shotOnly.add(hull);
-  requestActivityReclassify(state, hull);
-  ensureActivityClassified(state); // same tick
-  assert.equal(owner.shotOnly.has(hull), false, 'ownerEnsureRec removes shotOnly on ordinary admission');
-  assert.ok(owner.records.has(hull), 'hull keeps its ordinary record');
-  // Sweep eligibility recheck: an ordinary hull parked in shotOnly is
-  // evicted by the next boundary pass.
-  owner.shotOnly.add(hull);
-  state.tick++;
-  state.simTime += 1 / 60;
-  const after = ensureActivityClassified(state);
-  assert.equal(owner.shotOnly.has(hull), false, 'shotOnly sweep rechecks plain-bullet eligibility');
-  assert.ok(after.physicsDynamics.includes(hull), 'hull stays in physics as an ordinary record');
+  const shot = id => ({ id, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, team: 0, ownerId: 1, data: { kind: 'bullet' }, flags: {} });
+  const before = shot(9100), after = shot(9101);
+  const state = makeState([player, before, after]);
+  const store = projectileStoreFor(state);
+  bindBoltColumns(before, state.tick, store);
+  const { owner } = ensureActivityClassified(state);
+  assert.equal(owner.boundShots, 1);
+  assert.ok(owner.records.has(after));
+  freeProjectileSlot(before);
+  bindBoltColumns(after, state.tick, store);
+  noteActivityEntitySpawned(state, after);
+  const runtime = ensureActivityClassified(state);
+  assert.equal(owner.boundShots, 1);
+  assert.ok(owner.records.has(before) && !owner.records.has(after));
+  assert.ok(runtime.exactIds.includes(before.id) && !runtime.exactIds.includes(after.id));
 });
 
-test('spawn-journal drain transitions a same-life ordinary record to shotOnly without dual ownership', () => {
+test('a stale hull note cannot hide a replacement bullet under the same ID', () => {
+  const player = ship(1, 0, { isPlayer: true, team: 0 });
+  const hull = ship(2, 40, { team: 1 });
+  const state = makeState([player, hull]);
+  const { owner } = ensureActivityClassified(state);
+  const bolt = { id: hull.id, type: 'projectile', alive: true, collides: true, radius: 1,
+    pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, team: 0, ownerId: 1, data: { kind: 'bullet' }, flags: {} };
+  bindBoltColumns(bolt, state.tick, projectileStoreFor(state));
+  state.entityList[1] = bolt;
+  state.entities.set(bolt.id, bolt);
+  noteActivityEntityTypeChanged(state, hull);
+  const after = ensureActivityClassified(state);
+  assert.equal(owner.boundShots, 1);
+  assert.equal(owner.owners.has(bolt.id), false);
+  assert.equal(after.physicsDynamics.includes(hull), false);
+});
+
+test('spawn-journal drain transitions an ordinary record to flight without dual ownership', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });
   const shot = { id: 9101, type: 'projectile', alive: true, collides: true, radius: 1,
     pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, team: 0, ownerId: 1, data: { kind: 'bullet' }, flags: {} };
@@ -1977,23 +1983,23 @@ test('spawn-journal drain transitions a same-life ordinary record to shotOnly wi
   let runtime = ensureActivityClassified(state); // seed: unbound, so an ordinary record
   const owner = runtime.owner;
   assert.ok(owner.records.has(shot), 'unbound projectile starts with an ordinary record');
-  assert.equal(owner.shotOnly.has(shot), false, 'unbound projectile is not on the shotOnly lane');
+  assert.equal(owner.boundShots, 0, 'unbound projectile is not on the flight lane');
   assert.ok(runtime.exactIds.includes(shot.id), 'ordinary shot starts in a tier bucket');
   // Bind it as a plain bullet in the SAME life, then a spawn note: the feed
   // journals (no shortcut), and the drain must retire the ordinary record —
-  // tier bucket, counts, lanes — when taking exclusive shotOnly ownership.
-  // The old shortcut simply added shotOnly beside the live record (dual own).
+  // tier bucket, counts, lanes — when taking exclusive flight ownership.
+  // The old shortcut simply added flight beside the live record (dual own).
   bindBoltColumns(shot, state.tick, projectileStoreFor(state));
   assert.ok(isPlainBoundBullet(shot), 'shot is now a plain bound bullet in the same life');
   noteActivityEntitySpawned(state, shot);
   runtime = ensureActivityClassified(state); // same tick, drain transitions
   assert.equal(owner.records.has(shot), false, 'ordinary record retired on ordinary-to-bound transition');
   assert.equal(owner.owners.has(shot.id), false, 'by-id record retired with it');
-  assert.ok(owner.shotOnly.has(shot), 'bound bullet owns the shotOnly lane exclusively');
+  assert.equal(owner.boundShots, 1, 'bound bullet owns the flight lane exclusively');
   assert.equal(runtime.exactIds.includes(shot.id), false, 'tier bucket membership withdrawn with the record');
 });
 
-test('ordinary sweep transitions a same-life bound body to shotOnly at the boundary', () => {
+test('ordinary sweep transitions a newly bound body to flight at the boundary', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });
   const shot = { id: 9102, type: 'projectile', alive: true, collides: true, radius: 1,
     pos: { x: 30, z: 0 }, vel: { x: 40, z: 0 }, ttl: 5, team: 0, ownerId: 1, data: { kind: 'bullet' }, flags: {} };
@@ -2008,7 +2014,7 @@ test('ordinary sweep transitions a same-life bound body to shotOnly at the bound
   assert.ok(runtime.exactIds.includes(shot.id), 'ordinary shot starts in a tier bucket');
   // Bound after admission, same life, NO journal note for the shot: only the
   // ordinary record sweep sees it. It must still transition exclusively to
-  // shotOnly instead of evaluating/publishing the record alongside.
+  // flight instead of evaluating/publishing the record alongside.
   bindBoltColumns(shot, state.tick, projectileStoreFor(state));
   assert.ok(isPlainBoundBullet(shot), 'shot is now a plain bound bullet in the same life');
   state.tick++;
@@ -2016,11 +2022,11 @@ test('ordinary sweep transitions a same-life bound body to shotOnly at the bound
   runtime = ensureActivityClassified(state); // boundary walk visits the record
   assert.equal(owner.records.has(shot), false, 'ordinary sweep retires the same-life record on binding');
   assert.equal(owner.owners.has(shot.id), false, 'by-id record retired with it');
-  assert.ok(owner.shotOnly.has(shot), 'bound bullet owns the shotOnly lane exclusively');
+  assert.equal(owner.boundShots, 1, 'bound bullet owns the flight lane exclusively');
   assert.equal(runtime.exactIds.includes(shot.id), false, 'tier bucket membership withdrawn with the record');
 });
 
-test('a shotOnly body that stops being a plain bullet regains a record on the same producer pass', (t) => {
+test('a body that loses its flight slot regains a record on the same producer pass', (t) => {
   const sim = createSimulation({ seed: 52, systems: [] });
   t.after(() => sim.dispose());
   const { state } = sim;
@@ -2031,16 +2037,14 @@ test('a shotOnly body that stops being a plain bullet regains a record on the sa
   const victim = sim.spawn({ type: 'ship', pos: { x: 60, z: 0 } });
   let runtime = ensureActivityClassified(state);
   const owner = runtime.owner;
-  // Manufactured from genuine shotOnly state (no ordinary record ever held):
-  // the dual-membership fixture above cannot prove rediscovery from here.
-  assert.ok(owner.shotOnly.has(bolt), 'bolt starts shotOnly-owned');
+  assert.equal(owner.boundShots, 1, 'bolt starts in flight');
   assert.equal(owner.records.has(bolt), false, 'bolt starts with no ordinary record');
   assert.ok(owner.records.has(victim), 'victim has an ordinary record');
   const fullBefore = owner.stats.fullReconciles; // by value
   const tickBefore = state.tick | 0;
   // Stop being a plain bound bullet (store row freed) with NO note for the
   // bolt, then journal an unrelated death: this same-tick producer pass
-  // must evict it from shotOnly AND rediscover its ordinary record — not
+  // must evict it from flight AND rediscover its ordinary record — not
   // strand it recordless until a later boundary.
   freeProjectileSlot(bolt);
   assert.equal(isPlainBoundBullet(bolt), false, 'freed bolt no longer matches the plain-bullet lane');
@@ -2048,8 +2052,8 @@ test('a shotOnly body that stops being a plain bullet regains a record on the sa
   noteActivityEntityDied(state, victim);
   runtime = ensureActivityClassified(state); // same tick, no boundary
   assert.equal(state.tick | 0, tickBefore, 'rediscovery happened without a tick boundary');
-  assert.equal(owner.shotOnly.has(bolt), false, 'no-longer-bullet body leaves the shotOnly lane');
-  assert.ok(owner.records.has(bolt), 'formerly shotOnly body regains an ordinary record same pass');
+  assert.equal(owner.boundShots, 0, 'no-longer-bullet body leaves the flight lane');
+  assert.ok(owner.records.has(bolt), 'released shot regains a record on the same pass');
   assert.ok(runtime.exactIds.includes(bolt.id), 'rediscovered body is bucketed same pass');
   assert.ok(owner.stats.fullReconciles > fullBefore, 'eviction forced a counted discovery same pass');
   assert.equal(owner.records.has(victim), false, 'journaled death still retires on the forced pass');
