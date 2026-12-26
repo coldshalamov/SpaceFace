@@ -1,21 +1,4 @@
-// Shared list controls (UX-3): a search box + filter-chips + sortable-column header used to make
-// the game's long lists (market table, shipyard hulls, outfitting shop, mission log, help codex)
-// sortable, filterable, and searchable. Every screen shares the same controls so the affordance is
-// consistent — once you've sorted the market you expect to sort the shipyard the same way.
-//
-// This is a pure helper: it returns DOM elements + a `getFilters()` accessor and emits no events.
-// Each screen owns its own filter/sort state and its own list render; this just standardizes the UI.
-//
-// USAGE (sort + search):
-//   const ctrls = createListControls({
-//     search: true,
-//     placeholder: 'Search commodities…',
-//     onSearch: (q) => { filterState.q = q; render(); },
-//   });
-//   wrap.appendChild(ctrls.el);
-//
-// USAGE (sortable header cell):
-//   buildSortHeader({ key:'price', label:'Price', activeKey: sort.key, dir: sort.dir, onSort: (k) => { ... } })
+// Search and optional filter buttons. The caller owns filtering and list rendering.
 
 let _styleInjected = false;
 function injectStyle() {
@@ -53,16 +36,7 @@ function injectStyle() {
   /* Active chip is a selection: full ink word on a bone underline — no box, no pill. */
   .sf-lc__chip.active { color:var(--dp-ink, var(--ink));
     box-shadow:inset 0 -2px 0 0 color-mix(in srgb, var(--dp-ink, var(--ink)) 55%, transparent); }
-  /* Sortable header cell — used inside existing .st-row-head style grids */
-  .sf-sort { cursor:pointer; pointer-events:auto; user-select:none; display:inline-flex;
-    align-items:center; gap:3px; transition:color var(--dp-d-cut, var(--dur)) var(--dp-ease-lamp, var(--ease));
-    background:transparent; border:0; padding:0; color:inherit; font:inherit;
-    letter-spacing:inherit; text-transform:inherit; }
-  .sf-sort:hover { color:var(--dp-ink, var(--ink)); }
-  .sf-sort:focus-visible { outline:2px solid var(--dp-ink, var(--ink)); outline-offset:2px; }
-  .sf-sort.active { color:var(--dp-ink, var(--ink)); }
-  .sf-sort__arrow { font-size:max(12px, .7em); opacity:.55; }
-  .sf-sort.active .sf-sort__arrow { opacity:1; }
+  .sf-lc__chip:focus-visible { outline:2px solid var(--dp-ink, var(--ink)); outline-offset:2px; }
   `;
   document.head.appendChild(s);
 }
@@ -114,7 +88,7 @@ export function createListControls(opts) {
       b.type = 'button';
       b.className = 'sf-lc__chip' + (c.active ? ' active' : '');
       // Toggle chip: .active alone is style-only — without aria-pressed the on/off state is
-      // invisible to assistive tech (the sort header beside it already declares its state).
+      // invisible to assistive tech.
       b.setAttribute('aria-pressed', c.active ? 'true' : 'false');
       b.textContent = c.label;
       b.addEventListener('click', () => {
@@ -134,10 +108,4 @@ export function createListControls(opts) {
     getQuery: () => query,
     setQuery: (q) => { query = (q || '').toLowerCase(); const i = wrap.querySelector('.sf-lc__search'); if (i) i.value = q || ''; },
   };
-}
-
-export function sortHeaderAria(label, active, dir) {
-  const current = active ? `currently sorted ${dir === 'asc' ? 'ascending' : 'descending'}` : 'not sorted';
-  const next = active && dir === 'asc' ? 'descending' : 'ascending';
-  return `${label}, ${current}. Activate to sort ${next}.`;
 }
